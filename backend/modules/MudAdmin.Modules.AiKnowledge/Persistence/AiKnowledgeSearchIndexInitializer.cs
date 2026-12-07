@@ -19,30 +19,39 @@ public sealed partial class AiKnowledgeSearchIndexInitializer(
 {
     private static readonly string[] SqliteStatements =
     [
+        // 项目未发布：FTS 表结构变更直接 DROP 后重建，不做旧表兼容。
+        "DROP TRIGGER IF EXISTS ai_knowledge_chunk_fts_ai",
+        "DROP TRIGGER IF EXISTS ai_knowledge_chunk_fts_ad",
+        "DROP TRIGGER IF EXISTS ai_knowledge_chunk_fts_au",
+        "DROP TABLE IF EXISTS ai_knowledge_chunk_fts",
         """
-        CREATE VIRTUAL TABLE IF NOT EXISTS ai_knowledge_chunk_fts USING fts5(
+        CREATE VIRTUAL TABLE ai_knowledge_chunk_fts USING fts5(
             content,
+            keywords,
+            questions,
             content='ai_knowledge_chunk',
             content_rowid='id',
             tokenize='trigram'
         )
         """,
         """
-        CREATE TRIGGER IF NOT EXISTS ai_knowledge_chunk_fts_ai AFTER INSERT ON ai_knowledge_chunk BEGIN
-            INSERT INTO ai_knowledge_chunk_fts(rowid, content) VALUES (new.id, new.content);
+        CREATE TRIGGER ai_knowledge_chunk_fts_ai AFTER INSERT ON ai_knowledge_chunk BEGIN
+            INSERT INTO ai_knowledge_chunk_fts(rowid, content, keywords, questions)
+            VALUES (new.id, new.content, coalesce(new.keywords, ''), coalesce(new.questions, ''));
         END
         """,
         """
-        CREATE TRIGGER IF NOT EXISTS ai_knowledge_chunk_fts_ad AFTER DELETE ON ai_knowledge_chunk BEGIN
-            INSERT INTO ai_knowledge_chunk_fts(ai_knowledge_chunk_fts, rowid, content)
-            VALUES ('delete', old.id, old.content);
+        CREATE TRIGGER ai_knowledge_chunk_fts_ad AFTER DELETE ON ai_knowledge_chunk BEGIN
+            INSERT INTO ai_knowledge_chunk_fts(ai_knowledge_chunk_fts, rowid, content, keywords, questions)
+            VALUES ('delete', old.id, old.content, coalesce(old.keywords, ''), coalesce(old.questions, ''));
         END
         """,
         """
-        CREATE TRIGGER IF NOT EXISTS ai_knowledge_chunk_fts_au AFTER UPDATE OF content ON ai_knowledge_chunk BEGIN
-            INSERT INTO ai_knowledge_chunk_fts(ai_knowledge_chunk_fts, rowid, content)
-            VALUES ('delete', old.id, old.content);
-            INSERT INTO ai_knowledge_chunk_fts(rowid, content) VALUES (new.id, new.content);
+        CREATE TRIGGER ai_knowledge_chunk_fts_au AFTER UPDATE OF content, keywords, questions ON ai_knowledge_chunk BEGIN
+            INSERT INTO ai_knowledge_chunk_fts(ai_knowledge_chunk_fts, rowid, content, keywords, questions)
+            VALUES ('delete', old.id, old.content, coalesce(old.keywords, ''), coalesce(old.questions, ''));
+            INSERT INTO ai_knowledge_chunk_fts(rowid, content, keywords, questions)
+            VALUES (new.id, new.content, coalesce(new.keywords, ''), coalesce(new.questions, ''));
         END
         """,
         "INSERT INTO ai_knowledge_chunk_fts(ai_knowledge_chunk_fts) VALUES ('rebuild')"
@@ -54,6 +63,14 @@ public sealed partial class AiKnowledgeSearchIndexInitializer(
         """
         CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunk_content_trgm
             ON ai_knowledge_chunk USING gin (content gin_trgm_ops)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunk_keywords_trgm
+            ON ai_knowledge_chunk USING gin (keywords gin_trgm_ops)
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunk_questions_trgm
+            ON ai_knowledge_chunk USING gin (questions gin_trgm_ops)
         """
     ];
 

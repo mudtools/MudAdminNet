@@ -59,9 +59,11 @@ public interface IAiKnowledgeRepository
         int maxAttempts, CancellationToken ct = default);
 
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default);
+        AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default,
+        string? enhanceNote = null);
     Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime preparedAtUtc, CancellationToken ct = default);
+        AiVectorTargetSnapshot target, DateTime preparedAtUtc, CancellationToken ct = default,
+        string? enhanceNote = null);
     Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
 
     Task<IReadOnlyList<AiKnowledgeRetrievalTarget>> ListRetrievalTargetsAsync(
@@ -105,7 +107,9 @@ public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,
     long KnowledgeId,
     long DocumentId,
-    string Content);
+    string Content,
+    string? Keywords = null,
+    string? Questions = null);
 
 public sealed record AiKnowledgeRetrievalTarget(
     long KnowledgeId,

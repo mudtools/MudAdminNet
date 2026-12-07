@@ -132,6 +132,8 @@ public sealed partial class AiKnowledgeRetriever(
         var models = await modelCatalog.ListAsync(targets.Select(a => a.Target.EmbeddingModelKey).Distinct().ToArray(),
             timeout.Token);
         var modelMap = models.ToDictionary(a => a.ModelKey);
+        // 查询向量只算一次：降级重试复用同一批向量，不重复调用 embedding。
+        var embeddedByModel = new Dictionary<string, IReadOnlyList<ReadOnlyMemory<float>>>(StringComparer.Ordinal);
         foreach (var modelGroup in targets.GroupBy(a => a.Target.EmbeddingModelKey))
         {
             timeout.Token.ThrowIfCancellationRequested();
@@ -140,52 +142,74 @@ public sealed partial class AiKnowledgeRetriever(
                 throw new ServiceException("知识库 Embedding 模型不可用");
             }
             var embedded = await EmbedQueriesAsync(modelGroup.Key, model.Dimension.Value, queries, timeout.Token);
+            embeddedByModel[modelGroup.Key] = embedded;
             // MMR 只用原问题的向量（变体向量与原问题语义等价但空间位置不同，混用会污染多样性选择）。
             queryVectors[modelGroup.Key] = embedded[0];
-            foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
-                         a.Target.Dimension)))
+        }
+
+        async Task SearchVectorsAsync(double threshold, int limit, List<IReadOnlyList<AiVectorMatch>> sink)
+        {
+            foreach (var modelGroup in targets.GroupBy(a => a.Target.EmbeddingModelKey))
             {
-                var first = storeGroup.First();
-                if (first.Target.Dimension != model.Dimension)
+                timeout.Token.ThrowIfCancellationRequested();
+                var model = modelMap[modelGroup.Key];
+                var embedded = embeddedByModel[modelGroup.Key];
+                foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
+                             a.Target.Dimension)))
                 {
-                    throw new ServiceException("知识向量维度与冻结目标不一致");
-                }
-                try
-                {
-                    var store = await vectorStoreResolver.ResolveAsync(first.Target, timeout.Token);
-                    var generations = storeGroup.ToDictionary(a => a.DocumentId, a => a.Generation);
-                    var channelHits = 0;
-                    foreach (var queryVector in embedded)
+                    var first = storeGroup.First();
+                    if (first.Target.Dimension != model.Dimension)
                     {
-                        timeout.Token.ThrowIfCancellationRequested();
-                        var found = await store.SearchAsync(first.Target.Collection, queryVector, topK,
-                            new AiVectorFilter(storeGroup.Select(a => a.KnowledgeId).Distinct().ToArray(),
-                                generations.Keys.ToArray(), generations), timeout.Token);
-                        var kept = found.Where(a => a.Score >= request.Config.Threshold).ToArray();
-                        AiKnowledgeMetrics.VectorRecallCount.Add(kept.Length);
-                        rankings.Add(kept);
-                        channelHits += kept.Length;
+                        throw new ServiceException("知识向量维度与冻结目标不一致");
                     }
-                    // 一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
-                    trace?.AddChannel(
-                        $"{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
-                        channelHits);
-                }
-                catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception)
-                {
-                    AiKnowledgeMetrics.RetrievalUnavailableCount.Add(1);
-                    throw new ServiceException("retrieval_unavailable", "知识检索服务暂不可用", 503);
+                    try
+                    {
+                        var store = await vectorStoreResolver.ResolveAsync(first.Target, timeout.Token);
+                        var generations = storeGroup.ToDictionary(a => a.DocumentId, a => a.Generation);
+                        var channelHits = 0;
+                        foreach (var queryVector in embedded)
+                        {
+                            timeout.Token.ThrowIfCancellationRequested();
+                            var found = await store.SearchAsync(first.Target.Collection, queryVector, limit,
+                                new AiVectorFilter(storeGroup.Select(a => a.KnowledgeId).Distinct().ToArray(),
+                                    generations.Keys.ToArray(), generations), timeout.Token);
+                            var kept = found.Where(a => a.Score >= threshold).ToArray();
+                            AiKnowledgeMetrics.VectorRecallCount.Add(kept.Length);
+                            sink.Add(kept);
+                            channelHits += kept.Length;
+                        }
+                        // 一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
+                        trace?.AddChannel(
+                            $"{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
+                            channelHits);
+                    }
+                    catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        AiKnowledgeMetrics.RetrievalUnavailableCount.Add(1);
+                        throw new ServiceException("retrieval_unavailable", "知识检索服务暂不可用", 503);
+                    }
                 }
             }
         }
+
+        var keywordLimit = Math.Clamp(ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
+        async Task<IReadOnlyList<AiVectorMatch>> RecallKeywordsAsync(int limit)
+        {
+            if (!ragOptions.Value.HybridSearchEnabled)
+            {
+                return [];
+            }
+            return await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace, timeout.Token, limit);
+        }
+
+        await SearchVectorsAsync(request.Config.Threshold, topK, rankings);
         if (ragOptions.Value.HybridSearchEnabled)
         {
-            var keywordRanking = await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace,
-                timeout.Token);
+            var keywordRanking = await RecallKeywordsAsync(keywordLimit);
             if (keywordRanking.Count > 0)
             {
                 AiKnowledgeMetrics.KeywordRecallCount.Add(keywordRanking.Count);
@@ -195,6 +219,34 @@ public sealed partial class AiKnowledgeRetriever(
         else
         {
             trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "混合检索未启用");
+        }
+
+        // 空结果降级：首轮融合为空时放宽阈值与候选数再召回一次；二次仍空保持 Empty，不伪造命中。
+        if (rankings.Sum(a => a.Count) == 0 && ragOptions.Value.EmptyRetryEnabled)
+        {
+            var retryThreshold = Math.Max(0d,
+                request.Config.Threshold * Math.Clamp(ragOptions.Value.EmptyRetryThresholdFactor, 0d, 1d));
+            var retryTopK = Math.Clamp(topK * Math.Clamp(ragOptions.Value.EmptyRetryTopKFactor, 1, 5), 1, 100);
+            var retryKeywordLimit = Math.Clamp(keywordLimit * Math.Clamp(ragOptions.Value.EmptyRetryTopKFactor, 1, 5),
+                1, 100);
+            rankings.Clear();
+            await SearchVectorsAsync(retryThreshold, retryTopK, rankings);
+            if (ragOptions.Value.HybridSearchEnabled)
+            {
+                var keywordRanking = await RecallKeywordsAsync(retryKeywordLimit);
+                if (keywordRanking.Count > 0)
+                {
+                    AiKnowledgeMetrics.KeywordRecallCount.Add(keywordRanking.Count);
+                    rankings.Add(keywordRanking);
+                }
+            }
+            var recovered = rankings.Sum(a => a.Count);
+            trace?.AddStage("degraded_retry", 0, recovered,
+                $"阈值 {request.Config.Threshold:0.##}→{retryThreshold:0.##}，TopK {topK}→{retryTopK}");
+            if (recovered > 0)
+            {
+                AiKnowledgeMetrics.EmptyRetryRecoveredCount.Add(1);
+            }
         }
 
         // 显式配置了模型但部署总开关关闭时，rerankKey 置空走融合顺序；trace 文案需与“未配置”区分开。
@@ -409,7 +461,7 @@ public sealed partial class AiKnowledgeRetriever(
 
     /// <summary>关键词通道：数据库全文检索（SQLite FTS5 / PostgreSQL pg_trgm）或 LIKE 粗筛 + 内存打分；失败只影响召回率，不影响向量主链路。</summary>
     private async Task<IReadOnlyList<AiVectorMatch>> RecallByKeywordAsync(IReadOnlyCollection<long> knowledgeIds,
-        string question, RetrievalTraceCollector? trace, CancellationToken ct)
+        string question, RetrievalTraceCollector? trace, CancellationToken ct, int? limitOverride = null)
     {
         var tokens = AiKnowledgeKeywordSearch.Tokenize(question);
         if (tokens.Count == 0)
@@ -419,10 +471,21 @@ public sealed partial class AiKnowledgeRetriever(
         }
         try
         {
-            var limit = Math.Clamp(ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
+            var limit = Math.Clamp(limitOverride ?? ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
             var candidates = await repository.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question, ct);
-            var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit);
+            var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit,
+                ragOptions.Value.KeywordChannelWeight);
             trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, ranked.Count);
+            if (ranked.Count > 0)
+            {
+                // 子通道让召回测试面板能看到"是正文命中还是关键词/问题命中"。
+                trace?.AddChannel(RetrievalTraceCollector.KeywordChannel + ":content",
+                    ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceContent));
+                trace?.AddChannel(RetrievalTraceCollector.KeywordChannel + ":keyword",
+                    ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceKeyword));
+                trace?.AddChannel(RetrievalTraceCollector.KeywordChannel + ":question",
+                    ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceQuestion));
+            }
             return ranked;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

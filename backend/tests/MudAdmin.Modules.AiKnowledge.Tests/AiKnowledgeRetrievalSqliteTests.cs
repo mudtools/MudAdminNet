@@ -113,9 +113,37 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Contains("<knowledge_context>", message.Content);
         Assert.Contains("[引用1]", message.Content);
 
-        var noHit = await retriever.RetrieveAsync(Request(threshold: 0.99, question: "无命中问题"));
+        // 关闭降级以隔离"阈值过滤"本身的语义（降级行为由专门用例覆盖）。
+        var noHit = await CreateRetriever(options: new AiRagOptions { EmptyRetryEnabled = false })
+            .RetrieveAsync(Request(threshold: 0.99, question: "无命中问题"));
         Assert.Empty(noHit.ContextMessages);
         Assert.Empty(noHit.Citations);
+    }
+
+    [Fact]
+    public async Task 空结果降级应放宽阈值并二次召回()
+    {
+        await SeedReadyDocumentAsync();
+
+        var result = await CreateRetriever()
+            .RetrieveAsync(Request(threshold: 0.99, question: "无命中问题"));
+
+        var citation = Assert.Single(result.Citations);
+        Assert.Equal(300, citation.ChunkId);
+    }
+
+    [Fact]
+    public async Task 二次仍空时不应伪造命中()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == DocumentId)
+            .ExecuteAffrowsAsync();
+
+        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+
+        Assert.Empty(preview.Items);
+        var retry = Assert.Single(preview.Trace!.Stages, stage => stage.Stage == "degraded_retry");
+        Assert.Equal(0, retry.After);
     }
 
     [Fact]

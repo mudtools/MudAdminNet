@@ -61,6 +61,11 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> KeywordFallbackCount =
         Meter.CreateCounter<long>("retrieval.keyword.fallback.count", "{time}", "关键词通道降级次数");
 
+    /// <summary>空结果降级重试后重新命中的次数</summary>
+    public static readonly Counter<long> EmptyRetryRecoveredCount =
+        Meter.CreateCounter<long>("retrieval.empty.retry.recovered.count", "{time}",
+            "空结果降级重试后重新命中的次数");
+
     /// <summary>余弦去重丢弃条数</summary>
     public static readonly Counter<long> RedundancyDroppedCount =
         Meter.CreateCounter<long>("retrieval.redundancy.dropped.count", "{chunk}", "余弦去重丢弃条数");

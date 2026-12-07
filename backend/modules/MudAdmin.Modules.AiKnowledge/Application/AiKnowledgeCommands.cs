@@ -336,7 +336,8 @@ public sealed class ClaimAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record CompleteAiKnowledgeDocumentCommand(
-    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target)
+    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
+    string? EnhanceNote = null)
     : ICommand<bool>, ITransactionalCommand;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
@@ -358,14 +359,15 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
-                chunk.PrefixText)).ToArray(),
-            command.Target, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+                chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray(),
+            command.Target, timeProvider.GetUtcNow().UtcDateTime, cancellationToken, command.EnhanceNote);
         return true;
     }
 }
 
 public sealed record PrepareExternalAiKnowledgeDocumentCommand(
-    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target)
+    AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
+    string? EnhanceNote = null)
     : ICommand<long>, ITransactionalCommand;
 
 public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
@@ -381,9 +383,9 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
-                chunk.PrefixText)).ToArray();
+                chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
-            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken, command.EnhanceNote);
     }
 }
 

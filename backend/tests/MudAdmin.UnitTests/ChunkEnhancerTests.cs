@@ -1,0 +1,148 @@
+using System.Runtime.CompilerServices;
+
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using MudAdmin.Ai;
+using MudAdmin.Ai.Retrieval;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.UnitTests;
+
+/// <summary>
+/// 索引期分块增强（FR-C1/C2）：prompt 输出解析、预算与失败降级。
+/// </summary>
+public class ChunkEnhancerTests
+{
+    [Fact]
+    public async Task 关键词输出应按逗号切分且问题默认关闭()
+    {
+        var enhancer = Create("关键词A, 关键词B\n关键词C", out var client);
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["第一段正文", "第二段正文"], 7, 2));
+
+        Assert.Equal(2, result.Items.Count);
+        Assert.Equal("关键词A,关键词B", result.Items[0].Keywords);
+        Assert.Null(result.Items[0].Questions);
+        Assert.Null(result.Note);
+        Assert.Equal(2, client.CallCount);
+    }
+
+    [Fact]
+    public async Task 问题输出应逐行解析且去重()
+    {
+        var options = new AiOptions
+        {
+            Rag = new AiRagOptions { AutoKeywords = false, AutoQuestions = true, AutoQuestionsTopN = 3 }
+        };
+        var enhancer = Create("1. 如何分配权限？\n2. 如何分配权限？\n权限如何校验？", out var client, options);
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["权限说明"], 7, 1));
+
+        Assert.Equal("如何分配权限？\n权限如何校验？", result.Items[0].Questions);
+        Assert.Null(result.Items[0].Keywords);
+        Assert.Equal(1, client.CallCount);
+    }
+
+    [Fact]
+    public async Task 无默认对话模型时应留空并返回注记()
+    {
+        var repository = Substitute.For<ISysAiModelRepository>();
+        repository.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>())
+            .Returns((SysAiModel?)null);
+        var enhancer = new ChunkEnhancer(repository, Substitute.For<IAiChatClientProvider>(),
+            Options.Create(new AiOptions()), NullLogger<ChunkEnhancer>.Instance);
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["正文"], 7, 1));
+
+        Assert.Null(result.Items[0].Keywords);
+        Assert.Contains("未配置默认对话模型", result.Note);
+    }
+
+    [Fact]
+    public async Task 超出块数预算时应留空并返回注记()
+    {
+        var enhancer = Create("关键词A", out _);
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["正文一", "正文二"], 7, 1));
+
+        Assert.Equal("关键词A", result.Items[0].Keywords);
+        Assert.Null(result.Items[1].Keywords);
+        Assert.Contains("增强块数上限", result.Note);
+    }
+
+    private static ChunkEnhancer Create(string reply, out ScriptedChatClient client,
+        AiOptions? options = null)
+    {
+        var repository = Substitute.For<ISysAiModelRepository>();
+        repository.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>())
+            .Returns(new SysAiModel
+            {
+                Id = 1,
+                ModelKey = "chat",
+                ModelType = AiModelTypes.Chat,
+                BaseUrl = "http://localhost",
+                ModelName = "fake",
+                ApiKey = "key",
+                TimeoutSeconds = 30,
+                MaxContextMessages = 20,
+                Temperature = 0.2,
+                TopP = 0.9,
+                MaxOutputTokens = 256
+            });
+        client = new ScriptedChatClient(reply);
+        var provider = Substitute.For<IAiChatClientProvider>();
+        provider.GetClient(Arg.Any<AiModelDescriptor>()).Returns(client);
+        options ??= new AiOptions
+        {
+            Rag = new AiRagOptions
+            {
+                AutoKeywords = true,
+                AutoQuestions = false,
+                AutoKeywordsTopN = 2,
+                EnhanceConcurrency = 1,
+                EnhanceTimeoutSeconds = 30,
+                EnhancePerChunkTimeoutSeconds = 10
+            }
+        };
+        return new ChunkEnhancer(repository, provider, Options.Create(options),
+            NullLogger<ChunkEnhancer>.Instance);
+    }
+
+    private sealed class ScriptedChatClient(string reply) : IChatClient
+    {
+        public int CallCount { get; private set; }
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply)));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return new ChatResponseUpdate(ChatRole.Assistant, reply);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+}

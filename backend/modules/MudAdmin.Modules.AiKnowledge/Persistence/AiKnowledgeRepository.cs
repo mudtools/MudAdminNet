@@ -276,13 +276,14 @@ public sealed partial class AiKnowledgeRepository(
         var match = string.Join(" OR ", terms.Select(term => $"\"{term.Replace("\"", "\"\"", StringComparison.Ordinal)}\""));
         var sql = $"""
             select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
-                   c.document_id as "DocumentId", c.content as "Content"
+                   c.document_id as "DocumentId", c.content as "Content",
+                   c.keywords as "Keywords", c.questions as "Questions"
             from ai_knowledge_chunk_fts f
             join ai_knowledge_chunk c on c.id = f.rowid
             join ai_knowledge_document d on d.id = c.document_id
             join ai_knowledge k on k.id = c.knowledge_id
             join ai_knowledge_vector_target t on t.id = c.vector_target_id and t.id = d.published_target_id
-            where f.content match @match
+            where f match @match
               and c.knowledge_id in ({string.Join(",", ids)})
               and c.index_generation = t.index_generation
               and d.status = '{AiKnowledgeDocumentStatus.Ready}'
@@ -299,10 +300,16 @@ public sealed partial class AiKnowledgeRepository(
         string[] tokens, int limit, CancellationToken ct)
     {
         var likes = string.Join(" or ", tokens.Take(4)
-            .Select(token => $"c.content ilike {SqlStringLiteral("%" + EscapeLike(token) + "%")}"));
+            .Select(token =>
+            {
+                var pattern = SqlStringLiteral("%" + EscapeLike(token) + "%");
+                return $"(c.content ilike {pattern} or coalesce(c.keywords, '') ilike {pattern}"
+                       + $" or coalesce(c.questions, '') ilike {pattern})";
+            }));
         var sql = $"""
             select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
-                   c.document_id as "DocumentId", c.content as "Content"
+                   c.document_id as "DocumentId", c.content as "Content",
+                   c.keywords as "Keywords", c.questions as "Questions"
             from ai_knowledge_chunk c
             join ai_knowledge_document d on d.id = c.document_id
             join ai_knowledge k on k.id = c.knowledge_id
@@ -335,7 +342,8 @@ public sealed partial class AiKnowledgeRepository(
                 && knowledge.Status == AiKnowledgeStatus.Enabled)
             .Limit(limit)
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeKeywordChunk(
-                chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.Content), ct);
+                chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.Content, chunk.Keywords, chunk.Questions),
+                ct);
     }
 
     private static string SqlStringLiteral(string value)
@@ -347,7 +355,7 @@ public sealed partial class AiKnowledgeRepository(
             .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static AiKnowledgeKeywordChunk ToKeywordChunk(KeywordChunkRow row)
-        => new(row.ChunkId, row.KnowledgeId, row.DocumentId, row.Content);
+        => new(row.ChunkId, row.KnowledgeId, row.DocumentId, row.Content, row.Keywords, row.Questions);
 
     private sealed class KeywordChunkRow
     {
@@ -355,6 +363,8 @@ public sealed partial class AiKnowledgeRepository(
         public long KnowledgeId { get; set; }
         public long DocumentId { get; set; }
         public string Content { get; set; } = string.Empty;
+        public string? Keywords { get; set; }
+        public string? Questions { get; set; }
     }
 
     private static System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument,
@@ -367,7 +377,9 @@ public sealed partial class AiKnowledgeRepository(
             var keyword = token;
             System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
                 AiKnowledgeVectorTarget, bool>> next =
-                (chunk, document, knowledge, target) => chunk.Content.Contains(keyword);
+                (chunk, document, knowledge, target) => chunk.Content.Contains(keyword)
+                    || (chunk.Keywords != null && chunk.Keywords.Contains(keyword))
+                    || (chunk.Questions != null && chunk.Questions.Contains(keyword));
             predicate = predicate is null ? next : Or(predicate, next);
         }
         return predicate!;

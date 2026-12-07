@@ -40,12 +40,14 @@ public sealed record AiVectorFilter(
     IReadOnlyCollection<long>? DocumentIds = null,
     IReadOnlyDictionary<long, int>? DocumentGenerations = null);
 
+/// <param name="Source">命中来源（关键词通道为 <c>keyword_content</c>/<c>keyword_keyword</c>/<c>keyword_question</c>；向量为 null）。</param>
 public sealed record AiVectorMatch(
     string Id,
     long KnowledgeId,
     long DocumentId,
     long ChunkId,
-    double Score);
+    double Score,
+    string? Source = null);
 
 public sealed record AiVectorTargetSnapshot(
     long TargetId,
@@ -178,7 +180,37 @@ public sealed record AiKnowledgeIndexChunk(
     string? Heading = null,
     int? Page = null,
     string? ParentContent = null,
-    string PrefixText = "");
+    string PrefixText = "",
+    string? Keywords = null,
+    string? Questions = null);
+
+/// <summary>
+/// 索引期分块增强（关键词/问题抽取）端口：知识模块只依赖本契约，
+/// 实现由 <c>MudAdmin.Ai</c> 提供并注册到执行端最小装配，保证 JobWorker 也能解析。
+/// </summary>
+public interface IAiKnowledgeChunkEnhancer
+{
+    /// <summary>
+    /// 批量增强分块；返回结果与 <see cref="AiKnowledgeChunkEnhanceRequest.Contents"/> 同序。
+    /// 无论成功与否都不抛业务异常：失败/超时/预算耗尽的块字段为空，并可带文档级注记。
+    /// </summary>
+    Task<AiKnowledgeChunkEnhanceResult> EnhanceAsync(AiKnowledgeChunkEnhanceRequest request,
+        CancellationToken ct = default);
+}
+
+/// <summary>分块增强请求；<see cref="MaxBlocks"/> 为本次最多增强的块数（预算上限）。</summary>
+public sealed record AiKnowledgeChunkEnhanceRequest(
+    IReadOnlyList<string> Contents,
+    long OwnerUserId,
+    int MaxBlocks);
+
+/// <summary>单个分块的增强结果；字段为空表示该块未产出或未增强。</summary>
+public sealed record AiKnowledgeChunkEnhancement(string? Keywords, string? Questions);
+
+/// <summary>分块增强结果（与请求同序）与文档级注记（失败/预算耗尽等）。</summary>
+public sealed record AiKnowledgeChunkEnhanceResult(
+    IReadOnlyList<AiKnowledgeChunkEnhancement> Items,
+    string? Note = null);
 
 /// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
 public sealed record AiKnowledgeIndexLease(

@@ -381,6 +381,42 @@ public sealed class AiRagOptions
     /// <summary>HNSW 维度上限：超过该维度（如 3072 维的大模型）跳过 HNSW，回落精确扫描。</summary>
     public int PgVectorHnswDimensionLimit { get; set; } = 2000;
 
+    /// <summary>索引期关键词抽取总开关（LLM 调用，受块数/并发/时长预算约束）。</summary>
+    public bool AutoKeywords { get; set; } = true;
+
+    /// <summary>索引期问题生成总开关（LLM 成本敏感，默认关闭）。</summary>
+    public bool AutoQuestions { get; set; }
+
+    /// <summary>每块抽取的关键词条数。</summary>
+    public int AutoKeywordsTopN { get; set; } = 3;
+
+    /// <summary>每块生成的问题条数。</summary>
+    public int AutoQuestionsTopN { get; set; } = 3;
+
+    /// <summary>关键词/问题字段在关键词通道的权重（正文恒为 1，0~1）。</summary>
+    public double KeywordChannelWeight { get; set; } = 0.8;
+
+    /// <summary>单文档最多增强块数；超出部分留空并注记。</summary>
+    public int MaxEnhanceBlocksPerDocument { get; set; } = 400;
+
+    /// <summary>单文档增强 LLM 并发（1~16）。</summary>
+    public int EnhanceConcurrency { get; set; } = 4;
+
+    /// <summary>单文档增强总时长预算（秒）；耗尽后剩余块留空并注记。</summary>
+    public int EnhanceTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>单块增强调用超时（秒）。</summary>
+    public int EnhancePerChunkTimeoutSeconds { get; set; } = 20;
+
+    /// <summary>空结果降级重试总开关：首轮融合为空时放宽阈值与 TopK 再召回一次。</summary>
+    public bool EmptyRetryEnabled { get; set; } = true;
+
+    /// <summary>降级重试的阈值系数（0~1）；阈值 = 原阈值 × 系数，下限 0。</summary>
+    public double EmptyRetryThresholdFactor { get; set; } = 0.6;
+
+    /// <summary>降级重试的 TopK 倍数（1~5）。</summary>
+    public int EmptyRetryTopKFactor { get; set; } = 2;
+
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;
 

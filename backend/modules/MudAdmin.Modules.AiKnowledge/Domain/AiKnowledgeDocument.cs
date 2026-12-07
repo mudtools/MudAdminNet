@@ -10,6 +10,9 @@ public sealed class AiKnowledgeDocument : AuditableEntity
     public const int MaxContentTypeLength = 150;
     public const int MaxErrorLength = 2_000;
 
+    /// <summary>增强/抽取注记列宽（不可读页、乱码页、关键词增强失败等）。</summary>
+    public const int MaxEnhanceNoteLength = 512;
+
     public long Id { get; set; }
     public long KnowledgeId { get; set; }
 
@@ -34,6 +37,10 @@ public sealed class AiKnowledgeDocument : AuditableEntity
     public int Attempts { get; set; }
     public DateTime? LeaseUntil { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>抽取/增强注记（成功也可能有）；重新处理时清空。</summary>
+    public string? EnhanceNote { get; set; }
+
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }
     public string VectorSyncStatus { get; set; } = AiKnowledgeVectorSyncStatus.Pending;
@@ -98,7 +105,8 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         LastError = null;
     }
 
-    public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc)
+    public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc,
+        string? enhanceNote = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration
             || publishedTargetId <= 0)
@@ -113,9 +121,11 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         IndexedAt = indexedAtUtc;
         LeaseUntil = null;
         LastError = null;
+        EnhanceNote = NormalizeNote(enhanceNote);
     }
 
-    public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc)
+    public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc,
+        string? enhanceNote = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || targetId <= 0)
         {
@@ -128,6 +138,7 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         IndexedAt = indexedAtUtc;
         LeaseUntil = null;
         LastError = null;
+        EnhanceNote = NormalizeNote(enhanceNote);
     }
 
     public void PublishExternalIndex(long targetId, DateTime publishedAtUtc)
@@ -176,7 +187,18 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         Attempts = 0;
         LeaseUntil = null;
         LastError = null;
+        EnhanceNote = null;
         ChunkCount = 0;
         IndexedAt = null;
+    }
+
+    private static string? NormalizeNote(string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            return null;
+        }
+        var trimmed = note.Trim();
+        return trimmed.Length <= MaxEnhanceNoteLength ? trimmed : trimmed[..MaxEnhanceNoteLength];
     }
 }

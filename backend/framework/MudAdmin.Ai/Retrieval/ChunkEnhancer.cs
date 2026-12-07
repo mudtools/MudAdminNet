@@ -1,0 +1,285 @@
+using System.Text.RegularExpressions;
+
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Ai.Retrieval;
+
+/// <summary>
+/// 索引期分块关键词/问题增强（RagFlow <c>keyword_prompt.md</c> / <c>question_prompt.md</c> 对译）。
+/// <para>
+/// 走既有 OpenAI 兼容客户端与默认 Chat 模型；块数、并发、总时长、单块超时四道预算硬约束。
+/// 任一调用失败/超时/配额不足只让对应块字段留空并返回文档级注记，<b>绝不抛出</b>——
+/// 索引主链路不应因增强失败而失败。
+/// </para>
+/// </summary>
+public sealed partial class ChunkEnhancer(
+    ISysAiModelRepository modelRepository,
+    IAiChatClientProvider clientProvider,
+    IOptions<AiOptions> options,
+    ILogger<ChunkEnhancer> logger,
+    IAiQuotaReserver? quotaReserver = null) : IAiKnowledgeChunkEnhancer
+{
+    private const int MaxPromptContentChars = 4_000;
+    private const int MaxKeywordChars = 64;
+    private const int MaxQuestionChars = 200;
+
+    private static readonly Regex KeywordSeparators = new(@"[,，;；、\r\n]+", RegexOptions.Compiled);
+    private static readonly Regex QuestionNumberPrefix = new(@"^\d+[\.、:：\)]\s*", RegexOptions.Compiled);
+
+    public async Task<AiKnowledgeChunkEnhanceResult> EnhanceAsync(AiKnowledgeChunkEnhanceRequest request,
+        CancellationToken ct = default)
+    {
+        var contents = request.Contents;
+        var items = new AiKnowledgeChunkEnhancement[contents.Count];
+        Array.Fill(items, new AiKnowledgeChunkEnhancement(null, null));
+        var rag = options.Value.Rag;
+        if (contents.Count == 0 || request.MaxBlocks <= 0 || (!rag.AutoKeywords && !rag.AutoQuestions))
+        {
+            return new AiKnowledgeChunkEnhanceResult(items);
+        }
+
+        var model = await modelRepository.GetDefaultAsync(AiModelTypes.Chat, ct);
+        if (model is null)
+        {
+            Log.LogModelMissing(logger);
+            return new AiKnowledgeChunkEnhanceResult(items, "未配置默认对话模型，已跳过分块关键词/问题增强");
+        }
+
+        var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
+        var budget = Math.Clamp(request.MaxBlocks, 0, contents.Count);
+        var failed = 0;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.EnhanceTimeoutSeconds, 1, 600)));
+        try
+        {
+            await Parallel.ForEachAsync(Enumerable.Range(0, budget), new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(rag.EnhanceConcurrency, 1, 16),
+                CancellationToken = ct
+            }, async (index, _) =>
+            {
+                try
+                {
+                    using var chunkTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                    chunkTimeout.CancelAfter(TimeSpan.FromSeconds(
+                        Math.Clamp(rag.EnhancePerChunkTimeoutSeconds, 1, 120)));
+
+                    var keywords = rag.AutoKeywords
+                        ? await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN), chunkTimeout.Token)
+                        : null;
+                    var questions = rag.AutoQuestions
+                        ? await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN), chunkTimeout.Token)
+                        : null;
+                    items[index] = new AiKnowledgeChunkEnhancement(
+                        ParseKeywords(keywords, rag.AutoKeywordsTopN),
+                        ParseQuestions(questions, rag.AutoQuestionsTopN));
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    Interlocked.Increment(ref failed);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Interlocked.Increment(ref failed);
+                    Log.LogChunkFailed(logger, index, ex);
+                }
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+
+        var notes = new List<string>(2);
+        if (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            notes.Add($"增强总时长超出预算（{rag.EnhanceTimeoutSeconds} 秒），剩余块已留空");
+        }
+        else if (failed > 0)
+        {
+            notes.Add($"部分分块增强失败（{failed}/{budget}），失败块的关键词/问题已留空");
+        }
+        if (budget < contents.Count)
+        {
+            notes.Add($"单文档增强块数上限 {budget}，其余 {contents.Count - budget} 块已留空");
+        }
+        return new AiKnowledgeChunkEnhanceResult(items, notes.Count == 0 ? null : string.Join("；", notes));
+    }
+
+    /// <summary>单次增强调用；配额不足返回 null 并记数，失败释放已预扣配额后向上抛由块级兜底。</summary>
+    private async Task<string?> CompleteAsync(IChatClient client, SysAiModel model,
+        long ownerUserId, string prompt, CancellationToken ct)
+    {
+        var reserved = false;
+        if (quotaReserver is not null && model.DailyQuota > 0)
+        {
+            if (!await quotaReserver.TryReserveAsync(ownerUserId, model.ModelKey, model.DailyQuota, ct))
+            {
+                return null;
+            }
+            reserved = true;
+        }
+
+        try
+        {
+            var response = await client.GetResponseAsync(
+                [new ChatMessage(ChatRole.User, prompt)],
+                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 256 }, ct);
+            var text = response.Text;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                if (reserved)
+                {
+                    await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, ct);
+                }
+                return null;
+            }
+            return text;
+        }
+        catch
+        {
+            if (reserved)
+            {
+                try
+                {
+                    await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, CancellationToken.None);
+                }
+                catch
+                {
+                    // 归还失败不影响增强主流程（Redis 抖动时以配额服务自身重试为准）。
+                }
+            }
+            throw;
+        }
+    }
+
+    private static string BuildKeywordPrompt(string content, int topN)
+    {
+        var text = Clip(content);
+        return $"""
+## Role
+You are a text analyzer.
+
+## Task
+Extract the most important keywords/phrases of a given piece of text content.
+
+## Requirements
+- Summarize the text content, and give the top {Math.Clamp(topN, 1, 20)} important keywords/phrases.
+- The keywords MUST be in the same language as the given piece of text content.
+- The keywords are delimited by ENGLISH COMMA.
+- Output keywords ONLY.
+
+---
+
+## Text Content
+{text}
+""";
+    }
+
+    private static string BuildQuestionPrompt(string content, int topN)
+    {
+        var text = Clip(content);
+        return $"""
+## Role
+You are a text analyzer.
+
+## Task
+Propose {Math.Clamp(topN, 1, 20)} questions about a given piece of text content.
+
+## Requirements
+- Understand and summarize the text content, and propose the top {Math.Clamp(topN, 1, 20)} important questions.
+- The questions SHOULD NOT have overlapping meanings.
+- The questions SHOULD cover the main content of the text as much as possible.
+- The questions MUST be in the same language as the given piece of text content.
+- One question per line.
+- Output questions ONLY.
+
+---
+
+## Text Content
+{text}
+""";
+    }
+
+    private static string Clip(string content)
+        => content.Length <= MaxPromptContentChars ? content : content[..MaxPromptContentChars];
+
+    private static string? ParseKeywords(string? raw, int topN)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in KeywordSeparators.Split(raw))
+        {
+            var value = Normalize(candidate);
+            if (value.Length == 0 || value.Length > MaxKeywordChars || !seen.Add(value))
+            {
+                continue;
+            }
+            result.Add(value);
+            if (result.Count >= Math.Clamp(topN, 1, 20))
+            {
+                break;
+            }
+        }
+        return result.Count == 0 ? null : string.Join(',', result);
+    }
+
+    private static string? ParseQuestions(string? raw, int topN)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in raw.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var value = Normalize(line);
+            if (value.Length < 2 || value.Length > MaxQuestionChars || !seen.Add(value))
+            {
+                continue;
+            }
+            result.Add(value);
+            if (result.Count >= Math.Clamp(topN, 1, 20))
+            {
+                break;
+            }
+        }
+        return result.Count == 0 ? null : string.Join('\n', result);
+    }
+
+    private static string Normalize(string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return string.Empty;
+        }
+        var value = candidate.Trim().Trim('"', '\'', '`', '“', '”', '‘', '’', '-', '*', ' ');
+        value = QuestionNumberPrefix.Replace(value, string.Empty);
+        return value.Trim();
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug,
+            Message = "未配置默认对话模型，已跳过分块关键词/问题增强")]
+        public static partial void LogModelMissing(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "分块增强失败：index={Index}")]
+        public static partial void LogChunkFailed(ILogger logger, int index, Exception exception);
+    }
+}

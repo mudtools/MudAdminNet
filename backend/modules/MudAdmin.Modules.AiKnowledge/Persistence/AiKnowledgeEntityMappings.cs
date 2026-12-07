@@ -60,6 +60,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.VectorSyncStatus).Name("vector_sync_status").IsNullable(false).StringLength(16).Position(22);
             a.Property(p => p.VectorSyncError).Name("vector_sync_error").IsNullable(true).StringLength(AiKnowledgeDocument.MaxErrorLength).Position(23);
             a.Property(p => p.PublishedTargetId).Name("published_target_id").IsNullable(true).Position(24);
+            a.Property(p => p.EnhanceNote).Name("enhance_note").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxEnhanceNoteLength).Position(25);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
@@ -88,6 +90,11 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
+            // 索引期 LLM 增强字段：只进关键词召回通道，不参与 embedding 与坐标契约。
+            a.Property(p => p.Keywords).Name("keywords").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxKeywordsLength).Position(22);
+            a.Property(p => p.Questions).Name("questions").IsNullable(true)
+                .StringLength(-1).Position(23);
             a.Index("uk_ai_knowledge_chunk_document_no", "document_id,chunk_no,index_generation", true);
             a.Index("idx_ai_knowledge_chunk_knowledge", "knowledge_id,document_id");
             a.Index("idx_ai_knowledge_chunk_target", "vector_target_id");

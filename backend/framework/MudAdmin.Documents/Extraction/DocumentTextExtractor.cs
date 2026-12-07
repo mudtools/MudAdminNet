@@ -326,14 +326,16 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         using var workbook = new XSSFWorkbook(new MemoryStream(bytes));
         var evaluator = workbook.GetCreationHelper().CreateFormulaEvaluator();
         var formatter = new DataFormatter();
-        var builder = new StringBuilder();
+        var sections = new List<DocumentSection>();
         var rowCount = 0;
         var truncated = false;
+        var totalChars = 0;
 
         for (var sheetIndex = 0; sheetIndex < workbook.NumberOfSheets; sheetIndex++)
         {
             var sheet = workbook.GetSheetAt(sheetIndex);
-            builder.AppendLine(CultureInfo.InvariantCulture, $"[{sheet.SheetName}]");
+            sections.Add(new DocumentSection($"[{sheet.SheetName}]"));
+            var rows = new List<ExcelRow>();
             foreach (var row in sheet)
             {
                 // 表格行数硬上限：超限即止损，不继续遍历整本工作簿
@@ -342,27 +344,273 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
                     truncated = true;
                     break;
                 }
-                var cells = row.Select(cell => formatter.FormatCellValue(cell, evaluator)).ToList();
-                if (cells.All(string.IsNullOrWhiteSpace))
+                // 按列号补齐空列：合并表头常在中间留空单元格，直接 ToList 会丢失列对齐。
+                var cells = new List<string>();
+                foreach (var cell in row)
                 {
-                    continue;
+                    while (cells.Count < cell.ColumnIndex)
+                    {
+                        cells.Add(string.Empty);
+                    }
+                    var value = formatter.FormatCellValue(cell, evaluator);
+                    if (cell.ColumnIndex < cells.Count)
+                    {
+                        cells[cell.ColumnIndex] = value;
+                    }
+                    else
+                    {
+                        cells.Add(value);
+                    }
                 }
-                builder.AppendLine(string.Join('\t', cells));
-                // 提前止损：超过单文件上限后无需继续遍历（BuildFromSections 会再精确截断）
-                if (builder.Length > limits.MaxChars * 2)
-                {
-                    truncated = true;
-                    break;
-                }
+                rows.Add(new ExcelRow(row.RowNum, cells));
             }
+
+            var merged = new List<ExcelMergedRange>(sheet.NumMergedRegions);
+            for (var index = 0; index < sheet.NumMergedRegions; index++)
+            {
+                var region = sheet.GetMergedRegion(index);
+                merged.Add(new ExcelMergedRange(region.FirstRow, region.LastRow,
+                    region.FirstColumn, region.LastColumn));
+            }
+            AppendExcelSheet(sections, rows, merged, limits, ref totalChars, ref truncated);
             if (truncated)
             {
                 break;
             }
         }
-        var result = BuildFromSections([new DocumentSection(builder.ToString())], limits);
+
+        var result = BuildFromSections(sections, limits);
         return truncated && result.Success ? result with { Truncated = true } : result;
     }
+
+    /// <summary>
+    /// Excel 单表处理：命中合并表头时按「表头层级行 + 列名\t值」逐数据行成段，
+    /// 让 Recursive 表格感知切片后每片自带列名；普通/无表头工作簿保持逐行输出。
+    /// </summary>
+    private static void AppendExcelSheet(List<DocumentSection> sections, List<ExcelRow> rows,
+        IReadOnlyList<ExcelMergedRange> merged, DocumentExtractionLimits limits,
+        ref int totalChars, ref bool truncated)
+    {
+        var nonEmpty = rows.Where(row => row.Cells.Any(cell => !string.IsNullOrWhiteSpace(cell))).ToList();
+        if (nonEmpty.Count == 0)
+        {
+            return;
+        }
+
+        var headerRows = HasComplexHeader(merged) ? DetectHeaderRows(rows) : 1;
+        // 没有数据行（例如单行台账）时层级表头无收益，保持逐行原文，避免把同一行当表头吞掉。
+        if (headerRows >= nonEmpty.Count || (headerRows <= 1 && !RowLooksLikeHeader(nonEmpty[0].Cells)))
+        {
+            foreach (var row in nonEmpty)
+            {
+                var line = string.Join('\t', row.Cells).TrimEnd();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+                sections.Add(new DocumentSection(line));
+                totalChars += line.Length + 1;
+                if (totalChars > limits.MaxChars * 2)
+                {
+                    truncated = true;
+                    return;
+                }
+            }
+            return;
+        }
+
+        var maxColumns = rows.Take(headerRows).Select(row => row.Cells.Count).DefaultIfEmpty(0).Max();
+        foreach (var row in rows.Skip(headerRows))
+        {
+            maxColumns = Math.Max(maxColumns, row.Cells.Count);
+        }
+        if (maxColumns == 0)
+        {
+            return;
+        }
+
+        var headers = BuildHierarchicalHeaders(rows, headerRows, merged, maxColumns);
+        var dataAdded = false;
+        foreach (var row in rows.Skip(headerRows))
+        {
+            if (row.Cells.All(string.IsNullOrWhiteSpace))
+            {
+                continue;
+            }
+            var values = new string[maxColumns];
+            for (var column = 0; column < maxColumns; column++)
+            {
+                values[column] = column < row.Cells.Count ? row.Cells[column] : string.Empty;
+            }
+            var text = string.Join('\t', headers) + "\n" + string.Join('\t', values).TrimEnd();
+            sections.Add(new DocumentSection(text));
+            dataAdded = true;
+            totalChars += text.Length + 1;
+            if (totalChars > limits.MaxChars * 2)
+            {
+                truncated = true;
+                return;
+            }
+        }
+
+        if (!dataAdded)
+        {
+            // 只有表头没有数据行时也保留表头，避免空表整表丢失。
+            sections.Add(new DocumentSection(string.Join('\t', headers)));
+        }
+    }
+
+    /// <summary>前两行存在合并单元格即视为复杂表头（RagFlow `_has_complex_header_structure`）。</summary>
+    private static bool HasComplexHeader(IReadOnlyList<ExcelMergedRange> merged)
+        => merged.Any(range => range.FirstRow <= 1);
+
+    /// <summary>自第 2 行起最多连续探测 5 行表头（RagFlow `_detect_header_rows`）。</summary>
+    private static int DetectHeaderRows(IReadOnlyList<ExcelRow> rows)
+    {
+        if (rows.Count < 2)
+        {
+            return 1;
+        }
+        var headerRows = 1;
+        var maxCheck = Math.Min(5, rows.Count);
+        for (var index = 1; index < maxCheck; index++)
+        {
+            if (RowLooksLikeHeader(rows[index].Cells))
+            {
+                headerRows = index + 1;
+            }
+            else
+            {
+                break;
+            }
+        }
+        return headerRows;
+    }
+
+    /// <summary>表头行启发式：非空单元格中"像表头"的数量不少于"像数据"的数量。</summary>
+    private static bool RowLooksLikeHeader(IReadOnlyList<string> cells)
+    {
+        var headerLike = 0;
+        var dataLike = 0;
+        var nonEmpty = 0;
+        foreach (var cell in cells)
+        {
+            if (string.IsNullOrWhiteSpace(cell))
+            {
+                continue;
+            }
+            nonEmpty++;
+            var value = cell.Trim();
+            if (LooksLikeHeader(value))
+            {
+                headerLike++;
+            }
+            else if (LooksLikeData(value))
+            {
+                dataLike++;
+            }
+        }
+        // 比 RagFlow 更保守：只要出现数据型单元格就停止探测，避免把全中文数据行误吞为表头。
+        return nonEmpty > 0 && headerLike > 0 && dataLike == 0;
+    }
+
+    private static bool LooksLikeHeader(string value)
+    {
+        if (value.Length == 0)
+        {
+            return false;
+        }
+        if (value.Any(character => character > 127))
+        {
+            return true;
+        }
+        if (value.Count(char.IsLetter) >= 2)
+        {
+            return true;
+        }
+        return value.Any(character => "()：:（）_-".Contains(character, StringComparison.Ordinal));
+    }
+
+    private static bool LooksLikeData(string value)
+    {
+        if (value.Length == 1 && "YNMX/-".Contains(value, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        var compact = value.Replace(".", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace(",", string.Empty, StringComparison.Ordinal);
+        if (compact.Length > 0 && compact.All(char.IsDigit))
+        {
+            return true;
+        }
+        return value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && value.Length <= 10;
+    }
+
+    /// <summary>逐列跨表头行取值，用 "-" 连接（如 <c>地区-省</c>）；无效片段被过滤。</summary>
+    private static List<string> BuildHierarchicalHeaders(IReadOnlyList<ExcelRow> rows, int headerRows,
+        IReadOnlyList<ExcelMergedRange> merged, int maxColumns)
+    {
+        var headers = new List<string>(maxColumns);
+        for (var column = 0; column < maxColumns; column++)
+        {
+            var parts = new List<string>();
+            for (var rowIndex = 0; rowIndex < headerRows && rowIndex < rows.Count; rowIndex++)
+            {
+                var value = GetMergedValue(rows, merged, rows[rowIndex], column)
+                            ?? GetCellValue(rows[rowIndex], column);
+                var trimmed = value?.Trim();
+                if (string.IsNullOrEmpty(trimmed)
+                    || !IsValidHeaderPart(trimmed)
+                    || parts.Contains(trimmed, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+                parts.Add(trimmed);
+            }
+            headers.Add(parts.Count > 0 ? string.Join('-', parts) : $"Column_{column + 1}");
+        }
+        return headers;
+    }
+
+    private static string? GetMergedValue(IReadOnlyList<ExcelRow> rows,
+        IReadOnlyList<ExcelMergedRange> merged, ExcelRow row, int column)
+    {
+        foreach (var range in merged)
+        {
+            if (row.RowIndex < range.FirstRow || row.RowIndex > range.LastRow
+                || column < range.FirstColumn || column > range.LastColumn)
+            {
+                continue;
+            }
+            var anchor = rows.FirstOrDefault(item => item.RowIndex == range.FirstRow);
+            return anchor is null ? null : GetCellValue(anchor, range.FirstColumn);
+        }
+        return null;
+    }
+
+    private static string? GetCellValue(ExcelRow row, int column)
+        => column >= 0 && column < row.Cells.Count ? row.Cells[column] : null;
+
+    private static bool IsValidHeaderPart(string value)
+    {
+        if (value.Length == 1 && "YNMX".Contains(value, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        var compact = value.Replace(".", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace(",", string.Empty, StringComparison.Ordinal);
+        if (compact.Length > 0 && compact.All(char.IsDigit))
+        {
+            return false;
+        }
+        return value is not ("/" or "-" or "+" or "*" or "=");
+    }
+
+    private sealed record ExcelRow(int RowIndex, List<string> Cells);
+
+    private readonly record struct ExcelMergedRange(int FirstRow, int LastRow, int FirstColumn, int LastColumn);
 
     /// <summary>
     /// pptx 读取（零依赖 Zip+XML）：按 <c>ppt/slides/slideN.xml</c> 顺序取 <c>a:t</c> 文本，
@@ -449,6 +697,8 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         var budget = new OcrBudget(limits.MaxOcrPages, limits.OcrBudgetSeconds);
         var sections = new List<DocumentSection>();
         var pendingRender = new List<int>();
+        var garbledCleared = new List<int>();
+        var garbledKept = new List<int>();
         var truncated = false;
         var ocrApplied = false;
 
@@ -464,6 +714,20 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
                 }
 
                 var text = page.Text ?? string.Empty;
+                // 乱码检测：命中即清空文字层进入重识别；本地 OCR 不可用时保留原文并注记，避免整页丢内容。
+                if (!string.IsNullOrWhiteSpace(text) && IsGarbledPage(page, text))
+                {
+                    if (PaddleOcrEngine.Instance.IsAvailable
+                        && PdfGarbledTextDetector.CanOcrRepresent(text))
+                    {
+                        text = string.Empty;
+                        garbledCleared.Add(page.Number);
+                    }
+                    else
+                    {
+                        garbledKept.Add(page.Number);
+                    }
+                }
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     // 二级：内嵌位图（扫描页常把整页存成一张 JBIG2/CCITT/JPEG 位图）
@@ -530,8 +794,21 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             Truncated = truncated || result.Truncated,
             OcrApplied = ocrApplied,
             UnreadablePages = unreadable,
-            Note = BuildNote(unreadable, budgetSkipped)
+            Note = BuildNote(unreadable, budgetSkipped, garbledCleared, garbledKept)
         };
+    }
+
+    /// <summary>页级乱码判定：单字符乱码（含 <c>(cid:N)</c>）或子集字体编码损坏。</summary>
+    private static bool IsGarbledPage(Page page, string text)
+    {
+        if (PdfGarbledTextDetector.IsGarbledText(text))
+        {
+            return true;
+        }
+        var glyphs = page.Letters
+            .Select(letter => new PdfTextGlyph(letter.Value, letter.FontName))
+            .ToArray();
+        return PdfGarbledTextDetector.IsGarbledByFontEncoding(glyphs);
     }
 
     /// <summary>
@@ -646,20 +923,34 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         return builder.Length == 0 ? null : builder.ToString();
     }
 
-    /// <summary>不可读页提示：页码列表 + 因预算未处理页数；无不可读页返回 null。</summary>
-    private static string? BuildNote(IReadOnlyList<int> unreadablePages, int budgetSkipped)
+    /// <summary>
+    /// 附加提示：不可读页 + 因预算未处理页数 + 乱码页处理结果；均无时返回 null。
+    /// </summary>
+    private static string? BuildNote(List<int> unreadablePages, int budgetSkipped,
+        List<int> garbledCleared, List<int> garbledKept)
     {
-        if (unreadablePages.Count == 0)
-        {
-            return null;
-        }
         const int maxListed = 10;
-        var listed = unreadablePages.Count <= maxListed
-            ? string.Join('、', unreadablePages)
-            : string.Join('、', unreadablePages.Take(maxListed)) + " 等";
-        return budgetSkipped > 0
-            ? $"第 {listed} 页未能识别文字（其中 {budgetSkipped} 页超出识别预算未处理），内容可能不完整"
-            : $"第 {listed} 页未能识别文字，内容可能不完整";
+        string Join(List<int> pages) => pages.Count <= maxListed
+            ? string.Join('、', pages)
+            : string.Join('、', pages.Take(maxListed)) + " 等";
+
+        var parts = new List<string>(3);
+        if (unreadablePages.Count > 0)
+        {
+            var listed = Join(unreadablePages);
+            parts.Add(budgetSkipped > 0
+                ? $"第 {listed} 页未能识别文字（其中 {budgetSkipped} 页超出识别预算未处理），内容可能不完整"
+                : $"第 {listed} 页未能识别文字，内容可能不完整");
+        }
+        if (garbledCleared.Count > 0)
+        {
+            parts.Add($"第 {Join(garbledCleared)} 页检测到字体编码异常，已改用图像识别");
+        }
+        if (garbledKept.Count > 0)
+        {
+            parts.Add($"第 {Join(garbledKept)} 页检测到字体编码异常，但本地 OCR 不可用，已保留原文字层");
+        }
+        return parts.Count == 0 ? null : string.Join("；", parts);
     }
 
     /// <summary>图片文件 OCR：解码后交由 SimdPaddleOCR 识别；识别为空/失败则视为无文本。</summary>

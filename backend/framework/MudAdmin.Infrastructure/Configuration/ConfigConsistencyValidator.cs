@@ -418,6 +418,50 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:VectorSyncRetryBaseMs 必须在 1~60000 之间（指数退避基数）"));
         }
+        if (rag.GetValue("AutoKeywordsTopN", ragDefaults.AutoKeywordsTopN) is < 1 or > 20
+            || rag.GetValue("AutoQuestionsTopN", ragDefaults.AutoQuestionsTopN) is < 1 or > 20)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:AutoKeywordsTopN 与 AutoQuestionsTopN 必须在 1~20 之间"));
+        }
+        var keywordChannelWeight = rag.GetValue("KeywordChannelWeight", ragDefaults.KeywordChannelWeight);
+        if (!double.IsFinite(keywordChannelWeight) || keywordChannelWeight is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:KeywordChannelWeight 必须在 0~1 之间"));
+        }
+        var retryThresholdFactor = rag.GetValue("EmptyRetryThresholdFactor",
+            ragDefaults.EmptyRetryThresholdFactor);
+        if (!double.IsFinite(retryThresholdFactor) || retryThresholdFactor is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmptyRetryThresholdFactor 必须在 0~1 之间"));
+        }
+        if (rag.GetValue("EmptyRetryTopKFactor", ragDefaults.EmptyRetryTopKFactor) is < 1 or > 5)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmptyRetryTopKFactor 必须在 1~5 之间"));
+        }
+        if (rag.GetValue("MaxEnhanceBlocksPerDocument", ragDefaults.MaxEnhanceBlocksPerDocument) < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:MaxEnhanceBlocksPerDocument 不能为负数（0 表示不做增强）"));
+        }
+        if (rag.GetValue("EnhanceConcurrency", ragDefaults.EnhanceConcurrency) is < 1 or > 16)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhanceConcurrency 必须在 1~16 之间"));
+        }
+        if (rag.GetValue("EnhanceTimeoutSeconds", ragDefaults.EnhanceTimeoutSeconds) is < 1 or > 600)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhanceTimeoutSeconds 必须在 1~600 之间"));
+        }
+        if (rag.GetValue("EnhancePerChunkTimeoutSeconds", ragDefaults.EnhancePerChunkTimeoutSeconds) is < 1 or > 120)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhancePerChunkTimeoutSeconds 必须在 1~120 之间"));
+        }
         if (vectorOptions.BuiltInMaxChunks < 0)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,

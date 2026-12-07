@@ -27,7 +27,8 @@ public sealed partial class AiKnowledgeIndexer(
     IOptions<AiRagOptions> ragOptions,
     IOptions<AiVectorStoreOptions> vectorOptions,
     ILogger<AiKnowledgeIndexer> logger,
-    IEmbeddingCache? embeddingCache = null)
+    IEmbeddingCache? embeddingCache = null,
+    IAiKnowledgeChunkEnhancer? chunkEnhancer = null)
 {
     public async Task<bool> IndexAsync(long documentId, CancellationToken ct = default)
     {
@@ -93,17 +94,21 @@ public sealed partial class AiKnowledgeIndexer(
 
             var textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text, sentenceVectors, sizing);
             var texts = textChunks.Select(chunk => chunk.Text).ToArray();
+            // 关键词/问题增强在 embedding 之前完成：字段只进关键词通道，向量仍只对正文生成。
+            var enhancement = await EnhanceChunksAsync(lease.DocumentId, document.OwnerId, texts, limits, ct);
             var vectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey, texts, batchSize, ct);
             var chunks = textChunks.Select((chunk, index) =>
             {
                 // 上下文预算按”实际送入模型的文本”计量：父子分块喂的是父块正文，
                 // 若只算子块 token 会低估约 parent/child 倍，导致 MaxContextTokens 失效。
                 var contextText = string.IsNullOrEmpty(chunk.ParentText) ? chunk.Text : chunk.ParentText!;
+                var enriched = enhancement?.Items is { } items && index < items.Count ? items[index] : null;
                 return new AiKnowledgeIndexChunk(index + 1, chunk.Text,
                     KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, contextText), vectors[index],
                     chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText,
-                    chunk.PrefixText);
+                    chunk.PrefixText, enriched?.Keywords, enriched?.Questions);
             }).ToArray();
+            var enhanceNote = CombineNotes(extracted.Note, enhancement?.Note);
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
             var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
                 lease.Generation, lease.Attempts, vectorOptions.Value.Provider, collection,
@@ -120,9 +125,11 @@ public sealed partial class AiKnowledgeIndexer(
                         "请切换 PgVector/Qdrant 或拆分知识库");
                 }
 
-                return await mediator.Send(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target), ct);
+                return await mediator.Send(
+                    new CompleteAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote), ct);
             }
-            await mediator.Send(new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target), ct);
+            await mediator.Send(
+                new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote), ct);
             return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -144,6 +151,55 @@ public sealed partial class AiKnowledgeIndexer(
             Log.IndexFailed(logger, lease.DocumentId, lease.Generation, ex);
             return false;
         }
+    }
+
+    /// <summary>
+    /// 索引期关键词/问题增强：端口缺失、总开关关闭或预算为 0 时直接跳过；
+    /// 端口实现异常不得击穿索引，统一降级为空并写文档注记。
+    /// </summary>
+    private async Task<AiKnowledgeChunkEnhanceResult?> EnhanceChunksAsync(long documentId, long ownerId,
+        string[] texts, AiRagOptions options, CancellationToken ct)
+    {
+        if (chunkEnhancer is null || texts.Length == 0
+            || (!options.AutoKeywords && !options.AutoQuestions))
+        {
+            return null;
+        }
+        var budget = Math.Clamp(options.MaxEnhanceBlocksPerDocument, 0, texts.Length);
+        if (budget == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var result = await chunkEnhancer.EnhanceAsync(
+                new AiKnowledgeChunkEnhanceRequest(texts, ownerId, budget), ct);
+            if (!string.IsNullOrWhiteSpace(result.Note))
+            {
+                Log.EnhancementNote(logger, documentId, result.Note);
+            }
+            return result;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.EnhancementFailed(logger, ex);
+            return new AiKnowledgeChunkEnhanceResult(
+                Array.Empty<AiKnowledgeChunkEnhancement>(), "分块增强异常，已跳过（索引继续）");
+        }
+    }
+
+    private static string? CombineNotes(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first))
+        {
+            return string.IsNullOrWhiteSpace(second) ? null : second;
+        }
+        return string.IsNullOrWhiteSpace(second) ? first : $"{first}；{second}";
     }
 
     /// <summary>
@@ -254,5 +310,11 @@ public sealed partial class AiKnowledgeIndexer(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "知识文档有 {Count} 页未能识别文字（documentId={DocumentId}，{Note}），已按可用内容建索引")]
         public static partial void PagesUnreadable(ILogger logger, long documentId, int count, string? note);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "分块增强注记：documentId={DocumentId}，{Note}")]
+        public static partial void EnhancementNote(ILogger logger, long documentId, string? note);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "分块关键词/问题增强异常，已跳过分块增强")]
+        public static partial void EnhancementFailed(ILogger logger, Exception exception);
     }
 }
