@@ -191,6 +191,13 @@ async function handleRemove(record: AiKnowledge) {
             >
               {{ $t('pages.system.aiKnowledge.addTitle') }}
             </Button>
+            <Button
+                :icon="h(ReloadOutlined)"
+                class="ml-2"
+                @click="() => query()"
+              >
+                {{ $t('pages.system.aiKnowledge.refreshStatus') }}
+              </Button>
           </template>
         </KnowledgeSearchForm>
 
@@ -200,13 +207,7 @@ async function handleRemove(record: AiKnowledge) {
               <div class="text-[16px] font-medium">
                 {{ $t('pages.system.aiKnowledge.listTitle') }}
               </div>
-              <Button
-                :icon="h(ReloadOutlined)"
-                class="ml-2"
-                @click="() => query()"
-              >
-                {{ $t('pages.system.aiKnowledge.refreshStatus') }}
-              </Button>
+              
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>

@@ -10,6 +10,7 @@ namespace MudAdmin.IntegrationTests;
 /// 入站带偏移归一 UTC、无偏移保持浮空；出站时刻带 Z、浮空无后缀、DateTimeOffset 保留偏移；
 /// 查询区间为半开区间，纯日期上界自动扩到次日。
 /// </summary>
+[Trait("Category", "Component")]
 public class DateTimePipelineTests
 {
     private sealed class SampleDto

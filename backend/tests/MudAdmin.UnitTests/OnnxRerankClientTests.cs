@@ -59,14 +59,11 @@ public sealed class OnnxRerankClientTests
             client.RerankAsync("onnx-local", "如何重置密码", ["文档一"], 1));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 本地重排模型应对相关文档给出更高分且超长文档可截断()
     {
-        if (!ModelConfigured)
-        {
-            // 未显式提供模型资产时跳过：常规门禁不强制准备 1GB 级 ONNX。
-            return;
-        }
+        // 未显式提供模型资产时跳过：常规门禁不强制准备 1GB 级 ONNX。
+        Skip.IfNot(ModelConfigured, "未提供 MUDADMIN_ONNX_RERANK_MODEL/TOKENIZER，跳过本地重排验证");
 
         var client = CreateClient(new AiRagOptions
         {

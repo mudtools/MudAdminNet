@@ -32,6 +32,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
+    :keyword="{ placeholder: 'pages.ai.prompt.keywordPlaceholder' }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

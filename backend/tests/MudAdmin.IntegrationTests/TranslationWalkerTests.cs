@@ -11,6 +11,7 @@ namespace MudAdmin.IntegrationTests;
 /// 翻译回填管线（collect → 批量翻译 → 写回）的离线用例：
 /// 纯内存实现，不依赖数据库/Redis/Testcontainers，可单独筛选运行。
 /// </summary>
+[Trait("Category", "Component")]
 public class TranslationWalkerTests
 {
     private static readonly string[] InvariantSourceValues = ["1.5"];

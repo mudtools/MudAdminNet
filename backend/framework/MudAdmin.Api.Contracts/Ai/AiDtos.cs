@@ -17,8 +17,14 @@ public static class AiChatErrorCodes
     /// <summary>模型每日配额用尽</summary>
     public const string QuotaExceeded = "quota_exceeded";
 
-    /// <summary>模型不可用（未启用/已删除/配置错误）</summary>
+    /// <summary>模型不可用（未启用/已删除/配置错误）；智能体问题用 <see cref="AgentUnavailable"/>，不再复用本码</summary>
     public const string ModelUnavailable = "model_unavailable";
+
+    /// <summary>智能体不可用（不存在/未发布/受众不含当前端）；与模型问题分流，前端文案分别指向治理对象</summary>
+    public const string AgentUnavailable = "agent_unavailable";
+
+    /// <summary>智能体已锁定模型，用户指定了其他模型（见发布快照 Governance.AllowModelOverride）</summary>
+    public const string ModelLocked = "model_locked";
 
     /// <summary>需要先确认上传内容使用条款</summary>
     public const string ConsentRequired = "consent_required";
@@ -195,7 +201,10 @@ public sealed record AiModelOption(
     bool IsDefault,
     bool SupportsVision = false);
 
-/// <summary>已发布智能体选项；会话按 AgentId 与发布版本隔离。</summary>
+/// <summary>
+/// 已发布智能体选项；会话按 AgentId 与发布版本隔离。
+/// <paramref name="AllowModelOverride"/> = 发布快照治理配置是否允许用户在对话页切换模型（快照缺失视为允许）。
+/// </summary>
 public sealed record AiAgentOption(
     long AgentId,
     string AgentKey,
@@ -204,7 +213,8 @@ public sealed record AiAgentOption(
     int VersionNo,
     string ModelKey,
     AiAgentBasicConfig Basic,
-    bool IsBuiltIn = false);
+    bool IsBuiltIn = false,
+    bool AllowModelOverride = true);
 
 /// <summary>
 /// AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：

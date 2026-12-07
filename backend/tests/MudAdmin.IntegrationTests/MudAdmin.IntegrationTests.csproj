@@ -11,6 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Xunit.SkippableFact" />
     <PackageReference Include="Testcontainers" />
     <PackageReference Include="Testcontainers.MySql" />
     <PackageReference Include="Testcontainers.Redis" />

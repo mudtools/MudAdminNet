@@ -41,6 +41,8 @@ const { t } = useI18n() as unknown as {
 
 type FormData = {
   agentKey: string;
+  /** 治理配置：是否允许用户在对话页切换模型（PRD DES-04；默认允许） */
+  allowModelOverride: boolean;
   backgroundImg: string;
   commands: string[];
   description: string;
@@ -114,6 +116,7 @@ function getDefaultValues(): FormData {
     knowledgeIds: [],
     mcpServerIds: [],
     memoryEnabled: true,
+    allowModelOverride: true,
     recallEnabled: true,
     strictNoHit: false,
     rerankModelKey: '',
@@ -800,6 +803,8 @@ function applyConfig(
     questionRecommendEnabled: config.basic?.questionRecommend?.enabled ?? true,
     questionRecommendPrompt: config.basic?.questionRecommend?.prompt ?? '',
     memoryEnabled: config.basic?.memory?.enabled ?? true,
+    allowModelOverride:
+      config.governance?.allowModelOverride ?? defaults.allowModelOverride,
   };
 }
 
@@ -854,6 +859,9 @@ function buildConfig(): AiAgentDraftConfig {
       memory: {
         enabled: data.memoryEnabled,
       },
+    },
+    governance: {
+      allowModelOverride: data.allowModelOverride,
     },
   };
 }
@@ -1661,6 +1669,13 @@ async function handleConfirm() {
               :tooltip="$t('pages.ai.agent.memoryExtra')"
             >
               <Switch v-model:checked="formData.memoryEnabled" />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.allowModelOverrideLabel')"
+              name="allowModelOverride"
+              :tooltip="$t('pages.ai.agent.allowModelOverrideExtra')"
+            >
+              <Switch v-model:checked="formData.allowModelOverride" />
             </FormItem>
           </TabPane>
         </Tabs>

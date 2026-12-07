@@ -1,6 +1,7 @@
 bin/
 obj/
 logs/
+TestResultsFresh/
 install-state.json
 appsettings.Install.json
 bin-check/

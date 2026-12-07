@@ -129,14 +129,12 @@ public sealed class RecallEvaluationTests : IDisposable
         });
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 离线召回指标不应低于基线()
     {
-        if (Environment.GetEnvironmentVariable("MUDADMIN_RECALL_EVAL") != "1")
-        {
-            // 本地调参工具，不进 CI 门禁（原因见类型注释）；语料与期望关键词的一致性由上一条用例守住。
-            return;
-        }
+        // 本地调参工具，不进 CI 门禁（原因见类型注释）；语料与期望关键词的一致性由上一条用例守住。
+        Skip.IfNot(Environment.GetEnvironmentVariable("MUDADMIN_RECALL_EVAL") == "1",
+            "未设置 MUDADMIN_RECALL_EVAL=1，跳过离线召回指标验证");
 
         await SeedAsync();
         var cases = LoadDataset();

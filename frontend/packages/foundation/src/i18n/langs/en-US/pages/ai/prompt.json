@@ -25,5 +25,13 @@
   "contentRequired": "Enter prompt content",
   "contentMaxLength": "Prompt content cannot exceed 100000 characters",
   "contentWhitespace": "Prompt content cannot contain whitespace only",
-  "remarkMaxLength": "Remark cannot exceed 500 characters"
+  "remarkMaxLength": "Remark cannot exceed 500 characters",
+  "viewCard": "Cards",
+  "viewList": "Table",
+  "keywordPlaceholder": "Prompt key or name",
+  "listLoadFailed": "Failed to load prompts, please try again",
+  "previousPage": "Previous",
+  "nextPage": "Next",
+  "cardContentLabel": "Content preview",
+  "cardUpdateLabel": "Updated"
 }

@@ -12,21 +12,21 @@ namespace MudAdmin.Modules.AiKnowledge.Tests;
 /// Qdrant 实连集成测试（默认跳过）：设置
 /// <c>MUDADMIN_QDRANT_ENDPOINT</c>（如 http://192.168.90.79:6333）与可选 <c>MUDADMIN_QDRANT_APIKEY</c>
 /// 后运行，验证 QdrantVectorStore 的建集合 / 写入 / 过滤检索 / 按归属删除在真实实例上可用。
+/// 未配置时以 Skip 显式跳过并计入报告。
 /// </summary>
+[Trait("Category", "E2E")]
+[Trait("Requires", "Qdrant")]
 public sealed class QdrantLiveTests
 {
     // CA1861：重复调用的方法参数使用 static readonly 字段
     private static readonly float[] QueryVector = [1f, 0f, 0f, 0f];
     private static readonly float[] DocVector = [0f, 1f, 0f, 0f];
 
-    [Fact]
+    [SkippableFact]
     public async Task Qdrant向量库应完成建集合写入检索与按归属删除往返()
     {
         var endpoint = Environment.GetEnvironmentVariable("MUDADMIN_QDRANT_ENDPOINT");
-        if (string.IsNullOrWhiteSpace(endpoint))
-        {
-            return; // 未配置实连环境，跳过
-        }
+        Skip.If(string.IsNullOrWhiteSpace(endpoint), "未配置 MUDADMIN_QDRANT_ENDPOINT，跳过 Qdrant 实连验证");
         var apiKey = Environment.GetEnvironmentVariable("MUDADMIN_QDRANT_APIKEY") ?? string.Empty;
         var store = new QdrantVectorStore(
             Options.Create(new AiVectorStoreOptions

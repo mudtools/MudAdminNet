@@ -12,6 +12,7 @@ namespace MudAdmin.IntegrationTests;
 /// Items 交接的 LoginUser 在请求作用域起点写入 AsyncLocal，下游（含真实异步挂起后）可读，
 /// 正常/异常路径结束均清理；匿名请求不写入。
 /// </summary>
+[Trait("Category", "Component")]
 public class CurrentUserScopeMiddlewareTests
 {
     [Fact]

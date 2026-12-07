@@ -25,6 +25,7 @@ namespace MudAdmin.IntegrationTests;
 /// 字典链路经 IDictService → Redis 缓存；Redis 不可用时字典用例降级为提示而非失败（其余用例不受影响）。
 /// Redis 连接串默认取 Api 的 appsettings（127.0.0.1:6379,password=letmein），可用 MUDADMIN_TEST_REDIS 覆盖。
 /// </summary>
+[Trait("Category", "Component")]
 public sealed class TranslationSqliteTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;
@@ -151,11 +152,6 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     [Fact]
     public async Task 字典标签应在Sqlite上批量翻译并保留多值顺序()
     {
-        if (!_initialized)
-        {
-            return;
-        }
-
         var service = Translations();
         var batch = await service.TranslateBatchAsync(TranslationType.DictLabel.ToKey(), ["0", "1", "9"], _dictType);
 
@@ -175,11 +171,6 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     [Fact]
     public async Task 账号昵称部门与OSS地址应各自按键翻译()
     {
-        if (!_initialized)
-        {
-            return;
-        }
-
         var service = Translations();
 
         Assert.Equal("admin", await service.TranslateAsync(TranslationType.UserIdToName.ToKey(), "1"));
@@ -195,11 +186,6 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     [Fact]
     public async Task 多值ID应一次取数并按原顺序拼接()
     {
-        if (!_initialized)
-        {
-            return;
-        }
-
         var service = Translations();
 
         var batch = await service.TranslateBatchAsync(TranslationType.DeptIdToName.ToKey(), ["10", "11,10"]);
@@ -211,11 +197,6 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     [Fact]
     public async Task 未注册的类型键应保持空而不抛异常()
     {
-        if (!_initialized)
-        {
-            return;
-        }
-
         var service = Translations();
 
         Assert.Null(await service.TranslateAsync("not_registered", "1"));
@@ -225,11 +206,6 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     [Fact]
     public async Task 回填器应通过真实provider回填用户与OSS视图()
     {
-        if (!_initialized)
-        {
-            return;
-        }
-
         var service = Translations();
 
         var user = new SysUserVo { UserId = 1, DeptId = 10, Avatar = 100 };

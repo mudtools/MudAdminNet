@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  覆盖率采集配置（docs/TESTS/系统测试完善方案-v1.0.md §4.4 / T0-03）。
+  用法见 tools/gate.ps1：每个测试套件以本文件作为 settings，results 目录指向 artifacts/coverage/raw/<runId>。
+  合并与阈值校验由 tools/coverage-report.ps1 完成（测试工程自身由该脚本按程序集名过滤）。
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <IncludeTestAssembly>false</IncludeTestAssembly>
+          <SkipAutoProps>true</SkipAutoProps>
+          <DetermineManagedBySymbol>false</DetermineManagedBySymbol>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

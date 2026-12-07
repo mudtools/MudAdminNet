@@ -11,6 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Xunit.SkippableFact" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <!-- 事务单元测试（FreeSqlUnitOfWorkTests/AmbientTransactionTests）：Sqlite 本地库免装数据库 -->
     <PackageReference Include="FreeSql.Provider.SqliteCore" />

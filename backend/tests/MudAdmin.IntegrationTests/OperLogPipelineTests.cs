@@ -31,6 +31,7 @@ namespace MudAdmin.IntegrationTests;
 /// 日志成败以标记为准（状态码不再可信）；NotRoleException 归一 403。
 /// 采集面用真实 EndpointMetadata 验证：类级标注不会让 GET 查询被记录，动作级标注的 GET 照常记录（手工元数据集合测不出该缺陷）。
 /// </summary>
+[Trait("Category", "Component")]
 public class OperLogPipelineTests
 {
     private sealed class FakePublisher : IPublisher

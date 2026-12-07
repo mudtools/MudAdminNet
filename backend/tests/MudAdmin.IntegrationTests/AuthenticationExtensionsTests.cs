@@ -23,6 +23,7 @@ namespace MudAdmin.IntegrationTests;
 /// 核心不变量——JWT 校验与会话校验必须作用于同一凭证；
 /// 提取顺序 Query → Header → Cookie，Cookie 通道可用。
 /// </summary>
+[Trait("Category", "Component")]
 public class AuthenticationExtensionsTests
 {
     private sealed class FakeTokenService : ITokenService
