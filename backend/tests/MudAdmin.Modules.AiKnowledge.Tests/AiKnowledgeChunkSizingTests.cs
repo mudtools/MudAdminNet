@@ -67,6 +67,32 @@ public sealed class AiKnowledgeChunkSizingTests
     }
 
     [Fact]
+    public void 重叠恰好为目标一半应被接受()
+    {
+        var (target, overlap) = AiKnowledgeChunkSizing.Resolve(200, 100, GlobalTarget, GlobalOverlap);
+
+        Assert.Equal(200, target);
+        Assert.Equal(100, overlap);
+    }
+
+    [Fact]
+    public void 重叠超过目标一半应被拒绝()
+    {
+        var exception = Assert.Throws<DomainException>(() =>
+            AiKnowledgeChunkSizing.Resolve(200, 101, GlobalTarget, GlobalOverlap));
+
+        Assert.Contains("分块重叠字符数", exception.Message);
+        Assert.Contains("一半", exception.Message);
+    }
+
+    [Fact]
+    public void 写入前校验也应按同一套重叠护栏拒绝()
+    {
+        Assert.Throws<DomainException>(() =>
+            AiKnowledgeChunkSizing.EnsureValid(null, 300, GlobalTarget, GlobalOverlap));
+    }
+
+    [Fact]
     public void 实体应报告分块数值是否发生变化()
     {
         var knowledge = AiKnowledgeRow.Create("知识库", null, "embedding", 1);

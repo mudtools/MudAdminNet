@@ -7936,6 +7936,10 @@
       "successRate": "union(number|string)",
       "averageCostMs": "any",
       "onlineInstances": "union(integer|string)",
+      "workerStatus": "string",
+      "workerOnlineCount": "union(integer|string)",
+      "instanceRegistry": "string",
+      "useAdoStore": "boolean",
       "failureTop": "array<$ref:JobFailureTopVo>",
       "upcoming": "array<$ref:JobUpcomingVo>"
     },

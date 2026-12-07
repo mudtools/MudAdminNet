@@ -2,7 +2,7 @@
 import type { JobInstance } from '@/api/monitor/job/model';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { h, onMounted, ref, useTemplateRef } from 'vue';
+import { h, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 
 import { jobInstances } from '@/api/monitor/job';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
@@ -67,6 +67,24 @@ const gridOptions = withDefaultVxeGridOptions<JobInstance>({
 
 const tableRef = useTemplateRef<VxeGridInstance<JobInstance>>('tableRef');
 
+/** 实例页自动刷新间隔（运维盯守执行端上线/失联；切 Tab 即随组件销毁停表） */
+const REFRESH_INTERVAL_MS = 30_000;
+let refreshTimer: ReturnType<typeof setInterval> | undefined;
+
+function stopAutoRefresh() {
+  if (refreshTimer !== undefined) {
+    clearInterval(refreshTimer);
+    refreshTimer = undefined;
+  }
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh();
+  refreshTimer = setInterval(() => {
+    void load();
+  }, REFRESH_INTERVAL_MS);
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -77,13 +95,24 @@ async function load() {
   }
 }
 
-onMounted(load);
+/** 手动刷新：拉取最新状态并重置自动刷新计时起点 */
+async function refresh() {
+  await load();
+  startAutoRefresh();
+}
+
+onMounted(async () => {
+  await load();
+  startAutoRefresh();
+});
+
+onUnmounted(stopAutoRefresh);
 
 function formatTime(value?: null | string) {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-';
 }
 
-defineExpose({ load });
+defineExpose({ load, refresh });
 </script>
 
 <template>
@@ -103,7 +132,7 @@ defineExpose({ load });
           </div>
         </template>
         <template #toolbar-right>
-          <Button :icon="h(ReloadOutlined)" @click="load">
+          <Button :icon="h(ReloadOutlined)" @click="refresh">
             {{ $t('pages.common.refresh') }}
           </Button>
         </template>
