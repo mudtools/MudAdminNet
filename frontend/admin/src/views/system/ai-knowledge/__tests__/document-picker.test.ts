@@ -286,6 +286,34 @@ describe('文档中心选择器', () => {
     expect(mocks.documentBatchKnowledgeImport).not.toHaveBeenCalled();
   });
 
+  it('跨页选择被保留，达到 100 篇上限后未勾选行禁用', async () => {
+    await mountAndOpen();
+    expect(mocks.tableProps.rowSelection.preserveSelectedRowKeys).toBe(true);
+    expect(
+      mocks.tableProps.rowSelection.getCheckboxProps(documentRow({ id: '1' }))
+        .disabled,
+    ).toBe(false);
+
+    const picked = Array.from({ length: 100 }, (_, index) =>
+      documentRow({ id: String(index + 1) }),
+    );
+    mocks.tableProps.rowSelection.onChange(
+      picked.map((row) => row.id),
+      picked,
+    );
+    await flushPromises();
+
+    // 已选的 100 篇仍可取消，未勾选的行因达上限而禁用
+    expect(
+      mocks.tableProps.rowSelection.getCheckboxProps(documentRow({ id: '1' }))
+        .disabled,
+    ).toBe(false);
+    expect(
+      mocks.tableProps.rowSelection.getCheckboxProps(documentRow({ id: '999' }))
+        .disabled,
+    ).toBe(true);
+  });
+
   it('提交失败时透传服务端错误且不关闭弹窗', async () => {
     mocks.documentBatchKnowledgeImport.mockRejectedValue(
       new Error('知识库已停用'),
