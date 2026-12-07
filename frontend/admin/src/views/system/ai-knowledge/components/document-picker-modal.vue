@@ -88,7 +88,7 @@ const columns = computed(() => [
   },
   {
     key: 'importState',
-    title: t('pages.system.aiKnowledge.documentPickerAlreadyIn'),
+    title: t('pages.system.aiKnowledge.documentPickerImportState'),
     width: 130,
   },
 ]);

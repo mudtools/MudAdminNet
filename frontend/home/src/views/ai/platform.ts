@@ -1,6 +1,7 @@
 import type { AiDialogPlatform } from '@mud/ai/views';
 import type { AiChatCitation } from '@mud/contracts/ai';
 
+import { defineComponent, h, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { BIZ_API_BASE_URL } from '@/config';
@@ -8,7 +9,7 @@ import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
-import { Modal } from 'antdv-next';
+import { Checkbox, Modal } from 'antdv-next';
 
 /**
  * 业务端 AI 平台能力适配（docs/需求说明-05-AI.md）：
@@ -66,6 +67,38 @@ export function useBizAiPlatform(): AiDialogPlatform {
           okText: options.okText ?? $t('pages.common.confirm'),
           onCancel: () => resolve(false),
           onOk: () => resolve(true),
+          title: options.title,
+        });
+      }),
+    // 覆盖确认需要「本次会话不再提示」复选框：在确认内容里追加受控 Checkbox
+    confirmWithCheckbox: (options) =>
+      new Promise<{ checked: boolean; confirmed: boolean }>((resolve) => {
+        const checked = ref(options.checkboxDefault ?? false);
+        // 复选框需随交互回显，用独立渲染函数持有 checked 依赖（静态 VNode 不会重渲染）
+        const Content = defineComponent({
+          setup: () => () =>
+            h('div', { class: 'flex flex-col gap-2' }, [
+              h('div', options.content),
+              h(
+                Checkbox,
+                {
+                  checked: checked.value,
+                  'onUpdate:checked': (value: boolean) => {
+                    checked.value = value;
+                  },
+                },
+                () => options.checkboxLabel,
+              ),
+            ]),
+        });
+        Modal.confirm({
+          centered: true,
+          cancelText: options.cancelText ?? $t('pages.common.cancel'),
+          content: h(Content),
+          okButtonProps: options.danger ? { danger: true } : undefined,
+          okText: options.okText ?? $t('pages.common.confirm'),
+          onCancel: () => resolve({ checked: checked.value, confirmed: false }),
+          onOk: () => resolve({ checked: checked.value, confirmed: true }),
           title: options.title,
         });
       }),

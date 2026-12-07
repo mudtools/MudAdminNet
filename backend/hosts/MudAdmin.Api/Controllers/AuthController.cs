@@ -37,10 +37,13 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [HttpPost("logout")]
     [AllowAnonymous]
     [RateLimit(30, 60, Partition = RateLimitPartition.Ip)]
-    public async Task<R<object?>> Logout(CancellationToken ct)
+    public async Task<R<object?>> Logout()
     {
         var token = AuthenticationExtensions.ExtractToken(Request);
-        await mediator.Send(new LogoutCommand(token), ct);
+        // 服务端撤销是登出的安全语义，不能沿用请求中止令牌（RequestAborted）：
+        // 浏览器关闭/跳转/客户端超时会 abort 请求，若被取消，会话与 refresh 记录会残留，
+        // 并在 Redis 访问处抛出 TaskCanceledException 刷错误日志。
+        await mediator.Send(new LogoutCommand(token), CancellationToken.None);
         return R.Ok();
     }
 

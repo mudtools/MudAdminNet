@@ -23,6 +23,18 @@
       "types": "./src/ui/business/index.d.ts",
       "default": "./src/ui/business/index.ts"
     },
+    "./business/card-view-panel": {
+      "types": "./src/ui/business/card-view-panel/index.ts",
+      "default": "./src/ui/business/card-view-panel/index.ts"
+    },
+    "./business/entity-card": {
+      "types": "./src/ui/business/entity-card/index.ts",
+      "default": "./src/ui/business/entity-card/index.ts"
+    },
+    "./business/view-mode-switch": {
+      "types": "./src/ui/business/view-mode-switch/index.ts",
+      "default": "./src/ui/business/view-mode-switch/index.ts"
+    },
     "./business/data-table": {
       "types": "./src/ui/business/data-table/index.ts",
       "default": "./src/ui/business/data-table/index.ts"
@@ -54,6 +66,10 @@
     "./grid": {
       "types": "./src/ui/grid/index.d.ts",
       "default": "./src/ui/grid/index.ts"
+    },
+    "./grid/use-dual-view-list": {
+      "types": "./src/ui/grid/use-dual-view-list.ts",
+      "default": "./src/ui/grid/use-dual-view-list.ts"
     },
     "./grid/bootstrap": {
       "types": "./src/ui/grid/bootstrap.d.ts",

@@ -28,6 +28,16 @@ export interface AiDialogPlatform {
   onUnauthorized?(): void;
   /** 平台统一确认弹窗；缺省由视图用浏览器 confirm 兜底 */
   confirm?(options: AiConfirmOptions): Promise<boolean>;
+  /**
+   * 带「本次会话不再提示」复选框的确认（PRD DES-01 覆盖确认）；
+   * 未注入时视图回落到 {@link confirm}，忽略复选框记忆。
+   */
+  confirmWithCheckbox?(
+    options: AiConfirmOptions & {
+      checkboxDefault?: boolean;
+      checkboxLabel: string;
+    },
+  ): Promise<{ checked: boolean; confirmed: boolean }>;
   hasPermission(code: string): boolean;
   openModelConfig?(): void;
   /** 打开文档中心：各端路由不同，由平台注入；未注入时不展示「打开文档中心」深链 */

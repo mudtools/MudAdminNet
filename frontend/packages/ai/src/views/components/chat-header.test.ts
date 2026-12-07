@@ -97,7 +97,7 @@ function clickButton(
 describe('ChatHeader 信息分层', () => {
   it('默认不展示上下文条数与工具数等技术参数', () => {
     const wrapper = mountHeader();
-    expect(wrapper.text()).toContain('AI 助手');
+    expect(wrapper.text()).toContain('系统助手 · 默认编排');
     expect(wrapper.text()).not.toContain('上下文最多');
     expect(wrapper.text()).not.toContain('可用工具');
   });
@@ -184,10 +184,10 @@ describe('ChatHeader 信息分层', () => {
       selectedAgentId: 7,
     });
     expect(withAgent.text()).toContain('流程助手');
-    expect(withAgent.text()).not.toContain('AI 助手（默认编排）');
+    expect(withAgent.text()).not.toContain('系统助手 · 默认编排');
 
     const fallback = mountHeader();
-    expect(fallback.text()).toContain('AI 助手（默认编排）');
+    expect(fallback.text()).toContain('系统助手 · 默认编排');
   });
 
   it('模型覆盖智能体绑定时展示标记与恢复入口，并抛出 restore 事件（PRD DES-01）', async () => {

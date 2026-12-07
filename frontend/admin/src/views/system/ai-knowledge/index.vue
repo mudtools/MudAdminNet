@@ -2,7 +2,7 @@
 import type { AiKnowledge } from '@/api/ai/knowledge/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { h, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -17,12 +17,20 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
+import {
+  AppstoreOutlined,
+  BarsOutlined,
+  LeftOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  RightOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   message,
   Popconfirm,
+  Segmented,
   Space,
   Spin,
   Switch,
@@ -30,7 +38,8 @@ import {
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import { columns } from './data';
+import { columns, isReferenceBlocked, referenceNames } from './data';
+import KnowledgeCard from './knowledge-card.vue';
 import KnowledgeFormModal from './knowledge-form-modal.vue';
 import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
 import KnowledgeSearchForm from './knowledge-search.vue';
@@ -43,19 +52,6 @@ const { t } = useI18n() as unknown as {
 
 const { hasAccessByCodes } = useAccess();
 const canChangeStatus = hasAccessByCodes(['ai:knowledge:status']);
-
-function isReferenceBlocked(record: AiKnowledge) {
-  return record.draftReferenceCount + record.publishedReferenceCount > 0;
-}
-
-function referenceNames(record: AiKnowledge) {
-  const references = [...record.publishedReferences, ...record.draftReferences];
-  return Array.from(
-    new Set(
-      references.map((item) => `${item.agentName}（v${item.versionNo}）`),
-    ),
-  ).join('、');
-}
 
 const [KnowledgeGrantsModal, grantsModalApi] = useVbenModal({
   connectedComponent: KnowledgeGrantsModalComponent,
@@ -70,6 +66,14 @@ const statusSavingId = ref<null | number | string>(null);
 const formOpen = ref(false);
 const editing = ref<AiKnowledge | null>(null);
 const tableLoading = ref(false);
+
+/** 卡片视图（面板）：与表格视图共用同一份筛选条件 */
+const viewMode = ref<'card' | 'table'>('card');
+const cardRows = ref<AiKnowledge[]>([]);
+const cardLoading = ref(false);
+const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
+/** 最近一次提交的筛选条件，卡片模式翻页时复用 */
+const currentValues = ref<Record<string, any>>({});
 
 const searchFormRef = ref<InstanceType<typeof KnowledgeSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiKnowledge>>('tableRef');
@@ -106,12 +110,96 @@ const gridOptions = withDefaultVxeGridOptions<AiKnowledge>({
 
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
-function handleSearchSubmit(data: Record<string, any>) {
-  reload(data);
+/** 视图切换：表格由 VxeGrid 重建后 autoLoad，卡片视图需主动按当前筛选拉取 */
+watch(viewMode, async (mode) => {
+  if (mode === 'card') {
+    await loadCards();
+  }
+});
+
+onMounted(() => {
+  void loadCards();
+});
+
+async function handleSearchSubmit(data: Record<string, any>) {
+  currentValues.value = data;
+  if (viewMode.value === 'table') {
+    await reload(data);
+    return;
+  }
+  cardPage.pageNum = 1;
+  await loadCards();
 }
 
-function handleSearchReset() {
-  reload();
+async function handleSearchReset() {
+  currentValues.value = {};
+  if (viewMode.value === 'table') {
+    await reload();
+    return;
+  }
+  cardPage.pageNum = 1;
+  await loadCards();
+}
+
+function buildCardQuery(
+  values: Record<string, any>,
+  pageNum: number,
+  pageSize: number,
+) {
+  const keyword = String(values.keyword ?? '').trim();
+  const name = String(values.name ?? '').trim();
+  return {
+    keyword: keyword || undefined,
+    name: name || undefined,
+    pageNum,
+    pageSize,
+    status: (values.status || undefined) as string | undefined,
+  };
+}
+
+async function loadCards() {
+  cardLoading.value = true;
+  try {
+    const resp = await aiKnowledgeList(
+      buildCardQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
+    );
+    cardRows.value = resp?.rows ?? [];
+    cardPage.total = Number(resp?.total ?? 0);
+    // 删除末页最后一条时回退一页，避免停在空页
+    if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
+      cardPage.pageNum -= 1;
+      await loadCards();
+    }
+  } catch {
+    message.error(t('pages.system.aiKnowledge.listLoadFailed'));
+  } finally {
+    cardLoading.value = false;
+  }
+}
+
+/** 列表刷新入口：表格走代理查询，卡片走分页加载 */
+async function refresh() {
+  if (viewMode.value === 'table') {
+    await query();
+    return;
+  }
+  await loadCards();
+}
+
+function previousPage() {
+  if (cardPage.pageNum <= 1) {
+    return;
+  }
+  cardPage.pageNum -= 1;
+  void loadCards();
+}
+
+function nextPage() {
+  if (cardPage.pageNum * cardPage.pageSize >= cardPage.total) {
+    return;
+  }
+  cardPage.pageNum += 1;
+  void loadCards();
 }
 
 function handleAdd() {
@@ -136,7 +224,7 @@ async function handleChangeStatus(checked: boolean, record: AiKnowledge) {
   statusSavingId.value = record.id;
   try {
     await aiKnowledgeChangeStatus(record.id, checked, record.version ?? 1);
-    await query();
+    await refresh();
     message.success(
       checked
         ? t('pages.system.aiKnowledge.enabledMessage')
@@ -157,7 +245,7 @@ async function handleRemove(record: AiKnowledge) {
   try {
     await aiKnowledgeRemove(record.id, record.version ?? 1);
     message.success(t('pages.system.aiKnowledge.deletedMessage'));
-    await query();
+    await refresh();
   } catch (caught) {
     message.error(
       caught instanceof Error
@@ -183,31 +271,55 @@ async function handleRemove(record: AiKnowledge) {
           @submit="handleSearchSubmit"
         >
           <template #toolbar>
-            <Button
-              v-access:code="['ai:knowledge:add']"
-              :icon="h(PlusOutlined)"
-              type="primary"
-              @click="handleAdd"
-            >
-              {{ $t('pages.system.aiKnowledge.addTitle') }}
-            </Button>
-            <Button
-                :icon="h(ReloadOutlined)"
-                class="ml-2"
-                @click="() => query()"
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <Segmented
+                v-model:value="viewMode"
+                class="shrink-0"
+                :options="[
+                  {
+                    label: $t('pages.system.aiKnowledge.viewCard'),
+                    value: 'card',
+                    icon: h(AppstoreOutlined),
+                  },
+                  {
+                    label: $t('pages.system.aiKnowledge.viewList'),
+                    value: 'table',
+                    icon: h(BarsOutlined),
+                  },
+                ]"
+              />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
+              <Button
+                v-access:code="['ai:knowledge:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
+                @click="handleAdd"
               >
+                {{ $t('pages.system.aiKnowledge.addTitle') }}
+              </Button>
+              <Button :icon="h(ReloadOutlined)" @click="() => refresh()">
                 {{ $t('pages.system.aiKnowledge.refreshStatus') }}
               </Button>
+            </div>
           </template>
         </KnowledgeSearchForm>
 
-        <div class="bg-card flex-1 overflow-hidden rounded-lg">
-          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+          <VxeGrid
+            v-if="viewMode === 'table'"
+            ref="tableRef"
+            v-bind="gridOptions"
+            class="pt-0 pb-2"
+          >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">
                 {{ $t('pages.system.aiKnowledge.listTitle') }}
               </div>
-              
+            </template>
+            <template #empty>
+              <div class="text-muted-foreground py-10 text-sm">
+                {{ $t('pages.system.aiKnowledge.emptyTip') }}
+              </div>
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -385,6 +497,64 @@ async function handleRemove(record: AiKnowledge) {
               <Spin :spinning="true" size="large" />
             </template>
           </VxeGrid>
+
+          <div v-else class="flex h-full flex-col gap-3 overflow-auto p-3">
+            <div class="min-h-0 flex-1">
+              <Spin :spinning="cardLoading">
+                <div
+                  v-if="!cardLoading && cardRows.length === 0"
+                  class="text-muted-foreground py-10 text-sm"
+                >
+                  {{ $t('pages.system.aiKnowledge.emptyTip') }}
+                </div>
+                <div
+                  v-else-if="cardRows.length > 0"
+                  class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+                >
+                  <KnowledgeCard
+                    v-for="record in cardRows"
+                    :key="record.id"
+                    :record="record"
+                    :status-saving="statusSavingId === record.id"
+                    @documents="openWorkspace"
+                    @edit="handleEdit"
+                    @grants="handleGrants"
+                    @remove="handleRemove"
+                    @toggle-status="
+                      (record, checked) => handleChangeStatus(checked, record)
+                    "
+                  />
+                </div>
+              </Spin>
+            </div>
+
+            <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
+              <Space>
+                <Button
+                  :disabled="cardPage.pageNum <= 1"
+                  :icon="h(LeftOutlined)"
+                  @click="previousPage"
+                >
+                  {{ $t('pages.system.aiKnowledge.previousPage') }}
+                </Button>
+                <span class="text-sm">
+                  {{ cardPage.pageNum }} /
+                  {{
+                    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
+                  }}
+                </span>
+                <Button
+                  :disabled="
+                    cardPage.pageNum * cardPage.pageSize >= cardPage.total
+                  "
+                  :icon="h(RightOutlined)"
+                  @click="nextPage"
+                >
+                  {{ $t('pages.system.aiKnowledge.nextPage') }}
+                </Button>
+              </Space>
+            </div>
+          </div>
         </div>
       </div>
     </Spin>
@@ -392,8 +562,8 @@ async function handleRemove(record: AiKnowledge) {
     <KnowledgeFormModal
       v-model:open="formOpen"
       :record="editing"
-      @reload="query"
+      @reload="() => refresh()"
     />
-    <KnowledgeGrantsModal @reload="query" />
+    <KnowledgeGrantsModal @reload="() => refresh()" />
   </Page>
 </template>

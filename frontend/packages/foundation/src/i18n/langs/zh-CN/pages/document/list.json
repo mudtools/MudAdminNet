@@ -1,7 +1,5 @@
 {
   "title": "文档列表",
-  "viewCard": "卡片",
-  "viewList": "列表",
   "uploadDocument": "上传文档",
   "createCategory": "新建分类",
   "batchOperations": "批量操作",
@@ -24,8 +22,6 @@
   "sizeLabel": "大小：{size}",
   "ownerLabel": "所有者：{owner}",
   "updatedLabel": "更新：{time}",
-  "previousPage": "上一页",
-  "nextPage": "下一页",
   "statusDraft": "草稿",
   "statusPublished": "已发布",
   "statusArchived": "已归档",

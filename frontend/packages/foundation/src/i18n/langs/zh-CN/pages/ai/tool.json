@@ -13,8 +13,6 @@
   "roleSeparator": "、",
   "configureGrant": "配置授权",
   "empty": "暂无工具",
-  "viewCard": "卡片",
-  "viewList": "表格",
   "grantTitle": "配置工具授权",
   "toolLabel": "工具：",
   "identifierLabel": "工具标识：",

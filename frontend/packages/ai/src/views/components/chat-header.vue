@@ -96,7 +96,7 @@ const pageTitle = computed(() => {
   );
   return (
     agent?.name ??
-    (props.agentOptions.length === 0 ? 'AI 助手（默认编排）' : 'AI 助手')
+    (props.agentOptions.length === 0 ? '系统助手 · 默认编排' : 'AI 助手')
   );
 });
 
