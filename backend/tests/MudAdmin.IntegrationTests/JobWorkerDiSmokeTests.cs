@@ -10,6 +10,7 @@ namespace MudAdmin.IntegrationTests;
 /// 不引用 Worker 程序集类型（双宿主 Mediator 生成类型会同名冲突），以进程方式端到端验证。
 /// Worker 未构建时跳过（门禁波次先构建全解决方案，产物必然在场）。
 /// </summary>
+[Trait("Category", "Component")]
 public class JobWorkerDiSmokeTests
 {
     [Fact]

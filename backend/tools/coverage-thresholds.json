@@ -1,0 +1,15 @@
+{
+  "MudAdmin.Application": { "line": 58 },
+  "MudAdmin.Domain": { "line": 73 },
+  "MudAdmin.Identity": { "line": 82 },
+  "MudAdmin.Infrastructure": { "line": 41 },
+  "MudAdmin.Persistence.FreeSql": { "line": 44 },
+  "MudAdmin.Platform": { "line": 42 },
+  "MudAdmin.Documents": { "line": 39 },
+  "MudAdmin.Api.Contracts": { "line": 61 },
+  "MudAdmin.SharedKernel": { "line": 42 },
+  "MudAdmin.Caching.Redis": { "line": 54 },
+  "MudAdmin.Modules.DocumentLibrary": { "line": 63 },
+  "MudAdmin.Modules.AiKnowledge": { "line": 68 },
+  "MudAdmin.Modules.Demo": { "line": 24 }
+}

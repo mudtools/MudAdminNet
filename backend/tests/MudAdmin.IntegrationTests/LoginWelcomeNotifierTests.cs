@@ -16,6 +16,7 @@ namespace MudAdmin.IntegrationTests;
 /// 票据一次性消费、文案按时区换算、失败静默（推送是旁路能力，绝不阻断长连接）。
 /// 组件位于宿主程序集 <c>MudAdmin.Api</c>（SSE 只存在于宿主），故用例放在本程序集；全程离线、不连 Redis。
 /// </summary>
+[Trait("Category", "Component")]
 public class LoginWelcomeNotifierTests
 {
     /// <summary>固定时刻：UTC 15:00 = 东八区 23:00（用于验证时区换算而非服务器本地时区）</summary>

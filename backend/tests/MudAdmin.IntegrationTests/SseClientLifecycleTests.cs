@@ -11,6 +11,7 @@ namespace MudAdmin.IntegrationTests;
 /// 关闭动作必须让等待方在有限时间内完成、关闭后写帧不得抛异常、并发写不得交错、
 /// 写入取消不得留下半帧、写失败必须自动进入关闭状态。
 /// </summary>
+[Trait("Category", "Component")]
 public class SseClientLifecycleTests
 {
     private static SseClient NewClient(out MemoryStream body, CancellationToken requestAborted = default)

@@ -249,17 +249,27 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 ## 常用命令
 
 ```powershell
-./tools/gate.ps1                           # 一条命令：构建 + Arch/Contract/Unit/Demo/Workflow + 离线集成（CI 同款）
-./tools/gate.ps1 -IncludeGenSmoke          # 额外验证代码生成产物可编译
+./tools/gate.ps1                           # 交付门禁（Fast）：构建 + tests 下全部测试工程 + 离线 Component 集成
+./tools/gate.ps1 -Coverage                 # Fast + 覆盖率采集与阈值校验（tools/coverage-thresholds.json）
+./tools/gate.ps1 -Profile Full             # 发布前：Category=E2E + 覆盖率 + 代码生成冒烟
+./tools/gate.ps1 -Profile Nightly          # 全量：双 TFM + Performance 用例
+./tools/gate.ps1 -IncludeGenSmoke          # Fast 下额外验证代码生成产物可编译
+./tools/coverage-report.ps1 -RawDir artifacts/coverage/raw/<runId>  # 单独合并某次采集并校阈值
+```
+
+门禁只看结果不看清单：`tests/**/*.csproj`（排除 `TestKit`）自动发现，新建测试工程不需要改脚本；
+`ArchTests.TestSuiteManifestArchitectureTests` 反向校验工程与 `MudAdmin.slnx` 一致。
+集成用例按 xUnit Trait 分层：`Category=Component`（离线，Fast）/ `Category=E2E`（Full）/ `Performance`（Nightly），
+`Requires=Redis|MySQL|Docker|Qdrant|S3` 标记外部依赖。**缺环境的用例必须 `Skip.If(...)` 显式跳过**
+（`Xunit.SkippableFact`，xunit 2.9.3 无内置 Skip），禁止 `if (!ready) return;` 冒充通过——跳过会进测试报告，假绿不会。
+
+```powershell
 dotnet run --project tools/GenCompileSmoke # 单独跑生成物编译冒烟（--keep 保留产物）
 dotnet build MudAdmin.slnx
 dotnet test tests/MudAdmin.ArchTests          # 架构门禁，改动收尾必须全绿
 dotnet test tests/MudAdmin.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文 + 权限目录（允许新增、禁止变更）
 dotnet test tests/MudAdmin.UnitTests
-dotnet test tests/MudAdmin.Modules.Demo.Tests # 模块测试随模块走
-dotnet test tests/MudAdmin.Modules.Workflow.Tests
 ./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
-# 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 
 # S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
 $env:MUDADMIN_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:MUDADMIN_TEST_S3_BUCKET='hdexam'
@@ -323,5 +333,7 @@ dotnet run --project hosts/MudAdmin.JobWorker
   随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/需求说明-05-AI.md`。
 - 演示数据：`Demo` 标记 + `DemoDataSeeder`，只经安装勾选（`DemoData`）或管理端 `POST /system/module-seed/demo-data` 写入；
   `ModuleSeedSyncOptions.RunDemoData` 除这两个入口外恒为 false，自动补种不得补演示数据。详见 `../docs/需求说明-01-系统基础设施.md` §FR-11。
-- 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
-  工作流改动另跑 `Modules.Workflow.Tests`。
+- 交付门槛：改动收尾必须 `./tools/gate.ps1`（Fast）全绿——构建 + ArchTests / ContractTests / UnitTests /
+  Modules.Demo.Tests / Modules.DocumentLibrary.Tests / Modules.AiKnowledge.Tests / Modules.Workflow.Tests /
+  离线集成（`Category=Component`），工程清单由脚本自动发现，不要手工维护。
+发布前跑 `./tools/gate.ps1 -Profile Full`（追加 `Category=E2E` + 覆盖率阈值 + 代码生成冒烟）。

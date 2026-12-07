@@ -16,6 +16,7 @@ namespace MudAdmin.IntegrationTests;
 /// 权限过滤器契约回归：授权阶段不得抛异常（MVC 异常过滤器不会处理），
 /// 必须直接返回 R&lt;object?&gt; 403 结果，否则前端拿到 500/开发异常页。
 /// </summary>
+[Trait("Category", "Component")]
 public class PermissionFilterTests
 {
     private sealed class StubCurrentUser(LoginUser? user) : ICurrentUser

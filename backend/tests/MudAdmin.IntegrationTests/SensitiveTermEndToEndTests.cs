@@ -15,7 +15,8 @@ namespace MudAdmin.IntegrationTests;
 /// 敏感词真实链路验证：临时 SQLite 库 + 本机 Redis 会话 + 完整请求管道。
 /// 覆盖规则新增缓存失效、JSON 转义输入还原、写守卫与响应脱敏。
 /// </summary>
-[Trait("Category", "RequiresRedis")]
+[Trait("Category", "E2E")]
+[Trait("Requires", "Redis")]
 public sealed class SensitiveTermEndToEndTests(WorkflowE2EHostFactory factory)
     : IClassFixture<WorkflowE2EHostFactory>
 {

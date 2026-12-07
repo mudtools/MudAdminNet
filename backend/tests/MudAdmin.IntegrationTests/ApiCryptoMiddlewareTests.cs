@@ -18,6 +18,7 @@ namespace MudAdmin.IntegrationTests;
 /// GET 不触发请求解密 / 开关禁用整链透传 / 启动期密钥校验。
 /// 密码学：AES-CBC/PKCS7（载荷 Base64(IV ‖ CipherText)）、RSA-ECB/PKCS1、密钥 Base64。
 /// </summary>
+[Trait("Category", "Component")]
 public class ApiCryptoMiddlewareTests
 {
     // ── 源端开发密钥对（源端 application.yml api-decrypt，与 plus-ui 内置前端公钥配对）──

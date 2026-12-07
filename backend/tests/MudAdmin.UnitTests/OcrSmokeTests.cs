@@ -9,17 +9,16 @@ namespace MudAdmin.UnitTests;
 /// <summary>
 /// OCR 运行时冒烟（默认跳过）：设置 <c>MUDADMIN_OCR_IMAGE</c> 指向一张含文字的图片后运行，
 /// 验证 SimdPaddleOCR 模型加载 + 推理链路（经 DocumentTextExtractor 图片分支）可用。
+/// 未配置环境变量时用 <see cref="Skip"/> 显式跳过并计入报告，禁止 return 冒充通过。
 /// </summary>
 public sealed class OcrSmokeTests
 {
-    [Fact]
+    [SkippableFact]
     public async Task 图片OCR应识别出非空文本()
     {
         var path = Environment.GetEnvironmentVariable("MUDADMIN_OCR_IMAGE");
-        if (string.IsNullOrEmpty(path))
-        {
-            return; // 未提供图片，跳过
-        }
+        Skip.If(string.IsNullOrEmpty(path), "未提供 MUDADMIN_OCR_IMAGE 图片，跳过 OCR 运行时冒烟");
+
         Assert.True(File.Exists(path), $"OCR 图片不存在：{path}");
 
         var bytes = await File.ReadAllBytesAsync(path);

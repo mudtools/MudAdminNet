@@ -1,16 +1,16 @@
 using System.Globalization;
 
-using MudAdmin.Application;
 using MudAdmin.Ai;
+using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Infrastructure;
 using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Infrastructure.Observability;
-using MudAdmin.Platform.Scheduling;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.Workflow;
+using MudAdmin.Platform.Scheduling;
 
 using Serilog;
 using Serilog.Events;
@@ -56,7 +56,7 @@ MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
     requireJwt: false);
 
 // 跨键一致性自检：与 Api 同一套规则（告警 + 拒绝启动两级）
-MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
+ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,
     builder.Environment.EnvironmentName,
     warning => Console.WriteLine($"[配置自检] {warning}"),

@@ -6,6 +6,7 @@ using MudAdmin.Application.System.Ports;
 
 namespace MudAdmin.IntegrationTests;
 
+[Trait("Category", "Component")]
 public class SensitiveTermRuleCacheTests
 {
     [Fact]

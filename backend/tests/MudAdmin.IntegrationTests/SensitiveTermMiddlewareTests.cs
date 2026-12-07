@@ -19,6 +19,7 @@ namespace MudAdmin.IntegrationTests;
 /// <summary>
 /// 业务敏感词中间件回归：响应脱敏、豁免、时间窗、请求还原、写守卫、停用规则别名历史。
 /// </summary>
+[Trait("Category", "Component")]
 public class SensitiveTermMiddlewareTests : IDisposable
 {
     public void Dispose()

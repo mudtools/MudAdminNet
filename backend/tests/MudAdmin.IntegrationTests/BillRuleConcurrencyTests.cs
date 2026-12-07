@@ -31,8 +31,10 @@ namespace MudAdmin.IntegrationTests;
 /// - 并发取号结果唯一且连续（冲突由调用方重试，等价前端/业务重试语义）；
 /// - 重置后从起始值重新取号；已发号规则删除被拒。
 /// 依赖 Docker（Testcontainers.MySql）；设置 MUDADMIN_TEST_MYSQL 环境变量可改用本地 MySQL
-/// （测试库独立建库，不触碰业务库）；两者皆不可用时自动跳过（不破坏离线跑绿）。
+/// （测试库独立建库，不触碰业务库）；两者皆不可用时以 Skip 显式跳过并计入报告（假绿治理）。
 /// </summary>
+[Trait("Category", "E2E")]
+[Trait("Requires", "MySQL")]
 public sealed class BillRuleConcurrencyTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;
@@ -41,6 +43,7 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
     private MySqlContainer? _mysql;
     private ServiceProvider? _provider;
     private IFreeSql? _raw;
+    private string? _skipReason;
 
     public BillRuleConcurrencyTests(ITestOutputHelper output) => _output = output;
 
@@ -90,7 +93,8 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
         catch (Exception ex)
         {
             _provider = null;
-            _output.WriteLine($"跳过单据取号在线集成测试（Docker/MySQL 不可用）：{ex.Message}");
+            _skipReason = $"Docker/MySQL 不可用：{ex.Message}";
+            _output.WriteLine($"跳过单据取号在线集成测试（{_skipReason}）");
         }
     }
 
@@ -106,13 +110,10 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 规则新增应与计数器同事务创建()
     {
-        if (_provider is null)
-        {
-            return;
-        }
+        Skip.If(_provider is null, _skipReason ?? "单据取号在线集成测试初始化失败");
 
         var code = await AddRuleAsync("同事务");
 
@@ -126,13 +127,10 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
         Assert.Equal(0, sequence!.CurrentValue);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 并发取号结果唯一且连续()
     {
-        if (_provider is null)
-        {
-            return;
-        }
+        Skip.If(_provider is null, _skipReason ?? "单据取号在线集成测试初始化失败");
 
         const int total = 50;
         var code = await AddRuleAsync("并发");
@@ -167,13 +165,10 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
             .Select(serial => serial.ToString("D6", CultureInfo.InvariantCulture)), ordered);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task 重置后从起始值重新取号且删除已发号规则被拒()
     {
-        if (_provider is null)
-        {
-            return;
-        }
+        Skip.If(_provider is null, _skipReason ?? "单据取号在线集成测试初始化失败");
 
         var code = await AddRuleAsync("重置");
         long ruleId;
