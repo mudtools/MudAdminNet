@@ -80,6 +80,22 @@ describe('调度实例自动刷新', () => {
     expect(api.jobInstances).toHaveBeenCalledTimes(2);
   });
 
+  it('首屏加载失败仍启动计时器，后续轮询保留上一次快照', async () => {
+    api.jobInstances.mockRejectedValueOnce(new Error('registry unavailable'));
+
+    const wrapper = shallowMount(InstanceTable, {
+      global: { stubs: { VxeGrid: VxeGridStub } },
+    });
+    await flushPromises();
+    expect(api.jobInstances).toHaveBeenCalledTimes(1);
+
+    // 首屏失败不得中断盯守：计时器仍要建立，30s 后继续轮询
+    vi.advanceTimersByTime(30_000);
+    expect(api.jobInstances).toHaveBeenCalledTimes(2);
+
+    wrapper.unmount();
+  });
+
   it('手动刷新拉取最新状态并重置计时起点', async () => {
     const wrapper = shallowMount(InstanceTable, {
       global: { stubs: { VxeGrid: VxeGridStub } },

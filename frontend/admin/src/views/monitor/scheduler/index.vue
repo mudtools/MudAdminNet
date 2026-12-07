@@ -27,22 +27,25 @@ function showJobLogs(jobName: string) {
   logJobName.value = jobName;
   activeTab.value = 'logs';
 }
+
+/** 「查看实例」：切到实例 Tab 复核心跳明细（告警条与实例页共享同一 activeTab） */
+function showInstances() {
+  activeTab.value = 'instances';
+}
 </script>
 
 <template>
   <Page :auto-content-height="true">
-    <div
-      class="flex h-full min-h-0 flex-col gap-3 overflow-hidden"
-    >
+    <div class="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       <WorkerStatusAlert
         v-if="workerStatus && workerStatus !== 'online'"
         :status="workerStatus"
-        @view-instances="activeTab = 'instances'"
+        @view-instances="showInstances"
       />
       <div
         class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-4"
       >
-      <Tabs
+        <Tabs
           v-model:active-key="activeTab"
           class="h-full min-h-0"
           :classes="{
@@ -74,5 +77,6 @@ function showJobLogs(jobName: string) {
           </TabPane>
         </Tabs>
       </div>
+    </div>
   </Page>
 </template>

@@ -90,6 +90,9 @@ async function load() {
   try {
     rows.value = await jobInstances();
     await tableRef.value?.loadData(rows.value);
+  } catch {
+    // 轮询失败保留上一次快照：自动刷新不得因单次网络异常抛出未处理拒绝或中断计时器，
+    // 错误提示由请求层统一给出（errorMessageMode 默认 message）
   } finally {
     loading.value = false;
   }
