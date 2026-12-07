@@ -19,7 +19,8 @@ import { Alert, Button, Form, FormItem, Tag } from 'antdv-next';
 import { findSlot, loadPromptSlots, variableToken } from './prompt-slots';
 import { findPromptTemplate } from './prompt-templates';
 
-const emit = defineEmits<{ reload: [] }>();
+/** 回传保存后的标识：调用方（如智能体弹窗）可据此直接选中新资产 */
+const emit = defineEmits<{ reload: [promptKey?: string] }>();
 
 const router = useRouter();
 
@@ -206,7 +207,7 @@ async function handleConfirm() {
     };
     await (isUpdate.value ? aiPromptUpdate(payload) : aiPromptAdd(payload));
     resetInitialized();
-    emit('reload');
+    emit('reload', payload.promptKey);
     modalApi.close();
   } catch (error) {
     console.error(error);

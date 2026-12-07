@@ -27,9 +27,22 @@ const state = vi.hoisted(() => ({
     setData: vi.fn(),
   },
   modalOptions: null as any,
+  promptModalApi: {
+    close: vi.fn(),
+    getData: vi.fn(),
+    lock: vi.fn(),
+    modalLoading: vi.fn(),
+    open: vi.fn(),
+    setData: vi.fn(),
+  },
+  promptModalOptions: null as any,
   confirm: vi.fn(),
   validate: vi.fn(),
   warning: vi.fn(),
+}));
+
+vi.mock('@/views/ai/prompt/prompt-modal.vue', () => ({
+  default: { name: 'PromptModal' },
 }));
 
 vi.mock('@/api/ai/agent', () => api);
@@ -48,16 +61,22 @@ vi.mock('@mud/foundation', () => ({
 }));
 vi.mock('@/components', () => ({
   useVbenModal: (options: any) => {
-    state.modalOptions = options;
+    // 组件内有两次调用：智能体弹窗本体 + 内联提示词弹窗，按调用顺序区分
+    const isAgentModal = state.modalOptions === null;
+    if (isAgentModal) {
+      state.modalOptions = options;
+    } else {
+      state.promptModalOptions = options;
+    }
     return [
       {
-        name: 'BasicModal',
+        name: isAgentModal ? 'BasicModal' : 'PromptModalHost',
         props: ['title', 'width'],
         setup(_: unknown, { slots }: any) {
           return () => slots.default?.();
         },
       },
-      state.modalApi,
+      isAgentModal ? state.modalApi : state.promptModalApi,
     ];
   },
 }));
@@ -131,6 +150,7 @@ const configJson = JSON.stringify({
 beforeEach(() => {
   vi.clearAllMocks();
   state.modalOptions = null;
+  state.promptModalOptions = null;
   state.validate.mockReset();
   state.validate.mockResolvedValue(true);
   state.modalApi.getData.mockReturnValue({ agentId: 'agent-1' });
@@ -472,6 +492,29 @@ describe('智能体草稿编辑', () => {
     expect(vm.promptOptions).toEqual([
       { label: '提示词 system.assistant（不可用）', value: 'system.assistant' },
     ]);
+  });
+
+  it('内联新建提示词后刷新下拉并选中新提示词，平台槽位仍然不出现', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    api.aiPromptList.mockResolvedValueOnce({
+      rows: [
+        { isSlot: false, name: '客服提示词', promptKey: 'chat.service' },
+        { isSlot: true, name: '检索查询改写', promptKey: 'rag.query.condense' },
+      ],
+    });
+    vm.openPromptCreate();
+    expect(state.promptModalApi.open).toHaveBeenCalledTimes(1);
+
+    await vm.handlePromptCreated('chat.service');
+
+    expect(vm.promptOptions).toEqual([
+      { label: '客服提示词（chat.service）', value: 'chat.service' },
+    ]);
+    expect(vm.formData.promptKey).toBe('chat.service');
+    expect(vm.formData.promptVersion).toBeNull();
   });
 
   it('校验失败时切到出错字段所在页并阻止提交', async () => {
