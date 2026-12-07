@@ -884,9 +884,26 @@
         "200"
       ]
     },
+    "GET /ai/prompt/slots": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/prompt/{id}": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/prompt/{id}/versions": {
+      "parameters": [
+        "path:id",
+        "query:version"
       ],
       "requestBodies": [],
       "responses": [
@@ -3678,6 +3695,19 @@
         "200"
       ]
     },
+    "POST /ai/prompt/{id}/rollback": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/session/{sessionId}/rollback": {
       "parameters": [
         "path:sessionId"
@@ -6170,7 +6200,11 @@
       "knowledge": "oneOf($ref:AiAgentKnowledgeConfig|null)",
       "skills": "oneOf($ref:AiAgentSkillsConfig|null)",
       "orchestration": "oneOf($ref:AiAgentOrchestrationConfig|null)",
-      "basic": "oneOf($ref:AiAgentBasicConfig|null)"
+      "basic": "oneOf($ref:AiAgentBasicConfig|null)",
+      "governance": "oneOf($ref:AiAgentGovernanceConfig|null)"
+    },
+    "AiAgentGovernanceConfig": {
+      "allowModelOverride": "boolean"
     },
     "AiAgentKnowledgeConfig": {
       "recallEnabled": "boolean",
@@ -6199,7 +6233,8 @@
       "versionNo": "union(integer|string)",
       "modelKey": "string",
       "basic": "$ref:AiAgentBasicConfig",
-      "isBuiltIn": "boolean"
+      "isBuiltIn": "boolean",
+      "allowModelOverride": "boolean"
     },
     "AiAgentOrchestrationConfig": {
       "maxMessages": "union(integer|string)",
@@ -6548,6 +6583,13 @@
     },
     "AiPreferenceRequest": {
       "modelKey": "string?"
+    },
+    "AiPromptSlotDefinition": {
+      "key": "string",
+      "displayName": "string",
+      "description": "string",
+      "variables": "array<string>",
+      "builtInContent": "string"
     },
     "AiRuntimeInfo": {
       "enabled": "boolean",
@@ -8671,6 +8713,12 @@
       "data": "array<$ref:AiKnowledgeRerankModelOption>?",
       "errorCode": "string?"
     },
+    "ROfIReadOnlyListOfAiPromptSlotDefinition": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiPromptSlotDefinition>?",
+      "errorCode": "string?"
+    },
     "ROfIReadOnlyListOfCacheNameVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8807,6 +8855,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:SysAiAgentVersionVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfSysAiPromptVersionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:SysAiPromptVersionVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfSysBillRuleOptionVo": {
@@ -9910,6 +9964,26 @@
       "remark": "string?",
       "version": "union(integer|string)?"
     },
+    "SysAiPromptReferenceVo": {
+      "agentId": "any",
+      "agentKey": "string",
+      "agentName": "string",
+      "scope": "string",
+      "pinnedVersion": "union(integer|string)?"
+    },
+    "SysAiPromptRollbackBo": {
+      "version": "union(integer|string)?",
+      "expectedVersion": "union(integer|string)?"
+    },
+    "SysAiPromptVersionVo": {
+      "version": "union(integer|string)",
+      "name": "string",
+      "remark": "string?",
+      "contentLength": "union(integer|string)",
+      "createBy": "any",
+      "createTime": "any",
+      "content": "string?"
+    },
     "SysAiPromptVo": {
       "id": "any",
       "promptKey": "string",
@@ -9918,7 +9992,12 @@
       "remark": "string?",
       "version": "union(integer|string)?",
       "createTime": "any",
-      "updateTime": "any"
+      "updateTime": "any",
+      "isSlot": "boolean",
+      "referenceDraft": "union(integer|string)",
+      "referenceDraftStale": "union(integer|string)",
+      "referencePublished": "union(integer|string)",
+      "references": "array<$ref:SysAiPromptReferenceVo>"
     },
     "SysBillRuleBo": {
       "id": "any",

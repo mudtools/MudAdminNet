@@ -16,6 +16,9 @@ public static partial class AiAssetServiceCollectionExtensions
         AiAssetSeedBundle builtInSeeds)
     {
         services.TryAddScoped<ISysAiPromptRepository, SysAiPromptRepository>();
+        // 版本历史（只追加）与引用读模型（解析配置 JSON 的派生视图，不建关系表）
+        services.TryAddScoped<ISysAiPromptVersionRepository, SysAiPromptVersionRepository>();
+        services.TryAddScoped<IAiPromptReferenceReader, AiPromptReferenceReader>();
         services.TryAddScoped<ISysAiAgentRepository, SysAiAgentRepository>();
         services.TryAddScoped<IAiAgentKnowledgeStore, AiAgentKnowledgeStore>();
         services.TryAddScoped<ISysAiMcpServerRepository, SysAiMcpServerRepository>();

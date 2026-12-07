@@ -3,6 +3,7 @@ using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
@@ -31,6 +32,37 @@ public sealed class AiPromptController(IMediator mediator) : ControllerBase
     [RequirePermission("ai:prompt:query")]
     public async Task<R<SysAiPromptVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiPromptQuery(id), ct));
+
+    /// <summary>
+    /// 平台槽位清单（key / 名称 / 变量白名单 / 内置正文）。
+    /// 前端据此打标、校验变量、提供「恢复内置正文」，是槽位定义的唯一展示来源。
+    /// </summary>
+    [HttpGet("slots")]
+    [OperLog("AI 提示词", BusinessType.Query, Action = "查询平台槽位清单", Target = "AI 提示词")]
+    [RequirePermission("ai:prompt:query")]
+    public R<IReadOnlyList<AiPromptSlotDefinition>> Slots() => R.Ok(AiPromptSlots.All);
+
+    /// <summary>版本历史（追加流；回滚由此前的某一版正文发起）。</summary>
+    [HttpGet("{id:long}/versions")]
+    [OperLog("AI 提示词", BusinessType.Query, Action = "查询提示词版本历史", Target = "AI 提示词", TargetRouteKey = "id")]
+    [RequirePermission("ai:prompt:query")]
+    public async Task<R<IReadOnlyList<SysAiPromptVersionVo>>> Versions(long id, [FromQuery] int? version,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysAiPromptVersionsQuery(id, version), ct));
+
+    /// <summary>回滚到历史版本：把该版正文作为一次新编辑提交（版本号继续 +1，不物理回退）。</summary>
+    [HttpPost("{id:long}/rollback")]
+    [OperLog("AI 提示词", BusinessType.Update, Action = "回滚提示词版本", Target = "AI 提示词", TargetRouteKey = "id")]
+    [RequirePermission("ai:prompt:edit")]
+    public async Task<R<object?>> Rollback(long id, [FromBody] SysAiPromptRollbackBo body, CancellationToken ct)
+    {
+        if (body.Version is not { } version || version < 1)
+        {
+            throw new ServiceException("回滚目标版本号缺失或非法");
+        }
+        await mediator.Send(new RollbackSysAiPromptCommand(id, version, body.ExpectedVersion), ct);
+        return R.Ok();
+    }
 
     [HttpPost]
     [OperLog("AI 提示词", BusinessType.Insert, Action = "新增提示词", Target = "AI 提示词")]

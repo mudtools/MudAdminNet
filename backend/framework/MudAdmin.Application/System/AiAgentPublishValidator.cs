@@ -59,7 +59,10 @@ public sealed class AiAgentPublishValidator(
         }
         if (draft.Prompt?.Version is { } expectedVersion && prompt.Version != expectedVersion)
         {
-            issues.Add(Blocking("prompt_version_conflict", "提示词版本已更新，请刷新后重试"));
+            // 文案必须给出 current/pinned 两个版本号：只说"已更新"用户既不知道差在哪，也不知道该改成什么
+            issues.Add(Blocking("prompt_version_conflict",
+                $"提示词「{prompt.Name}」已更新到 v{prompt.Version}，当前草稿锁定 v{expectedVersion}；"
+                + "请刷新后改选『最新版本』，或先确认改版内容再发布"));
             return null;
         }
         return new AiAgentPromptSnapshot(prompt.PromptKey, prompt.Version ?? 1, prompt.Content);

@@ -28,15 +28,30 @@ public sealed partial class AiAssetSeedService(
         await unitOfWork.BeginAsync(cancellationToken);
         try
         {
-            var prompt = await promptRepository.GetByKeyAsync(seeds.Prompt.PromptKey, cancellationToken);
+            // 提示词：逐个只补缺（含平台槽位）；用户改过的正文一律不覆盖
+            SysAiPrompt? prompt = null;
+            foreach (var seed in seeds.Prompts)
+            {
+                var existing = await promptRepository.GetByKeyAsync(seed.PromptKey, cancellationToken);
+                if (existing is null)
+                {
+                    existing = SysAiPrompt.Create(seed.PromptKey, seed.Name, seed.Content, seed.Remark);
+                    existing.Id = seed.Id;
+                    existing.Version = 1;
+                    existing.DelFlag = "0";
+                    await promptRepository.AddAsync(existing, cancellationToken);
+                }
+
+                // 内置智能体引用的那条提示词：发布快照需要它的当前正文
+                if (string.Equals(seed.PromptKey, AiBuiltInAgent.SystemAssistantPromptKey, StringComparison.Ordinal))
+                {
+                    prompt = existing;
+                }
+            }
+
             if (prompt is null)
             {
-                prompt = SysAiPrompt.Create(seeds.Prompt.PromptKey, seeds.Prompt.Name,
-                    seeds.Prompt.Content, seeds.Prompt.Remark);
-                prompt.Id = seeds.Prompt.Id;
-                prompt.Version = 1;
-                prompt.DelFlag = "0";
-                await promptRepository.AddAsync(prompt, cancellationToken);
+                throw new ServiceException("内置资产种子缺少智能体引用的提示词");
             }
 
             var agent = await agentRepository.GetByKeyAsync(seeds.Agent.AgentKey, cancellationToken);

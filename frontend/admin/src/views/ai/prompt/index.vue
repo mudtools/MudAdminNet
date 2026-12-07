@@ -5,7 +5,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import { h, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
 
 import { aiPromptList, aiPromptRemove } from '@/api/ai/prompt';
-import { Page, useVbenModal } from '@/components';
+import { Page, useVbenDrawer, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -15,18 +15,28 @@ import {
   AppstoreOutlined,
   BarsOutlined,
   DeleteOutlined,
+  DownOutlined,
   LeftOutlined,
   PlusOutlined,
   RightOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Popconfirm, Segmented, Space, Spin } from 'antdv-next';
+import {
+  Button,
+  Dropdown,
+  Popconfirm,
+  Segmented,
+  Space,
+  Spin,
+} from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiPromptCard from './ai-prompt-card.vue';
 import { columns } from './data';
+import PromptDetailDrawer from './prompt-detail-drawer.vue';
 import PromptModal from './prompt-modal.vue';
 import PromptSearchForm from './prompt-search.vue';
+import { promptTemplates } from './prompt-templates';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -88,6 +98,10 @@ const [PromptModalComponent, modalApi] = useVbenModal({
   connectedComponent: PromptModal,
 });
 
+const [PromptDetailComponent, detailApi] = useVbenDrawer({
+  connectedComponent: PromptDetailDrawer,
+});
+
 /** 视图切换：表格由 VxeGrid 重建后 autoLoad，卡片视图需主动按当前筛选拉取 */
 watch(viewMode, async (mode) => {
   if (mode === 'card') {
@@ -106,9 +120,19 @@ function handleAdd() {
   modalApi.open();
 }
 
+function handleAddFromTemplate(templateId: string) {
+  modalApi.setData({ templateId });
+  modalApi.open();
+}
+
 function handleEdit(record: AiPrompt) {
   modalApi.setData({ id: record.id });
   modalApi.open();
+}
+
+function handleDetail(record: AiPrompt) {
+  detailApi.setData({ id: record.id });
+  detailApi.open();
 }
 
 function getCheckedRows() {
@@ -242,6 +266,15 @@ function nextPage() {
   cardPage.pageNum += 1;
   void loadCards();
 }
+
+/** 模板菜单：暂缓模板置灰并标注原因，避免选了才发现不可用 */
+const templateMenuItems = promptTemplates.map((item) => ({
+  disabled: item.pending,
+  key: item.id,
+  label: item.pending
+    ? `${t(item.nameKey)} · ${t('pages.ai.prompt.templatePending')}`
+    : t(item.nameKey),
+}));
 </script>
 
 <template>
@@ -285,6 +318,18 @@ function nextPage() {
               >
                 {{ $t('pages.ai.prompt.addTitle') }}
               </Button>
+              <Dropdown
+                v-access:code="['ai:prompt:add']"
+                :menu="{
+                  items: templateMenuItems,
+                  onClick: ({ key }) => handleAddFromTemplate(String(key)),
+                }"
+                :trigger="['click']"
+              >
+                <Button :icon="h(DownOutlined)">
+                  {{ $t('pages.ai.prompt.templatePickTitle') }}
+                </Button>
+              </Dropdown>
               <Button
                 v-if="viewMode === 'table'"
                 v-access:code="['ai:prompt:remove']"
@@ -320,6 +365,9 @@ function nextPage() {
             </template>
             <template #action="{ row }">
               <Space>
+                <action-button @click="handleDetail(row)">
+                  {{ $t('pages.ai.prompt.detailOpen') }}
+                </action-button>
                 <action-button
                   v-access:code="['ai:prompt:edit']"
                   @click="handleEdit(row)"
@@ -328,7 +376,11 @@ function nextPage() {
                 </action-button>
                 <Popconfirm
                   placement="left"
-                  :title="$t('pages.ai.prompt.deleteConfirm')"
+                  :title="
+                    (row.referencePublished ?? 0) > 0
+                      ? `${$t('pages.ai.prompt.deleteConfirm')}${$t('pages.ai.prompt.deletePublishedTip')}`
+                      : $t('pages.ai.prompt.deleteConfirm')
+                  "
                   @confirm="handleDelete(row)"
                 >
                   <action-button
@@ -363,6 +415,7 @@ function nextPage() {
                     v-for="record in cardRows"
                     :key="record.id"
                     :record="record"
+                    @detail="handleDetail"
                     @edit="handleEdit"
                     @remove="handleDelete"
                   />
@@ -401,5 +454,6 @@ function nextPage() {
       </div>
     </Spin>
     <PromptModalComponent @reload="() => refresh()" />
+    <PromptDetailComponent @reload="() => refresh()" />
   </Page>
 </template>

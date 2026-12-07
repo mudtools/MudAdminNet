@@ -65,6 +65,22 @@ public sealed class AiOptions
 
     /// <summary>系统文档只读工具（部署键只保留 Ai:DocumentTools:Enabled）</summary>
     public AiDocumentToolOptions DocumentTools { get; set; } = new();
+
+    /// <summary>平台槽位提示词（部署键只保留 Ai:PromptSlots:Enabled 熔断开关）</summary>
+    public AiPromptSlotOptions PromptSlots { get; set; } = new();
+}
+
+/// <summary>
+/// 平台槽位提示词配置（<c>Ai:PromptSlots</c>，docs/PRD/PRD-12-提示词中心能力完善-v1.0.md §5.1.2）：
+/// 槽位正文本身是提示词资产（保存即生效），本类只保留"一键回退内置常量"的部署级熔断。
+/// </summary>
+public sealed class AiPromptSlotOptions
+{
+    /// <summary>
+    /// 槽位资产总开关：置 <c>false</c> 后所有槽位立即回退内置指令（应对"坏提示词扩散"）。
+    /// 与资产是否存在无关，默认开启。
+    /// </summary>
+    public bool Enabled { get; set; } = true;
 }
 
 /// <summary>

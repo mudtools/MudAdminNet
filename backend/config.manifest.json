@@ -21,6 +21,7 @@
             "RemoteFile:Enabled",
             "RemoteFile:AllowedDomains",
             "DocumentTools:Enabled",
+            "PromptSlots:Enabled",
             "Mcp:Stdio:Enabled",
             "Mcp:Stdio:AllowedCommands"
           ]

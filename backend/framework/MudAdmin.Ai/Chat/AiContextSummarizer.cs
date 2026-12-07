@@ -1,9 +1,12 @@
+using System.Globalization;
+
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
@@ -16,29 +19,43 @@ namespace MudAdmin.Ai;
 /// <para>
 /// 摘要是<b>内部调用</b>：不走配额预留、不写 sys_ai_usage（避免内部调用挤占用户配额）。
 /// </para>
+/// <para>
+/// <b>指令来源</b>：平台槽位 <c>chat.context.summary</c>（保存即生效）→ 缺失/熔断时回退内置常量；
+/// 模板变量 <c>{{suggestChars}}</c> 由代码渲染为建议字数，
+/// <see cref="MaxSummaryChars"/> 仍是硬截断上限（建议值 vs 硬上限，语义不合并）。
+/// </para>
 /// </summary>
 public sealed partial class AiContextSummarizer(
     IAiChatClientProvider clientProvider,
     ILoggerFactory loggerFactory,
-    IOptionsMonitor<AiOptions> options) : IAiContextSummarizer
+    IOptionsMonitor<AiOptions> options,
+    IAiPromptSlotProvider? slotProvider = null) : IAiContextSummarizer
 {
     /// <summary>送入摘要模型的对话转写上限（字符）</summary>
     internal const int MaxTranscriptChars = 8000;
 
-    /// <summary>摘要文本上限（字符）</summary>
+    /// <summary>摘要文本上限（字符，硬截断）</summary>
     internal const int MaxSummaryChars = 1200;
 
     /// <summary>单条消息在转写中的上限（超长截断）</summary>
     internal const int MaxMessageChars = 600;
 
+    /// <summary>模板里 <c>{{suggestChars}}</c> 的取值（建议字数，不等于硬截断上限）</summary>
+    internal const int SuggestSummaryChars = 600;
+
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
+    private static readonly IReadOnlyDictionary<string, string> TemplateValues =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["suggestChars"] = SuggestSummaryChars.ToString(CultureInfo.InvariantCulture)
+        };
+
+    /// <summary>内置指令：槽位资产缺失/为空/熔断时的回退值（与 <see cref="AiPromptSlots"/> 同源）。</summary>
+    private static string BuiltInInstruction => AiPromptSlots.BuiltIn(AiPromptSlots.ContextSummary);
 
     /// <summary>实例级日志器：避免日志调用参数里重复构造（CA1873）</summary>
     private readonly ILogger<AiContextSummarizer> _logger = loggerFactory.CreateLogger<AiContextSummarizer>();
-
-    private const string Instruction =
-        "你是对话摘要器。把用户提供的较早对话压缩为不超过 600 字的中文要点："
-        + "保留用户的目标、已给出的结论与关键数据，省略寒暄与重复内容。只输出摘要正文，不要任何前后缀。";
 
     public async Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
         CancellationToken ct = default)
@@ -54,10 +71,11 @@ public sealed partial class AiContextSummarizer(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(Timeout);
 
+            var instruction = await ResolveInstructionAsync(ct);
             var agent = new ChatClientAgent(clientProvider.GetClient(model), new ChatClientAgentOptions
             {
                 Name = "mudadmin-summarizer",
-                ChatOptions = new ChatOptions { Instructions = Instruction }
+                ChatOptions = new ChatOptions { Instructions = instruction }
             }, loggerFactory);
             var session = await agent.CreateSessionAsync(timeout.Token);
             var response = await agent.RunAsync([new ChatMessage(ChatRole.User, transcript)], session,
@@ -81,6 +99,22 @@ public sealed partial class AiContextSummarizer(
             Log.LogSummaryFailed(_logger, ex, dropped.Count);
             return null;
         }
+    }
+
+    /// <summary>槽位模板 → 内置指令，并渲染 <c>{{suggestChars}}</c>（未知变量原样保留，便于排障）。</summary>
+    private async Task<string> ResolveInstructionAsync(CancellationToken ct)
+    {
+        var template = BuiltInInstruction;
+        if (slotProvider is not null)
+        {
+            var content = await slotProvider.ResolveAsync(AiPromptSlots.ContextSummary, ct);
+            if (!string.IsNullOrWhiteSpace(content))
+            {
+                template = content;
+            }
+        }
+
+        return PromptTemplate.Render(template, TemplateValues);
     }
 
     /// <summary>对话转写：从最新往回收集到预算上限（越近的对话越重要）</summary>

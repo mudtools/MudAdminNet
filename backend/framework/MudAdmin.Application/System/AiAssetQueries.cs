@@ -15,6 +15,10 @@ public sealed record GetSysAiPromptPageQuery(PageQuery Page, SysAiPromptQueryBo 
 
 public sealed record GetSysAiPromptQuery(long Id) : IQuery<SysAiPromptVo?>;
 
+/// <summary>提示词版本历史（元数据 + 最新版正文；<paramref name="IncludeVersion"/> 指定时额外回填该版正文）。</summary>
+public sealed record GetSysAiPromptVersionsQuery(long PromptId, int? IncludeVersion = null)
+    : IQuery<IReadOnlyList<SysAiPromptVersionVo>>;
+
 /// <summary>智能体分页。</summary>
 public sealed record GetSysAiAgentPageQuery(PageQuery Page, SysAiAgentQueryBo Query, string? Keyword)
     : IQuery<PageResult<SysAiAgentVo>>;

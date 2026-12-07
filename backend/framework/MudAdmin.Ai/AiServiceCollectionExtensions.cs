@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
 using MudAdmin.Ai.Caching;
+using MudAdmin.Ai.Governance;
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Recommendation;
 using MudAdmin.Ai.Reranking;
@@ -52,6 +53,10 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
         // 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
+        // 平台槽位提示词：60s 进程内缓存 + 部署熔断（Ai:PromptSlots:Enabled）；
+        // 4 处内部 LLM 指令（改写/扩展/摘要/追问）从这里取值，缺失或异常一律回退内置常量
+        services.AddSingleton<AiPromptSlotCache>();
+        services.AddScoped<IAiPromptSlotProvider, AiPromptSlotProvider>();
         // 上下文摘要器（内部调用：不走配额、不写用量）
         services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
         // 记忆：向量生成、召回与工具（部署开关见 Ai:Memory:Enabled；失败一律降级为空）

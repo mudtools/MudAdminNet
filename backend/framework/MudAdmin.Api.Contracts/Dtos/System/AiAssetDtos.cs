@@ -15,6 +15,59 @@ public sealed class SysAiPromptVo
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
+
+    /// <summary>是否平台槽位（保存即生效、不进智能体提示词选择器；由 <see cref="AiPromptSlots"/> 判定）</summary>
+    public bool IsSlot { get; set; }
+
+    /// <summary>草稿引用数（&gt;0 时删除被后端拦截）</summary>
+    public int ReferenceDraft { get; set; }
+
+    /// <summary>草稿锁定旧版本的数量（改版后这些草稿发布会被拦）</summary>
+    public int ReferenceDraftStale { get; set; }
+
+    /// <summary>已发布/归档快照引用数（正文已冻结，改删均不影响）</summary>
+    public int ReferencePublished { get; set; }
+
+    /// <summary>引用明细；仅详情端点回填，列表为空避免 N+1 与响应体膨胀</summary>
+    public IReadOnlyList<SysAiPromptReferenceVo> References { get; set; } = [];
+}
+
+/// <summary>提示词引用明细（只暴露智能体标识与名称，不泄露其配置正文）。</summary>
+public sealed class SysAiPromptReferenceVo
+{
+    public long AgentId { get; set; }
+    public string AgentKey { get; set; } = string.Empty;
+    public string AgentName { get; set; } = string.Empty;
+
+    /// <summary>Draft / Published / Archived</summary>
+    public string Scope { get; set; } = string.Empty;
+
+    /// <summary>草稿锁定的提示词版本；已发布/归档为冻结版本号</summary>
+    public int? PinnedVersion { get; set; }
+}
+
+/// <summary>提示词版本历史视图（不含正文，正文单独存取，避免列表过重）。</summary>
+public sealed class SysAiPromptVersionVo
+{
+    public int Version { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Remark { get; set; }
+    public int ContentLength { get; set; }
+    public long? CreateBy { get; set; }
+    public DateTime? CreateTime { get; set; }
+
+    /// <summary>该版本的正文快照（列表只回填当前选中/最新版；为 null 表示未展开）</summary>
+    public string? Content { get; set; }
+}
+
+/// <summary>回滚入参：把历史版本的正文作为一次新编辑提交。</summary>
+public sealed class SysAiPromptRollbackBo
+{
+    /// <summary>目标历史版本号</summary>
+    public int? Version { get; set; }
+
+    /// <summary>当前版本（乐观锁，缺失即拒绝）</summary>
+    public int? ExpectedVersion { get; set; }
 }
 
 /// <summary>提示词新增/修改入参；PromptKey 创建后不可修改。</summary>

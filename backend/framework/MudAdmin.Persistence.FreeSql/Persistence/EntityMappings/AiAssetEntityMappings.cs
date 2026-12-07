@@ -28,6 +28,20 @@ public sealed partial class AiAssetEntityMappings : FreeSqlEntityMappingsContrib
             a.Index("uk_sys_ai_prompt_prompt_key", "prompt_key", true);
         });
 
+        // ── 提示词版本历史（追加写入；不含 del_flag / update_*，历史行永不改写）──
+        Map<SysAiPromptVersion>(fsql, "sys_ai_prompt_version", ["ContentLength", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.PromptId).Name("prompt_id").IsNullable(false).Position(2);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(3);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(SysAiPrompt.MaxNameLength).Position(4);
+            a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(-1).Position(5);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(SysAiPrompt.MaxRemarkLength).Position(6);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
+            a.Index("uk_sys_ai_prompt_version_prompt_no", "prompt_id,version", true);
+        });
+
         Map<SysAiAgent>(fsql, "sys_ai_agent", ["IsEnabled", "DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);

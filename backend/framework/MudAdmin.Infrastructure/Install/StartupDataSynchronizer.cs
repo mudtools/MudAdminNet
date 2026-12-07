@@ -156,6 +156,7 @@ public sealed partial class StartupDataSynchronizer(
             // AI 资产表：AutoSyncStructure 关闭的部署仍需显式建表（安装向导的 Schema 步骤只覆盖
             // FreeSqlEntityMappings.ConfiguredTypes，此处是启动期兜底）
             fsql.CodeFirst.SyncStructure<SysAiPrompt>();
+            fsql.CodeFirst.SyncStructure<SysAiPromptVersion>();
             fsql.CodeFirst.SyncStructure<SysAiAgent>();
             fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
             await scope.ServiceProvider.GetRequiredService<IAiAgentKnowledgeStore>()

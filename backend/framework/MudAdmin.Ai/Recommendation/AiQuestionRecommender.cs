@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -5,6 +6,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
@@ -14,14 +17,22 @@ namespace MudAdmin.Ai.Recommendation;
 /// 推荐问题生成（docs/PRD/AI能力完善方案.md FR-4）：
 /// 主回答结束后用轻量提示词并行生成 3 条追问，独立超时（默认 2s），
 /// 失败/超时静默返回空集合；<b>不写 sys_ai_usage、不占配额、不进入对话历史</b>。
+/// <para>
+/// <b>指令三级降级</b>（docs/PRD/PRD-12 §4.2）：智能体 <c>Basic.QuestionRecommend.Prompt</c> →
+/// 平台槽位 <c>chat.followup</c> → 内置常量；<c>{{maxQuestions}}</c>/<c>{{maxChars}}</c> 由部署配置注入。
+/// </para>
 /// </summary>
 public sealed partial class AiQuestionRecommender(
     IAiChatClientProvider clientProvider,
     IOptionsMonitor<AiOptions> options,
-    ILogger<AiQuestionRecommender> logger) : IAiQuestionRecommender
+    ILogger<AiQuestionRecommender> logger,
+    IAiPromptSlotProvider? slotProvider = null) : IAiQuestionRecommender
 {
     private const int MaxAnswerChars = 1_500;
     private const int MaxPromptChars = 2_000;
+
+    /// <summary>内置指令：智能体未定制且槽位不可用时的回退值（与 <see cref="AiPromptSlots"/> 同源）。</summary>
+    private static string BuiltInInstruction => AiPromptSlots.BuiltIn(AiPromptSlots.FollowUp);
 
     public async Task<IReadOnlyList<string>> RecommendAsync(AiQuestionRecommendRequest request,
         CancellationToken ct = default)
@@ -44,8 +55,7 @@ public sealed partial class AiQuestionRecommender(
             };
             var messages = new List<ChatMessage>
             {
-                new(ChatRole.System, BuildInstructions(request.Prompt, settings.MaxQuestions,
-                    settings.MaxQuestionChars)),
+                new(ChatRole.System, await BuildInstructionsAsync(request.Prompt, settings, ct)),
                 new(ChatRole.User, BuildUserPrompt(request.UserQuestion, request.Answer))
             };
 
@@ -64,7 +74,11 @@ public sealed partial class AiQuestionRecommender(
         }
     }
 
-    private static string BuildInstructions(string? customPrompt, int maxQuestions, int maxChars)
+    /// <summary>
+    /// 指令三级降级：智能体定制 → 槽位资产 → 内置常量；后两者渲染 <c>{{maxQuestions}}</c>/<c>{{maxChars}}</c>。
+    /// </summary>
+    private async Task<string> BuildInstructionsAsync(string? customPrompt, AiRecommendationOptions settings,
+        CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(customPrompt))
         {
@@ -72,11 +86,22 @@ public sealed partial class AiQuestionRecommender(
             return trimmed.Length <= MaxPromptChars ? trimmed : trimmed[..MaxPromptChars];
         }
 
-        return $"""
-                你是对话追问助手。根据「用户问题」和「助手回答」，生成 {maxQuestions} 条用户接下来可能追问的简短问题。
-                要求：每条不超过 {maxChars} 个字符；必须与当前话题直接相关；不要编号、不要解释、不要重复。
-                只输出 JSON 字符串数组，例如：["问题一","问题二","问题三"]
-                """;
+        var template = BuiltInInstruction;
+        if (slotProvider is not null)
+        {
+            var content = await slotProvider.ResolveAsync(AiPromptSlots.FollowUp, ct);
+            if (!string.IsNullOrWhiteSpace(content))
+            {
+                template = content;
+            }
+        }
+
+        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["maxQuestions"] = settings.MaxQuestions.ToString(CultureInfo.InvariantCulture),
+            ["maxChars"] = settings.MaxQuestionChars.ToString(CultureInfo.InvariantCulture)
+        };
+        return PromptTemplate.Render(template, values);
     }
 
     private static string BuildUserPrompt(string question, string answer)

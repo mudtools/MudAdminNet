@@ -703,10 +703,13 @@ async function loadOptions() {
       }));
   }
   if (prompts.status === 'fulfilled') {
-    promptList.value = (prompts.value?.rows ?? []).map((item) => ({
-      label: `${item.name}（${item.promptKey}）`,
-      value: item.promptKey,
-    }));
+    // 平台槽位是"平台内部指令"，与智能体提示词物理分离：不进入选择器（PRD-12 §12）
+    promptList.value = (prompts.value?.rows ?? [])
+      .filter((item) => !item.isSlot)
+      .map((item) => ({
+        label: `${item.name}（${item.promptKey}）`,
+        value: item.promptKey,
+      }));
   }
   if (tools.status === 'fulfilled') {
     toolOptions.value = (tools.value?.items ?? []).map((item) => ({

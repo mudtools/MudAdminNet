@@ -595,19 +595,36 @@ internal static class InstallSeedData
 /// <summary>
 /// AI 核心资产业务种子的单一声明来源。system-default 只是声明占位符；
 /// 落库时由 AiAssetSeedService 替换为当前启用的默认 Chat 模型真实 Key 并冻结。
+/// <para>
+/// 提示词种子分两类：<b>智能体提示词</b>（被内置智能体发布快照引用）与<b>平台槽位提示词</b>
+/// （平台内部 LLM 调用使用，保存即生效、不被智能体引用）。槽位正文取自 <see cref="AiPromptSlots"/>，
+/// 与代码回退值同源，避免"种子正文"与"常量"两处漂移。
+/// </para>
 /// </summary>
 public static class AiAssetInstallSeeds
 {
     private const string SystemAssistantContent =
         "你是系统内置 AI 助手。请使用清晰、简洁的中文回答用户问题；不确定时明确说明，不要编造事实。";
 
+    private const string SlotRemark = "平台槽位：保存即生效（约 60 秒内），删除后回退内置指令";
+
     public static AiAssetSeedBundle Assets => new(
-        new AiPromptSeed(
-            1761400000000020100L,
-            AiBuiltInAgent.SystemAssistantPromptKey,
-            "系统助手提示词",
-            SystemAssistantContent,
-            "内置助手基础提示词，种子只补缺，不覆盖用户修改"),
+        [
+            new AiPromptSeed(
+                1761400000000020100L,
+                AiBuiltInAgent.SystemAssistantPromptKey,
+                "系统助手提示词",
+                SystemAssistantContent,
+                "内置助手基础提示词，种子只补缺，不覆盖用户修改"),
+            new AiPromptSeed(1761400000000020101L, AiPromptSlots.QueryCondense, "检索查询改写",
+                AiPromptSlots.BuiltIn(AiPromptSlots.QueryCondense), SlotRemark),
+            new AiPromptSeed(1761400000000020102L, AiPromptSlots.QueryExpand, "检索查询扩展",
+                AiPromptSlots.BuiltIn(AiPromptSlots.QueryExpand), SlotRemark),
+            new AiPromptSeed(1761400000000020103L, AiPromptSlots.ContextSummary, "上下文摘要",
+                AiPromptSlots.BuiltIn(AiPromptSlots.ContextSummary), SlotRemark),
+            new AiPromptSeed(1761400000000020104L, AiPromptSlots.FollowUp, "追问推荐",
+                AiPromptSlots.BuiltIn(AiPromptSlots.FollowUp), SlotRemark)
+        ],
         new AiAgentSeed(
             1761400000000020110L,
             AiBuiltInAgent.SystemAssistantKey,

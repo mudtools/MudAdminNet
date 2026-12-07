@@ -217,6 +217,15 @@
     "AiPromptController.Remove": [
       "ai:prompt:remove"
     ],
+    "AiPromptController.Rollback": [
+      "ai:prompt:edit"
+    ],
+    "AiPromptController.Slots": [
+      "ai:prompt:query"
+    ],
+    "AiPromptController.Versions": [
+      "ai:prompt:query"
+    ],
     "AiSessionController.ContextUsage": [
       "ai:chat:use"
     ],

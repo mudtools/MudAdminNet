@@ -5,7 +5,7 @@ import { computed } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
 import { IconifyIcon } from '@mud/ui/icons';
-import { Card, Popconfirm, Tag } from 'antdv-next';
+import { Card, Popconfirm, Tag, Tooltip } from 'antdv-next';
 
 import { promptIcon } from './data';
 
@@ -16,6 +16,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  detail: [record: AiPrompt];
   edit: [record: AiPrompt];
   remove: [record: AiPrompt];
 }>();
@@ -25,6 +26,9 @@ const versionText = computed(() => `v${props.record.version ?? 1}`);
 const updateText = computed(
   () => formatDateTime(props.record.updateTime ?? undefined) || '-',
 );
+const draftRefs = computed(() => props.record.referenceDraft ?? 0);
+const publishedRefs = computed(() => props.record.referencePublished ?? 0);
+const hasReference = computed(() => draftRefs.value + publishedRefs.value > 0);
 </script>
 
 <template>
@@ -46,7 +50,7 @@ const updateText = computed(
     ></span>
 
     <div class="relative z-10 flex h-full flex-col gap-2.5">
-      <!-- 身份区：图标 + 名称 + 提示词标识 -->
+      <!-- 身份区：图标 + 名称 + 提示词标识；名称点击进只读详情 -->
       <div class="flex items-center gap-2.5">
         <span
           class="bg-muted flex size-9 shrink-0 items-center justify-center rounded-lg"
@@ -54,8 +58,23 @@ const updateText = computed(
           <IconifyIcon class="size-5" :icon="icon" />
         </span>
         <div class="min-w-0 flex-1">
-          <div class="truncate text-sm font-medium" :title="record.name">
-            {{ record.name }}
+          <div class="flex items-center gap-1.5">
+            <button
+              class="min-w-0 truncate text-left text-sm font-medium hover:underline"
+              :title="record.name"
+              type="button"
+              @click="emit('detail', record)"
+            >
+              {{ record.name }}
+            </button>
+            <Tooltip
+              v-if="record.isSlot"
+              :title="$t('pages.ai.prompt.slotNotice')"
+            >
+              <Tag color="processing" class="shrink-0">
+                {{ $t('pages.ai.prompt.slotTag') }}
+              </Tag>
+            </Tooltip>
           </div>
           <div
             class="text-muted-foreground mt-0.5 truncate font-mono text-xs"
@@ -87,6 +106,32 @@ const updateText = computed(
         </span>
 
         <span class="text-muted-foreground shrink-0">
+          {{ $t('pages.ai.prompt.referenceColumn') }}
+        </span>
+        <span>
+          <Tooltip
+            v-if="hasReference"
+            :title="
+              $t('pages.ai.prompt.referenceTooltip', {
+                draft: draftRefs,
+                published: publishedRefs,
+              })
+            "
+          >
+            <Tag :color="draftRefs > 0 ? 'orange' : 'default'">
+              {{
+                $t('pages.ai.prompt.referenceSummary', {
+                  count: draftRefs + publishedRefs,
+                })
+              }}
+            </Tag>
+          </Tooltip>
+          <span v-else class="text-muted-foreground">
+            {{ $t('pages.ai.prompt.referenceNone') }}
+          </span>
+        </span>
+
+        <span class="text-muted-foreground shrink-0">
           {{ $t('pages.ai.prompt.cardUpdateLabel') }}
         </span>
         <span class="truncate" :title="updateText">{{ updateText }}</span>
@@ -103,6 +148,9 @@ const updateText = computed(
 
       <!-- 操作区固定在卡片底部 -->
       <div class="mt-auto flex items-center gap-0.5 border-t pt-1.5">
+        <action-button @click="emit('detail', record)">
+          {{ $t('pages.ai.prompt.detailOpen') }}
+        </action-button>
         <action-button
           v-access:code="['ai:prompt:edit']"
           @click="emit('edit', record)"

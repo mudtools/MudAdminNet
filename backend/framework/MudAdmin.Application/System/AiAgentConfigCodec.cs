@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.System;
 
 /// <summary>智能体草稿归一与发布冻结的唯一口径。</summary>
-internal static class AiAgentConfigCodec
+public static class AiAgentConfigCodec
 {
     public static AiAgentDraftConfig Parse(SysAiAgentDraftBo body)
     {
@@ -89,6 +89,45 @@ internal static class AiAgentConfigCodec
         }
     }
 
+    /// <summary>
+    /// 不抛地读取配置里的提示词引用（引用读模型专用）：
+    /// 发布/归档快照返回冻结的 (key, version)，草稿返回 (key, 锁定版本)，畸形 JSON 返回 false。
+    /// </summary>
+    public static bool TryGetPromptReference(string? json, out string promptKey, out int? pinnedVersion)
+    {
+        promptKey = string.Empty;
+        pinnedVersion = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        var frozen = GetFrozenPrompt(json);
+        if (frozen is not null && !string.IsNullOrWhiteSpace(frozen.PromptKey))
+        {
+            promptKey = frozen.PromptKey.Trim();
+            pinnedVersion = frozen.Version;
+            return true;
+        }
+
+        try
+        {
+            var reference = DeserializeDraft(json).Prompt;
+            if (reference is null || string.IsNullOrWhiteSpace(reference.PromptKey))
+            {
+                return false;
+            }
+
+            promptKey = reference.PromptKey.Trim();
+            pinnedVersion = reference.Version;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static AiAgentDraftConfig DeserializeDraft(string json)
     {
         if (GetFrozenPrompt(json) is null)
@@ -129,6 +168,11 @@ internal static class AiAgentConfigCodec
             throw new ServiceException("智能体必须引用提示词");
         }
         var promptKey = SysAiPrompt.NormalizeKey(config.Prompt.PromptKey);
+        // 平台槽位是"平台内部指令"，与智能体提示词物理分离：混用会形成双权威（PRD-12 §12）
+        if (AiPromptSlots.IsSlot(promptKey))
+        {
+            throw new ServiceException($"提示词'{promptKey}'是平台槽位，不能作为智能体提示词引用");
+        }
         if (config.Prompt.Version is < 1)
         {
             throw new ServiceException("提示词版本必须大于零");

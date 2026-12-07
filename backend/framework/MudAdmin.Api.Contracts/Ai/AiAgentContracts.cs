@@ -215,7 +215,11 @@ public sealed record AiAgentSeed(long Id, string AgentKey, string Name, string? 
 
 public sealed record AiAgentVersionSeed(long Id, long AgentId, int VersionNo, AiAgentSnapshot Config);
 
+/// <summary>
+/// 内置资产种子包：<see cref="Prompts"/> 是集合（核心助手提示词 + 平台槽位提示词），
+/// <see cref="Agent"/>/<see cref="Version"/> 仍是一套内置智能体（槽位提示词不被任何智能体引用）。
+/// </summary>
 public sealed record AiAssetSeedBundle(
-    AiPromptSeed Prompt,
+    IReadOnlyList<AiPromptSeed> Prompts,
     AiAgentSeed Agent,
     AiAgentVersionSeed Version);

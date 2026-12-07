@@ -389,7 +389,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
             NullLogger<AiAssetSeedService>.Instance);
 
         await service.SyncAsync(seeds, CancellationToken.None);
-        Assert.NotNull(await prompts.GetByKeyAsync(seeds.Prompt.PromptKey));
+        Assert.NotNull(await prompts.GetByKeyAsync(AssistantSeed(seeds).PromptKey));
         Assert.NotNull(await agents.GetByKeyAsync(seeds.Agent.AgentKey));
         Assert.Empty(await _fsql.Select<SysAiAgentVersion>().Where(v => v.AgentId == seeds.Agent.Id).ToListAsync());
 
@@ -419,7 +419,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         Assert.Equal("chat-main", firstSnapshot.ModelKey);
         Assert.Null(firstSnapshot.Knowledge.Ids);
         Assert.Null(firstSnapshot.Skills.McpServerIds);
-        var prompt = await prompts.GetByKeyAsync(seeds.Prompt.PromptKey);
+        var prompt = await prompts.GetByKeyAsync(AssistantSeed(seeds).PromptKey);
         prompt!.UpdateDetails("用户修改", "用户正文", null);
         await prompts.UpdateAsync(prompt);
 
@@ -427,10 +427,16 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var versions = await _fsql.Select<SysAiAgentVersion>().Where(v => v.AgentId == seeds.Agent.Id).ToListAsync();
         var version = Assert.Single(versions);
         Assert.Equal(first.Id, version.Id);
-        Assert.Equal(seeds.Prompt.Content, AiAgentConfigJson.Deserialize<AiAgentSnapshot>(version.ConfigJson).Prompt.Content);
-        Assert.Single(await _fsql.Select<SysAiPrompt>().Where(p => p.PromptKey == seeds.Prompt.PromptKey).ToListAsync());
+        Assert.Equal(AssistantSeed(seeds).Content,
+            AiAgentConfigJson.Deserialize<AiAgentSnapshot>(version.ConfigJson).Prompt.Content);
+        Assert.Single(await _fsql.Select<SysAiPrompt>()
+            .Where(p => p.PromptKey == AssistantSeed(seeds).PromptKey).ToListAsync());
         Assert.Single(await _fsql.Select<SysAiAgent>().Where(a => a.AgentKey == seeds.Agent.AgentKey).ToListAsync());
     }
+
+    /// <summary>种子包里被内置智能体引用的那条提示词（其余是平台槽位，不被智能体引用）。</summary>
+    private static AiPromptSeed AssistantSeed(AiAssetSeedBundle seeds)
+        => seeds.Prompts.Single(seed => seed.PromptKey == AiBuiltInAgent.SystemAssistantPromptKey);
 }
 
 internal sealed class FakeAgentKnowledgeStore : IAiAgentKnowledgeStore

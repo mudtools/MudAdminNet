@@ -8,6 +8,16 @@ export interface AiPrompt extends BaseEntity {
   content: string;
   remark?: null | string;
   version?: null | number;
+  /** 平台槽位：保存即生效、不进智能体提示词选择器（后端按 key 判定） */
+  isSlot?: boolean;
+  /** 草稿引用数（>0 时删除会被后端拦截） */
+  referenceDraft?: number;
+  /** 草稿锁定旧版本数（改版后这些草稿发布会被拦） */
+  referenceDraftStale?: number;
+  /** 已发布/归档快照引用数（正文已冻结，改删无影响） */
+  referencePublished?: number;
+  /** 引用明细：仅详情端点回填 */
+  references?: AiPromptReference[];
 }
 
 export type AiPromptPayload = Partial<AiPrompt>;
@@ -15,4 +25,41 @@ export type AiPromptPayload = Partial<AiPrompt>;
 export interface AiPromptDeletePayload {
   ids: ID[];
   versions: number[];
+}
+
+/** 引用作用域：草稿 / 已发布 / 归档 */
+export type AiPromptReferenceScope = 'Archived' | 'Draft' | 'Published';
+
+export interface AiPromptReference {
+  agentId: ID;
+  agentKey: string;
+  agentName: string;
+  scope: AiPromptReferenceScope;
+  /** 草稿锁定的提示词版本；已发布/归档为冻结版本号 */
+  pinnedVersion?: null | number;
+}
+
+/** 平台槽位定义：列表打标、变量 chips、恢复内置正文的唯一来源 */
+export interface AiPromptSlot {
+  key: string;
+  displayName: string;
+  description: string;
+  variables: string[];
+  builtInContent: string;
+}
+
+/** 版本历史条目（正文仅最新版或点选版本回填） */
+export interface AiPromptVersion {
+  version: number;
+  name: string;
+  remark?: null | string;
+  contentLength: number;
+  createBy?: ID | null;
+  createTime?: null | string;
+  content?: null | string;
+}
+
+export interface AiPromptRollbackPayload {
+  version: number;
+  expectedVersion: number;
 }

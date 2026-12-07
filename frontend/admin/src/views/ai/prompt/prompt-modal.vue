@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { AiPrompt } from '@/api/ai/prompt/model';
+import type { AiPrompt, AiPromptSlot } from '@/api/ai/prompt/model';
 import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { aiPromptAdd, aiPromptInfo, aiPromptUpdate } from '@/api/ai/prompt';
 import { useVbenModal } from '@/components';
@@ -13,9 +14,14 @@ import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Form, FormItem } from 'antdv-next';
+import { Alert, Button, Form, FormItem, Tag } from 'antdv-next';
+
+import { findSlot, loadPromptSlots, variableToken } from './prompt-slots';
+import { findPromptTemplate } from './prompt-templates';
 
 const emit = defineEmits<{ reload: [] }>();
+
+const router = useRouter();
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -29,6 +35,9 @@ type FormData = {
   remark: string;
   version?: number;
 };
+
+/** 近期改版常见的填写错误：保留原值而不静默吞掉，前端先给可见提示（硬校验在后端） */
+const VARIABLE_PATTERN = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
 function getDefaultValues(): FormData {
   return {
@@ -49,6 +58,45 @@ const title = computed(() =>
 );
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
+const contentRef = ref<any>();
+
+/** 编辑中的提示词详情：槽位判定与「改版会影响谁」都来自它 */
+const current = shallowRef<AiPrompt>();
+const slots = shallowRef<AiPromptSlot[]>([]);
+
+/** 该提示词对应的平台槽位（新建立即识别：标识命中即按槽位约束提示） */
+const slot = computed(() => findSlot(slots.value, formData.value.promptKey));
+
+/** 正文里超出槽位白名单的变量（仅提示，后端保存时会拒绝） */
+const unknownVariables = computed(() => {
+  const allowed = slot.value?.variables ?? null;
+  if (!allowed) {
+    return [];
+  }
+  const found = [...formData.value.content.matchAll(VARIABLE_PATTERN)].map(
+    (match) => match[1] ?? '',
+  );
+  return [...new Set(found)].filter((name) => !allowed.includes(name));
+});
+
+/** 锁定旧版本的草稿：保存后它们的发布会报版本冲突 */
+const staleReferences = computed(() => {
+  const version = current.value?.version ?? 1;
+  return (current.value?.references ?? []).filter(
+    (item) => item.scope === 'Draft' && item.pinnedVersion !== version,
+  );
+});
+
+const staleNames = computed(() => {
+  const names = staleReferences.value.slice(0, 3).map((item) => item.agentName);
+  const rest = staleReferences.value.length - names.length;
+  return rest > 0
+    ? t('pages.ai.prompt.referenceNamesPart', {
+        count: rest,
+        names: names.join('、'),
+      })
+    : names.join('、');
+});
 
 const formRules: AntdFormRules<FormData> = {
   promptKey: [
@@ -98,10 +146,16 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
     try {
-      const { id } = modalApi.getData() as { id?: ID };
+      slots.value = await loadPromptSlots();
+      const { id, templateId } = modalApi.getData() as {
+        id?: ID;
+        templateId?: string;
+      };
       isUpdate.value = !!id;
+      current.value = undefined;
       if (isUpdate.value && id) {
         const record = (await aiPromptInfo(id)) as AiPrompt;
+        current.value = record;
         formData.value = {
           content: record.content,
           id: record.id,
@@ -112,6 +166,16 @@ const [BasicModal, modalApi] = useVbenModal({
         };
       } else {
         formData.value = getDefaultValues();
+        // 从模板新建：只预填，用户仍可自由修改（模板不入库，见 PRD §4.3-4）
+        const template = findPromptTemplate(templateId);
+        if (template) {
+          formData.value = {
+            ...getDefaultValues(),
+            content: t(template.contentKey),
+            name: t(template.nameKey),
+            promptKey: template.promptKey,
+          };
+        }
       }
       await markInitialized();
     } finally {
@@ -124,6 +188,15 @@ async function handleConfirm() {
   try {
     modalApi.lock(true);
     await formInstance.value?.validate();
+    // 改版会打断他人发布：先讲清影响面，再让用户决定
+    if (
+      isUpdate.value &&
+      staleReferences.value.length > 0 &&
+      !(await confirmImpact())
+    ) {
+      return;
+    }
+
     const data = cloneDeep(formData.value);
     const payload = {
       ...data,
@@ -142,15 +215,128 @@ async function handleConfirm() {
   }
 }
 
+/** 保存前的改版影响确认：给出「去处理」与「仍然保存」两个出口。 */
+function confirmImpact(): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    window.modal.confirm({
+      title: t('pages.ai.prompt.saveWithImpactTitle'),
+      content: t('pages.ai.prompt.saveWithImpactContent', {
+        count: staleReferences.value.length,
+        names: staleNames.value,
+        version: (formData.value.version ?? 1) + 1,
+      }),
+      okText: t('pages.ai.prompt.saveAnyway'),
+      cancelText: t('pages.ai.prompt.goFixReference'),
+      okType: 'danger',
+      onOk: () => resolve(true),
+      onCancel: () => {
+        resolve(false);
+        goFixReference();
+      },
+    });
+  });
+}
+
+/** 深链到智能体页处理引用（智能体页已支持 ?agentId= 直达草稿） */
+function goFixReference() {
+  const target = staleReferences.value[0];
+  if (!target) {
+    return;
+  }
+  modalApi.close();
+  resetInitialized();
+  void router.push({
+    path: '/ai/agent',
+    query: { agentId: String(target.agentId), agentName: target.agentName },
+  });
+}
+
+/** 变量插入光标处：拿原生 textarea 的 selection 位置，避免只能追加到末尾。 */
+function insertVariable(name: string) {
+  const placeholder = `{{${name}}}`;
+  const root = contentRef.value?.$el as Element | undefined;
+  // ref 可能尚未落到真实 DOM（懒渲染/单测桩），此时退化为追加，不能抛
+  const textarea =
+    root && typeof root.querySelector === 'function'
+      ? root.tagName === 'TEXTAREA'
+        ? (root as HTMLTextAreaElement)
+        : root.querySelector('textarea')
+      : null;
+  if (!textarea) {
+    formData.value.content = `${formData.value.content}${placeholder}`;
+    return;
+  }
+
+  const start = textarea.selectionStart ?? formData.value.content.length;
+  const end = textarea.selectionEnd ?? start;
+  const content = formData.value.content;
+  formData.value.content = `${content.slice(0, start)}${placeholder}${content.slice(end)}`;
+  requestAnimationFrame(() => {
+    textarea.focus();
+    textarea.setSelectionRange(
+      start + placeholder.length,
+      start + placeholder.length,
+    );
+  });
+}
+
+async function restoreBuiltIn() {
+  const builtIn = slot.value?.builtInContent;
+  if (!builtIn) {
+    return;
+  }
+  const confirmed = await new Promise<boolean>((resolve) => {
+    window.modal.confirm({
+      title: t('pages.ai.prompt.restoreBuiltIn'),
+      content: t('pages.ai.prompt.restoreBuiltInConfirm'),
+      okText: t('pages.common.confirm'),
+      cancelText: t('pages.common.cancel'),
+      onOk: () => resolve(true),
+      onCancel: () => resolve(false),
+    });
+  });
+  if (confirmed) {
+    formData.value.content = builtIn;
+  }
+}
+
 async function handleClosed() {
   formData.value = getDefaultValues();
+  current.value = undefined;
   formInstance.value?.resetFields();
   resetInitialized();
 }
 </script>
 
 <template>
-  <BasicModal :title="title" :width="720">
+  <BasicModal :title="title" :width="760">
+    <Alert
+      v-if="slot"
+      class="mb-4"
+      :message="$t('pages.ai.prompt.slotNotice')"
+      show-icon
+      type="warning"
+    >
+      <template #description>
+        <div class="flex flex-col gap-1">
+          <span>{{ slot.displayName }}（{{ slot.key }}）</span>
+          <span class="text-xs">{{ slot.description }}</span>
+        </div>
+      </template>
+    </Alert>
+
+    <div
+      v-if="staleReferences.length > 0"
+      class="mb-3 text-xs text-amber-600"
+      role="status"
+    >
+      {{
+        $t('pages.ai.prompt.referenceStaleTip', {
+          count: staleReferences.length,
+        })
+      }}
+    </div>
+
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem
         :label="$t('pages.ai.prompt.promptKey')"
@@ -185,14 +371,50 @@ async function handleClosed() {
         name="content"
         :rules="formRules.content"
       >
-        <TextArea
-          v-model:value="formData.content"
-          :maxlength="100_000"
-          :rows="12"
-          allow-clear
-          class="w-full"
-          :placeholder="$t('pages.ai.prompt.contentPlaceholder')"
-        />
+        <div class="flex w-full flex-col gap-2">
+          <div v-if="slot" class="flex flex-wrap items-center gap-1.5">
+            <span class="text-muted-foreground text-xs">
+              {{ $t('pages.ai.prompt.slotVariables') }}
+            </span>
+            <template v-if="slot.variables.length > 0">
+              <Tag
+                v-for="name in slot.variables"
+                :key="name"
+                class="cursor-pointer font-mono"
+                color="blue"
+                @click="insertVariable(name)"
+              >
+                {{ variableToken(name) }}
+              </Tag>
+            </template>
+            <span v-else class="text-muted-foreground text-xs">
+              {{ $t('pages.ai.prompt.slotVariablesEmpty') }}
+            </span>
+            <Button size="small" type="link" @click="restoreBuiltIn">
+              {{ $t('pages.ai.prompt.restoreBuiltIn') }}
+            </Button>
+          </div>
+          <TextArea
+            ref="contentRef"
+            v-model:value="formData.content"
+            :maxlength="100_000"
+            :rows="12"
+            allow-clear
+            class="w-full"
+            :placeholder="$t('pages.ai.prompt.contentPlaceholder')"
+          />
+          <div
+            v-if="unknownVariables.length > 0"
+            class="text-xs text-red-600"
+            role="alert"
+          >
+            {{
+              $t('pages.ai.prompt.slotUnknownVariable', {
+                names: unknownVariables.join('、'),
+              })
+            }}
+          </div>
+        </div>
       </FormItem>
       <FormItem
         :label="$t('pages.ai.prompt.remark')"
