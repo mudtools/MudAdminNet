@@ -317,13 +317,18 @@ public sealed partial class InstallService
     // ———————————————————— 配置写入 ————————————————————
 
     /// <summary>
-    /// 增量写入部署配置：只覆盖 FreeSql / Redis 两节，保留运维手工添加的其它键（合并逻辑见
-    /// <see cref="InstallConfigWriter"/>）。现有文件无法解析时拒绝写入并保留原文件。
+    /// 增量写入部署配置：覆盖 FreeSql / Redis 两节，并在全新安装时自动生成部署密钥（JWT 签名密钥、
+    /// 字段加密口令）；其余键（运维手工添加）原样保留（合并逻辑见 <see cref="InstallConfigWriter"/>）。
+    /// 现有文件无法解析时拒绝写入并保留原文件。返回本次是否生成了密钥。
     /// </summary>
-    private async Task WriteConfigFileAsync(InstallSpec spec, CancellationToken cancellationToken)
+    private async Task<bool> WriteConfigFileAsync(InstallSpec spec, CancellationToken cancellationToken)
     {
         var path = _options.ConfigFile;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        var existingJson = File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : null;
+        // 现有文件不是合法 JSON 时在此提前失败，避免覆盖人工配置
+        var existing = InstallConfigWriter.ReadExisting(existingJson);
 
         var overrides = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -343,13 +348,68 @@ public sealed partial class InstallService
             }
         };
 
-        var existing = File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : null;
-        var content = InstallConfigWriter.Merge(existing, overrides);
+        var secretsProvisioned = ProvisionInstallSecrets(existing, overrides, spec);
+        var content = InstallConfigWriter.Merge(existingJson, overrides);
 
         // 原子替换：先写临时文件再 Move，避免写入中断留下半个配置文件
         var temp = path + ".tmp";
         await File.WriteAllTextAsync(temp, content, Encoding.UTF8, cancellationToken);
         File.Move(temp, path, overwrite: true);
+
+        if (secretsProvisioned)
+        {
+            Log.LogSecretsProvisioned(_logger, path);
+        }
+
+        return secretsProvisioned;
+    }
+
+    /// <summary>
+    /// 部署密钥自动供给（docs/install-key-provisioning-plan.md）：部署配置已有 → 沿用既有值；
+    /// 运行配置已提供（环境变量 / Development、Local 覆盖文件）→ 不落盘，由部署托管；
+    /// 两者皆无 → 随机生成并写入。返回是否本次生成了密钥。
+    /// </summary>
+    private bool ProvisionInstallSecrets(IReadOnlyDictionary<string, object?> existing,
+        Dictionary<string, object?> overrides, InstallSpec spec)
+    {
+        var signingKey = InstallSecretProvisioner.ResolveSigningKey(
+            InstallSecretProvisioner.TryGetString(existing, "jwt", "issuerSigningKey"),
+            _configuration.GetValue<string>("Jwt:IssuerSigningKey"));
+        var encryptionPassword = InstallSecretProvisioner.ResolveEncryptionPassword(
+            InstallSecretProvisioner.TryGetString(existing, "encryption", "password"),
+            _configuration.GetValue<string>("Encryption:Password"));
+
+        // 字段加密口令是数据绑定密钥：只有本次确定"新生成"时才需要既有加密数据防线
+        if (encryptionPassword is not null)
+        {
+            EnsureNoExistingEncryptedData(spec);
+            overrides["encryption"] = new Dictionary<string, object?> { ["password"] = encryptionPassword };
+        }
+
+        if (signingKey is not null)
+        {
+            overrides["jwt"] = new Dictionary<string, object?> { ["issuerSigningKey"] = signingKey };
+        }
+
+        return signingKey is not null || encryptionPassword is not null;
+    }
+
+    /// <summary>
+    /// 加密数据防线：库中已有字段加密数据而部署配置缺少口令时，重新生成会使密文永久不可解密，拒绝写入。
+    /// 以 sys_ai_model.api_key 作为加密数据存在的代理信号（安装种子不含 AI 模型密钥，信号可靠）。
+    /// </summary>
+    private void EnsureNoExistingEncryptedData(InstallSpec spec)
+    {
+        using var fsql = BuildInstallSql(spec.Database);
+        var encryptedRows = Convert.ToInt64(fsql.Ado.ExecuteScalar(
+            "SELECT COUNT(1) FROM sys_ai_model WHERE api_key IS NOT NULL AND api_key <> ''"), CultureInfo.InvariantCulture);
+        if (encryptedRows > 0)
+        {
+            throw new ServiceException(
+                "检测到数据库中已存在字段加密数据（sys_ai_model.api_key），但部署配置缺少字段加密口令。" +
+                "重新生成口令会导致这些数据无法解密，已中止配置写入；请恢复原 appsettings.Install.json，" +
+                "或在部署配置中手工注入原 Encryption:Password 后重试安装。");
+        }
     }
 
     internal static string BuildRedisConfiguration(RedisSpec redis)
@@ -773,6 +833,10 @@ public sealed partial class InstallService
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装种子告警：{Warning}")]
         public static partial void LogWarning2(ILogger logger, string warning);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "已自动生成部署密钥（JWT 签名密钥、字段加密口令）并写入 {ConfigFile}，请立即备份该文件")]
+        public static partial void LogSecretsProvisioned(ILogger logger, string configFile);
 
     }
 }

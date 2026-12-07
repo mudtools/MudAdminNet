@@ -23,6 +23,8 @@
     "adminCreatedSuffix": "已创建，请使用安装时设置的密码登录。",
     "restartRequiredTitle": "还需要重启服务",
     "restartNotRequiredTitle": "无需重启",
+    "secretTitle": "部署密钥已自动生成",
+    "secretBody": "JWT 签名密钥与字段加密口令已写入 appsettings.Install.json，请立即备份该文件并妥善保管；丢失将导致已加密数据无法解密。",
     "demoDataLabel": "演示数据：",
     "demoDataWritten": "已写入（test / test1，初始密码 666666，请及时修改）",
     "demoDataNotWritten": "未写入（可在「系统工具 → 模块数据」导入）",

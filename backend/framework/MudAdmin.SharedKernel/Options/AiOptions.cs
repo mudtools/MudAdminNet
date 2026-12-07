@@ -126,6 +126,12 @@ public sealed class AiDocumentToolOptions
     /// <summary>PDF/PPT 页数上限</summary>
     public int MaxPdfPages { get; set; } = 30;
 
+    /// <summary>工具链路 OCR 页数上限：整条调用受 30s 硬超时约束，预算必须更紧</summary>
+    public int PdfOcrMaxPages { get; set; } = 10;
+
+    /// <summary>工具链路 OCR 时长预算（秒）</summary>
+    public int PdfOcrBudgetSeconds { get; set; } = 10;
+
     /// <summary>单文件字节上限</summary>
     public int MaxBytes { get; set; } = 20 * 1024 * 1024;
 
@@ -223,6 +229,12 @@ public sealed class AiRemoteFileOptions
     /// <summary>PDF 页数上限</summary>
     public int MaxPages { get; set; } = 100;
 
+    /// <summary>远程解析 OCR 页数上限</summary>
+    public int PdfOcrMaxPages { get; set; } = 10;
+
+    /// <summary>远程解析 OCR 时长预算（秒）</summary>
+    public int PdfOcrBudgetSeconds { get; set; } = 10;
+
     /// <summary>下载+抽取的独立超时（秒）</summary>
     public int TimeoutSeconds { get; set; } = 30;
 }
@@ -263,6 +275,13 @@ public sealed class AiRagOptions
     public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
     public int MaxDocumentChars { get; set; } = 200_000;
     public int MaxPdfPages { get; set; } = 300;
+
+    /// <summary>索引侧 OCR 页数上限：批处理允许更长预算，但仍有硬上限</summary>
+    public int PdfOcrMaxPages { get; set; } = 50;
+
+    /// <summary>索引侧 OCR 时长预算（秒）</summary>
+    public int PdfOcrBudgetSeconds { get; set; } = 60;
+
     public int ChunkTargetChars { get; set; } = 500;
     public int ChunkOverlapChars { get; set; } = 80;
     public int RetrievalTimeoutSeconds { get; set; } = 10;
@@ -506,6 +525,24 @@ public sealed class AiAttachmentOptions
 
     /// <summary>PDF 最多解析页数（防止超长文档拖垮请求）</summary>
     public int MaxPdfPages { get; set; } = 200;
+
+    /// <summary>
+    /// 单文件 OCR 尝试页数上限（内嵌位图 + 整页渲染合计）；0 表示不做 OCR
+    /// （docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.5）。
+    /// </summary>
+    public int PdfOcrMaxPages { get; set; } = 30;
+
+    /// <summary>单文件 OCR 时长预算（秒）；耗尽后剩余页直接计为不可读，不抛超时异常</summary>
+    public int PdfOcrBudgetSeconds { get; set; } = 20;
+
+    /// <summary>整页渲染分辨率（DPI）：150 时 A4 约 1240×1754，OCR 与视觉模型都够用</summary>
+    public int PdfRenderDpi { get; set; } = 150;
+
+    /// <summary>视觉兜底总开关：本地 OCR 仍无结果的页交由会话模型逐页转录</summary>
+    public bool VisionFallbackEnabled { get; set; } = true;
+
+    /// <summary>单文件送模型的页数上限（与主流视觉模型单请求图片数匹配）</summary>
+    public int VisionFallbackMaxPages { get; set; } = 4;
 
     /// <summary>是否要求用户先确认"内容将发送给第三方模型"（合规默认开启）</summary>
     public bool RequireConsent { get; set; } = true;

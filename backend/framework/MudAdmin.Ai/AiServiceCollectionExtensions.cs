@@ -44,6 +44,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
         // 对话附件装载：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
         services.AddScoped<IAiAttachmentContentLoader, AiAttachmentContentLoader>();
+        // PDF 页面视觉兜底：不可读页渲染后交由会话模型逐页转录（复用同一 IChatClient 管道，不写用量）
+        services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 外部 MCP 工具：Singleton 持有逐服务缓存，每次发现时创建作用域读取数据库服务目录
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));

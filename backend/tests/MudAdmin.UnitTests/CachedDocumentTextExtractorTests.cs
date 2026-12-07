@@ -43,7 +43,7 @@ public sealed class CachedDocumentTextExtractorTests
     [Fact]
     public async Task 失败结果短期缓存避免重复解析()
     {
-        var inner = Inner(DocumentTextResult.Fail("无法提取文本", scanned: true));
+        var inner = Inner(DocumentTextResult.Fail("无法提取文本") with { UnreadablePages = [1] });
         var extractor = new CachedDocumentTextExtractor(inner);
 
         var first = await extractor.ExtractAsync(Content, "scan.pdf", Limits(1000));

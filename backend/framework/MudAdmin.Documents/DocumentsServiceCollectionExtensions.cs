@@ -35,6 +35,8 @@ public static class DocumentsServiceCollectionExtensions
         services.AddScoped<IExportNaming, ExportNaming>();
         // 对话附件/知识索引/AI 文档读取共用的文本抽取（txt/docx/xlsx/pptx/pdf/图片 OCR）：
         // 无状态，限值随调用方传入；外层再包一层进程内抽取缓存（独立缓存容器，不污染全局 IMemoryCache）
+        // PDF 整页渲染：文字转曲/位图不可解码时的兜底（PdfPig.Rendering.Skia），同时供视觉兜底复用
+        services.AddSingleton<IDocumentPageRenderer, PdfPageRenderer>();
         services.AddSingleton<DocumentTextExtractor>();
         services.AddSingleton<IDocumentTextExtractor>(provider =>
             new CachedDocumentTextExtractor(provider.GetRequiredService<DocumentTextExtractor>()));

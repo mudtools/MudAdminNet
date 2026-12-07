@@ -30,6 +30,12 @@ internal sealed class PaddleOcrEngine : IDisposable
 
     public static PaddleOcrEngine Instance => InstanceFactory.Value;
 
+    /// <summary>
+    /// OCR 引擎是否可用（模型是否加载成功）。模型缺失/加载失败时为 false，
+    /// 调用方据此<b>完全不尝试 OCR</b>，避免为必然失败的工作付渲染与排队成本。
+    /// </summary>
+    public bool IsAvailable => _all.Value is not null;
+
     private PaddleOcrEngine()
     {
         _all = new Lazy<PaddleOcrAll?>(CreateEngine, LazyThreadSafetyMode.ExecutionAndPublication);

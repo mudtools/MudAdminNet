@@ -128,7 +128,8 @@ public sealed record InstallStatusVo(
     string? RestartHint,
     InstallConnectionVo? CurrentConfig,
     bool CurrentConfigAvailable,
-    bool DemoData = false);
+    bool DemoData = false,
+    bool SecretsProvisioned = false);
 
 /// <summary>连接测试结果。</summary>
 public sealed record InstallTestResultVo(bool Success, string Message, string? Detail, string? Advice);
