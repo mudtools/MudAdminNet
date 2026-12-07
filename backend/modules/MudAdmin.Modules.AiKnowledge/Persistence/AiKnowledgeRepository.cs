@@ -207,7 +207,7 @@ public sealed partial class AiKnowledgeRepository(
 
     public async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> keywords, int maxRows,
-        string query, CancellationToken ct = default)
+        string query, IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default)
     {
         var ids = knowledgeIds.Distinct().ToArray();
         var tokens = keywords.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -216,9 +216,56 @@ public sealed partial class AiKnowledgeRepository(
         {
             return [];
         }
+        var documentFilter = documentIds?.Distinct().ToArray();
+        if (documentFilter is { Length: 0 })
+        {
+            return [];
+        }
         var limit = Math.Clamp(maxRows, 1, 200);
-        var fullText = await TrySearchFullTextAsync(ids, tokens, query, limit, ct);
-        return fullText ?? await SearchWithLikeAsync(ids, tokens, limit, ct);
+        var fullText = await TrySearchFullTextAsync(ids, tokens, query, limit, documentFilter, ct);
+        return fullText ?? await SearchWithLikeAsync(ids, tokens, limit, documentFilter, ct);
+    }
+
+    /// <summary>读取有元数据的文档行；无元数据的文档不返回（过滤时等价于不命中任何元数据条件）。</summary>
+    public async Task<IReadOnlyList<AiKnowledgeDocumentMetaRow>> ListDocumentMetadataAsync(
+        IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<long>? documentIds = null,
+        CancellationToken ct = default)
+    {
+        var ids = knowledgeIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+        var documentFilter = documentIds?.Distinct().ToArray();
+        if (documentFilter is { Length: 0 })
+        {
+            return [];
+        }
+        var query = fsql.Select<AiKnowledgeDocument>()
+            .Where(a => ids.Contains(a.KnowledgeId) && a.MetaFieldsJson != null
+                && a.Status == AiKnowledgeDocumentStatus.Ready);
+        if (documentFilter is { Length: > 0 })
+        {
+            query = query.Where(a => documentFilter.Contains(a.Id));
+        }
+        return await query.ToListAsync(
+            a => new AiKnowledgeDocumentMetaRow(a.Id, a.KnowledgeId, a.MetaFieldsJson!), ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId,
+        int generation, CancellationToken ct = default)
+    {
+        if (documentId <= 0 || generation <= 0)
+        {
+            return [];
+        }
+        return await fsql.Select<AiKnowledgeChunk>()
+            .Where(a => a.DocumentId == documentId && a.IndexGeneration == generation)
+            .OrderBy(a => a.ChunkNo)
+            .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
+                a.StartPosition, a.EndPosition, a.Heading, a.Page, a.ParentContent, a.PrefixText,
+                a.Keywords, a.Questions), ct);
     }
 
     /// <summary>
@@ -226,7 +273,7 @@ public sealed partial class AiKnowledgeRepository(
     /// 查询失败只降级召回方式，不阻断检索主链路。
     /// </summary>
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>?> TrySearchFullTextAsync(long[] ids,
-        string[] tokens, string query, int limit, CancellationToken ct)
+        string[] tokens, string query, int limit, long[]? documentIds, CancellationToken ct)
     {
         var mode = AiRagOptions.NormalizeHybridSearchMode(ragOptions.Value.HybridSearchMode);
         if (mode == AiRagOptions.HybridSearchModeLike)
@@ -244,7 +291,7 @@ public sealed partial class AiKnowledgeRepository(
             }
             try
             {
-                return await SearchSqliteFtsAsync(ids, terms, limit, ct);
+                return await SearchSqliteFtsAsync(ids, terms, limit, documentIds, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -257,7 +304,7 @@ public sealed partial class AiKnowledgeRepository(
         {
             try
             {
-                return await SearchPostgresTrigramAsync(ids, tokens, limit, ct);
+                return await SearchPostgresTrigramAsync(ids, tokens, limit, documentIds, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -270,20 +317,24 @@ public sealed partial class AiKnowledgeRepository(
 
     /// <summary>SQLite FTS5 external-content 表（trigram 分词）；索引与触发器由启动初始化创建。</summary>
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchSqliteFtsAsync(long[] ids,
-        IReadOnlyList<string> terms, int limit, CancellationToken ct)
+        IReadOnlyList<string> terms, int limit, long[]? documentIds, CancellationToken ct)
     {
         // 每个词加双引号作为短语，避免 FTS5 语法字符（AND/OR/NOT/-）被解释为运算符。
         var match = string.Join(" OR ", terms.Select(term => $"\"{term.Replace("\"", "\"\"", StringComparison.Ordinal)}\""));
+        var documentClause = documentIds is { Length: > 0 }
+            ? $" and c.document_id in ({string.Join(",", documentIds)})"
+            : "";
         var sql = $"""
             select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
-                   c.document_id as "DocumentId", c.content as "Content"
+                   c.document_id as "DocumentId", c.content as "Content",
+                   c.keywords as "Keywords", c.questions as "Questions"
             from ai_knowledge_chunk_fts f
             join ai_knowledge_chunk c on c.id = f.rowid
             join ai_knowledge_document d on d.id = c.document_id
             join ai_knowledge k on k.id = c.knowledge_id
             join ai_knowledge_vector_target t on t.id = c.vector_target_id and t.id = d.published_target_id
-            where f.content match @match
-              and c.knowledge_id in ({string.Join(",", ids)})
+            where f match @match
+              and c.knowledge_id in ({string.Join(",", ids)}){documentClause}
               and c.index_generation = t.index_generation
               and d.status = '{AiKnowledgeDocumentStatus.Ready}'
               and k.status = '{AiKnowledgeStatus.Enabled}'
@@ -296,19 +347,28 @@ public sealed partial class AiKnowledgeRepository(
 
     /// <summary>PostgreSQL pg_trgm：GIN 索引加速 ILIKE；索引不可用时查询仍可执行（全表扫描）。</summary>
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchPostgresTrigramAsync(long[] ids,
-        string[] tokens, int limit, CancellationToken ct)
+        string[] tokens, int limit, long[]? documentIds, CancellationToken ct)
     {
         var likes = string.Join(" or ", tokens.Take(4)
-            .Select(token => $"c.content ilike {SqlStringLiteral("%" + EscapeLike(token) + "%")}"));
+            .Select(token =>
+            {
+                var pattern = SqlStringLiteral("%" + EscapeLike(token) + "%");
+                return $"(c.content ilike {pattern} or coalesce(c.keywords, '') ilike {pattern}"
+                       + $" or coalesce(c.questions, '') ilike {pattern})";
+            }));
+        var documentClause = documentIds is { Length: > 0 }
+            ? $" and c.document_id in ({string.Join(",", documentIds)})"
+            : "";
         var sql = $"""
             select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
-                   c.document_id as "DocumentId", c.content as "Content"
+                   c.document_id as "DocumentId", c.content as "Content",
+                   c.keywords as "Keywords", c.questions as "Questions"
             from ai_knowledge_chunk c
             join ai_knowledge_document d on d.id = c.document_id
             join ai_knowledge k on k.id = c.knowledge_id
             join ai_knowledge_vector_target t on t.id = c.vector_target_id and t.id = d.published_target_id
             where ({likes})
-              and c.knowledge_id in ({string.Join(",", ids)})
+              and c.knowledge_id in ({string.Join(",", ids)}){documentClause}
               and c.index_generation = t.index_generation
               and d.status = '{AiKnowledgeDocumentStatus.Ready}'
               and k.status = '{AiKnowledgeStatus.Enabled}'
@@ -320,10 +380,10 @@ public sealed partial class AiKnowledgeRepository(
     }
 
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchWithLikeAsync(long[] ids,
-        string[] tokens, int limit, CancellationToken ct)
+        string[] tokens, int limit, long[]? documentIds, CancellationToken ct)
     {
         var predicate = BuildKeywordPredicate(tokens);
-        return await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
+        var query = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
             .InnerJoin((chunk, document, knowledge, target) => chunk.DocumentId == document.Id)
             .InnerJoin((chunk, document, knowledge, target) => chunk.KnowledgeId == knowledge.Id)
             .InnerJoin((chunk, document, knowledge, target) =>
@@ -332,10 +392,16 @@ public sealed partial class AiKnowledgeRepository(
             .Where((chunk, document, knowledge, target) => ids.Contains(knowledge.Id)
                 && chunk.IndexGeneration == target.IndexGeneration
                 && document.Status == AiKnowledgeDocumentStatus.Ready
-                && knowledge.Status == AiKnowledgeStatus.Enabled)
+                && knowledge.Status == AiKnowledgeStatus.Enabled);
+        if (documentIds is { Length: > 0 })
+        {
+            query = query.Where((chunk, document, knowledge, target) => documentIds.Contains(chunk.DocumentId));
+        }
+        return await query
             .Limit(limit)
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeKeywordChunk(
-                chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.Content), ct);
+                chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.Content, chunk.Keywords, chunk.Questions),
+                ct);
     }
 
     private static string SqlStringLiteral(string value)
@@ -347,7 +413,7 @@ public sealed partial class AiKnowledgeRepository(
             .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static AiKnowledgeKeywordChunk ToKeywordChunk(KeywordChunkRow row)
-        => new(row.ChunkId, row.KnowledgeId, row.DocumentId, row.Content);
+        => new(row.ChunkId, row.KnowledgeId, row.DocumentId, row.Content, row.Keywords, row.Questions);
 
     private sealed class KeywordChunkRow
     {
@@ -355,6 +421,8 @@ public sealed partial class AiKnowledgeRepository(
         public long KnowledgeId { get; set; }
         public long DocumentId { get; set; }
         public string Content { get; set; } = string.Empty;
+        public string? Keywords { get; set; }
+        public string? Questions { get; set; }
     }
 
     private static System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument,
@@ -367,7 +435,9 @@ public sealed partial class AiKnowledgeRepository(
             var keyword = token;
             System.Linq.Expressions.Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
                 AiKnowledgeVectorTarget, bool>> next =
-                (chunk, document, knowledge, target) => chunk.Content.Contains(keyword);
+                (chunk, document, knowledge, target) => chunk.Content.Contains(keyword)
+                    || (chunk.Keywords != null && chunk.Keywords.Contains(keyword))
+                    || (chunk.Questions != null && chunk.Questions.Contains(keyword));
             predicate = predicate is null ? next : Or(predicate, next);
         }
         return predicate!;

@@ -27,7 +27,6 @@ public static class AiServiceCollectionExtensions
     public static IServiceCollection AddMudAdminAi(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMudAdminAiEmbedding(configuration);
-        services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();
         // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例
         services.AddSingleton<AiModelRegistry>();
         services.AddSingleton<IAiModelRegistry>(provider => provider.GetRequiredService<AiModelRegistry>());
@@ -97,7 +96,13 @@ public static class AiServiceCollectionExtensions
     public static IServiceCollection AddMudAdminAiEmbedding(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        // 模型级客户端工厂：索引期分块增强与 Embedding 共用；执行端也必须可解析（JobWorker）。
+        services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
+        // 索引期关键词/问题增强：只依赖默认 Chat 模型与可选配额端口；失败一律降级为空。
+        services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
+        // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。
+        services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
         // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
         // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();

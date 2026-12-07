@@ -40,12 +40,14 @@ public sealed record AiVectorFilter(
     IReadOnlyCollection<long>? DocumentIds = null,
     IReadOnlyDictionary<long, int>? DocumentGenerations = null);
 
+/// <param name="Source">命中来源（关键词通道为 <c>keyword_content</c>/<c>keyword_keyword</c>/<c>keyword_question</c>；向量为 null）。</param>
 public sealed record AiVectorMatch(
     string Id,
     long KnowledgeId,
     long DocumentId,
     long ChunkId,
-    double Score);
+    double Score,
+    string? Source = null);
 
 public sealed record AiVectorTargetSnapshot(
     long TargetId,
@@ -178,7 +180,121 @@ public sealed record AiKnowledgeIndexChunk(
     string? Heading = null,
     int? Page = null,
     string? ParentContent = null,
-    string PrefixText = "");
+    string PrefixText = "",
+    string? Keywords = null,
+    string? Questions = null);
+
+/// <summary>
+/// 索引期分块增强（关键词/问题抽取）端口：知识模块只依赖本契约，
+/// 实现由 <c>MudAdmin.Ai</c> 提供并注册到执行端最小装配，保证 JobWorker 也能解析。
+/// </summary>
+public interface IAiKnowledgeChunkEnhancer
+{
+    /// <summary>
+    /// 批量增强分块；返回结果与 <see cref="AiKnowledgeChunkEnhanceRequest.Contents"/> 同序。
+    /// 无论成功与否都不抛业务异常：失败/超时/预算耗尽的块字段为空，并可带文档级注记。
+    /// </summary>
+    Task<AiKnowledgeChunkEnhanceResult> EnhanceAsync(AiKnowledgeChunkEnhanceRequest request,
+        CancellationToken ct = default);
+}
+
+/// <summary>分块增强请求；<see cref="MaxBlocks"/> 为本次最多增强的块数（预算上限）。</summary>
+public sealed record AiKnowledgeChunkEnhanceRequest(
+    IReadOnlyList<string> Contents,
+    long OwnerUserId,
+    int MaxBlocks,
+    bool? AutoQuestions = null);
+
+/// <summary>单个分块的增强结果；字段为空表示该块未产出或未增强。</summary>
+public sealed record AiKnowledgeChunkEnhancement(string? Keywords, string? Questions);
+
+/// <summary>分块增强结果（与请求同序）与文档级注记（失败/预算耗尽等）。</summary>
+public sealed record AiKnowledgeChunkEnhanceResult(
+    IReadOnlyList<AiKnowledgeChunkEnhancement> Items,
+    string? Note = null);
+
+/// <summary>文档元数据字段声明（库级 schema）；<see cref="Enum"/> 非空时作为严格取值白名单。</summary>
+public sealed record AiMetadataField(
+    string Key,
+    string? Type = null,
+    string? Description = null,
+    IReadOnlyList<string>? Enum = null);
+
+/// <summary>
+/// 索引期文档元数据抽取端口：按库级 schema 调用 LLM，输出仅含声明键的 JSON 对象。
+/// 实现不得抛业务异常，失败返回空字段并附文档级注记。
+/// </summary>
+public interface IAiMetadataExtractor
+{
+    Task<AiMetadataExtractionResult> ExtractAsync(AiMetadataExtractionRequest request,
+        CancellationToken ct = default);
+}
+
+/// <param name="Schema">库级声明的字段集合（空集合表示未启用抽取）。</param>
+/// <param name="Content">文档正文（实现内部按字符预算截断）。</param>
+public sealed record AiMetadataExtractionRequest(
+    IReadOnlyList<AiMetadataField> Schema,
+    string Content,
+    long OwnerUserId);
+
+/// <param name="FieldsJson">仅含声明键的 JSON 对象；空对象或 null 表示未抽到任何字段。</param>
+public sealed record AiMetadataExtractionResult(
+    string? FieldsJson,
+    string? Note = null);
+
+/// <summary>元数据过滤操作符（照抄 RagFlow <c>meta_filter.md</c> 白名单）。</summary>
+public static class AiMetadataOperators
+{
+    public const string Contains = "contains";
+    public const string NotContains = "not contains";
+    public const string In = "in";
+    public const string NotIn = "not in";
+    public const string StartsWith = "start with";
+    public const string EndsWith = "end with";
+    public const string Empty = "empty";
+    public const string NotEmpty = "not empty";
+    public const string Equal = "=";
+    public const string NotEqual = "≠";
+    public const string GreaterThan = ">";
+    public const string LessThan = "<";
+    public const string GreaterOrEqual = "≥";
+    public const string LessOrEqual = "≤";
+
+    /// <summary>把常见别名归一化为上表之一；未知值返回 null（调用方按不匹配处理）。</summary>
+    public static string? Normalize(string? op)
+    {
+        var value = op?.Trim().ToLowerInvariant();
+        return value switch
+        {
+            "contains" => Contains,
+            "not contains" or "not_contains" => NotContains,
+            "in" => In,
+            "not in" or "not_in" => NotIn,
+            "start with" or "starts with" or "start_with" => StartsWith,
+            "end with" or "ends with" or "end_with" => EndsWith,
+            "empty" => Empty,
+            "not empty" or "not_empty" => NotEmpty,
+            "=" or "==" or "is" => Equal,
+            "!=" or "≠" or "not is" => NotEqual,
+            ">" => GreaterThan,
+            "<" => LessThan,
+            ">=" or "≥" => GreaterOrEqual,
+            "<=" or "≤" => LessOrEqual,
+            _ => null,
+        };
+    }
+}
+
+/// <summary>单条元数据过滤条件；<see cref="Value"/> 为逗号分隔字符串（in/not in 按项拆分）。</summary>
+public sealed record AiMetadataFilterCondition(string Key, string Op, string? Value = null);
+
+/// <summary>
+/// 元数据过滤组：<see cref="Logic"/> 为 <c>and</c>（默认）或 <c>or</c>。
+/// 只收窄可见性范围内的文档，绝不放宽权限或知识库范围。
+/// </summary>
+public sealed record AiMetadataFilter(
+    IReadOnlyList<AiMetadataFilterCondition> Conditions,
+    string Logic = "and");
 
 /// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
 public sealed record AiKnowledgeIndexLease(
@@ -200,7 +316,9 @@ public sealed record AiKnowledgeRetrievalRequest(
     IReadOnlyList<long> KnowledgeIds,
     AiAgentKnowledgeConfig Config,
     int MaxContextChars = 24_000,
-    IReadOnlyList<string>? AlternativeQueries = null);
+    IReadOnlyList<string>? AlternativeQueries = null,
+    AiMetadataFilter? MetadataFilter = null,
+    IReadOnlyList<string>? MetadataKeys = null);
 
 public sealed record AiKnowledgeRetrievalResult(
     IReadOnlyList<AiChatHistoryMessage> ContextMessages,

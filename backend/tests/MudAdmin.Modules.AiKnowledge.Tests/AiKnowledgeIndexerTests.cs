@@ -299,7 +299,59 @@ public sealed class AiKnowledgeIndexerTests
             command.Error.Contains("分块重叠字符数")), Arg.Any<CancellationToken>());
     }
 
-    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn, AiRagOptions? rag = null)
+    [Fact]
+    public async Task 分块增强结果应落到索引分段与文档注记()
+    {
+        var enhancer = Substitute.For<IAiKnowledgeChunkEnhancer>();
+        enhancer.EnhanceAsync(Arg.Any<AiKnowledgeChunkEnhanceRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeChunkEnhanceResult(
+            [
+                new AiKnowledgeChunkEnhancement("关键词A", "问题1\n问题2"),
+                new AiKnowledgeChunkEnhancement(null, null)
+            ], "部分分块增强失败"));
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(enhancer: enhancer).IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Equal("关键词A", completed.Chunks[0].Keywords);
+        Assert.Equal("问题1\n问题2", completed.Chunks[0].Questions);
+        Assert.Null(completed.Chunks[1].Keywords);
+        Assert.Equal("部分分块增强失败", completed.EnhanceNote);
+    }
+
+    [Fact]
+    public async Task 分块增强异常不应击穿索引()
+    {
+        var enhancer = Substitute.For<IAiKnowledgeChunkEnhancer>();
+        enhancer.EnhanceAsync(Arg.Any<AiKnowledgeChunkEnhanceRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<AiKnowledgeChunkEnhanceResult>(
+                new InvalidOperationException("增强服务不可用")));
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(enhancer: enhancer).IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Contains("分块增强异常", completed.EnhanceNote);
+        Assert.All(completed.Chunks, chunk => Assert.Null(chunk.Keywords));
+    }
+
+    private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn, AiRagOptions? rag = null,
+        IAiKnowledgeChunkEnhancer? enhancer = null)
     {
         rag ??= new AiRagOptions
         {
@@ -311,7 +363,8 @@ public sealed class AiKnowledgeIndexerTests
         return new AiKnowledgeIndexer(_repository,
             _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
             new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(options), options,
-            Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance);
+            Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance,
+            embeddingCache: null, chunkEnhancer: enhancer);
     }
 }
 

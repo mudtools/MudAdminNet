@@ -1,0 +1,147 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace MudAdmin.Documents.Extraction;
+
+/// <summary>
+/// PDF 文字层乱码检测（算法照抄 RagFlow 0.27.x <c>deepdoc/parser/pdf_parser.py</c>，纯算法无模型依赖）。
+/// <para>
+/// 两类乱码：
+/// ① 单字符不可映射（PUA / U+FFFD / 控制符 / Unicode Cn/Cs）或 pdfminer 的 <c>(cid:N)</c> 占位；
+/// ② 子集字体编码损坏——文字层几乎全是 ASCII 标点、没有 CJK 输出，但字符来自带子集前缀的字体。
+/// </para>
+/// <para>
+/// 检测命中后由 <see cref="DocumentTextExtractor"/> 决定是否清空文字层并进入整页渲染 OCR；
+/// 本地 OCR 不可用时保留原文字层并注记，避免"清了文字层又识别不出来"导致整页丢内容。
+/// </para>
+/// </summary>
+public static class PdfGarbledTextDetector
+{
+    private static readonly Regex CidPattern = new(@"\(cid:\d+\)", RegexOptions.Compiled);
+
+    /// <summary>PDF 子集字体前缀，如 <c>DY1+ZLQDm1-1</c>。</summary>
+    private static readonly Regex SubsetFontPattern = new("^[A-Z0-9]{2,6}\\+", RegexOptions.Compiled);
+
+    /// <summary>单个 Unicode 码位是否为乱码字符。</summary>
+    public static bool IsGarbledChar(Rune rune)
+    {
+        var value = rune.Value;
+        if (value is >= 0xE000 and <= 0xF8FF
+            or >= 0xF0000 and <= 0xFFFFF
+            or >= 0x100000 and <= 0x10FFFF
+            or 0xFFFD)
+        {
+            return true;
+        }
+        if (value < 0x20 && value is not ('\t' or '\n' or '\r'))
+        {
+            return true;
+        }
+        if (value is >= 0x80 and <= 0x9F)
+        {
+            return true;
+        }
+        var category = Rune.GetUnicodeCategory(rune);
+        return category is UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate;
+    }
+
+    /// <summary>
+    /// 文本级乱码判定：命中 <c>(cid:N)</c> 直接判乱码；否则按非空白字符中乱码占比 ≥
+    /// <paramref name="threshold"/> 判定。
+    /// </summary>
+    public static bool IsGarbledText(string? text, double threshold = 0.5)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+        if (CidPattern.IsMatch(text))
+        {
+            return true;
+        }
+
+        var total = 0;
+        var garbled = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune))
+            {
+                continue;
+            }
+            total++;
+            if (IsGarbledChar(rune))
+            {
+                garbled++;
+            }
+        }
+        return total > 0 && (double)garbled / total >= threshold;
+    }
+
+    /// <summary>
+    /// 字体编码型乱码：非空白字符中带子集字体前缀的占比 ≥ 0.3，且 CJK 字符占比 &lt; 0.05、
+    /// ASCII 标点占比 &gt; 0.4。
+    /// </summary>
+    public static bool IsGarbledByFontEncoding(IReadOnlyList<PdfTextGlyph> glyphs, int minChars = 20)
+    {
+        if (glyphs.Count < minChars)
+        {
+            return false;
+        }
+
+        var total = 0;
+        var subset = 0;
+        var cjk = 0;
+        var asciiPunctuation = 0;
+        foreach (var glyph in glyphs)
+        {
+            if (string.IsNullOrEmpty(glyph.Text) || string.IsNullOrWhiteSpace(glyph.Text))
+            {
+                continue;
+            }
+            total++;
+            if (!string.IsNullOrEmpty(glyph.FontName) && SubsetFontPattern.IsMatch(glyph.FontName))
+            {
+                subset++;
+            }
+
+            var first = glyph.Text.EnumerateRunes().First();
+            var value = first.Value;
+            if (value is >= 0x2E80 and <= 0x9FFF
+                or >= 0xF900 and <= 0xFAFF
+                or >= 0x20000 and <= 0x2FA1F
+                or >= 0xAC00 and <= 0xD7AF
+                or >= 0x3040 and <= 0x30FF)
+            {
+                cjk++;
+            }
+            else if (value is >= 0x21 and <= 0x2F
+                     or >= 0x3A and <= 0x40
+                     or >= 0x5B and <= 0x60
+                     or >= 0x7B and <= 0x7E)
+            {
+                asciiPunctuation++;
+            }
+        }
+
+        if (total < minChars)
+        {
+            return false;
+        }
+        if ((double)subset / total < 0.3)
+        {
+            return false;
+        }
+        return (double)cjk / total < 0.05 && (double)asciiPunctuation / total > 0.4;
+    }
+
+    /// <summary>
+    /// OCR 是否能表达该文字。RagFlow 用 <c>ocr.res</c> 字母表覆盖率（≥0.8）保护非中文文字；
+    /// 本项目 PaddleOCR 的字母表未作为运行时资产暴露，按 RagFlow 的"字母表未知"分支返回 true，
+    /// 保持既有重识别行为。
+    /// </summary>
+    public static bool CanOcrRepresent(string? text, double minCoverage = 0.8) => true;
+}
+
+/// <summary>PDF 单个字符及其字体名（供字体编码型乱码判定）。</summary>
+public readonly record struct PdfTextGlyph(string Text, string? FontName);

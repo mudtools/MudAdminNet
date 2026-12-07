@@ -29,6 +29,14 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 库级重排模型：查询期策略，可空 = 不启用；变更不触发重建索引。
             a.Property(p => p.RerankModelKey).Name("rerank_model_key").IsNullable(true)
                 .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(16);
+            // 库级文档元数据 schema；NULL = 未声明，索引期不抽取元数据。
+            a.Property(p => p.MetadataSchemaJson).Name("metadata_schema_json").IsNullable(true)
+                .StringLength(-1).Position(17);
+            // 库级分块预设与重叠口径；NULL = 沿用全局配置。
+            a.Property(p => p.ChunkingPreset).Name("chunking_preset").IsNullable(true)
+                .StringLength(32).Position(18);
+            a.Property(p => p.ChunkOverlapPercent).Name("chunk_overlap_percent").IsNullable(true).Position(19);
+            a.Property(p => p.AutoQuestions).Name("auto_questions").IsNullable(true).Position(20);
             a.Index("idx_ai_knowledge_status", "status");
             a.Index("idx_ai_knowledge_name", "name");
         });
@@ -60,6 +68,14 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.VectorSyncStatus).Name("vector_sync_status").IsNullable(false).StringLength(16).Position(22);
             a.Property(p => p.VectorSyncError).Name("vector_sync_error").IsNullable(true).StringLength(AiKnowledgeDocument.MaxErrorLength).Position(23);
             a.Property(p => p.PublishedTargetId).Name("published_target_id").IsNullable(true).Position(24);
+            a.Property(p => p.EnhanceNote).Name("enhance_note").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxEnhanceNoteLength).Position(25);
+            // 文档级元数据（JSON 对象）；只用于检索前过滤，不进入正文与向量。
+            a.Property(p => p.MetaFieldsJson).Name("meta_fields_json").IsNullable(true)
+                .StringLength(-1).Position(26);
+            // 上次成功索引的 digest；命中时可复用上一代分段（跳过解析与 LLM 增强）。
+            a.Property(p => p.IndexDigest).Name("index_digest").IsNullable(true)
+                .StringLength(64).Position(27);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
@@ -88,6 +104,11 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
+            // 索引期 LLM 增强字段：只进关键词召回通道，不参与 embedding 与坐标契约。
+            a.Property(p => p.Keywords).Name("keywords").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxKeywordsLength).Position(22);
+            a.Property(p => p.Questions).Name("questions").IsNullable(true)
+                .StringLength(-1).Position(23);
             a.Index("uk_ai_knowledge_chunk_document_no", "document_id,chunk_no,index_generation", true);
             a.Index("idx_ai_knowledge_chunk_knowledge", "knowledge_id,document_id");
             a.Index("idx_ai_knowledge_chunk_target", "vector_target_id");

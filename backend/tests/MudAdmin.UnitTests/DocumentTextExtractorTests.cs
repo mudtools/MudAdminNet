@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.SharedKernel.Options;
 
+using NPOI.SS.Util;
 using NPOI.XSSF.UserModel;
 using NPOI.XWPF.UserModel;
 
@@ -136,6 +137,35 @@ public class DocumentTextExtractorTests
         Assert.Contains("[Sheet1]", result.Text);
         Assert.Contains("单元格内容", result.Text);
         Assert.Contains("42", result.Text);
+    }
+
+    [Fact]
+    public async Task C2_xlsx多级表头应按层级拼接且每行自带列名()
+    {
+        using var workbook = new XSSFWorkbook();
+        var sheet = workbook.CreateSheet("Sheet1");
+        var firstHeader = sheet.CreateRow(0);
+        firstHeader.CreateCell(0).SetCellValue("地区");
+        sheet.AddMergedRegion(new CellRangeAddress(0, 0, 0, 1));
+        firstHeader.CreateCell(2).SetCellValue("指标");
+        var secondHeader = sheet.CreateRow(1);
+        secondHeader.CreateCell(0).SetCellValue("省");
+        secondHeader.CreateCell(1).SetCellValue("市");
+        secondHeader.CreateCell(2).SetCellValue("数量");
+        var data = sheet.CreateRow(2);
+        data.CreateCell(0).SetCellValue("浙江");
+        data.CreateCell(1).SetCellValue("杭州");
+        data.CreateCell(2).SetCellValue("42");
+        using var stream = new MemoryStream();
+        workbook.Write(stream);
+
+        var result = await Create().ExtractAsync(stream.ToArray(), "台账.xlsx");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("地区-省", result.Text);
+        Assert.Contains("地区-市", result.Text);
+        Assert.Contains("指标-数量", result.Text);
+        Assert.Contains("浙江\t杭州\t42", result.Text);
     }
 
     [Fact]
