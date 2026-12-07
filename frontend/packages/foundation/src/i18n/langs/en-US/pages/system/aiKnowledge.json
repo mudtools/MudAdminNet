@@ -215,6 +215,7 @@
   "documentPickerStatusAll": "All statuses",
   "documentPickerSelected": "{count} selected",
   "documentPickerLimit": "Up to {max} per submission",
+  "documentPickerImportState": "Import status",
   "documentPickerAlreadyIn": "Already added",
   "documentPickerNoEdit": "No edit permission",
   "documentPickerHint": "Only a reference is registered. Content follows this knowledge base's grants; downloading the original still requires download permission on the source document",

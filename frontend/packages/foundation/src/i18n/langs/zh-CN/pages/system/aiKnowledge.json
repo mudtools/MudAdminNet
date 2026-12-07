@@ -215,6 +215,7 @@
   "documentPickerStatusAll": "全部状态",
   "documentPickerSelected": "已选 {count} 篇",
   "documentPickerLimit": "单次最多 {max} 篇",
+  "documentPickerImportState": "导入状态",
   "documentPickerAlreadyIn": "已在库",
   "documentPickerNoEdit": "无编辑权限，不能导入",
   "documentPickerHint": "仅登记原文件引用，不复制存储；内容按本知识库授权可见，下载原文仍需源文档下载权限",
