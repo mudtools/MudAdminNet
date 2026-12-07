@@ -79,6 +79,27 @@ public sealed class PromptTemplateTests
     }
 }
 
+/// <summary>系统默认提示词判定（docs/PRD/PRD-12 §5.2.3）：槽位 + 内置助手，不支持删除。</summary>
+public sealed class AiSystemPromptsTests
+{
+    [Fact]
+    public void 槽位与内置助手提示词应判定为系统默认()
+    {
+        Assert.True(AiSystemPrompts.IsSystemPrompt(AiBuiltInAgent.SystemAssistantPromptKey));
+        Assert.True(AiSystemPrompts.IsSystemPrompt(" system.assistant "));
+        Assert.All(AiPromptSlots.All, slot => Assert.True(AiSystemPrompts.IsSystemPrompt(slot.Key)));
+    }
+
+    [Fact]
+    public void 用户自建提示词不应判定为系统默认()
+    {
+        Assert.False(AiSystemPrompts.IsSystemPrompt("rag.answer"));
+        Assert.False(AiSystemPrompts.IsSystemPrompt("chat.free"));
+        Assert.False(AiSystemPrompts.IsSystemPrompt(null));
+        Assert.False(AiSystemPrompts.IsSystemPrompt(""));
+    }
+}
+
 /// <summary>槽位提供器：命中/缺失/异常/熔断/缓存（T1）。</summary>
 public sealed class AiPromptSlotProviderTests
 {
@@ -309,8 +330,8 @@ public sealed class AiPromptCenterRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task 有草稿引用时删除应被拦截并给出智能体名()
     {
-        var prompt = await InsertPromptAsync();
-        await InsertAgentVersionAsync("draft-agent", "system.assistant", 1, SysAiAgentVersion.Draft);
+        var prompt = await InsertPromptAsync("自由正文", "chat.used");
+        await InsertAgentVersionAsync("draft-agent", "chat.used", 1, SysAiAgentVersion.Draft);
         var handler = new DeleteSysAiPromptCommandHandler(PromptRepository(), ReferenceReader());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(() =>
@@ -324,8 +345,8 @@ public sealed class AiPromptCenterRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task 仅已发布快照引用时应允许删除()
     {
-        var prompt = await InsertPromptAsync();
-        await InsertAgentVersionAsync("published-agent", "system.assistant", 1, SysAiAgentVersion.Published);
+        var prompt = await InsertPromptAsync("自由正文", "chat.free");
+        await InsertAgentVersionAsync("published-agent", "chat.free", 1, SysAiAgentVersion.Published);
         var handler = new DeleteSysAiPromptCommandHandler(PromptRepository(), ReferenceReader());
 
         await handler.Handle(new DeleteSysAiPromptCommand([prompt.Id], [prompt.Version ?? 1]), CancellationToken.None);
@@ -337,8 +358,8 @@ public sealed class AiPromptCenterRepositoryTests : IAsyncLifetime
     public async Task 批量删除应先整批校验避免删一半()
     {
         var free = await InsertPromptAsync("自由正文", "chat.free");
-        var referenced = await InsertPromptAsync();
-        await InsertAgentVersionAsync("draft-agent", "system.assistant", 1, SysAiAgentVersion.Draft);
+        var referenced = await InsertPromptAsync("被引用", "chat.used");
+        await InsertAgentVersionAsync("draft-agent", "chat.used", 1, SysAiAgentVersion.Draft);
         var handler = new DeleteSysAiPromptCommandHandler(PromptRepository(), ReferenceReader());
 
         await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
@@ -347,6 +368,23 @@ public sealed class AiPromptCenterRepositoryTests : IAsyncLifetime
 
         Assert.NotNull(await PromptRepository().GetAsync(free.Id));
         Assert.NotNull(await PromptRepository().GetAsync(referenced.Id));
+    }
+
+    [Fact]
+    public async Task 系统默认提示词应禁止删除()
+    {
+        // 内置助手提示词与平台槽位都由种子固定 ID 声明：删除留下墓碑会与重启补种冲突、且同名 key 无法重建
+        var handler = new DeleteSysAiPromptCommandHandler(PromptRepository(), ReferenceReader());
+        var assistant = await InsertPromptAsync("内置助手正文", AiBuiltInAgent.SystemAssistantPromptKey);
+        var slot = await InsertPromptAsync("槽位正文", AiPromptSlots.QueryCondense);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
+            new DeleteSysAiPromptCommand([assistant.Id, slot.Id], [assistant.Version ?? 1, slot.Version ?? 1]),
+            CancellationToken.None).AsTask());
+
+        Assert.Contains("不支持删除", ex.Message);
+        Assert.NotNull(await PromptRepository().GetAsync(assistant.Id));
+        Assert.NotNull(await PromptRepository().GetAsync(slot.Id));
     }
 
     [Fact]

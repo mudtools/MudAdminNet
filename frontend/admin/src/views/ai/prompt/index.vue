@@ -284,7 +284,9 @@ const templateMenuItems = promptTemplates.map((item) => ({
                 >
                   {{ $t('pages.common.edit') }}
                 </action-button>
+                <!-- 系统默认提示词不支持删除（后端同源拦截）；纠偏走编辑/恢复内置正文 -->
                 <Popconfirm
+                  v-if="!row.isSystemPrompt"
                   placement="left"
                   :title="
                     (row.referencePublished ?? 0) > 0

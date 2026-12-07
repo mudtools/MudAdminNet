@@ -31,7 +31,7 @@
   "cardContentLabel": "Content preview",
   "cardUpdateLabel": "Updated",
   "slotTag": "Platform slot",
-  "slotNotice": "Saving affects every conversation using this slot within ~60s, no publishing needed; deleting falls back to the built-in instruction.",
+  "slotNotice": "Saving affects every conversation using this slot within ~60s, no publishing needed; built-in prompts cannot be deleted — edit the content or restore the built-in text instead.",
   "slotVariables": "Available variables",
   "slotVariablesEmpty": "This slot accepts no variables",
   "slotUnknownVariable": "Unknown variables: {names}",

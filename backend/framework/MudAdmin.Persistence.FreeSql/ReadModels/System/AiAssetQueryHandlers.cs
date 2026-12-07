@@ -213,7 +213,8 @@ internal static class SysAiAssetMapper
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime,
-        IsSlot = AiPromptSlots.IsSlot(entity.PromptKey)
+        IsSlot = AiPromptSlots.IsSlot(entity.PromptKey),
+        IsSystemPrompt = AiSystemPrompts.IsSystemPrompt(entity.PromptKey)
     };
 
     /// <summary>回填引用计数（无引用时三项保持 0，前端显示「未引用」）。</summary>
