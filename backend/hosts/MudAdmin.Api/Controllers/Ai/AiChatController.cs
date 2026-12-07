@@ -130,6 +130,12 @@ public sealed partial class AiChatController(
             {
                 Log.LogStreamChatFailed(logger, ex, body.SessionId, body.ModelKey);
             }
+            else
+            {
+                // 业务异常（模型不可用/智能体缺失/锁定/配额等）是配置治理问题：
+                // 文案脱敏后直接回传，但必须留 Warning 痕迹，否则线上完全不可诊断（PRD BUG-03）
+                Log.LogStreamChatBusinessRule(logger, ex, code, body.SessionId, body.ModelKey, body.AgentId);
+            }
 
             await sse.SendEventAsync("error",
                 JsonSerializer.Serialize(new { code, message }, serializerOptions));
@@ -210,5 +216,8 @@ public sealed partial class AiChatController(
     {
         [LoggerMessage(Level = LogLevel.Error, Message = "AI 流式对话失败（sessionId={SessionId}, modelKey={ModelKey}）")]
         public static partial void LogStreamChatFailed(ILogger logger, Exception exception, string? sessionId, string? modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 对话业务规则拒绝（code={Code}, sessionId={SessionId}, modelKey={ModelKey}, agentId={AgentId}）")]
+        public static partial void LogStreamChatBusinessRule(ILogger logger, Exception exception, string code, string? sessionId, string? modelKey, long? agentId);
     }
 }

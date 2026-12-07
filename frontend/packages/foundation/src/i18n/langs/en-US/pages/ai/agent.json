@@ -180,6 +180,8 @@
   "reasoningOutputFull": "Full (full)",
   "memoryLabel": "Long-term Memory",
   "memoryExtra": "Combined with the deployment-level AI memory switch via AND; when off, this agent neither recalls nor writes long-term memory",
+  "allowModelOverrideLabel": "Allow Model Switching",
+  "allowModelOverrideExtra": "When off, the model selector is locked in the chat page and users can only use the model bound to this agent; the fallback chain is not affected",
   "assetFieldsHint": "Name, description, status and domains take effect immediately after saving; other settings take effect on the assistant side only after publishing.",
   "draftOnlyHint": "Saving only writes the draft; changes reach the assistant side after publishing.",
   "validationErrorTip": "{count} field(s) failed validation; jumped to the first invalid field",

@@ -62,17 +62,19 @@ export interface AiAgentOrchestrationConfig {
 }
 
 /**
- * 智能体基础交互配置与追问配置的唯一来源在 `@mud/contracts/ai`
+ * 智能体基础交互配置、追问配置与治理配置的唯一来源在 `@mud/contracts/ai`
  * （对话页首屏卡片与服务端契约共用，禁止本地再声明一份）。
  */
 export type {
   AiAgentBasicConfig,
+  AiAgentGovernanceConfig,
   AiAgentQuestionRecommend,
 } from '@mud/contracts/ai';
 
 /** 智能体草稿配置（后端 AiAgentDraftConfig） */
 export interface AiAgentDraftConfig {
   basic?: AiAgentBasicConfig | null;
+  governance?: AiAgentGovernanceConfig | null;
   knowledge?: AiAgentKnowledgeConfig | null;
   mode: string;
   modelKey: string;

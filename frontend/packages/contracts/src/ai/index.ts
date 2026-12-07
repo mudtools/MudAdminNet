@@ -51,6 +51,12 @@ export interface AiAgentBasicConfig {
   questionRecommend?: AiAgentQuestionRecommend | null;
 }
 
+/** 智能体治理配置（与后端 `AiAgentGovernanceConfig` 字段一致）。 */
+export interface AiAgentGovernanceConfig {
+  /** 是否允许用户在对话页切换模型；缺失视为允许。 */
+  allowModelOverride: boolean;
+}
+
 /** 已发布智能体选项；至少包含内置系统助手。 */
 export interface AiAgentOption {
   agentId: AiChatId;
@@ -61,6 +67,8 @@ export interface AiAgentOption {
   modelKey: string;
   basic: AiAgentBasicConfig;
   isBuiltIn?: boolean;
+  /** 发布快照治理配置：锁定时对话页禁用模型切换（快照缺失视为允许）。 */
+  allowModelOverride?: boolean;
 }
 
 /** 附件类型（与后端 AiAttachmentKind 对齐） */
