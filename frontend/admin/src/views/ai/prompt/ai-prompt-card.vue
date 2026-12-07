@@ -136,7 +136,8 @@ const hasReference = computed(() => draftRefs.value + publishedRefs.value > 0);
       >
         {{ $t('pages.common.edit') }}
       </action-button>
-      <span class="ml-auto shrink-0">
+      <!-- 系统默认提示词不支持删除（后端同源拦截）；纠偏走编辑/恢复内置正文 -->
+      <span v-if="!record.isSystemPrompt" class="ml-auto shrink-0">
         <Popconfirm
           placement="left"
           :title="$t('pages.ai.prompt.deleteConfirm')"

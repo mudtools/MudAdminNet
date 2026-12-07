@@ -606,7 +606,7 @@ public static class AiAssetInstallSeeds
     private const string SystemAssistantContent =
         "你是系统内置 AI 助手。请使用清晰、简洁的中文回答用户问题；不确定时明确说明，不要编造事实。";
 
-    private const string SlotRemark = "平台槽位：保存即生效（约 60 秒内），删除后回退内置指令";
+    private const string SlotRemark = "平台槽位：保存即生效（约 60 秒内）；系统默认提示词不支持删除，可编辑正文或恢复内置内容";
 
     public static AiAssetSeedBundle Assets => new(
         [

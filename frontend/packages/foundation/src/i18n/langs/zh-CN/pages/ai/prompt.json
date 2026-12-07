@@ -31,7 +31,7 @@
   "cardContentLabel": "正文预览",
   "cardUpdateLabel": "更新",
   "slotTag": "平台槽位",
-  "slotNotice": "保存后立即影响所有使用该槽位的对话（约 60 秒内生效），无需发布；删除后回退内置指令。",
+  "slotNotice": "保存后立即影响所有使用该槽位的对话（约 60 秒内生效），无需发布；系统默认提示词不支持删除，可编辑正文或恢复内置内容。",
   "slotVariables": "可用变量",
   "slotVariablesEmpty": "该槽位不支持变量",
   "slotUnknownVariable": "未知变量：{names}",

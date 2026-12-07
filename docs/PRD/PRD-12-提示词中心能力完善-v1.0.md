@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | **v1.0（待评审）** |
+| 文档版本 | **v1.1（评审中）** |
 | 编制角色 | 产品经理 + 系统架构师（联合视角） |
 | 编制日期 | 2026-12-07 |
 | 适用代码 | `backend/framework/MudAdmin.Domain/System/SysAiPrompt.cs`；`backend/framework/MudAdmin.Application/System/SysAiPromptCommands.cs`、`AiAgentConfigCodec.cs`、`AiAgentPublishValidator.cs`；`backend/framework/MudAdmin.Persistence.FreeSql/{ReadModels/System/AiAssetQueryHandlers.cs, Persistence/Repositories/SysAiPromptRepository.cs}`；`backend/framework/MudAdmin.Ai/{Chat/MafAiChatClient.cs, Chat/AiContextSummarizer.cs, Retrieval/LlmQueryCondenser.cs, Retrieval/LlmQueryExpander.cs, Recommendation/AiQuestionRecommender.cs}`；`backend/framework/MudAdmin.Infrastructure/Install/InstallSeedData.cs`；`backend/modules/MudAdmin.Modules.AiKnowledge/Application/AiKnowledgeRetriever.cs`；`frontend/admin/src/views/ai/prompt/**`；`frontend/admin/src/api/ai/prompt/*`；`frontend/packages/foundation/src/i18n/langs/{zh-CN,en-US}/pages/ai/prompt.json` |
@@ -15,6 +15,7 @@
 | 版本 | 日期 | 变更内容 | 作者 |
 |---|---|---|---|
 | v1.0 | 2026-12-07 | 首版：基于仓库快照逐文件复核（提示词资产、发布快照、运行时指令优先级、种子语义、知识引用读模型先例），沉淀 3 项 P0、2 项 P1、2 项 P2，附「RAG / 文档处理提示词取舍」决策记录与零迁移的数据方案 | 产品/架构 |
+| v1.1 | 2026-12-07 | **系统默认提示词禁止删除**：评审发现「允许删除槽位/内置助手提示词」与种子生命周期冲突（逻辑删除墓碑占用固定 ID 与唯一键 → 重启补种必然冲突、同名 key 永久无法重建，见 §0.3-7），修订 §5.1.5/§5.1.6/§5.2.3/§7(I-9)/§8/§9/§12/§13 | 产品/架构 |
 
 > **行号说明**：文中 `file:line` 为评审时源码快照，实施以符号（类型/方法/常量名）为准。
 
@@ -46,6 +47,7 @@
 4. **不做提示词双人复核 / 审批流**：当前规模（个位数资产）不需要，治理成本大于收益。
 5. **不做提示词 A/B 与自动评测**：缺评测集与可观测基线，先补引用与可调性，再谈优化。
 6. **不把平台槽位做成「需发布生效」**：槽位没有草稿/版本概念，若强加发布语义等于把智能体版本机制复制一遍；改为「保存即生效 + 60s 缓存 + 部署级熔断」。
+7. **系统默认提示词（槽位 + `system.assistant`）不提供删除**（v1.1 修订，取代 v1.0「删除槽位资产回退内置」的验收口径）：运行时回退链（资产缺失 → 内置常量）保留作为兜底，但删除作为用户操作被移除——① 删除是逻辑删除，墓碑行占用固定种子 ID 与唯一键，重启补种（只补缺，按 `GetByKeyAsync` 判缺）必然插入冲突，种子同步每次启动报错且提示词回不来；② `ExistsByKeyAsync` 含墓碑，删除后同名 key 永久无法重建；③ 纠偏手段（编辑正文 / 恢复内置正文 / 熔断 / 版本回滚）已齐备，删除是唯一不可逆且无收益的操作。判定按稳定键派生（`AiSystemPrompts`，槽位注册表 + 内置助手常量），不加列（零迁移）。
 
 ### 0.4 现状核查（逐条可复现）
 
@@ -250,12 +252,12 @@ public interface IAiPromptSlotProvider
 | `1761400000000020103` | `chat.context.summary` | 上下文摘要 |
 | `1761400000000020104` | `chat.followup` | 追问推荐 |
 
-正文 = 现常量原文（照抄，避免上线即行为漂移）；备注统一「平台槽位：保存即生效；删除后回退内置指令」。
+正文 = 现常量原文（照抄，避免上线即行为漂移）；备注统一「平台槽位：保存即生效；系统默认提示词不支持删除，可编辑正文或恢复内置内容」。
 
 #### 5.1.6 管理端呈现
 
 - 列表/卡片对 `promptKey ∈ 槽位清单` 的资产加 `平台槽位` 标签（蓝色），并显示槽位中文名。
-- 编辑弹窗对槽位资产显示 amber `Alert`：「保存后立即影响所有使用该槽位的对话（≤60 秒生效），无需发布；删除后回退内置指令。」+ 「恢复内置正文」按钮（取 `slots` 端点的 `builtInContent`）。
+- 编辑弹窗对槽位资产显示 amber `Alert`：「保存后立即影响所有使用该槽位的对话（≤60 秒生效），无需发布；系统默认提示词不支持删除。」+ 「恢复内置正文」按钮（取 `slots` 端点的 `builtInContent`）。
 - 变量 chips：弹窗底部列出可用变量，点击插入光标处。
 
 ### 5.2 FIX-02（P0）引用可见性与影响提示
@@ -296,7 +298,7 @@ public interface IAiPromptReferenceReader
 
 | 端点 | 变更 |
 |---|---|
-| `GET /ai/prompt/list` | `SysAiPromptVo` 增 `ReferenceDraft` / `ReferenceDraftStale` / `ReferencePublished` / `Slots`（`string[]`），同一请求内批量汇总，无 N+1 |
+| `GET /ai/prompt/list` | `SysAiPromptVo` 增 `ReferenceDraft` / `ReferenceDraftStale` / `ReferencePublished` / `Slots`（`string[]`）+ `IsSystemPrompt`（v1.1），同一请求内批量汇总，无 N+1 |
 | `GET /ai/prompt/{id}` | 增 `References: AiPromptReferenceItem[]` |
 | `GET /ai/prompt/slots` | **新增**：槽位清单（key / displayName / variables / description / builtInContent） |
 | `DELETE /ai/prompt/{ids}` | 新增拦截（见 5.2.3） |
@@ -310,7 +312,12 @@ public interface IAiPromptReferenceReader
 
 #### 5.2.3 删除拦截（后端，事务内）
 
-`DeleteSysAiPromptCommandHandler` 注入 `IAiPromptReferenceReader`：遇到 `Draft > 0` 立即 `ServiceException`，消息含前 5 个智能体名 + 总数（批量删除时逐条判定，先整批校验再删，避免删一半失败）。
+`DeleteSysAiPromptCommandHandler` 注入 `IAiPromptReferenceReader`，删除前依次做两道整批校验（先校验后删，避免删一半失败）：
+
+1. **系统默认提示词拦截（v1.1 新增，优先）**：`promptKey ∈ AiSystemPrompts`（槽位注册表 + `AiBuiltInAgent.SystemAssistantPromptKey`）→ `ServiceException`，消息为「系统默认提示词『…』不支持删除；如需调整，请编辑正文或使用『恢复内置正文』」。理由见 §0.3-7（墓碑与种子补种冲突、同名 key 永久占用）。批量含系统默认提示词时整批拒绝。
+2. **草稿引用拦截**：遇到 `Draft > 0` 立即 `ServiceException`，消息含前 5 个智能体名 + 总数。
+
+前端列表/卡片对 `SysAiPromptVo.IsSystemPrompt == true` 的资产**隐藏删除入口**（表格与卡片双模式一致），不给禁用态按钮；批量删除命中时由后端消息兜底。
 
 #### 5.2.4 发布体检文案可读化（顺带修）
 
@@ -376,7 +383,7 @@ public interface IAiPromptReferenceReader
 |---|---|---|
 | 表 | 新增 `sys_ai_prompt_version`（M2） | 新表，`UseAutoSyncStructure` 自动同步；无旧数据依赖 |
 | 表 | `sys_ai_prompt` **不加列** | 零迁移 |
-| 契约 | `SysAiPromptVo` +4 属性（引用三项 + `Slots`）；`SysAiPromptQueryBo` 不变 | 向后兼容（新增属性） |
+| 契约 | `SysAiPromptVo` +5 属性（引用三项 + `Slots` + `IsSystemPrompt`）；`SysAiPromptQueryBo` 不变 | 向后兼容（新增属性） |
 | 端点 | 新增 `GET /ai/prompt/slots`；M2 新增 `GET /ai/prompt/{id}/versions`、`POST /ai/prompt/{id}/rollback` | 新增端点，OpenAPI baseline 刷新即可通过（契约门禁允许新增） |
 | 权限码 | 全部复用 `ai:prompt:query/edit/remove` | 不新增（FR-8.6） |
 | 种子 | 4 条槽位提示词 + `AiAssetSeedBundle.Prompts` 集合化 | 只补缺不覆盖（F4 语义不变） |
@@ -396,6 +403,7 @@ public interface IAiPromptReferenceReader
 | **I-6** | 分类 = `promptKey` 首段；首段来自受控词表 | 分类体系失控，无法分组 |
 | **I-7** | 删除拦截只针对**草稿**引用；已发布/归档快照不构成拦截理由 | 提示词事实上不可删 |
 | **I-8** | 槽位保存即生效（≤60s），无发布语义 | 出现「改了不生效」的黑盒投诉 |
+| **I-9** | 系统默认提示词（槽位 + `system.assistant`）不可删除，判定按稳定键派生不加列；运行时回退链仅作资产缺失的兜底，不作为用户操作暴露 | 种子墓碑与补种冲突、同名 key 永久占用（见 §0.3-7） |
 
 ---
 
@@ -411,7 +419,7 @@ public interface IAiPromptReferenceReader
 | T4 | `AiQuestionRecommenderTests` | 三级降级顺序（智能体 → 槽位 → 内置）各一条 |
 | T5 | `PromptTemplateTests` | 变量解析、渲染、未知变量原样保留、变量集比较 |
 | T6 | `AiPromptReferenceReaderTests` | draft/published/stale 计数正确；畸形 JSON 跳过不抛；无引用返回空字典 |
-| T7 | `DeleteSysAiPromptCommandHandlerTests` | 有草稿引用 → ServiceException 且消息含智能体名；仅已发布 → 允许；批量先校验后删 |
+| T7 | `DeleteSysAiPromptCommandHandlerTests` | 有草稿引用 → ServiceException 且消息含智能体名；仅已发布 → 允许；批量先校验后删；**系统默认提示词（槽位 / `system.assistant`）删除被拦截且批量整批不删** |
 | T8 | `AiAgentPublishValidatorTests` | 冲突文案含 current/pinned 版本号 |
 | T9 | `AiAssetSeedServiceTests` | 4 条槽位种子幂等；用户改过正文不被覆盖 |
 | T10 | `MudAdmin.ContractTests` | baseline 刷新；**黄金报文零变化**（关键回归，证明指令默认值未漂移） |
@@ -421,7 +429,7 @@ public interface IAiPromptReferenceReader
 
 | 编号 | 用例 |
 |---|---|
-| F1 | `ai-prompt-card.test.ts`：槽位标签、引用计数、未引用显示 `-` |
+| F1 | `ai-prompt-card.test.ts`：槽位标签、引用计数、未引用显示 `-`；**`isSystemPrompt` 卡片无删除入口、普通卡片保留** |
 | F2 | `prompt-modal.test.ts`：槽位 Alert 出现条件、变量 chips、恢复内置正文、stale 引用二次确认文案 |
 | F3 | 引用深链：点击引用项路由到 `ai/agent?agentId=` |
 | F4 | `pnpm check:i18n`：无硬编码中文（新增文案全部走词条） |
@@ -432,7 +440,7 @@ public interface IAiPromptReferenceReader
 |---|---|---|
 | R1 | 部署默认（无槽位资产）启动对话 | 行为与改造前完全一致 |
 | R2 | 把 `rag.query.condense` 改成明显不同表述 → 多轮追问 | ≤60s 后改写结果变化；`trace.condensed` 正常 |
-| R3 | 删除槽位资产 | 回退内置指令，对话不报错 |
+| R3 | 删除槽位资产（直调接口或批量勾选） | 被拦截并提示「不支持删除」；运行时回退链仅在资产真正缺失（如异常数据）时兜底生效 |
 | R4 | 删除被草稿引用的提示词 | 被拦截，提示列出的智能体可从深链进入 |
 | R5 | 改提示词正文（版本 +1）后发布引用它的草稿 | 拦截消息给出 current/pinned，改选最新后可发布 |
 | R6 | 已发布智能体，其提示词被删除/改版 | 回答风格不变（快照生效） |
@@ -447,7 +455,7 @@ public interface IAiPromptReferenceReader
 | key | zh-CN | en-US |
 |---|---|---|
 | `slotTag` | 平台槽位 | Platform slot |
-| `slotNotice` | 保存后立即影响所有使用该槽位的对话（约 60 秒内生效），无需发布；删除后回退内置指令。 | Changes take effect for all conversations within ~60s; deleting falls back to the built-in instruction. |
+| `slotNotice` | 保存后立即影响所有使用该槽位的对话（约 60 秒内生效），无需发布；系统默认提示词不支持删除，可编辑正文或恢复内置内容。 | Changes take effect for all conversations within ~60s, no publishing needed; built-in prompts cannot be deleted — edit the content or restore the built-in text instead. |
 | `slotVariables` | 可用变量 | Available variables |
 | `restoreBuiltIn` | 恢复内置正文 | Restore built-in content |
 | `restoreBuiltInConfirm` | 用内置正文覆盖当前内容？保存后立即生效。 | Overwrite with the built-in content? Applies immediately after save. |
@@ -514,6 +522,7 @@ pnpm build:admin
 | 引用读模型解析成本 | 列表接口变慢 | 仅一次查询 + 阈值监控（P95 > 20ms 再上缓存） | 关掉 `Reference*` 计算（保留原列表行为，字段置 null） |
 | 旧版本 JSON 反序列化失败 | 引用统计漏计 | 容错跳过 + 计数记 Warning，绝不抛 | 同上 |
 | 删除拦截误伤（用户只想清理） | 操作受阻 | 错误消息给清单 + 深链直接处理；批量「先校验后删」 | 可配置为警告（附录 B-3） |
+| 用户想清理系统默认提示词 | 操作受阻 | 消息给出替代路径（编辑正文 / 恢复内置正文 / 熔断）；运行时回退链兜底资产缺失 | 无需回滚（I-9 为终态决策） |
 | 版本历史体积 | 表膨胀 | 正文上限已知（100k）、监控超 50 版的资产 | 停写历史（表保留，功能降级为只读） |
 | 造双权威（槽位 vs 智能体提示词） | 用户困惑 | 文档 + UI 明确「槽位是平台内部指令，不进入智能体选择列表」 | 槽位清单与智能体提示词选择器物理分离，不易误用 |
 
@@ -522,7 +531,7 @@ pnpm build:admin
 ## 13. 验收清单
 
 - [ ] 4 个槽位资产化，默认部署（无资产）对话行为与改造前一致（黄金报文零差异）
-- [ ] 槽位正文修改后 ≤60s 生效；删除后回退内置；`Enabled=false` 全量回退
+- [ ] 槽位正文修改后 ≤60s 生效；`Enabled=false` 全量回退；系统默认提示词删除入口隐藏且后端拦截（卡片/表格一致）
 - [ ] 提示词列表/卡片展示「引用数」与「平台槽位」标签，无 N+1
 - [ ] 存在草稿引用时删除被后端拦截，消息含可跳转的智能体清单
 - [ ] 保存槽位提示词有二次确认与「恢复内置正文」

@@ -10,6 +10,8 @@ export interface AiPrompt extends BaseEntity {
   version?: null | number;
   /** 平台槽位：保存即生效、不进智能体提示词选择器（后端按 key 判定） */
   isSlot?: boolean;
+  /** 系统默认提示词（平台槽位或内置助手提示词；不支持删除，后端按 key 判定） */
+  isSystemPrompt?: boolean;
   /** 草稿引用数（>0 时删除会被后端拦截） */
   referenceDraft?: number;
   /** 草稿锁定旧版本数（改版后这些草稿发布会被拦） */
