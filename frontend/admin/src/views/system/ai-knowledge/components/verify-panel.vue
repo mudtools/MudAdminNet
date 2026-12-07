@@ -9,6 +9,7 @@ import type { ID } from '@/api/common';
 import { computed, h, onMounted, ref, watch } from 'vue';
 
 import {
+  aiKnowledgeLimits,
   aiKnowledgePreview,
   aiKnowledgeRerankModels,
 } from '@/api/ai/knowledge';
@@ -90,9 +91,22 @@ const previewItems = ref<AiKnowledgePreviewItem[]>([]);
 const previewElapsed = ref(0);
 const previewIncludeTrace = ref(false);
 const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
-/** 召回参数：默认值与后端保持一致，自验时可手工调大条数 / 调低阈值 */
+/** 召回参数：默认值由后端 limits 下发，自验时可手工调大条数 / 调低阈值 */
 const previewTopK = ref(5);
 const previewThreshold = ref(0.2);
+/** 元数据过滤 JSON（可选，高级）；留空不过滤 */
+const previewMetadataFilterJson = ref('');
+
+/** 默认召回参数由后端 limits 下发，避免前端硬编码与后端默认值漂移。 */
+async function loadPreviewDefaults() {
+  try {
+    const limits = await aiKnowledgeLimits();
+    previewTopK.value = limits.defaultTopK;
+    previewThreshold.value = limits.defaultThreshold;
+  } catch {
+    // 拉取失败保留本地兜底默认值，不阻断召回测试。
+  }
+}
 
 // —— 重排（查询期策略，默认值来自库配置；清空 = 不启用）——
 
@@ -142,6 +156,7 @@ async function ensureRerankOptions() {
 onMounted(() => {
   if (props.canPreview) {
     void ensureRerankOptions();
+    void loadPreviewDefaults();
   }
 });
 watch(
@@ -169,6 +184,16 @@ async function runPreview() {
   }
   previewLoading.value = true;
   try {
+    let metadataFilter;
+    const rawFilter = previewMetadataFilterJson.value.trim();
+    if (rawFilter) {
+      try {
+        metadataFilter = JSON.parse(rawFilter);
+      } catch {
+        message.error(t('pages.system.aiKnowledge.previewMetadataInvalid'));
+        return;
+      }
+    }
     const result = await aiKnowledgePreview({
       includeTrace: previewIncludeTrace.value,
       knowledgeIds: [props.knowledgeId],
@@ -177,6 +202,7 @@ async function runPreview() {
       rerankModelKey: previewRerankKey.value || undefined,
       threshold: previewThreshold.value,
       topK: previewTopK.value,
+      metadataFilter,
     });
     previewItems.value = result.items;
     previewElapsed.value = result.elapsedMilliseconds;
@@ -302,6 +328,25 @@ const panelPlatform = computed(() => ({
                 :max="1"
                 :min="0"
                 :step="0.05"
+              />
+            </label>
+            <label class="flex items-center gap-2">
+              <Tooltip
+                :title="$t('pages.system.aiKnowledge.metadataFilterLabel')"
+              >
+                <span
+                  class="text-muted-foreground border-b border-dashed text-xs"
+                >
+                  {{ $t('pages.system.aiKnowledge.metadataFilterLabel') }}
+                </span>
+              </Tooltip>
+              <Input
+                v-model:value="previewMetadataFilterJson"
+                class="w-72"
+                allow-clear
+                :placeholder="
+                  $t('pages.system.aiKnowledge.metadataFilterPlaceholder')
+                "
               />
             </label>
             <label class="flex items-center gap-2">

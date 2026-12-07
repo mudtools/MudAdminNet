@@ -29,14 +29,16 @@ public sealed record SaveAiKnowledgeGrantsCommand(long KnowledgeId, SaveResource
 public sealed class SaveAiKnowledgeGrantsCommandHandler(
     IAiKnowledgeRepository repository,
     IAiKnowledgeAccessGuard accessGuard,
-    IResourceGrantService grants) : ICommandHandler<SaveAiKnowledgeGrantsCommand, long>
+    IResourceGrantService grants,
+    TimeProvider timeProvider) : ICommandHandler<SaveAiKnowledgeGrantsCommand, long>
 {
     public async ValueTask<long> Handle(SaveAiKnowledgeGrantsCommand command, CancellationToken cancellationToken)
     {
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
         var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
                         ?? throw new ServiceException("知识库不存在");
-        if (command.Body.Version != (knowledge.Version ?? 1))
+        var expectedVersion = knowledge.Version ?? 1;
+        if (command.Body.Version != expectedVersion)
         {
             throw new ConcurrencyConflictException();
         }
@@ -45,6 +47,12 @@ public sealed class SaveAiKnowledgeGrantsCommandHandler(
             .ToArray();
         await grants.ReplaceAsync(AiKnowledgeResourceAccess.ResourceType, command.KnowledgeId, items,
             cancellationToken);
+        // 推进资源并发版本：并发的第二次保存会因版本不匹配而冲突，避免授权静默覆盖。
+        if (!await repository.TouchVersionAsync(command.KnowledgeId, expectedVersion,
+                timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
         return command.KnowledgeId;
     }
 }
@@ -219,12 +227,14 @@ public sealed partial class DeleteAiKnowledgeCommandHandler(
 public sealed record UploadAiKnowledgeDocumentCommand(long KnowledgeId, string FileName, string? ContentType,
     long FileSize, Stream Content) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
 
-public sealed class UploadAiKnowledgeDocumentCommandHandler(
+public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
     IKnowledgeFileWriter fileWriter,
+    IKnowledgeFileStore fileStore,
     IAiKnowledgeAccessGuard accessGuard,
     ICurrentUser currentUser,
     IDocumentTextExtractor textExtractor,
+    ILogger<UploadAiKnowledgeDocumentCommandHandler> logger,
     IOptions<AiRagOptions> ragOptions) : ICommandHandler<UploadAiKnowledgeDocumentCommand, AiKnowledgeDocumentVo>
 {
     public async ValueTask<AiKnowledgeDocumentVo> Handle(UploadAiKnowledgeDocumentCommand command,
@@ -252,10 +262,32 @@ public sealed class UploadAiKnowledgeDocumentCommandHandler(
         }
         var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
             command.Content, cancellationToken);
-        var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
-            stored.ContentType, stored.Size, userId);
-        await repository.AddDocumentAsync(document, cancellationToken);
-        return AiKnowledgeMapping.ToDocumentVo(document);
+        try
+        {
+            var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
+                stored.ContentType, stored.Size, userId);
+            await repository.AddDocumentAsync(document, cancellationToken);
+            return AiKnowledgeMapping.ToDocumentVo(document);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // OSS 写入不随数据库事务回滚：落库失败时补偿删除已写文件，避免孤儿对象。
+            try
+            {
+                await fileStore.DeleteAsync(stored.OssId, cancellationToken);
+            }
+            catch (Exception cleanupEx)
+            {
+                Log.LogUploadOssCompensationFailed(logger, cleanupEx, stored.OssId);
+            }
+            throw;
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "上传知识文档失败后清理 OSS {OssId} 失败，已保留待人工清理")]
+        public static partial void LogUploadOssCompensationFailed(ILogger logger, Exception exception, long ossId);
     }
 }
 

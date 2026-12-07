@@ -76,6 +76,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 上次成功索引的 digest；命中时可复用上一代分段（跳过解析与 LLM 增强）。
             a.Property(p => p.IndexDigest).Name("index_digest").IsNullable(true)
                 .StringLength(64).Position(27);
+            // 逻辑删除标志：文档改为逻辑删除后保留审计行；全局过滤器（del_flag='0'）自动排除已删行。
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(28);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);

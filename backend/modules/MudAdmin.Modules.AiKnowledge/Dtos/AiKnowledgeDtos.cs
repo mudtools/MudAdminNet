@@ -2,6 +2,16 @@ using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.Modules.AiKnowledge.Dtos;
 
+/// <summary>
+/// 召回测试默认参数（单一来源）：预览入参默认值与 <c>GET /ai/knowledge/limits</c> 下发共用，
+/// 避免前端硬编码与后端默认值漂移。
+/// </summary>
+public static class AiKnowledgePreviewDefaults
+{
+    public const int DefaultTopK = 5;
+    public const double DefaultThreshold = 0.2;
+}
+
 public sealed record AiKnowledgeEmbeddingModelOption(
     string ModelKey,
     string DisplayName,
@@ -75,8 +85,8 @@ public sealed record AiKnowledgePreviewBo
 {
     public IReadOnlyList<long> KnowledgeIds { get; init; } = [];
     public string Query { get; init; } = string.Empty;
-    public int TopK { get; init; } = 5;
-    public double Threshold { get; init; } = 0.2;
+    public int TopK { get; init; } = AiKnowledgePreviewDefaults.DefaultTopK;
+    public double Threshold { get; init; } = AiKnowledgePreviewDefaults.DefaultThreshold;
     public string? RerankModelKey { get; init; }
 
     /// <summary>
@@ -137,7 +147,8 @@ public sealed record AiKnowledgeChunkVo(
     public const int ParentContentPreviewLength = 500;
 }
 
-public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions);
+public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
+    int DefaultTopK, double DefaultThreshold);
 
 /// <summary>
 /// 文档工作台首屏与轮询摘要：只含库基本信息、四类文档计数与能力位，

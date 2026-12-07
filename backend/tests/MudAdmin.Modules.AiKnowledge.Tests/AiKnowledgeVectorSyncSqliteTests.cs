@@ -40,6 +40,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
+        // 与生产（FreeSqlConfigurator）一致：注册 del_flag 逻辑删除全局过滤器，软删语义依赖它。
+        _fsql.GlobalFilter.Apply<MudAdmin.SharedKernel.Domain.LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();

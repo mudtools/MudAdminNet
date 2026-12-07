@@ -32,12 +32,16 @@ public sealed class AiKnowledgeController(
     IDocumentTextExtractor textExtractor,
     IOptions<AiRagOptions> ragOptions) : ControllerBase
 {
+    /// <summary>管理后台客户端标识；治理端原文下载不受"已被已发布智能体引用"约束。</summary>
+    private const string AdminClientId = "mud-admin-2026";
+
     [HttpGet("limits")]
     [RequirePermission("ai:knowledge:list")]
     [OperLog("知识库上传限制", BusinessType.Query, Action = "查询", Target = "知识库")]
     public R<AiKnowledgeLimitsVo> Limits()
         => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
-            textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray()));
+            textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray(),
+            AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold));
 
     [HttpPost("preview")]
     [RequirePermission("ai:knowledge:query")]
@@ -207,7 +211,10 @@ public sealed class AiKnowledgeController(
     public async Task<FileContentResult> Content(long id, long documentId, CancellationToken ct)
     {
         var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
-        var file = await contentReader.GetForUserAsync(userId, currentUser.IsAdmin, id, documentId, ct);
+        // 治理端（管理后台）不受"已被已发布智能体引用"约束，超管同样放行；业务端/APP 保留该约束。
+        var requirePublishedReference = !currentUser.IsAdmin
+            && !string.Equals(currentUser.ClientId, AdminClientId, StringComparison.Ordinal);
+        var file = await contentReader.GetForUserAsync(userId, requirePublishedReference, id, documentId, ct);
         if (file is null)
         {
             throw new NotPermissionException("无权读取该知识文档或文档尚未就绪");

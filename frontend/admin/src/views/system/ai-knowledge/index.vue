@@ -20,21 +20,21 @@ import {
 import {
   AppstoreOutlined,
   BarsOutlined,
-  LeftOutlined,
   PlusOutlined,
   ReloadOutlined,
-  RightOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   message,
+  Pagination,
   Popconfirm,
   Segmented,
   Space,
   Spin,
   Switch,
   Tag,
+  Tooltip,
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -66,12 +66,14 @@ const statusSavingId = ref<null | number | string>(null);
 const formOpen = ref(false);
 const editing = ref<AiKnowledge | null>(null);
 const tableLoading = ref(false);
+/** 卡片视图加载失败：与"暂无数据"区分，展示内联错误占位 + 重试 */
+const cardError = ref(false);
 
 /** 卡片视图（面板）：与表格视图共用同一份筛选条件 */
 const viewMode = ref<'card' | 'table'>('card');
 const cardRows = ref<AiKnowledge[]>([]);
 const cardLoading = ref(false);
-const cardPage = reactive({ pageNum: 1, pageSize: 12, total: 0 });
+const cardPage = reactive({ pageNum: 1, pageSize: 20, total: 0 });
 /** 最近一次提交的筛选条件，卡片模式翻页时复用 */
 const currentValues = ref<Record<string, any>>({});
 
@@ -159,6 +161,7 @@ function buildCardQuery(
 
 async function loadCards() {
   cardLoading.value = true;
+  cardError.value = false;
   try {
     const resp = await aiKnowledgeList(
       buildCardQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
@@ -171,6 +174,8 @@ async function loadCards() {
       await loadCards();
     }
   } catch {
+    cardError.value = true;
+    cardRows.value = [];
     message.error(t('pages.system.aiKnowledge.listLoadFailed'));
   } finally {
     cardLoading.value = false;
@@ -184,22 +189,6 @@ async function refresh() {
     return;
   }
   await loadCards();
-}
-
-function previousPage() {
-  if (cardPage.pageNum <= 1) {
-    return;
-  }
-  cardPage.pageNum -= 1;
-  void loadCards();
-}
-
-function nextPage() {
-  if (cardPage.pageNum * cardPage.pageSize >= cardPage.total) {
-    return;
-  }
-  cardPage.pageNum += 1;
-  void loadCards();
 }
 
 function handleAdd() {
@@ -470,31 +459,41 @@ async function handleRemove(record: AiKnowledge) {
                 >
                   {{ $t('pages.common.edit') }}
                 </action-button>
-                <Popconfirm
+                <Tooltip
                   :title="
                     isReferenceBlocked(row)
-                      ? $t('pages.system.aiKnowledge.referenceBlockedConfirm', {
+                      ? $t('pages.system.aiKnowledge.referenceBlockedTip', {
                           names: referenceNames(row),
-                          draft: row.draftReferenceCount,
-                          published: row.publishedReferenceCount,
                         })
-                      : $t('pages.system.aiKnowledge.deleteConfirm')
+                      : undefined
                   "
-                  :disabled="!row.canManage || isReferenceBlocked(row)"
-                  @confirm="handleRemove(row)"
                 >
-                  <action-button
-                    v-access:code="['ai:knowledge:remove']"
-                    danger
+                  <Popconfirm
+                    :title="
+                      isReferenceBlocked(row)
+                        ? $t(
+                            'pages.system.aiKnowledge.referenceBlockedConfirm',
+                            {
+                              names: referenceNames(row),
+                              draft: row.draftReferenceCount,
+                              published: row.publishedReferenceCount,
+                            },
+                          )
+                        : $t('pages.system.aiKnowledge.deleteConfirm')
+                    "
                     :disabled="!row.canManage || isReferenceBlocked(row)"
+                    @confirm="handleRemove(row)"
                   >
-                    {{ $t('pages.common.delete') }}
-                  </action-button>
-                </Popconfirm>
+                    <action-button
+                      v-access:code="['ai:knowledge:remove']"
+                      danger
+                      :disabled="!row.canManage || isReferenceBlocked(row)"
+                    >
+                      {{ $t('pages.common.delete') }}
+                    </action-button>
+                  </Popconfirm>
+                </Tooltip>
               </Space>
-            </template>
-            <template #loading>
-              <Spin :spinning="true" size="large" />
             </template>
           </VxeGrid>
 
@@ -502,7 +501,18 @@ async function handleRemove(record: AiKnowledge) {
             <div class="min-h-0 flex-1">
               <Spin :spinning="cardLoading">
                 <div
-                  v-if="!cardLoading && cardRows.length === 0"
+                  v-if="!cardLoading && cardError"
+                  class="text-muted-foreground flex flex-col items-center gap-2 py-10 text-sm"
+                >
+                  <span>{{
+                    $t('pages.system.aiKnowledge.loadFailedRetry')
+                  }}</span>
+                  <Button size="small" @click="() => loadCards()">
+                    {{ $t('pages.system.aiKnowledge.retryLoad') }}
+                  </Button>
+                </div>
+                <div
+                  v-else-if="!cardLoading && cardRows.length === 0"
                   class="text-muted-foreground py-10 text-sm"
                 >
                   {{ $t('pages.system.aiKnowledge.emptyTip') }}
@@ -529,30 +539,16 @@ async function handleRemove(record: AiKnowledge) {
             </div>
 
             <div v-if="cardRows.length > 0" class="flex shrink-0 justify-end">
-              <Space>
-                <Button
-                  :disabled="cardPage.pageNum <= 1"
-                  :icon="h(LeftOutlined)"
-                  @click="previousPage"
-                >
-                  {{ $t('pages.system.aiKnowledge.previousPage') }}
-                </Button>
-                <span class="text-sm">
-                  {{ cardPage.pageNum }} /
-                  {{
-                    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize))
-                  }}
-                </span>
-                <Button
-                  :disabled="
-                    cardPage.pageNum * cardPage.pageSize >= cardPage.total
-                  "
-                  :icon="h(RightOutlined)"
-                  @click="nextPage"
-                >
-                  {{ $t('pages.system.aiKnowledge.nextPage') }}
-                </Button>
-              </Space>
+              <Pagination
+                v-model:current="cardPage.pageNum"
+                v-model:page-size="cardPage.pageSize"
+                :page-size-options="['12', '20', '50', '100']"
+                :total="cardPage.total"
+                show-quick-jumper
+                show-size-changer
+                size="small"
+                @change="() => loadCards()"
+              />
             </div>
           </div>
         </div>

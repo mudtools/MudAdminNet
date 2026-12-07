@@ -102,6 +102,21 @@ public sealed partial class AiKnowledgeRepository(
         return true;
     }
 
+    /// <summary>
+    /// 仅推进知识库并发版本（不改其它字段）：用于授权等"资源行未变但需串行化"的写路径，
+    /// 使并发基于同一期望版本的第二次保存触发 ConcurrencyConflictException，避免静默覆盖。
+    /// </summary>
+    public async Task<bool> TouchVersionAsync(long id, int expectedVersion, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.Version, expectedVersion + 1)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == id && a.Version == expectedVersion && a.DelFlag == "0")
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
+
     public async Task<bool> DeleteAsync(AiKnowledgeRow entity, CancellationToken ct = default)
     {
         if (!await IsVisibleAsync(entity.Id, ct))
@@ -133,8 +148,10 @@ public sealed partial class AiKnowledgeRepository(
         await CreateDeleteTombstonesAsync(entity.Id, null, now,
             TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
         await SupersedeOutboxesAsync(entity.Id, null, ct);
+        // 连同逻辑删除的历史文档一并物理清理（DisableGlobalFilter），避免删库后残留孤行。
         await fsql.Delete<AiKnowledgeChunk>().Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgeDocument>().Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeDocument>().DisableGlobalFilter()
+            .Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
         entity.DelFlag = "1";
         entity.Version = currentVersion + 1;
         entity.UpdateTime = now;
@@ -496,7 +513,10 @@ public sealed partial class AiKnowledgeRepository(
         var imported = 0;
         foreach (var knowledgeId in enabledIds)
         {
+            // 忽略逻辑删除过滤器：软删的历史导入行仍占用 (source_document_id, knowledge_id) 唯一索引，
+            // 若无视它们会引发唯一索引冲突；检测到软删行即视为已导入，跳过即可。
             var exists = await fsql.Select<AiKnowledgeDocument>()
+                .DisableGlobalFilter()
                 .Where(a => a.SourceDocumentId == request.DocumentId && a.KnowledgeId == knowledgeId)
                 .AnyAsync(ct);
             if (exists)
@@ -520,7 +540,9 @@ public sealed partial class AiKnowledgeRepository(
             return false;
         }
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var locked = await fsql.Update<AiKnowledgeDocument>()
+        // 逻辑删除文档（保留行用于审计/后续恢复入口）：置 del_flag='1' 并经全局过滤器在所有查询中隐藏。
+        var softDeleted = await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.DelFlag, "1")
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
             .Set(a => new AiKnowledgeDocument
             {
@@ -528,23 +550,25 @@ public sealed partial class AiKnowledgeRepository(
                 LeaseUntil = null,
                 UpdateTime = now
             })
-            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId)
+            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId && a.DelFlag == "0")
             .ExecuteAffrowsAsync(ct);
-        if (locked == 0)
+        if (softDeleted == 0)
         {
             return false;
         }
         await CreateDeleteTombstonesAsync(knowledgeId, documentId, now,
             TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
         await SupersedeOutboxesAsync(knowledgeId, documentId, ct);
+        // 分段物理删除：删除后检索（含手写全文/trigram SQL）不再命中，避免软删文档的旧分段泄漏。
         await fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        return await fsql.Delete<AiKnowledgeDocument>().Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId)
-            .ExecuteAffrowsAsync(ct) > 0;
+        return true;
     }
 
     public async Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId,
         CancellationToken ct = default)
+        // 含逻辑删除的直传文档：删除知识库时一并清理其 OSS，避免软删文档的对象存储成为孤儿。
         => await fsql.Select<AiKnowledgeDocument>()
+            .DisableGlobalFilter()
             .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == null)
             .ToListAsync(a => a.OssId, ct);
 

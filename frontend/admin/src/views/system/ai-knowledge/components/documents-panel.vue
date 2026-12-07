@@ -317,10 +317,24 @@ const {
   uploading,
 } = useDocumentUpload({
   confirmDuplicate: async (file) => {
-    const tableData = tableRef.value?.getTableData?.().tableData ?? [];
-    const duplicated = tableData.some(
-      (row) => row.fileName === file.name && row.fileSize === file.size,
-    );
+    // 跨页查重：仅比对当前页会漏掉其它页的同名同大小文件，改为按文件名查询后再比对大小。
+    let duplicated = false;
+    try {
+      const resp = await aiKnowledgeDocuments(props.knowledgeId, {
+        keyword: file.name,
+        pageNum: 1,
+        pageSize: 200,
+      });
+      duplicated = (resp?.rows ?? []).some(
+        (row) => row.fileName === file.name && row.fileSize === file.size,
+      );
+    } catch {
+      // 查重失败不阻断上传：退化为当前页比对。
+      const tableData = tableRef.value?.getTableData?.().tableData ?? [];
+      duplicated = tableData.some(
+        (row) => row.fileName === file.name && row.fileSize === file.size,
+      );
+    }
     if (!duplicated) {
       return true;
     }
@@ -491,7 +505,7 @@ function showBatchResult(
   });
 }
 
-async function handleBatchReprocess() {
+function handleBatchReprocess() {
   const targets = reprocessables.value;
   const ignored = selectedRows.value.length - targets.length;
   if (ignored > 0) {
@@ -502,21 +516,28 @@ async function handleBatchReprocess() {
   if (targets.length === 0) {
     return;
   }
-  try {
-    const result = await aiKnowledgeBatchReprocess(
-      props.knowledgeId,
-      targets.map((row) => row.id),
-    );
-    showBatchResult(result.succeeded, result.failures ?? []);
-    refresh();
-    emit('changed');
-  } catch (caught) {
-    message.error(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.system.aiKnowledge.batchReprocessFailed'),
-    );
-  }
+  // 与单条重新索引一致：批量重索引前二次确认，避免误触重置大量分段。
+  Modal.confirm({
+    content: t('pages.system.aiKnowledge.batchReprocessConfirm'),
+    onOk: async () => {
+      try {
+        const result = await aiKnowledgeBatchReprocess(
+          props.knowledgeId,
+          targets.map((row) => row.id),
+        );
+        showBatchResult(result.succeeded, result.failures ?? []);
+        refresh();
+        emit('changed');
+      } catch (caught) {
+        message.error(
+          caught instanceof Error
+            ? caught.message
+            : t('pages.system.aiKnowledge.batchReprocessFailed'),
+        );
+      }
+    },
+    title: t('pages.system.aiKnowledge.batchReprocess'),
+  });
 }
 
 function handleBatchRemove() {

@@ -113,7 +113,9 @@ public sealed class AiKnowledgeDocumentGuardTests
         var extractor = Substitute.For<IDocumentTextExtractor>();
         extractor.SupportedExtensions.Returns([".txt"]);
         return new UploadAiKnowledgeDocumentCommandHandler(repository, fileWriter,
-            Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor, Options.Create(new AiRagOptions()));
+            Substitute.For<IKnowledgeFileStore>(), Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor,
+            Substitute.For<Microsoft.Extensions.Logging.ILogger<UploadAiKnowledgeDocumentCommandHandler>>(),
+            Options.Create(new AiRagOptions()));
     }
 
     private static IAiKnowledgeRepository RepositoryReturning(AiKnowledgeRow knowledge)
@@ -121,6 +123,34 @@ public sealed class AiKnowledgeDocumentGuardTests
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         return repository;
+    }
+
+    [Fact]
+    public async Task 上传落库失败应补偿删除已写OSS并重抛()
+    {
+        var repository = RepositoryReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
+        repository.AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new ServiceException("落库失败")));
+        var fileWriter = Substitute.For<IKnowledgeFileWriter>();
+        fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new AiStoredFileRef(880, "测试.txt", "text/plain", 10));
+        var fileStore = Substitute.For<IKnowledgeFileStore>();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var extractor = Substitute.For<IDocumentTextExtractor>();
+        extractor.SupportedExtensions.Returns([".txt"]);
+        var handler = new UploadAiKnowledgeDocumentCommandHandler(repository, fileWriter, fileStore,
+            Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor,
+            Substitute.For<Microsoft.Extensions.Logging.ILogger<UploadAiKnowledgeDocumentCommandHandler>>(),
+            Options.Create(new AiRagOptions()));
+
+        await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
+            new UploadAiKnowledgeDocumentCommand(KnowledgeId, "测试.txt", "text/plain", 10,
+                new MemoryStream("内容"u8.ToArray())), CancellationToken.None).AsTask());
+
+        // 落库失败后必须补偿删除已写 OSS（修复 FIX-03）。
+        await fileStore.Received(1).DeleteAsync(880, Arg.Any<CancellationToken>());
     }
 
     private static AiKnowledgeRow Knowledge(string name, string status)

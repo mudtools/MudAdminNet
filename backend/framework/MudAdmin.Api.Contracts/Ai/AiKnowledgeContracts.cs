@@ -373,9 +373,13 @@ public sealed record AiKnowledgeFileContent(
     string? ContentType,
     Stream Content);
 
-/// <summary>原文读取先校验当前用户能否通过已发布智能体访问该知识库。</summary>
+/// <summary>
+/// 原文读取。<c>requirePublishedReference</c> 为 true 时要求目标知识库已被已发布智能体引用
+/// （业务端 / APP 语义）；治理端（管理后台）传 false，仅按 ReadBit、库启用、文档就绪与
+/// 导入文档的源下载权裁决，使管理员可下载自己知识库中尚未被引用的直传文档。
+/// </summary>
 public interface IAiKnowledgeContentReader
 {
-    Task<AiKnowledgeFileContent?> GetForUserAsync(long userId, bool isAdmin, long knowledgeId,
+    Task<AiKnowledgeFileContent?> GetForUserAsync(long userId, bool requirePublishedReference, long knowledgeId,
         long documentId, CancellationToken ct = default);
 }

@@ -17,6 +17,9 @@ public interface IAiKnowledgeRepository
     /// </summary>
     Task<bool> UpdateAsync(AiKnowledgeEntity entity, bool requiresReindex, DateTime nowUtc,
         CancellationToken ct = default);
+
+    /// <summary>仅推进并发版本（不改其它字段），用于授权等需要串行化写入的路径；版本不匹配返回 false。</summary>
+    Task<bool> TouchVersionAsync(long id, int expectedVersion, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteAsync(AiKnowledgeEntity entity, CancellationToken ct = default);
 
     Task<AiKnowledgeDocument?> GetDocumentAsync(long id, CancellationToken ct = default);

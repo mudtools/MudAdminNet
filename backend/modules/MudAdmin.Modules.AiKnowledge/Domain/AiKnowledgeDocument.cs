@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
-public sealed class AiKnowledgeDocument : AuditableEntity
+public sealed class AiKnowledgeDocument : LogicalDeleteEntity
 {
     public const int MaxFileNameLength = 255;
     public const int MaxContentTypeLength = 150;

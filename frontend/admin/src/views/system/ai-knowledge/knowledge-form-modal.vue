@@ -56,6 +56,10 @@ const formData = ref<AiKnowledgePayload>({
   rerankModelKey: null,
   chunkTargetChars: null,
   chunkOverlapChars: null,
+  metadataSchemaJson: null,
+  chunkingPreset: null,
+  chunkOverlapPercent: null,
+  autoQuestions: null,
 });
 
 const title = ref(t('pages.system.aiKnowledge.addTitle'));
@@ -82,6 +86,40 @@ const rules = computed(() => ({
 const CHUNK_TARGET_MIN = 100;
 const CHUNK_TARGET_MAX = 8000;
 
+/** 分块预设选项：清空表示沿用全局策略 */
+const presetOptions = computed(() => [
+  { value: 'paper', label: t('pages.system.aiKnowledge.presetPaper') },
+  { value: 'laws', label: t('pages.system.aiKnowledge.presetLaws') },
+  { value: 'table', label: t('pages.system.aiKnowledge.presetTable') },
+  {
+    value: 'presentation',
+    label: t('pages.system.aiKnowledge.presetPresentation'),
+  },
+  { value: 'one', label: t('pages.system.aiKnowledge.presetOne') },
+]);
+
+/** 自动生成问题三态：null 表示沿用全局开关 */
+const autoQuestionsOptions = computed(() => [
+  {
+    value: 'inherit',
+    label: t('pages.system.aiKnowledge.autoQuestionsInherit'),
+  },
+  { value: 'on', label: t('pages.system.aiKnowledge.autoQuestionsOn') },
+  { value: 'off', label: t('pages.system.aiKnowledge.autoQuestionsOff') },
+]);
+const autoQuestionsModel = computed({
+  get: () => {
+    const value = formData.value.autoQuestions;
+    if (value === null || value === undefined) {
+      return 'inherit';
+    }
+    return value ? 'on' : 'off';
+  },
+  set: (value: string) => {
+    formData.value.autoQuestions = value === 'inherit' ? null : value === 'on';
+  },
+});
+
 watch(
   () => props.open,
   async (open) => {
@@ -100,6 +138,10 @@ watch(
           rerankModelKey: record.rerankModelKey ?? null,
           chunkTargetChars: record.chunkTargetChars ?? null,
           chunkOverlapChars: record.chunkOverlapChars ?? null,
+          metadataSchemaJson: record.metadataSchemaJson ?? null,
+          chunkingPreset: record.chunkingPreset ?? null,
+          chunkOverlapPercent: record.chunkOverlapPercent ?? null,
+          autoQuestions: record.autoQuestions ?? null,
         }
       : {
           name: '',
@@ -108,6 +150,10 @@ watch(
           rerankModelKey: null,
           chunkTargetChars: null,
           chunkOverlapChars: null,
+          metadataSchemaJson: null,
+          chunkingPreset: null,
+          chunkOverlapPercent: null,
+          autoQuestions: null,
         };
     loading.value = true;
     // 两个模型列表互不阻断：Embedding 失败仍可重试表单，重排失败只降级为「不启用」。
@@ -160,6 +206,10 @@ async function handleSubmit() {
       rerankModelKey: formData.value.rerankModelKey || null,
       chunkTargetChars: formData.value.chunkTargetChars ?? null,
       chunkOverlapChars: formData.value.chunkOverlapChars ?? null,
+      metadataSchemaJson: formData.value.metadataSchemaJson?.trim() || null,
+      chunkingPreset: formData.value.chunkingPreset || null,
+      chunkOverlapPercent: formData.value.chunkOverlapPercent ?? null,
+      autoQuestions: formData.value.autoQuestions ?? null,
     };
     if (
       props.record &&
@@ -185,7 +235,14 @@ async function handleSubmit() {
     if (props.record) {
       const sizingChanged =
         (props.record.chunkTargetChars ?? null) !== payload.chunkTargetChars ||
-        (props.record.chunkOverlapChars ?? null) !== payload.chunkOverlapChars;
+        (props.record.chunkOverlapChars ?? null) !==
+          payload.chunkOverlapChars ||
+        (props.record.chunkingPreset ?? null) !== payload.chunkingPreset ||
+        (props.record.chunkOverlapPercent ?? null) !==
+          payload.chunkOverlapPercent ||
+        (props.record.metadataSchemaJson ?? null) !==
+          payload.metadataSchemaJson ||
+        (props.record.autoQuestions ?? null) !== payload.autoQuestions;
       if (sizingChanged) {
         const confirmed = await new Promise<boolean>((resolve) => {
           const docCount = props.record?.documentCount ?? 0;
@@ -336,6 +393,61 @@ async function handleSubmit() {
             />
           </FormItem>
         </div>
+        <div class="text-muted-foreground mb-2 text-xs">
+          {{ $t('pages.system.aiKnowledge.autoQuestionsLabel') }}
+        </div>
+        <div class="grid grid-cols-2 gap-x-4">
+          <FormItem
+            :label="$t('pages.system.aiKnowledge.chunkingPresetLabel')"
+            name="chunkingPreset"
+          >
+            <Select
+              v-model:value="formData.chunkingPreset"
+              :options="presetOptions"
+              allow-clear
+              :placeholder="
+                $t('pages.system.aiKnowledge.chunkingPresetInherit')
+              "
+            />
+          </FormItem>
+          <FormItem
+            :label="$t('pages.system.aiKnowledge.chunkOverlapPercentLabel')"
+            name="chunkOverlapPercent"
+            :tooltip="$t('pages.system.aiKnowledge.chunkOverlapPercentExtra')"
+          >
+            <FormInputNumber
+              v-model:value="formData.chunkOverlapPercent"
+              class="w-full"
+              :max="50"
+              :min="0"
+              :step="5"
+              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
+            />
+          </FormItem>
+        </div>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.autoQuestionsLabel')"
+          name="autoQuestions"
+        >
+          <Select
+            v-model:value="autoQuestionsModel"
+            :options="autoQuestionsOptions"
+          />
+        </FormItem>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.metadataSchemaLabel')"
+          name="metadataSchemaJson"
+          :tooltip="$t('pages.system.aiKnowledge.metadataSchemaExtra')"
+        >
+          <TextArea
+            v-model:value="formData.metadataSchemaJson"
+            :rows="3"
+            allow-clear
+            :placeholder="
+              $t('pages.system.aiKnowledge.metadataSchemaPlaceholder')
+            "
+          />
+        </FormItem>
       </Form>
     </Spin>
   </Modal>
