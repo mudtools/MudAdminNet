@@ -46,7 +46,9 @@ public sealed partial class AiModelRegistry(
         var snapshot = await GetSnapshotAsync(ct);
         if (snapshot.Enabled.Count == 0)
         {
-            throw new ServiceException("AI 能力未启用：请在「AI 模型配置」中启用一个模型");
+            // 模型解析失败统一归 model_unavailable（PRD 2.1.2）：与智能体问题分流，前端指向模型配置
+            throw new AiChatException(AiChatErrorCodes.ModelUnavailable,
+                "AI 能力未启用：请在「AI 模型配置」中启用一个模型");
         }
 
         if (string.IsNullOrWhiteSpace(modelKey))
@@ -57,7 +59,8 @@ public sealed partial class AiModelRegistry(
 
         var key = modelKey.Trim();
         return snapshot.Enabled.FirstOrDefault(model => string.Equals(model.ModelKey, key, StringComparison.Ordinal))
-               ?? throw new ServiceException("所选模型不可用，请刷新页面后重选");
+               ?? throw new AiChatException(AiChatErrorCodes.ModelUnavailable,
+                   "所选模型不可用，请刷新页面后重选");
     }
 
     public async Task<AiModelDescriptor?> FindAsync(string? modelKey, CancellationToken ct = default)

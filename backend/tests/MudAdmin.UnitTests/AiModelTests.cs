@@ -937,8 +937,10 @@ public class AiModelTests
         repository.Items.Add(Entity("model-a", isDefault: true));
         var registry = Registry(repository, new FakeChatClientProvider());
 
-        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
             await registry.ResolveAsync("model-x"));
+        // 模型解析失败归 model_unavailable（PRD 2.1.2）：与智能体问题分流
+        Assert.Equal(AiChatErrorCodes.ModelUnavailable, ex.ErrorCode);
         Assert.Contains("不可用", ex.Message);
     }
 
@@ -947,7 +949,8 @@ public class AiModelTests
     {
         var registry = Registry(new FakeRepository(), new FakeChatClientProvider());
 
-        var ex = await Assert.ThrowsAsync<ServiceException>(async () => await registry.ResolveAsync(null));
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () => await registry.ResolveAsync(null));
+        Assert.Equal(AiChatErrorCodes.ModelUnavailable, ex.ErrorCode);
         Assert.Contains("未启用", ex.Message);
     }
 
