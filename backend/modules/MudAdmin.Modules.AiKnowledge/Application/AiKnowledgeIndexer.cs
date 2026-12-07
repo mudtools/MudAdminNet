@@ -68,9 +68,17 @@ public sealed partial class AiKnowledgeIndexer(
                     OcrBudgetSeconds: limits.PdfOcrBudgetSeconds), ct);
             // 判据只保留“无可用文本”与“被字符上限截断”：部分页不可读不再伪失败——
             // 有可读页就照常索引（否则扫描件中夹一张转曲页会让整篇白跑），不可读页仅记告警
-            if (!extracted.Success || extracted.Truncated)
+            if (!extracted.Success)
             {
                 throw new ServiceException(extracted.Error ?? "知识文档无法抽取有效文本");
+            }
+            // 截断不落索引：只索引前半篇会让引用悄悄缺失后半部分，必须按“长度受限”明确失败，
+            // 并给出可操作出口（拆分文档或调大 Ai:Rag:MaxDocumentChars）。
+            if (extracted.Truncated)
+            {
+                throw new ServiceException(
+                    $"文档超过知识库索引字符上限（{limits.MaxDocumentChars} 字符），请拆分文档后重新上传，" +
+                    "或通过环境变量 Ai__Rag__MaxDocumentChars 调大上限后重新索引");
             }
             if (extracted.UnreadablePages.Count > 0)
             {

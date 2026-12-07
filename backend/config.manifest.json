@@ -472,6 +472,13 @@
             "Enabled",
             "PrivateKey"
           ]
+        },
+        {
+          "section": "Oss",
+          "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader（本地磁盘存储根目录；相对路径按各宿主内容根解析，仅适合仓库布局，Api 与 JobWorker 分目录部署必须两端注入相同绝对路径或改用 S3；生产用 S3 或绝对共享路径）",
+          "keys": [
+            "RootPath"
+          ]
         }
       ]
     },
