@@ -872,6 +872,7 @@
     "GET /ai/prompt/list": {
       "parameters": [
         "query:IsAsc",
+        "query:IsSlot",
         "query:Name",
         "query:OrderByColumn",
         "query:PageNum",
@@ -7867,7 +7868,8 @@
       "restartHint": "string?",
       "currentConfig": "oneOf($ref:InstallConnectionVo|null)",
       "currentConfigAvailable": "boolean",
-      "demoData": "boolean"
+      "demoData": "boolean",
+      "secretsProvisioned": "boolean"
     },
     "InstallStepVo": {
       "key": "string",
@@ -9994,6 +9996,7 @@
       "createTime": "any",
       "updateTime": "any",
       "isSlot": "boolean",
+      "isSystemPrompt": "boolean",
       "referenceDraft": "union(integer|string)",
       "referenceDraftStale": "union(integer|string)",
       "referencePublished": "union(integer|string)",

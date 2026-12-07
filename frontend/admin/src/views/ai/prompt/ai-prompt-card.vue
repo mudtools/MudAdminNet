@@ -33,7 +33,8 @@ const hasReference = computed(() => draftRefs.value + publishedRefs.value > 0);
 </script>
 
 <template>
-  <EntityCard tone="sky">
+  <!-- 槽位是平台内部指令（保存即生效、不可删），用 amber 与普通提示词资产区分 -->
+  <EntityCard :tone="record.isSlot ? 'amber' : 'sky'">
     <template #identity>
       <!-- 身份区：图标 + 名称 + 提示词标识；名称点击进只读详情 -->
       <div class="flex items-center gap-2.5">
@@ -56,7 +57,7 @@ const hasReference = computed(() => draftRefs.value + publishedRefs.value > 0);
               v-if="record.isSlot"
               :title="$t('pages.ai.prompt.slotNotice')"
             >
-              <Tag color="processing" class="shrink-0">
+              <Tag color="gold" class="shrink-0">
                 {{ $t('pages.ai.prompt.slotTag') }}
               </Tag>
             </Tooltip>

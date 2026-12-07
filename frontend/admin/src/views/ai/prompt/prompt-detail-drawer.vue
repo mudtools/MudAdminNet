@@ -182,7 +182,7 @@ function rollback(version: AiPromptVersion) {
       <div v-if="prompt" class="flex flex-col gap-4">
         <div class="flex flex-wrap items-center gap-2">
           <Tag color="blue">v{{ prompt.version ?? 1 }}</Tag>
-          <Tag v-if="prompt.isSlot" color="processing">
+          <Tag v-if="prompt.isSlot" color="gold">
             {{ $t('pages.ai.prompt.slotTag') }}
           </Tag>
           <span class="text-muted-foreground font-mono text-xs">

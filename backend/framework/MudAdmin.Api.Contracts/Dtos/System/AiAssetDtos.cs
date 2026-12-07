@@ -88,6 +88,12 @@ public sealed class SysAiPromptQueryBo
 {
     public string? PromptKey { get; set; }
     public string? Name { get; set; }
+
+    /// <summary>
+    /// 平台槽位过滤：true 仅槽位（平台内部指令），false 仅智能体提示词资产，null 不过滤。
+    /// 管理端按资产类别分页展示，槽位清单仍以代码中的平台槽位注册表为唯一来源。
+    /// </summary>
+    public bool? IsSlot { get; set; }
 }
 
 /// <summary>

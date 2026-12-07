@@ -46,7 +46,7 @@ export const columns: VxeGridProps['columns'] = [
           </span>
           {row.isSlot ? (
             <Tooltip title={$t('pages.ai.prompt.slotNotice')}>
-              <Tag color="processing">{$t('pages.ai.prompt.slotTag')}</Tag>
+              <Tag color="gold">{$t('pages.ai.prompt.slotTag')}</Tag>
             </Tooltip>
           ) : null}
         </div>

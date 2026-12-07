@@ -694,7 +694,7 @@ async function loadOptions() {
   const [models, prompts, tools, mcpServersResult, knowledge, schema] =
     await Promise.allSettled([
       aiModelList({ pageSize: 200, status: '0' }),
-      aiPromptList({ pageSize: 200 }),
+      aiPromptList({ isSlot: false, pageSize: 200 }),
       getAiToolList(),
       aiMcpServerList({ pageSize: 200, status: '0' }),
       aiKnowledgeList({ pageNum: 1, pageSize: 500, status: '0' }),
@@ -982,7 +982,7 @@ function openPromptCreate() {
 
 async function handlePromptCreated(promptKey?: string) {
   try {
-    const result = await aiPromptList({ pageSize: 200 });
+    const result = await aiPromptList({ isSlot: false, pageSize: 200 });
     applyPromptRows(result?.rows ?? []);
   } catch (error) {
     console.error(error);
