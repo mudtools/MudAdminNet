@@ -128,6 +128,28 @@ public sealed class AiKnowledgeIndexerTests
     }
 
     [Fact]
+    public async Task 文档被字符上限截断应标记失败并提示上限()
+    {
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("截断正文", truncated: true));
+
+        Assert.False(await CreateIndexer(rag: new AiRagOptions
+        {
+            MaxDocumentChars = 1234,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 20,
+            IndexBatchSize = 1
+        }).IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Error.Contains("1234") && command.Error.Contains("字符上限")),
+            Arg.Any<CancellationToken>());
+        await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 部分页不可读仍有可读内容时应照常建索引()
     {
         var extracted = DocumentTextResult.Ok("第一页正文", [new DocumentSection("第一页正文", Page: 1)])

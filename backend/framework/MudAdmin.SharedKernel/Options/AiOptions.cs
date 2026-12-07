@@ -273,7 +273,9 @@ public sealed class AiCompactionOptions
 public sealed class AiRagOptions
 {
     public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
-    public int MaxDocumentChars { get; set; } = 200_000;
+
+    /// <summary>单篇文档可索引的字符上限；超出视为“长度受限”并失败，需拆分文档或调大上限。</summary>
+    public int MaxDocumentChars { get; set; } = 1_000_000;
     public int MaxPdfPages { get; set; } = 300;
 
     /// <summary>索引侧 OCR 页数上限：批处理允许更长预算，但仍有硬上限</summary>
