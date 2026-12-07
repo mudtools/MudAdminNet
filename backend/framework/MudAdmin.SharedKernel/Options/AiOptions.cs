@@ -416,6 +416,18 @@ public sealed class AiRagOptions
     public int RerankCandidateLimit { get; set; } = 20;
 
     /// <summary>
+    /// 送排单条文本上限（字符）：按中文约 1 字符≈1 token 保守估算；超过先截断再送重排。
+    /// <para>防止历史脏数据（整张表格一个块）打穿重排模型的单条输入上限。</para>
+    /// </summary>
+    public int RerankMaxCharsPerDocument { get; set; } = 1500;
+
+    /// <summary>
+    /// 送排候选总量上限（字符）：对应重排模型「单次请求最大 Token」的最小口径（如 gte-rerank-v2 的 30000）；
+    /// 预算用尽时停止追加，未入选候选由调用方按融合分数兜底排序，不直接丢弃。
+    /// </summary>
+    public int RerankMaxTotalChars { get; set; } = 20000;
+
+    /// <summary>
     /// 本地 ONNX 重排总开关。开启后，当请求的 Rerank 模型标识等于 <see cref="OnnxRerankModelKey"/> 时
     /// 走本地交叉编码器（不访问远程 /rerank 端点、不消耗模型配额）。
     /// </summary>
