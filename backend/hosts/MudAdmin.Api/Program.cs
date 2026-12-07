@@ -310,10 +310,9 @@ if (localizationOptions.Enabled)
 
 // 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs/需求说明-01-系统基础设施.md
 // 本地对象存储静态文件（Oss:RootPath 映射到 Oss:PublicBase；S3 场景由存储服务直出 URL，不经此处）
+// RootPath 已在 Platform 的 PostConfigure 中按内容根解析并绝对化，此处直接使用，避免两套解析规则漂移
 var ossOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OssOptions>>().Value;
-var ossRoot = Path.IsPathRooted(ossOptions.RootPath)
-    ? ossOptions.RootPath
-    : Path.Combine(app.Environment.ContentRootPath, ossOptions.RootPath);
+var ossRoot = ossOptions.RootPath;
 Directory.CreateDirectory(ossRoot);
 var privateDocumentPath = ossOptions.PublicBase.TrimEnd('/') + "/" +
     MudAdmin.Application.System.DocumentFileStore.PrivateObjectPrefix;

@@ -495,7 +495,32 @@ public static class ConfigConsistencyValidator
         // 14) 部署形态画像：把"多实例/无执行端"变成可校验事实
         issues.AddRange(FindProfileIssues(configuration, environmentName));
 
-        // 15) 宿主角色与 Scheduling:ManageOnly 同键反义（最易配反）：按宿主显式校验
+        // 15) 本地对象存储根目录：Api 与执行端必须解析到同一物理目录。
+        //     相对路径按各自宿主内容根解析；部署目录分叉时会静默指向不同磁盘目录，
+        //     知识索引 Job 读不到 Api 上传的原文件（只在真正使用本地磁盘存储时才会发生）。
+        var ossRootPath = configuration["Oss:RootPath"];
+        if (!string.IsNullOrWhiteSpace(ossRootPath) && !Path.IsPathRooted(ossRootPath))
+        {
+            var cluster = string.Equals(
+                configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile"),
+                DeploymentOptions.Cluster, StringComparison.OrdinalIgnoreCase);
+            var crossDirectory = ossRootPath.Replace('\\', '/').Contains("..", StringComparison.Ordinal);
+            if (cluster)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    $"Oss:RootPath={ossRootPath} 为相对路径：集群多实例无法共享本地磁盘，" +
+                    "若使用本地存储请注入相同的绝对共享路径（Oss__RootPath），或改用 S3"));
+            }
+            else if (!HostEnvironmentNames.IsDevelopmentLike(environmentName) && crossDirectory)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    $"Oss:RootPath={ossRootPath} 是跨目录相对路径，会按各宿主内容根解析：" +
+                    "Api 与 JobWorker 部署目录不同时会指向不同磁盘目录，知识索引将读不到原文件；" +
+                    "分目录部署请注入相同的绝对路径（Oss__RootPath），或改用 S3"));
+            }
+        }
+
+        // 16) 宿主角色与 Scheduling:ManageOnly 同键反义（最易配反）：按宿主显式校验
         var hostManageOnly = configuration.GetValue("Scheduling:ManageOnly", false);
         if (string.Equals(hostRole, "api", StringComparison.OrdinalIgnoreCase)
             && !hostManageOnly

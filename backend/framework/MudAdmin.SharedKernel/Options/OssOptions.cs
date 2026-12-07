@@ -6,7 +6,7 @@ namespace MudAdmin.SharedKernel.Options;
 /// </summary>
 public sealed class OssOptions
 {
-    /// <summary>本地存储根目录（相对内容根或绝对路径）</summary>
+    /// <summary>本地存储根目录（相对内容根或绝对路径；Api 与执行端必须解析到同一物理目录）</summary>
     public string RootPath { get; set; } = "upload";
 
     /// <summary>对外访问前缀（含前导斜杠，无尾斜杠）</summary>

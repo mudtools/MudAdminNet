@@ -212,6 +212,7 @@ JobWorker 只执行任务，不提供 `/install` 入口，也不创建安装状�
 
 其他约束：
 
+- 本地磁盘对象存储是**共享目录契约**：`Oss:RootPath` 的相对路径按各宿主内容根解析，只适用于仓库内的双宿主布局；Api 与 JobWorker 分目录部署时必须注入相同的**绝对路径**（`Oss__RootPath`，Windows 盘符/UNC 或 Linux 挂载点），跨机部署改用 S3。否则知识索引 Job 会读不到 Api 上传的原文件（启动日志会输出解析后的绝对根目录，便于比对）。
 - 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`（判定口径与加密数据防线见 [../docs/install-key-provisioning-plan.md](../docs/install-key-provisioning-plan.md)）。该文件即密钥载体，必须随库备份并限制文件权限；开发 / Local 环境由覆盖文件的示例值优先，不依赖生成密钥。
 - `appsettings.Shared.json` 全局开启 `Encryption`，两宿主都必须有 `Encryption:Password`；缺失会被 `ConfigConsistencyValidator` 拒绝启动。本地用开发示例口令，生产由 `Encryption__Password` 注入非示例值（16/24/32 字节）。
 - JobWorker 不签发令牌，`SecretGovernance.ValidateOrThrow(requireJwt: false)`，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。

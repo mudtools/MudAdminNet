@@ -55,7 +55,8 @@ public sealed partial class AiKnowledgeIndexer(
                 throw new ServiceException("Embedding 模型未启用或维度无效");
             }
             var stored = await fileReader.ReadAsync(lease.OssId, ct)
-                         ?? throw new ServiceException("知识文档原文件不存在");
+                         ?? throw new ServiceException(
+                             "知识文档原文件不存在（请检查执行端与 Api 的 Oss:RootPath 是否指向同一存储目录，或改用 S3）");
             var limits = ragOptions.Value;
             if (stored.Content.Length > limits.MaxDocumentBytes || stored.Content.Length == 0)
             {
