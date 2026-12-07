@@ -95,3 +95,19 @@ public static class AiPromptSlots
     /// <summary>取内置正文（回退值）；未知键返回空串，调用方应视为「无内置指令」。</summary>
     public static string BuiltIn(string promptKey) => Find(promptKey)?.BuiltInContent ?? string.Empty;
 }
+
+/// <summary>
+/// 系统默认提示词判定（docs/PRD/PRD-12 §5.2.3）：平台槽位 + 内置助手提示词。
+/// <para>
+/// 这些资产由种子声明（固定 ID、只补缺），删除会留下占用稳定键的墓碑行，
+/// 使下次启动的补种必然冲突、且同名 key 无法重建——因此<b>不支持删除</b>；
+/// 纠偏走编辑正文 / 恢复内置正文 / 熔断开关 / 版本回滚，运行时回退链（资产缺失→内置常量）保留作为兜底。
+/// </para>
+/// </summary>
+public static class AiSystemPrompts
+{
+    /// <summary>是否系统默认提示词（按稳定键判定，派生自槽位注册表与内置助手常量，不加列）。</summary>
+    public static bool IsSystemPrompt(string? promptKey)
+        => string.Equals(promptKey?.Trim(), AiBuiltInAgent.SystemAssistantPromptKey, StringComparison.Ordinal)
+           || AiPromptSlots.IsSlot(promptKey);
+}

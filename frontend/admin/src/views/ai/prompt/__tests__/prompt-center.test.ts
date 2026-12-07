@@ -332,6 +332,18 @@ describe('提示词卡片', () => {
     expect(wrapper.text()).not.toContain('平台槽位');
   });
 
+  it('系统默认提示词不提供删除入口，普通提示词保留', () => {
+    const system = mountCard({
+      ...baseRecord,
+      isSystemPrompt: true,
+      promptKey: 'system.assistant',
+    });
+    expect(system.text()).not.toContain('删除');
+
+    const normal = mountCard(baseRecord);
+    expect(normal.text()).toContain('删除');
+  });
+
   it('卡片不直接删除，只把详情/编辑/删除意图抛给父级', async () => {
     const wrapper = mountCard(baseRecord);
     const [first] = wrapper.findAll('button');

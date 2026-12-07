@@ -19,6 +19,9 @@ public sealed class SysAiPromptVo
     /// <summary>是否平台槽位（保存即生效、不进智能体提示词选择器；由 <see cref="AiPromptSlots"/> 判定）</summary>
     public bool IsSlot { get; set; }
 
+    /// <summary>是否系统默认提示词（平台槽位或内置助手提示词；不支持删除，由 <see cref="AiSystemPrompts"/> 判定）</summary>
+    public bool IsSystemPrompt { get; set; }
+
     /// <summary>草稿引用数（&gt;0 时删除被后端拦截）</summary>
     public int ReferenceDraft { get; set; }
 

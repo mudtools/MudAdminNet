@@ -88,7 +88,9 @@ public sealed class UpdateSysAiPromptCommandHandler(
 }
 
 /// <summary>
-/// 批量删除：<b>先整批校验引用再删</b>（docs/PRD/PRD-12 §5.2.3）——
+/// 批量删除：<b>先整批校验再删</b>（docs/PRD/PRD-12 §5.2.3）——
+/// 系统默认提示词（槽位 + 内置助手）一律拒绝：种子固定 ID + 只补缺，删除留下的墓碑会让重启补种冲突、
+/// 且同名 key 无法重建；纠偏走编辑正文 / 恢复内置正文 / 熔断 / 回滚，不提供删除。
 /// 草稿引用的提示词一旦删除，引用它的智能体要等到下次发布才报错，用户既不知原因也不知去改谁；
 /// 已发布/归档快照已冻结正文，不构成拦截理由（I-7）。
 /// </summary>
@@ -123,6 +125,7 @@ public sealed class DeleteSysAiPromptCommandHandler(
             return null;
         }
 
+        EnsureNoSystemPrompts(entities);
         await EnsureNoDraftReferencesAsync(entities, cancellationToken);
 
         foreach (var entity in entities)
@@ -133,6 +136,21 @@ public sealed class DeleteSysAiPromptCommandHandler(
             }
         }
         return null;
+    }
+
+    /// <summary>系统默认提示词不支持删除；批量时先整批拒绝，避免删一半失败。</summary>
+    private static void EnsureNoSystemPrompts(IReadOnlyList<SysAiPrompt> entities)
+    {
+        var blocked = entities.Where(entity => AiSystemPrompts.IsSystemPrompt(entity.PromptKey)).ToArray();
+        if (blocked.Length == 0)
+        {
+            return;
+        }
+
+        var names = string.Join("、", blocked.Take(MaxListedItems).Select(entity => $"「{entity.Name}」"));
+        var suffix = blocked.Length > MaxListedItems ? $" 等 {blocked.Length} 条" : string.Empty;
+        throw new ServiceException(
+            $"系统默认提示词{names}{suffix}不支持删除；如需调整，请编辑正文或使用「恢复内置正文」。");
     }
 
     private async Task EnsureNoDraftReferencesAsync(IReadOnlyList<SysAiPrompt> entities,
