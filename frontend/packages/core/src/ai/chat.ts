@@ -10,7 +10,7 @@ import type {
 
 import type { AiApi } from './client.js';
 
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { UNAUTHORIZED_CODE } from '@mud/foundation';
 
@@ -165,11 +165,13 @@ export function useAiChat(deps: AiChatDeps) {
     }
     const body = buildRequest(text, attachments);
 
-    const assistant: AiChatBubble = {
+    // 必须是响应式代理：流式回调直接改这个对象，裸对象写入数组后
+    // 模板读的是代理、回调改的是原始对象，增量不会触发重新渲染（表现为"没有流式输出"）。
+    const assistant = reactive<AiChatBubble>({
       id: nextId(),
       role: 'assistant',
       content: '',
-    };
+    });
     messages.value.push(assistant);
     streaming.value = true;
     error.value = '';

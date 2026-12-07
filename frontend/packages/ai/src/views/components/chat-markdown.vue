@@ -9,6 +9,8 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createChatMarkdown, normalizeStreamingMarkdown } from '@mud/markdown';
 import Prism from 'prismjs';
 
+import { copyText } from '../clipboard';
+
 import 'prismjs/components/prism-bash';
 import 'prismjs/components/prism-csharp';
 import 'prismjs/components/prism-java';
@@ -120,26 +122,6 @@ function decorate() {
     });
     pre.append(button);
   });
-}
-
-/** 原生 WebView / 内网 HTTP 下没有 Clipboard API：回退到 execCommand */
-async function copyText(text: string) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', 'readonly');
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.append(area);
-  area.select();
-  const copied = document.execCommand('copy');
-  area.remove();
-  if (!copied) {
-    throw new Error('当前环境不支持复制，请手动选择文本');
-  }
 }
 
 watch(() => props.content, schedule, { flush: 'post' });

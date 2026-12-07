@@ -1,5 +1,7 @@
 import type { AiApi } from '../client';
 
+import { watch } from 'vue';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SseStreamError } from '../../sse/index.js';
@@ -136,6 +138,43 @@ describe('useAiChat', () => {
     const body = lastStreamOptions().body;
     expect(body.messages).toEqual([{ role: 'user', content: '你好' }]);
     expect(body.sessionId).toBeNull();
+  });
+
+  it('流式增量应逐帧触发响应式更新（而不是结束后一次性出现）', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '你',
+        done: false,
+        modelKey: 'm1',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '好',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    const seen: string[] = [];
+    watch(
+      () =>
+        [...chat.messages.value]
+          .reverse()
+          .find((item) => item.role === 'assistant')?.content,
+      (value) => {
+        if (value) {
+          seen.push(value);
+        }
+      },
+      { flush: 'sync' },
+    );
+
+    await chat.send('问');
+
+    // 若气泡不是响应式代理，增量改的是原始对象，watcher 只会在结束时看到最终值
+    expect(seen).toEqual(['你', '你好']);
   });
 
   it('首字未产出即失败时应回滚气泡并返回 false', async () => {

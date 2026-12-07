@@ -14,11 +14,14 @@ import {
   FileTextOutlined,
   ReloadOutlined,
   RightOutlined,
+  RobotOutlined,
   SaveOutlined,
   SendOutlined,
+  UserOutlined,
 } from '@antdv-next/icons';
 import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
 
+import { copyText } from '../clipboard';
 import ChatCitations from './chat-citations.vue';
 import ChatMarkdown from './chat-markdown.vue';
 
@@ -43,6 +46,7 @@ const emit = defineEmits<{
 }>();
 
 const copied = ref(false);
+const copyFailed = ref(false);
 const editing = ref(false);
 const editDraft = ref('');
 const editRef = ref<{ focus: () => void }>();
@@ -62,14 +66,17 @@ function toggleReasoning() {
 
 async function copyContent() {
   try {
-    await navigator.clipboard.writeText(props.item.content);
+    await copyText(props.item.content);
     copied.value = true;
-    window.setTimeout(() => {
-      copied.value = false;
-    }, 1500);
+    copyFailed.value = false;
   } catch {
     copied.value = false;
+    copyFailed.value = true;
   }
+  window.setTimeout(() => {
+    copied.value = false;
+    copyFailed.value = false;
+  }, 1500);
 }
 
 async function startEdit() {
@@ -103,10 +110,21 @@ function handleEditEnter(event: KeyboardEvent) {
     class="group flex gap-3"
     :class="item.role === 'user' ? 'justify-end' : 'justify-start'"
   >
+    <!-- 角色标识：对话里区分「我」与「AI 助手」，窄屏也保留 -->
+    <span
+      v-if="item.role === 'assistant'"
+      aria-hidden="true"
+      class="bg-primary/10 text-primary mt-6 flex size-7 shrink-0 items-center justify-center rounded-full text-sm"
+    >
+      <RobotOutlined />
+    </span>
     <div
-      class="flex max-w-[78%] flex-col"
+      class="flex max-w-[78%] min-w-0 flex-col"
       :class="item.role === 'user' ? 'items-end' : 'items-start'"
     >
+      <span class="text-muted-foreground mb-1 text-xs leading-4">
+        {{ item.role === 'user' ? '我' : 'AI 助手' }}
+      </span>
       <div
         class="max-w-full rounded-lg px-3 py-2 text-sm leading-6 break-words"
         :class="
@@ -190,8 +208,9 @@ function handleEditEnter(event: KeyboardEvent) {
               </Tag>
             </template>
           </div>
+          <!-- 只有助手消息走 Markdown；用户消息是纯文本，不能再渲染一次（否则同句重复两行） -->
           <ChatMarkdown
-            v-else
+            v-if="item.role === 'assistant'"
             :content="
               item.content ||
               (item.error || item.reasoning || item.stopped ? '' : '…')
@@ -243,7 +262,7 @@ function handleEditEnter(event: KeyboardEvent) {
             <CheckOutlined v-if="copied" />
             <CopyOutlined v-else />
           </template>
-          {{ copied ? '已复制' : '复制' }}
+          {{ copied ? '已复制' : copyFailed ? '复制失败' : '复制' }}
         </Button>
         <Button
           v-if="item.role === 'assistant' && canSaveDocument && item.content"
@@ -277,5 +296,12 @@ function handleEditEnter(event: KeyboardEvent) {
         </Button>
       </div>
     </div>
+    <span
+      v-if="item.role === 'user'"
+      aria-hidden="true"
+      class="bg-accent text-foreground mt-6 flex size-7 shrink-0 items-center justify-center rounded-full text-sm"
+    >
+      <UserOutlined />
+    </span>
   </div>
 </template>
