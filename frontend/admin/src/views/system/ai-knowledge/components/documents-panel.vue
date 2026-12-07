@@ -101,14 +101,18 @@ const canRemoveDocument = computed(
 );
 
 /**
- * 文档中心导入入口：读文档列表 + 写文档（批量导入端点要求 `document:document:edit`）
- * 与知识库编辑能力同时满足才可点；缺任一权限时按钮禁用并给出原因，避免点开才 403。
+ * 文档中心导入入口：`hasAccessByCodes` 是「任一命中」语义，因此三个权限码必须分别判断再取与，
+ * 否则只有 `document:list` 的用户也会看到可点按钮，点开提交才 403（E10）。
+ * 权限口径：加文档到库（`ai:knowledge:document:upload`）+ 读文档列表（`document:list`）
+ * + 批量导入端点（`document:document:edit`）+ 目标库编辑位 + 库启用。
  */
 const canImportFromCenter = computed(
   () =>
     knowledgeEnabled.value &&
     props.knowledge.canEditDocuments &&
-    hasAccessByCodes(['document:list', 'document:document:edit']),
+    hasAccessByCodes(['ai:knowledge:document:upload']) &&
+    hasAccessByCodes(['document:list']) &&
+    hasAccessByCodes(['document:document:edit']),
 );
 
 const importDisabledReason = computed(() => {
@@ -392,9 +396,9 @@ function openPicker() {
   pickerOpen.value = true;
 }
 
-/** 导入提交后刷新当前页并通知父级更新摘要计数 */
+/** 导入提交后回第 1 页（新行按 CreateTime DESC 落在首位）并通知父级更新摘要计数 */
 function handlePickerChanged() {
-  refresh();
+  reload();
   emit('changed');
 }
 
@@ -841,7 +845,9 @@ function formatTime(value?: null | string) {
                     @click="openPicker"
                   >
                     {{
-                      $t('pages.system.aiKnowledge.importFromDocumentCenter')
+                      $t(
+                        'pages.system.aiKnowledge.importFromDocumentCenterEmpty',
+                      )
                     }}
                   </Button>
                 </span>

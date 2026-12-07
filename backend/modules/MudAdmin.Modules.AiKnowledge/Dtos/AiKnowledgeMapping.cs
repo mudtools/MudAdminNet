@@ -14,6 +14,9 @@ internal static class AiKnowledgeMapping
         ContentType = entity.ContentType,
         FileSize = entity.FileSize,
         SourceDocumentId = entity.SourceDocumentId,
+        // 直传文档的原文归知识库自持，下载能力位恒为 true；导入文档由列表处理器按源文档授权回填，
+        // 缺省 false 是 fail-closed（不因忘记回填而多开一个下载入口）。
+        CanDownloadOriginal = entity.SourceDocumentId is null,
         OwnerId = entity.OwnerId,
         Status = entity.Status,
         VectorSyncStatus = entity.VectorSyncStatus,

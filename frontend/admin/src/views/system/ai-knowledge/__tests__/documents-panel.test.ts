@@ -1,0 +1,419 @@
+import { flushPromises, mount } from '@vue/test-utils';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import DocumentsPanel from '../components/documents-panel.vue';
+
+const state = vi.hoisted(() => ({
+  /** 与真实 useAccess 一致：任一权限码命中即通过（ANY 语义） */
+  allowed: new Set<string>(),
+  rows: [] as any[],
+  picker: null as any,
+  reload: vi.fn(),
+}));
+
+const api = vi.hoisted(() => ({
+  aiKnowledgeBatchRemove: vi.fn(),
+  aiKnowledgeBatchReprocess: vi.fn(),
+  aiKnowledgeDocuments: vi.fn(),
+  aiKnowledgeDownload: vi.fn(),
+  aiKnowledgeLimits: vi.fn(),
+  aiKnowledgeRemoveDocument: vi.fn(),
+  aiKnowledgeReprocess: vi.fn(),
+  aiKnowledgeUpload: vi.fn(),
+}));
+vi.mock('@/api/ai/knowledge', () => api);
+
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({
+    // 真实实现是「任一命中」（hasAccessByCodes 取交集长度 > 0），此处不得用 every
+    hasAccessByCodes: (codes: string[]) =>
+      codes.some((code) => state.allowed.has(code)),
+  }),
+}));
+
+vi.mock('@/components/vxe-table', () => ({
+  resolveQueryFormValues: vi.fn(async () => ({})),
+  useTableQuery: () => ({ query: vi.fn(), reload: state.reload }),
+  withDefaultVxeGridOptions: (options: unknown) => options,
+}));
+
+vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
+
+vi.mock('@mud/foundation', () => ({
+  formatDateTime: (value: string) => value,
+}));
+
+vi.mock('@mud/ui/locales', () => ({
+  useI18n: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock('@antdv-next/icons', () => {
+  const icon = { name: 'Icon', setup: () => () => null };
+  return {
+    ClearOutlined: icon,
+    DeleteOutlined: icon,
+    DownloadOutlined: icon,
+    EyeOutlined: icon,
+    PlusOutlined: icon,
+    RedoOutlined: icon,
+    SyncOutlined: icon,
+    UploadOutlined: icon,
+  };
+});
+
+vi.mock('../use-document-upload', async () => {
+  const { ref } = await import('vue');
+  return {
+    useDocumentUpload: () => ({
+      clear: vi.fn(),
+      enqueue: vi.fn(),
+      results: ref([]),
+      retry: vi.fn(),
+      succeededCount: ref(0),
+      totalCount: ref(0),
+      uploading: ref(false),
+    }),
+  };
+});
+
+vi.mock('../knowledge-chunks-drawer.vue', () => ({
+  default: { name: 'KnowledgeChunksDrawer', setup: () => () => null },
+}));
+
+vi.mock('../components/documents-search.vue', () => ({
+  default: {
+    name: 'DocumentsSearchForm',
+    setup(_: unknown, { slots }: any) {
+      return () => slots.toolbar?.();
+    },
+  },
+}));
+
+vi.mock('../components/document-picker-modal.vue', () => ({
+  default: {
+    name: 'DocumentPickerModal',
+    props: ['open', 'knowledgeId'],
+    setup(props: any) {
+      state.picker = props;
+      return () => null;
+    },
+  },
+}));
+
+vi.mock('vxe-table', async () => {
+  const { h } = await import('vue');
+  return {
+    VxeGrid: {
+      name: 'VxeGrid',
+      props: ['columns'],
+      setup(props: any, { slots, expose }: any) {
+        expose({
+          getCheckboxRecords: () => [],
+          getTableData: () => ({ tableData: state.rows }),
+        });
+        return () =>
+          h('div', { class: 'grid' }, [
+            slots['toolbar-left']?.(),
+            ...state.rows.map((row) =>
+              h(
+                'div',
+                { class: 'grid-row' },
+                (props.columns ?? [])
+                  .filter((column: any) => column.slots?.default)
+                  .map((column: any) =>
+                    h(
+                      'div',
+                      { 'data-col': String(column.field ?? column.title) },
+                      (slots as any)[column.slots.default]?.({ row }),
+                    ),
+                  ),
+              ),
+            ),
+            slots.empty?.(),
+          ]);
+      },
+    },
+  };
+});
+
+vi.mock('antdv-next', async () => {
+  const { h } = await import('vue');
+  const passthrough = (name: string) => ({
+    name,
+    setup(_: unknown, { slots }: any) {
+      return () => h('div', { class: name.toLowerCase() }, slots.default?.());
+    },
+  });
+  return {
+    Alert: passthrough('Alert'),
+    Button: {
+      name: 'Button',
+      props: ['disabled', 'loading', 'size', 'type', 'icon'],
+      emits: ['click'],
+      setup(props: any, { emit, slots }: any) {
+        return () =>
+          h(
+            'button',
+            {
+              class: 'btn',
+              disabled: props.disabled,
+              onClick: () => emit('click'),
+            },
+            slots.default?.(),
+          );
+      },
+    },
+    message: { error: vi.fn(), success: vi.fn() },
+    Modal: { name: 'Modal', confirm: vi.fn(), setup: () => () => null },
+    Popconfirm: ((name) => ({
+      name,
+      setup(_: unknown, { slots }: any) {
+        return () => h('span', slots.default?.());
+      },
+    }))('Popconfirm'),
+    Space: passthrough('Space'),
+    Tag: {
+      name: 'Tag',
+      setup(_: unknown, { slots }: any) {
+        return () => h('span', { class: 'tag' }, slots.default?.());
+      },
+    },
+    Tooltip: {
+      name: 'Tooltip',
+      props: ['title'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h('span', { 'data-tip': props.title ?? '' }, slots.default?.());
+      },
+    },
+    Upload: {
+      name: 'Upload',
+      props: ['disabled'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h(
+            'span',
+            { class: 'upload', 'data-disabled': props.disabled },
+            slots.default?.(),
+          );
+      },
+    },
+  };
+});
+
+function workspace(overrides: Record<string, unknown> = {}) {
+  return {
+    canEditDocuments: true,
+    canManage: true,
+    canQuery: true,
+    canRead: true,
+    documentCount: 1,
+    embeddingDimension: 1024,
+    embeddingModelKey: 'embedding',
+    failedDocumentCount: 0,
+    id: '77',
+    name: '制度库',
+    readyDocumentCount: 1,
+    rerankModelKey: null,
+    status: '0',
+    syncingDocumentCount: 0,
+    version: 1,
+    ...overrides,
+  } as any;
+}
+
+function documentRow(overrides: Record<string, unknown> = {}) {
+  return {
+    attempts: 0,
+    chunkCount: 3,
+    content: '',
+    contentType: 'text/plain',
+    createTime: '2026-12-01T00:00:00Z',
+    fileName: '制度.pdf',
+    fileSize: 2048,
+    id: '1',
+    indexGeneration: 1,
+    indexedAt: '2026-12-01T00:00:00Z',
+    knowledgeId: '77',
+    lastError: null,
+    sourceDocumentId: null,
+    status: 'Ready',
+    vectorSyncError: null,
+    vectorSyncStatus: 'Synced',
+    version: 1,
+    ...overrides,
+  };
+}
+
+async function mountPanel(knowledge = workspace()) {
+  const wrapper = mount(DocumentsPanel, {
+    // 模板使用 $t（真实 zh-CN 语言包），这里只需补一个 no-op 指令
+    global: { directives: { access: {} } },
+    props: { knowledge, knowledgeId: '77', refreshToken: 0 },
+  });
+  await flushPromises();
+  return wrapper;
+}
+
+/** 按可见文案定位按钮（模板 $t 走真实中文语言包） */
+function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
+  return wrapper
+    .findAll('button.btn')
+    .find((button) => button.text().trim() === text);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.rows = [];
+  state.picker = null;
+  state.allowed = new Set([
+    'ai:knowledge:document:upload',
+    'ai:knowledge:read',
+    'document:document:edit',
+    'document:list',
+  ]);
+  api.aiKnowledgeLimits.mockResolvedValue({
+    allowedExtensions: ['.pdf'],
+    maxDocumentBytes: 1024 * 1024,
+  });
+  api.aiKnowledgeDocuments.mockResolvedValue({ rows: [], total: 0 });
+});
+
+describe('知识库文档面板入口与来源', () => {
+  it('三项权限与库启用同时满足时「从文档中心添加」可点', async () => {
+    const wrapper = await mountPanel();
+
+    const importButton = buttonByText(wrapper, '从文档中心添加');
+    expect(importButton).toBeDefined();
+    expect(importButton?.attributes('disabled')).toBeUndefined();
+
+    await importButton?.trigger('click');
+    expect(state.picker?.open).toBe(true);
+    expect(state.picker?.knowledgeId).toBe('77');
+  });
+
+  it('缺少 document:document:edit 时按钮禁用（权限码按「全部满足」判定）', async () => {
+    state.allowed = new Set([
+      'ai:knowledge:document:upload',
+      'ai:knowledge:read',
+      'document:list',
+    ]);
+    const wrapper = await mountPanel();
+
+    const importButton = buttonByText(wrapper, '从文档中心添加');
+    expect(importButton?.attributes('disabled')).toBeDefined();
+    // 禁用原因提示缺文档中心权限，而不是等到提交才 403
+    expect(wrapper.html()).toContain(
+      'pages.system.aiKnowledge.importNoPermission',
+    );
+
+    state.picker = null;
+    await importButton?.trigger('click');
+    expect(state.picker).toBeNull();
+  });
+
+  it('缺少 document:list 时按钮同样禁用（选择器读不到文档列表）', async () => {
+    state.allowed = new Set([
+      'ai:knowledge:document:upload',
+      'ai:knowledge:read',
+      'document:document:edit',
+    ]);
+    const wrapper = await mountPanel();
+
+    expect(
+      buttonByText(wrapper, '从文档中心添加')?.attributes('disabled'),
+    ).toBeDefined();
+  });
+
+  it('缺少 ai:knowledge:document:upload 时按钮禁用', async () => {
+    state.allowed = new Set([
+      'ai:knowledge:read',
+      'document:document:edit',
+      'document:list',
+    ]);
+    const wrapper = await mountPanel();
+
+    expect(
+      buttonByText(wrapper, '从文档中心添加')?.attributes('disabled'),
+    ).toBeDefined();
+  });
+
+  it('知识库停用时上传与导入均禁用并给出停用原因', async () => {
+    const wrapper = await mountPanel(workspace({ status: '1' }));
+
+    expect(
+      buttonByText(wrapper, '从文档中心添加')?.attributes('disabled'),
+    ).toBeDefined();
+    expect(wrapper.find('.upload').attributes('data-disabled')).toBe('true');
+    // 禁用原因由 useI18n 的 t() 产出（测试中 mock 为返回 key）
+    expect(wrapper.find('[data-tip]').attributes('data-tip')).toBe(
+      'pages.system.aiKnowledge.knowledgeDisabledTip',
+    );
+  });
+
+  it('空态提供「从文档中心添加」的第二个动作', async () => {
+    const wrapper = await mountPanel();
+
+    expect(wrapper.text()).toContain('或从文档中心添加已有文档');
+  });
+
+  it('来源列区分直传与文档中心，下载按钮按能力位显隐', async () => {
+    state.rows = [
+      // 直传文档：后端恒下发能力位 true
+      documentRow({
+        canDownloadOriginal: true,
+        id: '1',
+        sourceDocumentId: null,
+      }),
+      documentRow({
+        canDownloadOriginal: true,
+        id: '2',
+        sourceDocumentId: '9007199254740993',
+      }),
+      documentRow({
+        canDownloadOriginal: false,
+        id: '3',
+        sourceDocumentId: '5',
+      }),
+      // 能力位缺省按 fail-closed 处理，不暴露下载入口
+      documentRow({ id: '4', sourceDocumentId: null }),
+    ];
+    const wrapper = await mountPanel();
+
+    const sourceCells = wrapper.findAll('[data-col="sourceDocumentId"]');
+    expect(sourceCells).toHaveLength(4);
+    expect(sourceCells[0]?.text()).toContain('直传');
+    expect(sourceCells[1]?.text()).toContain('文档中心');
+    expect(sourceCells[1]?.find('[data-tip]').attributes('data-tip')).toBe(
+      '来源文档编号：9007199254740993',
+    );
+
+    const downloadButtons = wrapper
+      .findAll('[data-col="action"]')
+      .map((cell) =>
+        cell
+          .findAll('button.btn')
+          .some((button) => button.text().trim() === '下载'),
+      );
+    expect(downloadButtons[0]).toBe(true);
+    // 导入文档：能力位为 true 才出现下载入口
+    expect(downloadButtons[1]).toBe(true);
+    // 能力位为 false 的导入文档不出现下载入口
+    expect(downloadButtons[2]).toBe(false);
+    // 能力位缺省同样不出现（fail-closed）
+    expect(downloadButtons[3]).toBe(false);
+  });
+
+  it('导入完成后回第 1 页并通知父级刷新摘要', async () => {
+    state.rows = [documentRow()];
+    const wrapper = await mountPanel();
+
+    // 选择器在提交成功后 emit changed；面板据此 reload + emit changed
+    const picker = wrapper.findComponent({ name: 'DocumentPickerModal' });
+    await picker.vm.$emit('changed');
+
+    expect(state.reload).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+});
