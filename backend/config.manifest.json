@@ -537,6 +537,41 @@
           "keys": [
             "UseAdoStore"
           ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager（开发口令，仅 Development/Local 使用；生产由 Encryption__Password 注入）",
+          "keys": [
+            "Password"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "hosts/MudAdmin.JobWorker/appsettings.Local.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.Hosting.Lifetime"
+          ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager（本地调试口令；生产由 Encryption__Password 注入）",
+          "keys": [
+            "Password"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
+          "keys": [
+            "UseAdoStore"
+          ]
         }
       ]
     }

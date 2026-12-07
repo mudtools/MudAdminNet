@@ -134,7 +134,9 @@ public sealed class DocumentAiReader(
         }
 
         var text = await extractor.ExtractAsync(bytes, document.GetDownloadFileName(),
-            new DocumentExtractionLimits(limits.MaxParseChars, limits.MaxPdfPages, limits.MaxBytes), ct);
+            new DocumentExtractionLimits(limits.MaxParseChars, limits.MaxPdfPages, limits.MaxBytes,
+                MaxOcrPages: limits.MaxOcrPages,
+                OcrBudgetSeconds: limits.OcrBudgetSeconds), ct);
         if (!text.Success)
         {
             throw new ServiceException(text.Error!);

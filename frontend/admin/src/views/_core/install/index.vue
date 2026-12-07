@@ -700,6 +700,18 @@ onBeforeUnmount(stopPolling);
           <p class="notice-body">{{ status?.restartHint }}</p>
         </div>
 
+        <div
+          v-if="status?.secretsProvisioned"
+          class="notice info center-notice"
+        >
+          <p class="notice-title">
+            {{ $t('pages.core.install.complete.secretTitle') }}
+          </p>
+          <p class="notice-body">
+            {{ $t('pages.core.install.complete.secretBody') }}
+          </p>
+        </div>
+
         <p class="center-tip small">
           {{ $t('pages.core.install.complete.demoDataLabel') }}
           {{

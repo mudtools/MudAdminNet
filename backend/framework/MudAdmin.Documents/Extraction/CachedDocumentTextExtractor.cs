@@ -57,7 +57,8 @@ public sealed class CachedDocumentTextExtractor(IDocumentTextExtractor inner) : 
     {
         var hash = SHA256.HashData(content);
         var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
-        var suffix = $"{extension}|{limits.MaxChars}|{limits.MaxPdfPages}|{limits.MaxBytes}|{limits.MaxTableRows}";
+        var suffix = $"{extension}|{limits.MaxChars}|{limits.MaxPdfPages}|{limits.MaxBytes}|{limits.MaxTableRows}"
+                     + $"|{limits.MaxOcrPages}|{limits.OcrBudgetSeconds}|{limits.RenderDpi}";
         return Convert.ToHexString(hash) + "|" + suffix;
     }
 

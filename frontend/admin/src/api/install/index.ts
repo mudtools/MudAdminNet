@@ -51,6 +51,8 @@ export namespace InstallApi {
     restartHint?: string;
     /** 本次安装是否写入了演示数据 */
     demoData?: boolean;
+    /** 本次安装是否自动生成了部署密钥（提示备份 appsettings.Install.json） */
+    secretsProvisioned?: boolean;
     startedAt?: string;
     status: InstallStatusValue;
     steps: InstallStep[];

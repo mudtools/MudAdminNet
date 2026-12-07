@@ -22,10 +22,48 @@ public class AiAttachmentContentLoaderTests
     private static readonly byte[] TextBytes = "附件正文"u8.ToArray();
 
     private static AiAttachmentContentLoader Create(IStoredFileReader reader, IDocumentTextExtractor? extractor = null,
-        AiAttachmentOptions? limits = null)
+        AiAttachmentOptions? limits = null, IDocumentPageRenderer? renderer = null,
+        IPdfPageVisionTranscriber? transcriber = null)
         => new(reader,
             extractor ?? new PassthroughExtractor(),
+            renderer ?? new NoopRenderer(),
+            transcriber ?? new NoopTranscriber(),
             Options.Create(new AiOptions { Attachment = limits ?? new AiAttachmentOptions() }));
+
+    /// <summary>视觉上下文：开关打开 + 模型声明支持视觉（可转录）。</summary>
+    private static AiAttachmentVisionContext VisionContext(bool supportsVision = true)
+        => new(true, new AiModelDescriptor(1, "vision-model", "视觉模型", null, "http://localhost", "gpt-4o",
+            null, 30, 20, null, false, true, SupportsVision: supportsVision));
+
+    private sealed class NoopRenderer : IDocumentPageRenderer
+    {
+        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
+            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<DocumentPageImage>>([]);
+    }
+
+    /// <summary>渲染桩：对请求的每一页返回一张固定图片（只验证装配链路，不关心图片内容）。</summary>
+    private sealed class FixedRenderer : IDocumentPageRenderer
+    {
+        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
+            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<DocumentPageImage>>(
+                pages.Select(page => new DocumentPageImage(page, "image/png", [1, 2, 3])).ToList());
+    }
+
+    private sealed class NoopTranscriber : IPdfPageVisionTranscriber
+    {
+        public Task<string?> TranscribeAsync(AiModelDescriptor model, string fileName,
+            IReadOnlyList<DocumentPageImage> pages, CancellationToken ct = default)
+            => Task.FromResult<string?>(null);
+    }
+
+    private sealed class FixedTranscriber(string text) : IPdfPageVisionTranscriber
+    {
+        public Task<string?> TranscribeAsync(AiModelDescriptor model, string fileName,
+            IReadOnlyList<DocumentPageImage> pages, CancellationToken ct = default)
+            => Task.FromResult<string?>(text);
+    }
 
     private sealed class PassthroughExtractor : IDocumentTextExtractor
     {
@@ -138,6 +176,64 @@ public class AiAttachmentContentLoaderTests
 
         var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
             await loader.LoadAsync(UserId, [new AiChatAttachment(AiAttachmentKind.Text, 1, "a.txt")]));
+
+        Assert.Contains("解析失败", ex.Message);
+    }
+
+    [Fact]
+    public async Task C3_部分不可读且视觉可用时应合并页面图像识别()
+    {
+        var extractor = Substitute.For<IDocumentTextExtractor>();
+        extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("本地正文", [new DocumentSection("本地正文", Page: 1)])
+                with { UnreadablePages = [2] });
+
+        var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
+            renderer: new FixedRenderer(), transcriber: new FixedTranscriber("第 2 页 扫描正文"));
+
+        var resolved = await loader.LoadAsync(UserId,
+            [new AiChatAttachment(AiAttachmentKind.Text, 1, "扫描.pdf")], VisionContext());
+
+        var text = Assert.Single(resolved);
+        Assert.Contains("本地正文", text.Text);
+        Assert.Contains("【页面图像识别】", text.Text);
+        Assert.Contains("扫描正文", text.Text);
+        Assert.Equal("部分页面内容由页面图像识别", text.Note);
+    }
+
+    [Fact]
+    public async Task C3_整篇不可读且视觉可用时应按扫描件交付()
+    {
+        var extractor = Substitute.For<IDocumentTextExtractor>();
+        extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件）")
+                with { UnreadablePages = [1] });
+
+        var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
+            renderer: new FixedRenderer(), transcriber: new FixedTranscriber("第 1 页 识别正文"));
+
+        var resolved = await loader.LoadAsync(UserId,
+            [new AiChatAttachment(AiAttachmentKind.Text, 1, "扫描.pdf")], VisionContext());
+
+        var text = Assert.Single(resolved);
+        Assert.Equal("第 1 页 识别正文", text.Text);
+        Assert.Equal("该文件为扫描件，内容由页面图像识别", text.Note);
+    }
+
+    [Fact]
+    public async Task C3_整篇不可读且视觉不可用时应抛解析失败()
+    {
+        var extractor = Substitute.For<IDocumentTextExtractor>();
+        extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件）")
+                with { UnreadablePages = [1] });
+
+        var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
+            renderer: new FixedRenderer(), transcriber: new FixedTranscriber("不应用到"));
+
+        var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
+            await loader.LoadAsync(UserId, [new AiChatAttachment(AiAttachmentKind.Text, 1, "扫描.pdf")],
+                VisionContext(supportsVision: false)));
 
         Assert.Contains("解析失败", ex.Message);
     }

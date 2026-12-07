@@ -4,13 +4,14 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Documents.Extraction;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.UnitTests.TestDoubles;
 
 namespace MudAdmin.UnitTests;
 
 public sealed class DocumentTextExtractorSectionsTests
 {
     private static DocumentTextExtractor CreateExtractor()
-        => new(Options.Create(new AiOptions()));
+        => new(Options.Create(new AiOptions()), new NoopDocumentPageRenderer());
 
     [Fact]
     public async Task Markdown应按标题切出结构化片段并保留标题行()

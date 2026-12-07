@@ -149,7 +149,8 @@ backend/
 | RabbitMQ       | 可选（调度跨实例广播）                                                                      | 可选 |
 | pgvector       | 可选（AI 知识库外部向量存储；默认 BuiltIn，也可选 Qdrant）                                  | 可选 |
 
-> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言探测连通性并写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑）；也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
+> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言探测连通性并写入 Api 内容根下的 `appsettings.Install.json`；也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
+> JobWorker 不参与安装、也没有安装入口：它只读取自身内容根下的同名文件（安装产出的配置快照，由部署方分发）或编排注入的环境变量，不得配置 `Install:ConfigFile` 反向指向 Api 目录。详见下文「JobWorker 部署与配置分发」。
 > 业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，仓库 `db/` 下只有 Quartz 建表脚本，没有业务建表脚本。
 
 ---
@@ -178,9 +179,10 @@ Api 与 JobWorker 使用**完全一致**的加载顺序：
 1. `appsettings.Shared.json`（双宿主公共键）
 2. `appsettings.json`
 3. 环境变量
-4. `appsettings.Install.json`（安装向导写入）
+4. `appsettings.Install.json`（**自身内容根下**的安装配置快照）
 5. 环境变量（再次覆盖）
 
+两宿主**不共享配置文件**：Api 的安装向导只写 Api 内容根下的 `appsettings.Install.json`；JobWorker 没有安装入口，只读自身内容根下的同名文件（由部署方分发的快照）或编排注入的环境变量，**不得**通过 `Install:ConfigFile` 反向指向 Api 目录。
 单机模式安装完成后 Api 会自动热加载连接配置，JobWorker 仍需重启。连接为懒加载：缺依赖时进程可能能启动，但首个业务请求会失败。
 
 ### 本地开发配置
@@ -194,8 +196,26 @@ Api 与 JobWorker 使用**完全一致**的加载顺序：
 | `FreeSql`    | 连接留空              | `provider` / `connectionString` 由向导或 `FreeSql__*` 注入       |
 | `Deployment` | `Profile=Single`      | 启动自检按形态追加约束                                           |
 | `Seeds`      | `AutoSync=true`       | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单 |
+| `Encryption` | `Enabled=true` + 开发口令 | 两宿主都必须提供 `Password`，生产由 `Encryption__Password` 注入 |
 
 > 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2。
+
+### JobWorker 部署与配置分发
+
+JobWorker 只执行任务，不提供 `/install` 入口，也不创建安装状态。连接参数由 Api 安装向导产出，按部署形态选择分发方式：
+
+| 形态 | 连接配置来源 | JobWorker 侧要求 |
+| ---- | ------------ | ---------------- |
+| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到 JobWorker 目录，两宿主各持一份快照 | 用 `appsettings.Local.json`（或 `Development.json`）提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Local` 启动 |
+| Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给 Api 与 JobWorker 注入连接环境变量，无需复制文件 | 无额外文件；环境变量优先级高于配置文件 |
+| 生产 / 集群 | 容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`（必要时含 `Scheduling__ConnectionString`） | 禁止跨进程文件共享，也不得配置 `Install:ConfigFile` 指向 Api 目录 |
+
+其他约束：
+
+- 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`（判定口径与加密数据防线见 [../docs/install-key-provisioning-plan.md](../docs/install-key-provisioning-plan.md)）。该文件即密钥载体，必须随库备份并限制文件权限；开发 / Local 环境由覆盖文件的示例值优先，不依赖生成密钥。
+- `appsettings.Shared.json` 全局开启 `Encryption`，两宿主都必须有 `Encryption:Password`；缺失会被 `ConfigConsistencyValidator` 拒绝启动。本地用开发示例口令，生产由 `Encryption__Password` 注入非示例值（16/24/32 字节）。
+- JobWorker 不签发令牌，`SecretGovernance.ValidateOrThrow(requireJwt: false)`，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
+- `Local` / `Development` 仅用于本机调试，允许仓库示例密钥；非开发环境的示例值会被密钥治理拒绝启动。
 
 ### 健康检查
 

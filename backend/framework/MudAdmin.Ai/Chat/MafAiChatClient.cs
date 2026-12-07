@@ -547,13 +547,16 @@ public sealed partial class MafAiChatClient(
                     "请先确认上传内容使用条款后再发送附件");
             }
 
-            // 无视觉能力的模型带图片：显式拒绝（不静默剥离，符合"降级必须可见"原则）
+            // 视觉能力门槛：图片直接送模型；PDF 不可读页可由同一模型“页面图像转录”兜底
+            // （用户未上传图片时，模型无视觉能力不属于参数错误，属于能力降级，由上下文自行关闭）
             if (attachments.Any(attachment => attachment.IsImage) && !model.SupportsVision)
             {
                 throw new ServiceException("该模型不支持图片输入，请切换支持视觉的模型或移除图片");
             }
 
-            resolvedAttachments = (await attachmentLoader.LoadAsync(attachmentUserId, attachments, ct)).ToArray();
+            var vision = new AiAttachmentVisionContext(settings.Attachment.VisionFallbackEnabled, model);
+            resolvedAttachments = (await attachmentLoader.LoadAsync(attachmentUserId, attachments, vision, ct))
+                .ToArray();
         }
 
         // 工具集同时受模型能力、发布快照和当前用户授权三重约束；MCP 服务引用由关系表回填。
@@ -1390,7 +1393,16 @@ public sealed partial class MafAiChatClient(
 
             if (!string.IsNullOrEmpty(attachment.Text))
             {
-                var note = attachment.Truncated ? "（内容过长，已截断）" : string.Empty;
+                var notes = new List<string>(2);
+                if (attachment.Truncated)
+                {
+                    notes.Add("内容过长，已截断");
+                }
+                if (!string.IsNullOrWhiteSpace(attachment.Note))
+                {
+                    notes.Add(attachment.Note.Trim());
+                }
+                var note = notes.Count == 0 ? string.Empty : $"（{string.Join('；', notes)}）";
                 contents.Add(new TextContent($"【附件 {attachment.Name}{note}】\n{attachment.Text}"));
             }
         }

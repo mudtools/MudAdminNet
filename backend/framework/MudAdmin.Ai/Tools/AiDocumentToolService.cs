@@ -135,7 +135,8 @@ public sealed class AiDocumentToolService(
         {
             var content = await _reader!.ReadAsync(
                 new AiDocumentReadRequest(documentId, Math.Max(0, offset), requested),
-                new AiDocumentReadLimits(settings.MaxBytes, settings.MaxPdfPages, settings.MaxParseChars), ct);
+                new AiDocumentReadLimits(settings.MaxBytes, settings.MaxPdfPages, settings.MaxParseChars,
+                    settings.PdfOcrMaxPages, settings.PdfOcrBudgetSeconds), ct);
             _budget?.CompleteRead(content.ReturnedChars);
             return JsonSerializer.Serialize(new
             {

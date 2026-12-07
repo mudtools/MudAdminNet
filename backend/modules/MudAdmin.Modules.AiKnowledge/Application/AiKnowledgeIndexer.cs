@@ -62,10 +62,18 @@ public sealed partial class AiKnowledgeIndexer(
                 throw new ServiceException("知识文档为空或超过索引大小上限");
             }
             var extracted = await textExtractor.ExtractAsync(stored.Content, lease.FileName,
-                new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages), ct);
-            if (!extracted.Success || extracted.Truncated || extracted.IsScanned)
+                new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages,
+                    MaxOcrPages: limits.PdfOcrMaxPages,
+                    OcrBudgetSeconds: limits.PdfOcrBudgetSeconds), ct);
+            // 判据只保留“无可用文本”与“被字符上限截断”：部分页不可读不再伪失败——
+            // 有可读页就照常索引（否则扫描件中夹一张转曲页会让整篇白跑），不可读页仅记告警
+            if (!extracted.Success || extracted.Truncated)
             {
                 throw new ServiceException(extracted.Error ?? "知识文档无法抽取有效文本");
+            }
+            if (extracted.UnreadablePages.Count > 0)
+            {
+                Log.PagesUnreadable(logger, lease.DocumentId, extracted.UnreadablePages.Count, extracted.Note);
             }
             var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
             // 知识库级数值覆盖；未配置时两个字段均为 null，等价于全用全局值。
@@ -243,5 +251,8 @@ public sealed partial class AiKnowledgeIndexer(
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Embedding 缓存 {ModelKey} 写入失败，不影响本次索引")]
         public static partial void EmbeddingCacheWriteFailed(ILogger logger, string? modelKey, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "知识文档有 {Count} 页未能识别文字（documentId={DocumentId}，{Note}），已按可用内容建索引")]
+        public static partial void PagesUnreadable(ILogger logger, long documentId, int count, string? note);
     }
 }

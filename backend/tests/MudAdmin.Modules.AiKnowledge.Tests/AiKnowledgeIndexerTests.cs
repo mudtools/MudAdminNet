@@ -113,15 +113,32 @@ public sealed class AiKnowledgeIndexerTests
     {
         _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
-            .Returns(DocumentTextResult.Fail("扫描版 PDF 需要先进行 OCR", scanned: true));
+            .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件）")
+                with { UnreadablePages = [1] });
 
         Assert.False(await CreateIndexer().IndexAsync(DocumentId));
 
         await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
-            command.Lease == _lease && command.Error == "扫描版 PDF 需要先进行 OCR"), Arg.Any<CancellationToken>());
+            command.Lease == _lease && command.Error == "该 PDF 未包含可提取的文本（可能是扫描件）"),
+            Arg.Any<CancellationToken>());
         await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
             Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 部分页不可读仍有可读内容时应照常建索引()
+    {
+        var extracted = DocumentTextResult.Ok("第一页正文", [new DocumentSection("第一页正文", Page: 1)])
+            with { UnreadablePages = [2], Note = "第 2 页未能识别文字，内容可能不完整" };
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(extracted);
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
     }
 

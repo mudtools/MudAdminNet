@@ -33,6 +33,8 @@
     <PackageVersion Include="AWSSDK.S3" Version="4.1.0.1" />
     <PackageVersion Include="NPOI" Version="2.8.1" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <PackageVersion Include="PdfPig.Filters.Jbig2.PdfboxJbig2" Version="0.1.16.2" />
+    <PackageVersion Include="PdfPig.Rendering.Skia" Version="0.1.16.7" />
     <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />
   </ItemGroup>
 
@@ -40,6 +42,7 @@
   <ItemGroup>
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
   </ItemGroup>
 
   <!-- OCR：SimdPaddleOCR（纯托管推理）+ 内置中文模型 + 图像解码 -->

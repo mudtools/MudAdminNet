@@ -209,8 +209,9 @@ mudadmin/
 | RabbitMQ       | 可选（调度跨实例广播）                                                                          | 可选 |
 | pgvector       | 可选（AI 知识库外部向量存储；默认 BuiltIn，也可选 Qdrant）                                      | 可选 |
 
-> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言（MySQL / PostgreSQL / SQL Server / Oracle / SQLite）探测连通性并写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑）；
+> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言（MySQL / PostgreSQL / SQL Server / Oracle / SQLite）探测连通性并写入 Api 内容根下的 `appsettings.Install.json`；
 > 也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
+> JobWorker 不参与安装、也没有安装入口：它只读取**自身内容根下**的同名文件（安装产出的配置快照，由部署方分发），或由编排注入的环境变量，不会反向读取 Api 的私有文件。详见「快速开始」与 [backend/README.md](backend/README.md) 的 JobWorker 部署说明。
 > 业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，仓库 `db/` 下**只有** Quartz 建表脚本，没有业务建表脚本。
 
 ---
@@ -234,7 +235,16 @@ dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
 ```
 
 Api 与 JobWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），
-必须读到安装向导写入的同一份连接配置。单机模式安装完成后 Api 会自动热加载连接配置，JobWorker 仍需重启。
+但两者**不共享文件**：每个宿主只读自身内容根下的 `appsettings.Install.json`（同一份连接参数的分发快照），或由部署注入同名环境变量。
+单机模式安装完成后 Api 会自动热加载连接配置，JobWorker 仍需重启。
+
+**JobWorker 部署要点**：JobWorker 没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
+
+- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到 JobWorker 目录（两宿主各持一份快照），以 `DOTNET_ENVIRONMENT=Local` 启动；本地覆盖文件提供开发加密口令与 `Scheduling:UseAdoStore=true`。
+- **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向 Api 和 JobWorker 注入连接环境变量，无需复制文件。
+- **生产 / 集群**：由容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`，禁止跨进程文件共享。
+
+JobWorker 不签发令牌，不需要 `Jwt:IssuerSigningKey`（`SecretGovernance` 传 `requireJwt=false`）；但共享配置全局开启了字段加密，两宿主都必须提供 `Encryption:Password`（本地用开发口令，生产由 `Encryption__Password` 注入），否则启动自检拒绝启动。
 
 ### 3. 首次安装向导
 
@@ -331,6 +341,7 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 - **密钥治理**：JWT 签发密钥、字段加密密码、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。
 - **AI 向量存储**：`Ai:VectorStore:Provider` 支持 `BuiltIn`（默认，小规模零依赖兜底）/ `PgVector` / `Qdrant`；外部连接信息只由部署注入。
 - **部署形态**：`Deployment:Profile` 表达 `Single` / `ApiOnly` / `Cluster`；`Cluster` 要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动。
+- **JobWorker 配置**：JobWorker 不参与安装，只读取自身内容根下的 `appsettings.Install.json`（部署方分发的配置快照）或环境变量，不得配置 `Install:ConfigFile` 指向 Api 目录。共享配置全局开启字段加密，JobWorker 必须提供 `Encryption:Password`（本地开发口令 / 生产 `Encryption__Password`），但不需要 JWT 签名密钥。
 
 ---
 

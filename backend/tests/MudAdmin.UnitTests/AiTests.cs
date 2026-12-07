@@ -584,7 +584,8 @@ public class AiTests
     private sealed class EmptyAttachmentLoader : IAiAttachmentContentLoader
     {
         public Task<IReadOnlyList<AiResolvedAttachment>> LoadAsync(long userId,
-            IReadOnlyList<AiChatAttachment> attachments, CancellationToken ct = default)
+            IReadOnlyList<AiChatAttachment> attachments, AiAttachmentVisionContext? vision = null,
+            CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiResolvedAttachment>>([]);
     }
 
@@ -2220,7 +2221,8 @@ public class AiTests
     private sealed class FixedAttachmentLoader(IReadOnlyList<AiResolvedAttachment> result) : IAiAttachmentContentLoader
     {
         public Task<IReadOnlyList<AiResolvedAttachment>> LoadAsync(long userId,
-            IReadOnlyList<AiChatAttachment> attachments, CancellationToken ct = default)
+            IReadOnlyList<AiChatAttachment> attachments, AiAttachmentVisionContext? vision = null,
+            CancellationToken ct = default)
             => Task.FromResult(result);
     }
 

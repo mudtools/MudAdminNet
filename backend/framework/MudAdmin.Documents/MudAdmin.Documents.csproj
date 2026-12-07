@@ -14,11 +14,15 @@
     <PackageReference Include="NPOI" />
     <PackageReference Include="PDFsharp-MigraDoc" />
     <PackageReference Include="PdfPig" />
+    <!-- 整页渲染（转曲/扫描件无文本层时的兜底）与 JBIG2 图像解码 -->
+    <PackageReference Include="PdfPig.Rendering.Skia" />
+    <PackageReference Include="PdfPig.Filters.Jbig2.PdfboxJbig2" />
     <PackageReference Include="Sdcb.SimdPaddleOCR" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.ModelProvider" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>

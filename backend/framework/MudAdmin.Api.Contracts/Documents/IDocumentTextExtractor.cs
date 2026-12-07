@@ -15,52 +15,69 @@ public sealed record DocumentSection(
     int? Page = null);
 
 /// <summary>
-/// 文本抽取结果（docs/需求说明-05-AI.md）：
+/// 文本抽取结果（docs/需求说明-05-AI.md、docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.4）：
 /// 成功时 <see cref="Text"/> 为纯文本（可能已截断，<see cref="Truncated"/> 标记）；
 /// 失败时 <see cref="Error"/> 为面向用户的中文原因，调用方直接透出。
 /// <para>
 /// <see cref="Sections"/> 为结构化解析结果（md 按标题、pdf 按页、docx 按标题样式）；
 /// 无法结构化时为单个整体片段。知识索引可用其做标题感知分块；对话附件仍只用 <see cref="Text"/>。
 /// </para>
+/// <para>
+/// <b>不做整篇否决</b>：只要有一页产出文本即成功；无文字层且本地识别均未产出文本的页码进
+/// <see cref="UnreadablePages"/>，由消费方决定是补充视觉识别还是提示用户。
+/// </para>
 /// </summary>
-public sealed record DocumentTextResult(string Text, bool Truncated, bool IsScanned, string? Error)
+public sealed record DocumentTextResult(string Text, bool Truncated, string? Error)
 {
     /// <summary>结构化片段（恒非 null；不可结构化时含单个整体片段）。</summary>
     public IReadOnlyList<DocumentSection> Sections { get; init; } = [];
 
-    /// <summary>
-    /// 本次抽取是否真正执行了 OCR 并产出文本。
-    /// 与 <see cref="IsScanned"/>（判定为扫描件/图片型）语义正交：判定为扫描件但 OCR 失败时两者分别为 true/false。
-    /// </summary>
+    /// <summary>无文字层且本地识别（内嵌位图 OCR / 整页渲染 OCR）均未产出文本的页码（升序）。</summary>
+    public IReadOnlyList<int> UnreadablePages { get; init; } = [];
+
+    /// <summary>本次抽取是否真正执行了 OCR 并产出文本。</summary>
     public bool OcrApplied { get; init; }
 
-    /// <summary>面向用户的附加提示（如“部分页面未能识别”）；无提示时为 null。</summary>
+    /// <summary>面向用户的附加提示（如“第 3、5 页未能识别文字”）；无提示时为 null。</summary>
     public string? Note { get; init; }
 
     /// <summary>是否抽取成功</summary>
     public bool Success => Error is null;
 
     public static DocumentTextResult Ok(string text, bool truncated = false)
-        => new(text, truncated, false, null) { Sections = [new DocumentSection(text)] };
+        => new(text, truncated, null) { Sections = [new DocumentSection(text)] };
 
     public static DocumentTextResult Ok(string text, IReadOnlyList<DocumentSection> sections, bool truncated = false)
-        => new(text, truncated, false, null) { Sections = sections };
+        => new(text, truncated, null) { Sections = sections };
 
-    public static DocumentTextResult Fail(string error, bool scanned = false)
-        => new(string.Empty, false, scanned, error);
+    public static DocumentTextResult Fail(string error)
+        => new(string.Empty, false, error);
 }
+
+/// <summary>
+/// 文档抽取上限与预算（docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.5）：
+/// <see cref="MaxChars"/> 为字符硬上限；<see cref="MaxPdfPages"/> 为解析页数上限；
+/// <see cref="MaxOcrPages"/> 与 <see cref="OcrBudgetSeconds"/> 约束 OCR 的页数与时长预算
+/// （预算耗尽后剩余页直接进入不可读，不抛超时异常）；<see cref="RenderDpi"/> 为整页渲染分辨率。
+/// </summary>
+/// <param name="MaxChars">抽取字符上限</param>
+/// <param name="MaxPdfPages">PDF/PPT 最多解析页数</param>
+/// <param name="MaxBytes">单文件字节上限；0 表示不限制（由调用方另行校验）</param>
+/// <param name="MaxTableRows">表格行数上限</param>
+/// <param name="MaxOcrPages">单文件 OCR 尝试页数上限（内嵌位图 + 整页渲染合计）；0 表示不做 OCR</param>
+/// <param name="OcrBudgetSeconds">单文件 OCR 时长预算（秒）；0 表示不做 OCR</param>
+/// <param name="RenderDpi">整页渲染分辨率（DPI）</param>
+public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int MaxBytes = 0,
+    int MaxTableRows = 20_000, int MaxOcrPages = 30, int OcrBudgetSeconds = 20, int RenderDpi = 150);
 
 /// <summary>
 /// 文档文本抽取端口（对话附件与知识索引用）：按文件名后缀选择实现，只依赖契约。
 /// 实现见 <c>MudAdmin.Documents.Extraction.DocumentTextExtractor</c>。
 /// <para>
-/// <see cref="MaxBytes"/> 为 0 表示不限制（附件/索引侧由加载器自行校验体积）；
+/// <see cref="DocumentExtractionLimits.MaxBytes"/> 为 0 表示不限制（附件/索引侧由加载器自行校验体积）；
 /// 传入大于 0 时在<b>进入同步解析之前</b>直接拒绝超限文件，避免 NPOI/PdfPig 白跑一趟。
 /// </para>
 /// </summary>
-public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int MaxBytes = 0,
-    int MaxTableRows = 20_000);
-
 public interface IDocumentTextExtractor
 {
     /// <summary>支持的扩展名（含点号、小写）；上传预校验与解析器共用同一集合。</summary>

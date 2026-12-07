@@ -21,8 +21,13 @@ public sealed record AiDocumentSummary(
 /// <summary>AI 读取请求：<paramref name="Offset"/> 为字符偏移，<paramref name="MaxChars"/> 为单次字符上限。</summary>
 public sealed record AiDocumentReadRequest(long DocumentId, int Offset, int MaxChars);
 
-/// <summary>AI 读取护栏：字节、PDF 页数与解析字符上限由调用方按部署配置传入。</summary>
-public sealed record AiDocumentReadLimits(int MaxBytes, int MaxPdfPages, int MaxParseChars);
+/// <summary>
+/// AI 读取护栏：字节、PDF 页数与解析字符上限由调用方按部署配置传入；
+/// <paramref name="MaxOcrPages"/>/<paramref name="OcrBudgetSeconds"/> 约束 OCR 预算
+/// （工具链路受 30s 硬超时约束，预算必须比附件/索引更紧）。
+/// </summary>
+public sealed record AiDocumentReadLimits(int MaxBytes, int MaxPdfPages, int MaxParseChars,
+    int MaxOcrPages = 10, int OcrBudgetSeconds = 10);
 
 /// <summary>
 /// AI 读取结果：<see cref="Truncated"/> 表示本次切片未取完（可按 <see cref="NextOffset"/> 续读），

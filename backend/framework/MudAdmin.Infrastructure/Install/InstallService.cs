@@ -474,6 +474,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
 
             // 热加载是否成功：失败只降级为"需重启"，不把已完成的安装标记为失败
             var reloadOk = false;
+            // 本次安装是否自动生成了部署密钥（完成页据此提示备份配置文件）
+            var secretsProvisioned = false;
 
             await RunStepAsync(state, InstallSteps.Config, async () =>
             {
@@ -483,7 +485,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
                     return "连接配置来自部署配置（appsettings.json / 环境变量），未修改；无需重启即可登录";
                 }
 
-                await WriteConfigFileAsync(spec, cancellationToken);
+                secretsProvisioned = await WriteConfigFileAsync(spec, cancellationToken);
                 var result = await _reloader.ReloadAsync(cancellationToken);
                 reloadOk = result.Success;
                 return result.Success
@@ -524,6 +526,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 state.AdminUserName = spec.Admin.UserName;
                 state.Version = _options.Version;
                 state.DemoData = spec.DemoData;
+                state.SecretsProvisioned = secretsProvisioned;
                 // 复用部署配置时运行期连接本来就指向新库；写文件时以热加载结果为准
                 state.RequiresRestart = !useCurrentConfig && !reloadOk;
                 state.RestartHint = !state.RequiresRestart
@@ -851,7 +854,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
             state.RestartHint,
             ResolveConnectionVo(state, configured),
             configured is not null,
-            state.DemoData);
+            state.DemoData,
+            state.SecretsProvisioned);
     }
 
     /// <summary>

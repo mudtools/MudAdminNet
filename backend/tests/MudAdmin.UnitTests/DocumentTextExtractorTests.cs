@@ -23,15 +23,35 @@ namespace MudAdmin.UnitTests;
 /// </summary>
 public class DocumentTextExtractorTests
 {
-    private static DocumentTextExtractor Create(int maxFileChars = 32000, int maxPdfPages = 200)
+    /// <summary>
+    /// 默认关掉 OCR（页数预算 0）：这些用例只验证文字层/结构化抽取，
+    /// 不应为模型加载与推理付时间（OCR 阶梯由专用用例与渲染器用例覆盖）。
+    /// </summary>
+    private static DocumentTextExtractor Create(int maxFileChars = 32000, int maxPdfPages = 200,
+        IDocumentPageRenderer? renderer = null, int maxOcrPages = 0, int ocrBudgetSeconds = 60)
         => new(Options.Create(new AiOptions
         {
             Attachment = new AiAttachmentOptions
             {
                 MaxFileChars = maxFileChars,
                 MaxPdfPages = maxPdfPages,
+                PdfOcrMaxPages = maxOcrPages,
+                PdfOcrBudgetSeconds = ocrBudgetSeconds,
             }
-        }));
+        }), renderer ?? new RecordingPageRenderer());
+
+    /// <summary>渲染桩：默认不出图，只记录是否被调用（验证预算为 0 时不付渲染成本）。</summary>
+    private sealed class RecordingPageRenderer : IDocumentPageRenderer
+    {
+        public int Calls { get; private set; }
+
+        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
+            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult<IReadOnlyList<DocumentPageImage>>([]);
+        }
+    }
 
     [Fact]
     public async Task C2_txt应能抽取文本()
@@ -128,13 +148,38 @@ public class DocumentTextExtractorTests
     }
 
     [Fact]
-    public async Task C2_扫描件PDF应提示上传截图()
+    public async Task C2_扫描件PDF应给出可操作文案与不可读页()
     {
-        var result = await Create().ExtractAsync(BuildPdf(null), "扫描件.pdf");
+        var result = await Create().ExtractAsync(BuildPdf([null]), "扫描件.pdf");
 
         Assert.False(result.Success);
-        Assert.True(result.IsScanned);
+        Assert.Equal([1], result.UnreadablePages);
+        Assert.Contains("扫描件", result.Error);
         Assert.Contains("截图", result.Error);
+    }
+
+    [Fact]
+    public async Task C2_混合型PDF应保留可读页并标记不可读页()
+    {
+        var result = await Create().ExtractAsync(BuildPdf("hello pdf", null), "混合.pdf");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("hello", result.Text);
+        Assert.Equal([2], result.UnreadablePages);
+        Assert.NotNull(result.Note);
+        Assert.Contains("2", result.Note);
+    }
+
+    [Fact]
+    public async Task C2_OCR预算为0时不应触发整页渲染()
+    {
+        var renderer = new RecordingPageRenderer();
+
+        var result = await Create(renderer: renderer).ExtractAsync(BuildPdf([null]), "扫描件.pdf");
+
+        Assert.False(result.Success);
+        Assert.Equal(0, renderer.Calls);
+        Assert.Equal([1], result.UnreadablePages);
     }
 
     [Fact]
@@ -146,15 +191,18 @@ public class DocumentTextExtractorTests
         Assert.Contains("文件解析失败", result.Error);
     }
 
-    /// <summary>生成最小 PDF；<paramref name="text"/> 为 null 时生成无文本页（模拟扫描件）</summary>
-    private static byte[] BuildPdf(string? text)
+    /// <summary>生成最小 PDF；每页一个参数，<paramref name="texts"/> 为 null 的页无文本层（模拟扫描/转曲页）</summary>
+    private static byte[] BuildPdf(params string?[] texts)
     {
         var builder = new PdfDocumentBuilder();
-        var page = builder.AddPage(PageSize.A4);
-        if (text is not null)
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        foreach (var text in texts)
         {
-            var font = builder.AddStandard14Font(Standard14Font.Helvetica);
-            page.AddText(text, 12, new PdfPoint(25, 700), font);
+            var page = builder.AddPage(PageSize.A4);
+            if (text is not null)
+            {
+                page.AddText(text, 12, new PdfPoint(25, 700), font);
+            }
         }
         return builder.Build();
     }
@@ -166,7 +214,15 @@ public class DocumentTextExtractorTests
 /// </summary>
 public sealed class DocumentTextExtractorEnhancementTests
 {
-    private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()));
+    private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()),
+        new NoopPageRenderer());
+
+    private sealed class NoopPageRenderer : IDocumentPageRenderer
+    {
+        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
+            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<DocumentPageImage>>([]);
+    }
 
     [Fact]
     public async Task 旧Office格式返回可读提示()
@@ -224,3 +280,4 @@ public sealed class DocumentTextExtractorEnhancementTests
         return buffer.ToArray();
     }
 }
+

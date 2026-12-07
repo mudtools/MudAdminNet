@@ -118,6 +118,9 @@ public sealed class InstallState
 
     public string? RestartHint { get; set; }
 
+    /// <summary>本次安装是否自动生成了部署密钥（JWT 签名密钥/字段加密口令，完成页提示备份）</summary>
+    public bool SecretsProvisioned { get; set; }
+
     /// <summary>本次安装是否写入了演示数据（完成页与安装报告回显）</summary>
     public bool DemoData { get; set; }
 
