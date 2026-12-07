@@ -35,6 +35,7 @@ namespace MudAdmin.IntegrationTests;
 /// （对齐源端 SecurityConfig"必传"语义）；SSE EventSource 走 Query 传参放行；
 /// 策略读取失败按 ClientCheck:FailOpen 决定放行/拒绝。
 /// </summary>
+[Trait("Category", "Component")]
 public class ClientIdCheckMiddlewareTests
 {
     private sealed class FakeClientInfo(string? ip) : IClientInfo

@@ -12,9 +12,10 @@ namespace MudAdmin.IntegrationTests;
 /// 导出端点端到端（SQLite 临时库 + 本机 Redis + 真实请求管道）：
 /// 守护"筛选参数经 query 绑定生效"与"响应 MIME/文件名为 xlsx 附件"两条契约。
 /// 需本机 Redis（会话/权限走真实端口），故不进 gate.ps1 的离线子集：
-/// <c>dotnet test --filter "Category!=RequiresRedis"</c> 可排除。
+/// <c>dotnet test --filter "Requires!=Redis"</c> 可排除。
 /// </summary>
-[Trait("Category", "RequiresRedis")]
+[Trait("Category", "E2E")]
+[Trait("Requires", "Redis")]
 public sealed class ExcelExportEndpointTests(WorkflowE2EHostFactory factory)
     : IClassFixture<WorkflowE2EHostFactory>
 {

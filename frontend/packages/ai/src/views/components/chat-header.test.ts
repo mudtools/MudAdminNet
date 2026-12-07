@@ -177,4 +177,59 @@ describe('ChatHeader 信息分层', () => {
     expect(wrapper.find('.chat-header__agent').exists()).toBe(true);
     expect(wrapper.find('.chat-header__model').exists()).toBe(true);
   });
+
+  it('标题以智能体为主，无智能体时展示默认编排兜底（PRD DES-02）', () => {
+    const withAgent = mountHeader({
+      agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
+      selectedAgentId: 7,
+    });
+    expect(withAgent.text()).toContain('流程助手');
+    expect(withAgent.text()).not.toContain('AI 助手（默认编排）');
+
+    const fallback = mountHeader();
+    expect(fallback.text()).toContain('AI 助手（默认编排）');
+  });
+
+  it('模型覆盖智能体绑定时展示标记与恢复入口，并抛出 restore 事件（PRD DES-01）', async () => {
+    const wrapper = mountHeader({
+      agentModelKey: 'm1',
+      agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
+      selectedAgentId: 7,
+      selectedModelKey: 'm2',
+    });
+    expect(wrapper.text()).toContain('已切换模型');
+    expect(
+      wrapper.find('button[aria-label="恢复智能体默认模型"]').exists(),
+    ).toBe(true);
+    await wrapper
+      .find('button[aria-label="恢复智能体默认模型"]')
+      .trigger('click');
+    expect(wrapper.emitted('restoreModel')).toHaveLength(1);
+
+    const aligned = mountHeader({
+      agentModelKey: 'm1',
+      agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
+      selectedAgentId: 7,
+      selectedModelKey: 'm1',
+    });
+    expect(aligned.text()).not.toContain('已切换模型');
+    expect(
+      aligned.find('button[aria-label="恢复智能体默认模型"]').exists(),
+    ).toBe(false);
+  });
+
+  it('锁定模型的智能体禁用模型下拉并展示锁定标记（PRD DES-04）', () => {
+    const wrapper = mountHeader({
+      agentModelKey: 'm1',
+      agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
+      modelLocked: true,
+      selectedAgentId: 7,
+      selectedModelKey: 'm1',
+    });
+    expect(wrapper.text()).toContain('智能体已锁定模型');
+    expect(wrapper.find('.ant-select-disabled').exists()).toBe(true);
+    expect(
+      wrapper.find('button[aria-label="恢复智能体默认模型"]').exists(),
+    ).toBe(false);
+  });
 });

@@ -12,6 +12,7 @@ namespace MudAdmin.IntegrationTests;
 /// <c>Captcha:CharLength</c> 决定字符数；越界值走钳制而不是生成超长算式。
 /// 宿主程序集测试放在 IntegrationTests（UnitTests 不引用宿主）。
 /// </summary>
+[Trait("Category", "Component")]
 public sealed class CaptchaGeneratorTests
 {
     private static readonly char[] MathOperators = ['+', '-', '×'];

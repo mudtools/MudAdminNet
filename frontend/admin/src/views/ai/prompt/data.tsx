@@ -3,6 +3,27 @@ import type { VxeGridProps } from 'vxe-table';
 import { dateCell } from '@mud/foundation';
 import { Tag } from 'antdv-next';
 
+/**
+ * 按 promptKey 归类图标：卡片视图里同类提示词一眼可辨。
+ * 仅按语义前缀做视觉分组，不参与任何业务判断（未命中统一用笔记本图标）。
+ */
+export function promptIcon(promptKey?: null | string) {
+  const key = (promptKey ?? '').toLowerCase();
+  if (key.startsWith('rag') || key.includes('knowledge')) {
+    return 'lucide:book-open-text';
+  }
+  if (key.startsWith('document') || key.startsWith('doc')) {
+    return 'lucide:file-text';
+  }
+  if (key.startsWith('query') || key.includes('rewrite')) {
+    return 'lucide:git-branch';
+  }
+  if (key.startsWith('system')) {
+    return 'lucide:settings-2';
+  }
+  return 'lucide:notebook-pen';
+}
+
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {

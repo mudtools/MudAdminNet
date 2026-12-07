@@ -9,7 +9,9 @@ export interface ChatErrorPayload {
 const CODE_MESSAGES: Record<string, string> = {
   rate_limited: '请求过于频繁，请稍后重试',
   quota_exceeded: '该模型今日调用次数已达上限，请明天再试或切换其他模型',
-  model_unavailable: '当前模型不可用，请稍后重试或切换其他模型',
+  model_unavailable: 'AI 能力未启用：请联系管理员在「AI 模型配置」中启用模型',
+  agent_unavailable: '智能体暂不可用：请联系管理员发布智能体或检查受众配置',
+  model_locked: '该智能体已锁定模型，如需更换请联系管理员',
   consent_required: '请先确认上传内容使用条款后再发送附件',
   upstream_error: 'AI 服务调用失败，请稍后重试',
   retrieval_unavailable:

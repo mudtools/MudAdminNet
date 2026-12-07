@@ -7,6 +7,7 @@ import {
   ClearOutlined,
   HistoryOutlined,
   InfoCircleOutlined,
+  LockOutlined,
   MoreOutlined,
   RobotOutlined,
   UndoOutlined,
@@ -24,6 +25,8 @@ import { Button, Popover, Select, Tag } from 'antdv-next';
 const props = withDefaults(
   defineProps<{
     activeModelKey: string;
+    /** 当前智能体绑定的模型（PRD DES-01 覆盖显性化；无智能体作用域时不传） */
+    agentModelKey?: null | string;
     agentOptions: AiAgentOption[];
     /** 是否有模型治理权限：工具数属运维信息，仅管理端可见 */
     canManageModels?: boolean;
@@ -32,7 +35,9 @@ const props = withDefaults(
     /** 是否提供窄屏历史入口（嵌入式面板无侧栏时不展示） */
     historyEnabled?: boolean;
     messageCount: number;
-    modelOptions: { label: string; value: string }[];
+    /** 当前智能体已锁定模型：禁用模型切换（PRD DES-04） */
+    modelLocked?: boolean;
+    modelOptions: { disabled?: boolean; label: string; value: string }[];
     /** 库内问答锁定作用域时展示当前库名，并隐藏智能体下拉 */
     scopeName?: string;
     selectedAgentId: AiChatId | null;
@@ -41,8 +46,10 @@ const props = withDefaults(
     streaming: boolean;
   }>(),
   {
+    agentModelKey: null,
     canManageModels: false,
     historyEnabled: false,
+    modelLocked: false,
     scopeName: '',
     showAgentSelect: true,
   },
@@ -51,6 +58,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   clear: [];
   openHistory: [];
+  restoreModel: [];
   revokeConsent: [];
   switchAgent: [id: AiChatId | null];
   switchModel: [key: string];
@@ -78,6 +86,31 @@ const agentSelectOptions = computed(() =>
   })),
 );
 
+/** 头部标题以智能体为主（PRD DES-02）：库内问答 > 当前智能体 > 默认编排兜底 */
+const pageTitle = computed(() => {
+  if (props.scopeName) {
+    return `向「${props.scopeName}」提问`;
+  }
+  const agent = props.agentOptions.find(
+    (item) => String(item.agentId) === String(props.selectedAgentId),
+  );
+  return (
+    agent?.name ??
+    (props.agentOptions.length === 0 ? 'AI 助手（默认编排）' : 'AI 助手')
+  );
+});
+
+/**
+ * 覆盖态：当前选中 ≠ 智能体绑定模型（PRD DES-01）。
+ * 标记与还原入口只在有智能体作用域时出现；锁定态由 modelLocked 表达。
+ */
+const modelOverridden = computed(
+  () =>
+    !!props.agentModelKey &&
+    !!props.selectedModelKey &&
+    String(props.selectedModelKey) !== String(props.agentModelKey),
+);
+
 const clearDisabled = computed(
   () => props.streaming || props.messageCount === 0,
 );
@@ -91,14 +124,21 @@ const clearDisabled = computed(
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <span class="flex min-w-0 items-center gap-1.5 text-base font-medium">
         <RobotOutlined class="text-primary shrink-0" />
-        <span class="truncate">
-          {{ scopeName ? `向「${scopeName}」提问` : 'AI 助手' }}
-        </span>
+        <span class="truncate">{{ pageTitle }}</span>
       </span>
       <Tag v-if="scopeName" class="m-0" color="blue">仅检索本库</Tag>
       <Tag v-if="degradedFrom" class="m-0" color="orange">
         <template #icon><WarningOutlined /></template>
         已降级到 {{ modelLabel }}
+      </Tag>
+      <!-- 覆盖显性化（PRD DES-01）：选中模型 ≠ 智能体绑定时必须可见，并提供一键还原 -->
+      <Tag v-if="modelOverridden" class="m-0" color="orange">
+        <template #icon><WarningOutlined /></template>
+        已切换模型
+      </Tag>
+      <Tag v-if="modelLocked" class="m-0" color="default">
+        <template #icon><LockOutlined /></template>
+        智能体已锁定模型
       </Tag>
 
       <Select
@@ -107,19 +147,29 @@ const clearDisabled = computed(
         :options="agentSelectOptions"
         :value="selectedAgentId"
         aria-label="切换智能体"
-        class="chat-header__agent w-44"
+        class="chat-header__agent w-48"
         @change="
           (value) => emit('switchAgent', (value ?? null) as AiChatId | null)
         "
       />
       <Select
-        :disabled="streaming || modelOptions.length === 0"
+        :disabled="streaming || modelOptions.length === 0 || modelLocked"
         :options="modelOptions"
         :value="selectedModelKey"
-        aria-label="切换模型"
+        :aria-label="modelLocked ? '智能体已锁定模型' : '切换模型'"
         class="chat-header__model w-56"
         @change="(value) => emit('switchModel', value as string)"
       />
+      <Button
+        v-if="modelOverridden && !modelLocked"
+        size="small"
+        type="link"
+        aria-label="恢复智能体默认模型"
+        @click="emit('restoreModel')"
+      >
+        <template #icon><UndoOutlined /></template>
+        恢复默认
+      </Button>
       <Tag v-if="selectedModel && !selectedModel.supportsTools" color="orange">
         <template #icon><WarningOutlined /></template>
         当前模型不调用工具

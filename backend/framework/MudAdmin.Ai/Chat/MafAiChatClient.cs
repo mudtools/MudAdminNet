@@ -508,8 +508,22 @@ public sealed partial class MafAiChatClient(
 
         var publishedAgent = previous?.PublishedAgent ?? await ResolvePublishedAgentAsync(request.AgentId, ct);
         var scope = previous?.Scope ?? await ResolveScopeAsync(request, publishedAgent, ct);
-        model ??= await modelRegistry.ResolveAsync(
-            string.IsNullOrWhiteSpace(request.ModelKey) ? publishedAgent.Config.ModelKey : request.ModelKey, ct);
+        if (model is null)
+        {
+            var resolved = await modelRegistry.ResolveAsync(
+                string.IsNullOrWhiteSpace(request.ModelKey) ? publishedAgent.Config.ModelKey : request.ModelKey, ct);
+            // 治理锁定：锁定模型的智能体拒绝用户指定的其他模型（PRD DES-04）。
+            // 降级重投直接带 model（上一行分支不进），不受此约束——降级是管理员配置的治理行为。
+            if (publishedAgent.Config.Governance is { AllowModelOverride: false }
+                && !string.IsNullOrWhiteSpace(request.ModelKey)
+                && !string.Equals(publishedAgent.Config.ModelKey, resolved.ModelKey, StringComparison.Ordinal))
+            {
+                throw new AiChatException(AiChatErrorCodes.ModelLocked,
+                    "该智能体已锁定模型，如需更换请联系管理员");
+            }
+
+            model = resolved;
+        }
         // 指令优先级：发布快照冻结提示词 → 模型级指令 → 全局 Ai:SystemPrompt。
         // 快照提示词是智能体资产的一部分，正常发布不会为空；后两级仅作兜底。
         var instructions = FirstNonEmpty(publishedAgent.Config.Prompt.Content, model.SystemPrompt,
@@ -745,12 +759,40 @@ public sealed partial class MafAiChatClient(
         var agent = agentId is > 0
             ? await agentRuntimeReader.GetAsync(agentId.Value, domain, ct)
             : await agentRuntimeReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, domain, ct);
-        if (agent is null)
+        if (agent is not null)
         {
-            throw new AiChatException(AiChatErrorCodes.ModelUnavailable, "智能体不可用或尚未发布");
+            return agent;
         }
 
-        return agent;
+        // 深链指定智能体不可用：显式拒绝（模型错误码不再复用，前端文案指向智能体治理对象）
+        if (agentId is > 0)
+        {
+            throw new AiChatException(AiChatErrorCodes.AgentUnavailable, "智能体不可用或尚未发布，请联系管理员检查发布状态与受众配置");
+        }
+
+        // 系统助手缺失（种子缺失/被删/未发布）：兜底编排——智能体是可选增强，不能阻塞对话
+        //（与 /ai/config 的 enabled 口径一致，docs/需求说明-05-AI.md FR-5.9）。
+        // 默认模型与全局提示词由 PrepareAsync 的既有回落链承担（ModelKey/Prompt.Content 置空）。
+        return BuildFallbackAgent();
+    }
+
+    /// <summary>
+    /// 兜底编排快照（AgentId=0，无发布版本）：默认模型 + 全局提示词 + 零知识/工具预算，
+    /// 长期记忆与上下文按"无智能体"隔离口径落在 AgentId=0。
+    /// </summary>
+    private static AiPublishedAgent BuildFallbackAgent()
+    {
+        var snapshot = new AiAgentSnapshot(
+            "single",
+            string.Empty, // ResolveAsync(空) 回落注册表默认模型
+            new AiAgentPromptSnapshot(AiBuiltInAgent.SystemAssistantPromptKey, 0, string.Empty), // 回落模型级/全局 Ai:SystemPrompt
+            new AiAgentModelParameters(),
+            new AiAgentKnowledgeConfig(RecallEnabled: false),
+            new AiAgentSkillsConfig(),
+            new AiAgentOrchestrationConfig(),
+            new AiAgentBasicConfig());
+        return new AiPublishedAgent(0, 0, "system-fallback", "系统助手", null, 0,
+            string.Empty, snapshot, []);
     }
 
     /// <summary>发布快照冻结的采样参数覆盖模型资产默认值；提示词由调用方单独解析。</summary>

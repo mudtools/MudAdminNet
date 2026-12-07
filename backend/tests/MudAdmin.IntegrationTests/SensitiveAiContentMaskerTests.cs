@@ -9,6 +9,7 @@ namespace MudAdmin.IntegrationTests;
 /// AI 内容敏感词掩码测试（docs/需求说明-05-AI.md，离线）：
 /// 一次性掩码、流式滑窗跨帧词边界（不漏掩码、不重掩码）、最长词优先、超管豁免。
 /// </summary>
+[Trait("Category", "Component")]
 public sealed class SensitiveAiContentMaskerTests
 {
     private static readonly FixedTimeProvider Now = new(new DateTimeOffset(2026, 11, 25, 0, 0, 0, TimeSpan.Zero));

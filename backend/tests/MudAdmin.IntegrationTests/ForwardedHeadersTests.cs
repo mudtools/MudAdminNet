@@ -15,6 +15,7 @@ namespace MudAdmin.IntegrationTests;
 /// ForwardedHeaders 中间件（Web:KnownProxies 非空才启用）从右向左剥离可信代理还原，
 /// 客户端伪造的 XFF 首段不再污染登录日志/限流分区/IP 白名单。
 /// </summary>
+[Trait("Category", "Component")]
 public class ForwardedHeadersTests
 {
     private sealed class StaticAccessor(HttpContext context) : IHttpContextAccessor

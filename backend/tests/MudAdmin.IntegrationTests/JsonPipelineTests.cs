@@ -8,6 +8,7 @@ namespace MudAdmin.IntegrationTests;
 /// 否则 STJ 运行期抛「converter handles Int64 but asked to convert Nullable&lt;Int64&gt;」，
 /// 表现为任何含可空 long 的响应/OpenAPI 文档生成失败。
 /// </summary>
+[Trait("Category", "Component")]
 public class JsonPipelineTests
 {
     private sealed class SampleDto

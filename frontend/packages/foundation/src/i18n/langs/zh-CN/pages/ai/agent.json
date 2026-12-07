@@ -180,6 +180,8 @@
   "reasoningOutputFull": "完整（full）",
   "memoryLabel": "长期记忆",
   "memoryExtra": "与部署级 AI 记忆开关取 AND；关闭后该智能体不召回、不写入长期记忆",
+  "allowModelOverrideLabel": "允许用户切换模型",
+  "allowModelOverrideExtra": "关闭后对话页模型选择被锁定，用户只能使用本智能体绑定的模型；降级链不受影响",
   "assetFieldsHint": "名称、说明、状态、适用端保存后立即生效；其余配置需发布后才对助手端生效。",
   "draftOnlyHint": "保存仅写入草稿，发布后才在助手端生效。",
   "validationErrorTip": "有 {count} 项内容未通过校验，已定位到首个出错字段",

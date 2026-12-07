@@ -111,6 +111,8 @@
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
+    <!-- 运行期跳过：xunit 2.9.3 无内置 Skip，环境缺失用例必须显式 Skip 进报告，禁止 return 冒充通过 -->
+    <PackageVersion Include="Xunit.SkippableFact" Version="1.4.13" />
   </ItemGroup>
 
   <!-- Aspire 编排（开发态） -->

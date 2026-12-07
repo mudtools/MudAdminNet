@@ -13,8 +13,10 @@ namespace MudAdmin.IntegrationTests;
 /// RabbitMQ 广播路由（docs/需求说明-01-系统基础设施.md fanout）集成测试：
 /// - fanout exchange + 每实例独占队列：两个实例各自收到一份广播消息（跨"节点"语义）
 /// - 断线自动重连：容器重启后连接/队列/消费者自动重建，发布恢复
-/// 依赖 Docker（Testcontainers.RabbitMq）；本机无 Docker 时测试自动跳过（不破坏离线跑绿）。
+/// 依赖 Docker（Testcontainers.RabbitMq）；本机无 Docker 时以 Skip 显式跳过并计入报告（假绿治理）。
 /// </summary>
+[Trait("Category", "E2E")]
+[Trait("Requires", "Docker")]
 public sealed class RabbitMqBroadcastTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;
@@ -23,6 +25,8 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
     private RabbitMqContainer? _rabbit;
 
     private bool _rabbitStarted;
+
+    private string? _skipReason;
 
     public RabbitMqBroadcastTests(ITestOutputHelper output) => _output = output;
 
@@ -38,9 +42,10 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
         }
         catch (Exception ex)
         {
-            // Docker 不可用：记录并跳过（所有用例短路返回，保持离线即绿）
+            // Docker 不可用：记录原因，用例以 Skip 显式跳过（不再用 return 冒充通过）
             _rabbitStarted = false;
-            _output.WriteLine($"跳过 RabbitMQ 广播集成测试（Docker/容器不可用）：{ex.Message}");
+            _skipReason = $"Docker/容器不可用：{ex.Message}";
+            _output.WriteLine($"跳过 RabbitMQ 广播集成测试（{_skipReason}）");
         }
     }
 
@@ -53,13 +58,10 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
     }
 
     /// <summary>两个实例（不同 InstanceId → 不同独占队列）各收一份：fanout 广播语义</summary>
-    [Fact]
+    [SkippableFact]
     public async Task 广播_fanout每实例队列各收一份()
     {
-        if (!_rabbitStarted)
-        {
-            return;
-        }
+        Skip.IfNot(_rabbitStarted, _skipReason ?? "RabbitMQ 容器未就绪");
 
         var testId = Guid.NewGuid().ToString("N");
         var prefix = $"it.broadcast.{testId}";
@@ -110,13 +112,10 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
     }
 
     /// <summary>断线自动重连：容器重启后连接/队列/消费者重建，发布恢复正常</summary>
-    [Fact]
+    [SkippableFact]
     public async Task 广播_断线重连后消费恢复()
     {
-        if (!_rabbitStarted)
-        {
-            return;
-        }
+        Skip.IfNot(_rabbitStarted, _skipReason ?? "RabbitMQ 容器未就绪");
 
         var rabbit = _rabbit;
         Assert.NotNull(rabbit);

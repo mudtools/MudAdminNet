@@ -30,6 +30,7 @@ namespace MudAdmin.IntegrationTests;
 /// ② 刷新页面（票据已被消费）建连成功但无业务帧；
 /// ③ 关闭推送时端点在建连前拒绝，票据不被消费（只能自然过期）。
 /// </summary>
+[Trait("Category", "Component")]
 public class LoginWelcomeEndToEndTests
 {
     private const long UserId = 1;

@@ -16,6 +16,7 @@ namespace MudAdmin.IntegrationTests;
 /// 可观测装配（docs/需求说明-01-系统基础设施.md）：启用时注册 TracerProvider/MeterProvider（含 ASP.NET Core/HTTP/Runtime 埋点），
 /// 关闭时完全不注册，避免在无采集需求的部署里引入后台开销。
 /// </summary>
+[Trait("Category", "Component")]
 public sealed class ObservabilityTests
 {
     private const string TracerProvider = "OpenTelemetry.Trace.TracerProvider";

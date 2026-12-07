@@ -17,6 +17,7 @@ namespace MudAdmin.IntegrationTests;
 /// 翻译结果过滤器：ObjectResult/JsonResult 在写出前完成回填，其他结果类型不触碰，
 /// 且回填失败不影响后续结果执行（响应照常写出）。
 /// </summary>
+[Trait("Category", "Component")]
 public class TranslationResultFilterTests
 {
     private sealed class SampleVo

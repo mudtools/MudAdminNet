@@ -67,11 +67,17 @@ public sealed record AiAgentOrchestrationConfig(int MaxMessages = 20, int MaxCon
 
 /// <summary>基础交互配置。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record AiAgentQuestionRecommend(bool Enabled = true, string? Prompt = null);
-
-/// <summary>智能体级长期记忆开关（与部署级 Ai:Memory:Enabled 取 AND；缺失视为开启）。</summary>
+public sealed record AiAgentQuestionRecommend(bool Enabled = true, string? Prompt = null);/// <summary>智能体级长期记忆开关（与部署级 Ai:Memory:Enabled 取 AND；缺失视为开启）。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentMemoryConfig(bool Enabled = true);
+
+/// <summary>
+/// 智能体治理配置（PRD-AI对话智能体可用性修复与模型选择重构）：
+/// 会话层覆盖边界。<paramref name="AllowModelOverride"/> = 是否允许用户在对话页切换模型；
+/// 缺失视为允许（种子与既有发布快照反序列化为 null 时不锁）。降级链属治理行为，不受此开关约束。
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AiAgentGovernanceConfig(bool AllowModelOverride = true);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentBasicConfig(
@@ -92,7 +98,8 @@ public sealed record AiAgentDraftConfig(
     AiAgentKnowledgeConfig? Knowledge = null,
     AiAgentSkillsConfig? Skills = null,
     AiAgentOrchestrationConfig? Orchestration = null,
-    AiAgentBasicConfig? Basic = null);
+    AiAgentBasicConfig? Basic = null,
+    AiAgentGovernanceConfig? Governance = null);
 
 /// <summary>不可变发布快照；知识与 MCP 引用分别由 AgentKnowledgeRef、AgentMcpRef 单独读取。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -104,7 +111,8 @@ public sealed record AiAgentSnapshot(
     AiAgentKnowledgeConfig Knowledge,
     AiAgentSkillsConfig Skills,
     AiAgentOrchestrationConfig Orchestration,
-    AiAgentBasicConfig Basic);
+    AiAgentBasicConfig Basic,
+    AiAgentGovernanceConfig? Governance = null);
 
 /// <summary>
 /// 聊天/检索运行时消费的已发布智能体，不依赖聊天会话、MCP 或模型注册表。

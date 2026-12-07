@@ -31,6 +31,7 @@ namespace MudAdmin.IntegrationTests;
 /// SseClient 帧格式、同标识踢线、主题订阅回分发（按用户/广播）、发布降级、会话撤销联动与心跳复验。
 /// 使用假 IPubSubBus（捕获订阅处理机 + 记录发布负载），无需 Redis 容器。
 /// </summary>
+[Trait("Category", "Component")]
 public class PushSseTests
 {
     /// <summary>建连序号：让默认 CreatedAt 严格递增（连接数上限按建立时刻淘汰，顺序必须可判定）</summary>
