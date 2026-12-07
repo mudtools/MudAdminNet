@@ -15,7 +15,6 @@ public sealed class ConfigConsumptionArchitectureTests
     /// <summary>允许裸读配置原文的文件（启动期守卫/自检/安装探测，其语义就是"看部署实际写了什么"）</summary>
     private static readonly string[] RawReadWhitelist =
     [
-        "/Security/SecretGovernance.cs",
         "/Configuration/ConfigConsistencyValidator.cs",
         "/Install/InstallService.Probes.cs"
     ];

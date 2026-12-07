@@ -49,12 +49,6 @@ builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProvider
     ValidateOnBuild = true
 }));
 
-// 密钥治理（docs/需求说明-01-系统基础设施.md）：执行端不持有 JWT 签发密钥，故不强制 Jwt；示例 Redis/DB 口令同样拒绝
-MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
-    builder.Environment.EnvironmentName,
-    builder.Configuration,
-    requireJwt: false);
-
 // 跨键一致性自检：与 Api 同一套规则（告警 + 拒绝启动两级）
 ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,

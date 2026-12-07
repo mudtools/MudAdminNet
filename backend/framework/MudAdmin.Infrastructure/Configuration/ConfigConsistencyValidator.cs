@@ -25,8 +25,8 @@ public sealed record ConfigIssue(ConfigIssueLevel Level, string Message);
 
 /// <summary>
 /// 配置一致性启动自检（纯函数，零依赖 DI）：
-/// 把"要等到运行期才爆炸"的组合配置提前到启动期暴露，遵循与 <c>SecretGovernance</c> 相同的
-/// "宁可起不来也不静默失效"取向。故意只做跨键一致性判断，不重复各 Options 类的取值范围校验。
+/// 把"要等到运行期才爆炸"的组合配置提前到启动期暴露，坚持
+/// "宁可起不来也不静默失效"的取向。故意只做跨键一致性判断，不重复各 Options 类的取值范围校验。
 /// 分级口径：Warning = 可启动但需人工确认；Error = 必然故障或安全失效。
 /// </summary>
 public static class ConfigConsistencyValidator

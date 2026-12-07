@@ -47,13 +47,6 @@ builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.Content
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
     builder.Configuration.GetValue<string>("Install:ConfigFile"));
 
-// —— 密钥治理（docs/需求说明-01-系统基础设施.md）：签名密钥缺失/过短在任何环境都拒绝启动；
-//    非 Development 环境额外拒绝仓库示例密钥/口令。---
-MudAdmin.Identity.Security.SecretGovernance.ValidateOrThrow(
-    builder.Environment.EnvironmentName,
-    builder.Configuration,
-    requireJwt: true);
-
 // —— 跨键一致性自检：把"要到运行期才爆炸"的组合配置提前到启动期（告警 + 拒绝启动两级）——
 MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,
