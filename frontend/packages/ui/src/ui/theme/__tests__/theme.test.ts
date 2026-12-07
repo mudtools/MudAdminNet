@@ -2,6 +2,8 @@ import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 
 import { theme as antdTheme, ConfigProvider } from 'antdv-next';
+import antdEnLocale from 'antdv-next/locale/en_US';
+import antdZhLocale from 'antdv-next/locale/zh_CN';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAntdvTheme } from '../theme';
@@ -125,6 +127,27 @@ describe('MudThemeProvider', () => {
     await nextTick();
 
     expect(themeOf(-1)?.algorithm).toEqual([antdTheme.darkAlgorithm]);
+
+    wrapper.unmount();
+    configSpy.mockRestore();
+  });
+
+  it('把语言同步给 antd 静态方法，静态弹窗按钮随语言切换', async () => {
+    const configSpy = vi
+      .spyOn(ConfigProvider, 'config')
+      .mockImplementation(() => {});
+
+    const wrapper = mount(MudThemeProvider, {
+      props: { locale: antdZhLocale },
+      slots: { default: '<div>内容</div>' },
+    });
+
+    expect(configSpy.mock.calls.at(-1)?.[0]?.locale).toBe(antdZhLocale);
+
+    await wrapper.setProps({ locale: antdEnLocale });
+    await nextTick();
+
+    expect(configSpy.mock.calls.at(-1)?.[0]?.locale).toBe(antdEnLocale);
 
     wrapper.unmount();
     configSpy.mockRestore();

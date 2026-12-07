@@ -42,13 +42,13 @@ const otherProps = computed<Omit<ConfigProviderProps, 'locale' | 'theme'>>(
 
 /**
  * 静态方法（`message` / `Modal` / `notification` 的模块级 API）不经过组件树，
- * 拿不到这里 `ConfigProvider` 的上下文，默认始终按浅色主题渲染。
- * 把同一份主题写进全局配置，静态调用也能跟随明暗模式与主题色，
+ * 拿不到这里 `ConfigProvider` 的上下文，默认按浅色主题、英文文案渲染。
+ * 把同一份主题与语言写进全局配置，静态调用也能跟随明暗模式、主题色与当前语言，
  * 并避免同一组件的两套变量作用域互相覆盖。
  * @see https://ant.design/components/config-provider-cn#configproviderconfig
  */
 watchEffect(() => {
-  ConfigProvider.config({ theme: tokenTheme.value });
+  ConfigProvider.config({ locale: props.locale, theme: tokenTheme.value });
 });
 </script>
 
