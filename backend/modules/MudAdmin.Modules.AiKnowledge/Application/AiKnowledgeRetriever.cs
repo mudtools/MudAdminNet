@@ -52,7 +52,7 @@ public sealed partial class AiKnowledgeRetriever(
             request.KnowledgeIds,
             new AiAgentKnowledgeConfig(true, request.TopK, request.Threshold, null, false, null,
                 request.RerankModelKey),
-            12_000), trace, ct);
+            12_000, null, request.MetadataFilter, request.MetadataKeys), trace, ct);
         var citationChunkIds = result.Citations.Select(citation => citation.ChunkId).Distinct().ToArray();
         IReadOnlyList<AiKnowledgeCitationRow> rows = citationChunkIds.Length == 0
             ? []
@@ -124,6 +124,35 @@ public sealed partial class AiKnowledgeRetriever(
         if (targets.Count == 0)
         {
             return Empty();
+        }
+        // 元数据过滤：只在已按知识库/权限收窄的文档范围内再收紧；过滤开关关闭时 fail-closed，
+        // 不返回范围外结果。无元数据列的库不受影响（条件为空或未应用时行为不变）。
+        IReadOnlyCollection<long>? allowedDocumentIds = null;
+        if (request.MetadataFilter is { Conditions.Count: > 0 })
+        {
+            if (!ragOptions.Value.MetadataFilterEnabled)
+            {
+                trace?.AddStage("metadata_filter", targets.Count, 0, "元数据过滤总开关已关闭");
+                return Empty();
+            }
+            var metadataRows = await repository.ListDocumentMetadataAsync(visibleKnowledgeIds, null, timeout.Token);
+            var filterResult = MetadataFilterEvaluator.Evaluate(metadataRows, request.MetadataFilter,
+                request.MetadataKeys);
+            if (filterResult.Applied)
+            {
+                trace?.AddStage("metadata_filter", targets.Count, filterResult.DocumentIds.Count);
+                if (filterResult.DocumentIds.Count == 0)
+                {
+                    return Empty();
+                }
+                var allowed = filterResult.DocumentIds.ToHashSet();
+                targets = targets.Where(target => allowed.Contains(target.DocumentId)).ToArray();
+                allowedDocumentIds = allowed;
+                if (targets.Count == 0)
+                {
+                    return Empty();
+                }
+            }
         }
         var rankings = new List<IReadOnlyList<AiVectorMatch>>();
         var queryVectors = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
@@ -203,7 +232,8 @@ public sealed partial class AiKnowledgeRetriever(
             {
                 return [];
             }
-            return await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace, timeout.Token, limit);
+            return await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace, timeout.Token,
+                allowedDocumentIds, limit);
         }
 
         await SearchVectorsAsync(request.Config.Threshold, topK, rankings);
@@ -461,7 +491,8 @@ public sealed partial class AiKnowledgeRetriever(
 
     /// <summary>关键词通道：数据库全文检索（SQLite FTS5 / PostgreSQL pg_trgm）或 LIKE 粗筛 + 内存打分；失败只影响召回率，不影响向量主链路。</summary>
     private async Task<IReadOnlyList<AiVectorMatch>> RecallByKeywordAsync(IReadOnlyCollection<long> knowledgeIds,
-        string question, RetrievalTraceCollector? trace, CancellationToken ct, int? limitOverride = null)
+        string question, RetrievalTraceCollector? trace, CancellationToken ct,
+        IReadOnlyCollection<long>? documentIds = null, int? limitOverride = null)
     {
         var tokens = AiKnowledgeKeywordSearch.Tokenize(question);
         if (tokens.Count == 0)
@@ -472,7 +503,8 @@ public sealed partial class AiKnowledgeRetriever(
         try
         {
             var limit = Math.Clamp(limitOverride ?? ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
-            var candidates = await repository.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question, ct);
+            var candidates = await repository.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question,
+                documentIds, ct);
             var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit,
                 ragOptions.Value.KeywordChannelWeight);
             trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, ranked.Count);

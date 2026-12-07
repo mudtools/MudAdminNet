@@ -417,6 +417,21 @@ public sealed class AiRagOptions
     /// <summary>降级重试的 TopK 倍数（1~5）。</summary>
     public int EmptyRetryTopKFactor { get; set; } = 2;
 
+    /// <summary>
+    /// 元数据过滤通道总开关：关闭后携带过滤条件的检索直接返回空（fail-closed），
+    /// 不会返回过滤范围外的结果。
+    /// </summary>
+    public bool MetadataFilterEnabled { get; set; } = true;
+
+    /// <summary>
+    /// PDF 版面/表格分析总开关。开启但模型资产缺失时整体降级为原文顺序（启动 Warning，不拒绝启动），
+    /// 绝不伪造版面结果。
+    /// </summary>
+    public bool LayoutAnalysisEnabled { get; set; } = true;
+
+    /// <summary>版面/表格 ONNX 模型相对 Api 输出目录的路径（调优参数，缺省即可）。</summary>
+    public string LayoutModelPath { get; set; } = "deepdoc-models/layout.onnx";
+
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;
 

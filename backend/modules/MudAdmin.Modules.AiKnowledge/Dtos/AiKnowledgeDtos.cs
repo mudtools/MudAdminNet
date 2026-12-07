@@ -50,6 +50,18 @@ public sealed class AiKnowledgeVo
     /// 知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
     public int? ChunkOverlapChars { get; set; }
 
+    /// <summary>库级文档元数据 schema（JSON 字段数组）；<c>null</c> 表示未声明。</summary>
+    public string? MetadataSchemaJson { get; set; }
+
+    /// <summary>库级分块预设（paper/laws/table/presentation/one）；<c>null</c> 表示沿用全局策略。</summary>
+    public string? ChunkingPreset { get; set; }
+
+    /// <summary>库级重叠百分比（0–50）；<c>null</c> 表示沿用固定重叠字符数。</summary>
+    public int? ChunkOverlapPercent { get; set; }
+
+    /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局开关。</summary>
+    public bool? AutoQuestions { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
@@ -72,6 +84,12 @@ public sealed record AiKnowledgePreviewBo
     /// （<c>Trace</c> 为 null 且全局 JSON 管线按 <c>WhenWritingNull</c> 忽略该字段）。
     /// </summary>
     public bool IncludeTrace { get; init; }
+
+    /// <summary>元数据过滤条件（可选）；只收窄当前可见文档范围。</summary>
+    public AiMetadataFilter? MetadataFilter { get; init; }
+
+    /// <summary>半自动过滤的键集合（可选）；与过滤条件取交集，未列出的键不参与求值。</summary>
+    public IReadOnlyList<string>? MetadataKeys { get; init; }
 }
 
 public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
@@ -190,6 +208,18 @@ public sealed class AiKnowledgeBo
 
     /// 分块重叠字符数覆盖；留空表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
     public int? ChunkOverlapChars { get; set; }
+
+    /// <summary>库级文档元数据 schema（JSON 字段数组）；留空表示不抽取元数据。</summary>
+    public string? MetadataSchemaJson { get; set; }
+
+    /// <summary>库级分块预设；留空表示沿用全局策略。</summary>
+    public string? ChunkingPreset { get; set; }
+
+    /// <summary>库级重叠百分比（0–50）；留空表示沿用固定重叠字符数。</summary>
+    public int? ChunkOverlapPercent { get; set; }
+
+    /// <summary>库级问题生成开关；留空表示沿用全局开关。</summary>
+    public bool? AutoQuestions { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo
@@ -208,6 +238,18 @@ public sealed class AiKnowledgeUpdateBo
 
     /// 分块重叠字符数覆盖；留空表示沿用全局值。</summary>
     public int? ChunkOverlapChars { get; set; }
+
+    /// <summary>库级文档元数据 schema；留空表示清除（不再抽取元数据）。</summary>
+    public string? MetadataSchemaJson { get; set; }
+
+    /// <summary>库级分块预设；留空表示清除（沿用全局策略）。</summary>
+    public string? ChunkingPreset { get; set; }
+
+    /// <summary>库级重叠百分比（0–50）；留空表示清除（沿用固定重叠字符数）。</summary>
+    public int? ChunkOverlapPercent { get; set; }
+
+    /// <summary>库级问题生成开关；留空表示清除（沿用全局开关）。</summary>
+    public bool? AutoQuestions { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo
@@ -242,6 +284,13 @@ public sealed class AiKnowledgeDocumentVo
     public string? LastError { get; set; }
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }
+
+    /// <summary>抽取/增强注记（不可读页、乱码页、关键词/元数据抽取失败等）。</summary>
+    public string? EnhanceNote { get; set; }
+
+    /// <summary>文档级元数据（JSON 对象）；<c>null</c> 表示未抽取。</summary>
+    public string? MetaFieldsJson { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }

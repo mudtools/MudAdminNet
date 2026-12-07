@@ -18,8 +18,8 @@ public sealed partial class AiKnowledgeRepository
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
     public async Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default,
-        string? enhanceNote = null)
+        AiVectorTargetSnapshot target, DateTime completedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? indexDigest = null, CancellationToken ct = default)
     {
         if (document.Status != AiKnowledgeDocumentStatus.Processing)
         {
@@ -33,7 +33,8 @@ public sealed partial class AiKnowledgeRepository
             .Where(a => a.DocumentId == document.Id && a.IndexGeneration == target.Generation)
             .ExecuteAffrowsAsync(ct);
         await InsertChunksAsync(chunks, target, ct);
-        document.Complete(target.Generation, target.TargetId, chunks.Count, completedAtUtc, enhanceNote);
+        document.Complete(target.Generation, target.TargetId, chunks.Count, completedAtUtc, enhanceNote,
+            metaFieldsJson, indexDigest);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
             .Set(a => new AiKnowledgeDocument
@@ -42,7 +43,9 @@ public sealed partial class AiKnowledgeRepository
                 VectorSyncError = null,
                 PublishedTargetId = target.TargetId,
                 ChunkCount = chunks.Count,
-                EnhanceNote = document.EnhanceNote
+                EnhanceNote = document.EnhanceNote,
+                MetaFieldsJson = document.MetaFieldsJson,
+                IndexDigest = document.IndexDigest
             })
             .Set(a => a.IndexedAt, completedAtUtc)
             .Set(a => a.LeaseUntil, null)
@@ -66,8 +69,8 @@ public sealed partial class AiKnowledgeRepository
     }
 
     public async Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime preparedAtUtc, CancellationToken ct = default,
-        string? enhanceNote = null)
+        AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? indexDigest = null, CancellationToken ct = default)
     {
         var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == lease.DocumentId).FirstAsync(ct)
             ?? throw new ConcurrencyConflictException("知识文档不存在");
@@ -91,7 +94,8 @@ public sealed partial class AiKnowledgeRepository
             IndexGeneration = target.Generation,
             Attempts = target.Attempts
         }).ExecuteAffrowsAsync(ct);
-        document.PrepareExternalIndex(target.TargetId, chunks.Count, preparedAtUtc, enhanceNote);
+        document.PrepareExternalIndex(target.TargetId, chunks.Count, preparedAtUtc, enhanceNote, metaFieldsJson,
+            indexDigest);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
             .Set(a => new AiKnowledgeDocument
@@ -99,7 +103,9 @@ public sealed partial class AiKnowledgeRepository
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Syncing,
                 VectorSyncError = null,
                 ChunkCount = chunks.Count,
-                EnhanceNote = document.EnhanceNote
+                EnhanceNote = document.EnhanceNote,
+                MetaFieldsJson = document.MetaFieldsJson,
+                IndexDigest = document.IndexDigest
             })
             .Set(a => a.IndexedAt, preparedAtUtc)
             .Set(a => a.LeaseUntil, null)

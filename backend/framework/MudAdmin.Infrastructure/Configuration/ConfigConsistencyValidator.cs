@@ -631,6 +631,20 @@ public static class ConfigConsistencyValidator
             yield return new ConfigIssue(ConfigIssueLevel.Warning,
                 "Deployment:Profile=Single 且 Scheduling:ManageOnly=true：本宿主不创建触发器，Scheduling:Jobs 不会执行");
         }
+
+        // 版面/表格分析：显式打开但模型资产缺失 → 整体降级（Warning，不拒绝启动）
+        if (configuration.GetValue<bool?>("Ai:Rag:LayoutAnalysisEnabled") == true)
+        {
+            var layoutPath = configuration.GetValue<string>("Ai:Rag:LayoutModelPath") ?? "deepdoc-models/layout.onnx";
+            var fullPath = Path.IsPathRooted(layoutPath)
+                ? layoutPath
+                : Path.Combine(AppContext.BaseDirectory, layoutPath);
+            if (!File.Exists(fullPath))
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                    $"Ai:Rag:LayoutAnalysisEnabled=true 但版面模型资产不存在（{layoutPath}），版面分析将整体降级为原文顺序");
+            }
+        }
     }
 
     /// <summary>存在 Error 级问题时抛异常；Warning 经 <paramref name="warn"/> 输出后继续启动。

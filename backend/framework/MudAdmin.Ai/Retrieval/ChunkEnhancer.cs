@@ -41,7 +41,8 @@ public sealed partial class ChunkEnhancer(
         var items = new AiKnowledgeChunkEnhancement[contents.Count];
         Array.Fill(items, new AiKnowledgeChunkEnhancement(null, null));
         var rag = options.Value.Rag;
-        if (contents.Count == 0 || request.MaxBlocks <= 0 || (!rag.AutoKeywords && !rag.AutoQuestions))
+        var autoQuestions = request.AutoQuestions ?? rag.AutoQuestions;
+        if (contents.Count == 0 || request.MaxBlocks <= 0 || (!rag.AutoKeywords && !autoQuestions))
         {
             return new AiKnowledgeChunkEnhanceResult(items);
         }
@@ -76,7 +77,7 @@ public sealed partial class ChunkEnhancer(
                         ? await CompleteAsync(client, model, request.OwnerUserId,
                             BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN), chunkTimeout.Token)
                         : null;
-                    var questions = rag.AutoQuestions
+                    var questions = autoQuestions
                         ? await CompleteAsync(client, model, request.OwnerUserId,
                             BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN), chunkTimeout.Token)
                         : null;

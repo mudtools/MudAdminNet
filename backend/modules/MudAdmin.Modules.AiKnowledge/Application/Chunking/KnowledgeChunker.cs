@@ -24,7 +24,7 @@ public sealed class KnowledgeChunker(
             throw new DomainException("文档未包含可索引文本");
         }
 
-        return EnsureContract(text, Resolve().Chunk(text, BuildOptions()));
+        return EnsureContract(text, Resolve(null).Chunk(text, BuildOptions()));
     }
 
     /// <summary>
@@ -34,20 +34,56 @@ public sealed class KnowledgeChunker(
     /// <param name="sections">结构化片段；与 <paramref name="text"/> 同源。</param>
     /// <param name="text">全文。</param>
     /// <param name="sentenceVectors">语义策略所需的预计算句向量；其余策略忽略。</param>
-    /// 知识库级数值覆盖；缺省表示全用全局值。</param>
+    /// <param name="sizing">知识库级数值覆盖；缺省表示全用全局值。</param>
+    /// <param name="preset">库级场景预设；缺省表示沿用全局策略。</param>
+    /// <param name="overlapPercent">库级重叠百分比（0–50）；缺省表示沿用固定重叠字符数。</param>
     public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
-        IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null)
+        IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null,
+        string? preset = null, int? overlapPercent = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new DomainException("文档未包含可索引文本");
         }
 
-        var strategy = Resolve();
-        var options = BuildOptions(sizing) with { SentenceVectors = sentenceVectors };
-        var chunks = ragOptions.Value.ParentChildEnabled
-            ? ChunkParentChild(sections, text, strategy, options)
-            : strategy.ChunkSections(sections, text, options);
+        var options = BuildOptions(sizing, overlapPercent) with { SentenceVectors = sentenceVectors };
+        if (string.Equals(preset, AiKnowledgeChunkingPresets.One, StringComparison.OrdinalIgnoreCase))
+        {
+            // one：整文件一块（预发布阶段按预设语义直出，不再二次切分）。
+            var trimmed = TextSpans.Trim(text, 0, text.Length);
+            return EnsureContract(text,
+                [new TextChunk
+                {
+                    Text = text[trimmed.Start..trimmed.End],
+                    PrefixText = string.Empty,
+                    ChunkIndex = 0,
+                    StartPosition = trimmed.Start,
+                    EndPosition = trimmed.End
+                }]);
+        }
+        // B3 通用短路：分块后总长不超过一个目标块时直接整篇成块，避免 1 段碎片。
+        if (!string.IsNullOrWhiteSpace(preset) && text.Length <= options.TargetChars)
+        {
+            var trimmed = TextSpans.Trim(text, 0, text.Length);
+            return EnsureContract(text,
+                [new TextChunk
+                {
+                    Text = text[trimmed.Start..trimmed.End],
+                    PrefixText = string.Empty,
+                    ChunkIndex = 0,
+                    StartPosition = trimmed.Start,
+                    EndPosition = trimmed.End
+                }]);
+        }
+
+        var presentation = string.Equals(preset, AiKnowledgeChunkingPresets.Presentation,
+            StringComparison.OrdinalIgnoreCase);
+        var strategy = Resolve(preset);
+        var chunks = presentation
+            ? ChunkPresentation(sections, text, options)
+            : ragOptions.Value.ParentChildEnabled
+                ? ChunkParentChild(sections, text, strategy, options)
+                : strategy.ChunkSections(sections, text, options);
         return EnsureContract(text, chunks);
     }
 
@@ -56,7 +92,7 @@ public sealed class KnowledgeChunker(
         => ChunkForIndex(sections, text);
 
     /// <summary>当前策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
-    public bool RequiresSentenceEmbeddings => Resolve().RequiresSentenceEmbeddings;
+    public bool RequiresSentenceEmbeddings => Resolve(null).RequiresSentenceEmbeddings;
 
     /// <summary>语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。</summary>
     /// <param name="text">全文。</param>
@@ -144,8 +180,60 @@ public sealed class KnowledgeChunker(
         return sliced.Length == 0 ? null : sliced;
     }
 
-    private IChunkingStrategy Resolve()
-        => KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy, logger);
+    /// <summary>
+    /// 演示/画册预设：每个结构化片段（页）一块；单页超目标时沿用递归护栏在页内切分。
+    /// 位置保持全文坐标，Heading/Page 继承片段元数据。
+    /// </summary>
+    private static List<TextChunk> ChunkPresentation(IReadOnlyList<DocumentSection> sections, string text,
+        ChunkingOptions options)
+    {
+        var regions = sections is { Count: > 0 }
+            ? SectionRegions.Build(sections, text)
+            : [new SectionRegion(0, text.Length, null, null, null)];
+        var recursive = new RecursiveChunkingStrategy();
+        var result = new List<TextChunk>();
+        foreach (var region in regions)
+        {
+            var body = text[region.Start..region.End];
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                continue;
+            }
+
+            var regionOptions = options with { OverlapChars = 0, OverlapPercent = null };
+            foreach (var chunk in recursive.Chunk(body, regionOptions))
+            {
+                result.Add(chunk with
+                {
+                    ChunkIndex = result.Count,
+                    StartPosition = region.Start + chunk.StartPosition,
+                    EndPosition = region.Start + chunk.EndPosition,
+                    Heading = region.Heading,
+                    Page = region.Page
+                });
+            }
+        }
+
+        if (result.Count == 0)
+        {
+            throw new DomainException("文档未包含可索引文本");
+        }
+
+        return result;
+    }
+
+    private IChunkingStrategy Resolve(string? preset)
+    {
+        return preset?.Trim().ToLowerInvariant() switch
+        {
+            AiKnowledgeChunkingPresets.Paper => new HierarchicalMergerChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Laws => new HierarchicalMergerChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Table => new RecursiveChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Presentation => new RecursiveChunkingStrategy(),
+            AiKnowledgeChunkingPresets.One => new RecursiveChunkingStrategy(),
+            _ => KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy, logger),
+        };
+    }
 
     /// <summary>坐标契约自检开关：关闭后跳过逐块校验（仅排障用）。</summary>
     private IReadOnlyList<TextChunk> EnsureContract(string fullText, IReadOnlyList<TextChunk> chunks)
@@ -158,16 +246,23 @@ public sealed class KnowledgeChunker(
         return chunks;
     }
 
-    private ChunkingOptions BuildOptions(ChunkSizingOverride? sizing = null)
+    private ChunkingOptions BuildOptions(ChunkSizingOverride? sizing = null, int? overlapPercent = null)
     {
         var rag = ragOptions.Value;
         // 与写入侧共用同一套取值域/配对规则，避免"接口放行、索引期才炸"。
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
             rag.ChunkTargetChars, rag.ChunkOverlapChars);
+        // B4：百分比优先，并受"重叠 ≤ 目标一半"护栏约束（超出回落固定值）。
+        if (overlapPercent is >= 0 and <= 50)
+        {
+            overlapChars = Math.Min(targetChars / 2,
+                Math.Max(0, (int)Math.Round(targetChars * overlapPercent.Value / 100d)));
+        }
         return new ChunkingOptions
         {
             TargetChars = targetChars,
             OverlapChars = overlapChars,
+            OverlapPercent = overlapPercent,
             TargetTokens = rag.ChunkTargetTokens,
             OverlapTokens = rag.ChunkOverlapTokens,
             TokenizerModel = rag.ChunkTokenizerModel,

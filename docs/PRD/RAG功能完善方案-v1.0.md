@@ -3,8 +3,8 @@
 | 项 | 内容 |
 |---|---|
 | 文档编号 | PRD-RAG-ENH-2026 |
-| 文档版本 | v1.1（四视角评审后修订） |
-| 状态 | 已评审 · M1/M2 已实施，M3–M6 待实施 |
+| 文档版本 | v1.2（M1–M6 实施完成） |
+| 状态 | 已评审 · M1–M6 已实施（M5 模型资产待注入） |
 | 作者 | 产品经理 / 系统架构师（联合视角） |
 | 日期 | 2026-12-07 |
 | 适用代码 | `backend/framework/MudAdmin.Documents/**`、`backend/framework/MudAdmin.Ai/Retrieval/**`、`backend/modules/MudAdmin.Modules.AiKnowledge/**`、`backend/framework/MudAdmin.SharedKernel/Options/AiOptions.cs`、`backend/framework/MudAdmin.Api.Contracts/**`、`backend/tests/MudAdmin.Modules.AiKnowledge.Tests/**` |
@@ -18,6 +18,7 @@
 |---|---|---|---|
 | v1.0 | 2026-12-07 | 首版：基于 RagFlow 逐项对照审查，沉淀 4 个功能域（A 解析深度 / B 分块策略 / C 检索增强字段 / D 召回韧性）、2 项工程增强（E），附移植映射、配置与分期 | 产品/架构 |
 | v1.1 | 2026-12-07 | 四视角评审：删除冗余 `keyword_tokens`、收紧 LLM 增强成本预算、明确端口分层与宿主注册、补充可落地测试用例；M1（A3/A4）与 M2（C1/C2/C3/D1）已按评审结论实施 | 产品/架构/开发/QA |
+| v1.2 | 2026-12-07 | M3（D2/A5）、M4（B1/B2/B3/B4）、M6（E1）实施完成；M5 落地可插拔端口与整体降级语义，ONNX 模型资产待注入。M4 的“目录剔除/冒号行提升标题/摘要 pivot”等改文规则因与坐标不变量冲突，改为策略+参数组合预设（不改原文） | 产品/架构/开发/QA |
 
 > **行号说明**：文中 `file:line` 为审查时源码快照，实施以符号（类/方法名）为准。
 
@@ -64,6 +65,8 @@
 | M4 | FR-B1/B2/B3/B4 分块内核对齐与场景预设 | P1 | 3–4 人日 |
 | M5 | FR-A1 版面阅读顺序 + FR-A2 表格结构识别（ONNX 模型资产批次） | P2 | 5–7 人日 |
 | M6 | FR-E1 重跑复用、MinerU/Docling 适配器评估 | P2 | 2–3 人日 |
+
+> **实施状态（v1.2）**：M1–M4、M6 已完成并通过后端全量门禁（Arch 97 / Contract 140 / Unit 1643 / Demo 27 / Workflow 975 / 离线 Integration 310）。M5 已交付 `IPdfLayoutAnalyzer` 端口、`PdfLayoutAnalyzer` 适配器与启动 Warning + 整体降级语义；仓库未纳入 `deepdoc-models/layout.onnx`，推理资产待注入后即可接线，期间绝不伪造版面结果。M6 的 digest 命中复用已落地：内容 + 分块/增强配置一致时复用上一代分段，仅重算 embedding。
 
 单人合计约 3–4 周；M1+M2 为最小可见价值集（约占收益 70%）。
 
@@ -291,6 +294,8 @@
 | `one` | 整文件一块 | 短文档/公告 |
 
 库级新增可选 `chunkingPreset`（可空 = 全局策略），与既有 `ChunkTargetChars/ChunkOverlapChars` 同级。
+
+> **实施取舍**：`laws` 的目录剔除/冒号行提升标题、`paper` 的摘要 pivot 都会改写原文，直接违反 D4 坐标不变量。本期预设统一实现为“策略选择 + 参数模板 + 开关组合”（paper/laws → Hierarchical，table → Recursive 表格感知，presentation → 按页，one → 整文件），不修改原文字符串；后续如需这些规则，应在抽取器结构化片段层完成，而非分块层改文。
 
 #### FR-B3 小文档整篇成块（P1）
 

@@ -29,6 +29,14 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 库级重排模型：查询期策略，可空 = 不启用；变更不触发重建索引。
             a.Property(p => p.RerankModelKey).Name("rerank_model_key").IsNullable(true)
                 .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(16);
+            // 库级文档元数据 schema；NULL = 未声明，索引期不抽取元数据。
+            a.Property(p => p.MetadataSchemaJson).Name("metadata_schema_json").IsNullable(true)
+                .StringLength(-1).Position(17);
+            // 库级分块预设与重叠口径；NULL = 沿用全局配置。
+            a.Property(p => p.ChunkingPreset).Name("chunking_preset").IsNullable(true)
+                .StringLength(32).Position(18);
+            a.Property(p => p.ChunkOverlapPercent).Name("chunk_overlap_percent").IsNullable(true).Position(19);
+            a.Property(p => p.AutoQuestions).Name("auto_questions").IsNullable(true).Position(20);
             a.Index("idx_ai_knowledge_status", "status");
             a.Index("idx_ai_knowledge_name", "name");
         });
@@ -62,6 +70,12 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.PublishedTargetId).Name("published_target_id").IsNullable(true).Position(24);
             a.Property(p => p.EnhanceNote).Name("enhance_note").IsNullable(true)
                 .StringLength(AiKnowledgeDocument.MaxEnhanceNoteLength).Position(25);
+            // 文档级元数据（JSON 对象）；只用于检索前过滤，不进入正文与向量。
+            a.Property(p => p.MetaFieldsJson).Name("meta_fields_json").IsNullable(true)
+                .StringLength(-1).Position(26);
+            // 上次成功索引的 digest；命中时可复用上一代分段（跳过解析与 LLM 增强）。
+            a.Property(p => p.IndexDigest).Name("index_digest").IsNullable(true)
+                .StringLength(64).Position(27);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);

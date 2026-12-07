@@ -27,6 +27,8 @@ internal static class AiKnowledgeMapping
         LastError = entity.LastError,
         ChunkCount = entity.ChunkCount,
         IndexedAt = entity.IndexedAt,
+        EnhanceNote = entity.EnhanceNote,
+        MetaFieldsJson = entity.MetaFieldsJson,
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

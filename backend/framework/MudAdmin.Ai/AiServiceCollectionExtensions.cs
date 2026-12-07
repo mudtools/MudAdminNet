@@ -101,6 +101,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
         // 索引期关键词/问题增强：只依赖默认 Chat 模型与可选配额端口；失败一律降级为空。
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
+        // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。
+        services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
         // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
         // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();

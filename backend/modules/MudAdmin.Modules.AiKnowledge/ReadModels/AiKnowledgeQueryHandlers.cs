@@ -118,6 +118,10 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 CanManage = capability?.CanManage ?? false,
                 ChunkTargetChars = row.ChunkTargetChars,
                 ChunkOverlapChars = row.ChunkOverlapChars,
+                MetadataSchemaJson = row.MetadataSchemaJson,
+                ChunkingPreset = row.ChunkingPreset,
+                ChunkOverlapPercent = row.ChunkOverlapPercent,
+                AutoQuestions = row.AutoQuestions,
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime

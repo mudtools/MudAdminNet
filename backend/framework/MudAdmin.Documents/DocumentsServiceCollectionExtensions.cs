@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Documents.Common;
 using MudAdmin.Documents.Excel;
 using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Extraction.Layout;
 using MudAdmin.Documents.Generation;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
@@ -37,6 +38,8 @@ public static class DocumentsServiceCollectionExtensions
         // 无状态，限值随调用方传入；外层再包一层进程内抽取缓存（独立缓存容器，不污染全局 IMemoryCache）
         // PDF 整页渲染：文字转曲/位图不可解码时的兜底（PdfPig.Rendering.Skia），同时供视觉兜底复用
         services.AddSingleton<IDocumentPageRenderer, PdfPageRenderer>();
+        // PDF 版面/表格分析端口：模型资产缺失时自动降级为原文顺序（不伪造结果）。
+        services.AddSingleton<IPdfLayoutAnalyzer, PdfLayoutAnalyzer>();
         services.AddSingleton<DocumentTextExtractor>();
         services.AddSingleton<IDocumentTextExtractor>(provider =>
             new CachedDocumentTextExtractor(provider.GetRequiredService<DocumentTextExtractor>()));

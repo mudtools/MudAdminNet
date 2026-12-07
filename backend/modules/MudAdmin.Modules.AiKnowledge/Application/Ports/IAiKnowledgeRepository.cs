@@ -43,7 +43,15 @@ public interface IAiKnowledgeRepository
     /// </summary>
     Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> keywords, int maxRows,
-        string query, CancellationToken ct = default);
+        string query, IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// 读取可见知识库下的文档元数据（检索前过滤用）；<paramref name="documentIds"/> 为空表示全部。
+    /// 只返回 <c>meta_fields_json</c> 非空的文档，避免把无元数据的文档带进内存求值。
+    /// </summary>
+    Task<IReadOnlyList<AiKnowledgeDocumentMetaRow>> ListDocumentMetadataAsync(
+        IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<long>? documentIds = null,
+        CancellationToken ct = default);
     Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
     Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
         CancellationToken ct = default);
@@ -59,11 +67,15 @@ public interface IAiKnowledgeRepository
         int maxAttempts, CancellationToken ct = default);
 
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default,
-        string? enhanceNote = null);
+        AiVectorTargetSnapshot target, DateTime completedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? indexDigest = null, CancellationToken ct = default);
     Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime preparedAtUtc, CancellationToken ct = default,
-        string? enhanceNote = null);
+        AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? indexDigest = null, CancellationToken ct = default);
+
+    /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
+    Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,
+        CancellationToken ct = default);
     Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
 
     Task<IReadOnlyList<AiKnowledgeRetrievalTarget>> ListRetrievalTargetsAsync(
@@ -110,6 +122,26 @@ public sealed record AiKnowledgeKeywordChunk(
     string Content,
     string? Keywords = null,
     string? Questions = null);
+
+/// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象。</summary>
+public sealed record AiKnowledgeDocumentMetaRow(
+    long DocumentId,
+    long KnowledgeId,
+    string MetaFieldsJson);
+
+/// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
+public sealed record AiKnowledgeReusableChunk(
+    int ChunkNo,
+    string Content,
+    int TokenCount,
+    int StartPosition,
+    int EndPosition,
+    string? Heading,
+    int? Page,
+    string? ParentContent,
+    string PrefixText,
+    string? Keywords,
+    string? Questions);
 
 public sealed record AiKnowledgeRetrievalTarget(
     long KnowledgeId,

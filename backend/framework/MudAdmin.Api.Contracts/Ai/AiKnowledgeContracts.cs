@@ -202,7 +202,8 @@ public interface IAiKnowledgeChunkEnhancer
 public sealed record AiKnowledgeChunkEnhanceRequest(
     IReadOnlyList<string> Contents,
     long OwnerUserId,
-    int MaxBlocks);
+    int MaxBlocks,
+    bool? AutoQuestions = null);
 
 /// <summary>单个分块的增强结果；字段为空表示该块未产出或未增强。</summary>
 public sealed record AiKnowledgeChunkEnhancement(string? Keywords, string? Questions);
@@ -211,6 +212,89 @@ public sealed record AiKnowledgeChunkEnhancement(string? Keywords, string? Quest
 public sealed record AiKnowledgeChunkEnhanceResult(
     IReadOnlyList<AiKnowledgeChunkEnhancement> Items,
     string? Note = null);
+
+/// <summary>文档元数据字段声明（库级 schema）；<see cref="Enum"/> 非空时作为严格取值白名单。</summary>
+public sealed record AiMetadataField(
+    string Key,
+    string? Type = null,
+    string? Description = null,
+    IReadOnlyList<string>? Enum = null);
+
+/// <summary>
+/// 索引期文档元数据抽取端口：按库级 schema 调用 LLM，输出仅含声明键的 JSON 对象。
+/// 实现不得抛业务异常，失败返回空字段并附文档级注记。
+/// </summary>
+public interface IAiMetadataExtractor
+{
+    Task<AiMetadataExtractionResult> ExtractAsync(AiMetadataExtractionRequest request,
+        CancellationToken ct = default);
+}
+
+/// <param name="Schema">库级声明的字段集合（空集合表示未启用抽取）。</param>
+/// <param name="Content">文档正文（实现内部按字符预算截断）。</param>
+public sealed record AiMetadataExtractionRequest(
+    IReadOnlyList<AiMetadataField> Schema,
+    string Content,
+    long OwnerUserId);
+
+/// <param name="FieldsJson">仅含声明键的 JSON 对象；空对象或 null 表示未抽到任何字段。</param>
+public sealed record AiMetadataExtractionResult(
+    string? FieldsJson,
+    string? Note = null);
+
+/// <summary>元数据过滤操作符（照抄 RagFlow <c>meta_filter.md</c> 白名单）。</summary>
+public static class AiMetadataOperators
+{
+    public const string Contains = "contains";
+    public const string NotContains = "not contains";
+    public const string In = "in";
+    public const string NotIn = "not in";
+    public const string StartsWith = "start with";
+    public const string EndsWith = "end with";
+    public const string Empty = "empty";
+    public const string NotEmpty = "not empty";
+    public const string Equal = "=";
+    public const string NotEqual = "≠";
+    public const string GreaterThan = ">";
+    public const string LessThan = "<";
+    public const string GreaterOrEqual = "≥";
+    public const string LessOrEqual = "≤";
+
+    /// <summary>把常见别名归一化为上表之一；未知值返回 null（调用方按不匹配处理）。</summary>
+    public static string? Normalize(string? op)
+    {
+        var value = op?.Trim().ToLowerInvariant();
+        return value switch
+        {
+            "contains" => Contains,
+            "not contains" or "not_contains" => NotContains,
+            "in" => In,
+            "not in" or "not_in" => NotIn,
+            "start with" or "starts with" or "start_with" => StartsWith,
+            "end with" or "ends with" or "end_with" => EndsWith,
+            "empty" => Empty,
+            "not empty" or "not_empty" => NotEmpty,
+            "=" or "==" or "is" => Equal,
+            "!=" or "≠" or "not is" => NotEqual,
+            ">" => GreaterThan,
+            "<" => LessThan,
+            ">=" or "≥" => GreaterOrEqual,
+            "<=" or "≤" => LessOrEqual,
+            _ => null,
+        };
+    }
+}
+
+/// <summary>单条元数据过滤条件；<see cref="Value"/> 为逗号分隔字符串（in/not in 按项拆分）。</summary>
+public sealed record AiMetadataFilterCondition(string Key, string Op, string? Value = null);
+
+/// <summary>
+/// 元数据过滤组：<see cref="Logic"/> 为 <c>and</c>（默认）或 <c>or</c>。
+/// 只收窄可见性范围内的文档，绝不放宽权限或知识库范围。
+/// </summary>
+public sealed record AiMetadataFilter(
+    IReadOnlyList<AiMetadataFilterCondition> Conditions,
+    string Logic = "and");
 
 /// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
 public sealed record AiKnowledgeIndexLease(
@@ -232,7 +316,9 @@ public sealed record AiKnowledgeRetrievalRequest(
     IReadOnlyList<long> KnowledgeIds,
     AiAgentKnowledgeConfig Config,
     int MaxContextChars = 24_000,
-    IReadOnlyList<string>? AlternativeQueries = null);
+    IReadOnlyList<string>? AlternativeQueries = null,
+    AiMetadataFilter? MetadataFilter = null,
+    IReadOnlyList<string>? MetadataKeys = null);
 
 public sealed record AiKnowledgeRetrievalResult(
     IReadOnlyList<AiChatHistoryMessage> ContextMessages,

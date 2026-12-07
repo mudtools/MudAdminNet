@@ -13,6 +13,9 @@ public sealed class AiKnowledgeDocument : AuditableEntity
     /// <summary>增强/抽取注记列宽（不可读页、乱码页、关键词增强失败等）。</summary>
     public const int MaxEnhanceNoteLength = 512;
 
+    /// <summary>文档元数据 JSON 列宽；与 <c>ai_knowledge_document.meta_fields_json</c> 对齐。</summary>
+    public const int MaxMetaFieldsLength = 8_000;
+
     public long Id { get; set; }
     public long KnowledgeId { get; set; }
 
@@ -40,6 +43,17 @@ public sealed class AiKnowledgeDocument : AuditableEntity
 
     /// <summary>抽取/增强注记（成功也可能有）；重新处理时清空。</summary>
     public string? EnhanceNote { get; set; }
+
+    /// <summary>
+    /// 文档级元数据（JSON 对象，键为库级 schema 声明的字段）；<c>null</c> 表示未抽取。
+    /// <para>只用于检索前过滤，不进入分段正文与向量。</para>
+    /// </summary>
+    public string? MetaFieldsJson { get; set; }
+
+    /// <summary>
+    /// 上一次成功索引的 digest（文件内容 + 分块/增强配置）；命中时可复用上一代分段，跳过解析与 LLM 增强。
+    /// </summary>
+    public string? IndexDigest { get; set; }
 
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }
@@ -106,7 +120,7 @@ public sealed class AiKnowledgeDocument : AuditableEntity
     }
 
     public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc,
-        string? enhanceNote = null)
+        string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration
             || publishedTargetId <= 0)
@@ -122,10 +136,12 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         LeaseUntil = null;
         LastError = null;
         EnhanceNote = NormalizeNote(enhanceNote);
+        MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
+        IndexDigest = NormalizeDigest(indexDigest);
     }
 
     public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc,
-        string? enhanceNote = null)
+        string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || targetId <= 0)
         {
@@ -139,6 +155,8 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         LeaseUntil = null;
         LastError = null;
         EnhanceNote = NormalizeNote(enhanceNote);
+        MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
+        IndexDigest = NormalizeDigest(indexDigest);
     }
 
     public void PublishExternalIndex(long targetId, DateTime publishedAtUtc)
@@ -174,6 +192,7 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         LeaseUntil = null;
     }
 
+    /// <summary>重处理：递增代次并清空结果字段，但保留 digest/元数据以便命中复用。</summary>
     public void Reprocess(DateTime nowUtc)
     {
         if (Status == AiKnowledgeDocumentStatus.Processing && LeaseUntil > nowUtc)
@@ -191,6 +210,12 @@ public sealed class AiKnowledgeDocument : AuditableEntity
         ChunkCount = 0;
         IndexedAt = null;
     }
+
+    private static string? NormalizeMetaFields(string? metaFieldsJson)
+        => AiKnowledgeMetadataSchema.NormalizeMetaFields(metaFieldsJson);
+
+    private static string? NormalizeDigest(string? digest)
+        => string.IsNullOrWhiteSpace(digest) ? null : digest.Trim();
 
     private static string? NormalizeNote(string? note)
     {

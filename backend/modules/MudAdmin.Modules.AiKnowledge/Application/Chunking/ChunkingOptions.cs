@@ -9,6 +9,12 @@ public sealed record ChunkingOptions
     /// <summary>字符模式相邻块重叠字符数。</summary>
     public int OverlapChars { get; init; } = 80;
 
+    /// <summary>
+    /// 库级重叠百分比（0–50）；非空时优先于 <see cref="OverlapChars"/>，
+    /// 生效重叠 = min(目标/2, round(目标 × 百分比 / 100))。
+    /// </summary>
+    public int? OverlapPercent { get; init; }
+
     /// <summary>token 模式单块目标上限。</summary>
     public int TargetTokens { get; init; } = 400;
 

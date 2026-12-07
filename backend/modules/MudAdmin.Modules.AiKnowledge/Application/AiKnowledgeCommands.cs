@@ -67,6 +67,10 @@ public sealed class AddAiKnowledgeCommandHandler(
         AiKnowledgeChunkSizing.EnsureValid(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars,
             ragOptions.Value.ChunkTargetChars, ragOptions.Value.ChunkOverlapChars);
         entity.ChangeChunkSizing(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars);
+        entity.ChangeMetadataSchema(command.Body.MetadataSchemaJson);
+        entity.ChangeChunkingPreset(command.Body.ChunkingPreset);
+        entity.ChangeChunkOverlapPercent(command.Body.ChunkOverlapPercent);
+        entity.ChangeAutoQuestions(command.Body.AutoQuestions);
         if (await repository.ExistsByNameAsync(entity.Name, null, cancellationToken))
         {
             throw new ServiceException("知识库名称已存在");
@@ -112,7 +116,14 @@ public sealed class UpdateAiKnowledgeCommandHandler(
         entity.ChangeRerankModel(body.RerankModelKey);
         // 分块数值变化同样让已有分段失效，必须与换模型一样触发整库重建索引。
         var sizingChanged = entity.ChangeChunkSizing(body.ChunkTargetChars, body.ChunkOverlapChars);
-        if (!await repository.UpdateAsync(entity, modelChanged || sizingChanged,
+        // 元数据 schema 变化需要重抽文档元数据，同样以整库重建保证一致性。
+        var schemaChanged = entity.ChangeMetadataSchema(body.MetadataSchemaJson);
+        // 预设/重叠口径/问题开关都会改变分段或增强结果，变更即重建索引。
+        var presetChanged = entity.ChangeChunkingPreset(body.ChunkingPreset);
+        var overlapChanged = entity.ChangeChunkOverlapPercent(body.ChunkOverlapPercent);
+        var questionsChanged = entity.ChangeAutoQuestions(body.AutoQuestions);
+        if (!await repository.UpdateAsync(entity,
+                modelChanged || sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged,
                 timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -337,7 +348,7 @@ public sealed class ClaimAiKnowledgeDocumentCommandHandler(
 
 public sealed record CompleteAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
-    string? EnhanceNote = null)
+    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null)
     : ICommand<bool>, ITransactionalCommand;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
@@ -360,14 +371,15 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
                 chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray(),
-            command.Target, timeProvider.GetUtcNow().UtcDateTime, cancellationToken, command.EnhanceNote);
+            command.Target, timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote,
+            command.MetaFieldsJson, command.IndexDigest, cancellationToken);
         return true;
     }
 }
 
 public sealed record PrepareExternalAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
-    string? EnhanceNote = null)
+    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null)
     : ICommand<long>, ITransactionalCommand;
 
 public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
@@ -385,7 +397,8 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
                 chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
-            timeProvider.GetUtcNow().UtcDateTime, cancellationToken, command.EnhanceNote);
+            timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
+            command.IndexDigest, cancellationToken);
     }
 }
 
