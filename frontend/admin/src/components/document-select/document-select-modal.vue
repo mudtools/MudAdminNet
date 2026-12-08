@@ -3,11 +3,8 @@ import type { DocumentCategory, DocumentItem } from '@/api/document/model';
 
 import { computed, ref, watch } from 'vue';
 
-import {
-  documentBatchKnowledgeImport,
-  documentCategoryTree,
-  documentList,
-} from '@/api/document';
+import { documentCategoryTree, documentList } from '@/api/document';
+import { formatFileSize } from '@mud/foundation/document';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -24,17 +21,43 @@ import {
   TreeSelect,
 } from 'antdv-next';
 
-import { formatSize, pickImportableDocuments } from '../helpers';
+import { pickImportableDocuments } from './helpers';
 
 type StatusFilter = 'All' | DocumentItem['status'];
 
-const props = defineProps<{
-  knowledgeId: string;
-  open: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** 提交前钩子；返回 false 中止提交（如未发布内容二次确认） */
+    beforeSubmit?: (rows: DocumentItem[]) => boolean | Promise<boolean>;
+    /** 打开时的默认状态筛选；`All` 表示不限状态（审计等历史查询场景） */
+    defaultStatus?: StatusFilter;
+    /** 仅 `showImportState` 为 true 时生效：按目标知识库标记「已在库 / 无编辑权限」 */
+    knowledgeId?: string;
+    /** 最多可选数量；0 表示不限制 */
+    maxSelect?: number;
+    mode?: 'multiple' | 'single';
+    okText?: string;
+    open: boolean;
+    /** 是否展示知识库导入状态列，并限制已导入/无编辑权限的文档不可选 */
+    showImportState?: boolean;
+    /** 自定义提交动作；返回 false 时保持弹窗打开（如批量导入失败） */
+    submitHandler?: (
+      rows: DocumentItem[],
+    ) => boolean | Promise<boolean | void> | void;
+    title?: string;
+  }>(),
+  {
+    defaultStatus: 'All',
+    maxSelect: 0,
+    mode: 'multiple',
+    okText: '',
+    showImportState: false,
+    title: '',
+  },
+);
 
 const emit = defineEmits<{
-  changed: [];
+  finish: [rows: DocumentItem[]];
   'update:open': [value: boolean];
 }>();
 
@@ -43,8 +66,6 @@ const { t } = useI18n() as unknown as {
 };
 
 const PAGE_SIZE = 20;
-/** 与后端 `DocumentKnowledgeImportLimits.MaxDocuments` 保持一致 */
-const MAX_DOCUMENTS = 100;
 /** 关键词长度护栏（后端二期补齐，前端先限制） */
 const KEYWORD_MAX = 64;
 
@@ -56,55 +77,85 @@ const total = ref(0);
 const pageNum = ref(1);
 const keyword = ref('');
 const categoryId = ref<string | undefined>();
-const status = ref<StatusFilter>('Published');
+const status = ref<StatusFilter>(props.defaultStatus);
 const categories = ref<DocumentCategory[]>([]);
 const selectedRowKeys = ref<string[]>([]);
 /** 跨页选择只保留 id 与行数据，提交与未发布校验都需要完整行 */
 const selectedMap = new Map<string, DocumentItem>();
 
-const columns = computed(() => [
-  { dataIndex: 'name', key: 'name', title: t('pages.document.list.name') },
-  {
-    dataIndex: 'categoryName',
-    key: 'categoryName',
-    title: t('pages.system.aiKnowledge.documentPickerCategory'),
-    width: 130,
-  },
-  {
-    key: 'status',
-    title: t('pages.system.aiKnowledge.documentPickerStatus'),
-    width: 90,
-  },
-  {
-    key: 'fileSize',
-    title: t('pages.system.aiKnowledge.columnSize'),
-    width: 100,
-  },
-  {
-    dataIndex: 'ownerName',
-    key: 'ownerName',
-    title: t('pages.document.list.owner'),
-    width: 120,
-  },
-  {
-    key: 'importState',
-    title: t('pages.system.aiKnowledge.documentPickerImportState'),
-    width: 130,
-  },
-]);
+const columns = computed(() => {
+  const list = [
+    {
+      dataIndex: 'name',
+      key: 'name',
+      title: t('pages.components.documentSelect.columnName'),
+    },
+    {
+      dataIndex: 'categoryName',
+      key: 'categoryName',
+      title: t('pages.components.documentSelect.category'),
+      width: 130,
+    },
+    {
+      key: 'status',
+      title: t('pages.components.documentSelect.columnStatus'),
+      width: 90,
+    },
+    {
+      key: 'fileSize',
+      title: t('pages.components.documentSelect.columnSize'),
+      width: 100,
+    },
+    {
+      dataIndex: 'ownerName',
+      key: 'ownerName',
+      title: t('pages.components.documentSelect.columnOwner'),
+      width: 120,
+    },
+  ];
+  if (props.showImportState) {
+    list.push({
+      dataIndex: 'importState',
+      key: 'importState',
+      title: t('pages.components.documentSelect.columnImportState'),
+      width: 130,
+    });
+  }
+  return list;
+});
 
 const statusOptions = computed(() => [
   {
-    label: t('pages.system.aiKnowledge.documentPickerStatusAll'),
+    label: t('pages.components.documentSelect.statusAll'),
     value: 'All',
   },
   {
-    label: t('pages.system.aiKnowledge.publishedLabel'),
+    label: t('pages.components.documentSelect.statusPublished'),
     value: 'Published',
   },
-  { label: t('pages.system.aiKnowledge.draftLabel'), value: 'Draft' },
-  { label: t('pages.system.aiKnowledge.archivedLabel'), value: 'Archived' },
+  { label: t('pages.components.documentSelect.statusDraft'), value: 'Draft' },
+  {
+    label: t('pages.components.documentSelect.statusArchived'),
+    value: 'Archived',
+  },
 ]);
+
+function statusLabel(value: string) {
+  switch (value) {
+    case 'Archived': {
+      return t('pages.components.documentSelect.statusArchived');
+    }
+    case 'Draft': {
+      return t('pages.components.documentSelect.statusDraft');
+    }
+    case 'Published': {
+      return t('pages.components.documentSelect.statusPublished');
+    }
+    default: {
+      return value || '-';
+    }
+  }
+}
 
 interface CategoryOption {
   children?: CategoryOption[];
@@ -124,7 +175,13 @@ const categoryTree = computed<CategoryOption[]>(() => {
 });
 
 const pageGroups = computed(() =>
-  pickImportableDocuments(rows.value, props.knowledgeId),
+  props.showImportState && props.knowledgeId
+    ? pickImportableDocuments(rows.value, props.knowledgeId)
+    : {
+        imported: [] as DocumentItem[],
+        noEdit: [] as DocumentItem[],
+        selectable: rows.value,
+      },
 );
 const selectableIds = computed(
   () => new Set(pageGroups.value.selectable.map((row) => String(row.id))),
@@ -137,12 +194,15 @@ const noEditIds = computed(
 );
 
 const limitReached = computed(
-  () => selectedRowKeys.value.length >= MAX_DOCUMENTS,
+  () => props.maxSelect > 0 && selectedRowKeys.value.length >= props.maxSelect,
 );
 
 const rowSelection = computed(() => ({
   getCheckboxProps: (record: DocumentItem) => {
     const key = String(record.id);
+    if (props.mode === 'single') {
+      return { disabled: !selectableIds.value.has(key) };
+    }
     if (!selectableIds.value.has(key)) {
       return { disabled: true };
     }
@@ -153,7 +213,7 @@ const rowSelection = computed(() => ({
     for (const row of selectedRows) {
       selectedMap.set(String(row.id), row);
     }
-    // 取消勾选的行不会出现在 selectedRows 里，按当前页可选集合差集清理
+    // 取消勾选的行不会出现在 selectedRows 里，按已选 key 差集清理
     for (const key of [...selectedMap.keys()]) {
       if (!selectedRowKeys.value.includes(key)) {
         selectedMap.delete(key);
@@ -162,6 +222,7 @@ const rowSelection = computed(() => ({
   },
   preserveSelectedRowKeys: true,
   selectedRowKeys: selectedRowKeys.value,
+  type: props.mode === 'single' ? ('radio' as const) : ('checkbox' as const),
 }));
 
 async function load() {
@@ -183,7 +244,7 @@ async function load() {
     error.value =
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.documentPickerLoadFailed');
+        : t('pages.components.documentSelect.loadFailed');
   } finally {
     loading.value = false;
   }
@@ -211,23 +272,9 @@ function search() {
 function resetFilters() {
   keyword.value = '';
   categoryId.value = undefined;
-  status.value = 'Published';
+  status.value = props.defaultStatus;
   pageNum.value = 1;
   void load();
-}
-
-/** 未发布内容导入前二次确认（D-8）：读者会按本库授权看到其内容 */
-function confirmUnpublished(): Promise<boolean> {
-  return new Promise((resolve) => {
-    Modal.confirm({
-      cancelText: t('pages.common.cancel'),
-      content: t('pages.system.aiKnowledge.documentPickerDraftWarning'),
-      okText: t('pages.common.confirm'),
-      onCancel: () => resolve(false),
-      onOk: () => resolve(true),
-      title: t('pages.common.tip'),
-    });
-  });
 }
 
 function close() {
@@ -235,46 +282,38 @@ function close() {
 }
 
 async function handleSubmit() {
-  const selected = [...selectedMap.values()];
+  if (props.mode === 'single' && selectedRowKeys.value.length === 0) {
+    message.error(t('pages.components.documentSelect.selectRequired'));
+    return;
+  }
+  const selected = selectedRowKeys.value
+    .map((key) => selectedMap.get(key))
+    .filter((row): row is DocumentItem => Boolean(row));
   if (selected.length === 0) {
-    message.error(t('pages.system.aiKnowledge.documentPickerSelectRequired'));
+    message.error(t('pages.components.documentSelect.selectRequired'));
     return;
   }
-  if (
-    selected.some((row) => row.status !== 'Published') &&
-    !(await confirmUnpublished())
-  ) {
+
+  if (props.beforeSubmit && !(await props.beforeSubmit(selected))) {
     return;
   }
+
   submitting.value = true;
   try {
-    const result = await documentBatchKnowledgeImport({
-      documentIds: selected.map((row) => String(row.id)),
-      knowledgeIds: [props.knowledgeId],
-    });
-    const submitted = result.submittedDocumentIds.length;
-    const duplicated = result.duplicatedDocumentIds.length;
-    if (submitted > 0) {
-      message.success(
-        t('pages.system.aiKnowledge.importSubmitted', { count: submitted }),
-      );
+    if (props.submitHandler) {
+      const result = await props.submitHandler(selected);
+      if (result === false) {
+        return;
+      }
     }
-    if (duplicated > 0) {
-      message.info(
-        t('pages.system.aiKnowledge.importDuplicated', { count: duplicated }),
-      );
-    }
-    if (submitted === 0 && duplicated === 0) {
-      message.info(t('pages.system.aiKnowledge.importNothing'));
-    }
-    emit('changed');
+    emit('finish', selected);
     close();
   } catch (caught) {
-    // 服务端中文错误直接透传（停用库、无权限、超上限均由后端裁决）
+    // 服务端中文错误直接透传（停用库、无权限、超上限等均由后端裁决）
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.importFailed'),
+        : t('pages.components.documentSelect.submitFailed'),
     );
   } finally {
     submitting.value = false;
@@ -289,7 +328,7 @@ watch(
     pageNum.value = 1;
     keyword.value = '';
     categoryId.value = undefined;
-    status.value = 'Published';
+    status.value = props.defaultStatus;
     if (!open) {
       rows.value = [];
       total.value = 0;
@@ -307,9 +346,9 @@ watch(
     :cancel-text="$t('pages.common.cancel')"
     :confirm-loading="submitting"
     :ok-button-props="{ disabled: selectedRowKeys.length === 0 }"
-    :ok-text="$t('pages.system.aiKnowledge.importFromDocumentCenter')"
+    :ok-text="okText || $t('pages.common.confirm')"
     :open="open"
-    :title="$t('pages.system.aiKnowledge.documentPickerTitle')"
+    :title="title || $t('pages.components.documentSelect.defaultTitle')"
     :width="960"
     @cancel="close"
     @ok="handleSubmit"
@@ -320,14 +359,14 @@ watch(
         allow-clear
         class="w-56"
         :maxlength="KEYWORD_MAX"
-        :placeholder="$t('pages.system.aiKnowledge.documentPickerKeyword')"
+        :placeholder="$t('pages.components.documentSelect.keywordPlaceholder')"
         @press-enter="search"
       />
       <TreeSelect
         v-model:value="categoryId"
         allow-clear
         class="w-48"
-        :placeholder="$t('pages.system.aiKnowledge.documentPickerCategory')"
+        :placeholder="$t('pages.components.documentSelect.category')"
         :tree-data="categoryTree"
       />
       <Select v-model:value="status" class="w-36" :options="statusOptions" />
@@ -342,15 +381,15 @@ watch(
     <div class="text-muted-foreground mb-2 flex flex-wrap gap-x-4 text-xs">
       <span>
         {{
-          $t('pages.system.aiKnowledge.documentPickerSelected', {
+          $t('pages.components.documentSelect.selectedCount', {
             count: selectedRowKeys.length,
           })
         }}
       </span>
-      <span>
+      <span v-if="maxSelect > 0">
         {{
-          $t('pages.system.aiKnowledge.documentPickerLimit', {
-            max: MAX_DOCUMENTS,
+          $t('pages.components.documentSelect.limit', {
+            max: maxSelect,
           })
         }}
       </span>
@@ -367,7 +406,7 @@ watch(
           showSizeChanger: false,
           showQuickJumper: true,
           showTotal: (value: number) =>
-            t('pages.system.aiKnowledge.documentTotal', { count: value }),
+            t('pages.components.documentSelect.total', { count: value }),
           total,
         }"
         :row-selection="rowSelection"
@@ -386,34 +425,26 @@ watch(
             <div class="text-muted-foreground text-xs">{{ record.code }}</div>
           </template>
           <template v-else-if="column.key === 'status'">
-            <Tag>
-              {{
-                record.status === 'Published'
-                  ? $t('pages.system.aiKnowledge.publishedLabel')
-                  : record.status === 'Draft'
-                    ? $t('pages.system.aiKnowledge.draftLabel')
-                    : $t('pages.system.aiKnowledge.archivedLabel')
-              }}
-            </Tag>
+            <Tag>{{ statusLabel(record.status) }}</Tag>
           </template>
           <template v-else-if="column.key === 'fileSize'">
-            {{ formatSize(Number(record.fileSize)) }}
+            {{ formatFileSize(record.fileSize) }}
           </template>
           <template v-else-if="column.key === 'importState'">
             <Tooltip
               v-if="importedIds.has(String(record.id))"
-              :title="$t('pages.system.aiKnowledge.documentPickerAlreadyIn')"
+              :title="$t('pages.components.documentSelect.alreadyIn')"
             >
               <Tag color="default">
-                {{ $t('pages.system.aiKnowledge.documentPickerAlreadyIn') }}
+                {{ $t('pages.components.documentSelect.alreadyIn') }}
               </Tag>
             </Tooltip>
             <Tooltip
               v-else-if="noEditIds.has(String(record.id))"
-              :title="$t('pages.system.aiKnowledge.documentPickerNoEdit')"
+              :title="$t('pages.components.documentSelect.noEdit')"
             >
               <Tag color="orange">
-                {{ $t('pages.system.aiKnowledge.documentPickerNoEdit') }}
+                {{ $t('pages.components.documentSelect.noEdit') }}
               </Tag>
             </Tooltip>
             <span v-else class="text-muted-foreground text-xs">—</span>
@@ -422,12 +453,12 @@ watch(
       </Table>
       <Empty
         v-else
-        :description="$t('pages.system.aiKnowledge.documentPickerEmpty')"
+        :description="$t('pages.components.documentSelect.empty')"
       />
     </Spin>
 
     <div class="text-muted-foreground mt-3 text-xs">
-      {{ $t('pages.system.aiKnowledge.documentPickerHint') }}
+      {{ $t('pages.components.documentSelect.hint') }}
     </div>
   </Modal>
 </template>

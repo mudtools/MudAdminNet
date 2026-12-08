@@ -21,10 +21,10 @@ import {
   FormTextArea as Textarea,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
+import userSelectModal from '@/components/user-select/user-select-modal.vue';
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { userSelectModal } from '@/views/workflow/components';
 import { toIsoString } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { DateRangePicker, Form, FormItem, RadioGroup } from 'antdv-next';

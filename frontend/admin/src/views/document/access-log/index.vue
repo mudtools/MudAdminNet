@@ -85,11 +85,14 @@ function toQuery(
   return {
     action: values.action || undefined,
     beginTime,
-    documentId: String(values.documentId ?? '').trim() || undefined,
+    documentId:
+      String(values.documentId || values.documentIdExact || '').trim() ||
+      undefined,
     endTime,
     pageNum,
     pageSize,
-    userId: String(values.userId ?? '').trim() || undefined,
+    userId:
+      String(values.userId || values.userIdExact || '').trim() || undefined,
   };
 }
 

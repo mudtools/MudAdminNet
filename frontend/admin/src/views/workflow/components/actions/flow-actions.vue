@@ -23,6 +23,7 @@ import {
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
+import userSelectModal from '@/components/user-select/user-select-modal.vue';
 import { getPopupContainer } from '@/utils';
 import {
   ArrowLeftOutlined,
@@ -42,7 +43,6 @@ import { Dropdown, Space } from 'antdv-next';
 
 import { approvalModal, approvalRejectionModal, flowInterfereModal } from '..';
 import { approveWithReasonModal } from '../helper';
-import userSelectModal from '../user-select-modal.vue';
 
 interface Props {
   /**

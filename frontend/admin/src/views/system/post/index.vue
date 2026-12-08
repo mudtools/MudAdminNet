@@ -13,6 +13,7 @@ import {
   postRemove,
 } from '@/api/system/post';
 import { ExportButton, Page, useVbenModal } from '@/components';
+import { DeptTree } from '@/components/dept-tree';
 import { SearchForm } from '@/components/table';
 import {
   resolveQueryFormValues,
@@ -20,7 +21,6 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
-import DeptTree from '@/views/system/user/dept-tree.vue';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
 import { Popconfirm, Space, Spin } from 'antdv-next';

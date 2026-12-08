@@ -11,11 +11,11 @@ import {
   terminationTask,
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
+import userSelectModal from '@/components/user-select/user-select-modal.vue';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 
-import { userSelectModal } from '.';
 import FlowJumpModal from './flow-jump-modal.vue';
 
 const emit = defineEmits<{ complete: [] }>();
