@@ -17,6 +17,8 @@ public sealed class WorkflowDemoSeedTests
 {
     private static readonly long[] DemoDefinitionIds = [900001L, 900002L, 900003L];
 
+    private static readonly string[] DemoFormCodes = ["demo_expense_claim", "demo_purchase_apply"];
+
     [Fact]
     public async Task 演示流程_三条都应发布且在发起范围开放()
     {
@@ -94,7 +96,7 @@ public sealed class WorkflowDemoSeedTests
         {
             Assert.Equal(FlowForm.TypeInternal, form.FormType);
             Assert.Equal(WorkflowPublishStatus.Published, form.IsPublish);
-            Assert.Contains(form.FormCode, new[] { "demo_expense_claim", "demo_purchase_apply" });
+            Assert.Contains(form.FormCode, DemoFormCodes);
 
             var version = versions.Single(item => item.Id == form.CurrentVersionId);
             Assert.Equal(form.Id, version.FormId);

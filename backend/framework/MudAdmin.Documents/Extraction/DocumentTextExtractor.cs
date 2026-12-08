@@ -982,7 +982,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
     /// 三级：把待渲染页栅格化后交 OCR，识别结果按页回填；返回产出文本的页码。
     /// 单页渲染/识别失败只影响该页（留在 <paramref name="sections"/> 里保持空文本即视为不可读）。
     /// </summary>
-    private async Task<IReadOnlyList<int>> FillByRenderedPagesAsync(byte[] bytes, IReadOnlyList<int> pageNumbers,
+    private async Task<IReadOnlyList<int>> FillByRenderedPagesAsync(byte[] bytes, List<int> pageNumbers,
         List<DocumentSection> sections, OcrBudget budget, DocumentExtractionLimits limits, CancellationToken ct)
     {
         if (pageNumbers.Count == 0 || !ocrEngine.IsAvailable)

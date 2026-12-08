@@ -357,7 +357,7 @@ watch(
       <Input
         v-model:value="keyword"
         allow-clear
-        class="w-56"
+        class="min-w-0 flex-1"
         :maxlength="KEYWORD_MAX"
         :placeholder="$t('pages.components.documentSelect.keywordPlaceholder')"
         @press-enter="search"

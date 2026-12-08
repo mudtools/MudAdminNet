@@ -16,21 +16,21 @@ internal static class SystemBillRuleSynchronizer
         (SystemBillRuleCodes.Document, "文档编号", "系统内置：文档中心文档编码",
         [
             new BillCodeSegment { Kind = BillCodeSegmentKind.Literal, Value = "DOC-" },
-            new BillCodeSegment { Kind = BillCodeSegmentKind.Date, Format = "yyyy" },
+            new BillCodeSegment { Kind = BillCodeSegmentKind.Date, Format = "yyyyMMdd" },
             new BillCodeSegment { Kind = BillCodeSegmentKind.Literal, Value = "-" },
             new BillCodeSegment { Kind = BillCodeSegmentKind.Serial, Width = 6, Start = 1, Step = 1, Reset = "yearly" }
         ]),
         (SystemBillRuleCodes.AiKnowledge, "知识库编号", "系统内置：AI 知识库编码",
         [
             new BillCodeSegment { Kind = BillCodeSegmentKind.Literal, Value = "KB-" },
-            new BillCodeSegment { Kind = BillCodeSegmentKind.Date, Format = "yyyy" },
+            new BillCodeSegment { Kind = BillCodeSegmentKind.Date, Format = "yyyyMM" },
             new BillCodeSegment { Kind = BillCodeSegmentKind.Literal, Value = "-" },
             new BillCodeSegment { Kind = BillCodeSegmentKind.Serial, Width = 4, Start = 1, Step = 1, Reset = "yearly" }
         ]),
         (SystemBillRuleCodes.AiKnowledgeDocument, "知识库文档编号", "系统内置：AI 知识库文档编码",
         [
             new BillCodeSegment { Kind = BillCodeSegmentKind.Literal, Value = "KBDOC-" },
-            new BillCodeSegment { Kind = BillCodeSegmentKind.Date, Format = "yyyy" },
+            new BillCodeSegment { Kind = BillCodeSegmentKind.Date, Format = "yyyyMMdd" },
             new BillCodeSegment { Kind = BillCodeSegmentKind.Literal, Value = "-" },
             new BillCodeSegment { Kind = BillCodeSegmentKind.Serial, Width = 6, Start = 1, Step = 1, Reset = "yearly" }
         ])

@@ -26,7 +26,7 @@ public static class SysBusinessAppEntryResolver
     public static IReadOnlyList<SysBusinessAppMenuEntry> Resolve(IEnumerable<SysMenu> menus, long ownerAppId)
         => ResolveCore(menus, ownerAppId);
 
-    private static IReadOnlyList<SysBusinessAppMenuEntry> ResolveCore(IEnumerable<SysMenu> menus, long? ownerAppId)
+    private static List<SysBusinessAppMenuEntry> ResolveCore(IEnumerable<SysMenu> menus, long? ownerAppId)
     {
         var normal = menus
             .Where(menu => menu.Status == SystemConstants.Normal && menu.Domain == SysMenuDomains.Biz)

@@ -119,7 +119,7 @@ public sealed partial class AiQuestionRecommender(
     }
 
     /// <summary>解析 JSON 数组；容忍 Markdown 代码块与行内编号，去空、去重、限长。</summary>
-    private static IReadOnlyList<string> Parse(string? text, AiRecommendationOptions settings)
+    private static List<string> Parse(string? text, AiRecommendationOptions settings)
     {
         if (string.IsNullOrWhiteSpace(text))
         {

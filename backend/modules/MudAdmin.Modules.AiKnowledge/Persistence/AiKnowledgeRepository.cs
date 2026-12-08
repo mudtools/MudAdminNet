@@ -266,7 +266,7 @@ public sealed partial class AiKnowledgeRepository(
             query = query.Where(a => documentFilter.Contains(a.Id));
         }
         return await query.ToListAsync(
-            a => new AiKnowledgeDocumentMetaRow(a.Id, a.KnowledgeId, a.MetaFieldsJson!), ct);
+            a => new AiKnowledgeDocumentMetaRow(a.Id, a.KnowledgeId, a.MetaFieldsJson), ct);
     }
 
     /// <inheritdoc />

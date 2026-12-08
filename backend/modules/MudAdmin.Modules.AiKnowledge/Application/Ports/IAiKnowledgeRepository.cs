@@ -135,11 +135,11 @@ public sealed record AiKnowledgeKeywordChunk(
     string? Keywords = null,
     string? Questions = null);
 
-/// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象。</summary>
+/// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象，缺失时为 null。</summary>
 public sealed record AiKnowledgeDocumentMetaRow(
     long DocumentId,
     long KnowledgeId,
-    string MetaFieldsJson);
+    string? MetaFieldsJson);
 
 /// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
 public sealed record AiKnowledgeReusableChunk(

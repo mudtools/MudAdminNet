@@ -182,7 +182,7 @@ public sealed class AiAttachmentContentLoader(
             : $"第 {FormatPages(remaining)} 页未能识别文字，内容可能不完整";
     }
 
-    private static string FormatPages(IReadOnlyList<int> pages)
+    private static string FormatPages(List<int> pages)
         => pages.Count <= 10
             ? string.Join('、', pages)
             : string.Join('、', pages.Take(10)) + " 等";
