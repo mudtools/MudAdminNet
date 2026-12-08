@@ -1433,6 +1433,8 @@ public class AiTests
         var agent = Agent() with { Config = Agent().Config with { Basic = basic } };
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.ListPublishedAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns([agent]);
+        reader.ListPendingDraftAgentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<long> { agent.AgentId });
         var provider = new AiRuntimeInfoProvider(
             new StubModelRegistry(Model()),
             reader,
@@ -1450,6 +1452,7 @@ public class AiTests
         Assert.Equal(["/help"], option.Basic.Commands);
         Assert.Equal("/assets/chat-bg.png", option.Basic.BackgroundImg);
         Assert.Equal(agent.AgentId, info.DefaultAgentId);
+        Assert.True(option.HasUnpublishedDraft);
     }
 
     [Fact]

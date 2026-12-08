@@ -125,16 +125,23 @@ public sealed partial class FreeSqlUnitOfWork(
         }
         catch (Exception rollbackEx)
         {
-            Log.LogError1(logger, rollbackEx);
+            Log.LogRollbackFailed(logger, rollbackEx);
         }
     }
 
     public Task RollbackAsync(CancellationToken ct = default)
     {
         _depth = 0;
-        RollbackCore();
-        RestoreAmbient();
-        registry.Discard();
+        try
+        {
+            RollbackCore();
+        }
+        finally
+        {
+            // 即使回滚失败也必须卸载环境、丢弃事件，避免 AsyncLocal 污染后续操作。
+            RestoreAmbient();
+            registry.Discard();
+        }
         return Task.CompletedTask;
     }
 
@@ -173,17 +180,30 @@ public sealed partial class FreeSqlUnitOfWork(
         {
             uow.Rollback();
         }
+        catch (Exception ex)
+        {
+            // 回滚失败最常见于连接已 Broken（服务端断开/命令超时）。
+            // 此时无法补救，且回滚异常会覆盖调用方真正的业务异常，因此只记日志不抛出。
+            Log.LogRollbackFailed(logger, ex);
+        }
         finally
         {
-            uow.Dispose();
+            try
+            {
+                uow.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Log.LogRollbackFailed(logger, ex);
+            }
         }
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Error, Message = "根事务提交失败后的回滚出错")]
-        public static partial void LogError1(ILogger logger, Exception exception);
-
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "事务回滚失败（连接可能已断开），已记录并忽略回滚异常以保留原始错误")]
+        public static partial void LogRollbackFailed(ILogger logger, Exception exception);
     }
 }

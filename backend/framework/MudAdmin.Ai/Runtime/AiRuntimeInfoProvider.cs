@@ -76,6 +76,12 @@ public sealed partial class AiRuntimeInfoProvider(
             maxMessages = Math.Min(maxMessages, defaultModel.MaxContextMessages);
         }
 
+        // 仅用于管理端卡片墙的「有未发布改动」提示：草稿内容与已发布快照语义不一致才打标
+        var pendingDraftAgentIds = agents.Count == 0
+            ? new HashSet<long>()
+            : await agentReader.ListPendingDraftAgentIdsAsync(
+                agents.Select(agent => agent.AgentId).ToArray(), ct);
+
         return new AiRuntimeInfo(
             settings.Enabled && models.Count > 0,
             defaultModelKey,
@@ -99,7 +105,11 @@ public sealed partial class AiRuntimeInfoProvider(
                 agent.Config.Basic ?? new AiAgentBasicConfig(),
                 string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal),
                 agent.Config.Governance?.AllowModelOverride ?? true,
-                agent.Icon)).ToList(),
+                agent.Icon,
+                agent.KnowledgeIds.Count,
+                agent.Config.Skills?.ToolNames?.Count ?? 0,
+                agent.McpServerIds?.Count ?? 0,
+                pendingDraftAgentIds.Contains(agent.AgentId))).ToList(),
             defaultAgent?.AgentId,
             MemoryEnabled: settings.Memory.Enabled,
             ReasoningEnabled: settings.Reasoning.Enabled,

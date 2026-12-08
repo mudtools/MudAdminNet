@@ -22,7 +22,10 @@ public interface IUnitOfWork
     /// <summary>提交事务；成功后派发已登记聚合的领域事件（失败仅记录日志，不回滚已提交数据）</summary>
     Task CommitAsync(CancellationToken ct = default);
 
-    /// <summary>回滚事务并丢弃未提交的领域事件</summary>
+    /// <summary>
+    /// 回滚事务并丢弃未提交的领域事件。回滚是尽力而为：实现不得因连接已断开等回滚失败
+    /// 向调用方抛出异常（否则会覆盖触发回滚的原始业务异常）。
+    /// </summary>
     Task RollbackAsync(CancellationToken ct = default);
 
     /// <summary>登记聚合（仓储在保存成功后调用），其领域事件将在提交后派发</summary>

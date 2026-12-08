@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -138,4 +139,65 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
             ? [with(StringComparer.Ordinal), SysAiAgent.AdminDomain]
             : visibleDomains.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToHashSet(StringComparer.Ordinal);
+
+    public async Task<IReadOnlySet<long>> ListPendingDraftAgentIdsAsync(
+        IReadOnlyCollection<long> agentIds, CancellationToken ct = default)
+    {
+        if (agentIds.Count == 0)
+        {
+            return new HashSet<long>();
+        }
+        var ids = agentIds.Distinct().ToArray();
+        var versions = await fsql.Select<SysAiAgentVersion>()
+            .Where(v => ids.Contains(v.AgentId)
+                && (v.Status == SysAiAgentVersion.Published || v.Status == SysAiAgentVersion.Draft))
+            .ToListAsync(ct);
+        var versionIds = versions.Select(v => v.Id).ToArray();
+        var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, ct);
+        var mcpRefs = await mcpStore.GetServerIdsByVersionsAsync(versionIds, ct);
+        var pending = new HashSet<long>();
+        foreach (var group in versions.GroupBy(v => v.AgentId))
+        {
+            var published = group.FirstOrDefault(v => v.Status == SysAiAgentVersion.Published);
+            var draft = group.Where(v => v.Status == SysAiAgentVersion.Draft)
+                .OrderByDescending(v => v.VersionNo)
+                .FirstOrDefault();
+            if (published is null || draft is null)
+            {
+                continue;
+            }
+            if (HasPendingChange(draft, published, refs, mcpRefs))
+            {
+                pending.Add(group.Key);
+            }
+        }
+        return pending;
+    }
+
+    /// <summary>
+    /// 草稿与已发布快照是否语义不同：用版本对比同一口径（正文、参数、技能、知识库、MCP 任一变化都算）。
+    /// 草稿 JSON 与快照 JSON 结构不同（后者已冻结正文），因此不能直接比哈希。
+    /// </summary>
+    private static bool HasPendingChange(SysAiAgentVersion draft, SysAiAgentVersion published,
+        IReadOnlyDictionary<long, IReadOnlyList<long>> refs,
+        IReadOnlyDictionary<long, IReadOnlyList<long>> mcpRefs)
+    {
+        static IReadOnlyList<long> Ids(IReadOnlyDictionary<long, IReadOnlyList<long>> source, long versionId)
+            => source.TryGetValue(versionId, out var list) ? list : [];
+
+        static IReadOnlyList<string> ServerIds(IReadOnlyDictionary<long, IReadOnlyList<long>> source, long versionId)
+            => [.. Ids(source, versionId).Select(id => id.ToString(CultureInfo.InvariantCulture))];
+
+        try
+        {
+            return AiAgentConfigComparer.CompareVersions(published.ConfigJson, draft.ConfigJson,
+                Ids(refs, published.Id), Ids(refs, draft.Id),
+                ServerIds(mcpRefs, published.Id), ServerIds(mcpRefs, draft.Id)).Count > 0;
+        }
+        catch (Exception ex) when (ex is ServiceException or JsonException)
+        {
+            // 草稿损坏按"有未发布改动"暴露给管理员处理，不阻断已发布快照读取
+            return true;
+        }
+    }
 }

@@ -4,6 +4,7 @@ import type {
   AiKnowledgeWorkspace,
 } from '@/api/ai/knowledge/model';
 import type { ID, PageQuery } from '@/api/common';
+import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
 import { computed, h, ref, useTemplateRef, watch } from 'vue';
@@ -31,6 +32,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EyeOutlined,
+  MoreOutlined,
   PlusOutlined,
   RedoOutlined,
   SyncOutlined,
@@ -42,9 +44,9 @@ import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
+  Dropdown,
   message,
   Modal,
-  Popconfirm,
   Space,
   Tag,
   Tooltip,
@@ -167,56 +169,77 @@ function stageParams(stage?: string): Partial<PageQuery> & {
   }
 }
 
+/**
+ * 列宽按「文件列吃剩余空间、其余列只占内容宽度」分配：
+ * 各列宽度合计约 1070px，窄屏下浏览器不会按比例压缩所有列（旧配置合计 ~1450px，
+ * 会被等比压缩到文件列只剩一百多像素、「重试」表头被右侧固定列盖住）。
+ * 新增「文档编号」列后仍要守住这个预算：重试次数并入处理阶段单元格，索引时间改为两行。
+ */
 const columns: VxeGridProps['columns'] = [
-  { type: 'checkbox', width: 44, fixed: 'left' },
-  { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
+  { type: 'checkbox', width: 40, fixed: 'left', resizable: false },
+  {
+    type: 'seq',
+    title: 'pages.common.serial',
+    width: 44,
+    align: 'center',
+    resizable: false,
+  },
+  {
+    title: 'pages.system.aiKnowledge.columnDocumentCode',
+    field: 'code',
+    // 文档编号 21 位定长，按等宽字体 12px 完整展示（约 151px + 单元格内边距）
+    width: 176,
+    align: 'left',
+    slots: { default: 'code' },
+  },
   {
     title: 'pages.system.aiKnowledge.columnFile',
     field: 'fileName',
-    minWidth: 260,
+    // 唯一弹性列：文件名是主信息，宽度不足时优先保证这里
+    minWidth: 200,
+    align: 'left',
     slots: { default: 'fileName' },
   },
   {
     title: 'pages.system.aiKnowledge.columnSource',
     field: 'sourceDocumentId',
-    width: 110,
+    width: 84,
     slots: { default: 'source' },
   },
   {
     title: 'pages.system.aiKnowledge.columnStage',
     field: 'status',
-    width: 140,
+    width: 108,
     slots: { default: 'stage' },
   },
   {
     title: 'pages.system.aiKnowledge.columnChunk',
     field: 'chunkCount',
-    width: 90,
+    width: 64,
+    align: 'right',
+    headerAlign: 'center',
   },
   {
     title: 'pages.system.aiKnowledge.columnSize',
     field: 'fileSize',
-    width: 100,
+    width: 68,
+    align: 'right',
+    headerAlign: 'center',
     slots: { default: 'fileSize' },
   },
   {
     title: 'pages.system.aiKnowledge.columnIndexedAt',
     field: 'indexedAt',
-    width: 170,
+    // 日期与时间分两行，单列只需 104px（整行时间戳需要 150px 以上）
+    width: 104,
     slots: { default: 'indexedAt' },
-  },
-  {
-    title: 'pages.system.aiKnowledge.columnRetry',
-    field: 'attempts',
-    width: 80,
-    slots: { default: 'attempts' },
   },
   {
     title: 'pages.common.action',
     field: 'action',
     fixed: 'right',
-    // 五个操作都带图标，留出足够宽度避免换行挤压
-    width: 400,
+    // 常驻只有「查看分段」+「更多」，次级操作收进下拉，避免固定列长期占据 400px 空白
+    width: 176,
     resizable: false,
     slots: { default: 'action' },
   },
@@ -523,6 +546,76 @@ async function handleRemove(document: AiKnowledgeDocument) {
   }
 }
 
+/**
+ * 行内次级操作收进「更多」下拉：常驻列只保留「查看分段」，
+ * 否则五个文字按钮需要近 400px，会把文件列挤到只剩一百多像素。
+ */
+function rowActionItems(
+  document: AiKnowledgeDocument,
+): NonNullable<MenuProps['items']> {
+  const items: NonNullable<MenuProps['items']> = [];
+  if (canRead.value && canDownloadOriginal(document)) {
+    items.push({
+      icon: h(DownloadOutlined),
+      key: 'download',
+      label: t('pages.common.download'),
+    });
+  }
+  if (
+    canReprocess.value &&
+    (document.status === 'Ready' || document.status === 'Failed')
+  ) {
+    items.push({
+      icon: h(SyncOutlined),
+      key: 'reprocess',
+      label: t('pages.system.aiKnowledge.reprocessAction'),
+    });
+    items.push({
+      icon: h(ThunderboltOutlined),
+      key: 'enhancedReprocess',
+      label: t('pages.system.aiKnowledge.enhancedReprocessAction'),
+    });
+  }
+  if (canRemoveDocument.value) {
+    items.push({
+      danger: true,
+      icon: h(DeleteOutlined),
+      key: 'remove',
+      label: t('pages.common.delete'),
+    });
+  }
+  return items;
+}
+
+/** 下拉动作分发：重新索引/删除仍需二次确认，避免误触重置全部分段 */
+function handleRowAction(key: string, document: AiKnowledgeDocument) {
+  if (key === 'download') {
+    void handleDownload(document);
+    return;
+  }
+  if (key === 'reprocess') {
+    Modal.confirm({
+      title: t('pages.system.aiKnowledge.reprocessConfirm'),
+      onOk: () => handleReprocess(document),
+    });
+    return;
+  }
+  if (key === 'enhancedReprocess') {
+    Modal.confirm({
+      title: t('pages.system.aiKnowledge.enhancedReprocessConfirm'),
+      onOk: () => handleReprocess(document, true),
+    });
+    return;
+  }
+  if (key === 'remove') {
+    Modal.confirm({
+      okType: 'danger',
+      title: t('pages.system.aiKnowledge.removeDocConfirm'),
+      onOk: () => handleRemove(document),
+    });
+  }
+}
+
 // —— 批量操作 ——
 
 const selectedRows = ref<AiKnowledgeDocument[]>([]);
@@ -637,6 +730,39 @@ function stageLabel(document: AiKnowledgeDocument) {
 
 function formatTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
+}
+
+/** 索引时间拆成「日期 / 时刻」两行，窄列也能完整展示 */
+function dateTimeParts(value?: null | string) {
+  const [date, time] = formatTime(value).split(' ');
+  return { date, time: time ?? '' };
+}
+
+/** 文档错误文案：解析失败与向量同步失败共用一个展示位 */
+function documentError(document: AiKnowledgeDocument) {
+  return document.lastError || document.vectorSyncError || '';
+}
+
+/**
+ * 文件名悬停补充信息。
+ * 表格开启 `showOverflow` 后行高固定，文件列只能容纳「文件名 + 一行副信息」，
+ * 增强说明与元数据这类长文本统一收进悬停提示，避免第三行被行底裁掉。
+ */
+function fileNameTip(document: AiKnowledgeDocument) {
+  return [
+    document.fileName,
+    `${document.code} · ${t('pages.system.aiKnowledge.generationLabel', {
+      generation: document.indexGeneration,
+    })}`,
+    document.enhanceNote,
+    document.metaFieldsJson
+      ? t('pages.system.aiKnowledge.metaFieldsLabel', {
+          fields: document.metaFieldsJson,
+        })
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 </script>
 
@@ -794,24 +920,28 @@ function formatTime(value?: null | string) {
           </div>
         </template>
         <template #fileName="{ row }">
-          <div class="min-w-0">
-            <div class="truncate font-medium" :title="row.fileName">
+          <!--
+            行高由表格 `showOverflow` 固定，单元格只能占两行：
+            第一行文件名，第二行「失败原因 / 代次 + OCR 标记」。
+            文档编号已单独成列；增强说明、元数据等长文本收进悬停提示，避免第三行被行底裁掉。
+          -->
+          <div class="flex min-w-0 flex-col gap-0.5 leading-tight">
+            <div class="truncate font-medium" :title="fileNameTip(row)">
               {{ row.fileName }}
             </div>
-            <div class="text-muted-foreground text-xs">
-              {{
-                $t('pages.system.aiKnowledge.generationLabel', {
-                  generation: row.indexGeneration,
-                })
-              }}
-            </div>
-            <div class="text-muted-foreground truncate font-mono text-xs">
-              {{ row.code }}
-            </div>
-            <div
-              v-if="row.ocrApplied || row.unreadablePages"
-              class="flex flex-wrap items-center gap-1"
-            >
+            <div class="flex min-w-0 items-center gap-1.5 text-xs">
+              <Tooltip v-if="documentError(row)" :title="documentError(row)">
+                <span class="min-w-0 truncate text-red-500">
+                  {{ documentError(row) }}
+                </span>
+              </Tooltip>
+              <span v-else class="text-muted-foreground min-w-0 truncate">
+                {{
+                  $t('pages.system.aiKnowledge.generationLabel', {
+                    generation: row.indexGeneration,
+                  })
+                }}
+              </span>
               <Tooltip
                 v-if="row.ocrApplied && row.ocrPages"
                 :title="
@@ -820,13 +950,13 @@ function formatTime(value?: null | string) {
                   })
                 "
               >
-                <Tag color="purple">
+                <span class="shrink-0 text-[11px] text-purple-600">
                   {{
                     $t('pages.system.aiKnowledge.ocrBadge', {
                       count: pageListText(row.ocrPages).split('、').length,
                     })
                   }}
-                </Tag>
+                </span>
               </Tooltip>
               <Tooltip
                 v-if="row.unreadablePages"
@@ -836,42 +966,35 @@ function formatTime(value?: null | string) {
                   })
                 "
               >
-                <Tag color="orange">
+                <span class="shrink-0 text-[11px] text-orange-500">
                   {{
                     $t('pages.system.aiKnowledge.ocrUnreadableBadge', {
                       count: pageListText(row.unreadablePages).split('、')
                         .length,
                     })
                   }}
-                </Tag>
+                </span>
               </Tooltip>
             </div>
-            <Tooltip
-              v-if="row.lastError || row.vectorSyncError"
-              :title="row.lastError || row.vectorSyncError"
-            >
-              <div class="truncate text-xs text-red-500">
-                {{ row.lastError || row.vectorSyncError }}
-              </div>
-            </Tooltip>
-            <Tooltip v-if="row.enhanceNote" :title="row.enhanceNote">
-              <div class="truncate text-xs text-amber-500">
-                {{ row.enhanceNote }}
-              </div>
-            </Tooltip>
-            <Tooltip v-if="row.metaFieldsJson" :title="row.metaFieldsJson">
-              <div class="text-muted-foreground truncate text-xs">
-                {{
-                  $t('pages.system.aiKnowledge.metaFieldsLabel', {
-                    fields: row.metaFieldsJson,
-                  })
-                }}
-              </div>
-            </Tooltip>
           </div>
         </template>
         <template #stage="{ row }">
-          <Tag :color="stageOf(row).color">{{ stageLabel(row) }}</Tag>
+          <span class="inline-flex items-center gap-1">
+            <Tag :color="stageOf(row).color">{{ stageLabel(row) }}</Tag>
+            <!-- 重试次数只在非 0 时出现，避免单独占一列（表格宽度预算紧张） -->
+            <Tooltip
+              v-if="row.attempts > 0"
+              :title="
+                $t('pages.system.aiKnowledge.stageAttemptsTip', {
+                  count: row.attempts,
+                })
+              "
+            >
+              <span class="text-muted-foreground text-[11px]">
+                ×{{ row.attempts }}
+              </span>
+            </Tooltip>
+          </span>
         </template>
         <template #source="{ row }">
           <Tooltip
@@ -888,15 +1011,23 @@ function formatTime(value?: null | string) {
           </Tooltip>
           <Tag v-else>{{ $t('pages.system.aiKnowledge.sourceDirect') }}</Tag>
         </template>
+        <template #code="{ row }">
+          <div class="truncate font-mono text-xs" :title="row.code">
+            {{ row.code }}
+          </div>
+        </template>
         <template #fileSize="{ row }">{{ formatSize(row.fileSize) }}</template>
-        <template #indexedAt="{ row }">{{
-          formatTime(row.indexedAt)
-        }}</template>
-        <template #attempts="{ row }">
-          {{ row.attempts > 0 ? row.attempts : '-' }}
+        <template #indexedAt="{ row }">
+          <div v-if="row.indexedAt" class="flex flex-col leading-tight">
+            <span>{{ dateTimeParts(row.indexedAt).date }}</span>
+            <span class="text-muted-foreground text-[11px]">
+              {{ dateTimeParts(row.indexedAt).time }}
+            </span>
+          </div>
+          <span v-else class="text-muted-foreground">-</span>
         </template>
         <template #action="{ row }">
-          <Space size="small">
+          <Space :size="2">
             <Button
               v-if="canRead && row.status === 'Ready'"
               :icon="h(EyeOutlined)"
@@ -906,48 +1037,19 @@ function formatTime(value?: null | string) {
             >
               {{ $t('pages.system.aiKnowledge.viewChunks') }}
             </Button>
-            <Button
-              v-if="canRead && canDownloadOriginal(row)"
-              :icon="h(DownloadOutlined)"
-              size="small"
-              type="link"
-              @click="handleDownload(row)"
+            <Dropdown
+              v-if="rowActionItems(row).length > 0"
+              :menu="{
+                items: rowActionItems(row),
+                onClick: (info: { key: number | string }) =>
+                  handleRowAction(String(info.key), row),
+              }"
+              :trigger="['click']"
             >
-              {{ $t('pages.common.download') }}
-            </Button>
-            <Popconfirm
-              v-if="
-                canReprocess &&
-                (row.status === 'Ready' || row.status === 'Failed')
-              "
-              :title="$t('pages.system.aiKnowledge.reprocessConfirm')"
-              @confirm="handleReprocess(row)"
-            >
-              <Button :icon="h(SyncOutlined)" size="small" type="link">
-                {{ $t('pages.system.aiKnowledge.reprocessAction') }}
+              <Button :icon="h(MoreOutlined)" size="small" type="link">
+                {{ $t('pages.common.more') }}
               </Button>
-            </Popconfirm>
-            <Popconfirm
-              v-if="
-                canReprocess &&
-                (row.status === 'Ready' || row.status === 'Failed')
-              "
-              :title="$t('pages.system.aiKnowledge.enhancedReprocessConfirm')"
-              @confirm="handleReprocess(row, true)"
-            >
-              <Button :icon="h(ThunderboltOutlined)" size="small" type="link">
-                {{ $t('pages.system.aiKnowledge.enhancedReprocessAction') }}
-              </Button>
-            </Popconfirm>
-            <Popconfirm
-              v-if="canRemoveDocument"
-              :title="$t('pages.system.aiKnowledge.removeDocConfirm')"
-              @confirm="handleRemove(row)"
-            >
-              <Button danger :icon="h(DeleteOutlined)" size="small" type="link">
-                {{ $t('pages.common.delete') }}
-              </Button>
-            </Popconfirm>
+            </Dropdown>
           </Space>
         </template>
         <template #empty>

@@ -188,6 +188,25 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 智能体更新应落库图标与适用端()
+    {
+        var repository = AgentRepository();
+        var agent = SysAiAgent.Create("icon-agent", "图标智能体", null, null,
+            visibleDomains: "admin", icon: "lucide:bot");
+        agent.Id = 300;
+        await repository.AddAsync(agent);
+
+        var loaded = (await repository.GetAsync(agent.Id))!;
+        loaded.UpdateIcon("mdi:account-group-outline");
+        loaded.UpdateVisibleDomains("admin,biz");
+        Assert.True(await repository.UpdateAsync(loaded));
+
+        var saved = (await repository.GetAsync(agent.Id))!;
+        Assert.Equal("mdi:account-group-outline", saved.Icon);
+        Assert.Equal("admin,biz", saved.VisibleDomains);
+    }
+
+    [Fact]
     public async Task 发布应冻结正文模型参数并保留独立知识关系()
     {
         using var uow = _fsql.CreateUnitOfWork();
@@ -229,6 +248,51 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 
         string publishedVersionJson(long versionId) =>
             uow.Orm.Select<SysAiAgentVersion>().Where(v => v.Id == versionId).First().ConfigJson;
+    }
+
+    [Fact]
+    public async Task 未发布改动应按草稿与已发布快照的语义差异识别()
+    {
+        using var uow = _fsql.CreateUnitOfWork();
+        var prompts = PromptRepository(uow.Orm);
+        var agents = AgentRepository(uow.Orm);
+        await InsertPromptAsync();
+        var agent = SysAiAgent.Create("pending-draft-agent", "草稿智能体", null, null);
+        agent.Id = 300;
+        await agents.AddAsync(agent);
+
+        var config = DraftConfig();
+        var (json, hash) = AiAgentConfigCodecAccess.SerializeDraft(config);
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        draft.Id = 400;
+        await agents.AddVersionAsync(draft);
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
+        var handler = Publisher(agents, prompts, McpStore(uow.Orm), KnowledgeCatalog());
+        await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
+
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm));
+        Assert.Empty(await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
+
+        // 与已发布快照完全一致的草稿不算改动（不能因为"有草稿"就误报）
+        var publishedJson = uow.Orm.Select<SysAiAgentVersion>()
+            .Where(v => v.AgentId == agent.Id && v.Status == SysAiAgentVersion.Published)
+            .First()
+            .ConfigJson;
+        var same = SysAiAgentVersion.CreateDraft(agent.Id, 2, publishedJson,
+            AiAgentConfigJson.ComputeHash(publishedJson));
+        same.Id = 401;
+        await agents.AddVersionAsync(same);
+        await agents.ReplaceKnowledgeRefsAsync(same.Id, config.Knowledge!.Ids!);
+        Assert.Empty(await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
+
+        // 草稿追加工具：能力口径变化应被识别为未发布改动
+        var (changedJson, changedHash) = AiAgentConfigCodecAccess.SerializeDraft(
+            config with { Skills = new AiAgentSkillsConfig(["search", "write"], null) });
+        same.UpdateDraft(changedJson, changedHash);
+        Assert.True(await agents.UpdateVersionAsync(same));
+        Assert.Contains(agent.Id, await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
+
+        uow.Commit();
     }
 
     [Fact]

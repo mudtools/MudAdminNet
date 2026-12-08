@@ -97,14 +97,6 @@ const agentSelectOptions = computed(() =>
   })),
 );
 
-/** 头部前缀跟随当前选中智能体的图标（未选/未配置时用统一机器人图标） */
-const selectedAgentIcon = computed(() => {
-  const agent = props.agentOptions.find(
-    (item) => String(item.agentId) === String(props.selectedAgentId),
-  );
-  return agent?.icon || DEFAULT_AGENT_ICON;
-});
-
 /** 头部标题以智能体为主（PRD DES-02）：库内问答 > 当前智能体 > 默认编排兜底 */
 const pageTitle = computed(() => {
   if (props.scopeName) {
@@ -136,13 +128,22 @@ const clearDisabled = computed(
 </script>
 
 <template>
-  <div
-    class="bg-card border-border flex shrink-0 flex-col gap-2 rounded-lg border px-4 py-2"
-  >
+  <div class="card-box relative shrink-0 overflow-hidden px-4 py-2">
+    <!-- 背景装饰：与「AI 用量」页面板同一视觉语言，静态卡片上做轻量呼吸光斑 -->
+    <div
+      class="bg-primary/5 pointer-events-none absolute -top-14 right-1/4 size-40 animate-pulse rounded-full blur-2xl"
+    ></div>
+    <span
+      class="icon-[lucide--sparkles] text-primary/5 pointer-events-none absolute -top-3 -right-2 size-24"
+    ></span>
     <!-- 单行：作用域 + 标题 + 状态标签 + 智能体/模型下拉 + 低频入口；窄屏自动换行 -->
-    <div class="flex min-w-0 flex-wrap items-center gap-2">
-      <span class="flex min-w-0 items-center gap-1.5 text-base font-medium">
-        <RobotOutlined class="text-primary shrink-0" />
+    <div class="relative flex min-w-0 flex-wrap items-center gap-2">
+      <span class="flex min-w-0 items-center gap-2 text-base font-medium">
+        <span
+          class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
+        >
+          <RobotOutlined />
+        </span>
         <span class="truncate">{{ pageTitle }}</span>
       </span>
       <Tag v-if="scopeName" class="m-0" color="blue">仅检索本库</Tag>
@@ -170,14 +171,7 @@ const clearDisabled = computed(
         @change="
           (value) => emit('switchAgent', (value ?? null) as AiChatId | null)
         "
-      >
-        <template #prefix>
-          <IconifyIcon
-            class="text-muted-foreground size-4"
-            :icon="selectedAgentIcon"
-          />
-        </template>
-      </Select>
+      />
       <Select
         :disabled="streaming || modelOptions.length === 0 || modelLocked"
         :options="modelOptions"

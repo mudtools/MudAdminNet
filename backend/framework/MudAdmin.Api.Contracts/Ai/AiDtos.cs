@@ -214,7 +214,15 @@ public sealed record AiAgentOption(
     bool IsBuiltIn = false,
     bool AllowModelOverride = true,
     /// <summary>图标（Iconify 名称，如 lucide:bot）；留空时前端回退统一机器人图标</summary>
-    string? Icon = null);
+    string? Icon = null,
+    /// <summary>绑定的知识库数量（来自归一关系表，发布快照不保存知识 ID）</summary>
+    int KnowledgeCount = 0,
+    /// <summary>快照内的本地工具数量（skills.toolNames）</summary>
+    int ToolCount = 0,
+    /// <summary>绑定的 MCP 服务数量（来自归一关系表）</summary>
+    int McpServerCount = 0,
+    /// <summary>存在与已发布快照语义不一致的草稿（仅管理端提示用，不参与对话）</summary>
+    bool HasUnpublishedDraft = false);
 
 /// <summary>
 /// AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：
