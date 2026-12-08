@@ -1,13 +1,9 @@
-using FreeSql;
-
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Infrastructure.Abstractions.Install;
-using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Install;
-using MudAdmin.Persistence.FreeSql.Persistence;
-using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.Workflow.Tests.Install;
 
@@ -52,63 +48,45 @@ public sealed class WorkflowInstallSeedContributorTests
     [Fact]
     public async Task 示例流程被逻辑删除后重新导入应恢复()
     {
-        var databasePath = Path.Combine(Path.GetTempPath(), $"mudadmin-wf-seed-{Guid.NewGuid():N}.db");
-        var fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={databasePath}")
-            .UseAutoSyncStructure(false)
-            .Build();
-        fsql.ConfigureEntityMappings(
-            typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly,
-            typeof(WorkflowInstallSeedContributor).Assembly);
-        fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        fsql.CodeFirst.SyncStructure(typeof(FlowDefinition), typeof(FlowNode), typeof(FlowSkip),
-            typeof(MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant));
+        using var db = new WorkflowSeedDatabase();
+        var contributor = new WorkflowInstallSeedContributor();
 
-        try
-        {
-            var contributor = new WorkflowInstallSeedContributor();
-            var seed = new FreeSqlSeedDataAccess(fsql);
-            Assert.Equal("请假示例流程已创建", await contributor.SeedDemoAsync(seed, CancellationToken.None));
+        var first = await contributor.SeedDemoAsync(db.Seed, CancellationToken.None);
+        Assert.Contains("已就绪", first ?? string.Empty);
+        Assert.Contains("新增", first ?? string.Empty);
 
-            // 模拟用户删除示例流程（定义/节点/跳转均为逻辑删除）
-            await fsql.Update<FlowDefinition>().DisableGlobalFilter().Set(d => d.DelFlag, "1")
-                .Where(d => d.Id == 900001L).ExecuteAffrowsAsync();
-            await fsql.Update<FlowNode>().DisableGlobalFilter().Set(n => n.DelFlag, "1")
-                .Where(n => n.DefinitionId == 900001L).ExecuteAffrowsAsync();
-            await fsql.Update<FlowSkip>().DisableGlobalFilter().Set(s => s.DelFlag, "1")
-                .Where(s => s.DefinitionId == 900001L).ExecuteAffrowsAsync();
-            await fsql.Delete<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>()
-                .Where(scope => scope.ResourceType == WorkflowResourceAccess.DefinitionType
-                                && scope.ResourceId == 900001L)
-                .ExecuteAffrowsAsync();
+        // 幂等：重复导入既不再新增，也不改写已有演示行
+        Assert.Equal("工作流演示数据已存在", await contributor.SeedDemoAsync(db.Seed, CancellationToken.None));
 
-            // 显式导入应恢复，而不是固定主键重复插入
-            Assert.Contains("已就绪", await contributor.SeedDemoAsync(seed, CancellationToken.None));
-            Assert.NotNull(await fsql.Select<FlowDefinition>().Where(d => d.Id == 900001L).FirstAsync());
-            Assert.Equal(4L, await fsql.Select<FlowNode>().Where(n => n.DefinitionId == 900001L).CountAsync());
-            Assert.Equal(4L, await fsql.Select<FlowSkip>().Where(s => s.DefinitionId == 900001L).CountAsync());
-            var scope = await fsql
-                .Select<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>()
-                .Where(item => item.ResourceType == WorkflowResourceAccess.DefinitionType
-                               && item.ResourceId == 900001L)
-                .FirstAsync();
-            Assert.NotNull(scope);
-            Assert.Equal(MudAdmin.Api.Contracts.Security.ResourceAuthorization.ResourceGrantSubjects.Everyone,
-                scope.SubjectType);
-            Assert.Equal(0, scope.SubjectId);
-            Assert.Equal(WorkflowResourceAccess.StartBit, scope.Actions);
-        }
-        finally
-        {
-            fsql.Dispose();
-            try
-            {
-                File.Delete(databasePath);
-            }
-            catch (IOException)
-            {
-            }
-        }
+        // 模拟用户删除示例流程（定义/节点/跳转均为逻辑删除）
+        await db.Fsql.Update<FlowDefinition>().DisableGlobalFilter().Set(d => d.DelFlag, "1")
+            .Where(d => d.Id == 900001L).ExecuteAffrowsAsync();
+        await db.Fsql.Update<FlowNode>().DisableGlobalFilter().Set(n => n.DelFlag, "1")
+            .Where(n => n.DefinitionId == 900001L).ExecuteAffrowsAsync();
+        await db.Fsql.Update<FlowSkip>().DisableGlobalFilter().Set(s => s.DelFlag, "1")
+            .Where(s => s.DefinitionId == 900001L).ExecuteAffrowsAsync();
+        await db.Fsql.Delete<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>()
+            .Where(scope => scope.ResourceType == WorkflowResourceAccess.DefinitionType
+                            && scope.ResourceId == 900001L)
+            .ExecuteAffrowsAsync();
+
+        // 显式导入应恢复，而不是固定主键重复插入
+        var second = await contributor.SeedDemoAsync(db.Seed, CancellationToken.None);
+        Assert.Contains("已就绪", second ?? string.Empty);
+        Assert.Contains("恢复", second ?? string.Empty);
+        Assert.NotNull(await db.Fsql.Select<FlowDefinition>().Where(d => d.Id == 900001L).FirstAsync());
+        Assert.Equal(4L, await db.Fsql.Select<FlowNode>().Where(n => n.DefinitionId == 900001L).CountAsync());
+        Assert.Equal(4L, await db.Fsql.Select<FlowSkip>().Where(s => s.DefinitionId == 900001L).CountAsync());
+        var scope = await db.Fsql
+            .Select<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>()
+            .Where(item => item.ResourceType == WorkflowResourceAccess.DefinitionType
+                           && item.ResourceId == 900001L)
+            .FirstAsync();
+        Assert.NotNull(scope);
+        Assert.Equal(MudAdmin.Api.Contracts.Security.ResourceAuthorization.ResourceGrantSubjects.Everyone,
+            scope.SubjectType);
+        Assert.Equal(0, scope.SubjectId);
+        Assert.Equal(WorkflowResourceAccess.StartBit, scope.Actions);
     }
 
     [Fact]

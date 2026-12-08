@@ -1,3 +1,4 @@
+import { pickImportableDocuments } from '@/components/document-select/helpers';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -5,7 +6,6 @@ import {
   documentSourceOf,
   documentStageOf,
   formatSize,
-  pickImportableDocuments,
   pickReprocessableDocuments,
 } from '../helpers';
 

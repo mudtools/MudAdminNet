@@ -5,11 +5,12 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import { h, nextTick, ref, useTemplateRef, watch } from 'vue';
 
 import { userList } from '@/api/system/user';
-import { useVbenModal, VbenAvatar } from '@/components';
+import { DeptTree } from '@/components/dept-tree';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
-import DeptTree from '@/views/system/user/dept-tree.vue';
 import { CloseOutlined } from '@antdv-next/icons';
+import { VbenAvatar } from '@mud/ui/adapter';
 import { useI18n } from '@mud/ui/locales';
+import { useVbenModal } from '@mud/ui/popup';
 import { Button, Empty, Input, Popconfirm, Select, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -25,6 +26,10 @@ const props = withDefaults(
      */
     allowUserIds?: string;
     /**
+     * 默认状态筛选；传空串表示全部状态（审计等历史查询场景）
+     */
+    defaultStatus?: string;
+    /**
      * 弹窗标题（转办/委托/减签等场景体现操作上下文）
      */
     modalTitle?: string;
@@ -32,6 +37,7 @@ const props = withDefaults(
   }>(),
   {
     allowUserIds: '',
+    defaultStatus: '0',
     mode: 'multiple',
     modalTitle: '',
   },
@@ -54,11 +60,11 @@ const { t } = useI18n() as unknown as {
 
 const statusOptions = [
   {
-    label: t('pages.workflow.components.userSelectModal.statusNormal'),
+    label: t('pages.components.userSelect.statusNormal'),
     value: '0',
   },
   {
-    label: t('pages.workflow.components.userSelectModal.statusDisabled'),
+    label: t('pages.components.userSelect.statusDisabled'),
     value: '1',
   },
 ];
@@ -74,15 +80,13 @@ const selectDeptId = ref<string[]>([]);
 
 /** 候选人查询条件 */
 const keyword = ref('');
-const status = ref<string | undefined>('0');
+const status = ref<string | undefined>(props.defaultStatus || undefined);
 
 /** 是否由「确定」触发关闭，决定 onClosed 是否派发 cancel */
 let confirmed = false;
 
 const [BasicModal, modalApi] = useVbenModal({
-  title:
-    props.modalTitle ||
-    t('pages.workflow.components.userSelectModal.defaultTitle'),
+  title: props.modalTitle || t('pages.components.userSelect.defaultTitle'),
   width: 'min(1120px, 94vw)',
   fullscreenButton: false,
   onOpenChange(isOpen) {
@@ -119,7 +123,7 @@ const gridOptions = withDefaultVxeGridOptions<User>({
     },
     {
       field: 'userName',
-      title: t('pages.workflow.components.userSelectModal.userColumn'),
+      title: t('pages.components.userSelect.userColumn'),
       align: 'left',
       headerAlign: 'left',
       minWidth: 200,
@@ -222,7 +226,7 @@ function resetState() {
 
   selectDeptId.value = [];
   keyword.value = '';
-  status.value = '0';
+  status.value = props.defaultStatus || undefined;
 
   // 弹窗内容可能被缓存，打开时再清一次 vxe 的勾选缓存
   tableRef.value?.clearCheckboxRow();
@@ -337,16 +341,14 @@ async function reload() {
 
 function handleReset() {
   keyword.value = '';
-  status.value = '0';
+  status.value = props.defaultStatus || undefined;
   selectDeptId.value = [];
   reload();
 }
 
 function handleSubmit() {
   if (props.mode === 'single' && selectedUsers.value.length === 0) {
-    window.message.warning(
-      t('pages.workflow.components.userSelectModal.selectOneRequired'),
-    );
+    window.message.warning(t('pages.components.userSelect.selectOneRequired'));
     return;
   }
   confirmed = true;
@@ -371,9 +373,7 @@ function handleSubmit() {
             v-model:value="keyword"
             allow-clear
             class="min-w-0 flex-1"
-            :placeholder="
-              $t('pages.workflow.components.userSelectModal.keywordPlaceholder')
-            "
+            :placeholder="$t('pages.components.userSelect.keywordPlaceholder')"
             @press-enter="reload"
           />
           <Select
@@ -381,9 +381,7 @@ function handleSubmit() {
             :options="statusOptions"
             allow-clear
             class="w-[112px] shrink-0"
-            :placeholder="
-              $t('pages.workflow.components.userSelectModal.allStatus')
-            "
+            :placeholder="$t('pages.components.userSelect.allStatus')"
           />
           <Button type="primary" @click="reload">
             {{ $t('pages.workflow.components.common.query') }}
@@ -413,11 +411,7 @@ function handleSubmit() {
                       :bordered="false"
                       color="error"
                     >
-                      {{
-                        $t(
-                          'pages.workflow.components.userSelectModal.statusDisabled',
-                        )
-                      }}
+                      {{ $t('pages.components.userSelect.statusDisabled') }}
                     </Tag>
                   </div>
                   <div class="w-full truncate opacity-50">
@@ -432,9 +426,7 @@ function handleSubmit() {
             <template #empty>
               <Empty
                 :image="Empty.PRESENTED_IMAGE_SIMPLE"
-                :description="
-                  $t('pages.workflow.components.userSelectModal.noMatchedUsers')
-                "
+                :description="$t('pages.components.userSelect.noMatchedUsers')"
               />
             </template>
           </VxeGrid>
@@ -445,17 +437,13 @@ function handleSubmit() {
         <div class="user-select__selected-header">
           <div class="flex items-center gap-1.5 text-sm font-medium">
             <span>
-              {{
-                $t('pages.workflow.components.userSelectModal.selectedUsers')
-              }}
+              {{ $t('pages.components.userSelect.selectedUsers') }}
             </span>
             <span class="user-select__count">{{ selectedUsers.length }}</span>
           </div>
           <Popconfirm
             v-if="selectedUsers.length > 0"
-            :title="
-              $t('pages.workflow.components.userSelectModal.clearConfirm')
-            "
+            :title="$t('pages.components.userSelect.clearConfirm')"
             :ok-text="$t('pages.common.clear')"
             :cancel-text="$t('pages.common.cancel')"
             @confirm="handleClear"
@@ -487,7 +475,7 @@ function handleSubmit() {
               <Button
                 :icon="h(CloseOutlined)"
                 size="small"
-                :title="$t('pages.workflow.components.userSelectModal.remove')"
+                :title="$t('pages.components.userSelect.remove')"
                 type="text"
                 @click="handleRemove(user)"
               />
@@ -497,9 +485,7 @@ function handleSubmit() {
             v-else
             :image="Empty.PRESENTED_IMAGE_SIMPLE"
             class="mt-16"
-            :description="
-              $t('pages.workflow.components.userSelectModal.noSelectedUsers')
-            "
+            :description="$t('pages.components.userSelect.noSelectedUsers')"
           />
         </div>
       </div>

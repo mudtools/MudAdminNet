@@ -11,6 +11,8 @@
   "listTitle": "访问日志明细",
   "document": "文档",
   "operator": "操作人",
+  "documentPickerTitle": "选择文档",
+  "operatorPickerTitle": "选择操作人",
   "ip": "IP",
   "userAgent": "User-Agent",
   "actionPreview": "预览",
