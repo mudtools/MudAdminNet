@@ -241,10 +241,11 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
 
     private async Task<AiKnowledgeIndexLease> SeedProcessingAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
-        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 10, 1);
+        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         document.Id = DocumentId;
         await _repository.AddDocumentAsync(document);
         return await _repository.ClaimAsync(DocumentId, _time.Now, 5, 3) ?? throw new InvalidOperationException("抢占失败");

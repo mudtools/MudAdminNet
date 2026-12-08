@@ -11,6 +11,7 @@ import { computed, h, ref, useTemplateRef, watch } from 'vue';
 import {
   aiKnowledgeBatchRemove,
   aiKnowledgeBatchReprocess,
+  aiKnowledgeDocumentExport,
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
   aiKnowledgeLimits,
@@ -99,6 +100,9 @@ const canRemoveDocument = computed(
   () =>
     hasAccessByCodes(['ai:knowledge:document:remove']) &&
     props.knowledge.canEditDocuments,
+);
+const canExportDocuments = computed(() =>
+  hasAccessByCodes(['ai:knowledge:document:list']),
 );
 
 /**
@@ -395,6 +399,44 @@ function handleUpload(options: { file: Blob | string }) {
   }
 }
 
+/** 当前筛选条件；导出与列表共用，空值不下发 */
+function currentFilters() {
+  const values = (searchFormRef.value?.getValues() ?? {}) as {
+    keyword?: string;
+    stage?: string;
+  };
+  return {
+    keyword: values.keyword?.trim() || undefined,
+    ...stageParams(values.stage),
+  };
+}
+
+const exportingDocuments = ref(false);
+
+async function handleExportDocuments() {
+  exportingDocuments.value = true;
+  try {
+    const blob = await aiKnowledgeDocumentExport(
+      props.knowledgeId,
+      currentFilters(),
+    );
+    downloadFileFromBlob({
+      fileName: t('pages.system.aiKnowledge.exportFileName', {
+        name: props.knowledge.name,
+      }),
+      source: blob,
+    });
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.exportDocumentsFailed'),
+    );
+  } finally {
+    exportingDocuments.value = false;
+  }
+}
+
 // —— 行操作 ——
 
 const chunksOpen = ref(false);
@@ -644,6 +686,14 @@ function formatTime(value?: null | string) {
           </span>
         </Tooltip>
         <Button
+          v-if="canExportDocuments"
+          :icon="h(DownloadOutlined)"
+          :loading="exportingDocuments"
+          @click="handleExportDocuments"
+        >
+          {{ $t('pages.system.aiKnowledge.exportDocuments') }}
+        </Button>
+        <Button
           :disabled="selectedRows.length === 0 || !canReprocess"
           :icon="h(SyncOutlined)"
           @click="handleBatchReprocess"
@@ -755,6 +805,9 @@ function formatTime(value?: null | string) {
                 })
               }}
             </div>
+            <div class="text-muted-foreground truncate font-mono text-xs">
+              {{ row.code }}
+            </div>
             <div
               v-if="row.ocrApplied || row.unreadablePages"
               class="flex flex-wrap items-center gap-1"
@@ -786,7 +839,8 @@ function formatTime(value?: null | string) {
                 <Tag color="orange">
                   {{
                     $t('pages.system.aiKnowledge.ocrUnreadableBadge', {
-                      count: pageListText(row.unreadablePages).split('、').length,
+                      count: pageListText(row.unreadablePages).split('、')
+                        .length,
                     })
                   }}
                 </Tag>
@@ -881,11 +935,7 @@ function formatTime(value?: null | string) {
               :title="$t('pages.system.aiKnowledge.enhancedReprocessConfirm')"
               @confirm="handleReprocess(row, true)"
             >
-              <Button
-                :icon="h(ThunderboltOutlined)"
-                size="small"
-                type="link"
-              >
+              <Button :icon="h(ThunderboltOutlined)" size="small" type="link">
                 {{ $t('pages.system.aiKnowledge.enhancedReprocessAction') }}
               </Button>
             </Popconfirm>

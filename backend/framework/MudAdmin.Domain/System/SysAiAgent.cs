@@ -16,6 +16,9 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 500;
 
+    /// <summary>图标（Iconify 名称，如 lucide:bot）最大长度；留空表示未设置</summary>
+    public const int MaxIconLength = 64;
+
     /// <summary>可见端分隔符（与 sys_client.access_path 同构，保持逗号串形态）</summary>
     public const string VisibleDomainsSeparator = ",";
 
@@ -52,6 +55,12 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     /// <summary>说明</summary>
     public string? Description { get; set; }
 
+    /// <summary>
+    /// 图标（Iconify 名称，如 <c>lucide:bot</c>）；资产级展示属性，修改立即生效（无需发布）。
+    /// 留空时各端回退到统一的机器人图标。
+    /// </summary>
+    public string? Icon { get; set; }
+
     /// <summary>状态（0 启用 / 1 停用）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
 
@@ -67,7 +76,7 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     public bool IsEnabled => Status == SystemConstants.Normal;
 
     public static SysAiAgent Create(string? agentKey, string? name, string? description, string? status,
-        bool isBuiltIn = false, string? visibleDomains = null)
+        bool isBuiltIn = false, string? visibleDomains = null, string? icon = null)
     {
         return new SysAiAgent
         {
@@ -76,6 +85,7 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
             Description = NormalizeDescription(description),
             Status = NormalizeStatus(status),
             VisibleDomains = NormalizeVisibleDomains(visibleDomains),
+            Icon = NormalizeIcon(icon),
             IsBuiltIn = isBuiltIn
         };
     }
@@ -85,6 +95,16 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
         Name = NormalizeName(name);
         Description = NormalizeDescription(description);
         Status = NormalizeStatus(status);
+    }
+
+    /// <summary>更新图标；<c>null</c> 表示不变更（PATCH 语义），空串 / "#" 视为清除。</summary>
+    public void UpdateIcon(string? icon)
+    {
+        if (icon is null)
+        {
+            return;
+        }
+        Icon = NormalizeIcon(icon);
     }
 
     /// <summary>更新适用端；<c>null</c> 表示不变更（PATCH 语义），空串回落到默认 admin。</summary>
@@ -143,6 +163,24 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
         if (value.Length > MaxNameLength)
         {
             throw new DomainException($"智能体名称不能超过 {MaxNameLength} 个字符");
+        }
+        return value;
+    }
+
+    /// <summary>
+    /// 规范化图标：去空白；空串与历史占位 "#" 统一按未设置（null）处理；超长直接拒绝，
+    /// 避免把任意长文本写进资产表。取值应为 Iconify 名称（如 <c>lucide:bot</c>）。
+    /// </summary>
+    public static string? NormalizeIcon(string? icon)
+    {
+        if (string.IsNullOrWhiteSpace(icon) || icon!.Trim() == "#")
+        {
+            return null;
+        }
+        var value = icon.Trim();
+        if (value.Length > MaxIconLength)
+        {
+            throw new DomainException($"智能体图标不能超过 {MaxIconLength} 个字符");
         }
         return value;
     }

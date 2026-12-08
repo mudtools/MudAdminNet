@@ -42,14 +42,14 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
 
     public AiKnowledgeIndexJobTests()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         _repository.GetDocumentAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             var documentId = call.Arg<long>();
             var document = AiKnowledgeDocument.Create(KnowledgeId, documentId + 100, $"文件{documentId}.txt",
-                "text/plain", 10, 1);
+                "text/plain", 10, 1, $"T{Guid.NewGuid():N}");
             document.Id = documentId;
             return document;
         });

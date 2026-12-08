@@ -108,6 +108,9 @@
     "AiKnowledgeController.EmbeddingModels": [
       "ai:knowledge:list"
     ],
+    "AiKnowledgeController.ExportDocuments": [
+      "ai:knowledge:document:list"
+    ],
     "AiKnowledgeController.Get": [
       "ai:knowledge:query"
     ],
@@ -415,6 +418,9 @@
     ],
     "DocumentController.ExportByType": [
       "document:report:view"
+    ],
+    "DocumentController.ExportList": [
+      "document:list"
     ],
     "DocumentController.Generate": [
       "document:document:upload"
@@ -1148,6 +1154,7 @@
       "system:business-app:edit"
     ],
     "SysBusinessAppController.GetInfo": [
+      "system:business-app:edit",
       "system:business-app:query"
     ],
     "SysBusinessAppController.List": [

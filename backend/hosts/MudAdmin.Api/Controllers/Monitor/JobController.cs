@@ -218,7 +218,10 @@ public sealed class JobController(
         }
 
         return items.Values
-            .OrderBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
+            // 示例分组（demo）恒展示在生产分组之后：演示任务无默认触发器，不应挤占运维视线
+            .OrderBy(job => string.Equals(job.Group, SchedulingConstants.DemoGroup,
+                StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ThenBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
             .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }

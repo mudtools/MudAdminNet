@@ -38,42 +38,168 @@ export function isDarkMode(doc: Document): boolean {
   return doc.documentElement?.classList.contains('dark') === true;
 }
 
-/** 把计算样式里的颜色统一转成 `#rrggbb`（Mermaid 主题变量不接受 `var()`）。 */
-function toHex(value: null | string | undefined): null | string {
+/** 解析结果：统一 `#rrggbb` 与原始透明度（缺失按 1）。 */
+interface ParsedColor {
+  alpha: number;
+  hex: string;
+}
+
+/**
+ * 把计算样式里的颜色解析成 `#rrggbb` + 透明度。
+ * 完全透明（alpha<=0）视为“无颜色”；半透明保留 alpha 供调用方判断。
+ */
+function parseColor(value: null | string | undefined): null | ParsedColor {
   const text = (value ?? '').trim().toLowerCase();
   if (!text || text === 'transparent' || text === 'none') {
     return null;
   }
   if (/^#[0-9a-f]{3}$/.test(text)) {
-    return `#${[...text.slice(1)].map((char) => char + char).join('')}`;
+    return {
+      alpha: 1,
+      hex: `#${[...text.slice(1)].map((char) => char + char).join('')}`,
+    };
   }
   if (/^#[0-9a-f]{6}$/.test(text)) {
-    return text;
+    return { alpha: 1, hex: text };
   }
   const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
-  if (!rgb) {
+  if (rgb) {
+    const parts = (rgb[1] ?? '')
+      .split(/[,/\s]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length < 3) {
+      return null;
+    }
+    const alpha = parseAlpha(parts[3]) ?? 1;
+    if (alpha <= 0) {
+      return null;
+    }
+    const channels = parts.slice(0, 3).map((part) => {
+      const numeric = part.endsWith('%')
+        ? (Number.parseFloat(part) * 255) / 100
+        : Number.parseFloat(part);
+      if (!Number.isFinite(numeric)) {
+        return 0;
+      }
+      return Math.min(255, Math.max(0, Math.round(numeric)));
+    });
+    return {
+      alpha,
+      hex: `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`,
+    };
+  }
+  const hsl = /^hsla?\(([^)]+)\)$/.exec(text);
+  if (!hsl) {
     return null;
   }
-  const parts = (rgb[1] ?? '')
+  const parts = (hsl[1] ?? '')
     .split(/[,/\s]+/)
     .map((part) => part.trim())
     .filter(Boolean);
   if (parts.length < 3) {
     return null;
   }
-  const channels = parts.slice(0, 3).map((part) => {
-    const numeric = part.endsWith('%')
-      ? (Number.parseFloat(part) * 255) / 100
-      : Number.parseFloat(part);
-    if (!Number.isFinite(numeric)) {
-      return 0;
-    }
-    return Math.min(255, Math.max(0, Math.round(numeric)));
-  });
+  const alpha = parseAlpha(parts[3]) ?? 1;
+  if (alpha <= 0) {
+    return null;
+  }
+  const hue = Number.parseFloat(parts[0] ?? '');
+  const saturation = parsePercent(parts[1]);
+  const lightness = parsePercent(parts[2]);
+  if (!Number.isFinite(hue) || saturation === null || lightness === null) {
+    return null;
+  }
+  return { alpha, hex: hslToHex(hue, saturation, lightness) };
+}
+
+/** 把计算样式里的颜色统一转成 `#rrggbb`（Mermaid 主题变量不接受 `var()`）。 */
+function toHex(value: null | string | undefined): null | string {
+  return parseColor(value)?.hex ?? null;
+}
+
+function parsePercent(value: null | string | undefined): null | number {
+  if (!value?.endsWith('%')) {
+    return null;
+  }
+  const numeric = Number.parseFloat(value.slice(0, -1));
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, numeric)) / 100;
+}
+
+/** 透明度缺失按 1；0（完全透明）需要被当作“无颜色”处理。 */
+function parseAlpha(value: null | string | undefined): null | number {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const text = value.trim();
+  if (!text) {
+    return null;
+  }
+  const numeric = text.endsWith('%')
+    ? Number.parseFloat(text.slice(0, -1)) / 100
+    : Number.parseFloat(text);
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return Math.min(1, Math.max(0, numeric));
+}
+
+/** hsl（任意角度、0-1 饱和/亮度）→ `#rrggbb`。 */
+function hslToHex(hue: number, saturation: number, lightness: number): string {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const sector = ((((hue % 360) + 360) % 360) / 60);
+  const secondary = chroma * (1 - Math.abs((sector % 2) - 1));
+  const minimum = lightness - chroma / 2;
+  const table = [
+    [chroma, secondary, 0],
+    [secondary, chroma, 0],
+    [0, chroma, secondary],
+    [0, secondary, chroma],
+    [secondary, 0, chroma],
+    [chroma, 0, secondary],
+  ];
+  const triplet = table[Math.min(5, Math.max(0, Math.floor(sector)))] ?? [0, 0, 0];
+  const channels = triplet.map((offset) =>
+    Math.min(255, Math.max(0, Math.round((minimum + offset) * 255))),
+  );
   return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** 向上寻找最近的非透明背景色，避免图表画到父级渐变/卡片之上时空心。 */
+/**
+ * 品牌主色变量候选：管理端/业务端由 antd cssVar 输出 `--ant-color-primary`，
+ * APP 由 use-theme 写入 `--mud-color-primary`；都没有再回落到链接计算色。
+ */
+const BRAND_COLOR_VARS = ['--ant-color-primary', '--mud-color-primary'];
+
+function readBrandColor(
+  view: null | Window,
+  scopes: Element[],
+): null | string {
+  if (!view) {
+    return null;
+  }
+  for (const scope of scopes) {
+    const style = view.getComputedStyle(scope);
+    for (const name of BRAND_COLOR_VARS) {
+      const color = toHex(style.getPropertyValue(name));
+      if (color) {
+        return color;
+      }
+    }
+  }
+  return null;
+}
+
+/** 背景探针要求的最小不透明度：低于此值的叠层按“空心”跳过。 */
+const MIN_BACKGROUND_ALPHA = 0.5;
+
+/**
+ * 向上寻找最近的**足够不透明**的背景色，避免图表画到父级渐变/卡片之上时空心。
+ * 半透明叠层（暗色皮肤常见的 white/5%、亮色皮肤的 black/5%）不算实色，继续向上找。
+ */
 function opaqueBackground(element: Element | null): null | string {
   const view = element?.ownerDocument?.defaultView;
   if (!view) {
@@ -81,13 +207,40 @@ function opaqueBackground(element: Element | null): null | string {
   }
   let current: Element | null = element;
   while (current) {
-    const color = toHex(view.getComputedStyle(current).backgroundColor);
-    if (color) {
-      return color;
+    const color = parseColor(
+      view.getComputedStyle(current).backgroundColor,
+    );
+    if (color && color.alpha >= MIN_BACKGROUND_ALPHA) {
+      return color.hex;
     }
     current = current.parentElement;
   }
   return null;
+}
+
+/** sRGB 相对亮度（0~1），仅用于明暗一致性校验。 */
+function relativeLuminance(hex: string): number {
+  const match = /^#([0-9a-f]{6})$/.exec(hex);
+  if (!match) {
+    return 0.5;
+  }
+  const value = Number.parseInt(match[1] ?? '', 16);
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+}
+
+/**
+ * 探针底色与明暗模式矛盾（暗模式下取到亮底 / 亮模式下取到暗底）时，
+ * 说明命中了与页面主题无关的层（历史皮肤、切换过渡态、错误叠层），不可信。
+ */
+function isBackgroundContradictory(
+  background: string,
+  mode: 'dark' | 'light',
+): boolean {
+  const luminance = relativeLuminance(background);
+  return mode === 'dark' ? luminance > 0.55 : luminance < 0.4;
 }
 
 /**
@@ -100,10 +253,9 @@ export function resolveMermaidTheme(
   mode: MermaidThemeMode = 'auto',
 ): MermaidTheme {
   const doc = root.ownerDocument;
-  const fallback =
-    (mode === 'auto' ? isDarkMode(doc) : mode === 'dark')
-      ? DARK_FALLBACK
-      : LIGHT_FALLBACK;
+  const fallback = (mode === 'auto' ? isDarkMode(doc) : mode === 'dark')
+    ? DARK_FALLBACK
+    : LIGHT_FALLBACK;
   const view = doc.defaultView;
   if (!view) {
     return fallback;
@@ -125,16 +277,29 @@ export function resolveMermaidTheme(
     const base = view.getComputedStyle(root);
     const linkStyle = view.getComputedStyle(link);
     const cellStyle = view.getComputedStyle(cell);
+    // 品牌色只影响强调色，无论探针是否可信都保留（保证跟随系统主题色）
+    const brandColor =
+      readBrandColor(view, [doc.documentElement, root]) ??
+      toHex(linkStyle.color);
+    const probedBackground = opaqueBackground(root) ?? fallback.background;
+    // 底色与明暗矛盾时整套回退配套常量，避免图表与页面反差突兀
+    const trustworthy = !isBackgroundContradictory(
+      probedBackground,
+      fallback.mode,
+    );
     return {
-      background: opaqueBackground(root) ?? fallback.background,
+      background: trustworthy ? probedBackground : fallback.background,
       fontFamily: base.fontFamily || fallback.fontFamily,
-      lineColor:
-        toHex(cellStyle.borderTopColor) ??
-        toHex(cellStyle.borderBottomColor) ??
-        fallback.lineColor,
+      lineColor: trustworthy
+        ? toHex(cellStyle.borderTopColor) ??
+          toHex(cellStyle.borderBottomColor) ??
+          fallback.lineColor
+        : fallback.lineColor,
       mode: fallback.mode,
-      primaryColor: toHex(linkStyle.color) ?? fallback.primaryColor,
-      textColor: toHex(base.color) ?? fallback.textColor,
+      primaryColor: brandColor ?? fallback.primaryColor,
+      textColor: trustworthy
+        ? toHex(base.color) ?? fallback.textColor
+        : fallback.textColor,
     };
   } catch {
     return fallback;
@@ -156,7 +321,8 @@ export function mermaidThemeSignature(theme: MermaidTheme): string {
 }
 
 /**
- * 监听 `<html class|style>` 变化（三端统一用 `.dark` 切换主题）。
+ * 监听主题相关变化：`<html class|style>`（三端统一用 `.dark` 切换明暗），
+ * 以及 `<head>` 子树（antd cssVar 更新主题色时只改写注入的 `<style>`，不动 html 属性）。
  *
  * 每个装饰器实例各自订阅：实例数很少，MutationObserver 成本可忽略，
  * 这样无需模块级订阅者注册表，`dispose()` 后不会残留监听。
@@ -171,5 +337,8 @@ export function watchMermaidTheme(onChange: () => void): () => void {
     attributeFilter: ['class', 'style'],
     attributes: true,
   });
+  if (doc.head) {
+    observer.observe(doc.head, { childList: true, subtree: true });
+  }
   return () => observer.disconnect();
 }

@@ -66,8 +66,8 @@ public sealed partial class AiKnowledgeRetriever(
             {
                 rowMap.TryGetValue(citation.ChunkId, out var row);
                 return new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
-                    citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo,
-                    citation.Snippet, citation.Score,
+                    citation.DocumentId, citation.DocumentCode ?? "", citation.FileName, citation.ChunkId,
+                    citation.ChunkNo, citation.Snippet, citation.Score,
                     row?.StartPosition ?? 0, row?.EndPosition ?? 0, row?.Heading, row?.Page);
             })
             .ToArray();
@@ -366,7 +366,7 @@ public sealed partial class AiKnowledgeRetriever(
             context.Append(prefix).Append(body).Append('\n');
             contextTokens += row.TokenCount;
             citations.Add(new AiChatCitation(row.KnowledgeId, row.KnowledgeName, row.DocumentId,
-                row.FileName, row.ChunkId, row.ChunkNo, snippet, score));
+                row.FileName, row.ChunkId, row.ChunkNo, snippet, score, row.DocumentCode));
         }
         // 上下文装配阶段的候选流失（字符预算裁剪 + 同父块只喂一次）同样要能被排障看到。
         trace?.AddStage("context", ordered.Count, citations.Count,

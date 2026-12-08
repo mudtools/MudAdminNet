@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// DAG 工作流任务-模拟汇总账单（对应源端 SummaryBillTask，@JobExecutor(name = "summaryBillTask")）：
 /// 从 wfContext 读取 wechat/alipay 账单金额并相加，输出总金额（源端依赖前序节点写入的上下文）。
 /// </summary>
-[JobExecutor("summaryBillTask", Group = "mudadmin", Description = "DAG工作流任务-模拟汇总账单")]
+[JobExecutor("summaryBillTask", Group = SchedulingConstants.DemoGroup, Description = "DAG工作流任务-模拟汇总账单")]
 public sealed partial class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
     : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {

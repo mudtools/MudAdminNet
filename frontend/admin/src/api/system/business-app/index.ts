@@ -24,11 +24,6 @@ export function businessAppInfo(id: ID) {
   return runtime.http.get<BusinessApp>(`${Api.root}/${id}`);
 }
 
-/** 当前用户可见且可进入的业务应用 */
-export function myBusinessApps() {
-  return runtime.http.get<BusinessApp[]>(`${Api.root}/my`);
-}
-
 /**
  * 新增业务应用
  * @param data 应用参数
@@ -81,8 +76,8 @@ export function businessAppOffline(data: { id: ID; version?: number }) {
 }
 
 /**
- * 删除业务应用（仅未发布且无关联菜单的草稿）
- * @param ids 应用 id 集合
+ * 删除业务应用（仅未发布或已下架且无关联菜单的应用）
+ * @param ids 应用 id 集合（逗号拼接，后端批量契约）
  */
 export function businessAppRemove(ids: IDS) {
   return runtime.http.deleteWithMsg<void>(`${Api.root}/${ids}`);

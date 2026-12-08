@@ -100,30 +100,27 @@ public sealed class GetMySysBusinessAppsQueryHandler(IFreeSql fsql, ICurrentUser
             .Where(a => a.Domain == SysMenuDomains.Biz && a.Status == SystemConstants.Normal)
             .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)
             .ToListAsync(cancellationToken);
-        var menuById = menus.ToDictionary(menu => menu.MenuId);
-        var entries = SysBusinessAppEntryResolver.Resolve(menus);
-
         var result = new List<SysBusinessAppVo>();
         foreach (var app in apps.Where(app => visible.Contains(app.Id)))
         {
-            var entry = entries.FirstOrDefault(candidate =>
-                menuById[candidate.MenuId].BusinessAppId == app.Id
-                && (!isApp || candidate.Mobile)
-                && (authorizedMenus is null || authorizedMenus.Contains(candidate.MenuId)));
+            var entry = SysBusinessAppEntryResolver.Resolve(menus, app.Id)
+                .FirstOrDefault(candidate =>
+                    (!isApp || candidate.Mobile)
+                    && (authorizedMenus is null || authorizedMenus.Contains(candidate.MenuId)));
             if (entry is null)
             {
                 continue;
             }
 
             var vo = SysBusinessAppMapping.Map(app);
-            vo.CanEnter = true;
             vo.Entry = new SysBusinessAppEntryVo
             {
                 MenuId = entry.MenuId,
                 MenuName = entry.MenuName,
                 Path = entry.Path,
                 Component = entry.Component,
-                Mobile = entry.Mobile
+                Mobile = entry.Mobile,
+                QueryParam = entry.QueryParam
             };
             result.Add(vo);
         }

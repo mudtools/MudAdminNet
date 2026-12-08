@@ -3,6 +3,7 @@ using FreeSql;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.System;
@@ -62,10 +63,21 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         }).ExecuteAffrows();
         _fsql.Insert(new SysUserRole { UserId = GrantedUserId, RoleId = RoleId }).ExecuteAffrows();
         _fsql.Insert(new SysRoleMenu { RoleId = RoleId, MenuId = BizLeafMenuId }).ExecuteAffrows();
+        _fsql.Insert(new SysUser
+        {
+            UserId = GrantedUserId,
+            UserName = "granted",
+            NickName = "授权用户",
+            Status = SystemConstants.Normal,
+            DelFlag = "0",
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrows();
 
         _appRepository = new SysBusinessAppRepository(_fsql);
         _menuRepository = new SysMenuRepository(_fsql);
     }
+
+    private BusinessAppReferenceReader References => new(_fsql);
 
     private static SysMenu Menu(long id, long parentId, string name, string path, string type) => new()
     {
@@ -96,28 +108,38 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         return currentUser;
     }
 
-    private async Task<long> AddDraftAsync()
+    private async Task<long> AddDraftAsync(string code = "contract-portal", string name = "合同门户")
     {
-        await new AddSysBusinessAppCommandHandler(_appRepository).Handle(new AddSysBusinessAppCommand(
+        await new AddSysBusinessAppCommandHandler(_appRepository, References).Handle(new AddSysBusinessAppCommand(
             new SysBusinessAppBo
             {
-                Code = "contract-portal",
-                Name = "合同门户",
+                Code = code,
+                Name = name,
                 OwnerUserId = GrantedUserId,
                 Description = "合同业务入口",
                 Scopes = [new SysBusinessAppScopeBo { ScopeType = SysBusinessAppScopeTypes.All, ScopeId = 0 }]
             }), CancellationToken.None);
 
-        var app = await _appRepository.GetByCodeAsync("contract-portal");
+        var app = await _appRepository.GetByCodeAsync(code);
         Assert.NotNull(app);
         return app!.Id;
     }
+
+    private async Task PublishAsync(long appId, int version)
+        => await new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql), References)
+            .Handle(new PublishSysBusinessAppCommand(appId, version), CancellationToken.None);
+
+    private async Task AssignMenusAsync(long appId, int version, params long[] menuIds)
+        => await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository,
+                new SysMenuReader(_fsql))
+            .Handle(new UpdateSysBusinessAppMenusCommand(appId,
+                new SysBusinessAppMenusBo { MenuIds = menuIds, Version = version }), CancellationToken.None);
 
     [Fact]
     public async Task 无可用菜单的草稿发布被拒且不影响版本()
     {
         var appId = await AddDraftAsync();
-        var handler = new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql));
+        var handler = new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql), References);
 
         await Assert.ThrowsAsync<DomainException>(() =>
             handler.Handle(new PublishSysBusinessAppCommand(appId, 1), CancellationToken.None).AsTask());
@@ -157,11 +179,11 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
     {
         var appId = await AddDraftAsync();
 
-        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository, new SysMenuReader(_fsql))
             .Handle(new UpdateSysBusinessAppMenusCommand(appId,
                 new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
 
-        await new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql))
+        await new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql), References)
             .Handle(new PublishSysBusinessAppCommand(appId, 2), CancellationToken.None);
 
         var published = await _appRepository.GetAsync(appId);
@@ -172,7 +194,6 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         var entry = Assert.Single(granted);
         Assert.Equal(appId, entry.Id);
         Assert.Equal(BizLeafMenuId, entry.Entry!.MenuId);
-        Assert.True(entry.CanEnter);
 
         // 范围命中（All）但没有任何角色菜单授权时，只能看到范围、拿不到入口。
         var apps = await _fsql.Select<SysBusinessApp>().ToListAsync();
@@ -218,10 +239,10 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
     public async Task 我的应用仅向APP返回Mobile入口()
     {
         var appId = await AddDraftAsync();
-        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository, new SysMenuReader(_fsql))
             .Handle(new UpdateSysBusinessAppMenusCommand(appId,
                 new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
-        await new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql))
+        await new PublishSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql), References)
             .Handle(new PublishSysBusinessAppCommand(appId, 2), CancellationToken.None);
 
         Assert.Empty(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId, "app"))
@@ -242,7 +263,7 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
     public async Task 菜单局部更新保留省略的父级域应用与移动标识()
     {
         var appId = await AddDraftAsync();
-        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository, new SysMenuReader(_fsql))
             .Handle(new UpdateSysBusinessAppMenusCommand(appId,
                 new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
         await _fsql.Update<SysMenu>().Set(a => a.Mobile, true)
@@ -269,7 +290,7 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
     public async Task 替换应用菜单跳过旧按钮并拒绝新按钮归属()
     {
         var appId = await AddDraftAsync();
-        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository, new SysMenuReader(_fsql))
             .Handle(new UpdateSysBusinessAppMenusCommand(appId,
                 new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
         await _fsql.Insert(new SysMenu
@@ -285,7 +306,7 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
             Status = SystemConstants.Normal,
             CreateTime = DateTime.UtcNow
         }).ExecuteAffrowsAsync();
-        var handler = new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository);
+        var handler = new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository, new SysMenuReader(_fsql));
 
         await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new UpdateSysBusinessAppMenusCommand(appId,
@@ -333,7 +354,7 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
     public async Task 应用详情菜单清单不返回按钮边界()
     {
         var appId = await AddDraftAsync();
-        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository)
+        await new UpdateSysBusinessAppMenusCommandHandler(_appRepository, _menuRepository, new SysMenuReader(_fsql))
             .Handle(new UpdateSysBusinessAppMenusCommand(appId,
                 new SysBusinessAppMenusBo { MenuIds = [BizRootMenuId, BizLeafMenuId], Version = 1 }), CancellationToken.None);
         await _fsql.Insert(new SysMenu
@@ -379,6 +400,202 @@ public sealed class SysBusinessAppPublishVisibilityTests : IDisposable
         var saved = await _fsql.Select<SysMenu>().Where(a => a.MenuId == BizLeafMenuId).FirstAsync();
         Assert.NotNull(saved);
         Assert.Null(saved.BusinessAppId);
+    }
+
+    [Fact]
+    public async Task 跨应用祖先目录下的菜单不得挂载()
+    {
+        var appA = await AddDraftAsync();
+        await AssignMenusAsync(appA, 1, BizRootMenuId);
+        var appB = await AddDraftAsync("contract-portal-b", "合同门户B");
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(() => AssignMenusAsync(appB, 1, BizLeafMenuId));
+
+        Assert.Contains("已归属其他业务应用", ex.Message);
+        Assert.Null((await _menuRepository.GetAsync(BizLeafMenuId))!.BusinessAppId);
+    }
+
+    [Fact]
+    public async Task 未归属公共目录下的菜单允许挂载发布并可在路由中解析()
+    {
+        var appId = await AddDraftAsync();
+        await AssignMenusAsync(appId, 1, BizLeafMenuId);
+
+        await PublishAsync(appId, 2);
+
+        var entry = Assert.Single(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId))
+            .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
+        Assert.Equal("/portal/contract", entry.Entry!.Path);
+        Assert.Null((await _menuRepository.GetAsync(BizRootMenuId))!.BusinessAppId);
+
+        var currentUser = User(GrantedUserId);
+        currentUser.ClientId.Returns("mud-biz-2026");
+        var policyReader = Substitute.For<IClientPolicyReader>();
+        policyReader.GetAsync("mud-biz-2026", Arg.Any<CancellationToken>())
+            .Returns(new ClientPolicy("mud-biz-2026", true, ["/**"], [])
+            {
+                Domain = SysMenuDomains.Biz,
+                DeviceType = "pc"
+            });
+        var routers = await new GetRoutersQueryHandler(_fsql, currentUser, policyReader)
+            .Handle(new GetRoutersQuery(), CancellationToken.None);
+
+        var root = Assert.Single(routers);
+        Assert.Equal("/portal", root.Path);
+        Assert.Equal("contract", Assert.Single(root.Children!).Path);
+    }
+
+    [Fact]
+    public async Task 已发布应用停用入口菜单被拒绝()
+    {
+        var appId = await AddDraftAsync();
+        await AssignMenusAsync(appId, 1, BizRootMenuId, BizLeafMenuId);
+        await PublishAsync(appId, 2);
+
+        var ex = await Assert.ThrowsAsync<ServiceWarnException>(() =>
+            new UpdateSysMenuCommandHandler(_menuRepository, new SysMenuReader(_fsql), _appRepository)
+                .Handle(new UpdateSysMenuCommand(new SysMenuBo
+                {
+                    MenuId = BizLeafMenuId,
+                    Status = SystemConstants.Disable
+                }), CancellationToken.None).AsTask());
+
+        Assert.Contains("已发布", ex.Message);
+    }
+
+    [Fact]
+    public async Task 已发布应用清空菜单被拒绝()
+    {
+        var appId = await AddDraftAsync();
+        await AssignMenusAsync(appId, 1, BizRootMenuId, BizLeafMenuId);
+        await PublishAsync(appId, 2);
+
+        var ex = await Assert.ThrowsAsync<ServiceWarnException>(() => AssignMenusAsync(appId, 3));
+
+        Assert.Contains("已发布", ex.Message);
+    }
+
+    [Fact]
+    public async Task 草稿清空菜单后可删除且下架应用无菜单可删除()
+    {
+        var draftId = await AddDraftAsync();
+        await AssignMenusAsync(draftId, 1, BizLeafMenuId);
+        await AssignMenusAsync(draftId, 2);
+        var handler = new DeleteSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql));
+        await handler.Handle(new DeleteSysBusinessAppCommand([draftId]), CancellationToken.None);
+        Assert.Null(await _appRepository.GetAsync(draftId));
+
+        var offlineId = await AddDraftAsync("offline-portal", "已下架门户");
+        await AssignMenusAsync(offlineId, 1, BizLeafMenuId);
+        await PublishAsync(offlineId, 2);
+        await new OfflineSysBusinessAppCommandHandler(_appRepository)
+            .Handle(new OfflineSysBusinessAppCommand(offlineId, 3), CancellationToken.None);
+        await AssignMenusAsync(offlineId, 4);
+
+        await handler.Handle(new DeleteSysBusinessAppCommand([offlineId]), CancellationToken.None);
+        Assert.Null(await _appRepository.GetAsync(offlineId));
+    }
+
+    [Fact]
+    public async Task 已发布应用与空ID批量删除被拒绝()
+    {
+        var publishedId = await AddDraftAsync();
+        await AssignMenusAsync(publishedId, 1, BizLeafMenuId);
+        await PublishAsync(publishedId, 2);
+        var handler = new DeleteSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql));
+
+        var publishedEx = await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new DeleteSysBusinessAppCommand([publishedId]), CancellationToken.None).AsTask());
+        Assert.Contains("已发布", publishedEx.Message);
+
+        var emptyEx = await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new DeleteSysBusinessAppCommand([]), CancellationToken.None).AsTask());
+        Assert.Contains("请选择", emptyEx.Message);
+    }
+
+    [Fact]
+    public async Task 批量删除多个空应用全部生效()
+    {
+        var first = await AddDraftAsync("batch-a", "批量A");
+        var second = await AddDraftAsync("batch-b", "批量B");
+
+        await new DeleteSysBusinessAppCommandHandler(_appRepository, new SysMenuReader(_fsql))
+            .Handle(new DeleteSysBusinessAppCommand([first, second]), CancellationToken.None);
+
+        Assert.Null(await _appRepository.GetAsync(first));
+        Assert.Null(await _appRepository.GetAsync(second));
+    }
+
+    [Fact]
+    public async Task 失效可见范围目标不得保存或发布()
+    {
+        var addEx = await Assert.ThrowsAsync<ServiceException>(() =>
+            new AddSysBusinessAppCommandHandler(_appRepository, References).Handle(new AddSysBusinessAppCommand(
+                new SysBusinessAppBo
+                {
+                    Code = "bad-scope",
+                    Name = "坏范围",
+                    OwnerUserId = GrantedUserId,
+                    Scopes = [new SysBusinessAppScopeBo { ScopeType = SysBusinessAppScopeTypes.Role, ScopeId = 999 }]
+                }), CancellationToken.None).AsTask());
+        Assert.Contains("角色", addEx.Message);
+
+        var appId = await AddDraftAsync();
+        await AssignMenusAsync(appId, 1, BizLeafMenuId);
+        await _fsql.Insert(new SysBusinessAppScope
+        {
+            BusinessAppId = appId,
+            ScopeType = SysBusinessAppScopeTypes.Role,
+            ScopeId = 999
+        }).ExecuteAffrowsAsync();
+
+        var publishEx = await Assert.ThrowsAsync<ServiceException>(() => PublishAsync(appId, 2));
+        Assert.Contains("角色", publishEx.Message);
+    }
+
+    [Fact]
+    public async Task 我的应用入口携带菜单查询参数()
+    {
+        var appId = await AddDraftAsync();
+        await AssignMenusAsync(appId, 1, BizLeafMenuId);
+        await _fsql.Update<SysMenu>().Set(a => a.QueryParam, "tab=all")
+            .Where(a => a.MenuId == BizLeafMenuId).ExecuteAffrowsAsync();
+        await PublishAsync(appId, 2);
+
+        var entry = Assert.Single(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId))
+            .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
+
+        Assert.Equal("tab=all", entry.Entry!.QueryParam);
+    }
+
+    [Fact]
+    public async Task 我的应用跳过祖先归属其他应用的入口()
+    {
+        const long appId = 601L;
+        const long foreignAppId = 999L;
+        await _fsql.Update<SysMenu>().Set(a => a.BusinessAppId, foreignAppId)
+            .Where(a => a.MenuId == BizRootMenuId).ExecuteAffrowsAsync();
+        await _fsql.Update<SysMenu>().Set(a => a.BusinessAppId, appId)
+            .Where(a => a.MenuId == BizLeafMenuId).ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysBusinessApp
+        {
+            Id = appId,
+            Code = "published-legacy",
+            Name = "历史应用",
+            OwnerUserId = GrantedUserId,
+            Status = SysBusinessAppStatuses.Published,
+            Version = 1,
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysBusinessAppScope
+        {
+            BusinessAppId = appId,
+            ScopeType = SysBusinessAppScopeTypes.All,
+            ScopeId = 0
+        }).ExecuteAffrowsAsync();
+
+        Assert.Empty(await new GetMySysBusinessAppsQueryHandler(_fsql, User(GrantedUserId))
+            .Handle(new GetMySysBusinessAppsQuery(), CancellationToken.None));
     }
 
     public void Dispose()

@@ -136,7 +136,8 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         long firstId = 0;
         var rows = Enumerable.Range(1, count).Select(index =>
         {
-            var knowledge = AiKnowledgeRow.Create($"知识库{index:D3}", null, "embedding", OwnerId);
+            var knowledge = AiKnowledgeRow.Create($"知识库{index:D3}", null, "embedding", OwnerId,
+                $"T{Guid.NewGuid():N}");
             knowledge.Id = 1000 + index;
             if (index == 1)
             {
@@ -154,7 +155,7 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         var documents = Enumerable.Range(1, count).Select(index =>
         {
             var document = AiKnowledgeDocument.Create(knowledgeId, 500 + index, $"文件{index}.md", "text/markdown", 10,
-                OwnerId);
+                OwnerId, $"T{Guid.NewGuid():N}");
             document.Id = 2000 + index;
             return document;
         }).ToArray();

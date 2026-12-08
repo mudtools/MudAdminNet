@@ -120,6 +120,11 @@ public sealed class AddSysMenuCommandHandler(
         {
             entity.InheritDomainBoundary(parent!);
         }
+        if (entity.BusinessAppId is { } businessAppId && entity.MenuType is SystemConstants.TypeDir or SystemConstants.TypeMenu)
+        {
+            await SysBusinessAppMenuGuard.EnsureAssignableAsync(repository, entity, businessAppId,
+                cancellationToken);
+        }
         await repository.AddAsync(entity, cancellationToken);
         return null;
     }
@@ -209,6 +214,12 @@ public sealed class UpdateSysMenuCommandHandler(
         var previousDomain = entity.Domain;
         var previousBusinessAppId = entity.BusinessAppId;
         var previousMobile = entity.Mobile;
+        var affectedAppIds = new HashSet<long>();
+        if (entity.MenuType == SystemConstants.TypeDir)
+        {
+            affectedAppIds = await SysBusinessAppMenuGuard.CollectSubtreeAppIdsAsync(repository, entity.MenuId,
+                cancellationToken);
+        }
 
         entity.UpdateDetails(body.MenuName, body.ParentId, body.OrderNum, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
@@ -222,6 +233,20 @@ public sealed class UpdateSysMenuCommandHandler(
             }
             entity.InheritDomainBoundary(parent);
         }
+        if (entity.BusinessAppId is { } currentAppId
+            && entity.MenuType is SystemConstants.TypeDir or SystemConstants.TypeMenu)
+        {
+            if (currentAppId != previousBusinessAppId)
+            {
+                await SysBusinessAppMenuGuard.EnsureAssignableAsync(repository, entity, currentAppId,
+                    cancellationToken);
+            }
+            else
+            {
+                await SysBusinessAppMenuGuard.EnsureChainAssignableAsync(repository, entity, currentAppId,
+                    cancellationToken);
+            }
+        }
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
@@ -233,6 +258,11 @@ public sealed class UpdateSysMenuCommandHandler(
         {
             await UpdateChildButtonBoundariesAsync(repository, entity, cancellationToken);
         }
+
+        affectedAppIds.Add(previousBusinessAppId ?? 0);
+        affectedAppIds.Add(entity.BusinessAppId ?? 0);
+        await SysBusinessAppMenuGuard.EnsurePublishedIntegrityAsync(businessAppRepository, reader,
+            affectedAppIds, cancellationToken);
         return null;
     }
 
@@ -251,8 +281,11 @@ public sealed class UpdateSysMenuCommandHandler(
     }
 }
 
-/// <summary>删除菜单 Handler（源 remove：子菜单/已分配 → R.warn）</summary>
-public sealed class DeleteSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+/// <summary>删除菜单 Handler（源 remove：子菜单/已分配 → R.warn；已发布应用入口受完整性守卫保护）</summary>
+public sealed class DeleteSysMenuCommandHandler(
+    ISysMenuRepository repository,
+    ISysMenuReader reader,
+    ISysBusinessAppRepository businessAppRepository)
     : ICommandHandler<DeleteSysMenuCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysMenuCommand command, CancellationToken cancellationToken)
@@ -266,13 +299,22 @@ public sealed class DeleteSysMenuCommandHandler(ISysMenuRepository repository, I
             throw new ServiceWarnException("菜单已分配,不允许删除");
         }
 
+        var entity = await repository.GetAsync(command.MenuId, cancellationToken);
         await repository.DeleteAsync([command.MenuId], cancellationToken);
+        if (entity?.BusinessAppId is { } businessAppId)
+        {
+            await SysBusinessAppMenuGuard.EnsurePublishedIntegrityAsync(businessAppRepository, reader,
+                [businessAppId], cancellationToken);
+        }
         return null;
     }
 }
 
 /// <summary>批量级联删除 Handler（源 remove(List)：集合外仍存在子菜单则拒绝，否则连带清理授权）</summary>
-public sealed class DeleteSysMenuCascadeCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+public sealed class DeleteSysMenuCascadeCommandHandler(
+    ISysMenuRepository repository,
+    ISysMenuReader reader,
+    ISysBusinessAppRepository businessAppRepository)
     : ICommandHandler<DeleteSysMenuCascadeCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysMenuCascadeCommand command, CancellationToken cancellationToken)
@@ -287,8 +329,12 @@ public sealed class DeleteSysMenuCascadeCommandHandler(ISysMenuRepository reposi
             throw new ServiceWarnException("存在子菜单,不允许删除");
         }
 
+        var menus = await repository.GetByIdsAsync(command.MenuIds, cancellationToken);
+        var affectedAppIds = menus.Select(menu => menu.BusinessAppId).OfType<long>().ToArray();
         await repository.DeleteAsync(command.MenuIds, cancellationToken);
         await repository.DeleteRoleLinksAsync(command.MenuIds, cancellationToken);
+        await SysBusinessAppMenuGuard.EnsurePublishedIntegrityAsync(businessAppRepository, reader,
+            affectedAppIds, cancellationToken);
         return null;
     }
 }

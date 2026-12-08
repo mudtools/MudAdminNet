@@ -75,7 +75,7 @@ public sealed class InstallSeedModuleState
 
     public int Configs { get; set; }
 
-    /// <summary>模块自有表种子摘要（如“请假示例流程已创建”）</summary>
+    /// <summary>模块自有表种子摘要（如“工作流演示数据已就绪（新增 42 条、恢复 0 条）”）</summary>
     public string? Message { get; set; }
 
     /// <summary>该模块本次是否成功应用</summary>

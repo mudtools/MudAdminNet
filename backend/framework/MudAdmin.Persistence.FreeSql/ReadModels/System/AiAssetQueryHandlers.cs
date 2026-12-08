@@ -251,6 +251,7 @@ internal static class SysAiAssetMapper
             AgentKey = entity.AgentKey,
             Name = entity.Name,
             Description = entity.Description,
+            Icon = entity.Icon,
             Status = entity.Status,
             VisibleDomains = entity.VisibleDomains,
             IsBuiltIn = entity.IsBuiltIn,

@@ -204,6 +204,8 @@ public sealed partial class AiKnowledgeIndexer(
         AiKnowledgeRow knowledge, AiModelCatalogItem model, IReadOnlyList<AiKnowledgeReusableChunk> reusable,
         string digest, int batchSize, CancellationToken ct)
     {
+        // IndexAsync 已校验维度有效；此处显式落地非空局部量，供后续复用而不重复解包可空值。
+        var dimension = model.Dimension ?? throw new ServiceException("Embedding 模型维度无效");
         var vectors = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
             reusable.Select(chunk => chunk.Content).ToArray(), batchSize, ct);
         var chunks = reusable.Select((chunk, index) => new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content,
@@ -212,7 +214,7 @@ public sealed partial class AiKnowledgeIndexer(
         var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
         var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
             lease.Generation, lease.Attempts, vectorOptions.Value.Provider, collection,
-            model.Dimension.Value, knowledge.EmbeddingModelKey);
+            dimension, knowledge.EmbeddingModelKey);
         Log.ChunksReused(logger, lease.DocumentId, chunks.Length);
         if (string.Equals(target.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
         {
@@ -268,7 +270,7 @@ public sealed partial class AiKnowledgeIndexer(
     /// 计算索引 digest：文件内容 + 分块配置 + 策略/预设 + 增强开关 + 元数据 schema + OCR 模式。
     /// 任一配置变化都会改变 digest，从而不复用旧分段（换 Embedding 模型或升级增强识别也视为变化）。
     /// </summary>
-    private string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, string ocrMode,
+    private static string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, string ocrMode,
         AiRagOptions rag)
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,

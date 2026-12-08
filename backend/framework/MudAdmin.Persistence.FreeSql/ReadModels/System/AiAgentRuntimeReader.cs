@@ -128,7 +128,8 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
                 refs.TryGetValue(version.Id, out var knowledgeIds) ? knowledgeIds : [],
                 mcpRefs.TryGetValue(version.Id, out var mcpServerIds)
                     ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
-                SplitDomains(agent.VisibleDomains));
+                SplitDomains(agent.VisibleDomains),
+                agent.Icon);
         }).ToList();
     }
 

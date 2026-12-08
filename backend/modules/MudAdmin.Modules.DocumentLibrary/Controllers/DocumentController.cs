@@ -39,6 +39,25 @@ public sealed class DocumentController(
     public async Task<R<PageResult<DocumentVo>>> List([FromQuery] DocumentPageQuery query, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetDocumentPageQuery(query), ct));
 
+    [HttpGet("export")]
+    [RequirePermission("document:list")]
+    [OperLog("导出文档清单", BusinessType.Export, Action = "导出", Target = "文档")]
+    public async Task<FileResult> ExportList([FromQuery] DocumentPageQuery query, CancellationToken ct)
+    {
+        query.PageNum = 1;
+        query.PageSize = 10000;
+        var data = await mediator.Send(new GetDocumentPageQuery(query), ct);
+        var rows = data.Rows.Select(a => new List<object?>
+        {
+            a.Code, a.Name, a.CategoryName, a.FileSuffix, a.FileSize, a.Status, a.OwnerName, a.CreateTime,
+            a.UpdateTime
+        }).ToList();
+        var bytes = await excelExporter.ExportDynamicAsync(
+            ["编码", "文档名称", "分类", "文件类型", "大小(字节)", "状态", "所有者", "创建时间", "更新时间"], rows,
+            "文档清单", ct);
+        return ExcelFile(bytes, "文档清单");
+    }
+
     [HttpGet("{id:long}")]
     [RequirePermission("document:list")]
     [OperLog("查询文档详情", BusinessType.Query, Action = "查询", Target = "文档")]

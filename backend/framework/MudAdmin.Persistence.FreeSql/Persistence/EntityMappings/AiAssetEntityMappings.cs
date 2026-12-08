@@ -49,6 +49,7 @@ public sealed partial class AiAssetEntityMappings : FreeSqlEntityMappingsContrib
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(SysAiAgent.MaxNameLength).Position(3);
             a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(SysAiAgent.MaxDescriptionLength).Position(4);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
+            a.Property(p => p.Icon).Name("icon").IsNullable(true).StringLength(SysAiAgent.MaxIconLength).Position(15);
             a.Property(p => p.VisibleDomains).Name("visible_domains").IsNullable(false)
                 .StringLength(SysAiAgent.MaxVisibleDomainsLength).Position(6);
             a.Property(p => p.IsBuiltIn).Name("is_built_in").IsNullable(false).Position(7);

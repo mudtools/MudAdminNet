@@ -3,7 +3,7 @@ import type { AiAgentOption } from '@mud/contracts/ai';
 
 import { computed } from 'vue';
 
-import { RobotOutlined } from '@antdv-next/icons';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Button, Empty, Tag } from 'antdv-next';
 
 /**
@@ -19,6 +19,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   pick: [payload: { agentId: number | string; question?: null | string }];
 }>();
+
+/** 未配置图标时的统一兜底（与 chat-header、管理端卡片同口径） */
+const DEFAULT_AGENT_ICON = 'lucide:bot';
 
 const items = computed(() => props.agents);
 
@@ -67,7 +70,10 @@ function pick(agent: AiAgentOption, question?: string) {
       >
         <div class="flex items-start justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
-            <RobotOutlined class="text-primary shrink-0" />
+            <IconifyIcon
+              class="text-primary size-4 shrink-0"
+              :icon="agent.icon || DEFAULT_AGENT_ICON"
+            />
             <span class="truncate text-base font-medium">
               {{ agent.name }}
             </span>

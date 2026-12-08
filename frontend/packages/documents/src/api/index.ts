@@ -69,6 +69,14 @@ export function createDocumentApi(http: AlovaInstanceType) {
       });
     },
 
+    /** 文档清单导出：与列表同口径筛选，服务端单次上限 10000 行 */
+    documentExport(params?: DocumentListQuery) {
+      return http.get<Blob>(`${Api.root}/export`, {
+        ...exportRequestConfig,
+        params,
+      });
+    },
+
     documentDetail(id: string) {
       return http.get<DocumentItem>(`${Api.root}/${id}`);
     },

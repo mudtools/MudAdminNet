@@ -3,6 +3,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Numbering;
 
 namespace MudAdmin.Application.System;
@@ -80,6 +81,7 @@ public sealed class UpdateSysBillRuleCommandHandler(
         }
 
         entity.MarkExpectedVersion(body.Version);
+        EnsureSystemRuleUnchanged(entity, body);
         var currentTemplate = entity.Template;
         var sequence = currentTemplate.HasSerial ? await sequences.GetAsync(id, cancellationToken) : null;
         var hasIssued = HasIssued(currentTemplate, sequence);
@@ -93,6 +95,31 @@ public sealed class UpdateSysBillRuleCommandHandler(
 
         await SyncSequenceAsync(entity, currentTemplate, sequence, hasIssued, cancellationToken);
         return null;
+    }
+
+    /// <summary>
+    /// 系统内置规则只允许改名称/分类/时区/排序/备注：模板与唯一标志决定业务表编码格式，
+    /// 放开修改会让已发编码与新编码混在同一列，且无法回滚。
+    /// </summary>
+    private static void EnsureSystemRuleUnchanged(SysBillRule entity, SysBillRuleBo body)
+    {
+        if (!SystemBillRuleCodes.IsSystem(entity.RuleCode))
+        {
+            return;
+        }
+
+        if (body.Segments is not null
+            && !string.Equals(BillCodeTemplate.Build(body.Segments).ToJson(), entity.SegmentsJson,
+                StringComparison.Ordinal))
+        {
+            throw new ServiceException($"系统内置编号规则'{entity.RuleName}'的模板不允许修改");
+        }
+
+        if (!string.IsNullOrWhiteSpace(body.UniqueFlag)
+            && !string.Equals(body.UniqueFlag.Trim().ToUpperInvariant(), entity.UniqueFlag, StringComparison.Ordinal))
+        {
+            throw new ServiceException($"系统内置编号规则'{entity.RuleName}'的唯一标志不允许修改");
+        }
     }
 
     private async Task SyncSequenceAsync(SysBillRule rule, BillCodeTemplate currentTemplate,
@@ -144,6 +171,11 @@ public sealed class ChangeSysBillRuleStatusCommandHandler(ISysBillRuleRepository
     {
         var entity = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new ServiceException("单据规则不存在");
+        if (SystemBillRuleCodes.IsSystem(entity.RuleCode)
+            && string.Equals(command.Status?.Trim(), SystemConstants.Disable, StringComparison.Ordinal))
+        {
+            throw new ServiceException($"系统内置编号规则'{entity.RuleName}'不允许停用");
+        }
         entity.MarkExpectedVersion(command.Version);
         entity.ChangeStatus(command.Status);
         if (!await repository.UpdateAsync(entity, cancellationToken))
@@ -178,6 +210,10 @@ public sealed class DeleteSysBillRuleCommandHandler(
 
         foreach (var rule in list)
         {
+            if (SystemBillRuleCodes.IsSystem(rule.RuleCode))
+            {
+                throw new ServiceException($"系统内置编号规则'{rule.RuleName}'不允许删除");
+            }
             var template = rule.Template;
             if (template.HasSerial)
             {

@@ -24,6 +24,7 @@ import { downloadFileFromBlob } from '@/utils/download';
 import BaseChart from '@/views/dashboard/analytics/components/base-chart.vue';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { DownloadOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { TinyColor } from '@ctrl/tinycolor';
 import { brandTokens } from '@mud/styles/theme';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -40,6 +41,8 @@ import {
 } from 'antdv-next';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
+
+import MetricCard from './components/metric-card.vue';
 
 defineOptions({ name: 'DocumentReport' });
 
@@ -140,46 +143,71 @@ const overview = ref<DocumentReportOverview>({
 const byType = ref<DocumentTypeReportItem[]>([]);
 const byCategory = ref<DocumentCategoryReportItem[]>([]);
 
+type MetricColor = 'destructive' | 'primary' | 'success' | 'warning';
+
+interface MetricItem {
+  color: MetricColor;
+  icon: string;
+  label: string;
+  value: number | string;
+}
+
 /** ① 数据总览：全部可见文档 + 今日快照，不随时间区间变化。 */
-const overviewCards = computed(() => [
+const overviewCards = computed<MetricItem[]>(() => [
   {
+    color: 'primary',
+    icon: 'icon-[lucide--file-text]',
     label: t('pages.document.report.metricDocumentCount'),
-    value: overview.value.documentCount.toLocaleString(),
+    value: overview.value.documentCount,
   },
   {
+    color: 'success',
+    icon: 'icon-[lucide--hard-drive]',
     label: t('pages.document.report.metricTotalSize'),
     value: formatFileSize(overview.value.totalSize),
   },
   {
+    color: 'warning',
+    icon: 'icon-[lucide--cloud-upload]',
     label: t('pages.document.report.metricTodayUpload'),
-    value: overview.value.todayUploadCount.toLocaleString(),
+    value: overview.value.todayUploadCount,
   },
   {
+    color: 'primary',
+    icon: 'icon-[lucide--eye]',
     label: t('pages.document.report.metricTodayAccess'),
-    value: overview.value.todayAccessCount.toLocaleString(),
+    value: overview.value.todayAccessCount,
   },
   {
+    color: 'success',
+    icon: 'icon-[lucide--share-2]',
     label: t('pages.document.report.metricActiveShare'),
-    value: overview.value.activeShareCount.toLocaleString(),
+    value: overview.value.activeShareCount,
   },
   {
+    color: 'destructive',
+    icon: 'icon-[lucide--trash-2]',
     label: t('pages.document.report.metricRecycleCount'),
-    value: overview.value.recycleCount.toLocaleString(),
+    value: overview.value.recycleCount,
   },
 ]);
 
 /** ② 区间分析：区间上传/区间访问，随所选区间变化；「今日」档与今日快照重复，故隐藏。 */
-const rangeCards = computed(() =>
+const rangeCards = computed<MetricItem[]>(() =>
   isTodayRange.value
     ? []
     : [
         {
+          color: 'success',
+          icon: 'icon-[lucide--upload]',
           label: t('pages.document.report.metricRangeUpload'),
-          value: overview.value.uploadCount.toLocaleString(),
+          value: overview.value.uploadCount,
         },
         {
+          color: 'warning',
+          icon: 'icon-[lucide--activity]',
           label: t('pages.document.report.metricRangeAccess'),
-          value: overview.value.accessCount.toLocaleString(),
+          value: overview.value.accessCount,
         },
       ],
 );
@@ -191,47 +219,104 @@ const trendHasData = computed(() =>
   ),
 );
 
+const chartSecondaryColor = brandTokens.chartPalette[1] ?? '#52c41a';
+
+function withOpacity(color: string, opacity: number): string {
+  return new TinyColor(color).setAlpha(opacity).toRgbString();
+}
+
 const trendOption = computed<EChartsOption>(() => ({
-  color: [brandTokens.primary, brandTokens.chartPalette[1] ?? '#52c41a'],
-  grid: { bottom: 10, containLabel: true, left: 10, right: 20, top: 40 },
+  animationDuration: 1000,
+  animationEasing: 'cubicOut',
+  color: [brandTokens.primary, chartSecondaryColor],
+  grid: { bottom: 10, containLabel: true, left: 10, right: 20, top: 48 },
   legend: {
     data: [
       t('pages.document.report.upload'),
       t('pages.document.report.access'),
     ],
+    icon: 'roundRect',
+    itemHeight: 4,
+    itemWidth: 12,
     right: 10,
     top: 0,
   },
   series: [
     {
+      areaStyle: {
+        color: {
+          colorStops: [
+            { color: withOpacity(brandTokens.primary, 0.28), offset: 0 },
+            { color: withOpacity(brandTokens.primary, 0.01), offset: 1 },
+          ],
+          type: 'linear',
+          x: 0,
+          x2: 0,
+          y: 0,
+          y2: 1,
+        },
+      },
       data: trend.value.map((item) => item.uploadCount),
+      emphasis: { focus: 'series' },
+      lineStyle: { width: 3 },
       name: t('pages.document.report.upload'),
-      showSymbol: true,
+      showSymbol: false,
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
       type: 'line',
     },
     {
+      areaStyle: {
+        color: {
+          colorStops: [
+            { color: withOpacity(chartSecondaryColor, 0.24), offset: 0 },
+            { color: withOpacity(chartSecondaryColor, 0.01), offset: 1 },
+          ],
+          type: 'linear',
+          x: 0,
+          x2: 0,
+          y: 0,
+          y2: 1,
+        },
+      },
       data: trend.value.map((item) => item.accessCount),
+      emphasis: { focus: 'series' },
+      lineStyle: { width: 3 },
       name: t('pages.document.report.access'),
-      showSymbol: true,
+      showSymbol: false,
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
       type: 'line',
     },
   ],
-  tooltip: { trigger: 'axis' },
+  tooltip: {
+    axisPointer: { crossStyle: { color: '#999' }, type: 'cross' },
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderColor: '#eee',
+    borderWidth: 1,
+    textStyle: { color: '#333' },
+    trigger: 'axis',
+  },
   xAxis: {
+    axisLabel: { color: '#999' },
+    axisLine: { lineStyle: { color: '#e8e8e8' } },
     boundaryGap: false,
     data: trend.value.map((item) => dayjs(item.date).format('MM-DD')),
     type: 'category',
   },
-  yAxis: { minInterval: 1, type: 'value' },
+  yAxis: {
+    axisLabel: { color: '#999' },
+    minInterval: 1,
+    splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } },
+    type: 'value',
+  },
 }));
 
 const typeOption = computed<EChartsOption>(() => ({
+  animationDuration: 900,
+  animationEasing: 'cubicOut',
   color: brandTokens.chartPalette,
   legend: {
     bottom: 0,
@@ -248,6 +333,11 @@ const typeOption = computed<EChartsOption>(() => ({
           : t('pages.document.report.noExtension'),
         value: item.documentCount,
       })),
+      emphasis: {
+        label: { fontSize: 16, fontWeight: 'bold', show: true },
+        scaleSize: 8,
+      },
+      itemStyle: { borderColor: '#fff', borderRadius: 6, borderWidth: 2 },
       label: { formatter: '{b}\n{d}%', show: true },
       labelLine: { length: 8, length2: 8, show: true },
       name: t('pages.document.report.typeDistribution'),
@@ -259,18 +349,33 @@ const typeOption = computed<EChartsOption>(() => ({
 }));
 
 const categoryOption = computed<EChartsOption>(() => ({
+  animationDuration: 900,
+  animationEasing: 'cubicOut',
   color: [brandTokens.primary],
   grid: { bottom: 10, containLabel: true, left: 10, right: 20, top: 30 },
   series: [
     {
       barMaxWidth: 42,
       data: byCategory.value.map((item) => item.documentCount),
-      itemStyle: { borderRadius: [6, 6, 0, 0] },
+      itemStyle: {
+        borderRadius: [6, 6, 0, 0],
+        color: {
+          colorStops: [
+            { color: brandTokens.primary, offset: 0 },
+            { color: withOpacity(brandTokens.primary, 0.45), offset: 1 },
+          ],
+          type: 'linear',
+          x: 0,
+          x2: 0,
+          y: 0,
+          y2: 1,
+        },
+      },
       name: t('pages.document.report.documentCount'),
       type: 'bar',
     },
   ],
-  tooltip: { trigger: 'axis' },
+  tooltip: { axisPointer: { type: 'shadow' }, trigger: 'axis' },
   xAxis: {
     axisLabel: { interval: 0, rotate: byCategory.value.length > 8 ? 30 : 0 },
     data: byCategory.value.map((item) => item.categoryName),
@@ -412,31 +517,47 @@ onMounted(load);
 
 <template>
   <Page content-class="p-4 lg:p-6">
-    <div class="flex flex-col gap-4">
-      <div class="flex items-center justify-between gap-3">
-        <div>
-          <div class="text-lg font-medium">
-            {{ $t('pages.document.report.title') }}
+    <div class="flex flex-col gap-4 lg:gap-6">
+      <!-- 页头：标题、图标与区间控制 -->
+      <div class="enter-y card-box relative overflow-hidden p-5">
+        <div
+          class="bg-primary/10 pointer-events-none absolute -top-16 -right-10 size-48 animate-pulse rounded-full blur-2xl"
+        ></div>
+        <span
+          class="icon-[lucide--bar-chart-3] text-primary/5 pointer-events-none absolute -right-4 -bottom-10 size-36"
+        ></span>
+        <div class="relative flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div
+              class="bg-primary flex-center size-11 shrink-0 rounded-xl text-white shadow-sm"
+            >
+              <span class="icon-[lucide--file-text] size-6"></span>
+            </div>
+            <div>
+              <div class="text-lg font-medium">
+                {{ $t('pages.document.report.title') }}
+              </div>
+              <div class="text-muted-foreground text-xs">
+                {{ $t('pages.document.report.subtitle') }}
+              </div>
+            </div>
           </div>
-          <div class="text-muted-foreground text-xs">
-            {{ $t('pages.document.report.subtitle') }}
+          <div v-if="canView" class="flex flex-wrap items-center gap-2">
+            <Segmented
+              v-model:value="rangePreset"
+              :options="rangeOptions"
+              @change="onRangePresetChange"
+            />
+            <DatePicker.RangePicker
+              v-if="rangePreset === 'custom'"
+              v-model:value="customRange"
+              :disabled-date="disabledDate"
+              @change="onCustomRangeChange"
+            />
+            <Button :icon="h(ReloadOutlined)" :loading="loading" @click="load">
+              {{ $t('pages.common.refresh') }}
+            </Button>
           </div>
-        </div>
-        <div v-if="canView" class="flex flex-wrap items-center gap-2">
-          <Segmented
-            v-model:value="rangePreset"
-            :options="rangeOptions"
-            @change="onRangePresetChange"
-          />
-          <DatePicker.RangePicker
-            v-if="rangePreset === 'custom'"
-            v-model:value="customRange"
-            :disabled-date="disabledDate"
-            @change="onCustomRangeChange"
-          />
-          <Button :icon="h(ReloadOutlined)" :loading="loading" @click="load">
-            {{ $t('pages.common.refresh') }}
-          </Button>
         </div>
       </div>
 
@@ -447,13 +568,23 @@ onMounted(load);
       />
 
       <template v-else>
-        <div class="text-muted-foreground text-xs">
-          {{ $t('pages.document.report.scopeNotice') }}
+        <div
+          class="enter-y bg-muted/50 text-muted-foreground flex items-start gap-2 rounded-lg px-3 py-2 text-xs"
+        >
+          <span
+            class="icon-[lucide--shield-check] text-success mt-0.5 size-3.5 shrink-0"
+          ></span>
+          <span>{{ $t('pages.document.report.scopeNotice') }}</span>
         </div>
 
         <!-- ① 数据总览：全部可见文档 + 今日快照 -->
-        <div class="flex flex-col gap-3">
+        <div class="enter-y flex flex-col gap-3">
           <div class="flex items-baseline gap-2">
+            <span
+              class="bg-primary/10 text-primary flex-center size-7 rounded-lg"
+            >
+              <span class="icon-[lucide--layout-dashboard] size-4"></span>
+            </span>
             <div class="text-base font-medium">
               {{ $t('pages.document.report.sectionOverview') }}
             </div>
@@ -464,24 +595,25 @@ onMounted(load);
           <div
             class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
           >
-            <Card
+            <MetricCard
               v-for="metric in overviewCards"
               :key="metric.label"
-              size="small"
-            >
-              <div class="text-muted-foreground text-xs">
-                {{ metric.label }}
-              </div>
-              <div class="mt-2 text-xl font-semibold tabular-nums">
-                {{ metric.value }}
-              </div>
-            </Card>
+              :color="metric.color"
+              :icon="metric.icon"
+              :label="metric.label"
+              :value="metric.value"
+            />
           </div>
         </div>
 
         <!-- ② 区间分析：区间上传/区间访问 + 访问趋势 -->
-        <div class="flex flex-col gap-3">
+        <div class="enter-y flex flex-col gap-3">
           <div class="flex items-baseline gap-2">
+            <span
+              class="bg-success/10 text-success flex-center size-7 rounded-lg"
+            >
+              <span class="icon-[lucide--calendar-range] size-4"></span>
+            </span>
             <div class="text-base font-medium">
               {{ $t('pages.document.report.sectionRange') }}
             </div>
@@ -502,25 +634,29 @@ onMounted(load);
               v-if="rangeCards.length > 0"
               class="grid grid-cols-1 gap-3 sm:grid-cols-2"
             >
-              <Card
+              <MetricCard
                 v-for="metric in rangeCards"
                 :key="metric.label"
-                size="small"
-              >
-                <div class="text-muted-foreground text-xs">
-                  {{ metric.label }}
-                </div>
-                <div class="mt-2 text-xl font-semibold tabular-nums">
-                  {{ metric.value }}
-                </div>
-              </Card>
+                :color="metric.color"
+                :icon="metric.icon"
+                :label="metric.label"
+                :value="metric.value"
+              />
             </div>
 
             <Spin :spinning="loading">
               <Card
+                class="hover:shadow-float transition-shadow duration-300"
                 :body-style="{ padding: '16px' }"
-                :title="$t('pages.document.report.trendTitle')"
               >
+                <template #title>
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="icon-[lucide--activity] text-primary size-[18px]"
+                    ></span>
+                    <span>{{ $t('pages.document.report.trendTitle') }}</span>
+                  </div>
+                </template>
                 <div
                   v-if="isTodayRange"
                   class="text-muted-foreground py-8 text-center text-sm"
@@ -538,9 +674,14 @@ onMounted(load);
         </div>
 
         <!-- ③ 文档结构：全部可见文档 -->
-        <div class="flex flex-col gap-3">
-          <div class="flex items-center justify-between gap-2">
+        <div class="enter-y flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-baseline gap-2">
+              <span
+                class="bg-warning/10 text-warning flex-center size-7 rounded-lg"
+              >
+                <span class="icon-[lucide--pie-chart] size-4"></span>
+              </span>
               <div class="text-base font-medium">
                 {{ $t('pages.document.report.sectionStructure') }}
               </div>
@@ -563,9 +704,19 @@ onMounted(load);
 
           <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <Card
+              class="hover:shadow-float transition-shadow duration-300"
               :body-style="{ padding: '16px' }"
-              :title="$t('pages.document.report.typeDistribution')"
             >
+              <template #title>
+                <div class="flex items-center gap-2">
+                  <span
+                    class="icon-[lucide--pie-chart] text-success size-[18px]"
+                  ></span>
+                  <span>{{
+                    $t('pages.document.report.typeDistribution')
+                  }}</span>
+                </div>
+              </template>
               <Empty
                 v-if="!loading && byType.length === 0"
                 :description="$t('pages.document.report.noType')"
@@ -573,10 +724,19 @@ onMounted(load);
               <BaseChart v-else :option="typeOption" height="300px" />
             </Card>
             <Card
-              class="xl:col-span-2"
+              class="hover:shadow-float transition-shadow duration-300 xl:col-span-2"
               :body-style="{ padding: '16px' }"
-              :title="$t('pages.document.report.categoryDistribution')"
             >
+              <template #title>
+                <div class="flex items-center gap-2">
+                  <span
+                    class="icon-[lucide--bar-chart-3] text-warning size-[18px]"
+                  ></span>
+                  <span>{{
+                    $t('pages.document.report.categoryDistribution')
+                  }}</span>
+                </div>
+              </template>
               <Empty
                 v-if="!loading && byCategory.length === 0"
                 :description="$t('pages.document.report.noCategory')"
@@ -587,9 +747,17 @@ onMounted(load);
 
           <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card
+              class="hover:shadow-float transition-shadow duration-300"
               :body-style="{ padding: '16px' }"
-              :title="$t('pages.document.report.typeDetail')"
             >
+              <template #title>
+                <div class="flex items-center gap-2">
+                  <span
+                    class="icon-[lucide--file-text] text-primary size-[18px]"
+                  ></span>
+                  <span>{{ $t('pages.document.report.typeDetail') }}</span>
+                </div>
+              </template>
               <Table
                 v-if="byType.length > 0"
                 :columns="typeColumns"
@@ -617,9 +785,17 @@ onMounted(load);
               />
             </Card>
             <Card
+              class="hover:shadow-float transition-shadow duration-300"
               :body-style="{ padding: '16px' }"
-              :title="$t('pages.document.report.categoryDetail')"
             >
+              <template #title>
+                <div class="flex items-center gap-2">
+                  <span
+                    class="icon-[lucide--folder] text-warning size-[18px]"
+                  ></span>
+                  <span>{{ $t('pages.document.report.categoryDetail') }}</span>
+                </div>
+              </template>
               <Table
                 v-if="byCategory.length > 0"
                 :columns="categoryColumns"

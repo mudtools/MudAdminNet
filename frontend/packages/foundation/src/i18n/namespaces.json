@@ -15,6 +15,7 @@
   "admin": [
     "demos",
     "pages/ai",
+    "pages/components",
     "pages/core",
     "pages/dashboard",
     "pages/document",

@@ -16,13 +16,15 @@ namespace MudAdmin.UnitTests;
 /// </summary>
 public sealed class AiRemoteFileParserTests
 {
+    private static readonly string[] SupportedExtensions = [".txt", ".md", ".pdf"];
+
     private static AiRemoteFileParser Build(AiRemoteFileOptions options,
         IDocumentTextExtractor? extractor = null)
     {
         var monitor = Substitute.For<IOptionsMonitor<AiOptions>>();
         monitor.CurrentValue.Returns(new AiOptions { RemoteFile = options });
         var textExtractor = extractor ?? Substitute.For<IDocumentTextExtractor>();
-        textExtractor.SupportedExtensions.Returns(new[] { ".txt", ".md", ".pdf" });
+        textExtractor.SupportedExtensions.Returns(SupportedExtensions);
         return new AiRemoteFileParser(textExtractor, monitor, NullLogger<AiRemoteFileParser>.Instance);
     }
 

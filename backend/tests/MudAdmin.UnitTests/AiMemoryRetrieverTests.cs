@@ -18,6 +18,8 @@ public sealed class AiMemoryRetrieverTests
 {
     private const long UserId = 9;
 
+    private static readonly float[] QueryVector = [1f, 0f];
+
     private static AiAgentMemoryRetriever Build(AiMemoryOptions memory, IAiAgentMemoryStore store,
         IAiMemoryEmbeddingProvider? embedding = null)
     {
@@ -113,7 +115,7 @@ public sealed class AiMemoryRetrieverTests
             ]);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<CancellationToken>())
-            .Returns(new[] { 1f, 0f });
+            .Returns(QueryVector);
         var retriever = Build(new AiMemoryOptions { Enabled = true }, store, embedding);
 
         var result = await retriever.RecallAsync(Request("任意查询内容", topN: 1));

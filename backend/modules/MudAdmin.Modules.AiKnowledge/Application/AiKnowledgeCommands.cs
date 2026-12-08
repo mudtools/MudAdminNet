@@ -7,10 +7,12 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -61,6 +63,7 @@ public sealed class AddAiKnowledgeCommandHandler(
     IAiKnowledgeRepository repository,
     IAiModelCatalog modelCatalog,
     ICurrentUser currentUser,
+    IBillCodeGenerator codeGenerator,
     IOptions<AiRagOptions> ragOptions) : ICommandHandler<AddAiKnowledgeCommand, long>
 {
     public async ValueTask<long> Handle(AddAiKnowledgeCommand command, CancellationToken cancellationToken)
@@ -68,8 +71,10 @@ public sealed class AddAiKnowledgeCommandHandler(
         var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
         await EnsureAiEmbeddingModelAsync.InvokeAsync(modelCatalog, command.Body.EmbeddingModelKey, cancellationToken);
         await EnsureAiRerankModelAsync.InvokeAsync(modelCatalog, command.Body.RerankModelKey, cancellationToken);
+        var code = (await codeGenerator.NextAsync(
+            new BillCodeRequest(SystemBillRuleCodes.AiKnowledge), cancellationToken)).Code;
         var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
-            command.Body.EmbeddingModelKey, userId);
+            command.Body.EmbeddingModelKey, userId, code);
         entity.ChangeRerankModel(command.Body.RerankModelKey);
         // 与全局值一起校验，避免"重叠 ≥ 目标"这类组合落库后到索引期才失败。
         AiKnowledgeChunkSizing.EnsureValid(command.Body.ChunkTargetChars, command.Body.ChunkOverlapChars,
@@ -234,6 +239,7 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeAccessGuard accessGuard,
     ICurrentUser currentUser,
     IDocumentTextExtractor textExtractor,
+    IBillCodeGenerator codeGenerator,
     ILogger<UploadAiKnowledgeDocumentCommandHandler> logger,
     IOptions<AiRagOptions> ragOptions) : ICommandHandler<UploadAiKnowledgeDocumentCommand, AiKnowledgeDocumentVo>
 {
@@ -264,8 +270,10 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
             command.Content, cancellationToken);
         try
         {
+            var code = (await codeGenerator.NextAsync(
+                new BillCodeRequest(SystemBillRuleCodes.AiKnowledgeDocument), cancellationToken)).Code;
             var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
-                stored.ContentType, stored.Size, userId);
+                stored.ContentType, stored.Size, userId, code);
             await repository.AddDocumentAsync(document, cancellationToken);
             return AiKnowledgeMapping.ToDocumentVo(document);
         }
@@ -357,11 +365,16 @@ public sealed record ImportAiKnowledgeDocumentCommand(DocumentImportToKnowledgeR
 
 public sealed class ImportAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
+    IBillCodeGenerator codeGenerator,
     TimeProvider timeProvider) : ICommandHandler<ImportAiKnowledgeDocumentCommand, int>
 {
     public async ValueTask<int> Handle(ImportAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
-        => await repository.ImportDocumentAsync(command.Event, timeProvider.GetUtcNow().UtcDateTime,
-            cancellationToken);
+        => await repository.ImportDocumentAsync(command.Event,
+            token => AllocateCodeAsync(codeGenerator, token),
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+
+    private static async Task<string> AllocateCodeAsync(IBillCodeGenerator codeGenerator, CancellationToken ct)
+        => (await codeGenerator.NextAsync(new BillCodeRequest(SystemBillRuleCodes.AiKnowledgeDocument), ct)).Code;
 }
 
 public sealed record ClaimAiKnowledgeDocumentCommand(long DocumentId) : ICommand<AiKnowledgeIndexLease?>;

@@ -26,12 +26,7 @@ export const MERMAID_BAR_SELECTOR = `.${MERMAID_BAR_CLASS}`;
  * - `skipped`   超出数量/长度上限，不渲染
  */
 export type MermaidState =
-  | 'done'
-  | 'error'
-  | 'pending'
-  | 'queued'
-  | 'skipped'
-  | 'truncated';
+  'done' | 'error' | 'pending' | 'queued' | 'skipped' | 'truncated';
 
 export const MERMAID_STATE_ATTR = 'data-mermaid-state';
 export const MERMAID_TRUNCATED_ATTR = 'data-mermaid-truncated';

@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// 源端把 1..200 按 partitionSize=50 拆成 4 片，MapHandler.doMap 分发给客户端执行 doCalc（每片求和，休眠 3s）。
 /// 本实现以 IMapReduceExecutor 承载"拆分 + 并行 Map"语义（只分片不关注汇总结果，与源端一致）。
 /// </summary>
-[JobExecutor("testMapJobAnnotation", Group = "mudadmin", Description = "Map任务（1..200 每 50 一片并行累加）")]
+[JobExecutor("testMapJobAnnotation", Group = SchedulingConstants.DemoGroup, Description = "Map任务（1..200 每 50 一片并行累加）")]
 public sealed partial class TestMapJobAnnotation(
     ILogger<TestMapJobAnnotation> logger,
     IJobRetryPolicy retryPolicy,

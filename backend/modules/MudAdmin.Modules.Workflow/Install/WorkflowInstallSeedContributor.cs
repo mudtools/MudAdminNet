@@ -1,16 +1,13 @@
-using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Install;
-using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
-using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Modules.Workflow.Install;
 
 /// <summary>
-/// 工作流安装种子：流程分类、SpEL 表达式、请假示例流程，以及模块菜单/按钮/字典与自助授权范围。
-/// 分类/表达式 ID 与源端 ry_workflow.sql 完全一致；菜单与字典由核心统一落库并参与角色授权，
-/// 示例流程补齐源端手工导入的 demo_leave，保证安装完成即可在「请假申请」与「流程定义」中看到可运行的流程。
+/// 工作流安装种子：流程分类、SpEL 表达式，以及模块菜单/按钮/字典与自助授权范围。
+/// 分类/表达式 ID 与源端 ry_workflow.sql 完全一致；菜单与字典由核心统一落库并参与角色授权。
+/// 示例流程/表单/单据等演示数据集中在 <see cref="WorkflowDemoSeed"/>，只在显式导入演示数据时写入。
 /// </summary>
 public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 {
@@ -65,9 +62,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         var menus = new List<MenuSeed>
         {
             // 一级菜单
-            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
+            new(WorkflowDirId, 0, "工作流", 7, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
             // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
-            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved",
+            new(TaskDirId, 0, "我的任务", 8, "M", "task", null, null, "carbon:task-approved",
                 Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.root"),
 
             // 工作流分组目录（隐藏页保持挂在工作流根下，URL 不变）
@@ -275,12 +272,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2191, "wf_print_engine", "HTML 模板", "HTML", 2, "info")
     ];
 
-    private const long DemoDefinitionId = 900001L;
-    private const string DemoFlowCode = "demo_leave";
-    private const string LeaveCategoryId = "1762300000000000101";
-    private const string ManagerExt =
-        "[{\"code\":\"ButtonPermissionEnum\",\"value\":\"back,copy,file,termination,pop,trust,transfer,addSign,subSign\"},{\"code\":\"VariablesEnum\",\"value\":\"leaveDays,leaveType\"}]";
-
     public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -313,15 +304,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     }
 
     /// <summary>
-    /// 演示数据：请假示例流程（定义/节点/跳转）。只在安装勾选演示或管理端手工导入时写入，
-    /// 运行期自动补种不会调用，避免用户删除示例流程后又被复活。
+    /// 演示数据：示例流程、内置表单与单据、触发器与连接器（见 <see cref="WorkflowDemoSeed"/>）。
+    /// 只在安装勾选演示或管理端手工导入时写入，运行期自动补种不会调用，
+    /// 避免用户删除演示数据后又被复活。
     /// </summary>
     public async Task<string?> SeedDemoAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
-    {
-        var now = DateTime.UtcNow;
-        return await SeedDemoFlowAsync(seed, now, SystemConstants.SuperAdminUserId, 1761000000000000103L,
-            cancellationToken);
-    }
+        => await WorkflowDemoSeed.SeedAsync(seed, cancellationToken);
 
     private static List<FlowCategory> BuildCategories(DateTime now, long createBy, long createDept) =>
     [
@@ -334,22 +322,26 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         Category(1762300000000000106L, 1762300000000000101L, "0,1762300000000000100,1762300000000000101", "换班", 3, now, createBy, createDept),
         Category(1762300000000000107L, 1762300000000000101L, "0,1762300000000000100,1762300000000000101", "外出", 4, now, createBy, createDept),
         Category(1762300000000000108L, 1762300000000000102L, "0,1762300000000000100,1762300000000000102", "转正", 1, now, createBy, createDept),
-        Category(1762300000000000109L, 1762300000000000102L, "0,1762300000000000100,1762300000000000102", "离职", 2, now, createBy, createDept)
+        Category(1762300000000000109L, 1762300000000000102L, "0,1762300000000000100,1762300000000000102", "离职", 2, now, createBy, createDept),
+        // 财务管理：费用报销 / 采购申请（演示流程挂在子分类下，分类本身常驻，便于用户自建同类流程）
+        Category(1762300000000000110L, 1762300000000000100L, "0,1762300000000000100", "财务管理", 2, now, createBy, createDept),
+        Category(1762300000000000111L, 1762300000000000110L, "0,1762300000000000100,1762300000000000110", "报销", 0, now, createBy, createDept),
+        Category(1762300000000000112L, 1762300000000000110L, "0,1762300000000000100,1762300000000000110", "采购", 1, now, createBy, createDept)
     ];
 
     private static FlowCategory Category(long id, long parentId, string ancestors, string name, int order,
         DateTime now, long createBy, long createDept) => new()
-    {
-        CategoryId = id,
-        ParentId = parentId,
-        Ancestors = ancestors,
-        CategoryName = name,
-        OrderNum = order,
-        DelFlag = "0",
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
+        {
+            CategoryId = id,
+            ParentId = parentId,
+            Ancestors = ancestors,
+            CategoryName = name,
+            OrderNum = order,
+            DelFlag = "0",
+            CreateDept = createDept,
+            CreateBy = createBy,
+            CreateTime = now
+        };
 
     private static List<FlowSpel> BuildSpels(DateTime now, long createBy, long createDept) =>
     [
@@ -382,194 +374,4 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             CreateTime = now
         }
     ];
-
-    /// <summary>
-    /// 写入请假示例流程：定义、节点、跳转按固定 ID 分别幂等补齐，
-    /// 避免安装中断后重跑时出现"定义已存在但节点/跳转缺失"导致流程不可用。
-    /// 若 demo_leave 已由用户自行创建（ID 与本种子不一致），保留用户数据不做改动；
-    /// 已被逻辑删除的示例流程（定义/节点/跳转）在显式导入时恢复，避免固定主键重复插入。
-    /// </summary>
-    private static async Task<string> SeedDemoFlowAsync(ISeedDataAccess seed, DateTime now, long createBy,
-        long createDept, CancellationToken cancellationToken)
-    {
-        // 含逻辑删除行：显式导入演示数据时，"删掉的示例流程"应当恢复
-        var definitions = await seed.QueryAsync<FlowDefinition>(
-            d => d.Id == DemoDefinitionId || d.FlowCode == DemoFlowCode, includeDeleted: true,
-            ct: cancellationToken);
-        var active = definitions.FirstOrDefault(d => d.DelFlag == "0");
-        if (active is not null && active.Id != DemoDefinitionId)
-        {
-            return "请假示例流程已存在（编码 demo_leave，保留现有定义）";
-        }
-
-        var definition = active ?? definitions.FirstOrDefault(d => d.Id == DemoDefinitionId);
-        var definitionCreated = definition is null;
-        var definitionRevived = false;
-        if (definition is null)
-        {
-            definition = new FlowDefinition
-            {
-                Id = DemoDefinitionId,
-                FlowCode = DemoFlowCode,
-                FlowName = "请假流程",
-                ModelValue = WorkflowConstants.DesignerModelMimic,
-                Category = LeaveCategoryId,
-                Version = WorkflowConstants.InitialVersion,
-                IsPublish = WorkflowPublishStatus.Published,
-                ActivityStatus = WorkflowActivityStatus.Active,
-                DelFlag = "0",
-                CreateDept = createDept,
-                CreateBy = createBy,
-                CreateTime = now
-            };
-            await seed.InsertAsync([definition], cancellationToken);
-        }
-        else if (definition.DelFlag != "0")
-        {
-            await seed.UpdateAsync<FlowDefinition>(
-                d => d.Id == definition.Id,
-                u => u.Set(d => d.DelFlag, "0").Set(d => d.UpdateTime, now),
-                includeDeleted: true, ct: cancellationToken);
-            definitionRevived = true;
-        }
-
-        var nodes = BuildDemoNodes(definition.Id, now, createBy, createDept);
-        var nodeIds = nodes.Select(n => n.Id).ToArray();
-        var existingNodes = await seed.QueryAsync<FlowNode>(
-            n => nodeIds.Contains(n.Id), includeDeleted: true, ct: cancellationToken);
-        var existingNodeIds = existingNodes.Select(n => n.Id).ToHashSet();
-        var revivedNodeIds = existingNodes.Where(n => n.DelFlag != "0").Select(n => n.Id).ToArray();
-        if (revivedNodeIds.Length > 0)
-        {
-            await seed.UpdateAsync<FlowNode>(
-                n => revivedNodeIds.Contains(n.Id),
-                u => u.Set(n => n.DelFlag, "0").Set(n => n.UpdateTime, now),
-                includeDeleted: true, ct: cancellationToken);
-        }
-
-        var newNodes = nodes.Where(n => !existingNodeIds.Contains(n.Id)).ToList();
-        if (newNodes.Count > 0)
-        {
-            await seed.InsertAsync(newNodes, cancellationToken);
-        }
-
-        var skips = BuildDemoSkips(definition.Id, now, createBy, createDept);
-        var skipIds = skips.Select(s => s.Id).ToArray();
-        var existingSkips = await seed.QueryAsync<FlowSkip>(
-            s => skipIds.Contains(s.Id), includeDeleted: true, ct: cancellationToken);
-        var existingSkipIds = existingSkips.Select(s => s.Id).ToHashSet();
-        var revivedSkipIds = existingSkips.Where(s => s.DelFlag != "0").Select(s => s.Id).ToArray();
-        if (revivedSkipIds.Length > 0)
-        {
-            await seed.UpdateAsync<FlowSkip>(
-                s => revivedSkipIds.Contains(s.Id),
-                u => u.Set(s => s.DelFlag, "0").Set(s => s.UpdateTime, now),
-                includeDeleted: true, ct: cancellationToken);
-        }
-
-        var newSkips = skips.Where(s => !existingSkipIds.Contains(s.Id)).ToList();
-        if (newSkips.Count > 0)
-        {
-            await seed.InsertAsync(newSkips, cancellationToken);
-        }
-
-        var hasStartScope = await seed.AnyAsync<ResourceGrant>(
-            scope => scope.ResourceType == WorkflowResourceAccess.DefinitionType
-                     && scope.ResourceId == definition.Id,
-            cancellationToken);
-        if (!hasStartScope)
-        {
-            await seed.InsertAsync([
-                new ResourceGrant
-                {
-                    ResourceType = WorkflowResourceAccess.DefinitionType,
-                    ResourceId = definition.Id,
-                    SubjectType = ResourceGrantSubjects.Everyone,
-                    SubjectId = 0,
-                    Actions = WorkflowResourceAccess.StartBit,
-                    CreateDept = createDept,
-                    CreateBy = createBy,
-                    CreateTime = now
-                }
-            ], cancellationToken);
-        }
-
-        if (definitionCreated)
-        {
-            return "请假示例流程已创建";
-        }
-
-        var touchedNodes = newNodes.Count + revivedNodeIds.Length;
-        var touchedSkips = newSkips.Count + revivedSkipIds.Length;
-        return definitionRevived || touchedNodes > 0 || touchedSkips > 0
-            ? $"请假示例流程已就绪（恢复/补齐 {touchedNodes} 个节点、{touchedSkips} 条跳转）"
-            : "请假示例流程已存在";
-    }
-
-    private static List<FlowNode> BuildDemoNodes(long definitionId, DateTime now, long createBy, long createDept) =>
-    [
-        Node(900011L, WorkflowNodeType.Start, definitionId, "start", "开始", "150,200|150,200|0,0|0,0", "0", now, createBy, createDept,
-            nodeRatio: "0"),
-        // 业务页面真实路由（业务端隐藏静态路由），前端 register.ts 的 flowComponentsMap 用同一字符串作 key；
-        // 定义级默认绑定落在申请人节点（开始节点的 PASS 后继）
-        Node(900012L, WorkflowNodeType.Between, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
-            permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0", formPath: "/workflow/leave/start",
-            ext: WorkflowDemoFormDescriptor.ApplyFormExt),
-        Node(900013L, WorkflowNodeType.Between, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
-            permissionFlag: $"role:{SystemConstants.SuperAdminRoleId}", nodeRatio: "100", ext: ManagerExt),
-        Node(900014L, WorkflowNodeType.End, definitionId, "end", "结束", "600,200|600,200|0,0|0,0", "0", now, createBy, createDept,
-            nodeRatio: "0")
-    ];
-
-    private static List<FlowSkip> BuildDemoSkips(long definitionId, DateTime now, long createBy, long createDept) =>
-    [
-        Skip(900021L, definitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
-            WorkflowSkipType.Pass, "开始→申请人", "220,200|220,200|0,0|0,0", now, createBy, createDept),
-        Skip(900022L, definitionId, "apply", WorkflowNodeType.Between, "manager", WorkflowNodeType.Between,
-            WorkflowSkipType.Pass, "提交审批", "370,200|370,200|0,0|0,0", now, createBy, createDept),
-        Skip(900023L, definitionId, "manager", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
-            WorkflowSkipType.Reject, "驳回申请人", "450,260|450,260|0,0|0,0", now, createBy, createDept),
-        Skip(900024L, definitionId, "manager", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
-            WorkflowSkipType.Pass, "审批通过", "520,200|520,200|0,0|0,0", now, createBy, createDept)
-    ];
-
-    private static FlowNode Node(long id, int nodeType, long definitionId, string code, string name,
-        string coordinate, string delFlag, DateTime now, long createBy, long createDept,
-        string? permissionFlag = null, string? nodeRatio = null, string? formPath = null, string? ext = null) => new()
-    {
-        Id = id,
-        NodeType = nodeType,
-        DefinitionId = definitionId,
-        NodeCode = code,
-        NodeName = name,
-        PermissionFlag = permissionFlag,
-        NodeRatio = nodeRatio,
-        Coordinate = coordinate,
-        FormBinding = formPath is null
-            ? null
-            : WorkflowFormBinding.Business(formPath).ToStorageJson(),
-        Ext = ext,
-        DelFlag = delFlag,
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
-
-    private static FlowSkip Skip(long id, long definitionId, string nowCode, int nowType, string nextCode, int nextType,
-        string skipType, string skipName, string coordinate, DateTime now, long createBy, long createDept) => new()
-    {
-        Id = id,
-        DefinitionId = definitionId,
-        NowNodeCode = nowCode,
-        NowNodeType = nowType,
-        NextNodeCode = nextCode,
-        NextNodeType = nextType,
-        SkipType = skipType,
-        SkipName = skipName,
-        Coordinate = coordinate,
-        DelFlag = "0",
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
 }

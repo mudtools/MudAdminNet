@@ -57,11 +57,32 @@ public sealed class EntryAccessReader(IFreeSql fsql) : IEntryAccessReader
 
         if (string.Equals(deviceType, "app", StringComparison.OrdinalIgnoreCase))
         {
-            // 与 getRouters 使用同一 C 型种子规则，并额外要求完整正常目录链，避免入口通过但路由为空。
+            // 与 getRouters 使用同一 C 型种子规则，并要求整条祖先链可见，避免入口通过但路由为空。
+            var byId = menus.ToDictionary(menu => menu.MenuId);
             return SysBusinessAppEntryResolver.Resolve(menus)
                 .Any(entry => entry.Mobile
                               && accessible.Any(menu => menu.MenuId == entry.MenuId)
-                              && IsVisible(menus.First(menu => menu.MenuId == entry.MenuId)));
+                              && IsChainVisible(byId, entry.MenuId, IsVisible));
+        }
+
+        static bool IsChainVisible(Dictionary<long, SysMenu> byId, long menuId, Func<SysMenu, bool> isVisible)
+        {
+            var seen = new HashSet<long>();
+            var current = menuId;
+            while (true)
+            {
+                if (!seen.Add(current)
+                    || !byId.TryGetValue(current, out var menu)
+                    || !isVisible(menu))
+                {
+                    return false;
+                }
+                if (menu.ParentId == SystemConstants.TopParentId)
+                {
+                    return true;
+                }
+                current = menu.ParentId;
+            }
         }
 
         // biz/pc 保持既有业务域规则；应用菜单仍须已发布且命中可见范围。

@@ -30,6 +30,7 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { formLabelCol } from '@mud/foundation';
+import { IconPicker } from '@mud/ui/business/icon-picker';
 import { useI18n } from '@mud/ui/locales';
 import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
@@ -48,6 +49,8 @@ type FormData = {
   backgroundImg: string;
   commands: string[];
   description: string;
+  /** 资产级图标（Iconify 名称，如 lucide:bot）；空串表示未设置 */
+  icon: string;
   knowledgeIds: ID[];
   maxContextChars: number;
   maxMessages: number;
@@ -104,6 +107,7 @@ function getDefaultValues(): FormData {
     visibleDomains: ['admin'],
     agentKey: '',
     backgroundImg: '',
+    icon: '',
     name: '',
     description: '',
     status: '0',
@@ -765,6 +769,8 @@ function applyConfig(
     agentKey: formData.value.agentKey,
     name: formData.value.name,
     description: formData.value.description,
+    // 图标是资产级字段（不随版本快照），应用快照时必须原样保留
+    icon: formData.value.icon,
     status: formData.value.status,
     visibleDomains: formData.value.visibleDomains,
   };
@@ -924,6 +930,7 @@ const [BasicModal, modalApi] = useVbenModal({
         formData.value = {
           ...getDefaultValues(),
           agentKey: agent?.agentKey ?? '',
+          icon: agent?.icon ?? '',
           name: agent?.name ?? '',
           description: agent?.description ?? '',
           status: agent?.status ?? '0',
@@ -1038,6 +1045,7 @@ async function handleConfirm() {
     const data = formData.value;
     const base = {
       agentKey: data.agentKey.trim(),
+      icon: data.icon.trim(),
       name: data.name.trim(),
       description: data.description.trim(),
       status: data.status,
@@ -1184,6 +1192,20 @@ async function handleConfirm() {
                     :placeholder="
                       $t('pages.ai.agent.visibleDomainsPlaceholder')
                     "
+                  />
+                </FormItem>
+              </Col>
+            </Row>
+            <Row :gutter="16">
+              <Col :span="12">
+                <FormItem
+                  :label="$t('pages.ai.agent.icon')"
+                  name="icon"
+                  :tooltip="$t('pages.ai.agent.iconExtra')"
+                >
+                  <IconPicker
+                    v-model="formData.icon"
+                    :placeholder="$t('pages.ai.agent.iconPlaceholder')"
                   />
                 </FormItem>
               </Col>

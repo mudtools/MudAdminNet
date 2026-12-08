@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application;
@@ -30,6 +31,8 @@ public sealed class AiKnowledgeController(
     IAiKnowledgePreviewer previewer,
     IAiKnowledgeAccessGuard accessGuard,
     IDocumentTextExtractor textExtractor,
+    IExcelExporter excelExporter,
+    IExportNaming exportNaming,
     IOptions<AiRagOptions> ragOptions) : ControllerBase
 {
     /// <summary>管理后台客户端标识；治理端原文下载不受"已被已发布智能体引用"约束。</summary>
@@ -142,6 +145,27 @@ public sealed class AiKnowledgeController(
         => R.Ok(await mediator.Send(
             new GetAiKnowledgeDocumentsQuery(id, page, keyword, status, vectorSyncStatus, onlyFailed), ct));
 
+    [HttpGet("{id:long}/documents/export")]
+    [RequirePermission("ai:knowledge:document:list")]
+    [OperLog("导出知识文档清单", BusinessType.Export, Action = "导出", Target = "知识文档")]
+    public async Task<FileResult> ExportDocuments(long id, [FromQuery] string? keyword,
+        [FromQuery] string? status, [FromQuery] string? vectorSyncStatus, [FromQuery] bool onlyFailed,
+        CancellationToken ct)
+    {
+        var data = await mediator.Send(
+            new GetAiKnowledgeDocumentExportQuery(id, keyword, status, vectorSyncStatus, onlyFailed), ct);
+        var rows = data.Select(a => new List<object?>
+        {
+            a.Code, a.FileName, a.SourceDocumentId is null ? "直传" : "文档中心", a.Status, a.VectorSyncStatus,
+            a.ChunkCount, a.FileSize, a.OcrMode, a.Attempts, a.IndexedAt, a.CreateTime
+        }).ToList();
+        var bytes = await excelExporter.ExportDynamicAsync(
+            ["编码", "文件名称", "来源", "状态", "向量同步状态", "分段数", "大小(字节)", "OCR模式", "尝试次数",
+                "索引时间", "创建时间"],
+            rows, "知识文档清单", ct);
+        return ExcelFile(bytes, "知识文档清单");
+    }
+
     [HttpPost("{id:long}/documents")]
     [RequirePermission("ai:knowledge:document:upload")]
     [OperLog("上传知识文档", BusinessType.Import, Action = "上传", Target = "知识文档")]
@@ -229,4 +253,8 @@ public sealed class AiKnowledgeController(
             return File(buffer.ToArray(), file.ContentType ?? "application/octet-stream", file.FileName);
         }
     }
+
+    private FileContentResult ExcelFile(byte[] bytes, string baseName)
+        => File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"{exportNaming.Timestamped(baseName)}.xlsx");
 }

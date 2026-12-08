@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Numbering;
 
@@ -13,9 +14,10 @@ namespace MudAdmin.UnitTests;
 /// <summary>规则聚合不变量与规则命令（已发号冻结、删除/重置守卫）。</summary>
 public class SysBillRuleTests
 {
-    private static SysBillRule BuildRule(string reset = "daily", int width = 4, string unique = "Y", long id = 7)
+    private static SysBillRule BuildRule(string reset = "daily", int width = 4, string unique = "Y", long id = 7,
+        string code = "TEST")
     {
-        var rule = SysBillRule.Create("TEST", "测试规则", "business",
+        var rule = SysBillRule.Create(code, "测试规则", "business",
         [
             new BillCodeSegment { Kind = "literal", Value = "NO-" },
             new BillCodeSegment { Kind = "serial", Width = width, Start = 1, Step = 1, Reset = reset }
@@ -167,6 +169,76 @@ public class SysBillRuleTests
         }), CancellationToken.None);
 
         await sequences.Received(1).ResetAsync(7, 0, "", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 系统内置规则禁止删除()
+    {
+        var rule = BuildRule(code: SystemBillRuleCodes.Document);
+        var repository = Substitute.For<ISysBillRuleRepository>();
+        repository.GetByIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns([rule]);
+        var handler = new DeleteSysBillRuleCommandHandler(repository,
+            Substitute.For<ISysBillRuleSequenceRepository>());
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new DeleteSysBillRuleCommand([7]), CancellationToken.None));
+
+        Assert.Contains("系统内置", ex.Message);
+        await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 系统内置规则禁止停用()
+    {
+        var rule = BuildRule(code: SystemBillRuleCodes.Document);
+        var repository = Substitute.For<ISysBillRuleRepository>();
+        repository.GetAsync(7, Arg.Any<CancellationToken>()).Returns(rule);
+        var handler = new ChangeSysBillRuleStatusCommandHandler(repository);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new ChangeSysBillRuleStatusCommand(7, "1", 1), CancellationToken.None));
+
+        Assert.Contains("不允许停用", ex.Message);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<SysBillRule>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 系统内置规则禁止修改模板与唯一标志()
+    {
+        var rule = BuildRule(code: SystemBillRuleCodes.Document);
+        var repository = Substitute.For<ISysBillRuleRepository>();
+        repository.GetAsync(7, Arg.Any<CancellationToken>()).Returns(rule);
+        var handler = new UpdateSysBillRuleCommandHandler(repository,
+            Substitute.For<ISysBillRuleSequenceRepository>());
+
+        var templateError = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysBillRuleCommand(new SysBillRuleBo
+            {
+                Id = 7,
+                RuleCode = SystemBillRuleCodes.Document,
+                RuleName = "文档编号",
+                Segments = Segments(width: 5),
+                UniqueFlag = "Y",
+                Status = "0",
+                Version = 1
+            }), CancellationToken.None));
+        Assert.Contains("模板不允许修改", templateError.Message);
+
+        var uniqueError = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysBillRuleCommand(new SysBillRuleBo
+            {
+                Id = 7,
+                RuleCode = SystemBillRuleCodes.Document,
+                RuleName = "文档编号",
+                Segments = Segments(),
+                UniqueFlag = "N",
+                Status = "0",
+                Version = 1
+            }), CancellationToken.None));
+        Assert.Contains("唯一标志不允许修改", uniqueError.Message);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<SysBillRule>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

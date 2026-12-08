@@ -12,7 +12,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// 正常任务-注解任务示例（对应源端 TestAnnoJobExecutor，@JobExecutor(name = "testJobExecutor")）。
 /// 仅记录任务参数后返回成功。
 /// </summary>
-[JobExecutor("testJobExecutor", Group = "mudadmin", Description = "正常任务-注解任务示例（源 TestAnnoJobExecutor）")]
+[JobExecutor("testJobExecutor", Group = SchedulingConstants.DemoGroup, Description = "正常任务-注解任务示例（源 TestAnnoJobExecutor）")]
 public sealed partial class TestAnnoJobExecutor(ILogger<TestAnnoJobExecutor> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
     : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {

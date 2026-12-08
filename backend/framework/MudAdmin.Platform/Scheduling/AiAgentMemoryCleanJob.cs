@@ -17,7 +17,8 @@ public sealed partial class AiAgentMemoryCleanJob(
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
     IMonitorCleanupStore cleanupStore,
-    TimeProvider timeProvider) : MudAdminJob(logger, retryPolicy, jobLogWriter)
+    TimeProvider timeProvider,
+    IOptions<AiOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     /// <summary>单批删除条数（控制事务大小与参数数量）</summary>
     private const int BatchSize = 400;
@@ -25,6 +26,12 @@ public sealed partial class AiAgentMemoryCleanJob(
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
         CancellationToken ct)
     {
+        // 记忆总开关关闭时 sys_ai_agent_memory 不承载有效数据，清理没有意义：自检跳过，避免每日空转
+        if (!options.Value.Memory.Enabled)
+        {
+            return JobExecutionResult.Skipped("AI 长期记忆未启用（Ai:Memory:Enabled=false），跳过清理");
+        }
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var purged = await cleanupStore.PurgeExpiredAiMemoriesAsync(now, BatchSize, ct);
         Log.LogPurged(Logger, purged, now);

@@ -648,10 +648,11 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
     private async Task SeedReadyDocumentAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 7);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
-        var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7);
+        var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7,
+            $"T{Guid.NewGuid():N}");
         document.Id = DocumentId;
         document.Status = AiKnowledgeDocumentStatus.Ready;
         document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;

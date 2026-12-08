@@ -263,5 +263,9 @@
   "presetLaws": "Laws",
   "presetTable": "Table",
   "presetPresentation": "Presentation",
-  "presetOne": "Single block"
+  "presetOne": "Single block",
+  "columnCode": "Code",
+  "exportDocuments": "Export List",
+  "exportFileName": "{name}-documents.xlsx",
+  "exportDocumentsFailed": "Failed to export document list"
 }

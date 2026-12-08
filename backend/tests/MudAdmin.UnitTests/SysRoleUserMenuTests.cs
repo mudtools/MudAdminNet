@@ -719,7 +719,8 @@ public class SysMenuDomainTests
         var reader = Substitute.For<ISysMenuReader>();
         reader.CountChildrenAsync(100L, Arg.Any<CancellationToken>()).Returns(1);
 
-        var handler = new DeleteSysMenuCommandHandler(repository, reader);
+        var handler = new DeleteSysMenuCommandHandler(repository, reader,
+            Substitute.For<ISysBusinessAppRepository>());
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysMenuCommand(100), CancellationToken.None));
 

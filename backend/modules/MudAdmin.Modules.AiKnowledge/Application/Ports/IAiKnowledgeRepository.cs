@@ -56,8 +56,13 @@ public interface IAiKnowledgeRepository
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<long>? documentIds = null,
         CancellationToken ct = default);
     Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
-    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
-        CancellationToken ct = default);
+
+    /// <summary>
+    /// 文档中心导入：只在真正新增文档时调用 <paramref name="allocateCode"/> 取号，
+    /// 已导入/软删跳过不耗号（编号允许空洞，但不做无意义消耗）。
+    /// </summary>
+    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
+        Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
         CancellationToken ct = default);
@@ -112,6 +117,7 @@ public sealed record AiKnowledgeCitationRow(
     int ChunkNo,
     string Content,
     string FileName,
+    string DocumentCode,
     string KnowledgeName,
     int TokenCount,
     int StartPosition,
@@ -129,11 +135,11 @@ public sealed record AiKnowledgeKeywordChunk(
     string? Keywords = null,
     string? Questions = null);
 
-/// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象。</summary>
+/// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象，缺失时为 null。</summary>
 public sealed record AiKnowledgeDocumentMetaRow(
     long DocumentId,
     long KnowledgeId,
-    string MetaFieldsJson);
+    string? MetaFieldsJson);
 
 /// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
 public sealed record AiKnowledgeReusableChunk(

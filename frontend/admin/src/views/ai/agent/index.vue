@@ -202,6 +202,7 @@ async function handleToggleStatus(row: AiAgent) {
   await aiAgentUpdate({
     id: row.id,
     agentKey: row.agentKey,
+    icon: row.icon ?? null,
     name: row.name,
     description: row.description ?? null,
     status: row.status === '0' ? '1' : '0',

@@ -286,7 +286,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
 
     private async Task SeedKnowledgeAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", OwnerId);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", OwnerId, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
     }
@@ -314,7 +314,8 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
 
     private static AiKnowledgeDocument InsertDocumentCore(string fileName, string status, string vectorSyncStatus)
     {
-        var document = AiKnowledgeDocument.Create(KnowledgeId, 900, fileName, "text/markdown", 10, OwnerId);
+        var document = AiKnowledgeDocument.Create(KnowledgeId, 900, fileName, "text/markdown", 10, OwnerId,
+            $"T{Guid.NewGuid():N}");
         document.Status = status;
         document.VectorSyncStatus = vectorSyncStatus;
         return document;

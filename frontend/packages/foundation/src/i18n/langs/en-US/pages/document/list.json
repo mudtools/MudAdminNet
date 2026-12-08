@@ -104,5 +104,8 @@
   "moveFailed": "Batch move failed",
   "targetCategory": "Target Category",
   "selectTargetPlaceholder": "Please select a target category",
-  "previewTitle": "Document Preview"
+  "previewTitle": "Document Preview",
+  "exportList": "Export List",
+  "exportFileName": "documents.xlsx",
+  "exportFailed": "Failed to export document list"
 }

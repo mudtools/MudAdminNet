@@ -15,7 +15,10 @@ export type {
   MermaidRenderContext,
   MermaidRenderPort,
 } from './mermaid/index.js';
-export { DEFAULT_MERMAID_OPTIONS, MermaidRenderError } from './mermaid/index.js';
+export {
+  DEFAULT_MERMAID_OPTIONS,
+  MermaidRenderError,
+} from './mermaid/index.js';
 export type { MermaidState } from './mermaid/placeholder.js';
 export { isMermaidFence, MERMAID_MESSAGES } from './mermaid/placeholder.js';
 export type { MermaidTheme, MermaidThemeMode } from './mermaid/theme.js';

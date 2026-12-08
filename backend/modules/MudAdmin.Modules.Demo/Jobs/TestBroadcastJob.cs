@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// - 广播投递（broadcastDelivered=true，由 BroadcastSubscriptionService 触发本实例执行）：执行实际工作。
 /// 实际工作：随机 [0,100)，小于 50 抛失败（对齐源端 RandomUtil.randomInt(100) 模拟成败）。
 /// </summary>
-[JobExecutor("testBroadcastJob", Group = "mudadmin", Description = "广播任务（fanout 触发全部实例）")]
+[JobExecutor("testBroadcastJob", Group = SchedulingConstants.DemoGroup, Description = "广播任务（fanout 触发全部实例）")]
 public sealed partial class TestBroadcastJob(
     ILogger<TestBroadcastJob> logger,
     IJobRetryPolicy retryPolicy,

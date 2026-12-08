@@ -129,6 +129,21 @@ vi.mock('antdv-next', () => {
     TabPane: passthrough('AntTabPane', ['tab', 'forceRender']),
     Row: passthrough('AntRow', ['gutter']),
     Col: passthrough('AntCol', ['span']),
+    // IconPicker（图标字段）依赖：仅挂载不展开面板，透传 default/content 插槽即可
+    Input: passthrough('AntInput', [
+      'allowClear',
+      'placeholder',
+      'readonly',
+      'size',
+      'value',
+    ]),
+    Popover: {
+      name: 'AntPopover',
+      props: ['disabled', 'open', 'placement', 'trigger'],
+      setup(_: unknown, { slots }: any) {
+        return () => [slots.default?.(), slots.content?.()];
+      },
+    },
   };
 });
 
@@ -165,6 +180,7 @@ beforeEach(() => {
     agentKey: 'knowledge-assistant',
     description: '保留说明',
     draftVersionId: 'draft-1',
+    icon: 'lucide:bot-message-square',
     name: '知识助手',
     status: '1',
     version: 7,
@@ -210,6 +226,7 @@ describe('智能体草稿编辑', () => {
       agentKey: 'knowledge-assistant',
       backgroundImg: '/background.png',
       description: '保留说明',
+      icon: 'lucide:bot-message-square',
       knowledgeIds: ['700'],
       mcpServerIds: ['9001'],
       name: '知识助手',
@@ -227,6 +244,7 @@ describe('智能体草稿编辑', () => {
           skills: expect.objectContaining({ mcpServerIds: ['9001'] }),
         }),
         description: '保留说明',
+        icon: 'lucide:bot-message-square',
         name: '知识助手',
         status: '1',
         version: 7,
@@ -427,6 +445,7 @@ describe('智能体草稿编辑', () => {
 
     Object.assign((wrapper.vm as any).formData, {
       agentKey: 'support-agent',
+      icon: 'lucide:bot-message-square',
       name: '客服助手',
       modelKey: 'chat-main',
       promptKey: 'system.assistant',
@@ -437,12 +456,39 @@ describe('智能体草稿编辑', () => {
     expect(api.aiAgentSaveDraft).toHaveBeenCalledWith(
       expect.objectContaining({
         agentKey: 'support-agent',
+        icon: 'lucide:bot-message-square',
         name: '客服助手',
         visibleDomains: 'biz,app',
         config: expect.objectContaining({ mode: 'single' }),
       }),
     );
     expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
+  });
+
+  it('清空图标时提交空串以清除，而不是省略字段', async () => {
+    state.modalApi.getData.mockReturnValue({});
+    api.aiAgentSaveDraft.mockResolvedValue({
+      agentId: 'agent-3',
+      agentVersionId: 'draft-3',
+      versionNo: 1,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+
+    Object.assign((wrapper.vm as any).formData, {
+      agentKey: 'no-icon-agent',
+      icon: '',
+      name: '无图标助手',
+      modelKey: 'chat-main',
+      promptKey: 'system.assistant',
+    });
+    await (wrapper.vm as any).handleConfirm();
+
+    expect(api.aiAgentSaveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: '',
+      }),
+    );
   });
 
   it('默认表单经 buildConfig/applyConfig 往返后字段不漂移', async () => {

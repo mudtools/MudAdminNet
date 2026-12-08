@@ -92,12 +92,12 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.Domain).Name("domain").IsNullable(false).StringLength(10).Position(18);
             a.Property(p => p.BusinessAppId).Name("business_app_id").IsNullable(true).Position(19);
             a.Property(p => p.Mobile).Name("mobile").IsNullable(false).Position(20);
+            a.Property(p => p.I18nKey).Name("i18n_key").IsNullable(true).StringLength(100).Position(26);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(21);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(22);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(23);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(24);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(25);
-            a.Property(p => p.I18nKey).Name("i18n_key").IsNullable(true).StringLength(100).Position(26);
 
             a.Index("idx_sys_menu_parent_id", "parent_id");
             a.Index("idx_sys_menu_domain", "domain");
@@ -291,14 +291,6 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
             a.Property(p => p.SupportsVision).Name("supports_vision").IsNullable(false).StringLength(1).Position(12);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(13);
-            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(14);
-            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(15);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
             a.Property(p => p.FallbackModelKey).Name("fallback_model_key").IsNullable(true).StringLength(50)
                 .Position(22);
             a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(23);
@@ -309,6 +301,14 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.Dimension).Name("dimension").IsNullable(true).Position(28);
             a.Property(p => p.ReasoningEffort).Name("reasoning_effort").IsNullable(true).StringLength(16).Position(29);
             a.Property(p => p.ReasoningOutput).Name("reasoning_output").IsNullable(true).StringLength(16).Position(30);
+            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(14);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
 
             // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
             a.Index("idx_sys_ai_model_model_key", "model_key");
@@ -373,14 +373,14 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(12);
             a.Property(p => p.LastMessageAt).Name("last_message_at").IsNullable(false).Position(13);
             a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(14);
+            a.Property(p => p.ScopeKind).Name("scope_kind").IsNullable(true).StringLength(16).Position(21);
+            a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(22);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
-            a.Property(p => p.ScopeKind).Name("scope_kind").IsNullable(true).StringLength(16).Position(21);
-            a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(22);
 
             // 会话标识按用户唯一：同一 sessionId 不能被两个用户持有
             a.Index("uk_sys_ai_chat_session_user_session", "user_id,session_id", true);
@@ -696,12 +696,12 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.GenType).Name("gen_type").IsNullable(true).StringLength(1).Position(13);
             a.Property(p => p.GenPath).Name("gen_path").IsNullable(true).StringLength(200).Position(14);
             a.Property(p => p.Options).Name("options").IsNullable(true).StringLength(1000).Position(15);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(21);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
-            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(21);
         });
 
         Map<MudAdmin.Domain.Tool.GenTableColumn>(fsql, "gen_table_column",
@@ -739,11 +739,11 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.OriginalName).Name("original_name").IsNullable(false).StringLength(255).Position(3);
             a.Property(p => p.FileSuffix).Name("file_suffix").IsNullable(true).StringLength(10).Position(4);
             a.Property(p => p.Url).Name("url").IsNullable(true).StringLength(500).Position(5);
+            a.Property(p => p.Service).Name("service").IsNullable(true).StringLength(20).Position(10);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(6);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(7);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(8);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(9);
-            a.Property(p => p.Service).Name("service").IsNullable(true).StringLength(20).Position(10);
         });
 
         // ── OSS 配置 ─────────────────────────────────────────

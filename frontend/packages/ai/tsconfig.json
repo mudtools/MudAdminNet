@@ -3,6 +3,8 @@
   "extends": "../../internal/tsconfig/library.json",
   "compilerOptions": {
     "moduleResolution": "bundler",
+    // 与 @mud/ui 一致：本包经 @mud/ui/icons 消费其源码，需要 vite/client 提供 *.svg 与 import.meta.glob 类型
+    "types": ["vite/client"],
     "noEmit": true
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "src/**/*.d.ts"]

@@ -22,6 +22,8 @@ export interface AiChatCitation {
   knowledgeId: AiChatId;
   knowledgeName: string;
   documentId: AiChatId;
+  /** 知识库文档业务编码（KBDOC）；旧数据可能缺失 */
+  documentCode?: null | string;
   fileName: string;
   chunkId: AiChatId;
   chunkNo: number;
@@ -69,6 +71,8 @@ export interface AiAgentOption {
   isBuiltIn?: boolean;
   /** 发布快照治理配置：锁定时对话页禁用模型切换（快照缺失视为允许）。 */
   allowModelOverride?: boolean;
+  /** 资产级图标（Iconify 名称，如 lucide:bot）；留空时前端回退统一机器人图标 */
+  icon?: null | string;
 }
 
 /** 附件类型（与后端 AiAttachmentKind 对齐） */
@@ -318,6 +322,8 @@ export interface AiKnowledgeCatalogAgent {
 /** 业务端只读知识库目录项（GET /ai/knowledge/catalog）。 */
 export interface AiKnowledgeCatalogItem {
   id: AiChatId;
+  /** 知识库业务编码（AIKB 规则生成，只读展示） */
+  code: string;
   name: string;
   description?: null | string;
   documentCount: number;
@@ -331,6 +337,8 @@ export interface AiKnowledgeCatalogItem {
 /** 业务端知识库详情（对齐 `AiKnowledgeCatalogDetailVo`，不返回状态与查询能力）。 */
 export interface AiKnowledgeCatalogDetail {
   id: AiChatId;
+  /** 知识库业务编码（AIKB 规则生成，只读展示） */
+  code: string;
   name: string;
   description?: null | string;
   documentCount: number;
@@ -346,6 +354,8 @@ export interface AiKnowledgeCatalogDetail {
 /** 业务端知识文档（GET /ai/knowledge/catalog/{id}/documents，服务端分页）。 */
 export interface AiKnowledgeCatalogDocument {
   id: AiChatId;
+  /** 知识文档业务编码（KBDOC 规则生成，全局唯一，只读展示） */
+  code: string;
   knowledgeId: AiChatId;
   fileName: string;
   contentType?: null | string;

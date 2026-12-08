@@ -14,6 +14,7 @@ import {
 } from '@/api/system/user';
 import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
+import { DeptTree } from '@/components/dept-tree';
 import ApiSwitch from '@/components/global/api-switch.vue';
 import {
   resolveQueryFormValues,
@@ -32,7 +33,6 @@ import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import DeptTree from './dept-tree.vue';
 import userImportModal from './user-import-modal.vue';
 import userInfoModal from './user-info-modal.vue';
 import userModal from './user-modal.vue';

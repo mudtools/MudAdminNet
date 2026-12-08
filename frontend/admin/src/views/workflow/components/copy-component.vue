@@ -5,9 +5,8 @@ import type { User } from '@/api/system/user/model';
 import { computed } from 'vue';
 
 import { useVbenModal, VbenAvatar } from '@/components';
+import UserSelectModalComponent from '@/components/user-select/user-select-modal.vue';
 import { Avatar, AvatarGroup, Tooltip } from 'antdv-next';
-
-import { userSelectModal } from '.';
 
 defineOptions({
   name: 'CopyComponent',
@@ -31,7 +30,7 @@ const props = withDefaults(
 const emit = defineEmits<{ cancel: []; finish: [User[]] }>();
 
 const [UserSelectModal, modalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
+  connectedComponent: UserSelectModalComponent,
 });
 
 const userListModel = defineModel<User[]>('userList');

@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// 与 testMapJobAnnotation 相同的 Map 阶段（1..200 → 4 片并行求和），额外执行 Reduce 阶段：
 /// 汇总全部 partitionTotal（= sum(1275, 3775, 6275, 8775) = 20100）。
 /// </summary>
-[JobExecutor("testMapReduceAnnotation1", Group = "mudadmin", Description = "MapReduce任务（分片并行累加后汇总）")]
+[JobExecutor("testMapReduceAnnotation1", Group = SchedulingConstants.DemoGroup, Description = "MapReduce任务（分片并行累加后汇总）")]
 public sealed partial class TestMapReduceAnnotation1(
     ILogger<TestMapReduceAnnotation1> logger,
     IJobRetryPolicy retryPolicy,

@@ -230,7 +230,7 @@ public sealed partial class McpClientToolSource(
             Name = server.Name,
             Command = server.Command,
             Arguments = server.Arguments?.ToList(),
-            EnvironmentVariables = server.Environment?.ToDictionary(pair => pair.Key, pair => pair.Value,
+            EnvironmentVariables = server.Environment?.ToDictionary(pair => pair.Key, pair => (string?)pair.Value,
                 StringComparer.Ordinal),
             InheritEnvironmentVariables = false
         }, loggerFactory);

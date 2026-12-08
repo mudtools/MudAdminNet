@@ -71,6 +71,95 @@ function scheduleIdle(task: () => void) {
   setTimeout(task, 0);
 }
 
+function hexToRgb(hex: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/.exec(hex.trim().toLowerCase());
+  if (!match) {
+    return null;
+  }
+  const value = Number.parseInt(match[1] ?? '', 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** 两个 `#rrggbb` 按比例混合，用于派生节点底色、簇底等柔和色。 */
+function mixHex(from: string, to: string, ratio: number): string {
+  const source = hexToRgb(from);
+  const target = hexToRgb(to);
+  if (!source || !target) {
+    return to;
+  }
+  const amount = Math.min(1, Math.max(0, ratio));
+  const channels = source.map((channel, index) =>
+    Math.round(channel + ((target[index] ?? 0) - channel) * amount),
+  );
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * 视觉基线参照柔和的“粉彩关系图”风格：淡紫节点、淡蓝 subgraph、深灰细连线、
+ * 近无底的边标签——低饱和、线条清晰，深/浅两种模式各自成套。
+ */
+const MERMAID_PALETTE = {
+  dark: {
+    clusterBkg: '#1c2434',
+    clusterBorder: '#3d4f74',
+    edgeLabelBackground: '#222b3c',
+    line: '#9aa3b5',
+    nodeBorder: '#8b7cc4',
+    nodeFill: '#312a45',
+    noteBkgColor: '#222b3c',
+    surface: '#202839',
+  },
+  light: {
+    clusterBkg: '#f2f7fc',
+    clusterBorder: '#c6d5e6',
+    edgeLabelBackground: '#f7f8fa',
+    line: '#454a54',
+    nodeBorder: '#8f7cc9',
+    nodeFill: '#e9e3f7',
+    noteBkgColor: '#f7f8fa',
+    surface: '#f5f8fb',
+  },
+} as const;
+
+/**
+ * 由解析出的少数令牌派生 Mermaid 全套主题变量。
+ *
+ * 只给 primary/mainBkg 裸色时，mermaid 会留下纯黑 subgraph、透明边标签底等问题；
+ * 这里用低饱和调色板补齐全套变量，品牌主色只混入节点与 subgraph 描边，
+ * 保证跟随系统主题色而不破坏整体气质。
+ */
+function buildThemeVariables(theme: MermaidTheme): Record<string, string> {
+  const dark = theme.mode === 'dark';
+  const palette = dark ? MERMAID_PALETTE.dark : MERMAID_PALETTE.light;
+  const primary = theme.primaryColor;
+  const accentNodeBorder = mixHex(palette.nodeBorder, primary, 0.35);
+  const accentClusterBorder = mixHex(palette.clusterBorder, primary, 0.15);
+  return {
+    arrowheadColor: palette.line,
+    background: theme.background,
+    clusterBkg: palette.clusterBkg,
+    clusterBorder: accentClusterBorder,
+    edgeLabelBackground: palette.edgeLabelBackground,
+    fontFamily: theme.fontFamily,
+    labelTextColor: theme.textColor,
+    lineColor: palette.line,
+    mainBkg: palette.nodeFill,
+    nodeBkg: palette.nodeFill,
+    nodeBorder: accentNodeBorder,
+    nodeTextColor: theme.textColor,
+    noteBkgColor: palette.noteBkgColor,
+    noteBorderColor: palette.line,
+    noteTextColor: theme.textColor,
+    primaryBorderColor: accentNodeBorder,
+    primaryColor: primary,
+    primaryTextColor: theme.textColor,
+    secondaryColor: palette.surface,
+    tertiaryColor: theme.background,
+    textColor: theme.textColor,
+    titleColor: theme.textColor,
+  };
+}
+
 function buildConfig(theme: MermaidTheme): Record<string, unknown> {
   return {
     fontFamily: theme.fontFamily,
@@ -81,17 +170,7 @@ function buildConfig(theme: MermaidTheme): Record<string, unknown> {
     startOnLoad: false,
     suppressErrorRendering: true,
     theme: 'base',
-    themeVariables: {
-      background: theme.background,
-      fontFamily: theme.fontFamily,
-      lineColor: theme.lineColor,
-      primaryBorderColor: theme.lineColor,
-      primaryColor: theme.primaryColor,
-      primaryTextColor: theme.textColor,
-      secondaryColor: theme.background,
-      tertiaryColor: theme.background,
-      textColor: theme.textColor,
-    },
+    themeVariables: buildThemeVariables(theme),
   };
 }
 

@@ -246,8 +246,12 @@ export function createMarkdownDecorator(
       .querySelector('[data-mermaid-action="toggle"]')
       ?.addEventListener('click', (event) => {
         const button = event.currentTarget as HTMLButtonElement;
-        const canvas = figure.querySelector<HTMLElement>(MERMAID_CANVAS_SELECTOR);
-        const source = figure.querySelector<HTMLElement>(MERMAID_SOURCE_SELECTOR);
+        const canvas = figure.querySelector<HTMLElement>(
+          MERMAID_CANVAS_SELECTOR,
+        );
+        const source = figure.querySelector<HTMLElement>(
+          MERMAID_SOURCE_SELECTOR,
+        );
         if (!canvas || !source) {
           return;
         }
@@ -269,7 +273,9 @@ export function createMarkdownDecorator(
           mermaidOptions,
         );
         clearMermaidFailure(theme, source);
-        const canvas = figure.querySelector<HTMLElement>(MERMAID_CANVAS_SELECTOR);
+        const canvas = figure.querySelector<HTMLElement>(
+          MERMAID_CANVAS_SELECTOR,
+        );
         if (canvas) {
           canvas.innerHTML = '';
           canvas.hidden = true;

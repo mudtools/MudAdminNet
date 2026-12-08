@@ -121,7 +121,7 @@ public sealed partial class McpServerProbe(
                 Name = "mcp-probe",
                 Command = command!,
                 Arguments = body.Arguments?.ToList(),
-                EnvironmentVariables = body.Environment?.ToDictionary(pair => pair.Key, pair => pair.Value,
+                EnvironmentVariables = body.Environment?.ToDictionary(pair => pair.Key, pair => (string?)pair.Value,
                     StringComparer.Ordinal),
                 InheritEnvironmentVariables = false
             }, loggerFactory);
