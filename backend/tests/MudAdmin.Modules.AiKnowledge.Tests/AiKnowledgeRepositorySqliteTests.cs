@@ -85,6 +85,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var row = Assert.Single(rows);
         Assert.Equal(enabled.Id, row.KnowledgeId);
         Assert.Equal(1900, row.OssId);
+        Assert.False(string.IsNullOrWhiteSpace(row.Code));
         await guard.Received(2).LockAvailableAsync(900, Arg.Any<CancellationToken>());
     }
 
@@ -109,6 +110,25 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public void 知识库导入命令必须进入事务管道()
     {
         Assert.True(typeof(ITransactionalCommand).IsAssignableFrom(typeof(ImportAiKnowledgeDocumentCommand)));
+    }
+
+    [Fact]
+    public async Task 导出查询应只返回可见库内文档并支持编码检索()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(knowledge.Id);
+        var accessGuard = Substitute.For<IAiKnowledgeAccessGuard>();
+        accessGuard.CanAccessAsync(knowledge.Id, Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new GetAiKnowledgeDocumentExportQueryHandler(_fsql, _repository, accessGuard);
+
+        var rows = await handler.Handle(
+            new GetAiKnowledgeDocumentExportQuery(knowledge.Id, Keyword: document.Code), default);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(document.Code, row.Code);
+
+        accessGuard.CanAccessAsync(knowledge.Id, Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(false);
+        Assert.Empty(await handler.Handle(new GetAiKnowledgeDocumentExportQuery(knowledge.Id), default));
     }
 
     [Fact]

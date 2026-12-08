@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Numbering;
 namespace MudAdmin.Infrastructure.Install;
 
 /// <summary>
-/// 系统内置业务编码规则补齐：DOC / KB / KBDOC 三条唯一规则与计数器按编码幂等创建。
+/// 系统内置业务编码规则补齐：DOC / AIKB / KBDOC 三条唯一规则与计数器按编码幂等创建。
 /// 只补缺失与恢复软删，不覆盖管理员对名称/分类等展示字段的调整（模板与唯一标志由命令侧冻结）。
 /// </summary>
 internal static class SystemBillRuleSynchronizer

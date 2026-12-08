@@ -84,6 +84,7 @@ public sealed class AiKnowledgeCommandTests
         }), default);
 
         Assert.Equal("rerank-bge", saved!.RerankModelKey);
+        Assert.False(string.IsNullOrWhiteSpace(saved.Code));
     }
 
     [Fact]
@@ -134,6 +135,7 @@ public sealed class AiKnowledgeCommandTests
             $"T{Guid.NewGuid():N}", 0));
         Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "负.txt", "text/plain", 10, 1,
             $"T{Guid.NewGuid():N}", -1));
+        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "无码.txt", "text/plain", 10, 1, ""));
     }
 
     [Fact]
