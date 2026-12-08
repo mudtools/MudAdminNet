@@ -4,6 +4,7 @@ import type { JobOverview } from '@/api/monitor/job/model';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { jobOverview } from '@/api/monitor/job';
+import { StatCard } from '@mud/ui/business';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Card, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -30,54 +31,73 @@ const loading = ref(false);
 const data = ref<JobOverview>();
 const failed = ref(false);
 
+type StatColor = 'destructive' | 'primary' | 'success' | 'warning';
+
 interface MetricCard {
-  label: string;
+  title: string;
   value: number;
   suffix: string;
-  /** 副信息（如全角色实例总数；仅部分卡片展示） */
-  hint?: string;
-  danger: boolean;
+  desc: string;
+  color: StatColor;
+  icon: string;
 }
 
 const metrics = computed<MetricCard[]>(() => {
   const overview = data.value;
+  const successRate = overview?.successRate ?? 0;
+  const failedCount = overview?.failed ?? 0;
+  const workerStatus = overview?.workerStatus ?? 'undetectable';
+  const workerOnline = overview?.workerOnlineCount ?? 0;
+
   return [
     {
-      label: t('pages.monitor.scheduler.overview.executions'),
+      title: t('pages.monitor.scheduler.overview.executions'),
       value: overview?.executions ?? 0,
-      suffix: t('pages.monitor.scheduler.overview.unitTimes'),
-      danger: false,
+      suffix: ` ${t('pages.monitor.scheduler.overview.unitTimes')}`,
+      desc: t('pages.monitor.scheduler.overview.descExecutions'),
+      color: 'primary',
+      icon: 'icon-[lucide--calendar-check]',
     },
     {
-      label: t('pages.monitor.scheduler.overview.successRate'),
-      value: overview?.successRate ?? 0,
+      title: t('pages.monitor.scheduler.overview.successRate'),
+      value: successRate,
       suffix: '%',
-      danger: (overview?.successRate ?? 0) < 90,
+      desc: t('pages.monitor.scheduler.overview.descSuccessRate'),
+      color: successRate < 90 ? 'destructive' : 'success',
+      icon: 'icon-[lucide--badge-check]',
     },
     {
-      label: t('pages.monitor.scheduler.overview.averageCost'),
+      title: t('pages.monitor.scheduler.overview.averageCost'),
       value: overview?.averageCostMs ?? 0,
-      suffix: 'ms',
-      danger: false,
+      suffix: ' ms',
+      desc: t('pages.monitor.scheduler.overview.descAverageCost'),
+      color: 'warning',
+      icon: 'icon-[lucide--timer]',
     },
     {
-      label: t('pages.monitor.scheduler.overview.failed'),
-      value: overview?.failed ?? 0,
-      suffix: t('pages.monitor.scheduler.overview.unitTimes'),
-      danger: (overview?.failed ?? 0) > 0,
+      title: t('pages.monitor.scheduler.overview.failed'),
+      value: failedCount,
+      suffix: ` ${t('pages.monitor.scheduler.overview.unitTimes')}`,
+      desc: t('pages.monitor.scheduler.overview.descFailed'),
+      color: failedCount > 0 ? 'destructive' : 'primary',
+      icon: 'icon-[lucide--circle-x]',
     },
     {
-      // 主值改"在线执行端"口径（PRD-13 FIX-03）：全角色总数降为副信息，避免管理端自身掩盖执行端失联
-      label: t('pages.monitor.scheduler.overview.onlineWorkers'),
-      value: overview?.workerOnlineCount ?? 0,
-      suffix: t('pages.monitor.scheduler.overview.unitInstances'),
-      hint: t('pages.monitor.scheduler.overview.totalInstancesHint', {
+      // 主值口径为在线执行端（PRD-13 FIX-03）：全角色总数降为描述，避免管理端自身掩盖执行端失联
+      title: t('pages.monitor.scheduler.overview.onlineWorkers'),
+      value: workerOnline,
+      suffix: ` ${t('pages.monitor.scheduler.overview.unitInstances')}`,
+      desc: t('pages.monitor.scheduler.overview.totalInstancesHint', {
         count: overview?.onlineInstances ?? 0,
       }),
-      // 单机注册表（undetectable）拿不到跨进程事实，不做红色告警，避免开发态常态假红（PRD-13 D2）
-      danger:
-        (overview?.workerStatus ?? 'undetectable') !== 'undetectable' &&
-        (overview?.workerOnlineCount ?? 0) === 0,
+      // 单机注册表（undetectable）拿不到跨进程事实，不标红避免开发态常态假红（PRD-13 D2）
+      color:
+        workerStatus === 'undetectable'
+          ? 'primary'
+          : workerOnline > 0
+            ? 'success'
+            : 'destructive',
+      icon: 'icon-[lucide--server]',
     },
   ];
 });
@@ -123,7 +143,7 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
     size="large"
     :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
   >
-    <div class="flex h-full min-h-0 flex-col gap-4">
+    <div class="enter-y flex h-full min-h-0 flex-col gap-4 overflow-y-auto">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div class="text-foreground text-base font-medium">
@@ -136,22 +156,19 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
         <Segmented v-model:value="hours" :options="hoursOptions" />
       </div>
 
-      <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-5">
-        <Card v-for="metric of metrics" :key="metric.label" size="small">
-          <div class="text-muted-foreground text-xs">{{ metric.label }}</div>
-          <div
-            class="mt-1.5 text-2xl font-semibold tabular-nums"
-            :class="metric.danger ? 'text-red-500' : 'text-foreground'"
-          >
-            {{ metric.value }}
-            <span class="text-muted-foreground ml-0.5 text-xs font-normal">
-              {{ metric.suffix }}
-            </span>
-          </div>
-          <div v-if="metric.hint" class="text-muted-foreground mt-1 text-xs">
-            {{ metric.hint }}
-          </div>
-        </Card>
+      <div
+        class="grid shrink-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-5"
+      >
+        <StatCard
+          v-for="metric of metrics"
+          :key="metric.title"
+          :color="metric.color"
+          :desc="metric.desc"
+          :icon="metric.icon"
+          :suffix="metric.suffix"
+          :title="metric.title"
+          :value="metric.value"
+        />
       </div>
 
       <Alert
@@ -175,10 +192,19 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
         <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
           <Card
             size="small"
-            :title="$t('pages.monitor.scheduler.overview.failureTop')"
             class="flex min-h-0 flex-col"
             :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
           >
+            <template #title>
+              <div class="flex items-center gap-2">
+                <span
+                  class="icon-[lucide--circle-x] text-destructive size-[18px]"
+                ></span>
+                <span>{{
+                  $t('pages.monitor.scheduler.overview.failureTop')
+                }}</span>
+              </div>
+            </template>
             <template #extra>
               <span class="text-muted-foreground text-xs">
                 {{ $t('pages.monitor.scheduler.overview.failureTopHint') }}
@@ -197,7 +223,7 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
               <li
                 v-for="item of data.failureTop"
                 :key="`${item.jobGroup}-${item.jobName}`"
-                class="hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2"
+                class="hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2 transition-colors"
                 @click="emit('filterJob', item.jobName)"
               >
                 <div class="flex min-w-0 items-center gap-2">
@@ -222,10 +248,19 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
 
           <Card
             size="small"
-            :title="$t('pages.monitor.scheduler.overview.upcomingTop')"
             class="flex min-h-0 flex-col"
             :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
           >
+            <template #title>
+              <div class="flex items-center gap-2">
+                <span
+                  class="icon-[lucide--calendar-clock] text-primary size-[18px]"
+                ></span>
+                <span>{{
+                  $t('pages.monitor.scheduler.overview.upcomingTop')
+                }}</span>
+              </div>
+            </template>
             <template #extra>
               <span class="text-muted-foreground text-xs">
                 {{ $t('pages.monitor.scheduler.overview.upcomingTopHint') }}
@@ -244,7 +279,7 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
               <li
                 v-for="item of data.upcoming"
                 :key="`${item.jobGroup}-${item.jobName}`"
-                class="flex items-center justify-between gap-3 rounded-md px-2 py-2"
+                class="hover:bg-accent/60 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-colors"
               >
                 <div class="flex min-w-0 items-center gap-2">
                   <span class="truncate font-medium">{{ item.jobName }}</span>
