@@ -100,14 +100,14 @@ function mixHex(from: string, to: string, ratio: number): string {
  */
 const MERMAID_PALETTE = {
   dark: {
-    clusterBkg: '#161b26',
-    clusterBorder: '#33405c',
-    edgeLabelBackground: '#1c2330',
-    line: '#98a1b3',
-    nodeBorder: '#7d6fb0',
-    nodeFill: '#2a2338',
-    noteBkgColor: '#1c2330',
-    surface: '#1a2130',
+    clusterBkg: '#1c2434',
+    clusterBorder: '#3d4f74',
+    edgeLabelBackground: '#222b3c',
+    line: '#9aa3b5',
+    nodeBorder: '#8b7cc4',
+    nodeFill: '#312a45',
+    noteBkgColor: '#222b3c',
+    surface: '#202839',
   },
   light: {
     clusterBkg: '#f2f7fc',

@@ -182,8 +182,9 @@ describe('Mermaid 运行时', () => {
       string,
       string
     >;
-    expect(darkVars.lineColor).toBe('#98a1b3');
-    expect(darkVars.mainBkg).toBe('#2a2338');
+    expect(darkVars.lineColor).toBe('#9aa3b5');
+    expect(darkVars.mainBkg).toBe('#312a45');
+    expect(darkVars.clusterBkg).toBe('#1c2434');
     expect(darkVars.clusterBkg).not.toBe(lightVars.clusterBkg);
     expect(darkVars.clusterBorder).not.toBe(lightVars.clusterBorder);
   });
