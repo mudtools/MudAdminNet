@@ -43,12 +43,22 @@ export function useUserOptions() {
     }
     loading.value = true;
     try {
-      const result = await userList({
-        pageNum: 1,
-        pageSize: Math.min(wanted.length, 100),
-        userIds: wanted.join(','),
-      });
-      merge(result.rows ?? []);
+      const batches: string[][] = [];
+      for (let index = 0; index < wanted.length; index += 100) {
+        batches.push(wanted.slice(index, index + 100));
+      }
+      const results = await Promise.all(
+        batches.map((batch) =>
+          userList({
+            pageNum: 1,
+            pageSize: batch.length,
+            userIds: batch.join(','),
+          }),
+        ),
+      );
+      for (const result of results) {
+        merge(result.rows ?? []);
+      }
     } finally {
       loading.value = false;
     }

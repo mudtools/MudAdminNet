@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import type { Menu } from '@/api/system/menu/model';
 import type { TreeProps } from 'antdv-next';
+
+import type { BusinessAppMenuNode, BusinessAppMenuText } from './menus-tree';
 
 import { computed, ref } from 'vue';
 
 import { businessAppUpdateMenus } from '@/api/system/business-app';
 import { menuList } from '@/api/system/menu';
 import { useVbenModal } from '@/components';
+import { useBeforeCloseDiff } from '@/utils/popup';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Empty, Spin, Tree } from 'antdv-next';
+
+import {
+  buildBusinessAppMenuTree,
+  canSaveMenuSelection,
+  collectDisabledMenuIds,
+  filterSelectableMenuIds,
+  isMenuSelectionDirty,
+} from './menus-tree';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -16,22 +26,33 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
-interface MenuNode {
-  children?: MenuNode[];
-  disableCheckbox: boolean;
-  id: string;
-  label: string;
-  menu: Menu;
-}
-
 const appId = ref<string>();
 const appName = ref('');
+const appStatus = ref<string>();
 const version = ref<number>();
 const loading = ref(false);
 const checkedKeys = ref<string[]>([]);
-const treeData = ref<MenuNode[]>([]);
+const treeData = ref<BusinessAppMenuNode[]>([]);
+
+/** 打开弹窗时的可选项快照，用于未保存关闭确认 */
+let initialKeys: string[] = [];
+
+const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
+  {
+    compare: () => !isMenuSelectionDirty(checkedKeys.value, initialKeys),
+    currentGetter: () => '',
+    initializedGetter: () => '',
+  },
+);
+
+const menuText: BusinessAppMenuText = {
+  disabled: (name) => t('pages.system.businessApp.menuDisabled', { name }),
+  ownedByOther: (name) =>
+    t('pages.system.businessApp.menuOwnedByOther', { name }),
+};
 
 const [BasicModal, modalApi] = useVbenModal({
+  onBeforeClose,
   onClosed: reset,
   onConfirm: handleConfirm,
   async onOpenChange(isOpen) {
@@ -42,105 +63,58 @@ const [BasicModal, modalApi] = useVbenModal({
       id?: number | string;
       menuIds?: (number | string)[];
       name?: string;
+      status?: string;
       version?: number;
     };
     appId.value = data.id == null ? undefined : String(data.id);
     appName.value = data.name ?? '';
+    appStatus.value = data.status;
     version.value = data.version;
     checkedKeys.value = (data.menuIds ?? []).map(String);
     await loadMenus();
+    checkedKeys.value = filterSelectableMenuIds(
+      checkedKeys.value,
+      disabledIds.value,
+    );
+    initialKeys = [...checkedKeys.value];
+    await markInitialized();
   },
 });
 
 async function loadMenus() {
   loading.value = true;
   try {
-    const rows = await menuList({ status: '0' });
+    // 不过滤状态：停用菜单与停用祖先也要展示（仅作层级上下文，不可选）
+    const rows = await menuList();
     const bizMenus = rows.filter(
       (menu) =>
         menu.domain === 'biz' &&
         (menu.menuType === 'M' || menu.menuType === 'C'),
     );
-    treeData.value = buildTree(bizMenus);
+    treeData.value = buildBusinessAppMenuTree(bizMenus, appId.value, menuText);
   } finally {
     loading.value = false;
   }
 }
 
-function buildTree(menus: Menu[]): MenuNode[] {
-  const nodeById = new Map<string, MenuNode>();
-  for (const menu of menus) {
-    const id = String(menu.menuId);
-    nodeById.set(id, {
-      children: [],
-      disableCheckbox:
-        menu.businessAppId != null &&
-        String(menu.businessAppId) !== String(appId.value),
-      id,
-      label:
-        menu.businessAppId != null &&
-        String(menu.businessAppId) !== String(appId.value)
-          ? t('pages.system.businessApp.menuOwnedByOther', {
-              name: menu.menuName,
-            })
-          : menu.menuName,
-      menu,
-    });
-  }
-  const roots: MenuNode[] = [];
-  for (const node of nodeById.values()) {
-    const parent = nodeById.get(String(node.menu.parentId));
-    if (parent) {
-      parent.children!.push(node);
-    } else {
-      roots.push(node);
-    }
-  }
-  const prune = (nodes: MenuNode[]) => {
-    for (const node of nodes) {
-      node.children = node.children?.length ? node.children : undefined;
-      if (node.children) {
-        prune(node.children);
-      }
-    }
-  };
-  prune(roots);
-  return roots;
-}
-
-const disabledIds = computed(() => {
-  const ids: string[] = [];
-  const walk = (nodes: MenuNode[]) => {
-    for (const node of nodes) {
-      if (node.disableCheckbox) {
-        ids.push(node.id);
-      }
-      if (node.children) {
-        walk(node.children);
-      }
-    }
-  };
-  walk(treeData.value);
-  return ids;
-});
+const disabledIds = computed(() => collectDisabledMenuIds(treeData.value));
 
 function handleCheck(keys: unknown) {
   const list = Array.isArray(keys)
     ? keys
     : ((keys as { checked?: unknown[] })?.checked ?? []);
-  checkedKeys.value = list
-    .map(String)
-    .filter(
-      (key) => /^[1-9]\d*$/.test(key) && !disabledIds.value.includes(key),
-    );
+  checkedKeys.value = filterSelectableMenuIds(
+    list.map(String),
+    disabledIds.value,
+  );
 }
 
 async function handleConfirm() {
   if (!appId.value) {
     return;
   }
-  if (checkedKeys.value.length === 0) {
-    window.message.warning(t('pages.system.businessApp.selectMenuRequired'));
+  if (!canSaveMenuSelection(appStatus.value, checkedKeys.value.length)) {
+    window.message.warning(t('pages.system.businessApp.publishedClearBlocked'));
     return;
   }
   try {
@@ -150,6 +124,7 @@ async function handleConfirm() {
       menuIds: checkedKeys.value,
       version: version.value,
     });
+    initialKeys = [...checkedKeys.value];
     emit('reload');
     modalApi.close();
   } catch (error) {
@@ -162,9 +137,12 @@ async function handleConfirm() {
 function reset() {
   appId.value = undefined;
   appName.value = '';
+  appStatus.value = undefined;
   version.value = undefined;
   checkedKeys.value = [];
   treeData.value = [];
+  initialKeys = [];
+  resetInitialized();
 }
 
 const treeFieldNames: TreeProps['fieldNames'] = {

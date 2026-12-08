@@ -62,10 +62,18 @@ public sealed class SysBusinessAppRepository(IFreeSql fsql) : ISysBusinessAppRep
         return true;
     }
 
-    public async Task<int> DeleteAsync(long id, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(long id, CancellationToken ct = default)
     {
+        var affected = await fsql.Delete<SysBusinessApp>()
+            .Where(a => a.Id == id
+                        && (a.Status == SysBusinessAppStatuses.Draft || a.Status == SysBusinessAppStatuses.Offline))
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            return false;
+        }
         await fsql.Delete<SysBusinessAppScope>().Where(a => a.BusinessAppId == id).ExecuteAffrowsAsync(ct);
-        return await fsql.Delete<SysBusinessApp>().Where(a => a.Id == id).ExecuteAffrowsAsync(ct);
+        return true;
     }
 
     private async Task InsertScopesAsync(SysBusinessApp entity, CancellationToken ct)

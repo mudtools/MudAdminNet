@@ -78,6 +78,7 @@ public static class PersistenceServiceCollectionExtensions
         // AI 工具动作（提议 + 确认两阶段写工具）：提案不写业务数据，确认后才执行
         services.AddScoped<IAiToolActionStore, AiToolActionStore>();
         services.AddScoped<ISysBusinessAppRepository, SysBusinessAppRepository>();
+        services.AddScoped<ISysBusinessAppReferenceReader, BusinessAppReferenceReader>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
         services.AddScoped<IUserDeviceStore, SysUserDeviceStore>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();

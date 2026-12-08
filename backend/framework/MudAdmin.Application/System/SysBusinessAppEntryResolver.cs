@@ -9,12 +9,24 @@ public sealed record SysBusinessAppMenuEntry(
     string? MenuName,
     string Path,
     string? Component,
-    bool Mobile);
+    bool Mobile,
+    string? QueryParam);
 
-/// <summary>解析完整入口路径：只接受正常目录构成的完整父链，断链、环、非目录父节点均跳过。</summary>
+/// <summary>
+/// 解析完整入口路径：只接受正常目录构成的完整父链，断链、环、非目录父节点均跳过。
+/// 指定 ownerAppId 时同时校验归属链：入口必须归属该应用，祖先目录不得归属其他应用；
+/// 未归属公共目录与归属本应用的目录均合法（与 getRouters 的过滤口径一致）。
+/// </summary>
 public static class SysBusinessAppEntryResolver
 {
     public static IReadOnlyList<SysBusinessAppMenuEntry> Resolve(IEnumerable<SysMenu> menus)
+        => ResolveCore(menus, null);
+
+    /// <summary>解析指定应用的入口：祖先链不得出现其他应用目录，避免发布成功但路由不可达。</summary>
+    public static IReadOnlyList<SysBusinessAppMenuEntry> Resolve(IEnumerable<SysMenu> menus, long ownerAppId)
+        => ResolveCore(menus, ownerAppId);
+
+    private static IReadOnlyList<SysBusinessAppMenuEntry> ResolveCore(IEnumerable<SysMenu> menus, long? ownerAppId)
     {
         var normal = menus
             .Where(menu => menu.Status == SystemConstants.Normal && menu.Domain == SysMenuDomains.Biz)
@@ -24,6 +36,11 @@ public static class SysBusinessAppEntryResolver
         var entries = new List<SysBusinessAppMenuEntry>();
         foreach (var menu in normal.Where(item => item.MenuType == SystemConstants.TypeMenu))
         {
+            if (ownerAppId.HasValue && menu.BusinessAppId != ownerAppId)
+            {
+                continue;
+            }
+
             var segments = new List<string>();
             if (!string.IsNullOrWhiteSpace(menu.Path) && !menu.IsInnerLink)
             {
@@ -38,7 +55,8 @@ public static class SysBusinessAppEntryResolver
                 if (!seen.Add(current.ParentId)
                     || !byId.TryGetValue(current.ParentId, out var parent)
                     || parent.MenuType != SystemConstants.TypeDir
-                    || string.IsNullOrWhiteSpace(parent.Path))
+                    || string.IsNullOrWhiteSpace(parent.Path)
+                    || (ownerAppId.HasValue && parent.BusinessAppId is { } appId && appId != ownerAppId))
                 {
                     valid = false;
                     break;
@@ -50,7 +68,8 @@ public static class SysBusinessAppEntryResolver
             if (valid)
             {
                 entries.Add(new SysBusinessAppMenuEntry(menu.MenuId, menu.MenuName,
-                    "/" + string.Join('/', segments.AsEnumerable().Reverse()), menu.Component, menu.Mobile));
+                    "/" + string.Join('/', segments.AsEnumerable().Reverse()), menu.Component, menu.Mobile,
+                    menu.QueryParam));
             }
         }
 

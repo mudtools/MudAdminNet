@@ -142,8 +142,22 @@ function refreshAll() {
   void loadStartable();
 }
 
+function parseEntryQuery(raw?: string) {
+  if (!raw) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 function openApp(app: BusinessApp) {
-  if (!app.canEnter || !app.entry?.path) {
+  if (!app.entry?.path) {
     return;
   }
   const resolved = router.resolve(app.entry.path);
@@ -151,7 +165,10 @@ function openApp(app: BusinessApp) {
     message.error(t('pages.home.dashboard.errors.appEntry'));
     return;
   }
-  void router.push(resolved.fullPath);
+  void router.push({
+    path: resolved.path,
+    query: { ...resolved.query, ...parseEntryQuery(app.entry.queryParam) },
+  });
 }
 
 async function openStart(item: StartableDefinition) {
@@ -416,20 +433,16 @@ onMounted(refreshAll);
                 app.description ||
                 $t('pages.home.dashboard.apps.descriptionFallback')
               "
-              :disabled="!app.canEnter || !app.entry?.path"
+              :disabled="!app.entry?.path"
               :title="app.name"
             >
               <template #action>
                 <Button
                   type="primary"
-                  :disabled="!app.canEnter || !app.entry?.path"
+                  :disabled="!app.entry?.path"
                   @click="openApp(app)"
                 >
-                  {{
-                    app.canEnter
-                      ? $t('pages.home.dashboard.apps.enter')
-                      : $t('pages.home.dashboard.apps.noMenu')
-                  }}
+                  {{ $t('pages.home.dashboard.apps.enter') }}
                 </Button>
               </template>
             </AppCard>

@@ -1148,6 +1148,7 @@
       "system:business-app:edit"
     ],
     "SysBusinessAppController.GetInfo": [
+      "system:business-app:edit",
       "system:business-app:query"
     ],
     "SysBusinessAppController.List": [

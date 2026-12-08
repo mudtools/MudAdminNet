@@ -6,10 +6,10 @@ export interface BusinessAppEntry {
   menuName?: string;
   mobile: boolean;
   path?: string;
+  queryParam?: string;
 }
 
 export interface BusinessApp {
-  canEnter?: boolean;
   code?: string;
   description?: string;
   entry?: BusinessAppEntry;

@@ -24,11 +24,13 @@ public sealed record PublishSysBusinessAppCommand(long Id, int? Version) : IComm
 /// <summary>下架业务应用（立即从目录、路由和深链移除）。</summary>
 public sealed record OfflineSysBusinessAppCommand(long Id, int? Version) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除业务应用（仅未发布且无关联菜单的草稿）。</summary>
-public sealed record DeleteSysBusinessAppCommand(long Id) : ICommand<object?>, ITransactionalCommand;
+/// <summary>删除业务应用（仅未发布或已下架且无关联菜单的应用）。</summary>
+public sealed record DeleteSysBusinessAppCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>新增业务应用 Handler：编码唯一 → 统一装配聚合与可见范围。</summary>
-public sealed class AddSysBusinessAppCommandHandler(ISysBusinessAppRepository repository)
+public sealed class AddSysBusinessAppCommandHandler(
+    ISysBusinessAppRepository repository,
+    ISysBusinessAppReferenceReader referenceReader)
     : ICommandHandler<AddSysBusinessAppCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysBusinessAppCommand command, CancellationToken cancellationToken)
@@ -50,8 +52,19 @@ public sealed class AddSysBusinessAppCommandHandler(ISysBusinessAppRepository re
 
         var entity = SysBusinessApp.Create(code, body.Name, ownerUserId, body.Description);
         entity.ReplaceScopes(ToScopes(body.Scopes));
+        await EnsureReferencesValidAsync(referenceReader, entity, cancellationToken);
         await repository.AddAsync(entity, cancellationToken);
         return null;
+    }
+
+    internal static async Task EnsureReferencesValidAsync(ISysBusinessAppReferenceReader referenceReader,
+        SysBusinessApp entity, CancellationToken ct)
+    {
+        var issues = await referenceReader.ValidateAsync(entity.OwnerUserId, entity.Scopes, ct);
+        if (issues.Count > 0)
+        {
+            throw new ServiceException(string.Join("；", issues));
+        }
     }
 
     internal static IEnumerable<SysBusinessAppScope> ToScopes(IEnumerable<SysBusinessAppScopeBo>? scopes)
@@ -63,7 +76,9 @@ public sealed class AddSysBusinessAppCommandHandler(ISysBusinessAppRepository re
 }
 
 /// <summary>修改业务应用 Handler：加载聚合 → 强 CAS 期望版本 → 领域行为 → 版本 CAS 保存。</summary>
-public sealed class UpdateSysBusinessAppCommandHandler(ISysBusinessAppRepository repository)
+public sealed class UpdateSysBusinessAppCommandHandler(
+    ISysBusinessAppRepository repository,
+    ISysBusinessAppReferenceReader referenceReader)
     : ICommandHandler<UpdateSysBusinessAppCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysBusinessAppCommand command, CancellationToken cancellationToken)
@@ -82,6 +97,8 @@ public sealed class UpdateSysBusinessAppCommandHandler(ISysBusinessAppRepository
         entity.MarkExpectedVersion(body.Version);
         entity.UpdateDetails(body.Name, ownerUserId, body.Description);
         entity.ReplaceScopes(AddSysBusinessAppCommandHandler.ToScopes(body.Scopes));
+        await AddSysBusinessAppCommandHandler.EnsureReferencesValidAsync(referenceReader, entity,
+            cancellationToken);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
@@ -97,7 +114,8 @@ public sealed class UpdateSysBusinessAppCommandHandler(ISysBusinessAppRepository
 /// </summary>
 public sealed class UpdateSysBusinessAppMenusCommandHandler(
     ISysBusinessAppRepository repository,
-    ISysMenuRepository menuRepository)
+    ISysMenuRepository menuRepository,
+    ISysMenuReader menuReader)
     : ICommandHandler<UpdateSysBusinessAppMenusCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysBusinessAppMenusCommand command,
@@ -115,18 +133,8 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
         }
         foreach (var menu in targetMenus)
         {
-            if (menu.MenuType is not (SystemConstants.TypeDir or SystemConstants.TypeMenu))
-            {
-                throw new ServiceException($"菜单'{menu.MenuName}'不是目录或菜单，不能挂载到业务应用");
-            }
-            if (menu.Domain != SysMenuDomains.Biz)
-            {
-                throw new ServiceException($"菜单'{menu.MenuName}'不属于业务域，不能挂载到业务应用");
-            }
-            if (menu.BusinessAppId.HasValue && menu.BusinessAppId != entity.Id)
-            {
-                throw new ServiceException($"菜单'{menu.MenuName}'已归属其他业务应用");
-            }
+            await SysBusinessAppMenuGuard.EnsureAssignableAsync(menuRepository, menu, entity.Id,
+                cancellationToken);
         }
 
         // 旧归属中不在目标集合内的菜单显式解除，避免下架应用后仍残留可见入口。
@@ -153,6 +161,8 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
             await UpdateChildButtonBoundariesAsync(menuRepository, menu, cancellationToken);
         }
 
+        await SysBusinessAppMenuGuard.EnsurePublishedIntegrityAsync(repository, menuReader, [entity.Id],
+            cancellationToken);
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -178,7 +188,8 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
 /// <summary>发布业务应用 Handler：至少一个正常业务菜单与一个可见范围。</summary>
 public sealed class PublishSysBusinessAppCommandHandler(
     ISysBusinessAppRepository repository,
-    ISysMenuReader menuReader)
+    ISysMenuReader menuReader,
+    ISysBusinessAppReferenceReader referenceReader)
     : ICommandHandler<PublishSysBusinessAppCommand, object?>
 {
     public async ValueTask<object?> Handle(PublishSysBusinessAppCommand command, CancellationToken cancellationToken)
@@ -186,6 +197,8 @@ public sealed class PublishSysBusinessAppCommandHandler(
         var entity = await repository.GetAsync(command.Id, cancellationToken)
                      ?? throw new ServiceException("业务应用不存在");
         entity.MarkExpectedVersion(command.Version);
+        await AddSysBusinessAppCommandHandler.EnsureReferencesValidAsync(referenceReader, entity,
+            cancellationToken);
         var usableMenus = await menuReader.CountBusinessAppMenusAsync(entity.Id, true, cancellationToken);
         if (usableMenus == 0 || !await menuReader.HasValidBusinessAppEntryAsync(entity.Id, cancellationToken))
         {
@@ -220,7 +233,7 @@ public sealed class OfflineSysBusinessAppCommandHandler(ISysBusinessAppRepositor
     }
 }
 
-/// <summary>删除业务应用 Handler：仅未发布且无关联菜单的草稿。</summary>
+/// <summary>删除业务应用 Handler：批量全有或全无；仅未发布或已下架且无关联菜单的应用。</summary>
 public sealed class DeleteSysBusinessAppCommandHandler(
     ISysBusinessAppRepository repository,
     ISysMenuReader menuReader)
@@ -228,11 +241,30 @@ public sealed class DeleteSysBusinessAppCommandHandler(
 {
     public async ValueTask<object?> Handle(DeleteSysBusinessAppCommand command, CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(command.Id, cancellationToken)
-                     ?? throw new ServiceException("业务应用不存在");
-        var menuCount = await menuReader.CountBusinessAppMenusAsync(entity.Id, false, cancellationToken);
-        entity.EnsureDeletable((int)menuCount);
-        await repository.DeleteAsync(entity.Id, cancellationToken);
+        var ids = command.Ids.Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            throw new ServiceException("请选择要删除的业务应用");
+        }
+
+        foreach (var id in ids)
+        {
+            var entity = await repository.GetAsync(id, cancellationToken)
+                         ?? throw new ServiceException("业务应用不存在或已删除");
+            var menuCount = await menuReader.CountBusinessAppMenusAsync(id, false, cancellationToken);
+            try
+            {
+                entity.EnsureDeletable((int)menuCount);
+            }
+            catch (DomainException ex)
+            {
+                throw new ServiceException($"业务应用'{entity.Name}'无法删除：{ex.Message}");
+            }
+            if (!await repository.DeleteAsync(id, cancellationToken))
+            {
+                throw new ConcurrencyConflictException();
+            }
+        }
         return null;
     }
 }
