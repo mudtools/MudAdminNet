@@ -20,6 +20,15 @@ const download = vi.hoisted(() => ({ downloadFileFromBlob: vi.fn() }));
 
 vi.mock('@/api/document', () => api);
 vi.mock('@/utils/download', () => download);
+vi.mock('@mud/ui/adapter', async () => {
+  const { h: render } = await import('vue');
+  return {
+    VbenCountToAnimator: {
+      props: ['endVal', 'duration', 'transition'],
+      setup: (props: any) => () => render('span', String(props.endVal)),
+    },
+  };
+});
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => access.allowed }),
 }));
@@ -58,7 +67,11 @@ vi.mock('antdv-next', async () => {
         (props: any, { slots }: any) =>
         () =>
           render('div', [
-            props.title ? render('h3', props.title) : null,
+            slots.title
+              ? render('div', slots.title())
+              : props.title
+                ? render('h3', props.title)
+                : null,
             slots.default?.(),
           ]),
     },
