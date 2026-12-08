@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { getLocaleMessages, resolveLocaleMessage } from '../index';
+import {
+  CORE_NAMESPACES,
+  END_NAMESPACES,
+  getLocaleMessages,
+  resolveLocaleMessage,
+} from '../index';
 
 function flattenKeys(value: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(value).flatMap(([key, child]) => {
@@ -71,5 +76,33 @@ describe('共享语言包', () => {
     expect(
       resolveLocaleMessage({ ui: {} }, 'ui.actionMessage.operationFailed'),
     ).toBeUndefined();
+  });
+
+  it('按命名空间过滤时只加载命中的语言包', async () => {
+    const bundle = await getLocaleMessages('zh-CN', {
+      namespaces: [...CORE_NAMESPACES, ...END_NAMESPACES.app],
+    });
+
+    expect(
+      resolveLocaleMessage(
+        bundle?.default,
+        'ui.actionMessage.operationSuccess',
+      ),
+    ).toBe('操作成功');
+    expect(resolveLocaleMessage(bundle?.default, 'pages.common.confirm')).toBe(
+      '确认',
+    );
+    // 管理端与业务端页面词条不应进入移动端产物
+    expect(bundle?.default.pages).not.toHaveProperty('system');
+    expect(bundle?.default.pages).not.toHaveProperty('home');
+  });
+
+  it('命名空间按段前缀匹配，不会误伤同前缀的其它命名空间', async () => {
+    const bundle = await getLocaleMessages('zh-CN', {
+      namespaces: ['pages/common'],
+    });
+
+    expect(bundle?.default.pages).toHaveProperty('common');
+    expect(bundle?.default.pages).not.toHaveProperty('common2');
   });
 });

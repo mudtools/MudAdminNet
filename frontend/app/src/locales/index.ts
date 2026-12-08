@@ -4,10 +4,17 @@ import type { App } from 'vue';
 
 import { createI18n } from 'vue-i18n';
 
-import { getLocaleMessages } from '@mud/foundation/i18n';
+import {
+  CORE_NAMESPACES,
+  END_NAMESPACES,
+  getLocaleMessages,
+} from '@mud/foundation/i18n';
 import { Locale as VantLocale } from 'vant';
 import vantEnUS from 'vant/es/locale/lang/en-US';
 import vantZhCN from 'vant/es/locale/lang/zh-CN';
+
+/** 移动端只加载公共词条与自己的页面词条，避免把 PC 端页面词条打进原生包。 */
+const APP_NAMESPACES = [...CORE_NAMESPACES, ...END_NAMESPACES.app];
 
 /** Vant 内置语言包：与共享语言包同步切换，避免分页、下拉刷新等组件内文案停在中文。 */
 const vantLocales = {
@@ -37,7 +44,9 @@ export function getCurrentLocale() {
 /** 加载共享语言包，并把 vue-i18n、Vant 与 html[lang] 一起切到目标语言。 */
 export async function loadLocaleMessages(lang: SupportedLanguagesType) {
   try {
-    const bundle = await getLocaleMessages(lang);
+    const bundle = await getLocaleMessages(lang, {
+      namespaces: APP_NAMESPACES,
+    });
     if (bundle?.default) {
       i18n.global.setLocaleMessage(lang, bundle.default);
     }
