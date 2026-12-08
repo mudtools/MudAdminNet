@@ -1,3 +1,4 @@
+import type { LocaleMessagesOptions } from '@mud/foundation/i18n';
 import type { Locale as AntdLocale } from 'antdv-next/dist/locale/index';
 
 import type { App, Ref } from 'vue';
@@ -19,16 +20,18 @@ import antdDefaultLocale from 'antdv-next/locale/zh_CN';
 import dayjs from 'dayjs';
 
 /** 语言包文件由 `@mud/foundation` 统一提供，三端共用同一份文案。 */
-const localesMap = {
-  'en-US': () =>
-    loadSharedLocaleMessages('en-US') as unknown as Promise<{
-      default: Record<string, string>;
-    }>,
-  'zh-CN': () =>
-    loadSharedLocaleMessages('zh-CN') as unknown as Promise<{
-      default: Record<string, string>;
-    }>,
-} satisfies Record<Locale, ImportLocaleFn>;
+function createLocalesMap(options: LocaleMessagesOptions) {
+  return {
+    'en-US': () =>
+      loadSharedLocaleMessages('en-US', options) as unknown as Promise<{
+        default: Record<string, string>;
+      }>,
+    'zh-CN': () =>
+      loadSharedLocaleMessages('zh-CN', options) as unknown as Promise<{
+        default: Record<string, string>;
+      }>,
+  } satisfies Record<Locale, ImportLocaleFn>;
+}
 
 type LocaleI18n = I18n<
   Record<string, unknown>,
@@ -47,6 +50,11 @@ export interface LocaleRuntime {
   i18n: LocaleI18n;
   loadLocaleMessages: (lang: SupportedLanguagesType) => Promise<void>;
   setupI18n: (app: App, options?: LocaleSetupOptions) => Promise<void>;
+}
+
+/** 端侧可只加载自己需要的命名空间，避免把其它端的页面词条打进产物。 */
+export interface LocaleRuntimeOptions {
+  namespaces?: readonly string[];
 }
 
 function loadLocalesMap(modules: Record<string, () => Promise<unknown>>) {
@@ -96,7 +104,10 @@ function loadLocalesMapFromDir(
   return localesMap;
 }
 
-function createLocaleRuntime(): LocaleRuntime {
+function createLocaleRuntime(
+  options: LocaleRuntimeOptions = {},
+): LocaleRuntime {
+  const runtimeLocalesMap = createLocalesMap(options);
   const i18n = createI18n({
     fallbackLocale: 'zh-CN',
     globalInjection: true,
@@ -116,7 +127,7 @@ function createLocaleRuntime(): LocaleRuntime {
   }
 
   function getLocaleMessages(lang: SupportedLanguagesType) {
-    return localesMap[lang]?.();
+    return runtimeLocalesMap[lang]?.();
   }
 
   async function loadDayjsLocale(lang: SupportedLanguagesType) {
@@ -172,7 +183,7 @@ function createLocaleRuntime(): LocaleRuntime {
       return setI18nLanguage(lang);
     }
 
-    const message = await localesMap[lang]?.();
+    const message = await runtimeLocalesMap[lang]?.();
     if (message?.default) {
       i18n.global.setLocaleMessage(lang, message.default);
     }
@@ -206,8 +217,13 @@ function createLocaleRuntime(): LocaleRuntime {
   };
 }
 
-function getLocaleMessages(lang: SupportedLanguagesType) {
-  return localesMap[lang]?.();
+function getLocaleMessages(
+  lang: SupportedLanguagesType,
+  options?: LocaleMessagesOptions,
+) {
+  return loadSharedLocaleMessages(lang, options) as unknown as Promise<
+    undefined | { default: Record<string, string> }
+  >;
 }
 
 export {

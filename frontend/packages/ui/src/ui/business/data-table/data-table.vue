@@ -42,12 +42,21 @@ const forwardSlots = computed(() =>
   Object.keys(slots).filter((name) => name !== 'emptyText'),
 );
 
+/**
+ * 统一的全站分页交互：条数切换 + 总条数 + 快速跳页。
+ * 页面可通过 pagination prop 覆盖任意默认项（含传 false 关闭分页）。
+ */
 const mergedPagination = computed(() => {
   const { pagination } = props;
   if (pagination === false) {
     return false;
   }
-  return { showSizeChanger: true, ...pagination };
+  return {
+    showSizeChanger: true,
+    showQuickJumper: true,
+    showTotal: (total: number) => `共 ${total} 条`,
+    ...pagination,
+  };
 });
 
 /**

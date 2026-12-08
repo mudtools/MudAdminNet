@@ -4,23 +4,21 @@ import { showToast } from '@/adapters/mobile-ui';
 import { createMobileApi } from '@/api/client';
 import App from '@/App.vue';
 import { createNetworkMonitor } from '@/composables/network';
+import { destroyAppLocale, initAppLocale } from '@/composables/use-locale';
 import {
   destroyAppTheme,
   initAppTheme,
   refreshTheme,
 } from '@/composables/use-theme';
 import { resolveAppConfig } from '@/config';
+import { setupI18n } from '@/locales';
 import { createPushTokenPayload, getDeviceDescriptor } from '@/native/device';
 import { installNativeLifecycle, openMobileDeepLink } from '@/native/lifecycle';
 import { registerNativePush } from '@/native/push';
 import { createAppProviders } from '@/providers';
 import { router } from '@/router';
 import { installRouterGuards } from '@/router/guards';
-import {
-  createBrowserStorage,
-  createMobileRuntime,
-  loadRuntimeMessages,
-} from '@/runtime';
+import { createBrowserStorage, createMobileRuntime } from '@/runtime';
 import { createMobileProjectionResolver } from '@/services/mobile-projection';
 import { createPushSync } from '@/services/push-sync';
 import { createRuntimeProjectionGateway } from '@/services/runtime-gateway';
@@ -282,6 +280,7 @@ const pushSync = createPushSync({
 const app = createApp(App);
 app.use(pinia);
 app.use(router);
+setupI18n(app);
 // 全局渲染错误兜底：不再让一个组件异常把整页静默成白屏，统一走上报入口。
 app.config.errorHandler = (error, _instance, info) => {
   reportAppError('render', error, router.currentRoute.value.fullPath);
@@ -388,6 +387,7 @@ async function destroy() {
   await disposeNativePush();
   pushSync.destroy();
   destroyAppTheme();
+  destroyAppLocale();
   await network.stop();
   runtime.destroy();
   app.unmount();
@@ -402,7 +402,7 @@ async function start() {
     reportAppError('app', error);
   }
   // 共享语言包需在挂载前就位：runtime 的 translate 是同步查表
-  await loadRuntimeMessages();
+  await initAppLocale();
   await network.start();
   window.addEventListener('pagehide', stopLocalConnections);
   document.addEventListener('visibilitychange', handleVisibilityChange);

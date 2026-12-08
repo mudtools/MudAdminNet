@@ -116,7 +116,8 @@ export function bizMenuToRoutes(
         keepAlive: !menu.meta?.noCache,
         mobile: menu.mobile,
         query: parseMenuQuery(menu.query),
-        title: menu.meta?.title ?? '',
+        // 内置菜单键优先，自定义菜单回退中文展示名；下游统一用 $t 渲染
+        title: menu.meta?.i18nKey || (menu.meta?.title ?? ''),
       },
       name: menu.name,
       path,

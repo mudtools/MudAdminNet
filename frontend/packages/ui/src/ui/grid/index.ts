@@ -9,6 +9,7 @@ import { VxeUI } from 'vxe-table';
 
 import { tableSeachClass } from '../business/styles';
 import { setupVbenVxeTable } from './init';
+import { DEFAULT_PAGER_CONFIG } from './pager-defaults';
 
 import 'vxe-table/styles/cssvar.scss';
 import 'vxe-pc-ui/styles/cssvar.scss';
@@ -153,26 +154,8 @@ setupVbenVxeTable({
         },
         // 溢出展示形式
         showOverflow: true,
-        pagerConfig: {
-          // 默认条数
-          pageSize: 10,
-          background: true,
-          className: 'mt-2 w-full',
-          layouts: [
-            'Total',
-            'Sizes',
-            'Home',
-            'PrevJump',
-            'PrevPage',
-            'Number',
-            'NextPage',
-            'NextJump',
-            'End',
-          ],
-          // 分页可选条数
-          pageSizes: [10, 20, 30],
-          size: 'mini',
-        },
+        // 全站统一分页交互，具体项见 DEFAULT_PAGER_CONFIG
+        pagerConfig: DEFAULT_PAGER_CONFIG,
         rowConfig: {
           // 鼠标移入行显示 hover 样式
           isHover: true,

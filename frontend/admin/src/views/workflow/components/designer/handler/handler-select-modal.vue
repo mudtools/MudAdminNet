@@ -253,6 +253,7 @@ const pagination = computed<TableProps['pagination']>(() => ({
   pageSize: pageSize.value,
   total: total.value,
   showSizeChanger: true,
+  showQuickJumper: true,
   showTotal: (value: number) =>
     t('pages.workflow.designer.handler.paginationTotal', { total: value }),
   onChange: handlePageChange,

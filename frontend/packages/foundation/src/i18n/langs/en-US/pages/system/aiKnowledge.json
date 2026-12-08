@@ -42,6 +42,7 @@
   "chunksFilterPlaceholder": "Filter by chunk body keyword",
   "query": "Query",
   "totalChunks": "{count} chunks in total",
+  "documentTotal": "{count} documents in total",
   "prefixLabel": "Prefix: ",
   "headingLabel": "Section: ",
   "pageLabel": "Page {page}",

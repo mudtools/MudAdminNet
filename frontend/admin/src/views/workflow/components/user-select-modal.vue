@@ -131,7 +131,16 @@ const gridOptions = withDefaultVxeGridOptions<User>({
   ],
   height: 'auto',
   pagerConfig: {
-    layouts: ['PrevPage', 'Number', 'NextPage', 'Sizes', 'Total'],
+    // 与全局分页交互保持一致：额外显示总页数与「前往 N 页」跳转
+    layouts: [
+      'PrevPage',
+      'Number',
+      'NextPage',
+      'Sizes',
+      'Total',
+      'PageCount',
+      'FullJump',
+    ],
   },
   proxyConfig: {
     ajax: {

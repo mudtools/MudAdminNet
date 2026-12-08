@@ -82,6 +82,7 @@ const pagination = computed(() => ({
   current: pageNum.value,
   pageSize: pageSize.value,
   showSizeChanger: true,
+  showQuickJumper: true,
   showTotal: (value: number) =>
     t('pages.workflow.trigger.total', { total: value }),
   total: total.value,

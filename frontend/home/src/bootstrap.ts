@@ -4,7 +4,7 @@ import { createApp, watchEffect } from 'vue';
 
 import { BIZ_NAMESPACE } from '@/config';
 import { preferences, preferencesManager } from '@/core/preferences';
-import { localeRuntime, setupI18n } from '@/locales';
+import { $t, localeRuntime, setupI18n } from '@/locales';
 import { runtime } from '@/runtime';
 import { appStorage } from '@/runtime-storage';
 import { initStores, useAccessStore, useAuthStore } from '@/stores';
@@ -80,7 +80,7 @@ async function bootstrap() {
     if (preferences.app.dynamicTitle) {
       const routeTitle = router.currentRoute.value.meta?.title;
       const pageTitle =
-        (routeTitle ? `${routeTitle} - ` : '') + preferences.app.name;
+        (routeTitle ? `${$t(routeTitle)} - ` : '') + preferences.app.name;
       useTitle(pageTitle);
     }
   });
