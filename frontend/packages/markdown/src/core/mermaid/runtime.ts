@@ -71,6 +71,71 @@ function scheduleIdle(task: () => void) {
   setTimeout(task, 0);
 }
 
+function hexToRgb(hex: string): [number, number, number] | null {
+  const match = /^#([0-9a-f]{6})$/.exec(hex.trim().toLowerCase());
+  if (!match) {
+    return null;
+  }
+  const value = Number.parseInt(match[1] ?? '', 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** 两个 `#rrggbb` 按比例混合，用于派生节点底色、簇底等柔和色。 */
+function mixHex(from: string, to: string, ratio: number): string {
+  const source = hexToRgb(from);
+  const target = hexToRgb(to);
+  if (!source || !target) {
+    return to;
+  }
+  const amount = Math.min(1, Math.max(0, ratio));
+  const channels = source.map((channel, index) =>
+    Math.round(channel + ((target[index] ?? 0) - channel) * amount),
+  );
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * 由解析出的少数令牌派生 Mermaid 全套主题变量。
+ *
+ * 只给 primary/mainBkg 裸色时，mermaid 会留下纯黑 subgraph、透明边标签底等问题；
+ * 这里把节点做成品牌色的淡色填充 + 同色系描边，subgraph/边标签/便签用中性表面色，
+ * 深浅两套比例分开取，保证两种模式都协调可读。
+ */
+function buildThemeVariables(theme: MermaidTheme): Record<string, string> {
+  const dark = theme.mode === 'dark';
+  const background = theme.background;
+  const text = theme.textColor;
+  const primary = theme.primaryColor;
+  const nodeFill = mixHex(background, primary, dark ? 0.32 : 0.14);
+  const nodeBorder = mixHex(background, primary, dark ? 0.55 : 0.65);
+  const surface = mixHex(background, text, dark ? 0.08 : 0.045);
+  const surfaceBorder = mixHex(background, text, dark ? 0.26 : 0.18);
+  return {
+    arrowheadColor: theme.lineColor,
+    background,
+    clusterBkg: surface,
+    clusterBorder: surfaceBorder,
+    edgeLabelBackground: mixHex(background, text, dark ? 0.06 : 0.035),
+    fontFamily: theme.fontFamily,
+    labelTextColor: text,
+    lineColor: theme.lineColor,
+    mainBkg: nodeFill,
+    nodeBkg: nodeFill,
+    nodeBorder,
+    nodeTextColor: text,
+    noteBkgColor: surface,
+    noteBorderColor: theme.lineColor,
+    noteTextColor: text,
+    primaryBorderColor: nodeBorder,
+    primaryColor: primary,
+    primaryTextColor: text,
+    secondaryColor: surface,
+    tertiaryColor: background,
+    textColor: text,
+    titleColor: text,
+  };
+}
+
 function buildConfig(theme: MermaidTheme): Record<string, unknown> {
   return {
     fontFamily: theme.fontFamily,
@@ -81,17 +146,7 @@ function buildConfig(theme: MermaidTheme): Record<string, unknown> {
     startOnLoad: false,
     suppressErrorRendering: true,
     theme: 'base',
-    themeVariables: {
-      background: theme.background,
-      fontFamily: theme.fontFamily,
-      lineColor: theme.lineColor,
-      primaryBorderColor: theme.lineColor,
-      primaryColor: theme.primaryColor,
-      primaryTextColor: theme.textColor,
-      secondaryColor: theme.background,
-      tertiaryColor: theme.background,
-      textColor: theme.textColor,
-    },
+    themeVariables: buildThemeVariables(theme),
   };
 }
 
