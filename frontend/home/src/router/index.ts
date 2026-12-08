@@ -7,6 +7,13 @@ import {
 import { createRouterGuard } from './guard';
 import { routes } from './routes';
 
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** 标题名称：内置菜单为 i18n 键，自定义菜单回退中文展示名，下游统一用 $t 渲染 */
+    title?: string;
+  }
+}
+
 const router = createRouter({
   history:
     import.meta.env.VITE_ROUTER_HISTORY === 'hash'

@@ -1,0 +1,60 @@
+import type { SupportedLanguagesType } from '@mud/foundation/i18n';
+
+import type { App } from 'vue';
+
+import { createI18n } from 'vue-i18n';
+
+import { getLocaleMessages } from '@mud/foundation/i18n';
+import { Locale as VantLocale } from 'vant';
+import vantEnUS from 'vant/es/locale/lang/en-US';
+import vantZhCN from 'vant/es/locale/lang/zh-CN';
+
+/** Vant 内置语言包：与共享语言包同步切换，避免分页、下拉刷新等组件内文案停在中文。 */
+const vantLocales = {
+  'en-US': vantEnUS,
+  'zh-CN': vantZhCN,
+};
+
+/** 语言包由 `@mud/foundation` 统一提供，三端共用同一份文案。 */
+const i18n = createI18n({
+  fallbackLocale: 'zh-CN',
+  fallbackWarn: false,
+  globalInjection: true,
+  legacy: false,
+  locale: 'zh-CN',
+  messages: {},
+  // 菜单名/后端文案会以中文作为兜底 key 传入 t()，关闭告警避免控制台噪音
+  missingWarn: false,
+});
+
+let currentLocale: SupportedLanguagesType = 'zh-CN';
+
+/** runtime 的 getLocale 需要同步读取当前语言。 */
+export function getCurrentLocale() {
+  return currentLocale;
+}
+
+/** 加载共享语言包，并把 vue-i18n、Vant 与 html[lang] 一起切到目标语言。 */
+export async function loadLocaleMessages(lang: SupportedLanguagesType) {
+  try {
+    const bundle = await getLocaleMessages(lang);
+    if (bundle?.default) {
+      i18n.global.setLocaleMessage(lang, bundle.default);
+    }
+  } catch (error) {
+    // 语言包加载失败不得让应用永不挂载：退化为「未命中即返回 key」。
+    console.error(`[i18n] 语言包 ${lang} 加载失败，文案将回退为键名`, error);
+  }
+  i18n.global.locale.value = lang;
+  VantLocale.use(lang, vantLocales[lang]);
+  currentLocale = lang;
+  document.documentElement.setAttribute('lang', lang);
+}
+
+export function setupI18n(app: App) {
+  app.use(i18n);
+}
+
+export const $t = i18n.global.t;
+
+export { i18n };

@@ -4,11 +4,13 @@ import type { SessionController } from '@/session/controller';
 import { createApp, nextTick } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import { destroyAppLocale, initAppLocale } from '@/composables/use-locale';
 import {
   destroyAppTheme,
   initAppTheme,
   THEME_PRESETS,
 } from '@/composables/use-theme';
+import { i18n } from '@/locales';
 import { eventBusKey, networkKey, sessionKey } from '@/types/injection';
 import { createAppEventBus } from '@/utils/event-bus';
 import ProfileView from '@/views/profile/ProfileView.vue';
@@ -33,12 +35,17 @@ vi.mock('@/adapters/mobile-ui', async (importOriginal) => {
 vi.mock('@/core/preferences', async () => {
   const { reactive } = await import('vue');
   const state = reactive({
+    app: { locale: 'zh-CN' as string },
     theme: { colorPrimary: '#000000', mode: 'auto' as string },
   });
   const manager = {
     getPreferences: () => state,
     initPreferences: async () => manager,
-    updatePreferences: (updates: { theme?: Record<string, unknown> }) => {
+    updatePreferences: (updates: {
+      app?: Record<string, unknown>;
+      theme?: Record<string, unknown>;
+    }) => {
+      Object.assign(state.app, updates.app ?? {});
       Object.assign(state.theme, updates.theme ?? {});
     },
   };
@@ -100,6 +107,7 @@ async function mountProfile() {
   document.body.append(root);
   const app = createApp(ProfileView);
   app.use(router);
+  app.use(i18n);
   app.provide(eventBusKey, events);
   app.provide(networkKey, network);
   app.provide(sessionKey, session);
@@ -136,8 +144,10 @@ beforeEach(async () => {
   mobileUi.alert.mockReset();
   mobileUi.alert.mockResolvedValue(undefined);
   const state = preferences.current as {
+    app: { locale: string };
     theme: { colorPrimary: string; mode: string };
   };
+  state.app.locale = 'zh-CN';
   state.theme.colorPrimary = THEME_PRESETS[0]?.color ?? '#1677ff';
   state.theme.mode = 'auto';
   await initAppTheme('profile-view-test');
@@ -147,6 +157,7 @@ afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount();
   document.body.replaceChildren();
   destroyAppTheme();
+  destroyAppLocale();
 });
 
 describe('移动端我的页面', () => {
@@ -321,5 +332,24 @@ describe('移动端我的页面', () => {
     expect(received).toHaveLength(1);
     expect(root.textContent).toContain('APP');
     expect(root.textContent).toContain('原生推送');
+  });
+
+  it('切换语言会写回偏好，并把文档与 i18n 切到目标语言', async () => {
+    await initAppLocale();
+    const { root } = await mountProfile();
+    await flush();
+
+    segmented(root, 'English').click();
+
+    await vi.waitFor(() => {
+      expect(i18n.global.locale.value).toBe('en-US');
+    });
+    expect(
+      (preferences.current as { app: { locale: string } }).app.locale,
+    ).toBe('en-US');
+    expect(document.documentElement.getAttribute('lang')).toBe('en-US');
+    expect(segmented(root, 'English').getAttribute('aria-selected')).toBe(
+      'true',
+    );
   });
 });

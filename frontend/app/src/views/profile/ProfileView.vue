@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ThemeModeType } from '@mud/core/preferences';
+import type { SupportedLanguagesType } from '@mud/foundation/i18n';
 
 import { computed, ref } from 'vue';
 
@@ -10,6 +11,7 @@ import MudPage from '@/components/MudPage.vue';
 import MudSectionTitle from '@/components/MudSectionTitle.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSheet from '@/components/MudSheet.vue';
+import { useAppLocale } from '@/composables/use-locale';
 import { useAppTheme } from '@/composables/use-theme';
 import { APP_CLIENT_ID, APP_VERSION } from '@/config';
 import { errorMessage } from '@/utils/errors';
@@ -21,6 +23,7 @@ const network = useNetwork();
 const events = useAppEventBus();
 const { currentPreset, isDark, presets, setThemeColor, setThemeMode, state } =
   useAppTheme();
+const { locale: appLocale, options: localeOptions, setLocale } = useAppLocale();
 const loggingOut = ref(false);
 const aboutOpen = ref(false);
 
@@ -41,6 +44,11 @@ const avatarSrc = computed(() =>
 const mode = computed({
   get: () => state.mode,
   set: (value: number | string) => setThemeMode(value as ThemeModeType),
+});
+
+const locale = computed({
+  get: () => appLocale.value,
+  set: (value: number | string) => setLocale(value as SupportedLanguagesType),
 });
 
 function selectPreset(color: string) {
@@ -147,6 +155,8 @@ async function logout() {
           isDark ? '深色' : '浅色'
         }}界面；跟随系统会随手机系统主题自动切换。
       </p>
+      <p class="profile-appearance__label">{{ $t('preferences.language') }}</p>
+      <MudSegmented v-model="locale" :options="localeOptions" />
     </MudCard>
 
     <MudSheet v-model="aboutOpen" title="关于">

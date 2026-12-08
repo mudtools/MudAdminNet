@@ -29,7 +29,7 @@ export const overridesPreferences = defineOverridesPreferences({
   widget: {
     fullscreen: true,
     globalSearch: false,
-    languageToggle: false,
+    languageToggle: true,
     lockScreen: true,
     notification: true,
     refresh: true,
