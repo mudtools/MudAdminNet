@@ -8,6 +8,7 @@ export { createShell, type ShellOptions } from './context.js';
 export { Fallback, type FallbackProps } from './fallback/index.js';
 export {
   AuthPageLayout,
+  PeacockDisplay,
   type ToolbarType,
 } from './layouts/authentication/index.js';
 export { BasicLayout } from './layouts/basic/index.js';
