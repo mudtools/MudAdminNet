@@ -44,17 +44,39 @@ function pick(agent: AiAgentOption, question?: string) {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-4 overflow-auto p-1">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <h2 class="text-lg font-medium">选择一个智能体开始对话</h2>
-        <p class="text-muted-foreground text-sm">
-          每个智能体绑定不同的知识库与能力；选择后可查看开场白与推荐问题。
-        </p>
+  <div class="flex h-full min-h-0 flex-col gap-3 overflow-auto p-0.5">
+    <!-- 面板头：与「AI 用量」页同一视觉语言（图标方块 + 渐隐光斑 + 淡色水印） -->
+    <div class="enter-y card-box relative shrink-0 overflow-hidden p-4">
+      <div
+        class="bg-primary/10 pointer-events-none absolute -top-16 -right-10 size-44 animate-pulse rounded-full blur-2xl"
+      ></div>
+      <div
+        class="bg-primary/5 pointer-events-none absolute -bottom-24 left-1/3 size-40 rounded-full blur-2xl"
+      ></div>
+      <span
+        class="icon-[lucide--sparkles] text-primary/5 pointer-events-none absolute -right-2 -bottom-8 size-32"
+      ></span>
+      <div class="relative flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div
+            class="bg-primary flex-center size-10 shrink-0 rounded-lg text-white shadow-sm"
+          >
+            <span class="icon-[lucide--bot] size-5"></span>
+          </div>
+          <div>
+            <div class="text-[16px] font-medium">选择一个智能体开始对话</div>
+            <div class="text-muted-foreground mt-1 text-xs">
+              每个智能体绑定不同的知识库与能力；选择后可查看开场白与推荐问题。
+            </div>
+          </div>
+        </div>
+        <Button v-if="preselect" size="small" @click="pick(preselect)">
+          <template #icon>
+            <span class="icon-[lucide--zap] size-3.5"></span>
+          </template>
+          使用默认智能体直接开始
+        </Button>
       </div>
-      <Button v-if="preselect" size="small" @click="pick(preselect)">
-        使用默认智能体直接开始
-      </Button>
     </div>
 
     <Empty
@@ -63,53 +85,61 @@ function pick(agent: AiAgentOption, question?: string) {
     />
 
     <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <div
-        v-for="agent in items"
-        :key="String(agent.agentId)"
-        class="bg-card border-border hover:border-primary flex flex-col gap-2 rounded-lg border p-4 transition-colors"
-      >
-        <div class="flex items-start justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-2">
-            <IconifyIcon
-              class="text-primary size-4 shrink-0"
-              :icon="agent.icon || DEFAULT_AGENT_ICON"
-            />
-            <span class="truncate text-base font-medium">
-              {{ agent.name }}
-            </span>
+      <div v-for="agent in items" :key="String(agent.agentId)" class="enter-y">
+        <div
+          class="group card-box hover:shadow-float hover:border-primary/40 relative flex h-full flex-col gap-2 overflow-hidden p-4 transition-all duration-300 hover:-translate-y-1"
+        >
+          <div
+            class="bg-primary pointer-events-none absolute -top-10 -right-10 size-24 rounded-full opacity-[0.06] transition-transform duration-500 group-hover:scale-150"
+          ></div>
+
+          <div class="relative flex items-start justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span
+                class="bg-primary/10 text-primary flex-center size-9 shrink-0 rounded-lg transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6"
+              >
+                <IconifyIcon
+                  class="size-4"
+                  :icon="agent.icon || DEFAULT_AGENT_ICON"
+                />
+              </span>
+              <span class="truncate text-base font-medium">
+                {{ agent.name }}
+              </span>
+            </div>
+            <Tag v-if="agent.isBuiltIn" color="blue">内置</Tag>
           </div>
-          <Tag v-if="agent.isBuiltIn" color="blue">内置</Tag>
-        </div>
 
-        <p class="text-muted-foreground line-clamp-2 min-h-[2.5rem] text-sm">
-          {{ agent.description || agent.basic?.openScript || '暂无说明' }}
-        </p>
+          <p class="text-muted-foreground line-clamp-2 min-h-[2.5rem] text-sm">
+            {{ agent.description || agent.basic?.openScript || '暂无说明' }}
+          </p>
 
-        <div v-if="questions(agent).length" class="flex flex-wrap gap-1.5">
-          <Button
-            v-for="question in questions(agent)"
-            :key="question"
-            size="small"
-            type="text"
-            class="!h-auto !px-2 !py-1 text-left text-xs"
-            @click="pick(agent, question)"
-          >
-            {{ question }}
-          </Button>
-        </div>
+          <div v-if="questions(agent).length" class="flex flex-wrap gap-1.5">
+            <Button
+              v-for="question in questions(agent)"
+              :key="question"
+              size="small"
+              type="text"
+              class="!h-auto !px-2 !py-1 text-left text-xs"
+              @click="pick(agent, question)"
+            >
+              {{ question }}
+            </Button>
+          </div>
 
-        <div class="mt-auto flex justify-end">
-          <Button
-            :type="
-              String(agent.agentId) === String(props.selectedAgentId)
-                ? 'primary'
-                : 'default'
-            "
-            size="small"
-            @click="pick(agent)"
-          >
-            开始对话
-          </Button>
+          <div class="relative mt-auto flex justify-end">
+            <Button
+              :type="
+                String(agent.agentId) === String(props.selectedAgentId)
+                  ? 'primary'
+                  : 'default'
+              "
+              size="small"
+              @click="pick(agent)"
+            >
+              开始对话
+            </Button>
+          </div>
         </div>
       </div>
     </div>

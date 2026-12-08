@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { Modal } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentsPanel from '../components/documents-panel.vue';
@@ -10,7 +11,6 @@ const state = vi.hoisted(() => ({
   rows: [] as any[],
   picker: null as any,
   reload: vi.fn(),
-  confirms: [] as { emit: (event: string) => void; title: string }[],
 }));
 
 const api = vi.hoisted(() => ({
@@ -56,6 +56,7 @@ vi.mock('@antdv-next/icons', () => {
     DeleteOutlined: icon,
     DownloadOutlined: icon,
     EyeOutlined: icon,
+    MoreOutlined: icon,
     PlusOutlined: icon,
     RedoOutlined: icon,
     SyncOutlined: icon,
@@ -168,13 +169,25 @@ vi.mock('antdv-next', async () => {
     },
     message: { error: vi.fn(), success: vi.fn() },
     Modal: { name: 'Modal', confirm: vi.fn(), setup: () => () => null },
-    Popconfirm: {
-      name: 'Popconfirm',
-      props: ['title'],
-      emits: ['confirm'],
-      setup(props: any, { emit, slots }: any) {
-        state.confirms.push({ emit, title: props.title });
-        return () => h('span', slots.default?.());
+    /** 下拉菜单项直接平铺渲染，便于按文案断言与点击（真实组件需先点「更多」） */
+    Dropdown: {
+      name: 'Dropdown',
+      props: ['menu', 'trigger'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h('span', { class: 'dropdown' }, [
+            slots.default?.(),
+            ...((props.menu?.items ?? []) as any[]).map((item: any) =>
+              h(
+                'button',
+                {
+                  class: 'dropdown-item',
+                  onClick: () => props.menu?.onClick?.({ key: item.key }),
+                },
+                item.label,
+              ),
+            ),
+          ]);
       },
     },
     Space: passthrough('Space'),
@@ -272,7 +285,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.rows = [];
   state.picker = null;
-  state.confirms = [];
   state.allowed = new Set([
     'ai:knowledge:document:reprocess',
     'ai:knowledge:document:upload',
@@ -396,20 +408,20 @@ describe('知识库文档面板入口与来源', () => {
       '来源文档编号：9007199254740993',
     );
 
-    const downloadButtons = wrapper
+    const downloadItems = wrapper
       .findAll('[data-col="action"]')
       .map((cell) =>
         cell
-          .findAll('button.btn')
-          .some((button) => button.text().trim() === '下载'),
+          .findAll('.dropdown-item')
+          .some((item) => item.text().trim() === 'pages.common.download'),
       );
-    expect(downloadButtons[0]).toBe(true);
+    expect(downloadItems[0]).toBe(true);
     // 导入文档：能力位为 true 才出现下载入口
-    expect(downloadButtons[1]).toBe(true);
+    expect(downloadItems[1]).toBe(true);
     // 能力位为 false 的导入文档不出现下载入口
-    expect(downloadButtons[2]).toBe(false);
+    expect(downloadItems[2]).toBe(false);
     // 能力位缺省同样不出现（fail-closed）
-    expect(downloadButtons[3]).toBe(false);
+    expect(downloadItems[3]).toBe(false);
   });
 
   it('OCR 文档展示识别页数徽标与不可读页提示，无 OCR 不显示', async () => {
@@ -438,16 +450,28 @@ describe('知识库文档面板入口与来源', () => {
     expect(fileCells[1]?.text()).not.toContain('未读出');
   });
 
-  it('增强识别重跑按 enhancedOcr=true 提交', async () => {
+  it('增强识别重跑收进「更多」下拉，二次确认后按 enhancedOcr=true 提交', async () => {
     state.rows = [documentRow()];
     api.aiKnowledgeReprocess.mockResolvedValue(undefined);
     const wrapper = await mountPanel();
 
-    const enhanced = state.confirms.find((confirm) =>
-      confirm.title.includes('300 DPI'),
-    );
+    const enhanced = wrapper
+      .find('[data-col="action"]')
+      .findAll('.dropdown-item')
+      .find(
+        (item) =>
+          item.text().trim() ===
+          'pages.system.aiKnowledge.enhancedReprocessAction',
+      );
     expect(enhanced).toBeDefined();
-    enhanced?.emit('confirm');
+    await enhanced?.trigger('click');
+
+    // 收进下拉不等于省掉确认：仍以 Modal 二次确认，确认后才提交
+    const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
+    expect(confirm?.title).toBe(
+      'pages.system.aiKnowledge.enhancedReprocessConfirm',
+    );
+    await confirm.onOk();
     await flushPromises();
 
     expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', true);

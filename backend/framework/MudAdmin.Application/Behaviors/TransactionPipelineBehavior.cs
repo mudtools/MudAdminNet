@@ -36,7 +36,18 @@ public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
         }
         catch
         {
-            await unitOfWork.RollbackAsync(cancellationToken);
+            try
+            {
+                await unitOfWork.RollbackAsync(cancellationToken);
+            }
+            catch (Exception rollbackException)
+            {
+                // 回滚失败（典型场景：连接已 Broken）不得覆盖触发回滚的原始业务异常。
+                if (logger is not null)
+                {
+                    Log.RollbackFailed(logger, rollbackException, typeof(TRequest).FullName ?? "未知命令");
+                }
+            }
             if (message is ICompensatingCommand compensatingCommand)
             {
                 try
@@ -57,6 +68,9 @@ public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
 
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "事务命令 {CommandType} 回滚失败（已忽略，保留原始异常）")]
+        public static partial void RollbackFailed(ILogger logger, Exception exception, string commandType);
+
         [LoggerMessage(Level = LogLevel.Error, Message = "事务命令 {CommandType} 失败后的副作用补偿也失败")]
         public static partial void CompensationFailed(ILogger logger, Exception exception, string commandType);
     }

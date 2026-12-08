@@ -186,6 +186,14 @@ public sealed partial class AiKnowledgeIndexer(
         }
         catch (Exception ex)
         {
+            // 连接断开、命令超时、死锁等基础设施瞬态故障不是文档本身的问题：
+            // 若直接写成失败，会把一次连接抖动升级为“永久失败”，需要人工重跑。
+            // 保留 Processing，让租约到期后由下一轮自动重试；耗尽 MaxIndexAttempts 后再由 Claim 兜底置失败。
+            if (IsTransientInfrastructureFailure(ex))
+            {
+                Log.IndexTransientFailure(logger, lease.DocumentId, lease.Generation, ex);
+                return false;
+            }
             // 领域/业务异常自带可读中文文案（如分块数值非法、文档无可索引文本），
             // 直接透出到文档 LastError，运维在列表里就能定位；其余一律收敛为通用文案，避免泄露内部细节。
             var message = ex is ServiceException or DomainException
@@ -376,6 +384,50 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
+    /// <summary>
+    /// 识别数据库/网络类瞬态基础设施故障（连接断开、命令超时、死锁）。
+    /// 模块不允许引用具体数据库驱动，只能沿异常链按类型名与消息关键字判断；
+    /// 这类故障重试即可恢复，不应把文档写成永久失败。
+    /// </summary>
+    private static bool IsTransientInfrastructureFailure(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException)
+            {
+                return true;
+            }
+            var message = current.Message;
+            if (message.Contains("Connection must be Open", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("current state is Broken", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("Lost connection", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("Connection reset", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("connection is not open", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("Deadlock", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("lock wait timeout", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("Command Timeout", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("Timeout expired", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            // 驱动异常仅在消息确实指向连接/超时/断连时按瞬态处理，避免把约束冲突等确定性错误当可重试。
+            var typeName = current.GetType().FullName;
+            if (typeName is not null
+                && (typeName.StartsWith("MySqlConnector.", StringComparison.Ordinal)
+                    || typeName.StartsWith("MySql.Data.", StringComparison.Ordinal)
+                    || typeName.StartsWith("Npgsql.", StringComparison.Ordinal)
+                    || typeName.StartsWith("Microsoft.Data.SqlClient.", StringComparison.Ordinal))
+                && (message.Contains("connection", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("broken", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("reset", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static string? CombineNotes(string? first, string? second)
     {
         if (string.IsNullOrWhiteSpace(first))
@@ -484,6 +536,11 @@ public sealed partial class AiKnowledgeIndexer(
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "知识文档索引失败：documentId={DocumentId} generation={Generation}")]
         public static partial void IndexFailed(ILogger logger, long documentId, int generation, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识文档索引遇到瞬态基础设施故障，保留租约等待自动重试：documentId={DocumentId} generation={Generation}")]
+        public static partial void IndexTransientFailure(ILogger logger, long documentId, int generation,
+            Exception exception);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Embedding 缓存 {ModelKey} 读取失败，已按未命中处理")]
         public static partial void EmbeddingCacheReadFailed(ILogger logger, string? modelKey, Exception exception);

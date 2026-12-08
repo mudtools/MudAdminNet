@@ -178,14 +178,16 @@ describe('ChatHeader 信息分层', () => {
     expect(wrapper.find('.chat-header__model').exists()).toBe(true);
   });
 
-  it('智能体与模型下拉均带前缀图标', () => {
+  it('智能体下拉图标随选项渲染，不再叠加前缀图标；模型下拉保留前缀图标', () => {
     const wrapper = mountHeader({
       agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
       selectedAgentId: 7,
     });
-    const agentPrefix = wrapper.find('.chat-header__agent .ant-select-prefix');
-    expect(agentPrefix.exists()).toBe(true);
-    expect(agentPrefix.find('svg').exists()).toBe(true);
+    // 图标已由选项 label 提供，再加前缀会出现两个图标
+    expect(
+      wrapper.find('.chat-header__agent .ant-select-prefix').exists(),
+    ).toBe(false);
+    expect(wrapper.find('.chat-header__agent svg').exists()).toBe(true);
     const modelPrefix = wrapper.find('.chat-header__model .ant-select-prefix');
     expect(modelPrefix.exists()).toBe(true);
     expect(modelPrefix.find('svg').exists()).toBe(true);

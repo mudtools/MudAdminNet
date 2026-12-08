@@ -485,15 +485,31 @@ public sealed partial class AiKnowledgeRepository
         }).ExecuteAffrowsAsync(ct);
     }
 
+    /// <summary>
+    /// 分段分批写入：长文档在 BuiltIn 向量模式下每行携带向量 BLOB，一次性 INSERT 可达数十 MB，
+    /// 极易触发 MySQL max_allowed_packet 或命令超时并导致连接 Broken；按批提交可把单条 SQL 控制在安全范围内。
+    /// </summary>
     private async Task InsertChunksAsync(IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, CancellationToken ct)
     {
+        const int insertBatchSize = 200;
         foreach (var chunk in chunks)
         {
             chunk.IndexGeneration = target.Generation;
             chunk.VectorTargetId = target.TargetId;
         }
-        if (chunks.Count > 0 && await fsql.Insert(chunks.ToList()).ExecuteAffrowsAsync(ct) != chunks.Count)
+        if (chunks.Count == 0)
+        {
+            return;
+        }
+        var list = chunks.ToList();
+        var inserted = 0;
+        for (var offset = 0; offset < list.Count; offset += insertBatchSize)
+        {
+            var take = Math.Min(insertBatchSize, list.Count - offset);
+            inserted += await fsql.Insert(list.GetRange(offset, take)).ExecuteAffrowsAsync(ct);
+        }
+        if (inserted != chunks.Count)
         {
             throw new ServiceException("知识分段写入数量不一致");
         }

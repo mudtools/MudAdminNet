@@ -129,6 +129,20 @@ public sealed class AiKnowledgeIndexerTests
     }
 
     [Fact]
+    public async Task 连接断开类瞬态故障应保留租约而不标记文档失败()
+    {
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromException<bool>(
+                new InvalidOperationException("Connection must be Open; current state is Broken")));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 文档被字符上限截断应标记失败并提示上限()
     {
         _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",

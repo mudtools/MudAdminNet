@@ -48,6 +48,23 @@ public class TransactionPipelineBehaviorTests
     }
 
     [Fact]
+    public async Task 回滚失败不应覆盖原始业务异常()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork.RollbackAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException(
+                "Connection must be Open; current state is Broken")));
+        var behavior = new TransactionPipelineBehavior<SampleCommand, int>(unitOfWork);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await behavior.Handle(new SampleCommand(1),
+                (_, _) => throw new InvalidOperationException("boom"), CancellationToken.None));
+
+        Assert.Equal("boom", ex.Message);
+        await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 查询与非事务命令不应开启事务()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
