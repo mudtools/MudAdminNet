@@ -8,6 +8,7 @@
   "noPermission": "You do not have permission to view document access logs",
   "total": "{total} total",
   "accessTime": "Access Time",
+  "listTitle": "Access Log Details",
   "document": "Document",
   "operator": "Operator",
   "ip": "IP",
