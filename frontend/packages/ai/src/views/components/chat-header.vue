@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { AiAgentOption, AiChatId, AiRuntimeInfo } from '@mud/contracts/ai';
 
-import { computed } from 'vue';
+import { computed, h } from 'vue';
 
 import {
+  ApiOutlined,
   ClearOutlined,
   HistoryOutlined,
   InfoCircleOutlined,
@@ -13,6 +14,7 @@ import {
   UndoOutlined,
   WarningOutlined,
 } from '@antdv-next/icons';
+import { IconifyIcon } from '@mud/ui/icons';
 import { Button, Popover, Select, Tag } from 'antdv-next';
 
 /**
@@ -64,6 +66,9 @@ const emit = defineEmits<{
   switchModel: [key: string];
 }>();
 
+/** 未配置图标时的统一兜底（管理端卡片、首屏卡片墙、头部下拉共用同一口径） */
+const DEFAULT_AGENT_ICON = 'lucide:bot';
+
 const modelLabel = computed(() => {
   const key = props.activeModelKey;
   if (!key) {
@@ -81,10 +86,24 @@ const selectedModel = computed(() =>
 
 const agentSelectOptions = computed(() =>
   props.agentOptions.map((item) => ({
-    label: item.isBuiltIn ? `${item.name}（内置）` : item.name,
+    label: h('span', { class: 'inline-flex items-center gap-1.5' }, [
+      h(IconifyIcon, {
+        class: 'text-muted-foreground size-4 shrink-0',
+        icon: item.icon || DEFAULT_AGENT_ICON,
+      }),
+      item.isBuiltIn ? `${item.name}（内置）` : item.name,
+    ]),
     value: item.agentId,
   })),
 );
+
+/** 头部前缀跟随当前选中智能体的图标（未选/未配置时用统一机器人图标） */
+const selectedAgentIcon = computed(() => {
+  const agent = props.agentOptions.find(
+    (item) => String(item.agentId) === String(props.selectedAgentId),
+  );
+  return agent?.icon || DEFAULT_AGENT_ICON;
+});
 
 /** 头部标题以智能体为主（PRD DES-02）：库内问答 > 当前智能体 > 默认编排兜底 */
 const pageTitle = computed(() => {
@@ -151,7 +170,14 @@ const clearDisabled = computed(
         @change="
           (value) => emit('switchAgent', (value ?? null) as AiChatId | null)
         "
-      />
+      >
+        <template #prefix>
+          <IconifyIcon
+            class="text-muted-foreground size-4"
+            :icon="selectedAgentIcon"
+          />
+        </template>
+      </Select>
       <Select
         :disabled="streaming || modelOptions.length === 0 || modelLocked"
         :options="modelOptions"
@@ -159,7 +185,11 @@ const clearDisabled = computed(
         :aria-label="modelLocked ? '智能体已锁定模型' : '切换模型'"
         class="chat-header__model w-56"
         @change="(value) => emit('switchModel', value as string)"
-      />
+      >
+        <template #prefix>
+          <ApiOutlined class="text-muted-foreground" />
+        </template>
+      </Select>
       <Button
         v-if="modelOverridden && !modelLocked"
         size="small"

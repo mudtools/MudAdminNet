@@ -178,6 +178,19 @@ describe('ChatHeader 信息分层', () => {
     expect(wrapper.find('.chat-header__model').exists()).toBe(true);
   });
 
+  it('智能体与模型下拉均带前缀图标', () => {
+    const wrapper = mountHeader({
+      agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
+      selectedAgentId: 7,
+    });
+    const agentPrefix = wrapper.find('.chat-header__agent .ant-select-prefix');
+    expect(agentPrefix.exists()).toBe(true);
+    expect(agentPrefix.find('svg').exists()).toBe(true);
+    const modelPrefix = wrapper.find('.chat-header__model .ant-select-prefix');
+    expect(modelPrefix.exists()).toBe(true);
+    expect(modelPrefix.find('svg').exists()).toBe(true);
+  });
+
   it('标题以智能体为主，无智能体时展示默认编排兜底（PRD DES-02）', () => {
     const withAgent = mountHeader({
       agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],

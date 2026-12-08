@@ -631,7 +631,8 @@ public static class AiAssetInstallSeeds
             "系统助手",
             "系统内置的通用问答助手",
             true,
-            "admin,biz,app"),
+            "admin,biz,app",
+            "lucide:bot"),
         new AiAgentVersionSeed(
             1761400000000020120L,
             1761400000000020110L,

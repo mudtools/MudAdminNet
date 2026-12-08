@@ -212,7 +212,9 @@ public sealed record AiAgentOption(
     string ModelKey,
     AiAgentBasicConfig Basic,
     bool IsBuiltIn = false,
-    bool AllowModelOverride = true);
+    bool AllowModelOverride = true,
+    /// <summary>图标（Iconify 名称，如 lucide:bot）；留空时前端回退统一机器人图标</summary>
+    string? Icon = null);
 
 /// <summary>
 /// AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：

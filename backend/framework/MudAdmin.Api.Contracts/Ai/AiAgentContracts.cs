@@ -131,7 +131,8 @@ public sealed record AiPublishedAgent(
     AiAgentSnapshot Config,
     IReadOnlyList<long> KnowledgeIds,
     IReadOnlyList<string>? McpServerIds = null,
-    IReadOnlySet<string>? VisibleDomains = null)
+    IReadOnlySet<string>? VisibleDomains = null,
+    string? Icon = null)
 {
     /// <summary>
     /// 运行时工具裁剪口径：工具名取快照，MCP 服务 ID 由关系表回填。
@@ -210,7 +211,7 @@ public static class AiAgentConfigJson
 public sealed record AiPromptSeed(long Id, string PromptKey, string Name, string Content, string? Remark = null);
 
 public sealed record AiAgentSeed(long Id, string AgentKey, string Name, string? Description, bool IsBuiltIn,
-    string? VisibleDomains = null);
+    string? VisibleDomains = null, string? Icon = null);
 
 public sealed record AiAgentVersionSeed(long Id, long AgentId, int VersionNo, AiAgentSnapshot Config);
 

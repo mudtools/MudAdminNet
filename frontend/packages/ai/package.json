@@ -23,6 +23,7 @@
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",
     "@mud/markdown": "workspace:*",
+    "@mud/ui": "workspace:*",
     "antdv-next": "catalog:",
     "prismjs": "catalog:",
     "vue": "catalog:"

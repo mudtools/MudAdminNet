@@ -71,6 +71,8 @@ export interface AiAgentOption {
   isBuiltIn?: boolean;
   /** 发布快照治理配置：锁定时对话页禁用模型切换（快照缺失视为允许）。 */
   allowModelOverride?: boolean;
+  /** 资产级图标（Iconify 名称，如 lucide:bot）；留空时前端回退统一机器人图标 */
+  icon?: null | string;
 }
 
 /** 附件类型（与后端 AiAttachmentKind 对齐） */

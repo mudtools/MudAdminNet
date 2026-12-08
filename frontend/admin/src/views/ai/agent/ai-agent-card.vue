@@ -35,7 +35,7 @@ const updateText = computed(
 <template>
   <EntityCard
     :description="record.description ?? ''"
-    icon="lucide:bot"
+    :icon="record.icon || 'lucide:bot'"
     :subtitle="record.agentKey"
     :title="record.name"
     :tone="statusEnabled ? 'emerald' : 'zinc'"

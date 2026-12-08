@@ -89,6 +89,8 @@ export interface AiAgent {
   agentKey: string;
   createTime?: string;
   description?: null | string;
+  /** 资产级图标（Iconify 名称）；null/缺省表示未设置，展示端回退统一机器人图标 */
+  icon?: null | string;
   draftVersionId?: ID | null;
   id: ID;
   isBuiltIn: boolean;
@@ -122,6 +124,7 @@ export interface AiAgentVersion {
 export interface AiAgentPayload {
   agentKey?: string;
   description?: null | string;
+  icon?: null | string;
   id?: ID;
   name?: string;
   status?: string;
@@ -138,6 +141,7 @@ export interface AiAgentDraftPayload {
   config?: AiAgentDraftConfig;
   description?: null | string;
   draftVersion?: null | number;
+  icon?: null | string;
   knowledgeIds?: ID[] | null;
   name?: string;
   status?: string;

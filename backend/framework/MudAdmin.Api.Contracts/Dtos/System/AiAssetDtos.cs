@@ -106,6 +106,8 @@ public sealed class SysAiAgentVo
     public string AgentKey { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    /// <summary>图标（Iconify 名称，如 lucide:bot）；资产级展示属性，留空表示未设置</summary>
+    public string? Icon { get; set; }
     public string Status { get; set; } = string.Empty;
     /// <summary>适用端（逗号分隔：admin/biz/app）</summary>
     public string VisibleDomains { get; set; } = string.Empty;
@@ -125,6 +127,8 @@ public sealed class SysAiAgentBo
     public string? AgentKey { get; set; }
     public string? Name { get; set; }
     public string? Description { get; set; }
+    /// <summary>图标（Iconify 名称；空值 = 保持原值，空串 = 清除）</summary>
+    public string? Icon { get; set; }
     public string? Status { get; set; }
     /// <summary>适用端（逗号分隔：admin/biz/app；空值 = 保持原值/admin）</summary>
     public string? VisibleDomains { get; set; }
@@ -146,6 +150,8 @@ public sealed class SysAiAgentDraftBo
     public string? AgentKey { get; set; }
     public string? Name { get; set; }
     public string? Description { get; set; }
+    /// <summary>图标（Iconify 名称；空值 = 保持原值，空串 = 清除）</summary>
+    public string? Icon { get; set; }
     public string? Status { get; set; }
     /// <summary>适用端（逗号分隔：admin/biz/app；空值 = 保持原值/admin）</summary>
     public string? VisibleDomains { get; set; }

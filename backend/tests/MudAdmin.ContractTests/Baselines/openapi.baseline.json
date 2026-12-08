@@ -6289,7 +6289,8 @@
       "modelKey": "string",
       "basic": "$ref:AiAgentBasicConfig",
       "isBuiltIn": "boolean",
-      "allowModelOverride": "boolean"
+      "allowModelOverride": "boolean",
+      "icon": "string?"
     },
     "AiAgentOrchestrationConfig": {
       "maxMessages": "union(integer|string)",
@@ -9903,6 +9904,7 @@
       "agentKey": "string?",
       "name": "string?",
       "description": "string?",
+      "icon": "string?",
       "status": "string?",
       "visibleDomains": "string?",
       "version": "union(integer|string)?"
@@ -9922,6 +9924,7 @@
       "agentKey": "string?",
       "name": "string?",
       "description": "string?",
+      "icon": "string?",
       "status": "string?",
       "visibleDomains": "string?",
       "version": "union(integer|string)?",
@@ -9972,6 +9975,7 @@
       "agentKey": "string",
       "name": "string",
       "description": "string?",
+      "icon": "string?",
       "status": "string",
       "visibleDomains": "string",
       "isBuiltIn": "boolean",

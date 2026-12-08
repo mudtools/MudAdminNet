@@ -50,7 +50,7 @@ public sealed class AddSysAiAgentCommandHandler(ISysAiAgentRepository repository
     {
         var body = command.Body;
         var entity = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status,
-            visibleDomains: body.VisibleDomains);
+            visibleDomains: body.VisibleDomains, icon: body.Icon);
         if (await repository.ExistsByKeyAsync(entity.AgentKey, null, cancellationToken))
         {
             throw new ServiceException($"智能体标识'{entity.AgentKey}'已存在");
@@ -76,6 +76,7 @@ public sealed class UpdateSysAiAgentCommandHandler(ISysAiAgentRepository reposit
         entity.UpdateDetails(body.Name ?? entity.Name, body.Description ?? entity.Description,
             body.Status ?? entity.Status);
         entity.UpdateVisibleDomains(body.VisibleDomains);
+        entity.UpdateIcon(body.Icon);
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -136,7 +137,7 @@ public sealed class SysAiAgentDraftCommandHandler(
         await EnsureKnowledgeBindingAsync(config.Knowledge?.Ids ?? [], cancellationToken);
         var (json, hash) = AiAgentConfigCodec.SerializeDraft(config);
         var agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status,
-            visibleDomains: body.VisibleDomains);
+            visibleDomains: body.VisibleDomains, icon: body.Icon);
         if (await repository.ExistsByKeyAsync(agent.AgentKey, null, cancellationToken))
         {
             throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
@@ -167,6 +168,7 @@ public sealed class SysAiAgentDraftCommandHandler(
         agent.UpdateDetails(body.Name ?? agent.Name, body.Description ?? agent.Description,
             body.Status ?? agent.Status);
         agent.UpdateVisibleDomains(body.VisibleDomains);
+        agent.UpdateIcon(body.Icon);
         if (!await repository.UpdateAsync(agent, cancellationToken))
         {
             throw new ConcurrencyConflictException();
