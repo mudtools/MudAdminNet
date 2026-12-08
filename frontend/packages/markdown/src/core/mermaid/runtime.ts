@@ -95,44 +95,68 @@ function mixHex(from: string, to: string, ratio: number): string {
 }
 
 /**
+ * 视觉基线参照柔和的“粉彩关系图”风格：淡紫节点、淡蓝 subgraph、深灰细连线、
+ * 近无底的边标签——低饱和、线条清晰，深/浅两种模式各自成套。
+ */
+const MERMAID_PALETTE = {
+  dark: {
+    clusterBkg: '#161b26',
+    clusterBorder: '#33405c',
+    edgeLabelBackground: '#1c2330',
+    line: '#98a1b3',
+    nodeBorder: '#7d6fb0',
+    nodeFill: '#2a2338',
+    noteBkgColor: '#1c2330',
+    surface: '#1a2130',
+  },
+  light: {
+    clusterBkg: '#f2f7fc',
+    clusterBorder: '#c6d5e6',
+    edgeLabelBackground: '#f7f8fa',
+    line: '#454a54',
+    nodeBorder: '#8f7cc9',
+    nodeFill: '#e9e3f7',
+    noteBkgColor: '#f7f8fa',
+    surface: '#f5f8fb',
+  },
+} as const;
+
+/**
  * 由解析出的少数令牌派生 Mermaid 全套主题变量。
  *
  * 只给 primary/mainBkg 裸色时，mermaid 会留下纯黑 subgraph、透明边标签底等问题；
- * 这里把节点做成品牌色的淡色填充 + 同色系描边，subgraph/边标签/便签用中性表面色，
- * 深浅两套比例分开取，保证两种模式都协调可读。
+ * 这里用低饱和调色板补齐全套变量，品牌主色只混入节点与 subgraph 描边，
+ * 保证跟随系统主题色而不破坏整体气质。
  */
 function buildThemeVariables(theme: MermaidTheme): Record<string, string> {
   const dark = theme.mode === 'dark';
-  const background = theme.background;
-  const text = theme.textColor;
+  const palette = dark ? MERMAID_PALETTE.dark : MERMAID_PALETTE.light;
   const primary = theme.primaryColor;
-  const nodeFill = mixHex(background, primary, dark ? 0.32 : 0.14);
-  const nodeBorder = mixHex(background, primary, dark ? 0.55 : 0.65);
-  const surface = mixHex(background, text, dark ? 0.08 : 0.045);
-  const surfaceBorder = mixHex(background, text, dark ? 0.26 : 0.18);
+  const accentNodeBorder = mixHex(palette.nodeBorder, primary, 0.35);
+  const accentClusterBorder = mixHex(palette.clusterBorder, primary, 0.15);
   return {
-    arrowheadColor: theme.lineColor,
-    background,
-    clusterBkg: surface,
-    clusterBorder: surfaceBorder,
-    edgeLabelBackground: mixHex(background, text, dark ? 0.06 : 0.035),
+    arrowheadColor: palette.line,
+    background: theme.background,
+    clusterBkg: palette.clusterBkg,
+    clusterBorder: accentClusterBorder,
+    edgeLabelBackground: palette.edgeLabelBackground,
     fontFamily: theme.fontFamily,
-    labelTextColor: text,
-    lineColor: theme.lineColor,
-    mainBkg: nodeFill,
-    nodeBkg: nodeFill,
-    nodeBorder,
-    nodeTextColor: text,
-    noteBkgColor: surface,
-    noteBorderColor: theme.lineColor,
-    noteTextColor: text,
-    primaryBorderColor: nodeBorder,
+    labelTextColor: theme.textColor,
+    lineColor: palette.line,
+    mainBkg: palette.nodeFill,
+    nodeBkg: palette.nodeFill,
+    nodeBorder: accentNodeBorder,
+    nodeTextColor: theme.textColor,
+    noteBkgColor: palette.noteBkgColor,
+    noteBorderColor: palette.line,
+    noteTextColor: theme.textColor,
+    primaryBorderColor: accentNodeBorder,
     primaryColor: primary,
-    primaryTextColor: text,
-    secondaryColor: surface,
-    tertiaryColor: background,
-    textColor: text,
-    titleColor: text,
+    primaryTextColor: theme.textColor,
+    secondaryColor: palette.surface,
+    tertiaryColor: theme.background,
+    textColor: theme.textColor,
+    titleColor: theme.textColor,
   };
 }
 
