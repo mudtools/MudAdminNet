@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// PDF 文字层乱码检测（算法照抄 RagFlow 0.27.x <c>deepdoc/parser/pdf_parser.py</c>，纯算法无模型依赖）。
+/// PDF 文字层乱码检测（纯算法无模型依赖）。
 /// <para>
 /// 两类乱码：
 /// ① 单字符不可映射（PUA / U+FFFD / 控制符 / Unicode Cn/Cs）或 pdfminer 的 <c>(cid:N)</c> 占位；
@@ -136,11 +136,49 @@ public static class PdfGarbledTextDetector
     }
 
     /// <summary>
-    /// OCR 是否能表达该文字。RagFlow 用 <c>ocr.res</c> 字母表覆盖率（≥0.8）保护非中文文字；
-    /// 本项目 PaddleOCR 的字母表未作为运行时资产暴露，按 RagFlow 的"字母表未知"分支返回 true，
-    /// 保持既有重识别行为。
+    /// OCR 是否能表达该文字（字母表覆盖率语义）。
+    /// <para>
+    /// 本地引擎是 SimdPaddleOCR 的中文模型，字母表只覆盖 ASCII、中日韩统一表意文字、假名与中英文标点；
+    /// 西里尔/希腊/谚文/带变音符拉丁等字符它识别不出来。覆盖率 &lt; <paramref name="minCoverage"/> 时返回 false，
+    /// 由调用方保留原文字层，避免"清了文字层又 OCR 不出来"把整页丢成不可读。
+    /// </para>
     /// </summary>
-    public static bool CanOcrRepresent(string? text, double minCoverage = 0.8) => true;
+    public static bool CanOcrRepresent(string? text, double minCoverage = 0.8)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+        var total = 0;
+        var representable = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune))
+            {
+                continue;
+            }
+            total++;
+            if (IsOcrRepresentable(rune))
+            {
+                representable++;
+            }
+        }
+        return total == 0 || (double)representable / total >= minCoverage;
+    }
+
+    /// <summary>单个码位是否落在本地 OCR 模型的字母表内。</summary>
+    private static bool IsOcrRepresentable(Rune rune)
+    {
+        var value = rune.Value;
+        return value is >= 0x20 and <= 0x7E          // ASCII 可打印
+            or >= 0x3000 and <= 0x303F                // CJK 符号与标点
+            or >= 0x3040 and <= 0x30FF                // 平假名 / 片假名
+            or >= 0x3400 and <= 0x4DBF                // CJK 扩展 A
+            or >= 0x4E00 and <= 0x9FFF                // CJK 统一表意文字
+            or >= 0xF900 and <= 0xFAFF                // CJK 兼容表意文字
+            or >= 0xFF00 and <= 0xFFEF                // 全角形式
+            or >= 0x20000 and <= 0x2FA1F;             // CJK 扩展 B~F
+    }
 }
 
 /// <summary>PDF 单个字符及其字体名（供字体编码型乱码判定）。</summary>

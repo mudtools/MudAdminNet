@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Dtos;
 
@@ -181,6 +182,19 @@ public sealed class AiKnowledgeBatchBo
     public IReadOnlyList<long> DocumentIds { get; set; } = [];
 }
 
+/// <summary>单文档重跑：<c>enhancedOcr</c> 为 true 时升级为增强识别（更高 DPI/更多页数/更长时长）。</summary>
+public sealed class AiKnowledgeReprocessBo
+{
+    public bool EnhancedOcr { get; set; }
+}
+
+/// <summary>批量重跑：文档集 + 是否增强识别。</summary>
+public sealed class AiKnowledgeBatchReprocessBo
+{
+    public IReadOnlyList<long> DocumentIds { get; set; } = [];
+    public bool EnhancedOcr { get; set; }
+}
+
 /// <summary>批量操作结果：部分成功语义，失败明细逐条返回（不静默吞错）。</summary>
 public sealed record AiKnowledgeBatchResultVo(int Succeeded, IReadOnlyList<AiKnowledgeBatchFailure> Failures);
 
@@ -301,6 +315,18 @@ public sealed class AiKnowledgeDocumentVo
 
     /// <summary>文档级元数据（JSON 对象）；<c>null</c> 表示未抽取。</summary>
     public string? MetaFieldsJson { get; set; }
+
+    /// <summary>本次成功索引是否由 OCR 产出文本。</summary>
+    public bool OcrApplied { get; set; }
+
+    /// <summary>由 OCR 产出文本的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
+    public string? OcrPages { get; set; }
+
+    /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
+    public string? UnreadablePages { get; set; }
+
+    /// <summary>OCR 模式：Standard / Thorough（增强识别重跑）。</summary>
+    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Standard;
 
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }

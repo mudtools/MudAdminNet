@@ -180,6 +180,25 @@ public sealed class AiVectorProviderTests
         Assert.True(fused[1].Score > fused[2].Score);
     }
 
+    [Fact]
+    public void 融合代表匹配应取名次更好的通道而非原始分数更高的通道()
+    {
+        // 同一块在两路都命中：关键词路名次更好（1），向量路原始分数更高（0.99）。
+        // RRF 只认名次，代表匹配必须保留关键词路，来源标记不能被向量路抹掉。
+        var keyword = new[] { new AiVectorMatch("keyword:20", 1, 1, 20, 0.4, "keyword_keyword") };
+        var vector = new[]
+        {
+            new AiVectorMatch("1:10", 1, 1, 10, 0.99),
+            new AiVectorMatch("1:20", 1, 1, 20, 0.98)
+        };
+
+        var fused = AiVectorRrf.Fuse([keyword, vector], 5);
+
+        var hit = Assert.Single(fused, match => match.ChunkId == 20);
+        Assert.Equal("keyword_keyword", hit.Source);
+        Assert.Equal("keyword:20", hit.Id);
+    }
+
     private static QdrantVectorStore CreateQdrant(RecordingHandler handler)
     {
         var factory = Substitute.For<IHttpClientFactory>();

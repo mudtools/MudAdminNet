@@ -13,8 +13,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application;
 /// 第 N 条失败就会把前 N-1 条一起回滚、后续条目落在无事务状态，与"部分成功"语义相悖。
 /// 不标记事务时每条 <c>Send</c> 各自 Begin/Commit，失败只影响该条。
 /// </remarks>
-public sealed record BatchReprocessAiKnowledgeDocumentsCommand(long KnowledgeId, IReadOnlyList<long> DocumentIds)
-    : ICommand<AiKnowledgeBatchResultVo>;
+public sealed record BatchReprocessAiKnowledgeDocumentsCommand(long KnowledgeId,
+    IReadOnlyList<long> DocumentIds, bool EnhancedOcr = false) : ICommand<AiKnowledgeBatchResultVo>;
 
 /// <summary>批量删除：逐条复用 <see cref="DeleteAiKnowledgeDocumentCommand"/>（含直传文档 OSS 清理）。</summary>
 public sealed record BatchRemoveAiKnowledgeDocumentsCommand(long KnowledgeId, IReadOnlyList<long> DocumentIds)
@@ -32,7 +32,8 @@ public sealed class BatchReprocessAiKnowledgeDocumentsCommandHandler(
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var ids = AiKnowledgeBatchGuards.Normalize(command.DocumentIds);
         return await AiKnowledgeBatchRunner.RunAsync(ids, async (documentId, ct) =>
-                await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(command.KnowledgeId, documentId), ct),
+                await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(command.KnowledgeId, documentId,
+                    command.EnhancedOcr), ct),
             cancellationToken);
     }
 }

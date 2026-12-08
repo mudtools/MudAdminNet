@@ -33,6 +33,8 @@ public sealed class AiKnowledgeIndexerTests
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
     private readonly AiKnowledgeRow _knowledge = CreateKnowledge();
+    private readonly AiKnowledgeDocument _document =
+        AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1);
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
         "text/plain", 150, 1, 1, Now.AddMinutes(5));
 
@@ -47,9 +49,8 @@ public sealed class AiKnowledgeIndexerTests
     {
         _idGenerator.NextId().Returns(900);
         _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
-        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1);
-        document.Id = DocumentId;
-        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(document);
+        _document.Id = DocumentId;
+        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
         _modelCatalog.FindAsync(ModelKey, Arg.Any<CancellationToken>()).Returns(
             new AiModelCatalogItem(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, 2));
         _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
@@ -348,6 +349,111 @@ public sealed class AiKnowledgeIndexerTests
         Assert.NotNull(completed);
         Assert.Contains("分块增强异常", completed.EnhanceNote);
         Assert.All(completed.Chunks, chunk => Assert.Null(chunk.Keywords));
+    }
+
+    [Fact]
+    public async Task 成功索引应把OCR诊断写进完成命令()
+    {
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok(new string('文', 150))
+                with { OcrPages = [2, 5], UnreadablePages = [3] });
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.NotNull(completed?.Diagnostics);
+        Assert.True(completed!.Diagnostics!.OcrApplied);
+        Assert.Equal("2,5", completed.Diagnostics.OcrPages);
+        Assert.Equal("3", completed.Diagnostics.UnreadablePages);
+    }
+
+    [Fact]
+    public async Task 增强识别模式应按更高OCR预算解析()
+    {
+        _document.Reprocess(Now, enhancedOcr: true);
+        DocumentExtractionLimits? captured = null;
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Arg<DocumentExtractionLimits>();
+                return Task.FromResult(DocumentTextResult.Ok(new string('文', 150)));
+            });
+
+        Assert.True(await CreateIndexer(rag: new AiRagOptions
+        {
+            MaxPdfPages = 500,
+            PdfOcrMaxPages = 30,
+            PdfOcrBudgetSeconds = 20,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 20,
+            IndexBatchSize = 1
+        }).IndexAsync(DocumentId));
+
+        Assert.NotNull(captured);
+        Assert.Equal(300, captured!.MaxOcrPages);
+        Assert.Equal(300, captured.OcrBudgetSeconds);
+        Assert.Equal(300, captured.RenderDpi);
+    }
+
+    [Fact]
+    public async Task 增强识别的页数预算不应超过PDF解析页数()
+    {
+        _document.Reprocess(Now, enhancedOcr: true);
+        DocumentExtractionLimits? captured = null;
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Arg<DocumentExtractionLimits>();
+                return Task.FromResult(DocumentTextResult.Ok(new string('文', 150)));
+            });
+
+        Assert.True(await CreateIndexer(rag: new AiRagOptions
+        {
+            MaxPdfPages = 50,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 20,
+            IndexBatchSize = 1
+        }).IndexAsync(DocumentId));
+
+        Assert.Equal(50, captured!.MaxOcrPages);
+    }
+
+    [Fact]
+    public async Task 引擎不可用失败应追加检查模型指引()
+    {
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件或截图）")
+                with { OcrFailureKind = DocumentOcrFailureKind.EngineUnavailable });
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Error.Contains("OCR 模型")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 识别无产出失败应提示增强识别重跑()
+    {
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件或截图）")
+                with { OcrFailureKind = DocumentOcrFailureKind.NoTextFound });
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
+            command.Error.Contains("增强识别重跑")), Arg.Any<CancellationToken>());
     }
 
     private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn, AiRagOptions? rag = null,

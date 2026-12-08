@@ -2,9 +2,8 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { createMemoryHistory, createRouter } from 'vue-router';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { UnauthorizedException } from '@mud/contracts/http';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRouterGuard } from './guard';
 

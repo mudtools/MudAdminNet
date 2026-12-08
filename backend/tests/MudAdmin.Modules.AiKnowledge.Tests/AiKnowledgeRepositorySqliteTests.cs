@@ -361,7 +361,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.Null(await repository.GetAsync(hidden.Id));
         Assert.False(await repository.UpdateAsync(hidden, false, _now));
         Assert.False(await repository.DeleteAsync(hidden));
-        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, _now));
+        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, false, _now));
         Assert.False(await repository.DeleteDocumentAsync(hidden.Id, document.Id));
         Assert.NotNull(await _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == hidden.Id).FirstAsync());
     }

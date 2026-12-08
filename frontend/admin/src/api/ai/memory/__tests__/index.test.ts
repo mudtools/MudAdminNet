@@ -1,14 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const http = vi.hoisted(() => ({
-  deleteWithMsg: vi.fn(),
-  get: vi.fn(),
-  post: vi.fn(),
-  putWithMsg: vi.fn(),
-}));
-
-vi.mock('@/runtime', () => ({ runtime: { http } }));
-
 import {
   aiMemoryBatchRemove,
   aiMemoryCreate,
@@ -17,6 +8,15 @@ import {
   aiMemoryRemove,
   aiMemoryUpdate,
 } from '../index';
+
+const http = vi.hoisted(() => ({
+  deleteWithMsg: vi.fn(),
+  get: vi.fn(),
+  post: vi.fn(),
+  putWithMsg: vi.fn(),
+}));
+
+vi.mock('@/runtime', () => ({ runtime: { http } }));
 
 describe('AI 记忆接口', () => {
   beforeEach(() => {

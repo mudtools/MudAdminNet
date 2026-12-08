@@ -72,6 +72,41 @@ public sealed class MetadataFilterEvaluatorTests
     }
 
     [Fact]
+    public void 键缺失等价于空值集合只命中empty()
+    {
+        var emptyFilter = new AiMetadataFilter(
+        [
+            new AiMetadataFilterCondition("不存在的键", AiMetadataOperators.Empty),
+        ]);
+        var notEqualFilter = new AiMetadataFilter(
+        [
+            new AiMetadataFilterCondition("不存在的键", AiMetadataOperators.NotEqual, "公开"),
+        ]);
+
+        // 抽取失败落空对象的文档同样按"所有键都没有值"处理，empty 必须命中，否则该操作符永远筛不出东西。
+        Assert.Equal([1L, 2L, 3L], MetadataFilterEvaluator.Evaluate(Rows(), emptyFilter).DocumentIds.Order());
+        // 否定类操作符对缺失键一律不命中：只收窄、不放宽。
+        Assert.Empty(MetadataFilterEvaluator.Evaluate(Rows(), notEqualFilter).DocumentIds);
+    }
+
+    [Fact]
+    public void 元数据缺失或非法的文档按空对象求值()
+    {
+        IReadOnlyList<AiKnowledgeDocumentMetaRow> rows =
+        [
+            new(1, 10, null),
+            new(2, 10, "不是 JSON"),
+            new(3, 10, """{"level":"公开"}"""),
+        ];
+        var emptyFilter = new AiMetadataFilter(
+        [
+            new AiMetadataFilterCondition("level", AiMetadataOperators.Empty),
+        ]);
+
+        Assert.Equal([1L, 2L], MetadataFilterEvaluator.Evaluate(rows, emptyFilter).DocumentIds.Order());
+    }
+
+    [Fact]
     public void 键集合外的条件被忽略且不应用()
     {
         var filter = new AiMetadataFilter(

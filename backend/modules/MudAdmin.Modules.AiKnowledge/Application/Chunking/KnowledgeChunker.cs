@@ -50,30 +50,12 @@ public sealed class KnowledgeChunker(
         if (string.Equals(preset, AiKnowledgeChunkingPresets.One, StringComparison.OrdinalIgnoreCase))
         {
             // one：整文件一块（预发布阶段按预设语义直出，不再二次切分）。
-            var trimmed = TextSpans.Trim(text, 0, text.Length);
-            return EnsureContract(text,
-                [new TextChunk
-                {
-                    Text = text[trimmed.Start..trimmed.End],
-                    PrefixText = string.Empty,
-                    ChunkIndex = 0,
-                    StartPosition = trimmed.Start,
-                    EndPosition = trimmed.End
-                }]);
+            return EnsureContract(text, [WholeDocumentChunk(text)]);
         }
-        // B3 通用短路：分块后总长不超过一个目标块时直接整篇成块，避免 1 段碎片。
-        if (!string.IsNullOrWhiteSpace(preset) && text.Length <= options.TargetChars)
+        // B3 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
+        if (text.Length <= options.TargetChars)
         {
-            var trimmed = TextSpans.Trim(text, 0, text.Length);
-            return EnsureContract(text,
-                [new TextChunk
-                {
-                    Text = text[trimmed.Start..trimmed.End],
-                    PrefixText = string.Empty,
-                    ChunkIndex = 0,
-                    StartPosition = trimmed.Start,
-                    EndPosition = trimmed.End
-                }]);
+            return EnsureContract(text, [WholeDocumentChunk(text)]);
         }
 
         var presentation = string.Equals(preset, AiKnowledgeChunkingPresets.Presentation,
@@ -90,6 +72,25 @@ public sealed class KnowledgeChunker(
     /// <summary>按结构化片段切分；等价于 <see cref="ChunkForIndex"/>（保留既有调用点语义）。</summary>
     public IReadOnlyList<TextChunk> ChunkDocument(IReadOnlyList<DocumentSection> sections, string text)
         => ChunkForIndex(sections, text);
+
+    /// <summary>
+    /// 整篇成块（one 预设与 B3 短路共用）。父子模式下整篇即唯一的父块，
+    /// 必须带上 <see cref="TextChunk.ParentText"/>，否则命中该块时上下文喂养会退化为空父块。
+    /// </summary>
+    private TextChunk WholeDocumentChunk(string text)
+    {
+        var trimmed = TextSpans.Trim(text, 0, text.Length);
+        var body = text[trimmed.Start..trimmed.End];
+        return new TextChunk
+        {
+            Text = body,
+            PrefixText = string.Empty,
+            ChunkIndex = 0,
+            StartPosition = trimmed.Start,
+            EndPosition = trimmed.End,
+            ParentText = ragOptions.Value.ParentChildEnabled ? body : null
+        };
+    }
 
     /// <summary>当前策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
     public bool RequiresSentenceEmbeddings => Resolve(null).RequiresSentenceEmbeddings;
@@ -200,7 +201,7 @@ public sealed class KnowledgeChunker(
                 continue;
             }
 
-            var regionOptions = options with { OverlapChars = 0, OverlapPercent = null };
+            var regionOptions = options with { OverlapChars = 0 };
             foreach (var chunk in recursive.Chunk(body, regionOptions))
             {
                 result.Add(chunk with
@@ -252,19 +253,19 @@ public sealed class KnowledgeChunker(
         // 与写入侧共用同一套取值域/配对规则，避免"接口放行、索引期才炸"。
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
             rag.ChunkTargetChars, rag.ChunkOverlapChars);
-        // B4：百分比优先，并受"重叠 ≤ 目标一半"护栏约束（超出回落固定值）。
+        var overlapTokens = rag.ChunkOverlapTokens;
+        // B4：百分比优先（写入侧已限定 0–50，落到这里必然 ≤ 目标一半，无需再钳位）。
         if (overlapPercent is >= 0 and <= 50)
         {
-            overlapChars = Math.Min(targetChars / 2,
-                Math.Max(0, (int)Math.Round(targetChars * overlapPercent.Value / 100d)));
+            overlapChars = Math.Max(0, (int)Math.Round(targetChars * overlapPercent.Value / 100d));
+            overlapTokens = Math.Max(0, (int)Math.Round(rag.ChunkTargetTokens * overlapPercent.Value / 100d));
         }
         return new ChunkingOptions
         {
             TargetChars = targetChars,
             OverlapChars = overlapChars,
-            OverlapPercent = overlapPercent,
             TargetTokens = rag.ChunkTargetTokens,
-            OverlapTokens = rag.ChunkOverlapTokens,
+            OverlapTokens = overlapTokens,
             TokenizerModel = rag.ChunkTokenizerModel,
             BreakpointPercentile = rag.SemanticBreakpointPercentile,
             CrossSectionBreak = rag.SemanticCrossSectionBreak

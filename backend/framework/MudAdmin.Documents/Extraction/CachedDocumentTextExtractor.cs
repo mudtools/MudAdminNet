@@ -2,7 +2,10 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Documents.Extraction;
 
@@ -17,9 +20,10 @@ namespace MudAdmin.Documents.Extraction;
 /// <para>
 /// 键为 <c>SHA256(内容) + 扩展名 + 解析上限</c>，同一内容在不同上限下分别缓存；
 /// 成功结果保留 30 分钟，失败结果只保留 1 分钟，避免同一坏文件反复 OCR。
+/// 不带 limits 的重载按 <see cref="DefaultExtractionLimits"/> 归一后同样走缓存（FR-OCR-2）。
 /// </para>
 /// </summary>
-public sealed class CachedDocumentTextExtractor(IDocumentTextExtractor inner) : IDocumentTextExtractor
+public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
 {
     /// <summary>缓存容量上限（按文本字符 ×2 粗算字节）</summary>
     private const long CapacityBytes = 128L * 1024 * 1024;
@@ -27,16 +31,27 @@ public sealed class CachedDocumentTextExtractor(IDocumentTextExtractor inner) : 
     private static readonly long SuccessTtlTicks = TimeSpan.FromMinutes(30).Ticks;
     private static readonly long FailureTtlTicks = TimeSpan.FromMinutes(1).Ticks;
 
+    private readonly IDocumentTextExtractor _inner;
+    private readonly DocumentExtractionLimits _defaultLimits;
     private readonly ConcurrentDictionary<string, Entry> _cache = new(StringComparer.Ordinal);
     private long _size;
 
+    public CachedDocumentTextExtractor(IDocumentTextExtractor inner, IOptions<AiOptions> options)
+    {
+        _inner = inner;
+        _defaultLimits = DefaultExtractionLimits.FromAttachment(options.Value.Attachment);
+    }
+
     /// <inheritdoc />
-    public IReadOnlyCollection<string> SupportedExtensions => inner.SupportedExtensions;
+    public IReadOnlyCollection<string> SupportedExtensions => _inner.SupportedExtensions;
+
+    /// <summary>当前缓存占用估算（字节），供容量治理与单测断言。</summary>
+    internal long EstimatedSizeBytes => Interlocked.Read(ref _size);
 
     /// <inheritdoc />
     public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
         CancellationToken ct = default)
-        => inner.ExtractAsync(content, fileName, ct);
+        => ExtractAsync(content, fileName, _defaultLimits, ct);
 
     /// <inheritdoc />
     public async Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
@@ -48,7 +63,7 @@ public sealed class CachedDocumentTextExtractor(IDocumentTextExtractor inner) : 
             return cached.Result;
         }
 
-        var result = await inner.ExtractAsync(content, fileName, limits, ct).ConfigureAwait(false);
+        var result = await _inner.ExtractAsync(content, fileName, limits, ct).ConfigureAwait(false);
         Store(key, result);
         return result;
     }
@@ -62,18 +77,29 @@ public sealed class CachedDocumentTextExtractor(IDocumentTextExtractor inner) : 
         return Convert.ToHexString(hash) + "|" + suffix;
     }
 
-    private void Store(string key, DocumentTextResult result)
+    /// <summary>写入缓存并维护容量统计；同键替换按差值调整，不做整表重算。</summary>
+    internal void Store(string key, DocumentTextResult result)
     {
         var ttl = result.Success ? SuccessTtlTicks : FailureTtlTicks;
         var size = Math.Max(1, (long)result.Text.Length * 2);
         var entry = new Entry(result, Now + ttl, size);
-        if (_cache.TryAdd(key, entry))
+        while (true)
         {
-            Interlocked.Add(ref _size, size);
-        }
-        else
-        {
-            _cache[key] = entry;
+            if (_cache.TryGetValue(key, out var existing))
+            {
+                if (_cache.TryUpdate(key, entry, existing))
+                {
+                    // 替换同键条目时按差值调整容量，避免长跑进程的占用统计单调漂移（FR-OCR-2/B8）。
+                    Interlocked.Add(ref _size, entry.Size - existing.Size);
+                    break;
+                }
+                continue;
+            }
+            if (_cache.TryAdd(key, entry))
+            {
+                Interlocked.Add(ref _size, entry.Size);
+                break;
+            }
         }
 
         if (Interlocked.Read(ref _size) > CapacityBytes)

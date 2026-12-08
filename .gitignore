@@ -31,3 +31,7 @@ __pycache__/
 .workbuddy
 Thumbs.db
 node_modules
+
+# ONNX 模型资产（FR-A1/A2）：按部署注入，不入 git
+onnx/
+backend/hosts/*/deepdoc-models/

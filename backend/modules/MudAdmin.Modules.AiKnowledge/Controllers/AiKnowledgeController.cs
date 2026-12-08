@@ -156,8 +156,10 @@ public sealed class AiKnowledgeController(
     [HttpPost("{id:long}/documents/{documentId:long}/reprocess")]
     [RequirePermission("ai:knowledge:document:reprocess")]
     [OperLog("重新索引知识文档", BusinessType.Update, Action = "重新索引", Target = "知识文档")]
-    public async Task<R<bool>> Reprocess(long id, long documentId, CancellationToken ct)
-        => R.Ok(await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(id, documentId), ct));
+    public async Task<R<bool>> Reprocess(long id, long documentId, [FromBody] AiKnowledgeReprocessBo? body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(id, documentId,
+            body?.EnhancedOcr == true), ct));
 
     [HttpDelete("{id:long}/documents/{documentId:long}")]
     [RequirePermission("ai:knowledge:document:remove")]
@@ -168,9 +170,10 @@ public sealed class AiKnowledgeController(
     [HttpPost("{id:long}/documents/batch-reprocess")]
     [RequirePermission("ai:knowledge:document:reprocess")]
     [OperLog("批量重新索引知识文档", BusinessType.Update, Action = "批量重新索引", Target = "知识文档")]
-    public async Task<R<AiKnowledgeBatchResultVo>> BatchReprocess(long id, [FromBody] AiKnowledgeBatchBo body,
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new BatchReprocessAiKnowledgeDocumentsCommand(id, body.DocumentIds), ct));
+    public async Task<R<AiKnowledgeBatchResultVo>> BatchReprocess(long id,
+        [FromBody] AiKnowledgeBatchReprocessBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new BatchReprocessAiKnowledgeDocumentsCommand(id, body.DocumentIds,
+            body.EnhancedOcr), ct));
 
     [HttpPost("{id:long}/documents/batch-remove")]
     [RequirePermission("ai:knowledge:document:remove")]

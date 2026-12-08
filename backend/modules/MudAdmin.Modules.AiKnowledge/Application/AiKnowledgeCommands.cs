@@ -291,8 +291,8 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     }
 }
 
-public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
-    : ICommand<bool>, ITransactionalCommand;
+public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId,
+    bool EnhancedOcr = false) : ICommand<bool>, ITransactionalCommand;
 
 public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
@@ -302,7 +302,7 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     public async ValueTask<bool> Handle(ReprocessAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
     {
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
-        return await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId,
+        return await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId, command.EnhancedOcr,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
     }
 }
@@ -382,7 +382,8 @@ public sealed class ClaimAiKnowledgeDocumentCommandHandler(
 
 public sealed record CompleteAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
-    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null)
+    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null,
+    AiKnowledgeExtractionDiagnostics? Diagnostics = null)
     : ICommand<bool>, ITransactionalCommand;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
@@ -406,14 +407,15 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
                 chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray(),
             command.Target, timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote,
-            command.MetaFieldsJson, command.IndexDigest, cancellationToken);
+            command.MetaFieldsJson, command.IndexDigest, command.Diagnostics, cancellationToken);
         return true;
     }
 }
 
 public sealed record PrepareExternalAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
-    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null)
+    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null,
+    AiKnowledgeExtractionDiagnostics? Diagnostics = null)
     : ICommand<long>, ITransactionalCommand;
 
 public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
@@ -432,7 +434,7 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
-            command.IndexDigest, cancellationToken);
+            command.IndexDigest, command.Diagnostics, cancellationToken);
     }
 }
 

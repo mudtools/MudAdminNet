@@ -59,7 +59,8 @@ public interface IAiKnowledgeRepository
     Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
         CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
-    Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc, CancellationToken ct = default);
+    Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
+        CancellationToken ct = default);
 
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
@@ -71,10 +72,12 @@ public interface IAiKnowledgeRepository
 
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, DateTime completedAtUtc, string? enhanceNote = null,
-        string? metaFieldsJson = null, string? indexDigest = null, CancellationToken ct = default);
+        string? metaFieldsJson = null, string? indexDigest = null,
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default);
     Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
-        string? metaFieldsJson = null, string? indexDigest = null, CancellationToken ct = default);
+        string? metaFieldsJson = null, string? indexDigest = null,
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default);
 
     /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
     Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,

@@ -95,11 +95,15 @@ export function aiKnowledgeWorkspace(id: ID) {
   );
 }
 
-/** 批量重新索引：部分成功语义，返回逐条失败原因 */
-export function aiKnowledgeBatchReprocess(id: ID, documentIds: ID[]) {
+/** 批量重新索引：部分成功语义，返回逐条失败原因；enhancedOcr 走增强识别预算 */
+export function aiKnowledgeBatchReprocess(
+  id: ID,
+  documentIds: ID[],
+  enhancedOcr = false,
+) {
   return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
     `${Api.root}/${id}/documents/batch-reprocess`,
-    { documentIds },
+    { documentIds, enhancedOcr },
   );
 }
 
@@ -124,9 +128,14 @@ export function aiKnowledgeUpload(id: ID, file: Blob) {
   );
 }
 
-export function aiKnowledgeReprocess(id: ID, documentId: ID) {
+export function aiKnowledgeReprocess(
+  id: ID,
+  documentId: ID,
+  enhancedOcr = false,
+) {
   return runtime.http.postWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}/reprocess`,
+    { enhancedOcr },
   );
 }
 

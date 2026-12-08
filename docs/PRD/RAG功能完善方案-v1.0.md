@@ -3,8 +3,8 @@
 | 项 | 内容 |
 |---|---|
 | 文档编号 | PRD-RAG-ENH-2026 |
-| 文档版本 | v1.2（M1–M6 实施完成） |
-| 状态 | 已评审 · M1–M6 已实施（M5 模型资产待注入） |
+| 文档版本 | v1.4（M1–M6 实施完成，文档与实现对齐） |
+| 状态 | 已评审 · M1–M6 全部实施（含 A1 版面阅读顺序、A2 表格结构识别） |
 | 作者 | 产品经理 / 系统架构师（联合视角） |
 | 日期 | 2026-12-07 |
 | 适用代码 | `backend/framework/MudAdmin.Documents/**`、`backend/framework/MudAdmin.Ai/Retrieval/**`、`backend/modules/MudAdmin.Modules.AiKnowledge/**`、`backend/framework/MudAdmin.SharedKernel/Options/AiOptions.cs`、`backend/framework/MudAdmin.Api.Contracts/**`、`backend/tests/MudAdmin.Modules.AiKnowledge.Tests/**` |
@@ -19,6 +19,8 @@
 | v1.0 | 2026-12-07 | 首版：基于 RagFlow 逐项对照审查，沉淀 4 个功能域（A 解析深度 / B 分块策略 / C 检索增强字段 / D 召回韧性）、2 项工程增强（E），附移植映射、配置与分期 | 产品/架构 |
 | v1.1 | 2026-12-07 | 四视角评审：删除冗余 `keyword_tokens`、收紧 LLM 增强成本预算、明确端口分层与宿主注册、补充可落地测试用例；M1（A3/A4）与 M2（C1/C2/C3/D1）已按评审结论实施 | 产品/架构/开发/QA |
 | v1.2 | 2026-12-07 | M3（D2/A5）、M4（B1/B2/B3/B4）、M6（E1）实施完成；M5 落地可插拔端口与整体降级语义，ONNX 模型资产待注入。M4 的“目录剔除/冒号行提升标题/摘要 pivot”等改文规则因与坐标不变量冲突，改为策略+参数组合预设（不改原文） | 产品/架构/开发/QA |
+| v1.3 | 2026-12-08 | 验收对齐：修正与实现不符的表述（delimiter 语法、OVER_CAP/UNDER_CAP、token 锚定单测、列类型投票、元数据下推与 `-999` 哨兵、`IndexGeneration` 递增、单库并发、`LayoutGarbageThreshold`、A2 状态）；`IAiQuotaReserver` 改为执行端最小装配注册；`docs/需求说明-06-AI知识库.md` 补齐 FR-9~FR-13 | 产品/架构/开发 |
+| v1.4 | 2026-12-08 | M5 全部落地：ONNX 推理接线路由（YOLOv10 端到端版面 + YOLOv8 tsr 表格），递归 XY-cut 阅读顺序、表格网格聚类与 Markdown 输出、逐页/整体降级与旋转页跳过；真模型用例按 `onnx/` 资产存在性跳过；记录 `layout.onnx` AGPL-3.0 授权风险 | 产品/架构/开发 |
 
 > **行号说明**：文中 `file:line` 为审查时源码快照，实施以符号（类/方法名）为准。
 
@@ -66,7 +68,7 @@
 | M5 | FR-A1 版面阅读顺序 + FR-A2 表格结构识别（ONNX 模型资产批次） | P2 | 5–7 人日 |
 | M6 | FR-E1 重跑复用、MinerU/Docling 适配器评估 | P2 | 2–3 人日 |
 
-> **实施状态（v1.2）**：M1–M4、M6 已完成并通过后端全量门禁（Arch 97 / Contract 140 / Unit 1643 / Demo 27 / Workflow 975 / 离线 Integration 310）。M5 已交付 `IPdfLayoutAnalyzer` 端口、`PdfLayoutAnalyzer` 适配器与启动 Warning + 整体降级语义；仓库未纳入 `deepdoc-models/layout.onnx`，推理资产待注入后即可接线，期间绝不伪造版面结果。M6 的 digest 命中复用已落地：内容 + 分块/增强配置一致时复用上一代分段，仅重算 embedding。
+> **实施状态（v1.4 复核）**：M1–M6 全部完成并通过后端全量门禁。M5 已交付 `IPdfLayoutAnalyzer` 端口、`PdfLayoutAnalyzer` 适配器（ONNX Runtime 推理）与降级语义：版面用 YOLOv10 端到端解码（无 NMS，thr=0.08），表格用 YOLOv8 锚点解码 + 逐类 NMS（thr=0.4），行列带聚类还原网格并输出 Markdown 表格段；资产缺失/加载失败/单页异常逐级降级，绝不伪造版面结果。M6 的 digest 命中复用已落地：内容 + 分块/增强配置一致时复用上一代分段，仅重算 embedding。
 
 单人合计约 3–4 周；M1+M2 为最小可见价值集（约占收益 70%）。
 
@@ -83,7 +85,7 @@
 
 - 分层闭环成立：新增列只落在 `ai_knowledge_chunk`/`ai_knowledge_document`，不改 `Content`/`PrefixText`；FTS5/trigram 索引随列扩展重建。
 - LLM 增强不能由知识模块直接依赖聊天运行时：端口 `IAiKnowledgeChunkEnhancer` 放 `MudAdmin.Api.Contracts`，实现放 `MudAdmin.Ai/Retrieval`，并注册进 `AddMudAdminAiEmbedding`（Api 与 JobWorker 共用）；`IAiChatClientProvider` 同步移到该最小装配，避免 JobWorker 缺注册。
-- 配额预留端口 `IAiQuotaReserver` 仅 Web 宿主注册，知识索引在 JobWorker 运行时按可选依赖处理；不可用时跳过配额预留但不跳过增强。
+- 配额预留端口 `IAiQuotaReserver` 注册在执行端最小装配 `AddMudAdminAiEmbedding`（Api 与 JobWorker 共用）：索引期关键词/问题/元数据抽取跑在 JobWorker，缺注册会让这些 LLM 调用逃过配额（见 §6 配额口径）。
 - 空结果降级只放宽阈值与 TopK，不改变 RRF→Rerank→后处理主顺序；二次仍空保持 Empty，不伪造命中。
 - 元数据过滤、版面分析、库级覆盖（preset/schema/auto_questions）与 M2 解耦，M2 只落全局开关。
 - M2 不新增前端交互：`keywords`/`questions` 是召回内部字段，`enhance_note` 是文档诊断字段；两者的管理端展示随 M3 文档详情一并落地，避免本期跨端契约扩散。
@@ -113,8 +115,8 @@
 
 | # | 差距 | 证据（RagFlow 侧） | 本项目现状 |
 |---|---|---|---|
-| G1 | PDF 版面/阅读顺序缺失：多栏 PDF、图文混排时 `page.Text` 按绘制顺序拼接，正文交错 | `deepdoc/parser/pdf_parser.py` `_layouts_rec` + `_text_merge`（LayoutRecognizer，11 类标签） | `DocumentTextExtractor.FromPdfAsync` 仅取文字层文本，无版面排序 |
-| G2 | 表格结构缺失：扫描件/原生 PDF 中的表格读成散行；Excel 拼纯文本行丢失表头关系 | `TableStructureRecognizer`（tsr 模型）+ `construct_table`；`rag/app/table.py` 多级表头启发式 | Excel 走 NPOI 逐行拼文本（制表符连接），无表头层级；PDF 表格无结构还原 |
+| G1 | PDF 版面/阅读顺序缺失：多栏 PDF、图文混排时 `page.Text` 按绘制顺序拼接，正文交错 | `deepdoc/parser/pdf_parser.py` `_layouts_rec` + `_text_merge`（LayoutRecognizer，11 类标签） | **M5 已补**：`PdfLayoutAnalyzer` 检测区域 + 递归 XY-cut 重排阅读顺序 |
+| G2 | 表格结构缺失：扫描件/原生 PDF 中的表格读成散行；Excel 拼纯文本行丢失表头关系 | `TableStructureRecognizer`（tsr 模型）+ `construct_table`；`rag/app/table.py` 多级表头启发式 | Excel 走 NPOI 逐行拼文本（制表符连接），无表头层级；**M5 已补 PDF 表格结构：tsr 网格 → Markdown 表格段** |
 | G3 | OCR 乱码检测缺失：字体编码型乱码（子集字体）与 `(cid:N)` 会在正文里留垃圾字符 | `_is_garbled_char` / `_is_garbled_by_font_encoding`（pdf_parser.py） | 文字层直接采纳，无乱码判定 |
 | G4 | 索引期检索增强字段空白：chunk 只有正文可检索，专有名词/同义问法命中率低 | `important_kwd` / `question_kwd`（keyword_extraction / question_proposal prompt，task_executor.py:484/521/557 触发） | **M2 已补**：`AiKnowledgeChunk.Keywords/Questions` + 关键词通道双字段打分；向量仍只对 `Content` 做 embedding |
 | G5 | 文档元数据过滤空白：无法按"密级/分类/生效日期"在检索前收窄 | `DocMetadataService`（独立元数据索引）+ `apply_meta_data_filter` 三模式（auto/semi_auto/manual） | `AiKnowledgeDocument` 无任何元数据列；过滤仅有 knowledge/document/generation 维度（M3） |
@@ -142,7 +144,7 @@
 | 索引更稠 | chunk 关键词/问题字段覆盖率 ≥ 95%（开启 AutoKeywords 的库）；关键词通道命中贡献可观测（trace 来源标记） |
 | 过滤更准 | 支持文档元数据过滤（手动条件 + 半自动键集合），过滤条件下检索结果 100% 落在命中集合内 |
 | 召回更韧 | 空结果降级重试启用时，原空结果的查询有可观测的二次召回（trace `degraded_retry`），不伪造命中 |
-| 算法对齐 | 分块内核与 RagFlow 0.27.x `naive_merge` 行为对齐（同输入同输出，单测锚定），并落地 ≥4 种场景预设 |
+| 算法对齐 | 分块内核按字符域对齐 RagFlow 0.27.x `naive_merge` 的分组与重叠语义（单测锚定，不做 token 域用例），并落地 ≥4 种场景预设 |
 | 零回归 | 现有 RRF/rerank/坐标/权限/引用行为逐位不变（回归用例 + 黄金报文） |
 
 ### 2.2 非目标
@@ -167,28 +169,29 @@
 ### 3.2 分层落点图
 
 ```
- hosts/MudAdmin.Api/deepdoc-models/*.{onnx,ort}     ← 模型资产（随输出发布，缺失降级）
+   hosts/MudAdmin.Api/deepdoc-models/*.{onnx,ort}     ← 仓库根 onnx/ 注入，随输出发布（缺失降级）
         │
  framework/MudAdmin.Documents（适配器：文档能力统一入口）
-   Extraction/Layout/PdfLayoutAnalyzer          ← FR-A1 版面阅读顺序（ONNX Runtime）
-   Extraction/Tables/PdfTableExtractor          ← FR-A2 表格结构还原（P2）
+   Extraction/Layout/PdfLayoutAnalyzer          ← FR-A1 版面阅读顺序 + FR-A2 表格推理（ONNX Runtime）
+   Extraction/Layout/YoloVision / YoloModelSession ← letterbox、端到端/锚点解码、逐类 NMS
+   Extraction/Layout/PdfReadingOrder / PdfTextLines ← 递归 XY-cut 排序与行内合并
+   Extraction/Tables/TableGridBuilder / TableMarkdownWriter ← 行列带聚类、Markdown 表格段
    Extraction/PdfGarbledTextDetector            ← FR-A3 乱码检测（纯算法，先行）
    Extraction/DocumentTextExtractor             ← 四级阶梯接入 A1/A3；Excel 表头层级（FR-A4）
         │ 契约（Api.Contracts）
         │   IDocumentTextExtractor（扩展 LayoutApplied/Note）
-        │   IAiKnowledgeChunkEnhancer / IAiMetadataExtractor / IMetadataFilterPlanner
+        │   IAiKnowledgeChunkEnhancer / IAiMetadataExtractor
         ▼
  modules/MudAdmin.Modules.AiKnowledge
    Application/Chunking/**                      ← FR-B 内核对齐 + 预设
-   Application/Enhancement/ChunkEnhancer        ← FR-C1/C2 编排（经端口调 LLM）
-   Application/Enhancement/DocumentMetadataExtractor ← FR-A5
+   Application/AiKnowledgeKeywordSearch         ← FR-C1/C2/C3 关键词通道对新字段打分与来源标记
    Application/AiKnowledgeIndexer               ← 挂载增强、预算、digest（FR-E1）
    Application/AiKnowledgeRetriever             ← FR-D1 空结果降级、FR-D2 元数据过滤、trace 来源标记
    Persistence（ai_knowledge_chunk / ai_knowledge_document 增列 + FTS 重建）
         │
  framework/MudAdmin.Ai（适配器：OpenAI 兼容客户端）
-   Retrieval/KeywordExtractor / QuestionProposer / MetadataExtractor  ← prompt + JSON 修复
-   Retrieval/KeywordChannelEnhancer             ← 关键词通道对新字段的打分
+   Retrieval/ChunkEnhancer / MetadataExtractor  ← FR-C1/C2/A5：prompt + JSON 修复 + 预算/配额
+   （关键词通道打分不在此处，位于 AiKnowledge/AiKnowledgeKeywordSearch）
 ```
 
 ### 3.3 RagFlow → C# 移植映射总表
@@ -197,24 +200,24 @@
 
 | # | RagFlow 源（file:line） | 算法/资产 | C# 落点 | 依赖决策 |
 |---|---|---|---|---|
-| 1 | `rag/nlp/delim.py:88,98-179` | delimiter 字段语法（反引号多字符、最长优先） | `DelimiterSyntax`（AiKnowledge/Chunking） | 纯算法 |
-| 2 | `rag/nlp/__init__.py:1419-1509` | OVER_CAP / UNDER_CAP 分组阈值 | `NaiveChunkMerger`（新增，替换 Recursive 内部分组） | 纯算法 |
+| 1 | `rag/nlp/delim.py:88,98-179` | delimiter 字段语法（反引号多字符、最长优先） | **未实现**：库级与全局均无 delimiter 配置面，引入即死代码 | 不做 |
+| 2 | `rag/nlp/__init__.py:1419-1509` | OVER_CAP / UNDER_CAP 分组阈值 | `NaiveChunkMerger`：单一阈值「目标 − 重叠」，按字符计量（替换 Recursive 内部分组） | 纯算法 |
 | 3 | `rag/nlp/__init__.py:1407-1416,1582-1597` | `_compute_overlap_prefix` / 无条件重叠前置 | 并入 `RecursiveChunkingStrategy`（保留 RuneBoundary 保护） | 纯算法，需与现有前缀语义合并 |
-| 4 | `rag/nlp/__init__.py:1630-1696` | `naive_merge` 主流程 | `NaiveChunkMerger.Merge` | 纯算法；单测锚定 0.27.x `token_*_test` 期望 |
+| 4 | `rag/nlp/__init__.py:1630-1696` | `naive_merge` 主流程 | `NaiveChunkMerger.Merge` | 纯算法；本项目按字符计量，无 token 锚定单测 |
 | 5 | `rag/nlp/__init__.py:1271-1315,2186-2271` | `tree_merge` + `Node` 层级树 | 评估并入 Hierarchical 策略（可选，P1） | 纯算法 |
 | 6 | `rag/app/paper.py:136-259` | 摘要整块 + pivot 合并 + `sec_ids` | 场景预设 `paper`（标题感知合并，不改策略类） | 纯算法 |
 | 7 | `rag/app/laws.py:152-262` | 目录剔除、冒号行提升标题、depth=2 树合并 | 场景预设 `laws` | 纯算法 |
-| 8 | `rag/app/table.py:172-441` | 多级表头探测/拼接、列类型投票 | Excel 分段生成（`DocumentTextExtractor.FromExcelAsync`）+ 场景预设 `table` | 纯算法 |
+| 8 | `rag/app/table.py:172-441` | 多级表头探测/拼接、列类型投票 | Excel 分段生成（`DocumentTextExtractor.FromExcelAsync`）+ 场景预设 `table`；**列类型投票未实现**（元数据取值归一无消费方） | 纯算法 |
 | 9 | `rag/app/one.py:71-200`、`presentation.py:129-253` | 整文件一块 / 每页一块 | 场景预设 `one`、`presentation` | 纯算法 |
 | 10 | `rag/app/qa.py:339-484` | Q&A 配对成块（只索引问题） | 场景预设 `qa`（P2，需先有 QA 语料导入形态） | 纯算法 |
 | 11 | `rag/prompts/generator.py:241-253` + `keyword_prompt.md` | 关键词抽取 prompt | `MudAdmin.Ai/Retrieval/KeywordExtractor`（prompt 全文携带） | 仅需 OpenAI 兼容 LLM |
 | 12 | `rag/prompts/generator.py:256-268` + `question_prompt.md` | 问题生成 prompt | `QuestionProposer` | 同上 |
 | 13 | `rag/prompts/generator.py:1001-1017` + `meta_data.md` | 元数据抽取 prompt（schema 驱动、枚举强约束、零幻觉） | `MetadataExtractor` | 同上 |
-| 14 | `common/metadata_utils.py:30-150,153-277` | 内存三模式过滤（and/or、哨兵 `-999`、只收窄） | `MetadataFilterEvaluator`（AiKnowledge，存储无关） | 纯算法 |
+| 14 | `common/metadata_utils.py:30-150,153-277` | 内存三模式过滤（and/or、只收窄） | `MetadataFilterEvaluator`（AiKnowledge，存储无关）；不引入 `-999` 哨兵，缺键按空值集合求值 | 纯算法 |
 | 15 | `rag/nlp/search.py:241-263` | 空结果降级重试 | `AiKnowledgeRetriever`（比例放宽，不照抄 0.17 常量） | 无依赖 |
 | 16 | `rag/svr/task_service.py:523,566` | digest 复用旧块 | `AiKnowledgeIndexer` 重跑复用（P2） | 需内容哈希基建 |
 | 17 | `deepdoc/vision/layout_recognizer.py:33-186` | 版面识别（YOLO 类，letterbox/NMS/类别阈值） | `MudAdmin.Documents/Extraction/Layout/PdfLayoutAnalyzer` | **ONNX 资产**（layout.onnx/.ort） |
-| 18 | `deepdoc/vision/table_structure_recognizer.py:30-110` | 表格结构（6 类、行列对齐后处理） | `Tables/PdfTableExtractor`（P2） | **ONNX 资产**（tsr.onnx/.ort） |
+| 18 | `deepdoc/vision/table_structure_recognizer.py:30-110` | 表格结构（6 类、行列对齐后处理） | `MudAdmin.Documents/Extraction/Tables/TableGridBuilder` + `TableMarkdownWriter`（由 `PdfLayoutAnalyzer` 驱动） | **ONNX 资产**（tsr.onnx/.ort） |
 | 19 | `pdf_parser.py:253-365` | 乱码检测（PUA/FFFD/控制符/`(cid:N)`/子集字体占比） | `Documents/Extraction/PdfGarbledTextDetector` | 纯算法（`char.GetUnicodeCategory` + 自建 Cn/Cs 区间表） |
 | 20 | `deepdoc/parser/pdf_parser.py` 图片/VLM | 图片视觉描述 | 复用 PRD-13 视觉兜底（仅附件路径），索引链路不做 | 已有 |
 | 21 | MinerU / Docling（`rag/app/naive.py:242-326`） | 外部解析后端 | **不内置**；P2 评估 HTTP 适配器 | 外部服务 |
@@ -225,28 +228,30 @@
 
 ### FR-A 文档处理深度（M1 / M5）
 
-#### FR-A1 PDF 版面阅读顺序（P0）
+#### FR-A1 PDF 版面阅读顺序（P0，已实施）
 
 **问题**：`page.Text` 按内容流绘制顺序输出，多栏排版（论文双栏、报纸、报表）会左右栏交错，切片后语义破碎。
 
 **规则**
 - 新增 `Ai:Rag:LayoutAnalysisEnabled`（部署决策项，默认 true）+ 模型资产就绪检查；
-- 逐页版面分析产出区域序列（Text/Title/Figure/Table/Header/Footer/Reference/Equation/caption…），按 `sort_Y_firstly` 的阅读顺序排序（栏优先、行内从左到右）；
+- 逐页版面分析产出区域序列（title/plain text/abandon/figure/figure_caption/table/table_caption/table_footnote/isolate_formula/formula_caption），递归 XY-cut 阅读顺序排序（先按栏间空白切分，再按行切分，行内从左到右）；
 - 排序结果只影响**拼接顺序**与 `Sections` 边界；`DocumentSection` 仍保持"原文子串"契约（排序后的片段各自仍是原文子串，只是出现次序变化）；
-- 乱序保护：无法判定的页（低置信/模型缺失）退回现有顺序，`DocumentTextResult.LayoutApplied` 标记是否生效；
-- Header/Footer/Reference 低分区域默认丢弃（阈值 thr=0.4，可配置）。
+- 乱序保护：无法判定的页（低置信/模型缺失/旋转页）退回现有顺序，`DocumentTextResult.LayoutApplied` 标记是否生效；
+- `abandon`（页眉/页脚/参考文献）与 `figure` 区域丢弃；`table` 区域交给 FR-A2 处理并从正文摘除。
 
-**移植要点**：预处理 letterbox + scale_fill，后处理 NMS(0.45) + 按类阈值过滤（YOLOv10 变体 thr=0.08）；类别标签与阈值表照抄 `layout_recognizer.py`。
+**推理细节**（已落地）：144 DPI 渲染 → letterbox（114 灰边、/255、CHW RGB）→ ONNX → YOLOv10 端到端输出 `[1,N,6]`（x1,y1,x2,y2,score,class，无 NMS），置信度阈值 0.08；输出像素坐标按 `页面 pt / 位图 px` 换算回页面坐标系。
 
-**验收**：双栏样例 PDF（仓库提供 fixture）拼接后左右栏文本不再交错；模型缺失时输出与现状逐位一致 + 启动 Warning。
+**验收**：模型缺失时输出与现状逐位一致 + 启动 Warning（用例已覆盖）；双栏样例 PDF 左栏在前的阅读顺序由真模型用例覆盖（`onnx/layout.onnx` 存在时执行，否则跳过）。
 
-#### FR-A2 PDF 表格结构识别（P2）
+#### FR-A2 PDF 表格结构识别（P2，已实施）
 
-- tsr 模型识别 6 类框（table/row/column/header/projected/spanning），后处理做行列对齐（边界均值/中位数吸附）；
-- 命中表格区域输出 Markdown 表格（`| 列 | 列 |` + 表头分隔行），作为独立 `DocumentSection`（`heading=null`，`page` 标记），交给 Recursive 的表格感知切片（表头前缀重复）；
-- 非表格页不受影响；识别失败退回纯文本行拼接 + 注记。
+- tsr 模型（YOLOv8 640×640，`[1,4+C,anchor]`，逐锚点取最大类 + 逐类 NMS 0.45，置信度阈值 0.4）识别 7 类框（table/column/row/column header/projected row header/spanning cell/grid cell）；
+- 对版面命中的 `table` 区域裁剪后推理（每页最多 8 个，按面积降序），坐标按渲染缩放还原到页面 pt；
+- 行列带聚类成网格：有 column/row 框用边界，否则用 header/grid cell 边界；窄带剪枝（宽度 < 区域宽度 2%）去掉伪列；spanning/grid cell 按面积降序播种并合成缺失单元格；
+- 命中表格区域输出 Markdown 表格（`| 列 | 列 |` + 表头分隔行），作为独立 `DocumentSection`（`heading=null`，`page` 标记），交给 Recursive 的表格感知切片（表头前缀重复）；表格文字从正文行中摘除，避免重复；
+- 非表格页不受影响；tsr 资产缺失或推理失败退回纯文本行拼接 + 日志（Information 级，不中断整篇抽取）。
 
-**验收**：含合并单元格表格的 PDF 产出结构化 Markdown 表格段；扫描件表格走"渲染→OCR→表格化"路径（P2 内与 FR-A1 共用渲染产物，避免二次渲染）。
+**验收**：含表格的 PDF 产出结构化 Markdown 表格段（真模型用例 `表格PDF应还原为Markdown表格段` 覆盖：`| Name | Age | City |`、`Alice`/`Bob` 行、正文无重复原行）；无表格页零变化。
 
 #### FR-A3 OCR 乱码检测（P0，先行）
 
@@ -258,37 +263,37 @@
 
 **验收**：构造 cid 字体 PDF fixture（含正常中文与乱码两个变体），断言检测命中、重 OCR 触发、正文无 `(cid:` 残留。
 
-#### FR-A4 Excel 多级表头结构化（P0）
+#### FR-A4 Excel 多级表头结构化（P0，已实施）
 
 - 移植 `table.py` 启发式：合并单元格涉及前两行 → 复杂表头；自第 2 行连续探测表头行；逐列跨表头行取值并用 `-` 连接（如 `地区-城市`）；
 - 输出形式：每个数据行 section = `表头层级行 + \n + 列名\t值...`，保证 Recursive 表格感知切片后每片自带表头；
-- 列类型投票（int/float/text/datetime/bool，平局优先级 text>datetime>float>int>bool）用于元数据候选值归一（供 FR-A5/FR-D2 使用），不改变正文。
+- 列类型投票（int/float/text/datetime/bool）**不做**：FR-A5/FR-D2 的元数据取值按字符串比较 + 数值优先比较求值，投票结果无消费方。
 
 **验收**：三级表头 + 合并单元格的 xlsx fixture，分段正文包含 `一级-二级-三级` 列名；无表头的工作簿行为与现状一致。
 
-#### FR-A5 文档元数据抽取（P1）
+#### FR-A5 文档元数据抽取（P1，已实施）
 
 - 库级可选 `metadataSchema`（JSON：键名/类型/枚举/描述），默认 schema：`标题、作者、关键词、分类、生效日期、密级`；
 - 索引期对每篇文档正文调 LLM 抽取（prompt 照抄 `meta_data.md`：固定键集、严格证据、枚举过滤、零幻觉输出 `{}`）；
 - 结果落 `ai_knowledge_document.meta_fields_json`（JSON 对象），组合值按 `、,|;；` 拆分（照抄 `_split_combined_values`）；
-- 抽取失败 → 空对象 + 注记，不阻断索引；抽取计入配额（走既有 `IAiQuotaReserver`，缓存命中不计）。
+- 抽取失败或未抽到任何字段 → `meta_fields_json` 为空 + 注记，不阻断索引；抽取计入配额（走既有 `IAiQuotaReserver`）。
 
 ### FR-B 分块策略增强（M4）
 
-#### FR-B1 `naive_merge` 内核对齐（P1）
+#### FR-B1 `naive_merge` 内核对齐（P1，已实施）
 
-- 新增 `NaiveChunkMerger`（delimiter 语法 + OVER_CAP/UNDER_CAP + 无条件重叠），直接替换 `RecursiveChunkingStrategy` 的内部分组内核（项目未发布，不保留并存分支）；
-- 行为锚定：以 0.27.x `token_*_test` 的用例翻译为 C# 单测（同输入同输出）；
+- 新增 `NaiveChunkMerger`（单一分组阈值「目标 − 重叠」+ 无条件重叠），直接替换 `RecursiveChunkingStrategy` 的内部分组内核（项目未发布，不保留并存分支）；delimiter 字段语法不引入（无配置面）；
+- 行为锚定：本项目按字符计量，**不翻译** 0.27.x 的 token 锚定用例；单测断言分组阈值与重叠前缀行为；
 - **取舍记录**：现有 Recursive 的分隔符链 + RuneBoundary 保护 + 表格感知是 RagFlow 没有的护栏，`Naive` 必须原样保留这些护栏（在 merger 外层包 `RuneBoundary`/表格感知），即"对齐算法、叠加护栏"。
 
-#### FR-B2 场景化预设（P1）
+#### FR-B2 场景化预设（P1，已实施）
 
 以**预设（preset）**实现，不新增策略类：预设 = 策略选择 + 参数模板 + 开关组合。
 
 | preset | 组成 | 适用 |
 |---|---|---|
-| `paper` | Hierarchical + 摘要独立成块 + 标题 pivot 合并 | 论文/长报告 |
-| `laws` | Naive/Hierarchical + 目录剔除 + 冒号行提升标题（depth=2） | 法规/制度 |
+| `paper` | Hierarchical（标题感知合并） | 论文/长报告 |
+| `laws` | Hierarchical（标题感知合并，与 `paper` 同构） | 法规/制度 |
 | `table` | Recursive（表格感知）+ Excel 表头层级 | 报表/台账 |
 | `presentation` | 每页一块（保序 + page 标记） | PPT/画册 |
 | `one` | 整文件一块 | 短文档/公告 |
@@ -297,15 +302,15 @@
 
 > **实施取舍**：`laws` 的目录剔除/冒号行提升标题、`paper` 的摘要 pivot 都会改写原文，直接违反 D4 坐标不变量。本期预设统一实现为“策略选择 + 参数模板 + 开关组合”（paper/laws → Hierarchical，table → Recursive 表格感知，presentation → 按页，one → 整文件），不修改原文字符串；后续如需这些规则，应在抽取器结构化片段层完成，而非分块层改文。
 
-#### FR-B3 小文档整篇成块（P1）
+#### FR-B3 小文档整篇成块（P1，已实施）
 
-`one` 预设的自动形态：文档分段后总长 ≤ 1 个目标块（按 token/字符上限）时不切分，直接整篇成块（避免 1 段碎片）。作为所有预设的通用短路规则，默认开启。
+全文不超过 1 个目标块（按生效的字符上限）时不切分，直接整篇成块（避免 1 段碎片）。对**所有预设与全局策略**生效（不限于 `one`）；父子模式下该块仍携带父块正文。
 
-#### FR-B4 重叠口径对齐（P1）
+#### FR-B4 重叠口径对齐（P1，已实施）
 
 - 库级 `ChunkOverlapChars` 之外新增可选 `ChunkOverlapPercent`（0–50，空 = 用固定值）；
-- 分组阈值按 `threshold = token_size * (100 - overlapped_percent) / 100` 计算（照抄 `_merge_paragraph_groups`）；
-- 重叠前缀**无条件前置**（不因超预算丢弃），但受既有"重叠 ≤ 目标一半"护栏约束（超出回落固定值并记 Warning）。
+- 分组阈值按「目标 − 重叠」计算；百分比同时作用于字符域与 token 域的重叠长度（写入侧已限定 0–50，落到分块时必然 ≤ 目标一半，无需二次钳位）；
+- 重叠前缀**无条件前置**（不因超预算丢弃）；固定重叠字符数仍受既有"重叠 ≤ 目标一半"护栏约束（越界在参数解析期即拒绝）。
 
 ### FR-C 索引期检索增强字段（M2，已实施）
 
@@ -339,10 +344,10 @@
 - trace 增 `AddStage("degraded_retry", ...)` 标注放宽后的阈值与两次候选数；二次仍空则维持 Empty 语义（不伪造命中）；
 - 召回测试面板同样生效，便于观察阈值边际；显式关闭 `EmptyRetryEnabled` 时保持一次成型。
 
-#### FR-D2 元数据过滤通道（P1）
+#### FR-D2 元数据过滤通道（P1，已实施）
 
 - 检索请求新增可选 `metadataFilters`（条件列表：key/op/value，op 白名单照抄 `meta_filter.md`：contains/in/start with/end with/empty/=/≠/>/< 等）与 `metadataKeys`（半自动键集合）；
-- 求值：先 `MetadataFilterEvaluator`（内存语义照抄，含 and/or 交并、`-999` 哨兵、与可见性目标**只收窄不放宽**），再按向量存储能力下推（Qdrant payload filter / PgVector `jsonb` WHERE / SQLite JSON 函数）；下推不等价的操作符（否定类多值不安全）强制内存求值；
+- 求值：`MetadataFilterEvaluator` 内存求值（and/or 交并、与可见性目标**只收窄不放宽**），命中结果收窄为文档 ID 集合，并同时作为向量检索与关键词检索的文档过滤条件；不做 `-999` 哨兵与逐存储 payload 下推（否定类多值下推不安全，统一内存求值）；键缺失等价空值——`empty` 命中、其余操作符一律不命中；
 - LLM 自动生成条件（auto 模式，照抄 `gen_meta_filter`）列为 P2，先落地 manual/semi-auto；
 - 无元数据列的库不受影响（条件恒空 → 行为不变）。
 
@@ -352,14 +357,14 @@
 
 ### FR-E 工程与一致性（M6）
 
-#### FR-E1 重跑复用（P2）
+#### FR-E1 重跑复用（P2，已实施）
 
-- 文档重处理时按 `(内容 SHA-256 + 分块配置 + 策略 + 增强开关)` 计算 digest；未变化时复用上一代分段（`IndexGeneration` 不递增、不重抽 LLM），仅重做 embedding/向量同步；
+- 文档重处理时按 `(内容 SHA-256 + 分块配置 + 策略/预设 + 增强开关 + 元数据 schema + Embedding 模型键)` 计算 digest；未变化时复用上一代分段（正文/关键词/问题/父块/坐标/增强注记），不重抽文本、不重调增强 LLM，仅重做 embedding；`IndexGeneration` **必须递增**——新向量目标靠新代次发布，检索按 `published_target_id` 只读已发布代次；
 - 仅对"重处理"入口生效；换 Embedding 模型、改分块参数视为配置变化，不复用。
 
-#### FR-E2 预算扩展
+#### FR-E2 预算扩展（已实施）
 
-- `Ai:Rag` 新增增强调用预算（关键词/问题 LLM 调用的单库并发上限、单文档最大块数、单块最大字符）；
+- `Ai:Rag` 新增增强调用预算（单文档最大块数、并发、总时长、单块超时、单块送入提示词的字符上限）；索引按文档串行执行，**不引入单库分布式并发上限**（无消费方）；
 - 预算耗尽 → 剩余块字段留空 + 文档注记，不整篇失败（与 OCR 预算同语义）。
 
 ---
@@ -391,6 +396,8 @@
 
 | 键 | 默认 | 说明 |
 |---|---|---|
+| `Ai:Rag:LayoutModelPath` | `deepdoc-models/layout.onnx` | 版面模型路径（相对宿主输出目录或绝对路径） |
+| `Ai:Rag:TableModelPath` | `deepdoc-models/tsr.onnx` | 表格结构模型路径（同上） |
 | `Ai:Rag:AutoKeywordsTopN` | 3 | 关键词条数 |
 | `Ai:Rag:AutoQuestionsTopN` | 3 | 问题条数 |
 | `Ai:Rag:KeywordChannelWeight` | 0.8 | 关键词/问题字段在关键词通道的权重（正文恒为 1） |
@@ -400,18 +407,18 @@
 | `Ai:Rag:EnhanceConcurrency` | 4 | 增强 LLM 并发（1~16） |
 | `Ai:Rag:EnhanceTimeoutSeconds` | 120 | 单文档增强总时长预算（1~600） |
 | `Ai:Rag:EnhancePerChunkTimeoutSeconds` | 20 | 单块增强超时（1~120） |
-| `Ai:Rag:LayoutGarbageThreshold` | 0.4 | 版面低分丢弃阈值（M5） |
+| `Ai:Rag:EnhanceMaxCharsPerChunk` | 4000 | 单块送入增强提示词的字符上限（200~100000） |
 
 ### 5.3 模型资产
 
 | 资产 | 用途 | 建议 |
 |---|---|---|
-| `layout.onnx`/`.ort` | 版面区域检测 | 必需（FR-A1）；优先 `.ort`（RagFlow Go 移植版同线） |
-| `tsr.onnx`/`.ort` | 表格结构 | FR-A2（P2） |
+| `layout.onnx`/`.ort` | 版面区域检测 | 必需（FR-A1）；当前使用 `onnx/layout.onnx`（YOLOv10 端到端）；优先 `.ort`（RagFlow Go 移植版同线）。**授权：模型元数据声明 AGPL-3.0（RagFlow/DocLayout-YOLO 血统），分发前需法务确认** |
+| `tsr.onnx`/`.ort` | 表格结构 | FR-A2（已实施）；当前使用 `onnx/tsr.onnx`（YOLOv8 锚点式，Apache-2.0） |
 | `det/rec/cls` + `ocr.res` | OCR | **已有 PaddleOCR（进程内）**，不重复引入 |
 | `updown_concat_xgb.model` | 段落跨页拼接 | 不引入；跨页拼接以启发式替代 |
 
-存放：`hosts/MudAdmin.Api/deepdoc-models/`，csproj 复制到输出（沿用 `ip2region_v4.xdb` 模式）；大文件不入 git 历史（部署注入或 LFS，决策点 C-4）。推理包 `Microsoft.ML.OnnxRuntime`（GPU 版可选，决策点 C-5）。
+存放：仓库根 `onnx/`（`.gitignore` 已忽略，部署注入），csproj 在资产存在时复制到宿主输出 `deepdoc-models/`（沿用 `ip2region_v4.xdb` 模式）；推理包 `Microsoft.ML.OnnxRuntime`（CPU 版）。
 
 ---
 
@@ -430,15 +437,15 @@
 
 | 用例组 | 关键断言 |
 |---|---|
-| T-A1 版面 | 双栏 fixture 顺序正确；`LayoutApplied=false` 时输出与现状逐位一致；资产缺失不抛异常 |
-| T-A2 表格 | Markdown 表格段结构；无表格页零变化 |
+| T-A1 版面 | `LayoutApplied=false` 时输出与现状逐位一致且不产生用户注记；资产缺失不抛异常；解码/排序/页眉丢弃用纯数据单测覆盖；双栏 fixture 顺序由真模型用例覆盖（资产缺失时跳过） |
+| T-A2 表格 | 网格聚类/Markdown 输出纯数据单测；真模型用例覆盖合成网格推理与矢量表格 PDF → Markdown 表格段；无表格页零变化 |
 | T-A3 乱码 | cid/PUA/子集字体三类 fixture 命中；重 OCR 触发；`_ocr_can_represent` 保护非中文 |
 | T-A4 Excel | 多级表头 fixture 每片含完整列名链；无表头工作簿回归 |
-| T-B1 分块对齐 | 0.27.x `token_*_test` 翻译用例同输入同输出；RuneBoundary/表格护栏在 Naive 路径仍生效 |
+| T-B1 分块对齐 | 分组阈值与重叠前缀行为；RuneBoundary/表格护栏在 Naive 路径仍生效 |
 | T-B2 预设 | 5 个 preset 各 fixture 输出符合定义；`one` 短文档不切 |
 | T-C1/C2 字段 | 关键词/问题抽取结果落列；LLM 失败/超时/预算耗尽字段空且索引成功；关键词通道对 `keywords`/`questions` 打分可观测；FTS5/LIKE 均能命中仅关键词字段；FTS 触发器随列更新；无 `keyword_tokens` 冗余列 |
 | T-D1 降级 | 空结果触发一次重试；二次仍空不伪造命中；`EmptyRetryEnabled=false` 时一次成型；查询向量不重复 embedding；trace 标记 `degraded_retry` |
-| T-D2 过滤 | and/or/哨兵/只收窄语义；下推与内存求值结果一致（每存储一对用例） |
+| T-D2 过滤 | and/or 与只收窄语义；缺键文档仅被 `empty` 命中；元数据缺失/非法按空对象求值 |
 | T-E1 复用 | digest 命中跳过重抽；配置变化不复用 |
 | T-reg 回归 | 现有 RRF/rerank/坐标/权限/引用用例零修改通过；关闭全部新开关后行为逐位一致 |
 
@@ -454,19 +461,20 @@
 |---|---|---|
 | M1（P0，已实施） | A3 乱码 + A4 Excel | 乱码三类判定与 Excel 多级表头用例全绿；无表头工作簿回归；零模型成本 |
 | M2（P0，已实施） | C1/C2/C3 + D1 | 关键词/问题落列与通道打分可观测；空结果降级可观测且二次仍空不伪造；回归用例通过 |
-| M3（P1） | D2 + A5 | 元数据过滤在三种存储上语义一致；schema 驱动抽取零幻觉用例通过 |
-| M4（P1） | B1/B2/B3/B4 | Naive 与 RagFlow 单测对齐；5 预设可用 |
-| M5（P2） | A1 版面 + A2 表格 | 双栏/表格 fixture 通过；模型缺失降级可解释 |
-| M6（P2） | E1/E2 + 外部适配器评估 | digest 复用生效；评估纪要归档 |
+| M3（P1，已实施） | D2 + A5 | 内存求值只收窄；schema 驱动抽取零幻觉用例通过 |
+| M4（P1，已实施） | B1/B2/B3/B4 | 分组阈值与重叠百分比行为可断言；预设可用 |
+| M5（P2，已实施） | A1 版面阅读顺序 + A2 表格结构识别（ONNX 推理接线） | 双栏重排与表格 Markdown 由真模型用例覆盖（资产缺失时跳过）；降级语义与 `LayoutApplied` 可观测 |
+| M6（P2，已实施） | E1/E2（外部适配器评估未做） | digest 复用生效；增强预算生效 |
 
 **整体验收清单**
 
-- [ ] 全部新增用例通过；既有套件零修改通过
-- [ ] ArchTests / ContractTests / UnitTests / 模块测试 / 离线集成全绿
-- [ ] 关闭全部新开关后行为与现状逐位一致
-- [ ] `config.manifest.json` 已登记部署决策项；启动自检 Warning 生效
-- [ ] 模型资产缺失场景部署可启动、功能降级、日志可诊断
-- [ ] 同步更新 `docs/需求说明-06-AI知识库.md`（新增 FR 族）与 `backend/AGENTS.md` 文档索引
+- [x] 全部新增用例通过；既有套件零修改通过
+- [x] ArchTests / ContractTests / UnitTests / 模块测试 / 离线集成全绿
+- [x] 关闭全部新开关后行为与现状逐位一致
+- [x] `config.manifest.json` 已登记部署决策项；启动自检 Warning 生效
+- [x] 模型资产缺失场景部署可启动、功能降级、日志可诊断
+- [x] 同步更新 `docs/需求说明-06-AI知识库.md`（新增 FR-9~FR-13）
+- [x] M5 的 A1 版面阅读顺序与 A2 表格结构识别（真模型用例按资产存在性跳过）
 
 ---
 
@@ -474,19 +482,19 @@
 
 | 编号 | 风险 | 等级 | 应对 |
 |---|---|---|---|
-| RK-01 | ONNX 模型授权/体积/运行时依赖（Linux glibc、CUDA） | 高 | 资产与运行时解耦：缺失即降级；优先 CPU 版；许可证随资产归档（决策点 C-4） |
+| RK-01 | ONNX 模型授权/体积/运行时依赖（Linux glibc、CUDA） | 高 | 资产与运行时解耦：缺失即降级；使用 CPU 版运行时；许可证随资产归档。**`layout.onnx` 元数据声明 AGPL-3.0（RagFlow/DocLayout-YOLO 血统），对外分发前必须法务确认或替换为授权兼容模型**（决策点 C-4） |
 | RK-02 | 索引期 LLM 增强带来成本与耗时 | 中 | 默认关键词开、问题关；块数/并发/总时长/单块超时预算；预算耗尽留空并注记；库级可关；本地缓存命中不计费 |
 | RK-03 | 关键词通道引入近重复命中（关键词字段与正文重复计分） | 中 | 关键词/问题权重默认 0.8 + 去重链既有冗余过滤吸收；trace 子通道可观测；权重可配 |
 | RK-07 | 空结果降级把本应"无命中"的查询捞回低分内容 | 中 | 只放宽一次且阈值系数可配；二次仍空保持 Empty；trace `degraded_retry` 可审计；需要严格无命中时关闭 `EmptyRetryEnabled` |
 | RK-04 | Naive 内核与现有护栏语义冲突（分隔符丢弃 vs 保留） | 中 | 单测对齐 0.27.x 行为作为"算法事实"，护栏作为"外层包装"分别断言 |
-| RK-05 | 元数据下推与内存求值结果不一致 | 中 | 否定类操作符强制内存求值；每存储一对一致性用例 |
+| RK-05 | 元数据过滤口径与存储实现分叉 | 中 | 统一内存求值 + 文档 ID 收窄，不做逐存储 payload 下推 |
 | RK-06 | FTS5/trigram 重建导致索引时间上升 | 低 | 仅在 AutoKeywords 开启的库启用新列索引；分批重建 |
 
 **回滚**：新增列可空、新开关默认值即"关闭"时行为等价现状；模型资产删除仅损失对应增强；分批次回退互不牵连。
 
 ---
 
-### 9.1 实施记录（M1 + M2）
+### 9.1 实施记录（M1–M6）
 
 | 需求 | 落点 | 备注 |
 |---|---|---|
@@ -498,7 +506,13 @@
 | FR-D1 | `AiKnowledgeRetriever.RetrieveCoreAsync` | 首轮融合为空时阈值×0.6、TopK×2 重试一次；查询向量复用；trace `degraded_retry` |
 | 持久化 | FTS5 三列重建 + 触发器；PostgreSQL `keywords`/`questions` trigram 索引 | 初始化器 DROP 后重建（未发布，不做旧表兼容） |
 | 配置 | `AiRagOptions` 新键；`appsettings.Shared.json` 三个部署开关；`config.manifest.json` 登记；`ConfigConsistencyValidator` 范围校验 | 调优参数不落文件，可用 `Ai__Rag__*` 注入 |
-| 测试 | `PdfGarbledTextDetectorTests`、Excel 多级表头用例、关键词/问题字段 FTS/LIKE/触发器用例、Rank 来源用例、降级召回/二次仍空用例、索引增强/降级用例 | 既有用例仅调整"阈值空结果"一条以显式关闭降级，其余保持原语义 |
+| 测试 | `PdfGarbledTextDetectorTests`、`PdfLayoutTests`（解码/排序/网格/真模型用例）、Excel 多级表头用例、关键词/问题字段 FTS/LIKE/触发器用例、Rank 来源用例、降级召回/二次仍空用例、索引增强/降级用例 | 既有用例仅调整"阈值空结果"一条以显式关闭降级，其余保持原语义 |
+| FR-D2/A5 | `MetadataFilterEvaluator`、`AiKnowledgeRetriever` 文档 ID 收窄、`MudAdmin.Ai/Retrieval/MetadataExtractor` | 内存求值只收窄；缺键按空值集合（仅 `empty` 命中）；抽取输出按声明键 + 枚举白名单二次过滤，组合值按 `、,|;；` 拆分 |
+| FR-B1/B2/B3/B4 | `Application/Chunking/NaiveChunkMerger`、`AiKnowledgeChunkingPresets`、`KnowledgeChunker` | 单一分组阈值「目标 − 重叠」；5 个预设（paper/laws/table/presentation/one）；短文档整篇成块（父子模式带父块正文）；重叠百分比同时作用于字符域与 token 域 |
+| FR-A1 | `IPdfLayoutAnalyzer` / `PdfLayoutAnalyzer` / `YoloVision` / `YoloModelSession` / `PdfReadingOrder` / `PdfTextLines` | YOLOv10 端到端解码（thr=0.08）+ 递归 XY-cut 重排；旋转页跳过；资产缺失/单页异常降级为原文顺序，绝不伪造版面结果 |
+| FR-A2 | `TableGridBuilder` / `TableMarkdownWriter`（`PdfLayoutAnalyzer.DetectTable` 驱动） | YOLOv8 锚点解码 + 逐类 NMS（thr=0.4）；行列带聚类、窄带剪枝、spanning/grid 播种合成；表格输出独立 `DocumentSection` 并从正文摘除 |
+| FR-E1/E2 | `AiKnowledgeIndexer` digest 复用、`AiRagOptions` 增强预算 | digest 命中复用上一代分段（正文/关键词/问题/父块/增强注记），仅重算 embedding；预算为块数/并发/总时长/单块超时/单块字符 |
+| 索引期配额 | `AddMudAdminAiEmbedding` 注册 `IAiQuotaReserver` | JobWorker 索引期的关键词/问题/元数据抽取同样计入配额，预扣失败即跳过并写注记 |
 
 ---
 

@@ -16,6 +16,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>文档元数据 JSON 列宽；与 <c>ai_knowledge_document.meta_fields_json</c> 对齐。</summary>
     public const int MaxMetaFieldsLength = 8_000;
 
+    /// <summary>OCR 页号清单列宽；与 <c>ocr_pages</c> / <c>unreadable_pages</c> 对齐。</summary>
+    public const int MaxPageListLength = 1_024;
+
     public long Id { get; set; }
     public long KnowledgeId { get; set; }
 
@@ -51,9 +54,21 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     public string? MetaFieldsJson { get; set; }
 
     /// <summary>
-    /// 上一次成功索引的 digest（文件内容 + 分块/增强配置）；命中时可复用上一代分段，跳过解析与 LLM 增强。
+    /// 上一次成功索引的 digest（文件内容 + 分块/增强/OCR 配置）；命中时可复用上一代分段，跳过解析与 LLM 增强。
     /// </summary>
     public string? IndexDigest { get; set; }
+
+    /// <summary>本次成功索引是否由 OCR 产出文本。</summary>
+    public bool OcrApplied { get; set; }
+
+    /// <summary>由 OCR 产出文本的页码（逗号分隔，升序）；无则 <c>NULL</c>。</summary>
+    public string? OcrPages { get; set; }
+
+    /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>NULL</c>。</summary>
+    public string? UnreadablePages { get; set; }
+
+    /// <summary>OCR 模式：<see cref="AiKnowledgeOcrMode.Standard"/> / <see cref="AiKnowledgeOcrMode.Thorough"/>。</summary>
+    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Standard;
 
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }
@@ -120,7 +135,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     }
 
     public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc,
-        string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null)
+        string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null,
+        AiKnowledgeExtractionDiagnostics? diagnostics = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration
             || publishedTargetId <= 0)
@@ -138,10 +154,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         EnhanceNote = NormalizeNote(enhanceNote);
         MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
         IndexDigest = NormalizeDigest(indexDigest);
+        ApplyDiagnostics(diagnostics);
     }
 
     public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc,
-        string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null)
+        string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null,
+        AiKnowledgeExtractionDiagnostics? diagnostics = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || targetId <= 0)
         {
@@ -157,6 +175,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         EnhanceNote = NormalizeNote(enhanceNote);
         MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
         IndexDigest = NormalizeDigest(indexDigest);
+        ApplyDiagnostics(diagnostics);
     }
 
     public void PublishExternalIndex(long targetId, DateTime publishedAtUtc)
@@ -192,8 +211,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         LeaseUntil = null;
     }
 
-    /// <summary>重处理：递增代次并清空结果字段，但保留 digest/元数据以便命中复用。</summary>
-    public void Reprocess(DateTime nowUtc)
+    /// <summary>
+    /// 重处理：递增代次并清空结果字段，但保留 digest/元数据/增强注记以便命中复用。
+    /// <paramref name="enhancedOcr"/> 为 true 时升级为增强识别（更高 DPI/更多页数/更长时长），
+    /// 模式随文档持久化，digest 也包含该模式，避免复用旧模式的解析结果。
+    /// </summary>
+    public void Reprocess(DateTime nowUtc, bool enhancedOcr = false)
     {
         if (Status == AiKnowledgeDocumentStatus.Processing && LeaseUntil > nowUtc)
         {
@@ -206,9 +229,33 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         Attempts = 0;
         LeaseUntil = null;
         LastError = null;
-        EnhanceNote = null;
+        // 增强识别由持久化模式驱动（执行端异步重跑才看得到）；普通重索引即显式改回标准模式。
+        OcrMode = enhancedOcr ? AiKnowledgeOcrMode.Thorough : AiKnowledgeOcrMode.Standard;
+        // EnhanceNote 必须保留：digest 命中时分段与关键词/问题一并复用，注记仍是这批字段的准确描述；
+        // digest 未命中走完整重索引，Complete/PrepareExternal 会用本次结果覆盖它。
         ChunkCount = 0;
         IndexedAt = null;
+        // OCR 诊断属于上一代结果，必须清空，避免旧页码误导治理端。
+        OcrApplied = false;
+        OcrPages = null;
+        UnreadablePages = null;
+    }
+
+    private void ApplyDiagnostics(AiKnowledgeExtractionDiagnostics? diagnostics)
+    {
+        OcrApplied = diagnostics?.OcrApplied == true;
+        OcrPages = NormalizePageList(diagnostics?.OcrPages);
+        UnreadablePages = NormalizePageList(diagnostics?.UnreadablePages);
+    }
+
+    private static string? NormalizePageList(string? pages)
+    {
+        if (string.IsNullOrWhiteSpace(pages))
+        {
+            return null;
+        }
+        var trimmed = pages.Trim();
+        return trimmed.Length <= MaxPageListLength ? trimmed : trimmed[..MaxPageListLength];
     }
 
     private static string? NormalizeMetaFields(string? metaFieldsJson)
@@ -226,4 +273,37 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         var trimmed = note.Trim();
         return trimmed.Length <= MaxEnhanceNoteLength ? trimmed : trimmed[..MaxEnhanceNoteLength];
     }
+}
+
+/// <summary>知识文档 OCR 模式（FR-OCR-7）：Standard 跟随全局配置；Thorough 为增强识别重跑。</summary>
+public static class AiKnowledgeOcrMode
+{
+    public const string Standard = "Standard";
+    public const string Thorough = "Thorough";
+
+    public static bool IsValid(string? mode)
+        => mode is Standard or Thorough;
+
+    public static string Normalize(string? mode) => mode == Thorough ? Thorough : Standard;
+}
+
+/// <summary>
+/// 索引抽取诊断（FR-OCR-6）：把 OCR 覆盖页与不可读页随完成命令落到文档行，
+/// 治理端据此展示「OCR ×N」徽标与不可读页提示。
+/// </summary>
+[NonPersistentDomainType]
+public sealed record AiKnowledgeExtractionDiagnostics(
+    bool OcrApplied,
+    string? OcrPages = null,
+    string? UnreadablePages = null)
+{
+    public static AiKnowledgeExtractionDiagnostics FromPages(IReadOnlyList<int> ocrPages,
+        IReadOnlyList<int> unreadablePages)
+        => new(ocrPages.Count > 0, Join(ocrPages), Join(unreadablePages));
+
+    public static AiKnowledgeExtractionDiagnostics FromDocument(AiKnowledgeDocument document)
+        => new(document.OcrApplied, document.OcrPages, document.UnreadablePages);
+
+    private static string? Join(IReadOnlyList<int> pages)
+        => pages.Count == 0 ? null : string.Join(',', pages.Distinct().Order());
 }

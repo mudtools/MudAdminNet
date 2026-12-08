@@ -82,8 +82,66 @@ public class ChunkEnhancerTests
         Assert.Contains("增强块数上限", result.Note);
     }
 
+    [Fact]
+    public async Task 配额不足时应跳过调用并留空注记()
+    {
+        var quota = Substitute.For<IAiQuotaReserver>();
+        quota.TryReserveAsync(Arg.Any<long>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+        var enhancer = Create("关键词A", out var client, quotaReserver: quota, dailyQuota: 100);
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["正文"], 7, 1));
+
+        Assert.Null(result.Items[0].Keywords);
+        Assert.Contains("模型配额不足", result.Note);
+        Assert.Equal(0, client.CallCount);
+    }
+
+    [Fact]
+    public async Task 调用失败应归还已预扣配额()
+    {
+        var quota = Substitute.For<IAiQuotaReserver>();
+        quota.TryReserveAsync(Arg.Any<long>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+        var enhancer = Create("关键词A", out _, quotaReserver: quota, dailyQuota: 100,
+            clientFactory: () => new ThrowingChatClient());
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["正文"], 7, 1));
+
+        Assert.Null(result.Items[0].Keywords);
+        Assert.Contains("部分分块增强失败", result.Note);
+        await quota.Received(1).ReleaseAsync(7, "chat", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 总时长预算耗尽时应保留已完成块()
+    {
+        var enhancer = Create("关键词A", out _, options: new AiOptions
+        {
+            Rag = new AiRagOptions
+            {
+                AutoKeywords = true,
+                AutoQuestions = false,
+                AutoKeywordsTopN = 2,
+                EnhanceConcurrency = 1,
+                EnhanceTimeoutSeconds = 1,
+                EnhancePerChunkTimeoutSeconds = 60
+            }
+        }, clientFactory: () => new BlockingAfterFirstChatClient("关键词A"));
+
+        var result = await enhancer.EnhanceAsync(new AiKnowledgeChunkEnhanceRequest(
+            ["正文一", "正文二"], 7, 2));
+
+        Assert.Equal("关键词A", result.Items[0].Keywords);
+        Assert.Null(result.Items[1].Keywords);
+        Assert.Contains("增强总时长超出预算", result.Note);
+    }
+
     private static ChunkEnhancer Create(string reply, out ScriptedChatClient client,
-        AiOptions? options = null)
+        AiOptions? options = null, IAiQuotaReserver? quotaReserver = null, int dailyQuota = 0,
+        Func<IChatClient>? clientFactory = null)
     {
         var repository = Substitute.For<ISysAiModelRepository>();
         repository.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>())
@@ -99,11 +157,12 @@ public class ChunkEnhancerTests
                 MaxContextMessages = 20,
                 Temperature = 0.2,
                 TopP = 0.9,
-                MaxOutputTokens = 256
+                MaxOutputTokens = 256,
+                DailyQuota = dailyQuota
             });
         client = new ScriptedChatClient(reply);
         var provider = Substitute.For<IAiChatClientProvider>();
-        provider.GetClient(Arg.Any<AiModelDescriptor>()).Returns(client);
+        provider.GetClient(Arg.Any<AiModelDescriptor>()).Returns(clientFactory?.Invoke() ?? client);
         options ??= new AiOptions
         {
             Rag = new AiRagOptions
@@ -117,7 +176,7 @@ public class ChunkEnhancerTests
             }
         };
         return new ChunkEnhancer(repository, provider, Options.Create(options),
-            NullLogger<ChunkEnhancer>.Instance);
+            NullLogger<ChunkEnhancer>.Instance, quotaReserver);
     }
 
     private sealed class ScriptedChatClient(string reply) : IChatClient
@@ -137,6 +196,59 @@ public class ChunkEnhancerTests
         {
             await Task.CompletedTask;
             yield return new ChatResponseUpdate(ChatRole.Assistant, reply);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    /// <summary>调用即抛异常：验证失败后归还预扣配额且不击穿索引主链路。</summary>
+    private sealed class ThrowingChatClient : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("模型不可用");
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    /// <summary>首块立即返回，其后一直挂到取消：验证总时长预算耗尽时已完成块的结果被保留。</summary>
+    private sealed class BlockingAfterFirstChatClient(string reply) : IChatClient
+    {
+        private int _calls;
+
+        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply));
+            }
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;

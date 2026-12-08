@@ -119,6 +119,74 @@ public sealed class ChunkingStrategyTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("paper")]
+    [InlineData("laws")]
+    public void 全文不超过目标块时应整篇成块且不依赖预设(string? preset)
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ChunkTargetChars = 500,
+            ChunkOverlapChars = 80
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = "第一段正文。\n\n第二段正文。";
+
+        var chunks = chunker.ChunkForIndex([], text, preset: preset);
+
+        var chunk = Assert.Single(chunks);
+        Assert.Equal(text, chunk.Text);
+        Assert.Equal(0, chunk.StartPosition);
+        Assert.Equal(text.Length, chunk.EndPosition);
+    }
+
+    [Fact]
+    public void 整篇成块时父子模式应带上父块正文()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ParentChildEnabled = true,
+            ChunkTargetChars = 500,
+            ParentChunkTargetChars = 1500
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = "第一段正文。\n\n第二段正文。";
+
+        var chunk = Assert.Single(chunker.ChunkForIndex([], text));
+
+        Assert.Equal(text, chunk.ParentText);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(50, true)]
+    public void 重叠百分比应同时作用于Token模式(int percent, bool expectOverlap)
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ChunkingStrategy = MudAdmin.SharedKernel.Options.AiRagOptions.ChunkingStrategyTokenAware,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 0,
+            ChunkTargetTokens = 20,
+            ChunkOverlapTokens = 0
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = string.Concat(Enumerable.Repeat("知识库检索增强。", 60));
+
+        var chunks = chunker.ChunkForIndex([], text, overlapPercent: percent);
+
+        Assert.True(chunks.Count > 1);
+        if (expectOverlap)
+        {
+            Assert.True(chunks[1].StartPosition < chunks[0].EndPosition, "百分比未生效到 token 重叠");
+        }
+        else
+        {
+            Assert.Equal(chunks[0].EndPosition, chunks[1].StartPosition);
+        }
+    }
+
+    [Theory]
     [InlineData("abcd中文", 3)]
     [InlineData("ab", 1)]
     [InlineData("中文", 2)]

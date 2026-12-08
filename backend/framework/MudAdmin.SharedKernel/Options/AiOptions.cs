@@ -410,6 +410,9 @@ public sealed class AiRagOptions
     /// <summary>单块增强调用超时（秒）。</summary>
     public int EnhancePerChunkTimeoutSeconds { get; set; } = 20;
 
+    /// <summary>单块送入增强提示词的字符上限；超长截断，避免单块把上下文预算挤爆。</summary>
+    public int EnhanceMaxCharsPerChunk { get; set; } = 4000;
+
     /// <summary>空结果降级重试总开关：首轮融合为空时放宽阈值与 TopK 再召回一次。</summary>
     public bool EmptyRetryEnabled { get; set; } = true;
 
@@ -431,8 +434,11 @@ public sealed class AiRagOptions
     /// </summary>
     public bool LayoutAnalysisEnabled { get; set; } = true;
 
-    /// <summary>版面/表格 ONNX 模型相对 Api 输出目录的路径（调优参数，缺省即可）。</summary>
+    /// <summary>版面检测 ONNX 模型相对宿主输出目录的路径（调优参数，缺省即可）。</summary>
     public string LayoutModelPath { get; set; } = "deepdoc-models/layout.onnx";
+
+    /// <summary>表格结构（tsr）ONNX 模型相对宿主输出目录的路径；缺失时表格退回纯文本行拼接。</summary>
+    public string TableModelPath { get; set; } = "deepdoc-models/tsr.onnx";
 
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;

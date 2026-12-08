@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// 索引期分块关键词/问题增强（RagFlow <c>keyword_prompt.md</c> / <c>question_prompt.md</c> 对译）。
+/// 索引期分块关键词/问题增强（<c>keyword_prompt.md</c> / <c>question_prompt.md</c> 对译）。
 /// <para>
 /// 走既有 OpenAI 兼容客户端与默认 Chat 模型；块数、并发、总时长、单块超时四道预算硬约束。
 /// 任一调用失败/超时/配额不足只让对应块字段留空并返回文档级注记，<b>绝不抛出</b>——
@@ -27,7 +27,6 @@ public sealed partial class ChunkEnhancer(
     ILogger<ChunkEnhancer> logger,
     IAiQuotaReserver? quotaReserver = null) : IAiKnowledgeChunkEnhancer
 {
-    private const int MaxPromptContentChars = 4_000;
     private const int MaxKeywordChars = 64;
     private const int MaxQuestionChars = 200;
 
@@ -56,7 +55,9 @@ public sealed partial class ChunkEnhancer(
 
         var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
         var budget = Math.Clamp(request.MaxBlocks, 0, contents.Count);
+        var maxChars = Math.Clamp(rag.EnhanceMaxCharsPerChunk, 200, 100_000);
         var failed = 0;
+        var quotaExhausted = 0;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.EnhanceTimeoutSeconds, 1, 600)));
         try
@@ -64,7 +65,8 @@ public sealed partial class ChunkEnhancer(
             await Parallel.ForEachAsync(Enumerable.Range(0, budget), new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Clamp(rag.EnhanceConcurrency, 1, 16),
-                CancellationToken = ct
+                // 总时长预算必须作用在调度上：预算耗尽后不再派发剩余块，而不是让它们排完队再逐个超时。
+                CancellationToken = timeout.Token
             }, async (index, _) =>
             {
                 try
@@ -73,17 +75,31 @@ public sealed partial class ChunkEnhancer(
                     chunkTimeout.CancelAfter(TimeSpan.FromSeconds(
                         Math.Clamp(rag.EnhancePerChunkTimeoutSeconds, 1, 120)));
 
-                    var keywords = rag.AutoKeywords
-                        ? await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN), chunkTimeout.Token)
-                        : null;
-                    var questions = autoQuestions
-                        ? await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN), chunkTimeout.Token)
-                        : null;
+                    string? keywordText = null;
+                    string? questionText = null;
+                    if (rag.AutoKeywords)
+                    {
+                        var keywords = await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN, maxChars), chunkTimeout.Token);
+                        keywordText = keywords.Text;
+                        if (keywords.QuotaExhausted)
+                        {
+                            Interlocked.Increment(ref quotaExhausted);
+                        }
+                    }
+                    if (autoQuestions)
+                    {
+                        var questions = await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN, maxChars), chunkTimeout.Token);
+                        questionText = questions.Text;
+                        if (questions.QuotaExhausted)
+                        {
+                            Interlocked.Increment(ref quotaExhausted);
+                        }
+                    }
                     items[index] = new AiKnowledgeChunkEnhancement(
-                        ParseKeywords(keywords, rag.AutoKeywordsTopN),
-                        ParseQuestions(questions, rag.AutoQuestionsTopN));
+                        ParseKeywords(keywordText, rag.AutoKeywordsTopN),
+                        ParseQuestions(questionText, rag.AutoQuestionsTopN));
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
@@ -100,15 +116,23 @@ public sealed partial class ChunkEnhancer(
         {
             throw;
         }
+        catch (OperationCanceledException)
+        {
+            // 总时长预算耗尽：已完成的块结果保留，未派发的块字段留空。
+        }
 
-        var notes = new List<string>(2);
+        var notes = new List<string>(3);
         if (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             notes.Add($"增强总时长超出预算（{rag.EnhanceTimeoutSeconds} 秒），剩余块已留空");
         }
-        else if (failed > 0)
+        if (failed > 0)
         {
             notes.Add($"部分分块增强失败（{failed}/{budget}），失败块的关键词/问题已留空");
+        }
+        if (quotaExhausted > 0)
+        {
+            notes.Add($"模型配额不足，{quotaExhausted} 次增强调用已跳过，对应字段留空");
         }
         if (budget < contents.Count)
         {
@@ -117,8 +141,8 @@ public sealed partial class ChunkEnhancer(
         return new AiKnowledgeChunkEnhanceResult(items, notes.Count == 0 ? null : string.Join("；", notes));
     }
 
-    /// <summary>单次增强调用；配额不足返回 null 并记数，失败释放已预扣配额后向上抛由块级兜底。</summary>
-    private async Task<string?> CompleteAsync(IChatClient client, SysAiModel model,
+    /// <summary>单次增强调用；配额不足返回空文本并打标，失败释放已预扣配额后向上抛由块级兜底。</summary>
+    private async Task<(string? Text, bool QuotaExhausted)> CompleteAsync(IChatClient client, SysAiModel model,
         long ownerUserId, string prompt, CancellationToken ct)
     {
         var reserved = false;
@@ -126,7 +150,7 @@ public sealed partial class ChunkEnhancer(
         {
             if (!await quotaReserver.TryReserveAsync(ownerUserId, model.ModelKey, model.DailyQuota, ct))
             {
-                return null;
+                return (null, true);
             }
             reserved = true;
         }
@@ -143,9 +167,9 @@ public sealed partial class ChunkEnhancer(
                 {
                     await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, ct);
                 }
-                return null;
+                return (null, false);
             }
-            return text;
+            return (text, false);
         }
         catch
         {
@@ -164,9 +188,9 @@ public sealed partial class ChunkEnhancer(
         }
     }
 
-    private static string BuildKeywordPrompt(string content, int topN)
+    private static string BuildKeywordPrompt(string content, int topN, int maxChars)
     {
-        var text = Clip(content);
+        var text = Clip(content, maxChars);
         return $"""
 ## Role
 You are a text analyzer.
@@ -187,9 +211,9 @@ Extract the most important keywords/phrases of a given piece of text content.
 """;
     }
 
-    private static string BuildQuestionPrompt(string content, int topN)
+    private static string BuildQuestionPrompt(string content, int topN, int maxChars)
     {
-        var text = Clip(content);
+        var text = Clip(content, maxChars);
         return $"""
 ## Role
 You are a text analyzer.
@@ -212,8 +236,8 @@ Propose {Math.Clamp(topN, 1, 20)} questions about a given piece of text content.
 """;
     }
 
-    private static string Clip(string content)
-        => content.Length <= MaxPromptContentChars ? content : content[..MaxPromptContentChars];
+    private static string Clip(string content, int maxChars)
+        => content.Length <= maxChars ? content : content[..maxChars];
 
     private static string? ParseKeywords(string? raw, int topN)
     {

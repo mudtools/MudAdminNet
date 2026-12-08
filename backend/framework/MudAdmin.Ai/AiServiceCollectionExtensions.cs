@@ -50,8 +50,6 @@ public static class AiServiceCollectionExtensions
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
         services.AddScoped<IMcpServerProbe, McpServerProbe>();
-        // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript）
-        services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
         // 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
         // 平台槽位提示词：60s 进程内缓存 + 部署熔断（Ai:PromptSlots:Enabled）；
@@ -91,7 +89,8 @@ public static class AiServiceCollectionExtensions
 
     /// <summary>
     /// 执行端最小检索装配：只注册 Embedding 与 Rerank（知识模块在该宿主也会注册仓储/检索器，
-    /// 保持端口可解析）；不注册聊天、MCP、配额或工具目录。
+    /// 保持端口可解析）；不注册聊天、MCP 或工具目录。
+    /// <para>配额预留必须在此注册：索引期关键词/问题/元数据抽取跑在 JobWorker，缺注册会让这些 LLM 调用逃过配额。</para>
     /// </summary>
     public static IServiceCollection AddMudAdminAiEmbedding(this IServiceCollection services, IConfiguration configuration)
     {
@@ -99,6 +98,8 @@ public static class AiServiceCollectionExtensions
         // 模型级客户端工厂：索引期分块增强与 Embedding 共用；执行端也必须可解析（JobWorker）。
         services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
+        // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript/IAiUsageStore）
+        services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
         // 索引期关键词/问题增强：只依赖默认 Chat 模型与可选配额端口；失败一律降级为空。
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
         // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。
