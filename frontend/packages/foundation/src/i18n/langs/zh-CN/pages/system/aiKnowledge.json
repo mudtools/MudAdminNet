@@ -42,6 +42,7 @@
   "chunksFilterPlaceholder": "按分段正文关键词过滤",
   "query": "查询",
   "totalChunks": "共 {count} 段",
+  "documentTotal": "共 {count} 个文档",
   "prefixLabel": "前缀：",
   "headingLabel": "章节：",
   "pageLabel": "第 {page} 页",

@@ -186,6 +186,7 @@ function isAllowed(userId: string): boolean {
           current: pageNum,
           pageSize,
           showSizeChanger: false,
+          showQuickJumper: true,
           total,
           onChange: changePage,
         }"

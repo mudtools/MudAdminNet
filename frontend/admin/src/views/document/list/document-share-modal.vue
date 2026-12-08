@@ -118,6 +118,7 @@ const candidatePagination = computed<TableProps['pagination']>(() => ({
   current: candidatePage.pageNum,
   pageSize: candidatePage.pageSize,
   showSizeChanger: true,
+  showQuickJumper: true,
   showTotal: (total: number) =>
     t('pages.document.share.paginationTotal', { total }),
   total: candidatePage.total,

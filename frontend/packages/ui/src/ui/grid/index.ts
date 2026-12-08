@@ -168,10 +168,18 @@ setupVbenVxeTable({
             'NextPage',
             'NextJump',
             'End',
+            // 总页数（自定义文案「共 N 页」，默认布局只会显示一个光秃秃的数字）
+            'PageCount',
+            // 「前往 __ 页」跳转输入框
+            'FullJump',
           ],
           // 分页可选条数
           pageSizes: [10, 20, 30],
           size: 'mini',
+          slots: {
+            pageCount: ({ pageCount }: { pageCount: number }) =>
+              `共 ${pageCount} 页`,
+          },
         },
         rowConfig: {
           // 鼠标移入行显示 hover 样式

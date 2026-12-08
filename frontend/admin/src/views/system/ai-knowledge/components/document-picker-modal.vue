@@ -365,6 +365,9 @@ watch(
           current: pageNum,
           pageSize: PAGE_SIZE,
           showSizeChanger: false,
+          showQuickJumper: true,
+          showTotal: (value: number) =>
+            t('pages.system.aiKnowledge.documentTotal', { count: value }),
           total,
         }"
         :row-selection="rowSelection"
