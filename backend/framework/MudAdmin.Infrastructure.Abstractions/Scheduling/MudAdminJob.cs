@@ -62,6 +62,8 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
         Log.LogInformation1(Logger, executorName, key, context.FireInstanceId);
 
         var status = "0";
+        // 任务自判"本轮无实际工作"（Skipped）：成功但不落 sys_job_log，避免高频空转刷大调度日志
+        var skipped = false;
         string? message = null;
         string? exceptionInfo = null;
         try
@@ -75,7 +77,16 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
                 Log.LogError2(Logger, executorName, key, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
                 throw new JobExecutionException($"任务[{executorName}]执行失败: {result.Message}");
             }
-            Log.LogInformation3(Logger, executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
+
+            skipped = result.IsSkipped;
+            if (skipped)
+            {
+                Log.LogDebug1(Logger, executorName, result.Message);
+            }
+            else
+            {
+                Log.LogInformation3(Logger, executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -100,7 +111,11 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
         }
         finally
         {
-            await WriteJobLogAsync(context, key, executorName, startedAt, status, message, exceptionInfo);
+            // 失败/取消恒留痕（可审计）；成功且任务自判跳过时不写库，避免空转放大 sys_job_log
+            if (!skipped)
+            {
+                await WriteJobLogAsync(context, key, executorName, startedAt, status, message, exceptionInfo);
+            }
         }
     }
 
@@ -221,6 +236,9 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
 
         [LoggerMessage(Level = LogLevel.Information, Message = "任务完成：{Executor} 成功={Success}，消息={Message}，耗时={Elapsed}ms")]
         public static partial void LogInformation3(ILogger logger, string executor, bool success, string? message, double elapsed);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "任务跳过（不落调度日志）：{Executor}，原因={Message}")]
+        public static partial void LogDebug1(ILogger logger, string executor, string? message);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "任务取消：{Executor}（job={Job}）")]
         public static partial void LogWarning4(ILogger logger, string executor, Quartz.JobKey job);

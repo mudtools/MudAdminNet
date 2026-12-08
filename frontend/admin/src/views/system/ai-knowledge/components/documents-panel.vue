@@ -786,7 +786,8 @@ function formatTime(value?: null | string) {
                 <Tag color="orange">
                   {{
                     $t('pages.system.aiKnowledge.ocrUnreadableBadge', {
-                      count: pageListText(row.unreadablePages).split('、').length,
+                      count: pageListText(row.unreadablePages).split('、')
+                        .length,
                     })
                   }}
                 </Tag>
@@ -881,11 +882,7 @@ function formatTime(value?: null | string) {
               :title="$t('pages.system.aiKnowledge.enhancedReprocessConfirm')"
               @confirm="handleReprocess(row, true)"
             >
-              <Button
-                :icon="h(ThunderboltOutlined)"
-                size="small"
-                type="link"
-              >
+              <Button :icon="h(ThunderboltOutlined)" size="small" type="link">
                 {{ $t('pages.system.aiKnowledge.enhancedReprocessAction') }}
               </Button>
             </Popconfirm>

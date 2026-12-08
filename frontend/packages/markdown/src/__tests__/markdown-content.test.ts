@@ -22,9 +22,7 @@ vi.mock('../core/mermaid/index.js', async (importOriginal) => {
   };
 });
 
-const { default: MarkdownContent } = await import(
-  '../vue/MarkdownContent.vue'
-);
+const { default: MarkdownContent } = await import('../vue/MarkdownContent.vue');
 
 /** happy-dom 的 IntersectionObserver 不回调，这里替换为同步命中桩。 */
 class ImmediateIntersectionObserver {

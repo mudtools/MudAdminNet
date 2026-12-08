@@ -16,7 +16,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// jobParams 为 "from,to" 区间；按实例注册表把区间切成实例数份，本实例只处理自己的子区间
 /// （对应源端 SnailJob 服务端静态分片 + 客户端只处理 assigned shard 的语义）。
 /// </summary>
-[JobExecutor("testStaticShardingJob", Group = "mudadmin", Description = "静态分片任务（按实例数切分参数区间）")]
+[JobExecutor("testStaticShardingJob", Group = SchedulingConstants.DemoGroup, Description = "静态分片任务（按实例数切分参数区间）")]
 public sealed partial class TestStaticShardingJob(
     ILogger<TestStaticShardingJob> logger,
     IJobRetryPolicy retryPolicy,

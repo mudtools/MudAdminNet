@@ -10,7 +10,10 @@
  */
 import MarkdownIt from 'markdown-it';
 
-import { isMermaidFence, renderMermaidPlaceholder } from './mermaid/placeholder.js';
+import {
+  isMermaidFence,
+  renderMermaidPlaceholder,
+} from './mermaid/placeholder.js';
 import { isSafeUrl } from './url-policy.js';
 
 /** 单条消息参与渲染的最大字符数：超出部分截断并提示，避免长文本阻塞主线程。 */
@@ -119,12 +122,16 @@ export function createChatMarkdown(
     const truncatedLine = (env as ChatMarkdownRenderOptions | undefined)
       ?.truncatedFenceLine;
     return renderMermaidPlaceholder(escapeHtml(token.content), {
-      truncated: truncatedLine !== undefined && truncatedLine === token.map?.[0],
+      truncated:
+        truncatedLine !== undefined && truncatedLine === token.map?.[0],
     });
   };
 
   return {
-    render(markdown: string, renderOptions?: ChatMarkdownRenderOptions): string {
+    render(
+      markdown: string,
+      renderOptions?: ChatMarkdownRenderOptions,
+    ): string {
       const source = markdown ?? '';
       const truncated = source.length > opts.maxLength;
       const html = md.render(

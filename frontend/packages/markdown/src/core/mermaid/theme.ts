@@ -100,10 +100,9 @@ export function resolveMermaidTheme(
   mode: MermaidThemeMode = 'auto',
 ): MermaidTheme {
   const doc = root.ownerDocument;
-  const fallback =
-    (mode === 'auto' ? isDarkMode(doc) : mode === 'dark')
-      ? DARK_FALLBACK
-      : LIGHT_FALLBACK;
+  const fallback = (mode === 'auto' ? isDarkMode(doc) : mode === 'dark')
+    ? DARK_FALLBACK
+    : LIGHT_FALLBACK;
   const view = doc.defaultView;
   if (!view) {
     return fallback;

@@ -30,10 +30,7 @@ const visible = computed({
 
 const expireText = computed(() =>
   props.record
-    ? formatExpireTime(
-        props.record.expireTime,
-        t('pages.ai.memory.longTerm'),
-      )
+    ? formatExpireTime(props.record.expireTime, t('pages.ai.memory.longTerm'))
     : '',
 );
 
