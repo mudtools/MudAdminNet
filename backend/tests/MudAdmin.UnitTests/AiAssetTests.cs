@@ -251,6 +251,51 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 未发布改动应按草稿与已发布快照的语义差异识别()
+    {
+        using var uow = _fsql.CreateUnitOfWork();
+        var prompts = PromptRepository(uow.Orm);
+        var agents = AgentRepository(uow.Orm);
+        await InsertPromptAsync();
+        var agent = SysAiAgent.Create("pending-draft-agent", "草稿智能体", null, null);
+        agent.Id = 300;
+        await agents.AddAsync(agent);
+
+        var config = DraftConfig();
+        var (json, hash) = AiAgentConfigCodecAccess.SerializeDraft(config);
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, 1, json, hash);
+        draft.Id = 400;
+        await agents.AddVersionAsync(draft);
+        await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
+        var handler = Publisher(agents, prompts, McpStore(uow.Orm), KnowledgeCatalog());
+        await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
+
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm));
+        Assert.Empty(await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
+
+        // 与已发布快照完全一致的草稿不算改动（不能因为"有草稿"就误报）
+        var publishedJson = uow.Orm.Select<SysAiAgentVersion>()
+            .Where(v => v.AgentId == agent.Id && v.Status == SysAiAgentVersion.Published)
+            .First()
+            .ConfigJson;
+        var same = SysAiAgentVersion.CreateDraft(agent.Id, 2, publishedJson,
+            AiAgentConfigJson.ComputeHash(publishedJson));
+        same.Id = 401;
+        await agents.AddVersionAsync(same);
+        await agents.ReplaceKnowledgeRefsAsync(same.Id, config.Knowledge!.Ids!);
+        Assert.Empty(await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
+
+        // 草稿追加工具：能力口径变化应被识别为未发布改动
+        var (changedJson, changedHash) = AiAgentConfigCodecAccess.SerializeDraft(
+            config with { Skills = new AiAgentSkillsConfig(["search", "write"], null) });
+        same.UpdateDraft(changedJson, changedHash);
+        Assert.True(await agents.UpdateVersionAsync(same));
+        Assert.Contains(agent.Id, await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
+
+        uow.Commit();
+    }
+
+    [Fact]
     public async Task 知识模块缺席时应拒绝有绑定发布并允许无绑定发布()
     {
         using var uow = _fsql.CreateUnitOfWork();

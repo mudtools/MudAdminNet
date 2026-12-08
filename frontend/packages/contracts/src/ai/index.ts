@@ -73,6 +73,14 @@ export interface AiAgentOption {
   allowModelOverride?: boolean;
   /** 资产级图标（Iconify 名称，如 lucide:bot）；留空时前端回退统一机器人图标 */
   icon?: null | string;
+  /** 绑定的知识库数量（发布快照不保存知识 ID，由关系表回填） */
+  knowledgeCount?: number;
+  /** 快照内的本地工具数量（skills.toolNames） */
+  toolCount?: number;
+  /** 绑定的 MCP 服务数量 */
+  mcpServerCount?: number;
+  /** 存在与已发布快照语义不一致的草稿（仅管理端提示，不代表助手端已生效） */
+  hasUnpublishedDraft?: boolean;
 }
 
 /** 附件类型（与后端 AiAttachmentKind 对齐） */

@@ -222,6 +222,10 @@ const attachmentEnabled = computed(
 const canManageModels = computed(() =>
   props.platform.hasPermission('ai:model:list'),
 );
+/** 「有未发布改动」只对能编辑智能体的人展示：业务端/移动端看不到草稿概念 */
+const canManageAgents = computed(() =>
+  props.platform.hasPermission('ai:agent:edit'),
+);
 /**
  * 上传走 `/ai/attachment`（仅要求 ai:chat:use，与对话同权限），
  * 因此业务端不再需要文件管理权限；可达本页即可上传，服务端仍会二次校验。
@@ -908,6 +912,7 @@ onBeforeUnmount(stop);
       <AgentPicker
         v-else-if="picking && !isScoped"
         :agents="agentOptions"
+        :can-manage-agents="canManageAgents"
         :selected-agent-id="agentId"
         @pick="handleAgentPicked"
       />

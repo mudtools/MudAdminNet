@@ -183,6 +183,13 @@ public interface IAiAgentRuntimeReader
 
     /// <summary>按适用端列出已发布智能体</summary>
     Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(string? domain, CancellationToken ct = default);
+
+    /// <summary>
+    /// 存在"与已发布快照语义不一致草稿"的智能体 ID 集合。
+    /// 仅供管理端展示"有未发布改动"提示，对话与检索链路不得使用。
+    /// </summary>
+    Task<IReadOnlySet<long>> ListPendingDraftAgentIdsAsync(
+        IReadOnlyCollection<long> agentIds, CancellationToken ct = default);
 }
 
 /// <summary>内置智能体稳定标识。</summary>
