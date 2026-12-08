@@ -14,7 +14,7 @@ internal static class InstallSecretProvisioner
     /// <summary>加密口令字符集：去除易混淆字符（0/O/1/l/I）的大小写字母数字，UTF-8 下每字符 1 字节</summary>
     private const string PasswordAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
 
-    /// <summary>JWT 签名密钥随机字节数：Base64 后 64 个 ASCII 字符（≥ SecretGovernance 要求的 32 字节）</summary>
+    /// <summary>JWT 签名密钥随机字节数：Base64 后 64 个 ASCII 字符（满足 HS256 ≥ 32 字节要求）</summary>
     private const int JwtKeyBytes = 48;
 
     /// <summary>字段加密口令长度：AES-256 要求 16/24/32 字节（UTF-8），取上限 32</summary>

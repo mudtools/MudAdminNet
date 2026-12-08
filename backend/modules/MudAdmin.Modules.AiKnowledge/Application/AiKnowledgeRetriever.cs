@@ -38,6 +38,9 @@ public sealed partial class AiKnowledgeRetriever(
     ILogger<AiKnowledgeRetriever> logger,
     IEmbeddingCache? embeddingCache = null) : IKnowledgeRetriever, IAiKnowledgePreviewer
 {
+    /// <summary>降级重试轮的通道名前缀：与首轮通道同名会让 trace 出现两行同名通道，无法区分是哪一轮的命中。</summary>
+    private const string RetryChannelPrefix = "degraded_retry:";
+
     public async Task<AiKnowledgePreviewVo> PreviewAsync(AiKnowledgePreviewBo request,
         CancellationToken ct = default)
     {
@@ -52,7 +55,7 @@ public sealed partial class AiKnowledgeRetriever(
             request.KnowledgeIds,
             new AiAgentKnowledgeConfig(true, request.TopK, request.Threshold, null, false, null,
                 request.RerankModelKey),
-            12_000), trace, ct);
+            12_000, null, request.MetadataFilter, request.MetadataKeys), trace, ct);
         var citationChunkIds = result.Citations.Select(citation => citation.ChunkId).Distinct().ToArray();
         IReadOnlyList<AiKnowledgeCitationRow> rows = citationChunkIds.Length == 0
             ? []
@@ -63,8 +66,8 @@ public sealed partial class AiKnowledgeRetriever(
             {
                 rowMap.TryGetValue(citation.ChunkId, out var row);
                 return new AiKnowledgePreviewItem(citation.KnowledgeId, citation.KnowledgeName,
-                    citation.DocumentId, citation.FileName, citation.ChunkId, citation.ChunkNo,
-                    citation.Snippet, citation.Score,
+                    citation.DocumentId, citation.DocumentCode ?? "", citation.FileName, citation.ChunkId,
+                    citation.ChunkNo, citation.Snippet, citation.Score,
                     row?.StartPosition ?? 0, row?.EndPosition ?? 0, row?.Heading, row?.Page);
             })
             .ToArray();
@@ -125,6 +128,35 @@ public sealed partial class AiKnowledgeRetriever(
         {
             return Empty();
         }
+        // 元数据过滤：只在已按知识库/权限收窄的文档范围内再收紧；过滤开关关闭时 fail-closed，
+        // 不返回范围外结果。无元数据列的库不受影响（条件为空或未应用时行为不变）。
+        IReadOnlyCollection<long>? allowedDocumentIds = null;
+        if (request.MetadataFilter is { Conditions.Count: > 0 })
+        {
+            if (!ragOptions.Value.MetadataFilterEnabled)
+            {
+                trace?.AddStage("metadata_filter", targets.Count, 0, "元数据过滤总开关已关闭");
+                return Empty();
+            }
+            var metadataRows = await repository.ListDocumentMetadataAsync(visibleKnowledgeIds, null, timeout.Token);
+            var filterResult = MetadataFilterEvaluator.Evaluate(metadataRows, request.MetadataFilter,
+                request.MetadataKeys);
+            if (filterResult.Applied)
+            {
+                trace?.AddStage("metadata_filter", targets.Count, filterResult.DocumentIds.Count);
+                if (filterResult.DocumentIds.Count == 0)
+                {
+                    return Empty();
+                }
+                var allowed = filterResult.DocumentIds.ToHashSet();
+                targets = targets.Where(target => allowed.Contains(target.DocumentId)).ToArray();
+                allowedDocumentIds = allowed;
+                if (targets.Count == 0)
+                {
+                    return Empty();
+                }
+            }
+        }
         var rankings = new List<IReadOnlyList<AiVectorMatch>>();
         var queryVectors = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
         // 原问题 + 扩展变体；关键词通道只跑原问题（避免组合爆炸）。
@@ -132,6 +164,8 @@ public sealed partial class AiKnowledgeRetriever(
         var models = await modelCatalog.ListAsync(targets.Select(a => a.Target.EmbeddingModelKey).Distinct().ToArray(),
             timeout.Token);
         var modelMap = models.ToDictionary(a => a.ModelKey);
+        // 查询向量只算一次：降级重试复用同一批向量，不重复调用 embedding。
+        var embeddedByModel = new Dictionary<string, IReadOnlyList<ReadOnlyMemory<float>>>(StringComparer.Ordinal);
         foreach (var modelGroup in targets.GroupBy(a => a.Target.EmbeddingModelKey))
         {
             timeout.Token.ThrowIfCancellationRequested();
@@ -140,52 +174,76 @@ public sealed partial class AiKnowledgeRetriever(
                 throw new ServiceException("知识库 Embedding 模型不可用");
             }
             var embedded = await EmbedQueriesAsync(modelGroup.Key, model.Dimension.Value, queries, timeout.Token);
+            embeddedByModel[modelGroup.Key] = embedded;
             // MMR 只用原问题的向量（变体向量与原问题语义等价但空间位置不同，混用会污染多样性选择）。
             queryVectors[modelGroup.Key] = embedded[0];
-            foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
-                         a.Target.Dimension)))
+        }
+
+        async Task SearchVectorsAsync(double threshold, int limit, List<IReadOnlyList<AiVectorMatch>> sink,
+            string channelPrefix = "")
+        {
+            foreach (var modelGroup in targets.GroupBy(a => a.Target.EmbeddingModelKey))
             {
-                var first = storeGroup.First();
-                if (first.Target.Dimension != model.Dimension)
+                timeout.Token.ThrowIfCancellationRequested();
+                var model = modelMap[modelGroup.Key];
+                var embedded = embeddedByModel[modelGroup.Key];
+                foreach (var storeGroup in modelGroup.GroupBy(a => (a.Target.Provider, a.Target.Collection,
+                             a.Target.Dimension)))
                 {
-                    throw new ServiceException("知识向量维度与冻结目标不一致");
-                }
-                try
-                {
-                    var store = await vectorStoreResolver.ResolveAsync(first.Target, timeout.Token);
-                    var generations = storeGroup.ToDictionary(a => a.DocumentId, a => a.Generation);
-                    var channelHits = 0;
-                    foreach (var queryVector in embedded)
+                    var first = storeGroup.First();
+                    if (first.Target.Dimension != model.Dimension)
                     {
-                        timeout.Token.ThrowIfCancellationRequested();
-                        var found = await store.SearchAsync(first.Target.Collection, queryVector, topK,
-                            new AiVectorFilter(storeGroup.Select(a => a.KnowledgeId).Distinct().ToArray(),
-                                generations.Keys.ToArray(), generations), timeout.Token);
-                        var kept = found.Where(a => a.Score >= request.Config.Threshold).ToArray();
-                        AiKnowledgeMetrics.VectorRecallCount.Add(kept.Length);
-                        rankings.Add(kept);
-                        channelHits += kept.Length;
+                        throw new ServiceException("知识向量维度与冻结目标不一致");
                     }
-                    // 一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
-                    trace?.AddChannel(
-                        $"{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
-                        channelHits);
-                }
-                catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception)
-                {
-                    AiKnowledgeMetrics.RetrievalUnavailableCount.Add(1);
-                    throw new ServiceException("retrieval_unavailable", "知识检索服务暂不可用", 503);
+                    try
+                    {
+                        var store = await vectorStoreResolver.ResolveAsync(first.Target, timeout.Token);
+                        var generations = storeGroup.ToDictionary(a => a.DocumentId, a => a.Generation);
+                        var channelHits = 0;
+                        foreach (var queryVector in embedded)
+                        {
+                            timeout.Token.ThrowIfCancellationRequested();
+                            var found = await store.SearchAsync(first.Target.Collection, queryVector, limit,
+                                new AiVectorFilter(storeGroup.Select(a => a.KnowledgeId).Distinct().ToArray(),
+                                    generations.Keys.ToArray(), generations), timeout.Token);
+                            var kept = found.Where(a => a.Score >= threshold).ToArray();
+                            AiKnowledgeMetrics.VectorRecallCount.Add(kept.Length);
+                            sink.Add(kept);
+                            channelHits += kept.Length;
+                        }
+                        // 一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
+                        trace?.AddChannel(
+                            $"{channelPrefix}{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
+                            channelHits);
+                    }
+                    catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        AiKnowledgeMetrics.RetrievalUnavailableCount.Add(1);
+                        throw new ServiceException("retrieval_unavailable", "知识检索服务暂不可用", 503);
+                    }
                 }
             }
         }
+
+        var keywordLimit = Math.Clamp(ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
+        async Task<IReadOnlyList<AiVectorMatch>> RecallKeywordsAsync(int limit, string channelPrefix = "")
+        {
+            if (!ragOptions.Value.HybridSearchEnabled)
+            {
+                return [];
+            }
+            return await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace, timeout.Token,
+                allowedDocumentIds, limit, channelPrefix);
+        }
+
+        await SearchVectorsAsync(request.Config.Threshold, topK, rankings);
         if (ragOptions.Value.HybridSearchEnabled)
         {
-            var keywordRanking = await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace,
-                timeout.Token);
+            var keywordRanking = await RecallKeywordsAsync(keywordLimit);
             if (keywordRanking.Count > 0)
             {
                 AiKnowledgeMetrics.KeywordRecallCount.Add(keywordRanking.Count);
@@ -195,6 +253,41 @@ public sealed partial class AiKnowledgeRetriever(
         else
         {
             trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "混合检索未启用");
+        }
+
+        // 空结果降级：首轮融合为空时放宽阈值与候选数再召回一次；二次仍空保持 Empty，不伪造命中。
+        if (rankings.Sum(a => a.Count) == 0 && ragOptions.Value.EmptyRetryEnabled)
+        {
+            var retryThreshold = Math.Max(0d,
+                request.Config.Threshold * Math.Clamp(ragOptions.Value.EmptyRetryThresholdFactor, 0d, 1d));
+            var retryTopK = Math.Clamp(topK * Math.Clamp(ragOptions.Value.EmptyRetryTopKFactor, 1, 5), 1, 100);
+            var retryKeywordLimit = Math.Clamp(keywordLimit * Math.Clamp(ragOptions.Value.EmptyRetryTopKFactor, 1, 5),
+                1, 100);
+            // 三个参数都没放宽时重试只会重跑同一批查询，必然仍为空；直接跳过，不白跑一轮向量检索。
+            if (retryThreshold < request.Config.Threshold || retryTopK > topK || retryKeywordLimit > keywordLimit)
+            {
+                await SearchVectorsAsync(retryThreshold, retryTopK, rankings, RetryChannelPrefix);
+                if (ragOptions.Value.HybridSearchEnabled)
+                {
+                    var keywordRanking = await RecallKeywordsAsync(retryKeywordLimit, RetryChannelPrefix);
+                    if (keywordRanking.Count > 0)
+                    {
+                        AiKnowledgeMetrics.KeywordRecallCount.Add(keywordRanking.Count);
+                        rankings.Add(keywordRanking);
+                    }
+                }
+                var recovered = rankings.Sum(a => a.Count);
+                trace?.AddStage("degraded_retry", 0, recovered,
+                    $"阈值 {request.Config.Threshold:0.##}→{retryThreshold:0.##}，TopK {topK}→{retryTopK}");
+                if (recovered > 0)
+                {
+                    AiKnowledgeMetrics.EmptyRetryRecoveredCount.Add(1);
+                }
+            }
+            else
+            {
+                trace?.AddStage("degraded_retry", 0, 0, "阈值已为下限且候选数已达上限，重试无意义");
+            }
         }
 
         // 显式配置了模型但部署总开关关闭时，rerankKey 置空走融合顺序；trace 文案需与“未配置”区分开。
@@ -273,7 +366,7 @@ public sealed partial class AiKnowledgeRetriever(
             context.Append(prefix).Append(body).Append('\n');
             contextTokens += row.TokenCount;
             citations.Add(new AiChatCitation(row.KnowledgeId, row.KnowledgeName, row.DocumentId,
-                row.FileName, row.ChunkId, row.ChunkNo, snippet, score));
+                row.FileName, row.ChunkId, row.ChunkNo, snippet, score, row.DocumentCode));
         }
         // 上下文装配阶段的候选流失（字符预算裁剪 + 同父块只喂一次）同样要能被排障看到。
         trace?.AddStage("context", ordered.Count, citations.Count,
@@ -409,20 +502,34 @@ public sealed partial class AiKnowledgeRetriever(
 
     /// <summary>关键词通道：数据库全文检索（SQLite FTS5 / PostgreSQL pg_trgm）或 LIKE 粗筛 + 内存打分；失败只影响召回率，不影响向量主链路。</summary>
     private async Task<IReadOnlyList<AiVectorMatch>> RecallByKeywordAsync(IReadOnlyCollection<long> knowledgeIds,
-        string question, RetrievalTraceCollector? trace, CancellationToken ct)
+        string question, RetrievalTraceCollector? trace, CancellationToken ct,
+        IReadOnlyCollection<long>? documentIds = null, int? limitOverride = null, string channelPrefix = "")
     {
         var tokens = AiKnowledgeKeywordSearch.Tokenize(question);
         if (tokens.Count == 0)
         {
-            trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "问题没有可用检索词");
+            trace?.AddChannel(channelPrefix + RetrievalTraceCollector.KeywordChannel, 0, "问题没有可用检索词");
             return [];
         }
         try
         {
-            var limit = Math.Clamp(ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
-            var candidates = await repository.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question, ct);
-            var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit);
-            trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, ranked.Count);
+            var limit = Math.Clamp(limitOverride ?? ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
+            var candidates = await repository.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question,
+                documentIds, ct);
+            var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit,
+                ragOptions.Value.KeywordChannelWeight);
+            var channel = channelPrefix + RetrievalTraceCollector.KeywordChannel;
+            trace?.AddChannel(channel, ranked.Count);
+            if (ranked.Count > 0)
+            {
+                // 子通道让召回测试面板能看到"是正文命中还是关键词/问题命中"。
+                trace?.AddChannel(channel + ":content",
+                    ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceContent));
+                trace?.AddChannel(channel + ":keyword",
+                    ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceKeyword));
+                trace?.AddChannel(channel + ":question",
+                    ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceQuestion));
+            }
             return ranked;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -433,7 +540,8 @@ public sealed partial class AiKnowledgeRetriever(
         {
             AiKnowledgeMetrics.KeywordFallbackCount.Add(1);
             Log.LogKeywordRecallFailed(logger, ex);
-            trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "关键词召回失败，已退化为纯向量检索");
+            trace?.AddChannel(channelPrefix + RetrievalTraceCollector.KeywordChannel, 0,
+                "关键词召回失败，已退化为纯向量检索");
             return [];
         }
     }

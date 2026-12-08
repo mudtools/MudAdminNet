@@ -22,6 +22,7 @@ export const {
   documentCategoryUpdate,
   documentDetail,
   documentDownload,
+  documentExport,
   documentFavoriteAdd,
   documentFavoriteRemove,
   documentGrants,

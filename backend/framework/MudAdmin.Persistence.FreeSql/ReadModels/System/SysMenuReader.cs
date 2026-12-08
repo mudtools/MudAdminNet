@@ -67,9 +67,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
             .Where(a => a.Status == SystemConstants.Normal && a.Domain == SysMenuDomains.Biz)
             .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)
             .ToListAsync(ct);
-        var byId = menus.ToDictionary(menu => menu.MenuId);
-        return SysBusinessAppEntryResolver.Resolve(menus)
-            .Any(entry => byId[entry.MenuId].BusinessAppId == businessAppId);
+        return SysBusinessAppEntryResolver.Resolve(menus, businessAppId).Count > 0;
     }
 
     public async Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default)

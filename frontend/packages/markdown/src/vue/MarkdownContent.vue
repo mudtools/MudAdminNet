@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import { decorateMarkdownDom } from '../core/dom.js';
+import { createMarkdownDecorator } from '../core/decorator.js';
+import { isMermaidFence } from '../core/mermaid/placeholder.js';
 import { createChatMarkdown } from '../core/renderer.js';
-import { normalizeStreamingMarkdown } from '../core/stream.js';
+import { createPaintScheduler } from '../core/scheduler.js';
+import {
+  findUnclosedFence,
+  normalizeStreamingMarkdown,
+} from '../core/stream.js';
 
 const props = withDefaults(
   defineProps<{
@@ -11,103 +16,75 @@ const props = withDefaults(
     allowRemoteImages?: boolean;
     /** Markdown 正文。 */
     content: string;
+    /** 是否渲染 ```mermaid 图表（默认开启）。 */
+    mermaid?: boolean;
     /** 是否仍在流式输出：为 true 时按 rAF + 80ms 节流重渲染。 */
     streaming?: boolean;
   }>(),
-  { allowRemoteImages: false, streaming: false },
+  { allowRemoteImages: false, mermaid: true, streaming: false },
 );
 
 /** 渲染器按组件实例复用：解析器配置固定，不必每次更新都重建。 */
 const renderer = createChatMarkdown({
   allowRemoteImages: props.allowRemoteImages,
+  mermaid: props.mermaid,
 });
+
+/** 装饰器按组件实例创建：流式整树重写后旧任务由 isStale 丢弃。 */
+const decorator = createMarkdownDecorator({ mermaid: props.mermaid });
 
 const root = ref<HTMLElement>();
 const html = ref('');
 
-let frame: null | number = null;
-let timer: null | ReturnType<typeof setTimeout> = null;
-let lastRunAt = 0;
 let disposed = false;
+
+const scheduler = createPaintScheduler(paint, 80);
 
 function paint() {
   if (disposed) {
     return;
   }
   html.value = props.content
-    ? renderer.render(normalizeStreamingMarkdown(props.content))
+    ? renderer.render(normalizeStreamingMarkdown(props.content), {
+        truncatedFenceLine: resolveTruncatedFenceLine(),
+      })
     : '';
+  // 即使 html 未变化（如仅 streaming 翻转为 false），也要在 DOM 落地后重跑装饰，
+  // 否则"结束帧无内容变化"时 pending 图表永远不会被渲染。
+  void nextTick(() => {
+    if (!disposed && root.value) {
+      decorator.decorate(root.value, { streaming: props.streaming });
+    }
+  });
 }
 
-/** 流式增量合并到下一帧，并限制为最多 80ms 重新解析一次。 */
-function schedule() {
-  if (disposed || frame !== null) {
-    return;
+/** 流式结束后才判定未闭合围栏：流式期间提示"内容不完整"是噪音。 */
+function resolveTruncatedFenceLine(): number | undefined {
+  if (props.streaming || !props.content) {
+    return undefined;
   }
-  frame = requestAnimationFrame(() => {
-    frame = null;
-    const gap = 80 - (Date.now() - lastRunAt);
-    if (gap <= 0) {
-      lastRunAt = Date.now();
-      paint();
-      return;
-    }
-    if (timer !== null) {
-      clearTimeout(timer);
-    }
-    timer = setTimeout(() => {
-      timer = null;
-      lastRunAt = Date.now();
-      paint();
-    }, gap);
-  });
+  const unclosed = findUnclosedFence(normalizeStreamingMarkdown(props.content));
+  return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
 }
 
 watch(
   () => [props.content, props.streaming] as const,
   ([, streaming]) => {
     if (streaming) {
-      schedule();
+      scheduler.schedule();
       return;
     }
     // 结束帧立即渲染，避免最后一段内容停在节流队列里
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    paint();
+    scheduler.flush();
   },
 );
 
-watch(
-  html,
-  () => {
-    void nextTick(() => {
-      if (root.value) {
-        decorateMarkdownDom(root.value);
-      }
-    });
-  },
-  { flush: 'post' },
-);
-
-onMounted(() => {
-  paint();
-  if (root.value) {
-    decorateMarkdownDom(root.value);
-  }
-});
+onMounted(paint);
 
 onBeforeUnmount(() => {
   disposed = true;
-  if (frame !== null) {
-    cancelAnimationFrame(frame);
-    frame = null;
-  }
-  if (timer !== null) {
-    clearTimeout(timer);
-    timer = null;
-  }
+  scheduler.cancel();
+  decorator.dispose();
 });
 </script>
 
@@ -295,3 +272,6 @@ onBeforeUnmount(() => {
   }
 }
 </style>
+
+<!-- 图表容器/工具条样式三端共用；PC 侧单独 import '@mud/markdown/style.css' -->
+<style src="./markdown.css"></style>

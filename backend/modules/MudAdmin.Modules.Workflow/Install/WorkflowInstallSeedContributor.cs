@@ -62,9 +62,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         var menus = new List<MenuSeed>
         {
             // 一级菜单
-            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
+            new(WorkflowDirId, 0, "工作流", 7, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
             // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
-            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved",
+            new(TaskDirId, 0, "我的任务", 8, "M", "task", null, null, "carbon:task-approved",
                 Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.root"),
 
             // 工作流分组目录（隐藏页保持挂在工作流根下，URL 不变）
@@ -331,17 +331,17 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 
     private static FlowCategory Category(long id, long parentId, string ancestors, string name, int order,
         DateTime now, long createBy, long createDept) => new()
-    {
-        CategoryId = id,
-        ParentId = parentId,
-        Ancestors = ancestors,
-        CategoryName = name,
-        OrderNum = order,
-        DelFlag = "0",
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
+        {
+            CategoryId = id,
+            ParentId = parentId,
+            Ancestors = ancestors,
+            CategoryName = name,
+            OrderNum = order,
+            DelFlag = "0",
+            CreateDept = createDept,
+            CreateBy = createBy,
+            CreateTime = now
+        };
 
     private static List<FlowSpel> BuildSpels(DateTime now, long createBy, long createDept) =>
     [

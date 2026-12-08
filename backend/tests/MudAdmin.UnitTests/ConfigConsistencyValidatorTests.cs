@@ -543,4 +543,48 @@ public sealed class ConfigConsistencyValidatorTests
         Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
             ("Scheduling:ManageOnly", "false")), "Production", hostRole: "worker"));
     }
+
+    [Fact]
+    public void 非开发环境使用跨目录相对存储根目录应告警()
+    {
+        // 相对路径按各宿主内容根解析：分目录部署时 Api 与 JobWorker 会指向不同磁盘目录
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Oss:RootPath", "../MudAdmin.Api/upload")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("Oss:RootPath", warning.Message);
+    }
+
+    [Fact]
+    public void 开发环境使用跨目录相对存储根目录不应告警()
+    {
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Oss:RootPath", "../MudAdmin.Api/upload")), "Development"));
+    }
+
+    [Fact]
+    public void 集群部署使用相对存储根目录应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Cluster"),
+            ("Scheduling:UseAdoStore", "true"),
+            ("Scheduling:ConnectionString", "Server=x;Database=q"),
+            ("Scheduling:InstanceRegistry", "Redis"),
+            ("Scheduling:Broadcast:Transport", "RabbitMQ"),
+            ("Scheduling:Broadcast:HostName", "127.0.0.1"),
+            ("Scheduling:Broadcast:UserName", "mudadmin"),
+            ("Scheduling:Broadcast:Password", "s3cret-mq"),
+            ("Oss:RootPath", "upload")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning
+                                         && issue.Message.Contains("Oss:RootPath"));
+    }
+
+    [Fact]
+    public void 绝对存储根目录不应告警()
+    {
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Oss:RootPath", Path.Combine(Path.GetTempPath(), "mudadmin-upload"))), "Production"));
+    }
 }

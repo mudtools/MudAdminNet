@@ -9,8 +9,13 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 500;
     public const int MaxModelKeyLength = 100;
+    public const int MaxCodeLength = 64;
 
     public long Id { get; set; }
+
+    /// <summary>业务编码（仅展示，由系统内置编号规则生成，创建后不可修改）。</summary>
+    public string Code { get; set; } = "";
+
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
@@ -33,8 +38,28 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// 知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
     public int? ChunkOverlapChars { get; set; }
 
-    public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId)
+    /// <summary>
+    /// 库级文档元数据 schema（JSON 字段数组）；<c>null</c> 表示未声明，索引期不抽取元数据。
+    /// <para>规范化为紧凑字段数组后落库，解析口径见 <see cref="AiKnowledgeMetadataSchema"/>。</para>
+    /// </summary>
+    public string? MetadataSchemaJson { get; set; }
+
+    /// <summary>库级分块预设（paper/laws/table/presentation/one）；<c>null</c> 表示沿用全局策略。</summary>
+    public string? ChunkingPreset { get; set; }
+
+    /// <summary>库级重叠百分比（0–50）；非空时优先于固定的重叠字符数。</summary>
+    public int? ChunkOverlapPercent { get; set; }
+
+    /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:AutoQuestions</c>。</summary>
+    public bool? AutoQuestions { get; set; }
+
+    public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
+        string code)
     {
+        if (string.IsNullOrWhiteSpace(code) || code.Length > MaxCodeLength)
+        {
+            throw new DomainException($"知识库编码不能为空且不能超过 {MaxCodeLength} 个字符");
+        }
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > MaxNameLength)
         {
             throw new DomainException($"知识库名称不能为空且不能超过 {MaxNameLength} 个字符");
@@ -49,6 +74,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         }
         return new AiKnowledge
         {
+            Code = code.Trim(),
             Name = name.Trim(),
             Description = description,
             EmbeddingModelKey = embeddingModelKey.Trim(),
@@ -111,6 +137,67 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
 
         ChunkTargetChars = chunkTargetChars;
         ChunkOverlapChars = chunkOverlapChars;
+        return true;
+    }
+
+    /// <summary>
+    /// 设置库级元数据 schema（<c>null</c> = 清除，索引期不再抽取元数据）。
+    /// <para>返回值表示是否变化；变化意味着已有文档的元数据与新 schema 不一致，调用方应重建索引。</para>
+    /// </summary>
+    public bool ChangeMetadataSchema(string? metadataSchemaJson)
+    {
+        var normalized = AiKnowledgeMetadataSchema.Normalize(metadataSchemaJson);
+        if (string.Equals(normalized, MetadataSchemaJson, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        MetadataSchemaJson = normalized;
+        return true;
+    }
+
+    /// <summary>设置库级分块预设；未知名称直接拒绝，<c>null</c>/空串表示回到全局策略。</summary>
+    public bool ChangeChunkingPreset(string? preset)
+    {
+        var normalized = string.IsNullOrWhiteSpace(preset) ? null : preset.Trim().ToLowerInvariant();
+        if (normalized is not null && !AiKnowledgeChunkingPresets.IsKnown(normalized))
+        {
+            throw new DomainException($"未知的分块预设：{preset}");
+        }
+        if (string.Equals(normalized, ChunkingPreset, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ChunkingPreset = normalized;
+        return true;
+    }
+
+    /// <summary>设置库级重叠百分比（0–50）；<c>null</c> 表示沿用固定重叠字符数。</summary>
+    public bool ChangeChunkOverlapPercent(int? percent)
+    {
+        if (percent is < 0 or > 50)
+        {
+            throw new DomainException("分块重叠百分比必须在 0–50 之间");
+        }
+        if (percent == ChunkOverlapPercent)
+        {
+            return false;
+        }
+
+        ChunkOverlapPercent = percent;
+        return true;
+    }
+
+    /// <summary>设置库级问题生成开关；<c>null</c> 表示沿用全局开关。</summary>
+    public bool ChangeAutoQuestions(bool? autoQuestions)
+    {
+        if (autoQuestions == AutoQuestions)
+        {
+            return false;
+        }
+
+        AutoQuestions = autoQuestions;
         return true;
     }
 

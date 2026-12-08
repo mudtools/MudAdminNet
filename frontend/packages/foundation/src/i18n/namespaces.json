@@ -1,0 +1,28 @@
+{
+  "core": [
+    "authentication",
+    "common",
+    "component",
+    "dict",
+    "http",
+    "menu",
+    "page",
+    "pages/common",
+    "preferences",
+    "profile",
+    "ui"
+  ],
+  "admin": [
+    "demos",
+    "pages/ai",
+    "pages/core",
+    "pages/dashboard",
+    "pages/document",
+    "pages/monitor",
+    "pages/system",
+    "pages/tool",
+    "pages/workflow"
+  ],
+  "home": ["pages/home"],
+  "app": ["pages/app"]
+}

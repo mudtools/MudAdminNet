@@ -21,6 +21,8 @@ export interface RuntimeSseFactoryOptions {
   clientId: string;
   connectionId: string;
   enabled: boolean;
+  /** 建连 / 重连前保证令牌新鲜（静默续期），避免拿过期令牌重连后被 401 永久停连 */
+  ensureFreshToken?: () => Promise<unknown>;
   getAccessToken: () => null | string;
   path?: string;
 }
@@ -31,14 +33,28 @@ export function createRuntimeSse(
   const connections = new Set<SseConnection>();
   let stopHandler: (() => void) | null = null;
 
+  const authHeaders = () => {
+    const token = options.getAccessToken();
+    return token ? { Authorization: `Bearer ${token}` } : undefined;
+  };
+
   return {
     connectionId: options.connectionId,
     enabled: options.enabled,
     createConnection(connectionOptions) {
-      const token = options.getAccessToken();
       const connection = createSseConnection({
         ...connectionOptions,
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: authHeaders(),
+        resolveHeaders: async () => {
+          if (options.ensureFreshToken) {
+            try {
+              await options.ensureFreshToken();
+            } catch {
+              // 续期异常不阻断建连：401 会按既有语义停止重连，等令牌联动重建
+            }
+          }
+          return authHeaders();
+        },
         url: buildSseUrl({
           apiURL: options.apiBaseUrl,
           clientId: options.clientId,

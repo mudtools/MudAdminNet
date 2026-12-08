@@ -15,10 +15,13 @@
     "./vue": {
       "types": "./src/vue/index.ts",
       "default": "./src/vue/index.ts"
-    }
+    },
+    "./style.css": "./src/vue/markdown.css"
   },
   "dependencies": {
+    "dompurify": "catalog:",
     "markdown-it": "catalog:",
+    "mermaid": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {

@@ -25,8 +25,8 @@ public sealed record ConfigIssue(ConfigIssueLevel Level, string Message);
 
 /// <summary>
 /// 配置一致性启动自检（纯函数，零依赖 DI）：
-/// 把"要等到运行期才爆炸"的组合配置提前到启动期暴露，遵循与 <c>SecretGovernance</c> 相同的
-/// "宁可起不来也不静默失效"取向。故意只做跨键一致性判断，不重复各 Options 类的取值范围校验。
+/// 把"要等到运行期才爆炸"的组合配置提前到启动期暴露，坚持
+/// "宁可起不来也不静默失效"的取向。故意只做跨键一致性判断，不重复各 Options 类的取值范围校验。
 /// 分级口径：Warning = 可启动但需人工确认；Error = 必然故障或安全失效。
 /// </summary>
 public static class ConfigConsistencyValidator
@@ -418,6 +418,55 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:VectorSyncRetryBaseMs 必须在 1~60000 之间（指数退避基数）"));
         }
+        if (rag.GetValue("AutoKeywordsTopN", ragDefaults.AutoKeywordsTopN) is < 1 or > 20
+            || rag.GetValue("AutoQuestionsTopN", ragDefaults.AutoQuestionsTopN) is < 1 or > 20)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:AutoKeywordsTopN 与 AutoQuestionsTopN 必须在 1~20 之间"));
+        }
+        var keywordChannelWeight = rag.GetValue("KeywordChannelWeight", ragDefaults.KeywordChannelWeight);
+        if (!double.IsFinite(keywordChannelWeight) || keywordChannelWeight is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:KeywordChannelWeight 必须在 0~1 之间"));
+        }
+        var retryThresholdFactor = rag.GetValue("EmptyRetryThresholdFactor",
+            ragDefaults.EmptyRetryThresholdFactor);
+        if (!double.IsFinite(retryThresholdFactor) || retryThresholdFactor is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmptyRetryThresholdFactor 必须在 0~1 之间"));
+        }
+        if (rag.GetValue("EmptyRetryTopKFactor", ragDefaults.EmptyRetryTopKFactor) is < 1 or > 5)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmptyRetryTopKFactor 必须在 1~5 之间"));
+        }
+        if (rag.GetValue("MaxEnhanceBlocksPerDocument", ragDefaults.MaxEnhanceBlocksPerDocument) < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:MaxEnhanceBlocksPerDocument 不能为负数（0 表示不做增强）"));
+        }
+        if (rag.GetValue("EnhanceConcurrency", ragDefaults.EnhanceConcurrency) is < 1 or > 16)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhanceConcurrency 必须在 1~16 之间"));
+        }
+        if (rag.GetValue("EnhanceTimeoutSeconds", ragDefaults.EnhanceTimeoutSeconds) is < 1 or > 600)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhanceTimeoutSeconds 必须在 1~600 之间"));
+        }
+        if (rag.GetValue("EnhancePerChunkTimeoutSeconds", ragDefaults.EnhancePerChunkTimeoutSeconds) is < 1 or > 120)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhancePerChunkTimeoutSeconds 必须在 1~120 之间"));
+        }
+        if (rag.GetValue("EnhanceMaxCharsPerChunk", ragDefaults.EnhanceMaxCharsPerChunk) is < 200 or > 100_000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhanceMaxCharsPerChunk 必须在 200~100000 之间（单块送入增强提示词的字符上限）"));
+        }
         if (vectorOptions.BuiltInMaxChunks < 0)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
@@ -495,7 +544,32 @@ public static class ConfigConsistencyValidator
         // 14) 部署形态画像：把"多实例/无执行端"变成可校验事实
         issues.AddRange(FindProfileIssues(configuration, environmentName));
 
-        // 15) 宿主角色与 Scheduling:ManageOnly 同键反义（最易配反）：按宿主显式校验
+        // 15) 本地对象存储根目录：Api 与执行端必须解析到同一物理目录。
+        //     相对路径按各自宿主内容根解析；部署目录分叉时会静默指向不同磁盘目录，
+        //     知识索引 Job 读不到 Api 上传的原文件（只在真正使用本地磁盘存储时才会发生）。
+        var ossRootPath = configuration["Oss:RootPath"];
+        if (!string.IsNullOrWhiteSpace(ossRootPath) && !Path.IsPathRooted(ossRootPath))
+        {
+            var cluster = string.Equals(
+                configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile"),
+                DeploymentOptions.Cluster, StringComparison.OrdinalIgnoreCase);
+            var crossDirectory = ossRootPath.Replace('\\', '/').Contains("..", StringComparison.Ordinal);
+            if (cluster)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    $"Oss:RootPath={ossRootPath} 为相对路径：集群多实例无法共享本地磁盘，" +
+                    "若使用本地存储请注入相同的绝对共享路径（Oss__RootPath），或改用 S3"));
+            }
+            else if (!HostEnvironmentNames.IsDevelopmentLike(environmentName) && crossDirectory)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    $"Oss:RootPath={ossRootPath} 是跨目录相对路径，会按各宿主内容根解析：" +
+                    "Api 与 JobWorker 部署目录不同时会指向不同磁盘目录，知识索引将读不到原文件；" +
+                    "分目录部署请注入相同的绝对路径（Oss__RootPath），或改用 S3"));
+            }
+        }
+
+        // 16) 宿主角色与 Scheduling:ManageOnly 同键反义（最易配反）：按宿主显式校验
         var hostManageOnly = configuration.GetValue("Scheduling:ManageOnly", false);
         if (string.Equals(hostRole, "api", StringComparison.OrdinalIgnoreCase)
             && !hostManageOnly
@@ -586,6 +660,20 @@ public static class ConfigConsistencyValidator
         {
             yield return new ConfigIssue(ConfigIssueLevel.Warning,
                 "Deployment:Profile=Single 且 Scheduling:ManageOnly=true：本宿主不创建触发器，Scheduling:Jobs 不会执行");
+        }
+
+        // 版面/表格分析：显式打开但模型资产缺失 → 整体降级（Warning，不拒绝启动）
+        if (configuration.GetValue<bool?>("Ai:Rag:LayoutAnalysisEnabled") == true)
+        {
+            var layoutPath = configuration.GetValue<string>("Ai:Rag:LayoutModelPath") ?? "deepdoc-models/layout.onnx";
+            var fullPath = Path.IsPathRooted(layoutPath)
+                ? layoutPath
+                : Path.Combine(AppContext.BaseDirectory, layoutPath);
+            if (!File.Exists(fullPath))
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                    $"Ai:Rag:LayoutAnalysisEnabled=true 但版面模型资产不存在（{layoutPath}），版面分析将整体降级为原文顺序");
+            }
         }
     }
 

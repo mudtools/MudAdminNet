@@ -8,6 +8,7 @@ internal static class AiKnowledgeMapping
     public static AiKnowledgeDocumentVo ToDocumentVo(AiKnowledgeDocument entity) => new()
     {
         Id = entity.Id,
+        Code = entity.Code,
         KnowledgeId = entity.KnowledgeId,
         OssId = entity.OssId,
         FileName = entity.FileName,
@@ -27,6 +28,12 @@ internal static class AiKnowledgeMapping
         LastError = entity.LastError,
         ChunkCount = entity.ChunkCount,
         IndexedAt = entity.IndexedAt,
+        EnhanceNote = entity.EnhanceNote,
+        MetaFieldsJson = entity.MetaFieldsJson,
+        OcrApplied = entity.OcrApplied,
+        OcrPages = entity.OcrPages,
+        UnreadablePages = entity.UnreadablePages,
+        OcrMode = entity.OcrMode,
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

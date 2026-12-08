@@ -1,16 +1,17 @@
 using FreeSql;
-
 using NSubstitute;
 
 using Quartz;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Platform.Scheduling.Semantics;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
 
@@ -59,12 +60,16 @@ public sealed class AiAgentMemoryCleanJobTests : IDisposable
         }).ExecuteAffrowsAsync();
     }
 
-    private AiAgentMemoryCleanJob CreateJob() => new(
+    private AiAgentMemoryCleanJob CreateJob(bool memoryEnabled = true) => new(
         NullLogger<AiAgentMemoryCleanJob>.Instance,
         new ExponentialBackoffJobRetryPolicy(),
         new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
         new MonitorCleanupStore(_fsql),
-        TimeProvider.System);
+        TimeProvider.System,
+        Options.Create(new AiOptions
+        {
+            Memory = new AiMemoryOptions { Enabled = memoryEnabled }
+        }));
 
     private static IJobExecutionContext CreateContext()
     {
@@ -89,6 +94,17 @@ public sealed class AiAgentMemoryCleanJobTests : IDisposable
             .OrderBy(a => a.Id).ToListAsync();
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row => Assert.True(row.ExpireTime is null || row.ExpireTime > DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task 记忆开关关闭时应跳过且不删除数据()
+    {
+        await SeedAsync(DateTime.UtcNow.AddDays(-1));
+
+        await CreateJob(memoryEnabled: false).Execute(CreateContext());
+
+        // 开关关闭时任务自判无工作，不执行物理删除
+        Assert.Equal(1, await _fsql.Select<SysAiAgentMemory>().DisableGlobalFilter().CountAsync());
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Application.System.Ports;
@@ -7,8 +8,11 @@ namespace MudAdmin.Platform.Storage;
 /// <summary>
 /// 本地磁盘存储实现（默认 provider）：key 直接映射为 {RootPath}/{key}，
 /// URL 为 {PublicBase}/{key}；内容类型按后缀推断，供下载响应使用。
+/// RootPath 由 Api 与执行端共享：两个宿主必须解析到同一物理目录，否则执行端读取原文件会静默未命中。
 /// </summary>
-public sealed class LocalOssStorageProvider(IOptions<OssOptions> options) : IOssStorageProvider
+public sealed partial class LocalOssStorageProvider(
+    IOptions<OssOptions> options,
+    ILogger<LocalOssStorageProvider>? logger = null) : IOssStorageProvider
 {
     private readonly OssOptions _options = options.Value;
 
@@ -34,6 +38,10 @@ public sealed class LocalOssStorageProvider(IOptions<OssOptions> options) : IOss
         var path = ResolvePath(key);
         if (!File.Exists(path))
         {
+            if (logger is not null)
+            {
+                Log.ObjectMissing(logger, key, _options.RootPath);
+            }
             return new OssGetResult(null, null);
         }
 
@@ -75,5 +83,12 @@ public sealed class LocalOssStorageProvider(IOptions<OssOptions> options) : IOss
         }
 
         return Path.Combine(root, safeKey);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "本地对象存储未找到对象：{Key}，解析根目录：{RootPath}；请确认 Api 与执行端的 Oss:RootPath 指向同一目录，或改用 S3")]
+        public static partial void ObjectMissing(ILogger logger, string key, string rootPath);
     }
 }

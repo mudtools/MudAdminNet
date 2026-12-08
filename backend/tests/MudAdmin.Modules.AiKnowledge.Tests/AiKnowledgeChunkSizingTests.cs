@@ -95,7 +95,7 @@ public sealed class AiKnowledgeChunkSizingTests
     [Fact]
     public void 实体应报告分块数值是否发生变化()
     {
-        var knowledge = AiKnowledgeRow.Create("知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
 
         Assert.False(knowledge.ChangeChunkSizing(null, null));
         Assert.True(knowledge.ChangeChunkSizing(300, 30));

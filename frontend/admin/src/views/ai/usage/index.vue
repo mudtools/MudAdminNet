@@ -8,11 +8,16 @@ import { aiUsageOverview } from '@/api/ai/usage';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { ReloadOutlined } from '@antdv-next/icons';
-import { IconifyIcon } from '@mud/ui/icons';
-import { Button, Segmented, Spin, Tag } from 'antdv-next';
+import { useI18n } from '@mud/ui/locales';
+import { Button, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import MetricCard from './components/metric-card.vue';
 import { columns } from './data';
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
@@ -44,6 +49,75 @@ function itemRate(row: AiUsageItem) {
   return row.calls === 0 ? 0 : (row.calls - row.failures) / row.calls;
 }
 
+/** 成功率进度条配色：与指标卡口径保持一致（90% / 70% 分档） */
+function rateClass(rate: number) {
+  if (rate >= 0.9) {
+    return 'bg-success';
+  }
+  if (rate >= 0.7) {
+    return 'bg-warning';
+  }
+  return 'bg-destructive';
+}
+
+type MetricColor = 'destructive' | 'primary' | 'success' | 'warning';
+
+interface UsageMetric {
+  color: MetricColor;
+  decimals?: number;
+  icon: string;
+  label: string;
+  suffix?: string;
+  value: number | string;
+}
+
+const metrics = computed<UsageMetric[]>(() => {
+  const data = overview.value;
+  const successRate = data?.successRate ?? 0;
+
+  return [
+    {
+      color: 'primary',
+      icon: 'icon-[lucide--send]',
+      label: t('pages.ai.usage.totalCalls'),
+      value: data?.totalCalls ?? 0,
+    },
+    {
+      color: successRate < 0.9 ? 'destructive' : 'success',
+      decimals: 1,
+      icon: 'icon-[lucide--circle-check]',
+      label: t('pages.ai.usage.successRate'),
+      suffix: '%',
+      value: successRate * 100,
+    },
+    {
+      color: 'destructive',
+      icon: 'icon-[lucide--circle-x]',
+      label: t('pages.ai.usage.failureCount'),
+      value: data?.failures ?? 0,
+    },
+    {
+      color: 'warning',
+      icon: 'icon-[lucide--trending-down]',
+      label: t('pages.ai.usage.degradedCalls'),
+      value: data?.degradedCalls ?? 0,
+    },
+    {
+      color: 'warning',
+      icon: 'icon-[lucide--coins]',
+      label: t('pages.ai.usage.tokens'),
+      value: `${(data?.inputTokens ?? 0).toLocaleString()} / ${(data?.outputTokens ?? 0).toLocaleString()}`,
+    },
+    {
+      color: 'primary',
+      icon: 'icon-[lucide--timer]',
+      label: t('pages.ai.usage.avgDuration'),
+      suffix: ' ms',
+      value: data?.avgDurationMs ?? 0,
+    },
+  ];
+});
+
 async function load() {
   loading.value = true;
   try {
@@ -72,129 +146,96 @@ onMounted(load);
       :spinning="loading"
     >
       <div class="flex h-full flex-col gap-3">
+        <div class="enter-y card-box relative overflow-hidden p-4">
+          <div
+            class="bg-primary/10 pointer-events-none absolute -top-16 -right-10 size-44 animate-pulse rounded-full blur-2xl"
+          ></div>
+          <span
+            class="icon-[lucide--sparkles] text-primary/5 pointer-events-none absolute -right-2 -bottom-8 size-32"
+          ></span>
+          <div
+            class="relative flex flex-wrap items-center justify-between gap-3"
+          >
+            <div class="flex items-center gap-3">
+              <div
+                class="bg-primary flex-center size-10 shrink-0 rounded-lg text-white shadow-sm"
+              >
+                <span class="icon-[lucide--chart-column] size-5"></span>
+              </div>
+              <div>
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.ai.usage.title') }}
+                </div>
+                <div class="text-muted-foreground mt-1 text-xs">
+                  {{ $t('pages.ai.usage.subtitle') }}
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <Segmented
+                :options="[
+                  { label: $t('pages.ai.usage.last7Days'), value: 7 },
+                  { label: $t('pages.ai.usage.last30Days'), value: 30 },
+                  { label: $t('pages.ai.usage.last90Days'), value: 90 },
+                ]"
+                :value="days"
+                @change="handleDaysChange"
+              />
+              <Button
+                :icon="h(ReloadOutlined)"
+                :loading="loading"
+                @click="load"
+              >
+                {{ $t('pages.common.refresh') }}
+              </Button>
+            </div>
+          </div>
+        </div>
+
         <div
-          class="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
+          class="enter-y grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
         >
-          <div class="flex items-center gap-3">
-            <div
-              class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg"
-            >
-              <IconifyIcon class="size-5" icon="lucide:chart-column" />
-            </div>
-            <div>
-              <div class="text-[16px] font-medium">
-                {{ $t('pages.ai.usage.title') }}
-              </div>
-              <div class="text-muted-foreground mt-1 text-xs">
-                {{ $t('pages.ai.usage.subtitle') }}
-              </div>
-            </div>
-          </div>
-          <div class="flex items-center gap-3">
-            <Segmented
-              :options="[
-                { label: $t('pages.ai.usage.last7Days'), value: 7 },
-                { label: $t('pages.ai.usage.last30Days'), value: 30 },
-                { label: $t('pages.ai.usage.last90Days'), value: 90 },
-              ]"
-              :value="days"
-              @change="handleDaysChange"
-            />
-            <Button :icon="h(ReloadOutlined)" @click="load">
-              {{ $t('pages.common.refresh') }}
-            </Button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <div class="bg-card rounded-lg p-4">
-            <div class="flex items-center gap-2">
-              <IconifyIcon class="text-primary size-4" icon="lucide:send" />
-              <div class="text-muted-foreground text-xs">
-                {{ $t('pages.ai.usage.totalCalls') }}
-              </div>
-            </div>
-            <div class="mt-1 text-[20px] font-medium">
-              {{ overview?.totalCalls ?? 0 }}
-            </div>
-          </div>
-          <div class="bg-card rounded-lg p-4">
-            <div class="flex items-center gap-2">
-              <IconifyIcon
-                class="size-4 text-green-500"
-                icon="lucide:circle-check"
-              />
-              <div class="text-muted-foreground text-xs">
-                {{ $t('pages.ai.usage.successRate') }}
-              </div>
-            </div>
-            <div class="mt-1 text-[20px] font-medium">
-              {{ percent(overview?.successRate ?? 0) }}
-            </div>
-          </div>
-          <div class="bg-card rounded-lg p-4">
-            <div class="flex items-center gap-2">
-              <IconifyIcon class="size-4 text-red-500" icon="lucide:circle-x" />
-              <div class="text-muted-foreground text-xs">
-                {{ $t('pages.ai.usage.failureCount') }}
-              </div>
-            </div>
-            <div class="mt-1 text-[20px] font-medium">
-              {{ overview?.failures ?? 0 }}
-            </div>
-          </div>
-          <div class="bg-card rounded-lg p-4">
-            <div class="flex items-center gap-2">
-              <IconifyIcon
-                class="size-4 text-orange-500"
-                icon="lucide:trending-down"
-              />
-              <div class="text-muted-foreground text-xs">
-                {{ $t('pages.ai.usage.degradedCalls') }}
-              </div>
-            </div>
-            <div class="mt-1 text-[20px] font-medium">
-              {{ overview?.degradedCalls ?? 0 }}
-            </div>
-          </div>
-          <div class="bg-card rounded-lg p-4">
-            <div class="flex items-center gap-2">
-              <IconifyIcon class="size-4 text-amber-500" icon="lucide:coins" />
-              <div class="text-muted-foreground text-xs">
-                {{ $t('pages.ai.usage.tokens') }}
-              </div>
-            </div>
-            <div class="mt-1 text-[20px] font-medium">
-              {{ overview?.inputTokens ?? 0 }} /
-              {{ overview?.outputTokens ?? 0 }}
-            </div>
-          </div>
-          <div class="bg-card rounded-lg p-4">
-            <div class="flex items-center gap-2">
-              <IconifyIcon class="size-4 text-sky-500" icon="lucide:timer" />
-              <div class="text-muted-foreground text-xs">
-                {{ $t('pages.ai.usage.avgDuration') }}
-              </div>
-            </div>
-            <div class="mt-1 text-[20px] font-medium">
-              {{ overview?.avgDurationMs ?? 0 }} ms
-            </div>
-          </div>
+          <MetricCard
+            v-for="metric in metrics"
+            :key="metric.label"
+            :color="metric.color"
+            :decimals="metric.decimals"
+            :icon="metric.icon"
+            :label="metric.label"
+            :suffix="metric.suffix"
+            :value="metric.value"
+          />
         </div>
 
         <div
-          class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg"
+          class="enter-y card-box flex min-h-0 flex-1 flex-col overflow-hidden"
         >
           <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">
-                {{ $t('pages.ai.usage.modelSummary') }}
+              <div class="flex items-center gap-2">
+                <span
+                  class="icon-[lucide--server] text-primary size-[18px]"
+                ></span>
+                <span class="text-[16px] font-medium">
+                  {{ $t('pages.ai.usage.modelSummary') }}
+                </span>
               </div>
             </template>
             <template #model="{ row }">
-              <div>{{ row.modelName || row.modelKey }}</div>
-              <div class="text-muted-foreground text-xs">
-                {{ row.modelKey }}
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
+                >
+                  <span class="icon-[lucide--bot] size-4"></span>
+                </span>
+                <div class="min-w-0">
+                  <div class="truncate">
+                    {{ row.modelName || row.modelKey }}
+                  </div>
+                  <div class="text-muted-foreground truncate text-xs">
+                    {{ row.modelKey }}
+                  </div>
+                </div>
               </div>
             </template>
             <template #failures="{ row }">
@@ -203,17 +244,37 @@ onMounted(load);
               </Tag>
             </template>
             <template #successRate="{ row }">
-              {{ percent(itemRate(row)) }}
+              <div class="flex items-center gap-2">
+                <div
+                  class="bg-muted h-1.5 w-14 shrink-0 overflow-hidden rounded-full"
+                >
+                  <div
+                    class="h-full rounded-full transition-all duration-500"
+                    :class="rateClass(itemRate(row))"
+                    :style="{ width: percent(itemRate(row)) }"
+                  ></div>
+                </div>
+                <span class="tabular-nums">{{ percent(itemRate(row)) }}</span>
+              </div>
             </template>
             <template #tokens="{ row }">
-              {{ row.inputTokens }} / {{ row.outputTokens }}
+              <span class="text-success tabular-nums">
+                {{ row.inputTokens.toLocaleString() }}
+              </span>
+              <span class="text-muted-foreground mx-1">/</span>
+              <span class="text-warning tabular-nums">
+                {{ row.outputTokens.toLocaleString() }}
+              </span>
             </template>
             <template #duration="{ row }">
-              {{ row.avgDurationMs }} ms
+              <span class="tabular-nums">{{ row.avgDurationMs }} ms</span>
             </template>
             <template #empty>
-              <div class="text-muted-foreground py-10 text-sm">
-                {{ $t('pages.ai.usage.empty') }}
+              <div class="flex items-center justify-center py-10">
+                <Empty
+                  :description="$t('pages.ai.usage.empty')"
+                  :image-size="60"
+                />
               </div>
             </template>
           </VxeGrid>

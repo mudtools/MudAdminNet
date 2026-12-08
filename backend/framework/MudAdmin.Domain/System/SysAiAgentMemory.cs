@@ -136,18 +136,36 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
             : throw new DomainException($"记忆内容不能超过 {MaxContentChars} 个字符");
     }
 
-    /// <summary>规范化关键词：去首尾空白；超长拒绝；空串归一为 null</summary>
+    /// <summary>
+    /// 规范化关键词：以「, ， ; ； 、 空白」切分 → 去空 → 忽略大小写去重（保留首次大小写）→ 排序 → ", " 拼接；
+    /// 空集合归一为 null；对归一后结果做长度校验。
+    /// 归一后为稳定串，使 <c>FindDuplicateAsync</c> 的精确比较实现"顺序无关、分隔符无关"的近似去重。
+    /// </summary>
     public static string? NormalizeKeywords(string? keywords)
     {
-        var value = keywords?.Trim();
-        if (string.IsNullOrEmpty(value))
+        if (string.IsNullOrWhiteSpace(keywords))
         {
             return null;
         }
-        return value.Length <= MaxKeywordsLength
-            ? value
+
+        var tokens = keywords
+            .Split(KeywordSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(token => token.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(token => token, StringComparer.Ordinal)
+            .ToList();
+        if (tokens.Count == 0)
+        {
+            return null;
+        }
+
+        var normalized = string.Join(", ", tokens);
+        return normalized.Length <= MaxKeywordsLength
+            ? normalized
             : throw new DomainException($"记忆关键词不能超过 {MaxKeywordsLength} 个字符");
     }
+
+    private static readonly char[] KeywordSeparators = [',', '，', ';', '；', '、', ' ', '\t', '\r', '\n'];
 
     /// <summary>规范化重要度：缺省 5，范围 0–10</summary>
     public static int NormalizeImportance(int? importance)

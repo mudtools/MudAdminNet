@@ -4,6 +4,7 @@ import { BIZ_DOMAIN } from '@/config';
 import { preferences } from '@/core/preferences';
 import { accessRoutes, coreRouteNames } from '@/router/routes';
 import { useAccessStore, useAuthStore } from '@/stores';
+import { isSessionInvalidError } from '@mud/core';
 import { LOGIN_PATH } from '@mud/foundation';
 
 import { generateAccess } from './access';
@@ -63,11 +64,31 @@ function createRouterGuard(router: Router) {
         accessStore.setAccessRoutes(routeInfo.accessibleRoutes);
         accessStore.setIsAccessChecked(true);
       } catch (error) {
-        // 动态路由生成失败必须收敛到登录页：否则 token 还在但路由没了，整页白屏/404。
+        // 先把「半成品」路由状态清干净，避免 token 还在、路由却残缺。
+        accessStore.setAccessMenus([]);
+        accessStore.setAccessRoutes([]);
+        accessStore.setIsAccessChecked(false);
+
+        if (isSessionInvalidError(error)) {
+          // 只有明确的未登录 / 会话失效才清会话；否则下次导航还会拿过期令牌反复打接口。
+          // i18n-ignore：日志按项目约定使用中文
+          console.error('业务端登录会话已失效，清理本地会话。', error);
+          await authStore.clearExpiredSession();
+          return { path: LOGIN_PATH, replace: true };
+        }
+
+        // 网络抖动 / 后端重启 / 网关 5xx：令牌大概率仍然有效，不能清会话——
+        // 历史缺陷是"任何失败都当会话失效"，开发期改一次页面就被登出一次。
         // i18n-ignore：日志按项目约定使用中文
-        console.error('业务端动态路由生成失败，已清理本地会话。', error);
-        await authStore.clearExpiredSession();
-        return { path: LOGIN_PATH, replace: true };
+        console.error(
+          '业务端加载菜单与用户信息失败（网络或服务端异常），已保留登录状态。',
+          error,
+        );
+        return {
+          name: 'InternalError',
+          query: { redirect: encodeURIComponent(to.fullPath) },
+          replace: true,
+        };
       }
       return {
         ...router.resolve(to.fullPath),

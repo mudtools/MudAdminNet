@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  findUnclosedFence,
   hasUnclosedFence,
   normalizeStreamingMarkdown,
 } from '../core/stream.js';
@@ -20,5 +21,24 @@ describe('流式文本归一化', () => {
 
   it('普通文本不受影响', () => {
     expect(normalizeStreamingMarkdown('普通文本')).toBe('普通文本');
+  });
+
+  it('mermaid 围栏不自动补齐，只暴露信息与起始行', () => {
+    const source = '前置说明\n\n```mermaid\nflowchart TD\n  A --> B';
+    expect(findUnclosedFence(source)).toEqual({
+      info: 'mermaid',
+      line: 2,
+      marker: '```',
+    });
+    expect(normalizeStreamingMarkdown(source)).toBe(source);
+  });
+
+  it('关闭围栏必须同字符且不短于打开围栏', () => {
+    expect(findUnclosedFence('````ts\nconst a = 1;\n```')).not.toBeNull();
+    expect(findUnclosedFence('````ts\nconst a = 1;\n````')).toBeNull();
+    expect(findUnclosedFence('~~~md\ntext')).toMatchObject({
+      info: 'md',
+      marker: '~~~',
+    });
   });
 });

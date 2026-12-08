@@ -55,10 +55,11 @@ public sealed class AiMemoryCommandTests
 
         var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
             TimeProvider.System);
-        var id = await handler.Handle(new CreateAiMemoryCommand(
+        var result = await handler.Handle(new CreateAiMemoryCommand(
             new AiMemoryCreateRequest("fact", " 新内容 ", "风格", 8, null, null)), CancellationToken.None);
 
-        Assert.Equal(123, id);
+        Assert.Equal(123, result.Id);
+        Assert.True(result.Merged);
         Assert.Equal("新内容", existing.Content);
         Assert.Equal(8, existing.Importance);
         Assert.Equal("[0.1,0.2]", existing.Embedding);
@@ -159,5 +160,40 @@ public sealed class AiMemoryCommandTests
         var handler = new DeleteAiMemoryCommandHandler(store, BuildUser());
 
         Assert.False(await handler.Handle(new DeleteAiMemoryCommand(5), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 新增非重复记忆应返回Merged为false()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
+            TimeProvider.System);
+
+        var result = await handler.Handle(new CreateAiMemoryCommand(
+            new AiMemoryCreateRequest("fact", "全新内容", "关键词", 5, null, null)), CancellationToken.None);
+
+        Assert.False(result.Merged);
+        await store.Received(1).AddAsync(Arg.Any<SysAiAgentMemory>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 批量删除应透传用户归属与删除条数()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.DeleteManyAsync(UserId, Arg.Any<IReadOnlyList<long>>(), Arg.Any<CancellationToken>()).Returns(2);
+        var handler = new DeleteAiMemoriesCommandHandler(store, BuildUser());
+
+        var deleted = await handler.Handle(new DeleteAiMemoriesCommand(new List<long> { 3, 4 }),
+            CancellationToken.None);
+
+        Assert.Equal(2, deleted);
+        await store.Received(1).DeleteManyAsync(UserId,
+            Arg.Is<IReadOnlyList<long>>(ids => ids.Count == 2 && ids.Contains(3) && ids.Contains(4)),
+            Arg.Any<CancellationToken>());
     }
 }

@@ -48,6 +48,12 @@ const triggerTypeLabel: Record<JobInfo['triggerType'], string> = {
 };
 
 const columns: VxeGridProps['columns'] = [
+  {
+    type: 'seq',
+    title: 'pages.common.serial',
+    width: 60,
+    align: 'center',
+  },
   { field: 'name', title: 'pages.monitor.scheduler.job.name', minWidth: 180 },
   { field: 'group', title: 'pages.monitor.scheduler.job.group', width: 110 },
   {

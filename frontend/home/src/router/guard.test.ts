@@ -2,6 +2,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import { UnauthorizedException } from '@mud/contracts/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRouterGuard } from './guard';
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     setAccessRoutes: vi.fn(),
     setIsAccessChecked: vi.fn(),
   },
-  authStore: { fetchUserInfo: vi.fn() },
+  authStore: { clearExpiredSession: vi.fn(), fetchUserInfo: vi.fn() },
   generateAccess: vi.fn(),
 }));
 
@@ -30,7 +31,7 @@ vi.mock('@/stores', () => ({
 vi.mock('./access', () => ({ generateAccess: mocks.generateAccess }));
 vi.mock('./routes', () => ({
   accessRoutes: [],
-  coreRouteNames: ['Forbidden', 'Login'],
+  coreRouteNames: ['Forbidden', 'InternalError', 'Login'],
 }));
 
 const component = { render: () => null };
@@ -58,6 +59,7 @@ function createTestRouter() {
         path: '/restricted',
       },
       { component, name: 'Forbidden', path: '/403' },
+      { component, name: 'InternalError', path: '/500' },
       { component, name: 'Login', path: '/auth/login' },
       {
         component,
@@ -91,6 +93,10 @@ describe('业务端路由守卫', () => {
     mocks.generateAccess.mockResolvedValue({
       accessibleMenus: [],
       accessibleRoutes: mocks.accessStore.accessRoutes,
+    });
+    // 真实的 clearExpiredSession 会清掉令牌；mock 必须同口径，否则登录页守卫会把人送回原页形成重定向环
+    mocks.authStore.clearExpiredSession.mockImplementation(async () => {
+      mocks.accessStore.accessToken = '';
     });
   });
 
@@ -174,6 +180,33 @@ describe('业务端路由守卫', () => {
 
     expect(mocks.generateAccess).toHaveBeenCalledTimes(2);
     expect(router.currentRoute.value.name).toBe('Forbidden');
+  });
+
+  it('会话失效时清会话并回登录页', async () => {
+    const router = createTestRouter();
+    mocks.accessStore.isAccessChecked = false;
+    mocks.accessStore.accessRoutes = [];
+    mocks.generateAccess.mockRejectedValueOnce(
+      new UnauthorizedException('未登录'),
+    );
+
+    await router.push('/dashboard');
+
+    expect(router.currentRoute.value.name).toBe('Login');
+    expect(mocks.authStore.clearExpiredSession).toHaveBeenCalledOnce();
+  });
+
+  it('网络/服务端故障时保留会话，落到可重试的错误页', async () => {
+    // 历史缺陷：任何失败都当会话失效（开发期改一次页面、后端重启一次就掉线）
+    const router = createTestRouter();
+    mocks.accessStore.isAccessChecked = false;
+    mocks.accessStore.accessRoutes = [];
+    mocks.generateAccess.mockRejectedValueOnce(new Error('Network Error'));
+
+    await router.push('/dashboard');
+
+    expect(router.currentRoute.value.name).toBe('InternalError');
+    expect(mocks.authStore.clearExpiredSession).not.toHaveBeenCalled();
   });
 
   it('应用路由刷新失败时按拒绝访问处理', async () => {

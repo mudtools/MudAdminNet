@@ -17,6 +17,9 @@ public interface IAiKnowledgeRepository
     /// </summary>
     Task<bool> UpdateAsync(AiKnowledgeEntity entity, bool requiresReindex, DateTime nowUtc,
         CancellationToken ct = default);
+
+    /// <summary>仅推进并发版本（不改其它字段），用于授权等需要串行化写入的路径；版本不匹配返回 false。</summary>
+    Task<bool> TouchVersionAsync(long id, int expectedVersion, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteAsync(AiKnowledgeEntity entity, CancellationToken ct = default);
 
     Task<AiKnowledgeDocument?> GetDocumentAsync(long id, CancellationToken ct = default);
@@ -43,12 +46,26 @@ public interface IAiKnowledgeRepository
     /// </summary>
     Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> keywords, int maxRows,
-        string query, CancellationToken ct = default);
-    Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
-    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
+        string query, IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// 读取可见知识库下的文档元数据（检索前过滤用）；<paramref name="documentIds"/> 为空表示全部。
+    /// 只返回 <c>meta_fields_json</c> 非空的文档，避免把无元数据的文档带进内存求值。
+    /// </summary>
+    Task<IReadOnlyList<AiKnowledgeDocumentMetaRow>> ListDocumentMetadataAsync(
+        IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<long>? documentIds = null,
         CancellationToken ct = default);
+    Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
+
+    /// <summary>
+    /// 文档中心导入：只在真正新增文档时调用 <paramref name="allocateCode"/> 取号，
+    /// 已导入/软删跳过不耗号（编号允许空洞，但不做无意义消耗）。
+    /// </summary>
+    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
+        Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
-    Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc, CancellationToken ct = default);
+    Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
+        CancellationToken ct = default);
 
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
@@ -59,9 +76,17 @@ public interface IAiKnowledgeRepository
         int maxAttempts, CancellationToken ct = default);
 
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime completedAtUtc, CancellationToken ct = default);
+        AiVectorTargetSnapshot target, DateTime completedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? indexDigest = null,
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default);
     Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime preparedAtUtc, CancellationToken ct = default);
+        AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? indexDigest = null,
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default);
+
+    /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
+    Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,
+        CancellationToken ct = default);
     Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
 
     Task<IReadOnlyList<AiKnowledgeRetrievalTarget>> ListRetrievalTargetsAsync(
@@ -92,6 +117,7 @@ public sealed record AiKnowledgeCitationRow(
     int ChunkNo,
     string Content,
     string FileName,
+    string DocumentCode,
     string KnowledgeName,
     int TokenCount,
     int StartPosition,
@@ -105,7 +131,29 @@ public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,
     long KnowledgeId,
     long DocumentId,
-    string Content);
+    string Content,
+    string? Keywords = null,
+    string? Questions = null);
+
+/// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象。</summary>
+public sealed record AiKnowledgeDocumentMetaRow(
+    long DocumentId,
+    long KnowledgeId,
+    string MetaFieldsJson);
+
+/// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
+public sealed record AiKnowledgeReusableChunk(
+    int ChunkNo,
+    string Content,
+    int TokenCount,
+    int StartPosition,
+    int EndPosition,
+    string? Heading,
+    int? Page,
+    string? ParentContent,
+    string PrefixText,
+    string? Keywords,
+    string? Questions);
 
 public sealed record AiKnowledgeRetrievalTarget(
     long KnowledgeId,

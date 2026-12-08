@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -23,7 +24,8 @@ public sealed class OcrSmokeTests
         Assert.True(File.Exists(path), $"OCR 图片不存在：{path}");
 
         var bytes = await File.ReadAllBytesAsync(path);
-        var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), new NoopDocumentPageRenderer());
+        var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), new NoopDocumentPageRenderer(),
+            new NoopPdfLayoutAnalyzer(), new PaddleOcrEngine(NullLogger<PaddleOcrEngine>.Instance));
 
         var result = await extractor.ExtractAsync(bytes.AsMemory(), Path.GetFileName(path),
             new DocumentExtractionLimits(100_000, 10));

@@ -1,35 +1,19 @@
 import type { MobileAppConfig } from '@/config';
 import type { RuntimeMessage } from '@mud/contracts/http';
 import type { RuntimeStorage } from '@mud/core';
-import type { LocaleMessages } from '@mud/foundation/i18n';
 
 import { Dialog, showToast } from '@/adapters/mobile-ui';
 import { APP_CLIENT_ID } from '@/config';
+import { $t, getCurrentLocale } from '@/locales';
 import { createRuntime } from '@mud/core';
 import { DEFAULT_REQUEST_TIMEOUT } from '@mud/foundation';
-import { getLocaleMessages, resolveLocaleMessage } from '@mud/foundation/i18n';
 import { brandTokens } from '@mud/styles/theme';
 
 /** 移动端提示时长：错误停留更久，便于阅读。 */
 const TOAST_DURATION = { error: 3000, success: 1800 } as const;
 
-/**
- * 共享 zh-CN 文案（与 PC 端同源，不在端侧复制）。
- * runtime 的 translate 必须同步返回，因此在应用挂载前预加载一次。
- */
-let sharedMessages: LocaleMessages | undefined;
-
-export async function loadRuntimeMessages() {
-  try {
-    sharedMessages = (await getLocaleMessages('zh-CN'))?.default;
-  } catch (error) {
-    // 语言包加载失败不得让应用永不挂载：退化为「未命中即返回 key」。
-    console.error('[runtime] 共享语言包加载失败，文案将回退为键名', error);
-  }
-}
-
 export function translate(key: string) {
-  return resolveLocaleMessage(sharedMessages, key) ?? key;
+  return $t(key);
 }
 
 export function showRuntimeMessage({ message, mode, type }: RuntimeMessage) {
@@ -65,7 +49,7 @@ export function createMobileRuntime(
       enabled: config.enableEncryption,
       publicKey: config.publicKey,
     },
-    getLocale: () => 'zh-CN',
+    getLocale: () => getCurrentLocale(),
     namespace: config.namespace,
     requestTimeout: DEFAULT_REQUEST_TIMEOUT,
     showMessage: showRuntimeMessage,
@@ -73,6 +57,9 @@ export function createMobileRuntime(
       enabled: config.sseEnabled,
     },
     storage,
+    // 移动端已有自建续期链路（401 → `/auth/refresh` → 重载重放，见 session/controller.ts）。
+    // refresh_token 一次性使用，两套机制同时存在会互相"吃掉"令牌，这里明确关闭运行时续期。
+    tokenRefresh: false,
     translate,
   });
 }

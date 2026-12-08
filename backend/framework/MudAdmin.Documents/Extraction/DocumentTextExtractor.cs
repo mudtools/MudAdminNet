@@ -8,6 +8,8 @@ using System.Xml.Linq;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction.Layout;
+using MudAdmin.Documents.Extraction.Tables;
 
 using NPOI.SS.UserModel;
 using NPOI.XSSF.UserModel;
@@ -40,7 +42,8 @@ namespace MudAdmin.Documents.Extraction;
 /// 解析过程响应取消令牌，避免超时后仍占用线程（docs/PRD/PRD-AI文档工具能力完善-v1.0.md M0-1/M0-2）。
 /// </para>
 /// </summary>
-public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocumentPageRenderer pageRenderer)
+public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocumentPageRenderer pageRenderer,
+    IPdfLayoutAnalyzer layoutAnalyzer, IDocumentOcrEngine ocrEngine)
     : IDocumentTextExtractor
 {
     private static readonly HashSet<string> PlainTextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -75,12 +78,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
 
     public Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
         CancellationToken ct = default)
-        => ExtractAsync(content, fileName,
-            new DocumentExtractionLimits(options.Value.Attachment.MaxFileChars,
-                options.Value.Attachment.MaxPdfPages,
-                MaxOcrPages: options.Value.Attachment.PdfOcrMaxPages,
-                OcrBudgetSeconds: options.Value.Attachment.PdfOcrBudgetSeconds,
-                RenderDpi: options.Value.Attachment.PdfRenderDpi), ct);
+        => ExtractAsync(content, fileName, DefaultExtractionLimits.FromAttachment(options.Value.Attachment), ct);
 
     public async Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
         DocumentExtractionLimits limits, CancellationToken ct = default)
@@ -326,14 +324,16 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         using var workbook = new XSSFWorkbook(new MemoryStream(bytes));
         var evaluator = workbook.GetCreationHelper().CreateFormulaEvaluator();
         var formatter = new DataFormatter();
-        var builder = new StringBuilder();
+        var sections = new List<DocumentSection>();
         var rowCount = 0;
         var truncated = false;
+        var totalChars = 0;
 
         for (var sheetIndex = 0; sheetIndex < workbook.NumberOfSheets; sheetIndex++)
         {
             var sheet = workbook.GetSheetAt(sheetIndex);
-            builder.AppendLine(CultureInfo.InvariantCulture, $"[{sheet.SheetName}]");
+            sections.Add(new DocumentSection($"[{sheet.SheetName}]"));
+            var rows = new List<ExcelRow>();
             foreach (var row in sheet)
             {
                 // 表格行数硬上限：超限即止损，不继续遍历整本工作簿
@@ -342,27 +342,273 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
                     truncated = true;
                     break;
                 }
-                var cells = row.Select(cell => formatter.FormatCellValue(cell, evaluator)).ToList();
-                if (cells.All(string.IsNullOrWhiteSpace))
+                // 按列号补齐空列：合并表头常在中间留空单元格，直接 ToList 会丢失列对齐。
+                var cells = new List<string>();
+                foreach (var cell in row)
                 {
-                    continue;
+                    while (cells.Count < cell.ColumnIndex)
+                    {
+                        cells.Add(string.Empty);
+                    }
+                    var value = formatter.FormatCellValue(cell, evaluator);
+                    if (cell.ColumnIndex < cells.Count)
+                    {
+                        cells[cell.ColumnIndex] = value;
+                    }
+                    else
+                    {
+                        cells.Add(value);
+                    }
                 }
-                builder.AppendLine(string.Join('\t', cells));
-                // 提前止损：超过单文件上限后无需继续遍历（BuildFromSections 会再精确截断）
-                if (builder.Length > limits.MaxChars * 2)
-                {
-                    truncated = true;
-                    break;
-                }
+                rows.Add(new ExcelRow(row.RowNum, cells));
             }
+
+            var merged = new List<ExcelMergedRange>(sheet.NumMergedRegions);
+            for (var index = 0; index < sheet.NumMergedRegions; index++)
+            {
+                var region = sheet.GetMergedRegion(index);
+                merged.Add(new ExcelMergedRange(region.FirstRow, region.LastRow,
+                    region.FirstColumn, region.LastColumn));
+            }
+            AppendExcelSheet(sections, rows, merged, limits, ref totalChars, ref truncated);
             if (truncated)
             {
                 break;
             }
         }
-        var result = BuildFromSections([new DocumentSection(builder.ToString())], limits);
+
+        var result = BuildFromSections(sections, limits);
         return truncated && result.Success ? result with { Truncated = true } : result;
     }
+
+    /// <summary>
+    /// Excel 单表处理：命中合并表头时按「表头层级行 + 列名\t值」逐数据行成段，
+    /// 让 Recursive 表格感知切片后每片自带列名；普通/无表头工作簿保持逐行输出。
+    /// </summary>
+    private static void AppendExcelSheet(List<DocumentSection> sections, List<ExcelRow> rows,
+        IReadOnlyList<ExcelMergedRange> merged, DocumentExtractionLimits limits,
+        ref int totalChars, ref bool truncated)
+    {
+        var nonEmpty = rows.Where(row => row.Cells.Any(cell => !string.IsNullOrWhiteSpace(cell))).ToList();
+        if (nonEmpty.Count == 0)
+        {
+            return;
+        }
+
+        var headerRows = HasComplexHeader(merged) ? DetectHeaderRows(rows) : 1;
+        // 没有数据行（例如单行台账）时层级表头无收益，保持逐行原文，避免把同一行当表头吞掉。
+        if (headerRows >= nonEmpty.Count || (headerRows <= 1 && !RowLooksLikeHeader(nonEmpty[0].Cells)))
+        {
+            foreach (var row in nonEmpty)
+            {
+                var line = string.Join('\t', row.Cells).TrimEnd();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+                sections.Add(new DocumentSection(line));
+                totalChars += line.Length + 1;
+                if (totalChars > limits.MaxChars * 2)
+                {
+                    truncated = true;
+                    return;
+                }
+            }
+            return;
+        }
+
+        var maxColumns = rows.Take(headerRows).Select(row => row.Cells.Count).DefaultIfEmpty(0).Max();
+        foreach (var row in rows.Skip(headerRows))
+        {
+            maxColumns = Math.Max(maxColumns, row.Cells.Count);
+        }
+        if (maxColumns == 0)
+        {
+            return;
+        }
+
+        var headers = BuildHierarchicalHeaders(rows, headerRows, merged, maxColumns);
+        var dataAdded = false;
+        foreach (var row in rows.Skip(headerRows))
+        {
+            if (row.Cells.All(string.IsNullOrWhiteSpace))
+            {
+                continue;
+            }
+            var values = new string[maxColumns];
+            for (var column = 0; column < maxColumns; column++)
+            {
+                values[column] = column < row.Cells.Count ? row.Cells[column] : string.Empty;
+            }
+            var text = string.Join('\t', headers) + "\n" + string.Join('\t', values).TrimEnd();
+            sections.Add(new DocumentSection(text));
+            dataAdded = true;
+            totalChars += text.Length + 1;
+            if (totalChars > limits.MaxChars * 2)
+            {
+                truncated = true;
+                return;
+            }
+        }
+
+        if (!dataAdded)
+        {
+            // 只有表头没有数据行时也保留表头，避免空表整表丢失。
+            sections.Add(new DocumentSection(string.Join('\t', headers)));
+        }
+    }
+
+    /// <summary>前两行存在合并单元格即视为复杂表头（`_has_complex_header_structure`）。</summary>
+    private static bool HasComplexHeader(IReadOnlyList<ExcelMergedRange> merged)
+        => merged.Any(range => range.FirstRow <= 1);
+
+    /// <summary>自第 2 行起最多连续探测 5 行表头（`_detect_header_rows`）。</summary>
+    private static int DetectHeaderRows(IReadOnlyList<ExcelRow> rows)
+    {
+        if (rows.Count < 2)
+        {
+            return 1;
+        }
+        var headerRows = 1;
+        var maxCheck = Math.Min(5, rows.Count);
+        for (var index = 1; index < maxCheck; index++)
+        {
+            if (RowLooksLikeHeader(rows[index].Cells))
+            {
+                headerRows = index + 1;
+            }
+            else
+            {
+                break;
+            }
+        }
+        return headerRows;
+    }
+
+    /// <summary>表头行启发式：非空单元格中"像表头"的数量不少于"像数据"的数量。</summary>
+    private static bool RowLooksLikeHeader(IReadOnlyList<string> cells)
+    {
+        var headerLike = 0;
+        var dataLike = 0;
+        var nonEmpty = 0;
+        foreach (var cell in cells)
+        {
+            if (string.IsNullOrWhiteSpace(cell))
+            {
+                continue;
+            }
+            nonEmpty++;
+            var value = cell.Trim();
+            if (LooksLikeHeader(value))
+            {
+                headerLike++;
+            }
+            else if (LooksLikeData(value))
+            {
+                dataLike++;
+            }
+        }
+        // 只要出现数据型单元格就停止探测，避免把全中文数据行误吞为表头。
+        return nonEmpty > 0 && headerLike > 0 && dataLike == 0;
+    }
+
+    private static bool LooksLikeHeader(string value)
+    {
+        if (value.Length == 0)
+        {
+            return false;
+        }
+        if (value.Any(character => character > 127))
+        {
+            return true;
+        }
+        if (value.Count(char.IsLetter) >= 2)
+        {
+            return true;
+        }
+        return value.Any(character => "()：:（）_-".Contains(character, StringComparison.Ordinal));
+    }
+
+    private static bool LooksLikeData(string value)
+    {
+        if (value.Length == 1 && "YNMX/-".Contains(value, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        var compact = value.Replace(".", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace(",", string.Empty, StringComparison.Ordinal);
+        if (compact.Length > 0 && compact.All(char.IsDigit))
+        {
+            return true;
+        }
+        return value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && value.Length <= 10;
+    }
+
+    /// <summary>逐列跨表头行取值，用 "-" 连接（如 <c>地区-省</c>）；无效片段被过滤。</summary>
+    private static List<string> BuildHierarchicalHeaders(IReadOnlyList<ExcelRow> rows, int headerRows,
+        IReadOnlyList<ExcelMergedRange> merged, int maxColumns)
+    {
+        var headers = new List<string>(maxColumns);
+        for (var column = 0; column < maxColumns; column++)
+        {
+            var parts = new List<string>();
+            for (var rowIndex = 0; rowIndex < headerRows && rowIndex < rows.Count; rowIndex++)
+            {
+                var value = GetMergedValue(rows, merged, rows[rowIndex], column)
+                            ?? GetCellValue(rows[rowIndex], column);
+                var trimmed = value?.Trim();
+                if (string.IsNullOrEmpty(trimmed)
+                    || !IsValidHeaderPart(trimmed)
+                    || parts.Contains(trimmed, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+                parts.Add(trimmed);
+            }
+            headers.Add(parts.Count > 0 ? string.Join('-', parts) : $"Column_{column + 1}");
+        }
+        return headers;
+    }
+
+    private static string? GetMergedValue(IReadOnlyList<ExcelRow> rows,
+        IReadOnlyList<ExcelMergedRange> merged, ExcelRow row, int column)
+    {
+        foreach (var range in merged)
+        {
+            if (row.RowIndex < range.FirstRow || row.RowIndex > range.LastRow
+                || column < range.FirstColumn || column > range.LastColumn)
+            {
+                continue;
+            }
+            var anchor = rows.FirstOrDefault(item => item.RowIndex == range.FirstRow);
+            return anchor is null ? null : GetCellValue(anchor, range.FirstColumn);
+        }
+        return null;
+    }
+
+    private static string? GetCellValue(ExcelRow row, int column)
+        => column >= 0 && column < row.Cells.Count ? row.Cells[column] : null;
+
+    private static bool IsValidHeaderPart(string value)
+    {
+        if (value.Length == 1 && "YNMX".Contains(value, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        var compact = value.Replace(".", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace(",", string.Empty, StringComparison.Ordinal);
+        if (compact.Length > 0 && compact.All(char.IsDigit))
+        {
+            return false;
+        }
+        return value is not ("/" or "-" or "+" or "*" or "=");
+    }
+
+    private sealed record ExcelRow(int RowIndex, List<string> Cells);
+
+    private readonly record struct ExcelMergedRange(int FirstRow, int LastRow, int FirstColumn, int LastColumn);
 
     /// <summary>
     /// pptx 读取（零依赖 Zip+XML）：按 <c>ppt/slides/slideN.xml</c> 顺序取 <c>a:t</c> 文本，
@@ -447,44 +693,100 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         await Task.Yield();
         var bytes = content.ToArray();
         var budget = new OcrBudget(limits.MaxOcrPages, limits.OcrBudgetSeconds);
+        // 引擎不可用时整体不尝试 OCR：不排队渲染、不消费预算、不发“已尝试识别”的错误文案（FR-OCR-4/B3）。
+        var engineAvailable = ocrEngine.IsAvailable;
+        var prepared = new List<PreparedPage>();
         var sections = new List<DocumentSection>();
         var pendingRender = new List<int>();
+        var ocrPages = new List<int>();
+        var garbledCleared = new List<int>();
+        var garbledKept = new List<int>();
         var truncated = false;
-        var ocrApplied = false;
+        var layout = new PdfLayoutAnalysisResult(false);
 
         using (var document = PdfDocument.Open(bytes, PdfParsingOptions.Options))
         {
             foreach (var page in document.GetPages())
             {
                 ct.ThrowIfCancellationRequested();
-                if (sections.Count + 1 > limits.MaxPdfPages)
+                if (prepared.Count + 1 > limits.MaxPdfPages)
                 {
                     truncated = true;
                     break;
                 }
 
                 var text = page.Text ?? string.Empty;
+                var fromTextLayer = !string.IsNullOrWhiteSpace(text);
+                // 乱码检测：命中即清空文字层进入重识别；本地 OCR 不可用时保留原文并注记，避免整页丢内容。
+                if (fromTextLayer && IsGarbledPage(page, text))
+                {
+                    if (engineAvailable && PdfGarbledTextDetector.CanOcrRepresent(text))
+                    {
+                        text = string.Empty;
+                        fromTextLayer = false;
+                        garbledCleared.Add(page.Number);
+                    }
+                    else
+                    {
+                        garbledKept.Add(page.Number);
+                    }
+                }
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     // 二级：内嵌位图（扫描页常把整页存成一张 JBIG2/CCITT/JPEG 位图）
-                    var ocrText = await TryOcrEmbeddedImagesAsync(page, budget, ct).ConfigureAwait(false);
+                    var ocrText = engineAvailable
+                        ? await TryOcrEmbeddedImagesAsync(page, budget, ct).ConfigureAwait(false)
+                        : null;
                     if (!string.IsNullOrWhiteSpace(ocrText))
                     {
                         text = ocrText;
-                        ocrApplied = true;
+                        fromTextLayer = false;
+                        ocrPages.Add(page.Number);
                     }
-                    else
+                    else if (engineAvailable)
                     {
                         // 三级候选：文字转曲页既无文字层也无可解位图，留待整页渲染
                         pendingRender.Add(page.Number);
                     }
                 }
 
-                sections.Add(new DocumentSection(text, Page: page.Number));
-                if (sections.Sum(section => section.Text.Length) > limits.MaxChars)
+                prepared.Add(new PreparedPage(page.Number, page, text, fromTextLayer));
+                if (prepared.Sum(item => item.Text.Length) > limits.MaxChars)
                 {
                     truncated = true;
                     break;
+                }
+            }
+
+            // 只对有文字层、将参与重排的页做版面分析：纯扫描页不再白付一遍整页渲染（FR-OCR-5/B6）。
+            var layoutTargets = prepared
+                .Where(item => item.FromTextLayer && !string.IsNullOrWhiteSpace(item.Text))
+                .Select(item => item.Number)
+                .ToArray();
+            layout = layoutTargets.Length == 0
+                ? new PdfLayoutAnalysisResult(false, "无文字层页，跳过版面分析")
+                : layoutAnalyzer.Analyze(content, limits.MaxPdfPages, layoutTargets, ct);
+            var regionsByPage = layout.Pages?.ToDictionary(page => page.Page) ?? [];
+            var tableGrids = layout.Tables?.ToLookup(grid => grid.Page);
+
+            foreach (var item in prepared)
+            {
+                ct.ThrowIfCancellationRequested();
+                var text = item.Text;
+                var tableMarkdowns = new List<string>();
+                // OCR 文本没有版面坐标，直接跳过重排；仅对文字层页应用阅读顺序与表格还原
+                if (item.FromTextLayer
+                    && regionsByPage.TryGetValue(item.Number, out var layoutPage)
+                    && ReorderByLayout(item.Page, layoutPage.Regions, tableGrids) is { } ordered)
+                {
+                    text = ordered.Text;
+                    tableMarkdowns.AddRange(ordered.Tables);
+                }
+
+                sections.Add(new DocumentSection(text, Page: item.Number));
+                foreach (var markdown in tableMarkdowns)
+                {
+                    sections.Add(new DocumentSection(markdown, Page: item.Number));
                 }
             }
         }
@@ -496,15 +798,22 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             var renderTargets = new List<int>(pendingRender.Count);
             foreach (var pageNumber in pendingRender)
             {
-                if (!budget.TryConsume())
+                // 二级已为同一页计过预算：三级继续尝试但不重复计数（B9）；
+                // 时长预算已尽则不再继续，避免为明知不会识别的页付渲染成本。
+                if (budget.HasConsumed(pageNumber) && !budget.IsTimeExhausted)
+                {
+                    renderTargets.Add(pageNumber);
+                    continue;
+                }
+                if (!budget.TryConsume(pageNumber))
                 {
                     break;
                 }
                 renderTargets.Add(pageNumber);
             }
             budgetSkipped = pendingRender.Count - renderTargets.Count;
-            ocrApplied |= await FillByRenderedPagesAsync(bytes, renderTargets, sections, budget, limits, ct)
-                .ConfigureAwait(false);
+            ocrPages.AddRange(await FillByRenderedPagesAsync(bytes, renderTargets, sections, budget, limits, ct)
+                .ConfigureAwait(false));
         }
 
         var unreadable = sections
@@ -512,15 +821,21 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             .Select(section => section.Page ?? 0)
             .Where(page => page > 0)
             .ToList();
+        var distinctOcrPages = ocrPages.Distinct().Order().ToList();
 
         if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
-            // 全篇无可读文本：给可操作文案，而不是含糊的“解析失败”
-            return DocumentTextResult.Fail(
-                    "该 PDF 未包含可提取的文本（可能是扫描件或文字已转曲）：已尝试内嵌图像识别与整页识别。"
-                    + "可改用支持视觉的模型重试，或把页面截图后以图片方式上传")
-                with
-                { UnreadablePages = unreadable };
+            // 全篇无可读文本：按真实失败原因给可操作文案，不谎称“已尝试识别”（FR-OCR-4）。
+            var failureKind = !engineAvailable
+                ? DocumentOcrFailureKind.EngineUnavailable
+                : budgetSkipped > 0 && distinctOcrPages.Count == 0
+                    ? DocumentOcrFailureKind.BudgetExhausted
+                    : DocumentOcrFailureKind.NoTextFound;
+            return DocumentTextResult.Fail(BuildNoTextError(failureKind)) with
+            {
+                UnreadablePages = unreadable,
+                OcrFailureKind = failureKind
+            };
         }
 
         var readable = sections.Where(section => !string.IsNullOrWhiteSpace(section.Text)).ToList();
@@ -528,22 +843,151 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         return result with
         {
             Truncated = truncated || result.Truncated,
-            OcrApplied = ocrApplied,
+            OcrPages = distinctOcrPages,
+            LayoutApplied = layout.Applied,
             UnreadablePages = unreadable,
-            Note = BuildNote(unreadable, budgetSkipped)
+            Note = BuildNote(unreadable, budgetSkipped, garbledCleared, garbledKept)
         };
     }
 
+    /// <summary>单页抽取中间态：保留 <see cref="Page"/> 供版面重排在文档关闭前完成。</summary>
+    private sealed record PreparedPage(int Number, Page Page, string Text, bool FromTextLayer);
+
+    /// <summary>全篇无文本时的可操作文案：按引擎可用性/预算/确实无字分流。</summary>
+    private static string BuildNoTextError(DocumentOcrFailureKind failureKind) => failureKind switch
+    {
+        DocumentOcrFailureKind.EngineUnavailable =>
+            "该 PDF 未包含可提取的文本（可能是扫描件或文字已转曲），且本地 OCR 组件不可用（模型未加载）。"
+            + "可改用支持视觉的模型重试，或把页面截图后以图片方式上传",
+        DocumentOcrFailureKind.BudgetExhausted =>
+            "该 PDF 未包含可提取的文本（可能是扫描件或文字已转曲），OCR 识别预算已用尽，仍有页面未处理。"
+            + "可调大 OCR 页数/时长预算后重试，或把页面截图后以图片方式上传",
+        _ => "该 PDF 未包含可提取的文本（可能是扫描件或文字已转曲）：已尝试内嵌图像识别与整页识别。"
+             + "可改用支持视觉的模型重试，或把页面截图后以图片方式上传"
+    };
+
+    /// <summary>版面重排结果：本页正文与命中的 Markdown 表格片段。</summary>
+    private sealed record OrderedPage(string Text, List<string> Tables);
+
     /// <summary>
-    /// 三级：把待渲染页栅格化后交 OCR，识别结果按页回填；返回是否产出了文本。
+    /// FR-A1/A2：按版面区域重排本页文字（XY-cut 阅读顺序），并把 table 区域还原为 Markdown
+    /// （表格文字从正文摘除，避免与纯文本行重复）。返回 null 表示放弃重排（无单词坐标或重排为空），
+    /// 调用方保留 <c>page.Text</c>。
+    /// <para>abandon（页眉/页脚）与 figure 区域不参与正文；表头/表脚标题（caption）保留在正文。</para>
+    /// </summary>
+    private static OrderedPage? ReorderByLayout(Page page, IReadOnlyList<PdfLayoutRegion> regions,
+        ILookup<int, PdfTableGrid>? tables)
+    {
+        var words = PdfTextLines.ExtractWords(page);
+        if (words.Count == 0 || regions.Count == 0)
+        {
+            return null;
+        }
+
+        var markdowns = new List<string>();
+        var tableAreas = new List<PdfTableGrid>();
+        foreach (var grid in (tables?[page.Number] ?? []).OrderBy(grid => grid.Top))
+        {
+            var markdown = TableMarkdownWriter.Write(grid, words);
+            if (markdown is null)
+            {
+                continue;
+            }
+            markdowns.Add(markdown);
+            tableAreas.Add(grid);
+        }
+
+        // 表格区域文字只进 Markdown；其余单词先按区域归属再聚行：跨栏文字不会因同一基线被拼成一行
+        var bodyWords = words.Where(word => !tableAreas.Any(grid =>
+            InBox(word.CenterX, word.CenterY, grid.Left, grid.Top, grid.Right, grid.Bottom))).ToList();
+        if (bodyWords.Count == 0)
+        {
+            return markdowns.Count == 0 ? null : new OrderedPage(string.Empty, markdowns);
+        }
+
+        var dropped = regions.Select(region => region.Label is "abandon" or "figure").ToArray();
+        var buckets = new List<PdfTextWord>[regions.Count];
+        foreach (var word in bodyWords)
+        {
+            var best = NearestRegion(regions, word);
+            if (best >= 0 && !dropped[best])
+            {
+                (buckets[best] ??= []).Add(word);
+            }
+        }
+
+        var kept = Enumerable.Range(0, regions.Count).Where(index => !dropped[index]).ToList();
+        var order = PdfReadingOrder.Order([.. kept.Select(index => regions[index])]);
+        var builder = new StringBuilder();
+        foreach (var orderIndex in order)
+        {
+            if (buckets[kept[orderIndex]] is not { } bucket)
+            {
+                continue;
+            }
+            foreach (var line in PdfTextLines.GroupLines(bucket))
+            {
+                builder.Append(line.Text).Append('\n');
+            }
+        }
+        var text = builder.ToString().TrimEnd('\n');
+        return text.Length == 0 && markdowns.Count == 0 ? null : new OrderedPage(text, markdowns);
+    }
+
+    /// <summary>单词归属：与框重叠最大者优先，无重叠时取中心距离最近者。</summary>
+    private static int NearestRegion(IReadOnlyList<PdfLayoutRegion> regions, PdfTextWord word)
+    {
+        var best = -1;
+        var bestOverlap = 0.0;
+        var bestDistance = double.MaxValue;
+        for (var index = 0; index < regions.Count; index++)
+        {
+            var region = regions[index];
+            var overlap = Overlap(word.Left, word.Top, word.Right, word.Bottom,
+                region.Left, region.Top, region.Right, region.Bottom);
+            var distance = Math.Abs(word.CenterX - (region.Left + region.Right) / 2)
+                + Math.Abs(word.CenterY - (region.Top + region.Bottom) / 2);
+            if (overlap > bestOverlap || (overlap == bestOverlap && distance < bestDistance))
+            {
+                best = index;
+                bestOverlap = overlap;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    private static bool InBox(double x, double y, double left, double top, double right, double bottom)
+        => x >= left && x <= right && y >= top && y <= bottom;
+
+    private static double Overlap(double left, double top, double right, double bottom,
+        double otherLeft, double otherTop, double otherRight, double otherBottom)
+        => Math.Max(0, Math.Min(right, otherRight) - Math.Max(left, otherLeft))
+           * Math.Max(0, Math.Min(bottom, otherBottom) - Math.Max(top, otherTop));
+
+    /// <summary>页级乱码判定：单字符乱码（含 <c>(cid:N)</c>）或子集字体编码损坏。</summary>
+    private static bool IsGarbledPage(Page page, string text)
+    {
+        if (PdfGarbledTextDetector.IsGarbledText(text))
+        {
+            return true;
+        }
+        var glyphs = page.Letters
+            .Select(letter => new PdfTextGlyph(letter.Value, letter.FontName))
+            .ToArray();
+        return PdfGarbledTextDetector.IsGarbledByFontEncoding(glyphs);
+    }
+
+    /// <summary>
+    /// 三级：把待渲染页栅格化后交 OCR，识别结果按页回填；返回产出文本的页码。
     /// 单页渲染/识别失败只影响该页（留在 <paramref name="sections"/> 里保持空文本即视为不可读）。
     /// </summary>
-    private async Task<bool> FillByRenderedPagesAsync(byte[] bytes, IReadOnlyList<int> pageNumbers,
+    private async Task<IReadOnlyList<int>> FillByRenderedPagesAsync(byte[] bytes, IReadOnlyList<int> pageNumbers,
         List<DocumentSection> sections, OcrBudget budget, DocumentExtractionLimits limits, CancellationToken ct)
     {
-        if (pageNumbers.Count == 0 || !PaddleOcrEngine.Instance.IsAvailable)
+        if (pageNumbers.Count == 0 || !ocrEngine.IsAvailable)
         {
-            return false;
+            return [];
         }
         IReadOnlyList<DocumentPageImage> images;
         try
@@ -556,21 +1000,21 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         }
         catch
         {
-            return false;
+            return [];
         }
 
-        var applied = false;
+        var recognized = new List<int>();
         foreach (var image in images)
         {
             ct.ThrowIfCancellationRequested();
-            if (budget.IsExhausted)
+            if (budget.IsTimeExhausted)
             {
                 break;
             }
-            string? text;
+            OcrRecognitionResult outcome;
             try
             {
-                text = await PaddleOcrEngine.Instance.RecognizeImageBytesAsync(image.Bytes, ct).ConfigureAwait(false);
+                outcome = await ocrEngine.RecognizeAsync(image.Bytes, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -580,7 +1024,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 continue;
             }
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(outcome.Text))
             {
                 continue;
             }
@@ -589,19 +1033,19 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 continue;
             }
-            sections[index] = sections[index] with { Text = text.Trim() };
-            applied = true;
+            sections[index] = sections[index] with { Text = outcome.Text.Trim() };
+            recognized.Add(image.Page);
         }
-        return applied;
+        return recognized;
     }
 
     /// <summary>
     /// 二级：单页内嵌位图 OCR。页内所有可解码位图拼成一段文本；无可解码位图或识别为空返回 null。
     /// 每页最多占用一次页数预算（一张扫描页常常就是一整张位图）。
     /// </summary>
-    private static async Task<string?> TryOcrEmbeddedImagesAsync(Page page, OcrBudget budget, CancellationToken ct)
+    private async Task<string?> TryOcrEmbeddedImagesAsync(Page page, OcrBudget budget, CancellationToken ct)
     {
-        if (budget.IsExhausted || !PaddleOcrEngine.Instance.IsAvailable)
+        if (budget.IsExhausted)
         {
             return null;
         }
@@ -617,17 +1061,16 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
                 }
                 if (!consumed)
                 {
-                    if (!budget.TryConsume())
+                    if (!budget.TryConsume(page.Number))
                     {
                         break;
                     }
                     consumed = true;
                 }
-                var text = await PaddleOcrEngine.Instance.RecognizeImageBytesAsync(png.ToArray(), ct)
-                    .ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(text))
+                var outcome = await ocrEngine.RecognizeAsync(png.ToArray(), ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(outcome.Text))
                 {
-                    builder.AppendLine(text.Trim());
+                    builder.AppendLine(outcome.Text.Trim());
                 }
                 if (budget.IsExhausted)
                 {
@@ -646,37 +1089,69 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         return builder.Length == 0 ? null : builder.ToString();
     }
 
-    /// <summary>不可读页提示：页码列表 + 因预算未处理页数；无不可读页返回 null。</summary>
-    private static string? BuildNote(IReadOnlyList<int> unreadablePages, int budgetSkipped)
+    /// <summary>
+    /// 附加提示：不可读页 + 因预算未处理页数 + 乱码页处理结果；均无时返回 null。
+    /// <para>版面降级原因只进日志（<see cref="IPdfLayoutAnalyzer"/>），不进本文案：模型缺失时输出须与现状逐位一致。</para>
+    /// </summary>
+    private static string? BuildNote(List<int> unreadablePages, int budgetSkipped,
+        List<int> garbledCleared, List<int> garbledKept)
     {
-        if (unreadablePages.Count == 0)
-        {
-            return null;
-        }
         const int maxListed = 10;
-        var listed = unreadablePages.Count <= maxListed
-            ? string.Join('、', unreadablePages)
-            : string.Join('、', unreadablePages.Take(maxListed)) + " 等";
-        return budgetSkipped > 0
-            ? $"第 {listed} 页未能识别文字（其中 {budgetSkipped} 页超出识别预算未处理），内容可能不完整"
-            : $"第 {listed} 页未能识别文字，内容可能不完整";
+        string Join(List<int> pages) => pages.Count <= maxListed
+            ? string.Join('、', pages)
+            : string.Join('、', pages.Take(maxListed)) + " 等";
+
+        var parts = new List<string>(4);
+        if (unreadablePages.Count > 0)
+        {
+            var listed = Join(unreadablePages);
+            parts.Add(budgetSkipped > 0
+                ? $"第 {listed} 页未能识别文字（其中 {budgetSkipped} 页超出识别预算未处理），内容可能不完整"
+                : $"第 {listed} 页未能识别文字，内容可能不完整");
+        }
+        // 清空文字层后 OCR 仍未产出文本的页已落在“未能识别文字”里，不再重复声称“已改用图像识别”。
+        var recovered = garbledCleared.Where(page => !unreadablePages.Contains(page)).ToList();
+        if (recovered.Count > 0)
+        {
+            parts.Add($"第 {Join(recovered)} 页检测到字体编码异常，已改用图像识别");
+        }
+        if (garbledKept.Count > 0)
+        {
+            parts.Add($"第 {Join(garbledKept)} 页检测到字体编码异常，但本地 OCR 不可用或无法表达该文字，已保留原文字层");
+        }
+        return parts.Count == 0 ? null : string.Join("；", parts);
     }
 
-    /// <summary>图片文件 OCR：解码后交由 SimdPaddleOCR 识别；识别为空/失败则视为无文本。</summary>
-    private static async Task<DocumentTextResult> FromImageAsync(byte[] bytes, DocumentExtractionLimits limits,
+    /// <summary>图片文件 OCR：解码后交由本地引擎识别；失败按真实原因给可操作文案（FR-OCR-4）。</summary>
+    private async Task<DocumentTextResult> FromImageAsync(byte[] bytes, DocumentExtractionLimits limits,
         CancellationToken ct)
     {
-        var text = await PaddleOcrEngine.Instance.RecognizeImageBytesAsync(bytes, ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(text))
+        var outcome = await ocrEngine.RecognizeAsync(bytes, ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(outcome.Text))
         {
-            return DocumentTextResult.Fail("图片未识别出文本，请上传清晰、可辨识文字的图片");
+            return DocumentTextResult.Fail(BuildImageError(outcome.FailureKind)) with
+            {
+                OcrFailureKind = outcome.FailureKind
+            };
         }
-        var result = BuildFromSections([new DocumentSection(text.Trim())], limits);
-        return result.Success ? result with { OcrApplied = true } : result;
+        var result = BuildFromSections([new DocumentSection(outcome.Text.Trim())], limits);
+        return result.Success ? result with { OcrPages = [1] } : result;
     }
+
+    private static string BuildImageError(DocumentOcrFailureKind failureKind) => failureKind switch
+    {
+        DocumentOcrFailureKind.EngineUnavailable =>
+            "图片文字识别组件不可用（OCR 模型未加载），暂时无法读取图片内容，请联系管理员",
+        DocumentOcrFailureKind.Corrupted =>
+            "图片无法解码（可能已损坏或格式不受支持），请重新导出后上传",
+        DocumentOcrFailureKind.Unsupported =>
+            "图片格式暂不受支持，请转换为 PNG/JPEG 后重试",
+        _ => "图片未识别出文本，请上传清晰、可辨识文字的图片"
+    };
 
     /// <summary>
     /// OCR 预算（页数 + 时长）：能否再尝试由这两条共同决定；
+    /// 页数按<b>去重页</b>计（同一页内嵌位图失败后转整页渲染不重复计数，FR-OCR-9/B9）。
     /// 耗尽后剩余页直接进入不可读并在 <see cref="DocumentTextResult.Note"/> 注记，<b>不抛超时异常</b>。
     /// </summary>
     private sealed class OcrBudget
@@ -684,7 +1159,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         private readonly int _maxPages;
         private readonly TimeSpan _deadline;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private int _usedPages;
+        private readonly HashSet<int> _consumedPages = [];
 
         public OcrBudget(int maxPages, int budgetSeconds)
         {
@@ -693,16 +1168,21 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         }
 
         /// <summary>预算是否已耗尽（页数用尽或超时）。</summary>
-        public bool IsExhausted => _usedPages >= _maxPages || _clock.Elapsed >= _deadline;
+        public bool IsExhausted => _consumedPages.Count >= _maxPages || IsTimeExhausted;
 
-        /// <summary>占用一页预算；已耗尽时返回 false 且不占用。</summary>
-        public bool TryConsume()
+        /// <summary>时长预算是否已耗尽。</summary>
+        public bool IsTimeExhausted => _clock.Elapsed >= _deadline;
+
+        /// <summary>该页是否已计入页数预算。</summary>
+        public bool HasConsumed(int page) => _consumedPages.Contains(page);
+
+        /// <summary>为指定页占用预算；已耗尽或该页已计过时返回 false 且不占用。</summary>
+        public bool TryConsume(int page)
         {
-            if (IsExhausted)
+            if (IsExhausted || !_consumedPages.Add(page))
             {
                 return false;
             }
-            _usedPages++;
             return true;
         }
     }

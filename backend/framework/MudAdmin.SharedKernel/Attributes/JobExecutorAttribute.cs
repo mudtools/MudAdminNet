@@ -1,3 +1,5 @@
+using MudAdmin.SharedKernel.Constants;
+
 namespace MudAdmin.SharedKernel.Attributes;
 
 /// <summary>
@@ -10,8 +12,8 @@ public sealed class JobExecutorAttribute(string name) : Attribute
     /// <summary>执行器名（JobKey.Name 与管理 API 的 name 参数）</summary>
     public string Name { get; } = name;
 
-    /// <summary>执行器分组（默认 mudadmin）</summary>
-    public string Group { get; set; } = "mudadmin";
+    /// <summary>执行器分组（默认生产分组；Demo 演示执行器用 <see cref="SchedulingConstants.DemoGroup"/>）</summary>
+    public string Group { get; set; } = SchedulingConstants.DefaultGroup;
 
     /// <summary>任务说明（展示用）</summary>
     public string? Description { get; set; }

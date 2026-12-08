@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderChatMarkdown } from '../core/renderer.js';
+import { createChatMarkdown, renderChatMarkdown } from '../core/renderer.js';
 
 describe('renderChatMarkdown', () => {
   it('渲染标题、列表、表格与围栏代码块', () => {
@@ -54,5 +54,40 @@ describe('renderChatMarkdown', () => {
     });
     expect(enabled).toContain('<img');
     expect(enabled).toContain('alt="示意"');
+  });
+
+  it('M-01 mermaid 围栏输出图表占位，其它语言仍是普通代码块', () => {
+    const mermaid = renderChatMarkdown(
+      '```mermaid\nflowchart TD\n  A --> B\n```',
+    );
+    expect(mermaid).toContain('class="mud-md-mermaid"');
+    expect(mermaid).toContain('data-mermaid-state="pending"');
+    expect(mermaid).toContain('class="language-mermaid"');
+    expect(mermaid).toContain('data-mermaid-action="toggle"');
+
+    const uppercase = renderChatMarkdown('```Mermaid\nflowchart TD\n```');
+    expect(uppercase).toContain('class="mud-md-mermaid"');
+
+    const other = renderChatMarkdown('```ts\nconst a = 1;\n```');
+    expect(other).not.toContain('mud-md-mermaid');
+    expect(other).toContain('class="language-ts"');
+  });
+
+  it('mermaid:false 时保持普通代码块', () => {
+    const html = renderChatMarkdown('```mermaid\nflowchart TD\n```', {
+      mermaid: false,
+    });
+    expect(html).not.toContain('mud-md-mermaid');
+    expect(html).toContain('class="language-mermaid"');
+  });
+
+  it('未闭合的 mermaid 围栏标记 truncated', () => {
+    const html = createChatMarkdown().render(
+      '```mermaid\nflowchart TD\n  A --> B',
+      {
+        truncatedFenceLine: 0,
+      },
+    );
+    expect(html).toContain('data-mermaid-truncated="true"');
   });
 });

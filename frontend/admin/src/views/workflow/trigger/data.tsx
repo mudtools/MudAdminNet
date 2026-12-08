@@ -56,6 +56,12 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
+    type: 'seq',
+    title: 'pages.common.serial',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: 'pages.workflow.trigger.code',
     field: 'code',
     align: 'left',

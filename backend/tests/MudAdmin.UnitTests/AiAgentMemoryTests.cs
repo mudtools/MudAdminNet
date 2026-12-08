@@ -19,7 +19,7 @@ public sealed class AiAgentMemoryTests
         Assert.Null(memory.AgentId);
         Assert.Equal(AiMemoryTypes.Fact, memory.MemoryType);
         Assert.Equal("结论先行", memory.Content);
-        Assert.Equal("风格, 语气", memory.Keywords);
+        Assert.Equal("语气, 风格", memory.Keywords);
         Assert.Equal(SysAiAgentMemory.DefaultImportance, memory.Importance);
         Assert.True(memory.IsEnabled);
     }
@@ -53,6 +53,21 @@ public sealed class AiAgentMemoryTests
         Assert.Throws<DomainException>(() => SysAiAgentMemory.Create(9, null, "fact", "内容",
             new string('k', SysAiAgentMemory.MaxKeywordsLength + 1), null, null));
     }
+
+    [Theory]
+    [InlineData("风格, 语气", "语气, 风格")]
+    [InlineData("语气；风格", "语气, 风格")]
+    [InlineData(" 风格 、 语气 ", "语气, 风格")]
+    [InlineData("风格,风格, 语气", "语气, 风格")]
+    public void 关键词应归一分隔符去重并排序(string input, string expected)
+        => Assert.Equal(expected, SysAiAgentMemory.NormalizeKeywords(input));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    [InlineData(",，;；、")]
+    public void 空关键词应归一为null(string? input)
+        => Assert.Null(SysAiAgentMemory.NormalizeKeywords(input));
 
     [Theory]
     [InlineData(-3, 0)]

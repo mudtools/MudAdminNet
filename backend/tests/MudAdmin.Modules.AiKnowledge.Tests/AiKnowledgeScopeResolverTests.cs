@@ -114,7 +114,7 @@ public sealed class AiKnowledgeScopeResolverTests
 
     private static AiKnowledgeRow Knowledge(long id, string status)
     {
-        var knowledge = AiKnowledgeRow.Create("制度库", "说明", "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("制度库", "说明", "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = id;
         knowledge.Status = status;
         return knowledge;

@@ -6,7 +6,7 @@ import { computed } from 'vue';
 import { useAccess } from '@/components/access';
 import { formatDateTime } from '@mud/foundation';
 import { IconifyIcon } from '@mud/ui/icons';
-import { Card, Popconfirm, Switch, Tag } from 'antdv-next';
+import { Card, Popconfirm, Switch, Tag, Tooltip } from 'antdv-next';
 
 import { isReferenceBlocked, referenceNames } from './data';
 
@@ -247,27 +247,37 @@ const surface = computed(() =>
           {{ $t('pages.common.edit') }}
         </action-button>
         <span class="ml-auto">
-          <Popconfirm
-            :disabled="!record.canManage || blocked"
+          <Tooltip
             :title="
               blocked
-                ? $t('pages.system.aiKnowledge.referenceBlockedConfirm', {
+                ? $t('pages.system.aiKnowledge.referenceBlockedTip', {
                     names: referenceNames(record),
-                    draft: record.draftReferenceCount,
-                    published: record.publishedReferenceCount,
                   })
-                : $t('pages.system.aiKnowledge.deleteConfirm')
+                : undefined
             "
-            @confirm="emit('remove', record)"
           >
-            <action-button
-              v-access:code="['ai:knowledge:remove']"
-              danger
+            <Popconfirm
               :disabled="!record.canManage || blocked"
+              :title="
+                blocked
+                  ? $t('pages.system.aiKnowledge.referenceBlockedConfirm', {
+                      names: referenceNames(record),
+                      draft: record.draftReferenceCount,
+                      published: record.publishedReferenceCount,
+                    })
+                  : $t('pages.system.aiKnowledge.deleteConfirm')
+              "
+              @confirm="emit('remove', record)"
             >
-              {{ $t('pages.common.delete') }}
-            </action-button>
-          </Popconfirm>
+              <action-button
+                v-access:code="['ai:knowledge:remove']"
+                danger
+                :disabled="!record.canManage || blocked"
+              >
+                {{ $t('pages.common.delete') }}
+              </action-button>
+            </Popconfirm>
+          </Tooltip>
         </span>
       </div>
     </div>

@@ -12,6 +12,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Security;
@@ -66,7 +67,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var tags = Substitute.For<IDocumentTagRepository>();
         tags.GetAsync(2, Arg.Any<CancellationToken>()).Returns(new DocumentTag { Id = 2, Name = "合同" });
         var handler = new UploadDocumentCommandHandler(fileStore, repository, categories, tags, _currentUser,
-            Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
+            CodeGenerator(), Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
         using var content = new MemoryStream("hello"u8.ToArray());
 
         var id = await handler.Handle(new UploadDocumentCommand("合同.txt", null, "text/plain", 5,
@@ -98,8 +99,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var categories = Substitute.For<IDocumentCategoryRepository>();
         categories.GetAsync(1, Arg.Any<CancellationToken>()).Returns(Category(1));
         var handler = new UploadDocumentCommandHandler(fileStore, repository, categories,
-            Substitute.For<IDocumentTagRepository>(), _currentUser, Options.Create(new DocumentLibraryOptions()),
-            new FixedTimeProvider(Now));
+            Substitute.For<IDocumentTagRepository>(), _currentUser, CodeGenerator(),
+            Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
         var behavior = new TransactionPipelineBehavior<UploadDocumentCommand, long>(Substitute.For<IUnitOfWork>());
         var command = new UploadDocumentCommand("合同.txt", null, "text/plain", 5,
             new MemoryStream("hello"u8.ToArray()), 1, []);
@@ -822,6 +823,15 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         reader.GetByDocumentIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(rows);
         return reader;
+    }
+
+    private static IBillCodeGenerator CodeGenerator()
+    {
+        var generator = Substitute.For<IBillCodeGenerator>();
+        generator.NextAsync(Arg.Any<BillCodeRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new BillCodeResult($"T{Guid.NewGuid():N}", "DOC", "2026", 1,
+                DateTimeOffset.UtcNow));
+        return generator;
     }
 
     private static DocumentCategory Category(long id) => new()

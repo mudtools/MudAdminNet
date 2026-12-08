@@ -46,7 +46,6 @@
     "refresh": "Refresh Apps",
     "empty": "No visible apps",
     "descriptionFallback": "No app description",
-    "enter": "Enter App",
-    "noMenu": "No menus available"
+    "enter": "Enter App"
   }
 }

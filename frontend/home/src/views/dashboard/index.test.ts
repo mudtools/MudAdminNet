@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   listStartable: vi.fn(),
   openBusinessForm: vi.fn(),
   push: vi.fn(),
+  resolve: vi.fn(),
 }));
 
 vi.mock('@/api', () => ({
@@ -42,7 +43,7 @@ vi.mock('@/stores', () => ({
 }));
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, resolve: mocks.resolve }),
 }));
 
 vi.mock('@mud/ui/business', async (importOriginal) => {
@@ -270,5 +271,39 @@ describe('业务端工作台摘要', () => {
 
     expect(mocks.push).toHaveBeenNthCalledWith(1, '/task/taskWaiting');
     expect(mocks.push).toHaveBeenNthCalledWith(2, '/messages');
+  });
+
+  it('应用入口按路径与菜单 query 参数跳转', async () => {
+    mocks.myBusinessApps.mockResolvedValue([
+      {
+        id: '1',
+        name: '合同门户',
+        entry: {
+          menuId: '101',
+          mobile: false,
+          path: '/contract/list',
+          queryParam: '{"status":"open"}',
+        },
+      },
+    ]);
+    mocks.resolve.mockReturnValue({
+      name: 'ContractList',
+      path: '/contract/list',
+      query: { tab: 'all' },
+    });
+
+    const root = mountView();
+    await flush();
+
+    const button = [...root.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.includes('进入应用'),
+    );
+    if (!button) throw new Error('未找到进入应用按钮');
+    button.click();
+
+    expect(mocks.push).toHaveBeenCalledWith({
+      path: '/contract/list',
+      query: { tab: 'all', status: 'open' },
+    });
   });
 });

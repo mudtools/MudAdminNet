@@ -163,6 +163,7 @@ const pagination = computed(() => ({
   hideOnSinglePage: true,
   pageSize: DOCUMENT_PAGE_SIZE,
   showSizeChanger: false,
+  showQuickJumper: true,
   showTotal: (value: number) => `共 ${value} 个文档`,
   total: documentTotal.value,
 }));
@@ -247,6 +248,7 @@ async function ensureFocusItem(seq: number) {
     items.value = [
       {
         id: found.id,
+        code: found.code,
         name: found.name,
         description: found.description,
         documentCount: found.documentCount,

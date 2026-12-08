@@ -16,17 +16,22 @@ public sealed class AiKnowledgeContentReader(
     IStoredFileReader storedFileReader,
     IDocumentDownloadAccessReader documentDownloadAccess) : IAiKnowledgeContentReader
 {
-    public async Task<AiKnowledgeFileContent?> GetForUserAsync(long userId, bool isAdmin, long knowledgeId,
-        long documentId, CancellationToken ct = default)
+    public async Task<AiKnowledgeFileContent?> GetForUserAsync(long userId, bool requirePublishedReference,
+        long knowledgeId, long documentId, CancellationToken ct = default)
     {
         if (userId <= 0)
         {
             return null;
         }
-        var visibleKnowledgeIds = (await knowledgeStore.ListPublishedKnowledgeIdsAsync(ct)).ToHashSet();
-        if (!visibleKnowledgeIds.Contains(knowledgeId))
+        // 业务端（biz/app）只允许下载"已被已发布智能体引用"的知识库文档；治理端跳过此约束，
+        // 否则管理员无法下载自己新建、尚未被任何智能体引用的知识库中的直传文档。
+        if (requirePublishedReference)
         {
-            return null;
+            var visibleKnowledgeIds = (await knowledgeStore.ListPublishedKnowledgeIdsAsync(ct)).ToHashSet();
+            if (!visibleKnowledgeIds.Contains(knowledgeId))
+            {
+                return null;
+            }
         }
         if (!await accessGuard.CanAccessAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct))
         {

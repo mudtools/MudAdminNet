@@ -10,9 +10,12 @@ namespace MudAdmin.Application.Ai.Ports;
 /// </summary>
 public interface IAiAgentMemoryStore
 {
-    /// <summary>当前用户记忆分页（按重要度倒序、创建时间倒序；可按类型过滤）</summary>
+    /// <summary>
+    /// 当前用户记忆分页（有效项优先，再按重要度倒序、创建时间倒序）：
+    /// 可按类型、关键词（正文或关键词包含）、状态（active/expired/disabled，空=全部）过滤。
+    /// </summary>
     Task<PageResult<AiMemoryItem>> ListAsync(long userId, int pageNum, int pageSize, string? memoryType,
-        CancellationToken ct = default);
+        string? keyword, string? status, CancellationToken ct = default);
 
     /// <summary>
     /// 加载可用于召回的记忆（启用、未过期、归属全局或指定智能体），
@@ -36,6 +39,9 @@ public interface IAiAgentMemoryStore
 
     /// <summary>逻辑删除记忆（不存在或不属于该用户返回 false）</summary>
     Task<bool> DeleteAsync(long userId, long id, CancellationToken ct = default);
+
+    /// <summary>批量逻辑删除记忆（仅本人；返回实际删除行数）</summary>
+    Task<int> DeleteManyAsync(long userId, IReadOnlyList<long> ids, CancellationToken ct = default);
 
     /// <summary>当前用户启用且未过期的记忆总数</summary>
     Task<int> CountActiveAsync(long userId, DateTime nowUtc, CancellationToken ct = default);

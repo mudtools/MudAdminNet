@@ -67,6 +67,10 @@ async function handleDownload() {
           {{ citation.knowledgeName }}
         </DescriptionsItem>
         <DescriptionsItem label="文件">
+          <span v-if="citation.documentCode" class="font-mono">{{
+            citation.documentCode
+          }}</span>
+          <span v-if="citation.documentCode"> · </span>
           {{ citation.fileName }}
         </DescriptionsItem>
         <DescriptionsItem label="片段">

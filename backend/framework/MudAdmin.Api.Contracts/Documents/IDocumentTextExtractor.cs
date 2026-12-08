@@ -35,8 +35,17 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
     /// <summary>无文字层且本地识别（内嵌位图 OCR / 整页渲染 OCR）均未产出文本的页码（升序）。</summary>
     public IReadOnlyList<int> UnreadablePages { get; init; } = [];
 
-    /// <summary>本次抽取是否真正执行了 OCR 并产出文本。</summary>
-    public bool OcrApplied { get; init; }
+    /// <summary>本次抽取中由 OCR 产出文本的页码（升序）；空表示未使用 OCR 或 OCR 无产出。</summary>
+    public IReadOnlyList<int> OcrPages { get; init; } = [];
+
+    /// <summary>本次抽取是否真正执行了 OCR 并产出文本（由 <see cref="OcrPages"/> 推导，只保留单一事实源）。</summary>
+    public bool OcrApplied => OcrPages.Count > 0;
+
+    /// <summary>抽取失败时的 OCR 失败分类；成功或与 OCR 无关的失败为 <see cref="DocumentOcrFailureKind.None"/>。</summary>
+    public DocumentOcrFailureKind OcrFailureKind { get; init; }
+
+    /// <summary>本次抽取是否真正应用了 PDF 版面阅读顺序重排；false 表示按原文绘制顺序（模型资产缺失或未接线）。</summary>
+    public bool LayoutApplied { get; init; }
 
     /// <summary>面向用户的附加提示（如“第 3、5 页未能识别文字”）；无提示时为 null。</summary>
     public string? Note { get; init; }
@@ -88,4 +97,49 @@ public interface IDocumentTextExtractor
 
     Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
         DocumentExtractionLimits limits, CancellationToken ct = default);
+}
+
+/// <summary>
+/// OCR 失败分类（docs/PRD/PRD-17-OCR识别缺陷修复与质量完善-v1.0.md FR-OCR-4）：
+/// 让每个消费方按原因给出可操作文案，而不是把“引擎不可用/预算耗尽/确实没字”混成一句。
+/// </summary>
+public enum DocumentOcrFailureKind
+{
+    /// <summary>非 OCR 原因（成功、格式不支持、与识别无关的解析失败）。</summary>
+    None = 0,
+
+    /// <summary>本地 OCR 引擎不可用（模型资产缺失/加载失败），<b>不应消费任何预算</b>。</summary>
+    EngineUnavailable = 1,
+
+    /// <summary>OCR 页数或时长预算耗尽，仍有页面未处理。</summary>
+    BudgetExhausted = 2,
+
+    /// <summary>OCR 已执行但没有产出文本（图片质量/扫描内容不含文字）。</summary>
+    NoTextFound = 3,
+
+    /// <summary>图片格式暂不支持（旧版 TIFF 等解码器缺失）。</summary>
+    Unsupported = 4,
+
+    /// <summary>图片/位图无法解码（损坏、加密或像素规模超出安全上限）。</summary>
+    Corrupted = 5,
+}
+
+/// <summary>单张图片的识别结果；<see cref="Text"/> 非空即成功，否则由 <see cref="FailureKind"/> 说明原因。</summary>
+public sealed record OcrRecognitionResult(string? Text, DocumentOcrFailureKind FailureKind = DocumentOcrFailureKind.None);
+
+/// <summary>
+/// 本地 OCR 引擎端口（实现见 <c>MudAdmin.Documents.Extraction.PaddleOcrEngine</c>）：
+/// 抽取链路只依赖本契约，测试可用假引擎驱动四级识别阶梯。
+/// <para>解码与推理失败一律以 <see cref="OcrRecognitionResult.FailureKind"/> 返回，不抛业务异常；仅取消向上抛。</para>
+/// </summary>
+public interface IDocumentOcrEngine
+{
+    /// <summary>引擎是否可用；false 时调用方不得尝试 OCR，也不得消费预算。</summary>
+    bool IsAvailable { get; }
+
+    /// <summary>不可用原因（已加载成功时为 null），供日志与诊断。</summary>
+    string? UnavailableReason { get; }
+
+    /// <summary>识别图片字节中的文字。</summary>
+    Task<OcrRecognitionResult> RecognizeAsync(ReadOnlyMemory<byte> imageBytes, CancellationToken ct = default);
 }

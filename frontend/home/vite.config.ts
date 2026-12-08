@@ -23,6 +23,10 @@ export default defineConfig(async () => {
       tailwindReference: '@mud/styles/design/theme.css',
     },
     vite: {
+      optimizeDeps: {
+        // AI 对话图表：提前预构建，避免首次展开图表时二次预构建刷新页面
+        include: ['mermaid'],
+      },
       resolve: {
         alias: {
           '@': resolve(import.meta.dirname, 'src'),

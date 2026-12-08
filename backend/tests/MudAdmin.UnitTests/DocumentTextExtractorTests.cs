@@ -6,7 +6,9 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.UnitTests.TestDoubles;
 
+using NPOI.SS.Util;
 using NPOI.XSSF.UserModel;
 using NPOI.XWPF.UserModel;
 
@@ -28,7 +30,8 @@ public class DocumentTextExtractorTests
     /// 不应为模型加载与推理付时间（OCR 阶梯由专用用例与渲染器用例覆盖）。
     /// </summary>
     private static DocumentTextExtractor Create(int maxFileChars = 32000, int maxPdfPages = 200,
-        IDocumentPageRenderer? renderer = null, int maxOcrPages = 0, int ocrBudgetSeconds = 60)
+        IDocumentPageRenderer? renderer = null, int maxOcrPages = 0, int ocrBudgetSeconds = 60,
+        IPdfLayoutAnalyzer? layoutAnalyzer = null, IDocumentOcrEngine? ocrEngine = null)
         => new(Options.Create(new AiOptions
         {
             Attachment = new AiAttachmentOptions
@@ -38,7 +41,8 @@ public class DocumentTextExtractorTests
                 PdfOcrMaxPages = maxOcrPages,
                 PdfOcrBudgetSeconds = ocrBudgetSeconds,
             }
-        }), renderer ?? new RecordingPageRenderer());
+        }), renderer ?? new RecordingPageRenderer(), layoutAnalyzer ?? new NoopPdfLayoutAnalyzer(),
+            ocrEngine ?? new FakeOcrEngine());
 
     /// <summary>渲染桩：默认不出图，只记录是否被调用（验证预算为 0 时不付渲染成本）。</summary>
     private sealed class RecordingPageRenderer : IDocumentPageRenderer
@@ -139,6 +143,35 @@ public class DocumentTextExtractorTests
     }
 
     [Fact]
+    public async Task C2_xlsx多级表头应按层级拼接且每行自带列名()
+    {
+        using var workbook = new XSSFWorkbook();
+        var sheet = workbook.CreateSheet("Sheet1");
+        var firstHeader = sheet.CreateRow(0);
+        firstHeader.CreateCell(0).SetCellValue("地区");
+        sheet.AddMergedRegion(new CellRangeAddress(0, 0, 0, 1));
+        firstHeader.CreateCell(2).SetCellValue("指标");
+        var secondHeader = sheet.CreateRow(1);
+        secondHeader.CreateCell(0).SetCellValue("省");
+        secondHeader.CreateCell(1).SetCellValue("市");
+        secondHeader.CreateCell(2).SetCellValue("数量");
+        var data = sheet.CreateRow(2);
+        data.CreateCell(0).SetCellValue("浙江");
+        data.CreateCell(1).SetCellValue("杭州");
+        data.CreateCell(2).SetCellValue("42");
+        using var stream = new MemoryStream();
+        workbook.Write(stream);
+
+        var result = await Create().ExtractAsync(stream.ToArray(), "台账.xlsx");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("地区-省", result.Text);
+        Assert.Contains("地区-市", result.Text);
+        Assert.Contains("指标-数量", result.Text);
+        Assert.Contains("浙江\t杭州\t42", result.Text);
+    }
+
+    [Fact]
     public async Task C2_pdf应能抽取文本()
     {
         var result = await Create().ExtractAsync(BuildPdf("hello pdf"), "文档.pdf");
@@ -175,11 +208,13 @@ public class DocumentTextExtractorTests
     {
         var renderer = new RecordingPageRenderer();
 
-        var result = await Create(renderer: renderer).ExtractAsync(BuildPdf([null]), "扫描件.pdf");
+        var result = await Create(renderer: renderer, ocrEngine: new FakeOcrEngine { IsAvailable = true })
+            .ExtractAsync(BuildPdf([null]), "扫描件.pdf");
 
         Assert.False(result.Success);
         Assert.Equal(0, renderer.Calls);
         Assert.Equal([1], result.UnreadablePages);
+        Assert.Equal(DocumentOcrFailureKind.BudgetExhausted, result.OcrFailureKind);
     }
 
     [Fact]
@@ -189,6 +224,45 @@ public class DocumentTextExtractorTests
 
         Assert.False(result.Success);
         Assert.Contains("文件解析失败", result.Error);
+    }
+
+    [Fact]
+    public async Task 版面分析未应用时应保持原文顺序且不产生注记()
+    {
+        var result = await Create().ExtractAsync(BuildPdf("hello pdf"), "文档.pdf");
+
+        Assert.True(result.Success, result.Error);
+        Assert.False(result.LayoutApplied);
+        Assert.Null(result.Note);
+    }
+
+    [Fact]
+    public async Task 版面分析生效时应标记且不把降级原因写进用户注记()
+    {
+        var analyzer = new AppliedPdfLayoutAnalyzer();
+
+        var result = await Create(layoutAnalyzer: analyzer).ExtractAsync(BuildPdf("hello pdf"), "文档.pdf");
+
+        Assert.True(result.Success, result.Error);
+        Assert.True(result.LayoutApplied);
+        Assert.Equal(1, analyzer.Calls);
+        // 版面端口的诊断注记只进日志：模型缺失时输出必须与现状逐位一致，不得混进面向用户的 Note。
+        Assert.Null(result.Note);
+    }
+
+    /// <summary>版面分析生效桩：只标记 Applied，不改动任何正文（重排由推理资产接线后承担）。</summary>
+    private sealed class AppliedPdfLayoutAnalyzer : IPdfLayoutAnalyzer
+    {
+        public int Calls { get; private set; }
+
+        public bool IsAvailable => true;
+
+        public PdfLayoutAnalysisResult Analyze(ReadOnlyMemory<byte> content, int maxPages,
+            IReadOnlyCollection<int> pages, CancellationToken ct = default)
+        {
+            Calls++;
+            return new PdfLayoutAnalysisResult(true, "stub");
+        }
     }
 
     /// <summary>生成最小 PDF；每页一个参数，<paramref name="texts"/> 为 null 的页无文本层（模拟扫描/转曲页）</summary>
@@ -215,7 +289,7 @@ public class DocumentTextExtractorTests
 public sealed class DocumentTextExtractorEnhancementTests
 {
     private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()),
-        new NoopPageRenderer());
+        new NoopPageRenderer(), new NoopPdfLayoutAnalyzer(), new FakeOcrEngine());
 
     private sealed class NoopPageRenderer : IDocumentPageRenderer
     {

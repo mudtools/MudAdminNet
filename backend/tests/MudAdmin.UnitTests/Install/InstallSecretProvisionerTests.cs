@@ -7,7 +7,7 @@ namespace MudAdmin.UnitTests;
 
 /// <summary>
 /// 安装期部署密钥自动供给（docs/install-key-provisioning-plan.md）：
-/// 生成值满足 SecretGovernance / ConfigConsistencyValidator 的长度与字符约束；
+/// 生成值满足 ConfigConsistencyValidator 的长度与字符约束；
 /// 判定口径为「文件已有 → 沿用、运行配置已提供 → 不落盘、两者皆无 → 生成」。
 /// </summary>
 public sealed class InstallSecretProvisionerTests

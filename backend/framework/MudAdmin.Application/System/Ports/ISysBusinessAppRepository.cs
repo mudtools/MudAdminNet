@@ -20,6 +20,9 @@ public interface ISysBusinessAppRepository
     /// <summary>按版本乐观锁保存应用并替换可见范围（false 表示版本冲突或已删除）</summary>
     Task<bool> UpdateAsync(SysBusinessApp entity, CancellationToken ct = default);
 
-    /// <summary>物理删除草稿应用及其可见范围</summary>
-    Task<int> DeleteAsync(long id, CancellationToken ct = default);
+    /// <summary>
+    /// 物理删除未发布（草稿/已下架）应用及其可见范围；
+    /// 以状态条件兜底并发发布，false 表示状态已变化或行已删除。
+    /// </summary>
+    Task<bool> DeleteAsync(long id, CancellationToken ct = default);
 }

@@ -131,8 +131,12 @@ html[data-vxe-ui-theme='dark'] .vxe-grid {
   }
 }
 
+/*
+ * 统一分页交互后右侧固定包含「页码 + 总页数 + 前往 N 页」，窄屏下允许换行，
+ * 避免溢出容器或遮挡表格内容。
+ */
 .vxe-pager--wrapper {
-  @apply justify-center md:justify-end;
+  @apply flex-wrap justify-center gap-y-1 md:justify-end;
 }
 
 .vxe-tools--operate {

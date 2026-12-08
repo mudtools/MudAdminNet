@@ -31,6 +31,8 @@ export interface AiAgentVersionReference {
 
 export interface AiKnowledge {
   id: AiChatId;
+  /** 业务编码（系统内置 AIKB 规则生成，只读） */
+  code: string;
   name: string;
   description?: null | string;
   embeddingModelKey: string;
@@ -61,6 +63,14 @@ export interface AiKnowledge {
   chunkTargetChars?: null | number;
   /** 知识库级分块重叠字符数覆盖；留空表示沿用全局值 */
   chunkOverlapChars?: null | number;
+  /** 库级文档元数据 schema（JSON 字段数组串）；留空表示未声明、不抽取元数据 */
+  metadataSchemaJson?: null | string;
+  /** 库级分块预设（paper/laws/table/presentation/one）；留空沿用全局策略 */
+  chunkingPreset?: null | string;
+  /** 库级重叠百分比（0-50）；留空沿用固定重叠字符数 */
+  chunkOverlapPercent?: null | number;
+  /** 库级自动生成问题开关；留空沿用全局开关 */
+  autoQuestions?: boolean | null;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
@@ -76,6 +86,14 @@ export interface AiKnowledgePayload {
   chunkTargetChars?: null | number;
   /** 分块重叠字符数覆盖；留空表示沿用全局值 */
   chunkOverlapChars?: null | number;
+  /** 元数据 schema（JSON 字段数组串）；留空清除（不再抽取元数据） */
+  metadataSchemaJson?: null | string;
+  /** 分块预设（paper/laws/table/presentation/one）；留空沿用全局策略 */
+  chunkingPreset?: null | string;
+  /** 重叠百分比（0-50）；留空沿用固定重叠字符数 */
+  chunkOverlapPercent?: null | number;
+  /** 自动生成问题；留空沿用全局开关 */
+  autoQuestions?: boolean | null;
 }
 
 export interface AiKnowledgeUpdatePayload extends AiKnowledgePayload {
@@ -87,6 +105,8 @@ export interface AiKnowledgeDocument {
   id: AiChatId;
   knowledgeId: AiChatId;
   ossId: AiChatId;
+  /** 业务编码（系统内置 KBDOC 规则生成，全局唯一，只读） */
+  code: string;
   fileName: string;
   contentType?: null | string;
   fileSize: number;
@@ -104,6 +124,18 @@ export interface AiKnowledgeDocument {
   lastError?: null | string;
   chunkCount: number;
   indexedAt?: null | string;
+  /** 抽取/增强注记（不可读页、乱码页、关键词/元数据抽取失败等） */
+  enhanceNote?: null | string;
+  /** 本次索引是否有 OCR 产出文本（由页清单推导） */
+  ocrApplied?: boolean;
+  /** OCR 产出文本的页码（逗号分隔，升序）；无 OCR 时为 null */
+  ocrPages?: null | string;
+  /** 未能识别文字的页码（逗号分隔，升序）；全部可读时为 null */
+  unreadablePages?: null | string;
+  /** OCR 模式：Standard 标准 / Thorough 增强识别 */
+  ocrMode?: string;
+  /** 文档级元数据（JSON 对象）；`null` 表示未抽取 */
+  metaFieldsJson?: null | string;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
@@ -112,6 +144,8 @@ export interface AiKnowledgeDocument {
 /** 文档工作台摘要：四类计数与能力位（轻量，可每 5 秒轮询） */
 export interface AiKnowledgeWorkspace {
   id: AiChatId;
+  /** 业务编码（系统内置 AIKB 规则生成，只读） */
+  code: string;
   name: string;
   /** 0 启用，1 停用 */
   status: '0' | '1';
@@ -162,6 +196,19 @@ export interface AiKnowledgeChunk {
   vectorTargetId?: AiChatId | null;
 }
 
+/** 单条元数据过滤条件；value 为逗号分隔字符串（in/not in 按项拆分） */
+export interface AiMetadataFilterCondition {
+  key: string;
+  op: string;
+  value?: null | string;
+}
+
+/** 元数据过滤组；logic 为 and（默认）或 or */
+export interface AiMetadataFilter {
+  conditions: AiMetadataFilterCondition[];
+  logic?: string;
+}
+
 export interface AiKnowledgePreviewPayload {
   knowledgeIds: AiChatId[];
   query: string;
@@ -170,12 +217,18 @@ export interface AiKnowledgePreviewPayload {
   rerankModelKey?: string;
   /** 是否返回召回链路调试信息；默认 false 时响应体与既有调用方逐位一致 */
   includeTrace?: boolean;
+  /** 元数据过滤条件（可选）；只收窄当前可见文档范围，绝不放宽权限 */
+  metadataFilter?: AiMetadataFilter | null;
+  /** 半自动过滤的键集合（可选）；未列出的键不参与求值 */
+  metadataKeys?: null | string[];
 }
 
 export interface AiKnowledgePreviewItem {
   knowledgeId: AiChatId;
   knowledgeName: string;
   documentId: AiChatId;
+  /** 知识库文档业务编码（KBDOC） */
+  documentCode: string;
   fileName: string;
   chunkId: AiChatId;
   chunkNo: number;
@@ -221,4 +274,8 @@ export interface AiKnowledgePreviewResult {
 export interface AiKnowledgeLimits {
   maxDocumentBytes: number;
   allowedExtensions: string[];
+  /** 召回测试默认召回条数（后端单一来源下发，避免前端硬编码漂移） */
+  defaultTopK: number;
+  /** 召回测试默认相似度阈值 */
+  defaultThreshold: number;
 }

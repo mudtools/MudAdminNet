@@ -40,6 +40,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
+        // 与生产（FreeSqlConfigurator）一致：注册 del_flag 逻辑删除全局过滤器，软删语义依赖它。
+        _fsql.GlobalFilter.Apply<MudAdmin.SharedKernel.Domain.LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
@@ -75,14 +77,15 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var request = new DocumentImportToKnowledgeRequestedEvent(900, 1900, "文档.txt", "text/plain", 10,
             [enabled.Id, disabled.Id, enabled.Id], 1);
 
-        Assert.Equal(1, await repository.ImportDocumentAsync(request, _now));
-        Assert.Equal(0, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(1, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
+        Assert.Equal(0, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
 
         var rows = await _fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.SourceDocumentId == 900).ToListAsync();
         var row = Assert.Single(rows);
         Assert.Equal(enabled.Id, row.KnowledgeId);
         Assert.Equal(1900, row.OssId);
+        Assert.False(string.IsNullOrWhiteSpace(row.Code));
         await guard.Received(2).LockAvailableAsync(900, Arg.Any<CancellationToken>());
     }
 
@@ -98,7 +101,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var request = new DocumentImportToKnowledgeRequestedEvent(901, 1901, "文档.txt", "text/plain", 10,
             [knowledge.Id], 1);
 
-        Assert.Equal(0, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(0, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
         Assert.Equal(0, await _fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.SourceDocumentId == 901).CountAsync());
     }
@@ -107,6 +110,25 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public void 知识库导入命令必须进入事务管道()
     {
         Assert.True(typeof(ITransactionalCommand).IsAssignableFrom(typeof(ImportAiKnowledgeDocumentCommand)));
+    }
+
+    [Fact]
+    public async Task 导出查询应只返回可见库内文档并支持编码检索()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(knowledge.Id);
+        var accessGuard = Substitute.For<IAiKnowledgeAccessGuard>();
+        accessGuard.CanAccessAsync(knowledge.Id, Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new GetAiKnowledgeDocumentExportQueryHandler(_fsql, _repository, accessGuard);
+
+        var rows = await handler.Handle(
+            new GetAiKnowledgeDocumentExportQuery(knowledge.Id, Keyword: document.Code), default);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(document.Code, row.Code);
+
+        accessGuard.CanAccessAsync(knowledge.Id, Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(false);
+        Assert.Empty(await handler.Handle(new GetAiKnowledgeDocumentExportQuery(knowledge.Id), default));
     }
 
     [Fact]
@@ -140,12 +162,14 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     {
         var knowledge = await AddKnowledgeAsync();
         var expired = await AddDocumentAsync(knowledge.Id);
-        var leased = AiKnowledgeDocument.Create(knowledge.Id, 1999, "租约中.txt", "text/plain", 10, 1);
+        var leased = AiKnowledgeDocument.Create(knowledge.Id, 1999, "租约中.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         leased.Id = 1999;
         leased.Status = AiKnowledgeDocumentStatus.Processing;
         leased.LeaseUntil = _now.AddMinutes(5);
         await _repository.AddDocumentAsync(leased);
-        var expiredProcessing = AiKnowledgeDocument.Create(knowledge.Id, 1998, "已过期.txt", "text/plain", 10, 1);
+        var expiredProcessing = AiKnowledgeDocument.Create(knowledge.Id, 1998, "已过期.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         expiredProcessing.Id = 1998;
         expiredProcessing.Status = AiKnowledgeDocumentStatus.Processing;
         expiredProcessing.LeaseUntil = _now.AddMinutes(-5);
@@ -162,9 +186,11 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 同一知识库应能并存多篇直传文档且源文档标识落库为空()
     {
         var knowledge = await AddKnowledgeAsync();
-        var first = AiKnowledgeDocument.Create(knowledge.Id, 7001, "直传一.txt", "text/plain", 10, 1);
+        var first = AiKnowledgeDocument.Create(knowledge.Id, 7001, "直传一.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         first.Id = 9001;
-        var second = AiKnowledgeDocument.Create(knowledge.Id, 7002, "直传二.txt", "text/plain", 10, 1);
+        var second = AiKnowledgeDocument.Create(knowledge.Id, 7002, "直传二.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         second.Id = 9002;
 
         // 修复前：唯一索引 uk_ai_knowledge_document_source(source_document_id,knowledge_id) 会把
@@ -182,7 +208,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 直传OSS列表应只包含直传文档()
     {
         var knowledge = await AddKnowledgeAsync();
-        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7003, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7003, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         direct.Id = 9003;
         await _repository.AddDocumentAsync(direct);
         await ImportAsync(knowledge.Id, 910, 7900);
@@ -196,7 +223,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 导入状态与引用查询不应把直传文档当成文档中心文件()
     {
         var knowledge = await AddKnowledgeAsync();
-        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7004, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7004, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         direct.Id = 9004;
         await _repository.AddDocumentAsync(direct);
         await ImportAsync(knowledge.Id, 911, 7901);
@@ -222,7 +250,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var request = new DocumentImportToKnowledgeRequestedEvent(sourceDocumentId, ossId, "导入.txt", "text/plain", 10,
             [knowledgeId], 1);
 
-        Assert.Equal(1, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(1, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
     }
 
     [Fact]
@@ -359,7 +387,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.Null(await repository.GetAsync(hidden.Id));
         Assert.False(await repository.UpdateAsync(hidden, false, _now));
         Assert.False(await repository.DeleteAsync(hidden));
-        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, _now));
+        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, false, _now));
         Assert.False(await repository.DeleteDocumentAsync(hidden.Id, document.Id));
         Assert.NotNull(await _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == hidden.Id).FirstAsync());
     }
@@ -447,10 +475,12 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 导入文档原文下载应叠加源文档下载权限且能力位随之变化()
     {
         var knowledge = await AddKnowledgeAsync(ownerId: 1);
-        var direct = AiKnowledgeDocument.Create(knowledge.Id, 501, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 501, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         direct.Id = 5010;
         direct.Status = AiKnowledgeDocumentStatus.Ready;
-        var imported = AiKnowledgeDocument.Create(knowledge.Id, 502, "导入.txt", "text/plain", 10, 1, 902);
+        var imported = AiKnowledgeDocument.Create(knowledge.Id, 502, "导入.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", 902);
         imported.Id = 5020;
         imported.Status = AiKnowledgeDocumentStatus.Ready;
         await _fsql.Insert(new[] { direct, imported }).ExecuteAffrowsAsync();
@@ -661,16 +691,20 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
 
     private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)
     {
-        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId);
+        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
         row.Id = 100 + Random.Shared.Next(10000);
         row.CreateDept = 100;
         await _repository.AddAsync(row);
         return row;
     }
 
+    private static Task<string> TestCodeAsync(CancellationToken _)
+        => Task.FromResult($"T{Guid.NewGuid():N}");
+
     private async Task<AiKnowledgeDocument> AddDocumentAsync(long knowledgeId)
     {
-        var document = AiKnowledgeDocument.Create(knowledgeId, knowledgeId + 1000, "测试.txt", "text/plain", 10, 1);
+        var document = AiKnowledgeDocument.Create(knowledgeId, knowledgeId + 1000, "测试.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         document.Id = knowledgeId + 2000;
         await _repository.AddDocumentAsync(document);
         return document;
@@ -684,6 +718,86 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
             DeptId = 100,
             Roles = [new RoleDto(1, "测试角色", "tester", "5", "0")]
         };
+    }
+
+    [Fact]
+    public async Task 治理端下载未引用知识库文档成功而业务端受已发布引用约束()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var document = await AddDocumentAsync(knowledge.Id);
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        var currentUser = new SelfUser(1);
+        var guard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, guard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+        var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
+        // 模拟"未被任何已发布智能体引用"：已发布集合为空。
+        knowledgeStore.ListPublishedKnowledgeIdsAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<long>());
+        var files = Substitute.For<IStoredFileReader>();
+        files.ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
+        var reader = new AiKnowledgeContentReader(_fsql, repository, knowledgeStore, guard, files,
+            Substitute.For<IDocumentDownloadAccessReader>());
+
+        // 治理端（requirePublishedReference=false）跳过已发布约束 → 成功（修复 FIX-01）。
+        Assert.NotNull(await reader.GetForUserAsync(1, false, knowledge.Id, document.Id));
+        // 业务端（requirePublishedReference=true）但未被引用 → 拒绝。
+        Assert.Null(await reader.GetForUserAsync(1, true, knowledge.Id, document.Id));
+    }
+
+    [Fact]
+    public async Task 删除文档应为逻辑删除且列表与详情不再返回该文档()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var document = await AddDocumentAsync(knowledge.Id);
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+        var currentUser = new SelfUser(1);
+        var guard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, guard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+
+        Assert.True(await repository.DeleteDocumentAsync(knowledge.Id, document.Id));
+
+        // 行保留（逻辑删除）：del_flag='1'，但普通查询因全局过滤器读不到。
+        var raw = await _fsql.Select<AiKnowledgeDocument>().DisableGlobalFilter()
+            .Where(a => a.Id == document.Id).FirstAsync();
+        Assert.NotNull(raw);
+        Assert.Equal("1", raw!.DelFlag);
+        Assert.Null(await repository.GetDocumentAsync(document.Id));
+
+        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, repository, guard,
+                Substitute.For<IDocumentDownloadAccessReader>())
+            .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
+        Assert.DoesNotContain(documents.Rows, row => row.Id == document.Id);
+    }
+
+    [Fact]
+    public async Task 授权保存推进资源版本使基于旧版本的第二次保存冲突()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var currentUser = new SelfUser(1);
+        var guard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, guard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+        var handler = new SaveAiKnowledgeGrantsCommandHandler(repository, guard,
+            Substitute.For<IResourceGrantService>(), new FixedTimeProvider(_now));
+
+        await handler.Handle(new SaveAiKnowledgeGrantsCommand(knowledge.Id,
+            new SaveResourceGrantsBo { Version = 1 }), default);
+        var after = await repository.GetAsync(knowledge.Id);
+        Assert.NotNull(after);
+        Assert.Equal(2, after!.Version);
+
+        // 仍用旧版本 1 再次保存 → 并发冲突（修复 FIX-04）。
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ConcurrencyConflictException>(() =>
+            handler.Handle(new SaveAiKnowledgeGrantsCommand(knowledge.Id,
+                new SaveResourceGrantsBo { Version = 1 }), default).AsTask());
     }
 
     private sealed class FixedTimeProvider(DateTime now) : TimeProvider

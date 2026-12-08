@@ -40,6 +40,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
+        // 与生产（FreeSqlConfigurator）一致：注册 del_flag 逻辑删除全局过滤器，软删语义依赖它。
+        _fsql.GlobalFilter.Apply<MudAdmin.SharedKernel.Domain.LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
         _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
@@ -73,7 +75,7 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         await _repository.PublishVectorOutboxAsync(firstWork.OutboxId, firstWork.Version, firstWork.OwnerId,
             firstWork.LeaseUntil, _time.Now, TimeSpan.FromMinutes(10));
 
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
         var secondLease = await _repository.ClaimAsync(DocumentId, _time.Now, 5, 3);
         Assert.NotNull(secondLease);
         await _repository.PrepareExternalAsync(secondLease, Chunks(secondLease, 501), Target(secondLease, 501),
@@ -224,8 +226,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         var work = await _repository.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
         Assert.NotNull(work);
 
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, _time.Now));
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
         var tombstone = Assert.Single(await _fsql.Select<AiKnowledgeVectorDelete>().ToListAsync());
         Assert.Equal(work.LeaseUntil, tombstone.NextAttemptAt);
         Assert.Equal(AiKnowledgeVectorOutboxStatus.Superseded,
@@ -239,10 +241,11 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
 
     private async Task<AiKnowledgeIndexLease> SeedProcessingAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
-        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 10, 1);
+        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         document.Id = DocumentId;
         await _repository.AddDocumentAsync(document);
         return await _repository.ClaimAsync(DocumentId, _time.Now, 5, 3) ?? throw new InvalidOperationException("抢占失败");

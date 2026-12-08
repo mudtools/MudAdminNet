@@ -244,6 +244,7 @@ watch(
           current: pageNum,
           pageSize,
           showSizeChanger: true,
+          showQuickJumper: true,
           showTotal: (value: number) =>
             t('pages.system.aiKnowledge.totalChunks', { count: value }),
           total,

@@ -37,7 +37,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
         var chunks = new List<TextChunk>();
         var previousStart = -1;
         var previousEnd = -1;
-        foreach (var slice in SplitRecursively(text, 0, text.Length, maxSize, 0))
+        foreach (var slice in SplitRecursively(text, 0, text.Length, maxSize, overlap, 0))
         {
             var span = slice.Span;
             if (span.IsEmpty)
@@ -91,7 +91,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
     }
 
     private static IEnumerable<ChunkSlice> SplitRecursively(string source, int start, int end, int maxSize,
-        int separatorIndex)
+        int overlapChars, int separatorIndex)
     {
         if (end - start <= maxSize)
         {
@@ -128,7 +128,8 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
         var parts = SplitBySeparator(source, start, end, Separators[separatorIndex]);
         if (parts.Count <= 1)
         {
-            foreach (var span in SplitRecursively(source, start, end, maxSize, separatorIndex + 1))
+            foreach (var span in SplitRecursively(source, start, end, maxSize, overlapChars,
+                         separatorIndex + 1))
             {
                 yield return span;
             }
@@ -136,7 +137,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
             yield break;
         }
 
-        foreach (var span in SplitParts(source, parts, maxSize, separatorIndex))
+        foreach (var span in SplitParts(source, parts, maxSize, overlapChars, separatorIndex))
         {
             yield return span;
         }
@@ -312,58 +313,29 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
     }
 
     /// <summary>
-    /// 贪心打包：相邻片段之间恰好是一个分隔符，因此"缓冲区 + 分隔符 + 下一片段"的长度
+    /// <c>naive_merge</c> 分组：相邻片段之间恰好是一个分隔符，因此"缓冲区 + 分隔符 + 下一片段"的长度
     /// 等价于 <c>next.End - bufferStart</c>，直接用区间算长度即可，不做字符串拼接。
+    /// 分组判定统一收敛到 <see cref="NaiveChunkMerger"/>；超长片段仍回退既有递归护栏。
     /// </summary>
     private static IEnumerable<ChunkSlice> SplitParts(string source, List<TextSpan> parts, int maxSize,
-        int separatorIndex)
+        int overlapChars, int separatorIndex)
     {
-        var bufferStart = -1;
-        var bufferEnd = -1;
-        foreach (var part in parts)
+        foreach (var group in NaiveChunkMerger.Group(parts, maxSize, overlapChars))
         {
-            if (part.Length <= maxSize)
+            if (!group.Oversized)
             {
-                if (bufferStart < 0)
+                foreach (var flushed in Flush(source, group.Span.Start, group.Span.End))
                 {
-                    bufferStart = part.Start;
-                    bufferEnd = part.End;
+                    yield return flushed;
                 }
-                else if (part.End - bufferStart <= maxSize)
-                {
-                    bufferEnd = part.End;
-                }
-                else
-                {
-                    foreach (var flushed in Flush(source, bufferStart, bufferEnd))
-                    {
-                        yield return flushed;
-                    }
-
-                    bufferStart = part.Start;
-                    bufferEnd = part.End;
-                }
-
                 continue;
             }
 
-            foreach (var flushed in Flush(source, bufferStart, bufferEnd))
-            {
-                yield return flushed;
-            }
-
-            bufferStart = -1;
-            bufferEnd = -1;
-
-            foreach (var sub in SplitRecursively(source, part.Start, part.End, maxSize, separatorIndex + 1))
+            foreach (var sub in SplitRecursively(source, group.Span.Start, group.Span.End, maxSize,
+                         overlapChars, separatorIndex + 1))
             {
                 yield return sub;
             }
-        }
-
-        foreach (var flushed in Flush(source, bufferStart, bufferEnd))
-        {
-            yield return flushed;
         }
     }
 

@@ -68,6 +68,52 @@ public sealed class AiKnowledgeKeywordSearchTests
     }
 
     [Fact]
+    public void 仅关键词字段命中时应参与打分并标记来源()
+    {
+        var candidates = new[]
+        {
+            new AiKnowledgeKeywordChunk(1, 100, 200, "无关正文", Keywords: "知识库权限"),
+        };
+
+        var ranked = AiKnowledgeKeywordSearch.Rank(candidates,
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10);
+
+        Assert.Single(ranked);
+        Assert.Equal(AiKnowledgeKeywordSearch.SourceKeyword, ranked[0].Source);
+        Assert.InRange(ranked[0].Score, 0d, 1d);
+    }
+
+    [Fact]
+    public void 仅问题字段命中时应标记问题来源()
+    {
+        var candidates = new[]
+        {
+            new AiKnowledgeKeywordChunk(1, 100, 200, "无关正文", Questions: "如何分配知识库权限？"),
+        };
+
+        var ranked = AiKnowledgeKeywordSearch.Rank(candidates,
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10);
+
+        Assert.Single(ranked);
+        Assert.Equal(AiKnowledgeKeywordSearch.SourceQuestion, ranked[0].Source);
+    }
+
+    [Fact]
+    public void 正文命中应优先于关键词字段()
+    {
+        var candidates = new[]
+        {
+            new AiKnowledgeKeywordChunk(1, 100, 200, "知识库权限说明", Keywords: "知识库权限"),
+        };
+
+        var ranked = AiKnowledgeKeywordSearch.Rank(candidates,
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10);
+
+        Assert.Single(ranked);
+        Assert.Equal(AiKnowledgeKeywordSearch.SourceContent, ranked[0].Source);
+    }
+
+    [Fact]
     public void 空查询或无命中应返回空()
     {
         Assert.Empty(AiKnowledgeKeywordSearch.Tokenize("  "));

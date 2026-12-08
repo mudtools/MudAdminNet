@@ -11,6 +11,7 @@ import { computed, h, ref, useTemplateRef, watch } from 'vue';
 import {
   aiKnowledgeBatchRemove,
   aiKnowledgeBatchReprocess,
+  aiKnowledgeDocumentExport,
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
   aiKnowledgeLimits,
@@ -33,6 +34,7 @@ import {
   PlusOutlined,
   RedoOutlined,
   SyncOutlined,
+  ThunderboltOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
@@ -98,6 +100,9 @@ const canRemoveDocument = computed(
   () =>
     hasAccessByCodes(['ai:knowledge:document:remove']) &&
     props.knowledge.canEditDocuments,
+);
+const canExportDocuments = computed(() =>
+  hasAccessByCodes(['ai:knowledge:document:list']),
 );
 
 /**
@@ -210,8 +215,8 @@ const columns: VxeGridProps['columns'] = [
     title: 'pages.common.action',
     field: 'action',
     fixed: 'right',
-    // 四个操作都带图标，留出足够宽度避免换行挤压
-    width: 300,
+    // 五个操作都带图标，留出足够宽度避免换行挤压
+    width: 400,
     resizable: false,
     slots: { default: 'action' },
   },
@@ -317,10 +322,24 @@ const {
   uploading,
 } = useDocumentUpload({
   confirmDuplicate: async (file) => {
-    const tableData = tableRef.value?.getTableData?.().tableData ?? [];
-    const duplicated = tableData.some(
-      (row) => row.fileName === file.name && row.fileSize === file.size,
-    );
+    // 跨页查重：仅比对当前页会漏掉其它页的同名同大小文件，改为按文件名查询后再比对大小。
+    let duplicated = false;
+    try {
+      const resp = await aiKnowledgeDocuments(props.knowledgeId, {
+        keyword: file.name,
+        pageNum: 1,
+        pageSize: 200,
+      });
+      duplicated = (resp?.rows ?? []).some(
+        (row) => row.fileName === file.name && row.fileSize === file.size,
+      );
+    } catch {
+      // 查重失败不阻断上传：退化为当前页比对。
+      const tableData = tableRef.value?.getTableData?.().tableData ?? [];
+      duplicated = tableData.some(
+        (row) => row.fileName === file.name && row.fileSize === file.size,
+      );
+    }
     if (!duplicated) {
       return true;
     }
@@ -380,6 +399,44 @@ function handleUpload(options: { file: Blob | string }) {
   }
 }
 
+/** 当前筛选条件；导出与列表共用，空值不下发 */
+function currentFilters() {
+  const values = (searchFormRef.value?.getValues() ?? {}) as {
+    keyword?: string;
+    stage?: string;
+  };
+  return {
+    keyword: values.keyword?.trim() || undefined,
+    ...stageParams(values.stage),
+  };
+}
+
+const exportingDocuments = ref(false);
+
+async function handleExportDocuments() {
+  exportingDocuments.value = true;
+  try {
+    const blob = await aiKnowledgeDocumentExport(
+      props.knowledgeId,
+      currentFilters(),
+    );
+    downloadFileFromBlob({
+      fileName: t('pages.system.aiKnowledge.exportFileName', {
+        name: props.knowledge.name,
+      }),
+      source: blob,
+    });
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.exportDocumentsFailed'),
+    );
+  } finally {
+    exportingDocuments.value = false;
+  }
+}
+
 // —— 行操作 ——
 
 const chunksOpen = ref(false);
@@ -422,10 +479,19 @@ async function handleDownload(document: AiKnowledgeDocument) {
   }
 }
 
-async function handleReprocess(document: AiKnowledgeDocument) {
+async function handleReprocess(
+  document: AiKnowledgeDocument,
+  enhancedOcr = false,
+) {
   try {
-    await aiKnowledgeReprocess(props.knowledgeId, document.id);
-    message.success(t('pages.system.aiKnowledge.reprocessSubmitted'));
+    await aiKnowledgeReprocess(props.knowledgeId, document.id, enhancedOcr);
+    message.success(
+      t(
+        enhancedOcr
+          ? 'pages.system.aiKnowledge.enhancedReprocessSubmitted'
+          : 'pages.system.aiKnowledge.reprocessSubmitted',
+      ),
+    );
     refresh();
     emit('changed');
   } catch (caught) {
@@ -435,6 +501,11 @@ async function handleReprocess(document: AiKnowledgeDocument) {
         : t('pages.system.aiKnowledge.reprocessFailed'),
     );
   }
+}
+
+/** 页码清单按中文顿号展示（后端以逗号分隔） */
+function pageListText(pages?: null | string) {
+  return (pages ?? '').split(',').filter(Boolean).join('、');
 }
 
 async function handleRemove(document: AiKnowledgeDocument) {
@@ -491,7 +562,7 @@ function showBatchResult(
   });
 }
 
-async function handleBatchReprocess() {
+function handleBatchReprocess() {
   const targets = reprocessables.value;
   const ignored = selectedRows.value.length - targets.length;
   if (ignored > 0) {
@@ -502,21 +573,28 @@ async function handleBatchReprocess() {
   if (targets.length === 0) {
     return;
   }
-  try {
-    const result = await aiKnowledgeBatchReprocess(
-      props.knowledgeId,
-      targets.map((row) => row.id),
-    );
-    showBatchResult(result.succeeded, result.failures ?? []);
-    refresh();
-    emit('changed');
-  } catch (caught) {
-    message.error(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.system.aiKnowledge.batchReprocessFailed'),
-    );
-  }
+  // 与单条重新索引一致：批量重索引前二次确认，避免误触重置大量分段。
+  Modal.confirm({
+    content: t('pages.system.aiKnowledge.batchReprocessConfirm'),
+    onOk: async () => {
+      try {
+        const result = await aiKnowledgeBatchReprocess(
+          props.knowledgeId,
+          targets.map((row) => row.id),
+        );
+        showBatchResult(result.succeeded, result.failures ?? []);
+        refresh();
+        emit('changed');
+      } catch (caught) {
+        message.error(
+          caught instanceof Error
+            ? caught.message
+            : t('pages.system.aiKnowledge.batchReprocessFailed'),
+        );
+      }
+    },
+    title: t('pages.system.aiKnowledge.batchReprocess'),
+  });
 }
 
 function handleBatchRemove() {
@@ -607,6 +685,14 @@ function formatTime(value?: null | string) {
             </Button>
           </span>
         </Tooltip>
+        <Button
+          v-if="canExportDocuments"
+          :icon="h(DownloadOutlined)"
+          :loading="exportingDocuments"
+          @click="handleExportDocuments"
+        >
+          {{ $t('pages.system.aiKnowledge.exportDocuments') }}
+        </Button>
         <Button
           :disabled="selectedRows.length === 0 || !canReprocess"
           :icon="h(SyncOutlined)"
@@ -719,12 +805,67 @@ function formatTime(value?: null | string) {
                 })
               }}
             </div>
+            <div class="text-muted-foreground truncate font-mono text-xs">
+              {{ row.code }}
+            </div>
+            <div
+              v-if="row.ocrApplied || row.unreadablePages"
+              class="flex flex-wrap items-center gap-1"
+            >
+              <Tooltip
+                v-if="row.ocrApplied && row.ocrPages"
+                :title="
+                  $t('pages.system.aiKnowledge.ocrPagesTip', {
+                    pages: pageListText(row.ocrPages),
+                  })
+                "
+              >
+                <Tag color="purple">
+                  {{
+                    $t('pages.system.aiKnowledge.ocrBadge', {
+                      count: pageListText(row.ocrPages).split('、').length,
+                    })
+                  }}
+                </Tag>
+              </Tooltip>
+              <Tooltip
+                v-if="row.unreadablePages"
+                :title="
+                  $t('pages.system.aiKnowledge.ocrUnreadableTip', {
+                    pages: pageListText(row.unreadablePages),
+                  })
+                "
+              >
+                <Tag color="orange">
+                  {{
+                    $t('pages.system.aiKnowledge.ocrUnreadableBadge', {
+                      count: pageListText(row.unreadablePages).split('、')
+                        .length,
+                    })
+                  }}
+                </Tag>
+              </Tooltip>
+            </div>
             <Tooltip
               v-if="row.lastError || row.vectorSyncError"
               :title="row.lastError || row.vectorSyncError"
             >
               <div class="truncate text-xs text-red-500">
                 {{ row.lastError || row.vectorSyncError }}
+              </div>
+            </Tooltip>
+            <Tooltip v-if="row.enhanceNote" :title="row.enhanceNote">
+              <div class="truncate text-xs text-amber-500">
+                {{ row.enhanceNote }}
+              </div>
+            </Tooltip>
+            <Tooltip v-if="row.metaFieldsJson" :title="row.metaFieldsJson">
+              <div class="text-muted-foreground truncate text-xs">
+                {{
+                  $t('pages.system.aiKnowledge.metaFieldsLabel', {
+                    fields: row.metaFieldsJson,
+                  })
+                }}
               </div>
             </Tooltip>
           </div>
@@ -784,6 +925,18 @@ function formatTime(value?: null | string) {
             >
               <Button :icon="h(SyncOutlined)" size="small" type="link">
                 {{ $t('pages.system.aiKnowledge.reprocessAction') }}
+              </Button>
+            </Popconfirm>
+            <Popconfirm
+              v-if="
+                canReprocess &&
+                (row.status === 'Ready' || row.status === 'Failed')
+              "
+              :title="$t('pages.system.aiKnowledge.enhancedReprocessConfirm')"
+              @confirm="handleReprocess(row, true)"
+            >
+              <Button :icon="h(ThunderboltOutlined)" size="small" type="link">
+                {{ $t('pages.system.aiKnowledge.enhancedReprocessAction') }}
               </Button>
             </Popconfirm>
             <Popconfirm

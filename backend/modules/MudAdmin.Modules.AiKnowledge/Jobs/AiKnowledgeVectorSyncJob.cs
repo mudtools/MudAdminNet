@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using Quartz;
 
@@ -7,6 +8,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.SharedKernel.Attributes;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Jobs;
 
@@ -15,11 +17,20 @@ public sealed partial class AiKnowledgeVectorSyncJob(
     ILogger<AiKnowledgeVectorSyncJob> logger,
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
-    IServiceScopeFactory scopeFactory) : MudAdminJob(logger, retryPolicy, jobLogWriter)
+    IServiceScopeFactory scopeFactory,
+    IOptions<AiOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
         CancellationToken ct)
     {
+        // BuiltIn（进程内余弦）在索引期直接完成写入，不产生 outbox/墓碑：本任务无输入，
+        // 自检跳过以免高频空转并把"无工作"记成正常执行（sys_job_log 噪声）
+        if (string.Equals(options.Value.VectorStore.Provider, AiVectorStoreOptions.BuiltIn,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return JobExecutionResult.Skipped("外部向量存储未启用（Provider=BuiltIn），跳过同步");
+        }
+
         using var scope = scopeFactory.CreateAsyncScope();
         var synchronizer = scope.ServiceProvider.GetRequiredService<AiKnowledgeVectorSynchronizer>();
         var result = await synchronizer.SynchronizeBatchAsync(ct);

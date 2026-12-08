@@ -88,6 +88,24 @@ export function aiKnowledgeDocuments(
   );
 }
 
+/** 知识库文档清单导出：与列表同一组筛选条件，服务端单次上限 10000 行 */
+export function aiKnowledgeDocumentExport(
+  id: ID,
+  params?: {
+    keyword?: string;
+    onlyFailed?: boolean;
+    status?: AiKnowledgeDocumentStatus;
+    vectorSyncStatus?: AiKnowledgeVectorSyncStatus;
+  },
+) {
+  return runtime.http.get<Blob>(`${Api.root}/${id}/documents/export`, {
+    isTransformResponse: false,
+    params,
+    responseType: 'blob',
+    timeout: 60 * 1000,
+  });
+}
+
 /** 文档工作台摘要：四类计数与能力位，供首屏与轮询使用 */
 export function aiKnowledgeWorkspace(id: ID) {
   return runtime.http.get<AiKnowledgeWorkspace | null>(
@@ -95,11 +113,15 @@ export function aiKnowledgeWorkspace(id: ID) {
   );
 }
 
-/** 批量重新索引：部分成功语义，返回逐条失败原因 */
-export function aiKnowledgeBatchReprocess(id: ID, documentIds: ID[]) {
+/** 批量重新索引：部分成功语义，返回逐条失败原因；enhancedOcr 走增强识别预算 */
+export function aiKnowledgeBatchReprocess(
+  id: ID,
+  documentIds: ID[],
+  enhancedOcr = false,
+) {
   return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
     `${Api.root}/${id}/documents/batch-reprocess`,
-    { documentIds },
+    { documentIds, enhancedOcr },
   );
 }
 
@@ -124,9 +146,14 @@ export function aiKnowledgeUpload(id: ID, file: Blob) {
   );
 }
 
-export function aiKnowledgeReprocess(id: ID, documentId: ID) {
+export function aiKnowledgeReprocess(
+  id: ID,
+  documentId: ID,
+  enhancedOcr = false,
+) {
   return runtime.http.postWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}/reprocess`,
+    { enhancedOcr },
   );
 }
 

@@ -14,6 +14,7 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   { label: 'pages.system.businessApp.name', name: 'name', type: 'input' },
+  { label: 'pages.system.businessApp.code', name: 'code', type: 'input' },
   {
     label: 'pages.common.status',
     name: 'status',

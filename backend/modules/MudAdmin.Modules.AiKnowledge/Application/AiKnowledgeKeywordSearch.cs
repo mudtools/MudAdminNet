@@ -15,6 +15,15 @@ namespace MudAdmin.Modules.AiKnowledge.Application;
 /// </summary>
 public static class AiKnowledgeKeywordSearch
 {
+    /// <summary>命中来源：正文。</summary>
+    public const string SourceContent = "keyword_content";
+
+    /// <summary>命中来源：关键词字段。</summary>
+    public const string SourceKeyword = "keyword_keyword";
+
+    /// <summary>命中来源：问题字段。</summary>
+    public const string SourceQuestion = "keyword_question";
+
     private const int MaxTokens = 12;
     private const int MaxFullTextTerms = 24;
     private const int MaxTokenLength = 32;
@@ -128,28 +137,36 @@ public static class AiKnowledgeKeywordSearch
 
     /// <summary>
     /// 用检索词给候选分段打分：完整短语命中权重最高，词/二元组按出现次数累加。
-    /// 返回按分数降序、截断到 <paramref name="limit"/> 的向量匹配（Score 归一化到 0..1）。
+    /// 正文权重恒为 1；<paramref name="keywords"/> 与 <paramref name="questions"/> 按
+    /// <paramref name="keywordWeight"/> 参与（默认 0.8）。返回按分数降序、截断到
+    /// <paramref name="limit"/> 的向量匹配（Score 归一化到 0..1），并标记贡献最大的字段来源。
     /// </summary>
     public static IReadOnlyList<AiVectorMatch> Rank(IReadOnlyList<AiKnowledgeKeywordChunk> candidates,
-        IReadOnlyList<string> tokens, int limit)
+        IReadOnlyList<string> tokens, int limit, double keywordWeight = 0.8)
     {
         if (candidates.Count == 0 || tokens.Count == 0)
         {
             return [];
         }
         var phrase = tokens[0];
-        var scored = new List<(AiKnowledgeKeywordChunk Chunk, double Score)>(candidates.Count);
+        var weight = Math.Clamp(keywordWeight, 0d, 1d);
+        var scored = new List<(AiKnowledgeKeywordChunk Chunk, double Score, string Source)>(candidates.Count);
         foreach (var candidate in candidates)
         {
-            var score = CountOccurrences(candidate.Content, phrase) * 3d;
-            for (var index = 1; index < tokens.Count; index++)
+            var contentScore = FieldScore(candidate.Content, phrase, tokens);
+            var keywordScore = FieldScore(candidate.Keywords, phrase, tokens) * weight;
+            var questionScore = FieldScore(candidate.Questions, phrase, tokens) * weight;
+            var score = contentScore + keywordScore + questionScore;
+            if (score <= 0)
             {
-                score += CountOccurrences(candidate.Content, tokens[index]);
+                continue;
             }
-            if (score > 0)
-            {
-                scored.Add((candidate, score));
-            }
+            var source = keywordScore > contentScore && keywordScore >= questionScore
+                ? SourceKeyword
+                : questionScore > contentScore && questionScore > keywordScore
+                    ? SourceQuestion
+                    : SourceContent;
+            scored.Add((candidate, score, source));
         }
         if (scored.Count == 0)
         {
@@ -159,8 +176,22 @@ public static class AiKnowledgeKeywordSearch
         return scored.OrderByDescending(a => a.Score).ThenBy(a => a.Chunk.ChunkId)
             .Take(Math.Clamp(limit, 1, 100))
             .Select(a => new AiVectorMatch($"keyword:{a.Chunk.ChunkId}", a.Chunk.KnowledgeId,
-                a.Chunk.DocumentId, a.Chunk.ChunkId, a.Score / maximum))
+                a.Chunk.DocumentId, a.Chunk.ChunkId, a.Score / maximum, a.Source))
             .ToArray();
+    }
+
+    private static double FieldScore(string? field, string phrase, IReadOnlyList<string> tokens)
+    {
+        if (string.IsNullOrEmpty(field))
+        {
+            return 0d;
+        }
+        var score = CountOccurrences(field, phrase) * 3d;
+        for (var index = 1; index < tokens.Count; index++)
+        {
+            score += CountOccurrences(field, tokens[index]);
+        }
+        return score;
     }
 
     private static int CountOccurrences(string content, string token)

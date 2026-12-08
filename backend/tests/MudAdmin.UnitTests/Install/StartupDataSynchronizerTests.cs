@@ -93,7 +93,10 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         services.AddSingleton(Options.Create(new InstallOptions()));
         services.AddSingleton<ModuleSeedSynchronizer>();
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
-        services.AddSingleton(Substitute.For<IIdGenerator>());
+        var idGenerator = Substitute.For<IIdGenerator>();
+        var nextId = 1000L;
+        idGenerator.NextId().Returns(_ => Interlocked.Increment(ref nextId));
+        services.AddSingleton(idGenerator);
         services.AddSingleton(Substitute.For<ISysAiPromptRepository>());
         services.AddSingleton(Substitute.For<ISysAiAgentRepository>());
         services.AddSingleton(Substitute.For<IAiModelCatalog>());
@@ -139,6 +142,8 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         var indexCount = await _fsql.Ado.ExecuteScalarAsync(
             "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_sys_bill_rule_code_del_flag'");
         Assert.Equal(1, Convert.ToInt32(indexCount, CultureInfo.InvariantCulture));
+        Assert.Equal(3, await _fsql.Select<SysBillRule>().CountAsync());
+        Assert.Equal(3, await _fsql.Select<SysBillRuleSequence>().CountAsync());
     }
 
     [Fact]

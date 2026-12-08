@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
@@ -302,8 +303,17 @@ public sealed class DocumentAiReaderTests : IAsyncLifetime
         return new(docxGenerator,
             excelExporter ?? Substitute.For<IExcelExporter>(),
             fileStore, repository, new DocumentCategoryRepository(_database.Fsql),
-            new DocumentTagRepository(_database.Fsql), _currentUser, Options.Create(new DocumentLibraryOptions()),
-            new FixedTimeProvider(Now));
+            new DocumentTagRepository(_database.Fsql), _currentUser, CodeGenerator(),
+            Options.Create(new DocumentLibraryOptions()), new FixedTimeProvider(Now));
+    }
+
+    private static IBillCodeGenerator CodeGenerator()
+    {
+        var generator = Substitute.For<IBillCodeGenerator>();
+        generator.NextAsync(Arg.Any<BillCodeRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new BillCodeResult($"T{Guid.NewGuid():N}", "DOC", "2026", 1,
+                DateTimeOffset.UtcNow));
+        return generator;
     }
 
     private static IMediator MediatorReturning(Document document, int textLength)

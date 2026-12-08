@@ -264,11 +264,11 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
 
     private async Task SeedKnowledgeAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, OwnerId);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, OwnerId, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
         var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.md", "text/markdown", 10,
-            OwnerId);
+            OwnerId, $"T{Guid.NewGuid():N}");
         document.Id = DocumentId;
         document.Status = AiKnowledgeDocumentStatus.Ready;
         document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;

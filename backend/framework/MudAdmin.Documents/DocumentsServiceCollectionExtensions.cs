@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Documents.Pdf;
@@ -5,6 +7,7 @@ using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Documents.Common;
 using MudAdmin.Documents.Excel;
 using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Extraction.Layout;
 using MudAdmin.Documents.Generation;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
@@ -37,9 +40,14 @@ public static class DocumentsServiceCollectionExtensions
         // 无状态，限值随调用方传入；外层再包一层进程内抽取缓存（独立缓存容器，不污染全局 IMemoryCache）
         // PDF 整页渲染：文字转曲/位图不可解码时的兜底（PdfPig.Rendering.Skia），同时供视觉兜底复用
         services.AddSingleton<IDocumentPageRenderer, PdfPageRenderer>();
+        // PDF 版面/表格分析端口：模型资产缺失时自动降级为原文顺序（不伪造结果）。
+        services.AddSingleton<IPdfLayoutAnalyzer, PdfLayoutAnalyzer>();
+        // 本地 OCR 引擎：懒加载模型；不可用时抽取链路不尝试识别、不消费预算
+        services.AddSingleton<IDocumentOcrEngine, PaddleOcrEngine>();
         services.AddSingleton<DocumentTextExtractor>();
         services.AddSingleton<IDocumentTextExtractor>(provider =>
-            new CachedDocumentTextExtractor(provider.GetRequiredService<DocumentTextExtractor>()));
+            new CachedDocumentTextExtractor(provider.GetRequiredService<DocumentTextExtractor>(),
+                provider.GetRequiredService<IOptions<AiOptions>>()));
         // docx 生成（AI 受控生成专用）；xlsx 复用 IExcelExporter.ExportSheetsAsync
         services.AddSingleton<IDocumentDocxGenerator, OfficeDocumentDocxGenerator>();
 

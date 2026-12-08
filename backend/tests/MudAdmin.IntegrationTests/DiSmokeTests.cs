@@ -158,6 +158,42 @@ public class DiSmokeTests
             MudAdmin.Api.Contracts.Dtos.Auth.UserInfoVo>>());
     }
 
+    /// <summary>
+    /// 执行端（JobWorker）最小 AI 装配：索引期关键词/问题/元数据抽取跑在执行端，
+    /// 配额预留端口必须在这里可解析，否则这些 LLM 调用会逃过配额。
+    /// </summary>
+    [Fact]
+    public void 执行端最小装配应能解析索引期增强与配额端口()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Development"
+        });
+        builder.Logging.ClearProviders();
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = false;
+            o.ValidateScopes = false;
+        });
+        builder.Configuration["FreeSql:Provider"] = "sqlite";
+        builder.Configuration["FreeSql:ConnectionString"] =
+            $"Data Source={Path.Combine(Path.GetTempPath(), $"mudadmin_worker_smoke_{Guid.NewGuid():N}.db")}";
+        builder.Configuration["FreeSql:AutoSyncStructure"] = "false";
+        builder.Configuration["Encryption:Enabled"] = "false";
+        builder.Services.AddMudAdminApplication();
+        builder.Services.AddMudAdminInfrastructure(builder.Configuration);
+        builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
+
+        var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiQuotaReserver>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiKnowledgeChunkEnhancer>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiMetadataExtractor>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IEmbeddingClient>());
+    }
+
     [Fact]
     public void FreeSql_实体映射应为蛇形表名并识别主键()
     {

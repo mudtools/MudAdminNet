@@ -108,6 +108,9 @@
     "AiKnowledgeController.EmbeddingModels": [
       "ai:knowledge:list"
     ],
+    "AiKnowledgeController.ExportDocuments": [
+      "ai:knowledge:document:list"
+    ],
     "AiKnowledgeController.Get": [
       "ai:knowledge:query"
     ],
@@ -166,6 +169,9 @@
     "AiMcpServerController.Remove": [
       "ai:mcp:remove"
     ],
+    "AiMemoryController.BatchDelete": [
+      "ai:memory:edit"
+    ],
     "AiMemoryController.Create": [
       "ai:memory:edit"
     ],
@@ -173,6 +179,9 @@
       "ai:memory:edit"
     ],
     "AiMemoryController.List": [
+      "ai:memory:query"
+    ],
+    "AiMemoryController.Quota": [
       "ai:memory:query"
     ],
     "AiMemoryController.Update": [
@@ -409,6 +418,9 @@
     ],
     "DocumentController.ExportByType": [
       "document:report:view"
+    ],
+    "DocumentController.ExportList": [
+      "document:list"
     ],
     "DocumentController.Generate": [
       "document:document:upload"
@@ -1142,6 +1154,7 @@
       "system:business-app:edit"
     ],
     "SysBusinessAppController.GetInfo": [
+      "system:business-app:edit",
       "system:business-app:query"
     ],
     "SysBusinessAppController.List": [

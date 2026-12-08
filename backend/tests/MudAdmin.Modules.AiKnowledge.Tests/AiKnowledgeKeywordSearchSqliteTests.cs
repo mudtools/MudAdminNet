@@ -90,6 +90,61 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 关键词字段应被全文索引命中()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Content, "无关内容")
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Keywords, "知识库权限")
+            .Where(a => a.Id == 301).ExecuteAffrowsAsync();
+
+        var rows = await Repository().ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+
+        Assert.Equal([301L], rows.Select(a => a.ChunkId));
+    }
+
+    [Fact]
+    public async Task 问题字段应被LIKE回退命中()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Content, "无关内容")
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Questions, "如何使用知识库权限")
+            .Where(a => a.Id == 301).ExecuteAffrowsAsync();
+        await DropFullTextIndexAsync();
+
+        var rows = await Repository().ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+
+        Assert.Equal([301L], rows.Select(a => a.ChunkId));
+    }
+
+    [Fact]
+    public async Task 增强字段更新应通过触发器同步全文索引()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Content, "无关内容")
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Keywords, "知识库权限")
+            .Where(a => a.Id == 301).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Keywords, "其他关键词")
+            .Where(a => a.Id == 301).ExecuteAffrowsAsync();
+
+        var rows = await Repository().ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+
+        Assert.Empty(rows);
+    }
+
+    [Fact]
     public async Task 关闭全文模式或索引缺失时应回退LIKE()
     {
         await SeedReadyDocumentAsync();
@@ -138,10 +193,11 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
 
     private async Task SeedReadyDocumentAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
-        var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7);
+        var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7,
+            $"T{Guid.NewGuid():N}");
         document.Id = DocumentId;
         document.Status = AiKnowledgeDocumentStatus.Ready;
         document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;

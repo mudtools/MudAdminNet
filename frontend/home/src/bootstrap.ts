@@ -4,7 +4,7 @@ import { createApp, watchEffect } from 'vue';
 
 import { BIZ_NAMESPACE } from '@/config';
 import { preferences, preferencesManager } from '@/core/preferences';
-import { localeRuntime, setupI18n } from '@/locales';
+import { $t, localeRuntime, setupI18n } from '@/locales';
 import { runtime } from '@/runtime';
 import { appStorage } from '@/runtime-storage';
 import { initStores, useAccessStore, useAuthStore } from '@/stores';
@@ -47,6 +47,13 @@ async function bootstrap() {
   });
   await initStores(app, { namespace: BIZ_NAMESPACE, storage: appStorage });
 
+  // access_token 静默续期后把新令牌同步进 store：
+  // SSE / 推送连接监听的是 store 里的令牌，不同步就会拿旧令牌重连并被服务端拒绝。
+  const accessStore = useAccessStore();
+  runtime.setTokenRefreshedHandler?.(() => {
+    accessStore.syncAccessToken();
+  });
+
   // 安装权限指令（依赖 pinia 已初始化）
   registerAccessDirective(app, useAccessStore);
 
@@ -73,7 +80,7 @@ async function bootstrap() {
     if (preferences.app.dynamicTitle) {
       const routeTitle = router.currentRoute.value.meta?.title;
       const pageTitle =
-        (routeTitle ? `${routeTitle} - ` : '') + preferences.app.name;
+        (routeTitle ? `${$t(routeTitle)} - ` : '') + preferences.app.name;
       useTitle(pageTitle);
     }
   });

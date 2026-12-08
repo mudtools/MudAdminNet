@@ -22,6 +22,8 @@ export interface AiChatCitation {
   knowledgeId: AiChatId;
   knowledgeName: string;
   documentId: AiChatId;
+  /** 知识库文档业务编码（KBDOC）；旧数据可能缺失 */
+  documentCode?: null | string;
   fileName: string;
   chunkId: AiChatId;
   chunkNo: number;
@@ -272,6 +274,22 @@ export interface AiMemoryItem {
   status: string;
   createTime?: null | string;
   updateTime?: null | string;
+  /** 派生：是否启用（治理页状态标识，不落库） */
+  isEnabled: boolean;
+  /** 派生：是否已过期（治理页状态标识，不落库） */
+  isExpired: boolean;
+}
+
+/** 新增/合并结果（POST /ai/memory）：merged=true 表示命中近似重复并更新了既有记忆。 */
+export interface AiMemorySaveResult {
+  id: AiChatId;
+  merged: boolean;
+}
+
+/** 记忆配额（GET /ai/memory/quota）：used 为活跃条数（启用且未过期），limit 为单用户上限。 */
+export interface AiMemoryQuotaVo {
+  used: number;
+  limit: number;
 }
 
 /** 新增记忆（POST /ai/memory）。 */
@@ -302,6 +320,8 @@ export interface AiKnowledgeCatalogAgent {
 /** 业务端只读知识库目录项（GET /ai/knowledge/catalog）。 */
 export interface AiKnowledgeCatalogItem {
   id: AiChatId;
+  /** 知识库业务编码（AIKB 规则生成，只读展示） */
+  code: string;
   name: string;
   description?: null | string;
   documentCount: number;
@@ -315,6 +335,8 @@ export interface AiKnowledgeCatalogItem {
 /** 业务端知识库详情（对齐 `AiKnowledgeCatalogDetailVo`，不返回状态与查询能力）。 */
 export interface AiKnowledgeCatalogDetail {
   id: AiChatId;
+  /** 知识库业务编码（AIKB 规则生成，只读展示） */
+  code: string;
   name: string;
   description?: null | string;
   documentCount: number;
@@ -330,6 +352,8 @@ export interface AiKnowledgeCatalogDetail {
 /** 业务端知识文档（GET /ai/knowledge/catalog/{id}/documents，服务端分页）。 */
 export interface AiKnowledgeCatalogDocument {
   id: AiChatId;
+  /** 知识文档业务编码（KBDOC 规则生成，全局唯一，只读展示） */
+  code: string;
   knowledgeId: AiChatId;
   fileName: string;
   contentType?: null | string;

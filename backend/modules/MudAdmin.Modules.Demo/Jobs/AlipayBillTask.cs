@@ -16,7 +16,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// 读取 wfContext.settlementDate（"sysdate" → 当前时间），生成支付宝账单写入上下文 alipay 键，
 /// 并把更新后的上下文持久化回 JobDataMap（供后续 summaryBillTask 汇总）。
 /// </summary>
-[JobExecutor("alipayBillTask", Group = "mudadmin", Description = "DAG工作流任务-模拟支付宝账单")]
+[JobExecutor("alipayBillTask", Group = SchedulingConstants.DemoGroup, Description = "DAG工作流任务-模拟支付宝账单")]
 public sealed partial class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
     : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {

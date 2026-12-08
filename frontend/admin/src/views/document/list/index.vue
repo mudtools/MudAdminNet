@@ -15,6 +15,7 @@ import {
   documentArchive,
   documentBatchDownload,
   documentDownload,
+  documentExport,
   documentList,
   documentPolicy,
   documentPublish,
@@ -105,6 +106,7 @@ const tableLoading = ref(false);
 const policy = ref<DocumentPolicy>();
 
 const batchDownloading = ref(false);
+const exporting = ref(false);
 
 const selectedKeys = computed(() => [...selectedMap.value.keys()]);
 const hasSelection = computed(() => selectedMap.value.size > 0);
@@ -586,6 +588,25 @@ async function handleDownload(record: DocumentItem) {
   }
 }
 
+/** 导出与列表同口径筛选；服务端按导出上限取全量，不跟随分页 */
+async function handleExport() {
+  const values = searchFormRef.value?.getValues() ?? {};
+  exporting.value = true;
+  try {
+    const blob = await documentExport(
+      buildDocumentQuery(values, { pageNum: 1, pageSize: 10000 }),
+    );
+    downloadFileFromBlob({
+      fileName: t('pages.document.list.exportFileName'),
+      source: blob,
+    });
+  } catch (caught) {
+    message.error(errorMessage(caught, t('pages.document.list.exportFailed')));
+  } finally {
+    exporting.value = false;
+  }
+}
+
 async function handleBatchDownload() {
   if (!hasSelection.value) {
     return;
@@ -749,6 +770,14 @@ onMounted(async () => {
                 @click="$router.push('/document/category')"
               >
                 {{ $t('pages.document.list.createCategory') }}
+              </Button>
+              <Button
+                v-if="canList"
+                :icon="h(DownloadOutlined)"
+                :loading="exporting"
+                @click="handleExport"
+              >
+                {{ $t('pages.document.list.exportList') }}
               </Button>
               <Dropdown
                 v-if="canDownload || canShare || canEdit || canRemove"
