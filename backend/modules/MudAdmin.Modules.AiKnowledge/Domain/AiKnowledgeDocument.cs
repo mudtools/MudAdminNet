@@ -10,6 +10,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     public const int MaxContentTypeLength = 150;
     public const int MaxErrorLength = 2_000;
 
+    /// <summary>业务编码列宽；与 <c>ai_knowledge_document.code</c> 对齐。</summary>
+    public const int MaxCodeLength = 64;
+
     /// <summary>增强/抽取注记列宽（不可读页、乱码页、关键词增强失败等）。</summary>
     public const int MaxEnhanceNoteLength = 512;
 
@@ -20,6 +23,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     public const int MaxPageListLength = 1_024;
 
     public long Id { get; set; }
+
+    /// <summary>业务编码（全局唯一，仅展示；由系统内置编号规则生成，创建后不可修改）。</summary>
+    public string Code { get; set; } = "";
+
     public long KnowledgeId { get; set; }
 
     /// <summary>
@@ -78,11 +85,15 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     public int? Version { get; set; } = 1;
 
     public static AiKnowledgeDocument Create(long knowledgeId, long ossId, string fileName,
-        string? contentType, long fileSize, long ownerId, long? sourceDocumentId = null)
+        string? contentType, long fileSize, long ownerId, string code, long? sourceDocumentId = null)
     {
         if (knowledgeId <= 0 || ossId <= 0 || sourceDocumentId is <= 0)
         {
             throw new DomainException("知识库、文件或源文档标识无效");
+        }
+        if (string.IsNullOrWhiteSpace(code) || code.Length > MaxCodeLength)
+        {
+            throw new DomainException($"知识库文档编码不能为空且不能超过 {MaxCodeLength} 个字符");
         }
         if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > MaxFileNameLength)
         {
@@ -94,6 +105,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         }
         return new AiKnowledgeDocument
         {
+            Code = code.Trim(),
             KnowledgeId = knowledgeId,
             // 直传文档（未传 sourceDocumentId）落库为 NULL，见 SourceDocumentId 注释。
             SourceDocumentId = sourceDocumentId,

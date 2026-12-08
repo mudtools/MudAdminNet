@@ -195,8 +195,8 @@ public sealed partial class AiKnowledgeRepository(
                 && knowledge.Status == AiKnowledgeStatus.Enabled)
             .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
                 chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
-                document.FileName, knowledge.Name, chunk.TokenCount, chunk.StartPosition, chunk.EndPosition,
-                chunk.Heading, chunk.Page, chunk.ParentContent, chunk.PrefixText), ct);
+                document.FileName, document.Code, knowledge.Name, chunk.TokenCount, chunk.StartPosition,
+                chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent, chunk.PrefixText), ct);
     }
 
     public async Task<IReadOnlyDictionary<long, ReadOnlyMemory<float>>> ListChunkVectorsAsync(
@@ -501,8 +501,8 @@ public sealed partial class AiKnowledgeRepository(
     public async Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default)
         => await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
 
-    public async Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
-        CancellationToken ct = default)
+    public async Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
+        Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default)
     {
         var knowledgeIds = request.KnowledgeIds.Distinct().ToArray();
         if (knowledgeIds.Length == 0)
@@ -529,8 +529,9 @@ public sealed partial class AiKnowledgeRepository(
             {
                 continue;
             }
+            var code = await allocateCode(ct);
             var document = AiKnowledgeDocument.Create(knowledgeId, request.OssId, request.FileName,
-                request.ContentType, request.FileSize, request.OperatorId, request.DocumentId);
+                request.ContentType, request.FileSize, request.OperatorId, code, request.DocumentId);
             document.CreateBy = request.OperatorId;
             document.CreateTime = nowUtc;
             await fsql.Insert(document).ExecuteAffrowsAsync(ct);

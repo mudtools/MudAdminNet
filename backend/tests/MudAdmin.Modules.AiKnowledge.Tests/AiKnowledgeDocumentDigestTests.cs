@@ -9,7 +9,8 @@ public sealed class AiKnowledgeDocumentDigestTests
     public void 完成索引写入digest且重处理保留以便复用()
     {
         var now = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc);
-        var document = AiKnowledgeDocument.Create(10, 1, "a.txt", "text/plain", 10, 7);
+        var document = AiKnowledgeDocument.Create(10, 1, "a.txt", "text/plain", 10, 7,
+            $"T{Guid.NewGuid():N}");
         document.Claim(1, now.AddMinutes(5));
 
         document.Complete(document.IndexGeneration, 99, 3, now, "注记", """{"level":"公开"}""", "digest-1");
@@ -29,7 +30,8 @@ public sealed class AiKnowledgeDocumentDigestTests
     public void 重处理应保留增强注记以便digest命中时复用()
     {
         var now = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc);
-        var document = AiKnowledgeDocument.Create(10, 1, "a.txt", "text/plain", 10, 7);
+        var document = AiKnowledgeDocument.Create(10, 1, "a.txt", "text/plain", 10, 7,
+            $"T{Guid.NewGuid():N}");
         document.Claim(1, now.AddMinutes(5));
         document.Complete(document.IndexGeneration, 99, 3, now, "部分分块增强失败（1/3）", null, "digest-1");
 
@@ -43,7 +45,8 @@ public sealed class AiKnowledgeDocumentDigestTests
     public void 完整重索引应覆盖上一代增强注记()
     {
         var now = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc);
-        var document = AiKnowledgeDocument.Create(10, 1, "a.txt", "text/plain", 10, 7);
+        var document = AiKnowledgeDocument.Create(10, 1, "a.txt", "text/plain", 10, 7,
+            $"T{Guid.NewGuid():N}");
         document.Claim(1, now.AddMinutes(5));
         document.Complete(document.IndexGeneration, 99, 3, now, "部分分块增强失败（1/3）", null, "digest-1");
         document.Reprocess(now);
@@ -58,7 +61,8 @@ public sealed class AiKnowledgeDocumentDigestTests
     public void 增强识别模式应随完成结果落库且普通重处理恢复标准()
     {
         var now = new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc);
-        var document = AiKnowledgeDocument.Create(10, 1, "scan.pdf", "application/pdf", 10, 7);
+        var document = AiKnowledgeDocument.Create(10, 1, "scan.pdf", "application/pdf", 10, 7,
+            $"T{Guid.NewGuid():N}");
 
         document.Reprocess(now, enhancedOcr: true);
         Assert.Equal(AiKnowledgeOcrMode.Thorough, document.OcrMode);

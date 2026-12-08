@@ -77,8 +77,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var request = new DocumentImportToKnowledgeRequestedEvent(900, 1900, "文档.txt", "text/plain", 10,
             [enabled.Id, disabled.Id, enabled.Id], 1);
 
-        Assert.Equal(1, await repository.ImportDocumentAsync(request, _now));
-        Assert.Equal(0, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(1, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
+        Assert.Equal(0, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
 
         var rows = await _fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.SourceDocumentId == 900).ToListAsync();
@@ -100,7 +100,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var request = new DocumentImportToKnowledgeRequestedEvent(901, 1901, "文档.txt", "text/plain", 10,
             [knowledge.Id], 1);
 
-        Assert.Equal(0, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(0, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
         Assert.Equal(0, await _fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.SourceDocumentId == 901).CountAsync());
     }
@@ -142,12 +142,14 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     {
         var knowledge = await AddKnowledgeAsync();
         var expired = await AddDocumentAsync(knowledge.Id);
-        var leased = AiKnowledgeDocument.Create(knowledge.Id, 1999, "租约中.txt", "text/plain", 10, 1);
+        var leased = AiKnowledgeDocument.Create(knowledge.Id, 1999, "租约中.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         leased.Id = 1999;
         leased.Status = AiKnowledgeDocumentStatus.Processing;
         leased.LeaseUntil = _now.AddMinutes(5);
         await _repository.AddDocumentAsync(leased);
-        var expiredProcessing = AiKnowledgeDocument.Create(knowledge.Id, 1998, "已过期.txt", "text/plain", 10, 1);
+        var expiredProcessing = AiKnowledgeDocument.Create(knowledge.Id, 1998, "已过期.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         expiredProcessing.Id = 1998;
         expiredProcessing.Status = AiKnowledgeDocumentStatus.Processing;
         expiredProcessing.LeaseUntil = _now.AddMinutes(-5);
@@ -164,9 +166,11 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 同一知识库应能并存多篇直传文档且源文档标识落库为空()
     {
         var knowledge = await AddKnowledgeAsync();
-        var first = AiKnowledgeDocument.Create(knowledge.Id, 7001, "直传一.txt", "text/plain", 10, 1);
+        var first = AiKnowledgeDocument.Create(knowledge.Id, 7001, "直传一.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         first.Id = 9001;
-        var second = AiKnowledgeDocument.Create(knowledge.Id, 7002, "直传二.txt", "text/plain", 10, 1);
+        var second = AiKnowledgeDocument.Create(knowledge.Id, 7002, "直传二.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         second.Id = 9002;
 
         // 修复前：唯一索引 uk_ai_knowledge_document_source(source_document_id,knowledge_id) 会把
@@ -184,7 +188,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 直传OSS列表应只包含直传文档()
     {
         var knowledge = await AddKnowledgeAsync();
-        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7003, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7003, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         direct.Id = 9003;
         await _repository.AddDocumentAsync(direct);
         await ImportAsync(knowledge.Id, 910, 7900);
@@ -198,7 +203,8 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 导入状态与引用查询不应把直传文档当成文档中心文件()
     {
         var knowledge = await AddKnowledgeAsync();
-        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7004, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7004, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         direct.Id = 9004;
         await _repository.AddDocumentAsync(direct);
         await ImportAsync(knowledge.Id, 911, 7901);
@@ -224,7 +230,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         var request = new DocumentImportToKnowledgeRequestedEvent(sourceDocumentId, ossId, "导入.txt", "text/plain", 10,
             [knowledgeId], 1);
 
-        Assert.Equal(1, await repository.ImportDocumentAsync(request, _now));
+        Assert.Equal(1, await repository.ImportDocumentAsync(request, TestCodeAsync, _now));
     }
 
     [Fact]
@@ -449,10 +455,12 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     public async Task 导入文档原文下载应叠加源文档下载权限且能力位随之变化()
     {
         var knowledge = await AddKnowledgeAsync(ownerId: 1);
-        var direct = AiKnowledgeDocument.Create(knowledge.Id, 501, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 501, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         direct.Id = 5010;
         direct.Status = AiKnowledgeDocumentStatus.Ready;
-        var imported = AiKnowledgeDocument.Create(knowledge.Id, 502, "导入.txt", "text/plain", 10, 1, 902);
+        var imported = AiKnowledgeDocument.Create(knowledge.Id, 502, "导入.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", 902);
         imported.Id = 5020;
         imported.Status = AiKnowledgeDocumentStatus.Ready;
         await _fsql.Insert(new[] { direct, imported }).ExecuteAffrowsAsync();
@@ -663,16 +671,20 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
 
     private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)
     {
-        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId);
+        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
         row.Id = 100 + Random.Shared.Next(10000);
         row.CreateDept = 100;
         await _repository.AddAsync(row);
         return row;
     }
 
+    private static Task<string> TestCodeAsync(CancellationToken _)
+        => Task.FromResult($"T{Guid.NewGuid():N}");
+
     private async Task<AiKnowledgeDocument> AddDocumentAsync(long knowledgeId)
     {
-        var document = AiKnowledgeDocument.Create(knowledgeId, knowledgeId + 1000, "测试.txt", "text/plain", 10, 1);
+        var document = AiKnowledgeDocument.Create(knowledgeId, knowledgeId + 1000, "测试.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         document.Id = knowledgeId + 2000;
         await _repository.AddDocumentAsync(document);
         return document;

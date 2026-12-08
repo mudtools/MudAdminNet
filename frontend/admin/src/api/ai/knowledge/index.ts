@@ -89,6 +89,24 @@ export function aiKnowledgeDocuments(
 }
 
 /** 文档工作台摘要：四类计数与能力位，供首屏与轮询使用 */
+/** 知识库文档清单导出：与列表同一组筛选条件，服务端单次上限 10000 行 */
+export function aiKnowledgeDocumentExport(
+  id: ID,
+  params?: {
+    keyword?: string;
+    onlyFailed?: boolean;
+    status?: AiKnowledgeDocumentStatus;
+    vectorSyncStatus?: AiKnowledgeVectorSyncStatus;
+  },
+) {
+  return runtime.http.get<Blob>(`${Api.root}/${id}/documents/export`, {
+    isTransformResponse: false,
+    params,
+    responseType: 'blob',
+    timeout: 60 * 1000,
+  });
+}
+
 export function aiKnowledgeWorkspace(id: ID) {
   return runtime.http.get<AiKnowledgeWorkspace | null>(
     `${Api.root}/${id}/workspace`,

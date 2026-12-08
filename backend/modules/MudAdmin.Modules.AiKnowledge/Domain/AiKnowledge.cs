@@ -9,8 +9,13 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 500;
     public const int MaxModelKeyLength = 100;
+    public const int MaxCodeLength = 64;
 
     public long Id { get; set; }
+
+    /// <summary>业务编码（仅展示，由系统内置编号规则生成，创建后不可修改）。</summary>
+    public string Code { get; set; } = "";
+
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
@@ -48,8 +53,13 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:AutoQuestions</c>。</summary>
     public bool? AutoQuestions { get; set; }
 
-    public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId)
+    public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
+        string code)
     {
+        if (string.IsNullOrWhiteSpace(code) || code.Length > MaxCodeLength)
+        {
+            throw new DomainException($"知识库编码不能为空且不能超过 {MaxCodeLength} 个字符");
+        }
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > MaxNameLength)
         {
             throw new DomainException($"知识库名称不能为空且不能超过 {MaxNameLength} 个字符");
@@ -64,6 +74,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         }
         return new AiKnowledge
         {
+            Code = code.Trim(),
             Name = name.Trim(),
             Description = description,
             EmbeddingModelKey = embeddingModelKey.Trim(),

@@ -37,8 +37,12 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(32).Position(18);
             a.Property(p => p.ChunkOverlapPercent).Name("chunk_overlap_percent").IsNullable(true).Position(19);
             a.Property(p => p.AutoQuestions).Name("auto_questions").IsNullable(true).Position(20);
+            // 业务编码（纯展示）：由系统内置编号规则生成，库内编码全局唯一。
+            a.Property(p => p.Code).Name("code").IsNullable(false)
+                .StringLength(AiKnowledgeEntity.MaxCodeLength).Position(21);
             a.Index("idx_ai_knowledge_status", "status");
             a.Index("idx_ai_knowledge_name", "name");
+            a.Index("uk_ai_knowledge_code", "code", true);
         });
 
         mappings.Map<AiKnowledgeDocument>("ai_knowledge_document", ["DomainEvents"], a =>
@@ -86,9 +90,13 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(31);
             // OCR 模式（Standard/Thorough）：随文档持久化，索引期据此解析页数/DPI/时长预算。
             a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
+            // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。
+            a.Property(p => p.Code).Name("code").IsNullable(false)
+                .StringLength(AiKnowledgeDocument.MaxCodeLength).Position(33);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
+            a.Index("uk_ai_knowledge_document_code", "code", true);
         });
 
         mappings.Map<AiKnowledgeChunk>("ai_knowledge_chunk", ["DomainEvents"], a =>

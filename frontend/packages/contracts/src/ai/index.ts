@@ -22,6 +22,8 @@ export interface AiChatCitation {
   knowledgeId: AiChatId;
   knowledgeName: string;
   documentId: AiChatId;
+  /** 知识库文档业务编码（KBDOC）；旧数据可能缺失 */
+  documentCode?: null | string;
   fileName: string;
   chunkId: AiChatId;
   chunkNo: number;

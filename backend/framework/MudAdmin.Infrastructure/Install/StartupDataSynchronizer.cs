@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
@@ -112,6 +113,23 @@ public sealed partial class StartupDataSynchronizer(
             Log.LogWarning9(logger, ex);
         }
 
+        // 系统内置业务编码规则先于模块种子补齐：知识库/文档新增命令会直接取号，规则缺失会拒绝写入。
+        try
+        {
+            var repaired = await SystemBillRuleSynchronizer.SyncAsync(fsql,
+                scope.ServiceProvider.GetRequiredService<IIdGenerator>(),
+                scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, ct);
+            if (repaired > 0)
+            {
+                Log.LogInformation11(logger, repaired);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            success = false;
+            Log.LogWarning11(logger, ex);
+        }
+
         try
         {
             var changedClientIds = await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, ct);
@@ -217,5 +235,11 @@ public sealed partial class StartupDataSynchronizer(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "启动期数据同步执行失败")]
         public static partial void LogWarning10(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "系统内置编号规则补齐完成，共修复 {Count} 项")]
+        public static partial void LogInformation11(ILogger logger, int count);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "系统内置编号规则补齐失败，知识库/文档新增可能因规则缺失而拒绝")]
+        public static partial void LogWarning11(ILogger logger, Exception exception);
     }
 }
