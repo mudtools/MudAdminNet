@@ -10,7 +10,19 @@ withDefaults(defineProps<Props>(), {
   alt: '孔雀开屏动画',
 });
 
-const featherAngles = Array.from({ length: 19 }, (_, index) => (index - 9) * 8);
+const FEATHER_COUNT = 19;
+const FEATHER_STEP = 8;
+const FEATHER_PIVOT = '180 212';
+
+const feathers = Array.from({ length: FEATHER_COUNT }, (_, index) => {
+  const offset = index - (FEATHER_COUNT - 1) / 2;
+  const angle = offset * FEATHER_STEP;
+  return {
+    angle,
+    stagger: Math.abs(offset),
+    transform: `rotate(${angle} ${FEATHER_PIVOT})`,
+  };
+});
 
 const sparkles = [
   {
@@ -38,6 +50,7 @@ const sparkles = [
 
 <template>
   <div class="peacock-display" role="img" :aria-label="alt">
+    <span class="peacock-display__halo" aria-hidden="true"></span>
     <svg
       aria-hidden="true"
       class="peacock-display__svg"
@@ -54,18 +67,6 @@ const sparkles = [
           <stop offset="0%" stop-color="var(--peacock-body-start)" />
           <stop offset="100%" stop-color="var(--peacock-body-end)" />
         </linearGradient>
-        <radialGradient id="biz-peacock-halo">
-          <stop
-            offset="0%"
-            stop-color="var(--peacock-halo)"
-            stop-opacity=".3"
-          />
-          <stop
-            offset="100%"
-            stop-color="var(--peacock-halo)"
-            stop-opacity="0"
-          />
-        </radialGradient>
         <g id="biz-peacock-feather-shape">
           <path
             d="M180 212C177 190 176 166 178 142C179 124 178 108 180 92C181 76 188 58 180 22C172 58 179 76 180 92C182 108 181 124 182 142C184 166 183 190 180 212Z"
@@ -94,15 +95,6 @@ const sparkles = [
         </g>
       </defs>
 
-      <ellipse
-        class="peacock-display__halo"
-        cx="180"
-        cy="147"
-        rx="164"
-        ry="132"
-        fill="url(#biz-peacock-halo)"
-      />
-
       <g class="peacock-display__sparkles">
         <g
           v-for="sparkle in sparkles"
@@ -119,9 +111,13 @@ const sparkles = [
 
       <g class="peacock-display__fan">
         <g
-          v-for="angle in featherAngles"
-          :key="angle"
-          :transform="`rotate(${angle} 180 212)`"
+          v-for="feather in feathers"
+          :key="feather.angle"
+          :style="{
+            '--peacock-angle': `${feather.angle}deg`,
+            '--peacock-stagger': feather.stagger,
+          }"
+          :transform="feather.transform"
         >
           <g class="peacock-display__feather">
             <use href="#biz-peacock-feather-shape" />
@@ -259,6 +255,7 @@ const sparkles = [
   --peacock-shadow: #0f172a;
   --peacock-wing: #0d9488;
 
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -266,38 +263,32 @@ const sparkles = [
   aspect-ratio: 9 / 7;
 }
 
+/* 光晕独立成层：只走 transform / opacity 合成，不触发大面积 SVG 重绘 */
+.peacock-display__halo {
+  position: absolute;
+  inset: 5.4% 4.4%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--peacock-halo), transparent);
+  border-radius: 50%;
+  opacity: 0.3;
+  animation: peacock-halo 7s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
 .peacock-display__svg {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
-.peacock-display__halo {
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: peacock-halo 7s ease-in-out infinite;
-}
-
-.peacock-display__fan {
-  transform-origin: 180px 212px;
-  transform-box: view-box;
-  animation: peacock-fan 7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
-  animation-delay: -1.6s;
-}
-
+/* 每根羽毛各自收拢 / 展开，--peacock-stagger 让外侧羽毛滞后形成由内向外的涟漪 */
 .peacock-display__feather {
   transform-origin: 180px 212px;
   transform-box: view-box;
-  animation: peacock-feather-sway 4.8s ease-in-out infinite;
-}
-
-.peacock-display__fan > g:nth-child(3n + 1) .peacock-display__feather {
-  animation-delay: -0.18s;
-}
-
-.peacock-display__fan > g:nth-child(3n + 2) .peacock-display__feather {
-  animation-delay: -0.36s;
+  animation: peacock-feather 8s infinite backwards;
+  animation-delay: calc(var(--peacock-stagger, 0) * 0.035s);
 }
 
 .peacock-display__tail {
@@ -384,42 +375,44 @@ const sparkles = [
 @keyframes peacock-halo {
   0%,
   100% {
-    opacity: 0.7;
+    opacity: 0.2;
     transform: scale(0.96);
   }
 
   50% {
-    opacity: 1;
+    opacity: 0.34;
     transform: scale(1.04);
   }
 }
 
-@keyframes peacock-fan {
+@keyframes peacock-feather {
   0%,
+  5%,
+  95%,
   100% {
-    opacity: 0.45;
-    transform: scale(0.1, 0.96);
+    transform: rotate(calc(var(--peacock-angle, 0deg) * -0.95)) scale(0.5);
+    animation-timing-function: cubic-bezier(0.3, 1.25, 0.45, 1);
   }
 
-  20%,
-  76% {
-    opacity: 1;
-    transform: scale(1);
+  15% {
+    transform: rotate(0deg) scale(1);
   }
 
-  48% {
-    transform: scale(1.015, 1.01);
-  }
-}
-
-@keyframes peacock-feather-sway {
-  0%,
-  100% {
-    transform: rotate(-0.7deg);
+  34% {
+    transform: rotate(calc(var(--peacock-angle, 0deg) * 0.04)) scale(1.02);
   }
 
-  50% {
-    transform: rotate(0.8deg);
+  52% {
+    transform: rotate(0deg) scale(1);
+  }
+
+  70% {
+    transform: rotate(calc(var(--peacock-angle, 0deg) * 0.04)) scale(1.02);
+  }
+
+  84% {
+    transform: rotate(0deg) scale(1);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3);
   }
 }
 
