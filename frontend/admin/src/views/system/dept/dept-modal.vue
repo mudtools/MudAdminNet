@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Dept } from '@/api/system/dept/model';
 import type { AntdFormRules } from '@/types/form';
-import type { FormInstance, SelectProps } from 'antdv-next';
+import type { FormInstance } from 'antdv-next';
 
 import { computed, nextTick, ref } from 'vue';
 
@@ -12,18 +12,21 @@ import {
   deptNodeList,
   deptUpdate,
 } from '@/api/system/dept';
-import { listUserByDeptId } from '@/api/system/user';
 import { DeptTreeSelect, useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
-  FormSelect as Select,
 } from '@/components/global/form';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
 import { $t } from '@/locales';
-import { cloneDeep, getPopupContainer } from '@/utils';
+import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import { SelectorField } from '@mud/ui/business/selector';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -41,7 +44,6 @@ const title = computed(() => {
 type FormData = Partial<Dept> & {
   deptCategory?: string;
 };
-type SelectOptions = NonNullable<SelectProps['options']>;
 
 function getDefaultValues(): FormData {
   return {
@@ -64,9 +66,8 @@ const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
 const parentDeptQuery = ref<{ deptId?: number | string; exclude: boolean }>({
   exclude: false,
 });
-const leaderOptions = ref<SelectOptions>([]);
-const leaderDisabled = ref(true);
-const leaderPlaceholderKey = ref('pages.system.dept.leaderPlaceholderUpdate');
+/** 负责人走通用选人器：部门成员与非成员都能选，新建部门时也能先指定负责人 */
+const userSource = createUserSelectorSource();
 
 const formRules = ref<AntdFormRules<FormData>>({
   deptName: [{ required: true, message: $t('ui.formRules.required') }],
@@ -96,29 +97,6 @@ async function initDeptSelect(deptId?: number | string) {
   // 候选树由 DeptTreeSelect 加载：已挂载则按新条件重新拉取，未挂载则挂载时自动加载
   await nextTick();
   await deptTreeSelectRef.value?.reload();
-}
-
-/**
- * 部门管理员下拉框 更新时才会enable
- * @param deptId
- */
-async function initDeptUsers(deptId: number | string) {
-  const ret = await listUserByDeptId(deptId);
-  leaderOptions.value = ret.map((user) => ({
-    label: `${user.userName} | ${user.nickName}`,
-    value: user.userId,
-  }));
-  leaderDisabled.value = ret.length === 0;
-  leaderPlaceholderKey.value =
-    ret.length === 0
-      ? 'pages.system.dept.leaderPlaceholderEmpty'
-      : 'pages.system.dept.leaderPlaceholderSelect';
-}
-
-async function setLeaderOptions() {
-  leaderDisabled.value = true;
-  leaderOptions.value = [];
-  leaderPlaceholderKey.value = 'pages.system.dept.leaderPlaceholderUpdate';
 }
 
 function customFormValueGetter() {
@@ -159,7 +137,6 @@ const [BasicModal, modalApi] = useVbenModal({
       }
     }
 
-    await (update && id ? initDeptUsers(id) : setLeaderOptions());
     /** 部门选择 下拉框 */
     await initDeptSelect(id);
     await markInitialized();
@@ -187,9 +164,6 @@ async function handleConfirm() {
 async function handleClosed() {
   formData.value = getDefaultValues();
   formInstance.value?.resetFields();
-  leaderOptions.value = [];
-  leaderDisabled.value = true;
-  leaderPlaceholderKey.value = 'pages.system.dept.leaderPlaceholderUpdate';
   resetInitialized();
 }
 </script>
@@ -238,14 +212,16 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem :label="$t('pages.system.dept.leader')" name="leader">
-        <Select
-          class="w-full"
-          :allow-clear="false"
-          :disabled="leaderDisabled"
-          :get-popup-container="getPopupContainer"
-          :options="leaderOptions"
-          :placeholder="$t(leaderPlaceholderKey)"
-          v-model:value="formData.leader"
+        <SelectorField
+          :columns="userSelectorColumns($t)"
+          :model-value="formData.leader"
+          :placeholder="$t('pages.system.dept.leaderPlaceholderSelect')"
+          :source="userSource"
+          :title="$t('pages.system.dept.leader')"
+          @update:model-value="
+            (value) =>
+              (formData.leader = Array.isArray(value) ? value[0] : value)
+          "
         />
       </FormItem>
       <FormItem

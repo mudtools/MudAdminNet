@@ -20,7 +20,9 @@ import type {
   WorkflowExecutionForm,
   WorkflowFormLoadSource,
   WorkflowFormUploadResult,
+  WorkflowHandlerGroup,
   WorkflowHandlerInfo,
+  WorkflowHandlerPage,
   WorkflowHandlerQuery,
   WorkflowOnlineStartRequest,
   WorkflowOnlineStartResult,
@@ -45,13 +47,21 @@ interface WorkflowDirectoryUserRow {
 }
 
 interface WorkflowHandlerRow {
+  groupName?: null | string;
   handlerCode?: string;
   handlerName?: null | string;
   storageId?: string;
 }
 
-interface WorkflowHandlerPage {
-  handlerAuths?: { rows?: WorkflowHandlerRow[] };
+interface WorkflowHandlerTreeNode {
+  children?: WorkflowHandlerTreeNode[];
+  id?: null | number | string;
+  name?: null | string;
+}
+
+interface WorkflowHandlerResultRaw {
+  handlerAuths?: { rows?: WorkflowHandlerRow[]; total?: number };
+  treeSelections?: WorkflowHandlerTreeNode[];
 }
 
 interface WorkflowStartResponse {
@@ -155,7 +165,7 @@ export interface WorkflowFormRuntimeApi {
   listDictOptions(dictType: string): Promise<WorkflowDictOption[]>;
   listOptionSources(): Promise<WorkflowRemoteOptionSource[]>;
   listOptions(sourceKey: string): Promise<WorkflowRemoteOptionItem[]>;
-  searchHandlers(query: WorkflowHandlerQuery): Promise<WorkflowHandlerInfo[]>;
+  searchHandlers(query: WorkflowHandlerQuery): Promise<WorkflowHandlerPage>;
   resolveHandlers(storageIds: string[]): Promise<WorkflowHandlerInfo[]>;
   upload(file: File): Promise<WorkflowFormUploadResult>;
 }
@@ -226,6 +236,20 @@ export interface WorkflowApiResolverOptions {
 
 function toId(id: number | string): string {
   return String(id);
+}
+
+/** 后端 TreeVo（id/name/children）转契约分组节点。 */
+function toHandlerGroups(
+  nodes?: WorkflowHandlerTreeNode[],
+): WorkflowHandlerGroup[] {
+  return (nodes ?? []).map((node) => ({
+    children:
+      node.children && node.children.length > 0
+        ? toHandlerGroups(node.children)
+        : undefined,
+    key: String(node.id ?? ''),
+    label: node.name ?? String(node.id ?? ''),
+  }));
 }
 
 function createWriteConfig(
@@ -389,20 +413,25 @@ export function createWorkflowApiResolver(
       );
     },
 
-    async searchHandlers(query) {
-      const result = await client.get<WorkflowHandlerPage>(
+    async searchHandlers(query): Promise<WorkflowHandlerPage> {
+      const result = await client.get<WorkflowHandlerResultRaw>(
         '/workflow/designer/handler-result',
         { params: query },
       );
-      return (result.handlerAuths?.rows ?? [])
-        .filter((row): row is WorkflowHandlerRow & { storageId: string } =>
-          Boolean(row.storageId),
-        )
-        .map((row) => ({
-          storageId: toId(row.storageId),
-          handlerCode: row.handlerCode,
-          handlerName: row.handlerName,
-        }));
+      return {
+        groups: toHandlerGroups(result.treeSelections),
+        rows: (result.handlerAuths?.rows ?? [])
+          .filter((row): row is WorkflowHandlerRow & { storageId: string } =>
+            Boolean(row.storageId),
+          )
+          .map((row) => ({
+            storageId: toId(row.storageId),
+            groupName: row.groupName ?? undefined,
+            handlerCode: row.handlerCode,
+            handlerName: row.handlerName,
+          })),
+        total: result.handlerAuths?.total ?? 0,
+      };
     },
 
     async resolveHandlers(storageIds) {

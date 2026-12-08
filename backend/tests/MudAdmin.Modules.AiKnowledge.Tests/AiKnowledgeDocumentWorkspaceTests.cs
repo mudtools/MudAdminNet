@@ -72,6 +72,20 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task 知识库列表Ids过滤应只返回指定库()
+    {
+        await SeedKnowledgeAsync();
+        var other = AiKnowledgeRow.Create("其他知识库", null, "embedding", OwnerId, $"T{Guid.NewGuid():N}");
+        other.Id = KnowledgeId + 1;
+        await _fsql.Insert(other).ExecuteAffrowsAsync();
+
+        var page = await HandleListPageAsync([other.Id]);
+
+        Assert.Equal(1, page.Total);
+        Assert.Equal(other.Id, Assert.Single(page.Rows).Id);
+    }
+
+    [Fact]
     public async Task 文档分页页大小应受上限约束()
     {
         await SeedKnowledgeAsync();
@@ -350,6 +364,12 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     /// <summary>调用列表页 Handler 取同一数据集的三计数，用于核对摘要口径。</summary>
     private async Task<AiKnowledgeVo> HandleListAsync()
     {
+        var page = await HandleListPageAsync();
+        return page.Rows.Single(row => row.Id == KnowledgeId);
+    }
+
+    private async Task<PageResult<AiKnowledgeVo>> HandleListPageAsync(IReadOnlyList<long>? ids = null)
+    {
         var modelCatalog = Substitute.For<IAiModelCatalog>();
         modelCatalog.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiModelCatalogItem>>(
@@ -371,9 +391,10 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(_fsql.Select<AiKnowledgeRow>()));
         var handler = new GetAiKnowledgePageQueryHandler(_fsql, modelCatalog, knowledgeStore, guard, directory);
-        var page = await handler.Handle(new GetAiKnowledgePageQuery(new PageQuery(), null, null, null),
+        var page = await handler.Handle(
+            new GetAiKnowledgePageQuery(new PageQuery(), null, null, null, ids),
             CancellationToken.None);
-        return page.Rows.Single(row => row.Id == KnowledgeId);
+        return page;
     }
 
     private static IAiKnowledgeAccessGuard AllowGuard()

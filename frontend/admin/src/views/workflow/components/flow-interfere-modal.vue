@@ -1,6 +1,7 @@
 <script setup lang="tsx">
 import type { User } from '@/api/system/user/model';
 import type { FlowTaskInfo } from '@/api/workflow/task/model';
+import type { SelectorItem } from '@mud/selectors';
 import type { DescriptionsProps } from 'antdv-next';
 
 import { computed, ref } from 'vue';
@@ -11,8 +12,12 @@ import {
   terminationTask,
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
-import userSelectModal from '@/components/user-select/user-select-modal.vue';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
 import { formatDateTime } from '@mud/foundation';
+import { SelectorDialog } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 
@@ -25,6 +30,33 @@ const { t } = useI18n() as unknown as {
 };
 
 const taskInfo = ref<FlowTaskInfo>();
+
+/** 一次选人请求：转办/加签/减签共用同一个弹窗 */
+interface UserPickRequest {
+  apply: (users: User[]) => void;
+  mode: 'multiple' | 'single';
+  title: string;
+}
+
+const userSource = createUserSelectorSource();
+const userPick = ref<null | UserPickRequest>(null);
+const userPickOpen = ref(false);
+/** 模式在打开时确定，用 key 重建弹窗避免复用上一次的会话状态 */
+const userPickKey = ref(0);
+
+function openUserPick(request: UserPickRequest) {
+  userPick.value = request;
+  userPickKey.value += 1;
+  userPickOpen.value = true;
+}
+
+function handleUserPicked(items: SelectorItem[]) {
+  const users = items
+    .map((item) => item.raw as undefined | User)
+    .filter((user): user is User => Boolean(user));
+  userPick.value?.apply(users);
+  userPickOpen.value = false;
+}
 
 /**
  * 是否显示 加签/减签操作
@@ -55,9 +87,6 @@ const [BasicModal, modalApi] = useVbenModal({
 /**
  * 转办
  */
-const [TransferModal, transferModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleTransfer(userList: User[]) {
   if (userList.length === 0 || !taskInfo.value) return;
   const current = userList[0];
@@ -110,9 +139,6 @@ function handleTermination() {
   });
 }
 
-const [AddSignatureModal, addSignatureModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleAddSignature(userList: User[]) {
   if (userList.length === 0 || !taskInfo.value) return;
   const userIds = userList.map((user) => user.userId);
@@ -130,9 +156,6 @@ function handleAddSignature(userList: User[]) {
   });
 }
 
-const [ReductionSignatureModal, reductionSignatureModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleReductionSignature(userList: User[]) {
   if (userList.length === 0 || !taskInfo.value) return;
   const userIds = userList.map((user) => user.userId);
@@ -193,23 +216,50 @@ const items = computed<DescriptionsProps['items']>(() => {
       bordered
       size="small"
     />
-    <TransferModal mode="single" @finish="handleTransfer" />
-    <AddSignatureModal mode="multiple" @finish="handleAddSignature" />
-    <ReductionSignatureModal
-      mode="multiple"
-      @finish="handleReductionSignature"
+    <SelectorDialog
+      :key="userPickKey"
+      v-model:open="userPickOpen"
+      :columns="userSelectorColumns(t)"
+      :mode="userPick?.mode ?? 'single'"
+      :source="userSource"
+      :title="userPick?.title ?? ''"
+      @finish="handleUserPicked"
     />
     <JumpModal @complete="emit('complete')" />
     <template #footer>
       <template v-if="showMultiActions">
-        <a-button @click="() => addSignatureModalApi.open()">
+        <a-button
+          @click="
+            openUserPick({
+              apply: handleAddSignature,
+              mode: 'multiple',
+              title: $t('pages.workflow.components.common.addSign'),
+            })
+          "
+        >
           {{ $t('pages.workflow.components.common.addSign') }}
         </a-button>
-        <a-button @click="() => reductionSignatureModalApi.open()">
+        <a-button
+          @click="
+            openUserPick({
+              apply: handleReductionSignature,
+              mode: 'multiple',
+              title: $t('pages.workflow.components.common.reduceSign'),
+            })
+          "
+        >
           {{ $t('pages.workflow.components.common.reduceSign') }}
         </a-button>
       </template>
-      <a-button @click="() => transferModalApi.open()">
+      <a-button
+        @click="
+          openUserPick({
+            apply: handleTransfer,
+            mode: 'single',
+            title: $t('pages.workflow.components.common.transfer'),
+          })
+        "
+      >
         {{ $t('pages.workflow.components.common.transfer') }}
       </a-button>
       <a-button @click="handleJump">

@@ -6,7 +6,7 @@ import type {
   ResourceGrantInheritedGroup,
   ResourceGrantItemPayload,
 } from '@/api/security/resource-grant';
-import type { DeptTree, User } from '@/api/system/user/model';
+import type { DeptTree } from '@/api/system/user/model';
 
 import { computed, ref, watch } from 'vue';
 
@@ -16,7 +16,14 @@ import {
   toggleActionValue,
 } from '@/api/security/resource-grant';
 import { roleOptionSelect } from '@/api/system/role';
-import { getDeptTree, userList } from '@/api/system/user';
+import { getDeptTree } from '@/api/system/user';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
+import { hydrateSelectorItems, readCachedItem } from '@mud/selectors';
+import { SelectorField } from '@mud/ui/business/selector';
+import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -58,11 +65,18 @@ const props = withDefaults(
   },
 );
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
 const rows = ref<GrantRow[]>([]);
-const userOptions = ref<Option[]>([]);
 const roleOptions = ref<Option[]>([]);
 const deptOptions = ref<Option[]>([]);
 const inherited = ref<ResourceGrantInheritedGroup[]>([]);
+/** 用户主体走通用选择器：名称、搜索、部门树都由数据源提供 */
+const userSource = createUserSelectorSource();
+/** 批量追加用户的临时选择，追加完立即清空 */
+const batchUserIds = ref<string[]>([]);
 let rowSequence = 0;
 let lookupToken = 0;
 
@@ -87,6 +101,10 @@ const subjectOptions = computed(() => {
   ];
   return all.filter((item) => allowedSubjects.value.includes(item.value));
 });
+
+const canGrantUser = computed(() =>
+  allowedSubjects.value.includes(GrantSubject.User),
+);
 
 watch(
   () => props.config,
@@ -119,43 +137,22 @@ function flattenDepts(items: DeptTree[], parents: string[] = []): Option[] {
   return result;
 }
 
-function mergeUsers(users: User[]) {
-  const map = new Map(
-    userOptions.value.map((item) => [String(item.value), item]),
-  );
-  for (const user of users) {
-    map.set(String(user.userId), {
-      label: user.nickName
-        ? `${user.nickName}(${user.userName})`
-        : user.userName,
-      value: String(user.userId),
-    });
-  }
-  userOptions.value = [...map.values()];
-}
-
 async function loadLookups() {
   const token = ++lookupToken;
-  const wantedUserIds = [
-    ...rows.value
-      .filter((row) => row.subjectType === GrantSubject.User)
-      .map((row) => row.subjectId),
-    ...inherited.value
-      .flatMap((group) => group.items)
-      .filter((item) => item.subjectType === GrantSubject.User)
-      .map((item) => item.subjectId),
-  ].filter(Boolean);
+  // 继承授权里只有 ID，先用水合接口把用户名称写进选择器会话缓存
+  const inheritedUserIds = [
+    ...new Set(
+      inherited.value
+        .flatMap((group) => group.items)
+        .filter((item) => item.subjectType === GrantSubject.User)
+        .map((item) => item.subjectId)
+        .filter(Boolean),
+    ),
+  ];
   try {
-    const [roles, depts, users] = await Promise.all([
+    const [roles, depts] = await Promise.all([
       roleOptionSelect().catch(() => []),
       getDeptTree().catch(() => [] as DeptTree[]),
-      wantedUserIds.length === 0
-        ? Promise.resolve({ rows: [] as User[] })
-        : userList({
-            pageNum: 1,
-            pageSize: Math.min(Math.max(wantedUserIds.length, 20), 100),
-            userIds: [...new Set(wantedUserIds)].join(','),
-          }),
     ]);
     if (token !== lookupToken) {
       return;
@@ -165,24 +162,15 @@ async function loadLookups() {
       value: String(role.roleId),
     }));
     deptOptions.value = flattenDepts(depts);
-    mergeUsers(users.rows ?? []);
+    if (inheritedUserIds.length > 0) {
+      await hydrateSelectorItems(userSource, inheritedUserIds).catch(
+        () => undefined,
+      );
+    }
   } catch (caught) {
     if (token === lookupToken) {
       message.error(messageOf(caught, '授权主体选项加载失败'));
     }
-  }
-}
-
-async function searchUsers(keyword: string) {
-  try {
-    const result = await userList({
-      keyword: keyword.trim() || undefined,
-      pageNum: 1,
-      pageSize: 20,
-    });
-    mergeUsers(result.rows ?? []);
-  } catch (caught) {
-    message.error(messageOf(caught, '用户选项加载失败'));
   }
 }
 
@@ -197,8 +185,9 @@ function optionsFor(row: GrantRow): Option[] {
     case GrantSubject.Role: {
       return roleOptions.value;
     }
+    // 用户主体由选择器渲染，不走这里的静态选项
     default: {
-      return userOptions.value;
+      return [];
     }
   }
 }
@@ -210,6 +199,38 @@ function handleTypeChange(row: GrantRow, value: unknown) {
 
 function handleSubjectChange(row: GrantRow, value: unknown) {
   row.subjectId = String(value ?? '');
+}
+
+/** 用户主体选择器是单值，但接口在退化态下可能抛数组 */
+function handleUserChange(row: GrantRow, value: string | string[] | undefined) {
+  if (Array.isArray(value)) {
+    row.subjectId = value[0] ?? '';
+  } else {
+    row.subjectId = value ?? '';
+  }
+}
+
+/** 批量选人：已存在的主体跳过，剩余每个用户追加一行 */
+function appendUsers(value: string | string[] | undefined) {
+  const keys = Array.isArray(value) ? value : value ? [value] : [];
+  const exists = new Set(
+    rows.value
+      .filter((row) => row.subjectType === GrantSubject.User)
+      .map((row) => row.subjectId),
+  );
+  const added = keys.filter((key) => key && !exists.has(key));
+  for (const key of added) {
+    rows.value.push({
+      actions: actions.value[0]?.bit ?? '1',
+      key: `grant-${++rowSequence}`,
+      subjectId: key,
+      subjectType: GrantSubject.User,
+    });
+  }
+  batchUserIds.value = [];
+  if (added.length < keys.length) {
+    message.warning('部分用户已在授权列表中，已自动跳过');
+  }
 }
 
 function addRow() {
@@ -264,9 +285,11 @@ function subjectLabel(subjectType: number, subjectId: string) {
       ? deptOptions.value
       : subjectType === GrantSubject.Role
         ? roleOptions.value
-        : userOptions.value;
+        : [];
+  // 用户名称与选择器共享同一份会话缓存（查询/水合都会写入），未命中时回落 ID
   return (
     options.find((item) => String(item.value) === String(subjectId))?.label ??
+    readCachedItem(userSource.id, subjectId)?.label ??
     String(subjectId)
   );
 }
@@ -324,9 +347,19 @@ defineExpose({ getItems, validate });
           </div>
           <div class="min-w-52 flex-1">
             <div class="text-muted-foreground mb-1 text-xs">授权主体</div>
+            <SelectorField
+              v-if="row.subjectType === GrantSubject.User"
+              :columns="userSelectorColumns(t)"
+              :disabled="readonly"
+              :model-value="row.subjectId || undefined"
+              placeholder="搜索或选择授权主体"
+              :source="userSource"
+              title="选择授权用户"
+              @update:model-value="handleUserChange(row, $event)"
+            />
             <Select
+              v-else
               :disabled="readonly || row.subjectType === GrantSubject.Everyone"
-              :loading="row.subjectType === GrantSubject.User && loading"
               :options="optionsFor(row)"
               :value="row.subjectId || undefined"
               allow-clear
@@ -334,10 +367,6 @@ defineExpose({ getItems, validate });
               option-filter-prop="label"
               placeholder="搜索或选择授权主体"
               show-search
-              @search="
-                row.subjectType === GrantSubject.User &&
-                searchUsers(String($event))
-              "
               @update:value="handleSubjectChange(row, $event)"
             />
           </div>
@@ -370,6 +399,17 @@ defineExpose({ getItems, validate });
           </Checkbox>
         </div>
       </div>
+    </div>
+    <div v-if="!readonly && descriptor && canGrantUser" class="mt-3">
+      <SelectorField
+        :columns="userSelectorColumns(t)"
+        :model-value="batchUserIds"
+        mode="multiple"
+        placeholder="批量选择用户，选完即追加到授权列表"
+        :source="userSource"
+        title="批量添加用户授权"
+        @update:model-value="appendUsers"
+      />
     </div>
     <Button
       v-if="!readonly && descriptor"

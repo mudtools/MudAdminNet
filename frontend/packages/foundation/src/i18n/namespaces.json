@@ -8,6 +8,7 @@
     "menu",
     "page",
     "pages/common",
+    "pages/components",
     "preferences",
     "profile",
     "ui"
@@ -15,7 +16,6 @@
   "admin": [
     "demos",
     "pages/ai",
-    "pages/components",
     "pages/core",
     "pages/dashboard",
     "pages/document",

@@ -27,7 +27,9 @@ import type { BasicUserInfo } from '@mud/foundation';
 import type {
   StartableDefinition,
   WorkflowDictOption,
+  WorkflowHandlerGroup,
   WorkflowHandlerInfo,
+  WorkflowHandlerPage,
   WorkflowHandlerQuery,
   WorkflowOnlineStartRequest,
   WorkflowOnlineStartResult,
@@ -90,13 +92,33 @@ interface RawOssUpload {
 }
 
 interface RawHandlerRow {
+  groupName?: null | string;
   handlerCode?: null | string;
   handlerName?: null | string;
   storageId?: null | string;
 }
 
+interface RawHandlerTreeNode {
+  children?: RawHandlerTreeNode[];
+  id?: null | number | string;
+  name?: null | string;
+}
+
 interface RawHandlerPage {
-  handlerAuths?: { rows?: RawHandlerRow[] };
+  handlerAuths?: { rows?: RawHandlerRow[]; total?: number };
+  treeSelections?: RawHandlerTreeNode[];
+}
+
+/** 后端 TreeVo（id/name/children）转办理人分组节点。 */
+function toHandlerGroup(node: RawHandlerTreeNode): WorkflowHandlerGroup {
+  return {
+    children:
+      node.children && node.children.length > 0
+        ? node.children.map(toHandlerGroup)
+        : undefined,
+    key: String(node.id ?? ''),
+    label: node.name ?? String(node.id ?? ''),
+  };
 }
 
 interface RawStartResult {
@@ -353,21 +375,28 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         { errorMessageMode: 'none' },
       );
     },
-    /** 人员/部门办理人检索（与办理页共用同一端点）。 */
-    async formHandlerOptions(query: WorkflowHandlerQuery) {
+    /** 人员/部门办理人检索（与办理页共用同一端点），分页与部门树一次返回。 */
+    async formHandlerOptions(
+      query: WorkflowHandlerQuery,
+    ): Promise<WorkflowHandlerPage> {
       const result = await client.get<RawHandlerPage>(
         '/workflow/designer/handler-result',
         { errorMessageMode: 'none', params: query },
       );
-      return (result?.handlerAuths?.rows ?? [])
-        .filter((row): row is RawHandlerRow & { storageId: string } =>
-          Boolean(row.storageId),
-        )
-        .map((row): WorkflowHandlerInfo => ({
-          storageId: String(row.storageId),
-          handlerCode: row.handlerCode ?? undefined,
-          handlerName: row.handlerName ?? null,
-        }));
+      return {
+        groups: (result?.treeSelections ?? []).map(toHandlerGroup),
+        rows: (result?.handlerAuths?.rows ?? [])
+          .filter((row): row is RawHandlerRow & { storageId: string } =>
+            Boolean(row.storageId),
+          )
+          .map((row): WorkflowHandlerInfo => ({
+            storageId: String(row.storageId),
+            groupName: row.groupName ?? undefined,
+            handlerCode: row.handlerCode ?? undefined,
+            handlerName: row.handlerName ?? null,
+          })),
+        total: result?.handlerAuths?.total ?? 0,
+      };
     },
     /** 已选办理人名称回显（选项页未命中时补名称）。 */
     async formHandlerFeedback(storageIds: string[]) {

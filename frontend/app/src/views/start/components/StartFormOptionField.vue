@@ -5,22 +5,22 @@ import type {
   StartFormOptionSource,
   StartFormOptionValue,
 } from '@/services/start-form-schema';
+import type { SelectorItem } from '@mud/selectors';
 
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { Button, Icon, Loading } from '@/adapters/mobile-ui';
 import MudEmptyState from '@/components/MudEmptyState.vue';
-import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSheet from '@/components/MudSheet.vue';
+import SelectorSheet from '@/components/SelectorSheet.vue';
+import { createAppHandlerSelectorSource } from '@/services/handler-select-source';
 import {
   loadDictOptions,
   loadRemoteOptions,
-  peekHandlerLabel,
-  resolveHandlerLabels,
-  searchHandlerOptions,
 } from '@/services/start-form-options';
 import { errorMessage } from '@/utils/errors';
 import { useMobileApi } from '@/utils/inject';
+import { hydrateSelectorItems } from '@mud/selectors';
 
 const props = defineProps<{
   disabled: boolean;
@@ -36,12 +36,9 @@ const INLINE_OPTION_LIMIT = 6;
 const api = useMobileApi();
 const options = ref<StartFormOption[]>(props.node.options ?? []);
 const loading = ref(false);
-const searching = ref(false);
 const loadError = ref('');
 const sheetOpen = ref(false);
-const keyword = ref('');
 const handlerLabels = ref(new Map<string, string>());
-let searchSequence = 0;
 
 const source = computed<StartFormOptionSource>(
   () => props.node.optionSource ?? { kind: 'static' },
@@ -49,6 +46,15 @@ const source = computed<StartFormOptionSource>(
 const isHandler = computed(() => source.value.kind === 'handler');
 const handlerType = computed(() =>
   source.value.kind === 'handler' ? source.value.handlerType : '用户',
+);
+/** 办理人走通用选择器，交互与缓存均在 Sheet/内核内完成。 */
+const handlerSource = computed(() =>
+  isHandler.value
+    ? createAppHandlerSelectorSource(api, handlerType.value)
+    : null,
+);
+const handlerInitialKeys = computed(() =>
+  selectedValues.value.map((value) => String(value)),
 );
 const inline = computed(
   () =>
@@ -82,8 +88,7 @@ function labelOf(value: StartFormOptionValue) {
     (option) => String(option.value) === String(value),
   );
   if (hit) return hit.label;
-  const key = String(value);
-  return handlerLabels.value.get(key) ?? peekHandlerLabel(key) ?? key;
+  return handlerLabels.value.get(String(value)) ?? String(value);
 }
 
 const summary = computed(() =>
@@ -127,45 +132,23 @@ async function loadOptions() {
   }
 }
 
-async function search() {
-  if (!isHandler.value) return;
-  const sequence = ++searchSequence;
-  searching.value = true;
-  loadError.value = '';
-  try {
-    const rows = await searchHandlerOptions(
-      api,
-      handlerType.value,
-      keyword.value,
-    );
-    if (sequence !== searchSequence) return;
-    options.value = rows;
-  } catch (reason) {
-    if (sequence !== searchSequence) return;
-    loadError.value = errorMessage(reason);
-  } finally {
-    if (sequence === searchSequence) searching.value = false;
-  }
-}
-
 function openSheet() {
   sheetOpen.value = true;
-  if (isHandler.value && options.value.length === 0) void search();
 }
 
-// 已选办理人不在当前结果页时补名称；失败只影响回显，不阻断填写与提交。
+/** 已选办理人不在当前结果页时补名称；失败只影响回显，不阻断填写与提交。 */
 watch(
   selectedValues,
   async (values) => {
     if (!isHandler.value || values.length === 0) return;
     const missing = values
       .map((value) => String(value))
-      .filter((id) => !handlerLabels.value.has(id) && !peekHandlerLabel(id));
-    if (missing.length === 0) return;
+      .filter((id) => !handlerLabels.value.has(id));
+    if (missing.length === 0 || !handlerSource.value) return;
     try {
-      const resolved = await resolveHandlerLabels(api, missing);
+      const result = await hydrateSelectorItems(handlerSource.value, missing);
       const next = new Map(handlerLabels.value);
-      for (const [id, label] of resolved) next.set(id, label);
+      for (const item of result.items) next.set(item.key, item.label);
       handlerLabels.value = next;
     } catch {
       // 保持以标识兜底显示，用户仍可重新选择。
@@ -173,6 +156,16 @@ watch(
   },
   { immediate: true },
 );
+
+function onHandlerFinish(items: SelectorItem[], keys: string[]) {
+  const next = new Map(handlerLabels.value);
+  for (const item of items) next.set(item.key, item.label);
+  handlerLabels.value = next;
+  emit(
+    'update:modelValue',
+    props.node.multiple ? keys : (keys[0] ?? undefined),
+  );
+}
 
 onMounted(() => void loadOptions());
 </script>
@@ -215,27 +208,28 @@ onMounted(() => void loadOptions());
         <Icon name="arrow-down" size="16" />
       </button>
 
-      <MudSheet v-model="sheetOpen" :title="`选择${node.title}`">
-        <MudSearchBar
-          v-if="isHandler"
-          v-model="keyword"
-          :placeholder="`搜索${handlerType}名称`"
-          @search="search()"
-        />
+      <SelectorSheet
+        v-if="isHandler && handlerSource"
+        v-model="sheetOpen"
+        :initial-keys="handlerInitialKeys"
+        :mode="node.multiple ? 'multiple' : 'single'"
+        :source="handlerSource"
+        :title="`选择${node.title}`"
+        @finish="onHandlerFinish"
+      />
+
+      <MudSheet v-else v-model="sheetOpen" :title="`选择${node.title}`">
         <p v-if="loadError" class="start-form-options__error" role="alert">
           {{ loadError }}
           <button
             class="start-form-options__retry"
             type="button"
-            @click="isHandler ? search() : loadOptions()"
+            @click="loadOptions()"
           >
             重试
           </button>
         </p>
-        <div
-          v-else-if="loading || searching"
-          class="start-form-options__loading"
-        >
+        <div v-else-if="loading" class="start-form-options__loading">
           <Loading size="24px" />
         </div>
         <div
@@ -260,7 +254,7 @@ onMounted(() => void loadOptions());
         </div>
         <MudEmptyState
           v-else
-          :description="isHandler ? '换个关键词再试' : '服务端未返回可选项'"
+          description="服务端未返回可选项"
           icon="search"
           title="暂无可选项"
         />

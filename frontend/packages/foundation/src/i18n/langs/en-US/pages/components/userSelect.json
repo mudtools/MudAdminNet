@@ -1,14 +1,4 @@
 {
-  "allStatus": "All statuses",
-  "clearConfirm": "Clear selected users?",
-  "defaultTitle": "Select Users",
-  "keywordPlaceholder": "Account / nickname / phone / email",
-  "noMatchedUsers": "No matching users",
-  "noSelectedUsers": "No users selected",
-  "placeholder": "Select a user",
-  "remove": "Remove",
-  "selectOneRequired": "Please select a user",
-  "selectedUsers": "Selected users",
   "statusDisabled": "Disabled",
   "statusNormal": "Normal",
   "userColumn": "User"

@@ -5,6 +5,11 @@ import type { AutomationAction } from '@mud/workflow/core';
 import { computed, onMounted, ref } from 'vue';
 
 import { flowConnectorOptions } from '@/api/workflow/connector';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
+import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Input, Select, TextArea } from 'antdv-next';
 
@@ -51,6 +56,20 @@ const connectorSelectOptions = computed(() => [
 const asHttp = (action: AutomationAction) => action as HttpAction;
 const asVariable = (action: AutomationAction) => action as VariableAction;
 const asMessage = (action: AutomationAction) => action as MessageAction;
+
+/** 接收人：设计器里存的是逗号串，选择器界面用数组，提交时再拼回串以保持后端契约 */
+const userSource = createUserSelectorSource();
+const receiverIds = computed(() =>
+  String(asMessage(props.action).userIds ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
+);
+function setReceiverIds(value: string | string[] | undefined) {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  emit('patch', { userIds: list.join(',') });
+}
+
 const headerEntries = (action: AutomationAction): [string, string][] =>
   Object.entries(asHttp(action).headers ?? {});
 
@@ -268,14 +287,17 @@ function removeHeader(headerIndex: number) {
     </template>
 
     <template v-else>
-      <Input
-        :value="asMessage(action).userIds"
-        size="small"
+      <SelectorField
+        :columns="userSelectorColumns(t)"
+        :disabled="disabled"
+        :model-value="receiverIds"
+        mode="multiple"
         :placeholder="
           $t('pages.workflow.mimic.automationAction.userIdsPlaceholder')
         "
-        :disabled="disabled"
-        @update:value="(value: string) => emit('patch', { userIds: value })"
+        :source="userSource"
+        :title="$t('pages.workflow.mimic.automationAction.userIdsPlaceholder')"
+        @update:model-value="setReceiverIds"
       />
       <TextArea
         :value="asMessage(action).content"

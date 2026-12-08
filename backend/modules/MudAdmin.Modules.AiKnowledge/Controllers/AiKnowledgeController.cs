@@ -84,8 +84,9 @@ public sealed class AiKnowledgeController(
     [RequirePermission("ai:knowledge:list")]
     [OperLog("查询知识库", BusinessType.Query, Action = "查询", Target = "知识库")]
     public async Task<R<PageResult<AiKnowledgeVo>>> List([FromQuery] PageQuery page,
-        [FromQuery] string? name, [FromQuery] string? status, [FromQuery] string? keyword, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetAiKnowledgePageQuery(page, name, status, keyword), ct));
+        [FromQuery] string? name, [FromQuery] string? status, [FromQuery] string? keyword,
+        [FromQuery] IReadOnlyList<long>? ids, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgePageQuery(page, name, status, keyword, ids), ct));
 
     [HttpGet("embedding-models")]
     [RequirePermission("ai:knowledge:list")]

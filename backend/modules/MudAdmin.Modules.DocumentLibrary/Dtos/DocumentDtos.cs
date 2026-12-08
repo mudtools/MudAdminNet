@@ -283,6 +283,9 @@ public sealed class DocumentPageQuery : PageQuery
     public string? Status { get; set; }
     /// <summary>列表范围：all/mine/shared/recent/favorite；为空等同 all。</summary>
     public string? Scope { get; set; }
+
+    /// <summary>按 ID 精确过滤（选择器已选水合）；为空不限制，仍走 ACL 与数据范围。</summary>
+    public IReadOnlyList<long> Ids { get; set; } = [];
 }
 
 public sealed class DocumentSharePageQuery : PageQuery

@@ -1,4 +1,5 @@
 import type { App, InjectionKey, Plugin } from 'vue';
+import type { I18n } from 'vue-i18n';
 
 import type { WorkflowFormRuntimeApi } from '../api.js';
 
@@ -150,7 +151,17 @@ function registerLayoutComponents(formCreate: any) {
   );
 }
 
-/** antdv-next 对同一应用重复 use 会触发 Vue 告警，这里按应用幂等注册 */
+const i18nApplied = new WeakSet<App>();
+
+/** i18n 实例可由宿主安装过，但表单运行在独立应用里时必须单独注册。 */
+function applyI18n(app: App, i18n: I18n) {
+  if (i18nApplied.has(app)) {
+    return;
+  }
+  i18nApplied.add(app);
+  app.use(i18n as unknown as Plugin);
+}
+
 function applyAntdv(app: App, antdv: Plugin) {
   if (antdvApplied.has(app)) {
     return;
@@ -188,12 +199,14 @@ function prepareFormCreate(formCreate: any, antdv: Plugin) {
 /**
  * 加载 form-create 运行时，并保证 antdv 组件可被解析：
  * - formCreate.create() 会新建独立的 Vue 应用，必须在其中注册 antdv，否则 aInput 等解析失败；
+ * - 表单内的通用选择器控件依赖 vue-i18n，独立应用同样需要宿主 i18n 实例；
  * - 每个表单 API 使用独立 factory，避免并发表单共享模块级注入状态；
  * - 表单设计器画布在宿主应用内渲染，需要显式传入宿主应用。
  */
 export async function loadFormRuntime(
   hostApp?: App,
   formApi?: WorkflowFormRuntimeApi,
+  i18n?: I18n,
 ): Promise<any> {
   const { antdv, formCreate } = await loadRuntimeModules();
   prepareFormCreate(formCreate, antdv);
@@ -206,6 +219,9 @@ export async function loadFormRuntime(
         const isolated = formCreate.factory(true);
         (isolated.useApp as unknown as UseApp)((_, app) => {
           applyAntdv(app, antdv);
+          if (i18n) {
+            applyI18n(app, i18n);
+          }
           app.provide(workflowFormRuntimeKey, formApi);
         });
         return isolated;
@@ -217,6 +233,9 @@ export async function loadFormRuntime(
 
   if (hostApp) {
     applyAntdv(hostApp, antdv);
+    if (i18n) {
+      applyI18n(hostApp, i18n);
+    }
     if (formApi) {
       hostApp.provide(workflowFormRuntimeKey, formApi);
     }

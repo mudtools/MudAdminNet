@@ -5,12 +5,15 @@ import { Input } from 'antdv-next';
 withDefaults(
   defineProps<{
     clearable?: boolean;
+    /** 已选数量；多选时用于在输入框尾部提示总数 */
+    count?: number;
     disabled?: boolean;
     placeholder?: string;
     value?: string;
   }>(),
   {
     clearable: true,
+    count: 0,
     disabled: false,
     placeholder: '',
     value: '',
@@ -39,9 +42,11 @@ function handleOpen() {
   >
     <template #suffix>
       <span class="flex items-center gap-1">
+        <span v-if="count > 1" class="text-muted-foreground text-xs">
+          {{ count }}
+        </span>
         <CloseCircleFilled
           v-if="value && clearable && !disabled"
-          :title="$t('pages.common.clear')"
           class="text-muted-foreground hover:text-foreground cursor-pointer"
           @click.stop="emit('clear')"
         />

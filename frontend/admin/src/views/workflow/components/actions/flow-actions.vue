@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { User } from '@/api/core/user';
 import type { WorkflowListItem } from '@/api/workflow/task/model';
+import type { SelectorItem } from '@mud/selectors';
 import type { DropdownEmits, MenuItemType } from 'antdv-next';
 
 import type { ApprovalType, OnlineFormHandle } from '../type';
 
-import { computed, h } from 'vue';
+import { computed, h, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -23,7 +24,10 @@ import {
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import userSelectModal from '@/components/user-select/user-select-modal.vue';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
 import { getPopupContainer } from '@/utils';
 import {
   ArrowLeftOutlined,
@@ -38,6 +42,7 @@ import {
   UserOutlined,
 } from '@antdv-next/icons';
 import { cn } from '@mud/foundation';
+import { SelectorDialog } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Space } from 'antdv-next';
 
@@ -116,6 +121,42 @@ const reductionUserIds = computed(() =>
     ? (props.task.assigneeIds ?? '')
     : '',
 );
+
+/** 一次选人请求：由触发者提供提交动作与模式，弹窗本身与业务无关 */
+interface UserPickRequest {
+  allowKeys?: string[];
+  apply: (users: User[]) => void;
+  mode: 'multiple' | 'single';
+  title: string;
+}
+
+const userSource = createUserSelectorSource();
+const userPick = ref<null | UserPickRequest>(null);
+const userPickOpen = ref(false);
+/** 模式/允许范围在打开时确定，用 key 重建弹窗避免复用上一次的会话状态 */
+const userPickKey = ref(0);
+
+function openUserPick(request: UserPickRequest) {
+  userPick.value = request;
+  userPickKey.value += 1;
+  userPickOpen.value = true;
+}
+
+function handleUserPicked(items: SelectorItem[]) {
+  const users = items
+    .map((item) => item.raw as undefined | User)
+    .filter((user): user is User => Boolean(user));
+  userPick.value?.apply(users);
+  userPickOpen.value = false;
+}
+
+function handleUpdateAssigneeClick() {
+  openUserPick({
+    apply: handleUpdateAssignee,
+    mode: 'single',
+    title: t('pages.workflow.components.flowActions.updateAssignee'),
+  });
+}
 
 async function handleCancel() {
   window.modal.confirm({
@@ -293,9 +334,6 @@ function handleApproval() {
 /**
  * 委托
  */
-const [DelegationModal, delegationModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleDelegation(userList: User[]) {
   if (userList.length === 0) return;
   const current = userList[0];
@@ -317,9 +355,6 @@ function handleDelegation(userList: User[]) {
 /**
  * 转办
  */
-const [TransferModal, transferModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleTransfer(userList: User[]) {
   if (userList.length === 0) return;
   const current = userList[0];
@@ -338,9 +373,6 @@ function handleTransfer(userList: User[]) {
   });
 }
 
-const [AddSignatureModal, addSignatureModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleAddSignature(userList: User[]) {
   if (userList.length === 0) return;
   const userIds = userList.map((user) => user.userId);
@@ -355,9 +387,6 @@ function handleAddSignature(userList: User[]) {
   });
 }
 
-const [ReductionSignatureModal, reductionSignatureModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleReductionSignature(userList: User[]) {
   if (userList.length === 0) return;
   const userIds = userList.map((user) => user.userId);
@@ -385,9 +414,6 @@ function handleFlowInterfere() {
 }
 
 // 修改办理人
-const [UpdateAssigneeModal, updateAssigneeModalApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
 function handleUpdateAssignee(userList: User[]) {
   if (userList.length === 0) return;
   const current = userList[0];
@@ -469,19 +495,38 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
   const { key } = e;
   switch (key) {
     case 'addSign': {
-      addSignatureModalApi.open();
+      openUserPick({
+        apply: handleAddSignature,
+        mode: 'multiple',
+        title: t('pages.workflow.components.flowActions.selectAddSign'),
+      });
       break;
     }
     case 'subSign': {
-      reductionSignatureModalApi.open();
+      openUserPick({
+        allowKeys: reductionUserIds.value
+          ? reductionUserIds.value.split(',').filter(Boolean)
+          : [],
+        apply: handleReductionSignature,
+        mode: 'multiple',
+        title: t('pages.workflow.components.flowActions.selectReduceSign'),
+      });
       break;
     }
     case 'transfer': {
-      transferModalApi.open();
+      openUserPick({
+        apply: handleTransfer,
+        mode: 'single',
+        title: t('pages.workflow.components.flowActions.selectTransfer'),
+      });
       break;
     }
     case 'trust': {
-      delegationModalApi.open();
+      openUserPick({
+        apply: handleDelegation,
+        mode: 'single',
+        title: t('pages.workflow.components.flowActions.selectDelegate'),
+      });
       break;
     }
   }
@@ -593,35 +638,6 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         </Dropdown>
         <ApprovalModal @complete="$emit('reload')" />
         <RejectionModal @complete="$emit('reload')" />
-        <DelegationModal
-          :modal-title="
-            $t('pages.workflow.components.flowActions.selectDelegate')
-          "
-          mode="single"
-          @finish="handleDelegation"
-        />
-        <TransferModal
-          :modal-title="
-            $t('pages.workflow.components.flowActions.selectTransfer')
-          "
-          mode="single"
-          @finish="handleTransfer"
-        />
-        <AddSignatureModal
-          :modal-title="
-            $t('pages.workflow.components.flowActions.selectAddSign')
-          "
-          mode="multiple"
-          @finish="handleAddSignature"
-        />
-        <ReductionSignatureModal
-          :allow-user-ids="reductionUserIds"
-          :modal-title="
-            $t('pages.workflow.components.flowActions.selectReduceSign')
-          "
-          mode="multiple"
-          @finish="handleReductionSignature"
-        />
       </Space>
       <Space v-if="type === 'admin' && canEditTask">
         <a-button v-if="claimable" type="primary" @click="handleClaim">
@@ -633,21 +649,25 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         <a-button @click="handleCurrentUsers">
           {{ $t('pages.workflow.components.flowActions.currentAssignees') }}
         </a-button>
-        <a-button @click="() => updateAssigneeModalApi.open()">
+        <a-button @click="handleUpdateAssigneeClick">
           {{ $t('pages.workflow.components.flowActions.updateAssignee') }}
         </a-button>
         <a-button :icon="h(BellOutlined)" @click="handleUrge([task?.id])">
           {{ $t('pages.workflow.components.flowActions.urge') }}
         </a-button>
         <FlowInterfereModal @complete="$emit('reload')" />
-        <UpdateAssigneeModal
-          :modal-title="
-            $t('pages.workflow.components.flowActions.updateAssignee')
-          "
-          mode="single"
-          @finish="handleUpdateAssignee"
-        />
       </Space>
+      <!-- 委托/转办/加签/减签/改办理人共用同一个选人弹窗 -->
+      <SelectorDialog
+        :key="userPickKey"
+        v-model:open="userPickOpen"
+        :allow-keys="userPick?.allowKeys ?? []"
+        :columns="userSelectorColumns(t)"
+        :mode="userPick?.mode ?? 'single'"
+        :source="userSource"
+        :title="userPick?.title ?? ''"
+        @finish="handleUserPicked"
+      />
     </div>
   </div>
 </template>

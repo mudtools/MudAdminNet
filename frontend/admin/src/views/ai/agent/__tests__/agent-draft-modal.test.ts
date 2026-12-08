@@ -94,6 +94,21 @@ vi.mock('@/components/global/form', () => {
     FormTextArea: passthrough('FormTextArea'),
   };
 });
+// 选择器数据源会读权限上下文，测试里只关心表单把值交给字段
+vi.mock('@/components/selectors', () => ({
+  createKnowledgeSelectorSource: () => ({ id: 'test-knowledge' }),
+  knowledgeSelectorColumns: () => [],
+  knowledgeStatusOptions: () => [],
+}));
+vi.mock('@mud/ui/business/selector', () => ({
+  SelectorField: {
+    name: 'SelectorField',
+    props: ['modelValue', 'mode', 'source'],
+    setup(_: unknown, { slots }: any) {
+      return () => slots.default?.();
+    },
+  },
+}));
 vi.mock('antdv-next', () => {
   const passthrough = (name: string, props: string[] = []) => ({
     name,
@@ -252,22 +267,12 @@ describe('智能体草稿编辑', () => {
     );
   });
 
-  it('读取启用知识库并保留已有不可用引用', async () => {
-    api.aiKnowledgeList.mockResolvedValue({
-      rows: [{ id: '701', name: '产品知识' }],
-    });
+  it('知识库绑定不再预取全量列表，已保存引用原样交给选择器', async () => {
     const wrapper = mountModal();
     await state.modalOptions.onOpenChange(true);
 
-    expect(api.aiKnowledgeList).toHaveBeenCalledWith({
-      pageNum: 1,
-      pageSize: 500,
-      status: '0',
-    });
-    expect((wrapper.vm as any).knowledgeOptions).toEqual([
-      { label: '产品知识', value: '701' },
-      { label: '知识库 #700（不可用）', value: '700' },
-    ]);
+    expect(api.aiKnowledgeList).not.toHaveBeenCalled();
+    expect((wrapper.vm as any).formData.knowledgeIds).toEqual(['700']);
   });
 
   it('以已发布快照为起点时不预填提示词版本，避免无意钉住旧版本', async () => {
@@ -616,20 +621,6 @@ describe('智能体草稿编辑', () => {
     expect((wrapper.vm as any).formData.agentKey).toBe('');
     expect((wrapper.vm as any).isUpdate).toBe(false);
     expect(state.modalApi.close).toHaveBeenCalled();
-  });
-
-  it('知识库未取满全集时不把已选引用误标为不可用', async () => {
-    api.aiKnowledgeList.mockResolvedValue({
-      rows: [{ id: '701', name: '产品知识' }],
-      total: 800,
-    });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
-
-    expect((wrapper.vm as any).knowledgeOptions).toEqual([
-      { label: '产品知识', value: '701' },
-      { label: '知识库 #700', value: '700' },
-    ]);
   });
 
   it('关闭知识召回时联动清除严格无命中', async () => {

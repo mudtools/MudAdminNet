@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { h } from 'vue';
 
+import { cacheItems, clearSelectorCache } from '@mud/selectors';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentShareModal from '../document-share-modal.vue';
 
 const mocks = vi.hoisted(() => ({
-  documentList: vi.fn(),
   documentPolicy: vi.fn(),
   documentShareCreate: vi.fn(),
   modalApi: {
@@ -20,7 +21,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/api/document', () => ({
-  documentList: mocks.documentList,
   documentPolicy: mocks.documentPolicy,
   documentShareCreate: mocks.documentShareCreate,
 }));
@@ -44,12 +44,44 @@ vi.mock('@/components', () => ({
     ];
   },
 }));
+vi.mock('@/components/selectors', () => ({
+  createDocumentSelectorSource: () => ({
+    id: 'test-document:share',
+    resolve: async () => [],
+    search: async () => ({ rows: [], total: 0 }),
+  }),
+  documentSelectorColumns: () => [],
+  documentStateLabels: () => ({ noPermission: '无操作权限' }),
+  documentStatusOptions: () => [{ label: '已发布', value: 'Published' }],
+  toDocumentSelectorItem: (row: any) => ({
+    key: String(row.id),
+    label: row.name,
+    raw: row,
+  }),
+}));
+vi.mock('@mud/ui/business/selector', () => ({
+  SelectorField: {
+    name: 'SelectorField',
+    props: [
+      'columns',
+      'defaultStatus',
+      'maxSelect',
+      'mode',
+      'modelValue',
+      'placeholder',
+      'source',
+      'statusLabels',
+      'statusOptions',
+      'title',
+    ],
+    emits: ['update:modelValue'],
+    setup: () => () => h('div', { class: 'selector-field' }),
+  },
+}));
 vi.mock('@mud/foundation', () => ({
   FORM_LABEL_COL: { span: 6 },
-  formatDateTime: (value?: string) => value ?? '',
 }));
 vi.mock('antdv-next', async () => {
-  const { h } = await import('vue');
   const passthrough = (name: string) => ({
     name,
     setup(_: unknown, { slots }: any) {
@@ -65,10 +97,7 @@ vi.mock('antdv-next', async () => {
         return () =>
           h(
             'button',
-            {
-              disabled: props.disabled,
-              onClick: () => emit('click'),
-            },
+            { disabled: props.disabled, onClick: () => emit('click') },
             slots.default?.(),
           );
       },
@@ -87,20 +116,6 @@ vi.mock('antdv-next', async () => {
       emits: ['update:value'],
       setup: (props: any) => () =>
         h('input', { 'data-max': props.max, 'data-min': props.min }),
-    },
-    Table: {
-      name: 'ShareTable',
-      props: ['columns', 'dataSource', 'loading', 'pagination', 'rowSelection'],
-      setup(props: any) {
-        return () =>
-          h(
-            'div',
-            { class: 'share-table' },
-            (props.dataSource ?? []).map((row: any) =>
-              h('div', { class: 'share-row' }, row.name),
-            ),
-          );
-      },
     },
     message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
   };
@@ -126,15 +141,30 @@ const shareable = {
   version: 1,
 } as any;
 
-const viewOnly = {
-  ...shareable,
-  allowedActions: ['view'],
-  id: '2',
-  name: '仅可查看.pdf',
-} as any;
+// 真实的选择器内核：模拟“在候选列表里勾中”时写入会话缓存的行为
+const SOURCE_ID = 'test-document:share';
+function seed(rows: any[]) {
+  cacheItems(
+    SOURCE_ID,
+    rows.map((row) => ({ key: String(row.id), label: row.name, raw: row })),
+  );
+}
+
+async function open(data: Record<string, unknown> = {}) {
+  mocks.modalApi.getData.mockReturnValue(data);
+  const wrapper = mount(DocumentShareModal);
+  await mocks.modalOptions.onOpenChange(true);
+  await flushPromises();
+  return wrapper;
+}
+
+function field(wrapper: ReturnType<typeof mount>) {
+  return wrapper.findComponent({ name: 'SelectorField' });
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearSelectorCache();
   mocks.modalOptions = null;
   mocks.modalApi.getData.mockReturnValue({});
   mocks.documentPolicy.mockResolvedValue({
@@ -142,47 +172,30 @@ beforeEach(() => {
     shareDefaultExpireDays: 7,
     shareMaxExpireDays: 30,
   });
-  mocks.documentList.mockResolvedValue({
-    rows: [shareable, viewOnly],
-    total: 2,
-  });
 });
 
 describe('文档分享创建弹窗', () => {
-  it('预置模式直接进入参数步骤且不查询文档列表', async () => {
-    mocks.modalApi.getData.mockReturnValue({ documents: [shareable] });
-    const wrapper = mount(DocumentShareModal);
+  it('预置文档直接回填到选择字段，不再自建候选表格', async () => {
+    const wrapper = await open({ documents: [shareable] });
 
-    await mocks.modalOptions.onOpenChange(true);
-    await flushPromises();
-
-    expect(mocks.documentList).not.toHaveBeenCalled();
-    expect(wrapper.find('.share-table').exists()).toBe(false);
+    expect(field(wrapper).props('modelValue')).toEqual(['1']);
+    expect(field(wrapper).props('mode')).toBe('multiple');
+    // 上限取策略值，与提交前的批次校验保持一致
+    expect(field(wrapper).props('maxSelect')).toBe(50);
     expect(wrapper.find('input[data-max]').attributes('data-max')).toBe('30');
   });
 
-  it('自选模式只展示可分享文档并跨步骤创建分享', async () => {
+  it('自选文档后一次创建分享并展示链接', async () => {
     mocks.documentShareCreate.mockResolvedValue({
       id: '1',
       shareCode: 'code1',
     });
-    const wrapper = mount(DocumentShareModal);
+    const wrapper = await open();
 
-    await mocks.modalOptions.onOpenChange(true);
+    expect(field(wrapper).props('modelValue')).toEqual([]);
+    seed([shareable]);
+    field(wrapper).vm.$emit('update:modelValue', ['1']);
     await flushPromises();
-
-    expect(mocks.documentList).toHaveBeenCalledWith(
-      expect.objectContaining({ pageNum: 1, status: 'Published' }),
-    );
-    const table = wrapper.findComponent({ name: 'ShareTable' });
-    expect(table.props('dataSource')).toHaveLength(1);
-    expect(table.props('dataSource')[0].name).toBe('员工手册.pdf');
-
-    await table.props('rowSelection').onChange(['1'], [shareable]);
-    await flushPromises();
-    await mocks.modalOptions.onConfirm();
-    await flushPromises();
-    expect(wrapper.find('.share-table').exists()).toBe(false);
 
     await mocks.modalOptions.onConfirm();
     await flushPromises();
@@ -191,39 +204,28 @@ describe('文档分享创建弹窗', () => {
       expect.objectContaining({ documentId: '1' }),
     );
     expect(wrapper.text()).toContain('/s/code1');
+    expect(wrapper.find('.selector-field').exists()).toBe(false);
   });
 
-  it('未选择文档时不能进入参数步骤', async () => {
-    const wrapper = mount(DocumentShareModal);
+  it('未选择文档时给出提示且不发起创建', async () => {
+    const wrapper = await open();
 
-    await mocks.modalOptions.onOpenChange(true);
-    await flushPromises();
     await mocks.modalOptions.onConfirm();
     await flushPromises();
 
-    expect(wrapper.find('.share-table').exists()).toBe(true);
     expect(mocks.documentShareCreate).not.toHaveBeenCalled();
+    expect(wrapper.find('.selector-field').exists()).toBe(true);
   });
 
   it('部分失败时展示成功链接与失败红字', async () => {
     const second = { ...shareable, id: '3', name: '报销制度.pdf' };
-    mocks.documentList.mockResolvedValue({
-      rows: [shareable, second],
-      total: 2,
-    });
     mocks.documentShareCreate
       .mockResolvedValueOnce({ id: '1', shareCode: 'code1' })
       .mockRejectedValueOnce(new Error('仅已发布文档可以分享'));
-    const wrapper = mount(DocumentShareModal);
+    const wrapper = await open({ documents: [shareable, second] });
 
-    await mocks.modalOptions.onOpenChange(true);
-    await flushPromises();
+    expect(field(wrapper).props('modelValue')).toEqual(['1', '3']);
 
-    const table = wrapper.findComponent({ name: 'ShareTable' });
-    await table.props('rowSelection').onChange(['1', '3'], [shareable, second]);
-    await flushPromises();
-    await mocks.modalOptions.onConfirm();
-    await flushPromises();
     await mocks.modalOptions.onConfirm();
     await flushPromises();
 

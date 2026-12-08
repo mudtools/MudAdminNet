@@ -59,6 +59,10 @@
       "types": "./src/ui/business/search-form/index.d.ts",
       "default": "./src/ui/business/search-form/index.ts"
     },
+    "./business/selector": {
+      "types": "./src/ui/business/selector/index.ts",
+      "default": "./src/ui/business/selector/index.ts"
+    },
     "./default-avatar": {
       "types": "./src/default-avatar.d.ts",
       "default": "./src/default-avatar.ts"
@@ -120,6 +124,7 @@
     "@mud/core": "workspace:*",
     "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
+    "@mud/selectors": "workspace:*",
     "@mud/stores": "workspace:*",
     "@tanstack/vue-store": "catalog:",
     "@vueuse/core": "catalog:",

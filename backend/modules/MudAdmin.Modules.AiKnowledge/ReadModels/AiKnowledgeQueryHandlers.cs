@@ -39,7 +39,9 @@ public sealed class GetAiKnowledgePageQueryHandler(
             .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
                 a.Name.Contains(query.Keyword!) || a.Code.Contains(query.Keyword!)
-                || a.Description!.Contains(query.Keyword!));
+                || a.Description!.Contains(query.Keyword!))
+            // 选择器水合：按已选 ID 精确过滤，避免回显走关键词模糊查询。
+            .WhereIf(query.Ids is { Count: > 0 }, a => query.Ids.Contains(a.Id));
         var page = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
         foreach (var order in OrderByMapper.Map<AiKnowledgeEntity>(page))

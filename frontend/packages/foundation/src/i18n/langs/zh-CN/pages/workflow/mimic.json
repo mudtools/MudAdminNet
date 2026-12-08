@@ -437,7 +437,7 @@
     "bodyPlaceholder": "请求体（支持 ${'{'}变量名{'}'}）",
     "variableNamePlaceholder": "变量名，如 auditResult",
     "variableValuePlaceholder": "变量值",
-    "userIdsPlaceholder": "接收人 id，逗号分隔",
+    "userIdsPlaceholder": "选择接收人",
     "messageContentPlaceholder": "消息内容"
   },
   "branchPanel": {

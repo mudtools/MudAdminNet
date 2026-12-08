@@ -50,6 +50,7 @@
     "@mud/core": "workspace:*",
     "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
+    "@mud/selectors": "workspace:*",
     "@mud/shell": "workspace:*",
     "@mud/stores": "workspace:*",
     "@mud/styles": "workspace:*",

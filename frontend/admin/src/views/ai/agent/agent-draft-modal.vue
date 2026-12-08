@@ -7,7 +7,7 @@ import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import {
   aiAgentConfigSchema,
@@ -17,7 +17,6 @@ import {
   aiAgentUpdateDraft,
   aiAgentVersionInfo,
 } from '@/api/ai/agent';
-import { aiKnowledgeList } from '@/api/ai/knowledge';
 import { aiMcpServerList } from '@/api/ai/mcp-server';
 import { aiModelList } from '@/api/ai/model';
 import { aiPromptList } from '@/api/ai/prompt';
@@ -29,8 +28,14 @@ import {
   FormSelect,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import {
+  createKnowledgeSelectorSource,
+  knowledgeSelectorColumns,
+  knowledgeStatusOptions,
+} from '@/components/selectors';
 import { formLabelCol } from '@mud/foundation';
 import { IconPicker } from '@mud/ui/business/icon-picker';
+import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { Col, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
 
@@ -235,18 +240,19 @@ const agentVersionId = ref<ID>();
 const draftVersion = ref<number>();
 const assetVersion = ref<number>();
 
-const knowledgeAssets = ref<
-  {
-    documentCount?: number;
-    embeddingDimension?: number;
-    id: ID;
-    name: string;
-    readyDocumentCount?: number;
-  }[]
->([]);
-const knowledgeNameCache = ref<Record<string, string>>({});
-const knowledgeSearching = ref(false);
-let knowledgeSearchSeq = 0;
+/** 知识库绑定走通用选择器：名称、状态、文档数均由数据源提供 */
+const knowledgeSource = createKnowledgeSelectorSource();
+/** 选择器以字符串主键工作，落库字段仍是 ID[]，在边界上做一次归一 */
+const knowledgeKeys = computed(() =>
+  formData.value.knowledgeIds.map((id) => String(id)),
+);
+function setKnowledgeIds(value: string | string[] | undefined) {
+  formData.value.knowledgeIds = Array.isArray(value)
+    ? value
+    : value
+      ? [value]
+      : [];
+}
 const chatModelList = ref<{ label: string; value: string }[]>([]);
 /** 仅 Rerank 类型模型可作为重排模型；与对话模型下拉互不影响 */
 const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
@@ -289,121 +295,6 @@ function schemaItemLimit(
   const value = schemaProperty(...path, field)?.items?.[key];
   return typeof value === 'number' ? value : fallback;
 }
-
-/**
- * 已加载的启用知识库是否覆盖全部数据；只有确认"全集里也没有"时才敢标不可用，
- * 否则搜索结果未命中会把有效引用误标成不可用。
- */
-const knowledgeComplete = ref(false);
-
-const knowledgeOptions = computed(() => {
-  const options = knowledgeAssets.value.map((item) => {
-    const stats: string[] = [];
-    if (typeof item.readyDocumentCount === 'number') {
-      stats.push(
-        t('pages.ai.agent.readyDocs', {
-          ready: item.readyDocumentCount,
-          total: item.documentCount ?? 0,
-        }),
-      );
-    }
-    if ((item.embeddingDimension ?? 0) > 0) {
-      stats.push(
-        t('pages.ai.agent.dimension', { count: item.embeddingDimension }),
-      );
-    }
-    return {
-      label:
-        stats.length > 0 ? `${item.name}（${stats.join(' · ')}）` : item.name,
-      value: item.id,
-    };
-  });
-  const availableIds = new Set(options.map((item) => String(item.value)));
-  return [
-    ...options,
-    ...formData.value.knowledgeIds
-      .filter((id) => !availableIds.has(String(id)))
-      .map((id) => {
-        const name = knowledgeNameCache.value[String(id)];
-        let label: string;
-        if (name) {
-          // 有名字但不在启用集合里 = 已停用或已无权查看
-          label = knowledgeComplete.value
-            ? t('pages.ai.agent.knowledgeDisabled', { name })
-            : name;
-        } else {
-          label = knowledgeComplete.value
-            ? t('pages.ai.agent.knowledgeUnavailable', { id })
-            : t('pages.ai.agent.knowledgeUnknown', { id });
-        }
-        return { label, value: id };
-      }),
-  ];
-});
-
-function applyKnowledgeRows(
-  rows:
-    | undefined
-    | {
-        documentCount?: number;
-        embeddingDimension?: number;
-        id: ID;
-        name: string;
-        readyDocumentCount?: number;
-      }[],
-): void {
-  const next = rows ?? [];
-  const cache = { ...knowledgeNameCache.value };
-  for (const item of next) {
-    cache[String(item.id)] = item.name;
-  }
-  knowledgeNameCache.value = cache;
-  knowledgeAssets.value = next;
-}
-
-async function searchKnowledge(keyword: string) {
-  const seq = ++knowledgeSearchSeq;
-  knowledgeSearching.value = true;
-  try {
-    const result = await aiKnowledgeList({
-      pageNum: 1,
-      pageSize: 50,
-      name: keyword.trim() || undefined,
-      status: '0',
-    });
-    if (seq === knowledgeSearchSeq) {
-      applyKnowledgeRows(result?.rows ?? []);
-    }
-  } catch (error) {
-    // 搜索失败保留当前选项，避免下拉被清空造成"知识库丢了"的错觉
-    if (seq === knowledgeSearchSeq) {
-      console.error(error);
-      window.message.warning(t('pages.ai.agent.knowledgeSearchFailed'));
-    }
-  } finally {
-    if (seq === knowledgeSearchSeq) {
-      knowledgeSearching.value = false;
-    }
-  }
-}
-
-/** 输入即搜会按字符发请求，做 300ms 防抖 */
-let knowledgeSearchTimer: ReturnType<typeof setTimeout> | undefined;
-
-function handleKnowledgeSearch(keyword: string) {
-  if (knowledgeSearchTimer) {
-    clearTimeout(knowledgeSearchTimer);
-  }
-  knowledgeSearchTimer = setTimeout(() => {
-    void searchKnowledge(keyword);
-  }, 300);
-}
-
-onBeforeUnmount(() => {
-  if (knowledgeSearchTimer) {
-    clearTimeout(knowledgeSearchTimer);
-  }
-});
 
 /** 当前列表未返回的已保存引用保留为不可用占位，并按字符串 ID 去重。 */
 const mcpServerOptions = computed(() => {
@@ -695,13 +586,12 @@ const contextRules = computed(() => {
 });
 
 async function loadOptions() {
-  const [models, prompts, tools, mcpServersResult, knowledge, schema] =
+  const [models, prompts, tools, mcpServersResult, schema] =
     await Promise.allSettled([
       aiModelList({ pageSize: 200, status: '0' }),
       aiPromptList({ isSlot: false, pageSize: 200 }),
       getAiToolList(),
       aiMcpServerList({ pageSize: 200, status: '0' }),
-      aiKnowledgeList({ pageNum: 1, pageSize: 500, status: '0' }),
       aiAgentConfigSchema(),
     ]);
   if (schema.status === 'fulfilled') {
@@ -737,20 +627,8 @@ async function loadOptions() {
   if (mcpServersResult.status === 'fulfilled') {
     mcpServers.value = mcpServersResult.value?.rows ?? [];
   }
-  if (knowledge.status === 'fulfilled') {
-    const rows = knowledge.value?.rows ?? [];
-    // 只有取满全集时才敢断言"引用已不可用"；分页截断时保留中性文案
-    knowledgeComplete.value =
-      rows.length >= (knowledge.value?.total ?? rows.length);
-    applyKnowledgeRows(
-      rows.map((item) => ({
-        id: item.id,
-        name: item.name,
-      })),
-    );
-  }
   if (
-    [models, prompts, tools, mcpServersResult, knowledge, schema].some(
+    [models, prompts, tools, mcpServersResult, schema].some(
       (result) => result.status === 'rejected',
     )
   ) {
@@ -1412,17 +1290,17 @@ async function handleConfirm() {
               name="knowledgeIds"
               :tooltip="$t('pages.ai.agent.knowledgeExtra')"
             >
-              <FormSelect
-                v-model:value="formData.knowledgeIds"
+              <SelectorField
+                :columns="knowledgeSelectorColumns(t)"
+                default-status="0"
                 mode="multiple"
-                :max-count="schemaLimit(['knowledge'], 'ids', 'maxItems', 100)"
-                :filter-option="false"
-                :loading="knowledgeSearching"
-                :options="knowledgeOptions"
-                allow-clear
+                :max-select="schemaLimit(['knowledge'], 'ids', 'maxItems', 100)"
+                :model-value="knowledgeKeys"
                 :placeholder="$t('pages.ai.agent.knowledgePlaceholder')"
-                show-search
-                @search="handleKnowledgeSearch"
+                :source="knowledgeSource"
+                :status-options="knowledgeStatusOptions(t)"
+                :title="$t('pages.ai.agent.knowledgeIds')"
+                @update:model-value="setKnowledgeIds"
               />
             </FormItem>
             <Row :gutter="16">

@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router';
 import { workflowApiResolver } from '@/api/workflow';
 import { BIZ_NAMESPACE } from '@/config';
 import { BIZ_TASK_LIST_PATHS } from '@/constants/workflow-paths';
-import { antdLocale } from '@/locales';
+import { antdLocale, i18n } from '@/locales';
 import { useAccessStore } from '@/stores';
 import { ALL_PERMISSION_CODE } from '@mud/foundation';
 import { MudThemeProvider, PopupContext } from '@mud/ui/theme';
@@ -40,6 +40,7 @@ function hasAccess(codes: string[]) {
     <WorkflowProvider
       :api="workflowApiResolver"
       :has-access="hasAccess"
+      :i18n="i18n"
       :namespace="BIZ_NAMESPACE"
       :open-task-list="openTaskList"
     >

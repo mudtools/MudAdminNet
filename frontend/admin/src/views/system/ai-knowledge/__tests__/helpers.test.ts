@@ -1,4 +1,4 @@
-import { pickImportableDocuments } from '@/components/document-select/helpers';
+import { pickImportableDocuments } from '@/components/selectors';
 import { describe, expect, it } from 'vitest';
 
 import {

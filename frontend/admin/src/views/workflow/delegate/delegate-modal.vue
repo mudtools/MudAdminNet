@@ -3,6 +3,7 @@ import type { User } from '@/api/system/user/model';
 import type { CategoryTree } from '@/api/workflow/category/model';
 import type { FlowDelegateForm } from '@/api/workflow/delegate/model';
 import type { AntdFormRules } from '@/types/form';
+import type { SelectorItem } from '@mud/selectors';
 import type { FormInstance } from 'antdv-next';
 
 import { computed, ref } from 'vue';
@@ -21,11 +22,15 @@ import {
   FormTextArea as Textarea,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import userSelectModal from '@/components/user-select/user-select-modal.vue';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { toIsoString } from '@mud/foundation';
+import { SelectorDialog } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { DateRangePicker, Form, FormItem, RadioGroup } from 'antdv-next';
 import dayjs, { Dayjs } from 'dayjs';
@@ -137,39 +142,41 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [DelegatorPicker, delegatorPickerApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
-const [DelegatePicker, delegatePickerApi] = useVbenModal({
-  connectedComponent: userSelectModal,
-});
+const userSource = createUserSelectorSource();
+const userPick = ref<null | { apply: (user: User) => void; title: string }>(
+  null,
+);
+const userPickOpen = ref(false);
 
-function openDelegatorPicker() {
-  delegatorPickerApi.setData({ userList: [] });
-  delegatorPickerApi.open();
+function openUserPick(apply: (user: User) => void, title: string) {
+  userPick.value = { apply, title };
+  userPickOpen.value = true;
 }
 
-function openDelegatePicker() {
-  delegatePickerApi.setData({ userList: [] });
-  delegatePickerApi.open();
-}
-
-function handleDelegatorPicked(users: User[]) {
-  const picked = users[0];
-  if (!picked) {
-    return;
+function handleUserPicked(items: SelectorItem[]) {
+  const user = items[0]?.raw as undefined | User;
+  if (user) {
+    userPick.value?.apply(user);
   }
+  userPickOpen.value = false;
+}
+
+function applyDelegator(picked: User) {
   formData.value.delegatorId = picked.userId;
   formData.value.delegatorName = picked.nickName;
 }
 
-function handleDelegatePicked(users: User[]) {
-  const picked = users[0];
-  if (!picked) {
-    return;
-  }
+function applyDelegate(picked: User) {
   formData.value.delegateId = picked.userId;
   formData.value.delegateName = picked.nickName;
+}
+
+function openDelegatorPicker() {
+  openUserPick(applyDelegator, t('pages.workflow.delegate.delegator'));
+}
+
+function openDelegatePicker() {
+  openUserPick(applyDelegate, t('pages.workflow.delegate.delegate'));
 }
 
 async function loadScopeOptions() {
@@ -376,7 +383,13 @@ function handleClosed() {
         />
       </FormItem>
     </Form>
-    <DelegatorPicker mode="single" @finish="handleDelegatorPicked" />
-    <DelegatePicker mode="single" @finish="handleDelegatePicked" />
+    <SelectorDialog
+      v-model:open="userPickOpen"
+      :columns="userSelectorColumns(t)"
+      mode="single"
+      :source="userSource"
+      :title="userPick?.title ?? ''"
+      @finish="handleUserPicked"
+    />
   </BasicModal>
 </template>

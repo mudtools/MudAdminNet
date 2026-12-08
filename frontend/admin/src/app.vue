@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { workflowApiResolver } from '@/api/workflow/resolver';
-import { antdLocale } from '@/locales';
+import { antdLocale, i18n } from '@/locales';
 import { appNamespace } from '@/runtime-storage';
 import { useAccessStore } from '@/stores/modules/access';
 import { ALL_PERMISSION_CODE } from '@mud/foundation';
@@ -30,6 +30,7 @@ function hasAccess(codes: string[]) {
     <WorkflowProvider
       :api="workflowApiResolver"
       :has-access="hasAccess"
+      :i18n="i18n"
       :namespace="appNamespace"
     >
       <RouterView />

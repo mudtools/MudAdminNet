@@ -3,50 +3,47 @@ import type { SearchField, SearchFormInstance } from '@/components/table';
 
 import { useTemplateRef } from 'vue';
 
-import { useAccess } from '@/components/access';
-import DocumentPickerField from '@/components/document-select/document-picker-field.vue';
+import {
+  createDocumentSelectorSource,
+  createUserSelectorSource,
+  documentSelectorColumns,
+  documentStatusOptions,
+  userSelectorColumns,
+  userStatusOptions,
+} from '@/components/selectors';
 import { SearchForm } from '@/components/table';
-import UserPickerField from '@/components/user-select/user-picker-field.vue';
+import { SelectorField } from '@mud/ui/business/selector';
+import { useI18n } from '@mud/ui/locales';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-const { hasAccessByCodes } = useAccess();
-/** 选择器依赖文档/用户列表接口，无权限的角色降级为 ID 精确输入 */
-const canSelectDocument = hasAccessByCodes(['document:list']);
-const canSelectUser = hasAccessByCodes(['system:user:list']);
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+/**
+ * 选择器自带权限降级：无 `document:list` / `system:user:list` 的角色会退化为 ID 输入，
+ * 页面不再做权限分支（已删除文档、停用用户直接输 ID 也能查）。
+ */
+const documentSource = createDocumentSelectorSource();
+const userSource = createUserSelectorSource();
 
 const fields: SearchField[] = [
-  canSelectDocument
-    ? {
-        alwaysVisible: true,
-        label: 'pages.document.accessLog.document',
-        name: 'documentId',
-        type: 'slot',
-      }
-    : {
-        alwaysVisible: true,
-        label: 'pages.document.accessLog.documentId',
-        name: 'documentId',
-        placeholder: 'pages.document.accessLog.exactMatch',
-        type: 'input',
-      },
-  canSelectUser
-    ? {
-        alwaysVisible: true,
-        label: 'pages.document.accessLog.operator',
-        name: 'userId',
-        type: 'slot',
-      }
-    : {
-        alwaysVisible: true,
-        label: 'pages.document.accessLog.userId',
-        name: 'userId',
-        placeholder: 'pages.document.accessLog.exactMatch',
-        type: 'input',
-      },
+  {
+    alwaysVisible: true,
+    label: 'pages.document.accessLog.document',
+    name: 'documentId',
+    type: 'slot',
+  },
+  {
+    alwaysVisible: true,
+    label: 'pages.document.accessLog.operator',
+    name: 'userId',
+    type: 'slot',
+  },
   {
     label: 'pages.document.accessLog.action',
     name: 'action',
@@ -69,27 +66,6 @@ const fields: SearchField[] = [
     name: 'range',
     type: 'dateRange',
   },
-  // 已删除文档 / 停用用户无法在选择器中找到，保留精确 ID 兜底
-  ...(canSelectDocument
-    ? [
-        {
-          label: 'pages.document.accessLog.documentId',
-          name: 'documentIdExact',
-          placeholder: 'pages.document.accessLog.exactMatch',
-          type: 'input' as const,
-        },
-      ]
-    : []),
-  ...(canSelectUser
-    ? [
-        {
-          label: 'pages.document.accessLog.userId',
-          name: 'userIdExact',
-          placeholder: 'pages.document.accessLog.exactMatch',
-          type: 'input' as const,
-        },
-      ]
-    : []),
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
@@ -114,18 +90,23 @@ defineExpose({ getValues, resetFields });
     @submit="emit('submit', $event)"
   >
     <template #field-documentId="{ model }">
-      <DocumentPickerField
-        v-if="canSelectDocument"
-        v-model:value="model.documentId"
-        :modal-title="$t('pages.document.accessLog.documentPickerTitle')"
+      <SelectorField
+        v-model="model.documentId"
+        :columns="documentSelectorColumns(t)"
+        :placeholder="$t('pages.document.accessLog.exactMatch')"
+        :source="documentSource"
+        :status-options="documentStatusOptions(t)"
+        :title="$t('pages.document.accessLog.documentPickerTitle')"
       />
     </template>
     <template #field-userId="{ model }">
-      <UserPickerField
-        v-if="canSelectUser"
-        v-model:value="model.userId"
-        default-status=""
-        :modal-title="$t('pages.document.accessLog.operatorPickerTitle')"
+      <SelectorField
+        v-model="model.userId"
+        :columns="userSelectorColumns(t)"
+        :placeholder="$t('pages.document.accessLog.exactMatch')"
+        :source="userSource"
+        :status-options="userStatusOptions(t)"
+        :title="$t('pages.document.accessLog.operatorPickerTitle')"
       />
     </template>
     <template #toolbar>
