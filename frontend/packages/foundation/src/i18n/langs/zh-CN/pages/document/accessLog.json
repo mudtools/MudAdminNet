@@ -8,6 +8,7 @@
   "noPermission": "无权查看文档访问日志",
   "total": "共 {total} 条",
   "accessTime": "访问时间",
+  "listTitle": "访问日志明细",
   "document": "文档",
   "operator": "操作人",
   "ip": "IP",
