@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Role } from '@/api/system/role/model';
-import type { MenuProps, SwitchProps } from 'antdv-next';
-import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
+import type { Role } from "@/api/system/role/model"
+import type { MenuProps, SwitchProps } from "antdv-next"
+import type { VxeGridInstance, VxeGridListeners } from "vxe-table"
 
-import { computed, h, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from "vue"
 
 import {
   roleChangeStatus,
@@ -11,46 +11,46 @@ import {
   roleExportPdf,
   roleList,
   roleRemove,
-} from '@/api/system/role';
-import { useVbenModal } from '@/components';
-import { useAccess } from '@/components/access';
-import { ApiSwitch } from '@/components/global';
+} from "@/api/system/role"
+import { useVbenModal } from "@/components"
+import { useAccess } from "@/components/access"
+import { ApiSwitch } from "@/components/global"
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
-} from '@/components/vxe-table';
-import { $t } from '@/locales';
-import { useBlobExport } from '@/utils/file/export';
+} from "@/components/vxe-table"
+import { $t } from "@/locales"
+import { useBlobExport } from "@/utils/file/export"
 import {
   DeleteOutlined,
   DownloadOutlined,
   MoreOutlined,
   PlusOutlined,
-} from '@antdv-next/icons';
+} from "@antdv-next/icons"
 import {
   ADMIN_ROLE_KEY,
   EnableStatus,
   SUPERADMIN_ROLE_ID,
   SUPERADMIN_ROLE_KEY,
-} from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
-import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
-import { VxeGrid } from 'vxe-table';
+} from "@mud/foundation"
+import { useI18n } from "@mud/ui/locales"
+import { Dropdown, Popconfirm, Space, Spin } from "antdv-next"
+import { VxeGrid } from "vxe-table"
 
-import { columns } from './data';
-import { emitter } from './mitt';
-import roleAuthModal from './role-auth-modal.vue';
-import roleModal from './role-modal.vue';
-import RoleSearchForm from './role-search.vue';
+import { columns } from "./data"
+import { emitter } from "./mitt"
+import roleAuthModal from "./role-auth-modal.vue"
+import roleModal from "./role-modal.vue"
+import RoleSearchForm from "./role-search.vue"
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, number | string>) => string;
-};
+  t: (key: string, params?: Record<string, number | string>) => string
+}
 
-const searchFormRef = ref<InstanceType<typeof RoleSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof RoleSearchForm>>()
 
-const tableLoading = ref(false);
+const tableLoading = ref(false)
 
 const gridOptions = withDefaultVxeGridOptions<Role>({
   checkboxConfig: {
@@ -63,250 +63,231 @@ const gridOptions = withDefaultVxeGridOptions<Role>({
     checkMethod: ({ row }) => row.roleId !== SUPERADMIN_ROLE_ID,
   },
   columns,
-  height: 'auto',
+  height: "auto",
   keepSource: true,
   pagerConfig: {},
   proxyConfig: {
     showLoading: false,
     ajax: {
       query: async ({ page }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues);
-        tableLoading.value = true;
+        const values = await resolveQueryFormValues(searchFormRef, formValues)
+        tableLoading.value = true
         try {
           return await roleList({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
-          });
+          })
         } finally {
-          tableLoading.value = false;
+          tableLoading.value = false
         }
       },
     },
   },
   rowConfig: {
-    keyField: 'roleId',
+    keyField: "roleId",
     // 高亮当前行
     isCurrent: true,
   },
   toolbarConfig: {
     slots: {
-      buttons: 'toolbar-left',
+      buttons: "toolbar-left",
     },
   },
-  id: 'system-role-index',
-  rowClassName: 'hover:cursor-pointer',
-});
-const lastRoleId = ref('');
+  id: "system-role-index",
+  rowClassName: "hover:cursor-pointer",
+})
+const lastRoleId = ref("")
 const gridEvents: VxeGridListeners = {
   checkboxAll: syncCheckedRows,
   checkboxChange: syncCheckedRows,
   cellClick: (e) => {
-    const { row } = e;
+    const { row } = e
     if (row.roleKey === SUPERADMIN_ROLE_KEY) {
       window.message.error({
-        content: t('pages.system.role.roleNotAllowAuth'),
-      });
-      return;
+        content: t("pages.system.role.roleNotAllowAuth"),
+      })
+      return
     } else if (lastRoleId.value === row.roleId) {
-      return;
+      return
     }
-    emitter.emit('rowClick', row);
-    lastRoleId.value = row.roleId;
+    emitter.emit("rowClick", row)
+    lastRoleId.value = row.roleId
   },
-};
+}
 
-const tableRef = useTemplateRef<VxeGridInstance<Role>>('tableRef');
+const tableRef = useTemplateRef<VxeGridInstance<Role>>("tableRef")
 const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncCheckedRows,
-);
-const checkedRows = ref<Role[]>([]);
+  syncCheckedRows
+)
+const checkedRows = ref<Role[]>([])
 
 const [RoleModal, roleModalApi] = useVbenModal({
   connectedComponent: roleModal,
-});
+})
 
 function handleAdd() {
-  roleModalApi.setData({});
-  roleModalApi.open();
+  roleModalApi.setData({})
+  roleModalApi.open()
 }
 
 async function handleEdit(record: Role) {
-  roleModalApi.setData({ id: record.roleId });
-  roleModalApi.open();
+  roleModalApi.setData({ id: record.roleId })
+  roleModalApi.open()
 }
 
 async function handleDelete(row: Role) {
-  await roleRemove([row.roleId]);
+  await roleRemove([row.roleId])
   // 取消该行选中状态，避免 reserve 记录残留
-  tableRef.value?.setCheckboxRow(row, false);
-  await query();
+  tableRef.value?.setCheckboxRow(row, false)
+  await query()
 }
 
 function handleMultiDelete() {
-  const rows = getCheckedRows();
-  const ids = rows.map((row: Role) => row.roleId);
+  const rows = getCheckedRows()
+  const ids = rows.map((row: Role) => row.roleId)
   window.modal.confirm({
-    title: t('pages.common.tip'),
-    okType: 'danger',
-    content: t('pages.common.deleteSelected', { count: ids.length }),
+    title: t("pages.common.tip"),
+    okType: "danger",
+    content: t("pages.common.deleteSelected", { count: ids.length }),
     onOk: async () => {
-      await roleRemove(ids);
+      await roleRemove(ids)
       // 清除所有选中状态，避免 reserve 记录残留
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
-      await query();
+      tableRef.value?.clearCheckboxRow()
+      tableRef.value?.clearCheckboxReserve()
+      await query()
     },
-  });
+  })
 }
 
-const { hasAccessByCodes, hasAccessByRoles } = useAccess();
+const { hasAccessByCodes, hasAccessByRoles } = useAccess()
 
-const isSuperAdmin = computed(() => hasAccessByRoles([SUPERADMIN_ROLE_KEY]));
+const isSuperAdmin = computed(() => hasAccessByRoles([SUPERADMIN_ROLE_KEY]))
 
 const [RoleAuthModal, authModalApi] = useVbenModal({
   connectedComponent: roleAuthModal,
-});
+})
 
 function handleAuthEdit(record: Role) {
-  authModalApi.setData({ id: record.roleId });
-  authModalApi.open();
+  authModalApi.setData({ id: record.roleId })
+  authModalApi.open()
 }
 
-async function handleChangeStatus(checked: SwitchProps['checked'], row: Role) {
+async function handleChangeStatus(checked: SwitchProps["checked"], row: Role) {
   await roleChangeStatus({
     roleId: row.roleId,
     status: checked ? EnableStatus.Enable : EnableStatus.Disable,
-  });
+  })
 }
 
 const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(roleExport);
+  useBlobExport(roleExport)
 async function handleExport() {
   // 筛选条件与列表同形状（含 params[beginTime]），由 commonExport 走 query
-  const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  const fileName = buildExportFileName(t('pages.system.role.exportName'));
-  exportBlob({ data: formValues, fileName });
+  const formValues = (await searchFormRef.value?.getValues()) ?? {}
+  const fileName = buildExportFileName(t("pages.system.role.exportName"))
+  exportBlob({ data: formValues, fileName })
 }
 
 const {
   exportBlob: exportPdfBlob,
   exportLoading: exportPdfLoading,
   buildExportFileName: buildPdfExportFileName,
-} = useBlobExport(roleExportPdf);
+} = useBlobExport(roleExportPdf)
 async function handleExportPdf() {
-  const formValues = (await searchFormRef.value?.getValues()) ?? {};
+  const formValues = (await searchFormRef.value?.getValues()) ?? {}
   const fileName = buildPdfExportFileName(
-    t('pages.system.role.exportName'),
-    'pdf',
-  );
-  exportPdfBlob({ data: formValues, fileName });
+    t("pages.system.role.exportName"),
+    "pdf"
+  )
+  exportPdfBlob({ data: formValues, fileName })
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
-  reload(data);
+  reload(data)
 }
 
 function handleSearchReset() {
-  reload();
+  reload()
 }
 
 /** 窄分栏下的次级操作，统一收进“更多”下拉 */
-const moreMenuItems = computed<MenuProps['items']>(() => {
-  const items: MenuProps['items'] = [];
-  if (hasAccessByCodes(['system:role:export'])) {
+const moreMenuItems = computed<MenuProps["items"]>(() => {
+  const items: MenuProps["items"] = []
+  if (hasAccessByCodes(["system:role:export"])) {
     items.push({
       disabled: exportLoading.value,
       icon: h(DownloadOutlined),
-      key: 'export',
-      label: $t('pages.common.export'),
-    });
+      key: "export",
+      label: $t("pages.common.export"),
+    })
     items.push({
       disabled: exportPdfLoading.value,
       icon: h(DownloadOutlined),
-      key: 'exportPdf',
-      label: $t('pages.common.exportPdf'),
-    });
+      key: "exportPdf",
+      label: $t("pages.common.exportPdf"),
+    })
   }
-  if (hasAccessByCodes(['system:role:remove'])) {
+  if (hasAccessByCodes(["system:role:remove"])) {
     items.push({
       danger: true,
       disabled: checkedRows.value.length === 0,
       icon: h(DeleteOutlined),
-      key: 'delete',
-      label: $t('pages.common.delete'),
-    });
+      key: "delete",
+      label: $t("pages.common.delete"),
+    })
   }
-  return items;
-});
+  return items
+})
 
 /** “更多”下拉菜单动作 */
 function handleMoreAction(key: string) {
   switch (key) {
-    case 'delete': {
-      handleMultiDelete();
-      break;
+    case "delete": {
+      handleMultiDelete()
+      break
     }
-    case 'export': {
-      handleExport();
-      break;
+    case "export": {
+      handleExport()
+      break
     }
-    case 'exportPdf': {
-      handleExportPdf();
-      break;
+    case "exportPdf": {
+      handleExportPdf()
+      break
     }
   }
 }
 
 function getCheckedRows() {
-  const table = tableRef.value;
+  const table = tableRef.value
   if (!table) {
-    return [];
+    return []
   }
   return [
     ...table.getCheckboxRecords(),
     ...table.getCheckboxReserveRecords(),
-  ] as Role[];
+  ] as Role[]
 }
 
 function syncCheckedRows() {
-  checkedRows.value = getCheckedRows();
+  checkedRows.value = getCheckedRows()
 }
 </script>
 
 <template>
-  <Spin
-    :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
-    :spinning="tableLoading"
-    size="large"
-    :delay="300"
-  >
+  <Spin :styles="{ root: { height: '100%' }, container: { height: '100%' } }" :spinning="tableLoading" size="large" :delay="300">
     <div class="flex h-full flex-col gap-3">
-      <RoleSearchForm
-        ref="searchFormRef"
-        compact
-        @submit="handleSearchSubmit"
-        @reset="handleSearchReset"
-      >
+      <RoleSearchForm ref="searchFormRef" compact @submit="handleSearchSubmit" @reset="handleSearchReset">
         <template #toolbar>
-          <a-button
-            :icon="h(PlusOutlined)"
-            type="primary"
-            v-access:code="['system:role:add']"
-            @click="handleAdd"
-          >
+          <a-button :icon="h(PlusOutlined)" type="primary" v-access:code="['system:role:add']" @click="handleAdd">
             {{ $t('pages.common.add') }}
           </a-button>
-          <Dropdown
-            v-if="moreMenuItems?.length"
-            :menu="{
+          <Dropdown v-if="moreMenuItems?.length" :menu="{
               items: moreMenuItems,
               onClick: (info) => handleMoreAction(info.key),
-            }"
-            :trigger="['click']"
-          >
+            }" :trigger="['click']">
             <a-button :icon="h(MoreOutlined)">
               {{ $t('pages.common.more') }}
             </a-button>
@@ -314,12 +295,7 @@ function syncCheckedRows() {
         </template>
       </RoleSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
-        <VxeGrid
-          ref="tableRef"
-          class="pt-0 pb-2"
-          v-bind="gridOptions"
-          v-on="gridEvents"
-        >
+        <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions" v-on="gridEvents">
           <template #toolbar-left>
             <div class="text-[16px] font-medium">
               {{ $t('pages.system.role.list') }}
@@ -329,49 +305,28 @@ function syncCheckedRows() {
             </div>
           </template>
           <template #status="{ row }">
-            <ApiSwitch
-              :value="row.status === EnableStatus.Enable"
-              :api="(checked) => handleChangeStatus(checked, row)"
-              :disabled="
+            <ApiSwitch :value="row.status === EnableStatus.Enable" :api="(checked) => handleChangeStatus(checked, row)" :disabled="
                 row.roleId === SUPERADMIN_ROLE_ID ||
                 row.roleKey === ADMIN_ROLE_KEY ||
                 !hasAccessByCodes(['system:role:edit'])
-              "
-              @reload="() => query()"
-            />
+              " @reload="() => query()" />
           </template>
           <template #action="{ row }">
             <!-- 租户管理员不可修改admin角色 防止误操作 -->
             <!-- 超级管理员可通过租户切换来操作租户管理员角色 -->
-            <template
-              v-if="
+            <template v-if="
                 !row.superAdmin &&
                 (row.roleKey !== ADMIN_ROLE_KEY || isSuperAdmin)
-              "
-            >
+              ">
               <Space>
-                <action-button
-                  v-access:code="['system:role:edit']"
-                  @click.stop="handleEdit(row)"
-                >
+                <action-button v-access:code="['system:role:edit']" @click.stop="handleEdit(row)">
                   {{ $t('pages.common.edit') }}
                 </action-button>
-                <action-button
-                  v-access:code="['system:role:edit']"
-                  @click.stop="handleAuthEdit(row)"
-                >
+                <action-button v-access:code="['system:role:edit']" @click.stop="handleAuthEdit(row)">
                   {{ $t('pages.system.role.permission') }}
                 </action-button>
-                <Popconfirm
-                  placement="left"
-                  :title="$t('pages.common.deleteConfirm')"
-                  @confirm="handleDelete(row)"
-                >
-                  <action-button
-                    danger
-                    v-access:code="['system:role:remove']"
-                    @click.stop=""
-                  >
+                <Popconfirm placement="left" :title="$t('pages.common.deleteConfirm')" @confirm="handleDelete(row)">
+                  <action-button danger v-access:code="['system:role:remove']" @click.stop="">
                     {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>

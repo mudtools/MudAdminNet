@@ -462,6 +462,11 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:EnhancePerChunkTimeoutSeconds 必须在 1~120 之间"));
         }
+        if (rag.GetValue("EnhanceMaxCharsPerChunk", ragDefaults.EnhanceMaxCharsPerChunk) is < 200 or > 100_000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EnhanceMaxCharsPerChunk 必须在 200~100000 之间（单块送入增强提示词的字符上限）"));
+        }
         if (vectorOptions.BuiltInMaxChunks < 0)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,

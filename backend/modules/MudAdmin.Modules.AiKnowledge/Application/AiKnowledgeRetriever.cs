@@ -38,6 +38,9 @@ public sealed partial class AiKnowledgeRetriever(
     ILogger<AiKnowledgeRetriever> logger,
     IEmbeddingCache? embeddingCache = null) : IKnowledgeRetriever, IAiKnowledgePreviewer
 {
+    /// <summary>降级重试轮的通道名前缀：与首轮通道同名会让 trace 出现两行同名通道，无法区分是哪一轮的命中。</summary>
+    private const string RetryChannelPrefix = "degraded_retry:";
+
     public async Task<AiKnowledgePreviewVo> PreviewAsync(AiKnowledgePreviewBo request,
         CancellationToken ct = default)
     {
@@ -176,7 +179,8 @@ public sealed partial class AiKnowledgeRetriever(
             queryVectors[modelGroup.Key] = embedded[0];
         }
 
-        async Task SearchVectorsAsync(double threshold, int limit, List<IReadOnlyList<AiVectorMatch>> sink)
+        async Task SearchVectorsAsync(double threshold, int limit, List<IReadOnlyList<AiVectorMatch>> sink,
+            string channelPrefix = "")
         {
             foreach (var modelGroup in targets.GroupBy(a => a.Target.EmbeddingModelKey))
             {
@@ -209,7 +213,7 @@ public sealed partial class AiKnowledgeRetriever(
                         }
                         // 一个向量存储一条通道；多查询变体的命中数合并计入（同通道内不做区分）。
                         trace?.AddChannel(
-                            $"{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
+                            $"{channelPrefix}{RetrievalTraceCollector.VectorChannelPrefix}:{modelGroup.Key}:{first.Target.Collection}",
                             channelHits);
                     }
                     catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
@@ -226,14 +230,14 @@ public sealed partial class AiKnowledgeRetriever(
         }
 
         var keywordLimit = Math.Clamp(ragOptions.Value.HybridSearchCandidateLimit, 1, 100);
-        async Task<IReadOnlyList<AiVectorMatch>> RecallKeywordsAsync(int limit)
+        async Task<IReadOnlyList<AiVectorMatch>> RecallKeywordsAsync(int limit, string channelPrefix = "")
         {
             if (!ragOptions.Value.HybridSearchEnabled)
             {
                 return [];
             }
             return await RecallByKeywordAsync(visibleKnowledgeIds, request.Question, trace, timeout.Token,
-                allowedDocumentIds, limit);
+                allowedDocumentIds, limit, channelPrefix);
         }
 
         await SearchVectorsAsync(request.Config.Threshold, topK, rankings);
@@ -259,23 +263,30 @@ public sealed partial class AiKnowledgeRetriever(
             var retryTopK = Math.Clamp(topK * Math.Clamp(ragOptions.Value.EmptyRetryTopKFactor, 1, 5), 1, 100);
             var retryKeywordLimit = Math.Clamp(keywordLimit * Math.Clamp(ragOptions.Value.EmptyRetryTopKFactor, 1, 5),
                 1, 100);
-            rankings.Clear();
-            await SearchVectorsAsync(retryThreshold, retryTopK, rankings);
-            if (ragOptions.Value.HybridSearchEnabled)
+            // 三个参数都没放宽时重试只会重跑同一批查询，必然仍为空；直接跳过，不白跑一轮向量检索。
+            if (retryThreshold < request.Config.Threshold || retryTopK > topK || retryKeywordLimit > keywordLimit)
             {
-                var keywordRanking = await RecallKeywordsAsync(retryKeywordLimit);
-                if (keywordRanking.Count > 0)
+                await SearchVectorsAsync(retryThreshold, retryTopK, rankings, RetryChannelPrefix);
+                if (ragOptions.Value.HybridSearchEnabled)
                 {
-                    AiKnowledgeMetrics.KeywordRecallCount.Add(keywordRanking.Count);
-                    rankings.Add(keywordRanking);
+                    var keywordRanking = await RecallKeywordsAsync(retryKeywordLimit, RetryChannelPrefix);
+                    if (keywordRanking.Count > 0)
+                    {
+                        AiKnowledgeMetrics.KeywordRecallCount.Add(keywordRanking.Count);
+                        rankings.Add(keywordRanking);
+                    }
+                }
+                var recovered = rankings.Sum(a => a.Count);
+                trace?.AddStage("degraded_retry", 0, recovered,
+                    $"阈值 {request.Config.Threshold:0.##}→{retryThreshold:0.##}，TopK {topK}→{retryTopK}");
+                if (recovered > 0)
+                {
+                    AiKnowledgeMetrics.EmptyRetryRecoveredCount.Add(1);
                 }
             }
-            var recovered = rankings.Sum(a => a.Count);
-            trace?.AddStage("degraded_retry", 0, recovered,
-                $"阈值 {request.Config.Threshold:0.##}→{retryThreshold:0.##}，TopK {topK}→{retryTopK}");
-            if (recovered > 0)
+            else
             {
-                AiKnowledgeMetrics.EmptyRetryRecoveredCount.Add(1);
+                trace?.AddStage("degraded_retry", 0, 0, "阈值已为下限且候选数已达上限，重试无意义");
             }
         }
 
@@ -492,12 +503,12 @@ public sealed partial class AiKnowledgeRetriever(
     /// <summary>关键词通道：数据库全文检索（SQLite FTS5 / PostgreSQL pg_trgm）或 LIKE 粗筛 + 内存打分；失败只影响召回率，不影响向量主链路。</summary>
     private async Task<IReadOnlyList<AiVectorMatch>> RecallByKeywordAsync(IReadOnlyCollection<long> knowledgeIds,
         string question, RetrievalTraceCollector? trace, CancellationToken ct,
-        IReadOnlyCollection<long>? documentIds = null, int? limitOverride = null)
+        IReadOnlyCollection<long>? documentIds = null, int? limitOverride = null, string channelPrefix = "")
     {
         var tokens = AiKnowledgeKeywordSearch.Tokenize(question);
         if (tokens.Count == 0)
         {
-            trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "问题没有可用检索词");
+            trace?.AddChannel(channelPrefix + RetrievalTraceCollector.KeywordChannel, 0, "问题没有可用检索词");
             return [];
         }
         try
@@ -507,15 +518,16 @@ public sealed partial class AiKnowledgeRetriever(
                 documentIds, ct);
             var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit,
                 ragOptions.Value.KeywordChannelWeight);
-            trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, ranked.Count);
+            var channel = channelPrefix + RetrievalTraceCollector.KeywordChannel;
+            trace?.AddChannel(channel, ranked.Count);
             if (ranked.Count > 0)
             {
                 // 子通道让召回测试面板能看到"是正文命中还是关键词/问题命中"。
-                trace?.AddChannel(RetrievalTraceCollector.KeywordChannel + ":content",
+                trace?.AddChannel(channel + ":content",
                     ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceContent));
-                trace?.AddChannel(RetrievalTraceCollector.KeywordChannel + ":keyword",
+                trace?.AddChannel(channel + ":keyword",
                     ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceKeyword));
-                trace?.AddChannel(RetrievalTraceCollector.KeywordChannel + ":question",
+                trace?.AddChannel(channel + ":question",
                     ranked.Count(a => a.Source == AiKnowledgeKeywordSearch.SourceQuestion));
             }
             return ranked;
@@ -528,7 +540,8 @@ public sealed partial class AiKnowledgeRetriever(
         {
             AiKnowledgeMetrics.KeywordFallbackCount.Add(1);
             Log.LogKeywordRecallFailed(logger, ex);
-            trace?.AddChannel(RetrievalTraceCollector.KeywordChannel, 0, "关键词召回失败，已退化为纯向量检索");
+            trace?.AddChannel(channelPrefix + RetrievalTraceCollector.KeywordChannel, 0,
+                "关键词召回失败，已退化为纯向量检索");
             return [];
         }
     }

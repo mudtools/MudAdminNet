@@ -120,6 +120,18 @@ export interface AiKnowledgeDocument {
   lastError?: null | string;
   chunkCount: number;
   indexedAt?: null | string;
+  /** 抽取/增强注记（不可读页、乱码页、关键词/元数据抽取失败等） */
+  enhanceNote?: null | string;
+  /** 本次索引是否有 OCR 产出文本（由页清单推导） */
+  ocrApplied?: boolean;
+  /** OCR 产出文本的页码（逗号分隔，升序）；无 OCR 时为 null */
+  ocrPages?: null | string;
+  /** 未能识别文字的页码（逗号分隔，升序）；全部可读时为 null */
+  unreadablePages?: null | string;
+  /** OCR 模式：Standard 标准 / Thorough 增强识别 */
+  ocrMode?: string;
+  /** 文档级元数据（JSON 对象）；`null` 表示未抽取 */
+  metaFieldsJson?: null | string;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;

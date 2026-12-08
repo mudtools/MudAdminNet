@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   rows: [] as any[],
   picker: null as any,
   reload: vi.fn(),
+  confirms: [] as { emit: (event: string) => void; title: string }[],
 }));
 
 const api = vi.hoisted(() => ({
@@ -58,6 +59,7 @@ vi.mock('@antdv-next/icons', () => {
     PlusOutlined: icon,
     RedoOutlined: icon,
     SyncOutlined: icon,
+    ThunderboltOutlined: icon,
     UploadOutlined: icon,
   };
 });
@@ -166,12 +168,15 @@ vi.mock('antdv-next', async () => {
     },
     message: { error: vi.fn(), success: vi.fn() },
     Modal: { name: 'Modal', confirm: vi.fn(), setup: () => () => null },
-    Popconfirm: ((name) => ({
-      name,
-      setup(_: unknown, { slots }: any) {
+    Popconfirm: {
+      name: 'Popconfirm',
+      props: ['title'],
+      emits: ['confirm'],
+      setup(props: any, { emit, slots }: any) {
+        state.confirms.push({ emit, title: props.title });
         return () => h('span', slots.default?.());
       },
-    }))('Popconfirm'),
+    },
     Space: passthrough('Space'),
     Tag: {
       name: 'Tag',
@@ -267,7 +272,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.rows = [];
   state.picker = null;
+  state.confirms = [];
   state.allowed = new Set([
+    'ai:knowledge:document:reprocess',
     'ai:knowledge:document:upload',
     'ai:knowledge:read',
     'document:document:edit',
@@ -403,6 +410,48 @@ describe('知识库文档面板入口与来源', () => {
     expect(downloadButtons[2]).toBe(false);
     // 能力位缺省同样不出现（fail-closed）
     expect(downloadButtons[3]).toBe(false);
+  });
+
+  it('OCR 文档展示识别页数徽标与不可读页提示，无 OCR 不显示', async () => {
+    state.rows = [
+      documentRow({
+        id: '1',
+        ocrApplied: true,
+        ocrPages: '2,5',
+        unreadablePages: '3,7',
+      }),
+      documentRow({ id: '2' }),
+    ];
+    const wrapper = await mountPanel();
+
+    const fileCells = wrapper.findAll('[data-col="fileName"]');
+    expect(fileCells[0]?.text()).toContain('OCR ×2');
+    expect(fileCells[0]?.text()).toContain('未读出 ×2');
+    const tips = fileCells[0]
+      ?.findAll('[data-tip]')
+      .map((node) => node.attributes('data-tip'));
+    expect(tips).toContain('机器识别页：第 2、5 页');
+    expect(tips?.some((tip) => tip?.includes('第 3、7 页'))).toBe(true);
+
+    // 无 OCR 参与的文档行为与现状一致：不出现任何识别徽标
+    expect(fileCells[1]?.text()).not.toContain('OCR ×');
+    expect(fileCells[1]?.text()).not.toContain('未读出');
+  });
+
+  it('增强识别重跑按 enhancedOcr=true 提交', async () => {
+    state.rows = [documentRow()];
+    api.aiKnowledgeReprocess.mockResolvedValue(undefined);
+    const wrapper = await mountPanel();
+
+    const enhanced = state.confirms.find((confirm) =>
+      confirm.title.includes('300 DPI'),
+    );
+    expect(enhanced).toBeDefined();
+    enhanced?.emit('confirm');
+    await flushPromises();
+
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', true);
+    expect(wrapper.emitted('changed')).toHaveLength(1);
   });
 
   it('导入完成后回第 1 页并通知父级刷新摘要', async () => {

@@ -84,18 +84,21 @@ const updateText = computed(() =>
   flex-direction: column;
   gap: 12px;
 }
+
 .detail-row {
   display: flex;
   gap: 12px;
   align-items: flex-start;
 }
+
 .label {
   flex-shrink: 0;
   width: 72px;
   color: var(--ant-color-text-secondary);
 }
+
 .content {
-  word-break: break-word;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 </style>

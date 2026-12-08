@@ -29,6 +29,10 @@ internal static class AiKnowledgeMapping
         IndexedAt = entity.IndexedAt,
         EnhanceNote = entity.EnhanceNote,
         MetaFieldsJson = entity.MetaFieldsJson,
+        OcrApplied = entity.OcrApplied,
+        OcrPages = entity.OcrPages,
+        UnreadablePages = entity.UnreadablePages,
+        OcrMode = entity.OcrMode,
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

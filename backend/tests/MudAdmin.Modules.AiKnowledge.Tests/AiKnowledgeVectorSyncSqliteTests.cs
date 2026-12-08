@@ -75,7 +75,7 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         await _repository.PublishVectorOutboxAsync(firstWork.OutboxId, firstWork.Version, firstWork.OwnerId,
             firstWork.LeaseUntil, _time.Now, TimeSpan.FromMinutes(10));
 
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
         var secondLease = await _repository.ClaimAsync(DocumentId, _time.Now, 5, 3);
         Assert.NotNull(secondLease);
         await _repository.PrepareExternalAsync(secondLease, Chunks(secondLease, 501), Target(secondLease, 501),
@@ -226,8 +226,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         var work = await _repository.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
         Assert.NotNull(work);
 
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, _time.Now));
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
         var tombstone = Assert.Single(await _fsql.Select<AiKnowledgeVectorDelete>().ToListAsync());
         Assert.Equal(work.LeaseUntil, tombstone.NextAttemptAt);
         Assert.Equal(AiKnowledgeVectorOutboxStatus.Superseded,

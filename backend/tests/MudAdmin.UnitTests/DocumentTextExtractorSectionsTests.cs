@@ -11,7 +11,7 @@ namespace MudAdmin.UnitTests;
 public sealed class DocumentTextExtractorSectionsTests
 {
     private static DocumentTextExtractor CreateExtractor()
-        => new(Options.Create(new AiOptions()), new NoopDocumentPageRenderer());
+        => new(Options.Create(new AiOptions()), new NoopDocumentPageRenderer(), new NoopPdfLayoutAnalyzer(), new FakeOcrEngine());
 
     [Fact]
     public async Task Markdown应按标题切出结构化片段并保留标题行()

@@ -1,4 +1,6 @@
-using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+
+using MudAdmin.Api.Contracts.Documents;
 
 using SkiaSharp;
 
@@ -9,60 +11,125 @@ using Sdcb.SimdPaddleOCR.Models.ChineseV6Small;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 文档 OCR（SimdPaddleOCR 纯托管推理 + 内置中文模型）。
+/// 文档 OCR（SimdPaddleOCR 纯托管推理 + 内置中文模型），实现 <see cref="IDocumentOcrEngine"/>。
 /// <para>
-/// 懒加载：仅在首次遇到图片 / 扫描件 PDF 时构建 <see cref="PaddleOcrAll"/>，避免拖慢宿主启动。
-/// 模型加载或推理失败一律返回 null（调用方降级为“无法提取文本”），绝不抛出中断抽取主流程。
+/// 懒加载：仅在首次遇到图片 / 扫描件 PDF 时构建 <see cref="PaddleOcrAll"/>，避免拖慢宿主启动；
+/// 加载失败记录一次原因并整体降级（<see cref="IsAvailable"/> = false），不再静默失败（FR-OCR-1）。
+/// </para>
+/// <para>
+/// <b>像素守卫</b>（FR-OCR-3）：先用 <see cref="SKCodec"/> 读图片头尺寸，超过
+/// <see cref="OcrImageSize.MaxPixels"/> 时按比例缩小解码，杜绝解压炸弹。
 /// </para>
 /// <para>
 /// <b>可取消</b>：推理非线程安全，用 <see cref="SemaphoreSlim"/> 串行化；等待信号量与推理前后均检查
-/// 取消令牌，超时/用户中止时不会继续占用线程池线程（docs/PRD/PRD-AI文档工具能力完善-v1.0.md F3）。
-/// 推理本身是同步 P/Invoke 调用，无法中途抢占，因此“取消”边界为“排队期 + 推理前后”。
+/// 取消令牌。推理本身是同步 P/Invoke 调用，无法中途抢占，因此“取消”边界为“排队期 + 推理前后”。
 /// </para>
 /// </summary>
-internal sealed class PaddleOcrEngine : IDisposable
+public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
 {
-    private static readonly Lazy<PaddleOcrEngine> InstanceFactory = new(() => new PaddleOcrEngine(),
-        LazyThreadSafetyMode.ExecutionAndPublication);
-
-    private readonly Lazy<PaddleOcrAll?> _all;
+    private readonly ILogger<PaddleOcrEngine> _logger;
+    private readonly Lazy<EngineLoad> _load;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public static PaddleOcrEngine Instance => InstanceFactory.Value;
-
-    /// <summary>
-    /// OCR 引擎是否可用（模型是否加载成功）。模型缺失/加载失败时为 false，
-    /// 调用方据此<b>完全不尝试 OCR</b>，避免为必然失败的工作付渲染与排队成本。
-    /// </summary>
-    public bool IsAvailable => _all.Value is not null;
-
-    private PaddleOcrEngine()
+    public PaddleOcrEngine(ILogger<PaddleOcrEngine> logger)
     {
-        _all = new Lazy<PaddleOcrAll?>(CreateEngine, LazyThreadSafetyMode.ExecutionAndPublication);
+        _logger = logger;
+        _load = new Lazy<EngineLoad>(LoadEngine, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    /// <summary>解码图片并 OCR，返回识别文本；失败返回 null；取消时抛 <see cref="OperationCanceledException"/>。</summary>
-    public async Task<string?> RecognizeImageBytesAsync(byte[] imageBytes, CancellationToken ct = default)
+    /// <inheritdoc />
+    public bool IsAvailable => _load.Value.Engine is not null;
+
+    /// <inheritdoc />
+    public string? UnavailableReason => _load.Value.Reason;
+
+    /// <inheritdoc />
+    public async Task<OcrRecognitionResult> RecognizeAsync(ReadOnlyMemory<byte> imageBytes,
+        CancellationToken ct = default)
     {
-        var all = _all.Value;
-        if (all is null || imageBytes.Length == 0)
+        if (_load.Value.Engine is not { } engine)
         {
-            return null;
+            return new OcrRecognitionResult(null, DocumentOcrFailureKind.EngineUnavailable);
         }
+        if (imageBytes.IsEmpty)
+        {
+            return new OcrRecognitionResult(null, DocumentOcrFailureKind.Corrupted);
+        }
+
         try
         {
             ct.ThrowIfCancellationRequested();
-            using var decoded = SKBitmap.Decode(imageBytes);
-            return decoded is null ? null : await RecognizeBitmapAsync(all, decoded, ct).ConfigureAwait(false);
+            using var data = SKData.CreateCopy(imageBytes.ToArray());
+            using var codec = SKCodec.Create(data);
+            if (codec is null)
+            {
+                Log.DecodeFailed(_logger, null);
+                return new OcrRecognitionResult(null, DocumentOcrFailureKind.Corrupted);
+            }
+
+            var (width, height) = OcrImageSize.Fit(codec.Info.Width, codec.Info.Height);
+            if (width <= 0 || height <= 0)
+            {
+                return new OcrRecognitionResult(null, DocumentOcrFailureKind.Corrupted);
+            }
+            if (!OcrImageSize.IsWithinLimit(codec.Info.Width, codec.Info.Height))
+            {
+                Log.ImageDownscaled(_logger, codec.Info.Width, codec.Info.Height, width, height);
+            }
+
+            using var bitmap = Decode(codec, width, height);
+            if (bitmap is null)
+            {
+                Log.DecodeFailed(_logger, null);
+                return new OcrRecognitionResult(null, DocumentOcrFailureKind.Corrupted);
+            }
+
+            var text = await RecognizeBitmapAsync(engine, bitmap, ct).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(text)
+                ? new OcrRecognitionResult(null, DocumentOcrFailureKind.NoTextFound)
+                : new OcrRecognitionResult(text, DocumentOcrFailureKind.None);
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch
+        catch (Exception exception)
+        {
+            Log.DecodeFailed(_logger, exception);
+            return new OcrRecognitionResult(null, DocumentOcrFailureKind.Corrupted);
+        }
+    }
+
+    /// <summary>按目标尺寸解码（codec 支持缩小解码时直接产出小图，避免先解码全图再缩放）。</summary>
+    private static SKBitmap? Decode(SKCodec codec, int width, int height)
+    {
+        var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var bitmap = new SKBitmap(info);
+        var result = codec.GetPixels(info, bitmap.GetPixels());
+        if (result is SKCodecResult.Success or SKCodecResult.IncompleteInput)
+        {
+            return bitmap;
+        }
+        bitmap.Dispose();
+        // 个别编码器不支持按目标尺寸解码：仅在已确认像素规模安全时退回全图解码 + Canvas 缩放。
+        if (!OcrImageSize.IsWithinLimit(codec.Info.Width, codec.Info.Height))
         {
             return null;
         }
+        using var full = SKBitmap.Decode(codec);
+        if (full is null)
+        {
+            return null;
+        }
+        var scaled = new SKBitmap(info);
+        using (var image = SKImage.FromBitmap(full))
+        using (var canvas = new SKCanvas(scaled))
+        {
+            canvas.DrawImage(image, new SKRect(0, 0, full.Width, full.Height),
+                new SKRect(0, 0, width, height),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        }
+        return scaled;
     }
 
     private async Task<string?> RecognizeBitmapAsync(PaddleOcrAll all, SKBitmap decoded, CancellationToken ct)
@@ -100,7 +167,8 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
     }
 
-    private static PaddleOcrAll? CreateEngine()
+    /// <summary>懒加载入口：失败返回原因并只记录一次告警，调用方整体降级（不伪造识别结果）。</summary>
+    private EngineLoad LoadEngine()
     {
         try
         {
@@ -110,11 +178,12 @@ internal sealed class PaddleOcrEngine : IDisposable
             var dictionary = ReadAll(bundle.Dictionary);
             ReadOnlyMemory<byte>? classifier = bundle.Classification is null ? null : ReadAll(bundle.Classification);
             var modelSet = PaddleOcrModelSet.Load(detector, classifier, recognizer, dictionary);
-            return new PaddleOcrAll(modelSet, new PaddleOcrOptions());
+            return new EngineLoad(new PaddleOcrAll(modelSet, new PaddleOcrOptions()), null);
         }
-        catch
+        catch (Exception exception)
         {
-            return null;
+            Log.EngineLoadFailed(_logger, exception);
+            return new EngineLoad(null, $"OCR 模型加载失败：{exception.Message}");
         }
     }
 
@@ -128,10 +197,28 @@ internal sealed class PaddleOcrEngine : IDisposable
 
     public void Dispose()
     {
-        if (_all.IsValueCreated)
+        if (_load.IsValueCreated)
         {
-            _all.Value?.Dispose();
+            _load.Value.Engine?.Dispose();
         }
         _gate.Dispose();
+    }
+
+    private sealed record EngineLoad(PaddleOcrAll? Engine, string? Reason);
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "OCR 引擎加载失败，图片与扫描件将整体降级（不执行识别）")]
+        public static partial void EngineLoadFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug,
+            Message = "OCR 图片解码失败（损坏或格式不受支持），该图片按无文本处理")]
+        public static partial void DecodeFailed(ILogger logger, Exception? exception);
+
+        [LoggerMessage(Level = LogLevel.Debug,
+            Message = "OCR 图片像素超限（{Width}×{Height}），已缩小至 {TargetWidth}×{TargetHeight} 解码")]
+        public static partial void ImageDownscaled(ILogger logger, int width, int height, int targetWidth,
+            int targetHeight);
     }
 }

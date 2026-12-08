@@ -78,6 +78,14 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(64).Position(27);
             // 逻辑删除标志：文档改为逻辑删除后保留审计行；全局过滤器（del_flag='0'）自动排除已删行。
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(28);
+            // OCR 诊断（FR-OCR-6）：覆盖页/不可读页清单 + 本次是否由 OCR 产出文本；重处理时清空。
+            a.Property(p => p.OcrApplied).Name("ocr_applied").IsNullable(false).Position(29);
+            a.Property(p => p.OcrPages).Name("ocr_pages").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(30);
+            a.Property(p => p.UnreadablePages).Name("unreadable_pages").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(31);
+            // OCR 模式（Standard/Thorough）：随文档持久化，索引期据此解析页数/DPI/时长预算。
+            a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);

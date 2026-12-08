@@ -1,11 +1,12 @@
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// <c>naive_merge</c> 分组内核（RagFlow <c>rag/nlp/__init__.py:_merge_paragraph_groups</c> 对译）。
+/// <c>naive_merge</c> 分组内核。
 /// <para>
 /// 只负责"哪些相邻片段并入同一块"的判定，不产生字符串：
-/// 给定目标上限 <c>target</c> 与重叠字符数 <c>overlap</c>，阈值按
-/// <c>threshold = target * (100 - overlapped_percent) / 100</c> 折算为 <c>target - overlap</c>。
+/// 给定目标上限 <c>target</c> 与重叠字符数 <c>overlap</c>，阈值取
+/// <c>target - overlap</c> —— 即 <c>token_size * (100 - overlapped_percent) / 100</c>
+/// 在"百分比由重叠长度折算"时的等价式（本项目按字符计量，不引入 tokenizer）。
 /// 当当前块已达到阈值，或并入下一片段会突破硬上限时，开启新块（UNDER_CAP 语义）。
 /// </para>
 /// <para>

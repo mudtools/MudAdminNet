@@ -36,6 +36,15 @@ public sealed partial class AiKnowledgeIndexer(
     IAiKnowledgeChunkEnhancer? chunkEnhancer = null,
     IAiMetadataExtractor? metadataExtractor = null)
 {
+    /// <summary>增强识别的整页渲染 DPI（Standard 用 <see cref="AiAttachmentOptions.PdfRenderDpi"/>）。</summary>
+    private const int ThoroughRenderDpi = 300;
+
+    /// <summary>增强识别的 OCR 页数上限（仍需不超过 <see cref="AiRagOptions.MaxPdfPages"/>）。</summary>
+    private const int ThoroughMaxOcrPages = 300;
+
+    /// <summary>增强识别的 OCR 时长预算（秒）。</summary>
+    private const int ThoroughOcrBudgetSeconds = 300;
+
     public async Task<bool> IndexAsync(long documentId, CancellationToken ct = default)
     {
         var document = await repository.GetDocumentAsync(documentId, ct);
@@ -71,7 +80,7 @@ public sealed partial class AiKnowledgeIndexer(
             }
             var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
             // FR-E1：内容 + 分块/增强配置一致时复用上一代分段，跳过解析与 LLM 增强，仅重做 embedding。
-            var digest = ComputeIndexDigest(stored.Content, knowledge, limits);
+            var digest = ComputeIndexDigest(stored.Content, knowledge, document.OcrMode, limits);
             if (string.Equals(document.IndexDigest, digest, StringComparison.Ordinal)
                 && document.IndexGeneration > 1)
             {
@@ -83,14 +92,13 @@ public sealed partial class AiKnowledgeIndexer(
                 }
             }
             var extracted = await textExtractor.ExtractAsync(stored.Content, lease.FileName,
-                new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages,
-                    MaxOcrPages: limits.PdfOcrMaxPages,
-                    OcrBudgetSeconds: limits.PdfOcrBudgetSeconds), ct);
+                BuildExtractionLimits(limits, document.OcrMode), ct);
             // 判据只保留“无可用文本”与“被字符上限截断”：部分页不可读不再伪失败——
             // 有可读页就照常索引（否则扫描件中夹一张转曲页会让整篇白跑），不可读页仅记告警
             if (!extracted.Success)
             {
-                throw new ServiceException(extracted.Error ?? "知识文档无法抽取有效文本");
+                throw new ServiceException(AppendOcrGuidance(
+                    extracted.Error ?? "知识文档无法抽取有效文本", extracted.OcrFailureKind));
             }
             // 截断不落索引：只索引前半篇会让引用悄悄缺失后半部分，必须按“长度受限”明确失败，
             // 并给出可操作出口（拆分文档或调大 Ai:Rag:MaxDocumentChars）。
@@ -141,6 +149,8 @@ public sealed partial class AiKnowledgeIndexer(
                     chunk.PrefixText, enriched?.Keywords, enriched?.Questions);
             }).ToArray();
             var enhanceNote = CombineNotes(extracted.Note, CombineNotes(enhancement?.Note, metadata?.Note));
+            var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
+                extracted.UnreadablePages);
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
             var target = new AiVectorTargetSnapshot(idGenerator.NextId(), knowledge.Id, lease.DocumentId,
                 lease.Generation, lease.Attempts, vectorOptions.Value.Provider, collection,
@@ -159,11 +169,11 @@ public sealed partial class AiKnowledgeIndexer(
 
                 return await mediator.Send(
                     new CompleteAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote,
-                        metadata?.FieldsJson, digest), ct);
+                        metadata?.FieldsJson, digest, diagnostics), ct);
             }
             await mediator.Send(
                 new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote,
-                    metadata?.FieldsJson, digest), ct);
+                    metadata?.FieldsJson, digest, diagnostics), ct);
             return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -214,18 +224,52 @@ public sealed partial class AiKnowledgeIndexer(
                     "请切换 PgVector/Qdrant 或拆分知识库");
             }
             return await mediator.Send(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target,
-                document.EnhanceNote, document.MetaFieldsJson, digest), ct);
+                document.EnhanceNote, document.MetaFieldsJson, digest,
+                AiKnowledgeExtractionDiagnostics.FromDocument(document)), ct);
         }
         await mediator.Send(new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target,
-            document.EnhanceNote, document.MetaFieldsJson, digest), ct);
+            document.EnhanceNote, document.MetaFieldsJson, digest,
+            AiKnowledgeExtractionDiagnostics.FromDocument(document)), ct);
         return true;
     }
 
     /// <summary>
-    /// 计算索引 digest：文件内容 + 分块配置 + 策略/预设 + 增强开关 + 元数据 schema。
-    /// 任一配置变化都会改变 digest，从而不复用旧分段（换 Embedding 模型也视为变化）。
+    /// 按文档 OCR 模式解析抽取预算（FR-OCR-7）：Thorough 用更高 DPI、更多页数与更长时长，
+    /// 页数不超过 PDF 解析页数上限（没有第 N 页的识别是无意义成本）。
     /// </summary>
-    private string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, AiRagOptions rag)
+    private static DocumentExtractionLimits BuildExtractionLimits(AiRagOptions limits, string? ocrMode)
+    {
+        if (ocrMode != AiKnowledgeOcrMode.Thorough)
+        {
+            return new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages,
+                MaxOcrPages: limits.PdfOcrMaxPages,
+                OcrBudgetSeconds: limits.PdfOcrBudgetSeconds);
+        }
+        return new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages,
+            MaxOcrPages: Math.Min(limits.MaxPdfPages, ThoroughMaxOcrPages),
+            OcrBudgetSeconds: ThoroughOcrBudgetSeconds,
+            RenderDpi: ThoroughRenderDpi);
+    }
+
+    /// <summary>
+    /// 知识库侧的可操作指引：增强识别只对“识别了但没出字/预算不够”有效，
+    /// 引擎不可用时直接提示检查执行端模型加载，避免用户白点重跑。
+    /// </summary>
+    private static string AppendOcrGuidance(string message, DocumentOcrFailureKind failureKind) => failureKind switch
+    {
+        DocumentOcrFailureKind.NoTextFound or DocumentOcrFailureKind.BudgetExhausted
+            => $"{message}；可在文档列表使用「增强识别重跑」再试",
+        DocumentOcrFailureKind.EngineUnavailable
+            => $"{message}；请确认执行端已加载 OCR 模型后再重跑",
+        _ => message
+    };
+
+    /// <summary>
+    /// 计算索引 digest：文件内容 + 分块配置 + 策略/预设 + 增强开关 + 元数据 schema + OCR 模式。
+    /// 任一配置变化都会改变 digest，从而不复用旧分段（换 Embedding 模型或升级增强识别也视为变化）。
+    /// </summary>
+    private string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, string ocrMode,
+        AiRagOptions rag)
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,
             knowledge.ChunkOverlapChars, rag.ChunkTargetChars, rag.ChunkOverlapChars);
@@ -243,6 +287,7 @@ public sealed partial class AiKnowledgeIndexer(
             AutoQuestions = knowledge.AutoQuestions ?? rag.AutoQuestions,
             rag.ChunkTokenizerModel,
             knowledge.MetadataSchemaJson,
+            OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode),
         }, JsonDefaults.Web);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(content);

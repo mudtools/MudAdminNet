@@ -362,7 +362,13 @@ public sealed partial class AiKnowledgeRepository(
         return rows.Select(ToKeywordChunk).ToArray();
     }
 
-    /// <summary>PostgreSQL pg_trgm：GIN 索引加速 ILIKE；索引不可用时查询仍可执行（全表扫描）。</summary>
+    /// <summary>
+    /// PostgreSQL pg_trgm：GIN 索引加速 ILIKE；索引不可用时查询仍可执行（全表扫描）。
+    /// <para>
+    /// keywords/questions 不套 coalesce：表达式会直接让 gin_trgm_ops 索引失效（函数包裹列不可走索引），
+    /// 而 NULL 参与 ILIKE 本就不命中，语义与套 coalesce 完全一致。
+    /// </para>
+    /// </summary>
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchPostgresTrigramAsync(long[] ids,
         string[] tokens, int limit, long[]? documentIds, CancellationToken ct)
     {
@@ -370,8 +376,8 @@ public sealed partial class AiKnowledgeRepository(
             .Select(token =>
             {
                 var pattern = SqlStringLiteral("%" + EscapeLike(token) + "%");
-                return $"(c.content ilike {pattern} or coalesce(c.keywords, '') ilike {pattern}"
-                       + $" or coalesce(c.questions, '') ilike {pattern})";
+                return $"(c.content ilike {pattern} or c.keywords ilike {pattern}"
+                       + $" or c.questions ilike {pattern})";
             }));
         var documentClause = documentIds is { Length: > 0 }
             ? $" and c.document_id in ({string.Join(",", documentIds)})"
@@ -572,7 +578,7 @@ public sealed partial class AiKnowledgeRepository(
             .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == null)
             .ToListAsync(a => a.OssId, ct);
 
-    public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, DateTime nowUtc,
+    public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
         CancellationToken ct = default)
     {
         if (!await IsVisibleAsync(knowledgeId, ct))
@@ -585,7 +591,7 @@ public sealed partial class AiKnowledgeRepository(
         {
             return false;
         }
-        document.Reprocess(nowUtc);
+        document.Reprocess(nowUtc, enhancedOcr);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, document.Status)
             .Set(a => a.IndexGeneration, document.IndexGeneration)
@@ -597,7 +603,11 @@ public sealed partial class AiKnowledgeRepository(
             .Set(a => new AiKnowledgeDocument
             {
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
-                VectorSyncError = null
+                VectorSyncError = null,
+                OcrMode = document.OcrMode,
+                OcrApplied = false,
+                OcrPages = null,
+                UnreadablePages = null
             })
             .Set(a => a.Version, (document.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, nowUtc)

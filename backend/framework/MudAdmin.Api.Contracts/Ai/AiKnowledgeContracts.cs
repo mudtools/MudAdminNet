@@ -242,7 +242,7 @@ public sealed record AiMetadataExtractionResult(
     string? FieldsJson,
     string? Note = null);
 
-/// <summary>元数据过滤操作符（照抄 RagFlow <c>meta_filter.md</c> 白名单）。</summary>
+/// <summary>元数据过滤操作符。</summary>
 public static class AiMetadataOperators
 {
     public const string Contains = "contains";

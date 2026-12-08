@@ -3,19 +3,17 @@ using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// 索引期文档元数据抽取（RagFlow <c>autoMetadataPrompt</c> 对译）。
+/// 索引期文档元数据抽取（<c>autoMetadataPrompt</c> 对译）。
 /// <para>
 /// 按库级 schema 构造 JSON Schema 提示词，强约束：固定键集、严格证据、枚举过滤、零幻觉。
 /// 输出再按声明键与枚举二次过滤，模型多给的键一律丢弃；失败返回空字段与注记，<b>绝不抛出</b>。
@@ -24,11 +22,12 @@ namespace MudAdmin.Ai.Retrieval;
 public sealed partial class MetadataExtractor(
     ISysAiModelRepository modelRepository,
     IAiChatClientProvider clientProvider,
-    IOptions<AiOptions> options,
     ILogger<MetadataExtractor> logger,
     IAiQuotaReserver? quotaReserver = null) : IAiMetadataExtractor
 {
     private const int MaxPromptContentChars = 12_000;
+
+    private static readonly Regex CombinedValueSeparators = new(@"[,，|;；、]+", RegexOptions.Compiled);
 
     public async Task<AiMetadataExtractionResult> ExtractAsync(AiMetadataExtractionRequest request,
         CancellationToken ct = default)
@@ -220,7 +219,34 @@ public sealed partial class MetadataExtractor(
         }
 
         var value = Scalar(element);
-        return value is not null && EnumAllows(field, value) ? value : null;
+        if (value is null)
+        {
+            return null;
+        }
+        // 组合值按分隔符拆成多值（ `_split_combined_values`），让 contains/in 等操作符逐项生效。
+        var parts = SplitCombined(value);
+        if (parts.Count <= 1)
+        {
+            return EnumAllows(field, value) ? value : null;
+        }
+        var allowed = parts.Where(part => EnumAllows(field, part)).ToList();
+        return allowed.Count == 0 ? null : allowed;
+    }
+
+    /// <summary>按 <c>、,|;；</c> 拆分组合值并去重；无分隔符时返回单元素。</summary>
+    private static List<string> SplitCombined(string value)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in CombinedValueSeparators.Split(value))
+        {
+            var part = candidate.Trim();
+            if (part.Length > 0 && seen.Add(part))
+            {
+                result.Add(part);
+            }
+        }
+        return result.Count == 0 ? [value] : result;
     }
 
     private static string? Scalar(JsonElement element)
