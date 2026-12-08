@@ -58,7 +58,13 @@ const LIGHT: MermaidTheme = {
   textColor: '#1f2937',
 };
 
-const DARK: MermaidTheme = { ...LIGHT, background: '#111827', mode: 'dark' };
+const DARK: MermaidTheme = {
+  ...LIGHT,
+  background: '#111827',
+  lineColor: '#374151',
+  mode: 'dark',
+  textColor: '#e5e7eb',
+};
 
 function createTask(
   source: string,
@@ -152,6 +158,35 @@ describe('Mermaid 运行时', () => {
     await vi.waitFor(() => expect(dark.onSuccess).toHaveBeenCalled());
 
     expect(state.configs).toHaveLength(2);
+  });
+
+  it('连线/箭头按明暗派生中对比色，不与画布融为一体', async () => {
+    const light = createTask('flowchart TD\nA-->B');
+    enqueueMermaidTask(light);
+    await vi.waitFor(() => expect(light.onSuccess).toHaveBeenCalled());
+    const lightVars = state.configs.at(-1)?.themeVariables as Record<
+      string,
+      string
+    >;
+    expect(lightVars.lineColor).toBe('#454a54');
+    expect(lightVars.arrowheadColor).toBe('#454a54');
+    expect(lightVars.mainBkg).toBe('#e9e3f7');
+    expect(lightVars.clusterBkg).toBe('#f2f7fc');
+
+    resetMermaidRuntime();
+    state.configs.length = 0;
+    const dark = createTask('flowchart TD\nA-->B', { theme: DARK });
+    enqueueMermaidTask(dark);
+    await vi.waitFor(() => expect(dark.onSuccess).toHaveBeenCalled());
+    const darkVars = state.configs.at(-1)?.themeVariables as Record<
+      string,
+      string
+    >;
+    expect(darkVars.lineColor).toBe('#9aa3b5');
+    expect(darkVars.mainBkg).toBe('#312a45');
+    expect(darkVars.clusterBkg).toBe('#1c2434');
+    expect(darkVars.clusterBkg).not.toBe(lightVars.clusterBkg);
+    expect(darkVars.clusterBorder).not.toBe(lightVars.clusterBorder);
   });
 
   it('同主题同源码命中缓存，不重复渲染', async () => {
