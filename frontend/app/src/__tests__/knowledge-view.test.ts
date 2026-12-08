@@ -69,6 +69,7 @@ function createItem(
 ): AiKnowledgeCatalogItem {
   return {
     canRead: true,
+    code: 'KB-2026-0001',
     documentCount: 4,
     id: 'k1',
     name: '制度知识库',
@@ -82,6 +83,7 @@ function createDetail(
 ): AiKnowledgeCatalogDetail {
   return {
     canRead: true,
+    code: 'KB-2026-0001',
     documentCount: 4,
     failedDocumentCount: 0,
     id: 'k1',
@@ -98,6 +100,7 @@ function createDocument(
   return {
     canDownloadOriginal: true,
     chunkCount: 12,
+    code: 'KBDOC-2026-000001',
     fileName: '员工手册.pdf',
     fileSize: 2048,
     id: 'd1',

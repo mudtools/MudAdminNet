@@ -5,6 +5,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -114,8 +115,18 @@ public sealed class AiKnowledgeDocumentGuardTests
         extractor.SupportedExtensions.Returns([".txt"]);
         return new UploadAiKnowledgeDocumentCommandHandler(repository, fileWriter,
             Substitute.For<IKnowledgeFileStore>(), Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor,
+            CodeGenerator(),
             Substitute.For<Microsoft.Extensions.Logging.ILogger<UploadAiKnowledgeDocumentCommandHandler>>(),
             Options.Create(new AiRagOptions()));
+    }
+
+    private static IBillCodeGenerator CodeGenerator()
+    {
+        var generator = Substitute.For<IBillCodeGenerator>();
+        generator.NextAsync(Arg.Any<BillCodeRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new BillCodeResult($"T{Guid.NewGuid():N}", "KBDOC", "2026", 1,
+                DateTimeOffset.UtcNow));
+        return generator;
     }
 
     private static IAiKnowledgeRepository RepositoryReturning(AiKnowledgeRow knowledge)
@@ -142,6 +153,7 @@ public sealed class AiKnowledgeDocumentGuardTests
         extractor.SupportedExtensions.Returns([".txt"]);
         var handler = new UploadAiKnowledgeDocumentCommandHandler(repository, fileWriter, fileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor,
+            CodeGenerator(),
             Substitute.For<Microsoft.Extensions.Logging.ILogger<UploadAiKnowledgeDocumentCommandHandler>>(),
             Options.Create(new AiRagOptions()));
 
@@ -155,7 +167,7 @@ public sealed class AiKnowledgeDocumentGuardTests
 
     private static AiKnowledgeRow Knowledge(string name, string status)
     {
-        var knowledge = AiKnowledgeRow.Create(name, null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create(name, null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         knowledge.Status = status;
         return knowledge;

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Application;
@@ -47,7 +48,7 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public void 重排模型标识应归一化并限制长度()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         Assert.Null(knowledge.RerankModelKey);
 
         knowledge.ChangeRerankModel("  rerank-bge  ");
@@ -73,7 +74,7 @@ public sealed class AiKnowledgeCommandTests
         repository.AddAsync(Arg.Do<AiKnowledgeRow>(row => saved = row), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         var handler = new AddAiKnowledgeCommandHandler(repository, models, new StubUser(7),
-            Options.Create(new AiRagOptions()));
+            CreateCodeGenerator(), Options.Create(new AiRagOptions()));
 
         await handler.Handle(new AddAiKnowledgeCommand(new AiKnowledgeBo
         {
@@ -83,6 +84,7 @@ public sealed class AiKnowledgeCommandTests
         }), default);
 
         Assert.Equal("rerank-bge", saved!.RerankModelKey);
+        Assert.False(string.IsNullOrWhiteSpace(saved.Code));
     }
 
     [Fact]
@@ -95,7 +97,7 @@ public sealed class AiKnowledgeCommandTests
             .Returns(new AiModelCatalogItem(2, "rerank-bge", "重排模型", AiModelTypes.Rerank, false, false, 60, 0));
         var repository = Substitute.For<IAiKnowledgeRepository>();
         var handler = new AddAiKnowledgeCommandHandler(repository, models, new StubUser(7),
-            Options.Create(new AiRagOptions()));
+            CreateCodeGenerator(), Options.Create(new AiRagOptions()));
 
         // 未配置/停用模型
         await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
@@ -121,20 +123,26 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public void 直传文档应落空源文档标识且拒绝非正源文档号()
     {
-        var direct = AiKnowledgeDocument.Create(1, 2, "直传.txt", "text/plain", 10, 1);
+        var direct = AiKnowledgeDocument.Create(1, 2, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         Assert.Null(direct.SourceDocumentId);
 
-        var imported = AiKnowledgeDocument.Create(1, 2, "导入.txt", "text/plain", 10, 1, 5);
+        var imported = AiKnowledgeDocument.Create(1, 2, "导入.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", 5);
         Assert.Equal(5, imported.SourceDocumentId);
 
-        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "零.txt", "text/plain", 10, 1, 0));
-        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "负.txt", "text/plain", 10, 1, -1));
+        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "零.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", 0));
+        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "负.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", -1));
+        Assert.Throws<DomainException>(() => AiKnowledgeDocument.Create(1, 2, "无码.txt", "text/plain", 10, 1, ""));
     }
 
     [Fact]
     public async Task 删除直传文档应清理其独占的OSS文件()
     {
-        var document = AiKnowledgeDocument.Create(100, 7001, "直传.txt", "text/plain", 10, 1);
+        var document = AiKnowledgeDocument.Create(100, 7001, "直传.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
         document.Id = 9001;
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
@@ -151,7 +159,8 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public async Task 删除文档中心导入的文档不应清理其OSS文件()
     {
-        var document = AiKnowledgeDocument.Create(100, 7002, "导入.txt", "text/plain", 10, 1, 910);
+        var document = AiKnowledgeDocument.Create(100, 7002, "导入.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", 910);
         document.Id = 9002;
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
@@ -168,7 +177,7 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public async Task 更换向量模型前应拒绝仍被有效版本引用的知识库()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "old-model", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "old-model", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -210,7 +219,7 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public async Task 停用知识库应阻断草稿或已发布引用且不清理授权()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -241,7 +250,7 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public async Task 删除仅有归档引用的知识库应保留归档引用并清理直传OSS()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -267,7 +276,7 @@ public sealed class AiKnowledgeCommandTests
     [Fact]
     public async Task 删除存在草稿引用的知识库应拒绝且不删除()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
         var repository = Substitute.For<IAiKnowledgeRepository>();
         repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -285,6 +294,15 @@ public sealed class AiKnowledgeCommandTests
         await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
         await repository.DidNotReceive().DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
+    }
+
+    private static IBillCodeGenerator CreateCodeGenerator()
+    {
+        var generator = Substitute.For<IBillCodeGenerator>();
+        generator.NextAsync(Arg.Any<BillCodeRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new BillCodeResult($"T{Guid.NewGuid():N}", "KB", "2026", 1,
+                DateTimeOffset.UtcNow));
+        return generator;
     }
 
     private sealed class StubUser(long userId) : MudAdmin.Api.Contracts.Context.ICurrentUser

@@ -22,6 +22,17 @@ export function referenceNames(record: AiKnowledge) {
 export const columns: VxeGridProps['columns'] = [
   { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
   {
+    title: 'pages.system.aiKnowledge.columnCode',
+    field: 'code',
+    width: 150,
+    showOverflow: 'tooltip',
+    slots: {
+      default: ({ row }) => (
+        <span class="font-mono text-xs">{row.code || '-'}</span>
+      ),
+    },
+  },
+  {
     title: 'pages.system.aiKnowledge.listTitle',
     field: 'name',
     minWidth: 220,

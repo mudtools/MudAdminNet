@@ -104,5 +104,8 @@
   "moveFailed": "批量转移失败",
   "targetCategory": "目标分类",
   "selectTargetPlaceholder": "请选择目标分类",
-  "previewTitle": "文档预览"
+  "previewTitle": "文档预览",
+  "exportList": "导出清单",
+  "exportFileName": "文档清单.xlsx",
+  "exportFailed": "文档清单导出失败"
 }

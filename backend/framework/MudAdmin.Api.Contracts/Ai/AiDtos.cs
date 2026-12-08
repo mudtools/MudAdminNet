@@ -145,7 +145,8 @@ public sealed record AiChatCitation(
     [property: JsonPropertyName("chunkId")] long ChunkId,
     [property: JsonPropertyName("chunkNo")] int ChunkNo,
     [property: JsonPropertyName("snippet")] string Snippet,
-    [property: JsonPropertyName("score")] double Score);
+    [property: JsonPropertyName("score")] double Score,
+    [property: JsonPropertyName("documentCode")] string? DocumentCode = null);
 
 /// <summary>引用元数据 JSON：只存展示与重新鉴权所需标识，不存文档正文</summary>
 public static class AiCitationJson

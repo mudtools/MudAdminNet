@@ -84,7 +84,7 @@ public sealed class MetadataRetrievalSqliteTests : IDisposable
 
     private async Task SeedAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
 
@@ -95,7 +95,7 @@ public sealed class MetadataRetrievalSqliteTests : IDisposable
     private async Task InsertDocumentAsync(long documentId, long targetId, long chunkId, string metaFieldsJson)
     {
         var document = AiKnowledgeDocument.Create(KnowledgeId, documentId + 1, $"文件{documentId}.txt",
-            "text/plain", 10, 7);
+            "text/plain", 10, 7, $"T{Guid.NewGuid():N}");
         document.Id = documentId;
         document.Status = AiKnowledgeDocumentStatus.Ready;
         document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;

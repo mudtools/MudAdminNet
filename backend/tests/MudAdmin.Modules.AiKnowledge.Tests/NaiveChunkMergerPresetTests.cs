@@ -111,7 +111,7 @@ public sealed class NaiveChunkMergerPresetTests
     [Fact]
     public void 未知预设由领域对象拒绝()
     {
-        var knowledge = AiKnowledgeEntity.Create("库", null, "embedding", 7);
+        var knowledge = AiKnowledgeEntity.Create("库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
 
         Assert.Throws<MudAdmin.SharedKernel.Exceptions.DomainException>(() =>
         {

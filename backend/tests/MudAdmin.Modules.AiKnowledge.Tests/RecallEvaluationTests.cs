@@ -314,7 +314,7 @@ public sealed class RecallEvaluationTests : IDisposable
 
     private async Task SeedAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("离线评测知识库", null, ModelKey, OwnerId);
+        var knowledge = AiKnowledgeRow.Create("离线评测知识库", null, ModelKey, OwnerId, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
 
@@ -326,7 +326,7 @@ public sealed class RecallEvaluationTests : IDisposable
             // 直传文档（SourceDocumentId 为 NULL）现在可以在同一知识库下并存；
             // 这条播种本身就是回归：唯一索引 uk_ai_knowledge_document_source 不得再把多篇直传文档判成重复。
             var document = AiKnowledgeDocument.Create(KnowledgeId, documentId + 1, fileName, "text/markdown", 10,
-                OwnerId);
+                OwnerId, $"T{Guid.NewGuid():N}");
             document.Id = documentId;
             document.Status = AiKnowledgeDocumentStatus.Ready;
             document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;

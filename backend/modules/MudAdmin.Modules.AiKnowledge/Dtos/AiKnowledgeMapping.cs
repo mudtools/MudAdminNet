@@ -8,6 +8,7 @@ internal static class AiKnowledgeMapping
     public static AiKnowledgeDocumentVo ToDocumentVo(AiKnowledgeDocument entity) => new()
     {
         Id = entity.Id,
+        Code = entity.Code,
         KnowledgeId = entity.KnowledgeId,
         OssId = entity.OssId,
         FileName = entity.FileName,

@@ -457,8 +457,16 @@ const panelPlatform = computed(() => ({
             @click="handlePick(item)"
           >
             <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-medium">
-                {{ item.fileName }}
+              <span class="min-w-0">
+                <span
+                  v-if="item.documentCode"
+                  class="text-muted-foreground block truncate font-mono text-xs"
+                >
+                  {{ item.documentCode }}
+                </span>
+                <span class="block truncate text-sm font-medium">
+                  {{ item.fileName }}
+                </span>
               </span>
               <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
             </div>

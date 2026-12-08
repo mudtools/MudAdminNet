@@ -34,13 +34,13 @@ public sealed class AiKnowledgeIndexerTests
     private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
     private readonly AiKnowledgeRow _knowledge = CreateKnowledge();
     private readonly AiKnowledgeDocument _document =
-        AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1);
+        AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1, $"T{Guid.NewGuid():N}");
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
         "text/plain", 150, 1, 1, Now.AddMinutes(5));
 
     private static AiKnowledgeRow CreateKnowledge()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1);
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         return knowledge;
     }

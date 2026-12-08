@@ -34,6 +34,10 @@ const emit = defineEmits<{
               citation.knowledgeName
             }}</Tag>
             <span class="truncate text-xs font-medium">
+              <span v-if="citation.documentCode" class="font-mono">{{
+                citation.documentCode
+              }}</span>
+              <span v-if="citation.documentCode"> · </span>
               {{ citation.fileName }}
             </span>
           </div>

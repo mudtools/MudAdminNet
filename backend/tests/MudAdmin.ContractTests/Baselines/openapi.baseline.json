@@ -766,6 +766,19 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/documents/export": {
+      "parameters": [
+        "path:id",
+        "query:keyword",
+        "query:onlyFailed",
+        "query:status",
+        "query:vectorSyncStatus"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/documents/{documentId}/chunks": {
       "parameters": [
         "path:documentId",
@@ -1163,6 +1176,23 @@
     },
     "GET /document/category/tree": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/export": {
+      "parameters": [
+        "query:CategoryId",
+        "query:IsAsc",
+        "query:Keyword",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Scope",
+        "query:Status",
+        "query:TagIds"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -6307,7 +6337,8 @@
       "chunkId": "any",
       "chunkNo": "union(integer|string)",
       "snippet": "string",
-      "score": "union(number|string)"
+      "score": "union(number|string)",
+      "documentCode": "string?"
     },
     "AiChatMessage": {
       "role": "string",
@@ -6374,6 +6405,7 @@
     },
     "AiKnowledgeCatalogDetailVo": {
       "id": "any",
+      "code": "string",
       "name": "string",
       "description": "string?",
       "documentCount": "union(integer|string)",
@@ -6386,6 +6418,7 @@
     },
     "AiKnowledgeCatalogDocumentVo": {
       "id": "any",
+      "code": "string",
       "knowledgeId": "any",
       "fileName": "string",
       "contentType": "string?",
@@ -6399,6 +6432,7 @@
     },
     "AiKnowledgeCatalogItemVo": {
       "id": "any",
+      "code": "string",
       "name": "string",
       "description": "string?",
       "documentCount": "union(integer|string)",
@@ -6425,6 +6459,7 @@
     },
     "AiKnowledgeDocumentVo": {
       "id": "any",
+      "code": "string",
       "knowledgeId": "any",
       "ossId": "any",
       "fileName": "string",
@@ -6483,6 +6518,7 @@
       "knowledgeId": "any",
       "knowledgeName": "string",
       "documentId": "any",
+      "documentCode": "string",
       "fileName": "string",
       "chunkId": "any",
       "chunkNo": "union(integer|string)",
@@ -6536,6 +6572,7 @@
     },
     "AiKnowledgeVo": {
       "id": "any",
+      "code": "string",
       "name": "string",
       "description": "string?",
       "embeddingModelKey": "string",
@@ -6572,6 +6609,7 @@
     },
     "AiKnowledgeWorkspaceVo": {
       "id": "any",
+      "code": "string",
       "name": "string",
       "status": "string",
       "embeddingModelKey": "string",

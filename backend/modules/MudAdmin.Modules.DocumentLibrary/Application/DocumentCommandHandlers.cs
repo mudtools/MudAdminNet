@@ -6,11 +6,13 @@ using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -23,6 +25,7 @@ public sealed class UploadDocumentCommandHandler(
     IDocumentCategoryRepository categories,
     IDocumentTagRepository tags,
     ICurrentUser currentUser,
+    IBillCodeGenerator codeGenerator,
     IOptions<DocumentLibraryOptions> options,
     TimeProvider timeProvider) : ICommandHandler<UploadDocumentCommand, long>
 {
@@ -45,7 +48,9 @@ public sealed class UploadDocumentCommandHandler(
         var documentName = string.IsNullOrWhiteSpace(command.Name)
             ? Path.GetFileName(command.FileName)
             : command.Name.Trim();
-        var document = Document.Create(documentName, DocumentCodes.Generate(now),
+        var code = (await codeGenerator.NextAsync(new BillCodeRequest(SystemBillRuleCodes.Document),
+            cancellationToken)).Code;
+        var document = Document.Create(documentName, code,
             command.CategoryId, stored.OssId, suffix, contentType, stored.Size, user.UserId!.Value,
             user.DeptId, now);
         await repository.AddAsync(document, cancellationToken);
@@ -62,6 +67,7 @@ public sealed class GenerateDocumentCommandHandler(
     IDocumentCategoryRepository categories,
     IDocumentTagRepository tags,
     ICurrentUser currentUser,
+    IBillCodeGenerator codeGenerator,
     IOptions<DocumentLibraryOptions> options,
     TimeProvider timeProvider) : ICommandHandler<GenerateDocumentCommand, long>
 {
@@ -109,7 +115,9 @@ public sealed class GenerateDocumentCommandHandler(
         command.SetCompensation(() => fileStore.DeleteAsync(stored.OssId, CancellationToken.None));
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var document = Document.Create(title, DocumentCodes.Generate(now), categoryId, stored.OssId, suffix,
+        var code = (await codeGenerator.NextAsync(new BillCodeRequest(SystemBillRuleCodes.Document),
+            cancellationToken)).Code;
+        var document = Document.Create(title, code, categoryId, stored.OssId, suffix,
             contentType, stored.Size, user.UserId!.Value, user.DeptId, now);
         await repository.AddAsync(document, cancellationToken);
         await repository.ReplaceTagsAsync(document.Id, body.TagIds, cancellationToken);
@@ -998,10 +1006,4 @@ internal static class DocumentCommandGuard
             throw new ServiceException("分类编码已存在");
         }
     }
-}
-
-internal static class DocumentCodes
-{
-    public static string Generate(DateTime nowUtc)
-        => $"DOC{nowUtc:yyyyMMddHHmmss}{Guid.NewGuid():N}".ToUpperInvariant();
 }

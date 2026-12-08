@@ -28,6 +28,10 @@ public sealed record AiKnowledgeRerankModelOption(
 public sealed class AiKnowledgeVo
 {
     public long Id { get; set; }
+
+    /// <summary>业务编码（纯展示）。</summary>
+    public string Code { get; set; } = "";
+
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string EmbeddingModelKey { get; set; } = "";
@@ -104,7 +108,7 @@ public sealed record AiKnowledgePreviewBo
 }
 
 public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
-    string FileName, long ChunkId, int ChunkNo, string Snippet, double Score,
+    string DocumentCode, string FileName, long ChunkId, int ChunkNo, string Snippet, double Score,
     int StartPosition = 0, int EndPosition = 0, string? Heading = null, int? Page = null);
 
 public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds,
@@ -158,6 +162,10 @@ public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<str
 public sealed class AiKnowledgeWorkspaceVo
 {
     public long Id { get; set; }
+
+    /// <summary>业务编码（纯展示）。</summary>
+    public string Code { get; set; } = "";
+
     public string Name { get; set; } = "";
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
     public string EmbeddingModelKey { get; set; } = "";
@@ -205,18 +213,18 @@ public sealed record AiKnowledgeBatchFailure(long DocumentId, string Reason);
 public sealed record AiKnowledgeCatalogAgentVo(long AgentId, string AgentKey, string AgentName);
 
 /// <summary>业务端只读知识库目录项；不暴露模型、所有者与授权明细。</summary>
-public sealed record AiKnowledgeCatalogItemVo(long Id, string Name, string? Description, int DocumentCount,
-    int ReadyDocumentCount, bool CanRead, DateTime? UpdateTime,
+public sealed record AiKnowledgeCatalogItemVo(long Id, string Code, string Name, string? Description,
+    int DocumentCount, int ReadyDocumentCount, bool CanRead, DateTime? UpdateTime,
     IReadOnlyList<AiKnowledgeCatalogAgentVo> Agents);
 
 /// <summary>业务端知识库详情；不返回所有者、模型、引用与授权明细。</summary>
-public sealed record AiKnowledgeCatalogDetailVo(long Id, string Name, string? Description, int DocumentCount,
-    int ReadyDocumentCount, int FailedDocumentCount, int SyncingDocumentCount, bool CanRead, DateTime? UpdateTime,
-    IReadOnlyList<AiKnowledgeCatalogAgentVo> Agents);
+public sealed record AiKnowledgeCatalogDetailVo(long Id, string Code, string Name, string? Description,
+    int DocumentCount, int ReadyDocumentCount, int FailedDocumentCount, int SyncingDocumentCount, bool CanRead,
+    DateTime? UpdateTime, IReadOnlyList<AiKnowledgeCatalogAgentVo> Agents);
 
 /// <summary>业务端知识文档目录项；不返回 OSS、索引租约与错误明细等内部字段。</summary>
-public sealed record AiKnowledgeCatalogDocumentVo(long Id, long KnowledgeId, string FileName, string? ContentType,
-    long FileSize, string Status, string VectorSyncStatus, int ChunkCount, DateTime? IndexedAt,
+public sealed record AiKnowledgeCatalogDocumentVo(long Id, string Code, long KnowledgeId, string FileName,
+    string? ContentType, long FileSize, string Status, string VectorSyncStatus, int ChunkCount, DateTime? IndexedAt,
     DateTime? CreateTime, bool CanDownloadOriginal);
 
 public sealed class AiKnowledgeBo
@@ -286,6 +294,10 @@ public sealed class AiKnowledgeStatusBo
 public sealed class AiKnowledgeDocumentVo
 {
     public long Id { get; set; }
+
+    /// <summary>业务编码（纯展示，全局唯一）。</summary>
+    public string Code { get; set; } = "";
+
     public long KnowledgeId { get; set; }
     public long OssId { get; set; }
     public string FileName { get; set; } = "";

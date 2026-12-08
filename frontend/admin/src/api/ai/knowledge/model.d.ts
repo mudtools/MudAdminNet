@@ -31,6 +31,8 @@ export interface AiAgentVersionReference {
 
 export interface AiKnowledge {
   id: AiChatId;
+  /** 业务编码（系统内置 AIKB 规则生成，只读） */
+  code: string;
   name: string;
   description?: null | string;
   embeddingModelKey: string;
@@ -103,6 +105,8 @@ export interface AiKnowledgeDocument {
   id: AiChatId;
   knowledgeId: AiChatId;
   ossId: AiChatId;
+  /** 业务编码（系统内置 KBDOC 规则生成，全局唯一，只读） */
+  code: string;
   fileName: string;
   contentType?: null | string;
   fileSize: number;
@@ -140,6 +144,8 @@ export interface AiKnowledgeDocument {
 /** 文档工作台摘要：四类计数与能力位（轻量，可每 5 秒轮询） */
 export interface AiKnowledgeWorkspace {
   id: AiChatId;
+  /** 业务编码（系统内置 AIKB 规则生成，只读） */
+  code: string;
   name: string;
   /** 0 启用，1 停用 */
   status: '0' | '1';
@@ -221,6 +227,8 @@ export interface AiKnowledgePreviewItem {
   knowledgeId: AiChatId;
   knowledgeName: string;
   documentId: AiChatId;
+  /** 知识库文档业务编码（KBDOC） */
+  documentCode: string;
   fileName: string;
   chunkId: AiChatId;
   chunkNo: number;

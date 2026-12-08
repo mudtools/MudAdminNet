@@ -248,6 +248,7 @@ async function ensureFocusItem(seq: number) {
     items.value = [
       {
         id: found.id,
+        code: found.code,
         name: found.name,
         description: found.description,
         documentCount: found.documentCount,

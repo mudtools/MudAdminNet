@@ -38,7 +38,8 @@ public sealed class GetAiKnowledgePageQueryHandler(
             .WhereIf(!string.IsNullOrWhiteSpace(query.Name), a => a.Name.Contains(query.Name!))
             .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                a.Name.Contains(query.Keyword!) || a.Description!.Contains(query.Keyword!));
+                a.Name.Contains(query.Keyword!) || a.Code.Contains(query.Keyword!)
+                || a.Description!.Contains(query.Keyword!));
         var page = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
         foreach (var order in OrderByMapper.Map<AiKnowledgeEntity>(page))
@@ -92,6 +93,7 @@ public sealed class GetAiKnowledgePageQueryHandler(
             return new AiKnowledgeVo
             {
                 Id = row.Id,
+                Code = row.Code,
                 Name = row.Name,
                 Description = row.Description,
                 EmbeddingModelKey = row.EmbeddingModelKey,
@@ -218,7 +220,7 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
             // 关键词复用查询护栏（去空白 + 64 字符上限），与分段/目录查询保持一致。
             var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
             select = select
-                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!))
+                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
                 .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
                 .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
                     a => a.VectorSyncStatus == query.VectorSyncStatus);
@@ -238,6 +240,50 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
             return vo;
         }).ToArray();
         return PageResult.Build(items, total);
+    }
+}
+
+/// <summary>
+/// 知识文档清单导出：筛选项与治理端列表一致，绕开列表 200 行上限，最多导出 10000 行
+/// （与文档中心/访问日志导出同口径，超出请缩小筛选范围）。
+/// </summary>
+public sealed class GetAiKnowledgeDocumentExportQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeDocumentExportQuery, IReadOnlyList<AiKnowledgeDocumentVo>>
+{
+    private const int MaxRows = 10_000;
+
+    public async ValueTask<IReadOnlyList<AiKnowledgeDocumentVo>> Handle(
+        GetAiKnowledgeDocumentExportQuery query, CancellationToken cancellationToken)
+    {
+        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
+            || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
+                cancellationToken))
+        {
+            return [];
+        }
+
+        var select = fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId);
+        if (query.OnlyFailed)
+        {
+            select = select.Where(a => a.Status == AiKnowledgeDocumentStatus.Failed
+                                       || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
+        }
+        else
+        {
+            var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
+            select = select
+                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
+                .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
+                .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
+                    a => a.VectorSyncStatus == query.VectorSyncStatus);
+        }
+
+        var rows = await select.OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id)
+            .Take(MaxRows).ToListAsync(cancellationToken);
+        return rows.Select(AiKnowledgeMapping.ToDocumentVo).ToArray();
     }
 }
 
@@ -279,6 +325,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
         return new AiKnowledgeWorkspaceVo
         {
             Id = entity.Id,
+            Code = entity.Code,
             Name = entity.Name,
             Status = entity.Status,
             EmbeddingModelKey = entity.EmbeddingModelKey,
@@ -416,6 +463,7 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
         if (keyword is not null)
         {
             select = select.Where(a => a.Name.Contains(keyword)
+                                       || a.Code.Contains(keyword)
                                        || (a.Description != null && a.Description.Contains(keyword)));
         }
 
@@ -441,7 +489,7 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
             var counts = AiKnowledgeDocumentCounts.FromRows(documents
                 .Where(item => item.KnowledgeId == row.Id)
                 .Select(item => (item.Status, (string?)item.VectorSyncStatus)));
-            return new AiKnowledgeCatalogItemVo(row.Id, row.Name, row.Description, counts.Total,
+            return new AiKnowledgeCatalogItemVo(row.Id, row.Code, row.Name, row.Description, counts.Total,
                 counts.Ready,
                 capabilities.TryGetValue(row.Id, out var capability) && capability.CanRead,
                 row.UpdateTime,
@@ -474,7 +522,7 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
             documents.Select(a => (a.Status, (string?)a.VectorSyncStatus)));
         var capabilities = await accessGuard.GetCapabilitiesAsync([entity.Id], cancellationToken);
         var agents = await agentDirectory.ResolveAsync([entity.Id], cancellationToken);
-        return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Name, entity.Description, counts.Total,
+        return new AiKnowledgeCatalogDetailVo(entity.Id, entity.Code, entity.Name, entity.Description, counts.Total,
             counts.Ready, counts.Failed, counts.Syncing,
             capabilities.TryGetValue(entity.Id, out var capability) && capability.CanRead,
             entity.UpdateTime,
@@ -513,9 +561,9 @@ public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
             .Page(pageNum, pageSize).ToListAsync(cancellationToken);
         var downloadable = await AiKnowledgeDownloadCapability.ResolveAsync(documentDownloadAccess,
             rows.Select(row => row.SourceDocumentId), cancellationToken);
-        var items = rows.Select(document => new AiKnowledgeCatalogDocumentVo(document.Id, document.KnowledgeId,
-            document.FileName, document.ContentType, document.FileSize, document.Status, document.VectorSyncStatus,
-            document.ChunkCount, document.IndexedAt, document.CreateTime,
+        var items = rows.Select(document => new AiKnowledgeCatalogDocumentVo(document.Id, document.Code,
+            document.KnowledgeId, document.FileName, document.ContentType, document.FileSize, document.Status,
+            document.VectorSyncStatus, document.ChunkCount, document.IndexedAt, document.CreateTime,
             AiKnowledgeDownloadCapability.CanDownload(document.SourceDocumentId, downloadable))).ToArray();
         return PageResult.Build(items, total);
     }

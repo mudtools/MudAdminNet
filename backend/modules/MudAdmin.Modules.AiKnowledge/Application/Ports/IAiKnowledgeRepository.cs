@@ -56,8 +56,13 @@ public interface IAiKnowledgeRepository
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<long>? documentIds = null,
         CancellationToken ct = default);
     Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
-    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request, DateTime nowUtc,
-        CancellationToken ct = default);
+
+    /// <summary>
+    /// 文档中心导入：只在真正新增文档时调用 <paramref name="allocateCode"/> 取号，
+    /// 已导入/软删跳过不耗号（编号允许空洞，但不做无意义消耗）。
+    /// </summary>
+    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
+        Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
         CancellationToken ct = default);
@@ -112,6 +117,7 @@ public sealed record AiKnowledgeCitationRow(
     int ChunkNo,
     string Content,
     string FileName,
+    string DocumentCode,
     string KnowledgeName,
     int TokenCount,
     int StartPosition,

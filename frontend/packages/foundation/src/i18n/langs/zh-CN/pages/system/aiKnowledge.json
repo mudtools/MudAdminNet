@@ -263,5 +263,9 @@
   "presetLaws": "法规",
   "presetTable": "表格",
   "presetPresentation": "演示文稿",
-  "presetOne": "整篇一块"
+  "presetOne": "整篇一块",
+  "columnCode": "编码",
+  "exportDocuments": "导出清单",
+  "exportFileName": "{name}-文档清单.xlsx",
+  "exportDocumentsFailed": "文档清单导出失败"
 }

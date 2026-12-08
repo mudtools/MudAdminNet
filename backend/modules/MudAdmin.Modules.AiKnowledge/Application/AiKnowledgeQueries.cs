@@ -24,6 +24,16 @@ public sealed record GetAiKnowledgeDocumentsQuery(
     string? VectorSyncStatus = null,
     bool OnlyFailed = false) : IQuery<PageResult<AiKnowledgeDocumentVo>>;
 
+/// <summary>
+/// 知识文档清单导出：与列表同一组筛选条件，但不受列表页大小上限约束（导出专用，单次上限见处理器）。
+/// </summary>
+public sealed record GetAiKnowledgeDocumentExportQuery(
+    long KnowledgeId,
+    string? Keyword = null,
+    string? Status = null,
+    string? VectorSyncStatus = null,
+    bool OnlyFailed = false) : IQuery<IReadOnlyList<AiKnowledgeDocumentVo>>;
+
 /// <summary>文档工作台首屏与轮询摘要；库不存在或不可查询时返回 <c>null</c>。</summary>
 public sealed record GetAiKnowledgeWorkspaceQuery(long KnowledgeId) : IQuery<AiKnowledgeWorkspaceVo?>;
 
