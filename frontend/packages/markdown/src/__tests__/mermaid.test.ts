@@ -108,7 +108,9 @@ describe('Mermaid 运行时', () => {
 
     enqueueMermaidTask(task);
 
-    await vi.waitFor(() => expect(task.onError).toHaveBeenCalledWith('timeout'));
+    await vi.waitFor(() =>
+      expect(task.onError).toHaveBeenCalledWith('timeout'),
+    );
     expect(task.onSuccess).not.toHaveBeenCalled();
   });
 

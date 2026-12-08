@@ -48,6 +48,38 @@ public sealed class MonitorCleanupStore(IFreeSql fsql) : IMonitorCleanupStore
     public Task<int> PurgeJobLogsAsync(DateTime cutoff, CancellationToken ct = default)
         => fsql.Delete<SysJobLog>().Where(a => a.StartTime < cutoff).ExecuteAffrowsAsync(ct);
 
+    public async Task<int> PurgeLoginInfosAsync(DateTime cutoff, int batchSize, CancellationToken ct = default)
+    {
+        var total = 0;
+        while (true)
+        {
+            var ids = await fsql.Select<SysLoginInfo>()
+                .Where(a => a.LoginTime < cutoff)
+                .OrderBy(a => a.InfoId)
+                .Take(batchSize)
+                .ToListAsync(a => a.InfoId, ct);
+            if (ids.Count == 0)
+            {
+                break;
+            }
+
+            // 与操作日志同策略：按主键区间删除，规避 SQLite 999 变量上限
+            var minId = ids[0];
+            var maxId = ids[ids.Count - 1];
+            var deleted = await fsql.Delete<SysLoginInfo>()
+                .Where(a => a.InfoId >= minId && a.InfoId <= maxId && a.LoginTime < cutoff)
+                .ExecuteAffrowsAsync(ct);
+            total += deleted;
+
+            if (ids.Count < batchSize || deleted == 0)
+            {
+                break;
+            }
+        }
+
+        return total;
+    }
+
     public async Task<AiChatCleanupResult> PurgeAiChatSessionsAsync(DateTime cutoff, int batchSize,
         CancellationToken ct = default)
     {

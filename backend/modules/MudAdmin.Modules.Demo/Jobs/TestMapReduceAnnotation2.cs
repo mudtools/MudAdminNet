@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Demo.Jobs;
 /// 与任务 1 的差异是"动态分片"——按每片 25 条切成 8 片、并行度 8；Map 同时产出每片的和与条数，
 /// Reduce 汇总总量与总条数（200），用于验证分片数与并行度可配置。
 /// </summary>
-[JobExecutor("testMapReduceAnnotation2", Group = "mudadmin", Description = "MapReduce任务（动态分片 + 计数汇总）")]
+[JobExecutor("testMapReduceAnnotation2", Group = SchedulingConstants.DemoGroup, Description = "MapReduce任务（动态分片 + 计数汇总）")]
 public sealed partial class TestMapReduceAnnotation2(
     ILogger<TestMapReduceAnnotation2> logger,
     IJobRetryPolicy retryPolicy,

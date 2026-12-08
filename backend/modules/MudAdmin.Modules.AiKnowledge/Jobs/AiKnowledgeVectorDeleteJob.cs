@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using Quartz;
 
@@ -7,6 +8,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.SharedKernel.Attributes;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Jobs;
 
@@ -15,11 +17,19 @@ public sealed partial class AiKnowledgeVectorDeleteJob(
     ILogger<AiKnowledgeVectorDeleteJob> logger,
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
-    IServiceScopeFactory scopeFactory) : MudAdminJob(logger, retryPolicy, jobLogWriter)
+    IServiceScopeFactory scopeFactory,
+    IOptions<AiOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
         CancellationToken ct)
     {
+        // 墓碑仅由外部向量提供程序的删除路径产生；BuiltIn 无外部集合可清理，自检跳过避免空转
+        if (string.Equals(options.Value.VectorStore.Provider, AiVectorStoreOptions.BuiltIn,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return JobExecutionResult.Skipped("外部向量存储未启用（Provider=BuiltIn），跳过墓碑清理");
+        }
+
         using var scope = scopeFactory.CreateAsyncScope();
         var synchronizer = scope.ServiceProvider.GetRequiredService<AiKnowledgeVectorSynchronizer>();
         var result = await synchronizer.CleanupBatchAsync(ct);

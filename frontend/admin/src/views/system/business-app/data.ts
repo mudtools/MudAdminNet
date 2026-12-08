@@ -1,7 +1,18 @@
+import type { BusinessApp } from '@/api/system/business-app/model';
 import type { VxeGridProps } from 'vxe-table';
 
 import { $t } from '@/locales';
 import { dateCell } from '@mud/foundation';
+
+/** 批量与单行共用同一可删规则：未发布或已下架且无关联菜单 */
+export function canDeleteBusinessApp(
+  row: Pick<BusinessApp, 'menuIds' | 'status'>,
+) {
+  return (
+    (row.status === 'draft' || row.status === 'offline') &&
+    (row.menuIds?.length ?? 0) === 0
+  );
+}
 
 type ScopeSummary = { scopeType: string };
 

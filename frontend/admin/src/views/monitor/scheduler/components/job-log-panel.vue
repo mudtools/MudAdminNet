@@ -1,78 +1,78 @@
 <script setup lang="ts">
-import type { PageQuery } from "@/api/common"
-import type { JobLog } from "@/api/monitor/joblog/model"
-import type { VxeGridInstance, VxeGridListeners } from "vxe-table"
+import type { PageQuery } from '@/api/common';
+import type { JobLog } from '@/api/monitor/joblog/model';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef, watch } from "vue"
+import { h, ref, useTemplateRef, watch } from 'vue';
 
 import {
   jobLogClean,
   jobLogDelete,
   jobLogExport,
   jobLogList,
-} from "@/api/monitor/joblog"
-import { ExportButton, useVbenDrawer } from "@/components"
+} from '@/api/monitor/joblog';
+import { ExportButton, useVbenDrawer } from '@/components';
 import {
   addSortParams,
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
-} from "@/components/vxe-table"
-import { $t } from "@/locales"
-import { confirmDeleteModal } from "@/utils/modal"
-import { ClearOutlined, DeleteOutlined } from "@antdv-next/icons"
-import { useI18n } from "@mud/ui/locales"
-import { Space, Spin } from "antdv-next"
-import { VxeGrid } from "vxe-table"
+} from '@/components/vxe-table';
+import { $t } from '@/locales';
+import { confirmDeleteModal } from '@/utils/modal';
+import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
+import { Space, Spin } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
 
-import { columns } from "./job-log-columns"
-import JobLogDetailDrawer from "./job-log-detail-drawer.vue"
-import JobLogSearchForm from "./job-log-search.vue"
+import { columns } from './job-log-columns';
+import JobLogDetailDrawer from './job-log-detail-drawer.vue';
+import JobLogSearchForm from './job-log-search.vue';
 
 const props = defineProps<{
   /** 父级带入的任务名筛选（来自「任务」或「概览-失败 Top5」） */
-  jobName?: string
-}>()
+  jobName?: string;
+}>();
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, number | string>) => string
-}
+  t: (key: string, params?: Record<string, number | string>) => string;
+};
 
-const searchFormRef = ref<InstanceType<typeof JobLogSearchForm>>()
-const tableLoading = ref(false)
+const searchFormRef = ref<InstanceType<typeof JobLogSearchForm>>();
+const tableLoading = ref(false);
 
 const gridOptions = withDefaultVxeGridOptions<JobLog>({
   checkboxConfig: {
     highlight: true,
     reserve: true,
-    trigger: "row",
+    trigger: 'row',
   },
   columns,
-  height: "auto",
+  height: 'auto',
   keepSource: true,
   pagerConfig: {},
   proxyConfig: {
     showLoading: false,
     ajax: {
       query: async ({ page, sorts }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues)
-        tableLoading.value = true
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
+        tableLoading.value = true;
         try {
           const params: PageQuery = {
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
-          }
-          addSortParams(params, sorts)
-          return await jobLogList(params)
+          };
+          addSortParams(params, sorts);
+          return await jobLogList(params);
         } finally {
-          tableLoading.value = false
+          tableLoading.value = false;
         }
       },
     },
   },
   rowConfig: {
-    keyField: "jobLogId",
+    keyField: 'jobLogId',
   },
   sortConfig: {
     remote: true,
@@ -80,29 +80,29 @@ const gridOptions = withDefaultVxeGridOptions<JobLog>({
   },
   toolbarConfig: {
     slots: {
-      buttons: "toolbar-left",
+      buttons: 'toolbar-left',
     },
   },
-  id: "monitor-scheduler-joblog",
-})
+  id: 'monitor-scheduler-joblog',
+});
 
-const tableRef = useTemplateRef<VxeGridInstance<JobLog>>("tableRef")
+const tableRef = useTemplateRef<VxeGridInstance<JobLog>>('tableRef');
 const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncCheckedRows
-)
-const checkedRows = ref<JobLog[]>([])
+  syncCheckedRows,
+);
+const checkedRows = ref<JobLog[]>([]);
 
 const gridEvents: VxeGridListeners = {
   checkboxAll: syncCheckedRows,
   checkboxChange: syncCheckedRows,
   sortChange: () => query(),
-}
+};
 
 const [JobLogDetailDrawerComp, drawerApi] = useVbenDrawer({
   connectedComponent: JobLogDetailDrawer,
-})
+});
 
 // 父级带入 jobName：写入搜索表单后重新查询（Tab 首次渲染时也生效）。
 // flush:'post' 必须保留：immediate + 默认 pre 时子组件（搜索表单/表格）尚未挂载，
@@ -111,102 +111,138 @@ watch(
   () => props.jobName,
   (value) => {
     if (!value) {
-      return
+      return;
     }
-    searchFormRef.value?.setJobName?.(value)
-    void reload({ jobName: value })
+    searchFormRef.value?.setJobName?.(value);
+    void reload({ jobName: value });
   },
-  { flush: "post", immediate: true }
-)
+  { flush: 'post', immediate: true },
+);
 
 function handlePreview(record: JobLog) {
-  drawerApi.setData({ record })
-  drawerApi.open()
+  drawerApi.setData({ record });
+  drawerApi.open();
 }
 
 function handleClear() {
   confirmDeleteModal({
     onValidated: async () => {
-      await jobLogClean()
-      await reload()
+      await jobLogClean();
+      await reload();
     },
-  })
+  });
 }
 
 async function handleDelete() {
-  const rows = getCheckedRows()
-  const ids = rows.map((row: JobLog) => row.jobLogId)
+  const rows = getCheckedRows();
+  const ids = rows.map((row: JobLog) => row.jobLogId);
   window.modal.confirm({
-    title: t("pages.common.tip"),
-    okType: "danger",
-    content: t("pages.monitor.scheduler.log.deleteConfirm", {
+    title: t('pages.common.tip'),
+    okType: 'danger',
+    content: t('pages.monitor.scheduler.log.deleteConfirm', {
       count: ids.length,
     }),
     onOk: async () => {
-      await jobLogDelete(ids)
-      tableRef.value?.clearCheckboxRow()
-      tableRef.value?.clearCheckboxReserve()
-      await query()
+      await jobLogDelete(ids);
+      tableRef.value?.clearCheckboxRow();
+      tableRef.value?.clearCheckboxReserve();
+      await query();
     },
-  })
+  });
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
-  reload(data)
+  reload(data);
 }
 
 async function buildExportParams() {
-  return (await searchFormRef.value?.getValues()) ?? {}
+  return (await searchFormRef.value?.getValues()) ?? {};
 }
 
 function handleSearchReset() {
-  reload()
+  reload();
 }
 
 function getCheckedRows() {
-  const table = tableRef.value
+  const table = tableRef.value;
   if (!table) {
-    return []
+    return [];
   }
   return [
     ...table.getCheckboxRecords(),
     ...table.getCheckboxReserveRecords(),
-  ] as JobLog[]
+  ] as JobLog[];
 }
 
 function syncCheckedRows() {
-  checkedRows.value = getCheckedRows()
+  checkedRows.value = getCheckedRows();
 }
 
-defineExpose({ reload })
+defineExpose({ reload });
 </script>
 
 <template>
   <div class="h-full min-h-0">
-    <Spin :styles="{ root: { height: '100%' }, container: { height: '100%' } }" :spinning="tableLoading" size="large" :delay="300">
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :spinning="tableLoading"
+      size="large"
+      :delay="300"
+    >
       <div class="flex h-full min-h-0 flex-col gap-3">
-        <JobLogSearchForm ref="searchFormRef" class="shrink-0" @submit="handleSearchSubmit" @reset="handleSearchReset">
+        <JobLogSearchForm
+          ref="searchFormRef"
+          class="shrink-0"
+          @submit="handleSearchSubmit"
+          @reset="handleSearchReset"
+        >
           <template #toolbar>
             <Space>
-              <ExportButton :api="jobLogExport" :file-name="$t('pages.monitor.scheduler.log.exportName')" :permission="['monitor:jobLog:export']" :params="buildExportParams" />
-              <a-button v-access:code="['monitor:jobLog:remove']" :icon="h(ClearOutlined)" @click="handleClear">
+              <ExportButton
+                :api="jobLogExport"
+                :file-name="$t('pages.monitor.scheduler.log.exportName')"
+                :permission="['monitor:jobLog:export']"
+                :params="buildExportParams"
+              />
+              <a-button
+                v-access:code="['monitor:jobLog:remove']"
+                :icon="h(ClearOutlined)"
+                @click="handleClear"
+              >
                 {{ $t('pages.common.clear') }}
               </a-button>
-              <a-button :disabled="checkedRows.length === 0" danger type="primary" v-access:code="['monitor:jobLog:remove']" :icon="h(DeleteOutlined)" @click="handleDelete">
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:jobLog:remove']"
+                :icon="h(DeleteOutlined)"
+                @click="handleDelete"
+              >
                 {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>
         </JobLogSearchForm>
-        <div class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border">
-          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions" v-on="gridEvents">
+        <div
+          class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
+        >
+          <VxeGrid
+            ref="tableRef"
+            class="pt-0 pb-2"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">
                 {{ $t('pages.monitor.scheduler.log.list') }}
               </div>
             </template>
             <template #action="{ row }">
-              <action-button v-access:code="['monitor:jobLog:list']" @click.stop="handlePreview(row)">
+              <action-button
+                v-access:code="['monitor:jobLog:list']"
+                @click.stop="handlePreview(row)"
+              >
                 {{ $t('pages.common.preview') }}
               </action-button>
             </template>

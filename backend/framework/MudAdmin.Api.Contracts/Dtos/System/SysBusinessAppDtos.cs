@@ -36,9 +36,6 @@ public class SysBusinessAppVo
     /// <summary>可见范围</summary>
     public IReadOnlyList<SysBusinessAppScopeVo> Scopes { get; set; } = [];
 
-    /// <summary>当前用户是否可进入（仅“我的应用”填充）</summary>
-    public bool? CanEnter { get; set; }
-
     /// <summary>当前用户可用的有效入口（仅“我的应用”填充）</summary>
     public SysBusinessAppEntryVo? Entry { get; set; }
 }
@@ -128,4 +125,7 @@ public class SysBusinessAppEntryVo
 
     /// <summary>是否为移动入口</summary>
     public bool Mobile { get; set; }
+
+    /// <summary>入口路由参数（与菜单 QueryParam 一致）</summary>
+    public string? QueryParam { get; set; }
 }

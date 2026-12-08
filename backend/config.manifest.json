@@ -100,10 +100,11 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter（Transport/HostName 为运维决策项，其余连接参数与类默认值一致不落文件【内部调优】）；OperLogRetentionDays/AiChatSessionRetentionDays → operLogClean/aiChatSessionClean",
+          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter（Transport/HostName 为运维决策项，其余连接参数与类默认值一致不落文件【内部调优】）；OperLogRetentionDays/AiChatSessionRetentionDays/LoginLogRetentionDays → operLogClean/aiChatSessionClean/loginInfoClean",
           "keys": [
             "AiChatSessionRetentionDays",
             "JobLogRetentionDays",
+            "LoginLogRetentionDays",
             "InstanceRegistry",
             "Broadcast:HostName",
             "Broadcast:Transport",

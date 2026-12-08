@@ -64,6 +64,12 @@ public sealed class SchedulingOptions
     /// </summary>
     public int AiChatSessionRetentionDays { get; set; } = 90;
 
+    /// <summary>
+    /// 登录日志（sys_login_info）保留天数，超期由 loginInfoClean 任务分批清理；≤0 表示不清理。
+    /// 默认 90 天：登录成功/失败记录是安全审计证据，保留期独立于操作日志，便于按需调大。
+    /// </summary>
+    public int LoginLogRetentionDays { get; set; } = 90;
+
     /// <summary>广播传输配置（嵌套节 Scheduling:Broadcast，与配置文件同构）</summary>
     public BroadcastRabbitMqOptions Broadcast { get; set; } = new();
 

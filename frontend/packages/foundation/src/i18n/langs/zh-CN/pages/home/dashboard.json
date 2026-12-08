@@ -46,7 +46,6 @@
     "refresh": "刷新应用",
     "empty": "暂无可见应用",
     "descriptionFallback": "暂无应用说明",
-    "enter": "进入应用",
-    "noMenu": "暂无可用菜单"
+    "enter": "进入应用"
   }
 }

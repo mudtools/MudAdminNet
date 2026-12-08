@@ -57,7 +57,9 @@ describe('renderChatMarkdown', () => {
   });
 
   it('M-01 mermaid 围栏输出图表占位，其它语言仍是普通代码块', () => {
-    const mermaid = renderChatMarkdown('```mermaid\nflowchart TD\n  A --> B\n```');
+    const mermaid = renderChatMarkdown(
+      '```mermaid\nflowchart TD\n  A --> B\n```',
+    );
     expect(mermaid).toContain('class="mud-md-mermaid"');
     expect(mermaid).toContain('data-mermaid-state="pending"');
     expect(mermaid).toContain('class="language-mermaid"');
@@ -80,9 +82,12 @@ describe('renderChatMarkdown', () => {
   });
 
   it('未闭合的 mermaid 围栏标记 truncated', () => {
-    const html = createChatMarkdown().render('```mermaid\nflowchart TD\n  A --> B', {
-      truncatedFenceLine: 0,
-    });
+    const html = createChatMarkdown().render(
+      '```mermaid\nflowchart TD\n  A --> B',
+      {
+        truncatedFenceLine: 0,
+      },
+    );
     expect(html).toContain('data-mermaid-truncated="true"');
   });
 });

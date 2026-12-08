@@ -14,7 +14,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mt-3 w-full max-w-[720px]">
+  <div class="mt-3 w-full">
     <div class="text-muted-foreground mb-1 flex items-center gap-1 text-xs">
       <FileSearchOutlined />
       <span>引用来源 · {{ citations.length }}</span>
@@ -23,7 +23,7 @@ const emit = defineEmits<{
       <Button
         v-for="citation in citations"
         :key="`${citation.knowledgeId}-${citation.documentId}-${citation.chunkId}`"
-        class="h-auto w-full rounded-md px-3 py-2 text-left"
+        class="h-auto! w-full! rounded-md! px-3! py-2! text-left!"
         :title="citation.snippet"
         @click="emit('open', citation)"
       >

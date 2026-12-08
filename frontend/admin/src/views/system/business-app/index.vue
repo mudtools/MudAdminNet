@@ -2,7 +2,7 @@
 import type { BusinessApp } from '@/api/system/business-app/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   businessAppList,
@@ -19,12 +19,12 @@ import {
 } from '@/components/vxe-table';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Popconfirm, Space, Spin, Tag } from 'antdv-next';
+import { Popconfirm, Space, Spin, Tag, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AppModal from './app-modal.vue';
 import BusinessAppSearch from './business-app-search.vue';
-import { columns, summarizeScopes } from './data';
+import { canDeleteBusinessApp, columns, summarizeScopes } from './data';
 import MenusModal from './menus-modal.vue';
 
 const { t } = useI18n() as unknown as {
@@ -36,7 +36,11 @@ const tableLoading = ref(false);
 const ownerNames = ref<Record<string, string>>({});
 
 const gridOptions = withDefaultVxeGridOptions<BusinessApp>({
-  checkboxConfig: { highlight: true, reserve: true },
+  checkboxConfig: {
+    checkMethod: ({ row }) => canDeleteBusinessApp(row as BusinessApp),
+    highlight: true,
+    reserve: true,
+  },
   columns,
   height: 'auto',
   keepSource: true,
@@ -77,21 +81,36 @@ async function loadOwnerNames(rows: BusinessApp[]) {
   if (ids.length === 0) {
     return;
   }
-  const result = await userList({
-    pageNum: 1,
-    pageSize: Math.min(ids.length, 100),
-    userIds: ids.join(','),
-  });
+  const batches: string[][] = [];
+  for (let index = 0; index < ids.length; index += 100) {
+    batches.push(ids.slice(index, index + 100));
+  }
+  const results = await Promise.all(
+    batches.map((batch) =>
+      userList({
+        pageNum: 1,
+        pageSize: batch.length,
+        userIds: batch.join(','),
+      }),
+    ),
+  );
   const names = { ...ownerNames.value };
-  for (const user of result.rows ?? []) {
-    names[String(user.userId)] =
-      user.nickName || user.userName || `#${user.userId}`;
+  for (const result of results) {
+    for (const user of result.rows ?? []) {
+      names[String(user.userId)] =
+        user.nickName || user.userName || `#${user.userId}`;
+    }
   }
   ownerNames.value = names;
 }
 
 const tableRef = useTemplateRef<VxeGridInstance<BusinessApp>>('tableRef');
 const checkedRows = ref<BusinessApp[]>([]);
+const canBatchDelete = computed(
+  () =>
+    checkedRows.value.length > 0 &&
+    checkedRows.value.every(canDeleteBusinessApp),
+);
 const { query, reload } = useTableQuery(searchFormRef, tableRef, () => {
   checkedRows.value = getCheckedRows();
 });
@@ -127,6 +146,7 @@ function handleMenus(record: BusinessApp) {
     id: record.id == null ? undefined : String(record.id),
     menuIds: record.menuIds ?? [],
     name: record.name,
+    status: record.status,
     version: record.version,
   });
   menusModalApi.open();
@@ -194,7 +214,6 @@ function getCheckedRows() {
 
 const statusMeta: Record<string, { color: string; text: string }> = {
   draft: { color: 'default', text: 'pages.system.businessApp.draft' },
-  online: { color: 'success', text: 'pages.system.businessApp.published' },
   published: { color: 'success', text: 'pages.system.businessApp.published' },
   offline: { color: 'warning', text: 'pages.system.businessApp.offline' },
 };
@@ -243,7 +262,7 @@ function handleSearchReset() {
               <a-button
                 v-access:code="['system:business-app:remove']"
                 danger
-                :disabled="checkedRows.length === 0"
+                :disabled="!canBatchDelete"
                 :icon="h(DeleteOutlined)"
                 type="primary"
                 @click="handleMultiDelete"
@@ -308,16 +327,28 @@ function handleSearchReset() {
                 >
                   {{ $t('pages.system.businessApp.takeOffline') }}
                 </action-button>
+                <Tooltip
+                  v-if="!canDeleteBusinessApp(row)"
+                  :title="$t('pages.system.businessApp.deleteDisabledTip')"
+                >
+                  <span class="inline-block cursor-not-allowed">
+                    <action-button
+                      v-access:code="['system:business-app:remove']"
+                      danger
+                      disabled
+                    >
+                      {{ $t('pages.common.delete') }}
+                    </action-button>
+                  </span>
+                </Tooltip>
                 <Popconfirm
+                  v-else
                   placement="left"
                   :title="$t('pages.system.businessApp.deleteConfirm')"
                   @confirm="handleDelete(row)"
                 >
                   <action-button
                     v-access:code="['system:business-app:remove']"
-                    :disabled="
-                      row.status !== 'draft' || (row.menuIds?.length ?? 0) > 0
-                    "
                     danger
                     @click.stop=""
                   >

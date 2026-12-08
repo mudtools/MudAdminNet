@@ -327,9 +327,9 @@
         "200"
       ]
     },
-    "DELETE /system/business-app/{id}": {
+    "DELETE /system/business-app/{ids}": {
       "parameters": [
-        "path:id"
+        "path:ids"
       ],
       "requestBodies": [],
       "responses": [
@@ -10200,7 +10200,8 @@
       "menuName": "string?",
       "path": "string?",
       "component": "string?",
-      "mobile": "boolean"
+      "mobile": "boolean",
+      "queryParam": "string?"
     },
     "SysBusinessAppMenusBo": {
       "menuIds": "array<any>",
@@ -10230,7 +10231,6 @@
       "version": "union(integer|string)?",
       "menuIds": "array<any>",
       "scopes": "array<$ref:SysBusinessAppScopeVo>",
-      "canEnter": "boolean?",
       "entry": "oneOf($ref:SysBusinessAppEntryVo|null)"
     },
     "SysClientBo": {

@@ -75,8 +75,7 @@ const noteOf = (figure: Element) =>
   figure.querySelector<HTMLElement>('.mud-md-mermaid-note');
 const canvasOf = (figure: Element) =>
   figure.querySelector<HTMLElement>('.mud-md-mermaid-canvas');
-const stateOf = (figure: Element) =>
-  figure.getAttribute('data-mermaid-state');
+const stateOf = (figure: Element) => figure.getAttribute('data-mermaid-state');
 
 function must<T>(value: null | T | undefined): T {
   if (value === null || value === undefined) {
@@ -339,8 +338,8 @@ describe('createMarkdownDecorator', () => {
       '```mermaid\nflowchart TD\n  A["<img src=x onerror=alert(1)>"] --> B\n```',
     );
     expect(root.querySelector('figure img')).toBeNull();
-    expect(
-      root.querySelector('.mud-md-mermaid-source')?.textContent,
-    ).toContain('<img');
+    expect(root.querySelector('.mud-md-mermaid-source')?.textContent).toContain(
+      '<img',
+    );
   });
 });

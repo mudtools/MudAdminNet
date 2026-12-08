@@ -132,12 +132,12 @@ public class SysBusinessApp : ConcurrencyEntity, IAggregateRoot
         Status = SysBusinessAppStatuses.Offline;
     }
 
-    /// <summary>删除前校验：仅未发布的空草稿允许直接删除</summary>
+    /// <summary>删除前校验：未发布（草稿/已下架）且无关联菜单允许直接删除</summary>
     public void EnsureDeletable(int associatedMenuCount)
     {
-        if (Status != SysBusinessAppStatuses.Draft)
+        if (Status is not (SysBusinessAppStatuses.Draft or SysBusinessAppStatuses.Offline))
         {
-            throw new DomainException("已发布或已下架应用禁止直接删除");
+            throw new DomainException("已发布应用禁止直接删除，请先下架");
         }
         if (associatedMenuCount > 0)
         {

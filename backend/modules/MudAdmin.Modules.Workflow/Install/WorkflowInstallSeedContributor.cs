@@ -65,9 +65,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         var menus = new List<MenuSeed>
         {
             // 一级菜单
-            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
+            new(WorkflowDirId, 0, "工作流", 7, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
             // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
-            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved",
+            new(TaskDirId, 0, "我的任务", 8, "M", "task", null, null, "carbon:task-approved",
                 Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.root"),
 
             // 工作流分组目录（隐藏页保持挂在工作流根下，URL 不变）
@@ -339,17 +339,17 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 
     private static FlowCategory Category(long id, long parentId, string ancestors, string name, int order,
         DateTime now, long createBy, long createDept) => new()
-    {
-        CategoryId = id,
-        ParentId = parentId,
-        Ancestors = ancestors,
-        CategoryName = name,
-        OrderNum = order,
-        DelFlag = "0",
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
+        {
+            CategoryId = id,
+            ParentId = parentId,
+            Ancestors = ancestors,
+            CategoryName = name,
+            OrderNum = order,
+            DelFlag = "0",
+            CreateDept = createDept,
+            CreateBy = createBy,
+            CreateTime = now
+        };
 
     private static List<FlowSpel> BuildSpels(DateTime now, long createBy, long createDept) =>
     [
@@ -536,40 +536,40 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     private static FlowNode Node(long id, int nodeType, long definitionId, string code, string name,
         string coordinate, string delFlag, DateTime now, long createBy, long createDept,
         string? permissionFlag = null, string? nodeRatio = null, string? formPath = null, string? ext = null) => new()
-    {
-        Id = id,
-        NodeType = nodeType,
-        DefinitionId = definitionId,
-        NodeCode = code,
-        NodeName = name,
-        PermissionFlag = permissionFlag,
-        NodeRatio = nodeRatio,
-        Coordinate = coordinate,
-        FormBinding = formPath is null
+        {
+            Id = id,
+            NodeType = nodeType,
+            DefinitionId = definitionId,
+            NodeCode = code,
+            NodeName = name,
+            PermissionFlag = permissionFlag,
+            NodeRatio = nodeRatio,
+            Coordinate = coordinate,
+            FormBinding = formPath is null
             ? null
             : WorkflowFormBinding.Business(formPath).ToStorageJson(),
-        Ext = ext,
-        DelFlag = delFlag,
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
+            Ext = ext,
+            DelFlag = delFlag,
+            CreateDept = createDept,
+            CreateBy = createBy,
+            CreateTime = now
+        };
 
     private static FlowSkip Skip(long id, long definitionId, string nowCode, int nowType, string nextCode, int nextType,
         string skipType, string skipName, string coordinate, DateTime now, long createBy, long createDept) => new()
-    {
-        Id = id,
-        DefinitionId = definitionId,
-        NowNodeCode = nowCode,
-        NowNodeType = nowType,
-        NextNodeCode = nextCode,
-        NextNodeType = nextType,
-        SkipType = skipType,
-        SkipName = skipName,
-        Coordinate = coordinate,
-        DelFlag = "0",
-        CreateDept = createDept,
-        CreateBy = createBy,
-        CreateTime = now
-    };
+        {
+            Id = id,
+            DefinitionId = definitionId,
+            NowNodeCode = nowCode,
+            NowNodeType = nowType,
+            NextNodeCode = nextCode,
+            NextNodeType = nextType,
+            SkipType = skipType,
+            SkipName = skipName,
+            Coordinate = coordinate,
+            DelFlag = "0",
+            CreateDept = createDept,
+            CreateBy = createBy,
+            CreateTime = now
+        };
 }

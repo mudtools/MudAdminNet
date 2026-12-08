@@ -13,6 +13,7 @@ export interface BusinessAppEntry {
   path?: string;
   component?: string;
   mobile: boolean;
+  queryParam?: string;
 }
 
 /** 业务应用 */
@@ -29,6 +30,5 @@ export interface BusinessApp {
   version?: number;
   menuIds?: ID[];
   scopes?: BusinessAppScope[];
-  canEnter?: boolean;
   entry?: BusinessAppEntry;
 }

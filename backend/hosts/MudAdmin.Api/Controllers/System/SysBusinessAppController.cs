@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Api.Controllers.System;
 
@@ -38,7 +39,7 @@ public sealed class SysBusinessAppController(IMediator mediator) : ControllerBas
     [OperLog("业务应用", BusinessType.Query, Action = "查询业务应用详情", Target = "业务应用",
         TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
-    [RequirePermission("system:business-app:query")]
+    [RequirePermission("system:business-app:query", "system:business-app:edit")]
     public async Task<R<SysBusinessAppVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysBusinessAppQuery(id), ct));
 
@@ -93,13 +94,13 @@ public sealed class SysBusinessAppController(IMediator mediator) : ControllerBas
         return R.Ok();
     }
 
-    /// <summary>删除业务应用（DELETE /system/business-app/{id}；仅空草稿）</summary>
-    [HttpDelete("{id:long}")]
+    /// <summary>删除业务应用（DELETE /system/business-app/{ids}；逗号分隔，仅未发布且无菜单）</summary>
+    [HttpDelete("{ids}")]
     [RequirePermission("system:business-app:remove")]
-    [OperLog("业务应用", BusinessType.Delete, Action = "删除业务应用", Target = "业务应用", TargetRouteKey = "id")]
-    public async Task<R<object?>> Remove(long id, CancellationToken ct)
+    [OperLog("业务应用", BusinessType.Delete, Action = "删除业务应用", Target = "业务应用", TargetRouteKey = "ids")]
+    public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {
-        await mediator.Send(new DeleteSysBusinessAppCommand(id), ct);
+        await mediator.Send(new DeleteSysBusinessAppCommand(IdListUtils.ParseLongIds(ids)), ct);
         return R.Ok();
     }
 }
