@@ -17,17 +17,20 @@ import {
 import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
-  FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { formLabelCol } from '@mud/foundation';
+import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
-import { Form, FormItem } from 'antdv-next';
+import { Form, FormItem, message } from 'antdv-next';
 
 import ScopeEditor from './scope-editor.vue';
-import { useUserOptions } from './user-options';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -45,7 +48,7 @@ interface FormData {
   description: string;
   id?: number | string;
   name: string;
-  ownerUserId?: number | string;
+  ownerUserId?: string;
   version?: number;
 }
 
@@ -63,13 +66,7 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const scopes = ref<BusinessAppScope[]>([]);
 const formInstance = ref<FormInstance>();
-
-const {
-  loadByIds: loadOwner,
-  loading: ownerLoading,
-  options: ownerOptions,
-  search: searchOwner,
-} = useUserOptions();
+const ownerSource = createUserSelectorSource();
 
 const formRules = computed<AntdFormRules<FormData>>(() => ({
   code: [
@@ -88,7 +85,6 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
       trigger: 'blur',
     },
   ],
-  ownerUserId: [{ required: true, message: t('ui.formRules.selectRequired') }],
 }));
 
 function customFormValueGetter() {
@@ -127,9 +123,6 @@ const [BasicModal, modalApi] = useVbenModal({
           version: record.version,
         };
         scopes.value = cloneDeep(record.scopes ?? []);
-        if (formData.value.ownerUserId) {
-          await loadOwner([formData.value.ownerUserId]);
-        }
       } else {
         formData.value = getDefaultValues();
         scopes.value = [];
@@ -144,6 +137,12 @@ const [BasicModal, modalApi] = useVbenModal({
 async function handleConfirm() {
   try {
     modalApi.lock(true);
+    // 选择器的回显与选中都在组件内部，不进入 antd Form 的字段存储，
+    // 因此这里显式校验负责人（必填）后再走 Form 校验。
+    if (!formData.value.ownerUserId) {
+      message.warning(t('ui.formRules.selectRequired'));
+      return;
+    }
     await formInstance.value?.validate();
     const data: Partial<BusinessApp> = {
       ...formData.value,
@@ -199,20 +198,14 @@ async function handleClosed() {
       </FormItem>
       <FormItem
         :label="$t('pages.system.businessApp.owner')"
-        name="ownerUserId"
-        :rules="formRules.ownerUserId"
         :tooltip="$t('pages.system.businessApp.ownerTooltip')"
       >
-        <Select
-          allow-clear
-          class="w-full"
-          :filter-option="false"
-          :loading="ownerLoading"
-          :options="ownerOptions"
+        <SelectorField
+          v-model="formData.ownerUserId"
+          :columns="userSelectorColumns(t)"
           :placeholder="$t('pages.system.businessApp.ownerPlaceholder')"
-          show-search
-          v-model:value="formData.ownerUserId"
-          @search="searchOwner"
+          :source="ownerSource"
+          :title="$t('pages.system.businessApp.owner')"
         />
       </FormItem>
       <FormItem

@@ -64,7 +64,11 @@ async function rebuild() {
       parseFormRule(props.content),
       props.fieldPermissions,
     );
-    const formCreate = await loadFormRuntime(undefined, context.api.form);
+    const formCreate = await loadFormRuntime(
+      undefined,
+      context.api.form,
+      context.i18n,
+    );
     if (current !== generation) {
       return;
     }

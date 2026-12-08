@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { BusinessAppScope } from '@/api/system/business-app/model';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { ScopeTypes } from '@/api/system/business-app';
 import { roleOptionSelect } from '@/api/system/role';
 import { getDeptTree } from '@/api/system/user';
 import { DeptTreeSelect } from '@/components/dept-tree-select';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
+import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Select, Switch } from 'antdv-next';
-
-import { useUserOptions } from './user-options';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -25,12 +28,17 @@ const typeOptions = computed(() => [
 ]);
 
 const roleOptions = ref<{ label: string; value: number | string }[]>([]);
-const {
-  loadByIds,
-  loading: userLoading,
-  options: userOptions,
-  search: searchUsers,
-} = useUserOptions();
+/** 用户范围行：一个行一个人，选择器负责关键词检索与名称回显（不再自己缓存选项） */
+const userSource = createUserSelectorSource();
+
+/** 行内用户选择器只接受单值，空值统一回落 0（与新增行时的占位一致） */
+function setScopeUser(
+  scope: BusinessAppScope,
+  value: string | string[] | undefined,
+) {
+  const next = Array.isArray(value) ? value[0] : value;
+  scope.scopeId = next || 0;
+}
 
 const isAll = computed(() =>
   scopes.value.some((scope) => scope.scopeType === ScopeTypes.All),
@@ -64,14 +72,6 @@ async function loadRoleOptions() {
     value: role.roleId,
   }));
 }
-
-watch(
-  () => scopes.value.filter((scope) => scope.scopeType === ScopeTypes.User),
-  (userScopes) => {
-    void loadByIds(userScopes.map((scope) => String(scope.scopeId)));
-  },
-  { deep: true, immediate: true },
-);
 
 onMounted(loadRoleOptions);
 </script>
@@ -112,17 +112,14 @@ onMounted(loadRoleOptions);
           :api="getDeptTree"
           v-model:value="scope.scopeId"
         />
-        <Select
+        <SelectorField
           v-else
-          allow-clear
-          class="flex-1"
-          :filter-option="false"
-          :loading="userLoading"
-          :options="userOptions"
+          :columns="userSelectorColumns(t)"
+          :model-value="scope.scopeId ? String(scope.scopeId) : undefined"
           :placeholder="$t('pages.system.businessApp.ownerPlaceholder')"
-          show-search
-          v-model:value="scope.scopeId"
-          @search="searchUsers"
+          :source="userSource"
+          :title="$t('pages.system.businessApp.user')"
+          @update:model-value="setScopeUser(scope, $event)"
         />
         <Button danger type="text" @click="removeScope(index)">
           {{ $t('pages.system.businessApp.remove') }}

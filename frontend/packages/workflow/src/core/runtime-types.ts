@@ -214,9 +214,27 @@ export interface WorkflowHandlerInfo {
   storageId: string;
   handlerCode?: string;
   handlerName?: null | string;
+  /** 所属分组名（部门名/默认分组），用于同名区分 */
+  groupName?: null | string;
+}
+
+/** 办理人分组树节点（与后端 TreeVo 对齐）。 */
+export interface WorkflowHandlerGroup {
+  children?: WorkflowHandlerGroup[];
+  key: string;
+  label: string;
+}
+
+/** 办理人分页结果：行 + 总数 + 部门树，后端已一次返回，前端不再丢弃。 */
+export interface WorkflowHandlerPage {
+  groups: WorkflowHandlerGroup[];
+  rows: WorkflowHandlerInfo[];
+  total: number;
 }
 
 export interface WorkflowHandlerQuery {
+  /** 左侧部门树选中的部门 id */
+  groupId?: string;
   handlerName?: string;
   handlerType?: string;
   pageNum?: number;

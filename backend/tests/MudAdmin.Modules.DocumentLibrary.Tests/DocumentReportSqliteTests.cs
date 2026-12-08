@@ -193,6 +193,28 @@ public sealed class DocumentReportSqliteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 列表Ids过滤应只返回指定文档且仍遵守可见性()
+    {
+        await InsertDocumentAsync(120, Now, ownerId: 1);
+        await InsertDocumentAsync(121, Now, ownerId: 1);
+        await InsertDocumentAsync(122, Now, ownerId: 2);
+        var handler = new GetDocumentPageQueryHandler(_database.Fsql,
+            new DocumentCategoryRepository(_database.Fsql), AccessChecker(), ImportReader(),
+            new DocumentFavoriteRepository(_database.Fsql),
+            new DocumentAccessLogRepository(_database.Fsql), _currentUser);
+
+        var page = await handler.Handle(new GetDocumentPageQuery(new DocumentPageQuery
+        {
+            PageNum = 1,
+            PageSize = 10,
+            Ids = [121, 122]
+        }), CancellationToken.None);
+
+        Assert.Equal(1, page.Total);
+        Assert.Equal(121, Assert.Single(page.Rows).Id);
+    }
+
+    [Fact]
     public async Task 访问日志分页应只返回可见文档并支持过滤()
     {
         await InsertDocumentAsync(70, Now, ownerId: 1);

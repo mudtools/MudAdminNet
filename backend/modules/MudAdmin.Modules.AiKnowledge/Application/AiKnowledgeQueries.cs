@@ -8,8 +8,8 @@ using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Application;
 
-public sealed record GetAiKnowledgePageQuery(PageQuery Page, string? Name, string? Status, string? Keyword)
-    : IQuery<PageResult<AiKnowledgeVo>>;
+public sealed record GetAiKnowledgePageQuery(PageQuery Page, string? Name, string? Status, string? Keyword,
+    IReadOnlyList<long>? Ids = null) : IQuery<PageResult<AiKnowledgeVo>>;
 public sealed record GetAiKnowledgeQuery(long Id) : IQuery<AiKnowledgeVo?>;
 
 /// <summary>

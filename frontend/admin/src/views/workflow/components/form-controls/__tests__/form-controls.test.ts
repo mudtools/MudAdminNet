@@ -1,7 +1,10 @@
+import type { SelectorGroup, SelectorSource } from '@mud/selectors';
+
 import type { Component } from 'vue';
 
 import { flushPromises, shallowMount } from '@vue/test-utils';
 
+import { clearSelectorCache } from '@mud/selectors';
 import {
   DictSelect,
   HandlerSelect,
@@ -9,6 +12,15 @@ import {
   workflowFormRuntimeKey,
 } from '@mud/workflow/views/start';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@mud/ui/business/selector', () => ({
+  SelectorField: {
+    name: 'SelectorField',
+    props: ['disabled', 'mode', 'modelValue', 'placeholder', 'source', 'title'],
+    emits: ['update:modelValue'],
+    setup: () => () => null,
+  },
+}));
 
 const {
   handlerFeedback,
@@ -24,9 +36,13 @@ const {
       handlerName: `回显${storageId}`,
     })),
   ),
-  handlerResult: vi.fn(async () => [
-    { storageId: '2', handlerCode: 'zhangsan', handlerName: '张三' },
-  ]),
+  handlerResult: vi.fn(async () => ({
+    groups: [
+      { key: '1', label: '总部', children: [{ key: '2', label: '研发' }] },
+    ],
+    rows: [{ storageId: '2', handlerCode: 'zhangsan', handlerName: '张三' }],
+    total: 1,
+  })),
   listDictOptions: vi.fn(async (dictType: string) =>
     dictType === 'sys_normal_disable'
       ? [
@@ -59,10 +75,17 @@ function mountControlWithApi(
   });
 }
 
-/** 选择器子组件（antdv-next 在浅渲染下以桩存在，仍可读取 props/触发事件） */
+/** antdv-next 在浅渲染下以桩存在，仍可读取 props/触发事件 */
 const select = { name: 'ASelect' };
 
+/** 办理人数据源固定提供 groups/available，测试里收敛成必选便于直接调用。 */
+type HandlerSource = SelectorSource & {
+  available(): boolean;
+  groups(): Promise<SelectorGroup[]>;
+};
+
 beforeEach(() => {
+  clearSelectorCache();
   formApi = {
     listDictOptions,
     listOptions,
@@ -75,9 +98,13 @@ beforeEach(() => {
   listDictOptions.mockClear();
   listOptions.mockReset();
   listOptionSources.mockReset();
-  handlerResult.mockResolvedValue([
-    { storageId: '2', handlerCode: 'zhangsan', handlerName: '张三' },
-  ]);
+  handlerResult.mockResolvedValue({
+    groups: [
+      { key: '1', label: '总部', children: [{ key: '2', label: '研发' }] },
+    ],
+    rows: [{ storageId: '2', handlerCode: 'zhangsan', handlerName: '张三' }],
+    total: 1,
+  });
   handlerFeedback.mockImplementation(async (storageIds: string[]) =>
     storageIds.map((storageId) => ({
       storageId,
@@ -96,55 +123,87 @@ beforeEach(() => {
 });
 
 describe('人员/部门选择控件', () => {
-  it('按办理人类型加载首屏选项并回显已选名称', async () => {
+  it('透传触发器属性并暴露办理人数据源', async () => {
     const wrapper = mountControlWithApi(HandlerSelect, {
-      props: { handlerType: '用户', modelValue: '2' },
+      props: { handlerType: '用户', modelValue: '2', title: '办理人' },
     });
     await flushPromises();
 
-    expect(handlerResult).toHaveBeenCalledWith(
-      expect.objectContaining({ handlerType: '用户', pageNum: 1 }),
-    );
-    // 首屏结果已包含已选值时不额外回显
-    expect(handlerFeedback).not.toHaveBeenCalled();
-    expect(wrapper.findComponent(select).props('options')).toEqual([
-      { label: '张三', value: '2' },
-    ]);
+    const field = wrapper.findComponent({ name: 'SelectorField' });
+    expect(field.exists()).toBe(true);
+    expect(field.props('mode')).toBe('single');
+    expect(field.props('modelValue')).toBe('2');
+    expect(field.props('title')).toBe('办理人');
+
+    const source = field.props('source') as SelectorSource;
+    expect(source.id).toBe('workflow-handler:用户');
+    expect(source.available?.()).toBe(true);
+    expect(source.capabilities).toEqual({ group: true, resolve: true });
   });
 
-  it('已选值不在当前结果页时走办理人回显接口合并选项', async () => {
+  it('按关键字检索时透传类型与分页参数', async () => {
+    const wrapper = mountControlWithApi(HandlerSelect, {
+      props: { handlerType: '部门', modelValue: undefined },
+    });
+    await flushPromises();
+    handlerResult.mockClear();
+
+    const source = wrapper
+      .findComponent({ name: 'SelectorField' })
+      .props('source') as HandlerSource;
+    const page = await source.search({
+      keyword: '研发',
+      pageNum: 2,
+      pageSize: 10,
+    });
+
+    expect(handlerResult).toHaveBeenCalledWith({
+      groupId: undefined,
+      handlerName: '研发',
+      handlerType: '部门',
+      pageNum: 2,
+      pageSize: 10,
+    });
+    expect(page.total).toBe(1);
+    expect(page.rows[0]).toMatchObject({ key: '2', label: '张三' });
+  });
+
+  it('分组树只拉取一次并缓存', async () => {
+    const wrapper = mountControlWithApi(HandlerSelect, {
+      props: { handlerType: '用户' },
+    });
+    await flushPromises();
+    handlerResult.mockClear();
+
+    const source = wrapper
+      .findComponent({ name: 'SelectorField' })
+      .props('source') as HandlerSource;
+    const groups = await source.groups();
+    expect(groups).toEqual([
+      { key: '1', label: '总部', children: [{ key: '2', label: '研发' }] },
+    ]);
+    await source.groups();
+    expect(handlerResult).toHaveBeenCalledTimes(1);
+    expect(handlerResult).toHaveBeenCalledWith({
+      handlerType: '用户',
+      pageNum: 1,
+      pageSize: 1,
+    });
+  });
+
+  it('已选值不在结果页时按 key 水合名称', async () => {
     const wrapper = mountControlWithApi(HandlerSelect, {
       props: { handlerType: '部门', modelValue: 'dept:9' },
     });
     await flushPromises();
+    handlerFeedback.mockClear();
 
+    const source = wrapper
+      .findComponent({ name: 'SelectorField' })
+      .props('source') as HandlerSource;
+    const items = await source.resolve(['dept:9']);
     expect(handlerFeedback).toHaveBeenCalledWith(['dept:9']);
-    expect(wrapper.findComponent(select).props('options')).toContainEqual({
-      label: '回显dept:9',
-      value: 'dept:9',
-    });
-  });
-
-  it('搜索输入防抖后再发起远程检索', async () => {
-    vi.useFakeTimers();
-    try {
-      const wrapper = mountControlWithApi(HandlerSelect, {
-        props: { modelValue: undefined },
-      });
-      await flushPromises();
-      handlerResult.mockClear();
-
-      wrapper.findComponent(select).vm.$emit('search', '张');
-      expect(handlerResult).not.toHaveBeenCalled();
-
-      vi.advanceTimersByTime(300);
-      await flushPromises();
-      expect(handlerResult).toHaveBeenCalledWith(
-        expect.objectContaining({ handlerName: '张' }),
-      );
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(items[0]).toMatchObject({ key: 'dept:9', label: '回显dept:9' });
   });
 
   it('选择后向表单回传值', async () => {
@@ -153,8 +212,29 @@ describe('人员/部门选择控件', () => {
     });
     await flushPromises();
 
-    wrapper.findComponent(select).vm.$emit('update:value', ['1', '2']);
+    const field = wrapper.findComponent({ name: 'SelectorField' });
+    expect(field.props('mode')).toBe('multiple');
+    await field.vm.$emit('update:modelValue', ['1', '2']);
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([['1', '2']]);
+  });
+
+  it('无可用接口时声明数据源不可用（退化为 ID 输入）', async () => {
+    const wrapper = shallowMount(HandlerSelect, {
+      props: { handlerType: '用户' },
+    });
+    await flushPromises();
+
+    const source = wrapper
+      .findComponent({ name: 'SelectorField' })
+      .props('source') as HandlerSource;
+    expect(source.available?.()).toBe(false);
+    const page = await source.search({
+      keyword: '张',
+      pageNum: 1,
+      pageSize: 20,
+    });
+    expect(page).toEqual({ rows: [], total: 0 });
+    expect(handlerResult).not.toHaveBeenCalled();
   });
 });
 

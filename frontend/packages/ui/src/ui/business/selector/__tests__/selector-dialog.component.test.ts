@@ -1,0 +1,171 @@
+import type { SelectorSource } from '@mud/selectors';
+
+import { flushPromises, mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
+
+import { clearSelectorCache } from '@mud/selectors';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import SelectorDialog from '../selector-dialog.vue';
+
+const i18n = createI18n({
+  legacy: false,
+  locale: 'zh-CN',
+  messages: { 'zh-CN': {} },
+  missingWarn: false,
+});
+
+function makeSource(overrides: Partial<SelectorSource> = {}): SelectorSource {
+  return {
+    id: 'fake',
+    async resolve(keys) {
+      return keys.map((key) => ({ key, label: `name-${key}` }));
+    },
+    async search() {
+      return {
+        rows: [
+          { key: '1', label: '甲' },
+          { key: '2', label: '乙' },
+          { key: '3', label: '丙' },
+        ],
+        total: 3,
+      };
+    },
+    ...overrides,
+  };
+}
+
+/** Modal 默认 teleport 到 body，stub 掉 teleport 后可直接在 wrapper 内断言。 */
+function mountDialog(props: Record<string, unknown> = {}) {
+  return mount(SelectorDialog, {
+    global: { plugins: [i18n], stubs: { teleport: true } },
+    props: { open: true, source: makeSource(), ...props },
+  });
+}
+
+function okButton(wrapper: ReturnType<typeof mountDialog>) {
+  return wrapper.find('.ant-modal-footer .ant-btn-primary');
+}
+
+beforeEach(() => {
+  clearSelectorCache();
+});
+
+describe('SelectorDialog 选择回填', () => {
+  it('initialKeys 打开即选中并显示名称', async () => {
+    const wrapper = mountDialog({ initialKeys: ['2'], mode: 'multiple' });
+    await flushPromises();
+
+    expect(wrapper.find('.selector__count').text()).toBe('1');
+    expect(wrapper.find('.selector__selected-body').text().includes('乙')).toBe(
+      true,
+    );
+  });
+
+  it('单选未选时确认按钮禁用', async () => {
+    const wrapper = mountDialog({ mode: 'single' });
+    await flushPromises();
+
+    expect(okButton(wrapper).attributes('disabled')).toBeDefined();
+  });
+
+  it('达上限后未选项的勾选框禁用', async () => {
+    const wrapper = mountDialog({ initialKeys: ['1'], maxSelect: 1 });
+    await flushPromises();
+
+    const boxes = wrapper.findAll(
+      '.ant-table-tbody tr.ant-table-row .ant-checkbox-input',
+    );
+    expect(boxes).toHaveLength(3);
+    // 已选中的第 1 行保持可用，其余两行因达上限而禁用
+    expect(boxes[0]?.attributes('disabled')).toBeUndefined();
+    expect(boxes[1]?.attributes('disabled')).toBeDefined();
+    expect(boxes[2]?.attributes('disabled')).toBeDefined();
+  });
+
+  it('从已选面板移除后提交不再包含该 key', async () => {
+    const wrapper = mountDialog({ initialKeys: ['1', '2'], mode: 'multiple' });
+    await flushPromises();
+
+    const [firstRemove] = wrapper.findAll('.selector__selected-item button');
+    if (!firstRemove) {
+      throw new Error('缺少已选项移除按钮');
+    }
+    await firstRemove.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.selector__count').text()).toBe('1');
+
+    await okButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.emitted('finish')?.[0]?.[1]).toEqual(['2']);
+  });
+});
+
+describe('SelectorDialog 提交链路', () => {
+  it('确认后抛出 finish 并关闭', async () => {
+    const wrapper = mountDialog({ initialKeys: ['1'] });
+    await flushPromises();
+
+    await okButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('finish')?.[0]).toEqual([
+      [{ key: '1', label: '甲' }],
+      ['1'],
+    ]);
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
+  });
+
+  it('beforeSubmit 返回 false 时保持打开', async () => {
+    const beforeSubmit = vi.fn(() => false);
+    const wrapper = mountDialog({ beforeSubmit, initialKeys: ['1'] });
+    await flushPromises();
+
+    await okButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(beforeSubmit).toHaveBeenCalledWith([{ key: '1', label: '甲' }]);
+    expect(wrapper.emitted('finish')).toBeUndefined();
+    expect(wrapper.emitted('update:open')).toBeUndefined();
+  });
+
+  it('submitHandler 返回 false 时保持打开', async () => {
+    const wrapper = mountDialog({
+      initialKeys: ['1'],
+      submitHandler: vi.fn(async () => false),
+    });
+    await flushPromises();
+
+    await okButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('finish')).toBeUndefined();
+  });
+
+  it('labels 覆盖默认标题与确认文案', async () => {
+    const wrapper = mountDialog({
+      labels: { confirm: '导入', title: '选择待导入文档' },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.ant-modal-title').text()).toBe('选择待导入文档');
+    // antdv 会在两个汉字之间插入空格，断言前先去掉空白
+    expect(okButton(wrapper).text().replaceAll(/\s/g, '')).toBe('导入');
+  });
+});
+
+describe('SelectorDialog 降级', () => {
+  it('查询命中 403 时抛出 degrade 并关闭', async () => {
+    const wrapper = mountDialog({
+      source: makeSource({
+        async search() {
+          throw Object.assign(new Error('无权访问'), { status: 403 });
+        },
+      }),
+    });
+    await flushPromises();
+
+    expect(wrapper.emitted('degrade')).toHaveLength(1);
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
+  });
+});

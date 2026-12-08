@@ -1,8 +1,16 @@
+import type { DocumentItem } from '@mud/contracts/document';
+
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { toDocumentSelectorItem } from '@/components/selectors';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentPickerModal from '../components/document-picker-modal.vue';
+
+// 数据源工厂内部会读取权限壳；测试只关心弹窗接线，给一个“有权限”的壳即可
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => true }),
+}));
 
 const mocks = vi.hoisted(() => ({
   documentBatchKnowledgeImport: vi.fn(),
@@ -87,16 +95,16 @@ vi.mock('antdv-next', async () => {
           h(
             'div',
             { class: 'table' },
-            props.dataSource.map((row: any) =>
+            (props.dataSource ?? []).map((row: any) =>
               h(
                 'button',
                 {
                   class: 'pick',
-                  'data-row-id': String(row.id),
+                  'data-row-id': String(row.key),
                   onClick: () =>
-                    props.rowSelection.onChange([String(row.id)], [row]),
+                    props.rowSelection.onChange([String(row.key)], [row]),
                 },
-                String(row.id),
+                String(row.key),
               ),
             ),
           );
@@ -104,11 +112,12 @@ vi.mock('antdv-next', async () => {
     },
     Tag: passthrough('Tag'),
     Tooltip: passthrough('Tooltip'),
+    Tree: passthrough('Tree'),
     TreeSelect: passthrough('TreeSelect'),
   };
 });
 
-function documentRow(overrides: Record<string, unknown> = {}) {
+function documentRow(overrides: Partial<DocumentItem> = {}): DocumentItem {
   return {
     allowedActions: ['edit'],
     categoryId: '1',
@@ -205,35 +214,28 @@ describe('文档中心选择器', () => {
   it('打开后按默认状态加载文档与分类', async () => {
     await mountAndOpen();
 
+    // 知识库导入场景的状态由前端合成，不下发为服务端筛选条件
     expect(mocks.documentList).toHaveBeenCalledWith({
       categoryId: undefined,
       keyword: undefined,
       pageNum: 1,
       pageSize: 20,
-      status: 'Published',
+      status: undefined,
     });
     expect(mocks.documentCategoryTree).toHaveBeenCalled();
   });
 
   it('已在当前库的行优先标记为不可选，其次才是无编辑权限', async () => {
     await mountAndOpen();
+    const rows = mocks.tableProps.dataSource as any[];
     const getCheckboxProps = mocks.tableProps.rowSelection.getCheckboxProps;
+    const byKey = new Map(rows.map((row) => [row.key, row]));
 
-    expect(getCheckboxProps(documentRow()).disabled).toBe(false);
-    expect(
-      getCheckboxProps(
-        documentRow({ id: '2', knowledgeImports: [{ knowledgeId: '77' }] }),
-      ).disabled,
-    ).toBe(true);
-    expect(
-      getCheckboxProps(documentRow({ allowedActions: [], id: '3' })).disabled,
-    ).toBe(true);
+    expect(getCheckboxProps(byKey.get('1')).disabled).toBe(false);
+    expect(getCheckboxProps(byKey.get('2')).disabled).toBe(true);
+    expect(getCheckboxProps(byKey.get('3')).disabled).toBe(true);
     // 只导入到其他库的文档仍可选
-    expect(
-      getCheckboxProps(
-        documentRow({ id: '9', knowledgeImports: [{ knowledgeId: '88' }] }),
-      ).disabled,
-    ).toBe(false);
+    expect(getCheckboxProps(byKey.get('9')).disabled).toBe(false);
   });
 
   it('提交时只发一次批量请求，并按 submitted/duplicated 分别提示', async () => {
@@ -289,28 +291,31 @@ describe('文档中心选择器', () => {
   it('跨页选择被保留，达到 100 篇上限后未勾选行禁用', async () => {
     await mountAndOpen();
     expect(mocks.tableProps.rowSelection.preserveSelectedRowKeys).toBe(true);
+
+    const selected = (mocks.tableProps.dataSource as any[]).find(
+      (row) => row.key === '1',
+    );
     expect(
-      mocks.tableProps.rowSelection.getCheckboxProps(documentRow({ id: '1' }))
-        .disabled,
+      mocks.tableProps.rowSelection.getCheckboxProps(selected).disabled,
     ).toBe(false);
 
     const picked = Array.from({ length: 100 }, (_, index) =>
-      documentRow({ id: String(index + 1) }),
+      toDocumentSelectorItem(documentRow({ id: String(index + 1) }), {}),
     );
     mocks.tableProps.rowSelection.onChange(
-      picked.map((row) => row.id),
+      picked.map((item) => item.key),
       picked,
     );
     await flushPromises();
 
     // 已选的 100 篇仍可取消，未勾选的行因达上限而禁用
     expect(
-      mocks.tableProps.rowSelection.getCheckboxProps(documentRow({ id: '1' }))
-        .disabled,
+      mocks.tableProps.rowSelection.getCheckboxProps(picked[0]).disabled,
     ).toBe(false);
     expect(
-      mocks.tableProps.rowSelection.getCheckboxProps(documentRow({ id: '999' }))
-        .disabled,
+      mocks.tableProps.rowSelection.getCheckboxProps(
+        toDocumentSelectorItem(documentRow({ id: '999' }), {}),
+      ).disabled,
     ).toBe(true);
   });
 

@@ -33,6 +33,11 @@ const modals = vi.hoisted(() => ({
 
 vi.mock('@/api/document', () => api);
 vi.mock('@/api/ai/knowledge', () => knowledgeApi);
+// 选择器数据源的 barrel 会带入用户接口，页面测试不关心它，用替身避免拉起 runtime
+vi.mock('@/api/system/user', () => ({
+  getDeptTree: vi.fn(),
+  userList: vi.fn(),
+}));
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));

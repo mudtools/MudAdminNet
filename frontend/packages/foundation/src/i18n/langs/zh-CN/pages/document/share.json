@@ -42,15 +42,10 @@
   "emptyHint": "暂无分享记录，去创建第一个分享吧",
   "selectDocumentsTitle": "选择要分享的文档",
   "selectDocumentsHint": "仅展示你具备分享权限的已发布文档；选择会在翻页后保留。",
-  "searchDocuments": "搜索文档名称",
-  "noShareableDocuments": "没有可分享的文档",
-  "selectedCount": "已选 {count} 个文档",
-  "paginationTotal": "共 {total} 条",
-  "nextStep": "下一步",
+  "documentsPlaceholder": "请选择要分享的文档",
   "createShare": "创建分享",
   "close": "关闭",
   "selectAtLeastOne": "请至少选择一个文档",
-  "selectDocumentsFailed": "文档列表加载失败",
   "batchLimitExceeded": "单次最多分享 {count} 个文档",
   "renewDaysExceeded": "续期天数不能超过 {days} 天"
 }

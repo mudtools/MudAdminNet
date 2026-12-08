@@ -39,6 +39,7 @@
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",
+    "@mud/selectors": "workspace:*",
     "@mud/stores": "workspace:*",
     "@mud/ui": "workspace:*",
     "@vueuse/core": "catalog:",

@@ -38,6 +38,13 @@ public sealed class GetDocumentPageQueryHandler(
             new DocumentVisibilityFilter(query.Page.Keyword, query.Page.Status, query.Page.CategoryId,
                 query.Page.TagIds), fsql, categories, cancellationToken);
 
+        // 选择器水合：按已选 ID 精确过滤，避免回显走关键词模糊查询。
+        if (query.Page.Ids.Count > 0)
+        {
+            var ids = query.Page.Ids.Distinct().ToArray();
+            select = select.Where(a => ids.Contains(a.Id));
+        }
+
         // 业务端范围：我的/共享给我/收藏/最近；管理端不传 scope，等同全部。
         var scope = query.Page.Scope?.Trim().ToLowerInvariant();
         IReadOnlyList<long>? orderedIds = null;

@@ -1,11 +1,17 @@
 <!--抄送组件-->
 <script setup lang="ts">
 import type { User } from '@/api/system/user/model';
+import type { SelectorItem } from '@mud/selectors';
 
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
-import { useVbenModal, VbenAvatar } from '@/components';
-import UserSelectModalComponent from '@/components/user-select/user-select-modal.vue';
+import { VbenAvatar } from '@/components';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+} from '@/components/selectors';
+import { SelectorDialog } from '@mud/ui/business/selector';
+import { useI18n } from '@mud/ui/locales';
 import { Avatar, AvatarGroup, Tooltip } from 'antdv-next';
 
 defineOptions({
@@ -29,24 +35,52 @@ const props = withDefaults(
 
 const emit = defineEmits<{ cancel: []; finish: [User[]] }>();
 
-const [UserSelectModal, modalApi] = useVbenModal({
-  connectedComponent: UserSelectModalComponent,
-});
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+const userSource = createUserSelectorSource();
+const open = ref(false);
+/** 打开弹窗时带入已选人员，避免每次重新挑一遍 */
+const initialKeys = ref<string[]>([]);
+/** 是否由「确定」触发关闭，决定关闭时是否派发 cancel */
+let confirmed = false;
 
 const userListModel = defineModel<User[]>('userList');
 
+const allowKeys = computed(() =>
+  props.allowUserIds ? props.allowUserIds.split(',').filter(Boolean) : [],
+);
+
 function handleOpen() {
-  modalApi.setData({ userList: userListModel.value ?? [] });
-  modalApi.open();
+  initialKeys.value = (userListModel.value ?? []).map((user) =>
+    String(user.userId),
+  );
+  open.value = true;
 }
 
-function handleFinish(userList: User[]) {
+function handleFinish(items: SelectorItem[]) {
+  const list = items
+    .map((item) => item.raw as undefined | User)
+    .filter((user): user is User => Boolean(user));
+  confirmed = true;
+  open.value = false;
   // 清空 直接赋值[]会丢失响应性
-  const list = userListModel.value ?? [];
-  list.splice(0);
-  list.push(...userList);
-  emit('finish', userList);
+  const current = userListModel.value ?? [];
+  current.splice(0);
+  current.push(...list);
+  emit('finish', list);
 }
+
+watch(open, (value) => {
+  if (value) {
+    return;
+  }
+  if (!confirmed) {
+    emit('cancel');
+  }
+  confirmed = false;
+});
 
 const displayedList = computed(() => {
   return (userListModel.value ?? []).slice(0, props.ellipseNumber);
@@ -89,10 +123,14 @@ const displayedList = computed(() => {
     <a-button size="small" @click="handleOpen">
       {{ $t('pages.workflow.components.common.selectUser') }}
     </a-button>
-    <UserSelectModal
-      :allow-user-ids="allowUserIds"
-      :modal-title="$t('pages.workflow.components.copyComponent.selectCopyTo')"
-      @cancel="$emit('cancel')"
+    <SelectorDialog
+      v-model:open="open"
+      :allow-keys="allowKeys"
+      :columns="userSelectorColumns(t)"
+      :initial-keys="initialKeys"
+      mode="multiple"
+      :source="userSource"
+      :title="$t('pages.workflow.components.copyComponent.selectCopyTo')"
       @finish="handleFinish"
     />
   </div>

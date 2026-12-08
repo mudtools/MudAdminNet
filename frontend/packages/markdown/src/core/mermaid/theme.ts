@@ -150,7 +150,7 @@ function parseAlpha(value: null | string | undefined): null | number {
 /** hsl（任意角度、0-1 饱和/亮度）→ `#rrggbb`。 */
 function hslToHex(hue: number, saturation: number, lightness: number): string {
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
-  const sector = ((((hue % 360) + 360) % 360) / 60);
+  const sector = (((hue % 360) + 360) % 360) / 60;
   const secondary = chroma * (1 - Math.abs((sector % 2) - 1));
   const minimum = lightness - chroma / 2;
   const table = [
@@ -161,7 +161,9 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
     [secondary, 0, chroma],
     [chroma, 0, secondary],
   ];
-  const triplet = table[Math.min(5, Math.max(0, Math.floor(sector)))] ?? [0, 0, 0];
+  const triplet = table[Math.min(5, Math.max(0, Math.floor(sector)))] ?? [
+    0, 0, 0,
+  ];
   const channels = triplet.map((offset) =>
     Math.min(255, Math.max(0, Math.round((minimum + offset) * 255))),
   );
@@ -174,10 +176,7 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
  */
 const BRAND_COLOR_VARS = ['--ant-color-primary', '--mud-color-primary'];
 
-function readBrandColor(
-  view: null | Window,
-  scopes: Element[],
-): null | string {
+function readBrandColor(view: null | Window, scopes: Element[]): null | string {
   if (!view) {
     return null;
   }
@@ -207,9 +206,7 @@ function opaqueBackground(element: Element | null): null | string {
   }
   let current: Element | null = element;
   while (current) {
-    const color = parseColor(
-      view.getComputedStyle(current).backgroundColor,
-    );
+    const color = parseColor(view.getComputedStyle(current).backgroundColor);
     if (color && color.alpha >= MIN_BACKGROUND_ALPHA) {
       return color.hex;
     }
@@ -291,14 +288,14 @@ export function resolveMermaidTheme(
       background: trustworthy ? probedBackground : fallback.background,
       fontFamily: base.fontFamily || fallback.fontFamily,
       lineColor: trustworthy
-        ? toHex(cellStyle.borderTopColor) ??
+        ? (toHex(cellStyle.borderTopColor) ??
           toHex(cellStyle.borderBottomColor) ??
-          fallback.lineColor
+          fallback.lineColor)
         : fallback.lineColor,
       mode: fallback.mode,
       primaryColor: brandColor ?? fallback.primaryColor,
       textColor: trustworthy
-        ? toHex(base.color) ?? fallback.textColor
+        ? (toHex(base.color) ?? fallback.textColor)
         : fallback.textColor,
     };
   } catch {

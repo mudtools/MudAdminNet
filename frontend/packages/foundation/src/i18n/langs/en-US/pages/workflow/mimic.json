@@ -437,7 +437,7 @@
     "bodyPlaceholder": "Request body (supports ${'{'}variableName{'}'})",
     "variableNamePlaceholder": "Variable name, e.g. auditResult",
     "variableValuePlaceholder": "Variable value",
-    "userIdsPlaceholder": "Recipient IDs, comma separated",
+    "userIdsPlaceholder": "Select recipients",
     "messageContentPlaceholder": "Message content"
   },
   "branchPanel": {

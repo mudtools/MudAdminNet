@@ -3,6 +3,7 @@ import type { ResourceAccessSchema } from '@/api/security/resource-grant';
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
 
 import { flushPromises, mount } from '@vue/test-utils';
+import { h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -129,6 +130,34 @@ vi.mock('@/api/system/user', () => ({
     total: 2,
   }),
 }));
+// 用户主体已迁移到通用选择器：数据源与字段都换成轻量替身，编辑器本身只验证接线
+const selectorMocks = vi.hoisted(() => ({
+  resolve: vi.fn(async (keys: string[]) =>
+    keys.map((key) => ({
+      key,
+      label: { 42: 'Alice', 43: 'Bob' }[key] ?? key,
+      raw: undefined,
+    })),
+  ),
+  search: vi.fn(async () => ({ rows: [], total: 0 })),
+}));
+vi.mock('@/components/selectors', () => ({
+  createUserSelectorSource: () => ({
+    capabilities: { group: true, resolve: true },
+    id: 'test-user',
+    resolve: selectorMocks.resolve,
+    search: selectorMocks.search,
+  }),
+  userSelectorColumns: () => [{ key: 'label', title: '用户' }],
+}));
+vi.mock('@mud/ui/business/selector', () => ({
+  SelectorField: {
+    name: 'SelectorField',
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup: () => () => h('div', { class: 'mock-selector-field' }),
+  },
+}));
 vi.mock('@/runtime', () => ({ runtime: { http: {} } }));
 
 function mountEditor(options: {
@@ -169,7 +198,19 @@ async function addRow(wrapper: VueWrapper<any>) {
   await flushPromises();
 }
 
+/** 选择器行（用户）通过 v-model 驱动，其它主体仍走 Select */
+const SUBJECT_KEYS: Record<string, string> = {
+  Alice: '42',
+  Bob: '43',
+};
+
 async function pickSubject(row: DOMWrapper<Element>, label: string) {
+  const field = row.findComponent({ name: 'SelectorField' });
+  if (field.exists()) {
+    await field.vm.$emit('update:modelValue', SUBJECT_KEYS[label]);
+    await flushPromises();
+    return;
+  }
   const selects = row.findAll('.mock-select');
   const subjectSelect = required(selects[1], '行内缺少主体选择器');
   // 用户选项文本为 "昵称(账号)" 形式，按前缀匹配
