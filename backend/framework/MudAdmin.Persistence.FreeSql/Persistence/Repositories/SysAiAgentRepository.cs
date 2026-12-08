@@ -49,6 +49,8 @@ public sealed class SysAiAgentRepository(
             .Set(a => a.Name, entity.Name)
             .Set(a => a.Description, entity.Description)
             .Set(a => a.Status, entity.Status)
+            .Set(a => a.Icon, entity.Icon)
+            .Set(a => a.VisibleDomains, entity.VisibleDomains)
             .Set(a => a.Version, nextVersion)
             .Set(a => a.UpdateTime, now)
             .Where(a => a.Id == entity.Id && a.Version == currentVersion)

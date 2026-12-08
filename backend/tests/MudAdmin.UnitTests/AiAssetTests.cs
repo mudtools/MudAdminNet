@@ -188,6 +188,25 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 智能体更新应落库图标与适用端()
+    {
+        var repository = AgentRepository();
+        var agent = SysAiAgent.Create("icon-agent", "图标智能体", null, null,
+            visibleDomains: "admin", icon: "lucide:bot");
+        agent.Id = 300;
+        await repository.AddAsync(agent);
+
+        var loaded = (await repository.GetAsync(agent.Id))!;
+        loaded.UpdateIcon("mdi:account-group-outline");
+        loaded.UpdateVisibleDomains("admin,biz");
+        Assert.True(await repository.UpdateAsync(loaded));
+
+        var saved = (await repository.GetAsync(agent.Id))!;
+        Assert.Equal("mdi:account-group-outline", saved.Icon);
+        Assert.Equal("admin,biz", saved.VisibleDomains);
+    }
+
+    [Fact]
     public async Task 发布应冻结正文模型参数并保留独立知识关系()
     {
         using var uow = _fsql.CreateUnitOfWork();
