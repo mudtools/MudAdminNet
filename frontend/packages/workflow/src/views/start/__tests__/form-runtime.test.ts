@@ -33,6 +33,8 @@ vi.mock('@form-create/antdv-next', () => ({ default: factories.root }));
 vi.mock('antdv-next', () => ({ default: { install: vi.fn() } }));
 
 describe('共享表单运行时', () => {
+  // 该用例会真实加载 form-create/antdv 组件注册图（含选择器控件），
+  // 模块转换本身需数秒，全量并行执行时容易触碰默认 5s 超时，这里显式放宽。
   it('不同表单 API 使用独立 factory 且并发加载不串用注入', async () => {
     const { loadFormRuntime, workflowFormRuntimeKey } =
       await import('../form-runtime');
@@ -73,5 +75,5 @@ describe('共享表单运行时', () => {
       workflowFormRuntimeKey,
       secondApi,
     );
-  });
+  }, 30000);
 });

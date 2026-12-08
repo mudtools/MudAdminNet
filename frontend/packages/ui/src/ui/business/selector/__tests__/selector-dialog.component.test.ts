@@ -1,4 +1,8 @@
-import type { SelectorSource } from '@mud/selectors';
+import type {
+  SelectorPage,
+  SelectorQuery,
+  SelectorSource,
+} from '@mud/selectors';
 
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -98,6 +102,38 @@ describe('SelectorDialog 选择回填', () => {
     await okButton(wrapper).trigger('click');
     await flushPromises();
     expect(wrapper.emitted('finish')?.[0]?.[1]).toEqual(['2']);
+  });
+});
+
+describe('SelectorDialog 分组树', () => {
+  it('点击分组节点后以该 groupId 重新查询', async () => {
+    const search = vi.fn(
+      async (_query: SelectorQuery): Promise<SelectorPage> => ({
+        rows: [],
+        total: 0,
+      }),
+    );
+    const wrapper = mountDialog({
+      source: makeSource({
+        groups: async () => [
+          { key: 'g1', label: '研发部' },
+          { key: 'g2', label: '市场部' },
+        ],
+        search,
+      }),
+    });
+    await flushPromises();
+
+    const nodes = wrapper.findAll('.ant-tree-node-content-wrapper');
+    expect(nodes).toHaveLength(2);
+    const secondNode = nodes.at(1);
+    if (!secondNode) {
+      throw new Error('缺少第二个分组节点');
+    }
+    await secondNode.trigger('click');
+    await flushPromises();
+
+    expect(search.mock.calls.at(-1)?.[0]).toMatchObject({ groupId: 'g2' });
   });
 });
 

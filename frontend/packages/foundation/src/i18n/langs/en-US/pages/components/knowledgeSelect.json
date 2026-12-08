@@ -1,0 +1,7 @@
+{
+  "statusEnabled": "Enabled",
+  "statusDisabled": "Disabled",
+  "columnName": "Knowledge base name",
+  "columnStatus": "Status",
+  "columnDocuments": "Documents"
+}

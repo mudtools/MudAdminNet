@@ -27,6 +27,7 @@
   "searchName": "搜索名称",
   "done": "完成",
   "loadMore": "加载更多",
+  "empty": "暂无数据",
   "emptyTitle": "暂无可选项",
   "emptyHandler": "换个关键词再试",
   "emptyDefault": "服务端未返回可选项"

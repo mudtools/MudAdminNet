@@ -70,16 +70,18 @@ function ensureStore(): SelectorStore {
   return store.value;
 }
 
-function observe() {
-  if (!canObserve || observer || !sentinel.value) {
+function observeSentinel(element: HTMLElement | null) {
+  if (!canObserve || !element) {
     return;
   }
+  // sentinel 随列表增删重建，重建前先断开旧观察器，避免同一页被重复触发加载
+  disconnect();
   observer = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) {
       void loadMore();
     }
   });
-  observer.observe(sentinel.value);
+  observer.observe(element);
 }
 
 function disconnect() {
@@ -101,7 +103,6 @@ async function open() {
   current.setSelected(props.initialKeys);
   await Promise.all([current.search(), current.loadGroups()]);
   await current.resolveMissing();
-  observe();
 }
 
 function onSheetUpdate(value: boolean) {
@@ -153,6 +154,12 @@ watch(
   },
   { immediate: true },
 );
+
+// sentinel 在首屏列表渲染完成后才出现，用 watch 跟随元素生命周期挂载/重建观察器，
+// 避免 open() 的 await 期间元素不存在导致观察器永远挂不上
+watch(sentinel, (element) => {
+  observeSentinel(element);
+});
 
 onBeforeUnmount(() => {
   disconnect();

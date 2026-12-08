@@ -187,7 +187,7 @@ v1.0 §6 只写了“单测新增：内核、三端组件、办理人分页”�
 
 - `SelectorDialog`：`initialKeys` 打开即选中；未选项在达上限后 `disabled`；单选未选时确认禁用；分组树点击触发 `groupId` 查询；已选面板移除后当前页勾选解除。
 - `SelectorField`：仅给 `value`（ID）时先渲染 ID → 水合后渲染名称；`resolve` 抛错时保持 ID + 提示；`available()===false` 时渲染为 Input 并 emit 原始字符串；`multiple` 时标签逐个可删。
-- `HandlerSelectDialog`：切换“用户/部门”页签重置分页但保留已选；跨页保留；`dept:<id>` 值原样提交。
+- `handler-select-source.ts` / `handler-select.vue`（v1.1 起运行期不再有页签，用户/部门由表单规则固定）：分页查询透传 `groupId`、跨页保留已选、用户纯 id 与部门 `dept:<id>` 值原样提交。
 - app `StartFormOptionField`（handler 分支）：触底加载追加而非替换；已选不在当前页仍显示名称。
 
 **（3）人工冒烟清单（无法自动化，交付前逐条点）**：见 §6.3。
@@ -242,21 +242,21 @@ v1.0 §6 只写了“单测新增：内核、三端组件、办理人分页”�
 
 ### 3.3 高优先级场景盘点
 
-| 场景                                   | 端           | 当前位置                                                               | 现状                                 | 目标组件                                          | 优先级 |
-| -------------------------------------- | ------------ | ---------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------- | ------ |
-| 业务应用负责人                         | admin        | `app-modal.vue:206-216`                                                | 远程下拉 20 条                       | `SelectorField(single, user)`                     | P1     |
-| 业务应用用户范围                       | admin        | `scope-editor.vue:115-126`                                             | 远程下拉 20 条                       | `SelectorField(multiple, user)`                   | P1     |
-| 自动化动作消息接收人                   | admin        | `AutomationActionEditor.vue:271-279`                                   | 逗号分隔 ID 输入                     | `SelectorField(multiple, user)`                   | P0     |
-| 文档权限 / 工作流发起范围 / 知识库授权 | admin        | `ResourceGrantEditor.vue:175-187` + 4 个入口                           | 用户远程下拉 20 条；部门全树拍平下拉 | `SelectorField(multiple, user)` + 授权行          | P1     |
-| 工作流动作（委托/转办/加签/减签）      | admin        | `flow-actions.vue` 4 入口                                              | 旧用户弹窗                           | `SelectorDialog(user)`                            | P1     |
-| 抄送人 / 流程干预 / 流程委托           | admin        | `copy-component.vue`、`flow-interfere-modal.vue`、`delegate-modal.vue` | 旧用户弹窗                           | `SelectorDialog(user)`                            | P1     |
-| 工作流发起表单办理人                   | admin / home | `packages/workflow/.../handler-select.vue`                             | 20 条下拉、无分页/树                 | `HandlerSelectDialog`                             | P1     |
-| 移动端发起表单办理人                   | app          | `StartFormOptionField.vue`                                             | 搜索 20 条、无分页                   | `SelectorSheet(handler)`                          | P1     |
-| Agent 知识库绑定                       | admin        | `agent-draft-modal.vue:1396-1409`                                      | 知识库远程多选下拉                   | `SelectorField(multiple, knowledge)`              | P1     |
-| 文档导入知识库                         | admin        | `ai-knowledge/components/document-picker-modal.vue`                    | 已用文档弹窗（含导入态）             | 接 `SelectorDialog(document)` + `isRowSelectable` | P1     |
-| 文档分享自选文档                       | admin        | `document-share-modal.vue`                                             | 自建候选表格                         | `SelectorField(multiple, document)`               | P2     |
-| 部门负责人                             | admin        | `dept-modal.vue:105-116`                                               | 本部门用户下拉                       | `SelectorField(single, user)`                     | P2     |
-| 访问日志文档/用户筛选                  | admin        | `access-log-search.vue`                                                | 页面判权限 + 弹窗 + 精确 ID 兜底     | 改为 `SelectorField` 自带降级                     | P2     |
+| 场景                                   | 端           | 当前位置                                                               | 现状                                 | 目标组件                                              | 优先级 |
+| -------------------------------------- | ------------ | ---------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------- | ------ |
+| 业务应用负责人                         | admin        | `app-modal.vue:206-216`                                                | 远程下拉 20 条                       | `SelectorField(single, user)`                         | P1     |
+| 业务应用用户范围                       | admin        | `scope-editor.vue:115-126`                                             | 远程下拉 20 条                       | `SelectorField(multiple, user)`                       | P1     |
+| 自动化动作消息接收人                   | admin        | `AutomationActionEditor.vue:271-279`                                   | 逗号分隔 ID 输入                     | `SelectorField(multiple, user)`                       | P0     |
+| 文档权限 / 工作流发起范围 / 知识库授权 | admin        | `ResourceGrantEditor.vue:175-187` + 4 个入口                           | 用户远程下拉 20 条；部门全树拍平下拉 | `SelectorField(multiple, user)` + 授权行              | P1     |
+| 工作流动作（委托/转办/加签/减签）      | admin        | `flow-actions.vue` 4 入口                                              | 旧用户弹窗                           | `SelectorDialog(user)`                                | P1     |
+| 抄送人 / 流程干预 / 流程委托           | admin        | `copy-component.vue`、`flow-interfere-modal.vue`、`delegate-modal.vue` | 旧用户弹窗                           | `SelectorDialog(user)`                                | P1     |
+| 工作流发起表单办理人                   | admin / home | `packages/workflow/.../handler-select.vue`                             | 20 条下拉、无分页/树                 | `SelectorField(handler)`                              | P1     |
+| 移动端发起表单办理人                   | app          | `StartFormOptionField.vue`                                             | 搜索 20 条、无分页                   | `SelectorSheet(handler)`                              | P1     |
+| Agent 知识库绑定                       | admin        | `agent-draft-modal.vue:1396-1409`                                      | 知识库远程多选下拉                   | `SelectorField(multiple, knowledge)`                  | P1     |
+| 文档导入知识库                         | admin        | `ai-knowledge/components/document-picker-modal.vue`                    | 已用文档弹窗（含导入态）             | 接 `SelectorDialog(document)`，行禁用由数据源标记驱动 | P1     |
+| 文档分享自选文档                       | admin        | `document-share-modal.vue`                                             | 自建候选表格                         | `SelectorField(multiple, document)`                   | P2     |
+| 部门负责人                             | admin        | `dept-modal.vue:105-116`                                               | 本部门用户下拉                       | `SelectorField(single, user)`                         | P2     |
+| 访问日志文档/用户筛选                  | admin        | `access-log-search.vue`                                                | 页面判权限 + 弹窗 + 精确 ID 兜底     | 改为 `SelectorField` 自带降级                         | P2     |
 
 > 明确不改：工作流设计器 `HandlerSelectModal`（设计期专用，依赖设计器 API）、角色分配成员抽屉、用户角色/岗位选择、`TaskActionPanel` 目标用户（服务端投影）。
 
@@ -318,7 +318,7 @@ v1.0 §6 只写了“单测新增：内核、三端组件、办理人分页”�
 │ UI 适配层                                                      │
 │  PC：@mud/ui/business/selector                                  │
 │      SelectorDialog / SelectorField / SelectorTrigger(内部)     │
-│  Workflow：@mud/workflow/views  HandlerSelectDialog             │
+│  Workflow：handler-select.vue（薄封装 SelectorField）           │
 │  Mobile：app/src/components/SelectorSheet.vue（Vant Sheet）      │
 ├────────────────────────────────────────────────────────────────┤
 │ 无头内核：@mud/selectors（仅依赖 vue）                          │
@@ -436,7 +436,7 @@ export interface SelectorSource<T extends SelectorItem = SelectorItem> {
   - `document`：复用 `@mud/documents/api`（home 文档浏览器已经在用 `document:list`）。
   - `user`：使用工作流 handler 数据源（home 用户通常没有 `system:user:list`）。
   - `knowledge`：home 无知识库入口，不注册；字段自动降级。
-- home 发起流程直接受益于 `handler-select-dialog` 升级，无需新增页面。
+- home 发起流程直接受益于 `handler-select` 升级，无需新增页面。
 - home 不复制 admin 的 `components` 目录；通用弹窗全部来自 `@mud/ui/business/selector`。
 
 ### 5.6 app 端
@@ -465,8 +465,8 @@ export interface SelectorSource<T extends SelectorItem = SelectorItem> {
 
 **后端最小改动**
 
-1. `DocumentPageQuery` 增加 `IReadOnlyList<long> Ids`（`DocumentDtos.cs:278`），在 `GetDocumentPageQueryHandler` 中加 `select = select.Where(a => query.Page.Ids.Contains(a.Id))`（仍走 ACL 与数据范围）。**连带影响**：`document/list`、`document/export`、`document/permission/list`、`document/recycle/list` 四个端点的 OpenAPI 参数表都会多出 `query:Ids`，基线需同步 3 处（`openapi.baseline.json` 的 `GET /document/list`、`/document/permission/list`、`/document/recycle/list`）。
-2. `GET /ai/knowledge/list` 增加 `ids` 查询参数，`GetAiKnowledgePageQuery` 透传到 handler 做 `.WhereIf(ids.Length > 0, ...)`。
+1. `DocumentPageQuery` 增加 `IReadOnlyList<long> Ids`（`DocumentDtos.cs`），在 `GetDocumentPageQueryHandler` 中于 ACL 与可见性过滤之后追加 `WhereIf(Ids.Count > 0, a => Ids.Contains(a.Id))`，供水合精确回显（导出/权限/回收站列表不消费该参数）。**连带影响**：`document/list` 等端点的 OpenAPI 参数表会多出可选 `query:Ids`；因契约为「允许新增、禁止变更」，`openapi.baseline.json` 无需重写（OpenAPI 子集门禁 65 全绿）。
+2. `GET /ai/knowledge/list` 增加 `ids` 查询参数，`GetAiKnowledgePageQuery` 透传到 handler 做 `.WhereIf(query.Ids is { Count: > 0 }, a => query.Ids.Contains(a.Id))`。
 3. 用户不新增接口：`/system/user/list` 已支持 `userIds`。
 4. 以上变更需同步 `MudAdmin.ContractTests` 的 OpenAPI 基线与（如涉及）黄金报文。
 
@@ -572,7 +572,7 @@ export interface SelectorSource<T extends SelectorItem = SelectorItem> {
 
 - 后端：`dotnet test tests/MudAdmin.ArchTests`、`ContractTests`、`UnitTests`、`Modules.Demo.Tests`、`Modules.Workflow.Tests`、离线 `IntegrationTests` 全绿。
 - 前端：`pnpm lint`、`pnpm typecheck`、`pnpm test:unit`、`pnpm check:boundaries`、`node scripts/check-duplicates.mjs`、`node scripts/check-i18n.mjs`、`node scripts/check-i18n-namespaces.mjs` 全绿。
-- 新增单测：`@mud/selectors` 内核 10 例、`SelectorDialog`/`SelectorField` 组件测试、`HandlerSelectDialog` 分页/跨页、app `StartFormOptionField` 触底加载。
+- 新增单测：`@mud/selectors` 内核 10 例、`SelectorDialog`/`SelectorField` 组件测试（含分组树点击触发 groupId）、`handler-select-source` 分页/分组/水合、app `SelectorSheet` 触底加载追加。
 
 ### 7.3 人工冒烟清单（无 e2e，交付前逐条点）
 
@@ -625,7 +625,7 @@ export interface SelectorSource<T extends SelectorItem = SelectorItem> {
 | 新增包       | `frontend/packages/selectors/{package.json,tsconfig.json,vitest.config.ts,src/**}`                                                                                                                                                                           |
 | 共享 UI      | `frontend/packages/ui/src/ui/business/selector/{index.ts,types.ts,selector-dialog.vue,selector-field.vue,selector-trigger.vue,__tests__/**}`                                                                                                                 |
 | admin 数据源 | `frontend/admin/src/components/selectors/sources/{user,document,knowledge}.ts`、`frontend/admin/src/components/selectors/document-import-state.ts`                                                                                                           |
-| 工作流       | `frontend/packages/workflow/src/views/start/form-controls/{handler-select-dialog.vue,handler-select.vue}`、`src/core/api-resolver.ts`、`src/core/runtime-types.ts`                                                                                           |
+| 工作流       | `frontend/packages/workflow/src/views/start/form-controls/{handler-select-source.ts,handler-select.vue}`、`src/core/api-resolver.ts`、`src/core/runtime-types.ts`                                                                                            |
 | home         | `frontend/home/src/components/selectors/sources/**`、`frontend/packages/foundation/src/i18n/namespaces.json`                                                                                                                                                 |
 | app          | `frontend/app/src/components/SelectorSheet.vue`、`frontend/app/src/views/start/components/StartFormOptionField.vue`、`frontend/app/src/services/start-form-options.ts`、`frontend/app/src/api/client.ts`                                                     |
 | i18n         | `frontend/packages/foundation/src/i18n/langs/*/pages/components/{selector,knowledgeSelect,userSelect,documentSelect}.json`                                                                                                                                   |
@@ -645,6 +645,6 @@ export interface SelectorSource<T extends SelectorItem = SelectorItem> {
 7. **阶段 6 清理与门禁结果**：
    - 旧组件零引用：`user-select-modal|document-select-modal|entity-picker|user-picker-field|document-picker-field` 在 `frontend/` 下零匹配。`接收人 id，逗号分隔` 唯一命中 `mimic/automationAction.userIdsPlaceholder`（`AutomationActionEditor.vue` 已在阶段 2 迁移为 `SelectorField`），文案改为「选择接收人」/「Select recipients」后该检索模式亦零匹配。
    - i18n：`pages/components` 从 admin/home/app 三组收敛到 `core`（三端共享选择器词条，供 `packages/ui` 等共享包使用），`check:i18n`、`check:i18n-namespaces` 与 7 个门禁脚本测试（50 例）全绿。
-   - 前端：`pnpm lint` 0 error（118 warning，含 1 处既有 markdown 主题格式漂移已顺手格式化）；admin/home/app 三端 `vue-tsc` 干净；15 个 workspace 包单测全绿（277 文件 / 2001 用例）；`check:boundaries`、`check:dup`、`check:api-drift`、`check:secrets` 全绿。
-   - 后端：ArchTests 97、UnitTests 1700（5 skip）、Modules.Demo.Tests 27、Modules.Workflow.Tests 980、离线 IntegrationTests 311 全绿；ContractTests 123 通过、17 失败，均为既有 MCP 用例失败（clean tree 可复现，与本次改动无关），OpenAPI 子集 65 全绿。
+   - 前端：`pnpm lint` 0 error（118 warning）；admin/home/app 三端 `vue-tsc` 干净；15 个 workspace 包单测全绿（277 文件 / 2005 用例，含本轮验证补测的 SelectorDialog 分组树与 SelectorSheet 触底加载共 2 例）；`check:boundaries`、`check:dup`、`check:api-drift`、`check:secrets`、`check:i18n`、`check:i18n-namespaces` 与门禁脚本测试均全绿。
+   - 后端：ArchTests 97、Modules.Demo.Tests 27、Modules.Workflow.Tests 980、AiKnowledge 396（2 skip）、DocumentLibrary 128、离线 IntegrationTests 311 全绿；UnitTests 1699 通过 / 5 跳过 / 1 失败——唯一失败 `PdfPageRendererTests.多页请求应按页号升序返回` 为本机字体环境缺失：PdfPig 的 SystemFontFinder 拿不到有效西文字体字节流，Skia 渲染含标准 14 字体的页抛 `InvalidOperationException`，被 PdfPageRenderer 按设计吞掉后返回空集合（用例在含常规字体的机器/CI 上可通过）；该用例属 PRD-13 提交 7ee01ddb，与本次改动无关。ContractTests 123 通过、17 失败，均为既有 MCP 用例失败（clean tree 可复现，与本次改动无关），OpenAPI 子集 65 全绿。
    - 人工冒烟清单（§7.3）无 e2e，需人工逐条执行。

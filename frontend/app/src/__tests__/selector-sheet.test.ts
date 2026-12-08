@@ -6,9 +6,43 @@ import type {
 
 import { createApp, nextTick } from 'vue';
 
-import SelectorSheet from '@/components/SelectorSheet.vue';
 import { clearSelectorCache } from '@mud/selectors';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+// IntersectionObserver 必须在 SelectorSheet 模块求值 canObserve 前替换，
+// 因此组件改为动态导入；回调由测试手动触发以模拟“哨兵进入视口”
+const hoisted = vi.hoisted(() => ({
+  callbacks: [] as ((entries: { isIntersecting: boolean }[]) => void)[],
+  observed: [] as (HTMLElement | null)[],
+}));
+
+vi.stubGlobal(
+  'IntersectionObserver',
+  class MockIntersectionObserver {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      hoisted.callbacks.push(callback);
+    }
+
+    disconnect() {}
+
+    observe(target: HTMLElement | null) {
+      hoisted.observed.push(target);
+    }
+  },
+);
+
+type SelectorSheetComponent =
+  (typeof import('@/components/SelectorSheet.vue'))['default'];
+
+let SelectorSheet: SelectorSheetComponent;
 
 vi.mock('@/adapters/mobile-ui', async () => {
   const { defineComponent, h } = await import('vue');
@@ -136,6 +170,10 @@ function requireElement<T extends Element>(
   return value;
 }
 
+beforeAll(async () => {
+  ({ default: SelectorSheet } = await import('@/components/SelectorSheet.vue'));
+});
+
 beforeEach(() => {
   clearSelectorCache();
 });
@@ -244,5 +282,33 @@ describe('移动端选择抽屉', () => {
     await settle();
 
     expect(root.querySelector('.empty')).not.toBeNull();
+  });
+
+  it('哨兵进入视口时追加下一页而非替换', async () => {
+    const source = fakeSource({
+      1: { rows: [{ key: '1', label: '张三' }], total: 3 },
+      2: {
+        rows: [
+          { key: '2', label: '李四' },
+          { key: '3', label: '王五' },
+        ],
+        total: 3,
+      },
+    });
+    const root = mountSheet(source, { pageSize: 2 });
+    await settle();
+
+    expect(source.calls.map((call) => call.pageNum)).toEqual([1]);
+    expect(root.querySelectorAll('.selector-sheet__item')).toHaveLength(1);
+    // 观察器应在 sentinel 渲染后挂上（回归修复 open 期间元素未出现的竞态）
+    expect(hoisted.observed.length).toBeGreaterThan(0);
+
+    const callback = hoisted.callbacks.at(-1);
+    if (!callback) throw new Error('缺少 IntersectionObserver 回调');
+    callback([{ isIntersecting: true }]);
+    await settle();
+
+    expect(source.calls.map((call) => call.pageNum)).toEqual([1, 2]);
+    expect(root.querySelectorAll('.selector-sheet__item')).toHaveLength(3);
   });
 });

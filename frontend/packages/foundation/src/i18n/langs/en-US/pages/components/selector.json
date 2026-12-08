@@ -27,6 +27,7 @@
   "searchName": "Search by name",
   "done": "Done",
   "loadMore": "Load more",
+  "empty": "No data",
   "emptyTitle": "No options",
   "emptyHandler": "Try another keyword",
   "emptyDefault": "The server returned no options"

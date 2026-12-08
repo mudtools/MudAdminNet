@@ -1,0 +1,7 @@
+{
+  "statusEnabled": "启用",
+  "statusDisabled": "停用",
+  "columnName": "知识库名称",
+  "columnStatus": "状态",
+  "columnDocuments": "文档数"
+}
