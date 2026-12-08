@@ -45,7 +45,8 @@ public sealed class DevicePushTokenCommandHandler(
             {
                 throw new DomainException("推送平台仅支持 android 或 ios");
             }
-            if (token.Length is < 8 or > 4096 || token.Any(char.IsWhiteSpace) || token.Any(char.IsControl))
+            // 与 sys_user_device.push_token 列宽一致（跨库安全上限 2000，兼顾 Oracle NVARCHAR2 标准模式）。
+            if (token.Length is < 8 or > 2000 || token.Any(char.IsWhiteSpace) || token.Any(char.IsControl))
             {
                 throw new DomainException("推送令牌格式无效");
             }

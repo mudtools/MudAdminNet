@@ -18,8 +18,8 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     /// <summary>通配访问路径</summary>
     public const string AccessPathAll = "/**";
 
-    /// <summary>访问路径规则串上限</summary>
-    public const int MaxAccessPathLength = 4000;
+    /// <summary>访问路径规则串上限（跨库兼容：SQL Server NVARCHAR≤4000、Oracle NVARCHAR2 标准模式≤2000 字符，统一取 2000）</summary>
+    public const int MaxAccessPathLength = 2000;
 
     /// <summary>id</summary>
     public long Id { get; set; }

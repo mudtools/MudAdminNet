@@ -528,7 +528,9 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.OsVersion).Name("os_version").IsNullable(true).StringLength(50).Position(6);
             a.Property(p => p.AppVersion).Name("app_version").IsNullable(true).StringLength(50).Position(7);
             a.Property(p => p.Platform).Name("platform").IsNullable(false).StringLength(20).Position(8);
-            a.Property(p => p.PushToken).Name("push_token").IsNullable(false).StringLength(4096).Position(9);
+            // 推送令牌需跨库兼容：SQL Server NVARCHAR 上限 4000 字符、Oracle NVARCHAR2 标准模式上限 2000 字符，
+            // 统一取 2000（真实 APNs/FCM 令牌远小于该值；该列参与等值查询，故不能用 LOB）。
+            a.Property(p => p.PushToken).Name("push_token").IsNullable(false).StringLength(2000).Position(9);
             a.Property(p => p.LastActiveAt).Name("last_active_at").IsNullable(false).Position(10);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);

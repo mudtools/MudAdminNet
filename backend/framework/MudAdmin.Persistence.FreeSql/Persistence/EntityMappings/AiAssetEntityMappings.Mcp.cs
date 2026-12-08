@@ -12,8 +12,11 @@ public sealed partial class AiAssetEntityMappings
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(SysAiMcpServer.MaxNameLength).Position(2);
             a.Property(p => p.Endpoint).Name("endpoint").IsNullable(false).StringLength(SysAiMcpServer.MaxEndpointLength).Position(3);
+            // 加密后的请求头 JSON 是大文本：用 LOB（StringLength(-1) → MySQL longtext 等），
+            // 避免 utf8mb4 下 varchar(16000) 单列即占 64000 字节、连同其它宽列触发
+            // MySQL “Row size too large … 65535” 建表失败（LOB 不计入行大小上限）。
             a.Property(p => p.HeadersJson).Name("headers_json").IsNullable(true)
-                .StringLength(SysAiMcpServer.MaxEncryptedHeadersJsonLength).Position(4);
+                .StringLength(-1).Position(4);
             a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(-1).Position(5);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(6);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
@@ -27,10 +30,12 @@ public sealed partial class AiAssetEntityMappings
                 .StringLength(SysAiMcpServer.MaxTransportTypeLength).Position(14);
             a.Property(p => p.Command).Name("command").IsNullable(true)
                 .StringLength(SysAiMcpServer.MaxCommandLength).Position(15);
+            // 启动参数 / 环境变量同为 JSON 大文本，统一走 LOB（明文长度仍由领域层 MaxArgumentsJsonLength /
+            // MaxEnvironmentJsonLength 校验），彻底规避 MySQL 单行 65535 字节限制。
             a.Property(p => p.ArgumentsJson).Name("arguments_json").IsNullable(true)
-                .StringLength(SysAiMcpServer.MaxArgumentsJsonLength).Position(16);
+                .StringLength(-1).Position(16);
             a.Property(p => p.EnvironmentJson).Name("environment_json").IsNullable(true)
-                .StringLength(SysAiMcpServer.MaxEncryptedEnvironmentJsonLength).Position(17);
+                .StringLength(-1).Position(17);
             a.Index("uk_sys_ai_mcp_server_name", "name", true);
             a.Index("idx_sys_ai_mcp_server_status", "status");
         });

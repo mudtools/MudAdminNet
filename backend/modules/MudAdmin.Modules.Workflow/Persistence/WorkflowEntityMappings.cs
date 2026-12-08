@@ -241,7 +241,9 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.NextNodeType).Name("next_node_type").IsNullable(true).Position(6);
             a.Property(p => p.SkipName).Name("skip_name").IsNullable(true).StringLength(100).Position(7);
             a.Property(p => p.SkipType).Name("skip_type").IsNullable(true).StringLength(40).Position(8);
-            a.Property(p => p.SkipCondition).Name("skip_condition").IsNullable(true).StringLength(4000).Position(9);
+            // 跳过条件表达式仅在内存中解析求值（不在 SQL 中过滤），改用 LOB 以规避 Oracle NVARCHAR2
+            // 标准模式 2000 字符上限，同时保留较大表达式容量。
+            a.Property(p => p.SkipCondition).Name("skip_condition").IsNullable(true).StringLength(-1).Position(9);
             a.Property(p => p.Coordinate).Name("coordinate").IsNullable(true).StringLength(100).Position(10);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
