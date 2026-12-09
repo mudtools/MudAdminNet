@@ -106,6 +106,28 @@ describe('SelectorDialog 选择回填', () => {
 });
 
 describe('SelectorDialog 分组树', () => {
+  it('分组节点展示数据源提供的图标', async () => {
+    const wrapper = mountDialog({
+      source: makeSource({
+        groups: async () => [
+          {
+            children: [{ key: 'g1-1', label: 'Word' }],
+            icon: 'lucide:folder-open',
+            key: 'g1',
+            label: '办公文档',
+          },
+        ],
+      }),
+    });
+    await flushPromises();
+
+    const titles = wrapper.findAll('.ant-tree-title');
+    expect(titles[0]?.text()).toContain('办公文档');
+    expect(titles[0]?.find('svg').exists()).toBe(true);
+    expect(titles[1]?.text()).toContain('Word');
+    expect(titles[1]?.find('svg').exists()).toBe(true);
+  });
+
   it('点击分组节点后以该 groupId 重新查询', async () => {
     const search = vi.fn(
       async (_query: SelectorQuery): Promise<SelectorPage> => ({
