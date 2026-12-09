@@ -5,7 +5,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端是以 `frontend/` 为根的 **pnpm workspace**：管理端由 **bell-plus / Vben 5.7** 演进而来，另有业务工作台和 Vant + Capacitor 移动 APP，共享包统一请求、会话、存储、UI、AI、文档与工程化能力。
 项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
 
-> 详细架构约束见 [backend/AGENTS.md](backend/AGENTS.md)（改动后端前必读）与 [AGENTS.md](AGENTS.md)（跨目录导航约定）。
+> 动手改代码前读 [AGENTS.md](AGENTS.md)（硬约束、命令与阅读路由）；后端分层 / CQRS / 事务细节见 [backend/AGENTS.md](backend/AGENTS.md)，前端见 [frontend/README.md](frontend/README.md)。
 
 ---
 
@@ -119,12 +119,12 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ### 前端
 
-前端 workspace 包含三个应用与十个共享包：
+前端 workspace 包含三个应用与十二个共享包：
 
 - `@mud/admin-web`：管理端，基于 [bell-plus](https://gitee.com/dapppp/bell-plus) 演进，面向系统管理员。
 - `@mud/biz-web`：业务工作台，复用 PC 共享 UI、工作流、AI 与文档能力。
 - `@mud/mobile-app`：移动端，使用 Vant + Capacitor，同时构建 H5 与原生资源。
-- `@mud/contracts`、`@mud/core`、`@mud/foundation`、`@mud/stores`、`@mud/styles`、`@mud/ui`、`@mud/shell`、`@mud/workflow`、`@mud/ai`、`@mud/documents`：契约、HTTP/SSE/会话、加密与 i18n 数据、状态、样式、UI、布局、工作流、AI 视图与逻辑、文档 API/预览/分享共享能力。
+- `@mud/contracts`、`@mud/core`、`@mud/foundation`、`@mud/stores`、`@mud/styles`、`@mud/ui`、`@mud/shell`、`@mud/workflow`、`@mud/ai`、`@mud/documents`、`@mud/markdown`、`@mud/selectors`：契约、HTTP/SSE/会话、加密与 i18n 数据、状态、样式、UI、布局、工作流、AI 视图与逻辑、文档 API/预览/分享、Markdown 渲染管线、通用选择器逻辑。逐包职责见 [frontend/README.md](frontend/README.md) §共享包。
 
 bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，许可证 MIT。
 详见 [frontend/admin/README.md](frontend/admin/README.md) 的「上游与致谢」。
@@ -182,33 +182,15 @@ mudadmin/
 │   ├── admin/                        # 管理端 @mud/admin-web（bell-plus / Vben 5.7 演进）
 │   ├── home/                         # 业务工作台 @mud/biz-web
 │   ├── app/                          # 移动端 @mud/mobile-app（Vant + Capacitor）
-│   ├── packages/                     # contracts / core / foundation / stores / styles / ui / shell / workflow / ai / documents
+│   ├── packages/                     # contracts core foundation stores styles ui shell workflow ai documents markdown selectors
 │   ├── internal/                     # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
 │   └── scripts/                      # 根 lint、测试、边界/重复/密钥/API 漂移/产物检查与部署脚本
 ├── db/quartz/                        # Quartz 多方言建表脚本（QRTZ_mysql/oracle/postgres/sqlite/sqlserver）
-├── docs/                             # 方案与实施文档（blueprint / specs / contracts）
+├── docs/                             # 需求说明 01~06（按能力域）+ PRD / TESTS / blueprint / contracts
 └── images/                           # README 截图
 ```
 
-后端分层依赖方向由 `backend/tests/MudAdmin.ArchTests` 强制守护，违规即测试失败：
-
-```
-            MudAdmin.SharedKernel            ← 领域原语底座
-            /                  \
-   MudAdmin.Api.Contracts    MudAdmin.Domain    ← 平级：契约与聚合互不依赖
-            \                  /
-          MudAdmin.Application                ← 用例层
-                    |
-      MudAdmin.Infrastructure.Abstractions     ← 模块唯一可引用抽象
-                    |
-   6 个适配器（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）
-                    |
-          MudAdmin.Infrastructure             ← 组合根
-                    |
-   MudAdmin.Api / JobWorker（宿主）  +  MudAdmin.Modules.*（纵向切片）
-```
-
-模块只允许引用 `SharedKernel`、`Api.Contracts` 与 `Infrastructure.Abstractions`，禁止直接引用适配器、组合根或其他模块；模块间通信只走 Contracts 集成事件。
+后端分层依赖方向与程序集边界由 `backend/tests/MudAdmin.ArchTests` 强制守护，违规即测试失败；完整依赖图与「每个程序集禁止什么」见 [backend/README.md](backend/README.md) §解决方案结构。一句话版本：**模块只允许引用 `SharedKernel` / `Api.Contracts` / `Infrastructure.Abstractions`**，禁止直接引用适配器、组合根或其他模块；模块间通信只走 Contracts 集成事件。
 
 ---
 
@@ -312,23 +294,20 @@ pnpm cap:sync        # 同步到已有 Capacitor 原生工程
 后端在 `backend/` 下执行。**一条命令跑全部门禁**：
 
 ```powershell
-./tools/gate.ps1                    # 构建 + Arch/Contract/Unit/Demo/AiKnowledge/Workflow + 离线集成
+./tools/gate.ps1                    # 构建 + tests/**/*.csproj 全部测试工程 + 离线集成（Category=Component）
 ./tools/gate.ps1 -IncludeGenSmoke   # 额外验证代码生成产物可编译
 ```
 
-分套执行：
+只跑单个套件时（工程清单由 `gate.ps1` 扫描 `tests/**/*.csproj` 自动发现，不在文档里维护）：
 
 ```powershell
-dotnet test tests/MudAdmin.ArchTests              # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
-dotnet test tests/MudAdmin.ContractTests          # OpenAPI schema diff + 黄金报文 + 权限目录基线
+dotnet test tests/MudAdmin.ArchTests          # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
+dotnet test tests/MudAdmin.ContractTests      # OpenAPI schema diff + 黄金报文 + 权限目录基线
 dotnet test tests/MudAdmin.UnitTests
 dotnet test tests/MudAdmin.Modules.Demo.Tests
-dotnet test tests/MudAdmin.Modules.Workflow.Tests
-dotnet test tests/MudAdmin.Modules.AiKnowledge.Tests
-dotnet test tests/MudAdmin.Modules.DocumentLibrary.Tests
-# 离线集成测试（不连库 / Docker）
-dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~TranslationSqliteTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ObservabilityTests|FullyQualifiedName~OssS3EndpointTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests|FullyQualifiedName~AiToolCatalogTests"
 ```
+
+离线集成用例的过滤条件在 `tools/gate.ps1` 内维护，不要从文档抄。
 
 - 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过。
 - 契约基线更新用 `./tools/contract-gate.ps1 -UpdateBaseline`，审查后再提交。
@@ -337,7 +316,7 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryp
 前端在 `frontend/` workspace 根执行：
 
 ```powershell
-pnpm check             # 边界 / 重复 / API 漂移 / 密钥检查
+pnpm check             # 边界 / 重复 / API 漂移 / 密钥 / i18n / i18n 命名空间检查
 pnpm lint              # check + prettier + eslint + stylelint
 pnpm format            # 自动修复
 pnpm typecheck         # 递归检查所有子包
@@ -363,21 +342,24 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 
 ## 文档
 
-| 文档                                                                           | 说明                                                          |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| [AGENTS.md](AGENTS.md)                                                         | 仓库地图与通用约定                                            |
-| [backend/AGENTS.md](backend/AGENTS.md)                                         | 后端分层、CQRS、事务、模块范式（改动后端前必读）              |
-| [docs/module-refactor-plan.md](docs/module-refactor-plan.md)                   | 模块范式 / 契约归位 / 代码生成（最高优先）                    |
-| [docs/infrastructure-decomposition-plan.md](docs/infrastructure-decomposition-plan.md) | 基础设施拆分、模块可引用面与适配器边界                        |
-| [docs/ai-maf-integration.md](docs/ai-maf-integration.md)                       | AI 能力：Microsoft Agent Framework / MCP / 会话 / 工具        |
-| [docs/ai-knowledge-completion-plan.md](docs/ai-knowledge-completion-plan.md)   | AI 知识库收口：分块、混合检索、重排、召回评测与配额           |
-| [docs/document-management-refactor-plan.md](docs/document-management-refactor-plan.md) | 文档中心 PRD 与架构设计                                       |
-| [docs/resource-permission-unification-plan.md](docs/resource-permission-unification-plan.md) | 统一资源授权（文档 / 工作流 / 知识库）                        |
-| [docs/workflow-module-remediation-plan.md](docs/workflow-module-remediation-plan.md) | 工作流模块治理：缺陷台账、引擎解构与内部门禁                  |
-| [docs/dotnet10-migration-plan.md](docs/dotnet10-migration-plan.md)             | .NET 10 迁移总纲                                              |
-| [docs/config-manifest.md](docs/config-manifest.md)                             | 配置清单说明                                                  |
-| [docs/install-wizard-prd.md](docs/install-wizard-prd.md)                       | 首次安装向导 PRD                                              |
-| [frontend/admin/README.md](frontend/admin/README.md)                           | 管理端说明与 workspace 使用约定                               |
+| 文档                                                         | 说明                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------ |
+| [AGENTS.md](AGENTS.md)                                       | 硬约束、命令与阅读路由（改代码前先读）                       |
+| [backend/AGENTS.md](backend/AGENTS.md)                       | 后端分层、CQRS、事务、事件、模块范式                         |
+| [backend/README.md](backend/README.md)                       | 后端解决方案结构、请求管道、部署形态与 JobWorker 配置分发    |
+| [frontend/README.md](frontend/README.md)                     | 三端应用、十二个共享包、环境变量与前端门禁                   |
+| [docs/需求说明-01-系统基础设施.md](docs/需求说明-01-系统基础设施.md) | 安装 / 配置 / 事务 / 事件 / 审计 / 调度 / 推送 / 种子 / 三端底座 |
+| [docs/需求说明-02-组织机构权限架构.md](docs/需求说明-02-组织机构权限架构.md) | 组织目录、认证会话、功能权限、数据范围、资源授权             |
+| [docs/需求说明-03-工作流.md](docs/需求说明-03-工作流.md)     | 流程设计、在线表单、办理与流转、集成                         |
+| [docs/需求说明-04-文档管理.md](docs/需求说明-04-文档管理.md) | 文档生命周期、分类标签、授权分享、回收站、统计               |
+| [docs/需求说明-05-AI.md](docs/需求说明-05-AI.md)             | 对话、智能体、模型配置、工具与 MCP、配额用量                 |
+| [docs/需求说明-06-AI知识库.md](docs/需求说明-06-AI知识库.md) | 知识库治理、索引与检索、引用、权限、智能体融合               |
+| [docs/blueprint/system-blueprint-prd.html](docs/blueprint/system-blueprint-prd.html) | 系统规划蓝图 PRD                                             |
+| [docs/TESTS/](docs/TESTS/)                                   | 系统测试完善方案                                             |
+| [docs/contracts/](docs/contracts/)                           | 前后端共享契约夹具（单测按该路径加载，**不得移动或删除**）   |
+| [frontend/admin/README.md](frontend/admin/README.md)         | 管理端说明与上游致谢                                         |
+
+需求说明只定义「做什么与验收口径」；分层、CQRS、门禁等工程约定以两份 `AGENTS.md` 为准，不要在两处重复维护。
 
 ---
 
@@ -395,12 +377,11 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 
 - **工作流**：`modules/MudAdmin.Modules.Workflow` 自 .NET 侧自研移植 warm-flow 的办理语义与设计器契约
   （对应源端 `ruoyi-workflow` + warm-flow 2.1.1），运行态采用轻量令牌模型与显式办理链，覆盖通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 /
-  会签 / 票签 / 委派 / 加减签 / 互斥并行网关 / 超时自动审批；设计器按 warm-flow UI 的 HTTP 契约实现。
-  详见 [docs/dotnet10-migration-plan.md](docs/dotnet10-migration-plan.md) §5.6。
+  会签 / 票签 / 委派 / 加减签 / 互斥并行网关 / 超时自动审批；设计器按 warm-flow UI 的 HTTP 契约实现。详见 [docs/需求说明-03-工作流.md](docs/需求说明-03-工作流.md)。
 - `frontend/admin/` 保留上游的 `LICENSE`（MIT，`Copyright (c) 2024-present, Vben`）与 `changelog.md`，
   详细改造记录见 [frontend/admin/changelog.md](frontend/admin/changelog.md)。
 - 各上游项目的许可条款请以其仓库中的 `LICENSE` 为准；本仓库在此基础上所作的修改版权归本项目维护者。
-- 本仓库自身以 **MIT** 许可发布（见 [LICENSE](LICENSE)）；上游版权与许可声明集中登记在 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)，品牌重命名说明见 [docs/rename-to-mudadmin-plan.md](docs/rename-to-mudadmin-plan.md)。
+- 本仓库自身以 **MIT** 许可发布（见 [LICENSE](LICENSE)）；上游版权与许可声明集中登记在 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。
 
 ---
 
@@ -410,7 +391,7 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`。
 - 前端新增/升级依赖在 `frontend/` 根使用 `pnpm add -w`，版本写入 `frontend/pnpm-workspace.yaml` 的 `catalog:`；锁文件被仓库忽略。
 - 前端请求统一由 `frontend/packages/core/src/runtime/http.ts` 创建（alova + axios adapter，含 JWT、接口解密、401 处理）；管理端从 `@/runtime` 使用 `runtime.http`，接口模块放在各端 `src/api/`。
-- 访问令牌由 `@mud/core` 的 `RuntimeSession` 按端 namespace 隔离；管理端和业务端当前不做前端 refreshToken 续期，APP 由 `frontend/app/src/session/controller.ts` 管理一次性轮换。SSE 令牌通过 `Authorization` 请求头传递，不进 URL。
+- 访问令牌由 `@mud/core` 的 `RuntimeSession` 按端 namespace 隔离；管理端与业务端由 `createTokenRefresher` 单飞续期（Web Locks + BroadcastChannel 跨标签同步），APP 关闭运行时续期、由 `frontend/app/src/session/controller.ts` 管理一次性轮换。SSE 令牌通过 `Authorization` 请求头传递，不进 URL。
 - 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；平台级错误码的行为映射只在 `@mud/core` 的 `createPlatformErrorHandler` 中维护。
 - 业务代码禁止 `DateTime.Now` / `DateTimeOffset.Now`，统一注入 `TimeProvider`；持久化基准为 UTC，日历日期用 `[CalendarDate]` 保持浮空。
-- 仓库没有 CI 配置，本地门禁是唯一把关：交付前后端跑全部门禁套件，前端跑 `lint` + `typecheck` + `test:unit`。
+- 仓库没有 CI 配置，本地门禁是唯一把关。交付前：后端跑 `./tools/gate.ps1`，前端跑 `lint` + `typecheck` + `test:unit`。

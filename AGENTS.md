@@ -1,6 +1,6 @@
 # AGENTS.md — MudAdmin.Net
 
-RuoYi-Vue-Plus 的 .NET 10 + Vue 3 重写（后端 DDD + CQRS + FreeSql，前端 pnpm workspace 三端）。
+RuoYi-Vue-Plus 的 .NET 10/11 + Vue 3 重写（后端 DDD + CQRS + FreeSql，前端 pnpm workspace 三端）。
 
 **本文件只放两类内容：能写成「必须 / 禁止」的硬约束，和违反后哪个门禁会红。** 技术栈、目录树、能力索引、架构说明在 `backend/AGENTS.md` / `backend/README.md` / `frontend/README.md` / `README.md`，不要搬进来 —— 重复即漂移，漂移比缺失更危险。
 
@@ -65,7 +65,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 跑单个测试文
 - **日志**：只用 `[LoggerMessage]` 源生成（CA1848/LOGGEN 门禁），宿主类 `partial` + 内部 `private static partial class Log`；禁止 `logger.LogXxx(...)`。
 - **命名**：常量与枚举成员一律 PascalCase（`MaxUserNameLength`），禁止 Java 源端 SCREAMING_SNAKE；导入源端常量**只改符号名，值（缓存键 / 状态值 / 字典类型）保持原样**。
 - **持久化**：实体映射显式声明（`EntityMappings.*.cs` / `IEntityMappingContributor`），漏配启动即失败；分页排序必须经 `OrderByMapper` 白名单，禁止把前端字符串直接当列名；Update/Delete 必须叠加 `ApplyDataPermissionAsync`（不可见行等价于不存在，防 IDOR）。
-- **API**：Controller 显式返回 `R<T>`（下载与 SSE 端点豁免）；授权过滤器内**禁止抛异常**，走 `context.Result = ObjectResult(R.Fail(...))`；新增控制器必须落入 OpenAPI 5 分组之一，否则 ContractTests 红；写操作与业务 GET 都要 `[OperLog]`。
+- **API**：Controller 显式返回 `R<T>`（下载与 SSE 端点豁免）；授权过滤器内**禁止抛异常**，走 `context.Result = ObjectResult(R.Fail(...))`；新增控制器必须落入 OpenAPI 6 分组之一（auth / system / resource / workflow / document / tool），否则 ContractTests 红；写操作与业务 GET 都要 `[OperLog]`。
 - **依赖**：包版本只写 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
 
 ## 5. 前端硬约束
