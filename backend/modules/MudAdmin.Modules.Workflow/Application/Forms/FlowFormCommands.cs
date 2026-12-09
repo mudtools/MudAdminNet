@@ -494,10 +494,15 @@ public sealed class StartOnlineFormFlowCommandHandler(
 
         await formStarts.ProjectAsync(definition, instanceId, businessId, preparation, cancellationToken);
 
+        // 申请任务已完成并迁出 flow_task：重新拉取运行中任务，返回真实可办理的待办 id。
+        // 不能回传已完成的申请任务 id（调用方据此打开办理弹窗/跳转待办会命中「任务不存在或已办理」）。
+        var pendingTasks = await runtime.GetTasksAsync(instanceId, cancellationToken);
+        var pendingTask = pendingTasks.OrderBy(task => task.Id).FirstOrDefault();
+
         return new FlowStartVo
         {
             ProcessInstanceId = instanceId,
-            TaskId = applyTask?.Id
+            TaskId = pendingTask?.Id
         };
     }
 }

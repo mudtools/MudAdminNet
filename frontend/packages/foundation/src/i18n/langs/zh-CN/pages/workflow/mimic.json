@@ -38,7 +38,8 @@
     "saving": "保存中",
     "dirty": "未保存",
     "savedAt": "已保存 {time}",
-    "saved": "已保存"
+    "saved": "已保存",
+    "revisionTooltip": "设计修订号：每次保存/发布递增；流程定义版本请见右侧「版本」"
   },
   "nodePalette": {
     "searchPlaceholder": "搜索节点",
@@ -95,7 +96,8 @@
     "loading": "加载中…",
     "createFrom": "以此版本新建",
     "compare": "对比",
-    "empty": "暂无历史版本"
+    "empty": "暂无历史版本",
+    "revisionHint": "列表为流程定义版本（V 号）；发布产生的设计 revision 见页头。"
   },
   "versionDiff": {
     "title": "版本对比",
@@ -150,9 +152,13 @@
     "error": "错误",
     "warning": "提醒",
     "footer": "发布后流程不可原地编辑；修改需复制新版本。若设计或表单在预检后发生变化，必须重新预检。",
-    "publishSuccess": "发布成功，流程已转为只读",
+    "revisionHint": "发布会产生新的设计 revision（页头随之递增）；流程定义版本号不变，历史版本见「版本」列表。",
+    "publishSuccess": "发布成功。已生成新的设计 revision，流程定义版本号不变",
     "precheckFailed": "发布预检失败，请稍后重试",
-    "publishFailed": "发布失败，请稍后重试"
+    "publishFailed": "发布失败，请稍后重试",
+    "needPrecheck": "请先执行发布预检，通过后才能发布",
+    "stalePrecheck": "设计或表单已变更，预检结果已过期，请重新预检",
+    "payloadInvalid": "当前定义不完整，无法预检或发布：{error}"
   },
   "simulate": {
     "title": "模拟运行",
@@ -303,6 +309,7 @@
     "importJsonFailed": "无法读取所选文件",
     "importFromProcess": "从其他流程导入",
     "copyJson": "复制 JSON",
+    "fullscreenEdit": "全屏编辑",
     "copied": "已复制到剪贴板",
     "columnField": "字段名",
     "columnTitle": "标题",
@@ -655,6 +662,8 @@
     "restoreDraftContent": "检测到 {time} 的未保存修改，是否恢复？",
     "restore": "恢复",
     "discard": "丢弃",
+    "restoredDraftNotice": "已从本地草稿恢复 {time} 的编辑内容；保存后生效，不影响已发布版本。",
+    "clearDraft": "清除草稿",
     "draftCorrupted": "草稿内容损坏，已放弃恢复",
     "needOnlineVersion": "请先选择在线表单的精确版本或工作草稿",
     "missingDescriptor": "业务表单缺少字段描述符，请在「表单设计」中配置",

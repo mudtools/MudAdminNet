@@ -38,7 +38,8 @@
     "saving": "Saving",
     "dirty": "Unsaved",
     "savedAt": "Saved {time}",
-    "saved": "Saved"
+    "saved": "Saved",
+    "revisionTooltip": "Design revision: increments on every save/publish; see Versions on the right for flow versions"
   },
   "nodePalette": {
     "searchPlaceholder": "Search nodes",
@@ -95,7 +96,8 @@
     "loading": "Loading…",
     "createFrom": "Create from this version",
     "compare": "Compare",
-    "empty": "No history versions"
+    "empty": "No history versions",
+    "revisionHint": "This list shows process definition versions (V numbers); the design revision produced by publishing is shown in the header."
   },
   "versionDiff": {
     "title": "Version comparison",
@@ -150,9 +152,13 @@
     "error": "Error",
     "warning": "Warning",
     "footer": "A published flow cannot be edited in place; modify it by creating a new version. If the design or form changes after a precheck, run the precheck again.",
-    "publishSuccess": "Published successfully. The flow is now read-only",
+    "revisionHint": "Publishing produces a new design revision (the header counter increments); the process definition version does not change. See the Versions list for history.",
+    "publishSuccess": "Published successfully. A new design revision was created; the process definition version is unchanged",
     "precheckFailed": "Publish precheck failed. Please try again later",
-    "publishFailed": "Publish failed. Please try again later"
+    "publishFailed": "Publish failed. Please try again later",
+    "needPrecheck": "Run the publish precheck first; publishing unlocks after it passes",
+    "stalePrecheck": "The design or form has changed; the precheck result is stale, please run the precheck again",
+    "payloadInvalid": "The current definition is incomplete, cannot precheck or publish: {error}"
   },
   "simulate": {
     "title": "Run simulation",
@@ -303,6 +309,7 @@
     "importJsonFailed": "Could not read the selected file",
     "importFromProcess": "Import from process",
     "copyJson": "Copy JSON",
+    "fullscreenEdit": "Fullscreen editing",
     "copied": "Copied to clipboard",
     "columnField": "Field",
     "columnTitle": "Title",
@@ -655,6 +662,8 @@
     "restoreDraftContent": "Unsaved changes from {time} were detected. Restore them?",
     "restore": "Restore",
     "discard": "Discard",
+    "restoredDraftNotice": "Editing content from the local draft saved at {time} has been restored. It takes effect after saving and does not affect the published version.",
+    "clearDraft": "Clear draft",
     "draftCorrupted": "The draft content is corrupted; restoration was abandoned",
     "needOnlineVersion": "Select the exact version or working draft of the online form first",
     "missingDescriptor": "The business form is missing a field descriptor; configure it in \"Form design\"",

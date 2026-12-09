@@ -282,6 +282,6 @@ public class FlowStartVo
     /// <summary>流程实例 id</summary>
     public long ProcessInstanceId { get; set; }
 
-    /// <summary>申请节点待办 id（前端据此打开办理弹窗）</summary>
+    /// <summary>发起后首个真实待办任务 id（申请任务已完成，前端据此打开办理弹窗/跳转待办）</summary>
     public long? TaskId { get; set; }
 }

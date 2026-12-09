@@ -6,7 +6,7 @@ import type {
 import type { FlowIssue } from '@mud/workflow/core';
 import type { DescriptionsProps } from 'antdv-next';
 
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, withDefaults } from 'vue';
 
 import { workflowDefinitionPublish } from '@/api/workflow/definition';
 import { validateDesignerDefinition } from '@/api/workflow/designer';
@@ -24,14 +24,20 @@ import {
 
 defineOptions({ name: 'ReleasePanel' });
 
-const props = defineProps<{
-  canPublish: boolean;
-  canPublishForm: boolean;
-  dirty: boolean;
-  disabled: boolean;
-  issues: FlowIssue[];
-  payload: DesignerSaveBo;
-}>();
+const props = withDefaults(
+  defineProps<{
+    canPublish: boolean;
+    canPublishForm: boolean;
+    dirty: boolean;
+    disabled: boolean;
+    issues: FlowIssue[];
+    /** 编辑态绑定不完整时载荷为 null（渲染期序列化容错，见 MimicDesigner.buildDesignerPayload） */
+    payload: DesignerSaveBo | null;
+    /** 载荷构建失败原因；非空时预检/发布不可用 */
+    payloadError?: string;
+  }>(),
+  { payloadError: '' },
+);
 
 const emit = defineEmits<{
   published: [];
@@ -45,42 +51,50 @@ const { t } = useI18n() as unknown as {
 const validating = ref(false);
 const publishing = ref(false);
 const validatedKey = ref('');
+/** 上一次预检通过时的载荷快照键；用于区分「未预检」与「预检过期」 */
+const lastValidatedKey = ref('');
 const serverIssues = ref<FlowIssue[]>([]);
 const actionError = ref('');
-const payloadKey = computed(() => JSON.stringify(props.payload));
-const descriptionItems = computed<DescriptionsProps['items']>(() => [
-  {
-    key: 'definitionId',
-    label: t('pages.workflow.mimic.releasePanel.definitionId'),
-    content:
-      props.payload.definition.id ||
-      t('pages.workflow.mimic.releasePanel.generatedAfterSave'),
-  },
-  {
-    key: 'revision',
-    label: t('pages.workflow.mimic.releasePanel.revision'),
-    content: props.payload.expectedRevision,
-  },
-  {
-    key: 'binding',
-    label: t('pages.workflow.mimic.releasePanel.binding'),
-    content: formBindingSummary(props.payload.definition.formBinding),
-  },
-  {
-    key: 'formVersionId',
-    label: t('pages.workflow.mimic.releasePanel.formVersionId'),
-    content:
-      props.payload.form.formVersionId ||
-      t('pages.workflow.mimic.releasePanel.publishServer'),
-  },
-  {
-    key: 'formContentHash',
-    label: t('pages.workflow.mimic.releasePanel.formHash'),
-    content:
-      props.payload.form.expectedFormContentHash ||
-      t('pages.workflow.mimic.releasePanel.none'),
-  },
-]);
+const payloadKey = computed(() =>
+  props.payload ? JSON.stringify(props.payload) : '',
+);
+const descriptionItems = computed<DescriptionsProps['items']>(() => {
+  const payload = props.payload;
+  if (!payload) return [];
+  return [
+    {
+      key: 'definitionId',
+      label: t('pages.workflow.mimic.releasePanel.definitionId'),
+      content:
+        payload.definition.id ||
+        t('pages.workflow.mimic.releasePanel.generatedAfterSave'),
+    },
+    {
+      key: 'revision',
+      label: t('pages.workflow.mimic.releasePanel.revision'),
+      content: payload.expectedRevision,
+    },
+    {
+      key: 'binding',
+      label: t('pages.workflow.mimic.releasePanel.binding'),
+      content: formBindingSummary(payload.definition.formBinding),
+    },
+    {
+      key: 'formVersionId',
+      label: t('pages.workflow.mimic.releasePanel.formVersionId'),
+      content:
+        payload.form.formVersionId ||
+        t('pages.workflow.mimic.releasePanel.publishServer'),
+    },
+    {
+      key: 'formContentHash',
+      label: t('pages.workflow.mimic.releasePanel.formHash'),
+      content:
+        payload.form.expectedFormContentHash ||
+        t('pages.workflow.mimic.releasePanel.none'),
+    },
+  ];
+});
 const allIssues = computed(() => [...props.issues, ...serverIssues.value]);
 const errors = computed(() =>
   allIssues.value.filter((issue) => issue.level === 'error'),
@@ -93,14 +107,31 @@ const isValidated = computed(
 );
 const canPublishNow = computed(
   () =>
+    props.payload !== null &&
     props.canPublish &&
     !props.disabled &&
     !props.dirty &&
     !validating.value &&
     isValidated.value,
 );
+/** 预检过期：曾预检通过，但载荷此后又变化 */
+const precheckStale = computed(
+  () =>
+    props.payload !== null &&
+    validatedKey.value === '' &&
+    lastValidatedKey.value !== '' &&
+    lastValidatedKey.value !== payloadKey.value,
+);
+/** 未预检：从前往后还没有任何一次成功预检 */
+const needPrecheck = computed(
+  () => props.payload !== null && validatedKey.value === '',
+);
 
 watch(payloadKey, () => {
+  // 曾预检通过而载荷又变化：保留旧键用于「预检过期」提示
+  if (validatedKey.value !== '') {
+    lastValidatedKey.value = validatedKey.value;
+  }
   validatedKey.value = '';
   serverIssues.value = [];
   actionError.value = '';
@@ -120,6 +151,7 @@ function toFlowIssue(issue: DesignerValidationIssue): FlowIssue {
 }
 
 async function validate() {
+  if (!props.payload) return;
   validating.value = true;
   actionError.value = '';
   serverIssues.value = [];
@@ -128,6 +160,7 @@ async function validate() {
     serverIssues.value = result.issues.map(toFlowIssue);
     if (result.valid && errors.value.length === 0) {
       validatedKey.value = payloadKey.value;
+      lastValidatedKey.value = payloadKey.value;
     }
   } catch (error) {
     actionError.value =
@@ -140,14 +173,15 @@ async function validate() {
 }
 
 async function publish() {
-  if (!canPublishNow.value) return;
+  const payload = props.payload;
+  if (!payload || !canPublishNow.value) return;
   publishing.value = true;
   actionError.value = '';
   try {
-    await workflowDefinitionPublish(String(props.payload.definition.id), {
-      expectedRevision: props.payload.expectedRevision,
+    await workflowDefinitionPublish(String(payload.definition.id), {
+      expectedRevision: payload.expectedRevision,
       expectedFormContentHash:
-        props.payload.form.expectedFormContentHash || undefined,
+        payload.form.expectedFormContentHash || undefined,
     });
     message.success(t('pages.workflow.mimic.releasePanel.publishSuccess'));
     emit('published');
@@ -160,6 +194,14 @@ async function publish() {
     publishing.value = false;
   }
 }
+
+/** 顶栏「发布」跳转后自动补一次预检（仅未预检或预检过期时触发） */
+function autoValidate() {
+  if (!props.payload || isValidated.value || validating.value) return;
+  void validate();
+}
+
+defineExpose({ autoValidate });
 </script>
 
 <template>
@@ -174,7 +216,11 @@ async function publish() {
         </p>
       </div>
       <Space>
-        <Button :loading="validating" :disabled="disabled" @click="validate">
+        <Button
+          :loading="validating"
+          :disabled="disabled || !payload"
+          @click="validate"
+        >
           {{ $t('pages.workflow.mimic.releasePanel.precheck') }}
         </Button>
         <Button v-if="dirty" @click="emit('save')">{{
@@ -198,7 +244,7 @@ async function publish() {
       :message="$t('pages.workflow.mimic.releasePanel.noPublishPermission')"
     />
     <Alert
-      v-else-if="payload.form.mode === 'online' && !canPublishForm"
+      v-else-if="payload?.form.mode === 'online' && !canPublishForm"
       type="warning"
       show-icon
       :message="$t('pages.workflow.mimic.releasePanel.noFormPublishPermission')"
@@ -210,6 +256,28 @@ async function publish() {
       :message="$t('pages.workflow.mimic.releasePanel.dirty')"
     />
     <Alert v-if="actionError" type="error" show-icon :message="actionError" />
+    <Alert
+      v-else-if="payloadError"
+      type="error"
+      show-icon
+      :message="
+        $t('pages.workflow.mimic.releasePanel.payloadInvalid', {
+          error: payloadError,
+        })
+      "
+    />
+    <Alert
+      v-else-if="precheckStale"
+      type="warning"
+      show-icon
+      :message="$t('pages.workflow.mimic.releasePanel.stalePrecheck')"
+    />
+    <Alert
+      v-else-if="needPrecheck"
+      type="info"
+      show-icon
+      :message="$t('pages.workflow.mimic.releasePanel.needPrecheck')"
+    />
     <Alert
       v-if="errors.length > 0"
       type="error"
@@ -237,7 +305,13 @@ async function publish() {
       :message="$t('pages.workflow.mimic.releasePanel.passed')"
     />
 
-    <Descriptions :column="1" size="small" bordered :items="descriptionItems" />
+    <Descriptions
+      v-if="payload"
+      :column="1"
+      size="small"
+      bordered
+      :items="descriptionItems"
+    />
 
     <Spin :spinning="validating">
       <div v-if="allIssues.length > 0" class="flex flex-col gap-1">
@@ -259,8 +333,9 @@ async function publish() {
       </div>
     </Spin>
 
-    <p class="text-muted-foreground text-xs">
-      {{ $t('pages.workflow.mimic.releasePanel.footer') }}
-    </p>
+    <div class="text-muted-foreground flex flex-col gap-1 text-xs">
+      <p>{{ $t('pages.workflow.mimic.releasePanel.revisionHint') }}</p>
+      <p>{{ $t('pages.workflow.mimic.releasePanel.footer') }}</p>
+    </div>
   </div>
 </template>

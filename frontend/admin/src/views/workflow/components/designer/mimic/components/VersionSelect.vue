@@ -114,6 +114,9 @@ function handleCompare(item: ProcessDefinition) {
           <span class="text-muted-foreground px-1 text-xs">
             {{ $t('pages.workflow.mimic.versionSelect.history') }}
           </span>
+          <span class="text-muted-foreground px-1 pb-1 text-xs">
+            {{ $t('pages.workflow.mimic.versionSelect.revisionHint') }}
+          </span>
           <div v-if="loading" class="text-muted-foreground px-1 py-2 text-xs">
             {{ $t('pages.workflow.mimic.versionSelect.loading') }}
           </div>

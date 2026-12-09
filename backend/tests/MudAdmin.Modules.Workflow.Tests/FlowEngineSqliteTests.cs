@@ -2043,6 +2043,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
                 FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
             }), default).AsTask());
 
+        // 发起返回的是真实待办（approve，办理人 106）；切换为实际办理人验证越权字段被引擎拒绝并回滚
+        _currentUser.LoginUser = User(SpelLeader);
         // 跳转到白名单外节点：引擎在办理链内抛错，事务回滚（投影不被覆盖）
         await Assert.ThrowsAsync<DomainException>(() => handle.Handle(new ExecuteFlowFormCommand(
             result.TaskId!.Value, WorkflowSkipType.Pass, "提交", "ghost",

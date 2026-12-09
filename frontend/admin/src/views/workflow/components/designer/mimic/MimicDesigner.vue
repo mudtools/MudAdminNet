@@ -186,6 +186,7 @@ const outlineCollapsed = ref(false);
 const desktopPanel = ref<null | { validate?: () => Promise<boolean> }>(null);
 const mobilePanel = ref<null | { validate?: () => Promise<boolean> }>(null);
 const formDesignTab = ref<null | { validate: () => string[] }>(null);
+const releasePanel = ref<null | { autoValidate: () => void }>(null);
 const formSchemaBaseline = ref('');
 const previewDocument = ref<FlowDocument | null>(null);
 const previewStepId = ref<null | string>(null);
@@ -199,6 +200,8 @@ const clipboard = ref<FlowStep | null>(null);
 const pickerNodeId = ref('');
 const draftReady = ref(false);
 const activeDraftKey = ref('');
+/** 已恢复本地草稿的时间戳（毫秒）；非空时顶部展示提示条，保存/发布/手动清除后关闭 */
+const restoredDraftAt = ref<null | number>(null);
 
 const isDesktop = useMediaQuery('(min-width: 1280px)');
 const isMobile = useMediaQuery('(max-width: 767px)');
@@ -760,6 +763,7 @@ function initDraft() {
           load(JSON.parse(draft.snapshot) as FlowDocument, {
             markSaved: false,
           });
+          restoredDraftAt.value = draft.savedAt;
         } catch {
           notify(t('pages.workflow.mimic.designer.draftCorrupted'));
           clearDraft(key);
@@ -920,14 +924,41 @@ function buildFormPayload(): DesignerSaveFormBo {
   };
 }
 
-const designerPayload = computed<DesignerSaveBo>(() => ({
-  expectedRevision: document.value.designRevision,
-  definition: mergeNodeEvents(
-    originalDef.value,
-    serializeDocument(document.value),
-  ),
-  form: buildFormPayload(),
-}));
+/**
+ * 保存/预检载荷的唯一构建口径（handleSave、applySaveResult、发布页签共用）。
+ * 编辑态的表单绑定可能不完整（刚切到在线表单、只选了表单未带出精确版本），
+ * 此时 serializeDocument 会抛 FlowParseError；渲染期调用方必须容错，不得把异常抛进 render。
+ */
+function buildDesignerPayload(): DesignerSaveBo {
+  return {
+    expectedRevision: document.value.designRevision,
+    definition: mergeNodeEvents(
+      originalDef.value,
+      serializeDocument(document.value),
+    ),
+    form: buildFormPayload(),
+  };
+}
+
+/**
+ * 渲染期安全的 payload：序列化失败时降级为 null 并携带原因，
+ * 避免「发布设置」页签常驻求值把异常抛进渲染函数导致整个设计器 body 中断。
+ */
+const designerPayloadState = computed<{
+  error: string;
+  payload: DesignerSaveBo | null;
+}>(() => {
+  try {
+    return { error: '', payload: buildDesignerPayload() };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : String(error),
+      payload: null,
+    };
+  }
+});
+const designerPayload = computed(() => designerPayloadState.value.payload);
+const payloadError = computed(() => designerPayloadState.value.error);
 
 function applySaveResult(result: DesignerSaveVo) {
   const schema = currentFormSchemaText();
@@ -947,8 +978,12 @@ function applySaveResult(result: DesignerSaveVo) {
     document.value.formDesign = undefined;
   }
   formSchemaBaseline.value = schema;
+  // 保存成功后定义必然可序列化；兜底重算防止任何边界时序拿到 null。
+  const savedDefinition =
+    designerPayloadState.value.payload?.definition ??
+    mergeNodeEvents(originalDef.value, serializeDocument(document.value));
   originalDef.value = {
-    ...designerPayload.value.definition,
+    ...savedDefinition,
     id: result.definitionId,
     designRevision: result.revision,
     formBinding: result.formBinding,
@@ -1001,16 +1036,10 @@ async function handleSave(): Promise<boolean> {
   saving.value = true;
   saveError.value = '';
   try {
-    const result = await saveDesignerJson({
-      expectedRevision: document.value.designRevision,
-      definition: mergeNodeEvents(
-        originalDef.value,
-        serializeDocument(document.value),
-      ),
-      form: payload,
-    });
+    const result = await saveDesignerJson(buildDesignerPayload());
     applySaveResult(result);
     if (activeDraftKey.value) clearDraft(activeDraftKey.value);
+    restoredDraftAt.value = null;
     emit('saved', { id: currentId.value ?? null });
     notify(
       t('pages.workflow.mimic.designer.saveSuccess', {
@@ -1119,6 +1148,15 @@ async function handlePublish() {
     if (!ok) return;
   }
   activeTab.value = 'release';
+  // F2：进入发布设置后若未预检/预检过期，自动补一次预检，避免静默禁用。
+  await nextTick();
+  releasePanel.value?.autoValidate();
+}
+
+/** 清除本地草稿（仅删缓存，不影响当前编辑内容与已发布版本） */
+function clearRestoredDraft() {
+  if (activeDraftKey.value) clearDraft(activeDraftKey.value);
+  restoredDraftAt.value = null;
 }
 
 async function handlePublished() {
@@ -1131,6 +1169,7 @@ async function handlePublished() {
     load(doc);
     formSchemaBaseline.value = currentFormSchemaText();
     if (activeDraftKey.value) clearDraft(activeDraftKey.value);
+    restoredDraftAt.value = null;
     await refreshNameMap();
   } catch {
     notify(t('pages.workflow.mimic.designer.publishedRefreshFailed'));
@@ -1477,6 +1516,23 @@ onBeforeUnmount(() => {
       :message="saveError"
       @close="saveError = ''"
     />
+    <Alert
+      v-if="restoredDraftAt"
+      class="mx-3 mt-3"
+      type="info"
+      show-icon
+      :message="
+        $t('pages.workflow.mimic.designer.restoredDraftNotice', {
+          time: formatTime(restoredDraftAt),
+        })
+      "
+    >
+      <div class="mt-1">
+        <Button size="small" @click="clearRestoredDraft">
+          {{ $t('pages.workflow.mimic.designer.clearDraft') }}
+        </Button>
+      </div>
+    </Alert>
 
     <div class="relative min-h-0 flex-1 overflow-hidden">
       <Spin :spinning="loading" class="designer-body-spin h-full w-full">
@@ -1550,12 +1606,14 @@ onBeforeUnmount(() => {
             class="min-h-0 flex-1 overflow-y-auto"
           >
             <ReleasePanel
+              ref="releasePanel"
               :can-publish="canPublish"
               :can-publish-form="canPublishForm"
               :dirty="dirty"
               :disabled="disabled || loading"
               :issues="issues"
               :payload="designerPayload"
+              :payload-error="payloadError"
               @published="handlePublished"
               @save="handleSave"
             />

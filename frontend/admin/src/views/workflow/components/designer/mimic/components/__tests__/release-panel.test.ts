@@ -110,6 +110,49 @@ describe('ReleasePanel', () => {
     wrapper.unmount();
   });
 
+  it('未预检时提示先执行预检而非静默禁用', () => {
+    const wrapper = createWrapper();
+    expect(wrapper.text()).toContain('请先执行发布预检');
+    expect(publishButton(wrapper).attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('预检过期后提示重新预检', async () => {
+    vi.mocked(validateDesignerDefinition).mockResolvedValue({
+      issues: [],
+      valid: true,
+    });
+    const wrapper = createWrapper();
+    await preflightButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('请重新预检');
+
+    await wrapper.setProps({
+      payload: { ...createPayload(), expectedRevision: '8' },
+    });
+    expect(wrapper.text()).toContain('设计或表单已变更');
+    wrapper.unmount();
+  });
+
+  it('载荷不可构建时禁用预检并展示原因', () => {
+    const wrapper = mount(ReleasePanel, {
+      props: {
+        canPublish: true,
+        canPublishForm: true,
+        dirty: false,
+        disabled: false,
+        issues: [],
+        payload: null,
+        payloadError:
+          '定义级表单绑定错误：在线表单绑定必须同时指定 formId 与 formVersionId',
+      },
+    });
+    expect(wrapper.text()).toContain('当前定义不完整，无法预检或发布');
+    expect(preflightButton(wrapper).attributes('disabled')).toBeDefined();
+    expect(publishButton(wrapper).attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
   it('服务端错误阻断发布而警告允许继续', async () => {
     vi.mocked(validateDesignerDefinition).mockResolvedValue({
       issues: [

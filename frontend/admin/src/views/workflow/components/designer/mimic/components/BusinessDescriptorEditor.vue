@@ -67,6 +67,8 @@ const importing = ref(false);
 const importId = ref('');
 const importList = ref<{ label: string; value: string }[]>([]);
 const importError = ref('');
+/** JSON 全屏编辑：同一份 jsonText，长内容不再受面板高度挤压 */
+const jsonFullscreen = ref(false);
 
 function cloneFields(
   source: readonly WorkflowBusinessFormFieldDescriptor[],
@@ -420,6 +422,13 @@ defineExpose({ hasUserContent, submit, validate: validateInput });
         <Button size="small" @click="copyJson">
           {{ t('pages.workflow.mimic.businessDescriptor.copyJson') }}
         </Button>
+        <Button
+          size="small"
+          :disabled="disabled"
+          @click="jsonFullscreen = true"
+        >
+          {{ t('pages.workflow.mimic.businessDescriptor.fullscreenEdit') }}
+        </Button>
       </div>
     </div>
 
@@ -563,7 +572,7 @@ defineExpose({ hasUserContent, submit, validate: validateInput });
         <TextArea
           :value="jsonText"
           :disabled="disabled"
-          :auto-size="{ minRows: 16, maxRows: 26 }"
+          :auto-size="{ minRows: 20, maxRows: 34 }"
           @update:value="onJsonInput"
         />
         <Alert v-if="jsonError" type="error" show-icon :message="jsonError" />
@@ -606,6 +615,32 @@ defineExpose({ hasUserContent, submit, validate: validateInput });
         show-icon
         :message="importError"
       />
+    </Modal>
+
+    <!-- 全屏编辑与主编辑区共用 jsonText：校验并应用仍由主区域按钮触发 -->
+    <Modal
+      v-model:open="jsonFullscreen"
+      :title="t('pages.workflow.mimic.businessDescriptor.fullscreenEdit')"
+      width="min(1100px, 92vw)"
+      :footer="null"
+      destroy-on-close
+    >
+      <TextArea
+        :value="jsonText"
+        :disabled="disabled"
+        class="h-[68vh]"
+        @update:value="onJsonInput"
+      />
+      <Alert
+        v-if="jsonError"
+        class="mt-2"
+        type="error"
+        show-icon
+        :message="jsonError"
+      />
+      <p class="text-muted-foreground mt-2 text-xs">
+        {{ t('pages.workflow.mimic.businessDescriptor.jsonHint') }}
+      </p>
     </Modal>
   </div>
 </template>

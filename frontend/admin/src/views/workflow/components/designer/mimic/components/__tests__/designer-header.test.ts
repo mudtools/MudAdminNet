@@ -18,6 +18,18 @@ describe('DesignerHeader', () => {
     wrapper.unmount();
   });
 
+  it('操作区单行收纳：占满剩余宽度、右对齐且可横向滚动', () => {
+    const wrapper = shallowMount(DesignerHeader, {
+      props: { mobile: false },
+    });
+    const actions = wrapper.find('.designer-header-actions');
+    expect(actions.exists()).toBe(true);
+    expect(actions.classes()).toEqual(
+      expect.arrayContaining(['flex-1', 'justify-end', 'overflow-x-auto']),
+    );
+    wrapper.unmount();
+  });
+
   it('已发布或失效定义不展示原地发布按钮', async () => {
     const wrapper = shallowMount(DesignerHeader, {
       global: { renderStubDefaultSlot: true },

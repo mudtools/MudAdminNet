@@ -178,6 +178,33 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 在线表单发起_返回运行中真实待办id且申请任务已完成迁出()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var sender = scope.ServiceProvider.GetRequiredService<Mediator.ISender>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var start = await sender.Send(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            ExpectedRevision = "0",
+            BusinessTitle = "发起回执契约",
+            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+        }), default);
+
+        // 契约：TaskId 必须是发起后仍可在 flow_task 办理的真实待办，而不是已迁出的申请任务 id
+        Assert.NotNull(start.TaskId);
+        var pending = Assert.Single(await fsql.Select<FlowTask>()
+            .Where(item => item.InstanceId == start.ProcessInstanceId
+                && item.FlowStatus == WorkflowTaskStatus.Pending)
+            .ToListAsync());
+        Assert.Equal(pending.Id, start.TaskId);
+        Assert.Equal("approve", pending.NodeCode);
+        Assert.Empty(await TasksByNodeAsync(fsql, start.ProcessInstanceId, "apply"));
+    }
+
+    [Fact]
     public async Task 移动在线表单办理_保留数据仍执行必填校验且回滚回执()
     {
         using var scope = _provider!.CreateScope();

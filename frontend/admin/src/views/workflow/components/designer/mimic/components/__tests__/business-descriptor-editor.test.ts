@@ -438,6 +438,24 @@ describe('BusinessDescriptorEditor', () => {
     wrapper.unmount();
   });
 
+  it('全屏编辑 JSON 与主编辑区共用同一份文本', async () => {
+    const wrapper = createWrapper();
+    await buttonByText(wrapper, '添加字段').trigger('click');
+    await buttonByText(wrapper, '全屏编辑').trigger('click');
+
+    const fullscreen = wrapper
+      .findAllComponents({ name: 'AntModalStub' })
+      .find((modal) => modal.props('title') === '全屏编辑');
+    expect(fullscreen).toBeTruthy();
+    expect(fullscreen?.props('open')).toBe(true);
+
+    // 主编辑区 + 全屏弹窗各一个 textarea，内容同源
+    const areas = wrapper.findAllComponents({ name: 'AntTextAreaStub' });
+    expect(areas).toHaveLength(2);
+    expect(areas[1]?.props('value')).toContain('field1');
+    wrapper.unmount();
+  });
+
   it('复制 JSON 写入剪贴板', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

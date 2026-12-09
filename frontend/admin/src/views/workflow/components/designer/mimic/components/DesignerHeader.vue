@@ -171,107 +171,139 @@ function formatTime(value: Date): string {
         :placeholder="$t('pages.workflow.mimic.designerHeader.namePlaceholder')"
         @update:value="(value: string) => emit('update:name', value)"
       />
-      <Tag v-if="!mobile" :color="statusColor">
-        {{ statusText }}
-      </Tag>
-      <span v-if="!mobile" class="text-muted-foreground text-xs">
-        revision {{ revision }}
-      </span>
-      <span
-        v-if="showSaveState"
-        class="text-muted-foreground text-xs"
-        :class="dirty ? '!text-amber-600' : ''"
-      >
-        {{ saveState }}
-      </span>
-      <div class="flex-1" />
+      <!-- 次要信息（状态/修订号/保存态）窄屏收起，避免把操作按钮挤到第二行 -->
+      <div v-if="!mobile" class="hidden min-w-0 items-center gap-2 sm:flex">
+        <Tag :color="statusColor">
+          {{ statusText }}
+        </Tag>
+        <Tooltip
+          :title="$t('pages.workflow.mimic.designerHeader.revisionTooltip')"
+        >
+          <span class="text-muted-foreground truncate text-xs">
+            revision {{ revision }}
+          </span>
+        </Tooltip>
+        <span
+          v-if="showSaveState"
+          class="text-muted-foreground truncate text-xs"
+          :class="dirty ? '!text-amber-600' : ''"
+        >
+          {{ saveState }}
+        </span>
+      </div>
 
-      <template v-if="!mobile">
-        <VersionSelect
-          :can-copy="canCopy"
-          :current-id="currentId"
-          :flow-code="flowCode"
-          @compare="(id: string) => emit('versionCompare', id)"
-          @copy="(id: string) => emit('versionCopy', id)"
-          @select="(id: string) => emit('versionSelect', id)"
-        />
-        <Tooltip
-          v-if="showProblem"
-          :title="
-            $t('pages.workflow.mimic.designerHeader.issueTooltip', {
-              count: errorCount,
-            })
-          "
-        >
-          <Button
-            type="text"
-            size="small"
-            :danger="errorCount > 0"
-            :class="errorCount === 0 ? '!text-amber-600' : ''"
-            @click="emit('openProblems')"
-          >
-            <template #icon><ExclamationCircleOutlined /></template>
-            {{
-              $t('pages.workflow.mimic.designerHeader.issueCount', {
-                count: issues.length,
+      <!-- 操作区整体占满剩余宽度并右对齐；放不下时横向滚动而非换行孤立「更多」 -->
+      <div
+        class="designer-header-actions flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto"
+      >
+        <template v-if="!mobile">
+          <VersionSelect
+            :can-copy="canCopy"
+            :current-id="currentId"
+            :flow-code="flowCode"
+            @compare="(id: string) => emit('versionCompare', id)"
+            @copy="(id: string) => emit('versionCopy', id)"
+            @select="(id: string) => emit('versionSelect', id)"
+          />
+          <Tooltip
+            v-if="showProblem"
+            :title="
+              $t('pages.workflow.mimic.designerHeader.issueTooltip', {
+                count: errorCount,
               })
-            }}
-          </Button>
-        </Tooltip>
-        <Tooltip :title="$t('pages.workflow.mimic.designerHeader.undo')">
-          <Button
-            type="text"
-            size="small"
-            :disabled="!canUndo"
-            :aria-label="$t('pages.workflow.mimic.designerHeader.undo')"
-            @click="emit('undo')"
+            "
           >
-            <template #icon><UndoOutlined /></template>
-          </Button>
-        </Tooltip>
-        <Tooltip :title="$t('pages.workflow.mimic.designerHeader.redo')">
-          <Button
-            type="text"
-            size="small"
-            :disabled="!canRedo"
-            :aria-label="$t('pages.workflow.mimic.designerHeader.redo')"
-            @click="emit('redo')"
+            <Button
+              type="text"
+              size="small"
+              :danger="errorCount > 0"
+              :class="errorCount === 0 ? '!text-amber-600' : ''"
+              @click="emit('openProblems')"
+            >
+              <template #icon><ExclamationCircleOutlined /></template>
+              {{
+                $t('pages.workflow.mimic.designerHeader.issueCount', {
+                  count: issues.length,
+                })
+              }}
+            </Button>
+          </Tooltip>
+          <Tooltip :title="$t('pages.workflow.mimic.designerHeader.undo')">
+            <Button
+              type="text"
+              size="small"
+              :disabled="!canUndo"
+              :aria-label="$t('pages.workflow.mimic.designerHeader.undo')"
+              @click="emit('undo')"
+            >
+              <template #icon><UndoOutlined /></template>
+            </Button>
+          </Tooltip>
+          <Tooltip :title="$t('pages.workflow.mimic.designerHeader.redo')">
+            <Button
+              type="text"
+              size="small"
+              :disabled="!canRedo"
+              :aria-label="$t('pages.workflow.mimic.designerHeader.redo')"
+              @click="emit('redo')"
+            >
+              <template #icon><RedoOutlined /></template>
+            </Button>
+          </Tooltip>
+          <Tooltip
+            v-if="showOutline"
+            :title="
+              outlineCollapsed
+                ? $t('pages.workflow.mimic.designerHeader.expandOutline')
+                : $t('pages.workflow.mimic.designerHeader.collapseOutline')
+            "
           >
-            <template #icon><RedoOutlined /></template>
+            <Button type="text" size="small" @click="emit('toggleOutline')">
+              <template #icon>
+                <MenuUnfoldOutlined v-if="outlineCollapsed" />
+                <MenuFoldOutlined v-else />
+              </template>
+            </Button>
+          </Tooltip>
+          <Button size="small" @click="emit('preview')">
+            <template #icon><EyeOutlined /></template>
+            {{ $t('pages.common.preview') }}
           </Button>
-        </Tooltip>
-        <Tooltip
-          v-if="showOutline"
-          :title="
-            outlineCollapsed
-              ? $t('pages.workflow.mimic.designerHeader.expandOutline')
-              : $t('pages.workflow.mimic.designerHeader.collapseOutline')
-          "
-        >
-          <Button type="text" size="small" @click="emit('toggleOutline')">
-            <template #icon>
-              <MenuUnfoldOutlined v-if="outlineCollapsed" />
-              <MenuFoldOutlined v-else />
-            </template>
+          <Button size="small" @click="emit('simulate')">
+            {{ $t('pages.workflow.mimic.designerHeader.simulate') }}
           </Button>
-        </Tooltip>
-        <Button size="small" @click="emit('preview')">
-          <template #icon><EyeOutlined /></template>
-          {{ $t('pages.common.preview') }}
-        </Button>
-        <Button size="small" @click="emit('simulate')">
-          {{ $t('pages.workflow.mimic.designerHeader.simulate') }}
-        </Button>
-        <Button
-          v-if="canPublishNow"
-          type="primary"
-          size="small"
-          :disabled="disabled"
-          @click="emit('publish')"
-        >
-          {{ $t('pages.workflow.mimic.designerHeader.publish') }}
-        </Button>
+          <Button
+            v-if="canPublishNow"
+            type="primary"
+            size="small"
+            :disabled="disabled"
+            @click="emit('publish')"
+          >
+            {{ $t('pages.workflow.mimic.designerHeader.publish') }}
+          </Button>
+          <Tooltip
+            :title="
+              hasError
+                ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
+                    count: errorCount,
+                  })
+                : undefined
+            "
+          >
+            <Button
+              size="small"
+              :loading="saving"
+              :disabled="saveDisabled"
+              @click="emit('save')"
+            >
+              <template #icon><SaveOutlined /></template>
+              {{ $t('pages.workflow.mimic.designerHeader.save') }}
+            </Button>
+          </Tooltip>
+        </template>
+
         <Tooltip
+          v-if="mobile"
           :title="
             hasError
               ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
@@ -281,107 +313,90 @@ function formatTime(value: Date): string {
           "
         >
           <Button
+            type="primary"
             size="small"
             :loading="saving"
             :disabled="saveDisabled"
             @click="emit('save')"
           >
-            <template #icon><SaveOutlined /></template>
             {{ $t('pages.workflow.mimic.designerHeader.save') }}
           </Button>
         </Tooltip>
-      </template>
 
-      <Tooltip
-        v-if="mobile"
-        :title="
-          hasError
-            ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
-                count: errorCount,
-              })
-            : undefined
-        "
-      >
-        <Button
-          type="primary"
-          size="small"
-          :loading="saving"
-          :disabled="saveDisabled"
-          @click="emit('save')"
-        >
-          {{ $t('pages.workflow.mimic.designerHeader.save') }}
-        </Button>
-      </Tooltip>
-
-      <Popover trigger="click" placement="bottomRight">
-        <Button type="text" size="small" :aria-label="$t('pages.common.more')">
-          <template #icon><MoreOutlined /></template>
-        </Button>
-        <template #content>
-          <div class="flex w-[200px] flex-col gap-1">
-            <div v-if="mobile" class="flex flex-col gap-1 pb-1">
-              <VersionSelect
-                :can-copy="canCopy"
-                :current-id="currentId"
-                :flow-code="flowCode"
-                @compare="(id: string) => emit('versionCompare', id)"
-                @copy="(id: string) => emit('versionCopy', id)"
-                @select="(id: string) => emit('versionSelect', id)"
-              />
+        <Popover trigger="click" placement="bottomRight">
+          <Button
+            type="text"
+            size="small"
+            :aria-label="$t('pages.common.more')"
+          >
+            <template #icon><MoreOutlined /></template>
+          </Button>
+          <template #content>
+            <div class="flex w-[200px] flex-col gap-1">
+              <div v-if="mobile" class="flex flex-col gap-1 pb-1">
+                <VersionSelect
+                  :can-copy="canCopy"
+                  :current-id="currentId"
+                  :flow-code="flowCode"
+                  @compare="(id: string) => emit('versionCompare', id)"
+                  @copy="(id: string) => emit('versionCopy', id)"
+                  @select="(id: string) => emit('versionSelect', id)"
+                />
+              </div>
+              <Button type="text" size="small" @click="emit('openPanel')">
+                {{ $t('pages.workflow.mimic.designerHeader.propertyPanel') }}
+              </Button>
+              <Button type="text" size="small" @click="emit('preview')">
+                {{ $t('pages.workflow.mimic.designerHeader.flowPreview') }}
+              </Button>
+              <Button type="text" size="small" @click="emit('simulate')">
+                {{ $t('pages.workflow.mimic.designerHeader.simulateRun') }}
+              </Button>
+              <Button
+                type="text"
+                size="small"
+                :disabled="!canUndo"
+                @click="emit('undo')"
+              >
+                {{ $t('pages.workflow.mimic.designerHeader.undo') }}
+              </Button>
+              <Button
+                type="text"
+                size="small"
+                :disabled="!canRedo"
+                @click="emit('redo')"
+              >
+                {{ $t('pages.workflow.mimic.designerHeader.redo') }}
+              </Button>
+              <Button
+                v-if="showProblem"
+                type="text"
+                size="small"
+                @click="emit('openProblems')"
+              >
+                {{
+                  $t('pages.workflow.mimic.designerHeader.issueCount', {
+                    count: issues.length,
+                  })
+                }}
+              </Button>
+              <Button
+                v-if="canPublishNow"
+                type="text"
+                size="small"
+                :disabled="disabled"
+                @click="emit('publish')"
+              >
+                {{ $t('pages.workflow.mimic.designerHeader.publishFlow') }}
+              </Button>
+              <Button type="text" size="small" @click="emit('downloadJson')">
+                <template #icon><DownloadOutlined /></template>
+                {{ $t('pages.workflow.mimic.designerHeader.downloadJson') }}
+              </Button>
             </div>
-            <Button type="text" size="small" @click="emit('openPanel')">
-              {{ $t('pages.workflow.mimic.designerHeader.propertyPanel') }}
-            </Button>
-            <Button type="text" size="small" @click="emit('preview')">
-              {{ $t('pages.workflow.mimic.designerHeader.flowPreview') }}
-            </Button>
-            <Button type="text" size="small" @click="emit('simulate')">
-              {{ $t('pages.workflow.mimic.designerHeader.simulateRun') }}
-            </Button>
-            <Button
-              type="text"
-              size="small"
-              :disabled="!canUndo"
-              @click="emit('undo')"
-            >
-              {{ $t('pages.workflow.mimic.designerHeader.undo') }}
-            </Button>
-            <Button
-              type="text"
-              size="small"
-              :disabled="!canRedo"
-              @click="emit('redo')"
-            >
-              {{ $t('pages.workflow.mimic.designerHeader.redo') }}
-            </Button>
-            <Button
-              v-if="showProblem"
-              type="text"
-              size="small"
-              @click="emit('openProblems')"
-            >
-              {{
-                $t('pages.workflow.mimic.designerHeader.issueCount', {
-                  count: issues.length,
-                })
-              }}
-            </Button>
-            <Button
-              v-if="canPublishNow"
-              type="text"
-              size="small"
-              :disabled="disabled"
-              @click="emit('publish')"
-            >
-              {{ $t('pages.workflow.mimic.designerHeader.publishFlow') }}
-            </Button>
-            <Button type="text" size="small" @click="emit('downloadJson')">
-              <template #icon><DownloadOutlined /></template>
-              {{ $t('pages.workflow.mimic.designerHeader.downloadJson') }}
-            </Button>
-          </div>
-        </template>
-      </Popover>
+          </template>
+        </Popover>
+      </div>
     </div>
 
     <div class="flex items-center gap-1 px-3 pb-1">
@@ -402,3 +417,14 @@ function formatTime(value: Date): string {
     </div>
   </header>
 </template>
+
+<style scoped>
+/* 顶栏操作区横向滚动时隐藏滚动条，保持单行观感 */
+.designer-header-actions {
+  scrollbar-width: none;
+}
+
+.designer-header-actions::-webkit-scrollbar {
+  display: none;
+}
+</style>
