@@ -2,8 +2,9 @@
 import type { FallbackProps } from './fallback';
 
 import { computed, defineAsyncComponent } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
+import { resolveSafeRedirect } from '@mud/core';
 import { VbenButton } from '@mud/ui/adapter';
 import { ArrowLeft, RotateCw } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -116,7 +117,8 @@ const showRefresh = computed(() => {
   return props.status === '500' || props.status === 'offline';
 });
 
-const { push } = useRouter();
+const route = useRoute();
+const { push, replace } = useRouter();
 
 // 返回首页
 function back() {
@@ -124,6 +126,13 @@ function back() {
 }
 
 function refresh() {
+  // 守卫落到 500/offline 时会把出错前的地址放进 redirect；直接 reload 只会把兜底页
+  // 再渲染一遍（兜底页属于核心路由，守卫无条件放行），用户永远回不到原页面。
+  const target = resolveSafeRedirect(route.query.redirect, '');
+  if (target) {
+    replace(target);
+    return;
+  }
   location.reload();
 }
 </script>
