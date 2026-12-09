@@ -49,6 +49,7 @@ public class OperLogDeclarationArchitectureTests
             ["InstallController.VerifyToken"] = "安装期无数据库/用户上下文，证据由安装报告留存",
             ["InstallController.TestDatabase"] = "安装期连通性探测，无业务副作用",
             ["InstallController.TestRedis"] = "安装期连通性探测，无业务副作用",
+            ["InstallController.TestVectorStore"] = "安装期向量存储连通性探测，无业务副作用",
             ["InstallController.Execute"] = "安装期无数据库/用户上下文，证据由安装报告留存",
             // 文档分享解析/内容读取为匿名入口，访问审计由 document_access_log 独立留存；
             // 操作日志需要登录用户上下文，且分享码/提取码不得进入运维日志。

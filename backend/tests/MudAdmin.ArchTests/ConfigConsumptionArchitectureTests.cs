@@ -16,7 +16,9 @@ public sealed class ConfigConsumptionArchitectureTests
     private static readonly string[] RawReadWhitelist =
     [
         "/Configuration/ConfigConsistencyValidator.cs",
-        "/Install/InstallService.Probes.cs"
+        "/Install/InstallService.Probes.cs",
+        // 向量存储为启动期快照：必须比对部署文件里的现值才能判定是否需要重启提示
+        "/Install/InstallService.VectorStore.cs"
     ];
 
     /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）</summary>

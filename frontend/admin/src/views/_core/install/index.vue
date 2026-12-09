@@ -19,6 +19,7 @@ import {
   precheckInstallApi,
   testInstallDatabaseApi,
   testInstallRedisApi,
+  testInstallVectorApi,
   verifyInstallTokenApi,
 } from '@/api/install';
 import { invalidateInstallStatusCache } from '@/router/guard';
@@ -110,6 +111,22 @@ const redis = reactive({
   database: '0',
 });
 
+type VectorProvider = InstallApiNs.VectorStoreProvider;
+
+// 向量存储：BuiltIn 零依赖；PgVector 复用主库但需目标库扩展；Qdrant 为独立服务
+const vectorStore = reactive({
+  provider: 'BuiltIn' as VectorProvider,
+  pgVectorConnectionString: '',
+  qdrantEndpoint: '',
+  qdrantApiKey: '',
+});
+
+const vectorProviderLabels: Record<VectorProvider, string> = {
+  BuiltIn: 'BuiltIn',
+  PgVector: 'PgVector',
+  Qdrant: 'Qdrant',
+};
+
 const admin = reactive({
   userName: 'admin',
   nickName: t('pages.core.install.admin.nickNameDefault'),
@@ -120,8 +137,10 @@ const admin = reactive({
 
 const databaseTest = ref<InstallApiNs.InstallTestResult>();
 const redisTest = ref<InstallApiNs.InstallTestResult>();
+const vectorTest = ref<InstallApiNs.VectorTestResult>();
 const testingDatabase = ref(false);
 const testingRedis = ref(false);
+const testingVector = ref(false);
 // 连接配置来源：部署配置（appsettings.json / 环境变量）或向导手工填写
 const connectionSource = ref<'current' | 'manual'>('manual');
 const confirmed = ref(false);
@@ -133,6 +152,7 @@ const downloading = ref(false);
 // 连接参数一旦变化，之前的测试结果立即失效，避免用旧结果继续下一步
 let databaseTestSeq = 0;
 let redisTestSeq = 0;
+let vectorTestSeq = 0;
 watch(database, () => {
   databaseTestSeq++;
   databaseTest.value = undefined;
@@ -140,6 +160,10 @@ watch(database, () => {
 watch(redis, () => {
   redisTestSeq++;
   redisTest.value = undefined;
+});
+watch(vectorStore, () => {
+  vectorTestSeq++;
+  vectorTest.value = undefined;
 });
 
 let pollTimer: number | undefined;
@@ -159,6 +183,54 @@ const useCurrentConfig = computed(
 );
 // 连接字段只读：托管部署或直接复用部署配置
 const fieldsLocked = computed(() => managed.value || useCurrentConfig.value);
+// 向量存储同样只在单机手工填写时可改（PRD-22 D7）
+const vectorFieldsLocked = computed(
+  () => managed.value || useCurrentConfig.value,
+);
+// 主库非 PostgreSQL 时 PgVector 不可用，界面需禁用并说明
+const pgVectorSupported = computed(() => database.provider === 'postgresql');
+// 锁定时展示部署配置中的当前值，否则展示向导选择
+const effectiveVectorProvider = computed<VectorProvider>(() => {
+  if (vectorFieldsLocked.value) {
+    return (status.value?.vectorStoreProvider as VectorProvider) || 'BuiltIn';
+  }
+  return vectorStore.provider;
+});
+// 当前生效提供程序的说明文案（选中项下方展示，替代把长文堆进选项里）
+const vectorProviderDescriptions: Record<VectorProvider, string> = {
+  BuiltIn: 'pages.core.install.vector.descBuiltIn',
+  PgVector: 'pages.core.install.vector.descPgVector',
+  Qdrant: 'pages.core.install.vector.descQdrant',
+};
+const activeVectorDescription = computed(() =>
+  t(vectorProviderDescriptions[effectiveVectorProvider.value]),
+);
+const vectorSummary = computed(
+  () => `${vectorProviderLabels[effectiveVectorProvider.value]}`,
+);
+const vectorProviderOptions = computed<
+  {
+    disabled: boolean;
+    label: string;
+    value: VectorProvider;
+  }[]
+>(() => [
+  {
+    label: t('pages.core.install.vector.providerBuiltIn'),
+    value: 'BuiltIn',
+    disabled: false,
+  },
+  {
+    label: t('pages.core.install.vector.providerPgVector'),
+    value: 'PgVector',
+    disabled: !pgVectorSupported.value,
+  },
+  {
+    label: t('pages.core.install.vector.providerQdrant'),
+    value: 'Qdrant',
+    disabled: false,
+  },
+]);
 const connectionSourceOptions = computed<
   {
     label: string;
@@ -191,12 +263,14 @@ watch(
 
 const stepTitles = computed(() => [
   t('pages.core.install.nav.stepTitleDatabase'),
+  t('pages.core.install.nav.stepTitleVector'),
   t('pages.core.install.nav.stepTitleCache'),
   t('pages.core.install.nav.stepTitleAdmin'),
   t('pages.core.install.nav.stepTitleExecute'),
 ]);
 const stepNames = computed(() => [
   t('pages.core.install.nav.stepNameDatabase'),
+  t('pages.core.install.nav.stepNameVector'),
   t('pages.core.install.nav.stepNameCache'),
   t('pages.core.install.nav.stepNameAdmin'),
   t('pages.core.install.nav.stepNameExecute'),
@@ -204,6 +278,7 @@ const stepNames = computed(() => [
 // 每步一句话目标：回答"这一步要做什么"，避免用户只看标题猜
 const stepDescriptions = computed(() => [
   t('pages.core.install.nav.stepDescDatabase'),
+  t('pages.core.install.nav.stepDescVector'),
   t('pages.core.install.nav.stepDescCache'),
   t('pages.core.install.nav.stepDescAdmin'),
   t('pages.core.install.nav.stepDescExecute'),
@@ -266,14 +341,41 @@ function redisPayload(): InstallApiNs.RedisConfig {
   };
 }
 
+/** 未选中提供程序的字段不提交，避免把无关输入写进部署配置 */
+function vectorPayload(): InstallApiNs.VectorStoreConfig {
+  const provider = vectorStore.provider;
+  return {
+    provider,
+    pgVectorConnectionString:
+      provider === 'PgVector'
+        ? vectorStore.pgVectorConnectionString.trim()
+        : '',
+    qdrantEndpoint:
+      provider === 'Qdrant' ? vectorStore.qdrantEndpoint.trim() : '',
+    qdrantApiKey:
+      provider === 'Qdrant'
+        ? vectorStore.qdrantApiKey.trim() || undefined
+        : undefined,
+  };
+}
+
 const canNext = computed(() => {
   if (step.value === 0) {
     return fieldsLocked.value || databaseTest.value?.success === true;
   }
   if (step.value === 1) {
-    return fieldsLocked.value || redisTest.value?.success === true;
+    // PgVector 必须实测通过（目标库扩展可读）；Qdrant 属可选增强，不强制
+    return (
+      vectorFieldsLocked.value ||
+      (vectorStore.provider === 'PgVector'
+        ? vectorTest.value?.success === true
+        : true)
+    );
   }
   if (step.value === 2) {
+    return fieldsLocked.value || redisTest.value?.success === true;
+  }
+  if (step.value === 3) {
     return !adminError.value;
   }
   return true;
@@ -339,15 +441,19 @@ async function loadStatus(initial = false) {
     }
     if (initial || fieldsLocked.value) {
       applyCurrentConnection(status.value.currentConfig);
+      // 锁定态下向量存储以部署配置为准，避免单选框停留在向导默认值
+      if (vectorFieldsLocked.value && status.value.vectorStoreProvider) {
+        vectorStore.provider = status.value.vectorStoreProvider;
+      }
     }
     if (status.value.status === 'installed') {
       stopPolling();
     } else if (status.value.status === 'installing') {
-      step.value = 3;
+      step.value = 4;
       startPolling();
     } else if (status.value.status === 'failed') {
       // 密码不会落盘，刷新后重试需要重新填写连接信息与管理员密码
-      step.value = initial ? 0 : 3;
+      step.value = initial ? 0 : 4;
     }
 
     if (status.value.tokenRequired && !status.value.tokenVerified) {
@@ -459,6 +565,41 @@ async function testDatabase() {
   }
 }
 
+async function testVector() {
+  testingVector.value = true;
+  vectorTest.value = undefined;
+  const seq = ++vectorTestSeq;
+  try {
+    const result = await testInstallVectorApi({
+      // 复用部署配置时不重发半截连接信息，由服务端直接校验现网设置
+      database: vectorFieldsLocked.value ? undefined : databasePayload(),
+      vectorStore: vectorFieldsLocked.value ? undefined : vectorPayload(),
+    });
+    // 测试期间参数被修改时丢弃过期结果
+    if (seq !== vectorTestSeq) {
+      return;
+    }
+    vectorTest.value = result;
+    if (result.success) {
+      window.message.success(t('pages.core.install.vector.successMessage'));
+    } else {
+      window.message.warning(result.message);
+    }
+  } catch (error: any) {
+    if (seq !== vectorTestSeq) {
+      return;
+    }
+    vectorTest.value = {
+      success: false,
+      message: error?.message || t('pages.core.install.vector.testFailed'),
+      provider: vectorStore.provider,
+      extensionDetected: false,
+    };
+  } finally {
+    testingVector.value = false;
+  }
+}
+
 async function testRedis() {
   testingRedis.value = true;
   redisTest.value = undefined;
@@ -516,12 +657,12 @@ function goTo(target: number) {
     return;
   }
   // 返回管理员步骤之前时清空密码，避免长时间驻留
-  if (target < 2) {
+  if (target < 3) {
     admin.password = '';
     admin.confirmPassword = '';
   }
   // 离开执行步骤后需要重新确认配置
-  if (target !== 3) {
+  if (target !== 4) {
     confirmed.value = false;
   }
   step.value = target;
@@ -535,7 +676,7 @@ async function startInstall() {
   const error = validateAdmin();
   if (error) {
     window.message.warning(error);
-    step.value = 2;
+    step.value = 3;
     return;
   }
 
@@ -544,6 +685,8 @@ async function startInstall() {
     status.value = await executeInstallApi({
       database: databasePayload(),
       redis: redisPayload(),
+      // 复用部署配置时向量存储同样以 appsettings / 环境变量为准
+      vectorStore: vectorFieldsLocked.value ? undefined : vectorPayload(),
       admin: {
         userName: admin.userName,
         nickName: admin.nickName,
@@ -555,7 +698,7 @@ async function startInstall() {
       useCurrentConfig: fieldsLocked.value,
       demoData: demoData.value,
     });
-    step.value = 3;
+    step.value = 4;
     startPolling();
   } catch (error: any) {
     window.message.error(
@@ -719,6 +862,11 @@ onBeforeUnmount(stopPolling);
               ? $t('pages.core.install.complete.demoDataWritten')
               : $t('pages.core.install.complete.demoDataNotWritten')
           }}
+        </p>
+
+        <p v-if="status?.vectorStoreProvider" class="center-tip small">
+          {{ $t('pages.core.install.complete.vectorLabel') }}
+          <strong>{{ status.vectorStoreProvider }}</strong>
         </p>
 
         <div class="complete-actions">
@@ -1024,8 +1172,197 @@ onBeforeUnmount(stopPolling);
             </div>
           </section>
 
-          <!-- 第二步：缓存 -->
+          <!-- 第二步：向量存储 -->
           <section v-else-if="step === 1" class="step-panel">
+            <div v-if="managed" class="notice warn">
+              {{ $t('pages.core.install.vector.managedNotice') }}
+            </div>
+            <div v-else-if="useCurrentConfig" class="notice info">
+              {{ $t('pages.core.install.vector.currentConfigNotice') }}
+            </div>
+
+            <div class="field-group">
+              <div class="group-head">
+                <h3>{{ $t('pages.core.install.vector.title') }}</h3>
+                <p class="group-hint">
+                  {{ $t('pages.core.install.vector.hint') }}
+                </p>
+              </div>
+              <RadioGroup
+                v-model:value="vectorStore.provider"
+                :disabled="vectorFieldsLocked"
+                :options="vectorProviderOptions"
+                button-style="solid"
+                option-type="button"
+              />
+              <p class="notice info">
+                {{ activeVectorDescription }}
+              </p>
+              <p
+                v-if="!pgVectorSupported && !vectorFieldsLocked"
+                class="notice warn"
+              >
+                {{ $t('pages.core.install.vector.pgUnsupported') }}
+              </p>
+            </div>
+
+            <div
+              v-if="effectiveVectorProvider === 'PgVector'"
+              class="field-group"
+            >
+              <div class="group-head">
+                <h3>{{ $t('pages.core.install.vector.pgConnectionTitle') }}</h3>
+                <p class="group-hint">
+                  {{ $t('pages.core.install.vector.pgConnectionHint') }}
+                </p>
+              </div>
+              <label v-if="!vectorFieldsLocked" class="field full">
+                {{ $t('pages.core.install.vector.pgConnectionLabel') }}
+                <Input
+                  v-model:value="vectorStore.pgVectorConnectionString"
+                  :placeholder="
+                    $t('pages.core.install.vector.pgConnectionPlaceholder')
+                  "
+                  size="large"
+                />
+              </label>
+              <div v-else class="notice subtle">
+                {{
+                  $t('pages.core.install.vector.lockedValue', {
+                    provider: vectorSummary,
+                  })
+                }}
+              </div>
+            </div>
+
+            <div
+              v-else-if="effectiveVectorProvider === 'Qdrant'"
+              class="field-group"
+            >
+              <div class="group-head">
+                <h3>{{ $t('pages.core.install.vector.qdrantTitle') }}</h3>
+                <p class="group-hint">
+                  {{ $t('pages.core.install.vector.qdrantHint') }}
+                </p>
+              </div>
+              <div v-if="vectorFieldsLocked" class="notice subtle">
+                {{
+                  $t('pages.core.install.vector.lockedValue', {
+                    provider: vectorSummary,
+                  })
+                }}
+              </div>
+              <template v-else>
+                <div class="field-grid">
+                  <label class="field full">
+                    {{ $t('pages.core.install.vector.qdrantEndpoint') }}
+                    <Input
+                      v-model:value="vectorStore.qdrantEndpoint"
+                      :placeholder="
+                        $t(
+                          'pages.core.install.vector.qdrantEndpointPlaceholder',
+                        )
+                      "
+                      size="large"
+                    />
+                  </label>
+                  <label class="field full">
+                    {{ $t('pages.core.install.vector.qdrantApiKey') }}
+                    <InputPassword
+                      v-model:value="vectorStore.qdrantApiKey"
+                      :placeholder="
+                        $t('pages.core.install.vector.qdrantApiKeyPlaceholder')
+                      "
+                      size="large"
+                    />
+                  </label>
+                </div>
+              </template>
+            </div>
+
+            <div class="field-group">
+              <div class="group-head">
+                <h3>
+                  {{ $t('pages.core.install.vector.connectivityTitle') }}
+                </h3>
+                <p class="group-hint">
+                  {{
+                    vectorFieldsLocked
+                      ? $t('pages.core.install.vector.connectivityHintLocked')
+                      : $t('pages.core.install.vector.connectivityHint')
+                  }}
+                </p>
+              </div>
+              <template v-if="!vectorFieldsLocked">
+                <div class="test-row">
+                  <Button
+                    :icon="h(vectorTest ? ReloadOutlined : ApiOutlined)"
+                    :loading="testingVector"
+                    @click="testVector"
+                  >
+                    {{
+                      vectorTest
+                        ? $t('pages.core.install.vector.retest')
+                        : $t('pages.core.install.vector.testConnection')
+                    }}
+                  </Button>
+                  <span
+                    v-if="vectorTest"
+                    class="test-flag"
+                    :class="vectorTest.success ? 'ok' : 'fail'"
+                  >
+                    {{
+                      vectorTest.success
+                        ? $t('pages.core.install.vector.success')
+                        : $t('pages.core.install.vector.failure')
+                    }}
+                  </span>
+                </div>
+                <div
+                  v-if="vectorTest"
+                  class="test-card"
+                  :class="vectorTest.success ? 'ok' : 'fail'"
+                >
+                  <p class="test-card-title">{{ vectorTest.message }}</p>
+                  <p v-if="vectorTest.detail" class="test-card-detail">
+                    {{ vectorTest.detail }}
+                  </p>
+                  <p
+                    v-if="vectorTest.extensionDetected"
+                    class="test-card-detail"
+                  >
+                    {{
+                      $t('pages.core.install.vector.extensionDetected', {
+                        version: vectorTest.extensionVersion,
+                      })
+                    }}
+                  </p>
+                  <p
+                    v-else-if="database.provider === 'postgresql'"
+                    class="test-card-detail"
+                  >
+                    {{ $t('pages.core.install.vector.extensionMissing') }}
+                  </p>
+                  <p
+                    v-if="!vectorTest.success && vectorTest.advice"
+                    class="test-card-advice"
+                  >
+                    {{
+                      $t('pages.core.install.vector.advice', {
+                        advice: vectorTest.advice,
+                      })
+                    }}
+                  </p>
+                </div>
+              </template>
+              <div v-else class="notice subtle">
+                {{ $t('pages.core.install.vector.lockedNotice') }}
+              </div>
+            </div>
+          </section>
+
+          <!-- 第三步：缓存 -->
+          <section v-else-if="step === 2" class="step-panel">
             <div v-if="managed" class="notice warn">
               {{ $t('pages.core.install.cache.managedNotice') }}
             </div>
@@ -1146,8 +1483,8 @@ onBeforeUnmount(stopPolling);
             </div>
           </section>
 
-          <!-- 第三步：管理员 -->
-          <section v-else-if="step === 2" class="step-panel">
+          <!-- 第四步：管理员 -->
+          <section v-else-if="step === 3" class="step-panel">
             <div class="field-group">
               <div class="group-head">
                 <h3>{{ $t('pages.core.install.admin.accountTitle') }}</h3>
@@ -1227,7 +1564,7 @@ onBeforeUnmount(stopPolling);
             <p v-if="adminError" class="inline-error">{{ adminError }}</p>
           </section>
 
-          <!-- 第四步：执行 -->
+          <!-- 第五步：执行 -->
           <section v-else class="step-panel">
             <div class="field-group">
               <div class="group-head">
@@ -1242,6 +1579,12 @@ onBeforeUnmount(stopPolling);
                     $t('pages.core.install.execute.summaryDatabase')
                   }}</span>
                   <strong>{{ databaseSummary }}</strong>
+                </div>
+                <div class="summary-item">
+                  <span>{{
+                    $t('pages.core.install.execute.summaryVector')
+                  }}</span>
+                  <strong>{{ vectorSummary }}</strong>
                 </div>
                 <div class="summary-item">
                   <span>{{
@@ -1368,14 +1711,14 @@ onBeforeUnmount(stopPolling);
             </p>
             <div class="actions-buttons">
               <Checkbox
-                v-if="step === 3"
+                v-if="step === 4"
                 v-model:checked="confirmed"
                 class="confirm-check"
               >
                 {{ $t('pages.core.install.actions.confirmConfig') }}
               </Checkbox>
               <Button
-                v-if="step > 0 && step < 3"
+                v-if="step > 0 && step < 4"
                 :icon="h(ArrowLeftOutlined)"
                 size="large"
                 @click="goTo(step - 1)"
@@ -1383,7 +1726,7 @@ onBeforeUnmount(stopPolling);
                 {{ $t('pages.core.install.actions.previous') }}
               </Button>
               <Button
-                v-if="failed && step === 3"
+                v-if="failed && step === 4"
                 :icon="h(RollbackOutlined)"
                 size="large"
                 @click="goTo(0)"
@@ -1391,7 +1734,7 @@ onBeforeUnmount(stopPolling);
                 {{ $t('pages.core.install.actions.backToEdit') }}
               </Button>
               <Button
-                v-if="step < 3"
+                v-if="step < 4"
                 :disabled="!canNext"
                 :icon="h(ArrowRightOutlined)"
                 size="large"
