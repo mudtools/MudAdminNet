@@ -497,6 +497,35 @@ defineExpose({ store })
   overflow-x: auto;
 }
 
+/* 表格与分页撑满候选区，避免卡片底部出现留白 */
+.selector__candidate-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.selector__candidate-table :deep(.ant-table-wrapper),
+.selector__candidate-table :deep(.ant-spin-nested-loading),
+.selector__candidate-table :deep(.ant-spin-container),
+.selector__candidate-table :deep(.ant-table),
+.selector__candidate-table :deep(.ant-table-container),
+.selector__candidate-table :deep(.ant-table-content) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.selector__candidate-table :deep(.ant-table-header) {
+  flex: none;
+}
+
+/* scroll.y 只给表体设了 max-height；此处改为随容器伸展，分页才能贴住底部 */
+.selector__candidate-table :deep(.ant-table-body) {
+  flex: 1;
+  min-height: 0;
+  max-height: none !important;
+}
+
 .selector__cell-title {
   font-size: 13px;
   font-weight: 500;
