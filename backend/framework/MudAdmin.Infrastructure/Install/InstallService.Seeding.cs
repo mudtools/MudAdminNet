@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
@@ -342,6 +343,17 @@ public sealed partial class InstallService
             {
                 ["configuration"] = BuildRedisConfiguration(spec.Redis),
                 ["database"] = spec.Redis.Database
+            },
+            // 向量存储同节写入（PRD-22 D7）：DeepMerge 只覆盖下列键，保留运维添加的 CollectionPrefix / Rag 调优键
+            ["ai"] = new Dictionary<string, object?>
+            {
+                ["vectorStore"] = new Dictionary<string, object?>
+                {
+                    ["provider"] = spec.VectorStore.Provider,
+                    ["pgVectorConnectionString"] = spec.VectorStore.PgVectorConnectionString,
+                    ["qdrantEndpoint"] = spec.VectorStore.QdrantEndpoint,
+                    ["qdrantApiKey"] = spec.VectorStore.QdrantApiKey ?? string.Empty
+                }
             }
         };
 
@@ -463,6 +475,17 @@ public sealed partial class InstallService
     private async Task<string> VerifyDataAsync(IFreeSql fsql, InstallSpec spec, IServiceProvider? runtimeServices,
         CancellationToken cancellationToken)
     {
+        // 声明了 PgVector 就必须真的可用：避免“装完静默降级”为内置存储（FR-1.15）
+        if (string.Equals(spec.VectorStore.Provider, AiVectorStoreOptions.PgVector, StringComparison.Ordinal))
+        {
+            var vector = await ProbeVectorStoreAsync(spec.Database, spec.VectorStore, cancellationToken);
+            if (!vector.Success)
+            {
+                throw new InstallStepException("verify", $"安装后自检未通过：PgVector 不可用（{vector.Message}）",
+                    vector.Advice);
+            }
+        }
+
         // 期望集合按本次是否写入演示数据推导：关闭演示时演示菜单/字典不算"缺失"，
         // 但下面会反向检查目标库，防止同一失败目标从 true 切成 false 后残留演示内容却假报成功。
         var bundles = _seedSynchronizer.BuildBundles(spec.DemoData);
@@ -818,7 +841,11 @@ public sealed partial class InstallService
                     host = config.RedisHost,
                     port = config.RedisPort,
                     database = config.RedisDatabase
-                }
+                },
+            // 摘要只回显提供程序，不回显连接串与密钥
+            vectorStore = state is null || state.VectorStoreProvider is null
+                ? null
+                : new { provider = state.VectorStoreProvider }
         };
     }
 

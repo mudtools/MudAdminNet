@@ -13,6 +13,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Infrastructure.Install;
@@ -443,6 +444,25 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 return spec.Database.AutoCreate ? "数据库已就绪（不存在时已自动创建）" : "数据库已存在";
             }, cancellationToken);
 
+            // 向量存储校验（PRD-22 D8）：只检测与连通性验证，不写文件、不做 DDL；
+            // PgVector 缺扩展在此阻断，避免装完才发现不可用。
+            await RunStepAsync(state, InstallSteps.VectorStore, async () =>
+            {
+                var probe = await ProbeVectorStoreAsync(spec.Database, spec.VectorStore, cancellationToken);
+                if (!probe.Success)
+                {
+                    // PgVector 缺扩展/连不上必须阻断；Qdrant 属可选增强，允许先装完再补服务（决策 D4）
+                    if (string.Equals(spec.VectorStore.Provider, AiVectorStoreOptions.PgVector, StringComparison.Ordinal))
+                    {
+                        throw new InstallStepException("vector", probe.Message, probe.Advice);
+                    }
+
+                    return $"向量存储 {spec.VectorStore.Provider}：{probe.Message}（不阻断安装，服务就绪后需重启复验）";
+                }
+
+                return $"向量存储 {spec.VectorStore.Provider}：{probe.Message}";
+            }, cancellationToken);
+
             await RunStepAsync(state, InstallSteps.Schema, async () =>
             {
                 using var fsql = BuildInstallSql(spec.Database);
@@ -474,6 +494,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
             var reloadOk = false;
             // 本次安装是否自动生成了部署密钥（完成页据此提示备份配置文件）
             var secretsProvisioned = false;
+            // 向量配置相对运行期当前值是否变化：必须在写文件与热加载之前取样，否则读到的已是新值
+            var vectorChanged = false;
 
             await RunStepAsync(state, InstallSteps.Config, async () =>
             {
@@ -483,6 +505,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
                     return "连接配置来自部署配置（appsettings.json / 环境变量），未修改；无需重启即可登录";
                 }
 
+                vectorChanged = VectorStoreChanged(spec.VectorStore);
                 secretsProvisioned = await WriteConfigFileAsync(spec, cancellationToken);
                 var result = await _reloader.ReloadAsync(cancellationToken);
                 reloadOk = result.Success;
@@ -525,13 +548,12 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 state.Version = _options.Version;
                 state.DemoData = spec.DemoData;
                 state.SecretsProvisioned = secretsProvisioned;
-                // 复用部署配置时运行期连接本来就指向新库；写文件时以热加载结果为准
-                state.RequiresRestart = !useCurrentConfig && !reloadOk;
-                state.RestartHint = !state.RequiresRestart
-                    ? useCurrentConfig
-                        ? "连接配置来自部署配置，无需重启，可直接使用管理员账号登录"
-                        : "运行配置已自动生效，无需重启，可直接使用管理员账号登录"
-                    : "连接配置已写入，但运行期热加载未通过自检，请重启服务后登录";
+                state.VectorStoreProvider = spec.VectorStore.Provider;
+                // 复用部署配置时运行期连接本来就指向新库；写文件时以热加载结果为准。
+                // 向量存储是启动期快照（IOptions + ValidateOnStart），即使热加载成功也必须重启才生效（D9）。
+                state.RequiresRestart = (!useCurrentConfig && !reloadOk) || vectorChanged;
+                state.RestartHint = BuildRestartHint(useCurrentConfig, reloadOk, vectorChanged,
+                    spec.VectorStore.Provider);
                 await _store.WriteAsync(state, cancellationToken);
             }
             finally
@@ -853,7 +875,9 @@ public sealed partial class InstallService : IInstallService, IDisposable
             ResolveConnectionVo(state, configured),
             configured is not null,
             state.DemoData,
-            state.SecretsProvisioned);
+            state.SecretsProvisioned,
+            // 已安装回显安装结果；未安装时回显部署配置中的当前值，托管/复用配置的只读展示才不会误显示 BuiltIn
+            state.VectorStoreProvider ?? ResolveVectorStoreProviderForStatus());
     }
 
     /// <summary>

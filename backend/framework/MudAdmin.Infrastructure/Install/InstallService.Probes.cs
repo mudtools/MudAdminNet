@@ -40,7 +40,8 @@ public sealed partial class InstallService
     internal sealed record AdminSpec(string UserName, string NickName, string Password, string? Email);
 
     /// <summary>一次安装所需的全部配置。</summary>
-    internal sealed record InstallSpec(DbSpec Database, RedisSpec Redis, AdminSpec Admin, bool DemoData);
+    internal sealed record InstallSpec(DbSpec Database, VectorStoreSpec VectorStore, RedisSpec Redis, AdminSpec Admin,
+        bool DemoData);
 
     /// <summary>部署配置中已写入的连接（数据库 + 缓存）。</summary>
     internal sealed record ConfiguredConnection(DbSpec Database, RedisSpec Redis);
@@ -70,8 +71,11 @@ public sealed partial class InstallService
     // ———————————————————— 规范化 ————————————————————
 
     private static InstallSpec NormalizeSpec(InstallExecuteBo request)
-        => new(NormalizeDatabase(request.Database), NormalizeRedis(request.Redis), NormalizeAdmin(request.Admin),
-            request.DemoData);
+    {
+        var database = NormalizeDatabase(request.Database);
+        return new InstallSpec(database, NormalizeVectorStore(request.VectorStore, database),
+            NormalizeRedis(request.Redis), NormalizeAdmin(request.Admin), request.DemoData);
+    }
 
     /// <summary>
     /// 读取部署配置中已有的数据库与缓存连接（appsettings.json / appsettings.Install.json / 环境变量）。
@@ -160,7 +164,8 @@ public sealed partial class InstallService
             throw new ServiceException("当前部署未同时提供数据库与缓存连接配置，请在向导中填写连接信息，或联系运维检查部署环境");
         }
 
-        return new InstallSpec(configured.Database, configured.Redis, NormalizeAdmin(admin), demoData);
+        return new InstallSpec(configured.Database, ReadConfiguredVectorStore(configured.Database),
+            configured.Redis, NormalizeAdmin(admin), demoData);
     }
 
     internal static DbSpec ParseDatabaseConnectionString(string connectionString, string? provider)
@@ -1130,7 +1135,13 @@ public sealed partial class InstallService
             spec.Admin.NickName,
             spec.Admin.Password,
             spec.Admin.Email,
-            spec.DemoData);
+            spec.DemoData,
+            // 向量配置变化必须重置步骤进度（PRD-22 D11）：改了提供程序/连接串后不能跳过向量校验与配置写入
+            spec.VectorStore.Provider,
+            spec.VectorStore.PgVectorConnectionString,
+            spec.VectorStore.QdrantEndpoint,
+            spec.VectorStore.QdrantApiKey ?? string.Empty);
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     }
 

@@ -5,19 +5,21 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 
 ## 技术栈
 
-| 领域        | 选型                                                                                                                                                     |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 语言/运行时 | C# / .NET 10（file-scoped namespace、`sealed record`、主构造函数）                                                                                       |
-| ORM         | FreeSql 3.5.311（显式实体映射，禁止隐式建表/命名转换）                                                                                                   |
-| CQRS/事件   | Mediator 3.0.2（源生成器自动发现 Handler）                                                                                                               |
-| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存（仅数据权限部门子树；翻译/字典走 `ICacheStore`）                                                                                                                    |
-| 认证        | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）                                                                                                 |
-| 调度        | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主）                                                                                                        |
-| 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                                                                        |
-| 集成        | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                                                                    |
-| 校验        | FluentValidation（用例级管道）                                                                                                                           |
-| AI          | Microsoft Agent Framework（NuGet 1.25.0：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
-| 日志        | Serilog                                                                                                                                                  |
+**版本号不写在这里**：唯一来源是 `Directory.Packages.props`（CPM），本文只记选型与不可替换的约束。需要版本时读该文件，不要从文档抄。
+
+| 领域        | 选型                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| 语言/运行时 | C# / .NET 10（多目标 `net10.0;net11.0`；file-scoped namespace、`sealed record`、主构造函数）          |
+| ORM         | FreeSql（显式实体映射，禁止隐式建表/命名转换）                                                      |
+| CQRS/事件   | Mediator（源生成器自动发现 Handler）                                                                |
+| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存（仅数据权限部门子树；翻译/字典走 `ICacheStore`） |
+| 认证        | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）                                            |
+| 调度        | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主）                                                   |
+| 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                   |
+| 集成        | MQTTnet（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                 |
+| 校验        | FluentValidation（用例级管道）                                                                      |
+| AI          | Microsoft Agent Framework（Agent + Workflows）+ Microsoft.Extensions.AI + MCP C# SDK（服务端/客户端）+ OpenAI 兼容端点 |
+| 日志        | Serilog                                                                                             |
 
 ## 解决方案结构
 
@@ -37,7 +39,7 @@ MudAdmin.slnx
 │   ├── MudAdmin.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
 │   └── MudAdmin.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform
 ├── modules/MudAdmin.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
-├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）；引擎是推进编排门面，协作者在 `Application/Engine/`：`WorkflowTaskWriter`（待办/令牌写入与关闭）、`WorkflowNotifier`（状态回写与站内信）、`WorkflowTimeoutPolicy`（超时提醒/转办/兜底/挂起）、`WorkflowTaskMutationService`（改派/转办委派/加减签/认领）、`WorkflowNextTaskPlanner`（任务创建+边界/超时等待行+监听器派发）、`WorkflowInterventionService`（跳转/复活/版本迁移）、`WorkflowAdvancementService`（网关展开/汇聚/穿透抄送/终点判定）、`WorkflowEventWaitService`（事件触发/边界事件/超时派发）、`WorkflowInstanceLifecycleService`（终止/撤销/作废/挂起/变量）、`WorkflowTaskCompletionService`（办理/退回/拿回）、`WorkflowInstanceStarter`（人工/自动发起、触发器、定时消息启动）、`WorkflowSubProcessService`（子实例启动/父流程恢复/级联终止，实现 `IWorkflowSubProcessLauncher`）；引擎本身已退化为纯门面（201 行，全部成员为一行委派）；查询处理器按 Handler 一文件、`FlowEngineRepository` 按实例/待办/事件等待/令牌拆 partial、`WorkflowFormRuleValidator` 按职责拆 6 个 partial 分块（静态入口不变）；表单用例只经 `Application/Ports/IWorkflowInstanceFacade` 调引擎（门禁 `WorkflowStructureArchitectureTests` 强制单文件 ≤600 行、引擎纯门面与表单侧零 `WorkflowEngine` 注入）
+├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植，引擎为纯门面；详见「扩展模块范式」末节）
 ├── hosts/
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 │   ├── MudAdmin.AppHost/          # Aspire 开发编排
@@ -129,10 +131,14 @@ MudAdmin.slnx
 
 ## 请求处理管道（MudAdmin.Api）
 
-中间件顺序（`Program.cs`，与 docs §3.4 对齐）：异常处理 → HTTPS 跳转（`Web:HttpsRedirection` 开关）→ 响应压缩 →
-CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→ XSS →
-请求本地化 → OSS 静态文件 → 认证 → clientid 校验 → 授权 → 当前用户作用域 → 端点限流（`[RateLimit]`）→
-防重复提交 → 操作日志 → 控制器。
+中间件顺序的**唯一来源是 `Program.cs`**，完整列表见 [README §请求处理管道](README.md#请求处理管道)。四条不可调换的约束：
+
+- `UseForwardedHeaders` 在最外层（早于异常处理），否则取不到真实客户端 IP。
+- `UseRouting()` 必须显式提前到 `UseApiCrypto()` 之前 —— `[ApiEncrypt]` 判定依赖已解析端点。
+- 认证 → clientid 校验 → 授权 → 当前用户作用域 顺序固定；限流 / 防重复提交 / 操作日志 / 敏感词都在认证之后（要取登录用户）。
+- HTTPS 跳转、CORS、请求本地化受配置开关控制，关闭时**整段不注册**（不是注册空策略）。
+
+其余过滤器与响应约定：
 
 - MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` + `TranslationResultFilter`；
   授权/中间件阶段的兜底统一由 `GlobalExceptionHandler` 输出 R 错误体。
@@ -144,7 +150,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   `trans:{typeKey}:{id}` 做批量缓存（正缓存 60s、负缓存 30s，配置节 `Translation:Cache`，故障自动降级直查），
   用户/部门/OSS 写命令通过 `ITranslationCacheInvalidator` 精确失效，旁路写入最长 TTL 后收敛；
   清理入口在缓存管理页的 `trans` 目录。`TranslationCacheOptions.Enabled=false` 可整体关闭。
-- OpenAPI：全量 `v1` 文档 + 5 分组（`MudAdmin.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
+- OpenAPI：全量 `v1` 文档 + 6 分组（`MudAdmin.Api/OpenApi/OpenApiGroupExtensions.cs`，auth / system / resource / workflow / document / tool）；
   新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
 - 可观测：`AddMudAdminObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `MudAdmin` 与
   ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability`（Enabled/ServiceName/ConsoleExporter/OtlpEndpoint）控制开关与服务名，
@@ -248,6 +254,14 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 调用模块装配扩展（Api 另有 `AddApplicationPart`）；裁剪 = 反向删除。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
 模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见 `../docs/需求说明-01-系统基础设施.md` §FR-15）；**不得引用适配器与 `MudAdmin.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
 
+### 工作流模块（`Modules.Workflow`，最复杂的参考实现）
+
+warm-flow 办理语义移植，覆盖分类 / 表达式 / 定义 / 设计器 / 查询 / 办理 / 事件等待与定时·消息启动 / 边界事件 / 监听器 / SpEL 命名 Bean / 表单与 `execute` / 超时自动审批 / 抄送与待办通知 / 着色 / 请假示例。
+
+- **引擎是纯门面**（约 200 行，成员全为一行委派）。编排协作者在 `Application/Engine/`，按职责拆 12 个：`WorkflowTaskWriter`（待办/令牌写入与关闭）、`WorkflowNotifier`（状态回写与站内信）、`WorkflowTimeoutPolicy`（超时提醒/转办/兜底/挂起）、`WorkflowTaskMutationService`（改派/转办委派/加减签/认领）、`WorkflowNextTaskPlanner`（任务创建 + 边界/超时等待行 + 监听器派发）、`WorkflowInterventionService`（跳转/复活/版本迁移）、`WorkflowAdvancementService`（网关展开/汇聚/穿透抄送/终点判定）、`WorkflowEventWaitService`（事件触发/边界事件/超时派发）、`WorkflowInstanceLifecycleService`（终止/撤销/作废/挂起/变量）、`WorkflowTaskCompletionService`（办理/退回/拿回）、`WorkflowInstanceStarter`（人工/自动发起、触发器、定时消息启动）、`WorkflowSubProcessService`（子实例启动/父流程恢复/级联终止，实现 `IWorkflowSubProcessLauncher`）。
+- **文件拆分惯例**：查询处理器一个 Handler 一文件；`FlowEngineRepository` 按实例/待办/事件等待/令牌拆 partial；`WorkflowFormRuleValidator` 按职责拆 6 个 partial 分块（静态入口不变）。
+- **表单侧隔离**：表单用例只经 `Application/Ports/IWorkflowInstanceFacade` 调引擎。门禁 `WorkflowStructureArchitectureTests` 强制单文件 ≤600 行、引擎保持纯门面、表单侧零 `WorkflowEngine` 注入。
+
 ## 代码生成（/tool/gen）
 
 模板在 `Application/Tool/Templates/GenTemplates.cs`，上下文由 `GenCodeRenderer.ToModel` 派生；渲染器 `PlaceholderTemplateRenderer`
@@ -337,11 +351,10 @@ dotnet run --project hosts/MudAdmin.JobWorker
   - 启动自检：`SecretGovernance`（密钥，结构性校验任何环境生效）+ `ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）。
   - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`（请求解密私钥，前端只持配对公钥）；
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
-- AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI` 1.25.0，版本统一写在 `Directory.Packages.props`），
+- AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI`，版本见 `Directory.Packages.props`），
   随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/需求说明-05-AI.md`。
 - 演示数据：`Demo` 标记 + `DemoDataSeeder`，只经安装勾选（`DemoData`）或管理端 `POST /system/module-seed/demo-data` 写入；
   `ModuleSeedSyncOptions.RunDemoData` 除这两个入口外恒为 false，自动补种不得补演示数据。详见 `../docs/需求说明-01-系统基础设施.md` §FR-11。
-- 交付门槛：改动收尾必须 `./tools/gate.ps1`（Fast）全绿——构建 + ArchTests / ContractTests / UnitTests /
-  Modules.Demo.Tests / Modules.DocumentLibrary.Tests / Modules.AiKnowledge.Tests / Modules.Workflow.Tests /
-  离线集成（`Category=Component`），工程清单由脚本自动发现，不要手工维护。
-发布前跑 `./tools/gate.ps1 -Profile Full`（追加 `Category=E2E` + 覆盖率阈值 + 代码生成冒烟）。
+- 交付门槛：改动收尾必须 `./tools/gate.ps1`（Fast）全绿 —— 构建 + `tests/**/*.csproj` 全部测试工程 + 离线集成（`Category=Component`）。
+  工程清单由脚本自动发现，**新增测试工程不需要改脚本**；`ArchTests.TestSuiteManifestArchitectureTests` 反向校验工程与 `MudAdmin.slnx` 一致。
+- 发布前跑 `./tools/gate.ps1 -Profile Full`（追加 `Category=E2E` + 覆盖率阈值 + 代码生成冒烟）。

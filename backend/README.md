@@ -1,6 +1,6 @@
 # MudAdmin 后端
 
-`backend/` 是 MudAdmin.Net 的 **.NET 10 解决方案**（`MudAdmin.slnx`），对应 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的后端重写。
+`backend/` 是 MudAdmin.Net 的 **.NET 10 解决方案**（`MudAdmin.slnx`，多目标 `net10.0;net11.0`），对应 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的后端重写。
 采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，框架与适配器拆分、模块纵向切片、宿主薄化，API 与调度执行端双宿主运行。
 
 > 后端硬约束（分层 / CQRS / 事务 / 模块范式）先读 [AGENTS.md](AGENTS.md)；仓库总览见 [../README.md](../README.md)。
@@ -16,7 +16,7 @@
 | 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁              | `Controllers/System`                                                             |
 | 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，资源侧只需声明 schema                             | `IResourceGrantService`、`Controllers/System/ResourceAccessCatalogController.cs` |
 | 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   | `Controllers/Monitor`                                                            |
-| 任务调度     | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                                      | `Platform/Scheduling`、`workers/MudAdmin.JobWorker`                              |
+| 任务调度     | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                                      | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`                                |
 | 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Infrastructure/Push`           |
 | 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/MudAdmin.Modules.Workflow`                                              |
 | AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.Ai`                   |
@@ -35,27 +35,15 @@
 
 ---
 
-## 技术栈
+## 技术选型
 
-| 领域        | 选型                                                                                                                   |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 语言/运行时 | C# / .NET 10（解决方案多目标 `net10.0;net11.0`）                                                                       |
-| ORM         | FreeSql 3.5.312（MySQL / PostgreSQL / SQL Server / Oracle / SQLite，显式实体映射，CodeFirst 自动同步表结构）           |
-| CQRS / 事件 | Mediator 3.0.2（源生成器自动发现 Handler）                                                                             |
-| 缓存/分布式 | Redis（SE.Redis 3.4.35）+ HybridCache 10.11.1（net11：11.0.1）+ DistributedLock.Redis 1.1.1                            |
-| 认证        | JWT + Redis 会话 + BCrypt.Net-Next 4.2.1                                                                               |
-| 调度        | Quartz.NET 4.7.3（net10）/ 4.8.1（net11）                                                                              |
-| 消息        | 自研 Outbox/Inbox + RabbitMQ.Client 7.2.2（调度跨实例广播 / 集成事件扩展点）                                           |
-| 推送        | SSE + Redis Pub/Sub                                                                                                    |
-| 校验        | FluentValidation 12.2.0（用例级管道）                                                                                  |
-| 存储        | AWSSDK.S3 4.1.0.1                                                                                                      |
-| 文档/OCR    | NPOI 2.8.1 / PDFsharp-MigraDoc 6.2.4 / PdfPig 0.1.16 / SimdPaddleOCR 2.2.0 / SkiaSharp 3.119.4                         |
-| AI / MCP    | Microsoft.Agents.AI 1.28.0 + Microsoft.Extensions.AI 10.11.1（net11：11.0.1）+ MCP C# SDK 2.4.0 + OpenAI SDK 2.15.0    |
-| 向量/重排   | BuiltIn 进程内余弦 / PostgreSQL pgvector（Npgsql 5.0.18）/ Qdrant；Microsoft.ML.Tokenizers 3.0.0 + ONNX Runtime 1.32.0 |
-| 日志/可观测 | Serilog 4.4.1 + OpenTelemetry 1.21.0                                                                                   |
-| API 文档    | Microsoft.AspNetCore.OpenApi 10.0.15（net11：11.0.0）+ Scalar 3.0.0                                                    |
-| 测试        | xunit 2.9.3 + Testcontainers 4.17.0 + NetArchTest 1.3.2 + NSubstitute 6.2.0                                            |
-| 开发编排    | Aspire 13.6.5                                                                                                          |
+完整选型见 [../README.md](../README.md) §技术栈；**版本号唯一来源是 `Directory.Packages.props`（CPM）**，本文与根 README 都不写版本 —— 文档抄版本必然腐化。
+
+后端特有的三条约束（工程硬约束见 [AGENTS.md](AGENTS.md)）：
+
+- **FreeSql 而非 EF Core**：表结构由 CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射同步，不做约定式命名转换。
+- **Mediator 而非 MediatR**：源生成器在编译期发现 Handler，因此宿主必须**直接引用**模块，传递引用不扫描。
+- **多目标 `net10.0;net11.0`**：部分包按 TFM 分条件 `ItemGroup`（Quartz / M.E.AI / OpenApi 等），新增依赖要同时验证两个 TFM。
 
 ---
 
@@ -85,8 +73,8 @@ backend/
 │   └── MudAdmin.Modules.AiKnowledge/     # AI 知识库与 RAG 检索
 ├── hosts/
 │   ├── MudAdmin.Api/                     # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   └── MudAdmin.AppHost/                 # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
-├── workers/MudAdmin.JobWorker/           # Quartz 执行宿主
+│   ├── MudAdmin.AppHost/                 # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
+│   └── MudAdmin.JobWorker/               # Quartz 执行宿主
 ├── tests/                             # 8 个测试项目
 │   ├── MudAdmin.ArchTests/               # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
 │   ├── MudAdmin.ContractTests/           # OpenAPI schema diff + 黄金报文 + 权限目录基线
@@ -248,7 +236,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 → Controllers（MapControllers）
 ```
 
-控制器过滤器：`PermissionAuthorizationFilter` + `TranslationResultFilter`；异常统一由 `Filters/GlobalExceptionHandler` 处理；MCP 端点在 `MapControllers` 之后单独映射并强制认证。
+控制器过滤器：`PermissionAuthorizationFilter` + `TranslationResultFilter`；MVC action/result 阶段异常由 `GlobalExceptionFilter`（`Filters/ResultFilters.cs`）转 `R` 错误体，中间件/授权阶段异常由 `Filters/GlobalExceptionHandler`（`UseExceptionHandler`）兜底。MCP 端点在 `MapControllers` 之后单独映射并强制认证。
 
 | 横切能力   | 入口                                                                     | 要点                                                                               |
 | ---------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -376,7 +364,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 一条命令跑默认后端门禁：
 
 ```powershell
-./tools/gate.ps1                    # 构建 + Arch/Contract/Unit/Demo/AiKnowledge/Workflow + 离线集成
+./tools/gate.ps1                    # 构建 + tests/**/*.csproj 全部测试工程 + 离线集成（Category=Component）
 ./tools/gate.ps1 -IncludeGenSmoke   # 额外验证代码生成产物可编译
 ```
 
@@ -447,7 +435,7 @@ dotnet test tests/MudAdmin.IntegrationTests       # 需要 Docker
 - 仓储接口只暴露聚合根，查询侧走读模型 / DTO；禁止在控制器直接拼接 SQL。
 - 新增/删除配置键必须同步 `backend/config.manifest.json`；启动自检 `ConfigConsistencyValidator` 在 Api 与 JobWorker 同时执行，`Error` 拒绝启动。
 - 事务、事件、审计、加解密、幂等、权限、翻译、操作日志统一由管道 / 中间件处理，业务代码只关注自身逻辑。
-- 交付前必须跑通 ArchTests / ContractTests / UnitTests / Demo / AiKnowledge / Workflow 与离线 IntegrationTests；DocumentLibrary.Tests 单独执行。
+- 交付前必须跑通 `./tools/gate.ps1`；工程清单由脚本扫描 `tests/**/*.csproj` 自动发现，**新增测试工程不需要改脚本**，但必须同步进 `MudAdmin.slnx`（`TestSuiteManifestArchitectureTests` 反向校验）。
 
 ---
 

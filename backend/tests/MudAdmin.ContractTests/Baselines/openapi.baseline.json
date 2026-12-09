@@ -4165,6 +4165,17 @@
         "200"
       ]
     },
+    "POST /install/vector/test": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /mcp": {
       "parameters": [],
       "requestBodies": [],
@@ -8029,6 +8040,7 @@
     },
     "InstallExecuteBo": {
       "database": "oneOf($ref:InstallDatabaseBo|null)",
+      "vectorStore": "oneOf($ref:InstallVectorStoreBo|null)",
       "redis": "oneOf($ref:InstallRedisBo|null)",
       "admin": "oneOf($ref:InstallAdminBo|null)",
       "confirm": "boolean",
@@ -8074,7 +8086,8 @@
       "currentConfig": "oneOf($ref:InstallConnectionVo|null)",
       "currentConfigAvailable": "boolean",
       "demoData": "boolean",
-      "secretsProvisioned": "boolean"
+      "secretsProvisioned": "boolean",
+      "vectorStoreProvider": "string?"
     },
     "InstallStepVo": {
       "key": "string",
@@ -8091,6 +8104,25 @@
     },
     "InstallTokenBo": {
       "token": "string?"
+    },
+    "InstallVectorStoreBo": {
+      "provider": "string?",
+      "pgVectorConnectionString": "string?",
+      "qdrantEndpoint": "string?",
+      "qdrantApiKey": "string?"
+    },
+    "InstallVectorTestBo": {
+      "database": "oneOf($ref:InstallDatabaseBo|null)",
+      "vectorStore": "oneOf($ref:InstallVectorStoreBo|null)"
+    },
+    "InstallVectorTestResultVo": {
+      "success": "boolean",
+      "message": "string",
+      "detail": "string?",
+      "advice": "string?",
+      "provider": "string",
+      "extensionDetected": "boolean",
+      "extensionVersion": "string?"
     },
     "InstanceVariableItemVo": {
       "key": "string?",
@@ -9210,6 +9242,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:InstallTestResultVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfInstallVectorTestResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:InstallVectorTestResultVo|null)",
       "errorCode": "string?"
     },
     "ROfInstanceVariableVo": {

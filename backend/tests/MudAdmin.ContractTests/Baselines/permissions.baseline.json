@@ -1051,6 +1051,9 @@
     "InstallController.TestRedis": [
       "<anonymous>"
     ],
+    "InstallController.TestVectorStore": [
+      "<anonymous>"
+    ],
     "InstallController.VerifyToken": [
       "<anonymous>"
     ],

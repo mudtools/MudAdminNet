@@ -57,11 +57,30 @@ public sealed class InstallAdminBo
     public string? Email { get; set; }
 }
 
+/// <summary>向量存储配置（安装向导第 2 步，PRD-22）。</summary>
+public sealed class InstallVectorStoreBo
+{
+    /// <summary>提供程序：BuiltIn（默认）/ PgVector / Qdrant</summary>
+    public string? Provider { get; set; }
+
+    /// <summary>PgVector 连接串；留空时由主库连接派生</summary>
+    public string? PgVectorConnectionString { get; set; }
+
+    /// <summary>Qdrant 服务地址（http/https 绝对地址）</summary>
+    public string? QdrantEndpoint { get; set; }
+
+    /// <summary>Qdrant API Key（仅用于连接与写入部署配置，不落日志）</summary>
+    public string? QdrantApiKey { get; set; }
+}
+
 /// <summary>执行安装请求。</summary>
 public sealed class InstallExecuteBo
 {
     /// <summary>数据库配置</summary>
     public InstallDatabaseBo? Database { get; set; }
+
+    /// <summary>向量存储配置（可空，缺省按 BuiltIn 处理）</summary>
+    public InstallVectorStoreBo? VectorStore { get; set; }
 
     /// <summary>缓存配置</summary>
     public InstallRedisBo? Redis { get; set; }
@@ -129,10 +148,34 @@ public sealed record InstallStatusVo(
     InstallConnectionVo? CurrentConfig,
     bool CurrentConfigAvailable,
     bool DemoData = false,
-    bool SecretsProvisioned = false);
+    bool SecretsProvisioned = false,
+    string? VectorStoreProvider = null);
 
 /// <summary>连接测试结果。</summary>
 public sealed record InstallTestResultVo(bool Success, string Message, string? Detail, string? Advice);
+
+/// <summary>向量存储连通性测试请求（安装向导第 2 步）。</summary>
+public sealed class InstallVectorTestBo
+{
+    /// <summary>
+    /// 系统主库连接（可空；留空时回退到部署配置中的连接，用于托管部署只读场景）。
+    /// PgVector 未单独填写连接串时按该主库派生目标库。
+    /// </summary>
+    public InstallDatabaseBo? Database { get; set; }
+
+    /// <summary>待测试的向量存储配置；留空表示直接校验部署配置中的现网设置</summary>
+    public InstallVectorStoreBo? VectorStore { get; set; }
+}
+
+/// <summary>向量存储探测结果（安装向导第 2 步）。</summary>
+public sealed record InstallVectorTestResultVo(
+    bool Success,
+    string Message,
+    string? Detail,
+    string? Advice,
+    string Provider,
+    bool ExtensionDetected,
+    string? ExtensionVersion);
 
 /// <summary>环境预检项。</summary>
 public sealed record InstallPrecheckItemVo(string Key, string Name, string Level, string Message);

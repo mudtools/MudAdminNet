@@ -53,6 +53,8 @@ export namespace InstallApi {
     demoData?: boolean;
     /** 本次安装是否自动生成了部署密钥（提示备份 appsettings.Install.json） */
     secretsProvisioned?: boolean;
+    /** 本次安装生效的向量存储提供程序（BuiltIn / PgVector / Qdrant） */
+    vectorStoreProvider?: VectorStoreProvider;
     startedAt?: string;
     status: InstallStatusValue;
     steps: InstallStep[];
@@ -109,10 +111,36 @@ export namespace InstallApi {
     userName: string;
   }
 
+  /** 向量存储提供程序 */
+  export type VectorStoreProvider = 'BuiltIn' | 'PgVector' | 'Qdrant';
+
+  export interface VectorStoreConfig {
+    /** 缺省 BuiltIn；PgVector 需 PostgreSQL 主库且目标库已装扩展 */
+    provider: VectorStoreProvider;
+    /** PgVector 连接串；留空时按第 1 步主库派生（同库） */
+    pgVectorConnectionString?: string;
+    /** Qdrant 服务地址（http/https 绝对地址） */
+    qdrantEndpoint?: string;
+    /** Qdrant API Key（可空，仅用于连接与写入部署配置） */
+    qdrantApiKey?: string;
+  }
+
+  export interface VectorTestResult {
+    advice?: string;
+    detail?: string;
+    extensionDetected: boolean;
+    extensionVersion?: string;
+    message: string;
+    provider: VectorStoreProvider;
+    success: boolean;
+  }
+
   export interface ExecuteParams {
     admin: AdminConfig;
     confirm: boolean;
     database: DatabaseConfig;
+    /** 向量存储配置（可空，缺省 BuiltIn） */
+    vectorStore?: VectorStoreConfig;
     redis: RedisConfig;
     /** 使用部署配置中已有的连接（忽略 database / redis），数据库为空时直接初始化 */
     useCurrentConfig?: boolean;
@@ -181,6 +209,25 @@ export function testInstallRedisApi(redis: InstallApi.RedisConfig) {
   return runtime.http.post<InstallApi.InstallTestResult>(
     '/install/redis/test',
     redis,
+    {
+      errorMessageMode: 'none',
+      headers: tokenHeaders(),
+      timeout: 30_000,
+    },
+  );
+}
+
+/**
+ * 测试向量存储：PgVector 检测目标库扩展（只读，不安装），Qdrant 走就绪探针。
+ * database 可空——托管部署下回退到部署配置中的主库连接。
+ */
+export function testInstallVectorApi(body: {
+  database?: InstallApi.DatabaseConfig;
+  vectorStore?: InstallApi.VectorStoreConfig;
+}) {
+  return runtime.http.post<InstallApi.VectorTestResult>(
+    '/install/vector/test',
+    body,
     {
       errorMessageMode: 'none',
       headers: tokenHeaders(),

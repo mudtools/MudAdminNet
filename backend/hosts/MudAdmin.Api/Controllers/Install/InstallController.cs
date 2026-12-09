@@ -81,6 +81,12 @@ public sealed class InstallController(IInstallService install) : ControllerBase
     public async Task<R<InstallTestResultVo>> TestRedis([FromBody] InstallRedisBo body, CancellationToken ct)
         => R.Ok(await install.TestRedisAsync(body, Token, IsLocalRequest, ct));
 
+    /// <summary>测试向量存储（POST /install/vector/test）：pgvector 扩展检测 / Qdrant 就绪探针。</summary>
+    [HttpPost("vector/test")]
+    public async Task<R<InstallVectorTestResultVo>> TestVectorStore([FromBody] InstallVectorTestBo? body,
+        CancellationToken ct)
+        => R.Ok(await install.TestVectorStoreAsync(body, Token, IsLocalRequest, ct));
+
     /// <summary>启动安装（POST /install/execute），后台执行，前端轮询状态。</summary>
     [HttpPost("execute")]
     public async Task<R<InstallStatusVo>> Execute([FromBody] InstallExecuteBo body, CancellationToken ct)

@@ -1,6 +1,6 @@
 # MudAdmin.Net 前端
 
-`frontend/` 是 MudAdmin.Net 的 **pnpm workspace** 根，包含三个应用、十个共享包，以及 workspace 内部的构建 / 校验配置与门禁脚本。
+`frontend/` 是 MudAdmin.Net 的 **pnpm workspace** 根，包含三个应用、十二个共享包，以及 workspace 内部的构建 / 校验配置与门禁脚本。
 三端共享请求、会话、样式、UI、工作流、AI 与文档能力，但各自独立构建、独立部署。
 
 > 仓库总览见 [../README.md](../README.md)，跨目录约定见 [../AGENTS.md](../AGENTS.md)，后端约束见 [../backend/AGENTS.md](../backend/AGENTS.md)。
@@ -34,6 +34,8 @@
 | `@mud/workflow`    | 工作流 API、核心逻辑、设计器 / 办理视图与发起中心                                                      | `.`、`./api`、`./core`、`./provider`、`./views`、`./views/start`         |
 | `@mud/ai`          | 三端复用的 AI 对话视图与视图级 composable                                                              | `.`、`./views`                                                           |
 | `@mud/documents`   | 文档 API、Office / PDF 预览与公开分享                                                                  | `.`、`./api`、`./preview`、`./share`                                     |
+| `@mud/markdown`    | 无 UI 依赖的对话 Markdown 解析、安全策略与装饰管线（含 Mermaid）；`./vue` 提供渲染组件                   | `.`、`./vue`、`./style.css`                                              |
+| `@mud/selectors`   | 跨端通用选择器逻辑：数据源注入、分页水合与结果缓存（不含 UI）                                            | `.`                                                                      |
 
 共享包禁止读取 `import.meta.env`、禁止使用应用别名 `@/`，也不得依赖具体应用的页面外壳；平台差异通过 props / provide 注入。APP 额外禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views` 等 PC UI 包。
 
@@ -49,8 +51,10 @@
   - `check-duplicates.mjs`：跨包重复代码检查。
   - `check-api-drift.mjs`：接口模块与契约漂移检查。
   - `check-secrets.mjs`：密钥与敏感配置扫描。
+  - `check-i18n.mjs` / `check-i18n-namespaces.mjs`：i18n 键完整性与命名空间归属检查。
   - `check-size.mjs` / `check-artifacts.mjs`：产物体积与构建产物检查。
   - `lint.mjs`、`test-unit.mjs`、`clean.mjs`、`generate-offline-icons.js`。
+  - 上述检查由 `pnpm check` 统一聚合，`pnpm lint` = `check` + prettier/eslint/stylelint。
 
 ---
 
@@ -144,7 +148,8 @@ pnpm cap:sync        # 同步到已有 Capacitor 原生工程
 - 请求实现统一在 `packages/core/src/runtime/http.ts`（alova + axios adapter），契约类型在 `@mud/contracts`，加密算法在 `@mud/foundation`；各端接口模块放在自己的 `src/api/`，不要另起请求实例。
 - 访问令牌由 `@mud/core` 的 `RuntimeSession` 按 namespace 隔离，存储键为 `mud:${namespace}:access-token`；请求头使用 `Authorization: Bearer`、`ClientID`、`X-Client-Version`。
 - SSE 令牌通过 `Authorization` 请求头传递，不进 URL；`clientid` / `connectionId` 走 Query。
-- 管理端与业务端当前不做前端 refreshToken 续期，401 走各端会话清理；APP 由 `app/src/session/controller.ts` 管理一次性轮换，失败才清会话。
+- 管理端与业务端由 `createTokenRefresher`（`packages/core/src/runtime/token-refresh.ts`）在请求发出前、SSE 退避重连前按剩余有效期主动轮换：单飞 + Web Locks + BroadcastChannel 跨标签同步，续期成功回调各端 accessStore 驱动 SSE 用新令牌重连。401 只在「无 refresh_token / 服务端明确拒绝」时清会话，网络 / 超时 / 5xx 一律保留会话；`SESSION_TOKEN_ROTATED` 表示令牌刚被其他标签轮换，重试即可。
+- APP 关闭运行时续期（`tokenRefresh: false`，避免与一次性 refresh_token 争用），refresh 由 `app/src/session/controller.ts` 管理：401 先调 `/auth/refresh` 轮换（成功后重载页面重放请求），刷新失败才清会话。
 - 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；平台级错误码（`CLIENT_DISABLED` / `SESSION_REVOKED` / `CLIENT_VERSION_UNSUPPORTED` / `DOMAIN_MISMATCH` / `ENTRY_FORBIDDEN`）的行为映射只在 `@mud/core` 的 `createPlatformErrorHandler` 中维护。
 - 登录 / 登出走 `/auth/login`、`/auth/logout`，跨端授权票据走 `/auth/entry/ticket` 与 `/auth/entry/exchange`。
 
@@ -181,7 +186,7 @@ frontend/
 ├── admin/            # @mud/admin-web 管理端
 ├── home/             # @mud/biz-web 业务工作台
 ├── app/              # @mud/mobile-app 移动端（H5 + Capacitor）
-├── packages/         # 十个共享包
+├── packages/         # 十二个共享包
 ├── internal/         # @vben/tsconfig、@vben/vite-config、ESLint / Stylelint 配置
 ├── scripts/          # 边界 / 重复 / 密钥 / API 漂移 / 产物 / 体积门禁与工具
 ├── eslint.config.mjs
@@ -194,17 +199,15 @@ frontend/
 
 ## 相关文档
 
-| 文档                                                                                       | 说明                                       |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| [../README.md](../README.md)                                                               | 项目总览                                   |
-| [../AGENTS.md](../AGENTS.md)                                                               | 仓库地图与前后端通用约定                   |
-| [admin/README.md](admin/README.md)                                                         | 管理端说明与上游致谢                       |
-| [home/README.md](home/README.md)                                                           | 业务工作台说明                             |
-| [app/README.md](app/README.md)                                                             | 移动端说明                                 |
-| [../docs/frontend-split-implementation-plan.md](../docs/frontend-split-implementation-plan.md) | 三端拆分方案                               |
-| [../docs/frontend-admin-biz-ui-unification-plan.md](../docs/frontend-admin-biz-ui-unification-plan.md) | 管理端与业务端 UI 统一                     |
-| [../docs/frontend-mobile-app-remediation-plan.md](../docs/frontend-mobile-app-remediation-plan.md) | 移动端整改方案                             |
-| [../docs/menu-permission-tri-client-plan.md](../docs/menu-permission-tri-client-plan.md)   | 菜单与角色权限三端适配                     |
+| 文档                                                                                        | 说明                                       |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| [../README.md](../README.md)                                                                | 项目总览                                   |
+| [../AGENTS.md](../AGENTS.md)                                                                | 硬约束、命令与阅读路由                     |
+| [../backend/AGENTS.md](../backend/AGENTS.md)                                                | 后端约束（联调时确认接口语义与权限模型）   |
+| [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md)                   | §FR-15 三端前端底座：请求、会话、错误码     |
+| [admin/README.md](admin/README.md)                                                          | 管理端说明与上游致谢                       |
+| [home/README.md](home/README.md)                                                            | 业务工作台说明                             |
+| [app/README.md](app/README.md)                                                              | 移动端说明                                 |
 
 ---
 
