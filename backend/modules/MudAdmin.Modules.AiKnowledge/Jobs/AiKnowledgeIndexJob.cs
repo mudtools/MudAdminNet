@@ -13,6 +13,9 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Jobs;
 
+/// <summary>
+/// 知识库文档向量索引任务
+/// </summary>
 [JobExecutor("aiKnowledgeIndex", Group = "mudadmin", Description = "知识库文档向量索引")]
 public sealed partial class AiKnowledgeIndexJob(
     ILogger<AiKnowledgeIndexJob> logger,
@@ -21,6 +24,12 @@ public sealed partial class AiKnowledgeIndexJob(
     IServiceScopeFactory scopeFactory,
     IOptions<AiRagOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
+    /// <summary>
+    /// 执行任务
+    /// </summary>
+    /// <param name="context">任务上下文</param>
+    /// <param name="ct">取消令牌</param>
+    /// <returns>任务执行结果</returns>
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
         CancellationToken ct)
     {

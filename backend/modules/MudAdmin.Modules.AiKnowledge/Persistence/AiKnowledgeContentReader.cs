@@ -8,6 +8,9 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
+/// <summary>
+/// 知识库内容读取器
+/// </summary>
 public sealed class AiKnowledgeContentReader(
     IFreeSql fsql,
     IAiKnowledgeRepository repository,

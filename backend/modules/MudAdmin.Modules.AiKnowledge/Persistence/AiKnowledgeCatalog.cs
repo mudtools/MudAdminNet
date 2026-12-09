@@ -2,10 +2,14 @@ using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
+
 using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
+/// <summary>
+/// 知识库目录
+/// </summary>
 public sealed class AiKnowledgeCatalog(IFreeSql fsql, IAiModelCatalog modelCatalog) : IAiKnowledgeCatalog
 {
     public async Task<IReadOnlyList<long>> FindUnavailableAsync(IReadOnlyCollection<long> knowledgeIds,

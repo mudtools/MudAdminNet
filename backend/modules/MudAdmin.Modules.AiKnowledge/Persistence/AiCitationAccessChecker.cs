@@ -3,10 +3,14 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application;
 using MudAdmin.Modules.AiKnowledge.Domain;
+
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
+/// <summary>
+/// 知识库引用访问检查器
+/// </summary>
 public sealed class AiCitationAccessChecker(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
     IAiAgentVersionDirectory versionDirectory, IAiKnowledgeAccessGuard accessGuard) : IAiCitationAccessChecker
 {
