@@ -9,7 +9,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;

@@ -3,7 +3,7 @@ using System.Text;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
 /// 关键词召回的分词与打分（混合检索的关键词通道）。

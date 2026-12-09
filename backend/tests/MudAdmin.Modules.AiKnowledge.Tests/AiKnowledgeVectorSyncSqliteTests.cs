@@ -14,7 +14,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;

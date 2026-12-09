@@ -2,7 +2,7 @@ using FluentValidation;
 
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 public sealed class AddAiKnowledgeCommandValidator : AbstractValidator<AddAiKnowledgeCommand>
 {

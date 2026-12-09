@@ -2,7 +2,8 @@ using Mediator;
 
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>
 /// 批量重新索引：逐条复用 <see cref="ReprocessAiKnowledgeDocumentCommand"/>。

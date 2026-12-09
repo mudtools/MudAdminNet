@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 
 /// <summary>AI 知识库资源授权描述符：list/detail/文档子资源均按同一可见性判定。</summary>
 public static class AiKnowledgeResourceAccess

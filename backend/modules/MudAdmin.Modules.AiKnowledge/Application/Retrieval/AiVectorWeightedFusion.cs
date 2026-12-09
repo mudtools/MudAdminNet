@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
 /// 加权融合（PRD-20 §4.4.1）：<c>sim = (1-vw)·tsim + vw·vsim</c>。

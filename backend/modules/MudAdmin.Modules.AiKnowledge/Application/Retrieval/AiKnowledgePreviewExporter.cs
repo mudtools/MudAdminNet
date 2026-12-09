@@ -1,6 +1,6 @@
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
 /// 召回测试结果导出行装配（PRD F5.4）：把预览结果映射为「问题、命中块、分数、引用证据」列。

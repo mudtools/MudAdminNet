@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 public static class AiVectorRrf
 {

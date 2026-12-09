@@ -2,7 +2,7 @@ using System.Text;
 
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
 /// 重排送排文本的术语加权：<c>content + title×2 + importantKeyword×5 + question×6</c>。

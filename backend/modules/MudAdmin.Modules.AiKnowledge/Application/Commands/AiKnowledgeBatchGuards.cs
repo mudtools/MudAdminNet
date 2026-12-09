@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>批量文档操作入参护栏：去重、排序、单次上限。</summary>
 internal static class AiKnowledgeBatchGuards

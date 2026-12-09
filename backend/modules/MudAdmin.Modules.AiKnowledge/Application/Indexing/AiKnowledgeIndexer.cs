@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Mediator;
 
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
@@ -14,12 +15,12 @@ using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
 public sealed partial class AiKnowledgeIndexer(
     IAiKnowledgeRepository repository,

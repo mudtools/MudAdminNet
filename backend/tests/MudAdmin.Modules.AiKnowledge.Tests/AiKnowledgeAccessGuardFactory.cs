@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Security;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Persistence.FreeSql.Persistence.ResourceAuthorization;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests;

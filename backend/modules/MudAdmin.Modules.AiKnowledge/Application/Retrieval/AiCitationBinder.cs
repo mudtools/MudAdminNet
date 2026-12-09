@@ -5,11 +5,12 @@ using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
 /// 引用规范与 provenance 绑定（PRD F5.1，D5）。

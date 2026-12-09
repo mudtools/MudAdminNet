@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 
 /// <summary>文档中心导入前的目标知识库校验：存在性/可见性、启停、<c>edit</c> 授权。</summary>
 public sealed class AiKnowledgeDocumentImportAuthorizer(

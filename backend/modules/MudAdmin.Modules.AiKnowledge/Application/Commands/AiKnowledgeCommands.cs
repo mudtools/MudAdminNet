@@ -18,7 +18,8 @@ using MudAdmin.SharedKernel.Options;
 
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 public sealed record AddAiKnowledgeCommand(AiKnowledgeBo Body) : ICommand<long>, ITransactionalCommand;
 public sealed record UpdateAiKnowledgeCommand(AiKnowledgeUpdateBo Body) : ICommand<long>, ITransactionalCommand;

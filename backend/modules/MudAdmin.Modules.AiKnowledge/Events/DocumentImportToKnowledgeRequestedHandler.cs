@@ -1,7 +1,7 @@
 using Mediator;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 namespace MudAdmin.Modules.AiKnowledge.Events;
 

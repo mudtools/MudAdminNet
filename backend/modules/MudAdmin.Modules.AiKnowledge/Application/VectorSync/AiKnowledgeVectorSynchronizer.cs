@@ -6,11 +6,12 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
-using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
+
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
+namespace MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 
 public sealed partial class AiKnowledgeVectorSynchronizer(
     IMediator mediator,

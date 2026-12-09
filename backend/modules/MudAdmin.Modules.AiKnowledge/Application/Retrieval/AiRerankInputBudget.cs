@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
 /// 重排放排前的输入体积收敛：逐条截断超长分段，并在总预算用尽时停止追加。

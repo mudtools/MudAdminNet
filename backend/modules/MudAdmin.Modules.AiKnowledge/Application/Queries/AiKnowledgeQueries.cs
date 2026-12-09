@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Queries;
 
 public sealed record GetAiKnowledgePageQuery(PageQuery Page, string? Name, string? Status, string? Keyword,
     IReadOnlyList<long>? Ids = null) : IQuery<PageResult<AiKnowledgeVo>>;

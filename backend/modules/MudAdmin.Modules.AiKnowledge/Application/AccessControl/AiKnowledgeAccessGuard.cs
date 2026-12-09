@@ -1,8 +1,8 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 
 /// <summary>知识库可见性校验端口：列表、详情、文档子资源、原文读取与引用过滤共用。</summary>
 public interface IAiKnowledgeAccessGuard

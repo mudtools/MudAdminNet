@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.AiKnowledge.Application;
+namespace MudAdmin.Modules.AiKnowledge.Application.Queries;
 
 /// <summary>
 /// 知识库只读查询的入参护栏（目录、分段共用）。

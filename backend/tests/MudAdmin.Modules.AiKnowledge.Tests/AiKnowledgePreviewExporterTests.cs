@@ -1,4 +1,4 @@
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests;

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.SharedKernel.Options;
