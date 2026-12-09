@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { downloadFileFromBlob } from '@/utils/download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import VerifyPanel from '../components/verify-panel.vue';
@@ -10,9 +11,14 @@ const state = vi.hoisted(() => ({
 
 const api = vi.hoisted(() => ({
   aiKnowledgePreview: vi.fn(),
+  aiKnowledgePreviewExport: vi.fn(),
   aiKnowledgeRerankModels: vi.fn(),
 }));
 vi.mock('@/api/ai/knowledge', () => api);
+
+vi.mock('@/utils/download', () => ({
+  downloadFileFromBlob: vi.fn(),
+}));
 
 vi.mock('@/views/ai/assistant/platform', () => ({
   useAdminAiPlatform: () => ({}),
@@ -53,7 +59,24 @@ vi.mock('antdv-next', async () => {
         });
     },
   };
-  const Input = Object.assign(passthrough('Input', ['value']), { TextArea });
+  const Input = Object.assign(
+    {
+      name: 'Input',
+      props: ['disabled', 'placeholder', 'value'],
+      emits: ['update:value'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h('input', {
+            class: 'input',
+            disabled: props.disabled,
+            onInput: (event: any) => emit('update:value', event.target.value),
+            placeholder: props.placeholder,
+            value: props.value ?? '',
+          });
+      },
+    },
+    { TextArea },
+  );
   const Select = {
     name: 'Select',
     props: [
@@ -166,6 +189,7 @@ beforeEach(() => {
     items: [],
     trace: null,
   });
+  api.aiKnowledgePreviewExport.mockResolvedValue(new Blob(['x']));
   api.aiKnowledgeRerankModels.mockResolvedValue([
     { modelKey: 'rerank-bge', displayName: 'BGE 重排', enabled: true },
     { modelKey: 'rerank-off', displayName: '停用重排', enabled: false },
@@ -340,5 +364,113 @@ describe('召回与自验面板', () => {
     const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
     expect(drawer.props('documentId')).toBeNull();
     expect(drawer.props('open')).toBe(false);
+  });
+
+  it('未声明元数据 schema 时构造器不可用并给出提示', async () => {
+    const wrapper = mountPanel({ metadataSchemaJson: null });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('该库未声明元数据字段');
+    const addButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '添加条件');
+    expect(addButton?.attributes('disabled')).toBeDefined();
+  });
+
+  it('按库级 schema 构造过滤条件并随召回提交', async () => {
+    const wrapper = mountPanel({
+      metadataSchemaJson: JSON.stringify([
+        { key: '密级', enum: ['公开', '内部'] },
+        { key: '部门' },
+      ]),
+    });
+    await flushPromises();
+
+    const addButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '添加条件');
+    await addButton?.trigger('click');
+
+    const selects = wrapper.findAll('select');
+    await selects.at(0)?.setValue('密级');
+    await selects.at(1)?.setValue('in');
+    await wrapper.find('.input').setValue('公开,内部');
+
+    await wrapper.find('textarea').setValue('如何报销');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    await runButton?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgePreview).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadataFilter: {
+          logic: 'and',
+          conditions: [{ key: '密级', op: 'in', value: '公开,内部' }],
+        },
+      }),
+    );
+  });
+
+  it('条件缺少字段或违反枚举白名单时本地拦截且不请求接口', async () => {
+    const wrapper = mountPanel({
+      metadataSchemaJson: JSON.stringify([{ key: '密级', enum: ['公开'] }]),
+    });
+    await flushPromises();
+
+    const addButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '添加条件');
+    await addButton?.trigger('click');
+    await wrapper.find('.input').setValue('绝密');
+    await wrapper.find('textarea').setValue('问题');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    await runButton?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgePreview).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('请选择元数据字段');
+  });
+
+  it('有召回结果时展示导出入口，点击按当前参数导出并下载', async () => {
+    api.aiKnowledgePreview.mockResolvedValue({
+      elapsedMilliseconds: 5,
+      items: [
+        {
+          chunkId: 1,
+          documentId: 100,
+          fileName: 'a.txt',
+          score: 0.9,
+          snippet: '片段',
+        },
+      ],
+      trace: null,
+    });
+    const wrapper = mountPanel();
+    await flushPromises();
+    await wrapper.find('textarea').setValue('如何报销');
+    const runButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回');
+    await runButton?.trigger('click');
+    await flushPromises();
+
+    const exportButton = wrapper
+      .findAll('button')
+      .find((node) => node.text() === '导出结果');
+    expect(exportButton).toBeTruthy();
+    await exportButton?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgePreviewExport).toHaveBeenCalledWith(
+      '5',
+      expect.objectContaining({ query: '如何报销', topK: 5 }),
+    );
+    expect(vi.mocked(downloadFileFromBlob)).toHaveBeenCalledWith(
+      expect.objectContaining({ fileName: '召回测试-5.xlsx' }),
+    );
   });
 });

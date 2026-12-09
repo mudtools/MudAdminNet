@@ -192,6 +192,8 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiKnowledgeChunkEnhancer>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiMetadataExtractor>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IEmbeddingClient>());
+        // Vision 档在索引期转录不可读页；执行端缺装配会整篇降级，必须可解析。
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IPdfPageVisionTranscriber>());
     }
 
     [Fact]

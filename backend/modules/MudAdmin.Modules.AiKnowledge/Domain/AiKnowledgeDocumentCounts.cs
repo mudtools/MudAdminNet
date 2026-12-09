@@ -10,7 +10,8 @@ namespace MudAdmin.Modules.AiKnowledge.Domain;
 /// <list type="bullet">
 /// <item><c>Ready</c>：<c>status == Ready</c>（本地分段就绪，不代表向量已同步）。</item>
 /// <item><c>Failed</c>：<c>status == Failed</c> 或 <c>vectorSyncStatus == Failed</c>。</item>
-/// <item><c>Syncing</c>：<c>status ∈ {Pending, Processing}</c> 或 <c>vectorSyncStatus ∈ {Pending, Syncing}</c>。</item>
+/// <item><c>Syncing</c>：<c>status ∈ {Pending, Processing}</c> 或 <c>vectorSyncStatus ∈ {Pending, Syncing}</c>；
+/// 已取消（<c>Cancelled</c>）不计入，否则取消瞬间会因向量位回落到 Pending 被误报为「同步中」。</item>
 /// </list>
 /// <c>Ready + Syncing</c>（本地就绪、向量仍在同步）同时计入两项，这是既有页面的既有表现。
 /// </remarks>
@@ -67,6 +68,7 @@ public readonly record struct AiKnowledgeDocumentCounts(int Total, int Ready, in
            || vectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed;
 
     internal static bool IsSyncing(string status, string? vectorSyncStatus)
-        => status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
-           || vectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending or AiKnowledgeVectorSyncStatus.Syncing;
+        => status != AiKnowledgeDocumentStatus.Cancelled
+           && (status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
+               || vectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending or AiKnowledgeVectorSyncStatus.Syncing);
 }

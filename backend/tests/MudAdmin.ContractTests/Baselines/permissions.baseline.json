@@ -90,6 +90,9 @@
     "AiKnowledgeController.BatchReprocess": [
       "ai:knowledge:document:reprocess"
     ],
+    "AiKnowledgeController.CancelIndex": [
+      "ai:knowledge:document:reprocess"
+    ],
     "AiKnowledgeController.Chunks": [
       "ai:knowledge:read"
     ],
@@ -110,6 +113,9 @@
     ],
     "AiKnowledgeController.ExportDocuments": [
       "ai:knowledge:document:list"
+    ],
+    "AiKnowledgeController.ExportPreview": [
+      "ai:knowledge:query"
     ],
     "AiKnowledgeController.Get": [
       "ai:knowledge:query"
@@ -136,6 +142,9 @@
       "ai:knowledge:list",
       "ai:knowledge:query"
     ],
+    "AiKnowledgeController.ResetVectorDeleteDeadLetter": [
+      "ai:knowledge:document:reprocess"
+    ],
     "AiKnowledgeController.SaveGrants": [
       "ai:knowledge:permission:set"
     ],
@@ -147,6 +156,9 @@
     ],
     "AiKnowledgeController.Upload": [
       "ai:knowledge:document:upload"
+    ],
+    "AiKnowledgeController.VisionModels": [
+      "ai:knowledge:list"
     ],
     "AiKnowledgeController.Workspace": [
       "ai:knowledge:document:list"

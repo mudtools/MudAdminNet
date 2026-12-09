@@ -80,9 +80,17 @@ function handleManageGrants() {
 }
 
 function summarySignature(value: AiKnowledgeWorkspace | null) {
-  return value
-    ? `${value.documentCount}/${value.readyDocumentCount}/${value.failedDocumentCount}/${value.syncingDocumentCount}`
-    : '';
+  if (!value) {
+    return '';
+  }
+  // 进度阶段/百分比不进计数，必须单列进签名：否则索引推进期间计数不变，面板不会刷新。
+  const indexing = (value.indexingDocuments ?? [])
+    .map(
+      (document) =>
+        `${document.id}:${document.indexStage}:${document.indexProgress}:${document.cancelRequested ? 1 : 0}`,
+    )
+    .join(',');
+  return `${value.documentCount}/${value.readyDocumentCount}/${value.failedDocumentCount}/${value.syncingDocumentCount}|${indexing}`;
 }
 
 /**
@@ -372,6 +380,7 @@ onBeforeUnmount(() => {
                   :knowledge-name="knowledge.name"
                   :ready-count="knowledge.readyDocumentCount"
                   :rerank-model-key="knowledge.rerankModelKey ?? null"
+                  :metadata-schema-json="knowledge.metadataSchemaJson ?? null"
                 />
               </TabPane>
               <TabPane

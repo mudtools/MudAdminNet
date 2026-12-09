@@ -13,12 +13,14 @@ import type {
   AiKnowledgeDocumentStatus,
   AiKnowledgeEmbeddingModelOption,
   AiKnowledgeLimits,
+  AiKnowledgeOcrMode,
   AiKnowledgePayload,
   AiKnowledgePreviewPayload,
   AiKnowledgePreviewResult,
   AiKnowledgeRerankModelOption,
   AiKnowledgeUpdatePayload,
   AiKnowledgeVectorSyncStatus,
+  AiKnowledgeVisionModelOption,
   AiKnowledgeWorkspace,
 } from './model';
 
@@ -45,6 +47,13 @@ export function aiKnowledgeEmbeddingModels() {
 export function aiKnowledgeRerankModels() {
   return runtime.http.get<AiKnowledgeRerankModelOption[]>(
     `${Api.root}/rerank-models`,
+  );
+}
+
+/** Vision 档可选的视觉模型（聊天类型且声明支持视觉输入） */
+export function aiKnowledgeVisionModels() {
+  return runtime.http.get<AiKnowledgeVisionModelOption[]>(
+    `${Api.root}/vision-models`,
   );
 }
 
@@ -113,15 +122,15 @@ export function aiKnowledgeWorkspace(id: ID) {
   );
 }
 
-/** 批量重新索引：部分成功语义，返回逐条失败原因；enhancedOcr 走增强识别预算 */
+/** 批量重新索引：部分成功语义，返回逐条失败原因；ocrMode 留空取库级默认档位 */
 export function aiKnowledgeBatchReprocess(
   id: ID,
   documentIds: ID[],
-  enhancedOcr = false,
+  ocrMode?: AiKnowledgeOcrMode,
 ) {
   return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
     `${Api.root}/${id}/documents/batch-reprocess`,
-    { documentIds, enhancedOcr },
+    { documentIds, ocrMode },
   );
 }
 
@@ -133,7 +142,11 @@ export function aiKnowledgeBatchRemove(id: ID, documentIds: ID[]) {
   );
 }
 
-export function aiKnowledgeUpload(id: ID, file: Blob) {
+export function aiKnowledgeUpload(
+  id: ID,
+  file: Blob,
+  ocrMode?: AiKnowledgeOcrMode,
+) {
   const formData = new FormData();
   formData.append('file', file);
   return runtime.http.postWithMsg<AiKnowledgeDocument>(
@@ -141,6 +154,7 @@ export function aiKnowledgeUpload(id: ID, file: Blob) {
     formData,
     {
       headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
+      params: ocrMode ? { ocrMode } : undefined,
       timeout: 5 * 60 * 1000,
     },
   );
@@ -149,11 +163,18 @@ export function aiKnowledgeUpload(id: ID, file: Blob) {
 export function aiKnowledgeReprocess(
   id: ID,
   documentId: ID,
-  enhancedOcr = false,
+  ocrMode?: AiKnowledgeOcrMode,
 ) {
   return runtime.http.postWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}/reprocess`,
-    { enhancedOcr },
+    { ocrMode },
+  );
+}
+
+/** 取消索引：处理中只打取消标志（派生为「取消中」），待处理直接转已取消；可再重新索引 */
+export function aiKnowledgeCancelIndex(id: ID, documentId: ID) {
+  return runtime.http.postWithMsg<boolean>(
+    `${Api.root}/${id}/documents/${documentId}/cancel`,
   );
 }
 
@@ -209,6 +230,18 @@ export function aiKnowledgePreview(payload: AiKnowledgePreviewPayload) {
     payload,
     { timeout: 60 * 1000 },
   );
+}
+
+/** 导出单库召回测试结果（PRD-20 F5.4）：入参口径与 preview 一致，返回 xlsx 流 */
+export function aiKnowledgePreviewExport(
+  id: ID,
+  payload: AiKnowledgePreviewPayload,
+) {
+  return runtime.http.post<Blob>(`${Api.root}/${id}/preview/export`, payload, {
+    isTransformResponse: false,
+    responseType: 'blob',
+    timeout: 60 * 1000,
+  });
 }
 
 export function aiKnowledgeLimits() {

@@ -62,5 +62,5 @@ public sealed class AiModelCatalog(IFreeSql fsql) : IAiModelCatalog
     private static AiModelCatalogItem ToItem(SysAiModel model) => new(
         model.Id, model.ModelKey, model.DisplayName, model.ModelType, model.IsDefaultModel,
         string.Equals(model.Status, "0", StringComparison.Ordinal), model.TimeoutSeconds, model.Dimension,
-        model.Temperature, model.TopP, model.MaxOutputTokens);
+        model.Temperature, model.TopP, model.MaxOutputTokens, model.SupportsImageInput);
 }

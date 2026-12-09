@@ -76,7 +76,18 @@ public sealed class ChunkCoordinateContractTests
         var chunks = chunker.ChunkForIndex([], text);
 
         AssertInvariants(text, chunks);
-        Assert.All(chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentText)));
+        // 短文档整篇成块时不再物化父行；其余情况父行隐藏并与子块共享 ParentKey。
+        if (chunks.Count == 1)
+        {
+            Assert.True(chunks[0].IsVisible);
+            Assert.Null(chunks[0].ParentKey);
+        }
+        else
+        {
+            Assert.Contains(chunks, chunk => !chunk.IsVisible);
+            Assert.All(chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentKey)));
+            Assert.All(chunks.Where(chunk => !chunk.IsVisible), chunk => Assert.Equal(string.Empty, chunk.PrefixText));
+        }
     }
 
     [Fact]
@@ -95,6 +106,45 @@ public sealed class ChunkCoordinateContractTests
         AssertInvariants(text, chunks);
         Assert.Contains(chunks, chunk => chunk.Heading == "第一章" && chunk.Page == 1);
         Assert.Contains(chunks, chunk => chunk.Heading == "第二章" && chunk.Page == 2);
+    }
+
+    [Fact]
+    public void 块起点与片段起点重合时应回填页内坐标()
+    {
+        var sections = new List<DocumentSection>
+        {
+            new("第一段起始。" + new string('甲', 120), Page: 3, Top: 111.5, Left: 61.25),
+            new("第二段起始。" + new string('乙', 120), Page: 4, Top: 222.5, Left: 88.75)
+        };
+        var text = string.Join("\n", sections.Select(section => section.Text));
+        var chunker = CreateChunker(AiRagOptions.ChunkingStrategyRecursive, parentChild: false);
+
+        var chunks = chunker.ChunkForIndex(sections, text);
+
+        // 首个片段起点（全文 0）必被某块命中，坐标原样落块
+        var first = chunks.First(chunk => chunk.StartPosition == 0);
+        Assert.Equal(111.5, first.Top);
+        Assert.Equal(61.25, first.Left);
+        // 任何带坐标的块必须恰好从某个结构化片段起点出发
+        var starts = new HashSet<int> { 0, sections[0].Text.Length + 1 };
+        Assert.All(chunks.Where(chunk => chunk.Top is not null || chunk.Left is not null),
+            chunk => Assert.Contains(chunk.StartPosition, starts));
+    }
+
+    [Fact]
+    public void 无结构化片段时块页内坐标应为空()
+    {
+        var text = string.Concat(Enumerable.Repeat("无片段正文。", 20));
+        var chunker = CreateChunker(AiRagOptions.ChunkingStrategyRecursive, parentChild: false);
+
+        var chunks = chunker.ChunkForIndex([], text);
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Null(chunk.Top);
+            Assert.Null(chunk.Left);
+        });
     }
 
     [Fact]

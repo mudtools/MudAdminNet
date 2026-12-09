@@ -345,6 +345,31 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 分段页内坐标应随分段持久化往返()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var vector = MemoryMarshal.AsBytes(new float[] { 1, 0 }.AsSpan()).ToArray();
+        var chunk = AiKnowledgeChunk.Create(document.Id, row.Id, 1, "坐标片段", 2, vector,
+            page: 2, top: 133.5, left: 60.25);
+        chunk.Id = row.Id + 9000;
+        await _fsql.Insert(chunk).ExecuteAffrowsAsync();
+
+        var loaded = await _fsql.Select<AiKnowledgeChunk>().Where(a => a.Id == chunk.Id).FirstAsync();
+        Assert.Equal(2, loaded.Page);
+        Assert.Equal(133.5, loaded.Top);
+        Assert.Equal(60.25, loaded.Left);
+
+        // 无页内坐标的历史分段读写不受影响
+        var plain = AiKnowledgeChunk.Create(document.Id, row.Id, 2, "无坐标片段", 2, vector);
+        plain.Id = row.Id + 9001;
+        await _fsql.Insert(plain).ExecuteAffrowsAsync();
+        var loadedPlain = await _fsql.Select<AiKnowledgeChunk>().Where(a => a.Id == plain.Id).FirstAsync();
+        Assert.Null(loadedPlain.Top);
+        Assert.Null(loadedPlain.Left);
+    }
+
+    [Fact]
     public async Task 完成索引应原子替换分段并拒绝失效租约()
     {
         var row = await AddKnowledgeAsync();
@@ -387,7 +412,7 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         Assert.Null(await repository.GetAsync(hidden.Id));
         Assert.False(await repository.UpdateAsync(hidden, false, _now));
         Assert.False(await repository.DeleteAsync(hidden));
-        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, false, _now));
+        Assert.False(await repository.ReprocessAsync(hidden.Id, document.Id, AiKnowledgeOcrMode.Default, _now));
         Assert.False(await repository.DeleteDocumentAsync(hidden.Id, document.Id));
         Assert.NotNull(await _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == hidden.Id).FirstAsync());
     }
@@ -631,6 +656,63 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 修改检索融合口径应持久化但不重建索引()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument { Status = AiKnowledgeDocumentStatus.Ready, IndexGeneration = 3 })
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            VectorSimilarityWeight = 0.6,
+            VectorOnly = false,
+            RankFeatureEnabled = true
+        }), default);
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal(0.6, saved!.VectorSimilarityWeight);
+        Assert.False(saved.VectorOnly);
+        Assert.True(saved.RankFeatureEnabled);
+        var savedDocument = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, savedDocument!.Status);
+        Assert.Equal(3, savedDocument.IndexGeneration);
+    }
+
+    [Fact]
+    public async Task 分块预设与父子开关等库级覆盖应持久化()
+    {
+        var row = await AddKnowledgeAsync();
+
+        await CreateUpdateHandler().Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = row.Id,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding",
+            ChunkingPreset = "qa",
+            ChunkOverlapPercent = 10,
+            AutoQuestions = true,
+            ParentChild = true,
+            DefaultOcrMode = "Basic",
+            VisualModelKey = "vl"
+        }), default);
+
+        var saved = await _repository.GetAsync(row.Id);
+        Assert.Equal("qa", saved!.ChunkingPreset);
+        Assert.Equal(10, saved.ChunkOverlapPercent);
+        Assert.True(saved.AutoQuestions);
+        Assert.True(saved.ParentChild);
+        Assert.Equal("Basic", saved.DefaultOcrMode);
+        Assert.Equal("vl", saved.VisualModelKey);
+    }
+
+    [Fact]
     public async Task 分块数值未变化时不应重建索引()
     {
         var row = await AddKnowledgeAsync();
@@ -798,6 +880,88 @@ public sealed class AiKnowledgeRepositorySqliteTests : IDisposable
         await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ConcurrencyConflictException>(() =>
             handler.Handle(new SaveAiKnowledgeGrantsCommand(knowledge.Id,
                 new SaveResourceGrantsBo { Version = 1 }), default).AsTask());
+    }
+
+    [Fact]
+    public async Task 索引进度上报只改阶段与百分比且过期租约无效()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var document = await AddDocumentAsync(knowledge.Id);
+        var lease = await _repository.ClaimAsync(document.Id, _now, 5, 3);
+        Assert.NotNull(lease);
+        var claimed = await _repository.GetDocumentAsync(document.Id);
+        var version = claimed!.Version;
+
+        await _repository.ReportIndexProgressAsync(document.Id, lease!.Generation, lease.LeaseUntil,
+            AiKnowledgeIndexProgress.StageEmbedding, 42);
+
+        var reported = await _repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeIndexProgress.StageEmbedding, reported!.IndexStage);
+        Assert.Equal(42, reported.IndexProgress);
+        // 进度只是心跳：不能推进资源版本，否则会与完成命令的版本 CAS 互相踩踏。
+        Assert.Equal(version, reported.Version);
+
+        // 租约已变化的旧任务写入必须无效（fencing）。
+        await _repository.ReportIndexProgressAsync(document.Id, lease.Generation,
+            lease.LeaseUntil.AddMinutes(1), AiKnowledgeIndexProgress.StageEmbedding, 90);
+        Assert.Equal(42, (await _repository.GetDocumentAsync(document.Id))!.IndexProgress);
+    }
+
+    [Fact]
+    public async Task 处理中取消只打标志且索引器收口后释放租约并退出扫描()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var document = await AddDocumentAsync(knowledge.Id);
+        var currentUser = new SelfUser(1);
+        var guard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, guard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+        var lease = await repository.ClaimAsync(document.Id, _now, 5, 3);
+        Assert.NotNull(lease);
+
+        Assert.True(await repository.RequestCancelAsync(knowledge.Id, document.Id, _now));
+        var flagOnly = await repository.GetDocumentAsync(document.Id);
+        // 处理中不能立即改写终态：进行中的完成命令会把状态覆盖回来，只能先打标。
+        Assert.Equal(AiKnowledgeDocumentStatus.Processing, flagOnly!.Status);
+        Assert.True(flagOnly.CancelRequested);
+        // 重复请求幂等。
+        Assert.True(await repository.RequestCancelAsync(knowledge.Id, document.Id, _now));
+
+        Assert.True(await repository.IsCancelRequestedAsync(document.Id, lease!.Generation));
+        Assert.True(await repository.CancelIndexAsync(lease, _now));
+
+        var cancelled = await repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Cancelled, cancelled!.Status);
+        Assert.Null(cancelled.LeaseUntil);
+        Assert.False(cancelled.CancelRequested);
+        Assert.Equal(AiKnowledgeIndexProgress.StageIdle, cancelled.IndexStage);
+        // 已取消是终态：不进入自动扫描，需显式重新索引才会回到 Pending。
+        Assert.DoesNotContain(document.Id, await repository.GetPendingDocumentIdsAsync(100, _now));
+
+        // 过期租约不能再收口（已释放后 CAS 失效）。
+        Assert.False(await repository.CancelIndexAsync(lease, _now));
+    }
+
+    [Fact]
+    public async Task 待处理取消直接转终态且重新索引回到待处理()
+    {
+        var knowledge = await AddKnowledgeAsync(ownerId: 1);
+        var document = await AddDocumentAsync(knowledge.Id);
+        var currentUser = new SelfUser(1);
+        var guard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, new FixedTimeProvider(_now), currentUser, guard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+
+        Assert.True(await repository.RequestCancelAsync(knowledge.Id, document.Id, _now));
+        var cancelled = await repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Cancelled, cancelled!.Status);
+
+        Assert.True(await repository.ReprocessAsync(knowledge.Id, document.Id, AiKnowledgeOcrMode.Default, _now));
+        var requeued = await repository.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Pending, requeued!.Status);
+        Assert.False(requeued.CancelRequested);
     }
 
     private sealed class FixedTimeProvider(DateTime now) : TimeProvider

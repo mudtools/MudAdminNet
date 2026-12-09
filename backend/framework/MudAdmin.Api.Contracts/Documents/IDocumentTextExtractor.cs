@@ -7,12 +7,24 @@ namespace MudAdmin.Api.Contracts.Documents;
 /// <see cref="Heading"/>/<see cref="HeadingLevel"/>/<see cref="Page"/> 为结构元数据。
 /// 缺省（无标题/无分页）时为 null。结构化分块（Hierarchical）据此按标题树成块。
 /// </para>
+/// <para>
+/// <see cref="Html"/> 为可选的结构化 HTML 形态（当前仅 PDF 表格还原产出，
+/// 如 <c>&lt;table&gt;&lt;caption&gt;…&lt;/caption&gt;&lt;tr&gt;&lt;td colspan rowspan&gt;…</c>）；
+/// 不参与坐标契约（仅 <see cref="Text"/> 参与）。
+/// </para>
+/// <para>
+/// <see cref="Top"/>/<see cref="Left"/> 为片段起始字符的页内坐标（pt，左上角原点、y 向下）；
+/// 版面重排/OCR 无法给出位置时为 null，为原文页内高亮铺路（docs/PRD/PRD-20 §4.3.5）。
+/// </para>
 /// </summary>
 public sealed record DocumentSection(
     string Text,
     string? Heading = null,
     int? HeadingLevel = null,
-    int? Page = null);
+    int? Page = null,
+    string? Html = null,
+    double? Top = null,
+    double? Left = null);
 
 /// <summary>
 /// 文本抽取结果（docs/需求说明-05-AI.md、docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.4）：
@@ -124,8 +136,15 @@ public enum DocumentOcrFailureKind
     Corrupted = 5,
 }
 
+/// <summary>
+/// OCR 文本行/字符框（归一化到图片宽高，左上角原点、y 向下）。
+/// <para>由 matchCharsToBoxes 把识别行框按字符切分得到，供抽取器把识别文本对齐回页面坐标。</para>
+/// </summary>
+public sealed record OcrTextBox(string Text, double Left, double Top, double Right, double Bottom);
+
 /// <summary>单张图片的识别结果；<see cref="Text"/> 非空即成功，否则由 <see cref="FailureKind"/> 说明原因。</summary>
-public sealed record OcrRecognitionResult(string? Text, DocumentOcrFailureKind FailureKind = DocumentOcrFailureKind.None);
+public sealed record OcrRecognitionResult(string? Text, DocumentOcrFailureKind FailureKind = DocumentOcrFailureKind.None,
+    IReadOnlyList<OcrTextBox>? Boxes = null);
 
 /// <summary>
 /// 本地 OCR 引擎端口（实现见 <c>MudAdmin.Documents.Extraction.PaddleOcrEngine</c>）：

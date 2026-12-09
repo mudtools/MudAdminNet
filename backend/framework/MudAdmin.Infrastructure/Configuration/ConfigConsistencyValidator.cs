@@ -296,6 +296,22 @@ public static class ConfigConsistencyValidator
                 "Ai:Rag:ChunkOverlapChars 不能超过 ChunkTargetChars 的一半（前缀回填语义下重叠过大会放大块体积）"));
         }
 
+        // BUG-04：软上限必须小于硬上限，否则告警永远不会触发，等于静默关闭能力。
+        var maxDocumentChars = rag.GetValue("MaxDocumentChars", ragDefaults.MaxDocumentChars);
+        var oneChunkSoftLimit = rag.GetValue("OneChunkSoftLimit", ragDefaults.OneChunkSoftLimit);
+        var pageChunkSoftLimit = rag.GetValue("PageChunkSoftLimit", ragDefaults.PageChunkSoftLimit);
+        if (oneChunkSoftLimit is < 0 || oneChunkSoftLimit >= maxDocumentChars)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                $"Ai:Rag:OneChunkSoftLimit（{oneChunkSoftLimit}）应小于 MaxDocumentChars（{maxDocumentChars}），" +
+                "否则超大块软告警不会生效"));
+        }
+        if (pageChunkSoftLimit < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Rag:PageChunkSoftLimit 不能为负数（0 表示不告警）"));
+        }
+
         var chunkingStrategy = rag.GetValue("ChunkingStrategy", ragDefaults.ChunkingStrategy);
         if (!new[] { AiRagOptions.ChunkingStrategyRecursive, AiRagOptions.ChunkingStrategyTokenAware,
                     AiRagOptions.ChunkingStrategyHierarchical, AiRagOptions.ChunkingStrategySemantic }
@@ -381,6 +397,25 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:HybridSearchMode 仅支持 Auto、Like、SqliteFts、PostgresTrigram"));
         }
+        var fusionMode = rag.GetValue("FusionMode", ragDefaults.FusionMode);
+        if (!new[] { AiRagOptions.FusionModeWeightedSum, AiRagOptions.FusionModeRrf }
+            .Contains(fusionMode, StringComparer.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:FusionMode 仅支持 WeightedSum、Rrf"));
+        }
+        if (rag.GetValue("VectorSimilarityWeight", ragDefaults.VectorSimilarityWeight) is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:VectorSimilarityWeight 必须在 0~1 之间"));
+        }
+        // F2.4：文件名加权过大会让块向量偏离正文语义，上限 0.5。
+        var fileNameEmbdWeight = rag.GetValue("FileNameEmbdWeight", ragDefaults.FileNameEmbdWeight);
+        if (!double.IsFinite(fileNameEmbdWeight) || fileNameEmbdWeight is < 0 or > 0.5)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:FileNameEmbdWeight 必须在 0~0.5 之间（0 表示不加权）"));
+        }
         // 10.2) AI 知识库新增护栏（收窄口径）：越界值等于静默关闭能力
         if (rag.GetValue("QueryCondenseMaxHistoryTurns", ragDefaults.QueryCondenseMaxHistoryTurns) is < 1 or > 10)
         {
@@ -441,6 +476,15 @@ public static class ConfigConsistencyValidator
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:EmptyRetryTopKFactor 必须在 1~5 之间"));
+        }
+        var rankFeature = rag.GetSection("RankFeature");
+        if (rankFeature.GetValue("TagWeight", ragDefaults.RankFeature.TagWeight) is < 0 or > 100
+            || rankFeature.GetValue("FirstPageWeight", ragDefaults.RankFeature.FirstPageWeight) is < 0 or > 10
+            || rankFeature.GetValue("HeadingWeight", ragDefaults.RankFeature.HeadingWeight) is < 0 or > 10
+            || rankFeature.GetValue("QuestionBlockWeight", ragDefaults.RankFeature.QuestionBlockWeight) is < 0 or > 10)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:RankFeature 各权重必须在 0~100（TagWeight）或 0~10（块重要度）之间"));
         }
         if (rag.GetValue("MaxEnhanceBlocksPerDocument", ragDefaults.MaxEnhanceBlocksPerDocument) < 0)
         {

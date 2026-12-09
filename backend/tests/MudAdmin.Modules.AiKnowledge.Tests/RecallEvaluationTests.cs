@@ -164,6 +164,39 @@ public sealed class RecallEvaluationTests : IDisposable
     }
 
     /// <summary>
+    /// 迭代 C（PRD-20 §4.4.1）：默认融合改为加权求和后，保留的 RRF 回退路径必须仍能复现改造前基线，
+    /// 否则"可回退"只是配置项而不是能力。
+    /// </summary>
+    [SkippableFact]
+    public async Task RRF回退路径应保持改造前的召回指标()
+    {
+        Skip.IfNot(Environment.GetEnvironmentVariable("MUDADMIN_RECALL_EVAL") == "1",
+            "未设置 MUDADMIN_RECALL_EVAL=1，跳过离线召回指标验证");
+
+        await SeedAsync();
+        var cases = LoadDataset();
+        var retriever = BuildRetriever(fusionMode: AiRagOptions.FusionModeRrf);
+
+        var (current, misses) = await EvaluateAsync(retriever, cases, rerankModelKey: null);
+
+        // 回退路径与默认口径共用同一份基线：低于基线说明 Rrf 分支已与当前检索链路脱节。
+        var baseline = JsonSerializer.Deserialize<RecallBaseline>(
+                           await File.ReadAllTextAsync(Path.Combine(FixturesDirectory(), BaselineFile),
+                               Encoding.UTF8))
+                       ?? throw new InvalidOperationException("召回基线解析失败");
+        var report = $"当前 Recall@1={current.RecallAt1} Recall@3={current.RecallAt3} "
+                     + $"Recall@5={current.RecallAt5} MRR={current.Mrr}；基线 "
+                     + $"Recall@1={baseline.RecallAt1} Recall@3={baseline.RecallAt3} "
+                     + $"Recall@5={baseline.RecallAt5} MRR={baseline.Mrr}"
+                     + (misses.Count == 0 ? string.Empty : "\n未命中：" + string.Join("\n  ", misses));
+        Assert.True(current.RecallAt1 >= baseline.RecallAt1
+                    && current.RecallAt3 >= baseline.RecallAt3
+                    && current.RecallAt5 >= baseline.RecallAt5
+                    && current.Mrr >= baseline.Mrr,
+            "RRF 回退路径指标低于基线：\n" + report);
+    }
+
+    /// <summary>
     /// FIX-05：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
     /// <b>非门禁</b>：proxy 与真实交叉编码器不等价，只用于观察重排管线的相对增益，不做高低断言。
     /// </summary>
@@ -277,12 +310,15 @@ public sealed class RecallEvaluationTests : IDisposable
         return cases;
     }
 
-    private AiKnowledgeRetriever BuildRetriever(bool rerankEnabled = false, IRerankClient? rerank = null)
+    private AiKnowledgeRetriever BuildRetriever(bool rerankEnabled = false, IRerankClient? rerank = null,
+        string? fusionMode = null)
     {
         var options = new AiRagOptions
         {
-            // 评测要覆盖两路召回与 RRF；后处理只保留"不改变候选集合"的开关，避免把召回指标和排序策略混在一起。
+            // 评测要覆盖两路召回与融合（默认加权求和）；后处理只保留"不改变候选集合"的开关，
+            // 避免把召回指标和排序策略混在一起。
             HybridSearchEnabled = true,
+            FusionMode = fusionMode ?? AiRagOptions.FusionModeWeightedSum,
             RerankEnabled = rerankEnabled,
             EnableRedundancyFilter = false,
             EnableMmr = false,

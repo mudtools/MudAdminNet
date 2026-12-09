@@ -3,16 +3,24 @@ import type {
   AiKnowledgePreviewItem,
   AiKnowledgePreviewTrace,
   AiKnowledgeRerankModelOption,
+  AiMetadataFilter,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
+
+import type {
+  MetadataFilterDraft,
+  MetadataFilterError,
+} from '../metadata-filter';
 
 import { computed, h, onMounted, ref, watch } from 'vue';
 
 import {
   aiKnowledgeLimits,
   aiKnowledgePreview,
+  aiKnowledgePreviewExport,
   aiKnowledgeRerankModels,
 } from '@/api/ai/knowledge';
+import { downloadFileFromBlob } from '@/utils/download';
 import { useAdminAiPlatform } from '@/views/ai/assistant/platform';
 import { SearchOutlined } from '@antdv-next/icons';
 import { AiDialog } from '@mud/ai/views';
@@ -32,6 +40,12 @@ import {
 } from 'antdv-next';
 
 import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
+import {
+  buildMetadataFilter,
+  createEmptyFilterDraft,
+  metadataFilterOperators,
+  parseMetadataSchema,
+} from '../metadata-filter';
 
 defineOptions({ name: 'AiKnowledgeVerifyPanel' });
 
@@ -43,6 +57,8 @@ const props = defineProps<{
   canRead: boolean;
   knowledgeId: string;
   knowledgeName: string;
+  /** 库级元数据 schema JSON；召回测试条件构造器的字段来源（未声明时为空） */
+  metadataSchemaJson?: null | string;
   readyCount: number;
   /** 工作台摘要返回的库级重排模型；作为召回测试下拉的默认值 */
   rerankModelKey?: null | string;
@@ -94,8 +110,104 @@ const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
 /** 召回参数：默认值由后端 limits 下发，自验时可手工调大条数 / 调低阈值 */
 const previewTopK = ref(5);
 const previewThreshold = ref(0.2);
-/** 元数据过滤 JSON（可选，高级）；留空不过滤 */
-const previewMetadataFilterJson = ref('');
+
+// —— 元数据过滤条件构造器（PRD-20 F5.3）：字段来自库级 schema，提交前本地校验 ——
+/** 操作符展示名 i18n 键映射（纯函数层不输出文案，避免中文硬编码） */
+const OPERATOR_LABEL_KEYS: Record<string, string> = {
+  '=': 'metadataOpEquals',
+  '<': 'metadataOpLessThan',
+  '>': 'metadataOpGreaterThan',
+  '≠': 'metadataOpNotEquals',
+  '≤': 'metadataOpLessThanOrEqual',
+  '≥': 'metadataOpGreaterThanOrEqual',
+  contains: 'metadataOpContains',
+  empty: 'metadataOpEmpty',
+  'end with': 'metadataOpEndWith',
+  in: 'metadataOpIn',
+  'not contains': 'metadataOpNotContains',
+  'not empty': 'metadataOpNotEmpty',
+  'not in': 'metadataOpNotIn',
+  'start with': 'metadataOpStartWith',
+};
+
+const schemaFields = computed(() =>
+  parseMetadataSchema(props.metadataSchemaJson),
+);
+const fieldOptions = computed(() =>
+  schemaFields.value.map((field) => ({
+    label: field.description
+      ? `${field.key}（${field.description}）`
+      : field.key,
+    value: field.key,
+  })),
+);
+const operatorOptions = metadataFilterOperators.map((item) => ({
+  label: t(`pages.system.aiKnowledge.${OPERATOR_LABEL_KEYS[item.value]}`),
+  value: item.value,
+}));
+const logicOptions = computed(() => [
+  {
+    label: t('pages.system.aiKnowledge.metadataFilterLogicAnd'),
+    value: 'and' as const,
+  },
+  {
+    label: t('pages.system.aiKnowledge.metadataFilterLogicOr'),
+    value: 'or' as const,
+  },
+]);
+function valueRequired(op: string): boolean {
+  return (
+    metadataFilterOperators.find((item) => item.value === op)?.valueRequired ??
+    true
+  );
+}
+const filterDraft = ref<MetadataFilterDraft>(createEmptyFilterDraft());
+const filterErrors = ref<MetadataFilterError[]>([]);
+
+/** 结构化校验错误 → i18n 文案（键静态可分析，index 为条件的 1 基序号） */
+function errorText(error: MetadataFilterError): string {
+  const index = error.index + 1;
+  switch (error.code) {
+    case 'emptyItem':
+      return t('pages.system.aiKnowledge.metadataErrorEmptyItem', { index });
+    case 'enumMismatch':
+      return t('pages.system.aiKnowledge.metadataErrorEnumMismatch', {
+        allowed: error.allowed,
+        index,
+        key: error.key,
+        received: error.received,
+      });
+    case 'missingField':
+      return t('pages.system.aiKnowledge.metadataErrorMissingField', { index });
+    case 'unknownField':
+      return t('pages.system.aiKnowledge.metadataErrorUnknownField', {
+        index,
+        key: error.key,
+      });
+    case 'unsupportedOp':
+      return t('pages.system.aiKnowledge.metadataErrorUnsupportedOp', {
+        index,
+        op: error.op,
+      });
+    case 'valueRequired':
+      return t('pages.system.aiKnowledge.metadataErrorValueRequired', {
+        index,
+        op: error.op,
+      });
+  }
+}
+const filterErrorTexts = computed(() => filterErrors.value.map(errorText));
+
+function addFilterCondition() {
+  if (schemaFields.value.length === 0) {
+    return;
+  }
+  filterDraft.value.conditions.push({ key: '', op: 'contains', value: '' });
+}
+
+function removeFilterCondition(index: number) {
+  filterDraft.value.conditions.splice(index, 1);
+}
 
 /** 默认召回参数由后端 limits 下发，避免前端硬编码与后端默认值漂移。 */
 async function loadPreviewDefaults() {
@@ -182,18 +294,15 @@ async function runPreview() {
     message.warning(t('pages.system.aiKnowledge.previewQueryRequired'));
     return;
   }
+  const built = buildMetadataFilter(filterDraft.value, schemaFields.value);
+  filterErrors.value = built.errors;
+  if (built.errors.length > 0) {
+    return;
+  }
+  const metadataFilter: AiMetadataFilter | undefined =
+    built.filter ?? undefined;
   previewLoading.value = true;
   try {
-    let metadataFilter;
-    const rawFilter = previewMetadataFilterJson.value.trim();
-    if (rawFilter) {
-      try {
-        metadataFilter = JSON.parse(rawFilter);
-      } catch {
-        message.error(t('pages.system.aiKnowledge.previewMetadataInvalid'));
-        return;
-      }
-    }
     const result = await aiKnowledgePreview({
       includeTrace: previewIncludeTrace.value,
       knowledgeIds: [props.knowledgeId],
@@ -219,6 +328,45 @@ async function runPreview() {
 }
 
 // —— 分段抽屉（引用定位）——
+
+/** 导出当前召回参数下的预览结果（PRD-20 F5.4）；没有结果时不展示入口 */
+const previewExporting = ref(false);
+async function handleExportPreview() {
+  if (previewItems.value.length === 0 || previewExporting.value) {
+    return;
+  }
+  const built = buildMetadataFilter(filterDraft.value, schemaFields.value);
+  filterErrors.value = built.errors;
+  if (built.errors.length > 0) {
+    return;
+  }
+  previewExporting.value = true;
+  try {
+    const blob = await aiKnowledgePreviewExport(props.knowledgeId, {
+      includeTrace: false,
+      knowledgeIds: [props.knowledgeId],
+      query: previewQuery.value.trim(),
+      rerankModelKey: previewRerankKey.value || undefined,
+      threshold: previewThreshold.value,
+      topK: previewTopK.value,
+      metadataFilter: built.filter ?? undefined,
+    });
+    downloadFileFromBlob({
+      fileName: t('pages.system.aiKnowledge.exportPreviewFileName', {
+        id: props.knowledgeId,
+      }),
+      source: blob,
+    });
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.exportPreviewFailed'),
+    );
+  } finally {
+    previewExporting.value = false;
+  }
+}
 
 const chunksOpen = ref(false);
 const chunksDocumentId = ref<ID | null>(null);
@@ -330,25 +478,102 @@ const panelPlatform = computed(() => ({
                 :step="0.05"
               />
             </label>
-            <label class="flex items-center gap-2">
-              <Tooltip
-                :title="$t('pages.system.aiKnowledge.metadataFilterLabel')"
-              >
-                <span
-                  class="text-muted-foreground border-b border-dashed text-xs"
+            <!-- 元数据过滤条件构造器：字段/操作符来自库级 schema，提交前本地校验 -->
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <Tooltip
+                  :title="$t('pages.system.aiKnowledge.metadataFilterLabel')"
                 >
-                  {{ $t('pages.system.aiKnowledge.metadataFilterLabel') }}
-                </span>
-              </Tooltip>
-              <Input
-                v-model:value="previewMetadataFilterJson"
-                class="w-72"
-                allow-clear
-                :placeholder="
-                  $t('pages.system.aiKnowledge.metadataFilterPlaceholder')
-                "
+                  <span
+                    class="text-muted-foreground border-b border-dashed text-xs"
+                  >
+                    {{ $t('pages.system.aiKnowledge.metadataFilterLabel') }}
+                  </span>
+                </Tooltip>
+                <Button
+                  size="small"
+                  :disabled="schemaFields.length === 0"
+                  @click="addFilterCondition"
+                >
+                  {{
+                    $t('pages.system.aiKnowledge.metadataFilterAddCondition')
+                  }}
+                </Button>
+                <Segmented
+                  v-if="filterDraft.conditions.length > 0"
+                  v-model:value="filterDraft.logic"
+                  :options="logicOptions"
+                  size="small"
+                />
+              </div>
+              <span
+                v-if="schemaFields.length === 0"
+                class="text-muted-foreground text-xs"
+              >
+                {{ $t('pages.system.aiKnowledge.metadataFilterNoSchema') }}
+              </span>
+              <div
+                v-for="(condition, index) in filterDraft.conditions"
+                :key="index"
+                class="flex flex-wrap items-center gap-2"
+              >
+                <Select
+                  v-model:value="condition.key"
+                  class="w-48"
+                  :options="fieldOptions"
+                  :placeholder="
+                    $t(
+                      'pages.system.aiKnowledge.metadataFilterFieldPlaceholder',
+                    )
+                  "
+                  show-search
+                  option-filter-prop="label"
+                />
+                <Select
+                  v-model:value="condition.op"
+                  class="w-44"
+                  :options="operatorOptions"
+                  :placeholder="
+                    $t('pages.system.aiKnowledge.metadataFilterOpPlaceholder')
+                  "
+                />
+                <Input
+                  v-if="valueRequired(condition.op)"
+                  v-model:value="condition.value"
+                  allow-clear
+                  class="w-56"
+                  :placeholder="
+                    $t(
+                      'pages.system.aiKnowledge.metadataFilterValuePlaceholder',
+                    )
+                  "
+                />
+                <Input
+                  v-else
+                  class="w-56"
+                  disabled
+                  :placeholder="
+                    $t(
+                      'pages.system.aiKnowledge.metadataFilterValueNotRequired',
+                    )
+                  "
+                />
+                <Button
+                  size="small"
+                  type="link"
+                  danger
+                  @click="removeFilterCondition(index)"
+                >
+                  {{ $t('pages.system.aiKnowledge.metadataFilterRemove') }}
+                </Button>
+              </div>
+              <Alert
+                v-if="filterErrorTexts.length > 0"
+                type="error"
+                show-icon
+                :message="filterErrorTexts[0]"
               />
-            </label>
+            </div>
             <label class="flex items-center gap-2">
               <Tooltip
                 :title="$t('pages.system.aiKnowledge.previewRerankQuotaHint')"
@@ -439,16 +664,26 @@ const panelPlatform = computed(() => ({
             <span class="text-sm font-medium">
               {{ $t('pages.system.aiKnowledge.previewResultTitle') }}
             </span>
-            <span
-              v-if="previewItems.length > 0"
-              class="text-muted-foreground text-xs"
-            >
-              {{
-                $t('pages.system.aiKnowledge.previewHitCount', {
-                  count: previewItems.length,
-                })
-              }}
-            </span>
+            <div class="flex items-center gap-2">
+              <Button
+                v-if="previewItems.length > 0"
+                size="small"
+                :loading="previewExporting"
+                @click="handleExportPreview"
+              >
+                {{ $t('pages.system.aiKnowledge.exportPreview') }}
+              </Button>
+              <span
+                v-if="previewItems.length > 0"
+                class="text-muted-foreground text-xs"
+              >
+                {{
+                  $t('pages.system.aiKnowledge.previewHitCount', {
+                    count: previewItems.length,
+                  })
+                }}
+              </span>
+            </div>
           </div>
           <div
             v-for="item in previewItems"

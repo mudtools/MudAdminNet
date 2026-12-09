@@ -107,17 +107,32 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var citation = Assert.Single(result.Citations);
         Assert.Equal(300, citation.ChunkId);
         Assert.Equal("第一段", citation.Snippet);
-        Assert.Equal(1d, citation.Score, 6);
+        // 默认加权融合（向量权重 0.3）：仅向量命中的融合分 = 0.3 × 余弦 1.0。
+        Assert.Equal(0.3, citation.Score, 6);
         var message = Assert.Single(result.ContextMessages);
         Assert.Equal("system", message.Role);
         Assert.Contains("<knowledge_context>", message.Content);
-        Assert.Contains("[引用1]", message.Content);
+        Assert.Contains("[ID:1]", message.Content);
 
         // 关闭降级以隔离"阈值过滤"本身的语义（降级行为由专门用例覆盖）。
         var noHit = await CreateRetriever(options: new AiRagOptions { EmptyRetryEnabled = false })
             .RetrieveAsync(Request(threshold: 0.99, question: "无命中问题"));
         Assert.Empty(noHit.ContextMessages);
         Assert.Empty(noHit.Citations);
+    }
+
+    [Fact]
+    public async Task 注入片段超出token预算时应从低分端裁剪()
+    {
+        await SeedReadyDocumentAsync();
+        // 两个分段各 3 token，预算 4：候选按分数降序，低分的第二段被裁掉。
+        var preview = await CreateRetriever(options: new AiRagOptions { CitationContextTokenBudget = 4 })
+            .PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0));
+
+        var item = Assert.Single(preview.Items);
+        Assert.Equal(300, item.ChunkId);
+        Assert.Contains(preview.Trace!.Stages,
+            stage => stage.Stage == "context" && stage.Note == "token预算裁剪");
     }
 
     [Fact]
@@ -142,8 +157,100 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
 
         Assert.Empty(preview.Items);
-        var retry = Assert.Single(preview.Trace!.Stages, stage => stage.Stage == "degraded_retry");
-        Assert.Equal(0, retry.After);
+        var retries = preview.Trace!.Stages.Where(stage => stage.Stage == "degraded_retry").ToArray();
+        Assert.NotEmpty(retries);
+        Assert.All(retries, stage => Assert.Equal(0, stage.After));
+    }
+
+    [Fact]
+    public async Task 三级降级纯向量兜底应放宽阈值到零并召回()
+    {
+        await SeedReadyDocumentAsync();
+
+        // 「无命中问题」的查询向量余弦 0.7071：高于首轮 0.9、低于放宽后的 0.72，只有纯向量兜底能命中。
+        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0.9,
+            query: "无命中问题"));
+
+        var citation = Assert.Single(preview.Items);
+        Assert.Equal(300, citation.ChunkId);
+        var retries = preview.Trace!.Stages.Where(stage => stage.Stage == "degraded_retry").ToArray();
+        Assert.Equal(2, retries.Length);
+        Assert.Contains(retries, stage => stage.Note?.Contains("纯向量兜底", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task 库级RankFeature开启时应按块重要度加分()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.RankFeatureEnabled, true)
+            .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.Page, 1)
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.1, maxContextChars: 1_000));
+
+        var citation = Assert.Single(result.Citations);
+        // 融合分 0.3（仅向量命中）+ 首页块 0.5。
+        Assert.Equal(0.8, citation.Score, 6);
+    }
+
+    [Fact]
+    public async Task 库级RankFeature应命中重要元数据标签并加权()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.RankFeatureEnabled, true)
+            .Set(a => a.MetadataSchemaJson, """[{"key":"dept","important":true}]""")
+            .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.MetaFieldsJson, """{"dept":"财务"}""")
+            .Where(a => a.Id == DocumentId).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.1, maxContextChars: 1_000,
+            question: "财务制度"));
+
+        var citation = Assert.Single(result.Citations);
+        // 融合分 0.3 + 标签权重 10 × 标签相似度 1.0。
+        Assert.Equal(10.3, citation.Score, 6);
+    }
+
+    [Fact]
+    public async Task 预览的元数据过滤字段不在库级Schema时应拒绝()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeRow>()
+            .Set(a => new AiKnowledgeRow { MetadataSchemaJson = """[{"key":"dept"}]""" })
+            .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateRetriever().PreviewAsync(
+            PreviewRequest(includeTrace: false) with
+            {
+                MetadataFilter = new AiMetadataFilter(
+                    [new AiMetadataFilterCondition("missing", "=", "x")])
+            }));
+
+        Assert.Contains("missing", exception.Message);
+        Assert.Contains("dept", exception.Message);
+    }
+
+    [Fact]
+    public async Task 预览的元数据过滤枚举越界应拒绝()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeRow>()
+            .Set(a => new AiKnowledgeRow { MetadataSchemaJson = """[{"key":"dept","enum":["财务","研发"]}]""" })
+            .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateRetriever().PreviewAsync(
+            PreviewRequest(includeTrace: false) with
+            {
+                MetadataFilter = new AiMetadataFilter(
+                    [new AiMetadataFilterCondition("dept", "in", "财务,法务")])
+            }));
+
+        Assert.Contains("法务", exception.Message);
     }
 
     [Fact]
@@ -203,6 +310,30 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var vectorOnly = await CreateRetriever(options: new AiRagOptions { HybridSearchEnabled = false })
             .RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
         Assert.DoesNotContain(vectorOnly.Citations, a => a.ChunkId == 301);
+    }
+
+    [Fact]
+    public async Task 库级纯向量开关应跳过关键词召回()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeRow>()
+            .Set(a => new AiKnowledgeRow { VectorOnly = true })
+            .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
+
+        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
+        Assert.DoesNotContain(result.Citations, a => a.ChunkId == 301);
+
+        var preview = await CreateRetriever().PreviewAsync(new AiKnowledgePreviewBo
+        {
+            KnowledgeIds = [KnowledgeId],
+            Query = "第二段",
+            TopK = 5,
+            Threshold = 0.5,
+            IncludeTrace = true
+        });
+        var keyword = Assert.Single(preview.Trace!.Channels, channel => channel.Channel == "keyword");
+        Assert.Equal(0, keyword.HitCount);
+        Assert.Equal("可见知识库均为纯向量模式", keyword.FallbackReason);
     }
 
     [Fact]
@@ -363,33 +494,61 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
-    public async Task 父子分块命中子块应以父块正文喂上下文()
+    public async Task 隐藏父行不应进入向量检索候选()
     {
         await SeedReadyDocumentAsync();
         await _fsql.Update<AiKnowledgeChunk>()
-            .Set(a => a.ParentContent, new string('父', 300))
+            .Set(a => a.IsVisible, false)
+            .Set(a => a.Vector, Array.Empty<byte>())
             .Where(a => a.Id == 300).ExecuteAffrowsAsync();
 
-        var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.1, maxContextChars: 1_000));
+        var matches = await _vectorStore.SearchAsync("collection", new float[] { 1, 0 }, 10,
+            new AiVectorFilter([KnowledgeId]));
 
-        var citation = Assert.Single(result.Citations);
-        Assert.Equal("第一段", citation.Snippet);
-        Assert.Contains(new string('父', 300), result.ContextMessages[0].Content, StringComparison.Ordinal);
+        Assert.Equal([301L], matches.Select(match => match.ChunkId));
     }
 
     [Fact]
-    public async Task 父子分块同一父块多子块命中应只喂一次父块正文()
+    public async Task 检索命中子块时上下文喂子块正文()
     {
         await SeedReadyDocumentAsync();
-        var parent = new string('父', 120);
-        await _fsql.Update<AiKnowledgeChunk>()
-            .Set(a => a.ParentContent, parent)
-            .Where(a => a.Id == 300 || a.Id == 301).ExecuteAffrowsAsync();
 
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, maxContextChars: 1_000));
 
-        Assert.Single(result.Citations);
-        Assert.Equal(1, result.ContextMessages[0].Content.Split(parent, StringSplitOptions.None).Length - 1);
+        Assert.NotEmpty(result.Citations);
+        Assert.Contains("第一段", result.ContextMessages[0].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 父子命中的子块应去重并喂父块正文()
+    {
+        await SeedReadyDocumentAsync();
+        // 同一父块下两个命中子块：应聚合为一条候选喂父块正文，引用仍指向最高分子块。
+        var parent = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 3, "父块正文完整内容", 8, [],
+            1, 400, parentKey: "p1", isVisible: false);
+        parent.Id = 299;
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.ParentKey, "p1")
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+        var sibling = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 4, "子块二", 3, Bytes(1, 0), 1, 400,
+            parentKey: "p1");
+        sibling.Id = 302;
+        await _fsql.Insert(new[] { parent, sibling }).ExecuteAffrowsAsync();
+
+        var options = new AiRagOptions
+        {
+            EnableRedundancyFilter = false,
+            EnableMmr = false,
+            EnableLostInMiddle = false,
+            MaxContextTokens = 0
+        };
+        var result = await CreateRetriever(options: options)
+            .RetrieveAsync(Request(threshold: 0.1, maxContextChars: 1_000));
+
+        var citation = Assert.Single(result.Citations);
+        Assert.Equal(300, citation.ChunkId);
+        Assert.Contains("父块正文完整内容", result.ContextMessages[0].Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("子块二", result.ContextMessages[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -565,7 +724,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Equal(1, vector.HitCount);
         Assert.Null(vector.FallbackReason);
         Assert.Contains(trace.Channels, channel => channel.Channel == "keyword");
-        Assert.Contains(trace.Stages, stage => stage.Stage == "rrf");
+        Assert.Contains(trace.Stages, stage => stage.Stage == "fusion");
         Assert.Contains(trace.Stages, stage => stage.Stage == "rerank");
         Assert.Contains(trace.Stages, stage => stage.Stage == "context");
         // 任何阶段都只能减少候选，不能凭空变多。
@@ -597,11 +756,11 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     private static AiKnowledgePreviewBo PreviewRequest(bool includeTrace, double threshold = 0.1,
-        string? rerankModelKey = null)
+        string? rerankModelKey = null, string query = "问题")
         => new()
         {
             KnowledgeIds = [KnowledgeId],
-            Query = "问题",
+            Query = query,
             TopK = 5,
             Threshold = threshold,
             RerankModelKey = rerankModelKey,

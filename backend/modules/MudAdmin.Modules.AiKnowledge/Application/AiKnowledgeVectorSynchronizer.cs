@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.SharedKernel.Exceptions;
@@ -14,6 +15,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application;
 public sealed partial class AiKnowledgeVectorSynchronizer(
     IMediator mediator,
     IAiVectorStoreResolver resolver,
+    IAiKnowledgeRepository repository,
+    IMessageService? messages,
     IOptions<AiRagOptions> options,
     ILogger<AiKnowledgeVectorSynchronizer> logger)
 {
@@ -121,8 +124,12 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
                 Log.DeleteFailed(logger, ex, work.DeleteId);
                 try
                 {
-                    await mediator.Send(new FailVectorDeleteCommand(work.DeleteId, work.Version,
+                    var deadLettered = await mediator.Send(new FailVectorDeleteCommand(work.DeleteId, work.Version,
                         work.OwnerId, work.LeaseUntil, "外部向量删除失败，请检查向量服务配置与连通性"), ct);
+                    if (deadLettered)
+                    {
+                        await NotifyDeadLetterAsync(work, ct);
+                    }
                 }
                 catch (ConcurrencyConflictException)
                 {
@@ -130,6 +137,37 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             }
         }
         return (succeeded, failed);
+    }
+
+    /// <summary>
+    /// 墓碑转入死信时告警知识库负责人：远端向量已停止自动清理，残留向量会长期占用配额且无法自愈。
+    /// 通知失败不影响清理批次。
+    /// </summary>
+    private async Task NotifyDeadLetterAsync(AiVectorDeleteWork work, CancellationToken ct)
+    {
+        Log.DeleteDeadLettered(logger, work.DeleteId, work.Target.KnowledgeId, work.Target.DocumentId);
+        if (messages is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var knowledge = await repository.GetAsync(work.Target.KnowledgeId, ct);
+            if (knowledge is null || knowledge.OwnerId <= 0)
+            {
+                return;
+            }
+
+            var payload = PushPayload.Of(PushType.Message, PushSource.Llm,
+                $"知识库「{knowledge.Name}」的外部向量清理（任务 {work.DeleteId}）连续失败已达上限，已停止自动重试，" +
+                "请检查向量服务后手动重置墓碑。", null, $"/ai/knowledge-documents?knowledgeId={knowledge.Id}");
+            await messages.PublishMessageAsync([knowledge.OwnerId], payload, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.DeadLetterNotifyFailed(logger, ex, work.DeleteId);
+        }
     }
 
     /// <summary>
@@ -166,6 +204,13 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "外部向量墓碑清理失败：deleteId={DeleteId}")]
         public static partial void DeleteFailed(ILogger logger, Exception exception, long deleteId);
+
+        [LoggerMessage(Level = LogLevel.Error,
+            Message = "外部向量墓碑已转入死信，停止自动重试：deleteId={DeleteId} knowledgeId={KnowledgeId} documentId={DocumentId}")]
+        public static partial void DeleteDeadLettered(ILogger logger, long deleteId, long knowledgeId, long documentId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "外部向量墓碑死信通知发送失败：deleteId={DeleteId}")]
+        public static partial void DeadLetterNotifyFailed(ILogger logger, Exception exception, long deleteId);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "外部向量调用瞬时失败，第 {Attempt} 次重试：workId={WorkId}")]
         public static partial void VectorSyncRetried(ILogger logger, Exception exception, long workId, int attempt);

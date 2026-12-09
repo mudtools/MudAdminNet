@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
 const api = vi.hoisted(() => ({
   aiKnowledgeBatchRemove: vi.fn(),
   aiKnowledgeBatchReprocess: vi.fn(),
+  aiKnowledgeCancelIndex: vi.fn(),
   aiKnowledgeDocuments: vi.fn(),
   aiKnowledgeDownload: vi.fn(),
   aiKnowledgeLimits: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock('@antdv-next/icons', () => {
     MoreOutlined: icon,
     PlusOutlined: icon,
     RedoOutlined: icon,
+    StopOutlined: icon,
     SyncOutlined: icon,
     ThunderboltOutlined: icon,
     UploadOutlined: icon,
@@ -169,6 +171,21 @@ vi.mock('antdv-next', async () => {
     },
     message: { error: vi.fn(), success: vi.fn() },
     Modal: { name: 'Modal', confirm: vi.fn(), setup: () => () => null },
+    /** 解析档位下拉：平铺渲染选项文本，便于断言默认档位 */
+    Select: {
+      name: 'Select',
+      props: ['value', 'options', 'disabled'],
+      setup(props: any) {
+        return () =>
+          h(
+            'span',
+            { class: 'select', 'data-value': props.value },
+            ((props.options ?? []) as any[]).map((option: any) =>
+              h('span', { class: 'select-option' }, option.label),
+            ),
+          );
+      },
+    },
     /** 下拉菜单项直接平铺渲染，便于按文案断言与点击（真实组件需先点「更多」） */
     Dropdown: {
       name: 'Dropdown',
@@ -191,6 +208,17 @@ vi.mock('antdv-next', async () => {
       },
     },
     Space: passthrough('Space'),
+    Progress: {
+      name: 'Progress',
+      props: ['percent', 'showInfo'],
+      setup(props: any) {
+        return () =>
+          h('div', {
+            class: 'progress',
+            'data-percent': String(props.percent),
+          });
+      },
+    },
     Tag: {
       name: 'Tag',
       setup(_: unknown, { slots }: any) {
@@ -226,12 +254,14 @@ function workspace(overrides: Record<string, unknown> = {}) {
     canManage: true,
     canQuery: true,
     canRead: true,
+    defaultOcrMode: 'Enhanced',
     documentCount: 1,
     embeddingDimension: 1024,
     embeddingModelKey: 'embedding',
     failedDocumentCount: 0,
     id: '77',
     name: '制度库',
+    indexingDocuments: [],
     readyDocumentCount: 1,
     rerankModelKey: null,
     status: '0',
@@ -244,6 +274,7 @@ function workspace(overrides: Record<string, unknown> = {}) {
 function documentRow(overrides: Record<string, unknown> = {}) {
   return {
     attempts: 0,
+    cancelRequested: false,
     chunkCount: 3,
     content: '',
     contentType: 'text/plain',
@@ -252,6 +283,8 @@ function documentRow(overrides: Record<string, unknown> = {}) {
     fileSize: 2048,
     id: '1',
     indexGeneration: 1,
+    indexProgress: 0,
+    indexStage: 0,
     indexedAt: '2026-12-01T00:00:00Z',
     knowledgeId: '77',
     lastError: null,
@@ -365,10 +398,11 @@ describe('知识库文档面板入口与来源', () => {
       buttonByText(wrapper, '从文档中心添加')?.attributes('disabled'),
     ).toBeDefined();
     expect(wrapper.find('.upload').attributes('data-disabled')).toBe('true');
-    // 禁用原因由 useI18n 的 t() 产出（测试中 mock 为返回 key）
-    expect(wrapper.find('[data-tip]').attributes('data-tip')).toBe(
-      'pages.system.aiKnowledge.knowledgeDisabledTip',
-    );
+    // 禁用原因由 useI18n 的 t() 产出（测试中 mock 为返回 key）；工具栏另有档位下拉提示，按内容定位
+    const tips = wrapper
+      .findAll('[data-tip]')
+      .map((node) => node.attributes('data-tip'));
+    expect(tips).toContain('pages.system.aiKnowledge.knowledgeDisabledTip');
   });
 
   it('空态提供「从文档中心添加」的第二个动作', async () => {
@@ -450,7 +484,7 @@ describe('知识库文档面板入口与来源', () => {
     expect(fileCells[1]?.text()).not.toContain('未读出');
   });
 
-  it('增强识别重跑收进「更多」下拉，二次确认后按 enhancedOcr=true 提交', async () => {
+  it('按增强档位重跑收进「更多」下拉，二次确认后按 Enhanced 提交', async () => {
     state.rows = [documentRow()];
     api.aiKnowledgeReprocess.mockResolvedValue(undefined);
     const wrapper = await mountPanel();
@@ -474,8 +508,64 @@ describe('知识库文档面板入口与来源', () => {
     await confirm.onOk();
     await flushPromises();
 
-    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', true);
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith(
+      '77',
+      '1',
+      'Enhanced',
+    );
     expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('按视觉档位重跑以 Vision 档位提交', async () => {
+    state.rows = [documentRow()];
+    api.aiKnowledgeReprocess.mockResolvedValue(undefined);
+    const wrapper = await mountPanel();
+
+    const vision = wrapper
+      .find('[data-col="action"]')
+      .findAll('.dropdown-item')
+      .find(
+        (item) =>
+          item.text().trim() ===
+          'pages.system.aiKnowledge.visionReprocessAction',
+      );
+    expect(vision).toBeDefined();
+    await vision?.trigger('click');
+
+    const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
+    expect(confirm?.title).toBe(
+      'pages.system.aiKnowledge.visionReprocessConfirm',
+    );
+    await confirm.onOk();
+    await flushPromises();
+
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', 'Vision');
+  });
+
+  it('按基础档位重跑以 Basic 档位提交', async () => {
+    state.rows = [documentRow()];
+    api.aiKnowledgeReprocess.mockResolvedValue(undefined);
+    const wrapper = await mountPanel();
+
+    const basic = wrapper
+      .find('[data-col="action"]')
+      .findAll('.dropdown-item')
+      .find(
+        (item) =>
+          item.text().trim() ===
+          'pages.system.aiKnowledge.basicReprocessAction',
+      );
+    expect(basic).toBeDefined();
+    await basic?.trigger('click');
+
+    const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
+    expect(confirm?.title).toBe(
+      'pages.system.aiKnowledge.basicReprocessConfirm',
+    );
+    await confirm.onOk();
+    await flushPromises();
+
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', 'Basic');
   });
 
   it('导入完成后回第 1 页并通知父级刷新摘要', async () => {
@@ -488,5 +578,97 @@ describe('知识库文档面板入口与来源', () => {
 
     expect(state.reload).toHaveBeenCalledTimes(1);
     expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('处理中文档展示进度条，取消中隐藏进度并退出取消入口', async () => {
+    state.rows = [
+      documentRow({
+        id: '1',
+        indexProgress: 40,
+        indexStage: 3,
+        status: 'Processing',
+        vectorSyncStatus: 'Pending',
+      }),
+      documentRow({
+        cancelRequested: true,
+        id: '2',
+        indexProgress: 40,
+        indexStage: 3,
+        status: 'Processing',
+        vectorSyncStatus: 'Pending',
+      }),
+    ];
+    const wrapper = await mountPanel();
+
+    const stageCells = wrapper.findAll('[data-col="status"]');
+    expect(stageCells[0]?.find('.progress').attributes('data-percent')).toBe(
+      '40',
+    );
+    // 取消中：进度条让位给「取消中」标签（批边界收口前不再显示百分比）
+    expect(stageCells[1]?.find('.progress').exists()).toBe(false);
+    expect(stageCells[1]?.text()).toContain(
+      'pages.system.aiKnowledge.stageCancelling',
+    );
+
+    const cancelItems = wrapper
+      .findAll('[data-col="action"]')
+      .map((cell) =>
+        cell
+          .findAll('.dropdown-item')
+          .some(
+            (item) =>
+              item.text().trim() ===
+              'pages.system.aiKnowledge.cancelIndexAction',
+          ),
+      );
+    expect(cancelItems[0]).toBe(true);
+    expect(cancelItems[1]).toBe(false);
+  });
+
+  it('待处理文档可从「更多」取消索引，二次确认后提交', async () => {
+    state.rows = [documentRow({ id: '1', status: 'Pending' })];
+    api.aiKnowledgeCancelIndex.mockResolvedValue(true);
+    const wrapper = await mountPanel();
+
+    const cancel = wrapper
+      .find('[data-col="action"]')
+      .findAll('.dropdown-item')
+      .find(
+        (item) =>
+          item.text().trim() === 'pages.system.aiKnowledge.cancelIndexAction',
+      );
+    expect(cancel).toBeDefined();
+    await cancel?.trigger('click');
+
+    const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
+    expect(confirm?.title).toBe('pages.system.aiKnowledge.cancelIndexConfirm');
+    await confirm.onOk();
+    await flushPromises();
+
+    expect(api.aiKnowledgeCancelIndex).toHaveBeenCalledWith('77', '1');
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('已取消文档可重新索引', async () => {
+    state.rows = [documentRow({ id: '1', status: 'Cancelled' })];
+    api.aiKnowledgeReprocess.mockResolvedValue(undefined);
+    const wrapper = await mountPanel();
+
+    const reprocess = wrapper
+      .find('[data-col="action"]')
+      .findAll('.dropdown-item')
+      .find(
+        (item) =>
+          item.text().trim() === 'pages.system.aiKnowledge.reprocessAction',
+      );
+    expect(reprocess).toBeDefined();
+    await reprocess?.trigger('click');
+
+    const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
+    await confirm.onOk();
+    await flushPromises();
+
+    // 未显式选档位即回到库默认（ocrMode 缺省由后端取库级默认）
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', undefined);
   });
 });

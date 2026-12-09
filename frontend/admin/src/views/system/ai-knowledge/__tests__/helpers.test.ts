@@ -23,6 +23,8 @@ describe('文档处理阶段派生（PRD-10 附录 A）', () => {
     ['Processing', 'Syncing', 'stageChunking', 'blue'],
     ['Pending', 'Pending', 'stagePending', 'default'],
     ['Pending', 'Synced', 'stagePending', 'default'],
+    ['Cancelled', 'Failed', 'stageCancelled', 'default'],
+    ['Cancelled', 'Synced', 'stageCancelled', 'default'],
   ])(
     'status=%s vectorSyncStatus=%s → %s(%s)',
     (status, vectorSyncStatus, key, color) => {
@@ -34,19 +36,33 @@ describe('文档处理阶段派生（PRD-10 附录 A）', () => {
     expect(documentStageOf('Processing', 'Failed').key).toBe('stageFailed');
     expect(documentStageOf('Failed', 'Syncing').key).toBe('stageFailed');
   });
+
+  it('已取消是终态，优先于失败/就绪；处理中带取消请求派生为取消中', () => {
+    expect(documentStageOf('Cancelled', 'Failed').key).toBe('stageCancelled');
+    expect(documentStageOf('Processing', 'Pending', true)).toEqual({
+      color: 'orange',
+      key: 'stageCancelling',
+    });
+    expect(documentStageOf('Processing', 'Pending', false).key).toBe(
+      'stageChunking',
+    );
+    // 取消标志只在处理中生效，就绪文档忽略该标志
+    expect(documentStageOf('Ready', 'Synced', true).key).toBe('stageReady');
+  });
 });
 
 describe('批量重新索引候选过滤', () => {
-  it('只保留可召回与解析失败，忽略待处理/处理中', () => {
+  it('只保留可召回、解析失败与已取消，忽略待处理/处理中', () => {
     const rows = [
       { id: 1, status: 'Ready' },
       { id: 2, status: 'Failed' },
       { id: 3, status: 'Pending' },
       { id: 4, status: 'Processing' },
+      { id: 5, status: 'Cancelled' },
     ];
 
     expect(pickReprocessableDocuments(rows).map((row) => row.id)).toEqual([
-      1, 2,
+      1, 2, 5,
     ]);
   });
 });

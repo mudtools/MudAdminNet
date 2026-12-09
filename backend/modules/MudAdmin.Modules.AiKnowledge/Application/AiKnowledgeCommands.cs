@@ -84,6 +84,13 @@ public sealed class AddAiKnowledgeCommandHandler(
         entity.ChangeChunkingPreset(command.Body.ChunkingPreset);
         entity.ChangeChunkOverlapPercent(command.Body.ChunkOverlapPercent);
         entity.ChangeAutoQuestions(command.Body.AutoQuestions);
+        entity.ChangeParentChild(command.Body.ParentChild);
+        // 先定纯向量开关再写权重：开启纯向量时权重只能为 1 或空，反过来会误拒"关闭纯向量并同时设权重"。
+        entity.ChangeVectorOnly(command.Body.VectorOnly);
+        entity.ChangeVectorSimilarityWeight(command.Body.VectorSimilarityWeight);
+        entity.ChangeRankFeature(command.Body.RankFeatureEnabled ?? false);
+        entity.ChangeDefaultOcrMode(command.Body.DefaultOcrMode);
+        entity.ChangeVisualModel(command.Body.VisualModelKey);
         if (await repository.ExistsByNameAsync(entity.Name, null, cancellationToken))
         {
             throw new ServiceException("知识库名称已存在");
@@ -135,8 +142,20 @@ public sealed class UpdateAiKnowledgeCommandHandler(
         var presetChanged = entity.ChangeChunkingPreset(body.ChunkingPreset);
         var overlapChanged = entity.ChangeChunkOverlapPercent(body.ChunkOverlapPercent);
         var questionsChanged = entity.ChangeAutoQuestions(body.AutoQuestions);
+        // 父子开关改变分段结构（隐藏父行物化），变更即重建索引。
+        var parentChildChanged = entity.ChangeParentChild(body.ParentChild);
+        // 检索融合口径只影响查询期排序与候选，不改变分段/向量，不触发重建。
+        entity.ChangeVectorOnly(body.VectorOnly);
+        entity.ChangeVectorSimilarityWeight(body.VectorSimilarityWeight);
+        // rank feature 同样只影响查询期排序，不参与重建判定。
+        entity.ChangeRankFeature(body.RankFeatureEnabled ?? false);
+        // 库级默认解析档位只影响此后新上传的文档与显式重置，不改变已有分段，故不参与重建判定。
+        entity.ChangeDefaultOcrMode(body.DefaultOcrMode);
+        // 视觉模型只影响 Vision 档的后续重跑，同样不触发整库重建。
+        entity.ChangeVisualModel(body.VisualModelKey);
         if (!await repository.UpdateAsync(entity,
-                modelChanged || sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged,
+                modelChanged || sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged
+                || parentChildChanged,
                 timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -230,7 +249,7 @@ public sealed partial class DeleteAiKnowledgeCommandHandler(
 }
 
 public sealed record UploadAiKnowledgeDocumentCommand(long KnowledgeId, string FileName, string? ContentType,
-    long FileSize, Stream Content) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
+    long FileSize, Stream Content, string? OcrMode = null) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
 
 public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
@@ -272,8 +291,9 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
         {
             var code = (await codeGenerator.NextAsync(
                 new BillCodeRequest(SystemBillRuleCodes.AiKnowledgeDocument), cancellationToken)).Code;
+            // 文档级档位缺省即继承库级默认：让"整库统一档位"成为默认行为，逐篇覆盖只是例外。
             var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
-                stored.ContentType, stored.Size, userId, code);
+                stored.ContentType, stored.Size, userId, code, ocrMode: command.OcrMode ?? knowledge.DefaultOcrMode);
             await repository.AddDocumentAsync(document, cancellationToken);
             return AiKnowledgeMapping.ToDocumentVo(document);
         }
@@ -300,7 +320,7 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId,
-    bool EnhancedOcr = false) : ICommand<bool>, ITransactionalCommand;
+    string? OcrMode = null) : ICommand<bool>, ITransactionalCommand;
 
 public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeRepository repository,
@@ -310,9 +330,42 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     public async ValueTask<bool> Handle(ReprocessAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
     {
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
-        return await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId, command.EnhancedOcr,
+        var knowledge = await repository.GetAsync(command.KnowledgeId, cancellationToken)
+                        ?? throw new ServiceException("知识库不存在");
+        // 重跑未指定档位即回到库级默认：与"上传不指定即继承库默认"保持同一口径。
+        return await repository.ReprocessAsync(command.KnowledgeId, command.DocumentId,
+            command.OcrMode ?? knowledge.DefaultOcrMode, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+    }
+}
+
+public sealed record RequestAiKnowledgeDocumentCancelCommand(long KnowledgeId, long DocumentId)
+    : ICommand<bool>, ITransactionalCommand;
+
+public sealed class RequestAiKnowledgeDocumentCancelCommandHandler(
+    IAiKnowledgeRepository repository,
+    IAiKnowledgeAccessGuard accessGuard,
+    TimeProvider timeProvider) : ICommandHandler<RequestAiKnowledgeDocumentCancelCommand, bool>
+{
+    public async ValueTask<bool> Handle(RequestAiKnowledgeDocumentCancelCommand command,
+        CancellationToken cancellationToken)
+    {
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
+        return await repository.RequestCancelAsync(command.KnowledgeId, command.DocumentId,
             timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
     }
+}
+
+/// <summary>索引器观察到取消标志后的收口命令；租约作为 fencing，避免旧任务取消新代次。</summary>
+public sealed record CancelAiKnowledgeIndexCommand(AiKnowledgeIndexLease Lease) : ICommand<bool>;
+
+public sealed class CancelAiKnowledgeIndexCommandHandler(
+    IAiKnowledgeRepository repository,
+    TimeProvider timeProvider) : ICommandHandler<CancelAiKnowledgeIndexCommand, bool>
+{
+    public async ValueTask<bool> Handle(CancelAiKnowledgeIndexCommand command,
+        CancellationToken cancellationToken)
+        => await repository.CancelIndexAsync(command.Lease, timeProvider.GetUtcNow().UtcDateTime,
+            cancellationToken);
 }
 
 public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
@@ -413,13 +466,20 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
         {
             throw new ConcurrencyConflictException("文档索引租约或代次已变化");
         }
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        // 取消请求与收尾并发：完成命令让位，直接收口为 Cancelled，避免取消后仍发布分段。
+        if (document.CancelRequested)
+        {
+            await repository.CancelIndexAsync(command.Lease, now, cancellationToken);
+            return false;
+        }
         await repository.ReplaceChunksAsync(document, command.Chunks.Select((chunk, index) =>
             AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
-                chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray(),
-            command.Target, timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray(),
+            command.Target, now, command.EnhanceNote,
             command.MetaFieldsJson, command.IndexDigest, command.Diagnostics, cancellationToken);
         return true;
     }
@@ -443,8 +503,8 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.Content, chunk.TokenCount,
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent,
-                chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray();
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
             command.IndexDigest, command.Diagnostics, cancellationToken);
@@ -553,12 +613,27 @@ public sealed class FailVectorDeleteCommandHandler(
     IOptions<AiRagOptions> options,
     TimeProvider timeProvider) : ICommandHandler<FailVectorDeleteCommand, bool>
 {
+    /// <summary>返回是否已转入死信（调用方据此发告警）。</summary>
     public async ValueTask<bool> Handle(FailVectorDeleteCommand command, CancellationToken cancellationToken)
     {
-        await repository.FailVectorDeleteAsync(command.DeleteId, command.Version, command.OwnerId,
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        return await repository.FailVectorDeleteAsync(command.DeleteId, command.Version, command.OwnerId,
             command.LeaseUntil, command.Error,
-            timeProvider.GetUtcNow().UtcDateTime.AddSeconds(Math.Clamp(options.Value.VectorSyncRetrySeconds, 1, 3_600)),
-            cancellationToken);
+            now.AddSeconds(Math.Clamp(options.Value.VectorSyncRetrySeconds, 1, 3_600)),
+            now, AiKnowledgeVectorDelete.MaxDeleteFailures, cancellationToken);
+    }
+}
+
+public sealed record ResetAiKnowledgeVectorDeleteDeadLetterCommand(long KnowledgeId, long DeleteId) : ICommand<bool>,
+    ITransactionalCommand;
+
+public sealed class ResetAiKnowledgeVectorDeleteDeadLetterCommandHandler(IAiKnowledgeRepository repository)
+    : ICommandHandler<ResetAiKnowledgeVectorDeleteDeadLetterCommand, bool>
+{
+    public async ValueTask<bool> Handle(ResetAiKnowledgeVectorDeleteDeadLetterCommand command,
+        CancellationToken cancellationToken)
+    {
+        await repository.ResetVectorDeleteDeadLetterAsync(command.KnowledgeId, command.DeleteId, cancellationToken);
         return true;
     }
 }

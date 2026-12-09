@@ -13,6 +13,7 @@ import {
   aiKnowledgeEmbeddingModels,
   aiKnowledgeRerankModels,
   aiKnowledgeUpdate,
+  aiKnowledgeVisionModels,
 } from '@/api/ai/knowledge';
 import { FormInputNumber } from '@/components/global/form';
 import { formLabelCol } from '@mud/foundation';
@@ -26,6 +27,7 @@ import {
   Modal,
   Select,
   Spin,
+  Switch,
   TextArea,
 } from 'antdv-next';
 
@@ -60,11 +62,18 @@ const formData = ref<AiKnowledgePayload>({
   chunkingPreset: null,
   chunkOverlapPercent: null,
   autoQuestions: null,
+  parentChild: null,
+  vectorSimilarityWeight: null,
+  vectorOnly: null,
+  rankFeatureEnabled: false,
+  defaultOcrMode: null,
+  visualModelKey: null,
 });
 
 const title = ref(t('pages.system.aiKnowledge.addTitle'));
 const embeddingOptions = ref<{ label: string; value: string }[]>([]);
 const rerankOptions = ref<{ label: string; value: string }[]>([]);
+const visionOptions = ref<{ label: string; value: string }[]>([]);
 
 const rules = computed(() => ({
   name: [
@@ -96,6 +105,7 @@ const presetOptions = computed(() => [
     label: t('pages.system.aiKnowledge.presetPresentation'),
   },
   { value: 'one', label: t('pages.system.aiKnowledge.presetOne') },
+  { value: 'qa', label: t('pages.system.aiKnowledge.presetQa') },
 ]);
 
 /** 自动生成问题三态：null 表示沿用全局开关 */
@@ -120,6 +130,65 @@ const autoQuestionsModel = computed({
   },
 });
 
+/** 父子分块三态：null 表示沿用全局配置 */
+const parentChildOptions = computed(() => [
+  {
+    value: 'inherit',
+    label: t('pages.system.aiKnowledge.parentChildInherit'),
+  },
+  { value: 'on', label: t('pages.system.aiKnowledge.parentChildOn') },
+  { value: 'off', label: t('pages.system.aiKnowledge.parentChildOff') },
+]);
+const parentChildModel = computed({
+  get: () => {
+    const value = formData.value.parentChild;
+    if (value === null || value === undefined) {
+      return 'inherit';
+    }
+    return value ? 'on' : 'off';
+  },
+  set: (value: string) => {
+    formData.value.parentChild = value === 'inherit' ? null : value === 'on';
+  },
+});
+
+/** 纯向量三态：null 表示沿用全局混合检索开关 */
+const vectorOnlyOptions = computed(() => [
+  {
+    value: 'inherit',
+    label: t('pages.system.aiKnowledge.vectorOnlyInherit'),
+  },
+  { value: 'on', label: t('pages.system.aiKnowledge.vectorOnlyOn') },
+  { value: 'off', label: t('pages.system.aiKnowledge.vectorOnlyOff') },
+]);
+const vectorOnlyModel = computed({
+  get: () => {
+    const value = formData.value.vectorOnly;
+    if (value === null || value === undefined) {
+      return 'inherit';
+    }
+    return value ? 'on' : 'off';
+  },
+  set: (value: string) => {
+    formData.value.vectorOnly = value === 'inherit' ? null : value === 'on';
+  },
+});
+
+/** rank feature 开关是纯布尔语义（无「沿用」档），表单内归一化为 boolean */
+const rankFeatureModel = computed({
+  get: () => formData.value.rankFeatureEnabled ?? false,
+  set: (value: boolean) => {
+    formData.value.rankFeatureEnabled = value;
+  },
+});
+
+/** 默认解析档位：留空沿用系统默认（Enhanced） */
+const ocrModeOptions = computed(() => [
+  { value: 'Basic', label: t('pages.system.aiKnowledge.ocrModeBasic') },
+  { value: 'Enhanced', label: t('pages.system.aiKnowledge.ocrModeEnhanced') },
+  { value: 'Vision', label: t('pages.system.aiKnowledge.ocrModeVision') },
+]);
+
 watch(
   () => props.open,
   async (open) => {
@@ -142,6 +211,12 @@ watch(
           chunkingPreset: record.chunkingPreset ?? null,
           chunkOverlapPercent: record.chunkOverlapPercent ?? null,
           autoQuestions: record.autoQuestions ?? null,
+          parentChild: record.parentChild ?? null,
+          vectorSimilarityWeight: record.vectorSimilarityWeight ?? null,
+          vectorOnly: record.vectorOnly ?? null,
+          rankFeatureEnabled: record.rankFeatureEnabled ?? false,
+          defaultOcrMode: record.defaultOcrMode ?? null,
+          visualModelKey: record.visualModelKey ?? null,
         }
       : {
           name: '',
@@ -154,13 +229,21 @@ watch(
           chunkingPreset: null,
           chunkOverlapPercent: null,
           autoQuestions: null,
+          parentChild: null,
+          vectorSimilarityWeight: null,
+          vectorOnly: null,
+          rankFeatureEnabled: false,
+          defaultOcrMode: null,
+          visualModelKey: null,
         };
     loading.value = true;
-    // 两个模型列表互不阻断：Embedding 失败仍可重试表单，重排失败只降级为「不启用」。
-    const [embeddingResult, rerankResult] = await Promise.allSettled([
-      aiKnowledgeEmbeddingModels(),
-      aiKnowledgeRerankModels(),
-    ]);
+    // 三个模型列表互不阻断：Embedding 失败仍可重试表单，重排/视觉失败只降级为空选项。
+    const [embeddingResult, rerankResult, visionResult] =
+      await Promise.allSettled([
+        aiKnowledgeEmbeddingModels(),
+        aiKnowledgeRerankModels(),
+        aiKnowledgeVisionModels(),
+      ]);
     if (embeddingResult.status === 'fulfilled') {
       modelOptions.value = embeddingResult.value;
       embeddingOptions.value = modelOptions.value.map((model) => ({
@@ -190,6 +273,20 @@ watch(
           : t('pages.system.aiKnowledge.rerankModelsLoadFailed'),
       );
     }
+    if (visionResult.status === 'fulfilled') {
+      visionOptions.value = visionResult.value.map((model) => ({
+        value: model.modelKey,
+        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}`,
+      }));
+    } else {
+      visionOptions.value = [];
+      const caught = visionResult.reason;
+      message.warning(
+        caught instanceof Error
+          ? caught.message
+          : t('pages.system.aiKnowledge.visionModelsLoadFailed'),
+      );
+    }
     loading.value = false;
   },
 );
@@ -210,6 +307,14 @@ async function handleSubmit() {
       chunkingPreset: formData.value.chunkingPreset || null,
       chunkOverlapPercent: formData.value.chunkOverlapPercent ?? null,
       autoQuestions: formData.value.autoQuestions ?? null,
+      parentChild: formData.value.parentChild ?? null,
+      // 融合口径只影响查询期排序，变更不触发重建索引确认。
+      vectorSimilarityWeight: formData.value.vectorSimilarityWeight ?? null,
+      vectorOnly: formData.value.vectorOnly ?? null,
+      rankFeatureEnabled: formData.value.rankFeatureEnabled ?? false,
+      defaultOcrMode: formData.value.defaultOcrMode ?? null,
+      // 视觉模型只影响 Vision 档的后续重跑，清空即回落到全局默认视觉模型。
+      visualModelKey: formData.value.visualModelKey || null,
     };
     if (
       props.record &&
@@ -242,7 +347,8 @@ async function handleSubmit() {
           payload.chunkOverlapPercent ||
         (props.record.metadataSchemaJson ?? null) !==
           payload.metadataSchemaJson ||
-        (props.record.autoQuestions ?? null) !== payload.autoQuestions;
+        (props.record.autoQuestions ?? null) !== payload.autoQuestions ||
+        (props.record.parentChild ?? null) !== payload.parentChild;
       if (sizingChanged) {
         const confirmed = await new Promise<boolean>((resolve) => {
           const docCount = props.record?.documentCount ?? 0;
@@ -432,6 +538,76 @@ async function handleSubmit() {
           <Select
             v-model:value="autoQuestionsModel"
             :options="autoQuestionsOptions"
+          />
+        </FormItem>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.parentChildLabel')"
+          name="parentChild"
+          :tooltip="$t('pages.system.aiKnowledge.parentChildExtra')"
+        >
+          <Select
+            v-model:value="parentChildModel"
+            :options="parentChildOptions"
+          />
+        </FormItem>
+        <div class="grid grid-cols-2 gap-x-4">
+          <FormItem
+            :label="$t('pages.system.aiKnowledge.vectorWeightLabel')"
+            name="vectorSimilarityWeight"
+            :tooltip="$t('pages.system.aiKnowledge.vectorWeightExtra')"
+          >
+            <FormInputNumber
+              v-model:value="formData.vectorSimilarityWeight"
+              class="w-full"
+              :max="1"
+              :min="0"
+              :step="0.05"
+              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
+            />
+          </FormItem>
+          <FormItem
+            :label="$t('pages.system.aiKnowledge.vectorOnlyLabel')"
+            name="vectorOnly"
+            :tooltip="$t('pages.system.aiKnowledge.vectorOnlyExtra')"
+          >
+            <Select
+              v-model:value="vectorOnlyModel"
+              :options="vectorOnlyOptions"
+            />
+          </FormItem>
+        </div>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.rankFeatureLabel')"
+          name="rankFeatureEnabled"
+          :tooltip="$t('pages.system.aiKnowledge.rankFeatureExtra')"
+        >
+          <Switch v-model:checked="rankFeatureModel" />
+        </FormItem>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.defaultOcrModeLabel')"
+          name="defaultOcrMode"
+          :tooltip="$t('pages.system.aiKnowledge.defaultOcrModeExtra')"
+        >
+          <Select
+            v-model:value="formData.defaultOcrMode"
+            :options="ocrModeOptions"
+            allow-clear
+            :placeholder="$t('pages.system.aiKnowledge.defaultOcrModeInherit')"
+          />
+        </FormItem>
+        <FormItem
+          :label="$t('pages.system.aiKnowledge.visualModelLabel')"
+          name="visualModelKey"
+          :tooltip="$t('pages.system.aiKnowledge.visualModelExtra')"
+        >
+          <Select
+            v-model:value="formData.visualModelKey"
+            :options="visionOptions"
+            :loading="loading"
+            allow-clear
+            :placeholder="$t('pages.system.aiKnowledge.visualModelPlaceholder')"
+            show-search
+            option-filter-prop="label"
           />
         </FormItem>
         <FormItem

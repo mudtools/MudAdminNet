@@ -17,6 +17,9 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>问题列上限（每行一条）；仅防御异常输出，正常由增强器按条数截断。</summary>
     public const int MaxQuestionsLength = 4_000;
 
+    /// <summary>父块键列宽（SHA-256 截断 16 位十六进制，含前缀余量）。</summary>
+    public const int MaxParentKeyLength = 32;
+
     public long Id { get; set; }
     public long DocumentId { get; set; }
     public long KnowledgeId { get; set; }
@@ -45,8 +48,22 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>所属页码（分页格式；无分页概念时为空）。</summary>
     public int? Page { get; set; }
 
-    /// <summary>父子分块时本块所属父块正文（检索时喂养更大上下文）；非父子模式为空。</summary>
-    public string? ParentContent { get; set; }
+    /// <summary>块起始字符的页内纵坐标（pt，左上原点 y 向下）；缺失时为空。</summary>
+    public double? Top { get; set; }
+
+    /// <summary>块起始字符的页内横坐标（pt）；缺失时为空。</summary>
+    public double? Left { get; set; }
+
+    /// <summary>
+    /// 父块键：父子分块下同一父块的子行共享该值，用于按 <c>(parent_key, document_id)</c> 提升父行；
+    /// 父行自身也带同一个键，非父子模式为 null。
+    /// </summary>
+    public string? ParentKey { get; set; }
+
+    /// <summary>
+    /// 是否参与召回。父行为 false（隐藏行，只用于提供更大上下文），子行与普通分块为 true。
+    /// </summary>
+    public bool IsVisible { get; set; } = true;
 
     /// <summary>索引期 LLM 抽取的关键词（英文逗号分隔）；只进关键词召回通道，不进向量与正文。</summary>
     public string? Keywords { get; set; }
@@ -59,7 +76,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     public static AiKnowledgeChunk Create(long documentId, long knowledgeId, int chunkNo,
         string content, int tokenCount, byte[] vector, int indexGeneration = 1, long? vectorTargetId = null,
         int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null,
-        string? parentContent = null, string prefixText = "", string? keywords = null,
+        double? top = null, double? left = null,
+        string? parentKey = null, bool isVisible = true, string prefixText = "", string? keywords = null,
         string? questions = null)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
@@ -70,9 +88,15 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         {
             throw new DomainException("知识分段正文不能为空");
         }
-        if (tokenCount < 0 || vector.Length == 0 || vector.Length % sizeof(float) != 0)
+        if (tokenCount < 0 || vector.Length % sizeof(float) != 0)
         {
-            throw new DomainException("知识分段向量或令牌数无效");
+            throw new DomainException("知识分段令牌数或向量无效");
+        }
+        // 隐藏父行不参与召回与向量同步，允许空向量（检索侧按子行相似度均值提升）；
+        // 可见分段必须带向量，否则内置向量库扫描会静默跳过该行。
+        if (isVisible && vector.Length == 0)
+        {
+            throw new DomainException("可见知识分段的向量不能为空");
         }
         if (startPosition < 0 || endPosition < startPosition)
         {
@@ -93,7 +117,10 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             EndPosition = endPosition,
             Heading = heading,
             Page = page,
-            ParentContent = parentContent,
+            Top = top,
+            Left = left,
+            ParentKey = parentKey,
+            IsVisible = isVisible,
             Keywords = Truncate(keywords, MaxKeywordsLength),
             Questions = Truncate(questions, MaxQuestionsLength),
             Version = 1

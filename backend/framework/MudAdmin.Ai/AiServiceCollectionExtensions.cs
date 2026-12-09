@@ -27,9 +27,6 @@ public static class AiServiceCollectionExtensions
     public static IServiceCollection AddMudAdminAi(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMudAdminAiEmbedding(configuration);
-        // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例
-        services.AddSingleton<AiModelRegistry>();
-        services.AddSingleton<IAiModelRegistry>(provider => provider.GetRequiredService<AiModelRegistry>());
         // 跨实例失效订阅只由 Web 宿主挂载（AddMudAdminAiModelInvalidation）：
         // 执行端不处理 AI 会话，不必为 ai:model:changed 维持无谓的 Redis 订阅
         // 管理端连通性测试（复用同一 IChatClient 管道）
@@ -43,8 +40,6 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
         // 对话附件装载：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
         services.AddScoped<IAiAttachmentContentLoader, AiAttachmentContentLoader>();
-        // PDF 页面视觉兜底：不可读页渲染后交由会话模型逐页转录（复用同一 IChatClient 管道，不写用量）
-        services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 外部 MCP 工具：Singleton 持有逐服务缓存，每次发现时创建作用域读取数据库服务目录
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
@@ -97,6 +92,10 @@ public static class AiServiceCollectionExtensions
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         // 模型级客户端工厂：索引期分块增强与 Embedding 共用；执行端也必须可解析（JobWorker）。
         services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();
+        // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例。
+        // Vision 档索引按库级模型键解析视觉模型，执行端同样需要本注册。
+        services.TryAddSingleton<AiModelRegistry>();
+        services.TryAddSingleton<IAiModelRegistry>(provider => provider.GetRequiredService<AiModelRegistry>());
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
         // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript/IAiUsageStore）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
@@ -104,6 +103,10 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
         // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。
         services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
+        // PDF 页面视觉转录：对话附件兜底与 Vision 档索引共用；索引跑在执行端，必须在此注册。
+        services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
+        // 索引期视觉转录：库级模型解析 + 视觉能力校验 + 配额预扣，页面串流复用上面的转录器。
+        services.AddScoped<IAiKnowledgeVisionTranscriber, KnowledgeVisionTranscriber>();
         // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
         // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();

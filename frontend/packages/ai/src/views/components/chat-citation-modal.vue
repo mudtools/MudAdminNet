@@ -29,6 +29,29 @@ const canRead = computed(
 );
 /** 平台注入知识库路由能力时展示「查看知识库」入口 */
 const canOpenSource = computed(() => Boolean(context.openCitationSource));
+
+/** 原文定位信息（PRD-20 F5.1/F5.2）：页码 + 绝对字符区间，缺一则只展示已有部分 */
+const locationText = computed(() => {
+  if (!props.citation) {
+    return '';
+  }
+  const parts: string[] = [];
+  if (props.citation.page) {
+    parts.push(`第 ${props.citation.page} 页`);
+  }
+  const { endPosition, startPosition } = props.citation;
+  if (
+    typeof startPosition === 'number' &&
+    typeof endPosition === 'number' &&
+    endPosition > startPosition
+  ) {
+    parts.push(`区间 ${startPosition}\u2013${endPosition}`);
+  }
+  if (props.citation.heading) {
+    parts.push(props.citation.heading);
+  }
+  return parts.join(' · ');
+});
 const downloading = ref(false);
 
 function handleOpenSource() {
@@ -78,6 +101,9 @@ async function handleDownload() {
           {{
             Number.isFinite(citation.score) ? citation.score.toFixed(4) : '-'
           }}
+        </DescriptionsItem>
+        <DescriptionsItem v-if="locationText" label="位置">
+          {{ locationText }}
         </DescriptionsItem>
       </Descriptions>
       <div

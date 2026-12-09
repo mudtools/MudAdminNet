@@ -44,7 +44,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// </summary>
     public string? MetadataSchemaJson { get; set; }
 
-    /// <summary>库级分块预设（paper/laws/table/presentation/one）；<c>null</c> 表示沿用全局策略。</summary>
+    /// <summary>库级分块预设（paper/laws/table/presentation/one/qa）；<c>null</c> 表示沿用全局策略。</summary>
     public string? ChunkingPreset { get; set; }
 
     /// <summary>库级重叠百分比（0–50）；非空时优先于固定的重叠字符数。</summary>
@@ -52,6 +52,46 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
 
     /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:AutoQuestions</c>。</summary>
     public bool? AutoQuestions { get; set; }
+
+    /// <summary>
+    /// 库级默认解析档位；上传文档未显式指定时取此值。
+    /// <para>
+    /// 只影响此后新上传的文档与显式"重置为库默认"的重跑：已有文档的 <c>ocr_mode</c> 已随行持久化，
+    /// 改库级默认不会触发整库重索引（重跑 OCR 的成本远高于让用户在文档级逐篇选择）。
+    /// </para>
+    /// </summary>
+    public string DefaultOcrMode { get; set; } = AiKnowledgeOcrMode.Default;
+
+    /// <summary>
+    /// 库级视觉模型标识（供 <see cref="AiKnowledgeOcrMode.Vision"/> 档使用）；<c>null</c> 表示取全局默认视觉模型。
+    /// <para>与库级默认解析档位同口径：只影响此后的索引重跑，改模型不触发整库重建。</para>
+    /// </summary>
+    public string? VisualModelKey { get; set; }
+
+    /// <summary>
+    /// 库级父子分块开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:ParentChildEnabled</c>。
+    /// <para>开=物化隐藏父行并让子行共享父块键；变更改变分段结构，必须整库重建索引。</para>
+    /// </summary>
+    public bool? ParentChild { get; set; }
+
+    /// <summary>
+    /// 库级向量相似度权重（0~1）；<c>null</c> 表示沿用全局 <c>Ai:Rag:VectorSimilarityWeight</c>。
+    /// <para>仅影响查询期加权融合，不进入索引 digest，也不触发重建。</para>
+    /// </summary>
+    public double? VectorSimilarityWeight { get; set; }
+
+    /// <summary>
+    /// 库级纯向量开关；<c>null</c> 表示沿用全局（关键词通道按 <c>HybridSearchEnabled</c> 决定）。
+    /// <para>开启后该库不参与关键词通道，也不参与融合中的关键词分。</para>
+    /// </summary>
+    public bool? VectorOnly { get; set; }
+
+    /// <summary>
+    /// 库级 rank feature 开关（默认关闭）：开启后检索期按
+    /// 「融合分 + 标签相似度 + 块重要度」重排候选。
+    /// <para>纯查询期策略，不进入索引 digest，也不触发重建。</para>
+    /// </summary>
+    public bool RankFeatureEnabled { get; set; }
 
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)
@@ -198,6 +238,104 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         }
 
         AutoQuestions = autoQuestions;
+        return true;
+    }
+
+    /// <summary>
+    /// 设置库级父子分块开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:ParentChildEnabled</c>。
+    /// 返回是否变化：变化即改变分段结构，调用方必须整库重建索引。
+    /// </summary>
+    public bool ChangeParentChild(bool? parentChild)
+    {
+        if (parentChild == ParentChild)
+        {
+            return false;
+        }
+
+        ParentChild = parentChild;
+        return true;
+    }
+
+    /// <summary>设置库级向量相似度权重（0~1）；<c>null</c> 表示沿用全局值。非法取值直接拒绝。</summary>
+    public bool ChangeVectorSimilarityWeight(double? weight)
+    {
+        if (weight is < 0 or > 1)
+        {
+            throw new DomainException("向量相似度权重必须在 0~1 之间");
+        }
+        // 纯向量库没有关键词通道参与加权，权重只能是 1（或留空），否则融合分被无谓缩放。
+        if (VectorOnly == true && weight is not null and not 1)
+        {
+            throw new DomainException("纯向量检索开启时向量相似度权重必须为 1 或留空");
+        }
+        if (weight == VectorSimilarityWeight)
+        {
+            return false;
+        }
+
+        VectorSimilarityWeight = weight;
+        return true;
+    }
+
+    /// <summary>设置库级纯向量开关；<c>null</c> 表示沿用全局行为。</summary>
+    public bool ChangeVectorOnly(bool? vectorOnly)
+    {
+        if (vectorOnly == true && VectorSimilarityWeight is not null and not 1)
+        {
+            throw new DomainException("纯向量检索开启时向量相似度权重必须为 1 或留空");
+        }
+        if (vectorOnly == VectorOnly)
+        {
+            return false;
+        }
+
+        VectorOnly = vectorOnly;
+        return true;
+    }
+
+    /// <summary>设置库级 rank feature 开关；查询期策略，变更不触发重建。</summary>
+    public bool ChangeRankFeature(bool enabled)
+    {
+        if (enabled == RankFeatureEnabled)
+        {
+            return false;
+        }
+
+        RankFeatureEnabled = enabled;
+        return true;
+    }
+
+    /// <summary>设置库级默认解析档位；未知取值直接拒绝。返回是否变化（变化不触发整库重索引）。</summary>
+    public bool ChangeDefaultOcrMode(string? mode)
+    {
+        if (mode is not null && !AiKnowledgeOcrMode.IsValid(mode))
+        {
+            throw new DomainException($"未知的解析档位：{mode}");
+        }
+        var normalized = AiKnowledgeOcrMode.Normalize(mode);
+        if (string.Equals(normalized, DefaultOcrMode, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        DefaultOcrMode = normalized;
+        return true;
+    }
+
+    /// <summary>设置库级视觉模型（<c>null</c> = 清除，Vision 档回退到全局默认视觉模型）。不触发整库重建。</summary>
+    public bool ChangeVisualModel(string? visualModelKey)
+    {
+        if (visualModelKey is { Length: > MaxModelKeyLength })
+        {
+            throw new DomainException($"视觉模型标识不能超过 {MaxModelKeyLength} 个字符");
+        }
+        var normalized = string.IsNullOrWhiteSpace(visualModelKey) ? null : visualModelKey.Trim();
+        if (string.Equals(normalized, VisualModelKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        VisualModelKey = normalized;
         return true;
     }
 

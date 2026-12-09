@@ -7,6 +7,25 @@ import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
 const api = vi.hoisted(() => ({ aiKnowledgeChunks: vi.fn() }));
 vi.mock('@/api/ai/knowledge', () => api);
 
+// 原文视图自带下载/预览链路，抽屉测试只关心「打开并带上区间」，故 stub
+vi.mock('../components/source-viewer-modal.vue', async () => {
+  const { h } = await import('vue');
+  return {
+    default: {
+      name: 'SourceViewerModal',
+      props: ['documentId', 'fileName', 'focus', 'knowledgeId', 'open'],
+      setup(props: any) {
+        return () =>
+          h(
+            'div',
+            { class: 'source-viewer' },
+            String(props.focus?.startPosition),
+          );
+      },
+    },
+  };
+});
+
 const tKey = vi.hoisted(() => (key: string) => key);
 vi.mock('@mud/ui/locales', () => ({ useI18n: () => ({ t: tKey }) }));
 

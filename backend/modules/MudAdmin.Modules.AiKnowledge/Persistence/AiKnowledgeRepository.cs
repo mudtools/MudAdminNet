@@ -65,6 +65,16 @@ public sealed partial class AiKnowledgeRepository(
             .Set(a => a.Status, entity.Status)
             .Set(a => a.ChunkTargetChars, entity.ChunkTargetChars)
             .Set(a => a.ChunkOverlapChars, entity.ChunkOverlapChars)
+            .Set(a => a.MetadataSchemaJson, entity.MetadataSchemaJson)
+            .Set(a => a.ChunkingPreset, entity.ChunkingPreset)
+            .Set(a => a.ChunkOverlapPercent, entity.ChunkOverlapPercent)
+            .Set(a => a.AutoQuestions, entity.AutoQuestions)
+            .Set(a => a.ParentChild, entity.ParentChild)
+            .Set(a => a.VectorSimilarityWeight, entity.VectorSimilarityWeight)
+            .Set(a => a.VectorOnly, entity.VectorOnly)
+            .Set(a => a.RankFeatureEnabled, entity.RankFeatureEnabled)
+            .Set(a => a.DefaultOcrMode, entity.DefaultOcrMode)
+            .Set(a => a.VisualModelKey, entity.VisualModelKey)
             .Set(a => a.Version, currentVersion + 1)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == entity.Id && a.Version == currentVersion)
@@ -82,7 +92,10 @@ public sealed partial class AiKnowledgeRepository(
                     IndexGeneration = a.IndexGeneration + 1,
                     Version = (a.Version ?? 1) + 1,
                     VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
-                    VectorSyncError = null
+                    VectorSyncError = null,
+                    IndexStage = AiKnowledgeIndexProgress.StageIdle,
+                    IndexProgress = 0,
+                    CancelRequested = false
                 })
                 .Set(a => a.Attempts, 0)
                 .Set(a => a.LeaseUntil, null)
@@ -190,13 +203,47 @@ public sealed partial class AiKnowledgeRepository(
             .InnerJoin((chunk, document, knowledge, target) =>
                 chunk.VectorTargetId == target.Id && target.Id == document.PublishedTargetId)
             .Where((chunk, document, knowledge, target) => ids.Contains(chunk.Id)
+                && chunk.IsVisible
                 && chunk.IndexGeneration == target.IndexGeneration
                 && document.Status == AiKnowledgeDocumentStatus.Ready
                 && knowledge.Status == AiKnowledgeStatus.Enabled)
-            .ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
-                chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
-                document.FileName, document.Code, knowledge.Name, chunk.TokenCount, chunk.StartPosition,
-                chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentContent, chunk.PrefixText), ct);
+.ToListAsync((chunk, document, knowledge, target) => new AiKnowledgeCitationRow(
+chunk.Id, chunk.KnowledgeId, chunk.DocumentId, chunk.ChunkNo, chunk.Content,
+document.FileName, document.Code, knowledge.Name, chunk.TokenCount, chunk.StartPosition,
+chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentKey, chunk.PrefixText,
+chunk.Keywords, chunk.Questions,
+// 术语加权的两个强信号位：标题与增强关键词都回表到引用行，避免送排时再查一次库。
+Title: chunk.Heading, ImportantKeyword: chunk.Keywords), ct);
+    }
+
+    public async Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(
+        IReadOnlyCollection<long> documentIds, IReadOnlyCollection<string> parentKeys,
+        CancellationToken ct = default)
+    {
+        var documents = documentIds.Distinct().ToArray();
+        var keys = parentKeys.Where(key => !string.IsNullOrEmpty(key)).Distinct().ToArray();
+        if (documents.Length == 0 || keys.Length == 0)
+        {
+            return new Dictionary<(long DocumentId, string ParentKey), string>();
+        }
+        var rows = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeVectorTarget>()
+            .InnerJoin((chunk, document, target) => chunk.DocumentId == document.Id)
+            .InnerJoin((chunk, document, target) =>
+                chunk.VectorTargetId == target.Id && target.Id == document.PublishedTargetId)
+            .Where((chunk, document, target) => documents.Contains(chunk.DocumentId)
+                && keys.Contains(chunk.ParentKey!)
+                && !chunk.IsVisible
+                && chunk.IndexGeneration == target.IndexGeneration)
+            .ToListAsync((chunk, document, target) => new { chunk.DocumentId, chunk.ParentKey, chunk.Content }, ct);
+        var map = new Dictionary<(long DocumentId, string ParentKey), string>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrEmpty(row.ParentKey))
+            {
+                map[(row.DocumentId, row.ParentKey)] = row.Content;
+            }
+        }
+        return map;
     }
 
     public async Task<IReadOnlyDictionary<long, ReadOnlyMemory<float>>> ListChunkVectorsAsync(
@@ -239,7 +286,7 @@ public sealed partial class AiKnowledgeRepository(
             return [];
         }
         var limit = Math.Clamp(maxRows, 1, 200);
-        var fullText = await TrySearchFullTextAsync(ids, tokens, query, limit, documentFilter, ct);
+        var fullText = await TrySearchFullTextAsync(ids, query, limit, documentFilter, ct);
         return fullText ?? await SearchWithLikeAsync(ids, tokens, limit, documentFilter, ct);
     }
 
@@ -281,8 +328,8 @@ public sealed partial class AiKnowledgeRepository(
             .Where(a => a.DocumentId == documentId && a.IndexGeneration == generation)
             .OrderBy(a => a.ChunkNo)
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
-                a.StartPosition, a.EndPosition, a.Heading, a.Page, a.ParentContent, a.PrefixText,
-                a.Keywords, a.Questions), ct);
+                a.StartPosition, a.EndPosition, a.Heading, a.Page, a.Top, a.Left, a.ParentKey, a.IsVisible,
+                a.PrefixText, a.Keywords, a.Questions), ct);
     }
 
     /// <summary>
@@ -290,7 +337,7 @@ public sealed partial class AiKnowledgeRepository(
     /// 查询失败只降级召回方式，不阻断检索主链路。
     /// </summary>
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>?> TrySearchFullTextAsync(long[] ids,
-        string[] tokens, string query, int limit, long[]? documentIds, CancellationToken ct)
+        string query, int limit, long[]? documentIds, CancellationToken ct)
     {
         var mode = AiRagOptions.NormalizeHybridSearchMode(ragOptions.Value.HybridSearchMode);
         if (mode == AiRagOptions.HybridSearchModeLike)
@@ -319,9 +366,16 @@ public sealed partial class AiKnowledgeRepository(
         if ((mode == AiRagOptions.HybridSearchModeAuto || mode == AiRagOptions.HybridSearchModePostgresTrigram)
             && dataType == DataType.PostgreSQL)
         {
+            // 与 SQLite 路径统一术语来源：pg_trgm 的 gin_trgm_ops 只对三字及以上片段有效，
+            // 把二元组/单字拼进 ILIKE 的 OR 分支既走不了索引又污染候选；过短时直接回退 LIKE。
+            var terms = AiKnowledgeKeywordSearch.FullTextTerms(query);
+            if (terms.Count == 0)
+            {
+                return null;
+            }
             try
             {
-                return await SearchPostgresTrigramAsync(ids, tokens, limit, documentIds, ct);
+                return await SearchPostgresTrigramAsync(ids, terms, limit, documentIds, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -353,6 +407,7 @@ public sealed partial class AiKnowledgeRepository(
             where f match @match
               and c.knowledge_id in ({string.Join(",", ids)}){documentClause}
               and c.index_generation = t.index_generation
+              and c.is_visible = 1
               and d.status = '{AiKnowledgeDocumentStatus.Ready}'
               and k.status = '{AiKnowledgeStatus.Enabled}'
               and k.del_flag = '0'
@@ -365,17 +420,21 @@ public sealed partial class AiKnowledgeRepository(
     /// <summary>
     /// PostgreSQL pg_trgm：GIN 索引加速 ILIKE；索引不可用时查询仍可执行（全表扫描）。
     /// <para>
+    /// 入参必须是三字及以上的全文术语（<see cref="AiKnowledgeKeywordSearch.FullTextTerms"/>）：
+    /// 二元组/单字抽不出 trigram，拼进 OR 分支只会让整句退化为全表扫描。
+    /// </para>
+    /// <para>
     /// keywords/questions 不套 coalesce：表达式会直接让 gin_trgm_ops 索引失效（函数包裹列不可走索引），
     /// 而 NULL 参与 ILIKE 本就不命中，语义与套 coalesce 完全一致。
     /// </para>
     /// </summary>
     private async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchPostgresTrigramAsync(long[] ids,
-        string[] tokens, int limit, long[]? documentIds, CancellationToken ct)
+        IReadOnlyList<string> terms, int limit, long[]? documentIds, CancellationToken ct)
     {
-        var likes = string.Join(" or ", tokens.Take(4)
-            .Select(token =>
+        var likes = string.Join(" or ", terms.Take(4)
+            .Select(term =>
             {
-                var pattern = SqlStringLiteral("%" + EscapeLike(token) + "%");
+                var pattern = SqlStringLiteral("%" + EscapeLike(term) + "%");
                 return $"(c.content ilike {pattern} or c.keywords ilike {pattern}"
                        + $" or c.questions ilike {pattern})";
             }));
@@ -393,6 +452,7 @@ public sealed partial class AiKnowledgeRepository(
             where ({likes})
               and c.knowledge_id in ({string.Join(",", ids)}){documentClause}
               and c.index_generation = t.index_generation
+              and c.is_visible
               and d.status = '{AiKnowledgeDocumentStatus.Ready}'
               and k.status = '{AiKnowledgeStatus.Enabled}'
               and k.del_flag = '0'
@@ -413,6 +473,7 @@ public sealed partial class AiKnowledgeRepository(
                 chunk.VectorTargetId == target.Id && target.Id == document.PublishedTargetId)
             .Where(predicate)
             .Where((chunk, document, knowledge, target) => ids.Contains(knowledge.Id)
+                && chunk.IsVisible
                 && chunk.IndexGeneration == target.IndexGeneration
                 && document.Status == AiKnowledgeDocumentStatus.Ready
                 && knowledge.Status == AiKnowledgeStatus.Enabled);
@@ -579,7 +640,7 @@ public sealed partial class AiKnowledgeRepository(
             .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == null)
             .ToListAsync(a => a.OssId, ct);
 
-    public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
+    public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
         CancellationToken ct = default)
     {
         if (!await IsVisibleAsync(knowledgeId, ct))
@@ -592,7 +653,7 @@ public sealed partial class AiKnowledgeRepository(
         {
             return false;
         }
-        document.Reprocess(nowUtc, enhancedOcr);
+        document.Reprocess(nowUtc, ocrMode);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, document.Status)
             .Set(a => a.IndexGeneration, document.IndexGeneration)
@@ -608,7 +669,10 @@ public sealed partial class AiKnowledgeRepository(
                 OcrMode = document.OcrMode,
                 OcrApplied = false,
                 OcrPages = null,
-                UnreadablePages = null
+                UnreadablePages = null,
+                IndexStage = AiKnowledgeIndexProgress.StageIdle,
+                IndexProgress = 0,
+                CancelRequested = false
             })
             .Set(a => a.Version, (document.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, nowUtc)
@@ -654,7 +718,9 @@ public sealed partial class AiKnowledgeRepository(
             {
                 Attempts = a.Attempts + 1,
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
-                VectorSyncError = null
+                VectorSyncError = null,
+                IndexStage = AiKnowledgeIndexProgress.StageIdle,
+                IndexProgress = 0
             })
             .Set(a => a.LeaseUntil, leaseUntil)
             .Set(a => a.LastError, null)
@@ -665,13 +731,15 @@ public sealed partial class AiKnowledgeRepository(
             .ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
-            await fsql.Update<AiKnowledgeDocument>()
+            var exhausted = await fsql.Update<AiKnowledgeDocument>()
                 .Set(a => a.Status, AiKnowledgeDocumentStatus.Failed)
                 .Set(a => new AiKnowledgeDocument
                 {
                     LastError = "索引已达到最大重试次数",
                     VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed,
-                    VectorSyncError = "索引已达到最大重试次数"
+                    VectorSyncError = "索引已达到最大重试次数",
+                    IndexStage = AiKnowledgeIndexProgress.StageFailed,
+                    CancelRequested = false
                 })
                 .Set(a => a.LeaseUntil, null)
                 .Set(a => new AiKnowledgeDocument { Version = a.Version + 1 })
@@ -679,6 +747,11 @@ public sealed partial class AiKnowledgeRepository(
                 .Where(a => a.Id == documentId && a.Attempts >= maxAttempts
                             && a.Status == AiKnowledgeDocumentStatus.Processing && a.LeaseUntil <= nowUtc)
                 .ExecuteAffrowsAsync(ct);
+            if (exhausted > 0)
+            {
+                Log.LogIndexAttemptsExhausted(logger, documentId, maxAttempts);
+            }
+
             return null;
         }
         var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == documentId).FirstAsync(ct);
@@ -706,5 +779,9 @@ public sealed partial class AiKnowledgeRepository(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "关键词全文检索（{Mode}）失败，本次回退 LIKE 粗筛")]
         public static partial void LogKeywordSearchFallback(ILogger logger, Exception exception, string mode);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识文档索引重试次数耗尽，已置为失败：documentId={DocumentId} attempts={Attempts}")]
+        public static partial void LogIndexAttemptsExhausted(ILogger logger, long documentId, int attempts);
     }
 }

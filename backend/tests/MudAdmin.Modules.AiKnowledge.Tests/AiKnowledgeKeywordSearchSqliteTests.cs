@@ -75,6 +75,24 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 隐藏父行不应进入关键词召回()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.IsVisible, false)
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+
+        var fullText = await Repository().ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+        var like = await Repository(new AiRagOptions { HybridSearchMode = AiRagOptions.HybridSearchModeLike })
+            .ListKeywordChunksAsync([KnowledgeId],
+                AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+
+        Assert.Empty(fullText);
+        Assert.Empty(like);
+    }
+
+    [Fact]
     public async Task 分段内容更新应通过触发器同步全文索引()
     {
         await SeedReadyDocumentAsync();

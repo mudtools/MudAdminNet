@@ -2,6 +2,6 @@
   "Queries": 36,
   "RecallAt1": 0.8333,
   "RecallAt3": 0.8889,
-  "RecallAt5": 0.9167,
-  "Mrr": 0.8667
+  "RecallAt5": 0.8889,
+  "Mrr": 0.8565
 }

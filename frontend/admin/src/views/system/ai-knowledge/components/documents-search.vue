@@ -33,6 +33,10 @@ const fields: SearchField[] = [
       { label: 'pages.system.aiKnowledge.filterStageReady', value: 'ready' },
       { label: 'pages.system.aiKnowledge.filterStageFailed', value: 'failed' },
       {
+        label: 'pages.system.aiKnowledge.filterStageCancelled',
+        value: 'cancelled',
+      },
+      {
         label: 'pages.system.aiKnowledge.filterOnlyFailed',
         value: 'onlyFailed',
       },

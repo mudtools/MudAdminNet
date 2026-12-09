@@ -276,6 +276,20 @@ public sealed class AiRagOptions
 
     /// <summary>单篇文档可索引的字符上限；超出视为“长度受限”并失败，需拆分文档或调大上限。</summary>
     public int MaxDocumentChars { get; set; } = 1_000_000;
+
+    /// <summary>
+    /// 单块字符软上限：<c>one</c> 预设与“全文不超过目标块”短路会产出整篇单块，
+    /// 远超常规 embedding 窗口与上下文预算；超过该值只告警并写文档注记，不阻断索引
+    /// （硬上限仍是 <see cref="MaxDocumentChars"/>）。0 表示不告警。
+    /// </summary>
+    public int OneChunkSoftLimit { get; set; } = 200_000;
+
+    /// <summary>
+    /// presentation 预设的单页软上限：单页正文超过该字符数视为异常大页，
+    /// 记 Warning 并写文档注记（页内仍按分块目标拆分，不阻断索引）。0 表示不告警。
+    /// </summary>
+    public int PageChunkSoftLimit { get; set; } = 8_000;
+
     public int MaxPdfPages { get; set; } = 300;
 
     /// <summary>索引侧 OCR 页数上限：批处理允许更长预算，但仍有硬上限</summary>
@@ -284,9 +298,34 @@ public sealed class AiRagOptions
     /// <summary>索引侧 OCR 时长预算（秒）</summary>
     public int PdfOcrBudgetSeconds { get; set; } = 60;
 
+    /// <summary>
+    /// 视觉转录总开关（部署决策项，<c>Ai:Rag:VisionTranscriptionEnabled</c>）：
+    /// 关闭时 <c>Vision</c> 解析档位按 <c>Enhanced</c> 处理，不可读页仅保留诊断。
+    /// </summary>
+    public bool VisionTranscriptionEnabled { get; set; }
+
+    /// <summary>单文档送视觉模型的页数上限；超出页保留不可读诊断并记 Warning。</summary>
+    public int VisionMaxPages { get; set; } = 50;
+
+    /// <summary>单文档视觉转录时长预算（秒，渲染 + 模型调用合计）；耗尽后剩余页保留不可读诊断。</summary>
+    public int VisionBudgetSeconds { get; set; } = 120;
+
     public int ChunkTargetChars { get; set; } = 500;
     public int ChunkOverlapChars { get; set; } = 80;
+
+    /// <summary>
+    /// 文件名加权嵌入权重 w（PRD F2.4）：块向量 = <c>w·embed(文件名) + (1-w)·embed(正文)</c>。
+    /// <para>0–0.5；0 表示完全跳过文件名嵌入调用。属索引期参数，必须计入 digest。</para>
+    /// </summary>
+    public double FileNameEmbdWeight { get; set; } = 0.1;
+
     public int RetrievalTimeoutSeconds { get; set; } = 10;
+
+/// <summary>
+/// 注入片段的 token 预算（PRD F5.1）：上下文装配时累计分段 token，超过预算从低分片段起裁剪；
+/// 0 或负数表示不限制。按 D12 属纯调优参数，只加属性，不落配置文件、不登记 manifest。
+/// </summary>
+public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>分块策略：<c>Recursive</c>（默认，中英文分隔符递归回退）或 <c>TokenAware</c>（按 token 窗口）。</summary>
     public string ChunkingStrategy { get; set; } = ChunkingStrategyRecursive;
@@ -401,6 +440,18 @@ public sealed class AiRagOptions
     /// <summary>单文档最多增强块数；超出部分留空并注记。</summary>
     public int MaxEnhanceBlocksPerDocument { get; set; } = 400;
 
+    /// <summary>索引进度权重：解析阶段占比（四段按比例折算为 0–100）。</summary>
+    public int IndexProgressParseWeight { get; set; } = 15;
+
+    /// <summary>索引进度权重：分块阶段占比。</summary>
+    public int IndexProgressChunkWeight { get; set; } = 25;
+
+    /// <summary>索引进度权重：嵌入阶段占比。</summary>
+    public int IndexProgressEmbedWeight { get; set; } = 55;
+
+    /// <summary>索引进度权重：向量同步阶段占比（外部存储）。</summary>
+    public int IndexProgressSyncWeight { get; set; } = 5;
+
     /// <summary>单文档增强 LLM 并发（1~16）。</summary>
     public int EnhanceConcurrency { get; set; } = 4;
 
@@ -413,11 +464,14 @@ public sealed class AiRagOptions
     /// <summary>单块送入增强提示词的字符上限；超长截断，避免单块把上下文预算挤爆。</summary>
     public int EnhanceMaxCharsPerChunk { get; set; } = 4000;
 
-    /// <summary>空结果降级重试总开关：首轮融合为空时放宽阈值与 TopK 再召回一次。</summary>
+    /// <summary>
+    /// 空结果降级重试总开关：首轮融合为空时先放宽阈值/TopK 再召回一次，仍为空且混合检索生效时
+    /// 再跑一轮纯向量兜底（丢弃关键词约束，阈值归零）。
+    /// </summary>
     public bool EmptyRetryEnabled { get; set; } = true;
 
     /// <summary>降级重试的阈值系数（0~1）；阈值 = 原阈值 × 系数，下限 0。</summary>
-    public double EmptyRetryThresholdFactor { get; set; } = 0.6;
+    public double EmptyRetryThresholdFactor { get; set; } = 0.8;
 
     /// <summary>降级重试的 TopK 倍数（1~5）。</summary>
     public int EmptyRetryTopKFactor { get; set; } = 2;
@@ -468,6 +522,24 @@ public sealed class AiRagOptions
                     ? HybridSearchModePostgresTrigram
                     : HybridSearchModeAuto;
 
+    /// <summary>跨通道融合算法：<c>WeightedSum</c>（默认，归一化分加权求和）/ <c>Rrf</c>（名次融合，可选保留）。</summary>
+    public string FusionMode { get; set; } = FusionModeWeightedSum;
+
+    public const string FusionModeWeightedSum = "WeightedSum";
+    public const string FusionModeRrf = "Rrf";
+
+    /// <summary>把配置值归一化为两种融合算法之一；未知值按 <c>WeightedSum</c> 处理。</summary>
+    public static string NormalizeFusionMode(string? mode)
+        => string.Equals(mode, FusionModeRrf, StringComparison.OrdinalIgnoreCase)
+            ? FusionModeRrf
+            : FusionModeWeightedSum;
+
+    /// <summary>
+    /// 加权融合中向量相似度的权重（0~1，默认 0.3）：<c>sim = (1-vw)·关键词分 + vw·向量分</c>。
+    /// 库级 <c>vector_similarity_weight</c> 可覆盖；<c>Rrf</c> 模式下不生效。
+    /// </summary>
+    public double VectorSimilarityWeight { get; set; } = 0.3;
+
     /// <summary>结果重排总开关：关闭后忽略智能体选择的 Rerank 模型，直接使用融合排序</summary>
     public bool RerankEnabled { get; set; } = true;
 
@@ -510,6 +582,13 @@ public sealed class AiRagOptions
     /// <summary>ONNX Runtime 线程数（0 表示由运行时决定）。</summary>
     public int OnnxRerankIntraOpThreads { get; set; }
 
+    /// <summary>
+    /// 库级 rank feature 的加分口径：最终分 = 融合分 + <see cref="TagWeight"/>·标签相似度 + 块重要度。
+    /// <para>标签相似度来自元数据 schema 中声明 <c>important</c> 的字段（问题命中哪些标签值），
+    /// 块重要度为文档首页块 / 标题块 / QA 块的固定加分。只在库级 <c>rank_feature_enabled=true</c> 时生效。</para>
+    /// </summary>
+    public AiRagRankFeatureOptions RankFeature { get; set; } = new();
+
     public int IndexBatchSize { get; set; } = 10;
     public int IndexLeaseMinutes { get; set; } = 5;
     public int MaxIndexAttempts { get; set; } = 3;
@@ -517,6 +596,22 @@ public sealed class AiRagOptions
     public int VectorSyncBatchSize { get; set; } = 20;
     public int VectorSyncRetrySeconds { get; set; } = 30;
     public int VectorDeleteRetentionMinutes { get; set; } = 10;
+}
+
+/// <summary>rank feature 加分权重（查询期参数，不进入索引 digest）。</summary>
+public sealed class AiRagRankFeatureOptions
+{
+    /// <summary>标签相似度乘数；标签来自元数据 schema 的 important 字段。</summary>
+    public double TagWeight { get; set; } = 10;
+
+    /// <summary>文档首页块加分。</summary>
+    public double FirstPageWeight { get; set; } = 0.5;
+
+    /// <summary>带标题（章节面包屑）块加分。</summary>
+    public double HeadingWeight { get; set; } = 0.3;
+
+    /// <summary>QA 块（带生成问题）加分。</summary>
+    public double QuestionBlockWeight { get; set; } = 0.3;
 }
 
 /// <summary>向量存储配置；外部连接信息仅由部署注入</summary>

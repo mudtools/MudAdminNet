@@ -226,6 +226,33 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task 工作台进度快照只含活跃文档且携带阶段与取消标志()
+    {
+        await SeedKnowledgeAsync();
+        var processing = await InsertDocumentAsync("处理中.md", AiKnowledgeDocumentStatus.Processing,
+            AiKnowledgeVectorSyncStatus.Pending);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.IndexStage, AiKnowledgeIndexProgress.StageEmbedding)
+            .Set(a => a.IndexProgress, 42)
+            .Set(a => a.CancelRequested, true)
+            .Where(a => a.Id == processing.Id).ExecuteAffrowsAsync();
+        await InsertDocumentAsync("已取消.md", AiKnowledgeDocumentStatus.Cancelled,
+            AiKnowledgeVectorSyncStatus.Pending);
+        await InsertDocumentAsync("就绪.md", AiKnowledgeDocumentStatus.Ready, AiKnowledgeVectorSyncStatus.Synced);
+
+        var workspace = await HandleWorkspaceAsync();
+
+        var snapshot = Assert.Single(workspace!.IndexingDocuments);
+        Assert.Equal(processing.Id, snapshot.Id);
+        Assert.Equal("处理中.md", snapshot.FileName);
+        Assert.Equal(AiKnowledgeIndexProgress.StageEmbedding, snapshot.IndexStage);
+        Assert.Equal(42, snapshot.IndexProgress);
+        Assert.True(snapshot.CancelRequested);
+        // 已取消是终态：向量位虽回落到 Pending，也不能计入「同步中」或进度快照。
+        Assert.Equal(1, workspace.SyncingDocumentCount);
+    }
+
+    [Fact]
     public async Task 工作台摘要对不存在库返回空()
     {
         var workspace = await HandleWorkspaceAsync(999_999);

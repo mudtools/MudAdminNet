@@ -3,7 +3,8 @@ using MudAdmin.Api.Contracts.Documents;
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>结构化片段在全文中的绝对区间及其元数据。</summary>
-internal readonly record struct SectionRegion(int Start, int End, string? Heading, int? HeadingLevel, int? Page)
+internal readonly record struct SectionRegion(int Start, int End, string? Heading, int? HeadingLevel, int? Page,
+    double? Top = null, double? Left = null)
 {
     public int Length => End - Start;
 }
@@ -36,7 +37,7 @@ internal static class SectionRegions
             }
 
             regions.Add(new SectionRegion(index, index + section.Text.Length, section.Heading,
-                section.HeadingLevel, section.Page));
+                section.HeadingLevel, section.Page, section.Top, section.Left));
             cursor = index + section.Text.Length;
         }
 

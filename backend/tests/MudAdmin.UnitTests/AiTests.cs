@@ -1004,7 +1004,8 @@ public class AiTests
                 captured = call.Arg<AiKnowledgeRetrievalRequest>();
                 return Task.FromResult(new AiKnowledgeRetrievalResult(
                     [new AiChatHistoryMessage("system", "<knowledge_context>敏感知识</knowledge_context>")],
-                    [new AiChatCitation(42, "敏感知识库", 9, "敏感文件.txt", 10, 1, "敏感片段", 0.9)]));
+                    [new AiChatCitation(42, "敏感知识库", 9, "敏感文件.txt", 10, 1, "敏感片段", 0.9)],
+                    [new AiKnowledgeContextBlock(0, "敏感知识")]));
             });
         var masker = Substitute.For<IAiContentMasker>();
         masker.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -1044,12 +1045,16 @@ public class AiTests
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeRetrievalResult(
                 [new AiChatHistoryMessage("system", knowledgeContext)],
-                [new AiChatCitation(42, "知识库", 9, "文件.txt", 10, 1, "片段", 0.9)]));
+                [new AiChatCitation(42, "知识库", 9, "文件.txt", 10, 1, "片段", 0.9)],
+                [new AiKnowledgeContextBlock(0, knowledgeContext)]));
 
         await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever)
             .ChatAsync(Request(null, "问题"));
 
-        Assert.Equal(5_000 - knowledgeContext.Length, Assert.Single(store.CharacterBudgets));
+        // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算
+        var expectedContext = "<knowledge_context>[ID:1] 知识库：知识库；文件：文件.txt\n" +
+                              knowledgeContext + "\n</knowledge_context>\n" + MafAiChatClient.CitationPromptSpec;
+        Assert.Equal(5_000 - expectedContext.Length, Assert.Single(store.CharacterBudgets));
     }
 
     [Fact]
@@ -1068,6 +1073,10 @@ public class AiTests
                     [
                         new AiChatCitation(77, "制度库", 9, "a.txt", 10, 1, "片段", 0.9),
                         new AiChatCitation(88, "别的库", 11, "b.txt", 12, 1, "越界片段", 0.8)
+                    ],
+                    [
+                        new AiKnowledgeContextBlock(0, "制度片段"),
+                        new AiKnowledgeContextBlock(1, "越界片段")
                     ]);
             });
         var resolver = Substitute.For<IKnowledgeScopeResolver>();

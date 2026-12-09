@@ -1,10 +1,13 @@
 import type { AiChatId } from '@mud/contracts/ai';
 
 export type AiKnowledgeDocumentStatus =
-  'Failed' | 'Pending' | 'Processing' | 'Ready';
+  'Cancelled' | 'Failed' | 'Pending' | 'Processing' | 'Ready';
 
 export type AiKnowledgeVectorSyncStatus =
   'Failed' | 'Pending' | 'Synced' | 'Syncing';
+
+/** 文档解析档位：Basic 基础（轻量 OCR 预算）/ Enhanced 增强（300 页、300s、300DPI）/ Vision 视觉转录（增强 + 不可读页视觉补录） */
+export type AiKnowledgeOcrMode = 'Basic' | 'Enhanced' | 'Vision';
 
 export interface AiKnowledgeEmbeddingModelOption {
   modelKey: string;
@@ -15,6 +18,13 @@ export interface AiKnowledgeEmbeddingModelOption {
 
 /** 库内问答 / 召回测试可选的重排模型；重排无维度概念 */
 export interface AiKnowledgeRerankModelOption {
+  modelKey: string;
+  displayName: string;
+  enabled: boolean;
+}
+
+/** Vision 档可选的视觉模型（聊天类型且声明支持视觉输入） */
+export interface AiKnowledgeVisionModelOption {
   modelKey: string;
   displayName: string;
   enabled: boolean;
@@ -65,12 +75,24 @@ export interface AiKnowledge {
   chunkOverlapChars?: null | number;
   /** 库级文档元数据 schema（JSON 字段数组串）；留空表示未声明、不抽取元数据 */
   metadataSchemaJson?: null | string;
-  /** 库级分块预设（paper/laws/table/presentation/one）；留空沿用全局策略 */
+  /** 库级分块预设（paper/laws/table/presentation/one/qa）；留空沿用全局策略 */
   chunkingPreset?: null | string;
   /** 库级重叠百分比（0-50）；留空沿用固定重叠字符数 */
   chunkOverlapPercent?: null | number;
   /** 库级自动生成问题开关；留空沿用全局开关 */
   autoQuestions?: boolean | null;
+  /** 库级父子分块开关；留空沿用全局配置（Ai:Rag:ParentChildEnabled） */
+  parentChild?: boolean | null;
+  /** 库级向量相似度权重（0-1）；留空沿用全局 Ai:Rag:VectorSimilarityWeight */
+  vectorSimilarityWeight?: null | number;
+  /** 库级纯向量开关；留空沿用全局混合检索开关 */
+  vectorOnly?: boolean | null;
+  /** 库级 rank feature 开关；开启后按「融合分 + 标签相似度 + 块重要度」重排 */
+  rankFeatureEnabled?: boolean | null;
+  /** 库级默认解析档位；上传未显式指定时采用（只影响此后上传与显式重置） */
+  defaultOcrMode: AiKnowledgeOcrMode;
+  /** 库级视觉模型；留空表示 Vision 档取全局默认视觉模型 */
+  visualModelKey?: null | string;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
@@ -88,12 +110,24 @@ export interface AiKnowledgePayload {
   chunkOverlapChars?: null | number;
   /** 元数据 schema（JSON 字段数组串）；留空清除（不再抽取元数据） */
   metadataSchemaJson?: null | string;
-  /** 分块预设（paper/laws/table/presentation/one）；留空沿用全局策略 */
+  /** 分块预设（paper/laws/table/presentation/one/qa）；留空沿用全局策略 */
   chunkingPreset?: null | string;
   /** 重叠百分比（0-50）；留空沿用固定重叠字符数 */
   chunkOverlapPercent?: null | number;
   /** 自动生成问题；留空沿用全局开关 */
   autoQuestions?: boolean | null;
+  /** 父子分块；留空沿用全局配置 */
+  parentChild?: boolean | null;
+  /** 向量相似度权重（0-1）；留空沿用全局值 */
+  vectorSimilarityWeight?: null | number;
+  /** 纯向量开关；留空沿用全局混合检索开关 */
+  vectorOnly?: boolean | null;
+  /** rank feature 开关；留空表示关闭 */
+  rankFeatureEnabled?: boolean | null;
+  /** 默认解析档位；留空取系统默认（Enhanced） */
+  defaultOcrMode?: AiKnowledgeOcrMode | null;
+  /** 视觉模型；留空表示 Vision 档取全局默认视觉模型 */
+  visualModelKey?: null | string;
 }
 
 export interface AiKnowledgeUpdatePayload extends AiKnowledgePayload {
@@ -132,13 +166,28 @@ export interface AiKnowledgeDocument {
   ocrPages?: null | string;
   /** 未能识别文字的页码（逗号分隔，升序）；全部可读时为 null */
   unreadablePages?: null | string;
-  /** OCR 模式：Standard 标准 / Thorough 增强识别 */
-  ocrMode?: string;
+  /** 解析档位：Basic 基础 / Enhanced 增强 */
+  ocrMode?: AiKnowledgeOcrMode;
   /** 文档级元数据（JSON 对象）；`null` 表示未抽取 */
   metaFieldsJson?: null | string;
+  /** 索引阶段：0 空闲 / 1 解析 / 2 分段 / 3 向量化 / 4 同步 / 5 完成 / -1 失败 */
+  indexStage: number;
+  /** 索引进度百分比（0~100） */
+  indexProgress: number;
+  /** 是否已请求取消；处理中且为 true 时为「取消中」过渡态 */
+  cancelRequested: boolean;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
+}
+
+/** 单篇文档的索引进度快照（随工作台轮询下发） */
+export interface AiKnowledgeIndexingDocument {
+  id: AiChatId;
+  fileName: string;
+  indexStage: number;
+  indexProgress: number;
+  cancelRequested: boolean;
 }
 
 /** 文档工作台摘要：四类计数与能力位（轻量，可每 5 秒轮询） */
@@ -153,10 +202,18 @@ export interface AiKnowledgeWorkspace {
   embeddingDimension: number;
   /** 库级重排模型；召回测试面板用作下拉默认值 */
   rerankModelKey?: null | string;
+  /** 库级默认解析档位；上传对话框据此预选 */
+  defaultOcrMode: AiKnowledgeOcrMode;
+  /** 库级视觉模型；留空表示 Vision 档取全局默认视觉模型 */
+  visualModelKey?: null | string;
+  /** 库级元数据 schema JSON（召回测试条件构造器字段来源）；未声明时为空 */
+  metadataSchemaJson?: null | string;
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;
   syncingDocumentCount: number;
+  /** 正在索引（含外部向量同步）的文档进度快照，仅展示用途 */
+  indexingDocuments: AiKnowledgeIndexingDocument[];
   canQuery: boolean;
   canRead: boolean;
   canEditDocuments: boolean;
@@ -190,8 +247,8 @@ export interface AiKnowledgeChunk {
   heading?: null | string;
   page?: null | number;
   tokenCount: number;
-  /** 父子分块的父块正文（已截断到回显上限）；非父子分块为空 */
-  parentContent?: null | string;
+  /** 父子分块的父块键；隐藏父行不返回，子块携带所属父块键 */
+  parentKey?: null | string;
   hasVector: boolean;
   vectorTargetId?: AiChatId | null;
 }

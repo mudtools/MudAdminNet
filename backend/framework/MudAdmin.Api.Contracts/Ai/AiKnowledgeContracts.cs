@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>服务端历史与知识检索共用的最小消息结构。</summary>
@@ -15,6 +17,9 @@ public static class AiKnowledgeDocumentStatus
     public const string Processing = "Processing";
     public const string Ready = "Ready";
     public const string Failed = "Failed";
+
+    /// <summary>用户主动取消索引（终态）；可重新索引。取消中的过渡态由 <c>Processing + CancelRequested</c> 派生。</summary>
+    public const string Cancelled = "Cancelled";
 }
 
 public static class AiKnowledgeVectorSyncStatus
@@ -179,7 +184,10 @@ public sealed record AiKnowledgeIndexChunk(
     int EndPosition = 0,
     string? Heading = null,
     int? Page = null,
-    string? ParentContent = null,
+    double? Top = null,
+    double? Left = null,
+    string? ParentKey = null,
+    bool IsVisible = true,
     string PrefixText = "",
     string? Keywords = null,
     string? Questions = null);
@@ -214,11 +222,13 @@ public sealed record AiKnowledgeChunkEnhanceResult(
     string? Note = null);
 
 /// <summary>文档元数据字段声明（库级 schema）；<see cref="Enum"/> 非空时作为严格取值白名单。</summary>
+/// <param name="Important">标记为重要标签：检索期 rank feature 用该字段值匹配问题并加权。</param>
 public sealed record AiMetadataField(
     string Key,
     string? Type = null,
     string? Description = null,
-    IReadOnlyList<string>? Enum = null);
+    IReadOnlyList<string>? Enum = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Important = false);
 
 /// <summary>
 /// 索引期文档元数据抽取端口：按库级 schema 调用 LLM，输出仅含声明键的 JSON 对象。
@@ -320,9 +330,16 @@ public sealed record AiKnowledgeRetrievalRequest(
     AiMetadataFilter? MetadataFilter = null,
     IReadOnlyList<string>? MetadataKeys = null);
 
+/// <summary>
+/// 引用片段正文块：与 <see cref="AiKnowledgeRetrievalResult.Citations"/> 同序（<c>CitationIndex</c> 为 0 基），
+/// 供上层按作用域白名单<b>重建上下文</b>——只删引用而保留原文会让越界内容继续进 prompt（BUG-06）。
+/// </summary>
+public sealed record AiKnowledgeContextBlock(int CitationIndex, string Body);
+
 public sealed record AiKnowledgeRetrievalResult(
     IReadOnlyList<AiChatHistoryMessage> ContextMessages,
-    IReadOnlyList<AiChatCitation> Citations);
+    IReadOnlyList<AiChatCitation> Citations,
+    IReadOnlyList<AiKnowledgeContextBlock>? ContextBlocks = null);
 
 /// <summary>对话运行时通过 Contracts 消费知识检索，不直接引用知识模块。</summary>
 public interface IKnowledgeRetriever

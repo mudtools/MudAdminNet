@@ -68,7 +68,7 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
         {
             Assert.True(row.HasVector);
             Assert.Equal(400, row.VectorTargetId);
-            Assert.Null(row.ParentContent);
+            Assert.Null(row.ParentKey);
             // 坐标契约端到端：正文区间 + 前缀 == 完整喂养文本，前端据此高亮原文。
             Assert.Equal(fullText[row.StartPosition..row.EndPosition], row.Content[row.PrefixText.Length..]);
         });
@@ -89,20 +89,18 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
     }
 
     [Fact]
-    public async Task 父子分块的父块正文应被截断到回显上限()
+    public async Task 分段查看默认不返回隐藏父行()
     {
         var fullText = "第一章\n" + new string('甲', 400) + "\n第二章\n" + new string('乙', 400);
         await SeedAsync(fullText, parentChild: true);
-        var longParent = new string('父', AiKnowledgeChunkVo.ParentContentPreviewLength + 200);
-        await _fsql.Update<AiKnowledgeChunk>()
-            .Set(a => a.ParentContent, longParent)
-            .Where(a => a.Id == 1000).ExecuteAffrowsAsync();
+        var hiddenCount = await _fsql.Select<AiKnowledgeChunk>().Where(a => !a.IsVisible).CountAsync();
+        Assert.True(hiddenCount > 0);
 
         var page = await HandleAsync(Query());
-        var first = page.Rows.First();
 
-        Assert.Equal(AiKnowledgeChunkVo.ParentContentPreviewLength, first.ParentContent!.Length);
-        Assert.Equal(longParent[..AiKnowledgeChunkVo.ParentContentPreviewLength], first.ParentContent);
+        var visibleCount = await _fsql.Select<AiKnowledgeChunk>().Where(a => a.IsVisible).CountAsync();
+        Assert.Equal(visibleCount, page.Total);
+        Assert.All(page.Rows, row => Assert.False(string.IsNullOrEmpty(row.ParentKey)));
     }
 
     [Fact]
@@ -241,8 +239,8 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
         var chunks = textChunks.Select((chunk, index) =>
         {
             var entity = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, index + 1, chunk.Text, 3, Bytes(1, 0), 1,
-                400, chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentText,
-                chunk.PrefixText);
+                400, chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText);
             entity.Id = 1000 + index;
             return entity;
         }).ToArray();

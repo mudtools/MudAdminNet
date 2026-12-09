@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   AiKnowledgeDocument,
+  AiKnowledgeOcrMode,
   AiKnowledgeWorkspace,
 } from '@/api/ai/knowledge/model';
 import type { ID, PageQuery } from '@/api/common';
@@ -12,6 +13,7 @@ import { computed, h, ref, useTemplateRef, watch } from 'vue';
 import {
   aiKnowledgeBatchRemove,
   aiKnowledgeBatchReprocess,
+  aiKnowledgeCancelIndex,
   aiKnowledgeDocumentExport,
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
@@ -35,6 +37,7 @@ import {
   MoreOutlined,
   PlusOutlined,
   RedoOutlined,
+  StopOutlined,
   SyncOutlined,
   ThunderboltOutlined,
   UploadOutlined,
@@ -47,6 +50,8 @@ import {
   Dropdown,
   message,
   Modal,
+  Progress,
+  Select,
   Space,
   Tag,
   Tooltip,
@@ -148,6 +153,9 @@ function stageParams(stage?: string): Partial<PageQuery> & {
   status?: AiKnowledgeDocument['status'];
 } {
   switch (stage) {
+    case 'cancelled': {
+      return { status: 'Cancelled' };
+    }
     case 'failed': {
       return { status: 'Failed' };
     }
@@ -319,6 +327,23 @@ function clearFilter() {
 
 // —— 上传队列 ——
 
+/**
+ * 本次上传的解析档位：初始化取库级默认，可在上传前临时覆盖；
+ * 库级默认变化（表单保存后刷新摘要）时跟随重置，避免残留旧库的档位。
+ */
+const uploadOcrMode = ref<AiKnowledgeOcrMode>(props.knowledge.defaultOcrMode);
+watch(
+  () => props.knowledge.defaultOcrMode,
+  (mode) => {
+    uploadOcrMode.value = mode;
+  },
+);
+const uploadOcrModeOptions = computed(() => [
+  { value: 'Basic', label: t('pages.system.aiKnowledge.ocrModeBasic') },
+  { value: 'Enhanced', label: t('pages.system.aiKnowledge.ocrModeEnhanced') },
+  { value: 'Vision', label: t('pages.system.aiKnowledge.ocrModeVision') },
+]);
+
 const limits = ref<null | {
   allowedExtensions: string[];
   maxDocumentBytes: number;
@@ -381,7 +406,8 @@ const {
     emit('changed');
   },
   t,
-  upload: (file) => aiKnowledgeUpload(props.knowledgeId, file),
+  upload: (file) =>
+    aiKnowledgeUpload(props.knowledgeId, file, uploadOcrMode.value),
 });
 
 /** 上传按钮禁用：上传中或知识库已停用（停用库由后端拒绝，前端提前告知原因） */
@@ -504,17 +530,19 @@ async function handleDownload(document: AiKnowledgeDocument) {
 
 async function handleReprocess(
   document: AiKnowledgeDocument,
-  enhancedOcr = false,
+  ocrMode?: AiKnowledgeOcrMode,
 ) {
   try {
-    await aiKnowledgeReprocess(props.knowledgeId, document.id, enhancedOcr);
-    message.success(
-      t(
-        enhancedOcr
+    await aiKnowledgeReprocess(props.knowledgeId, document.id, ocrMode);
+    const submittedKey =
+      ocrMode === 'Vision'
+        ? 'pages.system.aiKnowledge.visionReprocessSubmitted'
+        : ocrMode === 'Enhanced'
           ? 'pages.system.aiKnowledge.enhancedReprocessSubmitted'
-          : 'pages.system.aiKnowledge.reprocessSubmitted',
-      ),
-    );
+          : ocrMode === 'Basic'
+            ? 'pages.system.aiKnowledge.basicReprocessSubmitted'
+            : 'pages.system.aiKnowledge.reprocessSubmitted';
+    message.success(t(submittedKey));
     refresh();
     emit('changed');
   } catch (caught) {
@@ -531,6 +559,16 @@ function pageListText(pages?: null | string) {
   return (pages ?? '').split(',').filter(Boolean).join('、');
 }
 
+/** 解析档位展示名：缺省按库级默认（Enhanced）渲染，避免旧数据留空时显示空白 */
+function ocrModeLabel(mode?: null | string) {
+  if (mode === 'Vision') {
+    return t('pages.system.aiKnowledge.ocrModeVision');
+  }
+  return mode === 'Basic'
+    ? t('pages.system.aiKnowledge.ocrModeBasic')
+    : t('pages.system.aiKnowledge.ocrModeEnhanced');
+}
+
 async function handleRemove(document: AiKnowledgeDocument) {
   try {
     await aiKnowledgeRemoveDocument(props.knowledgeId, document.id);
@@ -542,6 +580,29 @@ async function handleRemove(document: AiKnowledgeDocument) {
       caught instanceof Error
         ? caught.message
         : t('pages.system.aiKnowledge.removeFailed'),
+    );
+  }
+}
+
+/** 取消入口：待处理/处理中且尚未请求取消（处理中已打标即「取消中」，不再重复提供） */
+function canStartCancel(document: AiKnowledgeDocument) {
+  return (
+    !document.cancelRequested &&
+    (document.status === 'Pending' || document.status === 'Processing')
+  );
+}
+
+async function handleCancelIndex(document: AiKnowledgeDocument) {
+  try {
+    await aiKnowledgeCancelIndex(props.knowledgeId, document.id);
+    message.success(t('pages.system.aiKnowledge.cancelIndexSubmitted'));
+    refresh();
+    emit('changed');
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.system.aiKnowledge.cancelIndexFailed'),
     );
   }
 }
@@ -561,9 +622,18 @@ function rowActionItems(
       label: t('pages.common.download'),
     });
   }
+  if (canReprocess.value && canStartCancel(document)) {
+    items.push({
+      icon: h(StopOutlined),
+      key: 'cancel',
+      label: t('pages.system.aiKnowledge.cancelIndexAction'),
+    });
+  }
   if (
     canReprocess.value &&
-    (document.status === 'Ready' || document.status === 'Failed')
+    (document.status === 'Ready' ||
+      document.status === 'Failed' ||
+      document.status === 'Cancelled')
   ) {
     items.push({
       icon: h(SyncOutlined),
@@ -572,8 +642,18 @@ function rowActionItems(
     });
     items.push({
       icon: h(ThunderboltOutlined),
+      key: 'basicReprocess',
+      label: t('pages.system.aiKnowledge.basicReprocessAction'),
+    });
+    items.push({
+      icon: h(ThunderboltOutlined),
       key: 'enhancedReprocess',
       label: t('pages.system.aiKnowledge.enhancedReprocessAction'),
+    });
+    items.push({
+      icon: h(ThunderboltOutlined),
+      key: 'visionReprocess',
+      label: t('pages.system.aiKnowledge.visionReprocessAction'),
     });
   }
   if (canRemoveDocument.value) {
@@ -600,10 +680,31 @@ function handleRowAction(key: string, document: AiKnowledgeDocument) {
     });
     return;
   }
+  if (key === 'cancel') {
+    Modal.confirm({
+      title: t('pages.system.aiKnowledge.cancelIndexConfirm'),
+      onOk: () => handleCancelIndex(document),
+    });
+    return;
+  }
+  if (key === 'basicReprocess') {
+    Modal.confirm({
+      title: t('pages.system.aiKnowledge.basicReprocessConfirm'),
+      onOk: () => handleReprocess(document, 'Basic'),
+    });
+    return;
+  }
   if (key === 'enhancedReprocess') {
     Modal.confirm({
       title: t('pages.system.aiKnowledge.enhancedReprocessConfirm'),
-      onOk: () => handleReprocess(document, true),
+      onOk: () => handleReprocess(document, 'Enhanced'),
+    });
+    return;
+  }
+  if (key === 'visionReprocess') {
+    Modal.confirm({
+      title: t('pages.system.aiKnowledge.visionReprocessConfirm'),
+      onOk: () => handleReprocess(document, 'Vision'),
     });
     return;
   }
@@ -721,7 +822,19 @@ function handleBatchRemove() {
 }
 
 function stageOf(document: AiKnowledgeDocument) {
-  return documentStageOf(document.status, document.vectorSyncStatus);
+  return documentStageOf(
+    document.status,
+    document.vectorSyncStatus,
+    document.cancelRequested,
+  );
+}
+
+/** 进度条只在索引推进期展示：处理中（未请求取消）或本地就绪但向量仍在同步 */
+function showStageProgress(document: AiKnowledgeDocument) {
+  if (document.status === 'Processing') {
+    return !document.cancelRequested;
+  }
+  return document.status === 'Ready' && document.vectorSyncStatus === 'Syncing';
 }
 
 function stageLabel(document: AiKnowledgeDocument) {
@@ -780,6 +893,17 @@ function fileNameTip(document: AiKnowledgeDocument) {
       @submit="handleSearchSubmit"
     >
       <template #toolbar>
+        <Tooltip
+          v-if="canUpload"
+          :title="$t('pages.system.aiKnowledge.uploadOcrModeTip')"
+        >
+          <Select
+            v-model:value="uploadOcrMode"
+            :disabled="uploadDisabled"
+            :options="uploadOcrModeOptions"
+            class="w-24"
+          />
+        </Tooltip>
         <Tooltip v-if="canUpload" :title="uploadDisabledReason">
           <span>
             <Upload
@@ -943,6 +1067,17 @@ function fileNameTip(document: AiKnowledgeDocument) {
                 }}
               </span>
               <Tooltip
+                :title="
+                  $t('pages.system.aiKnowledge.ocrModeTip', {
+                    mode: ocrModeLabel(row.ocrMode),
+                  })
+                "
+              >
+                <span class="text-muted-foreground shrink-0 text-[11px]">
+                  {{ ocrModeLabel(row.ocrMode) }}
+                </span>
+              </Tooltip>
+              <Tooltip
                 v-if="row.ocrApplied && row.ocrPages"
                 :title="
                   $t('pages.system.aiKnowledge.ocrPagesTip', {
@@ -979,22 +1114,40 @@ function fileNameTip(document: AiKnowledgeDocument) {
           </div>
         </template>
         <template #stage="{ row }">
-          <span class="inline-flex items-center gap-1">
-            <Tag :color="stageOf(row).color">{{ stageLabel(row) }}</Tag>
-            <!-- 重试次数只在非 0 时出现，避免单独占一列（表格宽度预算紧张） -->
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span class="inline-flex items-center gap-1">
+              <Tag :color="stageOf(row).color">{{ stageLabel(row) }}</Tag>
+              <!-- 重试次数只在非 0 时出现，避免单独占一列（表格宽度预算紧张） -->
+              <Tooltip
+                v-if="row.attempts > 0"
+                :title="
+                  $t('pages.system.aiKnowledge.stageAttemptsTip', {
+                    count: row.attempts,
+                  })
+                "
+              >
+                <span class="text-muted-foreground text-[11px]">
+                  ×{{ row.attempts }}
+                </span>
+              </Tooltip>
+            </span>
+            <!-- 索引进度来自阶段边界写库 + 5 秒轮询，仅展示用途 -->
             <Tooltip
-              v-if="row.attempts > 0"
+              v-if="showStageProgress(row)"
               :title="
-                $t('pages.system.aiKnowledge.stageAttemptsTip', {
-                  count: row.attempts,
+                $t('pages.system.aiKnowledge.stageProgressTip', {
+                  percent: row.indexProgress,
                 })
               "
             >
-              <span class="text-muted-foreground text-[11px]">
-                ×{{ row.attempts }}
-              </span>
+              <Progress
+                :percent="row.indexProgress"
+                :show-info="false"
+                class="!m-0"
+                size="small"
+              />
             </Tooltip>
-          </span>
+          </div>
         </template>
         <template #source="{ row }">
           <Tooltip

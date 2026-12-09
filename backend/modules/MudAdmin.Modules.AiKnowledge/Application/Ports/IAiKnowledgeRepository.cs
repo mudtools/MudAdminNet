@@ -29,6 +29,14 @@ public interface IAiKnowledgeRepository
         IReadOnlyCollection<long> chunkIds, CancellationToken ct = default);
 
     /// <summary>
+    /// 读取隐藏父行正文（父子检索提升用）；键为 (文档ID, 父块键)，缺失的键不在结果中。
+    /// 父块键内容哈希自父块正文，跨代次同键即同文，无需按代次过滤。
+    /// </summary>
+    Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(
+        IReadOnlyCollection<long> documentIds, IReadOnlyCollection<string> parentKeys,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// 读取指定分段的本地向量（用于检索后处理去重，避免再次调用 embedding）。
     /// 返回 chunkId → 向量；缺失的 id 不在字典中。
     /// </summary>
@@ -64,7 +72,7 @@ public interface IAiKnowledgeRepository
     Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
         Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default);
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
-    Task<bool> ReprocessAsync(long knowledgeId, long documentId, bool enhancedOcr, DateTime nowUtc,
+    Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
         CancellationToken ct = default);
 
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
@@ -89,7 +97,25 @@ public interface IAiKnowledgeRepository
         CancellationToken ct = default);
     Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
 
+    /// <summary>写索引阶段/进度（仅当前租约持有者）；不推进版本、不改租约。</summary>
+    Task ReportIndexProgressAsync(long documentId, int generation, DateTime leaseUntil, int stage, int progress,
+        CancellationToken ct = default);
+
+    /// <summary>批次边界检查取消标志；旧代次返回 false。</summary>
+    Task<bool> IsCancelRequestedAsync(long documentId, int generation, CancellationToken ct = default);
+
+    /// <summary>用户请求取消：待处理/失败直接转 Cancelled；处理中只置标志，等索引器收口。</summary>
+    Task<bool> RequestCancelAsync(long knowledgeId, long documentId, DateTime nowUtc,
+        CancellationToken ct = default);
+
+    /// <summary>索引器收口取消：置 Cancelled 并释放租约。</summary>
+    Task<bool> CancelIndexAsync(AiKnowledgeIndexLease lease, DateTime nowUtc, CancellationToken ct = default);
+
     Task<IReadOnlyList<AiKnowledgeRetrievalTarget>> ListRetrievalTargetsAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
+
+    /// <summary>库级检索融合口径（向量权重覆盖与纯向量开关）；用于查询期加权融合，不触发重建。</summary>
+    Task<IReadOnlyList<AiKnowledgeRetrievalSetting>> ListRetrievalSettingsAsync(
         IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
     Task<AiVectorOutboxWork?> ClaimVectorOutboxAsync(string ownerId, DateTime nowUtc,
         TimeSpan leaseDuration, CancellationToken ct = default);
@@ -104,11 +130,21 @@ public interface IAiKnowledgeRepository
         TimeSpan leaseDuration, CancellationToken ct = default);
     Task MarkVectorDeleteCleanedAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
         DateTime nowUtc, TimeSpan deleteRetention, CancellationToken ct = default);
-    Task FailVectorDeleteAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
-        string errorMessage, DateTime nextAttemptAtUtc, CancellationToken ct = default);
+
+    /// <summary>清理失败；返回是否已转入死信（达到失败上限，停止自动重试）。</summary>
+    Task<bool> FailVectorDeleteAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
+        string errorMessage, DateTime nextAttemptAtUtc, DateTime nowUtc, int maxFailures,
+        CancellationToken ct = default);
+
+    /// <summary>人工重置死信，回到待清理。</summary>
+    Task ResetVectorDeleteDeadLetterAsync(long knowledgeId, long deleteId, CancellationToken ct = default);
 }
 
 public sealed record AiKnowledgeEmbeddingTarget(long KnowledgeId, string EmbeddingModelKey);
+
+/// <summary>库级检索口径：<see cref="VectorSimilarityWeight"/> 为 null 时沿用全局；<see cref="VectorOnly"/> 为 null 时按全局混合检索开关。</summary>
+public sealed record AiKnowledgeRetrievalSetting(long KnowledgeId, double? VectorSimilarityWeight, bool? VectorOnly,
+    bool RankFeatureEnabled = false, string? MetadataSchemaJson = null);
 
 public sealed record AiKnowledgeCitationRow(
     long ChunkId,
@@ -124,8 +160,14 @@ public sealed record AiKnowledgeCitationRow(
     int EndPosition,
     string? Heading,
     int? Page,
-    string? ParentContent,
-    string PrefixText = "");
+    string? ParentKey,
+    string PrefixText = "",
+    string? Keywords = null,
+    string? Questions = null,
+    /// <summary>标题位：分块所属章节标题（面包屑），供重排术语加权 title×2。</summary>
+    string? Title = null,
+    /// <summary>重要关键词位：增强产出的关键词，供重排术语加权 importantKeyword×5。</summary>
+    string? ImportantKeyword = null);
 
 public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,
@@ -142,6 +184,10 @@ public sealed record AiKnowledgeDocumentMetaRow(
     string? MetaFieldsJson);
 
 /// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
+/// <remarks>
+/// <see cref="IsVisible"/> 为 false 的行是隐藏父行：复用时不重新 embedding，
+/// 仍按行持久化以保留 <see cref="ParentKey"/> 提升关系。
+/// </remarks>
 public sealed record AiKnowledgeReusableChunk(
     int ChunkNo,
     string Content,
@@ -150,7 +196,10 @@ public sealed record AiKnowledgeReusableChunk(
     int EndPosition,
     string? Heading,
     int? Page,
-    string? ParentContent,
+    double? Top,
+    double? Left,
+    string? ParentKey,
+    bool IsVisible,
     string PrefixText,
     string? Keywords,
     string? Questions);

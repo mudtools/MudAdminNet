@@ -97,7 +97,8 @@ public static class AiKnowledgeMetadataSchema
                     }
                 }
                 fields.Add(new AiMetadataField(key.Trim(), GetString(item, "type"),
-                    GetString(item, "description"), enumValues.Count == 0 ? null : enumValues));
+                    GetString(item, "description"), enumValues.Count == 0 ? null : enumValues,
+                    GetBool(item, "important")));
             }
             return fields;
         }
@@ -147,4 +148,8 @@ public static class AiKnowledgeMetadataSchema
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()?.Trim()
             : null;
+
+    private static bool GetBool(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+           && value.GetBoolean();
 }

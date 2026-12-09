@@ -1,5 +1,7 @@
 using FluentValidation;
 
+using MudAdmin.Modules.AiKnowledge.Domain;
+
 namespace MudAdmin.Modules.AiKnowledge.Application;
 
 public sealed class AddAiKnowledgeCommandValidator : AbstractValidator<AddAiKnowledgeCommand>
@@ -12,6 +14,10 @@ public sealed class AddAiKnowledgeCommandValidator : AbstractValidator<AddAiKnow
         RuleFor(x => x.Body.EmbeddingModelKey).NotEmpty().WithMessage("请选择 Embedding 模型")
             .MaximumLength(100).WithMessage("Embedding 模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.RerankModelKey).MaximumLength(100).WithMessage("重排模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.VisualModelKey).MaximumLength(100).WithMessage("视觉模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.DefaultOcrMode)
+            .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
+            .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
     }
 }
 
@@ -27,6 +33,10 @@ public sealed class UpdateAiKnowledgeCommandValidator : AbstractValidator<Update
         RuleFor(x => x.Body.EmbeddingModelKey).NotEmpty().WithMessage("请选择 Embedding 模型")
             .MaximumLength(100).WithMessage("Embedding 模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.RerankModelKey).MaximumLength(100).WithMessage("重排模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.VisualModelKey).MaximumLength(100).WithMessage("视觉模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.DefaultOcrMode)
+            .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
+            .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
     }
 }
 
@@ -57,6 +67,9 @@ public sealed class UploadAiKnowledgeDocumentCommandValidator : AbstractValidato
             .MaximumLength(255).WithMessage("文件名不能超过 255 个字符");
         RuleFor(x => x.FileSize).GreaterThan(0).WithMessage("文件不能为空");
         RuleFor(x => x.Content).NotNull().WithMessage("文件内容不能为空");
+        RuleFor(x => x.OcrMode)
+            .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
+            .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
     }
 }
 
@@ -67,12 +80,38 @@ public sealed class ReprocessAiKnowledgeDocumentCommandValidator
     {
         RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
         RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.OcrMode)
+            .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
+            .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
+    }
+}
+
+public sealed class BatchReprocessAiKnowledgeDocumentsCommandValidator
+    : AbstractValidator<BatchReprocessAiKnowledgeDocumentsCommand>
+{
+    public BatchReprocessAiKnowledgeDocumentsCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentIds).NotEmpty().WithMessage("请选择要重跑的文档");
+        RuleFor(x => x.OcrMode)
+            .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
+            .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
     }
 }
 
 public sealed class DeleteAiKnowledgeDocumentCommandValidator : AbstractValidator<DeleteAiKnowledgeDocumentCommand>
 {
     public DeleteAiKnowledgeDocumentCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+    }
+}
+
+public sealed class RequestAiKnowledgeDocumentCancelCommandValidator
+    : AbstractValidator<RequestAiKnowledgeDocumentCancelCommand>
+{
+    public RequestAiKnowledgeDocumentCancelCommandValidator()
     {
         RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
         RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");

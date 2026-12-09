@@ -34,6 +34,9 @@ internal static class AiKnowledgeMapping
         OcrPages = entity.OcrPages,
         UnreadablePages = entity.UnreadablePages,
         OcrMode = entity.OcrMode,
+        IndexStage = entity.IndexStage,
+        IndexProgress = entity.IndexProgress,
+        CancelRequested = entity.CancelRequested,
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

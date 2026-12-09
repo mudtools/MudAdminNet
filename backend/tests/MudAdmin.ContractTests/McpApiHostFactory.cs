@@ -25,6 +25,9 @@ public sealed class McpApiHostFactory : ApiHostFactory
     {
         base.ConfigureWebHost(builder);
         builder.UseSetting("Jwt:IssuerSigningKey", McpTestToken.SigningKey);
+        // 测试令牌自签 iss/aud=mudadmin，必须覆盖 appsettings 的品牌域，否则 audience 校验失败
+        builder.UseSetting("Jwt:Issuer", McpTestToken.Issuer);
+        builder.UseSetting("Jwt:Audience", McpTestToken.Audience);
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<ITokenService>();
@@ -47,8 +50,8 @@ public sealed class McpApiHostFactory : ApiHostFactory
 internal static class McpTestToken
 {
     public const string SigningKey = "mcp-contract-test-signing-key-not-for-production-0123456789";
-    private const string Issuer = "mudadmin";
-    private const string Audience = "mudadmin";
+    internal const string Issuer = "mudadmin";
+    internal const string Audience = "mudadmin";
     internal const string ClientId = "mud-admin-2026";
 
     public static string Issue(long userId)

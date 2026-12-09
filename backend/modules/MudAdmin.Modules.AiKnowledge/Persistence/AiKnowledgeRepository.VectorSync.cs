@@ -34,7 +34,9 @@ public sealed partial class AiKnowledgeRepository
             .Where(a => a.DocumentId == document.Id && a.IndexGeneration == target.Generation)
             .ExecuteAffrowsAsync(ct);
         await InsertChunksAsync(chunks, target, ct);
-        document.Complete(target.Generation, target.TargetId, chunks.Count, completedAtUtc, enhanceNote,
+        // 分段计数只算可见分段：隐藏父行是父子提升的内部结构，不计入用户可见分段数。
+        var chunkCount = chunks.Count(chunk => chunk.IsVisible);
+        document.Complete(target.Generation, target.TargetId, chunkCount, completedAtUtc, enhanceNote,
             metaFieldsJson, indexDigest, diagnostics);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
@@ -43,13 +45,16 @@ public sealed partial class AiKnowledgeRepository
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced,
                 VectorSyncError = null,
                 PublishedTargetId = target.TargetId,
-                ChunkCount = chunks.Count,
+                ChunkCount = chunkCount,
                 EnhanceNote = document.EnhanceNote,
                 MetaFieldsJson = document.MetaFieldsJson,
                 IndexDigest = document.IndexDigest,
                 OcrApplied = document.OcrApplied,
                 OcrPages = document.OcrPages,
-                UnreadablePages = document.UnreadablePages
+                UnreadablePages = document.UnreadablePages,
+                IndexStage = AiKnowledgeIndexProgress.StageCompleted,
+                IndexProgress = 100,
+                CancelRequested = false
             })
             .Set(a => a.IndexedAt, completedAtUtc)
             .Set(a => a.LeaseUntil, null)
@@ -85,11 +90,19 @@ public sealed partial class AiKnowledgeRepository
         {
             throw new ConcurrencyConflictException("文档索引租约或代次已变化");
         }
+        // 取消请求与收尾并发：立即收口为 Cancelled 并释放租约，不把结果发布出去。
+        if (document.CancelRequested)
+        {
+            await CancelIndexCoreAsync(lease, preparedAtUtc, ct);
+            throw new ConcurrencyConflictException("文档已请求取消索引");
+        }
         await InsertTargetAsync(target, ct);
         await fsql.Delete<AiKnowledgeChunk>()
             .Where(a => a.DocumentId == document.Id && a.IndexGeneration == target.Generation)
             .ExecuteAffrowsAsync(ct);
         await InsertChunksAsync(chunks, target, ct);
+        // FreeSql 无法在 Set 表达式中翻译集合 Count，先算好可见块数再落库。
+        var visibleChunkCount = chunks.Count(chunk => chunk.IsVisible);
         await fsql.Insert(new AiKnowledgeVectorOutbox
         {
             Id = target.TargetId,
@@ -99,21 +112,25 @@ public sealed partial class AiKnowledgeRepository
             IndexGeneration = target.Generation,
             Attempts = target.Attempts
         }).ExecuteAffrowsAsync(ct);
-        document.PrepareExternalIndex(target.TargetId, chunks.Count, preparedAtUtc, enhanceNote, metaFieldsJson,
-            indexDigest, diagnostics);
+        document.PrepareExternalIndex(target.TargetId, visibleChunkCount, preparedAtUtc,
+            enhanceNote, metaFieldsJson, indexDigest, diagnostics);
+        var progressPlan = IndexProgressPlan;
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
             .Set(a => new AiKnowledgeDocument
             {
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Syncing,
                 VectorSyncError = null,
-                ChunkCount = chunks.Count,
+                ChunkCount = visibleChunkCount,
                 EnhanceNote = document.EnhanceNote,
                 MetaFieldsJson = document.MetaFieldsJson,
                 IndexDigest = document.IndexDigest,
                 OcrApplied = document.OcrApplied,
                 OcrPages = document.OcrPages,
-                UnreadablePages = document.UnreadablePages
+                UnreadablePages = document.UnreadablePages,
+                IndexStage = AiKnowledgeIndexProgress.StageSyncing,
+                IndexProgress = progressPlan.SyncStart,
+                CancelRequested = false
             })
             .Set(a => a.IndexedAt, preparedAtUtc)
             .Set(a => a.LeaseUntil, null)
@@ -142,7 +159,9 @@ public sealed partial class AiKnowledgeRepository
             {
                 LastError = message,
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed,
-                VectorSyncError = message
+                VectorSyncError = message,
+                IndexStage = AiKnowledgeIndexProgress.StageFailed,
+                CancelRequested = false
             })
             .Set(a => a.LeaseUntil, null)
             .Set(a => new AiKnowledgeDocument { Version = (a.Version ?? 1) + 1 })
@@ -173,6 +192,20 @@ public sealed partial class AiKnowledgeRepository
                 knowledge.Id, document.Id, target.IndexGeneration, new AiVectorTargetSnapshot(
                     target.Id, target.KnowledgeId, target.DocumentId, target.IndexGeneration, target.Attempts,
                     target.Provider, target.CollectionName, target.Dimension, target.EmbeddingModelKey)), ct);
+    }
+
+    public async Task<IReadOnlyList<AiKnowledgeRetrievalSetting>> ListRetrievalSettingsAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
+    {
+        var ids = knowledgeIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+        return await fsql.Select<AiKnowledgeRow>()
+            .Where(a => ids.Contains(a.Id))
+            .ToListAsync(a => new AiKnowledgeRetrievalSetting(a.Id, a.VectorSimilarityWeight, a.VectorOnly,
+                a.RankFeatureEnabled, a.MetadataSchemaJson), ct);
     }
 
     public async Task<AiVectorOutboxWork?> ClaimVectorOutboxAsync(string ownerId, DateTime nowUtc,
@@ -300,7 +333,9 @@ public sealed partial class AiKnowledgeRepository
             {
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced,
                 VectorSyncError = null,
-                PublishedTargetId = outbox.TargetId
+                PublishedTargetId = outbox.TargetId,
+                IndexStage = AiKnowledgeIndexProgress.StageCompleted,
+                IndexProgress = 100
             })
             .Set(a => a.IndexedAt, nowUtc)
             .Set(a => a.Version, (document.Version ?? 1) + 1)
@@ -346,7 +381,8 @@ public sealed partial class AiKnowledgeRepository
             .Set(a => new AiKnowledgeDocument
             {
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed,
-                VectorSyncError = message
+                VectorSyncError = message,
+                IndexStage = AiKnowledgeIndexProgress.StageFailed
             })
             .Where(a => a.Id == outbox.DocumentId && a.IndexGeneration == outbox.IndexGeneration
                         && a.Status == AiKnowledgeDocumentStatus.Ready)
@@ -423,7 +459,8 @@ public sealed partial class AiKnowledgeRepository
                 LeaseUntil = null,
                 LastCleanupAt = row.LastCleanupAt,
                 NextAttemptAt = row.NextAttemptAt,
-                LastError = null
+                LastError = null,
+                FailureCount = row.FailureCount
             })
             .Where(a => a.Id == deleteId && a.Version == version && a.OwnerId == ownerId
                         && a.LeaseUntil == leaseUntil && a.Status == AiKnowledgeVectorDeleteStatus.Deleting)
@@ -434,20 +471,30 @@ public sealed partial class AiKnowledgeRepository
         }
     }
 
-    public async Task FailVectorDeleteAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
-        string errorMessage, DateTime nextAttemptAtUtc, CancellationToken ct = default)
+    /// <summary>
+    /// 清理失败：累加失败次数并重排下次尝试时间；达到上限转入死信（返回 <c>true</c>），不再被自动 Claim。
+    /// </summary>
+    public async Task<bool> FailVectorDeleteAsync(long deleteId, int version, string ownerId, DateTime leaseUntil,
+        string errorMessage, DateTime nextAttemptAtUtc, DateTime nowUtc, int maxFailures, CancellationToken ct = default)
     {
-        var message = errorMessage.Length > AiKnowledgeVectorDelete.MaxErrorLength
-            ? errorMessage[..AiKnowledgeVectorDelete.MaxErrorLength]
-            : errorMessage;
+        var row = await fsql.Select<AiKnowledgeVectorDelete>().Where(a => a.Id == deleteId).FirstAsync(ct)
+                  ?? throw new ConcurrencyConflictException("向量删除任务不存在");
+        if (row.Version != version || row.OwnerId != ownerId || row.LeaseUntil != leaseUntil
+            || row.Status != AiKnowledgeVectorDeleteStatus.Deleting)
+        {
+            throw new ConcurrencyConflictException("向量删除租约已变化");
+        }
+        var deadLettered = row.Fail(errorMessage, nextAttemptAtUtc, nowUtc, maxFailures);
         var affected = await fsql.Update<AiKnowledgeVectorDelete>()
             .Set(a => new AiKnowledgeVectorDelete
             {
-                Status = AiKnowledgeVectorDeleteStatus.Pending,
+                Status = row.Status,
                 OwnerId = null,
                 LeaseUntil = null,
-                NextAttemptAt = nextAttemptAtUtc,
-                LastError = message
+                NextAttemptAt = row.NextAttemptAt,
+                LastError = row.LastError,
+                FailureCount = row.FailureCount,
+                DeadLetteredAt = row.DeadLetteredAt
             })
             .Where(a => a.Id == deleteId && a.Version == version && a.OwnerId == ownerId
                         && a.LeaseUntil == leaseUntil && a.Status == AiKnowledgeVectorDeleteStatus.Deleting)
@@ -455,6 +502,40 @@ public sealed partial class AiKnowledgeRepository
         if (affected == 0)
         {
             throw new ConcurrencyConflictException("向量删除租约已变化");
+        }
+
+        return deadLettered;
+    }
+
+    /// <summary>人工重置死信：回到待清理并清零失败计数，下一轮扫描重新尝试。</summary>
+    public async Task ResetVectorDeleteDeadLetterAsync(long knowledgeId, long deleteId, CancellationToken ct = default)
+    {
+        var row = await fsql.Select<AiKnowledgeVectorDelete>().Where(a => a.Id == deleteId).FirstAsync(ct)
+                  ?? throw new ServiceException("向量删除任务不存在");
+        if (row.KnowledgeId != knowledgeId)
+        {
+            throw new ServiceException("向量删除任务不属于该知识库");
+        }
+        if (row.Status != AiKnowledgeVectorDeleteStatus.DeadLetter)
+        {
+            throw new ServiceException("只有死信状态的向量墓碑可以重置");
+        }
+        row.ResetDeadLetter();
+        var affected = await fsql.Update<AiKnowledgeVectorDelete>()
+            .Set(a => new AiKnowledgeVectorDelete
+            {
+                Status = row.Status,
+                FailureCount = 0,
+                DeadLetteredAt = null,
+                NextAttemptAt = null,
+                LastError = null
+            })
+            .Where(a => a.Id == deleteId && a.Version == row.Version
+                        && a.Status == AiKnowledgeVectorDeleteStatus.DeadLetter)
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            throw new ConcurrencyConflictException("向量删除任务状态已变化");
         }
     }
 
@@ -519,7 +600,8 @@ public sealed partial class AiKnowledgeRepository
         CancellationToken ct)
     {
         var rows = await fsql.Select<AiKnowledgeChunk>()
-            .Where(a => a.VectorTargetId == target.TargetId && a.IndexGeneration == target.Generation)
+            .Where(a => a.VectorTargetId == target.TargetId && a.IndexGeneration == target.Generation
+                        && a.IsVisible)
             .OrderBy(a => a.ChunkNo).ToListAsync(ct);
         return rows.Select(chunk => new AiVectorRecord(
             $"{target.TargetId.ToString(CultureInfo.InvariantCulture)}:{chunk.Id.ToString(CultureInfo.InvariantCulture)}",

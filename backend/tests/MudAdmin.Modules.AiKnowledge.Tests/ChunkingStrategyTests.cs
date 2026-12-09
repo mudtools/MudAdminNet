@@ -141,7 +141,7 @@ public sealed class ChunkingStrategyTests
     }
 
     [Fact]
-    public void 整篇成块时父子模式应带上父块正文()
+    public void 短文档整篇成块时不物化隐藏父行()
     {
         var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
         {
@@ -154,7 +154,8 @@ public sealed class ChunkingStrategyTests
 
         var chunk = Assert.Single(chunker.ChunkForIndex([], text));
 
-        Assert.Equal(text, chunk.ParentText);
+        Assert.True(chunk.IsVisible);
+        Assert.Null(chunk.ParentKey);
     }
 
     [Theory]
@@ -217,7 +218,7 @@ public sealed class ChunkingStrategyTests
     }
 
     [Fact]
-    public void 父子分块子块应携带父块正文且位置为全文坐标()
+    public void 父子分块应物化隐藏父行且子块共享父块键()
     {
         var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
         {
@@ -229,13 +230,23 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = new string('文', 900);
 
-        var chunks = chunker.ChunkForIndex([], text);
+        var chunks = chunker.ChunkForIndex([], text, knowledgeId: 1, documentId: 2);
 
-        Assert.NotEmpty(chunks);
-        Assert.All(chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentText)));
-        Assert.All(chunks, chunk => Assert.True(chunk.ParentText!.Length <= 300));
-        Assert.Contains(chunks, chunk => chunk.Text.Length <= 100);
+        var hidden = chunks.Where(chunk => !chunk.IsVisible).ToArray();
+        var visible = chunks.Where(chunk => chunk.IsVisible).ToArray();
+        Assert.NotEmpty(hidden);
+        Assert.NotEmpty(visible);
+        Assert.All(hidden, chunk =>
+        {
+            Assert.True(chunk.Text.Length <= 300);
+            Assert.False(string.IsNullOrEmpty(chunk.ParentKey));
+        });
+        Assert.All(visible, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentKey)));
+        var visibleKeys = visible.Select(chunk => chunk.ParentKey).ToHashSet();
+        Assert.All(hidden, chunk => Assert.Contains(chunk.ParentKey, visibleKeys));
+        Assert.Contains(visible, chunk => chunk.Text.Length <= 100);
         Assert.Equal(0, chunks[0].StartPosition);
+        Assert.False(chunks[0].IsVisible);
         Assert.Equal(text.Length, chunks[^1].EndPosition);
     }
 
@@ -351,8 +362,9 @@ public sealed class ChunkingStrategyTests
         {
             Assert.Equal("第一章", chunk.Heading);
             Assert.Equal(3, chunk.Page);
-            Assert.False(string.IsNullOrEmpty(chunk.ParentText));
         });
+        Assert.All(chunks.Where(chunk => chunk.IsVisible),
+            chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentKey)));
     }
 
     private static bool AllSurrogatesPaired(string text)

@@ -579,4 +579,47 @@ describe('useAiChat', () => {
     expect(mocks.logout).toHaveBeenCalledTimes(1);
     expect(chat.error.value).toBe('');
   });
+
+  it('answer_final 重写帧应整体替换正文而非追加（PRD-20 F5.1）', async () => {
+    const citation = {
+      chunkId: '300',
+      documentId: '200',
+      knowledgeId: '100',
+      knowledgeName: '知识库',
+      fileName: '文件.txt',
+      chunkNo: 1,
+      page: 2,
+      snippet: '相关知识',
+      score: 0.9,
+      startPosition: 10,
+      endPosition: 18,
+    };
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '据[ID:1]所述',
+        done: false,
+        modelKey: 'm1',
+      });
+      emit(options, {
+        citations: [citation],
+        delta: '据[1]所述',
+        done: false,
+        phase: 'answer_final',
+      });
+      emit(options, { delta: '', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问');
+
+    const assistant = [...chat.messages.value]
+      .reverse()
+      .find((item) => item.role === 'assistant');
+    // 追加会把流式增量重复一遍；同时引用应在终帧到达时去重合并，
+    // 且随后的 done 帧不得把已重写的正文清空。
+    expect(assistant?.content).toBe('据[1]所述');
+    expect(assistant?.citations).toHaveLength(1);
+    expect(chat.phases.value).toEqual([]);
+  });
 });

@@ -49,6 +49,9 @@ public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<A
 
 /// <summary>库内问答 / 召回测试可选的重排模型列表（按 Rerank 类型过滤）。</summary>
 public sealed record GetAiKnowledgeRerankModelsQuery : IQuery<IReadOnlyList<AiKnowledgeRerankModelOption>>;
+
+/// <summary>Vision 档可选的视觉模型列表（聊天类型且声明支持视觉输入）。</summary>
+public sealed record GetAiKnowledgeVisionModelsQuery : IQuery<IReadOnlyList<AiKnowledgeVisionModelOption>>;
 public sealed record GetAiKnowledgeGrantsQuery(long KnowledgeId) : IQuery<ResourceGrantConfigVo>;
 public sealed record GetAiKnowledgeCatalogQuery(PageQuery Page, string? Keyword)
     : IQuery<PageResult<AiKnowledgeCatalogItemVo>>;

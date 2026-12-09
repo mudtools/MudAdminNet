@@ -55,6 +55,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiKnowledgePreviewer>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
         services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
+        services.AddScoped<IAiCitationBinder, AiCitationBinder>();
         services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();

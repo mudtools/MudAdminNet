@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   aiKnowledgeEmbeddingModels: vi.fn(),
   aiKnowledgeRerankModels: vi.fn(),
   aiKnowledgeUpdate: vi.fn(),
+  aiKnowledgeVisionModels: vi.fn(),
 }));
 vi.mock('@/api/ai/knowledge', () => api);
 
@@ -140,6 +141,22 @@ vi.mock('antdv-next', async () => {
       return () => h('div', slots.default?.());
     },
   };
+  const Switch = {
+    name: 'Switch',
+    props: ['checked'],
+    emits: ['update:checked'],
+    setup(props: any, { emit }: any) {
+      return () =>
+        h(
+          'button',
+          {
+            class: 'switch',
+            onClick: () => emit('update:checked', !props.checked),
+          },
+          String(Boolean(props.checked)),
+        );
+    },
+  };
 
   return {
     Empty: passthrough('Empty', ['description']),
@@ -150,6 +167,7 @@ vi.mock('antdv-next', async () => {
     Modal,
     Select,
     Spin,
+    Switch,
     TextArea,
   };
 });
@@ -165,11 +183,17 @@ const rerankOption = {
   displayName: 'BGE 重排',
   enabled: true,
 };
+const visionOption = {
+  modelKey: 'qwen-vl',
+  displayName: '通义视觉',
+  enabled: true,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   api.aiKnowledgeEmbeddingModels.mockResolvedValue([embeddingOption]);
   api.aiKnowledgeRerankModels.mockResolvedValue([rerankOption]);
+  api.aiKnowledgeVisionModels.mockResolvedValue([visionOption]);
   api.aiKnowledgeAdd.mockResolvedValue(1);
   api.aiKnowledgeUpdate.mockResolvedValue(1);
 });
@@ -245,6 +269,106 @@ describe('知识库表单重排字段', () => {
 
     expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
       expect.objectContaining({ rerankModelKey: null }),
+    );
+  });
+
+  it('新增时提交所选视觉模型', async () => {
+    const wrapper = await openModal();
+
+    await wrapper.find('input').setValue('视觉知识库');
+    await wrapper.findAll('select')[0]?.setValue('embedding');
+    await wrapper.findAll('select')[7]?.setValue('qwen-vl');
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ visualModelKey: 'qwen-vl' }),
+    );
+  });
+
+  it('父子分块开关应随表单提交', async () => {
+    const wrapper = await openModal();
+
+    await wrapper.find('input').setValue('父子知识库');
+    await wrapper.findAll('select')[0]?.setValue('embedding');
+    await wrapper.findAll('select')[4]?.setValue('on');
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ parentChild: true }),
+    );
+  });
+
+  it('纯向量检索开关应随表单提交且不触发重建确认', async () => {
+    const record = {
+      autoQuestions: null,
+      chunkOverlapChars: null,
+      chunkOverlapPercent: null,
+      chunkTargetChars: null,
+      chunkingPreset: null,
+      defaultOcrMode: 'Enhanced',
+      documentCount: 3,
+      embeddingModelKey: 'embedding',
+      id: '2',
+      metadataSchemaJson: null,
+      name: '纯向量知识库',
+      parentChild: null,
+      vectorOnly: null,
+      vectorSimilarityWeight: null,
+      version: 2,
+    } as unknown as AiKnowledge;
+    const wrapper = await openModal(record);
+
+    await wrapper.findAll('select')[5]?.setValue('on');
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(state.confirm).not.toHaveBeenCalled();
+    expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '2', vectorOnly: true }),
+    );
+  });
+
+  it('排序特征增强开关应随表单提交且不触发重建确认', async () => {
+    const record = {
+      chunkOverlapChars: null,
+      chunkTargetChars: null,
+      defaultOcrMode: 'Enhanced',
+      documentCount: 3,
+      embeddingModelKey: 'embedding',
+      id: '3',
+      metadataSchemaJson: null,
+      name: '排序特征知识库',
+      parentChild: null,
+      rankFeatureEnabled: false,
+      vectorOnly: null,
+      version: 2,
+    } as unknown as AiKnowledge;
+    const wrapper = await openModal(record);
+
+    await wrapper.find('.switch').trigger('click');
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(state.confirm).not.toHaveBeenCalled();
+    expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '3', rankFeatureEnabled: true }),
+    );
+  });
+
+  it('视觉模型列表加载失败仅提示，提交回落为 null', async () => {
+    api.aiKnowledgeVisionModels.mockRejectedValue(new Error('视觉无权限'));
+    const wrapper = await openModal();
+
+    expect(state.message.warning).toHaveBeenCalledWith('视觉无权限');
+    await wrapper.find('input').setValue('测试知识库');
+    await wrapper.findAll('select')[0]?.setValue('embedding');
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ visualModelKey: null }),
     );
   });
 });
