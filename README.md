@@ -13,7 +13,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 | 能力域         | 关键实现                                                                                                                                                         | 入口                                                        |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| 安装向导       | 首次启动进入 `/install`，探测数据库/缓存、建表、写入种子、落盘部署配置；单机模式安装完成后 Api 热加载连接配置                                                     | `hosts/MudAdmin.Api/Controllers/Install`                    |
+| 安装向导       | 首次启动进入 `/install`，探测数据库/缓存/向量存储、建表、写入种子、落盘部署配置；单机模式安装完成后 Api 热加载连接配置，向量存储需重启两宿主 | `hosts/MudAdmin.Api/Controllers/Install`                    |
 | 认证鉴权       | JWT + Redis 会话双重校验 + refresh 单次轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 默认认证兜底 + 权限过滤器 + 跨端授权票据                               | `hosts/MudAdmin.Api/Controllers/AuthController.cs`          |
 | 组织与权限     | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁                          | `hosts/MudAdmin.Api/Controllers/System`                     |
 | 统一资源授权   | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，前端统一 `ResourceGrantEditor`                                | `IResourceGrantService`、`/system/resource-access/schema/*` |
@@ -267,9 +267,9 @@ JobWorker 不签发令牌，不需要 `Jwt:IssuerSigningKey`（`SecretGovernance
 浏览器打开 <http://localhost:5000/install>：
 
 1. 预检数据库与缓存连通性；
-2. 填写数据库 / Redis / 管理员账号；
+2. 填写数据库 / 向量存储 / Redis / 管理员账号（向量存储可选 BuiltIn / PgVector / Qdrant，PgVector 只检测目标库扩展、不代为安装）；
 3. 自动建表、写入种子数据（核心 `InstallSeedData` + 各模块 `IInstallSeedContributor`）；
-4. 落盘 `appsettings.Install.json`，Api 热加载后连接生效。
+4. 落盘 `appsettings.Install.json`，Api 热加载后数据库与缓存连接生效；向量存储为启动期快照，需重启 Api 与 JobWorker 后生效。
 
 管理端另有 `POST /system/module-seed/sync` 用于运行期缺补种子，页面 `system/module-seed`；演示数据只能经安装向导或 `POST /system/module-seed/demo-data` 写入。
 

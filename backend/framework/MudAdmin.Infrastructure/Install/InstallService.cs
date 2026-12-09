@@ -876,7 +876,8 @@ public sealed partial class InstallService : IInstallService, IDisposable
             configured is not null,
             state.DemoData,
             state.SecretsProvisioned,
-            state.VectorStoreProvider);
+            // 已安装回显安装结果；未安装时回显部署配置中的当前值，托管/复用配置的只读展示才不会误显示 BuiltIn
+            state.VectorStoreProvider ?? ResolveVectorStoreProviderForStatus());
     }
 
     /// <summary>

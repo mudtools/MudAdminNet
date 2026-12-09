@@ -208,6 +208,31 @@ const activeVectorDescription = computed(() =>
 const vectorSummary = computed(
   () => `${vectorProviderLabels[effectiveVectorProvider.value]}`,
 );
+// PgVector 扩展状态徽标：未检测 / 未安装 / 已安装（含版本）
+const vectorExtensionBadge = computed<{
+  text: string;
+  tone: 'fail' | 'ok' | 'unknown';
+}>(() => {
+  const result = vectorTest.value;
+  if (!result) {
+    return {
+      tone: 'unknown',
+      text: t('pages.core.install.vector.extensionNotTested'),
+    };
+  }
+  if (result.extensionDetected) {
+    return {
+      tone: 'ok',
+      text: t('pages.core.install.vector.extensionDetected', {
+        version: result.extensionVersion ?? '-',
+      }),
+    };
+  }
+  return {
+    tone: 'fail',
+    text: t('pages.core.install.vector.extensionMissing'),
+  };
+});
 const vectorProviderOptions = computed<
   {
     disabled: boolean;
@@ -868,6 +893,9 @@ onBeforeUnmount(stopPolling);
           {{ $t('pages.core.install.complete.vectorLabel') }}
           <strong>{{ status.vectorStoreProvider }}</strong>
         </p>
+        <p v-if="status?.vectorStoreProvider" class="center-tip small">
+          {{ $t('pages.core.install.complete.vectorRebuildHint') }}
+        </p>
 
         <div class="complete-actions">
           <Button
@@ -1233,6 +1261,22 @@ onBeforeUnmount(stopPolling);
                   })
                 }}
               </div>
+              <template v-if="!vectorFieldsLocked">
+                <div class="test-row">
+                  <span class="test-flag" :class="vectorExtensionBadge.tone">
+                    {{ vectorExtensionBadge.text }}
+                  </span>
+                </div>
+                <div class="notice subtle vector-guide">
+                  <p class="notice-title">
+                    {{ $t('pages.core.install.vector.pgGuideTitle') }}
+                  </p>
+                  <p>{{ $t('pages.core.install.vector.pgGuideSql') }}</p>
+                  <p>{{ $t('pages.core.install.vector.pgGuidePermission') }}</p>
+                  <p>{{ $t('pages.core.install.vector.pgGuideTemplate') }}</p>
+                  <p>{{ $t('pages.core.install.vector.pgGuideImpact') }}</p>
+                </div>
+              </template>
             </div>
 
             <div
@@ -1326,22 +1370,6 @@ onBeforeUnmount(stopPolling);
                   <p class="test-card-title">{{ vectorTest.message }}</p>
                   <p v-if="vectorTest.detail" class="test-card-detail">
                     {{ vectorTest.detail }}
-                  </p>
-                  <p
-                    v-if="vectorTest.extensionDetected"
-                    class="test-card-detail"
-                  >
-                    {{
-                      $t('pages.core.install.vector.extensionDetected', {
-                        version: vectorTest.extensionVersion,
-                      })
-                    }}
-                  </p>
-                  <p
-                    v-else-if="database.provider === 'postgresql'"
-                    class="test-card-detail"
-                  >
-                    {{ $t('pages.core.install.vector.extensionMissing') }}
                   </p>
                   <p
                     v-if="!vectorTest.success && vectorTest.advice"
@@ -2238,6 +2266,16 @@ onBeforeUnmount(stopPolling);
   background: rgb(220 38 38 / 12%);
 }
 
+.test-flag.unknown {
+  color: var(--muted-foreground, #64748b);
+  background: rgb(100 116 139 / 12%);
+}
+
+/* PgVector 手动处理指引：SQL / 权限前提 / 技巧 / 影响，逐行展示 */
+.vector-guide p + p {
+  margin-top: 4px;
+}
+
 .test-card {
   padding: 12px 14px;
   font-size: 13px;
@@ -2547,7 +2585,7 @@ onBeforeUnmount(stopPolling);
     align-items: stretch;
   }
 
-  /* 手机端标题区已显示"第 N / 4 步"，操作栏不再重复占一行 */
+  /* 手机端标题区已显示"第 N / 5 步"，操作栏不再重复占一行 */
   .actions-meta {
     display: none;
   }
