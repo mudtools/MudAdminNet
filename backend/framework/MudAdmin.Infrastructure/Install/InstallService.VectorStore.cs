@@ -110,17 +110,22 @@ public sealed partial class InstallService
             pgConnection = string.Empty;
         }
 
-        var endpoint = NullIfWhiteSpace(request?.QdrantEndpoint) ?? string.Empty;
-        if (string.Equals(provider, AiVectorStoreOptions.Qdrant, StringComparison.Ordinal)
-            && !IsValidHttpEndpoint(endpoint))
+        // 未选中 Qdrant 时不保留其地址与密钥：切回 BuiltIn/PgVector 后旧值既无用又属于敏感信息
+        var endpoint = string.Empty;
+        string? apiKey = null;
+        if (string.Equals(provider, AiVectorStoreOptions.Qdrant, StringComparison.Ordinal))
         {
-            throw new ServiceException("请填写有效的 Qdrant 服务地址（http/https 绝对地址，不含用户信息与查询参数）");
-        }
+            endpoint = NullIfWhiteSpace(request?.QdrantEndpoint) ?? string.Empty;
+            if (!IsValidHttpEndpoint(endpoint))
+            {
+                throw new ServiceException("请填写有效的 Qdrant 服务地址（http/https 绝对地址，不含用户信息与查询参数）");
+            }
 
-        var apiKey = NullIfWhiteSpace(request?.QdrantApiKey);
-        if (apiKey is not null && apiKey.Any(char.IsControl))
-        {
-            throw new ServiceException("Qdrant API Key 不能包含换行等控制字符");
+            apiKey = NullIfWhiteSpace(request?.QdrantApiKey);
+            if (apiKey is not null && apiKey.Any(char.IsControl))
+            {
+                throw new ServiceException("Qdrant API Key 不能包含换行等控制字符");
+            }
         }
 
         return new VectorStoreSpec(provider, pgConnection, endpoint, apiKey);
@@ -181,9 +186,41 @@ public sealed partial class InstallService
             return true;
         }
 
-        return !SameConfigText(_configuration["Ai:VectorStore:PgVectorConnectionString"], vector.PgVectorConnectionString)
-               || !SameConfigText(_configuration["Ai:VectorStore:QdrantEndpoint"], vector.QdrantEndpoint)
+        // 只比较当前提供程序真正消费的键：切换提供程序后残留的其他键不参与运行期，清理它们不需要重启
+        if (string.Equals(vector.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (string.Equals(vector.Provider, AiVectorStoreOptions.PgVector, StringComparison.Ordinal))
+        {
+            return !SameConfigText(_configuration["Ai:VectorStore:PgVectorConnectionString"],
+                vector.PgVectorConnectionString);
+        }
+
+        return !SameConfigText(_configuration["Ai:VectorStore:QdrantEndpoint"], vector.QdrantEndpoint)
                || !SameConfigText(_configuration["Ai:VectorStore:QdrantApiKey"], vector.QdrantApiKey ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 状态展示用的提供程序：已安装优先回显安装结果，否则回显部署配置中的当前值（只读展示场景，非法值忽略）。
+    /// </summary>
+    internal string? ResolveVectorStoreProviderForStatus()
+    {
+        var raw = NullIfWhiteSpace(_configuration["Ai:VectorStore:Provider"]);
+        if (raw is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return NormalizeProvider(raw);
+        }
+        catch (ServiceException)
+        {
+            return null;
+        }
     }
 
     private static bool SameConfigText(string? left, string? right)
@@ -240,6 +277,12 @@ public sealed partial class InstallService
         var result = string.Equals(vector.Provider, AiVectorStoreOptions.PgVector, StringComparison.Ordinal)
             ? await ProbePgVectorAsync(vector, cancellationToken)
             : await ProbeQdrantAsync(vector, cancellationToken);
+
+        // PgVector 的目标库可能独立于系统主库：以目标库探测结果为准，不能用主库状态覆盖
+        if (string.Equals(vector.Provider, AiVectorStoreOptions.PgVector, StringComparison.Ordinal))
+        {
+            return result;
+        }
 
         return result with
         {
