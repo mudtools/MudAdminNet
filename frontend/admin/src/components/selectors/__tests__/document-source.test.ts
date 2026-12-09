@@ -1,4 +1,7 @@
-import type { DocumentItem } from '@/api/document/model';
+import type {
+  DocumentCategory,
+  DocumentItem,
+} from '@/api/document/model';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -87,6 +90,36 @@ describe('文档选择器数据源', () => {
     );
     expect(editable.status).toBeUndefined();
     expect(editable.disabled).toBe(false);
+  });
+
+  it('分组树保留分类图标，缺失时用文件夹兜底', async () => {
+    mocks.documentCategoryTree.mockResolvedValue([
+      {
+        children: [{ id: '2', icon: 'lucide:file-text', name: 'Word' }],
+        icon: null,
+        id: '1',
+        name: '办公文档',
+      },
+    ] as unknown as DocumentCategory[]);
+
+    const source = createDocumentSelectorSource();
+    const groups = (await source.groups?.()) ?? [];
+
+    expect(groups).toEqual([
+      {
+        children: [
+          {
+            children: undefined,
+            icon: 'lucide:file-text',
+            key: '2',
+            label: 'Word',
+          },
+        ],
+        icon: 'lucide:folder-open',
+        key: '1',
+        label: '办公文档',
+      },
+    ]);
   });
 
   it('不同上下文使用不同的缓存作用域，避免状态串味', () => {

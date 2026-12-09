@@ -290,6 +290,16 @@ function pick(agent: AiAgentOption, question?: string) {
               size="small"
               @click.stop="pick(agent)"
             >
+              <template #icon>
+                <span
+                  class="size-3.5"
+                  :class="
+                    isCurrent(agent)
+                      ? 'icon-[lucide--message-circle]'
+                      : 'icon-[lucide--message-circle-plus]'
+                  "
+                ></span>
+              </template>
               {{ isCurrent(agent) ? '继续对话' : '开始对话' }}
             </Button>
           </div>

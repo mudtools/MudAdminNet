@@ -22,6 +22,8 @@ import { documentImportState } from '../document-import-state';
 
 const SOURCE_ID = 'admin-document';
 const RESOLVE_PAGE_SIZE = 500;
+/** 分类未配置图标时统一用文件夹兜底，保证树节点左侧对齐 */
+const FALLBACK_CATEGORY_ICON = 'lucide:folder-open';
 
 export function documentStatusOptions(t: TranslateFn): SelectorStatusOption[] {
   return [
@@ -73,19 +75,19 @@ export function documentSelectorColumns(
     columns.push({
       key: 'status',
       title: t('pages.components.documentSelect.columnStatus'),
-      width: 96,
+      width: 80,
     });
   }
   columns.push(
     {
       key: 'fileSize',
       title: t('pages.components.documentSelect.columnSize'),
-      width: 100,
+      width: 80,
     },
     {
       key: 'ownerName',
       title: t('pages.components.documentSelect.columnOwner'),
-      width: 120,
+      width: 100,
     },
   );
   return columns;
@@ -94,6 +96,7 @@ export function documentSelectorColumns(
 function toGroups(nodes: DocumentCategory[]): SelectorGroup[] {
   return nodes.map((node) => ({
     children: node.children?.length ? toGroups(node.children) : undefined,
+    icon: node.icon || FALLBACK_CATEGORY_ICON,
     key: String(node.id),
     label: node.name,
   }));
