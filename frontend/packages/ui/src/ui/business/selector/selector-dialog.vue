@@ -344,11 +344,13 @@ defineExpose({ store })
             {{ text('groupAll') }}
           </Button>
         </div>
-        <Spin :spinning="groupsLoading">
-          <Tree :selected-keys="selectedGroupKeys" :tree-data="groupTree" block-node default-expand-all @select="
-              (keys) => setGroup(keys.length > 0 ? String(keys[0]) : undefined)
-            " />
-        </Spin>
+        <div class="selector__groups-body">
+          <Spin :spinning="groupsLoading">
+            <Tree :selected-keys="selectedGroupKeys" :tree-data="groupTree" block-node default-expand-all @select="
+                (keys) => setGroup(keys.length > 0 ? String(keys[0]) : undefined)
+              " />
+          </Spin>
+        </div>
       </div>
 
       <div class="selector__candidate">
@@ -440,21 +442,33 @@ defineExpose({ store })
 }
 
 .selector__groups {
+  display: flex;
   flex: none;
+  flex-direction: column;
   width: 220px;
   min-height: 0;
-  padding-right: 8px;
-  overflow-y: auto;
-  border-right: 1px solid var(--ant-color-border-secondary);
+  padding: 12px;
+  overflow: hidden;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
 }
 
 .selector__groups-header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
   font-weight: 500;
+}
+
+/* 分组树独立撑满剩余高度，保证三列卡片顶部/底部对齐 */
+.selector__groups-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .selector__candidate {
