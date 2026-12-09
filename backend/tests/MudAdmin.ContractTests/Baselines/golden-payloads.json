@@ -90,6 +90,80 @@
       "deptCode"
     ]
   },
+  "workflow-designer-save-none": {
+    "expectedRevision": "3",
+    "definition": {
+      "flowCode": "leave",
+      "flowName": "请假",
+      "modelValue": "MIMIC",
+      "nodeList": []
+    },
+    "form": {
+      "mode": "none"
+    }
+  },
+  "workflow-designer-save-online": {
+    "expectedRevision": "3",
+    "definition": {
+      "flowCode": "leave",
+      "flowName": "请假",
+      "modelValue": "MIMIC",
+      "formBinding": {
+        "kind": "ONLINE",
+        "formId": "7001",
+        "formVersionId": "7101"
+      },
+      "nodeList": []
+    },
+    "form": {
+      "mode": "online",
+      "formId": "7001",
+      "formVersionId": "7101",
+      "schema": "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[]}"
+    }
+  },
+  "workflow-designer-save-business": {
+    "expectedRevision": "3",
+    "definition": {
+      "flowCode": "leave",
+      "flowName": "请假",
+      "modelValue": "MIMIC",
+      "formBinding": {
+        "kind": "BUSINESS",
+        "route": "/workflow/leave/start"
+      },
+      "nodeList": []
+    },
+    "form": {
+      "mode": "business",
+      "route": "/workflow/leave/start",
+      "descriptor": {
+        "schemaVersion": 1,
+        "engine": "business-descriptor",
+        "fields": [
+          {
+            "field": "leaveDays",
+            "path": "leaveDays",
+            "title": "请假天数",
+            "controlType": "inputNumber",
+            "valueType": "number",
+            "valueShape": "scalar",
+            "allowedOperators": [
+              "eq",
+              "ne",
+              "gt",
+              "ge",
+              "lt",
+              "le"
+            ],
+            "conditionable": true,
+            "permissionable": true,
+            "serverOwned": false
+          }
+        ]
+      }
+    }
+  },
   "ai-agent-compare": {
     "code": 200,
     "msg": "操作成功",

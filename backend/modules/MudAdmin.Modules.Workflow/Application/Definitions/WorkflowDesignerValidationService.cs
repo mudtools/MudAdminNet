@@ -241,7 +241,7 @@ public sealed class WorkflowDesignerValidationService(
         var raw = WorkflowBusinessFormDescriptorValidator.Read(applyNode);
         try
         {
-            return WorkflowBusinessFormDescriptorValidator.Validate(raw, binding.Route!);
+            return WorkflowBusinessFormDescriptorValidator.ValidateStored(raw, binding.Route!);
         }
         catch (DomainException ex)
         {

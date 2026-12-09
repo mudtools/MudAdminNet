@@ -1,4 +1,6 @@
 export * from './api-resolver.js';
+export * from './business-descriptor-examples.js';
+export * from './business-form-manifest.js';
 export * from './business-form-registry.js';
 export * from './business-form.js';
 export * from './condition-ast.js';

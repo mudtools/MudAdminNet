@@ -66,5 +66,8 @@ export function firstBranchError(
 export function issueLocationLabel(issue: FlowIssue): string {
   if (issue.branchId) return '条件';
   if (issue.stepId) return '节点';
+  if (issue.anchor === 'form') return '表单设计';
+  if (issue.anchor === 'release') return '发布';
+  if (issue.anchor === 'basic') return '基本信息';
   return '流程';
 }

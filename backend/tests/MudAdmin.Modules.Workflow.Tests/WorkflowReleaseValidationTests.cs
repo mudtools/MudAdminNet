@@ -15,6 +15,7 @@ using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.Modules.Workflow.Install;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using NSubstitute;
@@ -26,6 +27,9 @@ public sealed class WorkflowReleaseValidationTests
 {
     private const long FormId = 7001;
     private const long DefinitionId = 8001;
+
+    private static readonly string[] DemoSeedFieldNames =
+        ["leaveType", "startDate", "endDate", "leaveDays", "remark"];
     private const string Schema = """
         {
           "schemaVersion": 1,
@@ -107,6 +111,154 @@ public sealed class WorkflowReleaseValidationTests
         fixture.ApplyToEnd.SkipCondition = "eq@@formData.missing|1";
         Assert.Contains(await fixture.Semantic.ValidateAsync(fixture.Nodes, fixture.Skips),
             issue => issue.Message.Contains("未在绑定表单", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void 业务表单_输入态不含route时Apply注入绑定路由()
+    {
+        var fixture = CreateFixture();
+        fixture.Apply.FormBinding = WorkflowFormBinding.Business("/business/demo")
+            .ToStorageJson();
+
+        WorkflowBusinessFormDescriptorValidator.Apply(fixture.Apply, BusinessDescriptor(), "/business/demo");
+
+        using var snapshot = JsonDocument.Parse(
+            WorkflowBusinessFormDescriptorValidator.Read(fixture.Apply)!);
+        Assert.Equal("/business/demo", snapshot.RootElement.GetProperty("route").GetString());
+        var fields = snapshot.RootElement.GetProperty("fields");
+        Assert.Equal(1, fields.GetArrayLength());
+        Assert.Equal("amount", fields[0].GetProperty("field").GetString());
+    }
+
+    [Fact]
+    public void 业务表单_输入态携带route或存储态缺route均被拒绝()
+    {
+        var fixture = CreateFixture();
+        var withRoute = JsonSerializer.Deserialize<JsonElement>(
+            "{\"schemaVersion\":\"1\",\"engine\":\"business-descriptor\","
+            + "\"route\":\"/business/demo\",\"fields\":"
+            + JsonSerializer.Serialize(BusinessDescriptor().GetProperty("fields")) + "}");
+        var error = Assert.Throws<DomainException>(() =>
+            WorkflowBusinessFormDescriptorValidator.Apply(fixture.Apply, withRoute, "/business/demo"));
+        Assert.Contains("route", error.Message, StringComparison.Ordinal);
+
+        var storedError = Assert.Throws<DomainException>(() =>
+            WorkflowBusinessFormDescriptorValidator.ValidateStored(
+                JsonSerializer.Serialize(BusinessDescriptor()), "/business/demo"));
+        Assert.Contains("route", storedError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 演示种子字段集与前端示例对齐()
+    {
+        using var ext = JsonDocument.Parse(WorkflowDemoFormDescriptor.ApplyFormExt);
+        var value = ext.RootElement[0].GetProperty("value").GetString();
+        using var descriptor = JsonDocument.Parse(value!);
+        var names = descriptor.RootElement.GetProperty("fields").EnumerateArray()
+            .Select(field => field.GetProperty("field").GetString())
+            .ToArray();
+        Assert.Equal(DemoSeedFieldNames, names);
+        Assert.Equal("/workflow/leave/start",
+            descriptor.RootElement.GetProperty("route").GetString());
+    }
+
+    [Fact]
+    public void 业务表单_schemaVersion数字形态可落库并规范化为字符串()
+    {
+        var fixture = CreateFixture();
+        var numeric = JsonSerializer.Deserialize<JsonElement>(
+            "{\"schemaVersion\":1,\"engine\":\"business-descriptor\",\"fields\":"
+            + JsonSerializer.Serialize(BusinessDescriptor().GetProperty("fields")) + "}");
+        WorkflowBusinessFormDescriptorValidator.Apply(fixture.Apply, numeric, "/business/demo");
+
+        using var snapshot = JsonDocument.Parse(
+            WorkflowBusinessFormDescriptorValidator.Read(fixture.Apply)!);
+        Assert.Equal("1", snapshot.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("/business/demo", snapshot.RootElement.GetProperty("route").GetString());
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("\"2\"")]
+    public void 业务表单_schemaVersion非1一律拒绝(string versionLiteral)
+    {
+        var fixture = CreateFixture();
+        var json = "{\"schemaVersion\":" + versionLiteral
+                   + ",\"engine\":\"business-descriptor\",\"fields\":"
+                   + JsonSerializer.Serialize(BusinessDescriptor().GetProperty("fields")) + "}";
+        var element = JsonSerializer.Deserialize<JsonElement>(json);
+
+        var error = Assert.Throws<DomainException>(() =>
+            WorkflowBusinessFormDescriptorValidator.Apply(fixture.Apply, element, "/business/demo"));
+
+        Assert.Contains("schemaVersion", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 业务表单_缺描述符时保存与发布均明确拒绝()
+    {
+        var save = CreateFixture();
+        var saveHandler = new SaveDesignerDefinitionCommandHandler(save.Repository, save.Semantic,
+            new WorkflowSubProcessGraphValidator(save.Repository),
+            new WorkflowDesignerFormService(save.Forms, []), Substitute.For<ICurrentUser>(), TimeProvider.System);
+        var saveError = await Assert.ThrowsAsync<DomainException>(() =>
+            saveHandler.Handle(new SaveDesignerDefinitionCommand(new DesignerSaveBo
+            {
+                ExpectedRevision = "0",
+                Definition = ToJson(save.Nodes, save.Skips),
+                Form = new DesignerSaveFormBo { Mode = "business", Route = "/business/demo" }
+            }), CancellationToken.None).AsTask());
+        Assert.Contains("必须提供字段描述符", saveError.Message, StringComparison.Ordinal);
+        await save.Repository.DidNotReceive().AddAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
+        await save.Repository.DidNotReceive().AddNodesAsync(Arg.Any<IReadOnlyList<FlowNode>>(), Arg.Any<CancellationToken>());
+
+        var publish = CreateFixture();
+        publish.Apply.FormBinding = WorkflowFormBinding.Business("/business/demo").ToStorageJson();
+        var timer = new WorkflowTimerStartService(Substitute.For<IFlowEngineRepository>(), TimeProvider.System,
+            Options.Create(new DisplayOptions()), NullLogger<WorkflowTimerStartService>.Instance);
+        var publishHandler = new PublishFlowDefinitionCommandHandler(publish.Repository, publish.Semantic,
+            publish.Forms, new WorkflowFormPublishService(publish.Forms, TimeProvider.System,
+                [], Substitute.For<IBillCodeGenerator>()), Substitute.For<ICurrentUser>(), timer);
+        var publishError = await Assert.ThrowsAsync<DomainException>(() =>
+            publishHandler.Handle(new PublishFlowDefinitionCommand(DefinitionId,
+                new PublishFlowDefinitionBo { ExpectedRevision = "0" }), CancellationToken.None).AsTask());
+        Assert.Contains("业务表单描述符非法", publishError.Message, StringComparison.Ordinal);
+        await publish.Repository.DidNotReceive().UpdatePublishStatusAsync(Arg.Any<IReadOnlyList<long>>(),
+            Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 业务表单_保存快照route取绑定而非载荷()
+    {
+        var save = CreateFixture();
+        IReadOnlyList<FlowNode>? savedNodes = null;
+        save.Repository.AddNodesAsync(Arg.Any<IReadOnlyList<FlowNode>>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                savedNodes = callInfo.Arg<IReadOnlyList<FlowNode>>();
+                return Task.CompletedTask;
+            });
+        var handler = new SaveDesignerDefinitionCommandHandler(save.Repository, save.Semantic,
+            new WorkflowSubProcessGraphValidator(save.Repository),
+            new WorkflowDesignerFormService(save.Forms, []), Substitute.For<ICurrentUser>(), TimeProvider.System);
+
+        await handler.Handle(new SaveDesignerDefinitionCommand(new DesignerSaveBo
+        {
+            ExpectedRevision = "0",
+            Definition = ToJson(save.Nodes, save.Skips),
+            Form = new DesignerSaveFormBo
+            {
+                Mode = "business",
+                Route = "/bound/route",
+                Descriptor = BusinessDescriptor()
+            }
+        }), CancellationToken.None);
+
+        Assert.NotNull(savedNodes);
+        var applyNode = savedNodes!.Single(node => node.NodeCode == FlowSkeleton.ApplyCode);
+        using var snapshot = JsonDocument.Parse(
+            WorkflowBusinessFormDescriptorValidator.Read(applyNode)!);
+        Assert.Equal("/bound/route", snapshot.RootElement.GetProperty("route").GetString());
     }
 
     [Fact]
@@ -230,12 +382,12 @@ public sealed class WorkflowReleaseValidationTests
         }).ToList()
     };
 
+    /// <summary>编辑态输入（无 route）：route 由 Apply 按绑定注入。</summary>
     private static JsonElement BusinessDescriptor()
         => JsonSerializer.Deserialize<JsonElement>("""
             {
               "schemaVersion": "1",
               "engine": "business-descriptor",
-              "route": "/business/demo",
               "fields": [{
                 "field": "amount",
                 "path": "amount",

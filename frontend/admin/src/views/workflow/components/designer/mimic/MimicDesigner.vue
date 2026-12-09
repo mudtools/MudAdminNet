@@ -50,12 +50,16 @@ import { downloadByData } from '@/utils/file/download';
 import { useI18n } from '@mud/ui/locales';
 import {
   branchEndCode,
+  clearStaleBusinessDescriptor,
   createNodeStep,
+  findBusinessFormManifest,
   FlowParseError,
   mergeNodeEvents,
   newNodeCode,
   parseDefinition,
+  parseStoredBusinessDescriptor,
   serializeDocument,
+  toBusinessFormDescriptorInput,
   validateDocument,
 } from '@mud/workflow/core';
 import { FlowPreviewList, PreviewDetail } from '@mud/workflow/views';
@@ -66,7 +70,7 @@ import {
   stringifyFormRule,
 } from '@mud/workflow/views/start';
 import { useMediaQuery } from '@vueuse/core';
-import { Alert, Drawer, Modal, Spin } from 'antdv-next';
+import { Alert, Button, Drawer, Modal, Spin } from 'antdv-next';
 
 import HandlerSelectModal from '../handler/handler-select-modal.vue';
 import ApplicantCard from './components/ApplicantCard.vue';
@@ -174,6 +178,8 @@ const fieldCatalogLoading = ref(false);
 let fieldDescriptorsRequest = 0;
 const panelOpen = ref(false);
 const problemOpen = ref(false);
+/** 缺描述符保存软拦截引导卡（三动作） */
+const descriptorGuideOpen = ref(false);
 const previewOpen = ref(false);
 const activeTab = ref<DesignerTab>('flow');
 const outlineCollapsed = ref(false);
@@ -210,28 +216,49 @@ const disabled = computed(
   () => props.disabled || !document.value.canEdit || loadFailed.value,
 );
 
+const businessRouteRegistered = computed(() => {
+  const binding = document.value.formBinding;
+  if (binding?.kind !== 'BUSINESS') return undefined;
+  return Boolean(findBusinessFormManifest(binding.route));
+});
 const documentIssues = computed(() =>
   validateDocument(document.value, {
     fieldDescriptors: fieldDescriptors.value,
+    routeRegistered: businessRouteRegistered.value,
   }),
 );
-const issues = computed(() =>
-  fieldCatalogError.value
-    ? [
-        {
-          level: 'error' as const,
-          message: fieldCatalogError.value,
-          field: 'formBinding',
-        },
-        ...documentIssues.value,
-      ]
-    : documentIssues.value,
-);
+/** ONLINE 未选精确版本只提示不阻断（D9：不再当作硬错误） */
+const onlineVersionWarning = computed<FlowIssue | null>(() => {
+  const binding = document.value.formBinding;
+  if (binding?.kind !== 'ONLINE' || !binding.formId || binding.formVersionId) {
+    return null;
+  }
+  return {
+    level: 'warning',
+    message: t('pages.workflow.mimic.designer.needOnlineVersion'),
+    field: 'formBinding',
+    anchor: 'basic',
+  };
+});
+const issues = computed<FlowIssue[]>(() => {
+  const extra = onlineVersionWarning.value;
+  return extra ? [...documentIssues.value, extra] : documentIssues.value;
+});
 const errorIssues = computed(() =>
   issues.value.filter((issue) => issue.level === 'error'),
 );
 const warningIssues = computed(() =>
   issues.value.filter((issue) => issue.level === 'warning'),
+);
+/** 唯一允许触发保存软拦截 + 引导卡的级别（当前仅「缺描述符」） */
+const blockingWarning = computed<FlowIssue | undefined>(() =>
+  issues.value.find(
+    (issue) => issue.level === 'warning' && issue.blocking === true,
+  ),
+);
+/** 顶部全局 error 横幅：校验错误优先，其次字段目录装载失败（I5 唯一化） */
+const errorBannerText = computed(
+  () => errorIssues.value[0]?.message || fieldCatalogError.value,
 );
 const errorsByStep = computed(() => {
   const map = new Map<string, string[]>();
@@ -798,7 +825,9 @@ watch(
           return;
         }
         if (!binding.formVersionId) {
-          throw new Error(t('pages.workflow.mimic.designer.needOnlineVersion'));
+          // 非 blocking：仅降级字段目录，由 onlineVersionWarning 提示补选精确版本（D9）。
+          fieldDescriptors.value = [];
+          return;
         }
         fieldCatalogLoading.value = true;
         const fields = await flowFormFields(
@@ -808,11 +837,12 @@ watch(
         if (request !== fieldDescriptorsRequest) return;
         fieldDescriptors.value = fields ?? [];
       } else if (binding?.kind === 'BUSINESS') {
-        const descriptor = businessFormDescriptor();
-        if (!descriptor) {
-          throw new Error(t('pages.workflow.mimic.designer.missingDescriptor'));
-        }
-        fieldDescriptors.value = descriptor.fields;
+        // 描述符非法时由文档校验报错并阻断保存；字段目录降级为空，不再抛错死锁（D1）。
+        const parsed = parseStoredBusinessDescriptor(
+          document.value.startExt?.BusinessFormDescriptor,
+          binding.route,
+        );
+        fieldDescriptors.value = parsed.descriptor?.fields ?? [];
       }
     } catch (error) {
       if (request !== fieldDescriptorsRequest) return;
@@ -827,6 +857,19 @@ watch(
     }
   },
   { immediate: true },
+);
+
+/**
+ * 模式切换 / 撤销 / 草稿恢复后的残留清理（I2/I3）：
+ * formBinding 不再是 BUSINESS 而 startExt 仍带描述符时直接修正当前态；
+ * 不产生历史记录，避免污染撤销栈。
+ */
+watch(
+  () => document.value.formBinding?.kind,
+  (kind) => {
+    if (kind === 'BUSINESS') return;
+    clearStaleBusinessDescriptor(document.value);
+  },
 );
 
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -847,10 +890,14 @@ function buildFormPayload(): DesignerSaveFormBo {
   const binding = document.value.formBinding;
   if (!binding || binding.kind === 'NONE') return { mode: 'none' };
   if (binding.kind === 'BUSINESS') {
+    // 保存载荷使用编辑态输入（无 route），route 由后端按绑定注入。
+    const descriptor = businessFormDescriptor();
     return {
       mode: 'business',
       route: binding.route,
-      descriptor: businessFormDescriptor(),
+      descriptor: descriptor
+        ? toBusinessFormDescriptorInput(descriptor)
+        : undefined,
     };
   }
   const design = document.value.formDesign;
@@ -939,6 +986,11 @@ async function handleSave(): Promise<boolean> {
         count: errorIssues.value.length,
       }),
     );
+    return false;
+  }
+  // blocking warning：不硬报错误，弹三动作引导（去配置/改用在线/改为无表单）
+  if (blockingWarning.value) {
+    descriptorGuideOpen.value = true;
     return false;
   }
   const payload = buildFormPayload();
@@ -1108,7 +1160,60 @@ function handleOutlineSelect(target: Selection) {
   scrollToStep(selectionAnchorId(target));
 }
 
+function openDescriptorGuide() {
+  descriptorGuideOpen.value = false;
+  activeTab.value = 'form';
+}
+
+/** 引导卡「改用在线表单」：切到 ONLINE（未选表单），残留描述符一并清理 */
+function switchToOnlineForm() {
+  commit(
+    (draft) => {
+      draft.formBinding = { kind: 'ONLINE', formId: '', formVersionId: '' };
+      draft.formDesign = undefined;
+      clearStaleBusinessDescriptor(draft);
+    },
+    { historyKey: 'flow.formBinding.switchOnline' },
+  );
+  descriptorGuideOpen.value = false;
+}
+
+/** 引导卡「改为无表单」：二次确认后清空绑定与描述符 */
+function confirmSwitchToNoForm() {
+  Modal.confirm({
+    title: t('pages.workflow.mimic.designer.switchNoneConfirm.title'),
+    content: t('pages.workflow.mimic.designer.switchNoneConfirm.content'),
+    okText: t('pages.workflow.mimic.designer.switchNone'),
+    cancelText: t('pages.common.cancel'),
+    onOk: () => {
+      commit(
+        (draft) => {
+          draft.formBinding = null;
+          clearStaleBusinessDescriptor(draft);
+        },
+        { historyKey: 'flow.formBinding.switchNone' },
+      );
+      descriptorGuideOpen.value = false;
+    },
+  });
+}
+
 function handleLocate(issue: FlowIssue) {
+  if (issue.anchor === 'basic') {
+    activeTab.value = 'basic';
+    problemOpen.value = false;
+    return;
+  }
+  if (issue.anchor === 'form') {
+    activeTab.value = 'form';
+    problemOpen.value = false;
+    return;
+  }
+  if (issue.anchor === 'release') {
+    activeTab.value = 'release';
+    problemOpen.value = false;
+    return;
+  }
   if (issue.branchId) {
     const row = findBranchParent(document.value.steps, issue.branchId);
     if (row) {
@@ -1338,12 +1443,31 @@ onBeforeUnmount(() => {
       :message="loadError"
     />
     <Alert
-      v-if="fieldCatalogError"
+      v-if="errorBannerText"
       class="mx-3 mt-3"
       type="error"
       show-icon
-      :message="fieldCatalogError"
+      :message="errorBannerText"
     />
+    <Alert
+      v-if="!errorBannerText && blockingWarning"
+      class="mx-3 mt-3"
+      type="warning"
+      show-icon
+      :description="blockingWarning.message"
+    >
+      <div class="flex flex-wrap gap-2">
+        <Button size="small" type="primary" @click="openDescriptorGuide">
+          {{ $t('pages.workflow.mimic.designer.gotoDescriptor') }}
+        </Button>
+        <Button size="small" @click="switchToOnlineForm">
+          {{ $t('pages.workflow.mimic.designer.switchOnline') }}
+        </Button>
+        <Button size="small" @click="confirmSwitchToNoForm">
+          {{ $t('pages.workflow.mimic.designer.switchNone') }}
+        </Button>
+      </div>
+    </Alert>
     <Alert
       v-if="saveError"
       class="mx-3 mt-3"
@@ -1466,6 +1590,31 @@ onBeforeUnmount(() => {
       @locate="handleLocate"
       @revalidate="problemsRevalidate"
     />
+
+    <Modal
+      v-model:open="descriptorGuideOpen"
+      :title="$t('pages.workflow.mimic.designer.descriptorGuide.title')"
+      :width="420"
+      :footer="null"
+    >
+      <p class="text-muted-foreground text-sm">
+        {{ $t('pages.workflow.mimic.designer.descriptorGuide.content') }}
+      </p>
+      <div class="mt-4 flex flex-wrap justify-end gap-2">
+        <Button @click="descriptorGuideOpen = false">
+          {{ $t('pages.common.cancel') }}
+        </Button>
+        <Button @click="confirmSwitchToNoForm">
+          {{ $t('pages.workflow.mimic.designer.switchNone') }}
+        </Button>
+        <Button @click="switchToOnlineForm">
+          {{ $t('pages.workflow.mimic.designer.switchOnline') }}
+        </Button>
+        <Button type="primary" @click="openDescriptorGuide">
+          {{ $t('pages.workflow.mimic.designer.gotoDescriptor') }}
+        </Button>
+      </div>
+    </Modal>
 
     <SimulateDrawer
       v-model:open="simulateOpen"

@@ -2,15 +2,21 @@
 import type { TreeVo } from '@/api/workflow/designer/model';
 import type { FlowFormVersionVo } from '@/api/workflow/form/model';
 
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
 
 import { flowFormVersions } from '@/api/workflow/form';
 import { IconPicker } from '@mud/ui/business/icon-picker';
 import { useI18n } from '@mud/ui/locales';
-import { firstFieldError } from '@mud/workflow/core';
+import {
+  BUSINESS_FORM_MANIFEST,
+  clearStaleBusinessDescriptor,
+  findBusinessFormManifest,
+  firstFieldError,
+} from '@mud/workflow/core';
 import {
   AutoComplete,
   Input,
+  Modal,
   RadioGroup,
   Tag,
   TextArea,
@@ -165,6 +171,69 @@ const formVersionOptions = computed(() =>
 );
 let formVersionRequestSeq = 0;
 
+/** 业务路由候选来自共享清单，允许自由输入未登记 route（失焦后提示） */
+const businessRouteOptions = computed(() =>
+  BUSINESS_FORM_MANIFEST.map((entry) => ({ value: entry.route })),
+);
+const routeTouched = ref(false);
+const businessRouteRegistered = computed(() => {
+  const route = businessRoute.value.trim();
+  return !route || Boolean(findBusinessFormManifest(route));
+});
+const routeHintText = computed(() =>
+  routeTouched.value && !businessRouteRegistered.value
+    ? t('pages.workflow.mimic.flowProperties.unregisteredRoute')
+    : '',
+);
+
+const formModeOptions = computed(() => [
+  {
+    value: 'online',
+    label: h('span', { class: 'flex flex-col' }, [
+      h(
+        'span',
+        { class: 'text-xs font-medium' },
+        t('pages.workflow.mimic.flowProperties.online'),
+      ),
+      h(
+        'span',
+        { class: 'text-[11px] text-muted-foreground' },
+        t('pages.workflow.mimic.flowProperties.onlineDesc'),
+      ),
+    ]),
+  },
+  {
+    value: 'business',
+    label: h('span', { class: 'flex flex-col' }, [
+      h(
+        'span',
+        { class: 'text-xs font-medium' },
+        t('pages.workflow.mimic.flowProperties.business'),
+      ),
+      h(
+        'span',
+        { class: 'text-[11px] text-muted-foreground' },
+        t('pages.workflow.mimic.flowProperties.businessDesc'),
+      ),
+    ]),
+  },
+  {
+    value: 'none',
+    label: h('span', { class: 'flex flex-col' }, [
+      h(
+        'span',
+        { class: 'text-xs font-medium' },
+        t('pages.workflow.mimic.flowProperties.none'),
+      ),
+      h(
+        'span',
+        { class: 'text-[11px] text-muted-foreground' },
+        t('pages.workflow.mimic.flowProperties.noneDesc'),
+      ),
+    ]),
+  },
+]);
+
 function setFormMode(mode: FormMode) {
   editor.commit(
     (draft) => {
@@ -186,15 +255,31 @@ function setFormMode(mode: FormMode) {
         draft.formBinding = null;
       }
       draft.formDesign = undefined;
+      // I2：切离业务表单即清理描述符快照，避免残留死结
+      if (mode !== 'business') clearStaleBusinessDescriptor(draft);
     },
     { historyKey: 'flow.formBinding' },
   );
 }
 
 function changeFormMode(value: unknown) {
-  if (value === 'online' || value === 'business' || value === 'none') {
-    setFormMode(value);
+  if (value !== 'online' && value !== 'business' && value !== 'none') return;
+  // 原态为 business 且已配置描述符时先告知后果，确认后再切换
+  if (
+    value !== 'business' &&
+    formMode.value === 'business' &&
+    document.value.startExt?.BusinessFormDescriptor
+  ) {
+    Modal.confirm({
+      title: t('pages.workflow.mimic.flowProperties.switchFormModeTitle'),
+      content: t('pages.workflow.mimic.flowProperties.switchFormModeContent'),
+      okText: t('pages.common.confirm'),
+      cancelText: t('pages.common.cancel'),
+      onOk: () => setFormMode(value),
+    });
+    return;
   }
+  setFormMode(value);
 }
 
 function selectOnlineForm(value: unknown) {
@@ -390,20 +475,7 @@ const formBindingError = computed(() =>
       <RadioGroup
         :value="formMode"
         :disabled="editor.disabled"
-        :options="[
-          {
-            label: $t('pages.workflow.mimic.flowProperties.online'),
-            value: 'online',
-          },
-          {
-            label: $t('pages.workflow.mimic.flowProperties.business'),
-            value: 'business',
-          },
-          {
-            label: $t('pages.workflow.mimic.flowProperties.none'),
-            value: 'none',
-          },
-        ]"
+        :options="formModeOptions"
         @update:value="changeFormMode"
       />
     </div>
@@ -459,14 +531,25 @@ const formBindingError = computed(() =>
       <span class="text-muted-foreground text-xs">{{
         $t('pages.workflow.mimic.flowProperties.businessRoute')
       }}</span>
-      <Input
+      <AutoComplete
         v-model:value="businessRoute"
+        :options="businessRouteOptions"
         :disabled="editor.disabled"
-        :status="formBindingError ? 'error' : undefined"
+        :status="routeHintText ? 'warning' : undefined"
+        :filter-option="
+          (input: string, option: { value?: string }) =>
+            String(option.value ?? '')
+              .toLowerCase()
+              .includes(input.toLowerCase())
+        "
         :placeholder="
           $t('pages.workflow.mimic.flowProperties.businessRoutePlaceholder')
         "
+        @blur="routeTouched = true"
       />
+      <span v-if="routeHintText" class="text-xs text-amber-500">
+        {{ routeHintText }}
+      </span>
     </div>
     <div v-else class="text-muted-foreground text-xs">
       {{ $t('pages.workflow.mimic.flowProperties.noForm') }}

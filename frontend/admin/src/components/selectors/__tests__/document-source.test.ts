@@ -1,7 +1,4 @@
-import type {
-  DocumentCategory,
-  DocumentItem,
-} from '@/api/document/model';
+import type { DocumentCategory, DocumentItem } from '@/api/document/model';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

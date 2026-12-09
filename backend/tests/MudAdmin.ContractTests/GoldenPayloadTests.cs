@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos;
 using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Api.Contracts.Dtos.System;
+using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Numbering;
 
@@ -38,6 +39,7 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
 
     private static readonly string[] KnowledgeIdsBase = ["1761400000000001661"];
     private static readonly string[] KnowledgeIdsTarget = ["1761400000000001662"];
+    private static readonly string[] LeaveDaysOperators = ["eq", "ne", "gt", "ge", "lt", "le"];
 
     private JsonSerializerOptions JsonOptions()
         => factory.Services.GetRequiredService<IOptions<JsonOptions>>().Value.JsonSerializerOptions;
@@ -110,6 +112,62 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
                 Period = "20261124",
                 Serial = 13,
                 MissingVariables = ["deptCode"],
+            },
+            ["workflow-designer-save-none"] = new DesignerSaveBo
+            {
+                ExpectedRevision = "3",
+                Definition = new DefJson { FlowCode = "leave", FlowName = "请假", NodeList = [] },
+                Form = new DesignerSaveFormBo { Mode = "none" },
+            },
+            ["workflow-designer-save-online"] = new DesignerSaveBo
+            {
+                ExpectedRevision = "3",
+                Definition = new DefJson
+                {
+                    FlowCode = "leave",
+                    FlowName = "请假",
+                    FormBinding = new WorkflowFormBindingDto { Kind = "ONLINE", FormId = "7001", FormVersionId = "7101" },
+                    NodeList = [],
+                },
+                Form = new DesignerSaveFormBo
+                {
+                    Mode = "online",
+                    FormId = "7001",
+                    FormVersionId = "7101",
+                    Schema = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[]}",
+                },
+            },
+            ["workflow-designer-save-business"] = new DesignerSaveBo
+            {
+                ExpectedRevision = "3",
+                Definition = new DefJson
+                {
+                    FlowCode = "leave",
+                    FlowName = "请假",
+                    FormBinding = new WorkflowFormBindingDto { Kind = "BUSINESS", Route = "/workflow/leave/start" },
+                    NodeList = [],
+                },
+                Form = new DesignerSaveFormBo
+                {
+                    Mode = "business",
+                    Route = "/workflow/leave/start",
+                    // 编辑态输入：不含 route，落库时由后端按绑定注入。
+                    Descriptor = JsonSerializer.SerializeToElement(new
+                    {
+                        schemaVersion = 1,
+                        engine = "business-descriptor",
+                        fields = new object[]
+                        {
+                            new
+                            {
+                                field = "leaveDays", path = "leaveDays", title = "请假天数",
+                                controlType = "inputNumber", valueType = "number", valueShape = "scalar",
+                                allowedOperators = LeaveDaysOperators,
+                                conditionable = true, permissionable = true, serverOwned = false,
+                            },
+                        },
+                    }),
+                },
             },
             ["ai-agent-compare"] = R.Ok(new SysAiAgentVersionCompareResult(
                 1700000000000000001L,

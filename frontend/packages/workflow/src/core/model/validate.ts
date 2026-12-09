@@ -35,6 +35,8 @@ import { SYSTEM_VARIABLE_DESCRIPTORS, SYSTEM_VARIABLES } from './variables.js';
 export interface ValidateDocumentOptions {
   /** 已加载的统一字段描述符；业务表单无目录时不传，避免误拒合法变量。 */
   fieldDescriptors?: readonly WorkflowFieldDescriptor[];
+  /** 绑定 route 是否已在共享清单登记；仅 BUSINESS 且为 false 时产非阻断 warning。 */
+  routeRegistered?: boolean;
 }
 
 const BUILTIN_DECISION_FIELDS = new Set(
@@ -75,11 +77,26 @@ export function validateDocument(
     issues,
     'applicant.formBinding',
   );
-  const descriptorError =
+  // 缺描述符是「配置未完成」而非数据非法：blocking warning，保存时软拦截并给出路引导。
+  if (
+    document.formBinding?.kind === 'BUSINESS' &&
     document.startExt?.BusinessFormDescriptor === undefined
+  ) {
+    issues.push({
+      level: 'warning',
+      message: '业务表单尚未配置字段描述符，点击保存可查看引导',
+      field: 'formBinding',
+      anchor: 'form',
+      action: 'goto-business-descriptor',
+      blocking: true,
+    });
+  }
+  const rawDescriptor = document.startExt?.BusinessFormDescriptor;
+  const descriptorError =
+    rawDescriptor === undefined
       ? null
       : validateBusinessFormDescriptor(
-          document.startExt.BusinessFormDescriptor,
+          rawDescriptor,
           document.formBinding?.kind === 'BUSINESS'
             ? document.formBinding.route
             : undefined,
@@ -89,6 +106,31 @@ export function validateDocument(
       level: 'error',
       message: `开始节点业务表单描述符错误：${descriptorError}`,
       field: 'BusinessFormDescriptor',
+    });
+  } else if (
+    rawDescriptor !== undefined &&
+    document.formBinding?.kind === 'BUSINESS'
+  ) {
+    const fields = (rawDescriptor as { fields?: unknown }).fields;
+    if (Array.isArray(fields) && fields.length === 0) {
+      issues.push({
+        level: 'warning',
+        message: '业务表单描述符尚未声明任何字段',
+        field: 'BusinessFormDescriptor',
+        anchor: 'form',
+      });
+    }
+  }
+  // route 未登记不阻断保存/发布，只提示运行时无法进入（FR-3.4）。
+  if (
+    document.formBinding?.kind === 'BUSINESS' &&
+    options.routeRegistered === false
+  ) {
+    issues.push({
+      level: 'warning',
+      message: `业务路由 ${document.formBinding.route} 未在共享清单登记，运行时将无法进入，需业务端先完成注册`,
+      field: 'formBinding',
+      anchor: 'basic',
     });
   }
   if (!document.applicant.name.trim()) {
@@ -570,7 +612,7 @@ function validateComparison(
       '',
     );
   const descriptor = descriptors.get(fieldPath);
-  if (!descriptor) return `条件字段不存在：${comparison.field}`;
+  if (!descriptor) return `字段未声明：${comparison.field}`;
   return validateDescriptorComparison(fieldPath, comparison, descriptor);
 }
 

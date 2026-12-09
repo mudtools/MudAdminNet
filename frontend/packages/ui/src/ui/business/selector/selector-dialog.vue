@@ -4,20 +4,20 @@ import type {
   SelectorItem,
   SelectorMode,
   SelectorSource,
-} from "@mud/selectors"
+} from '@mud/selectors';
 
 import type {
   SelectorColumn,
   SelectorLabels,
   SelectorStatusOption,
-} from "./types"
+} from './types';
 
-import { computed, h, ref, useSlots, watch } from "vue"
+import { computed, h, ref, useSlots, watch } from 'vue';
 
-import { CloseOutlined } from "@antdv-next/icons"
-import { createSelectorStore } from "@mud/selectors"
-import { IconifyIcon } from "@mud/ui/icons"
-import { useI18n } from "@mud/ui/locales"
+import { CloseOutlined } from '@antdv-next/icons';
+import { createSelectorStore } from '@mud/selectors';
+import { IconifyIcon } from '@mud/ui/icons';
+import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Empty,
@@ -29,35 +29,35 @@ import {
   Table,
   Tag,
   Tree,
-} from "antdv-next"
+} from 'antdv-next';
 
 const props = withDefaults(
   defineProps<{
     /** 允许范围（如授权名单）；为空表示不限制 */
-    allowKeys?: string[]
+    allowKeys?: string[];
     /** 提交前确认；返回 false 中止（如未发布内容二次确认） */
-    beforeSubmit?: (items: SelectorItem[]) => boolean | Promise<boolean>
-    columns?: SelectorColumn[]
+    beforeSubmit?: (items: SelectorItem[]) => boolean | Promise<boolean>;
+    columns?: SelectorColumn[];
     /** 分组树的打开项；为空表示全部 */
-    defaultGroupId?: string
-    defaultStatus?: string
-    excludeKeys?: string[]
-    initialKeys?: string[]
-    labels?: SelectorLabels
-    maxSelect?: number
-    mode?: SelectorMode
-    okText?: string
-    open: boolean
-    source: SelectorSource
+    defaultGroupId?: string;
+    defaultStatus?: string;
+    excludeKeys?: string[];
+    initialKeys?: string[];
+    labels?: SelectorLabels;
+    maxSelect?: number;
+    mode?: SelectorMode;
+    okText?: string;
+    open: boolean;
+    source: SelectorSource;
     /** 仅渲染用的状态文案（不生成筛选项，用于客户端合成状态，如导入态） */
-    statusLabels?: Record<string, string>
+    statusLabels?: Record<string, string>;
     /** 状态筛选项（同时参与列表标签渲染）；为空表示不提供筛选 */
-    statusOptions?: SelectorStatusOption[]
+    statusOptions?: SelectorStatusOption[];
     /** 自定义提交动作；返回 false 时保持弹窗打开（如批量导入失败） */
     submitHandler?: (
-      items: SelectorItem[]
-    ) => boolean | Promise<boolean | void> | void
-    title?: string
+      items: SelectorItem[],
+    ) => boolean | Promise<boolean | void> | void;
+    title?: string;
   }>(),
   {
     allowKeys: () => [],
@@ -66,27 +66,27 @@ const props = withDefaults(
     excludeKeys: () => [],
     initialKeys: () => [],
     maxSelect: 0,
-    mode: "multiple",
-    okText: "",
+    mode: 'multiple',
+    okText: '',
     statusOptions: () => [],
     statusLabels: () => ({}),
-    title: "",
+    title: '',
     columns: () => [],
-  }
-)
+  },
+);
 
 const emit = defineEmits<{
-  degrade: []
-  finish: [items: SelectorItem[], keys: string[]]
-  "update:open": [open: boolean]
-}>()
+  degrade: [];
+  finish: [items: SelectorItem[], keys: string[]];
+  'update:open': [open: boolean];
+}>();
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string
-}
-const slots = useSlots()
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+const slots = useSlots();
 
-const submitting = ref(false)
+const submitting = ref(false);
 
 const store = createSelectorStore({
   allowKeys: props.allowKeys,
@@ -96,12 +96,12 @@ const store = createSelectorStore({
   mode: props.mode,
   onLimitReached: () => {
     if (props.maxSelect > 0) {
-      message.warning(text("limit", { max: props.maxSelect }))
+      message.warning(text('limit', { max: props.maxSelect }));
     }
   },
   pageSize: 20,
   source: props.source,
-})
+});
 const {
   error,
   groupId,
@@ -128,41 +128,41 @@ const {
   sourceState,
   status,
   total,
-} = store
+} = store;
 
 /** 文案优先级：props 覆盖 > 通用词条 */
 function text(key: keyof SelectorLabels, args?: Record<string, unknown>) {
-  const override = props.labels?.[key]
+  const override = props.labels?.[key];
   if (override) {
     return args
       ? override.replaceAll(/\{(\w+)\}/g, (_m, name) =>
-          String(args[name] ?? "")
+          String(args[name] ?? ''),
         )
-      : override
+      : override;
   }
-  return t(`pages.components.selector.${key}`, args ?? {})
+  return t(`pages.components.selector.${key}`, args ?? {});
 }
 
-const selectedSet = computed(() => new Set(selectedKeys.value))
-const isSingle = computed(() => props.mode === "single")
+const selectedSet = computed(() => new Set(selectedKeys.value));
+const isSingle = computed(() => props.mode === 'single');
 
 const statusLabelMap = computed(() => {
-  const map = new Map<string, string>(Object.entries(props.statusLabels))
+  const map = new Map<string, string>(Object.entries(props.statusLabels));
   for (const option of props.statusOptions) {
-    map.set(option.value, option.label)
+    map.set(option.value, option.label);
   }
-  return map
-})
+  return map;
+});
 
 interface TreeOption {
-  key: string
-  label: string
-  icon: string
-  title: ReturnType<typeof h>
-  children?: TreeOption[]
+  key: string;
+  label: string;
+  icon: string;
+  title: ReturnType<typeof h>;
+  children?: TreeOption[];
 }
 
-const FALLBACK_GROUP_ICON = "lucide:folder-open"
+const FALLBACK_GROUP_ICON = 'lucide:folder-open';
 
 function toTreeOptions(nodes?: SelectorGroup[]): TreeOption[] {
   return (nodes ?? []).map((node) => ({
@@ -170,33 +170,35 @@ function toTreeOptions(nodes?: SelectorGroup[]): TreeOption[] {
     icon: node.icon || FALLBACK_GROUP_ICON,
     key: node.key,
     label: node.label,
-    title: h("span", { class: "flex min-w-0 items-center gap-1.5" }, [
+    title: h('span', { class: 'flex min-w-0 items-center gap-1.5' }, [
       h(IconifyIcon, {
-        class: "text-muted-foreground size-3.5 shrink-0",
+        class: 'text-muted-foreground size-3.5 shrink-0',
         icon: node.icon || FALLBACK_GROUP_ICON,
       }),
-      h("span", { class: "truncate" }, node.label),
+      h('span', { class: 'truncate' }, node.label),
     ]),
-  }))
+  }));
 }
 
 /** 分组节点统一在标题前渲染图标，保持父子树节点对齐且不会出现占位标题 */
-const groupTree = computed(() => toTreeOptions(groups.value))
-const hasGroups = computed(() => groupTree.value.length > 0)
-const selectedGroupKeys = computed(() => (groupId.value ? [groupId.value] : []))
+const groupTree = computed(() => toTreeOptions(groups.value));
+const hasGroups = computed(() => groupTree.value.length > 0);
+const selectedGroupKeys = computed(() =>
+  groupId.value ? [groupId.value] : [],
+);
 
 const tableColumns = computed(() => {
   const declared =
     props.columns.length > 0
       ? props.columns
-      : [{ key: "label", title: text("itemColumn") }]
+      : [{ key: 'label', title: text('itemColumn') }];
   return declared.map((column) => ({
     dataIndex: column.key,
     key: column.key,
     title: column.title,
     width: column.width,
-  }))
-})
+  }));
+});
 
 const rowSelection = computed(() => ({
   getCheckboxProps: (record: SelectorItem) => ({
@@ -205,12 +207,12 @@ const rowSelection = computed(() => ({
       (limitReached.value && !selectedSet.value.has(record.key)),
   }),
   onChange: (keys: (number | string)[], picked: SelectorItem[]) => {
-    setSelected(keys.map(String), picked)
+    setSelected(keys.map(String), picked);
   },
   preserveSelectedRowKeys: true,
   selectedRowKeys: selectedKeys.value,
-  type: (isSingle.value ? "radio" : "checkbox") as "checkbox" | "radio",
-}))
+  type: (isSingle.value ? 'radio' : 'checkbox') as 'checkbox' | 'radio',
+}));
 
 const pagination = computed(() => ({
   current: pageNum.value,
@@ -218,9 +220,9 @@ const pagination = computed(() => ({
   showQuickJumper: true,
   showSizeChanger: false,
   showTotal: (value: number) =>
-    t("pages.components.selector.total", { count: value }),
+    t('pages.components.selector.total', { count: value }),
   total: total.value,
-}))
+}));
 
 /**
  * 候选表格的最小内容宽度：固定宽列之和 + 勾选列。
@@ -231,10 +233,10 @@ const pagination = computed(() => ({
 const tableScrollX = computed(() => {
   const declaredWidth = props.columns.reduce(
     (sum, column) => sum + (column.width ?? 0),
-    0
-  )
-  return Math.max(declaredWidth + 32, 640)
-})
+    0,
+  );
+  return Math.max(declaredWidth + 32, 640);
+});
 
 /** 已选面板：未解析的 key 用 key 占位并给出提示，不隐藏也不阻断提交 */
 const selectedRows = computed(() =>
@@ -242,67 +244,69 @@ const selectedRows = computed(() =>
     item: itemOf(key),
     key,
     unresolved: store.isUnresolved(key),
-  }))
-)
+  })),
+);
 
 function defaultCellText(columnKey: string, record: SelectorItem) {
-  if (columnKey === "label") {
-    return record.label
+  if (columnKey === 'label') {
+    return record.label;
   }
-  if (columnKey === "description") {
-    return record.description ?? ""
+  if (columnKey === 'description') {
+    return record.description ?? '';
   }
-  if (columnKey === "status") {
+  if (columnKey === 'status') {
     return record.status
-      ? statusLabelMap.value.get(record.status) ?? record.status
-      : ""
+      ? (statusLabelMap.value.get(record.status) ?? record.status)
+      : '';
   }
   // 其余列直接读原始行，避免每个调用点都写一遍取值插槽
-  const raw = record.raw as Record<string, unknown> | undefined
-  const value = raw?.[columnKey]
-  return value === null || value === undefined ? "" : String(value)
+  const raw = record.raw as Record<string, unknown> | undefined;
+  const value = raw?.[columnKey];
+  return value === null || value === undefined ? '' : String(value);
 }
 
 function hasCellSlot(columnKey: string) {
-  return Boolean(slots[`cell-${columnKey}`])
+  return Boolean(slots[`cell-${columnKey}`]);
 }
 
 function resetFilters() {
-  keyword.value = ""
-  status.value = props.defaultStatus || undefined
-  groupId.value = props.defaultGroupId
-  pageNum.value = 1
-  void search()
+  keyword.value = '';
+  status.value = props.defaultStatus || undefined;
+  groupId.value = props.defaultGroupId;
+  pageNum.value = 1;
+  void search();
 }
 
 function close() {
-  emit("update:open", false)
+  emit('update:open', false);
 }
 
 async function handleOk() {
   if (isSingle.value && selectedKeys.value.length === 0) {
-    message.warning(text("selectRequired"))
-    return
+    message.warning(text('selectRequired'));
+    return;
   }
-  const picked = items.value
+  const picked = items.value;
   if (props.beforeSubmit && !(await props.beforeSubmit(picked))) {
-    return
+    return;
   }
-  submitting.value = true
+  submitting.value = true;
   try {
     if (props.submitHandler) {
-      const result = await props.submitHandler(picked)
+      const result = await props.submitHandler(picked);
       if (result === false) {
-        return
+        return;
       }
     }
-    emit("finish", picked, [...selectedKeys.value])
-    close()
+    emit('finish', picked, [...selectedKeys.value]);
+    close();
   } catch (caught) {
     // 服务端中文错误直接透传（停用、无权限、超上限均由后端裁决）
-    message.error(caught instanceof Error ? caught.message : text("loadFailed"))
+    message.error(
+      caught instanceof Error ? caught.message : text('loadFailed'),
+    );
   } finally {
-    submitting.value = false
+    submitting.value = false;
   }
 }
 
@@ -310,53 +314,89 @@ watch(
   () => props.open,
   (open) => {
     if (!open) {
-      return
+      return;
     }
-    reset()
-    setSelected(props.initialKeys ?? [])
-    void resolveMissing()
-    void loadGroups()
-    void search()
+    reset();
+    setSelected(props.initialKeys ?? []);
+    void resolveMissing();
+    void loadGroups();
+    void search();
   },
-  { immediate: true }
-)
+  { immediate: true },
+);
 
 // 数据源在运行期被判定不可用（403）时，把控制权交回调用方：字段据此退化为 ID 输入
 watch(sourceState, (state) => {
-  if (state === "degraded") {
-    message.warning(text("unavailable"))
-    emit("degrade")
-    close()
+  if (state === 'degraded') {
+    message.warning(text('unavailable'));
+    emit('degrade');
+    close();
   }
-})
+});
 
-defineExpose({ store })
+defineExpose({ store });
 </script>
 
 <template>
-  <Modal :cancel-text="text('cancel')" :confirm-loading="submitting" :ok-button-props="{ disabled: isSingle && selectedKeys.length === 0 }" :ok-text="okText || text('confirm')" :open="open" :title="title || text('title')" :width="1240"
-         @cancel="close" @ok="handleOk">
+  <Modal
+    :cancel-text="text('cancel')"
+    :confirm-loading="submitting"
+    :ok-button-props="{ disabled: isSingle && selectedKeys.length === 0 }"
+    :ok-text="okText || text('confirm')"
+    :open="open"
+    :title="title || text('title')"
+    :width="1240"
+    @cancel="close"
+    @ok="handleOk"
+  >
     <div class="selector">
       <div v-if="hasGroups" class="selector__groups">
         <div class="selector__groups-header">
           <span>{{ text('group') }}</span>
-          <Button v-if="groupId" size="small" type="link" @click="setGroup(undefined)">
+          <Button
+            v-if="groupId"
+            size="small"
+            type="link"
+            @click="setGroup(undefined)"
+          >
             {{ text('groupAll') }}
           </Button>
         </div>
         <div class="selector__groups-body">
           <Spin :spinning="groupsLoading">
-            <Tree :selected-keys="selectedGroupKeys" :tree-data="groupTree" block-node default-expand-all @select="
-                (keys) => setGroup(keys.length > 0 ? String(keys[0]) : undefined)
-              " />
+            <Tree
+              :selected-keys="selectedGroupKeys"
+              :tree-data="groupTree"
+              block-node
+              default-expand-all
+              @select="
+                (keys) =>
+                  setGroup(keys.length > 0 ? String(keys[0]) : undefined)
+              "
+            />
           </Spin>
         </div>
       </div>
 
       <div class="selector__candidate">
         <div class="selector__filters">
-          <Input :placeholder="text('keywordPlaceholder')" :value="keyword" allow-clear class="min-w-0 flex-1" @press-enter="search()" @update:value="setKeyword" />
-          <Select v-if="statusOptions.length > 0" :options="statusOptions" :placeholder="text('allStatus')" :value="status" allow-clear class="w-[112px] shrink-0" @change="(value) => setStatus(value as string | undefined)" />
+          <Input
+            :placeholder="text('keywordPlaceholder')"
+            :value="keyword"
+            allow-clear
+            class="min-w-0 flex-1"
+            @press-enter="search()"
+            @update:value="setKeyword"
+          />
+          <Select
+            v-if="statusOptions.length > 0"
+            :options="statusOptions"
+            :placeholder="text('allStatus')"
+            :value="status"
+            allow-clear
+            class="w-[112px] shrink-0"
+            @change="(value) => setStatus(value as string | undefined)"
+          />
           <Button type="primary" @click="search()">{{ text('search') }}</Button>
           <Button @click="resetFilters">{{ text('reset') }}</Button>
         </div>
@@ -368,15 +408,29 @@ defineExpose({ store })
           </Button>
         </p>
 
-        <div class="selector__candidate-table bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+        <div
+          class="selector__candidate-table bg-card min-h-0 flex-1 overflow-hidden rounded-lg"
+        >
           <Spin :spinning="loading">
-            <Table :columns="tableColumns" :data-source="rows" :pagination="pagination" :row-key="(record: SelectorItem) => record.key" :row-selection="rowSelection" :scroll="{ x: tableScrollX, y: 340 }" size="small" @change="
+            <Table
+              :columns="tableColumns"
+              :data-source="rows"
+              :pagination="pagination"
+              :row-key="(record: SelectorItem) => record.key"
+              :row-selection="rowSelection"
+              :scroll="{ x: tableScrollX, y: 340 }"
+              size="small"
+              @change="
                 (page: any) =>
                   setPage((page?.current as number | undefined) ?? 1)
-              ">
+              "
+            >
               <template #bodyCell="{ column, record }">
                 <template v-if="hasCellSlot(String(column.key))">
-                  <slot :name="`cell-${String(column.key)}`" :item="record as SelectorItem" />
+                  <slot
+                    :name="`cell-${String(column.key)}`"
+                    :item="record as SelectorItem"
+                  />
                 </template>
                 <template v-else-if="column.key === 'label'">
                   <div class="selector__cell-title">{{ record.label }}</div>
@@ -391,7 +445,10 @@ defineExpose({ store })
                 </template>
               </template>
               <template #emptyText>
-                <Empty :description="text('empty')" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
+                <Empty
+                  :description="text('empty')"
+                  :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                />
               </template>
             </Table>
           </Spin>
@@ -404,13 +461,23 @@ defineExpose({ store })
             <span>{{ text('selected') }}</span>
             <span class="selector__count">{{ selectedKeys.length }}</span>
           </div>
-          <Button v-if="selectedKeys.length > 0" danger size="small" type="link" @click="store.clear()">
+          <Button
+            v-if="selectedKeys.length > 0"
+            danger
+            size="small"
+            type="link"
+            @click="store.clear()"
+          >
             {{ text('clear') }}
           </Button>
         </div>
         <div class="selector__selected-body">
           <template v-if="selectedRows.length > 0">
-            <div v-for="entry in selectedRows" :key="entry.key" class="selector__selected-item">
+            <div
+              v-for="entry in selectedRows"
+              :key="entry.key"
+              class="selector__selected-item"
+            >
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[13px]">
                   {{ entry.item?.label ?? entry.key }}
@@ -424,10 +491,20 @@ defineExpose({ store })
                   </Tag>
                 </div>
               </div>
-              <Button :icon="h(CloseOutlined)" size="small" type="text" @click="remove(entry.key)" />
+              <Button
+                :icon="h(CloseOutlined)"
+                size="small"
+                type="text"
+                @click="remove(entry.key)"
+              />
             </div>
           </template>
-          <Empty v-else :description="text('noSelected')" :image="Empty.PRESENTED_IMAGE_SIMPLE" class="mt-16" />
+          <Empty
+            v-else
+            :description="text('noSelected')"
+            :image="Empty.PRESENTED_IMAGE_SIMPLE"
+            class="mt-16"
+          />
         </div>
       </div>
     </div>

@@ -188,6 +188,13 @@ export interface FieldPermissionRow {
 /** 校验问题级别 */
 export type FlowIssueLevel = 'error' | 'info' | 'warning';
 
+/** 问题所在设计区（决定定位时切换到哪个 Tab） */
+export type FlowIssueAnchor = 'basic' | 'flow' | 'form' | 'release';
+
+/** 引导动作（由设计器消费，触发切换模式或跳转配置） */
+export type FlowIssueAction =
+  'goto-business-descriptor' | 'switch-no-form' | 'switch-online-form';
+
 /** 校验问题 */
 export interface FlowIssue {
   level: FlowIssueLevel;
@@ -196,6 +203,12 @@ export interface FlowIssue {
   branchId?: string;
   /** 字段级定位键（name/code/permissionFlag/condition 等） */
   field?: string;
+  /** 所在设计区；缺省时按 stepId/branchId 推导定位层级 */
+  anchor?: FlowIssueAnchor;
+  /** 可选引导动作（保存拦截弹窗据此渲染出路按钮） */
+  action?: FlowIssueAction;
+  /** 仅 warning 有意义：blocking=true 时点击保存软拦截并弹引导，否则只展示不阻断 */
+  blocking?: boolean;
 }
 
 let sequence = 0;

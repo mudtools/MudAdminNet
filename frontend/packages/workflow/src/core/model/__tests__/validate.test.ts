@@ -395,8 +395,11 @@ describe('validateDocument', () => {
         formBinding: null,
       },
     ];
+    // 缺描述符仅产 blocking warning，绑定本身无 error。
     expect(
-      validateDocument(doc).filter((issue) => issue.field === 'formBinding'),
+      validateDocument(doc).filter(
+        (issue) => issue.level === 'error' && issue.field === 'formBinding',
+      ),
     ).toEqual([]);
   });
 
@@ -670,7 +673,7 @@ describe('validateDocument', () => {
     ).toContain('不在有效静态选项');
     expect(
       conditionErrors(astCondition('formData.missing', 'eq', 'x')).join(''),
-    ).toContain('条件字段不存在');
+    ).toContain('字段未声明');
     expect(conditionErrors(astCondition('initiator', 'gt', 1))).toEqual([]);
     expect(
       conditionErrors(astCondition('initiator', 'eq', '1')).join(''),
@@ -775,5 +778,88 @@ describe('validateDocument', () => {
     expect(messages.some((message) => message.includes('只允许保留一条'))).toBe(
       true,
     );
+  });
+});
+
+describe('业务表单描述符问题分级', () => {
+  function businessDocument(): FlowDocument {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    return doc;
+  }
+
+  it('缺描述符产 blocking warning 并携带引导锚点与动作', () => {
+    const issues = validateDocument(businessDocument());
+    const issue = issues.find(
+      (item) => item.level === 'warning' && item.field === 'formBinding',
+    );
+    expect(issue?.blocking).toBe(true);
+    expect(issue?.anchor).toBe('form');
+    expect(issue?.action).toBe('goto-business-descriptor');
+    expect(issues.some((item) => item.level === 'error')).toBe(false);
+  });
+
+  it('route 未登记产非阻断 warning', () => {
+    const issues = validateDocument(businessDocument(), {
+      routeRegistered: false,
+    });
+    const issue = issues.find((item) =>
+      item.message.includes('未在共享清单登记'),
+    );
+    expect(issue?.level).toBe('warning');
+    expect(issue?.blocking ?? false).toBe(false);
+    expect(issue?.anchor).toBe('basic');
+
+    const registered = validateDocument(businessDocument(), {
+      routeRegistered: true,
+    });
+    expect(
+      registered.some((item) => item.message.includes('未在共享清单登记')),
+    ).toBe(false);
+  });
+
+  it('空 fields 提示尚未声明字段，且与条件引用错误区分', () => {
+    const doc = businessDocument();
+    doc.startExt = {
+      BusinessFormDescriptor: {
+        schemaVersion: 1,
+        engine: 'business-descriptor',
+        route: '/workflow/leave',
+        fields: [],
+      },
+    };
+    const messages = validateDocument(doc, { fieldDescriptors: [] }).map(
+      (issue) => issue.message,
+    );
+    expect(
+      messages.some((message) => message.includes('尚未声明任何字段')),
+    ).toBe(true);
+
+    const withCondition = conditionDocument(
+      astCondition('formData.leaveDays', 'eq', 3),
+    );
+    withCondition.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    const errors = validateDocument(withCondition, { fieldDescriptors: [] })
+      .filter((issue) => issue.level === 'error' && issue.field === 'condition')
+      .map((issue) => issue.message);
+    expect(errors.join('')).toContain('字段未声明');
+  });
+
+  it('存储态 route 与绑定不一致报 error', () => {
+    const doc = businessDocument();
+    doc.startExt = {
+      BusinessFormDescriptor: {
+        schemaVersion: 1,
+        engine: 'business-descriptor',
+        route: '/other',
+        fields: [amountField],
+      },
+    };
+    const errors = validateDocument(doc)
+      .filter((issue) => issue.level === 'error')
+      .map((issue) => issue.message);
+    expect(errors.join('')).toContain('route 与流程绑定不一致');
   });
 });

@@ -286,16 +286,42 @@
     "code": "Code: {value}",
     "versionId": "Exact version ID: {value}",
     "designVersion": "Design version: {value}",
-    "businessRoute": "Business route: {value}",
-    "applyDescriptor": "Apply descriptor",
-    "descriptorHint": "Before saving, the JSON, route consistency and field descriptors are validated; missing or invalid descriptors block saving.",
     "goLibrary": "Go to form library",
     "needVersion": "Select the exact version or working draft of the online form in basic settings first",
     "loadFailed": "Failed to load the online form design payload",
-    "descriptorInvalidJson": "The business form descriptor is not valid JSON",
-    "descriptorInvalidJsonDetail": "The business form descriptor is not valid JSON: {detail}",
     "newFormCodeRequired": "A form code is required for a new online form",
     "newFormNameRequired": "A form name is required for a new online form"
+  },
+  "businessDescriptor": {
+    "routeLabel": "Business route: {value}",
+    "registered": "Registered",
+    "unregistered": "Unregistered",
+    "unregisteredWarning": "This route is not registered in the business form manifest; the runtime may fail to open the form page.",
+    "addField": "Add field",
+    "fillExample": "Fill example",
+    "importJsonFile": "Import JSON",
+    "importJsonFailed": "Could not read the selected file",
+    "importFromProcess": "Import from process",
+    "copyJson": "Copy JSON",
+    "copied": "Copied to clipboard",
+    "columnField": "Field",
+    "columnTitle": "Title",
+    "columnControl": "Control",
+    "columnFlags": "Flags",
+    "emptyFields": "No fields yet. Use \"Add field\" or \"Fill example\".",
+    "operators": "Operators",
+    "conditionable": "Conditionable",
+    "permissionable": "Permissionable",
+    "serverOwned": "Server-owned",
+    "jsonHint": "The right side holds the input-state JSON (without route). Click \"Validate & apply\" to write it back into the design snapshot.",
+    "apply": "Validate & apply",
+    "invalidJsonDetail": "Failed to parse JSON: {detail}",
+    "importTitle": "Import fields from another process",
+    "importPlaceholder": "Select a process definition",
+    "importConfirm": "Import",
+    "importNoDescriptor": "This process has no business form descriptor.",
+    "newFieldTitle": "Field {index}",
+    "serverOwnedReason": "Server-owned fields do not participate in design-time conditions or field permissions"
   },
   "applicantPanel": {
     "title": "Applicant",
@@ -547,7 +573,7 @@
     "formVersion": "Form version",
     "formVersionPlaceholder": "Select or enter an exact version ID / working version ID",
     "formVersionHint": "This version is fixed on publish; the working version can be handled together when saving/publishing.",
-    "businessRoute": "Business form route",
+    "businessRoute": "Business route",
     "businessRoutePlaceholder": "e.g. system/process/approve",
     "noForm": "This flow is not bound to a form.",
     "versionWorking": "Working version",
@@ -557,7 +583,23 @@
     "editable": "Editable: {value}",
     "yes": "Yes",
     "no": "No",
-    "footer": "Changes are written back immediately; press Ctrl/Cmd+S to save. Use \"Publish\" in the top bar to publish."
+    "footer": "Changes are written back immediately; press Ctrl/Cmd+S to save. Use \"Publish\" in the top bar to publish.",
+    "switchFormModeTitle": "Switch form type?",
+    "switchFormModeContent": "The current business form already has a field descriptor; switching will clear it.",
+    "onlineDesc": "Use an online form designed in the form center",
+    "businessDesc": "Reference a page route and field declaration implemented by the business system",
+    "noneDesc": "The flow node has no attached form",
+    "unregisteredRoute": "This route is not registered in the shared manifest, so the runtime cannot enter it. Complete business-side registration first."
+  },
+  "businessForms": {
+    "leave": {
+      "title": "Leave application",
+      "description": "Leave application page implemented by the business system"
+    },
+    "leaveStart": {
+      "title": "Leave submission",
+      "description": "Leave submission entry implemented by the business system"
+    }
   },
   "nodeKindPanel": {
     "nodeName": "Node name",
@@ -642,6 +684,13 @@
     "branchName": "Branch {index}",
     "elseBranchName": "Other cases",
     "branchDegraded": "The branch has degraded to a sequential node",
-    "codeExists": "Node code already exists: {code}"
+    "codeExists": "Node code already exists: {code}",
+    "descriptorGuide.title": "Business form fields not configured",
+    "descriptorGuide.content": "Field declarations are usually provided by the business system implementation team. Configure the field descriptor in \"Form Design\", or switch to another form mode.",
+    "gotoDescriptor": "Configure now",
+    "switchOnline": "Use online form",
+    "switchNone": "Use no form",
+    "switchNoneConfirm.title": "Switch to no form?",
+    "switchNoneConfirm.content": "The form binding and the configured business field descriptor will be cleared. This cannot be undone automatically."
   }
 }
