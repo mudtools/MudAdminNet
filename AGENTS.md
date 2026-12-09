@@ -1,96 +1,110 @@
 # AGENTS.md — MudAdmin.Net
 
-Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / CQRS / 事务 / 模块范式）先读 **`backend/AGENTS.md`**，改后端前必读；本文只覆盖跨目录导航与易踩的坑。
+RuoYi-Vue-Plus 的 .NET 10 + Vue 3 重写（后端 DDD + CQRS + FreeSql，前端 pnpm workspace 三端）。
 
-## 仓库地图
+**本文件只放两类内容：能写成「必须 / 禁止」的硬约束，和违反后哪个门禁会红。** 技术栈、目录树、能力索引、架构说明在 `backend/AGENTS.md` / `backend/README.md` / `frontend/README.md` / `README.md`，不要搬进来 —— 重复即漂移，漂移比缺失更危险。
 
-| 路径                     | 说明                                                                                                                                                                                                  |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backend/`               | .NET 10 解决方案 `MudAdmin.slnx`：`framework/` 框架与适配器层、`modules/` 扩展模块、`hosts/` 宿主（Api / JobWorker / AppHost 开发编排）                                                     |
-| `frontend/`              | pnpm workspace 根；根脚本在 `package.json`，成员与 catalog 在 `pnpm-workspace.yaml`                                                                                                                   |
-| `frontend/admin/`        | 管理端 `@mud/admin-web`：基于 bell-plus / Vben 5.7 演进，antdv-next + alova                                                                                                                          |
-| `frontend/home/`         | 业务工作台 `@mud/biz-web`：面向业务用户，复用 PC 共享包                                                                                                                                               |
-| `frontend/app/`          | 移动端 `@mud/mobile-app`：Vant + Capacitor，同时构建 H5 与原生包                                                                                                                                       |
-| `frontend/packages/`     | 共享包：`contracts`、`core`、`foundation`、`stores`、`styles`、`ui`、`shell`、`workflow`、`ai`、`documents`（移动端页面骨架样式在 `styles` 的 `mobile.css`；原 `mobile-ui` 包已按 D4 删除）                          |
-| `frontend/internal/`     | workspace 内部配置：ESLint / Stylelint / TypeScript / Vite 配置                                                                                                                                        |
-| `frontend/scripts/`      | workspace 级 lint、测试、边界检查、产物检查与部署脚本                                                                                                                                                 |
-| `db/`                    | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `MudAdmin.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
-| `docs/`                  | 模块化需求说明（系统基础设施 / 组织机构权限 / 工作流 / 文档管理 / AI / AI 知识库）；架构骨架仍以 `backend/AGENTS.md` 为准                                                                              |
+## 1. 阅读路由
 
-## 后端
+| 改动范围                | 必读                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| 后端任意代码            | `backend/AGENTS.md`（分层 / CQRS / 事务 / 事件），再按能力域读 `docs/需求说明-0X-*.md` |
+| 新增后端扩展模块        | `backend/AGENTS.md` §扩展模块范式 + 照抄 `modules/MudAdmin.Modules.Demo`            |
+| 前端共享包 `packages/*` | §5 + `frontend/README.md` §共享包                                                  |
+| 前端 `admin`/`home`/`app` | §5 + 该端 `README.md`                                                            |
+| 种子数据 / 配置键       | §6 §7 + `docs/需求说明-01-*.md` §FR-11 / §FR-2                                     |
+| 表结构 / 字段           | 实体映射 `EntityMappings.*.cs`；表结构由 CodeFirst 自动同步，**没有手写 DDL 可改**    |
 
-命令在 `backend/` 下执行；在仓库根执行时给路径加 `backend/` 前缀（如 `dotnet test backend/tests/MudAdmin.ArchTests`）。
+## 2. 命令
+
+后端（cwd = `backend/`）：
 
 ```powershell
+./tools/gate.ps1                 # 交付门禁：构建 + 全部测试工程 + 离线集成，收尾必须全绿
+./tools/gate.ps1 -Profile Full   # 发布前：追加 E2E + 覆盖率阈值 + 代码生成冒烟
 dotnet build MudAdmin.slnx
-dotnet test tests/MudAdmin.ArchTests          # 分层/依赖门禁，收尾必须全绿
-dotnet test tests/MudAdmin.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文
-dotnet test tests/MudAdmin.UnitTests
-dotnet test tests/MudAdmin.Modules.Demo.Tests
-dotnet test tests/MudAdmin.Modules.Workflow.Tests
-# 离线集成测试（不连库/Docker）：
-dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
-
-dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project hosts/MudAdmin.JobWorker
+dotnet test tests/MudAdmin.ArchTests --filter "FullyQualifiedName~XxxTests"   # 跑单个测试类
+dotnet run --project hosts/MudAdmin.Api        # http://localhost:5000
+dotnet run --project hosts/MudAdmin.AppHost    # 本机没有 MySQL/Redis 时由 Aspire 拉起依赖
 ```
 
-- 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。单机模式安装完成后自动热加载连接配置（无需重启 Api；JobWorker 仍需重启），见 `docs/需求说明-01-系统基础设施.md` §FR-1.12。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/MudAdmin.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
-- 本地开发必须由 `appsettings.Development.json` 提供 JWT 开发密钥（生产由环境变量 `Jwt__IssuerSigningKey` 注入，≥32 字节）；配置治理约束见 `docs/需求说明-01-系统基础设施.md` §FR-2。
-- 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
-- `dotnet build` 当前有 400+ 既有 warning、0 error（`TreatWarningsAsErrors=false`）；不要顺手修无关 warning 而扩大 diff。
-- 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
-- FreeSql 配置为 `UseAutoSyncStructure(true)`：表/列/索引按显式实体映射自动同步，DDL 由各数据库 Provider 生成。
-
-## 前端
-
-命令在 `frontend/` workspace 根执行：
+前端（cwd = `frontend/`）：
 
 ```powershell
-pnpm install                    # 不提交 pnpm-lock.yaml（.gitignore 已忽略）
-pnpm dev:admin                  # 管理端，http://localhost:5666
-pnpm dev:biz                    # 业务工作台，http://localhost:5667
-pnpm dev:app                    # 移动 H5，http://localhost:5668
-pnpm build:admin
-pnpm build:biz
-pnpm build:app:h5
-pnpm build:app:native           # 必须先注入完整 HTTPS 地址 VITE_API_BASE_URL
-pnpm cap:sync                   # 同步到已有 Capacitor 原生工程
-pnpm typecheck                  # 递归检查所有子包
-pnpm lint                       # 边界 / 重复 / API 漂移检查 + prettier + eslint + stylelint
-pnpm format                     # 自动修复
-pnpm test:unit                  # 结构检查 + 门禁脚本测试 + 各包单元测试
-pnpm check:boundaries           # 共享包与 APP 依赖边界门禁
-pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 管理端单文件测试
+pnpm install
+pnpm dev:admin        # 5666      pnpm dev:biz  # 5667      pnpm dev:app  # 5668
+pnpm lint && pnpm typecheck && pnpm test:unit   # 交付门禁
+pnpm gate            # 全量：+ 三端构建 + 体积/产物检查（build:app:native 需先注入完整 HTTPS 的 VITE_API_BASE_URL）
+pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 跑单个测试文件
 ```
 
-- 要求 Node `^22.18.0 || ^24.0.0`、pnpm `>= 11.0.0`；根 `package.json` 的 `packageManager` 固定为 pnpm@12.21.0，统一使用 pnpm。
-- workspace 成员为 `admin`、`home`、`app`、`packages/*`、`internal/*`、`internal/lint-configs/*`、`scripts/*`。新增/升级依赖用 `pnpm add -w`，版本写进 `frontend/pnpm-workspace.yaml` 的 `catalog:`；各 `package.json` 统一引用 `catalog:`，不要直接写版本。
-- 三端开发代理均使用 `/dev-api` 前缀并指向 `http://127.0.0.1:5000`；APP 可用 `VITE_DEV_API_PROXY` 覆盖。生产基址分别为管理端 `/admin/`、业务端 `/biz/`、移动 H5 `/m/`，默认 API 前缀为 `/prod-api`；原生包改用完整 HTTPS API 地址。
-- 请求实现统一在 `frontend/packages/core/src/runtime/http.ts`，类型与导出配置在 `@mud/contracts/http`，加密算法在 `@mud/foundation`。管理端从 `@/runtime` 使用 `runtime.http`；业务端直接用 `runtime.http`；APP 通过 `createMobileApi(runtime.http)` 封装。接口模块放各端 `src/api/`，不要另起 axios 实例。
-- 访问令牌与刷新令牌由 `@mud/core` 的 `RuntimeSession` 按 namespace 隔离，存储键为 `mud:${namespace}:access-token` / `access-expires-at` / `refresh-token` / `refresh-expires-at`（有效期存本地绝对毫秒时间戳）。请求头使用 `Authorization: Bearer`、`ClientID`、`X-Client-Version`。SSE 令牌不进 URL，`clientid`/`connectionId` 走 Query。管理端与业务端在登录/票据兑换时落地完整令牌集合（`accessStore.applyLoginResult`），运行时由 `createTokenRefresher` 负责续期：请求发出前与 SSE 退避重连前按剩余有效期主动调用 `/auth/refresh` 一次性轮换（单飞 + Web Locks + BroadcastChannel 跨标签同步），续期成功回调各端 accessStore 以驱动 SSE 用新令牌重连。401 只在「无 refresh_token / 服务端明确拒绝」时才清会话；网络、超时、5xx 一律保留会话，`SESSION_TOKEN_ROTATED` 表示令牌刚被其他标签轮换、重试即可。APP 的 refresh token 由 `frontend/app/src/session/controller.ts` 管理（`tokenRefresh: false` 关闭运行时续期，避免与一次性 refresh_token 争用），401 先调 `/auth/refresh` 轮换（成功后重载页面重放请求），刷新失败才清会话。
-- 路由守卫加载菜单/用户信息失败时**按错误类型分流**（`@mud/core` 的 `isSessionInvalidError`）：只有 `UnauthorizedException` 或 401 业务码才清令牌回登录页；网络/服务端异常保留登录态并落到 `/500`（`InternalError` 核心路由，页面自带刷新重试）。禁止再写「任何失败都清会话」——开发期后端重启/代理抖动会因此频繁把人踢下线。
-- 平台级错误码（`CLIENT_DISABLED` / `SESSION_REVOKED` / `CLIENT_VERSION_UNSUPPORTED` / `DOMAIN_MISMATCH` / `ENTRY_FORBIDDEN`）的行为映射只在 `@mud/core` 的 `createPlatformErrorHandler` 里维护，三端在 bootstrap 注入「清会话回登录页 / 跳 403 / 停留提示」的具体动作。
-- 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；登录/登出走 `/auth/login`、`/auth/logout`，跨端授权票据走 `/auth/entry/ticket` 与 `/auth/entry/exchange`。
-- 共享包禁止读取 `import.meta.env` 或使用应用别名 `@/`；APP 禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views` 等 PC UI 包。修改共享依赖后运行 `pnpm check:boundaries`。
+仓库无 CI：**本地门禁是唯一把关**。完整清单见 `backend/AGENTS.md` §常用命令 与 `frontend/README.md` §工程门禁。
 
-## 种子数据规范
+## 3. 仓库地图
 
-- **单一来源**：菜单/字典/参数只以 C# 类实例定义（核心 `InstallSeedData`，模块实现 `IInstallSeedContributor`）；禁止新增 `db/seeds/*.sql`。
-- **声明与落库分离**：模块只声明数据，Domain 实体由 Infrastructure 统一落库（`InstallSeedCatalog` 收集、`ModuleSeedSynchronizer` 校验+缺补）。
-- **ID 段**：核心菜单 `< 1761400000000020000`；新模块菜单从 `1761400000000020000` 起，字典从 `1761602000000000000` 起，参数从 `1761700000000000100` 起。沿用源端既有段或已占用新模块段的模块用 `IInstallSeedContributor.IdRange` 自己声明（Workflow 固定菜单 `1761400000000011500~1761400000000012000`、字典 `2100~2200`；DocumentLibrary 固定菜单 `1761400000000020000~1761400000000022000`、字典预留 `1761602000000000000~1761602000000001000`）；未声明会告警“未在 ID 段分配表登记”，越界会被校验拦截。
-- **运行期补种**：`Seeds:AutoSync`（默认 true）启动后自动缺补；`Seeds:DisableOrphanedMenus`（默认 true）模块裁剪后停用其菜单而不删除（`sys_module_seed.disabled` 打标，重新启用后自动恢复 `status=0`）；管理端入口 `POST /system/module-seed/sync`，页面 `system/module-seed`，登记表 `sys_module_seed`。
-- **演示数据**：用 `Demo` 标记声明（`MenuSeed`/`DictTypeSeed`/`DictDataSeed`/`DeptSeed`/`PostSeed`），由 `DemoDataSeeder` 写入；入口只有两个——安装向导勾选（`InstallExecuteBo.DemoData`，默认 false）与管理端 `POST /system/module-seed/demo-data`。运行期自动补种/手工同步的 `RunDemoData` 恒为 false，**永不补演示数据**（否则用户删除后会被复活）。演示数据专用 ID 段 `1761900000000000000~1761900000000000099`，规则见 `docs/需求说明-01-系统基础设施.md` §FR-11。
-- **门禁**：`ArchTests.SeedDataArchitectureTests` 阻止重新提交 `db/seeds/*.sql`（`db` 下只允许 `db/quartz` 的 DDL）。
-- **对账/冒烟**：`backend/tools/SeedDiff`（只读差异报告，不写库）、`backend/tools/SeedSmoke`（在一次性测试库跑两遍种子验证幂等）。
+| 路径                                                                  | 职责                                                                     |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `backend/framework/`                                                  | 12 个程序集：SharedKernel / Api.Contracts / Domain / Application / Infrastructure.Abstractions / 6 适配器 / 组合根 |
+| `backend/modules/`                                                    | 纵向切片：Demo（范式样板）/ Workflow / DocumentLibrary / AiKnowledge      |
+| `backend/hosts/`                                                      | Api（Web 宿主）/ JobWorker（Quartz 执行端）/ AppHost（Aspire 编排）        |
+| `backend/tests/`                                                      | ArchTests（分层门禁）/ ContractTests（契约门禁）/ UnitTests / IntegrationTests / 4 个模块测试 |
+| `backend/tools/`                                                      | `gate.ps1`、`SeedDiff`/`SeedSmoke`、`GenCompileSmoke`、覆盖率阈值          |
+| `frontend/{admin,home,app}/`                                          | 管理端 / 业务工作台 / 移动端（Vant + Capacitor）                          |
+| `frontend/packages/`                                                  | contracts core foundation stores styles ui shell workflow ai documents markdown selectors |
+| `docs/`                                                               | 需求说明 01~06 按能力域；`docs/contracts/*.json` 是前后端共享夹具，**不得移动或删除** |
+| `db/quartz/`                                                          | 仅 Quartz 多方言 DDL，`db/` 下不允许出现其他 SQL                          |
 
-## 配置约定
+## 4. 后端硬约束
 
-- **新增/删除配置键必须同步 `backend/config.manifest.json`**（写清消费方），门禁 `ArchTests.ConfigManifestArchitectureTests` 双向校验：配置文件叶子键必须登记、登记的键必须真实存在、`role=base` 条目必须有 consumer。格式与取舍见 `docs/需求说明-01-系统基础设施.md` §FR-2.3。
-- 启动自检 `ConfigConsistencyValidator`（`MudAdmin.Infrastructure/Configuration`）在 Api 与 JobWorker 同时执行：`Error` 直接拒绝启动，`Warning` 打印后继续。新增"跨键组合"风险优先加在这里，不要散落到各处 `LogWarning`。
-- 部署形态用 `Deployment:Profile` 表述：`Single`（默认）/ `ApiOnly`（无执行端）/ `Cluster`（要求三键齐备否则拒绝启动：`Scheduling:UseAdoStore=true` + `Scheduling:InstanceRegistry=Redis` + `Scheduling:Broadcast:Transport=RabbitMQ`）。
+- **分层**：`modules/*` 只可引用 SharedKernel / Api.Contracts / Infrastructure.Abstractions；引用适配器或组合根 → `InfrastructureBoundaryTests` 红。核心程序集反向禁止引用 `Modules.*`。
+- **CQRS**：需要事务的写命令必须标 `ITransactionalCommand`，不标则事务管道**静默忽略**（最难查的一类 bug）。Query 实现只能放 `*ReadModels`，Application 内禁止出现 `ISelect` 或查询实现。
+- **事务**：仓储不得构造注入 `IUnitOfWork`（ArchTests 门禁），保存后调 `AggregateEvents.MarkSaved`；禁止用 `IAdo.Transaction(Action)` 包裹异步代码 —— 线程本地事务在 async 续体里会丢。
+- **事件**：领域事件必须有消费者；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等；跨模块只经 Contracts 集成事件，**禁止直写他模块表**。
+- **时间**：禁止 `DateTime.Now` / `DateTime.Today` / `DateTimeOffset.Now`（ArchTests 扫描源码），注入 `TimeProvider`；日历日期在**实体和读模型 DTO 上都**标 `[CalendarDate]`；查询区间用半开 `[begin, end)` + `QueryDateRange`。
+- **JSON**：禁止 `new JsonSerializerOptions(...)`，一律用 `JsonDefaults.Web/Storage/LocalFile`（`JsonSerializationArchitectureTests` 扫描）；超过 JS 安全整数的 long 对外必须是字符串，HTTP 与 SSE/Redis 旁路都要。
+- **日志**：只用 `[LoggerMessage]` 源生成（CA1848/LOGGEN 门禁），宿主类 `partial` + 内部 `private static partial class Log`；禁止 `logger.LogXxx(...)`。
+- **命名**：常量与枚举成员一律 PascalCase（`MaxUserNameLength`），禁止 Java 源端 SCREAMING_SNAKE；导入源端常量**只改符号名，值（缓存键 / 状态值 / 字典类型）保持原样**。
+- **持久化**：实体映射显式声明（`EntityMappings.*.cs` / `IEntityMappingContributor`），漏配启动即失败；分页排序必须经 `OrderByMapper` 白名单，禁止把前端字符串直接当列名；Update/Delete 必须叠加 `ApplyDataPermissionAsync`（不可见行等价于不存在，防 IDOR）。
+- **API**：Controller 显式返回 `R<T>`（下载与 SSE 端点豁免）；授权过滤器内**禁止抛异常**，走 `context.Result = ObjectResult(R.Fail(...))`；新增控制器必须落入 OpenAPI 5 分组之一，否则 ContractTests 红；写操作与业务 GET 都要 `[OperLog]`。
+- **依赖**：包版本只写 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
 
-## 通用约定
+## 5. 前端硬约束
+
+- **请求**：只走 `@mud/core` 的 `runtime.http`（实现 `packages/core/src/runtime/http.ts`），接口模块放各端 `src/api/`，**不要 new axios 或另起请求实例**。
+- **边界**：共享包禁止读 `import.meta.env`、禁止用应用别名 `@/`；APP 禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views`。改完跑 `pnpm check:boundaries`。
+- **依赖版本**：写 `frontend/pnpm-workspace.yaml` 的 `catalog:`，各 `package.json` 只引用 `catalog:`，不写具体版本；用 `pnpm add -w`。
+- **会话**：401 只在「无 refresh_token / 服务端明确拒绝」时清会话，网络/超时/5xx 一律保留（`isSessionInvalidError` 分流，落到 `/500` 而不是登录页）。**禁止写「任何失败都清会话」** —— 开发期后端重启会频繁把人踢下线。
+- **续期**：管理端与业务端由 `createTokenRefresher` 在请求前与 SSE 重连前按剩余有效期单飞轮换（Web Locks + BroadcastChannel 跨标签）；APP 关闭运行时续期（`tokenRefresh: false`），由 `app/src/session/controller.ts` 管一次性轮换。
+- **平台错误码**：`CLIENT_DISABLED` / `SESSION_REVOKED` / `CLIENT_VERSION_UNSUPPORTED` / `DOMAIN_MISMATCH` / `ENTRY_FORBIDDEN` 的行为映射只在 `createPlatformErrorHandler` 维护，端侧只注入动作。
+- **SSE**：令牌走 `Authorization` 请求头，**不进 URL**；`clientid` / `connectionId` 走 Query；`kicked` 只停本页推送，只有 `revoked` 才走登出。
+- **标识**：三端 clientId 固定 `mud-admin-2026` / `mud-biz-2026` / `mud-app-2026`；令牌存储键 `mud:${namespace}:*`，不要自造键名。
+
+## 6. 种子数据
+
+- **单一来源**：菜单/字典/参数只以 C# 类实例声明（核心 `InstallSeedData`，模块实现 `IInstallSeedContributor`），禁止新增 `db/seeds/*.sql`（`SeedDataArchitectureTests` 拦截）。
+- **声明与落库分离**：模块只声明数据，落库由 Infrastructure 统一执行（`InstallSeedCatalog` 收集 + `ModuleSeedSynchronizer` 校验缺补）。
+- **ID 段**：新模块菜单 `>= 1761400000000020000`、字典 `>= 1761602000000000000`、参数 `>= 1761700000000000100`、演示数据 `1761900000000000000~1761900000000000099`；沿用既有段的模块用 `IInstallSeedContributor.IdRange` 自声明，未声明告警、越界拦截。
+- **演示数据**：必须带 `Demo` 标记（`MenuSeed`/`DictTypeSeed`/`DictDataSeed`/`DeptSeed`/`PostSeed`），入口只有安装向导勾选与管理端 `POST /system/module-seed/demo-data`；运行期补种 `RunDemoData` 恒为 false —— **永不复活用户删掉的演示数据**。
+- **对账**：`backend/tools/SeedDiff`（只读差异报告）、`SeedSmoke`（一次性测试库跑两遍验幂等）。
+
+## 7. 配置
+
+- 新增/删除配置键必须同步 `backend/config.manifest.json`（写清消费方），`ConfigManifestArchitectureTests` 双向校验：叶子键必须登记、登记的键必须真实存在。
+- 配置读取只允许 `Configure<T>` + `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；`configuration["Section:Key"]` 裸读仅限 3 个白名单文件（`ConfigConsumptionArchitectureTests` 守护）。新增配置节必须同时新增 Options 类。
+- 跨宿主公共键只写 `backend/appsettings.Shared.json`，宿主文件只放差异键。
+- 跨键一致性风险加在 `ConfigConsistencyValidator`（`Error` 拒绝启动 / `Warning` 打日志），不要散落成各处 `LogWarning`。
+- 部署形态 `Deployment:Profile`：`Single`（默认）/ `ApiOnly` / `Cluster`（三键齐备否则拒绝启动）。
+- 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`。**仓库内不得出现可用密钥，也不存在「关掉校验」的开关。**
+
+## 8. 通用约定与交付定义
 
 - 注释、日志、用户可见错误文案用中文。
-- 仓库没有 CI 配置：本地门禁就是唯一把关，交付前后端跑后端全部测试套件（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests），前端跑 `lint` + `typecheck` + `test:unit`。
+- 不要顺手修无关 warning、无关格式或无关重构来扩大 diff；`dotnet build` 的 400+ warning / 0 error 是既有基线。
+- 用例缺环境必须 `Skip.If(...)` 显式跳过，**禁止 `if (!ready) return;` 冒充通过** —— 跳过会进报告，假绿不会。
+- 交付 = 门禁全绿：后端 `./tools/gate.ps1`（发布前 `-Profile Full`）；前端 `pnpm lint && pnpm typecheck && pnpm test:unit`，动了构建产物或依赖边界再跑 `pnpm gate`。
+
+## 9. 本文件的维护规则
+
+- 只增删「必须 / 禁止」级规则，并写清违反后哪个门禁会红；说明性内容留在 README。
+- 每条规则必须能回答「怎么知道它被违反了」。确实没有门禁的，标注「人工检查」。
+- 与 `backend/AGENTS.md` 重复的后端细节以后者为准，本文件只保留跨目录、易踩坑、会静默失败的那几类。
