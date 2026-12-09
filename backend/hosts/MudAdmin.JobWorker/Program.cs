@@ -28,19 +28,23 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
 
 // 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）
-// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
+// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 LoggingLevelBridge 映射
+// 到 Serilog（SerilogLoggerFactory 会顶替 ILoggerFactory 且不读 MEL 过滤，必须显式桥接）。
 // TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（与 OTel trace 互查）
-builder.Services.AddSerilog((_, cfg) => cfg
-    .Enrich.FromLogContext()
-    .Enrich.With<TraceIdEnricher>()
-    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-    .WriteTo.File("logs/worker-.log", formatProvider: CultureInfo.InvariantCulture,
-        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-    .WriteTo.File("logs/worker-error-.log",
-        restrictedToMinimumLevel: LogEventLevel.Error,
-        formatProvider: CultureInfo.InvariantCulture,
-        rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 30));
+builder.Services.AddSerilog((services, cfg) =>
+{
+    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
+    cfg.Enrich.FromLogContext()
+        .Enrich.With<TraceIdEnricher>()
+        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+        .WriteTo.File("logs/worker-.log", formatProvider: CultureInfo.InvariantCulture,
+            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+        .WriteTo.File("logs/worker-error-.log",
+            restrictedToMinimumLevel: LogEventLevel.Error,
+            formatProvider: CultureInfo.InvariantCulture,
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 30);
+});
 
 // 容器门禁：与 Api 对齐（构建期全量校验 + 作用域校验，docs/需求说明-01-系统基础设施.md）
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions

@@ -694,6 +694,27 @@ public sealed partial class InstallService : IInstallService, IDisposable
                     Log.LogWarning10(_logger, state.Token);
                 }
             }
+            else if (state.Status == InstallStatuses.NotInstalled)
+            {
+                // 反向校正：安装记录尚未开始（notInstalled）但部署配置里的库已完成过安装
+                // （运维预先注入连接串/从旧部署带回了 install-state.json）时，以数据库事实为准。
+                // 前端安装门禁直接按本状态判定，状态一旦说谎就会把可正常使用的部署挡在初始化向导里。
+                var configured = ReadConfiguredConnection();
+                if (configured is not null && await DetectInstalledDatabaseAsync(configured.Database, cancellationToken))
+                {
+                    state.Status = InstallStatuses.Installed;
+                    state.CompletedAt = DateTimeOffset.UtcNow;
+                    state.RequiresRestart = false;
+                    state.LastConfig = ToConnectionState(configured.Database, configured.Redis);
+                    foreach (var step in state.Steps)
+                    {
+                        step.Status = InstallStepStatuses.Success;
+                    }
+
+                    await _store.WriteAsync(state, cancellationToken);
+                    Log.LogInformation14(_logger, configured.Database.Provider, configured.Database.Database);
+                }
+            }
 
             return state;
         }
@@ -1033,6 +1054,9 @@ public sealed partial class InstallService : IInstallService, IDisposable
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "写入安装报告文件失败，安装状态不受影响")]
         public static partial void LogWarning13(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "安装记录为未安装，但部署库已完成过安装，已按数据库事实校正为已安装：{Provider} {Database}")]
+        public static partial void LogInformation14(ILogger logger, string provider, string database);
 
     }
 }

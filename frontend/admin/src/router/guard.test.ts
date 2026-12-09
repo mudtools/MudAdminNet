@@ -6,12 +6,13 @@ import { UnauthorizedException } from '@mud/contracts/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetStaticRoutes } from '../utils/helpers/reset-routes';
-import { createRouterGuard } from './guard';
+import { createRouterGuard, invalidateInstallStatusCache } from './guard';
 
 const state = vi.hoisted(() => ({
   accessToken: null as null | string,
   accessRoutes: [] as RouteRecordRaw[],
   isAccessChecked: false,
+  installStatus: null as null | { status: string },
   setAccessMenus: vi.fn(),
   setAccessRoutes: vi.fn(),
   setIsAccessChecked: vi.fn(),
@@ -20,7 +21,9 @@ const state = vi.hoisted(() => ({
   generateAccess: vi.fn(),
 }));
 
-vi.mock('@/api/install', () => ({ getInstallStatusApi: vi.fn() }));
+vi.mock('@/api/install', () => ({
+  getInstallStatusApi: vi.fn(async () => state.installStatus),
+}));
 vi.mock('@/core/preferences', () => ({
   preferences: {
     app: { defaultHomePath: '/dashboard' },
@@ -74,6 +77,7 @@ const component = { render: () => null };
 const coreRoutes: RouteRecordRaw[] = [
   { name: 'Root', path: '/', component },
   { name: 'Login', path: '/auth/login', component },
+  { name: 'Install', path: '/install', component },
   { name: 'Forbidden', path: '/403', component },
   { name: 'InternalError', path: '/500', component },
   { name: 'FallbackNotFound', path: '/:path(.*)*', component },
@@ -118,6 +122,8 @@ describe('账号切换后的路由访问守卫', () => {
     state.accessRoutes = [];
     state.isAccessChecked = false;
     state.userInfo = null;
+    state.installStatus = null;
+    invalidateInstallStatusCache();
     state.fetchUserInfo.mockReset();
     state.generateAccess.mockReset();
     state.generateAccess.mockImplementation(async () => {
@@ -213,6 +219,19 @@ describe('账号切换后的路由访问守卫', () => {
     expect(router.currentRoute.value.query.redirect).toBe('%2Fanalytics');
     expect(state.accessToken).toBe('valid-token');
     expect(state.isAccessChecked).toBe(false);
+  });
+
+  it('后端明确未安装时，本地残留令牌不得绕过安装向导门禁', async () => {
+    // 历史缺陷：残留令牌让守卫跳过安装门禁，直接去打 getInfo/refresh，后端没库只能回 5xx，
+    // 页面永远停在可重试错误页，永远到不了初始化向导。
+    state.accessToken = 'stale-token';
+    state.isAccessChecked = false;
+    state.installStatus = { status: 'notInstalled' };
+
+    await router.push('/analytics');
+
+    expect(router.currentRoute.value.path).toBe('/install');
+    expect(state.fetchUserInfo).not.toHaveBeenCalled();
   });
 
   it('登录后回跳目标已不可达时回首页而不是 404', async () => {

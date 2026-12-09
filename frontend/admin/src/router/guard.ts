@@ -135,12 +135,10 @@ function setupAccessGuard(router: Router) {
       }
       return true;
     }
-    // 已登录用户不再受安装状态影响：避免残留的安装状态文件把可正常使用的账号挡在登录页外
-    if (
-      !accessStore.accessToken &&
-      installStatus &&
-      installStatus.status !== 'installed'
-    ) {
+    // 安装状态优先于本地残留令牌：后端已经明确“未安装”时，任何令牌都不可能可用，
+    // 放行只会让业务请求反复撞 5xx（历史缺陷：残留令牌绕过门禁，刷新永远停在错误页）。
+    // 状态本身可信：InstallService 会按部署连接配置与数据库事实双向校正 installed / notInstalled。
+    if (installStatus && installStatus.status !== 'installed') {
       return { path: '/install', replace: true };
     }
 

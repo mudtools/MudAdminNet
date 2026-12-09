@@ -63,21 +63,27 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 });
 
 // —— 日志：Serilog（源端 logback；结构化 + 文件滚动）——
-// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
+// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 LoggingLevelBridge 映射
+// 到 Serilog（SerilogLoggerFactory 会顶替 ILoggerFactory 且不读 MEL 过滤，必须显式桥接，详见该类型注释）。
+// 先清空默认 Console/Debug 提供程序，避免与 Serilog 的 Console sink 双写。
 // TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（与 OTel trace 互查）
-builder.Host.UseSerilog((context, services, cfg) => cfg
-    .Enrich.FromLogContext()
-    .Enrich.With<TraceIdEnricher>()
-    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-    .WriteTo.File("logs/api-.log", formatProvider: CultureInfo.InvariantCulture,
-        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-    // 独立错误日志（对应源端 logback 的 sys-error.log）：只收 Error/Fatal，与全量日志并存；
-    // 无错误事件时不创建文件（Sink 惰性创建）。
-    .WriteTo.File("logs/api-error-.log",
-        restrictedToMinimumLevel: LogEventLevel.Error,
-        formatProvider: CultureInfo.InvariantCulture,
-        rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 30));
+builder.Logging.ClearProviders();
+builder.Services.AddSerilog((services, cfg) =>
+{
+    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
+    cfg.Enrich.FromLogContext()
+        .Enrich.With<TraceIdEnricher>()
+        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+        .WriteTo.File("logs/api-.log", formatProvider: CultureInfo.InvariantCulture,
+            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+        // 独立错误日志（对应源端 logback 的 sys-error.log）：只收 Error/Fatal，与全量日志并存；
+        // 无错误事件时不创建文件（Sink 惰性创建）。
+        .WriteTo.File("logs/api-error-.log",
+            restrictedToMinimumLevel: LogEventLevel.Error,
+            formatProvider: CultureInfo.InvariantCulture,
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 30);
+});
 
 // —— MVC + 异常/权限/翻译过滤器（源 GlobalExceptionHandler / @SaCheckPermission / @Translation）——
 // 模块控制器经 ApplicationPart 接入（全局过滤器天然覆盖）；裁剪模块时同步删除对应 AddApplicationPart
