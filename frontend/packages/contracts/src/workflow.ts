@@ -70,10 +70,21 @@ export interface WorkflowBusinessFormFieldDescriptor {
   valueType: WorkflowValueType;
 }
 
+/**
+ * 存储态快照（含 route，由后端按绑定路由注入）；
+ * 兼容旧数据读取，设计器不再产生该形态的编辑输入。
+ */
 export interface WorkflowBusinessFormDescriptor {
   schemaVersion: 1;
   engine: 'business-descriptor';
   route: string;
+  fields: WorkflowBusinessFormFieldDescriptor[];
+}
+
+/** 编辑态输入（无 route）：route 的唯一真源是 formBinding。 */
+export interface WorkflowBusinessFormDescriptorInput {
+  schemaVersion: 1;
+  engine: 'business-descriptor';
   fields: WorkflowBusinessFormFieldDescriptor[];
 }
 
@@ -164,7 +175,8 @@ export interface DesignerSaveFormBo {
   formVersionId?: string;
   schema?: null | Record<string, unknown> | string;
   route?: string;
-  descriptor?: WorkflowBusinessFormDescriptor;
+  /** 编辑态字段描述符；落库时由后端注入绑定 route 形成存储态快照。 */
+  descriptor?: WorkflowBusinessFormDescriptorInput;
   expectedFormContentHash?: string;
   formCode?: string;
   formName?: string;

@@ -25,6 +25,8 @@ export interface SelectorItem {
 export interface SelectorGroup {
   key: string;
   label: string;
+  /** 可选图标（Iconify 名称，如 `lucide:folder-open`）；省略时由调用方决定兜底 */
+  icon?: string;
   children?: SelectorGroup[];
 }
 

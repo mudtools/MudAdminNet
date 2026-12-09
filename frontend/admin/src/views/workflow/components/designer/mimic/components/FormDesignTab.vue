@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import type { FlowFormCategoryTreeVo } from '@/api/workflow/form/model';
-import type {
-  WorkflowBusinessFormDescriptor,
-  WorkflowFormDesign,
-} from '@mud/contracts/workflow';
+import type { WorkflowFormDesign } from '@mud/contracts/workflow';
 import type { FormRuleSchema } from '@mud/workflow/views/start';
 
 import { computed, onMounted, ref, watch } from 'vue';
@@ -12,24 +9,16 @@ import { useRouter } from 'vue-router';
 import { flowFormCategoryTree, flowFormVersion } from '@/api/workflow/form';
 import WorkflowFormDesigner from '@/views/workflow/form/components/WorkflowFormDesigner.vue';
 import { useI18n } from '@mud/ui/locales';
-import { validateBusinessFormDescriptor } from '@mud/workflow/core';
 import {
   emptyFormRule,
   parseFormRule,
   stringifyFormRule,
   validateFormRule,
 } from '@mud/workflow/views/start';
-import {
-  Alert,
-  Button,
-  Input,
-  Spin,
-  Tag,
-  TextArea,
-  TreeSelect,
-} from 'antdv-next';
+import { Alert, Button, Input, Spin, Tag, TreeSelect } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
+import BusinessDescriptorEditor from './BusinessDescriptorEditor.vue';
 
 defineOptions({ name: 'FormDesignTab' });
 
@@ -54,8 +43,7 @@ const schema = ref<FormRuleSchema>(emptyFormRule());
 const loading = ref(false);
 const loadError = ref('');
 const categories = ref<FlowFormCategoryTreeVo[]>([]);
-const descriptorText = ref('');
-const descriptorError = ref('');
+const descriptorEditor = ref<InstanceType<typeof BusinessDescriptorEditor>>();
 let loadSequence = 0;
 
 const binding = computed(() => document.value.formBinding);
@@ -107,19 +95,7 @@ function parseSchema(value: WorkflowFormDesign['schema']): FormRuleSchema {
   return parseFormRule(value);
 }
 
-function currentDescriptor(): undefined | WorkflowBusinessFormDescriptor {
-  const value = document.value.startExt?.BusinessFormDescriptor;
-  if (!value) return undefined;
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value) as WorkflowBusinessFormDescriptor;
-    } catch {
-      return undefined;
-    }
-  }
-  return value as WorkflowBusinessFormDescriptor;
-}
-
+/** 空描述符（编辑态输入，不含 route） */
 function updateNewFormMeta(patch: Partial<WorkflowFormDesign>) {
   if (!isNewOnline.value) return;
   editor.commit(
@@ -161,48 +137,13 @@ function updateSchema(value: FormRuleSchema) {
   );
 }
 
-function applyBusinessDescriptor(): string[] {
-  if (!isBusiness.value || binding.value?.kind !== 'BUSINESS') return [];
-  descriptorError.value = '';
-  try {
-    const parsed = JSON.parse(descriptorText.value) as unknown;
-    const error = validateBusinessFormDescriptor(parsed, binding.value.route);
-    if (error) {
-      descriptorError.value = error;
-      return [error];
-    }
-    editor.commit((draft) => {
-      draft.startExt = {
-        ...draft.startExt,
-        BusinessFormDescriptor: parsed,
-      };
-    });
-    descriptorText.value = JSON.stringify(parsed, null, 2);
-    return [];
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : '';
-    descriptorError.value = detail
-      ? t('pages.workflow.mimic.formDesign.descriptorInvalidJsonDetail', {
-          detail,
-        })
-      : t('pages.workflow.mimic.formDesign.descriptorInvalidJson');
-    return [descriptorError.value];
-  }
-}
-
 watch(
   bindingKey,
   async () => {
     const request = ++loadSequence;
     loadError.value = '';
     if (!isOnline.value) {
-      if (isBusiness.value) {
-        descriptorText.value = JSON.stringify(
-          currentDescriptor() ?? {},
-          null,
-          2,
-        );
-      }
+      // 业务表单由 BusinessDescriptorEditor 自持编辑态（无 route）
       return;
     }
     if (binding.value?.kind !== 'ONLINE') return;
@@ -284,7 +225,18 @@ watch(
 );
 
 function validate(): string[] {
-  if (isBusiness.value) return applyBusinessDescriptor();
+  if (isBusiness.value) {
+    const businessEditor = descriptorEditor.value;
+    if (!businessEditor) return [];
+    // 缺描述符且无编辑内容不在此硬拦：blocking warning 由设计器保存时弹三动作引导
+    if (
+      !document.value.startExt?.BusinessFormDescriptor &&
+      !businessEditor.hasUserContent()
+    ) {
+      return [];
+    }
+    return businessEditor.validate();
+  }
   if (!isOnline.value) return [];
   const errors = designer.value?.validate() ?? validateFormRule(schema.value);
   if (errors.length > 0) return errors;
@@ -339,12 +291,6 @@ onMounted(async () => {
       :message="$t('pages.workflow.mimic.formDesign.businessDesc')"
     />
     <Alert v-if="loadError" type="error" show-icon :message="loadError" />
-    <Alert
-      v-if="descriptorError"
-      type="error"
-      show-icon
-      :message="descriptorError"
-    />
 
     <template v-if="isOnline">
       <div v-if="isNewOnline" class="grid gap-3 md:grid-cols-3">
@@ -419,31 +365,7 @@ onMounted(async () => {
     </template>
 
     <template v-else-if="isBusiness">
-      <div class="flex items-center justify-between gap-3">
-        <span class="text-muted-foreground text-xs">
-          {{
-            $t('pages.workflow.mimic.formDesign.businessRoute', {
-              value: binding?.kind === 'BUSINESS' ? binding.route : '',
-            })
-          }}
-        </span>
-        <Button
-          size="small"
-          :disabled="disabled"
-          @click="applyBusinessDescriptor"
-        >
-          {{ $t('pages.workflow.mimic.formDesign.applyDescriptor') }}
-        </Button>
-      </div>
-      <TextArea
-        v-model:value="descriptorText"
-        :disabled="disabled"
-        :auto-size="{ minRows: 14, maxRows: 26 }"
-        placeholder='{"schemaVersion":1,"engine":"business-descriptor","route":"system/process/approve","fields":[]}'
-      />
-      <p class="text-muted-foreground text-xs">
-        {{ $t('pages.workflow.mimic.formDesign.descriptorHint') }}
-      </p>
+      <BusinessDescriptorEditor ref="descriptorEditor" :disabled="disabled" />
     </template>
 
     <div class="flex justify-end">

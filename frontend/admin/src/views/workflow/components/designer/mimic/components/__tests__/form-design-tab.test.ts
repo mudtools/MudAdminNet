@@ -5,8 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 
 import { flowFormCategoryTree } from '@/api/workflow/form';
-import { createEmptyDocument, deriveFieldDescriptor } from '@mud/workflow/core';
-import { TextArea } from 'antdv-next';
+import { createEmptyDocument } from '@mud/workflow/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FormDesignTab from '../FormDesignTab.vue';
@@ -18,6 +17,12 @@ vi.mock('vue-router', () => ({
 vi.mock('@/api/workflow/form', () => ({
   flowFormCategoryTree: vi.fn(),
   flowFormVersion: vi.fn(),
+}));
+vi.mock('@/api/workflow/definition', () => ({
+  workflowDefinitionList: vi.fn(),
+}));
+vi.mock('@/api/workflow/designer', () => ({
+  queryDefById: vi.fn(),
 }));
 
 vi.mock('../../composables/use-flow-editor', () => ({
@@ -46,25 +51,123 @@ vi.mock('antdv-next', async () => {
         );
     },
   });
-  const TextArea = defineComponent({
-    name: 'AntTextAreaStub',
-    props: { value: { default: '', type: String } },
-    emits: ['update:value'],
-    setup(props) {
-      return () => h('textarea', { value: props.value });
+  const Checkbox = defineComponent({
+    name: 'AntCheckboxStub',
+    props: {
+      checked: { type: Boolean, default: false },
+      disabled: { type: Boolean, default: false },
+    },
+    emits: ['update:checked'],
+    setup(props, { emit }) {
+      return () =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'ant-checkbox-stub',
+            disabled: props.disabled,
+            onClick: () => emit('update:checked', !props.checked),
+          },
+          String(props.checked),
+        );
     },
   });
-  const Alert = defineComponent({
-    name: 'AntAlertStub',
-    props: { message: { default: '', type: String } },
-    setup(props) {
-      return () => h('div', props.message);
+  const Input = defineComponent({
+    name: 'AntInputStub',
+    props: { value: { default: '', type: String }, disabled: Boolean },
+    emits: ['update:value'],
+    setup(props, { emit }) {
+      return () =>
+        h('input', {
+          value: props.value,
+          disabled: props.disabled,
+          onInput: (event: Event) =>
+            emit('update:value', (event.target as HTMLInputElement).value),
+        });
+    },
+  });
+  const TextArea = defineComponent({
+    name: 'AntTextAreaStub',
+    props: { value: { default: '', type: String }, disabled: Boolean },
+    emits: ['update:value'],
+    setup(props, { emit }) {
+      return () =>
+        h('textarea', {
+          value: props.value,
+          disabled: props.disabled,
+          onInput: (event: Event) =>
+            emit('update:value', (event.target as HTMLTextAreaElement).value),
+        });
+    },
+  });
+  const Select = defineComponent({
+    name: 'AntSelectStub',
+    props: {
+      value: { type: [String, Number, Array, Object], default: null },
+      options: {
+        type: Array,
+        default: () => [] as { label: string; value: string }[],
+      },
+      disabled: Boolean,
+    },
+    emits: ['update:value'],
+    setup(props, { emit }) {
+      return () =>
+        h(
+          'div',
+          ((props.options as { label: string; value: string }[]) ?? []).map(
+            (option) =>
+              h(
+                'button',
+                {
+                  key: option.value,
+                  type: 'button',
+                  disabled: props.disabled,
+                  onClick: () => emit('update:value', option.value),
+                },
+                option.label,
+              ),
+          ),
+        );
+    },
+  });
+  const Modal = defineComponent({
+    name: 'AntModalStub',
+    props: {
+      open: Boolean,
+      confirmLoading: Boolean,
+      okText: { type: String, default: '' },
+    },
+    emits: ['update:open', 'ok'],
+    setup(props, { emit, slots }) {
+      return () =>
+        h('div', [
+          slots.default?.(),
+          h(
+            'button',
+            {
+              type: 'button',
+              disabled: props.confirmLoading,
+              onClick: () => emit('ok'),
+            },
+            props.okText || 'ok',
+          ),
+        ]);
     },
   });
   return {
-    Alert,
+    Alert: defineComponent({
+      name: 'AntAlertStub',
+      props: { message: { default: '', type: String } },
+      setup(props, { slots }) {
+        return () => h('div', [props.message, slots.default?.()]);
+      },
+    }),
     Button,
-    Input: passthrough('AntInputStub'),
+    Checkbox,
+    Input,
+    Modal,
+    Select,
     Spin: passthrough('AntSpinStub'),
     Tag: passthrough('AntTagStub'),
     TextArea,
@@ -92,12 +195,18 @@ function createWrapper() {
   });
 }
 
-function applyButton(wrapper: ReturnType<typeof createWrapper>) {
+function buttonByText(wrapper: ReturnType<typeof createWrapper>, text: string) {
   const button = wrapper
     .findAll('button')
-    .find((item) => item.text().includes('应用描述符'));
-  if (!button) throw new Error('未找到应用描述符按钮');
+    .find((item) => item.text().includes(text));
+  if (!button) throw new Error(`未找到按钮：${text}`);
   return button;
+}
+
+function setJsonText(wrapper: ReturnType<typeof createWrapper>, text: string) {
+  return wrapper
+    .findComponent({ name: 'AntTextAreaStub' })
+    .vm.$emit('update:value', text);
 }
 
 describe('FormDesignTab', () => {
@@ -105,44 +214,81 @@ describe('FormDesignTab', () => {
     vi.mocked(flowFormCategoryTree).mockResolvedValue([]);
   });
 
-  it('非法业务描述符显示错误且不写入设计快照', async () => {
+  it('缺描述符时 validate 不硬拦（由设计器 blocking warning 引导）', async () => {
     const wrapper = createWrapper();
     await flushPromises();
-    wrapper.findComponent(TextArea).vm.$emit('update:value', '{');
-    await nextTick();
+    document.value.startExt = {};
 
-    await applyButton(wrapper).trigger('click');
-
-    expect(wrapper.text()).toContain('业务表单描述符不是合法 JSON');
+    const validate = (wrapper.vm as unknown as { validate: () => string[] })
+      .validate;
+    expect(validate()).toEqual([]);
     expect(editor.commit).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it('合法业务描述符校验通过后写入开始节点快照', async () => {
+  it('业务表单字段经子组件校验并应用写入开始节点快照', async () => {
     const wrapper = createWrapper();
     await flushPromises();
-    const descriptor = {
-      engine: 'business-descriptor' as const,
-      fields: [
-        deriveFieldDescriptor({
-          field: 'amount',
-          title: '金额',
-          type: 'inputNumber',
-        }),
-      ],
-      route: 'system/process/approve',
-      schemaVersion: 1 as const,
-    };
-    wrapper
-      .findComponent(TextArea)
-      .vm.$emit('update:value', JSON.stringify(descriptor));
-    await nextTick();
 
-    await applyButton(wrapper).trigger('click');
+    await buttonByText(wrapper, '添加字段').trigger('click');
+    await buttonByText(wrapper, '校验并应用').trigger('click');
 
     expect(editor.commit).toHaveBeenCalledOnce();
-    expect(document.value.startExt?.BusinessFormDescriptor).toEqual(descriptor);
-    expect(wrapper.text()).not.toContain('业务表单描述符不是合法 JSON');
+    const stored = document.value.startExt?.BusinessFormDescriptor as {
+      fields: { field: string }[];
+      route?: string;
+    };
+    expect(stored.fields[0]?.field).toBe('field1');
+    expect(stored.route).toBe('system/process/approve');
+    wrapper.unmount();
+  });
+
+  it('编辑态粘贴含 route 的存储态快照被拒绝（route 唯一真源是绑定）', async () => {
+    const wrapper = createWrapper();
+    await flushPromises();
+
+    await setJsonText(
+      wrapper,
+      JSON.stringify({
+        schemaVersion: 1,
+        engine: 'business-descriptor',
+        fields: [],
+        route: 'system/process/approve',
+      }),
+    );
+    await nextTick();
+    await buttonByText(wrapper, '校验并应用').trigger('click');
+
+    expect(editor.commit).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('包含不支持的属性');
+    wrapper.unmount();
+  });
+
+  it('validate 只做纯校验，不隐式写入设计快照', async () => {
+    const wrapper = createWrapper();
+    await flushPromises();
+
+    await buttonByText(wrapper, '添加字段').trigger('click');
+    const validate = (wrapper.vm as unknown as { validate: () => string[] })
+      .validate;
+    expect(validate()).toEqual([]);
+    expect(editor.commit).not.toHaveBeenCalled();
+
+    await buttonByText(wrapper, '校验并应用').trigger('click');
+    expect(editor.commit).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it('非法 JSON 显示可读错误且不写入设计快照', async () => {
+    const wrapper = createWrapper();
+    await flushPromises();
+
+    await setJsonText(wrapper, '{');
+    await nextTick();
+    await buttonByText(wrapper, '校验并应用').trigger('click');
+
+    expect(editor.commit).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('JSON 解析失败');
     wrapper.unmount();
   });
 });

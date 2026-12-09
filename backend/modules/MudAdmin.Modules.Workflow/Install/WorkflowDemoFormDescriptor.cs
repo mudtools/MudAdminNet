@@ -6,8 +6,9 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.Workflow.Install;
 
 /// <summary>
-/// 演示请假流程申请人节点的业务表单字段描述符（发布校验要求业务表单节点必须携带，否则发布直接失败）；
-/// 路由与表单绑定一致，字段与业务端 /workflow/leave/start 页面表单对应。
+/// 演示请假流程申请人节点的业务表单字段描述符（发布校验要求业务表单节点必须携带，否则发布直接失败）。
+/// 安装种子直接落存储态：route 必须保留（读回校验要求），字段集与前端示例常量
+/// （business-descriptor-examples.ts）字面量对齐：leaveType/startDate/endDate/leaveDays/remark。
 /// </summary>
 internal static class WorkflowDemoFormDescriptor
 {
@@ -28,7 +29,7 @@ internal static class WorkflowDemoFormDescriptor
                     new
                     {
                         field = "leaveType", path = "leaveType", title = "请假类型", controlType = "select",
-                        valueType = "string", valueShape = "scalar",
+                        valueType = "string", valueShape = "singleSelect",
                         allowedOperators = new[] { "eq", "ne", "in", "notIn" },
                         conditionable = true, permissionable = true, serverOwned = false
                     },

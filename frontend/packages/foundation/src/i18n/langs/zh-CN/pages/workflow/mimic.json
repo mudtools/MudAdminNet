@@ -286,16 +286,42 @@
     "code": "编码：{value}",
     "versionId": "精确版本 ID：{value}",
     "designVersion": "设计版本：{value}",
-    "businessRoute": "业务路由：{value}",
-    "applyDescriptor": "应用描述符",
-    "descriptorHint": "保存前会校验 JSON、route 一致性与字段描述符；缺失或非法描述符将阻断保存。",
     "goLibrary": "前往表单库",
     "needVersion": "请先在基础设置中选择在线表单的精确版本或工作草稿",
     "loadFailed": "在线表单设计载荷加载失败",
-    "descriptorInvalidJson": "业务表单描述符不是合法 JSON",
-    "descriptorInvalidJsonDetail": "业务表单描述符不是合法 JSON：{detail}",
     "newFormCodeRequired": "新增在线表单必须填写表单编码",
     "newFormNameRequired": "新增在线表单必须填写表单名称"
+  },
+  "businessDescriptor": {
+    "routeLabel": "业务路由：{value}",
+    "registered": "已登记",
+    "unregistered": "未登记",
+    "unregisteredWarning": "该 route 未在业务表单清单登记，运行时可能无法进入表单页。",
+    "addField": "添加字段",
+    "fillExample": "填充示例",
+    "importJsonFile": "导入 JSON",
+    "importJsonFailed": "无法读取所选文件",
+    "importFromProcess": "从其他流程导入",
+    "copyJson": "复制 JSON",
+    "copied": "已复制到剪贴板",
+    "columnField": "字段名",
+    "columnTitle": "标题",
+    "columnControl": "控件",
+    "columnFlags": "标记",
+    "emptyFields": "暂无字段，点击「添加字段」或「填充示例」。",
+    "operators": "运算符",
+    "conditionable": "可条件",
+    "permissionable": "权限",
+    "serverOwned": "服务端托管",
+    "jsonHint": "右侧为输入态 JSON（不含 route）；修改后点击「校验并应用」写回设计快照。",
+    "apply": "校验并应用",
+    "invalidJsonDetail": "JSON 解析失败：{detail}",
+    "importTitle": "从其他流程导入字段",
+    "importPlaceholder": "选择流程定义",
+    "importConfirm": "导入",
+    "importNoDescriptor": "该流程未配置业务表单描述符.",
+    "newFieldTitle": "字段{index}",
+    "serverOwnedReason": "服务端托管字段不参与设计态条件与字段权限"
   },
   "applicantPanel": {
     "title": "发起人",
@@ -557,7 +583,23 @@
     "editable": "可编辑：{value}",
     "yes": "是",
     "no": "否",
-    "footer": "修改即时写回，Ctrl/Cmd+S 保存；发布请使用顶栏“发布”。"
+    "footer": "修改即时写回，Ctrl/Cmd+S 保存；发布请使用顶栏“发布”。",
+    "switchFormModeTitle": "切换表单类型？",
+    "switchFormModeContent": "当前业务表单已配置字段描述符，切换后描述符将被清除。",
+    "onlineDesc": "使用表单中心设计的在线表单",
+    "businessDesc": "引用业务系统已实现的页面路由与字段声明",
+    "noneDesc": "流程节点不挂接表单",
+    "unregisteredRoute": "该路由未在共享清单登记，运行时将无法进入；请先完成业务端注册"
+  },
+  "businessForms": {
+    "leave": {
+      "title": "请假申请",
+      "description": "业务系统实现的请假申请页面"
+    },
+    "leaveStart": {
+      "title": "请假发起",
+      "description": "业务系统实现的请假发起入口页"
+    }
   },
   "nodeKindPanel": {
     "nodeName": "节点名称",
@@ -642,6 +684,13 @@
     "branchName": "分支{index}",
     "elseBranchName": "其他情况",
     "branchDegraded": "分支已退化为顺序节点",
-    "codeExists": "节点编码已存在：{code}"
+    "codeExists": "节点编码已存在：{code}",
+    "descriptorGuide.title": "业务表单尚未配置字段",
+    "descriptorGuide.content": "字段声明通常由业务系统实施人员提供。可到「表单设计」配置字段描述符，或改用其他表单模式。",
+    "gotoDescriptor": "去配置",
+    "switchOnline": "改用在线表单",
+    "switchNone": "改为无表单",
+    "switchNoneConfirm.title": "改为无表单？",
+    "switchNoneConfirm.content": "将清空表单绑定与已配置的业务字段描述符，操作不可自动恢复。"
   }
 }

@@ -16,6 +16,7 @@ import { computed, h, ref, useSlots, watch } from 'vue';
 
 import { CloseOutlined } from '@antdv-next/icons';
 import { createSelectorStore } from '@mud/selectors';
+import { IconifyIcon } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
@@ -155,18 +156,31 @@ const statusLabelMap = computed(() => {
 
 interface TreeOption {
   key: string;
-  title: string;
+  label: string;
+  icon: string;
+  title: ReturnType<typeof h>;
   children?: TreeOption[];
 }
+
+const FALLBACK_GROUP_ICON = 'lucide:folder-open';
 
 function toTreeOptions(nodes?: SelectorGroup[]): TreeOption[] {
   return (nodes ?? []).map((node) => ({
     children: node.children?.length ? toTreeOptions(node.children) : undefined,
+    icon: node.icon || FALLBACK_GROUP_ICON,
     key: node.key,
-    title: node.label,
+    label: node.label,
+    title: h('span', { class: 'flex min-w-0 items-center gap-1.5' }, [
+      h(IconifyIcon, {
+        class: 'text-muted-foreground size-3.5 shrink-0',
+        icon: node.icon || FALLBACK_GROUP_ICON,
+      }),
+      h('span', { class: 'truncate' }, node.label),
+    ]),
   }));
 }
 
+/** 分组节点统一在标题前渲染图标，保持父子树节点对齐且不会出现占位标题 */
 const groupTree = computed(() => toTreeOptions(groups.value));
 const hasGroups = computed(() => groupTree.value.length > 0);
 const selectedGroupKeys = computed(() =>
@@ -209,6 +223,20 @@ const pagination = computed(() => ({
     t('pages.components.selector.total', { count: value }),
   total: total.value,
 }));
+
+/**
+ * 候选表格的最小内容宽度：固定宽列之和 + 勾选列。
+ *
+ * 只设 scroll.y 时表格被压进 flex 容器可用宽度，自动列会按 min-content 折行；
+ * 这里显式给出横向滚动阈值，保证多列表格始终按声明宽度完整展示。
+ */
+const tableScrollX = computed(() => {
+  const declaredWidth = props.columns.reduce(
+    (sum, column) => sum + (column.width ?? 0),
+    0,
+  );
+  return Math.max(declaredWidth + 32, 640);
+});
 
 /** 已选面板：未解析的 key 用 key 占位并给出提示，不隐藏也不阻断提交 */
 const selectedRows = computed(() =>
@@ -317,7 +345,7 @@ defineExpose({ store });
     :ok-text="okText || text('confirm')"
     :open="open"
     :title="title || text('title')"
-    :width="1040"
+    :width="1240"
     @cancel="close"
     @ok="handleOk"
   >
@@ -334,17 +362,20 @@ defineExpose({ store });
             {{ text('groupAll') }}
           </Button>
         </div>
-        <Spin :spinning="groupsLoading">
-          <Tree
-            :selected-keys="selectedGroupKeys"
-            :tree-data="groupTree"
-            block-node
-            default-expand-all
-            @select="
-              (keys) => setGroup(keys.length > 0 ? String(keys[0]) : undefined)
-            "
-          />
-        </Spin>
+        <div class="selector__groups-body">
+          <Spin :spinning="groupsLoading">
+            <Tree
+              :selected-keys="selectedGroupKeys"
+              :tree-data="groupTree"
+              block-node
+              default-expand-all
+              @select="
+                (keys) =>
+                  setGroup(keys.length > 0 ? String(keys[0]) : undefined)
+              "
+            />
+          </Spin>
+        </div>
       </div>
 
       <div class="selector__candidate">
@@ -377,7 +408,9 @@ defineExpose({ store });
           </Button>
         </p>
 
-        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+        <div
+          class="selector__candidate-table bg-card min-h-0 flex-1 overflow-hidden rounded-lg"
+        >
           <Spin :spinning="loading">
             <Table
               :columns="tableColumns"
@@ -385,7 +418,7 @@ defineExpose({ store });
               :pagination="pagination"
               :row-key="(record: SelectorItem) => record.key"
               :row-selection="rowSelection"
-              :scroll="{ y: 340 }"
+              :scroll="{ x: tableScrollX, y: 340 }"
               size="small"
               @change="
                 (page: any) =>
@@ -486,21 +519,33 @@ defineExpose({ store });
 }
 
 .selector__groups {
+  display: flex;
   flex: none;
+  flex-direction: column;
   width: 220px;
   min-height: 0;
-  padding-right: 8px;
-  overflow-y: auto;
-  border-right: 1px solid var(--ant-color-border-secondary);
+  padding: 12px;
+  overflow: hidden;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg);
 }
 
 .selector__groups-header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
   font-weight: 500;
+}
+
+/* 分组树独立撑满剩余高度，保证三列卡片顶部/底部对齐 */
+.selector__groups-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .selector__candidate {
@@ -522,6 +567,40 @@ defineExpose({ store });
   margin: 0 0 8px;
   font-size: 13px;
   color: var(--ant-color-error);
+}
+
+/* 表格横向滚动容器：保证表头与表体共用同一套列宽，避免长文本按 min-content 折行 */
+.selector__candidate-table :deep(.ant-table-content) {
+  overflow-x: auto;
+}
+
+/* 表格与分页撑满候选区，避免卡片底部出现留白 */
+.selector__candidate-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.selector__candidate-table :deep(.ant-table-wrapper),
+.selector__candidate-table :deep(.ant-spin-nested-loading),
+.selector__candidate-table :deep(.ant-spin-container),
+.selector__candidate-table :deep(.ant-table),
+.selector__candidate-table :deep(.ant-table-container),
+.selector__candidate-table :deep(.ant-table-content) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.selector__candidate-table :deep(.ant-table-header) {
+  flex: none;
+}
+
+/* scroll.y 只给表体设了 max-height；此处改为随容器伸展，分页才能贴住底部 */
+.selector__candidate-table :deep(.ant-table-body) {
+  flex: 1;
+  min-height: 0;
+  max-height: none !important;
 }
 
 .selector__cell-title {

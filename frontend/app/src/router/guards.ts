@@ -51,7 +51,7 @@ export function installRouterGuards(
         return {
           name: network.online ? 'app-error' : 'offline',
           query: network.online
-            ? { message: '初始化失败，请重试。' }
+            ? { message: '初始化失败，请重试。', redirect }
             : { redirect },
         };
       }

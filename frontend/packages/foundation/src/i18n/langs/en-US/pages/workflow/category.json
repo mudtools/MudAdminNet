@@ -1,5 +1,13 @@
 {
+  "actions": "More actions",
+  "createChild": "Add child category",
   "list": "Flow categories",
   "name": "Category name",
-  "parent": "Parent category"
+  "noMatch": "No matching category",
+  "parent": "Parent category",
+  "remove": "Delete category",
+  "removeConfirm": "Delete category \"{name}\"?",
+  "rename": "Rename",
+  "startScope": "Launch permission",
+  "title": "Flow category"
 }

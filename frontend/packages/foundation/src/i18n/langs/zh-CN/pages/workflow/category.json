@@ -1,5 +1,13 @@
 {
+  "actions": "更多操作",
+  "createChild": "新增子分类",
   "list": "流程分类列表",
   "name": "分类名称",
-  "parent": "父级分类"
+  "noMatch": "无匹配分类",
+  "parent": "父级分类",
+  "remove": "删除分类",
+  "removeConfirm": "确定删除分类「{name}」？",
+  "rename": "重命名",
+  "startScope": "发起权限",
+  "title": "流程分类"
 }

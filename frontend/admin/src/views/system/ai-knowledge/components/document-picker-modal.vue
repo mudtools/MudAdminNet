@@ -89,7 +89,6 @@ async function submit(items: SelectorItem[]) {
 </script>
 
 <template>
-  <!-- 按知识库重建弹窗：数据源带目标库上下文，切库必须换一份缓存 -->
   <SelectorDialog
     :key="knowledgeId"
     :before-submit="confirmUnpublished"

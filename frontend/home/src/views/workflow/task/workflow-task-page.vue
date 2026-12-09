@@ -10,13 +10,14 @@ import { useRouter } from 'vue-router';
 import { $t } from '@/locales';
 import { Page, SearchForm } from '@mud/ui/business';
 import {
-  createBusinessFormRegistry,
   normalizeBusinessFormPath,
   openBusinessForm,
 } from '@mud/workflow/core';
 import { useWorkflowContext } from '@mud/workflow/provider';
-import { LeaveDescription, WorkflowReadonlyForm } from '@mud/workflow/views';
+import { WorkflowReadonlyForm } from '@mud/workflow/views';
 import { message } from 'antdv-next';
+
+import { ACCESS_GATED_ROUTES, businessForms } from './business-form-registry';
 
 defineOptions({ name: 'WorkflowTaskPage' });
 
@@ -38,10 +39,6 @@ const { hasAccess } = useWorkflowContext();
 const pageTitle = computed(
   () => props.title || $t('pages.home.extra.workflow.task.defaultTitle'),
 );
-const businessForms = createBusinessFormRegistry<Component>({
-  '/workflow/leave': LeaveDescription,
-  '/workflow/leave/start': LeaveDescription,
-});
 /**
  * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
  * - 关键词走后端 Keyword：模糊匹配流程名称/编码、业务编码/标题、当前节点；
@@ -78,7 +75,7 @@ const fields = computed<SearchField[]>(() => {
 function registeredBusinessForm(formPath: string) {
   const path = normalizeBusinessFormPath(formPath);
   if (
-    (path === '/workflow/leave' || path === '/workflow/leave/start') &&
+    ACCESS_GATED_ROUTES.includes(path ?? '') &&
     !hasAccess(['workflow:leave:query'])
   ) {
     return undefined;

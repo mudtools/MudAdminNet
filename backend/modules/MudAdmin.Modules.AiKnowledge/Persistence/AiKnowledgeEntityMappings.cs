@@ -5,6 +5,9 @@ using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
+/// <summary>
+/// 知识库实体映射配置
+/// </summary>
 public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
 {
     public void Configure(IEntityMappingContext mappings)
