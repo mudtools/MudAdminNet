@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
 

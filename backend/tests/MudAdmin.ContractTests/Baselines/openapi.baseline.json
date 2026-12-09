@@ -741,6 +741,13 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/vision-models": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}": {
       "parameters": [
         "path:id"
@@ -3629,7 +3636,8 @@
     },
     "POST /ai/knowledge/{id}/documents": {
       "parameters": [
-        "path:id"
+        "path:id",
+        "query:ocrMode"
       ],
       "requestBodies": [
         "multipart/form-data"
@@ -3664,6 +3672,16 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/{id}/documents/{documentId}/cancel": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/{id}/documents/{documentId}/reprocess": {
       "parameters": [
         "path:documentId",
@@ -3674,6 +3692,29 @@
         "application/json",
         "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/preview/export": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/vector-deletes/{deleteId}/reset": {
+      "parameters": [
+        "path:deleteId",
+        "path:id"
+      ],
+      "requestBodies": [],
       "responses": [
         "200"
       ]
@@ -6359,7 +6400,11 @@
       "chunkNo": "union(integer|string)",
       "snippet": "string",
       "score": "union(number|string)",
-      "documentCode": "string?"
+      "documentCode": "string?",
+      "startPosition": "union(integer|string)",
+      "endPosition": "union(integer|string)",
+      "heading": "string?",
+      "page": "union(integer|string)?"
     },
     "AiChatMessage": {
       "role": "string",
@@ -6401,7 +6446,7 @@
     },
     "AiKnowledgeBatchReprocessBo": {
       "documentIds": "array<any>",
-      "enhancedOcr": "boolean"
+      "ocrMode": "string?"
     },
     "AiKnowledgeBatchResultVo": {
       "succeeded": "union(integer|string)",
@@ -6417,7 +6462,13 @@
       "metadataSchemaJson": "string?",
       "chunkingPreset": "string?",
       "chunkOverlapPercent": "union(integer|string)?",
-      "autoQuestions": "boolean?"
+      "autoQuestions": "boolean?",
+      "defaultOcrMode": "string?",
+      "visualModelKey": "string?",
+      "parentChild": "boolean?",
+      "vectorSimilarityWeight": "union(number|string)?",
+      "vectorOnly": "boolean?",
+      "rankFeatureEnabled": "boolean?"
     },
     "AiKnowledgeCatalogAgentVo": {
       "agentId": "any",
@@ -6474,7 +6525,7 @@
       "heading": "string?",
       "page": "union(integer|string)?",
       "tokenCount": "union(integer|string)",
-      "parentContent": "string?",
+      "parentKey": "string?",
       "hasVector": "boolean",
       "vectorTargetId": "any"
     },
@@ -6504,6 +6555,9 @@
       "ocrPages": "string?",
       "unreadablePages": "string?",
       "ocrMode": "string",
+      "indexStage": "union(integer|string)",
+      "indexProgress": "union(integer|string)",
+      "cancelRequested": "boolean",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -6513,6 +6567,13 @@
       "displayName": "string",
       "dimension": "union(integer|string)?",
       "enabled": "boolean"
+    },
+    "AiKnowledgeIndexingDocumentVo": {
+      "id": "any",
+      "fileName": "string",
+      "indexStage": "union(integer|string)",
+      "indexProgress": "union(integer|string)",
+      "cancelRequested": "boolean"
     },
     "AiKnowledgeLimitsVo": {
       "maxDocumentBytes": "union(integer|string)",
@@ -6566,7 +6627,7 @@
       "trace": "oneOf($ref:AiKnowledgePreviewTrace|null)"
     },
     "AiKnowledgeReprocessBo": {
-      "enhancedOcr": "boolean"
+      "ocrMode": "string?"
     },
     "AiKnowledgeRerankModelOption": {
       "modelKey": "string",
@@ -6589,7 +6650,18 @@
       "metadataSchemaJson": "string?",
       "chunkingPreset": "string?",
       "chunkOverlapPercent": "union(integer|string)?",
-      "autoQuestions": "boolean?"
+      "autoQuestions": "boolean?",
+      "defaultOcrMode": "string?",
+      "visualModelKey": "string?",
+      "parentChild": "boolean?",
+      "vectorSimilarityWeight": "union(number|string)?",
+      "vectorOnly": "boolean?",
+      "rankFeatureEnabled": "boolean?"
+    },
+    "AiKnowledgeVisionModelOption": {
+      "modelKey": "string",
+      "displayName": "string",
+      "enabled": "boolean"
     },
     "AiKnowledgeVo": {
       "id": "any",
@@ -6624,6 +6696,12 @@
       "chunkingPreset": "string?",
       "chunkOverlapPercent": "union(integer|string)?",
       "autoQuestions": "boolean?",
+      "defaultOcrMode": "string",
+      "visualModelKey": "string?",
+      "parentChild": "boolean?",
+      "vectorSimilarityWeight": "union(number|string)?",
+      "vectorOnly": "boolean?",
+      "rankFeatureEnabled": "boolean",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -6636,10 +6714,14 @@
       "embeddingModelKey": "string",
       "embeddingDimension": "union(integer|string)",
       "rerankModelKey": "string?",
+      "defaultOcrMode": "string",
+      "visualModelKey": "string?",
+      "metadataSchemaJson": "string?",
       "documentCount": "union(integer|string)",
       "readyDocumentCount": "union(integer|string)",
       "failedDocumentCount": "union(integer|string)",
       "syncingDocumentCount": "union(integer|string)",
+      "indexingDocuments": "array<$ref:AiKnowledgeIndexingDocumentVo>",
       "canQuery": "boolean",
       "canRead": "boolean",
       "canEditDocuments": "boolean",
@@ -8884,6 +8966,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiKnowledgeRerankModelOption>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgeVisionModelOption": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeVisionModelOption>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiPromptSlotDefinition": {

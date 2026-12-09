@@ -119,6 +119,69 @@ public sealed class NaiveChunkMergerPresetTests
         });
     }
 
+    [Fact]
+    public void presentation预设单页超软上限应写注记并标注页码()
+    {
+        var chunker = CreateChunker(new AiRagOptions
+        {
+            ChunkTargetChars = 8,
+            ChunkOverlapChars = 0,
+            PageChunkSoftLimit = 10
+        });
+        var bigPage = new string('甲', 20);
+        DocumentSection[] sections =
+        [
+            new(bigPage, null, null, 1),
+            new("第二页", null, null, 2),
+        ];
+        var text = string.Join("\n", sections.Select(section => section.Text));
+        var notes = new List<string>();
+
+        var chunks = chunker.ChunkForIndex(sections, text,
+            preset: AiKnowledgeChunkingPresets.Presentation, notes: notes);
+
+        Assert.True(chunks.Count > 2);
+        var note = Assert.Single(notes);
+        Assert.Contains("第 1 页", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("第 2 页", note, StringComparison.Ordinal);
+        Assert.Contains("10", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void presentation预设软上限为零时不写注记()
+    {
+        var chunker = CreateChunker(new AiRagOptions
+        {
+            ChunkTargetChars = 8,
+            ChunkOverlapChars = 0,
+            PageChunkSoftLimit = 0
+        });
+        DocumentSection[] sections = [new(new string('甲', 20), null, null, 1)];
+        var notes = new List<string>();
+
+        chunker.ChunkForIndex(sections, sections[0].Text,
+            preset: AiKnowledgeChunkingPresets.Presentation, notes: notes);
+
+        Assert.Empty(notes);
+    }
+
+    [Fact]
+    public void 非演示预设不产出单页密度注记()
+    {
+        var chunker = CreateChunker(new AiRagOptions
+        {
+            ChunkTargetChars = 8,
+            ChunkOverlapChars = 0,
+            PageChunkSoftLimit = 1
+        });
+        var notes = new List<string>();
+
+        chunker.ChunkForIndex([], new string('甲', 60),
+            preset: AiKnowledgeChunkingPresets.Paper, notes: notes);
+
+        Assert.Empty(notes);
+    }
+
     private static KnowledgeChunker CreateChunker(AiRagOptions options)
         => new(Options.Create(options));
 }

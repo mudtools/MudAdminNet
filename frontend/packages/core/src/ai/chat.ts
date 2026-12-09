@@ -242,8 +242,9 @@ export function useAiChat(deps: AiChatDeps) {
               recommendedQuestions.value = recommendationEnabled.value
                 ? (chunk.recommendations ?? [])
                 : [];
-            } else if (chunk.phase) {
+            } else if (chunk.phase && chunk.phase !== 'answer_final') {
               // 阶段帧（Agent/版本切换、无命中、检索故障）：本轮不带历史，需显式告知用户
+              // answer_final 是引用重写终帧，不进阶段时间线（由下方整体替换正文）
               if (chunk.phase === 'retrieval_unavailable') {
                 assistant.retrievalPhase = chunk.phase;
                 assistant.error = resolveChatError({
@@ -275,7 +276,16 @@ export function useAiChat(deps: AiChatDeps) {
             if (chunk.recommendations?.length && recommendationEnabled.value) {
               recommendedQuestions.value = chunk.recommendations;
             }
-            assistant.content += chunk.delta ?? '';
+            // 引用重写终帧（PRD-20 F5.1）：服务端已把 [ID:n] 替换为正式引用标记，
+            // 必须整体替换而非追加，否则流式增量会与重写后的文本重复；
+            // 空 delta（如紧随后的 done 帧）不得清空已重写的正文。
+            if (chunk.phase === 'answer_final') {
+              if (chunk.delta) {
+                assistant.content = chunk.delta;
+              }
+            } else {
+              assistant.content += chunk.delta ?? '';
+            }
           } else if (event.event === 'error') {
             const payload = JSON.parse(event.data) as {
               code?: string;

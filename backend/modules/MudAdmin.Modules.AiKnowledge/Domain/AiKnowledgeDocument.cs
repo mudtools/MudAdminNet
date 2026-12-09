@@ -46,6 +46,16 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     public long FileSize { get; set; }
     public long OwnerId { get; set; }
     public string Status { get; set; } = AiKnowledgeDocumentStatus.Pending;
+
+    /// <summary>索引阶段（见 <see cref="AiKnowledgeIndexProgress"/>）；仅供前端展示进度，不参与状态判定。</summary>
+    public int IndexStage { get; set; } = AiKnowledgeIndexProgress.StageIdle;
+
+    /// <summary>索引完成度（0–100）；按阶段权重折算。</summary>
+    public int IndexProgress { get; set; }
+
+    /// <summary>用户请求取消：索引器在批次边界协作式收口为 <see cref="AiKnowledgeDocumentStatus.Cancelled"/>。</summary>
+    public bool CancelRequested { get; set; }
+
     public int IndexGeneration { get; set; } = 1;
     public int Attempts { get; set; }
     public DateTime? LeaseUntil { get; set; }
@@ -74,8 +84,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>NULL</c>。</summary>
     public string? UnreadablePages { get; set; }
 
-    /// <summary>OCR 模式：<see cref="AiKnowledgeOcrMode.Standard"/> / <see cref="AiKnowledgeOcrMode.Thorough"/>。</summary>
-    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Standard;
+    /// <summary>解析档位：<see cref="AiKnowledgeOcrMode.Basic"/> / <see cref="AiKnowledgeOcrMode.Enhanced"/> / <see cref="AiKnowledgeOcrMode.Vision"/>。</summary>
+    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }
@@ -85,7 +95,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     public int? Version { get; set; } = 1;
 
     public static AiKnowledgeDocument Create(long knowledgeId, long ossId, string fileName,
-        string? contentType, long fileSize, long ownerId, string code, long? sourceDocumentId = null)
+        string? contentType, long fileSize, long ownerId, string code, long? sourceDocumentId = null,
+        string? ocrMode = null)
     {
         if (knowledgeId <= 0 || ossId <= 0 || sourceDocumentId is <= 0)
         {
@@ -103,6 +114,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         {
             throw new DomainException("文件大小不能为负数");
         }
+        if (ocrMode is not null && !AiKnowledgeOcrMode.IsValid(ocrMode))
+        {
+            throw new DomainException($"未知的解析档位：{ocrMode}");
+        }
         return new AiKnowledgeDocument
         {
             Code = code.Trim(),
@@ -119,21 +134,25 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
             IndexGeneration = 1,
             Attempts = 0,
             ChunkCount = 0,
+            OcrMode = ocrMode is null ? AiKnowledgeOcrMode.Default : AiKnowledgeOcrMode.Normalize(ocrMode),
             Version = 1
         };
     }
 
     public void Claim(int attempts, DateTime leaseUntilUtc)
     {
+        // 已取消（Cancelled）是终态，只能经 Reprocess 回到 Pending 后才会被抢占，避免"取消了又被排队跑起来"。
         if (Status is not (AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Failed))
         {
-            throw new DomainException("只有待索引或索引失败的文档可以重新索引");
+            throw new DomainException("只有待索引或索引失败的文档可以被抢占");
         }
         Status = AiKnowledgeDocumentStatus.Processing;
         VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending;
         Attempts = attempts;
         LeaseUntil = leaseUntilUtc;
         LastError = null;
+        IndexStage = AiKnowledgeIndexProgress.StageIdle;
+        IndexProgress = 0;
     }
 
     public void Reclaim(DateTime nowUtc, DateTime leaseUntilUtc)
@@ -167,6 +186,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
         IndexDigest = NormalizeDigest(indexDigest);
         ApplyDiagnostics(diagnostics);
+        IndexStage = AiKnowledgeIndexProgress.StageCompleted;
+        IndexProgress = 100;
+        CancelRequested = false;
     }
 
     public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc,
@@ -188,6 +210,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
         IndexDigest = NormalizeDigest(indexDigest);
         ApplyDiagnostics(diagnostics);
+        IndexStage = AiKnowledgeIndexProgress.StageSyncing;
+        CancelRequested = false;
     }
 
     public void PublishExternalIndex(long targetId, DateTime publishedAtUtc)
@@ -221,18 +245,77 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         LastError = errorMessage.Length > MaxErrorLength ? errorMessage[..MaxErrorLength] : errorMessage;
         VectorSyncError = LastError;
         LeaseUntil = null;
+        IndexStage = AiKnowledgeIndexProgress.StageFailed;
+        CancelRequested = false;
+    }
+
+    /// <summary>
+    /// 请求取消：待处理/失败直接取消；处理中只打标，由索引器在批次边界收口
+    /// （立即改写 Processing 会让进行中的完成命令把结果覆盖回来）。
+    /// </summary>
+    /// <returns>是否产生了需要持久化的状态变化；已取消或已请求取消时返回 false。</returns>
+    public bool RequestCancel()
+    {
+        if (Status == AiKnowledgeDocumentStatus.Cancelled)
+        {
+            return false;
+        }
+        if (Status == AiKnowledgeDocumentStatus.Ready)
+        {
+            throw new DomainException("文档已完成索引，无需取消");
+        }
+        if (Status == AiKnowledgeDocumentStatus.Processing)
+        {
+            if (CancelRequested)
+            {
+                return false;
+            }
+            CancelRequested = true;
+            return true;
+        }
+
+        Status = AiKnowledgeDocumentStatus.Cancelled;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending;
+        VectorSyncError = null;
+        LeaseUntil = null;
+        LastError = null;
+        CancelRequested = false;
+        IndexStage = AiKnowledgeIndexProgress.StageIdle;
+        IndexProgress = 0;
+        return true;
+    }
+
+    /// <summary>索引器观察到取消请求后的收口：置 Cancelled 并释放租约，当前代次不发布任何分段。</summary>
+    public void Cancel(int generation)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration)
+        {
+            throw new DomainException("文档索引代次已变化，不能取消");
+        }
+        Status = AiKnowledgeDocumentStatus.Cancelled;
+        VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending;
+        VectorSyncError = null;
+        LeaseUntil = null;
+        LastError = null;
+        CancelRequested = false;
+        IndexStage = AiKnowledgeIndexProgress.StageIdle;
+        IndexProgress = 0;
     }
 
     /// <summary>
     /// 重处理：递增代次并清空结果字段，但保留 digest/元数据/增强注记以便命中复用。
-    /// <paramref name="enhancedOcr"/> 为 true 时升级为增强识别（更高 DPI/更多页数/更长时长），
-    /// 模式随文档持久化，digest 也包含该模式，避免复用旧模式的解析结果。
+    /// <paramref name="ocrMode"/> 为本次解析档位，模式随文档持久化，digest 也包含该模式，
+    /// 避免复用旧档位的解析结果。
     /// </summary>
-    public void Reprocess(DateTime nowUtc, bool enhancedOcr = false)
+    public void Reprocess(DateTime nowUtc, string ocrMode)
     {
         if (Status == AiKnowledgeDocumentStatus.Processing && LeaseUntil > nowUtc)
         {
             throw new DomainException("文档正在索引中，不能重复提交");
+        }
+        if (!AiKnowledgeOcrMode.IsValid(ocrMode))
+        {
+            throw new DomainException($"未知的解析档位：{ocrMode}");
         }
         Status = AiKnowledgeDocumentStatus.Pending;
         VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending;
@@ -241,12 +324,14 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         Attempts = 0;
         LeaseUntil = null;
         LastError = null;
-        // 增强识别由持久化模式驱动（执行端异步重跑才看得到）；普通重索引即显式改回标准模式。
-        OcrMode = enhancedOcr ? AiKnowledgeOcrMode.Thorough : AiKnowledgeOcrMode.Standard;
+        OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode);
         // EnhanceNote 必须保留：digest 命中时分段与关键词/问题一并复用，注记仍是这批字段的准确描述；
         // digest 未命中走完整重索引，Complete/PrepareExternal 会用本次结果覆盖它。
         ChunkCount = 0;
         IndexedAt = null;
+        CancelRequested = false;
+        IndexStage = AiKnowledgeIndexProgress.StageIdle;
+        IndexProgress = 0;
         // OCR 诊断属于上一代结果，必须清空，避免旧页码误导治理端。
         OcrApplied = false;
         OcrPages = null;
@@ -287,16 +372,87 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     }
 }
 
-/// <summary>知识文档 OCR 模式（FR-OCR-7）：Standard 跟随全局配置；Thorough 为增强识别重跑。</summary>
+/// <summary>
+/// 索引阶段与进度口径：只在文档行上做展示型记录，不参与状态机判定；
+/// 阶段权重来自 <c>Ai:Rag:IndexProgress*Weight</c>（代码默认值，不写配置文件）。
+/// </summary>
+public static class AiKnowledgeIndexProgress
+{
+    public const int StageIdle = 0;
+    public const int StageParsing = 1;
+    public const int StageChunking = 2;
+    public const int StageEmbedding = 3;
+    public const int StageSyncing = 4;
+    public const int StageCompleted = 5;
+    public const int StageFailed = -1;
+
+    /// <summary>各阶段结束时的百分比；<see cref="SyncStart"/> 即外部向量同步的起点。</summary>
+    public readonly record struct Plan(int ParseEnd, int ChunkEnd, int EmbedEnd)
+    {
+        public int SyncStart => EmbedEnd;
+    }
+
+    public static Plan CreatePlan(int parseWeight, int chunkWeight, int embedWeight, int syncWeight)
+    {
+        var weights = new[]
+        {
+            Math.Max(0, parseWeight),
+            Math.Max(0, chunkWeight),
+            Math.Max(0, embedWeight),
+            Math.Max(0, syncWeight)
+        };
+        var total = weights.Sum();
+        if (total == 0)
+        {
+            weights = [15, 25, 55, 5];
+            total = 100;
+        }
+
+        int Scale(int weight) => (int)Math.Round(weight * 100d / total, MidpointRounding.AwayFromZero);
+        var parseEnd = Math.Clamp(Scale(weights[0]), 0, 100);
+        var chunkEnd = Math.Clamp(parseEnd + Scale(weights[1]), 0, 100);
+        var embedEnd = Math.Clamp(chunkEnd + Scale(weights[2]), 0, 100);
+        return new Plan(parseEnd, chunkEnd, embedEnd);
+    }
+}
+
+/// <summary>
+/// 知识文档解析档位：<see cref="Basic"/> 跟随全局 OCR 预算；<see cref="Enhanced"/> 用更高 DPI、更多页数与更长时长；
+/// <see cref="Vision"/> 在增强档基础上把仍不可读的页交给视觉模型转录。
+/// <para>
+/// 默认 <see cref="Enhanced"/>：知识库的价值在于可检索内容，扫描件缺页造成的召回缺失比多花 OCR 预算代价更高。
+/// </para>
+/// </summary>
 public static class AiKnowledgeOcrMode
 {
-    public const string Standard = "Standard";
-    public const string Thorough = "Thorough";
+    /// <summary>基础档：文字层 + 全局配置的 OCR 页数/时长预算。</summary>
+    public const string Basic = "Basic";
+
+    /// <summary>增强档：更高渲染 DPI、更多 OCR 页数与更长时长预算。</summary>
+    public const string Enhanced = "Enhanced";
+
+    /// <summary>视觉档：增强档预算 + 不可读页经视觉模型转录（受部署开关与页数/时长预算约束）。</summary>
+    public const string Vision = "Vision";
+
+    /// <summary>默认档位（库级默认与文档级缺省均取此值）。</summary>
+    public const string Default = Enhanced;
 
     public static bool IsValid(string? mode)
-        => mode is Standard or Thorough;
+        => string.Equals(mode, Basic, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(mode, Enhanced, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(mode, Vision, StringComparison.OrdinalIgnoreCase);
 
-    public static string Normalize(string? mode) => mode == Thorough ? Thorough : Standard;
+    public static string Normalize(string? mode)
+    {
+        if (string.Equals(mode, Basic, StringComparison.OrdinalIgnoreCase))
+        {
+            return Basic;
+        }
+        return string.Equals(mode, Vision, StringComparison.OrdinalIgnoreCase) ? Vision : Default;
+    }
+
+    /// <summary>视觉转录档位（增强预算 + 不可读页视觉补录）。</summary>
+    public static bool IsVision(string? mode) => string.Equals(mode, Vision, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

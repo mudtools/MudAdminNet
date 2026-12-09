@@ -125,6 +125,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
                 .InnerJoin((chunk, document, target) => chunk.VectorTargetId == target.Id
                     && target.Id == document.PublishedTargetId)
                 .Where((chunk, document, target) => filter.KnowledgeIds.Contains(chunk.KnowledgeId)
+                    && chunk.IsVisible
                     && document.Status == AiKnowledgeDocumentStatus.Ready
                     && chunk.IndexGeneration == target.IndexGeneration
                     && chunk.Id > lastId);
@@ -133,7 +134,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
                 select = select.Where((chunk, document, target) => filter.DocumentIds.Contains(chunk.DocumentId));
             }
 
-            // 不投影 Content / ParentContent / PrefixText（单行可达数十 KB），只要打分需要的列。
+            // 不投影 Content / PrefixText（单行可达数十 KB），只要打分需要的列。
             var rows = await select
                 .OrderBy((chunk, document, target) => chunk.Id)
                 .Limit(BatchSize)

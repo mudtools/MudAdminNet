@@ -8,7 +8,8 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
@@ -90,7 +91,8 @@ public sealed class AiKnowledgeIndexerTests
         Assert.Equal(_lease, completed.Lease);
         Assert.Equal(ExpectedChunkNumbers, completed.Chunks.Select(chunk => chunk.ChunkNo));
         Assert.All(completed.Chunks, chunk => Assert.Equal(2, chunk.Vector.Length));
-        await _embeddingClient.Received(2).EmbedAsync(ModelKey,
+        // 2 个分段 + 1 次文件名加权向量（PRD F2.4，默认 w=0.1）。
+        await _embeddingClient.Received(3).EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
@@ -138,6 +140,66 @@ public sealed class AiKnowledgeIndexerTests
 
         Assert.False(await CreateIndexer().IndexAsync(DocumentId));
 
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 观察到取消请求应在收口后退出且不发失败通知()
+    {
+        // 抢占后首个检查点即命中取消：不解析、不 embedding、不发布。
+        _repository.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+            .Returns(true);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        await _mediator.Received(1).Send(
+            Arg.Is<CancelAiKnowledgeIndexCommand>(command => command.Lease == _lease),
+            Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+        await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 取消请求在批次边界生效并丢弃已算向量()
+    {
+        // 抢占后、解析后、分段后三个检查点均未取消；首个 embedding 批次完成后命中取消。
+        _repository.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+            .Returns(false, false, false, true);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        // 只跑了第一批：第二批不会继续消耗模型成本。
+        await _embeddingClient.Received(1).EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(),
+            Arg.Any<CancellationToken>());
+        await _mediator.Received(1).Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 取消收口写库失败应保留取消语义且不升级为索引失败()
+    {
+        _repository.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+            .Returns(true);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromException<bool>(
+                new InvalidOperationException("Connection must be Open; current state is Broken")));
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        // 取消收口失败由租约到期后的下一轮兜底，不能转成文档失败/失败通知。
         await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
     }
@@ -251,7 +313,7 @@ public sealed class AiKnowledgeIndexerTests
     }
 
     [Fact]
-    public async Task 父子分块应按父块正文统计上下文token预算()
+    public async Task 父子分块应物化隐藏父行且父行不参与向量化()
     {
         CompleteAiKnowledgeDocumentCommand? completed = null;
         ValueTaskStub.ReturnsFor(
@@ -273,14 +335,58 @@ public sealed class AiKnowledgeIndexerTests
         Assert.True(await CreateIndexer(rag: rag).IndexAsync(DocumentId));
 
         Assert.NotNull(completed);
-        Assert.All(completed.Chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentContent)));
-        foreach (var chunk in completed.Chunks)
+        var hidden = completed.Chunks.Where(chunk => !chunk.IsVisible).ToArray();
+        var visible = completed.Chunks.Where(chunk => chunk.IsVisible).ToArray();
+        Assert.NotEmpty(hidden);
+        Assert.NotEmpty(visible);
+        Assert.All(hidden, chunk =>
         {
+            Assert.Equal(0, chunk.Vector.Length);
+            Assert.Equal(0, chunk.TokenCount);
+            Assert.False(string.IsNullOrEmpty(chunk.ParentKey));
+        });
+        Assert.All(visible, chunk =>
+        {
+            Assert.True(chunk.Vector.Length > 0);
+            Assert.False(string.IsNullOrEmpty(chunk.ParentKey));
             Assert.Equal(
                 MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeTokenizer.Count(
-                    rag.ChunkTokenizerModel, chunk.ParentContent!),
+                    rag.ChunkTokenizerModel, chunk.Content),
                 chunk.TokenCount);
-        }
+        });
+        // 每个隐藏父行都存在共享同一父块键的可见子行（提升关系成立）。
+        var visibleKeys = visible.Select(chunk => chunk.ParentKey).ToHashSet();
+        Assert.All(hidden, chunk => Assert.Contains(chunk.ParentKey, visibleKeys));
+        // 隐藏父行不进入 embedding：调用次数 = 可见子块数 + 1 次文件名加权向量。
+        await _embeddingClient.Received(visible.Length + 1).EmbedAsync(ModelKey,
+            Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 知识库级父子开关应覆盖全局配置并计入索引()
+    {
+        _knowledge.ChangeParentChild(true);
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+        var rag = new AiRagOptions
+        {
+            ParentChildEnabled = false,
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 0,
+            ParentChunkTargetChars = 300,
+            IndexBatchSize = 1
+        };
+
+        Assert.True(await CreateIndexer(rag: rag).IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Contains(completed.Chunks, chunk => !chunk.IsVisible);
     }
 
     [Fact]
@@ -392,7 +498,7 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 增强识别模式应按更高OCR预算解析()
     {
-        _document.Reprocess(Now, enhancedOcr: true);
+        _document.Reprocess(Now, AiKnowledgeOcrMode.Enhanced);
         DocumentExtractionLimits? captured = null;
         _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
@@ -421,7 +527,7 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 增强识别的页数预算不应超过PDF解析页数()
     {
-        _document.Reprocess(Now, enhancedOcr: true);
+        _document.Reprocess(Now, AiKnowledgeOcrMode.Enhanced);
         DocumentExtractionLimits? captured = null;
         _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
@@ -467,11 +573,225 @@ public sealed class AiKnowledgeIndexerTests
         Assert.False(await CreateIndexer().IndexAsync(DocumentId));
 
         await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
-            command.Error.Contains("增强识别重跑")), Arg.Any<CancellationToken>());
+            command.Error.Contains("「增强」后重跑")), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 视觉档应对不可读页调用视觉转录并写回分段()
+    {
+        var lease = UseVisionLease();
+        _document.Reprocess(Now, AiKnowledgeOcrMode.Vision);
+        _knowledge.ChangeVisualModel("qwen-vl");
+        var renderer = Substitute.For<IDocumentPageRenderer>();
+        renderer.RenderAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<IReadOnlyList<int>>(), 150,
+                Arg.Any<CancellationToken>())
+            .Returns([new DocumentPageImage(2, "image/png", [1, 2, 3])]);
+        var transcriber = Substitute.For<IAiKnowledgeVisionTranscriber>();
+        transcriber.TranscribeAsync(Arg.Any<long>(), "qwen-vl", lease.FileName,
+                Arg.Any<IReadOnlyList<DocumentPageImage>>(), Arg.Any<CancellationToken>())
+            .Returns(new AiVisionTranscriptionResult("第二页转录文本", null));
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("第一页正文", [new DocumentSection("第一页正文", Page: 1)])
+                with { UnreadablePages = [2] });
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(rag: VisionRag(), visionTranscriber: transcriber, pageRenderer: renderer)
+            .IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Contains(completed!.Chunks, chunk => chunk.Content.Contains("第二页转录文本"));
+        // 已渲染页从不可读诊断移除，避免列表继续误报。
+        Assert.Null(completed.Diagnostics!.UnreadablePages);
+    }
+
+    [Fact]
+    public async Task 视觉转录总开关关闭时应保留不可读页且不调用转录()
+    {
+        UseVisionLease();
+        _document.Reprocess(Now, AiKnowledgeOcrMode.Vision);
+        var renderer = Substitute.For<IDocumentPageRenderer>();
+        var transcriber = Substitute.For<IAiKnowledgeVisionTranscriber>();
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("第一页正文", [new DocumentSection("第一页正文", Page: 1)])
+                with { UnreadablePages = [2] });
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(rag: VisionRag(enabled: false), visionTranscriber: transcriber,
+            pageRenderer: renderer).IndexAsync(DocumentId));
+
+        await renderer.DidNotReceive().RenderAsync(Arg.Any<ReadOnlyMemory<byte>>(),
+            Arg.Any<IReadOnlyList<int>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await transcriber.DidNotReceive().TranscribeAsync(Arg.Any<long>(), Arg.Any<string?>(),
+            Arg.Any<string>(), Arg.Any<IReadOnlyList<DocumentPageImage>>(), Arg.Any<CancellationToken>());
+        Assert.NotNull(completed);
+        Assert.Equal("2", completed!.Diagnostics!.UnreadablePages);
+        Assert.Contains("视觉转录总开关已关闭", completed.EnhanceNote);
+    }
+
+    [Fact]
+    public async Task 视觉转录失败应降级为保留不可读页()
+    {
+        UseVisionLease();
+        _document.Reprocess(Now, AiKnowledgeOcrMode.Vision);
+        var renderer = Substitute.For<IDocumentPageRenderer>();
+        renderer.RenderAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<IReadOnlyList<int>>(), 150,
+                Arg.Any<CancellationToken>())
+            .Returns([new DocumentPageImage(2, "image/png", [1, 2, 3])]);
+        var transcriber = Substitute.For<IAiKnowledgeVisionTranscriber>();
+        transcriber.TranscribeAsync(Arg.Any<long>(), Arg.Any<string?>(), Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<DocumentPageImage>>(), Arg.Any<CancellationToken>())
+            .Returns(AiVisionTranscriptionResult.Fail("视觉模型额度不足"));
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("第一页正文", [new DocumentSection("第一页正文", Page: 1)])
+                with { UnreadablePages = [2] });
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(rag: VisionRag(), visionTranscriber: transcriber, pageRenderer: renderer)
+            .IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Equal("2", completed!.Diagnostics!.UnreadablePages);
+        Assert.Contains("视觉模型额度不足", completed.EnhanceNote);
+    }
+
+    [Fact]
+    public async Task 视觉档非PDF文件应跳过转录()
+    {
+        _document.Reprocess(Now, AiKnowledgeOcrMode.Vision);
+        var renderer = Substitute.For<IDocumentPageRenderer>();
+        var transcriber = Substitute.For<IAiKnowledgeVisionTranscriber>();
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("第一页正文", [new DocumentSection("第一页正文", Page: 1)])
+                with { UnreadablePages = [2] });
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(rag: VisionRag(), visionTranscriber: transcriber, pageRenderer: renderer)
+            .IndexAsync(DocumentId));
+
+        await renderer.DidNotReceive().RenderAsync(Arg.Any<ReadOnlyMemory<byte>>(),
+            Arg.Any<IReadOnlyList<int>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        Assert.NotNull(completed);
+        Assert.Contains("仅 PDF 支持视觉转录", completed!.EnhanceNote);
+    }
+
+    [Fact]
+    public async Task 演示预设单页超软上限应写入文档注记()
+    {
+        _knowledge.ChangeChunkingPreset("presentation");
+        var pageText = new string('文', 150);
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok(pageText, [new DocumentSection(pageText, Page: 1)]));
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+        var rag = new AiRagOptions
+        {
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 0,
+            IndexBatchSize = 1,
+            PageChunkSoftLimit = 50
+        };
+
+        Assert.True(await CreateIndexer(rag: rag).IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Contains("第 1 页", completed!.EnhanceNote);
+        Assert.Contains("单页软上限 50", completed.EnhanceNote);
+    }
+
+    [Fact]
+    public async Task qa预设应写入真实问题并关闭假设问题生成()
+    {
+        _knowledge.ChangeChunkingPreset("qa");
+        _knowledge.AutoQuestions = true;
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("问题甲\t答案甲\n问题乙\t答案乙"));
+        var enhancer = Substitute.For<IAiKnowledgeChunkEnhancer>();
+        AiKnowledgeChunkEnhanceRequest? captured = null;
+        enhancer.EnhanceAsync(Arg.Do<AiKnowledgeChunkEnhanceRequest>(request => captured = request),
+                Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeChunkEnhanceResult(Array.Empty<AiKnowledgeChunkEnhancement>()));
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(enhancer: enhancer).IndexAsync(DocumentId));
+
+        Assert.NotNull(completed);
+        Assert.Equal(2, completed!.Chunks.Count);
+        Assert.Equal("问题甲", completed.Chunks[0].Questions);
+        Assert.NotNull(captured);
+        Assert.False(captured!.AutoQuestions);
+        Assert.All(captured.Contents, content => Assert.StartsWith("问题：", content, StringComparison.Ordinal));
+    }
+
+    /// <summary>视觉档测试用 PDF 租约：Vision 只对 .pdf 生效，默认租约的文件名是 .txt。</summary>
+    private AiKnowledgeIndexLease UseVisionLease()
+    {
+        var lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.pdf",
+            "application/pdf", 150, 1, 1, Now.AddMinutes(5));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(lease));
+        return lease;
+    }
+
+    private static AiRagOptions VisionRag(bool enabled = true) => new()
+    {
+        ChunkTargetChars = 100,
+        ChunkOverlapChars = 20,
+        IndexBatchSize = 1,
+        VisionTranscriptionEnabled = enabled,
+        VisionBudgetSeconds = 0
+    };
+
     private AiKnowledgeIndexer CreateIndexer(string provider = AiVectorStoreOptions.BuiltIn, AiRagOptions? rag = null,
-        IAiKnowledgeChunkEnhancer? enhancer = null)
+        IAiKnowledgeChunkEnhancer? enhancer = null, IAiKnowledgeVisionTranscriber? visionTranscriber = null,
+        IDocumentPageRenderer? pageRenderer = null)
     {
         rag ??= new AiRagOptions
         {
@@ -484,7 +804,8 @@ public sealed class AiKnowledgeIndexerTests
             _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
             new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(options), options,
             Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance,
-            embeddingCache: null, chunkEnhancer: enhancer);
+            embeddingCache: null, chunkEnhancer: enhancer, visionTranscriber: visionTranscriber,
+            pageRenderer: pageRenderer);
     }
 }
 

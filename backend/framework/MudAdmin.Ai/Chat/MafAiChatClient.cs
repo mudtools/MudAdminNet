@@ -65,7 +65,8 @@ public sealed partial class MafAiChatClient(
     IKnowledgeScopeResolver? knowledgeScopeResolver = null,
     IAiAgentMemoryRetriever? memoryRetriever = null,
     IAiQuestionRecommender? questionRecommender = null,
-    AiDocumentToolService? documentToolService = null) : IAiChatClient, IAiChatStreamClient
+    AiDocumentToolService? documentToolService = null,
+    IAiCitationBinder? citationBinder = null) : IAiChatClient, IAiChatStreamClient
 {
     /// <summary>单条消息最大字符数（入参上限，防止超长内容直接打爆上游上下文）</summary>
     private const int MaxMessageChars = 8000;
@@ -74,6 +75,17 @@ public sealed partial class MafAiChatClient(
     private const string KnowledgeNoHitReply = "未在本知识库中找到相关内容，请补充资料或换一种问法。";
     private const string DegradedNoHitReply = "该知识库已停用，暂时无法检索；请联系管理员重新启用后再试。";
     private const string NoHitGuidance = "未在知识库中检索到相关内容。请基于通用知识回答；如果可用工具能帮助获取信息，请继续调用工具。";
+
+    /// <summary>
+    /// 引用规范（PRD F5.1）：随注入片段一起进 prompt，要求模型用 <c>[ID:n]</c> 标注来源；
+    /// 返回前由 <see cref="IAiCitationBinder"/> 重写为正式引用标记并校验可见性。
+    /// internal 便于单元测试精确核算知识上下文字符预算。
+    /// </summary>
+    internal const string CitationPromptSpec =
+        "引用规范：① 涉及数字、时间、因果、比较、定义、引语、预测或争议性结论必须标注来源；"
+        + "② 列举类回答逐项标注；③ 每句最多 4 个引用；"
+        + "④ 引用格式为 [ID:n]，n 为上方片段编号（如 [ID:1]）；"
+        + "⑤ 只能引用上方注入的片段，不得引用未提供的资料，也不得编造编号。";
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<MafAiChatClient>();
 
@@ -139,6 +151,15 @@ public sealed partial class MafAiChatClient(
 
             // 掩码或落库失败不触发模型降级，且不能把未完成服务计为配额消耗
             var answer = await contentMasker.MaskAsync(rawAnswer, ct);
+            if (citationBinder is not null && conversation.Citations.Count > 0)
+            {
+                var bound = await BindCitationsAsync(conversation, answer, ct);
+                if (bound is not null)
+                {
+                    answer = bound.Answer;
+                    conversation = conversation with { Citations = bound.Citations };
+                }
+            }
             var reasoningContent = string.IsNullOrWhiteSpace(reasoningRaw)
                 ? null
                 : await contentMasker.MaskAsync(reasoningRaw, ct);
@@ -323,6 +344,23 @@ public sealed partial class MafAiChatClient(
             }
 
             completed = true;
+            // 引用绑定（PRD F5.1）：流式增量无法回收，若重写后文本变化则下发整体重写帧，
+            // 前端用最终文本渲染引用锚点（P3）；随后 done 帧携带过滤后的最终引用集。
+            if (citationBinder is not null && conversation.Citations.Count > 0 && answer.Length > 0)
+            {
+                var bound = await BindCitationsAsync(conversation, answer.ToString(), ct);
+                if (bound is not null)
+                {
+                    if (!string.Equals(bound.Answer, answer.ToString(), StringComparison.Ordinal))
+                    {
+                        yield return CreateStreamChunk(conversation, bound.Answer, false, degradedFrom,
+                            "answer_final");
+                    }
+                    answer.Clear();
+                    answer.Append(bound.Answer);
+                    conversation = conversation with { Citations = bound.Citations };
+                }
+            }
             // 推荐问题在主回答之后、done 之前下发；不写用量、不占配额，失败静默
             var recommendations = await RecommendQuestionsAsync(conversation, answer.ToString(), ct);
             if (recommendations.Count > 0)
@@ -979,39 +1017,87 @@ public sealed partial class MafAiChatClient(
             return BuildNoHitResult(recall, scope);
         }
 
-        var context = new List<AiChatHistoryMessage>(retrieved.ContextMessages.Count);
-        foreach (var message in retrieved.ContextMessages)
-        {
-            context.Add(message with { Content = await contentMasker.MaskAsync(message.Content, ct) });
-        }
-
+        // 作用域白名单断言（BUG-06）：知识库作用域只允许本库；智能体作用域只允许发布快照绑定的库集合。
+        // 必须在构建上下文之前完成，并按引用白名单重建上下文——只删引用会让越界原文继续进 prompt。
+        var allowedKnowledgeIds = string.Equals(scope.Kind, AiChatScopeKinds.Knowledge, StringComparison.Ordinal)
+            ? new HashSet<long> { scope.ScopeId }
+            : new HashSet<long>(scope.KnowledgeIds);
+        var violations = 0;
         var citations = new List<AiChatCitation>(retrieved.Citations.Count);
-        foreach (var citation in retrieved.Citations)
+        var bodies = new List<string>(retrieved.Citations.Count);
+        for (var index = 0; index < retrieved.Citations.Count; index++)
         {
+            var citation = retrieved.Citations[index];
+            if (!allowedKnowledgeIds.Contains(citation.KnowledgeId))
+            {
+                violations++;
+                continue;
+            }
             citations.Add(citation with
             {
                 KnowledgeName = await contentMasker.MaskAsync(citation.KnowledgeName, ct),
                 FileName = await contentMasker.MaskAsync(citation.FileName, ct),
                 Snippet = await contentMasker.MaskAsync(citation.Snippet, ct)
             });
+            bodies.Add(retrieved.ContextBlocks is { } blocks && index < blocks.Count
+                ? blocks[index].Body
+                : null);
         }
 
-        // 引用断言：知识库作用域下任何越界引用都不得进入响应（服务端强制，不依赖检索实现自觉）
-        if (string.Equals(scope.Kind, AiChatScopeKinds.Knowledge, StringComparison.Ordinal))
+        if (violations > 0)
         {
-            var dropped = citations.RemoveAll(citation => citation.KnowledgeId != scope.ScopeId);
-            if (dropped > 0)
-            {
-                AiKnowledgeMetrics.ScopeViolationCount.Add(dropped);
-                Log.LogScopeViolation(_logger, scope.ScopeId, dropped);
-            }
+            AiKnowledgeMetrics.ScopeViolationCount.Add(violations);
+            Log.LogScopeViolation(_logger, scope.Kind, allowedKnowledgeIds.Count, violations);
         }
 
         if (citations.Count == 0)
         {
             return BuildNoHitResult(recall, scope);
         }
+
+        // 按保留下来的引用重排上下文块并重新编号 [ID:N]（PRD F5.1：模型按此输出引用标记）；
+        // 缺少正文块时无法保证原文不残留，直接按无命中处理。
+        if (bodies.Any(body => body is null))
+        {
+            Log.LogScopeViolationRebuildUnavailable(_logger, scope.Kind, allowedKnowledgeIds.Count);
+            return BuildNoHitResult(recall, scope);
+        }
+        var contextText = new StringBuilder("<knowledge_context>");
+        for (var index = 0; index < citations.Count; index++)
+        {
+            var citation = citations[index];
+            contextText.Append($"[ID:{index + 1}] 知识库：{citation.KnowledgeName}；文件：{citation.FileName}\n")
+                .Append(bodies[index]).Append('\n');
+        }
+        contextText.Append("</knowledge_context>\n").Append(CitationPromptSpec);
+        var context = new List<AiChatHistoryMessage>
+        {
+            new("system", await contentMasker.MaskAsync(contextText.ToString(), ct))
+        };
         return (context, citations, null);
+    }
+
+    /// <summary>
+    /// 调用引用绑定（PRD F5.1）。绑定失败只告警并保留原答案与原引用，不中断会话——
+    /// 绑定是增强链路，不能因为排障组件异常把用户回答弄丢。
+    /// </summary>
+    private async Task<AiCitationBindResult?> BindCitationsAsync(MafConversation conversation, string answer,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await citationBinder!.BindAsync(
+                new AiCitationBindRequest(answer, currentUser.UserId ?? 0, conversation.Citations), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogCitationBindFailed(_logger, ex, conversation.SessionId);
+            return null;
+        }
     }
 
     private static (IReadOnlyList<AiChatHistoryMessage> Context, IReadOnlyList<AiChatCitation> Citations,
@@ -1473,8 +1559,14 @@ public sealed partial class MafAiChatClient(
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 知识检索模块未启用（agentId={AgentId}, versionId={VersionId}）")]
         public static partial void LogKnowledgeRetrievalUnavailable(ILogger logger, long agentId, long versionId);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "知识库作用域引用越界：丢弃 {Dropped} 条不属于知识库 {KnowledgeId} 的引用")]
-        public static partial void LogScopeViolation(ILogger logger, long knowledgeId, int dropped);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检索作用域引用越界：丢弃 {Dropped} 条不在允许集合内的引用（scope={ScopeKind}, allowed={AllowedCount}）")]
+        public static partial void LogScopeViolation(ILogger logger, string scopeKind, int allowedCount, int dropped);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检索结果缺少与引用同序的正文块，无法按白名单重建上下文（scope={ScopeKind}, allowed={AllowedCount}），本次按无命中处理")]
+        public static partial void LogScopeViolationRebuildUnavailable(ILogger logger, string scopeKind, int allowedCount);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "引用绑定失败，保留原答案与检索引用（sessionId={SessionId}）")]
+        public static partial void LogCitationBindFailed(ILogger logger, Exception exception, string sessionId);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "读取多轮改写所需的最近会话轮次失败（sessionId={SessionId}），本次按无历史处理")]
         public static partial void LogRecentTurnsLoadFailed(ILogger logger, Exception exception, string sessionId);

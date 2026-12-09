@@ -30,6 +30,14 @@ export interface AiChatCitation {
   snippet: string;
   /** 检索原始分数，不强制映射为百分比。 */
   score: number;
+  /** 绝对字符区间起点（PRD-20 F5.1/F5.2）；旧数据可能缺失按 0 处理 */
+  startPosition?: number;
+  /** 绝对字符区间终点（不含）；旧数据可能缺失按 0 处理 */
+  endPosition?: number;
+  /** 所属标题路径（面包屑）；旧数据可能缺失 */
+  heading?: null | string;
+  /** 页码（1 基）；非分页文档为 null */
+  page?: null | number;
 }
 
 /** 智能体推荐追问配置。 */
@@ -391,8 +399,8 @@ export interface AiKnowledgeChunk {
   heading?: null | string;
   page?: null | number;
   tokenCount: number;
-  /** 父块回显（服务端截断），用于展示上下文 */
-  parentContent?: null | string;
+  /** 父子分块的父块键；隐藏父行不返回 */
+  parentKey?: null | string;
   hasVector: boolean;
   vectorTargetId?: AiChatId | null;
 }

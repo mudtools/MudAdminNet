@@ -131,7 +131,7 @@ public sealed class AiKnowledgeChunkSizingTests
     }
 
     [Fact]
-    public void 父子分块下父块应始终不小于生效的子块目标()
+    public void 父子分块下隐藏父行应始终不小于生效的子块目标()
     {
         // 全局目标 100 / 父块 300；知识库把目标覆盖到 800 后，父块若仍按全局目标计算就会小于子块。
         var chunker = CreateChunker(new AiRagOptions
@@ -145,9 +145,16 @@ public sealed class AiKnowledgeChunkSizingTests
 
         var chunks = chunker.ChunkForIndex([], text, null, new ChunkSizingOverride(800, 0));
 
-        Assert.NotEmpty(chunks);
-        Assert.All(chunks, chunk => Assert.True(chunk.ParentText!.Length >= chunk.Text.Length));
-        Assert.Contains(chunks, chunk => chunk.ParentText!.Length > 800);
+        var hidden = chunks.Where(chunk => !chunk.IsVisible).ToArray();
+        var visible = chunks.Where(chunk => chunk.IsVisible).ToArray();
+        Assert.NotEmpty(hidden);
+        Assert.NotEmpty(visible);
+        Assert.All(hidden, chunk => Assert.True(chunk.Text.Length <= 801));
+        Assert.All(visible, chunk => Assert.True(chunk.Text.Length <= 800));
+        var visibleKeys = visible.Select(chunk => chunk.ParentKey).ToHashSet();
+        Assert.All(hidden, chunk => Assert.Contains(chunk.ParentKey, visibleKeys));
+        // 父行按生效目标（而非全局 ParentChunkTargetChars=300）切，说明覆盖值同样抬高了父块上限。
+        Assert.Contains(hidden, chunk => chunk.Text.Length > 300);
     }
 
     [Fact]

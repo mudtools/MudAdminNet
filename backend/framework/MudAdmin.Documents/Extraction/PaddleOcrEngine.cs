@@ -84,10 +84,10 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
                 return new OcrRecognitionResult(null, DocumentOcrFailureKind.Corrupted);
             }
 
-            var text = await RecognizeBitmapAsync(engine, bitmap, ct).ConfigureAwait(false);
+            var (text, boxes) = await RecognizeBitmapAsync(engine, bitmap, ct).ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(text)
                 ? new OcrRecognitionResult(null, DocumentOcrFailureKind.NoTextFound)
-                : new OcrRecognitionResult(text, DocumentOcrFailureKind.None);
+                : new OcrRecognitionResult(text, DocumentOcrFailureKind.None, boxes);
         }
         catch (OperationCanceledException)
         {
@@ -132,7 +132,12 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
         return scaled;
     }
 
-    private async Task<string?> RecognizeBitmapAsync(PaddleOcrAll all, SKBitmap decoded, CancellationToken ct)
+    /// <summary>
+    /// 识别位图并返回整页文本 + 归一化字符框（左上原点、y 向下）：
+    /// CTC 对齐估算的逐字符四边形取外接矩形，再除以识别位图宽高，便于映射回页面坐标。
+    /// </summary>
+    private async Task<(string? Text, List<OcrTextBox> Boxes)> RecognizeBitmapAsync(
+        PaddleOcrAll all, SKBitmap decoded, CancellationToken ct)
     {
         SKBitmap? converted = null;
         var target = decoded;
@@ -152,9 +157,10 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 var pixels = target.GetPixelSpan();
-                var result = all.Run(pixels, target.Width, target.Height, target.RowBytes, ImagePixelFormat.Bgra32);
+                var result = all.Run(pixels, target.Width, target.Height, returnCtcAlignment: true,
+                    sourceStride: target.RowBytes, format: ImagePixelFormat.Bgra32);
                 ct.ThrowIfCancellationRequested();
-                return result.Text;
+                return (result.Text, ExtractBoxes(result, target.Width, target.Height));
             }
             finally
             {
@@ -165,6 +171,34 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
         {
             converted?.Dispose();
         }
+    }
+
+    /// <summary>把识别行的 CTC 字符框归一化为 <see cref="OcrTextBox"/>（跳过空框）。</summary>
+    private static List<OcrTextBox> ExtractBoxes(PaddleOcrResult result, int width, int height)
+    {
+        var boxes = new List<OcrTextBox>();
+        if (width <= 0 || height <= 0)
+        {
+            return boxes;
+        }
+        foreach (var line in result.Lines)
+        {
+            foreach (var ch in line.EstimateCharacterBoxes())
+            {
+                if (string.IsNullOrWhiteSpace(ch.Text))
+                {
+                    continue;
+                }
+                var left = Math.Min(Math.Min(ch.X1, ch.X2), Math.Min(ch.X3, ch.X4));
+                var top = Math.Min(Math.Min(ch.Y1, ch.Y2), Math.Min(ch.Y3, ch.Y4));
+                var right = Math.Max(Math.Max(ch.X1, ch.X2), Math.Max(ch.X3, ch.X4));
+                var bottom = Math.Max(Math.Max(ch.Y1, ch.Y2), Math.Max(ch.Y3, ch.Y4));
+                boxes.Add(new OcrTextBox(ch.Text,
+                    Math.Clamp(left / width, 0, 1), Math.Clamp(top / height, 0, 1),
+                    Math.Clamp(right / width, 0, 1), Math.Clamp(bottom / height, 0, 1)));
+            }
+        }
+        return boxes;
     }
 
     /// <summary>懒加载入口：失败返回原因并只记录一次告警，调用方整体降级（不伪造识别结果）。</summary>

@@ -87,6 +87,7 @@
     "lodash-es": "catalog:",
     "motion-v": "catalog:",
     "nprogress": "catalog:",
+    "pdfjs-dist": "catalog:",
     "pinia": "catalog:",
     "pinia-plugin-persistedstate": "catalog:",
     "prismjs": "catalog:",

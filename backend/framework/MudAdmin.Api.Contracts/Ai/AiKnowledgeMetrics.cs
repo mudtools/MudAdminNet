@@ -45,9 +45,9 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> KeywordRecallCount =
         Meter.CreateCounter<long>("retrieval.keyword.recall.count", "{chunk}", "关键词通道召回条数");
 
-    /// <summary>RRF 融合后候选条数</summary>
+    /// <summary>融合后候选条数</summary>
     public static readonly Counter<long> FusedCount =
-        Meter.CreateCounter<long>("retrieval.fused.count", "{chunk}", "RRF 融合后候选条数");
+        Meter.CreateCounter<long>("retrieval.fused.count", "{chunk}", "融合后候选条数");
 
     /// <summary>Rerank 降级次数</summary>
     public static readonly Counter<long> RerankFallbackCount =
@@ -65,6 +65,11 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> EmptyRetryRecoveredCount =
         Meter.CreateCounter<long>("retrieval.empty.retry.recovered.count", "{time}",
             "空结果降级重试后重新命中的次数");
+
+    /// <summary>空结果三级降级中纯向量兜底轮的执行次数</summary>
+    public static readonly Counter<long> EmptyRetryVectorFallbackCount =
+        Meter.CreateCounter<long>("retrieval.empty.retry.vector.count", "{time}",
+            "空结果三级降级中纯向量兜底轮的执行次数");
 
     /// <summary>余弦去重丢弃条数</summary>
     public static readonly Counter<long> RedundancyDroppedCount =

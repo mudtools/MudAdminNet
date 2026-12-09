@@ -2,6 +2,8 @@
 import type { AiKnowledgeChunk } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
+import type { SourceChunkFocus } from './components/source-viewer-modal.vue';
+
 import { computed, ref, watch } from 'vue';
 
 import { aiKnowledgeChunks } from '@/api/ai/knowledge';
@@ -17,6 +19,8 @@ import {
   Tag,
   Tooltip,
 } from 'antdv-next';
+
+import SourceViewerModal from './components/source-viewer-modal.vue';
 
 const props = defineProps<{
   /**
@@ -48,6 +52,9 @@ const pageSize = ref(PAGE_SIZE);
 const keyword = ref('');
 /** 高亮的目标分段 id；null 表示普通浏览 */
 const highlightId = ref<ID | null>(null);
+/** 原文视图：当前查看的分段行与开关 */
+const sourceOpen = ref(false);
+const sourceFocus = ref<null | SourceChunkFocus>(null);
 
 /** 引用来自对话时可能拿不到文件名，此时用不带文档名的标题，避免出现悬空的分隔符 */
 const title = computed(() =>
@@ -172,6 +179,16 @@ function clearLocate() {
   void load();
 }
 
+/** 打开原文视图并按绝对字符区间 + 页码定位（PRD-20 F5.2） */
+function openSource(record: AiKnowledgeChunk) {
+  sourceFocus.value = {
+    endPosition: record.endPosition,
+    page: record.page,
+    startPosition: record.startPosition,
+  };
+  sourceOpen.value = true;
+}
+
 function rowClassName(record: AiKnowledgeChunk) {
   return String(record.id) === String(highlightId.value) ? 'bg-amber-50' : '';
 }
@@ -187,6 +204,8 @@ watch(
       pageSize.value = PAGE_SIZE;
       error.value = '';
       highlightId.value = null;
+      sourceOpen.value = false;
+      sourceFocus.value = null;
       return;
     }
     if (props.focusChunkId) {
@@ -299,6 +318,14 @@ watch(
                   }}{{ record.parentContent }}
                 </div>
               </Tooltip>
+              <Button
+                class="mt-1! px-0!"
+                size="small"
+                type="link"
+                @click.stop="openSource(record)"
+              >
+                {{ $t('pages.system.aiKnowledge.viewSource') }}
+              </Button>
             </div>
           </template>
           <template v-else-if="column.key === 'position'">
@@ -338,5 +365,13 @@ watch(
         "
       />
     </Spin>
+
+    <SourceViewerModal
+      v-model:open="sourceOpen"
+      :document-id="documentId"
+      :file-name="fileName"
+      :focus="sourceFocus"
+      :knowledge-id="knowledgeId"
+    />
   </Drawer>
 </template>

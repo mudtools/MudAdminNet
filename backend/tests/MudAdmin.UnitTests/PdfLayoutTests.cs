@@ -67,6 +67,30 @@ public sealed class PdfLayoutTests
     }
 
     [Fact]
+    public async Task 版面标题区域应写入结构化片段标题()
+    {
+        // A4 高 842pt：y=760 的标题在渲染坐标里位于页面顶部，y=700 的正文在其下方。
+        var pdf = BuildPdf(("1.2 Background", 25, 760), ("BODY", 25, 700));
+        var analyzer = new FixedLayoutAnalyzer(new PdfLayoutAnalysisResult(true, null,
+        [
+            new PdfLayoutPage(1,
+            [
+                new PdfLayoutRegion("title", 0.9, 20, 60, 300, 100),
+                new PdfLayoutRegion("plain text", 0.9, 20, 120, 585, 700)
+            ])
+        ]));
+
+        var result = await CreateExtractor(analyzer).ExtractAsync(pdf, "标题.pdf", Limits);
+
+        Assert.True(result.Success, result.Error);
+        var section = Assert.Single(result.Sections);
+        Assert.Equal("1.2 Background", section.Heading);
+        Assert.Equal(2, section.HeadingLevel);
+        Assert.Contains("1.2 Background", section.Text);
+        Assert.Contains("BODY", section.Text);
+    }
+
+    [Fact]
     public async Task 表格区域应输出Markdown片段并从正文摘除()
     {
         var pdf = BuildPdf(("hello pdf", 25, 700));

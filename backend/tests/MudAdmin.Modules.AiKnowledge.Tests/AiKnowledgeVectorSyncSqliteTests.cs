@@ -14,7 +14,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
@@ -75,7 +75,8 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         await _repository.PublishVectorOutboxAsync(firstWork.OutboxId, firstWork.Version, firstWork.OwnerId,
             firstWork.LeaseUntil, _time.Now, TimeSpan.FromMinutes(10));
 
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, AiKnowledgeOcrMode.Default,
+            _time.Now));
         var secondLease = await _repository.ClaimAsync(DocumentId, _time.Now, 5, 3);
         Assert.NotNull(secondLease);
         await _repository.PrepareExternalAsync(secondLease, Chunks(secondLease, 501), Target(secondLease, 501),
@@ -226,8 +227,10 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
         var work = await _repository.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
         Assert.NotNull(work);
 
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
-        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, false, _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, AiKnowledgeOcrMode.Default,
+            _time.Now));
+        Assert.True(await _repository.ReprocessAsync(KnowledgeId, DocumentId, AiKnowledgeOcrMode.Default,
+            _time.Now));
         var tombstone = Assert.Single(await _fsql.Select<AiKnowledgeVectorDelete>().ToListAsync());
         Assert.Equal(work.LeaseUntil, tombstone.NextAttemptAt);
         Assert.Equal(AiKnowledgeVectorOutboxStatus.Superseded,
@@ -237,6 +240,62 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
 
         _time.Now = work.LeaseUntil;
         Assert.NotNull(await _repository.ClaimVectorDeleteAsync("cleaner", _time.Now, TimeSpan.FromMinutes(2)));
+    }
+
+    [Fact]
+    public async Task 墓碑连续失败达上限应转入死信且不再被抢占()
+    {
+        var lease = await SeedProcessingAsync();
+        var target = await PrepareAsync(lease, 500);
+        var work = await _repository.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
+        Assert.NotNull(work);
+        await _repository.MarkVectorUpsertedAsync(work.OutboxId, work.Version, work.OwnerId, work.LeaseUntil);
+        await _repository.PublishVectorOutboxAsync(work.OutboxId, work.Version, work.OwnerId,
+            work.LeaseUntil, _time.Now, TimeSpan.FromMinutes(10));
+        Assert.True(await _repository.DeleteDocumentAsync(KnowledgeId, DocumentId));
+
+        for (var attempt = 1; attempt <= AiKnowledgeVectorDelete.MaxDeleteFailures; attempt++)
+        {
+            var cleanup = await _repository.ClaimVectorDeleteAsync($"cleaner-{attempt}", _time.Now,
+                TimeSpan.FromMinutes(2));
+            Assert.NotNull(cleanup);
+            var deadLettered = await _repository.FailVectorDeleteAsync(cleanup.DeleteId, cleanup.Version,
+                cleanup.OwnerId, cleanup.LeaseUntil, "远端不可用", _time.Now, _time.Now, 10);
+            Assert.Equal(attempt >= AiKnowledgeVectorDelete.MaxDeleteFailures, deadLettered);
+        }
+
+        var tombstone = await _fsql.Select<AiKnowledgeVectorDelete>().FirstAsync();
+        Assert.Equal(AiKnowledgeVectorDeleteStatus.DeadLetter, tombstone.Status);
+        Assert.Equal(AiKnowledgeVectorDelete.MaxDeleteFailures, tombstone.FailureCount);
+        Assert.NotNull(tombstone.DeadLetteredAt);
+        Assert.Null(await _repository.ClaimVectorDeleteAsync("after-dead-letter", _time.Now.AddHours(1),
+            TimeSpan.FromMinutes(2)));
+    }
+
+    [Fact]
+    public async Task 死信重置后应回到待清理并可重新抢占()
+    {
+        var lease = await SeedProcessingAsync();
+        await PrepareAsync(lease, 500);
+        var work = await _repository.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
+        Assert.NotNull(work);
+        await _repository.MarkVectorUpsertedAsync(work.OutboxId, work.Version, work.OwnerId, work.LeaseUntil);
+        await _repository.PublishVectorOutboxAsync(work.OutboxId, work.Version, work.OwnerId,
+            work.LeaseUntil, _time.Now, TimeSpan.FromMinutes(10));
+        Assert.True(await _repository.DeleteDocumentAsync(KnowledgeId, DocumentId));
+
+        var cleanup = await _repository.ClaimVectorDeleteAsync("cleaner", _time.Now, TimeSpan.FromMinutes(2));
+        Assert.NotNull(cleanup);
+        Assert.True(await _repository.FailVectorDeleteAsync(cleanup.DeleteId, cleanup.Version, cleanup.OwnerId,
+            cleanup.LeaseUntil, "远端不可用", _time.Now, _time.Now, 1));
+        Assert.Null(await _repository.ClaimVectorDeleteAsync("blocked", _time.Now, TimeSpan.FromMinutes(2)));
+
+        await _repository.ResetVectorDeleteDeadLetterAsync(KnowledgeId, cleanup.DeleteId);
+        var retried = await _repository.ClaimVectorDeleteAsync("retry", _time.Now, TimeSpan.FromMinutes(2));
+        Assert.NotNull(retried);
+        var tombstone = await _fsql.Select<AiKnowledgeVectorDelete>().FirstAsync();
+        Assert.Equal(0, tombstone.FailureCount);
+        Assert.Null(tombstone.DeadLetteredAt);
     }
 
     private async Task<AiKnowledgeIndexLease> SeedProcessingAsync()

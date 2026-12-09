@@ -12,8 +12,9 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
@@ -126,6 +127,12 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 ChunkingPreset = row.ChunkingPreset,
                 ChunkOverlapPercent = row.ChunkOverlapPercent,
                 AutoQuestions = row.AutoQuestions,
+                DefaultOcrMode = row.DefaultOcrMode,
+                VisualModelKey = row.VisualModelKey,
+                ParentChild = row.ParentChild,
+                VectorSimilarityWeight = row.VectorSimilarityWeight,
+                VectorOnly = row.VectorOnly,
+                RankFeatureEnabled = row.RankFeatureEnabled,
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime
@@ -180,6 +187,21 @@ public sealed class GetAiKnowledgeRerankModelsQueryHandler(IAiModelCatalog model
         var page = await modelCatalog.PageAsync(new PageQuery(), AiModelTypes.Rerank, cancellationToken);
         return page.Rows.Select(model => new AiKnowledgeRerankModelOption(
             model.ModelKey, model.DisplayName, model.Enabled)).ToArray();
+    }
+}
+
+/// <summary>Vision 档视觉模型列表：聊天类型且声明支持视觉输入（选型只展示这类模型）。</summary>
+public sealed class GetAiKnowledgeVisionModelsQueryHandler(IAiModelCatalog modelCatalog)
+    : IQueryHandler<GetAiKnowledgeVisionModelsQuery, IReadOnlyList<AiKnowledgeVisionModelOption>>
+{
+    public async ValueTask<IReadOnlyList<AiKnowledgeVisionModelOption>> Handle(
+        GetAiKnowledgeVisionModelsQuery query, CancellationToken cancellationToken)
+    {
+        var page = await modelCatalog.PageAsync(new PageQuery(), AiModelTypes.Chat, cancellationToken);
+        return page.Rows
+            .Where(model => model.SupportsVision)
+            .Select(model => new AiKnowledgeVisionModelOption(model.ModelKey, model.DisplayName, model.Enabled))
+            .ToArray();
     }
 }
 
@@ -300,6 +322,9 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
     IAiModelCatalog modelCatalog)
     : IQueryHandler<GetAiKnowledgeWorkspaceQuery, AiKnowledgeWorkspaceVo?>
 {
+    /// <summary>进度快照条数上限：只用于展示，超量时截断而不是分页（轮询接口保持轻量）。</summary>
+    private const int MaxIndexingDocuments = 100;
+
     public async ValueTask<AiKnowledgeWorkspaceVo?> Handle(GetAiKnowledgeWorkspaceQuery query,
         CancellationToken cancellationToken)
     {
@@ -322,6 +347,18 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
         var counts = AiKnowledgeDocumentCounts.FromGroups(
             groups.Select(group => (group.Status, (string?)group.VectorSyncStatus, group.Count)));
 
+        var indexingRows = await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.KnowledgeId == entity.Id
+                        && a.Status != AiKnowledgeDocumentStatus.Cancelled
+                        && (a.Status == AiKnowledgeDocumentStatus.Pending
+                            || a.Status == AiKnowledgeDocumentStatus.Processing
+                            || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Pending
+                            || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Syncing))
+            .OrderBy(a => a.UpdateTime).OrderBy(a => a.Id)
+            .Take(MaxIndexingDocuments)
+            .ToListAsync(a => new { a.Id, a.FileName, a.IndexStage, a.IndexProgress, a.CancelRequested },
+                cancellationToken);
+
         var models = await modelCatalog.ListAsync([entity.EmbeddingModelKey], cancellationToken);
         var model = models.FirstOrDefault(a => a.ModelKey == entity.EmbeddingModelKey);
         return new AiKnowledgeWorkspaceVo
@@ -333,10 +370,17 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             EmbeddingModelKey = entity.EmbeddingModelKey,
             EmbeddingDimension = model?.Dimension ?? 0,
             RerankModelKey = entity.RerankModelKey,
+            DefaultOcrMode = entity.DefaultOcrMode,
+            VisualModelKey = entity.VisualModelKey,
+            MetadataSchemaJson = entity.MetadataSchemaJson,
             DocumentCount = counts.Total,
             ReadyDocumentCount = counts.Ready,
             FailedDocumentCount = counts.Failed,
             SyncingDocumentCount = counts.Syncing,
+            IndexingDocuments = indexingRows
+                .Select(row => new AiKnowledgeIndexingDocumentVo(row.Id, row.FileName, row.IndexStage,
+                    row.IndexProgress, row.CancelRequested))
+                .ToArray(),
             CanQuery = capability.CanQuery,
             CanRead = capability.CanRead,
             CanEditDocuments = capability.CanEditDocuments,
@@ -374,6 +418,8 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
         var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
         var select = fsql.Select<AiKnowledgeChunk>()
             .Where(a => a.KnowledgeId == query.KnowledgeId && a.DocumentId == query.DocumentId)
+            // 隐藏父行只服务于父子提升，不进入分段查看（否则正文重复且行数翻倍）。
+            .Where(a => a.IsVisible)
             .WhereIf(query.ChunkId is > 0, a => a.Id == query.ChunkId)
             .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!));
         var total = await select.CountAsync(cancellationToken);
@@ -398,14 +444,9 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
         chunk.Heading,
         chunk.Page,
         chunk.TokenCount,
-        Truncate(chunk.ParentContent),
+        chunk.ParentKey,
         chunk.Vector is { Length: > 0 },
         chunk.VectorTargetId);
-
-    private static string? Truncate(string? text)
-        => text is null || text.Length <= AiKnowledgeChunkVo.ParentContentPreviewLength
-            ? text
-            : text[..AiKnowledgeChunkVo.ParentContentPreviewLength];
 }
 
 /// <summary>

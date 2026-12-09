@@ -6,7 +6,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Options;
 

@@ -137,16 +137,24 @@ public sealed record AiChatRequest(
     long? KnowledgeBaseId = null);
 
 /// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤</summary>
+/// <para>
+/// 位置四元组（PRD F5.1/F5.2）：供前端引用锚点定位原文区间与页码跳转；
+/// 落库格式由 <see cref="AiCitationJson"/> 承载，新增字段带默认值，旧数据可反序列化。
+/// </para>
 public sealed record AiChatCitation(
-    [property: JsonPropertyName("knowledgeId")] long KnowledgeId,
-    [property: JsonPropertyName("knowledgeName")] string KnowledgeName,
-    [property: JsonPropertyName("documentId")] long DocumentId,
-    [property: JsonPropertyName("fileName")] string FileName,
-    [property: JsonPropertyName("chunkId")] long ChunkId,
-    [property: JsonPropertyName("chunkNo")] int ChunkNo,
-    [property: JsonPropertyName("snippet")] string Snippet,
-    [property: JsonPropertyName("score")] double Score,
-    [property: JsonPropertyName("documentCode")] string? DocumentCode = null);
+[property: JsonPropertyName("knowledgeId")] long KnowledgeId,
+[property: JsonPropertyName("knowledgeName")] string KnowledgeName,
+[property: JsonPropertyName("documentId")] long DocumentId,
+[property: JsonPropertyName("fileName")] string FileName,
+[property: JsonPropertyName("chunkId")] long ChunkId,
+[property: JsonPropertyName("chunkNo")] int ChunkNo,
+[property: JsonPropertyName("snippet")] string Snippet,
+[property: JsonPropertyName("score")] double Score,
+[property: JsonPropertyName("documentCode")] string? DocumentCode = null,
+[property: JsonPropertyName("startPosition")] int StartPosition = 0,
+[property: JsonPropertyName("endPosition")] int EndPosition = 0,
+[property: JsonPropertyName("heading")] string? Heading = null,
+[property: JsonPropertyName("page")] int? Page = null);
 
 /// <summary>引用元数据 JSON：只存展示与重新鉴权所需标识，不存文档正文</summary>
 public static class AiCitationJson

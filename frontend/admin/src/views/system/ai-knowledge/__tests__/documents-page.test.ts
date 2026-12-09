@@ -89,7 +89,11 @@ vi.mock('antdv-next', async () => {
 });
 
 vi.mock('../components/documents-panel.vue', () => ({
-  default: { name: 'DocumentsPanel', setup: () => () => null },
+  default: {
+    name: 'DocumentsPanel',
+    props: ['knowledge', 'knowledgeId', 'refreshToken'],
+    setup: () => () => null,
+  },
 }));
 vi.mock('../components/references-panel.vue', () => ({
   default: { name: 'ReferencesPanel', setup: () => () => null },
@@ -115,6 +119,7 @@ function workspace(overrides: Record<string, unknown> = {}) {
     embeddingModelKey: 'embedding',
     failedDocumentCount: 0,
     id: 5,
+    indexingDocuments: [],
     name: '测试知识库',
     readyDocumentCount: 3,
     status: '0',
@@ -184,5 +189,45 @@ describe('文档工作台页面', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('知识库已停用');
+  });
+
+  it('轮询发现索引进度变化时推进面板刷新令牌', async () => {
+    vi.useFakeTimers();
+    try {
+      state.query = { knowledgeId: '5' };
+      const indexing = (stage: number, progress: number) => ({
+        cancelRequested: false,
+        fileName: 'a.pdf',
+        id: 1,
+        indexProgress: progress,
+        indexStage: stage,
+      });
+      api.aiKnowledgeWorkspace
+        .mockResolvedValueOnce(
+          workspace({
+            indexingDocuments: [indexing(1, 10)],
+            syncingDocumentCount: 1,
+          }),
+        )
+        .mockResolvedValue(
+          workspace({
+            indexingDocuments: [indexing(2, 50)],
+            syncingDocumentCount: 1,
+          }),
+        );
+
+      const wrapper = mount(DocumentsPage);
+      await flushPromises();
+      const panel = wrapper.findComponent({ name: 'DocumentsPanel' });
+      expect(panel.props('refreshToken')).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await flushPromises();
+
+      expect(panel.props('refreshToken')).toBe(1);
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

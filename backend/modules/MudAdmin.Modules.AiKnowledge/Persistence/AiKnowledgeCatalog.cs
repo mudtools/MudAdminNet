@@ -50,11 +50,9 @@ public sealed class AiKnowledgeCatalog(IFreeSql fsql, IAiModelCatalog modelCatal
 
             modelMap.TryGetValue(row.EmbeddingModelKey, out var model);
             var own = documents.Where(a => a.KnowledgeId == id).ToArray();
-            var failed = own.Count(a => a.Status == AiKnowledgeDocumentStatus.Failed
-                                        || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
-            var syncing = own.Count(a =>
-                a.Status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
-                || a.VectorSyncStatus is AiKnowledgeVectorSyncStatus.Pending or AiKnowledgeVectorSyncStatus.Syncing);
+            // 与工作台/列表共用同一计数口径（含「已取消不计入同步中」等规则），避免两处漂移。
+            var counts = AiKnowledgeDocumentCounts.FromRows(
+                own.Select(a => (a.Status, (string?)a.VectorSyncStatus)));
             return new AiKnowledgeHealth(
                 id,
                 row.Name,
@@ -62,10 +60,10 @@ public sealed class AiKnowledgeCatalog(IFreeSql fsql, IAiModelCatalog modelCatal
                 string.Equals(row.Status, AiKnowledgeStatus.Enabled, StringComparison.Ordinal),
                 model?.Enabled == true,
                 model?.Dimension ?? 0,
-                own.Length,
-                own.Count(a => a.Status == AiKnowledgeDocumentStatus.Ready),
-                failed,
-                syncing);
+                counts.Total,
+                counts.Ready,
+                counts.Failed,
+                counts.Syncing);
         }).ToArray();
     }
 }

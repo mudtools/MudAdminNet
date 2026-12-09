@@ -10,9 +10,12 @@ using FluentValidation;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Options;
@@ -55,6 +58,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiKnowledgePreviewer>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
         services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
+        services.AddScoped<IAiCitationBinder, AiCitationBinder>();
         services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();

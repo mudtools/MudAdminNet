@@ -18,15 +18,6 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(AiKnowledgeEntity.MaxNameLength).Position(2);
             a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(AiKnowledgeEntity.MaxDescriptionLength).Position(3);
             a.Property(p => p.EmbeddingModelKey).Name("embedding_model_key").IsNullable(false).StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(4);
-            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
-            a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
             // 知识库级分块数值覆盖；可空表示"沿用全局值"（不写默认值，避免把"未配置"和"配置成 0"混为一谈）。
             a.Property(p => p.ChunkTargetChars).Name("chunk_target_chars").IsNullable(true).Position(14);
             a.Property(p => p.ChunkOverlapChars).Name("chunk_overlap_chars").IsNullable(true).Position(15);
@@ -44,6 +35,28 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 业务编码（纯展示）：由系统内置编号规则生成，库内编码全局唯一。
             a.Property(p => p.Code).Name("code").IsNullable(false)
                 .StringLength(AiKnowledgeEntity.MaxCodeLength).Position(21);
+            // 库级默认解析档位：只影响此后新上传文档与显式重置，不触发整库重索引。
+            a.Property(p => p.DefaultOcrMode).Name("default_ocr_mode").IsNullable(false)
+                .StringLength(16).Position(22);
+            // 库级视觉模型：NULL = 取全局默认视觉模型；只影响 Vision 档的后续重跑。
+            a.Property(p => p.VisualModelKey).Name("visual_model_key").IsNullable(true)
+                .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(23);
+            // 库级父子分块开关；NULL = 沿用全局配置。
+            a.Property(p => p.ParentChild).Name("parent_child").IsNullable(true).Position(24);
+            // 查询期加权融合口径；NULL = 沿用全局权重，纯向量开关 NULL = 按全局混合检索开关。
+            a.Property(p => p.VectorSimilarityWeight).Name("vector_similarity_weight").IsNullable(true).Position(25);
+            a.Property(p => p.VectorOnly).Name("vector_only").IsNullable(true).Position(26);
+            // 库级 rank feature 开关；默认关闭，纯查询期策略。
+            a.Property(p => p.RankFeatureEnabled).Name("rank_feature_enabled").IsNullable(false).Position(27);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
+            a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(13);
             a.Index("idx_ai_knowledge_status", "status");
             a.Index("idx_ai_knowledge_name", "name");
             a.Index("uk_ai_knowledge_code", "code", true);
@@ -66,13 +79,6 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.LeaseUntil).Name("lease_until").IsNullable(true).Position(12);
             a.Property(p => p.LastError).Name("last_error").IsNullable(true).StringLength(AiKnowledgeDocument.MaxErrorLength).Position(13);
             a.Property(p => p.ChunkCount).Name("chunk_count").IsNullable(false).Position(14);
-            a.Property(p => p.IndexedAt).Name("indexed_at").IsNullable(true).Position(15);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
             a.Property(p => p.VectorSyncStatus).Name("vector_sync_status").IsNullable(false).StringLength(16).Position(22);
             a.Property(p => p.VectorSyncError).Name("vector_sync_error").IsNullable(true).StringLength(AiKnowledgeDocument.MaxErrorLength).Position(23);
             a.Property(p => p.PublishedTargetId).Name("published_target_id").IsNullable(true).Position(24);
@@ -92,11 +98,24 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(30);
             a.Property(p => p.UnreadablePages).Name("unreadable_pages").IsNullable(true)
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(31);
-            // OCR 模式（Standard/Thorough）：随文档持久化，索引期据此解析页数/DPI/时长预算。
+            // 解析档位（Basic/Enhanced）：随文档持久化，索引期据此解析页数/DPI/时长预算。
             a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
             // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。
             a.Property(p => p.Code).Name("code").IsNullable(false)
                 .StringLength(AiKnowledgeDocument.MaxCodeLength).Position(33);
+            // 索引阶段/进度：低频写入，仅用于前端展示与轮询，不参与状态机与租约语义。
+            a.Property(p => p.IndexStage).Name("index_stage").IsNullable(false).Position(34);
+            a.Property(p => p.IndexProgress).Name("index_progress").IsNullable(false).Position(35);
+            // 用户取消标志：处理中置位，由索引器在批次边界收口为 Cancelled。
+            a.Property(p => p.CancelRequested).Name("cancel_requested").IsNullable(false).Position(36);
+            a.Property(p => p.IndexedAt).Name("indexed_at").IsNullable(true).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
+
             a.Index("idx_ai_knowledge_document_scan", "status,lease_until");
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
@@ -119,21 +138,29 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.EndPosition).Name("end_position").IsNullable(false).Position(12);
             a.Property(p => p.Heading).Name("heading").IsNullable(true).StringLength(512).Position(13);
             a.Property(p => p.Page).Name("page").IsNullable(true).Position(14);
-            a.Property(p => p.ParentContent).Name("parent_content").IsNullable(true).StringLength(-1).Position(15);
+            // 页内坐标（PRD-20 §4.3.5）：块起始字符在页面中的位置，为原文页内高亮铺路；可空。
+            a.Property(p => p.Top).Name("top").IsNullable(true).Position(25);
+            a.Property(p => p.Left).Name("left").IsNullable(true).Position(26);
+            // 索引期 LLM 增强字段：只进关键词召回通道，不参与 embedding 与坐标契约。
+            a.Property(p => p.Keywords).Name("keywords").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxKeywordsLength).Position(22);
+            a.Property(p => p.Questions).Name("questions").IsNullable(true)
+                .StringLength(-1).Position(23);
+            // 父子隐藏父行：父行 is_visible=false，不参与召回与向量同步。
+            a.Property(p => p.IsVisible).Name("is_visible").IsNullable(false).Position(24);
+            a.Property(p => p.ParentKey).Name("parent_key").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxParentKeyLength).Position(15);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
-            // 索引期 LLM 增强字段：只进关键词召回通道，不参与 embedding 与坐标契约。
-            a.Property(p => p.Keywords).Name("keywords").IsNullable(true)
-                .StringLength(AiKnowledgeChunk.MaxKeywordsLength).Position(22);
-            a.Property(p => p.Questions).Name("questions").IsNullable(true)
-                .StringLength(-1).Position(23);
             a.Index("uk_ai_knowledge_chunk_document_no", "document_id,chunk_no,index_generation", true);
             a.Index("idx_ai_knowledge_chunk_knowledge", "knowledge_id,document_id");
             a.Index("idx_ai_knowledge_chunk_target", "vector_target_id");
+            a.Index("idx_ai_knowledge_chunk_parent_key", "parent_key");
+            a.Index("idx_ai_knowledge_chunk_visible", "is_visible");
         });
 
         mappings.Map<AiKnowledgeVectorTarget>("ai_knowledge_vector_target", ["DomainEvents"], a =>
@@ -199,12 +226,14 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.LastCleanupAt).Name("last_cleanup_at").IsNullable(true).Position(16);
             a.Property(p => p.NextAttemptAt).Name("next_attempt_at").IsNullable(true).Position(17);
             a.Property(p => p.LastError).Name("last_error").IsNullable(true).StringLength(AiKnowledgeVectorDelete.MaxErrorLength).Position(18);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(19);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(20);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(21);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(22);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(23);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(24);
+            a.Property(p => p.FailureCount).Name("failure_count").IsNullable(false).Position(19);
+            a.Property(p => p.DeadLetteredAt).Name("dead_lettered_at").IsNullable(true).Position(20);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(21);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(22);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(23);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(24);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(25);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(26);
             a.Index("uk_ai_knowledge_vector_delete_dedupe", "dedupe_key", true);
             a.Index("idx_ai_knowledge_vector_delete_scan", "status,next_attempt_at,lease_until");
         });

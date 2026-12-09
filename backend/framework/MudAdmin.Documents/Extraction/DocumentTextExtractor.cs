@@ -53,6 +53,9 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
 
     private static readonly Regex MarkdownHeading = new(@"^(#{1,6})\s+", RegexOptions.Compiled);
 
+    /// <summary>图注配对时允许“图片底边”高出“图注顶边”的垂直容差（pt）：图注通常在图下方一行内。</summary>
+    private const double CaptionTolerance = 24;
+
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff",
@@ -217,11 +220,12 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         foreach (var line in normalized.Split('\n'))
         {
             var match = MarkdownHeading.Match(line);
-            if (match.Success)
+            var candidate = match.Success ? line.TrimStart('#').Trim() : null;
+            if (match.Success && HeadingGuards.IsPlausibleHeading(candidate))
             {
                 Flush();
                 level = match.Groups[1].Value.Length;
-                heading = line.TrimStart('#').Trim();
+                heading = candidate;
                 buffer.Add(line);
             }
             else
@@ -262,7 +266,8 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         {
             var text = paragraph.Text ?? string.Empty;
             var paragraphLevel = TryHeadingLevel(paragraph);
-            if (paragraphLevel is not null && !string.IsNullOrWhiteSpace(text))
+            if (paragraphLevel is not null && !string.IsNullOrWhiteSpace(text)
+                && HeadingGuards.IsPlausibleHeading(text))
             {
                 Flush();
                 level = paragraphLevel;
@@ -773,20 +778,28 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 ct.ThrowIfCancellationRequested();
                 var text = item.Text;
-                var tableMarkdowns = new List<string>();
-                // OCR 文本没有版面坐标，直接跳过重排；仅对文字层页应用阅读顺序与表格还原
+                var blocks = new List<DocumentSection>();
+                string? heading = null;
+                int? headingLevel = null;
+                double? top = null;
+                double? left = null;
+                // OCR 文本没有版面坐标，直接跳过重排；仅对文字层页应用阅读顺序、表格还原与版面标题
                 if (item.FromTextLayer
                     && regionsByPage.TryGetValue(item.Number, out var layoutPage)
                     && ReorderByLayout(item.Page, layoutPage.Regions, tableGrids) is { } ordered)
                 {
                     text = ordered.Text;
-                    tableMarkdowns.AddRange(ordered.Tables);
+                    heading = ordered.Heading;
+                    headingLevel = ordered.HeadingLevel;
+                    top = ordered.Top;
+                    left = ordered.Left;
+                    blocks.AddRange(ordered.Blocks);
                 }
 
-                sections.Add(new DocumentSection(text, Page: item.Number));
-                foreach (var markdown in tableMarkdowns)
+                sections.Add(new DocumentSection(text, heading, headingLevel, item.Number, Top: top, Left: left));
+                foreach (var block in blocks)
                 {
-                    sections.Add(new DocumentSection(markdown, Page: item.Number));
+                    sections.Add(block with { Page = item.Number });
                 }
             }
         }
@@ -822,6 +835,13 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             .Where(page => page > 0)
             .ToList();
         var distinctOcrPages = ocrPages.Distinct().Order().ToList();
+
+        // 跨页元素合并（PRD-20 §4.3.3）：跨页表格按表头相似度续接、跨页段落按断词/标点续接；
+        // 必须在 OCR 回填之后进行，保证扫描页与文字层页都能参与。
+        if (sections.Count > 1)
+        {
+            sections = [.. CrossPageSectionMerger.Merge(sections)];
+        }
 
         if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
@@ -866,14 +886,17 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
              + "可改用支持视觉的模型重试，或把页面截图后以图片方式上传"
     };
 
-    /// <summary>版面重排结果：本页正文与命中的 Markdown 表格片段。</summary>
-    private sealed record OrderedPage(string Text, List<string> Tables);
+    /// <summary>
+    /// 版面重排结果：本页正文、附加片段块（表格 HTML、图注合并段）、版面标题与主片段起始页内坐标。
+    /// </summary>
+    private sealed record OrderedPage(string Text, List<DocumentSection> Blocks, string? Heading,
+        int? HeadingLevel, double? Top, double? Left);
 
     /// <summary>
-    /// FR-A1/A2：按版面区域重排本页文字（XY-cut 阅读顺序），并把 table 区域还原为 Markdown
-    /// （表格文字从正文摘除，避免与纯文本行重复）。返回 null 表示放弃重排（无单词坐标或重排为空），
-    /// 调用方保留 <c>page.Text</c>。
-    /// <para>abandon（页眉/页脚）与 figure 区域不参与正文；表头/表脚标题（caption）保留在正文。</para>
+    /// FR-A1/A2：按版面区域重排本页文字（XY-cut 阅读顺序），并把 table 区域还原为 Markdown/HTML
+    /// （表格文字从正文摘除，避免与纯文本行重复）；figure 与其图注按距离+编号配对成块。
+    /// 返回 null 表示放弃重排（无单词坐标或重排为空），调用方保留 <c>page.Text</c>。
+    /// <para>abandon（页眉/页脚）与未配对的 figure 区域不参与正文；caption 按配对结果进块或保留正文。</para>
     /// </summary>
     private static OrderedPage? ReorderByLayout(Page page, IReadOnlyList<PdfLayoutRegion> regions,
         ILookup<int, PdfTableGrid>? tables)
@@ -884,6 +907,9 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             return null;
         }
 
+        var blocks = new List<DocumentSection>();
+        var consumed = new bool[regions.Count];
+
         var markdowns = new List<string>();
         var tableAreas = new List<PdfTableGrid>();
         foreach (var grid in (tables?[page.Number] ?? []).OrderBy(grid => grid.Top))
@@ -893,6 +919,11 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 continue;
             }
+            var caption = ResolveTableCaption(grid, consumed, regions, words);
+            var html = TableHtmlWriter.Write(grid, words, caption);
+            var first = FirstWordInBox(words, grid.Left, grid.Top, grid.Right, grid.Bottom);
+            blocks.Add(new DocumentSection(markdown, Page: page.Number, Html: html,
+                Top: first?.Top, Left: first?.Left));
             markdowns.Add(markdown);
             tableAreas.Add(grid);
         }
@@ -900,23 +931,71 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         // 表格区域文字只进 Markdown；其余单词先按区域归属再聚行：跨栏文字不会因同一基线被拼成一行
         var bodyWords = words.Where(word => !tableAreas.Any(grid =>
             InBox(word.CenterX, word.CenterY, grid.Left, grid.Top, grid.Right, grid.Bottom))).ToList();
-        if (bodyWords.Count == 0)
-        {
-            return markdowns.Count == 0 ? null : new OrderedPage(string.Empty, markdowns);
-        }
 
         var dropped = regions.Select(region => region.Label is "abandon" or "figure").ToArray();
         var buckets = new List<PdfTextWord>[regions.Count];
         foreach (var word in bodyWords)
         {
             var best = NearestRegion(regions, word);
-            if (best >= 0 && !dropped[best])
+            // 所有区域先建桶：图注合并需要 figure 桶里的图片文字；未配对的 figure/abandon
+            // 由下方 kept（!dropped && !consumed）统一挡在正文之外，块也不会重复。
+            if (best >= 0)
             {
                 (buckets[best] ??= []).Add(word);
             }
         }
 
-        var kept = Enumerable.Range(0, regions.Count).Where(index => !dropped[index]).ToList();
+        // 图注合并：figure/figure_caption 配对，配对成功者整体移出正文进块
+        var figures = regions.Select((region, index) => (region, index))
+            .Where(item => item.region.Label == "figure").ToList();
+        var captions = regions.Select((region, index) => (region, index))
+            .Where(item => item.region.Label == "figure_caption" && !consumed[item.index]).ToList();
+        foreach (var (captionRegion, captionIndex) in captions)
+        {
+            var captionText = JoinBucket(buckets[captionIndex]);
+            var figure = MatchFigure(captionRegion, captionText, figures, consumed);
+            if (figure is null)
+            {
+                continue;
+            }
+            consumed[captionIndex] = true;
+            dropped[figure.Value.Index] = true;
+            var imageText = JoinBucket(buckets[figure.Value.Index]);
+            var captionLabel = FirstLine(captionText);
+            var pair = new List<DocumentSection>();
+            var adjacent = AreAdjacent(regions, figure.Value.Index, captionIndex);
+            var figureFirst = FirstWord(buckets[figure.Value.Index]);
+            var captionFirst = FirstWord(buckets[captionIndex]);
+            if (adjacent && imageText.Length > 0 && captionText.Length > 0)
+            {
+                pair.Add(new DocumentSection(imageText + "\n" + captionText, Heading: captionLabel,
+                    Page: page.Number, Top: figureFirst?.Top, Left: figureFirst?.Left));
+            }
+            else
+            {
+                if (imageText.Length > 0)
+                {
+                    pair.Add(new DocumentSection(imageText, Page: page.Number,
+                        Top: figureFirst?.Top, Left: figureFirst?.Left));
+                }
+                if (captionText.Length > 0)
+                {
+                    pair.Add(new DocumentSection(captionText, Heading: captionLabel, Page: page.Number,
+                        Top: captionFirst?.Top, Left: captionFirst?.Left));
+                }
+            }
+            blocks.AddRange(pair);
+        }
+
+        if (bodyWords.Count == 0)
+        {
+            return blocks.Count == 0 && markdowns.Count == 0
+                ? null
+                : new OrderedPage(string.Empty, blocks, null, null, null, null);
+        }
+
+        var kept = Enumerable.Range(0, regions.Count)
+            .Where(index => !dropped[index] && !consumed[index]).ToList();
         var order = PdfReadingOrder.Order([.. kept.Select(index => regions[index])]);
         var builder = new StringBuilder();
         foreach (var orderIndex in order)
@@ -931,7 +1010,187 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             }
         }
         var text = builder.ToString().TrimEnd('\n');
-        return text.Length == 0 && markdowns.Count == 0 ? null : new OrderedPage(text, markdowns);
+        var heading = ExtractHeading(regions, buckets, kept, order);
+        var headingLevel = heading is null ? (int?)null : HeadingGuards.TryInferLevel(heading) ?? 1;
+        var firstWord = FirstWordInOrder(buckets, kept, order);
+        return text.Length == 0 && blocks.Count == 0
+            ? null
+            : new OrderedPage(text, blocks, heading, headingLevel,
+                firstWord?.Top, firstWord?.Left);
+    }
+
+    /// <summary>表注解析：取距网格最近、尚未被消费的 <c>table_caption</c> 区域首行；命中后标记消费。</summary>
+    private static string? ResolveTableCaption(PdfTableGrid grid,
+        bool[] consumed, IReadOnlyList<PdfLayoutRegion> regions, IReadOnlyList<PdfTextWord> words)
+    {
+        var captions = regions.Select((region, index) => (region, index))
+            .Where(item => item.region.Label == "table_caption" && !consumed[item.index]).ToList();
+        var match = NearestRegionByCenter(captions.Select(item => item.region).ToList(),
+            grid.Left + (grid.Right - grid.Left) / 2, grid.Top + (grid.Bottom - grid.Top) / 2);
+        if (match < 0)
+        {
+            return null;
+        }
+        var (captionRegion, captionIndex) = captions[match];
+        // 表注文字按区域裁剪，避免把邻近的正文行误当 caption
+        var inside = words.Where(word => InBox(word.CenterX, word.CenterY,
+            captionRegion.Left, captionRegion.Top, captionRegion.Right, captionRegion.Bottom)).ToList();
+        var text = JoinBucket(inside);
+        if (text.Length == 0)
+        {
+            return null;
+        }
+        consumed[captionIndex] = true;
+        return FirstLine(text);
+    }
+
+    /// <summary>
+    /// 把图注配对到图片：优先取位于图注上方、距离最近且尚未被消费的 <c>figure</c> 区域
+    /// （同页多图时避免错配；被合并的图注与图片整体移出正文）。
+    /// </summary>
+    private static (PdfLayoutRegion Region, int Index)? MatchFigure(PdfLayoutRegion caption,
+        string? captionText, List<(PdfLayoutRegion Region, int Index)> figures, bool[] consumed)
+    {
+        if (figures.Count == 0)
+        {
+            return null;
+        }
+        var candidates = figures.Where(item => !consumed[item.Index]).ToList();
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var number = CaptionNumber(captionText);
+        (PdfLayoutRegion Region, int Index)? fallback = null;
+        var fallbackDistance = double.MaxValue;
+        var aboveBest = -1;
+        var aboveDistance = double.MaxValue;
+        for (var index = 0; index < candidates.Count; index++)
+        {
+            var candidate = candidates[index];
+            var distance = RegionDistance(caption, candidate.Region);
+            if (distance < fallbackDistance)
+            {
+                fallbackDistance = distance;
+                fallback = candidate;
+            }
+            // 图片通常在图注上方；只允许“图在图注上方/水平对齐”的候选参与编号配对
+            if (candidate.Region.Bottom <= caption.Top + CaptionTolerance
+                && distance < aboveDistance)
+            {
+                aboveDistance = distance;
+                aboveBest = index;
+            }
+        }
+
+        if (number is null || aboveBest < 0)
+        {
+            return fallback;
+        }
+        // 编号无法从 figure 区域文字侧取得（版面框不含文本），只能作为存在性校验；
+        // 多个图注同时出现时以“上方最近”为准，降低错配概率。
+        return candidates[aboveBest];
+    }
+
+    /// <summary>图注中的编号（“图 3”/“Figure 12”）；无编号返回 null。</summary>
+    private static int? CaptionNumber(string? captionText)
+    {
+        if (string.IsNullOrWhiteSpace(captionText))
+        {
+            return null;
+        }
+        var match = Regex.Match(captionText, @"^(?:图|表|Figure|Table)\s*(\d+)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var number) ? number : null;
+    }
+
+    /// <summary>两区域中心点曼哈顿距离。</summary>
+    private static double RegionDistance(PdfLayoutRegion first, PdfLayoutRegion second)
+        => Math.Abs((first.Left + first.Right) / 2 - (second.Left + second.Right) / 2)
+           + Math.Abs((first.Top + first.Bottom) / 2 - (second.Top + second.Bottom) / 2);
+
+    /// <summary>区域内文字聚行后拼接（行间换行）；空返回空串。</summary>
+    private static string JoinBucket(IReadOnlyList<PdfTextWord>? bucket)
+        => bucket is null ? string.Empty : string.Join('\n', PdfTextLines.GroupLines(bucket).Select(line => line.Text));
+
+    /// <summary>首行非空文本；无则返回空串。</summary>
+    private static string FirstLine(string text)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length > 0)
+            {
+                return trimmed;
+            }
+        }
+        return string.Empty;
+    }
+
+    /// <summary>桶内首词（先上后左）。</summary>
+    private static PdfTextWord? FirstWord(IReadOnlyList<PdfTextWord>? bucket)
+        => bucket is null ? null : bucket.OrderBy(word => word.Top).ThenBy(word => word.Left).FirstOrDefault();
+
+    /// <summary>落在矩形框内的首词；无则 null。</summary>
+    private static PdfTextWord? FirstWordInBox(IReadOnlyList<PdfTextWord> words,
+        double left, double top, double right, double bottom)
+        => words.Where(word => InBox(word.CenterX, word.CenterY, left, top, right, bottom))
+            .OrderBy(word => word.Top).ThenBy(word => word.Left).FirstOrDefault();
+
+    /// <summary>按本次阅读顺序取首个有文字区域的起始词。</summary>
+    private static PdfTextWord? FirstWordInOrder(List<PdfTextWord>?[] buckets, List<int> kept, IReadOnlyList<int> order)
+    {
+        foreach (var orderIndex in order)
+        {
+            var first = FirstWord(buckets[kept[orderIndex]]);
+            if (first is not null)
+            {
+                return first;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 图注与图片是否相邻：全区域 XY-cut 阅读顺序中两者下标相邻即视为相邻
+    /// （中间不夹带其它版面区域时才能合并成单 section）。
+    /// </summary>
+    private static bool AreAdjacent(IReadOnlyList<PdfLayoutRegion> regions, int first, int second)
+    {
+        var order = PdfReadingOrder.Order([.. regions]);
+        var position = new int[regions.Count];
+        for (var index = 0; index < order.Count; index++)
+        {
+            position[order[index]] = index;
+        }
+        return Math.Abs(position[first] - position[second]) == 1;
+    }
+
+    /// <summary>
+    /// 消费 YOLO 版面已识别但过去被丢弃的 <c>title</c> 区域：按阅读顺序取首个通过护栏的标题行，
+    /// 作为该页结构化片段（<see cref="DocumentSection.Heading"/>）；正文文本仍是原文精确子串。
+    /// </summary>
+    private static string? ExtractHeading(IReadOnlyList<PdfLayoutRegion> regions,
+        List<PdfTextWord>?[] buckets, List<int> kept, IReadOnlyList<int> order)
+    {
+        foreach (var orderIndex in order)
+        {
+            var index = kept[orderIndex];
+            if (regions[index].Label != "title" || buckets[index] is not { } bucket)
+            {
+                continue;
+            }
+            foreach (var line in PdfTextLines.GroupLines(bucket))
+            {
+                var candidate = line.Text.Trim();
+                if (HeadingGuards.IsPlausibleHeading(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+        return null;
     }
 
     /// <summary>单词归属：与框重叠最大者优先，无重叠时取中心距离最近者。</summary>
@@ -957,6 +1216,25 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         return best;
     }
 
+    /// <summary>中心点归属：取中心距离最近者（用于区域到区域的配对，无重叠语义）。</summary>
+    private static int NearestRegionByCenter(List<PdfLayoutRegion> regions, double centerX, double centerY)
+    {
+        var best = -1;
+        var bestDistance = double.MaxValue;
+        for (var index = 0; index < regions.Count; index++)
+        {
+            var region = regions[index];
+            var distance = Math.Abs(centerX - (region.Left + region.Right) / 2)
+                + Math.Abs(centerY - (region.Top + region.Bottom) / 2);
+            if (distance < bestDistance)
+            {
+                best = index;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     private static bool InBox(double x, double y, double left, double top, double right, double bottom)
         => x >= left && x <= right && y >= top && y <= bottom;
 
@@ -976,6 +1254,26 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             .Select(letter => new PdfTextGlyph(letter.Value, letter.FontName))
             .ToArray();
         return PdfGarbledTextDetector.IsGarbledByFontEncoding(glyphs);
+    }
+
+    /// <summary>读取各页点尺寸（pt）；失败返回空表，调用方按无坐标处理。</summary>
+    private static Dictionary<int, (double Width, double Height)> ReadPageSizes(byte[] bytes)
+    {
+        var sizes = new Dictionary<int, (double Width, double Height)>();
+        try
+        {
+            using var document = PdfDocument.Open(bytes);
+            for (var pageNumber = 1; pageNumber <= document.NumberOfPages; pageNumber++)
+            {
+                var page = document.GetPage(pageNumber);
+                sizes[pageNumber] = (page.Width, page.Height);
+            }
+        }
+        catch
+        {
+            // 加密/损坏文档：无法换算页内坐标时保持空值
+        }
+        return sizes;
     }
 
     /// <summary>
@@ -1004,6 +1302,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         }
 
         var recognized = new List<int>();
+        var pageSizes = ReadPageSizes(bytes);
         foreach (var image in images)
         {
             ct.ThrowIfCancellationRequested();
@@ -1033,7 +1332,16 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 continue;
             }
-            sections[index] = sections[index] with { Text = outcome.Text.Trim() };
+            var trimmed = outcome.Text.Trim();
+            // 页内坐标（PRD-20 §4.3.5）：归一化字符框 × 页面宽高；缺框/缺页面尺寸时留空，不阻塞索引。
+            var firstBox = OcrCharBoxMatcher.FirstCharBox(trimmed, outcome.Boxes);
+            var pageSize = pageSizes.TryGetValue(image.Page, out var size) ? size : (Width: 0d, Height: 0d);
+            sections[index] = sections[index] with
+            {
+                Text = trimmed,
+                Top = firstBox is null || pageSize.Height <= 0 ? null : firstBox.Top * pageSize.Height,
+                Left = firstBox is null || pageSize.Width <= 0 ? null : firstBox.Left * pageSize.Width
+            };
             recognized.Add(image.Page);
         }
         return recognized;

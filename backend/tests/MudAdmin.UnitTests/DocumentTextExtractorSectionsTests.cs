@@ -34,6 +34,22 @@ public sealed class DocumentTextExtractorSectionsTests
     }
 
     [Fact]
+    public async Task Markdown超长无空格标题应降级为正文()
+    {
+        var markdown = "# " + new string('长', 40) + "\n正文内容。";
+        var content = Encoding.UTF8.GetBytes(markdown).AsMemory();
+
+        var result = await CreateExtractor().ExtractAsync(content, "doc.md",
+            new Api.Contracts.Documents.DocumentExtractionLimits(10_000, 100));
+
+        Assert.True(result.Success);
+        var section = Assert.Single(result.Sections);
+        Assert.Null(section.Heading);
+        Assert.Null(section.HeadingLevel);
+        Assert.StartsWith("# ", section.Text);
+    }
+
+    [Fact]
     public async Task 纯文本应产出单个整体片段()
     {
         var content = Encoding.UTF8.GetBytes("一段没有标题的正文。").AsMemory();

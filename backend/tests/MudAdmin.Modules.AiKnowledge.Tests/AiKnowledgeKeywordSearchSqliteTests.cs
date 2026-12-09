@@ -12,7 +12,8 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
@@ -72,6 +73,24 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
             AiKnowledgeKeywordSearch.Tokenize("MudAdmin 2026"), 10, "MudAdmin 2026");
 
         Assert.Equal([301L], rows.Select(a => a.ChunkId));
+    }
+
+    [Fact]
+    public async Task 隐藏父行不应进入关键词召回()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.IsVisible, false)
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+
+        var fullText = await Repository().ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+        var like = await Repository(new AiRagOptions { HybridSearchMode = AiRagOptions.HybridSearchModeLike })
+            .ListKeywordChunksAsync([KnowledgeId],
+                AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+
+        Assert.Empty(fullText);
+        Assert.Empty(like);
     }
 
     [Fact]

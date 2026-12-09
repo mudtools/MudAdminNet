@@ -15,7 +15,8 @@ public sealed record AiModelCatalogItem(
     int? Dimension,
     double? Temperature = null,
     double? TopP = null,
-    int? MaxOutputTokens = null);
+    int? MaxOutputTokens = null,
+    bool SupportsVision = false);
 
 /// <summary>供知识模块与执行端读取模型类型/默认/维度，不依赖聊天运行时注册表</summary>
 public interface IAiModelCatalog

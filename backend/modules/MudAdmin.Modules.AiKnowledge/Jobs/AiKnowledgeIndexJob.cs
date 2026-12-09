@@ -7,7 +7,8 @@ using Quartz;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
-using MudAdmin.Modules.AiKnowledge.Application;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Options;
 

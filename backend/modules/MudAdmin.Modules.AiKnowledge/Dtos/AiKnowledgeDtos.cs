@@ -25,6 +25,12 @@ public sealed record AiKnowledgeRerankModelOption(
     string DisplayName,
     bool Enabled);
 
+/// <summary>Vision 档可选的视觉模型（聊天类型且声明支持视觉输入）。</summary>
+public sealed record AiKnowledgeVisionModelOption(
+    string ModelKey,
+    string DisplayName,
+    bool Enabled);
+
 public sealed class AiKnowledgeVo
 {
     public long Id { get; set; }
@@ -68,7 +74,7 @@ public sealed class AiKnowledgeVo
     /// <summary>库级文档元数据 schema（JSON 字段数组）；<c>null</c> 表示未声明。</summary>
     public string? MetadataSchemaJson { get; set; }
 
-    /// <summary>库级分块预设（paper/laws/table/presentation/one）；<c>null</c> 表示沿用全局策略。</summary>
+    /// <summary>库级分块预设（paper/laws/table/presentation/one/qa）；<c>null</c> 表示沿用全局策略。</summary>
     public string? ChunkingPreset { get; set; }
 
     /// <summary>库级重叠百分比（0–50）；<c>null</c> 表示沿用固定重叠字符数。</summary>
@@ -76,6 +82,24 @@ public sealed class AiKnowledgeVo
 
     /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局开关。</summary>
     public bool? AutoQuestions { get; set; }
+
+    /// <summary>库级默认解析档位（Basic/Enhanced/Vision）；上传文档未显式指定时取此值。</summary>
+    public string DefaultOcrMode { get; set; } = AiKnowledgeOcrMode.Default;
+
+    /// <summary>库级视觉模型；<c>null</c> 表示 Vision 档取全局默认视觉模型。</summary>
+    public string? VisualModelKey { get; set; }
+
+    /// <summary>库级父子分块开关（隐藏父行模型）；<c>null</c> 表示沿用全局配置。</summary>
+    public bool? ParentChild { get; set; }
+
+    /// <summary>库级向量相似度权重（0~1）；<c>null</c> 表示沿用全局 <c>Ai:Rag:VectorSimilarityWeight</c>。</summary>
+    public double? VectorSimilarityWeight { get; set; }
+
+    /// <summary>库级纯向量开关；<c>null</c> 表示沿用全局混合检索开关。</summary>
+    public bool? VectorOnly { get; set; }
+
+    /// <summary>库级 rank feature 开关（默认关闭）；开启后按「融合分 + 标签相似度 + 块重要度」重排。</summary>
+    public bool RankFeatureEnabled { get; set; }
 
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
@@ -130,7 +154,7 @@ public sealed record AiKnowledgePreviewStage(string Stage, int Before, int After
 
 /// <summary>
 /// 分段查看行：排障场景用。<b>不含向量本体</b>（只给 <see cref="HasVector"/>），避免大 payload；
-/// <see cref="ParentContent"/> 按 <see cref="ParentContentPreviewLength"/> 截断。
+/// 隐藏父行（<c>is_visible=false</c>）不出现在分段查看列表。
 /// </summary>
 public sealed record AiKnowledgeChunkVo(
     long Id,
@@ -144,13 +168,9 @@ public sealed record AiKnowledgeChunkVo(
     string? Heading,
     int? Page,
     int TokenCount,
-    string? ParentContent,
+    string? ParentKey,
     bool HasVector,
-    long? VectorTargetId)
-{
-    /// <summary>父块正文的回显上限；父块可远大于子块，全量回显会让分段查看列表失去可用性。</summary>
-    public const int ParentContentPreviewLength = 500;
-}
+    long? VectorTargetId);
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
     int DefaultTopK, double DefaultThreshold);
@@ -173,10 +193,24 @@ public sealed class AiKnowledgeWorkspaceVo
 
     /// <summary>库级重排模型；召回测试面板用作下拉默认值。</summary>
     public string? RerankModelKey { get; set; }
+
+    /// <summary>库级默认解析档位；上传对话框据此预选。</summary>
+    public string DefaultOcrMode { get; set; } = AiKnowledgeOcrMode.Default;
+
+    /// <summary>库级视觉模型；<c>null</c> 表示 Vision 档取全局默认视觉模型。</summary>
+    public string? VisualModelKey { get; set; }
+
+    /// <summary>库级元数据 schema JSON（召回测试条件构造器的字段来源）；未声明时为空。</summary>
+    public string? MetadataSchemaJson { get; set; }
+
     public int DocumentCount { get; set; }
     public int ReadyDocumentCount { get; set; }
     public int FailedDocumentCount { get; set; }
     public int SyncingDocumentCount { get; set; }
+
+    /// <summary>正在索引（含外部向量同步）的文档进度快照；随 5 秒轮询刷新，仅展示用途。</summary>
+    public IReadOnlyList<AiKnowledgeIndexingDocumentVo> IndexingDocuments { get; set; } = [];
+
     public bool CanQuery { get; set; }
     public bool CanRead { get; set; }
     public bool CanEditDocuments { get; set; }
@@ -184,23 +218,27 @@ public sealed class AiKnowledgeWorkspaceVo
     public int? Version { get; set; }
 }
 
+/// <summary>单篇文档的索引进度快照：阶段 + 百分比 + 是否已请求取消。</summary>
+public sealed record AiKnowledgeIndexingDocumentVo(long Id, string FileName, int IndexStage, int IndexProgress,
+    bool CancelRequested);
+
 /// <summary>批量操作入参：单次上限见 <c>AiKnowledgeBatchGuards.MaxBatchSize</c>。</summary>
 public sealed class AiKnowledgeBatchBo
 {
     public IReadOnlyList<long> DocumentIds { get; set; } = [];
 }
 
-/// <summary>单文档重跑：<c>enhancedOcr</c> 为 true 时升级为增强识别（更高 DPI/更多页数/更长时长）。</summary>
+/// <summary>单文档重跑：<c>ocrMode</c> 指定本次解析档位；留空表示取库级默认档位。</summary>
 public sealed class AiKnowledgeReprocessBo
 {
-    public bool EnhancedOcr { get; set; }
+    public string? OcrMode { get; set; }
 }
 
-/// <summary>批量重跑：文档集 + 是否增强识别。</summary>
+/// <summary>批量重跑：文档集 + 本次解析档位（留空取库级默认）。</summary>
 public sealed class AiKnowledgeBatchReprocessBo
 {
     public IReadOnlyList<long> DocumentIds { get; set; } = [];
-    public bool EnhancedOcr { get; set; }
+    public string? OcrMode { get; set; }
 }
 
 /// <summary>批量操作结果：部分成功语义，失败明细逐条返回（不静默吞错）。</summary>
@@ -253,6 +291,24 @@ public sealed class AiKnowledgeBo
 
     /// <summary>库级问题生成开关；留空表示沿用全局开关。</summary>
     public bool? AutoQuestions { get; set; }
+
+    /// <summary>库级默认解析档位（Basic/Enhanced/Vision）；留空表示取系统默认档位。</summary>
+    public string? DefaultOcrMode { get; set; }
+
+    /// <summary>库级视觉模型；留空表示 Vision 档取全局默认视觉模型。</summary>
+    public string? VisualModelKey { get; set; }
+
+    /// <summary>库级父子分块开关；留空表示沿用全局配置。</summary>
+    public bool? ParentChild { get; set; }
+
+    /// <summary>库级向量相似度权重（0~1）；留空表示沿用全局 <c>Ai:Rag:VectorSimilarityWeight</c>。</summary>
+    public double? VectorSimilarityWeight { get; set; }
+
+    /// <summary>库级纯向量开关；留空表示沿用全局混合检索开关。</summary>
+    public bool? VectorOnly { get; set; }
+
+    /// <summary>库级 rank feature 开关；留空表示关闭。</summary>
+    public bool? RankFeatureEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo
@@ -283,6 +339,24 @@ public sealed class AiKnowledgeUpdateBo
 
     /// <summary>库级问题生成开关；留空表示清除（沿用全局开关）。</summary>
     public bool? AutoQuestions { get; set; }
+
+    /// <summary>库级默认解析档位（Basic/Enhanced/Vision）；留空表示清除（取系统默认档位）。</summary>
+    public string? DefaultOcrMode { get; set; }
+
+    /// <summary>库级视觉模型；留空表示清除（Vision 档取全局默认视觉模型）。</summary>
+    public string? VisualModelKey { get; set; }
+
+    /// <summary>库级父子分块开关；留空表示清除（沿用全局配置）。</summary>
+    public bool? ParentChild { get; set; }
+
+    /// <summary>库级向量相似度权重（0~1）；留空表示清除（沿用全局值）。</summary>
+    public double? VectorSimilarityWeight { get; set; }
+
+    /// <summary>库级纯向量开关；留空表示清除（沿用全局混合检索开关）。</summary>
+    public bool? VectorOnly { get; set; }
+
+    /// <summary>库级 rank feature 开关；留空表示关闭。</summary>
+    public bool? RankFeatureEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo
@@ -337,8 +411,17 @@ public sealed class AiKnowledgeDocumentVo
     /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
     public string? UnreadablePages { get; set; }
 
-    /// <summary>OCR 模式：Standard / Thorough（增强识别重跑）。</summary>
-    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Standard;
+    /// <summary>解析档位：Basic / Enhanced。</summary>
+    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
+
+    /// <summary>索引进度阶段；与 <see cref="IndexProgress"/> 配合展示（0 空闲 / 1 解析 / 2 分段 / 3 向量化 / 4 同步 / 5 完成 / -1 失败）。</summary>
+    public int IndexStage { get; set; }
+
+    /// <summary>索引进度百分比（0~100）。</summary>
+    public int IndexProgress { get; set; }
+
+    /// <summary>是否已请求取消；处理中且为 <c>true</c> 时为「取消中」过渡态。</summary>
+    public bool CancelRequested { get; set; }
 
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
