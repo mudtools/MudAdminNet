@@ -295,7 +295,10 @@ router.onError((error, to) => {
     chunkRetried.delete(to.fullPath);
     void router.replace({
       name: 'app-error',
-      query: { message: '页面资源加载失败，请重新打开应用后重试。' },
+      query: {
+        message: '页面资源加载失败，请重新打开应用后重试。',
+        redirect: resolveAppRedirect(to.fullPath, '/', router),
+      },
     });
     return;
   }
