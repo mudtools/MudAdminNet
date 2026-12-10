@@ -7,6 +7,8 @@ export const componentViews: ComponentRecordType = {
   'ai/memory/index.vue': () => import('@/views/ai/memory/index.vue'),
   'ai/model/index.vue': () => import('@/views/ai/model/index.vue'),
   'ai/prompt/index.vue': () => import('@/views/ai/prompt/index.vue'),
+  'ai/skill-package/index.vue': () =>
+    import('@/views/ai/skill-package/index.vue'),
   'ai/tool/index.vue': () => import('@/views/ai/tool/index.vue'),
   'ai/usage/index.vue': () => import('@/views/ai/usage/index.vue'),
   'document/access-log/index.vue': () =>

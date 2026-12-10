@@ -58,6 +58,15 @@ export function documentStageOf(
 }
 
 /**
+ * 单行是否可重新索引：`Pending` / `Processing` 交给后台任务，重复提交会被领域规则拒绝。
+ *
+ * `pickReprocessableDocuments` 与跨库队列的行级判断共用该谓词，避免两处状态白名单漂移。
+ */
+export function isReprocessableStatus(status: string): boolean {
+  return status === 'Ready' || status === 'Failed' || status === 'Cancelled';
+}
+
+/**
  * 批量重新索引的候选集合：只保留「可召回 / 解析失败 / 已取消」的行。
  *
  * `Pending` / `Processing` 交给后台任务，重复提交会被领域规则拒绝（"文档正在索引中"），
@@ -66,12 +75,7 @@ export function documentStageOf(
 export function pickReprocessableDocuments<T extends { status: string }>(
   rows: T[],
 ): T[] {
-  return rows.filter(
-    (row) =>
-      row.status === 'Ready' ||
-      row.status === 'Failed' ||
-      row.status === 'Cancelled',
-  );
+  return rows.filter((row) => isReprocessableStatus(row.status));
 }
 
 /**

@@ -135,8 +135,6 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     private static IAiKnowledgeCatalog KnowledgeCatalog()
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
-        catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns([]);
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
         return catalog;

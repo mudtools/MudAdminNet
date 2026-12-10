@@ -772,8 +772,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         IEmbeddingCache? embeddingCache = null, IEmbeddingClient? embeddingClient = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
-        catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns(Array.Empty<long>());
+        catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
         var models = Substitute.For<IAiModelCatalog>();
         models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns([new AiModelCatalogItem(1, ModelKey, ModelKey, AiModelTypes.Embedding, false, true, 60, 2)]);

@@ -129,7 +129,7 @@ onMounted(loadTargets);
       <RecallWorkbench
         v-if="selectedTargets.length > 0"
         :can-read="canRead"
-        :show-export="selectedTargets.length > 0"
+        :show-export="true"
         :targets="selectedTargets"
       />
       <div

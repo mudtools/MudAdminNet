@@ -47,25 +47,20 @@ public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
         var select = fsql.Select<AiKnowledgeDocument>()
             .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeDocument>(fsql, visibility, doc => doc.KnowledgeId));
 
-        if (query.OnlyFailed)
-        {
-            select = select.Where(a => a.Status == AiKnowledgeDocumentStatus.Failed
-                                       || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
-        }
-        else
-        {
-            var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
-            select = select
-                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
-                .WhereIf(query.KnowledgeId is > 0, a => a.KnowledgeId == query.KnowledgeId)
-                .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
-                .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
-                    a => a.VectorSyncStatus == query.VectorSyncStatus)
-                .WhereIf(!string.IsNullOrWhiteSpace(query.OcrMode), a => a.OcrMode == query.OcrMode)
-                .WhereIf(query.OnlyUnreadable, a => a.UnreadablePages != null)
-                .WhereIf(!string.IsNullOrWhiteSpace(query.OcrFailureKind),
-                    a => a.OcrFailureKind == query.OcrFailureKind);
-        }
+        var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
+        select = select
+            .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
+            .WhereIf(query.KnowledgeId is > 0, a => a.KnowledgeId == query.KnowledgeId)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
+                a => a.VectorSyncStatus == query.VectorSyncStatus)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.OcrMode), a => a.OcrMode == query.OcrMode)
+            .WhereIf(query.OnlyUnreadable, a => a.UnreadablePages != null)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.OcrFailureKind),
+                a => a.OcrFailureKind == query.OcrFailureKind)
+            // 「仅看失败」与其余筛选是叠加关系：勾选后不能吞掉关键词/库/状态等条件。
+            .WhereIf(query.OnlyFailed, a => a.Status == AiKnowledgeDocumentStatus.Failed
+                                           || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
 
         var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
         var pageNum = Math.Max(1, query.Page.PageNum ?? PageQuery.DefaultPageNum);
@@ -351,11 +346,9 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
         // 风险水位：可见范围内单文档最大分段数 / 上限；0 表示不限制。
         var visibility = await accessGuard.GetVisibilityPredicateAsync(AiKnowledgeResourceAccess.ReadBit,
             cancellationToken);
-        var maxChunks = (await fsql.Select<AiKnowledgeDocument>()
-                .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeDocument>(fsql, visibility, doc => doc.KnowledgeId))
-                .ToListAsync(doc => doc.ChunkCount, cancellationToken))
-            .DefaultIfEmpty(0)
-            .Max();
+        var maxChunks = await fsql.Select<AiKnowledgeDocument>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeDocument>(fsql, visibility, doc => doc.KnowledgeId))
+            .MaxAsync(doc => doc.ChunkCount, cancellationToken);
         var risk = vectorOptions.BuiltInMaxChunks > 0 && maxChunks > 0
             ? Math.Round(maxChunks / (double)vectorOptions.BuiltInMaxChunks, 4)
             : 0d;

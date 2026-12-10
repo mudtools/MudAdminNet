@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DocumentsPage from '../index.vue';
 
 const state = vi.hoisted(() => ({
+  accessCodes: [] as string[],
   modalConfirm: vi.fn(),
   message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
   push: vi.fn(),
@@ -27,6 +28,13 @@ vi.mock('@/api/ai/knowledge', () => api);
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: state.push }),
+}));
+
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({
+    hasAccessByCodes: (codes: string[]) =>
+      codes.some((code) => state.accessCodes.includes(code)),
+  }),
 }));
 
 vi.mock('antdv-next', async () => {
@@ -304,6 +312,10 @@ function mountPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.accessCodes = [
+    'ai:knowledge:document:reprocess',
+    'ai:knowledge:document:remove',
+  ];
   api.aiKnowledgeOpsDocuments.mockResolvedValue({
     rows: [makeRow()],
     total: 1,
@@ -376,6 +388,39 @@ describe('跨库文档与索引页', () => {
     const remove = buttons.find((node) => node.text().includes('删除'));
     expect(reprocess?.attributes('disabled')).toBeDefined();
     expect(remove?.attributes('disabled')).toBeDefined();
+  });
+
+  it('缺少操作权限码时按钮置灰且死信 Tab 不出现', async () => {
+    state.accessCodes = [];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const buttons = wrapper.findAll('.table button');
+    expect(
+      buttons
+        .find((node) => node.text().includes('重新索引'))
+        ?.attributes('disabled'),
+    ).toBeDefined();
+    expect(
+      buttons
+        .find((node) => node.text().includes('删除'))
+        ?.attributes('disabled'),
+    ).toBeDefined();
+    expect(
+      wrapper
+        .findAll('.tab-title')
+        .some((node) => node.text().includes('死信')),
+    ).toBe(false);
+
+    await wrapper.find('.select-all').trigger('click');
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('批量重跑'));
+    await submit?.trigger('click');
+    await flushPromises();
+
+    expect(state.modalConfirm).not.toHaveBeenCalled();
+    expect(api.aiKnowledgeCrossBatchReprocess).not.toHaveBeenCalled();
   });
 
   it('重跑菜单覆盖库默认与三个档位', async () => {

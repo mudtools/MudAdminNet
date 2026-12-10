@@ -89,6 +89,16 @@ describe('backMenuToVbenMenu', () => {
     expect(componentViews).toHaveProperty('ai/memory/index.vue');
   });
 
+  it('AI 知识库一级目录的三个子页与 AI 技能页均已注册视图', () => {
+    // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
+    expect(componentViews).toHaveProperty('ai-knowledge/library/index.vue');
+    expect(componentViews).toHaveProperty('ai-knowledge/documents/index.vue');
+    expect(componentViews).toHaveProperty('ai-knowledge/retrieval/index.vue');
+    expect(componentViews).toHaveProperty('ai/skill-package/index.vue');
+    // 一级化后不再存在挂在「系统管理」下的旧知识库页。
+    expect(componentViews).not.toHaveProperty('system/ai-knowledge/index.vue');
+  });
+
   it('管理端视图注册表不得包含个人业务办理页', () => {
     expect(componentViews).toHaveProperty('workflow/task/allTaskWaiting.vue');
     for (const component of [

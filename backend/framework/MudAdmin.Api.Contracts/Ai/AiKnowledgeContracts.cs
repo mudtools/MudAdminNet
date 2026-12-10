@@ -116,12 +116,9 @@ public interface IAiKnowledgeBindingAuthorizer
     Task EnsureCanBindAsync(IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
 }
 
-/// <summary>发布前校验知识引用；返回不存在或已停用的知识库主键。</summary>
+/// <summary>发布前校验知识引用；返回不存在或已停用的知识库健康快照。</summary>
 public interface IAiKnowledgeCatalog
 {
-    Task<IReadOnlyList<long>> FindUnavailableAsync(IReadOnlyCollection<long> knowledgeIds,
-        CancellationToken ct = default);
-
     /// <summary>批量读取健康快照；不存在的 ID 也会返回 <see cref="AiKnowledgeHealth.Exists"/> = false。</summary>
     Task<IReadOnlyList<AiKnowledgeHealth>> GetHealthAsync(IReadOnlyCollection<long> knowledgeIds,
         CancellationToken ct = default);

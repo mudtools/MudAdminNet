@@ -80,13 +80,13 @@ describe('Fallback 重试操作', () => {
   it('带 redirect 时回到出错前的页面，而不是把兜底页再渲染一遍', () => {
     // 守卫落在 500 时写入的是 encodeURIComponent 后的地址，URL 上会被再编码一层。
     mocks.query = {
-      redirect: '%2Fai%2Fknowledge-documents%3FknowledgeId%3D57380711181324288',
+      redirect: '%2Fai-knowledge%2Fworkspace%3FknowledgeId%3D57380711181324288',
     };
 
     clickRefresh();
 
     expect(mocks.replace).toHaveBeenCalledWith(
-      '/ai/knowledge-documents?knowledgeId=57380711181324288',
+      '/ai-knowledge/workspace?knowledgeId=57380711181324288',
     );
   });
 

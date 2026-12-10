@@ -294,7 +294,7 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Qu
 
         var payload = PushPayload.Of(PushType.Message, PushSource.Llm,
             $"知识库「{knowledge.Name}」中的文档「{document.FileName}」索引失败：{reason}", null,
-            $"/ai/knowledge-documents?knowledgeId={knowledge.Id}");
+            $"/ai-knowledge/workspace?knowledgeId={knowledge.Id}");
         try
         {
             await messages.PublishMessageAsync([knowledge.OwnerId], payload, ct);

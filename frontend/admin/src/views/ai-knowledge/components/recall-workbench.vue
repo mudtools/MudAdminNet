@@ -306,7 +306,7 @@ function assertTargetsEnabled(): boolean {
 }
 
 async function runPreview() {
-  if (!(isSingle.value || props.targets.length > 0)) {
+  if (props.targets.length === 0) {
     return;
   }
   if (!assertTargetsEnabled()) {
@@ -552,6 +552,14 @@ function handlePick(item: AiKnowledgePreviewItem) {
             :message="filterErrorTexts[0]"
           />
         </div>
+        <Tooltip
+          v-else
+          :title="$t('pages.ai.knowledge.previewMetadataMultiDisabled')"
+        >
+          <span class="text-muted-foreground border-b border-dashed text-xs">
+            {{ $t('pages.ai.knowledge.previewMetadataMultiDisabled') }}
+          </span>
+        </Tooltip>
         <Tooltip :title="$t('pages.ai.knowledge.previewRerankQuotaHint')">
           <span class="text-muted-foreground border-b border-dashed text-xs">
             {{ $t('pages.ai.knowledge.previewRerankLabel') }}

@@ -162,7 +162,7 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
 
             var payload = PushPayload.Of(PushType.Message, PushSource.Llm,
                 $"知识库「{knowledge.Name}」的外部向量清理（任务 {work.DeleteId}）连续失败已达上限，已停止自动重试，" +
-                "请检查向量服务后手动重置墓碑。", null, $"/ai/knowledge-documents?knowledgeId={knowledge.Id}");
+                "请检查向量服务后手动重置墓碑。", null, $"/ai-knowledge/workspace?knowledgeId={knowledge.Id}");
             await messages.PublishMessageAsync([knowledge.OwnerId], payload, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

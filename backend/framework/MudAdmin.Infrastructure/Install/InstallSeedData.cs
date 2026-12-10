@@ -162,7 +162,7 @@ internal static class InstallSeedData
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
     private const long AiMemoryMenu = 1761400000000000144L;
     /// <summary>AI 技能包（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
-    private const long AiSkillMenu = 1761400000000000146L;
+    private const long AiSkillMenu = 1761400000000000149L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;

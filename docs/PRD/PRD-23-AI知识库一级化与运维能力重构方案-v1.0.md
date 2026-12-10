@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v1.2 |
+| 文档版本 | v1.3 |
 | 编制日期 | 2026-12-10 |
-| 修订日期 | 2026-12-10（四视角评审后就地修订；实施期二次修订 FreeSql 下推写法，见 R8） |
+| 修订日期 | 2026-12-10（四视角评审后就地修订；实施期二次修订 FreeSql 下推写法，见 R8；验收期按落地代码回写 R9–R13） |
 | 文档定位 | 基于「AI 知识库管理端信息架构与过程控制」审查结论的落地实施方案（产品经理 + 系统架构师双视角），已经过产品经理 / 系统架构师 / 高级程序员 / 质量保障四视角评审并就地修订 |
 | 适用阶段 | 项目未发布；不兼容旧数据、不保留过渡代码与过渡路由，允许一步到位重构 |
 | 目标读者 | 产品经理、前端、后端、测试、架构评审 |
@@ -78,6 +78,11 @@
 | R6 | 新增测试用例清单（后端 4 类 + 契约 + 前端 4 类） | §六·新增 §6.5 |
 | R7 | 待确认项全部裁定 | §十 |
 | R8 | 修正 FreeSql 3.5.312 下推陷阱：守卫改产谓词 + `AiKnowledgeVisibilityPushdown` 组装 | 评审结论 2.3 / §5.2 |
+| R9 | 目录 ID `...000146` 在分支合并后已被「AI 技能」占用，改为把 `AiSkillMenu` 移到 `...000149` | §4.1 |
+| R10 | `ops/status` 权限回写为 `ai:knowledge:document:list`（唯一消费方是文档与索引页） | §5.5 |
+| R11 | 前端目录树与文件映射按落地结构回写（`workspace/index.vue`、`utils/`、面板拆分） | §5.6 / §6.1 |
+| R12 | `AiKnowledgeOpsStatusTests` 未独立成类，诊断断言并入 `AiKnowledgeOpsSqliteTests` | §6.5 / §七 B6 |
+| R13 | 「AI 管理」子项数由 7 回写为 8（知识库移出后由「AI 技能」补位） | §1.1 / §6.2 / §6.5 / §九 |
 
 ---
 
@@ -127,7 +132,7 @@
 
 | 目标 | 验收口径 |
 | --- | --- |
-| 一级化 | 侧栏出现「AI 知识库」一级目录，下挂 3 个可见子页；「AI 管理」子项由 8 降为 7，且不再包含知识库 |
+| 一级化 | 侧栏出现「AI 知识库」一级目录，下挂 3 个可见子页；「AI 管理」不再包含知识库，子项保持 8（知识库移出后由「AI 技能」补位） |
 | 归属清晰 | 知识库前端代码全部位于 `frontend/admin/src/views/ai-knowledge/`，i18n 命名空间为 `pages.ai.knowledge`，`views/system` 下不再有知识库相关文件 |
 | 跨库可见 | 一张表看到全站（当前用户可见范围内）的文档处理阶段、失败原因、OCR 诊断、死信，并可单条/批量处置 |
 | 召回可调试 | 一个页面可选 1–20 个库跑同一 query，查看分段与分数、可选 trace、可导出单库结果 |
@@ -193,7 +198,7 @@
 要点：
 
 - `AiKnowledgeMenu`（0142）**ID 不变、只换父级**，因此既有角色对该菜单的授权自动随行；其 13 个按钮种子的 `ParentId` 引用同名常量（`InstallSeedData.cs:369-381`），随菜单迁移自动保持挂载，无需改动。两个新子菜单需管理员补勾（项目未发布，重装或手工勾选均可）。
-- ID/排序可占位性已核验：目录 ID `...000146` 未被占用（`...000145` 为「文件与存储」目录）；admin 域根菜单现有 sort = 1/3/4/5/6，新目录取 7 无冲突（biz 域根菜单同表但按 clientid/domain 过滤，不参与 admin 侧栏排序竞争）。
+- ID/排序可占位性已核验：admin 域根菜单现有 sort = 1/3/4/5/6，新目录取 7 无冲突（biz 域根菜单同表但按 clientid/domain 过滤，不参与 admin 侧栏排序竞争）。**实施期修订（R9）**：目录 ID `...000146` 在分支合并后已被「AI 技能」菜单（`AiSkillMenu`）占用，两者同值会让 `InstallSeedValidator` 启动即失败；因 146 是本文与 `需求说明-06` FR-14.1 共同声明的知识库目录 ID，故改「AI 技能」为 `...000149`（该 ID 在 `backend/` 与 `docs/` 中均无引用）。
 - 隐藏路由 meta：`hideInMenu: true`、`keepAlive: false`、`activePath: '/ai-knowledge/library'`（高亮"知识库"）。
 - 路径 `/ai-knowledge/workspace?knowledgeId=xx`：tab key 仍取 `fullPath`，不同库 = 不同标签页。
 - 业务端一级菜单 `AI 知识库`（biz 域，`ai/knowledge/index`）不动，与治理端分属不同 domain，`getRouters` 按 clientid 过滤，不冲突。
@@ -331,7 +336,7 @@ interface RecallTarget {
 | POST | `ai/knowledge/ops/documents/batch-reprocess` | `ai:knowledge:document:reprocess` | 按库分组复用批量命令 | B |
 | POST | `ai/knowledge/ops/documents/batch-remove` | `ai:knowledge:document:remove` | 按库分组复用批量命令 | C |
 | GET | `ai/knowledge/ops/vector-deletes` | `ai:knowledge:document:reprocess` | 死信分页 | B |
-| GET | `ai/knowledge/ops/status` | `ai:knowledge:list` | 运行期诊断（只读） | B |
+| GET | `ai/knowledge/ops/status` | `ai:knowledge:document:list` | 运行期诊断（只读）；唯一消费方是文档与索引页，故与该页菜单码一致（R10） | B |
 | GET | `ai/knowledge/preview/targets` | `ai:knowledge:query` | 召回测试库选择器（ReadBit 可见 + 健康 + schema） | A |
 | POST | `ai/knowledge/preview/export` | `ai:knowledge:query` | 多库导出（xlsx，复用 `AiKnowledgePreviewExporter`） | C |
 
@@ -346,17 +351,20 @@ interface RecallTarget {
 
 ```
 frontend/admin/src/views/ai-knowledge/
-├─ library/index.vue            # 知识库（原 index.vue）
+├─ library/                     # 知识库（原 index.vue 拆为目录）
+│   ├─ index.vue  knowledge-card.vue  knowledge-search.vue
+│   ├─ knowledge-form-modal.vue  data.tsx
 ├─ documents/index.vue          # 跨库文档与索引（新）
 ├─ retrieval/index.vue          # 召回测试（新）
-├─ workspace.vue                # 文档工作台（原 documents.vue）
-├─ components/                  # documents-panel / grants-panel / references-panel /
-│                               # source-viewer-modal / pdf-page-viewer / document-picker-modal /
+├─ workspace/                   # 文档工作台（原 documents.vue）
+│   ├─ index.vue  documents-panel.vue  documents-search.vue
+│   ├─ grants-panel.vue  references-panel.vue  verify-panel.vue
+│   ├─ document-picker-modal.vue  use-document-upload.ts
+├─ components/                  # knowledge-chunks-drawer / knowledge-grants-modal /
+│                               # source-viewer-modal / pdf-page-viewer /
 │                               # recall-workbench（新，从 verify-panel 抽出）
-├─ knowledge-card.vue  knowledge-form-modal.vue  knowledge-grants-modal.vue
-├─ knowledge-chunks-drawer.vue  knowledge-search.vue
-├─ data.tsx  helpers.ts  metadata-filter.ts  source-view.ts  use-document-upload.ts
-└─ __tests__/                   # 12 个测试文件随迁
+├─ utils/                       # helpers.ts  metadata-filter.ts  source-view.ts
+└─ {library,documents,retrieval,workspace,components,utils}/__tests__/
 ```
 
 | 事项 | 规则 |
@@ -377,9 +385,9 @@ frontend/admin/src/views/ai-knowledge/
 | 原 | 新 |
 | --- | --- |
 | `views/system/ai-knowledge/index.vue` | `views/ai-knowledge/library/index.vue` |
-| `views/system/ai-knowledge/documents.vue` | `views/ai-knowledge/workspace.vue` |
-| `views/system/ai-knowledge/components/*` | `views/ai-knowledge/components/*` |
-| `views/system/ai-knowledge/__tests__/*` | `views/ai-knowledge/__tests__/*` |
+| `views/system/ai-knowledge/documents.vue` | `views/ai-knowledge/workspace/index.vue` |
+| `views/system/ai-knowledge/components/*` | `views/ai-knowledge/components/*`（面板类拆到 `workspace/`，工具类拆到 `utils/`） |
+| `views/system/ai-knowledge/__tests__/*` | `views/ai-knowledge/{library,workspace,components,utils}/__tests__/*` |
 | `packages/foundation/src/i18n/langs/{zh-CN,en-US}/pages/system/aiKnowledge.json` | `packages/foundation/src/i18n/langs/{zh-CN,en-US}/pages/ai/knowledge.json` |
 
 顺序（保证中间态不出现"类型红"堆积）：① 迁 i18n 键并全量替换引用 → ② 迁文件与相对导入 → ③ 改组件映射与隐藏路由 → ④ 改菜单种子与契约测试。
@@ -390,8 +398,8 @@ frontend/admin/src/views/ai-knowledge/
 | --- | --- |
 | `InstallSeedData.cs` | 新增目录与 2 个子菜单；知识库菜单改 `ParentId`/`Component`/`Sort` |
 | `SeedPermissionCoverageTests.cs:48-59` | `AiDirMenus` 删除知识库行；新增「AI 知识库目录」theory（3 行：perms/name/component） |
-| `SeedPermissionCoverageTests.cs:106-114` | 子项数 8 → 7 |
-| `router/access.test.ts:82,87` | 组件映射断言改为新 key |
+| `SeedPermissionCoverageTests.cs:106-114` | 子项数断言保持 8（知识库移出后由「AI 技能」补位，R13） |
+| `router/access.test.ts:82,87` | 组件映射断言改为新 key，并补齐 `documents` / `retrieval` 与 `ai/skill-package`（漏注册会让菜单渲染成 404） |
 | `views/document/recycle/index.vue:232` + 测试 | 深链改 `/ai-knowledge/library` |
 | `backend/README.md:309` | "管理端页面在 `system/ai-knowledge`" → `views/ai-knowledge` |
 | `docs/需求说明-06-AI知识库.md` | 见 §6.3 |
@@ -436,8 +444,8 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | 后端·批量 | 同上或独立类 | 跨库批量重跑：第 1 条失败时第 2 条仍执行（部分成功不回滚）；单次 >100 抛业务异常；按库分组复用既有命令（可用 spy/计数断言未自开事务） |
 | 后端·死信 | 同上 | 死信列表仅含可见库；重置后 `Status=Pending`、`FailureCount=0`、`DeadLetteredAt=null` |
 | 后端·OCR | `AiKnowledgeIndexerTests` 扩充 | 解析失败时 `ocr_failure_kind` 落库；成功后清空；重跑重置时清空；`EnhanceNote` 仍保留自由文本 |
-| 后端·诊断 | `AiKnowledgeOpsStatusTests`（新增） | `builtInMaxChunks` 为单文档分段上限口径；引擎不可用时 `engineUnavailableReason` 非空；字段清单与 §4.5 一致 |
-| 契约 | `SeedPermissionCoverageTests` | 「AI 知识库目录」theory 3 行（perms/name/component）+ 子项可见；「AI 管理」子项数 = 7 |
+| 后端·诊断 | `AiKnowledgeOpsSqliteTests`（合并，R12） | `builtInMaxChunks` 为单文档分段上限口径；引擎不可用时 `engineUnavailableReason` 非空；字段清单与 §4.5 一致 |
+| 契约 | `SeedPermissionCoverageTests` | 「AI 知识库目录」theory 3 行（perms/name/component）+ 子项可见；「AI 管理」子项数 = 8 |
 | 契约 | 基线重生成 | `MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests` 后 `git diff` 检查仅新增 ops 路径与新 Vo 字段 |
 | 前端·随迁 | 12 个 `__tests__` 文件 | 路径引用更新后全绿；`vue-tsc` 0 错 |
 | 前端·导航 | `router/access.test.ts`、`recycle/__tests__/index.test.ts` | 组件映射新 key；深链指向 `/ai-knowledge/library` |
@@ -469,7 +477,7 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | B3 | 死信 Tab + 重置 | 重置后状态回 `Pending`，下一轮扫描可重试 |
 | B4 | `ops/status` 诊断 | 字段口径正确（尤其 BuiltInMaxChunks 是单文档口径）；引擎不可用有置顶告警 |
 | B5 | OCR 失败分类落库 | 列表可筛"OCR 引擎不可用"；成功后该列清空 |
-| B6 | 运维类后端用例 | `AiKnowledgeOpsSqliteTests`、`AiKnowledgeIndexerTests` 扩充、`AiKnowledgeOpsStatusTests` | 覆盖 §6.5 后端 5 类断言 |
+| B6 | 运维类后端用例 | `AiKnowledgeOpsSqliteTests`、`AiKnowledgeIndexerTests` 扩充（诊断断言并入前者，R12） | 覆盖 §6.5 后端 5 类断言 |
 
 ### 迭代 C · 收口
 
@@ -504,7 +512,7 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 
 | 维度 | 验收项 |
 | --- | --- |
-| 导航 | 「AI 知识库」一级目录可见；3 个子页可达；「AI 管理」8→7；业务端知识库入口不受影响 |
+| 导航 | 「AI 知识库」一级目录可见；3 个子页可达；「AI 管理」不再含知识库（子项保持 8）；业务端知识库入口不受影响 |
 | 单库工作台 | 从列表「文档」进入，同库复用同一 tab；页内 Tab/筛选不进 URL |
 | 跨库队列 | 分页/筛选/排序正确；失败原因与 OCR 诊断可见；单条重跑/取消/删除生效；能力位与后端一致 |
 | 批量 | ≤100、逐条明细、部分成功；超限与空选有中文提示 |

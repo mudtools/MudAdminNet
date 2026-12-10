@@ -26,6 +26,7 @@ import {
   aiKnowledgeReprocess,
   aiKnowledgeResetVectorDelete,
 } from '@/api/ai/knowledge';
+import { useAccess } from '@/components/access';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -44,7 +45,12 @@ import {
   Tooltip,
 } from 'antdv-next';
 
-import { documentStageOf, ocrModeLabelKey } from '../utils/helpers';
+import {
+  documentStageOf,
+  formatSize,
+  isReprocessableStatus,
+  ocrModeLabelKey,
+} from '../utils/helpers';
 
 defineOptions({ name: 'AiKnowledgeDocuments' });
 
@@ -52,6 +58,16 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 const router = useRouter();
+const { hasAccessByCodes } = useAccess();
+
+/**
+ * 行级能力位（CanReprocess/CanRemove/CanReset）只反映数据权限（EditBit），
+ * 不含操作权限码，因此必须与权限码取与，否则缺码用户会看到可点按钮、提交才 403。
+ */
+const hasReprocessAccess = hasAccessByCodes([
+  'ai:knowledge:document:reprocess',
+]);
+const hasRemoveAccess = hasAccessByCodes(['ai:knowledge:document:remove']);
 
 const DefaultPageSize = 20;
 
@@ -84,7 +100,9 @@ const filters = reactive({
 });
 
 // —— 批量重跑（跨库）——
-const batchOcrMode = ref<AiKnowledgeOcrMode | undefined>(undefined);
+// 「库默认」用显式哨兵值，避免用空值表达语义（用户无法区分「未选」与「选了库默认」）。
+const BatchOcrModeDefault = 'LibraryDefault';
+const batchOcrMode = ref<string>(BatchOcrModeDefault);
 const batchSubmitting = ref(false);
 const batchResult = reactive({
   failures: [] as { documentId: string; reason: string }[],
@@ -100,14 +118,6 @@ const statusOpen = ref(false);
 interface StatusField {
   labelKey: string;
   value: string;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) {
-    return String(bytes);
-  }
-  const mb = bytes / (1024 * 1024);
-  return mb >= 1 ? `${mb} MB` : `${Math.round(bytes / 1024)} KB`;
 }
 
 function boolLabel(
@@ -202,7 +212,7 @@ const statusGroups = computed<{ fields: StatusField[]; groupKey: string }[]>(
         fields: [
           {
             labelKey: 'opsFieldMaxDocumentBytes',
-            value: formatBytes(snapshot.maxDocumentBytes),
+            value: formatSize(snapshot.maxDocumentBytes),
           },
           {
             labelKey: 'opsFieldMaxDocumentChars',
@@ -301,6 +311,18 @@ const ocrFailureKindOptions = [
   },
 ];
 
+/** 批量重跑档位：显式列出「库默认」，哨兵值让用户能区分「未选」与「选了库默认」。 */
+const batchOcrModeOptions = computed(() => [
+  {
+    label: t('pages.ai.knowledge.opsOcrModeDefault'),
+    value: BatchOcrModeDefault,
+  },
+  ...ocrModeOptions.map((option) => ({
+    label: t(option.label),
+    value: option.value,
+  })),
+]);
+
 interface SummaryCard {
   key: keyof AiKnowledgeOpsSummary;
   labelKey: string;
@@ -341,17 +363,23 @@ function unreadablePages(row: AiKnowledgeOpsDocument): number {
 }
 
 function canCancel(row: AiKnowledgeOpsDocument): boolean {
-  return row.canReprocess && row.status === 'Processing';
+  return hasReprocessAccess && row.canReprocess && row.status === 'Processing';
 }
 
 /** 与单库列表一致：处理中/待处理交给后台，不重复提交 */
 function canReprocess(row: AiKnowledgeOpsDocument): boolean {
   return (
-    row.canReprocess &&
-    (row.status === 'Ready' ||
-      row.status === 'Failed' ||
-      row.status === 'Cancelled')
+    hasReprocessAccess && row.canReprocess && isReprocessableStatus(row.status)
   );
+}
+
+function canRemove(row: AiKnowledgeOpsDocument): boolean {
+  return hasRemoveAccess && row.canRemove;
+}
+
+/** 能力位为 false 时给出「无权限」提示；权限码缺失时按钮整体禁用。 */
+function permissionTip(allowed: boolean): string {
+  return allowed ? '' : t('pages.ai.knowledge.opsNoPermission');
 }
 
 const reprocessMenuKeys: [key: string, mode?: AiKnowledgeOcrMode][] = [
@@ -384,7 +412,10 @@ async function loadSummary() {
   try {
     summary.value = await aiKnowledgeOpsSummary();
   } catch {
-    // 计数失败不阻断列表，保留上一次值。
+    // 轮询期失败保留上一次值；仅首次加载失败才提示，避免 5s 轮询刷屏。
+    if (!summary.value) {
+      message.error(t('pages.ai.knowledge.opsSummaryLoadFailed'));
+    }
   }
 }
 
@@ -496,7 +527,7 @@ async function handleCancel(row: AiKnowledgeOpsDocument) {
 }
 
 function confirmRemove(row: AiKnowledgeOpsDocument) {
-  if (!row.canRemove) {
+  if (!canRemove(row)) {
     return;
   }
   Modal.confirm({
@@ -561,14 +592,21 @@ const batchTargets = computed(() =>
   ),
 );
 
+/** 跨库批量删除：仅提交具备删除能力位的行。 */
+const batchRemoveTargets = computed(() =>
+  rows.value.filter(
+    (row) => selectedRowKeys.value.includes(String(row.id)) && canRemove(row),
+  ),
+);
+
 function confirmBatchReprocess() {
-  if (selectedRowKeys.value.length === 0) {
+  if (batchTargets.value.length === 0) {
     message.warning(t('pages.ai.knowledge.opsBatchEmpty'));
     return;
   }
   Modal.confirm({
     content: t('pages.ai.knowledge.opsBatchConfirmContent', {
-      count: selectedRowKeys.value.length,
+      count: batchTargets.value.length,
     }),
     okText: t('pages.ai.knowledge.confirmModify'),
     title: t('pages.ai.knowledge.opsBatchConfirmTitle'),
@@ -589,7 +627,9 @@ async function handleBatchReprocess() {
   try {
     const result = await aiKnowledgeCrossBatchReprocess(
       targets.map((row) => row.id),
-      batchOcrMode.value,
+      batchOcrMode.value === BatchOcrModeDefault
+        ? undefined
+        : (batchOcrMode.value as AiKnowledgeOcrMode),
     );
     batchResult.succeeded = result.succeeded ?? 0;
     batchResult.failures = (result.failures ?? []).map((failure) => ({
@@ -612,13 +652,13 @@ async function handleBatchReprocess() {
 }
 
 function confirmBatchRemove() {
-  if (selectedRowKeys.value.length === 0) {
+  if (batchRemoveTargets.value.length === 0) {
     message.warning(t('pages.ai.knowledge.opsBatchRemoveEmpty'));
     return;
   }
   Modal.confirm({
     content: t('pages.ai.knowledge.opsBatchRemoveConfirmContent', {
-      count: selectedRowKeys.value.length,
+      count: batchRemoveTargets.value.length,
     }),
     okButtonProps: { danger: true },
     onOk: () => handleBatchRemove(),
@@ -627,9 +667,7 @@ function confirmBatchRemove() {
 
 /** 跨库批量删除：仅提交具备删除能力位的行；不可删除行提交前剔除并提示。 */
 async function handleBatchRemove() {
-  const targets = rows.value.filter(
-    (row) => selectedRowKeys.value.includes(String(row.id)) && row.canRemove,
-  );
+  const targets = batchRemoveTargets.value;
   const ignored = selectedRowKeys.value.length - targets.length;
   if (ignored > 0) {
     message.info(t('pages.ai.knowledge.batchIgnored', { count: ignored }));
@@ -706,7 +744,7 @@ function handleDeadTableChange(pagination: {
 }
 
 function confirmResetDeadLetter(row: AiKnowledgeVectorDelete) {
-  if (!row.canReset) {
+  if (!hasReprocessAccess || !row.canReset) {
     return;
   }
   Modal.confirm({
@@ -742,6 +780,15 @@ function handleTabChange(key: number | string) {
 
 // 存在处理中 / 同步中 / 待处理时每 5s 刷新，避免长期空轮询。
 let polling: null | ReturnType<typeof setInterval> = null;
+
+function poll() {
+  // 标签页不可见时不发请求：后台标签页空转只会白白占用连接。
+  if (document.visibilityState === 'hidden') {
+    return;
+  }
+  void Promise.all([loadDocuments(), loadSummary()]);
+}
+
 function refreshPollingState() {
   const active = rows.value.some(
     (row) =>
@@ -750,16 +797,21 @@ function refreshPollingState() {
       row.vectorSyncStatus === 'Syncing',
   );
   if (active && polling === null) {
-    polling = setInterval(() => {
-      void Promise.all([loadDocuments(), loadSummary()]);
-    }, 5_000);
+    polling = setInterval(poll, 5_000);
   } else if (!active && polling !== null) {
     clearInterval(polling);
     polling = null;
   }
 }
 
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    poll();
+  }
+}
+
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityChange);
   await Promise.all([
     loadSummary(),
     loadStatus(),
@@ -769,6 +821,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
   if (polling !== null) {
     clearInterval(polling);
     polling = null;
@@ -1040,20 +1093,13 @@ const deadColumns = [
           </span>
           <Select
             v-model:value="batchOcrMode"
-            allow-clear
             class="w-56"
-            :placeholder="$t('pages.ai.knowledge.opsBatchOcrMode')"
-            :options="
-              ocrModeOptions.map((option) => ({
-                label: $t(option.label),
-                value: option.value,
-              }))
-            "
+            :options="batchOcrModeOptions"
           />
           <Button
             size="small"
             type="primary"
-            :disabled="selectedRowKeys.length === 0"
+            :disabled="batchTargets.length === 0"
             :loading="batchSubmitting"
             @click="confirmBatchReprocess"
           >
@@ -1062,7 +1108,7 @@ const deadColumns = [
           <Button
             size="small"
             danger
-            :disabled="selectedRowKeys.length === 0"
+            :disabled="batchRemoveTargets.length === 0"
             :loading="batchSubmitting"
             @click="confirmBatchRemove"
           >
@@ -1179,33 +1225,45 @@ const deadColumns = [
               </template>
               <template v-else-if="column.key === 'operations'">
                 <div class="flex flex-wrap items-center gap-1">
-                  <Dropdown
-                    :menu="{
-                      items: reprocessItems(record),
-                      onClick: (info: { key: string }) =>
-                        handleReprocessMenu(record, info),
-                    }"
-                    :trigger="['click']"
-                  >
-                    <Button size="small" :disabled="!canReprocess(record)">
-                      {{ $t('pages.ai.knowledge.reprocessAction') }}
-                    </Button>
-                  </Dropdown>
-                  <Button
-                    size="small"
-                    :disabled="!canCancel(record)"
-                    @click="handleCancel(record)"
-                  >
-                    {{ $t('pages.ai.knowledge.cancelIndexAction') }}
-                  </Button>
-                  <Button
-                    size="small"
-                    danger
-                    :disabled="!record.canRemove"
-                    @click="confirmRemove(record)"
-                  >
-                    {{ $t('pages.ai.knowledge.batchRemove') }}
-                  </Button>
+                  <Tooltip :title="permissionTip(record.canReprocess)">
+                    <span>
+                      <Dropdown
+                        :menu="{
+                          items: reprocessItems(record),
+                          onClick: (info: { key: string }) =>
+                            handleReprocessMenu(record, info),
+                        }"
+                        :trigger="['click']"
+                      >
+                        <Button size="small" :disabled="!canReprocess(record)">
+                          {{ $t('pages.ai.knowledge.reprocessAction') }}
+                        </Button>
+                      </Dropdown>
+                    </span>
+                  </Tooltip>
+                  <Tooltip :title="permissionTip(record.canReprocess)">
+                    <span>
+                      <Button
+                        size="small"
+                        :disabled="!canCancel(record)"
+                        @click="handleCancel(record)"
+                      >
+                        {{ $t('pages.ai.knowledge.cancelIndexAction') }}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                  <Tooltip :title="permissionTip(record.canRemove)">
+                    <span>
+                      <Button
+                        size="small"
+                        danger
+                        :disabled="!canRemove(record)"
+                        @click="confirmRemove(record)"
+                      >
+                        {{ $t('pages.common.delete') }}
+                      </Button>
+                    </span>
+                  </Tooltip>
                   <Button
                     size="small"
                     type="link"
@@ -1230,6 +1288,7 @@ const deadColumns = [
       </TabPane>
 
       <TabPane
+        v-if="hasReprocessAccess"
         key="deadLetters"
         :tab="$t('pages.ai.knowledge.opsTabDeadLetters')"
       >
@@ -1322,14 +1381,18 @@ const deadColumns = [
                 <span v-else class="text-muted-foreground">—</span>
               </template>
               <template v-else-if="column.key === 'operations'">
-                <Button
-                  size="small"
-                  type="link"
-                  :disabled="!record.canReset"
-                  @click="confirmResetDeadLetter(record)"
-                >
-                  {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
-                </Button>
+                <Tooltip :title="permissionTip(record.canReset)">
+                  <span>
+                    <Button
+                      size="small"
+                      type="link"
+                      :disabled="!hasReprocessAccess || !record.canReset"
+                      @click="confirmResetDeadLetter(record)"
+                    >
+                      {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
+                    </Button>
+                  </span>
+                </Tooltip>
               </template>
             </template>
             <template #emptyText>

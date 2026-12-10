@@ -465,7 +465,6 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     private static IAiKnowledgeCatalog Knowledge()
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
-        catalog.FindUnavailableAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns([]);
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
         return catalog;

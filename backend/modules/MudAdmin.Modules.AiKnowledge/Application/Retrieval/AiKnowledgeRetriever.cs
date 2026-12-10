@@ -138,10 +138,11 @@ public sealed partial class AiKnowledgeRetriever(
         var keywordKnowledgeIds = visibleKnowledgeIds
             .Where(id => retrievalSettings.GetValueOrDefault(id)?.VectorOnly != true)
             .ToArray();
-        var unavailable = await knowledgeCatalog.FindUnavailableAsync(visibleKnowledgeIds, ct);
-        if (unavailable.Count > 0)
+        var health = await knowledgeCatalog.GetHealthAsync(visibleKnowledgeIds, ct);
+        var unavailable = health.Where(item => !item.Exists || !item.Enabled).ToArray();
+        if (unavailable.Length > 0)
         {
-            throw new ServiceException($"知识库不可用：{string.Join("、", unavailable)}");
+            throw new ServiceException($"知识库不可用：{string.Join("、", unavailable.Select(item => item.Name))}");
         }
         var topK = Math.Clamp(request.Config.TopK, 1, 100);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

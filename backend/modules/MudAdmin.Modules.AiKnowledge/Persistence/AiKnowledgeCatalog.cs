@@ -12,16 +12,6 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 /// </summary>
 public sealed class AiKnowledgeCatalog(IFreeSql fsql, IAiModelCatalog modelCatalog) : IAiKnowledgeCatalog
 {
-    public async Task<IReadOnlyList<long>> FindUnavailableAsync(IReadOnlyCollection<long> knowledgeIds,
-        CancellationToken ct = default)
-    {
-        var health = await GetHealthAsync(knowledgeIds, ct);
-        return health.Where(item => !item.Exists || !item.Enabled)
-            .Select(item => item.KnowledgeId)
-            .Order()
-            .ToArray();
-    }
-
     public async Task<IReadOnlyList<AiKnowledgeHealth>> GetHealthAsync(
         IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
     {
