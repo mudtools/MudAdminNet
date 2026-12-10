@@ -1,4 +1,5 @@
 ﻿import type {
+  AiChatCompactionItem,
   AiChatId,
   AiContextUsage,
   AiPageResult,
@@ -58,6 +59,11 @@ export interface AiApi {
   config(): Promise<AiRuntimeInfo>;
   /** 上下文用量；会话不存在/越权返回 null。 */
   contextUsage(sessionId: string): Promise<AiContextUsage | null>;
+  /** 压缩记录（新的在前）；会话不存在/越权返回空数组。 */
+  compactions(
+    sessionId: string,
+    limit?: number,
+  ): Promise<AiChatCompactionItem[]>;
   deleteSession(sessionId: string): Promise<boolean>;
   grantConsent(): Promise<void>;
   /** 保存为文档（受控生成）：返回新文档 id，权限沿用 document:document:upload。 */
@@ -144,6 +150,11 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
     contextUsage: async (sessionId) =>
       await http.get<AiContextUsage | null>(
         `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/context-usage`,
+      ),
+    compactions: async (sessionId, limit = 50) =>
+      await http.get<AiChatCompactionItem[]>(
+        `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/compactions`,
+        { params: limit > 0 ? { limit } : undefined },
       ),
     rollbackTurn: async (sessionId) =>
       await http.post<boolean>(

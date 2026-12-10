@@ -291,7 +291,7 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
             a.Property(p => p.SupportsVision).Name("supports_vision").IsNullable(false).StringLength(1).Position(12);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(13);
-            a.Property(p => p.FallbackModelKey).Name("fallback_model_key").IsNullable(true).StringLength(50)
+            a.Property(p => p.FallbackChainJson).Name("fallback_chain_json").IsNullable(true).StringLength(300)
                 .Position(22);
             a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(23);
             a.Property(p => p.ModelType).Name("model_type").IsNullable(false).StringLength(20).Position(24);
@@ -324,7 +324,11 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(3);
             a.Property(p => p.ModelName).Name("model_name").IsNullable(true).StringLength(100).Position(4);
             a.Property(p => p.SessionId).Name("session_id").IsNullable(true).StringLength(64).Position(5);
-            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(50).Position(6);
+            a.Property(p => p.ParentTurnId).Name("parent_turn_id").IsNullable(true).Position(17);
+            a.Property(p => p.SubAgentId).Name("sub_agent_id").IsNullable(true).Position(18);
+            a.Property(p => p.Depth).Name("depth").IsNullable(false).Position(19);
+            // 有序降级链（如 m1→m2→m3）需要更长字段，单层来源装不下整条链
+            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(200).Position(6);
             a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(7);
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(8);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(9);
@@ -402,7 +406,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(-1).Position(5);
             a.Property(p => p.AttachmentsJson).Name("attachments_json").IsNullable(true).StringLength(-1).Position(6);
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(true).StringLength(50).Position(7);
-            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(50).Position(8);
+            // 与 sys_ai_usage.degraded_from 同宽：记录完整有序降级链
+            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(200).Position(8);
             a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(9);
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(11);

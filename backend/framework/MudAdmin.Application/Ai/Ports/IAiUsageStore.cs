@@ -18,7 +18,15 @@ public sealed record AiUsageEntry(
     int OutputTokens,
     int DurationMs,
     bool Success,
-    bool Stream);
+    bool Stream,
+    /// <summary>显式主键（父子轮归因需要父行先有 id）；0 表示由雪花生成</summary>
+    long Id = 0,
+    /// <summary>父轮用量行标识（子智能体调用时指向父行；顶层请求为 null）</summary>
+    long? ParentTurnId = null,
+    /// <summary>实际发起本次调用的子智能体标识（顶层请求为 null）</summary>
+    long? SubAgentId = null,
+    /// <summary>引用链深度（顶层为 0，每下钻一层 +1）</summary>
+    int Depth = 0);
 
 /// <summary>
 /// AI 用量仓储端口（sys_ai_usage）：

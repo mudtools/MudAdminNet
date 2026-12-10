@@ -1,12 +1,17 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Ai.Memory;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
 
@@ -64,12 +69,27 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：文档生成提案（提议 + 确认两阶段）</summary>
     public const string ProposeDocumentToolName = "propose_document";
 
+    /// <summary>子智能体工具名前缀（agent_{子智能体ID}；PRD-23 §3.1）</summary>
+    public const string AgentToolPrefix = "agent_";
+
     private static readonly IReadOnlySet<string> EmptyGranted = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 已知写类工具名（跨来源统一口径）：ask 模式据此硬过滤，与目录内部登记方式无关；
+    /// T3 技能包声明写动作时复用该集合判定。
+    /// </summary>
+    private static readonly IReadOnlySet<string> WriteToolNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ProposeDocumentToolName, SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName
+    };
 
     private readonly IEnumerable<AIFunction> _builtinFunctions;
     private readonly IMcpClientToolSource _mcpToolSource;
     private readonly IAiToolGrantProvider _grantProvider;
     private readonly IReadOnlyList<AiToolFunction> _businessTools;
+    private readonly IAiSkillPackageCatalog? _skillCatalog;
+    private readonly IOptionsMonitor<AiOptions>? _aiOptions;
+    private readonly ILogger<AiToolCatalog>? _logger;
 
     public AiToolCatalog(
         IEnumerable<AIFunction> builtinFunctions,
@@ -78,11 +98,17 @@ public sealed class AiToolCatalog : IAiToolCatalog
         IAiToolGrantProvider grantProvider,
         AiMemoryToolService? memoryToolService = null,
         IAiRemoteFileParser? remoteFileParser = null,
-        AiDocumentToolService? documentToolService = null)
+        AiDocumentToolService? documentToolService = null,
+        IAiSkillPackageCatalog? skillCatalog = null,
+        IOptionsMonitor<AiOptions>? aiOptions = null,
+        ILogger<AiToolCatalog>? logger = null)
     {
         _builtinFunctions = builtinFunctions;
         _mcpToolSource = mcpToolSource;
         _grantProvider = grantProvider;
+        _skillCatalog = skillCatalog;
+        _aiOptions = aiOptions;
+        _logger = logger;
 
         // 业务工具只登记在目录内部：不进入 API 的 IEnumerable<AIFunction>，
         // 从而不会被 MCP 服务端无条件暴露（MCP 通道没有角色授权语义）。
@@ -110,10 +136,12 @@ public sealed class AiToolCatalog : IAiToolCatalog
         if (memoryToolService is { Enabled: true })
         {
             businessTools.Add(new AiToolFunction(
-                AIFunctionFactory.Create((Func<string, string?, string?, int?, CancellationToken, Task<string>>)
+                AIFunctionFactory.Create((Func<string, string?, string?, int?, DateTime?, CancellationToken, Task<string>>)
                     memoryToolService.SaveMemoryJsonAsync, SaveMemoryToolName,
-                    "保存一条长期记忆（用户偏好、稳定事实或任务约束）；同一类型与关键词会自动更新已有记忆"),
-                RequiresGrant: true));
+                    "保存一条长期记忆（用户偏好、稳定事实、任务约束或一次性短期事实）；同一类型与关键词会自动更新已有记忆。"
+                    + "memoryType 取值：preference/fact/task/other/short_term/feedback；"
+                    + "写 short_term 必须同时给出 expireTime（ISO 8601，1 小时到 7 天内），否则会被拒绝"),
+                RequiresGrant: true, WritesData: true));
             businessTools.Add(new AiToolFunction(
                 AIFunctionFactory.Create((Func<string, int?, CancellationToken, Task<string>>)
                     memoryToolService.SearchMemoryJsonAsync, SearchMemoryToolName,
@@ -123,12 +151,12 @@ public sealed class AiToolCatalog : IAiToolCatalog
                 AIFunctionFactory.Create((Func<long, string, string?, int?, CancellationToken, Task<string>>)
                     memoryToolService.UpdateMemoryJsonAsync, UpdateMemoryToolName,
                     "按记忆 Id 更正内容、关键词或重要度"),
-                RequiresGrant: true));
+                RequiresGrant: true, WritesData: true));
             businessTools.Add(new AiToolFunction(
                 AIFunctionFactory.Create((Func<long, CancellationToken, Task<string>>)
                     memoryToolService.DeleteMemoryJsonAsync, DeleteMemoryToolName,
                     "按记忆 Id 遗忘一条长期记忆"),
-                RequiresGrant: true));
+                RequiresGrant: true, WritesData: true));
         }
 
         // 远程文件解析：仅文本类文档；白名单为空等同不启用（由解析器在调用期兜底）
@@ -188,7 +216,7 @@ public sealed class AiToolCatalog : IAiToolCatalog
                     + "仅在用户明确要求生成/导出文档时使用；标题、格式、内容必须完整。"
                     + "docx 用 markdown 传正文；xlsx 用 tablesJson 传工作表数组，"
                     + "格式为 [{\"sheetName\":\"表名\",\"headers\":[\"列\"],\"rows\":[[\"值\"]]}]。"),
-                RequiresGrant: true));
+                RequiresGrant: true, WritesData: true));
         }
 
         _businessTools = businessTools;
@@ -197,7 +225,7 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <inheritdoc />
     public async Task<IReadOnlyList<AiToolDescriptor>> ListAsync(CancellationToken ct = default)
     {
-        var entries = await CollectAsync(null, ct);
+        var entries = await CollectAsync(null, null, null, null, ct);
         return entries.Select(entry => entry.Descriptor).ToList();
     }
 
@@ -206,11 +234,17 @@ public sealed class AiToolCatalog : IAiToolCatalog
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
         => GetVisibleFunctionsAsync(isSuperAdmin, roleIds, null, ct);
 
-    /// <summary>按已发布智能体快照裁剪工具，再执行当前用户授权过滤。</summary>
+    /// <summary>
+    /// 按已发布智能体快照裁剪工具，再执行当前用户授权过滤。
+    /// <paramref name="excludeWriteTools"/> 用于 ask 模式硬过滤写类工具（不依赖提示词自觉）。
+    /// </summary>
     public async Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
-        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default)
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default,
+        bool excludeWriteTools = false, IReadOnlyList<AiPublishedAgent>? subAgents = null,
+        AiSubAgentCallContext? subContext = null, IAiSubAgentInvoker? subAgentInvoker = null)
     {
-        var entries = await FilterAsync(isSuperAdmin, roleIds, skills, ct);
+        var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools, subAgents, subContext,
+            subAgentInvoker, ct);
         return entries.Select(entry => entry.Function).ToList();
     }
 
@@ -221,16 +255,29 @@ public sealed class AiToolCatalog : IAiToolCatalog
 
     /// <summary>按已发布智能体快照裁剪后的可见工具名。</summary>
     public async Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
-        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default)
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default,
+        IReadOnlyList<AiPublishedAgent>? subAgents = null, AiSubAgentCallContext? subContext = null,
+        IAiSubAgentInvoker? subAgentInvoker = null)
     {
-        var entries = await FilterAsync(isSuperAdmin, roleIds, skills, ct);
+        var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools: false, subAgents,
+            subContext, subAgentInvoker, ct);
         return entries.Select(entry => entry.Descriptor.Name).ToList();
     }
 
     private async Task<IReadOnlyList<AiToolEntry>> FilterAsync(bool isSuperAdmin,
-        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct)
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, bool excludeWriteTools,
+        IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
+        IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
     {
-        var entries = await CollectAsync(skills, ct);
+        var entries = await CollectAsync(skills, subAgents, subContext, subAgentInvoker, ct);
+        // 单轮工具数护栏：内置 → 业务 → 子智能体 → 技能 → MCP 的固定优先级裁剪，超出记 Warning（PRD-23 §3.5）
+        entries = ApplyToolBudget(entries);
+        // ask 模式：写类工具在装配期直接剔除（提案/记忆写入等），优先于超管旁路与角色授权
+        if (excludeWriteTools)
+        {
+            entries = entries.Where(entry => !entry.Descriptor.WritesData).ToList();
+        }
+
         if (isSuperAdmin)
         {
             return entries;
@@ -244,9 +291,10 @@ public sealed class AiToolCatalog : IAiToolCatalog
             .ToList();
     }
 
-    /// <summary>合并三类工具：按 ToolKey 去重（内置 → 业务 → MCP），避免同一工具重复定义</summary>
+    /// <summary>合并四类工具：按 ToolKey 去重（内置 → 业务 → 子智能体 → MCP），避免同一工具重复定义</summary>
     private async Task<IReadOnlyList<AiToolEntry>> CollectAsync(AiAgentSkillsConfig? skills,
-        CancellationToken ct)
+        IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
+        IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var entries = new List<AiToolEntry>();
@@ -261,7 +309,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
             {
                 entries.Add(new AiToolEntry(
                     new AiToolDescriptor(function.Name, AiToolDisplayNames.Resolve(function.Name),
-                        function.Description ?? string.Empty, "内置", toolKey, RequiresGrant: false),
+                        function.Description ?? string.Empty, "内置", toolKey, RequiresGrant: false,
+                        WritesData: WriteToolNames.Contains(function.Name)),
                     function));
             }
         }
@@ -273,8 +322,68 @@ public sealed class AiToolCatalog : IAiToolCatalog
             {
                 entries.Add(new AiToolEntry(
                     new AiToolDescriptor(tool.Function.Name, AiToolDisplayNames.Resolve(tool.Function.Name),
-                        tool.Function.Description ?? string.Empty, "业务", toolKey, tool.RequiresGrant),
+                        tool.Function.Description ?? string.Empty, "业务", toolKey, tool.RequiresGrant,
+                        tool.WritesData),
                     tool.Function));
+            }
+        }
+
+        // 子智能体工具（PRD-23 §3.1）：父快照声明 + 当前端可见者按 agent_{id} 挂载；
+        // 与业务工具同为需授权工具，且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
+        if (subAgentInvoker is not null && subContext is not null)
+        {
+            foreach (var subAgent in subAgents ?? [])
+            {
+                var toolName = AgentToolName(subAgent.AgentId);
+                var toolKey = AiToolKeys.Agent(subAgent.AgentId);
+                if ((selectedNames is null || selectedNames.Contains(toolName)) && seen.Add(toolKey))
+                {
+                    var description = BuildSubAgentDescription(subAgent);
+                    AIFunction function = AIFunctionFactory.Create(
+                        (Func<string, CancellationToken, Task<string>>)(async (input, ct) =>
+                        {
+                            var startedAt = Stopwatch.GetTimestamp();
+                            var result = await subAgentInvoker.InvokeAsync(subAgent, input,
+                                subContext.ThreadIdFor(subAgent.AgentId), subContext, ct).ConfigureAwait(false);
+                            // 展示信息入队：流式客户端在 tool_result 帧出队并下发（PRD-23 §3.1 T4）
+                            subContext.EnqueueInvocation(new AiSubAgentCallInfo(subAgent.Name,
+                                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                                result.InputTokens, result.OutputTokens));
+                            return result.Text;
+                        }),
+                        toolName, description);
+                    entries.Add(new AiToolEntry(
+                        new AiToolDescriptor(toolName, AiToolDisplayNames.Resolve(toolName), description,
+                            "子智能体", toolKey, RequiresGrant: true),
+                        function));
+                }
+            }
+        }
+
+        // 技能包工具（PRD-23 §3.5）：快照声明的技能包按 ID 读当前启用版本，热插拔（停用即消失）；
+        // 需角色授权且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
+        var selectedSkills = skills?.SkillPackageIds;
+        if (_skillCatalog is not null && selectedSkills is { Count: > 0 })
+        {
+            var packages = await _skillCatalog.ListEnabledByIdsAsync(selectedSkills, ct);
+            foreach (var package in packages)
+            {
+                var toolName = AiSkillToolBuilder.ToolName(package.Name);
+                var toolKey = AiToolKeys.Skill(package.Name);
+                // 技能包以 ID 声明（与 MCP 的 ServerIds 同口径），不参与 ToolNames 名称白名单
+                if (seen.Add(toolKey))
+                {
+                    var description = AiSkillToolBuilder.BuildDescription(package);
+                    var content = AiSkillToolBuilder.BuildContent(package,
+                        _aiOptions?.CurrentValue.Skill.MaxInjectChars ?? 8_000);
+                    AIFunction function = AIFunctionFactory.Create(
+                        (Func<Task<string>>)(() => Task.FromResult(content)),
+                        toolName, description);
+                    entries.Add(new AiToolEntry(
+                        new AiToolDescriptor(toolName, AiToolDisplayNames.Resolve(toolName), description,
+                            "技能", toolKey, RequiresGrant: true),
+                        function));
+                }
             }
         }
 
@@ -307,7 +416,44 @@ public sealed class AiToolCatalog : IAiToolCatalog
         return entries;
     }
 
-    private sealed record AiToolFunction(AIFunction Function, bool RequiresGrant);
+    /// <summary>按固定优先级裁剪到 <c>Ai:Tools:MaxToolsPerTurn</c>；超出仅记 Warning，不影响其余工具。</summary>
+    private IReadOnlyList<AiToolEntry> ApplyToolBudget(IReadOnlyList<AiToolEntry> entries)
+    {
+        var limit = _aiOptions?.CurrentValue.Tools.MaxToolsPerTurn ?? 0;
+        if (limit <= 0 || entries.Count <= limit)
+        {
+            return entries;
+        }
+        _logger?.LogWarning("单轮工具数 {Count} 超过上限 {Limit}，已按 内置 → 业务 → 子智能体 → 技能 → MCP 顺序裁剪",
+            entries.Count, limit);
+        return entries.Take(limit).ToList();
+    }
+
+    /// <summary>子智能体工具名（agent_{id}）。</summary>
+    public static string AgentToolName(long agentId) => $"{AgentToolPrefix}{agentId}";
+
+    /// <summary>
+    /// 子智能体工具描述：展示名 + 一句话简介（优先说明，缺省取开场白首行），
+    /// 让模型能判断何时该转交（PRD-23 §3.1）。
+    /// </summary>
+    private static string BuildSubAgentDescription(AiPublishedAgent subAgent)
+    {
+        var intro = Summarize(subAgent.Description) ?? Summarize(subAgent.Config.Basic?.OpenScript);
+        var suffix = string.IsNullOrWhiteSpace(intro) ? "无额外说明" : intro;
+        return $"调用子智能体「{subAgent.Name}」处理专项任务：{suffix}。输入为其任务描述，返回该子智能体的最终答复。";
+    }
+
+    private static string? Summarize(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+        var firstLine = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0];
+        return firstLine.Length <= 80 ? firstLine : firstLine[..80] + "…";
+    }
+
+    private sealed record AiToolFunction(AIFunction Function, bool RequiresGrant, bool WritesData = false);
 
     private sealed record AiToolEntry(AiToolDescriptor Descriptor, AIFunction Function);
 

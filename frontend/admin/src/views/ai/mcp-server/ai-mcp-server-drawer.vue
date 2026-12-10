@@ -60,6 +60,8 @@ type FormData = AiMcpServerFormValues;
 const isUpdate = ref(false);
 const testing = ref(false);
 const probeResult = ref<AiMcpServerProbeResult>();
+/** 探针返回的工具名清单；用于渲染勾选，不勾选表示全量暴露 */
+const probeTools = ref<string[]>([]);
 const formData = ref<FormData>(createAiMcpServerFormValues());
 const formInstance = ref<FormInstance>();
 
@@ -222,6 +224,13 @@ async function handleTest() {
       buildAiMcpProbePayload(formData.value),
     );
     probeResult.value = result;
+    probeTools.value = [...(result.tools ?? [])];
+    // 探测后只保留仍存在的勾选；空勾选保持「全量暴露」语义
+    if (formData.value.enabledTools.length > 0) {
+      formData.value.enabledTools = formData.value.enabledTools.filter((name) =>
+        probeTools.value.includes(name),
+      );
+    }
   } catch (error) {
     window.message.error(
       translateAiMcpError(error, t) ||
@@ -243,6 +252,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     drawerApi.drawerLoading(true);
     formData.value = createAiMcpServerFormValues();
     probeResult.value = undefined;
+    probeTools.value = [];
     const { id } = drawerApi.getData() as { id?: ID };
     isUpdate.value = !!id;
     try {
@@ -291,6 +301,7 @@ function handleClosed() {
   formData.value = createAiMcpServerFormValues();
   formInstance.value?.resetFields();
   probeResult.value = undefined;
+  probeTools.value = [];
   resetInitialized();
 }
 </script>
@@ -560,10 +571,32 @@ function handleClosed() {
             : $t('pages.ai.mcpServer.probeFailed')
         "
         :type="probeResult.connected ? 'success' : 'error'"
-        @close="probeResult = undefined"
+        @close="
+          probeResult = undefined;
+          probeTools = [];
+        "
       >
         <template #description>{{ probeResultText }}</template>
       </Alert>
+      <FormItem
+        v-if="probeResult?.connected && probeTools.length > 0"
+        class="mt-4"
+        :label="$t('pages.ai.mcpServer.enabledTools')"
+        name="enabledTools"
+      >
+        <CheckboxGroup v-model:value="formData.enabledTools">
+          <div
+            v-for="tool in probeTools"
+            :key="tool"
+            class="flex items-center gap-2"
+          >
+            <Checkbox :value="tool" />
+            <span class="text-muted-foreground font-mono text-xs">{{
+              tool
+            }}</span>
+          </div>
+        </CheckboxGroup>
+      </FormItem>
       <div class="text-muted-foreground mt-2 text-xs leading-5">
         {{ $t('pages.ai.mcpServer.probeLimitHint') }}
       </div>

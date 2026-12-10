@@ -34,6 +34,24 @@ public sealed class AiChatContractFieldTests(ApiHostFactory factory) : IClassFix
     }
 
     [Fact]
+    public void 流式帧应可下发子智能体调用信息且缺省省略()
+    {
+        var info = new AiSubAgentCallInfo("报价助手", 1234.5, 800, 300);
+        var chunk = new AiChatStreamChunk("s-1", string.Empty, false, Phase: "tool_result",
+            PhaseText: "已调用子智能体「报价助手」（1235ms · 800/300 token）", SubAgent: info);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(chunk, JsonOptions()));
+        Assert.Equal("tool_result", json.RootElement.GetProperty("phase").GetString());
+        var subAgent = json.RootElement.GetProperty("subAgent");
+        Assert.Equal("报价助手", subAgent.GetProperty("name").GetString());
+        Assert.Equal(800, subAgent.GetProperty("inputTokens").GetInt32());
+        Assert.Equal(300, subAgent.GetProperty("outputTokens").GetInt32());
+
+        var minimal = new AiChatStreamChunk("s-1", "x", true);
+        using var minimalJson = JsonDocument.Parse(JsonSerializer.Serialize(minimal, JsonOptions()));
+        Assert.False(minimalJson.RootElement.TryGetProperty("subAgent", out _));
+    }
+
+    [Fact]
     public void 非流式回复与运行时信息应包含新字段且缺省省略()
     {
         var reply = new AiChatReply("s-1", "回答", "gpt-test", ReasoningContent: "思考",

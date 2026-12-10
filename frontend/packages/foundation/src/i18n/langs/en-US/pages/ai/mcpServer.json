@@ -95,5 +95,6 @@
   "envNameDuplicate": "Environment variable names cannot be duplicated",
   "envValueMaxLength": "The value of environment variable {name} cannot exceed 1000 characters",
   "envTooMany": "Environment variables cannot exceed {max} items",
-  "envConflict": "Clearing environment variables and entering new ones cannot be done at the same time"
+  "envConflict": "Clearing environment variables and entering new ones cannot be done at the same time",
+  "enabledTools": "Enabled Tools"
 }

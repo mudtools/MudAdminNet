@@ -251,6 +251,8 @@ export interface AiKnowledgeChunk {
   tokenCount: number;
   /** 父子分块的父块键；隐藏父行不返回，子块携带所属父块键 */
   parentKey?: null | string;
+  /** 父块正文摘要/重叠片段（子块展示用）；缺省表示非父子分块 */
+  parentContent?: null | string;
   hasVector: boolean;
   vectorTargetId?: AiChatId | null;
 }

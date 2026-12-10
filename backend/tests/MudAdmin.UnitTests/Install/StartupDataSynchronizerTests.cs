@@ -88,6 +88,8 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         services.AddSingleton(_cacheInvalidator);
         services.AddSingleton(_knowledgeStore);
         services.AddSingleton(Substitute.For<IAiAgentMcpStore>());
+        services.AddSingleton(Substitute.For<IAiAgentSubAgentStore>());
+        services.AddSingleton(Substitute.For<IAiAgentSkillStore>());
         services.AddSingleton(freeSqlOptions);
         services.AddSingleton(Options.Create(new SeedsOptions { AutoSync = false }));
         services.AddSingleton(Options.Create(new InstallOptions()));
@@ -99,6 +101,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         services.AddSingleton(idGenerator);
         services.AddSingleton(Substitute.For<ISysAiPromptRepository>());
         services.AddSingleton(Substitute.For<ISysAiAgentRepository>());
+        services.AddSingleton(Substitute.For<ISysAiProviderModelPresetRepository>());
         services.AddSingleton(Substitute.For<IAiModelCatalog>());
         services.AddSingleton(AiAssetInstallSeeds.Assets);
         services.AddSingleton(TimeProvider.System);

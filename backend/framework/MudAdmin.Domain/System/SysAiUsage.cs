@@ -30,6 +30,15 @@ public class SysAiUsage : AuditableEntity
     /// <summary>会话标识（不含用户维度；空表示未建会话即失败）</summary>
     public string? SessionId { get; set; }
 
+    /// <summary>父轮用量行标识（子智能体调用时指向父行；顶层请求为 null）</summary>
+    public long? ParentTurnId { get; set; }
+
+    /// <summary>实际发起本次调用的子智能体标识（顶层请求为 null）</summary>
+    public long? SubAgentId { get; set; }
+
+    /// <summary>引用链深度（顶层为 0，每下钻一层 +1）</summary>
+    public int Depth { get; set; }
+
     /// <summary>降级来源模型标识（未降级为 null）</summary>
     public string? DegradedFrom { get; set; }
 

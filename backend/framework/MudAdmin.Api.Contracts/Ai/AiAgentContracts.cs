@@ -56,16 +56,47 @@ public sealed record AiAgentKnowledgeConfig(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RerankModelKey = null);
 
 /// <summary>
-/// 工具与 MCP 服务标识。McpServerIds 只用于草稿入参与运行时回填，不写入持久化配置 JSON。
+/// 工具、技能包与 MCP 服务标识。
+/// <para>
+/// <paramref name="McpServerIds"/> 与 <paramref name="SkillPackageIds"/> 只用于草稿入参与发布体检回填，
+/// <b>不写入持久化配置 JSON</b>；引用唯一真相是 <c>ai_agent_skill_ref</c> / MCP 关系表
+/// （与知识库引用同口径）。
+/// </para>
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentSkillsConfig(
     IReadOnlyList<string>? ToolNames = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? McpServerIds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? McpServerIds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? SkillPackageIds = null);
 
-/// <summary>编排预算。</summary>
+/// <summary>智能体编排模式：<paramref name="Single"/> 单智能体；<paramref name="Hierarchical"/> 父调用子（子智能体即工具）。</summary>
+public static class AiAgentModes
+{
+    public const string Single = "single";
+    public const string Hierarchical = "hierarchical";
+
+    /// <summary>是否合法取值</summary>
+    public static bool IsValid(string? value)
+        => string.Equals(value, Single, StringComparison.Ordinal)
+           || string.Equals(value, Hierarchical, StringComparison.Ordinal);
+
+    /// <summary>归一化为小写；未知值返回 null（由调用方报错）。</summary>
+    public static string? Normalize(string? value)
+        => value?.Trim().ToLowerInvariant() is { } mode && IsValid(mode) ? mode : null;
+}
+
+/// <summary>
+/// 编排预算与多智能体引用。
+/// <paramref name="SubAgentIds"/> 只用于草稿入参与发布体检，<b>不写入持久化配置 JSON</b>；
+/// 运行时引用唯一真相是 <c>ai_agent_sub_agent_ref</c> 关系表（与知识库/MCP 引用同口径）。
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record AiAgentOrchestrationConfig(int MaxMessages = 20, int MaxContextChars = 24_000);
+public sealed record AiAgentOrchestrationConfig(
+    int MaxMessages = 20,
+    int MaxContextChars = 24_000,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? SubAgentIds = null,
+    /// <summary>子智能体引用最大深度（1–8，缺省 8；纯内部调优不落配置）</summary>
+    int? MaxReferenceDepth = null);
 
 /// <summary>基础交互配置。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -81,6 +112,22 @@ public sealed record AiAgentMemoryConfig(bool Enabled = true);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentGovernanceConfig(bool AllowModelOverride = true);
 
+/// <summary>会话工作模式：<paramref name="Default"/> 常规；<paramref name="Plan"/> 先规划后执行；<paramref name="Ask"/> 只答疑不发起写操作。</summary>
+public static class AiChatModes
+{
+    public const string Default = "default";
+    public const string Plan = "plan";
+    public const string Ask = "ask";
+
+    /// <summary>是否合法取值</summary>
+    public static bool IsValid(string? value)
+        => value is Default or Plan or Ask;
+
+    /// <summary>归一化；缺失/未知按 <see cref="Default"/> 处理。</summary>
+    public static string Normalize(string? value)
+        => value?.Trim().ToLowerInvariant() is { } mode && IsValid(mode) ? mode : Default;
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentBasicConfig(
     string? OpenScript = null,
@@ -88,7 +135,9 @@ public sealed record AiAgentBasicConfig(
     IReadOnlyList<string>? Commands = null,
     AiAgentQuestionRecommend? QuestionRecommend = null,
     string? BackgroundImg = null,
-    AiAgentMemoryConfig? Memory = null);
+    AiAgentMemoryConfig? Memory = null,
+    /// <summary>会话工作模式（default/plan/ask，缺省 default）；映射到平台槽位协议段</summary>
+    string? ChatMode = null);
 
 /// 最小智能体草稿配置。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -131,6 +180,10 @@ public sealed record AiPublishedAgent(
     AiAgentSnapshot Config,
     IReadOnlyList<long> KnowledgeIds,
     IReadOnlyList<string>? McpServerIds = null,
+    /// <summary>子智能体引用（来自归一关系表，按发布版本冻结）；快照 JSON 不保存 ID</summary>
+    IReadOnlyList<long>? SubAgentIds = null,
+    /// <summary>技能包引用（来自 <c>ai_agent_skill_ref</c>，含发布时冻结的技能版本）；快照 JSON 不保存 ID</summary>
+    IReadOnlyList<long>? SkillPackageIds = null,
     IReadOnlySet<string>? VisibleDomains = null,
     string? Icon = null)
 {
@@ -140,7 +193,8 @@ public sealed record AiPublishedAgent(
     /// </summary>
     public AiAgentSkillsConfig RuntimeSkills => (Config.Skills ?? new AiAgentSkillsConfig()) with
     {
-        McpServerIds = McpServerIds is { Count: > 0 } ? McpServerIds : null
+        McpServerIds = McpServerIds is { Count: > 0 } ? McpServerIds : null,
+        SkillPackageIds = SkillPackageIds is { Count: > 0 } ? SkillPackageIds : null
     };
 
     /// <summary>
@@ -185,6 +239,13 @@ public interface IAiAgentRuntimeReader
     Task<IReadOnlyList<AiPublishedAgent>> ListPublishedAsync(string? domain, CancellationToken ct = default);
 
     /// <summary>
+    /// 按 ID 批量读取已发布智能体（子智能体工具装配用）；
+    /// <paramref name="domain"/> 非空时按适用端过滤，未发布/不可见的 ID 直接缺席。
+    /// </summary>
+    Task<IReadOnlyList<AiPublishedAgent>> ListPublishedByIdsAsync(IReadOnlyCollection<long> agentIds,
+        string? domain, CancellationToken ct = default);
+
+    /// <summary>
     /// 存在"与已发布快照语义不一致草稿"的智能体 ID 集合。
     /// 仅供管理端展示"有未发布改动"提示，对话与检索链路不得使用。
     /// </summary>
@@ -223,10 +284,27 @@ public sealed record AiAgentSeed(long Id, string AgentKey, string Name, string? 
 public sealed record AiAgentVersionSeed(long Id, long AgentId, int VersionNo, AiAgentSnapshot Config);
 
 /// <summary>
+/// 模型模板预设安装种子（<c>sys_ai_provider_model_preset</c>）：与前端 provider-presets 对齐的后端真源，
+/// 只补缺、不覆盖运营改动；ID 固定以便重建后仍指向同一行。
+/// </summary>
+public sealed record AiProviderModelPresetSeed(
+    long Id,
+    string Provider,
+    string ModelType,
+    string ModelName,
+    int? Dimension,
+    bool SupportsTools,
+    string? BaseUrl,
+    string? DocsUrl,
+    int Sort);
+
+/// <summary>
 /// 内置资产种子包：<see cref="Prompts"/> 是集合（核心助手提示词 + 平台槽位提示词），
-/// <see cref="Agent"/>/<see cref="Version"/> 仍是一套内置智能体（槽位提示词不被任何智能体引用）。
+/// <see cref="Agent"/>/<see cref="Version"/> 仍是一套内置智能体（槽位提示词不被任何智能体引用），
+/// <see cref="ProviderModelPresets"/> 是模型模板预设目录（只补缺）。
 /// </summary>
 public sealed record AiAssetSeedBundle(
     IReadOnlyList<AiPromptSeed> Prompts,
     AiAgentSeed Agent,
-    AiAgentVersionSeed Version);
+    AiAgentVersionSeed Version,
+    IReadOnlyList<AiProviderModelPresetSeed>? ProviderModelPresets = null);

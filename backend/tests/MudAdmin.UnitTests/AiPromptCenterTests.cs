@@ -66,10 +66,19 @@ public sealed class PromptTemplateTests
     }
 
     [Fact]
-    public void 槽位内置正文应覆盖四个消费点且与常量一致()
+    public void 槽位内置正文应覆盖全部消费点且与常量一致()
     {
-        Assert.Equal(4, AiPromptSlots.All.Count);
+        // 4 个既有槽位 + PRD-23 新增：chat.work.plan / chat.work.ask / chat.memory.recall
+        Assert.Equal(7, AiPromptSlots.All.Count);
         Assert.All(AiPromptSlots.All, slot => Assert.False(string.IsNullOrWhiteSpace(slot.BuiltInContent)));
+        Assert.Contains(AiPromptSlots.All, slot => slot.Key == AiPromptSlots.WorkPlan);
+        Assert.Contains(AiPromptSlots.All, slot => slot.Key == AiPromptSlots.WorkAsk);
+        Assert.Contains(AiPromptSlots.All, slot => slot.Key == AiPromptSlots.MemoryRecall);
+        // 模式协议与记忆召回包装不接受变量：防止注入占位符绕过白名单
+        Assert.All(
+            AiPromptSlots.All.Where(slot => slot.Key is AiPromptSlots.WorkPlan or AiPromptSlots.WorkAsk
+                or AiPromptSlots.MemoryRecall),
+            slot => Assert.Empty(slot.Variables));
         // 摘要模板暴露建议字数变量，渲染后必须与改造前的固定文案逐字等价
         Assert.Equal(
             "你是对话摘要器。把用户提供的较早对话压缩为不超过 600 字的中文要点：保留用户的目标、已给出的结论与关键数据，"

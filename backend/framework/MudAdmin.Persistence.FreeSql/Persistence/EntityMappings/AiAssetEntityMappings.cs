@@ -103,6 +103,8 @@ public sealed partial class AiAssetEntityMappings : FreeSqlEntityMappingsContrib
             a.Property(p => p.Importance).Name("importance").IsNullable(false).Position(7);
             a.Property(p => p.Embedding).Name("embedding").IsNullable(true).StringLength(-1).Position(8);
             a.Property(p => p.ExpireTime).Name("expire_time").IsNullable(true).Position(9);
+            a.Property(p => p.HitCount).Name("hit_count").IsNullable(false).Position(18);
+            a.Property(p => p.LastHitTime).Name("last_hit_time").IsNullable(true).Position(19);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(10);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);

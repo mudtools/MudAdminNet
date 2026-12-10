@@ -33,6 +33,15 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
     public const int MaxEnvironmentJsonLength = 8000;
     public const int MaxEncryptedEnvironmentJsonLength = 16_000;
 
+    /// <summary>启用的工具名上限（超过说明服务端工具已严重膨胀）</summary>
+    public const int MaxEnabledToolCount = 200;
+
+    /// <summary>单个工具名长度上限</summary>
+    public const int MaxEnabledToolNameLength = 200;
+
+    /// <summary>启用工具 JSON 长度上限</summary>
+    public const int MaxEnabledToolsJsonLength = 8000;
+
     private static readonly Regex HeaderNamePattern = new(
         "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -63,6 +72,9 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
     [EncryptField(Algorithm = EncryptAlgorithm.Aes)]
     public string? HeadersJson { get; set; }
 
+    /// <summary>启用的工具名清单（JSON 字符串数组；空 = 全量工具）。</summary>
+    public string? EnabledToolsJson { get; set; }
+
     public string? Description { get; set; }
 
     public string Status { get; set; } = SystemConstants.Normal;
@@ -70,7 +82,8 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
     public static SysAiMcpServer Create(string? name, string? endpoint,
         IReadOnlyDictionary<string, string>? headers, string? description, string? status,
         string? transportType = null, string? command = null, IReadOnlyList<string>? arguments = null,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        IReadOnlyList<string>? enabledTools = null)
     {
         var transport = NormalizeTransport(transportType);
         var normalizedCommand = NormalizeCommand(transport, command);
@@ -84,6 +97,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
             ArgumentsJson = SerializeArguments(arguments),
             EnvironmentJson = NormalizeEnvironment(environment),
             HeadersJson = NormalizeHeaders(headers),
+            EnabledToolsJson = SerializeEnabledTools(enabledTools),
             Description = NormalizeDescription(description),
             Status = NormalizeStatus(status)
         };
@@ -93,7 +107,8 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
     public void UpdateDetails(string? name, string? endpoint, IReadOnlyDictionary<string, string>? headers,
         bool clearHeaders, string? description, string? status, string? transportType = null,
         string? command = null, IReadOnlyList<string>? arguments = null,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        IReadOnlyList<string>? enabledTools = null)
     {
         var nextTransport = transportType is null ? TransportType : NormalizeTransport(transportType);
         // 非 stdio 传输不保留命令（切回 HTTP 时清理历史 stdio 配置）
@@ -132,6 +147,10 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
         if (environment is not null)
         {
             EnvironmentJson = NormalizeEnvironment(environment);
+        }
+        if (enabledTools is not null)
+        {
+            EnabledToolsJson = SerializeEnabledTools(enabledTools);
         }
         if (name is not null)
         {
@@ -228,6 +247,61 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
         catch (JsonException)
         {
             throw new DomainException("MCP 启动参数 JSON 格式不合法");
+        }
+    }
+
+    /// <summary>
+    /// 启用工具归一：null/空集合落为 null（语义为“全量”）；非空按去重、排序后的确定性 JSON 持久化。
+    /// </summary>
+    public static string? SerializeEnabledTools(IReadOnlyList<string>? enabledTools)
+    {
+        if (enabledTools is null || enabledTools.Count == 0)
+        {
+            return null;
+        }
+        if (enabledTools.Count > MaxEnabledToolCount)
+        {
+            throw new DomainException($"MCP 启用工具不能超过 {MaxEnabledToolCount} 项");
+        }
+
+        var normalized = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var tool in enabledTools)
+        {
+            if (string.IsNullOrWhiteSpace(tool))
+            {
+                throw new DomainException("MCP 启用工具名不能为空");
+            }
+            var value = tool.Trim();
+            if (value.Length > MaxEnabledToolNameLength)
+            {
+                throw new DomainException($"MCP 启用工具名不能超过 {MaxEnabledToolNameLength} 个字符");
+            }
+            normalized.Add(value);
+        }
+
+        var json = JsonSerializer.Serialize(normalized, JsonOptions);
+        if (json.Length > MaxEnabledToolsJsonLength)
+        {
+            throw new DomainException($"MCP 启用工具序列化正文不能超过 {MaxEnabledToolsJsonLength} 个字符");
+        }
+        return json;
+    }
+
+    /// <summary>解析启用工具；空/非法 JSON 分别回落“全量”与显式报错。</summary>
+    public static IReadOnlyList<string> ParseEnabledTools(string? enabledToolsJson)
+    {
+        if (string.IsNullOrWhiteSpace(enabledToolsJson))
+        {
+            return [];
+        }
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<string[]>(enabledToolsJson, JsonOptions);
+            return parsed ?? [];
+        }
+        catch (JsonException)
+        {
+            throw new DomainException("MCP 启用工具 JSON 格式不合法");
         }
     }
 

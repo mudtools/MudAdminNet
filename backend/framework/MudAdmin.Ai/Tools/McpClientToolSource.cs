@@ -58,13 +58,13 @@ public sealed partial class McpClientToolSource(
                 servers = (await directory.ListEnabledAsync(ct)).ToList();
             }
 
-            var activeKeys = servers.Select(server => CacheKey(server.Id, server.Version)).ToHashSet(StringComparer.Ordinal);
+            var activeKeys = servers.Select(CacheKey).ToHashSet(StringComparer.Ordinal);
             await RemoveStaleClientsAsync(activeKeys);
 
             var groups = new List<AiMcpServerTools>(servers.Count);
             foreach (var server in servers)
             {
-                var key = CacheKey(server.Id, server.Version);
+                var key = CacheKey(server);
                 if (_cache.TryGetValue(key, out var cached)
                     && DateTimeOffset.UtcNow < cached.ExpiresAt)
                 {
@@ -79,10 +79,10 @@ public sealed partial class McpClientToolSource(
                     var token = timeout?.Token ?? ct;
                     var client = await GetOrConnectAsync(server, key, token);
                     var discovered = await client.ListToolsAsync(cancellationToken: token);
-                    var tools = discovered.Cast<AIFunction>().ToArray();
+                    var tools = FilterEnabled(server, discovered.Cast<AIFunction>().ToArray());
                     _cache[key] = new McpServerCacheEntry(server.Version, tools, DateTimeOffset.UtcNow.Add(CacheTtl));
                     groups.Add(new AiMcpServerTools(server.Id.ToString(CultureInfo.InvariantCulture), server.Name, tools));
-                    Log.LogInformation1(_logger, server.Id, server.Name, tools.Length);
+                    Log.LogInformation1(_logger, server.Id, server.Name, tools.Count);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
@@ -101,6 +101,18 @@ public sealed partial class McpClientToolSource(
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>按勾选清单过滤 MCP 工具（空/ null = 全量暴露）；未勾选的工具不进入目录与调用面。</summary>
+    private static IReadOnlyList<AIFunction> FilterEnabled(AiMcpServerConnection server, IReadOnlyList<AIFunction> tools)
+    {
+        var enabled = server.EnabledTools;
+        if (enabled is not { Count: > 0 })
+        {
+            return tools;
+        }
+        var selected = enabled.ToHashSet(StringComparer.Ordinal);
+        return tools.Where(tool => selected.Contains(tool.Name)).ToArray();
     }
 
     private async Task RemoveStaleClientsAsync(HashSet<string> activeKeys)
@@ -236,7 +248,9 @@ public sealed partial class McpClientToolSource(
         }, loggerFactory);
     }
 
-    private static string CacheKey(long serverId, int configVersion) => $"{serverId}:{configVersion}";
+    /// <summary>缓存键含勾选工具清单：改动勾选后无需等版本号即可生效。</summary>
+    private static string CacheKey(AiMcpServerConnection server)
+        => $"{server.Id}:{server.Version}:{(server.EnabledTools is { Count: > 0 } list ? string.Join(',', list) : "*")}";
 
     public async ValueTask DisposeAsync()
     {

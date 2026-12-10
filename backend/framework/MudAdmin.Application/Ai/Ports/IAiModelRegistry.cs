@@ -41,7 +41,7 @@ public sealed record AiModelDescriptor(
     string? SystemPrompt,
     bool SupportsTools,
     bool IsDefault,
-    string? FallbackModelKey = null,
+    IReadOnlyList<string>? FallbackChain = null,
     int DailyQuota = 0,
     bool SupportsVision = false,
     string ModelType = AiModelTypes.Chat,

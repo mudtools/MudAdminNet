@@ -31,6 +31,7 @@ public static class ApplicationExtensions
         // 也需要能解析引用这些端口的 Handler；真实实现由 AddMudAdminAi 覆盖。
         services.TryAddScoped<IAiMemoryEmbeddingProvider, NullAiMemoryEmbeddingProvider>();
         services.TryAddScoped<IAiContextUsageProvider, NullAiContextUsageProvider>();
+        services.TryAddScoped<IAiMemoryVectorSync, NullAiMemoryVectorSync>();
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));

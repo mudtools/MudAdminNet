@@ -19,7 +19,7 @@ describe('createAiModelFormValues', () => {
     expect(values.maxOutputTokens).toBeNull();
     expect(values.reasoningEffort).toBeNull();
     expect(values.reasoningOutput).toBeNull();
-    expect(values.fallbackModelKey).toBeNull();
+    expect(values.fallbackChain).toEqual([]);
   });
 });
 
@@ -29,7 +29,7 @@ describe('normalizeAiModelFormValues', () => {
       {
         ...createAiModelFormValues(),
         dimension: 1024,
-        fallbackModelKey: 'backup',
+        fallbackChain: ['backup'],
         maxOutputTokens: 512,
         reasoningEffort: 'high',
         reasoningOutput: 'summary',
@@ -47,7 +47,7 @@ describe('normalizeAiModelFormValues', () => {
     expect(values.maxOutputTokens).toBeNull();
     expect(values.reasoningEffort).toBeNull();
     expect(values.reasoningOutput).toBeNull();
-    expect(values.fallbackModelKey).toBeNull();
+    expect(values.fallbackChain).toEqual([]);
     expect(values.supportsTools).toBe('N');
     expect(values.supportsVision).toBe('N');
   });
@@ -61,19 +61,19 @@ describe('normalizeAiModelFormValues', () => {
     expect(values.dimension).toBeNull();
   });
 
-  it('切换回 Chat 应清空维度但保留降级模型', () => {
+  it('切换回 Chat 应清空维度但保留降级链', () => {
     const values = normalizeAiModelFormValues(
       {
         ...createAiModelFormValues(),
         dimension: 1024,
-        fallbackModelKey: 'backup',
+        fallbackChain: ['backup-a', 'backup-b'],
         modelType: 'Embedding',
       },
       'Chat',
     );
 
     expect(values.dimension).toBeNull();
-    expect(values.fallbackModelKey).toBe('backup');
+    expect(values.fallbackChain).toEqual(['backup-a', 'backup-b']);
   });
 });
 

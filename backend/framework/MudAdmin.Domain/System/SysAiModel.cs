@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using MudAdmin.SharedKernel.Attributes;
+using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Domain.System;
@@ -63,6 +65,14 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>模型类型最大长度</summary>
     public const int MaxModelTypeLength = 20;
+
+    /// <summary>降级链最大层数（有序重试，超过视为配置误填）</summary>
+    public const int MaxFallbackChainLength = 3;
+
+    /// <summary>降级链 JSON 长度上限（层数 × 标识长度 + 分隔符）</summary>
+    public const int MaxFallbackChainJsonLength = 300;
+
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
@@ -132,10 +142,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     public string IsDefault { get; set; } = SystemConstants.No;
 
     /// <summary>
-    /// 降级模型标识（可空；主模型在"首字节前"失败时单层降级到该模型）。
-    /// 跨模型存在性与启用状态由用例校验（这里是纯配置值，不做导航）。
+    /// 有序降级链（JSON 字符串数组；空/ null = 未配置）。主模型在“首字节前”失败时按顺序重试。
+    /// 每层的存在性/启用状态/类型一致性由用例层校验（这里是纯配置值，不做导航）。
     /// </summary>
-    public string? FallbackModelKey { get; set; }
+    public string? FallbackChainJson { get; set; }
 
     /// <summary>每用户每日调用上限（0 = 不限；计数来自 sys_ai_usage 当日行数）</summary>
     public int DailyQuota { get; set; }
@@ -155,14 +165,17 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否支持图片输入（视觉能力位，仅 Chat 模型生效）</summary>
     public bool SupportsImageInput => ModelType == ChatModelType && SupportsVision == SystemConstants.Yes;
 
-    /// <summary>是否配置了降级模型</summary>
-    public bool HasFallback => !string.IsNullOrWhiteSpace(FallbackModelKey);
+    /// <summary>是否配置了降级链</summary>
+    public bool HasFallback => GetFallbackChain().Count > 0;
+
+    /// <summary>解析降级链（持久化 JSON → 有序去重列表）</summary>
+    public IReadOnlyList<string> GetFallbackChain() => ParseFallbackChain(FallbackChainJson);
 
     /// <summary>新增模型（对应源端 insertBo；唯一性与"同类型默认项互斥"由用例在事务内保证）</summary>
     public static SysAiModel Create(string? modelKey, string? modelType, string? displayName, string? provider,
         string? baseUrl, string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages,
         string? systemPrompt, string? supportsTools, string? status, string? isDefault, string? remark,
-        string? fallbackModelKey = null, int? dailyQuota = null, string? supportsVision = null,
+        IReadOnlyList<string>? fallbackChain = null, int? dailyQuota = null, string? supportsVision = null,
         double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null,
         string? reasoningEffort = null, string? reasoningOutput = null)
     {
@@ -172,9 +185,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
         var key = modelKey!.Trim();
         var type = NormalizeModelType(modelType);
-        if (type != ChatModelType && !string.IsNullOrWhiteSpace(fallbackModelKey))
+        if (type != ChatModelType && fallbackChain is { Count: > 0 })
         {
-            throw new DomainException("仅 Chat 模型可配置降级模型");
+            throw new DomainException("仅 Chat 模型可配置降级链");
         }
         var tools = NormalizeCapabilityFlag(supportsTools, type == ChatModelType ? SystemConstants.Yes : SystemConstants.No);
         var vision = NormalizeCapabilityFlag(supportsVision, SystemConstants.No);
@@ -205,7 +218,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             ReasoningOutput = output,
             Status = NormalizeStatus(status),
             IsDefault = NormalizeFlag(isDefault, SystemConstants.No),
-            FallbackModelKey = NormalizeFallback(key, fallbackModelKey),
+            FallbackChainJson = SerializeFallbackChain(fallbackChain, key),
             DailyQuota = ClampQuota(dailyQuota),
             Remark = TrimToNull(remark)
         };
@@ -220,7 +233,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
-        string? supportsTools, string? remark, string? fallbackModelKey = null, int? dailyQuota = null,
+        string? supportsTools, string? remark, IReadOnlyList<string>? fallbackChain = null, int? dailyQuota = null,
         string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
         int? maxOutputTokens = null, int? dimension = null, string? reasoningEffort = null,
         string? reasoningOutput = null)
@@ -231,11 +244,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         ValidateTextLengths(provider, systemPrompt, remark);
 
         var nextType = modelType is null ? ModelType : NormalizeModelType(modelType);
-        if (nextType != ChatModelType && !string.IsNullOrWhiteSpace(fallbackModelKey))
+        if (nextType != ChatModelType && fallbackChain is { Count: > 0 })
         {
-            throw new DomainException("仅 Chat 模型可配置降级模型");
+            throw new DomainException("仅 Chat 模型可配置降级链");
         }
-        var nextFallback = fallbackModelKey is null ? null : NormalizeFallback(ModelKey, fallbackModelKey);
+        // PUT 全量语义：null = 清空降级链
+        var nextFallback = SerializeFallbackChain(fallbackChain, ModelKey);
         var nextTools = supportsTools is not null
             ? NormalizeCapabilityFlag(supportsTools)
             : (nextType == ChatModelType ? SupportsTools : SystemConstants.No);
@@ -263,7 +277,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         Dimension = nextDimension;
         ReasoningEffort = nextEffort;
         ReasoningOutput = nextOutput;
-        FallbackModelKey = nextFallback;
+        FallbackChainJson = nextFallback;
 
         if (displayName is not null)
         {
@@ -301,15 +315,18 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>
     /// 变更模型标识（仍走同一套格式校验；唯一性由用例在事务内保证）。
-    /// 降级模型指向旧标识时不清除（最终仍解析到同一模型），指向新标识则清除（自环无意义）。
+    /// 降级链指向旧标识的条目直接剔除（避免改名后悬空），剔除后为空则整链清空。
     /// </summary>
     public void ChangeModelKey(string? modelKey)
     {
         ValidateModelKey(modelKey);
         var next = modelKey!.Trim();
-        if (string.Equals(FallbackModelKey, next, StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(FallbackChainJson))
         {
-            FallbackModelKey = null;
+            var remaining = GetFallbackChain()
+                .Where(item => !string.Equals(item, next, StringComparison.Ordinal))
+                .ToArray();
+            FallbackChainJson = SerializeFallbackChain(remaining, next);
         }
         ModelKey = next;
     }
@@ -550,25 +567,72 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         => Math.Clamp(dailyQuota ?? 0, 0, MaxDailyQuota);
 
     /// <summary>
-    /// 降级模型归一：空/空白 → 清除；等于自身 → 拒绝（自环无意义且会掩盖配置错误）。
-    /// 目标模型是否存在/启用由用例校验（跨聚合不变量）。
+    /// 降级链序列化：去空白项、去重（保留首次出现顺序）、限制层数，并拒绝自环。
+    /// 空集合 / null → null（表示未配置降级链）。目标存在性、启用状态与环由用例层校验。
     /// </summary>
-    private static string? NormalizeFallback(string selfKey, string? fallbackModelKey)
+    public static string? SerializeFallbackChain(IReadOnlyList<string>? fallbackChain, string selfKey)
     {
-        var trimmed = TrimToNull(fallbackModelKey);
-        if (trimmed is null)
+        if (fallbackChain is null || fallbackChain.Count == 0)
         {
             return null;
         }
-        if (!IsValidModelKey(trimmed))
+
+        var normalized = new List<string>(Math.Min(fallbackChain.Count, MaxFallbackChainLength));
+        foreach (var item in fallbackChain)
         {
-            throw new DomainException("降级模型标识格式不合法（不能包含空格、控制字符或中文）");
+            var trimmed = TrimToNull(item);
+            if (trimmed is null)
+            {
+                continue;
+            }
+            if (!IsValidModelKey(trimmed))
+            {
+                throw new DomainException("降级链模型标识格式不合法（不能包含空格、控制字符或中文）");
+            }
+            if (string.Equals(trimmed, selfKey, StringComparison.Ordinal))
+            {
+                throw new DomainException("降级链不能包含自身");
+            }
+            if (normalized.Contains(trimmed))
+            {
+                continue;
+            }
+            normalized.Add(trimmed);
         }
-        if (string.Equals(trimmed, selfKey, StringComparison.Ordinal))
+
+        if (normalized.Count == 0)
         {
-            throw new DomainException("降级模型不能是自身");
+            return null;
         }
-        return trimmed;
+        if (normalized.Count > MaxFallbackChainLength)
+        {
+            throw new DomainException($"降级链最多 {MaxFallbackChainLength} 层");
+        }
+
+        var json = JsonSerializer.Serialize(normalized, JsonOptions);
+        if (json.Length > MaxFallbackChainJsonLength)
+        {
+            throw new DomainException($"降级链序列化正文不能超过 {MaxFallbackChainJsonLength} 个字符");
+        }
+        return json;
+    }
+
+    /// <summary>解析降级链 JSON；空回落空集合，非法 JSON 直接拒绝。</summary>
+    public static IReadOnlyList<string> ParseFallbackChain(string? fallbackChainJson)
+    {
+        if (string.IsNullOrWhiteSpace(fallbackChainJson))
+        {
+            return [];
+        }
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<string[]>(fallbackChainJson, JsonOptions);
+            return parsed ?? [];
+        }
+        catch (JsonException)
+        {
+            throw new DomainException("降级链 JSON 格式不合法");
+        }
     }
 
     private static string NormalizeFlag(string? value, string fallback)

@@ -55,10 +55,15 @@ vi.mock('@/api/ai/mcp-server', () => ({
 vi.mock('@/api/ai/model', () => ({ aiModelList: api.aiModelList }));
 vi.mock('@/api/ai/prompt', () => ({ aiPromptList: api.aiPromptList }));
 vi.mock('@/api/ai/tool', () => ({ getAiToolList: api.getAiToolList }));
-vi.mock('@mud/foundation', () => ({
-  FORM_LABEL_COL: {},
-  formLabelCol: (width = 100) => ({ style: { width: `${width}px` } }),
-}));
+vi.mock('@mud/foundation', async (importOriginal) => {
+  // 只补表单栅格：CLIENT_IDS（clientId 来源）等导出必须保留真实实现
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    FORM_LABEL_COL: {},
+    formLabelCol: (width = 100) => ({ style: { width: `${width}px` } }),
+  };
+});
 vi.mock('@/components', () => ({
   useVbenModal: (options: any) => {
     // 组件内有两次调用：智能体弹窗本体 + 内联提示词弹窗，按调用顺序区分

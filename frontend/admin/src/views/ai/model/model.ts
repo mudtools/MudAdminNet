@@ -19,7 +19,7 @@ export function createAiModelFormValues(): AiModelFormValues {
     dailyQuota: 0,
     dimension: null,
     displayName: '',
-    fallbackModelKey: null,
+    fallbackChain: [],
     id: undefined,
     isDefault: 'N',
     maxContextMessages: 0,
@@ -51,7 +51,7 @@ export function normalizeAiModelFormValues(
       ...values,
       modelType,
       dimension: null,
-      fallbackModelKey: values.fallbackModelKey ?? null,
+      fallbackChain: normalizeFallbackChain(values.fallbackChain),
       reasoningEffort: values.reasoningEffort ?? null,
       reasoningOutput: values.reasoningOutput ?? null,
     };
@@ -59,7 +59,7 @@ export function normalizeAiModelFormValues(
   return {
     ...values,
     modelType,
-    fallbackModelKey: null,
+    fallbackChain: [],
     maxOutputTokens: null,
     reasoningEffort: null,
     reasoningOutput: null,
@@ -70,6 +70,33 @@ export function normalizeAiModelFormValues(
     topP: null,
     ...(modelType === 'Rerank' ? { dimension: null } : {}),
   };
+}
+
+/** 降级链上限：与后端 SysAiModelFallback 同口径（≤3 层）。 */
+export const MAX_FALLBACK_CHAIN = 3;
+
+/**
+ * 归一化降级链：去空白、去重、保序、截到 3 层。
+ * 非 Chat 用途一律清空（后端也不接受非 Chat 的降级配置）。
+ */
+export function normalizeFallbackChain(value?: null | string[]): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const key = String(item ?? '').trim();
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(key);
+    if (result.length >= MAX_FALLBACK_CHAIN) {
+      break;
+    }
+  }
+  return result;
 }
 
 function isPositiveInteger(value: null | number | undefined) {

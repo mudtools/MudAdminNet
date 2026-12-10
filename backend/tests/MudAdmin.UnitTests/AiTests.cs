@@ -73,9 +73,13 @@ public class AiTests
         /// <summary>每次调用挂载的工具数量（快照工具白名单断言用）</summary>
         public List<int> ToolCounts { get; } = [];
 
+        /// <summary>尝试次数（含失败；用于多跳降级断言）</summary>
+        public int Attempts { get; private set; }
+
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
+            Attempts++;
             MaybeFail();
             var list = messages.ToList();
             Calls.Add(list);
@@ -90,6 +94,7 @@ public class AiTests
             IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            Attempts++;
             MaybeFail();
             Instructions.Add(options?.Instructions);
             Options.Add(options);
@@ -161,8 +166,11 @@ public class AiTests
             throw new HttpRequestException("上游 503 Service Unavailable");
         }
 
-        private static string Reply(IReadOnlyList<ChatMessage> messages)
-            => "回复：" + messages[^1].Text;
+        private string Reply(IReadOnlyList<ChatMessage> messages)
+            => FixedReply ?? ("回复：" + messages[^1].Text);
+
+        /// <summary>固定回复文本（截断/摘要场景覆盖默认回复）</summary>
+        public string? FixedReply { get; set; }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
@@ -364,11 +372,22 @@ public class AiTests
 
         public string? CachedSummary { get; set; }
 
+        /// <summary>注入的压缩来源（trigger/passive/null）；用于验证审计分支</summary>
+        public string? CompactionSource { get; set; }
+
+        /// <summary>记录每次上下文读取收到的 token 预算与压缩策略</summary>
+        public List<(int MaxTokens, int MinKeptTurns, double TriggerRatio)> ContextBudgets { get; } = [];
+
+        /// <summary>已写入的压缩审计</summary>
+        public List<AiChatCompactionWrite> Compactions { get; } = [];
+
         public Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
             long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-            string scopeKind, long scopeId, CancellationToken ct = default)
+            string scopeKind, long scopeId, int maxTokens = 0, AiCompactionPolicy? compaction = null,
+            CancellationToken ct = default)
         {
             CharacterBudgets.Add(maxChars);
+            ContextBudgets.Add((maxTokens, compaction?.MinKeptTurns ?? 0, compaction?.TriggerRatio ?? 0));
             if (!Sessions.TryGetValue((userId, sessionId), out var session))
             {
                 return Task.FromResult<AiChatSessionContext?>(null);
@@ -392,7 +411,8 @@ public class AiTests
                 : session.Messages.Skip(session.Messages.Count - take).ToList();
             return Task.FromResult<AiChatSessionContext?>(
                 new AiChatSessionContext(sessionId, session.ModelKey, false, messages,
-                    Dropped: Dropped, DroppedThroughSeq: DroppedThroughSeq, CachedSummary: CachedSummary));
+                    Dropped: Dropped, DroppedThroughSeq: DroppedThroughSeq, CachedSummary: CachedSummary,
+                    CompactionSource: CompactionSource));
         }
 
         public Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
@@ -422,6 +442,26 @@ public class AiTests
         {
             SavedSummaries.Add((summary, throughSeq));
             return Task.CompletedTask;
+        }
+
+        public Task AddCompactionAsync(AiChatCompactionWrite write, CancellationToken ct = default)
+        {
+            Compactions.Add(write);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<AiChatCompactionItem>> ListCompactionsAsync(long userId, string sessionId,
+            int limit, CancellationToken ct = default)
+        {
+            var items = Compactions
+                .Where(item => item.UserId == userId && item.SessionId == sessionId)
+                .OrderBy(item => item.ThroughSeq)
+                .Take(Math.Clamp(limit, 1, 200))
+                .Select(item => new AiChatCompactionItem(0, item.SessionId, item.ModelKey, item.AgentId,
+                    item.AgentVersionId, item.ThroughSeq, item.Summary, item.DroppedTurns, item.Source,
+                    DateTime.UtcNow))
+                .ToArray();
+            return Task.FromResult<IReadOnlyList<AiChatCompactionItem>>(items);
         }
 
         public Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
@@ -614,20 +654,20 @@ public class AiTests
     /// <summary>测试用模型描述（默认支持工具、无模型级指令、超时 60 秒、不限配额、无降级链、无视觉）</summary>
     private static AiModelDescriptor Model(string? systemPrompt = null, bool supportsTools = true,
         int maxContextMessages = 0, string modelKey = "test-model", int dailyQuota = 0,
-        string? fallbackModelKey = null, bool supportsVision = false)
+        IReadOnlyList<string>? fallbackChain = null, bool supportsVision = false)
         => new(1, modelKey, modelKey + "（测试）", "openai", "https://api.example.com/v1", modelKey, "sk-test",
-            60, maxContextMessages, systemPrompt, supportsTools, true, fallbackModelKey, dailyQuota, supportsVision);
+            60, maxContextMessages, systemPrompt, supportsTools, true, fallbackChain, dailyQuota, supportsVision);
 
     private static AiPublishedAgent Agent(string modelKey = "test-model", string prompt = "你是MudAdmin 助手",
         AiAgentKnowledgeConfig? knowledge = null, IReadOnlyList<long>? knowledgeIds = null,
         AiAgentOrchestrationConfig? orchestration = null, AiAgentSkillsConfig? skills = null,
         AiAgentModelParameters? parameters = null, IReadOnlyList<string>? mcpServerIds = null,
-        AiAgentGovernanceConfig? governance = null)
+        AiAgentGovernanceConfig? governance = null, AiAgentBasicConfig? basic = null)
         => new(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1, "test-hash",
             new AiAgentSnapshot("single", modelKey, new AiAgentPromptSnapshot("test.prompt", 1, prompt),
                 parameters ?? new AiAgentModelParameters(), knowledge ?? new AiAgentKnowledgeConfig(),
                 skills ?? new AiAgentSkillsConfig(), orchestration ?? new AiAgentOrchestrationConfig(),
-                new AiAgentBasicConfig(), governance), knowledgeIds ?? [], mcpServerIds);
+                basic ?? new AiAgentBasicConfig(), governance), knowledgeIds ?? [], mcpServerIds);
 
     /// <summary>
     /// 构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）。
@@ -635,7 +675,7 @@ public class AiTests
     /// </summary>
     private static MafAiChatClient Client(IChatClient chat, FakeSessionStore? store = null,
         bool enabled = true, int maxMessages = 20, string systemPrompt = "你是MudAdmin 助手",
-        AiModelDescriptor? model = null, StubModelRegistry? registry = null,
+        AiModelDescriptor? model = null, IAiModelRegistry? registry = null,
         FakeUsageStore? usageStore = null,
         IAiAttachmentContentLoader? attachmentLoader = null,
         IAiUserPreferenceStore? preferenceStore = null,
@@ -650,6 +690,11 @@ public class AiTests
         IQueryExpander? queryExpander = null,
         IOptionsMonitor<AiRagOptions>? ragOptions = null,
         IKnowledgeScopeResolver? knowledgeScopeResolver = null,
+        AiCompactionOptions? compaction = null,
+        IAiTokenCounter? tokenCounter = null,
+        IAiPromptSlotProvider? promptSlotProvider = null,
+        IAiAgentMemoryRetriever? memoryRetriever = null,
+        AiMemoryOptions? memory = null,
         params AIFunction[] functions)
     {
         var sessionStore = store ?? new FakeSessionStore();
@@ -720,13 +765,18 @@ public class AiTests
                 SystemPrompt = systemPrompt,
                 MaxMessages = maxMessages,
                 Attachment = attachmentOptions ?? new AiAttachmentOptions(),
+                Rag = new AiRagOptions { Compaction = compaction ?? new AiCompactionOptions() },
+                Memory = memory ?? new AiMemoryOptions(),
             }),
             NullLoggerFactory.Instance,
             retriever,
             queryCondenser,
             queryExpander,
             ragOptions,
-            knowledgeScopeResolver);
+            knowledgeScopeResolver,
+            memoryRetriever,
+            tokenCounter: tokenCounter,
+            promptSlotProvider: promptSlotProvider);
     }
 
     [Fact]
@@ -862,13 +912,13 @@ public class AiTests
         }
     }
 
-    /// <summary>摘要器桩：默认永不产出（走规则拼接回退）</summary>
-    private sealed class NeverSummarizer : IAiContextSummarizer
-    {
-        public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-            CancellationToken ct = default)
-            => Task.FromResult<string?>(null);
-    }
+/// <summary>摘要器桩：默认永不产出（走规则拼接回退）</summary>
+private sealed class NeverSummarizer : IAiContextSummarizer
+{
+public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
+int? maxChars = null, CancellationToken ct = default)
+=> Task.FromResult<string?>(null);
+}
 
     private static AiChatRequest Request(string? sessionId = null, params string[] contents)
         => new(sessionId, contents.Select(text => new AiChatMessage("user", text)).ToList(), null);
@@ -952,7 +1002,7 @@ public class AiTests
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(modelKey: "bound-model", governance: new AiAgentGovernanceConfig(AllowModelOverride: false)));
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -961,7 +1011,7 @@ public class AiTests
             .ChatAsync(Request(null, "你好"));
 
         Assert.Equal("backup", reply.ModelKey);
-        Assert.Equal("test-model", reply.DegradedFrom);
+        Assert.Equal("test-model→backup", reply.DegradedFrom);
     }
 
     [Fact]
@@ -1051,10 +1101,12 @@ public class AiTests
         await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever)
             .ChatAsync(Request(null, "问题"));
 
-        // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算
+        // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算；
+        // PRD-23 §3.2：可用预算还要扣除系统指令字符
         var expectedContext = "<knowledge_context>[ID:1] 知识库：知识库；文件：文件.txt\n" +
                               knowledgeContext + "\n</knowledge_context>\n" + MafAiChatClient.CitationPromptSpec;
-        Assert.Equal(5_000 - expectedContext.Length, Assert.Single(store.CharacterBudgets));
+        const string prompt = "你是MudAdmin 助手";
+        Assert.Equal(5_000 - expectedContext.Length - prompt.Length, Assert.Single(store.CharacterBudgets));
     }
 
     [Fact]
@@ -1751,11 +1803,11 @@ public class AiTests
     }
 
     [Fact]
-    public async Task 非流式首字节前失败应单层降级并标记来源()
+    public async Task 非流式首字节前失败应按降级链标记完整来源()
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         var usage = new FakeUsageStore();
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1763,13 +1815,13 @@ public class AiTests
         var reply = await Client(chat, registry: registry, usageStore: usage)
             .ChatAsync(Request(null, "你好"));
 
-        Assert.Equal("test-model", reply.DegradedFrom);
+        Assert.Equal("test-model→backup", reply.DegradedFrom);
         Assert.Equal("backup", reply.ModelKey);
-        // 只有一次成功调用写用量：modelKey 为实际服务模型，degradedFrom 指向主模型
+        // 只有一次成功调用写用量：modelKey 为实际服务模型，degradedFrom 为完整链路
         var entry = Assert.Single(usage.Entries);
         Assert.True(entry.Success);
         Assert.Equal("backup", entry.ModelKey);
-        Assert.Equal("test-model", entry.DegradedFrom);
+        Assert.Equal("test-model→backup", entry.DegradedFrom);
     }
 
     [Fact]
@@ -1777,7 +1829,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         // 配置了降级链，但目标已停用/删除（FindAsync 返回 null）
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "gone"));
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "gone" }));
 
         await Assert.ThrowsAsync<HttpRequestException>(async () =>
             await Client(chat, registry: registry).ChatAsync(Request(null, "你好")));
@@ -1787,7 +1839,7 @@ public class AiTests
     public async Task 流式首帧前失败应降级并下发降级标记()
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1803,7 +1855,7 @@ public class AiTests
         Assert.All(chunks, chunk =>
         {
             Assert.Equal("backup", chunk.ModelKey);
-            Assert.Equal("test-model", chunk.DegradedFrom);
+            Assert.Equal("test-model→backup", chunk.DegradedFrom);
         });
         Assert.Contains(chunks, chunk => chunk.Delta == "你好");
         Assert.True(chunks[^1].Done);
@@ -1813,7 +1865,7 @@ public class AiTests
     public async Task 流式已产出内容后失败不得降级()
     {
         var chat = new RecordingChatClient { FailAfterFirstChunk = true };
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1908,7 +1960,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         var quota = new StubQuotaReserver();
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup", dailyQuota: 5))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }, dailyQuota: 5))
         {
             Fallback = Model(modelKey: "backup", dailyQuota: 5)
         };
@@ -1966,7 +2018,7 @@ public class AiTests
         var chat = new RecordingChatClient();
         var quota = new StubQuotaReserver();
         var usage = new FakeUsageStore();
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup", dailyQuota: 5))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }, dailyQuota: 5))
         {
             Fallback = Model(modelKey: "backup", dailyQuota: 5)
         };
@@ -2026,7 +2078,7 @@ public class AiTests
     {
         // 上游超时表现为 TaskCanceledException（ct 未取消）：必须与连接/5xx 同类，首帧前可降级
         var chat = new RecordingChatClient { CancelBeforeFirstChunkTimes = 1 };
-        var registry = new StubModelRegistry(Model(fallbackModelKey: "fallback-model"))
+        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "fallback-model" }))
         {
             Fallback = Model(modelKey: "fallback-model")
         };
@@ -2041,7 +2093,7 @@ public class AiTests
 
         Assert.Equal(2, chat.StreamCalls.Count);
         Assert.Equal("fallback-model", chunks[0].ModelKey);
-        Assert.Equal("test-model", chunks[0].DegradedFrom);
+        Assert.Equal("test-model→fallback-model", chunks[0].DegradedFrom);
         var entry = Assert.Single(usage.Entries);
         Assert.Equal("fallback-model", entry.ModelKey);
         Assert.True(entry.Success);
@@ -2151,18 +2203,22 @@ public class AiTests
 
     // ── 上下文摘要压缩 ────────────────────────────────────
 
-    /// <summary>摘要器桩：记录调用并返回固定摘要</summary>
-    private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
-    {
-        public int Calls { get; private set; }
+/// <summary>摘要器桩：记录调用并返回固定摘要</summary>
+private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
+{
+public int Calls { get; private set; }
 
-        public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-            CancellationToken ct = default)
-        {
-            Calls++;
-            return Task.FromResult(result);
-        }
-    }
+/// <summary>每次调用的摘要硬上限（null = 未传）</summary>
+public List<int?> MaxChars { get; } = [];
+
+public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
+int? maxChars = null, CancellationToken ct = default)
+{
+Calls++;
+MaxChars.Add(maxChars);
+return Task.FromResult(result);
+}
+}
 
     [Fact]
     public async Task E5_存在被裁剪历史时应生成摘要并落库缓存()
@@ -2227,7 +2283,386 @@ public class AiTests
         Assert.Contains("旧问题一；旧问题二", chat.Calls[^1][0].Text);
     }
 
-    // ── 多模态附件与显式同意 ─────────────
+    // ── PRD-23 §3.2 触发口径 / 审计 / 入库截断 ─────────────
+
+    /// <summary>token 计数桩：记录字符→token 换算输入，便于断言可用预算公式</summary>
+    private sealed class StubTokenCounter : IAiTokenCounter
+    {
+        public List<int> CharInputs { get; } = [];
+
+        public int Count(string text) => text.Length;
+
+        public int CharsToTokens(int charCount)
+        {
+            CharInputs.Add(charCount);
+            return charCount;
+        }
+    }
+
+    [Fact]
+    public async Task W2_可用预算应扣除检索字符与系统指令并同源换算token()
+    {
+        var store = new FakeSessionStore();
+        var counter = new StubTokenCounter();
+        const string systemPrompt = "你是MudAdmin 助手";
+
+        await Client(chat: new RecordingChatClient(), store: store, tokenCounter: counter,
+                systemPrompt: systemPrompt)
+            .ChatAsync(Request(null, "问题"));
+
+        // 无检索内容：历史预算 = 编排 24_000 − 系统指令字符；token 口径由同一计数器换算
+        Assert.Equal(24_000 - systemPrompt.Length, Assert.Single(counter.CharInputs));
+        var budget = Assert.Single(store.ContextBudgets);
+        Assert.Equal(24_000 - systemPrompt.Length, budget.MaxTokens);
+        Assert.Equal(10, budget.MinKeptTurns);
+        Assert.Equal(0.7, budget.TriggerRatio);
+    }
+
+    [Fact]
+    public async Task W2_主动压缩应写入trigger审计且摘要上限按预算比例()
+    {
+        var store = new FakeSessionStore
+        {
+            Dropped = [new AiChatHistoryMessage("user", "旧问题一"), new AiChatHistoryMessage("assistant", "旧回答一"),
+                new AiChatHistoryMessage("user", "旧问题二")],
+            DroppedThroughSeq = 4,
+            CompactionSource = AiCompactionSources.Trigger,
+        };
+        store.Seed("s-w2-trigger");
+        var chat = new RecordingChatClient();
+        var summarizer = new StubSummarizer();
+
+        await Client(chat, store: store, summarizer: summarizer,
+                compaction: new AiCompactionOptions { SummaryMaxRatio = 0.2 })
+            .ChatAsync(Request("s-w2-trigger", "继续聊"));
+
+        var audit = Assert.Single(store.Compactions);
+        Assert.Equal(AiCompactionSources.Trigger, audit.Source);
+        Assert.Equal(4, audit.ThroughSeq);
+        Assert.Equal(1, audit.DroppedTurns); // 3 条消息 → 至少 1 轮
+        Assert.Equal("更早对话要点摘要", audit.Summary);
+        // 摘要硬上限 = min(24_000×0.2, 1200) = 1200
+        Assert.Equal(1200, Assert.Single(summarizer.MaxChars));
+    }
+
+    [Fact]
+    public async Task W2_被动裁剪应写入passive审计且复用库内摘要()
+    {
+        var store = new FakeSessionStore
+        {
+            Dropped = [new AiChatHistoryMessage("user", "旧问题")],
+            DroppedThroughSeq = 3,
+            CachedSummary = "已有摘要",
+            CompactionSource = AiCompactionSources.Passive,
+        };
+        store.Seed("s-w2-passive");
+        var chat = new RecordingChatClient();
+        var summarizer = new StubSummarizer();
+
+        await Client(chat, store: store, summarizer: summarizer)
+            .ChatAsync(Request("s-w2-passive", "继续聊"));
+
+        var audit = Assert.Single(store.Compactions);
+        Assert.Equal(AiCompactionSources.Passive, audit.Source);
+        Assert.Equal("已有摘要", audit.Summary);
+        Assert.Equal(0, summarizer.Calls);
+    }
+
+    [Fact]
+    public async Task W2_超长回复入库前应截断并带标记()
+    {
+        var store = new FakeSessionStore();
+        var chat = new RecordingChatClient { FixedReply = new string('答', 100) };
+
+        await Client(chat, store: store, compaction: new AiCompactionOptions { MaxStoredContentChars = 40 })
+            .ChatAsync(Request(null, "问题"));
+
+        var session = Assert.Single(store.Sessions.Values);
+        var assistant = session.Messages.Single(message =>
+            string.Equals(message.Role, "assistant", StringComparison.Ordinal));
+        Assert.Equal(40, assistant.Content.Length);
+        Assert.EndsWith("……（内容过长，已截断）", assistant.Content);
+    }
+
+    [Fact]
+    public async Task W2_携带附件的用户正文不应被入库截断()
+    {
+        var store = new FakeSessionStore();
+        var longContent = new string('问', 60);
+        var loader = new FixedAttachmentLoader([
+            new AiResolvedAttachment(AiAttachmentKind.Text, "证据.txt", null, Text: "正文")
+        ]);
+
+        await Client(new RecordingChatClient(), store: store, preferenceStore: new StubPreferenceStore(true),
+                attachmentLoader: loader, compaction: new AiCompactionOptions { MaxStoredContentChars = 20 })
+            .ChatAsync(AttachmentRequest(longContent, new AiChatAttachment(AiAttachmentKind.Text, 1, "证据.txt")));
+
+        var session = Assert.Single(store.Sessions.Values);
+        var user = session.Messages.Single(message =>
+            string.Equals(message.Role, "user", StringComparison.Ordinal));
+        Assert.Equal(longContent, user.Content);
+    }
+
+    // ── T2-W3 会话工作模式 / 本轮覆盖 / 多跳降级（PRD-23 §3.3） ─────────────
+
+    /// <summary>槽位桩：记录解析过的键；<see cref="Result"/> 为 null 时模拟资产缺失/熔断。</summary>
+    private sealed class StubPromptSlotProvider : IAiPromptSlotProvider
+    {
+        public List<string> ResolvedKeys { get; } = [];
+
+        public string? Result { get; set; }
+
+        public Task<string?> ResolveAsync(string slotKey, CancellationToken ct = default)
+        {
+            ResolvedKeys.Add(slotKey);
+            return Task.FromResult(Result);
+        }
+    }
+
+    /// <summary>多跳降级注册表桩：按 key 返回各自带降级链的模型描述（单层桩只能表达一跳）。</summary>
+    private sealed class StubModelChainRegistry(params (string Key, AiModelDescriptor Model)[] models)
+        : IAiModelRegistry
+    {
+        private readonly Dictionary<string, AiModelDescriptor> _models =
+            models.ToDictionary(item => item.Key, item => item.Model, StringComparer.Ordinal);
+
+        public List<string?> RequestedKeys { get; } = [];
+
+        public Task<AiModelDescriptor> ResolveAsync(string? modelKey, CancellationToken ct = default)
+        {
+            RequestedKeys.Add(modelKey);
+            var key = modelKey ?? models[0].Key;
+            return Task.FromResult(_models.TryGetValue(key, out var resolved) ? resolved : _models[models[0].Key]);
+        }
+
+        public Task<AiModelDescriptor?> FindAsync(string? modelKey, CancellationToken ct = default)
+            => Task.FromResult(_models.TryGetValue(modelKey ?? string.Empty, out var found) ? found : null);
+
+        public Task<IReadOnlyList<AiModelDescriptor>> ListEnabledAsync(CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiModelDescriptor>>([.. _models.Values]);
+
+        public void Invalidate()
+        {
+        }
+    }
+
+    [Fact]
+    public async Task W3_计划模式应注入槽位协议段且资产优先于内置正文()
+    {
+        var provider = new StubPromptSlotProvider { Result = "自定义 Plan 协议" };
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(basic: new AiAgentBasicConfig(ChatMode: AiChatModes.Plan)));
+        var chat = new RecordingChatClient();
+
+        await Client(chat, agentReader: reader, promptSlotProvider: provider).ChatAsync(Request(null, "你好"));
+
+        // 只解析 plan 槽位；装配顺序为「冻结提示词」+「协议段」，资产正文覆盖内置回退
+        Assert.Equal([AiPromptSlots.WorkPlan], provider.ResolvedKeys);
+        var instructions = Assert.Single(chat.Instructions);
+        Assert.Contains("你是MudAdmin 助手\n\n自定义 Plan 协议", instructions);
+    }
+
+    [Fact]
+    public async Task W3_槽位不可用应回退内置协议正文()
+    {
+        var provider = new StubPromptSlotProvider();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(basic: new AiAgentBasicConfig(ChatMode: AiChatModes.Ask)));
+        var chat = new RecordingChatClient();
+
+        await Client(chat, agentReader: reader, promptSlotProvider: provider).ChatAsync(Request(null, "你好"));
+
+        Assert.Equal([AiPromptSlots.WorkAsk], provider.ResolvedKeys);
+        Assert.Contains(AiPromptSlots.BuiltIn(AiPromptSlots.WorkAsk).Trim(), Assert.Single(chat.Instructions));
+    }
+
+    [Fact]
+    public async Task W3_default模式不应解析或注入协议段()
+    {
+        var provider = new StubPromptSlotProvider();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(basic: new AiAgentBasicConfig(ChatMode: AiChatModes.Default)));
+        var chat = new RecordingChatClient();
+
+        await Client(chat, agentReader: reader, promptSlotProvider: provider).ChatAsync(Request(null, "你好"));
+
+        Assert.Empty(provider.ResolvedKeys);
+        Assert.Equal("你是MudAdmin 助手", Assert.Single(chat.Instructions));
+    }
+
+    [Fact]
+    public async Task W3_ask模式应在装配期硬过滤写类工具()
+    {
+        var readOnly = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
+        var propose = AIFunctionFactory.Create((Func<string>)(() => "草稿"), "propose_document", "生成文档提案");
+        var skills = new AiAgentSkillsConfig(ToolNames: ["get_server_time", "propose_document"]);
+
+        var askReader = Substitute.For<IAiAgentRuntimeReader>();
+        askReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(basic: new AiAgentBasicConfig(ChatMode: AiChatModes.Ask), skills: skills));
+        var askChat = new RecordingChatClient();
+        await Client(askChat, agentReader: askReader, functions: [readOnly, propose])
+            .ChatAsync(Request(null, "你好"));
+        var askTools = askChat.Options[0]!.Tools!.Select(tool => tool.Name).ToList();
+        Assert.Contains("get_server_time", askTools);
+        Assert.DoesNotContain("propose_document", askTools);
+
+        // 对照：default 模式不受写工具过滤影响
+        var defaultReader = Substitute.For<IAiAgentRuntimeReader>();
+        defaultReader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Agent(skills: skills));
+        var defaultChat = new RecordingChatClient();
+        await Client(defaultChat, agentReader: defaultReader, functions: [readOnly, propose])
+            .ChatAsync(Request(null, "你好"));
+        var defaultTools = defaultChat.Options[0]!.Tools!.Select(tool => tool.Name).ToList();
+        Assert.Contains("get_server_time", defaultTools);
+        Assert.Contains("propose_document", defaultTools);
+    }
+
+    [Fact]
+    public async Task W3_本轮覆盖越界应拒绝且不调用模型()
+    {
+        var chat = new RecordingChatClient();
+        var request = new AiChatRequest(null, [new AiChatMessage("user", "你好")], null)
+        {
+            Override = new AiSamplingOverride(Temperature: 3)
+        };
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await Client(chat).ChatAsync(request));
+
+        Assert.Contains("Temperature", ex.Message);
+        Assert.Empty(chat.Calls);
+    }
+
+    [Fact]
+    public async Task W3_本轮覆盖应生效并在响应与流式帧回显()
+    {
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(parameters: new AiAgentModelParameters(Temperature: 0.2, TopP: 0.9, MaxOutputTokens: 500)));
+        var request = new AiChatRequest(null, [new AiChatMessage("user", "你好")], null)
+        {
+            Override = new AiSamplingOverride(Temperature: 0.5, MaxOutputTokens: 1234)
+        };
+
+        var reply = await Client(new RecordingChatClient(), agentReader: reader).ChatAsync(request);
+        Assert.NotNull(reply.EffectiveParameters);
+        Assert.Equal(0.5, reply.EffectiveParameters!.Temperature);
+        Assert.Equal(0.9, reply.EffectiveParameters.TopP); // 未覆盖项回落发布快照
+        Assert.Equal(1234, reply.EffectiveParameters.MaxOutputTokens);
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in Client(new RecordingChatClient(), agentReader: reader).ChatStreamAsync(request))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk =>
+        {
+            Assert.NotNull(chunk.EffectiveParameters);
+            Assert.Equal(0.5, chunk.EffectiveParameters!.Temperature);
+            Assert.Equal(1234, chunk.EffectiveParameters.MaxOutputTokens);
+        });
+    }
+
+    [Fact]
+    public async Task W3_多跳降级应逐跳重试并记录完整链路()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 2 };
+        var quota = new StubQuotaReserver();
+        var registry = new StubModelChainRegistry(
+            ("test-model", Model(modelKey: "test-model", fallbackChain: ["backup", "backup2"], dailyQuota: 5)),
+            ("backup", Model(modelKey: "backup", fallbackChain: ["backup2"], dailyQuota: 5)),
+            ("backup2", Model(modelKey: "backup2", dailyQuota: 5)));
+
+        var reply = await Client(chat, registry: registry, quotaReserver: quota)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal(3, chat.Attempts);
+        Assert.Single(chat.Calls); // 只有最终服务模型的成功调用会记录消息
+        Assert.Equal("backup2", reply.ModelKey);
+        Assert.Equal("test-model→backup→backup2", reply.DegradedFrom);
+        // 每跳失败都归还预扣，只有最终服务模型保留消耗
+        Assert.Equal(["test-model", "backup", "backup2"], quota.Reserved.Select(entry => entry.ModelKey).ToList());
+        Assert.Equal(["test-model", "backup"], quota.Released.Select(entry => entry.ModelKey).ToList());
+    }
+
+    [Fact]
+    public async Task W3_流式多跳降级应逐跳重试并下发完整链路()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 2 };
+        var quota = new StubQuotaReserver();
+        var registry = new StubModelChainRegistry(
+            ("test-model", Model(modelKey: "test-model", fallbackChain: ["backup", "backup2"], dailyQuota: 5)),
+            ("backup", Model(modelKey: "backup", fallbackChain: ["backup2"], dailyQuota: 5)),
+            ("backup2", Model(modelKey: "backup2", dailyQuota: 5)));
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in Client(chat, registry: registry, quotaReserver: quota)
+                           .ChatStreamAsync(Request(null, "你好")))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.NotEmpty(chunks);
+        Assert.Equal(3, chat.Attempts); // 两跳失败后由 backup2 产出全部帧
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Equal("backup2", chunk.ModelKey);
+            Assert.Equal("test-model→backup→backup2", chunk.DegradedFrom);
+        });
+        Assert.Equal(["test-model", "backup", "backup2"], quota.Reserved.Select(entry => entry.ModelKey).ToList());
+        Assert.Equal(["test-model", "backup"], quota.Released.Select(entry => entry.ModelKey).ToList());
+        Assert.True(chunks[^1].Done);
+    }
+
+    // ── 记忆召回包装槽位（PRD-23 §3.4）─────────────
+
+[Fact]
+public async Task W4_记忆召回包装应走平台槽位并在缺失时回退内置()
+{
+    var chat = new RecordingChatClient();
+    var provider = new StubPromptSlotProvider { Result = "自定义记忆包装措辞" };
+    var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
+    memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+        .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
+
+    await Client(chat, promptSlotProvider: provider, memoryRetriever: memoryRetriever,
+            memory: new AiMemoryOptions { Enabled = true })
+        .ChatAsync(Request(null, "这个问题怎么回答"));
+
+    Assert.Contains(AiPromptSlots.MemoryRecall, provider.ResolvedKeys);
+    Assert.Contains(chat.Calls[0], message =>
+        message.Role == ChatRole.System
+        && message.Text.StartsWith("自定义记忆包装措辞", StringComparison.Ordinal)
+        && message.Text.Contains("[fact] 回答先给结论"));
+}
+
+[Fact]
+public async Task W4_槽位不可用时记忆包装应回退内置正文()
+{
+    var chat = new RecordingChatClient();
+    var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
+    memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+        .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
+
+    await Client(chat, promptSlotProvider: new StubPromptSlotProvider(), memoryRetriever: memoryRetriever,
+            memory: new AiMemoryOptions { Enabled = true })
+        .ChatAsync(Request(null, "这个问题怎么回答"));
+
+    Assert.Contains(chat.Calls[0], message =>
+        message.Role == ChatRole.System
+        && message.Text.StartsWith(AiPromptSlots.BuiltIn(AiPromptSlots.MemoryRecall),
+            StringComparison.Ordinal));
+}
+
+// ── 多模态附件与显式同意 ─────────────
 
     /// <summary>固定返回一组已解析附件（验证装配与落库口径，不触达真实 OSS）</summary>
     private sealed class FixedAttachmentLoader(IReadOnlyList<AiResolvedAttachment> result) : IAiAttachmentContentLoader

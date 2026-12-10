@@ -30,6 +30,8 @@ export interface AiMcpServerFormValues {
   existingEnvironmentNames: string[];
   environmentRows: AiMcpHeaderRow[];
   clearEnvironment: boolean;
+  /** 勾选的外部工具名；空数组 = 全量暴露（与后端 EnabledToolsJson 同口径） */
+  enabledTools: string[];
 }
 
 export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
@@ -101,6 +103,7 @@ export function createAiMcpServerFormValues(): AiMcpServerFormValues {
     existingEnvironmentNames: [],
     environmentRows: [],
     clearEnvironment: false,
+    enabledTools: [],
   };
 }
 
@@ -121,6 +124,7 @@ export function toAiMcpServerFormValues(
     // 读模型没有请求头/环境变量明文，编辑时必须从空输入行开始。
     existingHeaderNames: [...record.headerNames],
     existingEnvironmentNames: [...(record.environmentNames ?? [])],
+    enabledTools: [...(record.enabledTools ?? [])],
   };
 }
 
@@ -292,6 +296,8 @@ export function buildAiMcpServerPayload(
     status: values.status,
     headers: resolveFormHeaders(values),
     clearHeaders: values.clearHeaders,
+    // 空数组语义为「全量暴露」，与后端 EnabledToolsJson 一致；明确提交避免 null
+    enabledTools: [...values.enabledTools],
   };
   if (values.id !== undefined) {
     payload.id = String(values.id);

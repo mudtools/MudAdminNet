@@ -18,3 +18,10 @@ public sealed record GetAiSessionTurnsQuery(string SessionId, int? BeforeSeq, in
 /// 会话不存在/不属于当前用户返回 null，前端据此隐藏用量条。
 /// </summary>
 public sealed record GetAiContextUsageQuery(string SessionId) : IQuery<AiContextUsage?>;
+
+/// <summary>
+/// 会话压缩记录（GET /ai/session/{sessionId}/compactions）：按时间正序返回摘要审计；
+/// <paramref name="Limit"/> 由实现夹在 [1,200]，会话不存在/越权返回空。
+/// </summary>
+public sealed record GetAiSessionCompactionsQuery(string SessionId, int Limit = 50)
+    : IQuery<IReadOnlyList<AiChatCompactionItem>>;

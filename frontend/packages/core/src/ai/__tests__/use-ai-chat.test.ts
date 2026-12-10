@@ -321,6 +321,80 @@ describe('useAiChat', () => {
     expect(chat.phases.value).toEqual(['上下文已重置']);
   });
 
+  it('本轮覆盖随请求下发，一轮结束后自动清空', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+        effectiveParameters: { temperature: 0.7 },
+      });
+    });
+
+    const chat = useAiChat(deps);
+    chat.setSamplingOverride({ temperature: 0.7, topP: 0.9 });
+    await chat.send('问题');
+
+    expect(lastStreamOptions().body.override).toEqual({
+      temperature: 0.7,
+      topP: 0.9,
+    });
+    expect(chat.samplingOverride.value).toBeNull();
+    expect(chat.effectiveParameters.value).toEqual({ temperature: 0.7 });
+  });
+
+  it('未设置覆盖时不下发 override 字段', async () => {
+    mockServerStream();
+
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+
+    expect(lastStreamOptions().body.override).toBeUndefined();
+    expect(chat.effectiveParameters.value).toBeNull();
+  });
+
+  it('子智能体调用阶段帧应进时间线且不带入一次性提示', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在调用子智能体「报价助手」',
+        subAgent: null,
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_result',
+        phaseText: '已调用子智能体「报价助手」（1235ms · 800/300 token）',
+        subAgent: {
+          name: '报价助手',
+          durationMs: 1235,
+          inputTokens: 800,
+          outputTokens: 300,
+        },
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+
+    expect(chat.phases.value).toEqual([
+      '正在调用子智能体「报价助手」',
+      '已调用子智能体「报价助手」（1235ms · 800/300 token）',
+    ]);
+    expect(chat.notice.value).toBe('');
+  });
+
   it('编辑最后一条用户消息应回滚后按新内容重发', async () => {
     mocks.stream.mockImplementation(async (options: unknown) => {
       emit(options, {

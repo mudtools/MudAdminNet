@@ -48,7 +48,8 @@
     "usage": "Usage Analytics",
     "knowledge": "AI Knowledge Base",
     "mcp": "MCP Services",
-    "memory": "AI Memory"
+    "memory": "AI Memory",
+    "skill": "AI Skills"
   },
   "aiKnowledge": {
     "root": "AI Knowledge Base",

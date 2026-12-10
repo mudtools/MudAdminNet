@@ -194,7 +194,7 @@ public sealed partial class AiModelRegistry(
         entity.SystemPrompt,
         entity.SupportsToolCalls,
         entity.IsDefaultModel,
-        entity.FallbackModelKey,
+        entity.GetFallbackChain(),
         entity.DailyQuota,
         entity.SupportsImageInput,
         entity.ModelType,

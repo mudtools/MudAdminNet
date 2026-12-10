@@ -103,6 +103,29 @@ public sealed class AiUsageStoreTests : IDisposable
         Assert.NotEqual(0, row.Id);
     }
 
+    [Fact]
+    public async Task 父子轮归因字段应如实落库且显式主键不被雪花覆盖()
+    {
+        const long parentTurnId = 1_761_900_000_000_000_001;
+        const long childTurnId = 1_761_900_000_000_000_002;
+        await _store.RecordAsync(new AiUsageEntry(7, "deepseek-chat", "deepseek-chat", "s1", null,
+            10, 5, 100, true, false, childTurnId, parentTurnId, 77, 3));
+
+        var row = await _fsql.Select<SysAiUsage>().Where(a => a.Id == childTurnId).FirstAsync();
+        Assert.Equal(parentTurnId, row.ParentTurnId);
+        Assert.Equal(77, row.SubAgentId);
+        Assert.Equal(3, row.Depth);
+        Assert.Equal(childTurnId, row.Id);
+
+        // 顶层请求归因字段保持空/零，不被误填
+        await _store.RecordAsync(new AiUsageEntry(8, "deepseek-chat", "deepseek-chat", "s2", null,
+            1, 1, 10, true, false));
+        var root = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 8).FirstAsync();
+        Assert.Null(root.ParentTurnId);
+        Assert.Null(root.SubAgentId);
+        Assert.Equal(0, root.Depth);
+    }
+
     private static AiUsageEntry Entry(long userId, string modelKey, bool success)
         => new(userId, modelKey, modelKey, null, null, 0, 0, 10, success, false);
 

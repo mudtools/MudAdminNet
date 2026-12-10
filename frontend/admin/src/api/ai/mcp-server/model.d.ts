@@ -15,6 +15,8 @@ export interface AiMcpServer {
   description?: null | string;
   status: AiMcpServerStatus;
   headerNames: string[];
+  /** 勾选的外部工具名（空 = 全量暴露） */
+  enabledTools?: null | string[];
   version?: null | number;
   createTime?: string;
   updateTime?: string;
@@ -46,6 +48,8 @@ export interface AiMcpServerPayload {
   clearHeaders?: boolean;
   description?: null | string;
   status?: AiMcpServerStatus;
+  /** 勾选的工具名；null = 不改，空数组 = 全量暴露 */
+  enabledTools?: null | string[];
   version?: null | number;
 }
 
@@ -70,5 +74,7 @@ export interface AiMcpServerProbeResult {
   serverName?: null | string;
   serverVersion?: null | string;
   toolCount: number;
+  /** 探测到的工具名清单；前端据此渲染勾选 */
+  tools?: null | string[];
   errorMessage?: null | string;
 }

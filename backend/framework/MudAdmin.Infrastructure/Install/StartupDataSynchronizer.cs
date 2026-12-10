@@ -177,6 +177,8 @@ public sealed partial class StartupDataSynchronizer(
             fsql.CodeFirst.SyncStructure<SysAiPromptVersion>();
             fsql.CodeFirst.SyncStructure<SysAiAgent>();
             fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
+            // 模型模板预设（AutoSyncStructure 关闭的部署同样需要显式建表）
+            fsql.CodeFirst.SyncStructure<SysAiProviderModelPreset>();
             await scope.ServiceProvider.GetRequiredService<IAiAgentKnowledgeStore>()
                 .EnsureSchemaAsync(ct);
 
@@ -187,6 +189,13 @@ public sealed partial class StartupDataSynchronizer(
             fsql.CodeFirst.SyncStructure<SysAiMcpServer>();
             fsql.CodeFirst.SyncStructure<SysAiAgentMcpRef>();
             await scope.ServiceProvider.GetRequiredService<IAiAgentMcpStore>()
+                .EnsureSchemaAsync(ct);
+            // 子智能体引用关系（AutoSyncStructure 关闭的部署同样需要显式建表）
+            await scope.ServiceProvider.GetRequiredService<IAiAgentSubAgentStore>()
+                .EnsureSchemaAsync(ct);
+            // 技能包与技能引用关系（AutoSyncStructure 关闭的部署同样需要显式建表）
+            fsql.CodeFirst.SyncStructure<SysAiSkillPackage>();
+            await scope.ServiceProvider.GetRequiredService<IAiAgentSkillStore>()
                 .EnsureSchemaAsync(ct);
 
             // 关键词全文索引（SQLite FTS5 / PostgreSQL pg_trgm）：与种子补种同时机创建，失败只告警；

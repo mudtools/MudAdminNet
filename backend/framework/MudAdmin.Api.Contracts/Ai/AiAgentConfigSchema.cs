@@ -13,7 +13,7 @@ public static class AiAgentConfigSchema
           "additionalProperties": false,
           "required": ["mode", "modelKey", "prompt"],
           "properties": {
-            "mode": { "type": "string", "const": "single" },
+            "mode": { "type": "string", "enum": ["single", "hierarchical"] },
             "modelKey": {
               "type": "string",
               "minLength": 1,
@@ -97,6 +97,11 @@ public static class AiAgentConfigSchema
                   "type": ["array", "null"],
                   "maxItems": 100,
                   "items": { "type": "string", "minLength": 1, "maxLength": 19, "pattern": "^[1-9][0-9]*$" }
+                },
+                "skillPackageIds": {
+                  "type": ["array", "null"],
+                  "maxItems": 50,
+                  "items": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }
                 }
               }
             },
@@ -105,7 +110,13 @@ public static class AiAgentConfigSchema
               "additionalProperties": false,
               "properties": {
                 "maxMessages": { "type": "integer", "minimum": 1, "maximum": 200 },
-                "maxContextChars": { "type": "integer", "minimum": 1000, "maximum": 1000000 }
+                "maxContextChars": { "type": "integer", "minimum": 1000, "maximum": 1000000 },
+                "subAgentIds": {
+                  "type": ["array", "null"],
+                  "maxItems": 20,
+                  "items": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }
+                },
+                "maxReferenceDepth": { "type": ["integer", "null"], "minimum": 1, "maximum": 8 }
               }
             },
             "basic": {
@@ -138,7 +149,8 @@ public static class AiAgentConfigSchema
                     "enabled": { "type": "boolean" }
                   }
                 },
-                "backgroundImg": { "type": ["string", "null"], "maxLength": 500 }
+                "backgroundImg": { "type": ["string", "null"], "maxLength": 500 },
+                "chatMode": { "type": ["string", "null"], "enum": ["default", "plan", "ask", null] }
               }
             }
           }

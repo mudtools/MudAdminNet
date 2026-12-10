@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AiChatCompactionItem } from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 
 import { computed, nextTick, ref, watch } from 'vue';
@@ -10,6 +11,7 @@ import {
 } from '@antdv-next/icons';
 import { Button, Empty, Tag } from 'antdv-next';
 
+import ChatCompactionItem from './chat-compaction-item.vue';
 import ChatMessageItem from './chat-message-item.vue';
 
 const props = defineProps<{
@@ -19,6 +21,8 @@ const props = defineProps<{
   /** 是否显示「保存为文档」（document:document:upload） */
   canSaveDocument?: boolean;
   commands?: null | string[];
+  /** 压缩记录：按轮次插入时间线，展示「第 N 轮前已压缩为摘要」 */
+  compactions?: AiChatCompactionItem[] | null;
   messages: AiChatBubble[];
   openQuestions?: null | string[];
   openScript?: null | string;
@@ -41,6 +45,48 @@ const scrollRef = ref<HTMLElement>();
 const autoFollow = ref(true);
 /** 上滚到一定距离后出现「回到最新」 */
 const showBackToLatest = ref(false);
+
+/** 时间线行：消息气泡或压缩记录条目 */
+type TimelineRow =
+  | { bubble: AiChatBubble; id: string; kind: 'bubble' }
+  | { compaction: AiChatCompactionItem; id: string; kind: 'compaction' };
+
+/**
+ * 把压缩记录插到第一条 seq 大于 throughSeq 的消息之前；
+ * 无 seq 的流式新消息不参与定位，剩余压缩条目追加在末尾。
+ */
+const timeline = computed<TimelineRow[]>(() => {
+  const rows: TimelineRow[] = [];
+  const pending = [...(props.compactions ?? [])].sort(
+    (left, right) => left.throughSeq - right.throughSeq,
+  );
+  let cursor = 0;
+  for (const message of props.messages) {
+    while (
+      cursor < pending.length &&
+      message.seq !== undefined &&
+      pending[cursor]!.throughSeq < message.seq
+    ) {
+      const compaction = pending[cursor]!;
+      rows.push({
+        compaction,
+        id: `compaction-${compaction.id}`,
+        kind: 'compaction',
+      });
+      cursor += 1;
+    }
+    rows.push({ bubble: message, id: message.id, kind: 'bubble' });
+  }
+  for (; cursor < pending.length; cursor += 1) {
+    const compaction = pending[cursor]!;
+    rows.push({
+      compaction,
+      id: `compaction-${compaction.id}`,
+      kind: 'compaction',
+    });
+  }
+  return rows;
+});
 
 const lastUserId = computed(
   () => [...props.messages].reverse().find((item) => item.role === 'user')?.id,
@@ -197,20 +243,27 @@ defineExpose({ scrollToBottom });
       </div>
 
       <div v-else class="flex flex-col gap-4">
-        <ChatMessageItem
-          v-for="item of messages"
-          :key="item.id"
-          :attachment-url="attachmentUrl"
-          :can-regenerate="item.id === lastAssistantId"
-          :can-save-document="canSaveDocument"
-          :editable="item.role === 'user' && item.id === lastUserId"
-          :item="item"
-          :streaming="streaming"
-          @edit-resend="(id, content) => emit('editResend', id, content)"
-          @open-citation="(citation) => emit('openCitation', citation)"
-          @regenerate="emit('regenerate')"
-          @save-as-document="emit('saveAsDocument', item.id)"
-        />
+        <template v-for="row of timeline" :key="row.id">
+          <ChatCompactionItem
+            v-if="row.kind === 'compaction'"
+            :compaction="row.compaction"
+          />
+          <ChatMessageItem
+            v-else
+            :attachment-url="attachmentUrl"
+            :can-regenerate="row.bubble.id === lastAssistantId"
+            :can-save-document="canSaveDocument"
+            :editable="
+              row.bubble.role === 'user' && row.bubble.id === lastUserId
+            "
+            :item="row.bubble"
+            :streaming="streaming"
+            @edit-resend="(id, content) => emit('editResend', id, content)"
+            @open-citation="(citation) => emit('openCitation', citation)"
+            @regenerate="emit('regenerate')"
+            @save-as-document="emit('saveAsDocument', row.bubble.id)"
+          />
+        </template>
         <div
           v-if="!streaming && recommendedQuestions?.length"
           class="mt-1 flex flex-wrap gap-2"

@@ -20,6 +20,7 @@ import {
 import { aiMcpServerList } from '@/api/ai/mcp-server';
 import { aiModelList } from '@/api/ai/model';
 import { aiPromptList } from '@/api/ai/prompt';
+import { aiSkillPackageList } from '@/api/ai/skill-package';
 import { getAiToolList } from '@/api/ai/tool';
 import { useVbenModal } from '@/components';
 import {
@@ -63,6 +64,8 @@ type FormData = {
   mcpServerIds: string[];
   /** 智能体级长期记忆开关（与部署级开关取 AND） */
   memoryEnabled: boolean;
+  /** 会话工作模式：single / hierarchical（编排） */
+  mode: string;
   modelKey: string;
   name: string;
   noHitReply: string;
@@ -79,9 +82,13 @@ type FormData = {
   recallEnabled: boolean;
   /** 重排模型标识；空 = 不启用重排，直接使用融合顺序 */
   rerankModelKey: string;
+  /** 技能包 ID（运行期按引用版本注入 skill_{name} 工具） */
+  skillPackageIds: ID[];
   status: string;
   /** 严格无命中：true=返回兜底话术并短路模型/工具；false=继续通用回答 */
   strictNoHit: boolean;
+  /** 已发布子智能体 ID（仅 hierarchical 生效；禁止自身/循环） */
+  subAgentIds: ID[];
   temperature: null | number;
   threshold: number;
   toolNames: string[];
@@ -110,6 +117,9 @@ function parseVisibleDomains(value?: null | string): string[] {
 function getDefaultValues(): FormData {
   return {
     visibleDomains: ['admin'],
+    mode: 'single',
+    subAgentIds: [],
+    skillPackageIds: [],
     agentKey: '',
     backgroundImg: '',
     icon: '',
@@ -192,6 +202,9 @@ const FIELD_TAB: Record<string, TabKey> = {
   noHitReply: 'knowledge',
   toolNames: 'skills',
   mcpServerIds: 'skills',
+  subAgentIds: 'skills',
+  skillPackageIds: 'skills',
+  mode: 'skills',
   maxMessages: 'skills',
   maxContextChars: 'skills',
   openScript: 'interaction',
@@ -236,6 +249,7 @@ const dirty = computed(
 );
 
 /** 编辑态定位草稿版本所需的主键与乐观锁版本 */
+const currentAgentId = ref<ID>();
 const agentVersionId = ref<ID>();
 const draftVersion = ref<number>();
 const assetVersion = ref<number>();
@@ -260,6 +274,12 @@ const promptList = ref<{ label: string; value: string }[]>([]);
 const toolOptions = ref<{ label: string; value: string }[]>([]);
 const mcpServers = ref<{ endpoint: string; id: ID; name: string }[]>([]);
 const configSchema = ref<AiAgentConfigSchema>();
+/** 启用态技能包；停用后运行期立即不可见 */
+const skillPackages = ref<
+  { description: string; id: ID; name: string; version: number }[]
+>([]);
+/** 可选子智能体：仅已发布、非自身的资产；循环引用由发布体检拦截 */
+const subAgents = ref<{ agentId: ID; name: string }[]>([]);
 
 function schemaProperty(...path: string[]) {
   let current = configSchema.value;
@@ -319,6 +339,67 @@ const mcpServerOptions = computed(() => {
     availableIds.add(value);
     options.push({
       label: t('pages.ai.agent.mcpUnavailable', { id: value }),
+      value,
+    });
+  }
+  return options;
+});
+
+/** 技能包选项：列表未返回的已选引用保留为占位，避免编辑时丢引用 */
+const skillPackageOptions = computed(() => {
+  const options: { label: string; value: string }[] = [];
+  const seen = new Set<string>();
+  for (const item of skillPackages.value) {
+    const value = String(item.id);
+    if (seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    options.push({
+      label: item.description
+        ? `${item.name}（v${item.version ?? 1}） - ${item.description}`
+        : `${item.name}（v${item.version ?? 1}）`,
+      value,
+    });
+  }
+  for (const id of formData.value.skillPackageIds) {
+    const value = String(id);
+    if (seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    options.push({
+      label: t('pages.ai.agent.skillUnavailable', { id: value }),
+      value,
+    });
+  }
+  return options;
+});
+
+/** 子智能体选项排除自身；已保存但当前不可选的引用保留占位并提示需处理 */
+const subAgentOptions = computed(() => {
+  const selfId = isUpdate.value ? currentAgentId.value : undefined;
+  const options: { label: string; value: string }[] = [];
+  const seen = new Set<string>();
+  for (const item of subAgents.value) {
+    if (selfId !== undefined && String(item.agentId) === String(selfId)) {
+      continue;
+    }
+    const value = String(item.agentId);
+    if (seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    options.push({ label: item.name, value });
+  }
+  for (const id of formData.value.subAgentIds) {
+    const value = String(id);
+    if (seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    options.push({
+      label: t('pages.ai.agent.subAgentUnavailable', { id: value }),
       value,
     });
   }
@@ -559,6 +640,47 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
       },
     },
   ],
+  subAgentIds: [
+    {
+      validator: async (_rule, value: ID[]) => {
+        const maxItems = schemaLimit(
+          ['orchestration'],
+          'subAgentIds',
+          'maxItems',
+          20,
+        );
+        if ((value?.length ?? 0) > maxItems) {
+          throw new Error(
+            t('pages.ai.agent.subAgentMaxItems', { count: maxItems }),
+          );
+        }
+        const selfId = isUpdate.value ? currentAgentId.value : undefined;
+        if (
+          selfId !== undefined &&
+          (value ?? []).some((id) => String(id) === String(selfId))
+        ) {
+          throw new Error(t('pages.ai.agent.subAgentSelfForbidden'));
+        }
+      },
+    },
+  ],
+  skillPackageIds: [
+    {
+      validator: async (_rule, value: ID[]) => {
+        const maxItems = schemaLimit(
+          ['skills'],
+          'skillPackageIds',
+          'maxItems',
+          50,
+        );
+        if ((value?.length ?? 0) > maxItems) {
+          throw new Error(
+            t('pages.ai.agent.skillPackageMaxItems', { count: maxItems }),
+          );
+        }
+      },
+    },
+  ],
 }));
 
 const contextRules = computed(() => {
@@ -586,14 +708,23 @@ const contextRules = computed(() => {
 });
 
 async function loadOptions() {
-  const [models, prompts, tools, mcpServersResult, schema] =
-    await Promise.allSettled([
-      aiModelList({ pageSize: 200, status: '0' }),
-      aiPromptList({ isSlot: false, pageSize: 200 }),
-      getAiToolList(),
-      aiMcpServerList({ pageSize: 200, status: '0' }),
-      aiAgentConfigSchema(),
-    ]);
+  const [
+    models,
+    prompts,
+    tools,
+    mcpServersResult,
+    skillsResult,
+    agentsResult,
+    schema,
+  ] = await Promise.allSettled([
+    aiModelList({ pageSize: 200, status: '0' }),
+    aiPromptList({ isSlot: false, pageSize: 200 }),
+    getAiToolList(),
+    aiMcpServerList({ pageSize: 200, status: '0' }),
+    aiSkillPackageList({ status: '0' }),
+    aiAgentList({ pageSize: 500, status: '0' }),
+    aiAgentConfigSchema(),
+  ]);
   if (schema.status === 'fulfilled') {
     configSchema.value = schema.value;
   }
@@ -627,10 +758,25 @@ async function loadOptions() {
   if (mcpServersResult.status === 'fulfilled') {
     mcpServers.value = mcpServersResult.value?.rows ?? [];
   }
+  if (skillsResult.status === 'fulfilled') {
+    skillPackages.value = skillsResult.value ?? [];
+  }
+  if (agentsResult.status === 'fulfilled') {
+    // 只有已发布版本（或本身就是内置资产）才能作为子智能体被引用
+    subAgents.value = (agentsResult.value?.rows ?? [])
+      .filter((item) => item.isBuiltIn || item.publishedVersionId)
+      .map((item) => ({ agentId: item.id, name: item.name }));
+  }
   if (
-    [models, prompts, tools, mcpServersResult, schema].some(
-      (result) => result.status === 'rejected',
-    )
+    [
+      models,
+      prompts,
+      tools,
+      mcpServersResult,
+      skillsResult,
+      agentsResult,
+      schema,
+    ].some((result) => result.status === 'rejected')
   ) {
     window.message.warning(t('pages.ai.agent.optionsLoadFailed'));
   }
@@ -684,6 +830,7 @@ function applyConfig(
     reasoningOutput: config.parameters?.reasoningOutput ?? '',
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
+    skillPackageIds: config.skills?.skillPackageIds ?? [],
     recallEnabled: config.knowledge?.recallEnabled ?? defaults.recallEnabled,
     strictNoHit: config.knowledge?.strictNoHit ?? defaults.strictNoHit,
     rerankModelKey: config.knowledge?.rerankModelKey ?? '',
@@ -691,6 +838,8 @@ function applyConfig(
     threshold: config.knowledge?.threshold ?? defaults.threshold,
     noHitReply: config.knowledge?.noHitReply ?? '',
     toolNames: config.skills?.toolNames ?? [],
+    subAgentIds: config.orchestration?.subAgentIds ?? [],
+    mode: config.mode ?? 'single',
     maxMessages: config.orchestration?.maxMessages ?? defaults.maxMessages,
     maxContextChars:
       config.orchestration?.maxContextChars ?? defaults.maxContextChars,
@@ -715,7 +864,7 @@ function resetPromptVersion() {
 function buildConfig(): AiAgentDraftConfig {
   const data = formData.value;
   return {
-    mode: 'single',
+    mode: data.mode || 'single',
     modelKey: data.modelKey,
     prompt: {
       promptKey: data.promptKey,
@@ -740,10 +889,12 @@ function buildConfig(): AiAgentDraftConfig {
     skills: {
       toolNames: data.toolNames,
       mcpServerIds: data.mcpServerIds,
+      skillPackageIds: data.skillPackageIds,
     },
     orchestration: {
       maxMessages: data.maxMessages,
       maxContextChars: data.maxContextChars,
+      subAgentIds: data.subAgentIds,
     },
     basic: {
       openScript: data.openScript.trim() || null,
@@ -791,6 +942,7 @@ const [BasicModal, modalApi] = useVbenModal({
     try {
       const { agentId } = modalApi.getData() as { agentId?: ID };
       activeTab.value = 'basic';
+      currentAgentId.value = agentId;
       isBuiltIn.value = false;
       isUpdate.value = false;
       agentVersionId.value = undefined;
@@ -1397,6 +1549,43 @@ async function handleConfirm() {
             force-render
           >
             <FormItem
+              :label="$t('pages.ai.agent.mode')"
+              name="mode"
+              :tooltip="$t('pages.ai.agent.modeExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.mode"
+                :options="[
+                  {
+                    label: t('pages.ai.agent.modeSingle'),
+                    value: 'single',
+                  },
+                  {
+                    label: t('pages.ai.agent.modeHierarchical'),
+                    value: 'hierarchical',
+                  },
+                ]"
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.subAgents')"
+              name="subAgentIds"
+              :rules="formRules.subAgentIds"
+              :tooltip="$t('pages.ai.agent.subAgentsExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.subAgentIds"
+                mode="multiple"
+                :max-count="
+                  schemaLimit(['orchestration'], 'subAgentIds', 'maxItems', 20)
+                "
+                :options="subAgentOptions"
+                allow-clear
+                :placeholder="$t('pages.ai.agent.subAgentsPlaceholder')"
+                show-search
+              />
+            </FormItem>
+            <FormItem
               :label="$t('pages.ai.agent.toolNames')"
               name="toolNames"
               :rules="formRules.toolNames"
@@ -1433,6 +1622,24 @@ async function handleConfirm() {
                 "
                 allow-clear
                 :placeholder="$t('pages.ai.agent.mcpServersPlaceholder')"
+                show-search
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.skillPackages')"
+              name="skillPackageIds"
+              :rules="formRules.skillPackageIds"
+              :tooltip="$t('pages.ai.agent.skillPackagesExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.skillPackageIds"
+                mode="multiple"
+                :max-count="
+                  schemaLimit(['skills'], 'skillPackageIds', 'maxItems', 50)
+                "
+                :options="skillPackageOptions"
+                allow-clear
+                :placeholder="$t('pages.ai.agent.skillPackagesPlaceholder')"
                 show-search
               />
             </FormItem>

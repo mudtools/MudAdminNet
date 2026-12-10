@@ -2,6 +2,7 @@ import type {
   AiChatAttachment,
   AiChatId,
   AiChatRequest,
+  AiSamplingOverride,
 } from '@mud/contracts/ai';
 
 /**
@@ -23,6 +24,7 @@ export function buildChatRequest(
   attachments: AiChatAttachment[] = [],
   agentId?: AiChatId | null,
   knowledgeBaseId?: AiChatId | null,
+  override?: AiSamplingOverride | null,
 ): AiChatRequest {
   const message: AiChatRequest['messages'][number] = {
     role: 'user',
@@ -32,11 +34,21 @@ export function buildChatRequest(
     message.attachments = attachments;
   }
   const scoped = knowledgeBaseId !== null && knowledgeBaseId !== undefined;
+  const sampling =
+    override === null || override === undefined
+      ? null
+      : Object.fromEntries(
+          Object.entries(override).filter(([, value]) => value !== null),
+        );
   return {
     sessionId: sessionId || null,
     messages: [message],
     modelKey: modelKey || null,
     agentId: scoped ? null : (agentId ?? null),
     knowledgeBaseId: scoped ? knowledgeBaseId : null,
+    // 全空覆盖不下发，避免与服务端"缺省=快照值"语义产生歧义
+    ...(sampling && Object.keys(sampling).length > 0
+      ? { override: sampling }
+      : {}),
   };
 }

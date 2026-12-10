@@ -115,12 +115,34 @@ export interface AiChatMessage {
  * 聊天请求（agentId 标识已发布智能体；会话按 Agent 与发布版本隔离）。
  * `knowledgeBaseId` 非空表示「知识库作用域会话」：检索范围恒为该单库，与 `agentId` 互斥。
  */
+/** 采样参数快照（与后端 AiAgentModelParameters 一致；缺省字段表示未配置）。 */
+export interface AiAgentModelParameters {
+  temperature?: null | number;
+  topP?: null | number;
+  maxOutputTokens?: null | number;
+  reasoningEffort?: null | string;
+  reasoningOutput?: null | string;
+}
+
+/**
+ * 本轮临时采样覆盖（PRD-23 G3）：仅作用于当轮、不落库，缺省字段沿用快照值。
+ * 不受模型治理开关约束，属调试能力。
+ */
+export interface AiSamplingOverride {
+  temperature?: null | number;
+  topP?: null | number;
+  maxOutputTokens?: null | number;
+  reasoningEffort?: null | string;
+}
+
 export interface AiChatRequest {
   sessionId?: null | string;
   messages: AiChatMessage[];
   modelKey?: null | string;
   agentId?: AiChatId | null;
   knowledgeBaseId?: AiChatId | null;
+  /** 本轮临时采样参数覆盖（仅当轮生效，不落库） */
+  override?: AiSamplingOverride | null;
 }
 
 /** 非流式回复 */
@@ -138,6 +160,8 @@ export interface AiChatReply {
   reasoningContent?: null | string;
   /** 服务端生成的推荐追问（独立超时、不占配额） */
   recommendedQuestions?: null | string[];
+  /** 本轮实际生效的采样参数快照（含覆盖后的终值，调试与回溯用） */
+  effectiveParameters?: AiAgentModelParameters | null;
 }
 
 /** 待确认的 AI 工具动作（M4 提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
@@ -177,6 +201,21 @@ export interface AiChatStreamChunk {
   recommendations?: null | string[];
   /** 文档生成提案（propose_document 结果帧一次性下发；前端渲染确认卡片） */
   pendingAction?: AiPendingAction | null;
+  /**
+   * 子智能体调用信息（仅 phase=tool_result 帧携带）：供对话时间线展示
+   * 「已调用子智能体 X（耗时/token）」；不含结果正文。
+   */
+  subAgent?: AiSubAgentCallInfo | null;
+  /** 本轮实际生效的采样参数快照（首帧携带；调试入口回显用） */
+  effectiveParameters?: AiAgentModelParameters | null;
+}
+
+/** 子智能体调用展示信息（与后端 AiSubAgentCallInfo 一致）。 */
+export interface AiSubAgentCallInfo {
+  name: string;
+  durationMs: number;
+  inputTokens: number;
+  outputTokens: number;
 }
 
 /** 会话列表项（GET /ai/session/list；不含消息正文） */
@@ -205,6 +244,23 @@ export interface AiSessionTurnItem {
   attachments?: AiChatAttachment[] | null;
   /** 服务端按当前用户与知识库权限过滤后的引用。 */
   citations?: AiChatCitation[] | null;
+}
+
+/** 压缩记录（GET /ai/session/{sessionId}/compactions）：某轮之前的历史被折叠为摘要。 */
+export interface AiChatCompactionItem {
+  id: AiChatId;
+  sessionId: string;
+  modelKey?: null | string;
+  agentId?: AiChatId | null;
+  agentVersionId?: AiChatId | null;
+  /** 压缩覆盖到的最大轮次序号（该轮及之前被折叠） */
+  throughSeq: number;
+  summary: string;
+  /** 被折叠的轮数（一问一答为一轮） */
+  droppedTurns: number;
+  /** Trigger=用户/系统触发；Passive=上下文被动压缩 */
+  source: string;
+  createdTime: string;
 }
 
 /** 轮次分页结果（hasMore=true 表示还有更早轮次可加载） */

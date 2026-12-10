@@ -45,12 +45,6 @@ public sealed partial class AiContextSummarizer(
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
-    private static readonly IReadOnlyDictionary<string, string> TemplateValues =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["suggestChars"] = SuggestSummaryChars.ToString(CultureInfo.InvariantCulture)
-        };
-
     /// <summary>内置指令：槽位资产缺失/为空/熔断时的回退值（与 <see cref="AiPromptSlots"/> 同源）。</summary>
     private static string BuiltInInstruction => AiPromptSlots.BuiltIn(AiPromptSlots.ContextSummary);
 
@@ -58,20 +52,22 @@ public sealed partial class AiContextSummarizer(
     private readonly ILogger<AiContextSummarizer> _logger = loggerFactory.CreateLogger<AiContextSummarizer>();
 
     public async Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-        CancellationToken ct = default)
+        int? maxChars = null, CancellationToken ct = default)
     {
         if (dropped.Count == 0 || !options.CurrentValue.Rag.Compaction.Enabled)
         {
             return null;
         }
 
+        // 摘要硬上限（PRD-23 §3.2）：min(现有 1200, 调用方按预算 × SummaryMaxRatio 传入的上限)
+        var effectiveMaxChars = maxChars is > 0 ? Math.Min(maxChars.Value, MaxSummaryChars) : MaxSummaryChars;
         var transcript = BuildTranscript(dropped);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(Timeout);
 
-            var instruction = await ResolveInstructionAsync(ct);
+            var instruction = await ResolveInstructionAsync(effectiveMaxChars, ct);
             var agent = new ChatClientAgent(clientProvider.GetClient(model), new ChatClientAgentOptions
             {
                 Name = "mudadmin-summarizer",
@@ -87,7 +83,7 @@ public sealed partial class AiContextSummarizer(
             }
 
             Log.LogSummaryProduced(_logger, dropped.Count, text.Length);
-            return text.Length <= MaxSummaryChars ? text : text[..MaxSummaryChars];
+            return text.Length <= effectiveMaxChars ? text : text[..effectiveMaxChars];
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -102,7 +98,7 @@ public sealed partial class AiContextSummarizer(
     }
 
     /// <summary>槽位模板 → 内置指令，并渲染 <c>{{suggestChars}}</c>（未知变量原样保留，便于排障）。</summary>
-    private async Task<string> ResolveInstructionAsync(CancellationToken ct)
+    private async Task<string> ResolveInstructionAsync(int effectiveMaxChars, CancellationToken ct)
     {
         var template = BuiltInInstruction;
         if (slotProvider is not null)
@@ -114,7 +110,13 @@ public sealed partial class AiContextSummarizer(
             }
         }
 
-        return PromptTemplate.Render(template, TemplateValues);
+        // 建议字数不超过本次硬上限，避免模板让模型写得比允许的更长
+        var suggested = Math.Min(SuggestSummaryChars, effectiveMaxChars);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["suggestChars"] = suggested.ToString(CultureInfo.InvariantCulture)
+        };
+        return PromptTemplate.Render(template, values);
     }
 
     /// <summary>对话转写：从最新往回收集到预算上限（越近的对话越重要）</summary>
@@ -153,7 +155,10 @@ public sealed partial class AiContextSummarizer(
 /// <summary>摘要端口（便于单测打桩；实现见 <see cref="AiContextSummarizer"/>）</summary>
 public interface IAiContextSummarizer
 {
-    /// <summary>生成摘要；失败返回 null（调用方回退规则拼接）</summary>
+    /// <summary>
+    /// 生成摘要；失败返回 null（调用方回退规则拼接）。
+    /// <paramref name="maxChars"/> 为本次允许的摘要硬上限（null 用实现内常量），最终长度取小。
+    /// </summary>
     Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-        CancellationToken ct = default);
+        int? maxChars = null, CancellationToken ct = default);
 }

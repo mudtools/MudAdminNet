@@ -17,22 +17,37 @@ public sealed class AiAgentPublishValidator(
     IAiAgentMcpStore mcpStore,
     IAiKnowledgeCatalog? knowledgeCatalog = null,
     IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null,
-    IAiMcpServerDirectory? mcpServerDirectory = null)
+    IAiMcpServerDirectory? mcpServerDirectory = null,
+    IAiAgentSubAgentStore? subAgentStore = null,
+    ISysAiSkillPackageRepository? skillPackageRepository = null,
+    IAiAgentSkillStore? skillStore = null)
 {
     public async Task<AiAgentPublishValidation> ValidateAsync(SysAiAgent agent, SysAiAgentVersion version,
         CancellationToken ct = default)
     {
         var issues = new List<AiAgentPublishIssue>();
+        // 子智能体引用只存关系表（快照 JSON 已剥离），发布体检必须回读，不能依赖 ConfigJson；
+        // 回填值同时喂给配置解析，避免 hierarchical 快照因 JSON 无 ID 被 codec 误判为漏配。
+        var subAgentIds = subAgentStore is null
+            ? []
+            : await subAgentStore.GetSubAgentIdsAsync(version.Id, ct);
+        // 技能包引用同为关系表唯一真相（快照 JSON 已剥离）：回读后喂给配置解析，
+        // 并把冻结版本带到校验器做“内容是否已被替换”的诊断。
+        var skillBindings = skillStore is null
+            ? []
+            : await skillStore.GetBindingsAsync(version.Id, ct);
         var draft = AiAgentConfigCodec.Parse(new SysAiAgentDraftBo
         {
             ConfigJson = version.ConfigJson,
             KnowledgeIds = await repository.GetKnowledgeIdsAsync(version.Id, ct)
-        });
+        }, subAgentIds, skillBindings.Select(binding => binding.SkillPackageId).ToArray());
 
         var promptSnapshot = await ResolvePromptAsync(draft, version, issues, ct);
         var model = await ResolveModelAsync(draft, issues, ct);
         await ValidateKnowledgeAsync(draft.Knowledge, draft.Knowledge?.Ids ?? [], issues, ct);
         await ValidateMcpAsync(version.Id, issues, ct);
+        await ValidateSubAgentsAsync(agent, draft.Mode, subAgentIds, issues, ct);
+        await ValidateSkillsAsync(skillBindings, issues, ct);
 
         return new AiAgentPublishValidation(draft, promptSnapshot, model, new AiAgentPublishCheckResult(issues));
     }
@@ -170,6 +185,172 @@ public sealed class AiAgentPublishValidator(
         {
             issues.Add(Blocking("mcp_unavailable", $"MCP 服务不存在或已停用：{string.Join("、", unavailable)}"));
         }
+    }
+
+    /// <summary>
+    /// 子智能体引用校验（PRD-23 §3.1）：禁止自绑定；禁止未发布 / 已停用 / 可见端不含当前端的子智能体；
+    /// 沿「当前草稿边 + 已发布快照边」做 DFS 环检测，成环直接阻断发布。
+    /// </summary>
+    private Task ValidateSubAgentsAsync(SysAiAgent agent, string mode, IReadOnlyList<long> subAgentIds,
+        List<AiAgentPublishIssue> issues, CancellationToken ct)
+    {
+        var hierarchical = string.Equals(mode, AiAgentModes.Hierarchical, StringComparison.Ordinal);
+        if (!hierarchical && subAgentIds.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+        if (subAgentStore is null)
+        {
+            issues.Add(Blocking("subagent_store_missing", "子智能体关系存储未装配，无法发布 hierarchical 智能体"));
+            return Task.CompletedTask;
+        }
+        return ValidateSubAgentsCoreAsync(agent, mode, subAgentIds, issues, ct);
+    }
+
+    private async Task ValidateSubAgentsCoreAsync(SysAiAgent agent, string mode, IReadOnlyList<long> subAgentIds,
+        List<AiAgentPublishIssue> issues, CancellationToken ct)
+    {
+        if (string.Equals(mode, AiAgentModes.Hierarchical, StringComparison.Ordinal) && subAgentIds.Count == 0)
+        {
+            issues.Add(Blocking(AiChatErrorCodes.SubAgentUnavailable, "hierarchical 模式必须至少引用一个子智能体"));
+            return;
+        }
+
+        var parentDomains = string.IsNullOrWhiteSpace(agent.VisibleDomains)
+            ? [SysAiAgent.AdminDomain]
+            : agent.VisibleDomains.Split(SysAiAgent.VisibleDomainsSeparator, StringSplitOptions.TrimEntries);
+        foreach (var subAgentId in subAgentIds)
+        {
+            if (subAgentId == agent.Id)
+            {
+                issues.Add(Blocking(AiChatErrorCodes.AgentCycleDetected, "不能绑定自身为子智能体"));
+                continue;
+            }
+
+            var subAgent = await repository.GetAsync(subAgentId, ct);
+            if (subAgent is null || !subAgent.IsEnabled)
+            {
+                issues.Add(Blocking(AiChatErrorCodes.SubAgentUnavailable, $"子智能体不存在或已停用：#{subAgentId}"));
+                continue;
+            }
+            if (await repository.GetPublishedAsync(subAgentId, ct) is null)
+            {
+                issues.Add(Blocking(AiChatErrorCodes.SubAgentUnavailable, $"子智能体尚未发布，无法被引用：#{subAgentId}"));
+                continue;
+            }
+
+            // 子智能体适用端必须覆盖父智能体的全部端，否则父在对应端子调用会直接不可用
+            var invisible = parentDomains.Where(domain => !subAgent.AllowsDomain(domain)).ToArray();
+            if (invisible.Length > 0)
+            {
+                issues.Add(Blocking(AiChatErrorCodes.SubAgentUnavailable,
+                    $"子智能体「{subAgent.Name}」的适用端不含父智能体的 {string.Join("、", invisible)}，该端将无法调用"));
+            }
+        }
+
+        var cycle = await FindReferenceCycleAsync(agent.Id, subAgentIds, ct);
+        if (cycle is not null)
+        {
+            issues.Add(Blocking(AiChatErrorCodes.AgentCycleDetected,
+                $"子智能体引用存在循环：{string.Join(" → ", cycle.Select(id => $"#{id}"))}"));
+        }
+    }
+
+    /// <summary>
+    /// 技能包引用校验（PRD-23 §3.5）：不存在/已删除/已停用直接阻断；
+    /// 冻结版本落后于当前内容时给出 Warning——发布命令会把引用重绑到当前版本，避免运行期用旧快照找不到正文。
+    /// </summary>
+    private async Task ValidateSkillsAsync(IReadOnlyList<AiAgentSkillBinding> bindings,
+        List<AiAgentPublishIssue> issues, CancellationToken ct)
+    {
+        if (bindings.Count == 0)
+        {
+            return;
+        }
+        if (skillStore is null)
+        {
+            issues.Add(Blocking("skill_store_missing", "技能包关系存储未装配，无法发布绑定了技能包的智能体"));
+            return;
+        }
+        if (skillPackageRepository is null)
+        {
+            issues.Add(Blocking("skill_module_missing", "技能包模块未启用，无法发布绑定了技能包的智能体"));
+            return;
+        }
+
+        foreach (var binding in bindings)
+        {
+            var skill = await skillPackageRepository.GetAsync(binding.SkillPackageId, ct);
+            if (skill is null || skill.DelFlag == "1")
+            {
+                issues.Add(Blocking(AiChatErrorCodes.SkillUnavailable,
+                    $"技能包不存在或已删除：#{binding.SkillPackageId}"));
+                continue;
+            }
+            if (!skill.IsEnabled)
+            {
+                issues.Add(Blocking(AiChatErrorCodes.SkillUnavailable,
+                    $"技能包已停用：#{skill.Id} {skill.Name}"));
+                continue;
+            }
+            if (skill.Version != binding.SkillVersion)
+            {
+                issues.Add(Warning("skill_version_stale",
+                    $"技能包「{skill.Name}」内容已更新（当前 v{skill.Version}，草稿绑定 v{binding.SkillVersion}）；"
+                    + "发布时将按当前版本重新冻结"));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 父→子图环检测：根边取当前草稿的子智能体声明，其余边取各智能体<b>已发布快照</b>的引用；
+    /// 命中环时返回一条可读链路（含回到起点的最后一段）。
+    /// </summary>
+    private async Task<List<long>?> FindReferenceCycleAsync(long rootAgentId, IReadOnlyList<long> draftEdges,
+        CancellationToken ct)
+    {
+        var publishedRefs = new Dictionary<long, IReadOnlyList<long>>();
+
+        async Task<IReadOnlyList<long>> RefsOfAsync(long agentId)
+        {
+            if (publishedRefs.TryGetValue(agentId, out var cached))
+            {
+                return cached;
+            }
+            var version = await repository.GetPublishedAsync(agentId, ct);
+            var refs = version is null ? [] : await subAgentStore!.GetSubAgentIdsAsync(version.Id, ct);
+            publishedRefs[agentId] = refs;
+            return refs;
+        }
+
+        var visiting = new HashSet<long> { rootAgentId };
+
+        async Task<List<long>?> VisitAsync(long current, List<long> path)
+        {
+            var edges = path.Count == 0 ? draftEdges : await RefsOfAsync(current);
+            foreach (var next in edges)
+            {
+                if (next <= 0)
+                {
+                    continue;
+                }
+                if (visiting.Contains(next))
+                {
+                    return [.. path, current, next];
+                }
+
+                visiting.Add(next);
+                var found = await VisitAsync(next, [.. path, current]);
+                if (found is not null)
+                {
+                    return found;
+                }
+                visiting.Remove(next);
+            }
+            return null;
+        }
+
+        return await VisitAsync(rootAgentId, []);
     }
 
     private static AiAgentPublishIssue Blocking(string code, string message)

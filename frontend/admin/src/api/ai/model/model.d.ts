@@ -39,13 +39,39 @@ export interface AiModel {
   status?: string;
   /** Y/N */
   isDefault?: string;
-  /** 降级模型标识（主模型首字节前失败时单层降级到该模型；空 = 不降级） */
-  fallbackModelKey?: null | string;
+  /**
+   * 有序降级链（≤3 层）：主模型失败时按数组顺序依次重试，空 = 不降级。
+   * 后端在保存与运行时都会校验目标存在且为启用中的 Chat 模型。
+   */
+  fallbackChain?: null | string[];
   /** 每用户每日调用上限（0 = 不限） */
   dailyQuota?: number;
   remark?: string;
   createTime?: string;
   updateTime?: string;
+}
+
+/**
+ * 模型模板预设行（与后端 AiProviderModelPresetVo 对齐）：
+ * 模型页「从模板快速填充」的后端唯一真源。
+ */
+export interface AiProviderModelPreset {
+  /** 供应商标识（如 deepseek/qwen/ollama） */
+  provider: string;
+  /** Chat/Embedding/Rerank */
+  modelType: AiModelType;
+  /** 上游模型名 */
+  modelName: string;
+  /** 向量维度（仅 Embedding） */
+  dimension?: null | number;
+  /** 是否支持工具调用（仅 Chat） */
+  supportsTools?: boolean;
+  /** OpenAI 兼容根地址（可空，由用户填写） */
+  baseUrl?: null | string;
+  /** 官方文档链接 */
+  docsUrl?: null | string;
+  /** 排序权重（小在前） */
+  sort?: number;
 }
 
 /**

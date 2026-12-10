@@ -1,12 +1,18 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
-import type { AiModel, AiModelTestPayload, AiModelTestResult } from './model';
+import type {
+  AiModel,
+  AiModelTestPayload,
+  AiModelTestResult,
+  AiProviderModelPreset,
+} from './model';
 
 import { runtime } from '@/runtime';
 
 enum Api {
   changeStatus = '/ai/model/changeStatus',
   list = '/ai/model/list',
+  presets = '/ai/model/presets',
   root = '/ai/model',
   setDefault = '/ai/model/setDefault',
   test = '/ai/model/test',
@@ -47,6 +53,16 @@ export function aiModelChangeStatus(data: Partial<AiModel>) {
 /** 设为默认（要求已启用） */
 export function aiModelSetDefault(id: ID) {
   return runtime.http.putWithMsg(Api.setDefault, { id });
+}
+
+/**
+ * 模型模板预设目录（GET /ai/model/presets）：
+ * 模板面板的唯一真源，`modelType` 为空返回全部用途。
+ */
+export function aiModelPresets(modelType?: AiModel['modelType']) {
+  return runtime.http.get<AiProviderModelPreset[]>(Api.presets, {
+    params: modelType ? { modelType } : undefined,
+  });
 }
 
 /**

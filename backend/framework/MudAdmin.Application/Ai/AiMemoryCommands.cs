@@ -18,6 +18,7 @@ namespace MudAdmin.Application.Ai;
 public sealed class CreateAiMemoryCommandHandler(
     IAiAgentMemoryStore store,
     IAiMemoryEmbeddingProvider embeddingProvider,
+    IAiMemoryVectorSync vectorSync,
     IOptionsMonitor<AiOptions> options,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICommandHandler<CreateAiMemoryCommand, AiMemorySaveResult>
@@ -36,9 +37,10 @@ public sealed class CreateAiMemoryCommandHandler(
         var duplicate = await store.FindDuplicateAsync(userId, type, keywords, now, cancellationToken);
         if (duplicate is not null)
         {
-            duplicate.UpdateDetails(content, keywords, request.Importance, request.ExpireTime);
+            duplicate.UpdateDetails(content, keywords, request.Importance, request.ExpireTime, now);
             duplicate.SetEmbedding(embedding);
             await store.UpdateAsync(duplicate, cancellationToken);
+            vectorSync.ScheduleUpsert(duplicate.Id, userId, duplicate.AgentId, duplicate.Embedding);
             return new AiMemorySaveResult(duplicate.Id, true);
         }
 
@@ -49,9 +51,10 @@ public sealed class CreateAiMemoryCommandHandler(
         }
 
         var memory = SysAiAgentMemory.Create(userId, request.AgentId, type, content, keywords,
-            request.Importance, request.ExpireTime);
+            request.Importance, request.ExpireTime, now);
         memory.SetEmbedding(embedding);
         await store.AddAsync(memory, cancellationToken);
+        vectorSync.ScheduleUpsert(memory.Id, userId, memory.AgentId, memory.Embedding);
         return new AiMemorySaveResult(memory.Id, false);
     }
 }
@@ -60,12 +63,15 @@ public sealed class CreateAiMemoryCommandHandler(
 public sealed class UpdateAiMemoryCommandHandler(
     IAiAgentMemoryStore store,
     IAiMemoryEmbeddingProvider embeddingProvider,
+    IAiMemoryVectorSync vectorSync,
     IOptionsMonitor<AiOptions> options,
-    ICurrentUser currentUser) : ICommandHandler<UpdateAiMemoryCommand, bool>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<UpdateAiMemoryCommand, bool>
 {
     public async ValueTask<bool> Handle(UpdateAiMemoryCommand command, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法更正记忆");
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var memory = await store.FindAsync(userId, command.Id, cancellationToken);
         if (memory is null)
         {
@@ -75,9 +81,10 @@ public sealed class UpdateAiMemoryCommandHandler(
         AiMemoryLimits.EnsureContent(SysAiAgentMemory.NormalizeContent(command.Request.Content),
             options.CurrentValue.Memory.MaxContentChars);
         memory.UpdateDetails(command.Request.Content, command.Request.Keywords, command.Request.Importance,
-            command.Request.ExpireTime);
+            command.Request.ExpireTime, now);
         memory.SetEmbedding(await embeddingProvider.TryEmbedAsync(memory.Content, cancellationToken));
         await store.UpdateAsync(memory, cancellationToken);
+        vectorSync.ScheduleUpsert(memory.Id, userId, memory.AgentId, memory.Embedding);
         return true;
     }
 }
@@ -101,23 +108,36 @@ internal static class AiMemoryLimits
 /// <summary>遗忘记忆：逻辑删除；越权与不存在同语义。</summary>
 public sealed class DeleteAiMemoryCommandHandler(
     IAiAgentMemoryStore store,
+    IAiMemoryVectorSync vectorSync,
     ICurrentUser currentUser) : ICommandHandler<DeleteAiMemoryCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteAiMemoryCommand command, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法删除记忆");
-        return await store.DeleteAsync(userId, command.Id, cancellationToken);
+        var deleted = await store.DeleteAsync(userId, command.Id, cancellationToken);
+        if (deleted)
+        {
+            vectorSync.ScheduleDelete(command.Id);
+        }
+        return deleted;
     }
 }
 
 /// <summary>批量遗忘记忆：仅删除本人记忆，返回实际删除条数。</summary>
 public sealed class DeleteAiMemoriesCommandHandler(
     IAiAgentMemoryStore store,
+    IAiMemoryVectorSync vectorSync,
     ICurrentUser currentUser) : ICommandHandler<DeleteAiMemoriesCommand, int>
 {
     public async ValueTask<int> Handle(DeleteAiMemoriesCommand command, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法删除记忆");
-        return await store.DeleteManyAsync(userId, command.Ids, cancellationToken);
+        var deleted = await store.DeleteManyAsync(userId, command.Ids, cancellationToken);
+        // 只删本人：无法从返回值确定具体命中项，对所有请求 ID 排队删除（后端对不存在的点幂等）。
+        foreach (var id in command.Ids.Distinct())
+        {
+            vectorSync.ScheduleDelete(id);
+        }
+        return deleted;
     }
 }

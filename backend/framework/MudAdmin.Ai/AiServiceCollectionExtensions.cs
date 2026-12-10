@@ -57,8 +57,13 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiMemoryEmbeddingProvider, AiMemoryEmbeddingProvider>();
         services.AddScoped<IAiAgentMemoryRetriever, AiAgentMemoryRetriever>();
         services.AddScoped<AiMemoryToolService>();
+        // 记忆向量双通道（Ai:Memory:VectorEnabled）：写库成功后异步同步到外部集合；
+        // 后端 IAiMemoryVectorStore 由知识模块按 Provider 装配，未装配时同步器静默跳过。
+        services.TryAddSingleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>();
         // 上下文用量（复用会话裁剪口径与 tokenizer）
         services.AddScoped<IAiContextUsageProvider, AiContextUsageProvider>();
+        // token 计数：触发判定与历史裁剪共用同一口径（PRD-23 §3.2 V4）；供会话存储注入
+        services.AddSingleton<IAiTokenCounter, AiTokenCounter>();
         // 推荐问题（独立超时；不写用量、不占配额）
         services.AddScoped<IAiQuestionRecommender, AiQuestionRecommender>();
         // 远程文件解析（白名单 + IDocumentTextExtractor，不落库）
@@ -70,6 +75,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）
         services.AddScoped<IQueryExpander, LlmQueryExpander>();
+        // 子智能体即工具（PRD-23 §3.1）：委托会话链路执行，独立 threadId + 父子轮用量归因
+        services.AddScoped<IAiSubAgentInvoker, Chat.AiSubAgentInvoker>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());

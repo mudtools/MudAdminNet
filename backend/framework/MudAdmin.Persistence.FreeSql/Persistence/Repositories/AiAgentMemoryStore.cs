@@ -148,6 +148,22 @@ public sealed class AiAgentMemoryStore(IFreeSql fsql, TimeProvider timeProvider)
                         && (a.ExpireTime == null || a.ExpireTime > nowUtc))
             .CountAsync(ct);
 
+    public async Task RecordHitsAsync(long userId, IReadOnlyList<long> ids, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return;
+        }
+
+        var idList = ids.Distinct().ToList();
+        await fsql.Update<SysAiAgentMemory>()
+            .Where(a => a.UserId == userId && idList.Contains(a.Id))
+            .Set(a => a.HitCount + 1)
+            .Set(a => a.LastHitTime, nowUtc)
+            .ExecuteAffrowsAsync(ct);
+    }
+
     private static AiMemoryItem ToItem(SysAiAgentMemory memory, DateTime nowUtc) => new(
         memory.Id,
         memory.AgentId,

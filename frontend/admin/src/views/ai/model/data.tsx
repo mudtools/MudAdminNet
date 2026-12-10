@@ -6,7 +6,7 @@ import { $t } from '@/locales';
 import { IconifyIcon } from '@mud/ui/icons';
 import { Tag } from 'antdv-next';
 
-import { findProviderPreset } from './provider-presets';
+import { findProviderMeta } from './provider-presets';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
@@ -38,7 +38,7 @@ export const columns: VxeGridProps['columns'] = [
           return '-';
         }
         // 预设之外的自定义供应商用语义图标兜底（与抽屉里的回退一致）
-        const preset = findProviderPreset(provider);
+        const preset = findProviderMeta(provider);
         return (
           <div
             class="flex items-center gap-1.5"
@@ -148,16 +148,25 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     title: 'pages.ai.model.columnFallback',
-    field: 'fallbackModelKey',
-    width: 150,
+    field: 'fallbackChain',
+    width: 190,
     showOverflow: true,
     slots: {
-      default: ({ row }) =>
-        row.fallbackModelKey ? (
-          <Tag color="orange">{row.fallbackModelKey}</Tag>
-        ) : (
-          '-'
-        ),
+      default: ({ row }) => {
+        const chain = (row.fallbackChain ?? []).filter(Boolean) as string[];
+        if (chain.length === 0) {
+          return '-';
+        }
+        return (
+          <span class="flex flex-wrap gap-1">
+            {chain.map((key, index) => (
+              <Tag color="orange" key={key}>
+                {index + 1}. {key}
+              </Tag>
+            ))}
+          </span>
+        );
+      },
     },
   },
   {

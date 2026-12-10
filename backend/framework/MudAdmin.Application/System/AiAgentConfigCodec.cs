@@ -12,7 +12,13 @@ namespace MudAdmin.Application.System;
 /// <summary>智能体草稿归一与发布冻结的唯一口径。</summary>
 public static class AiAgentConfigCodec
 {
-    public static AiAgentDraftConfig Parse(SysAiAgentDraftBo body)
+    /// <summary>
+    /// 解析草稿/快照入参。<paramref name="subAgentIds"/> / <paramref name="skillPackageIds"/> 仅用于发布体检等
+    /// “从关系表回填”的读取场景：快照 JSON 已按 <see cref="WithoutReferences"/> 剥离这两类 ID，此时允许暂时为空，
+    /// 缺失引用由 <c>AiAgentPublishValidator</c> 统一转为阻断诊断；草稿入参不传该参数，空引用仍按非法处理。
+    /// </summary>
+    public static AiAgentDraftConfig Parse(SysAiAgentDraftBo body, IReadOnlyList<long>? subAgentIds = null,
+        IReadOnlyList<long>? skillPackageIds = null)
     {
         AiAgentDraftConfig config;
         try
@@ -26,7 +32,7 @@ public static class AiAgentConfigCodec
             throw new ServiceException($"智能体配置 JSON 不合法：{ex.Message}");
         }
 
-        return Normalize(config, body.KnowledgeIds);
+        return Normalize(config, body.KnowledgeIds, subAgentIds, skillPackageIds);
     }
 
     public static (string Json, string Hash) SerializeDraft(AiAgentDraftConfig config)
@@ -143,23 +149,27 @@ public static class AiAgentConfigCodec
     }
 
     /// <summary>
-    /// 知识库与 MCP 服务引用只以归一关系表为唯一真相：持久化配置 JSON（草稿与发布快照）不写这两类 ID，
+    /// 知识库、子智能体与技能包引用只以归一关系表为唯一真相：持久化配置 JSON（草稿与发布快照）不写这三类 ID，
     /// 读取方统一从关系表回填。
     /// </summary>
     private static AiAgentDraftConfig WithoutReferences(AiAgentDraftConfig config)
         => config with
         {
             Knowledge = config.Knowledge is null ? null : config.Knowledge with { Ids = null },
-            Skills = config.Skills is null ? null : config.Skills with { McpServerIds = null }
+            Skills = config.Skills is null
+                ? null
+                : config.Skills with { McpServerIds = null, SkillPackageIds = null },
+            // 子智能体引用与知识库/MCP/技能包同为关系表唯一真相：快照 JSON 不写 ID
+            Orchestration = config.Orchestration is null
+                ? null
+                : config.Orchestration with { SubAgentIds = null }
         };
 
-    private static AiAgentDraftConfig Normalize(AiAgentDraftConfig config, IReadOnlyList<long>? knowledgeIds)
+    private static AiAgentDraftConfig Normalize(AiAgentDraftConfig config, IReadOnlyList<long>? knowledgeIds,
+        IReadOnlyList<long>? subAgentIds = null, IReadOnlyList<long>? skillPackageIds = null)
     {
-        var mode = config.Mode?.Trim().ToLowerInvariant() ?? "single";
-        if (mode != "single")
-        {
-            throw new ServiceException("智能体编排模式只支持 single");
-        }
+        var mode = AiAgentModes.Normalize(config.Mode)
+                   ?? throw new ServiceException($"智能体编排模式只支持 {AiAgentModes.Single}、{AiAgentModes.Hierarchical}");
 
         var modelKey = config.ModelKey?.Trim() ?? string.Empty;
         SysAiModel.ValidateModelKey(modelKey);
@@ -180,8 +190,26 @@ public static class AiAgentConfigCodec
 
         var parameters = NormalizeParameters(config.Parameters ?? new AiAgentModelParameters());
         var knowledge = NormalizeKnowledge(config.Knowledge ?? new AiAgentKnowledgeConfig(), knowledgeIds);
-        var skills = NormalizeSkills(config.Skills ?? new AiAgentSkillsConfig());
-        var orchestration = config.Orchestration ?? new AiAgentOrchestrationConfig();
+        var skills = NormalizeSkills(config.Skills ?? new AiAgentSkillsConfig(), skillPackageIds);
+        var orchestration = NormalizeOrchestration(config.Orchestration ?? new AiAgentOrchestrationConfig(),
+            mode, subAgentIds);
+
+        return new AiAgentDraftConfig(mode, modelKey, new AiAgentPromptReference(promptKey, config.Prompt.Version),
+            parameters, knowledge, skills, orchestration, NormalizeBasic(config.Basic ?? new AiAgentBasicConfig()),
+            NormalizeGovernance(config.Governance));
+    }
+
+    /// <summary>
+    /// 编排配置归一：hierarchical 必须有 1–20 个不重复的子智能体标识（升序），single 直接清空；
+    /// maxReferenceDepth 缺省 8，范围 1–8。
+    /// <para>
+    /// <paramref name="externalSubAgentIds"/> 非 null 表示调用方已从关系表回填（发布体检读取快照）：
+    /// 此时以回填值为准且允许为空，是否缺失由校验器裁决；为 null 表示草稿入参，空引用直接拒绝。
+    /// </para>
+    /// </summary>
+    private static AiAgentOrchestrationConfig NormalizeOrchestration(AiAgentOrchestrationConfig orchestration,
+        string mode, IReadOnlyList<long>? externalSubAgentIds)
+    {
         if (orchestration.MaxMessages is < 1 or > 200)
         {
             throw new ServiceException("上下文中消息条数必须在 1–200 之间");
@@ -190,17 +218,48 @@ public static class AiAgentConfigCodec
         {
             throw new ServiceException("上下文字符预算必须在 1000–1000000 之间");
         }
+        if (orchestration.MaxReferenceDepth is < 1 or > 8)
+        {
+            throw new ServiceException("引用深度必须在 1–8 之间");
+        }
 
-        return new AiAgentDraftConfig(mode, modelKey, new AiAgentPromptReference(promptKey, config.Prompt.Version),
-            parameters, knowledge, skills, orchestration, NormalizeBasic(config.Basic ?? new AiAgentBasicConfig()),
-            NormalizeGovernance(config.Governance));
+        IReadOnlyList<long>? subAgentIds = null;
+        if (string.Equals(mode, AiAgentModes.Hierarchical, StringComparison.Ordinal))
+        {
+            // 发布体检从关系表回填时允许为空，交由 AiAgentPublishValidator 出阻断诊断；
+            // 草稿入参没有外部来源，空引用就是用户漏配，必须在此拒绝。
+            var declared = externalSubAgentIds ?? orchestration.SubAgentIds;
+            if (declared is not { Count: > 0 } && externalSubAgentIds is null)
+            {
+                throw new ServiceException("hierarchical 模式必须至少引用一个子智能体");
+            }
+            if (declared.Count > 20)
+            {
+                throw new ServiceException("子智能体最多 20 个");
+            }
+            if (declared.Any(id => id <= 0))
+            {
+                throw new ServiceException("子智能体标识必须大于零");
+            }
+            subAgentIds = declared.Distinct().Order().ToArray();
+        }
+
+        return orchestration with
+        {
+            SubAgentIds = subAgentIds,
+            MaxReferenceDepth = orchestration.MaxReferenceDepth ?? 8
+        };
     }
 
     /// <summary>治理配置归一：快照缺失视为允许；发布体检验证锁定语义不在此处（执行侧单点校验）。</summary>
     private static AiAgentGovernanceConfig NormalizeGovernance(AiAgentGovernanceConfig? governance)
         => governance ?? new AiAgentGovernanceConfig();
 
-    private static AiAgentModelParameters NormalizeParameters(AiAgentModelParameters parameters)
+    /// <summary>
+    /// 采样参数取值范围校验（发布与运行期共用唯一口径）：
+    /// Temperature 0–2、TopP (0,1]、MaxOutputTokens 1–1000000；null 表示使用模型资产默认值。
+    /// </summary>
+    public static AiAgentModelParameters NormalizeParameters(AiAgentModelParameters parameters)
     {
         if (parameters.Temperature is { } temperature && (!double.IsFinite(temperature) || temperature is < 0 or > 2))
         {
@@ -261,12 +320,47 @@ public static class AiAgentConfigCodec
         };
     }
 
-    private static AiAgentSkillsConfig NormalizeSkills(AiAgentSkillsConfig skills)
+    /// <summary>
+    /// 工具名与 MCP / 技能包引用归一。<paramref name="externalSkillPackageIds"/> 语义同子智能体：
+    /// 非 null 表示已从关系表回填（允许为空，交由校验器裁决），null 表示草稿入参。
+    /// </summary>
+    private static AiAgentSkillsConfig NormalizeSkills(AiAgentSkillsConfig skills,
+        IReadOnlyList<long>? externalSkillPackageIds = null)
         => skills with
         {
             ToolNames = NormalizeNames(skills.ToolNames, 100, 100, "工具"),
-            McpServerIds = NormalizeMcpServerIds(skills.McpServerIds)
+            McpServerIds = NormalizeMcpServerIds(skills.McpServerIds),
+            SkillPackageIds = NormalizeSkillPackageIds(skills.SkillPackageIds, externalSkillPackageIds)
         };
+
+    private static long[]? NormalizeSkillPackageIds(IReadOnlyList<long>? declared,
+        IReadOnlyList<long>? externalSkillPackageIds)
+    {
+        if (externalSkillPackageIds is not null)
+        {
+            if (externalSkillPackageIds.Count > 50)
+            {
+                throw new ServiceException("单个智能体最多引用 50 个技能包");
+            }
+            if (externalSkillPackageIds.Any(id => id <= 0))
+            {
+                throw new ServiceException("技能包标识必须大于零");
+            }
+            return externalSkillPackageIds.Distinct().Order().ToArray();
+        }
+
+        var source = declared ?? [];
+        if (source.Count > 50)
+        {
+            throw new ServiceException("单个智能体最多引用 50 个技能包");
+        }
+        if (source.Any(id => id <= 0))
+        {
+            throw new ServiceException("技能包标识必须大于零");
+        }
+        var normalized = source.Distinct().Order().ToArray();
+        return normalized.Length == 0 ? null : normalized;
+    }
 
     private static string[]? NormalizeMcpServerIds(IReadOnlyList<string>? values)
     {
@@ -330,8 +424,12 @@ public static class AiAgentConfigCodec
         {
             throw new ServiceException("问题推荐提示词不能超过 2000 个字符");
         }
+
+        // 未知会话模式回退 default（与前端枚举解耦，避免脏值直接进快照）
+        var chatMode = AiChatModes.Normalize(basic.ChatMode);
         return basic with
         {
+            ChatMode = chatMode,
             OpenQuestions = questions,
             Commands = commands,
             QuestionRecommend = basic.QuestionRecommend is null

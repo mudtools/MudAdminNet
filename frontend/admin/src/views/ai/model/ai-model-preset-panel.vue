@@ -12,10 +12,9 @@ import { Divider, Segmented, Select, Tag } from 'antdv-next';
 
 import { AI_MODEL_TYPE_OPTIONS } from './model';
 import {
-  findProviderPreset,
+  findProviderMeta,
   hasPresetForType,
   presetModelsOfType,
-  PROVIDER_PRESETS,
   rerankEndpoint,
 } from './provider-presets';
 
@@ -23,17 +22,28 @@ import {
  * 模板助手（非模态浮层面板）：浮在抽屉左侧，不带遮罩，表单与面板可同时操作。
  * 面板内浏览用途只影响筛选与预览，套用按钮才写入表单（避免"只浏览也改配置"）。
  */
-const props = defineProps<{
-  /** 表单已有端点/模型名：用于提示"套用会覆盖" */
-  hasExisting: boolean;
-  /** 当前表单的模型类型：面板用途跟随它，切换后自动重选可用模板 */
-  modelType: AiModelType;
-  /** 是否展示面板（由抽屉控制） */
-  open: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** 表单已有端点/模型名：用于提示"套用会覆盖" */
+    hasExisting: boolean;
+    /** 目录加载失败：提示重试（拉取由抽屉负责） */
+    loadFailed?: boolean;
+    /** 目录加载中：禁用套用并显示加载态 */
+    loading?: boolean;
+    /** 当前表单的模型类型：面板用途跟随它，切换后自动重选可用模板 */
+    modelType: AiModelType;
+    /** 是否展示面板（由抽屉控制） */
+    open: boolean;
+    /** 后端模板目录聚合结果（唯一真源 GET /ai/model/presets） */
+    presets: ProviderPreset[];
+  }>(),
+  { loading: false, loadFailed: false },
+);
 
 const emit = defineEmits<{
   apply: [payload: { model: ProviderModelPreset; preset: ProviderPreset }];
+  /** 目录加载失败时请求抽屉重拉 */
+  retry: [];
   'update:open': [value: boolean];
 }>();
 
@@ -64,15 +74,17 @@ const purposeOptions = computed(() =>
 
 /** 只列当前用途有模板的供应商：没有模板的厂商直接在表单里手填即可 */
 const providerOptions = computed(() =>
-  PROVIDER_PRESETS.filter((preset) =>
-    hasPresetForType(preset, purpose.value),
-  ).map((preset) => ({
-    label: t(preset.labelKey),
-    value: preset.key,
-  })),
+  props.presets
+    .filter((preset) => hasPresetForType(preset, purpose.value))
+    .map((preset) => ({
+      label: t(preset.labelKey),
+      value: preset.key,
+    })),
 );
 
-const activePreset = computed(() => findProviderPreset(presetKey.value));
+const activePreset = computed(() =>
+  props.presets.find((preset) => preset.key === presetKey.value),
+);
 
 /** 下拉展示用：主标签是上游模型名（短且精确），副标签是友好名与维度 */
 const modelOptions = computed(() =>
@@ -96,8 +108,7 @@ function modelMetaOf(name: unknown) {
 }
 
 function modelFriendly(name: unknown) {
-  const model = modelMetaOf(name);
-  return model ? t(model.labelKey) : String(name ?? '');
+  return String(name ?? '');
 }
 
 function modelDimension(name: unknown) {
@@ -107,7 +118,7 @@ function modelDimension(name: unknown) {
 /** 下拉项图标：未知供应商用语义图标兜底 */
 function presetIcon(key?: unknown) {
   return typeof key === 'string'
-    ? (findProviderPreset(key)?.icon ?? 'lucide:box')
+    ? (findProviderMeta(key)?.icon ?? 'lucide:box')
     : 'lucide:box';
 }
 
@@ -118,7 +129,7 @@ const activeRerankUrl = computed(() =>
 
 /** 选中供应商不支持新用途时，自动落到该用途的第一个可用模板 */
 function syncSelection() {
-  const preset = findProviderPreset(presetKey.value);
+  const preset = props.presets.find((item) => item.key === presetKey.value);
   const models = presetModelsOfType(preset, purpose.value);
   if (models.length > 0) {
     if (!models.some((model) => model.name === presetModelName.value)) {
@@ -127,7 +138,7 @@ function syncSelection() {
     return;
   }
 
-  const fallback = PROVIDER_PRESETS.find((item) =>
+  const fallback = props.presets.find((item) =>
     hasPresetForType(item, purpose.value),
   );
   presetKey.value = fallback?.key;
@@ -148,7 +159,7 @@ watch(purpose, () => {
 });
 
 watch(presetKey, (key) => {
-  const preset = findProviderPreset(key);
+  const preset = props.presets.find((item) => item.key === key);
   const models = presetModelsOfType(preset, purpose.value);
   if (!models.some((model) => model.name === presetModelName.value)) {
     presetModelName.value = models[0]?.name;
@@ -368,6 +379,23 @@ function close() {
           </div>
 
           <div
+            v-if="loadFailed"
+            class="border-destructive/30 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm leading-6"
+          >
+            {{ $t('pages.ai.model.presetLoadFailed') }}
+            <a class="text-primary hover:underline" @click="emit('retry')">
+              {{ $t('pages.ai.model.presetRetry') }}
+            </a>
+          </div>
+
+          <div
+            v-else-if="loading"
+            class="text-muted-foreground text-sm leading-6"
+          >
+            {{ $t('pages.ai.model.presetLoading') }}
+          </div>
+
+          <div
             v-if="hasExisting"
             class="border-warning/30 bg-warning/10 text-warning rounded-md border px-3 py-2 text-sm leading-6"
           >
@@ -381,7 +409,7 @@ function close() {
           </div>
           <a-button
             block
-            :disabled="!selectedModel"
+            :disabled="!selectedModel || loading"
             type="primary"
             @click="handleApply"
           >

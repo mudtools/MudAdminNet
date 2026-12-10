@@ -161,6 +161,8 @@ internal static class InstallSeedData
     private const long AiUsageMenu = 1761400000000000140L;
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
     private const long AiMemoryMenu = 1761400000000000144L;
+    /// <summary>AI 技能包（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
+    private const long AiSkillMenu = 1761400000000000146L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -214,6 +216,7 @@ internal static class InstallSeedData
                 new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 8, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
+                new(AiSkillMenu, AiDirId, "AI 技能", 9, "C", "skill-package", "ai/skill-package/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
                 new(AiKnowledgeMenu, AiKnowledgeDir, "知识库", 1, "C", "library", "ai-knowledge/library/index", "ai:knowledge:list", "lucide:library", I18nKey: "menu.aiKnowledge.library"),
@@ -405,6 +408,8 @@ internal static class InstallSeedData
             Btn(1761400000000001684L, AiMcpMenu, "MCP 探针", "ai:mcp:probe", 5),
             // AI 记忆（个人记忆查看与维护）
             Btn(1761400000000001692L, AiMemoryMenu, "记忆查询", "ai:memory:query", 1),
+            Btn(1761400000000001685L, AiSkillMenu, "技能包查询", "ai:skill:list", 1),
+            Btn(1761400000000001686L, AiSkillMenu, "技能包管理", "ai:skill:manage", 2),
             Btn(1761400000000001693L, AiMemoryMenu, "记忆编辑", "ai:memory:edit", 2),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
@@ -638,7 +643,14 @@ public static class AiAssetInstallSeeds
             new AiPromptSeed(1761400000000020103L, AiPromptSlots.ContextSummary, "上下文摘要",
                 AiPromptSlots.BuiltIn(AiPromptSlots.ContextSummary), SlotRemark),
             new AiPromptSeed(1761400000000020104L, AiPromptSlots.FollowUp, "追问推荐",
-                AiPromptSlots.BuiltIn(AiPromptSlots.FollowUp), SlotRemark)
+                AiPromptSlots.BuiltIn(AiPromptSlots.FollowUp), SlotRemark),
+            // 会话工作模式协议（plan/ask）与长期记忆召回包装：正文取自 AiPromptSlots，与代码回退值同源
+            new AiPromptSeed(1761400000000020105L, AiPromptSlots.WorkPlan, "会话工作模式 · Plan",
+                AiPromptSlots.BuiltIn(AiPromptSlots.WorkPlan), SlotRemark),
+            new AiPromptSeed(1761400000000020106L, AiPromptSlots.WorkAsk, "会话工作模式 · Ask",
+                AiPromptSlots.BuiltIn(AiPromptSlots.WorkAsk), SlotRemark),
+            new AiPromptSeed(1761400000000020107L, AiPromptSlots.MemoryRecall, "长期记忆召回包装",
+                AiPromptSlots.BuiltIn(AiPromptSlots.MemoryRecall), SlotRemark)
         ],
         new AiAgentSeed(
             1761400000000020110L,
@@ -660,5 +672,102 @@ public static class AiAssetInstallSeeds
                 new AiAgentKnowledgeConfig(false),
                 new AiAgentSkillsConfig(),
                 new AiAgentOrchestrationConfig(),
-                new AiAgentBasicConfig("你好，我是系统助手，有什么可以帮你？"))));
+                new AiAgentBasicConfig("你好，我是系统助手，有什么可以帮你？"))),
+        ProviderModelPresets());
+
+    /// <summary>模型模板预设起始 ID（1761400000000020200 起，只补缺、固定 ID）。</summary>
+    private const long ProviderModelPresetIdStart = 1761400000000020200L;
+
+    /// <summary>
+    /// 内置模型模板预设：与前端 <c>views/ai/model/provider-presets.ts</c> 对齐的口径快照
+    /// （供应商 + OpenAI 兼容根地址 + 官方文档 + 上游模型名/用途/维度）。
+    /// 维护约定同前端：只放长期稳定的通用模型名，不追新；端点变更以官方文档为准；
+    /// 套用时仍可手改，后端不对 provider 做强枚举校验。前端文件保留展示用 labelKey/i18n，
+    /// 后端只保存“填什么”，两端以本表为唯一事实来源。
+    /// </summary>
+    private static IReadOnlyList<AiProviderModelPresetSeed> ProviderModelPresets()
+    {
+        var providers = new (string Provider, string BaseUrl, string DocsUrl,
+            (string Type, string Name, int? Dimension)[] Models)[]
+        {
+            ("deepseek", "https://api.deepseek.com/v1",
+                "https://api-docs.deepseek.com/zh-cn/quick_start/pricing",
+                [("Chat", "deepseek-v4-pro", null), ("Chat", "deepseek-flash", null)]),
+            ("qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "https://help.aliyun.com/zh/model-studio/core-concepts",
+                [
+                    ("Chat", "qwen4-max", null), ("Chat", "qwen3.7-plus", null), ("Chat", "qwen3.8-flash", null),
+                    ("Embedding", "text-embedding-v4", 1024), ("Embedding", "text-embedding-v3", 1024)
+                ]),
+            ("zhipu", "https://open.bigmodel.cn/api/paas/v4",
+                "https://docs.bigmodel.cn/cn/guide/start/model-overview",
+                [
+                    ("Chat", "glm-5.3", null), ("Chat", "glm-5.3-flash", null), ("Chat", "glm-4.7-flash", null),
+                    ("Embedding", "embedding-3", 2048), ("Rerank", "rerank", null)
+                ]),
+            ("moonshot", "https://api.moonshot.cn/v1", "https://platform.kimi.com/docs",
+                [
+                    ("Chat", "kimi-k3.1-pro", null), ("Chat", "kimi-k3.1-pro-highspeed", null),
+                    ("Chat", "kimi-k3", null)
+                ]),
+            ("siliconflow", "https://api.siliconflow.cn/v1", "https://docs.siliconflow.cn/",
+                [
+                    ("Chat", "deepseek-ai/DeepSeek-V4-Pro", null),
+                    ("Chat", "Qwen/Qwen3-VL-32B-Instruct", null),
+                    ("Chat", "zai/GLM-5.3", null),
+                    ("Embedding", "BAAI/bge-m3", 1024),
+                    ("Rerank", "BAAI/bge-reranker-v2-m3", null)
+                ]),
+            ("volces", "https://ark.cn-beijing.volces.com/api/v3",
+                "https://www.volcengine.com/docs/82379",
+                [
+                    ("Chat", "doubao-seed-2-1-pro-260915", null),
+                    ("Chat", "doubao-seed-2-1-lite-260915", null)
+                ]),
+            ("hunyuan", "https://tokenhub.tencentmaas.com/v1",
+                "https://cloud.tencent.com/document/product/1823/130079",
+                [("Chat", "hy4", null), ("Chat", "hy4-flash", null), ("Chat", "hy3", null)]),
+            ("qianfan", "https://qianfan.baidubce.com/v2",
+                "https://cloud.baidu.com/doc/qianfan-docs/s/7m95lyy43",
+                [
+                    ("Chat", "ernie-5.1", null), ("Chat", "ernie-5.5-flash-preview", null),
+                    ("Chat", "deepseek-v4-pro", null)
+                ]),
+            ("minimax", "https://api.minimaxi.com/v1", "https://platform.minimaxi.com/document",
+                [("Chat", "MiniMax-M3", null), ("Chat", "MiniMax-M3.1-Flash", null)]),
+            ("antling", "https://api.ant-ling.com/v1", "https://developer.ant-ling.com/zh-CN/docs",
+                [
+                    ("Chat", "Ling-3.2-flash", null), ("Chat", "Ling-3.1-flash", null),
+                    ("Chat", "Ling-3.0-flash-VL", null), ("Chat", "Ling-3.0-flash", null),
+                    ("Chat", "Ling-3.0-tiny", null)
+                ]),
+            ("stepfun", "https://api.stepfun.com/v1",
+                "https://platform.stepfun.com/docs/zh/guides/developer/openai",
+                [
+                    ("Chat", "step-5-preview", null), ("Chat", "step-3.7-flash", null),
+                    ("Chat", "step-3.5-flash", null)
+                ]),
+            ("ollama", "http://localhost:11434/v1",
+                "https://github.com/ollama/ollama/blob/main/docs/openai.md",
+                [
+                    ("Chat", "qwen3:8b", null), ("Chat", "gpt-oss:20b", null), ("Chat", "gemma3:12b", null),
+                    ("Embedding", "nomic-embed-text", 768), ("Embedding", "bge-m3", 1024)
+                ])
+        };
+
+        var seeds = new List<AiProviderModelPresetSeed>();
+        var id = ProviderModelPresetIdStart;
+        foreach (var provider in providers)
+        {
+            for (var index = 0; index < provider.Models.Length; index++)
+            {
+                var model = provider.Models[index];
+                // SupportsTools 一律 false：模板只决定“填什么”，不决定“允许什么”，套用后用户可手改
+                seeds.Add(new AiProviderModelPresetSeed(id++, provider.Provider, model.Type, model.Name,
+                    model.Dimension, false, provider.BaseUrl, provider.DocsUrl, index + 1));
+            }
+        }
+
+        return seeds;
+    }
 }

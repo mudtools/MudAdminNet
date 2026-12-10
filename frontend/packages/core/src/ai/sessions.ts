@@ -1,4 +1,7 @@
-import type { AiSessionSummaryItem } from '@mud/contracts/ai';
+import type {
+  AiChatCompactionItem,
+  AiSessionSummaryItem,
+} from '@mud/contracts/ai';
 
 import type { AiChatBubble } from './chat.js';
 import type { AiApi } from './client.js';
@@ -81,7 +84,10 @@ export function useAiSessions(api: AiApi) {
     return true;
   }
 
-  /** 读取会话轮次并映射为页面气泡（附随元数据原样回显） */
+  /**
+   * 读取会话轮次并映射为页面气泡（附随元数据原样回显）。
+   * 轮次携带 seq，供压缩记录按「第 N 轮之前」插入时间线。
+   */
   async function loadTurns(sessionId: string): Promise<AiChatBubble[]> {
     const result = await api.sessionTurns(sessionId, null, TURNS_PAGE_SIZE);
     return result.turns.map((turn) => {
@@ -90,10 +96,26 @@ export function useAiSessions(api: AiApi) {
         id: `history-${turn.seq}`,
         role: turn.role,
         content: turn.content,
+        seq: turn.seq,
         ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
         ...(citations.length > 0 ? { citations } : {}),
       };
     });
+  }
+
+  /** 压缩记录（新的在前）；失败不阻断会话打开，仅无时间线提示 */
+  const compactions = ref<AiChatCompactionItem[]>([]);
+
+  async function loadCompactions(sessionId: string) {
+    try {
+      compactions.value = await api.compactions(sessionId);
+    } catch {
+      compactions.value = [];
+    }
+  }
+
+  function clearCompactions() {
+    compactions.value = [];
   }
 
   return {
@@ -106,5 +128,8 @@ export function useAiSessions(api: AiApi) {
     loadMore,
     remove,
     loadTurns,
+    compactions,
+    loadCompactions,
+    clearCompactions,
   };
 }

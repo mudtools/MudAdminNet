@@ -9,7 +9,7 @@ import { appConfig } from '@/hooks/app-config';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
-import { findProviderPreset } from '@/views/ai/model/provider-presets';
+import { findProviderMeta } from '@/views/ai/model/provider-presets';
 import { createAiApi } from '@mud/core/ai';
 import { IconifyIcon } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -34,6 +34,8 @@ export function useAdminAiPlatform(): AiDialogPlatform {
     streamUrl: `${apiURL}/ai/chat/stream`,
     getAccessToken: () => accessStore.accessToken ?? null,
     getClientId: () => clientId ?? null,
+    // 采样覆盖是调试能力：仅管理端开放（PRD-23 G3）
+    debugSampling: true,
     onUnauthorized: () => runtime.handleUnauthorized(),
     // 管理端保留原有的阻塞式确认弹窗；共享视图只拿到 Promise<boolean>
     confirm: (options) =>
@@ -92,7 +94,7 @@ export function useAdminAiPlatform(): AiDialogPlatform {
     renderModelIcon: (provider) =>
       h(IconifyIcon, {
         class: 'size-4 shrink-0',
-        icon: findProviderPreset(provider ?? undefined)?.icon ?? 'lucide:box',
+        icon: findProviderMeta(provider ?? undefined)?.icon ?? 'lucide:box',
       }),
   };
 }

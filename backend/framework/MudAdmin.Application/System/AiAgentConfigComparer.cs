@@ -28,7 +28,9 @@ public static class AiAgentConfigComparer
 
     public static IReadOnlyList<SysAiAgentConfigDiff> CompareVersions(string baseJson, string targetJson,
         IReadOnlyList<long> baseKnowledgeIds, IReadOnlyList<long> targetKnowledgeIds,
-        IReadOnlyList<string> baseMcpServerIds, IReadOnlyList<string> targetMcpServerIds)
+        IReadOnlyList<string> baseMcpServerIds, IReadOnlyList<string> targetMcpServerIds,
+        IReadOnlyList<long>? baseSubAgentIds = null, IReadOnlyList<long>? targetSubAgentIds = null,
+        IReadOnlyList<long>? baseSkillPackageIds = null, IReadOnlyList<long>? targetSkillPackageIds = null)
     {
         var baseNode = ParseObject(baseJson);
         var targetNode = ParseObject(targetJson);
@@ -46,6 +48,13 @@ public static class AiAgentConfigComparer
         SetKnowledgeIds(targetNode, targetKnowledgeIds);
         SetMcpServerIds(baseNode, baseMcpServerIds);
         SetMcpServerIds(targetNode, targetMcpServerIds);
+        // 子智能体引用同为关系表唯一真相（快照 JSON 不写 ID）：必须显式回填后再比较，
+        // 否则「增删子智能体」会被误判为无未发布改动。
+        SetSubAgentIds(baseNode, baseSubAgentIds);
+        SetSubAgentIds(targetNode, targetSubAgentIds);
+        // 技能包引用同为关系表唯一真相：显式回填后再比较，否则增删技能包会被误判为无改动。
+        SetSkillPackageIds(baseNode, baseSkillPackageIds);
+        SetSkillPackageIds(targetNode, targetSkillPackageIds);
         var differences = new List<SysAiAgentConfigDiff>();
         CompareNode(baseNode, targetNode, "$", differences);
         return differences.OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();
@@ -68,6 +77,39 @@ public static class AiAgentConfigComparer
         skills["mcpServerIds"] = new JsonArray(mcpServerIds.Where(id => !string.IsNullOrWhiteSpace(id))
             .Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
             .Select(id => JsonValue.Create(id)).ToArray());
+        config["skills"] = skills;
+    }
+
+    private static void SetSubAgentIds(JsonObject config, IReadOnlyList<long>? subAgentIds)
+    {
+        var ids = (subAgentIds ?? []).Where(id => id > 0).Distinct().Order().ToArray();
+        var orchestration = config["orchestration"] as JsonObject ?? new JsonObject();
+        if (ids.Length == 0)
+        {
+            // 空引用不写属性：与「未配置引用」同形，避免把首次挂载子智能体从 added 误报成 changed
+            orchestration.Remove("subAgentIds");
+        }
+        else
+        {
+            orchestration["subAgentIds"] = new JsonArray(ids
+                .Select(id => JsonValue.Create(id.ToString(CultureInfo.InvariantCulture))).ToArray());
+        }
+        config["orchestration"] = orchestration;
+    }
+
+    private static void SetSkillPackageIds(JsonObject config, IReadOnlyList<long>? skillPackageIds)
+    {
+        var ids = (skillPackageIds ?? []).Where(id => id > 0).Distinct().Order().ToArray();
+        var skills = config["skills"] as JsonObject ?? new JsonObject();
+        if (ids.Length == 0)
+        {
+            skills.Remove("skillPackageIds");
+        }
+        else
+        {
+            skills["skillPackageIds"] = new JsonArray(ids
+                .Select(id => JsonValue.Create(id.ToString(CultureInfo.InvariantCulture))).ToArray());
+        }
         config["skills"] = skills;
     }
 

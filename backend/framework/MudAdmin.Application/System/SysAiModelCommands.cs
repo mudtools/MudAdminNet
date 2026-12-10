@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
@@ -31,6 +32,13 @@ public sealed record GetSysAiModelPageQuery(PageQuery Page, SysAiModelQueryBo Qu
 public sealed record GetSysAiModelQuery(long Id) : IQuery<SysAiModelVo?>;
 
 /// <summary>
+/// 模型模板预设目录（GET /ai/model/presets）：模型页「从模板快速填充」的后端唯一真源；
+/// <paramref name="ModelType"/> 为空返回全部用途，否则按 Chat/Embedding/Rerank 过滤。
+/// </summary>
+public sealed record GetAiProviderModelPresetsQuery(string? ModelType = null)
+    : IQuery<IReadOnlyList<AiProviderModelPresetVo>>;
+
+/// <summary>
 /// 新增 Handler：模型标识唯一；新增即默认时先把其它默认项清零（同一事务，保证"最多一个默认"）。
 /// </summary>
 public sealed class AddSysAiModelCommandHandler(
@@ -42,7 +50,7 @@ public sealed class AddSysAiModelCommandHandler(
         var body = command.Body;
         var entity = SysAiModel.Create(body.ModelKey, body.ModelType, body.DisplayName, body.Provider, body.BaseUrl,
             body.ApiKey, body.ModelName, body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt,
-            body.SupportsTools, body.Status, body.IsDefault, body.Remark, body.FallbackModelKey, body.DailyQuota,
+            body.SupportsTools, body.Status, body.IsDefault, body.Remark, body.FallbackChain, body.DailyQuota,
             body.SupportsVision, body.Temperature, body.TopP, body.MaxOutputTokens, body.Dimension,
             body.ReasoningEffort, body.ReasoningOutput);
 
@@ -97,7 +105,7 @@ public sealed class UpdateSysAiModelCommandHandler(
 
         entity.UpdateDetails(body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey, body.ModelName,
             body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools, body.Remark,
-            body.FallbackModelKey, body.DailyQuota, body.SupportsVision, body.ModelType, body.Temperature, body.TopP,
+            body.FallbackChain, body.DailyQuota, body.SupportsVision, body.ModelType, body.Temperature, body.TopP,
             body.MaxOutputTokens, body.Dimension, body.ReasoningEffort, body.ReasoningOutput);
 
         var typeChanged = !string.Equals(previousType, entity.ModelType, StringComparison.Ordinal);
@@ -245,29 +253,76 @@ public sealed class DeleteSysAiModelCommandHandler(
 }
 
 /// <summary>
-/// 降级模型（fallback_model_key）的跨聚合不变量：
-/// 域内只校验格式与自环，目标"存在且启用"必须查库，因此放在用例层。
-/// 单层降级不做递归，故 A→B→A 的环不会导致无限重试，允许存在。
+/// 降级链（fallback_chain_json）的跨聚合不变量：
+/// 域内只校验格式、层数与自环；每层“存在且启用、同类型”以及链上环（互引）必须查库，因此放在用例层。
 /// </summary>
 internal static class SysAiModelFallback
 {
     public static async Task EnsureTargetAsync(ISysAiModelRepository repository, SysAiModel entity,
         CancellationToken cancellationToken)
     {
-        if (!entity.HasFallback)
+        var chain = entity.GetFallbackChain();
+        if (chain.Count == 0)
         {
             return;
         }
 
-        var target = await repository.GetByKeyAsync(entity.FallbackModelKey!, cancellationToken)
-                     ?? throw new ServiceException($"降级模型'{entity.FallbackModelKey}'不存在");
-        if (!target.IsEnabled)
+        // 逐层查库而非只用 Chat 列表：分开暴露"不存在/未启用/类型不一致"三种错误，便于定位与测试。
+        foreach (var key in chain)
         {
-            throw new ServiceException($"降级模型'{entity.FallbackModelKey}'未启用，请先启用该模型");
+            var target = await repository.GetByKeyAsync(key, cancellationToken)
+                         ?? throw new ServiceException($"降级模型'{key}'不存在");
+            if (!target.IsEnabled)
+            {
+                throw new ServiceException($"降级模型'{key}'未启用，请先启用该模型");
+            }
+            if (!string.Equals(entity.ModelType, target.ModelType, StringComparison.Ordinal))
+            {
+                throw new ServiceException($"降级模型'{key}'与当前模型类型不一致，必须使用同类型模型");
+            }
         }
-        if (!string.Equals(entity.ModelType, target.ModelType, StringComparison.Ordinal))
+
+        if (await HasCycleAsync(repository, entity, cancellationToken))
         {
-            throw new ServiceException($"降级模型'{entity.FallbackModelKey}'与当前模型类型不一致，必须使用同类型模型");
+            throw new ServiceException("降级链存在循环引用（如 A→B→A），请调整配置避免无限重试");
+        }
+    }
+
+    /// <summary>
+    /// 从当前模型出发沿链游走，遇到已访问节点即互引成环；
+    /// 链上节点缺失/停用/跨类型一律视为链终止（不可达），不参与环判定。
+    /// </summary>
+    private static async Task<bool> HasCycleAsync(ISysAiModelRepository repository, SysAiModel entity,
+        CancellationToken cancellationToken)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal) { entity.ModelKey };
+        var current = entity;
+        while (true)
+        {
+            SysAiModel? following = null;
+            foreach (var key in current.GetFallbackChain())
+            {
+                var candidate = await repository.GetByKeyAsync(key, cancellationToken);
+                if (candidate is null || !candidate.IsEnabled
+                    || !string.Equals(candidate.ModelType, entity.ModelType, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                following = candidate;
+                break;
+            }
+
+            if (following is null)
+            {
+                return false;
+            }
+            if (!visited.Add(following.ModelKey))
+            {
+                return true;
+            }
+
+            current = following;
         }
     }
 }

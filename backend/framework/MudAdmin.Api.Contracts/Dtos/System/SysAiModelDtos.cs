@@ -71,8 +71,8 @@ public class SysAiModelVo
     /// <summary>是否默认（Y/N）</summary>
     public string? IsDefault { get; set; }
 
-    /// <summary>降级模型标识（空 = 未配置降级链）</summary>
-    public string? FallbackModelKey { get; set; }
+    /// <summary>有序降级链（≤3 层；空 = 未配置降级；替代原单层 FallbackModelKey）</summary>
+    public IReadOnlyList<string>? FallbackChain { get; set; }
 
     /// <summary>每用户每日调用上限（0 = 不限）</summary>
     public int DailyQuota { get; set; }
@@ -162,7 +162,8 @@ public class SysAiModelBo
     /// 降级模型标识：主模型在"首字节前"失败时单层降级到该模型；
     /// 修改时 null/空串 = 清除；仅 Chat 模型可配置。目标必须存在、启用且为 Chat。
     /// </summary>
-    public string? FallbackModelKey { get; set; }
+    /// <summary>有序降级链（≤3 层；null/空 = 清除降级；仅 Chat 可配）</summary>
+    public IReadOnlyList<string>? FallbackChain { get; set; }
 
     /// <summary>每用户每日调用上限（0/不传 = 不限）</summary>
     public int? DailyQuota { get; set; }

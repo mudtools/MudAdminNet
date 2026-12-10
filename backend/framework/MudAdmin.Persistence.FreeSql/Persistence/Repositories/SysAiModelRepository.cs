@@ -95,10 +95,33 @@ public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository
             return 0;
         }
 
-        return await fsql.Update<SysAiModel>()
-            .Set(a => a.FallbackModelKey, (string?)null)
-            .Where(a => a.FallbackModelKey != null && keys.Contains(a.FallbackModelKey!))
-            .ExecuteAffrowsAsync(ct);
+        var removed = keys.ToHashSet(StringComparer.Ordinal);
+        var candidates = await fsql.Select<SysAiModel>()
+            .Where(a => a.FallbackChainJson != null)
+            .ToListAsync(ct);
+
+        var affected = new List<SysAiModel>();
+        foreach (var item in candidates)
+        {
+            var chain = item.GetFallbackChain();
+            var remaining = chain.Where(key => !removed.Contains(key)).ToArray();
+            if (remaining.Length == chain.Count)
+            {
+                continue;
+            }
+            item.FallbackChainJson = SysAiModel.SerializeFallbackChain(remaining, item.ModelKey);
+            affected.Add(item);
+        }
+
+        var rows = 0;
+        foreach (var item in affected)
+        {
+            rows += await fsql.Update<SysAiModel>()
+                .Set(a => a.FallbackChainJson, item.FallbackChainJson)
+                .Where(a => a.Id == item.Id)
+                .ExecuteAffrowsAsync(ct);
+        }
+        return rows;
     }
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)

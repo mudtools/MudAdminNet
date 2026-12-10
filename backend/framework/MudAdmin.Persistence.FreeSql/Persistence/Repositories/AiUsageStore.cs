@@ -21,6 +21,11 @@ public sealed class AiUsageStore(
         // 走 Insert 实体路径：雪花主键与 create_time/create_by 由审计 AOP 回填
         await fsql.Insert(new SysAiUsage
         {
+            // 父子轮归因：父行 id 由对话链路预生成并显式落库，子行才能引用
+            Id = entry.Id,
+            ParentTurnId = entry.ParentTurnId,
+            SubAgentId = entry.SubAgentId,
+            Depth = entry.Depth,
             UserId = entry.UserId,
             ModelKey = entry.ModelKey,
             ModelName = entry.ModelName,

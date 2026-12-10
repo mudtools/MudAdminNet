@@ -253,4 +253,33 @@ public sealed class McpClientToolSourceTests(McpApiHostFactory factory) : IClass
         var group = Assert.Single(changedVersion);
         Assert.Equal("1002", group.ServerId);
     }
+
+    /// <summary>PRD-23 §3.5：EnabledTools 勾选过滤，且改动勾选无需升级版本号即可生效。</summary>
+    [Fact]
+    public async Task 按勾选清单过滤工具且清单变化立即生效()
+    {
+        using var loopback = new McpApiHostFactory();
+        using var client = McpApiHostFactory.CreateClient(loopback, userId: 101);
+        var endpoint = new Uri(client.BaseAddress!, "/mcp").ToString();
+        var directory = new StubDirectory
+        {
+            Servers = [Connection(1001, "filtered", endpoint) with { EnabledTools = ["get_server_time"] }]
+        };
+        await using var scope = new SourceScope(client, directory);
+
+        var filtered = Assert.Single(await scope.Source.GetToolsByServerAsync());
+        Assert.Equal("1001", filtered.ServerId);
+        Assert.Single(filtered.Tools);
+        Assert.Equal("get_server_time", filtered.Tools[0].Name);
+
+        // 仅改勾选（版本号不变）也应重新发现，缓存键必须包含工具清单
+        directory.Servers = [Connection(1001, "filtered", endpoint) with { EnabledTools = ["get_current_user"] }];
+        var switched = Assert.Single(await scope.Source.GetToolsByServerAsync());
+        Assert.Equal(["get_current_user"], switched.Tools.Select(tool => tool.Name).ToArray());
+
+        // 清空勾选恢复全量暴露
+        directory.Servers = [Connection(1001, "filtered", endpoint)];
+        var all = Assert.Single(await scope.Source.GetToolsByServerAsync());
+        Assert.Equal(2, all.Tools.Count);
+    }
 }

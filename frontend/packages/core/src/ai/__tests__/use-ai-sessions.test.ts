@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAiSessions } from '../sessions';
 
 const mocks = vi.hoisted(() => ({
+  compactions: vi.fn(),
   list: vi.fn(),
   turns: vi.fn(),
   remove: vi.fn(),
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 /** 注入式 api 桩：验证状态机只依赖注入的客户端，不直接引用应用 api 模块。 */
 const api = {
+  compactions: (...args: unknown[]) => mocks.compactions(...args),
   deleteSession: (...args: unknown[]) => mocks.remove(...args),
   listSessions: (...args: unknown[]) => mocks.list(...args),
   sessionTurns: (...args: unknown[]) => mocks.turns(...args),
@@ -31,6 +33,7 @@ describe('useAiSessions', () => {
   beforeEach(() => {
     mocks.list.mockReset();
     mocks.turns.mockReset();
+    mocks.compactions.mockReset();
     mocks.remove.mockReset();
   });
 
@@ -101,6 +104,28 @@ describe('useAiSessions', () => {
     expect(session.error.value).toBe('无权限');
   });
 
+  it('压缩记录可独立加载，失败时降级为空列表', async () => {
+    mocks.compactions.mockResolvedValue([
+      {
+        id: 9,
+        sessionId: 'a',
+        throughSeq: 2,
+        summary: '摘要',
+        droppedTurns: 1,
+        source: 'Passive',
+        createdTime: '',
+      },
+    ]);
+    const session = useAiSessions(api);
+    await session.loadCompactions('a');
+    expect(session.compactions.value).toHaveLength(1);
+
+    mocks.compactions.mockRejectedValue(new Error('无权限'));
+    await session.loadCompactions('a');
+    expect(session.compactions.value).toEqual([]);
+    expect(session.error.value).toBe('');
+  });
+
   it('打开会话应把服务端轮次映射为气泡', async () => {
     mocks.turns.mockResolvedValue({
       sessionId: 'a',
@@ -116,8 +141,8 @@ describe('useAiSessions', () => {
 
     expect(mocks.turns).toHaveBeenCalledWith('a', null, 40);
     expect(bubbles).toEqual([
-      { id: 'history-1', role: 'user', content: '问题' },
-      { id: 'history-2', role: 'assistant', content: '回答' },
+      { id: 'history-1', role: 'user', content: '问题', seq: 1 },
+      { id: 'history-2', role: 'assistant', content: '回答', seq: 2 },
     ]);
   });
 });
