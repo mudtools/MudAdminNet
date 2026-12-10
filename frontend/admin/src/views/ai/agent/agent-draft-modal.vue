@@ -30,6 +30,7 @@ import {
   FormSelect,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { ModelSelect } from '@/components/model-select';
 import {
   createKnowledgeSelectorSource,
   knowledgeSelectorColumns,
@@ -392,6 +393,7 @@ function setKnowledgeIds(value: string | string[] | undefined) {
   const ids = Array.isArray(value) ? value : value ? [value] : [];
   formData.value.knowledgeIds = ids.map((id) => Number(id));
 }
+
 const chatModelList = ref<{ label: string; value: string }[]>([]);
 /** 仅 Rerank 类型模型可作为重排模型；与对话模型下拉互不影响 */
 const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
@@ -585,6 +587,7 @@ function clearInvalidReferences() {
     validSubAgent.has(String(id)),
   );
 }
+
 
 /** 已保存但当前不可用的重排模型保留为占位，避免编辑时被静默清空 */
 const rerankOptions = computed(() => {
@@ -1534,12 +1537,13 @@ async function handleConfirm() {
                   :rules="formRules.modelKey"
                   :tooltip="$t('pages.ai.agent.modelExtra')"
                 >
-                  <FormSelect
+                  <ModelSelect
                     v-model:value="formData.modelKey"
+                    purpose="Chat"
+                    source="system"
                     :options="modelOptions"
                     allow-clear
                     :placeholder="$t('pages.ai.agent.modelPlaceholder')"
-                    show-search
                   />
                 </FormItem>
               </Col>
@@ -1774,13 +1778,14 @@ async function handleConfirm() {
                   name="rerankModelKey"
                   :tooltip="$t('pages.ai.agent.rerankModelExtra')"
                 >
-                  <FormSelect
+                  <ModelSelect
                     v-model:value="formData.rerankModelKey"
-                    :disabled="!formData.recallEnabled"
+                    purpose="Rerank"
+                    source="system"
                     :options="rerankOptions"
+                    :disabled="!formData.recallEnabled"
                     allow-clear
                     :placeholder="$t('pages.ai.agent.rerankPlaceholder')"
-                    show-search
                   />
                 </FormItem>
               </Col>

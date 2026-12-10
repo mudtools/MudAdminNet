@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type {
   AiKnowledge,
-  AiKnowledgeEmbeddingModelOption,
   AiKnowledgePayload,
   AiKnowledgeUpdatePayload,
 } from '@/api/ai/knowledge/model';
@@ -10,15 +9,10 @@ import type { AntdFormRules } from '@/types/form';
 
 import { computed, h, nextTick, ref } from 'vue';
 
-import {
-  aiKnowledgeAdd,
-  aiKnowledgeEmbeddingModels,
-  aiKnowledgeRerankModels,
-  aiKnowledgeUpdate,
-  aiKnowledgeVisionModels,
-} from '@/api/ai/knowledge';
+import { aiKnowledgeAdd, aiKnowledgeUpdate } from '@/api/ai/knowledge';
 import { useVbenDrawer } from '@/components';
 import { FormInputNumber } from '@/components/global/form';
+import { ModelSelect } from '@/components/model-select';
 import { formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -44,10 +38,10 @@ const { t } = useI18n() as unknown as {
 };
 
 /**
- * 抽屉内标签列比全局 100px 略宽，容纳「Embedding 模型」等长标签；
- * 抽屉宽 720px 后无需再撑到 132px，给输入区留出可读宽度。
+ * 标签列要容纳「Embedding 模型」这类中英混排 + 必填星号 + 问号图标，
+ * 112px 会裁掉末字；与同类抽屉（132~140px）对齐并留出余量。
  */
-const LABEL_COL = formLabelCol(112);
+const LABEL_COL = formLabelCol(148);
 
 /** 与后端 Domain/AiKnowledgeChunkSizing 的取值域保持一致，仅用于输入框即时约束 */
 const CHUNK_TARGET_MIN = 100;
@@ -58,10 +52,9 @@ type GroupKey = 'chunking' | 'retrieval';
 
 const loading = ref(false);
 const currentRecord = ref<AiKnowledge | null>(null);
-const embeddingOptions = ref<{ label: string; value: string }[]>([]);
-const rerankOptions = ref<{ label: string; value: string }[]>([]);
-const visionOptions = ref<{ label: string; value: string }[]>([]);
-const modelOptions = ref<AiKnowledgeEmbeddingModelOption[]>([]);
+/** Embedding 下拉是否已加载完成、是否有可选模型（用于空态引导） */
+const embeddingLoaded = ref(false);
+const embeddingHasOptions = ref(true);
 const activeGroups = ref<GroupKey[]>([]);
 const formRef = ref();
 const formBodyRef = ref<HTMLElement>();
@@ -352,59 +345,31 @@ function focusFirstError(error: unknown) {
   });
 }
 
-async function loadModels() {
-  loading.value = true;
-  // 三个模型列表互不阻断：Embedding 失败仍可重试表单，重排/视觉失败只降级为空选项。
-  const [embeddingResult, rerankResult, visionResult] =
-    await Promise.allSettled([
-      aiKnowledgeEmbeddingModels(),
-      aiKnowledgeRerankModels(),
-      aiKnowledgeVisionModels(),
-    ]);
-  if (embeddingResult.status === 'fulfilled') {
-    modelOptions.value = embeddingResult.value;
-    embeddingOptions.value = modelOptions.value.map((model) => ({
-      value: model.modelKey,
-      label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}${model.dimension ? ` · ${t('pages.ai.knowledge.dimension', { count: model.dimension })}` : ''}`,
-    }));
-  } else {
-    const caught = embeddingResult.reason;
-    message.error(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.modelLoadFailed'),
-    );
-  }
-  if (rerankResult.status === 'fulfilled') {
-    rerankOptions.value = rerankResult.value.map((model) => ({
-      value: model.modelKey,
-      label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
-    }));
-  } else {
-    // 选项拉取失败不阻断保存：下拉退化为仅可清空/手填，后端保存期仍会做存在性与类型校验。
-    rerankOptions.value = [];
-    const caught = rerankResult.reason;
-    message.warning(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.rerankModelsLoadFailed'),
-    );
-  }
-  if (visionResult.status === 'fulfilled') {
-    visionOptions.value = visionResult.value.map((model) => ({
-      value: model.modelKey,
-      label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
-    }));
-  } else {
-    visionOptions.value = [];
-    const caught = visionResult.reason;
-    message.warning(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.visionModelsLoadFailed'),
-    );
-  }
-  loading.value = false;
+function handleEmbeddingError(error: unknown) {
+  // 拉取失败：标记为已加载且无可选，展示引导提示且不阻断保存
+  embeddingLoaded.value = true;
+  embeddingHasOptions.value = false;
+  message.error(
+    error instanceof Error
+      ? error.message
+      : t('pages.ai.knowledge.modelLoadFailed'),
+  );
+}
+
+function handleRerankError(error: unknown) {
+  message.warning(
+    error instanceof Error
+      ? error.message
+      : t('pages.ai.knowledge.rerankModelsLoadFailed'),
+  );
+}
+
+function handleVisionError(error: unknown) {
+  message.warning(
+    error instanceof Error
+      ? error.message
+      : t('pages.ai.knowledge.visionModelsLoadFailed'),
+  );
 }
 
 function buildPayload(): AiKnowledgePayload {
@@ -657,12 +622,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     markPristine();
     // 复用同一实例时清掉上一次打开残留的校验提示
     void nextTick(() => formRef.value?.clearValidate?.());
-    drawerApi.drawerLoading(true);
-    try {
-      await loadModels();
-    } finally {
-      drawerApi.drawerLoading(false);
-    }
+
     return null;
   },
 });
@@ -671,7 +631,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
 <template>
   <BasicDrawer :title="title" :size="720">
     <Form ref="formRef" :label-col="LABEL_COL" :model="formData" :rules="rules">
-      <div ref="formBodyRef">
+      <div ref="formBodyRef" class="knowledge-form-body">
         <Divider>{{ $t('pages.ai.knowledge.sectionBasic') }}</Divider>
         <FormItem :label="$t('pages.ai.knowledge.nameLabel')" name="name">
           <Input
@@ -700,22 +660,28 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
           name="embeddingModelKey"
           :tooltip="$t('pages.ai.knowledge.embeddingExtra')"
         >
-          <Select
+          <ModelSelect
             v-model:value="formData.embeddingModelKey"
-            :options="embeddingOptions"
+            purpose="Embedding"
+            source="knowledge"
             :loading="loading"
             allow-clear
             :placeholder="$t('pages.ai.knowledge.selectModelPlaceholder')"
-            show-search
-            option-filter-prop="label"
+            @error="handleEmbeddingError"
+            @loaded="
+              (options) => {
+                embeddingLoaded = true;
+                embeddingHasOptions = options.length > 0;
+              }
+            "
           />
           <Empty
-            v-if="!loading && embeddingOptions.length === 0"
+            v-if="embeddingLoaded && !embeddingHasOptions"
             :description="false"
             class="py-2"
           >
             <span class="text-muted-foreground text-sm">
-              {{ $t('pages.ai.knowledge.addModelHint') }}
+              {{ $t('pages.ai.common.addModelHint') }}
             </span>
           </Empty>
         </FormItem>
@@ -724,45 +690,43 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
           name="rerankModelKey"
           :tooltip="$t('pages.ai.knowledge.rerankFieldExtra')"
         >
-          <Select
+          <ModelSelect
             v-model:value="formData.rerankModelKey"
-            :options="rerankOptions"
+            purpose="Rerank"
+            source="knowledge"
             :loading="loading"
             allow-clear
             :placeholder="$t('pages.ai.knowledge.rerankFieldPlaceholder')"
-            show-search
-            option-filter-prop="label"
+            @error="handleRerankError"
           />
         </FormItem>
-        <div class="grid grid-cols-2 gap-x-4">
-          <FormItem
-            :label="$t('pages.ai.knowledge.visualModelLabel')"
-            name="visualModelKey"
-            :tooltip="$t('pages.ai.knowledge.visualModelExtra')"
-          >
-            <Select
-              v-model:value="formData.visualModelKey"
-              :options="visionOptions"
-              :loading="loading"
-              allow-clear
-              :placeholder="$t('pages.ai.knowledge.visualModelPlaceholder')"
-              show-search
-              option-filter-prop="label"
-            />
-          </FormItem>
-          <FormItem
-            :label="$t('pages.ai.knowledge.defaultOcrModeLabel')"
-            name="defaultOcrMode"
-            :tooltip="$t('pages.ai.knowledge.defaultOcrModeExtra')"
-          >
-            <Select
-              v-model:value="formData.defaultOcrMode"
-              :options="ocrModeOptions"
-              allow-clear
-              :placeholder="$t('pages.ai.knowledge.defaultOcrModeInherit')"
-            />
-          </FormItem>
-        </div>
+        <FormItem
+          :label="$t('pages.ai.knowledge.visualModelLabel')"
+          name="visualModelKey"
+          :tooltip="$t('pages.ai.knowledge.visualModelExtra')"
+        >
+          <ModelSelect
+            v-model:value="formData.visualModelKey"
+            purpose="Vision"
+            source="knowledge"
+            :loading="loading"
+            allow-clear
+            :placeholder="$t('pages.ai.knowledge.visualModelPlaceholder')"
+            @error="handleVisionError"
+          />
+        </FormItem>
+        <FormItem
+          :label="$t('pages.ai.knowledge.defaultOcrModeLabel')"
+          name="defaultOcrMode"
+          :tooltip="$t('pages.ai.knowledge.defaultOcrModeExtra')"
+        >
+          <Select
+            v-model:value="formData.defaultOcrMode"
+            :options="ocrModeOptions"
+            allow-clear
+            :placeholder="$t('pages.ai.knowledge.defaultOcrModeInherit')"
+          />
+        </FormItem>
 
         <Collapse v-model:active-key="activeGroups" ghost size="small">
           <CollapsePanel key="chunking" :header="chunkingTitle" force-render>
@@ -924,3 +888,20 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     </Form>
   </BasicDrawer>
 </template>
+
+<style scoped>
+/*
+ * antd 的标签列默认 nowrap + overflow:hidden，中英文长标签会被裁掉半个字。
+ * 固定列宽下允许换行：宁可占两行，也不丢字。
+ */
+.knowledge-form-body :deep(.ant-form-item .ant-form-item-label) {
+  white-space: normal;
+}
+
+.knowledge-form-body :deep(.ant-form-item .ant-form-item-label > label) {
+  align-items: center;
+  height: auto;
+  min-height: 32px;
+  line-height: 1.45;
+}
+</style>

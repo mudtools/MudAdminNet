@@ -2,7 +2,7 @@
 import type {
   AiKnowledgePreviewItem,
   AiKnowledgePreviewTrace,
-  AiKnowledgeRerankModelOption,
+
   AiMetadataFilter,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
@@ -19,8 +19,8 @@ import {
   aiKnowledgePreview,
   aiKnowledgePreviewExport,
   aiKnowledgePreviewExportMulti,
-  aiKnowledgeRerankModels,
 } from '@/api/ai/knowledge';
+import { ModelSelect } from '@/components/model-select';
 import { downloadFileFromBlob } from '@/utils/download';
 import { SearchOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -214,52 +214,12 @@ async function loadPreviewDefaults() {
 }
 
 // —— 重排（查询期策略；单库默认取库级配置，多库取全局不预填）——
-const rerankModelOptions = ref<AiKnowledgeRerankModelOption[]>([]);
-const rerankOptionsLoading = ref(false);
-const rerankOptionsLoaded = ref(false);
 const rerankTouched = ref(false);
 const previewRerankKey = ref<null | string>(
   isSingle.value ? (props.targets[0]?.rerankModelKey ?? null) : null,
 );
 
-const previewRerankOptions = computed(() => {
-  const options = rerankModelOptions.value.map((model) => ({
-    value: model.modelKey,
-    label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
-  }));
-  const key = previewRerankKey.value;
-  if (key && !options.some((option) => option.value === key)) {
-    options.push({
-      label: t('pages.ai.agent.modelUnavailable', { key }),
-      value: key,
-    });
-  }
-  return options;
-});
-
-/** 选项在面板首次可用时拉取一次；失败只提示不阻断召回测试。 */
-async function ensureRerankOptions() {
-  if (rerankOptionsLoaded.value) {
-    return;
-  }
-  rerankOptionsLoaded.value = true;
-  rerankOptionsLoading.value = true;
-  try {
-    rerankModelOptions.value = await aiKnowledgeRerankModels();
-  } catch (caught) {
-    rerankModelOptions.value = [];
-    message.warning(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.rerankModelsLoadFailed'),
-    );
-  } finally {
-    rerankOptionsLoading.value = false;
-  }
-}
-
 onMounted(() => {
-  void ensureRerankOptions();
   void loadPreviewDefaults();
 });
 
@@ -616,15 +576,13 @@ function handlePick(item: AiKnowledgePreviewItem) {
             {{ $t('pages.ai.knowledge.previewRerankLabel') }}
           </span>
         </Tooltip>
-        <Select
+        <ModelSelect
           v-model:value="previewRerankKey"
           allow-clear
           class="w-52"
-          :loading="rerankOptionsLoading"
-          :options="previewRerankOptions"
           :placeholder="$t('pages.ai.knowledge.previewRerankPlaceholder')"
-          show-search
-          option-filter-prop="label"
+          purpose="Rerank"
+          source="knowledge"
           @change="rerankTouched = true"
         />
         <Button

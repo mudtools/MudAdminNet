@@ -196,6 +196,17 @@ vi.mock('antdv-next', () => {
         return () => [slots.default?.(), slots.content?.()];
       },
     },
+    Select: passthrough('AntSelect', [
+      'allowClear',
+      'disabled',
+      'loading',
+      'optionFilterProp',
+      'options',
+      'placeholder',
+      'showSearch',
+      'size',
+      'value',
+    ]),
   };
 });
 

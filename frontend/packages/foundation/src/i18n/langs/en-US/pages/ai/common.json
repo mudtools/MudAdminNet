@@ -1,0 +1,6 @@
+{
+  "modelDisabled": "Disabled",
+  "modelUnavailable": "Model {key} (unavailable)",
+  "modelDimension": "{count} dims",
+  "addModelHint": "Add a matching model on the AI Model page first."
+}
