@@ -1,7 +1,5 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction.Tables;
@@ -9,62 +7,44 @@ using MudAdmin.SharedKernel.Options;
 
 using SkiaSharp;
 
+using Sdcb.SimdPaddleOCR;
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
+using Sdcb.SimdPaddleOCR.Models.TableStructure;
+
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Rendering.Skia;
 
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// PDF 版面/表格分析（FR-A1/A2）：ONNX Runtime 推理适配器。
+/// PDF 版面/表格分析（FR-A1/A2）：SimdPaddleOCR 3.0 内置模型适配器。
 /// <para>
-/// <b>版面</b>：YOLOv10 端到端（1024×1024 → [1,N,6]，无 NMS）逐页检测标题/正文/表格/图等区域，
-/// 坐标还原到页面 pt；抽取链路据此重排阅读顺序。
+/// <b>版面</b>：PP-DocLayoutV4 逐页检测正文/标题/表格/图/页眉页脚/印章等区域，类别映射回
+/// 抽取链路既有语义（title / plain text / table / figure / figure_caption / table_caption / abandon），
+/// 坐标由渲染像素还原为页面 pt；抽取链路据此重排阅读顺序。
 /// </para>
 /// <para>
-/// <b>表格</b>：对版面命中的 table 区域裁剪后跑 tsr（YOLOv8 640×640 → [1,4+C,Anchor]，逐类 NMS），
-/// 行列带聚类成网格，由抽取链路填文字并输出 Markdown。
+/// <b>表格</b>：对版面命中的 table 区域裁剪后跑 SLANet_plus 结构识别，
+/// 单元格框按行/列聚类成 <see cref="PdfTableGrid"/>，由抽取链路填文字并输出 Markdown/HTML。
 /// </para>
 /// <para>
-/// <b>失败不扩散</b>：资产缺失/加载失败/单页推理异常一律降级为“未应用”，绝不伪造版面结果；
+/// <b>失败不扩散</b>：模型加载失败/单页推理异常一律降级为“未应用”，绝不伪造版面结果；
 /// 打开失败与逐页异常都只跳过，不中断整篇抽取。
 /// </para>
 /// </summary>
 public sealed partial class PdfLayoutAnalyzer(
     IOptions<AiOptions> options,
-    ILogger<PdfLayoutAnalyzer> logger) : IPdfLayoutAnalyzer
+    ILogger<PdfLayoutAnalyzer> logger) : IPdfLayoutAnalyzer, IDisposable
 {
     private const int RenderDpi = 144;
-    private const float LayoutThreshold = 0.08f;
-    private const float TableThreshold = 0.4f;
     private const int MaxTableCropsPerPage = 8;
 
-    private static readonly string[] LayoutLabels =
-    [
-        "title", "plain text", "abandon", "figure", "figure_caption",
-        "table", "table_caption", "table_footnote", "isolate_formula", "formula_caption"
-    ];
-
-    private static readonly object StateLock = new();
-    private static bool _assetWarningLogged;
-
     private readonly AiRagOptions _rag = options.Value.Rag;
-    private readonly object _sessionLock = new();
-    private YoloModelSession? _layoutSession;
-    private YoloModelSession? _tableSession;
-    private bool _tableMissingLogged;
+    private readonly Lazy<LayoutLoad> _load = new(() => LoadModels(logger),
+        LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <inheritdoc />
-    public bool IsAvailable
-    {
-        get
-        {
-            if (!_rag.LayoutAnalysisEnabled)
-            {
-                return false;
-            }
-            return ResolveAssetPath(_rag.LayoutModelPath) is { } path && File.Exists(path);
-        }
-    }
+    public bool IsAvailable => _rag.LayoutAnalysisEnabled;
 
     /// <inheritdoc />
     public PdfLayoutAnalysisResult Analyze(ReadOnlyMemory<byte> content, int maxPages,
@@ -86,22 +66,14 @@ public sealed partial class PdfLayoutAnalyzer(
         {
             return new PdfLayoutAnalysisResult(false, "PDF 内容为空，跳过版面分析");
         }
-        var path = ResolveAssetPath(_rag.LayoutModelPath);
-        if (path is null)
+        var load = _load.Value;
+        if (load.Layout is null)
         {
-            return new PdfLayoutAnalysisResult(false, "版面分析模型路径为空，已回退原文顺序");
-        }
-        if (!File.Exists(path))
-        {
-            LogAssetMissingOnce(path);
-            return new PdfLayoutAnalysisResult(false,
-                $"版面分析模型资产缺失（{_rag.LayoutModelPath}），已回退原文顺序");
+            return new PdfLayoutAnalysisResult(false, load.Reason ?? "版面模型加载失败，已回退原文顺序");
         }
 
         try
         {
-            var layout = GetSession(ref _layoutSession, path, 1024);
-            var table = GetTableSession();
             var layoutPages = new List<PdfLayoutPage>();
             var tables = new List<PdfTableGrid>();
 
@@ -114,7 +86,7 @@ public sealed partial class PdfLayoutAnalyzer(
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    DetectPage(document, number, scale, layout, table, layoutPages, tables, ct);
+                    DetectPage(document, number, scale, load, layoutPages, tables, ct);
                 }
                 catch (OperationCanceledException)
                 {
@@ -142,8 +114,7 @@ public sealed partial class PdfLayoutAnalyzer(
         }
     }
 
-    private static void DetectPage(PdfDocument document, int number, float scale,
-        YoloModelSession layout, YoloModelSession? table,
+    private static void DetectPage(PdfDocument document, int number, float scale, LayoutLoad load,
         List<PdfLayoutPage> pages, List<PdfTableGrid> tables, CancellationToken ct)
     {
         var page = document.GetPage(number);
@@ -154,35 +125,42 @@ public sealed partial class PdfLayoutAnalyzer(
         }
 
         using var png = document.GetPageAsPng(number, scale, 100);
-        using var bitmap = SKBitmap.Decode(png);
-        if (bitmap is null || bitmap.Width == 0 || bitmap.Height == 0)
+        using var decoded = SKBitmap.Decode(png);
+        if (decoded is null || decoded.Width == 0 || decoded.Height == 0)
         {
             return;
         }
 
-        var scaleX = (float)page.Width / bitmap.Width;
-        var scaleY = (float)page.Height / bitmap.Height;
-        var regions = Run(layout, bitmap, LayoutThreshold, LayoutLabels.Length)
-            .Select(box => new PdfLayoutRegion(
-                box.ClassId >= 0 && box.ClassId < LayoutLabels.Length ? LayoutLabels[box.ClassId] : "unknown",
-                box.Score, box.Left * scaleX, box.Top * scaleY, box.Right * scaleX, box.Bottom * scaleY))
+        using var bitmap = ToOpaqueBgra(decoded);
+        // 渲染像素 → 页面 pt（左上原点、y 向下）
+        var ptPerPixel = (float)page.Width / bitmap.Width;
+        var detected = load.Layout!.Detect(bitmap.GetPixelSpan(), bitmap.Width, bitmap.Height,
+            bitmap.RowBytes, ImagePixelFormat.Bgra32);
+        if (detected.Length == 0)
+        {
+            return;
+        }
+
+        var regions = detected
+            .Select(region => new PdfLayoutRegion(MapLabel(region.Label), region.Score,
+                region.X1 * ptPerPixel, region.Y1 * ptPerPixel,
+                region.X2 * ptPerPixel, region.Y2 * ptPerPixel))
             .ToList();
-        if (regions.Count > 0)
-        {
-            pages.Add(new PdfLayoutPage(number, regions));
-        }
+        RelabelFigureTitles(regions);
+        pages.Add(new PdfLayoutPage(number, regions));
 
-        if (table is null)
+        if (load.Table is null)
         {
             return;
         }
 
+        var pixelsPerPoint = 1 / ptPerPixel;
         foreach (var region in regions.Where(region => region.Label == "table")
                      .OrderByDescending(region => (region.Right - region.Left) * (region.Bottom - region.Top))
                      .Take(MaxTableCropsPerPage))
         {
             ct.ThrowIfCancellationRequested();
-            var grid = DetectTable(table, bitmap, number, region, 1 / scaleX, 1 / scaleY);
+            var grid = DetectTable(load.Table, bitmap, number, region, pixelsPerPoint);
             if (grid is not null)
             {
                 tables.Add(grid);
@@ -190,15 +168,14 @@ public sealed partial class PdfLayoutAnalyzer(
         }
     }
 
-    /// <param name="scaleX">渲染像素/页面 pt。</param>
-    /// <param name="scaleY">渲染像素/页面 pt。</param>
-    internal static PdfTableGrid? DetectTable(YoloModelSession table, SKBitmap pageBitmap, int number,
-        PdfLayoutRegion region, float scaleX, float scaleY)
+    /// <param name="pixelsPerPoint">渲染像素/页面 pt。</param>
+    private static PdfTableGrid? DetectTable(PaddleOcrTableStructureRecognizer table, SKBitmap pageBitmap,
+        int number, PdfLayoutRegion region, float pixelsPerPoint)
     {
-        var left = (int)Math.Floor(region.Left * scaleX);
-        var top = (int)Math.Floor(region.Top * scaleY);
-        var right = (int)Math.Ceiling(region.Right * scaleX);
-        var bottom = (int)Math.Ceiling(region.Bottom * scaleY);
+        var left = (int)Math.Floor(region.Left * pixelsPerPoint);
+        var top = (int)Math.Floor(region.Top * pixelsPerPoint);
+        var right = (int)Math.Ceiling(region.Right * pixelsPerPoint);
+        var bottom = (int)Math.Ceiling(region.Bottom * pixelsPerPoint);
         left = Math.Clamp(left, 0, pageBitmap.Width - 1);
         top = Math.Clamp(top, 0, pageBitmap.Height - 1);
         right = Math.Clamp(right, left + 1, pageBitmap.Width);
@@ -208,9 +185,11 @@ public sealed partial class PdfLayoutAnalyzer(
             return null;
         }
 
-        using var crop = new SKBitmap(right - left, bottom - top, SKColorType.Rgba8888, SKAlphaType.Opaque);
+        using var crop = new SKBitmap(new SKImageInfo(right - left, bottom - top,
+            SKColorType.Bgra8888, SKAlphaType.Opaque));
         using (var canvas = new SKCanvas(crop))
         {
+            canvas.Clear(SKColors.White);
             using var image = SKImage.FromBitmap(pageBitmap);
             canvas.DrawImage(image,
                 new SKRect(left, top, right, bottom),
@@ -218,111 +197,135 @@ public sealed partial class PdfLayoutAnalyzer(
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
         }
 
-        var boxes = Run(table, crop, TableThreshold, 7);
-        // 裁剪图像素 → 页面 pt：除以渲染缩放后平移回表格区域
-        var mapped = boxes
-            .Select(box => box with
-            {
-                Left = (float)(region.Left + box.Left / scaleX),
-                Right = (float)(region.Left + box.Right / scaleX),
-                Top = (float)(region.Top + box.Top / scaleY),
-                Bottom = (float)(region.Top + box.Bottom / scaleY)
-            })
-            .ToList();
-        return TableGridBuilder.Build(number, mapped,
-            region.Left, region.Top, region.Right, region.Bottom);
-    }
-
-    /// <summary>letterbox + 推理 + 解码；输出为输入位图坐标（y 向下），由调用方换算页面 pt。</summary>
-    private static List<YoloBox> Run(YoloModelSession model, SKBitmap bitmap, float threshold,
-        int classCount)
-    {
-        var input = YoloVision.Letterbox(bitmap, model.Size);
-        var tensor = new DenseTensor<float>(input.Tensor, [1, 3, model.Size, model.Size]);
-        using var results = model.Session.Run([NamedOnnxValue.CreateFromTensor(model.InputName, tensor)]);
-        var output = results[0].AsTensor<float>();
-        var data = output.ToArray();
-        if (output.Dimensions.Length < 2)
+        var structure = table.Recognize(crop.GetPixelSpan(), crop.Width, crop.Height,
+            crop.RowBytes, ImagePixelFormat.Bgra32);
+        if (structure.Cells.Length == 0)
         {
-            return [];
-        }
-
-        if (output.Dimensions.Length == 3 && output.Dimensions[2] == 6)
-        {
-            return YoloVision.DecodeEndToEnd(data, output.Dimensions[1], output.Dimensions[2],
-                input, threshold, bitmap.Width, bitmap.Height);
-        }
-        if (output.Dimensions.Length == 3)
-        {
-            return YoloVision.DecodeAnchorBased(data, output.Dimensions[1], output.Dimensions[2],
-                classCount, input, threshold, bitmap.Width, bitmap.Height);
-        }
-        return [];
-    }
-
-    private YoloModelSession GetSession(ref YoloModelSession? cache, string path, int fallbackSize)
-    {
-        lock (_sessionLock)
-        {
-            if (cache is not null && cache.Path == path)
-            {
-                return cache;
-            }
-            cache?.Dispose();
-            cache = YoloModelSession.Load(path, fallbackSize);
-            return cache;
-        }
-    }
-
-    private YoloModelSession? GetTableSession()
-    {
-        var path = ResolveAssetPath(_rag.TableModelPath);
-        if (path is null || !File.Exists(path))
-        {
-            if (!_tableMissingLogged)
-            {
-                _tableMissingLogged = true;
-                Log.TableAssetMissing(logger, _rag.TableModelPath);
-            }
             return null;
         }
+
+        var cells = new List<TableCellBox>(structure.Cells.Length);
+        foreach (var cell in structure.Cells)
+        {
+            var x1 = Math.Clamp(cell.X1, 0, crop.Width);
+            var y1 = Math.Clamp(cell.Y1, 0, crop.Height);
+            var x2 = Math.Clamp(cell.X2, x1, crop.Width);
+            var y2 = Math.Clamp(cell.Y2, y1, crop.Height);
+            if (x2 > x1 && y2 > y1)
+            {
+                cells.Add(new TableCellBox(x1, y1, x2, y2));
+            }
+        }
+        // 裁剪图像素 → 页面 pt：偏移到表格区域后按 pt/px 缩放
+        return TableGridBuilder.Build(number, cells, region.Left, region.Top, 1 / pixelsPerPoint);
+    }
+
+    /// <summary>PP-DocLayoutV4（与 V3 共用的 25 类）→ 抽取链路既有类别语义。</summary>
+    internal static string MapLabel(string label) => label switch
+    {
+        "doc_title" or "paragraph_title" => "title",
+        "figure_title" => "figure_caption",
+        "image" or "chart" or "header_image" or "footer_image" => "figure",
+        "header" or "footer" => "abandon",
+        "table" => "table",
+        _ => "plain text",
+    };
+
+    /// <summary>
+    /// 版面模型用同一个 <c>figure_title</c> 表示图注与表注：按中心距离把更靠近表格的标题改判为
+    /// <c>table_caption</c>，供 <c>TableHtmlWriter</c> 输出 <c>&lt;caption&gt;</c>。
+    /// </summary>
+    internal static void RelabelFigureTitles(List<PdfLayoutRegion> regions)
+    {
+        var tables = regions.Where(region => region.Label == "table").ToList();
+        if (tables.Count == 0)
+        {
+            return;
+        }
+        var figures = regions.Where(region => region.Label == "figure").ToList();
+        for (var index = 0; index < regions.Count; index++)
+        {
+            var caption = regions[index];
+            if (caption.Label != "figure_caption")
+            {
+                continue;
+            }
+            var tableDistance = tables.Min(table => CenterDistance(caption, table));
+            var figureDistance = figures.Count == 0
+                ? double.MaxValue
+                : figures.Min(figure => CenterDistance(caption, figure));
+            if (tableDistance < figureDistance)
+            {
+                regions[index] = caption with { Label = "table_caption" };
+            }
+        }
+    }
+
+    private static double CenterDistance(PdfLayoutRegion first, PdfLayoutRegion second)
+    {
+        var dx = first.Left + (first.Right - first.Left) / 2 - (second.Left + (second.Right - second.Left) / 2);
+        var dy = first.Top + (first.Bottom - first.Top) / 2 - (second.Top + (second.Bottom - second.Top) / 2);
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    /// <summary>统一转成不透明 BGRA8888（白底），避免透明 PNG/预乘 alpha 影响推理像素。</summary>
+    private static SKBitmap ToOpaqueBgra(SKBitmap source)
+    {
+        var target = new SKBitmap(new SKImageInfo(source.Width, source.Height,
+            SKColorType.Bgra8888, SKAlphaType.Opaque));
+        using var canvas = new SKCanvas(target);
+        canvas.Clear(SKColors.White);
+        using var image = SKImage.FromBitmap(source);
+        canvas.DrawImage(image, 0, 0);
+        return target;
+    }
+
+    private static LayoutLoad LoadModels(ILogger<PdfLayoutAnalyzer> logger)
+    {
+        PaddleOcrLayoutDetector? layout = null;
         try
         {
-            return GetSession(ref _tableSession, path, 640);
+            using var stream = DocLayoutV4Model.OpenRead();
+            layout = new PaddleOcrLayoutDetector(stream,
+                new PaddleOcrLayoutDetectorOptions { Labels = DocLayoutV4Model.Labels });
+        }
+        catch (Exception exception)
+        {
+            Log.LayoutLoadFailed(logger, exception);
+            return new LayoutLoad(null, null, $"版面模型加载失败：{exception.Message}");
+        }
+
+        PaddleOcrTableStructureRecognizer? table = null;
+        try
+        {
+            using var stream = TableStructureModel.OpenRead();
+            table = new PaddleOcrTableStructureRecognizer(stream, TableStructureModel.ReadDictionary());
         }
         catch (Exception exception)
         {
             Log.TableLoadFailed(logger, exception);
-            return null;
         }
+        return new LayoutLoad(layout, table, null);
     }
 
-    private static string? ResolveAssetPath(string path) => string.IsNullOrWhiteSpace(path)
-        ? null
-        : Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory, path);
-
-    private void LogAssetMissingOnce(string path)
+    public void Dispose()
     {
-        lock (StateLock)
+        if (!_load.IsValueCreated)
         {
-            if (_assetWarningLogged)
-            {
-                return;
-            }
-            _assetWarningLogged = true;
+            return;
         }
-        Log.LayoutAssetMissing(logger, path);
+        _load.Value.Layout?.Dispose();
+        _load.Value.Table?.Dispose();
     }
+
+    private sealed record LayoutLoad(PaddleOcrLayoutDetector? Layout,
+        PaddleOcrTableStructureRecognizer? Table, string? Reason);
 
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "PDF 版面/表格模型资产缺失：{Path}；版面分析整体降级为原文顺序（不伪造结果）")]
-        public static partial void LayoutAssetMissing(ILogger logger, string path);
-
-        [LoggerMessage(Level = LogLevel.Information,
-            Message = "表格结构模型资产缺失：{Path}；表格区域保持纯文本行拼接")]
-        public static partial void TableAssetMissing(ILogger logger, string path);
+            Message = "PDF 版面模型加载失败，版面分析整体降级为原文顺序（不伪造结果）")]
+        public static partial void LayoutLoadFailed(ILogger logger, Exception exception);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "表格结构模型加载失败，表格区域保持纯文本行拼接")]
         public static partial void TableLoadFailed(ILogger logger, Exception exception);

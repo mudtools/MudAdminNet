@@ -14,9 +14,9 @@ public sealed class RankFeatureTests
         => new(chunkId, KnowledgeId, documentId, (int)chunkId, "正文", "文件.txt", "T1", "测试知识库", 10, 0, 0,
             heading, page, null, "", null, questions);
 
-    private static IReadOnlyDictionary<long, IReadOnlyList<AiMetadataField>> ImportantFields(
+    private static Dictionary<long, IReadOnlyList<AiMetadataField>> ImportantFields(
         params string[] keys)
-        => new Dictionary<long, IReadOnlyList<AiMetadataField>>
+        => new()
         {
             [KnowledgeId] = keys.Select(key => new AiMetadataField(key, Important: true)).ToArray()
         };

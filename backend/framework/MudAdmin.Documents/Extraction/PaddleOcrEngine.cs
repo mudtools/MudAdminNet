@@ -7,6 +7,7 @@ using SkiaSharp;
 using Sdcb.SimdPaddleOCR;
 using Sdcb.SimdPaddleOCR.ModelProvider;
 using Sdcb.SimdPaddleOCR.Models.ChineseV6Small;
+using Sdcb.SimdPaddleOCR.Models.SealDetection;
 
 namespace MudAdmin.Documents.Extraction;
 
@@ -15,6 +16,10 @@ namespace MudAdmin.Documents.Extraction;
 /// <para>
 /// 懒加载：仅在首次遇到图片 / 扫描件 PDF 时构建 <see cref="PaddleOcrAll"/>，避免拖慢宿主启动；
 /// 加载失败记录一次原因并整体降级（<see cref="IsAvailable"/> = false），不再静默失败（FR-OCR-1）。
+/// </para>
+/// <para>
+/// <b>印章识别</b>：主识别之后用 PP-OCRv4 印章检测模型补读印章弧形文字，只追加主文本中不存在的行；
+/// 印章模型单独懒加载，加载/识别失败只跳过印章，不影响文本识别。
 /// </para>
 /// <para>
 /// <b>像素守卫</b>（FR-OCR-3）：先用 <see cref="SKCodec"/> 读图片头尺寸，超过
@@ -30,6 +35,8 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
     private readonly ILogger<PaddleOcrEngine> _logger;
     private readonly Lazy<EngineLoad> _load;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private PaddleOcrSealDetector? _seal;
+    private bool _sealUnavailable;
 
     public PaddleOcrEngine(ILogger<PaddleOcrEngine> logger)
     {
@@ -157,10 +164,12 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 var pixels = target.GetPixelSpan();
-                var result = all.Run(pixels, target.Width, target.Height, returnCtcAlignment: true,
-                    sourceStride: target.RowBytes, format: ImagePixelFormat.Bgra32);
+                var result = all.Run(pixels, target.Width, target.Height,
+                    sourceStride: target.RowBytes, format: ImagePixelFormat.Bgra32,
+                    options: new PaddleOcrRunOptions { ReturnCtcAlignment = true });
                 ct.ThrowIfCancellationRequested();
-                return (result.Text, ExtractBoxes(result, target.Width, target.Height));
+                var text = AppendSealText(all, target, result.Text);
+                return (text, ExtractBoxes(result, target.Width, target.Height));
             }
             finally
             {
@@ -170,6 +179,62 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
         finally
         {
             converted?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 印章文字补读（调用方须持有 <see cref="_gate"/>）：只追加主文本中没有的印章行；
+    /// 模型不可用/识别失败时原样返回主文本，绝不影响文本识别结果。
+    /// </summary>
+    private string? AppendSealText(PaddleOcrAll all, SKBitmap bitmap, string? text)
+    {
+        if (_sealUnavailable)
+        {
+            return text;
+        }
+        if (_seal is null)
+        {
+            try
+            {
+                using var stream = SealDetectionModel.OpenRead();
+                _seal = new PaddleOcrSealDetector(stream);
+            }
+            catch (Exception exception)
+            {
+                _sealUnavailable = true;
+                Log.SealLoadFailed(_logger, exception);
+                return text;
+            }
+        }
+
+        try
+        {
+            var lines = new PaddleOcrSealRecognizer(_seal, all.Recognizer)
+                .Run(bitmap.GetPixelSpan(), bitmap.Width, bitmap.Height,
+                    bitmap.RowBytes, ImagePixelFormat.Bgra32);
+            var sealLines = new List<string>();
+            foreach (var line in lines)
+            {
+                var value = line.Text?.Trim();
+                if (string.IsNullOrEmpty(value)
+                    || (text is not null && text.Contains(value, StringComparison.Ordinal))
+                    || sealLines.Contains(value))
+                {
+                    continue;
+                }
+                sealLines.Add(value);
+            }
+            if (sealLines.Count == 0)
+            {
+                return text;
+            }
+            var sealText = string.Join('\n', sealLines);
+            return string.IsNullOrWhiteSpace(text) ? sealText : text + "\n" + sealText;
+        }
+        catch (Exception exception)
+        {
+            Log.SealRecognitionFailed(_logger, exception);
+            return text;
         }
     }
 
@@ -235,6 +300,7 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
         {
             _load.Value.Engine?.Dispose();
         }
+        _seal?.Dispose();
         _gate.Dispose();
     }
 
@@ -245,6 +311,12 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "OCR 引擎加载失败，图片与扫描件将整体降级（不执行识别）")]
         public static partial void EngineLoadFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "印章检测模型加载失败，后续 OCR 仅做文本识别")]
+        public static partial void SealLoadFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "OCR 图像印章识别失败，已跳过印章文字补读")]
+        public static partial void SealRecognitionFailed(ILogger logger, Exception exception);
 
         [LoggerMessage(Level = LogLevel.Debug,
             Message = "OCR 图片解码失败（损坏或格式不受支持），该图片按无文本处理")]

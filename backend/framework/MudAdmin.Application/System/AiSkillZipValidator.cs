@@ -130,7 +130,7 @@ public static class AiSkillZipValidator
     public static string NormalizeEntryPath(string fullName)
     {
         var normalized = fullName.Replace('\\', '/');
-        if (normalized.StartsWith("/", StringComparison.Ordinal)
+        if (normalized.StartsWith('/')
             || DrivePattern.IsMatch(normalized)
             || Path.IsPathRooted(fullName))
         {

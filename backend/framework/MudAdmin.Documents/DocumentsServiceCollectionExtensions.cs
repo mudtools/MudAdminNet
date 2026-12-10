@@ -40,7 +40,7 @@ public static class DocumentsServiceCollectionExtensions
         // 无状态，限值随调用方传入；外层再包一层进程内抽取缓存（独立缓存容器，不污染全局 IMemoryCache）
         // PDF 整页渲染：文字转曲/位图不可解码时的兜底（PdfPig.Rendering.Skia），同时供视觉兜底复用
         services.AddSingleton<IDocumentPageRenderer, PdfPageRenderer>();
-        // PDF 版面/表格分析端口：模型资产缺失时自动降级为原文顺序（不伪造结果）。
+        // PDF 版面/表格分析端口：模型随 SimdPaddleOCR 包内置；加载失败时自动降级为原文顺序（不伪造结果）。
         services.AddSingleton<IPdfLayoutAnalyzer, PdfLayoutAnalyzer>();
         // 本地 OCR 引擎：懒加载模型；不可用时抽取链路不尝试识别、不消费预算
         services.AddSingleton<IDocumentOcrEngine, PaddleOcrEngine>();

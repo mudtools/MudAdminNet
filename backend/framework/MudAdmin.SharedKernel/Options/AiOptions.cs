@@ -545,16 +545,10 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public bool MetadataFilterEnabled { get; set; } = true;
 
     /// <summary>
-    /// PDF 版面/表格分析总开关。开启但模型资产缺失时整体降级为原文顺序（启动 Warning，不拒绝启动），
-    /// 绝不伪造版面结果。
+    /// PDF 版面/表格分析总开关。版面与表格模型随 SimdPaddleOCR 包内置；模型加载失败时整体降级为
+    /// 原文顺序（启动不因此拒绝启动），绝不伪造版面结果。
     /// </summary>
     public bool LayoutAnalysisEnabled { get; set; } = true;
-
-    /// <summary>版面检测 ONNX 模型相对宿主输出目录的路径（调优参数，缺省即可）。</summary>
-    public string LayoutModelPath { get; set; } = "deepdoc-models/layout.onnx";
-
-    /// <summary>表格结构（tsr）ONNX 模型相对宿主输出目录的路径；缺失时表格退回纯文本行拼接。</summary>
-    public string TableModelPath { get; set; } = "deepdoc-models/tsr.onnx";
 
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;

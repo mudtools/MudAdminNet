@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -32,10 +33,10 @@ public static class AiSkillToolBuilder
 
         var builder = new StringBuilder();
         builder.AppendLine(StartMarker);
-        builder.AppendLine($"技能包：{package.Name}（版本 v{package.Version}）");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"技能包：{package.Name}（版本 v{package.Version}）");
         if (!string.IsNullOrWhiteSpace(package.Description))
         {
-            builder.AppendLine($"简介：{package.Description}");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"简介：{package.Description}");
         }
 
         if (package.Resources.Count > 0)
@@ -44,7 +45,7 @@ public static class AiSkillToolBuilder
             foreach (var resource in package.Resources)
             {
                 var summary = string.IsNullOrWhiteSpace(resource.Summary) ? "无摘要" : resource.Summary;
-                builder.AppendLine($"- {resource.Path}（{resource.Bytes} 字节）{summary}");
+                builder.AppendLine(CultureInfo.InvariantCulture, $"- {resource.Path}（{resource.Bytes} 字节）{summary}");
             }
         }
 

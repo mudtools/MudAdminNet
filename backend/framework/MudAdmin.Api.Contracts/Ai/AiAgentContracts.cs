@@ -69,15 +69,15 @@ public sealed record AiAgentSkillsConfig(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? McpServerIds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? SkillPackageIds = null);
 
-/// <summary>智能体编排模式：<paramref name="Single"/> 单智能体；<paramref name="Hierarchical"/> 父调用子（子智能体即工具）。</summary>
+/// <summary>智能体编排模式：<paramref name="SingleAgent"/> 单智能体；<paramref name="Hierarchical"/> 父调用子（子智能体即工具）。</summary>
 public static class AiAgentModes
 {
-    public const string Single = "single";
+    public const string SingleAgent = "single";
     public const string Hierarchical = "hierarchical";
 
     /// <summary>是否合法取值</summary>
     public static bool IsValid(string? value)
-        => string.Equals(value, Single, StringComparison.Ordinal)
+        => string.Equals(value, SingleAgent, StringComparison.Ordinal)
            || string.Equals(value, Hierarchical, StringComparison.Ordinal);
 
     /// <summary>归一化为小写；未知值返回 null（由调用方报错）。</summary>
