@@ -122,22 +122,6 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
         };
     }
 
-    /// <summary>更新正文与资源清单（版本由用例递增）。</summary>
-    public void UpdateContent(string skillMd, string? resourceManifestJson, string description)
-    {
-        if (skillMd.Length > MaxSkillMdChars)
-        {
-            throw new DomainException($"SKILL.md 正文不能超过 {MaxSkillMdChars} 个字符");
-        }
-        if (description.Length > MaxDescriptionLength)
-        {
-            throw new DomainException($"技能描述不能超过 {MaxDescriptionLength} 个字符");
-        }
-        SkillMd = skillMd;
-        Description = description;
-        ResourceManifestJson = string.IsNullOrWhiteSpace(resourceManifestJson) ? null : resourceManifestJson;
-    }
-
     /// <summary>停用 / 启用。</summary>
     public void Disable() => Status = SystemConstants.Disable;
     public void Enable() => Status = SystemConstants.Normal;

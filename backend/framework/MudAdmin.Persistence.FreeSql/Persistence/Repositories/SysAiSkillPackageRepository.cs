@@ -1,5 +1,6 @@
 using FreeSql;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -83,6 +84,28 @@ public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPack
             .Where(a => values.Contains(a.Id) && a.Status == SystemConstants.Normal)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<SysAiSkillPackage>> ListEnabledByRefsAsync(
+        IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default)
+    {
+        var groups = refs
+            .Where(reference => reference.SkillPackageId > 0 && reference.Version > 0)
+            .GroupBy(reference => reference.SkillPackageId)
+            .Select(group => (Id: group.Key, Version: group.First().Version))
+            .ToArray();
+        if (groups.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysAiSkillPackage>()
+            .Where(a => groups.Select(group => group.Id).Contains(a.Id) && a.Status == SystemConstants.Normal)
+            .ToListAsync(ct);
+        // 版本比对放内存：避开各方言的 (id, version) 元组谓词差异，结果集也仅为引用数量级
+        return rows.Where(row => groups.Any(group => group.Id == row.Id && group.Version == row.Version))
+            .OrderBy(a => a.Id)
+            .ToList();
     }
 
     public async Task AddAsync(SysAiSkillPackage entity, CancellationToken ct = default)

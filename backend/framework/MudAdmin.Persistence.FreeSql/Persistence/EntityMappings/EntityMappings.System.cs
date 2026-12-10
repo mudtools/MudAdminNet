@@ -379,6 +379,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(14);
             a.Property(p => p.ScopeKind).Name("scope_kind").IsNullable(true).StringLength(16).Position(21);
             a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(22);
+            // 子智能体链路会话：只写不展示（会话列表过滤），不参与用户可见的会话统计
+            a.Property(p => p.IsSubAgentThread).Name("is_sub_agent_thread").IsNullable(false).Position(23);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);

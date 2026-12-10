@@ -131,7 +131,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCoun
                 TurnCount = 0,
                 InputTokens = 0,
                 OutputTokens = 0,
-                LastMessageAt = write.NowUtc
+                LastMessageAt = write.NowUtc,
+                IsSubAgentThread = write.IsSubAgentThread
             };
             await fsql.Insert(session).ExecuteAffrowsAsync(ct);
         }
@@ -318,15 +319,16 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCoun
         var size = Math.Clamp(pageSize, 1, MaxPageSize);
 
         var total = await fsql.Select<SysAiChatSession>()
-            .Where(a => a.UserId == userId)
+            .Where(a => a.UserId == userId && !a.IsSubAgentThread)
             .CountAsync(ct);
         if (total == 0)
         {
             return PageResult.Build<AiSessionSummaryItem>();
         }
 
+        // 子智能体链路会话（{sessionId}_agent_{id}）只在运行期使用，不得出现在用户会话列表
         var rows = await fsql.Select<SysAiChatSession>()
-            .Where(a => a.UserId == userId)
+            .Where(a => a.UserId == userId && !a.IsSubAgentThread)
             .OrderByDescending(a => a.LastMessageAt)
             .Page(page, size)
             .ToListAsync(ct);

@@ -71,8 +71,13 @@ internal sealed class GuardedAIFunction(
         }
         catch (Exception ex)
         {
-            // 只透出可读原因，不把堆栈交给模型
-            return Complete(Error("tool_failed", $"工具执行失败：{ex.Message}"), "failed",
+            // 只透出可读原因，不把堆栈交给模型；
+            // 子智能体链路的业务错误码（agent_depth_exceeded / subagent_unavailable 等）必须原样透传，
+            // 否则模型与前端只能看到笼统的 tool_failed，无法据此降级或提示。
+            var (code, message) = ex is AiChatException chatException
+                ? (chatException.ErrorCode, chatException.Message)
+                : ("tool_failed", $"工具执行失败：{ex.Message}");
+            return Complete(Error(code, message), "failed",
                 Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
         }
     }

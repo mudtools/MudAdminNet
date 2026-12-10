@@ -182,8 +182,11 @@ public sealed record AiPublishedAgent(
     IReadOnlyList<string>? McpServerIds = null,
     /// <summary>子智能体引用（来自归一关系表，按发布版本冻结）；快照 JSON 不保存 ID</summary>
     IReadOnlyList<long>? SubAgentIds = null,
-    /// <summary>技能包引用（来自 <c>ai_agent_skill_ref</c>，含发布时冻结的技能版本）；快照 JSON 不保存 ID</summary>
-    IReadOnlyList<long>? SkillPackageIds = null,
+    /// <summary>
+    /// 技能包引用（来自 <c>ai_agent_skill_ref</c>，含发布时冻结的技能版本）；
+    /// 运行期按「ID + 版本」读正文，快照 JSON 不保存 ID（PRD-23 §3.5）
+    /// </summary>
+    IReadOnlyList<AiSkillPackageRef>? SkillRefs = null,
     IReadOnlySet<string>? VisibleDomains = null,
     string? Icon = null)
 {
@@ -194,7 +197,9 @@ public sealed record AiPublishedAgent(
     public AiAgentSkillsConfig RuntimeSkills => (Config.Skills ?? new AiAgentSkillsConfig()) with
     {
         McpServerIds = McpServerIds is { Count: > 0 } ? McpServerIds : null,
-        SkillPackageIds = SkillPackageIds is { Count: > 0 } ? SkillPackageIds : null
+        SkillPackageIds = SkillRefs is { Count: > 0 }
+            ? SkillRefs.Select(reference => reference.SkillPackageId).ToArray()
+            : null
     };
 
     /// <summary>

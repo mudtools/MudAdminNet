@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System.Ports;
@@ -32,6 +33,12 @@ public interface ISysAiSkillPackageRepository
     /// <summary>按 ID 批量读取启用技能包；不存在或停用的 ID 直接缺席。</summary>
     Task<IReadOnlyList<SysAiSkillPackage>> ListEnabledByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// 按「ID + 发布冻结版本」批量读取启用技能包：版本与当前版本不一致（技能包升版）的引用直接缺席。
+    /// </summary>
+    Task<IReadOnlyList<SysAiSkillPackage>> ListEnabledByRefsAsync(
+        IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default);
 
     Task AddAsync(SysAiSkillPackage entity, CancellationToken ct = default);
 

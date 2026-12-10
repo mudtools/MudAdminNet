@@ -16,6 +16,10 @@ public sealed class AiSkillPackageCatalog(ISysAiSkillPackageRepository repositor
         IReadOnlyCollection<long> ids, CancellationToken ct = default)
         => (await repository.ListEnabledByIdsAsync(ids, ct)).Select(ToPublished).ToArray();
 
+    public async Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByRefsAsync(
+        IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default)
+        => (await repository.ListEnabledByRefsAsync(refs, ct)).Select(ToPublished).ToArray();
+
     private static AiPublishedSkillPackage ToPublished(Domain.System.SysAiSkillPackage entity)
         => new(entity.Id, entity.Name, entity.Version, entity.Description, entity.SkillMd,
             entity.GetResources().Select(resource =>

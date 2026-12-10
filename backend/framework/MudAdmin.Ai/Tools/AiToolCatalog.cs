@@ -10,7 +10,9 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Tools;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
@@ -88,6 +90,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
     private readonly IAiToolGrantProvider _grantProvider;
     private readonly IReadOnlyList<AiToolFunction> _businessTools;
     private readonly IAiSkillPackageCatalog? _skillCatalog;
+    private readonly IAiAgentRuntimeReader? _agentRuntimeReader;
+    private readonly ICurrentClientDomain? _clientDomain;
     private readonly IOptionsMonitor<AiOptions>? _aiOptions;
     private readonly ILogger<AiToolCatalog>? _logger;
 
@@ -100,6 +104,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
         IAiRemoteFileParser? remoteFileParser = null,
         AiDocumentToolService? documentToolService = null,
         IAiSkillPackageCatalog? skillCatalog = null,
+        IAiAgentRuntimeReader? agentRuntimeReader = null,
+        ICurrentClientDomain? clientDomain = null,
         IOptionsMonitor<AiOptions>? aiOptions = null,
         ILogger<AiToolCatalog>? logger = null)
     {
@@ -107,6 +113,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
         _mcpToolSource = mcpToolSource;
         _grantProvider = grantProvider;
         _skillCatalog = skillCatalog;
+        _agentRuntimeReader = agentRuntimeReader;
+        _clientDomain = clientDomain;
         _aiOptions = aiOptions;
         _logger = logger;
 
@@ -225,7 +233,18 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <inheritdoc />
     public async Task<IReadOnlyList<AiToolDescriptor>> ListAsync(CancellationToken ct = default)
     {
-        var entries = await CollectAsync(null, null, null, null, ct);
+        // 授权页必须能看到全部可授权工具：技能包（当前启用）与子智能体（当前端可见的已发布智能体）
+        // 否则 agent_* / skill_* 永远无法被角色授权，运行期必然默认拒绝。
+        var domain = _clientDomain is null ? null : await _clientDomain.GetDomainAsync(ct);
+        var agents = _agentRuntimeReader is null
+            ? Array.Empty<AiPublishedAgent>()
+            : await _agentRuntimeReader.ListPublishedAsync(domain, ct);
+        var skillRefs = _skillCatalog is null
+            ? Array.Empty<AiSkillPackageRef>()
+            : (await _skillCatalog.ListEnabledAsync(ct))
+                .Select(package => new AiSkillPackageRef(package.Id, package.Version)).ToArray();
+
+        var entries = await CollectAsync(null, agents, null, null, ct, skillRefs);
         return entries.Select(entry => entry.Descriptor).ToList();
     }
 
@@ -241,13 +260,13 @@ public sealed class AiToolCatalog : IAiToolCatalog
     public async Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default,
         bool excludeWriteTools = false, IReadOnlyList<AiPublishedAgent>? subAgents = null,
-        AiSubAgentCallContext? subContext = null, IAiSubAgentInvoker? subAgentInvoker = null)
+        AiSubAgentCallContext? subContext = null, IAiSubAgentInvoker? subAgentInvoker = null,
+        IReadOnlyList<AiSkillPackageRef>? skillRefs = null)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools, subAgents, subContext,
-            subAgentInvoker, ct);
+            subAgentInvoker, skillRefs, ct);
         return entries.Select(entry => entry.Function).ToList();
     }
-
     /// <summary>当前用户可见工具名（与 <see cref="GetVisibleFunctionsAsync"/> 完全同口径）</summary>
     public Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
@@ -257,19 +276,20 @@ public sealed class AiToolCatalog : IAiToolCatalog
     public async Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default,
         IReadOnlyList<AiPublishedAgent>? subAgents = null, AiSubAgentCallContext? subContext = null,
-        IAiSubAgentInvoker? subAgentInvoker = null)
+        IAiSubAgentInvoker? subAgentInvoker = null, IReadOnlyList<AiSkillPackageRef>? skillRefs = null)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools: false, subAgents,
-            subContext, subAgentInvoker, ct);
+            subContext, subAgentInvoker, skillRefs, ct);
         return entries.Select(entry => entry.Descriptor.Name).ToList();
     }
 
     private async Task<IReadOnlyList<AiToolEntry>> FilterAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, bool excludeWriteTools,
         IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
-        IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
+        IAiSubAgentInvoker? subAgentInvoker, IReadOnlyList<AiSkillPackageRef>? skillRefs,
+        CancellationToken ct)
     {
-        var entries = await CollectAsync(skills, subAgents, subContext, subAgentInvoker, ct);
+        var entries = await CollectAsync(skills, subAgents, subContext, subAgentInvoker, ct, skillRefs);
         // 单轮工具数护栏：内置 → 业务 → 子智能体 → 技能 → MCP 的固定优先级裁剪，超出记 Warning（PRD-23 §3.5）
         entries = ApplyToolBudget(entries);
         // ask 模式：写类工具在装配期直接剔除（提案/记忆写入等），优先于超管旁路与角色授权
@@ -294,7 +314,8 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <summary>合并四类工具：按 ToolKey 去重（内置 → 业务 → 子智能体 → MCP），避免同一工具重复定义</summary>
     private async Task<IReadOnlyList<AiToolEntry>> CollectAsync(AiAgentSkillsConfig? skills,
         IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
-        IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
+        IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct,
+        IReadOnlyList<AiSkillPackageRef>? skillRefs = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var entries = new List<AiToolEntry>();
@@ -330,28 +351,31 @@ public sealed class AiToolCatalog : IAiToolCatalog
 
         // 子智能体工具（PRD-23 §3.1）：父快照声明 + 当前端可见者按 agent_{id} 挂载；
         // 与业务工具同为需授权工具，且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
-        if (subAgentInvoker is not null && subContext is not null)
+        // invoker/context 缺失（如管理端授权页列目录）时用占位函数承载描述符，不做真实调用。
+        if (subAgents is { Count: > 0 })
         {
-            foreach (var subAgent in subAgents ?? [])
+            foreach (var subAgent in subAgents)
             {
                 var toolName = AgentToolName(subAgent.AgentId);
                 var toolKey = AiToolKeys.Agent(subAgent.AgentId);
                 if ((selectedNames is null || selectedNames.Contains(toolName)) && seen.Add(toolKey))
                 {
                     var description = BuildSubAgentDescription(subAgent);
-                    AIFunction function = AIFunctionFactory.Create(
-                        (Func<string, CancellationToken, Task<string>>)(async (input, ct) =>
-                        {
-                            var startedAt = Stopwatch.GetTimestamp();
-                            var result = await subAgentInvoker.InvokeAsync(subAgent, input,
-                                subContext.ThreadIdFor(subAgent.AgentId), subContext, ct).ConfigureAwait(false);
-                            // 展示信息入队：流式客户端在 tool_result 帧出队并下发（PRD-23 §3.1 T4）
-                            subContext.EnqueueInvocation(new AiSubAgentCallInfo(subAgent.Name,
-                                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
-                                result.InputTokens, result.OutputTokens));
-                            return result.Text;
-                        }),
-                        toolName, description);
+                    AIFunction function = subAgentInvoker is not null && subContext is not null
+                        ? AIFunctionFactory.Create(
+                            (Func<string, CancellationToken, Task<string>>)(async (input, callCt) =>
+                            {
+                                var startedAt = Stopwatch.GetTimestamp();
+                                var result = await subAgentInvoker.InvokeAsync(subAgent, input,
+                                    subContext.ThreadIdFor(subAgent.AgentId), subContext, callCt).ConfigureAwait(false);
+                                // 展示信息入队：流式客户端在 tool_result 帧出队并下发（PRD-23 §3.1 T4）
+                                subContext.EnqueueInvocation(new AiSubAgentCallInfo(subAgent.Name,
+                                    Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                                    result.InputTokens, result.OutputTokens));
+                                return result.Text;
+                            }),
+                            toolName, description)
+                        : AIFunctionFactory.Create((Func<string>)(() => string.Empty), toolName, description);
                     entries.Add(new AiToolEntry(
                         new AiToolDescriptor(toolName, AiToolDisplayNames.Resolve(toolName), description,
                             "子智能体", toolKey, RequiresGrant: true),
@@ -360,30 +384,33 @@ public sealed class AiToolCatalog : IAiToolCatalog
             }
         }
 
-        // 技能包工具（PRD-23 §3.5）：快照声明的技能包按 ID 读当前启用版本，热插拔（停用即消失）；
+        // 技能包工具（PRD-23 §3.5）：按发布快照冻结的「ID + 版本」读正文，版本不一致即缺席
+        // （不静默换新版）；无版本信息时（仅内部枚举场景）回退为按 ID 读当前启用版本。
         // 需角色授权且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
-        var selectedSkills = skills?.SkillPackageIds;
-        if (_skillCatalog is not null && selectedSkills is { Count: > 0 })
+        var packages = _skillCatalog is null
+            ? []
+            : skillRefs is { Count: > 0 }
+                ? await _skillCatalog.ListEnabledByRefsAsync(skillRefs, ct)
+                : skills?.SkillPackageIds is { Count: > 0 }
+                    ? await _skillCatalog.ListEnabledByIdsAsync(skills.SkillPackageIds, ct)
+                    : [];
+        foreach (var package in packages)
         {
-            var packages = await _skillCatalog.ListEnabledByIdsAsync(selectedSkills, ct);
-            foreach (var package in packages)
+            var toolName = AiSkillToolBuilder.ToolName(package.Name);
+            var toolKey = AiToolKeys.Skill(package.Name);
+            // 技能包以 ID 声明（与 MCP 的 ServerIds 同口径），不参与 ToolNames 名称白名单
+            if (seen.Add(toolKey))
             {
-                var toolName = AiSkillToolBuilder.ToolName(package.Name);
-                var toolKey = AiToolKeys.Skill(package.Name);
-                // 技能包以 ID 声明（与 MCP 的 ServerIds 同口径），不参与 ToolNames 名称白名单
-                if (seen.Add(toolKey))
-                {
-                    var description = AiSkillToolBuilder.BuildDescription(package);
-                    var content = AiSkillToolBuilder.BuildContent(package,
-                        _aiOptions?.CurrentValue.Skill.MaxInjectChars ?? 8_000);
-                    AIFunction function = AIFunctionFactory.Create(
-                        (Func<Task<string>>)(() => Task.FromResult(content)),
-                        toolName, description);
-                    entries.Add(new AiToolEntry(
-                        new AiToolDescriptor(toolName, AiToolDisplayNames.Resolve(toolName), description,
-                            "技能", toolKey, RequiresGrant: true),
-                        function));
-                }
+                var description = AiSkillToolBuilder.BuildDescription(package);
+                var content = AiSkillToolBuilder.BuildContent(package,
+                    _aiOptions?.CurrentValue.Skill.MaxInjectChars ?? 8_000);
+                AIFunction function = AIFunctionFactory.Create(
+                    (Func<Task<string>>)(() => Task.FromResult(content)),
+                    toolName, description);
+                entries.Add(new AiToolEntry(
+                    new AiToolDescriptor(toolName, AiToolDisplayNames.Resolve(toolName), description,
+                        "技能", toolKey, RequiresGrant: true),
+                    function));
             }
         }
 

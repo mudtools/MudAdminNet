@@ -5,6 +5,7 @@ import type {
 } from '@/api/ai/agent/model';
 import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
+import type { AiChatMode } from '@mud/contracts/ai';
 import type { FormInstance } from 'antdv-next';
 
 import { computed, nextTick, ref } from 'vue';
@@ -53,6 +54,8 @@ type FormData = {
   /** 治理配置：是否允许用户在对话页切换模型（PRD DES-04；默认允许） */
   allowModelOverride: boolean;
   backgroundImg: string;
+  /** 会话工作模式：default / plan / ask（PRD-23 §3.3，与编排 mode 相互独立） */
+  chatMode: AiChatMode;
   commands: string[];
   description: string;
   /** 资产级图标（Iconify 名称，如 lucide:bot）；空串表示未设置 */
@@ -118,6 +121,7 @@ function getDefaultValues(): FormData {
   return {
     visibleDomains: ['admin'],
     mode: 'single',
+    chatMode: 'default',
     subAgentIds: [],
     skillPackageIds: [],
     agentKey: '',
@@ -185,6 +189,7 @@ const FIELD_TAB: Record<string, TabKey> = {
   description: 'basic',
   status: 'basic',
   visibleDomains: 'basic',
+  chatMode: 'interaction',
   modelKey: 'runtime',
   promptKey: 'runtime',
   promptVersion: 'runtime',
@@ -505,6 +510,13 @@ const reasoningOutputOptions = [
   { label: t('pages.ai.agent.reasoningOutputFull'), value: 'full' },
 ];
 
+/** 会话工作模式：与后端 AiChatModes 对齐，ask 会硬过滤写类工具 */
+const chatModeOptions = [
+  { label: t('pages.ai.agent.chatModeDefault'), value: 'default' },
+  { label: t('pages.ai.agent.chatModePlan'), value: 'plan' },
+  { label: t('pages.ai.agent.chatModeAsk'), value: 'ask' },
+];
+
 const title = computed(() => {
   if (!isUpdate.value) {
     return t('pages.ai.agent.addTitle');
@@ -782,11 +794,15 @@ async function loadOptions() {
   }
 }
 
-/** 快照/草稿 JSON → 扁平表单（缺字段回退默认值，避免历史配置缺键导致整表空白） */
+/** 快照/草稿 JSON → 扁平表单（缺字段回退默认值，避免历史配置缺键导致整表空白）
+ *  refs 以关系表回填值为准：快照 JSON 不保存知识/MCP/子智能体/技能包 ID。
+ */
 function applyConfig(
   json: string | undefined,
   knowledgeIds?: ID[],
   mcpServerIds?: string[],
+  subAgentIds?: ID[],
+  skillPackageIds?: ID[],
 ) {
   const defaults = getDefaultValues();
   const parentFields = {
@@ -801,6 +817,8 @@ function applyConfig(
   const relationFields = {
     knowledgeIds: knowledgeIds ?? formData.value.knowledgeIds,
     mcpServerIds: mcpServerIds ?? formData.value.mcpServerIds,
+    subAgentIds: subAgentIds ?? formData.value.subAgentIds,
+    skillPackageIds: skillPackageIds ?? formData.value.skillPackageIds,
   };
   if (!json) {
     formData.value = { ...defaults, ...parentFields, ...relationFields };
@@ -830,7 +848,8 @@ function applyConfig(
     reasoningOutput: config.parameters?.reasoningOutput ?? '',
     knowledgeIds: knowledgeIds ?? config.knowledge?.ids ?? [],
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
-    skillPackageIds: config.skills?.skillPackageIds ?? [],
+    subAgentIds: subAgentIds ?? [],
+    skillPackageIds: skillPackageIds ?? [],
     recallEnabled: config.knowledge?.recallEnabled ?? defaults.recallEnabled,
     strictNoHit: config.knowledge?.strictNoHit ?? defaults.strictNoHit,
     rerankModelKey: config.knowledge?.rerankModelKey ?? '',
@@ -838,13 +857,13 @@ function applyConfig(
     threshold: config.knowledge?.threshold ?? defaults.threshold,
     noHitReply: config.knowledge?.noHitReply ?? '',
     toolNames: config.skills?.toolNames ?? [],
-    subAgentIds: config.orchestration?.subAgentIds ?? [],
     mode: config.mode ?? 'single',
     maxMessages: config.orchestration?.maxMessages ?? defaults.maxMessages,
     maxContextChars:
       config.orchestration?.maxContextChars ?? defaults.maxContextChars,
     openScript: config.basic?.openScript ?? '',
     backgroundImg: config.basic?.backgroundImg ?? '',
+    chatMode: config.basic?.chatMode ?? defaults.chatMode,
     openQuestions: config.basic?.openQuestions ?? [],
     commands: config.basic?.commands ?? [],
     questionRecommendEnabled: config.basic?.questionRecommend?.enabled ?? true,
@@ -899,6 +918,7 @@ function buildConfig(): AiAgentDraftConfig {
     basic: {
       openScript: data.openScript.trim() || null,
       backgroundImg: data.backgroundImg.trim() || null,
+      chatMode: data.chatMode,
       openQuestions: data.openQuestions,
       commands: data.commands,
       questionRecommend: {
@@ -975,6 +995,8 @@ const [BasicModal, modalApi] = useVbenModal({
             draft?.configJson,
             draft?.knowledgeIds,
             draft?.mcpServerIds,
+            draft?.subAgentIds,
+            draft?.skillPackageIds,
           );
         } else if (agent?.publishedVersionId) {
           // 无草稿（首次发布后/内置资产）：以已发布快照为初始值，保存时由后端新建下一版草稿
@@ -983,6 +1005,8 @@ const [BasicModal, modalApi] = useVbenModal({
             published?.configJson,
             published?.knowledgeIds,
             published?.mcpServerIds,
+            published?.subAgentIds,
+            published?.skillPackageIds,
           );
           // 快照里的版本号是发布时钉住的旧值；作为新草稿起点时清空，避免用户在不知情下钉住旧提示词
           formData.value.promptVersion = null;
@@ -1817,6 +1841,16 @@ async function handleConfirm() {
                 "
                 :rows="2"
                 allow-clear
+              />
+            </FormItem>
+            <FormItem
+              :label="$t('pages.ai.agent.chatModeLabel')"
+              name="chatMode"
+              :tooltip="$t('pages.ai.agent.chatModeExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.chatMode"
+                :options="chatModeOptions"
               />
             </FormItem>
             <FormItem

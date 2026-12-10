@@ -27,8 +27,12 @@ public interface IAiAgentMemoryStore
     /// <summary>按归属用户读取单条记忆（不存在/越权返回 null）</summary>
     Task<SysAiAgentMemory?> FindAsync(long userId, long id, CancellationToken ct = default);
 
-    /// <summary>按「用户 + 类型 + 关键词」查找近似重复记忆（用于更新而非新增）</summary>
-    Task<SysAiAgentMemory?> FindDuplicateAsync(long userId, string memoryType, string? keywords,
+    /// <summary>
+    /// 按「用户 + 智能体归属 + 类型 + 关键词」查找近似重复记忆（用于更新而非新增）。
+    /// <paramref name="agentId"/> 与目标记忆同口径：全局记忆（null）只在全局记忆里去重，
+    /// 不与某智能体专属记忆互相合并（否则会把一条记忆改挂到别的智能体名下）。
+    /// </summary>
+    Task<SysAiAgentMemory?> FindDuplicateAsync(long userId, long? agentId, string memoryType, string? keywords,
         DateTime nowUtc, CancellationToken ct = default);
 
     /// <summary>新增记忆（主键由审计 AOP 生成后回填）</summary>
@@ -40,8 +44,8 @@ public interface IAiAgentMemoryStore
     /// <summary>逻辑删除记忆（不存在或不属于该用户返回 false）</summary>
     Task<bool> DeleteAsync(long userId, long id, CancellationToken ct = default);
 
-    /// <summary>批量逻辑删除记忆（仅本人；返回实际删除行数）</summary>
-    Task<int> DeleteManyAsync(long userId, IReadOnlyList<long> ids, CancellationToken ct = default);
+    /// <summary>批量逻辑删除记忆（仅本人）；返回真正删除的记忆主键，供向量同步只删本人点。</summary>
+    Task<IReadOnlyList<long>> DeleteManyAsync(long userId, IReadOnlyList<long> ids, CancellationToken ct = default);
 
     /// <summary>当前用户启用且未过期的记忆总数</summary>
     Task<int> CountActiveAsync(long userId, DateTime nowUtc, CancellationToken ct = default);

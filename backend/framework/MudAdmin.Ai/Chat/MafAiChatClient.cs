@@ -26,7 +26,9 @@ namespace MudAdmin.Ai;
 /// 「指令 + AIFunction 工具 + 模型调用」；<b>历史由服务端会话库提供</b>，Agent 会话不再序列化到 Redis。
 /// <para>
 /// 每轮只接受 1 条 user 消息：库内历史是唯一上下文，客户端不能伪造 assistant/system。
-/// 上下文按"最近 N 轮 + 字符预算"裁剪；模型变更或超过活跃窗口时重置并向流式前端下发一次 phase 帧。
+/// 历史裁剪与压缩按「比例触发」（<c>Ai:Rag:Compaction</c>）：未压缩历史达到可用预算的触发比即生成摘要、
+/// 把本轮预算收紧到目标水位（任何情况下保留最近 N 轮），压缩记录落 <c>sys_ai_chat_compaction</c>；
+/// 模型变更或超过活跃窗口时重置并向流式前端下发一次 phase 帧。
 /// </para>
 /// <para>
 /// 写入口径：先把增量累积在内存，产出可见内容后经
@@ -37,9 +39,9 @@ namespace MudAdmin.Ai;
 /// 治理增强保持不变：
 /// <list type="bullet">
 /// <item><b>配额</b>：调用前按"每用户每模型每日次数"校验（<c>daily_quota=0</c> 不限），超限直接报业务错误，<b>不</b>降级；</item>
-/// <item><b>降级</b>：仅在<b>调用阶段</b>失败（连接/超时/上游 5xx/鉴权）且<b>首字节前</b>发生时，单层降级到
-/// <c>fallback_model_key</c>；配置阶段失败（缺密钥/端点非法）直报，不掩盖配置问题；</item>
-/// <item><b>用量</b>：每轮一行写入 <c>sys_ai_usage</c>（token/耗时/成败/降级来源），写失败只告警。</item>
+/// <item><b>降级</b>：仅在<b>调用阶段</b>失败（连接/超时/上游 5xx/鉴权）且<b>首字节前</b>发生时，沿发布快照的
+/// <b>有序降级链</b>逐跳重投（每跳归还预留配额，失败模型计入降级来源）；配置阶段失败直报，不掩盖配置问题；</item>
+/// <item><b>用量</b>：每轮一行写入 <c>sys_ai_usage</c>（token/耗时/成败/父子轮归因/降级来源），写失败只告警。</item>
 /// </list>
 /// </para>
 /// </summary>
@@ -140,7 +142,7 @@ public sealed partial class MafAiChatClient(
     private async Task<(AiChatReply Reply, TokenUsage Tokens)> ChatCoreAsync(AiChatRequest request,
         MafTurnInfo? turnInfo, CancellationToken ct = default)
     {
-        turnInfo ??= MafTurnInfo.Root(idGenerator);
+        turnInfo ??= MafTurnInfo.Root(idGenerator, MafTurnInfo.DefaultMaxReferenceDepth);
         var startedAt = Stopwatch.GetTimestamp();
         MafConversation? conversation = null;
         string? degradedFrom = null;
@@ -161,7 +163,8 @@ public sealed partial class MafAiChatClient(
             if (conversation.NoHitReply is not null)
             {
                 var noHitAnswer = await contentMasker.MaskAsync(conversation.NoHitReply, ct);
-                await AppendTurnAsync(conversation, noHitAnswer, tokens, degradedFrom, startedAt);
+                await AppendTurnAsync(conversation, noHitAnswer, tokens, degradedFrom, startedAt,
+                    IsSubAgentThread: turnInfo is not null);
                 success = true;
                 return (new AiChatReply(conversation.SessionId, noHitAnswer, conversation.Model.ModelName,
                         conversation.Model.ModelKey, degradedFrom, conversation.Citations,
@@ -217,7 +220,7 @@ public sealed partial class MafAiChatClient(
                 ? null
                 : await contentMasker.MaskAsync(reasoningRaw, ct);
             await AppendTurnAsync(conversation, answer, tokens, degradedFrom, startedAt,
-                PersistableReasoning(reasoningContent));
+                PersistableReasoning(reasoningContent), turnInfo is not null);
             var recommendations = await RecommendQuestionsAsync(conversation, answer, ct);
             success = true;
             return (new AiChatReply(conversation.SessionId, answer, conversation.Model.ModelName,
@@ -256,7 +259,7 @@ public sealed partial class MafAiChatClient(
         var reasoning = new StringBuilder();
         // 工具阶段帧：callId → (显示名, 原始工具名, 开始时刻)，用于在结果帧给出耗时并识别文档提案
         var toolCalls = new Dictionary<string, (string Name, string ToolName, long Started, string? SubAgentName)>(StringComparer.Ordinal);
-        var turnInfo = MafTurnInfo.Root(idGenerator);
+        var turnInfo = MafTurnInfo.Root(idGenerator, MafTurnInfo.DefaultMaxReferenceDepth);
 
         try
         {
@@ -277,7 +280,8 @@ public sealed partial class MafAiChatClient(
             {
                 serviceAttempted = true;
                 var visible = mask.Push(conversation.NoHitReply) + mask.Flush();
-                await AppendTurnAsync(conversation, visible, tokens, degradedFrom, startedAt);
+                await AppendTurnAsync(conversation, visible, tokens, degradedFrom, startedAt,
+                    IsSubAgentThread: turnInfo is not null);
                 await RecordUsageAsync(conversation, true, stream: true, startedAt, tokens, degradedFrom,
                     turnInfo);
                 usageRecorded = true;
@@ -466,7 +470,7 @@ public sealed partial class MafAiChatClient(
             {
                 // 客户端 abort（ct 已取消）时同样保存：用 None，且仅在有可见输出时写入
                 await AppendTurnAsync(conversation, answer.ToString(), tokens, degradedFrom, startedAt,
-                    PersistableReasoning(reasoning.ToString()));
+                    PersistableReasoning(reasoning.ToString()), turnInfo is not null);
                 if (serviceAttempted && !usageRecorded)
                 {
                     await RecordUsageAsync(conversation, completed, stream: true, startedAt, tokens, degradedFrom,
@@ -597,8 +601,11 @@ public sealed partial class MafAiChatClient(
     internal sealed record MafTurnInfo(long TurnId, long? ParentTurnId, int Depth, long? SubAgentId,
         int MaxReferenceDepth)
     {
-        public static MafTurnInfo Root(IIdGenerator? idGenerator)
-            => new(idGenerator?.NextId() ?? 0, null, 0, null, 8);
+        /// <summary>深度上限缺省：发布快照未声明时沿用内部调优值（不落配置）。</summary>
+        public const int DefaultMaxReferenceDepth = 8;
+
+        public static MafTurnInfo Root(IIdGenerator? idGenerator, int maxReferenceDepth)
+            => new(idGenerator?.NextId() ?? 0, null, 0, null, maxReferenceDepth);
     }
 
     /// <summary>token 用量（上游未返回时为 0）</summary>
@@ -624,7 +631,7 @@ public sealed partial class MafAiChatClient(
     private async Task<MafConversation> PrepareAsync(AiChatRequest request, AiModelDescriptor? model,
         CancellationToken ct, MafConversation? previous = null, MafTurnInfo? turnInfo = null)
     {
-        turnInfo ??= MafTurnInfo.Root(idGenerator);
+        turnInfo ??= MafTurnInfo.Root(idGenerator, MafTurnInfo.DefaultMaxReferenceDepth);
         var settings = options.CurrentValue;
         if (!settings.Enabled)
         {
@@ -660,6 +667,17 @@ public sealed partial class MafAiChatClient(
         }
 
         var publishedAgent = previous?.PublishedAgent ?? await ResolvePublishedAgentAsync(request.AgentId, ct);
+        // 顶层请求的深度上限取发布快照编排值（子智能体调用由父链路传入，不走此分支）——
+        // 写死常量会让「引用深度」配置在运行期完全不生效。
+        if (turnInfo.ParentTurnId is null)
+        {
+            turnInfo = turnInfo with
+            {
+                MaxReferenceDepth = publishedAgent.Config.Orchestration?.MaxReferenceDepth
+                    ?? MafTurnInfo.DefaultMaxReferenceDepth
+            };
+        }
+
         var scope = previous?.Scope ?? await ResolveScopeAsync(request, publishedAgent, ct);
         if (model is null)
         {
@@ -767,7 +785,8 @@ public sealed partial class MafAiChatClient(
             var visibleTools = await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
                 publishedAgent.RuntimeSkills, ct,
                 excludeWriteTools: string.Equals(chatMode, AiChatModes.Ask, StringComparison.Ordinal),
-                subAgents: subAgents, subContext: subContext, subAgentInvoker: subAgentInvoker);
+                subAgents: subAgents, subContext: subContext, subAgentInvoker: subAgentInvoker,
+                skillRefs: publishedAgent.SkillRefs);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标（M0）
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
@@ -1450,7 +1469,7 @@ public sealed partial class MafAiChatClient(
     private async Task RecordUsageAsync(MafConversation conversation, bool success, bool stream, long startedAt,
         TokenUsage tokens, string? degradedFrom, MafTurnInfo? turnInfo = null)
     {
-        turnInfo ??= MafTurnInfo.Root(idGenerator);
+        turnInfo ??= MafTurnInfo.Root(idGenerator, MafTurnInfo.DefaultMaxReferenceDepth);
         try
         {
             await usageStore.RecordAsync(new AiUsageEntry(
@@ -1481,7 +1500,8 @@ public sealed partial class MafAiChatClient(
     /// 写失败只告警——用户已经看到回复，不能因为落库失败把成功请求变成错误。
     /// </summary>
     private async Task AppendTurnAsync(MafConversation conversation, string assistantContent, TokenUsage tokens,
-        string? degradedFrom, long startedAt, string? reasoningContent = null)
+        string? degradedFrom, long startedAt, string? reasoningContent = null,
+        bool IsSubAgentThread = false)
     {
         if (string.IsNullOrWhiteSpace(assistantContent))
         {
@@ -1518,7 +1538,8 @@ public sealed partial class MafAiChatClient(
                 AiCitationJson.Serialize(conversation.Citations),
                 conversation.Scope.Kind,
                 conversation.Scope.ScopeId,
-                reasoningContent);
+                reasoningContent,
+                IsSubAgentThread);
             await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
         }
         catch (Exception ex)

@@ -116,6 +116,10 @@ export interface AiAgentVersion {
   createTime?: string;
   id: ID;
   knowledgeIds: ID[];
+  /** 子智能体引用（关系表回填，升序）；快照 JSON 不保存 ID */
+  subAgentIds: ID[];
+  /** 技能包引用（关系表回填，升序）；快照 JSON 不保存 ID */
+  skillPackageIds: ID[];
   mcpServerIds: string[];
   publishedAt?: null | string;
   status: string;
