@@ -40,7 +40,18 @@ import { formLabelCol } from '@mud/foundation';
 import { IconPicker } from '@mud/ui/business/icon-picker';
 import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
-import { Alert, Col, Collapse, CollapsePanel, Form, FormItem, Row, Switch, TabPane, Tabs } from 'antdv-next';
+import {
+  Alert,
+  Col,
+  Collapse,
+  CollapsePanel,
+  Form,
+  FormItem,
+  Row,
+  Switch,
+  TabPane,
+  Tabs,
+} from 'antdv-next';
 
 import PromptModal from '../prompt/prompt-modal.vue';
 import AgentPreviewDialog from './agent-preview-dialog.vue';
@@ -544,9 +555,7 @@ const invalidSubAgentIds = computed(() =>
   optionsReady.value
     ? formData.value.subAgentIds.filter(
         (id) =>
-          !subAgents.value.some(
-            (item) => String(item.agentId) === String(id),
-          ),
+          !subAgents.value.some((item) => String(item.agentId) === String(id)),
       )
     : [],
 );
@@ -560,15 +569,17 @@ const invalidReferenceCount = computed(
 /** 一键移除失效引用：占位项不再留在表单里，避免保存时提交脏数据 */
 function clearInvalidReferences() {
   const validMcp = new Set(mcpServers.value.map((item) => String(item.id)));
-  const validSkill = new Set(skillPackages.value.map((item) => String(item.id)));
+  const validSkill = new Set(
+    skillPackages.value.map((item) => String(item.id)),
+  );
   const validSubAgent = new Set(
     subAgents.value.map((item) => String(item.agentId)),
   );
   formData.value.mcpServerIds = formData.value.mcpServerIds.filter((id) =>
     validMcp.has(String(id)),
   );
-  formData.value.skillPackageIds = formData.value.skillPackageIds.filter(
-    (id) => validSkill.has(String(id)),
+  formData.value.skillPackageIds = formData.value.skillPackageIds.filter((id) =>
+    validSkill.has(String(id)),
   );
   formData.value.subAgentIds = formData.value.subAgentIds.filter((id) =>
     validSubAgent.has(String(id)),
@@ -749,7 +760,10 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
             throw new Error(t('pages.ai.agent.agentKeyExists'));
           }
         } catch (error) {
-          if (error instanceof Error && error.message === t('pages.ai.agent.agentKeyExists')) {
+          if (
+            error instanceof Error &&
+            error.message === t('pages.ai.agent.agentKeyExists')
+          ) {
             throw error;
           }
         }
@@ -1367,7 +1381,10 @@ async function handleConfirm() {
     if (error instanceof BusinessException && error.code === 601) {
       validationError.value = t('pages.ai.agent.saveConflictTip');
       void nextTick(() =>
-        formBodyRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        formBodyRef.value?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        }),
       );
     }
   } finally {
@@ -1598,10 +1615,20 @@ async function handleConfirm() {
                         v-model:value="formData.temperature"
                         style="width: 100%"
                         :max="
-                          schemaLimit(['parameters'], 'temperature', 'maximum', 2)
+                          schemaLimit(
+                            ['parameters'],
+                            'temperature',
+                            'maximum',
+                            2,
+                          )
                         "
                         :min="
-                          schemaLimit(['parameters'], 'temperature', 'minimum', 0)
+                          schemaLimit(
+                            ['parameters'],
+                            'temperature',
+                            'minimum',
+                            0,
+                          )
                         "
                         :step="0.1"
                       />
@@ -1833,7 +1860,9 @@ async function handleConfirm() {
                 show-search
               />
               <div
-                v-if="formData.chatMode === 'ask' && formData.toolNames.length > 0"
+                v-if="
+                  formData.chatMode === 'ask' && formData.toolNames.length > 0
+                "
                 class="text-muted-foreground mt-1 text-xs"
               >
                 {{ $t('pages.ai.agent.askToolFilterTip') }}
@@ -1897,15 +1926,17 @@ async function handleConfirm() {
                       })
                     }}
                   </span>
-                  <a-button size="small" type="link" @click="clearInvalidReferences">
+                  <a-button
+                    size="small"
+                    type="link"
+                    @click="clearInvalidReferences"
+                  >
                     {{ $t('pages.ai.agent.clearInvalidReferences') }}
                   </a-button>
                 </div>
               </template>
             </Alert>
-            <div
-              class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs"
-            >
+            <div class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs">
               {{ $t('pages.ai.agent.groupOrchestration') }}
             </div>
             <Row :gutter="16">
@@ -2169,9 +2200,7 @@ async function handleConfirm() {
                 allow-clear
               />
             </FormItem>
-            <div
-              class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs"
-            >
+            <div class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs">
               {{ $t('pages.ai.agent.groupGovernance') }}
             </div>
             <FormItem
@@ -2210,9 +2239,7 @@ async function handleConfirm() {
           <a-button
             :disabled="loading || !agentVersionId"
             :title="
-              agentVersionId
-                ? undefined
-                : $t('pages.ai.agent.previewNeedSave')
+              agentVersionId ? undefined : $t('pages.ai.agent.previewNeedSave')
             "
             @click="openPreviewChat"
           >

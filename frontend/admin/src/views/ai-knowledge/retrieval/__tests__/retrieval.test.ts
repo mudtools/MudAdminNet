@@ -1,4 +1,7 @@
+import type { VueWrapper } from '@vue/test-utils';
+
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +11,8 @@ const api = vi.hoisted(() => ({
   aiKnowledgeLimits: vi.fn(),
   aiKnowledgePreviewTargets: vi.fn(),
 }));
+/** 页面的超限拒绝、加载失败都经 antdv message 反馈，需可断言。 */
+const messageApi = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }));
 vi.mock('@/api/ai/knowledge', () => api);
 
 vi.mock('@/components/access', () => ({
@@ -27,7 +32,10 @@ vi.mock('antdv-next', async () => {
   });
   return {
     Alert: passthrough('Alert', ['message', 'type']),
+    AutoComplete: passthrough('AutoComplete', ['placeholder', 'value']),
     Button: passthrough('Button', ['disabled', 'size', 'type']),
+    Cascader: passthrough('Cascader', ['options', 'placeholder', 'value']),
+    Checkbox: passthrough('Checkbox', ['checked', 'disabled']),
     Empty: {
       name: 'Empty',
       props: ['description'],
@@ -35,37 +43,17 @@ vi.mock('antdv-next', async () => {
         return () => h('div', { class: 'empty' }, props.description);
       },
     },
-    Select: {
-      name: 'Select',
-      props: ['mode', 'optionFilterProp', 'options', 'placeholder', 'value'],
-      emits: ['change', 'update:value'],
-      setup(props: any, { emit }: any) {
-        return () =>
-          h(
-            'select',
-            {
-              class: 'select',
-              onChange: (event: any) => {
-                const value = event.target.value;
-                emit('update:value', value ? [value] : []);
-                emit('change', value ? [value] : []);
-              },
-            },
-            (props.options ?? []).map((option: any) =>
-              h(
-                'option',
-                {
-                  disabled: option.disabled,
-                  value: option.value,
-                },
-                option.label,
-              ),
-            ),
-          );
-      },
-    },
+    Input: passthrough('Input', ['placeholder', 'value']),
+    InputNumber: passthrough('InputNumber', ['placeholder', 'value']),
+    InputPassword: passthrough('InputPassword', ['placeholder', 'value']),
+    Mentions: passthrough('Mentions', ['options', 'placeholder', 'value']),
+    Select: passthrough('Select', ['mode', 'options', 'placeholder', 'value']),
+    SpaceCompact: passthrough('SpaceCompact'),
     Spin: passthrough('Spin', ['spinning']),
-    message: { error: vi.fn(), warning: vi.fn() },
+    Tag: passthrough('Tag', ['color']),
+    TextArea: passthrough('TextArea', ['placeholder', 'value']),
+    TreeSelect: passthrough('TreeSelect', ['options', 'placeholder', 'value']),
+    message: messageApi,
   };
 });
 
@@ -75,6 +63,39 @@ function stubWorkbench() {
     props: ['canRead', 'showExport', 'targets'],
     template: '<div class="workbench" />',
   };
+}
+
+/** 左栏为卡片列表面板：按「知识库名」定位单张卡片，不依赖非语义的 DOM 层级。 */
+function cardByName(wrapper: VueWrapper, name: string) {
+  const card = wrapper
+    .findAll('div.rounded-md')
+    .find((node) => node.find('.truncate').text() === name);
+  if (!card) {
+    throw new Error(`未找到知识库卡片：${name}`);
+  }
+  return card;
+}
+
+/** 页面用 `a-button` 全局组件承载刷新入口，测试需显式注册才能解析。 */
+const AButtonStub = defineComponent({
+  name: 'AButton',
+  setup(_props, { slots }) {
+    return () =>
+      h(
+        'button',
+        { class: 'a-button-stub', type: 'button' },
+        slots.default?.(),
+      );
+  },
+});
+
+function mountPage() {
+  return mount(RetrievalPage, {
+    global: {
+      components: { AButton: AButtonStub },
+      stubs: { RecallWorkbench: stubWorkbench() },
+    },
+  });
 }
 
 beforeEach(() => {
@@ -123,35 +144,32 @@ beforeEach(() => {
 describe('召回测试页', () => {
   it('加载可测试库并在无库时给出空态提示', async () => {
     api.aiKnowledgePreviewTargets.mockResolvedValueOnce([]);
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+    const wrapper = mountPage();
     await flushPromises();
 
     expect(wrapper.text()).toContain('暂无可测试的知识库');
   });
 
-  it('停用库在选项中标注且不可选择', async () => {
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+  it('停用库卡片标注停用并禁选', async () => {
+    const wrapper = mountPage();
     await flushPromises();
 
-    const options = wrapper.findAll('option');
-    const disabledOption = options.find((node) =>
-      node.text().includes('停用库'),
-    );
-    expect(disabledOption?.attributes('disabled')).toBeDefined();
-    expect(disabledOption?.text()).toContain('知识库已停用：停用库');
+    const card = cardByName(wrapper, '停用库');
+    expect(card.text()).toContain('停用');
+    // 禁选原因通过 title 悬停提示给出。
+    expect(card.attributes('title')).toContain('知识库已停用：停用库');
+    expect(card.classes()).toContain('cursor-not-allowed');
+
+    await card.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.workbench').exists()).toBe(false);
   });
 
   it('选中库后把启用状态与 schema 一并传给召回工作台', async () => {
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+    const wrapper = mountPage();
     await flushPromises();
 
-    await wrapper.find('select').setValue('1');
+    await cardByName(wrapper, '制度库').trigger('click');
     await flushPromises();
 
     const workbench = wrapper.findComponent({ name: 'RecallWorkbench' });
@@ -193,15 +211,11 @@ describe('召回测试页', () => {
         rerankModelKey: null,
       },
     ]);
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+    const wrapper = mountPage();
     await flushPromises();
 
-    // 测试替身未渲染真正的多选控件，直接触发 v-model 更新。
-    await wrapper
-      .findComponent({ name: 'Select' })
-      .vm.$emit('update:value', ['1', '2']);
+    await cardByName(wrapper, '制度库').trigger('click');
+    await cardByName(wrapper, '财务库').trigger('click');
     await flushPromises();
 
     const workbench = wrapper.findComponent({ name: 'RecallWorkbench' });
@@ -209,43 +223,49 @@ describe('召回测试页', () => {
     expect((workbench.props('targets') as unknown[]).length).toBe(2);
   });
 
-  it('向量模型不可用的库禁选并在选项中标注', async () => {
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+  it('向量模型不可用的库禁选并在卡片上标注', async () => {
+    const wrapper = mountPage();
     await flushPromises();
 
-    const options = wrapper.findAll('option');
-    const modelMissing = options.find((node) =>
-      node.text().includes('模型失效库'),
-    );
-    expect(modelMissing?.attributes('disabled')).toBeDefined();
-    expect(modelMissing?.text()).toContain('向量模型不可用');
+    const card = cardByName(wrapper, '模型失效库');
+    expect(card.text()).toContain('向量模型不可用');
+    expect(card.classes()).toContain('cursor-not-allowed');
+
+    await card.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.workbench').exists()).toBe(false);
   });
 
   it('超过上限的选择被明确拒绝并回滚，不静默截断', async () => {
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
-    await flushPromises();
-
-    // 先选中一个合法值，建立“最近一次合法选择”快照。
-    await wrapper.find('select').setValue('1');
-    await flushPromises();
-
-    const overflow = Array.from({ length: 21 }, (_, index) =>
-      String(index + 1),
+    api.aiKnowledgePreviewTargets.mockResolvedValueOnce(
+      Array.from({ length: 21 }, (_, index) => ({
+        code: `KB${index + 1}`,
+        embeddingModelUnavailable: false,
+        enabled: true,
+        id: String(index + 1),
+        metadataSchemaJson: null,
+        name: `知识库${index + 1}`,
+        readyCount: 1,
+        rerankModelKey: null,
+      })),
     );
-    await wrapper
-      .findComponent({ name: 'Select' })
-      .vm.$emit('update:value', overflow);
-    await wrapper
-      .findComponent({ name: 'Select' })
-      .vm.$emit('change', overflow);
+    const wrapper = mountPage();
     await flushPromises();
 
+    // 先选到上限，建立「最近一次合法选择」快照。
+    for (let index = 1; index <= 20; index++) {
+      await cardByName(wrapper, `知识库${index}`).trigger('click');
+    }
+    await flushPromises();
     const workbench = wrapper.findComponent({ name: 'RecallWorkbench' });
-    expect((workbench.props('targets') as unknown[]).length).toBe(1);
+    expect((workbench.props('targets') as unknown[]).length).toBe(20);
+
+    await cardByName(wrapper, '知识库21').trigger('click');
+    await flushPromises();
+
+    // 超限不改写已有选择，也不静默丢弃：回滚到 20 个并明确提示。
+    expect((workbench.props('targets') as unknown[]).length).toBe(20);
+    expect(messageApi.warning).toHaveBeenCalled();
   });
 
   it('就绪数为 0 的库在选项中标注「暂无就绪文档」', async () => {
@@ -261,31 +281,27 @@ describe('召回测试页', () => {
         rerankModelKey: null,
       },
     ]);
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+    const wrapper = mountPage();
     await flushPromises();
 
-    const option = wrapper
-      .findAll('option')
-      .find((node) => node.text().includes('空索引库'));
-    expect(option?.text()).toContain('暂无就绪文档');
+    const card = cardByName(wrapper, '空索引库');
+    expect(card.text()).toContain('暂无就绪文档');
     // 未就绪不等于不可测：仅提示，不禁选。
-    expect(option?.attributes('disabled')).toBeUndefined();
+    expect(card.classes()).not.toContain('cursor-not-allowed');
+
+    await card.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.workbench').exists()).toBe(true);
   });
 
   it('左栏提供手动刷新入口，成功态也可重新拉取库列表', async () => {
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+    const wrapper = mountPage();
     await flushPromises();
     expect(api.aiKnowledgePreviewTargets).toHaveBeenCalledTimes(1);
 
-    // Button 测试替身渲染为 div.button（passthrough），按 class 查找。
-    const reload = wrapper
-      .findAll('.button')
-      .find((node) => node.text() === '重新加载');
-    if (!reload) {
+    // 刷新为图标按钮，测试替身渲染为 button.a-button-stub。
+    const reload = wrapper.find('.a-button-stub');
+    if (!reload.exists()) {
       throw new Error('未找到重新加载按钮');
     }
     await reload.trigger('click');
@@ -295,9 +311,7 @@ describe('召回测试页', () => {
 
   it('列表加载失败时展示错误态与重试入口，而不是业务空态', async () => {
     api.aiKnowledgePreviewTargets.mockRejectedValueOnce(new Error('boom'));
-    const wrapper = mount(RetrievalPage, {
-      global: { stubs: { RecallWorkbench: stubWorkbench() } },
-    });
+    const wrapper = mountPage();
     await flushPromises();
 
     expect(wrapper.text()).toContain('可测试知识库列表加载失败');

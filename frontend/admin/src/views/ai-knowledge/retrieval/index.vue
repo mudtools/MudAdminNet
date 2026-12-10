@@ -248,8 +248,16 @@ onMounted(() => {
                 @update:checked="toggle(target, $event === true)"
               />
               <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-medium" :title="target.name">
-                  {{ target.name }}
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="icon-[lucide--book-open] text-muted-foreground size-3.5 shrink-0"
+                  ></span>
+                  <span
+                    class="truncate text-sm font-medium"
+                    :title="target.name"
+                  >
+                    {{ target.name }}
+                  </span>
                 </div>
                 <div class="mt-1 flex flex-wrap items-center gap-1">
                   <Tag v-if="!target.enabled">

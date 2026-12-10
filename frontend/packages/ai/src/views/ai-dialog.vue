@@ -1025,12 +1025,20 @@ onBeforeUnmount(stop);
               selectedAgentBasic?.backgroundImg
             "
             :can-manage-models="canManageModels"
-            :commands="props.previewAgentBasic?.commands ?? selectedAgentBasic?.commands"
+            :commands="
+              props.previewAgentBasic?.commands ?? selectedAgentBasic?.commands
+            "
             :can-save-document="canSaveDocument"
             :compactions="compactions"
             :messages="messages"
-            :open-questions="props.previewAgentBasic?.openQuestions ?? selectedAgentBasic?.openQuestions"
-            :open-script="props.previewAgentBasic?.openScript ?? selectedAgentBasic?.openScript"
+            :open-questions="
+              props.previewAgentBasic?.openQuestions ??
+              selectedAgentBasic?.openQuestions
+            "
+            :open-script="
+              props.previewAgentBasic?.openScript ??
+              selectedAgentBasic?.openScript
+            "
             :recommended-questions="recommendedQuestions"
             :streaming="streaming"
             :tools="config?.tools ?? []"

@@ -169,11 +169,7 @@ vi.mock('antdv-next', () => {
     },
     Switch: passthrough('AntSwitch'),
     Alert: passthrough('AntAlert', ['class', 'message', 'type']),
-    Collapse: passthrough('AntCollapse', [
-      'activeKey',
-      'ghost',
-      'size',
-    ]),
+    Collapse: passthrough('AntCollapse', ['activeKey', 'ghost', 'size']),
     CollapsePanel: passthrough('AntCollapsePanel', ['header', 'key']),
     Tabs: {
       name: 'AntTabs',
