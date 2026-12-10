@@ -11,6 +11,7 @@ import {
   aiAgentList,
   aiAgentPublish,
   aiAgentPublishCheck,
+  aiAgentRemove,
   aiAgentUpdate,
   aiAgentVersionInfo,
 } from '@/api/ai/agent';
@@ -197,6 +198,42 @@ async function handlePublishById(agentId: ID) {
   }
 }
 
+/**
+ * 删除预检：内置资产与已有草稿/已发布版本的资产不允许删除（后端同样拒绝）；
+ * 「已被其它智能体引用为子智能体」无法从列表行得知，由后端报错兜底。
+ */
+function deleteBlockReason(row: AiAgent): null | string {
+  if (row.isBuiltIn) {
+    return t('pages.ai.agent.deleteBlockedBuiltIn');
+  }
+  if (row.draftVersionId || row.publishedVersionId) {
+    return t('pages.ai.agent.deleteBlockedVersions');
+  }
+  return null;
+}
+
+async function handleDelete(row: AiAgent) {
+  const blockReason = deleteBlockReason(row);
+  if (blockReason) {
+    window.message.warning(blockReason);
+    return;
+  }
+  const version = row.version;
+  if (!version) {
+    window.message.warning(t('pages.ai.agent.deleteVersionMissing'));
+    return;
+  }
+  window.modal.confirm({
+    title: t('pages.ai.agent.deleteTitle'),
+    okType: 'danger',
+    content: t('pages.ai.agent.deleteConfirm', { name: row.name }),
+    onOk: async () => {
+      await aiAgentRemove({ ids: [row.id], versions: [version] });
+      await refresh();
+    },
+  });
+}
+
 /** 启停：后端只允许通过 UpdateDetails 改状态，直接使用行内已加载版本参与 CAS，避免多余往返 */
 async function handleToggleStatus(row: AiAgent) {
   await aiAgentUpdate({
@@ -320,6 +357,14 @@ async function handleToggleStatus(row: AiAgent) {
                       : $t('pages.ai.agent.enableAction')
                   }}
                 </action-button>
+                <action-button
+                  v-access:code="['ai:agent:remove']"
+                  :disabled="deleteBlockReason(row) !== null"
+                  :title="deleteBlockReason(row) ?? undefined"
+                  @click="handleDelete(row)"
+                >
+                  {{ $t('pages.ai.agent.removeAction') }}
+                </action-button>
               </Space>
             </template>
             <template #loading>
@@ -340,6 +385,7 @@ async function handleToggleStatus(row: AiAgent) {
             <template #default="{ record }">
               <AiAgentCard
                 :record="record"
+                @delete="handleDelete"
                 @edit="handleEdit"
                 @publish="handlePublish"
                 @toggle-status="handleToggleStatus"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  AiAgentBasicConfig,
   AiChatAttachment,
   AiChatCitation,
   AiRuntimeInfo,
@@ -62,7 +63,19 @@ const props = withDefaults(
      * 提供后忽略 `initialAgentId`（两者互斥，同传会被服务端拒绝）。
      */
     knowledgeBaseId?: null | number | string;
+    /** 锁定智能体切换：预览调试等场景下禁止在面板内换智能体，避免与预览作用域错配 */
+    lockAgent?: boolean;
     platform: AiDialogPlatform;
+    /**
+     * 草稿预览时的基础交互配置（开场白/背景图/快捷指令/推荐问题）：
+     * 面板未选中真实智能体，这些展示项必须由草稿配置提供，否则会回退成默认智能体的旧值。
+     */
+    previewAgentBasic?: AiAgentBasicConfig | null;
+    /**
+     * 草稿预览：非空即用该草稿版本配置试聊（不落会话/不记用量），
+     * 由平台适配层把请求切到预览端点（PRD-24 P2）。
+     */
+    previewAgentVersionId?: null | number | string;
     /** 当前库名：仅用于面板顶部标识「仅检索本库」 */
     scopeName?: string;
     /** 是否展示历史会话侧栏（库内问答面板默认不展示） */
@@ -75,6 +88,9 @@ const props = withDefaults(
     knowledgeBaseId: null,
     scopeName: '',
     showSessionSidebar: true,
+    previewAgentVersionId: null,
+    lockAgent: false,
+    previewAgentBasic: null,
   },
 );
 
@@ -144,6 +160,7 @@ const {
   streamUrl: props.platform.streamUrl,
   getAccessToken: props.platform.getAccessToken,
   getClientId: props.platform.getClientId,
+  getPreviewAgentVersionId: () => props.previewAgentVersionId ?? null,
   onUnauthorized: props.platform.onUnauthorized,
 });
 
@@ -187,6 +204,17 @@ watch(
   () => props.knowledgeBaseId,
   (value) => switchScope(value ?? null),
   { immediate: true },
+);
+
+/**
+ * 草稿版本变化 = 换了一份配置：清空本地消息与会话引用重新开聊。
+ * sessionId 每轮由预览端点重建，旧的本地引用不能留给下一版。
+ */
+watch(
+  () => props.previewAgentVersionId,
+  () => {
+    newSession();
+  },
 );
 
 /** 侧栏不展示时不刷新列表（库内问答面板无侧栏，避免每条消息多一次列表请求） */
@@ -247,9 +275,18 @@ const selectedAgent = computed(() =>
 );
 const selectedAgentBasic = computed(() => selectedAgent.value?.basic);
 
+/**
+ * 追问推荐开关：优先跟随草稿预览配置，其次当前选中的真实智能体；
+ * 两者都缺失时不动本地状态（保持上一次值）。
+ */
 watch(
-  selectedAgentBasic,
-  (basic) => setQuestionRecommend(basic?.questionRecommend),
+  [selectedAgentBasic, () => props.previewAgentBasic],
+  ([basic, previewBasic]) => {
+    const source = previewBasic ?? basic;
+    if (source) {
+      setQuestionRecommend(source.questionRecommend);
+    }
+  },
   { immediate: true },
 );
 
@@ -545,6 +582,10 @@ async function confirmOverrideModel(
 }
 
 async function handleAgentChange(value: null | number | string) {
+  // 锁定态（草稿预览调试）不允许切换：预览通道只认传入的草稿版本
+  if (props.lockAgent) {
+    return;
+  }
   const next = value ?? null;
   if (
     (agentId.value === null && next === null) ||
@@ -876,7 +917,7 @@ onBeforeUnmount(stop);
       :scope-name="isScoped ? scopeName : ''"
       :selected-agent-id="agentId"
       :selected-model-key="selectedModelKey"
-      :show-agent-select="!isScoped"
+      :show-agent-select="!isScoped && !lockAgent"
       :streaming="streaming"
       @clear="handleClear"
       @open-history="openHistoryDrawer"
@@ -979,14 +1020,17 @@ onBeforeUnmount(stop);
           <ChatMessageList
             ref="messageListRef"
             :attachment-url="attachmentUrl"
-            :background-img="selectedAgentBasic?.backgroundImg"
+            :background-img="
+              props.previewAgentBasic?.backgroundImg ??
+              selectedAgentBasic?.backgroundImg
+            "
             :can-manage-models="canManageModels"
-            :commands="selectedAgentBasic?.commands"
+            :commands="props.previewAgentBasic?.commands ?? selectedAgentBasic?.commands"
             :can-save-document="canSaveDocument"
             :compactions="compactions"
             :messages="messages"
-            :open-questions="selectedAgentBasic?.openQuestions"
-            :open-script="selectedAgentBasic?.openScript"
+            :open-questions="props.previewAgentBasic?.openQuestions ?? selectedAgentBasic?.openQuestions"
+            :open-script="props.previewAgentBasic?.openScript ?? selectedAgentBasic?.openScript"
             :recommended-questions="recommendedQuestions"
             :streaming="streaming"
             :tools="config?.tools ?? []"

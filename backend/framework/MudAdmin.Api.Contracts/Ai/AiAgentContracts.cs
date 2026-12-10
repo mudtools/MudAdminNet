@@ -251,6 +251,13 @@ public interface IAiAgentRuntimeReader
         string? domain, CancellationToken ct = default);
 
     /// <summary>
+    /// 按草稿版本 ID 读取快照（配置页「草稿预览对话」专用，PRD-24 F1）：
+    /// 校验快照哈希并回填引用关系，适用端恒为管理端；草稿不存在时返回 null。
+    /// 与已发布读取<b>不共用状态过滤</b>：停用的资产仍允许在配置页调试。
+    /// </summary>
+    Task<AiPublishedAgent?> GetDraftAsync(long agentVersionId, CancellationToken ct = default);
+
+    /// <summary>
     /// 存在"与已发布快照语义不一致草稿"的智能体 ID 集合。
     /// 仅供管理端展示"有未发布改动"提示，对话与检索链路不得使用。
     /// </summary>

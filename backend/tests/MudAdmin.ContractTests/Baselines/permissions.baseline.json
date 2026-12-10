@@ -24,6 +24,9 @@
     "AiAgentController.List": [
       "ai:agent:query"
     ],
+    "AiAgentController.PreviewChatStream": [
+      "ai:agent:edit"
+    ],
     "AiAgentController.Publish": [
       "ai:agent:publish"
     ],

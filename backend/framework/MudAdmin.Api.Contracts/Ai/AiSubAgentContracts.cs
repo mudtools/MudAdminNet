@@ -22,7 +22,8 @@ public sealed record AiSubAgentCallInfo(
 /// 子智能体调用上下文：父轮用量行标识 + 当前引用深度 + 深度上限 + 会话标识。
 /// 由对话链路每轮构造后随工具装配传入，避免目录持有易变状态。
 /// </summary>
-public sealed record AiSubAgentCallContext(long ParentTurnId, int Depth, string SessionId, int MaxReferenceDepth)
+public sealed record AiSubAgentCallContext(long ParentTurnId, int Depth, string SessionId, int MaxReferenceDepth,
+    bool Preview = false)
 {
     /// <summary>子智能体独立 threadId：{c sessionId}_agent_{agentId}（PRD-23 §3.1）</summary>
     public string ThreadIdFor(long agentId) => $"{SessionId}_agent_{agentId}";

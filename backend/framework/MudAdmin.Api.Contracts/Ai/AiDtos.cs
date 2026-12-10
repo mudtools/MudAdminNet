@@ -156,16 +156,23 @@ public sealed record AiSamplingOverride(
 /// <paramref name="AgentId"/> 为空表示使用内置系统助手；会话按 Agent 与发布版本隔离。
 /// <paramref name="KnowledgeBaseId"/> 非空表示「知识库作用域会话」：检索范围恒为该单库，
 /// 与 <paramref name="AgentId"/> 互斥（同时提供按作用域冲突拒绝）。
+/// </param>
+/// <param name="PreviewAgentVersionId">
+/// 草稿预览通道（仅 <c>/ai/agent/preview-chat/stream</c> 使用）：非 null 即进入预览模式——
+/// 智能体取该<b>草稿版本</b>快照（&gt;0），整轮不写会话/用量、不占配额、忽略客户端 sessionId
+/// （每轮新上下文）、跳过长期记忆召回与上下文代际重置；子智能体调用由父链路传 0（非 null）
+/// 继承预览语义，仍按已发布快照执行。正常对话恒为 null。
+/// </param>
 /// </summary>
-
 public sealed record AiChatRequest(
-    string? SessionId,
-    IReadOnlyList<AiChatMessage> Messages,
-    string? ModelKey = null,
-    long? AgentId = null,
-    long? KnowledgeBaseId = null,
-    /// <summary>本轮临时采样参数覆盖（调试用途，仅本轮生效）</summary>
-    AiSamplingOverride? Override = null);
+string? SessionId,
+IReadOnlyList<AiChatMessage> Messages,
+string? ModelKey = null,
+long? AgentId = null,
+long? KnowledgeBaseId = null,
+/// <summary>本轮临时采样参数覆盖（调试用途，仅本轮生效）</summary>
+AiSamplingOverride? Override = null,
+long? PreviewAgentVersionId = null);
 
 /// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤</summary>
 /// <para>

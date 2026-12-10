@@ -36,6 +36,8 @@ public sealed class JsonSerializationArchitectureTests
         "/MudAdmin.Modules.Workflow/Domain/WorkflowJson.cs",
         // 使用 HTTP 管道注入的 JsonOptions（即 MudAdminJsonOptions.Apply 的产物）
         "/Controllers/Ai/AiChatController.cs",
+        // 草稿预览 SSE 与 /ai/chat/stream 同口径：同一份管道注入 JsonOptions
+        "/Controllers/Ai/AiAgentController.cs",
         // 安装器读取外部写入的配置：边界解析，嗅探大小写/注释等宽松语义
         "/Install/InstallConfigWriter.cs"
     ];

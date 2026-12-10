@@ -25,6 +25,7 @@ export function buildChatRequest(
   agentId?: AiChatId | null,
   knowledgeBaseId?: AiChatId | null,
   override?: AiSamplingOverride | null,
+  previewAgentVersionId?: null | number | string,
 ): AiChatRequest {
   const message: AiChatRequest['messages'][number] = {
     role: 'user',
@@ -46,6 +47,12 @@ export function buildChatRequest(
     modelKey: modelKey || null,
     agentId: scoped ? null : (agentId ?? null),
     knowledgeBaseId: scoped ? knowledgeBaseId : null,
+    // 草稿预览：long 字符串化下发（服务端 Web 默认管线可反序列化）
+    ...(previewAgentVersionId !== null &&
+    previewAgentVersionId !== undefined &&
+    previewAgentVersionId !== ''
+      ? { previewAgentVersionId: String(previewAgentVersionId) }
+      : {}),
     // 全空覆盖不下发，避免与服务端"缺省=快照值"语义产生歧义
     ...(sampling && Object.keys(sampling).length > 0
       ? { override: sampling }
