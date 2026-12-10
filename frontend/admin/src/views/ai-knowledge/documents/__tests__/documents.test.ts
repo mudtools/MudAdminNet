@@ -251,7 +251,19 @@ vi.mock('antdv-next', async () => {
           ]);
       },
     },
-    Tag: passthrough('Tag', ['color']),
+    Tag: {
+      name: 'Tag',
+      props: ['color'],
+      emits: ['click'],
+      setup(_: unknown, { emit, slots }: any) {
+        return () =>
+          h(
+            'span',
+            { class: 'tag', onClick: () => emit('click') },
+            slots.default?.(),
+          );
+      },
+    },
     Tooltip: passthrough('Tooltip', ['title']),
     Checkbox: passthrough('Checkbox', ['checked']),
     message: state.message,
@@ -394,9 +406,94 @@ describe('跨库文档与索引页', () => {
     expect(api.aiKnowledgeOpsDocuments).toHaveBeenCalledWith(
       expect.objectContaining({ pageNum: 1, pageSize: 20 }),
     );
-    expect(wrapper.text()).toContain('总计');
+    expect(wrapper.text()).toContain('共 1 篇');
     expect(wrapper.text()).toContain('制度库');
     expect(wrapper.text()).toContain('KBDOC-001');
+  });
+
+  it('状态条把两套状态聚合为总数与四个chip，异常项高亮', async () => {
+    api.aiKnowledgeOpsSummary.mockResolvedValue({
+      cancelled: 0,
+      deadLettered: 1,
+      failed: 2,
+      pending: 3,
+      processing: 1,
+      ready: 4,
+      total: 11,
+      vectorFailed: 1,
+      vectorPending: 2,
+      vectorSyncing: 1,
+      vectorSynced: 4,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const status = wrapper.find('.summary-status');
+    expect(status.text()).toContain('共 11 篇');
+    // 进行中 = 待处理 + 处理中；同步中 = 向量待同步 + 向量同步中。
+    expect(status.text()).toContain('进行中 4');
+    expect(status.text()).toContain('同步中 3');
+    // 失败 = 文档失败 + 向量失败。
+    expect(status.text()).toContain('失败 3');
+    expect(status.text()).toContain('死信 1');
+  });
+
+  it('点击失败 chip 直接勾选仅看失败并刷新队列', async () => {
+    api.aiKnowledgeOpsSummary.mockResolvedValue({
+      cancelled: 0,
+      deadLettered: 0,
+      failed: 2,
+      pending: 0,
+      processing: 0,
+      ready: 1,
+      total: 3,
+      vectorFailed: 1,
+      vectorPending: 0,
+      vectorSyncing: 0,
+      vectorSynced: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const chip = wrapper
+      .find('.summary-status')
+      .findAll('.tag')
+      .find((node) => node.text().includes('失败'));
+    await chip?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsDocuments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ onlyFailed: true }),
+    );
+  });
+
+  it('点击死信 chip 切换到死信 Tab 并拉取列表', async () => {
+    api.aiKnowledgeOpsSummary.mockResolvedValue({
+      cancelled: 0,
+      deadLettered: 1,
+      failed: 0,
+      pending: 0,
+      processing: 0,
+      ready: 1,
+      total: 2,
+      vectorFailed: 0,
+      vectorPending: 0,
+      vectorSyncing: 0,
+      vectorSynced: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const chip = wrapper
+      .find('.summary-status')
+      .findAll('.tag')
+      .find((node) => node.text().includes('死信'));
+    await chip?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsVectorDeletes).toHaveBeenCalledWith(
+      expect.objectContaining({ pageNum: 1, pageSize: 20 }),
+    );
   });
 
   it('无编辑/删除权限时按钮置灰', async () => {

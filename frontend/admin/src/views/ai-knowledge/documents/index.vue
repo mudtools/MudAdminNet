@@ -9,9 +9,8 @@ import type {
   AiKnowledgeVectorDelete,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
-import type { SearchField } from '@/components/table';
 
-import { computed, h, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, h, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -29,32 +28,27 @@ import {
 } from '@/api/ai/knowledge';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
-import { SearchForm } from '@/components/table';
-import { ReloadOutlined } from '@antdv-next/icons';
+import { DashboardOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
-  Checkbox,
-  Dropdown,
-  Empty,
   message,
   Modal,
   Select,
   Spin,
-  Table,
   TabPane,
   Tabs,
   Tag,
   Tooltip,
 } from 'antdv-next';
 
-import {
-  documentStageOf,
-  formatSize,
-  isReprocessableStatus,
-  ocrModeLabelKey,
-} from '../utils/helpers';
+import { isReprocessableStatus } from '../utils/helpers';
+import DeadLetterSearch from './components/dead-letter-search.vue';
+import DeadLetterTable from './components/dead-letter-table.vue';
+import DocumentQueueTable from './components/document-queue-table.vue';
+import QueueSearch from './components/queue-search.vue';
+import { ocrModeOptions, resolveStatusGroups } from './data';
 
 defineOptions({ name: 'AiKnowledgeDocuments' });
 
@@ -132,138 +126,112 @@ async function refreshAll() {
   }
 }
 
-interface StatusField {
-  labelKey: string;
-  value: string;
-}
-
-function boolLabel(
-  value: boolean,
-  enabledKey: string,
-  disabledKey: string,
-): string {
-  return value
-    ? t(`pages.ai.knowledge.${enabledKey}`)
-    : t(`pages.ai.knowledge.${disabledKey}`);
-}
-
-const statusGroups = computed<{ fields: StatusField[]; groupKey: string }[]>(
-  () => {
-    const snapshot = status.value;
-    if (!snapshot) {
-      return [];
-    }
-    return [
-      {
-        groupKey: 'opsGroupVectorStore',
-        fields: [
-          { labelKey: 'opsFieldProvider', value: snapshot.provider },
-          {
-            labelKey: 'opsFieldHealthy',
-            value: boolLabel(
-              snapshot.healthy,
-              'opsValueHealthy',
-              'opsValueUnhealthy',
-            ),
-          },
-          {
-            labelKey: 'opsFieldCollectionPrefix',
-            value: snapshot.collectionPrefix,
-          },
-          {
-            labelKey: 'opsFieldBuiltInMaxChunks',
-            value: String(snapshot.builtInMaxChunks),
-          },
-          {
-            labelKey: 'opsFieldBuiltInRiskLevel',
-            value:
-              snapshot.builtInMaxChunks > 0
-                ? `${snapshot.builtInRiskLevel}（${snapshot.builtInMaxDocumentChunks}/${snapshot.builtInMaxChunks}）`
-                : t('pages.ai.knowledge.opsValueDisabled'),
-          },
-        ],
-      },
-      {
-        groupKey: 'opsGroupOcr',
-        fields: [
-          {
-            labelKey: 'opsFieldEngineAvailable',
-            value: boolLabel(
-              snapshot.engineAvailable,
-              'opsValueEnabled',
-              'opsValueDisabled',
-            ),
-          },
-          {
-            labelKey: 'opsFieldEngineUnavailableReason',
-            value: snapshot.engineUnavailableReason || '—',
-          },
-          {
-            labelKey: 'opsFieldVisionEnabled',
-            value: boolLabel(
-              snapshot.visionEnabled,
-              'opsValueEnabled',
-              'opsValueDisabled',
-            ),
-          },
-          {
-            labelKey: 'opsFieldPdfOcrMaxPages',
-            value: String(snapshot.pdfOcrMaxPages),
-          },
-          {
-            labelKey: 'opsFieldPdfOcrBudgetSeconds',
-            value: String(snapshot.pdfOcrBudgetSeconds),
-          },
-          {
-            labelKey: 'opsFieldVisionMaxPages',
-            value: String(snapshot.visionMaxPages),
-          },
-          {
-            labelKey: 'opsFieldVisionBudgetSeconds',
-            value: String(snapshot.visionBudgetSeconds),
-          },
-        ],
-      },
-      {
-        groupKey: 'opsGroupIndexing',
-        fields: [
-          {
-            labelKey: 'opsFieldMaxDocumentBytes',
-            value: formatSize(snapshot.maxDocumentBytes),
-          },
-          {
-            labelKey: 'opsFieldMaxDocumentChars',
-            value: String(snapshot.maxDocumentChars),
-          },
-          {
-            labelKey: 'opsFieldChunkingStrategy',
-            value: snapshot.chunkingStrategy,
-          },
-          {
-            labelKey: 'opsFieldChunkTargetChars',
-            value: String(snapshot.chunkTargetChars),
-          },
-          {
-            labelKey: 'opsFieldChunkTargetTokens',
-            value: String(snapshot.chunkTargetTokens),
-          },
-          {
-            labelKey: 'opsFieldEnhanceConcurrency',
-            value: String(snapshot.enhanceConcurrency),
-          },
-          {
-            labelKey: 'opsFieldVectorSyncMaxRetries',
-            value: String(snapshot.vectorSyncMaxRetries),
-          },
-          {
-            labelKey: 'opsFieldRetrievalTimeoutSeconds',
-            value: String(snapshot.retrievalTimeoutSeconds),
-          },
-        ],
-      },
-    ];
-  },
+/** 运行期诊断分组：把状态快照擦平为三组字段，供头部面板渲染。 */
+const statusGroups = computed(() =>
+  status.value ? resolveStatusGroups(status.value, t) : [],
 );
+
+/** 顶部状态条 chip：由 10 项快照聚合而来，异常项可点击直达处置入口。 */
+type SummaryChipColor = 'blue' | 'default' | 'green' | 'red';
+
+interface SummaryChip {
+  key: string;
+  labelKey: string;
+  icon: string;
+  value: number;
+  color: SummaryChipColor;
+  action: 'filterFailed' | 'openDeadLetters' | null;
+  tip?: string;
+}
+
+function chipColor(
+  active: boolean,
+  tone: Exclude<SummaryChipColor, 'default'>,
+): SummaryChipColor {
+  return active ? tone : 'default';
+}
+
+const summaryChips = computed<SummaryChip[]>(() => {
+  const snapshot = summary.value;
+  if (!snapshot) {
+    return [];
+  }
+  const failed = snapshot.failed + snapshot.vectorFailed;
+  const deadLettered = snapshot.deadLettered;
+  return [
+    {
+      key: 'inProgress',
+      labelKey: 'opsCountInProgress',
+      icon: 'icon-[lucide--clock]',
+      value: snapshot.pending + snapshot.processing,
+      color: chipColor(snapshot.pending + snapshot.processing > 0, 'blue'),
+      action: null,
+      tip: t('pages.ai.knowledge.opsProgressTip', {
+        pending: snapshot.pending,
+        processing: snapshot.processing,
+      }),
+    },
+    {
+      key: 'syncing',
+      labelKey: 'opsCountSyncing',
+      icon: 'icon-[lucide--send]',
+      value: snapshot.vectorPending + snapshot.vectorSyncing,
+      color: chipColor(
+        snapshot.vectorPending + snapshot.vectorSyncing > 0,
+        'blue',
+      ),
+      action: null,
+      tip: t('pages.ai.knowledge.opsSyncingTip', {
+        vectorPending: snapshot.vectorPending,
+        vectorSyncing: snapshot.vectorSyncing,
+      }),
+    },
+    {
+      key: 'ready',
+      labelKey: 'opsCountReady',
+      icon: 'icon-[lucide--circle-check]',
+      value: snapshot.ready,
+      color: chipColor(snapshot.ready > 0, 'green'),
+      action: null,
+    },
+    {
+      key: 'failed',
+      labelKey: 'opsCountFailed',
+      icon: 'icon-[lucide--circle-x]',
+      value: failed,
+      color: chipColor(failed > 0, 'red'),
+      action: failed > 0 ? 'filterFailed' : null,
+      tip: t('pages.ai.knowledge.opsFailedTip', {
+        failed: snapshot.failed,
+        vectorFailed: snapshot.vectorFailed,
+      }),
+    },
+    {
+      key: 'deadLettered',
+      labelKey: 'opsDeadLettered',
+      icon: 'icon-[lucide--inbox]',
+      value: deadLettered,
+      color: chipColor(deadLettered > 0, 'red'),
+      action: deadLettered > 0 && hasReprocessAccess ? 'openDeadLetters' : null,
+    },
+  ];
+});
+
+function handleSummaryChip(chip: SummaryChip) {
+  if (chip.action === 'filterFailed') {
+    activeTab.value = 'documents';
+    // 勾选开关变化已由 watch 触发查询；重复点击时兜底手动刷新一次。
+    if (docQuery.onlyFailed) {
+      pager.pageNum = 1;
+      void loadDocuments();
+    }
+    docQuery.onlyFailed = true;
+  } else if (chip.action === 'openDeadLetters') {
+    // Tab 的 change 只由用户点击触发，程序化切换需自行拉取一次。
+    activeTab.value = 'deadLetters';
+    void loadDeadLetters();
+  }
+}
 
 async function loadStatus() {
   try {
@@ -287,111 +255,6 @@ const deadPager = reactive({
   total: 0,
 });
 
-const statusOptions = [
-  { label: 'pages.ai.knowledge.filterStagePending', value: 'Pending' },
-  { label: 'pages.ai.knowledge.filterStageProcessing', value: 'Processing' },
-  { label: 'pages.ai.knowledge.filterStageReady', value: 'Ready' },
-  { label: 'pages.ai.knowledge.filterStageFailed', value: 'Failed' },
-  { label: 'pages.ai.knowledge.filterStageCancelled', value: 'Cancelled' },
-];
-const vectorSyncOptions = [
-  { label: 'pages.ai.knowledge.opsVectorPending', value: 'Pending' },
-  { label: 'pages.ai.knowledge.opsVectorSyncing', value: 'Syncing' },
-  { label: 'pages.ai.knowledge.opsVectorSynced', value: 'Synced' },
-  { label: 'pages.ai.knowledge.opsVectorFailed', value: 'Failed' },
-];
-const ocrModeOptions = [
-  { label: 'pages.ai.knowledge.ocrModeBasic', value: 'Basic' },
-  { label: 'pages.ai.knowledge.ocrModeEnhanced', value: 'Enhanced' },
-  { label: 'pages.ai.knowledge.ocrModeVision', value: 'Vision' },
-];
-// OCR 失败分类（PRD-23 §5.4）：与后端 DocumentOcrFailureKind 字符串值一一对应。
-const ocrFailureKindOptions = [
-  {
-    label: 'pages.ai.knowledge.opsOcrFailureKindEngineUnavailable',
-    value: 'EngineUnavailable',
-  },
-  {
-    label: 'pages.ai.knowledge.opsOcrFailureKindBudgetExhausted',
-    value: 'BudgetExhausted',
-  },
-  {
-    label: 'pages.ai.knowledge.opsOcrFailureKindNoTextFound',
-    value: 'NoTextFound',
-  },
-  {
-    label: 'pages.ai.knowledge.opsOcrFailureKindUnsupported',
-    value: 'Unsupported',
-  },
-  {
-    label: 'pages.ai.knowledge.opsOcrFailureKindCorrupted',
-    value: 'Corrupted',
-  },
-];
-
-/**
- * 文档队列高级筛选字段：选项文案写 i18n 键，由 SearchForm 统一翻译。
- * 「仅看失败 / 仅看有不可读页」作为常用开关放在表单工具栏（首行）。
- */
-const documentFields = computed<SearchField[]>(() => [
-  {
-    allowClear: true,
-    label: 'pages.ai.knowledge.filterKnowledge',
-    name: 'knowledgeId',
-    options: knowledgeOptions.value.map((item) => ({
-      label: item.name,
-      value: Number(item.id),
-    })),
-    placeholder: 'pages.ai.knowledge.filterKnowledgeAll',
-    type: 'select',
-  },
-  {
-    allowClear: true,
-    label: 'pages.ai.knowledge.columnStage',
-    name: 'status',
-    options: statusOptions,
-    placeholder: 'pages.ai.knowledge.filterStageAll',
-    type: 'select',
-  },
-  {
-    allowClear: true,
-    label: 'pages.ai.knowledge.filterVectorStatus',
-    name: 'vectorSyncStatus',
-    options: vectorSyncOptions,
-    placeholder: 'pages.ai.knowledge.filterVectorAll',
-    type: 'select',
-  },
-  {
-    allowClear: true,
-    label: 'pages.ai.knowledge.filterOcrMode',
-    name: 'ocrMode',
-    options: ocrModeOptions,
-    type: 'select',
-  },
-  {
-    allowClear: true,
-    label: 'pages.ai.knowledge.filterOcrFailureKind',
-    name: 'ocrFailureKind',
-    options: ocrFailureKindOptions,
-    type: 'select',
-  },
-]);
-
-/** 死信仅有知识库一个结构化筛选。 */
-const deadLetterFields = computed<SearchField[]>(() => [
-  {
-    allowClear: true,
-    label: 'pages.ai.knowledge.filterKnowledge',
-    name: 'knowledgeId',
-    options: knowledgeOptions.value.map((item) => ({
-      label: item.name,
-      value: Number(item.id),
-    })),
-    placeholder: 'pages.ai.knowledge.filterKnowledgeAll',
-    type: 'select',
-  },
-]);
-
 /** 批量重跑档位：显式列出「库默认」，哨兵值让用户能区分「未选」与「选了库默认」。 */
 const batchOcrModeOptions = computed(() => [
   {
@@ -403,152 +266,6 @@ const batchOcrModeOptions = computed(() => [
     value: option.value,
   })),
 ]);
-
-type MetricColor = 'destructive' | 'primary' | 'success' | 'warning';
-
-// 显式声明完整类名，避免 Tailwind 动态拼接导致样式缺失。
-const METRIC_COLOR_MAP: Record<MetricColor, { bg: string; halo: string }> = {
-  destructive: { bg: 'bg-destructive', halo: 'bg-destructive' },
-  primary: { bg: 'bg-primary', halo: 'bg-primary' },
-  success: { bg: 'bg-success', halo: 'bg-success' },
-  warning: { bg: 'bg-warning', halo: 'bg-warning' },
-};
-
-interface SummaryCard {
-  color: MetricColor;
-  icon: string;
-  key: keyof AiKnowledgeOpsSummary;
-  labelKey: string;
-}
-
-const summaryCards = computed<SummaryCard[]>(() => [
-  {
-    color: 'primary',
-    icon: 'icon-[lucide--files]',
-    key: 'total',
-    labelKey: 'opsCountTotal',
-  },
-  {
-    color: 'warning',
-    icon: 'icon-[lucide--clock]',
-    key: 'pending',
-    labelKey: 'opsCountPending',
-  },
-  {
-    color: 'primary',
-    icon: 'icon-[lucide--timer]',
-    key: 'processing',
-    labelKey: 'opsCountProcessing',
-  },
-  {
-    color: 'success',
-    icon: 'icon-[lucide--circle-check]',
-    key: 'ready',
-    labelKey: 'opsCountReady',
-  },
-  {
-    color: 'destructive',
-    icon: 'icon-[lucide--circle-x]',
-    key: 'failed',
-    labelKey: 'opsCountFailed',
-  },
-  {
-    color: 'primary',
-    icon: 'icon-[lucide--circle-x]',
-    key: 'cancelled',
-    labelKey: 'opsCountCancelled',
-  },
-  {
-    color: 'warning',
-    icon: 'icon-[lucide--database]',
-    key: 'vectorPending',
-    labelKey: 'opsVectorPending',
-  },
-  {
-    color: 'primary',
-    icon: 'icon-[lucide--send]',
-    key: 'vectorSyncing',
-    labelKey: 'opsVectorSyncing',
-  },
-  {
-    color: 'destructive',
-    icon: 'icon-[lucide--database]',
-    key: 'vectorFailed',
-    labelKey: 'opsVectorFailed',
-  },
-  {
-    color: 'destructive',
-    icon: 'icon-[lucide--inbox]',
-    key: 'deadLettered',
-    labelKey: 'opsDeadLettered',
-  },
-]);
-
-function stageOf(row: AiKnowledgeOpsDocument) {
-  return documentStageOf(row.status, row.vectorSyncStatus);
-}
-
-function failureReason(row: AiKnowledgeOpsDocument): null | string {
-  return row.lastError || row.vectorSyncError || null;
-}
-
-function ocrFailureKindLabelKey(kind: string): null | string {
-  const match = ocrFailureKindOptions.find((option) => option.value === kind);
-  return match ? match.label.split('.').pop()! : null;
-}
-
-function unreadablePages(row: AiKnowledgeOpsDocument): number {
-  if (!row.unreadablePages) {
-    return 0;
-  }
-  return row.unreadablePages.split(',').filter(Boolean).length;
-}
-
-function canCancel(row: AiKnowledgeOpsDocument): boolean {
-  return hasReprocessAccess && row.canReprocess && row.status === 'Processing';
-}
-
-/** 与单库列表一致：处理中/待处理交给后台，不重复提交 */
-function canReprocess(row: AiKnowledgeOpsDocument): boolean {
-  return (
-    hasReprocessAccess && row.canReprocess && isReprocessableStatus(row.status)
-  );
-}
-
-function canRemove(row: AiKnowledgeOpsDocument): boolean {
-  return hasRemoveAccess && row.canRemove;
-}
-
-/** 能力位为 false 时给出「无权限」提示；权限码缺失时按钮整体禁用。 */
-function permissionTip(allowed: boolean): string {
-  return allowed ? '' : t('pages.ai.knowledge.opsNoPermission');
-}
-
-const reprocessMenuKeys: [key: string, mode?: AiKnowledgeOcrMode][] = [
-  ['opsOcrModeDefault'],
-  ['basicReprocessAction', 'Basic'],
-  ['enhancedReprocessAction', 'Enhanced'],
-  ['visionReprocessAction', 'Vision'],
-];
-
-function reprocessItems(row: AiKnowledgeOpsDocument) {
-  return reprocessMenuKeys.map(([key, mode]) => ({
-    key: `${row.id}:${mode ?? 'default'}`,
-    label: t(`pages.ai.knowledge.${key}`),
-  }));
-}
-
-function handleReprocessMenu(
-  row: AiKnowledgeOpsDocument,
-  info: { key: string },
-) {
-  const mode = info.key.split(':')[1];
-  const ocrMode =
-    mode === 'Basic' || mode === 'Enhanced' || mode === 'Vision'
-      ? (mode as AiKnowledgeOcrMode)
-      : undefined;
-  confirmReprocess(row, ocrMode);
-}
 
 async function loadSummary() {
   try {
@@ -622,9 +339,24 @@ function handleDocumentReset() {
 }
 
 /** 工具栏开关（仅看失败 / 仅看有不可读页）勾选后即时生效。 */
-function submitDocumentQuery() {
+watch([() => docQuery.onlyFailed, () => docQuery.onlyUnreadable], () => {
   pager.pageNum = 1;
   void loadDocuments();
+});
+
+/** 与单库列表一致：处理中/待处理交给后台，不重复提交 */
+function canReprocess(row: AiKnowledgeOpsDocument): boolean {
+  return (
+    hasReprocessAccess && row.canReprocess && isReprocessableStatus(row.status)
+  );
+}
+
+function canCancel(row: AiKnowledgeOpsDocument): boolean {
+  return hasReprocessAccess && row.canReprocess && row.status === 'Processing';
+}
+
+function canRemove(row: AiKnowledgeOpsDocument): boolean {
+  return hasRemoveAccess && row.canRemove;
 }
 
 async function handleReprocess(
@@ -989,97 +721,6 @@ onUnmounted(() => {
     polling = null;
   }
 });
-
-const columns = [
-  {
-    dataIndex: 'knowledgeName',
-    key: 'knowledgeName',
-    title: t('pages.ai.knowledge.columnKnowledge'),
-    width: 140,
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'fileName',
-    key: 'fileName',
-    title: t('pages.ai.knowledge.columnFile'),
-    ellipsis: true,
-  },
-  {
-    key: 'stage',
-    title: t('pages.ai.knowledge.columnStage'),
-    width: 150,
-  },
-  {
-    key: 'ocr',
-    title: t('pages.ai.knowledge.defaultOcrModeLabel'),
-    width: 130,
-  },
-  {
-    key: 'failure',
-    title: t('pages.ai.knowledge.columnFailureReason'),
-    width: 200,
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'updateTime',
-    key: 'updateTime',
-    title: t('pages.ai.knowledge.updateTime'),
-    width: 170,
-  },
-  {
-    key: 'operations',
-    title: t('pages.ai.knowledge.columnOperations'),
-    width: 200,
-    fixed: 'right' as const,
-  },
-];
-
-const deadColumns = [
-  {
-    dataIndex: 'knowledgeName',
-    key: 'knowledgeName',
-    title: t('pages.ai.knowledge.columnKnowledge'),
-    width: 160,
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'fileName',
-    key: 'fileName',
-    title: t('pages.ai.knowledge.columnFile'),
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'provider',
-    key: 'provider',
-    title: t('pages.ai.knowledge.columnProvider'),
-    width: 140,
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'failureCount',
-    key: 'failureCount',
-    title: t('pages.ai.knowledge.columnFailureCount'),
-    width: 130,
-  },
-  {
-    key: 'lastError',
-    title: t('pages.ai.knowledge.columnFailureReason'),
-    width: 240,
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'deadLetteredAt',
-    key: 'deadLetteredAt',
-    title: t('pages.ai.knowledge.columnDeadLetteredAt'),
-    width: 170,
-  },
-  {
-    key: 'operations',
-    title: t('pages.ai.knowledge.columnOperations'),
-    width: 120,
-    fixed: 'right' as const,
-  },
-];
 </script>
 
 <template>
@@ -1110,7 +751,11 @@ const deadColumns = [
             </div>
           </div>
           <div class="flex items-center gap-2">
-            <Button size="small" @click="statusOpen = !statusOpen">
+            <Button
+              :icon="h(DashboardOutlined)"
+              size="small"
+              @click="statusOpen = !statusOpen"
+            >
               {{
                 statusOpen
                   ? $t('pages.ai.knowledge.opsStatusCollapse')
@@ -1161,34 +806,29 @@ const deadColumns = [
         </div>
       </div>
 
-      <!-- 计数指标卡 -->
-      <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-5">
-        <div
-          v-for="card in summaryCards"
-          :key="card.key"
-          class="card-box group hover:shadow-float relative overflow-hidden p-4 transition-all duration-300 hover:-translate-y-1"
-        >
-          <div
-            class="pointer-events-none absolute -top-8 -right-8 size-24 rounded-full opacity-10 transition-transform duration-500 group-hover:scale-150"
-            :class="METRIC_COLOR_MAP[card.color].halo"
-          ></div>
-          <div class="relative flex items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="text-muted-foreground truncate text-xs">
-                {{ $t(`pages.ai.knowledge.${card.labelKey}`) }}
-              </p>
-              <div class="mt-1.5 text-xl font-bold tabular-nums">
-                {{ summary?.[card.key] ?? 0 }}
-              </div>
-            </div>
-            <div
-              class="flex-center size-9 shrink-0 rounded-lg text-white shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6"
-              :class="METRIC_COLOR_MAP[card.color].bg"
-            >
-              <span class="size-4" :class="card.icon"></span>
-            </div>
-          </div>
-        </div>
+      <!-- 状态条：10 项快照聚合为总数 + 5 个 Tag；异常项高亮且可点击直达处置 -->
+      <div
+        class="summary-status flex shrink-0 flex-wrap items-center gap-2 px-1 text-sm"
+      >
+        <span class="text-muted-foreground inline-flex items-center gap-1.5">
+          <span class="icon-[lucide--files] size-4"></span>
+          {{
+            $t('pages.ai.knowledge.opsSummaryTotal', {
+              count: summary?.total ?? 0,
+            })
+          }}
+        </span>
+        <Tooltip v-for="chip in summaryChips" :key="chip.key" :title="chip.tip">
+          <Tag
+            :color="chip.color"
+            :class="chip.action ? 'cursor-pointer' : ''"
+            @click="handleSummaryChip(chip)"
+          >
+            <span class="size-3.5" :class="chip.icon"></span>
+            {{ $t(`pages.ai.knowledge.${chip.labelKey}`) }}
+            <span class="font-semibold tabular-nums">{{ chip.value }}</span>
+          </Tag>
+        </Tooltip>
       </div>
 
       <!-- 文档队列 / 向量删除死信 -->
@@ -1207,31 +847,13 @@ const deadColumns = [
             :tab="$t('pages.ai.knowledge.opsTabDocuments')"
           >
             <div class="flex h-full min-h-0 flex-col gap-3">
-              <SearchForm
-                :fields="documentFields"
-                :keyword="{
-                  placeholder: 'pages.ai.knowledge.opsFilterKeyword',
-                }"
-                class="shrink-0"
-                variant="plain"
+              <QueueSearch
+                v-model:only-failed="docQuery.onlyFailed"
+                v-model:only-unreadable="docQuery.onlyUnreadable"
+                :knowledge-options="knowledgeOptions"
                 @reset="handleDocumentReset"
                 @submit="handleDocumentSearch"
-              >
-                <template #toolbar>
-                  <Checkbox
-                    v-model:checked="docQuery.onlyFailed"
-                    @change="submitDocumentQuery"
-                  >
-                    {{ $t('pages.ai.knowledge.filterOnlyFailed') }}
-                  </Checkbox>
-                  <Checkbox
-                    v-model:checked="docQuery.onlyUnreadable"
-                    @change="submitDocumentQuery"
-                  >
-                    {{ $t('pages.ai.knowledge.opsOnlyUnreadable') }}
-                  </Checkbox>
-                </template>
-              </SearchForm>
+              />
 
               <div class="flex shrink-0 flex-wrap items-center gap-2">
                 <span class="text-muted-foreground text-sm">
@@ -1279,168 +901,20 @@ const deadColumns = [
               />
 
               <Spin :spinning="loading" class="min-h-0 flex-1 overflow-auto">
-                <Table
-                  :columns="columns"
-                  :data-source="rows"
-                  :pagination="{
-                    current: pager.pageNum,
-                    pageSize: pager.pageSize,
-                    total: pager.total,
-                    showSizeChanger: true,
-                  }"
-                  :row-selection="{
-                    selectedRowKeys,
-                    onChange: handleSelectionChange,
-                  }"
-                  row-key="id"
-                  size="small"
-                  :scroll="{ x: 1200 }"
+                <DocumentQueueTable
+                  :rows="rows"
+                  :pager="pager"
+                  :selected-row-keys="selectedRowKeys"
+                  :has-reprocess-access="hasReprocessAccess"
+                  :has-remove-access="hasRemoveAccess"
+                  :no-knowledge="knowledgeOptions.length === 0"
+                  @cancel="handleCancel"
+                  @remove="confirmRemove"
+                  @open-workspace="openWorkspace"
+                  @reprocess="(row, mode) => confirmReprocess(row, mode)"
+                  @selection-change="handleSelectionChange"
                   @change="handleTableChange"
-                >
-                  <template #bodyCell="{ column, record }">
-                    <template v-if="column.key === 'knowledgeName'">
-                      <span class="block truncate">{{
-                        record.knowledgeName
-                      }}</span>
-                    </template>
-                    <template v-else-if="column.key === 'fileName'">
-                      <div class="flex flex-col">
-                        <span class="truncate">{{ record.fileName }}</span>
-                        <span class="text-muted-foreground font-mono text-xs">
-                          {{ record.code }}
-                        </span>
-                      </div>
-                    </template>
-                    <template v-else-if="column.key === 'stage'">
-                      <div class="flex flex-col gap-1">
-                        <Tag :color="stageOf(record).color">
-                          {{ $t(`pages.ai.knowledge.${stageOf(record).key}`) }}
-                        </Tag>
-                        <span
-                          v-if="
-                            record.status === 'Processing' ||
-                            record.vectorSyncStatus === 'Syncing'
-                          "
-                          class="text-muted-foreground text-xs"
-                        >
-                          {{
-                            $t('pages.ai.knowledge.stageProgressTip', {
-                              percent: record.indexProgress,
-                            })
-                          }}
-                        </span>
-                      </div>
-                    </template>
-                    <template v-else-if="column.key === 'ocr'">
-                      <div class="flex flex-col gap-1">
-                        <span>
-                          {{
-                            $t(
-                              `pages.ai.knowledge.${ocrModeLabelKey(record.ocrMode)}`,
-                            )
-                          }}
-                        </span>
-                        <Tooltip v-if="unreadablePages(record) > 0">
-                          <template #title>{{
-                            record.unreadablePages
-                          }}</template>
-                          <Tag color="orange">
-                            {{
-                              $t('pages.ai.knowledge.opsUnreadableShort', {
-                                count: unreadablePages(record),
-                              })
-                            }}
-                          </Tag>
-                        </Tooltip>
-                      </div>
-                    </template>
-                    <template v-else-if="column.key === 'failure'">
-                      <div v-if="record.ocrFailureKind" class="mb-1">
-                        <Tag color="red">
-                          {{
-                            $t(
-                              `pages.ai.knowledge.${ocrFailureKindLabelKey(record.ocrFailureKind)}`,
-                            )
-                          }}
-                        </Tag>
-                      </div>
-                      <Tooltip v-if="failureReason(record)">
-                        <template #title>{{ failureReason(record) }}</template>
-                        <span class="block truncate text-xs">
-                          {{ failureReason(record) }}
-                        </span>
-                      </Tooltip>
-                      <span
-                        v-if="!failureReason(record) && !record.ocrFailureKind"
-                        class="text-muted-foreground"
-                      >
-                        —
-                      </span>
-                    </template>
-                    <template v-else-if="column.key === 'operations'">
-                      <div class="flex flex-wrap items-center gap-1">
-                        <Tooltip :title="permissionTip(record.canReprocess)">
-                          <span>
-                            <Dropdown
-                              :menu="{
-                                items: reprocessItems(record),
-                                onClick: (info: { key: string }) =>
-                                  handleReprocessMenu(record, info),
-                              }"
-                              :trigger="['click']"
-                            >
-                              <Button
-                                size="small"
-                                :disabled="!canReprocess(record)"
-                              >
-                                {{ $t('pages.ai.knowledge.reprocessAction') }}
-                              </Button>
-                            </Dropdown>
-                          </span>
-                        </Tooltip>
-                        <Tooltip :title="permissionTip(record.canReprocess)">
-                          <span>
-                            <Button
-                              size="small"
-                              :disabled="!canCancel(record)"
-                              @click="handleCancel(record)"
-                            >
-                              {{ $t('pages.ai.knowledge.cancelIndexAction') }}
-                            </Button>
-                          </span>
-                        </Tooltip>
-                        <Tooltip :title="permissionTip(record.canRemove)">
-                          <span>
-                            <Button
-                              size="small"
-                              danger
-                              :disabled="!canRemove(record)"
-                              @click="confirmRemove(record)"
-                            >
-                              {{ $t('pages.common.delete') }}
-                            </Button>
-                          </span>
-                        </Tooltip>
-                        <Button
-                          size="small"
-                          type="link"
-                          @click="openWorkspace(record)"
-                        >
-                          {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
-                        </Button>
-                      </div>
-                    </template>
-                  </template>
-                  <template #emptyText>
-                    <Empty
-                      :description="
-                        knowledgeOptions.length === 0
-                          ? $t('pages.ai.knowledge.opsNoKnowledge')
-                          : $t('pages.ai.knowledge.opsNoData')
-                      "
-                    />
-                  </template>
-                </Table>
+                />
               </Spin>
             </div>
           </TabPane>
@@ -1457,13 +931,8 @@ const deadColumns = [
                 show-icon
                 :message="$t('pages.ai.knowledge.deadLetterHint')"
               />
-              <SearchForm
-                :fields="deadLetterFields"
-                :keyword="{
-                  placeholder: 'pages.ai.knowledge.opsFilterKeyword',
-                }"
-                class="shrink-0"
-                variant="plain"
+              <DeadLetterSearch
+                :knowledge-options="knowledgeOptions"
                 @reset="handleDeadLetterReset"
                 @submit="handleDeadLetterSearch"
               />
@@ -1472,70 +941,13 @@ const deadColumns = [
                 :spinning="deadLoading"
                 class="min-h-0 flex-1 overflow-auto"
               >
-                <Table
-                  :columns="deadColumns"
-                  :data-source="deadRows"
-                  :pagination="{
-                    current: deadPager.pageNum,
-                    pageSize: deadPager.pageSize,
-                    total: deadPager.total,
-                    showSizeChanger: true,
-                  }"
-                  row-key="id"
-                  size="small"
-                  :scroll="{ x: 1100 }"
+                <DeadLetterTable
+                  :rows="deadRows"
+                  :pager="deadPager"
+                  :has-reprocess-access="hasReprocessAccess"
+                  @reset="confirmResetDeadLetter"
                   @change="handleDeadTableChange"
-                >
-                  <template #bodyCell="{ column, record }">
-                    <template v-if="column.key === 'knowledgeName'">
-                      <span class="block truncate">{{
-                        record.knowledgeName
-                      }}</span>
-                    </template>
-                    <template v-else-if="column.key === 'fileName'">
-                      <span class="block truncate">
-                        {{ record.fileName || '—' }}
-                      </span>
-                    </template>
-                    <template v-else-if="column.key === 'provider'">
-                      <span class="block truncate">{{ record.provider }}</span>
-                    </template>
-                    <template v-else-if="column.key === 'failureCount'">
-                      <span>{{ record.failureCount }}</span>
-                    </template>
-                    <template v-else-if="column.key === 'deadLetteredAt'">
-                      <span>{{ record.deadLetteredAt ?? '—' }}</span>
-                    </template>
-                    <template v-else-if="column.key === 'lastError'">
-                      <Tooltip v-if="record.lastError">
-                        <template #title>{{ record.lastError }}</template>
-                        <span class="block truncate text-xs">
-                          {{ record.lastError }}
-                        </span>
-                      </Tooltip>
-                      <span v-else class="text-muted-foreground">—</span>
-                    </template>
-                    <template v-else-if="column.key === 'operations'">
-                      <Tooltip :title="permissionTip(record.canReset)">
-                        <span>
-                          <Button
-                            size="small"
-                            type="link"
-                            :disabled="!hasReprocessAccess || !record.canReset"
-                            @click="confirmResetDeadLetter(record)"
-                          >
-                            {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
-                          </Button>
-                        </span>
-                      </Tooltip>
-                    </template>
-                  </template>
-                  <template #emptyText>
-                    <Empty
-                      :description="$t('pages.ai.knowledge.opsNoDeadLetters')"
-                    />
-                  </template>
-                </Table>
+                />
               </Spin>
             </div>
           </TabPane>
