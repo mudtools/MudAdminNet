@@ -52,7 +52,7 @@ public sealed class AiMemoryCommandTests
         var store = Substitute.For<IAiAgentMemoryStore>();
         var existing = SysAiAgentMemory.Create(UserId, null, "fact", "旧内容", "风格", 3, null, Now);
         typeof(SysAiAgentMemory).GetProperty(nameof(SysAiAgentMemory.Id))!.SetValue(existing, 123L);
-        store.FindDuplicateAsync(UserId, "fact", "风格", Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+        store.FindDuplicateAsync(UserId, 7L, "fact", "风格", Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(existing);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync("新内容", Arg.Any<CancellationToken>()).Returns("[0.1,0.2]");
@@ -60,10 +60,13 @@ public sealed class AiMemoryCommandTests
         var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
             TimeProvider.System);
         var result = await handler.Handle(new CreateAiMemoryCommand(
-            new AiMemoryCreateRequest("fact", " 新内容 ", "风格", 8, null, null)), CancellationToken.None);
+            new AiMemoryCreateRequest("fact", " 新内容 ", "风格", 8, null, 7)), CancellationToken.None);
 
         Assert.Equal(123, result.Id);
         Assert.True(result.Merged);
+        // 去重必须携带智能体归属，否则跨智能体的同关键词记忆会被互相合并
+        await store.Received(1).FindDuplicateAsync(UserId, 7L, "fact", "风格",
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
         Assert.Equal("新内容", existing.Content);
         Assert.Equal(8, existing.Importance);
         Assert.Equal("[0.1,0.2]", existing.Embedding);
@@ -75,8 +78,8 @@ public sealed class AiMemoryCommandTests
     public async Task 达到条数上限时应拒绝新增()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
-        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
-            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.FindDuplicateAsync(UserId, Arg.Any<long?>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(2);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
@@ -108,8 +111,8 @@ public sealed class AiMemoryCommandTests
     public async Task Embedding失败仍应保存记忆()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
-        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
-            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.FindDuplicateAsync(UserId, Arg.Any<long?>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
@@ -171,8 +174,8 @@ public sealed class AiMemoryCommandTests
     public async Task 新增非重复记忆应返回Merged为false()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
-        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
-            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.FindDuplicateAsync(UserId, Arg.Any<long?>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
@@ -190,8 +193,8 @@ public sealed class AiMemoryCommandTests
     public async Task 新增成功后应入队向量同步()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
-        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
-            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.FindDuplicateAsync(UserId, Arg.Any<long?>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync("全新内容", Arg.Any<CancellationToken>()).Returns("[0.1,0.2]");
@@ -221,15 +224,20 @@ public sealed class AiMemoryCommandTests
     public async Task 批量删除应透传用户归属与删除条数()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
-        store.DeleteManyAsync(UserId, Arg.Any<IReadOnlyList<long>>(), Arg.Any<CancellationToken>()).Returns(2);
-        var handler = new DeleteAiMemoriesCommandHandler(store, VectorSync(), BuildUser());
+        // 请求 3、4，但只有 3 属于本人：返回值必须只含 3，否则会把他人的向量点一起删掉
+        store.DeleteManyAsync(UserId, Arg.Any<IReadOnlyList<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new List<long> { 3 });
+        var sync = VectorSync();
+        var handler = new DeleteAiMemoriesCommandHandler(store, sync, BuildUser());
 
         var deleted = await handler.Handle(new DeleteAiMemoriesCommand(new List<long> { 3, 4 }),
             CancellationToken.None);
 
-        Assert.Equal(2, deleted);
+        Assert.Equal(1, deleted);
         await store.Received(1).DeleteManyAsync(UserId,
             Arg.Is<IReadOnlyList<long>>(ids => ids.Count == 2 && ids.Contains(3) && ids.Contains(4)),
             Arg.Any<CancellationToken>());
+        sync.Received(1).ScheduleDelete(3);
+        sync.DidNotReceive().ScheduleDelete(4);
     }
 }

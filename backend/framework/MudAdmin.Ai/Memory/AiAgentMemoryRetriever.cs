@@ -170,8 +170,9 @@ public sealed partial class AiAgentMemoryRetriever(
     }
 
     /// <summary>
-    /// 双通道打分：两路各出命中排行，按 RRF(k=60) 求和后按"参与通道数"归一化回 0..1，
-    /// 再叠加重要度与热度。任一路无命中即返回空（调用方已用 Count 判定，这里兜底）。
+    /// 双通道打分：两路各出命中排行，按 RRF(k=60) 求和后按「实际参与通道数」归一化回 0..1，
+    /// 再叠加重要度与热度。某一路零命中时只以另一路名次计分（分母同步收缩），
+    /// 不得把这一路已有的命中整体清零——向量零命中时必须降级为纯关系库召回（PRD-23 §3.4）。
     /// </summary>
     private static List<(SysAiAgentMemory Memory, double Score)> ScoreWithFusion(
         IReadOnlyList<SysAiAgentMemory> memories,
@@ -184,26 +185,24 @@ public sealed partial class AiAgentMemoryRetriever(
             .OrderByDescending(item => item.Similarity)
             .Select((item, index) => (item.Memory.Id, Rank: index + 1))
             .ToList();
-        if (relationRank.Count == 0)
-        {
-            return [];
-        }
 
         var vectorRank = vectorMatches
             .OrderByDescending(match => match.Score)
             .Select((match, index) => (match.MemoryId, Rank: index + 1))
             .ToList();
-        if (vectorRank.Count == 0)
+        if (relationRank.Count == 0 && vectorRank.Count == 0)
         {
             return [];
         }
 
+        // 只有一路有命中时分母按该路收缩：否则单通道最高分被腰斩，MinScore 阈值失真。
+        var channels = (relationRank.Count > 0 ? 1 : 0) + (vectorRank.Count > 0 ? 1 : 0);
+
         var relationScore = relationRank.ToDictionary(item => item.Id, item => 1d / (RrfK + item.Rank));
         var vectorScore = vectorRank.ToDictionary(item => item.MemoryId, item => 1d / (RrfK + item.Rank));
 
-        // 归一化：把"两通道名次的倒数和"除以理论满值（每通道第 1 名），使融合分回落到 0..1 量纲，
+        // 归一化：把"各通道名次的倒数和"除以理论满值（每通道第 1 名 × 参与通道数），使融合分回落到 0..1 量纲，
         // 从而沿用同一套权重与 MinScore 阈值口径（PRD-23 §8.3：禁止热度把阈值顶穿）。
-        const int Channels = 2;
         var maxPerChannel = 1d / (RrfK + 1);
         var scored = new List<(SysAiAgentMemory Memory, double Score)>(relationScore.Count);
         foreach (var id in relationScore.Keys.Union(vectorScore.Keys))
@@ -214,7 +213,7 @@ public sealed partial class AiAgentMemoryRetriever(
             }
 
             var fused = (relationScore.GetValueOrDefault(id) + vectorScore.GetValueOrDefault(id))
-                        / (maxPerChannel * Channels);
+                        / (maxPerChannel * channels);
             scored.Add((memory, Combine(Math.Clamp(fused, 0d, 1d), memory)));
         }
 

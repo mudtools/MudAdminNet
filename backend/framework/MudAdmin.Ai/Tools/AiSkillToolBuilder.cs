@@ -20,12 +20,16 @@ public static class AiSkillToolBuilder
     public static string ToolName(string skillName) => $"skill_{skillName}";
 
     /// <summary>
-    /// 组装注入给模型的技能内容：元信息、资源清单（只有路径与摘要，不注入全文）、正文（超长截断并标注）。
+    /// 组装注入给模型的技能内容：元信息、资源清单（只有路径与摘要，不注入全文）、正文。
+    /// 上限是「整个注入块」的预算：元信息 / 资源清单 / 正文共享，只截正文会让标记与截断说明把总量顶穿。
     /// </summary>
     public static string BuildContent(AiPublishedSkillPackage package, int maxInjectChars)
     {
         ArgumentNullException.ThrowIfNull(package);
         var limit = Math.Max(1, maxInjectChars);
+        var newline = Environment.NewLine.Length;
+        var tailLength = EndMarker.Length + newline;
+
         var builder = new StringBuilder();
         builder.AppendLine(StartMarker);
         builder.AppendLine($"技能包：{package.Name}（版本 v{package.Version}）");
@@ -46,16 +50,25 @@ public static class AiSkillToolBuilder
 
         builder.AppendLine("技能正文：");
         var body = package.Content;
-        if (body.Length <= limit)
+        if (builder.Length + body.Length + tailLength <= limit)
         {
             builder.Append(body);
+            builder.AppendLine(EndMarker);
+            return builder.ToString();
         }
-        else
+
+        // 超预算：正文为共享预算让位；起止标记属防注入隔离边界，任何情况下都不截掉
+        var notice = $"（技能内容已按单工具注入上限 {limit} 字符截断，完整内容请查技能包资源或联系管理员）";
+        var available = limit - builder.Length - notice.Length - tailLength - newline;
+        if (available < 1)
         {
-            builder.Append(body[..limit]);
-            builder.AppendLine();
-            builder.AppendLine($"（正文已按单工具注入上限 {limit} 字符截断，完整内容请查技能包资源或联系管理员）");
+            // 预算小到连标记与说明都装不下：仍保留边界与说明，允许轻微超限（单条护栏继续兜底）
+            available = 1;
         }
+
+        builder.Append(body.Length <= available ? body : body[..available]);
+        builder.AppendLine();
+        builder.Append(notice);
         builder.AppendLine(EndMarker);
         return builder.ToString();
     }

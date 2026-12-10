@@ -13,9 +13,6 @@ namespace MudAdmin.Application.Ai.Ports;
 /// <param name="TargetRatio">压缩后目标水位（0.05–0.9）；仅触发时用于收紧本轮预算。</param>
 public sealed record AiCompactionPolicy(int MinKeptTurns, double TriggerRatio, double TargetRatio)
 {
-    /// <summary>关闭主动压缩、不强制保底轮次（仅按字符预算裁剪，行为与改造前一致）。</summary>
-    public static AiCompactionPolicy Disabled { get; } = new(0, 0d, 1d);
-
     /// <summary>参数钳制：非法比值按部署默认值回落，避免配置抖动直接放大裁剪。</summary>
     public AiCompactionPolicy Normalize() => new(
         Math.Max(0, MinKeptTurns),

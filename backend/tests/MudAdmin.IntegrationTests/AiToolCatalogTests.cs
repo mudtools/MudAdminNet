@@ -278,9 +278,27 @@ public class AiToolCatalogTests
         };
         Assert.Equal("子智能体回复", text);
 
-        // /mcp 暴露面只含 IEnumerable<AIFunction> 与目录列表：子智能体工具不得出现
+        // /mcp 暴露面只含 IEnumerable<AIFunction>：子智能体工具不进 MCP；
+        // 目录（授权页）只有注入 IAiAgentRuntimeReader 后才出现子智能体——本用例未注入，因此仍为空
         Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.Source == "子智能体");
         Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.ToolKey == AiToolKeys.Agent(subAgentId));
+    }
+
+    /// <summary>授权页目录必须能看到已发布子智能体，否则无法给角色授权（PRD-23 §3.1）。</summary>
+    [Fact]
+    public async Task E3_授权页目录包含已发布子智能体工具()
+    {
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.ListPublishedAsync(null, Arg.Any<CancellationToken>()).Returns([BuildSubAgent(77)]);
+        var catalog = new AiToolCatalog([BuiltinCurrentUser()], new StubMcpToolSource(), new StubBusinessTools(),
+            new StubGrantProvider([]), agentRuntimeReader: reader);
+
+        var listed = await catalog.ListAsync();
+
+        var descriptor = Assert.Single(listed, tool => tool.Source == "子智能体");
+        Assert.Equal(AiToolCatalog.AgentToolName(77), descriptor.Name);
+        Assert.Equal(AiToolKeys.Agent(77), descriptor.ToolKey);
+        Assert.True(descriptor.RequiresGrant);
     }
 
     [Fact]
@@ -389,8 +407,10 @@ public class AiToolCatalogTests
             .GetVisibleFunctionsAsync(false, [RoleId], new AiAgentSkillsConfig());
         Assert.DoesNotContain(notDeclared, tool => tool.Name == "skill_data-report");
 
-        // 目录（管理端清单）不含技能工具；/mcp 暴露面也不含
-        Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.Source == "技能");
+        // 目录（授权页清单）必须含技能工具：否则 agent_* / skill_* 永远无法被角色授权，运行期必然默认拒绝；
+        // 但 /mcp 暴露面仍不含业务/子智能体/技能工具
+        var listed = await catalog.ListAsync();
+        Assert.Contains(listed, tool => tool.Source == "技能" && tool.Name == "skill_data-report");
     }
 
     /// <summary>热插拔：停用的技能包在运行期立即消失。</summary>
@@ -432,16 +452,24 @@ public class AiToolCatalogTests
         Assert.Equal(["get_current_user", "get_server_time"], functions.Select(function => function.Name).ToArray());
     }
 
-    /// <summary>注入正文超过单工具上限时截断并标注，避免挤占上下文。</summary>
+    /// <summary>注入内容超预算时按「整体」截断：标记 / 元信息 / 清单 / 正文共享同一上限。</summary>
     [Fact]
-    public void E5_技能正文超长时截断并标注()
+    public void E5_技能注入超预算时整体截断并标注()
     {
-        var longBody = new string('字', 100);
-        var content = AiSkillToolBuilder.BuildContent(
-            BuildSkillPackage(504, "long-skill", "长技能", null, longBody), 20);
+        var package = new AiPublishedSkillPackage(504, "long-skill", 1, "长技能", new string('字', 2_000),
+            [new AiSkillResourceSummary("assets/example.md", 10, "资源摘要")]);
 
-        Assert.Contains("正文已按单工具注入上限 20 字符截断", content, StringComparison.Ordinal);
+        var content = AiSkillToolBuilder.BuildContent(package, 300);
+
+        Assert.True(content.Length <= 300, $"注入长度 {content.Length} 超过上限 300");
+        Assert.Contains("技能内容已按单工具注入上限 300 字符截断", content, StringComparison.Ordinal);
+        Assert.StartsWith(AiSkillToolBuilder.StartMarker, content, StringComparison.Ordinal);
         Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, content, StringComparison.Ordinal);
+
+        // 预算极端小时仍保留起止边界（防注入隔离不可省）
+        var tiny = AiSkillToolBuilder.BuildContent(package, 8);
+        Assert.StartsWith(AiSkillToolBuilder.StartMarker, tiny, StringComparison.Ordinal);
+        Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, tiny, StringComparison.Ordinal);
     }
 
     private static AiPublishedSkillPackage BuildSkillPackage(long id, string name, string description,
@@ -472,6 +500,13 @@ public class AiToolCatalogTests
         public Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByIdsAsync(
             IReadOnlyCollection<long> ids, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages.Where(row => row.Enabled && ids.Contains(row.Package.Id))
+                .Select(row => row.Package).ToList());
+
+        public Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByRefsAsync(
+            IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages
+                .Where(row => row.Enabled && refs.Any(reference => reference.SkillPackageId == row.Package.Id
+                    && reference.Version == row.Package.Version))
                 .Select(row => row.Package).ToList());
     }
 

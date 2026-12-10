@@ -82,6 +82,12 @@ public sealed record AiPublishedSkillPackage(
 public sealed record AiSkillResourceSummary(string Path, long Bytes, string? Summary = null);
 
 /// <summary>
+/// 发布快照冻结的技能包引用：技能包 ID + 绑定时刻的版本。
+/// 运行期按此读取正文，技能包升版后旧快照不再命中（不静默换新版）。
+/// </summary>
+public sealed record AiSkillPackageRef(long SkillPackageId, int Version);
+
+/// <summary>
 /// 技能包运行时目录：按 ID 批量读取已启用的技能包正文，供工具目录注册 <c>skill_{name}</c> 工具。
 /// 实现位于 Persistence.FreeSql；对话链路与目录共用，避免两处拼口径。
 /// </summary>
@@ -93,6 +99,13 @@ public interface IAiSkillPackageCatalog
     /// <summary>按 ID 批量读取启用技能包；不存在或已停用的 ID 直接缺席。</summary>
     Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// 按「ID + 发布冻结版本」批量读取启用技能包（PRD-23 §3.5）：
+    /// 版本与当前版本不一致（技能包升版）或已停用的引用直接缺席，不静默换成新版正文。
+    /// </summary>
+    Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByRefsAsync(
+        IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default);
 }
 
 /// <summary>

@@ -329,14 +329,6 @@ public sealed class AiCompactionOptions
 
     /// <summary>摘要硬上限常量（与 <c>AiContextSummarizer.MaxSummaryChars</c> 同源，避免跨程序集依赖）</summary>
     public const int AiContextSummarizerMaxSummaryChars = 1_200;
-
-    /// <summary>把触发比钳制到合法区间。</summary>
-    public static double ClampTriggerRatio(double value)
-        => Math.Clamp(value, 0.1, 0.95);
-
-    /// <summary>把目标水位钳制到合法区间。</summary>
-    public static double ClampTargetRatio(double value)
-        => Math.Clamp(value, 0.05, 0.9);
 }
 
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>

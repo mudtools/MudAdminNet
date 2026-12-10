@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Application.Ai;
 
 /// <summary>
-/// 新增记忆：同一用户同类型同关键词视为"近似重复"，走更新而非新增（保留原主键与创建审计）；
+/// 新增记忆：同一用户、同一智能体归属下同类型同关键词视为"近似重复"，走更新而非新增（保留原主键与创建审计）；
 /// 有可用 Embedding 模型时同步写入向量，失败只退化为关键词召回。返回主键与是否合并。
 /// </summary>
 public sealed class CreateAiMemoryCommandHandler(
@@ -34,7 +34,8 @@ public sealed class CreateAiMemoryCommandHandler(
         var keywords = SysAiAgentMemory.NormalizeKeywords(request.Keywords);
         var embedding = await embeddingProvider.TryEmbedAsync(content, cancellationToken);
 
-        var duplicate = await store.FindDuplicateAsync(userId, type, keywords, now, cancellationToken);
+        var duplicate = await store.FindDuplicateAsync(userId, request.AgentId, type, keywords, now,
+            cancellationToken);
         if (duplicate is not null)
         {
             duplicate.UpdateDetails(content, keywords, request.Importance, request.ExpireTime, now);
@@ -132,12 +133,12 @@ public sealed class DeleteAiMemoriesCommandHandler(
     public async ValueTask<int> Handle(DeleteAiMemoriesCommand command, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法删除记忆");
-        var deleted = await store.DeleteManyAsync(userId, command.Ids, cancellationToken);
-        // 只删本人：无法从返回值确定具体命中项，对所有请求 ID 排队删除（后端对不存在的点幂等）。
-        foreach (var id in command.Ids.Distinct())
+        // 返回值即被删的本人主键：只有这批 ID 允许进向量删除队列
+        var deletedIds = await store.DeleteManyAsync(userId, command.Ids, cancellationToken);
+        foreach (var id in deletedIds)
         {
             vectorSync.ScheduleDelete(id);
         }
-        return deleted;
+        return deletedIds.Count;
     }
 }

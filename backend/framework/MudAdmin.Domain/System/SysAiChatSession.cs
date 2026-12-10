@@ -47,6 +47,12 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// <summary>作用域主体标识（智能体 ID 或知识库 ID）</summary>
     public long ScopeId { get; set; }
 
+    /// <summary>
+    /// 是否为子智能体链路会话（PRD-23 §3.1）：子智能体以独立 threadId（<c>{sessionId}_agent_{agentId}</c>）
+    /// 执行，不落主会话历史；这类行仅供运行期上下文与审计，<b>不得出现在用户会话列表</b>。
+    /// </summary>
+    public bool IsSubAgentThread { get; set; }
+
     /// <summary>当前上下文代际；模型、智能体、版本或活跃窗口重置时递增</summary>
     public int ContextGeneration { get; set; }
 

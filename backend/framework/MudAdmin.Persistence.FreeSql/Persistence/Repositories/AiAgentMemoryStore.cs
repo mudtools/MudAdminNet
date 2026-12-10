@@ -82,8 +82,8 @@ public sealed class AiAgentMemoryStore(IFreeSql fsql, TimeProvider timeProvider)
             .Where(a => a.UserId == userId && a.Id == id)
             .FirstAsync(ct);
 
-    public async Task<SysAiAgentMemory?> FindDuplicateAsync(long userId, string memoryType, string? keywords,
-        DateTime nowUtc, CancellationToken ct = default)
+    public async Task<SysAiAgentMemory?> FindDuplicateAsync(long userId, long? agentId, string memoryType,
+        string? keywords, DateTime nowUtc, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(keywords))
         {
@@ -92,6 +92,7 @@ public sealed class AiAgentMemoryStore(IFreeSql fsql, TimeProvider timeProvider)
 
         return await fsql.Select<SysAiAgentMemory>()
             .Where(a => a.UserId == userId
+                        && a.AgentId == agentId
                         && a.MemoryType == memoryType
                         && a.Keywords == keywords
                         && a.Status == SystemConstants.Normal
@@ -123,22 +124,32 @@ public sealed class AiAgentMemoryStore(IFreeSql fsql, TimeProvider timeProvider)
     }
 
     public async Task<bool> DeleteAsync(long userId, long id, CancellationToken ct = default)
-        => await DeleteManyAsync(userId, [id], ct) > 0;
+        => (await DeleteManyAsync(userId, [id], ct)).Count > 0;
 
-    public async Task<int> DeleteManyAsync(long userId, IReadOnlyList<long> ids, CancellationToken ct = default)
+    public async Task<IReadOnlyList<long>> DeleteManyAsync(long userId, IReadOnlyList<long> ids,
+        CancellationToken ct = default)
     {
         if (ids is null || ids.Count == 0)
         {
-            return 0;
+            return [];
         }
 
-        var idList = ids.Distinct().ToList();
+        // 先锁定本人仍未删除的行：向量点只允许删这批 ID，避免把他人的 pointId 一起删掉
+        var idList = await fsql.Select<SysAiAgentMemory>()
+            .Where(a => a.UserId == userId && ids.Contains(a.Id) && a.DelFlag == "0")
+            .ToListAsync(a => a.Id, ct);
+        if (idList.Count == 0)
+        {
+            return [];
+        }
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        return await fsql.Update<SysAiAgentMemory>()
+        await fsql.Update<SysAiAgentMemory>()
             .Where(a => a.UserId == userId && idList.Contains(a.Id))
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, now)
             .ExecuteAffrowsAsync(ct);
+        return idList;
     }
 
     public async Task<int> CountActiveAsync(long userId, DateTime nowUtc, CancellationToken ct = default)

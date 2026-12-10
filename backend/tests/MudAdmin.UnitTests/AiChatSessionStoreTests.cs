@@ -155,6 +155,24 @@ public sealed class AiChatSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 子智能体链路会话不得出现在用户会话列表()
+    {
+        await _store.AppendTurnAsync(Write("s-parent", "父问题", "父回答"));
+        await _store.AppendTurnAsync(new AiChatTurnWrite(UserId, "s-parent_agent_77", ModelKey,
+            "子问题", null, "子回答", null, 1, 2, 10, DateTime.UtcNow, 77, 88, null,
+            AiChatScopeKinds.Agent, 77, null, IsSubAgentThread: true));
+
+        var page = await _store.ListAsync(UserId, 1, 10);
+        var item = Assert.Single(page.Rows);
+        Assert.Equal("s-parent", item.SessionId);
+
+        // 运行期上下文仍按 threadId 可查（子智能体多轮共享链路历史）
+        var child = await _fsql.Select<SysAiChatSession>().Where(a => a.SessionId == "s-parent_agent_77").FirstAsync();
+        Assert.NotNull(child);
+        Assert.True(child!.IsSubAgentThread);
+    }
+
+    [Fact]
     public async Task 会话应持久化检索作用域并在列表返回()
     {
         await _store.AppendTurnAsync(new AiChatTurnWrite(UserId, "kb", ModelKey, "问题", null, "回答", null, 1, 2,

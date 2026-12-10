@@ -59,7 +59,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiMemoryToolService>();
         // 记忆向量双通道（Ai:Memory:VectorEnabled）：写库成功后异步同步到外部集合；
         // 后端 IAiMemoryVectorStore 由知识模块按 Provider 装配，未装配时同步器静默跳过。
-        services.TryAddSingleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>();
+        // 必须用 Replace 而非 TryAdd：应用层先注册了 NullAiMemoryVectorSync 占位（宿主未装 AI 时兜底），
+        // TryAdd 会因「该服务类型已存在」直接返回，导致向量化同步永久走空实现（P0）。
+        services.Replace(ServiceDescriptor.Singleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>());
         // 上下文用量（复用会话裁剪口径与 tokenizer）
         services.AddScoped<IAiContextUsageProvider, AiContextUsageProvider>();
         // token 计数：触发判定与历史裁剪共用同一口径（PRD-23 §3.2 V4）；供会话存储注入

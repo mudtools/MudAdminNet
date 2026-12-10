@@ -146,7 +146,8 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
                     ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
                 subAgentRefs.TryGetValue(version.Id, out var subAgentIds) ? subAgentIds : [],
                 skillRefs.TryGetValue(version.Id, out var skillBindings)
-                    ? skillBindings.Select(binding => binding.SkillPackageId).ToArray() : [],
+                    ? skillBindings.Select(binding => new AiSkillPackageRef(binding.SkillPackageId,
+                        binding.SkillVersion)).ToArray() : [],
                 SplitDomains(agent.VisibleDomains),
                 agent.Icon);
         }).ToList();

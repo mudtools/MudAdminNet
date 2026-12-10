@@ -17,6 +17,14 @@ export type AiChatId = number | string;
 /** 聊天角色（与后端 AiChatMessage.Role 对齐；服务端历史唯一真相，客户端只能提交 user） */
 export type AiChatRole = 'assistant' | 'user';
 
+/**
+ * 会话工作模式（PRD-23 §3.3，与后端 AiChatModes 对齐）：
+ * - `default`：默认行为；
+ * - `plan`：先给计划再执行，计划变更要说明（仅提示词层约束，无额外调用）；
+ * - `ask`：只依据资料回答，工具装配期硬过滤写类工具。
+ */
+export type AiChatMode = 'ask' | 'default' | 'plan';
+
 /** 回答引用的知识片段；chunkId 是稳定去重键。 */
 export interface AiChatCitation {
   knowledgeId: AiChatId;
@@ -54,6 +62,8 @@ export interface AiAgentMemoryConfig {
 /** 智能体基础交互配置（与后端 `AiAgentBasicConfig` 字段一致）。 */
 export interface AiAgentBasicConfig {
   backgroundImg?: null | string;
+  /** 会话工作模式（缺省 default） */
+  chatMode?: AiChatMode | null;
   commands?: null | string[];
   memory?: AiAgentMemoryConfig | null;
   openQuestions?: null | string[];
