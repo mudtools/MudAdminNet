@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +26,16 @@ const api = vi.hoisted(() => ({
   aiKnowledgeReprocess: vi.fn(),
 }));
 vi.mock('@/api/ai/knowledge', () => api);
+
+// 页面骨架依赖的 Page 容器来自 @/components barrel，测试只关心文档队列页自身编排
+vi.mock('@/components', () => ({
+  Page: {
+    setup:
+      (_: unknown, { slots }: { slots: Record<string, () => unknown> }) =>
+      () =>
+        h('main', null, slots.default?.() as never),
+  },
+}));
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: state.push }),

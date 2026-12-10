@@ -412,6 +412,8 @@
   "opsResetFailed": "Reset failed",
   "opsNoDeadLetters": "No vector deletion dead letters",
   "deadLetterHint": "Vector deletions that failed repeatedly and were dead-lettered; they are redelivered after reset.",
+  "opsTitle": "Document Queue",
+  "opsSubtitle": "Cross-library document indexing progress, vector sync and failure reruns",
   "opsStatusTitle": "Runtime diagnostics",
   "opsStatusToggle": "Runtime diagnostics",
   "opsStatusCollapse": "Hide diagnostics",

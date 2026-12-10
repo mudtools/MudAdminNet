@@ -412,6 +412,8 @@
   "opsResetFailed": "重置失败",
   "opsNoDeadLetters": "暂无向量删除死信",
   "deadLetterHint": "以下为外部向量清理连续失败并进入死信的记录；重置后由后台重新投递。",
+  "opsTitle": "文档队列",
+  "opsSubtitle": "跨知识库查看文档索引进度、向量同步与失败重跑",
   "opsStatusTitle": "运行期诊断",
   "opsStatusToggle": "运行期诊断",
   "opsStatusCollapse": "收起诊断",
