@@ -64,7 +64,7 @@ defineOptions({ name: 'AiKnowledgeRecallWorkbench' });
 const props = defineProps<{
   /** 分段正文需要 ai:knowledge:read + ReadBit */
   canRead: boolean;
-  /** 是否展示导出入口（单库/多库均可用，未就绪或空结果时隐藏） */
+  /** 是否展示导出入口（单库/多库均可用，无结果时按钮随空态隐藏） */
   showExport: boolean;
   targets: RecallTarget[];
 }>();
@@ -94,8 +94,11 @@ const previewIncludeTrace = ref(false);
 const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
 /** 结果视图：平铺按分数降序；分组视图组间按组内最高分、组内仍按分数 */
 const groupedView = ref(false);
-const previewTopK = ref(5);
-const previewThreshold = ref(0.2);
+/** 本地兜底默认值：/limits 拉取失败时初始值与输入框 placeholder 共用，消除「显示为空、提交却按默认执行」的口径差。 */
+const FallbackTopK = 5;
+const FallbackThreshold = 0.2;
+const previewTopK = ref(FallbackTopK);
+const previewThreshold = ref(FallbackThreshold);
 
 // —— 元数据过滤条件构造器（仅单库模式）：字段来自库级 schema，提交前本地校验 ——
 const OPERATOR_LABEL_KEYS: Record<string, string> = {
@@ -195,9 +198,14 @@ function removeFilterCondition(index: number) {
 }
 
 /** 默认召回参数由后端 limits 下发，避免前端硬编码与后端默认值漂移。 */
+const defaultTopK = ref(FallbackTopK);
+const defaultThreshold = ref(FallbackThreshold);
+
 async function loadPreviewDefaults() {
   try {
     const limits = await aiKnowledgeLimits();
+    defaultTopK.value = limits.defaultTopK;
+    defaultThreshold.value = limits.defaultThreshold;
     previewTopK.value = limits.defaultTopK;
     previewThreshold.value = limits.defaultThreshold;
   } catch {
@@ -265,9 +273,10 @@ watch(
     filterDraft.value = createEmptyFilterDraft();
     filterErrors.value = [];
     if (!rerankTouched.value) {
-      previewRerankKey.value = isSingle.value
-        ? (props.targets[0]?.rerankModelKey ?? null)
-        : null;
+      // 单库跟随库级配置；多库保留当前选择（含从单库切来时带入的库级默认），避免静默丢失用户已选模型。
+      if (isSingle.value) {
+        previewRerankKey.value = props.targets[0]?.rerankModelKey ?? null;
+      }
     }
   },
 );
@@ -294,6 +303,11 @@ const groupedItems = computed(() => {
     .map(([name, items]) => ({ items, name, top: items[0]?.score ?? 0 }))
     .sort((a, b) => b.top - a.top);
 });
+
+/** 所选库中存在未就绪（无索引文档）的库：用于空结果归因引导，避免把「还没索引好」误当「没有匹配」。 */
+const hasUnreadyLibrary = computed(() =>
+  props.targets.some((target) => target.readyCount === 0),
+);
 
 /** 结果卡片外观：无原文查看权限时去掉手型与悬停反馈，避免"点了没反应"的误解。 */
 const resultCardClass = computed(() => [
@@ -359,6 +373,10 @@ async function runPreview() {
     previewElapsed.value = result.elapsedMilliseconds;
     previewTrace.value = result.trace ?? null;
   } catch (caught) {
+    // 失败即清空上一轮结果与耗时，避免把旧结果误当本轮命中（与换库必清空对称）。
+    previewItems.value = [];
+    previewElapsed.value = 0;
+    previewTrace.value = null;
     message.error(
       caught instanceof Error
         ? caught.message
@@ -394,7 +412,8 @@ async function handleExportPreview() {
       rerankModelKey: previewRerankKey.value || undefined,
       threshold: previewThreshold.value,
       topK: previewTopK.value,
-      metadataFilter: built.filter ?? undefined,
+      // 与预览路径完全同构：元数据过滤仅单库生效，多库不携带。
+      metadataFilter: isSingle.value ? (built.filter ?? undefined) : undefined,
     };
     const blob = isSingle.value
       ? await aiKnowledgePreviewExport(String(props.targets[0]!.id), payload)
@@ -465,7 +484,16 @@ function handlePick(item: AiKnowledgePreviewItem) {
       />
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label class="flex items-center gap-2">
-          <span class="text-muted-foreground text-xs">
+          <!-- 多库模式 TopK 为融合后总条数，与用户直觉的「每库 K 条」有差异，需显式说明 -->
+          <Tooltip
+            v-if="!isSingle"
+            :title="$t('pages.ai.knowledge.topKHintMulti')"
+          >
+            <span class="text-muted-foreground border-b border-dashed text-xs">
+              {{ $t('pages.ai.knowledge.topKLabel') }}
+            </span>
+          </Tooltip>
+          <span v-else class="text-muted-foreground text-xs">
             {{ $t('pages.ai.knowledge.topKLabel') }}
           </span>
           <InputNumber
@@ -473,6 +501,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
             class="w-20"
             :max="50"
             :min="1"
+            :placeholder="String(defaultTopK)"
           />
         </label>
         <label class="flex items-center gap-2">
@@ -485,6 +514,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
             :max="1"
             :min="0"
             :step="0.05"
+            :placeholder="String(defaultThreshold)"
           />
         </label>
         <!-- 元数据过滤：跨库模式下键集不一致，直接隐藏并说明原因 -->
@@ -816,7 +846,9 @@ function handlePick(item: AiKnowledgePreviewItem) {
         <Empty
           :description="
             previewElapsed > 0 && !previewLoading
-              ? $t('pages.ai.knowledge.noPreview')
+              ? hasUnreadyLibrary
+                ? $t('pages.ai.knowledge.previewEmptyNoReady')
+                : $t('pages.ai.knowledge.noPreview')
               : $t('pages.ai.knowledge.previewIdleHint')
           "
         />

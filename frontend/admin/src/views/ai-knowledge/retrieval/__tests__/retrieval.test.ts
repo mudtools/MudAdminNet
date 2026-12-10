@@ -248,6 +248,51 @@ describe('召回测试页', () => {
     expect((workbench.props('targets') as unknown[]).length).toBe(1);
   });
 
+  it('就绪数为 0 的库在选项中标注「暂无就绪文档」', async () => {
+    api.aiKnowledgePreviewTargets.mockResolvedValueOnce([
+      {
+        code: 'KB009',
+        enabled: true,
+        embeddingModelUnavailable: false,
+        id: '9',
+        metadataSchemaJson: null,
+        name: '空索引库',
+        readyCount: 0,
+        rerankModelKey: null,
+      },
+    ]);
+    const wrapper = mount(RetrievalPage, {
+      global: { stubs: { RecallWorkbench: stubWorkbench() } },
+    });
+    await flushPromises();
+
+    const option = wrapper
+      .findAll('option')
+      .find((node) => node.text().includes('空索引库'));
+    expect(option?.text()).toContain('暂无就绪文档');
+    // 未就绪不等于不可测：仅提示，不禁选。
+    expect(option?.attributes('disabled')).toBeUndefined();
+  });
+
+  it('左栏提供手动刷新入口，成功态也可重新拉取库列表', async () => {
+    const wrapper = mount(RetrievalPage, {
+      global: { stubs: { RecallWorkbench: stubWorkbench() } },
+    });
+    await flushPromises();
+    expect(api.aiKnowledgePreviewTargets).toHaveBeenCalledTimes(1);
+
+    // Button 测试替身渲染为 div.button（passthrough），按 class 查找。
+    const reload = wrapper
+      .findAll('.button')
+      .find((node) => node.text() === '重新加载');
+    if (!reload) {
+      throw new Error('未找到重新加载按钮');
+    }
+    await reload.trigger('click');
+    await flushPromises();
+    expect(api.aiKnowledgePreviewTargets).toHaveBeenCalledTimes(2);
+  });
+
   it('列表加载失败时展示错误态与重试入口，而不是业务空态', async () => {
     api.aiKnowledgePreviewTargets.mockRejectedValueOnce(new Error('boom'));
     const wrapper = mount(RetrievalPage, {

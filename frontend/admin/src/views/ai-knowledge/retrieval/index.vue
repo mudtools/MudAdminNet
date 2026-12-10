@@ -62,7 +62,12 @@ const libraryOptions = computed(() =>
     // 停用库与向量模型不可用的库都禁选：后者提交后必然检索失败，选择阶段即拦截。
     disabled: !target.enabled || target.embeddingModelUnavailable,
     label:
-      `${target.name}（${t('pages.ai.knowledge.readyCount', { count: target.readyCount })}）` +
+      `${target.name}（${t('pages.ai.knowledge.readyCount', { count: target.readyCount })}` +
+      // 就绪数为 0 时明确标注，避免把「还没索引好」误当「没有匹配内容」（IM-02）。
+      (target.readyCount === 0
+        ? ` · ${t('pages.ai.knowledge.previewTargetNoReady')}`
+        : '') +
+      `）` +
       (target.enabled
         ? ''
         : ` · ${t('pages.ai.knowledge.previewTargetDisabled', { name: target.name })}`) +
@@ -123,9 +128,20 @@ onMounted(() => {
   <div class="flex h-full min-h-0 gap-3">
     <!-- 左栏：库选择（可搜、可多选 1–max） -->
     <div class="flex w-80 shrink-0 flex-col gap-2">
-      <span class="text-sm font-medium">
-        {{ $t('pages.ai.knowledge.retrievalLibraryLabel') }}
-      </span>
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-medium">
+          {{ $t('pages.ai.knowledge.retrievalLibraryLabel') }}
+        </span>
+        <!-- 库列表手动刷新入口：不只错误态可用，新增/停用后可主动拉取最新状态（IM-06） -->
+        <Button
+          size="small"
+          type="link"
+          :loading="loading"
+          @click="loadTargets"
+        >
+          {{ $t('pages.ai.knowledge.targetsReload') }}
+        </Button>
+      </div>
       <Spin :spinning="loading">
         <Select
           v-if="targets.length > 0"
