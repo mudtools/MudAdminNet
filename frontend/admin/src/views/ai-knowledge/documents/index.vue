@@ -286,7 +286,7 @@ async function loadDocuments() {
   loading.value = true;
   try {
     const result = await aiKnowledgeOpsDocuments({
-      keyword: docQuery.keyword.trim() || undefined,
+      keyword: docQuery.keyword?.trim() || undefined,
       knowledgeId: docQuery.knowledgeId,
       ocrMode: docQuery.ocrMode,
       ocrFailureKind: docQuery.ocrFailureKind,
@@ -322,6 +322,8 @@ async function loadKnowledgeOptions() {
 /** 提交标准搜索表单：写回查询条件并回到第一页重新拉取。 */
 function handleDocumentSearch(values: Record<string, unknown>) {
   Object.assign(docQuery, values);
+  // 标准搜索表单清空关键词时会提交 undefined，归一化为空串，保持 keyword 恒为字符串
+  docQuery.keyword = typeof values.keyword === 'string' ? values.keyword : '';
   pager.pageNum = 1;
   void loadDocuments();
 }
@@ -593,7 +595,7 @@ async function loadDeadLetters() {
   deadLoading.value = true;
   try {
     const result = await aiKnowledgeOpsVectorDeletes({
-      keyword: deadQuery.keyword.trim() || undefined,
+      keyword: deadQuery.keyword?.trim() || undefined,
       knowledgeId: deadQuery.knowledgeId,
       pageNum: deadPager.pageNum,
       pageSize: deadPager.pageSize,
@@ -614,6 +616,8 @@ async function loadDeadLetters() {
 /** 死信搜索提交与清空，语义同文档队列。 */
 function handleDeadLetterSearch(values: Record<string, unknown>) {
   Object.assign(deadQuery, values);
+  // 同文档队列：关键词清空会提交 undefined，这里归一化为空串
+  deadQuery.keyword = typeof values.keyword === 'string' ? values.keyword : '';
   deadPager.pageNum = 1;
   void loadDeadLetters();
 }
@@ -839,11 +843,7 @@ onUnmounted(() => {
       <div class="card-box flex min-h-0 flex-1 flex-col overflow-hidden p-3">
         <Tabs
           v-model:active-key="activeTab"
-          class="h-full min-h-0"
-          :classes="{
-            body: 'h-full min-h-0',
-            content: 'h-full min-h-0',
-          }"
+          class="min-h-0 flex-1"
           @change="handleTabChange"
         >
           <TabPane
@@ -996,3 +996,29 @@ onUnmounted(() => {
     </Modal>
   </Page>
 </template>
+<style lang="scss" scoped>
+/**
+ * antdv-next 的 Tabs 结构与 antd 5 不同：
+ * `.ant-tabs-body-holder` → `.ant-tabs-body` → `.ant-tabs-content`（每个面板）三层默认都不承载高度，
+ * 导致内部表格的高度链断裂——表体无法撑满、空态偏上、分页不贴底。
+ * 这里补齐高度链（选择器带子代关系，可同时覆盖嵌套 Tabs），与工作台页保持一致。
+ */
+:deep(.ant-tabs > .ant-tabs-body-holder) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:deep(.ant-tabs > .ant-tabs-body-holder > .ant-tabs-body) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:deep(.ant-tabs > .ant-tabs-body-holder > .ant-tabs-body > .ant-tabs-content) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+</style>

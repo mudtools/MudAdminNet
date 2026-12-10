@@ -90,7 +90,11 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IExportNaming>());
         // AI 模型注册表链路：运营层模型清单（sys_ai_model）+ 运行时解析 + 连通性测试
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.System.Ports.ISysAiModelRepository>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiModelRegistry>());
+        // 必须是真实注册表：组合根先注册了 NullAiModelRegistry 占位（非 Web 宿主兜底），
+        // Web 宿主装配 AI 时若用 TryAdd 而非 Replace，端口会一直解析到空实现，
+        // /ai/config 恒为 enabled=false，对话页显示「当前没有可用的 AI 模型」。
+        Assert.IsType<AiModelRegistry>(
+            sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiModelRegistry>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiModelProbe>());
         Assert.IsType<McpServerProbe>(
             sp.GetRequiredService<MudAdmin.Application.System.Ports.IMcpServerProbe>());

@@ -104,7 +104,11 @@ public static class AiServiceCollectionExtensions
         // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例。
         // Vision 档索引按库级模型键解析视觉模型，执行端同样需要本注册。
         services.TryAddSingleton<AiModelRegistry>();
-        services.TryAddSingleton<IAiModelRegistry>(provider => provider.GetRequiredService<AiModelRegistry>());
+        // 必须用 Replace 而非 TryAdd：组合根先注册了 NullAiModelRegistry 占位（非 Web 宿主兜底），
+        // TryAdd 会因「该服务类型已存在」直接返回，导致 Web 宿主仍解析到空实现——
+        // /ai/config 恒为 enabled=false（对话页显示「当前没有可用的 AI 模型」），对话也直接拒绝。
+        services.Replace(ServiceDescriptor.Singleton<IAiModelRegistry>(
+            provider => provider.GetRequiredService<AiModelRegistry>()));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
         // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript/IAiUsageStore）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
