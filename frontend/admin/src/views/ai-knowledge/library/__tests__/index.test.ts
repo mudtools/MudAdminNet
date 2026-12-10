@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import IndexPage from '../library/index.vue';
+import IndexPage from '../index.vue';
 
 const state = vi.hoisted(() => ({
   /** 列表返回；listReject 为 true 时模拟加载失败 */
@@ -69,7 +69,7 @@ vi.mock('../knowledge-form-modal.vue', () => ({
   default: { name: 'KnowledgeFormModal', setup: () => () => null },
 }));
 
-vi.mock('../knowledge-grants-modal.vue', () => ({
+vi.mock('../../components/knowledge-grants-modal.vue', () => ({
   default: { name: 'KnowledgeGrantsModal', setup: () => () => null },
 }));
 

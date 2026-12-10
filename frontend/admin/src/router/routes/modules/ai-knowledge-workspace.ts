@@ -9,7 +9,7 @@ import type { RouteRecordRaw } from 'vue-router';
  */
 const routes: RouteRecordRaw[] = [
   {
-    component: () => import('@/views/ai-knowledge/workspace.vue'),
+    component: () => import('@/views/ai-knowledge/workspace/index.vue'),
     meta: {
       // 侧栏保持高亮「知识库」（use-mixed-menu 读取 activePath）
       activePath: '/ai-knowledge/library',

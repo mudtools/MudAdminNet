@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import SourceViewerModal from '../components/source-viewer-modal.vue';
+import SourceViewerModal from '../source-viewer-modal.vue';
 
 const api = vi.hoisted(() => ({ aiKnowledgeDownload: vi.fn() }));
 vi.mock('@/api/ai/knowledge', () => api);
@@ -15,7 +15,7 @@ const tKey = vi.hoisted(() => (key: string) => key);
 vi.mock('@mud/ui/locales', () => ({ useI18n: () => ({ t: tKey }) }));
 
 // pdfjs 在 jsdom 无法真实渲染，这里只关心父组件把 chunk.Page 换算成页码传入
-vi.mock('../components/pdf-page-viewer.vue', async () => {
+vi.mock('../pdf-page-viewer.vue', async () => {
   const { h } = await import('vue');
   return {
     default: {

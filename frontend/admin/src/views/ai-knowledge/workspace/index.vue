@@ -15,11 +15,11 @@ import { ArrowLeftOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Empty, Spin, TabPane, Tabs } from 'antdv-next';
 
-import DocumentsPanel from './components/documents-panel.vue';
-import GrantsPanel from './components/grants-panel.vue';
-import ReferencesPanel from './components/references-panel.vue';
-import VerifyPanel from './components/verify-panel.vue';
-import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
+import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
+import DocumentsPanel from './documents-panel.vue';
+import GrantsPanel from './grants-panel.vue';
+import ReferencesPanel from './references-panel.vue';
+import VerifyPanel from './verify-panel.vue';
 
 defineOptions({ name: 'AiKnowledgeWorkspace' });
 

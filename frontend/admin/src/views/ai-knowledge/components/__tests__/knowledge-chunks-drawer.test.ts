@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({ aiKnowledgeChunks: vi.fn() }));
 vi.mock('@/api/ai/knowledge', () => api);
 
 // 原文视图自带下载/预览链路，抽屉测试只关心「打开并带上区间」，故 stub
-vi.mock('../components/source-viewer-modal.vue', async () => {
+vi.mock('../source-viewer-modal.vue', async () => {
   const { h } = await import('vue');
   return {
     default: {

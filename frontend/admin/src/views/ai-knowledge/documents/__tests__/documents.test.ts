@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import DocumentsPage from '../documents/index.vue';
+import DocumentsPage from '../index.vue';
 
 const state = vi.hoisted(() => ({
   modalConfirm: vi.fn(),

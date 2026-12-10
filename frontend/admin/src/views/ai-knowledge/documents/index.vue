@@ -44,7 +44,7 @@ import {
   Tooltip,
 } from 'antdv-next';
 
-import { documentStageOf, ocrModeLabelKey } from '../helpers';
+import { documentStageOf, ocrModeLabelKey } from '../utils/helpers';
 
 defineOptions({ name: 'AiKnowledgeDocuments' });
 

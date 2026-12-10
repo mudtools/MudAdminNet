@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { downloadFileFromBlob } from '@/utils/download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import VerifyPanel from '../components/verify-panel.vue';
+import VerifyPanel from '../verify-panel.vue';
 
 const state = vi.hoisted(() => ({
   message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },

@@ -10,7 +10,7 @@ import type { ID } from '@/api/common';
 import type {
   MetadataFilterDraft,
   MetadataFilterError,
-} from '../metadata-filter';
+} from '../utils/metadata-filter';
 
 import { computed, h, onMounted, ref, watch } from 'vue';
 
@@ -38,13 +38,13 @@ import {
   Tooltip,
 } from 'antdv-next';
 
-import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
 import {
   buildMetadataFilter,
   createEmptyFilterDraft,
   metadataFilterOperators,
   parseMetadataSchema,
-} from '../metadata-filter';
+} from '../utils/metadata-filter';
+import KnowledgeChunksDrawer from './knowledge-chunks-drawer.vue';
 
 /** 召回目标库：单元素为单库模式（可用元数据过滤/库级重排默认值），多元素为跨库对比模式。 */
 export interface RecallTarget {

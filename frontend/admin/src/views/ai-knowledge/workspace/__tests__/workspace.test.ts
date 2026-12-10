@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import DocumentsPage from '../workspace.vue';
+import DocumentsPage from '../index.vue';
 
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(),
@@ -88,23 +88,23 @@ vi.mock('antdv-next', async () => {
   };
 });
 
-vi.mock('../components/documents-panel.vue', () => ({
+vi.mock('../documents-panel.vue', () => ({
   default: {
     name: 'DocumentsPanel',
     props: ['knowledge', 'knowledgeId', 'refreshToken'],
     setup: () => () => null,
   },
 }));
-vi.mock('../components/references-panel.vue', () => ({
+vi.mock('../references-panel.vue', () => ({
   default: { name: 'ReferencesPanel', setup: () => () => null },
 }));
-vi.mock('../components/verify-panel.vue', () => ({
+vi.mock('../verify-panel.vue', () => ({
   default: { name: 'VerifyPanel', setup: () => () => null },
 }));
-vi.mock('../components/grants-panel.vue', () => ({
+vi.mock('../grants-panel.vue', () => ({
   default: { name: 'GrantsPanel', setup: () => () => null },
 }));
-vi.mock('../knowledge-grants-modal.vue', () => ({
+vi.mock('../../components/knowledge-grants-modal.vue', () => ({
   default: { name: 'KnowledgeGrantsModal', setup: () => () => null },
 }));
 

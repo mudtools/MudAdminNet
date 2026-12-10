@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import RetrievalPage from '../retrieval/index.vue';
+import RetrievalPage from '../index.vue';
 
 const api = vi.hoisted(() => ({
   aiKnowledgePreviewTargets: vi.fn(),

@@ -59,17 +59,17 @@ import {
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
 import {
   canDownloadOriginal,
   documentSourceOf,
   documentStageOf,
   formatSize,
   pickReprocessableDocuments,
-} from '../helpers';
-import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
-import { useDocumentUpload } from '../use-document-upload';
+} from '../utils/helpers';
 import DocumentPickerModal from './document-picker-modal.vue';
 import DocumentsSearchForm from './documents-search.vue';
+import { useDocumentUpload } from './use-document-upload';
 
 defineOptions({ name: 'AiKnowledgeDocumentsPanel' });
 

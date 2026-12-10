@@ -7,7 +7,7 @@
  */
 import type { ID } from '@/api/common';
 
-import type { HighlightSegment } from '../source-view';
+import type { HighlightSegment } from '../utils/source-view';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -22,7 +22,7 @@ import {
   buildHighlightSegments,
   isTextLikeFile,
   resolvePdfPageNumber,
-} from '../source-view';
+} from '../utils/source-view';
 import PdfPageViewer from './pdf-page-viewer.vue';
 
 import '@vue-office/docx/lib/v3/index.css';

@@ -2,7 +2,7 @@
 import type { AiKnowledgeChunk } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
-import type { SourceChunkFocus } from './components/source-viewer-modal.vue';
+import type { SourceChunkFocus } from './source-viewer-modal.vue';
 
 import { computed, ref, watch } from 'vue';
 
@@ -20,7 +20,7 @@ import {
   Tooltip,
 } from 'antdv-next';
 
-import SourceViewerModal from './components/source-viewer-modal.vue';
+import SourceViewerModal from './source-viewer-modal.vue';
 
 const props = defineProps<{
   /**

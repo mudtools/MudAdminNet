@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { toDocumentSelectorItem } from '@/components/selectors';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import DocumentPickerModal from '../components/document-picker-modal.vue';
+import DocumentPickerModal from '../document-picker-modal.vue';
 
 // 数据源工厂内部会读取权限壳；测试只关心弹窗接线，给一个“有权限”的壳即可
 vi.mock('@/components/access', () => ({

@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { Modal } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import DocumentsPanel from '../components/documents-panel.vue';
+import DocumentsPanel from '../documents-panel.vue';
 
 const state = vi.hoisted(() => ({
   /** 与真实 useAccess 一致：任一权限码命中即通过（ANY 语义） */
@@ -82,11 +82,11 @@ vi.mock('../use-document-upload', async () => {
   };
 });
 
-vi.mock('../knowledge-chunks-drawer.vue', () => ({
+vi.mock('../../components/knowledge-chunks-drawer.vue', () => ({
   default: { name: 'KnowledgeChunksDrawer', setup: () => () => null },
 }));
 
-vi.mock('../components/documents-search.vue', () => ({
+vi.mock('../documents-search.vue', () => ({
   default: {
     name: 'DocumentsSearchForm',
     setup(_: unknown, { slots }: any) {
@@ -95,7 +95,7 @@ vi.mock('../components/documents-search.vue', () => ({
   },
 }));
 
-vi.mock('../components/document-picker-modal.vue', () => ({
+vi.mock('../document-picker-modal.vue', () => ({
   default: {
     name: 'DocumentPickerModal',
     props: ['open', 'knowledgeId'],

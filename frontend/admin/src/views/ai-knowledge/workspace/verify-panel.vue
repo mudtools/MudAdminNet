@@ -8,7 +8,7 @@ import { AiDialog } from '@mud/ai/views';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Empty, Segmented } from 'antdv-next';
 
-import RecallWorkbench from './recall-workbench.vue';
+import RecallWorkbench from '../components/recall-workbench.vue';
 
 defineOptions({ name: 'AiKnowledgeVerifyPanel' });
 

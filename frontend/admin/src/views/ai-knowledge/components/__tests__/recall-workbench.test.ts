@@ -1,11 +1,11 @@
-import type { RecallTarget } from '../components/recall-workbench.vue';
+import type { RecallTarget } from '../recall-workbench.vue';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
 import { downloadFileFromBlob } from '@/utils/download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import RecallWorkbench from '../components/recall-workbench.vue';
+import RecallWorkbench from '../recall-workbench.vue';
 
 const state = vi.hoisted(() => ({
   message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
