@@ -114,7 +114,29 @@ vi.mock('antdv-next', async () => {
         return () =>
           h('div', { class: 'dropdown' }, [
             h('div', { class: 'dropdown-trigger' }, slots.default?.()),
-            h('div', { class: 'dropdown-menu' }, JSON.stringify(props.menu)),
+            h(
+              'div',
+              { class: 'dropdown-menu' },
+              (props.menu?.items ?? []).map((item: any) =>
+                h(
+                  'button',
+                  {
+                    class: [
+                      'dropdown-item',
+                      item.disabled ? 'is-disabled' : '',
+                    ].join(' '),
+                    'data-key': item.key,
+                    disabled: item.disabled,
+                    onClick: () => {
+                      if (!item.disabled) {
+                        props.menu?.onClick?.({ key: item.key });
+                      }
+                    },
+                  },
+                  item.label,
+                ),
+              ),
+            ),
           ]);
       },
     },
@@ -504,11 +526,11 @@ describe('跨库文档与索引页', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    // 只在当前表格内找行操作，避免命中「向量删除死信」Tab 标题。
-    const buttons = wrapper.findAll('.table button');
-    const reprocess = buttons.find((node) => node.text().includes('重新索引'));
-    const remove = buttons.find((node) => node.text().includes('删除'));
-    expect(reprocess?.attributes('disabled')).toBeDefined();
+    // 行操作已收进「更多」下拉，这里只在当前表格的菜单项里校验禁用态。
+    const items = wrapper.findAll('.table .dropdown-item');
+    const cancel = items.find((node) => node.text().includes('取消索引'));
+    const remove = items.find((node) => node.text().includes('删除'));
+    expect(cancel?.attributes('disabled')).toBeDefined();
     expect(remove?.attributes('disabled')).toBeDefined();
   });
 
@@ -517,14 +539,14 @@ describe('跨库文档与索引页', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    const buttons = wrapper.findAll('.table button');
+    const items = wrapper.findAll('.table .dropdown-item');
     expect(
-      buttons
-        .find((node) => node.text().includes('重新索引'))
+      items
+        .find((node) => node.text().includes('取消索引'))
         ?.attributes('disabled'),
     ).toBeDefined();
     expect(
-      buttons
+      items
         .find((node) => node.text().includes('删除'))
         ?.attributes('disabled'),
     ).toBeDefined();
@@ -550,7 +572,7 @@ describe('跨库文档与索引页', () => {
     await flushPromises();
 
     const menu = wrapper.find('.dropdown-menu').text();
-    expect(menu).toContain('库默认');
+    expect(menu).toContain('重新索引');
     expect(menu).toContain('按基础档位重跑');
     expect(menu).toContain('按增强档位重跑');
     expect(menu).toContain('按视觉档位重跑');
@@ -587,7 +609,7 @@ describe('跨库文档与索引页', () => {
 
     expect(wrapper.text()).toContain('索引进度 40%');
     const cancel = wrapper
-      .findAll('button')
+      .findAll('.table .dropdown-item')
       .find((node) => node.text().includes('取消索引'));
     expect(cancel?.attributes('disabled')).toBeUndefined();
   });

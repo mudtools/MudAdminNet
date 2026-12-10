@@ -4,11 +4,18 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import KnowledgeFormModal from '../knowledge-form-modal.vue';
+import KnowledgeFormDrawer from '../knowledge-form-drawer.vue';
 
 const state = vi.hoisted(() => ({
+  close: vi.fn(),
   confirm: vi.fn(),
+  drawerLoading: vi.fn(),
+  drawerOptions: null as any,
+  formProps: null as any,
+  getData: vi.fn(),
+  lock: vi.fn(),
   message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  validate: vi.fn(),
 }));
 
 const api = vi.hoisted(() => ({
@@ -20,14 +27,53 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/api/ai/knowledge', () => api);
 
-vi.mock('@/components/global/form', () => ({
-  FormInputNumber: {
-    name: 'FormInputNumber',
-    props: ['value'],
-    emits: ['update:value'],
-    setup: () => () => null,
-  },
-}));
+vi.mock('@/components', async () => {
+  const { h } = await import('vue');
+  return {
+    useVbenDrawer: (options: any) => {
+      state.drawerOptions = options;
+      const Drawer = {
+        name: 'BasicDrawer',
+        props: ['size', 'title'],
+        setup(_: unknown, { slots }: any) {
+          return () => h('div', { class: 'drawer' }, slots.default?.());
+        },
+      };
+      return [
+        Drawer,
+        {
+          close: state.close,
+          drawerLoading: state.drawerLoading,
+          getData: state.getData,
+          lock: state.lock,
+        },
+      ];
+    },
+  };
+});
+
+vi.mock('@/components/global/form', async () => {
+  const { h } = await import('vue');
+  return {
+    FormInputNumber: {
+      name: 'FormInputNumber',
+      props: ['max', 'min', 'placeholder', 'step', 'value'],
+      emits: ['update:value'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h('input', {
+            class: 'number-input',
+            onInput: (event: any) =>
+              emit(
+                'update:value',
+                event.target.value === '' ? null : Number(event.target.value),
+              ),
+            value: props.value ?? '',
+          });
+      },
+    },
+  };
+});
 
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
@@ -100,8 +146,9 @@ vi.mock('antdv-next', async () => {
   const Form = {
     name: 'Form',
     props: ['labelCol', 'model', 'rules'],
-    setup(_: unknown, { expose, slots }: any) {
-      expose({ validate: async () => true });
+    setup(props: any, { expose, slots }: any) {
+      state.formProps = props;
+      expose({ validate: state.validate });
       return () => h('form', slots.default?.());
     },
   };
@@ -112,33 +159,16 @@ vi.mock('antdv-next', async () => {
       return () => h('div', { class: 'form-item' }, slots.default?.());
     },
   };
-  const ModalBase = {
-    name: 'Modal',
-    props: ['confirmLoading', 'open', 'title', 'width'],
-    emits: ['cancel', 'ok'],
-    setup(props: any, { emit, slots }: any) {
+  const Collapse = passthrough('Collapse', ['activeKey', 'ghost', 'size']);
+  const CollapsePanel = {
+    name: 'CollapsePanel',
+    props: ['forceRender', 'header'],
+    setup(props: any, { slots }: any) {
       return () =>
-        props.open
-          ? h('div', { class: 'modal' }, [
-              slots.default?.(),
-              h(
-                'button',
-                {
-                  class: 'modal-ok',
-                  onClick: () => emit('ok'),
-                },
-                'ok',
-              ),
-            ])
-          : null;
-    },
-  };
-  const Modal = Object.assign(ModalBase, { confirm: state.confirm });
-  const Spin = {
-    name: 'Spin',
-    props: ['spinning'],
-    setup(_: unknown, { slots }: any) {
-      return () => h('div', slots.default?.());
+        h('div', { class: 'collapse-panel' }, [
+          h('div', { class: 'collapse-header' }, props.header),
+          slots.default?.(),
+        ]);
     },
   };
   const Switch = {
@@ -159,14 +189,17 @@ vi.mock('antdv-next', async () => {
   };
 
   return {
+    Button: passthrough('Button', ['disabled', 'size', 'type']),
+    Collapse,
+    CollapsePanel,
+    Divider: passthrough('Divider'),
     Empty: passthrough('Empty', ['description']),
     Form,
     FormItem,
     Input,
     message: state.message,
-    Modal,
+    Modal: { confirm: state.confirm },
     Select,
-    Spin,
     Switch,
     TextArea,
   };
@@ -191,6 +224,10 @@ const visionOption = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.validate.mockResolvedValue(true);
+  state.getData.mockReturnValue({ record: null });
+  // 默认让确认弹窗走「确定」，避免测试里 await 永不收敛
+  state.confirm.mockImplementation((options: any) => options.onOk?.());
   api.aiKnowledgeEmbeddingModels.mockResolvedValue([embeddingOption]);
   api.aiKnowledgeRerankModels.mockResolvedValue([rerankOption]);
   api.aiKnowledgeVisionModels.mockResolvedValue([visionOption]);
@@ -198,28 +235,28 @@ beforeEach(() => {
   api.aiKnowledgeUpdate.mockResolvedValue(1);
 });
 
-async function openModal(record: AiKnowledge | null = null) {
-  const wrapper = mount(KnowledgeFormModal, {
-    props: { open: false, record: null },
-  });
-  if (record) {
-    await wrapper.setProps({ record });
-  }
-  await wrapper.setProps({ open: true });
+async function openDrawer(record: AiKnowledge | null = null) {
+  state.getData.mockReturnValue({ record });
+  const wrapper = mount(KnowledgeFormDrawer);
+  await state.drawerOptions.onOpenChange(true);
   await flushPromises();
   return wrapper;
 }
 
-describe('知识库表单重排字段', () => {
+async function submit() {
+  await state.drawerOptions.onConfirm();
+  await flushPromises();
+}
+
+describe('知识库表单（抽屉）', () => {
   it('新增时提交所选重排模型', async () => {
-    const wrapper = await openModal();
+    const wrapper = await openDrawer();
 
     await wrapper.find('input').setValue('测试知识库');
     const selects = wrapper.findAll('select');
     await selects[0]?.setValue('embedding');
     await selects[1]?.setValue('rerank-bge');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await submit();
 
     expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -228,6 +265,17 @@ describe('知识库表单重排字段', () => {
         rerankModelKey: 'rerank-bge',
       }),
     );
+  });
+
+  it('创建成功回传新库 id，由列表页给出上传引导', async () => {
+    const wrapper = await openDrawer();
+
+    await wrapper.find('input').setValue('测试知识库');
+    await wrapper.findAll('select')[0]?.setValue('embedding');
+    await submit();
+
+    expect(wrapper.emitted('created')?.[0]).toEqual([1]);
+    expect(wrapper.emitted('reload')).toBeTruthy();
   });
 
   it('留空提交 null；仅改重排不触发重建索引确认', async () => {
@@ -241,11 +289,10 @@ describe('知识库表单重排字段', () => {
       rerankModelKey: 'rerank-bge',
       version: 2,
     } as unknown as AiKnowledge;
-    const wrapper = await openModal(record);
+    const wrapper = await openDrawer(record);
 
     await wrapper.findAll('select')[1]?.setValue('');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await submit();
 
     expect(state.confirm).not.toHaveBeenCalled();
     expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
@@ -257,15 +304,36 @@ describe('知识库表单重排字段', () => {
     );
   });
 
+  it('分块参数变更只确认一次，并列出改动字段', async () => {
+    const record = {
+      chunkOverlapChars: null,
+      chunkTargetChars: null,
+      documentCount: 3,
+      embeddingModelKey: 'embedding',
+      id: '4',
+      name: '分块知识库',
+      rerankModelKey: null,
+      version: 2,
+    } as unknown as AiKnowledge;
+    const wrapper = await openDrawer(record);
+
+    await wrapper.findAll('input.number-input')[0]?.setValue('1000');
+    await submit();
+
+    expect(state.confirm).toHaveBeenCalledTimes(1);
+    expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ chunkTargetChars: 1000, id: '4' }),
+    );
+  });
+
   it('重排模型列表加载失败仅提示，不影响保存', async () => {
     api.aiKnowledgeRerankModels.mockRejectedValue(new Error('无权限'));
-    const wrapper = await openModal();
+    const wrapper = await openDrawer();
 
     expect(state.message.warning).toHaveBeenCalledWith('无权限');
     await wrapper.find('input').setValue('测试知识库');
     await wrapper.findAll('select')[0]?.setValue('embedding');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await submit();
 
     expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
       expect.objectContaining({ rerankModelKey: null }),
@@ -273,13 +341,12 @@ describe('知识库表单重排字段', () => {
   });
 
   it('新增时提交所选视觉模型', async () => {
-    const wrapper = await openModal();
+    const wrapper = await openDrawer();
 
     await wrapper.find('input').setValue('视觉知识库');
     await wrapper.findAll('select')[0]?.setValue('embedding');
-    await wrapper.findAll('select')[7]?.setValue('qwen-vl');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await wrapper.findAll('select')[2]?.setValue('qwen-vl');
+    await submit();
 
     expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
       expect.objectContaining({ visualModelKey: 'qwen-vl' }),
@@ -287,13 +354,12 @@ describe('知识库表单重排字段', () => {
   });
 
   it('父子分块开关应随表单提交', async () => {
-    const wrapper = await openModal();
+    const wrapper = await openDrawer();
 
     await wrapper.find('input').setValue('父子知识库');
     await wrapper.findAll('select')[0]?.setValue('embedding');
-    await wrapper.findAll('select')[4]?.setValue('on');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await wrapper.findAll('select')[6]?.setValue('on');
+    await submit();
 
     expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
       expect.objectContaining({ parentChild: true }),
@@ -318,11 +384,10 @@ describe('知识库表单重排字段', () => {
       vectorSimilarityWeight: null,
       version: 2,
     } as unknown as AiKnowledge;
-    const wrapper = await openModal(record);
+    const wrapper = await openDrawer(record);
 
-    await wrapper.findAll('select')[5]?.setValue('on');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await wrapper.findAll('select')[7]?.setValue('on');
+    await submit();
 
     expect(state.confirm).not.toHaveBeenCalled();
     expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
@@ -345,11 +410,10 @@ describe('知识库表单重排字段', () => {
       vectorOnly: null,
       version: 2,
     } as unknown as AiKnowledge;
-    const wrapper = await openModal(record);
+    const wrapper = await openDrawer(record);
 
     await wrapper.find('.switch').trigger('click');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await submit();
 
     expect(state.confirm).not.toHaveBeenCalled();
     expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
@@ -359,16 +423,57 @@ describe('知识库表单重排字段', () => {
 
   it('视觉模型列表加载失败仅提示，提交回落为 null', async () => {
     api.aiKnowledgeVisionModels.mockRejectedValue(new Error('视觉无权限'));
-    const wrapper = await openModal();
+    const wrapper = await openDrawer();
 
     expect(state.message.warning).toHaveBeenCalledWith('视觉无权限');
     await wrapper.find('input').setValue('测试知识库');
     await wrapper.findAll('select')[0]?.setValue('embedding');
-    await wrapper.find('.modal-ok').trigger('click');
-    await flushPromises();
+    await submit();
 
     expect(api.aiKnowledgeAdd).toHaveBeenCalledWith(
       expect.objectContaining({ visualModelKey: null }),
     );
+  });
+
+  it('元数据 Schema 只接受 JSON 数组；留空表示不抽取', async () => {
+    await openDrawer();
+    const validator = state.formProps.rules.metadataSchemaJson[0].validator;
+
+    await expect(validator({}, '')).resolves.toBeUndefined();
+    await expect(validator({}, '[]')).resolves.toBeUndefined();
+    await expect(validator({}, '{"a":1}')).rejects.toThrow();
+    await expect(validator({}, 'not-json')).rejects.toThrow();
+  });
+
+  it('校验失败时不提交，并展开错误所在分组', async () => {
+    state.validate.mockRejectedValueOnce({
+      errorFields: [{ name: ['metadataSchemaJson'] }],
+    });
+    const wrapper = await openDrawer();
+
+    await submit();
+
+    expect(api.aiKnowledgeAdd).not.toHaveBeenCalled();
+    expect(wrapper.html()).toContain('collapse-panel');
+  });
+
+  it('有未保存修改时关闭需确认，取消则保持打开', async () => {
+    state.confirm.mockImplementation((options: any) => options.onCancel?.());
+    const wrapper = await openDrawer();
+    await wrapper.find('input').setValue('未保存名称');
+
+    const allowed = await state.drawerOptions.onBeforeClose();
+
+    expect(state.confirm).toHaveBeenCalledTimes(1);
+    expect(allowed).toBe(false);
+  });
+
+  it('未修改时关闭不再确认', async () => {
+    await openDrawer();
+
+    const allowed = await state.drawerOptions.onBeforeClose();
+
+    expect(state.confirm).not.toHaveBeenCalled();
+    expect(allowed).toBe(true);
   });
 });

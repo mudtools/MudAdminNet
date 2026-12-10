@@ -65,8 +65,8 @@ vi.mock('../knowledge-card.vue', () => ({
   },
 }));
 
-vi.mock('../knowledge-form-modal.vue', () => ({
-  default: { name: 'KnowledgeFormModal', setup: () => () => null },
+vi.mock('../knowledge-form-drawer.vue', () => ({
+  default: { name: 'KnowledgeFormDrawer', setup: () => () => null },
 }));
 
 vi.mock('../../components/knowledge-grants-modal.vue', () => ({
@@ -80,6 +80,10 @@ vi.mock('@/components', () => ({
       return () => slots.default?.();
     },
   },
+  useVbenDrawer: () => [
+    { name: 'KnowledgeFormDrawerStub', setup: () => () => null },
+    { open: vi.fn(), setData: vi.fn() },
+  ],
   useVbenModal: () => [
     { name: 'GrantsModalStub', setup: () => () => null },
     { open: vi.fn(), setData: vi.fn() },
@@ -125,6 +129,7 @@ vi.mock('antdv-next', async () => {
           );
       },
     },
+    Empty: passthrough('Empty'),
     message: {
       error: vi.fn(),
       info: vi.fn(),

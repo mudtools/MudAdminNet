@@ -3,14 +3,17 @@ import type {
   AiKnowledgeOcrMode,
   AiKnowledgeOpsDocument,
 } from '@/api/ai/knowledge/model';
+import type { MenuProps } from 'antdv-next';
 
 import { computed, h } from 'vue';
 
 import {
   DeleteOutlined,
   ExportOutlined,
+  MoreOutlined,
   StopOutlined,
   SyncOutlined,
+  ThunderboltOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
@@ -21,7 +24,7 @@ import {
   isReprocessableStatus,
   ocrModeLabelKey,
 } from '../../utils/helpers';
-import { ocrFailureKindOptions, reprocessMenuKeys } from '../data';
+import { ocrFailureKindOptions } from '../data';
 
 const props = defineProps<{
   hasRemoveAccess: boolean;
@@ -90,7 +93,7 @@ const columns = computed(() => [
   {
     key: 'operations',
     title: t('pages.ai.knowledge.columnOperations'),
-    width: 200,
+    width: 180,
     fixed: 'right' as const,
   },
 ]);
@@ -134,30 +137,74 @@ function canRemove(row: AiKnowledgeOpsDocument): boolean {
   return props.hasRemoveAccess && row.canRemove;
 }
 
-/** 能力位为 false 时给出「无权限」提示；权限码缺失时按钮整体禁用。 */
-function permissionTip(allowed: boolean): string {
-  return allowed ? '' : t('pages.ai.knowledge.opsNoPermission');
-}
-
-function reprocessItems(row: AiKnowledgeOpsDocument) {
-  return reprocessMenuKeys.map(([key, mode]) => ({
-    key: `${row.id}:${mode ?? 'default'}`,
-    label: t(`pages.ai.knowledge.${key}`),
-  }));
-}
-
-function handleReprocessMenu(
+/**
+ * 行内次级操作收进「更多」下拉：常驻列只保留「打开工作台」，
+ * 否则多个文字按钮会把文件列挤窄；重跑档位与工作台页保持一致。
+ */
+function actionItems(
   row: AiKnowledgeOpsDocument,
-  info: { key: string },
-) {
-  const mode = info.key.split(':')[1];
-  emit(
-    'reprocess',
-    row,
-    mode === 'Basic' || mode === 'Enhanced' || mode === 'Vision'
-      ? (mode as AiKnowledgeOcrMode)
-      : undefined,
-  );
+): NonNullable<MenuProps['items']> {
+  const items: NonNullable<MenuProps['items']> = [];
+  if (canReprocess(row)) {
+    items.push({
+      icon: h(SyncOutlined),
+      key: 'reprocess',
+      label: t('pages.ai.knowledge.reprocessAction'),
+    });
+    items.push({
+      icon: h(ThunderboltOutlined),
+      key: 'basicReprocess',
+      label: t('pages.ai.knowledge.basicReprocessAction'),
+    });
+    items.push({
+      icon: h(ThunderboltOutlined),
+      key: 'enhancedReprocess',
+      label: t('pages.ai.knowledge.enhancedReprocessAction'),
+    });
+    items.push({
+      icon: h(ThunderboltOutlined),
+      key: 'visionReprocess',
+      label: t('pages.ai.knowledge.visionReprocessAction'),
+    });
+  }
+  items.push({
+    disabled: !canCancel(row),
+    icon: h(StopOutlined),
+    key: 'cancel',
+    label: t('pages.ai.knowledge.cancelIndexAction'),
+  });
+  items.push({
+    danger: true,
+    disabled: !canRemove(row),
+    icon: h(DeleteOutlined),
+    key: 'remove',
+    label: t('pages.common.delete'),
+  });
+  return items;
+}
+
+/** 下拉动作分发：确认等副作用由父级处理，这里只转换成对应事件。 */
+function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
+  switch (key) {
+    case 'basicReprocess':
+      emit('reprocess', row, 'Basic');
+      break;
+    case 'cancel':
+      emit('cancel', row);
+      break;
+    case 'enhancedReprocess':
+      emit('reprocess', row, 'Enhanced');
+      break;
+    case 'remove':
+      emit('remove', row);
+      break;
+    case 'reprocess':
+      emit('reprocess', row);
+      break;
+    case 'visionReprocess':
+      emit('reprocess', row, 'Vision');
+      break;
+  }
 }
 </script>
 
@@ -260,52 +307,7 @@ function handleReprocessMenu(
           }}</span>
         </template>
         <template v-else-if="column.key === 'operations'">
-          <div class="flex flex-wrap items-center gap-1">
-            <Tooltip :title="permissionTip(record.canReprocess)">
-              <span>
-                <Dropdown
-                  :menu="{
-                    items: reprocessItems(record),
-                    onClick: (info: { key: string }) =>
-                      handleReprocessMenu(record, info),
-                  }"
-                  :trigger="['click']"
-                >
-                  <Button
-                    size="small"
-                    :disabled="!canReprocess(record)"
-                    :icon="h(SyncOutlined)"
-                  >
-                    {{ $t('pages.ai.knowledge.reprocessAction') }}
-                  </Button>
-                </Dropdown>
-              </span>
-            </Tooltip>
-            <Tooltip :title="permissionTip(record.canReprocess)">
-              <span>
-                <Button
-                  size="small"
-                  :disabled="!canCancel(record)"
-                  :icon="h(StopOutlined)"
-                  @click="emit('cancel', record)"
-                >
-                  {{ $t('pages.ai.knowledge.cancelIndexAction') }}
-                </Button>
-              </span>
-            </Tooltip>
-            <Tooltip :title="permissionTip(record.canRemove)">
-              <span>
-                <Button
-                  size="small"
-                  danger
-                  :disabled="!canRemove(record)"
-                  :icon="h(DeleteOutlined)"
-                  @click="emit('remove', record)"
-                >
-                  {{ $t('pages.common.delete') }}
-                </Button>
-              </span>
-            </Tooltip>
+          <div class="flex items-center gap-1">
             <Button
               size="small"
               type="link"
@@ -314,6 +316,19 @@ function handleReprocessMenu(
             >
               {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
             </Button>
+            <Dropdown
+              v-if="actionItems(record).length > 0"
+              :menu="{
+                items: actionItems(record),
+                onClick: (info: { key: number | string }) =>
+                  handleRowAction(String(info.key), record),
+              }"
+              :trigger="['click']"
+            >
+              <Button :icon="h(MoreOutlined)" size="small" type="link">
+                {{ $t('pages.common.more') }}
+              </Button>
+            </Dropdown>
           </div>
         </template>
       </template>
