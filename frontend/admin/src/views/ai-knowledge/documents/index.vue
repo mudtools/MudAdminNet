@@ -28,7 +28,12 @@ import {
 } from '@/api/ai/knowledge';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
-import { DashboardOutlined, ReloadOutlined } from '@antdv-next/icons';
+import {
+  DashboardOutlined,
+  DeleteOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -36,7 +41,6 @@ import {
   message,
   Modal,
   Select,
-  Spin,
   TabPane,
   Tabs,
   Tag,
@@ -873,6 +877,7 @@ onUnmounted(() => {
                   type="primary"
                   :disabled="batchTargets.length === 0"
                   :loading="batchSubmitting"
+                  :icon="h(SyncOutlined)"
                   @click="confirmBatchReprocess"
                 >
                   {{ $t('pages.ai.knowledge.opsBatchSubmit') }}
@@ -882,6 +887,7 @@ onUnmounted(() => {
                   danger
                   :disabled="batchRemoveTargets.length === 0"
                   :loading="batchSubmitting"
+                  :icon="h(DeleteOutlined)"
                   @click="confirmBatchRemove"
                 >
                   {{ $t('pages.ai.knowledge.opsBatchRemove') }}
@@ -900,22 +906,22 @@ onUnmounted(() => {
                 "
               />
 
-              <Spin :spinning="loading" class="min-h-0 flex-1 overflow-auto">
-                <DocumentQueueTable
-                  :rows="rows"
-                  :pager="pager"
-                  :selected-row-keys="selectedRowKeys"
-                  :has-reprocess-access="hasReprocessAccess"
-                  :has-remove-access="hasRemoveAccess"
-                  :no-knowledge="knowledgeOptions.length === 0"
-                  @cancel="handleCancel"
-                  @remove="confirmRemove"
-                  @open-workspace="openWorkspace"
-                  @reprocess="(row, mode) => confirmReprocess(row, mode)"
-                  @selection-change="handleSelectionChange"
-                  @change="handleTableChange"
-                />
-              </Spin>
+              <DocumentQueueTable
+                class="min-h-0 flex-1"
+                :loading="loading"
+                :rows="rows"
+                :pager="pager"
+                :selected-row-keys="selectedRowKeys"
+                :has-reprocess-access="hasReprocessAccess"
+                :has-remove-access="hasRemoveAccess"
+                :no-knowledge="knowledgeOptions.length === 0"
+                @cancel="handleCancel"
+                @remove="confirmRemove"
+                @open-workspace="openWorkspace"
+                @reprocess="(row, mode) => confirmReprocess(row, mode)"
+                @selection-change="handleSelectionChange"
+                @change="handleTableChange"
+              />
             </div>
           </TabPane>
 
@@ -937,18 +943,15 @@ onUnmounted(() => {
                 @submit="handleDeadLetterSearch"
               />
 
-              <Spin
-                :spinning="deadLoading"
-                class="min-h-0 flex-1 overflow-auto"
-              >
-                <DeadLetterTable
-                  :rows="deadRows"
-                  :pager="deadPager"
-                  :has-reprocess-access="hasReprocessAccess"
-                  @reset="confirmResetDeadLetter"
-                  @change="handleDeadTableChange"
-                />
-              </Spin>
+              <DeadLetterTable
+                class="min-h-0 flex-1"
+                :loading="deadLoading"
+                :rows="deadRows"
+                :pager="deadPager"
+                :has-reprocess-access="hasReprocessAccess"
+                @reset="confirmResetDeadLetter"
+                @change="handleDeadTableChange"
+              />
             </div>
           </TabPane>
         </Tabs>

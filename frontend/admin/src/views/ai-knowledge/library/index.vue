@@ -26,6 +26,7 @@ import {
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
+  Empty,
   message,
   Pagination,
   Popconfirm,
@@ -306,9 +307,7 @@ async function handleRemove(record: AiKnowledge) {
               </div>
             </template>
             <template #empty>
-              <div class="text-muted-foreground py-10 text-sm">
-                {{ $t('pages.ai.knowledge.emptyTip') }}
-              </div>
+              <Empty :description="$t('pages.ai.knowledge.emptyTip')" />
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -508,9 +507,9 @@ async function handleRemove(record: AiKnowledge) {
                 </div>
                 <div
                   v-else-if="!cardLoading && cardRows.length === 0"
-                  class="text-muted-foreground py-10 text-sm"
+                  class="flex min-h-[240px] items-center justify-center"
                 >
-                  {{ $t('pages.ai.knowledge.emptyTip') }}
+                  <Empty :description="$t('pages.ai.knowledge.emptyTip')" />
                 </div>
                 <div
                   v-else-if="cardRows.length > 0"

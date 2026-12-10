@@ -2239,12 +2239,3 @@ async function handleConfirm() {
     </template>
   </BasicModal>
 </template>
-
-<style scoped>
-/* 弹窗头部/底部固定，只有表单内容区滚动，避免整页被 37 个字段拉长 */
-.agent-draft-form {
-  max-height: min(660px, calc(100vh - 340px));
-  padding-right: 4px;
-  overflow-y: auto;
-}
-</style>

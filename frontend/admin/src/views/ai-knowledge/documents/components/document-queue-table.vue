@@ -4,8 +4,14 @@ import type {
   AiKnowledgeOpsDocument,
 } from '@/api/ai/knowledge/model';
 
-import { computed } from 'vue';
+import { computed, h } from 'vue';
 
+import {
+  DeleteOutlined,
+  ExportOutlined,
+  StopOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Empty, Table, Tag, Tooltip } from 'antdv-next';
 
@@ -19,6 +25,8 @@ import { ocrFailureKindOptions, reprocessMenuKeys } from '../data';
 const props = defineProps<{
   hasRemoveAccess: boolean;
   hasReprocessAccess: boolean;
+  /** 加载态交给 Table 内置遮罩，便于表体 flex 铺满、分页贴底。 */
+  loading: boolean;
   /** 无任何知识库时展示引导文案，区别于「有库但无数据」。 */
   noKnowledge: boolean;
   /** 分页状态由页面持有，切换时抛给页面重新拉取。 */
@@ -153,155 +161,198 @@ function handleReprocessMenu(
 </script>
 
 <template>
-  <Table
-    :columns="columns"
-    :data-source="rows"
-    :pagination="{
-      current: pager.pageNum,
-      pageSize: pager.pageSize,
-      total: pager.total,
-      showSizeChanger: true,
-    }"
-    :row-selection="{
-      selectedRowKeys,
-      onChange: (keys: (number | string)[]) => emit('selectionChange', keys),
-    }"
-    row-key="id"
-    size="small"
-    :scroll="{ x: 1200 }"
-    @change="emit('change', $event)"
-  >
-    <template #bodyCell="{ column, record }">
-      <template v-if="column.key === 'knowledgeName'">
-        <span class="block truncate">{{ record.knowledgeName }}</span>
-      </template>
-      <template v-else-if="column.key === 'fileName'">
-        <div class="flex flex-col">
-          <span class="truncate">{{ record.fileName }}</span>
-          <span class="text-muted-foreground font-mono text-xs">
-            {{ record.code }}
-          </span>
-        </div>
-      </template>
-      <template v-else-if="column.key === 'stage'">
-        <div class="flex flex-col gap-1">
-          <Tag :color="stageOf(record).color">
-            {{ $t(`pages.ai.knowledge.${stageOf(record).key}`) }}
-          </Tag>
-          <span
-            v-if="
-              record.status === 'Processing' ||
-              record.vectorSyncStatus === 'Syncing'
-            "
-            class="text-muted-foreground text-xs"
-          >
-            {{
-              $t('pages.ai.knowledge.stageProgressTip', {
-                percent: record.indexProgress,
-              })
-            }}
-          </span>
-        </div>
-      </template>
-      <template v-else-if="column.key === 'ocr'">
-        <div class="flex flex-col gap-1">
-          <span>
-            {{ $t(`pages.ai.knowledge.${ocrModeLabelKey(record.ocrMode)}`) }}
-          </span>
-          <Tooltip v-if="unreadablePages(record) > 0">
-            <template #title>{{ record.unreadablePages }}</template>
-            <Tag color="orange">
+  <div class="document-table-region flex min-h-0 flex-1 flex-col">
+    <Table
+      :columns="columns"
+      :data-source="rows"
+      :loading="loading"
+      :pagination="{
+        current: pager.pageNum,
+        pageSize: pager.pageSize,
+        total: pager.total,
+        showSizeChanger: true,
+      }"
+      :row-selection="{
+        selectedRowKeys,
+        onChange: (keys: (number | string)[]) => emit('selectionChange', keys),
+      }"
+      row-key="id"
+      size="small"
+      :scroll="{ x: 1200, y: '100%' }"
+      @change="emit('change', $event)"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'knowledgeName'">
+          <span class="block truncate">{{ record.knowledgeName }}</span>
+        </template>
+        <template v-else-if="column.key === 'fileName'">
+          <div class="flex flex-col">
+            <span class="truncate">{{ record.fileName }}</span>
+            <span class="text-muted-foreground font-mono text-xs">
+              {{ record.code }}
+            </span>
+          </div>
+        </template>
+        <template v-else-if="column.key === 'stage'">
+          <div class="flex flex-col gap-1">
+            <Tag :color="stageOf(record).color">
+              {{ $t(`pages.ai.knowledge.${stageOf(record).key}`) }}
+            </Tag>
+            <span
+              v-if="
+                record.status === 'Processing' ||
+                record.vectorSyncStatus === 'Syncing'
+              "
+              class="text-muted-foreground text-xs"
+            >
               {{
-                $t('pages.ai.knowledge.opsUnreadableShort', {
-                  count: unreadablePages(record),
+                $t('pages.ai.knowledge.stageProgressTip', {
+                  percent: record.indexProgress,
                 })
               }}
+            </span>
+          </div>
+        </template>
+        <template v-else-if="column.key === 'ocr'">
+          <div class="flex flex-col gap-1">
+            <span>
+              {{ $t(`pages.ai.knowledge.${ocrModeLabelKey(record.ocrMode)}`) }}
+            </span>
+            <Tooltip v-if="unreadablePages(record) > 0">
+              <template #title>{{ record.unreadablePages }}</template>
+              <Tag color="orange">
+                {{
+                  $t('pages.ai.knowledge.opsUnreadableShort', {
+                    count: unreadablePages(record),
+                  })
+                }}
+              </Tag>
+            </Tooltip>
+          </div>
+        </template>
+        <template v-else-if="column.key === 'failure'">
+          <div v-if="record.ocrFailureKind" class="mb-1">
+            <Tag color="red">
+              {{
+                $t(
+                  `pages.ai.knowledge.${ocrFailureKindLabelKey(record.ocrFailureKind)}`,
+                )
+              }}
             </Tag>
-          </Tooltip>
-        </div>
-      </template>
-      <template v-else-if="column.key === 'failure'">
-        <div v-if="record.ocrFailureKind" class="mb-1">
-          <Tag color="red">
-            {{
-              $t(
-                `pages.ai.knowledge.${ocrFailureKindLabelKey(record.ocrFailureKind)}`,
-              )
-            }}
-          </Tag>
-        </div>
-        <Tooltip v-if="failureReason(record)">
-          <template #title>{{ failureReason(record) }}</template>
-          <span class="block truncate text-xs">
-            {{ failureReason(record) }}
-          </span>
-        </Tooltip>
-        <span
-          v-if="!failureReason(record) && !record.ocrFailureKind"
-          class="text-muted-foreground"
-        >
-          —
-        </span>
-      </template>
-      <template v-else-if="column.key === 'operations'">
-        <div class="flex flex-wrap items-center gap-1">
-          <Tooltip :title="permissionTip(record.canReprocess)">
-            <span>
-              <Dropdown
-                :menu="{
-                  items: reprocessItems(record),
-                  onClick: (info: { key: string }) =>
-                    handleReprocessMenu(record, info),
-                }"
-                :trigger="['click']"
-              >
-                <Button size="small" :disabled="!canReprocess(record)">
-                  {{ $t('pages.ai.knowledge.reprocessAction') }}
-                </Button>
-              </Dropdown>
+          </div>
+          <Tooltip v-if="failureReason(record)">
+            <template #title>{{ failureReason(record) }}</template>
+            <span class="block truncate text-xs">
+              {{ failureReason(record) }}
             </span>
           </Tooltip>
-          <Tooltip :title="permissionTip(record.canReprocess)">
-            <span>
-              <Button
-                size="small"
-                :disabled="!canCancel(record)"
-                @click="emit('cancel', record)"
-              >
-                {{ $t('pages.ai.knowledge.cancelIndexAction') }}
-              </Button>
-            </span>
-          </Tooltip>
-          <Tooltip :title="permissionTip(record.canRemove)">
-            <span>
-              <Button
-                size="small"
-                danger
-                :disabled="!canRemove(record)"
-                @click="emit('remove', record)"
-              >
-                {{ $t('pages.common.delete') }}
-              </Button>
-            </span>
-          </Tooltip>
-          <Button
-            size="small"
-            type="link"
-            @click="emit('openWorkspace', record)"
+          <span
+            v-if="!failureReason(record) && !record.ocrFailureKind"
+            class="text-muted-foreground"
           >
-            {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
-          </Button>
-        </div>
+            —
+          </span>
+        </template>
+        <template v-else-if="column.key === 'operations'">
+          <div class="flex flex-wrap items-center gap-1">
+            <Tooltip :title="permissionTip(record.canReprocess)">
+              <span>
+                <Dropdown
+                  :menu="{
+                    items: reprocessItems(record),
+                    onClick: (info: { key: string }) =>
+                      handleReprocessMenu(record, info),
+                  }"
+                  :trigger="['click']"
+                >
+                  <Button
+                    size="small"
+                    :disabled="!canReprocess(record)"
+                    :icon="h(SyncOutlined)"
+                  >
+                    {{ $t('pages.ai.knowledge.reprocessAction') }}
+                  </Button>
+                </Dropdown>
+              </span>
+            </Tooltip>
+            <Tooltip :title="permissionTip(record.canReprocess)">
+              <span>
+                <Button
+                  size="small"
+                  :disabled="!canCancel(record)"
+                  :icon="h(StopOutlined)"
+                  @click="emit('cancel', record)"
+                >
+                  {{ $t('pages.ai.knowledge.cancelIndexAction') }}
+                </Button>
+              </span>
+            </Tooltip>
+            <Tooltip :title="permissionTip(record.canRemove)">
+              <span>
+                <Button
+                  size="small"
+                  danger
+                  :disabled="!canRemove(record)"
+                  :icon="h(DeleteOutlined)"
+                  @click="emit('remove', record)"
+                >
+                  {{ $t('pages.common.delete') }}
+                </Button>
+              </span>
+            </Tooltip>
+            <Button
+              size="small"
+              type="link"
+              :icon="h(ExportOutlined)"
+              @click="emit('openWorkspace', record)"
+            >
+              {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
+            </Button>
+          </div>
+        </template>
       </template>
-    </template>
-    <template #emptyText>
-      <Empty
-        :description="
-          noKnowledge
-            ? $t('pages.ai.knowledge.opsNoKnowledge')
-            : $t('pages.ai.knowledge.opsNoData')
-        "
-      />
-    </template>
-  </Table>
+      <template #emptyText>
+        <Empty
+          :description="
+            noKnowledge
+              ? $t('pages.ai.knowledge.opsNoKnowledge')
+              : $t('pages.ai.knowledge.opsNoData')
+          "
+        />
+      </template>
+    </Table>
+  </div>
 </template>
+
+<style scoped>
+/*
+ * 表格自适应高度：antd 的 scroll.y 只是表体 max-height，行数少时表格会缩到内容高度、
+ * 分页上方留白。把 wrapper/table 改为纵向 flex，由表体吃掉剩余空间，实现
+ * 「表头固定 + 表体滚动 + 分页贴底」，空数据与小屏同样成立。
+ */
+.document-table-region :deep(.ant-table-wrapper) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.document-table-region :deep(.ant-spin),
+.document-table-region :deep(.ant-spin-container),
+.document-table-region :deep(.ant-table),
+.document-table-region :deep(.ant-table-container) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.document-table-region :deep(.ant-table-header),
+.document-table-region :deep(.ant-table-pagination) {
+  flex: none;
+}
+
+.document-table-region :deep(.ant-table-body) {
+  flex: 1;
+  min-height: 0;
+}
+</style>

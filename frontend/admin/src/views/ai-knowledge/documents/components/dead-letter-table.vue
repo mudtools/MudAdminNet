@@ -8,6 +8,8 @@ import { Button, Empty, Table, Tooltip } from 'antdv-next';
 
 defineProps<{
   hasReprocessAccess: boolean;
+  /** 加载态交给 Table 内置遮罩，便于表体 flex 铺满、分页贴底。 */
+  loading: boolean;
   pager: { pageNum: number; pageSize: number; total: number };
   rows: AiKnowledgeVectorDelete[];
 }>();
@@ -74,64 +76,96 @@ function permissionTip(allowed: boolean): string {
 </script>
 
 <template>
-  <Table
-    :columns="columns"
-    :data-source="rows"
-    :pagination="{
-      current: pager.pageNum,
-      pageSize: pager.pageSize,
-      total: pager.total,
-      showSizeChanger: true,
-    }"
-    row-key="id"
-    size="small"
-    :scroll="{ x: 1100 }"
-    @change="emit('change', $event)"
-  >
-    <template #bodyCell="{ column, record }">
-      <template v-if="column.key === 'knowledgeName'">
-        <span class="block truncate">{{ record.knowledgeName }}</span>
-      </template>
-      <template v-else-if="column.key === 'fileName'">
-        <span class="block truncate">
-          {{ record.fileName || '—' }}
-        </span>
-      </template>
-      <template v-else-if="column.key === 'provider'">
-        <span class="block truncate">{{ record.provider }}</span>
-      </template>
-      <template v-else-if="column.key === 'failureCount'">
-        <span>{{ record.failureCount }}</span>
-      </template>
-      <template v-else-if="column.key === 'deadLetteredAt'">
-        <span>{{ record.deadLetteredAt ?? '—' }}</span>
-      </template>
-      <template v-else-if="column.key === 'lastError'">
-        <Tooltip v-if="record.lastError">
-          <template #title>{{ record.lastError }}</template>
-          <span class="block truncate text-xs">
-            {{ record.lastError }}
+  <div class="dead-letter-table-region flex min-h-0 flex-1 flex-col">
+    <Table
+      :columns="columns"
+      :data-source="rows"
+      :loading="loading"
+      :pagination="{
+        current: pager.pageNum,
+        pageSize: pager.pageSize,
+        total: pager.total,
+        showSizeChanger: true,
+      }"
+      row-key="id"
+      size="small"
+      :scroll="{ x: 1100, y: '100%' }"
+      @change="emit('change', $event)"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'knowledgeName'">
+          <span class="block truncate">{{ record.knowledgeName }}</span>
+        </template>
+        <template v-else-if="column.key === 'fileName'">
+          <span class="block truncate">
+            {{ record.fileName || '—' }}
           </span>
-        </Tooltip>
-        <span v-else class="text-muted-foreground">—</span>
+        </template>
+        <template v-else-if="column.key === 'provider'">
+          <span class="block truncate">{{ record.provider }}</span>
+        </template>
+        <template v-else-if="column.key === 'failureCount'">
+          <span>{{ record.failureCount }}</span>
+        </template>
+        <template v-else-if="column.key === 'deadLetteredAt'">
+          <span>{{ record.deadLetteredAt ?? '—' }}</span>
+        </template>
+        <template v-else-if="column.key === 'lastError'">
+          <Tooltip v-if="record.lastError">
+            <template #title>{{ record.lastError }}</template>
+            <span class="block truncate text-xs">
+              {{ record.lastError }}
+            </span>
+          </Tooltip>
+          <span v-else class="text-muted-foreground">—</span>
+        </template>
+        <template v-else-if="column.key === 'operations'">
+          <Tooltip :title="permissionTip(record.canReset)">
+            <span>
+              <Button
+                size="small"
+                type="link"
+                :disabled="!hasReprocessAccess || !record.canReset"
+                @click="emit('reset', record)"
+              >
+                {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
+              </Button>
+            </span>
+          </Tooltip>
+        </template>
       </template>
-      <template v-else-if="column.key === 'operations'">
-        <Tooltip :title="permissionTip(record.canReset)">
-          <span>
-            <Button
-              size="small"
-              type="link"
-              :disabled="!hasReprocessAccess || !record.canReset"
-              @click="emit('reset', record)"
-            >
-              {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
-            </Button>
-          </span>
-        </Tooltip>
+      <template #emptyText>
+        <Empty :description="$t('pages.ai.knowledge.opsNoDeadLetters')" />
       </template>
-    </template>
-    <template #emptyText>
-      <Empty :description="$t('pages.ai.knowledge.opsNoDeadLetters')" />
-    </template>
-  </Table>
+    </Table>
+  </div>
 </template>
+
+<style scoped>
+/* 同文档队列表：表头固定 + 表体滚动 + 分页贴底 */
+.dead-letter-table-region :deep(.ant-table-wrapper) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dead-letter-table-region :deep(.ant-spin),
+.dead-letter-table-region :deep(.ant-spin-container),
+.dead-letter-table-region :deep(.ant-table),
+.dead-letter-table-region :deep(.ant-table-container) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dead-letter-table-region :deep(.ant-table-header),
+.dead-letter-table-region :deep(.ant-table-pagination) {
+  flex: none;
+}
+
+.dead-letter-table-region :deep(.ant-table-body) {
+  flex: 1;
+  min-height: 0;
+}
+</style>
