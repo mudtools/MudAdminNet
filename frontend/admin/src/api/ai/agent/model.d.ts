@@ -61,6 +61,8 @@ export interface AiAgentSkillsConfig {
 export interface AiAgentOrchestrationConfig {
   maxContextChars: number;
   maxMessages: number;
+  /** 子智能体引用最大深度（1–8，缺省 8；仅 hierarchical 生效） */
+  maxReferenceDepth?: null | number;
   /** 已发布子智能体 ID；禁止自身与循环引用（发布体检校验） */
   subAgentIds?: ID[] | null;
 }

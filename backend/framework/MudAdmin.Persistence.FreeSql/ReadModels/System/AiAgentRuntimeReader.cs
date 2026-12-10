@@ -72,6 +72,27 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
             ? SysAiAgent.AdminDomain
             : domain.Trim().ToLowerInvariant();
 
+    public async Task<AiPublishedAgent?> GetDraftAsync(long agentVersionId, CancellationToken ct = default)
+    {
+        var version = await fsql.Select<SysAiAgentVersion>()
+            .Where(v => v.Id == agentVersionId && v.Status == SysAiAgentVersion.Draft)
+            .FirstAsync(ct);
+        if (version is null)
+        {
+            return null;
+        }
+
+        // 草稿预览不套用资产启停/适用端过滤：配置页调试的对象由调用方权限守护（ai:agent:edit）。
+        var agent = await fsql.Select<SysAiAgent>().Where(a => a.Id == version.AgentId).FirstAsync(ct);
+        if (agent is null)
+        {
+            return null;
+        }
+
+        var items = await MapAsync([(agent, version)], ct);
+        return items.Count == 0 ? null : items[0];
+    }
+
     private async Task<AiPublishedAgent?> GetCoreAsync(
         Expression<Func<SysAiAgent, bool>> agentPredicate, string? domain, CancellationToken ct)
     {

@@ -153,6 +153,11 @@ export interface AiChatRequest {
   knowledgeBaseId?: AiChatId | null;
   /** 本轮临时采样参数覆盖（仅当轮生效，不落库） */
   override?: AiSamplingOverride | null;
+  /**
+   * 草稿预览通道标识：非空即用该草稿版本配置试聊（不落会话/不记用量）。
+   * long 按契约字符串化；为空表示走已发布智能体正常对话。
+   */
+  previewAgentVersionId?: null | string;
 }
 
 /** 非流式回复 */
