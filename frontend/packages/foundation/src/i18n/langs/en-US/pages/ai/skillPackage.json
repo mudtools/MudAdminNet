@@ -21,5 +21,8 @@
   "batchDisable": "Batch Disable",
   "batchStatusTitle": "Batch {status}",
   "batchStatusConfirm": "Apply this operation to {count} skill packages?",
-  "deleteContent": "Deletion is permanent. Referenced packages cannot be deleted. Continue?"
+  "deleteContent": "Deletion is permanent. Referenced packages cannot be deleted. Continue?",
+  "listLoadFailed": "Failed to load skill packages",
+  "cardResourcesLabel": "Resources",
+  "cardUpdateLabel": "Updated At"
 }

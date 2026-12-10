@@ -18,11 +18,23 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
-import { dateCell } from '@mud/foundation';
+import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
+import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Modal, Popconfirm, Spin, Tag, Upload } from 'antdv-next';
+import {
+  Button,
+  Modal,
+  Popconfirm,
+  Space,
+  Spin,
+  Tag,
+  Upload,
+} from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import AiSkillPackageCard from './ai-skill-package-card.vue';
+import { columns } from './data';
 import SkillPackageSearch from './skill-package-search.vue';
 
 const { t } = useI18n() as unknown as {
@@ -40,61 +52,7 @@ const uploading = ref(false);
 
 const gridOptions = withDefaultVxeGridOptions<AiSkillPackage>({
   checkboxConfig: { highlight: true, reserve: true },
-  columns: [
-    { type: 'checkbox', width: 48 },
-    {
-      type: 'seq',
-      title: 'pages.ai.skillPackage.columnSeq',
-      width: 60,
-      align: 'center',
-    },
-    {
-      title: 'pages.ai.skillPackage.columnName',
-      field: 'name',
-      minWidth: 180,
-      showOverflow: 'tooltip',
-    },
-    {
-      title: 'pages.ai.skillPackage.columnVersion',
-      field: 'version',
-      width: 90,
-      align: 'center',
-    },
-    {
-      title: 'pages.ai.skillPackage.columnDescription',
-      field: 'description',
-      minWidth: 220,
-      showOverflow: 'tooltip',
-    },
-    {
-      title: 'pages.ai.skillPackage.columnResources',
-      field: 'resources',
-      width: 120,
-      align: 'center',
-      slots: { default: 'resources' },
-    },
-    {
-      title: 'pages.ai.skillPackage.columnStatus',
-      field: 'status',
-      width: 100,
-      align: 'center',
-      slots: { default: 'status' },
-    },
-    {
-      title: 'pages.ai.skillPackage.columnCreateTime',
-      field: 'createTime',
-      width: 170,
-      formatter: dateCell,
-    },
-    {
-      title: 'pages.ai.skillPackage.columnAction',
-      field: 'action',
-      fixed: 'right',
-      width: 200,
-      resizable: false,
-      slots: { default: 'action' },
-    },
-  ],
+  columns,
   height: 'auto',
   keepSource: true,
   pagerConfig: {},
@@ -103,12 +61,11 @@ const gridOptions = withDefaultVxeGridOptions<AiSkillPackage>({
     ajax: {
       query: async (_params, formValues) => {
         const values = await resolveQueryFormValues(searchFormRef, formValues);
-        const keyword = String(values.keyword ?? '').trim();
         tableLoading.value = true;
         try {
           const rows = await aiSkillPackageList({
-            name: keyword || undefined,
-            status: values.status || undefined,
+            name: String(values.keyword ?? '').trim() || undefined,
+            status: (values.status || undefined) as '0' | '1' | undefined,
           });
           return { result: rows, page: { total: rows.length } };
         } finally {
@@ -118,7 +75,7 @@ const gridOptions = withDefaultVxeGridOptions<AiSkillPackage>({
     },
   },
   rowConfig: { keyField: 'id' },
-  toolbarConfig: { slots: { buttons: 'toolbar-left', tools: 'toolbar-right' } },
+  toolbarConfig: { slots: { buttons: 'toolbar-left' } },
   id: 'ai-skill-package-index',
 });
 
@@ -133,6 +90,42 @@ const { query, reload } = useTableQuery(
   syncCheckedRows,
 );
 
+/**
+ * 卡片与表格共用同一份筛选条件；表格侧交给 vxe 代理查询。
+ * 技能包清单由后端一次下发全量，不做分页。
+ */
+const {
+  viewMode,
+  cardRows,
+  cardLoading,
+  cardPage,
+  refresh,
+  handleSearchSubmit,
+  handleSearchReset,
+  nextPage,
+  previousPage,
+  totalPages,
+} = useDualViewList<AiSkillPackage>({
+  buildQuery: (values) => ({
+    name: String(values.keyword ?? '').trim() || undefined,
+    status: (values.status || undefined) as '0' | '1' | undefined,
+  }),
+  fetch: async (params) => ({ rows: await aiSkillPackageList(params) }),
+  onError: () =>
+    window.message.error(t('pages.ai.skillPackage.listLoadFailed')),
+  paged: false,
+  // 表格被销毁后选中态失效，清空避免批量按钮持有过期行
+  onViewChange: (mode) => {
+    if (mode === 'card') {
+      checkedRows.value = [];
+    }
+  },
+  table: {
+    refresh: () => query(),
+    search: (values) => reload(values),
+  },
+});
+
 function getCheckedRows() {
   const table = tableRef.value;
   if (!table) {
@@ -146,10 +139,6 @@ function getCheckedRows() {
 
 function syncCheckedRows() {
   checkedRows.value = getCheckedRows();
-}
-
-function refreshAfterMutation() {
-  tableRef.value?.commitProxy('reload');
 }
 
 /** 前端只做体积预检；包结构、白名单、路径安全由后端校验并给出可翻译错误。 */
@@ -169,7 +158,7 @@ async function handleUploadFile(file: File) {
   uploading.value = true;
   try {
     await aiSkillPackageUpload(file);
-    refreshAfterMutation();
+    await refresh();
   } catch {
     // 运行时已统一弹出后端返回的可读错误
   } finally {
@@ -193,9 +182,13 @@ async function openDetail(row: AiSkillPackage) {
   }
 }
 
+async function handleToggleStatus(row: AiSkillPackage) {
+  await handleSetStatus(row, row.status === '0' ? '1' : '0');
+}
+
 async function handleSetStatus(row: AiSkillPackage, status: '0' | '1') {
   await aiSkillPackageSetStatus({ ids: [row.id], status });
-  refreshAfterMutation();
+  await refresh();
 }
 
 function handleBatchStatus(status: '0' | '1') {
@@ -221,9 +214,11 @@ function handleBatchStatus(status: '0' | '1') {
         ids: records.map((item) => item.id),
         status,
       });
+      // 清空表格选中态后同步本地引用，否则批量按钮仍持有已操作行
       tableRef.value?.clearCheckboxRow();
       tableRef.value?.clearCheckboxReserve();
-      refreshAfterMutation();
+      checkedRows.value = [];
+      await refresh();
     },
   });
 }
@@ -231,7 +226,8 @@ function handleBatchStatus(status: '0' | '1') {
 async function handleDelete(row: AiSkillPackage) {
   await aiSkillPackageRemove([row.id]);
   tableRef.value?.setCheckboxRow(row, false);
-  refreshAfterMutation();
+  checkedRows.value = checkedRows.value.filter((item) => item.id !== row.id);
+  await refresh();
 }
 </script>
 
@@ -246,11 +242,13 @@ async function handleDelete(row: AiSkillPackage) {
       <div class="flex h-full flex-col gap-3">
         <SkillPackageSearch
           ref="searchFormRef"
-          @reset="() => reload()"
-          @submit="() => query()"
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <ViewModeSwitch v-model="viewMode" />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Upload
                 v-access:code="['ai:skill:manage']"
                 accept=".zip"
@@ -270,22 +268,25 @@ async function handleDelete(row: AiSkillPackage) {
                   {{ $t('pages.ai.skillPackage.upload') }}
                 </Button>
               </Upload>
-              <Button
-                v-access:code="['ai:skill:manage']"
-                :disabled="checkedRows.length === 0"
-                @click="() => handleBatchStatus('0')"
-              >
-                {{ $t('pages.ai.skillPackage.batchEnable') }}
-              </Button>
-              <Button
-                v-access:code="['ai:skill:manage']"
-                danger
-                :disabled="checkedRows.length === 0"
-                @click="() => handleBatchStatus('1')"
-              >
-                {{ $t('pages.ai.skillPackage.batchDisable') }}
-              </Button>
-              <Button :icon="h(ReloadOutlined)" @click="() => reload()">
+              <!-- 批量启停依赖表格勾选，仅表格视图提供入口 -->
+              <template v-if="viewMode === 'table'">
+                <Button
+                  v-access:code="['ai:skill:manage']"
+                  :disabled="checkedRows.length === 0"
+                  @click="() => handleBatchStatus('0')"
+                >
+                  {{ $t('pages.ai.skillPackage.batchEnable') }}
+                </Button>
+                <Button
+                  v-access:code="['ai:skill:manage']"
+                  danger
+                  :disabled="checkedRows.length === 0"
+                  @click="() => handleBatchStatus('1')"
+                >
+                  {{ $t('pages.ai.skillPackage.batchDisable') }}
+                </Button>
+              </template>
+              <Button :icon="h(ReloadOutlined)" @click="() => refresh()">
                 {{ $t('pages.common.refresh') }}
               </Button>
             </div>
@@ -294,16 +295,15 @@ async function handleDelete(row: AiSkillPackage) {
 
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
+            v-if="viewMode === 'table'"
             ref="tableRef"
             v-bind="gridOptions"
             v-on="gridEvents"
             class="pt-0 pb-2"
           >
             <template #toolbar-left>
-              <div class="flex items-baseline gap-2">
-                <span class="text-[16px] font-medium">
-                  {{ $t('pages.ai.skillPackage.listTitle') }}
-                </span>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.skillPackage.listTitle') }}
               </div>
             </template>
             <template #resources="{ row }">
@@ -321,45 +321,64 @@ async function handleDelete(row: AiSkillPackage) {
               </Tag>
             </template>
             <template #action="{ row }">
-              <div class="flex gap-1">
-                <Button size="small" type="link" @click="openDetail(row)">
-                  {{ $t('pages.common.view') }}
-                </Button>
-                <Button
+              <Space>
+                <action-button @click="openDetail(row)">
+                  {{ $t('pages.common.info') }}
+                </action-button>
+                <action-button
                   v-access:code="['ai:skill:manage']"
-                  size="small"
-                  type="link"
-                  @click="handleSetStatus(row, row.status === '0' ? '1' : '0')"
+                  @click="handleToggleStatus(row)"
                 >
                   {{
                     row.status === '0'
                       ? $t('pages.common.disable')
                       : $t('pages.common.enable')
                   }}
-                </Button>
+                </action-button>
                 <Popconfirm
                   placement="left"
                   :title="$t('pages.ai.skillPackage.deleteContent')"
                   @confirm="handleDelete(row)"
                 >
-                  <Button
+                  <action-button
                     v-access:code="['ai:skill:manage']"
                     danger
-                    size="small"
-                    type="link"
                     @click.stop=""
                   >
                     {{ $t('pages.common.delete') }}
-                  </Button>
+                  </action-button>
                 </Popconfirm>
-              </div>
+              </Space>
             </template>
             <template #empty>
               <div class="text-muted-foreground py-10 text-sm">
                 {{ $t('pages.ai.skillPackage.emptyHint') }}
               </div>
             </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
           </VxeGrid>
+
+          <CardViewPanel
+            v-else
+            :empty-text="$t('pages.ai.skillPackage.emptyHint')"
+            :loading="cardLoading"
+            :page-num="cardPage.pageNum"
+            :rows="cardRows"
+            :total-pages="totalPages"
+            @next="nextPage"
+            @prev="previousPage"
+          >
+            <template #default="{ record }">
+              <AiSkillPackageCard
+                :record="record"
+                @detail="openDetail"
+                @remove="handleDelete"
+                @toggle-status="handleToggleStatus"
+              />
+            </template>
+          </CardViewPanel>
         </div>
       </div>
     </Spin>

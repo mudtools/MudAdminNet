@@ -21,5 +21,8 @@
   "batchDisable": "批量停用",
   "batchStatusTitle": "批量{status}",
   "batchStatusConfirm": "确认对 {count} 个技能包执行该操作？",
-  "deleteContent": "删除后不可恢复；被智能体引用的技能包无法删除。确认删除？"
+  "deleteContent": "删除后不可恢复；被智能体引用的技能包无法删除。确认删除？",
+  "listLoadFailed": "技能包列表加载失败",
+  "cardResourcesLabel": "资源条目",
+  "cardUpdateLabel": "更新时间"
 }
