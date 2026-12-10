@@ -9,6 +9,7 @@ import type {
   AiKnowledgeVectorDelete,
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
+import type { SearchField } from '@/components/table';
 
 import { computed, h, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -28,14 +29,15 @@ import {
 } from '@/api/ai/knowledge';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
+import { SearchForm } from '@/components/table';
 import { ReloadOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
+  Checkbox,
   Dropdown,
   Empty,
-  Input,
   message,
   Modal,
   Select,
@@ -90,7 +92,8 @@ const pager = reactive({
   pageSize: DefaultPageSize,
   total: 0,
 });
-const filters = reactive({
+/** 文档队列查询条件：由标准搜索表单收集并提交，提交后写回该对象再拉取列表。 */
+const docQuery = reactive({
   keyword: '',
   knowledgeId: undefined as number | undefined,
   status: undefined as AiKnowledgeDocumentStatus | undefined,
@@ -273,7 +276,8 @@ async function loadStatus() {
 // —— 死信 Tab ——
 const deadLoading = ref(false);
 const deadRows = ref<AiKnowledgeVectorDelete[]>([]);
-const deadFilters = reactive({
+/** 死信查询条件：同样由标准搜索表单提交驱动。 */
+const deadQuery = reactive({
   keyword: '',
   knowledgeId: undefined as number | undefined,
 });
@@ -324,6 +328,69 @@ const ocrFailureKindOptions = [
     value: 'Corrupted',
   },
 ];
+
+/**
+ * 文档队列高级筛选字段：选项文案写 i18n 键，由 SearchForm 统一翻译。
+ * 「仅看失败 / 仅看有不可读页」作为常用开关放在表单工具栏（首行）。
+ */
+const documentFields = computed<SearchField[]>(() => [
+  {
+    allowClear: true,
+    label: 'pages.ai.knowledge.filterKnowledge',
+    name: 'knowledgeId',
+    options: knowledgeOptions.value.map((item) => ({
+      label: item.name,
+      value: Number(item.id),
+    })),
+    placeholder: 'pages.ai.knowledge.filterKnowledgeAll',
+    type: 'select',
+  },
+  {
+    allowClear: true,
+    label: 'pages.ai.knowledge.columnStage',
+    name: 'status',
+    options: statusOptions,
+    placeholder: 'pages.ai.knowledge.filterStageAll',
+    type: 'select',
+  },
+  {
+    allowClear: true,
+    label: 'pages.ai.knowledge.filterVectorStatus',
+    name: 'vectorSyncStatus',
+    options: vectorSyncOptions,
+    placeholder: 'pages.ai.knowledge.filterVectorAll',
+    type: 'select',
+  },
+  {
+    allowClear: true,
+    label: 'pages.ai.knowledge.filterOcrMode',
+    name: 'ocrMode',
+    options: ocrModeOptions,
+    type: 'select',
+  },
+  {
+    allowClear: true,
+    label: 'pages.ai.knowledge.filterOcrFailureKind',
+    name: 'ocrFailureKind',
+    options: ocrFailureKindOptions,
+    type: 'select',
+  },
+]);
+
+/** 死信仅有知识库一个结构化筛选。 */
+const deadLetterFields = computed<SearchField[]>(() => [
+  {
+    allowClear: true,
+    label: 'pages.ai.knowledge.filterKnowledge',
+    name: 'knowledgeId',
+    options: knowledgeOptions.value.map((item) => ({
+      label: item.name,
+      value: Number(item.id),
+    })),
+    placeholder: 'pages.ai.knowledge.filterKnowledgeAll',
+    type: 'select',
+  },
+]);
 
 /** 批量重跑档位：显式列出「库默认」，哨兵值让用户能区分「未选」与「选了库默认」。 */
 const batchOcrModeOptions = computed(() => [
@@ -498,16 +565,16 @@ async function loadDocuments() {
   loading.value = true;
   try {
     const result = await aiKnowledgeOpsDocuments({
-      keyword: filters.keyword.trim() || undefined,
-      knowledgeId: filters.knowledgeId,
-      ocrMode: filters.ocrMode,
-      ocrFailureKind: filters.ocrFailureKind,
-      onlyFailed: filters.onlyFailed,
-      onlyUnreadable: filters.onlyUnreadable,
+      keyword: docQuery.keyword.trim() || undefined,
+      knowledgeId: docQuery.knowledgeId,
+      ocrMode: docQuery.ocrMode,
+      ocrFailureKind: docQuery.ocrFailureKind,
+      onlyFailed: docQuery.onlyFailed,
+      onlyUnreadable: docQuery.onlyUnreadable,
       pageNum: pager.pageNum,
       pageSize: pager.pageSize,
-      status: filters.status,
-      vectorSyncStatus: filters.vectorSyncStatus,
+      status: docQuery.status,
+      vectorSyncStatus: docQuery.vectorSyncStatus,
     });
     rows.value = result.rows ?? [];
     pager.total = Number(result.total ?? 0);
@@ -531,20 +598,31 @@ async function loadKnowledgeOptions() {
   }
 }
 
-function resetFilters() {
-  filters.keyword = '';
-  filters.knowledgeId = undefined;
-  filters.status = undefined;
-  filters.vectorSyncStatus = undefined;
-  filters.ocrMode = undefined;
-  filters.ocrFailureKind = undefined;
-  filters.onlyFailed = false;
-  filters.onlyUnreadable = false;
+/** 提交标准搜索表单：写回查询条件并回到第一页重新拉取。 */
+function handleDocumentSearch(values: Record<string, unknown>) {
+  Object.assign(docQuery, values);
   pager.pageNum = 1;
   void loadDocuments();
 }
 
-function handleFilterChange() {
+/** 清空标准搜索表单：查询条件复位后重新拉取。 */
+function handleDocumentReset() {
+  Object.assign(docQuery, {
+    keyword: '',
+    knowledgeId: undefined,
+    status: undefined,
+    vectorSyncStatus: undefined,
+    ocrMode: undefined,
+    ocrFailureKind: undefined,
+    onlyFailed: false,
+    onlyUnreadable: false,
+  });
+  pager.pageNum = 1;
+  void loadDocuments();
+}
+
+/** 工具栏开关（仅看失败 / 仅看有不可读页）勾选后即时生效。 */
+function submitDocumentQuery() {
   pager.pageNum = 1;
   void loadDocuments();
 }
@@ -779,8 +857,8 @@ async function loadDeadLetters() {
   deadLoading.value = true;
   try {
     const result = await aiKnowledgeOpsVectorDeletes({
-      keyword: deadFilters.keyword.trim() || undefined,
-      knowledgeId: deadFilters.knowledgeId,
+      keyword: deadQuery.keyword.trim() || undefined,
+      knowledgeId: deadQuery.knowledgeId,
       pageNum: deadPager.pageNum,
       pageSize: deadPager.pageSize,
     });
@@ -797,9 +875,18 @@ async function loadDeadLetters() {
   }
 }
 
-function resetDeadFilters() {
-  deadFilters.keyword = '';
-  deadFilters.knowledgeId = undefined;
+/** 死信搜索提交与清空，语义同文档队列。 */
+function handleDeadLetterSearch(values: Record<string, unknown>) {
+  Object.assign(deadQuery, values);
+  deadPager.pageNum = 1;
+  void loadDeadLetters();
+}
+
+function handleDeadLetterReset() {
+  Object.assign(deadQuery, {
+    keyword: '',
+    knowledgeId: undefined,
+  });
   deadPager.pageNum = 1;
   void loadDeadLetters();
 }
@@ -1120,95 +1207,31 @@ const deadColumns = [
             :tab="$t('pages.ai.knowledge.opsTabDocuments')"
           >
             <div class="flex h-full min-h-0 flex-col gap-3">
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <Input
-                  v-model:value="filters.keyword"
-                  allow-clear
-                  class="w-56"
-                  :placeholder="$t('pages.ai.knowledge.opsFilterKeyword')"
-                  @press-enter="handleFilterChange"
-                />
-                <Select
-                  v-model:value="filters.knowledgeId"
-                  allow-clear
-                  class="w-48"
-                  :placeholder="$t('pages.ai.knowledge.filterKnowledgeAll')"
-                  :options="
-                    knowledgeOptions.map((item) => ({
-                      label: item.name,
-                      value: Number(item.id),
-                    }))
-                  "
-                  show-search
-                  option-filter-prop="label"
-                  @change="handleFilterChange"
-                />
-                <Select
-                  v-model:value="filters.status"
-                  allow-clear
-                  class="w-36"
-                  :placeholder="$t('pages.ai.knowledge.filterStageAll')"
-                  :options="
-                    statusOptions.map((option) => ({
-                      label: $t(option.label),
-                      value: option.value,
-                    }))
-                  "
-                  @change="handleFilterChange"
-                />
-                <Select
-                  v-model:value="filters.vectorSyncStatus"
-                  allow-clear
-                  class="w-36"
-                  :placeholder="$t('pages.ai.knowledge.filterVectorAll')"
-                  :options="
-                    vectorSyncOptions.map((option) => ({
-                      label: $t(option.label),
-                      value: option.value,
-                    }))
-                  "
-                  @change="handleFilterChange"
-                />
-                <Select
-                  v-model:value="filters.ocrMode"
-                  allow-clear
-                  class="w-32"
-                  :placeholder="$t('pages.ai.knowledge.defaultOcrModeLabel')"
-                  :options="
-                    ocrModeOptions.map((option) => ({
-                      label: $t(option.label),
-                      value: option.value,
-                    }))
-                  "
-                  @change="handleFilterChange"
-                />
-                <Select
-                  v-model:value="filters.ocrFailureKind"
-                  allow-clear
-                  class="w-44"
-                  :placeholder="
-                    $t('pages.ai.knowledge.opsFilterOcrFailureKind')
-                  "
-                  :options="
-                    ocrFailureKindOptions.map((option) => ({
-                      label: $t(option.label),
-                      value: option.value,
-                    }))
-                  "
-                  @change="handleFilterChange"
-                />
-                <label class="flex items-center gap-2 text-sm">
-                  <input v-model="filters.onlyFailed" type="checkbox" />
-                  {{ $t('pages.ai.knowledge.filterOnlyFailed') }}
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                  <input v-model="filters.onlyUnreadable" type="checkbox" />
-                  {{ $t('pages.ai.knowledge.opsOnlyUnreadable') }}
-                </label>
-                <Button size="small" @click="resetFilters">
-                  {{ $t('pages.ai.knowledge.clearFilter') }}
-                </Button>
-              </div>
+              <SearchForm
+                :fields="documentFields"
+                :keyword="{
+                  placeholder: 'pages.ai.knowledge.opsFilterKeyword',
+                }"
+                class="shrink-0"
+                variant="plain"
+                @reset="handleDocumentReset"
+                @submit="handleDocumentSearch"
+              >
+                <template #toolbar>
+                  <Checkbox
+                    v-model:checked="docQuery.onlyFailed"
+                    @change="submitDocumentQuery"
+                  >
+                    {{ $t('pages.ai.knowledge.filterOnlyFailed') }}
+                  </Checkbox>
+                  <Checkbox
+                    v-model:checked="docQuery.onlyUnreadable"
+                    @change="submitDocumentQuery"
+                  >
+                    {{ $t('pages.ai.knowledge.opsOnlyUnreadable') }}
+                  </Checkbox>
+                </template>
+              </SearchForm>
 
               <div class="flex shrink-0 flex-wrap items-center gap-2">
                 <span class="text-muted-foreground text-sm">
@@ -1434,43 +1457,16 @@ const deadColumns = [
                 show-icon
                 :message="$t('pages.ai.knowledge.deadLetterHint')"
               />
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <Input
-                  v-model:value="deadFilters.keyword"
-                  allow-clear
-                  class="w-56"
-                  :placeholder="$t('pages.ai.knowledge.opsFilterKeyword')"
-                  @press-enter="
-                    () => {
-                      deadPager.pageNum = 1;
-                      loadDeadLetters();
-                    }
-                  "
-                />
-                <Select
-                  v-model:value="deadFilters.knowledgeId"
-                  allow-clear
-                  class="w-48"
-                  :placeholder="$t('pages.ai.knowledge.filterKnowledgeAll')"
-                  :options="
-                    knowledgeOptions.map((item) => ({
-                      label: item.name,
-                      value: Number(item.id),
-                    }))
-                  "
-                  show-search
-                  option-filter-prop="label"
-                  @change="
-                    () => {
-                      deadPager.pageNum = 1;
-                      loadDeadLetters();
-                    }
-                  "
-                />
-                <Button size="small" @click="resetDeadFilters">
-                  {{ $t('pages.ai.knowledge.clearFilter') }}
-                </Button>
-              </div>
+              <SearchForm
+                :fields="deadLetterFields"
+                :keyword="{
+                  placeholder: 'pages.ai.knowledge.opsFilterKeyword',
+                }"
+                class="shrink-0"
+                variant="plain"
+                @reset="handleDeadLetterReset"
+                @submit="handleDeadLetterSearch"
+              />
 
               <Spin
                 :spinning="deadLoading"

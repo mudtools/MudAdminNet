@@ -37,6 +37,19 @@ vi.mock('@/components', () => ({
   },
 }));
 
+// 标准搜索组件来自 @/components/table barrel（会带入完整表单控件依赖），
+// 这里只渲染工具栏并保留 submit / reset 事件，由用例直接驱动提交
+vi.mock('@/components/table', () => ({
+  SearchForm: {
+    name: 'SearchForm',
+    props: ['fields', 'keyword'],
+    setup:
+      (_: unknown, { slots }: { slots: Record<string, () => unknown> }) =>
+      () =>
+        h('div', { class: 'search-form' }, slots.toolbar?.() as never),
+  },
+}));
+
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: state.push }),
 }));
@@ -240,6 +253,7 @@ vi.mock('antdv-next', async () => {
     },
     Tag: passthrough('Tag', ['color']),
     Tooltip: passthrough('Tooltip', ['title']),
+    Checkbox: passthrough('Checkbox', ['checked']),
     message: state.message,
   };
 });
@@ -598,18 +612,8 @@ describe('跨库文档与索引页', () => {
 
     expect(wrapper.text()).toContain('未识别到文本');
 
-    const select = wrapper
-      .findAll('select')
-      .find((node) =>
-        node
-          .findAll('option')
-          .some((option) => option.attributes('value') === 'NoTextFound'),
-      );
-    if (!select) {
-      throw new Error('未找到 OCR 失败类型筛选');
-    }
-    select.element.value = 'NoTextFound';
-    await select.trigger('change');
+    const searchForm = wrapper.findComponent({ name: 'SearchForm' });
+    searchForm.vm.$emit('submit', { ocrFailureKind: 'NoTextFound' });
     await flushPromises();
 
     expect(api.aiKnowledgeOpsDocuments).toHaveBeenLastCalledWith(
