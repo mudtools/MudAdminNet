@@ -117,6 +117,15 @@
         "200"
       ]
     },
+    "DELETE /ai/skill-package/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /auth/unlock/{socialId}": {
       "parameters": [
         "path:socialId"
@@ -901,6 +910,15 @@
         "200"
       ]
     },
+    "GET /ai/model/presets": {
+      "parameters": [
+        "query:modelType"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/model/{id}": {
       "parameters": [
         "path:id"
@@ -962,6 +980,16 @@
         "200"
       ]
     },
+    "GET /ai/session/{sessionId}/compactions": {
+      "parameters": [
+        "path:sessionId",
+        "query:limit"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/session/{sessionId}/context-usage": {
       "parameters": [
         "path:sessionId"
@@ -976,6 +1004,27 @@
         "path:sessionId",
         "query:beforeSeq",
         "query:limit"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill-package/list": {
+      "parameters": [
+        "query:name",
+        "query:params[beginTime]",
+        "query:params[endTime]",
+        "query:status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill-package/{id}": {
+      "parameters": [
+        "path:id"
       ],
       "requestBodies": [],
       "responses": [
@@ -3818,6 +3867,15 @@
         "200"
       ]
     },
+    "POST /ai/skill-package/upload": {
+      "parameters": [],
+      "requestBodies": [
+        "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/tool/action/{id}/cancel": {
       "parameters": [
         "path:id"
@@ -5566,6 +5624,17 @@
         "200"
       ]
     },
+    "PUT /ai/skill-package/status": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/tool/grant": {
       "parameters": [],
       "requestBodies": [
@@ -6302,7 +6371,8 @@
       "commands": "array<string>?",
       "questionRecommend": "oneOf($ref:AiAgentQuestionRecommend|null)",
       "backgroundImg": "string?",
-      "memory": "oneOf($ref:AiAgentMemoryConfig|null)"
+      "memory": "oneOf($ref:AiAgentMemoryConfig|null)",
+      "chatMode": "string?"
     },
     "AiAgentDraftConfig": {
       "mode": "string",
@@ -6355,7 +6425,9 @@
     },
     "AiAgentOrchestrationConfig": {
       "maxMessages": "union(integer|string)",
-      "maxContextChars": "union(integer|string)"
+      "maxContextChars": "union(integer|string)",
+      "subAgentIds": "array<any>?",
+      "maxReferenceDepth": "union(integer|string)?"
     },
     "AiAgentPromptReference": {
       "promptKey": "string",
@@ -6375,7 +6447,8 @@
     },
     "AiAgentSkillsConfig": {
       "toolNames": "array<string>?",
-      "mcpServerIds": "array<string>?"
+      "mcpServerIds": "array<string>?",
+      "skillPackageIds": "array<any>?"
     },
     "AiAgentVersionReference": {
       "agentId": "any",
@@ -6406,6 +6479,18 @@
       "heading": "string?",
       "page": "union(integer|string)?"
     },
+    "AiChatCompactionItem": {
+      "id": "any",
+      "sessionId": "string",
+      "modelKey": "string?",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "throughSeq": "any",
+      "summary": "string",
+      "droppedTurns": "union(integer|string)",
+      "source": "string",
+      "createdTime": "any"
+    },
     "AiChatMessage": {
       "role": "string",
       "content": "string",
@@ -6419,14 +6504,16 @@
       "degradedFrom": "string?",
       "citations": "array<$ref:AiChatCitation>?",
       "reasoningContent": "string?",
-      "recommendedQuestions": "array<string>?"
+      "recommendedQuestions": "array<string>?",
+      "effectiveParameters": "oneOf($ref:AiAgentModelParameters|null)"
     },
     "AiChatRequest": {
       "sessionId": "string?",
       "messages": "array<$ref:AiChatMessage>",
       "modelKey": "string?",
       "agentId": "any",
-      "knowledgeBaseId": "any"
+      "knowledgeBaseId": "any",
+      "override": "oneOf($ref:AiSamplingOverride|null)"
     },
     "AiContextUsage": {
       "usedTokens": "union(integer|string)",
@@ -6808,6 +6895,16 @@
       "variables": "array<string>",
       "builtInContent": "string"
     },
+    "AiProviderModelPresetVo": {
+      "provider": "string",
+      "modelType": "string",
+      "modelName": "string",
+      "dimension": "union(integer|string)?",
+      "supportsTools": "boolean",
+      "baseUrl": "string?",
+      "docsUrl": "string?",
+      "sort": "union(integer|string)"
+    },
     "AiRuntimeInfo": {
       "enabled": "boolean",
       "defaultModelKey": "string?",
@@ -6826,6 +6923,12 @@
       "reasoningEnabled": "boolean",
       "recommendationEnabled": "boolean",
       "remoteFileEnabled": "boolean"
+    },
+    "AiSamplingOverride": {
+      "temperature": "union(number|string)?",
+      "topP": "union(number|string)?",
+      "maxOutputTokens": "union(integer|string)?",
+      "reasoningEffort": "string?"
     },
     "AiSessionSummaryItem": {
       "sessionId": "string",
@@ -6852,6 +6955,25 @@
       "sessionId": "string",
       "turns": "array<$ref:AiSessionTurnItem>",
       "hasMore": "boolean"
+    },
+    "AiSkillPackageStatusBo": {
+      "ids": "array<any>",
+      "status": "string"
+    },
+    "AiSkillPackageVo": {
+      "id": "any",
+      "name": "string",
+      "version": "union(integer|string)",
+      "description": "string",
+      "status": "string",
+      "resources": "array<string>",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "AiSkillUploadResult": {
+      "id": "any",
+      "name": "string",
+      "message": "string"
     },
     "AiToolGrantRequest": {
       "toolKey": "string",
@@ -8674,6 +8796,18 @@
       "data": "oneOf($ref:AiSessionTurnsResult|null)",
       "errorCode": "string?"
     },
+    "ROfAiSkillPackageVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillPackageVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiSkillUploadResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillUploadResult|null)",
+      "errorCode": "string?"
+    },
     "ROfAiToolListResult": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8956,6 +9090,12 @@
       "data": "array<$ref:AiAgentVersionReference>?",
       "errorCode": "string?"
     },
+    "ROfIReadOnlyListOfAiChatCompactionItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiChatCompactionItem>?",
+      "errorCode": "string?"
+    },
     "ROfIReadOnlyListOfAiKnowledgeEmbeddingModelOption": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -8978,6 +9118,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiPromptSlotDefinition>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiProviderModelPresetVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiProviderModelPresetVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiSkillPackageVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiSkillPackageVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {
@@ -10101,6 +10253,8 @@
       "publishedAt": "any",
       "knowledgeIds": "array<any>",
       "mcpServerIds": "array<string>",
+      "subAgentIds": "array<any>",
+      "skillPackageIds": "array<any>",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -10134,6 +10288,7 @@
       "environment": "object?",
       "headers": "object?",
       "clearHeaders": "boolean",
+      "enabledTools": "array<string>?",
       "description": "string?",
       "status": "string?",
       "version": "union(integer|string)?"
@@ -10154,6 +10309,7 @@
       "serverName": "string?",
       "serverVersion": "string?",
       "toolCount": "union(integer|string)",
+      "tools": "array<string>",
       "errorMessage": "string?"
     },
     "SysAiMcpServerVo": {
@@ -10167,6 +10323,7 @@
       "description": "string?",
       "status": "string",
       "headerNames": "array<string>",
+      "enabledTools": "array<string>",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -10193,7 +10350,7 @@
       "reasoningOutput": "string?",
       "status": "string?",
       "isDefault": "string?",
-      "fallbackModelKey": "string?",
+      "fallbackChain": "array<string>?",
       "dailyQuota": "union(integer|string)?",
       "remark": "string?"
     },
@@ -10220,7 +10377,7 @@
       "reasoningOutput": "string?",
       "status": "string?",
       "isDefault": "string?",
-      "fallbackModelKey": "string?",
+      "fallbackChain": "array<string>?",
       "dailyQuota": "union(integer|string)",
       "remark": "string?",
       "createTime": "any",

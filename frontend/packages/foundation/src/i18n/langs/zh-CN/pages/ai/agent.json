@@ -190,5 +190,20 @@
   "publishAfterSaveTitle": "草稿已保存",
   "publishAfterSaveContent": "该智能体尚未发布，助手端暂时看不到。现在发布吗？",
   "publishNow": "立即发布",
-  "publishLater": "稍后处理"
+  "publishLater": "稍后处理",
+  "mode": "会话模式",
+  "modeExtra": "single=单智能体；hierarchical=分层编排（可在下层挂载已发布子智能体）",
+  "modeSingle": "基础单智能体",
+  "modeHierarchical": "分层编排",
+  "subAgents": "子智能体",
+  "subAgentsExtra": "仅可选择已发布的子智能体；禁止绑定自身，循环引用会在保存时被发布体检拦截",
+  "subAgentsPlaceholder": "选择可编排的子智能体",
+  "subAgentMaxItems": "最多选择 {count} 个子智能体",
+  "subAgentSelfForbidden": "不能绑定当前智能体自身",
+  "subAgentUnavailable": "已失效的子智能体 #{id}（请移除或重新发布）",
+  "skillPackages": "技能包",
+  "skillPackagesExtra": "选中的技能包会按引用版本注入 skill_{name} 工具；停用或删除后运行期立即不可见",
+  "skillPackagesPlaceholder": "选择技能包（ZIP 导入，见「AI 技能」页）",
+  "skillPackageMaxItems": "最多选择 {count} 个技能包",
+  "skillUnavailable": "已失效的技能包 #{id}（请移除或重新启用）"
 }

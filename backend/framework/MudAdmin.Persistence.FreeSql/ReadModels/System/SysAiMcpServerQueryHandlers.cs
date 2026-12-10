@@ -62,7 +62,8 @@ public sealed class AiMcpServerDirectory(ISysAiMcpServerRepository repository) :
             row.TransportType,
             row.Command,
             SysAiMcpServer.ParseArguments(row.ArgumentsJson),
-            SysAiMcpServer.ParseEnvironment(row.EnvironmentJson))).ToArray();
+            SysAiMcpServer.ParseEnvironment(row.EnvironmentJson),
+            SysAiMcpServer.ParseEnabledTools(row.EnabledToolsJson))).ToArray();
     }
 }
 
@@ -80,6 +81,7 @@ internal static class SysAiMcpServerMapper
         Description = entity.Description,
         Status = entity.Status,
         HeaderNames = SysAiMcpServer.ParseHeaderNames(entity.HeadersJson),
+        EnabledTools = SysAiMcpServer.ParseEnabledTools(entity.EnabledToolsJson),
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

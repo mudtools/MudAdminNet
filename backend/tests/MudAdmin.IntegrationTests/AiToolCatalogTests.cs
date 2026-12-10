@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
@@ -9,6 +10,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Ai;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -243,6 +245,66 @@ public class AiToolCatalogTests
         Assert.Equal(new long[] { OtherRoleId }, saved.RoleIds);
     }
 
+    [Fact]
+    public async Task E3_子智能体按agent_id挂载且需授权并不进MCP目录()
+    {
+        const long subAgentId = 77;
+        var subAgent = BuildSubAgent(subAgentId);
+        var invoker = Substitute.For<IAiSubAgentInvoker>();
+        invoker.InvokeAsync(Arg.Any<AiPublishedAgent>(), "输入", $"session-1_agent_{subAgentId}",
+                Arg.Any<AiSubAgentCallContext>(), Arg.Any<CancellationToken>())
+            .Returns(new AiSubAgentResult("子智能体回复", 12, 3));
+        var context = new AiSubAgentCallContext(9, 1, "session-1", 8);
+
+        // 非超管未授权：与业务/MCP 同口径默认拒绝
+        var denied = await BuildCatalog(granted: []).GetVisibleFunctionsAsync(false, [RoleId], null,
+            CancellationToken.None, subAgents: [subAgent], subContext: context, subAgentInvoker: invoker);
+        Assert.DoesNotContain(denied, function => function.Name == AiToolCatalog.AgentToolName(subAgentId));
+
+        var catalog = BuildCatalog(granted: [AiToolKeys.Agent(subAgentId)]);
+        var functions = await catalog.GetVisibleFunctionsAsync(false, [RoleId], null,
+            CancellationToken.None, subAgents: [subAgent], subContext: context, subAgentInvoker: invoker);
+        var agentFunction = Assert.Single(functions, function => function.Name == AiToolCatalog.AgentToolName(subAgentId));
+        Assert.Contains(subAgent.Name, agentFunction.Description, StringComparison.Ordinal);
+
+        var invoked = await agentFunction.InvokeAsync(
+            new AIFunctionArguments(new Dictionary<string, object?> { ["input"] = "输入" }),
+            CancellationToken.None);
+        var text = invoked switch
+        {
+            string value => value,
+            JsonElement element => element.GetString(),
+            _ => invoked?.ToString()
+        };
+        Assert.Equal("子智能体回复", text);
+
+        // /mcp 暴露面只含 IEnumerable<AIFunction> 与目录列表：子智能体工具不得出现
+        Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.Source == "子智能体");
+        Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.ToolKey == AiToolKeys.Agent(subAgentId));
+    }
+
+    [Fact]
+    public async Task E3_子智能体工具键稳定且描述包含名称与摘要()
+    {
+        var catalog = BuildCatalog(granted: [AiToolKeys.Agent(77)]);
+
+        var tools = await catalog.GetVisibleFunctionsAsync(true, [], null, CancellationToken.None,
+            subAgents: [BuildSubAgent(77)], subContext: new AiSubAgentCallContext(9, 1, "s", 8),
+            subAgentInvoker: Substitute.For<IAiSubAgentInvoker>());
+
+        var function = Assert.Single(tools, tool => tool.Name == AiToolCatalog.AgentToolName(77));
+        Assert.StartsWith("调用子智能体「数据分析师」", function.Description, StringComparison.Ordinal);
+        Assert.Contains("负责取数与报表", function.Description, StringComparison.Ordinal);
+    }
+
+    private static AiPublishedAgent BuildSubAgent(long agentId) => new(
+        agentId, agentId * 10, $"sub-{agentId}", "数据分析师", "负责取数与报表",
+        1, "hash", new AiAgentSnapshot("single", "chat-main",
+            new AiAgentPromptSnapshot("system.assistant", 1, "正文"),
+            new AiAgentModelParameters(), new AiAgentKnowledgeConfig(),
+            new AiAgentSkillsConfig(), new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()),
+        []);
+
     private static AiToolCatalog BuildCatalog(IReadOnlyList<string> granted,
         IReadOnlyList<AiMcpServerTools>? mcpTools = null)
         => new([BuiltinCurrentUser(), BuiltinServerTime()], new StubMcpToolSource(mcpTools), new StubBusinessTools(),
@@ -286,6 +348,131 @@ public class AiToolCatalogTests
 
         public Task<string> GetDictItemsJsonAsync(string dictType, CancellationToken ct = default)
             => Task.FromResult("{}");
+    }
+
+    /// <summary>PRD-23 §3.5：技能包注册为 skill_{name} 工具，需授权且不进 MCP 暴露面。</summary>
+    [Fact]
+    public async Task E5_声明的技能包按当前启用版本挂载且调用返回防注入边界内容()
+    {
+        var package = BuildSkillPackage(501, "data-report", "数据报表技能", "第一行摘要\n第二行", "正文内容");
+        var catalog = BuildSkillCatalog(granted: [AiToolKeys.Skill("data-report")],
+            packages: [new SkillRow(package, true)]);
+
+        var tools = await catalog.GetVisibleFunctionsAsync(false, [RoleId], new AiAgentSkillsConfig(
+            ToolNames: ["get_current_user", "get_server_time"],
+            SkillPackageIds: [501]));
+        var function = Assert.Single(tools, tool => tool.Name == "skill_data-report");
+        Assert.Contains("数据报表技能", function.Description, StringComparison.Ordinal);
+
+        var result = await function.InvokeAsync(
+            new AIFunctionArguments(new Dictionary<string, object?>()), CancellationToken.None);
+        var text = result switch
+        {
+            string value => value,
+            JsonElement element => element.GetString(),
+            _ => result?.ToString()
+        };
+        Assert.StartsWith(AiSkillToolBuilder.StartMarker, text, StringComparison.Ordinal);
+        Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("附带资源（只读引用，需要时请按路径说明去读取，不要臆造内容）", text, StringComparison.Ordinal);
+        Assert.Contains("第一行摘要", text, StringComparison.Ordinal);
+        // 资源只注入路径与摘要，不注入全文
+        Assert.DoesNotContain("RESOURCE_SECRET_BODY", text, StringComparison.Ordinal);
+
+        // 未声明 / 未授权 / 非超管：均不可见
+        var other = await BuildSkillCatalog(granted: [], packages: [new SkillRow(package, true)])
+            .GetVisibleFunctionsAsync(false, [RoleId], new AiAgentSkillsConfig(
+                ToolNames: ["get_current_user", "get_server_time"], SkillPackageIds: [501]));
+        Assert.DoesNotContain(other, tool => tool.Name == "skill_data-report");
+        var notDeclared = await BuildSkillCatalog(granted: [AiToolKeys.Skill("data-report")],
+                packages: [new SkillRow(package, true)])
+            .GetVisibleFunctionsAsync(false, [RoleId], new AiAgentSkillsConfig());
+        Assert.DoesNotContain(notDeclared, tool => tool.Name == "skill_data-report");
+
+        // 目录（管理端清单）不含技能工具；/mcp 暴露面也不含
+        Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.Source == "技能");
+    }
+
+    /// <summary>热插拔：停用的技能包在运行期立即消失。</summary>
+    [Fact]
+    public async Task E5_停用技能包后工具不再出现()
+    {
+        var enabled = new SkillRow(BuildSkillPackage(502, "hot-plug", "热插拔技能", null, "正文"), true);
+        var disabled = enabled with { Enabled = false };
+
+        var on = await BuildSkillCatalog(granted: [AiToolKeys.Skill("hot-plug")], packages: [enabled])
+            .GetVisibleFunctionsAsync(true, [], new AiAgentSkillsConfig(
+            ToolNames: ["get_current_user", "get_server_time"], SkillPackageIds: [502]));
+        Assert.Contains(on, tool => tool.Name == "skill_hot-plug");
+
+        var off = await BuildSkillCatalog(granted: [AiToolKeys.Skill("hot-plug")], packages: [disabled])
+            .GetVisibleFunctionsAsync(true, [], new AiAgentSkillsConfig(
+            ToolNames: ["get_current_user", "get_server_time"], SkillPackageIds: [502]));
+        Assert.DoesNotContain(off, tool => tool.Name == "skill_hot-plug");
+    }
+
+    /// <summary>单轮工具数护栏：超出 MaxToolsPerTurn 时按 内置 → 业务 → 子智能体 → 技能 → MCP 裁剪。</summary>
+    [Fact]
+    public async Task E5_超出MaxToolsPerTurn时按固定优先级裁剪()
+    {
+        var options = Options.Create(new MudAdmin.SharedKernel.Options.AiOptions());
+        options.Value.Tools.MaxToolsPerTurn = 2;
+        var monitor = Substitute.For<Microsoft.Extensions.Options.IOptionsMonitor<MudAdmin.SharedKernel.Options.AiOptions>>();
+        monitor.CurrentValue.Returns(options.Value);
+
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()], new StubMcpToolSource(),
+            new StubBusinessTools(), new StubGrantProvider([]),
+            skillCatalog: new StubSkillCatalog([new SkillRow(
+                BuildSkillPackage(503, "budget-skill", "预算技能", null, "正文"), true)]),
+            aiOptions: monitor);
+
+        var functions = await catalog.GetVisibleFunctionsAsync(true, [], new AiAgentSkillsConfig(
+            ToolNames: ["get_current_user", "get_server_time"], SkillPackageIds: [503]));
+        Assert.Equal(2, functions.Count);
+        Assert.Equal(["get_current_user", "get_server_time"], functions.Select(function => function.Name).ToArray());
+    }
+
+    /// <summary>注入正文超过单工具上限时截断并标注，避免挤占上下文。</summary>
+    [Fact]
+    public void E5_技能正文超长时截断并标注()
+    {
+        var longBody = new string('字', 100);
+        var content = AiSkillToolBuilder.BuildContent(
+            BuildSkillPackage(504, "long-skill", "长技能", null, longBody), 20);
+
+        Assert.Contains("正文已按单工具注入上限 20 字符截断", content, StringComparison.Ordinal);
+        Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, content, StringComparison.Ordinal);
+    }
+
+    private static AiPublishedSkillPackage BuildSkillPackage(long id, string name, string description,
+        string? resourceSummary, string resourceBody)
+    {
+        var resources = new List<AiSkillResourceSummary>
+        {
+            new("assets/example.md", resourceBody.Length, resourceSummary ?? "资源摘要")
+        };
+        return new AiPublishedSkillPackage(id, name, 1, description, $"---\nname: {name}\ndescription: x\n---\n技能正文",
+            resources);
+    }
+
+    private static AiToolCatalog BuildSkillCatalog(IReadOnlyList<string> granted,
+        IReadOnlyList<SkillRow> packages)
+        => new([BuiltinCurrentUser(), BuiltinServerTime()], new StubMcpToolSource(), new StubBusinessTools(),
+            new StubGrantProvider(granted), skillCatalog: new StubSkillCatalog(packages));
+
+    /// <summary>测试用：把发布快照与启用标记绑定，模拟目录查询对停用记录的过滤。</summary>
+    private sealed record SkillRow(AiPublishedSkillPackage Package, bool Enabled);
+
+    private sealed class StubSkillCatalog(IReadOnlyList<SkillRow> packages)
+        : IAiSkillPackageCatalog
+    {
+        public Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledAsync(CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages.Where(row => row.Enabled).Select(row => row.Package).ToList());
+
+        public Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByIdsAsync(
+            IReadOnlyCollection<long> ids, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages.Where(row => row.Enabled && ids.Contains(row.Package.Id))
+                .Select(row => row.Package).ToList());
     }
 
     private sealed class StubGrantProvider(IReadOnlyList<string> granted,

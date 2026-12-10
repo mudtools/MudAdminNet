@@ -12,7 +12,7 @@ import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
 import { useI18n } from '@mud/ui/locales';
 import { Checkbox, Popconfirm, Tag } from 'antdv-next';
 
-import { findProviderPreset } from './provider-presets';
+import { findProviderMeta } from './provider-presets';
 
 defineOptions({ name: 'AiModelCard' });
 
@@ -44,7 +44,11 @@ const { t } = useI18n() as unknown as {
 };
 
 const modelType = computed<AiModelType>(() => props.record.modelType ?? 'Chat');
-const preset = computed(() => findProviderPreset(props.record.provider));
+const preset = computed(() => findProviderMeta(props.record.provider));
+/** 降级链展示：顺序即重试顺序，用箭头串起（卡片单行） */
+const fallbackChainText = computed(() =>
+  (props.record.fallbackChain ?? []).filter(Boolean).join(' → '),
+);
 /** 预设之外的自定义供应商用语义图标兜底（与表格、抽屉一致） */
 const providerIcon = computed(() => preset.value?.icon ?? 'lucide:box');
 const providerText = computed(() => {
@@ -196,12 +200,12 @@ const paramsText = computed(() => {
       </EntityCardField>
 
       <EntityCardField
-        v-if="record.fallbackModelKey"
+        v-if="record.fallbackChain?.length"
         :label="$t('pages.ai.model.cardFallbackLabel')"
-        :text="record.fallbackModelKey"
+        :text="fallbackChainText"
         mono
       >
-        {{ record.fallbackModelKey }}
+        {{ fallbackChainText }}
       </EntityCardField>
     </template>
 

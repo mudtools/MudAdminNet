@@ -32,9 +32,12 @@ public sealed partial class AiMemoryToolService(
     /// <summary>记忆能力是否启用（工具目录据此决定是否挂载）</summary>
     public bool Enabled => options.CurrentValue.Memory.Enabled;
 
-    /// <summary>保存一条记忆（同类型同关键词自动转为更新）</summary>
+    /// <summary>
+    /// 保存一条记忆（同类型同关键词自动转为更新）。
+    /// <paramref name="expireTime"/> 仅短期记忆必填：写 short_term 时必须给 1 小时–7 天内的过期时间。
+    /// </summary>
     public async Task<string> SaveMemoryJsonAsync(string content, string? memoryType, string? keywords,
-        int? importance, CancellationToken ct = default)
+        int? importance, DateTime? expireTime, CancellationToken ct = default)
     {
         if (!Enabled)
         {
@@ -45,7 +48,7 @@ public sealed partial class AiMemoryToolService(
         {
             var result = await mediator.Send(new CreateAiMemoryCommand(new AiMemoryCreateRequest(
                 string.IsNullOrWhiteSpace(memoryType) ? AiMemoryTypes.Fact : memoryType,
-                content, keywords, importance)), ct);
+                content, keywords, importance, expireTime)), ct);
             return Ok(new { saved = true, id = result.Id, merged = result.Merged });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

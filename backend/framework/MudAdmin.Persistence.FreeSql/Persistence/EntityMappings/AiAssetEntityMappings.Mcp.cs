@@ -36,6 +36,9 @@ public sealed partial class AiAssetEntityMappings
                 .StringLength(-1).Position(16);
             a.Property(p => p.EnvironmentJson).Name("environment_json").IsNullable(true)
                 .StringLength(-1).Position(17);
+            // 启用工具 JSON 数组：明文但可能到 8000 字符，统一走 LOB 规避 MySQL 单行上限
+            a.Property(p => p.EnabledToolsJson).Name("enabled_tools_json").IsNullable(true)
+                .StringLength(-1).Position(18);
             a.Index("uk_sys_ai_mcp_server_name", "name", true);
             a.Index("idx_sys_ai_mcp_server_status", "status");
         });

@@ -120,7 +120,9 @@ try {
         # 集成工程按 Trait 分层单独执行（见下方），避免全量跑两遍
         if ($suite -eq $integrationProject) { continue }
         Write-Host "== $suite ==" -ForegroundColor Cyan
-        $testArgs = @('test', $suite, '--nologo', '--no-build') + $frameworkArgs + $coverageArgs
+        # xUnit 并行会与 FreeSql/Sqlite 全局映射初始化竞态（backend/AGENTS.md 明确要求串行）
+        $testArgs = @('test', $suite, '--nologo', '--no-build') + $frameworkArgs + $coverageArgs +
+            @('--', 'xUnit.ParallelizeTestCollections=false')
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         dotnet @testArgs | Out-Host
         $testExit = $LASTEXITCODE
@@ -144,6 +146,7 @@ try {
             Write-Host "== IntegrationTests（$Profile / $label）==" -ForegroundColor Cyan
             $testArgs = @('test', $integrationProject, '--nologo', '--no-build') + $frameworkArgs + $coverageArgs
             if ($categoryFilter) { $testArgs += @('--filter', $categoryFilter) }
+            $testArgs += @('--', 'xUnit.ParallelizeTestCollections=false')
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
             dotnet @testArgs | Out-Host
             $testExit = $LASTEXITCODE
@@ -154,7 +157,8 @@ try {
     }
 
     if ($runGenSmoke) {
-        $ok = Invoke-Step -Name 'GenCompileSmoke' -Action { dotnet run --project tools/GenCompileSmoke --nologo }
+        # 多 TFM 工程必须显式指定框架，否则 dotnet run 直接报"请指定 --framework"
+        $ok = Invoke-Step -Name 'GenCompileSmoke' -Action { dotnet run --project tools/GenCompileSmoke --nologo -f $Framework }
         if (-not $ok) { $failed.Add('GenCompileSmoke') }
     }
 

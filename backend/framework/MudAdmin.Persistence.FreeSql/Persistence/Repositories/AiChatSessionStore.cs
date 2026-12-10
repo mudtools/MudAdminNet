@@ -14,14 +14,18 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 保证"user + assistant + 会话计数"原子生效。
 /// </para>
 /// </summary>
-public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
+public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCounter = null) : IAiChatSessionStore
 {
     /// <summary>会话列表单页上限（防止前端一次拉全表）</summary>
     private const int MaxPageSize = 100;
 
+    /// <summary>压缩审计单次返回上限（会话详情时间线不需要全量）</summary>
+    private const int MaxCompactionRows = 200;
+
     public async Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
         long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-        string scopeKind, long scopeId, CancellationToken ct = default)
+        string scopeKind, long scopeId, int maxTokens = 0, AiCompactionPolicy? compaction = null,
+        CancellationToken ct = default)
     {
         var session = await fsql.Select<SysAiChatSession>()
             .Where(a => a.UserId == userId && a.SessionId == sessionId)
@@ -45,7 +49,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         }
 
         var rows = await LoadRecentTurnsAsync(session.Id, session.ContextGeneration, Math.Max(1, maxTurns), ct);
-        var (kept, dropped, throughSeq) = SplitByChars(rows, maxChars);
+        var (kept, dropped, throughSeq, source) = SplitByBudget(rows, maxChars, maxTokens, compaction);
 
         // 摘要压缩：throughSeq > 0 表示有历史被裁剪（含未加载的更早轮次）。
         // 库内摘要已覆盖到 throughSeq 时直接复用，不再调 LLM。
@@ -58,7 +62,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         return new AiChatSessionContext(session.SessionId, session.ModelKey, false, kept,
             Dropped: dropped.Count > 0 ? dropped : null,
             DroppedThroughSeq: throughSeq > 0 ? throughSeq : null,
-            CachedSummary: cached);
+            CachedSummary: cached,
+            CompactionSource: source);
     }
 
     public async Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
@@ -241,6 +246,71 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         return true;
     }
 
+    /// <inheritdoc />
+    public async Task AddCompactionAsync(AiChatCompactionWrite write, CancellationToken ct = default)
+    {
+        if (write.ThroughSeq <= 0 || string.IsNullOrWhiteSpace(write.Summary))
+        {
+            return;
+        }
+
+        // 幂等（PRD-23 §3.2）：
+        // - Passive 是被动裁剪的痕迹，不是独立事件，每会话只记最早一条，禁止每轮刷记录；
+        // - Trigger 是真实的比例触发压缩，按 ThroughSeq 去重（重试/并发不重复落库）。
+        var exists = string.Equals(write.Source, AiCompactionSources.Passive, StringComparison.Ordinal)
+            ? await fsql.Select<SysAiChatCompaction>()
+                .Where(a => a.UserId == write.UserId && a.SessionId == write.SessionId
+                            && a.Source == AiCompactionSources.Passive)
+                .AnyAsync(ct)
+            : await fsql.Select<SysAiChatCompaction>()
+                .Where(a => a.UserId == write.UserId && a.SessionId == write.SessionId
+                            && a.ThroughSeq == write.ThroughSeq)
+                .AnyAsync(ct);
+        if (exists)
+        {
+            return;
+        }
+
+        await fsql.Insert(new SysAiChatCompaction
+        {
+            SessionId = write.SessionId,
+            UserId = write.UserId,
+            ModelKey = write.ModelKey,
+            AgentId = write.AgentId,
+            AgentVersionId = write.AgentVersionId,
+            ThroughSeq = write.ThroughSeq,
+            Summary = write.Summary,
+            DroppedTurns = Math.Max(0, write.DroppedTurns),
+            Source = string.Equals(write.Source, AiCompactionSources.Passive, StringComparison.Ordinal)
+                ? AiCompactionSources.Passive
+                : AiCompactionSources.Trigger
+        }).ExecuteAffrowsAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AiChatCompactionItem>> ListCompactionsAsync(long userId, string sessionId,
+        int limit, CancellationToken ct = default)
+    {
+        // 会话归属校验与会话查询同口径：越权与不存在同语义（返回空）
+        var session = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .FirstAsync(ct);
+        if (session is null)
+        {
+            return [];
+        }
+
+        var take = Math.Clamp(limit, 1, MaxCompactionRows);
+        var rows = await fsql.Select<SysAiChatCompaction>()
+            .Where(a => a.SessionId == sessionId)
+            .OrderBy(a => a.ThroughSeq)
+            .Limit(take)
+            .ToListAsync(ct);
+        return rows.Select(row => new AiChatCompactionItem(row.Id, row.SessionId, row.ModelKey,
+            row.AgentId, row.AgentVersionId, row.ThroughSeq, row.Summary, row.DroppedTurns, row.Source,
+            row.CreateTime ?? DateTime.UtcNow)).ToArray();
+    }
+
     public async Task<PageResult<AiSessionSummaryItem>> ListAsync(long userId, int pageNum, int pageSize,
         CancellationToken ct = default)
     {
@@ -338,7 +408,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         }
 
         var rows = await LoadRecentTurnsAsync(session.Id, session.ContextGeneration, Math.Max(1, maxTurns), ct);
-        var (kept, _, throughSeq) = SplitByChars(rows, maxChars);
+        var (kept, _, throughSeq, _) = SplitByBudget(rows, maxChars, 0, null);
         // 保留区是连续时间后缀：throughSeq 之前（含未加载的更早轮次）全部视为被裁剪
         var retainedRows = throughSeq > 0
             ? rows.Where(row => row.Seq > throughSeq).ToList()
@@ -367,36 +437,55 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
     }
 
     /// <summary>
-    /// 从最新往旧累加字符预算拆出保留区与裁剪区；至少保留最新一条，避免预算过小导致完全丢上下文。
+    /// 按「触发比 → 目标水位」决定有效预算，再从最新往旧累加拆出保留区与裁剪区。
     /// <para>
-    /// 保留区必须是<b>连续的时间后缀</b>：一旦某条放不进预算，它与其之前的所有轮次都进入裁剪区，
-    /// 不能"跳过超大消息继续保留更早的小消息"——否则历史会出现空洞（例如 user/assistant 配对断裂），
-    /// 且 <see cref="AiChatSessionContext.DroppedThroughSeq"/> 无法正确表达被裁剪区间。
+    /// 口径统一（PRD-23 §3.2 V4）：触发判定与裁剪执行都用 token 估算，字符预算仍作兜底；
+    /// 保底轮数之内的最近轮次无条件保留。
     /// </para>
     /// </summary>
-    private static (List<AiChatHistoryMessage> Kept, List<AiChatHistoryMessage> Dropped, long ThroughSeq)
-        SplitByChars(List<SysAiChatTurn> rows, int maxChars)
+    private (List<AiChatHistoryMessage> Kept, List<AiChatHistoryMessage> Dropped, long ThroughSeq, string? Source)
+        SplitByBudget(List<SysAiChatTurn> rows, int maxChars, int maxTokens, AiCompactionPolicy? policy)
     {
-        var budget = Math.Max(1, maxChars);
+        var (charBudget, tokenBudget, triggered, minKeep) = ResolveEffectiveBudget(rows, maxChars, maxTokens, policy);
+
         var kept = new List<SysAiChatTurn>();
-        var used = 0;
+        var usedChars = 0;
+        var usedTokens = 0L;
         // rows[0..cutIndex) 为裁剪区；默认 0 表示全部保留
         var cutIndex = 0;
         for (var i = rows.Count - 1; i >= 0; i--)
         {
             var content = rows[i].Content ?? string.Empty;
-            if (kept.Count > 0 && used + content.Length > budget)
+            var tokens = CountTokens(content);
+            // 保底轮次之内无条件保留；第一条始终保留，避免预算过小导致完全丢上下文
+            var forceKeep = kept.Count < minKeep;
+            if (!forceKeep && (usedChars + content.Length > charBudget || usedTokens + tokens > tokenBudget))
             {
                 cutIndex = i + 1;
                 break;
             }
 
             kept.Add(rows[i]);
-            used += content.Length;
+            usedChars += content.Length;
+            usedTokens += tokens;
             cutIndex = i;
         }
 
         kept.Reverse();
+
+        // 证据链保护：携带附件的 user 消息不参与历史裁剪（PRD-23 §3.2 入库前截断）。
+        // 保留区是连续后缀，因此把裁剪边界前移到最旧的附件消息处，宁可超预算也不丢证据。
+        for (var i = 0; i < rows.Count && i < cutIndex; i++)
+        {
+            if (IsAttachmentTurn(rows[i]))
+            {
+                cutIndex = i;
+                // rows 本身按时间正序，直接切片即可，不能再反转（kept 在上一条已反转为正序）
+                kept = rows.Skip(cutIndex).ToList();
+                break;
+            }
+        }
+
         var dropped = rows.Take(cutIndex).ToList();
         // 裁剪边界可能落在 assistant 上：保留区历史首条必须是 user，悬空的 assistant 归入裁剪区
         // （裁剪区按时间正序维护，追加到末尾以保持先后关系）
@@ -409,10 +498,62 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         var throughSeq = kept.Count > 0 ? kept[0].Seq - 1
             : dropped.Count > 0 ? dropped[^1].Seq
             : 0;
+        var source = dropped.Count == 0
+            ? null
+            : triggered ? AiCompactionSources.Trigger : AiCompactionSources.Passive;
         return (kept.Select(ToHistoryMessage).ToList(),
             dropped.Select(ToHistoryMessage).ToList(),
-            throughSeq);
+            throughSeq,
+            source);
     }
+
+    /// <summary>
+    /// 有效预算：未触发时用满额字符/token 预算；触发后收紧到目标水位。
+    /// 返回 <c>minKeep</c>（保底消息条数，至少 1）。
+    /// </summary>
+    private (int CharBudget, int TokenBudget, bool Triggered, int MinKeep) ResolveEffectiveBudget(
+        List<SysAiChatTurn> rows, int maxChars, int maxTokens, AiCompactionPolicy? policy)
+    {
+        var charBudget = Math.Max(1, maxChars);
+        var tokenBudget = maxTokens > 0 ? Math.Max(1, maxTokens) : charBudget;
+        var minKeep = 1;
+        if (policy is null)
+        {
+            return (charBudget, tokenBudget, false, minKeep);
+        }
+
+        var normalized = policy.Normalize();
+        minKeep = Math.Min(rows.Count, Math.Max(1, normalized.MinKeptTurns * 2));
+        if (normalized.TriggerRatio <= 0 || rows.Count <= minKeep)
+        {
+            return (charBudget, tokenBudget, false, minKeep);
+        }
+
+        long historyTokens = 0;
+        foreach (var row in rows)
+        {
+            historyTokens += CountTokens(row.Content);
+        }
+
+        if (historyTokens < normalized.TriggerRatio * tokenBudget)
+        {
+            return (charBudget, tokenBudget, false, minKeep);
+        }
+
+        return ((int)Math.Max(1, charBudget * normalized.TargetRatio),
+            (int)Math.Max(1, tokenBudget * normalized.TargetRatio),
+            true,
+            minKeep);
+    }
+
+    private static bool IsAttachmentTurn(SysAiChatTurn row)
+        => string.Equals(row.Role, SysAiChatTurn.RoleUser, StringComparison.Ordinal)
+           && !string.IsNullOrWhiteSpace(row.AttachmentsJson);
+
+    private int CountTokens(string? text)
+        => string.IsNullOrEmpty(text)
+            ? 0
+            : tokenCounter?.Count(text) ?? text.Length;
 
     private static AiChatHistoryMessage ToHistoryMessage(SysAiChatTurn row)
         => new(row.Role, row.Content ?? string.Empty);

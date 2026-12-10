@@ -20,6 +20,8 @@ public sealed class AiMemoryCommandTests
 {
     private const long UserId = 9;
 
+    private static readonly DateTime Now = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     private static IOptionsMonitor<AiOptions> BuildOptions(int maxItems = 500, int maxContentChars = 2_000)
     {
         var monitor = Substitute.For<IOptionsMonitor<AiOptions>>();
@@ -42,18 +44,20 @@ public sealed class AiMemoryCommandTests
         return user;
     }
 
+    private static IAiMemoryVectorSync VectorSync() => Substitute.For<IAiMemoryVectorSync>();
+
     [Fact]
     public async Task 同一用户同类型同关键词应更新而非新增()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
-        var existing = SysAiAgentMemory.Create(UserId, null, "fact", "旧内容", "风格", 3, null);
+        var existing = SysAiAgentMemory.Create(UserId, null, "fact", "旧内容", "风格", 3, null, Now);
         typeof(SysAiAgentMemory).GetProperty(nameof(SysAiAgentMemory.Id))!.SetValue(existing, 123L);
         store.FindDuplicateAsync(UserId, "fact", "风格", Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(existing);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync("新内容", Arg.Any<CancellationToken>()).Returns("[0.1,0.2]");
 
-        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
             TimeProvider.System);
         var result = await handler.Handle(new CreateAiMemoryCommand(
             new AiMemoryCreateRequest("fact", " 新内容 ", "风格", 8, null, null)), CancellationToken.None);
@@ -77,8 +81,8 @@ public sealed class AiMemoryCommandTests
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
 
-        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(maxItems: 2),
-            BuildUser(), TimeProvider.System);
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(),
+            BuildOptions(maxItems: 2), BuildUser(), TimeProvider.System);
 
         await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new CreateAiMemoryCommand(new AiMemoryCreateRequest("fact", "内容", null, null, null, null)),
@@ -91,7 +95,7 @@ public sealed class AiMemoryCommandTests
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        var handler = new CreateAiMemoryCommandHandler(store, embedding,
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(),
             BuildOptions(maxContentChars: 4), BuildUser(), TimeProvider.System);
 
         await Assert.ThrowsAsync<DomainException>(() => handler.Handle(
@@ -110,7 +114,7 @@ public sealed class AiMemoryCommandTests
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
 
-        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
             TimeProvider.System);
         await handler.Handle(new CreateAiMemoryCommand(
             new AiMemoryCreateRequest("preference", "回答先给结论", null, null, null, null)),
@@ -126,9 +130,10 @@ public sealed class AiMemoryCommandTests
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        var create = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(null),
+        var create = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(null),
             TimeProvider.System);
-        var update = new UpdateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(null));
+        var update = new UpdateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(null),
+            TimeProvider.System);
 
         await Assert.ThrowsAsync<NotLoginException>(() => create.Handle(
             new CreateAiMemoryCommand(new AiMemoryCreateRequest("fact", "内容", null, null, null, null)),
@@ -144,7 +149,7 @@ public sealed class AiMemoryCommandTests
         var store = Substitute.For<IAiAgentMemoryStore>();
         store.FindAsync(UserId, 1, Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         var handler = new UpdateAiMemoryCommandHandler(store, Substitute.For<IAiMemoryEmbeddingProvider>(),
-            BuildOptions(), BuildUser());
+            VectorSync(), BuildOptions(), BuildUser(), TimeProvider.System);
 
         Assert.False(await handler.Handle(
             new UpdateAiMemoryCommand(1, new AiMemoryUpdateRequest("新内容", null, null, null)),
@@ -157,7 +162,7 @@ public sealed class AiMemoryCommandTests
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
         store.DeleteAsync(UserId, 5, Arg.Any<CancellationToken>()).Returns(false);
-        var handler = new DeleteAiMemoryCommandHandler(store, BuildUser());
+        var handler = new DeleteAiMemoryCommandHandler(store, VectorSync(), BuildUser());
 
         Assert.False(await handler.Handle(new DeleteAiMemoryCommand(5), CancellationToken.None));
     }
@@ -171,7 +176,7 @@ public sealed class AiMemoryCommandTests
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
         embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
-        var handler = new CreateAiMemoryCommandHandler(store, embedding, BuildOptions(), BuildUser(),
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
             TimeProvider.System);
 
         var result = await handler.Handle(new CreateAiMemoryCommand(
@@ -182,11 +187,42 @@ public sealed class AiMemoryCommandTests
     }
 
     [Fact]
+    public async Task 新增成功后应入队向量同步()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.FindDuplicateAsync(UserId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
+        store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
+        var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
+        embedding.TryEmbedAsync("全新内容", Arg.Any<CancellationToken>()).Returns("[0.1,0.2]");
+        var sync = VectorSync();
+        var handler = new CreateAiMemoryCommandHandler(store, embedding, sync, BuildOptions(), BuildUser(),
+            TimeProvider.System);
+
+        await handler.Handle(new CreateAiMemoryCommand(
+            new AiMemoryCreateRequest("fact", "全新内容", "关键词", 5, null, null)), CancellationToken.None);
+
+        sync.Received(1).ScheduleUpsert(Arg.Any<long>(), UserId, null, "[0.1,0.2]");
+    }
+
+    [Fact]
+    public async Task 删除成功后应入队向量删除()
+    {
+        var store = Substitute.For<IAiAgentMemoryStore>();
+        store.DeleteAsync(UserId, 5, Arg.Any<CancellationToken>()).Returns(true);
+        var sync = VectorSync();
+        var handler = new DeleteAiMemoryCommandHandler(store, sync, BuildUser());
+
+        Assert.True(await handler.Handle(new DeleteAiMemoryCommand(5), CancellationToken.None));
+        sync.Received(1).ScheduleDelete(5);
+    }
+
+    [Fact]
     public async Task 批量删除应透传用户归属与删除条数()
     {
         var store = Substitute.For<IAiAgentMemoryStore>();
         store.DeleteManyAsync(UserId, Arg.Any<IReadOnlyList<long>>(), Arg.Any<CancellationToken>()).Returns(2);
-        var handler = new DeleteAiMemoriesCommandHandler(store, BuildUser());
+        var handler = new DeleteAiMemoriesCommandHandler(store, VectorSync(), BuildUser());
 
         var deleted = await handler.Handle(new DeleteAiMemoriesCommand(new List<long> { 3, 4 }),
             CancellationToken.None);

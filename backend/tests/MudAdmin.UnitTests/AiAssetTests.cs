@@ -73,7 +73,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         new AiAssetEntityMappings().Configure(_fsql);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure(typeof(SysAiPrompt), typeof(SysAiAgent), typeof(SysAiAgentVersion),
-            typeof(SysAiAgentMcpRef), typeof(SysAiMcpServer));
+            typeof(SysAiAgentMcpRef), typeof(SysAiMcpServer), typeof(AgentSubAgentRef));
         return Task.CompletedTask;
     }
 
@@ -230,7 +230,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 
         prompt.UpdateDetails("系统助手", "发布后的新正文", null);
         Assert.True(await prompts.UpdateAsync(prompt));
-        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm));
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm), new AiAgentSubAgentStore(uow.Orm));
         var published = await runtime.GetByKeyAsync("test-agent");
         Assert.NotNull(published);
         Assert.Equal("初始正文", published.Config.Prompt.Content);
@@ -270,7 +270,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var handler = Publisher(agents, prompts, McpStore(uow.Orm), KnowledgeCatalog());
         await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
 
-        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm));
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm), new AiAgentSubAgentStore(uow.Orm));
         Assert.Empty(await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
 
         // 与已发布快照完全一致的草稿不算改动（不能因为"有草稿"就误报）
@@ -449,8 +449,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var catalog = Substitute.For<IAiModelCatalog>();
         catalog.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>()).Returns((AiModelCatalogItem?)null);
         var seeds = AiAssetInstallSeeds.Assets;
-        var service = new AiAssetSeedService(prompts, agents, catalog, IdGenerator(), unitOfWork, _time,
-            NullLogger<AiAssetSeedService>.Instance);
+        var service = new AiAssetSeedService(prompts, agents, Substitute.For<ISysAiProviderModelPresetRepository>(),
+            catalog, IdGenerator(), unitOfWork, _time, NullLogger<AiAssetSeedService>.Instance);
 
         await service.SyncAsync(seeds, CancellationToken.None);
         Assert.NotNull(await prompts.GetByKeyAsync(AssistantSeed(seeds).PromptKey));
@@ -474,8 +474,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         unitOfWork.BeginAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         unitOfWork.CommitAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         var seeds = AiAssetInstallSeeds.Assets;
-        var service = new AiAssetSeedService(prompts, agents, ModelCatalog(), IdGenerator(), unitOfWork, _time,
-            NullLogger<AiAssetSeedService>.Instance);
+        var service = new AiAssetSeedService(prompts, agents, Substitute.For<ISysAiProviderModelPresetRepository>(),
+            ModelCatalog(), IdGenerator(), unitOfWork, _time, NullLogger<AiAssetSeedService>.Instance);
 
         await service.SyncAsync(seeds, CancellationToken.None);
         var first = await _fsql.Select<SysAiAgentVersion>().Where(v => v.AgentId == seeds.Agent.Id).FirstAsync();

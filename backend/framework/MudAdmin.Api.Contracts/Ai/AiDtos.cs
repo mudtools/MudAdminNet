@@ -41,6 +41,24 @@ public static class AiChatErrorCodes
 
     /// <summary>知识库作用域不可用（不存在或当前用户无读取权限；与「没有命中」区分）</summary>
     public const string ScopeUnavailable = "scope_unavailable";
+
+    /// <summary>子智能体引用存在循环（解析期 DFS 环检测阻断）</summary>
+    public const string AgentCycleDetected = "agent_cycle_detected";
+
+    /// <summary>子智能体调用深度超过上限</summary>
+    public const string AgentDepthExceeded = "agent_depth_exceeded";
+
+    /// <summary>子智能体不可用（未发布/已归档/不可见），运行期无法调用</summary>
+    public const string SubAgentUnavailable = "subagent_unavailable";
+
+    /// <summary>技能包不可用（不存在/已删除/已停用），运行期无法注入技能正文</summary>
+    public const string SkillUnavailable = "skill_unavailable";
+
+    /// <summary>技能包校验失败（大小/条目/扩展名/路径穿越/SKILL.md 缺失等）</summary>
+    public const string SkillInvalidPackage = "skill_invalid_package";
+
+    /// <summary>技能包停用或无权使用</summary>
+    public const string SkillForbidden = "skill_forbidden";
 }
 
 /// <summary>
@@ -122,6 +140,16 @@ public static class AiAttachmentJson
 }
 
 /// <summary>
+/// 本轮临时采样参数覆盖（PRD-23 §3.3）：仅本轮生效、不落库、不影响会话绑定模型；
+/// 缺省（null）表示使用智能体发布快照值。校验范围复用 <c>AiAgentConfigCodec.NormalizeParameters</c>。
+/// </summary>
+public sealed record AiSamplingOverride(
+    double? Temperature = null,
+    double? TopP = null,
+    int? MaxOutputTokens = null,
+    string? ReasoningEffort = null);
+
+/// <summary>
 /// 聊天请求（/ai/chat 与 /ai/chat/stream 共用）：
 /// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传；
 /// <paramref name="ModelKey"/> 为空表示使用 Agent 发布快照中的模型。
@@ -129,12 +157,15 @@ public static class AiAttachmentJson
 /// <paramref name="KnowledgeBaseId"/> 非空表示「知识库作用域会话」：检索范围恒为该单库，
 /// 与 <paramref name="AgentId"/> 互斥（同时提供按作用域冲突拒绝）。
 /// </summary>
+
 public sealed record AiChatRequest(
     string? SessionId,
     IReadOnlyList<AiChatMessage> Messages,
     string? ModelKey = null,
     long? AgentId = null,
-    long? KnowledgeBaseId = null);
+    long? KnowledgeBaseId = null,
+    /// <summary>本轮临时采样参数覆盖（调试用途，仅本轮生效）</summary>
+    AiSamplingOverride? Override = null);
 
 /// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤</summary>
 /// <para>
@@ -184,7 +215,7 @@ public static class AiCitationJson
 /// 聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。
 /// <para>
 /// 降级可见性：<paramref name="ModelKey"/> 为实际服务的模型标识，
-/// <paramref name="DegradedFrom"/> 非空表示"主模型在首字节前失败、已单层降级"，
+/// <paramref name="DegradedFrom"/> 非空表示"主模型在首字节前失败、已按有序链降级"（如 m1→m2→m3），
 /// 前端据此提示"已降级至 X"，绝不静默换模型。
 /// </para>
 /// </summary>
@@ -193,10 +224,13 @@ public sealed record AiChatReply(
     string Content,
     string Model,
     string? ModelKey = null,
+    /// <summary>实际降级链路（如 m1→m2→m3）；未降级为 null</summary>
     string? DegradedFrom = null,
     IReadOnlyList<AiChatCitation>? Citations = null,
     string? ReasoningContent = null,
-    IReadOnlyList<string>? RecommendedQuestions = null);
+    IReadOnlyList<string>? RecommendedQuestions = null,
+    /// <summary>本轮生效的采样参数快照（含临时覆盖后的最终值，便于调试与回溯）</summary>
+    AiAgentModelParameters? EffectiveParameters = null);
 
 /// <summary>可选模型（对话页下拉；只暴露展示所需字段，不含端点与密钥）</summary>
 public sealed record AiModelOption(
@@ -388,7 +422,11 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("scopeId")] long? ScopeId = null,
     [property: JsonPropertyName("reasoningDelta")] string? ReasoningDelta = null,
     [property: JsonPropertyName("recommendations")] IReadOnlyList<string>? Recommendations = null,
-    [property: JsonPropertyName("pendingAction")] AiPendingAction? PendingAction = null);
+    [property: JsonPropertyName("pendingAction")] AiPendingAction? PendingAction = null,
+    /// <summary>本轮实际生效的采样参数快照（含临时覆盖后的最终值，调试与回溯用）</summary>
+    [property: JsonPropertyName("effectiveParameters")] AiAgentModelParameters? EffectiveParameters = null,
+    /// <summary>子智能体调用信息（仅 tool_result 帧携带；供对话时间线展示「已调用子智能体 X（耗时/token）」）</summary>
+    [property: JsonPropertyName("subAgent")] AiSubAgentCallInfo? SubAgent = null);
 
 /// <summary>
 /// 流式聊天端口（docs/需求说明-01-系统基础设施.md：SSE/AI 流式响应用 IAsyncEnumerable）：

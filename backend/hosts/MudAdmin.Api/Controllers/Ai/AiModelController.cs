@@ -36,6 +36,17 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
         [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysAiModelPageQuery(page, query, keyword), ct));
 
+    /// <summary>
+    /// 模型模板预设目录（GET /ai/model/presets；按 modelType 过滤，可空=全部）：
+    /// 模型页「从模板快速填充」的后端唯一真源，与列表同权限（模型运营配置）。
+    /// </summary>
+    [OperLog("AI 模型配置", BusinessType.Query, Action = "查询模板预设", Target = "AI 模型")]
+    [HttpGet("presets")]
+    [RequirePermission("ai:model:list")]
+    public async Task<R<IReadOnlyList<AiProviderModelPresetVo>>> Presets([FromQuery] string? modelType,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiProviderModelPresetsQuery(modelType), ct));
+
     /// <summary>模型详情（GET /ai/model/{id}；密钥只回掩码）</summary>
     [OperLog("AI 模型配置", BusinessType.Query, Action = "查询模型详情", Target = "AI 模型", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]

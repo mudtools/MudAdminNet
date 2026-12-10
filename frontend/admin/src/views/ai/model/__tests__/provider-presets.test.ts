@@ -1,3 +1,5 @@
+import type { AiProviderModelPreset } from '@/api/ai/model/model';
+
 import type { AiModelFormValues } from '../model';
 import type { ProviderModelPreset, ProviderPreset } from '../provider-presets';
 
@@ -10,20 +12,70 @@ import {
 } from '../model';
 import {
   applyProviderPreset,
+  findProviderMeta,
+  groupProviderPresets,
+  hasPresetForType,
   missingVersionSegment,
   presetModelsOfType,
-  PROVIDER_PRESETS,
+  PROVIDER_KEYS,
   rerankEndpoint,
   slugifyModelKey,
 } from '../provider-presets';
 
 const MODEL_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
-const MODEL_TYPES = ['Chat', 'Embedding', 'Rerank'];
-
 const EMPTY_AUTO = { displayName: '', modelKey: '', modelName: '' };
 
+/** 构造后端预设行（与 sys_ai_provider_model_preset 种子同口径） */
+function row(
+  provider: string,
+  modelType: AiProviderModelPreset['modelType'],
+  modelName: string,
+  sort: number,
+  extra?: Partial<AiProviderModelPreset>,
+): AiProviderModelPreset {
+  return {
+    provider,
+    modelType,
+    modelName,
+    sort,
+    ...extra,
+  };
+}
+
+const FIXTURE_ROWS: AiProviderModelPreset[] = [
+  row('deepseek', 'Chat', 'deepseek-v4-pro', 1, {
+    baseUrl: 'https://api.deepseek.com/v1',
+    docsUrl: 'https://api-docs.deepseek.com',
+  }),
+  row('deepseek', 'Chat', 'deepseek-flash', 2, {
+    baseUrl: 'https://api.deepseek.com/v1',
+    docsUrl: 'https://api-docs.deepseek.com',
+  }),
+  row('qwen', 'Chat', 'qwen4-max', 1, {
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  }),
+  row('qwen', 'Embedding', 'text-embedding-v4', 2, {
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    dimension: 1024,
+  }),
+  row('siliconflow', 'Rerank', 'BAAI/bge-reranker-v2-m3', 1, {
+    baseUrl: 'https://api.siliconflow.cn/v1',
+  }),
+  row('ollama', 'Chat', 'qwen3:8b', 1, {
+    baseUrl: 'http://localhost:11434/v1',
+  }),
+  row('ollama', 'Embedding', 'nomic-embed-text', 2, {
+    baseUrl: 'http://localhost:11434/v1',
+    dimension: 768,
+  }),
+];
+
+function grouped(): ProviderPreset[] {
+  return groupProviderPresets(FIXTURE_ROWS);
+}
+
 function presetOf(key: string): ProviderPreset {
-  const preset = PROVIDER_PRESETS.find((item) => item.key === key);
+  const preset = grouped().find((item) => item.key === key);
   if (!preset) {
     throw new Error(`缺少供应商预设：${key}`);
   }
@@ -46,80 +98,91 @@ function firstModelOfType(preset: ProviderPreset, modelType: string) {
   return model;
 }
 
-describe('供应商预设数据', () => {
+describe('供应商展示元数据', () => {
   it('provider key 全局唯一且非空', () => {
-    const keys = PROVIDER_PRESETS.map((preset) => preset.key);
-
-    expect(keys.every((key) => key.trim().length > 0)).toBe(true);
-    expect(new Set(keys).size).toBe(keys.length);
+    expect(PROVIDER_KEYS.every((key) => key.trim().length > 0)).toBe(true);
+    expect(new Set(PROVIDER_KEYS).size).toBe(PROVIDER_KEYS.length);
   });
 
-  it('baseUrl 是 http(s) 绝对地址且不以 / 结尾', () => {
-    for (const preset of PROVIDER_PRESETS) {
-      expect(preset.baseUrl).toMatch(/^https?:\/\//);
-      expect(preset.baseUrl.endsWith('/')).toBe(false);
-    }
-  });
-
-  it('每个供应商的模型名非空且内部唯一', () => {
-    for (const preset of PROVIDER_PRESETS) {
-      const names = preset.models.map((model) => model.name);
-
-      expect(names.every((name) => name.trim().length > 0)).toBe(true);
-      expect(new Set(names).size).toBe(names.length);
-    }
-  });
-
-  it('每个供应商的模型清单非空', () => {
-    for (const preset of PROVIDER_PRESETS) {
-      expect(preset.models.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('每个供应商都声明厂商图标且为合法 Iconify 名称', () => {
-    for (const preset of PROVIDER_PRESETS) {
+  it('每个供应商都声明合法的厂商名与图标', () => {
+    for (const key of PROVIDER_KEYS) {
+      const meta = findProviderMeta(key);
+      expect(meta, key).toBeDefined();
+      expect(meta?.labelKey).toMatch(/^pages\.ai\.model\.providers\./);
       // 图标走离线打包：名称需真实存在于本地图标集，否则界面只渲染空白
-      expect(preset.icon).toMatch(/^[a-z0-9-]+:[a-z0-9-]+$/);
+      expect(meta?.icon).toMatch(/^[a-z0-9-]+:[a-z0-9-]+$/);
     }
   });
 
-  it('只有本地推理（Ollama）允许空密钥', () => {
-    const keyless = PROVIDER_PRESETS.filter(
-      (preset) => !preset.requiresApiKey,
-    ).map((preset) => preset.key);
-
-    expect(keyless).toEqual(['ollama']);
+  it('未知供应商标识返回 undefined（UI 用语义图标兜底）', () => {
+    expect(findProviderMeta('my-gateway')).toBeUndefined();
+    expect(findProviderMeta(undefined)).toBeUndefined();
   });
 
-  it('每个模型都声明合法用途', () => {
-    for (const preset of PROVIDER_PRESETS) {
-      for (const model of preset.models) {
-        expect(MODEL_TYPES).toContain(model.modelType);
-      }
-    }
+  it('本地推理（Ollama）带建议超时', () => {
+    expect(findProviderMeta('ollama')?.timeoutSeconds).toBe(120);
+  });
+});
+
+describe('groupProviderPresets', () => {
+  it('按 sort 聚合为供应商并保留后端顺序', () => {
+    const presets = grouped();
+
+    expect(presets.map((preset) => preset.key)).toEqual([
+      'deepseek',
+      'qwen',
+      'siliconflow',
+      'ollama',
+    ]);
+    expect(presetOf('deepseek').models.map((model) => model.name)).toEqual([
+      'deepseek-v4-pro',
+      'deepseek-flash',
+    ]);
   });
 
-  it('Embedding 模板必须带正整数维度，其它类型不得带维度', () => {
-    for (const preset of PROVIDER_PRESETS) {
-      for (const model of preset.models) {
-        if (model.modelType === 'Embedding') {
-          expect(Number.isInteger(model.dimension)).toBe(true);
-          expect(model.dimension).toBeGreaterThan(0);
-        } else {
-          expect(model.dimension).toBeUndefined();
-        }
-      }
-    }
+  it('合并展示元数据与端点/文档，模型行映射维度与工具位', () => {
+    const deepseek = presetOf('deepseek');
+    expect(deepseek.labelKey).toBe('pages.ai.model.providers.deepseek.label');
+    expect(deepseek.icon).toBe('simple-icons:deepseek');
+    expect(deepseek.baseUrl).toBe('https://api.deepseek.com/v1');
+    expect(deepseek.docsUrl).toBe('https://api-docs.deepseek.com');
+
+    const qwenEmbedding = presetOf('qwen').models.find(
+      (model) => model.modelType === 'Embedding',
+    );
+    expect(qwenEmbedding?.dimension).toBe(1024);
+    expect(qwenEmbedding?.supportsTools).toBeUndefined();
+
+    expect(presetOf('ollama').timeoutSeconds).toBe(120);
   });
 
-  it('只有 Chat 模板可声明工具调用能力位', () => {
-    for (const preset of PROVIDER_PRESETS) {
-      for (const model of preset.models) {
-        if (model.supportsTools) {
-          expect(model.modelType).toBe('Chat');
-        }
-      }
-    }
+  it('忽略空模型名行（后端实体已约束，这里只做防御）', () => {
+    const presets = groupProviderPresets([
+      ...FIXTURE_ROWS,
+      row('deepseek', 'Chat', '   ', 3),
+    ]);
+
+    expect(
+      presets.find((preset) => preset.key === 'deepseek')?.models,
+    ).toHaveLength(2);
+  });
+
+  it('未知供应商使用兜底展示名与语义图标', () => {
+    const presets = groupProviderPresets([
+      row('my-gateway', 'Chat', 'custom-model', 1),
+    ]);
+
+    expect(presets[0]?.key).toBe('my-gateway');
+    expect(presets[0]?.labelKey).toBe('my-gateway');
+    expect(presets[0]?.icon).toBe('lucide:box');
+  });
+
+  it('Chat 行可声明 supportsTools=Y', () => {
+    const presets = groupProviderPresets([
+      row('qwen', 'Chat', 'qwen-tool', 1, { supportsTools: true }),
+    ]);
+
+    expect(presets[0]?.models[0]?.supportsTools).toBe('Y');
   });
 });
 
@@ -129,14 +192,9 @@ describe('按用途取模板', () => {
     expect(presetModelsOfType(presetOf('deepseek'), 'Rerank')).toEqual([]);
   });
 
-  it('同一供应商可同时提供多种用途模板', () => {
-    const qwen = presetOf('qwen');
-
-    expect(presetModelsOfType(qwen, 'Chat').length).toBeGreaterThan(0);
-    expect(presetModelsOfType(qwen, 'Embedding').length).toBeGreaterThan(0);
-    expect(presetModelsOfType(presetOf('siliconflow'), 'Rerank').length).toBe(
-      1,
-    );
+  it('hasPresetForType 与用途过滤一致', () => {
+    expect(hasPresetForType(presetOf('qwen'), 'Embedding')).toBe(true);
+    expect(hasPresetForType(presetOf('siliconflow'), 'Chat')).toBe(false);
   });
 });
 
@@ -152,7 +210,7 @@ describe('slugifyModelKey', () => {
   });
 
   it('结果满足后端 modelKey 规则且不超过 50 字符', () => {
-    for (const preset of PROVIDER_PRESETS) {
+    for (const preset of grouped()) {
       for (const model of preset.models) {
         const key = slugifyModelKey(model.name);
         expect(key.length).toBeLessThanOrEqual(50);
@@ -175,7 +233,7 @@ describe('applyProviderPreset', () => {
     expect(next.modelType).toBe('Chat');
     expect(next.modelKey).toBe('deepseek-v4-pro');
     expect(next.displayName).toBe(
-      'pages.ai.model.providers.deepseek.label pages.ai.model.providers.deepseek.models.v4Pro',
+      'pages.ai.model.providers.deepseek.label deepseek-v4-pro',
     );
     expect(auto.modelKey).toBe('deepseek-v4-pro');
     expect(auto.modelName).toBe('deepseek-v4-pro');
@@ -206,7 +264,7 @@ describe('applyProviderPreset', () => {
     const { next } = applyProviderPreset(
       {
         dimension: 1024,
-        fallbackModelKey: 'chat-backup',
+        fallbackChain: ['chat-backup'],
         modelType: 'Embedding',
       },
       siliconflow,
@@ -216,7 +274,7 @@ describe('applyProviderPreset', () => {
 
     expect(next.modelType).toBe('Rerank');
     expect(next.dimension).toBeNull();
-    expect(next.fallbackModelKey).toBeNull();
+    expect(next.fallbackChain).toEqual([]);
     expect(next.modelName).toBe('BAAI/bge-reranker-v2-m3');
   });
 
@@ -283,7 +341,7 @@ describe('applyProviderPreset', () => {
   });
 
   it('任一模板套用 + 归一化后都应通过表单校验', () => {
-    for (const preset of PROVIDER_PRESETS) {
+    for (const preset of grouped()) {
       for (const model of preset.models) {
         const { next } = applyProviderPreset({}, preset, model, EMPTY_AUTO);
         const normalized = normalizeAiModelFormValues(

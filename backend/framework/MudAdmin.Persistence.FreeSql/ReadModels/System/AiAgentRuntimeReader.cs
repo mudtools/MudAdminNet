@@ -19,7 +19,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 /// </para>
 /// </summary>
 public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
-    IAiAgentMcpStore mcpStore)
+    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore = null)
     : IAiAgentRuntimeReader
 {
     public Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default)
@@ -50,6 +50,19 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         CancellationToken ct = default)
     {
         var pairs = await LoadActivePublishedAsync(_ => true, NormalizeDomain(domain), ct);
+        return await MapAsync(pairs, ct);
+    }
+
+    public async Task<IReadOnlyList<AiPublishedAgent>> ListPublishedByIdsAsync(IReadOnlyCollection<long> agentIds,
+        string? domain, CancellationToken ct = default)
+    {
+        var ids = agentIds?.Distinct().ToArray() ?? [];
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var pairs = await LoadActivePublishedAsync(a => ids.Contains(a.Id), NormalizeDomain(domain), ct);
         return await MapAsync(pairs, ct);
     }
 
@@ -107,6 +120,8 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         var versionIds = pairs.Select(pair => pair.Version.Id).ToArray();
         var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, ct);
         var mcpRefs = await mcpStore.GetServerIdsByVersionsAsync(versionIds, ct);
+        var subAgentRefs = await subAgentStore.GetSubAgentIdsByVersionsAsync(versionIds, ct);
+        var skillRefs = await LoadSkillRefsAsync(versionIds, ct);
         return pairs.Select(pair =>
         {
             var (agent, version) = pair;
@@ -129,6 +144,9 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
                 refs.TryGetValue(version.Id, out var knowledgeIds) ? knowledgeIds : [],
                 mcpRefs.TryGetValue(version.Id, out var mcpServerIds)
                     ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
+                subAgentRefs.TryGetValue(version.Id, out var subAgentIds) ? subAgentIds : [],
+                skillRefs.TryGetValue(version.Id, out var skillBindings)
+                    ? skillBindings.Select(binding => binding.SkillPackageId).ToArray() : [],
                 SplitDomains(agent.VisibleDomains),
                 agent.Icon);
         }).ToList();
@@ -155,6 +173,8 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         var versionIds = versions.Select(v => v.Id).ToArray();
         var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, ct);
         var mcpRefs = await mcpStore.GetServerIdsByVersionsAsync(versionIds, ct);
+        var subAgentRefs = await subAgentStore.GetSubAgentIdsByVersionsAsync(versionIds, ct);
+        var skillRefs = await LoadSkillRefsAsync(versionIds, ct);
         var pending = new HashSet<long>();
         foreach (var group in versions.GroupBy(v => v.AgentId))
         {
@@ -166,7 +186,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
             {
                 continue;
             }
-            if (HasPendingChange(draft, published, refs, mcpRefs))
+            if (HasPendingChange(draft, published, refs, mcpRefs, subAgentRefs, skillRefs))
             {
                 pending.Add(group.Key);
             }
@@ -174,13 +194,23 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         return pending;
     }
 
+    /// <summary>技能包引用批量读取；存储未装配时按无引用处理（兼容未启用 AI 资产的宿主）。</summary>
+    private Task<IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>>> LoadSkillRefsAsync(
+        long[] versionIds, CancellationToken ct)
+        => skillStore is null
+            ? Task.FromResult<IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>>>
+                (new Dictionary<long, IReadOnlyList<AiAgentSkillBinding>>())
+            : skillStore.GetBindingsByVersionsAsync(versionIds, ct);
+
     /// <summary>
     /// 草稿与已发布快照是否语义不同：用版本对比同一口径（正文、参数、技能、知识库、MCP 任一变化都算）。
     /// 草稿 JSON 与快照 JSON 结构不同（后者已冻结正文），因此不能直接比哈希。
     /// </summary>
     private static bool HasPendingChange(SysAiAgentVersion draft, SysAiAgentVersion published,
         IReadOnlyDictionary<long, IReadOnlyList<long>> refs,
-        IReadOnlyDictionary<long, IReadOnlyList<long>> mcpRefs)
+        IReadOnlyDictionary<long, IReadOnlyList<long>> mcpRefs,
+        IReadOnlyDictionary<long, IReadOnlyList<long>> subAgentRefs,
+        IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>> skillRefs)
     {
         static IReadOnlyList<long> Ids(IReadOnlyDictionary<long, IReadOnlyList<long>> source, long versionId)
             => source.TryGetValue(versionId, out var list) ? list : [];
@@ -188,11 +218,19 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         static IReadOnlyList<string> ServerIds(IReadOnlyDictionary<long, IReadOnlyList<long>> source, long versionId)
             => [.. Ids(source, versionId).Select(id => id.ToString(CultureInfo.InvariantCulture))];
 
+        static IReadOnlyList<long> SkillIds(
+            IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>> source, long versionId)
+            => source.TryGetValue(versionId, out var bindings)
+                ? bindings.Select(binding => binding.SkillPackageId).Order().ToArray()
+                : [];
+
         try
         {
             return AiAgentConfigComparer.CompareVersions(published.ConfigJson, draft.ConfigJson,
                 Ids(refs, published.Id), Ids(refs, draft.Id),
-                ServerIds(mcpRefs, published.Id), ServerIds(mcpRefs, draft.Id)).Count > 0;
+                ServerIds(mcpRefs, published.Id), ServerIds(mcpRefs, draft.Id),
+                Ids(subAgentRefs, published.Id), Ids(subAgentRefs, draft.Id),
+                SkillIds(skillRefs, published.Id), SkillIds(skillRefs, draft.Id)).Count > 0;
         }
         catch (Exception ex) when (ex is ServiceException or JsonException)
         {

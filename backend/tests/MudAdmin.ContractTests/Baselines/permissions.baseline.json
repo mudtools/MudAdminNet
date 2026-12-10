@@ -214,6 +214,9 @@
     "AiModelController.List": [
       "ai:model:list"
     ],
+    "AiModelController.Presets": [
+      "ai:model:list"
+    ],
     "AiModelController.Remove": [
       "ai:model:remove"
     ],
@@ -247,6 +250,9 @@
     "AiPromptController.Versions": [
       "ai:prompt:query"
     ],
+    "AiSessionController.Compactions": [
+      "ai:chat:use"
+    ],
     "AiSessionController.ContextUsage": [
       "ai:chat:use"
     ],
@@ -261,6 +267,21 @@
     ],
     "AiSessionController.Turns": [
       "ai:chat:use"
+    ],
+    "AiSkillPackageController.GetInfo": [
+      "ai:skill:list"
+    ],
+    "AiSkillPackageController.List": [
+      "ai:skill:list"
+    ],
+    "AiSkillPackageController.Remove": [
+      "ai:skill:manage"
+    ],
+    "AiSkillPackageController.SetStatus": [
+      "ai:skill:manage"
+    ],
+    "AiSkillPackageController.Upload": [
+      "ai:skill:manage"
     ],
     "AiToolController.CancelAction": [
       "document:document:upload"
@@ -1691,6 +1712,8 @@
     "ai:prompt:edit",
     "ai:prompt:query",
     "ai:prompt:remove",
+    "ai:skill:list",
+    "ai:skill:manage",
     "ai:tool:edit",
     "ai:tool:list",
     "ai:usage:list",

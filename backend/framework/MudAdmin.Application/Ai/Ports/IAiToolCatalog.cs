@@ -8,8 +8,9 @@ namespace MudAdmin.Application.Ai.Ports;
 /// <param name="Name">工具函数名（运行时调用标识）。</param>
 /// <param name="DisplayName">工具显示名（面向使用者的产品名称，未登记时回退为函数名）。</param>
 /// <param name="ToolKey">稳定授权键，用于目录去重、角色授权与运行时校验。</param>
+/// <param name="WritesData">是否会产生写副作用（ask 模式下被硬过滤）；MCP 与只读工具为 false。</param>
 public sealed record AiToolDescriptor(string Name, string DisplayName, string Description, string Source,
-    string ToolKey, bool RequiresGrant);
+    string ToolKey, bool RequiresGrant, bool WritesData = false);
 
 /// <summary>
 /// 工具目录（元数据侧）：把内置 AIFunction、业务只读工具与外部 MCP 工具归一为同一份清单，

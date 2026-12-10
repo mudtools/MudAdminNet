@@ -1,8 +1,10 @@
 using FreeSql;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
@@ -49,6 +51,30 @@ public sealed class GetSysAiModelQueryHandler(IFreeSql fsql)
     }
 }
 
+/// <summary>
+/// 模型模板预设目录 Handler（PRD-23 §3.3）：按用途过滤、Sort 升序；
+/// 与前端静态预设相比，此处是「从模板快速填充」的唯一事实来源。
+/// </summary>
+public sealed class GetAiProviderModelPresetsQueryHandler(ISysAiProviderModelPresetRepository repository)
+    : IQueryHandler<GetAiProviderModelPresetsQuery, IReadOnlyList<AiProviderModelPresetVo>>
+{
+    public async ValueTask<IReadOnlyList<AiProviderModelPresetVo>> Handle(GetAiProviderModelPresetsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var items = await repository.ListEnabledAsync(cancellationToken);
+        var modelType = string.IsNullOrWhiteSpace(query.ModelType) ? null : query.ModelType.Trim();
+        return items
+            .Where(item => modelType is null
+                || string.Equals(item.ModelType, modelType, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(item => item.Sort)
+            .ThenBy(item => item.Provider)
+            .ThenBy(item => item.ModelName)
+            .Select(item => new AiProviderModelPresetVo(item.Provider, item.ModelType, item.ModelName,
+                item.Dimension, item.SupportsTools, item.BaseUrl, item.DocsUrl, item.Sort))
+            .ToList();
+    }
+}
+
 /// <summary>实体 → 视图（唯一映射点，避免多个 Handler 各写一份掩码口径）。</summary>
 internal static class SysAiModelMapper
 {
@@ -76,7 +102,7 @@ internal static class SysAiModelMapper
         ReasoningOutput = entity.ReasoningOutput,
         Status = entity.Status,
         IsDefault = entity.IsDefault,
-        FallbackModelKey = entity.FallbackModelKey,
+        FallbackChain = entity.GetFallbackChain(),
         DailyQuota = entity.DailyQuota,
         Remark = entity.Remark,
         CreateTime = entity.CreateTime,

@@ -49,16 +49,20 @@ export interface AiAgentPublishCheckResult {
   issues: AiAgentPublishIssue[];
 }
 
-/** 工具与 MCP 服务标识；不保存实时发现的工具明细 */
+/** 工具、MCP 服务与技能包标识；不保存实时发现的工具明细 */
 export interface AiAgentSkillsConfig {
   mcpServerIds?: null | string[];
+  /** 技能包 ID（草稿/快照），运行期按引用版本读取；空数组 = 未绑定 */
+  skillPackageIds?: ID[] | null;
   toolNames?: null | string[];
 }
 
-/** 编排预算 */
+/** 编排预算与子智能体引用 */
 export interface AiAgentOrchestrationConfig {
   maxContextChars: number;
   maxMessages: number;
+  /** 已发布子智能体 ID；禁止自身与循环引用（发布体检校验） */
+  subAgentIds?: ID[] | null;
 }
 
 /**

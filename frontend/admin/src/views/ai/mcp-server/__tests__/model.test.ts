@@ -53,6 +53,7 @@ describe('MCP 服务表单转换', () => {
       status: '0',
       headers: null,
       clearHeaders: false,
+      enabledTools: [],
       version: 4,
     });
   });
@@ -106,6 +107,7 @@ describe('MCP 服务表单转换', () => {
       status: '0',
       headers: null,
       clearHeaders: false,
+      enabledTools: [],
     });
   });
 

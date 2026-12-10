@@ -78,3 +78,23 @@ public sealed class GetAiContextUsageQueryHandler(IAiContextUsageProvider usageP
         return await usageProvider.GetAsync(sessionId!, cancellationToken);
     }
 }
+
+/// <summary>
+/// 会话压缩记录：标识不合法按业务错误拒绝；存储层负责会话归属校验（越权与不存在同语义返回空）。
+/// </summary>
+public sealed class GetAiSessionCompactionsQueryHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)
+    : IQueryHandler<GetAiSessionCompactionsQuery, IReadOnlyList<AiChatCompactionItem>>
+{
+    public async ValueTask<IReadOnlyList<AiChatCompactionItem>> Handle(GetAiSessionCompactionsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var sessionId = query.SessionId?.Trim();
+        if (!AiSessionKeys.IsValid(sessionId))
+        {
+            throw new DomainException("会话标识不合法");
+        }
+
+        var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法读取会话压缩记录");
+        return await sessionStore.ListCompactionsAsync(userId, sessionId!, query.Limit, cancellationToken);
+    }
+}

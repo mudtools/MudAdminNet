@@ -15,6 +15,7 @@ import {
   aiModelAdd,
   aiModelInfo,
   aiModelList,
+  aiModelPresets,
   aiModelTest,
   aiModelUpdate,
 } from '@/api/ai/model';
@@ -46,15 +47,18 @@ import {
   AI_MODEL_TYPE_OPTIONS,
   createAiModelFormValues,
   isLocalEndpoint,
+  MAX_FALLBACK_CHAIN,
   normalizeAiModelFormValues,
+  normalizeFallbackChain,
   validateAiModelFormValues,
 } from './model';
 import {
   applyProviderPreset,
-  findProviderPreset,
+  findProviderMeta,
+  groupProviderPresets,
   missingVersionSegment,
   presetModelsOfType,
-  PROVIDER_PRESETS,
+  PROVIDER_KEYS,
   rerankEndpoint,
 } from './provider-presets';
 import { showTestResult } from './test-result';
@@ -116,12 +120,37 @@ const statusOptions = getDictOptions(DictEnum.SYS_NORMAL_DISABLE);
 /** 降级模型候选：其它「已启用」的 Chat 模型（后端也会校验存在且启用，这里只做防呆） */
 const fallbackOptions = ref<{ label: string; value: string }[]>([]);
 
-/** 动态排除当前模型自身：编辑标识后候选仍可能包含它 */
-const fallbackSelectOptions = computed(() =>
-  fallbackOptions.value.filter(
-    (item) => item.value !== formData.value.modelKey,
+/**
+ * 降级链槽位视图：数组顺序即降级顺序（第 1 槽最先重试）。
+ * 槽位式多选天然有序、无重复，避免 antd 多选框按候选顺序重排导致“顺序丢失”。
+ */
+const fallbackSlots = computed(() => {
+  const chain = formData.value.fallbackChain ?? [];
+  return Array.from({ length: MAX_FALLBACK_CHAIN }, (_, index) =>
+    index < chain.length ? chain[index] : null,
+  );
+});
+
+/** 各槽位候选：排除当前模型自身与其它槽已选值，防止重复进入降级链 */
+const fallbackSlotOptions = computed(() =>
+  fallbackSlots.value.map((_, slot) =>
+    fallbackOptions.value.filter(
+      (item) =>
+        item.value !== formData.value.modelKey &&
+        !fallbackSlots.value.some(
+          (selected, index) => index !== slot && selected === item.value,
+        ),
+    ),
   ),
 );
+
+/** 写回某一顺位：清空中间槽时后续槽整体前移，保持数组紧凑有序 */
+function setFallbackSlot(slot: number, value?: null | string) {
+  const next = fallbackSlots.value.map((selected, index) =>
+    index === slot ? (value ?? null) : selected,
+  );
+  formData.value.fallbackChain = next.filter((item): item is string => !!item);
+}
 
 async function loadFallbackOptions(selfKey?: string) {
   try {
@@ -258,18 +287,37 @@ const lastAuto = ref<AutoFilled>({
   modelKey: '',
   modelName: '',
 });
+/** 聚合后的模板目录（唯一真源：后端 GET /ai/model/presets） */
+const presets = ref<ProviderPreset[]>([]);
+const presetsLoading = ref(false);
+const presetsLoadFailed = ref(false);
+
+async function loadPresets() {
+  presetsLoading.value = true;
+  presetsLoadFailed.value = false;
+  try {
+    const rows = await aiModelPresets();
+    presets.value = groupProviderPresets(rows ?? []);
+  } catch (error) {
+    console.error(error);
+    presets.value = [];
+    presetsLoadFailed.value = true;
+  } finally {
+    presetsLoading.value = false;
+  }
+}
 /** 表单已有端点/模型名：面板据此提示"套用会覆盖" */
 const hasExistingPresetValues = computed(
   () => !!formData.value.baseUrl?.trim() || !!formData.value.modelName?.trim(),
 );
 
 const providerOptions = computed(() =>
-  PROVIDER_PRESETS.map((preset) => ({
+  PROVIDER_KEYS.map((key) => ({
     label: t('pages.ai.model.providerOption', {
-      label: t(preset.labelKey),
-      key: preset.key,
+      label: t(findProviderMeta(key)?.labelKey ?? key),
+      key,
     }),
-    value: preset.key,
+    value: key,
   })),
 );
 
@@ -289,7 +337,7 @@ function resolveModelType(value: unknown): AiModelType {
 
 /** 预设图标：按 value 反查，未知供应商返回 undefined（不显示图标） */
 function findPresetIcon(key?: unknown) {
-  return typeof key === 'string' ? findProviderPreset(key)?.icon : undefined;
+  return typeof key === 'string' ? findProviderMeta(key)?.icon : undefined;
 }
 
 /**
@@ -302,7 +350,7 @@ function presetIcon(key?: unknown) {
 
 /** 供应商输入框左侧图标：手填的自建网关没有对应预设，此时不显示图标 */
 const providerPreset = computed(() =>
-  findProviderPreset(formData.value.provider),
+  findProviderMeta(formData.value.provider),
 );
 
 function applyPreset(
@@ -540,6 +588,8 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       // 面板每次打开都从关闭开始：用户需要时再主动呼出，避免误覆盖
       presetPanelOpen.value = false;
       lastAuto.value = { displayName: '', modelKey: '', modelName: '' };
+      // 目录与详情/候选并行：目录失败不阻断编辑已有模型（仅面板不可用）
+      const presetReady = loadPresets();
 
       if (isUpdate.value && id) {
         const detail = await aiModelInfo(id);
@@ -550,7 +600,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
             // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
             apiKey: '',
             dailyQuota: detail.dailyQuota ?? 0,
-            fallbackModelKey: detail.fallbackModelKey ?? null,
+            fallbackChain: normalizeFallbackChain(detail.fallbackChain),
             modelType: detail.modelType ?? 'Chat',
             remark: detail.remark ?? '',
           },
@@ -559,7 +609,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       } else {
         formData.value = getDefaultValues();
         // 空态引导传入 presetKey + presetType：套用该用途的第一个模板（用户只需补密钥）
-        const preset = findProviderPreset(incomingPreset);
+        const preset = presets.value.find(
+          (item) => item.key === incomingPreset,
+        );
         const model =
           presetModelsOfType(preset, incomingType ?? 'Chat')[0] ??
           preset?.models[0];
@@ -571,6 +623,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
           applyPreset(preset, model, true);
         }
       }
+      await presetReady;
       await loadFallbackOptions(formData.value.modelKey);
       await markInitialized();
     } catch (error) {
@@ -944,25 +997,35 @@ async function handleClosed() {
         </FormItem>
         <FormItem
           v-if="isChat"
-          :label="$t('pages.ai.model.fallbackModelLabel')"
-          name="fallbackModelKey"
+          :label="$t('pages.ai.model.fallbackChainLabel')"
+          name="fallbackChain"
         >
-          <Select
-            v-model:value="formData.fallbackModelKey"
-            allow-clear
-            class="w-full"
-            :options="fallbackSelectOptions"
-            option-filter-prop="label"
-            :placeholder="$t('pages.ai.model.fallbackModelPlaceholder')"
-            show-search
-          />
+          <div class="grid grid-cols-3 gap-x-3">
+            <Select
+              v-for="slot in MAX_FALLBACK_CHAIN"
+              :key="slot"
+              allow-clear
+              class="w-full"
+              :options="fallbackSlotOptions[slot - 1]"
+              option-filter-prop="label"
+              :placeholder="
+                $t('pages.ai.model.fallbackSlotPlaceholder', { slot })
+              "
+              show-search
+              :value="fallbackSlots[slot - 1]"
+              @change="
+                (value: string | undefined) =>
+                  setFallbackSlot(slot - 1, value ?? null)
+              "
+            />
+          </div>
         </FormItem>
       </div>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
         {{ $t('pages.ai.model.dailyQuotaHint') }}
       </div>
       <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        {{ $t('pages.ai.model.fallbackHint') }}
+        {{ $t('pages.ai.model.fallbackChainHint') }}
       </div>
 
       <Divider>{{ $t('pages.ai.model.sectionStatus') }}</Divider>
@@ -1037,8 +1100,12 @@ async function handleClosed() {
     <AiModelPresetPanel
       v-model:open="presetPanelOpen"
       :has-existing="hasExistingPresetValues"
+      :load-failed="presetsLoadFailed"
+      :loading="presetsLoading"
       :model-type="formData.modelType"
+      :presets="presets"
       @apply="handlePanelApply"
+      @retry="loadPresets"
     />
   </BasicDrawer>
 </template>

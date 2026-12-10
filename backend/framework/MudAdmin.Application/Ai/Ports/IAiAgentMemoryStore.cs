@@ -45,4 +45,10 @@ public interface IAiAgentMemoryStore
 
     /// <summary>当前用户启用且未过期的记忆总数</summary>
     Task<int> CountActiveAsync(long userId, DateTime nowUtc, CancellationToken ct = default);
+
+    /// <summary>
+    /// 批量记录召回命中（HitCount + 1、LastHitTime = nowUtc；仅本人记忆）。
+    /// 召回旁路调用：失败只影响热度统计，不影响已产出的召回结果。
+    /// </summary>
+    Task RecordHitsAsync(long userId, IReadOnlyList<long> ids, DateTime nowUtc, CancellationToken ct = default);
 }

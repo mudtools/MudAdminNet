@@ -43,6 +43,7 @@ import ChatMessageList from './components/chat-message-list.vue';
 import ChatStatusBar from './components/chat-status-bar.vue';
 import ConsentDialog from './components/consent-dialog.vue';
 import DocumentSaveDialog from './components/document-save-dialog.vue';
+import SamplingOverridePopover from './components/sampling-override-popover.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
 import { buildModelOptions } from './model-options';
@@ -114,6 +115,8 @@ const {
   phases,
   degradedFrom,
   activeModelKey,
+  setSamplingOverride,
+  effectiveParameters,
   recommendedQuestions,
   contextUsage,
   pendingAction,
@@ -153,6 +156,9 @@ const {
   loadMore: loadMoreSessions,
   remove: removeSession,
   loadTurns,
+  compactions,
+  loadCompactions,
+  clearCompactions,
 } = useAiSessions(props.platform.api);
 
 /** 历史会话打开序号：快速连点时只认最后一次，避免旧响应覆盖新会话 */
@@ -161,6 +167,7 @@ let sessionLoadSeq = 0;
 /** 切换会话/新会话/切换智能体时作废在途的历史加载 */
 function invalidateSessionLoad() {
   sessionLoadSeq += 1;
+  clearCompactions();
 }
 
 /** 库内问答：锁定单个知识库作用域，不允许在面板内切换智能体 */
@@ -245,6 +252,16 @@ watch(
   (basic) => setQuestionRecommend(basic?.questionRecommend),
   { immediate: true },
 );
+
+/**
+ * 一轮生成结束后刷新压缩记录：服务端可能在本轮触发被动压缩，
+ * 时间线需及时出现「第 N 轮前已压缩为摘要」条目。
+ */
+watch(streaming, (value) => {
+  if (!value && sessionId.value) {
+    void loadCompactions(sessionId.value);
+  }
+});
 
 /**
  * 当前智能体绑定的模型（PRD DES-01 覆盖显性化的基准线）：
@@ -415,6 +432,7 @@ async function handleSelectSession(session: AiSessionSummaryItem) {
     picking.value = false;
     await messageListRef.value?.scrollToBottom();
     void loadContextUsage();
+    void loadCompactions(session.sessionId);
   } catch (caught) {
     if (seq !== sessionLoadSeq) {
       return;
@@ -947,6 +965,17 @@ onBeforeUnmount(stop);
             @close-error="clearError"
             @close-notice="clearNotice"
           />
+          <!-- 本轮参数调试（PRD-23 G3）：仅管理端注入 platform.debugSampling -->
+          <div
+            v-if="platform.debugSampling"
+            class="flex shrink-0 items-center justify-end gap-2 text-xs"
+          >
+            <SamplingOverridePopover
+              :disabled="streaming"
+              :effective-parameters="effectiveParameters"
+              @apply="setSamplingOverride"
+            />
+          </div>
           <ChatMessageList
             ref="messageListRef"
             :attachment-url="attachmentUrl"
@@ -954,6 +983,7 @@ onBeforeUnmount(stop);
             :can-manage-models="canManageModels"
             :commands="selectedAgentBasic?.commands"
             :can-save-document="canSaveDocument"
+            :compactions="compactions"
             :messages="messages"
             :open-questions="selectedAgentBasic?.openQuestions"
             :open-script="selectedAgentBasic?.openScript"

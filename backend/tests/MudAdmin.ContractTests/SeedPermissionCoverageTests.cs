@@ -55,7 +55,8 @@ public sealed class SeedPermissionCoverageTests
         { "ai:usage:list", "用量分析", "ai/usage/index" },
         { "ai:knowledge:list", "AI 知识库", "system/ai-knowledge/index" },
         { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" },
-        { "ai:memory:query", "AI 记忆", "ai/memory/index" }
+        { "ai:memory:query", "AI 记忆", "ai/memory/index" },
+        { "ai:skill:list", "AI 技能", "ai/skill-package/index" }
     };
 
     [Fact]
@@ -109,7 +110,7 @@ public sealed class SeedPermissionCoverageTests
     {
         var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
 
-        Assert.Equal(8, children.Count);
+        Assert.Equal(9, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
     }
 

@@ -65,4 +65,15 @@ public sealed class AiSessionController(IMediator mediator) : ControllerBase
     [RepeatSubmit]
     public async Task<R<bool>> Rollback([FromRoute] string sessionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new RollbackAiSessionTurnCommand(sessionId), ct));
+
+    /// <summary>
+    /// 压缩记录（GET /ai/session/{sessionId}/compactions）：会话「详情」抽屉展示每次压缩的时间、跨度与摘要；
+    /// 越权与不存在同语义返回空列表。
+    /// </summary>
+    [OperLog("AI 对话", BusinessType.Query, Action = "查询会话压缩记录", Target = "AI 会话",
+        TargetRouteKey = "sessionId", IsSaveResponseData = false)]
+    [HttpGet("{sessionId}/compactions")]
+    public async Task<R<IReadOnlyList<AiChatCompactionItem>>> Compactions([FromRoute] string sessionId,
+        [FromQuery] int limit = 50, CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new GetAiSessionCompactionsQuery(sessionId, limit), ct));
 }

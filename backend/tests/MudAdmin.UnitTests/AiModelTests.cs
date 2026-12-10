@@ -133,10 +133,16 @@ public class AiModelTests
             Operations.Add("clear-fallback:" + string.Join(',', modelKeys));
             var keys = modelKeys.ToHashSet(StringComparer.Ordinal);
             var affected = 0;
-            foreach (var item in Items.Where(item => item.FallbackModelKey is not null
-                                                     && keys.Contains(item.FallbackModelKey)))
+            foreach (var item in Items)
             {
-                item.FallbackModelKey = null;
+                var chain = item.GetFallbackChain();
+                if (chain.Count == 0 || !chain.Any(keys.Contains))
+                {
+                    continue;
+                }
+
+                var remaining = chain.Where(key => !keys.Contains(key)).ToArray();
+                item.FallbackChainJson = SysAiModel.SerializeFallbackChain(remaining, item.ModelKey);
                 affected++;
             }
             return Task.FromResult(affected);
@@ -480,7 +486,7 @@ public class AiModelTests
             reasoningEffort: AiReasoningEfforts.High, reasoningOutput: AiReasoningOutputs.Summary);
 
         entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
-            fallbackModelKey: null, temperature: null, topP: null, maxOutputTokens: null,
+            fallbackChain: null, temperature: null, topP: null, maxOutputTokens: null,
             reasoningEffort: null, reasoningOutput: null);
 
         Assert.Null(entity.Temperature);
@@ -495,14 +501,14 @@ public class AiModelTests
     {
         var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
             "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
-            fallbackModelKey: "backup", reasoningEffort: AiReasoningEfforts.High,
+            fallbackChain: new[] { "backup" }, reasoningEffort: AiReasoningEfforts.High,
             reasoningOutput: AiReasoningOutputs.Full);
 
         entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
             modelType: SysAiModel.RerankModelType);
 
         Assert.Equal(SysAiModel.RerankModelType, entity.ModelType);
-        Assert.Null(entity.FallbackModelKey);
+        Assert.False(entity.HasFallback);
         Assert.Null(entity.ReasoningEffort);
         Assert.Null(entity.ReasoningOutput);
     }
@@ -512,7 +518,7 @@ public class AiModelTests
     {
         Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType,
             null, "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
-            fallbackModelKey: "backup", dimension: 768));
+            fallbackChain: new[] { "backup" }, dimension: 768));
     }
 
     [Fact]
@@ -762,26 +768,27 @@ public class AiModelTests
     // ── 降级链与每日配额 ────────────────────────────
 
     [Fact]
-    public void 降级模型不能指向自身()
+    public void 降级链不能指向自身()
     {
         var ex = Assert.Throws<DomainException>(() =>
             SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y", "0",
-                "N", null, fallbackModelKey: "a"));
+                "N", null, fallbackChain: new[] { "a" }));
         Assert.Contains("自身", ex.Message);
     }
 
     [Fact]
-    public void 降级模型空串表示清除且非法标识被拒绝()
+    public void 降级链空集合表示清除且非法标识被拒绝()
     {
         var entity = SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
-            "0", "N", null, fallbackModelKey: "b");
-        Assert.Equal("b", entity.FallbackModelKey);
+            "0", "N", null, fallbackChain: new[] { "b", "c" });
+        Assert.Equal(new[] { "b", "c" }, entity.GetFallbackChain());
 
-        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, fallbackModelKey: "");
-        Assert.Null(entity.FallbackModelKey);
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, fallbackChain: []);
+        Assert.False(entity.HasFallback);
 
         Assert.Throws<DomainException>(() =>
-            entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, fallbackModelKey: "Bad Key"));
+            entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+                fallbackChain: new[] { "Bad Key" }));
     }
 
     [Fact]
@@ -801,7 +808,7 @@ public class AiModelTests
         var repository = new FakeRepository();
         var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
         var bo = Bo("a");
-        bo.FallbackModelKey = "missing";
+        bo.FallbackChain = new[] { "missing" };
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
@@ -816,7 +823,7 @@ public class AiModelTests
         repository.Seed(Entity("backup", enabled: false));
         var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
         var bo = Bo("a");
-        bo.FallbackModelKey = "backup";
+        bo.FallbackChain = new[] { "backup" };
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
@@ -830,7 +837,7 @@ public class AiModelTests
         repository.Seed(Entity("embedding-backup", modelType: SysAiModel.EmbeddingModelType, dimension: 768));
         var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
         var bo = Bo("chat");
-        bo.FallbackModelKey = "embedding-backup";
+        bo.FallbackChain = new[] { "embedding-backup" };
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
@@ -848,7 +855,7 @@ public class AiModelTests
         var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
         var bo = Bo("chat");
         bo.Id = 1;
-        bo.FallbackModelKey = "embedding-backup";
+        bo.FallbackChain = new[] { "embedding-backup" };
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysAiModelCommand(bo), CancellationToken.None));
@@ -863,7 +870,7 @@ public class AiModelTests
         var repository = new FakeRepository();
         repository.Seed(Entity("target"));
         var dependent = repository.Seed(Entity("dependent"));
-        dependent.FallbackModelKey = "target";
+        dependent.FallbackChainJson = SysAiModel.SerializeFallbackChain(new[] { "target" }, "dependent");
         var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
         var bo = Bo("target", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
         bo.Id = 1;
@@ -872,7 +879,7 @@ public class AiModelTests
 
         Assert.Equal(SysAiModel.EmbeddingModelType,
             repository.Items.Single(item => item.ModelKey == "target").ModelType);
-        Assert.Null(repository.Items.Single(item => item.ModelKey == "dependent").FallbackModelKey);
+        Assert.False(repository.Items.Single(item => item.ModelKey == "dependent").HasFallback);
         Assert.Contains("clear-fallback:target", repository.Operations);
     }
 
@@ -882,7 +889,7 @@ public class AiModelTests
         var repository = new FakeRepository();
         repository.Seed(Entity("old"));
         var other = repository.Seed(Entity("other"));
-        other.FallbackModelKey = "old";
+        other.FallbackChainJson = SysAiModel.SerializeFallbackChain(new[] { "old" }, "other");
         var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
 
         var bo = Bo("renamed");
@@ -890,7 +897,7 @@ public class AiModelTests
         await handler.Handle(new UpdateSysAiModelCommand(bo), CancellationToken.None);
 
         Assert.Equal("renamed", repository.Items.Single(item => item.Id == 1).ModelKey);
-        Assert.Null(repository.Items.Single(item => item.ModelKey == "other").FallbackModelKey);
+        Assert.False(repository.Items.Single(item => item.ModelKey == "other").HasFallback);
         Assert.Contains("clear-fallback:old", repository.Operations);
     }
 
@@ -901,7 +908,7 @@ public class AiModelTests
         repository.Seed(Entity("victim", isDefault: true));
         var keeper = repository.Seed(Entity("keeper"));
         var dependent = repository.Seed(Entity("dependent"));
-        dependent.FallbackModelKey = "victim";
+        dependent.FallbackChainJson = SysAiModel.SerializeFallbackChain(new[] { "victim" }, "dependent");
 
         // 默认模型不可删 → 先把默认项挪到 keeper
         repository.Items.Single(item => item.ModelKey == "victim").MarkDefault(false);
@@ -911,7 +918,7 @@ public class AiModelTests
         await handler.Handle(new DeleteSysAiModelCommand([1]), CancellationToken.None);
 
         Assert.DoesNotContain(repository.Items, item => item.ModelKey == "victim");
-        Assert.Null(repository.Items.Single(item => item.ModelKey == "dependent").FallbackModelKey);
+        Assert.False(repository.Items.Single(item => item.ModelKey == "dependent").HasFallback);
     }
 
     // ── Registry ────────────────────────────────────────

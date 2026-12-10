@@ -18,8 +18,19 @@ public static class AiMemoryTypes
     /// <summary>其他</summary>
     public const string Other = "other";
 
+    /// <summary>短期记忆（一次性事实；写入必须带过期时间，1 小时–7 天）</summary>
+    public const string ShortTerm = "short_term";
+
+    /// <summary>用户指正（可被 delete_memory 优先清理）</summary>
+    public const string Feedback = "feedback";
+
+    /// <summary>全部合法取值</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [Preference, Fact, Task, Other, ShortTerm, Feedback];
+
     /// <summary>是否合法取值</summary>
-    public static bool IsValid(string? value) => value is Preference or Fact or Task or Other;
+    public static bool IsValid(string? value)
+        => value is Preference or Fact or Task or Other or ShortTerm or Feedback;
 }
 
 /// <summary>

@@ -58,6 +58,25 @@ describe('buildChatRequest', () => {
     expect(request.agentId).toBeNull();
   });
 
+  it('本轮覆盖只下发非空字段（全空不下发）', () => {
+    const partial = buildChatRequest('问题', 'abc123', '', [], null, null, {
+      temperature: 0.7,
+      topP: null,
+      maxOutputTokens: 1024,
+    });
+    expect(partial.override).toEqual({
+      temperature: 0.7,
+      maxOutputTokens: 1024,
+    });
+
+    const empty = buildChatRequest('问题', 'abc123', '', [], null, null, {
+      temperature: null,
+      topP: null,
+      maxOutputTokens: null,
+    });
+    expect(empty.override).toBeUndefined();
+  });
+
   it('智能体作用域下不携带知识库字段值', () => {
     const request = buildChatRequest('智能体问题', '', '', [], 'agent-1');
 

@@ -1,26 +1,27 @@
-import type { AiModel, AiModelType } from '@/api/ai/model/model';
+import type {
+  AiModel,
+  AiModelType,
+  AiProviderModelPreset,
+} from '@/api/ai/model/model';
 
 /**
- * 供应商预设：**纯前端静态输入辅助**，不落库、不建接口、不进字典。
+ * 供应商展示元数据 + 模板聚合辅助。
+ *
+ * **模板数据（模型清单/端点/文档）唯一真源是后端 `GET /ai/model/presets`**
+ * （表 `sys_ai_provider_model_preset`）；本文件只保留后端没有的展示信息
+ * （厂商名/图标/特殊说明 i18n key）与套用逻辑，不再复制一份静态模型清单。
  *
  * 维护约定：
  * 1. 只放**长期稳定**的通用模型名，不追新（新模型用户可手输）；
- * 2. 每个预设必须带 `docsUrl`，UI 显示"以官方文档为准"，避免预设过期后成为唯一事实来源；
- * 3. 每季度核对一次，端点变更以官方文档为准；发现失效直接删条目，不留历史；
- * 4. 每个模型必须声明 `modelType`：Embedding 必须带正整数 `dimension`，Rerank 不得带维度，
- *    只有 Chat 可声明 `supportsTools`。约束由 `__tests__/provider-presets.test.ts` 守住。
- *
- * 最后核对：2026-12-05（各厂商官方文档）。上游模型下线很快，套用后请先点「测试连接」确认可用。
- *
- * 预设只决定"填什么"，不决定"允许什么"：套用后每个字段仍可手改，后端也不对 provider 做强枚举校验。
+ * 2. 每个供应商的展示元数据必须给出 `labelKey` 与 `icon`；图标走离线打包，
+ *    名称需真实存在于本地图标集，否则界面只渲染空白；
+ * 3. 上游模型下线很快，套用后请先点「测试连接」确认可用；发现失效由后端目录删条目。
  */
 
-/** 单个上游模型 */
+/** 单个上游模型（由后端预设行聚合而来） */
 export interface ProviderModelPreset {
   /** 上游模型名（传给 OpenAI 兼容端点的 model 参数） */
   name: string;
-  /** 下拉展示名的 i18n key */
-  labelKey: string;
   /** 用途：模板与表单的「模型类型」联动，避免对话模型被套进向量/重排配置 */
   modelType: AiModelType;
   /** Embedding 输出维度（必须与上游返回一致；其它类型不得填写） */
@@ -29,7 +30,7 @@ export interface ProviderModelPreset {
   supportsTools?: 'N' | 'Y';
 }
 
-/** 单个供应商预设 */
+/** 单个供应商预设（聚合后的面板/套用视图） */
 export interface ProviderPreset {
   /** provider 字段值（仅展示与统计，后端不做分支） */
   key: string;
@@ -41,308 +42,169 @@ export interface ProviderPreset {
    * 无官方品牌的厂商用语义图标兜底，不引远程图标。
    */
   icon: string;
-  /** OpenAI 兼容根地址（含版本段） */
-  baseUrl: string;
+  /** OpenAI 兼容根地址（含版本段；取自该供应商的预设行，可空表示由用户填写） */
+  baseUrl?: string;
   /** 官方文档（用户可自行核对） */
-  docsUrl: string;
-  /** 特殊说明的 i18n key：如"模型名需填推理接入点 ID" */
+  docsUrl?: string;
+  /** 特殊说明的 i18n key：如“模型名需填推理接入点 ID” */
   descriptionKey?: string;
-  /** 是否必须密钥（本地推理为 false） */
-  requiresApiKey: boolean;
   /** 建议超时（秒），缺省不动表单值 */
   timeoutSeconds?: number;
   /** 该供应商提供的全部用途模型（同一供应商可同时提供 Chat/Embedding/Rerank） */
   models: ProviderModelPreset[];
 }
 
-/** 构造对话模型预设（13 家供应商的首批模板都是 Chat，显式收口避免漏标类型） */
-function chat(
-  name: string,
-  labelKey: string,
-  supportsTools?: 'N' | 'Y',
-): ProviderModelPreset {
-  return {
-    name,
-    labelKey,
-    modelType: 'Chat',
-    ...(supportsTools ? { supportsTools } : {}),
-  };
+/** 供应商展示元数据（后端目录只给 provider 标识，厂商名/图标在前端维护） */
+interface ProviderMeta {
+  key: string;
+  labelKey: string;
+  icon: string;
+  descriptionKey?: string;
+  timeoutSeconds?: number;
 }
 
-/** 构造向量模型预设：维度是必填项，套用后直接写入表单 */
-function embedding(
-  name: string,
-  labelKey: string,
-  dimension: number,
-): ProviderModelPreset {
-  return { name, labelKey, modelType: 'Embedding', dimension };
-}
-
-/** 构造重排模型预设：不带维度，端点由后端自动补 /rerank */
-function rerank(name: string, labelKey: string): ProviderModelPreset {
-  return { name, labelKey, modelType: 'Rerank' };
-}
-
-export const PROVIDER_PRESETS: ProviderPreset[] = [
+const PROVIDER_META: readonly ProviderMeta[] = [
   {
     key: 'deepseek',
     labelKey: 'pages.ai.model.providers.deepseek.label',
     icon: 'simple-icons:deepseek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    docsUrl: 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing',
     descriptionKey: 'pages.ai.model.providers.deepseek.description',
-    requiresApiKey: true,
-    models: [
-      chat('deepseek-v4-pro', 'pages.ai.model.providers.deepseek.models.v4Pro'),
-      chat('deepseek-flash', 'pages.ai.model.providers.deepseek.models.flash'),
-    ],
   },
   {
     key: 'qwen',
     labelKey: 'pages.ai.model.providers.qwen.label',
     icon: 'simple-icons:qwen',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    docsUrl: 'https://help.aliyun.com/zh/model-studio/core-concepts',
     descriptionKey: 'pages.ai.model.providers.qwen.description',
-    requiresApiKey: true,
-    models: [
-      chat('qwen4-max', 'pages.ai.model.providers.qwen.models.qwen4Max'),
-      chat('qwen3.7-plus', 'pages.ai.model.providers.qwen.models.qwen37Plus'),
-      chat('qwen3.8-flash', 'pages.ai.model.providers.qwen.models.qwen38Flash'),
-      embedding(
-        'text-embedding-v4',
-        'pages.ai.model.providers.qwen.models.textEmbeddingV4',
-        1024,
-      ),
-      embedding(
-        'text-embedding-v3',
-        'pages.ai.model.providers.qwen.models.textEmbeddingV3',
-        1024,
-      ),
-    ],
   },
   {
     key: 'zhipu',
     labelKey: 'pages.ai.model.providers.zhipu.label',
     icon: 'ri:zhipu-ai-fill',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    docsUrl: 'https://docs.bigmodel.cn/cn/guide/start/model-overview',
     descriptionKey: 'pages.ai.model.providers.zhipu.description',
-    requiresApiKey: true,
-    models: [
-      chat('glm-5.3', 'pages.ai.model.providers.zhipu.models.glm53'),
-      chat('glm-5.3-flash', 'pages.ai.model.providers.zhipu.models.glm53Flash'),
-      chat('glm-4.7-flash', 'pages.ai.model.providers.zhipu.models.glm47Flash'),
-      embedding(
-        'embedding-3',
-        'pages.ai.model.providers.zhipu.models.embedding3',
-        2048,
-      ),
-      rerank('rerank', 'pages.ai.model.providers.zhipu.models.rerank'),
-    ],
   },
   {
     key: 'moonshot',
     labelKey: 'pages.ai.model.providers.moonshot.label',
     icon: 'simple-icons:kimi',
-    baseUrl: 'https://api.moonshot.cn/v1',
-    docsUrl: 'https://platform.kimi.com/docs',
     descriptionKey: 'pages.ai.model.providers.moonshot.description',
-    requiresApiKey: true,
-    models: [
-      chat(
-        'kimi-k3.1-pro',
-        'pages.ai.model.providers.moonshot.models.kimiK31Pro',
-      ),
-      chat(
-        'kimi-k3.1-pro-highspeed',
-        'pages.ai.model.providers.moonshot.models.kimiK31ProHighspeed',
-      ),
-      chat('kimi-k3', 'pages.ai.model.providers.moonshot.models.kimiK3'),
-    ],
   },
   {
+    // 无官方品牌图标，用语义图标兜底
     key: 'siliconflow',
     labelKey: 'pages.ai.model.providers.siliconflow.label',
-    // 无官方品牌图标，用语义图标兜底
     icon: 'lucide:cpu',
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    docsUrl: 'https://docs.siliconflow.cn/',
     descriptionKey: 'pages.ai.model.providers.siliconflow.description',
-    requiresApiKey: true,
-    models: [
-      chat(
-        'deepseek-ai/DeepSeek-V4-Pro',
-        'pages.ai.model.providers.siliconflow.models.deepseekV4Pro',
-      ),
-      chat(
-        'Qwen/Qwen3-VL-32B-Instruct',
-        'pages.ai.model.providers.siliconflow.models.qwen3Vl32b',
-      ),
-      chat('zai/GLM-5.3', 'pages.ai.model.providers.siliconflow.models.glm53'),
-      embedding(
-        'BAAI/bge-m3',
-        'pages.ai.model.providers.siliconflow.models.bgeM3',
-        1024,
-      ),
-      rerank(
-        'BAAI/bge-reranker-v2-m3',
-        'pages.ai.model.providers.siliconflow.models.bgeRerankerV2M3',
-      ),
-    ],
   },
   {
     key: 'volces',
     labelKey: 'pages.ai.model.providers.volces.label',
     icon: 'simple-icons:bytedance',
-    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    docsUrl: 'https://www.volcengine.com/docs/82379',
     descriptionKey: 'pages.ai.model.providers.volces.description',
-    requiresApiKey: true,
-    models: [
-      chat(
-        'doubao-seed-2-1-pro-260915',
-        'pages.ai.model.providers.volces.models.doubaoSeed21Pro',
-      ),
-      chat(
-        'doubao-seed-2-1-lite-260915',
-        'pages.ai.model.providers.volces.models.doubaoSeed21Lite',
-      ),
-    ],
   },
   {
     key: 'hunyuan',
     labelKey: 'pages.ai.model.providers.hunyuan.label',
     icon: 'simple-icons:tencentqq',
-    baseUrl: 'https://tokenhub.tencentmaas.com/v1',
-    docsUrl: 'https://cloud.tencent.com/document/product/1823/130079',
     descriptionKey: 'pages.ai.model.providers.hunyuan.description',
-    requiresApiKey: true,
-    models: [
-      chat('hy4', 'pages.ai.model.providers.hunyuan.models.hy4'),
-      chat('hy4-flash', 'pages.ai.model.providers.hunyuan.models.hy4Flash'),
-      chat('hy3', 'pages.ai.model.providers.hunyuan.models.hy3'),
-    ],
   },
   {
     key: 'qianfan',
     labelKey: 'pages.ai.model.providers.qianfan.label',
     icon: 'simple-icons:baidu',
-    baseUrl: 'https://qianfan.baidubce.com/v2',
-    docsUrl: 'https://cloud.baidu.com/doc/qianfan-docs/s/7m95lyy43',
     descriptionKey: 'pages.ai.model.providers.qianfan.description',
-    requiresApiKey: true,
-    models: [
-      chat('ernie-5.1', 'pages.ai.model.providers.qianfan.models.ernie51'),
-      chat(
-        'ernie-5.5-flash-preview',
-        'pages.ai.model.providers.qianfan.models.ernie55FlashPreview',
-      ),
-      chat(
-        'deepseek-v4-pro',
-        'pages.ai.model.providers.qianfan.models.deepseekV4ProHosted',
-      ),
-    ],
   },
   {
     key: 'minimax',
     labelKey: 'pages.ai.model.providers.minimax.label',
     icon: 'simple-icons:minimax',
-    baseUrl: 'https://api.minimaxi.com/v1',
-    docsUrl: 'https://platform.minimaxi.com/document',
     descriptionKey: 'pages.ai.model.providers.minimax.description',
-    requiresApiKey: true,
-    models: [
-      chat('MiniMax-M3', 'pages.ai.model.providers.minimax.models.minimaxM3'),
-      chat(
-        'MiniMax-M3.1-Flash',
-        'pages.ai.model.providers.minimax.models.minimaxM31Flash',
-      ),
-    ],
   },
   {
     key: 'antling',
     labelKey: 'pages.ai.model.providers.antling.label',
     icon: 'simple-icons:alipay',
-    baseUrl: 'https://api.ant-ling.com/v1',
-    docsUrl: 'https://developer.ant-ling.com/zh-CN/docs',
     descriptionKey: 'pages.ai.model.providers.antling.description',
-    requiresApiKey: true,
-    models: [
-      chat(
-        'Ling-3.2-flash',
-        'pages.ai.model.providers.antling.models.ling32Flash',
-      ),
-      chat(
-        'Ling-3.1-flash',
-        'pages.ai.model.providers.antling.models.ling31Flash',
-      ),
-      chat(
-        'Ling-3.0-flash-VL',
-        'pages.ai.model.providers.antling.models.ling30FlashVl',
-      ),
-      chat(
-        'Ling-3.0-flash',
-        'pages.ai.model.providers.antling.models.ling30Flash',
-      ),
-      chat(
-        'Ling-3.0-tiny',
-        'pages.ai.model.providers.antling.models.ling30Tiny',
-      ),
-    ],
   },
   {
+    // 无官方品牌图标，用语义图标兜底
     key: 'stepfun',
     labelKey: 'pages.ai.model.providers.stepfun.label',
-    // 无官方品牌图标，用语义图标兜底
     icon: 'lucide:sparkles',
-    baseUrl: 'https://api.stepfun.com/v1',
-    docsUrl: 'https://platform.stepfun.com/docs/zh/guides/developer/openai',
-    requiresApiKey: true,
-    models: [
-      chat(
-        'step-5-preview',
-        'pages.ai.model.providers.stepfun.models.step5Preview',
-      ),
-      chat(
-        'step-3.7-flash',
-        'pages.ai.model.providers.stepfun.models.step37Flash',
-      ),
-      chat(
-        'step-3.5-flash',
-        'pages.ai.model.providers.stepfun.models.step35Flash',
-      ),
-    ],
   },
   {
     key: 'ollama',
     labelKey: 'pages.ai.model.providers.ollama.label',
     icon: 'simple-icons:ollama',
-    baseUrl: 'http://localhost:11434/v1',
-    docsUrl: 'https://github.com/ollama/ollama/blob/main/docs/openai.md',
     descriptionKey: 'pages.ai.model.providers.ollama.description',
-    requiresApiKey: false,
     timeoutSeconds: 120,
-    models: [
-      chat('qwen3:8b', 'pages.ai.model.providers.ollama.models.qwen3_8b'),
-      chat('gpt-oss:20b', 'pages.ai.model.providers.ollama.models.gptOss20b'),
-      chat('gemma3:12b', 'pages.ai.model.providers.ollama.models.gemma3_12b'),
-      embedding(
-        'nomic-embed-text',
-        'pages.ai.model.providers.ollama.models.nomicEmbedText',
-        768,
-      ),
-      embedding('bge-m3', 'pages.ai.model.providers.ollama.models.bgeM3', 1024),
-    ],
   },
 ];
 
-/** 按 key 取预设（`presetKey` 由列表页空态引导传入） */
-export function findProviderPreset(key?: null | string) {
+/** 按 provider 取展示元数据（未知供应商标识返回 undefined，UI 用语义图标兜底） */
+export function findProviderMeta(
+  key?: null | string,
+): ProviderMeta | undefined {
   if (!key) {
     return undefined;
   }
-  return PROVIDER_PRESETS.find((preset) => preset.key === key);
+  return PROVIDER_META.find((meta) => meta.key === key);
+}
+
+/** 全部已知供应商标识（表单手填下拉也只列这些厂商） */
+export const PROVIDER_KEYS: readonly string[] = PROVIDER_META.map(
+  (meta) => meta.key,
+);
+
+/**
+ * 把后端预设行聚合成面板可用的供应商预设：
+ * - 按 `sort` 升序、同供应商内保持后端顺序；
+ * - `baseUrl`/`docsUrl` 取组内首个非空值（同供应商各行一致，缺失表示由用户填写）；
+ * - 模型行剔除空模型名，用途非法的行直接忽略（后端实体已约束，这里只做防御）。
+ */
+export function groupProviderPresets(
+  rows: readonly AiProviderModelPreset[],
+): ProviderPreset[] {
+  const groups = new Map<string, AiProviderModelPreset[]>();
+  for (const row of [...rows].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))) {
+    const provider = (row.provider ?? '').trim();
+    const modelName = (row.modelName ?? '').trim();
+    const modelType = row.modelType;
+    if (
+      !provider ||
+      !modelName ||
+      !['Chat', 'Embedding', 'Rerank'].includes(modelType)
+    ) {
+      continue;
+    }
+    const list = groups.get(provider);
+    if (list) {
+      list.push(row);
+    } else {
+      groups.set(provider, [row]);
+    }
+  }
+
+  const result: ProviderPreset[] = [];
+  for (const [provider, items] of groups) {
+    const meta = findProviderMeta(provider);
+    const first = items[0];
+    result.push({
+      key: provider,
+      labelKey: meta?.labelKey ?? provider,
+      icon: meta?.icon ?? 'lucide:box',
+      ...(first?.baseUrl ? { baseUrl: first.baseUrl } : {}),
+      ...(first?.docsUrl ? { docsUrl: first.docsUrl } : {}),
+      ...(meta?.descriptionKey ? { descriptionKey: meta.descriptionKey } : {}),
+      ...(meta?.timeoutSeconds ? { timeoutSeconds: meta.timeoutSeconds } : {}),
+      models: items.map((item) => ({
+        name: item.modelName.trim(),
+        modelType: item.modelType as AiModelType,
+        ...(item.dimension ? { dimension: item.dimension } : {}),
+        ...(item.supportsTools ? { supportsTools: 'Y' as const } : {}),
+      })),
+    });
+  }
+  return result;
 }
 
 /** 取某用途下的模板（模板区按用途过滤的唯一入口） */
@@ -401,7 +263,7 @@ export function applyProviderPreset(
 ): { auto: AutoFilled; next: Partial<AiModel> } {
   const next: Partial<AiModel> = {
     ...current,
-    baseUrl: preset.baseUrl,
+    baseUrl: preset.baseUrl ?? '',
     modelName: model.name,
     modelType: model.modelType,
     provider: preset.key,
@@ -416,7 +278,7 @@ export function applyProviderPreset(
   } else {
     next.dimension =
       model.modelType === 'Embedding' ? (model.dimension ?? null) : null;
-    next.fallbackModelKey = null;
+    next.fallbackChain = [];
     next.maxOutputTokens = null;
     next.supportsTools = 'N';
     next.supportsVision = 'N';
@@ -440,7 +302,7 @@ export function applyProviderPreset(
     auto.modelKey = generated;
   }
   if (!current.displayName || current.displayName === lastAuto.displayName) {
-    const generated = `${translate(preset.labelKey)} ${translate(model.labelKey)}`;
+    const generated = `${translate(preset.labelKey)} ${model.name}`;
     next.displayName = generated;
     auto.displayName = generated;
   }

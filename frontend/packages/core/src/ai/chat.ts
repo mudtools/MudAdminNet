@@ -1,4 +1,5 @@
 import type {
+  AiAgentModelParameters,
   AiAgentQuestionRecommend,
   AiChatAttachment,
   AiChatCitation,
@@ -6,6 +7,7 @@ import type {
   AiChatStreamChunk,
   AiContextUsage,
   AiPendingAction,
+  AiSamplingOverride,
 } from '@mud/contracts/ai';
 
 import type { AiApi } from './client.js';
@@ -51,6 +53,11 @@ export interface AiChatBubble {
   reasoning?: string;
   /** 用户在本轮产出任何内容前主动停止（保留占位以便重新生成） */
   stopped?: boolean;
+  /**
+   * 会话内轮次序号（仅历史轮次携带，来自服务端）；
+   * 供压缩记录按「第 N 轮之前」插入时间线定位。
+   */
+  seq?: number;
 }
 
 let fallbackId = 0;
@@ -95,6 +102,13 @@ export function useAiChat(deps: AiChatDeps) {
   const degradedFrom = ref<string>('');
   /** 本轮实际服务的模型标识（流式首帧回传；未降级时与所选一致） */
   const activeModelKey = ref<string>('');
+  /**
+   * 本轮临时采样覆盖（PRD-23 G3）：仅当轮生效、不落库，一轮结束后自动清空；
+   * 页面调试入口通过 setSamplingOverride 注入。
+   */
+  const samplingOverride = ref<AiSamplingOverride | null>(null);
+  /** 本轮实际生效的采样参数快照（服务端回显，用于调试提示与回溯） */
+  const effectiveParameters = ref<AiAgentModelParameters | null>(null);
   /** 一次性提示（上下文重置等阶段帧），发送下一轮时自动清除 */
   const notice = ref<string>('');
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
@@ -137,7 +151,13 @@ export function useAiChat(deps: AiChatDeps) {
       attachments,
       agentId.value,
       knowledgeBaseId.value,
+      samplingOverride.value,
     );
+  }
+
+  /** 设置/清除本轮采样覆盖（null 表示清除）；仅影响后续轮次，不清空已回显的生效参数 */
+  function setSamplingOverride(value: AiSamplingOverride | null) {
+    samplingOverride.value = value;
   }
 
   /**
@@ -177,6 +197,7 @@ export function useAiChat(deps: AiChatDeps) {
     error.value = '';
     notice.value = '';
     phases.value = [];
+    effectiveParameters.value = null;
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
     controller = new AbortController();
@@ -206,6 +227,10 @@ export function useAiChat(deps: AiChatDeps) {
             }
             if (chunk.modelKey) {
               activeModelKey.value = chunk.modelKey;
+            }
+            // 本轮生效参数：服务端按「覆盖后终值」回显，供调试入口核对
+            if (chunk.effectiveParameters) {
+              effectiveParameters.value = chunk.effectiveParameters;
             }
             if (chunk.agentId !== null && chunk.agentId !== undefined) {
               agentId.value = chunk.agentId;
@@ -319,6 +344,8 @@ export function useAiChat(deps: AiChatDeps) {
       if (generation === requestGeneration) {
         streaming.value = false;
         controller = null;
+        // 覆盖只作用于本轮：无论成功、失败还是中止都清空，避免误带到下一轮
+        samplingOverride.value = null;
         if (!assistant.content && !assistant.reasoning) {
           if (aborted) {
             // 用户主动停止且尚无任何产出：保留可重新生成的占位，
@@ -686,6 +713,9 @@ export function useAiChat(deps: AiChatDeps) {
     phases,
     degradedFrom,
     activeModelKey,
+    samplingOverride,
+    setSamplingOverride,
+    effectiveParameters,
     recommendedQuestions,
     contextUsage,
     pendingAction,

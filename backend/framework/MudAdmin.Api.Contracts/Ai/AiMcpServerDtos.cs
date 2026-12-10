@@ -27,6 +27,9 @@ public sealed class SysAiMcpServerVo
 
     public IReadOnlyList<string> HeaderNames { get; set; } = [];
 
+    /// <summary>勾选的外部工具名（空 = 全量暴露，兼容现状）</summary>
+    public IReadOnlyList<string> EnabledTools { get; set; } = [];
+
     public int? Version { get; set; }
 
     public DateTime? CreateTime { get; set; }
@@ -58,6 +61,9 @@ public sealed class SysAiMcpServerBo
     public IReadOnlyDictionary<string, string>? Headers { get; set; }
 
     public bool ClearHeaders { get; set; }
+
+    /// <summary>勾选的外部工具名（null = 不改，空数组 = 全量暴露）</summary>
+    public IReadOnlyList<string>? EnabledTools { get; set; }
 
     public string? Description { get; set; }
 
@@ -104,6 +110,9 @@ public sealed class SysAiMcpServerProbeVo
     public string? ServerVersion { get; set; }
 
     public int ToolCount { get; set; }
+
+    /// <summary>探测到的工具清单（供前端勾选；按服务隔离缓存）</summary>
+    public IReadOnlyList<string> Tools { get; set; } = [];
 
     public string? ErrorMessage { get; set; }
 }

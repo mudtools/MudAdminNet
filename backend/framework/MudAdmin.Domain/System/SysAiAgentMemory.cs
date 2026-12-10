@@ -7,8 +7,9 @@ namespace MudAdmin.Domain.System;
 /// 智能体长期记忆（sys_ai_agent_memory；docs/PRD/AI能力完善方案.md FR-1）：
 /// 按「用户 + 智能体（可空）」隔离，记录用户偏好、稳定事实与任务约束，供对话前语义召回。
 /// <para>
-/// 不变量：归属用户必填；类型只允许 preference/fact/task/other 且创建后不可改；
-/// 正文 ≤ 2000 字符、关键词 ≤ 200 字符、重要度 0–10。向量由服务端写入（JSON 浮点数组），
+/// 不变量：归属用户必填；类型只允许 preference/fact/task/other/short_term/feedback 且创建后不可改；
+/// 正文 ≤ 2000 字符、关键词 ≤ 200 字符、重要度 0–10；short_term 必须带 1 小时–7 天的过期时间。
+/// 向量由服务端写入（JSON 浮点数组），
 /// 嵌入为空时召回退化为关键词匹配；过期后立即退出召回，并由 <c>aiAgentMemoryClean</c> 任务分批物理删除。
 /// </para>
 /// </summary>
@@ -25,6 +26,12 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
 
     /// <summary>默认重要度</summary>
     public const int DefaultImportance = 5;
+
+    /// <summary>短期记忆最短留存（低于此时长视为无效的一次性事实）</summary>
+    public static readonly TimeSpan ShortTermMinLifetime = TimeSpan.FromHours(1);
+
+    /// <summary>短期记忆最长留存</summary>
+    public static readonly TimeSpan ShortTermMaxLifetime = TimeSpan.FromDays(7);
 
     /// <summary>主键（应用侧雪花；插入时由 AOP 自动填充）</summary>
     public long Id { get; set; }
@@ -50,8 +57,14 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
     /// <summary>向量（JSON 浮点数组；无 Embedding 模型时为空）</summary>
     public string? Embedding { get; set; }
 
-    /// <summary>过期时间（UTC，可空 = 长期有效）</summary>
+    /// <summary>过期时间（UTC，可空 = 长期有效；short_term 必填）</summary>
     public DateTime? ExpireTime { get; set; }
+
+    /// <summary>命中次数（召回被采纳时累加，用于热度排序）</summary>
+    public int HitCount { get; set; }
+
+    /// <summary>最近命中时间（UTC，可空 = 从未命中）</summary>
+    public DateTime? LastHitTime { get; set; }
 
     /// <summary>状态（0 正常 / 1 停用）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
@@ -62,9 +75,9 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
     /// <summary>是否已过期</summary>
     public bool IsExpired(DateTime nowUtc) => ExpireTime is { } expire && expire <= nowUtc;
 
-    /// <summary>创建记忆：校验归属、类型、正文长度与重要度。</summary>
+    /// <summary>创建记忆：校验归属、类型、正文长度、重要度与短期记忆过期时间。</summary>
     public static SysAiAgentMemory Create(long userId, long? agentId, string? memoryType, string? content,
-        string? keywords, int? importance, DateTime? expireTime)
+        string? keywords, int? importance, DateTime? expireTime, DateTime nowUtc)
     {
         if (userId <= 0)
         {
@@ -75,11 +88,13 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
             throw new DomainException("关联智能体标识不合法");
         }
 
+        var type = NormalizeType(memoryType);
+        ValidateExpireTime(type, expireTime, nowUtc);
         return new SysAiAgentMemory
         {
             UserId = userId,
             AgentId = agentId,
-            MemoryType = NormalizeType(memoryType),
+            MemoryType = type,
             Content = NormalizeContent(content),
             Keywords = NormalizeKeywords(keywords),
             Importance = NormalizeImportance(importance),
@@ -91,7 +106,7 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
     /// 更正记忆：类型不可改；<paramref name="keywords"/> 传 null 表示保持不变（空串表示清空）。
     /// </summary>
     public void UpdateDetails(string? content, string? keywords, int? importance, DateTime? expireTime,
-        bool updateExpireTime = true)
+        DateTime nowUtc, bool updateExpireTime = true)
     {
         Content = NormalizeContent(content);
         if (keywords is not null)
@@ -101,7 +116,37 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
         Importance = NormalizeImportance(importance);
         if (updateExpireTime)
         {
+            ValidateExpireTime(MemoryType, expireTime, nowUtc);
             ExpireTime = expireTime;
+        }
+    }
+
+    /// <summary>记录一次召回命中（异步旁路调用，失败不影响召回结果）。</summary>
+    public void RecordHit(DateTime nowUtc)
+    {
+        HitCount++;
+        LastHitTime = nowUtc;
+    }
+
+    /// <summary>
+    /// 过期时间校验：仅 short_term 强制要求，且时长落在 [1 小时, 7 天]；
+    /// 其余类型允许空（长期有效），也允许显式传值用于提前失效。
+    /// </summary>
+    public static void ValidateExpireTime(string memoryType, DateTime? expireTime, DateTime nowUtc)
+    {
+        if (!string.Equals(memoryType, AiMemoryTypes.ShortTerm, StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (expireTime is not { } expire)
+        {
+            throw new DomainException("短期记忆必须设置过期时间（1 小时–7 天）");
+        }
+
+        var lifetime = expire.ToUniversalTime() - nowUtc;
+        if (lifetime < ShortTermMinLifetime || lifetime > ShortTermMaxLifetime)
+        {
+            throw new DomainException("短期记忆的过期时间需在 1 小时至 7 天之间");
         }
     }
 
@@ -120,7 +165,7 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
         var value = memoryType?.Trim().ToLowerInvariant();
         return AiMemoryTypes.IsValid(value)
             ? value!
-            : throw new DomainException("记忆类型仅支持 preference、fact、task、other");
+            : throw new DomainException("记忆类型仅支持 preference、fact、task、other、short_term、feedback");
     }
 
     /// <summary>规范化正文：去首尾空白，拒绝空与超长</summary>
@@ -174,7 +219,7 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
             : DefaultImportance;
 }
 
-/// <summary>记忆类型稳定码（与 <c>AiMemoryTypes</c> 保持一致；Domain 不引用 Contracts，故在此重复定义）。</summary>
+/// <summary>记忆类型稳定码（与 <c>MudAdmin.Api.Contracts.Ai.AiMemoryTypes</c> 保持一致；Domain 不引用 Contracts，故在此重复定义）。</summary>
 public static class AiMemoryTypes
 {
     public const string Preference = "preference";
@@ -182,5 +227,12 @@ public static class AiMemoryTypes
     public const string Task = "task";
     public const string Other = "other";
 
-    public static bool IsValid(string? value) => value is Preference or Fact or Task or Other;
+    /// <summary>短期记忆（一次性事实；写入必须带过期时间，1 小时–7 天）</summary>
+    public const string ShortTerm = "short_term";
+
+    /// <summary>用户指正（可被 delete_memory 优先清理）</summary>
+    public const string Feedback = "feedback";
+
+    public static bool IsValid(string? value)
+        => value is Preference or Fact or Task or Other or ShortTerm or Feedback;
 }

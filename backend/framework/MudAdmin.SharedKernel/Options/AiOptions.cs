@@ -63,6 +63,9 @@ public sealed class AiOptions
     /// <summary>工具运行时护栏（内部调优，不落配置文件）</summary>
     public AiToolRuntimeOptions Tools { get; set; } = new();
 
+    /// <summary>文件型技能包（配置节 <c>Ai:Skill</c>；须登记 config.manifest.json）</summary>
+    public AiSkillOptions Skill { get; set; } = new();
+
     /// <summary>系统文档只读工具（部署键只保留 Ai:DocumentTools:Enabled）</summary>
     public AiDocumentToolOptions DocumentTools { get; set; } = new();
 
@@ -98,11 +101,43 @@ public sealed class AiToolRuntimeOptions
     /// <summary>单轮工具调用次数上限（所有业务/MCP 工具共用）</summary>
     public int MaxCallsPerTurn { get; set; } = 8;
 
+    /// <summary>
+    /// 单轮挂载工具数量上限（内置 → 业务 → 技能 → MCP 顺序裁剪，超出记 Warning）。
+    /// <para>纯内部调优：不落配置文件、不登记 manifest，由 <c>Ai__Tools__MaxToolsPerTurn</c> 注入。</para>
+    /// </summary>
+    public int MaxToolsPerTurn { get; set; } = 20;
+
     /// <summary>单轮工具结果字符总预算</summary>
     public int MaxTotalResultChars { get; set; } = 48_000;
 
     /// <summary>单条结果字符硬上限；必须 ≤ <see cref="MaxTotalResultChars"/></summary>
     public int HardResultCharsCap { get; set; } = 24_000;
+}
+
+/// <summary>
+/// 文件型技能包护栏（<c>Ai:Skill</c>）：只允许"提示词指令包 + 只读资源注入"，
+/// 不支持任意脚本执行；大小/条目/扩展名在服务上传入口强制校验。
+/// </summary>
+public sealed class AiSkillOptions
+{
+    /// <summary>技能包总开关；关闭后目录不登记技能工具、上传端点拒绝</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>ZIP 包字节上限（默认 2MB）</summary>
+    public int MaxPackageBytes { get; set; } = 2 * 1024 * 1024;
+
+    /// <summary>单文件字节上限（默认 500KB）</summary>
+    public int MaxEntryBytes { get; set; } = 500 * 1024;
+
+    /// <summary>ZIP 条目数上限（默认 50）</summary>
+    public int MaxEntries { get; set; } = 50;
+
+    /// <summary>允许的扩展名白名单（小写，含点；默认 .md/.txt/.json/.csv/.yaml）</summary>
+    public IReadOnlyList<string> AllowedExtensions { get; set; } =
+        [".md", ".txt", ".json", ".csv", ".yaml"];
+
+    /// <summary>技能正文注入单次工具结果上限（字符，默认 8k；SKILL.md 自身上限 20k 由领域层校验）</summary>
+    public int MaxInjectChars { get; set; } = 8_000;
 }
 
 /// <summary>
@@ -166,7 +201,10 @@ public sealed class AiMemoryOptions
     /// <summary>单次召回的最大条数</summary>
     public int MaxRecall { get; set; } = 3;
 
-    /// <summary>召回的最低综合分（余弦 × 0.7 + 重要度归一 × 0.3）</summary>
+    /// <summary>
+    /// 召回的最低综合分：相关性 × 0.7 + 重要度归一 × 0.3 + 封顶热度项，总分截断到 ≤1
+    /// （双通道时相关性为 RRF 归一化分；单通道为余弦/关键词）。默认 0.55。
+    /// </summary>
     public double MinScore { get; set; } = 0.55;
 
     /// <summary>单条记忆正文字符上限</summary>
@@ -177,6 +215,12 @@ public sealed class AiMemoryOptions
 
     /// <summary>召回独立超时（毫秒）；超时按"无记忆"继续</summary>
     public int RecallTimeoutMs { get; set; } = 1_500;
+
+    /// <summary>
+    /// 向量双通道开关（默认 false）：开启后记忆写库成功即异步同步到单集合
+    /// <c>{VectorStore:CollectionPrefix}_memory</c>，召回时关系库关键词通道与向量通道并行 RRF 融合。
+    /// </summary>
+    public bool VectorEnabled { get; set; }
 }
 
 /// <summary>思考过程配置（Ai:Reasoning）</summary>
@@ -267,6 +311,32 @@ public sealed class AiCompactionOptions
 {
     /// <summary>是否调用 LLM 生成摘要；关闭时仅用规则摘要拼接，裁剪行为不变</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>触发比（0.1–0.95）：未压缩历史估算 token 达到可用预算该比例即触发摘要压缩</summary>
+    public double TriggerRatio { get; set; } = 0.70;
+
+    /// <summary>压缩后目标水位（0–1）</summary>
+    public double TargetRatio { get; set; } = 0.50;
+
+    /// <summary>任何情况下保底的最近轮数</summary>
+    public int MinKeptTurns { get; set; } = 10;
+
+    /// <summary>摘要长度 ≤ 预算 × 比例，且 ≤ <see cref="AiContextSummarizerMaxSummaryChars"/> 取小</summary>
+    public double SummaryMaxRatio { get; set; } = 0.20;
+
+    /// <summary>单条消息正文入库前截断上限（字符）</summary>
+    public int MaxStoredContentChars { get; set; } = 20_000;
+
+    /// <summary>摘要硬上限常量（与 <c>AiContextSummarizer.MaxSummaryChars</c> 同源，避免跨程序集依赖）</summary>
+    public const int AiContextSummarizerMaxSummaryChars = 1_200;
+
+    /// <summary>把触发比钳制到合法区间。</summary>
+    public static double ClampTriggerRatio(double value)
+        => Math.Clamp(value, 0.1, 0.95);
+
+    /// <summary>把目标水位钳制到合法区间。</summary>
+    public static double ClampTargetRatio(double value)
+        => Math.Clamp(value, 0.05, 0.9);
 }
 
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>

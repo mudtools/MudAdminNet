@@ -190,5 +190,20 @@
   "publishAfterSaveTitle": "Draft saved",
   "publishAfterSaveContent": "This agent is not published yet, so the assistant side cannot see it. Publish now?",
   "publishNow": "Publish Now",
-  "publishLater": "Later"
+  "publishLater": "Later",
+  "mode": "Session Mode",
+  "modeExtra": "single = single agent; hierarchical = layered orchestration with published sub-agents",
+  "modeSingle": "Basic Single Agent",
+  "modeHierarchical": "Layered Orchestration",
+  "subAgents": "Sub-Agents",
+  "subAgentsExtra": "Only published sub-agents can be selected. Self-binding is forbidden and cycles are blocked by publish checks",
+  "subAgentsPlaceholder": "Select sub-agents to orchestrate",
+  "subAgentMaxItems": "Select at most {count} sub-agents",
+  "subAgentSelfForbidden": "Cannot bind the current agent to itself",
+  "subAgentUnavailable": "Invalid sub-agent #{id} (remove or republish it)",
+  "skillPackages": "Skill Packages",
+  "skillPackagesExtra": "Selected packages inject skill_{name} tools from the referenced version; disabling or deleting takes effect immediately",
+  "skillPackagesPlaceholder": "Select skill packages (ZIP import on AI Skills page)",
+  "skillPackageMaxItems": "Select at most {count} skill packages",
+  "skillUnavailable": "Invalid skill package #{id} (remove or re-enable it)"
 }

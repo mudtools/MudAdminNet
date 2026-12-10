@@ -95,5 +95,6 @@
   "envNameDuplicate": "环境变量名称不能重复",
   "envValueMaxLength": "环境变量 {name} 的值不能超过 1000 个字符",
   "envTooMany": "环境变量不能超过 {max} 项",
-  "envConflict": "清空环境变量与填写新环境变量不能同时进行"
+  "envConflict": "清空环境变量与填写新环境变量不能同时进行",
+  "enabledTools": "勾选暴露的工具"
 }

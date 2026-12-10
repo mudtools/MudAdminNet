@@ -1,5 +1,6 @@
 using FreeSql;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -33,6 +34,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         _fsql.GlobalFilter.Apply<MudAdmin.SharedKernel.Domain.LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         _fsql.CodeFirst.SyncStructure<SysAiChatSession>();
         _fsql.CodeFirst.SyncStructure<SysAiChatTurn>();
+        _fsql.CodeFirst.SyncStructure<SysAiChatCompaction>();
         SnowflakeId.Initialize();
         AuditAop.Register(_fsql, TimeProvider.System);
         _store = new AiChatSessionStore(_fsql);
@@ -429,5 +431,112 @@ public sealed class AiChatSessionStoreTests : IDisposable
 
         Assert.Empty(result.Turns);
         Assert.False(result.HasMore);
+    }
+
+    // ── PRD-23 §3.2 比例触发压缩与审计 ─────────────────────
+
+    /// <summary>构造 N 轮等长历史，便于精确核算触发比与目标水位</summary>
+    private async Task SeedEqualTurnsAsync(string sessionId, int turns, int contentLength)
+    {
+        var text = new string('内', contentLength);
+        for (var i = 0; i < turns; i++)
+        {
+            await _store.AppendTurnAsync(Write(sessionId, $"{i}-{text}", text));
+        }
+    }
+
+    [Fact]
+    public async Task 达到触发比应按目标水位压缩并标记trigger()
+    {
+        await SeedEqualTurnsAsync("s-trigger", 2, 100);
+
+        // 无 token 计数器时 token 口径退化为字符数；预算 400、触发比 0.5、目标比 0.5
+        var context = await _store.FindContextAsync(UserId, "s-trigger", ModelKey, null, null, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 10, 400, "agent", 0, 400,
+            new AiCompactionPolicy(MinKeptTurns: 0, TriggerRatio: 0.5, TargetRatio: 0.5));
+
+        Assert.NotNull(context);
+        Assert.False(context!.ContextReset);
+        Assert.Equal(AiCompactionSources.Trigger, context.CompactionSource);
+        // 保留区回落到目标水位（200 字符 = 400 × 0.5），而不是满额 400
+        Assert.True(context.Messages.Sum(message => message.Content.Length) <= 200);
+        Assert.NotNull(context.DroppedThroughSeq);
+    }
+
+    [Fact]
+    public async Task 未达触发比但字符预算不足应标记passive()
+    {
+        await SeedEqualTurnsAsync("s-passive", 2, 60);
+
+        // 总历史 240 < 400×0.7=280：不触发主动压缩；字符预算 150 仍会裁剪
+        var context = await _store.FindContextAsync(UserId, "s-passive", ModelKey, null, null, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 10, 150, "agent", 0, 400,
+            new AiCompactionPolicy(MinKeptTurns: 1, TriggerRatio: 0.7, TargetRatio: 0.5));
+
+        Assert.NotNull(context);
+        Assert.Equal(AiCompactionSources.Passive, context!.CompactionSource);
+        Assert.NotNull(context.DroppedThroughSeq);
+    }
+
+    [Fact]
+    public async Task 保底轮次内的最近历史不应被裁掉()
+    {
+        await SeedEqualTurnsAsync("s-minkeep", 2, 50);
+
+        // 预算极小，但 MinKeptTurns=2（4 条消息）之内必须完整保留
+        var context = await _store.FindContextAsync(UserId, "s-minkeep", ModelKey, null, null, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 10, 1, "agent", 0, 1,
+            new AiCompactionPolicy(MinKeptTurns: 2, TriggerRatio: 0.7, TargetRatio: 0.5));
+
+        Assert.NotNull(context);
+        Assert.Equal(4, context!.Messages.Count);
+        Assert.Null(context.DroppedThroughSeq);
+    }
+
+    [Fact]
+    public async Task 携带附件的消息不应因裁剪丢失()
+    {
+        const string attachments = """[{"kind":"text","ossId":1,"name":"证据.txt"}]""";
+        await _store.AppendTurnAsync(new AiChatTurnWrite(UserId, "s-attach", ModelKey, "带附件的问题", attachments,
+            "回答一", null, 1, 2, 10, DateTime.UtcNow));
+        await _store.AppendTurnAsync(Write("s-attach", "第二轮问题", "第二轮回答"));
+
+        // 预算只够最新一轮；附件轮次在正常裁剪边界之外，必须钉住保留
+        var context = await _store.FindContextAsync(UserId, "s-attach", ModelKey, null, null, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 10, 10, "agent", 0, 400,
+            new AiCompactionPolicy(MinKeptTurns: 1, TriggerRatio: 0.7, TargetRatio: 0.5));
+
+        Assert.NotNull(context);
+        Assert.Equal(4, context!.Messages.Count);
+        Assert.Contains(context.Messages, message => message.Role == SysAiChatTurn.RoleUser
+                                                    && message.Content == "带附件的问题");
+    }
+
+    [Fact]
+    public async Task 压缩审计应按会话隔离且幂等去重()
+    {
+        await _store.AppendTurnAsync(Write("s1", "问题", "回答"));
+        await _store.AppendTurnAsync(Write("s2", "问题二", "回答二"));
+
+        var trigger = new AiChatCompactionWrite(UserId, "s1", ModelKey, 10, 20, 2, "摘要", 1,
+            AiCompactionSources.Trigger);
+        await _store.AddCompactionAsync(trigger);
+        // 同一 ThroughSeq 重试/并发不重复落库
+        await _store.AddCompactionAsync(trigger with { Summary = "重复摘要" });
+
+        // Passive 每会话只记最早一条
+        await _store.AddCompactionAsync(trigger with { ThroughSeq = 5, Source = AiCompactionSources.Passive });
+        await _store.AddCompactionAsync(trigger with { ThroughSeq = 9, Source = AiCompactionSources.Passive });
+
+        var rows = await _fsql.Select<SysAiChatCompaction>().Where(a => a.SessionId == "s1").ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal([2L, 5L], rows.OrderBy(row => row.ThroughSeq).Select(row => row.ThroughSeq).ToArray());
+
+        // 越权读取返回空；本人读取按时间正序
+        Assert.Empty(await _store.ListCompactionsAsync(UserId + 1, "s1", 10));
+        var items = await _store.ListCompactionsAsync(UserId, "s1", 10);
+        Assert.Equal(2, items.Count);
+        Assert.Equal(AiCompactionSources.Trigger, items[0].Source);
+        Assert.Equal(AiCompactionSources.Passive, items[1].Source);
     }
 }

@@ -17,6 +17,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 public sealed partial class AiAssetSeedService(
     ISysAiPromptRepository promptRepository,
     ISysAiAgentRepository agentRepository,
+    ISysAiProviderModelPresetRepository presetRepository,
     IAiModelCatalog modelCatalog,
     IIdGenerator idGenerator,
     IUnitOfWork unitOfWork,
@@ -28,6 +29,20 @@ public sealed partial class AiAssetSeedService(
         await unitOfWork.BeginAsync(cancellationToken);
         try
         {
+            // 模型模板预设：只补缺（同供应商 + 模型名已存在即跳过），运营改动不被覆盖
+            foreach (var seed in seeds.ProviderModelPresets ?? [])
+            {
+                if (await presetRepository.ExistsAsync(seed.Provider, seed.ModelName, cancellationToken))
+                {
+                    continue;
+                }
+                var preset = SysAiProviderModelPreset.Create(seed.Provider, seed.ModelType, seed.ModelName,
+                    seed.Dimension, seed.SupportsTools, seed.BaseUrl, seed.DocsUrl, seed.Sort);
+                preset.Id = seed.Id;
+                preset.CreateTime = timeProvider.GetUtcNow().UtcDateTime;
+                await presetRepository.AddAsync(preset, cancellationToken);
+            }
+
             // 提示词：逐个只补缺（含平台槽位）；用户改过的正文一律不覆盖
             SysAiPrompt? prompt = null;
             foreach (var seed in seeds.Prompts)

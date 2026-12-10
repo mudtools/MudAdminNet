@@ -48,7 +48,8 @@
     "usage": "用量分析",
     "knowledge": "AI 知识库",
     "mcp": "MCP 服务",
-    "memory": "AI 记忆"
+    "memory": "AI 记忆",
+    "skill": "AI 技能"
   },
   "workflow": {
     "root": "工作流",

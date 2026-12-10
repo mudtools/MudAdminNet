@@ -56,7 +56,8 @@ public sealed partial class McpServerProbe(
                 Connected = true,
                 ServerName = info?.Name,
                 ServerVersion = info?.Version,
-                ToolCount = tools.Count
+                ToolCount = tools.Count,
+                Tools = tools.Select(tool => tool.Name).ToArray()
             };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

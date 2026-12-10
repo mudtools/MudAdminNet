@@ -39,6 +39,11 @@ export interface AiDialogPlatform {
     },
   ): Promise<{ checked: boolean; confirmed: boolean }>;
   hasPermission(code: string): boolean;
+  /**
+   * 是否注入「本轮参数调试」入口（PRD-23 G3）：
+   * 仅管理端开启，业务端/移动端不暴露采样覆盖面板。
+   */
+  debugSampling?: boolean;
   openModelConfig?(): void;
   /** 打开文档中心：各端路由不同，由平台注入；未注入时不展示「打开文档中心」深链 */
   openDocumentCenter?(): void;

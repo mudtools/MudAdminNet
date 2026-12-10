@@ -10,7 +10,9 @@ public sealed record AiMcpServerConnection(
     string TransportType = "auto",
     string? Command = null,
     IReadOnlyList<string>? Arguments = null,
-    IReadOnlyDictionary<string, string>? Environment = null);
+    IReadOnlyDictionary<string, string>? Environment = null,
+    /// <summary>勾选的外部工具名（空/ null = 全量暴露）；运行期按此过滤后再挂载。</summary>
+    IReadOnlyList<string>? EnabledTools = null);
 
 /// <summary>AI 运行时读取已启用 MCP 服务的唯一目录。</summary>
 public interface IAiMcpServerDirectory

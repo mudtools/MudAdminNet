@@ -11,6 +11,12 @@ namespace MudAdmin.Application.Ai.Ports;
 /// <paramref name="CachedSummary"/> 非空表示库内摘要已覆盖全部被裁剪内容，可直接复用（无需再调 LLM）；
 /// <paramref name="Dropped"/> 是被裁剪轮次（仅含已加载部分，供摘要转写）。
 /// </para>
+/// <para>
+/// 压缩来源（PRD-23 §3.2）：<paramref name="CompactionSource"/> 为
+/// <see cref="AiCompactionSources.Trigger"/>（达 token 阈值主动压缩）/
+/// <see cref="AiCompactionSources.Passive"/>（未达阈值但因预算被动裁剪）/ null（无裁剪）。
+/// 调用方据此决定「是否调用摘要器」与「是否写审计记录」。
+/// </para>
 /// </summary>
 public sealed record AiChatSessionContext(
     string SessionId,
@@ -19,7 +25,24 @@ public sealed record AiChatSessionContext(
     IReadOnlyList<AiChatHistoryMessage> Messages,
     IReadOnlyList<AiChatHistoryMessage>? Dropped = null,
     long? DroppedThroughSeq = null,
-    string? CachedSummary = null);
+    string? CachedSummary = null,
+    string? CompactionSource = null);
+
+/// <summary>
+/// 一次压缩审计写入（<c>sys_ai_chat_compaction</c>；PRD-23 §3.2）：
+/// 只追加、不改写；同一会话同一 <paramref name="ThroughSeq"/> 只落一条（幂等由存储层保证），
+/// 用于「Passive 只记一次」与重试去重。
+/// </summary>
+public sealed record AiChatCompactionWrite(
+    long UserId,
+    string SessionId,
+    string? ModelKey,
+    long? AgentId,
+    long? AgentVersionId,
+    long ThroughSeq,
+    string Summary,
+    int DroppedTurns,
+    string Source);
 
 /// <summary>
 /// 一轮对话的写入参数（用户 + 助手两行在产出后一次性写入；<paramref name="AssistantContent"/>
@@ -83,11 +106,17 @@ public interface IAiChatSessionStore
     /// <summary>
     /// 读取会话上下文：会话不存在返回 null；模型、智能体、发布版本变更或超过活跃窗口时
     /// 返回 <see cref="AiChatSessionContext.ContextReset"/>=true 且消息为空。
-    /// 消息按时间正序返回，并按 <paramref name="maxTurns"/> 条数与 <paramref name="maxChars"/> 字符预算裁剪。
+    /// 消息按时间正序返回，并按 <paramref name="maxTurns"/> 条数、<paramref name="maxChars"/> 字符预算
+    /// 与 <paramref name="maxTokens"/> token 预算裁剪（token 口径与调用方同源）。
     /// </summary>
+    /// <param name="compaction">
+    /// 压缩策略：历史 token 达到触发比时收紧到目标水位（<see cref="AiChatSessionContext.CompactionSource"/>=trigger），
+    /// 否则用满额预算被动裁剪（passive）；null 表示不区分来源。
+    /// </param>
     Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
         long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-        string scopeKind, long scopeId, CancellationToken ct = default);
+        string scopeKind, long scopeId, int maxTokens = 0, AiCompactionPolicy? compaction = null,
+        CancellationToken ct = default);
 
     /// <summary>重置上下文代际并绑定新模型/智能体版本/作用域；旧代际轮次保留但不再进入上下文与历史重放。</summary>
     Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
@@ -112,6 +141,16 @@ public interface IAiChatSessionStore
     /// <summary>删除会话（逻辑删会话 + 物理删轮次）；不存在或不属于该用户返回 false</summary>
     Task<bool> DeleteAsync(long userId, string sessionId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 写入一条压缩审计：同一会话同一 <paramref name="write"/>.ThroughSeq 已存在时跳过（幂等），
+    /// 保证「Passive 只记一次」与重试不重复落库。失败由调用方告警，不影响对话。
+    /// </summary>
+    Task AddCompactionAsync(AiChatCompactionWrite write, CancellationToken ct = default);
+
+    /// <summary>按会话列出压缩审计（时间正序，最多 <paramref name="limit"/> 条）；会话不存在/越权返回空。</summary>
+    Task<IReadOnlyList<AiChatCompactionItem>> ListCompactionsAsync(long userId, string sessionId, int limit,
+        CancellationToken ct = default);
+
     /// <summary>分页列出当前用户的会话（按最后消息时间倒序）</summary>
     Task<PageResult<AiSessionSummaryItem>> ListAsync(long userId, int pageNum, int pageSize,
         CancellationToken ct = default);
@@ -122,7 +161,7 @@ public interface IAiChatSessionStore
     /// <summary>
     /// 上下文用量快照：按当前上下文代际取最近 <paramref name="maxTurns"/> 轮并按
     /// <paramref name="maxChars"/> 字符预算裁剪（至少保留最新一条），只读、无副作用；
-    /// 会话不存在返回 null。
+    /// 会话不存在返回 null。用于展示口径，不与对话链路的 token 触发判定强耦合。
     /// </summary>
     Task<AiChatUsageSnapshot?> GetUsageSnapshotAsync(long userId, string sessionId, int maxTurns, int maxChars,
         CancellationToken ct = default);

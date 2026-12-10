@@ -85,7 +85,8 @@ public sealed class UpdateSysAiAgentCommandHandler(ISysAiAgentRepository reposit
     }
 }
 
-public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository repository)
+public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository repository,
+    IAiAgentSubAgentStore? subAgentStore = null)
     : ICommandHandler<DeleteSysAiAgentCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysAiAgentCommand command, CancellationToken cancellationToken)
@@ -106,6 +107,11 @@ public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository reposit
             {
                 throw new ServiceException("智能体存在草稿或已发布版本，不能删除");
             }
+            // 被其它智能体引用为子智能体时先解引用，否则父运行时会指向已删资产
+            if (subAgentStore is not null && await subAgentStore.HasReferencesAsync(entity.Id, cancellationToken))
+            {
+                throw new ServiceException("智能体已被其它智能体引用为子智能体，不能删除");
+            }
             entity.MarkExpectedVersion(command.Versions[i]);
             if (!await repository.DeleteAsync(entity, cancellationToken))
             {
@@ -120,7 +126,9 @@ public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository reposit
 public sealed class SysAiAgentDraftCommandHandler(
     ISysAiAgentRepository repository,
     IAiAgentMcpStore mcpStore,
-    IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null)
+    IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null,
+    IAiAgentSubAgentStore? subAgentStore = null,
+    IAiAgentSkillStore? skillStore = null)
     : ICommandHandler<CreateSysAiAgentDraftCommand, SysAiAgentDraftResult>,
         ICommandHandler<UpdateSysAiAgentDraftCommand, SysAiAgentDraftResult>
 {
@@ -144,7 +152,8 @@ public sealed class SysAiAgentDraftCommandHandler(
         }
         await repository.AddAsync(agent, cancellationToken);
         return await SaveVersionAsync(body, agent, null, json, hash, config.Knowledge?.Ids ?? [],
-            config.Skills?.McpServerIds ?? [], cancellationToken);
+            config.Skills?.McpServerIds ?? [], config.Orchestration?.SubAgentIds ?? [],
+            config.Skills?.SkillPackageIds ?? [], cancellationToken);
     }
 
     public async ValueTask<SysAiAgentDraftResult> Handle(UpdateSysAiAgentDraftCommand command,
@@ -175,7 +184,8 @@ public sealed class SysAiAgentDraftCommandHandler(
         }
         var targetVersion = existingVersion?.Status == SysAiAgentVersion.Draft ? existingVersion : null;
         return await SaveVersionAsync(body, agent, targetVersion, json, hash, config.Knowledge?.Ids ?? [],
-            config.Skills?.McpServerIds ?? [], cancellationToken);
+            config.Skills?.McpServerIds ?? [], config.Orchestration?.SubAgentIds ?? [],
+            config.Skills?.SkillPackageIds ?? [], cancellationToken);
     }
 
     private async ValueTask<SysAiAgentVersion?> ResolveUpdateSourceAsync(SysAiAgentDraftBo body,
@@ -216,7 +226,8 @@ public sealed class SysAiAgentDraftCommandHandler(
 
     private async ValueTask<SysAiAgentDraftResult> SaveVersionAsync(SysAiAgentDraftBo body, SysAiAgent agent,
         SysAiAgentVersion? version, string json, string hash, IReadOnlyList<long> knowledgeIds,
-        IReadOnlyList<string> mcpServerIds, CancellationToken cancellationToken)
+        IReadOnlyList<string> mcpServerIds, IReadOnlyList<long> subAgentIds,
+        IReadOnlyList<long> skillPackageIds, CancellationToken cancellationToken)
     {
         if (version is null)
         {
@@ -240,6 +251,16 @@ public sealed class SysAiAgentDraftCommandHandler(
         await repository.ReplaceKnowledgeRefsAsync(version.Id, knowledgeIds, cancellationToken);
         await mcpStore.ReplaceServerRefsAsync(version.Id,
             mcpServerIds.Select(id => long.Parse(id, CultureInfo.InvariantCulture)).ToArray(), cancellationToken);
+        // 子智能体引用与知识/MCP 同口径：关系表唯一真相，快照 JSON 不保存 ID
+        if (subAgentStore is not null)
+        {
+            await subAgentStore.ReplaceRefsAsync(version.Id, subAgentIds, cancellationToken);
+        }
+        // 技能包引用同样只存关系表（含发布冻结版本）
+        if (skillStore is not null)
+        {
+            await skillStore.ReplaceRefsAsync(version.Id, skillPackageIds, cancellationToken);
+        }
         return new SysAiAgentDraftResult(agent.Id, version.Id, version.VersionNo);
     }
 }
@@ -248,7 +269,8 @@ public sealed class SysAiAgentDraftCommandHandler(
 public sealed class PublishSysAiAgentCommandHandler(
     ISysAiAgentRepository repository,
     TimeProvider timeProvider,
-    AiAgentPublishValidator publishValidator) : ICommandHandler<PublishSysAiAgentCommand, object?>
+    AiAgentPublishValidator publishValidator,
+    IAiAgentSkillStore? skillStore = null) : ICommandHandler<PublishSysAiAgentCommand, object?>
 {
     public async ValueTask<object?> Handle(PublishSysAiAgentCommand command, CancellationToken cancellationToken)
     {
@@ -282,6 +304,13 @@ public sealed class PublishSysAiAgentCommandHandler(
         var promptSnapshot = validation.Prompt!;
         var model = validation.Model!;
 
+        // 技能包按当前内容重新冻结版本：发布快照不保存 ID，运行期按冻结版本读取正文；
+        // 技能在草稿保存后又被更新时，这里把引用重绑到当前版本，避免旧快照找不到正文。
+        if (skillStore is not null)
+        {
+            await skillStore.ReplaceRefsAsync(version.Id, draft.Skills?.SkillPackageIds ?? [], cancellationToken);
+        }
+
         var parameters = draft.Parameters ?? new AiAgentModelParameters();
         draft = draft with
         {
@@ -310,7 +339,9 @@ public sealed class PublishSysAiAgentCommandHandler(
 public sealed class RollbackSysAiAgentCommandHandler(
     ISysAiAgentRepository repository,
     IAiAgentMcpStore mcpStore,
-    IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null)
+    IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null,
+    IAiAgentSubAgentStore? subAgentStore = null,
+    IAiAgentSkillStore? skillStore = null)
     : ICommandHandler<RollbackSysAiAgentCommand, SysAiAgentDraftResult>
 {
     public async ValueTask<SysAiAgentDraftResult> Handle(RollbackSysAiAgentCommand command,
@@ -354,6 +385,14 @@ public sealed class RollbackSysAiAgentCommandHandler(
         await repository.AddVersionAsync(draft, cancellationToken);
         await repository.ReplaceKnowledgeRefsAsync(draft.Id, sourceKnowledgeIds, cancellationToken);
         await mcpStore.CopyServerRefsAsync(source.Id, draft.Id, cancellationToken);
+        if (subAgentStore is not null)
+        {
+            await subAgentStore.CopyRefsAsync(source.Id, draft.Id, cancellationToken);
+        }
+        if (skillStore is not null)
+        {
+            await skillStore.CopyRefsAsync(source.Id, draft.Id, cancellationToken);
+        }
         return new SysAiAgentDraftResult(agent.Id, draft.Id, draft.VersionNo);
     }
 }
@@ -386,7 +425,8 @@ public sealed class ArchiveSysAiAgentCommandHandler(ISysAiAgentRepository reposi
     }
 }
 
-public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore)
+public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository repository, IAiAgentMcpStore mcpStore,
+    IAiAgentSubAgentStore? subAgentStore = null, IAiAgentSkillStore? skillStore = null)
     : ICommandHandler<DiscardSysAiAgentDraftCommand, object?>
 {
     public async ValueTask<object?> Handle(DiscardSysAiAgentDraftCommand command, CancellationToken cancellationToken)
@@ -406,6 +446,14 @@ public sealed class DiscardSysAiAgentDraftCommandHandler(ISysAiAgentRepository r
 
         version.MarkExpectedVersion(command.Version);
         await mcpStore.ReplaceServerRefsAsync(version.Id, [], cancellationToken);
+        if (subAgentStore is not null)
+        {
+            await subAgentStore.ReplaceRefsAsync(version.Id, [], cancellationToken);
+        }
+        if (skillStore is not null)
+        {
+            await skillStore.ReplaceRefsAsync(version.Id, [], cancellationToken);
+        }
         if (!await repository.DiscardDraftAsync(agent, version, cancellationToken))
         {
             throw new ConcurrencyConflictException();
