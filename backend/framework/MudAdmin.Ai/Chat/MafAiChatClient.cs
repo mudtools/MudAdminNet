@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -783,10 +784,10 @@ public sealed partial class MafAiChatClient(
             }
 
             var visibleTools = await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
-                publishedAgent.RuntimeSkills, ct,
+                publishedAgent.RuntimeSkills,
                 excludeWriteTools: string.Equals(chatMode, AiChatModes.Ask, StringComparison.Ordinal),
                 subAgents: subAgents, subContext: subContext, subAgentInvoker: subAgentInvoker,
-                skillRefs: publishedAgent.SkillRefs);
+                skillRefs: publishedAgent.SkillRefs, ct: ct);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标（M0）
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
@@ -828,14 +829,14 @@ public sealed partial class MafAiChatClient(
         // 历史与 RAG 参考资料共用发布快照中的字符预算；检索优先，剩余额度才用于历史。
         var userId = currentUser.UserId ?? 0;
         // 上下文消息上限：智能体编排预算为主，模型级 max_context_messages 非 0 时只能更小。
-        var maxMessages = publishedAgent.Config.Orchestration.MaxMessages;
+        var maxMessages = ResolveMaxMessages(publishedAgent);
         if (model.MaxContextMessages > 0)
         {
             maxMessages = Math.Min(maxMessages, model.MaxContextMessages);
         }
 
         var maxTurns = Math.Max(1, maxMessages / 2);
-        var maxContextChars = Math.Clamp(publishedAgent.Config.Orchestration.MaxContextChars, 1_000, 1_000_000);
+        var maxContextChars = Math.Clamp(ResolveMaxContextChars(publishedAgent), 1_000, 1_000_000);
         // 可用预算（PRD-23 §3.2）= 编排字符预算 − 本轮检索字符 − 系统指令字符；
         // token 口径同源换算后传给存储，使「触发判定」与「裁剪执行」用同一把尺（V4）。
         var retrievalChars = knowledgeContext.Sum(message => message.Content.Length);
@@ -1268,7 +1269,7 @@ public sealed partial class MafAiChatClient(
             : new HashSet<long>(scope.KnowledgeIds);
         var violations = 0;
         var citations = new List<AiChatCitation>(retrieved.Citations.Count);
-        var bodies = new List<string>(retrieved.Citations.Count);
+        var bodies = new List<string?>(retrieved.Citations.Count);
         for (var index = 0; index < retrieved.Citations.Count; index++)
         {
             var citation = retrieved.Citations[index];
@@ -1310,7 +1311,7 @@ public sealed partial class MafAiChatClient(
         for (var index = 0; index < citations.Count; index++)
         {
             var citation = citations[index];
-            contextText.Append($"[ID:{index + 1}] 知识库：{citation.KnowledgeName}；文件：{citation.FileName}\n")
+            contextText.Append(CultureInfo.InvariantCulture, $"[ID:{index + 1}] 知识库：{citation.KnowledgeName}；文件：{citation.FileName}\n")
                 .Append(bodies[index]).Append('\n');
         }
         contextText.Append("</knowledge_context>\n").Append(CitationPromptSpec);
@@ -1813,6 +1814,12 @@ public sealed partial class MafAiChatClient(
         var keep = Math.Max(0, maxChars - StoredTruncationMarker.Length);
         return content[..keep] + StoredTruncationMarker;
     }
+
+    /// <summary>读取发布快照的编排预算（上下文消息条数上限）。</summary>
+    private static int ResolveMaxMessages(AiPublishedAgent agent) => agent.Config.Orchestration.MaxMessages;
+
+    /// <summary>读取发布快照的编排预算（上下文字符上限）。</summary>
+    private static int ResolveMaxContextChars(AiPublishedAgent agent) => agent.Config.Orchestration.MaxContextChars;
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

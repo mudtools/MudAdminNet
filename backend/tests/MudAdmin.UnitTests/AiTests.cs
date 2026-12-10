@@ -35,6 +35,11 @@ public class AiTests
     /// <summary>测试登录用户 ID（会话键按用户分区：ai:session:{userId}:{sessionId}）</summary>
     private const long TestUserId = 7;
 
+    // 降级链夹具（CA1861：常量数组提为静态只读，避免每次调用重新分配）
+    private static readonly string[] FallbackBackupChain = ["backup"];
+    private static readonly string[] GoneChain = ["gone"];
+    private static readonly string[] FallbackModelChain = ["fallback-model"];
+
     [Fact]
     public void AI工具授权键应规范化并限制长度()
     {
@@ -1002,7 +1007,7 @@ int? maxChars = null, CancellationToken ct = default)
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(Agent(modelKey: "bound-model", governance: new AiAgentGovernanceConfig(AllowModelOverride: false)));
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1807,7 +1812,7 @@ int? maxChars = null, CancellationToken ct = default)
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         var usage = new FakeUsageStore();
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1829,7 +1834,7 @@ int? maxChars = null, CancellationToken ct = default)
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         // 配置了降级链，但目标已停用/删除（FindAsync 返回 null）
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "gone" }));
+        var registry = new StubModelRegistry(Model(fallbackChain: GoneChain));
 
         await Assert.ThrowsAsync<HttpRequestException>(async () =>
             await Client(chat, registry: registry).ChatAsync(Request(null, "你好")));
@@ -1839,7 +1844,7 @@ int? maxChars = null, CancellationToken ct = default)
     public async Task 流式首帧前失败应降级并下发降级标记()
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1865,7 +1870,7 @@ int? maxChars = null, CancellationToken ct = default)
     public async Task 流式已产出内容后失败不得降级()
     {
         var chat = new RecordingChatClient { FailAfterFirstChunk = true };
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain))
         {
             Fallback = Model(modelKey: "backup")
         };
@@ -1960,7 +1965,7 @@ int? maxChars = null, CancellationToken ct = default)
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         var quota = new StubQuotaReserver();
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }, dailyQuota: 5))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain, dailyQuota: 5))
         {
             Fallback = Model(modelKey: "backup", dailyQuota: 5)
         };
@@ -2018,7 +2023,7 @@ int? maxChars = null, CancellationToken ct = default)
         var chat = new RecordingChatClient();
         var quota = new StubQuotaReserver();
         var usage = new FakeUsageStore();
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "backup" }, dailyQuota: 5))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain, dailyQuota: 5))
         {
             Fallback = Model(modelKey: "backup", dailyQuota: 5)
         };
@@ -2078,7 +2083,7 @@ int? maxChars = null, CancellationToken ct = default)
     {
         // 上游超时表现为 TaskCanceledException（ct 未取消）：必须与连接/5xx 同类，首帧前可降级
         var chat = new RecordingChatClient { CancelBeforeFirstChunkTimes = 1 };
-        var registry = new StubModelRegistry(Model(fallbackChain: new[] { "fallback-model" }))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackModelChain))
         {
             Fallback = Model(modelKey: "fallback-model")
         };

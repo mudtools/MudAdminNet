@@ -167,7 +167,7 @@ public sealed class AiKnowledgeFileNameWeightTests
             .Returns(call =>
             {
                 var texts = call.Arg<IReadOnlyList<string>>();
-                var isFileName = texts.Count > 0 && texts[0].StartsWith("__mud_filename__:");
+                var isFileName = texts.Count > 0 && texts[0].StartsWith("__mud_filename__:", StringComparison.Ordinal);
                 var vector = isFileName ? fileName : content;
                 return new AiEmbeddingResult(ModelKey, 2,
                     texts.Select(_ => new ReadOnlyMemory<float>(vector)).ToArray());

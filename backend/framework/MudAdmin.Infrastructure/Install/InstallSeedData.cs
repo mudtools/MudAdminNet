@@ -685,7 +685,7 @@ public static class AiAssetInstallSeeds
     /// 套用时仍可手改，后端不对 provider 做强枚举校验。前端文件保留展示用 labelKey/i18n，
     /// 后端只保存“填什么”，两端以本表为唯一事实来源。
     /// </summary>
-    private static IReadOnlyList<AiProviderModelPresetSeed> ProviderModelPresets()
+    private static List<AiProviderModelPresetSeed> ProviderModelPresets()
     {
         var providers = new (string Provider, string BaseUrl, string DocsUrl,
             (string Type, string Name, int? Dimension)[] Models)[]

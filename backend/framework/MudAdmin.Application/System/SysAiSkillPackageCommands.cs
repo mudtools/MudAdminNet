@@ -66,7 +66,8 @@ public static class SysAiSkillPackageHandlers
             var uploaded = await SysOssUploader.UploadAsync(ossResolver, ossRepository, currentUser, timeProvider,
                 ossOptions.Value, stream, zipBytes.LongLength, command.OriginalName, command.ContentType,
                 cancellationToken, objectKeyPrefix: "ai-skill");
-            var ossId = long.Parse(uploaded.OssId, global::System.Globalization.CultureInfo.InvariantCulture);
+            var ossIdText = uploaded.OssId ?? throw new ServiceException("OSS 对象 ID 缺失");
+            var ossId = long.Parse(ossIdText, global::System.Globalization.CultureInfo.InvariantCulture);
 
             var entity = SysAiSkillPackage.Create(model.Name, 1, model.Description, model.SkillMd,
                 model.ResourceManifestJson, ossId, remark: null);

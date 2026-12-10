@@ -16,6 +16,9 @@ public sealed class AiMemoryVectorStoreTests
     private const long UserId = 9;
     private const long AgentId = 7;
 
+    /// <summary>二维单位向量 X（测试夹具共享只读实例，CA1861）。</summary>
+    private static readonly float[] UnitX = [1f, 0f];
+
     private static AiMemoryVectorStore BuildStore(string provider = AiVectorStoreOptions.BuiltIn, string prefix = "mudadmin_ai")
         => new(Options.Create(new AiVectorStoreOptions { Provider = provider, CollectionPrefix = prefix }),
             Substitute.For<System.Net.Http.IHttpClientFactory>());
@@ -44,13 +47,13 @@ public sealed class AiMemoryVectorStoreTests
         await inner.EnsureCollectionAsync(2);
         await inner.UpsertAsync(
         [
-            new AiMemoryVectorRecord("mem_1", 1, UserId, null, new float[] { 1f, 0f }),
-            new AiMemoryVectorRecord("mem_2", 2, UserId, AgentId, new float[] { 1f, 0f }),
-            new AiMemoryVectorRecord("mem_3", 3, UserId, 999, new float[] { 1f, 0f }),
-            new AiMemoryVectorRecord("mem_4", 4, 888, null, new float[] { 1f, 0f })
+            new AiMemoryVectorRecord("mem_1", 1, UserId, null, UnitX),
+            new AiMemoryVectorRecord("mem_2", 2, UserId, AgentId, UnitX),
+            new AiMemoryVectorRecord("mem_3", 3, UserId, 999, UnitX),
+            new AiMemoryVectorRecord("mem_4", 4, 888, null, UnitX)
         ]);
 
-        var hits = await inner.SearchAsync(new float[] { 1f, 0f }, 10, new AiMemoryVectorFilter(UserId, AgentId));
+        var hits = await inner.SearchAsync(UnitX, 10, new AiMemoryVectorFilter(UserId, AgentId));
 
         Assert.Equal([1L, 2L], hits.Select(hit => hit.MemoryId).OrderBy(id => id));
         Assert.All(hits, hit => Assert.True(hit.Score > 0.99));
@@ -63,11 +66,11 @@ public sealed class AiMemoryVectorStoreTests
         await inner.EnsureCollectionAsync(2);
         await inner.UpsertAsync(
         [
-            new AiMemoryVectorRecord("mem_1", 1, UserId, null, new float[] { 1f, 0f }),
-            new AiMemoryVectorRecord("mem_2", 2, UserId, AgentId, new float[] { 1f, 0f })
+            new AiMemoryVectorRecord("mem_1", 1, UserId, null, UnitX),
+            new AiMemoryVectorRecord("mem_2", 2, UserId, AgentId, UnitX)
         ]);
 
-        var hits = await inner.SearchAsync(new float[] { 1f, 0f }, 10, new AiMemoryVectorFilter(UserId, null));
+        var hits = await inner.SearchAsync(UnitX, 10, new AiMemoryVectorFilter(UserId, null));
 
         var hit = Assert.Single(hits);
         Assert.Equal(1, hit.MemoryId);
@@ -78,9 +81,9 @@ public sealed class AiMemoryVectorStoreTests
     {
         var inner = new BuiltInMemoryStore();
         await inner.EnsureCollectionAsync(2);
-        await inner.UpsertAsync([new AiMemoryVectorRecord("mem_1", 1, UserId, null, new float[] { 1f, 0f })]);
+        await inner.UpsertAsync([new AiMemoryVectorRecord("mem_1", 1, UserId, null, UnitX)]);
         await inner.DeleteAsync(["mem_1"]);
 
-        Assert.Empty(await inner.SearchAsync(new float[] { 1f, 0f }, 10, new AiMemoryVectorFilter(UserId, null)));
+        Assert.Empty(await inner.SearchAsync(UnitX, 10, new AiMemoryVectorFilter(UserId, null)));
     }
 }

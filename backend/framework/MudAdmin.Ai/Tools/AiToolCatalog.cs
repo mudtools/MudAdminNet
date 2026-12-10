@@ -27,7 +27,7 @@ namespace MudAdmin.Ai;
 /// 其余按 <c>sys_ai_tool_authorization</c> 的角色授权命中。
 /// </para>
 /// </summary>
-public sealed class AiToolCatalog : IAiToolCatalog
+public sealed partial class AiToolCatalog : IAiToolCatalog
 {
     /// <summary>工具名：当前登录用户</summary>
     public const string CurrentUserToolName = "get_current_user";
@@ -80,7 +80,7 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// 已知写类工具名（跨来源统一口径）：ask 模式据此硬过滤，与目录内部登记方式无关；
     /// T3 技能包声明写动作时复用该集合判定。
     /// </summary>
-    private static readonly IReadOnlySet<string> WriteToolNames = new HashSet<string>(StringComparer.Ordinal)
+    private static readonly HashSet<string> WriteToolNames = new(StringComparer.Ordinal)
     {
         ProposeDocumentToolName, SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName
     };
@@ -251,17 +251,17 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <summary>当前用户可见工具的实际函数（超管全量；业务与 MCP 工具按角色授权）</summary>
     public Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
-        => GetVisibleFunctionsAsync(isSuperAdmin, roleIds, null, ct);
+        => GetVisibleFunctionsAsync(isSuperAdmin, roleIds, null, ct: ct);
 
     /// <summary>
     /// 按已发布智能体快照裁剪工具，再执行当前用户授权过滤。
     /// <paramref name="excludeWriteTools"/> 用于 ask 模式硬过滤写类工具（不依赖提示词自觉）。
     /// </summary>
     public async Task<IReadOnlyList<AIFunction>> GetVisibleFunctionsAsync(bool isSuperAdmin,
-        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default,
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills,
         bool excludeWriteTools = false, IReadOnlyList<AiPublishedAgent>? subAgents = null,
         AiSubAgentCallContext? subContext = null, IAiSubAgentInvoker? subAgentInvoker = null,
-        IReadOnlyList<AiSkillPackageRef>? skillRefs = null)
+        IReadOnlyList<AiSkillPackageRef>? skillRefs = null, CancellationToken ct = default)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools, subAgents, subContext,
             subAgentInvoker, skillRefs, ct);
@@ -270,13 +270,14 @@ public sealed class AiToolCatalog : IAiToolCatalog
     /// <summary>当前用户可见工具名（与 <see cref="GetVisibleFunctionsAsync"/> 完全同口径）</summary>
     public Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
-        => GetVisibleNamesAsync(isSuperAdmin, roleIds, null, ct);
+        => GetVisibleNamesAsync(isSuperAdmin, roleIds, null, ct: ct);
 
     /// <summary>按已发布智能体快照裁剪后的可见工具名。</summary>
     public async Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
-        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, CancellationToken ct = default,
+        IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills,
         IReadOnlyList<AiPublishedAgent>? subAgents = null, AiSubAgentCallContext? subContext = null,
-        IAiSubAgentInvoker? subAgentInvoker = null, IReadOnlyList<AiSkillPackageRef>? skillRefs = null)
+        IAiSubAgentInvoker? subAgentInvoker = null, IReadOnlyList<AiSkillPackageRef>? skillRefs = null,
+        CancellationToken ct = default)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools: false, subAgents,
             subContext, subAgentInvoker, skillRefs, ct);
@@ -451,8 +452,10 @@ public sealed class AiToolCatalog : IAiToolCatalog
         {
             return entries;
         }
-        _logger?.LogWarning("单轮工具数 {Count} 超过上限 {Limit}，已按 内置 → 业务 → 子智能体 → 技能 → MCP 顺序裁剪",
-            entries.Count, limit);
+        if (_logger is not null)
+        {
+            Log.LogToolBudgetExceeded(_logger, entries.Count, limit);
+        }
         return entries.Take(limit).ToList();
     }
 
@@ -500,5 +503,12 @@ public sealed class AiToolCatalog : IAiToolCatalog
         protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
             CancellationToken cancellationToken)
             => inner.InvokeAsync(arguments, cancellationToken);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "单轮工具数 {Count} 超过上限 {Limit}，已按 内置 → 业务 → 子智能体 → 技能 → MCP 顺序裁剪")]
+        public static partial void LogToolBudgetExceeded(ILogger logger, int count, int limit);
     }
 }

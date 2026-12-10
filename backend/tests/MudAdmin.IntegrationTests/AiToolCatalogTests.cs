@@ -258,12 +258,12 @@ public class AiToolCatalogTests
 
         // 非超管未授权：与业务/MCP 同口径默认拒绝
         var denied = await BuildCatalog(granted: []).GetVisibleFunctionsAsync(false, [RoleId], null,
-            CancellationToken.None, subAgents: [subAgent], subContext: context, subAgentInvoker: invoker);
+            subAgents: [subAgent], subContext: context, subAgentInvoker: invoker, ct: CancellationToken.None);
         Assert.DoesNotContain(denied, function => function.Name == AiToolCatalog.AgentToolName(subAgentId));
 
         var catalog = BuildCatalog(granted: [AiToolKeys.Agent(subAgentId)]);
         var functions = await catalog.GetVisibleFunctionsAsync(false, [RoleId], null,
-            CancellationToken.None, subAgents: [subAgent], subContext: context, subAgentInvoker: invoker);
+            subAgents: [subAgent], subContext: context, subAgentInvoker: invoker, ct: CancellationToken.None);
         var agentFunction = Assert.Single(functions, function => function.Name == AiToolCatalog.AgentToolName(subAgentId));
         Assert.Contains(subAgent.Name, agentFunction.Description, StringComparison.Ordinal);
 
@@ -306,9 +306,9 @@ public class AiToolCatalogTests
     {
         var catalog = BuildCatalog(granted: [AiToolKeys.Agent(77)]);
 
-        var tools = await catalog.GetVisibleFunctionsAsync(true, [], null, CancellationToken.None,
+        var tools = await catalog.GetVisibleFunctionsAsync(true, [], null,
             subAgents: [BuildSubAgent(77)], subContext: new AiSubAgentCallContext(9, 1, "s", 8),
-            subAgentInvoker: Substitute.For<IAiSubAgentInvoker>());
+            subAgentInvoker: Substitute.For<IAiSubAgentInvoker>(), ct: CancellationToken.None);
 
         var function = Assert.Single(tools, tool => tool.Name == AiToolCatalog.AgentToolName(77));
         Assert.StartsWith("调用子智能体「数据分析师」", function.Description, StringComparison.Ordinal);
