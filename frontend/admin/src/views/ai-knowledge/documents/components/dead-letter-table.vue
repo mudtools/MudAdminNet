@@ -3,6 +3,7 @@ import type { AiKnowledgeVectorDelete } from '@/api/ai/knowledge/model';
 
 import { computed } from 'vue';
 
+import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Table, Tooltip } from 'antdv-next';
 
@@ -108,7 +109,9 @@ function permissionTip(allowed: boolean): string {
           <span>{{ record.failureCount }}</span>
         </template>
         <template v-else-if="column.key === 'deadLetteredAt'">
-          <span>{{ record.deadLetteredAt ?? '—' }}</span>
+          <span>{{
+            formatDateTime(record.deadLetteredAt ?? undefined) || '—'
+          }}</span>
         </template>
         <template v-else-if="column.key === 'lastError'">
           <Tooltip v-if="record.lastError">

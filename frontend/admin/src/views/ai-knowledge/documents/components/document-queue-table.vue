@@ -12,6 +12,7 @@ import {
   StopOutlined,
   SyncOutlined,
 } from '@antdv-next/icons';
+import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Empty, Table, Tag, Tooltip } from 'antdv-next';
 
@@ -252,6 +253,11 @@ function handleReprocessMenu(
           >
             —
           </span>
+        </template>
+        <template v-else-if="column.key === 'updateTime'">
+          <span>{{
+            formatDateTime(record.updateTime ?? undefined) || '—'
+          }}</span>
         </template>
         <template v-else-if="column.key === 'operations'">
           <div class="flex flex-wrap items-center gap-1">
