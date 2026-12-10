@@ -296,18 +296,33 @@ public sealed partial class InstallService
         CancellationToken cancellationToken)
     {
         VectorExtensionInfo extension;
-        try
+        using (var fsql = BuildProbeSql(vector.PgVectorConnectionString, "postgresql"))
         {
-            using var fsql = BuildProbeSql(vector.PgVectorConnectionString, "postgresql");
-            await fsql.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken: cancellationToken);
-            extension = await DetectVectorExtensionOnAsync(fsql, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            // 连接串可能带口令，只记录异常（驱动消息不含连接串）
-            Log.LogVectorStorePgConnectFailed(_logger, ex);
-            var (category, message, advice) = ClassifyDatabaseError(ex);
-            return new VectorStoreProbeResult(false, message, null, advice, vector.Provider, false, null);
+            try
+            {
+                await fsql.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                // 连接串可能带口令，只记录异常（驱动消息不含连接串）
+                Log.LogVectorStorePgConnectFailed(_logger, ex);
+                var (_, message, advice) = ClassifyDatabaseError(ex);
+                return new VectorStoreProbeResult(false, message, null, advice, vector.Provider, false, null);
+            }
+
+            // 连接已可用，扩展检测单独兜底：系统目录查询失败属于"检测失败"，
+            // 不能笼统报成"数据库连接失败"，否则会把人引向排查连接串。
+            try
+            {
+                extension = await DetectVectorExtensionOnAsync(fsql, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogVectorStoreExtensionProbeFailed(_logger, ex);
+                return new VectorStoreProbeResult(false, "vector 扩展检测失败", Truncate(ex.Message),
+                    "数据库连接正常，但读取 pg_extension / pg_available_extensions 失败；" +
+                    "请确认该账号可读取系统目录，或下载日志联系技术支持。", vector.Provider, false, null);
+            }
         }
 
         if (!extension.Detected)
@@ -399,8 +414,9 @@ public sealed partial class InstallService
             CultureInfo.InvariantCulture);
         var detected = !string.IsNullOrWhiteSpace(version);
 
+        // pg_available_extensions 的列是 name/default_version/installed_version/comment，没有 version 列
         var availableVersion = Convert.ToString(await fsql.Ado.ExecuteScalarAsync(
-            "SELECT version FROM pg_available_extensions WHERE name = 'vector'", cancellationToken: cancellationToken),
+            "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'", cancellationToken: cancellationToken),
             CultureInfo.InvariantCulture);
         var available = !string.IsNullOrWhiteSpace(availableVersion);
 
@@ -478,5 +494,8 @@ public sealed partial class InstallService
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "PgVector 目标库连接失败（不记录连接串）")]
         public static partial void LogVectorStorePgConnectFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "PgVector 扩展检测失败（连接已通过，系统目录查询出错）")]
+        public static partial void LogVectorStoreExtensionProbeFailed(ILogger logger, Exception exception);
     }
 }
