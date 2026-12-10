@@ -10,7 +10,7 @@ import type {
   AiKnowledgeVectorSyncStatus,
 } from '@/api/ai/knowledge/model';
 
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, h, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -26,7 +26,9 @@ import {
   aiKnowledgeReprocess,
   aiKnowledgeResetVectorDelete,
 } from '@/api/ai/knowledge';
+import { Page } from '@/components';
 import { useAccess } from '@/components/access';
+import { ReloadOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -114,6 +116,18 @@ const batchResult = reactive({
 // —— 运行期诊断（启动期配置快照，只读）——
 const status = ref<AiKnowledgeOpsStatus | null>(null);
 const statusOpen = ref(false);
+
+// —— 头部手动刷新 ——
+const refreshing = ref(false);
+
+async function refreshAll() {
+  refreshing.value = true;
+  try {
+    await Promise.all([loadSummary(), loadStatus(), loadDocuments()]);
+  } finally {
+    refreshing.value = false;
+  }
+}
 
 interface StatusField {
   labelKey: string;
@@ -323,23 +337,84 @@ const batchOcrModeOptions = computed(() => [
   })),
 ]);
 
+type MetricColor = 'destructive' | 'primary' | 'success' | 'warning';
+
+// 显式声明完整类名，避免 Tailwind 动态拼接导致样式缺失。
+const METRIC_COLOR_MAP: Record<MetricColor, { bg: string; halo: string }> = {
+  destructive: { bg: 'bg-destructive', halo: 'bg-destructive' },
+  primary: { bg: 'bg-primary', halo: 'bg-primary' },
+  success: { bg: 'bg-success', halo: 'bg-success' },
+  warning: { bg: 'bg-warning', halo: 'bg-warning' },
+};
+
 interface SummaryCard {
+  color: MetricColor;
+  icon: string;
   key: keyof AiKnowledgeOpsSummary;
   labelKey: string;
-  danger?: boolean;
 }
 
 const summaryCards = computed<SummaryCard[]>(() => [
-  { key: 'total', labelKey: 'opsCountTotal' },
-  { key: 'pending', labelKey: 'opsCountPending' },
-  { key: 'processing', labelKey: 'opsCountProcessing' },
-  { key: 'ready', labelKey: 'opsCountReady' },
-  { danger: true, key: 'failed', labelKey: 'opsCountFailed' },
-  { key: 'cancelled', labelKey: 'opsCountCancelled' },
-  { key: 'vectorPending', labelKey: 'opsVectorPending' },
-  { key: 'vectorSyncing', labelKey: 'opsVectorSyncing' },
-  { danger: true, key: 'vectorFailed', labelKey: 'opsVectorFailed' },
-  { danger: true, key: 'deadLettered', labelKey: 'opsDeadLettered' },
+  {
+    color: 'primary',
+    icon: 'icon-[lucide--files]',
+    key: 'total',
+    labelKey: 'opsCountTotal',
+  },
+  {
+    color: 'warning',
+    icon: 'icon-[lucide--clock]',
+    key: 'pending',
+    labelKey: 'opsCountPending',
+  },
+  {
+    color: 'primary',
+    icon: 'icon-[lucide--timer]',
+    key: 'processing',
+    labelKey: 'opsCountProcessing',
+  },
+  {
+    color: 'success',
+    icon: 'icon-[lucide--circle-check]',
+    key: 'ready',
+    labelKey: 'opsCountReady',
+  },
+  {
+    color: 'destructive',
+    icon: 'icon-[lucide--circle-x]',
+    key: 'failed',
+    labelKey: 'opsCountFailed',
+  },
+  {
+    color: 'primary',
+    icon: 'icon-[lucide--circle-x]',
+    key: 'cancelled',
+    labelKey: 'opsCountCancelled',
+  },
+  {
+    color: 'warning',
+    icon: 'icon-[lucide--database]',
+    key: 'vectorPending',
+    labelKey: 'opsVectorPending',
+  },
+  {
+    color: 'primary',
+    icon: 'icon-[lucide--send]',
+    key: 'vectorSyncing',
+    labelKey: 'opsVectorSyncing',
+  },
+  {
+    color: 'destructive',
+    icon: 'icon-[lucide--database]',
+    key: 'vectorFailed',
+    labelKey: 'opsVectorFailed',
+  },
+  {
+    color: 'destructive',
+    icon: 'icon-[lucide--inbox]',
+    key: 'deadLettered',
+    labelKey: 'opsDeadLettered',
+  },
 ]);
 
 function stageOf(row: AiKnowledgeOpsDocument) {
@@ -921,487 +996,556 @@ const deadColumns = [
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-3">
-    <div class="grid grid-cols-5 gap-2">
-      <div
-        v-for="card in summaryCards"
-        :key="card.key"
-        class="bg-muted/40 rounded-lg px-3 py-2"
-      >
-        <div class="text-muted-foreground text-xs">
-          {{ $t(`pages.ai.knowledge.${card.labelKey}`) }}
-        </div>
+  <Page :auto-content-height="true">
+    <div class="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+      <!-- 头部：页面标题、运行期诊断入口与手动刷新 -->
+      <div class="card-box relative shrink-0 overflow-hidden p-4">
         <div
-          class="text-xl font-semibold"
-          :class="card.danger ? 'text-red-600' : ''"
-        >
-          {{ summary?.[card.key] ?? 0 }}
-        </div>
-      </div>
-    </div>
-
-    <div class="bg-muted/40 rounded-lg p-3">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-sm font-medium">
-          {{ $t('pages.ai.knowledge.opsStatusTitle') }}
-        </span>
-        <Button size="small" type="link" @click="statusOpen = !statusOpen">
-          {{
-            statusOpen
-              ? $t('pages.ai.knowledge.opsStatusCollapse')
-              : $t('pages.ai.knowledge.opsStatusToggle')
-          }}
-        </Button>
-      </div>
-      <Alert
-        v-if="status && !status.engineAvailable"
-        class="mt-2"
-        type="warning"
-        show-icon
-        :message="$t('pages.ai.knowledge.opsEngineUnavailableAlert')"
-      />
-      <div v-if="statusOpen && status" class="mt-2 grid gap-3 lg:grid-cols-3">
-        <div
-          v-for="group in statusGroups"
-          :key="group.groupKey"
-          class="border-border rounded border p-2"
-        >
-          <div class="text-muted-foreground mb-1 text-xs">
-            {{ $t(`pages.ai.knowledge.${group.groupKey}`) }}
+          class="bg-primary/10 pointer-events-none absolute -top-16 -right-10 size-44 animate-pulse rounded-full blur-2xl"
+        ></div>
+        <span
+          class="icon-[lucide--sparkles] text-primary/5 pointer-events-none absolute -right-2 -bottom-8 size-32"
+        ></span>
+        <div class="relative flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div
+              class="bg-primary flex-center size-10 shrink-0 rounded-lg text-white shadow-sm"
+            >
+              <span class="icon-[lucide--library] size-5"></span>
+            </div>
+            <div>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.knowledge.opsTitle') }}
+              </div>
+              <div class="text-muted-foreground mt-1 text-xs">
+                {{ $t('pages.ai.knowledge.opsSubtitle') }}
+              </div>
+            </div>
           </div>
-          <div
-            v-for="field in group.fields"
-            :key="field.labelKey"
-            class="flex items-start justify-between gap-2 py-0.5 text-xs"
-          >
-            <span class="text-muted-foreground">
-              {{ $t(`pages.ai.knowledge.${field.labelKey}`) }}
-            </span>
-            <span class="text-right break-all">{{ field.value }}</span>
+          <div class="flex items-center gap-2">
+            <Button size="small" @click="statusOpen = !statusOpen">
+              {{
+                statusOpen
+                  ? $t('pages.ai.knowledge.opsStatusCollapse')
+                  : $t('pages.ai.knowledge.opsStatusToggle')
+              }}
+            </Button>
+            <Button
+              :icon="h(ReloadOutlined)"
+              :loading="refreshing"
+              size="small"
+              @click="refreshAll"
+            >
+              {{ $t('pages.common.refresh') }}
+            </Button>
           </div>
-        </div>
-      </div>
-      <div v-if="status" class="text-muted-foreground mt-1 text-xs">
-        {{ $t('pages.ai.knowledge.opsStatusRestartRequired') }}
-      </div>
-    </div>
-
-    <Tabs
-      v-model:active-key="activeTab"
-      size="small"
-      class="min-h-0 flex-1"
-      @change="handleTabChange"
-    >
-      <TabPane key="documents" :tab="$t('pages.ai.knowledge.opsTabDocuments')">
-        <div
-          class="bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg p-3"
-        >
-          <Input
-            v-model:value="filters.keyword"
-            allow-clear
-            class="w-56"
-            :placeholder="$t('pages.ai.knowledge.opsFilterKeyword')"
-            @press-enter="handleFilterChange"
-          />
-          <Select
-            v-model:value="filters.knowledgeId"
-            allow-clear
-            class="w-48"
-            :placeholder="$t('pages.ai.knowledge.filterKnowledgeAll')"
-            :options="
-              knowledgeOptions.map((item) => ({
-                label: item.name,
-                value: Number(item.id),
-              }))
-            "
-            show-search
-            option-filter-prop="label"
-            @change="handleFilterChange"
-          />
-          <Select
-            v-model:value="filters.status"
-            allow-clear
-            class="w-36"
-            :placeholder="$t('pages.ai.knowledge.filterStageAll')"
-            :options="
-              statusOptions.map((option) => ({
-                label: $t(option.label),
-                value: option.value,
-              }))
-            "
-            @change="handleFilterChange"
-          />
-          <Select
-            v-model:value="filters.vectorSyncStatus"
-            allow-clear
-            class="w-36"
-            :placeholder="$t('pages.ai.knowledge.filterVectorAll')"
-            :options="
-              vectorSyncOptions.map((option) => ({
-                label: $t(option.label),
-                value: option.value,
-              }))
-            "
-            @change="handleFilterChange"
-          />
-          <Select
-            v-model:value="filters.ocrMode"
-            allow-clear
-            class="w-32"
-            :placeholder="$t('pages.ai.knowledge.defaultOcrModeLabel')"
-            :options="
-              ocrModeOptions.map((option) => ({
-                label: $t(option.label),
-                value: option.value,
-              }))
-            "
-            @change="handleFilterChange"
-          />
-          <Select
-            v-model:value="filters.ocrFailureKind"
-            allow-clear
-            class="w-44"
-            :placeholder="$t('pages.ai.knowledge.opsFilterOcrFailureKind')"
-            :options="
-              ocrFailureKindOptions.map((option) => ({
-                label: $t(option.label),
-                value: option.value,
-              }))
-            "
-            @change="handleFilterChange"
-          />
-          <label class="flex items-center gap-2 text-sm">
-            <input v-model="filters.onlyFailed" type="checkbox" />
-            {{ $t('pages.ai.knowledge.filterOnlyFailed') }}
-          </label>
-          <label class="flex items-center gap-2 text-sm">
-            <input v-model="filters.onlyUnreadable" type="checkbox" />
-            {{ $t('pages.ai.knowledge.opsOnlyUnreadable') }}
-          </label>
-          <Button size="small" @click="resetFilters">
-            {{ $t('pages.ai.knowledge.clearFilter') }}
-          </Button>
-        </div>
-
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          <span class="text-muted-foreground text-sm">
-            {{
-              $t('pages.ai.knowledge.opsSelectedCount', {
-                count: selectedRowKeys.length,
-              })
-            }}
-          </span>
-          <Select
-            v-model:value="batchOcrMode"
-            class="w-56"
-            :options="batchOcrModeOptions"
-          />
-          <Button
-            size="small"
-            type="primary"
-            :disabled="batchTargets.length === 0"
-            :loading="batchSubmitting"
-            @click="confirmBatchReprocess"
-          >
-            {{ $t('pages.ai.knowledge.opsBatchSubmit') }}
-          </Button>
-          <Button
-            size="small"
-            danger
-            :disabled="batchRemoveTargets.length === 0"
-            :loading="batchSubmitting"
-            @click="confirmBatchRemove"
-          >
-            {{ $t('pages.ai.knowledge.opsBatchRemove') }}
-          </Button>
         </div>
 
         <Alert
-          v-if="summary && summary.failed + summary.vectorFailed > 0"
-          class="mt-3"
+          v-if="status && !status.engineAvailable"
+          class="relative mt-3"
           type="warning"
           show-icon
-          :message="
-            $t('pages.ai.knowledge.failedDocsAlert', {
-              count: summary.failed + summary.vectorFailed,
-            })
-          "
+          :message="$t('pages.ai.knowledge.opsEngineUnavailableAlert')"
         />
 
-        <Spin :spinning="loading" class="mt-3 min-h-0 flex-1">
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :pagination="{
-              current: pager.pageNum,
-              pageSize: pager.pageSize,
-              total: pager.total,
-              showSizeChanger: true,
-            }"
-            :row-selection="{
-              selectedRowKeys,
-              onChange: handleSelectionChange,
-            }"
-            row-key="id"
-            size="small"
-            :scroll="{ x: 1200 }"
-            @change="handleTableChange"
+        <div
+          v-if="statusOpen && status"
+          class="border-border relative mt-3 grid gap-3 border-t pt-3 lg:grid-cols-3"
+        >
+          <div v-for="group in statusGroups" :key="group.groupKey">
+            <div class="text-muted-foreground mb-1 text-xs font-medium">
+              {{ $t(`pages.ai.knowledge.${group.groupKey}`) }}
+            </div>
+            <div
+              v-for="field in group.fields"
+              :key="field.labelKey"
+              class="flex items-start justify-between gap-2 py-0.5 text-xs"
+            >
+              <span class="text-muted-foreground">
+                {{ $t(`pages.ai.knowledge.${field.labelKey}`) }}
+              </span>
+              <span class="text-right break-all">{{ field.value }}</span>
+            </div>
+          </div>
+          <div class="text-muted-foreground text-xs lg:col-span-3">
+            {{ $t('pages.ai.knowledge.opsStatusRestartRequired') }}
+          </div>
+        </div>
+      </div>
+
+      <!-- 计数指标卡 -->
+      <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-5">
+        <div
+          v-for="card in summaryCards"
+          :key="card.key"
+          class="card-box group hover:shadow-float relative overflow-hidden p-4 transition-all duration-300 hover:-translate-y-1"
+        >
+          <div
+            class="pointer-events-none absolute -top-8 -right-8 size-24 rounded-full opacity-10 transition-transform duration-500 group-hover:scale-150"
+            :class="METRIC_COLOR_MAP[card.color].halo"
+          ></div>
+          <div class="relative flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <p class="text-muted-foreground truncate text-xs">
+                {{ $t(`pages.ai.knowledge.${card.labelKey}`) }}
+              </p>
+              <div class="mt-1.5 text-xl font-bold tabular-nums">
+                {{ summary?.[card.key] ?? 0 }}
+              </div>
+            </div>
+            <div
+              class="flex-center size-9 shrink-0 rounded-lg text-white shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6"
+              :class="METRIC_COLOR_MAP[card.color].bg"
+            >
+              <span class="size-4" :class="card.icon"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 文档队列 / 向量删除死信 -->
+      <div class="card-box flex min-h-0 flex-1 flex-col overflow-hidden p-3">
+        <Tabs
+          v-model:active-key="activeTab"
+          class="h-full min-h-0"
+          :classes="{
+            body: 'h-full min-h-0',
+            content: 'h-full min-h-0',
+          }"
+          @change="handleTabChange"
+        >
+          <TabPane
+            key="documents"
+            :tab="$t('pages.ai.knowledge.opsTabDocuments')"
           >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'knowledgeName'">
-                <span class="block truncate">{{ record.knowledgeName }}</span>
-              </template>
-              <template v-else-if="column.key === 'fileName'">
-                <div class="flex flex-col">
-                  <span class="truncate">{{ record.fileName }}</span>
-                  <span class="text-muted-foreground font-mono text-xs">
-                    {{ record.code }}
-                  </span>
-                </div>
-              </template>
-              <template v-else-if="column.key === 'stage'">
-                <div class="flex flex-col gap-1">
-                  <Tag :color="stageOf(record).color">
-                    {{ $t(`pages.ai.knowledge.${stageOf(record).key}`) }}
-                  </Tag>
-                  <span
-                    v-if="
-                      record.status === 'Processing' ||
-                      record.vectorSyncStatus === 'Syncing'
-                    "
-                    class="text-muted-foreground text-xs"
-                  >
-                    {{
-                      $t('pages.ai.knowledge.stageProgressTip', {
-                        percent: record.indexProgress,
-                      })
-                    }}
-                  </span>
-                </div>
-              </template>
-              <template v-else-if="column.key === 'ocr'">
-                <div class="flex flex-col gap-1">
-                  <span>
-                    {{
-                      $t(
-                        `pages.ai.knowledge.${ocrModeLabelKey(record.ocrMode)}`,
-                      )
-                    }}
-                  </span>
-                  <Tooltip v-if="unreadablePages(record) > 0">
-                    <template #title>{{ record.unreadablePages }}</template>
-                    <Tag color="orange">
-                      {{
-                        $t('pages.ai.knowledge.opsUnreadableShort', {
-                          count: unreadablePages(record),
-                        })
-                      }}
-                    </Tag>
-                  </Tooltip>
-                </div>
-              </template>
-              <template v-else-if="column.key === 'failure'">
-                <div v-if="record.ocrFailureKind" class="mb-1">
-                  <Tag color="red">
-                    {{
-                      $t(
-                        `pages.ai.knowledge.${ocrFailureKindLabelKey(record.ocrFailureKind)}`,
-                      )
-                    }}
-                  </Tag>
-                </div>
-                <Tooltip v-if="failureReason(record)">
-                  <template #title>{{ failureReason(record) }}</template>
-                  <span class="block truncate text-xs">
-                    {{ failureReason(record) }}
-                  </span>
-                </Tooltip>
-                <span
-                  v-if="!failureReason(record) && !record.ocrFailureKind"
-                  class="text-muted-foreground"
-                >
-                  —
+            <div class="flex h-full min-h-0 flex-col gap-3">
+              <div class="flex shrink-0 flex-wrap items-center gap-2">
+                <Input
+                  v-model:value="filters.keyword"
+                  allow-clear
+                  class="w-56"
+                  :placeholder="$t('pages.ai.knowledge.opsFilterKeyword')"
+                  @press-enter="handleFilterChange"
+                />
+                <Select
+                  v-model:value="filters.knowledgeId"
+                  allow-clear
+                  class="w-48"
+                  :placeholder="$t('pages.ai.knowledge.filterKnowledgeAll')"
+                  :options="
+                    knowledgeOptions.map((item) => ({
+                      label: item.name,
+                      value: Number(item.id),
+                    }))
+                  "
+                  show-search
+                  option-filter-prop="label"
+                  @change="handleFilterChange"
+                />
+                <Select
+                  v-model:value="filters.status"
+                  allow-clear
+                  class="w-36"
+                  :placeholder="$t('pages.ai.knowledge.filterStageAll')"
+                  :options="
+                    statusOptions.map((option) => ({
+                      label: $t(option.label),
+                      value: option.value,
+                    }))
+                  "
+                  @change="handleFilterChange"
+                />
+                <Select
+                  v-model:value="filters.vectorSyncStatus"
+                  allow-clear
+                  class="w-36"
+                  :placeholder="$t('pages.ai.knowledge.filterVectorAll')"
+                  :options="
+                    vectorSyncOptions.map((option) => ({
+                      label: $t(option.label),
+                      value: option.value,
+                    }))
+                  "
+                  @change="handleFilterChange"
+                />
+                <Select
+                  v-model:value="filters.ocrMode"
+                  allow-clear
+                  class="w-32"
+                  :placeholder="$t('pages.ai.knowledge.defaultOcrModeLabel')"
+                  :options="
+                    ocrModeOptions.map((option) => ({
+                      label: $t(option.label),
+                      value: option.value,
+                    }))
+                  "
+                  @change="handleFilterChange"
+                />
+                <Select
+                  v-model:value="filters.ocrFailureKind"
+                  allow-clear
+                  class="w-44"
+                  :placeholder="
+                    $t('pages.ai.knowledge.opsFilterOcrFailureKind')
+                  "
+                  :options="
+                    ocrFailureKindOptions.map((option) => ({
+                      label: $t(option.label),
+                      value: option.value,
+                    }))
+                  "
+                  @change="handleFilterChange"
+                />
+                <label class="flex items-center gap-2 text-sm">
+                  <input v-model="filters.onlyFailed" type="checkbox" />
+                  {{ $t('pages.ai.knowledge.filterOnlyFailed') }}
+                </label>
+                <label class="flex items-center gap-2 text-sm">
+                  <input v-model="filters.onlyUnreadable" type="checkbox" />
+                  {{ $t('pages.ai.knowledge.opsOnlyUnreadable') }}
+                </label>
+                <Button size="small" @click="resetFilters">
+                  {{ $t('pages.ai.knowledge.clearFilter') }}
+                </Button>
+              </div>
+
+              <div class="flex shrink-0 flex-wrap items-center gap-2">
+                <span class="text-muted-foreground text-sm">
+                  {{
+                    $t('pages.ai.knowledge.opsSelectedCount', {
+                      count: selectedRowKeys.length,
+                    })
+                  }}
                 </span>
-              </template>
-              <template v-else-if="column.key === 'operations'">
-                <div class="flex flex-wrap items-center gap-1">
-                  <Tooltip :title="permissionTip(record.canReprocess)">
-                    <span>
-                      <Dropdown
-                        :menu="{
-                          items: reprocessItems(record),
-                          onClick: (info: { key: string }) =>
-                            handleReprocessMenu(record, info),
-                        }"
-                        :trigger="['click']"
-                      >
-                        <Button size="small" :disabled="!canReprocess(record)">
-                          {{ $t('pages.ai.knowledge.reprocessAction') }}
-                        </Button>
-                      </Dropdown>
-                    </span>
-                  </Tooltip>
-                  <Tooltip :title="permissionTip(record.canReprocess)">
-                    <span>
-                      <Button
-                        size="small"
-                        :disabled="!canCancel(record)"
-                        @click="handleCancel(record)"
-                      >
-                        {{ $t('pages.ai.knowledge.cancelIndexAction') }}
-                      </Button>
-                    </span>
-                  </Tooltip>
-                  <Tooltip :title="permissionTip(record.canRemove)">
-                    <span>
-                      <Button
-                        size="small"
-                        danger
-                        :disabled="!canRemove(record)"
-                        @click="confirmRemove(record)"
-                      >
-                        {{ $t('pages.common.delete') }}
-                      </Button>
-                    </span>
-                  </Tooltip>
-                  <Button
-                    size="small"
-                    type="link"
-                    @click="openWorkspace(record)"
-                  >
-                    {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
-                  </Button>
-                </div>
-              </template>
-            </template>
-            <template #emptyText>
-              <Empty
-                :description="
-                  knowledgeOptions.length === 0
-                    ? $t('pages.ai.knowledge.opsNoKnowledge')
-                    : $t('pages.ai.knowledge.opsNoData')
+                <Select
+                  v-model:value="batchOcrMode"
+                  class="w-56"
+                  :options="batchOcrModeOptions"
+                />
+                <Button
+                  size="small"
+                  type="primary"
+                  :disabled="batchTargets.length === 0"
+                  :loading="batchSubmitting"
+                  @click="confirmBatchReprocess"
+                >
+                  {{ $t('pages.ai.knowledge.opsBatchSubmit') }}
+                </Button>
+                <Button
+                  size="small"
+                  danger
+                  :disabled="batchRemoveTargets.length === 0"
+                  :loading="batchSubmitting"
+                  @click="confirmBatchRemove"
+                >
+                  {{ $t('pages.ai.knowledge.opsBatchRemove') }}
+                </Button>
+              </div>
+
+              <Alert
+                v-if="summary && summary.failed + summary.vectorFailed > 0"
+                class="shrink-0"
+                type="warning"
+                show-icon
+                :message="
+                  $t('pages.ai.knowledge.failedDocsAlert', {
+                    count: summary.failed + summary.vectorFailed,
+                  })
                 "
               />
-            </template>
-          </Table>
-        </Spin>
-      </TabPane>
 
-      <TabPane
-        v-if="hasReprocessAccess"
-        key="deadLetters"
-        :tab="$t('pages.ai.knowledge.opsTabDeadLetters')"
-      >
-        <Alert
-          class="mb-3"
-          type="info"
-          show-icon
-          :message="$t('pages.ai.knowledge.deadLetterHint')"
-        />
-        <div
-          class="bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg p-3"
-        >
-          <Input
-            v-model:value="deadFilters.keyword"
-            allow-clear
-            class="w-56"
-            :placeholder="$t('pages.ai.knowledge.opsFilterKeyword')"
-            @press-enter="
-              () => {
-                deadPager.pageNum = 1;
-                loadDeadLetters();
-              }
-            "
-          />
-          <Select
-            v-model:value="deadFilters.knowledgeId"
-            allow-clear
-            class="w-48"
-            :placeholder="$t('pages.ai.knowledge.filterKnowledgeAll')"
-            :options="
-              knowledgeOptions.map((item) => ({
-                label: item.name,
-                value: Number(item.id),
-              }))
-            "
-            show-search
-            option-filter-prop="label"
-            @change="
-              () => {
-                deadPager.pageNum = 1;
-                loadDeadLetters();
-              }
-            "
-          />
-          <Button size="small" @click="resetDeadFilters">
-            {{ $t('pages.ai.knowledge.clearFilter') }}
-          </Button>
-        </div>
+              <Spin :spinning="loading" class="min-h-0 flex-1 overflow-auto">
+                <Table
+                  :columns="columns"
+                  :data-source="rows"
+                  :pagination="{
+                    current: pager.pageNum,
+                    pageSize: pager.pageSize,
+                    total: pager.total,
+                    showSizeChanger: true,
+                  }"
+                  :row-selection="{
+                    selectedRowKeys,
+                    onChange: handleSelectionChange,
+                  }"
+                  row-key="id"
+                  size="small"
+                  :scroll="{ x: 1200 }"
+                  @change="handleTableChange"
+                >
+                  <template #bodyCell="{ column, record }">
+                    <template v-if="column.key === 'knowledgeName'">
+                      <span class="block truncate">{{
+                        record.knowledgeName
+                      }}</span>
+                    </template>
+                    <template v-else-if="column.key === 'fileName'">
+                      <div class="flex flex-col">
+                        <span class="truncate">{{ record.fileName }}</span>
+                        <span class="text-muted-foreground font-mono text-xs">
+                          {{ record.code }}
+                        </span>
+                      </div>
+                    </template>
+                    <template v-else-if="column.key === 'stage'">
+                      <div class="flex flex-col gap-1">
+                        <Tag :color="stageOf(record).color">
+                          {{ $t(`pages.ai.knowledge.${stageOf(record).key}`) }}
+                        </Tag>
+                        <span
+                          v-if="
+                            record.status === 'Processing' ||
+                            record.vectorSyncStatus === 'Syncing'
+                          "
+                          class="text-muted-foreground text-xs"
+                        >
+                          {{
+                            $t('pages.ai.knowledge.stageProgressTip', {
+                              percent: record.indexProgress,
+                            })
+                          }}
+                        </span>
+                      </div>
+                    </template>
+                    <template v-else-if="column.key === 'ocr'">
+                      <div class="flex flex-col gap-1">
+                        <span>
+                          {{
+                            $t(
+                              `pages.ai.knowledge.${ocrModeLabelKey(record.ocrMode)}`,
+                            )
+                          }}
+                        </span>
+                        <Tooltip v-if="unreadablePages(record) > 0">
+                          <template #title>{{
+                            record.unreadablePages
+                          }}</template>
+                          <Tag color="orange">
+                            {{
+                              $t('pages.ai.knowledge.opsUnreadableShort', {
+                                count: unreadablePages(record),
+                              })
+                            }}
+                          </Tag>
+                        </Tooltip>
+                      </div>
+                    </template>
+                    <template v-else-if="column.key === 'failure'">
+                      <div v-if="record.ocrFailureKind" class="mb-1">
+                        <Tag color="red">
+                          {{
+                            $t(
+                              `pages.ai.knowledge.${ocrFailureKindLabelKey(record.ocrFailureKind)}`,
+                            )
+                          }}
+                        </Tag>
+                      </div>
+                      <Tooltip v-if="failureReason(record)">
+                        <template #title>{{ failureReason(record) }}</template>
+                        <span class="block truncate text-xs">
+                          {{ failureReason(record) }}
+                        </span>
+                      </Tooltip>
+                      <span
+                        v-if="!failureReason(record) && !record.ocrFailureKind"
+                        class="text-muted-foreground"
+                      >
+                        —
+                      </span>
+                    </template>
+                    <template v-else-if="column.key === 'operations'">
+                      <div class="flex flex-wrap items-center gap-1">
+                        <Tooltip :title="permissionTip(record.canReprocess)">
+                          <span>
+                            <Dropdown
+                              :menu="{
+                                items: reprocessItems(record),
+                                onClick: (info: { key: string }) =>
+                                  handleReprocessMenu(record, info),
+                              }"
+                              :trigger="['click']"
+                            >
+                              <Button
+                                size="small"
+                                :disabled="!canReprocess(record)"
+                              >
+                                {{ $t('pages.ai.knowledge.reprocessAction') }}
+                              </Button>
+                            </Dropdown>
+                          </span>
+                        </Tooltip>
+                        <Tooltip :title="permissionTip(record.canReprocess)">
+                          <span>
+                            <Button
+                              size="small"
+                              :disabled="!canCancel(record)"
+                              @click="handleCancel(record)"
+                            >
+                              {{ $t('pages.ai.knowledge.cancelIndexAction') }}
+                            </Button>
+                          </span>
+                        </Tooltip>
+                        <Tooltip :title="permissionTip(record.canRemove)">
+                          <span>
+                            <Button
+                              size="small"
+                              danger
+                              :disabled="!canRemove(record)"
+                              @click="confirmRemove(record)"
+                            >
+                              {{ $t('pages.common.delete') }}
+                            </Button>
+                          </span>
+                        </Tooltip>
+                        <Button
+                          size="small"
+                          type="link"
+                          @click="openWorkspace(record)"
+                        >
+                          {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
+                        </Button>
+                      </div>
+                    </template>
+                  </template>
+                  <template #emptyText>
+                    <Empty
+                      :description="
+                        knowledgeOptions.length === 0
+                          ? $t('pages.ai.knowledge.opsNoKnowledge')
+                          : $t('pages.ai.knowledge.opsNoData')
+                      "
+                    />
+                  </template>
+                </Table>
+              </Spin>
+            </div>
+          </TabPane>
 
-        <Spin :spinning="deadLoading" class="mt-3 min-h-0 flex-1">
-          <Table
-            :columns="deadColumns"
-            :data-source="deadRows"
-            :pagination="{
-              current: deadPager.pageNum,
-              pageSize: deadPager.pageSize,
-              total: deadPager.total,
-              showSizeChanger: true,
-            }"
-            row-key="id"
-            size="small"
-            :scroll="{ x: 1100 }"
-            @change="handleDeadTableChange"
+          <TabPane
+            v-if="hasReprocessAccess"
+            key="deadLetters"
+            :tab="$t('pages.ai.knowledge.opsTabDeadLetters')"
           >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'knowledgeName'">
-                <span class="block truncate">{{ record.knowledgeName }}</span>
-              </template>
-              <template v-else-if="column.key === 'fileName'">
-                <span class="block truncate">
-                  {{ record.fileName || '—' }}
-                </span>
-              </template>
-              <template v-else-if="column.key === 'provider'">
-                <span class="block truncate">{{ record.provider }}</span>
-              </template>
-              <template v-else-if="column.key === 'failureCount'">
-                <span>{{ record.failureCount }}</span>
-              </template>
-              <template v-else-if="column.key === 'deadLetteredAt'">
-                <span>{{ record.deadLetteredAt ?? '—' }}</span>
-              </template>
-              <template v-else-if="column.key === 'lastError'">
-                <Tooltip v-if="record.lastError">
-                  <template #title>{{ record.lastError }}</template>
-                  <span class="block truncate text-xs">
-                    {{ record.lastError }}
-                  </span>
-                </Tooltip>
-                <span v-else class="text-muted-foreground">—</span>
-              </template>
-              <template v-else-if="column.key === 'operations'">
-                <Tooltip :title="permissionTip(record.canReset)">
-                  <span>
-                    <Button
-                      size="small"
-                      type="link"
-                      :disabled="!hasReprocessAccess || !record.canReset"
-                      @click="confirmResetDeadLetter(record)"
-                    >
-                      {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
-                    </Button>
-                  </span>
-                </Tooltip>
-              </template>
-            </template>
-            <template #emptyText>
-              <Empty :description="$t('pages.ai.knowledge.opsNoDeadLetters')" />
-            </template>
-          </Table>
-        </Spin>
-      </TabPane>
-    </Tabs>
+            <div class="flex h-full min-h-0 flex-col gap-3">
+              <Alert
+                class="shrink-0"
+                type="info"
+                show-icon
+                :message="$t('pages.ai.knowledge.deadLetterHint')"
+              />
+              <div class="flex shrink-0 flex-wrap items-center gap-2">
+                <Input
+                  v-model:value="deadFilters.keyword"
+                  allow-clear
+                  class="w-56"
+                  :placeholder="$t('pages.ai.knowledge.opsFilterKeyword')"
+                  @press-enter="
+                    () => {
+                      deadPager.pageNum = 1;
+                      loadDeadLetters();
+                    }
+                  "
+                />
+                <Select
+                  v-model:value="deadFilters.knowledgeId"
+                  allow-clear
+                  class="w-48"
+                  :placeholder="$t('pages.ai.knowledge.filterKnowledgeAll')"
+                  :options="
+                    knowledgeOptions.map((item) => ({
+                      label: item.name,
+                      value: Number(item.id),
+                    }))
+                  "
+                  show-search
+                  option-filter-prop="label"
+                  @change="
+                    () => {
+                      deadPager.pageNum = 1;
+                      loadDeadLetters();
+                    }
+                  "
+                />
+                <Button size="small" @click="resetDeadFilters">
+                  {{ $t('pages.ai.knowledge.clearFilter') }}
+                </Button>
+              </div>
+
+              <Spin
+                :spinning="deadLoading"
+                class="min-h-0 flex-1 overflow-auto"
+              >
+                <Table
+                  :columns="deadColumns"
+                  :data-source="deadRows"
+                  :pagination="{
+                    current: deadPager.pageNum,
+                    pageSize: deadPager.pageSize,
+                    total: deadPager.total,
+                    showSizeChanger: true,
+                  }"
+                  row-key="id"
+                  size="small"
+                  :scroll="{ x: 1100 }"
+                  @change="handleDeadTableChange"
+                >
+                  <template #bodyCell="{ column, record }">
+                    <template v-if="column.key === 'knowledgeName'">
+                      <span class="block truncate">{{
+                        record.knowledgeName
+                      }}</span>
+                    </template>
+                    <template v-else-if="column.key === 'fileName'">
+                      <span class="block truncate">
+                        {{ record.fileName || '—' }}
+                      </span>
+                    </template>
+                    <template v-else-if="column.key === 'provider'">
+                      <span class="block truncate">{{ record.provider }}</span>
+                    </template>
+                    <template v-else-if="column.key === 'failureCount'">
+                      <span>{{ record.failureCount }}</span>
+                    </template>
+                    <template v-else-if="column.key === 'deadLetteredAt'">
+                      <span>{{ record.deadLetteredAt ?? '—' }}</span>
+                    </template>
+                    <template v-else-if="column.key === 'lastError'">
+                      <Tooltip v-if="record.lastError">
+                        <template #title>{{ record.lastError }}</template>
+                        <span class="block truncate text-xs">
+                          {{ record.lastError }}
+                        </span>
+                      </Tooltip>
+                      <span v-else class="text-muted-foreground">—</span>
+                    </template>
+                    <template v-else-if="column.key === 'operations'">
+                      <Tooltip :title="permissionTip(record.canReset)">
+                        <span>
+                          <Button
+                            size="small"
+                            type="link"
+                            :disabled="!hasReprocessAccess || !record.canReset"
+                            @click="confirmResetDeadLetter(record)"
+                          >
+                            {{ $t('pages.ai.knowledge.resetDeadLetterAction') }}
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    </template>
+                  </template>
+                  <template #emptyText>
+                    <Empty
+                      :description="$t('pages.ai.knowledge.opsNoDeadLetters')"
+                    />
+                  </template>
+                </Table>
+              </Spin>
+            </div>
+          </TabPane>
+        </Tabs>
+      </div>
+    </div>
 
     <Modal
       v-model:open="batchResult.open"
@@ -1439,5 +1583,5 @@ const deadColumns = [
         </Button>
       </div>
     </Modal>
-  </div>
+  </Page>
 </template>
