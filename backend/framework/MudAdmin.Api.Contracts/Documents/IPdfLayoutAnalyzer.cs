@@ -1,8 +1,8 @@
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// PDF 版面/表格分析端口（FR-A1/A2）。模型资产缺失时必须整体降级为
-/// <see cref="PdfLayoutAnalysisResult.Applied"/> = false，<b>绝不伪造版面结果</b>。
+/// PDF 版面/表格分析端口（FR-A1/A2）。模型随 SimdPaddleOCR 包内置；模型加载失败或部署关闭时
+/// 必须整体降级为 <see cref="PdfLayoutAnalysisResult.Applied"/> = false，<b>绝不伪造版面结果</b>。
 /// <para>
 /// 所有坐标统一为<b>页面坐标</b>：单位 pt，左上角为原点，y 轴向下（与渲染图像素按比例缩放后一致），
 /// 调用方无需感知 DPI 与 letterbox。
@@ -10,7 +10,7 @@ namespace MudAdmin.Api.Contracts.Documents;
 /// </summary>
 public interface IPdfLayoutAnalyzer
 {
-    /// <summary>模型资产是否可用；false 时调用方按原文顺序继续，不做任何重排。</summary>
+    /// <summary>版面分析是否启用；false 时调用方按原文顺序继续，不做任何重排。</summary>
     bool IsAvailable { get; }
 
     /// <summary>
@@ -24,7 +24,7 @@ public interface IPdfLayoutAnalyzer
 }
 
 /// <param name="Applied">是否实际执行了版面分析；false 表示降级（原文顺序保持）。</param>
-/// <param name="Note">降级原因（资产缺失/模型加载失败等），供日志与诊断。</param>
+/// <param name="Note">降级原因（模型加载失败/部署关闭等），供日志与诊断。</param>
 /// <param name="Pages">逐页区域；仅含页内检测到区域的页。</param>
 /// <param name="Tables">表格结构网格（FR-A2）；表格模型缺失或未命中时为空。</param>
 public sealed record PdfLayoutAnalysisResult(

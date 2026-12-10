@@ -20,11 +20,13 @@
     <PackageReference Include="Sdcb.SimdPaddleOCR" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.ModelProvider" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" />
+    <!-- 版面/表格/印章模型（FR-A1/A2）：随包内置，不再按部署注入第三方 ONNX 资产 -->
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV4" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
-    <!-- 版面/表格结构推理（FR-A1/A2）：ONNX 模型资产按部署注入，缺失时整体降级 -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>

@@ -24,9 +24,6 @@
     <Content Include="ip2region_v4.xdb" CopyToOutputDirectory="PreserveNewest" />
     <!-- 跨宿主公共配置（backend/appsettings.Shared.json）：随输出目录发布，缺失时宿主启动即失败 -->
     <Content Include="..\..\appsettings.Shared.json" Link="appsettings.Shared.json" CopyToOutputDirectory="PreserveNewest" />
-    <!-- 版面/表格结构 ONNX 资产（FR-A1/A2）：部署注入到仓库根 onnx/，存在才随输出发布；缺失时整体降级 -->
-    <None Include="..\..\..\onnx\layout.onnx" Link="deepdoc-models/layout.onnx" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\onnx\layout.onnx')" />
-    <None Include="..\..\..\onnx\tsr.onnx" Link="deepdoc-models/tsr.onnx" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\onnx\tsr.onnx')" />
   </ItemGroup>
 
   <ItemGroup>

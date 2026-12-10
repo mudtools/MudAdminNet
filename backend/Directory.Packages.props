@@ -47,9 +47,12 @@
 
   <!-- OCR：SimdPaddleOCR（纯托管推理）+ 内置中文模型 + 图像解码 -->
   <ItemGroup>
-    <PackageVersion Include="Sdcb.SimdPaddleOCR" Version="2.2.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR" Version="3.0.0" />
     <PackageVersion Include="Sdcb.SimdPaddleOCR.ModelProvider" Version="1.0.0" />
     <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Small" Version="1.0.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.TableStructure" Version="1.0.1" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV4" Version="1.0.0" />
+    <PackageVersion Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="1.0.1" />
   </ItemGroup>
 
   <!-- AI 知识分块：真实 token 化（cl100k_base，按模型名） -->

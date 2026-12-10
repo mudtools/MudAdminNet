@@ -109,7 +109,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 推送        | SSE + Redis Pub/Sub                                                                                                         |
 | 校验        | FluentValidation 12.2.0（用例级管道）                                                                                       |
 | 存储        | AWSSDK.S3 4.1.0.1                                                                                                           |
-| 文档/OCR    | NPOI 2.8.1 / PDFsharp-MigraDoc 6.2.4 / PdfPig 0.1.16 / SimdPaddleOCR 2.2.0 / SkiaSharp 3.119.4                              |
+| 文档/OCR    | NPOI 2.8.1 / PDFsharp-MigraDoc 6.2.4 / PdfPig 0.1.16 / SimdPaddleOCR 3.0.0 / SkiaSharp 3.119.4                              |
 | AI / MCP    | Microsoft.Agents.AI 1.28.0 + Microsoft.Extensions.AI 10.11.1（net11：11.0.1）+ MCP C# SDK 2.4.0 + OpenAI SDK 2.15.0          |
 | 向量/重排   | BuiltIn 进程内余弦 / PostgreSQL pgvector（Npgsql 5.0.18）/ Qdrant；Microsoft.ML.Tokenizers 3.0.0 + ONNX Runtime 1.32.0       |
 | 日志/可观测 | Serilog 4.4.1 + OpenTelemetry 1.21.0                                                                                        |
