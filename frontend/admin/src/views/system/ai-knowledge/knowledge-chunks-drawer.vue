@@ -309,13 +309,10 @@ watch(
                   }}
                 </span>
               </div>
-              <Tooltip
-                v-if="record.parentContent"
-                :title="record.parentContent"
-              >
+              <Tooltip v-if="record.parentKey" :title="record.parentKey">
                 <div class="text-muted-foreground truncate text-xs">
                   {{ $t('pages.system.aiKnowledge.parentLabel')
-                  }}{{ record.parentContent }}
+                  }}{{ record.parentKey }}
                 </div>
               </Tooltip>
               <Button

@@ -44,6 +44,7 @@
   "totalChunks": "{count} chunks in total",
   "documentTotal": "{count} documents in total",
   "prefixLabel": "Prefix: ",
+  "parentLabel": "Parent: ",
   "headingLabel": "Section: ",
   "pageLabel": "Page {page}",
   "generationLabel": "Generation {generation}",

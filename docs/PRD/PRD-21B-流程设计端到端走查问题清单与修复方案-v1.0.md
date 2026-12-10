@@ -309,5 +309,5 @@
 - 后端 `在线表单发起_返回运行中真实待办id且申请任务已完成迁出`（sqlite）。
 
 **门禁结果（本地实跑）**：
-- 前端 `pnpm lint` 退出码 0（0 error / 119 既有 warning）；`pnpm test:unit` 全 workspace 退出码 0（admin 683、workflow 294、app 359、home 112、core 218、foundation 156 等全过）；`pnpm typecheck` 除 admin 既有的 `knowledge-chunks-drawer.vue` `parentContent` 类型缺口外全部通过——该错误已通过 stash 本次改动复现确认属 HEAD 基线问题，与本次交付无关，未扩大 diff 处理。
+- 前端 `pnpm lint` 退出码 0（0 error / 119 既有 warning）；`pnpm test:unit` 全 workspace 退出码 0（admin 684、workflow 294、app 359、home 112、core 218、foundation 156 等全过）；`pnpm typecheck` 全量通过——原记录中 admin `knowledge-chunks-drawer.vue` 引用契约不存在字段 `parentContent` 的基线缺口（伴随 `pages.system.aiKnowledge.parentLabel` 中英键缺失）已于 2026-12-10 验收中修复：模板改用契约既有 `parentKey` 展示父块键，zh/en 语言包补齐 `parentLabel`，Prettier 校验通过。
 - 后端 ArchTests 97×2、ContractTests 140×2（OpenAPI 零 diff）、UnitTests 1737（5 跳过）×2、Modules.Demo.Tests 27×2、Modules.Workflow.Tests 989（net10 全量；新增用例双 TFM）、离线 IntegrationTests 过滤集 311×2，全部通过。
