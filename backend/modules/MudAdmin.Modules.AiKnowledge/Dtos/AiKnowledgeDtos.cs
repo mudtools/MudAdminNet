@@ -411,6 +411,9 @@ public sealed class AiKnowledgeDocumentVo
     /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
     public string? UnreadablePages { get; set; }
 
+    /// <summary>最近一次 OCR/解析失败分类（EngineUnavailable / BudgetExhausted / NoTextFound / Unsupported / Corrupted）；成功或重跑前为 <c>null</c>。</summary>
+    public string? OcrFailureKind { get; set; }
+
     /// <summary>解析档位：Basic / Enhanced。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 

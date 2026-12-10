@@ -50,6 +50,12 @@
     "mcp": "MCP Services",
     "memory": "AI Memory"
   },
+  "aiKnowledge": {
+    "root": "AI Knowledge Base",
+    "library": "Knowledge Base",
+    "documents": "Documents & Indexing",
+    "retrieval": "Retrieval Test"
+  },
   "workflow": {
     "root": "Workflow",
     "process": {

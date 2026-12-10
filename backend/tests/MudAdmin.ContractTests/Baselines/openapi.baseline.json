@@ -734,6 +734,61 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/ops/documents": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:keyword",
+        "query:knowledgeId",
+        "query:ocrFailureKind",
+        "query:ocrMode",
+        "query:onlyFailed",
+        "query:onlyUnreadable",
+        "query:status",
+        "query:vectorSyncStatus"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/ops/status": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/ops/summary": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/ops/vector-deletes": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:keyword",
+        "query:knowledgeId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/preview/targets": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/rerank-models": {
       "parameters": [],
       "requestBodies": [],
@@ -3623,7 +3678,40 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/ops/documents/batch-remove": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/ops/documents/batch-reprocess": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/preview": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/preview/export": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -6554,6 +6642,7 @@
       "ocrApplied": "boolean",
       "ocrPages": "string?",
       "unreadablePages": "string?",
+      "ocrFailureKind": "string?",
       "ocrMode": "string",
       "indexStage": "union(integer|string)",
       "indexProgress": "union(integer|string)",
@@ -6580,6 +6669,66 @@
       "allowedExtensions": "array<string>",
       "defaultTopK": "union(integer|string)",
       "defaultThreshold": "union(number|string)"
+    },
+    "AiKnowledgeOpsDocumentVo": {
+      "id": "any",
+      "knowledgeId": "any",
+      "knowledgeName": "string",
+      "code": "string",
+      "fileName": "string",
+      "status": "string",
+      "vectorSyncStatus": "string",
+      "vectorSyncError": "string?",
+      "indexStage": "union(integer|string)",
+      "indexProgress": "union(integer|string)",
+      "ocrApplied": "boolean",
+      "ocrPages": "string?",
+      "unreadablePages": "string?",
+      "ocrFailureKind": "string?",
+      "ocrMode": "string",
+      "lastError": "string?",
+      "chunkCount": "union(integer|string)",
+      "indexedAt": "any",
+      "updateTime": "any",
+      "canReprocess": "boolean",
+      "canRemove": "boolean"
+    },
+    "AiKnowledgeOpsStatusVo": {
+      "provider": "string",
+      "healthy": "boolean",
+      "collectionPrefix": "string",
+      "builtInMaxChunks": "union(integer|string)",
+      "builtInMaxDocumentChunks": "union(integer|string)",
+      "builtInRiskLevel": "union(number|string)",
+      "engineAvailable": "boolean",
+      "engineUnavailableReason": "string?",
+      "visionEnabled": "boolean",
+      "pdfOcrMaxPages": "union(integer|string)",
+      "pdfOcrBudgetSeconds": "union(integer|string)",
+      "visionMaxPages": "union(integer|string)",
+      "visionBudgetSeconds": "union(integer|string)",
+      "maxDocumentBytes": "union(integer|string)",
+      "maxDocumentChars": "union(integer|string)",
+      "chunkingStrategy": "string",
+      "chunkTargetChars": "union(integer|string)",
+      "chunkTargetTokens": "union(integer|string)",
+      "enhanceConcurrency": "union(integer|string)",
+      "vectorSyncMaxRetries": "union(integer|string)",
+      "retrievalTimeoutSeconds": "union(integer|string)",
+      "restartRequired": "boolean"
+    },
+    "AiKnowledgeOpsSummaryVo": {
+      "total": "union(integer|string)",
+      "pending": "union(integer|string)",
+      "processing": "union(integer|string)",
+      "ready": "union(integer|string)",
+      "failed": "union(integer|string)",
+      "cancelled": "union(integer|string)",
+      "vectorPending": "union(integer|string)",
+      "vectorSyncing": "union(integer|string)",
+      "vectorSynced": "union(integer|string)",
+      "vectorFailed": "union(integer|string)",
+      "deadLettered": "union(integer|string)"
     },
     "AiKnowledgePreviewBo": {
       "knowledgeIds": "array<any>",
@@ -6616,6 +6765,16 @@
       "before": "union(integer|string)",
       "after": "union(integer|string)",
       "note": "string?"
+    },
+    "AiKnowledgePreviewTargetVo": {
+      "id": "any",
+      "name": "string",
+      "code": "string",
+      "enabled": "boolean",
+      "readyCount": "union(integer|string)",
+      "rerankModelKey": "string?",
+      "metadataSchemaJson": "string?",
+      "embeddingModelUnavailable": "boolean"
     },
     "AiKnowledgePreviewTrace": {
       "channels": "array<$ref:AiKnowledgePreviewChannel>",
@@ -6657,6 +6816,18 @@
       "vectorSimilarityWeight": "union(number|string)?",
       "vectorOnly": "boolean?",
       "rankFeatureEnabled": "boolean?"
+    },
+    "AiKnowledgeVectorDeleteVo": {
+      "id": "any",
+      "knowledgeId": "any",
+      "knowledgeName": "string",
+      "documentId": "any",
+      "fileName": "string",
+      "provider": "string",
+      "failureCount": "union(integer|string)",
+      "lastError": "string?",
+      "deadLetteredAt": "any",
+      "canReset": "boolean"
     },
     "AiKnowledgeVisionModelOption": {
       "modelKey": "string",
@@ -8379,6 +8550,14 @@
       "total": "any",
       "rows": "array<$ref:AiKnowledgeDocumentVo>?"
     },
+    "PageResultOfAiKnowledgeOpsDocumentVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeOpsDocumentVo>?"
+    },
+    "PageResultOfAiKnowledgeVectorDeleteVo": {
+      "total": "any",
+      "rows": "array<$ref:AiKnowledgeVectorDeleteVo>?"
+    },
     "PageResultOfAiKnowledgeVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeVo>?"
@@ -8624,6 +8803,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiKnowledgeLimitsVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeOpsStatusVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeOpsStatusVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeOpsSummaryVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeOpsSummaryVo|null)",
       "errorCode": "string?"
     },
     "ROfAiKnowledgePreviewVo": {
@@ -8960,6 +9151,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiKnowledgeEmbeddingModelOption>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgePreviewTargetVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgePreviewTargetVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiKnowledgeRerankModelOption": {
@@ -9320,6 +9517,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiKnowledgeDocumentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeOpsDocumentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeOpsDocumentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiKnowledgeVectorDeleteVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiKnowledgeVectorDeleteVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeVo": {

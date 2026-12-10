@@ -14,11 +14,16 @@ import type {
   AiKnowledgeEmbeddingModelOption,
   AiKnowledgeLimits,
   AiKnowledgeOcrMode,
+  AiKnowledgeOpsDocument,
+  AiKnowledgeOpsStatus,
+  AiKnowledgeOpsSummary,
   AiKnowledgePayload,
   AiKnowledgePreviewPayload,
   AiKnowledgePreviewResult,
+  AiKnowledgePreviewTarget,
   AiKnowledgeRerankModelOption,
   AiKnowledgeUpdatePayload,
+  AiKnowledgeVectorDelete,
   AiKnowledgeVectorSyncStatus,
   AiKnowledgeVisionModelOption,
   AiKnowledgeWorkspace,
@@ -224,6 +229,81 @@ export function aiKnowledgeDownload(id: ID, documentId: ID) {
   );
 }
 
+/** 召回测试库选择器：ReadBit 可见库清单（含就绪数/停用/模型状态） */
+export function aiKnowledgePreviewTargets() {
+  return runtime.http.get<AiKnowledgePreviewTarget[]>(
+    `${Api.root}/preview/targets`,
+  );
+}
+
+/** 跨库文档队列：可见性下推 + 固定更新时间倒序 + 行级能力位 */
+export function aiKnowledgeOpsDocuments(
+  params?: PageQuery & {
+    keyword?: string;
+    knowledgeId?: number;
+    ocrFailureKind?: string;
+    ocrMode?: AiKnowledgeOcrMode;
+    onlyFailed?: boolean;
+    onlyUnreadable?: boolean;
+    status?: AiKnowledgeDocumentStatus;
+    vectorSyncStatus?: AiKnowledgeVectorSyncStatus;
+  },
+) {
+  return runtime.http.get<PageResult<AiKnowledgeOpsDocument>>(
+    `${Api.root}/ops/documents`,
+    { params },
+  );
+}
+
+/** 跨库文档队列顶部计数：只统计当前用户可见的知识库范围 */
+export function aiKnowledgeOpsSummary() {
+  return runtime.http.get<AiKnowledgeOpsSummary>(`${Api.root}/ops/summary`);
+}
+
+/** 运行期诊断：配置快照 + OCR 引擎可用性 + 向量存储健康 */
+export function aiKnowledgeOpsStatus() {
+  return runtime.http.get<AiKnowledgeOpsStatus>(`${Api.root}/ops/status`);
+}
+
+/** 跨库批量重新索引：按库分组复用单库批量命令，部分成功语义 */
+export function aiKnowledgeCrossBatchReprocess(
+  documentIds: ID[],
+  ocrMode?: AiKnowledgeOcrMode,
+) {
+  return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
+    `${Api.root}/ops/documents/batch-reprocess`,
+    { documentIds, ocrMode },
+  );
+}
+
+/** 跨库批量删除：按所属知识库分组复用单库批量删除，部分成功语义 */
+export function aiKnowledgeCrossBatchRemove(documentIds: ID[]) {
+  return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
+    `${Api.root}/ops/documents/batch-remove`,
+    { documentIds },
+  );
+}
+
+/** 向量删除死信分页（Tab 2）：可见性 ReadBit 下推、行级重置能力位 EditBit */
+export function aiKnowledgeOpsVectorDeletes(
+  params?: PageQuery & {
+    keyword?: string;
+    knowledgeId?: number;
+  },
+) {
+  return runtime.http.get<PageResult<AiKnowledgeVectorDelete>>(
+    `${Api.root}/ops/vector-deletes`,
+    { params },
+  );
+}
+
+/** 重置向量墓碑死信：状态回 Pending，下一轮扫描可重试 */
+export function aiKnowledgeResetVectorDelete(knowledgeId: ID, deleteId: ID) {
+  return runtime.http.postWithMsg<boolean>(
+    `${Api.root}/${knowledgeId}/vector-deletes/${deleteId}/reset`,
+  );
+}
+
 export function aiKnowledgePreview(payload: AiKnowledgePreviewPayload) {
   return runtime.http.post<AiKnowledgePreviewResult>(
     `${Api.root}/preview`,
@@ -238,6 +318,17 @@ export function aiKnowledgePreviewExport(
   payload: AiKnowledgePreviewPayload,
 ) {
   return runtime.http.post<Blob>(`${Api.root}/${id}/preview/export`, payload, {
+    isTransformResponse: false,
+    responseType: 'blob',
+    timeout: 60 * 1000,
+  });
+}
+
+/** 导出多库召回测试结果（PRD-23 C2）：xlsx 含知识库列，口径与单库导出一致 */
+export function aiKnowledgePreviewExportMulti(
+  payload: AiKnowledgePreviewPayload,
+) {
+  return runtime.http.post<Blob>(`${Api.root}/preview/export`, payload, {
     isTransformResponse: false,
     responseType: 'blob',
     timeout: 60 * 1000,

@@ -5,7 +5,7 @@ import type {
 
 /** 文档处理阶段的展示描述（合并 status + vectorSyncStatus 两列） */
 export interface DocumentStage {
-  /** i18n key 后缀，完整键为 `pages.system.aiKnowledge.${key}` */
+  /** i18n key 后缀，完整键为 `pages.ai.knowledge.${key}` */
   key:
     | 'stageCancelled'
     | 'stageCancelling'
@@ -72,6 +72,22 @@ export function pickReprocessableDocuments<T extends { status: string }>(
       row.status === 'Failed' ||
       row.status === 'Cancelled',
   );
+}
+
+/**
+ * OCR 档位展示键：未显式指定（Default / null）按增强档展示，与单库工作台口径一致。
+ * 跨库队列与单库列表共用该映射，避免两处文案漂移。
+ */
+export function ocrModeLabelKey(
+  mode?: null | string,
+): 'ocrModeBasic' | 'ocrModeEnhanced' | 'ocrModeVision' {
+  if (mode === 'Vision') {
+    return 'ocrModeVision';
+  }
+  if (mode === 'Basic') {
+    return 'ocrModeBasic';
+  }
+  return 'ocrModeEnhanced';
 }
 
 /** 文件大小人类可读格式 */

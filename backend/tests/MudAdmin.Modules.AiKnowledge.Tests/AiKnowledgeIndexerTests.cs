@@ -91,6 +91,9 @@ public sealed class AiKnowledgeIndexerTests
         Assert.Equal(_lease, completed.Lease);
         Assert.Equal(ExpectedChunkNumbers, completed.Chunks.Select(chunk => chunk.ChunkNo));
         Assert.All(completed.Chunks, chunk => Assert.Equal(2, chunk.Vector.Length));
+        // 成功路径的诊断不带 OCR 失败分类，避免把上一代/无关失败写进失败筛选字段。
+        Assert.NotNull(completed.Diagnostics);
+        Assert.Equal(DocumentOcrFailureKind.None, completed.Diagnostics!.OcrFailureKind);
         // 2 个分段 + 1 次文件名加权向量（PRD F2.4，默认 w=0.1）。
         await _embeddingClient.Received(3).EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
@@ -117,12 +120,15 @@ public sealed class AiKnowledgeIndexerTests
         _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件）")
-                with { UnreadablePages = [1] });
+                with { UnreadablePages = [1], OcrFailureKind = DocumentOcrFailureKind.NoTextFound });
 
         Assert.False(await CreateIndexer().IndexAsync(DocumentId));
 
+        // NoTextFound 会追加「改增强档重跑」的操作指引，因此错误文案断言用包含。
         await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
-            command.Lease == _lease && command.Error == "该 PDF 未包含可提取的文本（可能是扫描件）"),
+            command.Lease == _lease
+            && command.Error!.Contains("该 PDF 未包含可提取的文本（可能是扫描件）")
+            && command.OcrFailureKind == DocumentOcrFailureKind.NoTextFound),
             Arg.Any<CancellationToken>());
         await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
             Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());

@@ -1,0 +1,563 @@
+import { flushPromises, mount } from '@vue/test-utils';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import DocumentsPage from '../documents/index.vue';
+
+const state = vi.hoisted(() => ({
+  modalConfirm: vi.fn(),
+  message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  push: vi.fn(),
+}));
+
+const api = vi.hoisted(() => ({
+  aiKnowledgeCancelIndex: vi.fn(),
+  aiKnowledgeCrossBatchRemove: vi.fn(),
+  aiKnowledgeCrossBatchReprocess: vi.fn(),
+  aiKnowledgeOpsDocuments: vi.fn(),
+  aiKnowledgeOpsStatus: vi.fn(),
+  aiKnowledgeOpsVectorDeletes: vi.fn(),
+  aiKnowledgeResetVectorDelete: vi.fn(),
+  aiKnowledgeOpsSummary: vi.fn(),
+  aiKnowledgePreviewTargets: vi.fn(),
+  aiKnowledgeRemoveDocument: vi.fn(),
+  aiKnowledgeReprocess: vi.fn(),
+}));
+vi.mock('@/api/ai/knowledge', () => api);
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: state.push }),
+}));
+
+vi.mock('antdv-next', async () => {
+  const { h } = await import('vue');
+  const passthrough = (name: string, props: string[] = []) => ({
+    name,
+    props,
+    setup(_: unknown, { slots }: any) {
+      return () => h('div', { class: name.toLowerCase() }, slots.default?.());
+    },
+  });
+  const resolvePaneContent = (pane: any) => {
+    const children = pane?.children;
+    if (typeof children === 'function') {
+      return children();
+    }
+    return children?.default?.() ?? null;
+  };
+
+  return {
+    Alert: {
+      name: 'Alert',
+      props: ['message', 'type'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h('div', { class: 'alert' }, [
+            h('span', { class: 'alert-message' }, props.message),
+            slots.default?.(),
+          ]);
+      },
+    },
+    Button: {
+      name: 'Button',
+      props: ['danger', 'disabled', 'loading', 'size', 'type'],
+      emits: ['click'],
+      setup(props: any, { emit, slots }: any) {
+        return () =>
+          h(
+            'button',
+            {
+              class: 'button',
+              disabled: props.disabled,
+              onClick: () => emit('click'),
+            },
+            slots.default?.(),
+          );
+      },
+    },
+    Dropdown: {
+      name: 'Dropdown',
+      props: ['menu', 'trigger'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h('div', { class: 'dropdown' }, [
+            h('div', { class: 'dropdown-trigger' }, slots.default?.()),
+            h('div', { class: 'dropdown-menu' }, JSON.stringify(props.menu)),
+          ]);
+      },
+    },
+    Empty: {
+      name: 'Empty',
+      props: ['description'],
+      setup(props: any) {
+        return () => h('div', { class: 'empty' }, props.description);
+      },
+    },
+    Input: {
+      name: 'Input',
+      props: ['placeholder', 'value'],
+      emits: ['update:value'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h('input', {
+            class: 'input',
+            onInput: (event: any) => emit('update:value', event.target.value),
+            placeholder: props.placeholder,
+            value: props.value ?? '',
+          });
+      },
+    },
+    Modal: {
+      name: 'Modal',
+      props: ['open', 'title'],
+      emits: ['update:open'],
+      confirm: state.modalConfirm,
+      setup(props: any, { slots }: any) {
+        return () =>
+          props.open
+            ? h('div', { class: 'modal' }, [
+                h('div', { class: 'modal-title' }, props.title),
+                slots.default?.(),
+              ])
+            : null;
+      },
+    },
+    Select: {
+      name: 'Select',
+      props: ['allowClear', 'mode', 'options', 'placeholder', 'value'],
+      emits: ['change', 'update:value'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h(
+            'select',
+            {
+              class: 'select',
+              onChange: (event: any) => {
+                const value = event.target.value || undefined;
+                emit('update:value', value);
+                emit('change', value);
+              },
+            },
+            (props.options ?? []).map((option: any) =>
+              h('option', { value: option.value }, option.label),
+            ),
+          );
+      },
+    },
+    Spin: passthrough('Spin', ['spinning']),
+    TabPane: {
+      name: 'TabPane',
+      props: ['key', 'tab'],
+      setup(_: unknown, { slots }: any) {
+        return () => h('div', { class: 'tabpane' }, slots.default?.());
+      },
+    },
+    Tabs: {
+      name: 'Tabs',
+      props: ['activeKey'],
+      emits: ['change', 'update:activeKey'],
+      setup(props: any, { emit, slots }: any) {
+        return () => {
+          const panes = slots.default?.() ?? [];
+          const paneKey = (pane: any) => pane?.key ?? pane?.props?.key;
+          const current = props.activeKey ?? paneKey(panes[0]);
+          return h('div', { class: 'tabs' }, [
+            h(
+              'div',
+              { class: 'tab-titles' },
+              panes.map((pane: any) =>
+                h(
+                  'button',
+                  {
+                    class: 'tab-title',
+                    onClick: () => {
+                      emit('update:activeKey', paneKey(pane));
+                      emit('change', paneKey(pane));
+                    },
+                  },
+                  pane.props?.tab,
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { class: 'tabpanel', key: current },
+              panes
+                .filter((pane: any) => paneKey(pane) === current)
+                .map(resolvePaneContent),
+            ),
+          ]);
+        };
+      },
+    },
+    Table: {
+      name: 'Table',
+      props: [
+        'columns',
+        'dataSource',
+        'pagination',
+        'rowKey',
+        'rowSelection',
+        'scroll',
+      ],
+      setup(props: any, { slots }: any) {
+        const selectAll = () =>
+          props.rowSelection?.onChange(
+            (props.dataSource ?? []).map((record: any) => String(record.id)),
+          );
+        return () =>
+          h('div', { class: 'table' }, [
+            props.rowSelection
+              ? h('button', { class: 'select-all', onClick: selectAll }, '全选')
+              : null,
+            ...(props.dataSource ?? []).flatMap((record: any) =>
+              (props.columns ?? []).map((column: any) =>
+                slots.bodyCell?.({ column, record }),
+              ),
+            ),
+            slots.emptyText?.(),
+          ]);
+      },
+    },
+    Tag: passthrough('Tag', ['color']),
+    Tooltip: passthrough('Tooltip', ['title']),
+    message: state.message,
+  };
+});
+
+function makeRow(overrides: Record<string, unknown> = {}) {
+  return {
+    canRemove: true,
+    canReprocess: true,
+    chunkCount: 3,
+    code: 'KBDOC-001',
+    fileName: '制度.pdf',
+    id: '1',
+    indexProgress: 0,
+    indexStage: 5,
+    knowledgeId: '10',
+    knowledgeName: '制度库',
+    lastError: null,
+    ocrMode: 'Enhanced',
+    status: 'Ready',
+    unreadablePages: null,
+    updateTime: '2026-12-10 10:00:00',
+    vectorSyncStatus: 'Synced',
+    vectorSyncError: null,
+    ...overrides,
+  };
+}
+
+function makeDeadLetter(overrides: Record<string, unknown> = {}) {
+  return {
+    id: '9',
+    knowledgeId: '10',
+    knowledgeName: '制度库',
+    documentId: '1',
+    fileName: '制度.pdf',
+    provider: 'milvus',
+    failureCount: 5,
+    lastError: '连接超时',
+    deadLetteredAt: '2026-12-10 09:00:00',
+    canReset: true,
+    ...overrides,
+  };
+}
+
+async function confirmLastModal() {
+  const options = state.modalConfirm.mock.calls.at(-1)?.[0];
+  expect(options).toBeDefined();
+  await options.onOk();
+}
+
+function makeStatus(overrides: Record<string, unknown> = {}) {
+  return {
+    provider: 'BuiltIn',
+    healthy: true,
+    collectionPrefix: 'mudadmin_ai',
+    builtInMaxChunks: 5000,
+    builtInMaxDocumentChunks: 120,
+    builtInRiskLevel: 0.024,
+    engineAvailable: true,
+    engineUnavailableReason: null,
+    visionEnabled: false,
+    pdfOcrMaxPages: 50,
+    pdfOcrBudgetSeconds: 60,
+    visionMaxPages: 50,
+    visionBudgetSeconds: 120,
+    maxDocumentBytes: 20 * 1024 * 1024,
+    maxDocumentChars: 1000000,
+    chunkingStrategy: 'Recursive',
+    chunkTargetChars: 500,
+    chunkTargetTokens: 400,
+    enhanceConcurrency: 4,
+    vectorSyncMaxRetries: 3,
+    retrievalTimeoutSeconds: 10,
+    restartRequired: true,
+    ...overrides,
+  };
+}
+
+function mountPage() {
+  return mount(DocumentsPage);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.aiKnowledgeOpsDocuments.mockResolvedValue({
+    rows: [makeRow()],
+    total: 1,
+  });
+  api.aiKnowledgeOpsSummary.mockResolvedValue({
+    cancelled: 0,
+    deadLettered: 0,
+    failed: 0,
+    pending: 0,
+    processing: 0,
+    ready: 1,
+    total: 1,
+    vectorFailed: 0,
+    vectorPending: 0,
+    vectorSyncing: 0,
+    vectorSynced: 1,
+  });
+  api.aiKnowledgeOpsStatus.mockResolvedValue(makeStatus());
+  api.aiKnowledgeOpsVectorDeletes.mockResolvedValue({
+    rows: [makeDeadLetter()],
+    total: 1,
+  });
+  api.aiKnowledgeCrossBatchReprocess.mockResolvedValue({
+    failures: [],
+    succeeded: 1,
+  });
+  api.aiKnowledgeCrossBatchRemove.mockResolvedValue({
+    failures: [],
+    succeeded: 1,
+  });
+  api.aiKnowledgePreviewTargets.mockResolvedValue([
+    {
+      code: 'KB001',
+      enabled: true,
+      embeddingModelUnavailable: false,
+      id: '10',
+      metadataSchemaJson: null,
+      name: '制度库',
+      readyCount: 1,
+      rerankModelKey: null,
+    },
+  ]);
+});
+
+describe('跨库文档与索引页', () => {
+  it('加载顶部计数与文档行', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsSummary).toHaveBeenCalledTimes(1);
+    expect(api.aiKnowledgeOpsDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({ pageNum: 1, pageSize: 20 }),
+    );
+    expect(wrapper.text()).toContain('总计');
+    expect(wrapper.text()).toContain('制度库');
+    expect(wrapper.text()).toContain('KBDOC-001');
+  });
+
+  it('无编辑/删除权限时按钮置灰', async () => {
+    api.aiKnowledgeOpsDocuments.mockResolvedValue({
+      rows: [makeRow({ canReprocess: false, canRemove: false })],
+      total: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    // 只在当前表格内找行操作，避免命中「向量删除死信」Tab 标题。
+    const buttons = wrapper.findAll('.table button');
+    const reprocess = buttons.find((node) => node.text().includes('重新索引'));
+    const remove = buttons.find((node) => node.text().includes('删除'));
+    expect(reprocess?.attributes('disabled')).toBeDefined();
+    expect(remove?.attributes('disabled')).toBeDefined();
+  });
+
+  it('重跑菜单覆盖库默认与三个档位', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const menu = wrapper.find('.dropdown-menu').text();
+    expect(menu).toContain('库默认');
+    expect(menu).toContain('按基础档位重跑');
+    expect(menu).toContain('按增强档位重跑');
+    expect(menu).toContain('按视觉档位重跑');
+  });
+
+  it('打开工作台跳转到对应库的隐藏路由', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const open = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('打开工作台'));
+    await open?.trigger('click');
+
+    expect(state.push).toHaveBeenCalledWith({
+      path: '/ai-knowledge/workspace',
+      query: { knowledgeId: '10' },
+    });
+  });
+
+  it('处理中的文档展示进度提示且可取消', async () => {
+    api.aiKnowledgeOpsDocuments.mockResolvedValue({
+      rows: [
+        makeRow({
+          indexProgress: 40,
+          status: 'Processing',
+          vectorSyncStatus: 'Pending',
+        }),
+      ],
+      total: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('索引进度 40%');
+    const cancel = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('取消索引'));
+    expect(cancel?.attributes('disabled')).toBeUndefined();
+  });
+
+  it('勾选文档后跨库批量重跑，失败明细进结果弹窗', async () => {
+    api.aiKnowledgeCrossBatchReprocess.mockResolvedValue({
+      failures: [{ documentId: '2', reason: '文档正在索引中' }],
+      succeeded: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('.select-all').trigger('click');
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('批量重跑'));
+    await submit?.trigger('click');
+    await confirmLastModal();
+    await flushPromises();
+
+    expect(api.aiKnowledgeCrossBatchReprocess).toHaveBeenCalledWith(
+      ['1'],
+      undefined,
+    );
+    expect(wrapper.text()).toContain('成功 1 篇');
+    expect(wrapper.text()).toContain('文档正在索引中');
+  });
+
+  it('勾选文档后跨库批量删除，失败明细进结果弹窗并刷新计数', async () => {
+    api.aiKnowledgeCrossBatchRemove.mockResolvedValue({
+      failures: [{ documentId: '2', reason: '文档正在索引中' }],
+      succeeded: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('.select-all').trigger('click');
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('批量删除'));
+    await submit?.trigger('click');
+    await confirmLastModal();
+    await flushPromises();
+
+    expect(api.aiKnowledgeCrossBatchRemove).toHaveBeenCalledWith(['1']);
+    expect(wrapper.text()).toContain('成功 1 篇');
+    expect(wrapper.text()).toContain('文档正在索引中');
+    // 删除后队列与顶部计数均刷新。
+    expect(api.aiKnowledgeOpsDocuments).toHaveBeenCalledTimes(2);
+    expect(api.aiKnowledgeOpsSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it('未勾选时批量删除按钮置灰且不发起请求', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('批量删除'));
+    expect(submit?.attributes('disabled')).toBeDefined();
+    await submit?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeCrossBatchRemove).not.toHaveBeenCalled();
+  });
+
+  it('引擎不可用时展示置顶告警，展开后显示启动期口径', async () => {
+    api.aiKnowledgeOpsStatus.mockResolvedValue(
+      makeStatus({
+        engineAvailable: false,
+        engineUnavailableReason: '模型文件缺失',
+      }),
+    );
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('扫描件将无法识别');
+
+    const toggle = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('运行期诊断'));
+    await toggle?.trigger('click');
+    expect(wrapper.text()).toContain('提供程序');
+    expect(wrapper.text()).toContain('模型文件缺失');
+  });
+
+  it('切换到死信 Tab 拉取列表，重置复用单库端点', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const deadTab = wrapper
+      .findAll('.tab-title')
+      .find((node) => node.text().includes('死信'));
+    await deadTab?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsVectorDeletes).toHaveBeenCalledWith(
+      expect.objectContaining({ pageNum: 1, pageSize: 20 }),
+    );
+    expect(wrapper.text()).toContain('milvus');
+
+    const reset = wrapper
+      .findAll('.table button')
+      .find((node) => node.text().includes('重置'));
+    await reset?.trigger('click');
+    await confirmLastModal();
+    await flushPromises();
+
+    expect(api.aiKnowledgeResetVectorDelete).toHaveBeenCalledWith('10', '9');
+  });
+
+  it('展示 OCR 失败分类标签，并按分类筛选', async () => {
+    api.aiKnowledgeOpsDocuments.mockResolvedValue({
+      rows: [makeRow({ ocrFailureKind: 'NoTextFound' })],
+      total: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('未识别到文本');
+
+    const select = wrapper
+      .findAll('select')
+      .find((node) =>
+        node
+          .findAll('option')
+          .some((option) => option.attributes('value') === 'NoTextFound'),
+      );
+    if (!select) {
+      throw new Error('未找到 OCR 失败类型筛选');
+    }
+    select.element.value = 'NoTextFound';
+    await select.trigger('change');
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsDocuments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ocrFailureKind: 'NoTextFound' }),
+    );
+  });
+});

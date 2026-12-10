@@ -141,7 +141,7 @@ public sealed partial class AiKnowledgeRetriever(
         var unavailable = await knowledgeCatalog.FindUnavailableAsync(visibleKnowledgeIds, ct);
         if (unavailable.Count > 0)
         {
-            throw new ServiceException($"智能体绑定的知识库不可用：{string.Join("、", unavailable)}");
+            throw new ServiceException($"知识库不可用：{string.Join("、", unavailable)}");
         }
         var topK = Math.Clamp(request.Config.TopK, 1, 100);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

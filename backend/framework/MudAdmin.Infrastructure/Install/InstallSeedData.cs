@@ -142,8 +142,17 @@ internal static class InstallSeedData
     private const long AiToolMenu = 1761400000000000137L;
     /// <summary>AI 提示词资产</summary>
     private const long AiPromptMenu = 1761400000000000138L;
-    /// <summary>AI 知识库（独立 RAG 管理入口）</summary>
+    /// <summary>AI 知识库一级目录（与「AI 管理」平级；下挂知识库 / 文档与索引 / 召回测试）</summary>
+    public const long AiKnowledgeDir = 1761400000000000146L;
+
+    /// <summary>AI 知识库（一级目录下治理入口，ID 沿用 0142 只换父级）</summary>
     private const long AiKnowledgeMenu = 1761400000000000142L;
+
+    /// <summary>AI 知识库 · 文档与索引（跨库队列，运维台）</summary>
+    private const long AiKnowledgeDocumentsMenu = 1761400000000000147L;
+
+    /// <summary>AI 知识库 · 召回测试（多库调试台）</summary>
+    private const long AiKnowledgeRetrievalMenu = 1761400000000000148L;
     /// <summary>MCP 服务（数据库维护连接与加密请求头）</summary>
     private const long AiMcpMenu = 1761400000000000143L;
     /// <summary>AI 智能体</summary>
@@ -186,6 +195,8 @@ internal static class InstallSeedData
                 new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined", I18nKey: "menu.tool.root"),
                 new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot", I18nKey: "menu.ai.assistant"),
                 new(AiDirId, 0, "AI 管理", 6, "M", "ai", null, null, "lucide:sparkles", I18nKey: "menu.ai.root"),
+                // AI 知识库升级为一级目录（sort=7，避开根排序 1/3/4/5/6）
+                new(AiKnowledgeDir, 0, "AI 知识库", 7, "M", "ai-knowledge", null, null, "lucide:book-open-text", I18nKey: "menu.aiKnowledge.root"),
                 // 业务端入口：同一能力、同一权限码，挂在业务域（域由 token 的 clientid 决定，管理端不显示）
                 // Mobile=true：APP 首页宫格由 getRouters(deviceType=app) 驱动，映射见 app/src/workspace/entries.ts
                 new(BizAssistantMenu, 0, "AI 对话", 6, "C", "ai", "ai/dialog/index", "ai:chat:use", "lucide:bot",
@@ -201,9 +212,13 @@ internal static class InstallSeedData
                 new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
                 new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
                 new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
-                new(AiKnowledgeMenu, AiDirId, "AI 知识库", 6, "C", "ai-knowledge", "system/ai-knowledge/index", "ai:knowledge:list", "lucide:book-open-text", I18nKey: "menu.ai.knowledge"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 8, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
+
+                // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
+                new(AiKnowledgeMenu, AiKnowledgeDir, "知识库", 1, "C", "library", "ai-knowledge/library/index", "ai:knowledge:list", "lucide:library", I18nKey: "menu.aiKnowledge.library"),
+                new(AiKnowledgeDocumentsMenu, AiKnowledgeDir, "文档与索引", 2, "C", "documents", "ai-knowledge/documents/index", "ai:knowledge:document:list", "lucide:files", I18nKey: "menu.aiKnowledge.documents"),
+                new(AiKnowledgeRetrievalMenu, AiKnowledgeDir, "召回测试", 3, "C", "retrieval", "ai-knowledge/retrieval/index", "ai:knowledge:query", "lucide:scan-search", I18nKey: "menu.aiKnowledge.retrieval"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined", I18nKey: "menu.system.user"),

@@ -87,6 +87,8 @@ public sealed partial class AiKnowledgeIndexer(
 
             return false;
         }
+        // 失败分类由抽取结果给出；成功路径下为 None（成功索引不清空旧值，改由完成命令的诊断写入）。
+        var ocrFailureKind = DocumentOcrFailureKind.None;
         try
         {
             // 阶段边界权重来自配置（代码默认 15/25/55/5），索引器与仓储共用同一折算，保证百分比一致。
@@ -129,6 +131,7 @@ public sealed partial class AiKnowledgeIndexer(
             // 有可读页就照常索引（否则扫描件中夹一张转曲页会让整篇白跑），不可读页仅记告警
             if (!extracted.Success)
             {
+                ocrFailureKind = extracted.OcrFailureKind;
                 throw new ServiceException(AppendOcrGuidance(
                     extracted.Error ?? "知识文档无法抽取有效文本", extracted.OcrFailureKind));
             }
@@ -220,7 +223,7 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Qu
                     chunkNotes.Count == 0 ? null : string.Join("；", chunkNotes),
                     CombineNotes(enhancement?.Note, metadata?.Note))));
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
-                extracted.UnreadablePages);
+                extracted.UnreadablePages, extracted.OcrFailureKind);
             // 发布前最后一次取消检查：嵌入可能耗时数分钟，期间到达的取消不应再落一版结果。
             await CheckCancelAsync(lease, ct);
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
@@ -267,7 +270,7 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Qu
             var message = ex is ServiceException or DomainException
                 ? ex.Message
                 : "知识文档索引失败，请检查文件、模型或向量存储";
-            await mediator.Send(new FailAiKnowledgeDocumentCommand(lease, message), ct);
+            await mediator.Send(new FailAiKnowledgeDocumentCommand(lease, message, ocrFailureKind), ct);
             Log.IndexFailed(logger, lease.DocumentId, lease.Generation, ex);
             await NotifyIndexFailureAsync(document, knowledge, message, ct);
             return false;

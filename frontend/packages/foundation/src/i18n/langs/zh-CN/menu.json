@@ -50,6 +50,12 @@
     "mcp": "MCP 服务",
     "memory": "AI 记忆"
   },
+  "aiKnowledge": {
+    "root": "AI 知识库",
+    "library": "知识库",
+    "documents": "文档与索引",
+    "retrieval": "召回测试"
+  },
   "workflow": {
     "root": "工作流",
     "process": {

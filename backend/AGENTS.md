@@ -185,6 +185,7 @@ MudAdmin.slnx
 - 实体映射显式声明：系统在 `Persistence/EntityMappings/EntityMappings.{模块}.cs`（partial 块），模块实现 `IEntityMappingContributor`；
   `ConfigureEntityMappings` 启动时统一 Validate（表/列/主键齐全），漏配即失败。`UseAutoSyncStructure(true)`：表/列/索引由映射经各数据库 Provider 自动同步。
 - 模块表必须含基类审计列全集；分页排序必须经 `OrderByMapper` 白名单校验，禁止前端字符串直接当列名。
+- 跨表存在性下推：**禁止把外部 `ISelect<T>` 或 `Expression<Func<T,bool>>` 变量嵌入另一个查询的 `Any()`**——FreeSql 3.5.312 会把内部 Where 条件绑定到外层表别名，生成恒假 SQL 并静默返回空集；必须由模块内表达式组装器（如 `MudAdmin.Modules.AiKnowledge` 的 `AiKnowledgeVisibilityPushdown.Exists`）在同一条内联 lambda 内重建子查询。守护：`AiKnowledgeOpsSqliteTests` 区分布数据集断言（人工检查其他模块复用同一形态）。
 - 读写分离：`FreeSql:SlaveEnabled=true` 且配置 `SlaveConnectionString` 时，仅**可接受复制延迟**的读模型
   （操作日志/登录日志等）注入 `ReadOnlyDatabase`——无事务走从库、事务中自动回退主库（读己之写）；
   权限、会话、写前校验等必须继续注入默认 `IFreeSql`（主库），不得为"减轻主库压力"滥用从库。

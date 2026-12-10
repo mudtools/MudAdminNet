@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import DocumentsPage from '../documents.vue';
+import DocumentsPage from '../workspace.vue';
 
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(),

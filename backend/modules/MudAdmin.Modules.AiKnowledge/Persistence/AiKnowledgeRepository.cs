@@ -671,6 +671,7 @@ Title: chunk.Heading, ImportantKeyword: chunk.Keywords), ct);
                 OcrApplied = false,
                 OcrPages = null,
                 UnreadablePages = null,
+                OcrFailureKind = null,
                 IndexStage = AiKnowledgeIndexProgress.StageIdle,
                 IndexProgress = 0,
                 CancelRequested = false

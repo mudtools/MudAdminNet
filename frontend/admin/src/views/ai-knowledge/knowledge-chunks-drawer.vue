@@ -59,8 +59,8 @@ const sourceFocus = ref<null | SourceChunkFocus>(null);
 /** 引用来自对话时可能拿不到文件名，此时用不带文档名的标题，避免出现悬空的分隔符 */
 const title = computed(() =>
   props.fileName
-    ? t('pages.system.aiKnowledge.chunksTitle', { name: props.fileName })
-    : t('pages.system.aiKnowledge.chunksTitlePlain'),
+    ? t('pages.ai.knowledge.chunksTitle', { name: props.fileName })
+    : t('pages.ai.knowledge.chunksTitlePlain'),
 );
 
 const columns = computed(() => [
@@ -70,20 +70,20 @@ const columns = computed(() => [
     key: 'chunkNo',
     width: 70,
   },
-  { title: t('pages.system.aiKnowledge.columnContent'), key: 'content' },
+  { title: t('pages.ai.knowledge.columnContent'), key: 'content' },
   {
-    title: t('pages.system.aiKnowledge.columnPosition'),
+    title: t('pages.ai.knowledge.columnPosition'),
     key: 'position',
     width: 130,
   },
   {
-    title: t('pages.system.aiKnowledge.columnToken'),
+    title: t('pages.ai.knowledge.columnToken'),
     dataIndex: 'tokenCount',
     key: 'tokenCount',
     width: 80,
   },
   {
-    title: t('pages.system.aiKnowledge.columnVector'),
+    title: t('pages.ai.knowledge.columnVector'),
     key: 'vector',
     width: 90,
   },
@@ -113,7 +113,7 @@ async function load() {
     error.value =
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.chunksLoadFailed');
+        : t('pages.ai.knowledge.chunksLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -152,7 +152,7 @@ async function locate(focusId: ID) {
     error.value =
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.chunksLoadFailed');
+        : t('pages.ai.knowledge.chunksLoadFailed');
     await load();
   } finally {
     loading.value = false;
@@ -227,7 +227,7 @@ watch(
   >
     <Alert
       class="mb-3"
-      :message="$t('pages.system.aiKnowledge.chunksAlert')"
+      :message="$t('pages.ai.knowledge.chunksAlert')"
       type="info"
       show-icon
     />
@@ -235,9 +235,9 @@ watch(
       v-if="highlightId"
       class="mb-3 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
     >
-      <span>{{ $t('pages.system.aiKnowledge.locateChunkHint') }}</span>
+      <span>{{ $t('pages.ai.knowledge.locateChunkHint') }}</span>
       <Button size="small" type="link" @click="clearLocate">
-        {{ $t('pages.system.aiKnowledge.clearLocate') }}
+        {{ $t('pages.ai.knowledge.clearLocate') }}
       </Button>
     </div>
     <div class="mb-3 flex items-center gap-2">
@@ -245,11 +245,11 @@ watch(
         v-model:value="keyword"
         allow-clear
         class="max-w-xs"
-        :placeholder="$t('pages.system.aiKnowledge.chunksFilterPlaceholder')"
+        :placeholder="$t('pages.ai.knowledge.chunksFilterPlaceholder')"
         @press-enter="handleSearch"
       />
       <Button type="primary" @click="handleSearch">
-        {{ $t('pages.system.aiKnowledge.query') }}
+        {{ $t('pages.ai.knowledge.query') }}
       </Button>
       <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
     </div>
@@ -265,7 +265,7 @@ watch(
           showSizeChanger: true,
           showQuickJumper: true,
           showTotal: (value: number) =>
-            t('pages.system.aiKnowledge.totalChunks', { count: value }),
+            t('pages.ai.knowledge.totalChunks', { count: value }),
           total,
         }"
         :row-class-name="rowClassName"
@@ -287,7 +287,7 @@ watch(
                 v-if="record.prefixText"
                 class="bg-muted/60 text-muted-foreground rounded px-2 py-1 text-xs whitespace-pre-wrap"
               >
-                {{ $t('pages.system.aiKnowledge.prefixLabel')
+                {{ $t('pages.ai.knowledge.prefixLabel')
                 }}{{ record.prefixText }}
               </div>
               <div class="text-xs whitespace-pre-wrap">
@@ -298,12 +298,12 @@ watch(
                 class="text-muted-foreground flex flex-wrap gap-x-3 text-xs"
               >
                 <span v-if="record.heading">
-                  {{ $t('pages.system.aiKnowledge.headingLabel')
+                  {{ $t('pages.ai.knowledge.headingLabel')
                   }}{{ record.heading }}
                 </span>
                 <span v-if="record.page">
                   {{
-                    $t('pages.system.aiKnowledge.pageLabel', {
+                    $t('pages.ai.knowledge.pageLabel', {
                       page: record.page,
                     })
                   }}
@@ -311,7 +311,7 @@ watch(
               </div>
               <Tooltip v-if="record.parentKey" :title="record.parentKey">
                 <div class="text-muted-foreground truncate text-xs">
-                  {{ $t('pages.system.aiKnowledge.parentLabel')
+                  {{ $t('pages.ai.knowledge.parentLabel')
                   }}{{ record.parentKey }}
                 </div>
               </Tooltip>
@@ -321,7 +321,7 @@ watch(
                 type="link"
                 @click.stop="openSource(record)"
               >
-                {{ $t('pages.system.aiKnowledge.viewSource') }}
+                {{ $t('pages.ai.knowledge.viewSource') }}
               </Button>
             </div>
           </template>
@@ -331,7 +331,7 @@ watch(
             </span>
             <div class="text-muted-foreground text-xs">
               {{
-                $t('pages.system.aiKnowledge.generationLabel', {
+                $t('pages.ai.knowledge.generationLabel', {
                   generation: record.indexGeneration,
                 })
               }}
@@ -339,10 +339,10 @@ watch(
           </template>
           <template v-else-if="column.key === 'vector'">
             <Tag v-if="record.hasVector" color="green">
-              {{ $t('pages.system.aiKnowledge.vectorized') }}
+              {{ $t('pages.ai.knowledge.vectorized') }}
             </Tag>
             <Tag v-else color="red">
-              {{ $t('pages.system.aiKnowledge.vectorMissing') }}
+              {{ $t('pages.ai.knowledge.vectorMissing') }}
             </Tag>
             <div
               v-if="record.vectorTargetId"
@@ -357,8 +357,8 @@ watch(
         v-else
         :description="
           keyword.trim()
-            ? $t('pages.system.aiKnowledge.noChunksMatch')
-            : $t('pages.system.aiKnowledge.noChunks')
+            ? $t('pages.ai.knowledge.noChunksMatch')
+            : $t('pages.ai.knowledge.noChunks')
         "
       />
     </Spin>

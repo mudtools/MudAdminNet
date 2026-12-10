@@ -303,6 +303,6 @@ describe('文档回收站页', () => {
     expect(modalError).toHaveBeenCalled();
     const options = modalError.mock.calls[0]?.[0] as { onOk?: () => void };
     options.onOk?.();
-    expect(routerPush).toHaveBeenCalledWith({ path: '/system/ai-knowledge' });
+    expect(routerPush).toHaveBeenCalledWith({ path: '/ai-knowledge/library' });
   });
 });

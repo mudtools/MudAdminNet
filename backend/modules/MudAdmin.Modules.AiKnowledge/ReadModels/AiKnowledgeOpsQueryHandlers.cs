@@ -1,0 +1,387 @@
+using FreeSql;
+using Mediator;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Infrastructure.Abstractions.ReadModels;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Queries;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Options;
+
+using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.ReadModels;
+
+/// <summary>
+/// 跨库文档队列处理器：可见性下推 + 固定排序（更新时间倒序）+ 批量能力位。
+/// 与单库工作台列表共用筛选语义，额外支持「仅看有不可读页」。
+/// </summary>
+public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeOpsDocumentsQuery, PageResult<AiKnowledgeOpsDocumentVo>>
+{
+    /// <summary>治理端默认页大小：一屏一行。</summary>
+    private const int DefaultPageSize = 20;
+
+    /// <summary>页大小上限：与单库工作台/业务端目录对齐。</summary>
+    private const int MaxPageSize = 200;
+
+    public async ValueTask<PageResult<AiKnowledgeOpsDocumentVo>> Handle(GetAiKnowledgeOpsDocumentsQuery query,
+        CancellationToken cancellationToken)
+    {
+        // 可见性下推为 EXISTS 子查询（不物化 ID 集合）：库多时不会 SQL 参数爆炸。
+        // FreeSql 3.5.312 无法翻译「捕获的 ISelect 变量」嵌入另一个查询的 Any()：
+        // 其 Where 条件会被错误绑定到外层表别名，生成恒假条件并静默返回空集。
+        // 因此守卫只产出谓词，由本方法在表达式树内重新构造子查询。
+        var visibility = await accessGuard.GetVisibilityPredicateAsync(AiKnowledgeResourceAccess.ReadBit,
+            cancellationToken);
+        var select = fsql.Select<AiKnowledgeDocument>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeDocument>(fsql, visibility, doc => doc.KnowledgeId));
+
+        if (query.OnlyFailed)
+        {
+            select = select.Where(a => a.Status == AiKnowledgeDocumentStatus.Failed
+                                       || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
+        }
+        else
+        {
+            var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
+            select = select
+                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
+                .WhereIf(query.KnowledgeId is > 0, a => a.KnowledgeId == query.KnowledgeId)
+                .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
+                .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
+                    a => a.VectorSyncStatus == query.VectorSyncStatus)
+                .WhereIf(!string.IsNullOrWhiteSpace(query.OcrMode), a => a.OcrMode == query.OcrMode)
+                .WhereIf(query.OnlyUnreadable, a => a.UnreadablePages != null)
+                .WhereIf(!string.IsNullOrWhiteSpace(query.OcrFailureKind),
+                    a => a.OcrFailureKind == query.OcrFailureKind);
+        }
+
+        var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
+        var pageNum = Math.Max(1, query.Page.PageNum ?? PageQuery.DefaultPageNum);
+        // 排序固定为更新时间倒序、id 倒序；仍经实体元数据白名单校验，前端不得传任意列名。
+        var order = OrderByMapper.Map<AiKnowledgeDocument>(new PageRequest(pageNum, pageSize,
+        [
+            new OrderByItem("update_time", Ascending: false),
+            new OrderByItem("id", Ascending: false)
+        ]));
+        foreach (var item in order)
+        {
+            select = select.OrderByPropertyName(item.Column, item.Ascending);
+        }
+
+        var total = await select.CountAsync(cancellationToken);
+        var rows = await select.Page(pageNum, pageSize).ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return PageResult.Build(Array.Empty<AiKnowledgeOpsDocumentVo>(), total);
+        }
+
+        var knowledgeIds = rows.Select(row => row.KnowledgeId).Distinct().ToArray();
+        var names = (await fsql.Select<AiKnowledgeEntity>().Where(a => knowledgeIds.Contains(a.Id))
+                .ToListAsync(a => new { a.Id, a.Name }, cancellationToken))
+            .ToDictionary(a => a.Id, a => a.Name);
+        var capabilities = await accessGuard.GetCapabilitiesAsync(knowledgeIds, cancellationToken);
+
+        var items = rows.Select(row =>
+        {
+            capabilities.TryGetValue(row.KnowledgeId, out var capability);
+            return new AiKnowledgeOpsDocumentVo
+            {
+                Id = row.Id,
+                KnowledgeId = row.KnowledgeId,
+                KnowledgeName = names.GetValueOrDefault(row.KnowledgeId, ""),
+                Code = row.Code,
+                FileName = row.FileName,
+                Status = row.Status,
+                VectorSyncStatus = row.VectorSyncStatus,
+                VectorSyncError = row.VectorSyncError,
+                IndexStage = row.IndexStage,
+                IndexProgress = row.IndexProgress,
+                OcrApplied = row.OcrApplied,
+                OcrPages = row.OcrPages,
+                UnreadablePages = row.UnreadablePages,
+                OcrFailureKind = row.OcrFailureKind,
+                OcrMode = row.OcrMode,
+                LastError = row.LastError,
+                ChunkCount = row.ChunkCount,
+                IndexedAt = row.IndexedAt,
+                UpdateTime = row.UpdateTime,
+                CanReprocess = capability?.CanEditDocuments ?? false,
+                CanRemove = capability?.CanEditDocuments ?? false
+            };
+        }).ToArray();
+        return PageResult.Build(items, total);
+    }
+}
+
+/// <summary>
+/// 召回测试库选择器：按 ReadBit 可见性收窄，装饰复用治理端列表同一实现，
+/// 避免出现第二套「就绪数/模型名」口径。
+/// </summary>
+public sealed class GetAiKnowledgePreviewTargetsQueryHandler(
+    IFreeSql fsql,
+    IAiModelCatalog modelCatalog,
+    IAiAgentKnowledgeStore knowledgeStore,
+    IAiKnowledgeAccessGuard accessGuard,
+    ISystemDirectory directory)
+    : IQueryHandler<GetAiKnowledgePreviewTargetsQuery, IReadOnlyList<AiKnowledgePreviewTargetVo>>
+{
+    /// <summary>选择器最多列出的库数（与治理端列表页大小上限对齐）。</summary>
+    private const int MaxTargets = 200;
+
+    public async ValueTask<IReadOnlyList<AiKnowledgePreviewTargetVo>> Handle(GetAiKnowledgePreviewTargetsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var visible = await accessGuard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.ReadBit, cancellationToken);
+        var rows = await visible
+            .OrderByDescending(a => a.UpdateTime)
+            .Page(1, MaxTargets)
+            .ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var decorated = await GetAiKnowledgePageQueryHandler.DecorateAsync(rows, modelCatalog, knowledgeStore,
+            accessGuard, fsql, directory, cancellationToken);
+        return decorated.Select(vo => new AiKnowledgePreviewTargetVo(
+            vo.Id,
+            vo.Name,
+            vo.Code,
+            vo.Status == AiKnowledgeStatus.Enabled,
+            vo.ReadyDocumentCount,
+            vo.RerankModelKey,
+            vo.MetadataSchemaJson,
+            EmbeddingModelUnavailable: vo.EmbeddingModelName == "模型不存在")).ToArray();
+    }
+}
+
+/// <summary>
+/// 跨库队列顶部计数：文档按 (status, vector_sync_status) 分组聚合，死信取向量删除墓碑。
+/// 可见性同样下推为子查询，保证「只统计可见库」与列表口径一致。
+/// </summary>
+public sealed class GetAiKnowledgeOpsSummaryQueryHandler(IFreeSql fsql, IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeOpsSummaryQuery, AiKnowledgeOpsSummaryVo>
+{
+    public async ValueTask<AiKnowledgeOpsSummaryVo> Handle(GetAiKnowledgeOpsSummaryQuery query,
+        CancellationToken cancellationToken)
+    {
+        var visibility = await accessGuard.GetVisibilityPredicateAsync(AiKnowledgeResourceAccess.ReadBit,
+            cancellationToken);
+        var groups = await fsql.Select<AiKnowledgeDocument>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeDocument>(fsql, visibility, doc => doc.KnowledgeId))
+            .GroupBy(doc => new { doc.Status, doc.VectorSyncStatus })
+            .ToListAsync(g => new
+            {
+                g.Key.Status,
+                g.Key.VectorSyncStatus,
+                Count = (int)g.Count()
+            }, cancellationToken);
+
+        var total = 0;
+        var pending = 0;
+        var processing = 0;
+        var ready = 0;
+        var failed = 0;
+        var cancelled = 0;
+        var vectorPending = 0;
+        var vectorSyncing = 0;
+        var vectorSynced = 0;
+        var vectorFailed = 0;
+        foreach (var group in groups)
+        {
+            total += group.Count;
+            switch (group.Status)
+            {
+                case AiKnowledgeDocumentStatus.Pending:
+                    pending += group.Count;
+                    break;
+                case AiKnowledgeDocumentStatus.Processing:
+                    processing += group.Count;
+                    break;
+                case AiKnowledgeDocumentStatus.Ready:
+                    ready += group.Count;
+                    break;
+                case AiKnowledgeDocumentStatus.Failed:
+                    failed += group.Count;
+                    break;
+                case AiKnowledgeDocumentStatus.Cancelled:
+                    cancelled += group.Count;
+                    break;
+            }
+
+            switch (group.VectorSyncStatus)
+            {
+                case AiKnowledgeVectorSyncStatus.Pending:
+                    vectorPending += group.Count;
+                    break;
+                case AiKnowledgeVectorSyncStatus.Syncing:
+                    vectorSyncing += group.Count;
+                    break;
+                case AiKnowledgeVectorSyncStatus.Synced:
+                    vectorSynced += group.Count;
+                    break;
+                case AiKnowledgeVectorSyncStatus.Failed:
+                    vectorFailed += group.Count;
+                    break;
+            }
+        }
+
+        var deadLettered = (int)await fsql.Select<AiKnowledgeVectorDelete>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeVectorDelete>(fsql, visibility, delete => delete.KnowledgeId))
+            .Where(delete => delete.DeadLetteredAt != null)
+            .CountAsync(cancellationToken);
+
+        return new AiKnowledgeOpsSummaryVo(total, pending, processing, ready, failed, cancelled,
+            vectorPending, vectorSyncing, vectorSynced, vectorFailed, deadLettered);
+    }
+}
+
+/// <summary>
+/// 向量删除死信分页（Tab 2）：只列已死信墓碑，可见性 ReadBit 下推、能力位 EditBit 逐行计算。
+/// 文件名走批量补全（文档可能已被删除），不产生 N+1。
+/// </summary>
+public sealed class GetAiKnowledgeVectorDeletesQueryHandler(
+    IFreeSql fsql,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeVectorDeletesQuery, PageResult<AiKnowledgeVectorDeleteVo>>
+{
+    private const int DefaultPageSize = 20;
+    private const int MaxPageSize = 200;
+
+    public async ValueTask<PageResult<AiKnowledgeVectorDeleteVo>> Handle(GetAiKnowledgeVectorDeletesQuery query,
+        CancellationToken cancellationToken)
+    {
+        var visibility = await accessGuard.GetVisibilityPredicateAsync(AiKnowledgeResourceAccess.ReadBit,
+            cancellationToken);
+        var select = fsql.Select<AiKnowledgeVectorDelete>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeVectorDelete>(fsql, visibility, delete => delete.KnowledgeId))
+            .Where(delete => delete.DeadLetteredAt != null)
+            .WhereIf(query.KnowledgeId is > 0, delete => delete.KnowledgeId == query.KnowledgeId);
+        // 文件名筛选下推为 EXISTS，保证分页 total 与过滤后行数一致（不内存二次过滤）。
+        var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
+        if (keyword is not null)
+        {
+            select = select.Where(delete => fsql.Select<AiKnowledgeDocument>()
+                .Where(doc => doc.Id == delete.DocumentId
+                              && (doc.FileName.Contains(keyword) || doc.Code.Contains(keyword))).Any());
+        }
+
+        var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
+        var pageNum = Math.Max(1, query.Page.PageNum ?? PageQuery.DefaultPageNum);
+        // 死信按最近死信时间倒序、id 倒序；同样经实体元数据白名单校验。
+        var order = OrderByMapper.Map<AiKnowledgeVectorDelete>(new PageRequest(pageNum, pageSize,
+        [
+            new OrderByItem("dead_lettered_at", Ascending: false),
+            new OrderByItem("id", Ascending: false)
+        ]));
+        foreach (var item in order)
+        {
+            select = select.OrderByPropertyName(item.Column, item.Ascending);
+        }
+
+        var total = await select.CountAsync(cancellationToken);
+        var rows = await select.Page(pageNum, pageSize).ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return PageResult.Build(Array.Empty<AiKnowledgeVectorDeleteVo>(), total);
+        }
+
+        var knowledgeIds = rows.Select(row => row.KnowledgeId).Distinct().ToArray();
+        var names = (await fsql.Select<AiKnowledgeEntity>().Where(a => knowledgeIds.Contains(a.Id))
+                .ToListAsync(a => new { a.Id, a.Name }, cancellationToken))
+            .ToDictionary(a => a.Id, a => a.Name);
+        var documentIds = rows.Select(row => row.DocumentId).Distinct().ToArray();
+        var fileNames = (await fsql.Select<AiKnowledgeDocument>().Where(doc => documentIds.Contains(doc.Id))
+                .ToListAsync(doc => new { doc.Id, doc.FileName }, cancellationToken))
+            .ToDictionary(doc => doc.Id, doc => doc.FileName);
+        var capabilities = await accessGuard.GetCapabilitiesAsync(knowledgeIds, cancellationToken);
+
+        var items = rows
+            .Select(row =>
+            {
+                capabilities.TryGetValue(row.KnowledgeId, out var capability);
+                return new AiKnowledgeVectorDeleteVo(
+                    row.Id,
+                    row.KnowledgeId,
+                    names.GetValueOrDefault(row.KnowledgeId, ""),
+                    row.DocumentId,
+                    fileNames.GetValueOrDefault(row.DocumentId, ""),
+                    row.Provider,
+                    row.FailureCount,
+                    row.LastError,
+                    row.DeadLetteredAt,
+                    CanReset: capability?.CanEditDocuments ?? false);
+            }).ToArray();
+        return PageResult.Build(items, total);
+    }
+}
+
+/// <summary>
+/// 运行期诊断（PRD-23 §4.5）：配置快照 + OCR 引擎可用性 + 向量存储健康。
+/// 不存在在线修改入口，<see cref="AiKnowledgeOpsStatusVo.RestartRequired"/> 恒为 <c>true</c>。
+/// </summary>
+public sealed class GetAiKnowledgeOpsStatusQueryHandler(
+    IServiceProvider services,
+    IFreeSql fsql,
+    IAiKnowledgeAccessGuard accessGuard,
+    IDocumentOcrEngine ocrEngine)
+    : IQueryHandler<GetAiKnowledgeOpsStatusQuery, AiKnowledgeOpsStatusVo>
+{
+    public async ValueTask<AiKnowledgeOpsStatusVo> Handle(GetAiKnowledgeOpsStatusQuery query,
+        CancellationToken cancellationToken)
+    {
+        var rag = services.GetRequiredService<IOptions<AiRagOptions>>().Value;
+        var vectorOptions = services.GetRequiredService<IOptions<AiVectorStoreOptions>>().Value;
+
+        var store = services.GetRequiredKeyedService<IVectorStore>(vectorOptions.Provider);
+        var healthy = await store.IsHealthyAsync(cancellationToken);
+
+        // 风险水位：可见范围内单文档最大分段数 / 上限；0 表示不限制。
+        var visibility = await accessGuard.GetVisibilityPredicateAsync(AiKnowledgeResourceAccess.ReadBit,
+            cancellationToken);
+        var maxChunks = (await fsql.Select<AiKnowledgeDocument>()
+                .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeDocument>(fsql, visibility, doc => doc.KnowledgeId))
+                .ToListAsync(doc => doc.ChunkCount, cancellationToken))
+            .DefaultIfEmpty(0)
+            .Max();
+        var risk = vectorOptions.BuiltInMaxChunks > 0 && maxChunks > 0
+            ? Math.Round(maxChunks / (double)vectorOptions.BuiltInMaxChunks, 4)
+            : 0d;
+
+        return new AiKnowledgeOpsStatusVo(
+            store.Provider,
+            healthy,
+            vectorOptions.CollectionPrefix,
+            vectorOptions.BuiltInMaxChunks,
+            maxChunks,
+            risk,
+            ocrEngine.IsAvailable,
+            ocrEngine.UnavailableReason,
+            rag.VisionTranscriptionEnabled,
+            rag.PdfOcrMaxPages,
+            rag.PdfOcrBudgetSeconds,
+            rag.VisionMaxPages,
+            rag.VisionBudgetSeconds,
+            rag.MaxDocumentBytes,
+            rag.MaxDocumentChars,
+            rag.ChunkingStrategy,
+            rag.ChunkTargetChars,
+            rag.ChunkTargetTokens,
+            rag.EnhanceConcurrency,
+            rag.VectorSyncMaxRetries,
+            rag.RetrievalTimeoutSeconds,
+            RestartRequired: true);
+    }
+}

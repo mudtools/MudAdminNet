@@ -33,6 +33,7 @@ internal static class AiKnowledgeMapping
         OcrApplied = entity.OcrApplied,
         OcrPages = entity.OcrPages,
         UnreadablePages = entity.UnreadablePages,
+        OcrFailureKind = entity.OcrFailureKind,
         OcrMode = entity.OcrMode,
         IndexStage = entity.IndexStage,
         IndexProgress = entity.IndexProgress,

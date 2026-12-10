@@ -229,7 +229,7 @@ function showPurgeError(caught: unknown, fallback: string) {
     content: text,
     okText: t('pages.document.recycle.goKnowledgeBase'),
     onOk: () => {
-      void router.push({ path: '/system/ai-knowledge' });
+      void router.push({ path: '/ai-knowledge/library' });
     },
     title: t('pages.document.recycle.referencedByKnowledge'),
   });

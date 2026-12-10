@@ -18,26 +18,26 @@ const fields: SearchField[] = [
   {
     allowClear: false,
     defaultValue: 'all',
-    label: 'pages.system.aiKnowledge.columnStage',
+    label: 'pages.ai.knowledge.columnStage',
     name: 'stage',
     options: [
-      { label: 'pages.system.aiKnowledge.filterStageAll', value: 'all' },
+      { label: 'pages.ai.knowledge.filterStageAll', value: 'all' },
       {
-        label: 'pages.system.aiKnowledge.filterStagePending',
+        label: 'pages.ai.knowledge.filterStagePending',
         value: 'pending',
       },
       {
-        label: 'pages.system.aiKnowledge.filterStageProcessing',
+        label: 'pages.ai.knowledge.filterStageProcessing',
         value: 'processing',
       },
-      { label: 'pages.system.aiKnowledge.filterStageReady', value: 'ready' },
-      { label: 'pages.system.aiKnowledge.filterStageFailed', value: 'failed' },
+      { label: 'pages.ai.knowledge.filterStageReady', value: 'ready' },
+      { label: 'pages.ai.knowledge.filterStageFailed', value: 'failed' },
       {
-        label: 'pages.system.aiKnowledge.filterStageCancelled',
+        label: 'pages.ai.knowledge.filterStageCancelled',
         value: 'cancelled',
       },
       {
-        label: 'pages.system.aiKnowledge.filterOnlyFailed',
+        label: 'pages.ai.knowledge.filterOnlyFailed',
         value: 'onlyFailed',
       },
     ],
@@ -62,7 +62,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ label: 'pages.system.aiKnowledge.filterKeyword' }"
+    :keyword="{ label: 'pages.ai.knowledge.filterKeyword' }"
     variant="plain"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"

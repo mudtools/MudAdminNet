@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import IndexPage from '../index.vue';
+import IndexPage from '../library/index.vue';
 
 const state = vi.hoisted(() => ({
   /** 列表返回；listReject 为 true 时模拟加载失败 */

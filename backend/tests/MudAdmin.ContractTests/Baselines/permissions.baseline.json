@@ -117,6 +117,9 @@
     "AiKnowledgeController.ExportPreview": [
       "ai:knowledge:query"
     ],
+    "AiKnowledgeController.ExportPreviewMulti": [
+      "ai:knowledge:query"
+    ],
     "AiKnowledgeController.Get": [
       "ai:knowledge:query"
     ],
@@ -130,6 +133,9 @@
       "ai:knowledge:list"
     ],
     "AiKnowledgeController.Preview": [
+      "ai:knowledge:query"
+    ],
+    "AiKnowledgeController.PreviewTargets": [
       "ai:knowledge:query"
     ],
     "AiKnowledgeController.References": [
@@ -162,6 +168,24 @@
     ],
     "AiKnowledgeController.Workspace": [
       "ai:knowledge:document:list"
+    ],
+    "AiKnowledgeOpsController.BatchRemove": [
+      "ai:knowledge:document:remove"
+    ],
+    "AiKnowledgeOpsController.BatchReprocess": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeOpsController.Documents": [
+      "ai:knowledge:document:list"
+    ],
+    "AiKnowledgeOpsController.Status": [
+      "ai:knowledge:document:list"
+    ],
+    "AiKnowledgeOpsController.Summary": [
+      "ai:knowledge:document:list"
+    ],
+    "AiKnowledgeOpsController.VectorDeletes": [
+      "ai:knowledge:document:reprocess"
     ],
     "AiMcpServerController.Add": [
       "ai:mcp:add"

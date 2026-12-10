@@ -256,10 +256,10 @@ describe('文档中心选择器', () => {
       knowledgeIds: ['77'],
     });
     expect(mocks.message.success).toHaveBeenCalledWith(
-      'pages.system.aiKnowledge.importSubmitted',
+      'pages.ai.knowledge.importSubmitted',
     );
     expect(mocks.message.info).toHaveBeenCalledWith(
-      'pages.system.aiKnowledge.importDuplicated',
+      'pages.ai.knowledge.importDuplicated',
     );
     expect(wrapper.emitted('changed')).toHaveLength(1);
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false]);

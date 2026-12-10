@@ -62,7 +62,7 @@ export function useDocumentUpload(deps: UseDocumentUploadDeps) {
             error:
               caught instanceof Error
                 ? caught.message
-                : deps.t('pages.system.aiKnowledge.uploadFailed'),
+                : deps.t('pages.ai.knowledge.uploadFailed'),
             file,
             name: file.name,
             status: 'failed',
@@ -75,7 +75,7 @@ export function useDocumentUpload(deps: UseDocumentUploadDeps) {
           (task) => task.status === 'failed',
         );
         deps.message.success(
-          deps.t('pages.system.aiKnowledge.uploadSuccess', {
+          deps.t('pages.ai.knowledge.uploadSuccess', {
             count: succeeded,
           }),
         );

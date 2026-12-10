@@ -39,10 +39,10 @@ const {
 
 const title = computed(() =>
   record.value
-    ? t('pages.system.aiKnowledge.grantsTitleWithName', {
+    ? t('pages.ai.knowledge.grantsTitleWithName', {
         name: record.value.name,
       })
-    : t('pages.system.aiKnowledge.grantsTitle'),
+    : t('pages.ai.knowledge.grantsTitle'),
 );
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -78,7 +78,7 @@ async function load() {
       error.value =
         caught instanceof Error
           ? caught.message
-          : t('pages.system.aiKnowledge.grantsLoadFailed');
+          : t('pages.ai.knowledge.grantsLoadFailed');
     }
   } finally {
     if (token === openToken) {
@@ -102,7 +102,7 @@ async function handleConfirm() {
       items: editor.value?.getItems() ?? [],
       version: current.version,
     });
-    message.success(t('pages.system.aiKnowledge.grantsSaved'));
+    message.success(t('pages.ai.knowledge.grantsSaved'));
     emit('reload');
     if (token === openToken) {
       modalApi.close();
@@ -111,7 +111,7 @@ async function handleConfirm() {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.grantsSaveFailed'),
+        : t('pages.ai.knowledge.grantsSaveFailed'),
     );
   } finally {
     modalApi.lock(false);

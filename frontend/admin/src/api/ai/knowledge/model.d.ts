@@ -166,6 +166,8 @@ export interface AiKnowledgeDocument {
   ocrPages?: null | string;
   /** 未能识别文字的页码（逗号分隔，升序）；全部可读时为 null */
   unreadablePages?: null | string;
+  /** OCR/解析失败分类（EngineUnavailable / BudgetExhausted / NoTextFound / Unsupported / Corrupted） */
+  ocrFailureKind?: null | string;
   /** 解析档位：Basic 基础 / Enhanced 增强 */
   ocrMode?: AiKnowledgeOcrMode;
   /** 文档级元数据（JSON 对象）；`null` 表示未抽取 */
@@ -335,4 +337,103 @@ export interface AiKnowledgeLimits {
   defaultTopK: number;
   /** 召回测试默认相似度阈值 */
   defaultThreshold: number;
+}
+
+/** 跨库文档队列行（只读运维台）：一行 = 一个文档，带所属库与当前用户能力位 */
+export interface AiKnowledgeOpsDocument {
+  id: AiChatId;
+  knowledgeId: AiChatId;
+  knowledgeName: string;
+  /** 业务编码（全局唯一，只读） */
+  code: string;
+  fileName: string;
+  status: AiKnowledgeDocumentStatus;
+  vectorSyncStatus: AiKnowledgeVectorSyncStatus;
+  vectorSyncError?: null | string;
+  indexStage: number;
+  indexProgress: number;
+  ocrApplied?: boolean;
+  ocrPages?: null | string;
+  unreadablePages?: null | string;
+  /** OCR/解析失败分类（EngineUnavailable / BudgetExhausted / NoTextFound / Unsupported / Corrupted） */
+  ocrFailureKind?: null | string;
+  ocrMode?: AiKnowledgeOcrMode;
+  lastError?: null | string;
+  chunkCount: number;
+  indexedAt?: null | string;
+  updateTime?: null | string;
+  canReprocess: boolean;
+  canRemove: boolean;
+}
+
+/** 跨库文档队列顶部计数（只统计当前用户可见的知识库范围） */
+export interface AiKnowledgeOpsSummary {
+  total: number;
+  pending: number;
+  processing: number;
+  ready: number;
+  /** 解析失败（status == Failed） */
+  failed: number;
+  cancelled: number;
+  vectorPending: number;
+  vectorSyncing: number;
+  vectorSynced: number;
+  /** 外部向量清理失败（vectorSyncStatus == Failed） */
+  vectorFailed: number;
+  /** 向量删除死信数（Tab 2），不计入处理阶段计数 */
+  deadLettered: number;
+}
+
+/** 运行期诊断快照：只反映启动期配置与引擎可用性，不存在在线修改入口 */
+export interface AiKnowledgeOpsStatus {
+  provider: string;
+  healthy: boolean;
+  collectionPrefix: string;
+  /** BuiltIn 单库分段数上限；0 表示不限制 */
+  builtInMaxChunks: number;
+  /** 可见范围内单文档最大分段数 */
+  builtInMaxDocumentChunks: number;
+  builtInRiskLevel: number;
+  engineAvailable: boolean;
+  engineUnavailableReason?: null | string;
+  visionEnabled: boolean;
+  pdfOcrMaxPages: number;
+  pdfOcrBudgetSeconds: number;
+  visionMaxPages: number;
+  visionBudgetSeconds: number;
+  maxDocumentBytes: number;
+  maxDocumentChars: number;
+  chunkingStrategy: string;
+  chunkTargetChars: number;
+  chunkTargetTokens: number;
+  enhanceConcurrency: number;
+  vectorSyncMaxRetries: number;
+  retrievalTimeoutSeconds: number;
+  restartRequired: boolean;
+}
+
+/** 向量删除死信行（Tab 2）：文档可能已被删除，文件名允许为空 */
+export interface AiKnowledgeVectorDelete {
+  id: AiChatId;
+  knowledgeId: AiChatId;
+  knowledgeName: string;
+  documentId: AiChatId;
+  fileName: string;
+  provider: string;
+  failureCount: number;
+  lastError?: null | string;
+  deadLetteredAt?: null | string;
+  canReset: boolean;
+}
+
+/** 召回测试库选择器项：ReadBit 可见性已收窄，附就绪数与停用/模型状态 */
+export interface AiKnowledgePreviewTarget {
+  id: AiChatId;
+  name: string;
+  code: string;
+  enabled: boolean;
+  readyCount: number;
+  rerankModelKey?: null | string;
+  metadataSchemaJson?: null | string;
+  embeddingModelUnavailable: boolean;
 }

@@ -98,6 +98,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(30);
             a.Property(p => p.UnreadablePages).Name("unreadable_pages").IsNullable(true)
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(31);
+            // OCR/解析失败分类（PRD-23 §5.4）：仅失败时写入，运维台按此筛选；成功与重跑前清空。
+            a.Property(p => p.OcrFailureKind).Name("ocr_failure_kind").IsNullable(true)
+                .StringLength(32).Position(37);
             // 解析档位（Basic/Enhanced）：随文档持久化，索引期据此解析页数/DPI/时长预算。
             a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
             // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。
@@ -120,6 +123,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
             a.Index("uk_ai_knowledge_document_code", "code", true);
+            // 跨库文档队列固定按更新时间倒序分页，避免全表扫描排序（PRD-23 §5.2）。
+            a.Index("idx_ai_knowledge_document_updated", "update_time");
         });
 
         mappings.Map<AiKnowledgeChunk>("ai_knowledge_chunk", ["DomainEvents"], a =>

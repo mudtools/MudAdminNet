@@ -1,0 +1,779 @@
+<script setup lang="ts">
+import type {
+  AiKnowledgePreviewItem,
+  AiKnowledgePreviewTrace,
+  AiKnowledgeRerankModelOption,
+  AiMetadataFilter,
+} from '@/api/ai/knowledge/model';
+import type { ID } from '@/api/common';
+
+import type {
+  MetadataFilterDraft,
+  MetadataFilterError,
+} from '../metadata-filter';
+
+import { computed, h, onMounted, ref, watch } from 'vue';
+
+import {
+  aiKnowledgeLimits,
+  aiKnowledgePreview,
+  aiKnowledgePreviewExport,
+  aiKnowledgePreviewExportMulti,
+  aiKnowledgeRerankModels,
+} from '@/api/ai/knowledge';
+import { downloadFileFromBlob } from '@/utils/download';
+import { SearchOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
+import {
+  Alert,
+  Button,
+  Empty,
+  Input,
+  InputNumber,
+  message,
+  Segmented,
+  Select,
+  Switch,
+  Tag,
+  Tooltip,
+} from 'antdv-next';
+
+import KnowledgeChunksDrawer from '../knowledge-chunks-drawer.vue';
+import {
+  buildMetadataFilter,
+  createEmptyFilterDraft,
+  metadataFilterOperators,
+  parseMetadataSchema,
+} from '../metadata-filter';
+
+/** 召回目标库：单元素为单库模式（可用元数据过滤/库级重排默认值），多元素为跨库对比模式。 */
+export interface RecallTarget {
+  id: string;
+  name: string;
+  readyCount: number;
+  /** 停用库禁选；缺省视为启用（工作台摘要路径不带该字段） */
+  enabled?: boolean;
+  rerankModelKey?: null | string;
+  metadataSchemaJson?: null | string;
+}
+
+defineOptions({ name: 'AiKnowledgeRecallWorkbench' });
+
+const props = defineProps<{
+  /** 分段正文需要 ai:knowledge:read + ReadBit */
+  canRead: boolean;
+  /** 是否展示导出入口（单库/多库均可用，未就绪或空结果时隐藏） */
+  showExport: boolean;
+  targets: RecallTarget[];
+}>();
+
+/** 供父级（工作台自验）读取当前结果并复用分段定位，避免第二套结果状态。 */
+defineExpose({
+  getItems: () => previewItems.value,
+  openChunks,
+});
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
+const isSingle = computed(() => props.targets.length === 1);
+const knowledgeIds = computed(() => props.targets.map((target) => target.id));
+/** 单库专属：元数据 schema 只对唯一选中的库生效 */
+const metadataSchemaJson = computed(() =>
+  isSingle.value ? (props.targets[0]?.metadataSchemaJson ?? null) : null,
+);
+
+const previewQuery = ref('');
+const previewLoading = ref(false);
+const previewItems = ref<AiKnowledgePreviewItem[]>([]);
+const previewElapsed = ref(0);
+const previewIncludeTrace = ref(false);
+const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
+/** 结果视图：平铺按分数降序；分组视图组间按组内最高分、组内仍按分数 */
+const groupedView = ref(false);
+const previewTopK = ref(5);
+const previewThreshold = ref(0.2);
+
+// —— 元数据过滤条件构造器（仅单库模式）：字段来自库级 schema，提交前本地校验 ——
+const OPERATOR_LABEL_KEYS: Record<string, string> = {
+  '=': 'metadataOpEquals',
+  '<': 'metadataOpLessThan',
+  '>': 'metadataOpGreaterThan',
+  '≠': 'metadataOpNotEquals',
+  '≤': 'metadataOpLessThanOrEqual',
+  '≥': 'metadataOpGreaterThanOrEqual',
+  contains: 'metadataOpContains',
+  empty: 'metadataOpEmpty',
+  'end with': 'metadataOpEndWith',
+  in: 'metadataOpIn',
+  'not contains': 'metadataOpNotContains',
+  'not empty': 'metadataOpNotEmpty',
+  'not in': 'metadataOpNotIn',
+  'start with': 'metadataOpStartWith',
+};
+
+const schemaFields = computed(() =>
+  parseMetadataSchema(metadataSchemaJson.value),
+);
+const fieldOptions = computed(() =>
+  schemaFields.value.map((field) => ({
+    label: field.description
+      ? `${field.key}（${field.description}）`
+      : field.key,
+    value: field.key,
+  })),
+);
+const operatorOptions = metadataFilterOperators.map((item) => ({
+  label: t(`pages.ai.knowledge.${OPERATOR_LABEL_KEYS[item.value]}`),
+  value: item.value,
+}));
+const logicOptions = computed(() => [
+  {
+    label: t('pages.ai.knowledge.metadataFilterLogicAnd'),
+    value: 'and' as const,
+  },
+  {
+    label: t('pages.ai.knowledge.metadataFilterLogicOr'),
+    value: 'or' as const,
+  },
+]);
+function valueRequired(op: string): boolean {
+  return (
+    metadataFilterOperators.find((item) => item.value === op)?.valueRequired ??
+    true
+  );
+}
+const filterDraft = ref<MetadataFilterDraft>(createEmptyFilterDraft());
+const filterErrors = ref<MetadataFilterError[]>([]);
+
+/** 结构化校验错误 → i18n 文案（键静态可分析，index 为条件的 1 基序号） */
+function errorText(error: MetadataFilterError): string {
+  const index = error.index + 1;
+  switch (error.code) {
+    case 'emptyItem':
+      return t('pages.ai.knowledge.metadataErrorEmptyItem', { index });
+    case 'enumMismatch':
+      return t('pages.ai.knowledge.metadataErrorEnumMismatch', {
+        allowed: error.allowed,
+        index,
+        key: error.key,
+        received: error.received,
+      });
+    case 'missingField':
+      return t('pages.ai.knowledge.metadataErrorMissingField', { index });
+    case 'unknownField':
+      return t('pages.ai.knowledge.metadataErrorUnknownField', {
+        index,
+        key: error.key,
+      });
+    case 'unsupportedOp':
+      return t('pages.ai.knowledge.metadataErrorUnsupportedOp', {
+        index,
+        op: error.op,
+      });
+    case 'valueRequired':
+      return t('pages.ai.knowledge.metadataErrorValueRequired', {
+        index,
+        op: error.op,
+      });
+  }
+}
+const filterErrorTexts = computed(() => filterErrors.value.map(errorText));
+
+function addFilterCondition() {
+  if (schemaFields.value.length === 0) {
+    return;
+  }
+  filterDraft.value.conditions.push({ key: '', op: 'contains', value: '' });
+}
+
+function removeFilterCondition(index: number) {
+  filterDraft.value.conditions.splice(index, 1);
+}
+
+/** 默认召回参数由后端 limits 下发，避免前端硬编码与后端默认值漂移。 */
+async function loadPreviewDefaults() {
+  try {
+    const limits = await aiKnowledgeLimits();
+    previewTopK.value = limits.defaultTopK;
+    previewThreshold.value = limits.defaultThreshold;
+  } catch {
+    // 拉取失败保留本地兜底默认值，不阻断召回测试。
+  }
+}
+
+// —— 重排（查询期策略；单库默认取库级配置，多库取全局不预填）——
+const rerankModelOptions = ref<AiKnowledgeRerankModelOption[]>([]);
+const rerankOptionsLoading = ref(false);
+const rerankOptionsLoaded = ref(false);
+const rerankTouched = ref(false);
+const previewRerankKey = ref<null | string>(
+  isSingle.value ? (props.targets[0]?.rerankModelKey ?? null) : null,
+);
+
+const previewRerankOptions = computed(() => {
+  const options = rerankModelOptions.value.map((model) => ({
+    value: model.modelKey,
+    label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
+  }));
+  const key = previewRerankKey.value;
+  if (key && !options.some((option) => option.value === key)) {
+    options.push({
+      label: t('pages.ai.agent.modelUnavailable', { key }),
+      value: key,
+    });
+  }
+  return options;
+});
+
+/** 选项在面板首次可用时拉取一次；失败只提示不阻断召回测试。 */
+async function ensureRerankOptions() {
+  if (rerankOptionsLoaded.value) {
+    return;
+  }
+  rerankOptionsLoaded.value = true;
+  rerankOptionsLoading.value = true;
+  try {
+    rerankModelOptions.value = await aiKnowledgeRerankModels();
+  } catch (caught) {
+    rerankModelOptions.value = [];
+    message.warning(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.rerankModelsLoadFailed'),
+    );
+  } finally {
+    rerankOptionsLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  void ensureRerankOptions();
+  void loadPreviewDefaults();
+});
+
+// 换库/增删库时清掉上一轮结果与筛选，避免把别的库的结果当成本轮命中。
+watch(
+  () => props.targets.map((target) => target.id).join(','),
+  () => {
+    previewItems.value = [];
+    previewElapsed.value = 0;
+    previewTrace.value = null;
+    filterDraft.value = createEmptyFilterDraft();
+    filterErrors.value = [];
+    if (!rerankTouched.value) {
+      previewRerankKey.value = isSingle.value
+        ? (props.targets[0]?.rerankModelKey ?? null)
+        : null;
+    }
+  },
+);
+
+/**
+ * 排序口径唯一来源：平铺与分组都先按分数降序；分组时组间按组内最高分降序。
+ * 同一份结果不允许出现两种顺序。
+ */
+const orderedItems = computed(() =>
+  [...previewItems.value].sort((a, b) => b.score - a.score),
+);
+const groupedItems = computed(() => {
+  const groups = new Map<string, AiKnowledgePreviewItem[]>();
+  for (const item of orderedItems.value) {
+    const key = item.knowledgeName || String(item.knowledgeId);
+    const list = groups.get(key);
+    if (list) {
+      list.push(item);
+    } else {
+      groups.set(key, [item]);
+    }
+  }
+  return [...groups.entries()]
+    .map(([name, items]) => ({ items, name, top: items[0]?.score ?? 0 }))
+    .sort((a, b) => b.top - a.top);
+});
+
+/** 提交前本地校验停用库：后端对任一不可用库整批抛错，选择阶段即拦截。 */
+function assertTargetsEnabled(): boolean {
+  const disabled = props.targets.find((target) => target.enabled === false);
+  if (disabled) {
+    message.error(
+      t('pages.ai.knowledge.previewTargetDisabled', { name: disabled.name }),
+    );
+    return false;
+  }
+  return true;
+}
+
+async function runPreview() {
+  if (!(isSingle.value || props.targets.length > 0)) {
+    return;
+  }
+  if (!assertTargetsEnabled()) {
+    return;
+  }
+  if (!previewQuery.value.trim()) {
+    message.warning(t('pages.ai.knowledge.previewQueryRequired'));
+    return;
+  }
+  const built = buildMetadataFilter(filterDraft.value, schemaFields.value);
+  filterErrors.value = built.errors;
+  if (built.errors.length > 0) {
+    return;
+  }
+  const metadataFilter: AiMetadataFilter | undefined = isSingle.value
+    ? (built.filter ?? undefined)
+    : undefined;
+  previewLoading.value = true;
+  try {
+    const result = await aiKnowledgePreview({
+      includeTrace: previewIncludeTrace.value,
+      knowledgeIds: knowledgeIds.value,
+      query: previewQuery.value.trim(),
+      rerankModelKey: previewRerankKey.value || undefined,
+      threshold: previewThreshold.value,
+      topK: previewTopK.value,
+      metadataFilter,
+    });
+    previewItems.value = result.items;
+    previewElapsed.value = result.elapsedMilliseconds;
+    previewTrace.value = result.trace ?? null;
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.previewFailed'),
+    );
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+// —— 分段抽屉（引用定位）——
+const previewExporting = ref(false);
+async function handleExportPreview() {
+  if (
+    props.targets.length === 0 ||
+    previewItems.value.length === 0 ||
+    previewExporting.value
+  ) {
+    return;
+  }
+  const built = buildMetadataFilter(filterDraft.value, schemaFields.value);
+  filterErrors.value = built.errors;
+  if (built.errors.length > 0) {
+    return;
+  }
+  previewExporting.value = true;
+  try {
+    // 单库与多库走不同端点（C2），载荷口径完全一致。
+    const payload = {
+      includeTrace: false,
+      knowledgeIds: knowledgeIds.value.map(String),
+      query: previewQuery.value.trim(),
+      rerankModelKey: previewRerankKey.value || undefined,
+      threshold: previewThreshold.value,
+      topK: previewTopK.value,
+      metadataFilter: built.filter ?? undefined,
+    };
+    const blob = isSingle.value
+      ? await aiKnowledgePreviewExport(String(props.targets[0]!.id), payload)
+      : await aiKnowledgePreviewExportMulti(payload);
+    downloadFileFromBlob({
+      fileName: isSingle.value
+        ? t('pages.ai.knowledge.exportPreviewFileName', {
+            id: props.targets[0]!.id,
+          })
+        : t('pages.ai.knowledge.exportPreviewMultiFileName', {
+            count: props.targets.length,
+          }),
+      source: blob,
+    });
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.exportPreviewFailed'),
+    );
+  } finally {
+    previewExporting.value = false;
+  }
+}
+
+const chunksOpen = ref(false);
+const chunksKnowledgeId = ref('');
+const chunksDocumentId = ref<ID | null>(null);
+const chunksFileName = ref('');
+const chunksFocusId = ref<ID | null>(null);
+
+function openChunks(target: {
+  chunkId?: ID | null;
+  documentId: ID;
+  fileName: string;
+  knowledgeId: ID;
+}) {
+  chunksKnowledgeId.value = String(target.knowledgeId);
+  chunksDocumentId.value = target.documentId;
+  chunksFileName.value = target.fileName;
+  chunksFocusId.value = target.chunkId ?? null;
+  chunksOpen.value = true;
+}
+
+/** 召回结果点击：无原文读取权限时只保留片段展示，不打开分段（避免 403） */
+function handlePick(item: AiKnowledgePreviewItem) {
+  if (!props.canRead) {
+    return;
+  }
+  openChunks({
+    chunkId: item.chunkId,
+    documentId: item.documentId,
+    fileName: item.fileName,
+    knowledgeId: item.knowledgeId,
+  });
+}
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col gap-3">
+    <div class="bg-muted/40 flex flex-col gap-3 rounded-lg p-3">
+      <Input.TextArea
+        v-model:value="previewQuery"
+        :maxlength="2000"
+        :placeholder="$t('pages.ai.knowledge.previewPlaceholder')"
+        :rows="3"
+      />
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label class="flex items-center gap-2">
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.ai.knowledge.topKLabel') }}
+          </span>
+          <InputNumber
+            v-model:value="previewTopK"
+            class="w-20"
+            :max="50"
+            :min="1"
+          />
+        </label>
+        <label class="flex items-center gap-2">
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.ai.knowledge.thresholdLabel') }}
+          </span>
+          <InputNumber
+            v-model:value="previewThreshold"
+            class="w-24"
+            :max="1"
+            :min="0"
+            :step="0.05"
+          />
+        </label>
+        <!-- 元数据过滤：跨库模式下键集不一致，直接隐藏并说明原因 -->
+        <div v-if="isSingle" class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <Tooltip :title="$t('pages.ai.knowledge.metadataFilterLabel')">
+              <span
+                class="text-muted-foreground border-b border-dashed text-xs"
+              >
+                {{ $t('pages.ai.knowledge.metadataFilterLabel') }}
+              </span>
+            </Tooltip>
+            <Button
+              size="small"
+              :disabled="schemaFields.length === 0"
+              @click="addFilterCondition"
+            >
+              {{ $t('pages.ai.knowledge.metadataFilterAddCondition') }}
+            </Button>
+            <Segmented
+              v-if="filterDraft.conditions.length > 0"
+              v-model:value="filterDraft.logic"
+              :options="logicOptions"
+              size="small"
+            />
+          </div>
+          <span
+            v-if="schemaFields.length === 0"
+            class="text-muted-foreground text-xs"
+          >
+            {{ $t('pages.ai.knowledge.metadataFilterNoSchema') }}
+          </span>
+          <div
+            v-for="(condition, index) in filterDraft.conditions"
+            :key="index"
+            class="flex flex-wrap items-center gap-2"
+          >
+            <Select
+              v-model:value="condition.key"
+              class="w-48"
+              :options="fieldOptions"
+              :placeholder="
+                $t('pages.ai.knowledge.metadataFilterFieldPlaceholder')
+              "
+              show-search
+              option-filter-prop="label"
+            />
+            <Select
+              v-model:value="condition.op"
+              class="w-44"
+              :options="operatorOptions"
+              :placeholder="
+                $t('pages.ai.knowledge.metadataFilterOpPlaceholder')
+              "
+            />
+            <Input
+              v-if="valueRequired(condition.op)"
+              v-model:value="condition.value"
+              allow-clear
+              class="w-56"
+              :placeholder="
+                $t('pages.ai.knowledge.metadataFilterValuePlaceholder')
+              "
+            />
+            <Input
+              v-else
+              class="w-56"
+              disabled
+              :placeholder="
+                $t('pages.ai.knowledge.metadataFilterValueNotRequired')
+              "
+            />
+            <Button
+              size="small"
+              type="link"
+              danger
+              @click="removeFilterCondition(index)"
+            >
+              {{ $t('pages.ai.knowledge.metadataFilterRemove') }}
+            </Button>
+          </div>
+          <Alert
+            v-if="filterErrorTexts.length > 0"
+            type="error"
+            show-icon
+            :message="filterErrorTexts[0]"
+          />
+        </div>
+        <Tooltip :title="$t('pages.ai.knowledge.previewRerankQuotaHint')">
+          <span class="text-muted-foreground border-b border-dashed text-xs">
+            {{ $t('pages.ai.knowledge.previewRerankLabel') }}
+          </span>
+        </Tooltip>
+        <Select
+          v-model:value="previewRerankKey"
+          allow-clear
+          class="w-52"
+          :loading="rerankOptionsLoading"
+          :options="previewRerankOptions"
+          :placeholder="$t('pages.ai.knowledge.previewRerankPlaceholder')"
+          show-search
+          option-filter-prop="label"
+          @change="rerankTouched = true"
+        />
+        <Button
+          class="ml-2"
+          :icon="h(SearchOutlined)"
+          :loading="previewLoading"
+          type="primary"
+          @click="runPreview"
+        >
+          {{ $t('pages.ai.knowledge.runPreview') }}
+        </Button>
+        <span class="text-muted-foreground flex items-center gap-1 text-xs">
+          <Switch v-model:checked="previewIncludeTrace" size="small" />
+          {{ $t('pages.ai.knowledge.showTrace') }}
+        </span>
+        <span
+          v-if="previewElapsed > 0"
+          class="text-muted-foreground ml-auto text-xs"
+        >
+          {{ $t('pages.ai.knowledge.elapsed', { time: previewElapsed }) }}
+        </span>
+      </div>
+
+      <!-- 召回过程：默认收起，开启开关且返回 trace 时才出现 -->
+      <div
+        v-if="previewTrace"
+        class="bg-card flex flex-col gap-2 rounded-lg px-3 py-2"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.ai.knowledge.channels') }}
+          </span>
+          <Tooltip
+            v-for="channel in previewTrace.channels"
+            :key="channel.channel"
+            :title="channel.fallbackReason ?? ''"
+          >
+            <Tag :color="channel.fallbackReason ? 'orange' : 'blue'">
+              {{ channel.channel }} · {{ channel.hitCount }}
+            </Tag>
+          </Tooltip>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.ai.knowledge.stages') }}
+          </span>
+          <Tooltip
+            v-for="stage in previewTrace.stages"
+            :key="stage.stage"
+            :title="stage.note ?? ''"
+          >
+            <Tag :color="stage.note ? 'orange' : 'default'">
+              {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
+            </Tag>
+          </Tooltip>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-sm font-medium">
+          {{ $t('pages.ai.knowledge.previewResultTitle') }}
+        </span>
+        <div class="flex items-center gap-2">
+          <Segmented
+            v-if="!isSingle && previewItems.length > 0"
+            v-model:value="groupedView"
+            :options="[
+              { label: $t('pages.ai.knowledge.groupFlat'), value: false },
+              { label: $t('pages.ai.knowledge.groupByLibrary'), value: true },
+            ]"
+            size="small"
+          />
+          <Button
+            v-if="showExport && previewItems.length > 0"
+            size="small"
+            :loading="previewExporting"
+            @click="handleExportPreview"
+          >
+            {{ $t('pages.ai.knowledge.exportPreview') }}
+          </Button>
+          <span
+            v-if="previewItems.length > 0"
+            class="text-muted-foreground text-xs"
+          >
+            {{
+              $t('pages.ai.knowledge.previewHitCount', {
+                count: previewItems.length,
+              })
+            }}
+          </span>
+        </div>
+      </div>
+
+      <template v-if="groupedView">
+        <div
+          v-for="group in groupedItems"
+          :key="group.name"
+          class="flex flex-col gap-1"
+        >
+          <span class="text-muted-foreground text-xs font-medium">
+            {{ group.name }}
+          </span>
+          <div
+            v-for="item in group.items"
+            :key="item.chunkId"
+            class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+            @click="handlePick(item)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="min-w-0">
+                <span
+                  v-if="item.documentCode"
+                  class="text-muted-foreground block truncate font-mono text-xs"
+                >
+                  {{ item.documentCode }}
+                </span>
+                <span class="block truncate text-sm font-medium">
+                  {{ item.fileName }}
+                </span>
+              </span>
+              <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
+            </div>
+            <div
+              class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
+            >
+              {{ item.snippet }}
+            </div>
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <div
+          v-for="item in orderedItems"
+          :key="item.chunkId"
+          class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+          @click="handlePick(item)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="min-w-0">
+              <span
+                v-if="!isSingle && item.knowledgeName"
+                class="text-muted-foreground block truncate text-xs"
+              >
+                {{ item.knowledgeName }}
+              </span>
+              <span
+                v-if="item.documentCode"
+                class="text-muted-foreground block truncate font-mono text-xs"
+              >
+                {{ item.documentCode }}
+              </span>
+              <span class="block truncate text-sm font-medium">
+                {{ item.fileName }}
+              </span>
+            </span>
+            <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
+          </div>
+          <div
+            class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
+          >
+            {{ item.snippet }}
+          </div>
+          <div
+            v-if="
+              item.heading || item.endPosition > item.startPosition || item.page
+            "
+            class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+          >
+            <span v-if="item.heading">
+              {{ $t('pages.ai.knowledge.headingLabel') }}{{ item.heading }}
+            </span>
+            <span v-if="item.endPosition > item.startPosition">
+              {{
+                $t('pages.ai.knowledge.positionLabel', {
+                  end: item.endPosition,
+                  start: item.startPosition,
+                })
+              }}
+            </span>
+            <span v-if="item.page">
+              {{ $t('pages.ai.knowledge.pageLabel', { page: item.page }) }}
+            </span>
+          </div>
+        </div>
+      </template>
+
+      <div
+        v-if="previewItems.length === 0"
+        class="flex flex-1 items-center justify-center"
+      >
+        <Empty
+          :description="
+            previewElapsed > 0 && !previewLoading
+              ? $t('pages.ai.knowledge.noPreview')
+              : $t('pages.ai.knowledge.previewIdleHint')
+          "
+        />
+      </div>
+    </div>
+
+    <KnowledgeChunksDrawer
+      v-model:open="chunksOpen"
+      :document-id="chunksDocumentId"
+      :file-name="chunksFileName"
+      :focus-chunk-id="chunksFocusId"
+      :knowledge-id="chunksKnowledgeId"
+    />
+  </div>
+</template>

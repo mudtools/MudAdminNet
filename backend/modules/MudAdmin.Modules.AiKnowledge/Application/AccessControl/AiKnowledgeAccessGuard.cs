@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Context;
@@ -16,6 +17,18 @@ namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 public interface IAiKnowledgeAccessGuard
 {
     Task<ISelect<AiKnowledgeEntity>> ApplyVisibilityAsync(long actionBit, CancellationToken ct = default);
+
+    /// <summary>
+    /// 返回当前用户可见性的谓词表达式，供调用方交给
+    /// <see cref="AiKnowledgeVisibilityPushdown.Exists{TChild}"/> 组装跨库 EXISTS 下推。
+    /// <para>
+    /// <b>不要</b>把 <see cref="ApplyVisibilityAsync"/> 得到的 <see cref="ISelect{T}"/>（或本方法返回的谓词）
+    /// 以外部变量形式嵌入另一个查询的 <c>Any()</c>：FreeSql 3.5.312 会把内部 Where 条件错误绑定到外层表别名，
+    /// 生成恒假条件并静默返回空集；必须经 <see cref="AiKnowledgeVisibilityPushdown"/> 在同一条内联 lambda 内重组。
+    /// </para>
+    /// </summary>
+    Task<Expression<Func<AiKnowledgeEntity, bool>>> GetVisibilityPredicateAsync(long actionBit,
+        CancellationToken ct = default);
 
     /// <summary>
     /// 叠加"任一动作授权 + 所有者 + 数据范围"的可见性条件，仅供仓储做存在性/越权兜底。
@@ -54,6 +67,13 @@ public sealed class AiKnowledgeAccessGuard(
             action.Fallback == ResourceActionFallback.DataScope, ct);
     }
 
+    public Task<Expression<Func<AiKnowledgeEntity, bool>>> GetVisibilityPredicateAsync(long actionBit,
+        CancellationToken ct = default)
+    {
+        var action = AiKnowledgeResourceAccess.Descriptor.Actions.First(a => a.Bit == actionBit);
+        return BuildVisibilityPredicateAsync(action.Bit, action.Fallback == ResourceActionFallback.DataScope, ct);
+    }
+
     /// <summary>
     /// 仓储兜底查询：命中任一动作授权、所有者或数据范围即可见。
     /// 系统任务（无登录上下文）由仓储跳过权限条件，不进入本方法。
@@ -65,15 +85,19 @@ public sealed class AiKnowledgeAccessGuard(
 
     private async Task<ISelect<AiKnowledgeEntity>> ApplyVisibilityAsync(ISelect<AiKnowledgeEntity> select,
         long actionBits, bool includeDataScope, CancellationToken ct)
+        => select.Where(await BuildVisibilityPredicateAsync(actionBits, includeDataScope, ct));
+
+    private async Task<Expression<Func<AiKnowledgeEntity, bool>>> BuildVisibilityPredicateAsync(
+        long actionBits, bool includeDataScope, CancellationToken ct)
     {
         var user = currentUser.LoginUser;
         if (user?.UserId is not { } userId)
         {
-            return select.Where(a => false);
+            return a => false;
         }
         if (currentUser.IsAdmin)
         {
-            return select;
+            return a => true;
         }
 
         var descriptor = AiKnowledgeResourceAccess.Descriptor;
@@ -81,19 +105,18 @@ public sealed class AiKnowledgeAccessGuard(
         var grantedIds = await grants.GetGrantedResourceIdsAsync(descriptor, context, actionBits, ct);
         if (!includeDataScope)
         {
-            return select.Where(a => a.OwnerId == userId || grantedIds.Contains(a.Id));
+            return a => a.OwnerId == userId || grantedIds.Contains(a.Id);
         }
 
         var deptPredicate = await DataPermissionPredicate.BuildAsync<AiKnowledgeEntity>(currentUser, dataScope,
             a => a.CreateDept, a => a.OwnerId, PermissionKey, ct);
         if (deptPredicate is null)
         {
-            return select;
+            return a => true;
         }
-        var visibility = PredicateCombinator.Or<AiKnowledgeEntity>(
+        return PredicateCombinator.Or<AiKnowledgeEntity>(
             a => a.OwnerId == userId || grantedIds.Contains(a.Id),
             deptPredicate);
-        return select.Where(visibility);
     }
 
     public async Task<bool> CanAccessAsync(long knowledgeId, long actionBit, CancellationToken ct = default)

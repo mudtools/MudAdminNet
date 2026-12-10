@@ -65,30 +65,30 @@ const surface = computed(() =>
         <Tag :color="statusEnabled ? 'green' : 'default'">
           {{
             statusEnabled
-              ? $t('pages.system.aiKnowledge.enabled')
-              : $t('pages.system.aiKnowledge.disabled')
+              ? $t('pages.ai.knowledge.enabled')
+              : $t('pages.ai.knowledge.disabled')
           }}
         </Tag>
         <span
           v-if="blocked"
           :title="
-            $t('pages.system.aiKnowledge.referenceBlockedTip', {
+            $t('pages.ai.knowledge.referenceBlockedTip', {
               names: referenceNames(record),
             })
           "
         >
           <Tag color="orange">
-            {{ $t('pages.system.aiKnowledge.references') }}
+            {{ $t('pages.ai.knowledge.references') }}
           </Tag>
         </span>
         <span class="ml-auto shrink-0">
           <Switch
             :checked="statusEnabled"
-            :checked-children="$t('pages.system.aiKnowledge.enabled')"
+            :checked-children="$t('pages.ai.knowledge.enabled')"
             :disabled="!canChangeStatus || !record.canManage || blocked"
             :loading="statusSaving"
             size="small"
-            :un-checked-children="$t('pages.system.aiKnowledge.disabled')"
+            :un-checked-children="$t('pages.ai.knowledge.disabled')"
             @change="
               (checked: boolean) => emit('toggleStatus', record, checked)
             "
@@ -130,14 +130,14 @@ const surface = computed(() =>
         class="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t pt-2.5 text-xs"
       >
         <span class="text-muted-foreground shrink-0">
-          {{ $t('pages.system.aiKnowledge.embeddingModel') }}
+          {{ $t('pages.ai.knowledge.embeddingModel') }}
         </span>
         <span class="truncate" :title="record.embeddingModelName">
           {{ record.embeddingModelName }}
           <span class="text-muted-foreground">
             ·
             {{
-              $t('pages.system.aiKnowledge.dimension', {
+              $t('pages.ai.knowledge.dimension', {
                 count: record.embeddingDimension,
               })
             }}
@@ -145,33 +145,33 @@ const surface = computed(() =>
         </span>
 
         <span class="text-muted-foreground shrink-0">
-          {{ $t('pages.system.aiKnowledge.documents') }}
+          {{ $t('pages.ai.knowledge.documents') }}
         </span>
         <span class="flex flex-wrap items-center gap-1">
           <Tag color="green">
             {{
-              $t('pages.system.aiKnowledge.readyCount', {
+              $t('pages.ai.knowledge.readyCount', {
                 count: record.readyDocumentCount,
               })
             }}
           </Tag>
           <span class="text-muted-foreground">
             {{
-              $t('pages.system.aiKnowledge.totalCount', {
+              $t('pages.ai.knowledge.totalCount', {
                 count: record.documentCount,
               })
             }}
           </span>
           <Tag v-if="record.failedDocumentCount > 0" color="red">
             {{
-              $t('pages.system.aiKnowledge.failedCount', {
+              $t('pages.ai.knowledge.failedCount', {
                 count: record.failedDocumentCount,
               })
             }}
           </Tag>
           <Tag v-else-if="record.syncingDocumentCount > 0" color="blue">
             {{
-              $t('pages.system.aiKnowledge.syncingCount', {
+              $t('pages.ai.knowledge.syncingCount', {
                 count: record.syncingDocumentCount,
               })
             }}
@@ -179,7 +179,7 @@ const surface = computed(() =>
         </span>
 
         <span class="text-muted-foreground shrink-0">
-          {{ $t('pages.system.aiKnowledge.references') }}
+          {{ $t('pages.ai.knowledge.references') }}
         </span>
         <span class="flex flex-wrap items-center gap-1">
           <template
@@ -192,33 +192,33 @@ const surface = computed(() =>
           >
             <Tag v-if="record.publishedReferenceCount > 0" color="purple">
               {{
-                $t('pages.system.aiKnowledge.publishedCount', {
+                $t('pages.ai.knowledge.publishedCount', {
                   count: record.publishedReferenceCount,
                 })
               }}
             </Tag>
             <Tag v-if="record.draftReferenceCount > 0" color="orange">
               {{
-                $t('pages.system.aiKnowledge.draftCount', {
+                $t('pages.ai.knowledge.draftCount', {
                   count: record.draftReferenceCount,
                 })
               }}
             </Tag>
             <Tag v-if="record.archivedReferenceCount > 0">
               {{
-                $t('pages.system.aiKnowledge.archivedCount', {
+                $t('pages.ai.knowledge.archivedCount', {
                   count: record.archivedReferenceCount,
                 })
               }}
             </Tag>
           </template>
           <span v-else class="text-muted-foreground">
-            {{ $t('pages.system.aiKnowledge.unbound') }}
+            {{ $t('pages.ai.knowledge.unbound') }}
           </span>
         </span>
 
         <span class="text-muted-foreground shrink-0">
-          {{ $t('pages.system.aiKnowledge.updateTime') }}
+          {{ $t('pages.ai.knowledge.updateTime') }}
         </span>
         <span class="truncate" :title="updateText">{{ updateText }}</span>
       </div>
@@ -230,14 +230,14 @@ const surface = computed(() =>
           :disabled="!record.canQuery"
           @click="emit('documents', record)"
         >
-          {{ $t('pages.system.aiKnowledge.documents') }}
+          {{ $t('pages.ai.knowledge.documents') }}
         </action-button>
         <action-button
           v-access:code="['ai:knowledge:permission:set']"
           :disabled="!record.canManage"
           @click="emit('grants', record)"
         >
-          {{ $t('pages.system.aiKnowledge.grantsAction') }}
+          {{ $t('pages.ai.knowledge.grantsAction') }}
         </action-button>
         <action-button
           v-access:code="['ai:knowledge:edit']"
@@ -250,7 +250,7 @@ const surface = computed(() =>
           <Tooltip
             :title="
               blocked
-                ? $t('pages.system.aiKnowledge.referenceBlockedTip', {
+                ? $t('pages.ai.knowledge.referenceBlockedTip', {
                     names: referenceNames(record),
                   })
                 : undefined
@@ -260,12 +260,12 @@ const surface = computed(() =>
               :disabled="!record.canManage || blocked"
               :title="
                 blocked
-                  ? $t('pages.system.aiKnowledge.referenceBlockedConfirm', {
+                  ? $t('pages.ai.knowledge.referenceBlockedConfirm', {
                       names: referenceNames(record),
                       draft: record.draftReferenceCount,
                       published: record.publishedReferenceCount,
                     })
-                  : $t('pages.system.aiKnowledge.deleteConfirm')
+                  : $t('pages.ai.knowledge.deleteConfirm')
               "
               @confirm="emit('remove', record)"
             >

@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
       <canvas ref="canvasRef" class="max-w-full shadow-sm" />
     </Spin>
     <div v-if="!loading" class="text-muted-foreground text-xs">
-      {{ t('pages.system.aiKnowledge.sourceViewPdfCanvasHint') }}
+      {{ t('pages.ai.knowledge.sourceViewPdfCanvasHint') }}
     </div>
   </div>
 </template>

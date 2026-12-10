@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -83,6 +84,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
 
     /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>NULL</c>。</summary>
     public string? UnreadablePages { get; set; }
+
+    /// <summary>
+    /// 最近一次 OCR/解析失败的分类（<see cref="DocumentOcrFailureKind"/> 的字符串值）；
+    /// 成功索引与重新索引前清空。用于运维台筛选「引擎不可用 / 预算耗尽 / 无文本 / 不支持 / 文件损坏」。
+    /// </summary>
+    public string? OcrFailureKind { get; set; }
 
     /// <summary>解析档位：<see cref="AiKnowledgeOcrMode.Basic"/> / <see cref="AiKnowledgeOcrMode.Enhanced"/> / <see cref="AiKnowledgeOcrMode.Vision"/>。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
@@ -336,6 +343,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         OcrApplied = false;
         OcrPages = null;
         UnreadablePages = null;
+        OcrFailureKind = null;
     }
 
     private void ApplyDiagnostics(AiKnowledgeExtractionDiagnostics? diagnostics)
@@ -343,6 +351,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         OcrApplied = diagnostics?.OcrApplied == true;
         OcrPages = NormalizePageList(diagnostics?.OcrPages);
         UnreadablePages = NormalizePageList(diagnostics?.UnreadablePages);
+        OcrFailureKind = diagnostics is null || diagnostics.OcrFailureKind == DocumentOcrFailureKind.None
+            ? null
+            : diagnostics.OcrFailureKind.ToString();
     }
 
     private static string? NormalizePageList(string? pages)
@@ -463,14 +474,21 @@ public static class AiKnowledgeOcrMode
 public sealed record AiKnowledgeExtractionDiagnostics(
     bool OcrApplied,
     string? OcrPages = null,
-    string? UnreadablePages = null)
+    string? UnreadablePages = null,
+    DocumentOcrFailureKind OcrFailureKind = DocumentOcrFailureKind.None)
 {
     public static AiKnowledgeExtractionDiagnostics FromPages(IReadOnlyList<int> ocrPages,
-        IReadOnlyList<int> unreadablePages)
-        => new(ocrPages.Count > 0, Join(ocrPages), Join(unreadablePages));
+        IReadOnlyList<int> unreadablePages, DocumentOcrFailureKind ocrFailureKind =
+            DocumentOcrFailureKind.None)
+        => new(ocrPages.Count > 0, Join(ocrPages), Join(unreadablePages), ocrFailureKind);
 
     public static AiKnowledgeExtractionDiagnostics FromDocument(AiKnowledgeDocument document)
-        => new(document.OcrApplied, document.OcrPages, document.UnreadablePages);
+        => new(document.OcrApplied, document.OcrPages, document.UnreadablePages,
+            ParseFailureKind(document.OcrFailureKind));
+
+    private static DocumentOcrFailureKind ParseFailureKind(string? value)
+        => value is not null && Enum.TryParse<DocumentOcrFailureKind>(value, out var parsed) ? parsed
+            : DocumentOcrFailureKind.None;
 
     private static string? Join(IReadOnlyList<int> pages)
         => pages.Count == 0 ? null : string.Join(',', pages.Distinct().Order());

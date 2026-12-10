@@ -70,23 +70,23 @@ const formData = ref<AiKnowledgePayload>({
   visualModelKey: null,
 });
 
-const title = ref(t('pages.system.aiKnowledge.addTitle'));
+const title = ref(t('pages.ai.knowledge.addTitle'));
 const embeddingOptions = ref<{ label: string; value: string }[]>([]);
 const rerankOptions = ref<{ label: string; value: string }[]>([]);
 const visionOptions = ref<{ label: string; value: string }[]>([]);
 
 const rules = computed(() => ({
   name: [
-    { required: true, message: t('pages.system.aiKnowledge.nameRequired') },
-    { max: 100, message: t('pages.system.aiKnowledge.nameMaxLength') },
+    { required: true, message: t('pages.ai.knowledge.nameRequired') },
+    { max: 100, message: t('pages.ai.knowledge.nameMaxLength') },
   ],
   description: [
-    { max: 500, message: t('pages.system.aiKnowledge.descriptionMaxLength') },
+    { max: 500, message: t('pages.ai.knowledge.descriptionMaxLength') },
   ],
   embeddingModelKey: [
     {
       required: true,
-      message: t('pages.system.aiKnowledge.selectModelRequired'),
+      message: t('pages.ai.knowledge.selectModelRequired'),
     },
   ],
 }));
@@ -97,25 +97,25 @@ const CHUNK_TARGET_MAX = 8000;
 
 /** 分块预设选项：清空表示沿用全局策略 */
 const presetOptions = computed(() => [
-  { value: 'paper', label: t('pages.system.aiKnowledge.presetPaper') },
-  { value: 'laws', label: t('pages.system.aiKnowledge.presetLaws') },
-  { value: 'table', label: t('pages.system.aiKnowledge.presetTable') },
+  { value: 'paper', label: t('pages.ai.knowledge.presetPaper') },
+  { value: 'laws', label: t('pages.ai.knowledge.presetLaws') },
+  { value: 'table', label: t('pages.ai.knowledge.presetTable') },
   {
     value: 'presentation',
-    label: t('pages.system.aiKnowledge.presetPresentation'),
+    label: t('pages.ai.knowledge.presetPresentation'),
   },
-  { value: 'one', label: t('pages.system.aiKnowledge.presetOne') },
-  { value: 'qa', label: t('pages.system.aiKnowledge.presetQa') },
+  { value: 'one', label: t('pages.ai.knowledge.presetOne') },
+  { value: 'qa', label: t('pages.ai.knowledge.presetQa') },
 ]);
 
 /** 自动生成问题三态：null 表示沿用全局开关 */
 const autoQuestionsOptions = computed(() => [
   {
     value: 'inherit',
-    label: t('pages.system.aiKnowledge.autoQuestionsInherit'),
+    label: t('pages.ai.knowledge.autoQuestionsInherit'),
   },
-  { value: 'on', label: t('pages.system.aiKnowledge.autoQuestionsOn') },
-  { value: 'off', label: t('pages.system.aiKnowledge.autoQuestionsOff') },
+  { value: 'on', label: t('pages.ai.knowledge.autoQuestionsOn') },
+  { value: 'off', label: t('pages.ai.knowledge.autoQuestionsOff') },
 ]);
 const autoQuestionsModel = computed({
   get: () => {
@@ -134,10 +134,10 @@ const autoQuestionsModel = computed({
 const parentChildOptions = computed(() => [
   {
     value: 'inherit',
-    label: t('pages.system.aiKnowledge.parentChildInherit'),
+    label: t('pages.ai.knowledge.parentChildInherit'),
   },
-  { value: 'on', label: t('pages.system.aiKnowledge.parentChildOn') },
-  { value: 'off', label: t('pages.system.aiKnowledge.parentChildOff') },
+  { value: 'on', label: t('pages.ai.knowledge.parentChildOn') },
+  { value: 'off', label: t('pages.ai.knowledge.parentChildOff') },
 ]);
 const parentChildModel = computed({
   get: () => {
@@ -156,10 +156,10 @@ const parentChildModel = computed({
 const vectorOnlyOptions = computed(() => [
   {
     value: 'inherit',
-    label: t('pages.system.aiKnowledge.vectorOnlyInherit'),
+    label: t('pages.ai.knowledge.vectorOnlyInherit'),
   },
-  { value: 'on', label: t('pages.system.aiKnowledge.vectorOnlyOn') },
-  { value: 'off', label: t('pages.system.aiKnowledge.vectorOnlyOff') },
+  { value: 'on', label: t('pages.ai.knowledge.vectorOnlyOn') },
+  { value: 'off', label: t('pages.ai.knowledge.vectorOnlyOff') },
 ]);
 const vectorOnlyModel = computed({
   get: () => {
@@ -184,9 +184,9 @@ const rankFeatureModel = computed({
 
 /** 默认解析档位：留空沿用系统默认（Enhanced） */
 const ocrModeOptions = computed(() => [
-  { value: 'Basic', label: t('pages.system.aiKnowledge.ocrModeBasic') },
-  { value: 'Enhanced', label: t('pages.system.aiKnowledge.ocrModeEnhanced') },
-  { value: 'Vision', label: t('pages.system.aiKnowledge.ocrModeVision') },
+  { value: 'Basic', label: t('pages.ai.knowledge.ocrModeBasic') },
+  { value: 'Enhanced', label: t('pages.ai.knowledge.ocrModeEnhanced') },
+  { value: 'Vision', label: t('pages.ai.knowledge.ocrModeVision') },
 ]);
 
 watch(
@@ -197,8 +197,8 @@ watch(
     }
     const record = props.record;
     title.value = record
-      ? t('pages.system.aiKnowledge.editTitle')
-      : t('pages.system.aiKnowledge.addTitle');
+      ? t('pages.ai.knowledge.editTitle')
+      : t('pages.ai.knowledge.addTitle');
     formData.value = record
       ? {
           name: record.name,
@@ -248,20 +248,20 @@ watch(
       modelOptions.value = embeddingResult.value;
       embeddingOptions.value = modelOptions.value.map((model) => ({
         value: model.modelKey,
-        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}${model.dimension ? ` · ${t('pages.system.aiKnowledge.dimension', { count: model.dimension })}` : ''}`,
+        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}${model.dimension ? ` · ${t('pages.ai.knowledge.dimension', { count: model.dimension })}` : ''}`,
       }));
     } else {
       const caught = embeddingResult.reason;
       message.error(
         caught instanceof Error
           ? caught.message
-          : t('pages.system.aiKnowledge.modelLoadFailed'),
+          : t('pages.ai.knowledge.modelLoadFailed'),
       );
     }
     if (rerankResult.status === 'fulfilled') {
       rerankOptions.value = rerankResult.value.map((model) => ({
         value: model.modelKey,
-        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}`,
+        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
       }));
     } else {
       // 选项拉取失败不阻断保存：下拉退化为仅可清空/手填，后端保存期仍会做存在性与类型校验。
@@ -270,13 +270,13 @@ watch(
       message.warning(
         caught instanceof Error
           ? caught.message
-          : t('pages.system.aiKnowledge.rerankModelsLoadFailed'),
+          : t('pages.ai.knowledge.rerankModelsLoadFailed'),
       );
     }
     if (visionResult.status === 'fulfilled') {
       visionOptions.value = visionResult.value.map((model) => ({
         value: model.modelKey,
-        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.system.aiKnowledge.modelDisabled')}`}`,
+        label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
       }));
     } else {
       visionOptions.value = [];
@@ -284,7 +284,7 @@ watch(
       message.warning(
         caught instanceof Error
           ? caught.message
-          : t('pages.system.aiKnowledge.visionModelsLoadFailed'),
+          : t('pages.ai.knowledge.visionModelsLoadFailed'),
       );
     }
     loading.value = false;
@@ -323,11 +323,11 @@ async function handleSubmit() {
       const confirmed = await new Promise<boolean>((resolve) => {
         const docCount = props.record?.documentCount ?? 0;
         Modal.confirm({
-          title: t('pages.system.aiKnowledge.changeModelTitle'),
-          content: t('pages.system.aiKnowledge.changeModelContent', {
+          title: t('pages.ai.knowledge.changeModelTitle'),
+          content: t('pages.ai.knowledge.changeModelContent', {
             count: docCount,
           }),
-          okText: t('pages.system.aiKnowledge.confirmChange'),
+          okText: t('pages.ai.knowledge.confirmChange'),
           cancelText: t('pages.common.cancel'),
           onCancel: () => resolve(false),
           onOk: () => resolve(true),
@@ -353,11 +353,11 @@ async function handleSubmit() {
         const confirmed = await new Promise<boolean>((resolve) => {
           const docCount = props.record?.documentCount ?? 0;
           Modal.confirm({
-            title: t('pages.system.aiKnowledge.changeSizingTitle'),
-            content: t('pages.system.aiKnowledge.changeSizingContent', {
+            title: t('pages.ai.knowledge.changeSizingTitle'),
+            content: t('pages.ai.knowledge.changeSizingContent', {
               count: docCount,
             }),
-            okText: t('pages.system.aiKnowledge.confirmModify'),
+            okText: t('pages.ai.knowledge.confirmModify'),
             cancelText: t('pages.common.cancel'),
             onCancel: () => resolve(false),
             onOk: () => resolve(true),
@@ -378,7 +378,7 @@ async function handleSubmit() {
     } else {
       await aiKnowledgeAdd(payload);
     }
-    message.success(t('pages.system.aiKnowledge.saveSuccess'));
+    message.success(t('pages.ai.knowledge.saveSuccess'));
     emit('reload');
     emit('update:open', false);
   } catch (caught) {
@@ -407,16 +407,16 @@ async function handleSubmit() {
         :model="formData"
         :rules="rules"
       >
-        <FormItem :label="$t('pages.system.aiKnowledge.nameLabel')" name="name">
+        <FormItem :label="$t('pages.ai.knowledge.nameLabel')" name="name">
           <Input
             v-model:value="formData.name"
             :maxlength="100"
             allow-clear
-            :placeholder="$t('pages.system.aiKnowledge.namePlaceholder')"
+            :placeholder="$t('pages.ai.knowledge.namePlaceholder')"
           />
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.descriptionLabel')"
+          :label="$t('pages.ai.knowledge.descriptionLabel')"
           name="description"
         >
           <TextArea
@@ -424,20 +424,20 @@ async function handleSubmit() {
             :maxlength="500"
             :rows="3"
             allow-clear
-            :placeholder="$t('pages.system.aiKnowledge.descriptionPlaceholder')"
+            :placeholder="$t('pages.ai.knowledge.descriptionPlaceholder')"
           />
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.embeddingModel')"
+          :label="$t('pages.ai.knowledge.embeddingModel')"
           name="embeddingModelKey"
-          :tooltip="$t('pages.system.aiKnowledge.embeddingExtra')"
+          :tooltip="$t('pages.ai.knowledge.embeddingExtra')"
         >
           <Select
             v-model:value="formData.embeddingModelKey"
             :options="embeddingOptions"
             :loading="loading"
             allow-clear
-            :placeholder="$t('pages.system.aiKnowledge.selectModelPlaceholder')"
+            :placeholder="$t('pages.ai.knowledge.selectModelPlaceholder')"
             show-search
             option-filter-prop="label"
           />
@@ -447,33 +447,33 @@ async function handleSubmit() {
             class="py-2"
           >
             <span class="text-muted-foreground text-sm">
-              {{ $t('pages.system.aiKnowledge.addModelHint') }}
+              {{ $t('pages.ai.knowledge.addModelHint') }}
             </span>
           </Empty>
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.rerankFieldLabel')"
+          :label="$t('pages.ai.knowledge.rerankFieldLabel')"
           name="rerankModelKey"
-          :tooltip="$t('pages.system.aiKnowledge.rerankFieldExtra')"
+          :tooltip="$t('pages.ai.knowledge.rerankFieldExtra')"
         >
           <Select
             v-model:value="formData.rerankModelKey"
             :options="rerankOptions"
             :loading="loading"
             allow-clear
-            :placeholder="$t('pages.system.aiKnowledge.rerankFieldPlaceholder')"
+            :placeholder="$t('pages.ai.knowledge.rerankFieldPlaceholder')"
             show-search
             option-filter-prop="label"
           />
         </FormItem>
         <div class="text-muted-foreground mb-2 text-xs">
-          {{ $t('pages.system.aiKnowledge.sizingHint') }}
+          {{ $t('pages.ai.knowledge.sizingHint') }}
         </div>
         <div class="grid grid-cols-2 gap-x-4">
           <FormItem
-            :label="$t('pages.system.aiKnowledge.chunkTargetLabel')"
+            :label="$t('pages.ai.knowledge.chunkTargetLabel')"
             name="chunkTargetChars"
-            :tooltip="$t('pages.system.aiKnowledge.chunkTargetExtra')"
+            :tooltip="$t('pages.ai.knowledge.chunkTargetExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkTargetChars"
@@ -481,13 +481,13 @@ async function handleSubmit() {
               :max="CHUNK_TARGET_MAX"
               :min="CHUNK_TARGET_MIN"
               :step="50"
-              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
+              :placeholder="$t('pages.ai.knowledge.useGlobalPlaceholder')"
             />
           </FormItem>
           <FormItem
-            :label="$t('pages.system.aiKnowledge.chunkOverlapLabel')"
+            :label="$t('pages.ai.knowledge.chunkOverlapLabel')"
             name="chunkOverlapChars"
-            :tooltip="$t('pages.system.aiKnowledge.chunkOverlapExtra')"
+            :tooltip="$t('pages.ai.knowledge.chunkOverlapExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkOverlapChars"
@@ -495,31 +495,29 @@ async function handleSubmit() {
               :max="CHUNK_TARGET_MAX"
               :min="0"
               :step="10"
-              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
+              :placeholder="$t('pages.ai.knowledge.useGlobalPlaceholder')"
             />
           </FormItem>
         </div>
         <div class="text-muted-foreground mb-2 text-xs">
-          {{ $t('pages.system.aiKnowledge.autoQuestionsLabel') }}
+          {{ $t('pages.ai.knowledge.autoQuestionsLabel') }}
         </div>
         <div class="grid grid-cols-2 gap-x-4">
           <FormItem
-            :label="$t('pages.system.aiKnowledge.chunkingPresetLabel')"
+            :label="$t('pages.ai.knowledge.chunkingPresetLabel')"
             name="chunkingPreset"
           >
             <Select
               v-model:value="formData.chunkingPreset"
               :options="presetOptions"
               allow-clear
-              :placeholder="
-                $t('pages.system.aiKnowledge.chunkingPresetInherit')
-              "
+              :placeholder="$t('pages.ai.knowledge.chunkingPresetInherit')"
             />
           </FormItem>
           <FormItem
-            :label="$t('pages.system.aiKnowledge.chunkOverlapPercentLabel')"
+            :label="$t('pages.ai.knowledge.chunkOverlapPercentLabel')"
             name="chunkOverlapPercent"
-            :tooltip="$t('pages.system.aiKnowledge.chunkOverlapPercentExtra')"
+            :tooltip="$t('pages.ai.knowledge.chunkOverlapPercentExtra')"
           >
             <FormInputNumber
               v-model:value="formData.chunkOverlapPercent"
@@ -527,12 +525,12 @@ async function handleSubmit() {
               :max="50"
               :min="0"
               :step="5"
-              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
+              :placeholder="$t('pages.ai.knowledge.useGlobalPlaceholder')"
             />
           </FormItem>
         </div>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.autoQuestionsLabel')"
+          :label="$t('pages.ai.knowledge.autoQuestionsLabel')"
           name="autoQuestions"
         >
           <Select
@@ -541,9 +539,9 @@ async function handleSubmit() {
           />
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.parentChildLabel')"
+          :label="$t('pages.ai.knowledge.parentChildLabel')"
           name="parentChild"
-          :tooltip="$t('pages.system.aiKnowledge.parentChildExtra')"
+          :tooltip="$t('pages.ai.knowledge.parentChildExtra')"
         >
           <Select
             v-model:value="parentChildModel"
@@ -552,9 +550,9 @@ async function handleSubmit() {
         </FormItem>
         <div class="grid grid-cols-2 gap-x-4">
           <FormItem
-            :label="$t('pages.system.aiKnowledge.vectorWeightLabel')"
+            :label="$t('pages.ai.knowledge.vectorWeightLabel')"
             name="vectorSimilarityWeight"
-            :tooltip="$t('pages.system.aiKnowledge.vectorWeightExtra')"
+            :tooltip="$t('pages.ai.knowledge.vectorWeightExtra')"
           >
             <FormInputNumber
               v-model:value="formData.vectorSimilarityWeight"
@@ -562,13 +560,13 @@ async function handleSubmit() {
               :max="1"
               :min="0"
               :step="0.05"
-              :placeholder="$t('pages.system.aiKnowledge.useGlobalPlaceholder')"
+              :placeholder="$t('pages.ai.knowledge.useGlobalPlaceholder')"
             />
           </FormItem>
           <FormItem
-            :label="$t('pages.system.aiKnowledge.vectorOnlyLabel')"
+            :label="$t('pages.ai.knowledge.vectorOnlyLabel')"
             name="vectorOnly"
-            :tooltip="$t('pages.system.aiKnowledge.vectorOnlyExtra')"
+            :tooltip="$t('pages.ai.knowledge.vectorOnlyExtra')"
           >
             <Select
               v-model:value="vectorOnlyModel"
@@ -577,51 +575,49 @@ async function handleSubmit() {
           </FormItem>
         </div>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.rankFeatureLabel')"
+          :label="$t('pages.ai.knowledge.rankFeatureLabel')"
           name="rankFeatureEnabled"
-          :tooltip="$t('pages.system.aiKnowledge.rankFeatureExtra')"
+          :tooltip="$t('pages.ai.knowledge.rankFeatureExtra')"
         >
           <Switch v-model:checked="rankFeatureModel" />
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.defaultOcrModeLabel')"
+          :label="$t('pages.ai.knowledge.defaultOcrModeLabel')"
           name="defaultOcrMode"
-          :tooltip="$t('pages.system.aiKnowledge.defaultOcrModeExtra')"
+          :tooltip="$t('pages.ai.knowledge.defaultOcrModeExtra')"
         >
           <Select
             v-model:value="formData.defaultOcrMode"
             :options="ocrModeOptions"
             allow-clear
-            :placeholder="$t('pages.system.aiKnowledge.defaultOcrModeInherit')"
+            :placeholder="$t('pages.ai.knowledge.defaultOcrModeInherit')"
           />
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.visualModelLabel')"
+          :label="$t('pages.ai.knowledge.visualModelLabel')"
           name="visualModelKey"
-          :tooltip="$t('pages.system.aiKnowledge.visualModelExtra')"
+          :tooltip="$t('pages.ai.knowledge.visualModelExtra')"
         >
           <Select
             v-model:value="formData.visualModelKey"
             :options="visionOptions"
             :loading="loading"
             allow-clear
-            :placeholder="$t('pages.system.aiKnowledge.visualModelPlaceholder')"
+            :placeholder="$t('pages.ai.knowledge.visualModelPlaceholder')"
             show-search
             option-filter-prop="label"
           />
         </FormItem>
         <FormItem
-          :label="$t('pages.system.aiKnowledge.metadataSchemaLabel')"
+          :label="$t('pages.ai.knowledge.metadataSchemaLabel')"
           name="metadataSchemaJson"
-          :tooltip="$t('pages.system.aiKnowledge.metadataSchemaExtra')"
+          :tooltip="$t('pages.ai.knowledge.metadataSchemaExtra')"
         >
           <TextArea
             v-model:value="formData.metadataSchemaJson"
             :rows="3"
             allow-clear
-            :placeholder="
-              $t('pages.system.aiKnowledge.metadataSchemaPlaceholder')
-            "
+            :placeholder="$t('pages.ai.knowledge.metadataSchemaPlaceholder')"
           />
         </FormItem>
       </Form>

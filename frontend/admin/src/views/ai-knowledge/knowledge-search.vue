@@ -12,7 +12,7 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   {
-    label: 'pages.system.aiKnowledge.nameLabel',
+    label: 'pages.ai.knowledge.nameLabel',
     name: 'name',
     type: 'input',
   },
@@ -20,8 +20,8 @@ const fields: SearchField[] = [
     label: 'pages.common.status',
     name: 'status',
     options: [
-      { label: 'pages.system.aiKnowledge.enabled', value: '0' },
-      { label: 'pages.system.aiKnowledge.disabled', value: '1' },
+      { label: 'pages.ai.knowledge.enabled', value: '0' },
+      { label: 'pages.ai.knowledge.disabled', value: '1' },
     ],
     type: 'select',
   },
@@ -44,7 +44,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
-    :keyword="{ placeholder: 'pages.system.aiKnowledge.keywordPlaceholder' }"
+    :keyword="{ placeholder: 'pages.ai.knowledge.keywordPlaceholder' }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

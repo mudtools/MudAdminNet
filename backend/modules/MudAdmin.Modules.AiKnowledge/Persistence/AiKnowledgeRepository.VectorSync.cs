@@ -4,6 +4,7 @@ using System.Text.Json;
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
@@ -52,6 +53,7 @@ public sealed partial class AiKnowledgeRepository
                 OcrApplied = document.OcrApplied,
                 OcrPages = document.OcrPages,
                 UnreadablePages = document.UnreadablePages,
+                OcrFailureKind = document.OcrFailureKind,
                 IndexStage = AiKnowledgeIndexProgress.StageCompleted,
                 IndexProgress = 100,
                 CancelRequested = false
@@ -128,6 +130,7 @@ public sealed partial class AiKnowledgeRepository
                 OcrApplied = document.OcrApplied,
                 OcrPages = document.OcrPages,
                 UnreadablePages = document.UnreadablePages,
+                OcrFailureKind = document.OcrFailureKind,
                 IndexStage = AiKnowledgeIndexProgress.StageSyncing,
                 IndexProgress = progressPlan.SyncStart,
                 CancelRequested = false
@@ -148,7 +151,8 @@ public sealed partial class AiKnowledgeRepository
         return target.TargetId;
     }
 
-    public async Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default)
+    public async Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage,
+        DocumentOcrFailureKind ocrFailureKind = DocumentOcrFailureKind.None, CancellationToken ct = default)
     {
         var message = errorMessage.Length > AiKnowledgeDocument.MaxErrorLength
             ? errorMessage[..AiKnowledgeDocument.MaxErrorLength]
@@ -158,6 +162,9 @@ public sealed partial class AiKnowledgeRepository
             .Set(a => new AiKnowledgeDocument
             {
                 LastError = message,
+                OcrFailureKind = ocrFailureKind == DocumentOcrFailureKind.None
+                    ? null
+                    : ocrFailureKind.ToString(),
                 VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed,
                 VectorSyncError = message,
                 IndexStage = AiKnowledgeIndexProgress.StageFailed,

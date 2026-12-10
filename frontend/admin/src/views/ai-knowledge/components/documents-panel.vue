@@ -129,12 +129,12 @@ const canImportFromCenter = computed(
 
 const importDisabledReason = computed(() => {
   if (!knowledgeEnabled.value) {
-    return t('pages.system.aiKnowledge.knowledgeDisabledTip');
+    return t('pages.ai.knowledge.knowledgeDisabledTip');
   }
   if (canImportFromCenter.value) {
     return '';
   }
-  return t('pages.system.aiKnowledge.importNoPermission');
+  return t('pages.ai.knowledge.importNoPermission');
 });
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
@@ -193,7 +193,7 @@ const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
-    title: 'pages.system.aiKnowledge.columnDocumentCode',
+    title: 'pages.ai.knowledge.columnDocumentCode',
     field: 'code',
     // 文档编号 21 位定长，按等宽字体 12px 完整展示（约 151px + 单元格内边距）
     width: 176,
@@ -201,7 +201,7 @@ const columns: VxeGridProps['columns'] = [
     slots: { default: 'code' },
   },
   {
-    title: 'pages.system.aiKnowledge.columnFile',
+    title: 'pages.ai.knowledge.columnFile',
     field: 'fileName',
     // 唯一弹性列：文件名是主信息，宽度不足时优先保证这里
     minWidth: 200,
@@ -209,26 +209,26 @@ const columns: VxeGridProps['columns'] = [
     slots: { default: 'fileName' },
   },
   {
-    title: 'pages.system.aiKnowledge.columnSource',
+    title: 'pages.ai.knowledge.columnSource',
     field: 'sourceDocumentId',
     width: 84,
     slots: { default: 'source' },
   },
   {
-    title: 'pages.system.aiKnowledge.columnStage',
+    title: 'pages.ai.knowledge.columnStage',
     field: 'status',
     width: 108,
     slots: { default: 'stage' },
   },
   {
-    title: 'pages.system.aiKnowledge.columnChunk',
+    title: 'pages.ai.knowledge.columnChunk',
     field: 'chunkCount',
     width: 64,
     align: 'right',
     headerAlign: 'center',
   },
   {
-    title: 'pages.system.aiKnowledge.columnSize',
+    title: 'pages.ai.knowledge.columnSize',
     field: 'fileSize',
     width: 68,
     align: 'right',
@@ -236,7 +236,7 @@ const columns: VxeGridProps['columns'] = [
     slots: { default: 'fileSize' },
   },
   {
-    title: 'pages.system.aiKnowledge.columnIndexedAt',
+    title: 'pages.ai.knowledge.columnIndexedAt',
     field: 'indexedAt',
     // 日期与时间分两行，单列只需 104px（整行时间戳需要 150px 以上）
     width: 104,
@@ -260,7 +260,7 @@ const gridOptions = withDefaultVxeGridOptions<AiKnowledgeDocument>({
   checkboxConfig: { highlight: true, reserve: false },
   columns,
   height: 'auto',
-  id: `system-ai-knowledge-documents-${props.knowledgeId}`,
+  id: `ai-knowledge-workspace-documents-${props.knowledgeId}`,
   keepSource: true,
   pagerConfig: { pageSize: 20, pageSizes: PAGE_SIZE_OPTIONS },
   proxyConfig: {
@@ -339,9 +339,9 @@ watch(
   },
 );
 const uploadOcrModeOptions = computed(() => [
-  { value: 'Basic', label: t('pages.system.aiKnowledge.ocrModeBasic') },
-  { value: 'Enhanced', label: t('pages.system.aiKnowledge.ocrModeEnhanced') },
-  { value: 'Vision', label: t('pages.system.aiKnowledge.ocrModeVision') },
+  { value: 'Basic', label: t('pages.ai.knowledge.ocrModeBasic') },
+  { value: 'Enhanced', label: t('pages.ai.knowledge.ocrModeEnhanced') },
+  { value: 'Vision', label: t('pages.ai.knowledge.ocrModeVision') },
 ]);
 
 const limits = ref<null | {
@@ -393,10 +393,10 @@ const {
     }
     return await new Promise<boolean>((resolve) => {
       Modal.confirm({
-        content: t('pages.system.aiKnowledge.duplicateUploadTip'),
+        content: t('pages.ai.knowledge.duplicateUploadTip'),
         onCancel: () => resolve(false),
         onOk: () => resolve(true),
-        title: t('pages.system.aiKnowledge.uploadDocument'),
+        title: t('pages.ai.knowledge.uploadDocument'),
       });
     });
   },
@@ -415,9 +415,7 @@ const uploadDisabled = computed(
   () => uploading.value || !knowledgeEnabled.value,
 );
 const uploadDisabledReason = computed(() =>
-  knowledgeEnabled.value
-    ? ''
-    : t('pages.system.aiKnowledge.knowledgeDisabledTip'),
+  knowledgeEnabled.value ? '' : t('pages.ai.knowledge.knowledgeDisabledTip'),
 );
 
 function beforeUpload(file: File) {
@@ -428,7 +426,7 @@ function beforeUpload(file: File) {
   const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
   if (!current.allowedExtensions.includes(extension)) {
     message.error(
-      t('pages.system.aiKnowledge.fileTypeUnsupported', {
+      t('pages.ai.knowledge.fileTypeUnsupported', {
         types: current.allowedExtensions.join('、'),
       }),
     );
@@ -436,7 +434,7 @@ function beforeUpload(file: File) {
   }
   if (file.size > current.maxDocumentBytes) {
     const maxMb = (current.maxDocumentBytes / 1024 / 1024).toFixed(1);
-    message.error(t('pages.system.aiKnowledge.fileTooLarge', { size: maxMb }));
+    message.error(t('pages.ai.knowledge.fileTooLarge', { size: maxMb }));
     return false;
   }
   return true;
@@ -470,7 +468,7 @@ async function handleExportDocuments() {
       currentFilters(),
     );
     downloadFileFromBlob({
-      fileName: t('pages.system.aiKnowledge.exportFileName', {
+      fileName: t('pages.ai.knowledge.exportFileName', {
         name: props.knowledge.name,
       }),
       source: blob,
@@ -479,7 +477,7 @@ async function handleExportDocuments() {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.exportDocumentsFailed'),
+        : t('pages.ai.knowledge.exportDocumentsFailed'),
     );
   } finally {
     exportingDocuments.value = false;
@@ -523,7 +521,7 @@ async function handleDownload(document: AiKnowledgeDocument) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.downloadFailed'),
+        : t('pages.ai.knowledge.downloadFailed'),
     );
   }
 }
@@ -536,12 +534,12 @@ async function handleReprocess(
     await aiKnowledgeReprocess(props.knowledgeId, document.id, ocrMode);
     const submittedKey =
       ocrMode === 'Vision'
-        ? 'pages.system.aiKnowledge.visionReprocessSubmitted'
+        ? 'pages.ai.knowledge.visionReprocessSubmitted'
         : ocrMode === 'Enhanced'
-          ? 'pages.system.aiKnowledge.enhancedReprocessSubmitted'
+          ? 'pages.ai.knowledge.enhancedReprocessSubmitted'
           : ocrMode === 'Basic'
-            ? 'pages.system.aiKnowledge.basicReprocessSubmitted'
-            : 'pages.system.aiKnowledge.reprocessSubmitted';
+            ? 'pages.ai.knowledge.basicReprocessSubmitted'
+            : 'pages.ai.knowledge.reprocessSubmitted';
     message.success(t(submittedKey));
     refresh();
     emit('changed');
@@ -549,7 +547,7 @@ async function handleReprocess(
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.reprocessFailed'),
+        : t('pages.ai.knowledge.reprocessFailed'),
     );
   }
 }
@@ -562,24 +560,24 @@ function pageListText(pages?: null | string) {
 /** 解析档位展示名：缺省按库级默认（Enhanced）渲染，避免旧数据留空时显示空白 */
 function ocrModeLabel(mode?: null | string) {
   if (mode === 'Vision') {
-    return t('pages.system.aiKnowledge.ocrModeVision');
+    return t('pages.ai.knowledge.ocrModeVision');
   }
   return mode === 'Basic'
-    ? t('pages.system.aiKnowledge.ocrModeBasic')
-    : t('pages.system.aiKnowledge.ocrModeEnhanced');
+    ? t('pages.ai.knowledge.ocrModeBasic')
+    : t('pages.ai.knowledge.ocrModeEnhanced');
 }
 
 async function handleRemove(document: AiKnowledgeDocument) {
   try {
     await aiKnowledgeRemoveDocument(props.knowledgeId, document.id);
-    message.success(t('pages.system.aiKnowledge.removedMessage'));
+    message.success(t('pages.ai.knowledge.removedMessage'));
     refresh();
     emit('changed');
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.removeFailed'),
+        : t('pages.ai.knowledge.removeFailed'),
     );
   }
 }
@@ -595,14 +593,14 @@ function canStartCancel(document: AiKnowledgeDocument) {
 async function handleCancelIndex(document: AiKnowledgeDocument) {
   try {
     await aiKnowledgeCancelIndex(props.knowledgeId, document.id);
-    message.success(t('pages.system.aiKnowledge.cancelIndexSubmitted'));
+    message.success(t('pages.ai.knowledge.cancelIndexSubmitted'));
     refresh();
     emit('changed');
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.cancelIndexFailed'),
+        : t('pages.ai.knowledge.cancelIndexFailed'),
     );
   }
 }
@@ -626,7 +624,7 @@ function rowActionItems(
     items.push({
       icon: h(StopOutlined),
       key: 'cancel',
-      label: t('pages.system.aiKnowledge.cancelIndexAction'),
+      label: t('pages.ai.knowledge.cancelIndexAction'),
     });
   }
   if (
@@ -638,22 +636,22 @@ function rowActionItems(
     items.push({
       icon: h(SyncOutlined),
       key: 'reprocess',
-      label: t('pages.system.aiKnowledge.reprocessAction'),
+      label: t('pages.ai.knowledge.reprocessAction'),
     });
     items.push({
       icon: h(ThunderboltOutlined),
       key: 'basicReprocess',
-      label: t('pages.system.aiKnowledge.basicReprocessAction'),
+      label: t('pages.ai.knowledge.basicReprocessAction'),
     });
     items.push({
       icon: h(ThunderboltOutlined),
       key: 'enhancedReprocess',
-      label: t('pages.system.aiKnowledge.enhancedReprocessAction'),
+      label: t('pages.ai.knowledge.enhancedReprocessAction'),
     });
     items.push({
       icon: h(ThunderboltOutlined),
       key: 'visionReprocess',
-      label: t('pages.system.aiKnowledge.visionReprocessAction'),
+      label: t('pages.ai.knowledge.visionReprocessAction'),
     });
   }
   if (canRemoveDocument.value) {
@@ -675,35 +673,35 @@ function handleRowAction(key: string, document: AiKnowledgeDocument) {
   }
   if (key === 'reprocess') {
     Modal.confirm({
-      title: t('pages.system.aiKnowledge.reprocessConfirm'),
+      title: t('pages.ai.knowledge.reprocessConfirm'),
       onOk: () => handleReprocess(document),
     });
     return;
   }
   if (key === 'cancel') {
     Modal.confirm({
-      title: t('pages.system.aiKnowledge.cancelIndexConfirm'),
+      title: t('pages.ai.knowledge.cancelIndexConfirm'),
       onOk: () => handleCancelIndex(document),
     });
     return;
   }
   if (key === 'basicReprocess') {
     Modal.confirm({
-      title: t('pages.system.aiKnowledge.basicReprocessConfirm'),
+      title: t('pages.ai.knowledge.basicReprocessConfirm'),
       onOk: () => handleReprocess(document, 'Basic'),
     });
     return;
   }
   if (key === 'enhancedReprocess') {
     Modal.confirm({
-      title: t('pages.system.aiKnowledge.enhancedReprocessConfirm'),
+      title: t('pages.ai.knowledge.enhancedReprocessConfirm'),
       onOk: () => handleReprocess(document, 'Enhanced'),
     });
     return;
   }
   if (key === 'visionReprocess') {
     Modal.confirm({
-      title: t('pages.system.aiKnowledge.visionReprocessConfirm'),
+      title: t('pages.ai.knowledge.visionReprocessConfirm'),
       onOk: () => handleReprocess(document, 'Vision'),
     });
     return;
@@ -711,7 +709,7 @@ function handleRowAction(key: string, document: AiKnowledgeDocument) {
   if (key === 'remove') {
     Modal.confirm({
       okType: 'danger',
-      title: t('pages.system.aiKnowledge.removeDocConfirm'),
+      title: t('pages.ai.knowledge.removeDocConfirm'),
       onOk: () => handleRemove(document),
     });
   }
@@ -739,7 +737,7 @@ function showBatchResult(
   succeeded: number,
   failures: { documentId: ID; reason: string }[],
 ) {
-  const summary = t('pages.system.aiKnowledge.batchResult', {
+  const summary = t('pages.ai.knowledge.batchResult', {
     failed: failures.length,
     succeeded,
   });
@@ -760,16 +758,14 @@ function handleBatchReprocess() {
   const targets = reprocessables.value;
   const ignored = selectedRows.value.length - targets.length;
   if (ignored > 0) {
-    message.info(
-      t('pages.system.aiKnowledge.batchIgnored', { count: ignored }),
-    );
+    message.info(t('pages.ai.knowledge.batchIgnored', { count: ignored }));
   }
   if (targets.length === 0) {
     return;
   }
   // 与单条重新索引一致：批量重索引前二次确认，避免误触重置大量分段。
   Modal.confirm({
-    content: t('pages.system.aiKnowledge.batchReprocessConfirm'),
+    content: t('pages.ai.knowledge.batchReprocessConfirm'),
     onOk: async () => {
       try {
         const result = await aiKnowledgeBatchReprocess(
@@ -783,11 +779,11 @@ function handleBatchReprocess() {
         message.error(
           caught instanceof Error
             ? caught.message
-            : t('pages.system.aiKnowledge.batchReprocessFailed'),
+            : t('pages.ai.knowledge.batchReprocessFailed'),
         );
       }
     },
-    title: t('pages.system.aiKnowledge.batchReprocess'),
+    title: t('pages.ai.knowledge.batchReprocess'),
   });
 }
 
@@ -797,7 +793,7 @@ function handleBatchRemove() {
     return;
   }
   Modal.confirm({
-    content: t('pages.system.aiKnowledge.batchRemoveConfirm', {
+    content: t('pages.ai.knowledge.batchRemoveConfirm', {
       count: targets.length,
     }),
     onOk: async () => {
@@ -813,11 +809,11 @@ function handleBatchRemove() {
         message.error(
           caught instanceof Error
             ? caught.message
-            : t('pages.system.aiKnowledge.batchRemoveFailed'),
+            : t('pages.ai.knowledge.batchRemoveFailed'),
         );
       }
     },
-    title: t('pages.system.aiKnowledge.batchRemove'),
+    title: t('pages.ai.knowledge.batchRemove'),
   });
 }
 
@@ -838,7 +834,7 @@ function showStageProgress(document: AiKnowledgeDocument) {
 }
 
 function stageLabel(document: AiKnowledgeDocument) {
-  return t(`pages.system.aiKnowledge.${stageOf(document).key}`);
+  return t(`pages.ai.knowledge.${stageOf(document).key}`);
 }
 
 function formatTime(value?: null | string) {
@@ -864,12 +860,12 @@ function documentError(document: AiKnowledgeDocument) {
 function fileNameTip(document: AiKnowledgeDocument) {
   return [
     document.fileName,
-    `${document.code} · ${t('pages.system.aiKnowledge.generationLabel', {
+    `${document.code} · ${t('pages.ai.knowledge.generationLabel', {
       generation: document.indexGeneration,
     })}`,
     document.enhanceNote,
     document.metaFieldsJson
-      ? t('pages.system.aiKnowledge.metaFieldsLabel', {
+      ? t('pages.ai.knowledge.metaFieldsLabel', {
           fields: document.metaFieldsJson,
         })
       : '',
@@ -883,7 +879,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
   <div class="flex h-full min-h-0 flex-col gap-3">
     <Alert
       v-if="limitsFailed"
-      :message="$t('pages.system.aiKnowledge.limitsUnavailable')"
+      :message="$t('pages.ai.knowledge.limitsUnavailable')"
       show-icon
       type="warning"
     />
@@ -895,7 +891,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
       <template #toolbar>
         <Tooltip
           v-if="canUpload"
-          :title="$t('pages.system.aiKnowledge.uploadOcrModeTip')"
+          :title="$t('pages.ai.knowledge.uploadOcrModeTip')"
         >
           <Select
             v-model:value="uploadOcrMode"
@@ -919,7 +915,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
                 :loading="uploading"
                 type="primary"
               >
-                {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+                {{ $t('pages.ai.knowledge.uploadDocument') }}
               </Button>
             </Upload>
           </span>
@@ -931,7 +927,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
               :icon="h(PlusOutlined)"
               @click="openPicker"
             >
-              {{ $t('pages.system.aiKnowledge.importFromDocumentCenter') }}
+              {{ $t('pages.ai.knowledge.importFromDocumentCenter') }}
             </Button>
           </span>
         </Tooltip>
@@ -941,14 +937,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
           :loading="exportingDocuments"
           @click="handleExportDocuments"
         >
-          {{ $t('pages.system.aiKnowledge.exportDocuments') }}
+          {{ $t('pages.ai.knowledge.exportDocuments') }}
         </Button>
         <Button
           :disabled="selectedRows.length === 0 || !canReprocess"
           :icon="h(SyncOutlined)"
           @click="handleBatchReprocess"
         >
-          {{ $t('pages.system.aiKnowledge.batchReprocess') }}
+          {{ $t('pages.ai.knowledge.batchReprocess') }}
         </Button>
         <Button
           v-access:code="['ai:knowledge:document:remove']"
@@ -957,7 +953,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
           :icon="h(DeleteOutlined)"
           @click="handleBatchRemove"
         >
-          {{ $t('pages.system.aiKnowledge.batchRemove') }}
+          {{ $t('pages.ai.knowledge.batchRemove') }}
         </Button>
       </template>
     </DocumentsSearchForm>
@@ -969,32 +965,32 @@ function fileNameTip(document: AiKnowledgeDocument) {
       <div class="flex items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span class="font-medium">
-            {{ $t('pages.system.aiKnowledge.uploadQueueTitle') }}
+            {{ $t('pages.ai.knowledge.uploadQueueTitle') }}
           </span>
           <span class="text-muted-foreground">
             {{
-              $t('pages.system.aiKnowledge.uploadQueueTotal', {
+              $t('pages.ai.knowledge.uploadQueueTotal', {
                 count: totalCount,
               })
             }}
           </span>
           <span class="text-emerald-600">
             {{
-              $t('pages.system.aiKnowledge.uploadQueueSucceeded', {
+              $t('pages.ai.knowledge.uploadQueueSucceeded', {
                 count: succeededCount,
               })
             }}
           </span>
           <span v-if="results.length > 0" class="text-red-500">
             {{
-              $t('pages.system.aiKnowledge.uploadQueueFailed', {
+              $t('pages.ai.knowledge.uploadQueueFailed', {
                 count: results.length,
               })
             }}
           </span>
         </div>
         <Button size="small" type="link" @click="clear">
-          {{ $t('pages.system.aiKnowledge.clearRecords') }}
+          {{ $t('pages.ai.knowledge.clearRecords') }}
         </Button>
       </div>
       <div
@@ -1012,7 +1008,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
           type="link"
           @click="retry(index)"
         >
-          {{ $t('pages.system.aiKnowledge.retry') }}
+          {{ $t('pages.ai.knowledge.retry') }}
         </Button>
       </div>
     </div>
@@ -1029,14 +1025,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
         <template #toolbar-left>
           <div class="flex items-center gap-2">
             <span class="text-[16px] font-medium">
-              {{ $t('pages.system.aiKnowledge.documentsListTitle') }}
+              {{ $t('pages.ai.knowledge.documentsListTitle') }}
             </span>
             <span
               v-if="selectedRows.length > 0"
               class="text-muted-foreground text-xs"
             >
               {{
-                $t('pages.system.aiKnowledge.batchSelected', {
+                $t('pages.ai.knowledge.batchSelected', {
                   count: selectedRows.length,
                 })
               }}
@@ -1061,14 +1057,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
               </Tooltip>
               <span v-else class="text-muted-foreground min-w-0 truncate">
                 {{
-                  $t('pages.system.aiKnowledge.generationLabel', {
+                  $t('pages.ai.knowledge.generationLabel', {
                     generation: row.indexGeneration,
                   })
                 }}
               </span>
               <Tooltip
                 :title="
-                  $t('pages.system.aiKnowledge.ocrModeTip', {
+                  $t('pages.ai.knowledge.ocrModeTip', {
                     mode: ocrModeLabel(row.ocrMode),
                   })
                 "
@@ -1080,14 +1076,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
               <Tooltip
                 v-if="row.ocrApplied && row.ocrPages"
                 :title="
-                  $t('pages.system.aiKnowledge.ocrPagesTip', {
+                  $t('pages.ai.knowledge.ocrPagesTip', {
                     pages: pageListText(row.ocrPages),
                   })
                 "
               >
                 <span class="shrink-0 text-[11px] text-purple-600">
                   {{
-                    $t('pages.system.aiKnowledge.ocrBadge', {
+                    $t('pages.ai.knowledge.ocrBadge', {
                       count: pageListText(row.ocrPages).split('、').length,
                     })
                   }}
@@ -1096,14 +1092,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
               <Tooltip
                 v-if="row.unreadablePages"
                 :title="
-                  $t('pages.system.aiKnowledge.ocrUnreadableTip', {
+                  $t('pages.ai.knowledge.ocrUnreadableTip', {
                     pages: pageListText(row.unreadablePages),
                   })
                 "
               >
                 <span class="shrink-0 text-[11px] text-orange-500">
                   {{
-                    $t('pages.system.aiKnowledge.ocrUnreadableBadge', {
+                    $t('pages.ai.knowledge.ocrUnreadableBadge', {
                       count: pageListText(row.unreadablePages).split('、')
                         .length,
                     })
@@ -1121,7 +1117,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
               <Tooltip
                 v-if="row.attempts > 0"
                 :title="
-                  $t('pages.system.aiKnowledge.stageAttemptsTip', {
+                  $t('pages.ai.knowledge.stageAttemptsTip', {
                     count: row.attempts,
                   })
                 "
@@ -1135,7 +1131,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
             <Tooltip
               v-if="showStageProgress(row)"
               :title="
-                $t('pages.system.aiKnowledge.stageProgressTip', {
+                $t('pages.ai.knowledge.stageProgressTip', {
                   percent: row.indexProgress,
                 })
               "
@@ -1153,16 +1149,16 @@ function fileNameTip(document: AiKnowledgeDocument) {
           <Tooltip
             v-if="documentSourceOf(row).documentId"
             :title="
-              $t('pages.system.aiKnowledge.sourceDocumentTip', {
+              $t('pages.ai.knowledge.sourceDocumentTip', {
                 id: documentSourceOf(row).documentId,
               })
             "
           >
             <Tag color="blue">
-              {{ $t('pages.system.aiKnowledge.sourceDocumentCenter') }}
+              {{ $t('pages.ai.knowledge.sourceDocumentCenter') }}
             </Tag>
           </Tooltip>
-          <Tag v-else>{{ $t('pages.system.aiKnowledge.sourceDirect') }}</Tag>
+          <Tag v-else>{{ $t('pages.ai.knowledge.sourceDirect') }}</Tag>
         </template>
         <template #code="{ row }">
           <div class="truncate font-mono text-xs" :title="row.code">
@@ -1188,7 +1184,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
               type="link"
               @click="openChunks(row)"
             >
-              {{ $t('pages.system.aiKnowledge.viewChunks') }}
+              {{ $t('pages.ai.knowledge.viewChunks') }}
             </Button>
             <Dropdown
               v-if="rowActionItems(row).length > 0"
@@ -1209,19 +1205,19 @@ function fileNameTip(document: AiKnowledgeDocument) {
           <div class="flex flex-col items-center gap-2 py-8">
             <template v-if="filtersActive">
               <span class="text-muted-foreground text-sm">
-                {{ $t('pages.system.aiKnowledge.documentsFilterEmpty') }}
+                {{ $t('pages.ai.knowledge.documentsFilterEmpty') }}
               </span>
               <Button
                 :icon="h(ClearOutlined)"
                 size="small"
                 @click="clearFilter"
               >
-                {{ $t('pages.system.aiKnowledge.clearFilter') }}
+                {{ $t('pages.ai.knowledge.clearFilter') }}
               </Button>
             </template>
             <template v-else>
               <span class="text-muted-foreground text-sm">
-                {{ $t('pages.system.aiKnowledge.documentsEmptyAction') }}
+                {{ $t('pages.ai.knowledge.documentsEmptyAction') }}
               </span>
               <Tooltip v-if="canUpload" :title="uploadDisabledReason">
                 <span>
@@ -1239,7 +1235,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
                       size="small"
                       type="primary"
                     >
-                      {{ $t('pages.system.aiKnowledge.uploadDocument') }}
+                      {{ $t('pages.ai.knowledge.uploadDocument') }}
                     </Button>
                   </Upload>
                 </span>
@@ -1252,11 +1248,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
                     size="small"
                     @click="openPicker"
                   >
-                    {{
-                      $t(
-                        'pages.system.aiKnowledge.importFromDocumentCenterEmpty',
-                      )
-                    }}
+                    {{ $t('pages.ai.knowledge.importFromDocumentCenterEmpty') }}
                   </Button>
                 </span>
               </Tooltip>

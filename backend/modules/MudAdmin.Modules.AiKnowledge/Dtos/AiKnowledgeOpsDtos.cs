@@ -1,0 +1,127 @@
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Domain;
+
+namespace MudAdmin.Modules.AiKnowledge.Dtos;
+
+/// <summary>
+/// 跨库文档队列行（只读运维台）：一行 = 一个文档，带所属库与当前用户对该库的能力位。
+/// 筛选项与单库工作台列表同语义，额外提供「仅看有不可读页」与 OCR 档位/失败分类筛选。
+/// </summary>
+public sealed class AiKnowledgeOpsDocumentVo
+{
+    public long Id { get; set; }
+
+    public long KnowledgeId { get; set; }
+
+    /// <summary>所属知识库名称（列表内联展示，避免前端二次查库）。</summary>
+    public string KnowledgeName { get; set; } = "";
+
+    /// <summary>业务编码（纯展示，全局唯一）。</summary>
+    public string Code { get; set; } = "";
+
+    public string FileName { get; set; } = "";
+    public string Status { get; set; } = AiKnowledgeDocumentStatus.Pending;
+    public string VectorSyncStatus { get; set; } = AiKnowledgeVectorSyncStatus.Pending;
+    public string? VectorSyncError { get; set; }
+    public int IndexStage { get; set; }
+    public int IndexProgress { get; set; }
+
+    /// <summary>本次成功索引是否由 OCR 产出文本。</summary>
+    public bool OcrApplied { get; set; }
+
+    /// <summary>由 OCR 产出文本的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
+    public string? OcrPages { get; set; }
+
+    /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
+    public string? UnreadablePages { get; set; }
+
+    /// <summary>最近一次 OCR/解析失败分类（EngineUnavailable / BudgetExhausted / NoTextFound / Unsupported / Corrupted）；成功或重跑前为 <c>null</c>。</summary>
+    public string? OcrFailureKind { get; set; }
+
+    /// <summary>解析档位：Basic / Enhanced / Vision / Default。</summary>
+    public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
+
+    public string? LastError { get; set; }
+    public int ChunkCount { get; set; }
+    public DateTime? IndexedAt { get; set; }
+    public DateTime? UpdateTime { get; set; }
+
+    /// <summary>是否可重新索引（当前用户对该库具备 EditBit）。</summary>
+    public bool CanReprocess { get; set; }
+
+    /// <summary>是否可删除（当前用户对该库具备 EditBit）。</summary>
+    public bool CanRemove { get; set; }
+}
+
+/// <summary>
+/// 跨库文档队列顶部计数（PRD-23 §4.3）：只统计当前用户可见的知识库范围。
+/// 「失败」= 解析失败；「向量同步失败」= 外部向量清理失败，二者允许同一行同时计入。
+/// <c>DeadLettered</c> 为向量删除死信数（Tab 2），不计入文档处理阶段计数。
+/// </summary>
+public sealed record AiKnowledgeOpsSummaryVo(
+    int Total,
+    int Pending,
+    int Processing,
+    int Ready,
+    int Failed,
+    int Cancelled,
+    int VectorPending,
+    int VectorSyncing,
+    int VectorSynced,
+    int VectorFailed,
+    int DeadLettered);
+
+/// <summary>
+/// 向量删除死信行（Tab 2）：只读列表 + 人工重置。
+/// 文档可能已被删除，<paramref name="FileName"/> 允许为空。
+/// </summary>
+public sealed record AiKnowledgeVectorDeleteVo(
+    long Id,
+    long KnowledgeId,
+    string KnowledgeName,
+    long DocumentId,
+    string FileName,
+    string Provider,
+    int FailureCount,
+    string? LastError,
+    DateTime? DeadLetteredAt,
+    bool CanReset);
+
+/// <summary>
+/// 运行期诊断快照（PRD-23 §4.5）：只反映启动期配置与引擎可用性，不存在在线修改入口。
+/// <c>BuiltInRiskLevel</c> = 可见范围内单文档最大分段数 / <see cref="BuiltInMaxChunks"/>（0 表示不限制）。
+/// </summary>
+public sealed record AiKnowledgeOpsStatusVo(
+    string Provider,
+    bool Healthy,
+    string CollectionPrefix,
+    int BuiltInMaxChunks,
+    int BuiltInMaxDocumentChunks,
+    double BuiltInRiskLevel,
+    bool EngineAvailable,
+    string? EngineUnavailableReason,
+    bool VisionEnabled,
+    int PdfOcrMaxPages,
+    int PdfOcrBudgetSeconds,
+    int VisionMaxPages,
+    int VisionBudgetSeconds,
+    int MaxDocumentBytes,
+    int MaxDocumentChars,
+    string ChunkingStrategy,
+    int ChunkTargetChars,
+    int ChunkTargetTokens,
+    int EnhanceConcurrency,
+    int VectorSyncMaxRetries,
+    int RetrievalTimeoutSeconds,
+    bool RestartRequired);
+
+/// <summary>召回测试库选择器项：可见性已按 ReadBit 收窄，附就绪数与停用标记。</summary>
+public sealed record AiKnowledgePreviewTargetVo(
+    long Id,
+    string Name,
+    string Code,
+    bool Enabled,
+    int ReadyCount,
+    string? RerankModelKey,
+    string? MetadataSchemaJson,
+    bool EmbeddingModelUnavailable);

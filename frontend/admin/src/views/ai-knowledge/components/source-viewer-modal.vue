@@ -69,15 +69,15 @@ const extension = computed(() => {
 
 const title = computed(() =>
   props.fileName
-    ? t('pages.system.aiKnowledge.sourceViewTitle', { name: props.fileName })
-    : t('pages.system.aiKnowledge.sourceViewTitlePlain'),
+    ? t('pages.ai.knowledge.sourceViewTitle', { name: props.fileName })
+    : t('pages.ai.knowledge.sourceViewTitlePlain'),
 );
 
 const pageHint = computed(() => {
   if (!props.focus?.page) {
     return '';
   }
-  return t('pages.system.aiKnowledge.sourceViewPageHint', {
+  return t('pages.ai.knowledge.sourceViewPageHint', {
     page: props.focus.page,
   });
 });
@@ -132,7 +132,7 @@ async function load() {
     error.value =
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.sourceViewLoadFailed');
+        : t('pages.ai.knowledge.sourceViewLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -153,7 +153,7 @@ async function handleDownload() {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.downloadFailed'),
+        : t('pages.ai.knowledge.downloadFailed'),
     );
   } finally {
     downloading.value = false;
@@ -198,7 +198,7 @@ onBeforeUnmount(revokePreviewUrl);
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <Tag v-if="focus?.startPosition != null" color="blue">
         {{
-          t('pages.system.aiKnowledge.sourceViewRangeHint', {
+          t('pages.ai.knowledge.sourceViewRangeHint', {
             end: focus.endPosition ?? '-',
             start: focus.startPosition,
           })
@@ -209,7 +209,7 @@ onBeforeUnmount(revokePreviewUrl);
       </span>
       <div class="flex-1" />
       <Button :loading="downloading" size="small" @click="handleDownload">
-        {{ t('pages.system.aiKnowledge.sourceViewDownload') }}
+        {{ t('pages.ai.knowledge.sourceViewDownload') }}
       </Button>
     </div>
 
@@ -234,7 +234,7 @@ onBeforeUnmount(revokePreviewUrl);
         <Alert
           v-if="pdfFailed"
           class="mb-3"
-          :message="t('pages.system.aiKnowledge.sourceViewPdfFailed')"
+          :message="t('pages.ai.knowledge.sourceViewPdfFailed')"
           type="error"
           show-icon
         />
@@ -254,11 +254,11 @@ onBeforeUnmount(revokePreviewUrl);
             :disabled="currentPage <= 1"
             @click="turnPage(-1)"
           >
-            {{ t('pages.system.aiKnowledge.sourceViewPrevPage') }}
+            {{ t('pages.ai.knowledge.sourceViewPrevPage') }}
           </Button>
           <span class="text-muted-foreground">
             {{
-              t('pages.system.aiKnowledge.sourceViewPageIndicator', {
+              t('pages.ai.knowledge.sourceViewPageIndicator', {
                 current: currentPage,
                 total: totalPages || '-',
               })
@@ -269,7 +269,7 @@ onBeforeUnmount(revokePreviewUrl);
             :disabled="totalPages > 0 && currentPage >= totalPages"
             @click="turnPage(1)"
           >
-            {{ t('pages.system.aiKnowledge.sourceViewNextPage') }}
+            {{ t('pages.ai.knowledge.sourceViewNextPage') }}
           </Button>
         </div>
       </div>
@@ -289,7 +289,7 @@ onBeforeUnmount(revokePreviewUrl);
 
       <Empty
         v-else-if="kind === 'unsupported'"
-        :description="t('pages.system.aiKnowledge.sourceViewUnsupported')"
+        :description="t('pages.ai.knowledge.sourceViewUnsupported')"
       />
     </Spin>
   </Modal>

@@ -54,7 +54,7 @@ function confirmUnpublished(items: SelectorItem[]): Promise<boolean> {
   return new Promise((resolve) => {
     Modal.confirm({
       cancelText: t('pages.common.cancel'),
-      content: t('pages.system.aiKnowledge.documentPickerDraftWarning'),
+      content: t('pages.ai.knowledge.documentPickerDraftWarning'),
       okText: t('pages.common.confirm'),
       onCancel: () => resolve(false),
       onOk: () => resolve(true),
@@ -72,16 +72,16 @@ async function submit(items: SelectorItem[]) {
   const duplicated = result.duplicatedDocumentIds.length;
   if (submitted > 0) {
     message.success(
-      t('pages.system.aiKnowledge.importSubmitted', { count: submitted }),
+      t('pages.ai.knowledge.importSubmitted', { count: submitted }),
     );
   }
   if (duplicated > 0) {
     message.info(
-      t('pages.system.aiKnowledge.importDuplicated', { count: duplicated }),
+      t('pages.ai.knowledge.importDuplicated', { count: duplicated }),
     );
   }
   if (submitted === 0 && duplicated === 0) {
-    message.info(t('pages.system.aiKnowledge.importNothing'));
+    message.info(t('pages.ai.knowledge.importNothing'));
   }
   emit('changed');
   return true;
@@ -95,12 +95,12 @@ async function submit(items: SelectorItem[]) {
     :columns="columns"
     :max-select="MAX_DOCUMENTS"
     mode="multiple"
-    :ok-text="$t('pages.system.aiKnowledge.importFromDocumentCenter')"
+    :ok-text="$t('pages.ai.knowledge.importFromDocumentCenter')"
     :open="open"
     :source="documentSource"
     :status-labels="documentStateLabels(t)"
     :submit-handler="submit"
-    :title="$t('pages.system.aiKnowledge.documentPickerTitle')"
+    :title="$t('pages.ai.knowledge.documentPickerTitle')"
     @update:open="emit('update:open', $event)"
   />
 </template>

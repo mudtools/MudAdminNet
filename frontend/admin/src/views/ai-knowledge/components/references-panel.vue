@@ -34,17 +34,17 @@ const STATUS_META: Record<
 > = {
   Archived: {
     color: 'default',
-    label: 'pages.system.aiKnowledge.archivedLabel',
+    label: 'pages.ai.knowledge.archivedLabel',
     order: 3,
   },
   Draft: {
     color: 'orange',
-    label: 'pages.system.aiKnowledge.draftLabel',
+    label: 'pages.ai.knowledge.draftLabel',
     order: 2,
   },
   Published: {
     color: 'green',
-    label: 'pages.system.aiKnowledge.publishedLabel',
+    label: 'pages.ai.knowledge.publishedLabel',
     order: 1,
   },
 };
@@ -53,7 +53,7 @@ function statusMeta(status: string) {
   return (
     STATUS_META[status] ?? {
       color: 'default',
-      label: 'pages.system.aiKnowledge.archivedLabel',
+      label: 'pages.ai.knowledge.archivedLabel',
       order: 9,
     }
   );
@@ -93,7 +93,7 @@ async function load() {
     error.value =
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.referencesLoadFailed');
+        : t('pages.ai.knowledge.referencesLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -121,15 +121,13 @@ watch(
   <div class="flex h-full min-h-0 flex-col gap-3">
     <Alert v-if="error" :message="error" show-icon type="error" />
     <div v-if="!canList" class="flex flex-1 items-center justify-center">
-      <Empty
-        :description="$t('pages.system.aiKnowledge.referencesNoPermission')"
-      />
+      <Empty :description="$t('pages.ai.knowledge.referencesNoPermission')" />
     </div>
     <template v-else>
       <!-- 摘要条：按引用状态分组计数，一眼看出被哪些版本占用 -->
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="text-sm font-medium">
-          {{ $t('pages.system.aiKnowledge.referencesSummary') }}
+          {{ $t('pages.ai.knowledge.referencesSummary') }}
         </span>
         <Tag
           v-for="group in summaryGroups"
@@ -140,7 +138,7 @@ watch(
         </Tag>
         <span class="text-muted-foreground ml-auto text-xs">
           {{
-            $t('pages.system.aiKnowledge.referencesTotal', {
+            $t('pages.ai.knowledge.referencesTotal', {
               count: references.length,
             })
           }}
@@ -158,7 +156,7 @@ watch(
           v-else-if="references.length === 0"
           class="flex h-full items-center justify-center"
         >
-          <Empty :description="$t('pages.system.aiKnowledge.noReferences')" />
+          <Empty :description="$t('pages.ai.knowledge.noReferences')" />
         </div>
         <div
           v-else
@@ -170,7 +168,7 @@ watch(
             class="bg-card hover:border-primary focus-visible:border-primary flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3 transition-colors outline-none"
             role="button"
             tabindex="0"
-            :title="$t('pages.system.aiKnowledge.clickAgent')"
+            :title="$t('pages.ai.knowledge.clickAgent')"
             @click="openAgent(item)"
             @keydown.enter="openAgent(item)"
           >
@@ -193,13 +191,13 @@ watch(
             >
               <span class="text-muted-foreground">
                 {{
-                  $t('pages.system.aiKnowledge.versionLabel', {
+                  $t('pages.ai.knowledge.versionLabel', {
                     version: item.versionNo,
                   })
                 }}
               </span>
               <span class="text-primary">
-                {{ $t('pages.system.aiKnowledge.viewAgent') }}
+                {{ $t('pages.ai.knowledge.viewAgent') }}
               </span>
             </div>
           </div>

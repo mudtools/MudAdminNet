@@ -21,7 +21,7 @@ import ReferencesPanel from './components/references-panel.vue';
 import VerifyPanel from './components/verify-panel.vue';
 import KnowledgeGrantsModalComponent from './knowledge-grants-modal.vue';
 
-defineOptions({ name: 'AiKnowledgeDocuments' });
+defineOptions({ name: 'AiKnowledgeWorkspace' });
 
 /** 摘要轮询间隔：无活跃文档时停止，页面隐藏时暂停 */
 const POLL_INTERVAL = 5000;
@@ -175,7 +175,7 @@ async function syncTitle() {
   }
   // 只传字符串：tabs 会持久化 newTabTitle，ComputedRef 序列化后会失效
   await setTabTitle(
-    t('pages.system.aiKnowledge.tabTitle', { name: knowledge.value.name }),
+    t('pages.ai.knowledge.tabTitle', { name: knowledge.value.name }),
   );
 }
 
@@ -185,7 +185,7 @@ watch(
 );
 
 function backToList() {
-  void router.push('/ai/ai-knowledge');
+  void router.push('/ai-knowledge/library');
 }
 
 onMounted(async () => {
@@ -210,16 +210,14 @@ onBeforeUnmount(() => {
         <!-- 空态矩阵：未指定 / 无权限 / 不存在 -->
         <div v-if="invalidId" class="flex flex-1 items-center justify-center">
           <Empty
-            :description="
-              $t('pages.system.aiKnowledge.workspaceMissingKnowledge')
-            "
+            :description="$t('pages.ai.knowledge.workspaceMissingKnowledge')"
           >
             <Button
               :icon="h(ArrowLeftOutlined)"
               type="primary"
               @click="backToList"
             >
-              {{ $t('pages.system.aiKnowledge.backToList') }}
+              {{ $t('pages.ai.knowledge.backToList') }}
             </Button>
           </Empty>
         </div>
@@ -228,22 +226,20 @@ onBeforeUnmount(() => {
           class="flex flex-1 items-center justify-center"
         >
           <Empty
-            :description="$t('pages.system.aiKnowledge.workspaceNoPermission')"
+            :description="$t('pages.ai.knowledge.workspaceNoPermission')"
           />
         </div>
         <div
           v-else-if="loaded && !knowledge"
           class="flex flex-1 items-center justify-center"
         >
-          <Empty
-            :description="$t('pages.system.aiKnowledge.workspaceNotFound')"
-          >
+          <Empty :description="$t('pages.ai.knowledge.workspaceNotFound')">
             <Button
               :icon="h(ArrowLeftOutlined)"
               type="primary"
               @click="backToList"
             >
-              {{ $t('pages.system.aiKnowledge.backToList') }}
+              {{ $t('pages.ai.knowledge.backToList') }}
             </Button>
           </Empty>
         </div>
@@ -261,13 +257,13 @@ onBeforeUnmount(() => {
                 v-if="knowledge.status === '1'"
                 class="text-xs font-medium text-amber-600"
               >
-                {{ $t('pages.system.aiKnowledge.disabled') }}
+                {{ $t('pages.ai.knowledge.disabled') }}
               </span>
             </div>
             <span class="text-muted-foreground text-xs">
               {{ knowledge.embeddingModelKey }} ·
               {{
-                $t('pages.system.aiKnowledge.dimension', {
+                $t('pages.ai.knowledge.dimension', {
                   count: knowledge.embeddingDimension,
                 })
               }}
@@ -275,7 +271,7 @@ onBeforeUnmount(() => {
             <div class="ml-auto flex flex-wrap items-center gap-3 text-xs">
               <span class="text-emerald-600">
                 {{
-                  $t('pages.system.aiKnowledge.summaryReady', {
+                  $t('pages.ai.knowledge.summaryReady', {
                     total: knowledge.documentCount,
                     ready: knowledge.readyDocumentCount,
                   })
@@ -286,7 +282,7 @@ onBeforeUnmount(() => {
                 class="text-blue-600"
               >
                 {{
-                  $t('pages.system.aiKnowledge.summarySyncing', {
+                  $t('pages.ai.knowledge.summarySyncing', {
                     count: knowledge.syncingDocumentCount,
                   })
                 }}
@@ -296,7 +292,7 @@ onBeforeUnmount(() => {
                 class="text-red-500"
               >
                 {{
-                  $t('pages.system.aiKnowledge.summaryFailed', {
+                  $t('pages.ai.knowledge.summaryFailed', {
                     count: knowledge.failedDocumentCount,
                   })
                 }}
@@ -306,7 +302,7 @@ onBeforeUnmount(() => {
                 size="small"
                 @click="backToList"
               >
-                {{ $t('pages.system.aiKnowledge.backToList') }}
+                {{ $t('pages.ai.knowledge.backToList') }}
               </Button>
             </div>
           </div>
@@ -314,14 +310,14 @@ onBeforeUnmount(() => {
           <!-- 只提示当前最需要处理的一种状态，避免多条横幅挤占表格高度 -->
           <Alert
             v-if="knowledge.status === '1'"
-            :message="$t('pages.system.aiKnowledge.disabledAlert')"
+            :message="$t('pages.ai.knowledge.disabledAlert')"
             show-icon
             type="warning"
           />
           <Alert
             v-else-if="knowledge.failedDocumentCount > 0"
             :message="
-              $t('pages.system.aiKnowledge.failedDocsAlert', {
+              $t('pages.ai.knowledge.failedDocsAlert', {
                 count: knowledge.failedDocumentCount,
               })
             "
@@ -331,7 +327,7 @@ onBeforeUnmount(() => {
           <Alert
             v-else-if="knowledge.syncingDocumentCount > 0"
             :message="
-              $t('pages.system.aiKnowledge.syncingDocsAlert', {
+              $t('pages.ai.knowledge.syncingDocsAlert', {
                 count: knowledge.syncingDocumentCount,
               })
             "
@@ -350,7 +346,7 @@ onBeforeUnmount(() => {
             <Tabs v-model:active-key="activeTab" class="min-h-0 flex-1">
               <TabPane
                 key="documents"
-                :tab="$t('pages.system.aiKnowledge.tabDocuments')"
+                :tab="$t('pages.ai.knowledge.tabDocuments')"
               >
                 <DocumentsPanel
                   :knowledge="knowledge"
@@ -361,17 +357,14 @@ onBeforeUnmount(() => {
               </TabPane>
               <TabPane
                 key="references"
-                :tab="$t('pages.system.aiKnowledge.tabReferences')"
+                :tab="$t('pages.ai.knowledge.tabReferences')"
               >
                 <ReferencesPanel
                   :can-query="knowledge.canQuery"
                   :knowledge-id="knowledgeId"
                 />
               </TabPane>
-              <TabPane
-                key="verify"
-                :tab="$t('pages.system.aiKnowledge.tabVerify')"
-              >
+              <TabPane key="verify" :tab="$t('pages.ai.knowledge.tabVerify')">
                 <VerifyPanel
                   :can-chat="canChat"
                   :can-preview="canPreview"
@@ -383,10 +376,7 @@ onBeforeUnmount(() => {
                   :metadata-schema-json="knowledge.metadataSchemaJson ?? null"
                 />
               </TabPane>
-              <TabPane
-                key="grants"
-                :tab="$t('pages.system.aiKnowledge.tabGrants')"
-              >
+              <TabPane key="grants" :tab="$t('pages.ai.knowledge.tabGrants')">
                 <GrantsPanel
                   ref="grantsPanelRef"
                   :can-manage="knowledge.canManage"

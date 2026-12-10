@@ -79,12 +79,12 @@ describe('backMenuToVbenMenu', () => {
   });
 
   it('安装相关菜单必须注册可加载视图', () => {
-    expect(componentViews).toHaveProperty('system/ai-knowledge/index.vue');
+    expect(componentViews).toHaveProperty('ai-knowledge/library/index.vue');
     expect(componentViews).toHaveProperty('system/module-seed/index.vue');
   });
 
   it('AI 知识库、MCP 与 AI 记忆菜单应映射到正式页面', () => {
-    expect(componentViews).toHaveProperty('system/ai-knowledge/index.vue');
+    expect(componentViews).toHaveProperty('ai-knowledge/library/index.vue');
     expect(componentViews).toHaveProperty('ai/mcp-server/index.vue');
     expect(componentViews).toHaveProperty('ai/memory/index.vue');
   });

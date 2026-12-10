@@ -49,7 +49,7 @@ async function load() {
     error.value =
       caught instanceof Error
         ? caught.message
-        : t('pages.system.aiKnowledge.detailGrantsLoadFailed');
+        : t('pages.ai.knowledge.detailGrantsLoadFailed');
   } finally {
     loading.value = false;
   }
@@ -80,17 +80,17 @@ defineExpose({ reload: () => void load() });
 
 <template>
   <div v-if="!canSetPermission" class="flex h-full items-center justify-center">
-    <Empty :description="$t('pages.system.aiKnowledge.grantsNoPermission')" />
+    <Empty :description="$t('pages.ai.knowledge.grantsNoPermission')" />
   </div>
   <div v-else class="flex h-full min-h-0 flex-col gap-3">
     <!-- 摘要只读：编辑入口统一收敛到授权弹窗，避免两个地方改同一份数据 -->
     <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
       <div class="min-w-0">
         <div class="text-sm font-medium">
-          {{ $t('pages.system.aiKnowledge.grantsSummary') }}
+          {{ $t('pages.ai.knowledge.grantsSummary') }}
         </div>
         <div class="text-muted-foreground mt-0.5 text-xs">
-          {{ $t('pages.system.aiKnowledge.grantsReadonlyHint') }}
+          {{ $t('pages.ai.knowledge.grantsReadonlyHint') }}
         </div>
       </div>
       <Button
@@ -99,7 +99,7 @@ defineExpose({ reload: () => void load() });
         size="small"
         @click="emit('manage')"
       >
-        {{ $t('pages.system.aiKnowledge.manageGrantsAction') }}
+        {{ $t('pages.ai.knowledge.manageGrantsAction') }}
       </Button>
     </div>
     <Alert
@@ -109,13 +109,13 @@ defineExpose({ reload: () => void load() });
       type="error"
     />
     <div v-if="isEmpty" class="flex flex-1 items-center justify-center">
-      <Empty :description="$t('pages.system.aiKnowledge.grantsEmptyDesc')">
+      <Empty :description="$t('pages.ai.knowledge.grantsEmptyDesc')">
         <Button
           :icon="h(SafetyCertificateOutlined)"
           type="primary"
           @click="emit('manage')"
         >
-          {{ $t('pages.system.aiKnowledge.configureGrantsAction') }}
+          {{ $t('pages.ai.knowledge.configureGrantsAction') }}
         </Button>
       </Empty>
     </div>

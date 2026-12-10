@@ -356,9 +356,7 @@ describe('知识库文档面板入口与来源', () => {
     const importButton = buttonByText(wrapper, '从文档中心添加');
     expect(importButton?.attributes('disabled')).toBeDefined();
     // 禁用原因提示缺文档中心权限，而不是等到提交才 403
-    expect(wrapper.html()).toContain(
-      'pages.system.aiKnowledge.importNoPermission',
-    );
+    expect(wrapper.html()).toContain('pages.ai.knowledge.importNoPermission');
 
     state.picker = null;
     await importButton?.trigger('click');
@@ -402,7 +400,7 @@ describe('知识库文档面板入口与来源', () => {
     const tips = wrapper
       .findAll('[data-tip]')
       .map((node) => node.attributes('data-tip'));
-    expect(tips).toContain('pages.system.aiKnowledge.knowledgeDisabledTip');
+    expect(tips).toContain('pages.ai.knowledge.knowledgeDisabledTip');
   });
 
   it('空态提供「从文档中心添加」的第二个动作', async () => {
@@ -494,17 +492,14 @@ describe('知识库文档面板入口与来源', () => {
       .findAll('.dropdown-item')
       .find(
         (item) =>
-          item.text().trim() ===
-          'pages.system.aiKnowledge.enhancedReprocessAction',
+          item.text().trim() === 'pages.ai.knowledge.enhancedReprocessAction',
       );
     expect(enhanced).toBeDefined();
     await enhanced?.trigger('click');
 
     // 收进下拉不等于省掉确认：仍以 Modal 二次确认，确认后才提交
     const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
-    expect(confirm?.title).toBe(
-      'pages.system.aiKnowledge.enhancedReprocessConfirm',
-    );
+    expect(confirm?.title).toBe('pages.ai.knowledge.enhancedReprocessConfirm');
     await confirm.onOk();
     await flushPromises();
 
@@ -526,16 +521,13 @@ describe('知识库文档面板入口与来源', () => {
       .findAll('.dropdown-item')
       .find(
         (item) =>
-          item.text().trim() ===
-          'pages.system.aiKnowledge.visionReprocessAction',
+          item.text().trim() === 'pages.ai.knowledge.visionReprocessAction',
       );
     expect(vision).toBeDefined();
     await vision?.trigger('click');
 
     const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
-    expect(confirm?.title).toBe(
-      'pages.system.aiKnowledge.visionReprocessConfirm',
-    );
+    expect(confirm?.title).toBe('pages.ai.knowledge.visionReprocessConfirm');
     await confirm.onOk();
     await flushPromises();
 
@@ -552,16 +544,13 @@ describe('知识库文档面板入口与来源', () => {
       .findAll('.dropdown-item')
       .find(
         (item) =>
-          item.text().trim() ===
-          'pages.system.aiKnowledge.basicReprocessAction',
+          item.text().trim() === 'pages.ai.knowledge.basicReprocessAction',
       );
     expect(basic).toBeDefined();
     await basic?.trigger('click');
 
     const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
-    expect(confirm?.title).toBe(
-      'pages.system.aiKnowledge.basicReprocessConfirm',
-    );
+    expect(confirm?.title).toBe('pages.ai.knowledge.basicReprocessConfirm');
     await confirm.onOk();
     await flushPromises();
 
@@ -607,7 +596,7 @@ describe('知识库文档面板入口与来源', () => {
     // 取消中：进度条让位给「取消中」标签（批边界收口前不再显示百分比）
     expect(stageCells[1]?.find('.progress').exists()).toBe(false);
     expect(stageCells[1]?.text()).toContain(
-      'pages.system.aiKnowledge.stageCancelling',
+      'pages.ai.knowledge.stageCancelling',
     );
 
     const cancelItems = wrapper
@@ -617,8 +606,7 @@ describe('知识库文档面板入口与来源', () => {
           .findAll('.dropdown-item')
           .some(
             (item) =>
-              item.text().trim() ===
-              'pages.system.aiKnowledge.cancelIndexAction',
+              item.text().trim() === 'pages.ai.knowledge.cancelIndexAction',
           ),
       );
     expect(cancelItems[0]).toBe(true);
@@ -634,14 +622,13 @@ describe('知识库文档面板入口与来源', () => {
       .find('[data-col="action"]')
       .findAll('.dropdown-item')
       .find(
-        (item) =>
-          item.text().trim() === 'pages.system.aiKnowledge.cancelIndexAction',
+        (item) => item.text().trim() === 'pages.ai.knowledge.cancelIndexAction',
       );
     expect(cancel).toBeDefined();
     await cancel?.trigger('click');
 
     const confirm = vi.mocked(Modal.confirm).mock.calls.at(-1)?.[0] as any;
-    expect(confirm?.title).toBe('pages.system.aiKnowledge.cancelIndexConfirm');
+    expect(confirm?.title).toBe('pages.ai.knowledge.cancelIndexConfirm');
     await confirm.onOk();
     await flushPromises();
 
@@ -658,8 +645,7 @@ describe('知识库文档面板入口与来源', () => {
       .find('[data-col="action"]')
       .findAll('.dropdown-item')
       .find(
-        (item) =>
-          item.text().trim() === 'pages.system.aiKnowledge.reprocessAction',
+        (item) => item.text().trim() === 'pages.ai.knowledge.reprocessAction',
       );
     expect(reprocess).toBeDefined();
     await reprocess?.trigger('click');

@@ -10,7 +10,7 @@ namespace MudAdmin.ContractTests;
 /// <list type="bullet">
 /// <item>种子里的按钮权限码必须被某个控制器动作使用（否则是孤儿权限点，永远授了也没用）；</item>
 /// <item>反过来，AI 各域的权限码必须有对应按钮种子（否则超管之外无法授权）；</item>
-/// <item>AI 治理页统一挂在「AI 管理」目录且可见，权限码必须与 list 端点实际使用的一致。</item>
+/// <item>AI 治理页统一挂在「AI 管理」目录且可见（知识库已升级为一级目录、单独校验），权限码必须与 list 端点实际使用的一致。</item>
 /// </list>
 /// 说明：<c>SeedPermissionCoverageTests</c> 在 <c>MudAdmin.Modules.Workflow.Tests</c> 只覆盖 workflow 模块，
 /// 核心段（含 <c>ai:*</c>）此前没有任何门禁，故在此补齐。
@@ -53,9 +53,16 @@ public sealed class SeedPermissionCoverageTests
         { "ai:tool:list", "工具授权", "ai/tool/index" },
         { "ai:agent:query", "AI 智能体", "ai/agent/index" },
         { "ai:usage:list", "用量分析", "ai/usage/index" },
-        { "ai:knowledge:list", "AI 知识库", "system/ai-knowledge/index" },
         { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" },
         { "ai:memory:query", "AI 记忆", "ai/memory/index" }
+    };
+
+    /// <summary>「AI 知识库」一级目录下的子页：菜单权限码 / 菜单名 / 组件路径</summary>
+    public static TheoryData<string, string, string> AiKnowledgeDirMenus => new()
+    {
+        { "ai:knowledge:list", "知识库", "ai-knowledge/library/index" },
+        { "ai:knowledge:document:list", "文档与索引", "ai-knowledge/documents/index" },
+        { "ai:knowledge:query", "召回测试", "ai-knowledge/retrieval/index" }
     };
 
     [Fact]
@@ -91,6 +98,29 @@ public sealed class SeedPermissionCoverageTests
         Assert.Contains(perms, BaselinePermissions());
     }
 
+    [Theory]
+    [MemberData(nameof(AiKnowledgeDirMenus))]
+    public void AI知识库子页必须挂在一级目录下且可见_权限码与物理组件一致(string perms, string name, string component)
+    {
+        var menu = InstallSeedData.Menus.Single(item => item.Perms == perms && item.Type == "C");
+
+        Assert.Equal(InstallSeedData.AiKnowledgeDir, menu.ParentId);
+        Assert.Equal(name, menu.Name);
+        Assert.Equal(component, menu.Component);
+        Assert.False(menu.Hidden);
+    }
+
+    [Theory]
+    [MemberData(nameof(AiKnowledgeDirMenus))]
+    public void AI知识库子页权限码必须有对应按钮种子且被基线收录(string perms, string name, string component)
+    {
+        _ = name;
+        _ = component;
+
+        Assert.Contains(perms, SeededButtonPermissions());
+        Assert.Contains(perms, BaselinePermissions());
+    }
+
     [Fact]
     public void AI菜单不得残留在系统管理目录()
     {
@@ -109,7 +139,7 @@ public sealed class SeedPermissionCoverageTests
     {
         var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
 
-        Assert.Equal(8, children.Count);
+        Assert.Equal(7, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
     }
 

@@ -1,4 +1,3 @@
-/* eslint-disable vue/one-component-per-file -- 完整设计器回归用例 */
 import type { DefJson } from '@mud/contracts/workflow';
 
 import { config, flushPromises, mount } from '@vue/test-utils';

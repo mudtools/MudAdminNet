@@ -22,7 +22,7 @@ export function referenceNames(record: AiKnowledge) {
 export const columns: VxeGridProps['columns'] = [
   { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
   {
-    title: 'pages.system.aiKnowledge.columnCode',
+    title: 'pages.ai.knowledge.columnCode',
     field: 'code',
     width: 150,
     showOverflow: 'tooltip',
@@ -33,25 +33,25 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: 'pages.system.aiKnowledge.listTitle',
+    title: 'pages.ai.knowledge.listTitle',
     field: 'name',
     minWidth: 220,
     slots: { default: 'name' },
   },
   {
-    title: 'pages.system.aiKnowledge.owner',
+    title: 'pages.ai.knowledge.owner',
     field: 'ownerName',
     width: 130,
     slots: { default: 'owner' },
   },
   {
-    title: 'pages.system.aiKnowledge.embeddingModel',
+    title: 'pages.ai.knowledge.embeddingModel',
     field: 'embeddingModelName',
     minWidth: 200,
     slots: { default: 'model' },
   },
   {
-    title: 'pages.system.aiKnowledge.documents',
+    title: 'pages.ai.knowledge.documents',
     field: 'documentCount',
     width: 150,
     slots: { default: 'documents' },
@@ -64,14 +64,14 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'status' },
   },
   {
-    title: 'pages.system.aiKnowledge.references',
+    title: 'pages.ai.knowledge.references',
     field: 'publishedReferenceCount',
     width: 140,
     align: 'center',
     slots: { default: 'referenced' },
   },
   {
-    title: 'pages.system.aiKnowledge.updateTime',
+    title: 'pages.ai.knowledge.updateTime',
     field: 'updateTime',
     width: 170,
     formatter: dateCell,

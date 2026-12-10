@@ -639,13 +639,14 @@ public sealed class ResetAiKnowledgeVectorDeleteDeadLetterCommandHandler(IAiKnow
     }
 }
 
-public sealed record FailAiKnowledgeDocumentCommand(AiKnowledgeIndexLease Lease, string Error) : ICommand<bool>;
+public sealed record FailAiKnowledgeDocumentCommand(AiKnowledgeIndexLease Lease, string Error,
+    DocumentOcrFailureKind OcrFailureKind = DocumentOcrFailureKind.None) : ICommand<bool>;
 
 public sealed class FailAiKnowledgeDocumentCommandHandler(IAiKnowledgeRepository repository)
     : ICommandHandler<FailAiKnowledgeDocumentCommand, bool>
 {
     public async ValueTask<bool> Handle(FailAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
-        => await repository.FailAsync(command.Lease, command.Error, cancellationToken);
+        => await repository.FailAsync(command.Lease, command.Error, command.OcrFailureKind, cancellationToken);
 }
 
 internal static class AiKnowledgeReferenceText

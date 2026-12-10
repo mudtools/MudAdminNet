@@ -306,12 +306,15 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 
 ### AI 知识库（RAG）
 
-- 模块：`modules/MudAdmin.Modules.AiKnowledge`，管理端页面在 `system/ai-knowledge`，业务端 / APP 走只读目录接口。
+- 模块：`modules/MudAdmin.Modules.AiKnowledge`，管理端页面在 `frontend/admin/src/views/ai-knowledge`，业务端 / APP 走只读目录接口。
+- 信息架构：一级目录「AI 知识库」下挂知识库（治理）/ 文档与索引（跨库运维台）/ 召回测试三个子页，单库工作台为隐藏路由（FR-14）。
 - 入库：文档导入 → 文本抽取（PdfPig / NPOI / PaddleOCR）→ 多策略分块（递归 / TokenAware / 分层 / 语义 / 父子块）→ 向量化。
 - 检索：向量召回 + 关键词召回（`FTS5` / `pg_trgm` / `LIKE`）→ RRF 融合 → 去重 / MMR → 重排（模型接口或 ONNX）→ 引用回溯。
 - 查询增强：Query Condense / Query Expand 可配置开关。
 - 向量存储：`BuiltIn`（默认，小规模零依赖）/ `PgVector` / `Qdrant`；外部连接只由部署注入。
 - 治理：知识库行级授权复用统一资源授权；提供配额限制、检索 Trace 采集与召回质量评测测试。
+- 跨库运维：`ai/knowledge/ops/{documents,summary,vector-deletes,status}` 提供可见性收窄的队列、计数、死信与运行期诊断；跨库批量重跑/删除按库分组复用单库命令，部分成功语义。
+- 召回调试：管理端支持 1–20 库同查与按库分组；导出 `{id}/preview/export`（单库）/ `preview/export`（多库，xlsx 含知识库列）。
 
 详见 [../docs/需求说明-06-AI知识库.md](../docs/需求说明-06-AI知识库.md)。
 

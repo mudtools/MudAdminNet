@@ -95,7 +95,8 @@ public interface IAiKnowledgeRepository
     /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
     Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,
         CancellationToken ct = default);
-    Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage, CancellationToken ct = default);
+    Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage,
+        DocumentOcrFailureKind ocrFailureKind = DocumentOcrFailureKind.None, CancellationToken ct = default);
 
     /// <summary>写索引阶段/进度（仅当前租约持有者）；不推进版本、不改租约。</summary>
     Task ReportIndexProgressAsync(long documentId, int generation, DateTime leaseUntil, int stage, int progress,

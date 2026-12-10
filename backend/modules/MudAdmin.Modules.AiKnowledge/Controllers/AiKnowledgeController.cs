@@ -59,6 +59,13 @@ public sealed class AiKnowledgeController(
         return R.Ok(await previewer.PreviewAsync(body with { KnowledgeIds = knowledgeIds }, ct));
     }
 
+    /// <summary>召回测试库选择器：按 ReadBit 可见性收窄，附就绪数与停用/模型状态。</summary>
+    [HttpGet("preview/targets")]
+    [RequirePermission("ai:knowledge:query")]
+    [OperLog("知识库召回测试库选择", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public async Task<R<IReadOnlyList<AiKnowledgePreviewTargetVo>>> PreviewTargets(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgePreviewTargetsQuery(), ct));
+
     /// <summary>
     /// 导出召回测试结果（PRD F5.4）：问题、命中块、分数与引用证据。
     /// 只导出单库预览，权限与入参口径复用召回测试；入参校验与 <see cref="Preview"/> 完全一致。
@@ -76,6 +83,26 @@ public sealed class AiKnowledgeController(
         var bytes = await excelExporter.ExportDynamicAsync(
             AiKnowledgePreviewExporter.Headers, rows, "召回测试", ct);
         return ExcelFile(bytes, $"召回测试-{id}");
+    }
+
+    /// <summary>
+    /// 多库召回测试导出（PRD-23 §七 C2）：入参校验与单库导出完全一致，仅放开多库；
+    /// 结果行沿用 <see cref="AiKnowledgePreviewExporter"/>（含「知识库」列），不新起第二套口径。
+    /// </summary>
+    [HttpPost("preview/export")]
+    [RepeatSubmit]
+    [RequirePermission("ai:knowledge:query")]
+    [OperLog("导出多库知识库召回测试", BusinessType.Export, Action = "导出", Target = "知识库", IsSaveResponseData = false)]
+    public async Task<FileContentResult> ExportPreviewMulti([FromBody] AiKnowledgePreviewBo body,
+        CancellationToken ct)
+    {
+        var knowledgeIds = await ValidatePreviewRequestAsync(body, ct);
+        var request = body with { KnowledgeIds = knowledgeIds };
+        var preview = await previewer.PreviewAsync(request, ct);
+        var rows = AiKnowledgePreviewExporter.BuildRows(preview, request.Query);
+        var bytes = await excelExporter.ExportDynamicAsync(
+            AiKnowledgePreviewExporter.Headers, rows, "召回测试", ct);
+        return ExcelFile(bytes, $"召回测试-{knowledgeIds.Length}个库");
     }
 
     [HttpGet("list")]
