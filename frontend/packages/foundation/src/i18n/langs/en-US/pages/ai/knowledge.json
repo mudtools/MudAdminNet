@@ -358,6 +358,7 @@
   "targetLimitExceeded": "You can test at most {max} knowledge bases at once; deselect some before adding more",
   "retrievalHint": "Cross-base results are ranked by score; switch to \"Group by knowledge base\" to compare recall quality per base. Metadata filters are single-base only.",
   "retrievalSelectHint": "Select one or more knowledge bases to test",
+  "retrievalNoMatch": "No matching knowledge bases",
   "opsTabDocuments": "Document Queue",
   "opsTabDeadLetters": "Vector Delete Dead Letters",
   "opsCountPending": "Pending",

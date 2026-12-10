@@ -358,6 +358,7 @@
   "targetLimitExceeded": "最多同时测试 {max} 个知识库，请取消部分库后再添加",
   "retrievalHint": "跨库结果按分数排序；切换「按库分组」可按库对比召回质量。单库才可使用元数据过滤。",
   "retrievalSelectHint": "请先选择要测试的知识库",
+  "retrievalNoMatch": "没有匹配的知识库",
   "opsTabDocuments": "文档队列",
   "opsTabDeadLetters": "向量删除死信",
   "opsCountPending": "待处理",
