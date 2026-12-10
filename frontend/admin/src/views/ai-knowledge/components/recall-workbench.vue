@@ -53,6 +53,8 @@ export interface RecallTarget {
   readyCount: number;
   /** 停用库禁选；缺省视为启用（工作台摘要路径不带该字段） */
   enabled?: boolean;
+  /** 向量模型不可用（如模型被删）：禁选并在提交前拦截；缺省视为可用 */
+  embeddingModelUnavailable?: boolean;
   rerankModelKey?: null | string;
   metadataSchemaJson?: null | string;
 }
@@ -293,12 +295,30 @@ const groupedItems = computed(() => {
     .sort((a, b) => b.top - a.top);
 });
 
-/** 提交前本地校验停用库：后端对任一不可用库整批抛错，选择阶段即拦截。 */
-function assertTargetsEnabled(): boolean {
+/** 结果卡片外观：无原文查看权限时去掉手型与悬停反馈，避免"点了没反应"的误解。 */
+const resultCardClass = computed(() => [
+  'bg-muted/40 rounded-lg px-3 py-2 transition-colors',
+  props.canRead ? 'hover:bg-muted cursor-pointer' : 'cursor-default',
+]);
+
+/**
+ * 提交前本地校验不可测库（停用 / 向量模型不可用）：后端对任一不可用库整批抛错，
+ * 选择阶段与提交阶段双拦截，避免用户做一次必然失败的召回。
+ */
+function assertTargetsTestable(): boolean {
   const disabled = props.targets.find((target) => target.enabled === false);
   if (disabled) {
     message.error(
       t('pages.ai.knowledge.previewTargetDisabled', { name: disabled.name }),
+    );
+    return false;
+  }
+  const modelMissing = props.targets.find(
+    (target) => target.embeddingModelUnavailable === true,
+  );
+  if (modelMissing) {
+    message.error(
+      `${t('pages.ai.knowledge.previewTargetModelUnavailable')}：${modelMissing.name}`,
     );
     return false;
   }
@@ -309,7 +329,7 @@ async function runPreview() {
   if (props.targets.length === 0) {
     return;
   }
-  if (!assertTargetsEnabled()) {
+  if (!assertTargetsTestable()) {
     return;
   }
   if (!previewQuery.value.trim()) {
@@ -419,9 +439,10 @@ function openChunks(target: {
   chunksOpen.value = true;
 }
 
-/** 召回结果点击：无原文读取权限时只保留片段展示，不打开分段（避免 403） */
+/** 召回结果点击：无原文读取权限时只保留片段展示并明确告知，不打开分段（避免 403） */
 function handlePick(item: AiKnowledgePreviewItem) {
   if (!props.canRead) {
+    message.info(t('pages.ai.knowledge.previewNoReadPermission'));
     return;
   }
   openChunks({
@@ -597,9 +618,12 @@ function handlePick(item: AiKnowledgePreviewItem) {
         </span>
       </div>
 
-      <!-- 召回过程：默认收起，开启开关且返回 trace 时才出现 -->
+      <!-- 召回过程：默认收起；仅当开启开关且确有通道/阶段数据时才出现，避免空区块 -->
       <div
-        v-if="previewTrace"
+        v-if="
+          previewTrace &&
+          (previewTrace.channels.length > 0 || previewTrace.stages.length > 0)
+        "
         class="bg-card flex flex-col gap-2 rounded-lg px-3 py-2"
       >
         <div class="flex flex-wrap items-center gap-2">
@@ -681,7 +705,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
           <div
             v-for="item in group.items"
             :key="item.chunkId"
-            class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+            :class="resultCardClass"
             @click="handlePick(item)"
           >
             <div class="flex items-center justify-between gap-2">
@@ -703,6 +727,29 @@ function handlePick(item: AiKnowledgePreviewItem) {
             >
               {{ item.snippet }}
             </div>
+            <div
+              v-if="
+                item.heading ||
+                item.endPosition > item.startPosition ||
+                item.page
+              "
+              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+            >
+              <span v-if="item.heading">
+                {{ $t('pages.ai.knowledge.headingLabel') }}{{ item.heading }}
+              </span>
+              <span v-if="item.endPosition > item.startPosition">
+                {{
+                  $t('pages.ai.knowledge.positionLabel', {
+                    end: item.endPosition,
+                    start: item.startPosition,
+                  })
+                }}
+              </span>
+              <span v-if="item.page">
+                {{ $t('pages.ai.knowledge.pageLabel', { page: item.page }) }}
+              </span>
+            </div>
           </div>
         </div>
       </template>
@@ -710,7 +757,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
         <div
           v-for="item in orderedItems"
           :key="item.chunkId"
-          class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+          :class="resultCardClass"
           @click="handlePick(item)"
         >
           <div class="flex items-center justify-between gap-2">

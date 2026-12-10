@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RecallWorkbench from '../recall-workbench.vue';
 
 const state = vi.hoisted(() => ({
-  message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  message: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
 }));
 
 const api = vi.hoisted(() => ({
@@ -323,6 +328,24 @@ describe('召回工作台（跨库对比实现）', () => {
     expect(api.aiKnowledgePreview).not.toHaveBeenCalled();
   });
 
+  it('向量模型不可用的库在提交前本地拦截，文案与停用区分', async () => {
+    const wrapper = mountWorkbench([
+      {
+        embeddingModelUnavailable: true,
+        id: '1',
+        name: '模型失效库',
+        readyCount: 1,
+      },
+    ]);
+    await flushPromises();
+    await runQuery(wrapper);
+
+    expect(state.message.error).toHaveBeenCalledWith(
+      '向量模型不可用：模型失效库',
+    );
+    expect(api.aiKnowledgePreview).not.toHaveBeenCalled();
+  });
+
   it('召回载荷携带全部选中库 id', async () => {
     const wrapper = mountWorkbench([
       { id: '1', name: '制度库', readyCount: 1 },
@@ -421,7 +444,35 @@ describe('召回工作台（跨库对比实现）', () => {
     await flushPromises();
     await runQuery(wrapper);
 
-    await wrapper.find('.cursor-pointer').trigger('click');
+    await wrapper.find('.cursor-default').trigger('click');
+    const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
+    expect(drawer.props('open')).toBe(false);
+  });
+
+  it('无 ReadBit 时卡片去掉手型且点击给出明确提示', async () => {
+    api.aiKnowledgePreview.mockResolvedValue({
+      elapsedMilliseconds: 8,
+      items: [makeItem(0.9, '1', '制度库', '11')],
+      trace: null,
+    });
+    const wrapper = mount(RecallWorkbench, {
+      global: { stubs: { KnowledgeChunksDrawer: chunksDrawerStub } },
+      props: {
+        canRead: false,
+        showExport: false,
+        targets: [{ id: '1', name: '制度库', readyCount: 1 }],
+      },
+    });
+    await flushPromises();
+    await runQuery(wrapper);
+
+    const card = wrapper.find('.cursor-default');
+    expect(card.exists()).toBe(true);
+    await card.trigger('click');
+
+    expect(state.message.info).toHaveBeenCalledWith(
+      '无原文查看权限，仅展示命中片段',
+    );
     const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
     expect(drawer.props('open')).toBe(false);
   });
