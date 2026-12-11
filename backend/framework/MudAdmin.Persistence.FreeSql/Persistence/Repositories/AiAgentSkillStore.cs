@@ -2,13 +2,14 @@ using FreeSql;
 
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 技能包引用存储；复合主键即唯一约束，写操作复用调用方事务。
-/// 绑定时按技能包当前版本冻结 <see cref="AgentSkillRef.SkillVersion"/>（发布快照语义）。
+/// 引用指向具体技能版本行（<see cref="AgentSkillRef.SkillPackageId"/>），发布快照语义由「行不可变」保证。
 /// </summary>
 public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
 {
@@ -23,7 +24,7 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
         => await fsql.Select<AgentSkillRef>()
             .Where(a => a.AgentVersionId == versionId)
             .OrderBy(a => a.SkillPackageId)
-            .ToListAsync(a => new AiAgentSkillBinding(a.SkillPackageId, a.SkillVersion), ct);
+            .ToListAsync(a => new AiAgentSkillBinding(a.SkillPackageId), ct);
 
     public async Task<IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>>> GetBindingsByVersionsAsync(
         IReadOnlyCollection<long> versionIds, CancellationToken ct = default)
@@ -40,7 +41,7 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
         return rows.GroupBy(a => a.AgentVersionId)
             .ToDictionary(group => group.Key,
                 group => (IReadOnlyList<AiAgentSkillBinding>)group
-                    .Select(row => new AiAgentSkillBinding(row.SkillPackageId, row.SkillVersion)).ToArray());
+                    .Select(row => new AiAgentSkillBinding(row.SkillPackageId)).ToArray());
     }
 
     public async Task ReplaceRefsAsync(long versionId, IEnumerable<long> skillPackageIds,
@@ -52,11 +53,7 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
             .ExecuteAffrowsAsync(ct);
         if (ids.Length > 0)
         {
-            var rows = new List<AgentSkillRef>(ids.Length);
-            foreach (var id in ids)
-            {
-                rows.Add(AgentSkillRef.Create(versionId, id, await GetSkillVersionAsync(id, ct)));
-            }
+            var rows = ids.Select(id => AgentSkillRef.Create(versionId, id)).ToList();
             await fsql.Insert(rows).ExecuteAffrowsAsync(ct);
         }
     }
@@ -97,13 +94,54 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
         if (source.Count > 0)
         {
             await fsql.Insert(source.Select(binding =>
-                    AgentSkillRef.Create(targetVersionId, binding.SkillPackageId, binding.SkillVersion)).ToList())
+                    AgentSkillRef.Create(targetVersionId, binding.SkillPackageId)).ToList())
                 .ExecuteAffrowsAsync(ct);
         }
     }
 
-    public Task<bool> HasReferencesAsync(long skillPackageId, CancellationToken ct = default)
-        => fsql.Select<AgentSkillRef>().Where(a => a.SkillPackageId == skillPackageId).AnyAsync(ct);
+    public async Task<int> CountReferencesAsync(long skillPackageId, CancellationToken ct = default)
+        => (int)await fsql.Select<AgentSkillRef>().Where(a => a.SkillPackageId == skillPackageId)
+            .CountAsync(ct);
+
+    public Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesAsync(long skillPackageId,
+        CancellationToken ct = default)
+        => ListReferencesBySkillIdsAsync([skillPackageId], ct);
+
+    public async Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesBySkillIdsAsync(
+        IReadOnlyCollection<long> skillPackageIds, CancellationToken ct = default)
+    {
+        var ids = skillPackageIds.Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var refs = await fsql.Select<AgentSkillRef>()
+            .Where(a => ids.Contains(a.SkillPackageId))
+            .ToListAsync(a => a.AgentVersionId, ct);
+        var versionIds = refs.Distinct().ToArray();
+        if (versionIds.Length == 0)
+        {
+            return [];
+        }
+
+        var versions = await fsql.Select<SysAiAgentVersion>()
+            .Where(v => versionIds.Contains(v.Id))
+            .ToListAsync(ct);
+        var agentIds = versions.Select(v => v.AgentId).Distinct().ToArray();
+        var agents = await fsql.Select<SysAiAgent>()
+            .Where(a => agentIds.Contains(a.Id))
+            .ToListAsync(a => new { a.Id, a.Name }, ct);
+        var agentNames = agents.ToDictionary(a => a.Id, a => a.Name);
+
+        return versions
+            .Select(v => new AiSkillReferenceItem(v.AgentId,
+                agentNames.TryGetValue(v.AgentId, out var name) ? name : $"#{v.AgentId}",
+                v.VersionNo, v.Status))
+            .OrderBy(item => item.AgentId)
+            .ThenBy(item => item.VersionNo)
+            .ToList();
+    }
 
     private async Task EnsureDraftAndTargetsAsync(long versionId, IReadOnlyList<long> skillPackageIds,
         CancellationToken ct)
@@ -118,21 +156,15 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
 
         foreach (var skillPackageId in skillPackageIds)
         {
-            var exists = await fsql.Select<SysAiSkillPackage>()
-                .Where(a => a.Id == skillPackageId && a.DelFlag == "0")
+            var usable = await fsql.Select<SysAiSkillPackage>()
+                .Where(a => a.Id == skillPackageId && a.DelFlag == "0"
+                            && a.Status == SystemConstants.Normal)
                 .AnyAsync(ct);
-            if (!exists)
+            if (!usable)
             {
-                throw new DomainException($"技能包 #{skillPackageId} 不存在或已删除，无法保存引用");
+                throw new DomainException(
+                    $"技能包 #{skillPackageId} 不存在、已删除或已停用，无法保存引用");
             }
         }
-    }
-
-    private async Task<int> GetSkillVersionAsync(long skillPackageId, CancellationToken ct)
-    {
-        var version = await fsql.Select<SysAiSkillPackage>()
-            .Where(a => a.Id == skillPackageId && a.DelFlag == "0")
-            .FirstAsync(a => a.Version, ct);
-        return version;
     }
 }

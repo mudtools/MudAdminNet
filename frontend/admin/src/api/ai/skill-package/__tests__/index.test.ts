@@ -69,9 +69,15 @@ describe('AI 技能包接口', () => {
     });
   });
 
-  it('删除路径拼接逗号分隔 ID', async () => {
+  it('删除路径拼接逗号分隔 ID 并默认携带整包作用域', async () => {
     await aiSkillPackageRemove(['7', '8']);
 
-    expect(del).toHaveBeenCalledWith('/ai/skill-package/7,8');
+    expect(del).toHaveBeenCalledWith('/ai/skill-package/7,8?scope=package');
+  });
+
+  it('删除可指定单版本作用域', async () => {
+    await aiSkillPackageRemove(['7'], 'version');
+
+    expect(del).toHaveBeenCalledWith('/ai/skill-package/7?scope=version');
   });
 });

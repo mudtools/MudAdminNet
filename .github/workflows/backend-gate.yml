@@ -1,0 +1,67 @@
+name: backend-gate
+
+# 后端交付门禁：等价于本地 `cd backend && ./tools/gate.ps1`
+# Fast 档位 = 构建 + tests/**/*.csproj 全部测试工程 + Category=Component 离线集成
+# 不采集覆盖率（与本地 Fast 一致，覆盖率属于 Full/Nightly，见 nightly.yml）
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'backend/**'
+      - 'docs/contracts/**'
+      - '.github/workflows/backend-gate.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'docs/contracts/**'
+      - '.github/workflows/backend-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    name: gate.ps1 (Fast)
+    # 用 windows 与本地门禁保持同一运行时：FreeSql/Sqlite 映射、Xunit 串行参数、
+    # pwsh 脚本行为都与开发机一致，避免 Linux 差异导致"本地绿、CI 红"。
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 .NET SDK（net11.0 + net10.0 双 TFM）
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+
+      - name: 诊断环境
+        run: dotnet --info
+
+      - name: 缓存 NuGet 包
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/Directory.Packages.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: 还原
+        working-directory: backend
+        run: dotnet restore MudAdmin.slnx
+
+      - name: 交付门禁
+        working-directory: backend
+        shell: pwsh
+        run: ./tools/gate.ps1

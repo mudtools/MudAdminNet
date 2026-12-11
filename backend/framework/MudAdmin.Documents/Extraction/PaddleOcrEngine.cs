@@ -282,7 +282,7 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
     }
 
     /// <summary>懒加载入口：失败返回原因并只记录一次告警，调用方整体降级（不伪造识别结果）。</summary>
-    private EngineLoad LoadEngine(OcrExecutionProfile profile, ILogger<PaddleOcrEngine> logger)
+    private static EngineLoad LoadEngine(OcrExecutionProfile profile, ILogger<PaddleOcrEngine> logger)
     {
         try
         {
@@ -305,8 +305,13 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
                     ChineseV6SmallModels.Default.Dictionary),
             };
             var engine = new PaddleOcrAll(set, BuildOptions(profile));
-            Log.EngineLoaded(logger, profile.ModelSize.ToString(), profile.Backend.ToString(),
-                Math.Clamp(profile.Concurrency, 1, 16), profile.DigestKey);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                var modelSize = profile.ModelSize.ToString();
+                var backend = profile.Backend.ToString();
+                var concurrency = Math.Clamp(profile.Concurrency, 1, 16);
+                Log.EngineLoaded(logger, modelSize, backend, concurrency, profile.DigestKey);
+            }
             return new EngineLoad(engine, null, profile);
         }
         catch (Exception exception)

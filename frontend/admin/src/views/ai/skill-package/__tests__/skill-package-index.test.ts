@@ -8,21 +8,29 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SkillPackagePage from '../index.vue';
 
 const api = vi.hoisted(() => ({
+  aiSkillPackageDownloadUrl: vi.fn(),
   aiSkillPackageInfo: vi.fn(),
   aiSkillPackageList: vi.fn(),
+  aiSkillPackageReferences: vi.fn(),
   aiSkillPackageRemove: vi.fn(),
   aiSkillPackageSetStatus: vi.fn(),
   aiSkillPackageUpload: vi.fn(),
+  aiSkillPackageVersions: vi.fn(),
 }));
 
-/** 搜索表单当前值与上传文件体积：用例内修改后触发对应交互 */
+const download = vi.hoisted(() => ({ downloadByUrl: vi.fn() }));
+
+/** 搜索表单当前值、上传文件体积与激活的弹窗：用例内修改后触发对应交互 */
 const state = vi.hoisted(() => ({
   fileSize: 10,
   keyword: '',
+  params: undefined as undefined | { beginTime?: string; endTime?: string },
   status: '' as string,
 }));
 
 vi.mock('@/api/ai/skill-package', () => api);
+
+vi.mock('@/utils/file/download', () => download);
 
 vi.mock('@/components/vxe-table', () => ({
   resolveQueryFormValues: (_ref: unknown, values: unknown) => values ?? {},
@@ -58,6 +66,7 @@ vi.mock('../skill-package-search.vue', async () => {
         expose({
           getValues: () => ({
             keyword: state.keyword,
+            params: state.params,
             status: state.status,
           }),
           resetFields: () => undefined,
@@ -72,6 +81,7 @@ vi.mock('../skill-package-search.vue', async () => {
                 onClick: () =>
                   emit('submit', {
                     keyword: state.keyword,
+                    params: state.params,
                     status: state.status,
                   }),
               },
@@ -83,8 +93,21 @@ vi.mock('../skill-package-search.vue', async () => {
   };
 });
 
+vi.mock('@antdv-next/x-markdown', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    XMarkdown: defineComponent({
+      name: 'XMarkdown',
+      props: ['content'],
+      setup: (props: any) => () =>
+        h('div', { class: 'markdown' }, props.content),
+    }),
+  };
+});
+
 vi.mock('antdv-next', async () => {
   const { defineComponent, h } = await import('vue');
+
   const passthrough = (name: string, props: string[] = []) =>
     defineComponent({
       name,
@@ -92,12 +115,57 @@ vi.mock('antdv-next', async () => {
       setup:
         (_: unknown, { slots }: any) =>
         () =>
-          h('div', slots.default?.()),
+          h('div', { class: name.toLowerCase() }, slots.default?.()),
     });
+
+  /** Modal / Drawer：仅在 open 时渲染，并提供确定 / 取消按钮触发回调 */
+  const overlay = (name: string) =>
+    defineComponent({
+      name,
+      props: ['confirmLoading', 'open', 'title', 'width'],
+      emits: ['cancel', 'ok', 'update:open'],
+      setup(props: any, { emit, slots }: any) {
+        return () => {
+          if (!props.open) {
+            return null;
+          }
+          return h('div', { class: `${name.toLowerCase()} overlay` }, [
+            slots.default?.(),
+            h(
+              'button',
+              { class: 'overlay-ok', onClick: () => emit('ok') },
+              '确定',
+            ),
+            h(
+              'button',
+              { class: 'overlay-cancel', onClick: () => emit('cancel') },
+              '取消',
+            ),
+          ]);
+        };
+      },
+    });
+
+  const TextArea = defineComponent({
+    name: 'AntTextArea',
+    props: ['maxlength', 'placeholder', 'rows', 'value'],
+    emits: ['update:value'],
+    setup(props: any, { emit }: any) {
+      return () =>
+        h('textarea', {
+          class: 'change-note',
+          maxlength: props.maxlength,
+          placeholder: props.placeholder,
+          onInput: (event: Event) =>
+            emit('update:value', (event.target as HTMLTextAreaElement).value),
+        });
+    },
+  });
+
   return {
     Button: defineComponent({
       name: 'AntButton',
-      props: ['danger', 'disabled', 'icon', 'loading', 'type'],
+      props: ['danger', 'disabled', 'icon', 'loading', 'size', 'type'],
       emits: ['click'],
       setup(props: any, { emit, slots }: any) {
         return () =>
@@ -116,7 +184,15 @@ vi.mock('antdv-next', async () => {
         () =>
           h('div', { class: 'card' }, slots.default?.()),
     }),
-    Modal: passthrough('AntModal'),
+    Drawer: overlay('AntDrawer'),
+    Empty: defineComponent({
+      name: 'AntEmpty',
+      props: ['description'],
+      setup: (props: any) => () =>
+        h('div', { class: 'empty' }, props.description),
+    }),
+    Input: { TextArea },
+    Modal: overlay('AntModal'),
     Popconfirm: passthrough('AntPopconfirm', ['placement', 'title']),
     Segmented: defineComponent({
       name: 'AntSegmented',
@@ -181,23 +257,18 @@ vi.mock('antdv-next', async () => {
   };
 });
 
-vi.mock('@mud/ui/icons', () => ({
-  IconifyIcon: {
-    name: 'IconifyIcon',
-    props: ['icon'],
-    setup: () => () => null,
-  },
-}));
-
 const row: AiSkillPackage = {
   createTime: '2026-01-01 00:00:00',
   description: '报表技能包',
   id: '7001',
   name: '报表助手技能',
   resources: ['SKILL.md', 'templates/report.md'],
+  sha256: 'a'.repeat(64),
+  sizeBytes: 2048,
   status: '0',
   updateTime: '2026-01-02 00:00:00',
   version: 3,
+  versionCount: 2,
 };
 
 function mountPage() {
@@ -206,9 +277,9 @@ function mountPage() {
       directives: { access: {} },
       stubs: {
         'action-button': {
-          props: ['danger', 'disabled'],
+          props: ['danger', 'disabled', 'icon'],
           setup(
-            props: { danger?: boolean; disabled?: boolean },
+            props: { danger?: boolean; disabled?: boolean; icon?: unknown },
             { slots }: any,
           ) {
             return () =>
@@ -224,13 +295,43 @@ function mountPage() {
   });
 }
 
+function findButton(wrapper: ReturnType<typeof mountPage>, text: string) {
+  return wrapper.findAll('button').find((node) => node.text().trim() === text);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.fileSize = 10;
   state.keyword = '';
+  state.params = undefined;
   state.status = '';
-  api.aiSkillPackageList.mockResolvedValue([row]);
-  api.aiSkillPackageInfo.mockResolvedValue(row);
+  api.aiSkillPackageList.mockResolvedValue({ rows: [row], total: 1 });
+  api.aiSkillPackageInfo.mockResolvedValue({
+    ...row,
+    content: '# 报表助手\n正文',
+    resourceDetails: [{ bytes: 12, path: 'templates/report.md' }],
+  });
+  api.aiSkillPackageVersions.mockResolvedValue([
+    {
+      createTime: '2026-01-02 00:00:00',
+      id: '7001',
+      isLatest: true,
+      sha256: 'a'.repeat(64),
+      sizeBytes: 2048,
+      status: '0',
+      version: 3,
+    },
+  ]);
+  api.aiSkillPackageSetStatus.mockResolvedValue(undefined);
+  api.aiSkillPackageRemove.mockResolvedValue(undefined);
+  api.aiSkillPackageDownloadUrl.mockResolvedValue('/upload/ai-skill/a.zip');
+  api.aiSkillPackageUpload.mockResolvedValue({
+    created: true,
+    id: '7002',
+    message: '',
+    name: '报表助手技能',
+    version: 4,
+  });
   Object.defineProperty(window, 'message', {
     configurable: true,
     value: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
@@ -263,14 +364,11 @@ describe('AI 技能包列表', () => {
     expect(wrapper.find('.grid-toolbar').exists()).toBe(true);
     expect(wrapper.text()).toContain('批量启用');
     expect(
-      wrapper
-        .findAll('button')
-        .find((node) => node.text() === '批量启用')
-        ?.attributes('disabled'),
+      findButton(wrapper, '批量启用')?.attributes('disabled'),
     ).toBeDefined();
   });
 
-  it('关键字筛选按名称查询（卡片与表格共用同一条件）', async () => {
+  it('关键字筛选按名称查询并携带真分页参数', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
@@ -279,12 +377,30 @@ describe('AI 技能包列表', () => {
     await flushPromises();
 
     expect(api.aiSkillPackageList).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: 'report' }),
+      expect.objectContaining({
+        name: 'report',
+        pageNum: 1,
+        pageSize: 10,
+      }),
+    );
+  });
+
+  it('时间区间随 params 传给后端（半开区间由后端解释）', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    state.params = { beginTime: '2026-01-01', endTime: '2026-02-01' };
+    await wrapper.find('.search-submit').trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageList).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
+      }),
     );
   });
 
   it('卡片操作区启停后按目标状态调用并刷新清单', async () => {
-    api.aiSkillPackageSetStatus.mockResolvedValue(undefined);
     const wrapper = mountPage();
     await flushPromises();
 
@@ -298,25 +414,68 @@ describe('AI 技能包列表', () => {
     expect(api.aiSkillPackageSetStatus).toHaveBeenCalledWith({
       ids: ['7001'],
       status: '1',
+      scope: 'package',
     });
     expect(api.aiSkillPackageList).toHaveBeenCalledTimes(2);
   });
 
-  it('卡片详情打开时拉取完整资源清单', async () => {
+  it('详情打开时拉取完整信息并展示指纹与资源', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
     const detail = wrapper
       .findAll('.action-button')
       .find((node) => node.text().trim() === '详情');
-    expect(detail).toBeDefined();
     await detail?.trigger('click');
     await flushPromises();
 
     expect(api.aiSkillPackageInfo).toHaveBeenCalledWith('7001');
+    expect(wrapper.find('.antmodal.overlay').exists()).toBe(true);
+    expect(wrapper.text()).toContain(row.sha256);
+    expect(wrapper.text()).toContain('2.0 KB');
   });
 
-  it('上传前做体积预检：空文件与超限给出可读错误', async () => {
+  it('详情内可打开版本历史并加载该技能的全部版本', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '详情')
+      ?.trigger('click');
+    await flushPromises();
+
+    await findButton(wrapper, '版本历史')?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageVersions).toHaveBeenCalledWith('7001');
+    expect(wrapper.find('.antdrawer.overlay').exists()).toBe(true);
+    expect(wrapper.text()).toContain('v3');
+  });
+
+  it('详情内下载先取 presigned URL 再触发浏览器下载', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '详情')
+      ?.trigger('click');
+    await flushPromises();
+
+    await findButton(wrapper, '下载')?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageDownloadUrl).toHaveBeenCalledWith('7001');
+    expect(download.downloadByUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileName: '报表助手技能-v3.zip',
+        url: '/upload/ai-skill/a.zip',
+      }),
+    );
+  });
+
+  it('上传前做体积预检：空文件与超限给出可读错误且不打开确认框', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
@@ -324,10 +483,104 @@ describe('AI 技能包列表', () => {
     await wrapper.find('.upload-trigger').trigger('click');
     expect(window.message.error).toHaveBeenCalledWith('技能包文件不能为空');
     expect(api.aiSkillPackageUpload).not.toHaveBeenCalled();
+    expect(wrapper.find('.antmodal.overlay').exists()).toBe(false);
 
     state.fileSize = 3 * 1024 * 1024;
     await wrapper.find('.upload-trigger').trigger('click');
     expect(window.message.error).toHaveBeenCalledWith('技能包大小不能超过 2MB');
     expect(api.aiSkillPackageUpload).not.toHaveBeenCalled();
+    expect(wrapper.find('.antmodal.overlay').exists()).toBe(false);
+  });
+
+  it('合法文件先弹确认框，确认后上传并按新建版本提示', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('.upload-trigger').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.antmodal.overlay').exists()).toBe(true);
+
+    const note = wrapper.find('.change-note');
+    await note.setValue('补充模板');
+    await wrapper.find('.overlay-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageUpload).toHaveBeenCalledWith(
+      expect.any(File),
+      '补充模板',
+    );
+    expect(window.message.success).toHaveBeenCalledWith('已创建新版本 v4');
+    expect(api.aiSkillPackageList).toHaveBeenCalledTimes(2);
+  });
+
+  it('幂等命中（created=false）使用「内容一致」文案', async () => {
+    api.aiSkillPackageUpload.mockResolvedValue({
+      created: false,
+      id: '7001',
+      message: '',
+      name: '报表助手技能',
+      version: 3,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('.upload-trigger').trigger('click');
+    await flushPromises();
+    await wrapper.find('.overlay-ok').trigger('click');
+    await flushPromises();
+
+    expect(window.message.success).toHaveBeenCalledWith(
+      '内容与现有版本 v3 一致，未重复创建',
+    );
+  });
+
+  it('版本抽屉启停传 scope=version 只作用于单版本', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '详情')
+      ?.trigger('click');
+    await flushPromises();
+    await findButton(wrapper, '版本历史')?.trigger('click');
+    await flushPromises();
+
+    const drawer = wrapper.find('.antdrawer.overlay');
+    const toggle = drawer
+      .findAll('button')
+      .find((node) => node.text().trim() === '禁用');
+    expect(toggle).toBeDefined();
+    await toggle?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageSetStatus).toHaveBeenCalledWith({
+      ids: ['7001'],
+      status: '1',
+      scope: 'version',
+    });
+  });
+
+  it('详情内可打开引用影响面并加载引用列表', async () => {
+    api.aiSkillPackageReferences.mockResolvedValue([
+      { agentId: '9', agentName: '客服助手', status: '1', versionNo: 1 },
+    ]);
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '详情')
+      ?.trigger('click');
+    await flushPromises();
+    const referenceButton = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('引用'));
+    expect(referenceButton).toBeDefined();
+    await referenceButton?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageReferences).toHaveBeenCalledWith('7001');
+    expect(wrapper.text()).toContain('客服助手');
   });
 });

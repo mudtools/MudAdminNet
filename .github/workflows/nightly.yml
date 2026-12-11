@@ -1,0 +1,90 @@
+name: nightly
+
+# 发布前/夜间全量：`./tools/gate.ps1 -Profile Full`（或 Nightly）
+# 与本地差异仅在于外部依赖：
+#   - Redis 由 service 提供（无密码，测试用 MUDADMIN_TEST_REDIS 覆盖）
+#   - MySQL / RabbitMQ 由 Testcontainers 在 runner 的 Docker 上拉起
+#   - SeedSmoke 需要一次性测试库，未纳入（本地用 -IncludeSeedSmoke 手动跑）
+
+on:
+  schedule:
+    - cron: '0 16 * * *' # UTC 16:00 == 北京时间 00:00
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'gate.ps1 档位'
+        type: choice
+        options: [Full, Nightly]
+        default: Nightly
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  backend-full:
+    name: gate.ps1 (${{ inputs.profile || 'Nightly' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+      # 本机默认连接串带 password=letmein，这里指向无密码 service
+      MUDADMIN_TEST_REDIS: 127.0.0.1:6379
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 .NET SDK（net11.0 + net10.0 双 TFM）
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+
+      - name: 诊断环境
+        run: dotnet --info
+
+      - name: 缓存 NuGet 包
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/Directory.Packages.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: 还原
+        working-directory: backend
+        run: dotnet restore MudAdmin.slnx
+
+      - name: 全量门禁
+        working-directory: backend
+        shell: pwsh
+        run: |
+          # Nightly 档位才补 -AllFrameworks（net10.0 + net11.0 双 TFM）；
+          # gate.ps1 的 Profile 本身不隐含双 TFM，需显式传参。
+          $profile = '${{ inputs.profile || 'Nightly' }}'
+          $extra = if ($profile -eq 'Nightly') { @('-AllFrameworks') } else { @() }
+          ./tools/gate.ps1 -Profile $profile @extra
+
+      - name: 上传覆盖率报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ github.run_id }}
+          path: backend/artifacts/coverage
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,14 @@
+# 构建上下文 = backend/。只排除本地产物与测试工程，源码与工程文件全部保留。
+**/bin
+**/obj
+**/TestResults
+publish
+artifacts
+tests
+**/logs
+**/upload
+**/*.user
+**/*.binlog
+.vs
+.vscode
+.git

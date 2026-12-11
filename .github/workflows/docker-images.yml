@@ -1,0 +1,83 @@
+name: docker-images
+
+# 镜像构建：
+#   - api / jobworker：backend 多阶段构建（SDK 发布 → aspnet 运行时）
+#   - web：frontend/scripts/deploy/Dockerfile（Node 构建三端 → nginx 静态站）
+# 默认只在打 v* 标签与手动触发时构建，避免每次 PR 都拉基础镜像；
+# PR 阶段的正确性仍由 backend-gate / frontend-gate 兜底。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      push:
+        description: '推送到 GHCR（关闭则只验证镜像可构建）'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            context: backend
+            file: backend/hosts/MudAdmin.Api/Dockerfile
+          - name: jobworker
+            context: backend
+            file: backend/hosts/MudAdmin.JobWorker/Dockerfile
+          - name: web
+            context: frontend
+            file: frontend/scripts/deploy/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      # GHCR 只接受全小写仓库名，github.repository 可能含大写
+      - name: 计算镜像前缀
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        if: github.event_name == 'push' || inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 生成标签
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/mudadmin-${{ matrix.name }}
+          tags: |
+            type=ref,event=tag
+            type=sha,format=short
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: 构建并推送
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: ${{ github.event_name == 'push' || inputs.push }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

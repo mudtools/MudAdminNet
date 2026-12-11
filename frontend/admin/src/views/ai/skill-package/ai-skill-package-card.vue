@@ -3,9 +3,10 @@ import type { AiSkillPackage } from '@/api/ai/skill-package/model';
 
 import { computed } from 'vue';
 
-import { formatDateTime } from '@mud/foundation';
 import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
 import { Popconfirm, Tag } from 'antdv-next';
+
+import { displayTime } from './helpers';
 
 defineOptions({ name: 'AiSkillPackageCard' });
 
@@ -24,8 +25,10 @@ const enabled = computed(() => props.record.status === '0');
 const tone = computed(() => (enabled.value ? 'emerald' : 'zinc'));
 const versionText = computed(() => `v${props.record.version}`);
 const resourceCount = computed(() => props.record.resources?.length ?? 0);
-const updateText = computed(
-  () => formatDateTime(props.record.updateTime ?? undefined) || '-',
+const versionCount = computed(() => props.record.versionCount ?? 1);
+/** 时间回退：updateTime 为空时取 createTime，避免卡片出现 "-" */
+const updateText = computed(() =>
+  displayTime(props.record.updateTime, props.record.createTime),
 );
 </script>
 
@@ -57,6 +60,12 @@ const updateText = computed(
         :text="String(resourceCount)"
       >
         {{ resourceCount }}
+      </EntityCardField>
+      <EntityCardField
+        :label="$t('pages.ai.skillPackage.cardVersionCountLabel')"
+        :text="String(versionCount)"
+      >
+        {{ versionCount }}
       </EntityCardField>
       <EntityCardField
         :label="$t('pages.ai.skillPackage.cardUpdateLabel')"

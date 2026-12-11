@@ -238,7 +238,7 @@ beforeEach(() => {
   api.aiPromptList.mockResolvedValue({ rows: [] });
   api.aiKnowledgeList.mockResolvedValue({ rows: [] });
   api.aiMcpServerList.mockResolvedValue({ rows: [] });
-  api.aiSkillPackageList.mockResolvedValue([]);
+  api.aiSkillPackageList.mockResolvedValue({ rows: [], total: 0 });
   api.aiAgentList.mockResolvedValue({ rows: [], total: 0 });
   api.getAiToolList.mockResolvedValue({ items: [] });
   api.aiAgentConfigSchema.mockResolvedValue({ properties: {} });
@@ -748,9 +748,10 @@ describe('智能体草稿编辑', () => {
     api.aiMcpServerList.mockResolvedValue({
       rows: [{ id: 9001, name: 'docs', endpoint: 'http://127.0.0.1/mcp' }],
     });
-    api.aiSkillPackageList.mockResolvedValue([
-      { description: '', id: 55, name: 'package-a', version: 2 },
-    ]);
+    api.aiSkillPackageList.mockResolvedValue({
+      rows: [{ description: '', id: 55, name: 'package-a', version: 2 }],
+      total: 1,
+    });
     api.aiAgentList.mockResolvedValue({
       rows: [
         {

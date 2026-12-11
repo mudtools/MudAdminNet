@@ -120,8 +120,11 @@ public sealed class AiToolRuntimeOptions
 /// </summary>
 public sealed class AiSkillOptions
 {
-    /// <summary>技能包总开关；关闭后目录不登记技能工具、上传端点拒绝</summary>
+    /// <summary>技能包管理面写操作（上传/启停/删除）总开关；关闭后命令层统一拦截</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>已删除技能包的 OSS 字节保留天数（回收 Job 宽限期；≤0 视为禁用自动清理）</summary>
+    public int RecycleGraceDays { get; set; } = 7;
 
     /// <summary>ZIP 包字节上限（默认 2MB）</summary>
     public int MaxPackageBytes { get; set; } = 2 * 1024 * 1024;
@@ -131,6 +134,9 @@ public sealed class AiSkillOptions
 
     /// <summary>ZIP 条目数上限（默认 50）</summary>
     public int MaxEntries { get; set; } = 50;
+
+    /// <summary>ZIP 解压后累计字节上限（防压缩炸弹；默认 20MB；≤0 表示不限制）</summary>
+    public long MaxTotalUncompressedBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>允许的扩展名白名单（小写，含点；默认 .md/.txt/.json/.csv/.yaml）</summary>
     public IReadOnlyList<string> AllowedExtensions { get; set; } =

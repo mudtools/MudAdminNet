@@ -1,6 +1,5 @@
 using FreeSql;
 
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -8,7 +7,7 @@ using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
-/// <summary>技能包仓储；名称唯一（含逻辑删除墓碑），删除为逻辑删除。</summary>
+/// <summary>技能包仓储（版本行）：名称 + 版本唯一，删除为逻辑删除并记录 <c>delete_time</c>。</summary>
 public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPackageRepository
 {
     public async Task<SysAiSkillPackage?> GetAsync(long id, CancellationToken ct = default)
@@ -31,40 +30,52 @@ public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPack
             .ToListAsync(ct);
     }
 
-    public async Task<bool> ExistsByNameAsync(string name, long? excludeId = null, CancellationToken ct = default)
+    public async Task<SysAiSkillPackage?> GetLatestByNameAsync(string name, CancellationToken ct = default)
     {
         var normalized = name.Trim();
-        var select = fsql.Select<SysAiSkillPackage>().DisableGlobalFilter()
-            .Where(a => a.Name == normalized);
-        if (excludeId.HasValue)
-        {
-            select = select.Where(a => a.Id != excludeId.Value);
-        }
-        return await select.AnyAsync(ct);
+        return await fsql.Select<SysAiSkillPackage>().DisableGlobalFilter()
+            .Where(a => a.Name == normalized)
+            .OrderByDescending(a => a.Version)
+            .FirstAsync(ct);
     }
 
-    public async Task<IReadOnlyList<SysAiSkillPackage>> ListAsync(string? name, string? status,
-        DateTime? beginTime, DateTime? endTime, CancellationToken ct = default)
+    public async Task<SysAiSkillPackage?> FindByNameAndSha256Async(string name, string sha256,
+        CancellationToken ct = default)
     {
-        var select = fsql.Select<SysAiSkillPackage>().OrderBy(a => a.Id);
-        if (!string.IsNullOrWhiteSpace(name))
-        {
-            select = select.Where(a => a.Name.Contains(name.Trim()));
-        }
-        if (!string.IsNullOrWhiteSpace(status) && status != "-1")
-        {
-            select = select.Where(a => a.Status == status.Trim());
-        }
-        if (beginTime.HasValue)
-        {
-            select = select.Where(a => a.CreateTime >= beginTime.Value);
-        }
-        if (endTime.HasValue)
-        {
-            select = select.Where(a => a.CreateTime <= endTime.Value);
-        }
-        return await select.ToListAsync(ct);
+        var normalizedName = name.Trim();
+        var fingerprint = sha256.Trim();
+        return await fsql.Select<SysAiSkillPackage>()
+            .Where(a => a.Name == normalizedName && a.ZipSha256 == fingerprint)
+            .OrderByDescending(a => a.Version)
+            .FirstAsync(ct);
     }
+
+    public async Task<IReadOnlyList<SysAiSkillPackage>> ListVersionsByNameAsync(string name,
+        bool includeDeleted = false, CancellationToken ct = default)
+    {
+        var normalized = name.Trim();
+        var select = fsql.Select<SysAiSkillPackage>().Where(a => a.Name == normalized);
+        if (!includeDeleted)
+        {
+            select = select.Where(a => a.DelFlag == "0");
+        }
+
+        return await select.OrderByDescending(a => a.Version).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<SysAiSkillPackage>> ListDeletedBeforeAsync(DateTime cutoff, int batchSize,
+        CancellationToken ct = default)
+        => await fsql.Select<SysAiSkillPackage>().DisableGlobalFilter()
+            .Where(a => a.DelFlag == "1" && a.DeleteTime != null && a.DeleteTime < cutoff)
+            .OrderBy(a => a.DeleteTime)
+            .Take(batchSize)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<SysAiSkillPackage>> ListAsync(CancellationToken ct = default)
+        => await fsql.Select<SysAiSkillPackage>()
+            .OrderBy(a => a.Name)
+            .OrderByDescending(a => a.Version)
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<SysAiSkillPackage>> ListEnabledAsync(CancellationToken ct = default)
         => await fsql.Select<SysAiSkillPackage>()
@@ -84,28 +95,6 @@ public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPack
             .Where(a => values.Contains(a.Id) && a.Status == SystemConstants.Normal)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
-    }
-
-    public async Task<IReadOnlyList<SysAiSkillPackage>> ListEnabledByRefsAsync(
-        IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default)
-    {
-        var groups = refs
-            .Where(reference => reference.SkillPackageId > 0 && reference.Version > 0)
-            .GroupBy(reference => reference.SkillPackageId)
-            .Select(group => (Id: group.Key, Version: group.First().Version))
-            .ToArray();
-        if (groups.Length == 0)
-        {
-            return [];
-        }
-
-        var rows = await fsql.Select<SysAiSkillPackage>()
-            .Where(a => groups.Select(group => group.Id).Contains(a.Id) && a.Status == SystemConstants.Normal)
-            .ToListAsync(ct);
-        // 版本比对放内存：避开各方言的 (id, version) 元组谓词差异，结果集也仅为引用数量级
-        return rows.Where(row => groups.Any(group => group.Id == row.Id && group.Version == row.Version))
-            .OrderBy(a => a.Id)
-            .ToList();
     }
 
     public async Task AddAsync(SysAiSkillPackage entity, CancellationToken ct = default)
@@ -128,17 +117,16 @@ public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPack
         return true;
     }
 
-    public async Task<int> DeleteAsync(long id, CancellationToken ct = default)
+    public async Task<int> SoftDeleteAsync(SysAiSkillPackage entity, CancellationToken ct = default)
     {
-        var entity = await GetForUpdateAsync(id, ct);
-        if (entity is null || entity.DelFlag == "1")
-        {
-            return 0;
-        }
-        entity.DelFlag = "1";
-        return await fsql.Update<SysAiSkillPackage>()
+        var affected = await fsql.Update<SysAiSkillPackage>()
             .SetSource(entity)
-            .Where(a => a.Id == id)
+            .Where(a => a.Id == entity.Id && a.DelFlag == "0")
             .ExecuteAffrowsAsync(ct);
+        if (affected > 0)
+        {
+            AggregateEvents.MarkSaved(entity);
+        }
+        return affected;
     }
 }

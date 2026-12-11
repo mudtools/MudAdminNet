@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
@@ -20,7 +21,8 @@ public sealed class AiAgentPublishValidator(
     IAiMcpServerDirectory? mcpServerDirectory = null,
     IAiAgentSubAgentStore? subAgentStore = null,
     ISysAiSkillPackageRepository? skillPackageRepository = null,
-    IAiAgentSkillStore? skillStore = null)
+    IAiAgentSkillStore? skillStore = null,
+    IAiToolGrantProvider? toolGrantProvider = null)
 {
     public async Task<AiAgentPublishValidation> ValidateAsync(SysAiAgent agent, SysAiAgentVersion version,
         CancellationToken ct = default)
@@ -257,8 +259,8 @@ public sealed class AiAgentPublishValidator(
     }
 
     /// <summary>
-    /// 技能包引用校验（PRD-23 §3.5）：不存在/已删除/已停用直接阻断；
-    /// 冻结版本落后于当前内容时给出 Warning——发布命令会把引用重绑到当前版本，避免运行期用旧快照找不到正文。
+    /// 技能包引用校验（PRD-23 §3.5 / PRD-26）：不存在 / 已删除 / 已停用直接阻断。
+    /// 引用指向具体版本行且行不可变，运行期按 ID 精确命中，不再需要版本落后警告。
     /// </summary>
     private async Task ValidateSkillsAsync(IReadOnlyList<AiAgentSkillBinding> bindings,
         List<AiAgentPublishIssue> issues, CancellationToken ct)
@@ -278,6 +280,13 @@ public sealed class AiAgentPublishValidator(
             return;
         }
 
+        // 全量已授权 ToolKey 集合：复用工具授权端口（ListAsync），避免新增独立查询路径；未装配则跳过该 Warning。
+        var grantedToolKeys = toolGrantProvider is null
+            ? null
+            : (await toolGrantProvider.ListAsync(ct))
+                .Select(entry => entry.ToolKey)
+                .ToHashSet(StringComparer.Ordinal);
+
         foreach (var binding in bindings)
         {
             var skill = await skillPackageRepository.GetAsync(binding.SkillPackageId, ct);
@@ -293,11 +302,11 @@ public sealed class AiAgentPublishValidator(
                     $"技能包已停用：#{skill.Id} {skill.Name}"));
                 continue;
             }
-            if (skill.Version != binding.SkillVersion)
+            // P1-3：绑定技能若未授权给任何角色，非超管运行期将看不到该技能工具（超管旁路），给出不阻断的 Warning
+            if (grantedToolKeys is not null && !grantedToolKeys.Contains(AiToolKeys.Skill(skill.Name)))
             {
-                issues.Add(Warning("skill_version_stale",
-                    $"技能包「{skill.Name}」内容已更新（当前 v{skill.Version}，草稿绑定 v{binding.SkillVersion}）；"
-                    + "发布时将按当前版本重新冻结"));
+                issues.Add(Warning("skill_not_granted",
+                    $"技能「{skill.Name}」未授权给任何角色，普通用户运行期将看不到该技能工具（超级管理员不受影响）"));
             }
         }
     }

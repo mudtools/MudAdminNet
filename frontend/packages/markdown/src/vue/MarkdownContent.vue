@@ -10,6 +10,10 @@ import {
   normalizeStreamingMarkdown,
 } from '../core/stream.js';
 
+// Mermaid 图表共享样式：走 JS 引入由 Vite 样式管线处理；`<style src>` 外链写法在
+// Vite 8 + plugin-vue 6 下 transformStyle 取不到 descriptor，会直接抛错拖垮整个组件。
+import './markdown.css';
+
 const props = withDefaults(
   defineProps<{
     /** 是否允许加载远程图片（默认禁用：只输出 alt 文本与可点击链接）。 */
@@ -272,6 +276,3 @@ onBeforeUnmount(() => {
   }
 }
 </style>
-
-<!-- 图表容器/工具条样式三端共用；PC 侧单独 import '@mud/markdown/style.css' -->
-<style src="./markdown.css"></style>

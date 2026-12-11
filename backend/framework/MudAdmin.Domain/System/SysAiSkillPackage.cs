@@ -15,9 +15,13 @@ namespace MudAdmin.Domain.System;
 /// 只允许"提示词指令包 + 只读资源引用"，<b>不支持任意脚本执行</b>；ZIP 字节存 OSS，正文入表。
 /// </para>
 /// <para>
-/// 这里的 <see cref="Version"/> 是业务版本号（同一技能内递增），不是并发令牌：
-/// 技能包只做「上传新版本 / 停用」，没有多人在线编辑同一行的场景，故不继承 <see cref="ConcurrencyEntity"/>，
-/// 避免基类 CAS 版本与业务版本同名冲突。
+/// 本类是<b>版本行</b>：同一 <see cref="Name"/> 下每个版本独占一行，行一经创建不再改写（不可变快照）。
+/// 管理端「技能包」= Name 聚合，列表取各 Name 的最新版本展示；同名上传同内容幂等返回，不同内容升版新建行。
+/// 引用方（<see cref="AgentSkillRef"/>）指向具体行 ID，即发布冻结。
+/// </para>
+/// <para>
+/// <see cref="Version"/> 是业务版本号，不是并发令牌：行不可变、仅新增，没有多人在线编辑同一行的场景，
+/// 故不继承 <see cref="ConcurrencyEntity"/>，避免基类 CAS 版本与业务版本同名冲突。
 /// </para>
 /// </summary>
 public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
@@ -30,6 +34,9 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
     public const int MaxResourcePathLength = 500;
     public const int MaxResourceManifestChars = 8_000;
     public const int MaxRemarkLength = 500;
+
+    /// <summary>ZIP SHA-256 十六进制长度（小写）</summary>
+    public const int MaxSha256Length = 64;
 
     /// <summary>SKILL.md 文件名（大小写不敏感）</summary>
     public const string SkillFileName = "SKILL.md";
@@ -60,6 +67,15 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
     /// <summary>ZIP 对象存储 ID</summary>
     public long ZipOssId { get; set; }
 
+    /// <summary>ZIP 字节 SHA-256（十六进制小写；同名上传幂等判定与内容指纹）</summary>
+    public string ZipSha256 { get; set; } = string.Empty;
+
+    /// <summary>ZIP 字节数（展示与限额核对）</summary>
+    public long ZipSizeBytes { get; set; }
+
+    /// <summary>逻辑删除时间（OSS 字节由回收任务宽限后清理；未删除为 null）</summary>
+    public DateTime? DeleteTime { get; set; }
+
     /// <summary>状态（0 启用 1 停用；停用即从工具目录消失）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
 
@@ -87,9 +103,10 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
         }
     }
 
-    /// <summary>创建技能包：校验名称、版本与正文字符上限。</summary>
+    /// <summary>创建技能包版本行：校验名称、版本、正文与指纹上限。</summary>
     public static SysAiSkillPackage Create(string? name, int version, string description,
-        string skillMd, string? resourceManifestJson, long zipOssId, string? remark)
+        string skillMd, string? resourceManifestJson, long zipOssId, string zipSha256,
+        long zipSizeBytes, string? remark)
     {
         ValidateName(name);
         if (version < 1)
@@ -108,6 +125,14 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException($"资源清单不能超过 {MaxResourceManifestChars} 个字符");
         }
+        if (zipSha256.Length != MaxSha256Length)
+        {
+            throw new DomainException("ZIP 内容指纹缺失或不合法");
+        }
+        if (zipSizeBytes <= 0)
+        {
+            throw new DomainException("ZIP 字节数必须大于零");
+        }
         ValidateTextLengths(remark);
 
         return new SysAiSkillPackage
@@ -118,6 +143,8 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
             SkillMd = skillMd,
             ResourceManifestJson = string.IsNullOrWhiteSpace(resourceManifestJson) ? null : resourceManifestJson,
             ZipOssId = zipOssId,
+            ZipSha256 = zipSha256,
+            ZipSizeBytes = zipSizeBytes,
             Remark = remark
         };
     }
@@ -125,6 +152,13 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
     /// <summary>停用 / 启用。</summary>
     public void Disable() => Status = SystemConstants.Disable;
     public void Enable() => Status = SystemConstants.Normal;
+
+    /// <summary>逻辑删除并记录删除时间（OSS 字节由回收任务宽限后清理，不在此处删除）。</summary>
+    public void SoftDelete(DateTime utcNow)
+    {
+        DelFlag = "1";
+        DeleteTime = utcNow;
+    }
 
     private static void ValidateName(string? name)
     {

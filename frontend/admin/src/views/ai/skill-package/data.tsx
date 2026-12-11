@@ -3,8 +3,8 @@ import type { VxeGridProps } from 'vxe-table';
 import { dateCell } from '@mud/foundation';
 
 /**
- * 技能包表格列：状态 / 资源数 / 操作依赖页面内渲染逻辑，走模板插槽；
- * 卡片与表格共用同一份行数据（后端清单一次下发全量，不分页）。
+ * 技能包表格列：状态 / 资源数 / 版本数 / 操作依赖页面内渲染逻辑，走模板插槽。
+ * 列表行是按名称聚合后的最新版本，真分页（后端 PageResult）。
  */
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 48 },
@@ -41,6 +41,12 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     align: 'center',
+    field: 'versionCount',
+    title: 'pages.ai.skillPackage.columnVersionCount',
+    width: 90,
+  },
+  {
+    align: 'center',
     field: 'status',
     slots: { default: 'status' },
     title: 'pages.ai.skillPackage.columnStatus',
@@ -59,6 +65,6 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
     slots: { default: 'action' },
     title: 'pages.common.action',
-    width: 200,
+    width: 260,
   },
 ];

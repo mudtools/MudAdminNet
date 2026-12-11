@@ -400,6 +400,10 @@ const chatModelList = ref<{ label: string; value: string }[]>([]);
 const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
 const promptList = ref<{ label: string; value: string }[]>([]);
 const toolOptions = ref<{ label: string; value: string }[]>([]);
+/** 已授权工具键集合（roleIds 非空）：用于草稿弹窗标注"未授权技能"（普通用户运行期不可见，超管不受影响） */
+const grantedSkillToolKeys = ref<Set<string>>(new Set());
+/** 工具授权数据是否已成功加载：未加载时不臆断"未授权"，避免误标 */
+const skillGrantReady = ref(false);
 const mcpServers = ref<{ endpoint: string; id: ID; name: string }[]>([]);
 const configSchema = ref<AiAgentConfigSchema>();
 /** 启用态技能包；停用后运行期立即不可见 */
@@ -483,10 +487,17 @@ const skillPackageOptions = computed(() => {
       continue;
     }
     seen.add(value);
+    const baseLabel = item.description
+      ? `${item.name}（v${item.version ?? 1}） - ${item.description}`
+      : `${item.name}（v${item.version ?? 1}）`;
+    // 未授权技能：普通用户运行期看不到该工具（超管旁路），在选项上标注并引导去「工具授权」授权
+    const notGranted =
+      skillGrantReady.value &&
+      !grantedSkillToolKeys.value.has(`skill:${item.name}`);
     options.push({
-      label: item.description
-        ? `${item.name}（v${item.version ?? 1}） - ${item.description}`
-        : `${item.name}（v${item.version ?? 1}）`,
+      label: notGranted
+        ? `${baseLabel}（${t('pages.ai.agent.skillNotGranted')}）`
+        : baseLabel,
       value,
     });
   }
@@ -917,6 +928,7 @@ const contextRules = computed(() => {
 async function loadOptions() {
   // 重开弹窗时先作废上一次的就绪标记，避免加载期间把正常引用误判为失效
   optionsReady.value = false;
+  skillGrantReady.value = false;
   const [
     models,
     prompts,
@@ -930,7 +942,8 @@ async function loadOptions() {
     aiPromptList({ isSlot: false, pageSize: 200 }),
     getAiToolList(),
     aiMcpServerList({ pageSize: 200, status: '0' }),
-    aiSkillPackageList({ status: '0' }),
+    // 技能包列表已改为真分页：编排下拉需要全量启用态，显式放大页大小
+    aiSkillPackageList({ pageSize: 200, status: '0' }),
     aiAgentList({ pageSize: 500, status: '0' }),
     aiAgentConfigSchema(),
   ]);
@@ -963,12 +976,20 @@ async function loadOptions() {
         : item.name,
       value: item.name,
     }));
+    // 记录已授权工具键（roleIds 非空），供技能选项标注"未授权"
+    grantedSkillToolKeys.value = new Set(
+      (tools.value?.items ?? [])
+        .filter((item) => (item.roleIds?.length ?? 0) > 0)
+        .map((item) => item.toolKey),
+    );
+    skillGrantReady.value = true;
   }
   if (mcpServersResult.status === 'fulfilled') {
     mcpServers.value = mcpServersResult.value?.rows ?? [];
   }
   if (skillsResult.status === 'fulfilled') {
-    skillPackages.value = skillsResult.value ?? [];
+    // 技能包列表已改为真分页（PageResult），这里取启用态行供编排选择
+    skillPackages.value = skillsResult.value?.rows ?? [];
   }
   if (agentsResult.status === 'fulfilled') {
     // 只有已发布版本（或本身就是内置资产）才能作为子智能体被引用

@@ -230,6 +230,7 @@
   "skillPackagesExtra": "Selected packages inject skill_{name} tools from the referenced version; disabling or deleting takes effect immediately",
   "skillPackagesPlaceholder": "Select skill packages (ZIP import on AI Skills page)",
   "skillPackageMaxItems": "Select at most {count} skill packages",
+  "skillNotGranted": "Not granted",
   "skillUnavailable": "Invalid skill package #{id} (remove or re-enable it)",
   "invalidReferencesTip": "{count} invalid reference(s) detected ({mcp} MCP, {skill} skill package(s), {agent} sub-agent(s)); clear them before saving",
   "clearInvalidReferences": "Remove invalid references"

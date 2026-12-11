@@ -10,7 +10,7 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-/** 技能包筛选：名称关键字 + 状态；label/option 均写 i18n 键 */
+/** 技能包筛选：名称关键字 + 状态 + 创建时间区间（dayRange → params[beginTime]/[endTime]） */
 const fields: SearchField[] = [
   {
     allowClear: true,
@@ -22,6 +22,14 @@ const fields: SearchField[] = [
       { label: 'pages.ai.skillPackage.statusDisabled', value: '1' },
     ],
     type: 'select',
+  },
+  {
+    allowClear: true,
+    alwaysVisible: true,
+    label: 'pages.ai.skillPackage.columnCreateTime',
+    name: 'createTime',
+    type: 'dateRange',
+    transform: 'dayRange',
   },
 ];
 
