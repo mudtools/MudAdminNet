@@ -9,6 +9,7 @@ using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
+using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Platform.Storage;
 
@@ -102,6 +103,10 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 
 // 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
+
+// AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于本宿主程序集）需解析
+// ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包（docs/design §9.5.2）
+builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
 
 // 对象存储真实实现：回收站清理任务链路依赖 IOssProviderResolver / IDocumentFileStore /
 // ITranslationCacheInvalidator（docs/design/JobWorker执行端拆分方案 §6.1-F1）
