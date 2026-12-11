@@ -61,16 +61,8 @@ public sealed class AiSkillZipValidatorTests
         Assert.Equal(zip, bytes);
     }
 
-    [Fact]
-    public async Task 功能未启用时拒绝上传()
-    {
-        var zip = Zip(("SKILL.md", SkillMd));
-
-        var exception = await Assert.ThrowsAsync<ServiceException>(() =>
-            ValidateAsync(zip, Options(options => options.Enabled = false)));
-
-        Assert.Contains("未启用", exception.Message, StringComparison.Ordinal);
-    }
+    // 「功能未启用拒绝上传」属于命令层职责（PRD-26 §M3：EnsureFeatureEnabled 收敛到命令处理器），
+    // 由 SysAiSkillPackageCommandTests 覆盖；校验器只负责 ZIP 结构安全。
 
     [Fact]
     public async Task 空包或缺SKILL_md或重复SKILL_md均拒绝()
@@ -173,6 +165,41 @@ public sealed class AiSkillZipValidatorTests
         var invalidUtf8 = memory.ToArray();
         var utf8Exception = await Assert.ThrowsAsync<ServiceException>(() => ValidateAsync(invalidUtf8));
         Assert.Contains("UTF-8", utf8Exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 单一包裹目录的ZIP剥离外层后通过()
+    {
+        var zip = Zip(
+            ("essential-skills-package/SKILL.md", SkillMd),
+            ("essential-skills-package/_meta.json", "{\"slug\":\"essential-skills-package\"}"),
+            ("essential-skills-package/assets/template.csv", "日期,金额\n2026-01-01,1"));
+
+        var (model, bytes) = await ValidateAsync(zip);
+
+        Assert.Equal("data-report", model.Name);
+        Assert.Contains("数据报表技能", model.Description, StringComparison.Ordinal);
+        Assert.NotNull(model.ResourceManifestJson);
+        using var manifest = System.Text.Json.JsonDocument.Parse(model.ResourceManifestJson!);
+        var paths = manifest.RootElement.EnumerateArray()
+            .Select(entry => entry.GetProperty("path").GetString())
+            .ToArray();
+        Assert.Equal(2, paths.Length);
+        Assert.Contains("_meta.json", paths);
+        Assert.Contains("assets/template.csv", paths);
+        Assert.Equal(zip, bytes);
+    }
+
+    [Fact]
+    public async Task 包裹目录内缺SKILL_md或多顶层目录混合仍拒绝()
+    {
+        var noSkill = await Assert.ThrowsAsync<ServiceException>(() =>
+            ValidateAsync(Zip(("essential-skills-package/_meta.json", "{}"))));
+        Assert.Contains("缺少 SKILL.md", noSkill.Message, StringComparison.Ordinal);
+
+        var mixedRoots = await Assert.ThrowsAsync<ServiceException>(() =>
+            ValidateAsync(Zip(("pkg/SKILL.md", SkillMd), ("other/data.txt", "x"))));
+        Assert.Contains("缺少 SKILL.md", mixedRoots.Message, StringComparison.Ordinal);
     }
 
     [Fact]

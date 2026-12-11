@@ -1,13 +1,19 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
 
 namespace MudAdmin.UnitTests;
 
-/// <summary>PRD-23 §3.5：技能包启停/删除用例（状态口径、引用保护、并发冲突）。</summary>
+/// <summary>PRD-26 §3.5：技能包启停/删除用例（状态口径、引用保护、逻辑删除 + 回收宽限期）。</summary>
 public sealed class SysAiSkillPackageCommandTests
 {
     private static SysAiSkillPackage CreateEntity(long id = 1, string status = "0")
@@ -21,11 +27,28 @@ public sealed class SysAiSkillPackageCommandTests
             Status = status
         };
 
+    /// <summary>命令层统一要求 Ai:Skill 已启用，用例显式打开开关。</summary>
+    private static IOptionsMonitor<AiOptions> EnabledOptions()
+    {
+        var monitor = Substitute.For<IOptionsMonitor<AiOptions>>();
+        monitor.CurrentValue.Returns(new AiOptions { Skill = new AiSkillOptions { Enabled = true } });
+        return monitor;
+    }
+
+    private static IAiAgentSkillStore NoReferences()
+    {
+        var skillStore = Substitute.For<IAiAgentSkillStore>();
+        skillStore.ListReferencesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>([]));
+        return skillStore;
+    }
+
     [Fact]
     public async Task 非法状态直接拒绝且不读取数据()
     {
         var repository = Substitute.For<ISysAiSkillPackageRepository>();
-        var handler = new SysAiSkillPackageHandlers.SetStatusHandler(repository);
+        var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
+            repository, NoReferences(), EnabledOptions(), Substitute.For<ICacheStore>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new SetAiSkillPackageStatusCommand([1], "deleted"), default).AsTask());
@@ -42,7 +65,8 @@ public sealed class SysAiSkillPackageCommandTests
             .Returns(Task.FromResult<SysAiSkillPackage?>(CreateEntity()));
         repository.UpdateAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>())
             .Returns(false);
-        var handler = new SysAiSkillPackageHandlers.SetStatusHandler(repository);
+        var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
+            repository, NoReferences(), EnabledOptions(), Substitute.For<ICacheStore>());
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             handler.Handle(new SetAiSkillPackageStatusCommand([1], "1"), default).AsTask());
@@ -53,27 +77,62 @@ public sealed class SysAiSkillPackageCommandTests
     {
         var repository = Substitute.For<ISysAiSkillPackageRepository>();
         var skillStore = Substitute.For<IAiAgentSkillStore>();
-        skillStore.HasReferencesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(true);
-        var handler = new SysAiSkillPackageHandlers.DeleteHandler(repository, skillStore);
+        skillStore.ListReferencesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>
+           ([
+                new(9, "客服助手", 3, "1"),
+            ]));
+        var handler = new SysAiSkillPackageHandlers.DeleteHandler(
+            repository, skillStore, EnabledOptions(), TimeProvider.System, Substitute.For<ICacheStore>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new DeleteAiSkillPackageCommand([7]), default).AsTask());
 
-        Assert.Contains("已被智能体引用", exception.Message, StringComparison.Ordinal);
-        await repository.DidNotReceiveWithAnyArgs().DeleteAsync(default, default);
+        Assert.Contains("已被 1 个智能体版本引用", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("客服助手", exception.Message, StringComparison.Ordinal);
+        await repository.DidNotReceiveWithAnyArgs().SoftDeleteAsync(
+            Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>PRD-26 §M3：开关校验收敛在命令层，未启用时上传直接拒绝且不解析 ZIP。</summary>
+    [Fact]
+    public async Task 功能未启用时拒绝上传()
+    {
+        var disabledOptions = Substitute.For<IOptionsMonitor<AiOptions>>();
+        disabledOptions.CurrentValue.Returns(new AiOptions { Skill = new AiSkillOptions { Enabled = false } });
+        var handler = new SysAiSkillPackageHandlers.UploadHandler(
+            Substitute.For<ISysAiSkillPackageRepository>(),
+            Substitute.For<IOssProviderResolver>(),
+            Substitute.For<ISysOssRepository>(),
+            Substitute.For<ICurrentUser>(),
+            Substitute.For<IOptions<OssOptions>>(),
+            disabledOptions,
+            TimeProvider.System,
+            NullLogger<SysAiSkillPackageHandlers.UploadHandler>.Instance,
+            Substitute.For<ICacheStore>());
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
+            new UploadAiSkillPackageCommand("skill.zip", "application/zip", [1, 2, 3], null), default).AsTask());
+
+        Assert.Contains("未启用", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task 无引用时按ID去重删除且不误报不存在()
+    public async Task 无引用时按ID去重删除并落逻辑删除标记()
     {
         var repository = Substitute.For<ISysAiSkillPackageRepository>();
-        var skillStore = Substitute.For<IAiAgentSkillStore>();
-        skillStore.HasReferencesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(false);
-        repository.DeleteAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(1);
-        var handler = new SysAiSkillPackageHandlers.DeleteHandler(repository, skillStore);
+        repository.GetForUpdateAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillPackage?>(CreateEntity(7)));
+        repository.SoftDeleteAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+        var handler = new SysAiSkillPackageHandlers.DeleteHandler(
+            repository, NoReferences(), EnabledOptions(), TimeProvider.System, Substitute.For<ICacheStore>());
 
         await handler.Handle(new DeleteAiSkillPackageCommand([7, 7]), default);
 
-        await repository.Received(1).DeleteAsync(7, Arg.Any<CancellationToken>());
+        await repository.Received(1).SoftDeleteAsync(
+            Arg.Is<SysAiSkillPackage>(entity => entity.Id == 7 && entity.DelFlag == "1"
+                && entity.DeleteTime.HasValue),
+            Arg.Any<CancellationToken>());
     }
 }

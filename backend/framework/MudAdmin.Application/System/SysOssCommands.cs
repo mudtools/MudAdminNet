@@ -132,7 +132,9 @@ internal static class SysOssUploader
             {
                 Url = entity.Url,
                 FileName = safeOriginalName,
-                OssId = entity.OssId.ToString(CultureInfo.CurrentCulture)
+                OssId = entity.OssId.ToString(CultureInfo.CurrentCulture),
+                ObjectKey = key,
+                Service = provider.ServiceName
             };
         }
         catch

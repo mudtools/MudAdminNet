@@ -58,6 +58,7 @@
             "Skill:MaxEntries",
             "Skill:AllowedExtensions",
             "Skill:MaxInjectChars",
+            "Skill:RecycleGraceDays",
             "Reasoning:Enabled",
             "Recommendation:Enabled",
             "RemoteFile:Enabled",
@@ -137,7 +138,7 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter（Transport/HostName 为运维决策项，其余连接参数与类默认值一致不落文件【内部调优】）；OperLogRetentionDays/AiChatSessionRetentionDays/LoginLogRetentionDays → operLogClean/aiChatSessionClean/loginInfoClean",
+          "consumer": "SchedulingOptions：JobLogRetentionDays → JobLogCleanJob；InstanceRegistry → ConfigConsistencyValidator（Cluster 形态必须 Redis）与 JobSchedulerBootstrap；Broadcast → RabbitMqBroadcastRouter（Transport/HostName 为运维决策项，其余连接参数与类默认值一致不落文件【内部调优】）；OperLogRetentionDays/AiChatSessionRetentionDays/LoginLogRetentionDays → operLogClean/aiChatSessionClean/loginInfoClean；Ai:Skill:RecycleGraceDays → skillPackageRecycle（技能包 OSS 存储宽限回收，见 AiOptions.AiSkillOptions）",
           "keys": [
             "AiChatSessionRetentionDays",
             "JobLogRetentionDays",

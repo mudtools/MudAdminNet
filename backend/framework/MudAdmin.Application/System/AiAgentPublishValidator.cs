@@ -257,8 +257,8 @@ public sealed class AiAgentPublishValidator(
     }
 
     /// <summary>
-    /// 技能包引用校验（PRD-23 §3.5）：不存在/已删除/已停用直接阻断；
-    /// 冻结版本落后于当前内容时给出 Warning——发布命令会把引用重绑到当前版本，避免运行期用旧快照找不到正文。
+    /// 技能包引用校验（PRD-23 §3.5 / PRD-26）：不存在 / 已删除 / 已停用直接阻断。
+    /// 引用指向具体版本行且行不可变，运行期按 ID 精确命中，不再需要版本落后警告。
     /// </summary>
     private async Task ValidateSkillsAsync(IReadOnlyList<AiAgentSkillBinding> bindings,
         List<AiAgentPublishIssue> issues, CancellationToken ct)
@@ -291,13 +291,6 @@ public sealed class AiAgentPublishValidator(
             {
                 issues.Add(Blocking(AiChatErrorCodes.SkillUnavailable,
                     $"技能包已停用：#{skill.Id} {skill.Name}"));
-                continue;
-            }
-            if (skill.Version != binding.SkillVersion)
-            {
-                issues.Add(Warning("skill_version_stale",
-                    $"技能包「{skill.Name}」内容已更新（当前 v{skill.Version}，草稿绑定 v{binding.SkillVersion}）；"
-                    + "发布时将按当前版本重新冻结"));
             }
         }
     }

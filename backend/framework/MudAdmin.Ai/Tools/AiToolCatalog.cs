@@ -240,9 +240,8 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
             ? Array.Empty<AiPublishedAgent>()
             : await _agentRuntimeReader.ListPublishedAsync(domain, ct);
         var skillRefs = _skillCatalog is null
-            ? Array.Empty<AiSkillPackageRef>()
-            : (await _skillCatalog.ListEnabledAsync(ct))
-                .Select(package => new AiSkillPackageRef(package.Id, package.Version)).ToArray();
+            ? []
+            : (await _skillCatalog.ListEnabledAsync(ct)).Select(package => package.Id).ToArray();
 
         var entries = await CollectAsync(null, agents, null, null, ct, skillRefs);
         return entries.Select(entry => entry.Descriptor).ToList();
@@ -261,7 +260,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills,
         bool excludeWriteTools = false, IReadOnlyList<AiPublishedAgent>? subAgents = null,
         AiSubAgentCallContext? subContext = null, IAiSubAgentInvoker? subAgentInvoker = null,
-        IReadOnlyList<AiSkillPackageRef>? skillRefs = null, CancellationToken ct = default)
+        IReadOnlyList<long>? skillRefs = null, CancellationToken ct = default)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools, subAgents, subContext,
             subAgentInvoker, skillRefs, ct);
@@ -276,7 +275,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     public async Task<IReadOnlyList<string>> GetVisibleNamesAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills,
         IReadOnlyList<AiPublishedAgent>? subAgents = null, AiSubAgentCallContext? subContext = null,
-        IAiSubAgentInvoker? subAgentInvoker = null, IReadOnlyList<AiSkillPackageRef>? skillRefs = null,
+        IAiSubAgentInvoker? subAgentInvoker = null, IReadOnlyList<long>? skillRefs = null,
         CancellationToken ct = default)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools: false, subAgents,
@@ -287,7 +286,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     private async Task<IReadOnlyList<AiToolEntry>> FilterAsync(bool isSuperAdmin,
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, bool excludeWriteTools,
         IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
-        IAiSubAgentInvoker? subAgentInvoker, IReadOnlyList<AiSkillPackageRef>? skillRefs,
+        IAiSubAgentInvoker? subAgentInvoker, IReadOnlyList<long>? skillRefs,
         CancellationToken ct)
     {
         var entries = await CollectAsync(skills, subAgents, subContext, subAgentInvoker, ct, skillRefs);
@@ -316,7 +315,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     private async Task<IReadOnlyList<AiToolEntry>> CollectAsync(AiAgentSkillsConfig? skills,
         IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
         IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct,
-        IReadOnlyList<AiSkillPackageRef>? skillRefs = null)
+        IReadOnlyList<long>? skillRefs = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var entries = new List<AiToolEntry>();
@@ -385,16 +384,26 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
             }
         }
 
-        // 技能包工具（PRD-23 §3.5）：按发布快照冻结的「ID + 版本」读正文，版本不一致即缺席
-        // （不静默换新版）；无版本信息时（仅内部枚举场景）回退为按 ID 读当前启用版本。
+        // 技能包工具（PRD-23 §3.5 / PRD-26）：发布快照冻结的是「版本行 ID」，
+        // 按 ID 精确读启用行（行不可变，ID 即冻结语义）；无引用信息时回退为按 ID 读当前启用版本。
         // 需角色授权且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
-        var packages = _skillCatalog is null
+        var skillIds = skillRefs is { Count: > 0 }
+            ? skillRefs
+            : skills?.SkillPackageIds;
+        var packages = _skillCatalog is null || skillIds is not { Count: > 0 }
             ? []
-            : skillRefs is { Count: > 0 }
-                ? await _skillCatalog.ListEnabledByRefsAsync(skillRefs, ct)
-                : skills?.SkillPackageIds is { Count: > 0 }
-                    ? await _skillCatalog.ListEnabledByIdsAsync(skills.SkillPackageIds, ct)
-                    : [];
+            : await _skillCatalog.ListEnabledByIdsAsync(skillIds, ct);
+        if (_logger is not null && skillIds is { Count: > 0 })
+        {
+            // 防御告警：发布快照引用的技能包未命中目录（被绕过管理端改动 / 数据不一致），
+            // 此时对模型静默隐藏工具，必须留痕便于排查（PRD-26 P0-2）
+            var missing = skillIds.Where(id => packages.All(package => package.Id != id)).ToArray();
+            if (missing.Length > 0)
+            {
+                Log.LogSkillPackagesMissing(_logger, string.Join(",", missing));
+            }
+        }
+
         foreach (var package in packages)
         {
             var toolName = AiSkillToolBuilder.ToolName(package.Name);
@@ -510,5 +519,9 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "单轮工具数 {Count} 超过上限 {Limit}，已按 内置 → 业务 → 子智能体 → 技能 → MCP 顺序裁剪")]
         public static partial void LogToolBudgetExceeded(ILogger logger, int count, int limit);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "发布快照引用的技能包未命中运行时目录（不存在或已停用）：{SkillPackageIds}")]
+        public static partial void LogSkillPackagesMissing(ILogger logger, string skillPackageIds);
     }
 }
