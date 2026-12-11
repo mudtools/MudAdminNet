@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type {
   DocumentCategory,
   DocumentItem,
@@ -77,7 +78,7 @@ const tagSelectOptions = computed(() => {
   return [...merged.values()];
 });
 
-function mergeTagOptions(tags: { id: number | string; name: string }[]) {
+function mergeTagOptions(tags: { id: ID; name: string }[]) {
   const merged = new Map(tagOptions.value.map((item) => [item.value, item]));
   for (const tag of tags) {
     merged.set(String(tag.id), { label: tag.name, value: String(tag.id) });

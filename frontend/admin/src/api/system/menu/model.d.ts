@@ -6,12 +6,12 @@ export interface Menu {
   updateBy?: any;
   updateTime?: any;
   remark?: any;
-  menuId: number;
+  menuId: ID;
   menuName: string;
   /** 国际化键（内置菜单使用；为空表示按中文菜单名展示） */
   i18nKey?: string;
   parentName?: string;
-  parentId: number | string;
+  parentId: ID;
   orderNum: number;
   path: string;
   component?: string;
@@ -37,8 +37,8 @@ export interface Menu {
  * @param label 菜单名称
  */
 export interface MenuOption {
-  id: number;
-  parentId: number;
+  id: ID;
+  parentId: ID;
   label: string;
   weight: number;
   children: MenuOption[];

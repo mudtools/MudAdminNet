@@ -1,3 +1,4 @@
+export type { BaseEntity, ID, IDS } from './common.js';
 export * from './http/index.js';
 export type { RouteMenu, RouteMenuMeta } from './menu.js';
 export type { PageQuery, PageResult } from './pagination.js';

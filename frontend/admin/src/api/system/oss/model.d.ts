@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 export interface OssFile {
   ossId: string;
   fileName: string;
@@ -5,13 +7,14 @@ export interface OssFile {
   fileSuffix: string;
   url: string;
   createTime: string;
-  createBy: number;
+  // 创建者是雪花用户主键，后端按字符串下发
+  createBy: ID;
   createByName: string;
   service: string;
 }
 
 export interface OssConfig {
-  ossConfigId: number;
+  ossConfigId: ID;
   configKey: string;
   accessKey: string;
   secretKey: string;

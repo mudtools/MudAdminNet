@@ -1,4 +1,4 @@
-import type { PageResult } from '@/api/common';
+import type { ID, IDS, PageResult } from '@/api/common';
 import type {
   AiMemoryCreateRequest,
   AiMemoryItem,
@@ -37,19 +37,16 @@ export function aiMemoryCreate(data: AiMemoryCreateRequest) {
 }
 
 /** 更正记忆（类型不可改） */
-export function aiMemoryUpdate(
-  id: number | string,
-  data: AiMemoryUpdateRequest,
-) {
+export function aiMemoryUpdate(id: ID, data: AiMemoryUpdateRequest) {
   return runtime.http.putWithMsg<boolean>(`${Api.root}/${id}`, data);
 }
 
 /** 遗忘记忆（逻辑删除） */
-export function aiMemoryRemove(id: number | string) {
+export function aiMemoryRemove(id: ID) {
   return runtime.http.deleteWithMsg<boolean>(`${Api.root}/${id}`);
 }
 
 /** 批量遗忘记忆（仅本人；返回实际删除条数） */
-export function aiMemoryBatchRemove(ids: (number | string)[]) {
+export function aiMemoryBatchRemove(ids: IDS) {
   return runtime.http.deleteWithMsg<number>(`${Api.root}/batch`, { ids });
 }

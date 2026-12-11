@@ -569,19 +569,16 @@ defineExpose({ store });
   color: var(--ant-color-error);
 }
 
-/* 表格横向滚动容器：保证表头与表体共用同一套列宽，避免长文本按 min-content 折行 */
-.selector__candidate-table :deep(.ant-table-content) {
-  overflow-x: auto;
-}
-
 /* 表格与分页撑满候选区，避免卡片底部出现留白 */
 .selector__candidate-table {
   display: flex;
   flex-direction: column;
 }
 
+/* antdv-next 的 Spin 包裹层类名是 .ant-spin（无 nested-loading），漏掉它整条伸缩链会断，
+   表格退化为按内容高度收缩 */
 .selector__candidate-table :deep(.ant-table-wrapper),
-.selector__candidate-table :deep(.ant-spin-nested-loading),
+.selector__candidate-table :deep(.ant-spin),
 .selector__candidate-table :deep(.ant-spin-container),
 .selector__candidate-table :deep(.ant-table),
 .selector__candidate-table :deep(.ant-table-container),
@@ -596,11 +593,13 @@ defineExpose({ store });
   flex: none;
 }
 
-/* scroll.y 只给表体设了 max-height；此处改为随容器伸展，分页才能贴住底部 */
+/* scroll.y 只给表体设了 max-height/overflow-y；此处改为随容器伸展并按需滚动，
+   分页才能贴住底部，空数据时也不会留下常显的滚动条轨道 */
 .selector__candidate-table :deep(.ant-table-body) {
   flex: 1;
   min-height: 0;
   max-height: none !important;
+  overflow-y: auto !important;
 }
 
 .selector__cell-title {

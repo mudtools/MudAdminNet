@@ -1,3 +1,4 @@
+import type { ID } from '@mud/contracts';
 import type {
   FlowFormVo,
   FlowHisTaskInfo,
@@ -71,7 +72,7 @@ export interface WorkflowExecutionForm {
 }
 
 export interface CompleteTaskReqData {
-  taskId: number | string;
+  taskId: ID;
   skipType?: 'PASS' | 'REJECT';
   targetNodeCode?: string;
   message?: string;
@@ -84,22 +85,22 @@ export interface CompleteTaskReqData {
 }
 
 export interface BackProcessReqData {
-  taskId: number | string;
+  taskId: ID;
   nodeCode?: string;
   message?: string;
   fileId?: string;
 }
 
 export interface WorkflowStartContext {
-  definitionId: number | string;
+  definitionId: ID;
   designRevision: string;
   flowCode: string;
 }
 
 export interface StartWorkFlowReqData {
-  businessId?: number | string;
+  businessId?: ID;
   /** 存在时优先于 flowCode；雪花 ID 必须保持字符串。 */
-  definitionId?: number | string;
+  definitionId?: ID;
   /** 发起页加载到的设计修订号；存在时服务端据此做并发校验。 */
   expectedRevision?: string;
   flowCode?: string;
@@ -110,9 +111,9 @@ export interface StartWorkFlowReqData {
 
 export interface TaskOperationData {
   message?: string;
-  taskId: number | string;
-  userId?: number | string;
-  userIds?: (number | string)[];
+  taskId: ID;
+  userId?: ID;
+  userIds?: ID[];
 }
 
 export type TaskOperationType =
@@ -271,7 +272,7 @@ export interface WorkflowUserQuery extends WorkflowPageQuery {
 }
 
 export interface LeaveVO {
-  id: number | string;
+  id: ID;
   leaveType: number | string;
   startDate: string;
   endDate: string;
@@ -296,5 +297,5 @@ export interface LeaveFormData {
   endDate: string;
   leaveDays?: number | string;
   remark?: string;
-  id?: number | string;
+  id?: ID;
 }

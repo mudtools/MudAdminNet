@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import type { TaskOperationType } from './runtime-types.js';
 import type { WorkflowTaskAction } from './task-actions.js';
 
@@ -22,7 +24,7 @@ export function createTaskAttemptId(
  * 成功或用户开始另一项操作时，由视图层清空该意图。
  */
 export function createTaskIdempotencyKey(
-  taskId: number | string,
+  taskId: ID,
   action: TaskOperationType | WorkflowTaskAction,
   attemptId: string,
 ): string {

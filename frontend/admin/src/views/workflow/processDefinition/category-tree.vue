@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { CategoryTree } from '@/api/workflow/category/model';
 import type { Key } from 'antdv-next/dist/table/interface';
 
@@ -137,7 +138,7 @@ function handleSelect(keys: Key[]) {
   emit('select', keys as string[]);
 }
 
-function isActive(id: number | string) {
+function isActive(id: ID) {
   return String(selectCode.value[0] ?? '') === String(id);
 }
 
@@ -149,11 +150,7 @@ function hasChildren(children?: unknown[]) {
   return Array.isArray(children) && children.length > 0;
 }
 
-function handleMenuClick(
-  info: { key: number | string },
-  id: number | string,
-  label: string,
-) {
+function handleMenuClick(info: { key: ID }, id: ID, label: string) {
   const value = String(id);
   switch (String(info.key) as CategoryTreeAction) {
     case 'create-child': {

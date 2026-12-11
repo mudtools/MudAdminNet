@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID, IDS } from '@/api/common';
 import type { MenuOption } from '@/api/system/menu/model';
 import type { DeptOption } from '@/api/system/role/model';
 import type { MenuDomain } from '@mud/foundation';
@@ -58,14 +59,14 @@ const tabOptions = computed<{ label: string; value: TabKey }[]>(() => [
 const menuDomains: MenuDomain[] = [MENU_DOMAINS.admin, MENU_DOMAINS.biz];
 
 interface RolePermissionData {
-  roleId?: number | string;
+  roleId?: ID;
   roleKey?: string;
   roleName?: string;
   /** 菜单树选择项是否关联显示（角色级，两域共用一个值） */
   menuCheckStrictly: boolean;
   dataScope?: string;
   deptCheckStrictly: boolean;
-  deptIds: (number | string)[];
+  deptIds: IDS;
   /** 乐观锁版本号（每次保存后由接口回传的最新值覆盖） */
   version?: number;
 }
@@ -81,7 +82,7 @@ function getDefaultValues(): RolePermissionData {
 const formData = ref<RolePermissionData>(getDefaultValues());
 
 interface DomainMenuState {
-  checkedKeys: (number | string)[];
+  checkedKeys: IDS;
   loaded: boolean;
   menus: MenuOption[];
 }
@@ -98,7 +99,7 @@ function tableRefOf(domain: MenuDomain) {
   return domain === MENU_DOMAINS.admin ? adminTableRef : bizTableRef;
 }
 
-function checkedKeysOf(domain: MenuDomain): (number | string)[] {
+function checkedKeysOf(domain: MenuDomain): IDS {
   return (
     tableRefOf(domain).value?.getCheckedKeys?.() ??
     menuStates[domain].checkedKeys
@@ -172,7 +173,7 @@ const [BasicModal, modalApi] = useVbenModal({
       menuStates[domain].checkedKeys = [];
     }
 
-    const { id } = modalApi.getData() as { id: number | string };
+    const { id } = modalApi.getData() as { id: ID };
 
     const [record, deptResp] = await Promise.all([
       roleInfo(id),

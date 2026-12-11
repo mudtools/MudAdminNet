@@ -8,6 +8,8 @@
  * 2. 后端 JSON 忽略 null 字段，因此这里一律用可选属性表达，不写 `| null`。
  */
 
+import type { ID } from './common.js';
+
 /** 路由 meta（对应后端 RouterMetaVo） */
 export interface RouteMenuMeta {
   /** 激活菜单路径（隐藏页高亮用） */
@@ -32,7 +34,7 @@ export interface RouteMenu {
   /** 菜单所属域（admin/biz） */
   domain?: string;
   /** 业务应用ID；缺省表示跨应用通用菜单 */
-  businessAppId?: number | string;
+  businessAppId?: ID;
   /** 侧边栏/导航是否隐藏 */
   hidden?: boolean;
   /** 是否为 APP 入口（后端 deviceType=app 时按此剪枝） */

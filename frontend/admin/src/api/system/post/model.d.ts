@@ -1,8 +1,10 @@
+import type { ID } from '@/api/common';
+
 /**
  * @description: Post interface
  */
 export interface Post {
-  postId: number;
+  postId: ID;
   postCode: string;
   postName: string;
   postSort: number;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@mud/contracts';
 import type { AiAgentOption } from '@mud/contracts/ai';
 
 import { computed, ref } from 'vue';
@@ -22,11 +23,11 @@ const props = defineProps<{
   agents: AiAgentOption[];
   /** 是否展示「有未发布改动」：只有能编辑智能体的人（管理端）才关心草稿状态 */
   canManageAgents?: boolean;
-  selectedAgentId?: null | number | string;
+  selectedAgentId?: ID | null;
 }>();
 
 const emit = defineEmits<{
-  pick: [payload: { agentId: number | string; question?: null | string }];
+  pick: [payload: { agentId: ID; question?: null | string }];
 }>();
 
 /** 未配置图标时的统一兜底（与 chat-header、管理端卡片同口径） */

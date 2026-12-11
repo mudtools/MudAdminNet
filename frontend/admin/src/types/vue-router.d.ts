@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 import { Component } from 'vue';
 import { Router, RouteRecordRaw } from 'vue-router';
 
@@ -39,7 +41,7 @@ interface RouteMeta {
   badgeVariants?:
     'default' | 'destructive' | 'primary' | 'success' | 'warning' | string;
   /** 归属业务应用 */
-  businessAppId?: null | number | string;
+  businessAppId?: ID | null;
   /** 路由所属正式域 */
   domain?: string;
   /** 是否开放移动端入口 */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { Menu } from '@/api/system/menu/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -25,7 +26,7 @@ import JsonEditorVue from 'json-editor-vue';
 interface ModalProps {
   /** 新增时的默认域（跟随当前页签或父行），缺省管理端 */
   domain?: string;
-  id?: number | string;
+  id?: ID;
   record?: FormData;
   update?: boolean;
 }

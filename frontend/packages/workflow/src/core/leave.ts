@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import type {
   LeaveFormValues,
   LeaveVO,
@@ -21,7 +23,7 @@ export function parseLeaveId(businessId?: null | string): null | string {
   return id && id !== '0' ? id : null;
 }
 
-export function toLeaveBusinessId(id: number | string): string {
+export function toLeaveBusinessId(id: ID): string {
   return `leave:${String(id).trim()}`;
 }
 

@@ -1,8 +1,10 @@
+import type { ID } from '@mud/contracts';
+
 import dayjs from 'dayjs';
 
 /** 列表项最小契约（与布局的 NotificationItem 结构兼容） */
 export interface MergeableNotification {
-  id: number | string;
+  id: ID;
   date: string;
 }
 

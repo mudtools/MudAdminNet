@@ -5,6 +5,7 @@
   两页高度统一固定为 50vh，弹窗自身不滚动；编号模板页只有分段列表是滚动区。
 -->
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { SysBillRule } from '@/api/system/bill-rule/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -135,7 +136,7 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     modalApi.modalLoading(true);
-    const { id } = modalApi.getData() as { id?: number | string };
+    const { id } = modalApi.getData() as { id?: ID };
     isUpdate.value = !!id;
     activeTab.value = 'basic';
     previewCode.value = undefined;

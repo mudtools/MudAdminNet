@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import type {
   BackProcessReqData,
   CompleteTaskReqData,
@@ -34,7 +36,7 @@ export interface WorkflowTaskActionInput {
   messageType?: string[];
   nodeCode?: string;
   notice?: string;
-  userId?: number | string;
+  userId?: ID;
   variables?: Record<string, unknown>;
 }
 

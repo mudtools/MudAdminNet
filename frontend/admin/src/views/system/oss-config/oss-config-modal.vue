@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { OssConfig } from '@/api/system/oss-config/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -141,7 +142,7 @@ const [BasicModal, modalApi] = useVbenModal({
     modalApi.modalLoading(true);
 
     const { id, record } = modalApi.getData() as {
-      id?: number | string;
+      id?: ID;
       record?: Partial<OssConfig>;
     };
     isUpdate.value = !!id;

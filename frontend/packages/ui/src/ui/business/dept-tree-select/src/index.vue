@@ -6,7 +6,9 @@
   - 岗位联动等业务副作用留在调用方，通过透传的 select 事件处理。
 -->
 <script setup lang="ts">
-import type { DeptTreeNode, ID } from './tree-data';
+import type { ID } from '@mud/contracts';
+
+import type { DeptTreeNode } from './tree-data';
 
 import { computed, h, onMounted, ref } from 'vue';
 

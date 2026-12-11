@@ -1,3 +1,4 @@
+import type { ID } from '@/api/common';
 import type { Menu } from '@/api/system/menu/model';
 
 import { describe, expect, it } from 'vitest';
@@ -10,7 +11,7 @@ import {
   isMenuSelectionDirty,
 } from '../menus-tree';
 
-function menu(partial: Partial<Menu> & { menuId: number }): Menu {
+function menu(partial: Partial<Menu> & { menuId: ID }): Menu {
   return {
     createTime: '',
     menuName: `菜单${partial.menuId}`,

@@ -227,3 +227,28 @@ describe('SelectorDialog 降级', () => {
     expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
   });
 });
+
+describe('SelectorDialog 候选表格布局', () => {
+  it('Spin 包裹层参与伸缩链，表体随容器伸展并按需滚动', async () => {
+    const wrapper = mount(SelectorDialog, {
+      attachTo: document.body,
+      global: { plugins: [i18n], stubs: { teleport: true } },
+      props: { open: true, source: makeSource(), mode: 'multiple' },
+    });
+    await flushPromises();
+
+    // antdv-next 的 Spin 根节点是 .ant-spin；漏掉它表格会按内容高度收缩、底部留白
+    const spin = wrapper.find('.selector__candidate-table > .ant-spin');
+    const spinStyle = getComputedStyle(spin.element as HTMLElement);
+    expect(spinStyle.display).toBe('flex');
+    expect(spinStyle.flexGrow).toBe('1');
+
+    const bodyStyle = getComputedStyle(
+      wrapper.find('.ant-table-body').element as HTMLElement,
+    );
+    expect(bodyStyle.maxHeight).toBe('none');
+    expect(bodyStyle.overflowY).toBe('auto');
+
+    wrapper.unmount();
+  });
+});

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@mud/contracts';
 import type {
   AiAgentBasicConfig,
   AiChatAttachment,
@@ -57,12 +58,12 @@ const props = withDefaults(
     /** 首屏是否先展示智能体卡片墙（多智能体时默认开启） */
     enableAgentPicker?: boolean;
     /** 外部深链指定的智能体；命中可用列表时优先选中并跳过卡片墙 */
-    initialAgentId?: null | number | string;
+    initialAgentId?: ID | null;
     /**
      * 库内问答：锁定单个知识库作用域。
      * 提供后忽略 `initialAgentId`（两者互斥，同传会被服务端拒绝）。
      */
-    knowledgeBaseId?: null | number | string;
+    knowledgeBaseId?: ID | null;
     /** 锁定智能体切换：预览调试等场景下禁止在面板内换智能体，避免与预览作用域错配 */
     lockAgent?: boolean;
     platform: AiDialogPlatform;
@@ -75,7 +76,7 @@ const props = withDefaults(
      * 草稿预览：非空即用该草稿版本配置试聊（不落会话/不记用量），
      * 由平台适配层把请求切到预览端点（PRD-24 P2）。
      */
-    previewAgentVersionId?: null | number | string;
+    previewAgentVersionId?: ID | null;
     /** 当前库名：仅用于面板顶部标识「仅检索本库」 */
     scopeName?: string;
     /** 是否展示历史会话侧栏（库内问答面板默认不展示） */
@@ -441,7 +442,7 @@ async function loadConfig() {
 }
 
 /** 指定智能体的绑定模型（无智能体作用域时为 undefined，走默认模型链） */
-function boundModelKeyOf(id: null | number | string): string | undefined {
+function boundModelKeyOf(id: ID | null): string | undefined {
   const agent = agentOptions.value.find(
     (item) => String(item.agentId) === String(id),
   );
@@ -517,7 +518,7 @@ async function handleNewSession() {
 
 /** 首屏卡片选中：切到该智能体，并把卡片上的开场问题直接发出去 */
 async function handleAgentPicked(payload: {
-  agentId: number | string;
+  agentId: ID;
   question?: null | string;
 }) {
   picking.value = false;
@@ -588,7 +589,7 @@ async function confirmOverrideModel(
   });
 }
 
-async function handleAgentChange(value: null | number | string) {
+async function handleAgentChange(value: ID | null) {
   // 锁定态（草稿预览调试）不允许切换：预览通道只认传入的草稿版本
   if (props.lockAgent) {
     return;

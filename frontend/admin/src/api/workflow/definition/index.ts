@@ -150,7 +150,7 @@ export function workflowDefinitionExport(id: ID) {
  */
 export interface WorkflowSimulationUser {
   nickName?: null | string;
-  userId: number | string;
+  userId: ID;
 }
 
 export interface WorkflowSimulationStep {

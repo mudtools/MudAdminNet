@@ -1,3 +1,4 @@
+import type { ID } from '@/api/common';
 import type { UserInfoResponse } from '@mud/contracts';
 
 import { runtime } from '@/runtime';
@@ -5,7 +6,7 @@ import { runtime } from '@/runtime';
 export interface Role {
   dataScope: string;
   flag: boolean;
-  roleId: number;
+  roleId: ID;
   roleKey: string;
   roleName: string;
   roleSort: number;
@@ -17,7 +18,7 @@ export interface User {
   avatar: string;
   avatarUrl: string;
   createTime: string;
-  deptId: number;
+  deptId: ID;
   deptName: string;
   email: string;
   loginDate: string;
@@ -28,7 +29,7 @@ export interface User {
   roles: Role[];
   sex: string;
   status: string;
-  userId: number;
+  userId: ID;
   userName: string;
   userType: string;
 }
