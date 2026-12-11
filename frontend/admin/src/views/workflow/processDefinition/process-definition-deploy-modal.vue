@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { CategoryTree } from '@/api/workflow/category/model';
 import type { UploadFile } from 'antdv-next';
 
@@ -23,7 +24,7 @@ interface CategoryOption {
   children?: CategoryOption[];
   disabled?: boolean;
   title: string;
-  value: number;
+  value: string;
 }
 
 const [BasicModal, modalApi] = useVbenModal({
@@ -41,16 +42,17 @@ const [BasicModal, modalApi] = useVbenModal({
 
 const fileList = ref<UploadFile[]>([]);
 const categories = ref<CategoryOption[]>([]);
-const categoryId = ref<number>();
+// 流程分类主键是雪花 ID（> 2^53），全程按字符串处理，Number() 会丢精度导致导入到错误分类
+const categoryId = ref<string>();
 const categoryLoading = ref(false);
 
 function toOptions(nodes: CategoryTree[]): CategoryOption[] {
   return nodes.map((node) => ({
     children: node.children?.length ? toOptions(node.children) : undefined,
     // 根目录仅用于挂载分类，不能作为导入目标
-    disabled: Number(node.id) === 0,
+    disabled: String(node.id) === '0',
     title: node.label,
-    value: Number(node.id),
+    value: String(node.id),
   }));
 }
 
@@ -58,11 +60,13 @@ async function loadCategories() {
   categoryLoading.value = true;
   try {
     categories.value = toOptions(await categoryTree());
-    const defaultCategory = Number(modalApi.getData()?.category);
+    const defaultCategory = modalApi.getData()?.category as ID | undefined;
+    const normalized =
+      defaultCategory === undefined || defaultCategory === null
+        ? ''
+        : String(defaultCategory);
     categoryId.value =
-      Number.isFinite(defaultCategory) && defaultCategory !== 0
-        ? defaultCategory
-        : undefined;
+      normalized === '' || normalized === '0' ? undefined : normalized;
   } catch {
     categories.value = [];
     categoryId.value = undefined;
@@ -76,7 +80,7 @@ async function handleSubmit() {
     message.warning(t('pages.workflow.processDefinition.selectJsonFile'));
     return;
   }
-  if (categoryId.value === undefined || categoryId.value === 0) {
+  if (!categoryId.value || categoryId.value === '0') {
     message.warning(t('pages.workflow.processDefinition.selectCategory'));
     return;
   }
