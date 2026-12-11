@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import type {
   LeaveFormData,
   LeaveFormValues,
@@ -30,7 +32,7 @@ export interface UseWorkflowLeaveOptions {
   context?: WorkflowViewContext;
   definitionId?: () => string | undefined;
   initialValue?: LeaveVO;
-  leaveId?: number | string;
+  leaveId?: ID;
 }
 
 export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
@@ -50,7 +52,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   }
 
   async function load(
-    id: number | string = options.leaveId ?? leave.value?.id ?? '',
+    id: ID = options.leaveId ?? leave.value?.id ?? '',
   ): Promise<void> {
     if (id === '') return;
     const token = ++loadToken;

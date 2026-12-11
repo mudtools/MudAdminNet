@@ -1,4 +1,4 @@
-import type { DictData } from '@mud/contracts';
+import type { DictData, ID } from '@mud/contracts';
 import type { DefJson, FlowFormVo } from '@mud/contracts/workflow';
 
 import type {
@@ -40,9 +40,9 @@ import { ContentTypeEnum } from '@mud/contracts/http';
 
 /** 用户选项响应行：雪花 ID 可能是数字或字符串，统一收敛为字符串。 */
 interface WorkflowDirectoryUserRow {
-  deptId?: null | number | string;
+  deptId?: ID | null;
   nickName?: null | string;
-  userId: number | string;
+  userId: ID;
   userName: string;
 }
 
@@ -55,7 +55,7 @@ interface WorkflowHandlerRow {
 
 interface WorkflowHandlerTreeNode {
   children?: WorkflowHandlerTreeNode[];
-  id?: null | number | string;
+  id?: ID | null;
   name?: null | string;
 }
 
@@ -75,7 +75,7 @@ export interface WorkflowAttachment {
 }
 
 export interface WorkflowNextNodeQuery {
-  taskId: number | string;
+  taskId: ID;
   nodeCode?: string;
 }
 
@@ -94,18 +94,15 @@ export interface WorkflowTaskApi {
     meta?: WorkflowWriteMeta,
   ): Promise<unknown>;
   flowInfo(businessId: string): Promise<FlowInfoResponse>;
-  getBackNodes(
-    taskId: number | string,
-    nodeCode?: string,
-  ): Promise<NextNodeInfo[]>;
+  getBackNodes(taskId: ID, nodeCode?: string): Promise<NextNodeInfo[]>;
   getInstanceByBusinessId(businessId: string): Promise<FlowInstanceInfo>;
   getNextNodes(data: WorkflowNextNodeQuery): Promise<NextNodeInfo[]>;
-  getTask(taskId: number | string): Promise<FlowTaskInfo | null>;
+  getTask(taskId: ID): Promise<FlowTaskInfo | null>;
   loadForm(
     source: WorkflowFormLoadSource,
-    id: number | string,
+    id: ID,
   ): Promise<null | WorkflowExecutionForm>;
-  markCcRead(hisTaskId: number | string): Promise<unknown>;
+  markCcRead(hisTaskId: ID): Promise<unknown>;
   pageCopies(
     params: WorkflowPageQuery,
   ): Promise<WorkflowPageResult<FlowTaskInfo>>;
@@ -128,17 +125,14 @@ export interface WorkflowTaskApi {
     data: TaskOperationData,
     meta?: WorkflowWriteMeta,
   ): Promise<unknown>;
-  claimTask(
-    taskId: number | string,
-    meta?: WorkflowWriteMeta,
-  ): Promise<unknown>;
+  claimTask(taskId: ID, meta?: WorkflowWriteMeta): Promise<unknown>;
 }
 
 export interface WorkflowLeaveApi {
   add(data: LeaveFormData): Promise<LeaveVO>;
-  get(id: number | string): Promise<LeaveVO>;
+  get(id: ID): Promise<LeaveVO>;
   list(params: WorkflowPageQuery): Promise<WorkflowPageResult<LeaveVO>>;
-  remove(id: number | string): Promise<unknown>;
+  remove(id: ID): Promise<unknown>;
   update(data: LeaveFormData): Promise<LeaveVO>;
 }
 
@@ -234,7 +228,7 @@ export interface WorkflowApiResolverOptions {
   leave?: boolean;
 }
 
-function toId(id: number | string): string {
+function toId(id: ID): string {
   return String(id);
 }
 
@@ -279,9 +273,7 @@ export function createWorkflowApiResolver(
 ): WorkflowApiResolver {
   const { client, dictCache } = options;
 
-  async function getTask(
-    taskId: number | string,
-  ): Promise<FlowTaskInfo | null> {
+  async function getTask(taskId: ID): Promise<FlowTaskInfo | null> {
     return client.get<FlowTaskInfo>(
       `/workflow/task/getTask/${encodeURIComponent(toId(taskId))}`,
     );

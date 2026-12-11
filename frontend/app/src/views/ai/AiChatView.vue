@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@mud/contracts';
 import type {
   AiChatAttachment,
   AiChatCitation,
@@ -355,7 +356,7 @@ async function applyKnowledgeScope() {
 }
 
 /** 切换智能体会清空当前上下文，必须二次确认（与 PC 端同一语义） */
-async function selectAgent(agentId: number | string) {
+async function selectAgent(agentId: ID) {
   if (String(agentId) === String(chat.agentId.value)) {
     return;
   }

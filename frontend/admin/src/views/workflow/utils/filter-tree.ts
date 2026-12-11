@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 /** 分类树节点的最小结构：只需要 label 与 children 即可参与过滤 */
 export interface FilterableTreeNode {
   children?: FilterableTreeNode[];
@@ -38,7 +40,7 @@ export function filterTreeByKeyword<T extends FilterableTreeNode>(
 
 interface KeyedTreeNode {
   children?: KeyedTreeNode[];
-  id: number | string;
+  id: ID;
 }
 
 /** 收集树中全部节点的 key，用于搜索时自动展开命中结果 */

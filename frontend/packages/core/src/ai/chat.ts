@@ -34,7 +34,7 @@ export interface AiChatDeps {
   getAccessToken(): null | string;
   getClientId(): null | string;
   /** 草稿预览通道：返回草稿版本 ID 时，本轮请求走不落库的预览端点 */
-  getPreviewAgentVersionId?(): null | number | string;
+  getPreviewAgentVersionId?(): AiChatId | null;
   onUnauthorized?(): void;
 }
 
