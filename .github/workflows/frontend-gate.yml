@@ -1,0 +1,102 @@
+name: frontend-gate
+
+# 前端交付门禁：
+#   quality = `pnpm lint && pnpm typecheck && pnpm test:unit`（每次 PR/push，Ubuntu，几分钟级）
+#   full    = `pnpm gate`（+ 三端构建 + 体积/产物检查，仅在手动与定时触发）
+# 注意：pnpm check 里的 check:api-drift 会读取
+# backend/tests/MudAdmin.ContractTests/Baselines/openapi.baseline.json，
+# 因此后端基线变更也要触发本工作流。
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'frontend/**'
+      - 'backend/tests/MudAdmin.ContractTests/Baselines/**'
+      - '.github/workflows/frontend-gate.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'backend/tests/MudAdmin.ContractTests/Baselines/**'
+      - '.github/workflows/frontend-gate.yml'
+  schedule:
+    - cron: '0 18 * * 6' # 每周日 02:00（北京时间）跑一次全量构建门
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: lint + typecheck + unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # test:unit 内部已包含 pnpm check，此处按 AGENTS.md 的门禁顺序显式执行
+      - name: lint
+        run: pnpm lint
+
+      - name: typecheck
+        run: pnpm typecheck
+
+      - name: unit
+        run: pnpm test:unit
+
+  full:
+    name: pnpm gate（构建 + 体积/产物）
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # 体积基线 scripts/size-baseline.json 由 Windows 本地生成，Windows runner 才能
+    # 保证 build:app:native / check:size / check:artifacts 与基线同源比对。
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # build:app:native 强制要求完整 HTTPS 地址（app/vite.config.ts 校验），
+      # process.env 优先级高于 .env.native，因此这里注入占位地址即可，不涉及真实部署。
+      VITE_API_BASE_URL: https://ci.invalid
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 全量门禁
+        run: pnpm gate

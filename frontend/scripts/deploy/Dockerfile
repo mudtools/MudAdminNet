@@ -1,7 +1,8 @@
 # ==============================
 # Stage 1: 构建阶段
 # ==============================
-FROM node:22-slim AS builder
+# 与 frontend/package.json 的 engines（^22.18 || ^24）对齐，取 24 作为构建基线
+FROM node:24-slim AS builder
 
 # 设置环境变量
 ENV PNPM_HOME="/pnpm"
@@ -10,16 +11,17 @@ ENV PATH="$PNPM_HOME:$PATH"
 ENV NODE_OPTIONS=--max-old-space-size=8192
 ENV TZ=Asia/Shanghai
 
-# 启用 corepack 以使用 pnpm
-RUN npm i -g corepack
+# Node 自带 corepack；pnpm 版本由 package.json 的 packageManager（12.21.0）决定，
+# 不在 Dockerfile 里硬编码，避免两处版本漂移。必须 enable 才会生成 pnpm 命令。
+RUN corepack enable
 
 WORKDIR /app
 
 # 复制项目文件
 COPY . .
 
-# 安装依赖；仓库不提交锁文件，catalog 固定共享依赖版本
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --no-frozen-lockfile
+# 安装依赖；pnpm-lock.yaml 已入库，镜像与 CI 必须 frozen 安装以保证可复现
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 # 构建管理端、业务端与移动 H5；原生包由发布流水线注入 HTTPS 地址后构建
 RUN pnpm build:admin && pnpm build:biz && pnpm build:app:h5

@@ -1,0 +1,11 @@
+# 构建上下文 = frontend/。node_modules 与 dist 必须排除，否则上下文可达数 GB。
+**/node_modules
+**/dist
+**/coverage
+**/.turbo
+**/.cache
+**/playwright-report
+**/test-results
+**/*.log
+.git
+.github
