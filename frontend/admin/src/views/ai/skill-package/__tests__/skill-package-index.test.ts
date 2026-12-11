@@ -414,6 +414,7 @@ describe('AI 技能包列表', () => {
     expect(api.aiSkillPackageSetStatus).toHaveBeenCalledWith({
       ids: ['7001'],
       status: '1',
+      scope: 'package',
     });
     expect(api.aiSkillPackageList).toHaveBeenCalledTimes(2);
   });
@@ -531,5 +532,55 @@ describe('AI 技能包列表', () => {
     expect(window.message.success).toHaveBeenCalledWith(
       '内容与现有版本 v3 一致，未重复创建',
     );
+  });
+
+  it('版本抽屉启停传 scope=version 只作用于单版本', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '详情')
+      ?.trigger('click');
+    await flushPromises();
+    await findButton(wrapper, '版本历史')?.trigger('click');
+    await flushPromises();
+
+    const drawer = wrapper.find('.antdrawer.overlay');
+    const toggle = drawer
+      .findAll('button')
+      .find((node) => node.text().trim() === '禁用');
+    expect(toggle).toBeDefined();
+    await toggle?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageSetStatus).toHaveBeenCalledWith({
+      ids: ['7001'],
+      status: '1',
+      scope: 'version',
+    });
+  });
+
+  it('详情内可打开引用影响面并加载引用列表', async () => {
+    api.aiSkillPackageReferences.mockResolvedValue([
+      { agentId: '9', agentName: '客服助手', status: '1', versionNo: 1 },
+    ]);
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '详情')
+      ?.trigger('click');
+    await flushPromises();
+    const referenceButton = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('引用'));
+    expect(referenceButton).toBeDefined();
+    await referenceButton?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageReferences).toHaveBeenCalledWith('7001');
+    expect(wrapper.text()).toContain('客服助手');
   });
 });

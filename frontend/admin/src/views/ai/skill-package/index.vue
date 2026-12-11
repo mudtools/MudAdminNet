@@ -292,7 +292,12 @@ async function handleToggleVersion(version: AiSkillVersion) {
   const status = version.status === '0' ? '1' : '0';
   versionActionId.value = version.id;
   try {
-    await aiSkillPackageSetStatus({ ids: [version.id], status });
+    // 版本抽屉=单版本治理：仅作用于该版本行
+    await aiSkillPackageSetStatus({
+      ids: [version.id],
+      status,
+      scope: 'version',
+    });
     await reloadVersions();
     await refresh();
   } catch {
@@ -305,7 +310,7 @@ async function handleToggleVersion(version: AiSkillVersion) {
 async function handleDeleteVersion(version: AiSkillVersion) {
   versionActionId.value = version.id;
   try {
-    await aiSkillPackageRemove([version.id]);
+    await aiSkillPackageRemove([version.id], 'version');
     await reloadVersions();
     await refresh();
   } catch {
@@ -359,7 +364,8 @@ async function handleToggleStatus(row: AiSkillPackage) {
 }
 
 async function handleSetStatus(row: AiSkillPackage, status: '0' | '1') {
-  await aiSkillPackageSetStatus({ ids: [row.id], status });
+  // 列表/卡片=整包：作用于该技能名下全部版本，避免漏掉被引用的旧版本
+  await aiSkillPackageSetStatus({ ids: [row.id], status, scope: 'package' });
   await refresh();
 }
 
@@ -385,6 +391,7 @@ function handleBatchStatus(status: '0' | '1') {
       await aiSkillPackageSetStatus({
         ids: records.map((item) => item.id),
         status,
+        scope: 'package',
       });
       // 清空表格选中态后同步本地引用，否则批量按钮仍持有已操作行
       tableRef.value?.clearCheckboxRow();
@@ -411,7 +418,7 @@ function confirmDelete(done: () => Promise<void>) {
 
 async function handleDelete(row: AiSkillPackage) {
   confirmDelete(async () => {
-    await aiSkillPackageRemove([row.id]);
+    await aiSkillPackageRemove([row.id], 'package');
     tableRef.value?.setCheckboxRow(row, false);
     checkedRows.value = checkedRows.value.filter((item) => item.id !== row.id);
   });

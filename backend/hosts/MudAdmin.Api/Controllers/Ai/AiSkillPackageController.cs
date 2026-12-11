@@ -95,7 +95,7 @@ public sealed class AiSkillPackageController(IMediator mediator) : ControllerBas
             new UploadAiSkillPackageCommand(file.FileName, file.ContentType, memory.ToArray(), changeNote), ct));
     }
 
-    /// <summary>启停（PUT /ai/skill-package/status）</summary>
+    /// <summary>启停（PUT /ai/skill-package/status，body.scope=package|version，缺省整包）</summary>
     [HttpPut("status")]
     [OperLog("AI 技能包", BusinessType.Update, Action = "启停技能包", Target = "技能包", ExcludeParamNames = "ids")]
     [RequirePermission("ai:skill:manage")]
@@ -105,22 +105,23 @@ public sealed class AiSkillPackageController(IMediator mediator) : ControllerBas
         {
             throw new ServiceException("技能包 ID 不能为空");
         }
-        await mediator.Send(new SetAiSkillPackageStatusCommand(body.Ids, body.Status), ct);
+        await mediator.Send(new SetAiSkillPackageStatusCommand(body.Ids, body.Status,
+            body.Scope ?? AiSkillScopes.Package), ct);
         return R.Ok();
     }
 
-    /// <summary>删除（DELETE /ai/skill-package/{ids}，逗号分隔；被智能体引用的技能包禁止删除）</summary>
+    /// <summary>删除（DELETE /ai/skill-package/{ids}，逗号分隔；query scope=package|version，缺省整包；被引用禁止删除）</summary>
     [HttpDelete("{ids}")]
     [OperLog("AI 技能包", BusinessType.Delete, Action = "删除技能包", Target = "技能包", TargetRouteKey = "ids")]
     [RequirePermission("ai:skill:manage")]
-    public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
+    public async Task<R<object?>> Remove([FromRoute] string ids, [FromQuery] string? scope, CancellationToken ct)
     {
         var idArray = IdListUtils.ParseLongIds(ids);
         if (idArray.Length == 0)
         {
             throw new ServiceException("技能包 ID 不能为空");
         }
-        await mediator.Send(new DeleteAiSkillPackageCommand(idArray), ct);
+        await mediator.Send(new DeleteAiSkillPackageCommand(idArray, scope ?? AiSkillScopes.Package), ct);
         return R.Ok();
     }
 }

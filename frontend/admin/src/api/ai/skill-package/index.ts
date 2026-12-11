@@ -5,6 +5,7 @@ import type {
   AiSkillPackageListQuery,
   AiSkillPackageStatusPayload,
   AiSkillReference,
+  AiSkillScope,
   AiSkillUploadResult,
   AiSkillVersion,
 } from './model';
@@ -58,12 +59,20 @@ export function aiSkillPackageUpload(file: File, changeNote?: string) {
   });
 }
 
-/** 批量启停（状态仅 0/1；被任意智能体版本引用时后端拒绝） */
+/** 启停（状态仅 0/1；被引用时后端拒绝；scope 缺省整包） */
 export function aiSkillPackageSetStatus(data: AiSkillPackageStatusPayload) {
   return runtime.http.putWithMsg<void>('/ai/skill-package/status', data);
 }
 
-/** 删除（逗号分隔 ID；逻辑删除，OSS 字节由回收任务宽限后清理） */
-export function aiSkillPackageRemove(ids: ID[]) {
-  return runtime.http.deleteWithMsg<void>(`${Api.root}/${ids.join(',')}`);
+/**
+ * 删除（逗号分隔 ID；逻辑删除，OSS 字节由回收任务宽限后清理）。
+ * `scope` 走 URL 查询串绑定后端 `[FromQuery] scope`：缺省整包，版本抽屉传 version。
+ */
+export function aiSkillPackageRemove(
+  ids: ID[],
+  scope: AiSkillScope = 'package',
+) {
+  return runtime.http.deleteWithMsg<void>(
+    `${Api.root}/${ids.join(',')}?scope=${scope}`,
+  );
 }

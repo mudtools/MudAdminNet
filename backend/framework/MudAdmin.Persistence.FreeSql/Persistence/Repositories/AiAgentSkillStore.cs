@@ -103,11 +103,21 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
         => (int)await fsql.Select<AgentSkillRef>().Where(a => a.SkillPackageId == skillPackageId)
             .CountAsync(ct);
 
-    public async Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesAsync(long skillPackageId,
+    public Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesAsync(long skillPackageId,
         CancellationToken ct = default)
+        => ListReferencesBySkillIdsAsync([skillPackageId], ct);
+
+    public async Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesBySkillIdsAsync(
+        IReadOnlyCollection<long> skillPackageIds, CancellationToken ct = default)
     {
+        var ids = skillPackageIds.Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
         var refs = await fsql.Select<AgentSkillRef>()
-            .Where(a => a.SkillPackageId == skillPackageId)
+            .Where(a => ids.Contains(a.SkillPackageId))
             .ToListAsync(a => a.AgentVersionId, ct);
         var versionIds = refs.Distinct().ToArray();
         if (versionIds.Length == 0)

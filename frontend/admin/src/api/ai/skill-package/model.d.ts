@@ -3,6 +3,12 @@ import type { PageQuery } from '@/api/common';
 /** 技能包状态：0 启用 / 1 停用（与后端 SysAiSkillPackage 一致） */
 export type AiSkillPackageStatus = '0' | '1';
 
+/**
+ * 技能包治理作用域（与后端 AiSkillScopes 一致）：
+ * package = 整包（该技能名下全部未删除版本，列表/卡片默认）；version = 仅单个版本（版本抽屉）。
+ */
+export type AiSkillScope = 'package' | 'version';
+
 /** 资源清单条目（路径 + 字节数 + 摘要；详情接口返回） */
 export interface AiSkillResourceSummary {
   path: string;
@@ -55,6 +61,8 @@ export interface AiSkillUploadResult {
 export interface AiSkillPackageStatusPayload {
   ids: string[];
   status: AiSkillPackageStatus;
+  /** 作用域：缺省 package（整包）；版本抽屉传 version */
+  scope?: AiSkillScope;
 }
 
 /** 版本历史条目（同一技能名下的单个版本行） */

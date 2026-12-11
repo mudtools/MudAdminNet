@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
+using MudAdmin.Ai.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -104,13 +105,27 @@ internal sealed class GuardedAIFunction(
         {
             return result;
         }
+
+        // P2-2：若结果含技能注入边界，截断时必须保留完整的结束边界，避免防注入隔离块被截断破坏
+        string content;
+        if (AiSkillToolBuilder.TryReadBoundaries(text, out var endMarker))
+        {
+            var suffixLength = endMarker.Length + 1; // "…" + 结束边界
+            var headLength = Math.Clamp(limit - suffixLength, 0, text.Length);
+            content = string.Concat(text.AsSpan(0, headLength), "…", endMarker);
+        }
+        else
+        {
+            content = text[..limit];
+        }
+
         return JsonSerializer.Serialize(new
         {
             error = "tool_result_truncated",
             message = $"工具返回内容超过单条上限（{limit} 字符），已截断；请缩小范围后重试",
             truncated = true,
             chars = text.Length,
-            content = text[..limit]
+            content
         }, ErrorSerializerOptions);
     }
 

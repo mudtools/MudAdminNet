@@ -390,8 +390,11 @@ public class AiToolCatalogTests
             JsonElement element => element.GetString(),
             _ => result?.ToString()
         };
-        Assert.StartsWith(AiSkillToolBuilder.StartMarker, text, StringComparison.Ordinal);
-        Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.NotNull(text);
+        Assert.StartsWith(AiSkillToolBuilder.StartMarkerPrefix, text, StringComparison.Ordinal);
+        Assert.True(AiSkillToolBuilder.TryReadBoundaries(text, out var endMarker));
+        Assert.EndsWith(endMarker + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Equal(NonceOf(text, start: true), NonceOf(endMarker, start: false));
         Assert.Contains("附带资源（只读引用，需要时请按路径说明去读取，不要臆造内容）", text, StringComparison.Ordinal);
         Assert.Contains("第一行摘要", text, StringComparison.Ordinal);
         // 资源只注入路径与摘要，不注入全文
@@ -463,13 +466,28 @@ public class AiToolCatalogTests
 
         Assert.True(content.Length <= 300, $"注入长度 {content.Length} 超过上限 300");
         Assert.Contains("技能内容已按单工具注入上限 300 字符截断", content, StringComparison.Ordinal);
-        Assert.StartsWith(AiSkillToolBuilder.StartMarker, content, StringComparison.Ordinal);
-        Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, content, StringComparison.Ordinal);
+        Assert.StartsWith(AiSkillToolBuilder.StartMarkerPrefix, content, StringComparison.Ordinal);
+        Assert.True(AiSkillToolBuilder.TryReadBoundaries(content, out var contentEnd));
+        Assert.EndsWith(contentEnd + Environment.NewLine, content, StringComparison.Ordinal);
+        Assert.Equal(NonceOf(content, start: true), NonceOf(contentEnd, start: false));
 
         // 预算极端小时仍保留起止边界（防注入隔离不可省）
         var tiny = AiSkillToolBuilder.BuildContent(package, 8);
-        Assert.StartsWith(AiSkillToolBuilder.StartMarker, tiny, StringComparison.Ordinal);
-        Assert.EndsWith(AiSkillToolBuilder.EndMarker + Environment.NewLine, tiny, StringComparison.Ordinal);
+        Assert.StartsWith(AiSkillToolBuilder.StartMarkerPrefix, tiny, StringComparison.Ordinal);
+        Assert.True(AiSkillToolBuilder.TryReadBoundaries(tiny, out var tinyEnd));
+        Assert.EndsWith(tinyEnd + Environment.NewLine, tiny, StringComparison.Ordinal);
+        Assert.Equal(NonceOf(tiny, start: true), NonceOf(tinyEnd, start: false));
+    }
+
+    /// <summary>从起始/结束边界中提取 nonce（用于断言起止 nonce 一致）。</summary>
+    private static string NonceOf(string text, bool start)
+    {
+        var pattern = start
+            ? "<<<技能指令开始:([A-Za-z0-9_-]+)>>>"
+            : "<<<技能指令结束:([A-Za-z0-9_-]+)>>>";
+        var match = System.Text.RegularExpressions.Regex.Match(text, pattern);
+        Assert.True(match.Success, $"未找到{(start ? "起始" : "结束")}边界：{text}");
+        return match.Groups[1].Value;
     }
 
     private static AiPublishedSkillPackage BuildSkillPackage(long id, string name, string description,

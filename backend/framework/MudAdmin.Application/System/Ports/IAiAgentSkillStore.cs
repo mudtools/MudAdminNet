@@ -27,6 +27,10 @@ public interface IAiAgentSkillStore
 
     /// <summary>引用影响面明细（智能体名 + 版本号 + 版本状态），供管理端展示。</summary>
     Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesAsync(long skillPackageId, CancellationToken ct = default);
+
+    /// <summary>批量引用影响面：按一组技能版本行 ID（<c>SkillPackageId IN (...)</c>）一次查询，供整包治理用。</summary>
+    Task<IReadOnlyList<AiSkillReferenceItem>> ListReferencesBySkillIdsAsync(
+        IReadOnlyCollection<long> skillPackageIds, CancellationToken ct = default);
 }
 
 /// <summary>技能包引用绑定：指向一个具体的技能版本行。</summary>

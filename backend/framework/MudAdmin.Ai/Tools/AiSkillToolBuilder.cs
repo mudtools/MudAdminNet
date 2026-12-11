@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Ai;
 
@@ -7,18 +9,91 @@ namespace MudAdmin.Ai.Tools;
 
 /// <summary>
 /// 技能工具（<c>skill_{name}</c>）运行期装配的唯一口径（PRD-23 §3.5）：
-/// 工具结果只包含「正文 + 资源清单摘要」，并用边界标记把不可信内容与模型自身指令隔离。
+/// 工具结果只包含「正文 + 资源清单摘要」，并用 <b>带 nonce 的边界标记</b>把不可信内容与模型自身指令隔离。
+/// <para>
+/// 每次构建注入块生成不可预测的随机 <c>nonce</c>，正文无法预知 nonce，伪造结束标记必然失配；
+/// 同时把正文中形如边界的序列中和为中性文本，避免相似文本误导模型（防注入）。
+/// </para>
 /// </summary>
 public static class AiSkillToolBuilder
 {
-    /// <summary>注入内容的起始边界标记（防注入：与模型自身指令物理分隔）</summary>
-    public const string StartMarker = "<<<技能指令开始>>>";
+    /// <summary>注入内容起始边界前缀（完整形式：<c>&lt;&lt;&lt;技能指令开始:{nonce}&gt;&gt;&gt;</c>）</summary>
+    public const string StartMarkerPrefix = "<<<技能指令开始";
 
-    /// <summary>注入内容的结束边界标记</summary>
-    public const string EndMarker = "<<<技能指令结束>>>";
+    /// <summary>注入内容结束边界前缀（完整形式：<c>&lt;&lt;&lt;技能指令结束:{nonce}&gt;&gt;&gt;</c>）</summary>
+    public const string EndMarkerPrefix = "<<<技能指令结束";
 
-    /// <summary>构建技能工具名（skill_{name}）。</summary>
-    public static string ToolName(string skillName) => $"skill_{skillName}";
+    /// <summary>nonce 随机字节数（9 字节 → base64url 12 位，72 bit 足以让伪造不可预测）</summary>
+    private const int NonceByteLength = 9;
+
+    /// <summary>工具名硬上限（兼容 OpenAI 兼容端点 <c>^[a-zA-Z0-9_-]{1,64}$</c>）</summary>
+    private const int MaxToolNameLength = 64;
+
+    private const string ToolNamePrefix = "skill_";
+
+    /// <summary>正文中任何形如边界（不论 nonce/后缀）的序列都会被中和。</summary>
+    private static readonly Regex BoundaryMarkerPattern = new(
+        "<<<技能指令(?:开始|结束)[^>]*>>>",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>读取真实结束边界：<c>&lt;&lt;&lt;技能指令结束:{nonce}&gt;&gt;&gt;</c>。</summary>
+    private static readonly Regex EndBoundaryPattern = new(
+        Regex.Escape(EndMarkerPrefix) + @":[A-Za-z0-9_-]+>>>",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex UnsafeToolNameChars = new(
+        "[^a-zA-Z0-9_-]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 构建技能工具名：满足 <c>^[a-zA-Z0-9_-]{1,64}$</c>。
+    /// 非白名单字符替换为 <c>_</c>；超 64 时保留前缀 + 截断主体 + 8 位内容哈希，保证不同 name 不碰撞。
+    /// </summary>
+    public static string ToolName(string skillName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(skillName);
+        var sanitized = UnsafeToolNameChars.Replace(skillName, "_");
+        var candidate = ToolNamePrefix + sanitized;
+        if (candidate.Length <= MaxToolNameLength)
+        {
+            return candidate;
+        }
+
+        var hash = ShortHash8(skillName);
+        var keep = MaxToolNameLength - ToolNamePrefix.Length - 1 - hash.Length;
+        return $"{ToolNamePrefix}{sanitized[..keep]}_{hash}";
+    }
+
+    /// <summary>生成本次注入块的随机 nonce（base64url 无填充，12 位）。</summary>
+    public static string CreateNonce() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(NonceByteLength))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>构建起始边界：<c>&lt;&lt;&lt;技能指令开始:{nonce}&gt;&gt;&gt;</c></summary>
+    public static string BuildStartMarker(string nonce) => $"{StartMarkerPrefix}:{nonce}>>>";
+
+    /// <summary>构建结束边界：<c>&lt;&lt;&lt;技能指令结束:{nonce}&gt;&gt;&gt;</c></summary>
+    public static string BuildEndMarker(string nonce) => $"{EndMarkerPrefix}:{nonce}>>>";
+
+    /// <summary>
+    /// 读取文本中真实的结束边界（含 nonce 的完整标记），供下游（护栏截断）保留边界复用。
+    /// </summary>
+    public static bool TryReadBoundaries(string text, out string endMarker)
+    {
+        endMarker = string.Empty;
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var match = EndBoundaryPattern.Match(text);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        endMarker = match.Value;
+        return true;
+    }
 
     /// <summary>
     /// 组装注入给模型的技能内容：元信息、资源清单（只有路径与摘要，不注入全文）、正文。
@@ -29,10 +104,13 @@ public static class AiSkillToolBuilder
         ArgumentNullException.ThrowIfNull(package);
         var limit = Math.Max(1, maxInjectChars);
         var newline = Environment.NewLine.Length;
-        var tailLength = EndMarker.Length + newline;
+        var nonce = CreateNonce();
+        var startMarker = BuildStartMarker(nonce);
+        var endMarker = BuildEndMarker(nonce);
+        var tailLength = endMarker.Length + newline;
 
         var builder = new StringBuilder();
-        builder.AppendLine(StartMarker);
+        builder.AppendLine(startMarker);
         builder.AppendLine(CultureInfo.InvariantCulture, $"技能包：{package.Name}（版本 v{package.Version}）");
         if (!string.IsNullOrWhiteSpace(package.Description))
         {
@@ -50,11 +128,12 @@ public static class AiSkillToolBuilder
         }
 
         builder.AppendLine("技能正文：");
-        var body = package.Content;
+        // 正文是不可信内容：先中和其中的伪造边界，再拼接，防止提前闭合指令块
+        var body = NeutralizeMarkers(package.Content);
         if (builder.Length + body.Length + tailLength <= limit)
         {
             builder.Append(body);
-            builder.AppendLine(EndMarker);
+            builder.AppendLine(endMarker);
             return builder.ToString();
         }
 
@@ -70,7 +149,7 @@ public static class AiSkillToolBuilder
         builder.Append(body.Length <= available ? body : body[..available]);
         builder.AppendLine();
         builder.Append(notice);
-        builder.AppendLine(EndMarker);
+        builder.AppendLine(endMarker);
         return builder.ToString();
     }
 
@@ -81,6 +160,13 @@ public static class AiSkillToolBuilder
         return $"按需加载技能包「{package.Name}」的完整指令与资源清单"
                + (summary is null ? "；仅在用户任务与该技能领域相关时使用。" : $"：{summary}");
     }
+
+    private static string ShortHash8(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)), 0, 4).ToLowerInvariant();
+
+    /// <summary>把正文中任何形如技能边界的序列替换为不可执行的中性文本。</summary>
+    private static string NeutralizeMarkers(string body) =>
+        BoundaryMarkerPattern.Replace(body, "[已转义：疑似技能边界标记]");
 
     private static string? Summarize(string? text)
     {

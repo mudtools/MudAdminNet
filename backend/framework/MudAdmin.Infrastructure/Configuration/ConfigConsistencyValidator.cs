@@ -268,6 +268,28 @@ public static class ConfigConsistencyValidator
                 "Ai:Mcp:Stdio:Enabled=true 但 AllowedCommands 为空：stdio MCP 服务不会生效"));
         }
 
+        // 10.3) 技能注入预算与工具结果硬上限的跨键一致性（P2-2）：
+        //   技能正文是"单工具结果"，若 MaxInjectChars 不小于单条硬上限，超长技能会被通用护栏二次截断，
+        //   尽管护栏已做边界保留，仍可能挤压正文；从配置源头约束可降低触发概率。
+        var toolRuntimeDefaults = new AiToolRuntimeOptions();
+        var skillInjectChars = configuration.GetValue("Ai:Skill:MaxInjectChars",
+            new AiSkillOptions().MaxInjectChars);
+        var hardResultCharsCap = configuration.GetValue("Ai:Tools:HardResultCharsCap",
+            toolRuntimeDefaults.HardResultCharsCap);
+        var maxTotalResultChars = configuration.GetValue("Ai:Tools:MaxTotalResultChars",
+            toolRuntimeDefaults.MaxTotalResultChars);
+        if (hardResultCharsCap > 0 && maxTotalResultChars > 0 && hardResultCharsCap > maxTotalResultChars)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Ai:Tools:HardResultCharsCap({hardResultCharsCap}) 不得大于 Ai:Tools:MaxTotalResultChars({maxTotalResultChars})"));
+        }
+        if (skillInjectChars > 0 && hardResultCharsCap > 0 && skillInjectChars >= hardResultCharsCap)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                $"Ai:Skill:MaxInjectChars({skillInjectChars}) 应小于 Ai:Tools:HardResultCharsCap({hardResultCharsCap})：" +
+                "否则超长技能结果会被通用工具护栏二次截断"));
+        }
+
         var rag = configuration.GetSection("Ai:Rag");
         var ragDefaults = new AiRagOptions();
         if (rag.GetValue("MaxDocumentBytes", ragDefaults.MaxDocumentBytes) <= 0
