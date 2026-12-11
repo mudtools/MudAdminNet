@@ -154,9 +154,10 @@ public sealed partial class AiKnowledgeIndexer(
             if (extracted.Diagnostics is { } pipeline)
             {
                 Log.ExtractionDiagnostics(logger, lease.DocumentId, pipeline.PipelineVersion,
-                    pipeline.OcrModel, pipeline.StructurePages, pipeline.TableCount,
+                    pipeline.OcrModel, pipeline.OcrProfileDigest, pipeline.StructurePages, pipeline.TableCount,
                     pipeline.FigureCount, pipeline.SealCount, pipeline.OrientationPages,
-                    pipeline.UnwarpPages, string.Join(',', pipeline.DegradedReasons));
+                    pipeline.UnwarpPages, pipeline.OcrAverageConfidence, pipeline.LowConfidenceLines,
+                    string.Join(',', pipeline.DegradedReasons));
             }
             // Vision 档：不可读页在分段前补齐转录文本；任何失败都降级为保留不可读诊断。
             extracted = await ApplyVisionTranscriptionAsync(lease, document, knowledge, stored.Content, extracted,
@@ -238,7 +239,7 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Qu
                     chunkNotes.Count == 0 ? null : string.Join("；", chunkNotes),
                     CombineNotes(enhancement?.Note, metadata?.Note))));
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
-                extracted.UnreadablePages, extracted.OcrFailureKind);
+                extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
             // 发布前最后一次取消检查：嵌入可能耗时数分钟，期间到达的取消不应再落一版结果。
             await CheckCancelAsync(lease, ct);
             var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
@@ -1054,12 +1055,14 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
 
         [LoggerMessage(Level = LogLevel.Information,
             Message = "抽取诊断：documentId={DocumentId} pipeline=v{PipelineVersion} model={OcrModel} " +
-                      "structurePages={StructurePages} tables={TableCount} figures={FigureCount} " +
-                      "seals={SealCount} orientedPages={OrientationPages} unwarpedPages={UnwarpPages} " +
-                      "degraded={Degraded}")]
+                      "ocrProfileDigest={OcrProfileDigest} structurePages={StructurePages} tables={TableCount} " +
+                      "figures={FigureCount} seals={SealCount} orientedPages={OrientationPages} " +
+                      "unwarpedPages={UnwarpPages} averageConfidence={AverageConfidence} " +
+                      "lowConfidenceLines={LowConfidenceLines} degraded={Degraded}")]
         public static partial void ExtractionDiagnostics(ILogger logger, long documentId, int pipelineVersion,
-            string ocrModel, int structurePages, int tableCount, int figureCount, int sealCount,
-            int orientationPages, int unwarpPages, string degraded);
+            string ocrModel, string ocrProfileDigest, int structurePages, int tableCount, int figureCount,
+            int sealCount, int orientationPages, int unwarpPages, double? averageConfidence,
+            int lowConfidenceLines, string degraded);
 
         [LoggerMessage(Level = LogLevel.Information,
             Message = "视觉转录完成：documentId={DocumentId}，{PageCount} 页已并入正文")]

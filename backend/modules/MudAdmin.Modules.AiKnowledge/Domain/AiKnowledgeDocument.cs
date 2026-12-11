@@ -23,6 +23,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>OCR 页号清单列宽；与 <c>ocr_pages</c> / <c>unreadable_pages</c> 对齐。</summary>
     public const int MaxPageListLength = 1_024;
 
+    /// <summary>降级原因汇总列宽：去重后按序截断（docs/PRD/PRD-25 §4.4）。</summary>
+    public const int MaxDegradedReasonsLength = 500;
+
     public long Id { get; set; }
 
     /// <summary>业务编码（全局唯一，仅展示；由系统内置编号规则生成，创建后不可修改）。</summary>
@@ -90,6 +93,18 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// 成功索引与重新索引前清空。用于运维台筛选「引擎不可用 / 预算耗尽 / 无文本 / 不支持 / 文件损坏」。
     /// </summary>
     public string? OcrFailureKind { get; set; }
+
+    /// <summary>全篇 OCR 平均置信度（按字符数加权，无 OCR 行时为 <c>NULL</c>）；仅诊断提示，不参与索引判定。</summary>
+    public double? OcrAverageConfidence { get; set; }
+
+    /// <summary>低于阈值的识别行数（只报数、不删行）。</summary>
+    public int LowConfidenceLines { get; set; }
+
+    /// <summary>低置信页码（逗号分隔，升序，最多 50 个）；无则 <c>NULL</c>。</summary>
+    public string? LowConfidencePages { get; set; }
+
+    /// <summary>去重后的降级原因汇总（分号分隔，截断 500 字符）；无则 <c>NULL</c>。</summary>
+    public string? DegradedReasons { get; set; }
 
     /// <summary>解析档位：<see cref="AiKnowledgeOcrMode.Basic"/> / <see cref="AiKnowledgeOcrMode.Enhanced"/> / <see cref="AiKnowledgeOcrMode.Vision"/>。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
@@ -344,6 +359,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         OcrPages = null;
         UnreadablePages = null;
         OcrFailureKind = null;
+        OcrAverageConfidence = null;
+        LowConfidenceLines = 0;
+        LowConfidencePages = null;
+        DegradedReasons = null;
     }
 
     private void ApplyDiagnostics(AiKnowledgeExtractionDiagnostics? diagnostics)
@@ -354,6 +373,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         OcrFailureKind = diagnostics is null || diagnostics.OcrFailureKind == DocumentOcrFailureKind.None
             ? null
             : diagnostics.OcrFailureKind.ToString();
+        OcrAverageConfidence = diagnostics?.OcrAverageConfidence;
+        LowConfidenceLines = diagnostics?.LowConfidenceLines ?? 0;
+        LowConfidencePages = NormalizePageList(diagnostics?.LowConfidencePages);
+        DegradedReasons = NormalizeDegradedReasons(diagnostics?.DegradedReasons);
     }
 
     private static string? NormalizePageList(string? pages)
@@ -364,6 +387,16 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         }
         var trimmed = pages.Trim();
         return trimmed.Length <= MaxPageListLength ? trimmed : trimmed[..MaxPageListLength];
+    }
+
+    private static string? NormalizeDegradedReasons(string? reasons)
+    {
+        if (string.IsNullOrWhiteSpace(reasons))
+        {
+            return null;
+        }
+        var trimmed = reasons.Trim();
+        return trimmed.Length <= MaxDegradedReasonsLength ? trimmed : trimmed[..MaxDegradedReasonsLength];
     }
 
     private static string? NormalizeMetaFields(string? metaFieldsJson)
@@ -475,21 +508,29 @@ public sealed record AiKnowledgeExtractionDiagnostics(
     bool OcrApplied,
     string? OcrPages = null,
     string? UnreadablePages = null,
-    DocumentOcrFailureKind OcrFailureKind = DocumentOcrFailureKind.None)
+    DocumentOcrFailureKind OcrFailureKind = DocumentOcrFailureKind.None,
+    double? OcrAverageConfidence = null,
+    int LowConfidenceLines = 0,
+    string? LowConfidencePages = null,
+    string? DegradedReasons = null)
 {
     public static AiKnowledgeExtractionDiagnostics FromPages(IReadOnlyList<int> ocrPages,
         IReadOnlyList<int> unreadablePages, DocumentOcrFailureKind ocrFailureKind =
-            DocumentOcrFailureKind.None)
-        => new(ocrPages.Count > 0, Join(ocrPages), Join(unreadablePages), ocrFailureKind);
+            DocumentOcrFailureKind.None, DocumentExtractionDiagnostics? pipeline = null)
+        => new(ocrPages.Count > 0, Join(ocrPages), Join(unreadablePages), ocrFailureKind,
+            pipeline?.OcrAverageConfidence, pipeline?.LowConfidenceLines ?? 0,
+            Join(pipeline?.LowConfidencePages),
+            pipeline?.DegradedReasons is { Count: > 0 } reasons ? string.Join(';', reasons) : null);
 
     public static AiKnowledgeExtractionDiagnostics FromDocument(AiKnowledgeDocument document)
         => new(document.OcrApplied, document.OcrPages, document.UnreadablePages,
-            ParseFailureKind(document.OcrFailureKind));
+            ParseFailureKind(document.OcrFailureKind), document.OcrAverageConfidence, document.LowConfidenceLines,
+            document.LowConfidencePages, document.DegradedReasons);
 
     private static DocumentOcrFailureKind ParseFailureKind(string? value)
         => value is not null && Enum.TryParse<DocumentOcrFailureKind>(value, out var parsed) ? parsed
             : DocumentOcrFailureKind.None;
 
-    private static string? Join(IReadOnlyList<int> pages)
-        => pages.Count == 0 ? null : string.Join(',', pages.Distinct().Order());
+    private static string? Join(IReadOnlyList<int>? pages)
+        => pages is not { Count: > 0 } ? null : string.Join(',', pages.Distinct().Order());
 }

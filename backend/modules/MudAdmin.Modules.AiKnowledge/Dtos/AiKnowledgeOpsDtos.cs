@@ -41,6 +41,15 @@ public sealed class AiKnowledgeOpsDocumentVo
     /// <summary>解析档位：Basic / Enhanced / Vision / Default。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
+    /// <summary>OCR 文本平均置信度（按字符加权，0~1）；未启用 OCR 或无法统计时为 <c>null</c>。</summary>
+    public double? OcrAverageConfidence { get; set; }
+
+    /// <summary>低于档位阈值的文本行数；用于快速定位识别质量差的文档。</summary>
+    public int LowConfidenceLines { get; set; }
+
+    /// <summary>发生降级的环节与原因（分号分隔），例如 table-budget；无降级时为 <c>null</c>。</summary>
+    public string? DegradedReasons { get; set; }
+
     public string? LastError { get; set; }
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }

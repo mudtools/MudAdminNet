@@ -79,10 +79,55 @@ public sealed class PdfLayoutTests
     }
 
     [Fact]
-    public async Task 表格区域应输出Markdown片段并从正文摘除()
+    public async Task 表格区域应输出HTML片段并由同一HTML渲染文本()
     {
         var pdf = BuildPdf(("hello", 25, 700), ("world", 180, 700));
-        // 2×2 网格（RowCount=1 视为退化网格，会降级为区域文本）；两列各落一个单词作表头
+        // 2×2 网格；结构快照按渲染桩几何（A4 → 595×842px，比例≈1）以裁剪相对像素给出
+        var tokens = new[]
+        {
+            "<html>", "<body>", "<table>",
+            "<tr>", "<td></td>", "<td></td>", "</tr>",
+            "<tr>", "<td></td>", "<td></td>", "</tr>",
+            "</table>", "</body>", "</html>"
+        };
+        var boxes = new List<DocumentTableCellBox>
+        {
+            new(0, 0, 140, 40),
+            new(140, 0, 280, 40),
+            new(0, 40, 140, 80),
+            new(140, 40, 280, 80)
+        };
+        var table = new DocumentLayoutTable(1, 20, 125, 300, 205, 2, 2, DocumentTableKind.Wired,
+        [
+            new DocumentLayoutTableCell(0, 0, 1, 1, true, 20, 125, 160, 165),
+            new DocumentLayoutTableCell(0, 1, 1, 1, true, 160, 125, 300, 165),
+            new DocumentLayoutTableCell(1, 0, 1, 1, false, 20, 165, 160, 205),
+            new DocumentLayoutTableCell(1, 1, 1, 1, false, 160, 165, 300, 205)
+        ]) with
+        {
+            Structure = new DocumentTableStructure(tokens, boxes, 280, 80) { CropX = 20, CropY = 125 }
+        };
+        var analyzer = Layout(table,
+            Region(DocumentRegionKind.Table, "table", 20, 125, 300, 205));
+
+        var result = await Create(analyzer,
+            new StubPageRenderer(pixelWidth: 595, pixelHeight: 842))
+            .ExtractAsync(pdf, "表格.pdf", Limits);
+
+        Assert.True(result.Success, result.Error);
+        var section = Assert.Single(result.Sections);
+        Assert.Equal(DocumentSectionKind.Table, section.Kind);
+        Assert.Equal("hello\tworld", section.Text);
+        Assert.Contains("<td>hello</td>", section.Html);
+        // 表格区域内的单词已被结构化片段吸收，不再重复进正文
+        Assert.Equal(section.Text, result.Text);
+    }
+
+    [Fact]
+    public async Task 无结构有线表格应降级为区域文本且不丢内容()
+    {
+        var pdf = BuildPdf(("hello", 25, 700), ("world", 180, 700));
+        // 结构不可用（模型未产出或行列退化）：退化为区域文本，内容不丢
         var table = new DocumentLayoutTable(1, 20, 125, 300, 205, 2, 2, DocumentTableKind.Wired,
         [
             new DocumentLayoutTableCell(0, 0, 1, 1, true, 20, 125, 160, 165),
@@ -93,15 +138,13 @@ public sealed class PdfLayoutTests
         var analyzer = Layout(table,
             Region(DocumentRegionKind.Table, "table", 20, 125, 300, 205));
 
-        var result = await Create(analyzer).ExtractAsync(pdf, "表格.pdf", Limits);
+        var result = await Create(analyzer).ExtractAsync(pdf, "表格降级.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         var section = Assert.Single(result.Sections);
         Assert.Equal(DocumentSectionKind.Table, section.Kind);
-        Assert.StartsWith("| hello | world |", section.Text);
-        Assert.Contains("| --- | --- |", section.Text);
-        // 表格区域内的单词已被结构化片段吸收，不再重复进正文
-        Assert.Equal(section.Text, result.Text);
+        Assert.Equal("hello world", section.Text);
+        Assert.Null(section.Html);
     }
 
     [Fact]
@@ -168,7 +211,7 @@ public sealed class PdfLayoutTests
             new(100, 60, 200, 90)
         };
 
-        var grid = TableGridBuilder.Build(1, cells, originLeft: 100, originTop: 200,
+        var grid = TableGeometryGrid.Build(1, cells, originLeft: 100, originTop: 200,
             scaleX: 0.5, scaleY: 0.5, DocumentTableKind.Wired);
 
         Assert.NotNull(grid);
@@ -209,9 +252,10 @@ public sealed class PdfLayoutTests
     }
 
     /// <summary>构造抽取器：真实渲染（A4 几何）+ 假归一化 + 指定版面 + 不可用 OCR。</summary>
-    private static DocumentTextExtractor Create(IDocumentLayoutAnalyzer analyzer)
-        => new(Options.Create(new AiOptions()), new StubPageRenderer(), new NoopPageNormalizer(),
-            analyzer, new FakeOcrEngine());
+    private static DocumentTextExtractor Create(IDocumentLayoutAnalyzer analyzer,
+        IDocumentPageRenderer? renderer = null)
+        => new(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
+            analyzer, new FakeOcrEngine(), NullLogger<DocumentTextExtractor>.Instance);
 
     private static DocumentLayoutRegion Region(DocumentRegionKind kind, string rawLabel,
         double left, double top, double right, double bottom, int? order = null)

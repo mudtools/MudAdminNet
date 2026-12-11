@@ -5,7 +5,6 @@ using MudAdmin.Ai.Caching;
 using MudAdmin.Ai.Governance;
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Recommendation;
-using MudAdmin.Ai.Reranking;
 using MudAdmin.Ai.Retrieval;
 using MudAdmin.Ai.Tools;
 using MudAdmin.Ai.Usage;
@@ -123,11 +122,10 @@ public static class AiServiceCollectionExtensions
         // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
         // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();
-        // 知识检索结果重排（Rerank 类型模型，或本地 ONNX 约定键）；未配置或调用失败时由检索器降级为原顺序
+        // 知识检索结果重排（远程 Rerank 类型模型）；未配置或调用失败时由检索器降级为原顺序
         services.AddHttpClient(OpenAiRerankClient.HttpClientName);
-        services.AddSingleton<OnnxRerankClient>();
         services.AddScoped<OpenAiRerankClient>();
-        services.AddScoped<IRerankClient, RerankClientRouter>();
+        services.AddScoped<IRerankClient>(provider => provider.GetRequiredService<OpenAiRerankClient>());
         return services;
     }
 

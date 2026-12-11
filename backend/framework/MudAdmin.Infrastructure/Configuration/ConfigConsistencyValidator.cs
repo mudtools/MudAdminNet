@@ -329,6 +329,88 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:OcrModelSize 仅支持 Tiny、Small、Medium"));
         }
+
+        // OCR 执行档位（docs/PRD/PRD-25 §6.2）：非法值一律 Error 拒绝启动，与 OcrModelSize 同口径。
+        var ocr = configuration.GetSection("Ai:Rag:Ocr");
+        var ocrDefaults = new AiRagOcrOptions();
+        var backend = ocr.GetValue("Backend", ocrDefaults.Backend);
+        if (!OcrBackendKindParser.IsValid(backend))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr:Backend 仅支持 Cpu、Auto、Vulkan、Metal"));
+        }
+        else if (string.Equals(backend, "Metal", StringComparison.OrdinalIgnoreCase) && !OperatingSystem.IsMacOS())
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Rag:Ocr:Backend=Metal 仅在 macOS 上可用，非 mac 平台将回退 CPU；如无 Mac 部署请改为 Cpu/Auto"));
+        }
+        var ocrConcurrency = ocr.GetValue("Concurrency", ocrDefaults.Concurrency);
+        var lineWorkerCount = ocr.GetValue("LineWorkerCount", ocrDefaults.LineWorkerCount);
+        var detIntraOpThreads = ocr.GetValue("DetIntraOpThreads", ocrDefaults.DetIntraOpThreads);
+        var preprocessWorkerCount = ocr.GetValue("PreprocessWorkerCount", ocrDefaults.PreprocessWorkerCount);
+        var detLimitSideLength = ocr.GetValue("DetLimitSideLength", ocrDefaults.DetLimitSideLength);
+        var detBoxThreshold = ocr.GetValue("DetBoxThreshold", ocrDefaults.DetBoxThreshold);
+        var detUnclipRatio = ocr.GetValue("DetUnclipRatio", ocrDefaults.DetUnclipRatio);
+        var detMaxCandidates = ocr.GetValue("DetMaxCandidates", ocrDefaults.DetMaxCandidates);
+        var recBatchLines = ocr.GetValue("RecBatchLines", ocrDefaults.RecBatchLines);
+        var spaceGapRatio = ocr.GetValue("SpaceGapRatio", ocrDefaults.SpaceGapRatio);
+        var pageTimeoutSeconds = ocr.GetValue("PageTimeoutSeconds", ocrDefaults.PageTimeoutSeconds);
+        var lowConfidenceThreshold = ocr.GetValue("LowConfidenceThreshold", ocrDefaults.LowConfidenceThreshold);
+        if (ocrConcurrency is < 1 or > 16 || lineWorkerCount is < 0 || detIntraOpThreads is < 0
+            || preprocessWorkerCount is < 0 || preprocessWorkerCount > 16)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr:Concurrency 必须为 1..16；LineWorkerCount/DetIntraOpThreads 不能为负；PreprocessWorkerCount 为 0..16"));
+        }
+        if (detLimitSideLength is < 32 or > 4096 || detBoxThreshold is < 0 or > 1
+            || detUnclipRatio is < 1 or > 3 || detMaxCandidates is < 1 or > 10_000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr 的 Det* 参数越界：DetLimitSideLength 32..4096、DetBoxThreshold 0..1、DetUnclipRatio 1..3、DetMaxCandidates 1..10000"));
+        }
+        // RecBatchLines 显式 0 会被组件构造直接抛 ArgumentOutOfRangeException（PRD-25 §4.2），启动期拒绝而不是首次识别时崩。
+        if (recBatchLines < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr:RecBatchLines 不能为负；0 表示不显式设置（CPU 逐行 / GPU 自动 16）"));
+        }
+        if (spaceGapRatio is < 0 or > 10)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr:SpaceGapRatio 必须在 0..10 之间"));
+        }
+        if (pageTimeoutSeconds is < 5 or > 600)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr:PageTimeoutSeconds 必须在 5..600 之间"));
+        }
+        if (lowConfidenceThreshold is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Ocr:LowConfidenceThreshold 必须在 0..1 之间"));
+        }
+
+        // 版面/表格执行档位（docs/PRD/PRD-25 §6.2）。
+        var layoutSection = configuration.GetSection("Ai:Rag:Layout");
+        var layoutDefaults = new AiRagLayoutOptions();
+        var scoreThreshold = layoutSection.GetValue("ScoreThreshold", layoutDefaults.ScoreThreshold);
+        var layoutConcurrency = layoutSection.GetValue("Concurrency", layoutDefaults.Concurrency);
+        var maxTablesPerPage = layoutSection.GetValue("MaxTablesPerPage", layoutDefaults.MaxTablesPerPage);
+        if (scoreThreshold is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Layout:ScoreThreshold 必须在 0..1 之间"));
+        }
+        if (layoutConcurrency is < 1 or > 4)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Layout:Concurrency 必须在 1..4 之间"));
+        }
+        if (maxTablesPerPage < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Layout:MaxTablesPerPage 不能为负（0 表示禁用表格结构识别）"));
+        }
         // 版面关闭但印章识别开着：印章只能退回“整页检测”，每页多一次检测推理（docs/PRD/PRD-24 §5.6）。
         // 配置本身可跑，只是成本高于预期，因此只告警不拒绝启动。
         if (rag.GetValue("SealRecognitionEnabled", ragDefaults.SealRecognitionEnabled)
@@ -534,42 +616,6 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:VectorStore:BuiltInMaxChunks 不能为负数（0 表示不限制）"));
         }
-        if (rag.GetValue("OnnxRerankEnabled", ragDefaults.OnnxRerankEnabled))
-        {
-            if (string.IsNullOrWhiteSpace(rag.GetValue("OnnxRerankModelKey", ragDefaults.OnnxRerankModelKey)))
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    "Ai:Rag:OnnxRerankModelKey 不能为空（本地 ONNX 重排的保留模型标识）"));
-            }
-            var onnxModelPath = rag.GetValue("OnnxRerankModelPath", ragDefaults.OnnxRerankModelPath);
-            if (string.IsNullOrWhiteSpace(onnxModelPath) || !File.Exists(onnxModelPath))
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    $"Ai:Rag:OnnxRerankModelPath 指向的模型文件不存在：{onnxModelPath}"));
-            }
-            var onnxTokenizerPath = rag.GetValue("OnnxRerankTokenizerPath", ragDefaults.OnnxRerankTokenizerPath);
-            if (string.IsNullOrWhiteSpace(onnxTokenizerPath) || !File.Exists(onnxTokenizerPath))
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    $"Ai:Rag:OnnxRerankTokenizerPath 指向的 SentencePiece 模型不存在：{onnxTokenizerPath}"));
-            }
-            if (rag.GetValue("OnnxRerankMaxLength", ragDefaults.OnnxRerankMaxLength) is < 8 or > 8192)
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    "Ai:Rag:OnnxRerankMaxLength 必须在 8~8192 之间"));
-            }
-            if (rag.GetValue("OnnxRerankBatchSize", ragDefaults.OnnxRerankBatchSize) is < 1 or > 64)
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    "Ai:Rag:OnnxRerankBatchSize 必须在 1~64 之间"));
-            }
-            if (rag.GetValue("OnnxRerankIntraOpThreads", ragDefaults.OnnxRerankIntraOpThreads) < 0)
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    "Ai:Rag:OnnxRerankIntraOpThreads 不能为负数（0 表示由运行时决定）"));
-            }
-        }
-
         // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"
         if (!configuration.GetValue("Seeds:AutoSync", true))
         {

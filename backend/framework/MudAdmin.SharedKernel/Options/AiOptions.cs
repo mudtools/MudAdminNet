@@ -566,6 +566,18 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>是否做印章识别；关闭后版面中的印章区域按正文处理（不丢文字）</summary>
     public bool SealRecognitionEnabled { get; set; } = true;
 
+    /// <summary>
+    /// OCR 执行档位新旋钮（<c>Ai:Rag:Ocr</c>，docs/PRD/PRD-25 §6.1）：仅承载新增旋钮，
+    /// 模型规格仍用上面的 <see cref="OcrModelSize"/> 扁平键；由
+    /// <c>DocumentExtractionLimitsFactory</c> 单点映射。
+    /// </summary>
+    public AiRagOcrOptions Ocr { get; set; } = new();
+
+    /// <summary>
+    /// 版面/表格执行旋钮（<c>Ai:Rag:Layout</c>）：总开关见 <see cref="LayoutAnalysisEnabled"/>。
+    /// </summary>
+    public AiRagLayoutOptions Layout { get; set; } = new();
+
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;
 
@@ -629,30 +641,6 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// 预算用尽时停止追加，未入选候选由调用方按融合分数兜底排序，不直接丢弃。
     /// </summary>
     public int RerankMaxTotalChars { get; set; } = 20000;
-
-    /// <summary>
-    /// 本地 ONNX 重排总开关。开启后，当请求的 Rerank 模型标识等于 <see cref="OnnxRerankModelKey"/> 时
-    /// 走本地交叉编码器（不访问远程 /rerank 端点、不消耗模型配额）。
-    /// </summary>
-    public bool OnnxRerankEnabled { get; set; }
-
-    /// <summary>本地 ONNX 重排的保留模型标识；智能体或召回测试把 RerankModelKey 填此值即命中本地模型。</summary>
-    public string OnnxRerankModelKey { get; set; } = "onnx-local";
-
-    /// <summary>ONNX 模型文件绝对路径（XLM-R 交叉编码器，输入 input_ids/attention_mask，输出 logits）。</summary>
-    public string OnnxRerankModelPath { get; set; } = "";
-
-    /// <summary>SentencePiece 分词模型路径（sentencepiece.bpe.model；与 ONNX 模型配套）。</summary>
-    public string OnnxRerankTokenizerPath { get; set; } = "";
-
-    /// <summary>本地重排最大序列长度（XLM-R 上限 512）。</summary>
-    public int OnnxRerankMaxLength { get; set; } = 512;
-
-    /// <summary>本地重排推理批大小。</summary>
-    public int OnnxRerankBatchSize { get; set; } = 8;
-
-    /// <summary>ONNX Runtime 线程数（0 表示由运行时决定）。</summary>
-    public int OnnxRerankIntraOpThreads { get; set; }
 
     /// <summary>
     /// 库级 rank feature 的加分口径：最终分 = 融合分 + <see cref="TagWeight"/>·标签相似度 + 块重要度。
@@ -735,6 +723,68 @@ public sealed class AiVectorStoreOptions
         }
         return null;
     }
+}
+
+/// <summary>
+/// OCR 执行旋钮（<c>Ai:Rag:Ocr</c>，docs/PRD/PRD-25 §6.1）：进程启动后固定，改配置需重启 Api/JobWorker。
+/// 模型规格不在本节，仍取既有扁平键 <c>Ai:Rag:OcrModelSize</c>（由映射工厂单点写入执行档位）。
+/// </summary>
+public sealed class AiRagOcrOptions
+{
+    /// <summary>推理后端：Cpu/Auto/Vulkan/Metal；非法值由 ConfigConsistencyValidator 拒绝启动。</summary>
+    public string Backend { get; set; } = "Cpu";
+
+    /// <summary>全局并发 OCR 调用上限（1..16），同时作为单文档页面 worker 数。</summary>
+    public int Concurrency { get; set; } = 2;
+
+    /// <summary>CLS/REC 行并行数；0 = 组件默认 min(核数,4)。</summary>
+    public int LineWorkerCount { get; set; }
+
+    /// <summary>det 卷积内部线程；0 = 组件自动（最高 8）。</summary>
+    public int DetIntraOpThreads { get; set; }
+
+    /// <summary>裁剪/GPU 预处理 worker；0 = 组件自动。</summary>
+    public int PreprocessWorkerCount { get; set; }
+
+    /// <summary>det 输入长边上限（32..4096）。</summary>
+    public int DetLimitSideLength { get; set; } = 960;
+
+    /// <summary>det 框阈值（0..1）；显式设置后覆盖组件的模型感知默认。</summary>
+    public double DetBoxThreshold { get; set; } = 0.45;
+
+    /// <summary>det 扩张比（1..3）。</summary>
+    public double DetUnclipRatio { get; set; } = 1.6;
+
+    /// <summary>det 最大候选框（1..10000）。</summary>
+    public int DetMaxCandidates { get; set; } = 3000;
+
+    /// <summary>同行宽批处理行数；0 = 不显式设置（CPU 逐行、GPU 自动 16）。显式 0 会被组件拒绝。</summary>
+    public int RecBatchLines { get; set; }
+
+    /// <summary>像素空格恢复比例（0..10）；0 关闭。</summary>
+    public double SpaceGapRatio { get; set; }
+
+    /// <summary>页级协作超时秒数（5..600）；只阻断阶段之间，不能抢占同步推理。</summary>
+    public int PageTimeoutSeconds { get; set; } = 60;
+
+    /// <summary>低置信页判定阈值（0..1），仅诊断不影响内容。</summary>
+    public double LowConfidenceThreshold { get; set; } = 0.6;
+}
+
+/// <summary>
+/// 版面/表格旋钮（<c>Ai:Rag:Layout</c>，docs/PRD/PRD-25 §6.1）。
+/// 版面总开关仍是既有扁平键 <c>Ai:Rag:LayoutAnalysisEnabled</c>。
+/// </summary>
+public sealed class AiRagLayoutOptions
+{
+    /// <summary>版面区域分数阈值（0..1）。</summary>
+    public double ScoreThreshold { get; set; } = 0.5;
+
+    /// <summary>版面/表格分类/表格结构全局并发上限（1..4）。</summary>
+    public int Concurrency { get; set; } = 1;
+
+    /// <summary>单页表格结构识别上限（超出降级为区域文本并记 table-limit）。</summary>
+    public int MaxTablesPerPage { get; set; } = 12;
 }
 
 /// <summary>

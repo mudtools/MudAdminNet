@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -192,10 +193,11 @@ public sealed class DocumentTextExtractorOcrLadderTests
         var result = await Create(engine, new PngPageRenderer(), analyzer)
             .ExtractAsync(BuildPdf(["BODY", null]), "混合.pdf", Limits);
 
-        // 文字层页与 OCR 页都来自同一次渲染，因此两页各分析一次，且不再打开 PDF
+        // 文字层页只做版面（每页一次、输入带几何）；无正文的 OCR 页按分级降级跳过版面，
+        // 不再为“没有内容可增强”的页消耗版面预算（docs/PRD/PRD-25 §4.3）。
         Assert.True(result.Success, result.Error);
-        Assert.Equal(2, analyzer.Calls);
-        Assert.Equal([1, 2], analyzer.Pages);
+        Assert.Equal(1, analyzer.Calls);
+        Assert.Equal([1], analyzer.Pages);
         Assert.All(analyzer.HasGeometry, has => Assert.True(has));
         // 第 2 页引擎可用但无文字产出 → 计入不可读；第 1 页有文字层
         Assert.Empty(result.OcrPages);
@@ -219,7 +221,8 @@ public sealed class DocumentTextExtractorOcrLadderTests
     private static DocumentTextExtractor Create(IDocumentOcrEngine engine,
         IDocumentPageRenderer? renderer = null, IDocumentLayoutAnalyzer? layoutAnalyzer = null)
         => new(Options.Create(new AiOptions()), renderer ?? new PngPageRenderer(), new NoopPageNormalizer(),
-            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine);
+            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine,
+            NullLogger<DocumentTextExtractor>.Instance);
 
     /// <summary>整页渲染桩：对请求的每一页返回同一张带几何的 PNG，并记录每页渲染次数。</summary>
     private sealed class PngPageRenderer : IDocumentPageRenderer
@@ -256,13 +259,18 @@ public sealed class DocumentTextExtractorOcrLadderTests
     /// <summary>版面分析桩：记录被分析的页号与“是否带几何”。</summary>
     private sealed class RecordingLayoutAnalyzer : IDocumentLayoutAnalyzer
     {
-        public int Calls { get; private set; }
+        private readonly object _gate = new();
 
         private readonly List<int> _pages = [];
 
-        public IReadOnlyList<int> Pages => _pages;
+        public IReadOnlyList<int> Pages { get { lock (_gate) return [.. _pages]; } }
 
         public List<bool> HasGeometry { get; } = [];
+
+        private int _calls;
+
+        /// <summary>分析次数（并发安全：多个 OCR worker 会同时调用）。</summary>
+        public int Calls => Volatile.Read(ref _calls);
 
         public bool IsAvailable => true;
 
@@ -270,9 +278,12 @@ public sealed class DocumentTextExtractorOcrLadderTests
 
         public Task<DocumentLayoutPage?> AnalyzeAsync(DocumentPageImage page, CancellationToken ct = default)
         {
-            Calls++;
-            _pages.Add(page.Page);
-            HasGeometry.Add(page.HasGeometry);
+            Interlocked.Increment(ref _calls);
+            lock (_gate)
+            {
+                _pages.Add(page.Page);
+                HasGeometry.Add(page.HasGeometry);
+            }
             return Task.FromResult<DocumentLayoutPage?>(null);
         }
     }
