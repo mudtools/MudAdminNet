@@ -364,7 +364,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         Assert.Equal(2, result.Citations.Count);
         Assert.Equal(301, result.Citations[0].ChunkId);
-        Assert.Equal(0.9, result.Citations[0].Score, 6);
+        // rerank 原始分 0.9/0.1 先 min-max 归一化到 [0,1] 再参与排序，因此对外分数是 1.0（PRD-25 §4.5）。
+        Assert.Equal(1.0, result.Citations[0].Score, 6);
         Assert.Equal(300, result.Citations[1].ChunkId);
         await _rerank.Received(1).RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(),
             Arg.Any<int>(), Arg.Any<CancellationToken>());
@@ -467,6 +468,29 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Empty(await checker.FilterAsync(7, 100, 201, [citation]));
         Assert.Empty(await checker.FilterAsync(7, 100, 200,
             [citation with { DocumentId = DocumentId + 1 }]));
+    }
+
+    [Fact]
+    public async Task 空正文语义占位块不应通过历史引用核查()
+    {
+        await SeedReadyDocumentAsync();
+        // BUG-01 / PRD-25 §4.1.3：历史复核与当轮绑定同口径，空正文块不得出现在可核查引用里。
+        var placeholder = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 3, string.Empty, 0,
+            Bytes(1, 0), 1, 400, keywords: "系统架构示意图",
+            semanticSource: AiKnowledgeChunk.SemanticSourceRegionDescription);
+        placeholder.Id = 302;
+        await _fsql.Insert(placeholder).ExecuteAffrowsAsync();
+
+        var knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
+        knowledgeStore.GetIdsAsync(200, Arg.Any<CancellationToken>()).Returns([KnowledgeId]);
+        var versions = Substitute.For<IAiAgentVersionDirectory>();
+        versions.ListActiveVersionsAsync(Arg.Any<CancellationToken>())
+            .Returns([new AiAgentVersionReference(100, "agent", "智能体", 200, 1, "Published")]);
+        var checker = new AiCitationAccessChecker(_fsql, knowledgeStore, versions,
+            AiKnowledgeAccessGuardFactory.Create(_fsql, new FixedAiUser(7)));
+        var empty = new AiChatCitation(KnowledgeId, "知识库", DocumentId, "文件.txt", 302, 3, "（空正文）", 1);
+
+        Assert.Empty(await checker.FilterAsync(7, 100, 200, [empty]));
     }
 
     [Fact]
@@ -711,6 +735,22 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 三路相似度仅在测试模式返回且分量有界()
+    {
+        await SeedReadyDocumentAsync();
+
+        var plain = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: false));
+        Assert.All(plain.Items, item => Assert.Null(item.SimilarityBreakdown));
+
+        var traced = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+        var breakdown = Assert.IsType<AiKnowledgeSimilarityBreakdown>(
+            Assert.Single(traced.Items).SimilarityBreakdown);
+        Assert.InRange(breakdown.Term, 0d, 1d);
+        Assert.InRange(breakdown.Vector, 0d, 1d);
+        Assert.InRange(breakdown.Hybrid, 0d, 1d);
+    }
+
+    [Fact]
     public async Task 开启调试时应返回通道与阶段明细()
     {
         await SeedReadyDocumentAsync();
@@ -798,7 +838,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
         return new AiKnowledgeRetriever(repository, catalog, models, embeddings, _rerank, resolver, accessGuard,
             Options.Create(options ?? new AiRagOptions()), Substitute.For<ILogger<AiKnowledgeRetriever>>(),
-            embeddingCache);
+            currentUser, embeddingCache: embeddingCache);
     }
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,

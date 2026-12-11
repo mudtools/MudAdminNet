@@ -124,4 +124,6 @@ public sealed record AiKnowledgePreviewTargetVo(
     int ReadyCount,
     string? RerankModelKey,
     string? MetadataSchemaJson,
-    bool EmbeddingModelUnavailable);
+    bool EmbeddingModelUnavailable,
+    /// <summary>库级查询增强开关；开启后召回测试可选用多查询扩展。</summary>
+    bool QueryExpansionEnabled);

@@ -74,7 +74,7 @@ public sealed class ExtractorSectionJoinTests
     }
 
     [Fact]
-    public void 空片段应被跳过且不影响后续定位()
+    public void 空片段应保留为零长区域且不影响后续定位()
     {
         var sections = new List<DocumentSection>
         {
@@ -86,9 +86,14 @@ public sealed class ExtractorSectionJoinTests
 
         var regions = SectionRegions.Build(sections, fullText);
 
-        Assert.Equal(2, regions.Count);
+        // BUG-01：空片段不再被丢弃——它承载图形/印章的版面标签与坐标，索引侧据此建语义占位块。
+        Assert.Equal(3, regions.Count);
+        Assert.Equal("B", regions[1].Heading);
+        Assert.Equal(regions[0].End + 1, regions[1].Start);
+        Assert.Equal(regions[1].Start, regions[1].End);
+        Assert.Equal(regions[1].End + 1, regions[2].Start);
         Assert.Equal("A", regions[0].Heading);
-        Assert.Equal("C", regions[1].Heading);
+        Assert.Equal("C", regions[2].Heading);
     }
 
     [Fact]

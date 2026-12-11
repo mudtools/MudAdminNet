@@ -90,6 +90,10 @@ public sealed class AddAiKnowledgeCommandHandler(
         entity.ChangeVectorOnly(command.Body.VectorOnly);
         entity.ChangeVectorSimilarityWeight(command.Body.VectorSimilarityWeight);
         entity.ChangeRankFeature(command.Body.RankFeatureEnabled ?? false);
+        // 表格行粒度改变分段结构（仅 table 预设）；新建时无文档，无需触发重建。
+        entity.ChangeTableRowsPerChunk(command.Body.TableRowsPerChunk);
+        // 查询增强是查询期策略，不参与重建判定。
+        entity.ChangeQueryExpansion(command.Body.QueryExpansionEnabled, command.Body.QueryExpansionModelKey);
         entity.ChangeDefaultOcrMode(command.Body.DefaultOcrMode);
         entity.ChangeVisualModel(command.Body.VisualModelKey);
         if (await repository.ExistsByNameAsync(entity.Name, null, cancellationToken))
@@ -154,9 +158,13 @@ public sealed class UpdateAiKnowledgeCommandHandler(
         entity.ChangeDefaultOcrMode(body.DefaultOcrMode);
         // 视觉模型只影响 Vision 档的后续重跑，同样不触发整库重建。
         entity.ChangeVisualModel(body.VisualModelKey);
+        // 表格行粒度改变分段结构（仅 table 预设），与分块数值同等对待：变更即整库重建。
+        var tableRowsChanged = entity.ChangeTableRowsPerChunk(body.TableRowsPerChunk);
+        // 查询增强是查询期策略，不参与重建判定。
+        entity.ChangeQueryExpansion(body.QueryExpansionEnabled, body.QueryExpansionModelKey);
         if (!await repository.UpdateAsync(entity,
                 modelChanged || sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged
-                || parentChildChanged,
+                || parentChildChanged || tableRowsChanged,
                 timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
         {
             throw new ConcurrencyConflictException();
@@ -479,7 +487,8 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
-                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray(),
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary)).ToArray(),
             command.Target, now, command.EnhanceNote,
             command.MetaFieldsJson, command.IndexDigest, command.Diagnostics, cancellationToken);
         return true;
@@ -505,7 +514,8 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
-                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions)).ToArray();
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary)).ToArray();
         return await repository.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
             command.IndexDigest, command.Diagnostics, cancellationToken);

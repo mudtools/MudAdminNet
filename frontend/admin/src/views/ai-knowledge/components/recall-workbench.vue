@@ -2,7 +2,6 @@
 import type {
   AiKnowledgePreviewItem,
   AiKnowledgePreviewTrace,
-
   AiMetadataFilter,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
@@ -23,6 +22,7 @@ import {
 import { ModelSelect } from '@/components/model-select';
 import { downloadFileFromBlob } from '@/utils/download';
 import { SearchOutlined } from '@antdv-next/icons';
+import { HighlightedSnippet } from '@mud/ai/views';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -57,6 +57,8 @@ export interface RecallTarget {
   embeddingModelUnavailable?: boolean;
   rerankModelKey?: null | string;
   metadataSchemaJson?: null | string;
+  /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
+  queryExpansionEnabled?: boolean;
 }
 
 defineOptions({ name: 'AiKnowledgeRecallWorkbench' });
@@ -92,6 +94,11 @@ const previewItems = ref<AiKnowledgePreviewItem[]>([]);
 const previewElapsed = ref(0);
 const previewIncludeTrace = ref(false);
 const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
+/** 查询增强：仅在所选库至少一个开启库级开关时展示；默认关闭（开关关闭时零模型调用）。 */
+const canExpandQuery = computed(() =>
+  props.targets.some((target) => target.queryExpansionEnabled === true),
+);
+const previewEnableQueryExpansion = ref(false);
 /** 结果视图：平铺按分数降序；分组视图组间按组内最高分、组内仍按分数 */
 const groupedView = ref(false);
 /** 本地兜底默认值：/limits 拉取失败时初始值与输入框 placeholder 共用，消除「显示为空、提交却按默认执行」的口径差。 */
@@ -219,6 +226,15 @@ const previewRerankKey = ref<null | string>(
   isSingle.value ? (props.targets[0]?.rerankModelKey ?? null) : null,
 );
 
+/** 重排列表加载失败：提示后按「不启用」降级，不阻断召回测试。 */
+function handleRerankModelsError(error: unknown) {
+  message.warning(
+    error instanceof Error
+      ? error.message
+      : t('pages.ai.knowledge.rerankModelsLoadFailed'),
+  );
+}
+
 onMounted(() => {
   void loadPreviewDefaults();
 });
@@ -232,6 +248,10 @@ watch(
     previewTrace.value = null;
     filterDraft.value = createEmptyFilterDraft();
     filterErrors.value = [];
+    // 换库后若新目标均不支持查询增强，复位开关，避免沿用上一个库的选择。
+    if (!canExpandQuery.value) {
+      previewEnableQueryExpansion.value = false;
+    }
     if (!rerankTouched.value) {
       // 单库跟随库级配置；多库保留当前选择（含从单库切来时带入的库级默认），避免静默丢失用户已选模型。
       if (isSingle.value) {
@@ -321,6 +341,9 @@ async function runPreview() {
   previewLoading.value = true;
   try {
     const result = await aiKnowledgePreview({
+      enableQueryExpansion: canExpandQuery.value
+        ? previewEnableQueryExpansion.value
+        : undefined,
       includeTrace: previewIncludeTrace.value,
       knowledgeIds: knowledgeIds.value,
       query: previewQuery.value.trim(),
@@ -366,6 +389,9 @@ async function handleExportPreview() {
   try {
     // 单库与多库走不同端点（C2），载荷口径完全一致。
     const payload = {
+      enableQueryExpansion: canExpandQuery.value
+        ? previewEnableQueryExpansion.value
+        : undefined,
       includeTrace: false,
       knowledgeIds: knowledgeIds.value.map(String),
       query: previewQuery.value.trim(),
@@ -584,6 +610,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
           purpose="Rerank"
           source="knowledge"
           @change="rerankTouched = true"
+          @error="handleRerankModelsError"
         />
         <Button
           class="ml-2"
@@ -594,6 +621,18 @@ function handlePick(item: AiKnowledgePreviewItem) {
         >
           {{ $t('pages.ai.knowledge.runPreview') }}
         </Button>
+        <span
+          v-if="canExpandQuery"
+          class="text-muted-foreground flex items-center gap-1 text-xs"
+        >
+          <Tooltip :title="$t('pages.ai.knowledge.queryExpansionHint')">
+            <Switch
+              v-model:checked="previewEnableQueryExpansion"
+              size="small"
+            />
+          </Tooltip>
+          {{ $t('pages.ai.knowledge.queryExpansionLabel') }}
+        </span>
         <span class="text-muted-foreground flex items-center gap-1 text-xs">
           <Switch v-model:checked="previewIncludeTrace" size="small" />
           {{ $t('pages.ai.knowledge.showTrace') }}
@@ -713,7 +752,27 @@ function handlePick(item: AiKnowledgePreviewItem) {
             <div
               class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
             >
-              {{ item.snippet }}
+              <HighlightedSnippet
+                :ranges="item.highlightRanges"
+                :text="item.snippet"
+              />
+            </div>
+            <div
+              v-if="item.similarityBreakdown"
+              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+            >
+              <span>
+                {{ $t('pages.ai.knowledge.similarityTerm') }}
+                {{ item.similarityBreakdown.term.toFixed(3) }}
+              </span>
+              <span>
+                {{ $t('pages.ai.knowledge.similarityVector') }}
+                {{ item.similarityBreakdown.vector.toFixed(3) }}
+              </span>
+              <span>
+                {{ $t('pages.ai.knowledge.similarityHybrid') }}
+                {{ item.similarityBreakdown.hybrid.toFixed(3) }}
+              </span>
             </div>
             <div
               v-if="
@@ -771,7 +830,27 @@ function handlePick(item: AiKnowledgePreviewItem) {
           <div
             class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
           >
-            {{ item.snippet }}
+            <HighlightedSnippet
+              :ranges="item.highlightRanges"
+              :text="item.snippet"
+            />
+          </div>
+          <div
+            v-if="item.similarityBreakdown"
+            class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+          >
+            <span>
+              {{ $t('pages.ai.knowledge.similarityTerm') }}
+              {{ item.similarityBreakdown.term.toFixed(3) }}
+            </span>
+            <span>
+              {{ $t('pages.ai.knowledge.similarityVector') }}
+              {{ item.similarityBreakdown.vector.toFixed(3) }}
+            </span>
+            <span>
+              {{ $t('pages.ai.knowledge.similarityHybrid') }}
+              {{ item.similarityBreakdown.hybrid.toFixed(3) }}
+            </span>
           </div>
           <div
             v-if="

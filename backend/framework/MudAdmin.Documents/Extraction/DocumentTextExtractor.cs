@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -42,9 +44,14 @@ namespace MudAdmin.Documents.Extraction;
 /// 重型同步解析（NPOI/PdfPig）在进入前先做字节硬校验，超限直接返回可读错误；
 /// 解析过程响应取消令牌，避免超时后仍占用线程（docs/PRD/PRD-AI文档工具能力完善-v1.0.md M0-1/M0-2）。
 /// </para>
+/// <para>
+/// 区域语义描述（迭代 F / BUG-01）经 <see cref="IServiceScopeFactory"/> 建子作用域解析：
+/// 本器为单例，而描述器与配额预扣是 Scoped（与 AiModelRegistry/McpClientToolSource 同口径）。
+/// </para>
 /// </summary>
-public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocumentPageRenderer pageRenderer,
-    IDocumentPageNormalizer normalizer, IDocumentLayoutAnalyzer layoutAnalyzer, IDocumentOcrEngine ocrEngine)
+public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, IDocumentPageRenderer pageRenderer,
+    IDocumentPageNormalizer normalizer, IDocumentLayoutAnalyzer layoutAnalyzer, IDocumentOcrEngine ocrEngine,
+    IServiceScopeFactory? scopeFactory = null, ILogger<DocumentTextExtractor>? logger = null)
     : IDocumentTextExtractor
 {
     private static readonly HashSet<string> PlainTextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -171,18 +178,16 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
     {
         var normalized = sections
             .Select(section => section with { Text = Normalize(section.Text).Trim() })
-            .Where(section => !string.IsNullOrWhiteSpace(section.Text))
             .ToList();
-        if (normalized.Count == 0)
+
+        // 空正文的区域片段（图形/表格/印章）必须存活到索引侧，否则该区域在知识库中彻底不存在（BUG-01）；
+        // 因此只判“是否完全没有文字”，不再把空片段过滤掉。
+        if (normalized.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
             return DocumentTextResult.Fail("文件未包含可提取的文本");
         }
 
         var full = string.Join("\n", normalized.Select(section => section.Text));
-        if (full.Length == 0)
-        {
-            return DocumentTextResult.Fail("文件未包含可提取的文本");
-        }
 
         if (full.Length > limits.MaxChars)
         {
@@ -809,8 +814,7 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             };
         }
 
-        var readable = sections.Where(section => !string.IsNullOrWhiteSpace(section.Text)).ToList();
-        var result = BuildFromSections(readable, limits);
+        var result = BuildFromSections(sections, limits);
         return result with
         {
             Truncated = truncated || result.Truncated,
@@ -859,7 +863,10 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 run.CountStructure();
             }
-            var pageSections = Assemble(text, spans, layout, null, pageNumber, image.PageHeight, limits, run, EmptySeals);
+            var descriptions = await DescribeRegionsAsync(layout, spans, image, limits, run, ct)
+                .ConfigureAwait(false);
+            var pageSections = Assemble(text, spans, layout, null, pageNumber, image.PageHeight, limits, run,
+                EmptySeals, descriptions);
             return new PageOutcome(pageSections, BudgetSkipped: 0, Truncated: false);
         }
 
@@ -912,8 +919,10 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         var sealTexts = limits.SealRecognitionEnabled && ocrLayout is not null
             ? await RecognizeSealsAsync(ocrLayout, normalized.Page, ct).ConfigureAwait(false)
             : EmptySeals;
+        var ocrDescriptions = await DescribeRegionsAsync(ocrLayout, ocrSpans, normalized.Page, limits, run, ct)
+            .ConfigureAwait(false);
         var ocrSections = Assemble(ocr.Text.Trim(), ocrSpans, ocrLayout, normalized, pageNumber,
-            normalized.Page.PageHeight, limits, run, sealTexts);
+            normalized.Page.PageHeight, limits, run, sealTexts, ocrDescriptions);
         await AppendWholePageSealAsync(ocrSections, ocr.Text, ocrLayout, sealTexts, normalized.Page, pageNumber,
             limits, run, ct).ConfigureAwait(false);
         return new PageOutcome(ocrSections, BudgetSkipped: 0, Truncated: false);
@@ -962,13 +971,130 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
     private static readonly IReadOnlyDictionary<int, string> EmptySeals = new Dictionary<int, string>();
 
     /// <summary>
+    /// 区域语义描述（docs/PRD/PRD-25 §4.1，修复 BUG-01）：把图形/表格/印章区域的裁剪图交给视觉模型，
+    /// 拿到"这张图是什么"的语义文本，供索引侧建语义占位块。
+    /// <para>
+    /// 只服务<b>没有可识别文字</b>的区域（先空后有，预算耗尽时保空），因为纯图区域没有描述就等于在索引里不存在；
+    /// 端口缺失 / 开关关闭 / 无页面几何一律返回空字典，抽取主链路不受影响。
+    /// </para>
+    /// <para>预算两条：单文件区域数上限与时长；超出任一条即停止并记降级原因，不抛异常。</para>
+    /// </summary>
+    private async Task<Dictionary<DocumentLayoutRegion, string>> DescribeRegionsAsync(
+        DocumentLayoutPage? layout, IReadOnlyList<TextSpan> spans, DocumentPageImage image,
+        DocumentExtractionLimits limits, PageRun run, CancellationToken ct)
+    {
+        var descriptions = new Dictionary<DocumentLayoutRegion, string>();
+        if (scopeFactory is null || !limits.RegionDescriptionEnabled
+            || layout is null || limits.RegionDescribeMaxCount <= 0 || !image.HasGeometry)
+        {
+            return descriptions;
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var describer = scope.ServiceProvider.GetService<IDocumentRegionDescriber>();
+        if (describer is null)
+        {
+            return descriptions;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (limits.RegionDescribeBudgetSeconds > 0)
+        {
+            budget.CancelAfter(TimeSpan.FromSeconds(limits.RegionDescribeBudgetSeconds));
+        }
+
+        var scaleX = image.PageWidth > 0 ? image.PixelWidth / image.PageWidth : 0d;
+        var scaleY = image.PageHeight > 0 ? image.PixelHeight / image.PageHeight : 0d;
+        if (scaleX <= 0 || scaleY <= 0)
+        {
+            run.Degraded("region-describe-no-geometry");
+            return descriptions;
+        }
+
+        using var bitmap = BitmapOps.Decode(image.Bytes);
+        if (bitmap is null)
+        {
+            run.Degraded("region-describe-decode-failed");
+            return descriptions;
+        }
+
+        // 先描述没有文字的区域：这是 BUG-01 的核心场景；有文字的区域随后用剩余预算补。
+        var candidates = layout.Regions
+            .Where(region => region.Kind is DocumentRegionKind.Figure or DocumentRegionKind.Table
+                or DocumentRegionKind.Seal)
+            .OrderBy(region => JoinRegion(spans, region).Length > 0 ? 1 : 0)
+            .ToList();
+
+        foreach (var region in candidates)
+        {
+            if (descriptions.Count >= Math.Max(1, limits.RegionDescribeMaxCount))
+            {
+                run.Degraded("region-describe-count-limit");
+                break;
+            }
+
+            var crop = BitmapOps.Crop(bitmap, new SKRectI(
+                (int)Math.Floor(region.Left * scaleX), (int)Math.Floor(region.Top * scaleY),
+                (int)Math.Ceiling(region.Right * scaleX), (int)Math.Ceiling(region.Bottom * scaleY)));
+            if (crop is null)
+            {
+                continue;
+            }
+
+            using (crop)
+            {
+                string? description;
+                try
+                {
+                        description = await describer
+                            .DescribeAsync(BitmapOps.EncodePng(crop), limits.RegionDescribeModel,
+                                region.RawLabel, budget.Token)
+                            .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    run.Degraded("region-describe-timeout");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    run.Degraded("region-describe-failed");
+                    if (logger is not null)
+                    {
+                        Log.RegionDescribeFailed(logger, region.RawLabel ?? region.Kind.ToString(), ex);
+                    }
+
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(description))
+                {
+                    continue;
+                }
+
+                descriptions[region] = description.Trim();
+                run.DescribedRegionCount++;
+            }
+        }
+
+        return descriptions;
+    }
+
+    /// <summary>
     /// 区域级装配（docs/PRD/PRD-24 §5.9）：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；
     /// 无版面时退化为整页单段（保留改造前语义，避免“模型缺失=内容消失”）。
     /// </summary>
     private List<DocumentSection> Assemble(string pageText, IReadOnlyList<TextSpan> spans,
         DocumentLayoutPage? layout, DocumentNormalizedPage? normalized, int pageNumber, double pageHeight,
-        DocumentExtractionLimits limits, PageRun run, IReadOnlyDictionary<int, string> sealTexts)
+        DocumentExtractionLimits limits, PageRun run, IReadOnlyDictionary<int, string> sealTexts,
+        IReadOnlyDictionary<DocumentLayoutRegion, string>? regionDescriptions = null)
     {
+        string? DescriptionOf(DocumentLayoutRegion? region)
+            => region is not null && regionDescriptions is not null
+               && regionDescriptions.TryGetValue(region, out var text)
+                ? text
+                : null;
+
         if (layout is null || layout.Regions.Count == 0)
         {
             // 无结构：整页文本单段，坐标取首个片段（若有）
@@ -1005,7 +1131,9 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
                 {
                     var degraded = new DocumentSection(regionText, Page: pageNumber,
                         Top: regions[regionIndex].Top, Left: regions[regionIndex].Left,
-                        Kind: DocumentSectionKind.Table);
+                        Kind: DocumentSectionKind.Table,
+                        RegionLabel: regions[regionIndex].RawLabel,
+                        SemanticDescription: DescriptionOf(regions[regionIndex]));
                     if (regionIndex >= 0)
                     {
                         tableSections[regionIndex] = degraded;
@@ -1021,7 +1149,9 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             var anchor = FirstSpanIn(spans, table.Left, table.Top, table.Right, table.Bottom);
             var section = new DocumentSection(markdown!, Page: pageNumber, Html: html,
                 Top: anchor?.Top ?? table.Top, Left: anchor?.Left ?? table.Left,
-                Kind: DocumentSectionKind.Table);
+                Kind: DocumentSectionKind.Table,
+                RegionLabel: regionIndex >= 0 ? regions[regionIndex].RawLabel : null,
+                SemanticDescription: regionIndex >= 0 ? DescriptionOf(regions[regionIndex]) : null);
             if (regionIndex >= 0)
             {
                 tableSections[regionIndex] = section;
@@ -1052,7 +1182,8 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             bodySpans.RemoveAll(span => InBox(span.CenterX, span.CenterY,
                 region.Left, region.Top, region.Right, region.Bottom));
             sealSections[index] = new DocumentSection(sealText, Page: pageNumber,
-                Top: region.Top, Left: region.Left, Kind: DocumentSectionKind.Seal);
+                Top: region.Top, Left: region.Left, Kind: DocumentSectionKind.Seal,
+                RegionLabel: region.RawLabel, SemanticDescription: DescriptionOf(region));
             run.SealCount++;
             consumed[index] = true;
         }
@@ -1137,29 +1268,28 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
                     sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber), region, normalized));
                     continue;
                 case DocumentRegionKind.Table:
-                    // 无结构网格的表格区域：按区域文本输出，语义仍是表格
+                    // 无结构网格的表格区域：按区域文本输出，语义仍是表格。
+                    // 无文字时也必产出（带 RegionLabel），避免整页表格静默消失（BUG-01）。
                     if (text.Length > 0)
                     {
                         run.Degraded("table-structure-unavailable");
-                        sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber,
-                            Kind: DocumentSectionKind.Table), region, normalized));
                     }
+                    sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber,
+                        Kind: DocumentSectionKind.Table, RegionLabel: region.RawLabel,
+                        SemanticDescription: DescriptionOf(region)), region, normalized));
                     continue;
                 case DocumentRegionKind.Figure:
-                    // 图形内文字无条件保留（不依赖图注配对，R3）
-                    if (text.Length > 0)
-                    {
-                        run.FigureCount++;
-                        sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber,
-                            Kind: DocumentSectionKind.Figure), region, normalized));
-                    }
+                    // 图形内文字无条件保留（不依赖图注配对，R3）；无文字同样必产出（BUG-01）
+                    run.FigureCount++;
+                    sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber,
+                        Kind: DocumentSectionKind.Figure, RegionLabel: region.RawLabel,
+                        SemanticDescription: DescriptionOf(region)), region, normalized));
                     continue;
                 case DocumentRegionKind.Seal:
-                    // 印章识别失败/关闭：按正文保留（不丢文字）
-                    if (text.Length > 0)
-                    {
-                        sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber), region, normalized));
-                    }
+                    // 印章识别失败/关闭：按正文保留（不丢文字）；无文字时以区域标签占位（BUG-01）
+                    sections.Add(WithOutputPoint(new DocumentSection(text, Page: pageNumber,
+                        Kind: DocumentSectionKind.Seal, RegionLabel: region.RawLabel,
+                        SemanticDescription: DescriptionOf(region)), region, normalized));
                     continue;
                 case DocumentRegionKind.Title:
                     if (text.Length == 0)
@@ -1195,6 +1325,18 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             {
                 var point = ToOutput(orphanSpans[0], normalized);
                 sections.Add(new DocumentSection(orphanText, Page: pageNumber, Top: point.Top, Left: point.Left));
+            }
+        }
+
+        // BUG-01 质量指标：空正文的图形/表格/印章区域若连语义描述也没有，就是真的“索引里不存在”了。
+        // 该计数只进诊断（DescribedRegionCount/SkippedRegionCount），用于解释“为什么图搜不到”。
+        foreach (var section in sections)
+        {
+            if (section.Kind is DocumentSectionKind.Figure or DocumentSectionKind.Table
+                or DocumentSectionKind.Seal
+                && section.Text.Length == 0 && string.IsNullOrEmpty(section.SemanticDescription))
+            {
+                run.SkippedRegionCount++;
             }
         }
 
@@ -1661,8 +1803,10 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         var sealTexts = limits.SealRecognitionEnabled && layout is not null
             ? await RecognizeSealsAsync(layout, normalized.Page, ct).ConfigureAwait(false)
             : EmptySeals;
+        var imageDescriptions = await DescribeRegionsAsync(layout, spans, normalized.Page, limits, run, ct)
+            .ConfigureAwait(false);
         var sections = Assemble(ocr.Text.Trim(), spans, layout, normalized, 1, normalized.Page.PageHeight, limits,
-            run, sealTexts);
+            run, sealTexts, imageDescriptions);
         await AppendWholePageSealAsync(sections, ocr.Text, layout, sealTexts, normalized.Page, 1, limits, run, ct)
             .ConfigureAwait(false);
         var result = BuildFromSections(sections, limits);
@@ -1686,6 +1830,13 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
             "图片格式暂不受支持，请转换为 PNG/JPEG 后重试",
         _ => "图片未识别出文本，请上传清晰、可辨识文字的图片"
     };
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "区域语义描述失败（区域 {RegionLabel}），已保留区域原文与标签，不影响索引")]
+        public static partial void RegionDescribeFailed(ILogger logger, string regionLabel, Exception exception);
+    }
 
     /// <summary>
     /// 单次抽取的运行状态（诊断计数 + 降级原因）：只服务日志与 <see cref="DocumentExtractionDiagnostics"/>，
@@ -1713,6 +1864,12 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
         public int OrientationPages { get; private set; }
 
         public int UnwarpPages { get; private set; }
+
+        /// <summary>已产出语义描述的区域数（只进诊断/日志，不落库）。</summary>
+        public int DescribedRegionCount { get; set; }
+
+        /// <summary>无文字且未获描述而未能成段的区域数（BUG-01 质量指标，正常应为 0）。</summary>
+        public int SkippedRegionCount { get; set; }
 
         /// <summary>结构页数：版面返回非空即计。</summary>
         public void CountStructure() => StructurePages++;
@@ -1744,7 +1901,8 @@ public sealed class DocumentTextExtractor(IOptions<AiOptions> options, IDocument
 
         public DocumentExtractionDiagnostics ToDiagnostics(DocumentExtractionLimits limits)
             => new(DocumentExtractionPipeline.Version, limits.OcrModelSize.ToString(), StructurePages,
-                TableCount, FigureCount, SealCount, OrientationPages, UnwarpPages, [.. _degraded]);
+                TableCount, FigureCount, SealCount, OrientationPages, UnwarpPages, [.. _degraded],
+                DescribedRegionCount, SkippedRegionCount);
     }
 
     /// <summary>

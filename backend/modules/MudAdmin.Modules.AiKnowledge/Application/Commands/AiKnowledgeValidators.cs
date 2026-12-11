@@ -15,6 +15,10 @@ public sealed class AddAiKnowledgeCommandValidator : AbstractValidator<AddAiKnow
             .MaximumLength(100).WithMessage("Embedding 模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.RerankModelKey).MaximumLength(100).WithMessage("重排模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.VisualModelKey).MaximumLength(100).WithMessage("视觉模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.TableRowsPerChunk).Must(rows => rows is null or (>= 0 and <= 1000))
+            .WithMessage("表格行粒度必须在 1~1000 之间（留空或 0 表示自动整表）");
+        RuleFor(x => x.Body.QueryExpansionModelKey).MaximumLength(100)
+            .WithMessage("查询扩展模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.DefaultOcrMode)
             .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
             .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
@@ -34,6 +38,10 @@ public sealed class UpdateAiKnowledgeCommandValidator : AbstractValidator<Update
             .MaximumLength(100).WithMessage("Embedding 模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.RerankModelKey).MaximumLength(100).WithMessage("重排模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.VisualModelKey).MaximumLength(100).WithMessage("视觉模型标识不能超过 100 个字符");
+        RuleFor(x => x.Body.TableRowsPerChunk).Must(rows => rows is null or (>= 0 and <= 1000))
+            .WithMessage("表格行粒度必须在 1~1000 之间（留空或 0 表示自动整表）");
+        RuleFor(x => x.Body.QueryExpansionModelKey).MaximumLength(100)
+            .WithMessage("查询扩展模型标识不能超过 100 个字符");
         RuleFor(x => x.Body.DefaultOcrMode)
             .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
             .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");

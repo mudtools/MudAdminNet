@@ -313,6 +313,50 @@ public static class ConfigConsistencyValidator
                 "Ai:Rag:PageChunkSoftLimit 不能为负数（0 表示不告警）"));
         }
 
+        // BUG-03：候选规模上限必须显式校验。历史上这两处配置被 Math.Clamp(..., 1, 100) 静默截断，
+        // 运维把值写成 200 不报错、不告警、不生效——“配置写了等于没写”比缺失更难查。
+        // 超限直接拒绝启动；确需更大容量时抬 AiRagOptions.MaxRetrievalCandidates 常量并做容量评估。
+        var hybridSearchCandidateLimit = rag.GetValue("HybridSearchCandidateLimit",
+            ragDefaults.HybridSearchCandidateLimit);
+        var rerankCandidateLimit = rag.GetValue("RerankCandidateLimit", ragDefaults.RerankCandidateLimit);
+        if (hybridSearchCandidateLimit < 1 || rerankCandidateLimit < 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:HybridSearchCandidateLimit 与 Ai:Rag:RerankCandidateLimit 必须为正数"));
+        }
+        else if (hybridSearchCandidateLimit > AiRagOptions.MaxRetrievalCandidates
+                 || rerankCandidateLimit > AiRagOptions.MaxRetrievalCandidates)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Ai:Rag 的检索候选上限（当前 {Math.Max(hybridSearchCandidateLimit, rerankCandidateLimit)}）超出系统上限 " +
+                $"{AiRagOptions.MaxRetrievalCandidates}，请调小 HybridSearchCandidateLimit / RerankCandidateLimit " +
+                "或联系管理员评估后提高 AiRagOptions.MaxRetrievalCandidates"));
+        }
+
+        // F：区域语义描述预算（BUG-01）。抽取器对超预算的区域一律跳过，配成负数或过大值都不会报错，
+        // 只会让“开了开关却永远没有描述 / 成本失控”继续静默——与 BUG-03 同类问题，启动期拦住。
+        // 注意 0 的语义按 AiRagOptions 口径：区域数为 0 = 不做区域描述；时长为 0 = 不限时长，均属合法。
+        var regionDescribeMaxCount = rag.GetValue("RegionDescribeMaxCount", ragDefaults.RegionDescribeMaxCount);
+        var regionDescribeBudgetSeconds = rag.GetValue("RegionDescribeBudgetSeconds",
+            ragDefaults.RegionDescribeBudgetSeconds);
+        if (regionDescribeMaxCount is < 0 or > 200)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:RegionDescribeMaxCount 必须在 0~200 之间（0 表示不做区域描述，负数非法）"));
+        }
+        if (regionDescribeBudgetSeconds is < 0 or > 600)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:RegionDescribeBudgetSeconds 必须在 0~600 之间（0 表示不限时长，负数非法）"));
+        }
+        if (rag.GetValue("RegionDescriptionEnabled", ragDefaults.RegionDescriptionEnabled)
+            && regionDescribeMaxCount == 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Rag:RegionDescriptionEnabled=true 但 RegionDescribeMaxCount=0：不会产生任何区域语义描述，" +
+                "纯图形/空表区域只剩版面标签占位，确认这是刻意配置"));
+        }
+
         var chunkingStrategy = rag.GetValue("ChunkingStrategy", ragDefaults.ChunkingStrategy);
         if (!new[] { AiRagOptions.ChunkingStrategyRecursive, AiRagOptions.ChunkingStrategyTokenAware,
                     AiRagOptions.ChunkingStrategyHierarchical, AiRagOptions.ChunkingStrategySemantic }

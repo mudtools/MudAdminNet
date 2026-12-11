@@ -50,10 +50,15 @@ public sealed partial class KnowledgeChunker(
     /// </param>
     /// <param name="knowledgeId">知识库标识；参与父块键计算，缺省为 0（仅分块预览场景）。</param>
     /// <param name="documentId">文档标识；参与父块键计算，缺省为 0（仅分块预览场景）。</param>
+    /// <param name="tableRowsPerChunk">
+    /// 库级表格行粒度（PRD-25 §4.2，BUG-02）；仅 <c>table</c> 预设且非父子模式生效，
+    /// 空或 0 表示沿用整表自适应切片。
+    /// </param>
     public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
         IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null,
         string? preset = null, int? overlapPercent = null, ICollection<string>? notes = null,
-        string? fileName = null, bool? parentChild = null, long knowledgeId = 0, long documentId = 0)
+        string? fileName = null, bool? parentChild = null, long knowledgeId = 0, long documentId = 0,
+        int? tableRowsPerChunk = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -98,6 +103,19 @@ public sealed partial class KnowledgeChunker(
         var presentation = string.Equals(preset, AiKnowledgeChunkingPresets.Presentation,
             StringComparison.OrdinalIgnoreCase);
         var strategy = Resolve(preset);
+        // table 预设 + 库级行粒度（BUG-02 / PRD-25 §4.2）：表格区域前置按数据行切片，表头进 PrefixText。
+        // 仅在非父子模式下启用——父子会在区域内部再切一次，与行粒度叠加会破坏“一片 N 行”的语义。
+        if (string.Equals(preset, AiKnowledgeChunkingPresets.Table, StringComparison.OrdinalIgnoreCase)
+            && tableRowsPerChunk is > 0
+            && !(parentChild ?? ragOptions.Value.ParentChildEnabled))
+        {
+            var tableChunks = ChunkTablePreset(sections, text, tableRowsPerChunk.Value, options, strategy);
+            if (tableChunks is not null)
+            {
+                return Finalize(tableChunks);
+            }
+        }
+
         var chunks = presentation
             ? ChunkPresentation(sections, text, options, notes)
             : (parentChild ?? ragOptions.Value.ParentChildEnabled)
@@ -107,7 +125,7 @@ public sealed partial class KnowledgeChunker(
 
         // 页内坐标回填（PRD-20 §4.3.5）：仅当块起点恰好是某片段起点时落 Top/Left，其余留空。
         IReadOnlyList<TextChunk> Finalize(IReadOnlyList<TextChunk> source)
-            => EnsureContract(text, ApplySectionCoordinates(source));
+            => EnsureContract(text, ApplySectionCoordinates(ApplyRegionSemantics(source, text)));
 
         IReadOnlyList<TextChunk> ApplySectionCoordinates(IReadOnlyList<TextChunk> source)
         {
@@ -135,6 +153,124 @@ public sealed partial class KnowledgeChunker(
                 }
             }
             return result;
+        }
+
+        // 区域语义（BUG-01 / docs/PRD/PRD-25 §4.1.3）：把视觉模型产出的区域描述送进关键词通道，
+        // 并为“空正文区域”补一块占位分段。缺这一步，纯图形/空表区域在索引里既无正文也无关键词，
+        // 图内信息永远召不回；而策略只看正文，天然会跳过空区域，所以必须在分块出口统一补齐。
+        IReadOnlyList<TextChunk> ApplyRegionSemantics(IReadOnlyList<TextChunk> source, string fullText)
+        {
+            if (sections is not { Count: > 0 })
+            {
+                return source;
+            }
+            var described = SectionRegions.Build(sections, fullText)
+                .Where(region => !string.IsNullOrWhiteSpace(region.SemanticDescription))
+                .ToArray();
+            if (described.Length == 0)
+            {
+                return source;
+            }
+
+            var placeholders = described.Where(region => region.Length == 0).ToArray();
+            var result = new List<TextChunk>(source.Count + placeholders.Length);
+            var pendingKeywords = new StringBuilder();
+            var placeholderIndex = 0;
+            var regionIndex = 0;
+            foreach (var chunk in source.OrderBy(item => item.StartPosition))
+            {
+                while (placeholderIndex < placeholders.Length
+                       && placeholders[placeholderIndex].Start < chunk.StartPosition)
+                {
+                    result.Add(CreatePlaceholder(placeholders[placeholderIndex]));
+                    placeholderIndex++;
+                }
+
+                // 区域两两不重叠且按坐标有序，因此可以双指针推进：完全落在当前块之前的直接跳过。
+                while (regionIndex < described.Length && described[regionIndex].End <= chunk.StartPosition)
+                {
+                    regionIndex++;
+                }
+                pendingKeywords.Clear();
+                for (var index = regionIndex;
+                     index < described.Length && described[index].Start < chunk.EndPosition;
+                     index++)
+                {
+                    AppendKeyword(pendingKeywords, described[index].SemanticDescription);
+                }
+
+                result.Add(pendingKeywords.Length == 0
+                    ? chunk
+                    : chunk with { Keywords = pendingKeywords.ToString() });
+            }
+
+            // 空区域位于文档末尾（其后没有正文块）时在此收尾，避免静默丢失。
+            while (placeholderIndex < placeholders.Length)
+            {
+                result.Add(CreatePlaceholder(placeholders[placeholderIndex]));
+                placeholderIndex++;
+            }
+
+            for (var index = 0; index < result.Count; index++)
+            {
+                result[index] = result[index] with { ChunkIndex = index };
+            }
+            return result;
+        }
+
+        static void AppendKeyword(StringBuilder builder, string? description)
+        {
+            if (string.IsNullOrWhiteSpace(description))
+            {
+                return;
+            }
+            if (builder.Length > 0)
+            {
+                builder.Append(',');
+            }
+            builder.Append(RegionKeywordText(description));
+        }
+
+        /// <summary>
+        /// 占位块：正文为空、坐标零长，靠 <see cref="TextChunk.Keywords"/> 与
+        /// <see cref="TextChunk.SemanticDescription"/> 才“有东西可检索”。
+        /// <para>
+        /// 描述<b>不写进 <see cref="TextChunk.Text"/></b>：坐标契约要求 Text 是原文精确子串，
+        /// 一旦混入机器描述，引用就会把模型的话当成原文回链（PRD §4.1.1）。
+        /// </para>
+        /// </summary>
+        TextChunk CreatePlaceholder(SectionRegion region) => new()
+        {
+            Text = string.Empty,
+            PrefixText = string.Empty,
+            ChunkIndex = 0,
+            StartPosition = region.Start,
+            EndPosition = region.End,
+            Heading = region.Heading,
+            Page = region.Page,
+            Top = region.Top,
+            Left = region.Left,
+            IsVisible = true,
+            SemanticDescription = region.SemanticDescription,
+            RegionLabel = region.RegionLabel,
+            Keywords = RegionKeywordText(region.SemanticDescription)
+        };
+
+        /// <summary>
+        /// 描述 → 关键词列文本：只做换行/空白压平，<b>不做分词</b>。
+        /// <para>
+        /// 关键词通道按子串出现次数打分（<c>AiKnowledgeKeywordSearch.FieldScore</c>），
+        /// 保留整句才能让“示意图”“流程图”这类词被完整命中；切碎反而制造大量二元组噪声。
+        /// </para>
+        /// </summary>
+        static string? RegionKeywordText(string? description)
+        {
+            if (string.IsNullOrWhiteSpace(description))
+            {
+                return null;
+            }
+            return string.Join(' ', description
+                .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
         }
     }
 
@@ -211,6 +347,12 @@ public sealed partial class KnowledgeChunker(
                 continue;
             }
 
+            // 空正文区域（BUG-01 占位）不得进递归策略：否则整个文档会被一个空串拖崩。
+            if (string.IsNullOrEmpty(text[region.Start..region.End]))
+            {
+                continue;
+            }
+
             var prefix = pendingHeadings.Count == 0
                 ? string.Empty
                 : string.Join(" > ", pendingHeadings) + "\n";
@@ -235,7 +377,9 @@ public sealed partial class KnowledgeChunker(
                     Heading = region.Heading,
                     Page = region.Page,
                     ParentKey = parentKey,
-                    IsVisible = false
+                    IsVisible = false,
+                    SemanticDescription = region.SemanticDescription,
+                    RegionLabel = region.RegionLabel
                 });
                 var childOptions = options with
                 {
@@ -254,7 +398,9 @@ public sealed partial class KnowledgeChunker(
                         Heading = region.Heading,
                         Page = region.Page,
                         ParentKey = parentKey,
-                        IsVisible = true
+                        IsVisible = true,
+                        SemanticDescription = region.SemanticDescription ?? child.SemanticDescription,
+                        RegionLabel = region.RegionLabel ?? child.RegionLabel
                     });
                 }
             }
@@ -325,6 +471,83 @@ public sealed partial class KnowledgeChunker(
     }
 
     /// <summary>
+    /// <c>table</c> 预设 + 库级行粒度（PRD-25 §4.2）：逐区域处理——表格区域按「每 N 个数据行一片」切片，
+    /// 表头原文进 <see cref="TextChunk.PrefixText"/>（引用高亮只覆盖数据行）；其余区域仍走回退策略。
+    /// <para>
+    /// 没有任何区域命中表格时返回 <c>null</c>，调用方沿用既有整篇路径，保证未配置该参数时行为逐位不变。
+    /// </para>
+    /// </summary>
+    private static List<TextChunk>? ChunkTablePreset(IReadOnlyList<DocumentSection> sections, string text,
+        int rowsPerChunk, ChunkingOptions options, IChunkingStrategy fallback)
+    {
+        if (sections is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var regions = SectionRegions.Build(sections, text);
+        if (regions.All(region => region.Kind != DocumentSectionKind.Table))
+        {
+            return null;
+        }
+
+        var result = new List<TextChunk>();
+        foreach (var region in regions)
+        {
+            // 空正文区域由 ApplyRegionSemantics 补占位块（BUG-01），此处跳过避免空串进策略。
+            if (region.Length == 0)
+            {
+                continue;
+            }
+
+            if (region.Kind == DocumentSectionKind.Table
+                && TableRowGrouper.TryGroupByRowCount(text, region.Start, region.End, rowsPerChunk,
+                    out var slices))
+            {
+                foreach (var slice in slices)
+                {
+                    result.Add(new TextChunk
+                    {
+                        // 坐标契约：Text == PrefixText + text[Start..End]，前缀只出现一次。
+                        Text = slice.Prefix + text[slice.Span.Start..slice.Span.End],
+                        PrefixText = slice.Prefix,
+                        ChunkIndex = result.Count,
+                        StartPosition = slice.Span.Start,
+                        EndPosition = slice.Span.End,
+                        Heading = region.Heading,
+                        Page = region.Page,
+                        Top = region.Top,
+                        Left = region.Left,
+                        SemanticDescription = region.SemanticDescription,
+                        RegionLabel = region.RegionLabel
+                    });
+                }
+
+                continue;
+            }
+
+            var body = text[region.Start..region.End];
+            foreach (var chunk in fallback.Chunk(body, options with { OverlapChars = 0 }))
+            {
+                result.Add(chunk with
+                {
+                    ChunkIndex = result.Count,
+                    StartPosition = region.Start + chunk.StartPosition,
+                    EndPosition = region.Start + chunk.EndPosition,
+                    Heading = region.Heading,
+                    Page = region.Page,
+                    Top = region.Top,
+                    Left = region.Left,
+                    SemanticDescription = region.SemanticDescription ?? chunk.SemanticDescription,
+                    RegionLabel = region.RegionLabel ?? chunk.RegionLabel
+                });
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// 演示/画册预设：每个结构化片段（页）一块；单页超目标时沿用递归护栏在页内切分。
     /// 位置保持全文坐标，Heading/Page 继承片段元数据。
     /// 单页正文超过 <see cref="AiRagOptions.PageChunkSoftLimit"/> 时记 Warning 并写入文档级注记
@@ -368,7 +591,9 @@ public sealed partial class KnowledgeChunker(
                     StartPosition = region.Start + chunk.StartPosition,
                     EndPosition = region.Start + chunk.EndPosition,
                     Heading = region.Heading,
-                    Page = region.Page
+                    Page = region.Page,
+                    SemanticDescription = region.SemanticDescription,
+                    RegionLabel = region.RegionLabel
                 });
             }
         }

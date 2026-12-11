@@ -45,6 +45,15 @@ public sealed record AiVectorFilter(
     IReadOnlyCollection<long>? DocumentIds = null,
     IReadOnlyDictionary<long, int>? DocumentGenerations = null);
 
+/// <summary>
+/// 命中高亮区间（UTF-16 下标，<c>[Start, End)</c>），相对展示用 snippet。
+/// <para>
+/// 单一实现约束（PRD-25 §4.6.1）：区间由后端按检索词计算并合并去重，前端只渲染；
+/// 无原文权限时区间基于脱敏后片段计算。
+/// </para>
+/// </summary>
+public readonly record struct AiHighlightRange(int Start, int End);
+
 /// <param name="Source">命中来源（关键词通道为 <c>keyword_content</c>/<c>keyword_keyword</c>/<c>keyword_question</c>；向量为 null）。</param>
 public sealed record AiVectorMatch(
     string Id,
@@ -187,7 +196,13 @@ public sealed record AiKnowledgeIndexChunk(
     bool IsVisible = true,
     string PrefixText = "",
     string? Keywords = null,
-    string? Questions = null);
+    string? Questions = null,
+    /// <summary>语义来源标记；仅诊断用，正文为空时必须非空（docs/PRD/PRD-25 §4.1.3）。</summary>
+    string? SemanticSource = null,
+    /// <summary>区域视觉描述原文；供预览/排障展示，<b>不作为可引用正文</b>。</summary>
+    string? SemanticDescription = null,
+    /// <summary>块级摘要（PRD-25 §4.2.3）：进向量拼接与关键词通道，不作为可引用正文。</summary>
+    string? Summary = null);
 
 /// <summary>
 /// 索引期分块增强（关键词/问题抽取）端口：知识模块只依赖本契约，
@@ -208,10 +223,12 @@ public sealed record AiKnowledgeChunkEnhanceRequest(
     IReadOnlyList<string> Contents,
     long OwnerUserId,
     int MaxBlocks,
-    bool? AutoQuestions = null);
+    bool? AutoQuestions = null,
+    /// <summary>摘要开关覆盖；null 时取 <c>Ai:Rag:AutoSummary</c>（PRD-25 §4.2.3）。</summary>
+    bool? AutoSummary = null);
 
 /// <summary>单个分块的增强结果；字段为空表示该块未产出或未增强。</summary>
-public sealed record AiKnowledgeChunkEnhancement(string? Keywords, string? Questions);
+public sealed record AiKnowledgeChunkEnhancement(string? Keywords, string? Questions, string? Summary = null);
 
 /// <summary>分块增强结果（与请求同序）与文档级注记（失败/预算耗尽等）。</summary>
 public sealed record AiKnowledgeChunkEnhanceResult(

@@ -24,19 +24,29 @@ vi.mock('@/views/ai/assistant/platform', () => ({
   useAdminAiPlatform: () => ({}),
 }));
 
-vi.mock('@mud/ai/views', () => ({
-  AiDialog: {
-    name: 'AiDialog',
-    props: [
-      'embedded',
-      'knowledgeBaseId',
-      'platform',
-      'scopeName',
-      'showSessionSidebar',
-    ],
-    setup: () => () => null,
-  },
-}));
+vi.mock('@mud/ai/views', async () => {
+  const { h } = await import('vue');
+  return {
+    AiDialog: {
+      name: 'AiDialog',
+      props: [
+        'embedded',
+        'knowledgeBaseId',
+        'platform',
+        'scopeName',
+        'showSessionSidebar',
+      ],
+      setup: () => () => null,
+    },
+    HighlightedSnippet: {
+      name: 'HighlightedSnippet',
+      props: ['ranges', 'text'],
+      setup(props: any) {
+        return () => h('span', { class: 'highlighted-snippet' }, props.text);
+      },
+    },
+  };
+});
 
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');

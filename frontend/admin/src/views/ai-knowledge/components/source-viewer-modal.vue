@@ -33,6 +33,10 @@ export interface SourceChunkFocus {
   endPosition?: null | number;
   page?: null | number;
   startPosition?: null | number;
+  /** 页内纵坐标（pt，左上原点 y 向下）；PDF 定位查看器按此画框 */
+  top?: null | number;
+  /** 页内横坐标（pt） */
+  left?: null | number;
 }
 
 defineOptions({ name: 'AiKnowledgeSourceViewerModal' });
@@ -80,6 +84,22 @@ const pageHint = computed(() => {
   return t('pages.ai.knowledge.sourceViewPageHint', {
     page: props.focus.page,
   });
+});
+
+/** 仅在目标页存在且坐标有效时下发定位点；非目标页不画框 */
+const pdfFocusPoint = computed(() => {
+  const { left, page, top } = props.focus ?? {};
+  if (
+    !page ||
+    page !== currentPage.value ||
+    typeof top !== 'number' ||
+    typeof left !== 'number' ||
+    !Number.isFinite(top) ||
+    !Number.isFinite(left)
+  ) {
+    return null;
+  }
+  return { left, top };
 });
 
 function reset() {
@@ -240,6 +260,7 @@ onBeforeUnmount(revokePreviewUrl);
         />
         <PdfPageViewer
           v-else
+          :focus-point="pdfFocusPoint"
           :page-number="currentPage"
           :src="previewUrl"
           @failed="pdfFailed = true"

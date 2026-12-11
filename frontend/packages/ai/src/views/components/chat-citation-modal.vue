@@ -13,6 +13,7 @@ import {
 } from 'antdv-next';
 
 import { useAiViewContext } from '../provider';
+import HighlightedSnippet from './highlighted-snippet.vue';
 
 const props = defineProps<{
   citation?: AiChatCitation | null;
@@ -109,7 +110,10 @@ async function handleDownload() {
       <div
         class="bg-muted mt-3 max-h-[320px] overflow-auto rounded-md p-3 text-sm leading-6 whitespace-pre-wrap"
       >
-        {{ citation.snippet }}
+        <HighlightedSnippet
+          :ranges="citation.highlightRanges"
+          :text="citation.snippet"
+        />
       </div>
       <Alert
         v-if="!canRead"

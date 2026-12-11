@@ -192,7 +192,13 @@ public sealed record AiChatCitation(
 [property: JsonPropertyName("startPosition")] int StartPosition = 0,
 [property: JsonPropertyName("endPosition")] int EndPosition = 0,
 [property: JsonPropertyName("heading")] string? Heading = null,
-[property: JsonPropertyName("page")] int? Page = null);
+[property: JsonPropertyName("page")] int? Page = null,
+/// <summary>页内纵坐标（pt，左上原点 y 向下）；缺失时为 null，供 PDF 定位查看器画框。</summary>
+[property: JsonPropertyName("top")] double? Top = null,
+/// <summary>页内横坐标（pt）；缺失时为 null。</summary>
+[property: JsonPropertyName("left")] double? Left = null,
+/// <summary>命中高亮区间（相对 snippet，后端已合并去重）；无命中时为 null。</summary>
+[property: JsonPropertyName("highlightRanges")] IReadOnlyList<AiHighlightRange>? HighlightRanges = null);
 
 /// <summary>引用元数据 JSON：只存展示与重新鉴权所需标识，不存文档正文</summary>
 public static class AiCitationJson

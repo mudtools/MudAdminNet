@@ -60,7 +60,7 @@ public sealed partial class LlmQueryExpander(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.QueryExpandTimeoutSeconds, 1, 60)));
 
-            var instruction = await ResolveInstructionAsync(ct);
+            var instruction = await ResolveInstructionAsync(slotProvider, ct);
             var agent = new ChatClientAgent(clientProvider.GetClient(request.Model), new ChatClientAgentOptions
             {
                 Name = "mudadmin-query-expander",
@@ -97,8 +97,15 @@ public sealed partial class LlmQueryExpander(
         }
     }
 
-    /// <summary>槽位正文 → 内置常量；槽位不可用（未注册/缺失/熔断/异常）时回退。</summary>
-    private async Task<string> ResolveInstructionAsync(CancellationToken ct)
+    /// <summary>
+    /// 槽位正文 → 内置常量；槽位不可用（未注册/缺失/熔断/异常）时回退。
+    /// <para>
+    /// 知识模块的查询增强端口（<c>IAiKnowledgeQueryExpander</c>）必须复用本方法，
+    /// 不允许第二份 prompt——否则两条链路升级必然漂移（docs/PRD/PRD-25 §4.4）。
+    /// </para>
+    /// </summary>
+    internal static async Task<string> ResolveInstructionAsync(IAiPromptSlotProvider? slotProvider,
+        CancellationToken ct)
     {
         if (slotProvider is null)
         {

@@ -108,6 +108,30 @@ public sealed class AiKnowledgeIndexDigestTests
         Assert.NotEqual(enhanced, vision);
     }
 
+    [Fact]
+    public void 表格行粒度变化应改变摘要()
+    {
+        var baselineKnowledge = Knowledge();
+        var changedKnowledge = Knowledge();
+        changedKnowledge.ChangeTableRowsPerChunk(2);
+
+        var baseline = Digest(Content, baselineKnowledge, new AiRagOptions());
+        var changed = Digest(Content, changedKnowledge, new AiRagOptions());
+
+        Assert.NotEqual(baseline, changed);
+    }
+
+    [Fact]
+    public void 摘要开关变化应改变摘要()
+    {
+        var knowledge = Knowledge();
+
+        var baseline = Digest(Content, knowledge, new AiRagOptions());
+        var changed = Digest(Content, knowledge, new AiRagOptions { AutoSummary = true });
+
+        Assert.NotEqual(baseline, changed);
+    }
+
     private static string Digest(ReadOnlySpan<byte> content, KnowledgeRow knowledge, AiRagOptions rag,
         string? ocrMode = null)
         => AiKnowledgeIndexer.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag);

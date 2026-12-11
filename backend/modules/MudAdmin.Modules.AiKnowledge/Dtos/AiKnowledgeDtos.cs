@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Dtos;
@@ -104,6 +105,15 @@ public sealed class AiKnowledgeVo
     /// <summary>库级 rank feature 开关（默认关闭）；开启后按「融合分 + 标签相似度 + 块重要度」重排。</summary>
     public bool RankFeatureEnabled { get; set; }
 
+    /// <summary>库级表格行粒度（每块数据行数，仅 table 预设）；<c>null</c> = 自动整表。</summary>
+    public int? TableRowsPerChunk { get; set; }
+
+    /// <summary>库级查询增强开关；开启后召回测试可选启用多查询扩展（查询期策略）。</summary>
+    public bool QueryExpansionEnabled { get; set; }
+
+    /// <summary>库级查询扩展模型键；<c>null</c> = 取全局默认文本模型。</summary>
+    public string? QueryExpansionModelKey { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
@@ -132,11 +142,26 @@ public sealed record AiKnowledgePreviewBo
 
     /// <summary>半自动过滤的键集合（可选）；与过滤条件取交集，未列出的键不参与求值。</summary>
     public IReadOnlyList<string>? MetadataKeys { get; init; }
+
+    /// <summary>
+    /// 是否启用多查询扩展（PRD-25 §4.4）。默认关闭：一次预览会多一次文本模型调用，
+    /// 仅在库级开关 <c>QueryExpansionEnabled</c> 开启时由前端展示该选项。
+    /// </summary>
+    public bool EnableQueryExpansion { get; init; }
 }
+
+/// <summary>
+/// 三路相似度分解（PRD-25 §4.6.3）：仅召回测试（<c>IncludeTrace=true</c>）返回，
+/// 帮助定位“为什么这块被召回”；生产对话链路不产生该字段。
+/// </summary>
+public sealed record AiKnowledgeSimilarityBreakdown(double Term, double Vector, double Hybrid);
 
 public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
     string DocumentCode, string FileName, long ChunkId, int ChunkNo, string Snippet, double Score,
-    int StartPosition = 0, int EndPosition = 0, string? Heading = null, int? Page = null);
+    int StartPosition = 0, int EndPosition = 0, string? Heading = null, int? Page = null,
+    double? Top = null, double? Left = null,
+    IReadOnlyList<AiHighlightRange>? HighlightRanges = null,
+    AiKnowledgeSimilarityBreakdown? SimilarityBreakdown = null);
 
 public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds,
     AiKnowledgePreviewTrace? Trace = null);
@@ -173,7 +198,11 @@ public sealed record AiKnowledgeChunkVo(
     int TokenCount,
     string? ParentKey,
     bool HasVector,
-    long? VectorTargetId);
+    long? VectorTargetId,
+    /// <summary>语义来源；正文为空时非空（当前仅 region_description）。</summary>
+    string? SemanticSource = null,
+    /// <summary>区域视觉描述原文；仅供展示，<b>不得当作原文引用</b>。</summary>
+    string? SemanticDescription = null);
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
     int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
@@ -205,6 +234,9 @@ public sealed class AiKnowledgeWorkspaceVo
 
     /// <summary>库级元数据 schema JSON（召回测试条件构造器的字段来源）；未声明时为空。</summary>
     public string? MetadataSchemaJson { get; set; }
+
+    /// <summary>库级查询增强开关；开启后召回测试可选启用多查询扩展。</summary>
+    public bool QueryExpansionEnabled { get; set; }
 
     public int DocumentCount { get; set; }
     public int ReadyDocumentCount { get; set; }
@@ -312,6 +344,15 @@ public sealed class AiKnowledgeBo
 
     /// <summary>库级 rank feature 开关；留空表示关闭。</summary>
     public bool? RankFeatureEnabled { get; set; }
+
+    /// <summary>库级表格行粒度（每块数据行数，仅 table 预设）；留空表示自动整表。</summary>
+    public int? TableRowsPerChunk { get; set; }
+
+    /// <summary>库级查询增强开关；开启后召回测试可选启用多查询扩展。</summary>
+    public bool QueryExpansionEnabled { get; set; }
+
+    /// <summary>库级查询扩展模型键；留空表示取全局默认文本模型。</summary>
+    public string? QueryExpansionModelKey { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo
@@ -360,6 +401,15 @@ public sealed class AiKnowledgeUpdateBo
 
     /// <summary>库级 rank feature 开关；留空表示关闭。</summary>
     public bool? RankFeatureEnabled { get; set; }
+
+    /// <summary>库级表格行粒度（每块数据行数，仅 table 预设）；留空或 0 表示自动整表。</summary>
+    public int? TableRowsPerChunk { get; set; }
+
+    /// <summary>库级查询增强开关；开启后召回测试可选启用多查询扩展。</summary>
+    public bool QueryExpansionEnabled { get; set; }
+
+    /// <summary>库级查询扩展模型键；留空表示取全局默认文本模型。</summary>
+    public string? QueryExpansionModelKey { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo

@@ -82,4 +82,30 @@ internal static class BitmapOps
         using var codec = SKCodec.Create(data);
         return codec is null ? (0, 0) : (codec.Info.Width, codec.Info.Height);
     }
+
+    /// <summary>
+    /// 按像素矩形裁剪（左上原点、y 向下）；矩形会被收敛到图幅内。
+    /// <para>区域语义描述（docs/PRD/PRD-25 §4.1）把版面区域框换算成像素后调用本方法，
+    /// 得到交给视觉模型的区域裁剪图；越界/负值一律钳制而不是抛异常，避免模型侧拿到半张图却无诊断。</para>
+    /// </summary>
+    public static SKBitmap? Crop(SKBitmap source, SKRectI rect)
+    {
+        var x = Math.Max(0, Math.Min(rect.Left, source.Width - 1));
+        var y = Math.Max(0, Math.Min(rect.Top, source.Height - 1));
+        var right = Math.Max(x + 1, Math.Min(rect.Right, source.Width));
+        var bottom = Math.Max(y + 1, Math.Min(rect.Bottom, source.Height));
+        var width = right - x;
+        var height = bottom - y;
+        if (width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        var target = new SKBitmap(new SKImageInfo(width, height,
+            source.ColorType, source.AlphaType));
+        using var canvas = new SKCanvas(target);
+        canvas.Clear(SKColors.White);
+        canvas.DrawBitmap(source, new SKRect(x, y, right, bottom), new SKRect(0, 0, width, height));
+        return target;
+    }
 }

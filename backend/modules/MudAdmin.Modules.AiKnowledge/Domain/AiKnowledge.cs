@@ -93,6 +93,24 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// </summary>
     public bool RankFeatureEnabled { get; set; }
 
+    /// <summary>
+    /// 库级表格行粒度切块：每块保留的数据行数（BUG-02 / PRD-25 §4.2）。
+    /// <para><c>null</c> 表示自动（沿用整表为一块）；仅 <c>table</c> 预设生效；变更改变分段结构，必须整库重建索引。</para>
+    /// </summary>
+    public int? TableRowsPerChunk { get; set; }
+
+    /// <summary>
+    /// 库级查询增强开关（PRD-25 §4.4）：开启后召回测试可选择启用多查询扩展。
+    /// <para>纯查询期策略，不进入索引 digest，也不触发重建。</para>
+    /// </summary>
+    public bool QueryExpansionEnabled { get; set; }
+
+    /// <summary>
+    /// 库级查询扩展模型键；<c>null</c> 表示取全局默认文本模型。
+    /// <para>不使用会话模型：预览链路无会话语义，只按本键或全局默认解析。</para>
+    /// </summary>
+    public string? QueryExpansionModelKey { get; set; }
+
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)
     {
@@ -302,6 +320,48 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         }
 
         RankFeatureEnabled = enabled;
+        return true;
+    }
+
+    /// <summary>
+    /// 设置库级表格行粒度（每块数据行数）；<c>null</c> 或 0 均表示关闭（自动整表）。
+    /// <para>合法区间 1–1000；变更改变分段结构，调用方必须据此触发整库重建索引。</para>
+    /// </summary>
+    public bool ChangeTableRowsPerChunk(int? rows)
+    {
+        // 合法区间 1–1000；0 与 null 同义（关闭，自动整表），负数与超上限直接拒绝。
+        if (rows is < 0 or > 1000)
+        {
+            throw new DomainException("表格行粒度必须在 1~1000 之间（0 或留空表示关闭）");
+        }
+
+        var normalized = rows is > 0 ? rows : null;
+        if (normalized == TableRowsPerChunk)
+        {
+            return false;
+        }
+
+        TableRowsPerChunk = normalized;
+        return true;
+    }
+
+    /// <summary>
+    /// 设置库级查询增强开关与扩展模型键；纯查询期策略，变更不触发重建。
+    /// </summary>
+    public bool ChangeQueryExpansion(bool enabled, string? modelKey)
+    {
+        var normalized = string.IsNullOrWhiteSpace(modelKey) ? null : modelKey.Trim();
+        if (normalized is { Length: > MaxModelKeyLength })
+        {
+            throw new DomainException($"查询扩展模型标识不能超过 {MaxModelKeyLength} 个字符");
+        }
+        if (enabled == QueryExpansionEnabled && normalized == QueryExpansionModelKey)
+        {
+            return false;
+        }
+
+        QueryExpansionEnabled = enabled;
+        QueryExpansionModelKey = normalized;
         return true;
     }
 

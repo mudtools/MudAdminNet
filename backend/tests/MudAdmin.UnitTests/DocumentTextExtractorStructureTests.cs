@@ -120,7 +120,7 @@ public sealed class DocumentTextExtractorStructureTests
     }
 
     [Fact]
-    public async Task 关闭印章识别时印章区域文字按正文保留()
+    public async Task 关闭印章识别时印章区域仍以印章语义保留且不丢文字()
     {
         var layout = SealLayout();
         var engine = Ocr("正文内容\n某某公司", Line("正文内容", 60, 120, 180, 140),
@@ -130,10 +130,52 @@ public sealed class DocumentTextExtractorStructureTests
             .ExtractAsync(BlankPdf(), "盖章.pdf", Limits with { SealRecognitionEnabled = false });
 
         Assert.True(result.Success, result.Error);
-        Assert.DoesNotContain(result.Sections, section => section.Kind == DocumentSectionKind.Seal);
+        // BUG-01：区域只要被识别就必须产出，即使是“按正文处理”的降级路径
+        var seal = result.Sections.Single(section => section.Kind == DocumentSectionKind.Seal);
+        Assert.Equal("某某公司", seal.Text);
         Assert.Contains("某某公司", result.Text);
         Assert.Equal(0, engine.SealCalls);
         Assert.Equal(0, result.Diagnostics!.SealCount);
+    }
+
+    [Fact]
+    public async Task 纯图形区域无文字仍必产出且带版面标签与坐标()
+    {
+        // BUG-01：纯示意图/截图区域没有任何可识别文字，旧实现直接丢弃，图内信息在索引中彻底不存在
+        var layout = new DocumentLayoutPage(1,
+        [
+            Region(DocumentRegionKind.Figure, "image", 50, 300, 300, 500),
+            Region(DocumentRegionKind.Body, "text", 50, 600, 550, 700)
+        ]);
+        var engine = Ocr("正文段落", Line("正文段落", 60, 620, 160, 640));
+
+        var result = await Create(layout, engine).ExtractAsync(BlankPdf(), "纯图形.pdf", Limits);
+
+        Assert.True(result.Success, result.Error);
+        var figure = result.Sections.Single(section => section.Kind == DocumentSectionKind.Figure);
+        Assert.Equal(string.Empty, figure.Text);
+        Assert.Equal("image", figure.RegionLabel);
+        // 空正文占位也要能回链版面位置，否则描述/引用无从定位
+        Assert.NotNull(figure.Top);
+        Assert.NotNull(figure.Left);
+        Assert.Equal(1, result.Diagnostics!.FigureCount);
+        // 拼接契约不变：空片段只贡献分隔符，Text 仍等于各片段换行拼接
+        Assert.Equal(string.Join("\n", result.Sections.Select(section => section.Text)), result.Text);
+    }
+
+    [Fact]
+    public async Task 全篇只有空白图形区域时不谎报索引成功()
+    {
+        var layout = new DocumentLayoutPage(1,
+            [Region(DocumentRegionKind.Figure, "image", 50, 300, 300, 500)]);
+        var engine = Ocr("");
+
+        var result = await Create(layout, engine).ExtractAsync(BlankPdf(), "纯图形.pdf", Limits);
+
+        // “必产出”不等于“无字也成功”：没有可索引文本仍必须失败并给出可操作文案
+        Assert.False(result.Success);
+        Assert.NotNull(result.Error);
+        Assert.Contains("未包含可提取的文本", result.Error);
     }
 
     [Fact]

@@ -4,6 +4,8 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 import { FileSearchOutlined, FileTextOutlined } from '@antdv-next/icons';
 import { Button, Tag } from 'antdv-next';
 
+import HighlightedSnippet from './highlighted-snippet.vue';
+
 defineProps<{
   citations: AiChatCitation[];
 }>();
@@ -48,7 +50,10 @@ const emit = defineEmits<{
             }}
           </div>
           <div class="line-clamp-2 text-xs break-words whitespace-normal">
-            {{ citation.snippet }}
+            <HighlightedSnippet
+              :ranges="citation.highlightRanges"
+              :text="citation.snippet"
+            />
           </div>
         </div>
       </Button>

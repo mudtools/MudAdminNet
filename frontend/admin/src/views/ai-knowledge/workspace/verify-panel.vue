@@ -22,6 +22,8 @@ const props = defineProps<{
   knowledgeName: string;
   /** 库级元数据 schema JSON；召回测试条件构造器的字段来源（未声明时为空） */
   metadataSchemaJson?: null | string;
+  /** 库级查询增强开关；开启后召回测试可选用多查询扩展 */
+  queryExpansionEnabled?: boolean;
   readyCount: number;
   /** 工作台摘要返回的库级重排模型；作为召回测试下拉的默认值 */
   rerankModelKey?: null | string;
@@ -69,6 +71,7 @@ const recallTargets = computed(() => [
     id: props.knowledgeId,
     metadataSchemaJson: props.metadataSchemaJson ?? null,
     name: props.knowledgeName,
+    queryExpansionEnabled: props.queryExpansionEnabled === true,
     readyCount: props.readyCount,
     rerankModelKey: props.rerankModelKey ?? null,
   },

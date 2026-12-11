@@ -12,6 +12,7 @@ using MudAdmin.Ai.Usage;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -77,6 +78,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）
         services.AddScoped<IQueryExpander, LlmQueryExpander>();
+        // 知识模块专用查询增强端口（召回测试/工作台，PRD-25 §4.4）：与上一行共用指令与解析实现，不复制 prompt。
+        // 仅 Web 端需要（预览走 Web 宿主）；执行端无预览入口，不注册。
+        services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
         // 子智能体即工具（PRD-23 §3.1）：委托会话链路执行，独立 threadId + 父子轮用量归因
         services.AddScoped<IAiSubAgentInvoker, Chat.AiSubAgentInvoker>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
@@ -120,6 +124,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 索引期视觉转录：库级模型解析 + 视觉能力校验 + 配额预扣，页面串流复用上面的转录器。
         services.AddScoped<IAiKnowledgeVisionTranscriber, KnowledgeVisionTranscriber>();
+        // 区域语义描述（BUG-01）：纯图形/空表区域靠它才能在索引中存在；抽取器按 Ai:Rag:RegionDescriptionEnabled 调用。
+        // 必须在此注册（执行端最小装配），否则开启开关后索引链路解析端口失败。
+        services.AddScoped<IDocumentRegionDescriber, DocumentRegionDescriber>();
         // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；
         // 读失败按未命中、写失败仅告警，都不阻断主链路。未注册 ICacheStore 的宿主自动退化为无缓存。
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();

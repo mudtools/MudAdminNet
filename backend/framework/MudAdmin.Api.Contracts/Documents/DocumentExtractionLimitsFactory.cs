@@ -23,10 +23,11 @@ public static class DocumentExtractionLimitsFactory
     /// 对话附件 / 文档工具路径：体积、页数、DPI 取附件配置（元数据上更贴近用户单次上传）。
     /// </summary>
     public static DocumentExtractionLimits ForAttachment(AiAttachmentOptions attachment, AiRagOptions rag)
+        // 附件链路只用 Text（对话上下文），绝不为它付视觉模型成本：区域描述强制关闭。
         => ApplyRagSwitches(new DocumentExtractionLimits(attachment.MaxFileChars, attachment.MaxPdfPages,
             MaxOcrPages: attachment.PdfOcrMaxPages,
             OcrBudgetSeconds: attachment.PdfOcrBudgetSeconds,
-            RenderDpi: attachment.PdfRenderDpi), rag);
+            RenderDpi: attachment.PdfRenderDpi), rag) with { RegionDescriptionEnabled = false };
 
     /// <summary>
     /// 知识库索引路径：页数/时长/DPI 由文档解析档位（Basic/Enhanced/Vision）决定，
@@ -52,5 +53,9 @@ public static class DocumentExtractionLimitsFactory
             OrientationCorrectionEnabled = rag.OrientationCorrectionEnabled,
             UnwarpEnabled = rag.UnwarpEnabled,
             SealRecognitionEnabled = rag.SealRecognitionEnabled,
+            RegionDescriptionEnabled = rag.RegionDescriptionEnabled,
+            RegionDescribeModel = rag.RegionDescribeModel,
+            RegionDescribeMaxCount = rag.RegionDescribeMaxCount,
+            RegionDescribeBudgetSeconds = rag.RegionDescribeBudgetSeconds,
         };
 }

@@ -66,6 +66,7 @@ const selectedTargets = computed<RecallTarget[]>(() =>
       id: String(target.id),
       metadataSchemaJson: target.metadataSchemaJson ?? null,
       name: target.name,
+      queryExpansionEnabled: target.queryExpansionEnabled ?? false,
       readyCount: target.readyCount,
       rerankModelKey: target.rerankModelKey ?? null,
     })),

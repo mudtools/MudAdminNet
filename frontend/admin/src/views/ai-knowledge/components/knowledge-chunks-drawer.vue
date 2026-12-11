@@ -183,8 +183,10 @@ function clearLocate() {
 function openSource(record: AiKnowledgeChunk) {
   sourceFocus.value = {
     endPosition: record.endPosition,
+    left: record.left,
     page: record.page,
     startPosition: record.startPosition,
+    top: record.top,
   };
   sourceOpen.value = true;
 }
@@ -292,6 +294,25 @@ watch(
               </div>
               <div class="text-xs whitespace-pre-wrap">
                 {{ record.content.slice((record.prefixText ?? '').length) }}
+              </div>
+              <!-- BUG-01：纯图形/空表区域没有正文，语义只来自视觉描述；
+                   独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
+              <div
+                v-if="record.semanticDescription"
+                class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic"
+              >
+                <span class="font-medium not-italic"
+                  >{{
+                    $t('pages.ai.knowledge.semanticDescriptionLabel')
+                  }}：</span
+                >
+                {{ record.semanticDescription }}
+              </div>
+              <div
+                v-else-if="!record.content"
+                class="text-muted-foreground text-xs italic"
+              >
+                {{ $t('pages.ai.knowledge.noContentPlaceholder') }}
               </div>
               <div
                 v-if="record.heading || record.page"

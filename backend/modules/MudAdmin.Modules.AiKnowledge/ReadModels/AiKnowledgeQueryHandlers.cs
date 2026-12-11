@@ -133,6 +133,9 @@ public sealed class GetAiKnowledgePageQueryHandler(
                 VectorSimilarityWeight = row.VectorSimilarityWeight,
                 VectorOnly = row.VectorOnly,
                 RankFeatureEnabled = row.RankFeatureEnabled,
+                TableRowsPerChunk = row.TableRowsPerChunk,
+                QueryExpansionEnabled = row.QueryExpansionEnabled,
+                QueryExpansionModelKey = row.QueryExpansionModelKey,
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime
@@ -373,6 +376,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             DefaultOcrMode = entity.DefaultOcrMode,
             VisualModelKey = entity.VisualModelKey,
             MetadataSchemaJson = entity.MetadataSchemaJson,
+            QueryExpansionEnabled = entity.QueryExpansionEnabled,
             DocumentCount = counts.Total,
             ReadyDocumentCount = counts.Ready,
             FailedDocumentCount = counts.Failed,
@@ -421,7 +425,12 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
             // 隐藏父行只服务于父子提升，不进入分段查看（否则正文重复且行数翻倍）。
             .Where(a => a.IsVisible)
             .WhereIf(query.ChunkId is > 0, a => a.Id == query.ChunkId)
-            .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!));
+            // 关键词框同时命中正文与关键词/语义描述：BUG-01 的图内信息只存在于描述里，
+            // 只看 Content 会让“描述可被检索到”在分段查看中无法自证。
+            .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!)
+                                                          || (a.Keywords != null && a.Keywords.Contains(keyword!))
+                                                          || (a.SemanticDescription != null
+                                                              && a.SemanticDescription.Contains(keyword!)));
         var total = await select.CountAsync(cancellationToken);
         foreach (var order in OrderByMapper.Map<AiKnowledgeChunk>(page))
         {
@@ -446,7 +455,9 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
         chunk.TokenCount,
         chunk.ParentKey,
         chunk.Vector is { Length: > 0 },
-        chunk.VectorTargetId);
+        chunk.VectorTargetId,
+        chunk.SemanticSource,
+        chunk.SemanticDescription);
 }
 
 /// <summary>

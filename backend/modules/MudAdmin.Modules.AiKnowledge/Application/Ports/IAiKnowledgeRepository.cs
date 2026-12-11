@@ -118,6 +118,13 @@ public interface IAiKnowledgeRepository
     /// <summary>库级检索融合口径（向量权重覆盖与纯向量开关）；用于查询期加权融合，不触发重建。</summary>
     Task<IReadOnlyList<AiKnowledgeRetrievalSetting>> ListRetrievalSettingsAsync(
         IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// 库级查询增强口径（PRD-25 §4.4）：召回测试按库开关决定是否出现多查询扩展选项。
+    /// 纯查询期策略，变更不触发重建。
+    /// </summary>
+    Task<IReadOnlyList<AiKnowledgeQueryExpansionSetting>> ListQueryExpansionSettingsAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
     Task<AiVectorOutboxWork?> ClaimVectorOutboxAsync(string ownerId, DateTime nowUtc,
         TimeSpan leaseDuration, CancellationToken ct = default);
     Task MarkVectorUpsertedAsync(long outboxId, int version, string ownerId, DateTime leaseUntil,
@@ -147,6 +154,9 @@ public sealed record AiKnowledgeEmbeddingTarget(long KnowledgeId, string Embeddi
 public sealed record AiKnowledgeRetrievalSetting(long KnowledgeId, double? VectorSimilarityWeight, bool? VectorOnly,
     bool RankFeatureEnabled = false, string? MetadataSchemaJson = null);
 
+/// <summary>库级查询增强口径：<see cref="Enabled"/> 关闭时预览端不展示该选项，<see cref="ModelKey"/> 留空表示按默认 Chat 模型。</summary>
+public sealed record AiKnowledgeQueryExpansionSetting(long KnowledgeId, bool Enabled, string? ModelKey);
+
 public sealed record AiKnowledgeCitationRow(
     long ChunkId,
     long KnowledgeId,
@@ -168,7 +178,11 @@ public sealed record AiKnowledgeCitationRow(
     /// <summary>标题位：分块所属章节标题（面包屑），供重排术语加权 title×2。</summary>
     string? Title = null,
     /// <summary>重要关键词位：增强产出的关键词，供重排术语加权 importantKeyword×5。</summary>
-    string? ImportantKeyword = null);
+    string? ImportantKeyword = null,
+    /// <summary>页内纵坐标（pt，左上原点 y 向下）；缺失时为 null，供 PDF 定位查看器画框。</summary>
+    double? Top = null,
+    /// <summary>页内横坐标（pt）；缺失时为 null。</summary>
+    double? Left = null);
 
 public sealed record AiKnowledgeKeywordChunk(
     long ChunkId,
@@ -203,7 +217,11 @@ public sealed record AiKnowledgeReusableChunk(
     bool IsVisible,
     string PrefixText,
     string? Keywords,
-    string? Questions);
+    string? Questions,
+    string? SemanticSource = null,
+    string? SemanticDescription = null,
+    /// <summary>块级摘要（PRD-25 §4.2.3）；复用时随分段一起保留并重新参与向量拼接。</summary>
+    string? Summary = null);
 
 public sealed record AiKnowledgeRetrievalTarget(
     long KnowledgeId,

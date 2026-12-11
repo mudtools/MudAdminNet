@@ -13,6 +13,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// Markdown 表格感知：区间整体就是一张表格（首行以 <c>|</c> 起始、其余行均为表格行）时按数据行贪心打包，
 /// 每片固定携带「表头」前缀（复用 <see cref="TextChunk.PrefixText"/> 机制，与 Hierarchical 面包屑一致），
 /// 既避免单块装下整张宽表撑爆向量输入，又让脱离上下文的表格片段自带列名。普通文本仍走原有分隔符递归。
+/// <b>表格行识别/分组已抽到 <see cref="TableRowGrouper"/></b>，与 <c>table</c> 预设的行数切片共用同一实现。
 /// </para>
 /// </summary>
 public sealed class RecursiveChunkingStrategy : IChunkingStrategy
@@ -105,11 +106,11 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
         }
 
         // 表格感知先于分隔符回退：整段都是表格行时按行打包并重复表头，避免被 "\n" 拆成零碎行。
-        if (TrySplitTable(source, start, end, maxSize, out var tableSlices))
+        if (TableRowGrouper.TrySliceByChars(source, start, end, maxSize, out var tableSlices))
         {
             foreach (var slice in tableSlices)
             {
-                yield return slice;
+                yield return new ChunkSlice(slice.Span, slice.Prefix);
             }
 
             yield break;
@@ -117,7 +118,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
 
         if (separatorIndex >= Separators.Length)
         {
-            foreach (var span in HardSplit(source, start, end, maxSize))
+            foreach (var span in TableRowGrouper.HardSplit(source, start, end, maxSize))
             {
                 yield return new ChunkSlice(span, string.Empty);
             }
@@ -142,156 +143,6 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
             yield return span;
         }
     }
-
-    /// <summary>
-    /// 表格感知切片：仅当整个区间都是一张 Markdown 表格（首行以 <c>|</c> 起始、其余行均为表格行）时命中；
-    /// 否则返回 <c>false</c> 交回通用递归，绝不吞掉区间内的非表格内容。
-    /// <para>表头 = 首行 + 可选分隔行；每片前缀固定为表头原文，保证单独命中时仍能读出列名。</para>
-    /// </summary>
-    private static bool TrySplitTable(string source, int start, int end, int maxSize, out List<ChunkSlice> slices)
-    {
-        slices = [];
-
-        var firstLineEnd = LineEnd(source, start, end);
-        if (!IsTableRow(source, start, firstLineEnd))
-        {
-            return false;
-        }
-
-        var headerEnd = firstLineEnd;
-        var secondLineStart = NextLineStart(firstLineEnd, end);
-        if (secondLineStart < end)
-        {
-            var secondLineEnd = LineEnd(source, secondLineStart, end);
-            if (IsDelimiterRow(source, secondLineStart, secondLineEnd))
-            {
-                headerEnd = secondLineEnd;
-            }
-        }
-
-        var header = source[start..headerEnd];
-        var prefix = header + "\n";
-        if (prefix.Length > maxSize)
-        {
-            // 表头本身放不进预算：退回通用递归，避免产出空正文或零预算死循环。
-            return false;
-        }
-
-        var dataRows = new List<TextSpan>();
-        var cursor = NextLineStart(headerEnd, end);
-        while (cursor < end)
-        {
-            var lineEnd = LineEnd(source, cursor, end);
-            if (!IsTableRow(source, cursor, lineEnd))
-            {
-                return false;
-            }
-
-            dataRows.Add(new TextSpan(cursor, lineEnd));
-            cursor = NextLineStart(lineEnd, end);
-        }
-
-        if (dataRows.Count == 0)
-        {
-            return false;
-        }
-
-        var budget = maxSize - prefix.Length;
-        if (budget <= 0)
-        {
-            return false;
-        }
-
-        var bufferStart = -1;
-        var bufferEnd = -1;
-        foreach (var row in dataRows)
-        {
-            if (row.Length <= budget)
-            {
-                if (bufferStart < 0)
-                {
-                    bufferStart = row.Start;
-                    bufferEnd = row.End;
-                }
-                else if (row.End - bufferStart <= budget)
-                {
-                    bufferEnd = row.End;
-                }
-                else
-                {
-                    slices.Add(new ChunkSlice(new TextSpan(bufferStart, bufferEnd), prefix));
-                    bufferStart = row.Start;
-                    bufferEnd = row.End;
-                }
-
-                continue;
-            }
-
-            // 单行就超预算：按 rune 边界硬切成多片，各自重复表头。
-            if (bufferStart >= 0)
-            {
-                slices.Add(new ChunkSlice(new TextSpan(bufferStart, bufferEnd), prefix));
-                bufferStart = -1;
-                bufferEnd = -1;
-            }
-
-            foreach (var piece in HardSplit(source, row.Start, row.End, budget))
-            {
-                slices.Add(new ChunkSlice(piece, prefix));
-            }
-        }
-
-        if (bufferStart >= 0)
-        {
-            slices.Add(new ChunkSlice(new TextSpan(bufferStart, bufferEnd), prefix));
-        }
-
-        return true;
-    }
-
-    /// <summary>行内容（不含换行符）去首部空白后以 <c>|</c> 起始即视为表格行。</summary>
-    private static bool IsTableRow(string source, int start, int end)
-    {
-        while (start < end && char.IsWhiteSpace(source[start]))
-        {
-            start++;
-        }
-
-        return start < end && source[start] == '|';
-    }
-
-    /// <summary>分隔行：仅由 <c>| - :</c> 与空白组成且至少含一个 <c>-</c>。</summary>
-    private static bool IsDelimiterRow(string source, int start, int end)
-    {
-        var sawDash = false;
-        for (var index = start; index < end; index++)
-        {
-            switch (source[index])
-            {
-                case '-':
-                    sawDash = true;
-                    break;
-                case '|':
-                case ':':
-                case ' ':
-                case '\t':
-                case '\r':
-                    break;
-                default:
-                    return false;
-            }
-        }
-
-        return sawDash;
-    }
-
-    private static int LineEnd(string source, int start, int end)
-    {
-        var index = source.IndexOf('\n', start, end - start);
-        return index < 0 ? end : index;
-    }
-
-    private static int NextLineStart(int lineEnd, int end) => lineEnd >= end ? end : lineEnd + 1;
 
     /// <summary>按分隔符切分并保留每个片段的精确区间（片段之间恰好是一个分隔符）。</summary>
     private static List<TextSpan> SplitBySeparator(string source, int start, int end, string separator)
@@ -350,29 +201,6 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
         if (!trimmed.IsEmpty)
         {
             yield return new ChunkSlice(trimmed, string.Empty);
-        }
-    }
-
-    private static IEnumerable<TextSpan> HardSplit(string source, int start, int end, int maxSize)
-    {
-        var cursor = start;
-        while (cursor < end)
-        {
-            var next = RuneBoundary.AtOrBefore(source, Math.Min(cursor + maxSize, end));
-
-            // 仅当单字符宽度超过 maxSize 时可达；整字输出而非切碎。
-            if (next <= cursor)
-            {
-                next = Math.Min(cursor + 2, end);
-            }
-
-            var trimmed = TextSpans.Trim(source, cursor, next);
-            if (!trimmed.IsEmpty)
-            {
-                yield return trimmed;
-            }
-
-            cursor = next;
         }
     }
 }

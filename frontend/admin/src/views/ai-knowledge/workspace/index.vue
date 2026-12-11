@@ -374,6 +374,9 @@ onBeforeUnmount(() => {
                   :ready-count="knowledge.readyDocumentCount"
                   :rerank-model-key="knowledge.rerankModelKey ?? null"
                   :metadata-schema-json="knowledge.metadataSchemaJson ?? null"
+                  :query-expansion-enabled="
+                    knowledge.queryExpansionEnabled === true
+                  "
                 />
               </TabPane>
               <TabPane key="grants" :tab="$t('pages.ai.knowledge.tabGrants')">

@@ -192,22 +192,37 @@ public sealed partial class AiKnowledgeIndexer(
             var parentChild = knowledge.ParentChild ?? ragOptions.Value.ParentChildEnabled;
             var textChunks = chunker.ChunkForIndex(extracted.Sections, extracted.Text, sentenceVectors, sizing,
                 knowledge.ChunkingPreset, knowledge.ChunkOverlapPercent, chunkNotes, lease.FileName,
-                parentChild, knowledge.Id, lease.DocumentId);
+                parentChild, knowledge.Id, lease.DocumentId, knowledge.TableRowsPerChunk);
             // 隐藏父行不参与 embedding、增强与候选：只保留可见子块参与向量化与关键词通道。
             var visibleChunks = textChunks.Where(chunk => chunk.IsVisible).ToArray();
-            var visibleTexts = visibleChunks.Select(chunk => chunk.Text).ToArray();
+            // 空正文占位块（BUG-01）的增强输入回退到关键词/描述：直接对空串调 LLM 增强没有意义。
+            var enhanceInput = visibleChunks
+                .Select(chunk => AiChunkVectorText.Resolve(chunk.Text, chunk.Keywords))
+                .ToArray();
             // 容量护栏必须在任何模型调用之前生效：超限后才失败等于让用户白付解析与 embedding 的成本。
             EnsureBuiltInCapacity(textChunks.Count);
             await ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking, plan.ChunkEnd, ct);
             await CheckCancelAsync(lease, ct);
-            var oversizeNote = BuildOversizeNote(lease.DocumentId, visibleTexts);
+            var oversizeNote = BuildOversizeNote(lease.DocumentId, enhanceInput);
             // 文档元数据抽取：仅当库级 schema 已声明时执行；失败只留空并注记，不阻断索引。
             var metadata = await ExtractMetadataAsync(lease.DocumentId, document.OwnerId,
                 knowledge.MetadataSchemaJson, extracted.Text, ct);
-            // 关键词/问题增强在 embedding 之前完成：字段只进关键词通道，向量仍只对正文生成。
+            // 关键词/问题/摘要增强在 embedding 之前完成：关键词只进关键词通道，摘要还会前置进向量拼接（PRD-25 §4.2.3）。
             // qa 预设的真实问题已在 questions 列，再生成假设问题只会稀释关键词通道，故强制关闭。
-            var enhancement = await EnhanceChunksAsync(lease.DocumentId, document.OwnerId, visibleTexts, limits,
-                qaPreset ? false : knowledge.AutoQuestions, ct);
+            var enhancement = await EnhanceChunksAsync(lease.DocumentId, document.OwnerId, enhanceInput, limits,
+                qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
+            // 送排文本 = 摘要 + 换行 + 正文（正文为空时仍为「摘要 + 关键词」回退）。摘要必须在增强之后才能确定，
+            // 所以向量文本不能提前算好，否则「摘要进向量」会退化成只对正文生效。
+            var visibleTexts = new string[visibleChunks.Length];
+            for (var index = 0; index < visibleChunks.Length; index++)
+            {
+                var summary = enhancement?.Items is { } items && index < items.Count
+                    ? items[index].Summary
+                    : null;
+                visibleTexts[index] = AiChunkVectorText.Resolve(visibleChunks[index].Text,
+                    visibleChunks[index].Keywords, summary);
+            }
+
             var vectors = await ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey, lease.FileName,
                 await EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
                     (done, total, token) => ReportEmbeddingProgressAsync(lease, plan, done, total, token), ct),
@@ -229,9 +244,13 @@ public sealed partial class AiKnowledgeIndexer(
                     tokenCount = KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, chunk.Text);
                     visibleIndex++;
                 }
-chunks[index] = new AiKnowledgeIndexChunk(index + 1, chunk.Text, tokenCount, vector,
-chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
-chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Questions ?? enriched?.Questions);
+                chunks[index] = new AiKnowledgeIndexChunk(index + 1, chunk.Text, tokenCount, vector,
+                    chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                    chunk.ParentKey, chunk.IsVisible, chunk.PrefixText,
+                    // 摘要同样进关键词通道（PRD-25 §4.2.3）：整句保留，与区域描述同口径。
+                    MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
+                    chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,
+                    enriched?.Summary);
             }
             var enhanceNote = CombineNotes(extracted.Note,
                 CombineNotes(oversizeNote, CombineNotes(
@@ -335,7 +354,9 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Qu
         await CheckCancelAsync(lease, ct);
         var vectors = await ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey, lease.FileName,
             await EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
-                reusable.Where(chunk => chunk.IsVisible).Select(chunk => chunk.Content).ToArray(), batchSize,
+                reusable.Where(chunk => chunk.IsVisible)
+                    .Select(chunk => AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary))
+                    .ToArray(), batchSize,
                 (done, total, token) => ReportEmbeddingProgressAsync(lease, plan, done, total, token), ct),
             batchSize, ct);
         var chunks = new AiKnowledgeIndexChunk[reusable.Count];
@@ -345,9 +366,10 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, enriched?.Keywords, chunk.Qu
             var chunk = reusable[index];
             // 隐藏父行复用时不重新 embedding，保留空向量与 ParentKey 提升关系。
             var vector = chunk.IsVisible ? vectors[visibleIndex++] : ReadOnlyMemory<float>.Empty;
-chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount, vector,
-chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
-chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions);
+            chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount, vector,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary);
         }
         await CheckCancelAsync(lease, ct);
         var collection = $"{vectorOptions.Value.CollectionPrefix.TrimEnd('_')}_knowledge_{knowledge.Id}";
@@ -412,6 +434,32 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
         return $"存在超大分段（最长 {longest} 字符，超过软上限 {softLimit}），" +
                "建议改用非 one 预设或调小分块目标字符数";
     }
+
+    /// <summary>
+    /// 合并分块自带关键词（区域语义描述）与增强器产出的关键词：两者来源不同、互补，
+    /// 任一为空都不该把另一路丢掉（列宽截断在 <see cref="AiKnowledgeChunk.Create"/> 内统一处理）。
+    /// </summary>
+    private static string? MergeKeywords(string? chunkKeywords, string? enhancedKeywords)
+    {
+        if (string.IsNullOrWhiteSpace(chunkKeywords))
+        {
+            return string.IsNullOrWhiteSpace(enhancedKeywords) ? null : enhancedKeywords;
+        }
+        if (string.IsNullOrWhiteSpace(enhancedKeywords))
+        {
+            return chunkKeywords;
+        }
+        return $"{chunkKeywords},{enhancedKeywords}";
+    }
+
+    /// <summary>
+    /// 只有“正文为空、靠区域视觉描述才成立”的占位块才标记语义来源；
+    /// 有正文的块即使带描述也照常按原文处理，避免把机器描述混进可引用口径。
+    /// </summary>
+    private static string? SemanticSourceOf(TextChunk chunk)
+        => string.IsNullOrWhiteSpace(chunk.Text) && !string.IsNullOrWhiteSpace(chunk.SemanticDescription)
+            ? AiKnowledgeChunk.SemanticSourceRegionDescription
+            : null;
 
     /// <summary>
     /// 按文档解析档位解析抽取预算：<see cref="AiKnowledgeOcrMode.Basic"/> 跟随全局 OCR 页数/时长；
@@ -516,9 +564,11 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
         }
 
         var transcript = result.Text!.Trim();
+        // 必须与抽取器的拼接口径一致（单个换行）：坐标契约要求 Text == string.Join("\n", sections)，
+        // 用空行拼接会让视觉页的分段偏移整体错位（BUG-01 下游影响面）。
         var mergedText = string.IsNullOrEmpty(extracted.Text)
             ? transcript
-            : $"{extracted.Text}\n\n{transcript}";
+            : $"{extracted.Text}\n{transcript}";
         if (mergedText.Length > limits.MaxDocumentChars)
         {
             Log.VisionOverflow(logger, lease.DocumentId, mergedText.Length, limits.MaxDocumentChars);
@@ -590,11 +640,15 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
             rag.SemanticBreakpointPercentile,
             rag.SemanticCrossSectionBreak,
             rag.AutoKeywords,
+            // 表格行粒度（PRD-25 §4.2）：决定 table 预设的分段边界，改值必须触发重建。
+            knowledge.TableRowsPerChunk,
             // qa 预设强制关闭假设问题生成（真实问题已落 questions 列），摘要按生效值记录。
             AutoQuestions = string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa,
                 StringComparison.OrdinalIgnoreCase)
                 ? false
                 : (knowledge.AutoQuestions ?? rag.AutoQuestions),
+            // 摘要进向量拼接与关键词通道，改开关会改变召回行为，必须触发重建（PRD-25 §4.2.3）。
+            rag.AutoSummary,
             rag.ChunkTokenizerModel,
             knowledge.MetadataSchemaJson,
             OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode),
@@ -620,11 +674,11 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
     /// 端口实现异常不得击穿索引，统一降级为空并写文档注记。
     /// </summary>
     private async Task<AiKnowledgeChunkEnhanceResult?> EnhanceChunksAsync(long documentId, long ownerId,
-        string[] texts, AiRagOptions options, bool? autoQuestionsOverride, CancellationToken ct)
+        string[] texts, AiRagOptions options, bool? autoQuestionsOverride, bool autoSummary, CancellationToken ct)
     {
         var autoQuestions = autoQuestionsOverride ?? options.AutoQuestions;
         if (chunkEnhancer is null || texts.Length == 0
-            || (!options.AutoKeywords && !autoQuestions))
+            || (!options.AutoKeywords && !autoQuestions && !autoSummary))
         {
             return null;
         }
@@ -637,7 +691,7 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
         try
         {
             var result = await chunkEnhancer.EnhanceAsync(
-                new AiKnowledgeChunkEnhanceRequest(texts, ownerId, budget, autoQuestions), ct);
+                new AiKnowledgeChunkEnhanceRequest(texts, ownerId, budget, autoQuestions, autoSummary), ct);
             if (!string.IsNullOrWhiteSpace(result.Note))
             {
                 Log.EnhancementNote(logger, documentId, result.Note);

@@ -1,0 +1,164 @@
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Application.Ai.Ports;
+
+namespace MudAdmin.Ai;
+
+/// <summary>
+/// 区域语义描述（docs/PRD/PRD-25 §4.1，修复 BUG-01）：把纯图形/表格/印章区域的裁剪图交给视觉模型，
+/// 产出一句中文语义描述，供索引侧建"语义占位块"。
+/// <para>
+/// 与 <see cref="KnowledgeVisionTranscriber"/> 同风格：库级/全局模型键解析、视觉能力校验、按日配额预扣；
+/// 任何未配置/失败/零产出一律返回 null（并归还配额），由抽取器降级为保留区域 section，绝不阻断索引。
+/// </para>
+/// <para><b>不计入会话链路</b>：与转录一致，只做内部调用，不落 <c>sys_ai_usage</c>；成本通过日配额约束。</para>
+/// </summary>
+public sealed partial class DocumentRegionDescriber(
+    IAiModelRegistry modelRegistry,
+    IAiChatClientProvider clientProvider,
+    ILogger<DocumentRegionDescriber> logger,
+    IAiQuotaReserver? quotaReserver = null) : IDocumentRegionDescriber
+{
+    private const int MaxOutputTokens = 384;
+
+    private const string SystemInstruction =
+        "你是文档版面理解助手：只描述给定区域图像的内容与用途，不编造看不见的信息。";
+
+    /// <inheritdoc />
+    public async Task<string?> DescribeAsync(ReadOnlyMemory<byte> regionImage, string? modelKey,
+        string? hint = null, CancellationToken ct = default)
+    {
+        if (regionImage.IsEmpty)
+        {
+            return null;
+        }
+
+        var chatModels = (await modelRegistry.ListEnabledAsync(ct).ConfigureAwait(false))
+            .Where(model => model.ModelType == AiModelTypes.Chat && model.SupportsVision)
+            .ToArray();
+        AiModelDescriptor? model;
+        if (string.IsNullOrWhiteSpace(modelKey))
+        {
+            // 缺省取全局默认；默认模型不支持视觉时退到任一可用视觉模型（避免"配了却不用"的静默失效）。
+            model = chatModels.FirstOrDefault(candidate => candidate.IsDefault)
+                    ?? chatModels.FirstOrDefault();
+            if (model is null)
+            {
+                Log.ModelMissing(logger);
+                return null;
+            }
+        }
+        else
+        {
+            var key = modelKey.Trim();
+            model = chatModels.FirstOrDefault(candidate =>
+                string.Equals(candidate.ModelKey, key, StringComparison.Ordinal));
+            if (model is null)
+            {
+                Log.ModelUnavailable(logger, key);
+                return null;
+            }
+        }
+
+        var reserved = false;
+        if (quotaReserver is not null && model.DailyQuota > 0)
+        {
+            if (!await quotaReserver.TryReserveAsync(0, model.ModelKey, model.DailyQuota, ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            reserved = true;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(5, model.TimeoutSeconds)));
+
+            var contents = new List<AIContent>
+            {
+                new TextContent(BuildInstruction(hint)),
+                new DataContent(regionImage.ToArray(), "image/png")
+            };
+            var response = await clientProvider.GetClient(model)
+                .GetResponseAsync([new ChatMessage(ChatRole.System, SystemInstruction),
+                    new ChatMessage(ChatRole.User, contents)],
+                    new ChatOptions { MaxOutputTokens = MaxOutputTokens }, timeout.Token)
+                .ConfigureAwait(false);
+            var text = response.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            return text;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Log.DescribeTimeout(logger, model.ModelKey);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Log.DescribeFailed(logger, model.ModelKey, exception);
+            return null;
+        }
+        finally
+        {
+            if (reserved)
+            {
+                await ReleaseAsync(model.ModelKey).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static string BuildInstruction(string? hint)
+    {
+        var type = string.IsNullOrWhiteSpace(hint) ? "该区域" : $"这个「{hint}」区域";
+        return $"""
+                下面是文档中{type}的裁剪图，通常是因为它内部没有可提取的文字（纯图形、空表、印章等）。
+                要求：
+                1. 用一句中文说明它的内容/用途（如“某系统架构图，展示…”）；
+                2. 图中可辨认的关键文字请原样写入（最多列 5 项）；
+                3. 不要写开场白、不要解释任务、不要补充图中不存在的信息；
+                4. 确实无法判断时只输出“无法识别”。
+                """;
+    }
+
+    /// <summary>配额只计真正产出的调用；归还失败不影响主流程。</summary>
+    private async Task ReleaseAsync(string modelKey)
+    {
+        if (quotaReserver is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await quotaReserver.ReleaseAsync(0, modelKey, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Redis 抖动时以配额服务自身的重试口径为准。
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "未配置支持视觉的聊天模型，跳过区域语义描述")]
+        public static partial void ModelMissing(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "区域描述模型 {ModelKey} 未启用或不支持视觉，跳过")]
+        public static partial void ModelUnavailable(ILogger logger, string modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "区域语义描述超时（模型 {ModelKey}）")]
+        public static partial void DescribeTimeout(ILogger logger, string modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "区域语义描述失败（模型 {ModelKey}）")]
+        public static partial void DescribeFailed(ILogger logger, string modelKey, Exception exception);
+    }
+}

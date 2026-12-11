@@ -217,6 +217,8 @@ export function checkArtifacts(artifactRoot = root) {
           '.jpg',
           '.js',
           '.json',
+          // pdfjs-dist worker 以 .mjs 拷贝到产物目录，属受支持的部署资产。
+          '.mjs',
           '.png',
           '.svg',
           '.ttf',

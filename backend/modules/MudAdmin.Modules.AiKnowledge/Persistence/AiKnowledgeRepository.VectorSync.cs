@@ -215,6 +215,20 @@ public sealed partial class AiKnowledgeRepository
                 a.RankFeatureEnabled, a.MetadataSchemaJson), ct);
     }
 
+    public async Task<IReadOnlyList<AiKnowledgeQueryExpansionSetting>> ListQueryExpansionSettingsAsync(
+        IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
+    {
+        var ids = knowledgeIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+        return await fsql.Select<AiKnowledgeRow>()
+            .Where(a => ids.Contains(a.Id))
+            .ToListAsync(a => new AiKnowledgeQueryExpansionSetting(a.Id, a.QueryExpansionEnabled,
+                a.QueryExpansionModelKey), ct);
+    }
+
     public async Task<AiVectorOutboxWork?> ClaimVectorOutboxAsync(string ownerId, DateTime nowUtc,
         TimeSpan leaseDuration, CancellationToken ct = default)
     {

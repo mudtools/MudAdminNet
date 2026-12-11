@@ -102,6 +102,44 @@ public sealed class AiKnowledgeIndexerTests
     }
 
     [Fact]
+    public async Task 纯图形空区域应生成语义占位分段并对关键词回退向量化()
+    {
+        // BUG-01 / PRD-25 §4.1：空正文的 Figure 区域也要有可检索的分段，
+        // 且描述只进展位/关键词通道，绝不进 Content（否则引用会把模型的话当原文）。
+        var sections = new List<DocumentSection>
+        {
+            new("第一段正文。" + new string('甲', 120), Page: 1),
+            new(string.Empty, Kind: DocumentSectionKind.Figure, Page: 1,
+                RegionLabel: "image", SemanticDescription: "系统架构示意图，包含接入层与存储层")
+        };
+        var extractedText = string.Join("\n", sections.Select(section => section.Text));
+        _textExtractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "文件.txt",
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok(extractedText, sections));
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        var placeholder = Assert.Single(completed!.Chunks, chunk => chunk.Content.Length == 0);
+        Assert.Equal(AiKnowledgeChunk.SemanticSourceRegionDescription, placeholder.SemanticSource);
+        Assert.Contains("系统架构示意图", placeholder.Keywords!);
+        Assert.DoesNotContain(completed.Chunks,
+            chunk => chunk.Content.Contains("系统架构示意图", StringComparison.Ordinal));
+        // 空正文块不得把空串喂给 embedding：本次调用里必须出现回退后的关键词文本。
+        await _embeddingClient.Received().EmbedAsync(ModelKey,
+            Arg.Is<IReadOnlyList<string>>(
+                texts => texts.Any(text => text.Contains("系统架构示意图", StringComparison.Ordinal))),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 外部提供程序应只准备本地代次并交给同步队列()
     {
         Assert.True(await CreateIndexer(AiVectorStoreOptions.Qdrant).IndexAsync(DocumentId));

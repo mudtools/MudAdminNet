@@ -158,7 +158,8 @@ public sealed class GetAiKnowledgePreviewTargetsQueryHandler(
             vo.ReadyDocumentCount,
             vo.RerankModelKey,
             vo.MetadataSchemaJson,
-            EmbeddingModelUnavailable: vo.EmbeddingModelName == "模型不存在")).ToArray();
+            EmbeddingModelUnavailable: vo.EmbeddingModelName == "模型不存在",
+            vo.QueryExpansionEnabled)).ToArray();
     }
 }
 

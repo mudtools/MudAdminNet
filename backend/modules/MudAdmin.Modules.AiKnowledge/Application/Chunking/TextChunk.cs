@@ -8,7 +8,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// <list type="number">
 /// <item><description><see cref="PrefixText"/> 为空时：<c>fullText[StartPosition..EndPosition] == Text</c>。</description></item>
 /// <item><description><see cref="PrefixText"/> 非空时：<c>Text == PrefixText + fullText[StartPosition..EndPosition]</c>。</description></item>
-/// <item><description>任意策略下 <c>0 &lt;= StartPosition &lt; EndPosition &lt;= fullText.Length</c>。</description></item>
+/// <item><description>任意策略下 <c>0 &lt;= StartPosition &lt;= EndPosition &lt;= fullText.Length</c>；
+/// 仅“空正文的语义占位块”（图形/印章区域）允许零长区间（BUG-01），其余块仍必须 <c>Start &lt; End</c>。</description></item>
 /// <item><description>父子模式下子块区间必须落在父块区间内。</description></item>/// </list>
 /// <para>
 /// <see cref="Text"/> 是<b>完整喂养文本</b>（embedding 与上下文都用它，可含前缀）；前缀单独放在
@@ -59,4 +60,28 @@ public sealed record TextChunk
 
     /// <summary>qa 预设从原文解析出的真实问题（写入既有 questions 列并参与关键词通道）；其他策略为 null。</summary>
     public string? Questions { get; init; }
+
+    /// <summary>
+    /// 分块阶段直接产出的关键词（英文逗号分隔）：当前唯一来源是区域的 <see cref="SemanticDescription"/>。
+    /// <para>
+    /// 为什么必须由分块阶段携带：纯图形/空表区域没有正文，描述只能经关键词通道与向量文本回退进入索引；
+    /// 若等增强器按 <see cref="Text"/> 生成，空正文块将拿不到任何关键词（docs/PRD/PRD-25 §4.1.3）。
+    /// </para>
+    /// </summary>
+    public string? Keywords { get; init; }
+
+    /// <summary>
+    /// 所属区域的语义描述（视觉模型产出，仅图形/表格/印章区域可能有）；
+    /// <b>不参与坐标契约、不作为可引用正文</b>，只用于关键词通道与空正文块的向量文本回退（docs/PRD/PRD-25 §4.1）。
+    /// </summary>
+    public string? SemanticDescription { get; init; }
+
+    /// <summary>所属版面区域的原始标签（如 <c>image</c>/<c>table</c>），供索引侧识别占位块来源。</summary>
+    public string? RegionLabel { get; init; }
+
+    /// <summary>
+    /// 块级摘要（PRD-25 §4.2.3）：索引期由增强器对长块生成的一句话概述，进向量拼接与关键词通道；
+    /// 分块阶段自身不产出（区域描述是另一个语义来源），未启用时为 null。
+    /// </summary>
+    public string? Summary { get; init; }
 }

@@ -20,6 +20,22 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>父块键列宽（SHA-256 截断 16 位十六进制，含前缀余量）。</summary>
     public const int MaxParentKeyLength = 32;
 
+    /// <summary>
+    /// 语义来源列宽；仅诊断用（区分“区域视觉描述占位块”等机器语义来源）。
+    /// <para>必须不短于 <see cref="SemanticSourceRegionDescription"/>：否则落库时被静默截断，
+    /// 常量比较与排障都会拿到半个标记（迭代 F 实测暴露）。</para>
+    /// </summary>
+    public const int MaxSemanticSourceLength = 32;
+
+    /// <summary>区域语义描述列宽：模型输出上限 384 token，两行中文足够，留足余量。</summary>
+    public const int MaxSemanticDescriptionLength = 2_048;
+
+    /// <summary>块级摘要列宽（一句话概述）；与 <c>ai_knowledge_chunk.summary</c> 对齐。</summary>
+    public const int MaxSummaryLength = 512;
+
+    /// <summary>语义来源：区域视觉描述（纯图形/空表/印章区域的占位块）。</summary>
+    public const string SemanticSourceRegionDescription = "region_description";
+
     public long Id { get; set; }
     public long DocumentId { get; set; }
     public long KnowledgeId { get; set; }
@@ -71,6 +87,23 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>索引期 LLM 生成的可能问题（每行一条）；只进关键词召回通道，不进向量与正文。</summary>
     public string? Questions { get; set; }
 
+    /// <summary>
+    /// 语义来源标记（仅诊断用）：正文为空、靠区域视觉描述才成立的占位块标记为
+    /// <see cref="SemanticSourceRegionDescription"/>；普通块为空。
+    /// </summary>
+    public string? SemanticSource { get; set; }
+
+    /// <summary>
+    /// 区域视觉描述原文（机器生成）：仅供分段查看等诊断场景展示，
+    /// <b>不参与坐标契约、不作为可引用正文</b>（docs/PRD/PRD-25 §4.1.4）。
+    /// </summary>
+    public string? SemanticDescription { get; set; }
+
+    /// <summary>
+    /// 块级摘要（索引期 LLM 产出）：进向量拼接与关键词通道，<b>不作为可引用正文</b>（PRD-25 §4.2.3）。
+    /// </summary>
+    public string? Summary { get; set; }
+
     public int? Version { get; set; } = 1;
 
     public static AiKnowledgeChunk Create(long documentId, long knowledgeId, int chunkNo,
@@ -78,7 +111,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null,
         double? top = null, double? left = null,
         string? parentKey = null, bool isVisible = true, string prefixText = "", string? keywords = null,
-        string? questions = null)
+        string? questions = null, string? semanticSource = null, string? semanticDescription = null,
+        string? summary = null)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -86,7 +120,17 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         }
         if (string.IsNullOrWhiteSpace(content))
         {
-            throw new DomainException("知识分段正文不能为空");
+            // BUG-01 / PRD-25 §4.1.3：纯图形/空表区域正文为空，语义只能靠关键词或摘要承载。
+            // 放宽条件必须要求二者至少一个非空，否则“空正文块”会成为无法解释、也无法被引用核查的脏数据。
+            if (string.IsNullOrWhiteSpace(keywords) && string.IsNullOrWhiteSpace(summary))
+            {
+                throw new DomainException("知识分段正文为空且没有可索引的关键词或摘要");
+            }
+            // 空正文块的来源必须显式标记，否则排障时无法区分“正常文本块”与“纯语义占位块”。
+            if (string.IsNullOrWhiteSpace(semanticSource))
+            {
+                throw new DomainException("正文为空的分段必须标记语义来源（semanticSource）");
+            }
         }
         if (tokenCount < 0 || vector.Length % sizeof(float) != 0)
         {
@@ -123,6 +167,9 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             IsVisible = isVisible,
             Keywords = Truncate(keywords, MaxKeywordsLength),
             Questions = Truncate(questions, MaxQuestionsLength),
+            SemanticSource = Truncate(semanticSource, MaxSemanticSourceLength),
+            SemanticDescription = Truncate(semanticDescription, MaxSemanticDescriptionLength),
+            Summary = Truncate(summary, MaxSummaryLength),
             Version = 1
         };
     }

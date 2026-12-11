@@ -74,6 +74,9 @@ public sealed partial class AiKnowledgeRepository(
             .Set(a => a.VectorSimilarityWeight, entity.VectorSimilarityWeight)
             .Set(a => a.VectorOnly, entity.VectorOnly)
             .Set(a => a.RankFeatureEnabled, entity.RankFeatureEnabled)
+            .Set(a => a.TableRowsPerChunk, entity.TableRowsPerChunk)
+            .Set(a => a.QueryExpansionEnabled, entity.QueryExpansionEnabled)
+            .Set(a => a.QueryExpansionModelKey, entity.QueryExpansionModelKey)
             .Set(a => a.DefaultOcrMode, entity.DefaultOcrMode)
             .Set(a => a.VisualModelKey, entity.VisualModelKey)
             .Set(a => a.Version, currentVersion + 1)
@@ -214,7 +217,8 @@ document.FileName, document.Code, knowledge.Name, chunk.TokenCount, chunk.StartP
 chunk.EndPosition, chunk.Heading, chunk.Page, chunk.ParentKey, chunk.PrefixText,
 chunk.Keywords, chunk.Questions,
 // 术语加权的两个强信号位：标题与增强关键词都回表到引用行，避免送排时再查一次库。
-Title: chunk.Heading, ImportantKeyword: chunk.Keywords), ct);
+Title: chunk.Heading, ImportantKeyword: chunk.Keywords,
+Top: chunk.Top, Left: chunk.Left), ct);
     }
 
     public async Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(
@@ -330,7 +334,7 @@ Title: chunk.Heading, ImportantKeyword: chunk.Keywords), ct);
             .OrderBy(a => a.ChunkNo)
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
                 a.StartPosition, a.EndPosition, a.Heading, a.Page, a.Top, a.Left, a.ParentKey, a.IsVisible,
-                a.PrefixText, a.Keywords, a.Questions), ct);
+                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary), ct);
     }
 
     /// <summary>

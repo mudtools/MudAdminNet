@@ -48,6 +48,12 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.VectorOnly).Name("vector_only").IsNullable(true).Position(26);
             // 库级 rank feature 开关；默认关闭，纯查询期策略。
             a.Property(p => p.RankFeatureEnabled).Name("rank_feature_enabled").IsNullable(false).Position(27);
+            // 库级表格行粒度（BUG-02）：NULL = 自动整表；变更改变分段结构，必须整库重建。
+            a.Property(p => p.TableRowsPerChunk).Name("table_rows_per_chunk").IsNullable(true).Position(28);
+            // 库级查询增强开关与扩展模型键（PRD-25 §4.4）；查询期策略，不进索引 digest。
+            a.Property(p => p.QueryExpansionEnabled).Name("query_expansion_enabled").IsNullable(false).Position(29);
+            a.Property(p => p.QueryExpansionModelKey).Name("query_expansion_model_key").IsNullable(true)
+                .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(30);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
             a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
@@ -151,6 +157,15 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeChunk.MaxKeywordsLength).Position(22);
             a.Property(p => p.Questions).Name("questions").IsNullable(true)
                 .StringLength(-1).Position(23);
+            // 语义来源（BUG-01）：正文为空、靠区域视觉描述才成立的占位块标记来源，仅诊断用。
+            a.Property(p => p.SemanticSource).Name("semantic_source").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxSemanticSourceLength).Position(27);
+            // 区域视觉描述原文：只供分段查看展示，不参与召回打分与坐标契约。
+            a.Property(p => p.SemanticDescription).Name("semantic_description").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxSemanticDescriptionLength).Position(28);
+            // 块级摘要（PRD-25 §4.2.3）：进向量拼接与关键词通道，不作为可引用正文。
+            a.Property(p => p.Summary).Name("summary").IsNullable(true)
+                .StringLength(AiKnowledgeChunk.MaxSummaryLength).Position(29);
             // 父子隐藏父行：父行 is_visible=false，不参与召回与向量同步。
             a.Property(p => p.IsVisible).Name("is_visible").IsNullable(false).Position(24);
             a.Property(p => p.ParentKey).Name("parent_key").IsNullable(true)

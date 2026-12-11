@@ -16,11 +16,17 @@ internal static class ChunkCoordinateContract
         for (var index = 0; index < chunks.Count; index++)
         {
             var chunk = chunks[index];
-            if (chunk.StartPosition < 0 || chunk.EndPosition <= chunk.StartPosition
+            // 允许零长块：纯图形/印章区域经语义占位后区间为空（BUG-01），但其 Content 也必须为空；
+            // 有正文的块仍必须满足 End > Start，否则就是坐标错位。
+            if (chunk.StartPosition < 0 || chunk.EndPosition < chunk.StartPosition
                 || chunk.EndPosition > fullText.Length)
             {
                 throw new DomainException(
                     $"分块 #{index} 的坐标区间 [{chunk.StartPosition}, {chunk.EndPosition}) 非法");
+            }
+            if (chunk.EndPosition > chunk.StartPosition && chunk.Text.Length == 0)
+            {
+                throw new DomainException($"分块 #{index} 的坐标区间非空但正文为空，坐标契约被破坏");
             }
 
             var body = fullText[chunk.StartPosition..chunk.EndPosition];

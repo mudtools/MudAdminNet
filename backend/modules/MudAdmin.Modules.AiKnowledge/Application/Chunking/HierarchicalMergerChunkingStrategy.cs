@@ -56,6 +56,13 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
                 continue;
             }
 
+            // 空正文的区域片段（纯图形/印章占位，BUG-01）：没有可切分文字，
+            // 由 <see cref="KnowledgeChunker"/> 在描述可用时物化为语义占位块；此处不得把空串喂给递归策略。
+            if (string.IsNullOrEmpty(fullText[region.Start..region.End]))
+            {
+                continue;
+            }
+
             var breadcrumb = string.Join(" > ", stack.Select(entry => entry.Heading));
 
             // 段内再切分时为目标字符扣除面包屑占位，避免加前缀后整体超限。
@@ -74,7 +81,9 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
                     StartPosition = start,
                     EndPosition = end,
                     Heading = region.Heading,
-                    Page = region.Page
+                    Page = region.Page,
+                    SemanticDescription = region.SemanticDescription,
+                    RegionLabel = region.RegionLabel
                 });
             }
         }

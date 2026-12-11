@@ -72,7 +72,9 @@ public sealed partial class SemanticChunkingStrategy(ILogger? logger = null)
                 {
                     ChunkIndex = result.Count,
                     Heading = region.Heading,
-                    Page = region.Page
+                    Page = region.Page,
+                    SemanticDescription = region.SemanticDescription,
+                    RegionLabel = region.RegionLabel
                 });
             }
         }

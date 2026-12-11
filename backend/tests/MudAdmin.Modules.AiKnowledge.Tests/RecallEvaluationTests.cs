@@ -345,7 +345,7 @@ public sealed class RecallEvaluationTests : IDisposable
         return new AiKnowledgeRetriever(repository, catalog, models, new HashingEmbeddingClient(),
             rerank ?? Substitute.For<IRerankClient>(),
             resolver, accessGuard, Options.Create(options),
-            NullLogger<AiKnowledgeRetriever>.Instance);
+            NullLogger<AiKnowledgeRetriever>.Instance, currentUser);
     }
 
     private async Task SeedAsync()

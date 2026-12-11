@@ -180,6 +180,7 @@ describe('召回测试页', () => {
         id: '1',
         metadataSchemaJson: null,
         name: '制度库',
+        queryExpansionEnabled: false,
         readyCount: 3,
         rerankModelKey: null,
       },

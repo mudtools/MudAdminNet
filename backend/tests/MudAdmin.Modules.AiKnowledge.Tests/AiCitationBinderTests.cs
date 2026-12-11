@@ -26,6 +26,7 @@ public sealed class AiCitationBinderTests : IDisposable
     private const long DocumentId = 200;
     private const long ChunkA = 300;
     private const long ChunkB = 301;
+    private const long ChunkC = 302;
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_citation_bind_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
@@ -185,6 +186,25 @@ public sealed class AiCitationBinderTests : IDisposable
         Assert.Empty(result.Citations);
     }
 
+    [Fact]
+    public async Task 空正文语义占位块不应被绑定为引用()
+    {
+        await SeedAsync();
+        // BUG-01 / PRD-25 §4.1.3：纯图形区域的分段正文为空，内容只是机器描述；
+        // 让它变成可核查引用等于把模型的话伪装成原文。
+        var placeholder = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 3, string.Empty, 0,
+            MemoryMarshal.AsBytes(new float[] { 1, 0 }.AsSpan()).ToArray(),
+            keywords: "系统架构示意图", semanticSource: AiKnowledgeChunk.SemanticSourceRegionDescription);
+        placeholder.Id = ChunkC;
+        await _fsql.Insert(placeholder).ExecuteAffrowsAsync();
+
+        var result = await _binder.BindAsync(new AiCitationBindRequest(
+            "见[ID:3]", 7, [Citation(ChunkC, "（空正文）", 0.9)]));
+
+        Assert.Equal("见", result.Answer);
+        Assert.Empty(result.Citations);
+    }
+
     [Theory]
     [InlineData("a[ID:2]b[ID:1]c[ID:2]", new[] { 2, 1 })]
     [InlineData("无标记文本", new int[0])]
@@ -234,6 +254,6 @@ public sealed class AiCitationBinderTests : IDisposable
     }
 
     private static AiChatCitation Citation(long chunkId, string snippet, double score)
-        => new(KnowledgeId, "测试知识库", DocumentId, "文件.txt", chunkId, chunkId == ChunkA ? 1 : 2,
-            snippet, score, "DOC-1");
+        => new(KnowledgeId, "测试知识库", DocumentId, "文件.txt", chunkId,
+            chunkId == ChunkA ? 1 : chunkId == ChunkB ? 2 : 3, snippet, score, "DOC-1");
 }

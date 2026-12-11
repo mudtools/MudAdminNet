@@ -30,6 +30,9 @@ public sealed partial class ChunkEnhancer(
     private const int MaxKeywordChars = 64;
     private const int MaxQuestionChars = 200;
 
+    /// <summary>单块摘要字符上限；与 <c>AiKnowledgeChunk.MaxSummaryLength</c>（512）对齐，超长截断。</summary>
+    private const int MaxSummaryChars = 512;
+
     private static readonly Regex KeywordSeparators = new(@"[,，;；、\r\n]+", RegexOptions.Compiled);
     private static readonly Regex QuestionNumberPrefix = new(@"^\d+[\.、:：\)]\s*", RegexOptions.Compiled);
 
@@ -41,7 +44,9 @@ public sealed partial class ChunkEnhancer(
         Array.Fill(items, new AiKnowledgeChunkEnhancement(null, null));
         var rag = options.Value.Rag;
         var autoQuestions = request.AutoQuestions ?? rag.AutoQuestions;
-        if (contents.Count == 0 || request.MaxBlocks <= 0 || (!rag.AutoKeywords && !autoQuestions))
+        var autoSummary = request.AutoSummary ?? rag.AutoSummary;
+        if (contents.Count == 0 || request.MaxBlocks <= 0
+            || (!rag.AutoKeywords && !autoQuestions && !autoSummary))
         {
             return new AiKnowledgeChunkEnhanceResult(items);
         }
@@ -77,6 +82,17 @@ public sealed partial class ChunkEnhancer(
 
                     string? keywordText = null;
                     string? questionText = null;
+                    string? summaryText = null;
+                    if (autoSummary)
+                    {
+                        var summary = await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildSummaryPrompt(contents[index], maxChars), chunkTimeout.Token);
+                        summaryText = summary.Text;
+                        if (summary.QuotaExhausted)
+                        {
+                            Interlocked.Increment(ref quotaExhausted);
+                        }
+                    }
                     if (rag.AutoKeywords)
                     {
                         var keywords = await CompleteAsync(client, model, request.OwnerUserId,
@@ -99,7 +115,8 @@ public sealed partial class ChunkEnhancer(
                     }
                     items[index] = new AiKnowledgeChunkEnhancement(
                         ParseKeywords(keywordText, rag.AutoKeywordsTopN),
-                        ParseQuestions(questionText, rag.AutoQuestionsTopN));
+                        ParseQuestions(questionText, rag.AutoQuestionsTopN),
+                        ParseSummary(summaryText));
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
@@ -128,7 +145,7 @@ public sealed partial class ChunkEnhancer(
         }
         if (failed > 0)
         {
-            notes.Add($"部分分块增强失败（{failed}/{budget}），失败块的关键词/问题已留空");
+            notes.Add($"部分分块增强失败（{failed}/{budget}），失败块的关键词/问题/摘要已留空");
         }
         if (quotaExhausted > 0)
         {
@@ -236,6 +253,28 @@ Propose {Math.Clamp(topN, 1, 20)} questions about a given piece of text content.
 """;
     }
 
+    private static string BuildSummaryPrompt(string content, int maxChars)
+    {
+        var text = Clip(content, maxChars);
+        return $"""
+## Role
+You are a text analyzer.
+
+## Task
+Summarize a given piece of text content into ONE concise sentence.
+
+## Requirements
+- Capture the main idea of the text; keep it faithful without adding facts.
+- The summary MUST be in the same language as the given piece of text content.
+- Output the summary ONLY, without any prefix or explanation.
+
+---
+
+## Text Content
+{text}
+""";
+    }
+
     private static string Clip(string content, int maxChars)
         => content.Length <= maxChars ? content : content[..maxChars];
 
@@ -285,6 +324,18 @@ Propose {Math.Clamp(topN, 1, 20)} questions about a given piece of text content.
             }
         }
         return result.Count == 0 ? null : string.Join('\n', result);
+    }
+
+    private static string? ParseSummary(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+        // 模型偶发多行输出时只取首行，避免把整段塞进 512 列宽。
+        var firstLine = raw.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0];
+        var value = Normalize(firstLine);
+        return value.Length == 0 ? null : (value.Length <= MaxSummaryChars ? value : value[..MaxSummaryChars]);
     }
 
     private static string Normalize(string? candidate)

@@ -112,6 +112,89 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
+    public void 检索候选上限超出系统常量应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RerankCandidateLimit", "200")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("系统上限"));
+    }
+
+    [Fact]
+    public void 关键词候选上限超出系统常量应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:HybridSearchCandidateLimit", "101")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("HybridSearchCandidateLimit"));
+    }
+
+    [Fact]
+    public void 检索候选上限取边界值应放行()
+    {
+        // 100 = AiRagOptions.MaxRetrievalCandidates（测试里写字面量以避免区域设置告警）
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RerankCandidateLimit", "100"),
+            ("Ai:Rag:HybridSearchCandidateLimit", "100")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("检索候选上限"));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("201")]
+    public void 区域描述条数上限越界应拒绝启动(string maxCount)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RegionDescribeMaxCount", maxCount)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("RegionDescribeMaxCount"));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("601")]
+    public void 区域描述时长预算越界应拒绝启动(string budgetSeconds)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RegionDescribeBudgetSeconds", budgetSeconds)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("RegionDescribeBudgetSeconds"));
+    }
+
+    [Fact]
+    public void 区域描述预算边界值与0应放行()
+    {
+        // 0 的语义来自 AiRagOptions：时长 0 = 不限时长，不是“关闭”；此处只确保不误报。
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RegionDescribeMaxCount", "200"),
+            ("Ai:Rag:RegionDescribeBudgetSeconds", "0")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && (issue.Message.Contains("RegionDescribeMaxCount")
+                || issue.Message.Contains("RegionDescribeBudgetSeconds")));
+        Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RegionDescribeBudgetSeconds", "600")), "Production"));
+    }
+
+    [Fact]
+    public void 开启区域描述但条数为0应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:RegionDescriptionEnabled", "true"),
+            ("Ai:Rag:RegionDescribeMaxCount", "0")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning
+            && issue.Message.Contains("RegionDescriptionEnabled"));
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error);
+    }
+
+    [Fact]
     public void 刷新令牌短于访问令牌应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(

@@ -334,6 +334,15 @@ public sealed class AiCompactionOptions
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>
 public sealed class AiRagOptions
 {
+    /// <summary>
+    /// 检索候选规模上限：TopK / 重排候选 / 关键词候选的硬上限（docs/PRD/PRD-25 BUG-03）。
+    /// <para>
+    /// 提为命名常量而不是散落各处的字面量 100：启动期 <c>ConfigConsistencyValidator</c> 会拒绝超出本常量的配置，
+    /// 运行期仅对用户传入的 TopK 生效并记告警；修改必须走容量评估，不允许静默钳制。
+    /// </para>
+    /// </summary>
+    public const int MaxRetrievalCandidates = 100;
+
     public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>单篇文档可索引的字符上限；超出视为“长度受限”并失败，需拆分文档或调大上限。</summary>
@@ -496,6 +505,12 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>每块生成的问题条数。</summary>
     public int AutoQuestionsTopN { get; set; } = 3;
 
+    /// <summary>
+    /// 索引期块级摘要总开关（PRD-25 §4.2.3，LLM 成本敏感默认关闭）：
+    /// 对超长块生成一句话摘要，进向量拼接与关键词通道；引用仍以正文为准。
+    /// </summary>
+    public bool AutoSummary { get; set; }
+
     /// <summary>关键词/问题字段在关键词通道的权重（正文恒为 1，0~1）。</summary>
     public double KeywordChannelWeight { get; set; } = 0.8;
 
@@ -566,10 +581,26 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>是否做印章识别；关闭后版面中的印章区域按正文处理（不丢文字）</summary>
     public bool SealRecognitionEnabled { get; set; } = true;
 
+    /// <summary>
+    /// 是否对图形/表格/印章区域调用视觉模型生成语义描述（BUG-01 的“最后一公里”）。
+    /// <para>纯图形区域没有任何文字时，没有描述就等于该区域在索引中不存在；有描述则建语义占位块（进关键词通道）。
+    /// 属<b>部署决策项</b>：每次调用都是真实的视觉模型成本，默认关闭由部署按资产情况开启。</para>
+    /// </summary>
+    public bool RegionDescriptionEnabled { get; set; }
+
+    /// <summary>区域描述模型键；为空取全局默认（优先支持视觉的聊天模型）</summary>
+    public string? RegionDescribeModel { get; set; }
+
+    /// <summary>单文件最多描述的区域数（超出部分跳过并记降级原因）；合法区间 0–200</summary>
+    public int RegionDescribeMaxCount { get; set; } = 20;
+
+    /// <summary>单文件区域描述时长预算（秒），超出后跳过剩余区域；0 表示不限时长</summary>
+    public int RegionDescribeBudgetSeconds { get; set; } = 30;
+
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;
 
-    /// <summary>关键词通道最多返回的分段数（进入 RRF 前）；LLM 取词不参与，仅本地匹配</summary>
+    /// <summary>关键词通道最多返回的分段数（进入 RRF 前）；LLM 取词不参与，仅本地匹配。不得超过 <see cref="MaxRetrievalCandidates"/>。</summary>
     public int HybridSearchCandidateLimit { get; set; } = 20;
 
     /// <summary>
@@ -615,7 +646,7 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>结果重排总开关：关闭后忽略智能体选择的 Rerank 模型，直接使用融合排序</summary>
     public bool RerankEnabled { get; set; } = true;
 
-    /// <summary>送入 Rerank 的候选数（大于 TopK，重排后再截断）；未配置重排模型时不生效</summary>
+    /// <summary>送入 Rerank 的候选数（大于 TopK，重排后再截断）；未配置重排模型时不生效。不得超过 <see cref="MaxRetrievalCandidates"/>。</summary>
     public int RerankCandidateLimit { get; set; } = 20;
 
     /// <summary>

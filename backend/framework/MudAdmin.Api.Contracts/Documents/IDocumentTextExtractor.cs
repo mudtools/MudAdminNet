@@ -63,6 +63,11 @@ public enum DocumentSectionKind
 /// <para>
 /// <see cref="Kind"/> 为区域语义，只服务分块与诊断（docs/PRD/PRD-24 §5.9）。
 /// </para>
+/// <para>
+/// <b>空正文的区域片段</b>（docs/PRD/PRD-25 §4.1）：图形/表格/印章区域即使没有可识别文字也必须产出，
+/// 否则索引侧永远拿不到该区域。此时 <see cref="Text"/> 为空、<see cref="RegionLabel"/> 非空，
+/// 索引侧据此构造“语义占位块”（无描述时也不得把整段文字静默丢弃）。
+/// </para>
 /// </summary>
 public sealed record DocumentSection(
     string Text,
@@ -72,7 +77,11 @@ public sealed record DocumentSection(
     string? Html = null,
     double? Top = null,
     double? Left = null,
-    DocumentSectionKind Kind = DocumentSectionKind.Body);
+    DocumentSectionKind Kind = DocumentSectionKind.Body,
+    /// <summary>版面区域原始标签（如 <c>image</c>/<c>table</c>/<c>seal</c>）；空正文区域靠它存活到索引侧。</summary>
+    string? RegionLabel = null,
+    /// <summary>区域语义描述（视觉模型产出，迭代 F 启用）；未产出时为 null。</summary>
+    string? SemanticDescription = null);
 
 /// <summary>
 /// 抽取诊断（docs/PRD/PRD-24 §5.10）：只进日志与索引注记，不新增数据库列。
@@ -87,6 +96,8 @@ public sealed record DocumentSection(
 /// <param name="OrientationPages">做过方向校正的页数。</param>
 /// <param name="UnwarpPages">做过展平的页数。</param>
 /// <param name="DegradedReasons">降级原因（模型缺失/推理失败/预算跳过等）。</param>
+/// <param name="DescribedRegionCount">产出了语义描述的区域数（docs/PRD/PRD-25 §4.1）。</param>
+/// <param name="SkippedRegionCount">因无文字且无描述而被跳过的区域数；恒等于 0 时说明空区域已全部存活。</param>
 public sealed record DocumentExtractionDiagnostics(
     int PipelineVersion,
     string OcrModel,
@@ -96,7 +107,9 @@ public sealed record DocumentExtractionDiagnostics(
     int SealCount,
     int OrientationPages,
     int UnwarpPages,
-    IReadOnlyList<string> DegradedReasons);
+    IReadOnlyList<string> DegradedReasons,
+    int DescribedRegionCount = 0,
+    int SkippedRegionCount = 0);
 
 /// <summary>
 /// 文本抽取结果（docs/需求说明-05-AI.md、docs/PRD/PRD-24 §5.10）：
@@ -169,13 +182,21 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
 /// <param name="OrientationCorrectionEnabled">是否对需要识别的页做方向校正</param>
 /// <param name="UnwarpEnabled">是否对需要识别的页做文档展平（UVDoc）</param>
 /// <param name="SealRecognitionEnabled">是否做印章识别（关闭后印章区域按正文处理）</param>
+/// <param name="RegionDescriptionEnabled">是否对图形/表格/印章区域调用视觉模型生成语义描述（BUG-01；部署决策项，默认关）</param>
+/// <param name="RegionDescribeModel">区域描述模型键；null/空 = 取全局默认支持视觉的聊天模型</param>
+/// <param name="RegionDescribeMaxCount">单文件最多描述的区域数，超出部分跳过并记降级原因</param>
+/// <param name="RegionDescribeBudgetSeconds">单文件区域描述时长预算（秒），超出后跳过剩余区域</param>
 public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int MaxBytes = 0,
     int MaxTableRows = 20_000, int MaxOcrPages = 30, int OcrBudgetSeconds = 20, int RenderDpi = 150,
     DocumentOcrModelSize OcrModelSize = DocumentOcrModelSize.Small,
     bool LayoutAnalysisEnabled = true,
     bool OrientationCorrectionEnabled = true,
     bool UnwarpEnabled = false,
-    bool SealRecognitionEnabled = true);
+    bool SealRecognitionEnabled = true,
+    bool RegionDescriptionEnabled = false,
+    string? RegionDescribeModel = null,
+    int RegionDescribeMaxCount = 20,
+    int RegionDescribeBudgetSeconds = 30);
 
 /// <summary>
 /// 文档文本抽取端口（对话附件与知识索引用）：按文件名后缀选择实现，只依赖契约。
@@ -319,5 +340,12 @@ public static class DocumentOcrModelSizeParser
 public static class DocumentExtractionPipeline
 {
     /// <summary>第 2 版：统一页面结构流水线（区域级 section、版面覆盖所有页、行框 OCR）。</summary>
-    public const int Version = 2;
+    public const int Version2 = 2;
+
+    /// <summary>
+    /// 第 3 版：图形/表格/印章区域<b>必产出</b>（无文字时保留 RegionLabel，索引侧可构造语义占位块），
+    /// 并新增区域语义描述通道（docs/PRD/PRD-25 §4.1，BUG-01）。
+    /// <para>旧版本会静默丢弃纯图形区域，导致整页插图在索引中不存在——这是内容缺失而非性能问题。</para>
+    /// </summary>
+    public const int Version = 3;
 }

@@ -158,7 +158,22 @@ vi.mock('antdv-next', async () => {
       },
     },
     Select,
-    Switch: passthrough('Switch', ['checked', 'size']),
+    Switch: {
+      name: 'Switch',
+      props: ['checked', 'size'],
+      emits: ['update:checked'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h(
+            'button',
+            {
+              class: 'switch',
+              onClick: () => emit('update:checked', !props.checked),
+            },
+            String(props.checked ?? false),
+          );
+      },
+    },
     Tag: passthrough('Tag', ['color']),
     Tooltip: passthrough('Tooltip', ['title']),
   };
@@ -362,6 +377,35 @@ describe('召回工作台（跨库对比实现）', () => {
 
     expect(api.aiKnowledgePreview).toHaveBeenCalledWith(
       expect.objectContaining({ knowledgeIds: ['1', '2'] }),
+    );
+  });
+
+  it('查询增强开关仅在库级开启时出现，默认关闭且随载荷提交', async () => {
+    const disabled = mountWorkbench([
+      { id: '1', name: '制度库', readyCount: 1 },
+    ]);
+    await flushPromises();
+    expect(disabled.text()).not.toContain('查询增强');
+
+    const wrapper = mountWorkbench([
+      {
+        id: '1',
+        name: '制度库',
+        queryExpansionEnabled: true,
+        readyCount: 1,
+      },
+    ]);
+    await flushPromises();
+    expect(wrapper.text()).toContain('查询增强');
+    await runQuery(wrapper);
+    expect(api.aiKnowledgePreview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enableQueryExpansion: false }),
+    );
+
+    await wrapper.find('.switch').trigger('click');
+    await runQuery(wrapper);
+    expect(api.aiKnowledgePreview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enableQueryExpansion: true }),
     );
   });
 

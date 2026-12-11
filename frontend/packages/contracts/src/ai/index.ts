@@ -25,6 +25,12 @@ export type AiChatRole = 'assistant' | 'user';
  */
 export type AiChatMode = 'ask' | 'default' | 'plan';
 
+/** 命中高亮区间（UTF-16 下标，[start, end)），相对 snippet；由后端计算并合并去重。 */
+export interface AiHighlightRange {
+  start: number;
+  end: number;
+}
+
 /** 回答引用的知识片段；chunkId 是稳定去重键。 */
 export interface AiChatCitation {
   knowledgeId: AiChatId;
@@ -46,6 +52,12 @@ export interface AiChatCitation {
   heading?: null | string;
   /** 页码（1 基）；非分页文档为 null */
   page?: null | number;
+  /** 页内纵坐标（pt，左上原点 y 向下）；缺失时为 null，供 PDF 定位查看器画框 */
+  top?: null | number;
+  /** 页内横坐标（pt）；缺失时为 null */
+  left?: null | number;
+  /** 命中高亮区间（相对 snippet）；无命中或旧数据时为 null */
+  highlightRanges?: AiHighlightRange[] | null;
 }
 
 /** 智能体推荐追问配置。 */

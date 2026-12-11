@@ -13,6 +13,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -36,6 +37,7 @@ public sealed class AiKnowledgeController(
     IDocumentTextExtractor textExtractor,
     IExcelExporter excelExporter,
     IExportNaming exportNaming,
+    IAiKnowledgeRepository repository,
     IOptions<AiRagOptions> ragOptions) : ControllerBase
 {
     /// <summary>管理后台客户端标识；治理端原文下载不受"已被已发布智能体引用"约束。</summary>
@@ -332,6 +334,12 @@ public sealed class AiKnowledgeController(
         foreach (var knowledgeId in knowledgeIds)
         {
             await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct);
+        }
+        // 查询增强是库级策略：前端隐藏选项不能成为绕过手段，服务端必须拒掉无库开启的请求（PRD-25 §4.4）。
+        if (body.EnableQueryExpansion
+            && !(await repository.ListQueryExpansionSettingsAsync(knowledgeIds, ct)).Any(static setting => setting.Enabled))
+        {
+            throw new ServiceException("所选知识库均未开启查询增强，请关闭该选项");
         }
         return knowledgeIds;
     }

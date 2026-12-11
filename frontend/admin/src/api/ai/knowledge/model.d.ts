@@ -93,6 +93,8 @@ export interface AiKnowledge {
   defaultOcrMode: AiKnowledgeOcrMode;
   /** 库级视觉模型；留空表示 Vision 档取全局默认视觉模型 */
   visualModelKey?: null | string;
+  /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
+  queryExpansionEnabled?: boolean;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
@@ -210,6 +212,8 @@ export interface AiKnowledgeWorkspace {
   visualModelKey?: null | string;
   /** 库级元数据 schema JSON（召回测试条件构造器字段来源）；未声明时为空 */
   metadataSchemaJson?: null | string;
+  /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
+  queryExpansionEnabled?: boolean;
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;
@@ -248,6 +252,10 @@ export interface AiKnowledgeChunk {
   endPosition: number;
   heading?: null | string;
   page?: null | number;
+  /** 页内纵坐标（pt，左上原点 y 向下）；缺失时为 null，供 PDF 定位查看器画框 */
+  top?: null | number;
+  /** 页内横坐标（pt）；缺失时为 null */
+  left?: null | number;
   tokenCount: number;
   /** 父子分块的父块键；隐藏父行不返回，子块携带所属父块键 */
   parentKey?: null | string;
@@ -255,6 +263,10 @@ export interface AiKnowledgeChunk {
   parentContent?: null | string;
   hasVector: boolean;
   vectorTargetId?: AiChatId | null;
+  /** 语义来源；正文为空时非空（当前仅 region_description），用于区分机器语义占位块 */
+  semanticSource?: null | string;
+  /** 区域视觉描述（机器生成）：仅供展示，不得当作原文引用 */
+  semanticDescription?: null | string;
 }
 
 /** 单条元数据过滤条件；value 为逗号分隔字符串（in/not in 按项拆分） */
@@ -282,6 +294,21 @@ export interface AiKnowledgePreviewPayload {
   metadataFilter?: AiMetadataFilter | null;
   /** 半自动过滤的键集合（可选）；未列出的键不参与求值 */
   metadataKeys?: null | string[];
+  /** 是否启用多查询扩展（PRD-25 §4.4）；仅在目标库开启库级开关时可用 */
+  enableQueryExpansion?: boolean;
+}
+
+/** 命中高亮区间（相对 snippet，后端已合并去重） */
+export interface AiHighlightRange {
+  start: number;
+  end: number;
+}
+
+/** 三路相似度分解；仅召回测试（includeTrace=true）返回 */
+export interface AiKnowledgeSimilarityBreakdown {
+  term: number;
+  vector: number;
+  hybrid: number;
 }
 
 export interface AiKnowledgePreviewItem {
@@ -303,6 +330,14 @@ export interface AiKnowledgePreviewItem {
   heading?: null | string;
   /** 所属页码（分页格式；无分页概念时为空） */
   page?: null | number;
+  /** 页内纵坐标（pt，左上原点 y 向下）；缺失时为 null */
+  top?: null | number;
+  /** 页内横坐标（pt）；缺失时为 null */
+  left?: null | number;
+  /** 命中高亮区间（相对 snippet）；无命中时为 null */
+  highlightRanges?: AiHighlightRange[] | null;
+  /** 三路相似度分解；仅 includeTrace=true 时返回 */
+  similarityBreakdown?: AiKnowledgeSimilarityBreakdown | null;
 }
 
 /** 单条召回通道的命中数；fallbackReason 非空表示该通道降级或未启用 */
@@ -440,4 +475,6 @@ export interface AiKnowledgePreviewTarget {
   rerankModelKey?: null | string;
   metadataSchemaJson?: null | string;
   embeddingModelUnavailable: boolean;
+  /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
+  queryExpansionEnabled?: boolean;
 }
