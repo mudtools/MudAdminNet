@@ -180,7 +180,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
             try
             {
                 using var crop = CropTable(rectifier, pixels, rawRegions[index], bitmap);
-                if (crop.Bitmap is null || crop.Bitmap.Width < 8 || crop.Bitmap.Height < 8)
+                if (crop is null || crop.Bitmap is null || crop.Bitmap.Width < 8 || crop.Bitmap.Height < 8)
                 {
                     continue;
                 }
@@ -316,8 +316,8 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
             CropX = crop.X,
             CropY = crop.Y,
         };
-        return TableGeometryGrid.Build(pageNumber, boxes, region.Left, region.Top, scaleX, scaleY, kind)
-            with { Structure = snapshot };
+        var grid = TableGeometryGrid.Build(pageNumber, boxes, region.Left, region.Top, scaleX, scaleY, kind);
+        return grid is null ? null : grid with { Structure = snapshot };
     }
 
     /// <summary>PP-DocLayoutV4（与 V3 共用的 25 类）→ 契约区域语义（docs/PRD/PRD-24 §5.2 映射表）。</summary>

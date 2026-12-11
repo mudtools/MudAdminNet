@@ -169,7 +169,7 @@ public sealed partial class PdfPageRenderer(ILogger<PdfPageRenderer> logger) : I
                 {
                     continue;
                 }
-                var bounds = image.Bounds;
+                var bounds = image.BoundingBox;
                 var area = Math.Abs((bounds.Right - bounds.Left) * (bounds.Top - bounds.Bottom));
                 if (area > largestArea)
                 {
@@ -182,7 +182,7 @@ public sealed partial class PdfPageRenderer(ILogger<PdfPageRenderer> logger) : I
                 return 0;
             }
             // 位图占据的页面宽度（pt）→ 原生 DPI = 像素宽 / 该宽度（英寸）
-            var bounds2 = largest.Bounds;
+            var bounds2 = largest.BoundingBox;
             var coveredWidthPt = Math.Abs(bounds2.Right - bounds2.Left);
             if (coveredWidthPt <= 0)
             {

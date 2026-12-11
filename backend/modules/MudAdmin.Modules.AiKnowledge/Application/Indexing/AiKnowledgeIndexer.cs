@@ -153,11 +153,15 @@ public sealed partial class AiKnowledgeIndexer(
             // 诊断是“为什么这篇文档结构差”的唯一现场，缺了就只能靠猜。
             if (extracted.Diagnostics is { } pipeline)
             {
-                Log.ExtractionDiagnostics(logger, lease.DocumentId, pipeline.PipelineVersion,
-                    pipeline.OcrModel, pipeline.OcrProfileDigest, pipeline.StructurePages, pipeline.TableCount,
-                    pipeline.FigureCount, pipeline.SealCount, pipeline.OrientationPages,
-                    pipeline.UnwarpPages, pipeline.OcrAverageConfidence, pipeline.LowConfidenceLines,
-                    string.Join(',', pipeline.DegradedReasons));
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    var degradedReasons = string.Join(',', pipeline.DegradedReasons);
+                    Log.ExtractionDiagnostics(logger, lease.DocumentId, pipeline.PipelineVersion,
+                        pipeline.OcrModel, pipeline.OcrProfileDigest, pipeline.StructurePages, pipeline.TableCount,
+                        pipeline.FigureCount, pipeline.SealCount, pipeline.OrientationPages,
+                        pipeline.UnwarpPages, pipeline.OcrAverageConfidence, pipeline.LowConfidenceLines,
+                        degradedReasons);
+                }
             }
             // Vision 档：不可读页在分段前补齐转录文本；任何失败都降级为保留不可读诊断。
             extracted = await ApplyVisionTranscriptionAsync(lease, document, knowledge, stored.Content, extracted,

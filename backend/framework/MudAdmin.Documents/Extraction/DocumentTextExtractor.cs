@@ -8,6 +8,7 @@ using System.Threading.Channels;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -71,6 +72,9 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     private static readonly IReadOnlyDictionary<int, string> EmptySeals = new Dictionary<int, string>();
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    /// <summary>日志器统一归一（构造参数可选，缺省用空日志器，避免各处判空）。</summary>
+    private readonly ILogger<DocumentTextExtractor> _logger = logger ?? NullLogger<DocumentTextExtractor>.Instance;
 
     private static readonly HashSet<string> PlainTextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -794,7 +798,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             catch (Exception exception)
             {
                 // 渲染异常不阻断已在途的页；记录首个异常供全篇无产出时归类
-                Log.RenderFailed(logger, exception);
+                Log.RenderFailed(_logger, exception);
             }
             finally
             {
@@ -824,7 +828,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
                         catch (Exception exception)
                         {
                             // 单页异常降级为“该页无产出”，其余页继续（不做整篇否决）
-                            Log.PageProcessingFailed(logger, image.Page, exception);
+                            Log.PageProcessingFailed(_logger, image.Page, exception);
                             outcome = PageOutcome.Failed(image.Page);
                         }
                         outcomes[image.Page - 1] = outcome;
@@ -899,9 +903,14 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             sections = [.. CrossPageSectionMerger.Merge(sections)];
         }
 
-        Log.ExtractionCompleted(logger, limits.OcrModelSize.ToString(), limits.Ocr.Concurrency,
-            limits.Ocr.DigestKey, pageCount, distinctOcrPages.Count, run.StructurePages,
-            run.OcrAverageConfidence, ElapsedMs(runStart));
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            var ocrModelSize = limits.OcrModelSize.ToString();
+            var elapsedMs = ElapsedMs(runStart);
+            Log.ExtractionCompleted(_logger, ocrModelSize, limits.Ocr.Concurrency,
+                limits.Ocr.DigestKey, pageCount, distinctOcrPages.Count, run.StructurePages,
+                run.OcrAverageConfidence, elapsedMs);
+        }
 
         if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
@@ -1304,10 +1313,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
                 catch (Exception ex)
                 {
                     tally.Reason("region-describe-failed");
-                    if (logger is not null)
-                    {
-                        Log.RegionDescribeFailed(logger, region.RawLabel ?? region.Kind.ToString(), ex);
-                    }
+                    Log.RegionDescribeFailed(_logger, region.RawLabel ?? region.Kind.ToString(), ex);
 
                     continue;
                 }
@@ -1329,10 +1335,10 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     /// 区域级装配（docs/PRD/PRD-24 §5.9）：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；
     /// 无版面时退化为整页单段（保留改造前语义，避免“模型缺失=内容消失”）。
     /// </summary>
-    private List<DocumentSection> Assemble(string pageText, IReadOnlyList<TextSpan> spans,
+    private static List<DocumentSection> Assemble(string pageText, IReadOnlyList<TextSpan> spans,
         DocumentLayoutPage? layout, DocumentNormalizedPage? normalized, int pageNumber, DocumentPageImage pageImage,
         DocumentExtractionLimits limits, IReadOnlyDictionary<int, string> sealTexts, PageTally tally,
-        IReadOnlyDictionary<DocumentLayoutRegion, string>? regionDescriptions = null)
+        Dictionary<DocumentLayoutRegion, string>? regionDescriptions = null)
     {
         string? DescriptionOf(DocumentLayoutRegion? region)
             => region is not null && regionDescriptions is not null
@@ -1625,7 +1631,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             .ToList();
 
     /// <summary>两批片段合并（图注吸附时用于合并置信度加权样本）。</summary>
-    private static List<TextSpan> MergeSpans(IReadOnlyList<TextSpan> first, IReadOnlyList<TextSpan> second)
+    private static List<TextSpan> MergeSpans(List<TextSpan> first, List<TextSpan> second)
     {
         if (first.Count == 0)
         {
@@ -2058,7 +2064,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     /// 引擎不可用 → 预算耗尽 → 页级超时 → 损坏页 → 确实无字，保证用户文案对应真实原因。
     /// </summary>
     private static DocumentOcrFailureKind ResolveNoTextFailureKind(bool engineAvailable, int budgetSkipped,
-        IReadOnlyList<int> ocrPages, PageRun run)
+        List<int> ocrPages, PageRun run)
     {
         if (!engineAvailable && ocrPages.Count == 0)
         {
@@ -2244,7 +2250,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         /// <summary>无文字且未获描述而未能成段的区域数（BUG-01 诊断）。</summary>
         public int SkippedRegionCount { get; set; }
 
-        public IReadOnlyList<string> Reasons => _reasons;
+        public List<string> Reasons => _reasons;
 
         /// <summary>登记降级原因（去重，避免 200 页同一原因刷满诊断）。</summary>
         public void Reason(string reason)
@@ -2498,11 +2504,11 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     private static partial class Log
     {
         [LoggerMessage(EventId = 1001, Level = LogLevel.Warning,
-            Message = "PDF 页面渲染失败，该页将走文字层/内嵌位图兜底：{Exception}")]
+            Message = "PDF 页面渲染失败，该页将走文字层/内嵌位图兜底")]
         public static partial void RenderFailed(ILogger logger, Exception exception);
 
         [LoggerMessage(EventId = 1002, Level = LogLevel.Warning,
-            Message = "PDF 第 {Page} 页处理失败，该页降级为无产出：{Exception}")]
+            Message = "PDF 第 {Page} 页处理失败，该页降级为无产出")]
         public static partial void PageProcessingFailed(ILogger logger, int page, Exception exception);
 
         [LoggerMessage(EventId = 1003, Level = LogLevel.Information,
@@ -2514,7 +2520,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             int elapsedMs);
 
         [LoggerMessage(EventId = 1004, Level = LogLevel.Error,
-            Message = "文档抽取失败：{Exception}")]
+            Message = "文档抽取失败")]
         public static partial void ExtractionFailed(ILogger logger, Exception exception);
     }
 }
