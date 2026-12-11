@@ -501,13 +501,6 @@ public class AiToolCatalogTests
             IReadOnlyCollection<long> ids, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages.Where(row => row.Enabled && ids.Contains(row.Package.Id))
                 .Select(row => row.Package).ToList());
-
-        public Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByRefsAsync(
-            IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages
-                .Where(row => row.Enabled && refs.Any(reference => reference.SkillPackageId == row.Package.Id
-                    && reference.Version == row.Package.Version))
-                .Select(row => row.Package).ToList());
     }
 
     private sealed class StubGrantProvider(IReadOnlyList<string> granted,

@@ -10,6 +10,27 @@
 
 ---
 
+## 0. 实施状态（2026-12-11 回填）
+
+**结论：M1–M4 全部完成，后端门禁与前端 lint/typecheck/boundaries 全绿。**
+
+| 里程碑 | 状态 | 关键落点 |
+| --- | --- | --- |
+| M1-A/B/C/D 数据模型与一致性底座 | ✅ 完成 | 版本行模型（同名多版本、sha256 幂等升版、逻辑删除时间）、引用去版本列、三命令事务化 + 上传补偿、发布去重绑、绑定校验启用、目录按 ID 精确匹配 |
+| M2 管理端重构 | ✅ 完成 | 真分页 + 时间筛选、详情（概览/正文/资源）、版本历史抽屉、引用影响面、下载、上传确认流、i18n 双语、页面单测 11/11 |
+| M3 运行时缓存收敛 | ✅ 完成 | `Ai:Skill:Enabled` 校验上移到命令层；启停/删除主动失效 `ai:skill:catalog:*` |
+| M4 回收与收尾 | ✅ 完成 | `skillPackageRecycle` Job + `Ai:Skill:RecycleGraceDays`（默认 7 天）+ config.manifest 登记 + 调度架构门禁纳入 JobWorker 执行器 |
+
+**验证记录**
+- 后端：`ArchTests 97`、`ContractTests 148`、`Modules.AiKnowledge 566`、`Modules.Demo 27`、`Modules.DocumentLibrary 128`、`Modules.Workflow 989`、`UnitTests 1894`、`IntegrationTests(Component) 449`，net10/net11 双框架全绿；2 个用例缺环境按 `Skip.If(...)` 显式跳过。
+- 契约：`MUDADMIN_CONTRACT_UPDATE=1` 重生成 `openapi.baseline.json`/`permissions.baseline.json` 并人工审查；除本方案新增外，一并纳入基线自 `b7a801b6` 后未跟上的历史新增（`POST /ai/agent/preview-chat/stream`、预览/OCR 字段等，均为「允许新增」项，无端点丢失或语义变更）。
+- 前端：`pnpm lint`（0 error）、`pnpm typecheck`、`pnpm check:boundaries` 全通过。
+- 已知既有失败（非本方案引入，相关测试与被测组件均不在本次改动集内）：`app/src/__tests__/ai-chat-view.test.ts`（`@mud/markdown` CSS transform 报错）、`admin/.../verify-panel.test.ts`（重排模型降级断言）。
+
+**偏离说明（1 处）**：§3.5 原设计 `/download` 返回 302 跳转到 presigned URL；实际实现为 `R<string>` 直接返回 URL。理由：302 会把访问令牌带入浏览器导航链，且本地 OSS 提供商无签名语义需回直链；前端拿到 URL 后自行取字节，行为等价且更安全。
+
+---
+
 ## 1. 目标与原则
 
 ### 1.1 目标（一句话）

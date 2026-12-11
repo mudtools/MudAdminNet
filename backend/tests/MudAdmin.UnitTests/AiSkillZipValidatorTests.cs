@@ -61,16 +61,8 @@ public sealed class AiSkillZipValidatorTests
         Assert.Equal(zip, bytes);
     }
 
-    [Fact]
-    public async Task 功能未启用时拒绝上传()
-    {
-        var zip = Zip(("SKILL.md", SkillMd));
-
-        var exception = await Assert.ThrowsAsync<ServiceException>(() =>
-            ValidateAsync(zip, Options(options => options.Enabled = false)));
-
-        Assert.Contains("未启用", exception.Message, StringComparison.Ordinal);
-    }
+    // 「功能未启用拒绝上传」属于命令层职责（PRD-26 §M3：EnsureFeatureEnabled 收敛到命令处理器），
+    // 由 SysAiSkillPackageCommandTests 覆盖；校验器只负责 ZIP 结构安全。
 
     [Fact]
     public async Task 空包或缺SKILL_md或重复SKILL_md均拒绝()

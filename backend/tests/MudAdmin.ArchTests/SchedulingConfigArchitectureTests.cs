@@ -27,6 +27,8 @@ public sealed class SchedulingConfigArchitectureTests
         var executors = AllKnownExecutors();
         Assert.Contains("jobLogClean", executors);
         Assert.Contains("workflowEventTimer", executors);
+        // JobWorker 自带执行器同样受调度门禁约束（如技能包回收）
+        Assert.Contains("skillPackageRecycle", executors);
 
         Assert.True(IsValidCron("0 30 3 * * ?"));
         Assert.False(IsValidCron("每天三点半"));
@@ -143,6 +145,7 @@ public sealed class SchedulingConfigArchitectureTests
         => CollectExecutorNames(
             typeof(MudAdminJob).Assembly,
             typeof(MudAdmin.Platform.Scheduling.QuartzSchemaInitializer).Assembly,
+            typeof(MudAdmin.JobWorker.Jobs.SkillPackageRecycleJob).Assembly,
             typeof(WorkflowModule).Assembly,
             typeof(AiKnowledgeModule).Assembly,
             typeof(DocumentLibraryModule).Assembly,
