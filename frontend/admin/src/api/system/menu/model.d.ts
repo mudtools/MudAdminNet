@@ -11,7 +11,7 @@ export interface Menu {
   /** 国际化键（内置菜单使用；为空表示按中文菜单名展示） */
   i18nKey?: string;
   parentName?: string;
-  parentId: number | string;
+  parentId: ID;
   orderNum: number;
   path: string;
   component?: string;

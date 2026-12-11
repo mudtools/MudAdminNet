@@ -1,5 +1,7 @@
+import type { ID } from '@/api/common';
+
 export interface Role {
-  roleId: number | string;
+  roleId: ID;
   roleName: string;
   roleKey: string;
   roleSort: number;

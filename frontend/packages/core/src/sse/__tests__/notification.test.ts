@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,7 +9,7 @@ import {
 
 interface Item {
   date: string;
-  id: number | string;
+  id: ID;
 }
 
 describe('mergeNotificationItems', () => {

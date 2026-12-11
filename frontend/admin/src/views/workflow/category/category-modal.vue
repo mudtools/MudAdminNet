@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -30,10 +31,10 @@ const title = computed(() => {
 });
 
 interface FormData {
-  categoryId?: number | string;
+  categoryId?: ID;
   categoryName?: string;
   orderNum?: number;
-  parentId?: number | string;
+  parentId?: ID;
 }
 
 function getDefaultValues(): FormData {
@@ -86,8 +87,8 @@ const [BasicModal, modalApi] = useVbenModal({
     modalApi.modalLoading(true);
 
     const { id, parentId } = modalApi.getData() as {
-      id?: number | string;
-      parentId?: number | string;
+      id?: ID;
+      parentId?: ID;
     };
     isUpdate.value = !!id;
 

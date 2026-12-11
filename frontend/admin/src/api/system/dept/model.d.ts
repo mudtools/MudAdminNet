@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 export interface Dept {
   createBy: string;
   createTime: string;
@@ -5,7 +7,7 @@ export interface Dept {
   updateTime?: string;
   remark?: string;
   deptId: number;
-  parentId: number | string;
+  parentId: ID;
   ancestors: string;
   deptName: string;
   orderNum: number;

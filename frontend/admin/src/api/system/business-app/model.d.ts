@@ -18,10 +18,10 @@ export interface BusinessAppEntry {
 
 /** 业务应用 */
 export interface BusinessApp {
-  id?: number | string;
+  id?: ID;
   code?: string;
   name?: string;
-  ownerUserId?: number | string;
+  ownerUserId?: ID;
   /** draft / published / offline */
   status?: string;
   description?: string;

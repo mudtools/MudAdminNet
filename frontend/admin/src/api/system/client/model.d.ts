@@ -1,5 +1,7 @@
+import type { ID } from '@/api/common';
+
 export interface Client {
-  id: number | string;
+  id: ID;
   clientId: string;
   clientKey: string;
   clientSecret: string;

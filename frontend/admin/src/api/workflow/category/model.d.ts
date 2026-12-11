@@ -1,10 +1,10 @@
-import { BaseEntity } from '@/api/common';
+import { BaseEntity, ID } from '@/api/common';
 
 export interface CategoryVO {
   /**
    * 主键
    */
-  id: number | string;
+  id: ID;
 
   /**
    * 分类名称
@@ -19,7 +19,7 @@ export interface CategoryVO {
   /**
    * 父级id
    */
-  parentId: number | string;
+  parentId: ID;
 
   /**
    * 排序
@@ -37,7 +37,7 @@ export interface CategoryForm extends BaseEntity {
   /**
    * 主键
    */
-  id?: number | string;
+  id?: ID;
 
   /**
    * 分类名称
@@ -52,7 +52,7 @@ export interface CategoryForm extends BaseEntity {
   /**
    * 父级id
    */
-  parentId?: number | string;
+  parentId?: ID;
 
   /**
    * 排序
@@ -74,7 +74,7 @@ export interface CategoryQuery {
   /**
    * 父级id
    */
-  parentId?: number | string;
+  parentId?: ID;
 
   /**
    * 排序
@@ -88,8 +88,8 @@ export interface CategoryQuery {
 }
 
 export interface CategoryTree {
-  id: number | string;
-  parentId: number | string;
+  id: ID;
+  parentId: ID;
   label: string;
   weight: number;
   children: CategoryTree[];

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { Column, GenInfo } from '@/api/tool/gen/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
@@ -51,7 +52,7 @@ interface FormData {
   functionName?: string;
   moduleName?: string;
   packageName?: string;
-  parentMenuId?: number | string;
+  parentMenuId?: ID;
   popupComponent?: string;
   remark?: string;
   sortField?: string;

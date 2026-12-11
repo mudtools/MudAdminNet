@@ -1,5 +1,6 @@
 <!-- 复活流程：仅已结束实例可用，按目标审批节点重建待办 -->
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -22,7 +23,7 @@ const { t } = useI18n() as unknown as {
 };
 
 interface FormData {
-  instanceId?: number | string;
+  instanceId?: ID;
   message?: string;
   nodeCode?: string;
 }
@@ -48,7 +49,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
     try {
-      const { id } = modalApi.getData() as { id: number | string };
+      const { id } = modalApi.getData() as { id: ID };
       formData.value.instanceId = id;
       const nodes = await getReviveNode(id);
       nodeOptions.value = nodes.map((node) => ({

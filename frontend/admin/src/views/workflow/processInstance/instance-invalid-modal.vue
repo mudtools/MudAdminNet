@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -16,7 +17,7 @@ const emit = defineEmits<{ reload: [] }>();
 
 interface FormData {
   comment?: string;
-  id?: number | string;
+  id?: ID;
 }
 
 function getDefaultValues(): FormData {

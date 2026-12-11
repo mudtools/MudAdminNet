@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { User } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
@@ -150,7 +151,7 @@ function getRoleScopeTag(value: string) {
 /**
  * 岗位的加载
  */
-async function setupPostOptions(deptId: number | string) {
+async function setupPostOptions(deptId: ID) {
   const postListResp = await postOptionSelect(deptId);
   postOptions.value = postListResp.map((item) => ({
     label: item.postName,
@@ -162,7 +163,7 @@ async function setupPostOptions(deptId: number | string) {
       : t('pages.system.user.noPost');
 }
 
-async function handleDeptSelect(deptId: number | string) {
+async function handleDeptSelect(deptId: ID) {
   /** 根据部门ID加载岗位 */
   await setupPostOptions(deptId);
   /** 变化后需要重新选择岗位 */
@@ -229,7 +230,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
 
-    const { id } = modalApi.getData() as { id?: number | string };
+    const { id } = modalApi.getData() as { id?: ID };
     isUpdate.value = !!id;
     // 编辑时加载用户详情；新增时只加载可选角色，避免请求不存在的根路径
     const { postIds, posts, roleIds, roles, user } = id

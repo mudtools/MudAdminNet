@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { UserProfile } from '@/api/system/profile/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -31,7 +32,7 @@ interface FormData {
   nickName?: string;
   phoneNumber?: string;
   sex?: string;
-  userId?: number | string;
+  userId?: ID;
 }
 
 function getDefaultValues(): FormData {

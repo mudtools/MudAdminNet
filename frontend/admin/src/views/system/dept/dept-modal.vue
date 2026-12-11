@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { Dept } from '@/api/system/dept/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -32,7 +33,7 @@ import { Form, FormItem, RadioGroup } from 'antdv-next';
 const emit = defineEmits<{ reload: [] }>();
 
 interface ModalProps {
-  id?: number | string;
+  id?: ID;
   update: boolean;
 }
 
@@ -63,7 +64,7 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
 /** 上级部门候选的查询条件：新增取全量，编辑由后端排除自身及下级 */
-const parentDeptQuery = ref<{ deptId?: number | string; exclude: boolean }>({
+const parentDeptQuery = ref<{ deptId?: ID; exclude: boolean }>({
   exclude: false,
 });
 /** 负责人走通用选人器：部门成员与非成员都能选，新建部门时也能先指定负责人 */
@@ -92,7 +93,7 @@ function loadParentDeptTree() {
   return !deptId || exclude ? deptList({}) : deptNodeList(deptId);
 }
 
-async function initDeptSelect(deptId?: number | string) {
+async function initDeptSelect(deptId?: ID) {
   parentDeptQuery.value = { deptId, exclude: !isUpdate.value };
   // 候选树由 DeptTreeSelect 加载：已挂载则按新条件重新拉取，未挂载则挂载时自动加载
   await nextTick();

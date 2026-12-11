@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import { createApp, nextTick } from 'vue';
 
 import AiChatView from '@/views/ai/AiChatView.vue';
@@ -42,14 +44,14 @@ vi.mock('@mud/core/ai', async () => {
   const { ref } = await import('vue');
   const chatState = {
     activeModelKey: ref('m1'),
-    agentId: ref<null | number | string>(null),
+    agentId: ref<ID | null>(null),
     cancelPendingAction: mocks.cancelPendingAction,
     clear: vi.fn(),
     confirmPendingAction: mocks.confirmPendingAction,
     contextUsage: ref<null | Record<string, unknown>>(null),
     degradedFrom: ref(''),
     error: ref(''),
-    knowledgeBaseId: ref<null | number | string>(null),
+    knowledgeBaseId: ref<ID | null>(null),
     loadContextUsage: mocks.loadContextUsage,
     messages: ref<
       {
@@ -71,7 +73,7 @@ vi.mock('@mud/core/ai', async () => {
     regenerate: vi.fn(),
     send: mocks.send,
     sessionId: ref(''),
-    setAgent: vi.fn((value: null | number | string) => {
+    setAgent: vi.fn((value: ID | null) => {
       chatState.agentId.value = value;
     }),
     setModel: vi.fn(),
@@ -251,11 +253,11 @@ function mountView() {
 
 type ChatStub = {
   activeModelKey: { value: string };
-  agentId: { value: null | number | string };
+  agentId: { value: ID | null };
   contextUsage: { value: null | Record<string, unknown> };
   degradedFrom: { value: string };
   error: { value: string };
-  knowledgeBaseId: { value: null | number | string };
+  knowledgeBaseId: { value: ID | null };
   messages: {
     value: {
       attachments?: { kind: string; name?: string; ossId: string }[];
@@ -279,9 +281,9 @@ type SessionsStub = {
   loading: { value: boolean };
   sessions: {
     value: {
-      agentId?: null | number | string;
+      agentId?: ID | null;
       modelKey: string;
-      scopeId?: null | number | string;
+      scopeId?: ID | null;
       scopeKind?: null | string;
       sessionId: string;
       title: string;
@@ -330,7 +332,7 @@ beforeEach(() => {
   // 默认无 query；库作用域测试按需注入
   routeQuery.current = {};
   // 切换作用域要真的改 ref，视图的标题与历史过滤都依赖它
-  mocks.switchScope.mockImplementation((id: null | number | string) => {
+  mocks.switchScope.mockImplementation((id: ID | null) => {
     chatState.knowledgeBaseId.value = id;
   });
 });
