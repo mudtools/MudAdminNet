@@ -19,8 +19,8 @@ export interface Role {
 }
 
 export interface DeptOption {
-  id: number;
-  parentId: number;
+  id: ID;
+  parentId: ID;
   label: string;
   weight: number;
   children: DeptOption[];

@@ -1,6 +1,8 @@
+import type { ID } from '@/api/common';
+
 export interface Dept {
-  deptId: number;
-  parentId: number;
+  deptId: ID;
+  parentId: ID;
   parentName?: any;
   ancestors: string;
   deptName: string;
@@ -13,7 +15,7 @@ export interface Dept {
 }
 
 export interface Role {
-  roleId: number;
+  roleId: ID;
   roleName: string;
   roleKey: string;
   roleSort: number;
@@ -28,8 +30,8 @@ export interface Role {
 }
 
 export interface User {
-  userId: number;
-  deptId: number;
+  userId: ID;
+  deptId: ID;
   userName: string;
   nickName: string;
   userType: string;
@@ -47,7 +49,7 @@ export interface User {
   roles: Role[];
   roleIds?: string[];
   postIds?: string[];
-  roleId: number;
+  roleId: ID;
   deptName: string;
 }
 

@@ -26,7 +26,7 @@ const title = computed(() => {
 
 interface FormData {
   componentName?: string;
-  id?: number;
+  id?: ID;
   methodName?: string;
   methodParams?: string;
   remark?: string;

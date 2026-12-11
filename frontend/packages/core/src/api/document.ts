@@ -3,6 +3,8 @@
  * 共享包只允许在 `src/api` 目录承载业务路由字面量，故本文件是 `/document/generate` 的唯一出处。
  */
 
+import type { ID, IDS } from '@mud/contracts';
+
 /** 同时满足 `@mud/core/ai` 的 AiHttp 与各端 http 适配器的最小签名 */
 export interface DocumentHttp {
   post<T>(
@@ -27,8 +29,8 @@ export interface AiDocumentGeneratePayload {
   title: string;
   format: 'docx' | 'xlsx';
   markdown?: string;
-  categoryId?: number;
-  tagIds?: number[];
+  categoryId?: ID;
+  tagIds?: IDS;
   tables?: AiDocumentGenerateSheet[];
 }
 

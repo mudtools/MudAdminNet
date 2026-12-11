@@ -14,7 +14,7 @@ export interface OssFile {
 }
 
 export interface OssConfig {
-  ossConfigId: number;
+  ossConfigId: ID;
   configKey: string;
   accessKey: string;
   secretKey: string;

@@ -6,7 +6,7 @@ export interface Dept {
   updateBy?: string;
   updateTime?: string;
   remark?: string;
-  deptId: number;
+  deptId: ID;
   parentId: ID;
   ancestors: string;
   deptName: string;

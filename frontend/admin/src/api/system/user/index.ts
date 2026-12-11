@@ -159,7 +159,7 @@ export function getUserAuthRole(userId: ID) {
  * @param userId
  * @returns void
  */
-export function userAuthRoleUpdate(userId: ID, roleIds: number[]) {
+export function userAuthRoleUpdate(userId: ID, roleIds: IDS) {
   return runtime.http.putWithMsg(Api.userAuthRole, { roleIds, userId });
 }
 

@@ -676,7 +676,7 @@ function openUsage() {
 }
 
 /** 文档生成成功后的「查看文档」动作（提案确认与保存共用） */
-async function askOpenDocument(documentId: number, title: string) {
+async function askOpenDocument(documentId: ID, title: string) {
   try {
     await Dialog.confirm({
       cancelButtonText: '留在对话',

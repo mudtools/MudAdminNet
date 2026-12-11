@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ID } from '@/api/common';
+import type { ID, IDS } from '@/api/common';
 import type { User } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
@@ -53,7 +53,7 @@ const title = computed(() => {
 
 type FormData = Partial<User> & {
   password?: string;
-  postIds?: number[];
+  postIds?: IDS;
   roleIds?: string[];
 };
 type SelectOptions = NonNullable<SelectProps['options']>;

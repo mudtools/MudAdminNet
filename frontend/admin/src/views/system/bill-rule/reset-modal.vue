@@ -3,6 +3,7 @@
   仅对含流水段且不要求唯一的规则可用；重置后已发出的编号可能重复，界面需明确提示。
 -->
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { SysBillRuleSequence } from '@/api/system/bill-rule/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -26,7 +27,7 @@ const { t } = useI18n() as unknown as {
 };
 
 type Target = {
-  id?: number;
+  id?: ID;
   ruleCode?: string;
   ruleName?: string;
 };

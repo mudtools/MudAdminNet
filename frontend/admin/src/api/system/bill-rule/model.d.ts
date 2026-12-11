@@ -2,6 +2,8 @@
  * @description: 单据规则接口模型
  */
 
+import type { ID } from '@/api/common';
+
 /** 模板分段（各 kind 只使用自己的字段） */
 export interface BillCodeSegment {
   /** 分段类型：literal/date/field/serial/random/uuid */
@@ -32,7 +34,7 @@ export interface BillCodeSegment {
 
 /** 单据规则 */
 export interface SysBillRule {
-  id?: number;
+  id?: ID;
   ruleCode?: string;
   ruleName?: string;
   /** 分类（字典 bill_rule_category） */
@@ -57,7 +59,7 @@ export interface SysBillRule {
 
 /** 规则选择器条目 */
 export interface SysBillRuleOption {
-  id: number;
+  id: ID;
   ruleCode?: string;
   ruleName?: string;
   category?: string;
@@ -67,7 +69,7 @@ export interface SysBillRuleOption {
 
 /** 规则计数器 */
 export interface SysBillRuleSequence {
-  ruleId: number;
+  ruleId: ID;
   ruleCode?: string;
   ruleName?: string;
   serialWidth: number;
