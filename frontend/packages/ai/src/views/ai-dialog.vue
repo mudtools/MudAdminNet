@@ -24,7 +24,6 @@ import {
   watch,
 } from 'vue';
 
-import { RobotOutlined, SettingOutlined } from '@antdv-next/icons';
 import {
   deriveDocumentTitle,
   resolveAttachmentKind,
@@ -34,13 +33,14 @@ import {
   useAiSessions,
   useSentAttachmentUrls,
 } from '@mud/core/ai';
-import { Alert, Button, Drawer, Empty, message, Spin } from 'antdv-next';
+import { Alert, Button, Drawer, message, Spin } from 'antdv-next';
 
 import AgentPicker from './agent-picker.vue';
 import ChatCitationModal from './components/chat-citation-modal.vue';
 import ChatComposer from './components/chat-composer.vue';
 import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
+import ChatReadiness from './components/chat-readiness.vue';
 import ChatStatusBar from './components/chat-status-bar.vue';
 import ConsentDialog from './components/consent-dialog.vue';
 import DocumentSaveDialog from './components/document-save-dialog.vue';
@@ -119,6 +119,8 @@ const citationOpen = ref(false);
 const activeCitation = ref<AiChatCitation | null>(null);
 /** 首屏引导态：多智能体时先展示卡片墙（单智能体直接进对话） */
 const picking = ref(false);
+/** 缺已发布智能体时的降级开关：点「先直接体验基础对话」后进入默认编排 */
+const basicChatFallback = ref(false);
 
 const {
   messages,
@@ -374,6 +376,10 @@ function goModelConfig() {
   props.platform.openModelConfig?.();
 }
 
+function goAgentConfig() {
+  props.platform.openAgentConfig?.();
+}
+
 function handleOpenCitation(citation: AiChatCitation) {
   activeCitation.value = citation;
   citationOpen.value = true;
@@ -382,6 +388,7 @@ function handleOpenCitation(citation: AiChatCitation) {
 async function loadConfig() {
   configLoading.value = true;
   configError.value = '';
+  basicChatFallback.value = false;
   try {
     config.value = await props.platform.api.config();
     const initialAgent = props.initialAgentId
@@ -941,32 +948,24 @@ onBeforeUnmount(stop);
         </Alert>
       </div>
 
-      <div
+      <ChatReadiness
         v-else-if="!enabled"
-        class="flex h-full items-center justify-center py-16"
-      >
-        <Empty description="AI 助手暂未就绪">
-          <template #image>
-            <RobotOutlined class="text-muted-foreground text-6xl" />
-          </template>
-          <div
-            class="text-muted-foreground mt-2 max-w-[560px] text-sm leading-6"
-          >
-            <div>当前没有可用的 AI 模型。</div>
-            <div>请联系管理员在「AI 模型配置」中添加并启用模型，</div>
-            <div>启用后刷新本页即可使用。</div>
-          </div>
-          <Button
-            v-if="canManageModels"
-            class="mt-3"
-            type="primary"
-            @click="goModelConfig"
-          >
-            <template #icon><SettingOutlined /></template>
-            前往 AI 模型配置
-          </Button>
-        </Empty>
-      </div>
+        :can-manage-models="canManageModels"
+        :can-open-model-config="Boolean(props.platform.openModelConfig)"
+        reason="no-model"
+        @open-model-config="goModelConfig"
+        @refresh="loadConfig"
+      />
+
+      <!-- 有模型但缺已发布智能体：给出发布引导，不阻塞（可先体验基础对话）；库内问答不依赖智能体，不受此限制 -->
+      <ChatReadiness
+        v-else-if="agentOptions.length === 0 && !isScoped && !basicChatFallback"
+        :can-manage-agents="canManageAgents"
+        :can-open-agent-config="Boolean(props.platform.openAgentConfig)"
+        reason="no-agent"
+        @open-agent-config="goAgentConfig"
+        @use-basic-chat="basicChatFallback = true"
+      />
 
       <AgentPicker
         v-else-if="picking && !isScoped"

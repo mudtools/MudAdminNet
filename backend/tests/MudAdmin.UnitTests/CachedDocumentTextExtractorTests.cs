@@ -59,6 +59,53 @@ public sealed class CachedDocumentTextExtractorTests
     }
 
     [Fact]
+    public async Task OCR执行档位变化应使缓存失效()
+    {
+        var inner = Inner(DocumentTextResult.Ok("正文"));
+        var extractor = Create(inner);
+        var limits = Limits(1000);
+
+        await extractor.ExtractAsync(Content, "a.docx", limits);
+        // 并发档位是抽取语义的一部分（摘要进缓存键）：同内容不同档位必须分别解析
+        await extractor.ExtractAsync(Content, "a.docx",
+            limits with { Ocr = limits.Ocr with { Concurrency = 4 } });
+
+        await inner.Received(2).ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "a.docx",
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 版面执行档位变化应使缓存失效()
+    {
+        var inner = Inner(DocumentTextResult.Ok("正文"));
+        var extractor = Create(inner);
+        var limits = Limits(1000);
+
+        await extractor.ExtractAsync(Content, "a.docx", limits);
+        await extractor.ExtractAsync(Content, "a.docx",
+            limits with { Layout = limits.Layout with { MaxTablesPerPage = 3 } });
+
+        await inner.Received(2).ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "a.docx",
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task OCR模型规格变化应使缓存失效()
+    {
+        var inner = Inner(DocumentTextResult.Ok("正文"));
+        var extractor = Create(inner);
+        var limits = Limits(1000);
+
+        await extractor.ExtractAsync(Content, "a.docx", limits);
+        // 升级模型后不能复用旧档位的抽取结果
+        await extractor.ExtractAsync(Content, "a.docx",
+            limits with { OcrModelSize = DocumentOcrModelSize.Medium });
+
+        await inner.Received(2).ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "a.docx",
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 不带上限的重载按默认上限归一后走缓存()
     {
         var inner = Inner(DocumentTextResult.Ok("正文"));

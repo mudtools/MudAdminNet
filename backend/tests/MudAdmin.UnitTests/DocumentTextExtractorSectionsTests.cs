@@ -1,5 +1,6 @@
 using System.Text;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Documents.Extraction;
@@ -12,7 +13,8 @@ public sealed class DocumentTextExtractorSectionsTests
 {
     private static DocumentTextExtractor CreateExtractor()
         => new(Options.Create(new AiOptions()), new NoopDocumentPageRenderer(), new NoopPageNormalizer(),
-            new NoopDocumentLayoutAnalyzer(), new FakeOcrEngine());
+            new NoopDocumentLayoutAnalyzer(), new FakeOcrEngine(),
+            NullLogger<DocumentTextExtractor>.Instance);
 
     [Fact]
     public async Task Markdown应按标题切出结构化片段并保留标题行()

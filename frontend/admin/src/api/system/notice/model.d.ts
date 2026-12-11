@@ -1,5 +1,7 @@
+import type { ID } from '@/api/common';
+
 export interface Notice {
-  noticeId: number;
+  noticeId: ID;
   noticeTitle: string;
   noticeType: string;
   noticeContent: string;

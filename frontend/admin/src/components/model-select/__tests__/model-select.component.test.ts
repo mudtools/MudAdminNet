@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { IconifyIcon } from '@mud/ui/icons';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ModelSelect from '../model-select.vue';
@@ -37,7 +38,6 @@ vi.mock('@mud/ui/locales', () => ({
 vi.mock('antdv-next', async () => {
   const { defineComponent, h } = await import('vue');
   const Select = defineComponent({
-    emits: ['change'],
     name: 'AntSelect',
     props: [
       'allowClear',
@@ -50,8 +50,15 @@ vi.mock('antdv-next', async () => {
       'size',
       'value',
     ],
-    setup() {
-      return () => h('div', { class: 'select-stub' });
+    emits: ['change'],
+    setup(_props, { slots }) {
+      return () =>
+        h('div', { class: 'select-stub' }, [
+          slots.optionRender?.({
+            info: {},
+            option: { label: 'BGE-R（bge-r）', value: 'bge-r' },
+          }),
+        ]);
     },
   });
   return { Select };
@@ -134,5 +141,22 @@ describe('ModelSelect', () => {
     selectProps(wrapper).vm.$emit('change', 'bge-r');
     expect(wrapper.emitted('update:value')?.[0]).toEqual(['bge-r']);
     expect(wrapper.emitted('change')?.[0]).toEqual(['bge-r']);
+  });
+
+  it.each([
+    ['Chat', 'lucide:bot-message-square'],
+    ['Embedding', 'lucide:brain'],
+    ['Rerank', 'lucide:chart-column'],
+    ['Vision', 'lucide:scan-search'],
+  ] as const)('purpose=%s 选项渲染 %s 图标', async (purpose, icon) => {
+    const wrapper = mountSelect({
+      options: [{ label: 'M（m）', value: 'm' }],
+      purpose,
+      value: null,
+    });
+    await flush();
+
+    expect(wrapper.findComponent(IconifyIcon).props('icon')).toBe(icon);
+    expect(wrapper.find('.select-stub').text()).toContain('BGE-R（bge-r）');
   });
 });

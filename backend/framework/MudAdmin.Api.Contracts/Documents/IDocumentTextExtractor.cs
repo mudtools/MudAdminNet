@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
@@ -72,7 +74,12 @@ public sealed record DocumentSection(
     string? Html = null,
     double? Top = null,
     double? Left = null,
-    DocumentSectionKind Kind = DocumentSectionKind.Body);
+    DocumentSectionKind Kind = DocumentSectionKind.Body,
+    /// <summary>
+    /// OCR 行按字符数加权的平均置信度（0..1）；纯文字层页为 <c>null</c>（docs/PRD/PRD-25 §4.4）。
+    /// 低置信只用于诊断，不影响文本内容。
+    /// </summary>
+    double? Confidence = null);
 
 /// <summary>
 /// 抽取诊断（docs/PRD/PRD-24 §5.10）：只进日志与索引注记，不新增数据库列。
@@ -86,17 +93,38 @@ public sealed record DocumentSection(
 /// <param name="SealCount">印章区域数量。</param>
 /// <param name="OrientationPages">做过方向校正的页数。</param>
 /// <param name="UnwarpPages">做过展平的页数。</param>
-/// <param name="DegradedReasons">降级原因（模型缺失/推理失败/预算跳过等）。</param>
+/// <param name="OcrProfileDigest">本次生效的 <see cref="OcrExecutionProfile.DigestKey"/>；换档必须让缓存/索引摘要失效。</param>
+/// <param name="OcrAverageConfidence">全篇 OCR 行按字符数加权平均置信度；无 OCR 产出时为 null。</param>
+/// <param name="LowConfidenceLines">低于 <see cref="OcrExecutionProfile.LowConfidenceThreshold"/> 的行数。</param>
+/// <param name="LowConfidencePages">页均置信度低于阈值的页码（升序，最多 50 个）。</param>
+/// <param name="PageIssues">仅异常页明细（最多 100 条）。</param>
+/// <param name="DegradedReasons">降级原因（模型缺失/推理失败/预算跳过等，已去重）。</param>
 public sealed record DocumentExtractionDiagnostics(
     int PipelineVersion,
     string OcrModel,
+    string OcrProfileDigest,
     int StructurePages,
     int TableCount,
     int FigureCount,
     int SealCount,
     int OrientationPages,
     int UnwarpPages,
+    double? OcrAverageConfidence,
+    int LowConfidenceLines,
+    IReadOnlyList<int> LowConfidencePages,
+    IReadOnlyList<DocumentPageDiagnostic> PageIssues,
     IReadOnlyList<string> DegradedReasons);
+
+/// <summary>
+/// 单页异常诊断（docs/PRD/PRD-25 §4.4）：只登记“有异常的页”，不存全量页明细。
+/// </summary>
+/// <param name="Page">页码（从 1 起）。</param>
+/// <param name="TextSource">文本来源：<c>TextLayer</c> / <c>Ocr</c> / <c>EmbeddedImage</c> / <c>None</c>。</param>
+/// <param name="ElapsedMs">该页处理耗时（毫秒）。</param>
+/// <param name="Confidence">该页 OCR 平均置信度；无 OCR 产出时为 null。</param>
+/// <param name="Reason">降级/异常原因；无异常时为 null。</param>
+public sealed record DocumentPageDiagnostic(
+    int Page, string TextSource, int ElapsedMs, double? Confidence, string? Reason);
 
 /// <summary>
 /// 文本抽取结果（docs/需求说明-05-AI.md、docs/PRD/PRD-24 §5.10）：
@@ -175,7 +203,122 @@ public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int
     bool LayoutAnalysisEnabled = true,
     bool OrientationCorrectionEnabled = true,
     bool UnwarpEnabled = false,
-    bool SealRecognitionEnabled = true);
+    bool SealRecognitionEnabled = true)
+{
+    /// <summary>
+    /// 实际生效的 OCR 执行档位（docs/PRD/PRD-25 §4.2）：由
+    /// <see cref="DocumentExtractionLimitsFactory"/> 唯一写入，必须进入缓存键与索引摘要。
+    /// </summary>
+    public OcrExecutionProfile Ocr { get; init; } = new();
+
+    /// <summary>
+    /// 实际生效的版面/表格执行档位（分数阈值、并发、单页表格上限）；同样进入缓存键与索引摘要。
+    /// </summary>
+    public DocumentLayoutProfile Layout { get; init; } = new();
+}
+
+/// <summary>
+/// OCR 推理后端（<c>Ai:Rag:Ocr:Backend</c>）：映射到 Sdcb 组件的 <c>OcrBackend</c>。
+/// <para>默认 <see cref="Cpu"/>；GPU 需部署压测后显式开启（docs/PRD/PRD-25 §4.2）。</para>
+/// </summary>
+public enum OcrBackendKind
+{
+    /// <summary>始终使用 CPU 解释器。</summary>
+    Cpu = 0,
+
+    /// <summary>macOS/arm64 优先 Metal，其余平台优先 Vulkan；无可用设备时回退 CPU。</summary>
+    Auto = 1,
+
+    /// <summary>Vulkan 图执行，无可用设备时回退 CPU。</summary>
+    Vulkan = 2,
+
+    /// <summary>Metal 图执行（仅 macOS）；非 mac 平台由配置校验告警。</summary>
+    Metal = 3,
+}
+
+/// <summary>
+/// OCR 执行档位（docs/PRD/PRD-25 §4.2）：进程启动后固定的生效值载体。
+/// <para>
+/// 映射到 <c>PaddleOcrOptions</c> 的唯一出口是 <c>PaddleOcrEngine.LoadEngine</c>；
+/// <b>任一字段变化都必须让缓存键与索引摘要失效</b>（见 <see cref="DigestKey"/>）。
+/// </para>
+/// </summary>
+public sealed record OcrExecutionProfile(
+    DocumentOcrModelSize ModelSize = DocumentOcrModelSize.Small,
+    OcrBackendKind Backend = OcrBackendKind.Cpu,
+    int Concurrency = 2,
+    int LineWorkerCount = 0,
+    int DetIntraOpThreads = 0,
+    int PreprocessWorkerCount = 0,
+    int DetLimitSideLength = 960,
+    double DetBoxThreshold = 0.45,
+    double DetUnclipRatio = 1.6,
+    int DetMaxCandidates = 3000,
+    int RecBatchLines = 0,
+    double SpaceGapRatio = 0,
+    int PageTimeoutSeconds = 60,
+    double LowConfidenceThreshold = 0.6)
+{
+    /// <summary>
+    /// 稳定序列化串（含 ModelSize 与全部旋钮）：供缓存键与索引摘要使用；任何字段变化即变。
+    /// <para>
+    /// 必须每次访问实时计算：record <c>with</c> 克隆只复制自动属性字段，
+    /// 若缓存成 get-only 属性，“改了并发但摘要没变”会在档位派生场景下静默发生。
+    /// </para>
+    /// </summary>
+    public string DigestKey => BuildDigest(ModelSize, Backend, Concurrency, LineWorkerCount,
+        DetIntraOpThreads, PreprocessWorkerCount, DetLimitSideLength, DetBoxThreshold, DetUnclipRatio,
+        DetMaxCandidates, RecBatchLines, SpaceGapRatio, PageTimeoutSeconds, LowConfidenceThreshold);
+
+    private static string BuildDigest(DocumentOcrModelSize modelSize, OcrBackendKind backend, int concurrency,
+        int lineWorkerCount, int detIntraOpThreads, int preprocessWorkerCount, int detLimitSideLength,
+        double detBoxThreshold, double detUnclipRatio, int detMaxCandidates, int recBatchLines,
+        double spaceGapRatio, int pageTimeoutSeconds, double lowConfidenceThreshold)
+        => string.Create(CultureInfo.InvariantCulture,
+            $"{modelSize}|{backend}|{concurrency}|{lineWorkerCount}|{detIntraOpThreads}|{preprocessWorkerCount}"
+            + $"|{detLimitSideLength}|{detBoxThreshold}|{detUnclipRatio}|{detMaxCandidates}|{recBatchLines}"
+            + $"|{spaceGapRatio}|{pageTimeoutSeconds}|{lowConfidenceThreshold}");
+}
+
+/// <summary>
+/// 版面/表格执行档位（docs/PRD/PRD-25 §4.2）：版面分析器的唯一配置来源，
+/// 同时进入抽取缓存键与索引摘要。
+/// </summary>
+public sealed record DocumentLayoutProfile(
+    double ScoreThreshold = 0.5,
+    int Concurrency = 1,
+    int MaxTablesPerPage = 12)
+{
+    /// <summary>
+    /// 稳定序列化串；任一字段变化即变。实时计算以避免 record <c>with</c> 克隆沿用旧摘要。
+    /// </summary>
+    public string DigestKey =>
+        $"{ScoreThreshold.ToString("F2", CultureInfo.InvariantCulture)}|{Concurrency}|{MaxTablesPerPage}";
+}
+
+/// <summary>
+/// 表格结构快照（中性契约，docs/PRD/PRD-25 §4.5）：在 <c>Api.Contracts</c> 与 Documents 适配器之间传递，
+/// <b>不引用 Sdcb 类型</b>；由官方 <c>PaddleOcrTableRecognition.Merge</c> 消费前在此重建组件结构。
+/// </summary>
+/// <param name="Tokens">结构 token（含 &lt;html&gt;&lt;body&gt;&lt;table&gt; 包裹与 colspan/rowspan）。</param>
+/// <param name="Cells">单元格框（与 token 中的 td 一一对应），裁剪图像素坐标。</param>
+/// <param name="ImageWidth">裁剪图像宽。</param>
+/// <param name="ImageHeight">裁剪图像高。</param>
+public sealed record DocumentTableStructure(
+    IReadOnlyList<string> Tokens,
+    IReadOnlyList<DocumentTableCellBox> Cells,
+    int ImageWidth,
+    int ImageHeight)
+{
+    /// <summary>裁剪起点在页面位图像素中的坐标（左上原点）。</summary>
+    public required int CropX { get; init; }
+
+    /// <summary>裁剪起点在页面位图像素中的坐标（左上原点）。</summary>
+    public required int CropY { get; init; }
+}
+
+/// <summary>单元格包围盒：表格裁剪图像素坐标（左上原点、y 向下）。</summary>
+public sealed record DocumentTableCellBox(double Left, double Top, double Right, double Bottom);
 
 /// <summary>
 /// 文档文本抽取端口（对话附件与知识索引用）：按文件名后缀选择实现，只依赖契约。
@@ -220,6 +363,9 @@ public enum DocumentOcrFailureKind
 
     /// <summary>图片/位图无法解码（损坏、加密或像素规模超出安全上限）。</summary>
     Corrupted = 5,
+
+    /// <summary>单页处理超过 <see cref="OcrExecutionProfile.PageTimeoutSeconds"/> 未完成（协作式超时，阶段间生效）。</summary>
+    PageTimeout = 6,
 }
 
 /// <summary>
@@ -318,6 +464,8 @@ public static class DocumentOcrModelSizeParser
 /// </summary>
 public static class DocumentExtractionPipeline
 {
-    /// <summary>第 2 版：统一页面结构流水线（区域级 section、版面覆盖所有页、行框 OCR）。</summary>
-    public const int Version = 2;
+    /// <summary>
+    /// 第 3 版：并发页面流水线 + 分级预算 + 置信度诊断 + 官方表格 Merge（docs/PRD/PRD-25）。
+    /// </summary>
+    public const int Version = 3;
 }

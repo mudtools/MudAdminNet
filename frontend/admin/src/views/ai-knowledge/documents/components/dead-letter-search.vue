@@ -23,7 +23,8 @@ const fields = computed<SearchField[]>(() => [
     name: 'knowledgeId',
     options: props.knowledgeOptions.map((item) => ({
       label: item.name,
-      value: Number(item.id),
+      // 知识库 ID 是雪花主键，必须保持字符串，Number() 会丢精度导致筛选命中不到数据
+      value: String(item.id),
     })),
     placeholder: 'pages.ai.knowledge.filterKnowledgeAll',
     type: 'select',

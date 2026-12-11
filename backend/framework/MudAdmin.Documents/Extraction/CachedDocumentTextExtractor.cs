@@ -77,7 +77,9 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
                      + $"|{limits.MaxChars}|{limits.MaxPdfPages}|{limits.MaxBytes}|{limits.MaxTableRows}"
                      + $"|{limits.MaxOcrPages}|{limits.OcrBudgetSeconds}|{limits.RenderDpi}"
                      + $"|{limits.OcrModelSize}|{limits.LayoutAnalysisEnabled}|{limits.OrientationCorrectionEnabled}"
-                     + $"|{limits.UnwarpEnabled}|{limits.SealRecognitionEnabled}";
+                     + $"|{limits.UnwarpEnabled}|{limits.SealRecognitionEnabled}"
+                     // 执行档位摘要（后端参数变更后必须换键，docs/PRD/PRD-25 §4.2）
+                     + $"|{limits.Ocr.DigestKey}|{limits.Layout.DigestKey}";
         return Convert.ToHexString(hash) + "|" + suffix;
     }
 
