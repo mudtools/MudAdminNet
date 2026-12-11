@@ -1,4 +1,6 @@
-﻿/** 工作流设计器与运行态预览共享契约。 */
+/** 工作流设计器与运行态预览共享契约。 */
+
+import type { ID } from './common.js';
 
 /** 流程表单的唯一结构化绑定；NONE 的持久化值为 null。 */
 export type WorkflowFormBinding =
@@ -135,7 +137,7 @@ export interface TreeVo {
 }
 
 export interface DefJson {
-  id?: null | number | string;
+  id?: ID | null;
   flowCode?: string;
   flowName?: string;
   modelValue?: string;

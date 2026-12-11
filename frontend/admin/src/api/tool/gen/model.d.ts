@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 export interface Column {
   createDept?: any;
   createBy?: any;
@@ -79,10 +81,11 @@ export interface Table {
 }
 
 export interface Row {
-  createDept: number;
-  createBy: number;
+  // 审计列均为雪花主键，后端按字符串下发，禁止声明为 number
+  createDept: ID;
+  createBy: ID;
   createTime: string;
-  updateBy: number;
+  updateBy: ID;
   updateTime: string;
   columnId: string;
   tableId: string;

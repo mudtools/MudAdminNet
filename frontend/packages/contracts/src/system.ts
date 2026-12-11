@@ -1,3 +1,5 @@
+import type { ID } from './common.js';
+
 export interface DictData {
   createBy: string;
   createTime: string;
@@ -20,7 +22,7 @@ export interface DictData {
 export interface UserInfoRole {
   dataScope?: string;
   flag?: boolean;
-  roleId?: number | string;
+  roleId?: ID;
   roleKey?: string;
   roleName?: string;
   roleSort?: number;
@@ -36,7 +38,7 @@ export interface UserInfoProfile {
   avatar?: string;
   avatarUrl?: string;
   createTime?: string;
-  deptId?: number | string;
+  deptId?: ID;
   deptName?: string;
   email?: string;
   gender?: string;
@@ -50,7 +52,7 @@ export interface UserInfoProfile {
   roles?: UserInfoRole[];
   sex?: string;
   status?: string;
-  userId: number | string;
+  userId: ID;
   userName: string;
   userType?: string;
 }
@@ -63,7 +65,7 @@ export interface UserInfoResponse {
 }
 
 export interface NotificationItem {
-  id: number | string;
+  id: ID;
   avatar: string;
   date: string;
   isRead?: boolean;

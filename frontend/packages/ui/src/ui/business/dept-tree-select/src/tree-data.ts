@@ -1,5 +1,4 @@
-/** 通用 ID 类型（与后端 id 字段兼容 number / string） */
-export type ID = number | string;
+import type { ID } from '@mud/contracts';
 
 /** 归一化后的部门树节点（TreeSelect 直接消费：label / value / children） */
 export interface DeptTreeNode {

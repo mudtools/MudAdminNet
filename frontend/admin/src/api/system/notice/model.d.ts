@@ -7,7 +7,8 @@ export interface Notice {
   noticeContent: string;
   status: string;
   remark: string;
-  createBy: number;
+  // 创建者是雪花用户主键，后端按字符串下发
+  createBy: ID;
   createByName: string;
   createTime: string;
 }
