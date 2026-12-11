@@ -176,6 +176,41 @@ public sealed class AiSkillZipValidatorTests
     }
 
     [Fact]
+    public async Task 单一包裹目录的ZIP剥离外层后通过()
+    {
+        var zip = Zip(
+            ("essential-skills-package/SKILL.md", SkillMd),
+            ("essential-skills-package/_meta.json", "{\"slug\":\"essential-skills-package\"}"),
+            ("essential-skills-package/assets/template.csv", "日期,金额\n2026-01-01,1"));
+
+        var (model, bytes) = await ValidateAsync(zip);
+
+        Assert.Equal("data-report", model.Name);
+        Assert.Contains("数据报表技能", model.Description, StringComparison.Ordinal);
+        Assert.NotNull(model.ResourceManifestJson);
+        using var manifest = System.Text.Json.JsonDocument.Parse(model.ResourceManifestJson!);
+        var paths = manifest.RootElement.EnumerateArray()
+            .Select(entry => entry.GetProperty("path").GetString())
+            .ToArray();
+        Assert.Equal(2, paths.Length);
+        Assert.Contains("_meta.json", paths);
+        Assert.Contains("assets/template.csv", paths);
+        Assert.Equal(zip, bytes);
+    }
+
+    [Fact]
+    public async Task 包裹目录内缺SKILL_md或多顶层目录混合仍拒绝()
+    {
+        var noSkill = await Assert.ThrowsAsync<ServiceException>(() =>
+            ValidateAsync(Zip(("essential-skills-package/_meta.json", "{}"))));
+        Assert.Contains("缺少 SKILL.md", noSkill.Message, StringComparison.Ordinal);
+
+        var mixedRoots = await Assert.ThrowsAsync<ServiceException>(() =>
+            ValidateAsync(Zip(("pkg/SKILL.md", SkillMd), ("other/data.txt", "x"))));
+        Assert.Contains("缺少 SKILL.md", mixedRoots.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 路径归一化统一反斜杠并保留相对层级()
     {
         Assert.Equal("assets/example.md", AiSkillZipValidator.NormalizeEntryPath("assets\\example.md"));

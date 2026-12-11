@@ -166,9 +166,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
                 mcpRefs.TryGetValue(version.Id, out var mcpServerIds)
                     ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
                 subAgentRefs.TryGetValue(version.Id, out var subAgentIds) ? subAgentIds : [],
-                skillRefs.TryGetValue(version.Id, out var skillBindings)
-                    ? skillBindings.Select(binding => new AiSkillPackageRef(binding.SkillPackageId,
-                        binding.SkillVersion)).ToArray() : [],
+                skillRefs.TryGetValue(version.Id, out var skillIds) ? skillIds : [],
                 SplitDomains(agent.VisibleDomains),
                 agent.Icon);
         }).ToList();
@@ -216,13 +214,19 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         return pending;
     }
 
-    /// <summary>技能包引用批量读取；存储未装配时按无引用处理（兼容未启用 AI 资产的宿主）。</summary>
-    private Task<IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>>> LoadSkillRefsAsync(
+    /// <summary>技能包引用批量读取（版本行 ID）；存储未装配时按无引用处理（兼容未启用 AI 资产的宿主）。</summary>
+    private async Task<IReadOnlyDictionary<long, IReadOnlyList<long>>> LoadSkillRefsAsync(
         long[] versionIds, CancellationToken ct)
-        => skillStore is null
-            ? Task.FromResult<IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>>>
-                (new Dictionary<long, IReadOnlyList<AiAgentSkillBinding>>())
-            : skillStore.GetBindingsByVersionsAsync(versionIds, ct);
+    {
+        if (skillStore is null)
+        {
+            return new Dictionary<long, IReadOnlyList<long>>();
+        }
+
+        var bindings = await skillStore.GetBindingsByVersionsAsync(versionIds, ct);
+        return bindings.ToDictionary(pair => pair.Key,
+            pair => (IReadOnlyList<long>)pair.Value.Select(binding => binding.SkillPackageId).ToArray());
+    }
 
     /// <summary>
     /// 草稿与已发布快照是否语义不同：用版本对比同一口径（正文、参数、技能、知识库、MCP 任一变化都算）。
@@ -232,7 +236,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         IReadOnlyDictionary<long, IReadOnlyList<long>> refs,
         IReadOnlyDictionary<long, IReadOnlyList<long>> mcpRefs,
         IReadOnlyDictionary<long, IReadOnlyList<long>> subAgentRefs,
-        IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>> skillRefs)
+        IReadOnlyDictionary<long, IReadOnlyList<long>> skillRefs)
     {
         static IReadOnlyList<long> Ids(IReadOnlyDictionary<long, IReadOnlyList<long>> source, long versionId)
             => source.TryGetValue(versionId, out var list) ? list : [];
@@ -240,19 +244,13 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         static IReadOnlyList<string> ServerIds(IReadOnlyDictionary<long, IReadOnlyList<long>> source, long versionId)
             => [.. Ids(source, versionId).Select(id => id.ToString(CultureInfo.InvariantCulture))];
 
-        static IReadOnlyList<long> SkillIds(
-            IReadOnlyDictionary<long, IReadOnlyList<AiAgentSkillBinding>> source, long versionId)
-            => source.TryGetValue(versionId, out var bindings)
-                ? bindings.Select(binding => binding.SkillPackageId).Order().ToArray()
-                : [];
-
         try
         {
             return AiAgentConfigComparer.CompareVersions(published.ConfigJson, draft.ConfigJson,
                 Ids(refs, published.Id), Ids(refs, draft.Id),
                 ServerIds(mcpRefs, published.Id), ServerIds(mcpRefs, draft.Id),
                 Ids(subAgentRefs, published.Id), Ids(subAgentRefs, draft.Id),
-                SkillIds(skillRefs, published.Id), SkillIds(skillRefs, draft.Id)).Count > 0;
+                Ids(skillRefs, published.Id), Ids(skillRefs, draft.Id)).Count > 0;
         }
         catch (Exception ex) when (ex is ServiceException or JsonException)
         {

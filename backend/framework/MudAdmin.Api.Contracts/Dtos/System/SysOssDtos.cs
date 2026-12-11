@@ -48,6 +48,12 @@ public class SysOssUploadVo
 
     /// <summary>OSS 对象 ID（头像等字段存该值）</summary>
     public string? OssId { get; set; }
+
+    /// <summary>存储对象 key（事务补偿删除用；不外暴露给前端）</summary>
+    public string? ObjectKey { get; set; }
+
+    /// <summary>存储服务商（决定用哪个 provider 补偿删除）</summary>
+    public string? Service { get; set; }
 }
 
 /// <summary>OSS 下载响应（控制器写入二进制流）</summary>

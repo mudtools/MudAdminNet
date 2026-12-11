@@ -1067,6 +1067,10 @@
     },
     "GET /ai/skill-package/list": {
       "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
         "query:name",
         "query:params[beginTime]",
         "query:params[endTime]",
@@ -1077,9 +1081,37 @@
         "200"
       ]
     },
+    "GET /ai/skill-package/references/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill-package/versions/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/skill-package/{id}": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill-package/{id}/download": {
+      "parameters": [
+        "path:id",
+        "query:expireSeconds"
       ],
       "requestBodies": [],
       "responses": [
@@ -3655,6 +3687,17 @@
       ]
     },
     "POST /ai/agent/draft": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/agent/preview-chat/stream": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -6601,7 +6644,8 @@
       "modelKey": "string?",
       "agentId": "any",
       "knowledgeBaseId": "any",
-      "override": "oneOf($ref:AiSamplingOverride|null)"
+      "override": "oneOf($ref:AiSamplingOverride|null)",
+      "previewAgentVersionId": "any"
     },
     "AiContextUsage": {
       "usedTokens": "union(integer|string)",
@@ -6774,6 +6818,9 @@
       "unreadablePages": "string?",
       "ocrFailureKind": "string?",
       "ocrMode": "string",
+      "ocrAverageConfidence": "union(number|string)?",
+      "lowConfidenceLines": "union(integer|string)",
+      "degradedReasons": "string?",
       "lastError": "string?",
       "chunkCount": "union(integer|string)",
       "indexedAt": "any",
@@ -7140,12 +7187,41 @@
       "status": "string",
       "resources": "array<string>",
       "createTime": "any",
-      "updateTime": "any"
+      "updateTime": "any",
+      "sha256": "string",
+      "sizeBytes": "any",
+      "versionCount": "union(integer|string)",
+      "remark": "string?",
+      "content": "string?",
+      "resourceDetails": "array<$ref:AiSkillResourceSummary>?"
+    },
+    "AiSkillReferenceVo": {
+      "agentId": "any",
+      "agentName": "string",
+      "versionNo": "union(integer|string)",
+      "status": "string"
+    },
+    "AiSkillResourceSummary": {
+      "path": "string",
+      "bytes": "any",
+      "summary": "string?"
     },
     "AiSkillUploadResult": {
       "id": "any",
       "name": "string",
+      "version": "union(integer|string)",
+      "created": "boolean",
       "message": "string"
+    },
+    "AiSkillVersionVo": {
+      "id": "any",
+      "version": "union(integer|string)",
+      "status": "string",
+      "sizeBytes": "any",
+      "sha256": "string",
+      "remark": "string?",
+      "createTime": "any",
+      "isLatest": "boolean"
     },
     "AiToolGrantRequest": {
       "toolKey": "string",
@@ -8693,6 +8769,10 @@
       "total": "any",
       "rows": "array<$ref:AiSessionSummaryItem>?"
     },
+    "PageResultOfAiSkillPackageVo": {
+      "total": "any",
+      "rows": "array<$ref:AiSkillPackageVo>?"
+    },
     "PageResultOfDocumentAccessLogVo": {
       "total": "any",
       "rows": "array<$ref:DocumentAccessLogVo>?"
@@ -9324,10 +9404,16 @@
       "data": "array<$ref:AiProviderModelPresetVo>?",
       "errorCode": "string?"
     },
-    "ROfIReadOnlyListOfAiSkillPackageVo": {
+    "ROfIReadOnlyListOfAiSkillReferenceVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "array<$ref:AiSkillPackageVo>?",
+      "data": "array<$ref:AiSkillReferenceVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiSkillVersionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiSkillVersionVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {
@@ -9700,6 +9786,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiSkillPackageVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiSkillPackageVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfDocumentAccessLogVo": {
@@ -11063,7 +11155,9 @@
     "SysOssUploadVo": {
       "url": "string?",
       "fileName": "string?",
-      "ossId": "string?"
+      "ossId": "string?",
+      "objectKey": "string?",
+      "service": "string?"
     },
     "SysOssVo": {
       "ossId": "any",

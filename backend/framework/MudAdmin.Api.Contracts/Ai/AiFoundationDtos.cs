@@ -50,7 +50,8 @@ public static class AiSkillPackageStatuses
 }
 
 /// <summary>
-/// 文件型技能包视图（<c>sys_ai_skill_package</c>）；ZIP 字节只存 OSS 引用，正文入表。
+/// 文件型技能包视图（<c>sys_ai_skill_package</c> 版本行）；ZIP 字节只存 OSS 引用，正文入表。
+/// <see cref="Content"/> / <see cref="ResourceDetails"/> 仅详情场景填充，列表场景为 null。
 /// </summary>
 public sealed record AiSkillPackageVo(
     long Id,
@@ -60,15 +61,22 @@ public sealed record AiSkillPackageVo(
     string Status,
     IReadOnlyList<string> Resources,
     DateTime CreateTime,
-    DateTime? UpdateTime);
+    DateTime? UpdateTime,
+    string Sha256,
+    long SizeBytes,
+    /// <summary>同名版本总数（列表聚合展示；详情场景为 1）</summary>
+    int VersionCount = 1,
+    string? Remark = null,
+    string? Content = null,
+    IReadOnlyList<AiSkillResourceSummary>? ResourceDetails = null);
 
 /// <summary>
-/// 技能包上传结果。
+/// 技能包上传结果：<see cref="Created"/> = false 表示内容与既有版本一致（幂等命中，未新建版本行）。
 /// </summary>
-public sealed record AiSkillUploadResult(long Id, string Name, string Message);
+public sealed record AiSkillUploadResult(long Id, string Name, int Version, bool Created, string Message);
 
 /// <summary>
-/// 运行时技能包（已启用且版本与发布快照冻结值一致）；<see cref="Content"/> 是 SKILL.md 正文（不可信内容）。
+/// 运行时技能包（已启用）；<see cref="Content"/> 是 SKILL.md 正文（不可信内容）。
 /// </summary>
 public sealed record AiPublishedSkillPackage(
     long Id,
@@ -81,11 +89,19 @@ public sealed record AiPublishedSkillPackage(
 /// <summary>技能包资源清单条目（运行期只读；不注入全文）。</summary>
 public sealed record AiSkillResourceSummary(string Path, long Bytes, string? Summary = null);
 
-/// <summary>
-/// 发布快照冻结的技能包引用：技能包 ID + 绑定时刻的版本。
-/// 运行期按此读取正文，技能包升版后旧快照不再命中（不静默换新版）。
-/// </summary>
-public sealed record AiSkillPackageRef(long SkillPackageId, int Version);
+/// <summary>版本历史条目（同一技能名下的单个版本行）。</summary>
+public sealed record AiSkillVersionVo(
+    long Id,
+    int Version,
+    string Status,
+    long SizeBytes,
+    string Sha256,
+    string? Remark,
+    DateTime CreateTime,
+    bool IsLatest);
+
+/// <summary>引用影响面条目（哪些智能体的哪些版本绑定）。</summary>
+public sealed record AiSkillReferenceVo(long AgentId, string AgentName, int VersionNo, string Status);
 
 /// <summary>
 /// 技能包运行时目录：按 ID 批量读取已启用的技能包正文，供工具目录注册 <c>skill_{name}</c> 工具。
@@ -99,13 +115,6 @@ public interface IAiSkillPackageCatalog
     /// <summary>按 ID 批量读取启用技能包；不存在或已停用的 ID 直接缺席。</summary>
     Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
-
-    /// <summary>
-    /// 按「ID + 发布冻结版本」批量读取启用技能包（PRD-23 §3.5）：
-    /// 版本与当前版本不一致（技能包升版）或已停用的引用直接缺席，不静默换成新版正文。
-    /// </summary>
-    Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByRefsAsync(
-        IReadOnlyCollection<AiSkillPackageRef> refs, CancellationToken ct = default);
 }
 
 /// <summary>

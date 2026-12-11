@@ -930,7 +930,8 @@ async function loadOptions() {
     aiPromptList({ isSlot: false, pageSize: 200 }),
     getAiToolList(),
     aiMcpServerList({ pageSize: 200, status: '0' }),
-    aiSkillPackageList({ status: '0' }),
+    // 技能包列表已改为真分页：编排下拉需要全量启用态，显式放大页大小
+    aiSkillPackageList({ pageSize: 200, status: '0' }),
     aiAgentList({ pageSize: 500, status: '0' }),
     aiAgentConfigSchema(),
   ]);
@@ -968,7 +969,8 @@ async function loadOptions() {
     mcpServers.value = mcpServersResult.value?.rows ?? [];
   }
   if (skillsResult.status === 'fulfilled') {
-    skillPackages.value = skillsResult.value ?? [];
+    // 技能包列表已改为真分页（PageResult），这里取启用态行供编排选择
+    skillPackages.value = skillsResult.value?.rows ?? [];
   }
   if (agentsResult.status === 'fulfilled') {
     // 只有已发布版本（或本身就是内置资产）才能作为子智能体被引用
