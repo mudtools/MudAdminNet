@@ -75,6 +75,7 @@ public static class AiSkillZipValidator
         var allowed = options.AllowedExtensions.Select(extension => extension.ToLowerInvariant()).ToHashSet();
         var resources = new List<AiSkillResourceEntry>();
         string? skillContent = null;
+        long totalUncompressed = 0;
         for (var i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
@@ -85,6 +86,13 @@ public static class AiSkillZipValidator
             }
 
             var bytes = await ReadEntryAsync(entry, options.MaxEntryBytes, ct);
+            // 累积解压字节上限：逐条目 500KB × 50 会放过 ZIP 炸弹，累计口径按解压总量兜底
+            totalUncompressed += bytes.LongLength;
+            if (options.MaxTotalUncompressedBytes > 0 && totalUncompressed > options.MaxTotalUncompressedBytes)
+            {
+                throw new ServiceException(
+                    $"技能包解压后总大小超过上限 {options.MaxTotalUncompressedBytes / 1024d / 1024d:0.#}MB");
+            }
             var text = DecodeUtf8(bytes);
             if (string.Equals(path, SysAiSkillPackage.SkillFileName, StringComparison.OrdinalIgnoreCase))
             {

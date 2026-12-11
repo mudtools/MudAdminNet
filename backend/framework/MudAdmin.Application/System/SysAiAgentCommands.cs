@@ -304,8 +304,8 @@ public sealed class PublishSysAiAgentCommandHandler(
         var promptSnapshot = validation.Prompt!;
         var model = validation.Model!;
 
-        // 技能包按当前内容重新冻结版本：发布快照不保存 ID，运行期按冻结版本读取正文；
-        // 技能在草稿保存后又被更新时，这里把引用重绑到当前版本，避免旧快照找不到正文。
+        // 技能包引用为「具体版本行 ID」，关系表是唯一真相：发布时把草稿声明的版本行 ID 落到当前发布版本，
+        // 引用即冻结、不重绑到最新版；行不可变，运行期按该 ID 精确读取正文，故无需重新冻结内容。
         if (skillStore is not null)
         {
             await skillStore.ReplaceRefsAsync(version.Id, draft.Skills?.SkillPackageIds ?? [], cancellationToken);

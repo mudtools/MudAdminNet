@@ -56,6 +56,7 @@
             "Skill:MaxPackageBytes",
             "Skill:MaxEntryBytes",
             "Skill:MaxEntries",
+            "Skill:MaxTotalUncompressedBytes",
             "Skill:AllowedExtensions",
             "Skill:MaxInjectChars",
             "Skill:RecycleGraceDays",

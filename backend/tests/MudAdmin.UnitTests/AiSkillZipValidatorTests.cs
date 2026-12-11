@@ -122,6 +122,17 @@ public sealed class AiSkillZipValidatorTests
     }
 
     [Fact]
+    public async Task 累计解压字节超过上限时拒绝()
+    {
+        var options = Options(value => value.MaxTotalUncompressedBytes = 10);
+        var zip = Zip(("SKILL.md", SkillMd), ("assets/big.csv", new string('x', 1024)));
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => ValidateAsync(zip, options));
+
+        Assert.Contains("解压后总大小超过上限", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task frontmatter缺字段或缺结束分隔线均拒绝()
     {
         var noDescription = await Assert.ThrowsAsync<ServiceException>(() =>

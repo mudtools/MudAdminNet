@@ -135,6 +135,9 @@ public sealed class AiSkillOptions
     /// <summary>ZIP 条目数上限（默认 50）</summary>
     public int MaxEntries { get; set; } = 50;
 
+    /// <summary>ZIP 解压后累计字节上限（防压缩炸弹；默认 20MB；≤0 表示不限制）</summary>
+    public long MaxTotalUncompressedBytes { get; set; } = 20 * 1024 * 1024;
+
     /// <summary>允许的扩展名白名单（小写，含点；默认 .md/.txt/.json/.csv/.yaml）</summary>
     public IReadOnlyList<string> AllowedExtensions { get; set; } =
         [".md", ".txt", ".json", ".csv", ".yaml"];
