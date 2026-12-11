@@ -205,7 +205,8 @@ public sealed class PgVectorVectorStoreTests
             Collection, QueryVector.AsMemory(), 5, filter);
 
         Assert.Contains("1 - (vector <=> @query_vector::vector) AS score", statement.Text);
-        Assert.Contains("knowledge_id = ANY(@knowledge_ids)", statement.Text);
+        // WHERE 与首个条件之间必须有空白：原始字符串不保留行尾换行，漏空格会拼出 WHEREknowledge_id。
+        Assert.Contains("WHERE knowledge_id = ANY(@knowledge_ids)", statement.Text);
         Assert.Contains("document_id = ANY(@document_ids)", statement.Text);
         Assert.Contains(
             "(document_id, index_generation) IN ((@generation_document_id_0, @generation_index_generation_0), " +

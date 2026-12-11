@@ -3,6 +3,8 @@ import type { ModelOption, ModelPurpose, ModelSource } from './types';
 
 import { computed, ref, watch } from 'vue';
 
+import { aiModelTypeMeta } from '@/components/ai-model-type/model-type';
+import { IconifyIcon } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Select } from 'antdv-next';
 
@@ -48,6 +50,9 @@ const emit = defineEmits<{
   loaded: [ModelOption[]];
   'update:value': [string | undefined];
 }>();
+
+/** 视觉模型用独立的「视觉识别」图标，与普通对话模型区分。 */
+const VISION_MODEL_ICON = 'lucide:scan-search';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -102,6 +107,19 @@ const mergedLoading = computed(
   () => Boolean(props.loading) || innerLoading.value,
 );
 
+/** 各用途对应的选项图标：Vision 独立配置，其余复用模型类型元数据。 */
+const purposeIcon = computed(() => {
+  if (props.purpose === 'Vision') {
+    return VISION_MODEL_ICON;
+  }
+  return aiModelTypeMeta(props.purpose).icon;
+});
+
+/** 仅字符串 label 才作为原生 title 提示，避免 VNode 被序列化成 [object Object]。 */
+function labelTitle(label: unknown): string | undefined {
+  return typeof label === 'string' ? label : undefined;
+}
+
 function handleChange(value: string | undefined) {
   emit('update:value', value);
   emit('change', value);
@@ -121,6 +139,14 @@ function handleChange(value: string | undefined) {
     option-filter-prop="label"
     @change="handleChange"
   >
+    <template #optionRender="{ option }">
+      <span class="inline-flex min-w-0 items-center gap-2">
+        <IconifyIcon class="size-4 shrink-0" :icon="purposeIcon" />
+        <span class="truncate" :title="labelTitle(option.label)"
+          >{{ option.label }}
+        </span>
+      </span>
+    </template>
     <template v-if="$slots.empty" #notFoundContent>
       <slot name="empty"></slot>
     </template>

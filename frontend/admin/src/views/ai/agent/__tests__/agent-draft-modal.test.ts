@@ -293,7 +293,7 @@ describe('智能体草稿编辑', () => {
       backgroundImg: '/background.png',
       description: '保留说明',
       icon: 'lucide:bot-message-square',
-      knowledgeIds: [700],
+      knowledgeIds: ['700'],
       mcpServerIds: ['9001'],
       name: '知识助手',
       status: '1',
@@ -306,7 +306,7 @@ describe('智能体草稿编辑', () => {
         agentKey: 'knowledge-assistant',
         config: expect.objectContaining({
           basic: expect.objectContaining({ backgroundImg: '/background.png' }),
-          knowledge: expect.objectContaining({ ids: [700] }),
+          knowledge: expect.objectContaining({ ids: ['700'] }),
           skills: expect.objectContaining({ mcpServerIds: ['9001'] }),
         }),
         description: '保留说明',
@@ -323,7 +323,7 @@ describe('智能体草稿编辑', () => {
     await state.modalOptions.onOpenChange(true);
 
     expect(api.aiKnowledgeList).not.toHaveBeenCalled();
-    expect((wrapper.vm as any).formData.knowledgeIds).toEqual([700]);
+    expect((wrapper.vm as any).formData.knowledgeIds).toEqual(['700']);
   });
 
   it('以已发布快照为起点时不预填提示词版本，避免无意钉住旧版本', async () => {
@@ -442,7 +442,7 @@ describe('智能体草稿编辑', () => {
       expect((wrapper.vm as any).formData).toMatchObject({
         agentKey: 'knowledge-assistant',
         description: '保留说明',
-        knowledgeIds: [701],
+        knowledgeIds: ['701'],
         mcpServerIds: ['9002'],
         name: '知识助手',
         status: '1',
@@ -452,10 +452,10 @@ describe('智能体草稿编辑', () => {
       expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
         expect.objectContaining({
           config: expect.objectContaining({
-            knowledge: expect.objectContaining({ ids: [701] }),
+            knowledge: expect.objectContaining({ ids: ['701'] }),
             skills: expect.objectContaining({ mcpServerIds: ['9002'] }),
           }),
-          knowledgeIds: [701],
+          knowledgeIds: ['701'],
         }),
       );
     },
@@ -468,11 +468,32 @@ describe('智能体草稿编辑', () => {
 
     (wrapper.vm as any).applyConfig(undefined);
 
-    // 关系 ID 统一归一为数字后再回填，不再出现 "700" 与 700 混杂
+    // 关系 ID 统一保留字符串形式，避免雪花 ID 经 Number() 丢精度
     expect((wrapper.vm as any).formData).toMatchObject({
-      knowledgeIds: [700],
+      knowledgeIds: ['700'],
       mcpServerIds: ['9001'],
     });
+  });
+
+  it('雪花 ID 超过 JS 安全整数时全程保持字符串，保存报文不丢精度', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+    const knowledgeId = '57440807573000192';
+
+    vm.setKnowledgeIds([knowledgeId]);
+    expect(vm.formData.knowledgeIds).toEqual([knowledgeId]);
+
+    await vm.handleConfirm();
+
+    expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          knowledge: expect.objectContaining({ ids: [knowledgeId] }),
+        }),
+        knowledgeIds: [knowledgeId],
+      }),
+    );
   });
 
   it('关联资产读取失败时仍保留并打开当前草稿', async () => {
@@ -748,19 +769,19 @@ describe('智能体草稿编辑', () => {
 
     // 已保存但当前列表未返回的引用判定为失效
     vm.formData.mcpServerIds = ['9001', '9002'];
-    vm.formData.skillPackageIds = [55, 56];
-    vm.formData.subAgentIds = [66, 67];
+    vm.formData.skillPackageIds = ['55', '56'];
+    vm.formData.subAgentIds = ['66', '67'];
 
     expect(vm.invalidMcpIds).toEqual(['9002']);
-    expect(vm.invalidSkillPackageIds).toEqual([56]);
-    expect(vm.invalidSubAgentIds).toEqual([67]);
+    expect(vm.invalidSkillPackageIds).toEqual(['56']);
+    expect(vm.invalidSubAgentIds).toEqual(['67']);
     expect(vm.invalidReferenceCount).toBe(3);
 
     vm.clearInvalidReferences();
 
     expect(vm.formData.mcpServerIds).toEqual(['9001']);
-    expect(vm.formData.skillPackageIds).toEqual([55]);
-    expect(vm.formData.subAgentIds).toEqual([66]);
+    expect(vm.formData.skillPackageIds).toEqual(['55']);
+    expect(vm.formData.subAgentIds).toEqual(['66']);
     expect(vm.invalidReferenceCount).toBe(0);
   });
 });
