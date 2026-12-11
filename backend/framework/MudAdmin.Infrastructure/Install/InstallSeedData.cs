@@ -133,7 +133,7 @@ internal static class InstallSeedData
     /// <summary>业务应用目录（system:business-app:*，治理端维护）</summary>
     private const long BusinessAppMenu = 1761400000000000141L;
 
-    /// <summary>AI 管理（一级目录；治理类入口：模型 / 提示词 / 工具 / 智能体 / 用量）</summary>
+    /// <summary>AI 管理（一级目录；治理类入口按「底座 → 应用 → 集成 → 运营」排序：模型 / 提示词 / 智能体 / 技能 / 记忆 / 工具 / MCP / 用量）</summary>
     public const long AiDirId = 1761400000000000005L;
 
     /// <summary>AI 模型配置</summary>
@@ -211,12 +211,12 @@ internal static class InstallSeedData
                 // 菜单 C 型 perms 规则：必须等于该页 list 端点实际使用的权限码，否则「授了菜单却调不动接口」
                 new(AiModelMenu, AiDirId, "AI 模型", 1, "C", "model", "ai/model/index", "ai:model:list", "lucide:bot-message-square", I18nKey: "menu.ai.model"),
                 new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen", I18nKey: "menu.ai.prompt"),
-                new(AiToolMenu, AiDirId, "工具授权", 3, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
-                new(AiAgentMenu, AiDirId, "AI 智能体", 4, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
-                new(AiUsageMenu, AiDirId, "用量分析", 5, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
+                new(AiToolMenu, AiDirId, "工具授权", 6, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
+                new(AiAgentMenu, AiDirId, "AI 智能体", 3, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
+                new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill-package", "ai/skill-package/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
+                new(AiMemoryMenu, AiDirId, "AI 记忆", 5, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
+                new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
-                new(AiMemoryMenu, AiDirId, "AI 记忆", 8, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
-                new(AiSkillMenu, AiDirId, "AI 技能", 9, "C", "skill-package", "ai/skill-package/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
                 new(AiKnowledgeMenu, AiKnowledgeDir, "知识库", 1, "C", "library", "ai-knowledge/library/index", "ai:knowledge:list", "lucide:library", I18nKey: "menu.aiKnowledge.library"),
