@@ -123,10 +123,12 @@ public sealed partial class AiRemoteFileParser(
             }
 
             var result = await textExtractor.ExtractAsync(buffer.ToArray(), fileName,
-                new DocumentExtractionLimits(Math.Clamp(settings.MaxChars, 1000, 500_000),
-                    Math.Clamp(settings.MaxPages, 1, 500),
-                    MaxOcrPages: settings.PdfOcrMaxPages,
-                    OcrBudgetSeconds: settings.PdfOcrBudgetSeconds), timeout.Token);
+                DocumentExtractionLimitsFactory.ApplyRagSwitches(
+                    new DocumentExtractionLimits(Math.Clamp(settings.MaxChars, 1000, 500_000),
+                        Math.Clamp(settings.MaxPages, 1, 500),
+                        MaxOcrPages: settings.PdfOcrMaxPages,
+                        OcrBudgetSeconds: settings.PdfOcrBudgetSeconds),
+                    options.CurrentValue.Rag), timeout.Token);
             if (!result.Success)
             {
                 return AiRemoteFileParseResult.Fail(string.IsNullOrWhiteSpace(result.Error)

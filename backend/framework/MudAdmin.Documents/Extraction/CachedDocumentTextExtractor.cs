@@ -20,7 +20,7 @@ namespace MudAdmin.Documents.Extraction;
 /// <para>
 /// 键为 <c>SHA256(内容) + 扩展名 + 解析上限</c>，同一内容在不同上限下分别缓存；
 /// 成功结果保留 30 分钟，失败结果只保留 1 分钟，避免同一坏文件反复 OCR。
-/// 不带 limits 的重载按 <see cref="DefaultExtractionLimits"/> 归一后同样走缓存（FR-OCR-2）。
+/// 不带 limits 的重载按 <see cref="DocumentExtractionLimitsFactory"/> 归一后同样走缓存（FR-OCR-2）。
 /// </para>
 /// </summary>
 public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
@@ -39,7 +39,7 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
     public CachedDocumentTextExtractor(IDocumentTextExtractor inner, IOptions<AiOptions> options)
     {
         _inner = inner;
-        _defaultLimits = DefaultExtractionLimits.FromAttachment(options.Value.Attachment);
+        _defaultLimits = DocumentExtractionLimitsFactory.ForAttachment(options.Value.Attachment, options.Value.Rag);
     }
 
     /// <inheritdoc />
@@ -72,8 +72,12 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
     {
         var hash = SHA256.HashData(content);
         var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
-        var suffix = $"{extension}|{limits.MaxChars}|{limits.MaxPdfPages}|{limits.MaxBytes}|{limits.MaxTableRows}"
-                     + $"|{limits.MaxOcrPages}|{limits.OcrBudgetSeconds}|{limits.RenderDpi}";
+        // 抽取语义（流水线版本/模型/开关）必须进键：升级模型或切换版面/方向/印章后不能复用旧结果
+        var suffix = $"{extension}|{DocumentExtractionPipeline.Version}"
+                     + $"|{limits.MaxChars}|{limits.MaxPdfPages}|{limits.MaxBytes}|{limits.MaxTableRows}"
+                     + $"|{limits.MaxOcrPages}|{limits.OcrBudgetSeconds}|{limits.RenderDpi}"
+                     + $"|{limits.OcrModelSize}|{limits.LayoutAnalysisEnabled}|{limits.OrientationCorrectionEnabled}"
+                     + $"|{limits.UnwarpEnabled}|{limits.SealRecognitionEnabled}";
         return Convert.ToHexString(hash) + "|" + suffix;
     }
 

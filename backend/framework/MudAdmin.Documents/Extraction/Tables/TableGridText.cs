@@ -10,11 +10,11 @@ namespace MudAdmin.Documents.Extraction.Tables;
 /// </summary>
 internal static class TableGridText
 {
-    public static bool TryResolve(PdfTableGrid grid, IReadOnlyList<PdfTextWord> words,
-        out int headerRow, out string?[,] cells, out PdfTableCell?[,] owners)
+    public static bool TryResolve(DocumentLayoutTable grid, IReadOnlyList<TextSpan> words,
+        out int headerRow, out string?[,] cells, out DocumentLayoutTableCell?[,] owners)
     {
         cells = new string?[grid.RowCount, grid.ColumnCount];
-        owners = new PdfTableCell?[grid.RowCount, grid.ColumnCount];
+        owners = new DocumentLayoutTableCell?[grid.RowCount, grid.ColumnCount];
         if (grid.RowCount <= 0 || grid.ColumnCount <= 0 || grid.Cells.Count == 0)
         {
             headerRow = -1;
@@ -75,14 +75,14 @@ internal static class TableGridText
     }
 
     /// <summary>该格是否为合并单元格的起点且带文字（只有起点才输出内容）。</summary>
-    public static bool IsOriginWithText(string?[,] cells, int row, int column, PdfTableGrid grid)
+    public static bool IsOriginWithText(string?[,] cells, int row, int column, DocumentLayoutTable grid)
         => RowColumnInRange(grid, row, column) && cells[row, column] is not null;
 
     /// <summary>单元格起点（被合并格返回其起点单元格，未覆盖位返回 null）。</summary>
-    public static PdfTableCell? FindOwner(PdfTableCell?[,] owners, PdfTableGrid grid, int row, int column)
+    public static DocumentLayoutTableCell? FindOwner(DocumentLayoutTableCell?[,] owners, DocumentLayoutTable grid, int row, int column)
         => RowColumnInRange(grid, row, column) ? owners[row, column] : null;
 
-    private static bool RowColumnInRange(PdfTableGrid grid, int row, int column)
+    private static bool RowColumnInRange(DocumentLayoutTable grid, int row, int column)
         => row >= 0 && row < grid.RowCount && column >= 0 && column < grid.ColumnCount;
 
     private static bool RowHasText(string?[,] cells, int row)
@@ -101,7 +101,7 @@ internal static class TableGridText
     /// 表头行：优先取带文字的表头带；tsr 若把表头带多检出一行空白（常见），跳过该空行；
     /// 无表头文字时返回 -1 由调用方退回第一个有文字的行。
     /// </summary>
-    private static int ResolveHeaderRow(PdfTableGrid grid, string?[,] cells)
+    private static int ResolveHeaderRow(DocumentLayoutTable grid, string?[,] cells)
     {
         var candidates = grid.Cells.Where(cell => cell.IsHeader)
             .Select(cell => cell.Row)

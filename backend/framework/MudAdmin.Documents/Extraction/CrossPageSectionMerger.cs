@@ -89,7 +89,9 @@ internal static partial class CrossPageSectionMerger
         int index, DocumentSection current, out DocumentSection merged)
     {
         merged = current;
-        if (current.Page is not { } page || current.Html is not null)
+        // 只有正文参与段落续接：区域级 section 后 Title/Figure/Seal/Formula 若也参与，
+        // 会把两页标题拼成一段、把两页印章拼成一行（docs/PRD/PRD-24 §5.9）
+        if (current.Page is not { } page || current.Html is not null || current.Kind != DocumentSectionKind.Body)
         {
             return false;
         }
@@ -99,7 +101,8 @@ internal static partial class CrossPageSectionMerger
             return false;
         }
         var next = sections[nextIndex];
-        if (next.Page != page + 1 || next.Html is not null || next.Text.Length == 0 || current.Text.Length == 0)
+        if (next.Page != page + 1 || next.Html is not null || next.Text.Length == 0 || current.Text.Length == 0
+            || next.Kind != DocumentSectionKind.Body)
         {
             return false;
         }
@@ -135,7 +138,9 @@ internal static partial class CrossPageSectionMerger
     }
 
     private static bool IsTable(DocumentSection section)
-        => section.Html is { Length: > 0 } && section.Text.Length > 0 && section.Text.TrimStart().StartsWith('|');
+        => section.Kind == DocumentSectionKind.Table
+           && section.Html is { Length: > 0 } && section.Text.Length > 0
+           && section.Text.TrimStart().StartsWith('|');
 
     /// <summary>两张表的表头行单元格文本集合是否完全一致。</summary>
     private static bool HeaderEquals(string first, string second)

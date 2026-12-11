@@ -15,21 +15,24 @@ using UglyToad.PdfPig.Writer;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// OCR 四级识别阶梯（PRD-17 FR-OCR-5/FR-OCR-9）：用假引擎驱动
-/// 文字层 → 内嵌位图 → 整页渲染 → 不可读，覆盖引擎不可用不消费预算、
-/// 预算按页去重（B9）与版面分析只跑文字层页（B6）。
+/// 文本来源选择与识别预算（docs/PRD/PRD-24 §5.3 / §5.10）：
+/// 文字层零 OCR、无文字层走渲染 + 识别、渲染失败才退回内嵌位图、
+/// 引擎不可用不消费预算、预算按页去重、版面只消费已渲染的页面图。
 /// </summary>
 public sealed class DocumentTextExtractorOcrLadderTests
 {
     private static readonly DocumentExtractionLimits Limits =
         new(10_000, 10, MaxOcrPages: 5, OcrBudgetSeconds: 30);
 
+    /// <summary>真实可解码的 PNG：图片分支会先读图头尺寸，假字节会被判为损坏。</summary>
+    private static readonly byte[] TestImage = Png.Create(8);
+
     [Fact]
     public async Task 引擎不可用时图片应返回引擎不可用分类且不调用识别()
     {
         var engine = new FakeOcrEngine();
 
-        var result = await Create(engine).ExtractAsync(new byte[] { 1, 2, 3 }, "扫描.png", Limits);
+        var result = await Create(engine).ExtractAsync(TestImage, "扫描.png", Limits);
 
         Assert.False(result.Success);
         Assert.Equal(DocumentOcrFailureKind.EngineUnavailable, result.OcrFailureKind);
@@ -38,11 +41,24 @@ public sealed class DocumentTextExtractorOcrLadderTests
     }
 
     [Fact]
+    public async Task 损坏图片应返回损坏分类()
+    {
+        var engine = new FakeOcrEngine { IsAvailable = true };
+
+        var result = await Create(engine).ExtractAsync(new byte[] { 1, 2, 3 }, "坏图.png", Limits);
+
+        Assert.False(result.Success);
+        Assert.Equal(DocumentOcrFailureKind.Corrupted, result.OcrFailureKind);
+        Assert.Contains("无法解码", result.Error);
+        Assert.Equal(0, engine.Calls);
+    }
+
+    [Fact]
     public async Task 图片未识别出文字应返回无文字分类()
     {
         var engine = new FakeOcrEngine { IsAvailable = true };
 
-        var result = await Create(engine).ExtractAsync(new byte[] { 1, 2, 3 }, "模糊.png", Limits);
+        var result = await Create(engine).ExtractAsync(TestImage, "模糊.png", Limits);
 
         Assert.False(result.Success);
         Assert.Equal(DocumentOcrFailureKind.NoTextFound, result.OcrFailureKind);
@@ -58,7 +74,7 @@ public sealed class DocumentTextExtractorOcrLadderTests
             Handler = _ => new OcrRecognitionResult("2026 年度报告")
         };
 
-        var result = await Create(engine).ExtractAsync(new byte[] { 1, 2, 3 }, "报告.png", Limits);
+        var result = await Create(engine).ExtractAsync(TestImage, "报告.png", Limits);
 
         Assert.True(result.Success, result.Error);
         Assert.True(result.OcrApplied);
@@ -83,11 +99,12 @@ public sealed class DocumentTextExtractorOcrLadderTests
         Assert.True(result.OcrApplied);
         Assert.Equal([1], result.OcrPages);
         Assert.Contains("渲染识别正文", result.Text);
-        Assert.Equal(1, renderer.Calls);
+        // 每页最多渲染一次（PRD-24 流水线前提）
+        Assert.Equal(1, renderer.RenderCounts[1]);
     }
 
     [Fact]
-    public async Task 引擎不可用时不渲染不识别PDF页()
+    public async Task 引擎不可用时不调用识别但页面仍渲染一次()
     {
         var renderer = new PngPageRenderer();
         var engine = new FakeOcrEngine();
@@ -98,117 +115,165 @@ public sealed class DocumentTextExtractorOcrLadderTests
         Assert.False(result.Success);
         Assert.Equal(DocumentOcrFailureKind.EngineUnavailable, result.OcrFailureKind);
         Assert.Contains("OCR 组件不可用", result.Error);
-        Assert.Equal(0, renderer.Calls);
+        // 版面结构来自光栅，因此无文字层页也要渲染一次；但绝不做推理
+        Assert.Equal(1, renderer.RenderCounts[1]);
         Assert.Equal(0, engine.Calls);
         Assert.Empty(result.OcrPages);
+        Assert.Equal([1], result.UnreadablePages);
     }
 
     [Fact]
-    public async Task 内嵌位图识别成功应跳过整页渲染()
+    public async Task 文字层页不应调用识别()
     {
         var renderer = new PngPageRenderer();
+        var engine = new FakeOcrEngine
+        {
+            IsAvailable = true,
+            Handler = _ => new OcrRecognitionResult("不应出现的识别文本")
+        };
+
+        var result = await Create(engine, renderer).ExtractAsync(BuildPdf(["BODY"]), "数字版.pdf", Limits);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("BODY", result.Text);
+        Assert.DoesNotContain("不应出现的识别文本", result.Text);
+        Assert.Equal(0, engine.Calls);
+        Assert.Empty(result.OcrPages);
+        Assert.Empty(result.UnreadablePages);
+    }
+
+    [Fact]
+    public async Task 渲染失败时退回内嵌位图识别()
+    {
         var engine = new FakeOcrEngine
         {
             IsAvailable = true,
             Handler = _ => new OcrRecognitionResult("内嵌位图正文")
         };
 
-        var result = await Create(engine, renderer)
-            .ExtractAsync(BuildPdfWithImage(), "扫描件.pdf", Limits);
+        // 渲染端拿不到任何页面图（加密/损坏/单页异常）：文字源退回内嵌位图，不许整页丢失
+        var extractor = Create(engine, new NoopDocumentPageRenderer());
+
+        var result = await extractor.ExtractAsync(BuildPdfWithImage(), "扫描件.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         Assert.Contains("内嵌位图正文", result.Text);
         Assert.Equal([1], result.OcrPages);
         Assert.Equal(1, engine.Calls);
-        Assert.Equal(0, renderer.Calls);
     }
 
     [Fact]
-    public async Task 内嵌位图无产出时同页整页渲染不重复计数预算()
+    public async Task 预算按页去重且超出页数的页计入不可读()
     {
         var renderer = new PngPageRenderer();
         var engine = new FakeOcrEngine
         {
             IsAvailable = true,
-            Handler = bytes =>
-                // 只有整页渲染图的字节与内嵌位图不同：内嵌位图走“无文字”，渲染图才出文字
-                bytes.AsSpan().SequenceEqual(PngPageRenderer.Image)
-                    ? new OcrRecognitionResult("渲染兜底正文")
-                    : new OcrRecognitionResult(null, DocumentOcrFailureKind.NoTextFound)
+            Handler = _ => new OcrRecognitionResult("第 N 页识别正文")
         };
 
         var result = await Create(engine, renderer)
-            .ExtractAsync(BuildPdfWithImage(), "扫描件.pdf", Limits with { MaxOcrPages = 1 });
+            .ExtractAsync(BuildPdf([null, null, null]), "三页扫描件.pdf", Limits with { MaxOcrPages = 2 });
 
         Assert.True(result.Success, result.Error);
-        Assert.Contains("渲染兜底正文", result.Text);
-        Assert.Equal(1, renderer.Calls);
-        Assert.Equal([1], result.OcrPages);
+        Assert.Equal(2, result.OcrPages.Count);
+        Assert.Equal(2, engine.Calls);
+        // 同一页不会被重复识别，也不会被重复计入预算
+        Assert.Equal([1, 2], result.OcrPages);
+        Assert.Equal([3], result.UnreadablePages);
     }
 
     [Fact]
-    public async Task 版面分析只接收文字层页()
+    public async Task 版面分析只消费已渲染的页面图且每页一次()
     {
         var analyzer = new RecordingLayoutAnalyzer();
+        var engine = new FakeOcrEngine { IsAvailable = true };
 
-        var result = await Create(new FakeOcrEngine(), layoutAnalyzer: analyzer)
+        var result = await Create(engine, new PngPageRenderer(), analyzer)
             .ExtractAsync(BuildPdf(["BODY", null]), "混合.pdf", Limits);
 
+        // 文字层页与 OCR 页都来自同一次渲染，因此两页各分析一次，且不再打开 PDF
         Assert.True(result.Success, result.Error);
-        Assert.Equal(1, analyzer.Calls);
-        Assert.Equal([1], analyzer.Pages);
+        Assert.Equal(2, analyzer.Calls);
+        Assert.Equal([1, 2], analyzer.Pages);
+        Assert.All(analyzer.HasGeometry, has => Assert.True(has));
+        // 第 2 页引擎可用但无文字产出 → 计入不可读；第 1 页有文字层
+        Assert.Empty(result.OcrPages);
         Assert.Equal([2], result.UnreadablePages);
     }
 
     [Fact]
-    public async Task 全篇无文字层时跳过版面分析()
+    public async Task 全篇无文字层且引擎不可用时不做版面分析()
     {
         var analyzer = new RecordingLayoutAnalyzer();
 
-        var result = await Create(new FakeOcrEngine(), layoutAnalyzer: analyzer)
+        var result = await Create(new FakeOcrEngine(), new PngPageRenderer(), analyzer)
             .ExtractAsync(BuildPdf([null, null]), "扫描件.pdf", Limits);
 
         Assert.False(result.Success);
         Assert.Equal(0, analyzer.Calls);
         Assert.False(result.LayoutApplied);
+        Assert.Equal([1, 2], result.UnreadablePages);
     }
 
     private static DocumentTextExtractor Create(IDocumentOcrEngine engine,
-        IDocumentPageRenderer? renderer = null, IPdfLayoutAnalyzer? layoutAnalyzer = null)
-        => new(Options.Create(new AiOptions()), renderer ?? new PngPageRenderer(),
-            layoutAnalyzer ?? new NoopPdfLayoutAnalyzer(), engine);
+        IDocumentPageRenderer? renderer = null, IDocumentLayoutAnalyzer? layoutAnalyzer = null)
+        => new(Options.Create(new AiOptions()), renderer ?? new PngPageRenderer(), new NoopPageNormalizer(),
+            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine);
 
-    /// <summary>整页渲染桩：对请求的每一页返回同一张 PNG（便于按字节区分来源）。</summary>
+    /// <summary>整页渲染桩：对请求的每一页返回同一张带几何的 PNG，并记录每页渲染次数。</summary>
     private sealed class PngPageRenderer : IDocumentPageRenderer
     {
         public static readonly byte[] Image = Png.Create(16);
 
-        public int Calls { get; private set; }
+        public Dictionary<int, int> RenderCounts { get; } = [];
 
-        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
+        public async IAsyncEnumerable<DocumentPageImage> RenderPagesAsync(ReadOnlyMemory<byte> content,
+            IReadOnlyList<int> pages, int dpi,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.CompletedTask;
+            foreach (var page in pages.Where(page => page > 0).Distinct().Order())
+            {
+                RenderCounts[page] = RenderCounts.GetValueOrDefault(page) + 1;
+                // A4 @150DPI：595.28×841.89pt → 1240×1754px
+                yield return new DocumentPageImage(page, "image/png", Image, 1240, 1754, 595.28, 841.89);
+            }
+        }
+
+        public async Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
             IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
         {
-            Calls++;
-            IReadOnlyList<DocumentPageImage> images = pages
-                .Select(page => new DocumentPageImage(page, "image/png", Image))
-                .ToArray();
-            return Task.FromResult(images);
+            var images = new List<DocumentPageImage>();
+            await foreach (var image in RenderPagesAsync(content, pages, dpi, ct))
+            {
+                images.Add(image);
+            }
+            return images;
         }
     }
 
-    private sealed class RecordingLayoutAnalyzer : IPdfLayoutAnalyzer
+    /// <summary>版面分析桩：记录被分析的页号与“是否带几何”。</summary>
+    private sealed class RecordingLayoutAnalyzer : IDocumentLayoutAnalyzer
     {
         public int Calls { get; private set; }
-        public IReadOnlyList<int> Pages { get; private set; } = [];
+
+        private readonly List<int> _pages = [];
+
+        public IReadOnlyList<int> Pages => _pages;
+
+        public List<bool> HasGeometry { get; } = [];
 
         public bool IsAvailable => true;
 
-        public PdfLayoutAnalysisResult Analyze(ReadOnlyMemory<byte> content, int maxPages,
-            IReadOnlyCollection<int> pages, CancellationToken ct = default)
+        public string? UnavailableReason => null;
+
+        public Task<DocumentLayoutPage?> AnalyzeAsync(DocumentPageImage page, CancellationToken ct = default)
         {
             Calls++;
-            Pages = pages.ToArray();
-            return new PdfLayoutAnalysisResult(false);
+            _pages.Add(page.Page);
+            HasGeometry.Add(page.HasGeometry);
+            return Task.FromResult<DocumentLayoutPage?>(null);
         }
     }
 

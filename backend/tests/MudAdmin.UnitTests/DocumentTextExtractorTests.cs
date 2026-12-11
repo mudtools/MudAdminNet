@@ -31,7 +31,7 @@ public class DocumentTextExtractorTests
     /// </summary>
     private static DocumentTextExtractor Create(int maxFileChars = 32000, int maxPdfPages = 200,
         IDocumentPageRenderer? renderer = null, int maxOcrPages = 0, int ocrBudgetSeconds = 60,
-        IPdfLayoutAnalyzer? layoutAnalyzer = null, IDocumentOcrEngine? ocrEngine = null)
+        IDocumentLayoutAnalyzer? layoutAnalyzer = null, IDocumentOcrEngine? ocrEngine = null)
         => new(Options.Create(new AiOptions
         {
             Attachment = new AiAttachmentOptions
@@ -41,21 +41,8 @@ public class DocumentTextExtractorTests
                 PdfOcrMaxPages = maxOcrPages,
                 PdfOcrBudgetSeconds = ocrBudgetSeconds,
             }
-        }), renderer ?? new RecordingPageRenderer(), layoutAnalyzer ?? new NoopPdfLayoutAnalyzer(),
-            ocrEngine ?? new FakeOcrEngine());
-
-    /// <summary>渲染桩：默认不出图，只记录是否被调用（验证预算为 0 时不付渲染成本）。</summary>
-    private sealed class RecordingPageRenderer : IDocumentPageRenderer
-    {
-        public int Calls { get; private set; }
-
-        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
-            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
-        {
-            Calls++;
-            return Task.FromResult<IReadOnlyList<DocumentPageImage>>([]);
-        }
-    }
+        }), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
+            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), ocrEngine ?? new FakeOcrEngine());
 
     [Fact]
     public async Task C2_txt应能抽取文本()
@@ -204,15 +191,15 @@ public class DocumentTextExtractorTests
     }
 
     [Fact]
-    public async Task C2_OCR预算为0时不应触发整页渲染()
+    public async Task C2_OCR预算为0时不应触发识别()
     {
-        var renderer = new RecordingPageRenderer();
+        var engine = new FakeOcrEngine { IsAvailable = true };
 
-        var result = await Create(renderer: renderer, ocrEngine: new FakeOcrEngine { IsAvailable = true })
-            .ExtractAsync(BuildPdf([null]), "扫描件.pdf");
+        var result = await Create(ocrEngine: engine).ExtractAsync(BuildPdf([null]), "扫描件.pdf");
 
         Assert.False(result.Success);
-        Assert.Equal(0, renderer.Calls);
+        // 渲染仍会发生（版面结构需要），但识别一次都不该跑
+        Assert.Equal(0, engine.Calls);
         Assert.Equal([1], result.UnreadablePages);
         Assert.Equal(DocumentOcrFailureKind.BudgetExhausted, result.OcrFailureKind);
     }
@@ -239,7 +226,12 @@ public class DocumentTextExtractorTests
     [Fact]
     public async Task 版面分析生效时应标记且不把降级原因写进用户注记()
     {
-        var analyzer = new AppliedPdfLayoutAnalyzer();
+        var analyzer = new NoopDocumentLayoutAnalyzer
+        {
+            IsAvailable = true,
+            Handler = _ => new DocumentLayoutPage(1, [new DocumentLayoutRegion(
+                DocumentRegionKind.Body, "text", 0.9, 10, 700, 585, 760, 1)]),
+        };
 
         var result = await Create(layoutAnalyzer: analyzer).ExtractAsync(BuildPdf("hello pdf"), "文档.pdf");
 
@@ -248,21 +240,8 @@ public class DocumentTextExtractorTests
         Assert.Equal(1, analyzer.Calls);
         // 版面端口的诊断注记只进日志：模型缺失时输出必须与现状逐位一致，不得混进面向用户的 Note。
         Assert.Null(result.Note);
-    }
-
-    /// <summary>版面分析生效桩：只标记 Applied，不改动任何正文（重排由推理资产接线后承担）。</summary>
-    private sealed class AppliedPdfLayoutAnalyzer : IPdfLayoutAnalyzer
-    {
-        public int Calls { get; private set; }
-
-        public bool IsAvailable => true;
-
-        public PdfLayoutAnalysisResult Analyze(ReadOnlyMemory<byte> content, int maxPages,
-            IReadOnlyCollection<int> pages, CancellationToken ct = default)
-        {
-            Calls++;
-            return new PdfLayoutAnalysisResult(true, "stub");
-        }
+        Assert.NotNull(result.Diagnostics);
+        Assert.Equal(1, result.Diagnostics!.StructurePages);
     }
 
     /// <summary>生成最小 PDF；每页一个参数，<paramref name="texts"/> 为 null 的页无文本层（模拟扫描/转曲页）</summary>
@@ -289,14 +268,8 @@ public class DocumentTextExtractorTests
 public sealed class DocumentTextExtractorEnhancementTests
 {
     private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()),
-        new NoopPageRenderer(), new NoopPdfLayoutAnalyzer(), new FakeOcrEngine());
-
-    private sealed class NoopPageRenderer : IDocumentPageRenderer
-    {
-        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
-            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<DocumentPageImage>>([]);
-    }
+        new NoopDocumentPageRenderer(), new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(),
+        new FakeOcrEngine());
 
     [Fact]
     public async Task 旧Office格式返回可读提示()

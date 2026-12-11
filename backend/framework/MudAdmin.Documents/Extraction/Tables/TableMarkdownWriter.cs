@@ -11,7 +11,7 @@ namespace MudAdmin.Documents.Extraction.Tables;
 /// </summary>
 internal static class TableMarkdownWriter
 {
-    public static string? Write(PdfTableGrid grid, IReadOnlyList<PdfTextWord> words)
+    public static string? Write(DocumentLayoutTable grid, IReadOnlyList<TextSpan> words)
     {
         if (!TableGridText.TryResolve(grid, words, out var headerRow, out var cells, out _))
         {

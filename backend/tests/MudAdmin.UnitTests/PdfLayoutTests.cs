@@ -16,11 +16,15 @@ using UglyToad.PdfPig.Writer;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// FR-A1/A2 版面阅读顺序、类别映射与表格结构：解码/排序/网格/回填全部用纯数据单测。
-/// 内置 SimdPaddleOCR 模型体量大（加载约 1GB 内存），真实推理冒烟由环境变量显式开启。
+/// 版面阅读顺序、类别映射与表格结构（docs/PRD/PRD-24 §5.2/§5.4）：
+/// 排序/映射/网格用纯数据单测；抽取链路用假渲染 + 假版面；
+/// 真实模型冒烟由 <c>MUDADMIN_LAYOUT_MODEL_SMOKE=1</c> 显式开启（模型加载约 1GB 内存）。
 /// </summary>
 public sealed class PdfLayoutTests
 {
+    private const double A4Width = 595.28;
+    private const double A4Height = 841.89;
+
     private static readonly DocumentExtractionLimits Limits =
         new(10_000, 10, MaxOcrPages: 0, OcrBudgetSeconds: 0);
 
@@ -29,16 +33,11 @@ public sealed class PdfLayoutTests
     {
         // 内容流顺序故意先右后左：不重排时 page.Text 为 “R1 R2L1 L2” 的绘制顺序
         var pdf = BuildPdf(("R1 R2", 320, 700), ("L1 L2", 25, 700));
-        var analyzer = new FixedLayoutAnalyzer(new PdfLayoutAnalysisResult(true, null,
-        [
-            new PdfLayoutPage(1,
-            [
-                new PdfLayoutRegion("plain text", 0.9, 310, 125, 590, 165),
-                new PdfLayoutRegion("plain text", 0.9, 20, 125, 300, 165)
-            ])
-        ]));
+        var analyzer = Layout(
+            Region(DocumentRegionKind.Body, "plain text", 20, 125, 300, 165, order: 1),
+            Region(DocumentRegionKind.Body, "plain text", 310, 125, 590, 165, order: 2));
 
-        var result = await CreateExtractor(analyzer).ExtractAsync(pdf, "双栏.pdf", Limits);
+        var result = await Create(analyzer).ExtractAsync(pdf, "双栏.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         Assert.True(result.LayoutApplied);
@@ -49,76 +48,71 @@ public sealed class PdfLayoutTests
     public async Task 页眉区域应在重排时丢弃且正文保留()
     {
         var pdf = BuildPdf(("HEADER", 25, 800), ("BODY", 25, 700));
-        var analyzer = new FixedLayoutAnalyzer(new PdfLayoutAnalysisResult(true, null,
-        [
-            new PdfLayoutPage(1,
-            [
-                new PdfLayoutRegion("abandon", 0.8, 10, 20, 585, 60),
-                new PdfLayoutRegion("plain text", 0.9, 10, 120, 585, 700)
-            ])
-        ]));
+        var analyzer = Layout(
+            Region(DocumentRegionKind.HeaderFooter, "header", 10, 20, 585, 60),
+            Region(DocumentRegionKind.Body, "text", 10, 120, 585, 700, order: 1));
 
-        var result = await CreateExtractor(analyzer).ExtractAsync(pdf, "页眉.pdf", Limits);
+        var result = await Create(analyzer).ExtractAsync(pdf, "页眉.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         Assert.Equal("BODY", result.Text);
     }
 
     [Fact]
-    public async Task 版面标题区域应写入结构化片段标题()
+    public async Task 版面标题区域应独立成标题段()
     {
         // A4 高 842pt：y=760 的标题在渲染坐标里位于页面顶部，y=700 的正文在其下方。
         var pdf = BuildPdf(("1.2 Background", 25, 760), ("BODY", 25, 700));
-        var analyzer = new FixedLayoutAnalyzer(new PdfLayoutAnalysisResult(true, null,
-        [
-            new PdfLayoutPage(1,
-            [
-                new PdfLayoutRegion("title", 0.9, 20, 60, 300, 100),
-                new PdfLayoutRegion("plain text", 0.9, 20, 120, 585, 700)
-            ])
-        ]));
+        var analyzer = Layout(
+            Region(DocumentRegionKind.Title, "paragraph_title", 20, 60, 300, 100, order: 1),
+            Region(DocumentRegionKind.Body, "text", 20, 120, 585, 700, order: 2));
 
-        var result = await CreateExtractor(analyzer).ExtractAsync(pdf, "标题.pdf", Limits);
+        var result = await Create(analyzer).ExtractAsync(pdf, "标题.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
-        var section = Assert.Single(result.Sections);
-        Assert.Equal("1.2 Background", section.Heading);
-        Assert.Equal(2, section.HeadingLevel);
-        Assert.Contains("1.2 Background", section.Text);
-        Assert.Contains("BODY", section.Text);
+        Assert.Equal(2, result.Sections.Count);
+        var title = result.Sections[0];
+        Assert.Equal(DocumentSectionKind.Title, title.Kind);
+        Assert.Equal("1.2 Background", title.Heading);
+        Assert.Equal(2, title.HeadingLevel);
+        Assert.Equal("1.2 Background\nBODY", result.Text);
     }
 
     [Fact]
     public async Task 表格区域应输出Markdown片段并从正文摘除()
     {
-        var pdf = BuildPdf(("hello pdf", 25, 700));
-        var grid = new PdfTableGrid(1, 20, 125, 300, 165, 1, 2,
+        var pdf = BuildPdf(("hello", 25, 700), ("world", 180, 700));
+        // 2×2 网格（RowCount=1 视为退化网格，会降级为区域文本）；两列各落一个单词作表头
+        var table = new DocumentLayoutTable(1, 20, 125, 300, 205, 2, 2, DocumentTableKind.Wired,
         [
-            new PdfTableCell(0, 0, 1, 1, true, 20, 125, 160, 165),
-            new PdfTableCell(0, 1, 1, 1, true, 160, 125, 300, 165)
+            new DocumentLayoutTableCell(0, 0, 1, 1, true, 20, 125, 160, 165),
+            new DocumentLayoutTableCell(0, 1, 1, 1, true, 160, 125, 300, 165),
+            new DocumentLayoutTableCell(1, 0, 1, 1, false, 20, 165, 160, 205),
+            new DocumentLayoutTableCell(1, 1, 1, 1, false, 160, 165, 300, 205)
         ]);
-        var analyzer = new FixedLayoutAnalyzer(new PdfLayoutAnalysisResult(true, null,
-            [new PdfLayoutPage(1, [new PdfLayoutRegion("table", 0.9, 20, 125, 300, 165)])],
-            [grid]));
+        var analyzer = Layout(table,
+            Region(DocumentRegionKind.Table, "table", 20, 125, 300, 205));
 
-        var result = await CreateExtractor(analyzer).ExtractAsync(pdf, "表格.pdf", Limits);
+        var result = await Create(analyzer).ExtractAsync(pdf, "表格.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         var section = Assert.Single(result.Sections);
-        Assert.StartsWith("| hello pdf |", section.Text);
+        Assert.Equal(DocumentSectionKind.Table, section.Kind);
+        Assert.StartsWith("| hello | world |", section.Text);
         Assert.Contains("| --- | --- |", section.Text);
+        // 表格区域内的单词已被结构化片段吸收，不再重复进正文
         Assert.Equal(section.Text, result.Text);
     }
 
     [Fact]
     public void 跨栏标题应按标题左栏右栏排序()
     {
-        var regions = new List<PdfLayoutRegion>
+        var regions = new List<DocumentLayoutRegion>
         {
-            new("title", 0.9, 0, 0, 600, 40),
-            new("plain text", 0.9, 0, 50, 280, 200),
-            new("plain text", 0.9, 0, 210, 280, 400),
-            new("plain text", 0.9, 320, 50, 600, 400)
+            Region(DocumentRegionKind.Title, "doc_title", 0, 0, 600, 40),
+            Region(DocumentRegionKind.Body, "text", 0, 50, 280, 200),
+            Region(DocumentRegionKind.Body, "text", 0, 210, 280, 400),
+            Region(DocumentRegionKind.Body, "text", 320, 50, 600, 400)
         };
 
         var order = PdfReadingOrder.Order(regions);
@@ -127,35 +121,39 @@ public sealed class PdfLayoutTests
     }
 
     [Theory]
-    [InlineData("doc_title", "title")]
-    [InlineData("paragraph_title", "title")]
-    [InlineData("text", "plain text")]
-    [InlineData("seal", "plain text")]
-    [InlineData("reference", "plain text")]
-    [InlineData("table", "table")]
-    [InlineData("image", "figure")]
-    [InlineData("chart", "figure")]
-    [InlineData("figure_title", "figure_caption")]
-    [InlineData("header", "abandon")]
-    [InlineData("footer", "abandon")]
-    public void 版面类别应映射回抽取链路语义(string label, string expected)
-        => Assert.Equal(expected, PdfLayoutAnalyzer.MapLabel(label));
+    [InlineData("doc_title", DocumentRegionKind.Title)]
+    [InlineData("paragraph_title", DocumentRegionKind.Title)]
+    [InlineData("text", DocumentRegionKind.Body)]
+    [InlineData("aside_text", DocumentRegionKind.Body)]
+    [InlineData("seal", DocumentRegionKind.Seal)]
+    [InlineData("reference", DocumentRegionKind.Reference)]
+    [InlineData("table", DocumentRegionKind.Table)]
+    [InlineData("image", DocumentRegionKind.Figure)]
+    [InlineData("chart", DocumentRegionKind.Figure)]
+    [InlineData("figure_title", DocumentRegionKind.FigureCaption)]
+    [InlineData("display_formula", DocumentRegionKind.Formula)]
+    [InlineData("vertical_text", DocumentRegionKind.VerticalText)]
+    [InlineData("footnote", DocumentRegionKind.Footnote)]
+    [InlineData("number", DocumentRegionKind.PageNumber)]
+    [InlineData("header", DocumentRegionKind.HeaderFooter)]
+    public void 版面类别应映射为区域语义(string label, DocumentRegionKind expected)
+        => Assert.Equal(expected, DocumentLayoutAnalyzer.MapLabel(label));
 
     [Fact]
     public void 图注应改判为更近的表格标题()
     {
-        var regions = new List<PdfLayoutRegion>
+        var regions = new List<DocumentLayoutRegion>
         {
-            new("table", 0.9, 100, 200, 300, 260),
-            new("figure", 0.9, 100, 600, 300, 660),
-            new("figure_caption", 0.9, 100, 180, 300, 195),
-            new("figure_caption", 0.9, 100, 670, 300, 685)
+            Region(DocumentRegionKind.Table, "table", 100, 200, 300, 260),
+            Region(DocumentRegionKind.Figure, "image", 100, 600, 300, 660),
+            Region(DocumentRegionKind.FigureCaption, "figure_title", 100, 180, 300, 195),
+            Region(DocumentRegionKind.FigureCaption, "figure_title", 100, 670, 300, 685)
         };
 
-        PdfLayoutAnalyzer.RelabelFigureTitles(regions);
+        DocumentLayoutAnalyzer.RelabelFigureTitles(regions);
 
-        Assert.Equal("table_caption", regions[2].Label);
-        Assert.Equal("figure_caption", regions[3].Label);
+        Assert.Equal(DocumentRegionKind.TableCaption, regions[2].Kind);
+        Assert.Equal(DocumentRegionKind.FigureCaption, regions[3].Kind);
     }
 
     [Fact]
@@ -170,7 +168,8 @@ public sealed class PdfLayoutTests
             new(100, 60, 200, 90)
         };
 
-        var grid = TableGridBuilder.Build(1, cells, originLeft: 100, originTop: 200, ptPerPixel: 0.5);
+        var grid = TableGridBuilder.Build(1, cells, originLeft: 100, originTop: 200,
+            scaleX: 0.5, scaleY: 0.5, DocumentTableKind.Wired);
 
         Assert.NotNull(grid);
         Assert.Equal(3, grid.RowCount);
@@ -197,10 +196,10 @@ public sealed class PdfLayoutTests
             ("Right column second line", 320, 680),
             ("Left column first line", 25, 700),
             ("Left column second line", 25, 680));
-        using var analyzer = new PdfLayoutAnalyzer(Options.Create(new AiOptions()),
-            NullLogger<PdfLayoutAnalyzer>.Instance);
+        using var analyzer = new DocumentLayoutAnalyzer(Options.Create(new AiOptions()),
+            NullLogger<DocumentLayoutAnalyzer>.Instance);
 
-        var result = await CreateExtractor(analyzer).ExtractAsync(pdf, "双栏.pdf", Limits);
+        var result = await Create(analyzer).ExtractAsync(pdf, "双栏.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         Assert.True(result.LayoutApplied);
@@ -209,8 +208,26 @@ public sealed class PdfLayoutTests
             result.Text);
     }
 
-    private static DocumentTextExtractor CreateExtractor(IPdfLayoutAnalyzer analyzer)
-        => new(Options.Create(new AiOptions()), new NoopDocumentPageRenderer(), analyzer, new FakeOcrEngine());
+    /// <summary>构造抽取器：真实渲染（A4 几何）+ 假归一化 + 指定版面 + 不可用 OCR。</summary>
+    private static DocumentTextExtractor Create(IDocumentLayoutAnalyzer analyzer)
+        => new(Options.Create(new AiOptions()), new StubPageRenderer(), new NoopPageNormalizer(),
+            analyzer, new FakeOcrEngine());
+
+    private static DocumentLayoutRegion Region(DocumentRegionKind kind, string rawLabel,
+        double left, double top, double right, double bottom, int? order = null)
+        => new(kind, rawLabel, 0.9, left, top, right, bottom, order);
+
+    private static NoopDocumentLayoutAnalyzer Layout(params DocumentLayoutRegion[] regions)
+        => Layout(null, regions);
+
+    private static NoopDocumentLayoutAnalyzer Layout(DocumentLayoutTable? table,
+        params DocumentLayoutRegion[] regions)
+        => new()
+        {
+            IsAvailable = true,
+            Handler = page => new DocumentLayoutPage(page.Page, regions,
+                table is null ? null : [table]),
+        };
 
     private static byte[] BuildPdf(params (string Text, double X, double Y)[] items)
     {
@@ -222,13 +239,5 @@ public sealed class PdfLayoutTests
             page.AddText(text, 12, new PdfPoint(x, y), font);
         }
         return builder.Build();
-    }
-
-    private sealed class FixedLayoutAnalyzer(PdfLayoutAnalysisResult result) : IPdfLayoutAnalyzer
-    {
-        public bool IsAvailable => true;
-
-        public PdfLayoutAnalysisResult Analyze(ReadOnlyMemory<byte> content, int maxPages,
-            IReadOnlyCollection<int> pages, CancellationToken ct = default) => result;
     }
 }

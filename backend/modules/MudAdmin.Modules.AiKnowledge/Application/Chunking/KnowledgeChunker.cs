@@ -198,8 +198,25 @@ public sealed partial class KnowledgeChunker(
 
         var result = new List<TextChunk>();
         var parentOrdinal = 0;
+        // 纯标题区域只入标题栈（R12）：标题行作为紧随其后的父/子块固定前缀，
+        // 既不产出"只有标题"的碎片块，也不把标题文字丢掉。
+        var pendingHeadings = new List<string>();
+        var pendingOnly = new List<SectionRegion>();
         foreach (var region in regions)
         {
+            if (region.IsHeadingOnly)
+            {
+                pendingHeadings.Add(HeadingLineOf(region, text));
+                pendingOnly.Add(region);
+                continue;
+            }
+
+            var prefix = pendingHeadings.Count == 0
+                ? string.Empty
+                : string.Join(" > ", pendingHeadings) + "\n";
+            pendingHeadings.Clear();
+            pendingOnly.Clear();
+
             var regionParents = parentStrategy.Chunk(text[region.Start..region.End], parentOptions);
             foreach (var parent in regionParents)
             {
@@ -210,8 +227,8 @@ public sealed partial class KnowledgeChunker(
                 // 父行占用正常 chunk_no（唯一索引要求），IsVisible=false 使其默认不进候选。
                 result.Add(new TextChunk
                 {
-                    Text = parentBody,
-                    PrefixText = string.Empty,
+                    Text = prefix + parentBody,
+                    PrefixText = prefix,
                     ChunkIndex = result.Count,
                     StartPosition = parentStart,
                     EndPosition = parentEnd,
@@ -228,6 +245,9 @@ public sealed partial class KnowledgeChunker(
                 {
                     result.Add(child with
                     {
+                        // 可见子块同样带面包屑前缀：父行不参与召回，前缀只加在父行等于白花成本。
+                        Text = prefix + child.Text,
+                        PrefixText = prefix + child.PrefixText,
                         ChunkIndex = result.Count,
                         StartPosition = parentStart + child.StartPosition,
                         EndPosition = parentStart + child.EndPosition,
@@ -240,12 +260,40 @@ public sealed partial class KnowledgeChunker(
             }
         }
 
+        // 尾随标题（文档以标题结尾，或全篇只有标题）：各自成块，内容不丢
+        foreach (var region in pendingOnly)
+        {
+            result.Add(new TextChunk
+            {
+                Text = text[region.Start..region.End],
+                PrefixText = string.Empty,
+                ChunkIndex = result.Count,
+                StartPosition = region.Start,
+                EndPosition = region.End,
+                Heading = region.Heading,
+                Page = region.Page,
+                IsVisible = true
+            });
+        }
+
         if (result.Count == 0)
         {
             throw new DomainException("文档未包含可索引文本");
         }
 
         return result;
+    }
+
+    /// <summary>标题区域的实际文字：优先用 <see cref="SectionRegion.Heading"/>，缺失时取区间原文首行。</summary>
+    private static string HeadingLineOf(SectionRegion region, string text)
+    {
+        if (!string.IsNullOrWhiteSpace(region.Heading))
+        {
+            return region.Heading!.Trim();
+        }
+        var raw = text[region.Start..region.End].Trim();
+        var newline = raw.IndexOf('\n');
+        return newline < 0 ? raw : raw[..newline].Trim();
     }
 
     /// <summary>

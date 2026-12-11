@@ -550,6 +550,22 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// </summary>
     public bool LayoutAnalysisEnabled { get; set; } = true;
 
+    /// <summary>
+    /// OCR 模型规格（<c>Ai:Rag:OcrModelSize</c>，docs/PRD/PRD-24 §7.1）：<c>Tiny</c>/<c>Small</c>/<c>Medium</c>。
+    /// <para>非法值由 <c>ConfigConsistencyValidator</c> 拒绝启动；解析与默认值的唯一出口是
+    /// <c>DocumentExtractionLimitsFactory</c>（抽取侧），本类只保存配置原值。</para>
+    /// </summary>
+    public string OcrModelSize { get; set; } = "Small";
+
+    /// <summary>扫描页/图片是否做整页方向校正（文字层页不需要，渲染器已折算 <c>/Rotate</c>）</summary>
+    public bool OrientationCorrectionEnabled { get; set; } = true;
+
+    /// <summary>是否对需要识别的页做 UVDoc 文档展平；默认关闭（30MB 模型 + 全尺寸推理）</summary>
+    public bool UnwarpEnabled { get; set; }
+
+    /// <summary>是否做印章识别；关闭后版面中的印章区域按正文处理（不丢文字）</summary>
+    public bool SealRecognitionEnabled { get; set; } = true;
+
     /// <summary>关键词通道总开关：开启后在向量召回之外叠加分段关键字召回，再与向量结果做 RRF 融合</summary>
     public bool HybridSearchEnabled { get; set; } = true;
 

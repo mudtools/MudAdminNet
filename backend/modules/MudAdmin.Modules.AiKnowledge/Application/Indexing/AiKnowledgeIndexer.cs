@@ -41,7 +41,13 @@ public sealed partial class AiKnowledgeIndexer(
     IAiKnowledgeVisionTranscriber? visionTranscriber = null,
     IDocumentPageRenderer? pageRenderer = null)
 {
-    /// <summary>增强档的整页渲染 DPI（基础档用 <see cref="AiAttachmentOptions.PdfRenderDpi"/>）。</summary>
+    /// <summary>
+    /// 基础档的整页渲染 DPI：与 <see cref="AiAttachmentOptions.PdfRenderDpi"/> 默认值一致
+    /// （索引端不持有附件配置，只能取同一默认，避免同一篇文档在附件路径与索引路径渲染出不同分辨率）。
+    /// </summary>
+    private const int BasicRenderDpi = 150;
+
+    /// <summary>增强档的整页渲染 DPI。</summary>
     private const int EnhancedRenderDpi = 300;
 
     /// <summary>视觉转录的整页渲染 DPI（与 OCR 口径一致，兼顾识别质量与图像 token 成本）。</summary>
@@ -143,7 +149,16 @@ public sealed partial class AiKnowledgeIndexer(
                     $"文档超过知识库索引字符上限（{limits.MaxDocumentChars} 字符），请拆分文档后重新上传，" +
                     "或通过环境变量 Ai__Rag__MaxDocumentChars 调大上限后重新索引");
             }
-            // Vision 档：不可读页在分段前补齐视觉转录文本；任何失败都降级为保留不可读诊断。
+            // 抽取诊断（docs/PRD/PRD-24 §5.10）：一条 Info 摘要，不新增数据库列。
+            // 诊断是“为什么这篇文档结构差”的唯一现场，缺了就只能靠猜。
+            if (extracted.Diagnostics is { } pipeline)
+            {
+                Log.ExtractionDiagnostics(logger, lease.DocumentId, pipeline.PipelineVersion,
+                    pipeline.OcrModel, pipeline.StructurePages, pipeline.TableCount,
+                    pipeline.FigureCount, pipeline.SealCount, pipeline.OrientationPages,
+                    pipeline.UnwarpPages, string.Join(',', pipeline.DegradedReasons));
+            }
+            // Vision 档：不可读页在分段前补齐转录文本；任何失败都降级为保留不可读诊断。
             extracted = await ApplyVisionTranscriptionAsync(lease, document, knowledge, stored.Content, extracted,
                 limits, ct);
             if (extracted.UnreadablePages.Count > 0)
@@ -403,20 +418,22 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
     /// <see cref="AiKnowledgeOcrMode.Enhanced"/> 与 <see cref="AiKnowledgeOcrMode.Vision"/> 用更高 DPI、
     /// 更多页数与更长时长（Vision 先按增强档完成本地识别，再对剩余不可读页做视觉转录），
     /// 页数不超过 PDF 解析页数上限（没有第 N 页的识别是无意义成本）。
+    /// <para>
+    /// 体积/页数/DPI 是“档位策略”，留在本类；<b>版面/方向/展平/印章开关与 OCR 模型规格</b>
+    /// 一律经 <see cref="DocumentExtractionLimitsFactory"/> 附加，与附件路径同一份口径 ——
+    /// 否则改开关不会改变 digest，重索引会静默复用旧分段。
+    /// </para>
     /// </summary>
     private static DocumentExtractionLimits BuildExtractionLimits(AiRagOptions limits, string? ocrMode)
     {
         if (!string.Equals(ocrMode, AiKnowledgeOcrMode.Enhanced, StringComparison.OrdinalIgnoreCase)
             && !AiKnowledgeOcrMode.IsVision(ocrMode))
         {
-            return new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages,
-                MaxOcrPages: limits.PdfOcrMaxPages,
-                OcrBudgetSeconds: limits.PdfOcrBudgetSeconds);
+            return DocumentExtractionLimitsFactory.ForIndex(limits, limits.PdfOcrMaxPages,
+                limits.PdfOcrBudgetSeconds, BasicRenderDpi);
         }
-        return new DocumentExtractionLimits(limits.MaxDocumentChars, limits.MaxPdfPages,
-            MaxOcrPages: Math.Min(limits.MaxPdfPages, EnhancedMaxOcrPages),
-            OcrBudgetSeconds: EnhancedOcrBudgetSeconds,
-            RenderDpi: EnhancedRenderDpi);
+        return DocumentExtractionLimitsFactory.ForIndex(limits, Math.Min(limits.MaxPdfPages, EnhancedMaxOcrPages),
+            EnhancedOcrBudgetSeconds, EnhancedRenderDpi);
     }
 
     /// <summary>
@@ -545,7 +562,7 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
     /// 计算索引 digest：文件内容 + 分块配置 + 策略/预设 + 增强开关 + 元数据 schema + OCR 模式。
     /// 任一配置变化都会改变 digest，从而不复用旧分段（换 Embedding 模型或升级增强识别也视为变化）。
     /// </summary>
-    private static string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, string ocrMode,
+    internal static string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, string ocrMode,
         AiRagOptions rag)
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,
@@ -556,6 +573,8 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
             // 不加这一维时，改算法不会改变 digest，重索引会静默复用旧分段。
             ChunkKernelVersion,
             HiddenParentModelVersion,
+            // 抽取流水线版本：流水线语义变更（坐标口径、区域拆段、单据类型）时递增，旧分段必须重算。
+            PipelineVersion = DocumentExtractionPipeline.Version,
             knowledge.EmbeddingModelKey,
             TargetChars = targetChars,
             OverlapChars = overlapChars,
@@ -582,6 +601,9 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
             // 文件名加权是索引期向量口径，改 w 必须重建，否则旧向量与新配置不一致。
             FileNameEmbdWeight = rag.FileNameEmbdWeight,
             // Vision 档的转录结果取决于视觉模型与部署开关；非 Vision 档不受二者影响。
+            // 抽取生效值：流水线版本 + 模型规格 + 版面/方向/展平/印章开关 + 页数/DPI/时长。
+            // 少这一维时，改开关或换模型不会改变 digest，重索引会静默复用旧分段（R11）。
+            Extraction = BuildExtractionLimits(rag, ocrMode),
             VisualModelKey = AiKnowledgeOcrMode.IsVision(ocrMode) ? knowledge.VisualModelKey : null,
             VisionTranscriptionEnabled = AiKnowledgeOcrMode.IsVision(ocrMode)
                 ? rag.VisionTranscriptionEnabled
@@ -1029,6 +1051,15 @@ chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questi
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "视觉转录结果超出索引字符上限，已跳过：documentId={DocumentId}，{Length}/{MaxChars}")]
         public static partial void VisionOverflow(ILogger logger, long documentId, int length, int maxChars);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "抽取诊断：documentId={DocumentId} pipeline=v{PipelineVersion} model={OcrModel} " +
+                      "structurePages={StructurePages} tables={TableCount} figures={FigureCount} " +
+                      "seals={SealCount} orientedPages={OrientationPages} unwarpedPages={UnwarpPages} " +
+                      "degraded={Degraded}")]
+        public static partial void ExtractionDiagnostics(ILogger logger, long documentId, int pipelineVersion,
+            string ocrModel, int structurePages, int tableCount, int figureCount, int sealCount,
+            int orientationPages, int unwarpPages, string degraded);
 
         [LoggerMessage(Level = LogLevel.Information,
             Message = "视觉转录完成：documentId={DocumentId}，{PageCount} 页已并入正文")]

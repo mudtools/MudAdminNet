@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.UnitTests.TestDoubles;
 
 using NSubstitute;
 
@@ -26,7 +27,7 @@ public class AiAttachmentContentLoaderTests
         IPdfPageVisionTranscriber? transcriber = null)
         => new(reader,
             extractor ?? new PassthroughExtractor(),
-            renderer ?? new NoopRenderer(),
+            renderer ?? new NoopDocumentPageRenderer(),
             transcriber ?? new NoopTranscriber(),
             Options.Create(new AiOptions { Attachment = limits ?? new AiAttachmentOptions() }));
 
@@ -34,22 +35,6 @@ public class AiAttachmentContentLoaderTests
     private static AiAttachmentVisionContext VisionContext(bool supportsVision = true)
         => new(true, new AiModelDescriptor(1, "vision-model", "视觉模型", null, "http://localhost", "gpt-4o",
             null, 30, 20, null, false, true, SupportsVision: supportsVision));
-
-    private sealed class NoopRenderer : IDocumentPageRenderer
-    {
-        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
-            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<DocumentPageImage>>([]);
-    }
-
-    /// <summary>渲染桩：对请求的每一页返回一张固定图片（只验证装配链路，不关心图片内容）。</summary>
-    private sealed class FixedRenderer : IDocumentPageRenderer
-    {
-        public Task<IReadOnlyList<DocumentPageImage>> RenderAsync(ReadOnlyMemory<byte> content,
-            IReadOnlyList<int> pages, int dpi, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<DocumentPageImage>>(
-                pages.Select(page => new DocumentPageImage(page, "image/png", [1, 2, 3])).ToList());
-    }
 
     private sealed class NoopTranscriber : IPdfPageVisionTranscriber
     {
@@ -189,7 +174,7 @@ public class AiAttachmentContentLoaderTests
                 with { UnreadablePages = [2] });
 
         var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
-            renderer: new FixedRenderer(), transcriber: new FixedTranscriber("第 2 页 扫描正文"));
+            renderer: new StubPageRenderer(), transcriber: new FixedTranscriber("第 2 页 扫描正文"));
 
         var resolved = await loader.LoadAsync(UserId,
             [new AiChatAttachment(AiAttachmentKind.Text, 1, "扫描.pdf")], VisionContext());
@@ -210,7 +195,7 @@ public class AiAttachmentContentLoaderTests
                 with { UnreadablePages = [1] });
 
         var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
-            renderer: new FixedRenderer(), transcriber: new FixedTranscriber("第 1 页 识别正文"));
+            renderer: new StubPageRenderer(), transcriber: new FixedTranscriber("第 1 页 识别正文"));
 
         var resolved = await loader.LoadAsync(UserId,
             [new AiChatAttachment(AiAttachmentKind.Text, 1, "扫描.pdf")], VisionContext());
@@ -229,7 +214,7 @@ public class AiAttachmentContentLoaderTests
                 with { UnreadablePages = [1] });
 
         var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
-            renderer: new FixedRenderer(), transcriber: new FixedTranscriber("不应用到"));
+            renderer: new StubPageRenderer(), transcriber: new FixedTranscriber("不应用到"));
 
         var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
             await loader.LoadAsync(UserId, [new AiChatAttachment(AiAttachmentKind.Text, 1, "扫描.pdf")],

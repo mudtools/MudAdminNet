@@ -2,6 +2,7 @@ using System.Text;
 
 using Microsoft.Extensions.Configuration;
 
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
@@ -319,6 +320,23 @@ public static class ConfigConsistencyValidator
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ChunkingStrategy 仅支持 Recursive、TokenAware、Hierarchical、Semantic"));
+        }
+        // OCR 模型规格（docs/PRD/PRD-24 §7.1）：非法值会让抽取静默落回 Small 并在 digest 里产生
+        // “配置改了但摘要没变”的错觉，因此启动期直接拒绝。
+        var ocrModelSize = rag.GetValue("OcrModelSize", ragDefaults.OcrModelSize);
+        if (!DocumentOcrModelSizeParser.IsValid(ocrModelSize))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:OcrModelSize 仅支持 Tiny、Small、Medium"));
+        }
+        // 版面关闭但印章识别开着：印章只能退回“整页检测”，每页多一次检测推理（docs/PRD/PRD-24 §5.6）。
+        // 配置本身可跑，只是成本高于预期，因此只告警不拒绝启动。
+        if (rag.GetValue("SealRecognitionEnabled", ragDefaults.SealRecognitionEnabled)
+            && !rag.GetValue("LayoutAnalysisEnabled", ragDefaults.LayoutAnalysisEnabled))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Rag:LayoutAnalysisEnabled 为 false 且 SealRecognitionEnabled 为 true，" +
+                "印章将退回整页检测（每页一次额外推理），如无印章文档建议关闭 SealRecognitionEnabled"));
         }
         var semanticPercentile = rag.GetValue("SemanticBreakpointPercentile", ragDefaults.SemanticBreakpointPercentile);
         if (semanticPercentile is < 0 or > 1)

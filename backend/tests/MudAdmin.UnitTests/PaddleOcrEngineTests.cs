@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
+using MudAdmin.SharedKernel.Options;
 
 using SkiaSharp;
 
@@ -40,13 +42,24 @@ public sealed class PaddleOcrEngineTests
     [Fact]
     public async Task 合成图片应识别出数字()
     {
-        using var engine = new PaddleOcrEngine(NullLogger<PaddleOcrEngine>.Instance);
+        using var engine = new PaddleOcrEngine(Options.Create(new AiOptions()),
+            NullLogger<PaddleOcrEngine>.Instance);
         Assert.True(engine.IsAvailable, engine.UnavailableReason);
 
         var outcome = await engine.RecognizeAsync(DrawDigits("2026"), CancellationToken.None);
 
         Assert.True(string.IsNullOrEmpty(outcome.Text) is false, "OCR 未识别出任何文本");
         Assert.Contains("2026", outcome.Text!.Replace(" ", string.Empty));
+        // 行框：一次识别给出整页文本 + 行框，字符框链路（ReturnCtcAlignment）已删除
+        Assert.NotEmpty(outcome.Lines ?? []);
+        Assert.All(outcome.Lines!, line =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(line.Text));
+            Assert.InRange(line.Left, 0, 1);
+            Assert.InRange(line.Top, 0, 1);
+            Assert.True(line.Right > line.Left);
+            Assert.True(line.Bottom > line.Top);
+        });
     }
 
     private static byte[] DrawDigits(string text)

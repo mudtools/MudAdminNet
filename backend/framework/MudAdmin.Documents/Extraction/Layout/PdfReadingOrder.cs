@@ -13,7 +13,7 @@ internal static class PdfReadingOrder
     private const double MinRowGutter = 1;
 
     /// <summary>返回按阅读顺序排列的区域下标；输入为空时返回空。</summary>
-    public static IReadOnlyList<int> Order(IReadOnlyList<PdfLayoutRegion> regions)
+    public static IReadOnlyList<int> Order(IReadOnlyList<DocumentLayoutRegion> regions)
     {
         if (regions.Count <= 1)
         {
@@ -25,7 +25,7 @@ internal static class PdfReadingOrder
         return Sort(regions, indices, gutter, 0);
     }
 
-    private static List<int> Sort(IReadOnlyList<PdfLayoutRegion> regions, List<int> indices,
+    private static List<int> Sort(IReadOnlyList<DocumentLayoutRegion> regions, List<int> indices,
         double gutter, int depth)
     {
         if (indices.Count <= 1 || depth >= MaxDepth)
@@ -50,7 +50,7 @@ internal static class PdfReadingOrder
     /// 在指定轴向上找一条“无区域跨越”的沟：竖切取最大列间距，横切取最大行间距。
     /// 返回切分后的前后两组（保持原下标）。
     /// </summary>
-    private static (List<int> Left, List<int> Right)? FindCut(IReadOnlyList<PdfLayoutRegion> regions,
+    private static (List<int> Left, List<int> Right)? FindCut(IReadOnlyList<DocumentLayoutRegion> regions,
         List<int> indices, bool horizontal, double minGap)
     {
         var ordered = indices
@@ -82,7 +82,7 @@ internal static class PdfReadingOrder
     }
 
     /// <summary>行分组：竖向重叠 ≥ 较矮者一半视为同一行；行按 top、行内按 left 排序。</summary>
-    private static List<int> RowOrder(IReadOnlyList<PdfLayoutRegion> regions, List<int> indices)
+    private static List<int> RowOrder(IReadOnlyList<DocumentLayoutRegion> regions, List<int> indices)
     {
         var rows = new List<List<int>>();
         foreach (var index in indices.OrderBy(index => regions[index].Top))

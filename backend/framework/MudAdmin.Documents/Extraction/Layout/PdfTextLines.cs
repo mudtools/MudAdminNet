@@ -4,43 +4,22 @@ using UglyToad.PdfPig.Content;
 
 namespace MudAdmin.Documents.Extraction.Layout;
 
-/// <summary>页面文字单词（页面坐标：pt，左上原点，y 向下）。</summary>
-internal sealed record PdfTextWord(string Text, double Left, double Top, double Right, double Bottom)
-{
-    public double CenterX => (Left + Right) / 2;
-
-    public double CenterY => (Top + Bottom) / 2;
-
-    public double Height => Bottom - Top;
-
-    public double Area => Math.Max(0, Right - Left) * Math.Max(0, Height);
-}
-
-/// <summary>行级文本（同 <see cref="PdfTextWord"/> 坐标系）。</summary>
-internal sealed record PdfTextLine(string Text, double Left, double Top, double Right, double Bottom)
-{
-    public double CenterX => (Left + Right) / 2;
-
-    public double CenterY => (Top + Bottom) / 2;
-
-    public double Area => Math.Max(0, Right - Left) * Math.Max(0, Bottom - Top);
-}
-
 /// <summary>
-/// 文字层 → 单词/行（FR-A1/A2 共用）。仅旋转角为 0 的页可用：旋转页的文字坐标与渲染坐标
-/// 不共线，重排会打乱顺序，调用方须保持 <c>page.Text</c>。
+/// 文字层 → 片段/行（与 OCR 行框共用 <see cref="TextSpan"/>）。
+/// <para>
+/// <b>旋转页不再跳过</b>（docs/PRD/PRD-24 §4.2）：PdfPig 已把字母坐标与 <c>page.Width/Height</c>
+/// 一并折算成显示坐标（实测 `/Rotate 90` 的 A4 页：`W=842 H=595`，字母落在 842×595 内，
+/// 渲染 PNG 1755×1240 = 842×595@150DPI）。旧实现里的 <c>Rotation != 0 → return []</c>
+/// 是基于“坐标不共线”的错判，导致横向页既无重排也无坐标。
+/// </para>
 /// </summary>
 internal static class PdfTextLines
 {
-    /// <summary>取页内单词并转换为 y 向下的页面坐标；旋转页返回空。</summary>
-    public static IReadOnlyList<PdfTextWord> ExtractWords(Page page)
+    /// <summary>取页内单词并转换为 y 向下的显示坐标（已含 <c>/Rotate</c> 折算）。</summary>
+    public static IReadOnlyList<TextSpan> ExtractWords(Page page)
     {
-        if (page.Rotation.Value != 0)
-        {
-            return [];
-        }
         var height = page.Height;
-        var words = new List<PdfTextWord>();
+        var words = new List<TextSpan>();
         foreach (var word in page.GetWords())
         {
             if (string.IsNullOrWhiteSpace(word.Text))
@@ -48,76 +27,76 @@ internal static class PdfTextLines
                 continue;
             }
             var box = word.BoundingBox;
-            words.Add(new PdfTextWord(word.Text,
+            words.Add(new TextSpan(word.Text,
                 box.Left, height - box.Top, box.Right, height - box.Bottom));
         }
         return words;
     }
 
     /// <summary>按竖向重叠 ≥ 较矮者一半聚成行；行按 top、行内按 left 排序并拼接文本。</summary>
-    public static IReadOnlyList<PdfTextLine> GroupLines(IReadOnlyList<PdfTextWord> words)
+    public static IReadOnlyList<TextLine> GroupLines(IReadOnlyList<TextSpan> spans)
     {
-        if (words.Count == 0)
+        if (spans.Count == 0)
         {
             return [];
         }
 
-        var bands = new List<List<PdfTextWord>>();
-        foreach (var word in words.OrderBy(word => word.Top).ThenBy(word => word.Left))
+        var bands = new List<List<TextSpan>>();
+        foreach (var span in spans.OrderBy(item => item.Top).ThenBy(item => item.Left))
         {
             var placed = false;
             foreach (var band in bands)
             {
                 var top = band.Min(item => item.Top);
                 var bottom = band.Max(item => item.Bottom);
-                var overlap = Math.Min(bottom, word.Bottom) - Math.Max(top, word.Top);
-                var minHeight = Math.Max(1, Math.Min(bottom - top, word.Height));
+                var overlap = Math.Min(bottom, span.Bottom) - Math.Max(top, span.Top);
+                var minHeight = Math.Max(1, Math.Min(bottom - top, span.Height));
                 if (overlap >= minHeight * 0.5)
                 {
-                    band.Add(word);
+                    band.Add(span);
                     placed = true;
                     break;
                 }
             }
             if (!placed)
             {
-                bands.Add([word]);
+                bands.Add([span]);
             }
         }
 
         return [.. bands
-            .Select(band => band.OrderBy(word => word.Left).ToList())
-            .Select(band => new PdfTextLine(
+            .Select(band => band.OrderBy(item => item.Left).ToList())
+            .Select(band => new TextLine(
                 JoinWords(band),
-                band.Min(word => word.Left),
-                band.Min(word => word.Top),
-                band.Max(word => word.Right),
-                band.Max(word => word.Bottom)))
+                band.Min(item => item.Left),
+                band.Min(item => item.Top),
+                band.Max(item => item.Right),
+                band.Max(item => item.Bottom)))
             .Where(line => line.Text.Length > 0)
             .OrderBy(line => line.Top)
             .ThenBy(line => line.Left)];
     }
 
     /// <summary>
-    /// 单词拼接：中日韩字符之间不补空格（PDF 常逐字成词），其余按字符间距补空格。
+    /// 片段拼接：中日韩字符之间不补空格（PDF 常逐字成词），其余按字符间距补空格。
     /// </summary>
-    public static string JoinWords(IReadOnlyList<PdfTextWord> words)
+    public static string JoinWords(IReadOnlyList<TextSpan> spans)
     {
         var builder = new StringBuilder();
-        PdfTextWord? previous = null;
-        foreach (var word in words.OrderBy(item => item.Left))
+        TextSpan? previous = null;
+        foreach (var span in spans.OrderBy(item => item.Left))
         {
-            if (previous is not null)
+            if (previous is not null && previous.Text.Length > 0 && span.Text.Length > 0)
             {
-                var gap = word.Left - previous.Right;
-                if (gap > Math.Max(0.8, Math.Min(previous.Height, word.Height) * 0.15)
-                    && !(IsCjk(previous.Text[^1]) && IsCjk(word.Text[0])))
+                var gap = span.Left - previous.Right;
+                if (gap > Math.Max(0.8, Math.Min(previous.Height, span.Height) * 0.15)
+                    && !(IsCjk(previous.Text[^1]) && IsCjk(span.Text[0])))
                 {
                     builder.Append(' ');
                 }
             }
-            builder.Append(word.Text);
-            previous = word;
+            builder.Append(span.Text);
+            previous = span;
         }
         return builder.ToString().Trim();
     }

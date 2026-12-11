@@ -49,6 +49,13 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
                 stack.Add((level, region.Heading!));
             }
 
+            // 纯标题区域只入栈不成块（R12）：标题已是后续块的面包屑前缀，
+            // 再产出一个"只有标题"的块只会稀释召回并抬高 embedding 成本。
+            if (region.IsHeadingOnly)
+            {
+                continue;
+            }
+
             var breadcrumb = string.Join(" > ", stack.Select(entry => entry.Heading));
 
             // 段内再切分时为目标字符扣除面包屑占位，避免加前缀后整体超限。
@@ -74,7 +81,9 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
 
         if (result.Count == 0)
         {
-            throw new DomainException("文档未包含可索引文本");
+            // 全篇只有标题行（目录页/大纲页）：跳过成块后不能就此判定"无可索引文本"，
+            // 回退递归分块保住内容（宁可块少也不让整篇索引失败）。
+            return Chunk(fullText, options);
         }
 
         return result;

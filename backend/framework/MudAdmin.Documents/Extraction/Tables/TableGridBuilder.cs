@@ -6,9 +6,13 @@ namespace MudAdmin.Documents.Extraction.Tables;
 internal readonly record struct TableCellBox(int X1, int Y1, int X2, int Y2);
 
 /// <summary>
-/// SLANet_plus 单元格框 → <see cref="PdfTableGrid"/>（FR-A2）：
+/// SLANet_plus 单元格框 → <see cref="DocumentLayoutTable"/>（docs/PRD/PRD-24 §5.4）：
 /// 按左/上边聚类出行列网格，跨度由落在框内的行列起点数推导，坐标换算到页面 pt。
 /// 合并单元格只在起点保留；同一起点重复框取面积更大者。行列/单元格超限视为无效表格。
+/// <para>
+/// 与文字层页/扫描页无关：两条路径都先得到“页面 pt 下的单元格框”，本类只做聚类与换算，
+/// 因此填充器可以共用一套（旧的第二套填充器已删除）。
+/// </para>
 /// </summary>
 internal static class TableGridBuilder
 {
@@ -19,12 +23,12 @@ internal static class TableGridBuilder
 
     /// <summary>
     /// @param originLeft/@param originTop: 表格区域左上角页面 pt；
-    /// @param ptPerPixel: 页面 pt / 裁剪图像素。
+    /// @param scaleX/@param scaleY: 页面 pt / 裁剪图像素（Rectifier 重采样后可能各向不同）。
     /// </summary>
-    public static PdfTableGrid? Build(int page, IReadOnlyList<TableCellBox> cells,
-        double originLeft, double originTop, double ptPerPixel)
+    public static DocumentLayoutTable? Build(int page, IReadOnlyList<TableCellBox> cells,
+        double originLeft, double originTop, double scaleX, double scaleY, DocumentTableKind kind)
     {
-        if (cells.Count == 0 || ptPerPixel <= 0)
+        if (cells.Count == 0 || scaleX <= 0 || scaleY <= 0)
         {
             return null;
         }
@@ -46,7 +50,7 @@ internal static class TableGridBuilder
             return null;
         }
 
-        var byOrigin = new Dictionary<(int Row, int Column), PdfTableCell>();
+        var byOrigin = new Dictionary<(int Row, int Column), DocumentLayoutTableCell>();
         foreach (var cell in cells)
         {
             var column = NearestIndex(columnStarts, cell.X1);
@@ -59,9 +63,9 @@ internal static class TableGridBuilder
                 1 + CountInside(columnStarts, cell.X1, cell.X2, tolerance), 1, columnStarts.Count - column);
             var rowSpan = Math.Clamp(
                 1 + CountInside(rowStarts, cell.Y1, cell.Y2, tolerance), 1, rowStarts.Count - row);
-            var mapped = new PdfTableCell(row, column, rowSpan, columnSpan, row == 0,
-                originLeft + cell.X1 * ptPerPixel, originTop + cell.Y1 * ptPerPixel,
-                originLeft + cell.X2 * ptPerPixel, originTop + cell.Y2 * ptPerPixel);
+            var mapped = new DocumentLayoutTableCell(row, column, rowSpan, columnSpan, row == 0,
+                originLeft + cell.X1 * scaleX, originTop + cell.Y1 * scaleY,
+                originLeft + cell.X2 * scaleX, originTop + cell.Y2 * scaleY);
             if (byOrigin.TryGetValue((row, column), out var existing) && Area(mapped) <= Area(existing))
             {
                 continue;
@@ -82,8 +86,8 @@ internal static class TableGridBuilder
         {
             return null;
         }
-        return new PdfTableGrid(page, left, top, right, bottom,
-            rowStarts.Count, columnStarts.Count, kept);
+        return new DocumentLayoutTable(page, left, top, right, bottom,
+            rowStarts.Count, columnStarts.Count, kind, kept);
     }
 
     /// <summary>一维聚类：相邻差不超过容差归为一组，组内取均值。</summary>
@@ -135,5 +139,6 @@ internal static class TableGridBuilder
         return count;
     }
 
-    private static double Area(PdfTableCell cell) => (cell.Right - cell.Left) * (cell.Bottom - cell.Top);
+    private static double Area(DocumentLayoutTableCell cell)
+        => (cell.Right - cell.Left) * (cell.Bottom - cell.Top);
 }

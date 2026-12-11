@@ -12,7 +12,7 @@ namespace MudAdmin.Documents.Extraction.Tables;
 /// </summary>
 internal static class TableHtmlWriter
 {
-    public static string? Write(PdfTableGrid grid, IReadOnlyList<PdfTextWord> words, string? caption = null)
+    public static string? Write(DocumentLayoutTable grid, IReadOnlyList<TextSpan> words, string? caption = null)
     {
         if (!TableGridText.TryResolve(grid, words, out var headerRow, out var cells, out var owners))
         {
@@ -68,7 +68,7 @@ internal static class TableHtmlWriter
     }
 
     /// <summary>取合并单元格起点的文本与跨度；被覆盖位返回 false（调用方省略该格）。</summary>
-    private static bool TryGetOrigin(PdfTableGrid grid, string?[,] cells, PdfTableCell?[,] owners,
+    private static bool TryGetOrigin(DocumentLayoutTable grid, string?[,] cells, DocumentLayoutTableCell?[,] owners,
         int row, int column, out string text, out int rowSpan, out int columnSpan)
     {
         text = string.Empty;
@@ -89,7 +89,7 @@ internal static class TableHtmlWriter
         return true;
     }
 
-    private static bool RowHasOriginText(PdfTableGrid grid, string?[,] cells, PdfTableCell?[,] owners, int row)
+    private static bool RowHasOriginText(DocumentLayoutTable grid, string?[,] cells, DocumentLayoutTableCell?[,] owners, int row)
     {
         for (var column = 0; column < grid.ColumnCount; column++)
         {

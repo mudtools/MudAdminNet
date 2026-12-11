@@ -24,8 +24,9 @@ public sealed class OcrSmokeTests
         Assert.True(File.Exists(path), $"OCR 图片不存在：{path}");
 
         var bytes = await File.ReadAllBytesAsync(path);
-        var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), new NoopDocumentPageRenderer(),
-            new NoopPdfLayoutAnalyzer(), new PaddleOcrEngine(NullLogger<PaddleOcrEngine>.Instance));
+        var options = Options.Create(new AiOptions());
+        var extractor = new DocumentTextExtractor(options, new NoopDocumentPageRenderer(), new NoopPageNormalizer(),
+            new NoopDocumentLayoutAnalyzer(), new PaddleOcrEngine(options, NullLogger<PaddleOcrEngine>.Instance));
 
         var result = await extractor.ExtractAsync(bytes.AsMemory(), Path.GetFileName(path),
             new DocumentExtractionLimits(100_000, 10));

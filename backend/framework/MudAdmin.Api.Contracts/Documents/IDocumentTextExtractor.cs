@@ -1,20 +1,67 @@
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// 文档结构化片段（结构化解析产物）：一个标题下的正文、或一页内容。
+/// 结构化片段语义（docs/PRD/PRD-24 文档OCR能力缺陷修复与能力完善方案 §6.1）：
+/// 由版面区域类型映射而来，<see cref="DocumentSectionKind.Body"/> 是保守回退。
+/// <para>
+/// 消费者只在两处使用它：知识分块（<c>Title</c> 只入标题栈、不成块）与诊断/日志；
+/// 不进入任何对外 API 契约。
+/// </para>
+/// </summary>
+public enum DocumentSectionKind
+{
+    /// <summary>正文（含未知标签的保守回退）。</summary>
+    Body = 0,
+
+    /// <summary>标题：<see cref="DocumentSection.Heading"/> 与层级由区域类型与文案推断。</summary>
+    Title = 1,
+
+    /// <summary>表格：带 <see cref="DocumentSection.Html"/>（结构可用时）或降级为区域文本。</summary>
+    Table = 2,
+
+    /// <summary>图形区域内的文字（无条件保留，不依赖图注配对）。</summary>
+    Figure = 3,
+
+    /// <summary>图注（未与图合并时独立成段）。</summary>
+    FigureCaption = 4,
+
+    /// <summary>表注（未与表合并时独立成段）。</summary>
+    TableCaption = 5,
+
+    /// <summary>公式区域：保留原文，不承诺 LaTeX。</summary>
+    Formula = 6,
+
+    /// <summary>竖排文字区域。</summary>
+    VerticalText = 7,
+
+    /// <summary>印章：独立成段并去重。</summary>
+    Seal = 8,
+
+    /// <summary>脚注。</summary>
+    Footnote = 9,
+
+    /// <summary>参考文献。</summary>
+    Reference = 10,
+}
+
+/// <summary>
+/// 文档结构化片段（结构化解析产物）：一个版面区域、或一页内容。
 /// <para>
 /// <see cref="Text"/> 是**原文的精确子串**（含标题行本身），保证可回链定位；
 /// <see cref="Heading"/>/<see cref="HeadingLevel"/>/<see cref="Page"/> 为结构元数据。
 /// 缺省（无标题/无分页）时为 null。结构化分块（Hierarchical）据此按标题树成块。
 /// </para>
 /// <para>
-/// <see cref="Html"/> 为可选的结构化 HTML 形态（当前仅 PDF 表格还原产出，
+/// <see cref="Html"/> 为可选的结构化 HTML 形态（当前仅表格还原产出，
 /// 如 <c>&lt;table&gt;&lt;caption&gt;…&lt;/caption&gt;&lt;tr&gt;&lt;td colspan rowspan&gt;…</c>）；
 /// 不参与坐标契约（仅 <see cref="Text"/> 参与）。
 /// </para>
 /// <para>
-/// <see cref="Top"/>/<see cref="Left"/> 为片段起始字符的页内坐标（pt，左上角原点、y 向下）；
-/// 版面重排/OCR 无法给出位置时为 null，为原文页内高亮铺路（docs/PRD/PRD-20 §4.3.5）。
+/// <see cref="Top"/>/<see cref="Left"/> 为片段起始字符的页内坐标（pt，左上角原点、y 向下，
+/// 坐标系见 <see cref="DocumentPageImage.PageWidth"/>）；无法给出位置时为 null。
+/// </para>
+/// <para>
+/// <see cref="Kind"/> 为区域语义，只服务分块与诊断（docs/PRD/PRD-24 §5.9）。
 /// </para>
 /// </summary>
 public sealed record DocumentSection(
@@ -24,14 +71,39 @@ public sealed record DocumentSection(
     int? Page = null,
     string? Html = null,
     double? Top = null,
-    double? Left = null);
+    double? Left = null,
+    DocumentSectionKind Kind = DocumentSectionKind.Body);
 
 /// <summary>
-/// 文本抽取结果（docs/需求说明-05-AI.md、docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.4）：
+/// 抽取诊断（docs/PRD/PRD-24 §5.10）：只进日志与索引注记，不新增数据库列。
+/// <para>字段回答“几页做了结构、几张表、方向校正了几页、模型是什么、为什么降级”。</para>
+/// </summary>
+/// <param name="PipelineVersion">抽取流水线版本（见 <see cref="DocumentExtractionPipeline.Version"/>）。</param>
+/// <param name="OcrModel">本次生效的 OCR 模型规格。</param>
+/// <param name="StructurePages">真正拿到版面结构的页数。</param>
+/// <param name="TableCount">产出表格结构的数量。</param>
+/// <param name="FigureCount">图形区域数量。</param>
+/// <param name="SealCount">印章区域数量。</param>
+/// <param name="OrientationPages">做过方向校正的页数。</param>
+/// <param name="UnwarpPages">做过展平的页数。</param>
+/// <param name="DegradedReasons">降级原因（模型缺失/推理失败/预算跳过等）。</param>
+public sealed record DocumentExtractionDiagnostics(
+    int PipelineVersion,
+    string OcrModel,
+    int StructurePages,
+    int TableCount,
+    int FigureCount,
+    int SealCount,
+    int OrientationPages,
+    int UnwarpPages,
+    IReadOnlyList<string> DegradedReasons);
+
+/// <summary>
+/// 文本抽取结果（docs/需求说明-05-AI.md、docs/PRD/PRD-24 §5.10）：
 /// 成功时 <see cref="Text"/> 为纯文本（可能已截断，<see cref="Truncated"/> 标记）；
 /// 失败时 <see cref="Error"/> 为面向用户的中文原因，调用方直接透出。
 /// <para>
-/// <see cref="Sections"/> 为结构化解析结果（md 按标题、pdf 按页、docx 按标题样式）；
+/// <see cref="Sections"/> 为结构化解析结果（md 按标题、pdf 按版面区域、docx 按标题样式）；
 /// 无法结构化时为单个整体片段。知识索引可用其做标题感知分块；对话附件仍只用 <see cref="Text"/>。
 /// </para>
 /// <para>
@@ -44,7 +116,7 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
     /// <summary>结构化片段（恒非 null；不可结构化时含单个整体片段）。</summary>
     public IReadOnlyList<DocumentSection> Sections { get; init; } = [];
 
-    /// <summary>无文字层且本地识别（内嵌位图 OCR / 整页渲染 OCR）均未产出文本的页码（升序）。</summary>
+    /// <summary>无文字层且本地识别（位图 OCR / 整页渲染 OCR）均未产出文本的页码（升序）。</summary>
     public IReadOnlyList<int> UnreadablePages { get; init; } = [];
 
     /// <summary>本次抽取中由 OCR 产出文本的页码（升序）；空表示未使用 OCR 或 OCR 无产出。</summary>
@@ -56,8 +128,11 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
     /// <summary>抽取失败时的 OCR 失败分类；成功或与 OCR 无关的失败为 <see cref="DocumentOcrFailureKind.None"/>。</summary>
     public DocumentOcrFailureKind OcrFailureKind { get; init; }
 
-    /// <summary>本次抽取是否真正应用了 PDF 版面阅读顺序重排；false 表示按原文绘制顺序（模型资产缺失或未接线）。</summary>
+    /// <summary>本次抽取是否至少有一页真正应用了版面结构（模型缺失/未接线时为 false）。</summary>
     public bool LayoutApplied { get; init; }
+
+    /// <summary>抽取诊断（docs/PRD/PRD-24 §5.10）；未产出时不填。</summary>
+    public DocumentExtractionDiagnostics? Diagnostics { get; init; }
 
     /// <summary>面向用户的附加提示（如“第 3、5 页未能识别文字”）；无提示时为 null。</summary>
     public string? Note { get; init; }
@@ -76,20 +151,31 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
 }
 
 /// <summary>
-/// 文档抽取上限与预算（docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.5）：
+/// 文档抽取上限与预算（docs/PRD/PRD-24 §6.6）：
 /// <see cref="MaxChars"/> 为字符硬上限；<see cref="MaxPdfPages"/> 为解析页数上限；
-/// <see cref="MaxOcrPages"/> 与 <see cref="OcrBudgetSeconds"/> 约束 OCR 的页数与时长预算
-/// （预算耗尽后剩余页直接进入不可读，不抛超时异常）；<see cref="RenderDpi"/> 为整页渲染分辨率。
+/// <see cref="MaxOcrPages"/> 与 <see cref="OcrBudgetSeconds"/> 约束“需要识别的页”的页数、时长预算
+/// （版面/表结构/印章推理与 OCR 共用同一时间窗；预算耗尽后剩余页直接进入不可读，不抛超时异常）；
+/// 其余为抽取语义开关，必须进入索引 digest 与抽取缓存键。
 /// </summary>
 /// <param name="MaxChars">抽取字符上限</param>
 /// <param name="MaxPdfPages">PDF/PPT 最多解析页数</param>
 /// <param name="MaxBytes">单文件字节上限；0 表示不限制（由调用方另行校验）</param>
 /// <param name="MaxTableRows">表格行数上限</param>
-/// <param name="MaxOcrPages">单文件 OCR 尝试页数上限（内嵌位图 + 整页渲染合计）；0 表示不做 OCR</param>
-/// <param name="OcrBudgetSeconds">单文件 OCR 时长预算（秒）；0 表示不做 OCR</param>
-/// <param name="RenderDpi">整页渲染分辨率（DPI）</param>
+/// <param name="MaxOcrPages">单文件识别页数上限（扫描页/转曲页合计）；0 表示不做识别</param>
+/// <param name="OcrBudgetSeconds">识别时长预算（秒，含版面/表结构/印章推理）；0 表示不做识别</param>
+/// <param name="RenderDpi">整页渲染分辨率（DPI）；整页位图覆盖 ≥80% 时按原生分辨率抬高（上限 300）</param>
+/// <param name="OcrModelSize">OCR 模型规格</param>
+/// <param name="LayoutAnalysisEnabled">是否做版面结构分析（关闭后仍有方向校正与 OCR）</param>
+/// <param name="OrientationCorrectionEnabled">是否对需要识别的页做方向校正</param>
+/// <param name="UnwarpEnabled">是否对需要识别的页做文档展平（UVDoc）</param>
+/// <param name="SealRecognitionEnabled">是否做印章识别（关闭后印章区域按正文处理）</param>
 public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int MaxBytes = 0,
-    int MaxTableRows = 20_000, int MaxOcrPages = 30, int OcrBudgetSeconds = 20, int RenderDpi = 150);
+    int MaxTableRows = 20_000, int MaxOcrPages = 30, int OcrBudgetSeconds = 20, int RenderDpi = 150,
+    DocumentOcrModelSize OcrModelSize = DocumentOcrModelSize.Small,
+    bool LayoutAnalysisEnabled = true,
+    bool OrientationCorrectionEnabled = true,
+    bool UnwarpEnabled = false,
+    bool SealRecognitionEnabled = true);
 
 /// <summary>
 /// 文档文本抽取端口（对话附件与知识索引用）：按文件名后缀选择实现，只依赖契约。
@@ -137,18 +223,21 @@ public enum DocumentOcrFailureKind
 }
 
 /// <summary>
-/// OCR 文本行/字符框（归一化到图片宽高，左上角原点、y 向下）。
-/// <para>由 matchCharsToBoxes 把识别行框按字符切分得到，供抽取器把识别文本对齐回页面坐标。</para>
+/// OCR 文本行框（归一化到图片宽高，左上角原点、y 向下）。
+/// <para>
+/// 行框是区域归属、表格单元格填充、section 首坐标与阅读顺序的唯一坐标来源；
+/// 不再传递字符框：CTC 字符对齐的额外开销与其精度收益不成正比（docs/PRD/PRD-24 §5.3）。
+/// </para>
 /// </summary>
-public sealed record OcrTextBox(string Text, double Left, double Top, double Right, double Bottom);
+public sealed record OcrTextLine(string Text, double Left, double Top, double Right, double Bottom, double Score);
 
 /// <summary>单张图片的识别结果；<see cref="Text"/> 非空即成功，否则由 <see cref="FailureKind"/> 说明原因。</summary>
 public sealed record OcrRecognitionResult(string? Text, DocumentOcrFailureKind FailureKind = DocumentOcrFailureKind.None,
-    IReadOnlyList<OcrTextBox>? Boxes = null);
+    IReadOnlyList<OcrTextLine>? Lines = null);
 
 /// <summary>
 /// 本地 OCR 引擎端口（实现见 <c>MudAdmin.Documents.Extraction.PaddleOcrEngine</c>）：
-/// 抽取链路只依赖本契约，测试可用假引擎驱动四级识别阶梯。
+/// 抽取链路只依赖本契约，测试可用假引擎驱动识别阶梯。
 /// <para>解码与推理失败一律以 <see cref="OcrRecognitionResult.FailureKind"/> 返回，不抛业务异常；仅取消向上抛。</para>
 /// </summary>
 public interface IDocumentOcrEngine
@@ -159,6 +248,76 @@ public interface IDocumentOcrEngine
     /// <summary>不可用原因（已加载成功时为 null），供日志与诊断。</summary>
     string? UnavailableReason { get; }
 
-    /// <summary>识别图片字节中的文字。</summary>
+    /// <summary>识别图片字节中的文字（整页文本 + 行框）。</summary>
     Task<OcrRecognitionResult> RecognizeAsync(ReadOnlyMemory<byte> imageBytes, CancellationToken ct = default);
+
+    /// <summary>
+    /// 识别印章图片中的文字（弧形排布）：结果只经此方法产出，<b>绝不追加到</b>
+    /// <see cref="RecognizeAsync"/> 的文本末尾（docs/PRD/PRD-24 §5.6）。
+    /// </summary>
+    Task<OcrRecognitionResult> RecognizeSealAsync(ReadOnlyMemory<byte> imageBytes, CancellationToken ct = default);
+}
+
+/// <summary>
+/// OCR 模型规格（<c>Ai:Rag:OcrModelSize</c>）：解码同一份识别字典的不同容量档位。
+/// 默认 <see cref="Small"/>（成本与质量折中）；密集小字/印章密集的部署可升到 <see cref="Medium"/>。
+/// </summary>
+public enum DocumentOcrModelSize
+{
+    /// <summary>最小档：内存与延迟最低，密集小字与印章识别质量略差。</summary>
+    Tiny = 0,
+
+    /// <summary>默认档。</summary>
+    Small = 1,
+
+    /// <summary>增强档：密集小字/印章更稳，内存与延迟更高。</summary>
+    Medium = 2,
+}
+
+/// <summary>
+/// OCR 模型规格解析的唯一入口（docs/PRD/PRD-24 §7.1）：
+/// 附件路径与索引路径都必须经它把配置字符串转成枚举，避免两处默认值漂移。
+/// 非法值不在此吞掉（回退默认会让“配置写错”变成静默降级），由
+/// <c>ConfigConsistencyValidator</c> 在启动期拒绝；此处只做大小写无关匹配，无法识别即抛。
+/// </summary>
+public static class DocumentOcrModelSizeParser
+{
+    /// <summary>默认规格：Small（成本与质量折中）。</summary>
+    public const string Default = "Small";
+
+    /// <summary>严格解析；<paramref name="value"/> 为空时取默认。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">取值不在 Tiny/Small/Medium 内。</exception>
+    public static DocumentOcrModelSize Parse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DocumentOcrModelSize.Small;
+        }
+        return Enum.TryParse<DocumentOcrModelSize>(value.Trim(), ignoreCase: true, out var size)
+               && Enum.IsDefined(size)
+            ? size
+            : throw new ArgumentOutOfRangeException(nameof(value), value,
+                "OcrModelSize 只能是 Tiny / Small / Medium");
+    }
+
+    /// <summary>宽松判定（配置校验用）：能否解析为合法规格。</summary>
+    public static bool IsValid(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+        return Enum.TryParse<DocumentOcrModelSize>(value.Trim(), ignoreCase: true, out var size)
+               && Enum.IsDefined(size);
+    }
+}
+
+/// <summary>
+/// 抽取流水线版本（docs/PRD/PRD-24 §6.6）：模型接线、阅读顺序、分段粒度等**抽取语义**变化时递增。
+/// <para>版本进入索引 digest 与抽取缓存键；不递增会让“升级抽取语义后重建索引”静默复用旧分段。</para>
+/// </summary>
+public static class DocumentExtractionPipeline
+{
+    /// <summary>第 2 版：统一页面结构流水线（区域级 section、版面覆盖所有页、行框 OCR）。</summary>
+    public const int Version = 2;
 }

@@ -1,0 +1,85 @@
+using SkiaSharp;
+
+namespace MudAdmin.Documents.Extraction.Layout;
+
+/// <summary>
+/// 位图公共操作（docs/PRD/PRD-24 §3/C1）：解码、转为不透明 BGRA、顺时针旋转、编码。
+/// <para>
+/// 收敛原因：渲染器、版面分析器、归一化器都需要“解码 PNG → 不透明 BGRA → 推理”，
+/// 各自复制一份会出现四份相似代码，其中任何一份忘了清底色就会表现成“透明页面识别不出字”。
+/// </para>
+/// </summary>
+internal static class BitmapOps
+{
+    /// <summary>解码图片；失败返回 null（调用方按该页不可读处理）。</summary>
+    public static SKBitmap? Decode(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+        {
+            return null;
+        }
+        using var data = SKData.CreateCopy(bytes.ToArray());
+        var bitmap = SKBitmap.Decode(data);
+        return bitmap is { Width: > 0, Height: > 0 } ? bitmap : null;
+    }
+
+    /// <summary>统一转成不透明 BGRA8888（白底）：透明/预乘 alpha 会污染推理像素。</summary>
+    public static SKBitmap ToOpaqueBgra(SKBitmap source)
+    {
+        if (source.ColorType == SKColorType.Bgra8888 && source.AlphaType == SKAlphaType.Opaque)
+        {
+            return source.Copy();
+        }
+        var target = new SKBitmap(new SKImageInfo(source.Width, source.Height,
+            SKColorType.Bgra8888, SKAlphaType.Opaque));
+        using var canvas = new SKCanvas(target);
+        canvas.Clear(SKColors.White);
+        using var image = SKImage.FromBitmap(source);
+        canvas.DrawImage(image, 0, 0);
+        return target;
+    }
+
+    /// <summary>顺时针旋转（0/90/180/270）；0° 返回原图副本，90°/270° 交换宽高。</summary>
+    public static SKBitmap RotateClockwise(SKBitmap source, int degrees)
+    {
+        var normalized = ((degrees % 360) + 360) % 360;
+        if (normalized == 0)
+        {
+            return source.Copy();
+        }
+        var swap = normalized is 90 or 270;
+        var width = swap ? source.Height : source.Width;
+        var height = swap ? source.Width : source.Height;
+        var target = new SKBitmap(new SKImageInfo(width, height,
+            source.ColorType, source.AlphaType));
+        using (var canvas = new SKCanvas(target))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.Translate(width / 2f, height / 2f);
+            canvas.RotateDegrees(normalized);
+            canvas.Translate(-source.Width / 2f, -source.Height / 2f);
+            canvas.DrawBitmap(source, 0, 0);
+        }
+        return target;
+    }
+
+    /// <summary>编码为 PNG。</summary>
+    public static byte[] EncodePng(SKBitmap bitmap)
+    {
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    /// <summary>只读图片头拿像素尺寸（不解码全图）；失败返回 (0,0)。</summary>
+    public static (int Width, int Height) ReadSize(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+        {
+            return (0, 0);
+        }
+        using var data = SKData.CreateCopy(bytes.ToArray());
+        using var codec = SKCodec.Create(data);
+        return codec is null ? (0, 0) : (codec.Info.Width, codec.Info.Height);
+    }
+}
