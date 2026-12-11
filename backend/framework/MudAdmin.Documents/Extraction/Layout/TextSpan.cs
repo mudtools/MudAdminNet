@@ -10,7 +10,8 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// 旧链路里“PDF 单词 + OCR 字符框”两种形态各自演化，正是表格填充无法复用的根因。
 /// </para>
 /// </summary>
-internal sealed record TextSpan(string Text, double Left, double Top, double Right, double Bottom)
+internal sealed record TextSpan(string Text, double Left, double Top, double Right, double Bottom,
+    double? Score = null)
 {
     public double CenterX => (Left + Right) / 2;
 
@@ -22,10 +23,10 @@ internal sealed record TextSpan(string Text, double Left, double Top, double Rig
 
     public double Area => Math.Max(0, Width) * Math.Max(0, Height);
 
-    /// <summary>OCR 行框 → 片段（归一化坐标 × 页面尺寸）。</summary>
+    /// <summary>OCR 行框 → 片段（归一化坐标 × 页面尺寸），并带上识别置信度。</summary>
     public static TextSpan FromOcrLine(OcrTextLine line, double pageWidth, double pageHeight)
         => new(line.Text, line.Left * pageWidth, line.Top * pageHeight,
-            line.Right * pageWidth, line.Bottom * pageHeight);
+            line.Right * pageWidth, line.Bottom * pageHeight, line.Score);
 }
 
 /// <summary>行级文本（同 <see cref="TextSpan"/> 坐标系），由 <see cref="PdfTextLines.GroupLines"/> 产出。</summary>

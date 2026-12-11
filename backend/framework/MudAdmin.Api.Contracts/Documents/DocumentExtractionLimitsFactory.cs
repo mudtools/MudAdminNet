@@ -48,9 +48,83 @@ public static class DocumentExtractionLimitsFactory
         => limits with
         {
             OcrModelSize = DocumentOcrModelSizeParser.Parse(rag.OcrModelSize),
+            Ocr = BuildOcrProfile(rag),
+            Layout = BuildLayoutProfile(rag),
             LayoutAnalysisEnabled = rag.LayoutAnalysisEnabled,
             OrientationCorrectionEnabled = rag.OrientationCorrectionEnabled,
             UnwarpEnabled = rag.UnwarpEnabled,
             SealRecognitionEnabled = rag.SealRecognitionEnabled,
         };
+
+    /// <summary>
+    /// OCR 执行档位（docs/PRD/PRD-25 §4.2）：新旋钮取 <c>Ai:Rag:Ocr</c>，模型规格取既有扁平键
+    /// <c>Ai:Rag:OcrModelSize</c>；空配置回退 <see cref="OcrExecutionProfile"/> 默认值。
+    /// <para>
+    /// <b>公开给引擎复用</b>：<c>PaddleOcrEngine</c> 是进程级单例、启动即固定旋钮，
+    /// 必须与抽取 limits 用同一份映射，否则会出现“引擎按 A 档加载、缓存键按 B 档计算”。
+    /// </para>
+    /// </summary>
+    public static OcrExecutionProfile BuildOcrProfile(AiRagOptions rag)
+    {
+        var ocr = rag.Ocr ?? new AiRagOcrOptions();
+        return new OcrExecutionProfile(
+            ModelSize: DocumentOcrModelSizeParser.Parse(rag.OcrModelSize),
+            Backend: OcrBackendKindParser.Parse(ocr.Backend),
+            Concurrency: ocr.Concurrency,
+            LineWorkerCount: ocr.LineWorkerCount,
+            DetIntraOpThreads: ocr.DetIntraOpThreads,
+            PreprocessWorkerCount: ocr.PreprocessWorkerCount,
+            DetLimitSideLength: ocr.DetLimitSideLength,
+            DetBoxThreshold: ocr.DetBoxThreshold,
+            DetUnclipRatio: ocr.DetUnclipRatio,
+            DetMaxCandidates: ocr.DetMaxCandidates,
+            RecBatchLines: ocr.RecBatchLines,
+            SpaceGapRatio: ocr.SpaceGapRatio,
+            PageTimeoutSeconds: ocr.PageTimeoutSeconds,
+            LowConfidenceThreshold: ocr.LowConfidenceThreshold);
+    }
+
+    /// <summary>
+    /// 版面/表格执行档位：取 <c>Ai:Rag:Layout</c>，空配置回退 <see cref="DocumentLayoutProfile"/> 默认值。
+    /// 同样公开给版面分析器复用，保证闸门与阈值口径一致。
+    /// </summary>
+    public static DocumentLayoutProfile BuildLayoutProfile(AiRagOptions rag)
+    {
+        var layout = rag.Layout ?? new AiRagLayoutOptions();
+        return new DocumentLayoutProfile(layout.ScoreThreshold, layout.Concurrency, layout.MaxTablesPerPage);
+    }
+}
+
+/// <summary>
+/// <see cref="OcrBackendKind"/> 解析的唯一入口（docs/PRD/PRD-25 §6.2）：
+/// 非法值不在此吞掉（回退默认会让“配置写错”变成静默降级），由
+/// <c>ConfigConsistencyValidator</c> 在启动期拒绝；此处只做大小写无关匹配，无法识别即抛。
+/// </summary>
+public static class OcrBackendKindParser
+{
+    /// <summary>严格解析；<paramref name="value"/> 为空时取默认 <see cref="OcrBackendKind.Cpu"/>。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">取值不在 Cpu/Auto/Vulkan/Metal 内。</exception>
+    public static OcrBackendKind Parse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return OcrBackendKind.Cpu;
+        }
+        return Enum.TryParse<OcrBackendKind>(value.Trim(), ignoreCase: true, out var backend)
+               && Enum.IsDefined(backend)
+            ? backend
+            : throw new ArgumentOutOfRangeException(nameof(value), value,
+                "Ocr:Backend 只能是 Cpu / Auto / Vulkan / Metal");
+    }
+
+    /// <summary>宽松判定（配置校验用）：能否解析为合法后端。</summary>
+    public static bool IsValid(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+        return Enum.TryParse<OcrBackendKind>(value.Trim(), ignoreCase: true, out var backend)
+               && Enum.IsDefined(backend);
+    }
 }

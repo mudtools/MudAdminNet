@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -28,46 +29,66 @@ public sealed class PdfParsingEnhancementTests
         new(10_000, 10, MaxOcrPages: 1, OcrBudgetSeconds: 30);
 
     [Fact]
-    public void 表格HTML应输出colspan_rowspan_caption并省略被合并格()
+    public void 表格官方合并应产出HTML并由同一HTML渲染文本()
     {
         // 三行两列：A 跨两列表头；(1,0) rowspan=2 独占左列两行；右列 1/2 行各一格
-        var grid = new DocumentLayoutTable(1, 20, 125, 300, 260, 3, 2, DocumentTableKind.Wired,
+        var boxes = new List<DocumentTableCellBox>
+        {
+            new(0, 0, 200, 20),
+            new(0, 20, 100, 60),
+            new(100, 20, 200, 40),
+            new(100, 40, 200, 60)
+        };
+        // decoder 分片流：无跨度 cell 为 <td></td>；跨格 cell 为 <td / 属性 / > / </td> 四段
+        var tokens = new[]
+        {
+            "<html>", "<body>", "<table>",
+            "<tr>", "<td", " colspan=\"2\"", ">", "</td>", "</tr>",
+            "<tr>", "<td", " rowspan=\"2\"", ">", "</td>", "<td></td>", "</tr>",
+            "<tr>", "<td></td>", "<td></td>", "</tr>",
+            "</table>", "</body>", "</html>"
+        };
+        var table = new DocumentLayoutTable(1, 20, 125, 300, 260, 3, 2, DocumentTableKind.Wired,
         [
             new DocumentLayoutTableCell(0, 0, 1, 2, true, 20, 125, 300, 190),
             new DocumentLayoutTableCell(1, 0, 2, 1, false, 20, 190, 160, 260),
             new DocumentLayoutTableCell(1, 1, 1, 1, false, 160, 190, 300, 225),
             new DocumentLayoutTableCell(2, 1, 1, 1, false, 160, 225, 300, 260)
-        ]);
-        var words = new List<TextSpan>
+        ]) with
         {
-            new("A", 60, 140, 80, 160),
-            new("1", 60, 200, 80, 220),
-            new("2", 200, 200, 220, 220),
-            new("3", 200, 230, 220, 250)
+            Structure = new DocumentTableStructure(tokens, boxes, 200, 60) { CropX = 20, CropY = 125 }
+        };
+        var spans = new List<TextSpan>
+        {
+            new("A", 60, 128, 80, 142),
+            new("1", 60, 150, 80, 175),
+            new("2", 160, 148, 180, 162),
+            new("3", 160, 168, 180, 182)
         };
 
-        var html = TableHtmlWriter.Write(grid, words, "表 1 示例");
+        var ok = TableOfficialRenderer.TryRender(table, spans,
+            pageWidthPt: 320, pageHeightPt: 280, pixelWidth: 320, pixelHeight: 280,
+            out var html, out var text);
 
-        Assert.NotNull(html);
-        Assert.StartsWith("<table><caption>表 1 示例</caption>", html);
-        Assert.Contains("<tr><td colspan=\"2\">A</td></tr>", html);
-        // (1,0) 是 rowspan=2 的起点；(2,0) 被覆盖省略，(2,1) 保留
-        Assert.Contains("<tr><td rowspan=\"2\">1</td><td>2</td></tr>", html);
-        Assert.Contains("<tr><td>3</td></tr>", html);
-        Assert.EndsWith("</table>", html);
+        Assert.True(ok);
+        // golden：官方 Merge 保留分片结构（无文本的 <td></td> 也原样输出），Text 由同一 HTML 渲染
+        const string expectedHtml =
+            "<html><body><table><tr><td colspan=\"2\">A</td></tr>" +
+            "<tr><td rowspan=\"2\">1</td><td>2</td></tr>" +
+            "<tr><td>3</td><td></td></tr></table></body></html>";
+        Assert.Equal(expectedHtml, html);
+        Assert.Equal("A\tA\n1\t2\n1\t3", text);
+        Assert.Equal(text, TableHtmlText.Render(html));
     }
 
     [Fact]
-    public void 全空表格不应产出HTML()
+    public void 表格文本渲染应尊重rowspan并跳过空单元格()
     {
-        // 没有任何文字落在单元格内：不产出半张空表，由调用方降级为区域文本
-        var grid = new DocumentLayoutTable(1, 0, 0, 100, 40, 2, 2, DocumentTableKind.Unknown,
-        [
-            new DocumentLayoutTableCell(0, 0, 1, 1, true, 0, 0, 50, 20),
-            new DocumentLayoutTableCell(0, 1, 1, 1, true, 50, 0, 100, 20)
-        ]);
+        const string html = "<table><tr><td rowspan=\"2\">1</td><td>2</td></tr><tr><td>3</td></tr></table>";
 
-        Assert.Null(TableHtmlWriter.Write(grid, []));
+        var text = TableHtmlText.Render(html);
+
+        Assert.Equal("1\t2\n1\t3", text);
     }
 
     [Fact]
@@ -144,7 +165,8 @@ public sealed class PdfParsingEnhancementTests
             ])
         };
         var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), renderer,
-            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), ocr);
+            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), ocr,
+            NullLogger<DocumentTextExtractor>.Instance);
 
         var result = await extractor.ExtractAsync(pdf, "扫描.pdf", OcrLimits);
 
@@ -163,20 +185,33 @@ public sealed class PdfParsingEnhancementTests
     {
         var sections = new List<DocumentSection>
         {
-            new("| A | B |\n| --- | --- |\n| 1 | 2 |", Page: 1,
-                Html: "<table><tr><td>A</td><td>B</td></tr></table>", Kind: DocumentSectionKind.Table),
-            new("| A | B |\n| --- | --- |\n| 3 | 4 |", Page: 2,
-                Html: "<table><tr><td>A</td><td>B</td></tr></table>", Kind: DocumentSectionKind.Table)
+            new("A\tB\n1\t2", Page: 1,
+                Html: "<html><body><table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table></body></html>",
+                Kind: DocumentSectionKind.Table),
+            new("A\tB\n3\t4", Page: 2,
+                Html: "<html><body><table><tr><td>A</td><td>B</td></tr><tr><td>3</td><td>4</td></tr></table></body></html>",
+                Kind: DocumentSectionKind.Table)
         };
 
         var merged = CrossPageSectionMerger.Merge(sections);
 
         var section = Assert.Single(merged);
         Assert.Equal(1, section.Page);
-        Assert.Contains("| 1 | 2 |", section.Text);
-        Assert.Contains("| 3 | 4 |", section.Text);
-        Assert.DoesNotContain("| --- | --- |\n| 3 | 4 |", section.Text);
+        Assert.Contains("1\t2", section.Text);
+        Assert.Contains("3\t4", section.Text);
+        // 续页表头只保留一次，数据行全部保留
+        Assert.Equal(1, section.Text.Split('\n').Count(line => line == "A\tB"));
+        var htmlRows = TableRowMatches(section.Html!).ToList();
+        Assert.Equal(3, htmlRows.Count);
+        Assert.Single(htmlRows, row => row.Contains("<td>A</td>"));
+        Assert.Contains("<tr><td>3</td><td>4</td></tr>", htmlRows);
     }
+
+    private static IEnumerable<string> TableRowMatches(string html)
+        => System.Text.RegularExpressions.Regex.Matches(html, @"<tr\b[^>]*>.*?</tr>",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase
+            | System.Text.RegularExpressions.RegexOptions.Singleline)
+            .Select(match => match.Value);
 
     [Fact]
     public void 跨页段落应按断词形态续接()
@@ -227,7 +262,7 @@ public sealed class PdfParsingEnhancementTests
 
     private static DocumentTextExtractor CreateExtractor(IDocumentLayoutAnalyzer analyzer)
         => new(Options.Create(new AiOptions()), new StubPageRenderer(), new NoopPageNormalizer(), analyzer,
-            new FakeOcrEngine());
+            new FakeOcrEngine(), NullLogger<DocumentTextExtractor>.Instance);
 
     private static byte[] BuildPdf(params (string Text, double X, double Y)[] items)
     {

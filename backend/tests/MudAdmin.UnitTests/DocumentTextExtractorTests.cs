@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -42,7 +43,8 @@ public class DocumentTextExtractorTests
                 PdfOcrBudgetSeconds = ocrBudgetSeconds,
             }
         }), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
-            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), ocrEngine ?? new FakeOcrEngine());
+            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), ocrEngine ?? new FakeOcrEngine(),
+            NullLogger<DocumentTextExtractor>.Instance);
 
     [Fact]
     public async Task C2_txt应能抽取文本()
@@ -269,7 +271,7 @@ public sealed class DocumentTextExtractorEnhancementTests
 {
     private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()),
         new NoopDocumentPageRenderer(), new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(),
-        new FakeOcrEngine());
+        new FakeOcrEngine(), NullLogger<DocumentTextExtractor>.Instance);
 
     [Fact]
     public async Task 旧Office格式返回可读提示()

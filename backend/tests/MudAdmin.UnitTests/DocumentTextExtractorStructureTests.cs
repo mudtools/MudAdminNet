@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -26,15 +27,33 @@ public sealed class DocumentTextExtractorStructureTests
         new(10_000, 10, MaxOcrPages: 5, OcrBudgetSeconds: 30);
 
     [Fact]
-    public async Task 扫描页表格应输出Markdown与HTML且单元格文字正确()
+    public async Task 扫描页表格应输出网格文本与HTML且单元格文字正确()
     {
+        // 2×2 有线表；结构快照为 decoder 分片 token + 裁剪相对像素框（docs/PRD/PRD-25 §4.5）
+        var tokens = new[]
+        {
+            "<html>", "<body>", "<table>",
+            "<tr>", "<td></td>", "<td></td>", "</tr>",
+            "<tr>", "<td></td>", "<td></td>", "</tr>",
+            "</table>", "</body>", "</html>"
+        };
+        var boxes = new List<DocumentTableCellBox>
+        {
+            new(0, 0, 150, 50),
+            new(150, 0, 300, 50),
+            new(0, 50, 150, 100),
+            new(150, 50, 300, 100)
+        };
         var table = new DocumentLayoutTable(1, 100, 100, 400, 200, 2, 2, DocumentTableKind.Wired,
         [
             new DocumentLayoutTableCell(0, 0, 1, 1, true, 100, 100, 250, 150),
             new DocumentLayoutTableCell(0, 1, 1, 1, true, 250, 100, 400, 150),
             new DocumentLayoutTableCell(1, 0, 1, 1, false, 100, 150, 250, 200),
             new DocumentLayoutTableCell(1, 1, 1, 1, false, 250, 150, 400, 200)
-        ]);
+        ]) with
+        {
+            Structure = new DocumentTableStructure(tokens, boxes, 300, 100) { CropX = 100, CropY = 100 }
+        };
         var layout = new DocumentLayoutPage(1,
             [Region(DocumentRegionKind.Table, "table", 100, 100, 400, 200)], [table]);
         var engine = Ocr("甲 乙 1 2",
@@ -43,15 +62,20 @@ public sealed class DocumentTextExtractorStructureTests
             Line("1", 165, 170, 185, 180),
             Line("2", 315, 170, 335, 180));
 
-        var result = await Create(layout, engine).ExtractAsync(BlankPdf(), "扫描表格.pdf", Limits);
+        // 渲染桩 595×842px 与 A4 页面几何 1pt≈1px，裁剪起点 (100,100)
+        var result = await Create(layout, engine,
+            new StubPageRenderer(pixelWidth: 595, pixelHeight: 842))
+            .ExtractAsync(BlankPdf(), "扫描表格.pdf", Limits);
 
         Assert.True(result.Success, result.Error);
         var section = Assert.Single(result.Sections);
         Assert.Equal(DocumentSectionKind.Table, section.Kind);
-        Assert.StartsWith("| 甲 | 乙 |", section.Text);
-        Assert.Contains("| 1 | 2 |", section.Text);
+        Assert.Equal("甲\t乙\n1\t2", section.Text);
         Assert.NotNull(section.Html);
-        Assert.Contains("<td", section.Html);
+        Assert.Contains("<td>甲</td>", section.Html);
+        Assert.Contains("<td>2</td>", section.Html);
+        // 表格区域内的文字已被结构化片段吸收，不再重复进正文
+        Assert.Equal(section.Text, result.Text);
         Assert.Equal(1, result.Diagnostics!.TableCount);
     }
 
@@ -198,7 +222,8 @@ public sealed class DocumentTextExtractorStructureTests
         var renderer = new StubPageRenderer();
         var engine = Ocr("一二三四五六七八九十", Line("一二三四五六七八九十", 60, 120, 300, 140));
         var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), renderer,
-            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), engine);
+            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), engine,
+            NullLogger<DocumentTextExtractor>.Instance);
 
         // 每页 10 字，上限 15：第 2 页越界后不再渲染第 3 页
         var result = await extractor.ExtractAsync(ThreeBlankPagesPdf(), "长文档.pdf",
@@ -207,7 +232,9 @@ public sealed class DocumentTextExtractorStructureTests
         Assert.True(result.Success, result.Error);
         Assert.True(result.Truncated);
         Assert.Equal(15, result.Text.Length);
-        Assert.False(renderer.RenderCounts.ContainsKey(3));
+        // 并发流水线下渲染端可能已产出在途页，但截断点之后的页不会进入结果与字符统计
+        Assert.Equal(2, result.OcrPages.Count);
+        Assert.Equal([1, 2], result.OcrPages);
     }
 
     [Fact]
@@ -227,13 +254,14 @@ public sealed class DocumentTextExtractorStructureTests
         Assert.True(result.LayoutApplied);
     }
 
-    private static DocumentTextExtractor Create(DocumentLayoutPage? layout, FakeOcrEngine engine)
-        => new(Options.Create(new AiOptions()), new StubPageRenderer(), new NoopPageNormalizer(),
+    private static DocumentTextExtractor Create(DocumentLayoutPage? layout, FakeOcrEngine engine,
+        IDocumentPageRenderer? renderer = null)
+        => new(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
             new NoopDocumentLayoutAnalyzer
             {
                 IsAvailable = layout is not null,
                 Handler = layout is null ? null : _ => layout,
-            }, engine);
+            }, engine, NullLogger<DocumentTextExtractor>.Instance);
 
     private static FakeOcrEngine Ocr(string text, params OcrTextLine[] lines)
         => new() { IsAvailable = true, Handler = _ => new OcrRecognitionResult(text, Lines: lines) };

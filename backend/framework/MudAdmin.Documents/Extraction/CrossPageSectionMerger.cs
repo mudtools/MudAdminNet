@@ -9,7 +9,9 @@ namespace MudAdmin.Documents.Extraction;
 /// 跨页元素合并（PRD-20 §4.3.3）：
 /// <list type="bullet">
 /// <item>跨页表格：下一段页码连续的表格片段，若表头与当前表头一致（文本集合相同），
-/// 视为同一张表的续页，正文行与 HTML 行直接续接，<c>Page</c> 取起始页。</item>
+/// 视为同一张表的续页，正文行与 HTML 行直接续接，<c>Page</c> 取起始页。
+/// 表头比较基于 <see cref="DocumentSection.Text"/> 的首行网格（PRD-25 §4.5 后 Text 为 `\t` 分隔），
+/// 不再依赖 Markdown `| ... |` 形态；无线表回退无 HTML 时同样可续接。</item>
 /// <item>跨页段落：页码连续的两个页首主片段，若上一段以字母/数字收尾、下一段以
 /// 小写字母或汉字起头（典型断词/标点续接形态），合并为连续块，<c>Page</c> 取起始页。</item>
 /// </list>
@@ -139,14 +141,14 @@ internal static partial class CrossPageSectionMerger
 
     private static bool IsTable(DocumentSection section)
         => section.Kind == DocumentSectionKind.Table
-           && section.Html is { Length: > 0 } && section.Text.Length > 0
-           && section.Text.TrimStart().StartsWith('|');
+           && section.Text.Length > 0
+           && (section.Html is not null || section.Text.Contains('\t'));
 
     /// <summary>两张表的表头行单元格文本集合是否完全一致。</summary>
     private static bool HeaderEquals(string first, string second)
     {
-        var firstHeader = FirstTableRow(first);
-        var secondHeader = FirstTableRow(second);
+        var firstHeader = FirstGridRow(first);
+        var secondHeader = FirstGridRow(second);
         if (firstHeader.Length == 0 || firstHeader.Length != secondHeader.Length)
         {
             return false;
@@ -154,31 +156,16 @@ internal static partial class CrossPageSectionMerger
         return firstHeader.SequenceEqual(secondHeader);
     }
 
-    /// <summary>取 Markdown 表的首行单元格（按 | 切分并剔除空片与分隔行）。</summary>
-    private static string[] FirstTableRow(string text)
+    /// <summary>取首行网格单元格（`\t` 切分，剔除空片）。</summary>
+    private static string[] FirstGridRow(string text)
     {
-        foreach (var line in text.Split('\n'))
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
-            {
-                continue;
-            }
-            if (!trimmed.StartsWith('|'))
-            {
-                return [];
-            }
-            return SplitCells(trimmed);
-        }
-        return [];
+        var line = text.Split('\n').FirstOrDefault(candidate => candidate.Trim().Length > 0);
+        return line is null
+            ? []
+            : line.Split('\t', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    private static string[] SplitCells(string line)
-        => line.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(cell => cell.Length > 0 && !cell.All(ch => ch is '-' or ':' or ' '))
-            .ToArray();
-
-    /// <summary>合并 Markdown：续页去掉重复表头与分隔行，其余行直接追加。</summary>
+    /// <summary>合并文本网格：续页去掉重复表头，其余行直接追加。</summary>
     private static string JoinTableText(string first, string second)
     {
         var builder = new StringBuilder(first.TrimEnd());
@@ -195,16 +182,12 @@ internal static partial class CrossPageSectionMerger
                 skippedHeader = true;
                 continue;
             }
-            if (IsSeparatorRow(line))
-            {
-                continue;
-            }
             builder.Append('\n').Append(line);
         }
         return builder.ToString();
     }
 
-    /// <summary>合并 HTML：把续页数据行追加到 <c>&lt;table&gt;</c> 末尾（表头行去重）。</summary>
+    /// <summary>合并 HTML：跳过续页首个 <c>&lt;tr&gt;</c>（表头已比对一致），其余行追加到 <c>&lt;table&gt;</c> 末尾。</summary>
     private static string? JoinTableHtml(string? first, string? second)
     {
         if (first is null || second is null)
@@ -214,16 +197,12 @@ internal static partial class CrossPageSectionMerger
         var rows = TableRow.Matches(second);
         var appended = new StringBuilder();
         var index = 0;
-        var firstHeader = FirstTableRow(first);
         foreach (Match row in rows)
         {
-            var cells = SplitCells(row.Value);
-            if (index == 0 && cells.SequenceEqual(firstHeader))
+            if (index++ == 0)
             {
-                index++;
                 continue;
             }
-            index++;
             appended.Append('\n').Append(row.Value);
         }
 
@@ -232,9 +211,6 @@ internal static partial class CrossPageSectionMerger
             ? first
             : first.Insert(insertAt, appended.ToString());
     }
-
-    private static bool IsSeparatorRow(string line)
-        => line.Trim().Length > 0 && line.Trim().All(ch => ch is '|' or '-' or ':' or ' ');
 
     /// <summary>
     /// 断词/标点续接判定：上段以字母或数字收尾（未完结语句），下段以小写字母、汉字或数字起头。

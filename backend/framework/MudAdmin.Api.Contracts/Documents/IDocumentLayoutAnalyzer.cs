@@ -78,6 +78,11 @@ public sealed record DocumentLayoutPage(
 
 /// <summary>表格结构网格；行/列从 0 起，Span ≥ 1。</summary>
 /// <param name="Kind">有线/无线分类结果</param>
+/// <param name="Structure">
+/// 官方结构识别的原始快照（docs/PRD/PRD-25 §4.5）：识别成功时由分析器回填，
+/// 供表格还原走组件 <c>PaddleOcrTableRecognition.Merge</c>；
+/// <c>null</c> 表示结构不可用（识别失败/未启用），调用方按区域文本或聚类回退。
+/// </param>
 public sealed record DocumentLayoutTable(
     int Page,
     double Left,
@@ -87,7 +92,8 @@ public sealed record DocumentLayoutTable(
     int RowCount,
     int ColumnCount,
     DocumentTableKind Kind,
-    IReadOnlyList<DocumentLayoutTableCell> Cells);
+    IReadOnlyList<DocumentLayoutTableCell> Cells,
+    DocumentTableStructure? Structure = null);
 
 /// <param name="IsHeader">是否表头单元格（列标题/投影行标题所在行）。</param>
 public sealed record DocumentLayoutTableCell(
