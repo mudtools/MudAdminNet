@@ -631,30 +631,6 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public int RerankMaxTotalChars { get; set; } = 20000;
 
     /// <summary>
-    /// 本地 ONNX 重排总开关。开启后，当请求的 Rerank 模型标识等于 <see cref="OnnxRerankModelKey"/> 时
-    /// 走本地交叉编码器（不访问远程 /rerank 端点、不消耗模型配额）。
-    /// </summary>
-    public bool OnnxRerankEnabled { get; set; }
-
-    /// <summary>本地 ONNX 重排的保留模型标识；智能体或召回测试把 RerankModelKey 填此值即命中本地模型。</summary>
-    public string OnnxRerankModelKey { get; set; } = "onnx-local";
-
-    /// <summary>ONNX 模型文件绝对路径（XLM-R 交叉编码器，输入 input_ids/attention_mask，输出 logits）。</summary>
-    public string OnnxRerankModelPath { get; set; } = "";
-
-    /// <summary>SentencePiece 分词模型路径（sentencepiece.bpe.model；与 ONNX 模型配套）。</summary>
-    public string OnnxRerankTokenizerPath { get; set; } = "";
-
-    /// <summary>本地重排最大序列长度（XLM-R 上限 512）。</summary>
-    public int OnnxRerankMaxLength { get; set; } = 512;
-
-    /// <summary>本地重排推理批大小。</summary>
-    public int OnnxRerankBatchSize { get; set; } = 8;
-
-    /// <summary>ONNX Runtime 线程数（0 表示由运行时决定）。</summary>
-    public int OnnxRerankIntraOpThreads { get; set; }
-
-    /// <summary>
     /// 库级 rank feature 的加分口径：最终分 = 融合分 + <see cref="TagWeight"/>·标签相似度 + 块重要度。
     /// <para>标签相似度来自元数据 schema 中声明 <c>important</c> 的字段（问题命中哪些标签值），
     /// 块重要度为文档首页块 / 标题块 / QA 块的固定加分。只在库级 <c>rank_feature_enabled=true</c> 时生效。</para>
