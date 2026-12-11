@@ -169,7 +169,7 @@ public static class AiAgentConfigCodec
         IReadOnlyList<long>? subAgentIds = null, IReadOnlyList<long>? skillPackageIds = null)
     {
         var mode = AiAgentModes.Normalize(config.Mode)
-                   ?? throw new ServiceException($"智能体编排模式只支持 {AiAgentModes.Single}、{AiAgentModes.Hierarchical}");
+                   ?? throw new ServiceException($"智能体编排模式只支持 {AiAgentModes.SingleAgent}、{AiAgentModes.Hierarchical}");
 
         var modelKey = config.ModelKey?.Trim() ?? string.Empty;
         SysAiModel.ValidateModelKey(modelKey);
@@ -224,15 +224,26 @@ public static class AiAgentConfigCodec
         }
 
         IReadOnlyList<long>? subAgentIds = null;
+        IReadOnlyList<long> declared;
         if (string.Equals(mode, AiAgentModes.Hierarchical, StringComparison.Ordinal))
         {
             // 发布体检从关系表回填时允许为空，交由 AiAgentPublishValidator 出阻断诊断；
             // 草稿入参没有外部来源，空引用就是用户漏配，必须在此拒绝。
-            var declared = externalSubAgentIds ?? orchestration.SubAgentIds;
-            if (declared is not { Count: > 0 } && externalSubAgentIds is null)
+            if (externalSubAgentIds is not null)
+            {
+                // 发布体检从关系表回填：允许为空，交由 AiAgentPublishValidator 出阻断诊断。
+                declared = externalSubAgentIds;
+            }
+            else if (orchestration.SubAgentIds is { Count: > 0 } configured)
+            {
+                // 草稿入参没有外部来源，空引用就是用户漏配，必须在此拒绝。
+                declared = configured;
+            }
+            else
             {
                 throw new ServiceException("hierarchical 模式必须至少引用一个子智能体");
             }
+
             if (declared.Count > 20)
             {
                 throw new ServiceException("子智能体最多 20 个");

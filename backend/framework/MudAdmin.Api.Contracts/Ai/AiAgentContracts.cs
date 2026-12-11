@@ -69,15 +69,15 @@ public sealed record AiAgentSkillsConfig(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? McpServerIds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? SkillPackageIds = null);
 
-/// <summary>智能体编排模式：<paramref name="Single"/> 单智能体；<paramref name="Hierarchical"/> 父调用子（子智能体即工具）。</summary>
+/// <summary>智能体编排模式：<paramref name="SingleAgent"/> 单智能体；<paramref name="Hierarchical"/> 父调用子（子智能体即工具）。</summary>
 public static class AiAgentModes
 {
-    public const string Single = "single";
+    public const string SingleAgent = "single";
     public const string Hierarchical = "hierarchical";
 
     /// <summary>是否合法取值</summary>
     public static bool IsValid(string? value)
-        => string.Equals(value, Single, StringComparison.Ordinal)
+        => string.Equals(value, SingleAgent, StringComparison.Ordinal)
            || string.Equals(value, Hierarchical, StringComparison.Ordinal);
 
     /// <summary>归一化为小写；未知值返回 null（由调用方报错）。</summary>
@@ -249,6 +249,13 @@ public interface IAiAgentRuntimeReader
     /// </summary>
     Task<IReadOnlyList<AiPublishedAgent>> ListPublishedByIdsAsync(IReadOnlyCollection<long> agentIds,
         string? domain, CancellationToken ct = default);
+
+    /// <summary>
+    /// 按草稿版本 ID 读取快照（配置页「草稿预览对话」专用，PRD-24 F1）：
+    /// 校验快照哈希并回填引用关系，适用端恒为管理端；草稿不存在时返回 null。
+    /// 与已发布读取<b>不共用状态过滤</b>：停用的资产仍允许在配置页调试。
+    /// </summary>
+    Task<AiPublishedAgent?> GetDraftAsync(long agentVersionId, CancellationToken ct = default);
 
     /// <summary>
     /// 存在"与已发布快照语义不一致草稿"的智能体 ID 集合。

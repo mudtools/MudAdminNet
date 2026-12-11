@@ -146,7 +146,7 @@ public sealed partial class KnowledgeChunker(
     /// 整篇成块（one 预设与 B3 短路共用）。整篇即子块本身，不再额外物化父行：
     /// 父子隐藏父行模型下父块是独立行，父块与子块重合时再插一行只会重复正文。
     /// </summary>
-    private TextChunk WholeDocumentChunk(string text)
+    private static TextChunk WholeDocumentChunk(string text)
     {
         var trimmed = TextSpans.Trim(text, 0, text.Length);
         var body = text[trimmed.Start..trimmed.End];

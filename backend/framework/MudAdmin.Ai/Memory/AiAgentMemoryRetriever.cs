@@ -158,7 +158,7 @@ public sealed partial class AiAgentMemoryRetriever(
 
     /// <summary>单通道打分：与改造前逐字一致的口径（余弦/关键词 × 0.7 + 重要度归一 × 0.3）。</summary>
     private static List<(SysAiAgentMemory Memory, double Score)> ScoreSingleChannel(
-        IReadOnlyList<(SysAiAgentMemory Memory, double Similarity)> similarities)
+        List<(SysAiAgentMemory Memory, double Similarity)> similarities)
     {
         var scored = new List<(SysAiAgentMemory Memory, double Score)>(similarities.Count);
         foreach (var (memory, similarity) in similarities)
@@ -243,7 +243,7 @@ public sealed partial class AiAgentMemoryRetriever(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogDebug(ex, "记忆命中热度累加失败（不影响本次召回）");
+                Log.LogRecordHitsFailed(logger, ex);
             }
         });
     }
@@ -319,5 +319,8 @@ public sealed partial class AiAgentMemoryRetriever(
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "记忆向量通道不可用，本轮降级为关系库单通道召回")]
         public static partial void LogVectorChannelFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "记忆命中热度累加失败（不影响本次召回）")]
+        public static partial void LogRecordHitsFailed(ILogger logger, Exception exception);
     }
 }

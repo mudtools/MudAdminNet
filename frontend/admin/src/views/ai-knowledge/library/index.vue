@@ -10,7 +10,7 @@ import {
   aiKnowledgeList,
   aiKnowledgeRemove,
 } from '@/api/ai/knowledge';
-import { Page, useVbenModal } from '@/components';
+import { Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -26,6 +26,7 @@ import {
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
+  Empty,
   message,
   Pagination,
   Popconfirm,
@@ -41,7 +42,7 @@ import { VxeGrid } from 'vxe-table';
 import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
 import { columns, isReferenceBlocked, referenceNames } from './data';
 import KnowledgeCard from './knowledge-card.vue';
-import KnowledgeFormModal from './knowledge-form-modal.vue';
+import KnowledgeFormDrawerComponent from './knowledge-form-drawer.vue';
 import KnowledgeSearchForm from './knowledge-search.vue';
 
 defineOptions({ name: 'AiKnowledgeLibrary' });
@@ -63,8 +64,10 @@ function handleGrants(record: AiKnowledge) {
 
 const router = useRouter();
 const statusSavingId = ref<null | number | string>(null);
-const formOpen = ref(false);
-const editing = ref<AiKnowledge | null>(null);
+/** 知识库表单：16 个字段的配置型任务用抽屉承载，高度全屏、底部按钮常驻 */
+const [KnowledgeFormDrawer, knowledgeFormApi] = useVbenDrawer({
+  connectedComponent: KnowledgeFormDrawerComponent,
+});
 const tableLoading = ref(false);
 /** 卡片视图加载失败：与"暂无数据"区分，展示内联错误占位 + 重试 */
 const cardError = ref(false);
@@ -192,20 +195,37 @@ async function refresh() {
 }
 
 function handleAdd() {
-  editing.value = null;
-  formOpen.value = true;
+  knowledgeFormApi.setData({ record: null }).open();
 }
 
 function handleEdit(record: AiKnowledge) {
-  editing.value = record;
-  formOpen.value = true;
+  knowledgeFormApi.setData({ record }).open();
 }
 
 /** 文档工作台：以 ?knowledgeId= 打开工作区标签页（同库复用同一 tab） */
-function openWorkspace(record: AiKnowledge) {
+function openWorkspaceById(id: number | string) {
   void router.push({
     path: '/ai-knowledge/workspace',
-    query: { knowledgeId: String(record.id) },
+    query: { knowledgeId: String(id) },
+  });
+}
+
+function openWorkspace(record: AiKnowledge) {
+  openWorkspaceById(record.id);
+}
+
+/** 新建成功：给出「去上传文档」的下一步，避免建完库不知道该做什么 */
+function handleCreated(id: number | string) {
+  message.success({
+    content: h('span', [
+      t('pages.ai.knowledge.createdTip'),
+      h(
+        'a',
+        { class: 'ml-2', onClick: () => openWorkspaceById(id) },
+        t('pages.ai.knowledge.goUpload'),
+      ),
+    ]),
+    duration: 5,
   });
 }
 
@@ -306,9 +326,7 @@ async function handleRemove(record: AiKnowledge) {
               </div>
             </template>
             <template #empty>
-              <div class="text-muted-foreground py-10 text-sm">
-                {{ $t('pages.ai.knowledge.emptyTip') }}
-              </div>
+              <Empty :description="$t('pages.ai.knowledge.emptyTip')" />
             </template>
             <template #name="{ row }">
               <div class="font-medium">{{ row.name }}</div>
@@ -508,9 +526,9 @@ async function handleRemove(record: AiKnowledge) {
                 </div>
                 <div
                   v-else-if="!cardLoading && cardRows.length === 0"
-                  class="text-muted-foreground py-10 text-sm"
+                  class="flex min-h-[240px] items-center justify-center"
                 >
-                  {{ $t('pages.ai.knowledge.emptyTip') }}
+                  <Empty :description="$t('pages.ai.knowledge.emptyTip')" />
                 </div>
                 <div
                   v-else-if="cardRows.length > 0"
@@ -550,11 +568,7 @@ async function handleRemove(record: AiKnowledge) {
       </div>
     </Spin>
 
-    <KnowledgeFormModal
-      v-model:open="formOpen"
-      :record="editing"
-      @reload="() => refresh()"
-    />
+    <KnowledgeFormDrawer @created="handleCreated" @reload="() => refresh()" />
     <KnowledgeGrantsModal @reload="() => refresh()" />
   </Page>
 </template>

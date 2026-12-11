@@ -37,6 +37,19 @@ vi.mock('@/components', () => ({
   },
 }));
 
+// 标准搜索组件来自 @/components/table barrel（会带入完整表单控件依赖），
+// 这里只渲染工具栏并保留 submit / reset 事件，由用例直接驱动提交
+vi.mock('@/components/table', () => ({
+  SearchForm: {
+    name: 'SearchForm',
+    props: ['fields', 'keyword'],
+    setup:
+      (_: unknown, { slots }: { slots: Record<string, () => unknown> }) =>
+      () =>
+        h('div', { class: 'search-form' }, slots.toolbar?.() as never),
+  },
+}));
+
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: state.push }),
 }));
@@ -101,7 +114,29 @@ vi.mock('antdv-next', async () => {
         return () =>
           h('div', { class: 'dropdown' }, [
             h('div', { class: 'dropdown-trigger' }, slots.default?.()),
-            h('div', { class: 'dropdown-menu' }, JSON.stringify(props.menu)),
+            h(
+              'div',
+              { class: 'dropdown-menu' },
+              (props.menu?.items ?? []).map((item: any) =>
+                h(
+                  'button',
+                  {
+                    class: [
+                      'dropdown-item',
+                      item.disabled ? 'is-disabled' : '',
+                    ].join(' '),
+                    'data-key': item.key,
+                    disabled: item.disabled,
+                    onClick: () => {
+                      if (!item.disabled) {
+                        props.menu?.onClick?.({ key: item.key });
+                      }
+                    },
+                  },
+                  item.label,
+                ),
+              ),
+            ),
           ]);
       },
     },
@@ -238,8 +273,21 @@ vi.mock('antdv-next', async () => {
           ]);
       },
     },
-    Tag: passthrough('Tag', ['color']),
+    Tag: {
+      name: 'Tag',
+      props: ['color'],
+      emits: ['click'],
+      setup(_: unknown, { emit, slots }: any) {
+        return () =>
+          h(
+            'span',
+            { class: 'tag', onClick: () => emit('click') },
+            slots.default?.(),
+          );
+      },
+    },
     Tooltip: passthrough('Tooltip', ['title']),
+    Checkbox: passthrough('Checkbox', ['checked']),
     message: state.message,
   };
 });
@@ -380,9 +428,94 @@ describe('跨库文档与索引页', () => {
     expect(api.aiKnowledgeOpsDocuments).toHaveBeenCalledWith(
       expect.objectContaining({ pageNum: 1, pageSize: 20 }),
     );
-    expect(wrapper.text()).toContain('总计');
+    expect(wrapper.text()).toContain('共 1 篇');
     expect(wrapper.text()).toContain('制度库');
     expect(wrapper.text()).toContain('KBDOC-001');
+  });
+
+  it('状态条把两套状态聚合为总数与四个chip，异常项高亮', async () => {
+    api.aiKnowledgeOpsSummary.mockResolvedValue({
+      cancelled: 0,
+      deadLettered: 1,
+      failed: 2,
+      pending: 3,
+      processing: 1,
+      ready: 4,
+      total: 11,
+      vectorFailed: 1,
+      vectorPending: 2,
+      vectorSyncing: 1,
+      vectorSynced: 4,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const status = wrapper.find('.summary-status');
+    expect(status.text()).toContain('共 11 篇');
+    // 进行中 = 待处理 + 处理中；同步中 = 向量待同步 + 向量同步中。
+    expect(status.text()).toContain('进行中 4');
+    expect(status.text()).toContain('同步中 3');
+    // 失败 = 文档失败 + 向量失败。
+    expect(status.text()).toContain('失败 3');
+    expect(status.text()).toContain('死信 1');
+  });
+
+  it('点击失败 chip 直接勾选仅看失败并刷新队列', async () => {
+    api.aiKnowledgeOpsSummary.mockResolvedValue({
+      cancelled: 0,
+      deadLettered: 0,
+      failed: 2,
+      pending: 0,
+      processing: 0,
+      ready: 1,
+      total: 3,
+      vectorFailed: 1,
+      vectorPending: 0,
+      vectorSyncing: 0,
+      vectorSynced: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const chip = wrapper
+      .find('.summary-status')
+      .findAll('.tag')
+      .find((node) => node.text().includes('失败'));
+    await chip?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsDocuments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ onlyFailed: true }),
+    );
+  });
+
+  it('点击死信 chip 切换到死信 Tab 并拉取列表', async () => {
+    api.aiKnowledgeOpsSummary.mockResolvedValue({
+      cancelled: 0,
+      deadLettered: 1,
+      failed: 0,
+      pending: 0,
+      processing: 0,
+      ready: 1,
+      total: 2,
+      vectorFailed: 0,
+      vectorPending: 0,
+      vectorSyncing: 0,
+      vectorSynced: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const chip = wrapper
+      .find('.summary-status')
+      .findAll('.tag')
+      .find((node) => node.text().includes('死信'));
+    await chip?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeOpsVectorDeletes).toHaveBeenCalledWith(
+      expect.objectContaining({ pageNum: 1, pageSize: 20 }),
+    );
   });
 
   it('无编辑/删除权限时按钮置灰', async () => {
@@ -393,11 +526,11 @@ describe('跨库文档与索引页', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    // 只在当前表格内找行操作，避免命中「向量删除死信」Tab 标题。
-    const buttons = wrapper.findAll('.table button');
-    const reprocess = buttons.find((node) => node.text().includes('重新索引'));
-    const remove = buttons.find((node) => node.text().includes('删除'));
-    expect(reprocess?.attributes('disabled')).toBeDefined();
+    // 行操作已收进「更多」下拉，这里只在当前表格的菜单项里校验禁用态。
+    const items = wrapper.findAll('.table .dropdown-item');
+    const cancel = items.find((node) => node.text().includes('取消索引'));
+    const remove = items.find((node) => node.text().includes('删除'));
+    expect(cancel?.attributes('disabled')).toBeDefined();
     expect(remove?.attributes('disabled')).toBeDefined();
   });
 
@@ -406,14 +539,14 @@ describe('跨库文档与索引页', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    const buttons = wrapper.findAll('.table button');
+    const items = wrapper.findAll('.table .dropdown-item');
     expect(
-      buttons
-        .find((node) => node.text().includes('重新索引'))
+      items
+        .find((node) => node.text().includes('取消索引'))
         ?.attributes('disabled'),
     ).toBeDefined();
     expect(
-      buttons
+      items
         .find((node) => node.text().includes('删除'))
         ?.attributes('disabled'),
     ).toBeDefined();
@@ -439,7 +572,7 @@ describe('跨库文档与索引页', () => {
     await flushPromises();
 
     const menu = wrapper.find('.dropdown-menu').text();
-    expect(menu).toContain('库默认');
+    expect(menu).toContain('重新索引');
     expect(menu).toContain('按基础档位重跑');
     expect(menu).toContain('按增强档位重跑');
     expect(menu).toContain('按视觉档位重跑');
@@ -476,7 +609,7 @@ describe('跨库文档与索引页', () => {
 
     expect(wrapper.text()).toContain('索引进度 40%');
     const cancel = wrapper
-      .findAll('button')
+      .findAll('.table .dropdown-item')
       .find((node) => node.text().includes('取消索引'));
     expect(cancel?.attributes('disabled')).toBeUndefined();
   });
@@ -598,18 +731,8 @@ describe('跨库文档与索引页', () => {
 
     expect(wrapper.text()).toContain('未识别到文本');
 
-    const select = wrapper
-      .findAll('select')
-      .find((node) =>
-        node
-          .findAll('option')
-          .some((option) => option.attributes('value') === 'NoTextFound'),
-      );
-    if (!select) {
-      throw new Error('未找到 OCR 失败类型筛选');
-    }
-    select.element.value = 'NoTextFound';
-    await select.trigger('change');
+    const searchForm = wrapper.findComponent({ name: 'SearchForm' });
+    searchForm.vm.$emit('submit', { ocrFailureKind: 'NoTextFound' });
     await flushPromises();
 
     expect(api.aiKnowledgeOpsDocuments).toHaveBeenLastCalledWith(

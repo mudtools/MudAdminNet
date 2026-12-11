@@ -2,14 +2,18 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Push;
+using MudAdmin.Application.Ai;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;
+using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.Ai;
 
@@ -17,7 +21,11 @@ namespace MudAdmin.Api.Controllers.Ai;
 [OperLog("AI 智能体")]
 [Route("ai/agent")]
 [Authorize]
-public sealed class AiAgentController(IMediator mediator) : ControllerBase
+public sealed partial class AiAgentController(
+    IMediator mediator,
+    IAiChatStreamClient streamClient,
+    IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions,
+    ILogger<AiAgentController> logger) : ControllerBase
 {
     [HttpGet("list")]
     [OperLog("AI 智能体", BusinessType.Query, Action = "查询智能体列表", Target = "AI 智能体")]
@@ -146,5 +154,100 @@ public sealed class AiAgentController(IMediator mediator) : ControllerBase
         }
         await mediator.Send(new DeleteSysAiAgentCommand(idArray, body.Versions), ct);
         return R.Ok();
+    }
+
+    /// <summary>
+    /// 草稿预览流式对话（POST /ai/agent/preview-chat/stream）：仅配置者可用（ai:agent:edit）。
+    /// 请求携带 <c>previewAgentVersionId</c>（草稿版本），服务端按草稿快照执行整轮对话；
+    /// 不落会话/用量、不占配额、忽略客户端 sessionId（每轮新上下文）、不召回长期记忆。
+    /// 用于「保存前知道效果」的配置闭环（PRD-24 F1）；正常对话请走 /ai/chat/stream。
+    /// </summary>
+    [HttpPost("preview-chat/stream")]
+    [SseEndpoint]
+    [OperLog("AI 智能体", BusinessType.Other, Action = "试聊智能体草稿", Target = "AI 智能体")]
+    [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RequirePermission("ai:agent:edit")]
+    public async Task PreviewChatStream([FromBody] AiChatRequest body, CancellationToken ct)
+    {
+        if (body.PreviewAgentVersionId is null or <= 0)
+        {
+            throw new ServiceException("缺少草稿版本标识");
+        }
+
+        // 预览固定智能体作用域：调用方无需也不得传 agentId/knowledgeBaseId/sessionId
+        body = body with { AgentId = null, KnowledgeBaseId = null, SessionId = null };
+        await using var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
+        var serializerOptions = jsonOptions.Value.JsonSerializerOptions;
+
+        using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var heartbeat = HeartbeatAsync(sse, heartbeatCts.Token);
+        try
+        {
+            await foreach (var chunk in streamClient.ChatStreamAsync(body, ct))
+            {
+                await sse.SendEventAsync("message", JsonSerializer.Serialize(chunk, serializerOptions));
+            }
+
+            await sse.SendEventAsync("done", "[DONE]");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 客户端断开属正常路径
+        }
+        catch (Exception ex)
+        {
+            // 与 /ai/chat/stream 同口径：业务异常文案脱敏后回传，其余只写日志
+            var known = ex is ServiceException or DomainException;
+            var code = ex is AiChatException aiException
+                ? aiException.ErrorCode
+                : AiChatErrorCodes.UpstreamError;
+            var message = known ? ex.Message : "AI 服务调用失败，请稍后重试";
+            if (!known)
+            {
+                Log.LogPreviewChatFailed(logger, ex, body.PreviewAgentVersionId);
+            }
+            else
+            {
+                Log.LogPreviewChatBusinessRule(logger, ex, code, body.PreviewAgentVersionId);
+            }
+
+            await sse.SendEventAsync("error",
+                JsonSerializer.Serialize(new { code, message }, serializerOptions));
+        }
+        finally
+        {
+            await heartbeatCts.CancelAsync();
+            await heartbeat;
+        }
+    }
+
+    /// <summary>预览流心跳：与 /ai/chat/stream 同口径的注释帧，防止网关空闲断流。</summary>
+    private static async Task HeartbeatAsync(SseClient sse, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (!await sse.SendCommentAsync("ping"))
+                {
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常收敛
+        }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "智能体草稿预览流式对话失败（previewAgentVersionId={PreviewAgentVersionId}）")]
+        public static partial void LogPreviewChatFailed(ILogger logger, Exception exception, long? previewAgentVersionId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "智能体草稿预览业务规则拒绝（code={Code}, previewAgentVersionId={PreviewAgentVersionId}）")]
+        public static partial void LogPreviewChatBusinessRule(ILogger logger, Exception exception, string code, long? previewAgentVersionId);
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -102,7 +103,14 @@ public sealed partial class MafAiChatClient(
     private readonly ILogger _logger = loggerFactory.CreateLogger<MafAiChatClient>();
 
     public async Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
-        => (await ChatCoreAsync(request, null, ct)).Reply;
+    {
+        if (IsPreview(request))
+        {
+            // 非流式没有可清理的落库路径，直接拒绝，避免“预览”变“真写”
+            throw new DomainException("草稿预览仅支持流式对话");
+        }
+        return (await ChatCoreAsync(request, null, ct)).Reply;
+    }
 
     /// <summary>
     /// 子智能体调用（PRD-23 §3.1）：独立 threadId（不复用父会话历史）+ 父子轮归因。
@@ -119,7 +127,9 @@ public sealed partial class MafAiChatClient(
 
         var (reply, tokens) = await ChatCoreAsync(
             new AiChatRequest(NormalizeThreadId(threadId),
-                [new AiChatMessage("user", input)], AgentId: subAgent.AgentId),
+                [new AiChatMessage("user", input)], AgentId: subAgent.AgentId,
+                // 父链路处于草稿预览时子调用继承预览语义（不落库、不配额），仍按已发布快照执行
+                PreviewAgentVersionId: context.Preview ? 0 : null),
             new MafTurnInfo(idGenerator?.NextId() ?? 0, context.ParentTurnId, context.Depth,
                 subAgent.AgentId, context.MaxReferenceDepth), ct);
         return new AiSubAgentResult(reply.Content, tokens.Input, tokens.Output);
@@ -157,14 +167,20 @@ public sealed partial class MafAiChatClient(
         {
             // 配置阶段失败（缺密钥/端点非法）不降级：那是在掩盖配置问题，必须让管理员看到
             conversation = await PrepareAsync(request, null, ct, turnInfo: turnInfo);
-            await ReserveQuotaAsync(conversation.Model, reserved, ct);
+            if (!IsPreview(request))
+            {
+                await ReserveQuotaAsync(conversation.Model, reserved, ct);
+            }
             attempted = true;
 
             if (conversation.NoHitReply is not null)
             {
                 var noHitAnswer = await contentMasker.MaskAsync(conversation.NoHitReply, ct);
-                await AppendTurnAsync(conversation, noHitAnswer, tokens, degradedFrom, startedAt,
-                    IsSubAgentThread: turnInfo is not null);
+                if (!IsPreview(request))
+                {
+                    await AppendTurnAsync(conversation, noHitAnswer, tokens, degradedFrom, startedAt,
+                        IsSubAgentThread: turnInfo is not null);
+                }
                 success = true;
                 return (new AiChatReply(conversation.SessionId, noHitAnswer, conversation.Model.ModelName,
                         conversation.Model.ModelKey, degradedFrom, conversation.Citations,
@@ -197,9 +213,15 @@ public sealed partial class MafAiChatClient(
 
                     // 记录本跳失败模型；归还其预留（失败调用不计配额），再沿链降级重投
                     degradedChain.Add(conversation.Model.ModelKey);
-                    await ReleaseReservedAsync(reserved);
+                    if (!IsPreview(request))
+                    {
+                        await ReleaseReservedAsync(reserved);
+                    }
                     conversation = await PrepareAsync(request, fallback, ct, conversation, turnInfo);
-                    await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                    if (!IsPreview(request))
+                    {
+                        await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                    }
                 }
             }
 
@@ -219,8 +241,11 @@ public sealed partial class MafAiChatClient(
             var reasoningContent = string.IsNullOrWhiteSpace(reasoningRaw)
                 ? null
                 : await contentMasker.MaskAsync(reasoningRaw, ct);
-            await AppendTurnAsync(conversation, answer, tokens, degradedFrom, startedAt,
-                PersistableReasoning(reasoningContent), turnInfo is not null);
+            if (!IsPreview(request))
+            {
+                await AppendTurnAsync(conversation, answer, tokens, degradedFrom, startedAt,
+                    PersistableReasoning(reasoningContent), turnInfo is not null);
+            }
             var recommendations = await RecommendQuestionsAsync(conversation, answer, ct);
             success = true;
             return (new AiChatReply(conversation.SessionId, answer, conversation.Model.ModelName,
@@ -236,8 +261,11 @@ public sealed partial class MafAiChatClient(
                 {
                     await ReleaseReservedAsync(reserved);
                 }
-                await RecordUsageAsync(conversation, success, stream: false, startedAt, tokens, degradedFrom,
-                    turnInfo);
+                if (!IsPreview(request))
+                {
+                    await RecordUsageAsync(conversation, success, stream: false, startedAt, tokens, degradedFrom,
+                        turnInfo);
+                }
             }
         }
     }
@@ -264,7 +292,10 @@ public sealed partial class MafAiChatClient(
         try
         {
             conversation = await PrepareAsync(request, null, ct, turnInfo: turnInfo);
-            await ReserveQuotaAsync(conversation.Model, reserved, ct);
+            if (!IsPreview(request))
+            {
+                await ReserveQuotaAsync(conversation.Model, reserved, ct);
+            }
             // 流式回复按滑窗增量掩码（跨帧词不漏掩码）；掩码后的文本同时用于下发与落库
             var mask = await contentMasker.StartAsync(ct);
             var reasoningMask = await contentMasker.StartAsync(ct);
@@ -280,10 +311,13 @@ public sealed partial class MafAiChatClient(
             {
                 serviceAttempted = true;
                 var visible = mask.Push(conversation.NoHitReply) + mask.Flush();
-                await AppendTurnAsync(conversation, visible, tokens, degradedFrom, startedAt,
-                    IsSubAgentThread: turnInfo is not null);
-                await RecordUsageAsync(conversation, true, stream: true, startedAt, tokens, degradedFrom,
-                    turnInfo);
+                if (!IsPreview(request))
+                {
+                    await AppendTurnAsync(conversation, visible, tokens, degradedFrom, startedAt,
+                        IsSubAgentThread: turnInfo is not null);
+                    await RecordUsageAsync(conversation, true, stream: true, startedAt, tokens, degradedFrom,
+                        turnInfo);
+                }
                 usageRecorded = true;
                 completed = true;
                 quotaSettled = visible.Length > 0;
@@ -318,10 +352,16 @@ public sealed partial class MafAiChatClient(
 
                 // 记录本跳失败模型；归还预留后沿链降级重投，直到链耗尽
                 streamChain.Add(conversation.Model.ModelKey);
-                await ReleaseReservedAsync(reserved);
+                if (!IsPreview(request))
+                {
+                    await ReleaseReservedAsync(reserved);
+                }
                 quotaSettled = true;
                 conversation = await PrepareAsync(request, fallback, ct, conversation, turnInfo);
-                await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                if (!IsPreview(request))
+                {
+                    await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                }
                 quotaSettled = false;
             }
 
@@ -469,17 +509,20 @@ public sealed partial class MafAiChatClient(
             if (conversation is not null)
             {
                 // 客户端 abort（ct 已取消）时同样保存：用 None，且仅在有可见输出时写入
-                await AppendTurnAsync(conversation, answer.ToString(), tokens, degradedFrom, startedAt,
-                    PersistableReasoning(reasoning.ToString()), turnInfo is not null);
-                if (serviceAttempted && !usageRecorded)
+                if (!IsPreview(request))
                 {
-                    await RecordUsageAsync(conversation, completed, stream: true, startedAt, tokens, degradedFrom,
-                        turnInfo);
+                    await AppendTurnAsync(conversation, answer.ToString(), tokens, degradedFrom, startedAt,
+                        PersistableReasoning(reasoning.ToString()), turnInfo is not null);
+                    if (serviceAttempted && !usageRecorded)
+                    {
+                        await RecordUsageAsync(conversation, completed, stream: true, startedAt, tokens,
+                            degradedFrom, turnInfo);
+                    }
                 }
             }
 
             // 首个可见输出前的失败、取消或主动 Dispose 都不计为已服务
-            if (!quotaSettled && answer.Length == 0)
+            if (!quotaSettled && answer.Length == 0 && !IsPreview(request))
             {
                 await ReleaseReservedAsync(reserved);
             }
@@ -666,7 +709,7 @@ public sealed partial class MafAiChatClient(
             throw new AiChatException(AiChatErrorCodes.ScopeConflict, "不能同时指定智能体与知识库");
         }
 
-        var publishedAgent = previous?.PublishedAgent ?? await ResolvePublishedAgentAsync(request.AgentId, ct);
+        var publishedAgent = previous?.PublishedAgent ?? await ResolveAgentAsync(request, ct);
         // 顶层请求的深度上限取发布快照编排值（子智能体调用由父链路传入，不走此分支）——
         // 写死常量会让「引用深度」配置在运行期完全不生效。
         if (turnInfo.ParentTurnId is null)
@@ -760,7 +803,8 @@ public sealed partial class MafAiChatClient(
             throw new DomainException("会话标识不合法");
         }
 
-        var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
+        // 预览模式每轮新上下文：忽略客户端 sessionId，避免草稿调试污染真实会话历史
+        var sessionId = IsPreview(request) || string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
             : request.SessionId.Trim();
 
@@ -779,14 +823,14 @@ public sealed partial class MafAiChatClient(
                 subAgents = (await agentRuntimeReader.ListPublishedByIdsAsync(publishedAgent.SubAgentIds, domain, ct))
                     .Where(sub => publishedAgent.SubAgentIds.Contains(sub.AgentId)).ToArray();
                 subContext = new AiSubAgentCallContext(turnInfo.TurnId, turnInfo.Depth + 1,
-                    sessionId, turnInfo.MaxReferenceDepth);
+                    sessionId, turnInfo.MaxReferenceDepth, Preview: IsPreview(request));
             }
 
             var visibleTools = await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
-                publishedAgent.RuntimeSkills, ct,
+                publishedAgent.RuntimeSkills,
                 excludeWriteTools: string.Equals(chatMode, AiChatModes.Ask, StringComparison.Ordinal),
                 subAgents: subAgents, subContext: subContext, subAgentInvoker: subAgentInvoker,
-                skillRefs: publishedAgent.SkillRefs);
+                skillRefs: publishedAgent.SkillRefs, ct: ct);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标（M0）
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
@@ -812,7 +856,10 @@ public sealed partial class MafAiChatClient(
             var recentHistory = await LoadRecentTurnsForCondenseAsync(scope, userContent, sessionId, ct);
             // 记忆召回与知识检索并行且各自独立超时：记忆慢不能拖住首帧
             var knowledgeTask = RetrieveKnowledgeAsync(scope, publishedAgent, userContent, recentHistory, model, ct);
-            var memoryTask = RecallMemoryAsync(publishedAgent, userContent, ct);
+            // 预览不召回长期记忆：调试场景不应把用户历史记忆带入，也无“记忆落库”语义
+            var memoryTask = IsPreview(request)
+                ? Task.FromResult<IReadOnlyList<AiChatHistoryMessage>>([])
+                : RecallMemoryAsync(publishedAgent, userContent, ct);
             await Task.WhenAll(knowledgeTask, memoryTask);
             (knowledgeContext, citations, noHitReply) = await knowledgeTask;
             memoryContext = await memoryTask;
@@ -828,14 +875,14 @@ public sealed partial class MafAiChatClient(
         // 历史与 RAG 参考资料共用发布快照中的字符预算；检索优先，剩余额度才用于历史。
         var userId = currentUser.UserId ?? 0;
         // 上下文消息上限：智能体编排预算为主，模型级 max_context_messages 非 0 时只能更小。
-        var maxMessages = publishedAgent.Config.Orchestration.MaxMessages;
+        var maxMessages = ResolveMaxMessages(publishedAgent);
         if (model.MaxContextMessages > 0)
         {
             maxMessages = Math.Min(maxMessages, model.MaxContextMessages);
         }
 
         var maxTurns = Math.Max(1, maxMessages / 2);
-        var maxContextChars = Math.Clamp(publishedAgent.Config.Orchestration.MaxContextChars, 1_000, 1_000_000);
+        var maxContextChars = Math.Clamp(ResolveMaxContextChars(publishedAgent), 1_000, 1_000_000);
         // 可用预算（PRD-23 §3.2）= 编排字符预算 − 本轮检索字符 − 系统指令字符；
         // token 口径同源换算后传给存储，使「触发判定」与「裁剪执行」用同一把尺（V4）。
         var retrievalChars = knowledgeContext.Sum(message => message.Content.Length);
@@ -849,7 +896,7 @@ public sealed partial class MafAiChatClient(
             maxTurns, historyChars, scope.Kind, scope.ScopeId, capacityTokens,
             new AiCompactionPolicy(compactionSettings.MinKeptTurns, compactionSettings.TriggerRatio,
                 compactionSettings.TargetRatio), ct);
-        if (context is { ContextReset: true })
+        if (!IsPreview(request) && context is { ContextReset: true })
         {
             await mediator.Send(new ResetAiChatContextCommand(sessionId, model.ModelKey,
                 publishedAgent.AgentId, publishedAgent.AgentVersionId, scope.Kind, scope.ScopeId,
@@ -1001,6 +1048,26 @@ public sealed partial class MafAiChatClient(
         }
 
         return await knowledgeScopeResolver.ResolveAsync(request.KnowledgeBaseId.Value, ct);
+    }
+
+    /// <summary>草稿预览模式：请求携带预览版本标识即生效（子调用传 0 继承语义）。</summary>
+    private static bool IsPreview(AiChatRequest request) => request.PreviewAgentVersionId is not null;
+
+    /// <summary>
+    /// 解析本轮智能体：草稿预览取草稿快照（PRD-24 F1），其余走已发布口径。
+    /// </summary>
+    private async Task<AiPublishedAgent> ResolveAgentAsync(AiChatRequest request, CancellationToken ct)
+    {
+        if (request.PreviewAgentVersionId is > 0)
+        {
+            // 草稿可能尚未发布，不能走已发布口径；适用端恒管理端，停用资产也允许配置页调试
+            var draft = await agentRuntimeReader.GetDraftAsync(request.PreviewAgentVersionId.Value, ct)
+                ?? throw new AiChatException(AiChatErrorCodes.AgentUnavailable,
+                    "智能体草稿不存在或已被覆盖，请保存后重试");
+            return draft;
+        }
+
+        return await ResolvePublishedAgentAsync(request.AgentId, ct);
     }
 
     private async Task<AiPublishedAgent> ResolvePublishedAgentAsync(long? agentId, CancellationToken ct)
@@ -1268,7 +1335,7 @@ public sealed partial class MafAiChatClient(
             : new HashSet<long>(scope.KnowledgeIds);
         var violations = 0;
         var citations = new List<AiChatCitation>(retrieved.Citations.Count);
-        var bodies = new List<string>(retrieved.Citations.Count);
+        var bodies = new List<string?>(retrieved.Citations.Count);
         for (var index = 0; index < retrieved.Citations.Count; index++)
         {
             var citation = retrieved.Citations[index];
@@ -1310,7 +1377,7 @@ public sealed partial class MafAiChatClient(
         for (var index = 0; index < citations.Count; index++)
         {
             var citation = citations[index];
-            contextText.Append($"[ID:{index + 1}] 知识库：{citation.KnowledgeName}；文件：{citation.FileName}\n")
+            contextText.Append(CultureInfo.InvariantCulture, $"[ID:{index + 1}] 知识库：{citation.KnowledgeName}；文件：{citation.FileName}\n")
                 .Append(bodies[index]).Append('\n');
         }
         contextText.Append("</knowledge_context>\n").Append(CitationPromptSpec);
@@ -1813,6 +1880,12 @@ public sealed partial class MafAiChatClient(
         var keep = Math.Max(0, maxChars - StoredTruncationMarker.Length);
         return content[..keep] + StoredTruncationMarker;
     }
+
+    /// <summary>读取发布快照的编排预算（上下文消息条数上限）。</summary>
+    private static int ResolveMaxMessages(AiPublishedAgent agent) => agent.Config.Orchestration.MaxMessages;
+
+    /// <summary>读取发布快照的编排预算（上下文字符上限）。</summary>
+    private static int ResolveMaxContextChars(AiPublishedAgent agent) => agent.Config.Orchestration.MaxContextChars;
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

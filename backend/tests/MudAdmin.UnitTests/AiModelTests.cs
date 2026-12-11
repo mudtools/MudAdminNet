@@ -32,6 +32,15 @@ public class AiModelTests
     private static readonly string[] ExpectedAddOperations = ["reset-default", "add:new"];
     private static readonly string[] ExpectedSetDefaultOperations = ["reset-default", "update:new"];
 
+    // 降级链夹具（CA1861：常量数组提为静态只读，避免每次调用重新分配）
+    private static readonly string[] FallbackBackup = ["backup"];
+    private static readonly string[] FallbackA = ["a"];
+    private static readonly string[] FallbackBC = ["b", "c"];
+    private static readonly string[] FallbackBadKey = ["Bad Key"];
+    private static readonly string[] FallbackTarget = ["target"];
+    private static readonly string[] FallbackOld = ["old"];
+    private static readonly string[] FallbackVictim = ["victim"];
+
     // ── 桩件 ─────────────────────────────────────────────
 
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
@@ -501,7 +510,7 @@ public class AiModelTests
     {
         var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
             "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
-            fallbackChain: new[] { "backup" }, reasoningEffort: AiReasoningEfforts.High,
+            fallbackChain: FallbackBackup, reasoningEffort: AiReasoningEfforts.High,
             reasoningOutput: AiReasoningOutputs.Full);
 
         entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
@@ -518,7 +527,7 @@ public class AiModelTests
     {
         Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType,
             null, "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
-            fallbackChain: new[] { "backup" }, dimension: 768));
+            fallbackChain: FallbackBackup, dimension: 768));
     }
 
     [Fact]
@@ -772,7 +781,7 @@ public class AiModelTests
     {
         var ex = Assert.Throws<DomainException>(() =>
             SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y", "0",
-                "N", null, fallbackChain: new[] { "a" }));
+                "N", null, fallbackChain: FallbackA));
         Assert.Contains("自身", ex.Message);
     }
 
@@ -780,15 +789,15 @@ public class AiModelTests
     public void 降级链空集合表示清除且非法标识被拒绝()
     {
         var entity = SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
-            "0", "N", null, fallbackChain: new[] { "b", "c" });
-        Assert.Equal(new[] { "b", "c" }, entity.GetFallbackChain());
+            "0", "N", null, fallbackChain: FallbackBC);
+        Assert.Equal(FallbackBC, entity.GetFallbackChain());
 
         entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, fallbackChain: []);
         Assert.False(entity.HasFallback);
 
         Assert.Throws<DomainException>(() =>
             entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
-                fallbackChain: new[] { "Bad Key" }));
+                fallbackChain: FallbackBadKey));
     }
 
     [Fact]
@@ -870,7 +879,7 @@ public class AiModelTests
         var repository = new FakeRepository();
         repository.Seed(Entity("target"));
         var dependent = repository.Seed(Entity("dependent"));
-        dependent.FallbackChainJson = SysAiModel.SerializeFallbackChain(new[] { "target" }, "dependent");
+        dependent.FallbackChainJson = SysAiModel.SerializeFallbackChain(FallbackTarget, "dependent");
         var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
         var bo = Bo("target", modelType: SysAiModel.EmbeddingModelType, dimension: 768);
         bo.Id = 1;
@@ -889,7 +898,7 @@ public class AiModelTests
         var repository = new FakeRepository();
         repository.Seed(Entity("old"));
         var other = repository.Seed(Entity("other"));
-        other.FallbackChainJson = SysAiModel.SerializeFallbackChain(new[] { "old" }, "other");
+        other.FallbackChainJson = SysAiModel.SerializeFallbackChain(FallbackOld, "other");
         var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
 
         var bo = Bo("renamed");
@@ -908,7 +917,7 @@ public class AiModelTests
         repository.Seed(Entity("victim", isDefault: true));
         var keeper = repository.Seed(Entity("keeper"));
         var dependent = repository.Seed(Entity("dependent"));
-        dependent.FallbackChainJson = SysAiModel.SerializeFallbackChain(new[] { "victim" }, "dependent");
+        dependent.FallbackChainJson = SysAiModel.SerializeFallbackChain(FallbackVictim, "dependent");
 
         // 默认模型不可删 → 先把默认项挪到 keeper
         repository.Items.Single(item => item.ModelKey == "victim").MarkDefault(false);

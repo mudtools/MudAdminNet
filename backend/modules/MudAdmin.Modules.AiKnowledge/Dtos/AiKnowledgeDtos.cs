@@ -4,13 +4,16 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 namespace MudAdmin.Modules.AiKnowledge.Dtos;
 
 /// <summary>
-/// 召回测试默认参数（单一来源）：预览入参默认值与 <c>GET /ai/knowledge/limits</c> 下发共用，
+/// 召回测试默认参数（单一来源）：预览入参默认值、同查库数上限与 <c>GET /ai/knowledge/limits</c> 下发共用，
 /// 避免前端硬编码与后端默认值漂移。
 /// </summary>
 public static class AiKnowledgePreviewDefaults
 {
     public const int DefaultTopK = 5;
     public const double DefaultThreshold = 0.2;
+
+    /// <summary>同查库数上限：校验、导出与前端选择器提示共用，禁止各处复制字面量。</summary>
+    public const int MaxPreviewTargets = 20;
 }
 
 public sealed record AiKnowledgeEmbeddingModelOption(
@@ -173,7 +176,7 @@ public sealed record AiKnowledgeChunkVo(
     long? VectorTargetId);
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
-    int DefaultTopK, double DefaultThreshold);
+    int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
 
 /// <summary>
 /// 文档工作台首屏与轮询摘要：只含库基本信息、四类文档计数与能力位，

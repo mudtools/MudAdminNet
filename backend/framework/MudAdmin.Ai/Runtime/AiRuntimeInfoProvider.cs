@@ -169,7 +169,7 @@ public sealed partial class AiRuntimeInfoProvider(
     private async Task<List<string>> CollectToolNamesAsync(AiAgentSkillsConfig? skills, CancellationToken ct)
     {
         var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
-        var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, skills, ct);
+        var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, skills, ct: ct);
         return names.ToList();
     }
 

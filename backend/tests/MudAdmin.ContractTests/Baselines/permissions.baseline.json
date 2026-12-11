@@ -24,6 +24,9 @@
     "AiAgentController.List": [
       "ai:agent:query"
     ],
+    "AiAgentController.PreviewChatStream": [
+      "ai:agent:edit"
+    ],
     "AiAgentController.Publish": [
       "ai:agent:publish"
     ],
@@ -127,7 +130,8 @@
       "ai:knowledge:permission:set"
     ],
     "AiKnowledgeController.Limits": [
-      "ai:knowledge:list"
+      "ai:knowledge:list",
+      "ai:knowledge:query"
     ],
     "AiKnowledgeController.List": [
       "ai:knowledge:list"

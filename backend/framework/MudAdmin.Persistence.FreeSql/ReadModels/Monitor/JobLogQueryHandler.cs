@@ -6,6 +6,7 @@ using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
@@ -56,6 +57,12 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
                 a.CostTime,
                 a.LogType), cancellationToken);
 
-        return PageResult.Build(rows, total);
+        // 构造参数投影不经过实体元数据，UtcAop 拿不到属性、无法标记 Kind（读出为 Unspecified）。
+        // 不补标会按浮空时间序列化（无 Z），前端只当作墙上时间原样展示，看起来就是「没有转本地时间」。
+        return PageResult.Build(
+            rows.Select(row => row with { StartTime = AsUtc(row.StartTime), StopTime = AsUtc(row.StopTime) }).ToList(),
+            total);
     }
+
+    private static DateTime? AsUtc(DateTime? value) => value is { } time ? DateUtils.EnsureUtc(time) : null;
 }

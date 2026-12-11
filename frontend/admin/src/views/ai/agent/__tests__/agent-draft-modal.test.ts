@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   aiMcpServerList: vi.fn(),
   aiModelList: vi.fn(),
   aiPromptList: vi.fn(),
+  aiSkillPackageList: vi.fn(),
   getAiToolList: vi.fn(),
 }));
 
@@ -36,6 +37,16 @@ const state = vi.hoisted(() => ({
     setData: vi.fn(),
   },
   promptModalOptions: null as any,
+  previewModalApi: {
+    close: vi.fn(),
+    getData: vi.fn(),
+    lock: vi.fn(),
+    modalLoading: vi.fn(),
+    open: vi.fn(),
+    setData: vi.fn(),
+  },
+  previewModalOptions: null as any,
+  modalCallIndex: 0,
   confirm: vi.fn(),
   validate: vi.fn(),
   warning: vi.fn(),
@@ -43,6 +54,9 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/views/ai/prompt/prompt-modal.vue', () => ({
   default: { name: 'PromptModal' },
+}));
+vi.mock('@/views/ai/agent/agent-preview-dialog.vue', () => ({
+  default: { name: 'AgentPreviewDialog' },
 }));
 
 vi.mock('@/api/ai/agent', () => api);
@@ -54,6 +68,9 @@ vi.mock('@/api/ai/mcp-server', () => ({
 }));
 vi.mock('@/api/ai/model', () => ({ aiModelList: api.aiModelList }));
 vi.mock('@/api/ai/prompt', () => ({ aiPromptList: api.aiPromptList }));
+vi.mock('@/api/ai/skill-package', () => ({
+  aiSkillPackageList: api.aiSkillPackageList,
+}));
 vi.mock('@/api/ai/tool', () => ({ getAiToolList: api.getAiToolList }));
 vi.mock('@mud/foundation', async (importOriginal) => {
   // 只补表单栅格：CLIENT_IDS（clientId 来源）等导出必须保留真实实现
@@ -66,22 +83,34 @@ vi.mock('@mud/foundation', async (importOriginal) => {
 });
 vi.mock('@/components', () => ({
   useVbenModal: (options: any) => {
-    // 组件内有两次调用：智能体弹窗本体 + 内联提示词弹窗，按调用顺序区分
-    const isAgentModal = state.modalOptions === null;
-    if (isAgentModal) {
+    // 组件内有三次调用：智能体弹窗本体、内联提示词弹窗、草稿试聊抽屉，按顺序区分
+    state.modalCallIndex += 1;
+    const index = state.modalCallIndex;
+    if (index === 1) {
       state.modalOptions = options;
-    } else {
+    } else if (index === 2) {
       state.promptModalOptions = options;
+    } else {
+      state.previewModalOptions = options;
     }
     return [
       {
-        name: isAgentModal ? 'BasicModal' : 'PromptModalHost',
+        name:
+          index === 1
+            ? 'BasicModal'
+            : index === 2
+              ? 'PromptModalHost'
+              : 'PreviewDialogHost',
         props: ['title', 'width'],
         setup(_: unknown, { slots }: any) {
           return () => slots.default?.();
         },
       },
-      isAgentModal ? state.modalApi : state.promptModalApi,
+      index === 1
+        ? state.modalApi
+        : index === 2
+          ? state.promptModalApi
+          : state.previewModalApi,
     ];
   },
 }));
@@ -139,6 +168,9 @@ vi.mock('antdv-next', () => {
       },
     },
     Switch: passthrough('AntSwitch'),
+    Alert: passthrough('AntAlert', ['class', 'message', 'type']),
+    Collapse: passthrough('AntCollapse', ['activeKey', 'ghost', 'size']),
+    CollapsePanel: passthrough('AntCollapsePanel', ['header', 'key']),
     Tabs: {
       name: 'AntTabs',
       props: ['activeKey', 'size'],
@@ -164,6 +196,17 @@ vi.mock('antdv-next', () => {
         return () => [slots.default?.(), slots.content?.()];
       },
     },
+    Select: passthrough('AntSelect', [
+      'allowClear',
+      'disabled',
+      'loading',
+      'optionFilterProp',
+      'options',
+      'placeholder',
+      'showSearch',
+      'size',
+      'value',
+    ]),
   };
 });
 
@@ -186,6 +229,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.modalOptions = null;
   state.promptModalOptions = null;
+  state.previewModalOptions = null;
+  state.modalCallIndex = 0;
   state.validate.mockReset();
   state.validate.mockResolvedValue(true);
   state.modalApi.getData.mockReturnValue({ agentId: 'agent-1' });
@@ -193,6 +238,7 @@ beforeEach(() => {
   api.aiPromptList.mockResolvedValue({ rows: [] });
   api.aiKnowledgeList.mockResolvedValue({ rows: [] });
   api.aiMcpServerList.mockResolvedValue({ rows: [] });
+  api.aiSkillPackageList.mockResolvedValue([]);
   api.aiAgentList.mockResolvedValue({ rows: [], total: 0 });
   api.getAiToolList.mockResolvedValue({ items: [] });
   api.aiAgentConfigSchema.mockResolvedValue({ properties: {} });
@@ -247,7 +293,7 @@ describe('智能体草稿编辑', () => {
       backgroundImg: '/background.png',
       description: '保留说明',
       icon: 'lucide:bot-message-square',
-      knowledgeIds: ['700'],
+      knowledgeIds: [700],
       mcpServerIds: ['9001'],
       name: '知识助手',
       status: '1',
@@ -260,7 +306,7 @@ describe('智能体草稿编辑', () => {
         agentKey: 'knowledge-assistant',
         config: expect.objectContaining({
           basic: expect.objectContaining({ backgroundImg: '/background.png' }),
-          knowledge: expect.objectContaining({ ids: ['700'] }),
+          knowledge: expect.objectContaining({ ids: [700] }),
           skills: expect.objectContaining({ mcpServerIds: ['9001'] }),
         }),
         description: '保留说明',
@@ -277,7 +323,7 @@ describe('智能体草稿编辑', () => {
     await state.modalOptions.onOpenChange(true);
 
     expect(api.aiKnowledgeList).not.toHaveBeenCalled();
-    expect((wrapper.vm as any).formData.knowledgeIds).toEqual(['700']);
+    expect((wrapper.vm as any).formData.knowledgeIds).toEqual([700]);
   });
 
   it('以已发布快照为起点时不预填提示词版本，避免无意钉住旧版本', async () => {
@@ -396,7 +442,7 @@ describe('智能体草稿编辑', () => {
       expect((wrapper.vm as any).formData).toMatchObject({
         agentKey: 'knowledge-assistant',
         description: '保留说明',
-        knowledgeIds: ['701'],
+        knowledgeIds: [701],
         mcpServerIds: ['9002'],
         name: '知识助手',
         status: '1',
@@ -406,10 +452,10 @@ describe('智能体草稿编辑', () => {
       expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
         expect.objectContaining({
           config: expect.objectContaining({
-            knowledge: expect.objectContaining({ ids: ['701'] }),
+            knowledge: expect.objectContaining({ ids: [701] }),
             skills: expect.objectContaining({ mcpServerIds: ['9002'] }),
           }),
-          knowledgeIds: ['701'],
+          knowledgeIds: [701],
         }),
       );
     },
@@ -422,8 +468,9 @@ describe('智能体草稿编辑', () => {
 
     (wrapper.vm as any).applyConfig(undefined);
 
+    // 关系 ID 统一归一为数字后再回填，不再出现 "700" 与 700 混杂
     expect((wrapper.vm as any).formData).toMatchObject({
-      knowledgeIds: ['700'],
+      knowledgeIds: [700],
       mcpServerIds: ['9001'],
     });
   });
@@ -637,5 +684,83 @@ describe('智能体草稿编辑', () => {
     vm.handleRecallChange(false);
 
     expect(vm.formData.strictNoHit).toBe(false);
+  });
+
+  it('分层编排下引用深度随往返保持，越界值被前端规则拦截', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    // 默认 8；buildConfig 原样提交，applyConfig 从快照回填
+    expect(vm.formData.maxReferenceDepth).toBe(8);
+    const config = vm.buildConfig();
+    expect(config.orchestration.maxReferenceDepth).toBe(8);
+
+    vm.formData.maxReferenceDepth = 4;
+    expect(vm.buildConfig().orchestration.maxReferenceDepth).toBe(4);
+
+    // 1–8 之外即时报错，不依赖后端弹错
+    await expect(
+      vm.numericRules.maxReferenceDepth[0].validator({}, 9),
+    ).rejects.toThrow();
+    await expect(
+      vm.numericRules.maxReferenceDepth[0].validator({}, 1),
+    ).resolves.toBeUndefined();
+  });
+
+  it('分层编排未选子智能体时校验失败，选中后通过', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+    vm.formData.mode = 'hierarchical';
+    vm.formData.subAgentIds = [];
+
+    const requiredRule = vm.formRules.subAgentIds[0];
+    await expect(requiredRule.validator({}, [])).rejects.toThrow();
+
+    await expect(requiredRule.validator({}, [700])).resolves.toBeUndefined();
+    vm.formData.mode = 'single';
+    await expect(requiredRule.validator({}, [])).resolves.toBeUndefined();
+  });
+
+  it('一键移除失效引用，保留仍然可用的绑定', async () => {
+    api.aiMcpServerList.mockResolvedValue({
+      rows: [{ id: 9001, name: 'docs', endpoint: 'http://127.0.0.1/mcp' }],
+    });
+    api.aiSkillPackageList.mockResolvedValue([
+      { description: '', id: 55, name: 'package-a', version: 2 },
+    ]);
+    api.aiAgentList.mockResolvedValue({
+      rows: [
+        {
+          agentKey: 'sub-agent',
+          id: 66,
+          isBuiltIn: false,
+          name: '子助手',
+          publishedVersionId: 'ver-1',
+        },
+      ],
+      total: 1,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    // 已保存但当前列表未返回的引用判定为失效
+    vm.formData.mcpServerIds = ['9001', '9002'];
+    vm.formData.skillPackageIds = [55, 56];
+    vm.formData.subAgentIds = [66, 67];
+
+    expect(vm.invalidMcpIds).toEqual(['9002']);
+    expect(vm.invalidSkillPackageIds).toEqual([56]);
+    expect(vm.invalidSubAgentIds).toEqual([67]);
+    expect(vm.invalidReferenceCount).toBe(3);
+
+    vm.clearInvalidReferences();
+
+    expect(vm.formData.mcpServerIds).toEqual(['9001']);
+    expect(vm.formData.skillPackageIds).toEqual([55]);
+    expect(vm.formData.subAgentIds).toEqual([66]);
+    expect(vm.invalidReferenceCount).toBe(0);
   });
 });

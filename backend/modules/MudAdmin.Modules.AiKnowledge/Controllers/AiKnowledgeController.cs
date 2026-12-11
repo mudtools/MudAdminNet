@@ -42,12 +42,13 @@ public sealed class AiKnowledgeController(
     private const string AdminClientId = "mud-admin-2026";
 
     [HttpGet("limits")]
-    [RequirePermission("ai:knowledge:list")]
+    [RequirePermission("ai:knowledge:query", "ai:knowledge:list")]
     [OperLog("知识库上传限制", BusinessType.Query, Action = "查询", Target = "知识库")]
     public R<AiKnowledgeLimitsVo> Limits()
         => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
             textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray(),
-            AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold));
+            AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold,
+            AiKnowledgePreviewDefaults.MaxPreviewTargets));
 
     [HttpPost("preview")]
     [RequirePermission("ai:knowledge:query")]
@@ -307,9 +308,10 @@ public sealed class AiKnowledgeController(
     private async Task<long[]> ValidatePreviewRequestAsync(AiKnowledgePreviewBo body, CancellationToken ct)
     {
         var knowledgeIds = body.KnowledgeIds.Distinct().ToArray();
-        if (knowledgeIds.Length is 0 or > 20)
+        if (knowledgeIds.Length is 0 or > AiKnowledgePreviewDefaults.MaxPreviewTargets)
         {
-            throw new ServiceException("请选择 1-20 个知识库");
+            throw new ServiceException(
+                $"请选择 1-{AiKnowledgePreviewDefaults.MaxPreviewTargets} 个知识库");
         }
         if (string.IsNullOrWhiteSpace(body.Query))
         {

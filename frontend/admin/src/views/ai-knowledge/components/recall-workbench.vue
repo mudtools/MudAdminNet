@@ -2,7 +2,7 @@
 import type {
   AiKnowledgePreviewItem,
   AiKnowledgePreviewTrace,
-  AiKnowledgeRerankModelOption,
+
   AiMetadataFilter,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
@@ -19,8 +19,8 @@ import {
   aiKnowledgePreview,
   aiKnowledgePreviewExport,
   aiKnowledgePreviewExportMulti,
-  aiKnowledgeRerankModels,
 } from '@/api/ai/knowledge';
+import { ModelSelect } from '@/components/model-select';
 import { downloadFileFromBlob } from '@/utils/download';
 import { SearchOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -53,6 +53,8 @@ export interface RecallTarget {
   readyCount: number;
   /** 停用库禁选；缺省视为启用（工作台摘要路径不带该字段） */
   enabled?: boolean;
+  /** 向量模型不可用（如模型被删）：禁选并在提交前拦截；缺省视为可用 */
+  embeddingModelUnavailable?: boolean;
   rerankModelKey?: null | string;
   metadataSchemaJson?: null | string;
 }
@@ -62,7 +64,7 @@ defineOptions({ name: 'AiKnowledgeRecallWorkbench' });
 const props = defineProps<{
   /** 分段正文需要 ai:knowledge:read + ReadBit */
   canRead: boolean;
-  /** 是否展示导出入口（单库/多库均可用，未就绪或空结果时隐藏） */
+  /** 是否展示导出入口（单库/多库均可用，无结果时按钮随空态隐藏） */
   showExport: boolean;
   targets: RecallTarget[];
 }>();
@@ -92,8 +94,11 @@ const previewIncludeTrace = ref(false);
 const previewTrace = ref<AiKnowledgePreviewTrace | null>(null);
 /** 结果视图：平铺按分数降序；分组视图组间按组内最高分、组内仍按分数 */
 const groupedView = ref(false);
-const previewTopK = ref(5);
-const previewThreshold = ref(0.2);
+/** 本地兜底默认值：/limits 拉取失败时初始值与输入框 placeholder 共用，消除「显示为空、提交却按默认执行」的口径差。 */
+const FallbackTopK = 5;
+const FallbackThreshold = 0.2;
+const previewTopK = ref(FallbackTopK);
+const previewThreshold = ref(FallbackThreshold);
 
 // —— 元数据过滤条件构造器（仅单库模式）：字段来自库级 schema，提交前本地校验 ——
 const OPERATOR_LABEL_KEYS: Record<string, string> = {
@@ -193,9 +198,14 @@ function removeFilterCondition(index: number) {
 }
 
 /** 默认召回参数由后端 limits 下发，避免前端硬编码与后端默认值漂移。 */
+const defaultTopK = ref(FallbackTopK);
+const defaultThreshold = ref(FallbackThreshold);
+
 async function loadPreviewDefaults() {
   try {
     const limits = await aiKnowledgeLimits();
+    defaultTopK.value = limits.defaultTopK;
+    defaultThreshold.value = limits.defaultThreshold;
     previewTopK.value = limits.defaultTopK;
     previewThreshold.value = limits.defaultThreshold;
   } catch {
@@ -204,52 +214,12 @@ async function loadPreviewDefaults() {
 }
 
 // —— 重排（查询期策略；单库默认取库级配置，多库取全局不预填）——
-const rerankModelOptions = ref<AiKnowledgeRerankModelOption[]>([]);
-const rerankOptionsLoading = ref(false);
-const rerankOptionsLoaded = ref(false);
 const rerankTouched = ref(false);
 const previewRerankKey = ref<null | string>(
   isSingle.value ? (props.targets[0]?.rerankModelKey ?? null) : null,
 );
 
-const previewRerankOptions = computed(() => {
-  const options = rerankModelOptions.value.map((model) => ({
-    value: model.modelKey,
-    label: `${model.displayName}（${model.modelKey}）${model.enabled ? '' : ` · ${t('pages.ai.knowledge.modelDisabled')}`}`,
-  }));
-  const key = previewRerankKey.value;
-  if (key && !options.some((option) => option.value === key)) {
-    options.push({
-      label: t('pages.ai.agent.modelUnavailable', { key }),
-      value: key,
-    });
-  }
-  return options;
-});
-
-/** 选项在面板首次可用时拉取一次；失败只提示不阻断召回测试。 */
-async function ensureRerankOptions() {
-  if (rerankOptionsLoaded.value) {
-    return;
-  }
-  rerankOptionsLoaded.value = true;
-  rerankOptionsLoading.value = true;
-  try {
-    rerankModelOptions.value = await aiKnowledgeRerankModels();
-  } catch (caught) {
-    rerankModelOptions.value = [];
-    message.warning(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.rerankModelsLoadFailed'),
-    );
-  } finally {
-    rerankOptionsLoading.value = false;
-  }
-}
-
 onMounted(() => {
-  void ensureRerankOptions();
   void loadPreviewDefaults();
 });
 
@@ -263,9 +233,10 @@ watch(
     filterDraft.value = createEmptyFilterDraft();
     filterErrors.value = [];
     if (!rerankTouched.value) {
-      previewRerankKey.value = isSingle.value
-        ? (props.targets[0]?.rerankModelKey ?? null)
-        : null;
+      // 单库跟随库级配置；多库保留当前选择（含从单库切来时带入的库级默认），避免静默丢失用户已选模型。
+      if (isSingle.value) {
+        previewRerankKey.value = props.targets[0]?.rerankModelKey ?? null;
+      }
     }
   },
 );
@@ -293,12 +264,35 @@ const groupedItems = computed(() => {
     .sort((a, b) => b.top - a.top);
 });
 
-/** 提交前本地校验停用库：后端对任一不可用库整批抛错，选择阶段即拦截。 */
-function assertTargetsEnabled(): boolean {
+/** 所选库中存在未就绪（无索引文档）的库：用于空结果归因引导，避免把「还没索引好」误当「没有匹配」。 */
+const hasUnreadyLibrary = computed(() =>
+  props.targets.some((target) => target.readyCount === 0),
+);
+
+/** 结果卡片外观：无原文查看权限时去掉手型与悬停反馈，避免"点了没反应"的误解。 */
+const resultCardClass = computed(() => [
+  'bg-muted/40 rounded-lg px-3 py-2 transition-colors',
+  props.canRead ? 'hover:bg-muted cursor-pointer' : 'cursor-default',
+]);
+
+/**
+ * 提交前本地校验不可测库（停用 / 向量模型不可用）：后端对任一不可用库整批抛错，
+ * 选择阶段与提交阶段双拦截，避免用户做一次必然失败的召回。
+ */
+function assertTargetsTestable(): boolean {
   const disabled = props.targets.find((target) => target.enabled === false);
   if (disabled) {
     message.error(
       t('pages.ai.knowledge.previewTargetDisabled', { name: disabled.name }),
+    );
+    return false;
+  }
+  const modelMissing = props.targets.find(
+    (target) => target.embeddingModelUnavailable === true,
+  );
+  if (modelMissing) {
+    message.error(
+      `${t('pages.ai.knowledge.previewTargetModelUnavailable')}：${modelMissing.name}`,
     );
     return false;
   }
@@ -309,7 +303,7 @@ async function runPreview() {
   if (props.targets.length === 0) {
     return;
   }
-  if (!assertTargetsEnabled()) {
+  if (!assertTargetsTestable()) {
     return;
   }
   if (!previewQuery.value.trim()) {
@@ -339,6 +333,10 @@ async function runPreview() {
     previewElapsed.value = result.elapsedMilliseconds;
     previewTrace.value = result.trace ?? null;
   } catch (caught) {
+    // 失败即清空上一轮结果与耗时，避免把旧结果误当本轮命中（与换库必清空对称）。
+    previewItems.value = [];
+    previewElapsed.value = 0;
+    previewTrace.value = null;
     message.error(
       caught instanceof Error
         ? caught.message
@@ -374,7 +372,8 @@ async function handleExportPreview() {
       rerankModelKey: previewRerankKey.value || undefined,
       threshold: previewThreshold.value,
       topK: previewTopK.value,
-      metadataFilter: built.filter ?? undefined,
+      // 与预览路径完全同构：元数据过滤仅单库生效，多库不携带。
+      metadataFilter: isSingle.value ? (built.filter ?? undefined) : undefined,
     };
     const blob = isSingle.value
       ? await aiKnowledgePreviewExport(String(props.targets[0]!.id), payload)
@@ -419,9 +418,10 @@ function openChunks(target: {
   chunksOpen.value = true;
 }
 
-/** 召回结果点击：无原文读取权限时只保留片段展示，不打开分段（避免 403） */
+/** 召回结果点击：无原文读取权限时只保留片段展示并明确告知，不打开分段（避免 403） */
 function handlePick(item: AiKnowledgePreviewItem) {
   if (!props.canRead) {
+    message.info(t('pages.ai.knowledge.previewNoReadPermission'));
     return;
   }
   openChunks({
@@ -444,7 +444,16 @@ function handlePick(item: AiKnowledgePreviewItem) {
       />
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label class="flex items-center gap-2">
-          <span class="text-muted-foreground text-xs">
+          <!-- 多库模式 TopK 为融合后总条数，与用户直觉的「每库 K 条」有差异，需显式说明 -->
+          <Tooltip
+            v-if="!isSingle"
+            :title="$t('pages.ai.knowledge.topKHintMulti')"
+          >
+            <span class="text-muted-foreground border-b border-dashed text-xs">
+              {{ $t('pages.ai.knowledge.topKLabel') }}
+            </span>
+          </Tooltip>
+          <span v-else class="text-muted-foreground text-xs">
             {{ $t('pages.ai.knowledge.topKLabel') }}
           </span>
           <InputNumber
@@ -452,6 +461,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
             class="w-20"
             :max="50"
             :min="1"
+            :placeholder="String(defaultTopK)"
           />
         </label>
         <label class="flex items-center gap-2">
@@ -464,6 +474,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
             :max="1"
             :min="0"
             :step="0.05"
+            :placeholder="String(defaultThreshold)"
           />
         </label>
         <!-- 元数据过滤：跨库模式下键集不一致，直接隐藏并说明原因 -->
@@ -565,15 +576,13 @@ function handlePick(item: AiKnowledgePreviewItem) {
             {{ $t('pages.ai.knowledge.previewRerankLabel') }}
           </span>
         </Tooltip>
-        <Select
+        <ModelSelect
           v-model:value="previewRerankKey"
           allow-clear
           class="w-52"
-          :loading="rerankOptionsLoading"
-          :options="previewRerankOptions"
           :placeholder="$t('pages.ai.knowledge.previewRerankPlaceholder')"
-          show-search
-          option-filter-prop="label"
+          purpose="Rerank"
+          source="knowledge"
           @change="rerankTouched = true"
         />
         <Button
@@ -597,9 +606,12 @@ function handlePick(item: AiKnowledgePreviewItem) {
         </span>
       </div>
 
-      <!-- 召回过程：默认收起，开启开关且返回 trace 时才出现 -->
+      <!-- 召回过程：默认收起；仅当开启开关且确有通道/阶段数据时才出现，避免空区块 -->
       <div
-        v-if="previewTrace"
+        v-if="
+          previewTrace &&
+          (previewTrace.channels.length > 0 || previewTrace.stages.length > 0)
+        "
         class="bg-card flex flex-col gap-2 rounded-lg px-3 py-2"
       >
         <div class="flex flex-wrap items-center gap-2">
@@ -681,7 +693,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
           <div
             v-for="item in group.items"
             :key="item.chunkId"
-            class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+            :class="resultCardClass"
             @click="handlePick(item)"
           >
             <div class="flex items-center justify-between gap-2">
@@ -703,6 +715,29 @@ function handlePick(item: AiKnowledgePreviewItem) {
             >
               {{ item.snippet }}
             </div>
+            <div
+              v-if="
+                item.heading ||
+                item.endPosition > item.startPosition ||
+                item.page
+              "
+              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
+            >
+              <span v-if="item.heading">
+                {{ $t('pages.ai.knowledge.headingLabel') }}{{ item.heading }}
+              </span>
+              <span v-if="item.endPosition > item.startPosition">
+                {{
+                  $t('pages.ai.knowledge.positionLabel', {
+                    end: item.endPosition,
+                    start: item.startPosition,
+                  })
+                }}
+              </span>
+              <span v-if="item.page">
+                {{ $t('pages.ai.knowledge.pageLabel', { page: item.page }) }}
+              </span>
+            </div>
           </div>
         </div>
       </template>
@@ -710,7 +745,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
         <div
           v-for="item in orderedItems"
           :key="item.chunkId"
-          class="bg-muted/40 hover:bg-muted cursor-pointer rounded-lg px-3 py-2 transition-colors"
+          :class="resultCardClass"
           @click="handlePick(item)"
         >
           <div class="flex items-center justify-between gap-2">
@@ -769,7 +804,9 @@ function handlePick(item: AiKnowledgePreviewItem) {
         <Empty
           :description="
             previewElapsed > 0 && !previewLoading
-              ? $t('pages.ai.knowledge.noPreview')
+              ? hasUnreadyLibrary
+                ? $t('pages.ai.knowledge.previewEmptyNoReady')
+                : $t('pages.ai.knowledge.noPreview')
               : $t('pages.ai.knowledge.previewIdleHint')
           "
         />

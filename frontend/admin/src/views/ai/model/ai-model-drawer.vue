@@ -26,6 +26,7 @@ import {
   FormInputPassword,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { ModelSelect } from '@/components/model-select';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -1001,17 +1002,18 @@ async function handleClosed() {
           name="fallbackChain"
         >
           <div class="grid grid-cols-3 gap-x-3">
-            <Select
+            <ModelSelect
               v-for="slot in MAX_FALLBACK_CHAIN"
               :key="slot"
               allow-clear
               class="w-full"
+              :keep-unavailable="false"
               :options="fallbackSlotOptions[slot - 1]"
-              option-filter-prop="label"
+              purpose="Chat"
+              source="system"
               :placeholder="
                 $t('pages.ai.model.fallbackSlotPlaceholder', { slot })
               "
-              show-search
               :value="fallbackSlots[slot - 1]"
               @change="
                 (value: string | undefined) =>

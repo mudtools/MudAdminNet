@@ -13,7 +13,7 @@ namespace MudAdmin.Ai.Chat;
 /// 真正执行时两者都已构造完成，取到的即同一作用域实例。
 /// </para>
 /// </summary>
-public sealed class AiSubAgentInvoker(IServiceProvider serviceProvider, ILogger<AiSubAgentInvoker> logger)
+public sealed partial class AiSubAgentInvoker(IServiceProvider serviceProvider, ILogger<AiSubAgentInvoker> logger)
     : IAiSubAgentInvoker
 {
     public async Task<AiSubAgentResult> InvokeAsync(AiPublishedAgent subAgent, string input, string threadId,
@@ -35,8 +35,15 @@ public sealed class AiSubAgentInvoker(IServiceProvider serviceProvider, ILogger<
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "子智能体{SubAgentId}调用失败，降级为空结果", subAgent.AgentId);
+            Log.LogSubAgentInvokeFailed(logger, ex, subAgent.AgentId);
             return new AiSubAgentResult($"子智能体「{subAgent.Name}」调用失败：{ex.Message}", 0, 0);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "子智能体{SubAgentId}调用失败，降级为空结果")]
+        public static partial void LogSubAgentInvokeFailed(ILogger logger, Exception exception, long subAgentId);
     }
 }

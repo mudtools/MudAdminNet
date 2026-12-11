@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RecallWorkbench from '../recall-workbench.vue';
 
 const state = vi.hoisted(() => ({
-  message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  message: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
 }));
 
 const api = vi.hoisted(() => ({
@@ -122,7 +127,13 @@ vi.mock('antdv-next', async () => {
       },
     },
     Input,
-    InputNumber: passthrough('InputNumber', ['max', 'min', 'step', 'value']),
+    InputNumber: passthrough('InputNumber', [
+      'max',
+      'min',
+      'placeholder',
+      'step',
+      'value',
+    ]),
     message: state.message,
     Segmented: {
       name: 'Segmented',
@@ -323,6 +334,24 @@ describe('召回工作台（跨库对比实现）', () => {
     expect(api.aiKnowledgePreview).not.toHaveBeenCalled();
   });
 
+  it('向量模型不可用的库在提交前本地拦截，文案与停用区分', async () => {
+    const wrapper = mountWorkbench([
+      {
+        embeddingModelUnavailable: true,
+        id: '1',
+        name: '模型失效库',
+        readyCount: 1,
+      },
+    ]);
+    await flushPromises();
+    await runQuery(wrapper);
+
+    expect(state.message.error).toHaveBeenCalledWith(
+      '向量模型不可用：模型失效库',
+    );
+    expect(api.aiKnowledgePreview).not.toHaveBeenCalled();
+  });
+
   it('召回载荷携带全部选中库 id', async () => {
     const wrapper = mountWorkbench([
       { id: '1', name: '制度库', readyCount: 1 },
@@ -404,6 +433,95 @@ describe('召回工作台（跨库对比实现）', () => {
     expect(api.aiKnowledgePreviewExportMulti).not.toHaveBeenCalled();
   });
 
+  it('召回失败时清空上一轮结果与耗时，不把旧命中误当本轮', async () => {
+    api.aiKnowledgePreview
+      .mockResolvedValueOnce({
+        elapsedMilliseconds: 8,
+        items: [makeItem(0.9, '1', '制度库', '11')],
+        trace: null,
+      })
+      .mockRejectedValueOnce(new Error('boom'));
+    const wrapper = mountWorkbench([
+      { id: '1', name: '制度库', readyCount: 1 },
+    ]);
+    await flushPromises();
+    await runQuery(wrapper);
+    expect(wrapper.findAll('.cursor-pointer')).toHaveLength(1);
+
+    await runQuery(wrapper);
+    expect(wrapper.findAll('.cursor-pointer')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('命中 1 条');
+    expect(state.message.error).toHaveBeenCalled();
+  });
+
+  it('单库切多库时保留已选重排模型，不静默重置', async () => {
+    api.aiKnowledgeRerankModels.mockResolvedValue([
+      { displayName: 'RRF 重排', enabled: true, modelKey: 'rrf' },
+    ]);
+    const wrapper = mountWorkbench([
+      {
+        id: '1',
+        name: '制度库',
+        readyCount: 1,
+        rerankModelKey: 'rrf',
+      },
+    ]);
+    await flushPromises();
+    expect(wrapper.findComponent({ name: 'Select' }).props('value')).toBe(
+      'rrf',
+    );
+
+    await wrapper.setProps({
+      targets: [
+        {
+          id: '1',
+          name: '制度库',
+          readyCount: 1,
+          rerankModelKey: 'rrf',
+        },
+        { id: '2', name: '财务库', readyCount: 1 },
+      ],
+    });
+    await flushPromises();
+    expect(wrapper.findComponent({ name: 'Select' }).props('value')).toBe(
+      'rrf',
+    );
+  });
+
+  it('召回条数/阈值输入框以后端默认值占位，消除显示与提交口径差', async () => {
+    const wrapper = mountWorkbench([
+      { id: '1', name: '制度库', readyCount: 1 },
+    ]);
+    await flushPromises();
+
+    const inputs = wrapper.findAllComponents({ name: 'InputNumber' });
+    expect(inputs[0]?.props('placeholder')).toBe('5');
+    expect(inputs[1]?.props('placeholder')).toBe('0.2');
+  });
+
+  it('多库模式在召回条数旁说明 TopK 为融合后总条数', async () => {
+    const multi = mountWorkbench([
+      { id: '1', name: '制度库', readyCount: 1 },
+      { id: '2', name: '财务库', readyCount: 1 },
+    ]);
+    await flushPromises();
+    const multiTitles = multi
+      .findAllComponents({ name: 'Tooltip' })
+      .map((node) => String(node.props('title')));
+    expect(multiTitles.some((title) => title.includes('融合后的总条数'))).toBe(
+      true,
+    );
+
+    const single = mountWorkbench([{ id: '1', name: '制度库', readyCount: 1 }]);
+    await flushPromises();
+    const singleTitles = single
+      .findAllComponents({ name: 'Tooltip' })
+      .map((node) => String(node.props('title')));
+    expect(singleTitles.some((title) => title.includes('融合后的总条数'))).toBe(
+      false,
+    );
+  });
+
   it('无 ReadBit 时不打开分段抽屉', async () => {
     api.aiKnowledgePreview.mockResolvedValue({
       elapsedMilliseconds: 8,
@@ -421,7 +539,35 @@ describe('召回工作台（跨库对比实现）', () => {
     await flushPromises();
     await runQuery(wrapper);
 
-    await wrapper.find('.cursor-pointer').trigger('click');
+    await wrapper.find('.cursor-default').trigger('click');
+    const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
+    expect(drawer.props('open')).toBe(false);
+  });
+
+  it('无 ReadBit 时卡片去掉手型且点击给出明确提示', async () => {
+    api.aiKnowledgePreview.mockResolvedValue({
+      elapsedMilliseconds: 8,
+      items: [makeItem(0.9, '1', '制度库', '11')],
+      trace: null,
+    });
+    const wrapper = mount(RecallWorkbench, {
+      global: { stubs: { KnowledgeChunksDrawer: chunksDrawerStub } },
+      props: {
+        canRead: false,
+        showExport: false,
+        targets: [{ id: '1', name: '制度库', readyCount: 1 }],
+      },
+    });
+    await flushPromises();
+    await runQuery(wrapper);
+
+    const card = wrapper.find('.cursor-default');
+    expect(card.exists()).toBe(true);
+    await card.trigger('click');
+
+    expect(state.message.info).toHaveBeenCalledWith(
+      '无原文查看权限，仅展示命中片段',
+    );
     const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
     expect(drawer.props('open')).toBe(false);
   });

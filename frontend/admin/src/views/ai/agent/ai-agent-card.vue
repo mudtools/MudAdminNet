@@ -5,6 +5,7 @@ import { computed } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
 import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
+import { useI18n } from '@mud/ui/locales';
 import { Tag } from 'antdv-next';
 
 import { domainLabels } from './data';
@@ -16,13 +17,34 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  delete: [record: AiAgent];
   edit: [record: AiAgent];
   publish: [record: AiAgent];
   toggleStatus: [record: AiAgent];
   versions: [record: AiAgent];
 }>();
 
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+
 const statusEnabled = computed(() => props.record.status === '0');
+/** 删除预检：与列表页同口径，内置/已有版本记录不可删（后端同样拒绝） */
+const canDelete = computed(
+  () =>
+    !props.record.isBuiltIn &&
+    !props.record.draftVersionId &&
+    !props.record.publishedVersionId,
+);
+const deleteBlockReason = computed(() => {
+  if (props.record.isBuiltIn) {
+    return t('pages.ai.agent.deleteBlockedBuiltIn');
+  }
+  if (props.record.draftVersionId || props.record.publishedVersionId) {
+    return t('pages.ai.agent.deleteBlockedVersions');
+  }
+  return undefined;
+});
 const domains = computed(() => domainLabels(props.record.visibleDomains));
 const publishedText = computed(() =>
   props.record.publishedVersionNo ? `v${props.record.publishedVersionNo}` : '',
@@ -117,6 +139,14 @@ const updateText = computed(
               ? $t('pages.ai.agent.disableAction')
               : $t('pages.ai.agent.enableAction')
           }}
+        </action-button>
+        <action-button
+          v-access:code="['ai:agent:remove']"
+          :disabled="!canDelete"
+          :title="deleteBlockReason"
+          @click="emit('delete', record)"
+        >
+          {{ $t('pages.ai.agent.removeAction') }}
         </action-button>
       </span>
     </template>

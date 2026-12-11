@@ -339,6 +339,8 @@ export interface AiKnowledgeLimits {
   defaultTopK: number;
   /** 召回测试默认相似度阈值 */
   defaultThreshold: number;
+  /** 召回测试同查库数上限（后端单一来源下发，选择器提示与拒绝阈值共用） */
+  maxPreviewTargets: number;
 }
 
 /** 跨库文档队列行（只读运维台）：一行 = 一个文档，带所属库与当前用户能力位 */

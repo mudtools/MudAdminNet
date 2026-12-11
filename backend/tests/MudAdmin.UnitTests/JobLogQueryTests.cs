@@ -176,6 +176,17 @@ public sealed class JobLogQueryTests : IDisposable
     }
 
     [Fact]
+    public async Task 时间字段应带Utc标记()
+    {
+        // 读模型按构造参数投影，AOP 无法标记 Kind；漏标会以无 Z 的浮空时间下发，前端不换算时区
+        var page = await Query(pageNum: 1, pageSize: 1);
+
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(DateTimeKind.Utc, row.StartTime!.Value.Kind);
+        Assert.Equal(new DateTime(2026, 1, 10, 6, 0, 0), row.StartTime!.Value);
+    }
+
+    [Fact]
     public async Task 白名单排序应生效()
     {
         var page = await Query(orderBy: "costTime", isAsc: "asc");

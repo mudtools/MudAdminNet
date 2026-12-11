@@ -6755,7 +6755,8 @@
       "maxDocumentBytes": "union(integer|string)",
       "allowedExtensions": "array<string>",
       "defaultTopK": "union(integer|string)",
-      "defaultThreshold": "union(number|string)"
+      "defaultThreshold": "union(number|string)",
+      "maxPreviewTargets": "union(integer|string)"
     },
     "AiKnowledgeOpsDocumentVo": {
       "id": "any",
