@@ -2,7 +2,6 @@
 import type {
   AiKnowledgePreviewItem,
   AiKnowledgePreviewTrace,
-
   AiMetadataFilter,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';

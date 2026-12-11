@@ -588,7 +588,6 @@ function clearInvalidReferences() {
   );
 }
 
-
 /** 已保存但当前不可用的重排模型保留为占位，避免编辑时被静默清空 */
 const rerankOptions = computed(() => {
   const options = [...rerankModelOptions.value];
