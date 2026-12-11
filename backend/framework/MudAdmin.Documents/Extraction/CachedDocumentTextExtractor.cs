@@ -77,7 +77,13 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
                      + $"|{limits.MaxChars}|{limits.MaxPdfPages}|{limits.MaxBytes}|{limits.MaxTableRows}"
                      + $"|{limits.MaxOcrPages}|{limits.OcrBudgetSeconds}|{limits.RenderDpi}"
                      + $"|{limits.OcrModelSize}|{limits.LayoutAnalysisEnabled}|{limits.OrientationCorrectionEnabled}"
-                     + $"|{limits.UnwarpEnabled}|{limits.SealRecognitionEnabled}";
+                     + $"|{limits.UnwarpEnabled}|{limits.SealRecognitionEnabled}"
+                     // 执行档位摘要（后端参数变更后必须换键，docs/PRD/PRD-25 §4.2）
+                     + $"|{limits.Ocr.DigestKey}|{limits.Layout.DigestKey}"
+                     // 区域语义描述（PRD-25 BUG-01）：描述文本会进入分段正文，改开关/模型/预算必须换键，
+                     // 否则「关掉再打开」会静默复用旧结果（与索引 digest 的 Extraction 维度同源）。
+                     + $"|{limits.RegionDescriptionEnabled}|{limits.RegionDescribeModel}"
+                     + $"|{limits.RegionDescribeMaxCount}|{limits.RegionDescribeBudgetSeconds}";
         return Convert.ToHexString(hash) + "|" + suffix;
     }
 

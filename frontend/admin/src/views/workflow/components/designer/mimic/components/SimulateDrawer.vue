@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { WorkflowSimulationResult } from '@/api/workflow/definition';
 import type { FlowDocument, FlowStep } from '@mud/workflow/core';
 
@@ -240,7 +241,7 @@ async function run() {
 }
 
 function approverText(step: {
-  approvers?: { nickName?: null | string; userId: number | string }[];
+  approvers?: { nickName?: null | string; userId: ID }[];
 }): string {
   const list = step.approvers ?? [];
   if (list.length === 0) return '—';

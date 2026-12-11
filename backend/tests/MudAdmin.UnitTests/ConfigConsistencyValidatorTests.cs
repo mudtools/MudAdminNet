@@ -670,4 +670,68 @@ public sealed class ConfigConsistencyValidatorTests
         Assert.Empty(ConfigConsistencyValidator.FindIssues(Config(
             ("Oss:RootPath", Path.Combine(Path.GetTempPath(), "mudadmin-upload"))), "Production"));
     }
+
+    [Theory]
+    [InlineData("Ai:Rag:Ocr:Concurrency", "0")]
+    [InlineData("Ai:Rag:Ocr:Concurrency", "17")]
+    [InlineData("Ai:Rag:Ocr:RecBatchLines", "-1")]
+    [InlineData("Ai:Rag:Ocr:SpaceGapRatio", "11")]
+    [InlineData("Ai:Rag:Ocr:PageTimeoutSeconds", "4")]
+    [InlineData("Ai:Rag:Ocr:PageTimeoutSeconds", "601")]
+    [InlineData("Ai:Rag:Ocr:LowConfidenceThreshold", "1.5")]
+    public void OCR执行档位非法值应拒绝启动(string key, string value)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config((key, value)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+                                         && issue.Message.Contains(key.Split(':')[^1]));
+    }
+
+    [Fact]
+    public void OCR后端非法值应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Ocr:Backend", "Cuda")), "Production");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("Backend"));
+    }
+
+    [Fact]
+    public void OCR模型规格非法值应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:OcrModelSize", "Large")), "Production");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("OcrModelSize"));
+    }
+
+    [Theory]
+    [InlineData("Ai:Rag:Layout:ScoreThreshold", "1.5")]
+    [InlineData("Ai:Rag:Layout:Concurrency", "0")]
+    [InlineData("Ai:Rag:Layout:Concurrency", "5")]
+    [InlineData("Ai:Rag:Layout:MaxTablesPerPage", "-1")]
+    public void 版面执行档位非法值应拒绝启动(string key, string value)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config((key, value)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+                                         && issue.Message.Contains(key.Split(':')[^1]));
+    }
+
+    [Fact]
+    public void OCR与版面合法显式值不应误伤()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:OcrModelSize", "Medium"),
+            ("Ai:Rag:Ocr:Backend", "Cpu"),
+            ("Ai:Rag:Ocr:Concurrency", "2"),
+            ("Ai:Rag:Ocr:PageTimeoutSeconds", "30"),
+            ("Ai:Rag:Layout:ScoreThreshold", "0.5"),
+            ("Ai:Rag:Layout:Concurrency", "1"),
+            ("Ai:Rag:Layout:MaxTablesPerPage", "12")), "Production");
+
+        Assert.Empty(issues);
+    }
 }

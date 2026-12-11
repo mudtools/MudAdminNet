@@ -298,9 +298,11 @@ public sealed partial class AiKnowledgeRetriever(
                     {
                         throw;
                     }
-                    catch (Exception)
+                    catch (Exception ex)
                     {
                         AiKnowledgeMetrics.RetrievalUnavailableCount.Add(1);
+                        // 对外只暴露稳定文案，内部原因（SQL/连接/维度）必须进日志，否则线上无法定位。
+                        Log.LogVectorSearchFailed(logger, modelGroup.Key, first.Target.Collection, ex);
                         throw new ServiceException("retrieval_unavailable", "知识检索服务暂不可用", 503);
                     }
                 }
@@ -978,6 +980,10 @@ public sealed partial class AiKnowledgeRetriever(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "检索参数 {Parameter} 请求值 {Requested} 超出系统上限，已按 {Actual} 执行（BUG-03：不再静默截断）")]
         public static partial void RetrievalCandidateCap(ILogger logger, string parameter, int requested, int actual);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "向量检索失败，已按服务不可用处理：模型 {ModelKey}，集合 {Collection}")]
+        public static partial void LogVectorSearchFailed(ILogger logger, string? modelKey, string collection,
+            Exception exception);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "关键词召回失败，已退化为纯向量检索")]
         public static partial void LogKeywordRecallFailed(ILogger logger, Exception exception);

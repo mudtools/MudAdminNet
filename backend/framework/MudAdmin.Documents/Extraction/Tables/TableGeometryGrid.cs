@@ -6,15 +6,11 @@ namespace MudAdmin.Documents.Extraction.Tables;
 internal readonly record struct TableCellBox(int X1, int Y1, int X2, int Y2);
 
 /// <summary>
-/// SLANet_plus 单元格框 → <see cref="DocumentLayoutTable"/>（docs/PRD/PRD-24 §5.4）：
-/// 按左/上边聚类出行列网格，跨度由落在框内的行列起点数推导，坐标换算到页面 pt。
-/// 合并单元格只在起点保留；同一起点重复框取面积更大者。行列/单元格超限视为无效表格。
-/// <para>
-/// 与文字层页/扫描页无关：两条路径都先得到“页面 pt 下的单元格框”，本类只做聚类与换算，
-/// 因此填充器可以共用一套（旧的第二套填充器已删除）。
-/// </para>
+/// 纯几何网格（docs/PRD/PRD-25 §4.5）：SLANet_plus 单元格框 → <see cref="DocumentLayoutTable"/> 的行列/跨度/页面 pt 包围盒。
+/// <b>不做任何文字匹配</b>——单元格文本由 <see cref="TableOfficialRenderer"/> 统一走组件官方 <c>Merge</c>，
+/// 避免出现第二套匹配语义。行列/单元格超限视为无效表格。
 /// </summary>
-internal static class TableGridBuilder
+internal static class TableGeometryGrid
 {
     private const int MaxRows = 200;
     private const int MaxColumns = 50;

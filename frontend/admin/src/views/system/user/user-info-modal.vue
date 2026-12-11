@@ -1,4 +1,5 @@
 <script setup lang="tsx">
+import type { ID } from '@/api/common';
 import type { User } from '@/api/system/user/model';
 import type { DescriptionsProps } from 'antdv-next';
 
@@ -41,7 +42,7 @@ async function handleOpenChange(open: boolean) {
   }
   modalApi.modalLoading(true);
 
-  const { userId } = modalApi.getData() as { userId: number | string };
+  const { userId } = modalApi.getData() as { userId: ID };
   const response = await findUserInfo(userId);
   // 外部的roleIds postIds才是真正对应的  新增时为空
   // posts有为Null的情况 需要给默认值

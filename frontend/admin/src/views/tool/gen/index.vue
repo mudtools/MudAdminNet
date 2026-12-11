@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { Recordable } from '@/types';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
@@ -43,7 +44,7 @@ const { t } = useI18n() as unknown as {
 };
 
 interface GenRow {
-  tableId: number | string;
+  tableId: ID;
   tableName?: string;
   [key: string]: any;
 }

@@ -432,7 +432,7 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
             {
                 throw new InvalidOperationException("PgVector 兜底删除必须指定文档与精确代次");
             }
-            var sql = new StringBuilder($"DELETE FROM {table} WHERE ");
+            var sql = new StringBuilder($"DELETE FROM {table} WHERE");
             var parameters = new List<PgVectorSqlParameter>();
             AppendFilter(sql, parameters, filter);
             return new(sql.ToString(), parameters);
@@ -482,7 +482,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
             }
             parameters.Add(new("@knowledge_ids", filter.KnowledgeIds.ToArray(),
                 NpgsqlDbType.Array | NpgsqlDbType.Bigint));
-            sql.Append("knowledge_id = ANY(@knowledge_ids)");
+            // 前面的 SQL 片段可能以 WHERE 结尾且不带换行（原始字符串不保留行尾换行），必须自带前导空格。
+            sql.Append(" knowledge_id = ANY(@knowledge_ids)");
             if (filter.DocumentIds is { Count: > 0 })
             {
                 parameters.Add(new("@document_ids", filter.DocumentIds.ToArray(),

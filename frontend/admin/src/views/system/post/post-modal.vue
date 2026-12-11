@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { Post } from '@/api/system/post/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -28,7 +29,7 @@ const title = computed(() => {
 });
 
 type FormData = Partial<Post> & {
-  deptId?: number | string;
+  deptId?: ID;
   postCategory?: string;
 };
 
@@ -77,7 +78,7 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     modalApi.modalLoading(true);
-    const { id } = modalApi.getData() as { id?: number | string };
+    const { id } = modalApi.getData() as { id?: ID };
     isUpdate.value = !!id;
     // 部门可能在其它页面被增删：模态框常驻时每次打开重新拉取（未挂载则由组件首选加载）
     await deptTreeSelectRef.value?.reload();

@@ -25,7 +25,7 @@ export function buildChatRequest(
   agentId?: AiChatId | null,
   knowledgeBaseId?: AiChatId | null,
   override?: AiSamplingOverride | null,
-  previewAgentVersionId?: null | number | string,
+  previewAgentVersionId?: AiChatId | null,
 ): AiChatRequest {
   const message: AiChatRequest['messages'][number] = {
     role: 'user',

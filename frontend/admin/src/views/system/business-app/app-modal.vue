@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type {
   BusinessApp,
   BusinessAppScope,
@@ -46,7 +47,7 @@ const title = computed(() =>
 interface FormData {
   code: string;
   description: string;
-  id?: number | string;
+  id?: ID;
   name: string;
   ownerUserId?: string;
   version?: number;
@@ -108,7 +109,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
     try {
-      const { id } = modalApi.getData() as { id?: number | string };
+      const { id } = modalApi.getData() as { id?: ID };
       isUpdate.value = !!id;
       if (isUpdate.value && id) {
         const record = await businessAppInfo(id);

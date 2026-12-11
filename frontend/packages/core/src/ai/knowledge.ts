@@ -1,3 +1,4 @@
+import type { ID } from '@mud/contracts';
 import type {
   AiKnowledgeCatalogDetail,
   AiKnowledgeCatalogDocument,
@@ -19,33 +20,27 @@ export interface AiKnowledgePageQuery {
 }
 
 /** 原文下载地址；由各端用自己的 http 适配器以 blob 方式请求。 */
-export function aiKnowledgeContentPath(
-  knowledgeId: number | string,
-  documentId: number | string,
-) {
+export function aiKnowledgeContentPath(knowledgeId: ID, documentId: ID) {
   return `/ai/knowledge/${encodeURIComponent(String(knowledgeId))}/documents/${encodeURIComponent(String(documentId))}/content`;
 }
 
 /** 分段定位地址（引用回跳与分段浏览共用，服务端按 ReadBit 逐库裁决）。 */
-export function aiKnowledgeChunksPath(
-  knowledgeId: number | string,
-  documentId: number | string,
-) {
+export function aiKnowledgeChunksPath(knowledgeId: ID, documentId: ID) {
   return `${AiKnowledgeApiPath.Catalog}/${encodeURIComponent(String(knowledgeId))}/documents/${encodeURIComponent(String(documentId))}/chunks`;
 }
 
 export interface AiKnowledgeApi {
   chunks(
-    knowledgeId: number | string,
-    documentId: number | string,
+    knowledgeId: ID,
+    documentId: ID,
     options?: AiKnowledgePageQuery & {
-      chunkId?: number | string;
+      chunkId?: ID;
       keyword?: string;
     },
   ): Promise<AiPageResult<AiKnowledgeChunk>>;
-  detail(knowledgeId: number | string): Promise<AiKnowledgeCatalogDetail>;
+  detail(knowledgeId: ID): Promise<AiKnowledgeCatalogDetail>;
   documents(
-    knowledgeId: number | string,
+    knowledgeId: ID,
     page?: AiKnowledgePageQuery,
   ): Promise<AiPageResult<AiKnowledgeCatalogDocument>>;
   list(

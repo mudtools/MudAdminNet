@@ -379,12 +379,13 @@ function handleCategoryStartScope(id: string, label: string) {
  * 导入流程定义（JSON）；分类在弹窗内选择，页面已选分类仅作为默认值
  */
 function handleImport() {
-  const selectedCategory = Number(selectedCode.value[0]);
+  // 分类主键是雪花 ID，保持字符串；Number() 会丢精度，导入时会落到错误分类
+  const selectedCategory = selectedCode.value[0];
   deployModalApi.setData({
     category:
-      Number.isFinite(selectedCategory) && selectedCategory !== 0
-        ? selectedCategory
-        : undefined,
+      selectedCategory === undefined || String(selectedCategory) === '0'
+        ? undefined
+        : String(selectedCategory),
   });
   deployModalApi.open();
 }

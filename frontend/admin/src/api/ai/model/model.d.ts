@@ -1,3 +1,5 @@
+import type { ID } from '@/api/common';
+
 /** AI 模型类型：每种类型独立维护默认模型 */
 export type AiModelType = 'Chat' | 'Embedding' | 'Rerank';
 
@@ -5,7 +7,7 @@ export type AiModelType = 'Chat' | 'Embedding' | 'Rerank';
 export interface AiModel {
   /** 缺省按 Chat 处理，兼容后端字段上线前的存量记录 */
   modelType?: AiModelType;
-  id: number | string;
+  id: ID;
   modelKey: string;
   displayName: string;
   provider?: string;
@@ -82,7 +84,7 @@ export interface AiProviderModelPreset {
  * - `apiKey` 留空且带 `id` 时复用已存密钥（与"编辑时留空 = 不修改"同义）。
  */
 export interface AiModelTestPayload {
-  id?: number | string;
+  id?: ID;
   baseUrl?: string;
   modelName?: string;
   apiKey?: string;

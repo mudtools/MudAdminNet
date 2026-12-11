@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { DocumentItem } from '@/api/document/model';
 
 import { ref } from 'vue';
@@ -34,7 +35,7 @@ const knowledgeCache = new Map<
 >();
 
 function mergeKnowledgeOptions(
-  rows: Array<{ id: number | string; name: string; status: string }>,
+  rows: Array<{ id: ID; name: string; status: string }>,
 ) {
   for (const item of rows) {
     knowledgeCache.set(String(item.id), {

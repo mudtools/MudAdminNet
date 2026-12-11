@@ -1,5 +1,7 @@
+import type { ID } from '@/api/common';
+
 export interface OssConfig {
-  ossConfigId: number;
+  ossConfigId: ID;
   configKey: string;
   accessKey: string;
   secretKey: string;

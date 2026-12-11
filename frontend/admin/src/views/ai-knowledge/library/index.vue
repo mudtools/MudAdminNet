@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiKnowledge } from '@/api/ai/knowledge/model';
+import type { ID } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
@@ -63,7 +64,7 @@ function handleGrants(record: AiKnowledge) {
 }
 
 const router = useRouter();
-const statusSavingId = ref<null | number | string>(null);
+const statusSavingId = ref<ID | null>(null);
 /** 知识库表单：16 个字段的配置型任务用抽屉承载，高度全屏、底部按钮常驻 */
 const [KnowledgeFormDrawer, knowledgeFormApi] = useVbenDrawer({
   connectedComponent: KnowledgeFormDrawerComponent,
@@ -203,7 +204,7 @@ function handleEdit(record: AiKnowledge) {
 }
 
 /** 文档工作台：以 ?knowledgeId= 打开工作区标签页（同库复用同一 tab） */
-function openWorkspaceById(id: number | string) {
+function openWorkspaceById(id: ID) {
   void router.push({
     path: '/ai-knowledge/workspace',
     query: { knowledgeId: String(id) },
@@ -215,7 +216,7 @@ function openWorkspace(record: AiKnowledge) {
 }
 
 /** 新建成功：给出「去上传文档」的下一步，避免建完库不知道该做什么 */
-function handleCreated(id: number | string) {
+function handleCreated(id: ID) {
   message.success({
     content: h('span', [
       t('pages.ai.knowledge.createdTip'),

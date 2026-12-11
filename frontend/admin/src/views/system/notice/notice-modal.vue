@@ -3,6 +3,7 @@
 该文件作为例子 使用原生表单
 -->
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -30,7 +31,8 @@ const title = computed(() => {
  * 定义表单数据类型
  */
 interface FormData {
-  noticeId?: number;
+  // 公告主键是雪花 ID，后端按字符串下发，禁止声明为 number（> 2^53 会丢精度）
+  noticeId?: ID;
   noticeTitle?: string;
   status?: string;
   noticeType?: string;
@@ -88,7 +90,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
 
-    const { id } = modalApi.getData() as { id?: number | string };
+    const { id } = modalApi.getData() as { id?: ID };
     isUpdate.value = !!id;
     if (isUpdate.value && id) {
       const record = await noticeInfo(id);

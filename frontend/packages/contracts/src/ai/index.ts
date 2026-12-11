@@ -11,7 +11,11 @@
  * `@mud/core/ai`、`@mud/ai/views` 共同引用。
  */
 
-/** 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容测试或旧端点中的数字。 */
+/**
+ * 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容测试或旧端点中的数字。
+ * 这里保持内联联合而不是 `ID` 别名：`packages/core` 的 `useAiChat` 返回类型会
+ * 推导出该别名，若指向 `./common.js` 会触发 TS2883（声明产物不可移植）。
+ */
 export type AiChatId = number | string;
 
 /** 聊天角色（与后端 AiChatMessage.Role 对齐；服务端历史唯一真相，客户端只能提交 user） */

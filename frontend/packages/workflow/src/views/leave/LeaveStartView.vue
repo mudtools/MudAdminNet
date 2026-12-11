@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ID } from '@mud/contracts';
+
 import type {
   FlowTaskInfo,
   LeaveFormValues,
@@ -22,7 +24,7 @@ const props = withDefaults(
   defineProps<{
     definitionId?: string;
     initialValue?: LeaveVO;
-    leaveId?: number | string;
+    leaveId?: ID;
     /** 是否渲染内部标题；宿主已提供页面标题时关闭，避免标题重复 */
     showHeading?: boolean;
     startOnly?: boolean;

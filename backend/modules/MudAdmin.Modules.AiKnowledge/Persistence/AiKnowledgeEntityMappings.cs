@@ -107,6 +107,13 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // OCR/解析失败分类（PRD-23 §5.4）：仅失败时写入，运维台按此筛选；成功与重跑前清空。
             a.Property(p => p.OcrFailureKind).Name("ocr_failure_kind").IsNullable(true)
                 .StringLength(32).Position(37);
+            // OCR 质量闭环（PRD-25 §5.2）：平均置信度/低置信行数/低置信页清单/降级原因，供运维定位问题源。
+            a.Property(p => p.OcrAverageConfidence).Name("ocr_average_confidence").IsNullable(true).Position(38);
+            a.Property(p => p.LowConfidenceLines).Name("low_confidence_lines").IsNullable(false).Position(39);
+            a.Property(p => p.LowConfidencePages).Name("low_confidence_pages").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(40);
+            a.Property(p => p.DegradedReasons).Name("degraded_reasons").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxDegradedReasonsLength).Position(41);
             // 解析档位（Basic/Enhanced）：随文档持久化，索引期据此解析页数/DPI/时长预算。
             a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
             // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。

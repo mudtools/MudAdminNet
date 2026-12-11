@@ -1,3 +1,5 @@
+import type { ID, IDS } from '@/api/common';
+
 interface TreeHelperConfig {
   children: string;
   id: string;
@@ -284,16 +286,16 @@ export function addFullName(
  */
 export function findParentsIds(
   treeList: any[],
-  nodeId: number,
+  nodeId: ID,
   config: Partial<TreeHelperConfig> = {},
 ) {
   const conf = getConfig(config) as TreeHelperConfig;
   const { id, children } = conf;
 
   // 用于存储所有父节点ID的数组
-  const parentIds: number[] = [];
+  const parentIds: IDS = [];
 
-  function traverse(node: any, nodeId: number) {
+  function traverse(node: any, nodeId: ID) {
     if (node[id] === nodeId) {
       return true;
     }
@@ -331,14 +333,14 @@ export function findParentsIds(
  */
 export function findGroupParentIds(
   treeList: any[],
-  nodeIds: number[],
+  nodeIds: IDS,
   config: Partial<TreeHelperConfig> = {},
 ) {
   const conf = getConfig(config) as TreeHelperConfig;
   const { id, children } = conf;
 
   // 一次遍历构建 childId -> parentId 映射
-  const parentMap = new Map<number, number>();
+  const parentMap = new Map<ID, ID>();
   function buildMap(nodes: any[]) {
     for (const node of nodes) {
       if (node[children]) {
@@ -352,7 +354,7 @@ export function findGroupParentIds(
   buildMap(treeList);
 
   // 通过map回溯每个节点的祖先链
-  const result = new Set<number>();
+  const result = new Set<ID>();
   const nodeIdSet = new Set(nodeIds);
   for (const nodeId of nodeIdSet) {
     let current = nodeId;
@@ -381,7 +383,7 @@ export function findAllIds(
 ) {
   const conf = getConfig(config) as TreeHelperConfig;
   const { id, children } = conf;
-  const ids: number[] = [];
+  const ids: IDS = [];
 
   treeList.forEach((item) => {
     if (item[children]) {

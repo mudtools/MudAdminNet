@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -40,7 +42,8 @@ public sealed class AddSysNoticeCommandHandler(
             ["noticeType"] = entity.NoticeType,
             ["noticeTypeLabel"] = typeLabel,
             ["noticeTitle"] = entity.NoticeTitle,
-            ["noticeId"] = entity.NoticeId,
+            // 扩展数据中的雪花 ID 必须给字符串（SSE 序列化不注册 long→string 转换器，数字会丢精度）
+            ["noticeId"] = entity.NoticeId.ToString(CultureInfo.InvariantCulture),
             ["noticeContent"] = entity.NoticeContent,
             ["status"] = entity.Status
         };

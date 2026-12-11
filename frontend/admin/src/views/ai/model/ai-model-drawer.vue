@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiModelType } from '@/api/ai/model/model';
+import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -581,7 +582,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
         presetKey: incomingPreset,
         presetType: incomingType,
       } = drawerApi.getData() as {
-        id?: number | string;
+        id?: ID;
         presetKey?: string;
         presetType?: AiModelType;
       };

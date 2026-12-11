@@ -1,3 +1,5 @@
+import type { ID, IDS } from '@/api/common';
+
 /**
  * @description: 用户导入
  * @param updateSupport 是否覆盖数据
@@ -17,8 +19,8 @@ export interface ResetPwdParam {
 }
 
 export interface Dept {
-  deptId: number;
-  parentId: number;
+  deptId: ID;
+  parentId: ID;
   parentName?: string;
   ancestors: string;
   deptName: string;
@@ -47,7 +49,7 @@ export interface Role {
 
 export interface User {
   userId: string;
-  deptId: number;
+  deptId: ID;
   managerId?: null | string;
   userName: string;
   nickName: string;
@@ -65,7 +67,7 @@ export interface User {
   dept: Dept;
   roles: Role[];
   roleIds?: string[];
-  postIds?: number[];
+  postIds?: IDS;
   roleId: string;
   deptName: string;
   /** 乐观锁版本号（编辑提交回传做强 CAS） */
@@ -73,7 +75,7 @@ export interface User {
 }
 
 export interface Post {
-  postId: number;
+  postId: ID;
   postCode: string;
   postName: string;
   postSort: number;
@@ -94,7 +96,7 @@ export interface UserInfoResponse {
   user?: User;
   roleIds?: string[];
   roles: Role[];
-  postIds?: number[];
+  postIds?: IDS;
   posts?: Post[];
 }
 
@@ -102,19 +104,19 @@ export interface UserInfoResponse {
  * @description: 部门树
  */
 export interface DeptTree {
-  id: number;
+  id: ID;
   /**
    * antd组件必须要这个属性 实际是没有这个属性的
    */
   key: string;
-  parentId: number;
+  parentId: ID;
   label: string;
   weight: number;
   children?: DeptTree[];
 }
 
 export interface DeptTreeData {
-  id: number;
+  id: ID;
   label: string;
   children?: DeptTreeData[];
 }

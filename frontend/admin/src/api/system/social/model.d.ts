@@ -1,6 +1,8 @@
+import type { ID } from '@/api/common';
+
 export interface SocialInfo {
   id: string;
-  userId: number;
+  userId: ID;
   authId: string;
   source: string;
   accessToken: string;

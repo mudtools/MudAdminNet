@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 interface BasicOption {
   label: string;
   value: string;
@@ -32,7 +34,7 @@ interface BasicUserInfo {
   /**
    * 用户id
    */
-  userId: number | string;
+  userId: ID;
   /**
    * 用户名
    */

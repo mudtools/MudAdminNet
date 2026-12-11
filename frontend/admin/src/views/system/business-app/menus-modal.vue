@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID, IDS } from '@/api/common';
 import type { TreeProps } from 'antdv-next';
 
 import type { BusinessAppMenuNode, BusinessAppMenuText } from './menus-tree';
@@ -60,8 +61,8 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     const data = modalApi.getData() as {
-      id?: number | string;
-      menuIds?: (number | string)[];
+      id?: ID;
+      menuIds?: IDS;
       name?: string;
       status?: string;
       version?: number;

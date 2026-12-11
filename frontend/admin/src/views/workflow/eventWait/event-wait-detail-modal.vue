@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@/api/common';
 import type { Recordable } from '@/types';
 
 import { computed, ref } from 'vue';
@@ -35,7 +36,7 @@ const [BasicModal, modalApi] = useVbenModal({
       detail.value = {};
       return null;
     }
-    const { id } = modalApi.getData() as { id: number | string };
+    const { id } = modalApi.getData() as { id: ID };
     modalApi.modalLoading(true);
     try {
       detail.value = await eventWaitDetail(id);

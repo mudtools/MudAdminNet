@@ -54,6 +54,10 @@ public sealed partial class AiKnowledgeRepository
                 OcrPages = document.OcrPages,
                 UnreadablePages = document.UnreadablePages,
                 OcrFailureKind = document.OcrFailureKind,
+                OcrAverageConfidence = document.OcrAverageConfidence,
+                LowConfidenceLines = document.LowConfidenceLines,
+                LowConfidencePages = document.LowConfidencePages,
+                DegradedReasons = document.DegradedReasons,
                 IndexStage = AiKnowledgeIndexProgress.StageCompleted,
                 IndexProgress = 100,
                 CancelRequested = false
@@ -131,6 +135,10 @@ public sealed partial class AiKnowledgeRepository
                 OcrPages = document.OcrPages,
                 UnreadablePages = document.UnreadablePages,
                 OcrFailureKind = document.OcrFailureKind,
+                OcrAverageConfidence = document.OcrAverageConfidence,
+                LowConfidenceLines = document.LowConfidenceLines,
+                LowConfidencePages = document.LowConfidencePages,
+                DegradedReasons = document.DegradedReasons,
                 IndexStage = AiKnowledgeIndexProgress.StageSyncing,
                 IndexProgress = progressPlan.SyncStart,
                 CancelRequested = false

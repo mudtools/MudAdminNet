@@ -1,5 +1,7 @@
+import type { ID } from '@/api/common';
+
 export interface Role {
-  roleId: number | string;
+  roleId: ID;
   roleName: string;
   roleKey: string;
   roleSort: number;
@@ -17,8 +19,8 @@ export interface Role {
 }
 
 export interface DeptOption {
-  id: number;
-  parentId: number;
+  id: ID;
+  parentId: ID;
   label: string;
   weight: number;
   children: DeptOption[];

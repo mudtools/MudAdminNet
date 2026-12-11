@@ -240,7 +240,7 @@ export function aiKnowledgePreviewTargets() {
 export function aiKnowledgeOpsDocuments(
   params?: PageQuery & {
     keyword?: string;
-    knowledgeId?: number;
+    knowledgeId?: ID;
     ocrFailureKind?: string;
     ocrMode?: AiKnowledgeOcrMode;
     onlyFailed?: boolean;
@@ -288,7 +288,7 @@ export function aiKnowledgeCrossBatchRemove(documentIds: ID[]) {
 export function aiKnowledgeOpsVectorDeletes(
   params?: PageQuery & {
     keyword?: string;
-    knowledgeId?: number;
+    knowledgeId?: ID;
   },
 ) {
   return runtime.http.get<PageResult<AiKnowledgeVectorDelete>>(

@@ -16,6 +16,7 @@ import type {
 } from '@/types/mobile';
 import type {
   DictData,
+  ID,
   PageQuery,
   PageResult,
   RouteMenu,
@@ -61,7 +62,7 @@ export interface RawMobileMessage {
   createTime?: null | string;
   isRead?: boolean;
   message?: null | string;
-  messageId: number | string;
+  messageId: ID;
   path?: null | string;
   title?: null | string;
   type?: null | string;
@@ -100,7 +101,7 @@ interface RawHandlerRow {
 
 interface RawHandlerTreeNode {
   children?: RawHandlerTreeNode[];
-  id?: null | number | string;
+  id?: ID | null;
   name?: null | string;
 }
 
@@ -122,8 +123,8 @@ function toHandlerGroup(node: RawHandlerTreeNode): WorkflowHandlerGroup {
 }
 
 interface RawStartResult {
-  processInstanceId?: null | number | string;
-  taskId?: null | number | string;
+  processInstanceId?: ID | null;
+  taskId?: ID | null;
 }
 
 const taskEndpoints: Record<TaskKind, string> = {

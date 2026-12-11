@@ -389,9 +389,10 @@ const knowledgeKeys = computed(() =>
   formData.value.knowledgeIds.map((id) => String(id)),
 );
 function setKnowledgeIds(value: string | string[] | undefined) {
-  // 选择器以字符串主键工作，表单内统一归一为数字 ID，落库/回填不再出现 "1" 与 1 混杂
+  // 雪花 ID 超过 JS 安全整数（2^53）：全程保持字符串，一旦 Number() 就会把
+  // 57440807573000192 变成 57440807573000190，保存时被后端判为“知识库不存在”
   const ids = Array.isArray(value) ? value : value ? [value] : [];
-  formData.value.knowledgeIds = ids.map((id) => Number(id));
+  formData.value.knowledgeIds = ids;
 }
 
 const chatModelList = ref<{ label: string; value: string }[]>([]);
@@ -1013,14 +1014,14 @@ function applyConfig(
   };
   const relationFields = {
     knowledgeIds: (knowledgeIds ?? formData.value.knowledgeIds).map((id) =>
-      Number(id),
+      String(id),
     ),
     mcpServerIds: mcpServerIds ?? formData.value.mcpServerIds,
     subAgentIds: (subAgentIds ?? formData.value.subAgentIds).map((id) =>
-      Number(id),
+      String(id),
     ),
     skillPackageIds: (skillPackageIds ?? formData.value.skillPackageIds).map(
-      (id) => Number(id),
+      (id) => String(id),
     ),
   };
   if (!json) {
@@ -1050,11 +1051,11 @@ function applyConfig(
     reasoningEffort: config.parameters?.reasoningEffort ?? '',
     reasoningOutput: config.parameters?.reasoningOutput ?? '',
     knowledgeIds: (knowledgeIds ?? config.knowledge?.ids ?? []).map((id) =>
-      Number(id),
+      String(id),
     ),
     mcpServerIds: mcpServerIds ?? config.skills?.mcpServerIds ?? [],
-    subAgentIds: (subAgentIds ?? []).map((id) => Number(id)),
-    skillPackageIds: (skillPackageIds ?? []).map((id) => Number(id)),
+    subAgentIds: (subAgentIds ?? []).map((id) => String(id)),
+    skillPackageIds: (skillPackageIds ?? []).map((id) => String(id)),
     recallEnabled: config.knowledge?.recallEnabled ?? defaults.recallEnabled,
     strictNoHit: config.knowledge?.strictNoHit ?? defaults.strictNoHit,
     rerankModelKey: config.knowledge?.rerankModelKey ?? '',
@@ -1110,18 +1111,18 @@ function buildConfig(): AiAgentDraftConfig {
       threshold: data.threshold,
       noHitReply: data.noHitReply.trim() || null,
       rerankModelKey: data.rerankModelKey.trim() || null,
-      ids: data.knowledgeIds.map((id) => Number(id)),
+      ids: data.knowledgeIds.map((id) => String(id)),
     },
     skills: {
       toolNames: data.toolNames,
       mcpServerIds: data.mcpServerIds,
-      skillPackageIds: data.skillPackageIds.map((id) => Number(id)),
+      skillPackageIds: data.skillPackageIds.map((id) => String(id)),
     },
     orchestration: {
       maxMessages: data.maxMessages,
       maxContextChars: data.maxContextChars,
       maxReferenceDepth: data.maxReferenceDepth,
-      subAgentIds: data.subAgentIds.map((id) => Number(id)),
+      subAgentIds: data.subAgentIds.map((id) => String(id)),
     },
     basic: {
       openScript: data.openScript.trim() || null,

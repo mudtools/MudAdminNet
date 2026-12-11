@@ -45,6 +45,8 @@ export interface AiDialogPlatform {
    */
   debugSampling?: boolean;
   openModelConfig?(): void;
+  /** 打开智能体管理：各端路由不同，由平台注入；未注入时引导态隐藏对应按钮 */
+  openAgentConfig?(): void;
   /** 打开文档中心：各端路由不同，由平台注入；未注入时不展示「打开文档中心」深链 */
   openDocumentCenter?(): void;
   /** 行级/码级下载能力；缺省按 hasPermission('ai:knowledge:read') 兜底 */

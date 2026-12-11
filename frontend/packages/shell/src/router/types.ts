@@ -1,3 +1,5 @@
+import type { ID } from '@mud/contracts';
+
 import type { Component } from 'vue';
 import type { RouteRecordRaw } from 'vue-router';
 
@@ -20,7 +22,7 @@ export interface RouteMeta {
   badgeVariants?:
     'default' | 'destructive' | 'primary' | 'success' | 'warning' | string;
   /** 归属业务应用 */
-  businessAppId?: null | number | string;
+  businessAppId?: ID | null;
   /** 路由所属正式域 */
   domain?: string;
   /** 是否开放移动端入口 */

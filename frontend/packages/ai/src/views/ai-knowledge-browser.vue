@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ID } from '@mud/contracts';
 import type {
   AiKnowledgeCatalogDetail,
   AiKnowledgeCatalogDocument,
@@ -52,9 +53,9 @@ const props = withDefaults(
     /** 原文下载；缺省不展示下载入口 */
     downloadDocument?: (document: AiKnowledgeCatalogDocument) => Promise<void>;
     /** 引用回跳目标文档：选中知识库后翻到所在页并高亮 */
-    focusDocumentId?: null | number | string;
+    focusDocumentId?: ID | null;
     /** 引用回跳目标知识库：加载后优先选中该项 */
-    focusKnowledgeId?: null | number | string;
+    focusKnowledgeId?: ID | null;
   }>(),
   { canBrowse: true, canChat: true },
 );
@@ -75,7 +76,7 @@ const loadError = ref('');
 const items = ref<AiKnowledgeCatalogItem[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
-const selectedId = ref<null | number | string>(null);
+const selectedId = ref<ID | null>(null);
 const detail = ref<AiKnowledgeCatalogDetail | null>(null);
 const documents = ref<AiKnowledgeCatalogDocument[]>([]);
 const documentTotal = ref(0);
@@ -84,12 +85,12 @@ const documentsLoading = ref(false);
 const documentsError = ref('');
 const detailLoading = ref(false);
 const detailError = ref('');
-const downloadingId = ref<null | number | string>(null);
+const downloadingId = ref<ID | null>(null);
 /** 引用回跳命中的文档：翻到所在页并高亮 */
-const highlightDocumentId = ref<null | number | string>(null);
+const highlightDocumentId = ref<ID | null>(null);
 /** 库内问答抽屉 */
 const askOpen = ref(false);
-const askTarget = ref<null | { id: number | string; name: string }>(null);
+const askTarget = ref<null | { id: ID; name: string }>(null);
 
 /** 列表与详情各用自增序号丢弃过期响应，避免快速切换时旧结果覆盖新结果 */
 let listSeq = 0;
@@ -169,10 +170,7 @@ const pagination = computed(() => ({
 }));
 
 /** 雪花 ID 在 URL query 中是字符串，比较时统一按字符串 */
-function sameId(
-  left: null | number | string | undefined,
-  right: null | number | string | undefined,
-) {
+function sameId(left: ID | null | undefined, right: ID | null | undefined) {
   return left !== null && left !== undefined && left !== ''
     ? String(left) === String(right)
     : false;
@@ -330,11 +328,7 @@ function resetDetail() {
  * 在文档分页里定位目标文档：首页没有就继续翻，
  * 页数上限防止目标不在此库时无界请求；未命中不高亮。
  */
-async function findDocumentPage(
-  knowledgeId: number | string,
-  documentId: number | string,
-  seq: number,
-) {
+async function findDocumentPage(knowledgeId: ID, documentId: ID, seq: number) {
   const first = await props.api.documents(knowledgeId, {
     pageNum: 1,
     pageSize: DOCUMENT_PAGE_SIZE,
@@ -367,11 +361,7 @@ async function findDocumentPage(
   return { page: 1, result: first };
 }
 
-async function fetchDocuments(
-  seq: number,
-  knowledgeId: number | string,
-  page: number,
-) {
+async function fetchDocuments(seq: number, knowledgeId: ID, page: number) {
   const focus = props.focusDocumentId;
   const useFocus =
     page === 1 &&
@@ -482,7 +472,7 @@ function retryDocuments() {
 }
 
 /** 同一页面内从对话跳到另一条引用时，路由 query 变化要重新定位 */
-async function applyFocusChange(nextKnowledgeId: null | number | string) {
+async function applyFocusChange(nextKnowledgeId: ID | null) {
   if (sameId(nextKnowledgeId, selectedId.value) && selectedId.value !== null) {
     // 库未变、文档变了：回到第一页并按 focusDocumentId 重新定位
     await loadDocumentPage(1);

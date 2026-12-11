@@ -1,7 +1,9 @@
+import type { ID } from '@/api/common';
+
 /** 判定可选性所需的最小字段集（文档列表行与选择器行都满足） */
 export interface ImportCandidate {
   allowedActions?: readonly string[];
-  knowledgeImports?: ReadonlyArray<{ knowledgeId: number | string }>;
+  knowledgeImports?: ReadonlyArray<{ knowledgeId: ID }>;
 }
 
 /** 候选文档相对目标知识库的可选状态 */

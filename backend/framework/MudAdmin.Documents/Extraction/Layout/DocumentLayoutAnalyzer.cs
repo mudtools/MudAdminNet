@@ -29,15 +29,24 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// 绝不返回“空的成功结构”。
 /// </para>
 /// </summary>
-public sealed partial class DocumentLayoutAnalyzer(
-    IOptions<AiOptions> options,
-    ILogger<DocumentLayoutAnalyzer> logger) : IDocumentLayoutAnalyzer, IDisposable
+public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, IDisposable
 {
-    private const int MaxTableCropsPerPage = 8;
+    private readonly AiRagOptions _rag;
+    private readonly DocumentLayoutProfile _profile;
+    private readonly SemaphoreSlim _gate;
+    private readonly Lazy<LayoutLoad> _load;
+    private readonly ILogger<DocumentLayoutAnalyzer> _logger;
 
-    private readonly AiRagOptions _rag = options.Value.Rag;
-    private readonly Lazy<LayoutLoad> _load = new(() => LoadModels(logger),
-        LazyThreadSafetyMode.ExecutionAndPublication);
+    public DocumentLayoutAnalyzer(IOptions<AiOptions> options, ILogger<DocumentLayoutAnalyzer> logger)
+    {
+        _rag = options.Value.Rag;
+        _profile = DocumentExtractionLimitsFactory.BuildLayoutProfile(_rag);
+        _logger = logger;
+        // 版面/表结构常驻约 0.65–0.9 GB 且 CPU 密集，必须独立于 OCR 页并发限流（docs/PRD/PRD-25 §4.1 D3）
+        var concurrency = Math.Clamp(_profile.Concurrency, 1, 4);
+        _gate = new SemaphoreSlim(concurrency, concurrency);
+        _load = new Lazy<LayoutLoad>(() => LoadModels(logger), LazyThreadSafetyMode.ExecutionAndPublication);
+    }
 
     /// <inheritdoc />
     public bool IsAvailable => _rag.LayoutAnalysisEnabled && _load.Value.Layout is not null;
@@ -48,20 +57,29 @@ public sealed partial class DocumentLayoutAnalyzer(
         : "版面分析已由部署关闭";
 
     /// <inheritdoc />
-    public Task<DocumentLayoutPage?> AnalyzeAsync(DocumentPageImage page, CancellationToken ct = default)
+    public async Task<DocumentLayoutPage?> AnalyzeAsync(DocumentPageImage page, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         if (!_rag.LayoutAnalysisEnabled || !page.HasGeometry)
         {
-            return Task.FromResult<DocumentLayoutPage?>(null);
+            return null;
         }
         var load = _load.Value;
         if (load.Layout is null)
         {
-            return Task.FromResult<DocumentLayoutPage?>(null);
+            return null;
         }
 
-        return Task.Run(() => Detect(page, load, ct), ct);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // 同步推理（P/Invoke）占住线程池线程，但并发度由闸门限制，不随页面 worker 线性放大
+            return await Task.Run(() => Detect(page, load, ct), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     private DocumentLayoutPage? Detect(DocumentPageImage page, LayoutLoad load, CancellationToken ct)
@@ -78,23 +96,29 @@ public sealed partial class DocumentLayoutAnalyzer(
             var pixels = bitmap.GetPixelSpan();
             var result = load.Layout!.Analyze(pixels, bitmap.Width, bitmap.Height,
                 bitmap.RowBytes, ImagePixelFormat.Bgra32);
-            if (result.Regions.Length == 0)
+            // 分数阈值（docs/PRD/PRD-25 §6.1）：低于阈值的区域视为噪声丢弃，避免把弱检测结果当结构用
+            var detected = result.Regions
+                .Where(region => region.Score >= _profile.ScoreThreshold)
+                .ToArray();
+            if (detected.Length == 0)
             {
                 return null;
             }
 
             // 渲染像素 → 页面 pt（左上原点、y 向下）
             var ptPerPixel = page.PageWidth / bitmap.Width;
-            var regions = result.Regions
+            var regions = detected
                 .Select(region => MapRegion(region, ptPerPixel))
                 .ToList();
             RelabelFigureTitles(regions);
 
+            var notes = new List<string>(2);
             var tables = load.Table is null
                 ? null
-                : DetectTables(load, pixels, bitmap, regions, result.Regions, ptPerPixel, result.Deformation,
-                    page.Page, ct);
-            return new DocumentLayoutPage(page.Page, regions, tables);
+                : DetectTables(load, pixels, bitmap, regions, detected, ptPerPixel, result.Deformation,
+                    page.Page, notes, ct);
+            return new DocumentLayoutPage(page.Page, regions, tables,
+                notes.Count == 0 ? null : string.Join(';', notes));
         }
         catch (OperationCanceledException)
         {
@@ -103,7 +127,7 @@ public sealed partial class DocumentLayoutAnalyzer(
         catch (Exception exception)
         {
             // 单页推理失败：该页按纯文本处理，其余页不受影响
-            Log.PageFailed(logger, page.Page, exception);
+            Log.PageFailed(_logger, page.Page, exception);
             return null;
         }
     }
@@ -115,25 +139,34 @@ public sealed partial class DocumentLayoutAnalyzer(
             region.X2 * ptPerPixel, region.Y2 * ptPerPixel,
             region.Order > 0 ? region.Order : null);
 
-    /// <summary>表格区域裁剪 → 有线/无线分类 → 结构识别 → 页面 pt 网格。</summary>
+    /// <summary>表格区域裁剪 → 有线/无线分类 → 结构识别 → 页面 pt 网格 + 官方结构快照。</summary>
     private List<DocumentLayoutTable>? DetectTables(LayoutLoad load, ReadOnlySpan<byte> pixels,
         SKBitmap bitmap, List<DocumentLayoutRegion> regions, PaddleOcrLayoutRegion[] rawRegions,
-        double ptPerPixel, PaddleOcrPageDeformation? deformation, int pageNumber, CancellationToken ct)
+        double ptPerPixel, PaddleOcrPageDeformation? deformation, int pageNumber, List<string> notes,
+        CancellationToken ct)
     {
         var targets = Enumerable.Range(0, regions.Count)
             .Where(index => regions[index].Kind == DocumentRegionKind.Table)
             .OrderByDescending(index => regions[index].Area)
-            .Take(MaxTableCropsPerPage)
             .ToList();
         if (targets.Count == 0)
         {
             return null;
         }
 
+        // 单页结构识别上限（docs/PRD/PRD-25 §4.3/§6.1）：超出的表格仍作为区域文本保留（内容不丢），
+        // 并把降级原因写进 Note，避免“第 13 张表静默变纯文本”。
+        var limit = Math.Max(0, _profile.MaxTablesPerPage);
+        if (targets.Count > limit)
+        {
+            notes.Add($"table-limit:{targets.Count}>{limit}");
+        }
+        var selected = targets.Take(limit).ToList();
+
         var rectifier = new PaddleOcrLayoutRectifier(deformation, bitmap.Width, bitmap.Height,
             new PaddleOcrLayoutRectifierOptions());
-        var tables = new List<DocumentLayoutTable>(targets.Count);
-        foreach (var index in targets)
+        var tables = new List<DocumentLayoutTable>(selected.Count);
+        foreach (var index in selected)
         {
             ct.ThrowIfCancellationRequested();
             var region = regions[index];
@@ -147,18 +180,18 @@ public sealed partial class DocumentLayoutAnalyzer(
             try
             {
                 using var crop = CropTable(rectifier, pixels, rawRegions[index], bitmap);
-                if (crop is null || crop.Width < 8 || crop.Height < 8)
+                if (crop.Bitmap is null || crop.Bitmap.Width < 8 || crop.Bitmap.Height < 8)
                 {
                     continue;
                 }
-                var kind = ClassifyTable(load.Classifier, crop);
-                var structure = load.Table!.Recognize(crop.GetPixelSpan(), crop.Width, crop.Height,
-                    crop.RowBytes, ImagePixelFormat.Bgra32);
+                var kind = ClassifyTable(load.Classifier, crop.Bitmap);
+                var structure = load.Table!.Recognize(crop.Bitmap.GetPixelSpan(), crop.Bitmap.Width,
+                    crop.Bitmap.Height, crop.Bitmap.RowBytes, ImagePixelFormat.Bgra32);
                 if (structure.Cells.Length == 0)
                 {
                     continue;
                 }
-                var grid = BuildTable(pageNumber, structure, region, crop.Width, crop.Height, kind);
+                var grid = BuildTable(pageNumber, structure, region, crop, kind);
                 if (grid is not null)
                 {
                     tables.Add(grid);
@@ -171,7 +204,7 @@ public sealed partial class DocumentLayoutAnalyzer(
             catch (Exception exception)
             {
                 // 单张表格失败只影响这张表：区域文本仍按降级路径输出
-                Log.TableFailed(logger, pageNumber, exception);
+                Log.TableFailed(_logger, pageNumber, exception);
             }
         }
         return tables.Count == 0 ? null : tables;
@@ -180,10 +213,13 @@ public sealed partial class DocumentLayoutAnalyzer(
     /// <summary>
     /// 裁剪表格区域：优先走 Rectifier（用版面 Deformation 做旋转/剪切/透视矫正，轻度歪斜更稳）；
     /// 失败或不适用时退回轴对齐裁剪（bbox），保证“结构识别一定会发生”。
+    /// <para>返回裁剪图与它在页面位图中的左上角偏移，供 <c>DocumentTableStructure</c> 还原坐标。</para>
     /// </summary>
-    private static SKBitmap? CropTable(PaddleOcrLayoutRectifier rectifier, ReadOnlySpan<byte> pixels,
+    private static TableCrop? CropTable(PaddleOcrLayoutRectifier rectifier, ReadOnlySpan<byte> pixels,
         PaddleOcrLayoutRegion rawRegion, SKBitmap bitmap)
     {
+        var originX = rawRegion.X1;
+        var originY = rawRegion.Y1;
         try
         {
             var cropped = rectifier.Crop(pixels, bitmap.RowBytes, rawRegion, ImagePixelFormat.Bgra32);
@@ -195,7 +231,7 @@ public sealed partial class DocumentLayoutAnalyzer(
                 var copy = (int)Math.Min(source.Length, target.RowBytes * (long)target.Height);
                 var buffer = source[..copy].ToArray();
                 System.Runtime.InteropServices.Marshal.Copy(buffer, 0, target.GetPixels(), buffer.Length);
-                return target;
+                return new TableCrop(target, originX, originY);
             }
         }
         catch
@@ -203,14 +239,10 @@ public sealed partial class DocumentLayoutAnalyzer(
             // Rectifier 对无形变信息的页面可能拒绝裁剪：直接退回 bbox
         }
 
-        var left = (int)Math.Floor((double)rawRegion.X1);
-        var top = (int)Math.Floor((double)rawRegion.Y1);
-        var right = (int)Math.Ceiling((double)rawRegion.X2);
-        var bottom = (int)Math.Ceiling((double)rawRegion.Y2);
-        left = Math.Clamp(left, 0, bitmap.Width - 1);
-        top = Math.Clamp(top, 0, bitmap.Height - 1);
-        right = Math.Clamp(right, left + 1, bitmap.Width);
-        bottom = Math.Clamp(bottom, top + 1, bitmap.Height);
+        var left = Math.Clamp(originX, 0, bitmap.Width - 1);
+        var top = Math.Clamp(originY, 0, bitmap.Height - 1);
+        var right = Math.Clamp((int)Math.Ceiling((double)rawRegion.X2), left + 1, bitmap.Width);
+        var bottom = Math.Clamp((int)Math.Ceiling((double)rawRegion.Y2), top + 1, bitmap.Height);
         var croppedBmp = new SKBitmap(new SKImageInfo(right - left, bottom - top,
             SKColorType.Bgra8888, SKAlphaType.Opaque));
         using (var canvas = new SKCanvas(croppedBmp))
@@ -221,7 +253,7 @@ public sealed partial class DocumentLayoutAnalyzer(
                 new SKRect(0, 0, croppedBmp.Width, croppedBmp.Height),
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
         }
-        return croppedBmp;
+        return new TableCrop(croppedBmp, left, top);
     }
 
     /// <summary>有线/无线分类：只用于诊断与退化判定，失败记 <see cref="DocumentTableKind.Unknown"/>。</summary>
@@ -248,10 +280,14 @@ public sealed partial class DocumentLayoutAnalyzer(
         }
     }
 
-    /// <summary>结构单元 → 页面 pt 网格；行列退化为 1 时返回 <c>null</c>（由调用方降级为区域文本）。</summary>
+    /// <summary>
+    /// 结构单元 → 页面 pt 网格 + 官方结构快照；行列退化为 1 时返回 <c>null</c>（由调用方降级为区域文本）。
+    /// </summary>
     private static DocumentLayoutTable? BuildTable(int pageNumber, PaddleOcrTableStructure structure,
-        DocumentLayoutRegion region, int cropWidth, int cropHeight, DocumentTableKind kind)
+        DocumentLayoutRegion region, TableCrop crop, DocumentTableKind kind)
     {
+        var cropWidth = crop.Bitmap!.Width;
+        var cropHeight = crop.Bitmap.Height;
         // 裁剪像素 → 页面 pt：Rectifier 逐区域重采样，用均匀缩放近似（畸形变页面误差可接受）
         var scaleX = cropWidth <= 0 ? 1 : (region.Right - region.Left) / cropWidth;
         var scaleY = cropHeight <= 0 ? 1 : (region.Bottom - region.Top) / cropHeight;
@@ -267,7 +303,21 @@ public sealed partial class DocumentLayoutAnalyzer(
                 boxes.Add(new TableCellBox(x1, y1, x2, y2));
             }
         }
-        return TableGridBuilder.Build(pageNumber, boxes, region.Left, region.Top, scaleX, scaleY, kind);
+
+        // 中性结构快照（docs/PRD/PRD-25 §4.5）：不泄漏 Sdcb 类型，供官方 Merge 在 Contracts 之外重建。
+        // CropX/CropY 为裁剪起点在页面位图中的坐标；Rectifier 路径用包围盒原点近似。
+        var snapshot = new DocumentTableStructure(
+            [.. structure.Tokens],
+            structure.Cells.Select(cell => new DocumentTableCellBox(cell.X1, cell.Y1, cell.X2, cell.Y2))
+                .ToList(),
+            structure.ImageWidth,
+            structure.ImageHeight)
+        {
+            CropX = crop.X,
+            CropY = crop.Y,
+        };
+        return TableGeometryGrid.Build(pageNumber, boxes, region.Left, region.Top, scaleX, scaleY, kind)
+            with { Structure = snapshot };
     }
 
     /// <summary>PP-DocLayoutV4（与 V3 共用的 25 类）→ 契约区域语义（docs/PRD/PRD-24 §5.2 映射表）。</summary>
@@ -376,12 +426,19 @@ public sealed partial class DocumentLayoutAnalyzer(
         _load.Value.Layout?.Dispose();
         _load.Value.Table?.Dispose();
         _load.Value.Classifier?.Dispose();
+        _gate.Dispose();
     }
 
     private sealed record LayoutLoad(PaddleOcrLayoutDetector? Layout,
         PaddleOcrTableStructureRecognizer? Table,
         PaddleOcrTableClassifier? Classifier,
         string? Reason);
+
+    /// <summary>表格裁剪结果：位图 + 页面位图左上偏移（<see cref="Dispose"/> 释放位图）。</summary>
+    private sealed record TableCrop(SKBitmap? Bitmap, int X, int Y) : IDisposable
+    {
+        public void Dispose() => Bitmap?.Dispose();
+    }
 
     private static partial class Log
     {

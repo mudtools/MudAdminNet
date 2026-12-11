@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiKnowledgePreviewItem } from '@/api/ai/knowledge/model';
+import type { ID } from '@/api/common';
 
 import { computed, ref } from 'vue';
 
@@ -80,10 +81,7 @@ const recallTargets = computed(() => [
 const aiPlatform = useAdminAiPlatform();
 const panelPlatform = computed(() => ({
   ...aiPlatform,
-  openCitationSource: (citation: {
-    chunkId: number | string;
-    documentId: number | string;
-  }) => {
+  openCitationSource: (citation: { chunkId: ID; documentId: ID }) => {
     if (!props.canRead) {
       return;
     }
