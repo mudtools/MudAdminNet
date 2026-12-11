@@ -12,37 +12,20 @@
     <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
   </ItemGroup>
 
+  <!-- 调度能力（Quartz / AdoJobStore / MQ 广播 / 调度日志）已下沉 MudAdmin.Platform.Scheduling；
+       对象存储（OSS / S3 / 知识文件存储 / 翻译缓存失效）已下沉 MudAdmin.Platform.Storage。 -->
   <ItemGroup>
-    <PackageReference Include="Quartz" />
-    <PackageReference Include="Quartz.Extensions.Hosting" />
-    <PackageReference Include="Quartz.Serialization.Json" />
-    <PackageReference Include="Microsoft.Data.Sqlite" />
-    <!-- Quartz UseMySqlConnector 的 ADO.NET 驱动：Quartz AdoJobStore 运行时按程序集名加载
-         MySqlConnector（持久化侧 FreeSql.Provider.MySqlConnector 虽会传递引入，但 Platform 不依赖
-         Persistence 程序集，必须显式引用，否则切换 AdoJobStore 时启动即报
-         "needs the MySqlConnector package"。 -->
-    <PackageReference Include="MySqlConnector" />
-    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="MQTTnet" />
     <PackageReference Include="IP2Region.Net" />
     <PackageReference Include="AlibabaCloud.OpenApiUtil" />
-    <PackageReference Include="AWSSDK.S3" />
-    <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Mediator.Abstractions" />
-    <!-- FreeSql 仅用于加密字段 AOP（FreeSql.Aop）与 Quartz AdoStore 建表自愈（FreeSqlBuilder）；
-         操作/登录/调度日志等系统表读写一律经 Persistence 端口，不得在此新增直写。 -->
-    <PackageReference Include="FreeSql" />
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\..\db\quartz\*.sql"
-                      LogicalName="MudAdmin.Infrastructure.Install.Quartz.%(Filename)%(Extension)" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
-  </ItemGroup>
-    <ItemGroup>
     <InternalsVisibleTo Include="MudAdmin.UnitTests" />
     <InternalsVisibleTo Include="MudAdmin.Modules.Demo.Tests" />
     <InternalsVisibleTo Include="MudAdmin.ArchTests" />

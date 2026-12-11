@@ -307,9 +307,11 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap（管理端模式：ManageOnly=true 不创建触发器/不执行、不消费 Jobs，与执行端同键语义相反；广播参数由共享文件提供）",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / AggregatingJobScheduler（管理端模式：ManageOnly=true 不创建触发器/不执行、不消费 Jobs，与执行端同键语义相反；SchedulerName=mudadmin 对应 JobWorker 表集，另有 AddMudAdminSchedulingMirror 镜像 mudadmin-ai/QRTZ_AI_；广播参数由共享文件提供）",
           "keys": [
             "InstanceId",
+            "SchedulerName",
+            "TablePrefix",
             "ManageOnly",
             "UseAdoStore"
           ]
@@ -540,9 +542,11 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配（执行端模式：ManageOnly=false 创建触发器并参与广播，与 Api 同键语义相反；ThreadCount/AdoProvider/ConnectionString/TablePrefix/EnableClustering 与类默认值一致不落文件【内部调优】）",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配（执行端模式：ManageOnly=false 创建触发器并参与广播，与 Api 同键语义相反；SchedulerName/TablePrefix 多执行端并存时必须显式声明且互不相同；ThreadCount/AdoProvider/ConnectionString/EnableClustering 与类默认值一致不落文件【内部调优】）",
           "keys": [
             "InstanceId",
+            "SchedulerName",
+            "TablePrefix",
             "ManageOnly",
             "UseAdoStore"
           ]
@@ -633,6 +637,123 @@
         {
           "section": "Oss",
           "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader（本地磁盘存储根目录；相对路径按各宿主内容根解析，仅适合仓库布局，Api 与 JobWorker 分目录部署必须两端注入相同绝对路径或改用 S3；生产用 S3 或绝对共享路径）",
+          "keys": [
+            "RootPath"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "hosts/MudAdmin.AiWorker/appsettings.json",
+      "role": "base",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.Hosting.Lifetime",
+            "LogLevel:Quartz"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配（AiWorker 独立调度器 mudadmin-ai / QRTZ_AI_，与 JobWorker 物理隔离互不抢触发器；InstanceRole=ai-worker 用于管理端区分执行端存活；ThreadCount/AdoProvider/ConnectionString/EnableClustering 与类默认值一致不落文件【内部调优】）",
+          "keys": [
+            "InstanceId",
+            "SchedulerName",
+            "TablePrefix",
+            "ManageOnly",
+            "InstanceRole",
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap（AiWorker 任务清单：Cron/Interval 解释时区取 Display:TimeZone）",
+          "dynamic": "Scheduling:Jobs"
+        },
+        {
+          "section": "Observability",
+          "consumer": "ObservabilityOptions → OTel 装配",
+          "keys": [
+            "ServiceName"
+          ]
+        },
+        {
+          "section": "Mqtt",
+          "consumer": "MqttOptions → MQTT 连接与订阅",
+          "keys": [
+            "ClientId",
+            "Subscriptions"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "hosts/MudAdmin.AiWorker/appsettings.Development.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.Hosting.Lifetime"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
+          "keys": [
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager（开发口令，仅 Development/Local 使用；生产由 Encryption__Password 注入）",
+          "keys": [
+            "Password"
+          ]
+        },
+        {
+          "section": "Oss",
+          "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader（本地磁盘存储根目录；与 Api/JobWorker 共用同一物理目录供知识索引读取原文件，仅适合仓库布局，分目录部署必须两端注入相同绝对路径或改用 S3；生产用 S3 或绝对共享路径）",
+          "keys": [
+            "RootPath"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "hosts/MudAdmin.AiWorker/appsettings.Local.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.Hosting.Lifetime"
+          ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager（本地调试口令；生产由 Encryption__Password 注入）",
+          "keys": [
+            "Password"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
+          "keys": [
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Oss",
+          "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader（本地磁盘存储根目录；与 Api/JobWorker 共用同一物理目录供知识索引读取原文件，仅适合仓库布局，分目录部署必须两端注入相同绝对路径或改用 S3；生产用 S3 或绝对共享路径）",
           "keys": [
             "RootPath"
           ]

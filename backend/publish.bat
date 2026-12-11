@@ -27,7 +27,7 @@ rem  输出目录按 配置\目标框架[\运行时标识] 分层（如 publish\Release\net10.0\win-
 rem  不同目标框架与运行时平台的产物互不覆盖。
 rem  只需发布单个目标框架时：set PUBLISH_TFM=net10.0 或 net11.0 后再执行。
 rem
-rem  发布内容：api（MudAdmin.Api）、jobworker（MudAdmin.JobWorker）
+rem  发布内容：api（MudAdmin.Api）、jobworker（MudAdmin.JobWorker）、aiworker（MudAdmin.AiWorker）
 rem  不发布 hosts\MudAdmin.AppHost：它是 Aspire 本地编排宿主，仅供开发/联调使用。
 rem
 rem  输出目录按增量覆盖写入，默认不删除旧文件，避免误删运维放置的
@@ -119,7 +119,7 @@ if defined DO_CLEAN echo   清理旧输出 : 是（会删除各宿主输出目录）
 if defined WITH_FRONTEND echo   前端构建  : 是
 echo ============================================================
 
-rem —— 逐个目标框架发布（各含 api 与 jobworker 两个宿主）——
+rem —— 逐个目标框架发布（各含 api、jobworker、aiworker 三个宿主）——
 set "PUBLISHED_TFMS="
 for %%T in (%TFM_LIST%) do (
     call :publish_tfm %%T || goto :failed
@@ -138,6 +138,7 @@ for %%T in (%PUBLISHED_TFMS%) do (
     echo   [%%T]
     echo     接口服务 : %OUT_BASE%\%%T\api\MudAdmin.Api.dll
     echo     调度执行 : %OUT_BASE%\%%T\jobworker\MudAdmin.JobWorker.dll
+    echo     AI 执行   : %OUT_BASE%\%%T\aiworker\MudAdmin.AiWorker.dll
     if defined WITH_FRONTEND echo     后台前端 : %OUT_BASE%\%%T\web ^(交给 Nginx 等静态服务器发布^)
 )
 echo.
@@ -145,8 +146,8 @@ echo   运行方式：进入对应目录，Windows 执行 MudAdmin.Api.exe 等可执行文件，
 echo             其他平台执行 dotnet MudAdmin.Api.dll（框架依赖需先安装对应版本 .NET 运行时）。
 echo   首次启动：进入安装向导（http://localhost:5000/install），
 echo             安装令牌见 logs\api-*.log 或控制台输出。
-echo   依赖配置：api 与 jobworker 目录必须各含 appsettings.Shared.json（发布已自动复制，缺失则宿主启动失败）；
-echo             若只用安装向导配置连接，请把 api 目录的 appsettings.Install.json 同步到 jobworker 目录。
+echo   依赖配置：api、jobworker、aiworker 目录必须各含 appsettings.Shared.json（发布已自动复制，缺失则宿主启动失败）；
+echo             若只用安装向导配置连接，请把 api 目录的 appsettings.Install.json 同步到 jobworker 与 aiworker 目录。
 echo   生产配置：在各宿主目录放置 appsettings.Production.json，或使用环境变量：
 echo     ASPNETCORE_ENVIRONMENT=Production
 echo     ASPNETCORE_URLS=http://0.0.0.0:5000
@@ -154,7 +155,7 @@ echo     FreeSql__ConnectionString / Redis__Configuration 等
 goto :done
 
 rem ============================================================================
-rem  子过程：发布单个目标框架（含 api 与 jobworker 两个宿主）
+rem  子过程：发布单个目标框架（含 api、jobworker、aiworker 三个宿主）
 rem  参数：%~1 目标框架（net10.0 / net11.0）
 rem  内部依赖：OUT_BASE、CONFIG、RID、SELF_CONTAINED、DO_CLEAN、SDK_MAJOR
 rem  副作用：设置 TFM 与 OUT_ROOT 供 :publish_host 使用；成功后登记 PUBLISHED_TFMS
@@ -179,6 +180,9 @@ call :publish_host api "hosts\MudAdmin.Api\MudAdmin.Api.csproj"
 if errorlevel 1 exit /b 1
 
 call :publish_host jobworker "hosts\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj"
+if errorlevel 1 exit /b 1
+
+call :publish_host aiworker "hosts\MudAdmin.AiWorker\MudAdmin.AiWorker.csproj"
 if errorlevel 1 exit /b 1
 
 set "PUBLISHED_TFMS=%PUBLISHED_TFMS% %TFM%"

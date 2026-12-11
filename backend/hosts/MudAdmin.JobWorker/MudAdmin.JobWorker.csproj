@@ -7,16 +7,19 @@
     <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
+  <!-- 执行端引用面：只保留应用层 + 本端会用到的模块与平台能力（批次 3 再把模块换成 Core/Jobs）。
+       不引用 Identity / Platform / Documents / Ai；持久化与缓存由 Hosting 传递引入。 -->
   <ItemGroup>
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\MudAdmin.Modules.AiKnowledge.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\MudAdmin.Modules.Demo.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\MudAdmin.Modules.DocumentLibrary.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\MudAdmin.Modules.Workflow.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
   </ItemGroup>
 
   <!-- Quartz 持久化集群宿主（AdoJobStore） -->

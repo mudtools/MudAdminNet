@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Modules.DocumentLibrary</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Api：Controllers + ApplicationPart 入口；只依赖 Core。 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+  </ItemGroup>
+
+</Project>

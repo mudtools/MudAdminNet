@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Auth;
-using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Identity.Security;
 using MudAdmin.Identity.Social;
@@ -16,8 +15,8 @@ public static class IdentityServiceCollectionExtensions
 {
     public static IServiceCollection AddMudAdminIdentity(this IServiceCollection services, IConfiguration configuration)
     {
-        // 当前用户上下文（写入入口由宿主认证管道调用）
-        services.AddSingleton<ICurrentUser, CurrentUserAccessor>();
+        // 当前用户上下文已下沉到 Infrastructure.Hosting（Web/执行端组合根各自 TryAdd），
+        // 此处不再注册，避免 Identity 反向依赖宿主装配。
 
         // 密码哈希端口（BCrypt，兼容 hutool 存量哈希；不引入 ASP.NET Core Identity 管线）
         services.AddSingleton<IPasswordVerifier, BcryptPasswordService>();

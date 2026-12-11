@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Modules.DocumentLibrary</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Jobs：调度执行器 + 执行器程序集入口；只依赖 Core。IJob / IJobExecutionContext 经 Abstractions 传递。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+  </ItemGroup>
+
+</Project>

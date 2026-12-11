@@ -17,7 +17,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\hosts\MudAdmin.Api\MudAdmin.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\MudAdmin.Modules.DocumentLibrary.csproj" />
+    <!-- 契约校验需要 DocumentLibrary 的 DTO / 控制器程序集（Core + Api） -->
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

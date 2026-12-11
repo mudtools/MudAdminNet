@@ -27,9 +27,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\MudAdmin.Modules.Workflow.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <!-- 存储装配已迁出 AddMudAdminPlatform，自包含组合需显式引用 -->
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <!-- 导出测试直接验证文档适配器（组合根不再转发 Documents） -->
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />

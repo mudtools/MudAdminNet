@@ -12,6 +12,7 @@ using NSubstitute;
 using MudAdmin.Application;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
+using MudAdmin.Platform.Storage;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
@@ -65,6 +66,8 @@ public sealed class TransactionEventDispatchTests : IDisposable
             o.NotificationPublisherType = typeof(IdempotentNotificationPublisher);
         });
         services.AddMudAdminInfrastructure(configuration, [DemoModule.Assembly]);
+// 对象存储独立装配（Platform.Storage）：与生产宿主同构，避免 OSS 端口缺席
+services.AddMudAdminStorage(configuration);
         // 调度中心读模型依赖两个调度端口；本用例不涉及调度，用替身保持"纯 Mediator + FreeSql"的装配面
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IJobScheduler>());
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IInstanceRegistry>());

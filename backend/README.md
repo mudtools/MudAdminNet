@@ -16,7 +16,7 @@
 | 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁              | `Controllers/System`                                                             |
 | 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，资源侧只需声明 schema                             | `IResourceGrantService`、`Controllers/System/ResourceAccessCatalogController.cs` |
 | 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   | `Controllers/Monitor`                                                            |
-| 任务调度     | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                                      | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`                                |
+| 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                              | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`、`hosts/MudAdmin.AiWorker`      |
 | 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Infrastructure/Push`           |
 | 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/MudAdmin.Modules.Workflow`                                              |
 | AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.Ai`                   |
@@ -73,8 +73,9 @@ backend/
 │   └── MudAdmin.Modules.AiKnowledge/     # AI 知识库与 RAG 检索
 ├── hosts/
 │   ├── MudAdmin.Api/                     # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   ├── MudAdmin.AppHost/                 # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
-│   └── MudAdmin.JobWorker/               # Quartz 执行宿主
+│   ├── MudAdmin.AppHost/                 # Aspire 开发编排（MySQL/Redis/RabbitMQ + Api + 双执行端）
+│   ├── MudAdmin.JobWorker/               # Quartz 执行宿主（mudadmin / QRTZ_）
+│   └── MudAdmin.AiWorker/                # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_）
 ├── tests/                             # 8 个测试项目
 │   ├── MudAdmin.ArchTests/               # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
 │   ├── MudAdmin.ContractTests/           # OpenAPI schema diff + 黄金报文 + 权限目录基线
@@ -107,7 +108,7 @@ backend/
                     |
           MudAdmin.Infrastructure             ← 组合根
                     |
-   MudAdmin.Api / JobWorker（宿主）  +  MudAdmin.Modules.*（纵向切片）
+   MudAdmin.Api / JobWorker / AiWorker（宿主）  +  MudAdmin.Modules.*（纵向切片）
 ```
 
 模块只允许引用 `SharedKernel`、`Api.Contracts` 与 `Infrastructure.Abstractions`，禁止直接引用适配器、组合根或其他模块；模块间通信只走 Contracts 集成事件。
@@ -138,7 +139,7 @@ backend/
 | pgvector       | 可选（AI 知识库外部向量存储；默认 BuiltIn，也可选 Qdrant）                                  | 可选 |
 
 > **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言探测连通性并写入 Api 内容根下的 `appsettings.Install.json`；也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
-> JobWorker 不参与安装、也没有安装入口：它只读取自身内容根下的同名文件（安装产出的配置快照，由部署方分发）或编排注入的环境变量，不得配置 `Install:ConfigFile` 反向指向 Api 目录。详见下文「JobWorker 部署与配置分发」。
+> 两个执行端都不参与安装、也没有安装入口：只读取自身内容根下的同名文件（安装产出的配置快照，由部署方分发）或编排注入的环境变量，不得配置 `Install:ConfigFile` 反向指向 Api 目录。详见下文「执行端部署与配置分发」。
 > 业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，仓库 `db/` 下只有 Quartz 建表脚本，没有业务建表脚本。
 
 ---
@@ -149,7 +150,8 @@ backend/
 dotnet build MudAdmin.slnx
 
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
+dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端（系统/业务任务）
+dotnet run --project hosts/MudAdmin.AiWorker  # AI 知识库索引执行端
 ```
 
 ### 一键拉起依赖（需 Docker）
@@ -158,20 +160,20 @@ dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
 dotnet run --project hosts/MudAdmin.AppHost
 ```
 
-Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api 与 JobWorker。
+Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api、JobWorker 与 AiWorker。
 
 ### 配置加载顺序
 
-Api 与 JobWorker 使用**完全一致**的加载顺序：
+Api、JobWorker 与 AiWorker 使用**完全一致**的加载顺序：
 
-1. `appsettings.Shared.json`（双宿主公共键）
+1. `appsettings.Shared.json`（多宿主公共键）
 2. `appsettings.json`
 3. 环境变量
 4. `appsettings.Install.json`（**自身内容根下**的安装配置快照）
 5. 环境变量（再次覆盖）
 
-两宿主**不共享配置文件**：Api 的安装向导只写 Api 内容根下的 `appsettings.Install.json`；JobWorker 没有安装入口，只读自身内容根下的同名文件（由部署方分发的快照）或编排注入的环境变量，**不得**通过 `Install:ConfigFile` 反向指向 Api 目录。
-单机模式安装完成后 Api 会自动热加载连接配置，JobWorker 仍需重启。连接为懒加载：缺依赖时进程可能能启动，但首个业务请求会失败。
+三个宿主**不共享配置文件**：Api 的安装向导只写 Api 内容根下的 `appsettings.Install.json`；两个执行端都没有安装入口，只读自身内容根下的同名文件（由部署方分发的快照）或编排注入的环境变量，**不得**通过 `Install:ConfigFile` 反向指向 Api 目录。
+单机模式安装完成后 Api 会自动热加载连接配置，两个执行端仍需重启。连接为懒加载：缺依赖时进程可能能启动，但首个业务请求会失败。
 
 ### 本地开发配置
 
@@ -184,26 +186,27 @@ Api 与 JobWorker 使用**完全一致**的加载顺序：
 | `FreeSql`    | 连接留空              | `provider` / `connectionString` 由向导或 `FreeSql__*` 注入       |
 | `Deployment` | `Profile=Single`      | 启动自检按形态追加约束                                           |
 | `Seeds`      | `AutoSync=true`       | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单 |
-| `Encryption` | `Enabled=true` + 开发口令 | 两宿主都必须提供 `Password`，生产由 `Encryption__Password` 注入 |
+| `Encryption` | `Enabled=true` + 开发口令 | 各宿主都必须提供 `Password`，生产由 `Encryption__Password` 注入 |
 
 > 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2。
 
-### JobWorker 部署与配置分发
+### 执行端部署与配置分发
 
-JobWorker 只执行任务，不提供 `/install` 入口，也不创建安装状态。连接参数由 Api 安装向导产出，按部署形态选择分发方式：
+JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创建安装状态。连接参数由 Api 安装向导产出，按部署形态选择分发方式：
 
-| 形态 | 连接配置来源 | JobWorker 侧要求 |
+| 形态 | 连接配置来源 | 执行端侧要求 |
 | ---- | ------------ | ---------------- |
-| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到 JobWorker 目录，两宿主各持一份快照 | 用 `appsettings.Local.json`（或 `Development.json`）提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Local` 启动 |
-| Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给 Api 与 JobWorker 注入连接环境变量，无需复制文件 | 无额外文件；环境变量优先级高于配置文件 |
+| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照 | 用 `appsettings.Local.json`（或 `Development.json`）提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Local` 启动 |
+| Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给三个宿主注入连接环境变量，无需复制文件 | 无额外文件；环境变量优先级高于配置文件 |
 | 生产 / 集群 | 容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`（必要时含 `Scheduling__ConnectionString`） | 禁止跨进程文件共享，也不得配置 `Install:ConfigFile` 指向 Api 目录 |
 
 其他约束：
 
-- 本地磁盘对象存储是**共享目录契约**：`Oss:RootPath` 的相对路径按各宿主内容根解析，只适用于仓库内的双宿主布局；Api 与 JobWorker 分目录部署时必须注入相同的**绝对路径**（`Oss__RootPath`，Windows 盘符/UNC 或 Linux 挂载点），跨机部署改用 S3。否则知识索引 Job 会读不到 Api 上传的原文件（启动日志会输出解析后的绝对根目录，便于比对）。
+- 本地磁盘对象存储是**共享目录契约**：`Oss:RootPath` 的相对路径按各宿主内容根解析，只适用于仓库内的宿主布局；Api 与执行端分目录部署时必须注入相同的**绝对路径**（`Oss__RootPath`，Windows 盘符/UNC 或 Linux 挂载点），跨机部署改用 S3。否则知识索引 Job 会读不到 Api 上传的原文件（启动日志会输出解析后的绝对根目录，便于比对）。
 - 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`（判定口径与加密数据防线见 [../docs/install-key-provisioning-plan.md](../docs/install-key-provisioning-plan.md)）。该文件即密钥载体，必须随库备份并限制文件权限；开发 / Local 环境由覆盖文件的示例值优先，不依赖生成密钥。
-- `appsettings.Shared.json` 全局开启 `Encryption`，两宿主都必须有 `Encryption:Password`；缺失会被 `ConfigConsistencyValidator` 拒绝启动。本地用开发示例口令，生产由 `Encryption__Password` 注入非示例值（16/24/32 字节）。
-- JobWorker 不签发令牌，`SecretGovernance.ValidateOrThrow(requireJwt: false)`，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
+- `appsettings.Shared.json` 全局开启 `Encryption`，各宿主都必须有 `Encryption:Password`；缺失会被 `ConfigConsistencyValidator` 拒绝启动。本地用开发示例口令，生产由 `Encryption__Password` 注入非示例值（16/24/32 字节）。
+- 执行端不签发令牌，`SecretGovernance.ValidateOrThrow(requireJwt: false)`，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
+- 执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
 - `Local` / `Development` 仅用于本机调试，允许仓库示例密钥；非开发环境的示例值会被密钥治理拒绝启动。
 
 ### 健康检查
@@ -270,7 +273,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 
 ## 任务调度
 
-- **双宿主**：Api 负责管理端 UI 与调度控制，JobWorker 负责执行；JobWorker 不提供调度 HTTP API。
+- **多执行端**：Api 负责管理端 UI 与调度控制，JobWorker / AiWorker 负责执行；执行端不提供调度 HTTP API。
 - **存储**：生产默认 `RAMJobStore`；多实例部署必须 `UseAdoStore=true`，连接串缺失时回落业务库（`config.manifest.json` 登记问题项）。
 - **跨实例广播**：`Scheduling:Broadcast:Transport=RabbitMQ`。
 - **分片**：`StaticSharding.ShardRange` + 实例注册表把 `jobParams` 的 `from,to` 区间切成实例数份，`TestStaticShardingJob` 为示例。
@@ -309,7 +312,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 - 模块：`modules/MudAdmin.Modules.AiKnowledge`，管理端页面在 `frontend/admin/src/views/ai-knowledge`，业务端 / APP 走只读目录接口。
 - 信息架构：一级目录「AI 知识库」下挂知识库（治理）/ 文档与索引（跨库运维台）/ 召回测试三个子页，单库工作台为隐藏路由（FR-14）。
 - 入库：文档导入 → 文本抽取（PdfPig / NPOI / PaddleOCR）→ 多策略分块（递归 / TokenAware / 分层 / 语义 / 父子块）→ 向量化。
-- 检索：向量召回 + 关键词召回（`FTS5` / `pg_trgm` / `LIKE`）→ RRF 融合 → 去重 / MMR → 重排（模型接口或 ONNX）→ 引用回溯。
+- 检索：向量召回 + 关键词召回（`FTS5` / `pg_trgm` / `LIKE`）→ RRF 融合 → 去重 / MMR → 重排（远程模型接口）→ 引用回溯。
 - 查询增强：Query Condense / Query Expand 可配置开关。
 - 向量存储：`BuiltIn`（默认，小规模零依赖）/ `PgVector` / `Qdrant`；外部连接只由部署注入。
 - 治理：知识库行级授权复用统一资源授权；提供配额限制、检索 Trace 采集与召回质量评测测试。
@@ -436,7 +439,7 @@ dotnet test tests/MudAdmin.IntegrationTests       # 需要 Docker
 - 业务代码禁止 `DateTime.Now` / `DateTimeOffset.Now`，统一注入 `TimeProvider`；持久化基准为 UTC，日历日期用 `[CalendarDate]` 保持浮空。
 - 包版本只写在 `Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`。
 - 仓储接口只暴露聚合根，查询侧走读模型 / DTO；禁止在控制器直接拼接 SQL。
-- 新增/删除配置键必须同步 `backend/config.manifest.json`；启动自检 `ConfigConsistencyValidator` 在 Api 与 JobWorker 同时执行，`Error` 拒绝启动。
+- 新增/删除配置键必须同步 `backend/config.manifest.json`；启动自检 `ConfigConsistencyValidator` 在 Api、JobWorker 与 AiWorker 同时执行，`Error` 拒绝启动。
 - 事务、事件、审计、加解密、幂等、权限、翻译、操作日志统一由管道 / 中间件处理，业务代码只关注自身逻辑。
 - 交付前必须跑通 `./tools/gate.ps1`；工程清单由脚本扫描 `tests/**/*.csproj` 自动发现，**新增测试工程不需要改脚本**，但必须同步进 `MudAdmin.slnx`（`TestSuiteManifestArchitectureTests` 反向校验）。
 

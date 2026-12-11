@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Demo.Tests;
@@ -40,7 +41,8 @@ public class SchedulingSqliteStoreTests
                 ["Scheduling:EnableClustering"] = "false",
                 ["Scheduling:ManageOnly"] = "false"
             });
-            builder.Services.AddMudAdminScheduling(builder.Configuration, typeof(DemoModule).Assembly);
+            builder.Services.AddMudAdminScheduling(builder.Configuration,
+            typeof(DemoJobsModule).Assembly, typeof(SchedulingExtensions).Assembly);
             builder.Logging.ClearProviders();
 
             using var host = builder.Build();

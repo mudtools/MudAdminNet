@@ -10,6 +10,18 @@ public sealed class SchedulingOptions
     /// <summary>Quartz 调度器实例名（集群内唯一；生产建议容器名/IP）</summary>
     public string InstanceId { get; set; } = "job-worker-1";
 
+    /// <summary>
+    /// Quartz 调度器名（多执行端并存时必须显式声明且互不相同：JobWorker=mudadmin / AiWorker=mudadmin-ai）。
+    /// 未配置时回落 "mudadmin"，保持单执行端部署兼容。
+    /// </summary>
+    public string SchedulerName { get; set; } = "mudadmin";
+
+    /// <summary>
+    /// 实例心跳角色：管理端固定 api；执行端默认 worker，可用本键区分同类执行端（如 AiWorker=ai-worker）。
+    /// 只影响运维页实例列表的角色展示与执行端在线判定，不参与调度寻址。
+    /// </summary>
+    public string InstanceRole { get; set; } = "worker";
+
     /// <summary>默认线程池并发 Job 数（对齐 SnailJob 线程池）</summary>
     public int ThreadCount { get; set; } = 10;
 

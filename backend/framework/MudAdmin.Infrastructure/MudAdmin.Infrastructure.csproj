@@ -16,6 +16,8 @@
     <ProjectReference Include="..\MudAdmin.Caching.Redis\MudAdmin.Caching.Redis.csproj" />
     <ProjectReference Include="..\MudAdmin.Identity\MudAdmin.Identity.csproj" />
     <ProjectReference Include="..\MudAdmin.Platform\MudAdmin.Platform.csproj" />
+    <ProjectReference Include="..\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
   </ItemGroup>
 
   <!-- 安装向导建连已下沉到 Persistence.FreeSql / Caching.Redis；组合根只保留 FreeSql 核心抽象 -->

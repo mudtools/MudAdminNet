@@ -7,7 +7,7 @@ namespace MudAdmin.Infrastructure.Abstractions.Install;
 /// </summary>
 public interface IInstallSeedContributor
 {
-    /// <summary>模块名（对应 <c>MudAdmin.Modules.{ModuleName}</c> 程序集，用于精确判断模块是否启用）。</summary>
+    /// <summary>模块名（对应 <c>MudAdmin.Modules.{ModuleName}</c> 程序集族，三拆后为 <c>.Core</c>/<c>.Api</c>/<c>.Jobs</c>，用于判断模块是否启用）。</summary>
     string ModuleName { get; }
 
     /// <summary>编排顺序（小者先），用于父级依赖与报告排序。</summary>

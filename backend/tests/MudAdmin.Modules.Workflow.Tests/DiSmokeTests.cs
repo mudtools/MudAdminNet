@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MudAdmin.Application;
 using MudAdmin.Infrastructure;
+using MudAdmin.Platform.Storage;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -65,6 +66,8 @@ public class DiSmokeTests
             o.GenerateTypesAsInternal = false;
         });
         builder.Services.AddMudAdminInfrastructure(builder.Configuration, [WorkflowModule.Assembly]);
+// 对象存储已从 AddMudAdminPlatform 迁出（Platform.Storage），本组合模拟 Web 宿主需显式装配
+builder.Services.AddMudAdminStorage(builder.Configuration);
         builder.Services.AddMudAdminScheduling(builder.Configuration, WorkflowModule.Assembly);
         builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
         builder.Services.AddControllers().AddApplicationPart(WorkflowModule.Assembly);

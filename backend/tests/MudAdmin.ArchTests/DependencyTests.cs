@@ -25,6 +25,7 @@ public class DependencyTests
     private static readonly Assembly SharedKernel = typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly;
     private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
     private static readonly Assembly JobWorker = Assembly.Load("MudAdmin.JobWorker");
+    private static readonly Assembly AiWorker = Assembly.Load("MudAdmin.AiWorker");
 
     /// <summary>
     /// 模块程序集运行时发现（而非编译期引用）：裁剪契约（docs/需求说明-01-系统基础设施.md）要求
@@ -44,17 +45,21 @@ public class DependencyTests
         }
 
         var modules = new List<Assembly>();
-        foreach (var dir in Directory.GetDirectories(modulesRoot, "MudAdmin.Modules.*"))
+        foreach (var csproj in Directory.EnumerateFiles(modulesRoot, "*.csproj", SearchOption.AllDirectories))
         {
-            var name = Path.GetFileName(dir);
-            var bin = Path.Combine(dir, "bin");
-            if (!Directory.Exists(bin))
+            // 三拆后工程位于 modules/MudAdmin.Modules.X/{Core,Api,Jobs}/，需递归发现
+            if (csproj.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                || csproj.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var path = Directory.GetFiles(bin, name + ".dll", SearchOption.AllDirectories)
-                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}ref{Path.DirectorySeparatorChar}"))
+            var name = Path.GetFileNameWithoutExtension(csproj);
+            var directory = Path.GetDirectoryName(csproj)!;
+            var path = Directory.GetFiles(directory, name + ".dll", SearchOption.AllDirectories)
+                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}ref{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                         && !p.Contains($"{Path.DirectorySeparatorChar}refint{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                         && !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
                 .OrderBy(p => p.Contains("Release") ? 1 : 0)
                 .FirstOrDefault();
             if (path is not null)
@@ -65,11 +70,25 @@ public class DependencyTests
         return modules.ToArray();
     }
 
+    /// <summary>取模块根名（去掉三拆后缀 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>）。</summary>
+    internal static string ModuleFamily(string assemblyName)
+    {
+        foreach (var suffix in new[] {".Core", ".Api", ".Jobs"})
+        {
+            if (assemblyName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return assemblyName[..^suffix.Length];
+            }
+        }
+
+        return assemblyName;
+    }
+
     /// <summary>发现机制自检：宿主编译期引用的模块必须被门禁发现（防止探测路径失效导致门禁空转）</summary>
     [Fact]
     public void 宿主引用的模块必须被门禁发现()
     {
-        var referenced = new[] { Api, JobWorker }
+        var referenced = new[] { Api, JobWorker, AiWorker }
             .SelectMany(a => a.GetReferencedAssemblies())
             .Where(n => n.Name is not null && n.Name.StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
             .Select(n => n.Name!)
@@ -216,26 +235,32 @@ public class DependencyTests
     [Fact]
     public void 模块仓储端口必须定义在模块应用层并有同模块实现()
     {
-        foreach (var module in ModuleAssemblies)
+        foreach (var familyGroup in ModuleAssemblies.GroupBy(
+                     a => ModuleFamily(a.GetName().Name!), StringComparer.OrdinalIgnoreCase))
         {
-            var root = module.GetName().Name!;
-            var ports = module.GetTypes()
-                .Where(t => t.IsInterface && t.Name.EndsWith("Repository", StringComparison.Ordinal))
-                .ToList();
-
-            var misplaced = ports.Where(p => p.Namespace is null
-                                             || !p.Namespace.StartsWith(root + ".Application", StringComparison.Ordinal))
-                .Select(p => p.FullName)
-                .ToList();
-            Assert.Empty(misplaced);
-
-            var implementations = module.GetTypes()
+            var family = familyGroup.Key;
+            var implementations = familyGroup
+                .SelectMany(module => module.GetTypes())
                 .Where(t => t is { IsClass: true, IsAbstract: false })
                 .ToList();
-            var missing = ports.Where(port => !implementations.Any(impl => port.IsAssignableFrom(impl)))
-                .Select(p => $"{root}: {p.Name}")
-                .ToList();
-            Assert.Empty(missing);
+
+            foreach (var module in familyGroup)
+            {
+                var ports = module.GetTypes()
+                    .Where(t => t.IsInterface && t.Name.EndsWith("Repository", StringComparison.Ordinal))
+                    .ToList();
+
+                var misplaced = ports.Where(p => p.Namespace is null
+                                                 || !p.Namespace.StartsWith(family + ".Application", StringComparison.Ordinal))
+                    .Select(p => p.FullName)
+                    .ToList();
+                Assert.Empty(misplaced);
+
+                var missing = ports.Where(port => !implementations.Any(impl => port.IsAssignableFrom(impl)))
+                    .Select(p => $"{family}: {p.Name}")
+                    .ToList();
+                Assert.Empty(missing);
+            }
         }
     }
 
@@ -481,7 +506,12 @@ public class DependencyTests
                 "MudAdmin.Api.Filters",
                 "MudAdmin.Api.Middleware"
             };
-            forbidden.AddRange(ModuleAssemblies.Where(m => m != module).Select(m => m.GetName().Name!));
+            // 三拆后同模块 Core/Api/Jobs 互引合法；只禁止跨模块依赖
+            var family = ModuleFamily(module.GetName().Name!);
+            forbidden.AddRange(ModuleAssemblies
+                .Select(a => ModuleFamily(a.GetName().Name!))
+                .Where(f => !f.Equals(family, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase));
 
             var result = Types.InAssembly(module)
                 .ShouldNot()
@@ -569,7 +599,7 @@ public class DependencyTests
             typeof(MudAdmin.Ai.AiModelRegistry).Assembly,
             platform,
         };
-        var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker }
+        var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker, AiWorker }
             .Concat(adapters)
             .Distinct()
             .Concat(ModuleAssemblies)
@@ -589,7 +619,7 @@ public class DependencyTests
             .Where(t => t.Namespace is not null
                         && (t.Namespace.StartsWith("MudAdmin.Domain.", StringComparison.Ordinal)
                             || ModuleAssemblies.Any(m => t.Namespace!.StartsWith(
-                                m.GetName().Name + ".Domain", StringComparison.Ordinal))));
+                                ModuleFamily(m.GetName().Name!) + ".Domain", StringComparison.Ordinal))));
 
     /// <summary>核心 + 模块的控制器类型（前缀匹配，覆盖 Controllers/System 等子命名空间）</summary>
     private static IEnumerable<Type> ControllerTypes()

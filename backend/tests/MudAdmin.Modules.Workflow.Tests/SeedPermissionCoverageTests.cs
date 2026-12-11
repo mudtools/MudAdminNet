@@ -70,10 +70,10 @@ public sealed class SeedPermissionCoverageTests
         .Select(perms => perms!)
         .ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>扫描工作流模块控制器上声明的全部权限码（方法级优先，回落到类级）</summary>
+    /// <summary>扫描工作流模块控制器上声明的全部权限码（方法级优先，回落到类级）。控制器在 Api 程序集。</summary>
     private static string[] DeclaredPermissionCodes()
     {
-        var assembly = typeof(WorkflowModule).Assembly;
+        var assembly = typeof(WorkflowApiModule).Assembly;
         return assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false })
             .Where(type => type.GetCustomAttribute<ApiControllerAttribute>() is not null)

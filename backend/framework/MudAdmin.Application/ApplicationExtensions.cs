@@ -18,14 +18,24 @@ namespace MudAdmin.Application;
 /// </summary>
 public static class ApplicationExtensions
 {
-    public static IServiceCollection AddMudAdminApplication(this IServiceCollection services)
+    /// <param name="registerValidators">
+    /// 是否扫描并注册本程序集的用例校验器。执行端（JobWorker）只执行 Workflow / DocumentLibrary
+    /// 的用例，Application 的校验器（如 AiAgentPublishValidator）依赖 AI 资产端口，
+    /// 执行端应传 false，避免为这些永不执行的校验长期维护 Null 兜底（docs/design/JobWorker执行端拆分方案 §6.5-D22）。
+    /// </param>
+    public static IServiceCollection AddMudAdminApplication(this IServiceCollection services,
+        bool registerValidators = true)
     {
         // 用例级校验：Handler 前执行（管道顺序 Validation → Transaction → Handler；先注册者为外层）
-        services.AddValidatorsFromAssembly(typeof(ApplicationExtensions).Assembly);
+        if (registerValidators)
+        {
+            services.AddValidatorsFromAssembly(typeof(ApplicationExtensions).Assembly);
+            services.AddScoped<System.AiAgentPublishValidator>();
+        }
+
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
-        services.AddScoped<System.AiAgentPublishValidator>();
 
         // 可选 AI 增强端口的空实现：未装配 MudAdmin.Ai 的宿主（JobWorker、模块 DI 冒烟）
         // 也需要能解析引用这些端口的 Handler；真实实现由 AddMudAdminAi 覆盖。

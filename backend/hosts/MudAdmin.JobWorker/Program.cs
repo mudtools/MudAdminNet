@@ -1,22 +1,24 @@
 using System.Globalization;
 
-using MudAdmin.Ai;
 using MudAdmin.Application;
-using MudAdmin.Documents;
-using MudAdmin.Infrastructure;
 using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Infrastructure.Hosting;
 using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Modules.AiKnowledge;
-using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.DocumentLibrary;
+using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
+using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.Platform.Scheduling;
+using MudAdmin.Platform.Storage;
 
 using Serilog;
 using Serilog.Events;
 
-// 后台任务宿主：与 Api 共用同一套应用层/基础设施装配（Composition Root 对齐）。
+// 后台任务宿主：使用执行端组合根（Infrastructure.Hosting），不加载 Identity / Platform 其余能力 /
+// Documents / Ai 适配器（缺失端口由 Hosting 的 Null 兜底，调用即抛“当前宿主未启用”）。
 // Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs/需求说明-01-系统基础设施.md）。
+// Outbox 中继：执行端不注册（白名单收窄后由 Api 独占中继）；提交后立即派发不受影响。
 var builder = Host.CreateApplicationBuilder(args);
 
 // —— 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
@@ -60,37 +62,59 @@ ConfigConsistencyValidator.ValidateOrThrow(
     warning => Console.WriteLine($"[配置自检] {warning}"),
     hostRole: "worker");
 
-builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
-builder.Services.AddMudAdminDocuments(builder.Configuration);
-builder.Services.AddMudAdminApplication();
+// 执行端不扫描 Application 校验器：AiAgentPublishValidator 等依赖 AI 资产端口，
+// 而本端只执行 Workflow / DocumentLibrary 用例（其校验器由各自模块装配）。
+builder.Services.AddMudAdminApplication(registerValidators: false);
 builder.Services.AddMediator(options =>
 {
+    // 注册面白名单：执行端只登记本端任务会用到的模块（其余模块/应用层 Handler 不进容器）。
+    // 引用面不变（仍为整模块程序集）——批次 2/3 再瘦身引用面。
+    // 已逐个核实：Workflow / DocumentLibrary 核心代码的 Send 目标均定义在各自模块内；
+    // 平台执行器不发 Mediator 消息；OperLogEvent 仅由 Api 中间件与 Demo 发布（Demo 不入白名单）。
+    // Mediator 3.0.2 的 AssemblyReference 只接受 System.Type（隐式转换取 type.Assembly）；
+    // 集合表达式按目标元素类型逐个转换（数组会先推断为 Type[] 再整体转换，不成立）
+    options.Assemblies =
+    [
+        typeof(WorkflowModule),
+        typeof(DocumentLibraryModule)
+    ];
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
-    // Inbox 幂等：与 Api 保持一致；Outbox 中继在 Worker 侧执行时需要该发布器
+    // Inbox 幂等：提交后立即派发（FreeSqlUnitOfWork）仍在本端执行，需该发布器登记收件箱
     options.NotificationPublisherType = typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
 });
 
-// 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart
+// 业务模块（可裁剪）：本端只装配白名单内的两个模块；Worker 无 MVC，不需要 ApplicationPart。
+// 批次 3 模块三拆后改为 Core/Jobs 引用面。
 var moduleAssemblies = new[]
 {
-    AiKnowledgeModule.Assembly,
-    DemoModule.Assembly,
     DocumentLibraryModule.Assembly,
     WorkflowModule.Assembly
 };
-builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
-builder.Services.AddMudAdminDemoModule();
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
-builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
+
+// 文档中心跨模块只读适配器的 AiKnowledge 侧实现（只依赖 IFreeSql，不拖入 Ai/Documents）：
+// 回收站清理任务必须真实判断知识库引用，Null 兜底会误删被引用文档或让任务必失败。
+// 只装配只读适配器：导入授权器依赖 IAiKnowledgeAccessGuard（Web 用户操作链路），
+// 由 Hosting 的 Null 兜底；AiKnowledge 的 Handler 不进 Mediator 白名单、其 Job 也不注册。
+builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
+
+// 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）
+builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
+
+// 对象存储真实实现：回收站清理任务链路依赖 IOssProviderResolver / IDocumentFileStore /
+// ITranslationCacheInvalidator（docs/design/JobWorker执行端拆分方案 §6.1-F1）
+builder.Services.AddMudAdminStorage(builder.Configuration);
 
 // 可观测（docs/需求说明-01-系统基础设施.md）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-jobworker");
 
 // 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce
-// 执行器来自模块程序集（Jobs 目录）与宿主自定义程序集；Infrastructure 程序集由装配内部默认追加。
-builder.Services.AddMudAdminScheduling(builder.Configuration, [typeof(Program).Assembly, .. moduleAssemblies]);
+// 执行器程序集全部显式传入：平台 5 个清理 Job 只归属 JobWorker，不传即不会注册（避免两执行端重复跑）
+builder.Services.AddMudAdminScheduling(builder.Configuration,
+    typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
+    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly);
 
 // 启动自检：与 Api 保持一致，防止 Worker 侧派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>

@@ -25,10 +25,15 @@ using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Infrastructure.Install;
 using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Platform.Scheduling;
+using MudAdmin.Platform.Storage;
 using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
+using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
+using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Options;
 
 using Scalar.AspNetCore;
@@ -92,10 +97,10 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<GlobalExceptionFilter>();
     options.Filters.Add<PermissionAuthorizationFilter>();
     options.Filters.Add<MudAdmin.Api.Serialization.TranslationResultFilter>();
-}).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeModule.Assembly)
-    .AddApplicationPart(MudAdmin.Modules.Demo.DemoModule.Assembly)
-    .AddApplicationPart(DocumentLibraryModule.Assembly)
-    .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowModule.Assembly);
+}).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule.Assembly)
+    .AddApplicationPart(MudAdmin.Modules.Demo.DemoApiModule.Assembly)
+    .AddApplicationPart(DocumentLibraryApiModule.Assembly)
+    .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowApiModule.Assembly);
 
 // —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs/需求说明-01-系统基础设施.md；v1 保留给契约基线与 plus-ui 全量抓取）——
 builder.Services.AddOpenApi();
@@ -137,6 +142,9 @@ builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
 
+// 对象存储从 AddMudAdminPlatform 迁出为独立装配（Api / JobWorker / AiWorker 各自显式调用）
+builder.Services.AddMudAdminStorage(builder.Configuration);
+
 // 组合根按宿主能力拆分：Web 宿主显式装配文档与 AI（JobWorker 不加载这两者）
 builder.Services.AddMudAdminDocuments(builder.Configuration);
 builder.Services.AddMudAdminAi(builder.Configuration);
@@ -146,7 +154,15 @@ builder.Services.AddMudAdminInstall(builder.Configuration, builder.Environment.C
 
 // —— 调度（管理端模式）：只注册执行器元数据，不创建触发器/不参与广播；
 //    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs/需求说明-01-系统基础设施.md）。——
-builder.Services.AddMudAdminScheduling(builder.Configuration, [typeof(Program).Assembly, .. moduleAssemblies]);
+builder.Services.AddMudAdminScheduling(builder.Configuration,
+    typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
+    AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
+    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly);
+
+// —— 镜像调度器（docs/design/JobWorker执行端拆分方案 §9.5.3）：AiWorker 是独立执行端，使用
+//    mudadmin-ai / QRTZ_AI_ 物理隔离表集；管理端只读镜像，使任务列表/手动触发/暂停可跨两个执行端聚合。
+//    不注册 Jobs 消费、不启动执行：任务由 AiWorker 执行，本端仅管理。
+builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");
 
 // —— 认证完整：JwtBearer 事件 + JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 + 验证码配置 ——
 builder.Services.AddMudAdminAuthentication(builder.Configuration);

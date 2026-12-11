@@ -26,14 +26,16 @@ public static class DomainEventOutboxSerializer
     /// <summary>按类型名与 JSON 还原事件；类型缺失或反序列化失败抛出明确异常</summary>
     public static IDomainEvent Deserialize(string eventType, string payload)
     {
-        var type = Resolve(eventType)
+        var type = ResolveType(eventType)
                    ?? throw new InvalidOperationException($"无法解析领域事件类型：{eventType}");
         var domainEvent = JsonSerializer.Deserialize(payload, type, JsonOptions) as IDomainEvent
                           ?? throw new InvalidOperationException($"领域事件反序列化结果不是 IDomainEvent：{eventType}");
         return domainEvent;
     }
 
-    private static Type? Resolve(string eventType)
+    /// <summary>按落库的类型名解析事件 CLR 类型；解析失败返回 null。
+    /// 供派发器在抢占前判定本进程是否有消费者（类型都缺失时无从判定，交回原有死信语义）。</summary>
+    public static Type? ResolveType(string eventType)
     {
         var type = Type.GetType(eventType, throwOnError: false);
         if (type is not null)

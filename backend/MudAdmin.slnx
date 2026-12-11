@@ -2,13 +2,22 @@
   <Folder Name="/hosts/">
     <Project Path="hosts/MudAdmin.Api/MudAdmin.Api.csproj" />
     <Project Path="hosts/MudAdmin.AppHost/MudAdmin.AppHost.csproj" />
+    <Project Path="hosts/MudAdmin.AiWorker/MudAdmin.AiWorker.csproj" />
     <Project Path="hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj" />
   </Folder>
   <Folder Name="/modules/">
-    <Project Path="modules/MudAdmin.Modules.AiKnowledge/MudAdmin.Modules.AiKnowledge.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Demo/MudAdmin.Modules.Demo.csproj" />
-    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/MudAdmin.Modules.DocumentLibrary.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Workflow/MudAdmin.Modules.Workflow.csproj" />
+    <Project Path="modules/MudAdmin.Modules.AiKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />
+    <Project Path="modules/MudAdmin.Modules.AiKnowledge/Core/MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <Project Path="modules/MudAdmin.Modules.AiKnowledge/Jobs/MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+    <Project Path="modules/MudAdmin.Modules.Demo/Api/MudAdmin.Modules.Demo.Api.csproj" />
+    <Project Path="modules/MudAdmin.Modules.Demo/Core/MudAdmin.Modules.Demo.Core.csproj" />
+    <Project Path="modules/MudAdmin.Modules.Demo/Jobs/MudAdmin.Modules.Demo.Jobs.csproj" />
+    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/Api/MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/Core/MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/Jobs/MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <Project Path="modules/MudAdmin.Modules.Workflow/Api/MudAdmin.Modules.Workflow.Api.csproj" />
+    <Project Path="modules/MudAdmin.Modules.Workflow/Core/MudAdmin.Modules.Workflow.Core.csproj" />
+    <Project Path="modules/MudAdmin.Modules.Workflow/Jobs/MudAdmin.Modules.Workflow.Jobs.csproj" />
   </Folder>
   <Folder Name="/framework/">
     <Project Path="framework/MudAdmin.Ai/MudAdmin.Ai.csproj" />
@@ -19,9 +28,12 @@
     <Project Path="framework/MudAdmin.Domain/MudAdmin.Domain.csproj" />
     <Project Path="framework/MudAdmin.Identity/MudAdmin.Identity.csproj" />
     <Project Path="framework/MudAdmin.Infrastructure.Abstractions/MudAdmin.Infrastructure.Abstractions.csproj" />
+    <Project Path="framework/MudAdmin.Infrastructure.Hosting/MudAdmin.Infrastructure.Hosting.csproj" />
     <Project Path="framework/MudAdmin.Infrastructure/MudAdmin.Infrastructure.csproj" />
     <Project Path="framework/MudAdmin.Persistence.FreeSql/MudAdmin.Persistence.FreeSql.csproj" />
     <Project Path="framework/MudAdmin.Platform/MudAdmin.Platform.csproj" />
+    <Project Path="framework/MudAdmin.Platform.Scheduling/MudAdmin.Platform.Scheduling.csproj" />
+    <Project Path="framework/MudAdmin.Platform.Storage/MudAdmin.Platform.Storage.csproj" />
     <Project Path="framework/MudAdmin.SharedKernel/MudAdmin.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/solution/">

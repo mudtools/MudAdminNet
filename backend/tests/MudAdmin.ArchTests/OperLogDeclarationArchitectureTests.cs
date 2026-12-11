@@ -210,8 +210,9 @@ public class OperLogDeclarationArchitectureTests
         => new[]
             {
                 typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly,
-                typeof(AiKnowledgeModule).Assembly,
-                typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryModule).Assembly
+                // 模块三拆后控制器位于 Api 程序集；扫描面沿用既有清单（AiKnowledge / DocumentLibrary）
+                typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule).Assembly,
+                typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryApiModule).Assembly
             }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(static type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type));

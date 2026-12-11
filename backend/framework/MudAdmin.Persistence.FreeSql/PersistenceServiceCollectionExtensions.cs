@@ -43,16 +43,22 @@ public static class PersistenceServiceCollectionExtensions
     public static IServiceCollection AddMudAdminPersistence(this IServiceCollection services,
         IConfiguration configuration,
         Assembly[]? moduleAssemblies = null,
-        Action<IFreeSql, IServiceProvider>? postBuild = null)
+        Action<IFreeSql, IServiceProvider>? postBuild = null,
+        bool registerOutboxRelay = true)
     {
         // 配置唯一来源：IOptions<FreeSqlOptions>（FreeSqlHandle 构建实例时读取当前值），
         // 不在注册期再做一次 Bind 快照，否则安装向导写入配置后运行期仍用启动期连接串。
         services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
         services.AddMudAdminFreeSql(postBuild: postBuild, moduleAssemblies: moduleAssemblies);
 
-        // 发件箱中继：所有宿主启动（多实例经行级租约抢占）；可用 Outbox:RelayEnabled 关闭
+        // 发件箱中继：默认所有宿主启动（多实例经行级租约抢占）；
+        // 执行端（JobWorker/AiWorker）注册面收窄后必须关闭——否则会抢到本端无消费者的事件行，
+        // 虽然派发器已能「无消费者则跳过」，但不如从源头不启动中继（docs/design/JobWorker执行端拆分方案 §9.6.3）。
         services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
-        services.AddHostedService<DomainEventOutboxRelay>();
+        if (registerOutboxRelay)
+        {
+            services.AddHostedService<DomainEventOutboxRelay>();
+        }
 
         // 持久化端口：工作单元 + 唯一 id + 按聚合仓储
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();

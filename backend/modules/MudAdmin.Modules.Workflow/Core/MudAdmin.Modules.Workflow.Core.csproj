@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Modules.Workflow</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.Modules.Workflow.Tests" />
+  </ItemGroup>
+  <!-- Core：领域 / 应用 / 持久化 / 读模型 / 安装（不含 Controllers 与 Jobs）。
+       命名空间保持 MudAdmin.Modules.Workflow，仅程序集名改为 MudAdmin.Modules.Workflow.Core；只允许引用 SharedKernel / Api.Contracts / Infrastructure.Abstractions。
+       公共包与 global using 由 ../Directory.Build.props 统一注入。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+</Project>

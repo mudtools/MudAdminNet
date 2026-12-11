@@ -91,14 +91,14 @@ public sealed class PermissionCatalogTests
         "WorkflowFormUploadController.Upload"
     };
 
-    /// <summary>参与扫描的程序集：宿主 + 业务模块（新增模块时在此追加）</summary>
+    /// <summary>参与扫描的程序集：宿主 + 业务模块 Api（控制器随三拆迁入 Api 程序集）</summary>
     private static readonly Assembly[] Assemblies =
     [
         typeof(Program).Assembly,
-        typeof(MudAdmin.Modules.Demo.DemoModule).Assembly,
-        typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryModule).Assembly,
-        typeof(MudAdmin.Modules.Workflow.WorkflowModule).Assembly,
-        typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeModule).Assembly
+        typeof(MudAdmin.Modules.Demo.DemoApiModule).Assembly,
+        typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryApiModule).Assembly,
+        typeof(MudAdmin.Modules.Workflow.WorkflowApiModule).Assembly,
+        typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule).Assembly
     ];
 
     /// <summary>动作 → 权限码集合（键为 Controller.Action，值按字母序）</summary>
