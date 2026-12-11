@@ -12,7 +12,7 @@
 | --- | --- |
 | JobWorker 直接引用 9 个项目，传递覆盖全部 12 个 framework 程序集 | `hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj:11-19` |
 | 宿主显式装配 AI 与文档适配器（与 `backend/AGENTS.md`「执行端不加载 Documents/Ai」的描述已不一致） | `hosts/MudAdmin.JobWorker/Program.cs:63-64` |
-| 产物 `bin/Debug/net10.0` = **1.3 GB**：dll 444 MB + `runtimes/` 846 MB（onnxruntime 8 平台、Skia、sqlite）+ pdb 2 MB | 目录实测 |
+| 产物 `bin/Debug/net10.0` = **1.3 GB**：dll 444 MB + `runtimes/` 846 MB（onnxruntime 8 平台、Skia、sqlite）+ pdb 2 MB（D12 删除本地 ONNX 重排前的测量；之后 onnxruntime 已不在产物中，实测约 1.0 GB） | 目录实测 |
 | 其中 OCR 模型 dll ≈ **356 MB**（ChineseV6Medium 132 MB、DocLayoutV4 130 MB…） | 目录实测 |
 | 只跑 13 个调度项（3 个 AI 相关），却登记了 **513 个 Handler 类型** | `MudAdmin.JobWorker.dll` 元数据实测 |
 | 开启 `ValidateOnBuild + ValidateScopes` | `hosts/MudAdmin.JobWorker/Program.cs:50` |
@@ -82,7 +82,7 @@ backend/modules/MudAdmin.Modules.X/
 
 > AiWorker 的引用面仍会带上整份 `MudAdmin.Ai`（聊天/MCP/Agent/记忆）与整份 `MudAdmin.Documents`（Excel/PDF 导出、打印渲染、NotoSansSC 字体），虽然 `AddMudAdminAiEmbedding` 一个都不注册。注册面瘦了、引用面没瘦。若要 AiWorker 产物只剩索引链路，需再拆 `MudAdmin.Ai`（Retrieval / Chat）与 `MudAdmin.Documents`（Extraction / Office）——列为可选批次 5，不阻塞主方案。
 >
-> 本地 ONNX 重排删除（§10）不会让 AiWorker 体积变小：`Microsoft.ML.OnnxRuntime` 仍经 `MudAdmin.Documents → Sdcb.SimdPaddleOCR` 传递引入，缩小的是 `MudAdmin.Ai` 的直接依赖面，不是发布产物。
+> 本地 ONNX 重排删除（§10）后，`Microsoft.ML.OnnxRuntime` 从依赖树与全部产物中消失（`Sdcb.SimdPaddleOCR` 为纯 C# 手写内核，nuspec 声明不使用 ONNX Runtime），Debug 输出实测 1.3 GB → 约 1.0 GB；AiWorker 剩余体积仍由 OCR 模型（~356 MB）与 Skia 等原生资产决定，这部分拆分收益不变。
 
 ### 4.2 注册面：Mediator 白名单
 
@@ -161,7 +161,7 @@ options.Assemblies = [typeof(AiKnowledgeIndexer).Assembly];            // AiKnow
 | 编号 | 结论 | 说明 |
 | --- | --- | --- |
 | F1 | **原方案有误，必须改** | 原方案写「JobWorker 用 Null 兜底 Storage」。实测链路：`DocumentRecycleCleanupJob → PurgeExpiredDocumentsCommand → DocumentPurgedEvent → DocumentPurgedNotificationHandler → IDocumentFileStore.DeleteAsync → IOssProviderResolver + ITranslationCacheInvalidator`（`DocumentFileStore.cs:96-109`）。用 Null 会让回收站清理任务每条失败并进死信。**JobWorker 必须保留真实 `Platform.Storage` + 翻译缓存失效**（`TranslationCacheInvalidator` 只依赖 `ICacheStore`，可随 Storage 一起下沉）。 |
-| F2 | **问题真实，但数字口径要改** | 1.3 GB 是 Debug 输出目录，其中 846 MB 是全平台 `runtimes/`；RID 发布只裁掉一部分。真实收益主要是 **OCR 模型 356 MB + onnxruntime/Skia 原生资产**，以及「升级 OCR 模型不必重启调度引擎」的解耦价值。文档与汇报须标注口径。 |
+| F2 | **问题真实，但数字口径要改** | 1.3 GB 是 Debug 输出目录，其中 846 MB 是全平台 `runtimes/`；RID 发布只裁掉一部分。真实收益主要是 **OCR 模型 356 MB + Skia 等原生资产**（onnxruntime 已由 D12 提前移除，不再属于拆分收益），以及「升级 OCR 模型不必重启调度引擎」的解耦价值。文档与汇报须标注口径。 |
 | F3 | **必要性成立** | 13 个调度项的归属已逐个核实：3 个在 `Modules.AiKnowledge`（`aiKnowledgeIndex` / `aiKnowledgeVectorSync` / `aiKnowledgeVectorDelete`）→ AiWorker；其余 10 个只需 DB/Redis/Quartz → JobWorker（其中 `aiChatSessionClean` / `aiAgentMemoryClean` 虽属 AI 域，但实现是纯 DB 清理，位于 `Platform.Scheduling`，不带 OCR/Ai）。在不引入远程推理的前提下，双执行端是当前能力下的最优解。 |
 | F4 | **需求与运维面必须同步** | `docs/需求说明-01-系统基础设施.md` FR-6.2（执行端唯一所有者）、FR-6.13/6.15/6.16/6.17/6.18（`role=worker` 心跳判定、`workerOnlineCount`、启动命令文案）全部要改，否则调度中心页会误报「执行端离线」。另需：两个 `Scheduling:InstanceId` 唯一、日志文件区分（`logs/worker-.log` / `logs/aiworker-.log`）、两进程都读 `appsettings.Install.json`、升级/回滚顺序（AiWorker 可独立重启）、`publish.bat` 产物目录与 AppHost 增补。 |
 | F5 | **逻辑链补全** | 批次 0（Outbox 归属）是原方案缺失的一环，且必须前置。 |
@@ -898,7 +898,7 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 
 - 批次 0：Api + JobWorker 同时跑，触发一次 `DocumentPurgedEvent`，断言行最终 `Published` 且 OSS 文件被删；再人为让 JobWorker 抢到一条「本端无消费者」的行，断言其保持 `Pending` 且 `RetryCount` 未增长。
 - 批次 1：`JobWorkerDiSmokeTests` 绿 + JobWorker 侧 10 个任务各真实执行一次。
-- 批次 2/3：`du -sh hosts/MudAdmin.JobWorker/bin/Debug/net10.0` 记录前后体积；`dotnet publish` 后确认产物不含 `MudAdmin.Identity.dll` / `MudAdmin.Documents.dll` / `MudAdmin.Ai.dll` / onnxruntime / OCR 模型。
+- 批次 2/3：`du -sh hosts/MudAdmin.JobWorker/bin/Debug/net10.0` 记录前后体积；`dotnet publish` 后确认产物不含 `MudAdmin.Identity.dll` / `MudAdmin.Documents.dll` / `MudAdmin.Ai.dll` / OCR 模型（onnxruntime 已由 D12 全局移除，见 §10）。
 - 批次 4：三宿主冒烟绿；管理端任务列表能同时看到两个 scheduler 的任务，手动触发分别落到正确执行端。
 
 ### 9.9 顺序约束与风险
@@ -917,7 +917,7 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 
 | 能力 | 结论 |
 | --- | --- |
-| OCR 抽取链路（SimdPaddleOCR，进程内推理） | **保留**：文本检测/识别（`ChineseV6Tiny/Small/Medium`，按 `Ai:Rag:OcrModelSize` 选择）、版面 `DocLayoutV4`、表格 `TableStructure` + `TableClassification`、印章 `SealDetection`、方向 `DocumentOrientation`、展平 `DocumentUnwarping`。模型随 NuGet 包内置、懒加载，无外部服务依赖，满足内网/离线部署 |
+| OCR 抽取链路（SimdPaddleOCR，进程内推理） | **保留**：文本检测/识别（`ChineseV6Tiny/Small/Medium`，按 `Ai:Rag:OcrModelSize` 选择）、版面 `DocLayoutV4`、表格 `TableStructure` + `TableClassification`、印章 `SealDetection`、方向 `DocumentOrientation`、展平 `DocumentUnwarping`。模型随 NuGet 包内置、懒加载；推理是**纯 C# 手写内核**（nuspec 明确 no ONNX Runtime / Paddle Inference / OpenCV），无外部服务与原生推理库依赖，满足内网/离线部署 |
 | 本地 ONNX 交叉编码器重排 | **删除**：`OnnxRerankClient` 与路由全部移除；重排统一走远程 OpenAI 兼容 `/rerank`（`OpenAiRerankClient`） |
 | 第三方 OCR/版面服务 | **不采用**（离线优先）；「OCR 抽成独立推理服务」仅保留为备选方案，不实施 |
 | PDF/Vision 页面转录 | 不变（远程 LLM，本就不是本地 ONNX） |
@@ -935,7 +935,7 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 | `backend/framework/MudAdmin.Infrastructure/Configuration/ConfigConsistencyValidator.cs:537-571` | 删除整段 `OnnxRerank*` 校验（`if (rag.GetValue("OnnxRerankEnabled", …)) { … }`） |
 | `backend/framework/MudAdmin.Ai/MudAdmin.Ai.csproj:23` | 删除 `Microsoft.ML.OnnxRuntime` 直接 `PackageReference`；`Microsoft.ML.Tokenizers` 保留（`AiTokenEstimator` 仍在用） |
 | `backend/tests/MudAdmin.UnitTests/OnnxRerankClientTests.cs` | 删除整个测试文件（`ShouldUseLocal` 路由用例 + 未启用/模型缺失抛错用例 + 真实模型推理用例） |
-| `backend/Directory.Packages.props:68` | **保留** `Microsoft.ML.OnnxRuntime` 版本声明：`SimdPaddleOCR` 仍传递引入 onnxruntime，`CentralPackageTransitivePinningEnabled=true` 下该条继续固定传递版本 |
+| `backend/Directory.Packages.props:68` | **删除** `Microsoft.ML.OnnxRuntime` 版本声明：`Sdcb.SimdPaddleOCR` 3.0 为纯 C# 实现（nuspec 声明 no ONNX Runtime，唯一依赖为 `ModelProvider`），删除后 `dotnet list --include-transitive` 全图无该包 |
 
 ### 10.3 配置与文档同步
 
@@ -949,15 +949,15 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 
 | 项 | 判据 |
 | --- | --- |
-| 构建 | `dotnet build MudAdmin.slnx` 0 error；`MudAdmin.Ai` 依赖树不再直接包含 `Microsoft.ML.OnnxRuntime`，产物仍含该 dll（经 Documents 传递） |
+| 构建 | `dotnet build MudAdmin.slnx` 0 error；`dotnet list --include-transitive` 全图无 `Microsoft.ML.OnnxRuntime`（直接与传递均无），产物无 onnxruntime dll 与原生资产 |
 | 架构门禁 | `MudAdmin.ArchTests` 全绿（配置清单 / JSON / 时间 / 包边界 / 模块边界）；`PackageFamilies` 当前无 `Microsoft.ML` 家族项，无需登记 |
 | 配置校验 | 不配置任何 `OnnxRerank*` 键时 Api/JobWorker 正常启动（证明校验块删净）；配置残留旧键不报错（孤儿键忽略） |
 | 召回链路 | `MudAdmin.Modules.AiKnowledge.Tests` 全绿；召回测试/对话选择 Rerank 模型后请求落到远程 `/rerank`；端点不可用/超时 → 降级为融合原序，不抛业务异常 |
-| 产物 | Api/AiWorker 体积基本不变（OCR 模型与 onnxruntime 仍在）；JobWorker 不受影响（本就不含 Documents/Ai） |
+| 产物 | onnxruntime dll 与 8 平台原生资产从全部产物消失（Debug 输出实测 1.3 GB → 约 1.0 GB）；剩余大头为 OCR 模型（~356 MB）与 Skia/sqlite 原生资产；JobWorker 不受 D12 影响（仍要等拆分后才瘦身） |
 
 ### 10.5 对拆分方案的影响
 
 1. **不改变批次 0–4 的任何步骤**：AiWorker 仍依赖 Documents + Ai + OCR 模型，D11 的可选批次 5（再拆 Ai/Documents 程序集）范围不变。
 2. **与拆分互不依赖**，可独立提交；建议先于批次 4 落地，避免 `AddMudAdminAiEmbedding` 的注册在 AiWorker 冒烟后再改。
-3. **OCR 模型仍双份**：Api 与 AiWorker 各自进程内加载一份（服务化不实施），这是「离线可用」换来的成本，已接受。
+3. **OCR 模型仍双份**：Api 与 AiWorker 各自进程内加载一份（服务化不实施），这是「离线可用」换来的成本，已接受；推理走 SimdPaddleOCR 自带纯 C# 内核，ONNX Runtime 已不在任何产物中。
 4. **§2 非目标不变**：OCR/版面/Embedding 仍本地运行；变化仅是重排不再有本地实现。
