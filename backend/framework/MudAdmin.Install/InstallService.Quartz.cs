@@ -14,7 +14,7 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>
 /// Quartz 持久化表初始化：<c>db/quartz</c> 下的方言脚本以嵌入资源随 Infrastructure 发布，

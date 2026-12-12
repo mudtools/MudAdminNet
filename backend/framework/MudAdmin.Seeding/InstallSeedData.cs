@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Install;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>部门种子。</summary>
 public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order, bool Demo = false);

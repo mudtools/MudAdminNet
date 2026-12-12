@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 
 namespace MudAdmin.UnitTests.Install;
 

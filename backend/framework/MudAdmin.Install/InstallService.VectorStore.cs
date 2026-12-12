@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Dtos.Install;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>
 /// 向量存储（安装向导第 2 步，PRD-22）：选型规范化、目标库 pgvector 扩展检测与连通性探测。

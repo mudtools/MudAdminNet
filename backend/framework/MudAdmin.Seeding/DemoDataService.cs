@@ -5,7 +5,7 @@ using MudAdmin.Application.Install;
 
 using MudAdmin.Api.Contracts.Persistence;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>演示数据补装实现：管理端显式触发，事务内幂等写入，失败整体回滚。</summary>
 public sealed class DemoDataService(DemoDataSeeder seeder, IFreeSql fsql, IUnitOfWork unitOfWork) : IDemoDataService

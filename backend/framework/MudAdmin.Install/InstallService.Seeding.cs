@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 public sealed partial class InstallService
 {
@@ -113,14 +113,14 @@ public sealed partial class InstallService
         if (seedResult.Errors.Count > 0)
         {
             var detail = string.Join("；", seedResult.Errors);
-            Log.LogError1(_logger, detail);
+            Log.LogSeedFailed(_logger, detail);
             throw new InstallStepException(InstallSteps.Seed, $"基础数据初始化失败：{detail}",
                 "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
         }
 
         foreach (var warning in seedResult.Warnings)
         {
-            Log.LogWarning2(_logger, warning);
+            Log.LogSeedWarning(_logger, warning);
         }
 
         // 分模块结果写入状态文件，供安装报告 seedModules 明细展示
@@ -190,11 +190,11 @@ public sealed partial class InstallService
 
     // ———————————————————— 管理员 ————————————————————
 
-    private static async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, bool demoData,
+    private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, bool demoData,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var passwordHash = BCrypt.Net.BCrypt.HashPassword(admin.Password);
+        var passwordHash = _passwordVerifier.Hash(admin.Password);
         var adminUser = await fsql.Select<SysUser>()
             .Where(user => user.UserId == SystemConstants.SuperAdminUserId)
             .FirstAsync(cancellationToken);
@@ -269,7 +269,7 @@ public sealed partial class InstallService
         }
 
         // 演示账号（test/test1）与"演示数据已写入"标记：只在本次勾选演示时创建，关闭时明确写入 false
-        var demoCreated = demoData ? await DemoDataSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
+        var demoCreated = demoData ? await _demoSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
         await DemoDataSeeder.MarkAppliedAsync(fsql, demoData, cancellationToken);
 
         var adminMessage = adminUser is null
@@ -853,10 +853,10 @@ public sealed partial class InstallService
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Error, Message = "安装种子落库失败：{Errors}")]
-        public static partial void LogError1(ILogger logger, string errors);
+        public static partial void LogSeedFailed(ILogger logger, string errors);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装种子告警：{Warning}")]
-        public static partial void LogWarning2(ILogger logger, string warning);
+        public static partial void LogSeedWarning(ILogger logger, string warning);
 
         [LoggerMessage(Level = LogLevel.Information,
             Message = "已自动生成部署密钥（JWT 签名密钥、字段加密口令）并写入 {ConfigFile}，请立即备份该文件")]

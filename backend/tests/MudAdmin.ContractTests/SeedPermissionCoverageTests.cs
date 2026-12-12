@@ -1,7 +1,8 @@
 using System.Text.Json.Nodes;
 
 using MudAdmin.Infrastructure.Abstractions.Install;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 
 namespace MudAdmin.ContractTests;
 

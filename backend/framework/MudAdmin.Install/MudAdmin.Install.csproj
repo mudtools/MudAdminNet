@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Install</RootNamespace>
+  </PropertyGroup>
+
+  <!-- 安装向导：五步向导 / 探针 / 配置覆盖写 / 安装状态 / 热加载。
+       依赖 Seeding（种子步骤）、Hosting（配置路径）、Caching.Redis（连接探针）、Platform.Scheduling（Quartz 建表）。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+    <ProjectReference Include="..\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+    <ProjectReference Include="..\MudAdmin.Caching.Redis\MudAdmin.Caching.Redis.csproj" />
+    <ProjectReference Include="..\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FreeSql" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
+  <!-- 安装向导 internal 成员（InstallService 内部方法 / InstallConfigWriter / InstallSecretProvisioner）仅 UnitTests 直接使用 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+  </ItemGroup>
+
+</Project>

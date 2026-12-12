@@ -14,7 +14,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MudAdmin.Application;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Workflow.Application;

@@ -4,7 +4,7 @@ using System.Text.Json;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>
 /// 安装向导写部署配置的纯函数内核（与文件 IO 分离，便于单测）：

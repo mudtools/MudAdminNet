@@ -10,7 +10,14 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Install\MudAdmin.Install.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Composition.Web\MudAdmin.Composition.Web.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Identity\MudAdmin.Identity.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform\MudAdmin.Platform.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />

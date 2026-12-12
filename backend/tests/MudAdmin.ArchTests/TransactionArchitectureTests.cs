@@ -27,7 +27,8 @@ public class TransactionArchitectureTests
     [
         typeof(MudAdmin.Api.Contracts.Dtos.Auth.LoginVo).Assembly,
         typeof(MudAdmin.Application.ApplicationExtensions).Assembly,
-        typeof(MudAdmin.Infrastructure.InfrastructureExtensions).Assembly,
+        typeof(MudAdmin.Install.InstallExtensions).Assembly,
+        typeof(MudAdmin.Seeding.InstallSeedCatalog).Assembly,
         typeof(MudAdmin.Domain.System.SysUser).Assembly,
         typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly,
         typeof(MudAdmin.Api.Controllers.AuthController).Assembly,

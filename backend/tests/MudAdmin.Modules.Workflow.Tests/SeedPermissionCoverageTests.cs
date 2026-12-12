@@ -1,4 +1,4 @@
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Seeding;
 using System.Reflection;
 
 using Microsoft.AspNetCore.Mvc;

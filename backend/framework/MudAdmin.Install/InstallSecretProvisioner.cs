@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>
 /// 安装期部署密钥自动供给（纯函数 + 加密随机数，便于单测）：

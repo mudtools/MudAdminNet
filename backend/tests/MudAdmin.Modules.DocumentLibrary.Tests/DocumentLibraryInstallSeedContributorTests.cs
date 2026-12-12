@@ -1,7 +1,7 @@
 using System.Reflection;
 
 using MudAdmin.Infrastructure.Abstractions.Install;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Modules.DocumentLibrary.Controllers;
 using MudAdmin.Modules.DocumentLibrary.Install;
 using MudAdmin.SharedKernel.Web;

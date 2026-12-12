@@ -21,7 +21,7 @@ public sealed class EventOwnershipArchitectureTests
     private static readonly string[] ExecutionEndHosts = ["MudAdmin.JobWorker", "MudAdmin.AiWorker"];
 
     private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
-    private static readonly Assembly Infrastructure = typeof(MudAdmin.Infrastructure.InfrastructureExtensions).Assembly;
+    private static readonly Assembly Infrastructure = typeof(MudAdmin.Install.InstallExtensions).Assembly;
     private static readonly Assembly Persistence =
         typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly;
     private static readonly Assembly Platform =

@@ -19,7 +19,8 @@ public sealed class InfrastructureBoundaryTests
     private const string Identity = "MudAdmin.Identity";
     private const string Ai = "MudAdmin.Ai";
     private const string Platform = "MudAdmin.Platform";
-    private const string CompositionRoot = "MudAdmin.Infrastructure";
+    private const string Seeding = "MudAdmin.Seeding";
+    private const string Install = "MudAdmin.Install";
 
     private static readonly string[] Adapters =
         [Persistence, Caching, Documents, Identity, Ai, Platform];
@@ -58,7 +59,7 @@ public sealed class InfrastructureBoundaryTests
     [
         // FreeSql：Persistence 主体；Abstractions 仅数据权限扩展；组合根与 Hosting 用于加密 AOP；
         // Platform.Scheduling 用于 Quartz AdoJobStore 建表自愈。系统表读写一律走 Persistence 端口
-        ("FreeSql", [Persistence, Abstractions, CompositionRoot, "MudAdmin.Infrastructure.Hosting", "MudAdmin.Platform.Scheduling"]),
+        ("FreeSql", [Persistence, Abstractions, Seeding, Install, "MudAdmin.Infrastructure.Hosting", "MudAdmin.Platform.Scheduling"]),
         ("StackExchange.Redis", [Caching]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),
@@ -83,8 +84,8 @@ public sealed class InfrastructureBoundaryTests
         ("Microsoft.Extensions.Http", [Identity, Platform, Ai, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core"]),
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
-        ("OpenTelemetry", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
-        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting", "MudAdmin.Worker"]),
+        ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
+        ("Serilog", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting", "MudAdmin.Worker"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
@@ -195,21 +196,19 @@ public sealed class InfrastructureBoundaryTests
                                           + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-7：组合根仅 Install 目录允许直接持有 IFreeSql</summary>
+    /// <summary>§8.1-7：宿主程序集不得直接持有 IFreeSql（ORM 只在适配器/种子/安装件内部使用）</summary>
     [Fact]
-    public void 组合根只有Install可以直接使用IFreeSql()
+    public void 宿主不得直接使用IFreeSql()
     {
-        var root = Path.Combine(RepositoryRoot(), "backend", "framework", CompositionRoot);
-        var installRoot = Path.Combine(root, "Install") + Path.DirectorySeparatorChar;
+        var root = Path.Combine(RepositoryRoot(), "backend", "hosts");
         var pattern = new Regex(@"\bIFreeSql\b|\bfsql\.", RegexOptions.Compiled);
         var offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !IsBuildOutput(path))
-            .Where(path => !path.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
-            .Where(path => pattern.IsMatch(File.ReadAllText(path)))
+            .Where(path => pattern.IsMatch(StripLineComments(File.ReadAllText(path))))
             .Select(path => path.Replace(RepositoryRoot(), string.Empty).TrimStart('\\', '/'))
             .ToList();
 
-        Assert.True(offenders.Count == 0, "组合根仅 Install 可直接使用 IFreeSql：\n  " + string.Join("\n  ", offenders));
+        Assert.True(offenders.Count == 0, "宿主不得直接使用 IFreeSql（查询/写入走 Command/Query）：\n  " + string.Join("\n  ", offenders));
     }
 
     /// <summary>§8.1-3：核心程序集与模块不得反向引用适配器</summary>
@@ -261,7 +260,7 @@ public sealed class InfrastructureBoundaryTests
     [Fact]
     public void 模块源码不得引用组合根命名空间()
     {
-        var pattern = new Regex(@"MudAdmin\.Infrastructure\b(?!\.Abstractions\b)", RegexOptions.Compiled);
+        var pattern = new Regex(@"MudAdmin\.(?:Infrastructure|Install|Seeding)\b(?!\.Abstractions\b)", RegexOptions.Compiled);
         var offenders = new List<string>();
         foreach (var file in ModuleSourceFiles())
         {
@@ -275,6 +274,9 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "模块源码只允许引用 MudAdmin.Infrastructure.Abstractions：\n  "
                                           + string.Join("\n  ", offenders.Distinct()));
     }
+
+    private static string StripLineComments(string text)
+        => Regex.Replace(text, @"//.*$", string.Empty, RegexOptions.Multiline);
 
     private static bool IsBuildOutput(string path)
         => path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")

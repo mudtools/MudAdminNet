@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.Install;
 using MudAdmin.Domain.System;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>模块种子管理实现：手工触发缺补同步 + 查询注册表。</summary>
 public sealed partial class ModuleSeedService(

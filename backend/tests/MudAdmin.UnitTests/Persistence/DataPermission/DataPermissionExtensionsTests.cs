@@ -10,7 +10,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 

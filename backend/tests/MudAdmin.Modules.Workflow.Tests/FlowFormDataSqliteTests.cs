@@ -5,7 +5,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
 

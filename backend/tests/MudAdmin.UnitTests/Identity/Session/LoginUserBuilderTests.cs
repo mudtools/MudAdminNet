@@ -10,7 +10,7 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Identity;
 using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Platform.Integration.IpLocation;

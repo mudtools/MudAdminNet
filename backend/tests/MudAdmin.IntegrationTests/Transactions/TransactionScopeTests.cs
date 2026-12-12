@@ -9,7 +9,7 @@ using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Application;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;

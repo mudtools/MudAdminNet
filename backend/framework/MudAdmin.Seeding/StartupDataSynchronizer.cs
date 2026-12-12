@@ -14,7 +14,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 启动期数据同步（唯一实现，供两种时机共用）：

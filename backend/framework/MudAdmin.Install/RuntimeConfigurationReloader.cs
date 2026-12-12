@@ -5,7 +5,7 @@ using MudAdmin.Caching.Redis;
 using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>运行期配置热加载结果（失败只降级为"需重启"，不抛异常打断安装）。</summary>
 /// <param name="ConfigurationReloaded">配置源已重新读盘</param>

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 启动自动补种（Seeds:AutoSync，默认开启）：已安装实例启动后按当前程序集清单补缺核心/模块种子，

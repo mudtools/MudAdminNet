@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MudAdmin.Application;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Demo.Application;

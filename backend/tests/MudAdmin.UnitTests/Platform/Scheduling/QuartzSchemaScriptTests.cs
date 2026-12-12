@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 
 using MudAdmin.Platform.Scheduling.Broadcast;
 using MudAdmin.Platform.Scheduling.Composition;

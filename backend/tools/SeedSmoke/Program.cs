@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
@@ -38,7 +39,7 @@ try
     EnsureRoles(fsql);
     var contributors = InstallSeedCatalog.LoadContributors(options.Assemblies);
     var synchronizer = new ModuleSeedSynchronizer(contributors,
-        Options.Create(new InstallOptions { ModuleAssemblies = options.Assemblies.ToArray() }),
+        Options.Create(new SeedOptions { ModuleAssemblies = options.Assemblies.ToArray() }),
         NullLogger<ModuleSeedSynchronizer>.Instance);
 
     var first = await synchronizer.SyncAsync(fsql, new ModuleSeedSyncOptions("smoke"), CancellationToken.None);

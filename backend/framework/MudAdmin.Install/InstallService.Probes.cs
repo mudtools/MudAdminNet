@@ -18,7 +18,7 @@ using MudAdmin.SharedKernel.Utils;
 
 using StackExchange.Redis;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 public sealed partial class InstallService
 {

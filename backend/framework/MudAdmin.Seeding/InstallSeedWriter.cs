@@ -3,7 +3,7 @@ using FreeSql;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 声明式种子落库器：补齐缺失行并按声明对账菜单元数据，不删除。

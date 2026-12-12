@@ -1,6 +1,6 @@
 using MudAdmin.Infrastructure.Abstractions.Install;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>种子校验结果：错误会中止安装，告警仅记录日志。</summary>
 public sealed record SeedValidationResult(IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);

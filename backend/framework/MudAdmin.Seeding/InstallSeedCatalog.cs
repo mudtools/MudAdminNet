@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 种子目录：统一组装“核心 + 已启用模块”的声明式种子，供安装、同步、自检与对账工具共用。

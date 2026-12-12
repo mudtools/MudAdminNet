@@ -11,7 +11,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>模块种子同步选项。</summary>
 /// <param name="Trigger">触发来源（install / startup / manual / demo），用于日志与报告。</param>
@@ -66,12 +66,12 @@ public sealed partial class ModuleSeedSynchronizer
     private static readonly JsonSerializerOptions DetailJsonOptions = JsonDefaults.Web;
 
     private readonly IReadOnlyList<IInstallSeedContributor> _contributors;
-    private readonly InstallOptions _options;
+    private readonly SeedOptions _options;
     private readonly ILogger<ModuleSeedSynchronizer> _logger;
 
     public ModuleSeedSynchronizer(
         IEnumerable<IInstallSeedContributor> contributors,
-        IOptions<InstallOptions> options,
+        IOptions<SeedOptions> options,
         ILogger<ModuleSeedSynchronizer> logger)
     {
         _contributors = contributors.OrderBy(contributor => contributor.Order).ToList();

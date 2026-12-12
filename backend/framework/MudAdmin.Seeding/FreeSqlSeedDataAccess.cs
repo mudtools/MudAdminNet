@@ -4,7 +4,7 @@ using FreeSql;
 
 using MudAdmin.Infrastructure.Abstractions.Install;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// <see cref="ISeedDataAccess"/> 的 FreeSql 实现：位于组合根，供模块种子贡献者使用；

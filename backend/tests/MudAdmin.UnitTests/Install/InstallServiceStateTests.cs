@@ -2,7 +2,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 
 using NSubstitute;
 
@@ -132,6 +133,7 @@ public sealed class InstallServiceStateTests
             NullLogger<InstallService>.Instance,
             seedSynchronizer: null!,
             demoSeeder: null!,
+            passwordVerifier: Substitute.For<MudAdmin.Api.Contracts.Security.IPasswordVerifier>(),
             scopeFactory: null!,
             reloader,
             startupSynchronizer: null!);

@@ -2,12 +2,13 @@ using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Numbering;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 安装演示数据包：部门/岗位/角色/账号/示例单据规则，以及各模块自己的示例业务数据（如示例流程）。
@@ -17,7 +18,7 @@ namespace MudAdmin.Infrastructure.Install;
 /// </para>
 /// <para>全部写入按固定主键"缺则补"，重复执行幂等；已存在的行保留用户修改。</para>
 /// </summary>
-public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, ILogger<DemoDataSeeder> logger) : IDisposable
+public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, ILogger<DemoDataSeeder> logger, IPasswordVerifier passwordVerifier) : IDisposable
 {
     private readonly SemaphoreSlim _importGate = new(1, 1);
     private int _disposed;
@@ -53,7 +54,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     }
 
     /// <summary>写入演示账号（test/test1）；已存在时保留原密码，已删除的演示账号会被恢复。</summary>
-    public static async Task<int> SeedUsersAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    public async Task<int> SeedUsersAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var created = 0;
@@ -76,7 +77,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
                     Email = string.Empty,
                     PhoneNumber = string.Empty,
                     Gender = "0",
-                    Password = BCrypt.Net.BCrypt.HashPassword(demo.Password),
+                    Password = passwordVerifier.Hash(demo.Password),
                     Status = SystemConstants.Normal,
                     Remark = "安装向导演示账号，请及时修改密码",
                     DelFlag = "0",

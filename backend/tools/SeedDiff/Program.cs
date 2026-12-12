@@ -4,7 +4,8 @@ using System.Text.Json;
 using FreeSql;
 
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;

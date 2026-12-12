@@ -18,7 +18,7 @@ public class DependencyTests
 {
     private static readonly Assembly Contracts = typeof(MudAdmin.Api.Contracts.Dtos.Auth.LoginVo).Assembly;
     private static readonly Assembly Application = typeof(MudAdmin.Application.ApplicationExtensions).Assembly;
-    private static readonly Assembly Infrastructure = typeof(MudAdmin.Infrastructure.InfrastructureExtensions).Assembly;
+    private static readonly Assembly Infrastructure = typeof(MudAdmin.Install.InstallExtensions).Assembly;
     private static readonly Assembly Persistence = typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly;
     private static readonly Assembly Platform = typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly;
     private static readonly Assembly Domain = typeof(MudAdmin.Domain.System.SysUser).Assembly;
@@ -129,7 +129,9 @@ public class DependencyTests
                 "FreeSql",
                 "StackExchange.Redis",
                 "Microsoft.AspNetCore",
-                "MudAdmin.Infrastructure")
+                "MudAdmin.Infrastructure",
+                "MudAdmin.Install",
+                "MudAdmin.Seeding")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
@@ -342,6 +344,8 @@ public class DependencyTests
             "MudAdmin.Documents",
             "MudAdmin.Caching.Redis",
             "MudAdmin.Infrastructure",
+            "MudAdmin.Install",
+            "MudAdmin.Seeding",
         };
         var offenders = Persistence.GetReferencedAssemblies()
             .Select(assembly => assembly.Name!)
@@ -456,7 +460,7 @@ public class DependencyTests
     {
         var result = Types.InAssembly(SharedKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("MudAdmin.Api", "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure")
+            .HaveDependencyOnAny("MudAdmin.Api", "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
@@ -529,7 +533,7 @@ public class DependencyTests
         var result = Types.InAssembly(Api)
             .That().ResideInNamespaceMatching("^MudAdmin\\.Api\\.Controllers")
             .ShouldNot()
-            .HaveDependencyOnAny("FreeSql", "MudAdmin.Infrastructure")
+            .HaveDependencyOnAny("FreeSql", "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));

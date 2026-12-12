@@ -29,7 +29,7 @@
     <ProjectReference Include="..\..\modules\Demo\Api\MudAdmin.Modules.Demo.Api.csproj" />
     <ProjectReference Include="..\..\modules\Demo\Jobs\MudAdmin.Modules.Demo.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Composition.Web\MudAdmin.Composition.Web.csproj" />
     <!-- 存储装配已迁出 AddMudAdminPlatform，自包含组合需显式引用 -->
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />

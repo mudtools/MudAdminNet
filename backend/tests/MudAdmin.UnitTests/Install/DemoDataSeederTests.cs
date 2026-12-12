@@ -6,10 +6,12 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Api.Contracts.Security;
 using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
@@ -28,6 +30,15 @@ public sealed class DemoDataSeederTests : IDisposable
     private readonly IFreeSql _fsql;
     private readonly DemoDataSeeder _seeder;
 
+    private static readonly IPasswordVerifier PasswordVerifier = CreatePasswordVerifier();
+
+    private static IPasswordVerifier CreatePasswordVerifier()
+    {
+        var verifier = Substitute.For<IPasswordVerifier>();
+        verifier.Hash(Arg.Any<string>()).Returns(call => "hashed:" + call.Arg<string>());
+        return verifier;
+    }
+
     public DemoDataSeederTests()
     {
         _fsql = new FreeSqlBuilder()
@@ -40,16 +51,16 @@ public sealed class DemoDataSeederTests : IDisposable
         _fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
 
         _seeder = new DemoDataSeeder(
-            new ModuleSeedSynchronizer(Array.Empty<IInstallSeedContributor>(), Options.Create(new InstallOptions()),
+            new ModuleSeedSynchronizer(Array.Empty<IInstallSeedContributor>(), Options.Create(new SeedOptions()),
                 NullLogger<ModuleSeedSynchronizer>.Instance),
-            NullLogger<DemoDataSeeder>.Instance);
+            NullLogger<DemoDataSeeder>.Instance, PasswordVerifier);
     }
 
     [Fact]
     public async Task 导入演示组织与账号应幂等且写入标记()
     {
         var first = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        var users = await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        var users = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
         await DemoDataSeeder.MarkAppliedAsync(_fsql, true, CancellationToken.None);
 
         Assert.Equal(7, first.Depts);
@@ -59,7 +70,7 @@ public sealed class DemoDataSeederTests : IDisposable
         Assert.Equal(2, users);
 
         var second = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        var secondUsers = await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        var secondUsers = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         Assert.Equal(new DemoDataSeeder.DemoOrganizationResult(0, 0, 0, 0), second);
         Assert.Equal(0, secondUsers);
@@ -119,7 +130,7 @@ public sealed class DemoDataSeederTests : IDisposable
     public async Task 演示行被逻辑删除后重新导入应恢复()
     {
         await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         var deptId = InstallSeedData.Depts.First(dept => dept.Demo).Id;
         var postId = InstallSeedData.Posts.First(post => post.Demo).Id;
@@ -140,7 +151,7 @@ public sealed class DemoDataSeederTests : IDisposable
 
         // 再次显式导入：应恢复删除的演示行，而不是固定主键重复插入
         var second = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
-        var secondUsers = await DemoDataSeeder.SeedUsersAsync(_fsql, CancellationToken.None);
+        var secondUsers = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         Assert.Equal(1, second.Depts);
         Assert.Equal(1, second.Posts);
@@ -206,9 +217,9 @@ public sealed class DemoDataSeederTests : IDisposable
     public async Task 模块种子失败时不得创建演示账号或写入成功标记()
     {
         var seeder = new DemoDataSeeder(
-            new ModuleSeedSynchronizer([new FailingContributor()], Options.Create(new InstallOptions()),
+            new ModuleSeedSynchronizer([new FailingContributor()], Options.Create(new SeedOptions()),
                 NullLogger<ModuleSeedSynchronizer>.Instance),
-            NullLogger<DemoDataSeeder>.Instance);
+            NullLogger<DemoDataSeeder>.Instance, PasswordVerifier);
         using var _ = seeder;
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
@@ -227,9 +238,9 @@ public sealed class DemoDataSeederTests : IDisposable
     public async Task 补装服务在种子失败时应回滚且不得提交()
     {
         var seeder = new DemoDataSeeder(
-            new ModuleSeedSynchronizer([new FailingContributor()], Options.Create(new InstallOptions()),
+            new ModuleSeedSynchronizer([new FailingContributor()], Options.Create(new SeedOptions()),
                 NullLogger<ModuleSeedSynchronizer>.Instance),
-            NullLogger<DemoDataSeeder>.Instance);
+            NullLogger<DemoDataSeeder>.Instance, PasswordVerifier);
         using var _ = seeder;
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var service = new DemoDataService(seeder, _fsql, unitOfWork);
@@ -280,9 +291,9 @@ public sealed class DemoDataSeederTests : IDisposable
     public async Task 补装服务真实事务应回滚已写入的模块数据()
     {
         var seeder = new DemoDataSeeder(
-            new ModuleSeedSynchronizer([new WriteThenFailContributor()], Options.Create(new InstallOptions()),
+            new ModuleSeedSynchronizer([new WriteThenFailContributor()], Options.Create(new SeedOptions()),
                 NullLogger<ModuleSeedSynchronizer>.Instance),
-            NullLogger<DemoDataSeeder>.Instance);
+            NullLogger<DemoDataSeeder>.Instance, PasswordVerifier);
         using var _ = seeder;
         var unitOfWorkManager = new UnitOfWorkManager(_fsql);
         using var unitOfWork = new FreeSqlUnitOfWork(unitOfWorkManager, new AggregateEventRegistry(),

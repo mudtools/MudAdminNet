@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>安装状态取值（与前端约定一致）。</summary>
 public static class InstallStatuses

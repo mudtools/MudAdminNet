@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Dtos.Install;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.Install;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
@@ -16,7 +17,7 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>
 /// 安装向导实现：状态文件不依赖数据库，安装过程使用用户填写的连接参数动态构建 FreeSql 实例。
@@ -37,6 +38,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
     private readonly ILogger<InstallService> _logger;
     private readonly ModuleSeedSynchronizer _seedSynchronizer;
     private readonly DemoDataSeeder _demoSeeder;
+    private readonly IPasswordVerifier _passwordVerifier;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IRuntimeConfigurationReloader _reloader;
     private readonly StartupDataSynchronizer _startupSynchronizer;
@@ -52,6 +54,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
         ILogger<InstallService> logger,
         ModuleSeedSynchronizer seedSynchronizer,
         DemoDataSeeder demoSeeder,
+        IPasswordVerifier passwordVerifier,
         IServiceScopeFactory scopeFactory,
         IRuntimeConfigurationReloader reloader,
         StartupDataSynchronizer startupSynchronizer)
@@ -62,6 +65,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
         _logger = logger;
         _seedSynchronizer = seedSynchronizer;
         _demoSeeder = demoSeeder;
+        _passwordVerifier = passwordVerifier;
         _scopeFactory = scopeFactory;
         _reloader = reloader;
         _startupSynchronizer = startupSynchronizer;

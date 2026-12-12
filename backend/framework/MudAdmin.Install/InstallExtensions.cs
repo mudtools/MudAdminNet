@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Application.Install;
 using MudAdmin.Infrastructure.Configuration;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>安装向导装配入口（仅 Api 宿主调用，避免 JobWorker 等进程误创建安装状态）。</summary>
 public static class InstallExtensions
@@ -46,25 +46,18 @@ public static class InstallExtensions
             options.ModuleAssemblies = moduleAssemblies ?? [];
         });
 
+        // 种子引擎（同步/演示/启动补种）由 Seeding 统一装配
+        services.AddMudAdminSeeding(moduleAssemblies);
+
         // InstallStateStore 直接注入 InstallOptions（非 IOptions），需显式提供解析后的实例
         services.AddSingleton<InstallOptions>(sp => sp.GetRequiredService<IOptions<InstallOptions>>().Value);
         services.AddSingleton<InstallStateStore>();
         services.AddSingleton<MudAdmin.Api.Contracts.Persistence.IInstallStateReader>(sp => sp.GetRequiredService<InstallStateStore>());
-        // 种子同步：安装向导、“同步模块数据”接口与启动自动补种共用
-        services.AddSingleton<ModuleSeedSynchronizer>();
-        services.AddScoped<IModuleSeedService, ModuleSeedService>();
-        // 演示数据包：安装勾选与管理端补装共用同一实现（运行期缺补同步不调用）
-        services.AddSingleton<DemoDataSeeder>();
-        services.AddScoped<IDemoDataService, DemoDataService>();
-        // 启动期数据同步（内置客户端/唯一索引/模块种子/AI 资产）：宿主启动与安装完成热加载共用
-        services.AddSingleton<StartupDataSynchronizer>();
         // 运行期配置热加载：配置源 → 数据库连接 → 缓存连接
         services.AddSingleton<IRuntimeConfigurationReloader, RuntimeConfigurationReloader>();
         services.AddSingleton<InstallService>();
         services.AddSingleton<IInstallService>(sp => sp.GetRequiredService<InstallService>());
         services.AddHostedService<InstallStateInitializer>();
-        // 启动自动补种（Seeds:AutoSync，默认开启；未安装/数据库不可用时只记日志）
-        services.AddHostedService<ModuleSeedSyncHostedService>();
         return services;
     }
 

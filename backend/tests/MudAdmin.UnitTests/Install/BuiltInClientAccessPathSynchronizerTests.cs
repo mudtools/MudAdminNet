@@ -1,7 +1,8 @@
 using FreeSql;
 
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
 namespace MudAdmin.UnitTests.Install;

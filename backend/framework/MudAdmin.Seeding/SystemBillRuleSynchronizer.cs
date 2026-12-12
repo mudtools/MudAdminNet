@@ -3,7 +3,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Numbering;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 系统内置业务编码规则补齐：DOC / AIKB / KBDOC 三条唯一规则与计数器按编码幂等创建。

@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Install;
 
 /// <summary>安装向导基础设施选项（路径默认落在部署目录，便于容器挂载持久化）。</summary>
 public sealed class InstallOptions

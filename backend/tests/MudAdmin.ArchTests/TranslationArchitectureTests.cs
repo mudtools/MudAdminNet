@@ -23,7 +23,8 @@ public sealed class TranslationArchitectureTests
         typeof(MudAdmin.Api.Contracts.Dtos.Auth.LoginVo).Assembly,
         typeof(MudAdmin.Domain.System.SysUser).Assembly,
         typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly,
-        typeof(MudAdmin.Infrastructure.InfrastructureExtensions).Assembly,
+        typeof(MudAdmin.Install.InstallExtensions).Assembly,
+        typeof(MudAdmin.Seeding.InstallSeedCatalog).Assembly,
         MudAdmin.Modules.Demo.DemoModule.Assembly,
         MudAdmin.Modules.Workflow.WorkflowModule.Assembly);
 

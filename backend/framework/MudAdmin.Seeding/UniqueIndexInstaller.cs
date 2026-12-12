@@ -2,7 +2,7 @@ using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>
 /// 业务唯一索引幂等安装（应用层先查后插的 TOCTOU 数据库兜底）。

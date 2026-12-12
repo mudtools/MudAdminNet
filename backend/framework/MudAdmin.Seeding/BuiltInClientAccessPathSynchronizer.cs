@@ -2,7 +2,7 @@ using FreeSql;
 
 using MudAdmin.Domain.System;
 
-namespace MudAdmin.Infrastructure.Install;
+namespace MudAdmin.Seeding;
 
 /// <summary>为内置客户端补齐必需路径，同时保留管理员已配置的扩展规则。</summary>
 internal static class BuiltInClientAccessPathSynchronizer
