@@ -66,7 +66,8 @@ public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPack
     public async Task<IReadOnlyList<SysAiSkillPackage>> ListDeletedBeforeAsync(DateTime cutoff, int batchSize,
         CancellationToken ct = default)
         => await fsql.Select<SysAiSkillPackage>().DisableGlobalFilter()
-            .Where(a => a.DelFlag == "1" && a.DeleteTime != null && a.DeleteTime < cutoff)
+            .Where(a => a.DelFlag == "1" && a.DeleteTime != null && a.DeleteTime < cutoff
+                        && a.RecycleTime == null)
             .OrderBy(a => a.DeleteTime)
             .Take(batchSize)
             .ToListAsync(ct);
@@ -122,6 +123,21 @@ public sealed class SysAiSkillPackageRepository(IFreeSql fsql) : ISysAiSkillPack
         var affected = await fsql.Update<SysAiSkillPackage>()
             .SetSource(entity)
             .Where(a => a.Id == entity.Id && a.DelFlag == "0")
+            .ExecuteAffrowsAsync(ct);
+        if (affected > 0)
+        {
+            AggregateEvents.MarkSaved(entity);
+        }
+        return affected;
+    }
+
+    public async Task<int> MarkRecycledAsync(SysAiSkillPackage entity, CancellationToken ct = default)
+    {
+        // 目标行 del_flag=1，必须绕过全局过滤器，否则会被过滤成 0 行
+        var affected = await fsql.Update<SysAiSkillPackage>()
+            .DisableGlobalFilter()
+            .SetSource(entity)
+            .Where(a => a.Id == entity.Id && a.DelFlag == "1")
             .ExecuteAffrowsAsync(ct);
         if (affected > 0)
         {

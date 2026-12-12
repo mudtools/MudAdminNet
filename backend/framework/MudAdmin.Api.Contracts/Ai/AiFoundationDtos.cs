@@ -115,6 +115,9 @@ public interface IAiSkillPackageCatalog
     /// <summary>按 ID 批量读取启用技能包；不存在或已停用的 ID 直接缺席。</summary>
     Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
+
+    /// <summary>写操作（上传/启停/删除）成功后失效目录缓存；缓存键细节只在实现侧维护。</summary>
+    Task InvalidateAsync(CancellationToken ct = default);
 }
 
 /// <summary>

@@ -76,6 +76,8 @@ const searchFormRef = ref<InstanceType<typeof SkillPackageSearch>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiSkillPackage>>('tableRef');
 const tableLoading = ref(false);
 const checkedRows = ref<AiSkillPackage[]>([]);
+/** 当前正在执行的启停/删除行 ID：按钮 loading + 防止重复点击（失败由运行时统一提示） */
+const actionBusyId = ref<null | string>(null);
 
 const gridOptions = withDefaultVxeGridOptions<AiSkillPackage>({
   checkboxConfig: { highlight: true, reserve: true },
@@ -364,14 +366,24 @@ async function handleToggleStatus(row: AiSkillPackage) {
 }
 
 async function handleSetStatus(row: AiSkillPackage, status: '0' | '1') {
-  // 列表/卡片=整包：作用于该技能名下全部版本，避免漏掉被引用的旧版本
-  await aiSkillPackageSetStatus({ ids: [row.id], status, scope: 'package' });
-  await refresh();
+  if (actionBusyId.value) {
+    return;
+  }
+  actionBusyId.value = row.id;
+  try {
+    // 列表/卡片=整包：作用于该技能名下全部版本，避免漏掉被引用的旧版本
+    await aiSkillPackageSetStatus({ ids: [row.id], status, scope: 'package' });
+    await refresh();
+  } catch {
+    // 引用保护等可读错误已由运行时统一提示，这里只负责复位 loading
+  } finally {
+    actionBusyId.value = null;
+  }
 }
 
 function handleBatchStatus(status: '0' | '1') {
   const records = getCheckedRows();
-  if (records.length === 0) {
+  if (records.length === 0 || actionBusyId.value) {
     return;
   }
   window.modal.confirm({
@@ -388,19 +400,26 @@ function handleBatchStatus(status: '0' | '1') {
     okText: t('pages.common.ok'),
     cancelText: t('pages.common.cancel'),
     onOk: async () => {
-      await aiSkillPackageSetStatus({
-        ids: records.map((item) => item.id),
-        status,
-        scope: 'package',
-      });
-      // 清空表格选中态后同步本地引用，否则批量按钮仍持有已操作行
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
-      checkedRows.value = [];
-      window.message.success(
-        t('pages.ai.skillPackage.batchDone', { count: records.length }),
-      );
-      await refresh();
+      actionBusyId.value = records[0]?.id ?? null;
+      try {
+        await aiSkillPackageSetStatus({
+          ids: records.map((item) => item.id),
+          status,
+          scope: 'package',
+        });
+        // 清空表格选中态后同步本地引用，否则批量按钮仍持有已操作行
+        tableRef.value?.clearCheckboxRow();
+        tableRef.value?.clearCheckboxReserve();
+        checkedRows.value = [];
+        window.message.success(
+          t('pages.ai.skillPackage.batchDone', { count: records.length }),
+        );
+        await refresh();
+      } catch {
+        // 失败保留选中态，便于用户调整后重试
+      } finally {
+        actionBusyId.value = null;
+      }
     },
   });
 }
@@ -410,17 +429,28 @@ function confirmDelete(done: () => Promise<void>) {
     title: t('pages.ai.skillPackage.deleteContent'),
     okType: 'danger',
     onOk: async () => {
-      await done();
-      await refresh();
+      try {
+        await done();
+        await refresh();
+      } catch {
+        // 被引用时后端返回影响面，运行时已统一提示
+      }
     },
   });
 }
 
 async function handleDelete(row: AiSkillPackage) {
   confirmDelete(async () => {
-    await aiSkillPackageRemove([row.id], 'package');
-    tableRef.value?.setCheckboxRow(row, false);
-    checkedRows.value = checkedRows.value.filter((item) => item.id !== row.id);
+    actionBusyId.value = row.id;
+    try {
+      await aiSkillPackageRemove([row.id], 'package');
+      tableRef.value?.setCheckboxRow(row, false);
+      checkedRows.value = checkedRows.value.filter(
+        (item) => item.id !== row.id,
+      );
+    } finally {
+      actionBusyId.value = null;
+    }
   });
 }
 </script>
@@ -535,6 +565,7 @@ async function handleDelete(row: AiSkillPackage) {
                 </action-button>
                 <action-button
                   v-access:code="['ai:skill:manage']"
+                  :loading="actionBusyId === row.id"
                   @click="handleToggleStatus(row)"
                 >
                   {{
@@ -551,6 +582,7 @@ async function handleDelete(row: AiSkillPackage) {
                   <action-button
                     v-access:code="['ai:skill:manage']"
                     danger
+                    :loading="actionBusyId === row.id"
                     @click.stop=""
                   >
                     {{ $t('pages.common.delete') }}
@@ -580,6 +612,7 @@ async function handleDelete(row: AiSkillPackage) {
           >
             <template #default="{ record }">
               <AiSkillPackageCard
+                :busy="actionBusyId === record.id"
                 :record="record"
                 @detail="openDetail"
                 @remove="handleDelete"
@@ -830,6 +863,7 @@ async function handleDelete(row: AiSkillPackage) {
           <Button
             v-access:code="['ai:skill:manage']"
             :disabled="versionActionId === version.id"
+            :loading="versionActionId === version.id"
             size="small"
             @click="handleToggleVersion(version)"
           >
@@ -848,6 +882,7 @@ async function handleDelete(row: AiSkillPackage) {
               v-access:code="['ai:skill:manage']"
               danger
               :disabled="versionActionId === version.id"
+              :loading="versionActionId === version.id"
               size="small"
               @click.stop=""
             >

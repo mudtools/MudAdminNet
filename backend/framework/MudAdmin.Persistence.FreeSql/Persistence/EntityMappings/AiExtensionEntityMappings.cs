@@ -71,6 +71,7 @@ public sealed partial class AiExtensionEntityMappings : FreeSqlEntityMappingsCon
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
             a.Property(p => p.DeleteTime).Name("delete_time").IsNullable(true).Position(18);
+            a.Property(p => p.RecycleTime).Name("recycle_time").IsNullable(true).Position(19);
             a.Index("uk_sys_ai_skill_package_name_version", "name,version", true);
             a.Index("idx_sys_ai_skill_package_recycle", "del_flag,delete_time");
         });
