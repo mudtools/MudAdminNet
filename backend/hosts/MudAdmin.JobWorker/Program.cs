@@ -105,7 +105,7 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 // 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
-// AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于本宿主程序集）需解析
+// AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于平台调度程序集）需解析
 // ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包（docs/需求说明-01-系统基础设施.md §9.5.2）
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
 
@@ -116,11 +116,14 @@ builder.Services.AddMudAdminStorage(builder.Configuration);
 // 可观测（docs/需求说明-01-系统基础设施.md）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-jobworker");
 
-// 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce
-// 执行器程序集全部显式传入：平台 5 个清理 Job 只归属 JobWorker，不传即不会注册（避免两执行端重复跑）
-builder.Services.AddMudAdminScheduling(builder.Configuration,
-    typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
-    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly);
+// 调度：统一走合并执行端的单切片装配（AddMudAdminSchedulingMulti），与 MudAdmin.Worker 完全同构；
+// job 切片 = mudadmin/QRTZ_，执行器程序集含平台清理任务 + 文档/工作流 Jobs（平台清理 Job 只归属本切片）。
+builder.Services.AddMudAdminSchedulingMulti(builder.Configuration,
+    new JobSchedulerRuntime("Scheduling",
+    [
+        typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
+        DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly
+    ]));
 
 // 启动自检：与 Api 保持一致，防止 Worker 侧派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>

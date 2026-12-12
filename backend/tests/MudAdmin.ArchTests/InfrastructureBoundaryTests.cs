@@ -71,7 +71,7 @@ public sealed class InfrastructureBoundaryTests
         ("OpenAI", [Ai]),
         ("ModelContextProtocol", [Ai, "MudAdmin.Api"]),
         // Quartz / AdoJobStore 方言驱动 / MQ 广播已下沉 Platform.Scheduling
-        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AiWorker"]),
+        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Worker"]),
         ("Microsoft.Data.Sqlite", ["MudAdmin.Platform.Scheduling"]),
         ("RabbitMQ.Client", ["MudAdmin.Platform.Scheduling"]),
         ("MQTTnet", [Platform]),
@@ -84,7 +84,7 @@ public sealed class InfrastructureBoundaryTests
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
         ("OpenTelemetry", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
-        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
+        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting", "MudAdmin.Worker"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
@@ -309,8 +309,10 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleProjectFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*",
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "*",
                 SearchOption.TopDirectoryOnly)
+            // 模块目录已简化为 modules/{Module}；排除历史残留的 MudAdmin.Modules.* 空壳
+            .Where(dir => !Path.GetFileName(dir).StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
             .SelectMany(dir => Directory.GetFiles(dir, "*.csproj", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
                            && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
@@ -330,7 +332,9 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleSourceFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*")
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "*",
+                SearchOption.TopDirectoryOnly)
+            .Where(dir => !Path.GetFileName(dir).StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
             .SelectMany(dir => Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
                            && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));

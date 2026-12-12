@@ -19,6 +19,7 @@
     <ProjectReference Include="..\MudAdmin.Api\MudAdmin.Api.csproj" />
     <ProjectReference Include="..\MudAdmin.AiWorker\MudAdmin.AiWorker.csproj" />
     <ProjectReference Include="..\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj" />
+    <ProjectReference Include="..\MudAdmin.Worker\MudAdmin.Worker.csproj" />
   </ItemGroup>
 
 </Project>

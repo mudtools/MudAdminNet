@@ -46,7 +46,9 @@ public class TestSuiteManifestArchitectureTests
     public void 每个业务模块必须有配套测试工程()
     {
         var backend = LocateBackendRoot();
+        // 模块目录已简化为 modules/{Module}；只纳入真实模块（含 csproj），排除历史残留的 MudAdmin.Modules.* 空壳。
         var modules = Directory.EnumerateDirectories(Path.Combine(backend, "modules"))
+            .Where(dir => Directory.EnumerateFiles(dir, "*.csproj", SearchOption.AllDirectories).Any())
             .Select(Path.GetFileName)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .ToArray();
@@ -57,7 +59,8 @@ public class TestSuiteManifestArchitectureTests
             .Select(Path.GetFileNameWithoutExtension)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var lacking = modules.Where(module => !suites.Contains($"{module}.Tests")).ToArray();
+        // 测试工程仍以程序集名命名 tests/MudAdmin.Modules.{Module}.Tests（目录名简化为 {Module}）
+        var lacking = modules.Where(module => !suites.Contains($"MudAdmin.Modules.{module}.Tests")).ToArray();
 
         Assert.True(lacking.Length == 0,
             "以下模块缺少配套测试工程（tests/<模块>.Tests）：" + string.Join("; ", lacking));

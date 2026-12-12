@@ -105,61 +105,11 @@ public static class SchedulingExtensions
             services.AddSingleton<IBroadcastRouter, InProcessBroadcastRouter>();
         }
 
-        // 4) Quartz 调度器（4.x builder API）：具名调度器，多执行端各自隔离触发器与 JobStore
+        // 4) Quartz 调度器（4.x builder API）：具名调度器，多执行端各自隔离触发器与 JobStore。
+        //    store/线程池配置统一走 QuartzStoreConfigurator（与合并执行端共用，杜绝多方言 switch 分叉）。
         services.AddQuartz(options.SchedulerName, q =>
-        {
-            if (useAdoStore)
-            {
-                // AdoJobStore 五方言（QRTZ_* 表脚本见 db/quartz/，docs/需求说明-01-系统基础设施.md）：
-                //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
-                //   sqlite（Microsoft.Data.Sqlite，FreeSql.Provider.SqliteCore 与 Quartz UseSqlite 共用；本地开发/测试免装数据库；生产集群不推荐——SQLite 全局写锁 + 强制 serializable）
-                // 注：sqlserver/postgres/oracle 驱动由 FreeSql.Provider.* 传递引入；
-                //     mysql 由 FreeSql.Provider.MySqlConnector 与 Quartz 共用同一 MySqlConnector 驱动
-                //     （不要再引入 FreeSql.Provider.MySql：它携带 MySql.Data，会与 Quartz 形成两套驱动）；
-                //     sqlite 驱动为显式包引用。
-                q.UsePersistentStore(store =>
-                {
-                    switch (adoProvider.ToLowerInvariant())
-                    {
-                        case "sqlserver":
-                            store.UseSqlServer(schedulerConnectionString ?? string.Empty);
-                            break;
-                        case "postgres":
-                        case "postgresql":
-                            store.UsePostgres(schedulerConnectionString ?? string.Empty);
-                            break;
-                        case "oracle":
-                            store.UseOracle(schedulerConnectionString ?? string.Empty);
-                            break;
-                        case "sqlite":
-                            store.UseSqlite(schedulerConnectionString ?? string.Empty);
-                            break;
-                        default:
-                            store.UseMySqlConnector(schedulerConnectionString ?? string.Empty);
-                            break;
-                    }
-
-                    store.ConfigureStore(storeOptions =>
-                    {
-                        storeOptions.TablePrefix = options.TablePrefix;
-                        storeOptions.StoreJobDataAsStrings = true;
-                    });
-                    if (options.EnableClustering && !sqliteAdoStore)
-                    {
-                        store.UseClustering(_ =>
-                        {
-                            // 集群 check-in 间隔保留默认；多实例需各自 scheduler.instanceId
-                        });
-                    }
-                });
-            }
-            else
-            {
-                q.UseInMemoryStore();
-            }
-
-            q.UseDefaultThreadPool(options.ThreadCount);
-        });
+            QuartzStoreConfigurator.Configure(q, options, schedulerConnectionString, adoProvider,
+                useAdoStore, sqliteAdoStore, options.TablePrefix));
 
         // Quartz 4.x 的具名注册把 ISchedulerFactory / IScheduler 注册为「按 SchedulerName 键控」服务：
         // 非键控解析（ValidateOnBuild、未标注 [FromKeyedServices] 的构造函数）会报
@@ -507,25 +457,39 @@ public static class SchedulingMirrorExtensions
 /// 跨多个具名调度器的聚合管理端口：列表/概览跨调度器合并，触发/暂停/恢复按执行器名路由到持有该任务的调度器。
 /// 用于 Api 管理 JobWorker 与 AiWorker 两套物理隔离的调度器（docs/需求说明-01-系统基础设施.md §9.5.3）。
 /// </summary>
-public sealed class AggregatingJobScheduler(
-    IServiceProvider services,
-    IJobExecutorRegistry registry,
-    IOptions<SchedulingOptions> options,
-    IEnumerable<SchedulerMirror> mirrors) : IJobScheduler
+public sealed class AggregatingJobScheduler : IJobScheduler
 {
-    private readonly IReadOnlyList<string> _schedulerNames =
-    [
-        options.Value.SchedulerName,
-        .. mirrors.Select(mirror => mirror.Name).Distinct(StringComparer.Ordinal)
-    ];
+    private readonly IServiceProvider _services;
+    private readonly IJobExecutorRegistry _registry;
+    private readonly IReadOnlyList<string> _schedulerNames;
+    private readonly bool _manageable;
+
+    /// <summary>镜像调度器场景：主调度器（IOptions 默认名）+ 全部 SchedulerMirror。</summary>
+    public AggregatingJobScheduler(IServiceProvider services, IJobExecutorRegistry registry,
+        IOptions<SchedulingOptions> options, IEnumerable<SchedulerMirror> mirrors)
+        : this(services, registry,
+            [options.Value.SchedulerName, .. mirrors.Select(mirror => mirror.Name).Distinct(StringComparer.Ordinal)],
+            options.Value.UseAdoStore || !options.Value.ManageOnly)
+    {
+    }
+
+    /// <summary>合并执行端场景：直接给定全部调度器名（各切片的 SchedulerName）与可写性。</summary>
+    public AggregatingJobScheduler(IServiceProvider services, IJobExecutorRegistry registry,
+        IReadOnlyList<string> schedulerNames, bool manageable)
+    {
+        _services = services;
+        _registry = registry;
+        _schedulerNames = schedulerNames;
+        _manageable = manageable;
+    }
 
     /// <summary>管理面可写：共享 AdoJobStore，或本宿主就是执行端（RAM 模式下单机自洽）</summary>
-    public bool Manageable => options.Value.UseAdoStore || !options.Value.ManageOnly;
+    public bool Manageable => _manageable;
 
     public async Task TriggerAsync(string executorName, string? jobParams = null, string? wfContext = null,
         CancellationToken ct = default)
     {
-        var descriptor = registry.Resolve(executorName)
+        var descriptor = _registry.Resolve(executorName)
                           ?? throw new KeyNotFoundException($"执行器不存在：{executorName}");
         var (scheduler, _) = await ResolveForExecutorAsync(descriptor.Name, ct);
         var jobKey = await ResolveJobKeyAsync(scheduler, descriptor, ct);
@@ -592,7 +556,7 @@ public sealed class AggregatingJobScheduler(
         var result = new List<(IScheduler, string)>(_schedulerNames.Count);
         foreach (var name in _schedulerNames)
         {
-            var factory = services.GetRequiredKeyedService<ISchedulerFactory>(name);
+            var factory = _services.GetRequiredKeyedService<ISchedulerFactory>(name);
             var scheduler = await factory.LookupScheduler(name, ct)
                            ?? throw new InvalidOperationException($"未找到调度器 {name}：本端 Quartz 未注册或名称不匹配");
             result.Add((scheduler, name));

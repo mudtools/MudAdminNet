@@ -4,6 +4,7 @@
     <Project Path="hosts/MudAdmin.AppHost/MudAdmin.AppHost.csproj" />
     <Project Path="hosts/MudAdmin.AiWorker/MudAdmin.AiWorker.csproj" />
     <Project Path="hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj" />
+    <Project Path="hosts/MudAdmin.Worker/MudAdmin.Worker.csproj" />
   </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/AIKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />

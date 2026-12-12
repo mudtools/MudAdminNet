@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Worker</RootNamespace>
+    <AssemblyName>MudAdmin.Worker</AssemblyName>
+    <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- AI 工具消息（SaveAiToolGrantCommand/GetAiToolListQuery）的 Handler 在 Web 宿主（Ai 仅 Api 装配），合并执行端不注册，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
+  </PropertyGroup>
+
+  <!-- 合并执行端：引用面为 JobWorker + AiWorker 的并集，固定全量装配 Job + Ai 两切片。
+       分开部署时仍用两个瘦宿主（MudAdmin.JobWorker / MudAdmin.AiWorker），本宿主只在「合并部署」形态使用。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
+  </ItemGroup>
+
+  <!-- Quartz 持久化集群宿主（AdoJobStore，进程内两套具名调度器：QRTZ_ / QRTZ_AI_） -->
+  <ItemGroup>
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+    <PackageReference Include="Quartz.Serialization.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 跨宿主公共配置（backend/appsettings.Shared.json）：与 Api/JobWorker 同一份文件，缺失时宿主启动即失败 -->
+    <Content Include="..\..\appsettings.Shared.json" Link="appsettings.Shared.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
