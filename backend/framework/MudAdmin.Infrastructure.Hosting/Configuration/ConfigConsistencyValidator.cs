@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 
 using Microsoft.Extensions.Configuration;
@@ -39,24 +40,36 @@ public static class ConfigConsistencyValidator
     {
         var issues = new List<ConfigIssue>();
 
-        // 1) 验证码：开关打开但渲染参数非法 → 生成器无法给出可校验的算式
+        // 1) 验证码：开关打开但渲染参数非法 → 生成器无法给出可校验的算式；候选空间过小等于形同虚设
         var captchaEnabled = configuration.GetValue("Auth:CaptchaEnabled", false);
         if (captchaEnabled)
         {
-            var captchaType = configuration.GetValue("Captcha:Type", "math") ?? "math";
-            var numberLength = configuration.GetValue("Captcha:NumberLength", 1);
-            var charLength = configuration.GetValue("Captcha:CharLength", 4);
-            if (numberLength is < 1 or > 3)
+            var captchaDefaults = new CaptchaOptions();
+            var captchaType = configuration.GetValue("Captcha:Type", captchaDefaults.Type) ?? captchaDefaults.Type;
+            var numberLength = configuration.GetValue("Captcha:NumberLength", captchaDefaults.NumberLength);
+            var charLength = configuration.GetValue("Captcha:CharLength", captchaDefaults.CharLength);
+            var math = string.Equals(captchaType, "math", StringComparison.OrdinalIgnoreCase);
+            if (math)
             {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    $"Auth:CaptchaEnabled=true 但 Captcha:NumberLength={numberLength} 非法（允许 1-3）"));
+                if (numberLength is < 1 or > 3)
+                {
+                    issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                        $"Auth:CaptchaEnabled=true 但 Captcha:NumberLength={numberLength} 非法（允许 1-3）"));
+                }
+                else if (numberLength < 2)
+                {
+                    // 1 位数 × 三种运算符：候选答案只有几十个，可被枚举
+                    var level = HostEnvironmentNames.IsDevelopmentLike(environmentName)
+                        ? ConfigIssueLevel.Warning
+                        : ConfigIssueLevel.Error;
+                    issues.Add(new ConfigIssue(level,
+                        "Captcha:NumberLength=1 的算式候选空间过小（答案可枚举），生产请改为 ≥2 或改用 Type=char"));
+                }
             }
-
-            // CharLength 只在非 math 类型生效（math 走 NumberLength），对 math 校验属误导
-            if (!string.Equals(captchaType, "math", StringComparison.OrdinalIgnoreCase) && charLength < 1)
+            else if (charLength < 4)
             {
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    $"Auth:CaptchaEnabled=true 但 Captcha:CharLength={charLength} 非法（必须为正整数，type={captchaType}）"));
+                    $"Captcha:CharLength={charLength} 过短（type={captchaType}，至少 4 位才有足够候选空间）"));
             }
         }
 
@@ -132,10 +145,17 @@ public static class ConfigConsistencyValidator
         if (configuration.GetValue("Scheduling:Broadcast:Transport", "InProcess") is var transport
             && string.Equals(transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(configuration["Scheduling:Broadcast:HostName"]))
+            var broadcastHost = configuration["Scheduling:Broadcast:HostName"];
+            if (string.IsNullOrWhiteSpace(broadcastHost))
             {
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    "Scheduling:Broadcast:Transport=RabbitMQ 但 HostName 为空（广播将无法建立连接）"));
+                    "Scheduling:Broadcast:Transport=RabbitMQ 但 HostName 为空：广播无法建立连接，请注入 Scheduling__Broadcast__HostName"));
+            }
+            else if (string.Equals(broadcastHost, "localhost", StringComparison.OrdinalIgnoreCase)
+                     || (IPAddress.TryParse(broadcastHost, out var broadcastIp) && IPAddress.IsLoopback(broadcastIp)))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Scheduling:Broadcast:Transport=RabbitMQ 但 HostName={broadcastHost} 是回环地址：多实例部署下各节点连自己的本机 broker，广播必然失效"));
             }
             else if (string.Equals(configuration["Scheduling:Broadcast:UserName"] ?? "guest", "guest", StringComparison.Ordinal)
                      || string.Equals(configuration["Scheduling:Broadcast:Password"] ?? "guest", "guest", StringComparison.Ordinal))
@@ -143,6 +163,34 @@ public static class ConfigConsistencyValidator
                 // 键缺省即类默认 guest：RabbitMQ 默认禁止 guest 远程访问，配了 RabbitMQ 却没改凭据大概率连不上或裸奔
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
                     "Scheduling:Broadcast:Transport=RabbitMQ 但仍使用 guest 默认凭据（RabbitMQ 默认禁止 guest 远程访问）：生产请注入 Scheduling__Broadcast__UserName/Password"));
+            }
+        }
+
+        // 5.1) MQTT：开开关必须给 broker；关了却声明订阅属"以为在收"的静默失效
+        var mqttEnabled = configuration.GetValue("Mqtt:Enabled", false);
+        var mqttHost = configuration["Mqtt:Host"];
+        if (mqttEnabled && string.IsNullOrWhiteSpace(mqttHost))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Mqtt:Enabled=true 但 Mqtt:Host 为空：请注入 Mqtt__Host（不再默认连本机 127.0.0.1）"));
+        }
+        else if (!mqttEnabled
+                 && configuration.GetSection("Mqtt:Subscriptions").GetChildren().Any())
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Mqtt:Enabled=false 但已声明 Mqtt:Subscriptions：订阅不会生效（设备注册等主题收不到消息），确认是刻意关闭"));
+        }
+
+        // 5.2) 短信：开开关却没有一套可用账号 → 验证码/通知静默退回日志实现
+        if (configuration.GetValue("Sms:Enabled", false))
+        {
+            var smsOptions = new SmsOptions();
+            configuration.GetSection(SmsOptions.SectionName).Bind(smsOptions);
+            if (smsOptions.ResolveDefaultConfig() is null)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    "Sms:Enabled=true 但没有任何可用短信配置（缺 AccessKeyId/Secret/SignName/TemplateCode）：" +
+                    "请由部署注入 Sms__Configs__<key>__*，否则短信会静默退回日志实现"));
             }
         }
 
@@ -231,6 +279,15 @@ public static class ConfigConsistencyValidator
         // 9) XSS 清洗上限：不在此处与 Excel:MaxImportBytes 比较——导入是 multipart（本就不清洗），
         //    两者比较会在默认配置下永久告警（误报）。超限行为由 XssMiddleware 的按路径采样告警揭示。
 
+        // 9.1) 导出闸门：PDF 上限被 Excel 上限静默钳制（取较小者），配大了不生效也不报错
+        var pdfRows = configuration.GetValue("Pdf:MaxExportRows", new PdfOptions().MaxExportRows);
+        var excelRows = configuration.GetValue("Excel:MaxExportRows", new ExcelOptions().MaxExportRows);
+        if (pdfRows > excelRows)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                $"Pdf:MaxExportRows({pdfRows}) 大于 Excel:MaxExportRows({excelRows})：PDF 导出实际被钳制为 {excelRows} 行"));
+        }
+
         // 10) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
         // （docs/需求说明-05-AI.md）：非开发环境按安全基线拒绝启动，
         //       开发态保持告警（零依赖开箱体验）
@@ -253,14 +310,9 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error, vectorError));
         }
 
-        // 10.2) AI 记忆/远程解析/stdio 的部署依赖：开关打开但白名单为空等于"永不生效"，
+        // 10.2) AI 记忆/stdio 的部署依赖：开关打开但白名单为空等于"永不生效"，
         //       启动期提示而不是等到用户点击才暴露（记忆还要求至少一个启用的 Embedding 模型，属运行期数据，不在此校验）。
-        if (configuration.GetValue("Ai:RemoteFile:Enabled", false)
-            && !configuration.GetSection("Ai:RemoteFile:AllowedDomains").GetChildren().Any())
-        {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                "Ai:RemoteFile:Enabled=true 但 AllowedDomains 为空：远程文件解析工具不会生效"));
-        }
+        //       远程文件解析的开关与白名单已统一到 Outbound:AiRemoteFile（见 OutboundPolicyOptionsValidator），此处不再重复。
         if (configuration.GetValue("Ai:Mcp:Stdio:Enabled", false)
             && !configuration.GetSection("Ai:Mcp:Stdio:AllowedCommands").GetChildren().Any())
         {
@@ -774,7 +826,6 @@ public static class ConfigConsistencyValidator
         }
 
         var manageOnly = configuration.GetValue("Scheduling:ManageOnly", false);
-        var hasJobs = configuration.GetSection("Scheduling:Jobs").GetChildren().Any();
 
         if (string.Equals(profile, DeploymentOptions.ApiOnly, StringComparison.OrdinalIgnoreCase))
         {
@@ -829,12 +880,7 @@ public static class ConfigConsistencyValidator
             yield break;
         }
 
-        // Single：Api 不建触发器时 Jobs 就是死配置
-        if (manageOnly && hasJobs)
-        {
-            yield return new ConfigIssue(ConfigIssueLevel.Warning,
-                "Deployment:Profile=Single 且 Scheduling:ManageOnly=true：本宿主不创建触发器，Scheduling:Jobs 不会执行");
-        }
+        // Single：任务清单已上移 Shared 的 SchedulingSlices，本端是否执行只由 ManageOnly 决定
     }
 
     /// <summary>存在 Error 级问题时抛异常；Warning 经 <paramref name="warn"/> 输出后继续启动。

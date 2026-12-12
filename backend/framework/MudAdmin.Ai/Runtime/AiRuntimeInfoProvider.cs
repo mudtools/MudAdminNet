@@ -26,6 +26,7 @@ public sealed partial class AiRuntimeInfoProvider(
     ICurrentUser currentUser,
     ICurrentClientDomain clientDomain,
     IOptionsMonitor<AiOptions> options,
+    IOptionsMonitor<OutboundPolicyOptions> outbound,
     AiToolCatalog toolCatalog,
     ILogger<AiRuntimeInfoProvider> logger) : IAiRuntimeInfoProvider
 {
@@ -114,7 +115,7 @@ public sealed partial class AiRuntimeInfoProvider(
             MemoryEnabled: settings.Memory.Enabled,
             ReasoningEnabled: settings.Reasoning.Enabled,
             RecommendationEnabled: settings.Recommendation.Enabled,
-            RemoteFileEnabled: settings.RemoteFile.Enabled);
+            RemoteFileEnabled: outbound.CurrentValue.AiRemoteFile.Mode != OutboundMode.Disabled);
     }
 
     /// <summary>

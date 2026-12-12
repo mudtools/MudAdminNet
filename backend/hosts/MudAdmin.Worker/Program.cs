@@ -27,17 +27,20 @@ using MudAdmin.Platform.Storage;
 using Serilog;
 using Serilog.Events;
 
-// 合并执行端：在一个进程内按 Worker:Slices 装配 JobWorker 切片（系统清理/工作流/文档）与/或 AiWorker 切片
-// （AI 知识库索引），进程内保留两套物理隔离的具名调度器（mudadmin/QRTZ_ + mudadmin-ai/QRTZ_AI_）。
+// 合并执行端：固定装配 Job 切片（系统清理/工作流/文档）与 Ai 切片（AI 知识库索引）两套调度器，
+// 进程内保留两套物理隔离的具名调度器（mudadmin/QRTZ_ + mudadmin-ai/QRTZ_AI_）；任务清单来自
+// appsettings.Shared.json 的 SchedulingSlices，本宿主不抄清单、也不提供"只跑单切片"的配置开关
+// （单切片部署请用瘦宿主 MudAdmin.JobWorker / MudAdmin.AiWorker）。
 // 调度器拓扑、QRTZ 表集、执行器白名单、心跳角色与「分开部署」完全一致——对管理端镜像/聚合、运维页零感知。
 // 分开部署时继续使用 MudAdmin.JobWorker / MudAdmin.AiWorker 两个瘦宿主，本宿主只在「合并部署」形态使用
 // （docs/需求说明-01-系统基础设施.md §9.5.3）。
 var builder = Host.CreateApplicationBuilder(args);
 
 // —— 配置加载顺序与 Api/JobWorker/AiWorker 完全一致（同一份 ConfigFileExtensions，杜绝多宿主分叉）——
-builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
-    builder.Configuration.GetValue<string>("Install:ConfigFile"));
+    builder.Configuration.GetInstallConfigFileOverride());
 
 // 日志装配与其余宿主同构：控制台 + 按天滚动文件 + 独立 error 文件（合并宿主单独文件名便于区分形态）
 builder.Services.AddSerilog((services, cfg) =>
@@ -102,12 +105,12 @@ builder.Services.AddMudAdminDocuments(builder.Configuration);
 // 两套物理隔离的调度切片：job（mudadmin/QRTZ_，平台清理 + 工作流 + 文档）/ ai（mudadmin-ai/QRTZ_AI_，知识库 3 任务）
 var executorRuntimes = new List<JobSchedulerRuntime>
 {
-    new("Scheduling",
+    new("Scheduling", "SchedulingSlices:Job",
     [
         typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
         DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly
     ]),
-    new("SchedulingAi", [AiKnowledgeJobsModule.Assembly])
+    new("SchedulingAi", "SchedulingSlices:Ai", [AiKnowledgeJobsModule.Assembly])
 };
 
 // 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）

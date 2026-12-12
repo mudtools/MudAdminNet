@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Platform.Integration.RemoteOptions;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 
 using MudAdmin.UnitTests.Testing;
@@ -99,11 +100,10 @@ public sealed class RemoteOptionSourceTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private static RemoteOptionSourceOptions Options(string url, string[]? allowedHosts = null,
+    private static RemoteOptionSourceOptions Options(string url,
         int cacheSeconds = 60, int timeoutMs = 5000)
         => new()
         {
-            AllowedHosts = allowedHosts ?? [],
             OptionSources =
             {
                 ["orders"] = new RemoteOptionSourceConfig
@@ -115,8 +115,13 @@ public sealed class RemoteOptionSourceTests
             }
         };
 
-    private static HttpRemoteOptionSource Source(RemoteOptionSourceOptions options, HttpMessageHandler handler)
+    private static HttpRemoteOptionSource Source(RemoteOptionSourceOptions options, HttpMessageHandler handler,
+        OutboundTargetOptions? formOptions = null)
         => new(new StubFactory(handler), new FakeOptionsMonitor<RemoteOptionSourceOptions>(options),
+            new FakeOptionsMonitor<OutboundPolicyOptions>(new OutboundPolicyOptions
+            {
+                FormOptions = formOptions ?? new OutboundTargetOptions { Mode = OutboundMode.PublicOnly }
+            }),
             new MemoryCacheStore());
 
     [Fact]
@@ -236,8 +241,9 @@ public sealed class RemoteOptionSourceTests
         var loopback = Source(Options("https://127.0.0.1/options"), new StubHandler(HttpStatusCode.OK, "[]"));
         await Assert.ThrowsAsync<DomainException>(() => loopback.FetchAsync("orders"));
 
-        var whitelisted = Source(Options("https://8.8.8.8/options", ["api.example.com"]),
-            new StubHandler(HttpStatusCode.OK, "[]"));
+        var whitelisted = Source(Options("https://8.8.8.8/options"),
+            new StubHandler(HttpStatusCode.OK, "[]"),
+            new OutboundTargetOptions { Mode = OutboundMode.AllowList, AllowedHosts = ["api.example.com"] });
         var error = await Assert.ThrowsAsync<DomainException>(() => whitelisted.FetchAsync("orders"));
         Assert.Contains("白名单", error.Message, StringComparison.Ordinal);
     }

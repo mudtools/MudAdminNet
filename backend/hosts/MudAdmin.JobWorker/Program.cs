@@ -32,9 +32,10 @@ var builder = Host.CreateApplicationBuilder(args);
 // —— 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
 //    公共配置 → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 // 执行端必须能读到安装向导写入的连接串，否则"只通过向导配置连接"时任务无法执行。
-builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
-    builder.Configuration.GetValue<string>("Install:ConfigFile"));
+    builder.Configuration.GetInstallConfigFileOverride());
 
 // 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）
@@ -126,7 +127,7 @@ builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-jobwo
 // 调度：统一走合并执行端的单切片装配（AddMudAdminSchedulingMulti），与 MudAdmin.Worker 完全同构；
 // job 切片 = mudadmin/QRTZ_，执行器程序集含平台清理任务 + 文档/工作流 Jobs（平台清理 Job 只归属本切片）。
 builder.Services.AddMudAdminSchedulingMulti(builder.Configuration,
-    new JobSchedulerRuntime("Scheduling",
+    new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Job",
     [
         typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
         DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly

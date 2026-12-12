@@ -18,9 +18,14 @@ namespace MudAdmin.ArchTests;
 
 /// <summary>
 /// 调度注册配置门禁（docs/需求说明-01-系统基础设施.md）：
-/// 1) 两宿主 <c>Scheduling:Jobs</c> 的每一项必须指到真实存在的 <c>[JobExecutor]</c>，Cron 必须合法（否则启动期才崩）；
-/// 2) Demo 演示执行器不得出现在宿主默认调度清单（生产每 60s 跑一次演示任务并写调度日志）。
-/// 合并为一处解析，避免两个测试类各读一遍同一份配置。
+/// 1) 任务清单唯一来源 <c>appsettings.Shared.json</c> 的 <c>SchedulingSlices:{Job|Ai}:Jobs</c>，
+///    每项必须指到真实存在的 <c>[JobExecutor]</c>，Cron 必须合法（否则启动期才崩）；
+/// 2) Demo 演示执行器不得出现在切片清单（生产每 60s 跑一次演示任务并写调度日志）；
+/// 3) Job 与 Ai 切片不得共享同一执行器（两个执行端会重复触发）。
+/// <para>
+/// 清单上移共享文件后，本门禁必须跟着改读取位置：否则 <c>ReadJobs</c> 读不到任何项，
+/// 三条断言会全部变成空断言的"假绿"（历史教训，见整改方案 v2.0 §4.2）。
+/// </para>
 /// </summary>
 public sealed class SchedulingConfigArchitectureTests
 {
@@ -39,48 +44,55 @@ public sealed class SchedulingConfigArchitectureTests
     }
 
     [Fact]
-    public void 宿主默认调度项必须指向真实执行器且Cron合法()
+    public void 切片清单必须非空且指向真实执行器且Cron合法()
     {
         var executors = AllKnownExecutors();
         var offenders = new List<string>();
 
-        foreach (var (host, file) in HostConfigFiles())
+        foreach (var slice in Slices())
         {
-            foreach (var job in ReadJobs(file))
+            var jobs = ReadJobs(slice.File, slice.Name);
+            if (jobs.Count == 0)
+            {
+                offenders.Add($"{slice.Name} 切片清单为空（SchedulingSlices:{slice.Name}:Jobs）");
+                continue;
+            }
+
+            foreach (var job in jobs)
             {
                 if (!executors.Contains(job.Type))
                 {
-                    offenders.Add($"{host} → Jobs[{job.Name}].Type={job.Type} 没有对应 [JobExecutor]");
+                    offenders.Add($"{slice.Name} → Jobs[{job.Name}].Type={job.Type} 没有对应 [JobExecutor]");
                 }
 
                 if (!string.IsNullOrWhiteSpace(job.Cron) && !IsValidCron(job.Cron))
                 {
-                    offenders.Add($"{host} → Jobs[{job.Name}].Cron={job.Cron} 不是合法 Quartz 表达式");
+                    offenders.Add($"{slice.Name} → Jobs[{job.Name}].Cron={job.Cron} 不是合法 Quartz 表达式");
                 }
             }
         }
 
         Assert.True(offenders.Count == 0,
-            "宿主默认调度清单必须指向真实执行器且使用合法 Cron（否则启动期才暴露）：\n  " +
+            "切片任务清单必须指向真实执行器且使用合法 Cron（否则启动期才暴露）：\n  " +
             string.Join("\n  ", offenders));
     }
 
     [Fact]
-    public void Demo演示任务不得出现在宿主默认调度清单()
+    public void Demo演示任务不得出现在切片清单()
     {
         var demoExecutors = CollectExecutorNames(DemoJobsModule.Assembly);
         var offenders = new List<string>();
 
-        foreach (var (host, file) in HostConfigFiles())
+        foreach (var slice in Slices())
         {
-            foreach (var job in ReadJobs(file).Where(job => demoExecutors.Contains(job.Type)))
+            foreach (var job in ReadJobs(slice.File, slice.Name).Where(job => demoExecutors.Contains(job.Type)))
             {
-                offenders.Add($"{host} → Jobs[{job.Name}].Type={job.Type}");
+                offenders.Add($"{slice.Name} → Jobs[{job.Name}].Type={job.Type}");
             }
         }
 
         Assert.True(offenders.Count == 0,
-            "Demo 演示任务不得出现在宿主默认调度清单（生产会按默认频率长期运行并写调度日志）；" +
+            "Demo 演示任务不得出现在切片清单（生产会按默认频率长期运行并写调度日志）；" +
             "演示能力经 durable job + POST /monitor/job/trigger 保留：\n  " + string.Join("\n  ", offenders));
     }
 
@@ -90,7 +102,7 @@ public sealed class SchedulingConfigArchitectureTests
         // Quartz 4.x 的内置方言通过反射加载驱动类型（UseXxx → 固定程序集）：
         //   UseMySqlConnector → MySqlConnector；UseSqlite → Microsoft.Data.Sqlite；
         //   UseSqlServer → Microsoft.Data.SqlClient；UsePostgres → Npgsql；UseOracle → Oracle.ManagedDataAccess。
-        // FreeSql 侧必须引用同一驱动，否则会出现“安装后切 AdoJobStore 缺包启动失败”或两套驱动并存
+        // FreeSql 侧必须引用同一驱动，否则会出现"安装后切 AdoJobStore 缺包启动失败"或两套驱动并存
         // （连接串语义/连接池/TLS/原生库分裂）。
         // 已知故障：FreeSql.Provider.MySql 带的是 MySql.Data，Quartz 需要 MySqlConnector。
         // 必须替换而不是追加：两个 provider 同时注册同一 DataType 会冲突。
@@ -115,7 +127,6 @@ public sealed class SchedulingConfigArchitectureTests
                                            && !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
         {
             var csproj = File.ReadAllText(csprojPath);
-            var relative = Path.GetRelativePath(root, csprojPath);
             Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", csproj, StringComparison.Ordinal);
             Assert.DoesNotContain("Include=\"FreeSql.Provider.Sqlite\"", csproj, StringComparison.Ordinal);
             Assert.DoesNotContain("Include=\"System.Data.SQLite\"", csproj, StringComparison.Ordinal);
@@ -123,21 +134,21 @@ public sealed class SchedulingConfigArchitectureTests
     }
 
     [Fact]
-    public void 同一执行器不得同时出现在两个宿主的默认调度清单()
+    public void 同一执行器不得同时出现在两个切片()
     {
-        var byHost = HostConfigFiles()
-            .Select(host => (host.Host, Types: ReadJobs(host.File).Select(job => job.Type).ToList()))
+        var bySlice = Slices()
+            .Select(slice => (slice.Name, Types: ReadJobs(slice.File, slice.Name).Select(job => job.Type).ToList()))
             .ToList();
 
-        var duplicates = byHost
-            .SelectMany((first, index) => byHost.Skip(index + 1)
+        var duplicates = bySlice
+            .SelectMany((first, index) => bySlice.Skip(index + 1)
                 .SelectMany(second => first.Types.Intersect(second.Types, StringComparer.OrdinalIgnoreCase)
-                    .Select(type => $"{first.Host} / {second.Host} → {type}")))
+                    .Select(type => $"{first.Name} / {second.Name} → {type}")))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
         Assert.True(duplicates.Count == 0,
-            "同一执行器同时出现在两个宿主会重复触发（生产两进程并发跑同一任务）：\n  " +
+            "同一执行器同时出现在两个切片会重复触发（两个执行端并发跑同一任务）：\n  " +
             string.Join("\n  ", duplicates));
     }
 
@@ -175,31 +186,21 @@ public sealed class SchedulingConfigArchitectureTests
             DocumentLibraryJobsModule.Assembly,
             DemoJobsModule.Assembly);
 
-    private static IEnumerable<(string Host, string File)> HostConfigFiles()
+    /// <summary>任务清单的唯一来源：共享文件的 SchedulingSlices（宿主只声明用哪个切片）。</summary>
+    private static IEnumerable<(string Name, string File)> Slices()
     {
         var root = FindRepositoryRoot();
-        yield return ("MudAdmin.Api", Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json"));
-        yield return ("MudAdmin.JobWorker", Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json"));
-
-        // AiWorker 在批次 4 落地；文件存在即纳入门禁（缺失时不误报）
-        var aiWorkerConfig = Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker", "appsettings.json");
-        if (File.Exists(aiWorkerConfig))
-        {
-            yield return ("MudAdmin.AiWorker", aiWorkerConfig);
-        }
+        var shared = Path.Combine(root, "backend", "appsettings.Shared.json");
+        yield return ("Job", shared);
+        yield return ("Ai", shared);
     }
 
-    private static List<(string Name, string Type, string? Cron)> ReadJobs(string path)
+    private static List<(string Name, string Type, string? Cron)> ReadJobs(string path, string slice)
     {
-        var options = new JsonDocumentOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true
-        };
-
-        using var document = JsonDocument.Parse(File.ReadAllText(path), options);
-        if (!document.RootElement.TryGetProperty("Scheduling", out var scheduling)
-            || !scheduling.TryGetProperty("Jobs", out var jobs)
+        using var document = JsonDocument.Parse(File.ReadAllText(path), JsonOptions);
+        if (!document.RootElement.TryGetProperty("SchedulingSlices", out var slices)
+            || !slices.TryGetProperty(slice, out var sliceNode)
+            || !sliceNode.TryGetProperty("Jobs", out var jobs)
             || jobs.ValueKind != JsonValueKind.Array)
         {
             return [];
@@ -213,6 +214,12 @@ public sealed class SchedulingConfigArchitectureTests
             .Where(job => !string.IsNullOrWhiteSpace(job.Name))
             .ToList();
     }
+
+    private static readonly JsonDocumentOptions JsonOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
 
     private static string FindRepositoryRoot()
     {

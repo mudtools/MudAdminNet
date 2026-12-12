@@ -7,7 +7,7 @@ using Quartz;
 namespace MudAdmin.Platform.Scheduling.Composition;
 
 /// <summary>
-/// 调度配置启动校验：把"启动期才崩/静默失效"的 <c>Scheduling:Jobs</c> 配置错误提前到启动阶段。
+/// 调度配置启动校验：把"启动期才崩/静默失效"的任务清单配置错误提前到启动阶段。
 /// 只校验本节的取值范围与 JobKey/TriggerKey 唯一性；执行器名是否存在由 JobSchedulerBootstrap 记录警告并按契约跳过。
 /// 失败即拒绝启动（与 ConfigConsistencyValidator 的"宁可起不来也不静默失效"取向一致）。
 /// </summary>
@@ -16,27 +16,29 @@ public sealed class SchedulingOptionsValidator : IValidateOptions<SchedulingOpti
     public ValidateOptionsResult Validate(string? name, SchedulingOptions options)
     {
         var errors = new List<string>();
+        // 具名选项（合并执行端按切片名注册）用切片名定位错误；非具名解析回落到 Scheduling
+        var section = string.IsNullOrWhiteSpace(name) ? "Scheduling" : name;
         if (string.IsNullOrWhiteSpace(options.InstanceId) || options.InstanceId.Length > 128)
         {
-            errors.Add("Scheduling:InstanceId 必填且不超过 128 个字符");
+            errors.Add($"{section}:InstanceId 必填且不超过 128 个字符");
         }
 
         // 调度器名：多执行端并存时同库共享 AdoJobStore，重名会让两个 scheduler 互相抢触发器/互相 misfire
         if (string.IsNullOrWhiteSpace(options.SchedulerName) || options.SchedulerName.Length > 128)
         {
-            errors.Add("Scheduling:SchedulerName 必填且不超过 128 个字符");
+            errors.Add($"{section}:SchedulerName 必填且不超过 128 个字符");
         }
 
         // 表前缀：决定 QRTZ_* 物理表名，配错会在错误的表集上建表/读写，且不会报错只会静默读不到
         if (string.IsNullOrWhiteSpace(options.TablePrefix) || options.TablePrefix.Length > 64
             || !TablePrefixPattern.IsMatch(options.TablePrefix))
         {
-            errors.Add("Scheduling:TablePrefix 必填、不超过 64 个字符且只能是字母/数字/下划线（首字符为字母）");
+            errors.Add($"{section}:TablePrefix 必填、不超过 64 个字符且只能是字母/数字/下划线（首字符为字母）");
         }
 
         if (options.ThreadCount is < 1 or > 200)
         {
-            errors.Add($"Scheduling:ThreadCount={options.ThreadCount} 非法（允许 1-200）");
+            errors.Add($"{section}:ThreadCount={options.ThreadCount} 非法（允许 1-200）");
         }
 
         var types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -44,7 +46,7 @@ public sealed class SchedulingOptionsValidator : IValidateOptions<SchedulingOpti
         for (var index = 0; index < options.Jobs.Count; index++)
         {
             var job = options.Jobs[index];
-            var path = $"Scheduling:Jobs[{index}]";
+            var path = $"{section}:Jobs[{index}]";
             if (string.IsNullOrWhiteSpace(job.Type))
             {
                 errors.Add($"{path}.Type 必填（执行器名）");

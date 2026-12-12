@@ -334,7 +334,7 @@ public static partial class SysAiSkillPackageHandlers
         ISysOssRepository ossRepository,
         IOssProviderResolver ossResolver,
         IAiAgentSkillStore skillStore,
-        IOptionsMonitor<AiOptions> aiOptions,
+        IOptionsMonitor<RetentionOptions> retention,
         TimeProvider timeProvider,
         ILogger<RecycleStorageHandler> logger)
         : ICommandHandler<RecycleAiSkillPackageStorageCommand, AiSkillPackageRecycleResult>
@@ -342,7 +342,7 @@ public static partial class SysAiSkillPackageHandlers
         public async ValueTask<AiSkillPackageRecycleResult> Handle(RecycleAiSkillPackageStorageCommand command,
             CancellationToken cancellationToken)
         {
-            var graceDays = aiOptions.CurrentValue.Skill.RecycleGraceDays;
+            var graceDays = retention.CurrentValue.SkillPackageGraceDays;
             if (graceDays <= 0)
             {
                 return new AiSkillPackageRecycleResult(0, 0, 0);

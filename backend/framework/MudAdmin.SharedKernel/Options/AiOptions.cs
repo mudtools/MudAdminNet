@@ -123,9 +123,6 @@ public sealed class AiSkillOptions
     /// <summary>技能包管理面写操作（上传/启停/删除）总开关；关闭后命令层统一拦截</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>已删除技能包的 OSS 字节保留天数（回收 Job 宽限期；≤0 视为禁用自动清理）</summary>
-    public int RecycleGraceDays { get; set; } = 7;
-
     /// <summary>ZIP 包字节上限（默认 2MB）</summary>
     public int MaxPackageBytes { get; set; } = 2 * 1024 * 1024;
 
@@ -261,15 +258,15 @@ public sealed class AiRecommendationOptions
     public int MaxQuestionChars { get; set; } = 30;
 }
 
-/// <summary>远程文件解析配置（Ai:RemoteFile）</summary>
+/// <summary>
+/// 远程文件解析的抽取护栏（配置节 <c>Ai:RemoteFile</c>）。
+/// <para>
+/// 出站开关与白名单<b>不在</b>本节：统一由 <c>Outbound:AiRemoteFile</c>（<see cref="OutboundTargetOptions"/>）表达，
+/// <c>Mode=Disabled</c> 即该能力整体关闭，避免"Enabled + 空白名单"两把开关互相打脸。
+/// </para>
+/// </summary>
 public sealed class AiRemoteFileOptions
 {
-    /// <summary>远程解析工具总开关</summary>
-    public bool Enabled { get; set; }
-
-    /// <summary>允许访问的域名白名单（空 = 不启用任何域名）</summary>
-    public IReadOnlyList<string> AllowedDomains { get; set; } = [];
-
     /// <summary>单文件字节上限</summary>
     public int MaxBytes { get; set; } = 20 * 1024 * 1024;
 

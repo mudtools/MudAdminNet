@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -7,20 +6,26 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Ai.Tools;
 
 /// <summary>
 /// 远程文件解析（docs/需求说明-05-AI.md FR-5）：
-/// HTTPS + 域名白名单 + DNS 解析结果内网地址拦截 + 禁止重定向 + 体积/字符/页数上限，
+/// HTTPS + 出站策略（Outbound:AiRemoteFile）+ 公网地址校验与连接层固定 IP + 禁止重定向 + 体积/字符/页数上限，
 /// 下载后经 Contracts <see cref="IDocumentTextExtractor"/> 抽取；不落库、不缓存原文。
 /// 图片/音频/视频明确拒绝并提示改用附件。
+/// <para>
+/// 总开关不再单独配置：<c>Outbound:AiRemoteFile:Mode=Disabled</c> 即能力关闭（避免两把开关互相打脸）。
+/// </para>
 /// </summary>
 public sealed partial class AiRemoteFileParser(
     IDocumentTextExtractor textExtractor,
     IOptionsMonitor<AiOptions> options,
+    IOptionsMonitor<OutboundPolicyOptions> outbound,
     ILogger<AiRemoteFileParser> logger) : IAiRemoteFileParser
 {
     private static readonly JsonSerializerOptions SerializerOptions = JsonDefaults.Web;
@@ -32,13 +37,14 @@ public sealed partial class AiRemoteFileParser(
         ".mp4", ".avi", ".mov", ".mkv", ".webm"
     };
 
-    public bool Enabled => options.CurrentValue.RemoteFile.Enabled;
+    public bool Enabled => outbound.CurrentValue.AiRemoteFile.Mode != OutboundMode.Disabled;
 
     public async Task<AiRemoteFileParseResult> ParseAsync(AiRemoteFileParseRequest request,
         CancellationToken ct = default)
     {
         var settings = options.CurrentValue.RemoteFile;
-        if (!settings.Enabled)
+        var policy = outbound.CurrentValue.AiRemoteFile;
+        if (policy.Mode == OutboundMode.Disabled)
         {
             return AiRemoteFileParseResult.Fail("远程文件解析未启用");
         }
@@ -47,31 +53,23 @@ public sealed partial class AiRemoteFileParser(
         {
             return AiRemoteFileParseResult.Fail("仅支持 https 地址的远程文件");
         }
-
-        var whitelist = settings.AllowedDomains
-            .Where(domain => !string.IsNullOrWhiteSpace(domain))
-            .Select(domain => domain.Trim().TrimStart('.'))
-            .ToArray();
-        if (whitelist.Length == 0 || !whitelist.Any(domain =>
-                string.Equals(uri.Host, domain, StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase)))
+        try
         {
-            return AiRemoteFileParseResult.Fail("该域名不在远程解析白名单中");
+            // 出站策略（Outbound:AiRemoteFile）+ 公网地址校验：与连接器/表单数据源共用同一执行点
+            await OutboundPolicyGuard.EnsureAllowedAsync(uri, policy, "远程文件 ", ct);
         }
-        if (await ResolvesToBlockedAddressAsync(uri.Host, ct))
+        catch (DomainException ex)
         {
-            return AiRemoteFileParseResult.Fail("远程地址解析到内网/回环地址，已拒绝访问");
+            return AiRemoteFileParseResult.Fail(ex.Message);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 5, 300)));
         try
         {
-            using var handler = new HttpClientHandler
-            {
-                AllowAutoRedirect = false,
-                AutomaticDecompression = DecompressionMethods.All
-            };
+            // 连接层固定本次校验通过的 IP（防 DNS 重绑定）：复用统一出站 Handler，禁代理/重定向/Cookie
+            using var handler = PublicAddressGuard.CreateHandler("远程文件 ");
+            handler.AutomaticDecompression = DecompressionMethods.All;
             using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
             using var httpRequest = new HttpRequestMessage(HttpMethod.Get, uri);
             using var response = await client.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead,
@@ -173,52 +171,6 @@ public sealed partial class AiRemoteFileParser(
 
         var fromPath = Path.GetFileName(uri.AbsolutePath);
         return string.IsNullOrWhiteSpace(fromPath) ? null : Uri.UnescapeDataString(fromPath);
-    }
-
-    /// <summary>域名解析结果中只要出现内网/回环/链路本地地址就拒绝（防 SSRF）。</summary>
-    private static async Task<bool> ResolvesToBlockedAddressAsync(string host, CancellationToken ct)
-    {
-        if (IPAddress.TryParse(host, out var literal))
-        {
-            return IsBlocked(literal);
-        }
-
-        try
-        {
-            var addresses = await Dns.GetHostAddressesAsync(host, ct);
-            return addresses.Length == 0 || addresses.Any(IsBlocked);
-        }
-        catch (SocketException)
-        {
-            // 解析失败交给下载阶段报错，这里不误判为内网
-            return false;
-        }
-    }
-
-    private static bool IsBlocked(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address))
-        {
-            return true;
-        }
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            return address.IsIPv6LinkLocal || address.IsIPv6SiteLocal
-                   || (address.GetAddressBytes()[0] & 0xFE) == 0xFC;
-        }
-
-        var bytes = address.GetAddressBytes();
-        return bytes[0] == 0
-               || bytes[0] == 10
-               || bytes[0] == 127
-               || (bytes[0] == 169 && bytes[1] == 254)
-               || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
-               || (bytes[0] == 192 && bytes[1] == 168)
-               || (bytes[0] == 100 && bytes[1] is >= 64 and <= 127);
     }
 
     private static partial class Log

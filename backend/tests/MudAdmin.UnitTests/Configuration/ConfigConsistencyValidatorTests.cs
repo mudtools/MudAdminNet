@@ -510,7 +510,7 @@ public sealed class ConfigConsistencyValidatorTests
             ("Scheduling:ConnectionString", "Server=x;Database=q"),
             ("Scheduling:InstanceRegistry", "Redis"),
             ("Scheduling:Broadcast:Transport", "RabbitMQ"),
-            ("Scheduling:Broadcast:HostName", "127.0.0.1"),
+            ("Scheduling:Broadcast:HostName", "rabbitmq.internal"),
             ("Scheduling:Broadcast:UserName", "mudadmin"),
             ("Scheduling:Broadcast:Password", "s3cret-mq")), "Production");
 
@@ -520,17 +520,145 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
-    public void 部署画像为Single且管理端配置了任务应告警()
+    public void 验证码字符类型位数过短应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
-            ("Deployment:Profile", "Single"),
-            ("Scheduling:ManageOnly", "true"),
-            ("Scheduling:Jobs:0:Name", "x"),
-            ("Scheduling:Jobs:0:Type", "y")), "Production");
+            ("Auth:CaptchaEnabled", "true"),
+            ("Captcha:Type", "char"),
+            ("Captcha:CharLength", "2")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("CharLength", error.Message);
+    }
+
+    [Fact]
+    public void 验证码字符类型位数充足不应报错()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Auth:CaptchaEnabled", "true"),
+            ("Captcha:Type", "char"),
+            ("Captcha:CharLength", "5")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void 验证码一位算式在生产应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Auth:CaptchaEnabled", "true"),
+            ("Captcha:NumberLength", "1")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("候选空间", error.Message);
+    }
+
+    [Fact]
+    public void 验证码一位算式在开发态只告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Auth:CaptchaEnabled", "true"),
+            ("Captcha:NumberLength", "1")), "Development");
 
         var warning = Assert.Single(issues);
         Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
-        Assert.Contains("ManageOnly", warning.Message);
+    }
+
+    [Fact]
+    public void MQTT启用但主机为空应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Mqtt:Enabled", "true")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("Mqtt:Host", error.Message);
+    }
+
+    [Fact]
+    public void MQTT关闭却声明订阅应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Mqtt:Enabled", "false"),
+            ("Mqtt:Subscriptions:0:Topic", "device/register")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("Mqtt:Subscriptions", warning.Message);
+    }
+
+    [Fact]
+    public void MQTT启用且主机齐备不应报错()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Mqtt:Enabled", "true"),
+            ("Mqtt:Host", "mqtt.internal")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void 短信启用但无可用配置应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Sms:Enabled", "true")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("短信配置", error.Message);
+    }
+
+    [Fact]
+    public void 短信启用且账号齐备不应报错()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Sms:Enabled", "true"),
+            ("Sms:Configs:aliyun:AccessKeyId", "ak"),
+            ("Sms:Configs:aliyun:AccessKeySecret", "sk"),
+            ("Sms:Configs:aliyun:SignName", "签名"),
+            ("Sms:Configs:aliyun:TemplateCode", "SMS_1")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void PDF导出上限大于Excel上限应告警()
+    {
+        // PDF 实际取两者较小者：配大了不生效也不报错，启动期提示一次
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Pdf:MaxExportRows", "9000"),
+            ("Excel:MaxExportRows", "5000")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("Pdf:MaxExportRows", warning.Message);
+    }
+
+    [Fact]
+    public void PDF导出上限不大于Excel上限不应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Pdf:MaxExportRows", "5000"),
+            ("Excel:MaxExportRows", "5000")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void 广播RabbitMQ主机为回环应拒绝启动()
+    {
+        // 多实例部署下各节点连自己的本机 broker，广播必然失效：与"HostName 为空"同级，直接拒绝启动
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:Broadcast:Transport", "RabbitMQ"),
+            ("Scheduling:Broadcast:HostName", "localhost"),
+            ("Scheduling:Broadcast:UserName", "mudadmin"),
+            ("Scheduling:Broadcast:Password", "s3cret-mq")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("回环", error.Message);
     }
 
     [Fact]
@@ -655,7 +783,7 @@ public sealed class ConfigConsistencyValidatorTests
             ("Scheduling:ConnectionString", "Server=x;Database=q"),
             ("Scheduling:InstanceRegistry", "Redis"),
             ("Scheduling:Broadcast:Transport", "RabbitMQ"),
-            ("Scheduling:Broadcast:HostName", "127.0.0.1"),
+            ("Scheduling:Broadcast:HostName", "rabbitmq.internal"),
             ("Scheduling:Broadcast:UserName", "mudadmin"),
             ("Scheduling:Broadcast:Password", "s3cret-mq"),
             ("Oss:RootPath", "upload")), "Production");

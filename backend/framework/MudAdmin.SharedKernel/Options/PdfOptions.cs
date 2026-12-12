@@ -16,9 +16,6 @@ public sealed class PdfOptions
     /// <summary>是否横向 A4（宽表默认横向）</summary>
     public bool Landscape { get; set; } = true;
 
-    /// <summary>正文字体名（MigraDoc 请求名，由字体解析器映射到实际文件）</summary>
-    public string FontFamily { get; set; } = "Noto Sans SC";
-
     /// <summary>正文字体文件路径；为空时使用程序集内置字体</summary>
     public string? FontFile { get; set; }
 

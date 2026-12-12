@@ -30,9 +30,10 @@ var builder = Host.CreateApplicationBuilder(args);
 
 // —— 配置加载顺序与 Api/JobWorker 完全一致（同一份 ConfigFileExtensions，杜绝多宿主分叉）：
 //    公共配置 → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
-builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
-    builder.Configuration.GetValue<string>("Install:ConfigFile"));
+    builder.Configuration.GetInstallConfigFileOverride());
 
 // 日志装配与 Api/JobWorker 同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // 日志文件名区分执行端，便于分文件排查（docs/需求说明-01-系统基础设施.md §6.1-F4）
@@ -104,7 +105,7 @@ builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-aiwor
 // 调度：统一走合并执行端的单切片装配（AddMudAdminSchedulingMulti），与 MudAdmin.Worker 完全同构；
 // ai 切片 = mudadmin-ai/QRTZ_AI_，执行器程序集只含 AiKnowledge 的 3 个索引任务。
 builder.Services.AddMudAdminSchedulingMulti(builder.Configuration,
-    new JobSchedulerRuntime("Scheduling", [AiKnowledgeJobsModule.Assembly]));
+    new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Ai", [AiKnowledgeJobsModule.Assembly]));
 
 // 启动自检：与 Api/JobWorker 保持一致，防止派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>

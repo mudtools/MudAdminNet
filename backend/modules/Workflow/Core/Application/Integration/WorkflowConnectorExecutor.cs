@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -20,7 +21,7 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 /// </summary>
 public sealed partial class WorkflowConnectorExecutor(
     IHttpClientFactory httpClientFactory,
-    IOptions<WorkflowIntegrationOptions> options,
+    IOptionsMonitor<OutboundPolicyOptions> outbound,
     ILogger<WorkflowConnectorExecutor> logger)
 {
     /// <summary>连接器使用的命名 HttpClient（禁用自动重定向与 Cookie）。</summary>
@@ -34,7 +35,6 @@ public sealed partial class WorkflowConnectorExecutor(
 
     private static readonly string[] AllowedMethods = ["GET", "POST", "PUT", "PATCH"];
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
-    private readonly WorkflowIntegrationOptions _options = options.Value;
 
     /// <summary>连接器调用结果。</summary>
     public sealed record ConnectorCallResult(int StatusCode, string Body);
@@ -133,7 +133,7 @@ public sealed partial class WorkflowConnectorExecutor(
             errors.Add("基础地址不允许指向内网或保留地址");
             return;
         }
-        EnsureWhitelisted(uri.Host, errors);
+        TryEnsureOutboundAllowed(uri, errors);
     }
 
     /// <summary>执行连接器调用；仅对可重试的瞬时错误按退避重试。</summary>
@@ -149,7 +149,8 @@ public sealed partial class WorkflowConnectorExecutor(
 
         var uri = ComposeUri(connector, path, variables);
         WorkflowOutboundHttpPolicy.EnsureNoUserInfo(uri);
-        await PublicAddressGuard.EnsurePublicAsync(uri, "自动化 HTTP ", ct);
+        // 出站策略（Outbound:Workflow）+ 公网地址校验：与表单数据源/AI 远程文件共用同一执行点
+        await OutboundPolicyGuard.EnsureAllowedAsync(uri, outbound.CurrentValue.Workflow, "连接器 ", ct);
 
         var method = new HttpMethod((connector.Method ?? "POST").Trim().ToUpperInvariant());
         var attempts = Math.Max(0, connector.RetryCount) + 1;
@@ -372,34 +373,24 @@ public sealed partial class WorkflowConnectorExecutor(
                 throw new DomainException($"连接器【{connector.Name}】不允许调用非 https 地址");
             }
             WorkflowOutboundHttpPolicy.EnsureNoUserInfo(absolute);
-            EnsureWhitelisted(absolute.Host);
+            OutboundPolicyGuard.EnsureHostAllowed(absolute, outbound.CurrentValue.Workflow, "连接器 ");
             return absolute;
         }
 
         return new Uri(baseUri.ToString().TrimEnd('/') + "/" + rendered.TrimStart('/'));
     }
 
-    private void EnsureWhitelisted(string host, List<string>? errors = null)
+    /// <summary>保存期校验：出站策略违规转成错误列表（不抛异常，供 Validate 汇总）。</summary>
+    private void TryEnsureOutboundAllowed(Uri uri, List<string> errors)
     {
-        var allowed = _options.AllowedHosts;
-        if (allowed is not { Length: > 0 } || allowed.Any(pattern => HostMatches(host, pattern)))
+        try
         {
-            return;
+            OutboundPolicyGuard.EnsureHostAllowed(uri, outbound.CurrentValue.Workflow, "连接器 ");
         }
-        var message = $"域名[{host}]不在白名单内";
-        if (errors is null)
+        catch (DomainException ex)
         {
-            throw new DomainException(message);
+            errors.Add(ex.Message);
         }
-        errors.Add(message);
-    }
-
-    private static bool HostMatches(string host, string pattern)
-    {
-        var rule = pattern.Trim();
-        return rule.StartsWith("*.", StringComparison.Ordinal)
-            ? host.EndsWith(rule[1..], StringComparison.OrdinalIgnoreCase)
-            : string.Equals(host, rule, StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<string> ParseHeaders(string? headers, out List<HeaderSpec> parsed)

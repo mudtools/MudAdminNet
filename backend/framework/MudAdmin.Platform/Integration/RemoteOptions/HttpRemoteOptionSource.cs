@@ -7,19 +7,21 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Platform.Integration.RemoteOptions;
 
 /// <summary>
 /// 受控远程数据源实现（Workflow:Form:OptionSources）：
-/// 仅 https + GET、禁重定向与 Cookie、域名白名单、公网地址校验、响应大小上限、
+/// 仅 https + GET、禁重定向与 Cookie、出站策略（Outbound:FormOptions）与公网地址校验、响应大小上限、
 /// 单次超时 1~10s、ICacheStore 缓存 0~3600s、最多 500 条选项。
 /// 只暴露 sourceKey，真实地址不出现在接口与错误文案中。
 /// </summary>
 public sealed class HttpRemoteOptionSource(
     IHttpClientFactory httpClientFactory,
     IOptionsMonitor<RemoteOptionSourceOptions> options,
+    IOptionsMonitor<OutboundPolicyOptions> outbound,
     ICacheStore cache) : IRemoteOptionSource
 {
     /// <summary>远程数据源专用命名 HttpClient</summary>
@@ -72,8 +74,9 @@ public sealed class HttpRemoteOptionSource(
             throw new DomainException($"表单数据源[{key}]地址必须是合法的 https 地址");
         }
         var requestUri = AppendParameters(uri, parameters, key);
-        EnsureWhitelisted(key, requestUri.Host);
-        await PublicAddressGuard.EnsurePublicAsync(requestUri, "表单数据源 ", ct);
+        // 出站策略（Outbound:FormOptions）+ 公网地址校验：与连接器/AI 远程文件共用同一执行点
+        await OutboundPolicyGuard.EnsureAllowedAsync(requestUri, outbound.CurrentValue.FormOptions,
+            $"表单数据源[{key}] ", ct);
 
         var cacheSeconds = Math.Clamp(config.CacheSeconds, 0, 3600);
         var cacheKey = BuildCacheKey(key, requestUri);
@@ -148,25 +151,6 @@ public sealed class HttpRemoteOptionSource(
             }
         }
         return null;
-    }
-
-    private void EnsureWhitelisted(string sourceKey, string host)
-    {
-        var allowed = options.CurrentValue.AllowedHosts;
-        if (allowed is { Length: > 0 } && !allowed.Any(pattern => HostMatches(host, pattern)))
-        {
-            throw new DomainException($"表单数据源[{sourceKey}]域名不在白名单内");
-        }
-    }
-
-    private static bool HostMatches(string host, string pattern)
-    {
-        var rule = pattern.Trim();
-        if (rule.StartsWith("*.", StringComparison.Ordinal))
-        {
-            return host.EndsWith(rule[1..], StringComparison.OrdinalIgnoreCase);
-        }
-        return string.Equals(host, rule, StringComparison.OrdinalIgnoreCase);
     }
 
     private static Uri AppendParameters(Uri uri, IReadOnlyDictionary<string, string>? parameters, string sourceKey)

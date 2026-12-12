@@ -353,17 +353,26 @@ dotnet run --project hosts/MudAdmin.JobWorker
   （`backend/.editorconfig` 的 `[tests/**/*.cs]` 段已关闭该规则）。导入 Java 源端常量时**只改符号名，`const` 的值（缓存键、
   数据库状态值、字典类型）必须保持原样**。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
-- 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2）：
+- 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2，整改定稿见 `../docs/PRD/配置治理专项整改方案.md` v2.0）：
   - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；
-    `configuration["Section:Key"]` 裸读仅限 3 个白名单文件（`SecretGovernance` / `ConfigConsistencyValidator` / `InstallService.Probes`），
+    `configuration["Section:Key"]` 与 `configuration.GetValue("Section:Key")` 裸读仅限 5 个白名单文件
+    （`ConfigConsistencyValidator` / `ConfigFileExtensions` / `InstallService.Probes` / `InstallService.VectorStore` / `InstallService.Seeding`），
     由 `ArchTests.ConfigConsumptionArchitectureTests` 守护。新增配置节必须同时新增 Options 类。
-  - 跨宿主公共键只写 `backend/appsettings.Shared.json`（`Outbox`/`Observability`/`Mqtt` 连接参数/`Display`），宿主文件只放差异键。
-  - 配置加载顺序（两宿主共用 `ConfigFileExtensions`）：共享文件（最低）→ `appsettings.json` → `{Env}` → `appsettings.Install.json` → 环境变量。
+  - 跨宿主公共键只写 `backend/appsettings.Shared.json`（`Outbox`/`Observability`/`Mqtt` 连接参数/`Display`/`Retention`/`Outbound`/`Oss`/`Scheduling` 公共项/`SchedulingSlices` 任务清单），
+    宿主文件只放差异键（`Observability:ServiceName`、`Mqtt:ClientId|Subscriptions`、`Scheduling:InstanceId|SchedulerName|TablePrefix|ManageOnly|InstanceRole`）。
+  - 三类键：**决策项**（运维可改，如 `Retention:*Days`、`Outbound:*:Mode`）与**接线项**（误改即双跑/断链，如 `Scheduling:*`、`Oss:PublicBase`）都必须落文件，
+    但 `config.manifest.json` 必须标注 `level: decision|wiring`，`wiring` 条目的消费方文本必须写明"禁止修改"（G-4）；
+    其余"值与 Options 默认值逐字相同"的调优键不得落文件。
+  - 配置加载顺序（四宿主共用 `ConfigFileExtensions`）：共享文件 → `appsettings.Shared.{Env}.json`（可选，发布产物不携带）→ `appsettings.json` → `{Env}` → `appsettings.Install.json` → 环境变量。
     安装期文件**始终注册**（`optional: true` + `reloadOnChange`），且"写"与"读"共用 `ResolveInstallConfigPath`（内容根下绝对路径）；
     安装向导写入后显式 `TryReload` 才生效（文件事后创建不保证触达文件监听），FreeSql 实例由 `FreeSqlHandle` 懒构建并读 `IOptionsMonitor` 当前值。
-  - 启动自检：`SecretGovernance`（密钥，结构性校验任何环境生效）+ `ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）。
+  - 启动自检：`ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）
+    + `SchedulingOptionsValidator` / `RetentionOptionsValidator` / `OutboundPolicyOptionsValidator`（单节自洽，`ValidateOnStart` 拒绝启动）。
+    新增"配了必炸"的组合一律加到这两处，不要散落成各处 `LogWarning`。
+  - 出站策略唯一执行点 `SharedKernel.Security.OutboundPolicyGuard`：`Disabled`（禁止）/`PublicOnly`（仅公网校验）/`AllowList`（白名单 + 公网校验）；
+    白名单匹配统一为"`*.example.com` 只匹配子域、裸域精确匹配"，业务代码不得自建白名单读取（`OutboundPolicyArchitectureTests` 守护）。
   - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`（请求解密私钥，前端只持配对公钥）；
-    仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
+    仓库内不得出现可用密钥，也不存在"关掉校验"的开关。开发密钥只放 `appsettings.Shared.Development.json`（`CopyToPublishDirectory=Never`）。
 - AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI`，版本见 `Directory.Packages.props`），
   随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/需求说明-05-AI.md`。
 - 演示数据：`Demo` 标记 + `DemoDataSeeder`，只经安装勾选（`DemoData`）或管理端 `POST /system/module-seed/demo-data` 写入；

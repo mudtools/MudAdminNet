@@ -16,6 +16,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Caching.Redis;
 using MudAdmin.Identity;
 using MudAdmin.Infrastructure.Abstractions.Security;
+using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Infrastructure.Context;
 using MudAdmin.Infrastructure.Hosting;
 using MudAdmin.Infrastructure.Permissions;
@@ -46,6 +47,18 @@ public static class WorkerInfrastructureExtensions
 
         // 操作日志采集策略（容量上限 / 响应体开关 / 追加敏感字段）：配置节缺失时保持默认值
         services.Configure<OperLogOptions>(configuration.GetSection(OperLogOptions.SectionName));
+
+        // 数据保留期（唯一入口）：四个清理任务、文档回收站/访问日志、工作流历史、技能包宽限共用；
+        // 绑定点放在所有宿主都会经过的组合根，避免"某个宿主忘了绑 → 配置静默失效"
+        services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.SectionName));
+        services.AddSingleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>();
+        services.AddOptions<RetentionOptions>().ValidateOnStart();
+
+        // 出站策略（唯一入口）：工作流连接器 / 表单远程数据源 / AI 远程文件解析共用同一套三态语义；
+        // AllowList 空白名单、Disabled 配了白名单等组合在启动期拒绝，不等首次出站才暴露
+        services.Configure<OutboundPolicyOptions>(configuration.GetSection(OutboundPolicyOptions.SectionName));
+        services.AddSingleton<IValidateOptions<OutboundPolicyOptions>, OutboundPolicyOptionsValidator>();
+        services.AddOptions<OutboundPolicyOptions>().ValidateOnStart();
 
         // 资源级授权统一内核：描述符目录 + 求值上下文 + 启动期校验（模块只注册描述符）
         services.AddSingleton<IResourceAccessCatalog, ResourceAccessCatalog>();

@@ -20,9 +20,6 @@ public sealed class DocumentLibraryOptions
         ".zip", ".rar", ".7z", ".mp3", ".mp4", ".webm", ".wav"
     ];
 
-    /// <summary>回收站保留天数；小于等于 0 表示不自动清理。</summary>
-    public int RecycleRetentionDays { get; set; } = 30;
-
     /// <summary>创建分享时的默认有效天数。</summary>
     public int ShareDefaultExpireDays { get; set; } = 7;
 
@@ -34,7 +31,4 @@ public sealed class DocumentLibraryOptions
 
     /// <summary>批量下载总大小上限（字节）。</summary>
     public long BatchDownloadMaxBytes { get; set; } = 200 * 1024 * 1024;
-
-    /// <summary>访问日志保留天数；小于等于 0 表示不自动清理。</summary>
-    public int AccessLogRetentionDays { get; set; } = 90;
 }

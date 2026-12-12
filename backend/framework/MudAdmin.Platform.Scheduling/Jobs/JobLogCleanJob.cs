@@ -9,8 +9,8 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// 调度日志清理任务（docs/需求说明-01-系统基础设施.md J1）：删除超过保留期的 sys_job_log。
-/// 保留期取 Scheduling:JobLogRetentionDays（默认 30 天，≤0 不清理）；
-/// 由部署侧按需挂 Cron 触发器（Scheduling:Jobs 配置 Type=jobLogClean），不引入常驻轮询。
+/// 保留期取 <c>Retention:JobLogDays</c>（默认 30 天，≤0 不清理）；
+/// 由部署侧按需挂 Cron 触发器（SchedulingSlices 清单中的 jobLogClean 项），不引入常驻轮询。
 /// </summary>
 [JobExecutor("jobLogClean", Group = "mudadmin", Description = "清理超期调度执行日志")]
 public sealed partial class JobLogCleanJob(
@@ -18,11 +18,11 @@ public sealed partial class JobLogCleanJob(
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
     IMonitorCleanupStore cleanupStore,
-    IOptions<SchedulingOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
+    IOptions<RetentionOptions> retention) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
-        var retentionDays = options.Value.JobLogRetentionDays;
+        var retentionDays = retention.Value.JobLogDays;
         if (retentionDays <= 0)
         {
             return JobExecutionResult.Success("未配置日志保留期，跳过清理");

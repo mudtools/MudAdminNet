@@ -439,7 +439,7 @@ public sealed partial class PrintDocumentRenderer(
         PdfFontRegistration.EnsureInitialized(_limits);
         var output = new MigraDocDocument();
         var normal = output.Styles["Normal"]!;
-        normal.Font.Name = _limits.FontFamily;
+        normal.Font.Name = PdfFontResolver.FamilyName;
         normal.Font.Size = Unit.FromPoint(10.5);
 
         var section = output.AddSection();
@@ -610,7 +610,7 @@ public sealed partial class PrintDocumentRenderer(
         PdfFontRegistration.EnsureInitialized(_limits);
         var output = new MigraDocDocument();
         var normal = output.Styles["Normal"]!;
-        normal.Font.Name = _limits.FontFamily;
+        normal.Font.Name = PdfFontResolver.FamilyName;
         normal.Font.Size = Unit.FromPoint(11);
 
         var section = output.AddSection();

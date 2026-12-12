@@ -19,7 +19,7 @@ using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
+using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Ai.Chat;
@@ -83,7 +83,7 @@ public sealed class AiChatSessionCleanJobTests : IDisposable
         new ExponentialBackoffJobRetryPolicy(),
         new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
         new MonitorCleanupStore(_fsql),
-        Options.Create(new SchedulingOptions { AiChatSessionRetentionDays = retentionDays }),
+        Options.Create(new RetentionOptions { AiChatSessionDays = retentionDays }),
         TimeProvider.System);
 
     private static IJobExecutionContext CreateContext()

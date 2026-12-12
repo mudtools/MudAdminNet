@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Commands;
-using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Ports;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -11,7 +11,7 @@ public sealed record CleanupWorkflowHistoryCommand : ICommand<int>;
 
 public sealed class CleanupWorkflowHistoryCommandHandler(
     IWorkflowIntegrationRepository repository,
-    IOptions<WorkflowIntegrationOptions> options,
+    IOptions<RetentionOptions> retention,
     TimeProvider timeProvider) : ICommandHandler<CleanupWorkflowHistoryCommand, int>
 {
     private const int BatchSize = 500;
@@ -19,10 +19,9 @@ public sealed class CleanupWorkflowHistoryCommandHandler(
 
     public async ValueTask<int> Handle(CleanupWorkflowHistoryCommand command, CancellationToken cancellationToken)
     {
-        options.Value.ValidateRetentionDays();
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var recordCutoff = now.AddDays(-options.Value.TriggerRecordRetentionDays);
-        var waitCutoff = now.AddDays(-options.Value.EventWaitRetentionDays);
+        var recordCutoff = now.AddDays(-retention.Value.WorkflowTriggerRecordDays);
+        var waitCutoff = now.AddDays(-retention.Value.WorkflowEventWaitDays);
         var total = 0;
         for (var batch = 0; batch < MaxBatches; batch++)
         {

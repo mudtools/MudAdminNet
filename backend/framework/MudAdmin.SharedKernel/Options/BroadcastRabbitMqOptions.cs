@@ -9,8 +9,8 @@ public sealed class BroadcastRabbitMqOptions
     /// <summary>广播传输方式：InProcess（单机直发，开发默认）/ RabbitMQ（生产 fanout）</summary>
     public string Transport { get; set; } = "InProcess";
 
-    /// <summary>RabbitMQ 主机</summary>
-    public string HostName { get; set; } = "127.0.0.1";
+    /// <summary>RabbitMQ 主机（Transport=RabbitMQ 时必填；留空或回环地址由启动自检拒绝）</summary>
+    public string HostName { get; set; } = "";
 
     /// <summary>端口</summary>
     public int Port { get; set; } = 5672;

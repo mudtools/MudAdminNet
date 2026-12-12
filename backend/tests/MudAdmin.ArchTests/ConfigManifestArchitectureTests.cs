@@ -7,15 +7,23 @@ namespace MudAdmin.ArchTests;
 /// <c>backend/config.manifest.json</c> 是"每个配置键都有人认领"的唯一事实来源。
 /// G-1 正向覆盖：配置文件中的每个叶子键必须在 manifest 登记，或在框架白名单内；
 /// G-2 反向覆盖：manifest 登记的键必须真实存在于对应文件（防止清单腐烂成谎言）；
-/// G-3 归属校验：base 文件的每个条目必须写明消费方（"登记了但没人负责"同样不合格）。
+/// G-3 归属校验：base 文件的每个条目必须写明消费方（"登记了但没人负责"同样不合格）；
+/// G-4 分级校验：每个条目必须声明 <c>level</c>（decision / wiring），wiring 条目的消费方文本必须写清"禁止修改"
+///     （接线项误改会双跑/断链，必须在清单里就能看出来）。
 /// </summary>
 public sealed class ConfigManifestArchitectureTests
 {
-    /// <summary>由框架/宿主直接消费、无需业务登记的配置节</summary>
+    /// <summary>
+    /// 由框架/宿主直接消费、无需业务登记的配置节。
+    /// <c>Urls</c> 已从白名单移除：监听地址由 launchSettings/ASPNETCORE_URLS 提供，落回文件即死键。
+    /// </summary>
     private static readonly string[] FrameworkSections =
     [
-        "Logging", "AllowedHosts", "Urls", "ConnectionStrings", "Kestrel", "Serilog",
+        "Logging", "AllowedHosts", "ConnectionStrings", "Kestrel", "Serilog",
     ];
+
+    /// <summary>允许的配置分级（G-4）</summary>
+    private static readonly string[] AllowedLevels = ["decision", "wiring"];
 
     private static readonly JsonDocumentOptions JsonOptions = new()
     {
@@ -27,8 +35,8 @@ public sealed class ConfigManifestArchitectureTests
     public void 清单判据应命中未登记键且不误伤已登记键()
     {
         var manifest = ParseManifest("""
-        {"version":1,"files":[{"path":"appsettings.Shared.json","role":"shared",
-          "entries":[{"section":"Display","consumer":"DisplayOptions","keys":["TimeZone"]}]}]}
+        {"version":2,"files":[{"path":"appsettings.Shared.json","role":"shared",
+          "entries":[{"section":"Display","level":"decision","consumer":"DisplayOptions","keys":["TimeZone"]}]}]}
         """);
 
         var section = manifest.Files.Single();
@@ -98,6 +106,41 @@ public sealed class ConfigManifestArchitectureTests
             "base 配置的每个节都必须写明消费方（登记了但没人负责同样不合格）：\n  " + string.Join("\n  ", offenders));
     }
 
+    [Fact]
+    public void 每个条目必须声明分级且wiring必须写明禁止修改()
+    {
+        var manifest = LoadManifest();
+        var offenders = manifest.Files
+            .SelectMany(file => file.Entries
+                .Where(entry => entry.Level is null || !AllowedLevels.Contains(entry.Level, StringComparer.OrdinalIgnoreCase))
+                .Select(entry => $"{file.Path} → {entry.Section}（level={entry.Level ?? "缺失"}，允许 decision/wiring）"))
+            .Concat(manifest.Files.SelectMany(file => file.Entries
+                .Where(entry => string.Equals(entry.Level, "wiring", StringComparison.OrdinalIgnoreCase)
+                                && !entry.Consumer.Contains("禁止修改", StringComparison.Ordinal))
+                .Select(entry => $"{file.Path} → {entry.Section}（level=wiring 但消费方未写明\"禁止修改\"）")))
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "配置清单必须区分决策项与接线项（接线项误改会双跑/断链，必须在清单里可识别）：\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    /// <summary>金丝雀自证：G-4 判据必须在样本上命中</summary>
+    [Fact]
+    public void 分级判据应命中典型样本()
+    {
+        var manifest = ParseManifest("""
+        {"version":2,"files":[{"path":"appsettings.Shared.json","role":"shared","entries":[
+          {"section":"Retention","level":"decision","consumer":"RetentionOptions","keys":["OperLogDays"]},
+          {"section":"Oss","level":"wiring","consumer":"OssOptions；禁止修改","keys":["RootPath"]},
+          {"section":"Mqtt","level":"wiring","consumer":"MqttOptions","keys":["Host"]}]}]}
+        """);
+
+        var entries = manifest.Files.Single().Entries;
+        Assert.Equal(["decision", "wiring", "wiring"], entries.Select(entry => entry.Level));
+        Assert.Contains(entries, entry => entry.Level == "wiring" && !entry.Consumer.Contains("禁止修改", StringComparison.Ordinal));
+    }
+
     // —— 解析与判据 ——
 
     private static bool IsFrameworkSection(string key)
@@ -125,6 +168,7 @@ public sealed class ConfigManifestArchitectureTests
                     : [];
                 entries.Add(new ManifestEntry(
                     entry.GetProperty("section").GetString() ?? string.Empty,
+                    entry.TryGetProperty("level", out var level) ? level.GetString() : null,
                     entry.TryGetProperty("consumer", out var consumer) ? consumer.GetString() ?? string.Empty : string.Empty,
                     keys,
                     entry.TryGetProperty("dynamic", out var dynamicPrefix) ? dynamicPrefix.GetString() : null));
@@ -210,7 +254,8 @@ public sealed class ConfigManifestArchitectureTests
                                         || fullKey.StartsWith($"{entry.Dynamic}:", StringComparison.OrdinalIgnoreCase)));
     }
 
-    private sealed record ManifestEntry(string Section, string Consumer, IReadOnlyList<string> Keys, string? Dynamic)
+    private sealed record ManifestEntry(string Section, string? Level, string Consumer, IReadOnlyList<string> Keys,
+        string? Dynamic)
     {
         public bool Matches(string fullKey)
         {

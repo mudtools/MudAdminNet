@@ -22,22 +22,60 @@ public static class ConfigFileExtensions
     /// <summary>跨宿主公共配置文件名</summary>
     public const string SharedFileName = "appsettings.Shared.json";
 
+    /// <summary>跨宿主公共配置文件名主干（环境覆盖文件 = 主干.{Env}.json）</summary>
+    public const string SharedFileBaseName = "appsettings.Shared";
+
     /// <summary>安装向导生成的配置文件名</summary>
     public const string InstallFileName = "appsettings.Install.json";
 
+    /// <summary>安装配置文件路径覆盖键（部署可用它把安装文件放到挂载卷上）</summary>
+    public const string InstallConfigFileKey = "Install:ConfigFile";
+
+    /// <summary>
+    /// 读取安装配置文件路径覆盖（唯一读取点）：宿主 Program.cs 在装配 DI 之前需要它，
+    /// 因此保留一次裸读，但只允许出现在本类（<c>ConfigConsumptionArchitectureTests</c> 白名单）。
+    /// </summary>
+    public static string? GetInstallConfigFileOverride(this IConfiguration configuration)
+        => configuration.GetValue<string>(InstallConfigFileKey);
+
     /// <summary>插入公共配置（最低优先级，宿主配置可覆盖）；文件缺失时抛异常</summary>
-    public static void AddMudAdminSharedConfiguration(this ConfigurationManager configuration, string? contentRoot = null)
+    /// <param name="configuration">配置管理器</param>
+    /// <param name="contentRoot">内容根（定位公共文件）</param>
+    /// <param name="environmentName">
+    /// 环境名：提供时在共享基线之后插入可选的 <c>appsettings.Shared.{Env}.json</c>
+    /// （跨宿主共享的开发/测试覆盖，发布产物不携带）。加载顺序固定为
+    /// 共享基线 &lt; 共享环境覆盖 &lt; 宿主基线 &lt; 宿主环境覆盖 &lt; 安装文件 &lt; 环境变量。
+    /// </param>
+    public static void AddMudAdminSharedConfiguration(this ConfigurationManager configuration,
+        string? contentRoot = null, string? environmentName = null)
     {
         var path = ResolveRequired(SharedFileName, contentRoot);
+        configuration.Sources.Insert(0, CreateSource(path, optional: false));
+
+        if (string.IsNullOrWhiteSpace(environmentName))
+        {
+            return;
+        }
+
+        // 共享环境覆盖：只在文件存在时插入；缺键不报错（开发/测试专用，生产由环境变量注入）
+        var environmentPath = ResolveOptional($"{SharedFileBaseName}.{environmentName}.json", contentRoot);
+        if (environmentPath is not null)
+        {
+            configuration.Sources.Insert(1, CreateSource(environmentPath, optional: true));
+        }
+    }
+
+    private static JsonConfigurationSource CreateSource(string path, bool optional)
+    {
         var source = new JsonConfigurationSource
         {
             FileProvider = new PhysicalFileProvider(Path.GetDirectoryName(path)!),
             Path = Path.GetFileName(path),
-            Optional = false,
+            Optional = optional,
             ReloadOnChange = false
         };
         source.ResolveFileProvider();
-        configuration.Sources.Insert(0, source);
+        return source;
     }
 
     /// <summary>

@@ -400,16 +400,16 @@ public sealed class PurgeExpiredDocumentsCommandHandler(
     IDocumentRepository repository,
     IDocumentKnowledgeReferenceReader knowledgeReferences,
     IResourceGrantService grants,
-    IOptions<DocumentLibraryOptions> options,
+    IOptions<RetentionOptions> retention,
     TimeProvider timeProvider) : ICommandHandler<PurgeExpiredDocumentsCommand, int>
 {
     public async ValueTask<int> Handle(PurgeExpiredDocumentsCommand command, CancellationToken cancellationToken)
     {
-        if (options.Value.RecycleRetentionDays <= 0)
+        if (retention.Value.DocumentRecycleDays <= 0)
         {
             return 0;
         }
-        var before = timeProvider.GetUtcNow().UtcDateTime.AddDays(-options.Value.RecycleRetentionDays);
+        var before = timeProvider.GetUtcNow().UtcDateTime.AddDays(-retention.Value.DocumentRecycleDays);
         var ids = await repository.ListExpiredDeletedIdsAsync(before, command.BatchSize, cancellationToken);
         var purged = 0;
         foreach (var id in ids)
@@ -942,16 +942,16 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
 
 public sealed class CleanupDocumentAccessLogsCommandHandler(
     IDocumentAccessLogRepository repository,
-    IOptions<DocumentLibraryOptions> options,
+    IOptions<RetentionOptions> retention,
     TimeProvider timeProvider) : ICommandHandler<CleanupDocumentAccessLogsCommand, int>
 {
     public async ValueTask<int> Handle(CleanupDocumentAccessLogsCommand command, CancellationToken cancellationToken)
     {
-        if (options.Value.AccessLogRetentionDays <= 0)
+        if (retention.Value.DocumentAccessLogDays <= 0)
         {
             return 0;
         }
-        var before = timeProvider.GetUtcNow().UtcDateTime.AddDays(-options.Value.AccessLogRetentionDays);
+        var before = timeProvider.GetUtcNow().UtcDateTime.AddDays(-retention.Value.DocumentAccessLogDays);
         var total = 0;
         while (true)
         {

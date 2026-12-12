@@ -164,7 +164,8 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         dictionaries.GetAllDictAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, string>());
         _dataExport = new GetFlowFormDataExportQueryHandler(_fsql, _currentUser, _dataScope, _forms,
-            _directory, dictionaries, new ConfigurationBuilder().Build());
+            _directory, dictionaries,
+            Microsoft.Extensions.Options.Options.Create(new WorkflowFormDataOptions()));
         return Task.CompletedTask;
     }
 

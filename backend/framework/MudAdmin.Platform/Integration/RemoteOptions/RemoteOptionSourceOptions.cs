@@ -3,13 +3,11 @@ namespace MudAdmin.Platform.Integration.RemoteOptions;
 /// <summary>
 /// 表单远程数据源配置（Workflow:Form）：只登记 sourceKey → 地址，
 /// 设计器与运行时都只能引用 sourceKey，不接受任意 URL。
+/// 出站白名单统一由 <c>Outbound:FormOptions</c> 表达，本类不再持有第二份白名单。
 /// </summary>
 public sealed class RemoteOptionSourceOptions
 {
     public const string SectionName = "Workflow:Form";
-
-    /// <summary>出站域名白名单（支持 *.example.com；为空表示仅做公网地址校验）</summary>
-    public string[] AllowedHosts { get; set; } = [];
 
     /// <summary>已登记数据源：键为 sourceKey</summary>
     public Dictionary<string, RemoteOptionSourceConfig> OptionSources { get; set; } =

@@ -12,7 +12,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Platform.Scheduling.Hosting;
 
 /// <summary>
-/// 调度器启动引导（IHostedService）：启动时把配置的 <c>Scheduling:Jobs</c> 注册为 Quartz JobDetail + Trigger，
+/// 调度器启动引导（IHostedService）：启动时把切片任务清单（<c>SchedulingSlices:*:Jobs</c>）注册为 Quartz JobDetail + Trigger，
 /// 并对未配置触发器的执行器注册为 durable job（供管理 API/手动触发）。
 /// 对应源端 SnailJob 服务端任务注册（sj_job）语义：任务定义与触发调度分离。
 /// </summary>
@@ -89,7 +89,7 @@ public sealed partial class JobSchedulerBootstrap(
                 // 配置了本端不存在的执行器：启动即失败。静默跳过会让"配错执行器名/本端未加载该模块"
                 // 长期不触发且无人察觉（docs/需求说明-01-系统基础设施.md §9.3.1）。
                 Log.LogError1(logger, job.Name, job.Type);
-                throw new InvalidOperationException($"Scheduling:Jobs 中 {job.Name} 指向的执行器 {job.Type} 不存在，拒绝启动");
+                throw new InvalidOperationException($"任务清单中 {job.Name} 指向的执行器 {job.Type} 不存在，拒绝启动");
             }
 
             var detail = CreateJobDetail(descriptor, job,

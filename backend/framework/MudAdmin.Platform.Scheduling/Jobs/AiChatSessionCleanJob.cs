@@ -9,7 +9,7 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// AI 会话清理任务（docs/需求说明-05-AI.md）：按最后消息时间分批删除超期会话与轮次。
-/// 保留期取 <c>Scheduling:AiChatSessionRetentionDays</c>（默认 90 天，≤0 不清理）。
+/// 保留期取 <c>Retention:AiChatSessionDays</c>（默认 90 天，≤0 不清理）。
 /// <para>
 /// 清理必须<b>连逻辑删除的会话一起物理清除</b>，分批与 SQLite 参数上限规避由
 /// <see cref="IMonitorCleanupStore"/> 实现；单批中断后重跑幂等。
@@ -21,7 +21,7 @@ public sealed partial class AiChatSessionCleanJob(
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
     IMonitorCleanupStore cleanupStore,
-    IOptions<SchedulingOptions> options,
+    IOptions<RetentionOptions> retention,
     TimeProvider timeProvider) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     /// <summary>单批会话数（控制 IN 参数数量与事务大小）</summary>
@@ -29,7 +29,7 @@ public sealed partial class AiChatSessionCleanJob(
 
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
-        var retentionDays = options.Value.AiChatSessionRetentionDays;
+        var retentionDays = retention.Value.AiChatSessionDays;
         if (retentionDays <= 0)
         {
             return JobExecutionResult.Success("未配置 AI 会话保留期，跳过清理");

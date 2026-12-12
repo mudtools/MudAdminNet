@@ -13,6 +13,12 @@ internal sealed class PdfFontResolver : IFontResolver
     /// <summary>程序集内置字体资源名（RootNamespace + 目录 + 文件名）</summary>
     private const string EmbeddedFontResource = "MudAdmin.Documents.Pdf.Fonts.NotoSansSC-VF.ttf";
 
+    /// <summary>
+    /// 渲染侧请求的字体族名：<see cref="ResolveTypeface"/> 不按 familyName 选面（只有内置/覆盖两套文件），
+    /// 因此本常量只是 MigraDoc 的占位名，不再由配置暴露（历史 <c>Pdf:FontFamily</c> 恒无效）。
+    /// </summary>
+    internal const string FamilyName = "Noto Sans SC";
+
     private const string RegularFace = "NotoSansSC#Regular";
     private const string BoldFace = "NotoSansSC#Bold";
 

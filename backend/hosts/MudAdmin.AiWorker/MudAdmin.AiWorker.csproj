@@ -35,8 +35,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 跨宿主公共配置（backend/appsettings.Shared.json）：与 Api 同一份文件，缺失时宿主启动即失败 -->
+    <!-- 跨宿主公共配置（backend/appsettings.Shared.json）：随输出目录发布，缺失时宿主启动即失败 -->
     <Content Include="..\..\appsettings.Shared.json" Link="appsettings.Shared.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 开发/测试共享覆盖（backend/appsettings.Shared.Development.json）：只进输出目录，绝不随发布产物出厂 -->
+    <Content Include="..\..\appsettings.Shared.Development.json" Link="appsettings.Shared.Development.json"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

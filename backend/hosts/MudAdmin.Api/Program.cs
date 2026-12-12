@@ -55,9 +55,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 // —— 配置加载顺序（与 JobWorker 完全一致，单一入口 ConfigFileExtensions）：
 //    公共配置（最低优先级） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
-builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
+    builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
-    builder.Configuration.GetValue<string>("Install:ConfigFile"));
+    builder.Configuration.GetInstallConfigFileOverride());
 
 // —— 跨键一致性自检：把"要到运行期才爆炸"的组合配置提前到启动期（告警 + 拒绝启动两级）——
 MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(

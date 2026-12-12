@@ -29,6 +29,21 @@ public static class MultiSchedulerExtensions
         {
             var section = configuration.GetSection(runtime.SectionName);
             var options = section.Get<SchedulingOptions>() ?? new SchedulingOptions();
+            // 任务清单唯一来源：切片节（宿主文件不再各抄一份 Jobs 数组）
+            var jobsSection = configuration.GetSection(runtime.JobsSection);
+            if (!jobsSection.Exists())
+            {
+                throw new InvalidOperationException(
+                    $"调度切片 {runtime.JobsSection} 不存在：任务清单必须声明在 appsettings.Shared.json 的 SchedulingSlices 中");
+            }
+
+            jobsSection.GetSection("Jobs").Bind(options.Jobs);
+            if (options.Jobs.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"调度切片 {runtime.JobsSection}:Jobs 为空：切片清单丢失会让该执行端静默停摆，拒绝启动");
+            }
+
             // 每个切片的配置独立校验：Cron/间隔/执行器名/触发器键问题在启动期暴露
             var validation = new SchedulingOptionsValidator().Validate(runtime.SectionName, options);
             if (validation.Failed)

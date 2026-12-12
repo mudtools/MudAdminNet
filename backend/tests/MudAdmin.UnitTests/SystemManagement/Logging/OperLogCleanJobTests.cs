@@ -20,7 +20,7 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.SharedKernel.Domain;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
+using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.SystemManagement.Logging;
@@ -80,7 +80,7 @@ public sealed class OperLogCleanJobTests : IDisposable
         new ExponentialBackoffJobRetryPolicy(),
         new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
         new MonitorCleanupStore(_fsql),
-        Options.Create(new SchedulingOptions { OperLogRetentionDays = retentionDays }),
+        Options.Create(new RetentionOptions { OperLogDays = retentionDays }),
         TimeProvider.System);
 
     private static IJobExecutionContext CreateContext()

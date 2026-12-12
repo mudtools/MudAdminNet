@@ -136,7 +136,7 @@ public sealed class PdfExporter(
 
         var document = new Document();
         var normal = document.Styles["Normal"]!;
-        normal.Font.Name = _limits.FontFamily;
+        normal.Font.Name = PdfFontResolver.FamilyName;
         normal.Font.Size = Unit.FromPoint(fontSize);
 
         var section = document.AddSection();

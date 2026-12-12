@@ -158,4 +158,38 @@ public sealed class ConfigFileExtensionsTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public void 共享环境覆盖应赢共享基线且宿主配置仍最高()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddMudAdminSharedConfiguration(environmentName: "Development");
+
+        // 共享环境覆盖（appsettings.Shared.Development.json）必须赢共享基线（appsettings.Shared.json）：
+        // 基线 Oss:RootPath=upload / UseAdoStore=false，开发覆盖为 ../../data/upload / true
+        Assert.Equal("../../data/upload", configuration["Oss:RootPath"]);
+        Assert.Equal("True", configuration["Scheduling:UseAdoStore"]);
+
+        // 未被环境覆盖的基线键仍生效（共享文件是合并而非替换）
+        Assert.Equal("Single", configuration["Scheduling:InstanceRegistry"]);
+
+        // 宿主配置在共享源之后追加：插入位置在 Sources 底部，宿主基线必须覆盖共享环境覆盖
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Oss:RootPath"] = "host-root"
+        });
+        Assert.Equal("host-root", configuration["Oss:RootPath"]);
+        Assert.Equal("True", configuration["Scheduling:UseAdoStore"]);
+    }
+
+    [Fact]
+    public void 共享环境覆盖文件缺失时不报错且基线仍生效()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddMudAdminSharedConfiguration(environmentName: "NoSuchEnvironment");
+
+        // 覆盖文件不存在时静默跳过，基线值原样生效
+        Assert.Equal("upload", configuration["Oss:RootPath"]);
+        Assert.Equal("False", configuration["Scheduling:UseAdoStore"]);
+    }
 }

@@ -204,18 +204,11 @@ public sealed partial class FlowEngineSqliteTests
             });
 
         GetFlowFormDataExportQueryHandler Handler(int? maxRows = null)
-        {
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(maxRows is null
-                    ? new Dictionary<string, string?>()
-                    : new Dictionary<string, string?>
-                    {
-                        ["Workflow:FormData:ExportMaxRows"] = maxRows.Value.ToString(CultureInfo.InvariantCulture)
-                    })
-                .Build();
-            return new GetFlowFormDataExportQueryHandler(fsql, _currentUser, dataScope, forms, directory, dict,
-                configuration);
-        }
+            => new(fsql, _currentUser, dataScope, forms, directory, dict,
+                Microsoft.Extensions.Options.Options.Create(new WorkflowFormDataOptions
+                {
+                    ExportMaxRows = maxRows ?? new WorkflowFormDataOptions().ExportMaxRows
+                }));
 
         // 全部数据权限：表头 = 业务列 + 表单字段列 + 固定尾列；值来自投影 json 与实例派生
         _currentUser.LoginUser = ScopedUser(100, 10, "1");

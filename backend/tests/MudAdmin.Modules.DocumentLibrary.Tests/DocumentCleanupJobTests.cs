@@ -44,7 +44,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         references.HasReferenceAsync(43, Arg.Any<CancellationToken>()).Returns(true);
         var handler = new PurgeExpiredDocumentsCommandHandler(Repository(), references,
             Substitute.For<IResourceGrantService>(),
-            Options.Create(new DocumentLibraryOptions { RecycleRetentionDays = 30 }), new FixedTimeProvider(Now));
+            Options.Create(new RetentionOptions { DocumentRecycleDays = 30 }), new FixedTimeProvider(Now));
 
         Assert.Equal(1, await handler.Handle(new PurgeExpiredDocumentsCommand(100), CancellationToken.None));
         Assert.Equal(0, await handler.Handle(new PurgeExpiredDocumentsCommand(100), CancellationToken.None));
@@ -65,7 +65,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         var handler = new PurgeExpiredDocumentsCommandHandler(Repository(),
             Substitute.For<IDocumentKnowledgeReferenceReader>(),
             Substitute.For<IResourceGrantService>(),
-            Options.Create(new DocumentLibraryOptions { RecycleRetentionDays = 30 }), new FixedTimeProvider(Now));
+            Options.Create(new RetentionOptions { DocumentRecycleDays = 30 }), new FixedTimeProvider(Now));
 
         Assert.Equal(2, await handler.Handle(new PurgeExpiredDocumentsCommand(2), CancellationToken.None));
         Assert.Equal(1, await _database.Fsql.Select<Document>().DisableGlobalFilter().CountAsync());
@@ -81,7 +81,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         await InsertLogAsync(2, cutoff);
         await InsertLogAsync(3, cutoff.AddTicks(1));
         var handler = new CleanupDocumentAccessLogsCommandHandler(new DocumentAccessLogRepository(_database.Fsql),
-            Options.Create(new DocumentLibraryOptions { AccessLogRetentionDays = 90 }), new FixedTimeProvider(Now));
+            Options.Create(new RetentionOptions { DocumentAccessLogDays = 90 }), new FixedTimeProvider(Now));
 
         Assert.Equal(1, await handler.Handle(new CleanupDocumentAccessLogsCommand(1), CancellationToken.None));
         Assert.Equal(0, await handler.Handle(new CleanupDocumentAccessLogsCommand(1), CancellationToken.None));
@@ -109,7 +109,7 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
                 return Task.FromResult(0);
             });
         var handler = new CleanupDocumentAccessLogsCommandHandler(repository,
-            Options.Create(new DocumentLibraryOptions { AccessLogRetentionDays = 90 }), new FixedTimeProvider(Now));
+            Options.Create(new RetentionOptions { DocumentAccessLogDays = 90 }), new FixedTimeProvider(Now));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await handler.Handle(new CleanupDocumentAccessLogsCommand(0), cancellation.Token));

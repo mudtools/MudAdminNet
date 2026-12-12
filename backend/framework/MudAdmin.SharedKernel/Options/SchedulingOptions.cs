@@ -61,31 +61,10 @@ public sealed class SchedulingOptions
     /// <summary>Redis 注册表心跳间隔（秒）</summary>
     public int InstanceHeartbeatSeconds { get; set; } = 30;
 
-    /// <summary>调度执行日志（sys_job_log）保留天数，超期由 jobLogClean 任务清理；≤0 表示不清理</summary>
-    public int JobLogRetentionDays { get; set; } = 30;
-
-    /// <summary>
-    /// 操作日志（sys_oper_log）保留天数，超期由 operLogClean 任务分批清理；≤0 表示不清理。
-    /// 默认 180 天（等保留存 ≥6 个月），与调度日志的 30 天分开，避免审计证据被过早删除。
-    /// </summary>
-    public int OperLogRetentionDays { get; set; } = 180;
-
-    /// <summary>
-    /// AI 会话（sys_ai_chat_session / sys_ai_chat_turn）保留天数，超期由 aiChatSessionClean 任务分批清理；≤0 表示不清理。
-    /// 默认 90 天：既满足"历史会话可回溯"，又避免对话正文无限增长。
-    /// </summary>
-    public int AiChatSessionRetentionDays { get; set; } = 90;
-
-    /// <summary>
-    /// 登录日志（sys_login_info）保留天数，超期由 loginInfoClean 任务分批清理；≤0 表示不清理。
-    /// 默认 90 天：登录成功/失败记录是安全审计证据，保留期独立于操作日志，便于按需调大。
-    /// </summary>
-    public int LoginLogRetentionDays { get; set; } = 90;
-
     /// <summary>广播传输配置（嵌套节 Scheduling:Broadcast，与配置文件同构）</summary>
     public BroadcastRabbitMqOptions Broadcast { get; set; } = new();
 
-    /// <summary>任务注册（对应源端 sj_job 种子；启动时由 JobSchedulerBootstrap 落调度器）</summary>
+    /// <summary>任务注册（由装配层从 <c>SchedulingSlices</c> 的切片节绑定，宿主文件不再各抄一份清单）</summary>
     public List<JobScheduleOptions> Jobs { get; set; } = [];
 }
 

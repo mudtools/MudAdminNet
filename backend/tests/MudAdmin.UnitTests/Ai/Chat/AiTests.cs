@@ -1508,6 +1508,7 @@ int? maxChars = null, CancellationToken ct = default)
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
             new StubClientDomain("admin"),
             new FakeOptionsMonitor<AiOptions>(new AiOptions { Enabled = true }),
+            new FakeOptionsMonitor<OutboundPolicyOptions>(new OutboundPolicyOptions()),
             new AiToolCatalog([], new EmptyMcpToolSource(), new StubBusinessTools(), new EmptyToolGrantProvider()),
             NullLogger<AiRuntimeInfoProvider>.Instance);
 

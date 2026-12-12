@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -50,8 +51,23 @@ public sealed class WorkflowConnectorExecutorTests
         => Executor(new NoopHttpClientFactory(), allowedHosts);
 
     private static WorkflowConnectorExecutor Executor(IHttpClientFactory factory, params string[] allowedHosts)
-        => new(factory, Options.Create(new WorkflowIntegrationOptions { AllowedHosts = allowedHosts }),
-            NullLogger<WorkflowConnectorExecutor>.Instance);
+        => new(factory, new FixedOutboundMonitor(new OutboundPolicyOptions
+        {
+            Workflow = new OutboundTargetOptions
+            {
+                Mode = allowedHosts.Length > 0 ? OutboundMode.AllowList : OutboundMode.PublicOnly,
+                AllowedHosts = allowedHosts
+            }
+        }), NullLogger<WorkflowConnectorExecutor>.Instance);
+
+    private sealed class FixedOutboundMonitor(OutboundPolicyOptions value) : IOptionsMonitor<OutboundPolicyOptions>
+    {
+        public OutboundPolicyOptions CurrentValue => value;
+
+        public OutboundPolicyOptions Get(string? name) => value;
+
+        public IDisposable? OnChange(Action<OutboundPolicyOptions, string?> listener) => null;
+    }
 
     private static FlowConnector Connector(Action<FlowConnector>? mutate = null)
     {

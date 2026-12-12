@@ -111,16 +111,11 @@ public static class WorkflowModule
         services.AddScoped<IWorkflowDefinitionSemanticValidator>(sp =>
             sp.GetRequiredService<WorkflowDesignerValidationService>());
 
+        // 单据数据导出护栏（内部调优，不落文件；需要时由 Workflow__FormData__ExportMaxRows 注入）
+        services.Configure<WorkflowFormDataOptions>(configuration.GetSection(WorkflowFormDataOptions.SectionName));
+
         // 集成子系统：触发器（事件/Webhook/定时）与连接器
-        services.AddOptions<WorkflowIntegrationOptions>()
-            .Configure<IConfiguration>((options, configuration) =>
-                configuration.GetSection("Workflow:Integration").Bind(options))
-            .Validate(options =>
-                    options.TriggerRecordRetentionDays is >= WorkflowIntegrationOptions.MinRetentionDays
-                        and <= WorkflowIntegrationOptions.MaxRetentionDays
-                    && options.EventWaitRetentionDays is >= WorkflowIntegrationOptions.MinRetentionDays
-                        and <= WorkflowIntegrationOptions.MaxRetentionDays,
-                "工作流历史保留天数必须为 1~3650 天");
+        services.Configure<WorkflowIntegrationOptions>(configuration.GetSection("Workflow:Integration"));
         services.AddScoped<IWorkflowIntegrationRepository, WorkflowIntegrationRepository>();
         services.AddScoped<WorkflowTriggerInitiatorDirectory>();
         services.AddScoped<WorkflowTriggerDispatcher>();

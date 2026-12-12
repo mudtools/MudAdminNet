@@ -10,8 +10,8 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// 登录日志清理任务：分批删除超过保留期的 sys_login_info（登录成功/失败审计记录）。
-/// 保留期取 <c>Scheduling:LoginLogRetentionDays</c>（默认 90 天，≤0 不清理）；
-/// 由部署侧在 JobWorker 挂 Cron 触发器（Scheduling:Jobs 配置 Type=loginInfoClean）。
+/// 保留期取 <c>Retention:LoginLogDays</c>（默认 90 天，≤0 不清理）；
+/// 由部署侧在 JobWorker 挂 Cron 触发器（SchedulingSlices 清单中的 loginInfoClean 项）。
 /// <para>
 /// 登录日志只增不减，长期不清理会持续膨胀；与操作日志分开设置保留期，便于按审计要求独立调整。
 /// </para>
@@ -22,7 +22,7 @@ public sealed partial class LoginInfoCleanJob(
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
     IMonitorCleanupStore cleanupStore,
-    IOptions<SchedulingOptions> options,
+    IOptions<RetentionOptions> retention,
     TimeProvider timeProvider) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     /// <summary>单批删除条数（控制事务大小与锁持有时间）</summary>
@@ -30,7 +30,7 @@ public sealed partial class LoginInfoCleanJob(
 
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
-        var retentionDays = options.Value.LoginLogRetentionDays;
+        var retentionDays = retention.Value.LoginLogDays;
         if (retentionDays <= 0)
         {
             return JobExecutionResult.Success("未配置登录日志保留期，跳过清理");

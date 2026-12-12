@@ -572,7 +572,8 @@ internal static class DocumentReadGuard
         => currentUser.LoginUser ?? throw new ServiceException("请先登录");
 }
 
-public sealed class GetDocumentPolicyQueryHandler(IOptions<DocumentLibraryOptions> options)
+public sealed class GetDocumentPolicyQueryHandler(IOptions<DocumentLibraryOptions> options,
+    IOptions<RetentionOptions> retention)
     : IQueryHandler<GetDocumentPolicyQuery, DocumentPolicyVo>
 {
     public ValueTask<DocumentPolicyVo> Handle(GetDocumentPolicyQuery query, CancellationToken cancellationToken)
@@ -584,20 +585,20 @@ public sealed class GetDocumentPolicyQueryHandler(IOptions<DocumentLibraryOption
             AllowedExtensions = value.AllowedExtensions,
             ShareDefaultExpireDays = value.ShareDefaultExpireDays,
             ShareMaxExpireDays = value.ShareMaxExpireDays,
-            RecycleRetentionDays = value.RecycleRetentionDays,
-            AccessLogRetentionDays = value.AccessLogRetentionDays,
+            RecycleRetentionDays = retention.Value.DocumentRecycleDays,
+            AccessLogRetentionDays = retention.Value.DocumentAccessLogDays,
             BatchOperationMaxCount = value.BatchOperationMaxCount,
             BatchDownloadMaxBytes = value.BatchDownloadMaxBytes
         });
     }
 }
 
-public sealed class GetDocumentRecyclePolicyQueryHandler(IOptions<DocumentLibraryOptions> options)
+public sealed class GetDocumentRecyclePolicyQueryHandler(IOptions<RetentionOptions> retention)
     : IQueryHandler<GetDocumentRecyclePolicyQuery, DocumentRecyclePolicyVo>
 {
     public ValueTask<DocumentRecyclePolicyVo> Handle(GetDocumentRecyclePolicyQuery query,
         CancellationToken cancellationToken)
-        => new(new DocumentRecyclePolicyVo { RecycleRetentionDays = options.Value.RecycleRetentionDays });
+        => new(new DocumentRecyclePolicyVo { RecycleRetentionDays = retention.Value.DocumentRecycleDays });
 }
 
 internal static class DocumentMapping

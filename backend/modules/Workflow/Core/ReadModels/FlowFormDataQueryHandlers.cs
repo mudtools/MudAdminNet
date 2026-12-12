@@ -1,6 +1,7 @@
 using FreeSql;
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
@@ -253,7 +254,7 @@ public sealed class GetFlowFormDataStatisticsQueryHandler(
 
 /// <summary>
 /// 单据导出 Handler：筛选条件与数据权限与分页同口径；表头 = 业务列 + 表单字段列 + 固定尾列。
-/// 先计数后取数：超过 <c>Workflow:FormData:ExportMaxRows</c> 直接拒绝，避免把大结果集拉回内存。
+/// 先计数后取数：超过 <c>WorkflowFormDataOptions.ExportMaxRows</c> 直接拒绝，避免把大结果集拉回内存。
 /// </summary>
 public sealed class GetFlowFormDataExportQueryHandler(
     IFreeSql fsql,
@@ -262,11 +263,10 @@ public sealed class GetFlowFormDataExportQueryHandler(
     IFlowFormRepository forms,
     ISystemDirectory directory,
     IDictService dictionaries,
-    IConfiguration configuration)
+    IOptions<WorkflowFormDataOptions> formDataOptions)
     : IQueryHandler<GetFlowFormDataExportQuery, FlowFormDataExportVo>
 {
     private const string StatusDictType = "wf_business_status";
-    private const int DefaultExportMaxRows = 10_000;
 
     public async ValueTask<FlowFormDataExportVo> Handle(GetFlowFormDataExportQuery query,
         CancellationToken cancellationToken)
@@ -276,7 +276,7 @@ public sealed class GetFlowFormDataExportQueryHandler(
         select = await WorkflowParticipantGuard.ScopeFormDataAsync(fsql, select, currentUser, dataScope,
             "workflow:form:data:list", cancellationToken);
 
-        var maxRows = configuration.GetValue("Workflow:FormData:ExportMaxRows", DefaultExportMaxRows);
+        var maxRows = Math.Max(1, formDataOptions.Value.ExportMaxRows);
         var total = await select.CountAsync(cancellationToken);
         if (total > maxRows)
         {

@@ -27,7 +27,7 @@ using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
+using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
@@ -253,7 +253,7 @@ public sealed class JobLogQueryTests : IDisposable
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
             new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
             new MonitorCleanupStore(_fsql),
-            Options.Create(new SchedulingOptions { JobLogRetentionDays = 30 }));
+            Options.Create(new RetentionOptions { JobLogDays = 30 }));
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "mudadmin").Build());
         context.MergedJobDataMap.Returns([]);
@@ -272,7 +272,7 @@ public sealed class JobLogQueryTests : IDisposable
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
             new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
             new MonitorCleanupStore(_fsql),
-            Options.Create(new SchedulingOptions { JobLogRetentionDays = 0 }));
+            Options.Create(new RetentionOptions { JobLogDays = 0 }));
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "mudadmin").Build());
         context.MergedJobDataMap.Returns([]);

@@ -44,6 +44,13 @@ public sealed class AiSkillPackageGovernanceTests
         return monitor;
     }
 
+    private static IOptionsMonitor<RetentionOptions> RetentionMonitor(int graceDays = 7)
+    {
+        var monitor = Substitute.For<IOptionsMonitor<RetentionOptions>>();
+        monitor.CurrentValue.Returns(new RetentionOptions { SkillPackageGraceDays = graceDays });
+        return monitor;
+    }
+
     private static (SysAiSkillPackageHandlers.UploadHandler Handler, UploadAiSkillPackageCommand Command,
         IAiSkillPackageCatalog Catalog, IOssStorageProvider Provider) CreateUploadHandler(
         ISysAiSkillPackageRepository repository)
@@ -178,7 +185,7 @@ public sealed class AiSkillPackageGovernanceTests
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
         var handler = new SysAiSkillPackageHandlers.RecycleStorageHandler(
-            repository, ossRepository, resolver, skillStore, AiOptionsMonitor(), TimeProvider.System,
+            repository, ossRepository, resolver, skillStore, RetentionMonitor(), TimeProvider.System,
             NullLogger<SysAiSkillPackageHandlers.RecycleStorageHandler>.Instance);
 
         var result = await handler.Handle(new RecycleAiSkillPackageStorageCommand(100), default);
@@ -205,7 +212,7 @@ public sealed class AiSkillPackageGovernanceTests
             Substitute.For<ISysOssRepository>(),
             Substitute.For<IOssProviderResolver>(),
             Substitute.For<IAiAgentSkillStore>(),
-            AiOptionsMonitor(new AiSkillOptions { RecycleGraceDays = 0 }),
+            RetentionMonitor(graceDays: 0),
             TimeProvider.System,
             NullLogger<SysAiSkillPackageHandlers.RecycleStorageHandler>.Instance);
 
