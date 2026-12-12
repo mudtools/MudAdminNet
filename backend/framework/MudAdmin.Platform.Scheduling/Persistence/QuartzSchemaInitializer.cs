@@ -1,13 +1,4 @@
-using FreeSql;
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-
-using MudAdmin.SharedKernel.Options;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Persistence;
 
 /// <summary>
 /// AdoJobStore 表结构自愈（启动期，先于 Quartz 调度器启动）：
@@ -162,25 +153,5 @@ public sealed partial class QuartzSchemaInitializer(
 
         [LoggerMessage(Level = LogLevel.Error, Message = "QRTZ 调度表自动初始化失败（{Provider}，前缀 {Prefix}）")]
         public static partial void LogFailed(ILogger logger, Exception exception, string provider, string prefix);
-    }
-}
-
-/// <summary>
-/// AdoJobStore 连接解析：<c>Scheduling:ConnectionString</c> 优先；未配置时回落业务库
-/// <c>FreeSql:ConnectionString</c>（调度与业务同库的常见部署形态），provider 同步回落。
-/// </summary>
-internal static class SchedulingAdoStore
-{
-    public static (string? ConnectionString, string Provider) Resolve(
-        SchedulingOptions scheduling, IConfiguration configuration)
-    {
-        if (!string.IsNullOrWhiteSpace(scheduling.ConnectionString))
-        {
-            return (scheduling.ConnectionString, scheduling.AdoProvider);
-        }
-
-        var freeSql = configuration.GetSection("FreeSql").Get<FreeSqlOptions>();
-        var provider = string.IsNullOrWhiteSpace(freeSql?.Provider) ? scheduling.AdoProvider : freeSql.Provider;
-        return (freeSql?.ConnectionString, provider);
     }
 }

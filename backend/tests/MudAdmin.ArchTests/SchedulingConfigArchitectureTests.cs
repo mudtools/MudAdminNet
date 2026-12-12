@@ -169,7 +169,7 @@ public sealed class SchedulingConfigArchitectureTests
         => CollectExecutorNames(
             typeof(MudAdminJob).Assembly,
             // 平台清理执行器（含技能包回收 SkillPackageRecycleJob）随平台调度程序集
-            typeof(MudAdmin.Platform.Scheduling.QuartzSchemaInitializer).Assembly,
+            typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly,

@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Platform.Scheduling.Semantics;
+namespace MudAdmin.Platform.Scheduling.Instances;
 
 /// <summary>
 /// Redis 心跳实例注册表（生产多实例，docs/需求说明-01-系统基础设施.md 静态分片 / v2.0 §D3）：

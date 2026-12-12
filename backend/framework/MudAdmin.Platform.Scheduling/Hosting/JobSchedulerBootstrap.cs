@@ -9,9 +9,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Hosting;
 
 /// <summary>
 /// 调度器启动引导（IHostedService）：启动时把配置的 <c>Scheduling:Jobs</c> 注册为 Quartz JobDetail + Trigger，

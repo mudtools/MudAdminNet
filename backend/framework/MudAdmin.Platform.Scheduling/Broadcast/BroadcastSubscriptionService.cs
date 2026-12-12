@@ -7,9 +7,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Broadcast;
 
 /// <summary>
 /// 广播任务投递服务（JobWorker 宿主使用；对应源端 SnailJob 服务端把广播任务分发给全部客户端）：

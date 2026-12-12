@@ -1,8 +1,6 @@
 using Quartz;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Composition;
 
 /// <summary>
 /// Quartz 存储与线程池配置的唯一实现：单执行端宿主（<c>AddMudAdminScheduling</c>）与合并执行端

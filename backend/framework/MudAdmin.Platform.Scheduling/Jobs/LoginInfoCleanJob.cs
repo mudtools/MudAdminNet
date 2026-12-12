@@ -6,9 +6,7 @@ using Quartz;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Constants;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// 登录日志清理任务：分批删除超过保留期的 sys_login_info（登录成功/失败审计记录）。

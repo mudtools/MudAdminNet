@@ -1,23 +1,4 @@
-using System.Reflection;
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-
-using Quartz;
-
-using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.SharedKernel.Attributes;
-using MudAdmin.SharedKernel.Options;
-
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-using MudAdmin.Platform.Health;
-using MudAdmin.Platform.Scheduling.Semantics;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Composition;
 
 /// <summary>
 /// 合并执行端装配：在**一个进程**内装配多套物理隔离的具名调度器（每套 = 一个 <see cref="JobSchedulerRuntime"/> 切片）。
@@ -127,7 +108,6 @@ public static class MultiSchedulerExtensions
             services.AddSingleton(new SchedulerMirror(p.Options.SchedulerName, p.Options.TablePrefix));
         }
 
-
         // 非键控 ISchedulerFactory 转发到主切片：容器校验与未标注 keyed 的构造函数都能解析
         if (!services.Any(static d => d.ServiceType == typeof(ISchedulerFactory) && d.ServiceKey is null))
         {
@@ -224,126 +204,4 @@ public static class MultiSchedulerExtensions
         string Provider,
         bool UseAdoStore,
         bool SqliteAdoStore);
-}
-
-/// <summary>
-/// 单个切片的启动引导：为指定具名调度器注册本切片的 JobDetail/Trigger 与 durable job（scope 限定到本切片执行器）。
-/// 与 <see cref="JobSchedulerBootstrap"/> 复用同一份 <see cref="JobSchedulerBootstrap.ApplyTopologyAsync"/>。
-/// </summary>
-internal sealed partial class ProfileSchedulerBootstrap(
-    IServiceProvider services,
-    SchedulingOptions scheduling,
-    IJobExecutorRegistry registry,
-    DisplayOptions display,
-    IReadOnlyCollection<string> scopeExecutorNames,
-    IServiceScopeFactory scopeFactory,
-    ILoggerFactory loggerFactory,
-    ILogger<ProfileSchedulerBootstrap> logger) : IHostedService
-{
-    public async Task StartAsync(CancellationToken cancellationToken)
-    {
-        var factory = services.GetRequiredKeyedService<ISchedulerFactory>(scheduling.SchedulerName);
-        var scheduler = await factory.LookupScheduler(scheduling.SchedulerName, cancellationToken)
-            ?? throw new InvalidOperationException($"未找到调度器 {scheduling.SchedulerName}：合并执行端装配未注册该切片");
-
-        // misfire 落痕监听（每调度器各自一份）
-        scheduler.ListenerManager.AddTriggerListener(
-            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
-            [Matchers.AllTriggers()]);
-
-        await JobSchedulerBootstrap.ApplyTopologyAsync(scheduler, registry, scheduling,
-            manageOnly: scheduling.ManageOnly, display.Resolve(), logger, cancellationToken, scopeExecutorNames);
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-}
-
-/// <summary>
-/// 合并执行端的广播接收端：订阅一次，按执行器名解析归属切片调度器后触发（避免把 A 切片执行器误触发到 B 调度器）。
-/// </summary>
-internal sealed partial class MultiBroadcastSubscriptionService(
-    IBroadcastRouter router,
-    IJobExecutorRegistry registry,
-    IServiceProvider services,
-    IReadOnlyList<string> schedulerNames,
-    ILogger<MultiBroadcastSubscriptionService> logger) : IHostedService
-{
-    private IDisposable? _subscription;
-
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        _subscription = router.Subscribe(HandleAsync);
-        Log.LogSubscribed(logger);
-        return Task.CompletedTask;
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        _subscription?.Dispose();
-        return Task.CompletedTask;
-    }
-
-    private async Task HandleAsync(BroadcastMessage message, CancellationToken ct)
-    {
-        var descriptor = registry.Resolve(message.ExecutorName);
-        if (descriptor is null)
-        {
-            Log.LogUnknownExecutor(logger, message.ExecutorName);
-            return;
-        }
-
-        var scheduler = await FindSchedulerAsync(descriptor.Name, ct);
-        if (scheduler is null)
-        {
-            Log.LogUnknownExecutor(logger, message.ExecutorName);
-            return;
-        }
-
-        var data = new JobDataMap
-        {
-            [MudAdminJob.ExecutorNameKey] = descriptor.Name,
-            [MudAdminJob.JobParamsKey] = message.JobParams ?? string.Empty,
-            [MudAdminJob.WfContextKey] = message.WfContext ?? string.Empty,
-            [MudAdminJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            [MudAdminJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            [MudAdminJob.BroadcastDeliveredKey] = "true"
-        };
-
-        await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
-        Log.LogDelivered(logger, descriptor.Name);
-    }
-
-    /// <summary>按执行器名找到持有该 JobDetail 的切片调度器（跨全部切片调度器逐个探测）</summary>
-    private async Task<IScheduler?> FindSchedulerAsync(string executorName, CancellationToken ct)
-    {
-        foreach (var name in schedulerNames)
-        {
-            var factory = services.GetRequiredKeyedService<ISchedulerFactory>(name);
-            var scheduler = await factory.LookupScheduler(name, ct);
-            if (scheduler is null)
-            {
-                continue;
-            }
-
-            var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-            if (keys.Any(key => string.Equals(key.Name, executorName, StringComparison.OrdinalIgnoreCase)))
-            {
-                return scheduler;
-            }
-        }
-
-        return null;
-    }
-
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Information, Message = "合并执行端广播接收端已订阅（按执行器名路由到所属切片调度器）")]
-        public static partial void LogSubscribed(ILogger logger);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "广播消息指向不存在或未注册的执行器：{Executor}")]
-        public static partial void LogUnknownExecutor(ILogger logger, string executor);
-
-        [LoggerMessage(Level = LogLevel.Information, Message = "已接收广播任务并触发对应切片执行：{Executor}")]
-        public static partial void LogDelivered(ILogger logger, string executor);
-    }
 }
