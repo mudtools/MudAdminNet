@@ -28,6 +28,24 @@ public sealed class QuartzSchemaScriptTests
     }
 
     [Fact]
+    public void 镜像表前缀应重写嵌入式脚本中的默认前缀()
+    {
+        var script = QuartzScripts.RewriteTablePrefix(QuartzScripts.Load("sqlite"), "QRTZ_AI_");
+
+        Assert.Contains("CREATE TABLE QRTZ_AI_JOB_DETAILS", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE TABLE QRTZ_JOB_DETAILS", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 默认前缀不应改写脚本内容()
+    {
+        var original = QuartzScripts.Load("postgres");
+
+        Assert.Equal(original, QuartzScripts.RewriteTablePrefix(original, QuartzScripts.DefaultTablePrefix));
+        Assert.Equal(original, QuartzScripts.RewriteTablePrefix(original, " "));
+    }
+
+    [Fact]
     public void SqlServer批处理应移除GO与占位库名()
     {
         var statements = QuartzScripts.Split(QuartzScripts.Load("sqlserver"), "sqlserver");

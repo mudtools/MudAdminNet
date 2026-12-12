@@ -1160,3 +1160,42 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 | B5 | 可选批次 5：再拆 `MudAdmin.Ai` / `MudAdmin.Documents` | D11 既有取舍，AiWorker 产物仍含聊天/Office 代码，不阻塞主方案。 |
 | B6 | `gate.ps1` 在只有 Windows PowerShell 5.1 的机器上无法解析（UTF-8 无 BOM + 中文注释 → 乱码报 `ParserError`） | 本次复核环境即如此，改用「§11.1 等价步骤」逐套件执行。建议二选一：给 `gate.ps1`（及 `coverage-report.ps1`）加 UTF-8 BOM，或在 README 明确"必须用 pwsh 7"。本次未改脚本（避免与拆分无关的编码变更）。 |
 | B7 | `UnitTests.PdfPageRendererTests.多页请求应按页号升序返回` 既有失败 | **与拆分无关**：`git stash` 回 HEAD 重建后同样失败（`dpi=72` 时 `PdfPageRenderer.RenderPage` → `GetPageAsPng(scale=1f)` 未产出字节，`RenderAsync` 返回空集合；同文件 150 DPI 用例通过）。修复点在 `MudAdmin.Documents/Extraction/PdfPageRenderer.cs` 的 DPI/缩放边界，需单独排查，不在本次范围。 |
+
+### 11.8 本地三端联调（SQLite + 本地 Redis，2026-12-12）
+
+联调方式（三进程 = Api + JobWorker + AiWorker，同一 SQLite 文件 + 同一 Redis；配置全走环境变量，不改仓库文件）：
+
+```powershell
+# 三个宿主共用
+$env:ASPNETCORE_ENVIRONMENT='Development'; $env:DOTNET_ENVIRONMENT='Development'
+$env:FreeSql__Provider='sqlite'; $env:FreeSql__ConnectionString='Data Source=D:\MudAdminData\mudadmin-pt.db'
+$env:Redis__Configuration='127.0.0.1:6379,password=<本地密码>,defaultDatabase=0'
+$env:Scheduling__UseAdoStore='true'; $env:Scheduling__InstanceRegistry='Redis'
+dotnet run --project hosts/MudAdmin.Api --framework net10.0 --urls http://localhost:5000
+dotnet run --project hosts/MudAdmin.JobWorker --framework net10.0
+dotnet run --project hosts/MudAdmin.AiWorker --framework net10.0
+```
+
+**联调中发现并修复的 4 个问题（均为拆分引入、只有真正跑三进程才会暴露）**：
+
+| 编号 | 现象 | 根因 | 处置 |
+| --- | --- | --- | --- |
+| R15 | 全新库上 Api 启动即崩：`Failed to obtain DB connection` / `no such table: QRTZ_AI_JOB_DETAILS` | `QuartzSchemaInitializer` 原样执行嵌入式脚本，脚本里的表名写死 `QRTZ_`，从不按 `Scheduling:TablePrefix` 重写；镜像前缀 `QRTZ_AI_` 永远建不出来 | `QuartzScripts.RewriteTablePrefix`（默认前缀不改写）+ 初始化器按前缀重写后再执行；新增 2 条单测 |
+| R16 | 镜像自愈"补了表"但调度器仍报缺表 | Quartz 的 `QuartzHostedService` 启动时一次性创建**全部**已注册调度器，而镜像另注册的 `IHostedService` 排在它之后执行 | 删除镜像独立自愈，改为主初始化器在启动时枚举 `SchedulerMirror`，在一处补齐主/镜像全部前缀 |
+| R17 | **Api 与 JobWorker 重复执行同一任务**（实测两者同时每 15s 跑 `workflowTrigger`，`sys_job_log` 每秒新增两条） | Quartz 4.7.3 具名注册下 `AddQuartzHostedService(..., AutoStart=false)` 不生效，管理端调度器被启动并消费触发器 | 管理端改走 `ManageOnlySchedulerLifecycle`：`GetScheduler` 创建+校验表结构但**不启动**；新增回归测试「管理端与镜像调度器都不启动且镜像表集自愈」 |
+| R18 | 在线实例把 Api 记成 `worker`，`workerOnlineCount` 口径失真 | `SchedulingOptions.InstanceRole` 默认 `worker`，管理端把该值一并传给了 `SingleInstanceRegistry`，覆盖了计算出的 `api` | 管理端不再传 `InstanceRole`（固定 `api`）；JobWorker=`worker`、AiWorker=`ai-worker` 不变 |
+
+**联调通过项（实测）**：
+
+| 用例 | 结果 |
+| --- | --- |
+| 在线实例 | 3 个：`api-manager / api`、`job-worker-1 / worker`、`ai-worker-1 / ai-worker`（Redis 心跳） |
+| 任务可见性 | `/monitor/job/list` 共 24 个执行器元数据，其中 **13 个已注册**（JobWorker 10 + AiWorker 3），跨 `mudadmin` 与 `mudadmin-ai` 两个调度器聚合 |
+| Api 不执行任务 | Api 日志 `任务开始` 计数 **0**；同周期 JobWorker 正常执行 `workflowTrigger`/`workflowEventTimer` |
+| 手动触发（JobWorker） | `POST /monitor/job/trigger {name:"operLogClean"}` → 25~35s 内在 JobWorker 执行成功（"清理超期操作日志 0 条"），写入 `sys_job_log` |
+| 手动触发（AiWorker） | `POST /monitor/job/trigger {name:"aiKnowledgeVectorDelete"}` → 25s 内在 AiWorker 执行，日志可见 |
+| 暂停/恢复 | `POST /monitor/job/operLogClean/pause` → `paused=true`；`resume` → `paused=false`，`nextFireTime` 保持 |
+| 概览 | `/monitor/job/overview`：`executions=56`、`success=56`、`onlineInstances=3`、`workerOnlineCount=1`、`useAdoStore=true` |
+| Redis 缓存 | `/monitor/cache/getNames` 返回 9 个缓存域（登录令牌、字典、参数、验证码等） |
+
+> 遗留提醒：非集群 AdoJobStore 下，Api 手动触发写入的 `MT_` 触发器由执行端按 Quartz 空闲轮询（约 30s）拾取，**不是"立即"执行**；若要求秒级，需要开启 `EnableClustering` 或改用广播投递（`Scheduling:Broadcast`）。

@@ -29,6 +29,54 @@ public class SchedulingTopologyTests
         ("demo-a", "testJobExecutor", "0 0 3 * * ?")
     ];
 
+    /// <summary>
+    /// 管理端 + 镜像调度器（JobWorker=mudadmin / AiWorker=mudadmin-ai）：
+    /// 两个调度器都必须停留在 Created（管理端不消费触发器），且镜像表集由启动自愈建好。
+    /// 回归点：QuartzHostedService 一次性创建全部调度器，镜像注册 IHostedService 会晚于它执行。
+    /// </summary>
+    [Fact]
+    public async Task 管理端与镜像调度器都不启动且镜像表集自愈()
+    {
+        var dbPath = CreateDatabaseEmpty();
+        try
+        {
+            var builder = Host.CreateApplicationBuilder();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Scheduling:InstanceId"] = "test-api",
+                ["Scheduling:UseAdoStore"] = "true",
+                ["Scheduling:AdoProvider"] = "sqlite",
+                ["Scheduling:ConnectionString"] = $"Data Source={dbPath}",
+                ["Scheduling:EnableClustering"] = "false",
+                ["Scheduling:ManageOnly"] = "true"
+            });
+            builder.Services.AddMudAdminScheduling(builder.Configuration,
+                typeof(DemoJobsModule).Assembly, typeof(SchedulingExtensions).Assembly);
+            builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");
+            builder.Logging.ClearProviders();
+
+            using var host = builder.Build();
+            await host.StartAsync();
+
+            var factory = host.Services.GetRequiredService<ISchedulerFactory>();
+            var main = await factory.LookupScheduler("mudadmin")
+                       ?? throw new InvalidOperationException("主调度器未创建");
+            var mirror = await factory.LookupScheduler("mudadmin-ai")
+                         ?? throw new InvalidOperationException("镜像调度器未创建");
+            Assert.Equal(SchedulerStatus.Created, await main.GetStatus());
+            Assert.Equal(SchedulerStatus.Created, await mirror.GetStatus());
+
+            // 镜像调度器初始化即校验 QRTZ_AI_* 表结构：能取到状态说明启动期自愈已按前缀建表
+            Assert.Empty(await mirror.GetJobKeys(GroupMatcher<JobKey>.AnyGroup()));
+
+            await host.StopAsync();
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
     [Fact]
     public async Task 管理端不启动调度器且不改写执行端拓扑()
     {
@@ -257,6 +305,14 @@ public class SchedulingTopologyTests
         }
 
         throw new TimeoutException($"等待执行器消费手动触发 {jobParams} 超时");
+    }
+
+    private static string CreateDatabaseEmpty()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mudadmin-quartz-mirror-{Guid.NewGuid():N}.db");
+        using var connection = new SqliteConnection($"Data Source={path}");
+        connection.Open();
+        return path;
     }
 
     private static string CreateDatabase()

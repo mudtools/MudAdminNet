@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using Quartz;
@@ -74,8 +75,11 @@ public static class SchedulingExtensions
         else
         {
             var role = options.ManageOnly ? "api" : "worker";
+            // 管理端角色固定 api：InstanceRole 是执行端用来区分同类执行端的键（默认 worker），
+            // 若也传给管理端会把 api 覆盖成 worker（运维页据此判断执行端存活，必须准确）
             services.AddSingleton<IInstanceRegistry>(
-                _ => new SingleInstanceRegistry(options.InstanceId, role, options.InstanceRole));
+                _ => new SingleInstanceRegistry(options.InstanceId, role,
+                    options.ManageOnly ? null : options.InstanceRole));
         }
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
@@ -174,17 +178,27 @@ public static class SchedulingExtensions
             services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
                 sp.GetRequiredService<IOptions<SchedulingOptions>>(),
                 sp.GetRequiredService<IConfiguration>(),
-                sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>()));
+                sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>(),
+                sp.GetServices<SchedulerMirror>()));
         }
 
         // 管理端只读写共享 JobStore，不启动调度器（Created 态）：否则 Api 进程会一并消费到期触发器，
         // 与 JobWorker 形成双宿主重复执行。Quartz 除 Shutdown 外的管理操作在未启动状态下均可用，
         // 手动触发写入的 MT_ 触发器由执行端启动后按 misfire 策略补跑。
-        services.AddQuartzHostedService(options.SchedulerName, o =>
+        // 注意：不能只依赖 AddQuartzHostedService 的 AutoStart=false —— 具名注册在 Quartz 4.7.3 中
+        // 仍会启动调度器（实测 Api 与 JobWorker 重复执行 workflowTrigger），管理端改走显式生命周期。
+        if (options.ManageOnly)
         {
-            o.AutoStart = !options.ManageOnly;
-            o.WaitForJobsToComplete = true;
-        });
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ManageOnlySchedulerLifecycle>());
+        }
+        else
+        {
+            services.AddQuartzHostedService(options.SchedulerName, o =>
+            {
+                o.AutoStart = true;
+                o.WaitForJobsToComplete = true;
+            });
+        }
 
         // 5.1) 启动引导：把 Scheduling:Jobs 与未配置的执行器注册进调度器
         services.AddHostedService<JobSchedulerBootstrap>();
@@ -474,21 +488,13 @@ public static class SchedulingMirrorExtensions
             q.UseDefaultThreadPool(options.ThreadCount);
         });
 
-        if (useAdoStore)
-        {
-            services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
-                sp.GetRequiredService<IOptions<SchedulingOptions>>(),
-                sp.GetRequiredService<IConfiguration>(),
-                sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>(),
-                tablePrefix));
-        }
+        // 表结构自愈不在此单独注册：QuartzHostedService 启动时一次性创建全部调度器，
+        // 镜像若另注册 IHostedService 会晚于它执行（拆分后 QRTZ_AI_* 缺表即启动失败）。
+        // 主调度器的 QuartzSchemaInitializer 会在启动时枚举 SchedulerMirror 并一并补齐各前缀。
 
-        // 管理端不启动该调度器（AutoStart=false）：任务由执行端消费，本端仅做管理操作
-        services.AddQuartzHostedService(schedulerName, o =>
-        {
-            o.AutoStart = false;
-            o.WaitForJobsToComplete = true;
-        });
+        // 管理端不启动该调度器：由 ManageOnlySchedulerLifecycle 创建（Created 态）供管理/RPC 使用，
+        // 任务由执行端消费；这里不再注册 AddQuartzHostedService（见 AddMudAdminScheduling 的注释）。
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ManageOnlySchedulerLifecycle>());
 
         services.AddSingleton(new SchedulerMirror(schedulerName, tablePrefix));
         // 聚合器依赖全部镜像描述；后注册覆盖先注册的单调度器实现
@@ -641,5 +647,67 @@ public sealed class AggregatingJobScheduler(
 
         throw new KeyNotFoundException(
             $"执行器 {descriptor.Name} 尚未注册到调度器，请确认对应执行端已启动并完成注册");
+    }
+}
+
+/// <summary>
+/// 管理端调度器生命周期：创建并初始化全部具名调度器（主调度器 + 镜像），但**不启动**。
+/// <para>
+/// 管理端只做列表/触发/暂停等 RPC 操作；启动调度器会与执行端争抢到期触发器，造成同一任务双进程执行
+/// （实测：Api 与 JobWorker 同时每 15s 执行 workflowTrigger）。Quartz 4.7.3 的
+/// <c>AddQuartzHostedService(...AutoStart = false)</c> 在具名注册下不会阻止启动，故改为显式生命周期。
+/// </para>
+/// </summary>
+internal sealed partial class ManageOnlySchedulerLifecycle(
+    IServiceProvider services,
+    IOptions<SchedulingOptions> options,
+    IEnumerable<SchedulerMirror> mirrors,
+    ILogger<ManageOnlySchedulerLifecycle> logger) : IHostedService
+{
+    private readonly List<IScheduler> _schedulers = [];
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        foreach (var name in ResolveNames())
+        {
+            // GetScheduler 会创建并初始化调度器（含 AdoJobStore 表结构校验），但不触发任何触发器
+            var factory = services.GetRequiredKeyedService<ISchedulerFactory>(name);
+            var scheduler = await factory.GetScheduler(cancellationToken);
+            _schedulers.Add(scheduler);
+            var status = (await scheduler.GetStatus(cancellationToken)).ToString();
+            Log.LogReady(logger, name, status);
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        foreach (var scheduler in _schedulers)
+        {
+            if (await scheduler.GetStatus(cancellationToken) != SchedulerStatus.Shutdown)
+            {
+                await scheduler.Shutdown(waitForJobsToComplete: true, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>主调度器 + 全部镜像调度器名（去重；镜像与主同名时只创建一次）</summary>
+    private List<string> ResolveNames()
+    {
+        var names = new List<string> { options.Value.SchedulerName };
+        foreach (var mirror in mirrors)
+        {
+            if (!names.Contains(mirror.Name, StringComparer.Ordinal))
+            {
+                names.Add(mirror.Name);
+            }
+        }
+
+        return names;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "管理端调度器已创建（不启动）：{SchedulerName}，状态 {Status}")]
+        public static partial void LogReady(ILogger logger, string schedulerName, string status);
     }
 }

@@ -11,6 +11,27 @@ public static class QuartzScripts
 {
     private const string QuartzResourcePrefix = "MudAdmin.Infrastructure.Install.Quartz.QRTZ_";
 
+    /// <summary>
+    /// 嵌入式方言脚本里的默认表前缀（db/quartz 的脚本以 QRTZ_ 写死，切分后按实际前缀重写）。
+    /// </summary>
+    public const string DefaultTablePrefix = "QRTZ_";
+
+    /// <summary>
+    /// 把脚本里的默认前缀重写为目标前缀（如镜像调度器 QRTZ_AI_）。
+    /// 嵌入式脚本统一按 QRTZ_ 编写，运行时表前缀由 <c>Scheduling:TablePrefix</c> 决定；
+    /// 不重写会导致"表已按 QRTZ_ 建好、Quartz 却去读 QRTZ_AI_*"的启动失败（多执行端拆分后必现）。
+    /// </summary>
+    public static string RewriteTablePrefix(string script, string tablePrefix)
+    {
+        if (string.IsNullOrWhiteSpace(tablePrefix)
+            || string.Equals(tablePrefix, DefaultTablePrefix, StringComparison.Ordinal))
+        {
+            return script;
+        }
+
+        return script.Replace(DefaultTablePrefix, tablePrefix, StringComparison.Ordinal);
+    }
+
     private static readonly Regex SqlServerGoSeparator = new(@"(?im)^\s*GO\s*$", RegexOptions.Compiled);
     private static readonly Regex SqlServerDatabasePlaceholder = new(@"(?im)^\s*USE\s+\[enter_db_name_here\]\s*;?\s*$", RegexOptions.Compiled);
     private static readonly Regex OracleBlockSeparator = new(@"(?im)^\s*/\s*$", RegexOptions.Compiled);
