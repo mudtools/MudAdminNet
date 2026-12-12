@@ -3,7 +3,7 @@ using System.Text;
 
 using MudAdmin.Infrastructure.Install;
 
-namespace MudAdmin.UnitTests;
+namespace MudAdmin.UnitTests.Install;
 
 /// <summary>
 /// 安装期部署密钥自动供给（docs/install-key-provisioning-plan.md）：

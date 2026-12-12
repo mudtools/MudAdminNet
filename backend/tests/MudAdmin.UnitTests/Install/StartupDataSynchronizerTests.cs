@@ -17,6 +17,7 @@ using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
 
+using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Install;
 
 public sealed class StartupDataSynchronizerTests : IDisposable
