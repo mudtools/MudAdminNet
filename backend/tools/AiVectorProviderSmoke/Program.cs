@@ -33,7 +33,7 @@ if (validationError is not null)
 var collection = $"mudadmin_smoke_{Guid.NewGuid():N}";
 var factory = new HttpClientFactory();
 IVectorStore store = string.Equals(provider, AiVectorStoreOptions.PgVector, StringComparison.OrdinalIgnoreCase)
-    ? new PgVectorVectorStore(options)
+    ? new PgVectorVectorStore(options, Options.Create(new AiRagOptions()))
     : new QdrantVectorStore(options, factory);
 using var httpClient = factory.Client;
 const long knowledgeId = 990001;
