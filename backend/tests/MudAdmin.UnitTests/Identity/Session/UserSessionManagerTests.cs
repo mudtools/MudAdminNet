@@ -11,7 +11,7 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Identity;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Persistence.FreeSql.Directories;

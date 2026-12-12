@@ -22,7 +22,7 @@ public sealed class JsonSerializationArchitectureTests
     [
         "/Serialization/JsonDefaults.cs",
         "/Serialization/Json/MudAdminJsonOptions.cs",
-        "/Install/InstallConfigWriter.cs"
+        "/MudAdmin.Install/InstallConfigWriter.cs"
     ];
 
     /// <summary>允许不引用统一配置档就调用 JSON 序列化 API 的文件</summary>
@@ -39,7 +39,7 @@ public sealed class JsonSerializationArchitectureTests
         // 草稿预览 SSE 与 /ai/chat/stream 同口径：同一份管道注入 JsonOptions
         "/Controllers/Ai/AiAgentController.cs",
         // 安装器读取外部写入的配置：边界解析，嗅探大小写/注释等宽松语义
-        "/Install/InstallConfigWriter.cs"
+        "/MudAdmin.Install/InstallConfigWriter.cs"
     ];
 
     /// <summary>直接构造配置的判据（含目标类型推断 new(JsonSerializerDefaults.Web)）</summary>

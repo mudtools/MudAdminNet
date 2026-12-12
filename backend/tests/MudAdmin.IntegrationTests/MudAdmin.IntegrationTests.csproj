@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -26,7 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\hosts\MudAdmin.Api\MudAdmin.Api.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <!-- 端到端用例（WorkflowEndToEndTests）：需要工作流实体/种子定义直接落 SQLite；

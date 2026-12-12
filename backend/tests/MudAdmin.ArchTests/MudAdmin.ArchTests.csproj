@@ -19,7 +19,8 @@
     <ProjectReference Include="..\..\hosts\MudAdmin.Api\MudAdmin.Api.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Domain\MudAdmin.Domain.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Install\MudAdmin.Install.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\modules\AIKnowledge\Api\MudAdmin.Modules.AiKnowledge.Api.csproj" />

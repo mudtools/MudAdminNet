@@ -14,7 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,7 @@
 using System.Text.Json;
 
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.Install;

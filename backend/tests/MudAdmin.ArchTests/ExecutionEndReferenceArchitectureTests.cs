@@ -25,6 +25,8 @@ public sealed class ExecutionEndReferenceArchitectureTests
             "MudAdmin.Documents",
             "MudAdmin.Ai",
             "MudAdmin.Infrastructure",
+            "MudAdmin.Install",
+            "MudAdmin.Seeding",
             // 持久化/缓存由 Hosting 传递引入；直接引用会把适配器选择权交给执行端
             "MudAdmin.Caching.Redis",
             "MudAdmin.Persistence.FreeSql",
@@ -34,6 +36,8 @@ public sealed class ExecutionEndReferenceArchitectureTests
         [
             "MudAdmin.Identity",
             "MudAdmin.Infrastructure",
+            "MudAdmin.Install",
+            "MudAdmin.Seeding",
             "MudAdmin.Caching.Redis",
             "MudAdmin.Persistence.FreeSql",
             "MudAdmin.Platform",
@@ -43,6 +47,16 @@ public sealed class ExecutionEndReferenceArchitectureTests
             "MudAdmin.Modules.DocumentLibrary.Jobs",
             "MudAdmin.Modules.Demo.Core",
             "MudAdmin.Modules.Demo.Jobs"
+        ]),
+        ("MudAdmin.Worker",
+        [
+            "MudAdmin.Identity",
+            "MudAdmin.Infrastructure",
+            "MudAdmin.Install",
+            "MudAdmin.Seeding",
+            "MudAdmin.Caching.Redis",
+            "MudAdmin.Persistence.FreeSql",
+            "MudAdmin.Platform"
         ]),
     ];
 

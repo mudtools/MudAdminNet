@@ -1,4 +1,4 @@
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;

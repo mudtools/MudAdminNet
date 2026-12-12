@@ -11,7 +11,7 @@ using NSubstitute;
 
 using MudAdmin.Application;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.SharedKernel.Attributes;

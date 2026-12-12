@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.SharedKernel.Constants;
 
@@ -317,7 +318,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         ];
 
     private static ModuleSeedSynchronizer CreateSynchronizer(params IInstallSeedContributor[] contributors)
-        => new(contributors, Options.Create(new InstallOptions()),
+        => new(contributors, Options.Create(new SeedOptions()),
             NullLogger<ModuleSeedSynchronizer>.Instance);
 
     /// <summary>模块自有表种子替身：可模拟失败与摘要消息。</summary>

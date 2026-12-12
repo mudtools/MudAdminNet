@@ -14,7 +14,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;

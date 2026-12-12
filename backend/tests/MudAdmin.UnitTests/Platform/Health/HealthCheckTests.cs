@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using MudAdmin.Infrastructure;
+using MudAdmin.Composition.Web;
 using MudAdmin.Persistence.FreeSql.Health;
 using MudAdmin.Platform.Integration.Mqtt;
 using MudAdmin.Platform.Scheduling.Broadcast;

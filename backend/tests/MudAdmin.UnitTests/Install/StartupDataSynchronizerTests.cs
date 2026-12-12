@@ -10,7 +10,8 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Options;
@@ -93,7 +94,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         services.AddSingleton(Substitute.For<IAiAgentSkillStore>());
         services.AddSingleton(freeSqlOptions);
         services.AddSingleton(Options.Create(new SeedsOptions { AutoSync = false }));
-        services.AddSingleton(Options.Create(new InstallOptions()));
+        services.AddSingleton(Options.Create(new SeedOptions()));
         services.AddSingleton<ModuleSeedSynchronizer>();
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
         var idGenerator = Substitute.For<IIdGenerator>();

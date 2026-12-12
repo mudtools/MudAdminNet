@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Seeding;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Install;
 using MudAdmin.Persistence.FreeSql.Persistence;

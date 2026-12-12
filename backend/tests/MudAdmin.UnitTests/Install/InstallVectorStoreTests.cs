@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Dtos.Install;
-using MudAdmin.Infrastructure.Install;
+using MudAdmin.Install;
+using MudAdmin.Seeding;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.Install;

@@ -19,11 +19,11 @@ public sealed class ConfigConsumptionArchitectureTests
     [
         "/Configuration/ConfigConsistencyValidator.cs",
         "/Configuration/ConfigFileExtensions.cs",
-        "/Install/InstallService.Probes.cs",
+        "/MudAdmin.Install/InstallService.Probes.cs",
         // 向量存储为启动期快照：必须比对部署文件里的现值才能判定是否需要重启提示
-        "/Install/InstallService.VectorStore.cs",
+        "/MudAdmin.Install/InstallService.VectorStore.cs",
         // 安装期把开发/部署密钥写进 sys_config 快照，必须读原始值
-        "/Install/InstallService.Seeding.cs"
+        "/MudAdmin.Install/InstallService.Seeding.cs"
     ];
 
     /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）</summary>
