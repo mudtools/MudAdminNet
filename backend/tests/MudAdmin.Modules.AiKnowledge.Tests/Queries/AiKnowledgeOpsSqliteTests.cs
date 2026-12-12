@@ -1,0 +1,424 @@
+using Mediator;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using FreeSql;
+
+using MudAdmin.Persistence.FreeSql.Persistence;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Queries;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
+using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.ReadModels;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.Tests.Queries;
+
+/// <summary>
+/// PRD-23 迭代 B 后端回归：跨库文档队列 / 死信分页 / 运行期诊断 / 跨库批量重跑 / OCR 失败分类落库。
+/// 可见性用真实 SQLite 子查询下推，能力位用受控替身，避免只测内存过滤。
+/// </summary>
+public sealed class AiKnowledgeOpsSqliteTests : IDisposable
+{
+    private const long VisibleKnowledgeId = 100;
+    private const long SecondVisibleKnowledgeId = 102;
+    private const long HiddenKnowledgeId = 101;
+    private static readonly DateTime BaseTime = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(),
+        $"mudadmin_ai_ops_{Guid.NewGuid():N}.db");
+    private readonly IFreeSql _fsql;
+
+    public AiKnowledgeOpsSqliteTests()
+    {
+        _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .UseAutoSyncStructure(false).Build();
+        new AiKnowledgeEntityMappings().Apply(_fsql);
+        _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
+    }
+
+    public void Dispose()
+    {
+        _fsql.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task 跨库文档队列应下推可见性并按更新时间倒序分页()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "新文档.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime.AddMinutes(2));
+        await SeedDocumentAsync(VisibleKnowledgeId, 201, "旧文档.txt", "C-201", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime.AddMinutes(1), ocrFailureKind: "NoTextFound");
+        await SeedDocumentAsync(HiddenKnowledgeId, 202, "越权文档.txt", "C-202", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime.AddMinutes(3));
+
+        var handler = new GetAiKnowledgeOpsDocumentsQueryHandler(_fsql, Guard([VisibleKnowledgeId]));
+        var result = await handler.Handle(new GetAiKnowledgeOpsDocumentsQuery(Page(1, 10), null, null, null, null,
+            null, false, false), CancellationToken.None);
+
+        Assert.Equal(2, result.Total);
+        Assert.Equal([200L, 201L], result.Rows.Select(row => row.Id));
+        Assert.All(result.Rows, row => Assert.True(row.CanReprocess));
+        Assert.Null(result.Rows.Single(row => row.Id == 200).OcrFailureKind);
+        Assert.Equal("NoTextFound", result.Rows.Single(row => row.Id == 201).OcrFailureKind);
+    }
+
+    [Fact]
+    public async Task OCR失败分类筛选应只返回匹配行且与计数口径一致()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "无文本.txt", "C-200", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime, ocrFailureKind: "NoTextFound");
+        await SeedDocumentAsync(VisibleKnowledgeId, 201, "预算耗尽.txt", "C-201", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime.AddMinutes(1), ocrFailureKind: "BudgetExhausted");
+        await SeedDocumentAsync(VisibleKnowledgeId, 202, "正常.txt", "C-202", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime.AddMinutes(2));
+
+        var handler = new GetAiKnowledgeOpsDocumentsQueryHandler(_fsql, Guard([VisibleKnowledgeId]));
+        var result = await handler.Handle(new GetAiKnowledgeOpsDocumentsQuery(Page(1, 10), null, null, null, null,
+            null, false, false, "NoTextFound"), CancellationToken.None);
+
+        var row = Assert.Single(result.Rows);
+        Assert.Equal(200L, row.Id);
+        Assert.Equal(1, result.Total);
+    }
+
+    [Fact]
+    public async Task 无编辑权限时行级能力位应为false()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "文档.txt", "C-200", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+
+        var handler = new GetAiKnowledgeOpsDocumentsQueryHandler(_fsql, Guard([VisibleKnowledgeId], canEdit: false));
+        var result = await handler.Handle(new GetAiKnowledgeOpsDocumentsQuery(Page(1, 10), null, null, null, null,
+            null, false, false), CancellationToken.None);
+
+        var row = Assert.Single(result.Rows);
+        Assert.False(row.CanReprocess);
+        Assert.False(row.CanRemove);
+    }
+
+    [Fact]
+    public async Task 死信列表应只列已死信墓碑并跟随重置能力位()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        await SeedVectorDeleteAsync(900, VisibleKnowledgeId, 200, BaseTime.AddMinutes(2), BaseTime.AddMinutes(2));
+        await SeedVectorDeleteAsync(901, VisibleKnowledgeId, 201, BaseTime.AddMinutes(1), BaseTime.AddMinutes(1));
+        await SeedVectorDeleteAsync(902, HiddenKnowledgeId, 202, BaseTime.AddMinutes(3), BaseTime.AddMinutes(3));
+        // 未到死信的墓碑不应出现（即便可见）。
+        await SeedVectorDeleteAsync(903, VisibleKnowledgeId, 203, BaseTime, deadLetteredAtValue: null);
+
+        var handler = new GetAiKnowledgeVectorDeletesQueryHandler(_fsql,
+            Guard([VisibleKnowledgeId], canEdit: false));
+        var result = await handler.Handle(new GetAiKnowledgeVectorDeletesQuery(Page(1, 10), null, null),
+            CancellationToken.None);
+
+        Assert.Equal(2, result.Total);
+        Assert.Equal([900L, 901L], result.Rows.Select(row => row.Id));
+        Assert.All(result.Rows, row =>
+        {
+            Assert.False(row.CanReset);
+            Assert.Equal("Fake", row.Provider);
+        });
+    }
+
+    [Fact]
+    public async Task 运行期诊断应反映配置快照风险水位与引擎可用性()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "大文档.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime, chunkCount: 80);
+        var services = Services(new AiRagOptions(), new AiVectorStoreOptions
+        {
+            Provider = OpsVectorStore.ProviderName,
+            CollectionPrefix = "mud",
+            BuiltInMaxChunks = 200
+        });
+        var engine = Substitute.For<IDocumentOcrEngine>();
+        engine.IsAvailable.Returns(false);
+        engine.UnavailableReason.Returns("模型文件缺失");
+
+        var handler = new GetAiKnowledgeOpsStatusQueryHandler(services, _fsql,
+            Guard([VisibleKnowledgeId]), engine);
+        var status = await handler.Handle(new GetAiKnowledgeOpsStatusQuery(), CancellationToken.None);
+
+        Assert.Equal(OpsVectorStore.ProviderName, status.Provider);
+        Assert.True(status.Healthy);
+        Assert.Equal(80, status.BuiltInMaxDocumentChunks);
+        Assert.Equal(0.4d, status.BuiltInRiskLevel);
+        Assert.False(status.EngineAvailable);
+        Assert.Equal("模型文件缺失", status.EngineUnavailableReason);
+        Assert.True(status.RestartRequired);
+        services.Dispose();
+    }
+
+    [Fact]
+    public async Task 跨库批量重跑应按库分组部分成功且未匹配id留痕()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(SecondVisibleKnowledgeId, "次可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "甲.txt", "C-200", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(VisibleKnowledgeId, 201, "乙.txt", "C-201", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(SecondVisibleKnowledgeId, 202, "丙.txt", "C-202", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(HiddenKnowledgeId, 203, "越权.txt", "C-203", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+
+        var mediator = Substitute.For<IMediator>();
+#pragma warning disable CA2012 // NSubstitute 替身配置：返回的 ValueTask 由 Returns 直接消费，并非丢弃的异步结果
+        mediator.Send(Arg.Any<BatchReprocessAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var command = call.Arg<BatchReprocessAiKnowledgeDocumentsCommand>();
+                var failures = command.DocumentIds.Where(id => id == 201)
+                    .Select(id => new AiKnowledgeBatchFailure(id, "文档正在索引中"))
+                    .ToArray();
+                return new ValueTask<AiKnowledgeBatchResultVo>(
+                    new AiKnowledgeBatchResultVo(command.DocumentIds.Count - failures.Length, failures));
+            });
+#pragma warning restore CA2012
+
+        var handler = new CrossKnowledgeBatchReprocessCommandHandler(_fsql, mediator,
+            Guard([VisibleKnowledgeId, SecondVisibleKnowledgeId]));
+        var result = await handler.Handle(
+            new CrossKnowledgeBatchReprocessCommand([203, 202, 200, 201, 999]), CancellationToken.None);
+
+        // 两个可见库各自成组；不可见库的 203 与不存在的 999 都按「不存在」留痕，不泄露存在性。
+        Assert.Equal(2, result.Succeeded);
+        Assert.Contains(result.Failures, failure =>
+            failure.DocumentId == 201 && failure.Reason == "文档正在索引中");
+        Assert.Contains(result.Failures, failure => failure.DocumentId == 203 &&
+            failure.Reason == AiKnowledgeBatchRunner.NotFoundReason);
+        Assert.Contains(result.Failures, failure => failure.DocumentId == 999 &&
+            failure.Reason == AiKnowledgeBatchRunner.NotFoundReason);
+
+        var batchCalls = mediator.ReceivedCalls()
+            .Count(call => call.GetMethodInfo().Name == nameof(IMediator.Send)
+                           && call.GetArguments()[0] is BatchReprocessAiKnowledgeDocumentsCommand);
+        Assert.Equal(2, batchCalls);
+    }
+
+    [Fact]
+    public async Task 跨库批量删除应按库分组部分成功且未匹配id留痕()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(SecondVisibleKnowledgeId, "次可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "甲.txt", "C-200", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(VisibleKnowledgeId, 201, "乙.txt", "C-201", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(SecondVisibleKnowledgeId, 202, "丙.txt", "C-202", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(HiddenKnowledgeId, 203, "越权.txt", "C-203", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+
+        var mediator = Substitute.For<IMediator>();
+#pragma warning disable CA2012 // NSubstitute 替身配置：ValueTask 由 Returns 直接消费
+        mediator.Send(Arg.Any<BatchRemoveAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var command = call.Arg<BatchRemoveAiKnowledgeDocumentsCommand>();
+                var failures = command.DocumentIds.Where(id => id == 201)
+                    .Select(id => new AiKnowledgeBatchFailure(id, "文档正在索引中"))
+                    .ToArray();
+                return new ValueTask<AiKnowledgeBatchResultVo>(
+                    new AiKnowledgeBatchResultVo(command.DocumentIds.Count - failures.Length, failures));
+            });
+#pragma warning restore CA2012
+
+        var handler = new CrossKnowledgeBatchRemoveCommandHandler(_fsql, mediator,
+            Guard([VisibleKnowledgeId, SecondVisibleKnowledgeId]));
+        var result = await handler.Handle(
+            new CrossKnowledgeBatchRemoveCommand([203, 202, 200, 201, 999]), CancellationToken.None);
+
+        Assert.Equal(2, result.Succeeded);
+        Assert.Contains(result.Failures, failure =>
+            failure.DocumentId == 201 && failure.Reason == "文档正在索引中");
+        Assert.Contains(result.Failures, failure => failure.DocumentId == 203 &&
+            failure.Reason == AiKnowledgeBatchRunner.NotFoundReason);
+        Assert.Contains(result.Failures, failure => failure.DocumentId == 999 &&
+            failure.Reason == AiKnowledgeBatchRunner.NotFoundReason);
+
+        var batchCalls = mediator.ReceivedCalls()
+            .Count(call => call.GetMethodInfo().Name == nameof(IMediator.Send)
+                           && call.GetArguments()[0] is BatchRemoveAiKnowledgeDocumentsCommand);
+        Assert.Equal(2, batchCalls);
+    }
+
+    [Fact]
+    public async Task 超过单批上限的跨库重跑应直接拒绝()
+    {
+        var handler = new CrossKnowledgeBatchReprocessCommandHandler(_fsql, Substitute.For<IMediator>(),
+            Guard([VisibleKnowledgeId]));
+
+        await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
+            new CrossKnowledgeBatchReprocessCommand(Enumerable.Range(1, 101).Select(id => (long)id).ToArray()),
+            CancellationToken.None).AsTask());
+    }
+
+    [Fact]
+    public async Task 重新索引应清空上一代OCR诊断与失败分类()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "文档.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime, ocrFailureKind: "Corrupted");
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.OcrApplied, true)
+            .Set(a => a.OcrPages, "1,2")
+            .Set(a => a.UnreadablePages, "3")
+            .Where(a => a.Id == 200)
+            .ExecuteAffrowsAsync();
+
+        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System,
+            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+
+        Assert.True(await repository.ReprocessAsync(VisibleKnowledgeId, 200, AiKnowledgeOcrMode.Enhanced,
+            BaseTime.AddMinutes(5)));
+        var reloaded = await _fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == 200).FirstAsync();
+        Assert.NotNull(reloaded);
+        Assert.Null(reloaded!.OcrFailureKind);
+        Assert.False(reloaded.OcrApplied);
+        Assert.Null(reloaded.OcrPages);
+        Assert.Null(reloaded.UnreadablePages);
+        Assert.Equal(AiKnowledgeOcrMode.Enhanced, reloaded.OcrMode);
+    }
+
+    private IAiKnowledgeAccessGuard Guard(long[] visibleIds, bool canEdit = true)
+    {
+        var guard = Substitute.For<IAiKnowledgeAccessGuard>();
+        guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(_fsql.Select<AiKnowledgeRow>().Where(a => visibleIds.Contains(a.Id)));
+        // 跨库 EXISTS 下推走谓词形态（FreeSql 无法翻译捕获的 ISelect 变量）。
+        System.Linq.Expressions.Expression<Func<AiKnowledgeRow, bool>> predicate =
+            a => visibleIds.Contains(a.Id);
+        guard.GetVisibilityPredicateAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(predicate));
+        guard.GetCapabilitiesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var capabilities = call.Arg<IReadOnlyCollection<long>>()
+                    .ToDictionary(id => id,
+                        _ => new AiKnowledgeCapabilities(true, true, canEdit, false));
+                return Task.FromResult<IReadOnlyDictionary<long, AiKnowledgeCapabilities>>(capabilities);
+            });
+        return guard;
+    }
+
+    private static PageQuery Page(int pageNum, int pageSize)
+        => new() { PageNum = pageNum, PageSize = pageSize };
+
+    private async Task SeedKnowledgeAsync(long id, string name)
+    {
+        var knowledge = AiKnowledgeRow.Create(name, null, "embedding", 1, $"KB{id}");
+        knowledge.Id = id;
+        await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
+    }
+
+    private async Task SeedDocumentAsync(long knowledgeId, long id, string fileName, string code, string status,
+        string vectorSyncStatus, DateTime updateTime, string? ocrFailureKind = null, int chunkCount = 0)
+    {
+        var document = AiKnowledgeDocument.Create(knowledgeId, id + 1_000, fileName, "text/plain", 128, 7, code);
+        document.Id = id;
+        document.Status = status;
+        document.VectorSyncStatus = vectorSyncStatus;
+        document.IndexStage = AiKnowledgeIndexProgress.StageCompleted;
+        document.IndexProgress = 100;
+        document.ChunkCount = chunkCount;
+        document.IndexDigest = $"digest-{id}";
+        document.OcrFailureKind = ocrFailureKind;
+        document.UpdateTime = updateTime;
+        await _fsql.Insert(document).ExecuteAffrowsAsync();
+    }
+
+    private async Task SeedVectorDeleteAsync(long id, long knowledgeId, long documentId, DateTime at,
+        DateTime? deadLetteredAtValue = null)
+    {
+        var delete = new AiKnowledgeVectorDelete
+        {
+            Id = id,
+            DedupeKey = $"dedupe-{id}",
+            KnowledgeId = knowledgeId,
+            DocumentId = documentId,
+            IndexGeneration = 1,
+            Attempts = 1,
+            FailureCount = AiKnowledgeVectorDelete.MaxDeleteFailures,
+            Provider = "Fake",
+            CollectionName = "collection",
+            Dimension = 2,
+            EmbeddingModelKey = "embedding",
+            VectorIdsJson = "[]",
+            Status = AiKnowledgeVectorDeleteStatus.DeadLetter,
+            RetainUntil = at.AddDays(7),
+            LastError = "清理失败",
+            DeadLetteredAt = deadLetteredAtValue,
+            Version = 1
+        };
+        await _fsql.Insert(delete).ExecuteAffrowsAsync();
+    }
+
+    private static ServiceProvider Services(AiRagOptions rag, AiVectorStoreOptions vector)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(Options.Create(rag));
+        services.AddSingleton(Options.Create(vector));
+        services.AddKeyedSingleton<IVectorStore>(OpsVectorStore.ProviderName, new OpsVectorStore());
+        return services.BuildServiceProvider();
+    }
+
+    private sealed class OpsVectorStore : IVectorStore
+    {
+        public const string ProviderName = "OpsFake";
+
+        public string Provider => ProviderName;
+
+        public Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task UpsertAsync(string collection, IReadOnlyList<AiVectorRecord> records, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task DeleteAsync(string collection, IReadOnlyList<string> ids, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task DeleteByFilterAsync(string collection, AiVectorFilter filter, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task<IReadOnlyList<AiVectorMatch>> SearchAsync(string collection, ReadOnlyMemory<float> query,
+            int topK, AiVectorFilter filter, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiVectorMatch>>([]);
+
+        public Task<bool> IsHealthyAsync(CancellationToken ct = default) => Task.FromResult(true);
+    }
+}

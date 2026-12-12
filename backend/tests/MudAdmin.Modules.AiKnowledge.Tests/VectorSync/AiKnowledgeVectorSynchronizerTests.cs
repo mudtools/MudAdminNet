@@ -1,0 +1,204 @@
+using Mediator;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
+using MudAdmin.SharedKernel.Options;
+
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+namespace MudAdmin.Modules.AiKnowledge.Tests.VectorSync;
+
+public sealed class AiKnowledgeVectorSynchronizerTests
+{
+    private readonly IMediator _mediator = Substitute.For<IMediator>();
+    private readonly IAiVectorStoreResolver _resolver = Substitute.For<IAiVectorStoreResolver>();
+    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly AiKnowledgeVectorSynchronizer _synchronizer;
+
+    public AiKnowledgeVectorSynchronizerTests()
+    {
+        _synchronizer = new AiKnowledgeVectorSynchronizer(_mediator, _resolver, _repository, null,
+            Options.Create(new AiRagOptions { VectorSyncBatchSize = 1 }),
+            NullLogger<AiKnowledgeVectorSynchronizer>.Instance);
+    }
+
+    [Fact]
+    public async Task 已确认远端写入后本地发布不得再解析提供程序()
+    {
+        var work = Work(false);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiVectorOutboxWork?>(work));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+
+        var result = await _synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((1, 0), result);
+        await _resolver.DidNotReceive().ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>());
+        await _mediator.Received(1).Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 尚未确认远端写入时必须先解析提供程序并完成写入()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+
+        var result = await _synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((1, 0), result);
+        await _resolver.Received(1).ResolveAsync(work.Target, Arg.Any<CancellationToken>());
+        await store.Received(1).EnsureCollectionAsync(Arg.Any<AiVectorCollectionSpec>(), Arg.Any<CancellationToken>());
+        await store.Received(1).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+        await _mediator.Received(1).Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>());
+        await _mediator.Received(1).Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 前两次瞬时失败第三次成功时应计入成功且不重复记账()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        var failures = 2;
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => failures-- > 0
+                ? Task.FromException(new HttpRequestException("远端 503"))
+                : Task.CompletedTask);
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+
+        var result = await _synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((1, 0), result);
+        await store.Received(3).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+        // 重试不改变 outbox 记账：只发一次 MarkVectorUpserted + 一次 Publish，不发 Fail。
+        await _mediator.Received(1).Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>());
+        await _mediator.Received(1).Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>());
+        await _mediator.DidNotReceive().Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非瞬时错误应立即失败而不重试()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("PgVector 向量维度与目标集合不一致")));
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+
+        var result = await _synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((0, 1), result);
+        await store.Received(1).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+        await _mediator.Received(1).Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 瞬时错误耗尽重试后应记为失败()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new HttpRequestException("远端持续 503")));
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+
+        var result = await _synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((0, 1), result);
+        await store.Received(VectorSyncRetryPolicy.MaxAttempts)
+            .UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 调用方取消时应立即终止而不重试()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        using var cts = new CancellationTokenSource();
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                // 远端调用期间用户中止：瞬时错误判定不得吞掉取消。
+                cts.Cancel();
+                return Task.FromCanceled(cts.Token);
+            });
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            _synchronizer.SynchronizeBatchAsync(cts.Token));
+        await store.Received(1).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(typeof(HttpRequestException), true)]
+    [InlineData(typeof(TimeoutException), true)]
+    [InlineData(typeof(InvalidOperationException), false)]
+    [InlineData(typeof(ArgumentException), false)]
+    public void 瞬时判定应只认网络与超时类错误(Type type, bool expected)
+        => Assert.Equal(expected, VectorSyncRetryPolicy.IsTransient((Exception)Activator.CreateInstance(type)!));
+
+    [Fact]
+    public void 瞬时判定应沿内部异常链识别被包装的网络错误()
+    {
+        Assert.True(VectorSyncRetryPolicy.IsTransient(
+            new InvalidOperationException("写入 PgVector 向量失败", new HttpRequestException("远端 503"))));
+        Assert.False(VectorSyncRetryPolicy.IsTransient(
+            new InvalidOperationException("写入 PgVector 向量失败", new ArgumentException("维度不符"))));
+        Assert.False(VectorSyncRetryPolicy.IsTransient(null));
+    }
+
+    [Fact]
+    public void 退避时长应随尝试次数递增且带抖动()
+    {
+        var first = VectorSyncRetryPolicy.GetDelay(1);
+        var second = VectorSyncRetryPolicy.GetDelay(2);
+        var third = VectorSyncRetryPolicy.GetDelay(3);
+
+        Assert.InRange(first.TotalMilliseconds, 160, 240);
+        Assert.InRange(second.TotalMilliseconds, 640, 960);
+        Assert.InRange(third.TotalMilliseconds, 2560, 3840);
+    }
+
+    private static AiVectorOutboxWork Work(bool requiresUpsert)
+    {
+        var target = new AiVectorTargetSnapshot(500, 100, 200, 1, 1, "Fake", "collection", 2, "embedding");
+        return new AiVectorOutboxWork(500, 1, "owner", DateTime.UnixEpoch, target, [], requiresUpsert);
+    }
+}
