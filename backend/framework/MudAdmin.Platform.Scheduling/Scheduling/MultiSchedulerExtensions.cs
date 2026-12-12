@@ -76,6 +76,27 @@ public static class MultiSchedulerExtensions
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
 
+        // 主切片（首个切片）：默认 IOptions<SchedulingOptions> 指向它（供 QuartzSchemaInitializer 与外部非命名解析）
+        var primary = parsed[0];
+        services.Configure<SchedulingOptions>(configuration.GetSection(primary.Runtime.SectionName));
+        services.PostConfigure<SchedulingOptions>(configured =>
+        {
+            configured.UseAdoStore = primary.UseAdoStore;
+            configured.ConnectionString = primary.ConnectionString ?? string.Empty;
+            configured.AdoProvider = primary.Provider;
+        });
+
+        // AdoJobStore 表结构自愈必须注册在任何 AddQuartzHostedService 之前：IHostedService 按注册顺序启动，
+        // 缺表时先补建再初始化 Quartz（否则调度器先连库报 no such table）。一次枚举全部切片前缀一并补齐。
+        if (primary.UseAdoStore)
+        {
+            services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
+                sp.GetRequiredService<IOptions<SchedulingOptions>>(),
+                configuration,
+                sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>(),
+                sp.GetServices<SchedulerMirror>()));
+        }
+
         foreach (var p in parsed)
         {
             // 命名 Options：供运维诊断/扩展按名读取，避免与默认名（主切片）混淆
@@ -106,25 +127,6 @@ public static class MultiSchedulerExtensions
             services.AddSingleton(new SchedulerMirror(p.Options.SchedulerName, p.Options.TablePrefix));
         }
 
-        // 主切片 = 第一个：默认 IOptions<SchedulingOptions> 指向它（供 QuartzSchemaInitializer 与外部非命名解析）
-        var primary = parsed[0];
-        services.Configure<SchedulingOptions>(configuration.GetSection(primary.Runtime.SectionName));
-        services.PostConfigure<SchedulingOptions>(configured =>
-        {
-            configured.UseAdoStore = primary.UseAdoStore;
-            configured.ConnectionString = primary.ConnectionString ?? string.Empty;
-            configured.AdoProvider = primary.Provider;
-        });
-
-        // AdoJobStore 表结构自愈：一次启动枚举全部切片前缀（QRTZ_ / QRTZ_AI_）一并补齐
-        if (primary.UseAdoStore)
-        {
-            services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
-                sp.GetRequiredService<IOptions<SchedulingOptions>>(),
-                configuration,
-                sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>(),
-                sp.GetServices<SchedulerMirror>()));
-        }
 
         // 非键控 ISchedulerFactory 转发到主切片：容器校验与未标注 keyed 的构造函数都能解析
         if (!services.Any(static d => d.ServiceType == typeof(ISchedulerFactory) && d.ServiceKey is null))

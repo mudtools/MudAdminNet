@@ -94,9 +94,10 @@ builder.Services.AddMudAdminStorage(builder.Configuration);
 // 可观测：与 Api/JobWorker 共用同一套 Activity/Meter；本端无 MVC，不含 ASP.NET Core 埋点
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-aiworker");
 
-// 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce。
-// 执行器程序集显式传入：只注册 AiKnowledge 的 3 个索引任务，不传平台程序集（平台 5 个清理任务只属 JobWorker）。
-builder.Services.AddMudAdminScheduling(builder.Configuration, AiKnowledgeJobsModule.Assembly);
+// 调度：统一走合并执行端的单切片装配（AddMudAdminSchedulingMulti），与 MudAdmin.Worker 完全同构；
+// ai 切片 = mudadmin-ai/QRTZ_AI_，执行器程序集只含 AiKnowledge 的 3 个索引任务。
+builder.Services.AddMudAdminSchedulingMulti(builder.Configuration,
+    new JobSchedulerRuntime("Scheduling", [AiKnowledgeJobsModule.Assembly]));
 
 // 启动自检：与 Api/JobWorker 保持一致，防止派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>
