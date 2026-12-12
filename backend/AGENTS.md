@@ -201,7 +201,7 @@ MudAdmin.slnx
 
 - `AddMudAdminScheduling(config, executorAssemblies)`：Api 为管理端（ManageOnly，只注册执行器元数据），
   JobWorker / AiWorker 为执行端；RAMJobStore 默认 / AdoJobStore 按配置切换，`Scheduling:Broadcast` 可切 RabbitMQ 跨实例广播。
-- 双执行端物理隔离（docs/design/JobWorker执行端拆分方案 §9.5.3）：各端必须显式声明互不相同且与建表脚本一致的
+- 双执行端物理隔离（docs/需求说明-01-系统基础设施.md §9.5.3）：各端必须显式声明互不相同且与建表脚本一致的
   `SchedulerName` + `TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；
   Api 经 `AddMudAdminSchedulingMirror` 只读镜像 AiWorker 调度器，`AggregatingJobScheduler` 跨两套调度器聚合
   列表并按执行器名路由触发/暂停；`Scheduling:InstanceRole` 区分心跳角色（api/worker/ai-worker），

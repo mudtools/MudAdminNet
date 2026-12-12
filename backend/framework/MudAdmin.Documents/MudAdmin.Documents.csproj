@@ -24,7 +24,7 @@
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV4" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" />
-    <!-- 3.0 补齐项（docs/PRD/PRD-24 §7.1）：模型档位 / 整页方向 / 表格分类 / UVDoc 展平 -->
+    <!-- 3.0 补齐项（docs/需求说明-06-AI知识库.md §7.1）：模型档位 / 整页方向 / 表格分类 / UVDoc 展平 -->
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ChineseV6Medium" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentOrientation" />

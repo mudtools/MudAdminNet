@@ -15,7 +15,7 @@ using Sdcb.SimdPaddleOCR.Models.TableStructure;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 版面/表格分析（docs/PRD/PRD-24 §5.2 / §5.4）：SimdPaddleOCR 3.0 内置模型适配器。
+/// 版面/表格分析（docs/需求说明-06-AI知识库.md §5.2 / §5.4）：SimdPaddleOCR 3.0 内置模型适配器。
 /// <para>
 /// <b>输入是光栅而不是 PDF</b>：不再自行打开 PdfPig、不再自渲染（旧实现固定 144 DPI 二次渲染，
 /// 与 OCR 渲染器 DPI 不一致，同一页付两遍 CPU）。渲染由 <c>IDocumentPageRenderer</c> 唯一负责。
@@ -42,7 +42,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
         _rag = options.Value.Rag;
         _profile = DocumentExtractionLimitsFactory.BuildLayoutProfile(_rag);
         _logger = logger;
-        // 版面/表结构常驻约 0.65–0.9 GB 且 CPU 密集，必须独立于 OCR 页并发限流（docs/PRD/PRD-25 §4.1 D3）
+        // 版面/表结构常驻约 0.65–0.9 GB 且 CPU 密集，必须独立于 OCR 页并发限流（docs/需求说明-06-AI知识库.md §4.1 D3）
         var concurrency = Math.Clamp(_profile.Concurrency, 1, 4);
         _gate = new SemaphoreSlim(concurrency, concurrency);
         _load = new Lazy<LayoutLoad>(() => LoadModels(logger), LazyThreadSafetyMode.ExecutionAndPublication);
@@ -96,7 +96,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
             var pixels = bitmap.GetPixelSpan();
             var result = load.Layout!.Analyze(pixels, bitmap.Width, bitmap.Height,
                 bitmap.RowBytes, ImagePixelFormat.Bgra32);
-            // 分数阈值（docs/PRD/PRD-25 §6.1）：低于阈值的区域视为噪声丢弃，避免把弱检测结果当结构用
+            // 分数阈值（docs/需求说明-06-AI知识库.md §6.1）：低于阈值的区域视为噪声丢弃，避免把弱检测结果当结构用
             var detected = result.Regions
                 .Where(region => region.Score >= _profile.ScoreThreshold)
                 .ToArray();
@@ -154,7 +154,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
             return null;
         }
 
-        // 单页结构识别上限（docs/PRD/PRD-25 §4.3/§6.1）：超出的表格仍作为区域文本保留（内容不丢），
+        // 单页结构识别上限（docs/需求说明-06-AI知识库.md §4.3/§6.1）：超出的表格仍作为区域文本保留（内容不丢），
         // 并把降级原因写进 Note，避免“第 13 张表静默变纯文本”。
         var limit = Math.Max(0, _profile.MaxTablesPerPage);
         if (targets.Count > limit)
@@ -304,7 +304,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
             }
         }
 
-        // 中性结构快照（docs/PRD/PRD-25 §4.5）：不泄漏 Sdcb 类型，供官方 Merge 在 Contracts 之外重建。
+        // 中性结构快照（docs/需求说明-06-AI知识库.md §4.5）：不泄漏 Sdcb 类型，供官方 Merge 在 Contracts 之外重建。
         // CropX/CropY 为裁剪起点在页面位图中的坐标；Rectifier 路径用包围盒原点近似。
         var snapshot = new DocumentTableStructure(
             [.. structure.Tokens],
@@ -320,7 +320,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
         return grid is null ? null : grid with { Structure = snapshot };
     }
 
-    /// <summary>PP-DocLayoutV4（与 V3 共用的 25 类）→ 契约区域语义（docs/PRD/PRD-24 §5.2 映射表）。</summary>
+    /// <summary>PP-DocLayoutV4（与 V3 共用的 25 类）→ 契约区域语义（docs/需求说明-06-AI知识库.md §5.2 映射表）。</summary>
     internal static DocumentRegionKind MapLabel(string label) => label switch
     {
         "doc_title" or "paragraph_title" => DocumentRegionKind.Title,

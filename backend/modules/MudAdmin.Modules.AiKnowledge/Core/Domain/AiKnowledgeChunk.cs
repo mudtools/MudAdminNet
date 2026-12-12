@@ -95,7 +95,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
 
     /// <summary>
     /// 区域视觉描述原文（机器生成）：仅供分段查看等诊断场景展示，
-    /// <b>不参与坐标契约、不作为可引用正文</b>（docs/PRD/PRD-25 §4.1.4）。
+    /// <b>不参与坐标契约、不作为可引用正文</b>（docs/需求说明-06-AI知识库.md §4.1.4）。
     /// </summary>
     public string? SemanticDescription { get; set; }
 

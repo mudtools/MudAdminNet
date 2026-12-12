@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 长期记忆聚合不变量（docs/PRD/AI能力完善方案.md FR-1）：
+/// 长期记忆聚合不变量（docs/需求说明-05-AI.md FR-1）：
 /// 归属/类型/正文/关键词/重要度校验、更正语义与过期判定。
 /// </summary>
 public sealed class AiAgentMemoryTests

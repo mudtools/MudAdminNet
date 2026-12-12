@@ -4,7 +4,7 @@ using System.Xml.Linq;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 测试工程清单门禁（docs/TESTS/系统测试完善方案-v1.0.md §4.1 / §9.1）：
+/// 测试工程清单门禁（docs/需求说明-01-系统基础设施.md §4.1 / §9.1）：
 /// 1) tests/**/*.Tests.csproj 与 MudAdmin.slnx 的 /tests/ 节点必须双向一致，防"建了测试工程却不被门禁执行"；
 /// 2) 每个有业务代码的模块必须配套测试工程，防模块无测试；
 /// 3) 集成测试类必须声明 Category Trait，防新增用例被 Fast 门禁的分层过滤静默漏跑。

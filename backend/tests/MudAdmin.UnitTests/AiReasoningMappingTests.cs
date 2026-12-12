@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 推理档位映射（docs/PRD/AI能力完善方案.md FR-3）：
+/// 推理档位映射（docs/需求说明-05-AI.md FR-3）：
 /// 部署开关、显式 none、Full 输出放行与默认 Summary 的组合行为。
 /// </summary>
 public sealed class AiReasoningMappingTests

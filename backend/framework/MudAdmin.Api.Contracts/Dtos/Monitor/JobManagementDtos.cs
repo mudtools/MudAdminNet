@@ -105,7 +105,7 @@ public sealed record JobInstanceVo(
     bool Online,
     bool Current);
 
-/// <summary>执行端运行态常量（<see cref="JobOverviewVo"/> 的 WorkerStatus 取值；判定口径见 docs/PRD/PRD-13 §F1）</summary>
+/// <summary>执行端运行态常量（<see cref="JobOverviewVo"/> 的 WorkerStatus 取值；判定口径见 docs/需求说明-06-AI知识库.md §F1）</summary>
 public static class JobWorkerStatus
 {
     /// <summary>存在在线执行端（role=worker 且心跳有效）</summary>
@@ -124,7 +124,7 @@ public static class JobWorkerStatus
 /// <summary>
 /// 调度概览（运维页「概览」Tab；窗口由 hours 指定）。
 /// OnlineInstances 仍为全部角色在线数（含管理端自身，保留历史口径）；
-/// 执行端口径用 WorkerStatus/WorkerOnlineCount（docs/PRD/PRD-13）：只在 Redis 注册表下判定，
+/// 执行端口径用 WorkerStatus/WorkerOnlineCount（docs/需求说明-06-AI知识库.md）：只在 Redis 注册表下判定，
 /// 单机注册表恒为 undetectable（不误报执行端离线）。
 /// </summary>
 public sealed record JobOverviewVo(

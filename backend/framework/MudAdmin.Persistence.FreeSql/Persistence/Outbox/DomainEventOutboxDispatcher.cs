@@ -20,7 +20,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 /// 传输层未注册（null）时为零行为变化：集成事件同样只做进程内分发。
 /// 多执行端拆分后（JobWorker/AiWorker 关闭中继、只登记部分模块的 Handler）：
 /// 本进程对该通知类型零消费者时**不抢占/释放租约并保留 Pending**，留给有消费者的实例处理，
-/// 避免"抢到行→无人处理→标记已派发"的事件永久丢失（见 docs/design/JobWorker执行端拆分方案 §4.5/§9.6）。
+/// 避免"抢到行→无人处理→标记已派发"的事件永久丢失（见 docs/需求说明-01-系统基础设施.md §4.5/§9.6）。
 /// </summary>
 public sealed partial class DomainEventOutboxDispatcher(
     IFreeSql fsql,

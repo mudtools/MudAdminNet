@@ -6,7 +6,7 @@ using MudAdmin.Modules.DocumentLibrary.Dtos;
 namespace MudAdmin.Modules.DocumentLibrary.Application;
 
 /// <summary>
-/// 文档草稿写入端口实现（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.5）：
+/// 文档草稿写入端口实现（docs/需求说明-05-AI.md §4.5）：
 /// 只做“契约 DTO → 既有生成命令”的转换，分类兜底、扩展名白名单、OSS 补偿与草稿态
 /// 全部由 <see cref="GenerateDocumentCommandHandler"/> 负责，不写第二套生成实现。
 /// </summary>

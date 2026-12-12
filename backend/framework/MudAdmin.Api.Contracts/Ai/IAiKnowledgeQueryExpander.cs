@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 知识模块查询增强端口（docs/PRD/PRD-25 §4.4）：把「改写 / 多查询扩展」从智能体私有能力
+/// 知识模块查询增强端口（docs/需求说明-06-AI知识库.md §4.4）：把「改写 / 多查询扩展」从智能体私有能力
 /// 变成知识模块可直接调用的显式能力，供召回测试（preview）等无会话链路使用。
 /// <para>
 /// 与 Application 层的 <c>IQueryExpander</c> 分工：本端口只接收模型键字符串与用户标识，

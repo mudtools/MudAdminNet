@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 系统文档工具（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.2.3 / §4.5）：
+/// 系统文档工具（docs/需求说明-05-AI.md §4.2.3 / §4.5）：
 /// 只读部分只做参数清洗、预算控制、JSON 包装与错误翻译，不写业务 SQL、不直接访问数据库；
 /// M4 的 <c>propose_document</c> 只把草稿<b>暂存</b>为待确认提案（<c>sys_ai_tool_action</c>），
 /// 真正落库由用户确认端点经 <see cref="IDocumentDraftWriter"/> 执行。

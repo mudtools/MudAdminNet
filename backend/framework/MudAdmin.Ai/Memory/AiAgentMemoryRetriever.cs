@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai.Memory;
 
 /// <summary>
-/// 记忆召回（docs/PRD/AI能力完善方案.md FR-1 + PRD-23 §3.4）：
+/// 记忆召回（docs/需求说明-05-AI.md FR-1 + PRD-23 §3.4）：
 /// 按"用户 + 智能体（含全局记忆）"加载活跃记忆，用默认 Embedding 模型算查询向量后打分排序取 TopN。
 /// <para>
 /// <b>单通道</b>（默认，<c>Ai:Memory:VectorEnabled=false</c> 或未装配外部向量后端）：

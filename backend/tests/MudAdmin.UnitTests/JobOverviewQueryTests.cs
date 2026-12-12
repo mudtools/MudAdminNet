@@ -19,7 +19,7 @@ namespace MudAdmin.UnitTests;
 /// <summary>
 /// 调度概览聚合测试（docs/需求说明-01-系统基础设施.md，Sqlite 临时库）：
 /// 窗口内执行次数/成功率/平均耗时、失败 Top5 聚合、即将触发筛选（暂停/无触发器排除）、
-/// 在线实例计数与执行端运行态四态矩阵（docs/PRD/PRD-13 §F1）。
+/// 在线实例计数与执行端运行态四态矩阵（docs/需求说明-06-AI知识库.md §F1）。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]
 public sealed class JobOverviewQueryTests : IDisposable

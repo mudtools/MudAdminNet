@@ -6,7 +6,7 @@ using Xunit;
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
-/// AiWorker 宿主启动冒烟（docs/design/JobWorker执行端拆分方案 §9.5.2）：真实拉起 AiWorker 进程，
+/// AiWorker 宿主启动冒烟（docs/需求说明-01-系统基础设施.md §9.5.2）：真实拉起 AiWorker 进程，
 /// 验证 Program.cs 的 ConfigureContainer（ValidateOnBuild + ValidateScopes）全图校验通过
 /// 且宿主完成启动（StartupLog.HostStarted 文案出现）。默认配置内存 Quartz（mudadmin-ai/QRTZ_AI_）+ InProcess 广播，不连库。
 /// 不引用 Worker 程序集类型（双宿主 Mediator 生成类型会同名冲突），以进程方式端到端验证。

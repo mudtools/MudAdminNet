@@ -26,7 +26,7 @@ using NSubstitute;
 
 namespace MudAdmin.UnitTests;
 
-/// <summary>槽位模板的变量契约（docs/PRD/PRD-12 §5.1.4）。</summary>
+/// <summary>槽位模板的变量契约（docs/需求说明-05-AI.md §5.1.4）。</summary>
 public sealed class PromptTemplateTests
 {
     [Fact]
@@ -88,7 +88,7 @@ public sealed class PromptTemplateTests
     }
 }
 
-/// <summary>系统默认提示词判定（docs/PRD/PRD-12 §5.2.3）：槽位 + 内置助手，不支持删除。</summary>
+/// <summary>系统默认提示词判定（docs/需求说明-05-AI.md §5.2.3）：槽位 + 内置助手，不支持删除。</summary>
 public sealed class AiSystemPromptsTests
 {
     [Fact]

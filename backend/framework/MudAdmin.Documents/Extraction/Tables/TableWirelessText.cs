@@ -6,7 +6,7 @@ using MudAdmin.Documents.Extraction.Layout;
 namespace MudAdmin.Documents.Extraction.Tables;
 
 /// <summary>
-/// 无线表回退（docs/PRD/PRD-25 §4.5）：结构缺失/退化且分类为 <see cref="DocumentTableKind.Wireless"/> 时，
+/// 无线表回退（docs/需求说明-06-AI知识库.md §4.5）：结构缺失/退化且分类为 <see cref="DocumentTableKind.Wireless"/> 时，
 /// 按 OCR 行纵向重叠分簇成行、按列间空白切分成列，生成文本网格；<c>Html</c> 置 null（不伪造 HTML）。
 /// 聚类失败（无框内文字）返回 <c>null</c>，由调用方退回区域文本。
 /// </summary>

@@ -159,7 +159,7 @@ builder.Services.AddMudAdminScheduling(builder.Configuration,
     AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
     DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly);
 
-// —— 镜像调度器（docs/design/JobWorker执行端拆分方案 §9.5.3）：AiWorker 是独立执行端，使用
+// —— 镜像调度器（docs/需求说明-01-系统基础设施.md §9.5.3）：AiWorker 是独立执行端，使用
 //    mudadmin-ai / QRTZ_AI_ 物理隔离表集；管理端只读镜像，使任务列表/手动触发/暂停可跨两个执行端聚合。
 //    不注册 Jobs 消费、不启动执行：任务由 AiWorker 执行，本端仅管理。
 builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");

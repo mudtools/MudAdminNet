@@ -12,7 +12,7 @@ import dayjs from 'dayjs';
 const emit = defineEmits<{
   /** 点击失败 Top5：带任务名跳转到执行历史 */
   filterJob: [jobName: string];
-  /** 执行端运行态透传给页顶告警（docs/PRD/PRD-13 §F2） */
+  /** 执行端运行态透传给页顶告警（docs/需求说明-06-AI知识库.md §F2） */
   workerStatus: [status: JobOverview['workerStatus']];
 }>();
 

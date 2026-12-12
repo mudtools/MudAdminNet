@@ -15,7 +15,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 /// 调度概览读模型（docs/需求说明-01-系统基础设施.md）：
 /// 指标与失败 Top5 走 sys_job_log 聚合（只读库，可接受复制延迟），
 /// "即将触发"来自调度器 Trigger 的 NextFireTimeUtc，"在线实例"来自实例注册表；
-/// "执行端运行态"按实例注册表 role=worker 心跳与 InstanceRegistry 模式判定（docs/PRD/PRD-13 §F1）。
+/// "执行端运行态"按实例注册表 role=worker 心跳与 InstanceRegistry 模式判定（docs/需求说明-06-AI知识库.md §F1）。
 /// 聚合用最小可移植 SQL（不依赖 LIMIT/窗口函数），结果按列序号读取，避免各方言列名大小写差异。
 /// </summary>
 public sealed class GetJobOverviewQueryHandler(
@@ -51,7 +51,7 @@ public sealed class GetJobOverviewQueryHandler(
     }
 
     /// <summary>
-    /// 执行端运行态判定（docs/PRD/PRD-13 §F1）：单机注册表（Single）拿不到跨进程事实，
+    /// 执行端运行态判定（docs/需求说明-06-AI知识库.md §F1）：单机注册表（Single）拿不到跨进程事实，
     /// 恒为 undetectable（不误报"执行端离线"）；Redis 注册表按 role=worker 记录的有无与在线标记分三态。
     /// </summary>
     private static string ResolveWorkerStatus(string instanceRegistry, IReadOnlyList<InstanceHeartbeatInfo> instances)

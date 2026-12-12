@@ -15,11 +15,11 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai.Recommendation;
 
 /// <summary>
-/// 推荐问题生成（docs/PRD/AI能力完善方案.md FR-4）：
+/// 推荐问题生成（docs/需求说明-05-AI.md FR-4）：
 /// 主回答结束后用轻量提示词并行生成 3 条追问，独立超时（默认 2s），
 /// 失败/超时静默返回空集合；<b>不写 sys_ai_usage、不占配额、不进入对话历史</b>。
 /// <para>
-/// <b>指令三级降级</b>（docs/PRD/PRD-12 §4.2）：智能体 <c>Basic.QuestionRecommend.Prompt</c> →
+/// <b>指令三级降级</b>（docs/需求说明-05-AI.md §4.2）：智能体 <c>Basic.QuestionRecommend.Prompt</c> →
 /// 平台槽位 <c>chat.followup</c> → 内置常量；<c>{{maxQuestions}}</c>/<c>{{maxChars}}</c> 由部署配置注入。
 /// </para>
 /// </summary>

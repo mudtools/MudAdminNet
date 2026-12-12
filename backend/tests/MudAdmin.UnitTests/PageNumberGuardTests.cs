@@ -3,7 +3,7 @@ using MudAdmin.Documents.Extraction.Layout;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 页码形状 + 位置守卫（docs/PRD/PRD-24 §5.7/R8）：
+/// 页码形状 + 位置守卫（docs/需求说明-06-AI知识库.md §5.7/R8）：
 /// 只有"长得像页码 + 落在页眉/页脚带"的短文本才允许丢弃；
 /// 表格里的单价 <c>1</c>、年份 <c>2024</c> 必须保留，丢失表格数据的代价远高于多一行噪音。
 /// </summary>

@@ -8,7 +8,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 区域语义描述（docs/PRD/PRD-25 §4.1，修复 BUG-01）：把纯图形/表格/印章区域的裁剪图交给视觉模型，
+/// 区域语义描述（docs/需求说明-06-AI知识库.md §4.1，修复 BUG-01）：把纯图形/表格/印章区域的裁剪图交给视觉模型，
 /// 产出一句中文语义描述，供索引侧建"语义占位块"。
 /// <para>
 /// 与 <see cref="KnowledgeVisionTranscriber"/> 同风格：库级/全局模型键解析、视觉能力校验、按日配额预扣；

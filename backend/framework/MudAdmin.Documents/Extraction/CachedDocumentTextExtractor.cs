@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 抽取结果进程内缓存装饰器（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.2.6 / F6）：
+/// 抽取结果进程内缓存装饰器（docs/需求说明-05-AI.md §4.2.6 / F6）：
 /// 附件、知识库索引、远程文件与 AI 文档读取共享同一份解析结果，扫描件 OCR 不会被反复触发。
 /// <para>
 /// <b>为什么自持缓存容器</b>：<c>AddMemoryCache()</c> 已由 Caching.Redis 注册，事后追加
@@ -78,7 +78,7 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
                      + $"|{limits.MaxOcrPages}|{limits.OcrBudgetSeconds}|{limits.RenderDpi}"
                      + $"|{limits.OcrModelSize}|{limits.LayoutAnalysisEnabled}|{limits.OrientationCorrectionEnabled}"
                      + $"|{limits.UnwarpEnabled}|{limits.SealRecognitionEnabled}"
-                     // 执行档位摘要（后端参数变更后必须换键，docs/PRD/PRD-25 §4.2）
+                     // 执行档位摘要（后端参数变更后必须换键，docs/需求说明-06-AI知识库.md §4.2）
                      + $"|{limits.Ocr.DigestKey}|{limits.Layout.DigestKey}"
                      // 区域语义描述（PRD-25 BUG-01）：描述文本会进入分段正文，改开关/模型/预算必须换键，
                      // 否则「关掉再打开」会静默复用旧结果（与索引 digest 的 Extraction 维度同源）。

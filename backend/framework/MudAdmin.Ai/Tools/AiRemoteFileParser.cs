@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai.Tools;
 
 /// <summary>
-/// 远程文件解析（docs/PRD/AI能力完善方案.md FR-5）：
+/// 远程文件解析（docs/需求说明-05-AI.md FR-5）：
 /// HTTPS + 域名白名单 + DNS 解析结果内网地址拦截 + 禁止重定向 + 体积/字符/页数上限，
 /// 下载后经 Contracts <see cref="IDocumentTextExtractor"/> 抽取；不落库、不缓存原文。
 /// 图片/音频/视频明确拒绝并提示改用附件。

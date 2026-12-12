@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    本地交付门禁（对应 docs/TESTS/系统测试完善方案-v1.0.md 第四章 Gate v2 与 backend/AGENTS.md「交付门槛」）。
+    本地交付门禁（对应 docs/需求说明-01-系统基础设施.md 第四章 Gate v2 与 backend/AGENTS.md「交付门槛」）。
 
 .DESCRIPTION
     一次执行「构建 + 全部测试工程 + 覆盖率校验（+ 可选回归工具）」，任一环节失败即以非零退出码结束。

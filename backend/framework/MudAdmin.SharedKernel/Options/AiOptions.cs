@@ -74,7 +74,7 @@ public sealed class AiOptions
 }
 
 /// <summary>
-/// 平台槽位提示词配置（<c>Ai:PromptSlots</c>，docs/PRD/PRD-12-提示词中心能力完善-v1.0.md §5.1.2）：
+/// 平台槽位提示词配置（<c>Ai:PromptSlots</c>，docs/需求说明-05-AI.md §5.1.2）：
 /// 槽位正文本身是提示词资产（保存即生效），本类只保留"一键回退内置常量"的部署级熔断。
 /// </summary>
 public sealed class AiPromptSlotOptions
@@ -87,7 +87,7 @@ public sealed class AiPromptSlotOptions
 }
 
 /// <summary>
-/// 工具运行时护栏（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.1）：
+/// 工具运行时护栏（docs/需求说明-05-AI.md §4.1）：
 /// 超时、单轮调用次数、单轮结果字符预算与单条结果硬上限。
 /// <para>
 /// 这些是内部调优项，不落配置文件；需要偏离默认值时由部署注入 <c>Ai__Tools__*</c> 环境变量。
@@ -341,7 +341,7 @@ public sealed class AiCompactionOptions
 public sealed class AiRagOptions
 {
     /// <summary>
-    /// 检索候选规模上限：TopK / 重排候选 / 关键词候选的硬上限（docs/PRD/PRD-25 BUG-03）。
+    /// 检索候选规模上限：TopK / 重排候选 / 关键词候选的硬上限（docs/需求说明-06-AI知识库.md BUG-03）。
     /// <para>
     /// 提为命名常量而不是散落各处的字面量 100：启动期 <c>ConfigConsistencyValidator</c> 会拒绝超出本常量的配置，
     /// 运行期仅对用户传入的 TopK 生效并记告警；修改必须走容量评估，不允许静默钳制。
@@ -572,7 +572,7 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public bool LayoutAnalysisEnabled { get; set; } = true;
 
     /// <summary>
-    /// OCR 模型规格（<c>Ai:Rag:OcrModelSize</c>，docs/PRD/PRD-24 §7.1）：<c>Tiny</c>/<c>Small</c>/<c>Medium</c>。
+    /// OCR 模型规格（<c>Ai:Rag:OcrModelSize</c>，docs/需求说明-06-AI知识库.md §7.1）：<c>Tiny</c>/<c>Small</c>/<c>Medium</c>。
     /// <para>非法值由 <c>ConfigConsistencyValidator</c> 拒绝启动；解析与默认值的唯一出口是
     /// <c>DocumentExtractionLimitsFactory</c>（抽取侧），本类只保存配置原值。</para>
     /// </summary>
@@ -604,7 +604,7 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public int RegionDescribeBudgetSeconds { get; set; } = 30;
 
     /// <summary>
-    /// OCR 执行档位新旋钮（<c>Ai:Rag:Ocr</c>，docs/PRD/PRD-25 §6.1）：仅承载新增旋钮，
+    /// OCR 执行档位新旋钮（<c>Ai:Rag:Ocr</c>，docs/需求说明-06-AI知识库.md §6.1）：仅承载新增旋钮，
     /// 模型规格仍用上面的 <see cref="OcrModelSize"/> 扁平键；由
     /// <c>DocumentExtractionLimitsFactory</c> 单点映射。
     /// </summary>
@@ -763,7 +763,7 @@ public sealed class AiVectorStoreOptions
 }
 
 /// <summary>
-/// OCR 执行旋钮（<c>Ai:Rag:Ocr</c>，docs/PRD/PRD-25 §6.1）：进程启动后固定，改配置需重启 Api/JobWorker。
+/// OCR 执行旋钮（<c>Ai:Rag:Ocr</c>，docs/需求说明-06-AI知识库.md §6.1）：进程启动后固定，改配置需重启 Api/JobWorker。
 /// 模型规格不在本节，仍取既有扁平键 <c>Ai:Rag:OcrModelSize</c>（由映射工厂单点写入执行档位）。
 /// </summary>
 public sealed class AiRagOcrOptions
@@ -809,7 +809,7 @@ public sealed class AiRagOcrOptions
 }
 
 /// <summary>
-/// 版面/表格旋钮（<c>Ai:Rag:Layout</c>，docs/PRD/PRD-25 §6.1）。
+/// 版面/表格旋钮（<c>Ai:Rag:Layout</c>，docs/需求说明-06-AI知识库.md §6.1）。
 /// 版面总开关仍是既有扁平键 <c>Ai:Rag:LayoutAnalysisEnabled</c>。
 /// </summary>
 public sealed class AiRagLayoutOptions
@@ -853,7 +853,7 @@ public sealed class AiAttachmentOptions
 
     /// <summary>
     /// 单文件 OCR 尝试页数上限（内嵌位图 + 整页渲染合计）；0 表示不做 OCR
-    /// （docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.5）。
+    /// （docs/需求说明-06-AI知识库.md §4.5）。
     /// </summary>
     public int PdfOcrMaxPages { get; set; } = 30;
 

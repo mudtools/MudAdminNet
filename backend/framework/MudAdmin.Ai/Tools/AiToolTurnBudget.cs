@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 单轮工具预算（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.1.3 / F4）：
+/// 单轮工具预算（docs/需求说明-05-AI.md §4.1.3 / F4）：
 /// 随 <c>MafConversation</c> 每轮创建，<b>不是</b> Scoped 单例——首字节前失败降级重投时会重新
 /// <c>PrepareAsync</c>，从而拿到一份全新的预算，不会出现“降级模型一上来就预算耗尽”。
 /// </summary>

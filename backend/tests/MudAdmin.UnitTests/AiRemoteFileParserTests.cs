@@ -11,7 +11,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 远程文件解析安全边界（docs/PRD/AI能力完善方案.md FR-5）：
+/// 远程文件解析安全边界（docs/需求说明-05-AI.md FR-5）：
 /// 开关关闭、仅 HTTPS、域名白名单、内网/回环地址拦截；这些分支不发起真实网络请求。
 /// </summary>
 public sealed class AiRemoteFileParserTests

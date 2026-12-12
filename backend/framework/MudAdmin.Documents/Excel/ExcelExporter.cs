@@ -117,7 +117,7 @@ public sealed class ExcelExporter(
 
     /// <summary>
     /// 多工作表导出（AI 生成 xlsx 复用）：只有单元格取值阶段与动态导出相同，版面逻辑复用
-    /// <see cref="WriteSheet"/>，避免第二套 NPOI 导出（docs/PRD/PRD-AI文档工具能力完善-v1.0.md F5）。
+    /// <see cref="WriteSheet"/>，避免第二套 NPOI 导出（docs/需求说明-05-AI.md F5）。
     /// </summary>
     public Task<byte[]> ExportSheetsAsync(
         IReadOnlyList<(string SheetName, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<object?>> Rows)>

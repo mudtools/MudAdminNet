@@ -359,7 +359,7 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 | [docs/需求说明-05-AI.md](docs/需求说明-05-AI.md)             | 对话、智能体、模型配置、工具与 MCP、配额用量                 |
 | [docs/需求说明-06-AI知识库.md](docs/需求说明-06-AI知识库.md) | 知识库治理、索引与检索、引用、权限、智能体融合               |
 | [docs/blueprint/system-blueprint-prd.html](docs/blueprint/system-blueprint-prd.html) | 系统规划蓝图 PRD                                             |
-| [docs/TESTS/](docs/TESTS/)                                   | 系统测试完善方案                                             |
+| [docs/需求说明-01-系统基础设施.md](docs/需求说明-01-系统基础设施.md)（附录 E 测试与质量门禁） | 系统测试完善方案（已并入附录）                               |
 | [docs/contracts/](docs/contracts/)                           | 前后端共享契约夹具（单测按该路径加载，**不得移动或删除**）   |
 | [frontend/admin/README.md](frontend/admin/README.md)         | 管理端说明与上游致谢                                         |
 

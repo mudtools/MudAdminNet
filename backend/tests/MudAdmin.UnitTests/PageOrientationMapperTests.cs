@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Documents;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 归一化坐标逆映射（docs/PRD/PRD-24 §4.2/§6.3）：
+/// 归一化坐标逆映射（docs/需求说明-06-AI知识库.md §4.2/§6.3）：
 /// 正向光栅上的点/框经 <see cref="DocumentNormalizedPage.ToSource"/> 回到原始显示坐标，
 /// 90°/270° 必须宽高交换且结果落在原始页边界内——这是全链路唯一的旋转换算点。
 /// </summary>

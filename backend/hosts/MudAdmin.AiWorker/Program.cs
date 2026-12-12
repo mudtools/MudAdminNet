@@ -16,7 +16,7 @@ using Serilog;
 using Serilog.Events;
 
 // AI 索引执行端：装配 AI 嵌入/视觉转录与文档抽取链路，只注册 AiKnowledge.Core 的 Mediator 消费者，
-// 执行 3 个知识库索引任务（docs/design/JobWorker执行端拆分方案 §9.5.2）。
+// 执行 3 个知识库索引任务（docs/需求说明-01-系统基础设施.md §9.5.2）。
 // 与 JobWorker 使用不同 SchedulerName/TablePrefix（mudadmin-ai / QRTZ_AI_），避免共享 AdoJobStore 时互抢触发器。
 // Outbox 中继：执行端不注册（由 Api 独占中继）；提交后立即派发不受影响。
 var builder = Host.CreateApplicationBuilder(args);
@@ -28,7 +28,7 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
     builder.Configuration.GetValue<string>("Install:ConfigFile"));
 
 // 日志装配与 Api/JobWorker 同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
-// 日志文件名区分执行端，便于分文件排查（docs/design/JobWorker执行端拆分方案 §6.1-F4）
+// 日志文件名区分执行端，便于分文件排查（docs/需求说明-01-系统基础设施.md §6.1-F4）
 builder.Services.AddSerilog((services, cfg) =>
 {
     LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
@@ -74,7 +74,7 @@ builder.Services.AddMediator(options =>
 var moduleAssemblies = new[] { AiKnowledgeModule.Assembly };
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 
-// AI 重能力：索引期 LLM/Embedding/视觉转录 + 配额（docs/design/JobWorker执行端拆分方案 §4.1）
+// AI 重能力：索引期 LLM/Embedding/视觉转录 + 配额（docs/需求说明-01-系统基础设施.md §4.1）
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 // 文档抽取能力：OCR / 版面 / 页面渲染 / 文本抽取（索引读原文与解析）
 builder.Services.AddMudAdminDocuments(builder.Configuration);

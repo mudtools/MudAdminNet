@@ -155,7 +155,7 @@ public sealed partial class KnowledgeChunker(
             return result;
         }
 
-        // 区域语义（BUG-01 / docs/PRD/PRD-25 §4.1.3）：把视觉模型产出的区域描述送进关键词通道，
+        // 区域语义（BUG-01 / docs/需求说明-06-AI知识库.md §4.1.3）：把视觉模型产出的区域描述送进关键词通道，
         // 并为“空正文区域”补一块占位分段。缺这一步，纯图形/空表区域在索引里既无正文也无关键词，
         // 图内信息永远召不回；而策略只看正文，天然会跳过空区域，所以必须在分块出口统一补齐。
         IReadOnlyList<TextChunk> ApplyRegionSemantics(IReadOnlyList<TextChunk> source, string fullText)

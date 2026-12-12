@@ -63,7 +63,7 @@ public sealed partial class JobSchedulerBootstrap(
             if (descriptor is null)
             {
                 // 配置了本端不存在的执行器：启动即失败。静默跳过会让"配错执行器名/本端未加载该模块"
-                // 长期不触发且无人察觉（docs/design/JobWorker执行端拆分方案 §9.3.1）。
+                // 长期不触发且无人察觉（docs/需求说明-01-系统基础设施.md §9.3.1）。
                 Log.LogError1(logger, job.Name, job.Type);
                 throw new InvalidOperationException($"Scheduling:Jobs 中 {job.Name} 指向的执行器 {job.Type} 不存在，拒绝启动");
             }

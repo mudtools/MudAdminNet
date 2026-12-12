@@ -149,7 +149,7 @@ public sealed partial class AiKnowledgeIndexer(
                     $"文档超过知识库索引字符上限（{limits.MaxDocumentChars} 字符），请拆分文档后重新上传，" +
                     "或通过环境变量 Ai__Rag__MaxDocumentChars 调大上限后重新索引");
             }
-            // 抽取诊断（docs/PRD/PRD-24 §5.10）：一条 Info 摘要，不新增数据库列。
+            // 抽取诊断（docs/需求说明-06-AI知识库.md §5.10）：一条 Info 摘要，不新增数据库列。
             // 诊断是“为什么这篇文档结构差”的唯一现场，缺了就只能靠猜。
             if (extracted.Diagnostics is { } pipeline)
             {

@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// 单页渲染图（PNG）+ 几何事实（docs/PRD/PRD-24 §6.2）。
+/// 单页渲染图（PNG）+ 几何事实（docs/需求说明-06-AI知识库.md §6.2）。
 /// <para>
 /// <b>坐标基准</b>：<see cref="PageWidth"/>/<see cref="PageHeight"/> 是**渲染页的显示尺寸**（pt）。
 /// PDF 侧直接取 PdfPig 的 <c>page.Width/Height</c>——它已按 <c>/Rotate</c> 交换过（实测 `/Rotate 90`
@@ -38,7 +38,7 @@ public sealed record DocumentPageImage(int Page, string MimeType, byte[] Bytes,
 }
 
 /// <summary>
-/// PDF 整页渲染端口（docs/PRD/PRD-24 §4.1 第 2 步）：
+/// PDF 整页渲染端口（docs/需求说明-06-AI知识库.md §4.1 第 2 步）：
 /// 把指定页渲染为位图 + 几何，供页面归一化、版面分析与 OCR 共用。
 /// <para>
 /// 实现见 <c>MudAdmin.Documents.Extraction.PdfPageRenderer</c>（PdfPig.Rendering.Skia）。

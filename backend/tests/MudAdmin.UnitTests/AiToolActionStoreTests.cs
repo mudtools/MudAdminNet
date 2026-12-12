@@ -8,7 +8,7 @@ using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// AI 工具动作存储测试（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.5，Sqlite 临时库）：
+/// AI 工具动作存储测试（docs/需求说明-05-AI.md §4.5，Sqlite 临时库）：
 /// 归属隔离、条件确认只成功一次、过期惰性标记、取消语义与失败回退。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

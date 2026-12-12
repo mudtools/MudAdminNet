@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// 表格行分组器（docs/PRD/PRD-25 §4.2，BUG-02）：<c>table</c> 预设按数据行数切片的唯一实现，
+/// 表格行分组器（docs/需求说明-06-AI知识库.md §4.2，BUG-02）：<c>table</c> 预设按数据行数切片的唯一实现，
 /// 与递归策略的字符预算切片共用同一套“什么算表格行 / 表头含不含分隔行”口径。
 /// </summary>
 public sealed class TableRowGrouperTests

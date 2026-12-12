@@ -197,7 +197,7 @@ public sealed record AiKnowledgeIndexChunk(
     string PrefixText = "",
     string? Keywords = null,
     string? Questions = null,
-    /// <summary>语义来源标记；仅诊断用，正文为空时必须非空（docs/PRD/PRD-25 §4.1.3）。</summary>
+    /// <summary>语义来源标记；仅诊断用，正文为空时必须非空（docs/需求说明-06-AI知识库.md §4.1.3）。</summary>
     string? SemanticSource = null,
     /// <summary>区域视觉描述原文；供预览/排障展示，<b>不作为可引用正文</b>。</summary>
     string? SemanticDescription = null,

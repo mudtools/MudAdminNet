@@ -7,7 +7,7 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// <summary>
 /// 文字层 → 片段/行（与 OCR 行框共用 <see cref="TextSpan"/>）。
 /// <para>
-/// <b>旋转页不再跳过</b>（docs/PRD/PRD-24 §4.2）：PdfPig 已把字母坐标与 <c>page.Width/Height</c>
+/// <b>旋转页不再跳过</b>（docs/需求说明-06-AI知识库.md §4.2）：PdfPig 已把字母坐标与 <c>page.Width/Height</c>
 /// 一并折算成显示坐标（实测 `/Rotate 90` 的 A4 页：`W=842 H=595`，字母落在 842×595 内，
 /// 渲染 PNG 1755×1240 = 842×595@150DPI）。旧实现里的 <c>Rotation != 0 → return []</c>
 /// 是基于“坐标不共线”的错判，导致横向页既无重排也无坐标。

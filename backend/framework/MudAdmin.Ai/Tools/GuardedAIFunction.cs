@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 工具运行时护栏装饰器（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.1.2）：
+/// 工具运行时护栏装饰器（docs/需求说明-05-AI.md §4.1.2）：
 /// 工具级超时、异常转结构化错误信封、结果硬上限、耗时与字符数指标。
 /// <para>
 /// 超时用链接令牌，不吞掉用户主动取消；错误统一为 JSON 文本，模型可据此改用其他工具或收口。

@@ -17,7 +17,7 @@ namespace MudAdmin.UnitTests;
 
 /// <summary>
 /// 解析增强：表格 HTML、图注合并、跨页合并、页内坐标与 OCR 行框换算。
-/// 全部为纯构造用例（无 onnx 资产依赖），锁定契约行为（docs/PRD/PRD-24 §5.4 / §5.5 / §5.9）。
+/// 全部为纯构造用例（无 onnx 资产依赖），锁定契约行为（docs/需求说明-06-AI知识库.md §5.4 / §5.5 / §5.9）。
 /// </summary>
 public sealed class PdfParsingEnhancementTests
 {

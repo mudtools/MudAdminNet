@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// 智能体长期记忆（sys_ai_agent_memory；docs/PRD/AI能力完善方案.md FR-1）：
+/// 智能体长期记忆（sys_ai_agent_memory；docs/需求说明-05-AI.md FR-1）：
 /// 按「用户 + 智能体（可空）」隔离，记录用户偏好、稳定事实与任务约束，供对话前语义召回。
 /// <para>
 /// 不变量：归属用户必填；类型只允许 preference/fact/task/other/short_term/feedback 且创建后不可改；

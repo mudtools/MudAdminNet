@@ -14,7 +14,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 推荐问题（docs/PRD/AI能力完善方案.md FR-4）：
+/// 推荐问题（docs/需求说明-05-AI.md FR-4）：
 /// 关闭/空回答短路、JSON 解析去重限长、超时与异常静默返回空。
 /// </summary>
 public sealed class AiQuestionRecommenderTests

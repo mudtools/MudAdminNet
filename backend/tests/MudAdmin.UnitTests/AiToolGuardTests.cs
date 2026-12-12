@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 工具运行时护栏（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.1 / §8.1）：
+/// 工具运行时护栏（docs/需求说明-05-AI.md §4.1 / §8.1）：
 /// 单轮预算、超时、错误信封、结果硬上限与文档读取预算；全部为纯内存用例，不触达模型与数据库。
 /// </summary>
 public sealed class AiToolGuardTests

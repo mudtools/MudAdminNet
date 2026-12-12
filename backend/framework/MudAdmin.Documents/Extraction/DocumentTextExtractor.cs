@@ -32,7 +32,7 @@ namespace MudAdmin.Documents.Extraction;
 /// <see cref="DocumentTextResult.Truncated"/>。图片直接 OCR。
 /// </para>
 /// <para>
-/// <b>PDF 四级识别阶梯</b>（docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.1）：
+/// <b>PDF 四级识别阶梯</b>（docs/需求说明-06-AI知识库.md §4.1）：
 /// ① 文字层（零成本，保住原文精确子串）→ ② 内嵌位图 OCR（JBIG2/CCITT/JPEG 扫描页）→
 /// ③ 整页渲染 + OCR（文字转曲、位图不可解码）→ ④ 仍无结果的页计入
 /// <see cref="DocumentTextResult.UnreadablePages"/>，由消费方决定是否补一次视觉模型转录。
@@ -44,7 +44,7 @@ namespace MudAdmin.Documents.Extraction;
 /// </para>
 /// <para>
 /// 重型同步解析（NPOI/PdfPig）在进入前先做字节硬校验，超限直接返回可读错误；
-/// 解析过程响应取消令牌，避免超时后仍占用线程（docs/PRD/PRD-AI文档工具能力完善-v1.0.md M0-1/M0-2）。
+/// 解析过程响应取消令牌，避免超时后仍占用线程（docs/需求说明-05-AI.md M0-1/M0-2）。
 /// </para>
 /// <para>
 /// 区域语义描述（迭代 F / BUG-01）经 <see cref="IServiceScopeFactory"/> 建子作用域解析：
@@ -714,7 +714,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// PDF 统一页面结构流水线（docs/PRD/PRD-24 §4.1）：
+    /// PDF 统一页面结构流水线（docs/需求说明-06-AI知识库.md §4.1）：
     /// <list type="number">
     /// <item>页面清单与文本层判定（PdfPig 一次打开，同时供取单词）；</item>
     /// <item>逐页渲染（渲染端口唯一入口，流式）；</item>
@@ -758,7 +758,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         }
         var pageNumbers = Enumerable.Range(1, pageCount).ToList();
 
-        // 页面流水线（docs/PRD/PRD-25 §4.1 D2）：渲染端流式产出，N 个 worker 并发处理，
+        // 页面流水线（docs/需求说明-06-AI知识库.md §4.1 D2）：渲染端流式产出，N 个 worker 并发处理，
         // 消费端按页号顺序归并——Sections 顺序、MaxChars 截断点与串行完全一致。
         var workerCount = Math.Max(1, Math.Min(Math.Clamp(limits.Ocr.Concurrency, 1, 16), pageCount));
         // 字符截断信号：达到 MaxChars 后停止继续渲染后续页（并发流水线下的“立即止损”）
@@ -897,7 +897,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             .ToList();
         var distinctOcrPages = run.OcrPages.Order().ToList();
 
-        // 跨页元素合并：只让 Body 参与段落续接、Table 参与表头续接（docs/PRD/PRD-24 §5.9）
+        // 跨页元素合并：只让 Body 参与段落续接、Table 参与表头续接（docs/需求说明-06-AI知识库.md §5.9）
         if (sections.Count > 1)
         {
             sections = [.. CrossPageSectionMerger.Merge(sections)];
@@ -939,7 +939,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     /// <summary>
     /// 处理一张已渲染的 PDF 页：文本层判定 → 归一化（仅 OCR 页）→ 整页 OCR → 版面 → 印章 → 表格结构。
     /// <para>
-    /// <b>执行顺序</b>固定为：方向校正 → 展平 → 整页 OCR → 版面 → 印章 → 表格结构（docs/PRD/PRD-25 §4.3）；
+    /// <b>执行顺序</b>固定为：方向校正 → 展平 → 整页 OCR → 版面 → 印章 → 表格结构（docs/需求说明-06-AI知识库.md §4.3）；
     /// <b>降级优先级</b>（先砍谁）固定为：印章 → 表格结构 → 版面 → 整页 OCR，每阶段前检查剩余预算与预留。
     /// </para>
     /// <para>
@@ -1024,7 +1024,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
 
         try
         {
-            // 1+2 方向校正 / 展平：展平是全尺寸推理，仅在剩余预算高于预留时执行（ docs/PRD/PRD-25 §4.3）
+            // 1+2 方向校正 / 展平：展平是全尺寸推理，仅在剩余预算高于预留时执行（ docs/需求说明-06-AI知识库.md §4.3）
             var allowUnwarp = limits.UnwarpEnabled && budget.Remaining > UnwarpReserve;
             if (limits.UnwarpEnabled && !allowUnwarp)
             {
@@ -1215,7 +1215,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         => sections.Sum(section => section.Text.Length);
 
     /// <summary>
-    /// 单页装配结果（不可变，docs/PRD/PRD-25 §4.1 规则 6）：worker 只写自己的槽位，消费端单线程合并。
+    /// 单页装配结果（不可变，docs/需求说明-06-AI知识库.md §4.1 规则 6）：worker 只写自己的槽位，消费端单线程合并。
     /// </summary>
     private sealed record PageOutcome(int Page, string TextSource, IReadOnlyList<DocumentSection> Sections,
         int BudgetSkipped, int ElapsedMs, string? Reason, bool Timeout, bool Corrupted, PageTally Tally)
@@ -1225,7 +1225,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 区域语义描述（docs/PRD/PRD-25 §4.1，修复 BUG-01）：把图形/表格/印章区域的裁剪图交给视觉模型，
+    /// 区域语义描述（docs/需求说明-06-AI知识库.md §4.1，修复 BUG-01）：把图形/表格/印章区域的裁剪图交给视觉模型，
     /// 拿到"这张图是什么"的语义文本，供索引侧建语义占位块。
     /// <para>
     /// 只服务<b>没有可识别文字</b>的区域（先空后有，预算耗尽时保空），因为纯图区域没有描述就等于在索引里不存在；
@@ -1332,7 +1332,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 区域级装配（docs/PRD/PRD-24 §5.9）：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；
+    /// 区域级装配（docs/需求说明-06-AI知识库.md §5.9）：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；
     /// 无版面时退化为整页单段（保留改造前语义，避免“模型缺失=内容消失”）。
     /// </summary>
     private static List<DocumentSection> Assemble(string pageText, IReadOnlyList<TextSpan> spans,
@@ -1648,7 +1648,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 给片段写入按字符数加权的平均置信度（docs/PRD/PRD-25 §4.4）：只统计带分数的 OCR 行，
+    /// 给片段写入按字符数加权的平均置信度（docs/需求说明-06-AI知识库.md §4.4）：只统计带分数的 OCR 行，
     /// 纯文字层片段（无分数）保持 <c>null</c>，绝不因低置信删行。
     /// </summary>
     private static DocumentSection WithConfidence(DocumentSection section, IReadOnlyList<TextSpan>? spans)
@@ -1673,7 +1673,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 逐表预留（docs/PRD/PRD-25 §4.3 阶段 6）：剩余预算不足的表不再做结构还原，
+    /// 逐表预留（docs/需求说明-06-AI知识库.md §4.3 阶段 6）：剩余预算不足的表不再做结构还原，
     /// 交回区域文本路径（内容不丢），并记录一次 <c>table-budget</c> 降级原因。
     /// </summary>
     private static DocumentLayoutPage? ApplyTableBudget(DocumentLayoutPage? layout, ExtractBudget budget,
@@ -1826,7 +1826,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 印章识别（docs/PRD/PRD-24 §5.6/R14）：只对版面上的 <c>Seal</c> 区域逐一识别；
+    /// 印章识别（docs/需求说明-06-AI知识库.md §5.6/R14）：只对版面上的 <c>Seal</c> 区域逐一识别；
     /// 版面不可用时才由调用方另走整页检测兜底。失败只跳过印章，不影响正文。
     /// </summary>
     private async Task<IReadOnlyDictionary<int, string>> RecognizeSealsAsync(DocumentLayoutPage layout,
@@ -1889,7 +1889,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 整页印章兜底（docs/PRD/PRD-24 §5.6 R14）：该页<b>拿不到版面结构</b>时才对整页跑一次印章检测。
+    /// 整页印章兜底（docs/需求说明-06-AI知识库.md §5.6 R14）：该页<b>拿不到版面结构</b>时才对整页跑一次印章检测。
     /// <para>
     /// 结构可用时不做——版面已经给出 <c>Seal</c> 区域，再整页检测一遍是纯成本。
     /// 文字层页也不做：那条路径没有识别预算，300 页数字文档会因此白跑 300 次检测推理
@@ -2060,7 +2060,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 全篇无文本时的失败分类（docs/PRD/PRD-25 §4.4）：优先级
+    /// 全篇无文本时的失败分类（docs/需求说明-06-AI知识库.md §4.4）：优先级
     /// 引擎不可用 → 预算耗尽 → 页级超时 → 损坏页 → 确实无字，保证用户文案对应真实原因。
     /// </summary>
     private static DocumentOcrFailureKind ResolveNoTextFailureKind(bool engineAvailable, int budgetSkipped,
@@ -2124,7 +2124,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         }
 
         var tally = new PageTally();
-        // 图片输入的“pt”等价于像素：不做物理尺寸假设（docs/PRD/PRD-24 §4.2）
+        // 图片输入的“pt”等价于像素：不做物理尺寸假设（docs/需求说明-06-AI知识库.md §4.2）
         var image = new DocumentPageImage(1, "image/png", bytes, width, height, width, height);
         var normalized = await normalizer.NormalizeAsync(image, NormalizationOf(limits, allowUnwarp: true), ct)
             .ConfigureAwait(false);
@@ -2204,7 +2204,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 单页运行计数（docs/PRD/PRD-25 §4.1）：worker 线程独占、无锁写入；
+    /// 单页运行计数（docs/需求说明-06-AI知识库.md §4.1）：worker 线程独占、无锁写入；
     /// 消费端 <see cref="PageRun"/> 单线程归并，彻底消除跨页共享可变状态。
     /// </summary>
     private sealed class PageTally
@@ -2294,7 +2294,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     /// </summary>
     private sealed class PageRun
     {
-        /// <summary>低置信页清单上限（docs/PRD/PRD-25 §4.4）：只做提示，不做全量清单。</summary>
+        /// <summary>低置信页清单上限（docs/需求说明-06-AI知识库.md §4.4）：只做提示，不做全量清单。</summary>
         private const int MaxLowConfidencePages = 50;
 
         /// <summary>异常页明细上限，避免大文档刷爆诊断 JSON。</summary>
@@ -2415,7 +2415,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     /// 识别预算（页数 + 时长）：并发 worker 通过同一实例争用，全部读写加锁。
     /// <para>
     /// 页数按<b>去重页</b>计；时长窗覆盖归一化、版面、表结构、印章与 OCR 全部推理
-    /// （docs/PRD/PRD-24 R13）。耗尽后剩余页直接进入不可读并在注记中说明，<b>不抛超时异常</b>。
+    /// （docs/需求说明-06-AI知识库.md R13）。耗尽后剩余页直接进入不可读并在注记中说明，<b>不抛超时异常</b>。
     /// </para>
     /// </summary>
     private sealed class ExtractBudget

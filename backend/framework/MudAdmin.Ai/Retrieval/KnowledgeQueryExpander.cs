@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// 知识模块查询增强实现（docs/PRD/PRD-25 §4.4）：供召回测试等无会话链路生成检索变体。
+/// 知识模块查询增强实现（docs/需求说明-06-AI知识库.md §4.4）：供召回测试等无会话链路生成检索变体。
 /// <para>
 /// <b>指令唯一来源</b>：直接复用 <see cref="LlmQueryExpander"/> 的槽位解析
 /// （<see cref="LlmQueryExpander.ResolveInstructionAsync"/>）与结果解析（<see cref="LlmQueryExpander.Parse"/>），

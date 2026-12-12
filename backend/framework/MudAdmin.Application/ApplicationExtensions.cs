@@ -21,7 +21,7 @@ public static class ApplicationExtensions
     /// <param name="registerValidators">
     /// 是否扫描并注册本程序集的用例校验器。执行端（JobWorker）只执行 Workflow / DocumentLibrary
     /// 的用例，Application 的校验器（如 AiAgentPublishValidator）依赖 AI 资产端口，
-    /// 执行端应传 false，避免为这些永不执行的校验长期维护 Null 兜底（docs/design/JobWorker执行端拆分方案 §6.5-D22）。
+    /// 执行端应传 false，避免为这些永不执行的校验长期维护 Null 兜底（docs/需求说明-01-系统基础设施.md §6.5-D22）。
     /// </param>
     public static IServiceCollection AddMudAdminApplication(this IServiceCollection services,
         bool registerValidators = true)

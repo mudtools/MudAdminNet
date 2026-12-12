@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Platform.Scheduling;
 
 /// <summary>
-/// AI 长期记忆过期清理任务（docs/PRD/AI能力完善方案.md FR-1.4）：
+/// AI 长期记忆过期清理任务（docs/需求说明-05-AI.md FR-1.4）：
 /// 物理删除 <c>expire_time</c> 已到期的记忆（含逻辑删除行），分批执行，单批中断后重跑幂等；
 /// 删除数量写入任务日志，作为"可审计"的清理记录。
 /// </summary>

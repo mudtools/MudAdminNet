@@ -91,7 +91,7 @@ export interface JobOverview {
   /** 全角色在线实例数（含管理端自身，保留历史口径） */
   onlineInstances: number;
   /**
-   * 执行端运行态（docs/PRD/PRD-13）：
+   * 执行端运行态（docs/需求说明-06-AI知识库.md）：
    * online=有在线 Worker / offline=Worker 全部失联 / noRecord=无 Worker 注册记录 /
    * undetectable=单机注册表（InstanceRegistry=Single）无法跨进程检测，不误报
    */

@@ -7,7 +7,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 索引期视觉转录（docs/PRD/PRD-20-RAG知识库缺陷修复与能力完善方案-v1.0.md §4.3.1）：
+/// 索引期视觉转录（docs/需求说明-06-AI知识库.md §4.3.1）：
 /// 解析库级模型键（为空取全局默认，优先支持视觉的聊天模型）、校验视觉能力并按日配额预扣，
 /// 页面转录复用 <see cref="IPdfPageVisionTranscriber"/>。
 /// <para>

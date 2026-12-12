@@ -4,7 +4,7 @@ using MudAdmin.Documents.Extraction.Layout;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 区域阅读顺序（docs/PRD/PRD-24 §5.2）：模型 <c>Order</c> 作主脊、无 Order 区域按纵向锚点插入、
+/// 区域阅读顺序（docs/需求说明-06-AI知识库.md §5.2）：模型 <c>Order</c> 作主脊、无 Order 区域按纵向锚点插入、
 /// 整页无 Order 回退 XY-cut。锁定"表格/图片不会被排到页首或跨到下一栏"。
 /// </summary>
 public sealed class RegionOrdererTests

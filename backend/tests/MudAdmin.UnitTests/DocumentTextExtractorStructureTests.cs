@@ -14,7 +14,7 @@ using UglyToad.PdfPig.Writer;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 页面结构流水线（docs/PRD/PRD-24 §5.2~§5.9 / §9.1）：
+/// 页面结构流水线（docs/需求说明-06-AI知识库.md §5.2~§5.9 / §9.1）：
 /// 假渲染 + 假版面 + 假 OCR 行框驱动"区域 → 片段"的装配，
 /// 覆盖扫描页表格、图形文字、印章去重、页码位置守卫、表格降级、版面关闭与按页截断。
 /// </summary>
@@ -29,7 +29,7 @@ public sealed class DocumentTextExtractorStructureTests
     [Fact]
     public async Task 扫描页表格应输出网格文本与HTML且单元格文字正确()
     {
-        // 2×2 有线表；结构快照为 decoder 分片 token + 裁剪相对像素框（docs/PRD/PRD-25 §4.5）
+        // 2×2 有线表；结构快照为 decoder 分片 token + 裁剪相对像素框（docs/需求说明-06-AI知识库.md §4.5）
         var tokens = new[]
         {
             "<html>", "<body>", "<table>",

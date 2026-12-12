@@ -4,7 +4,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// AI 工具动作存储（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.5）：
+/// AI 工具动作存储（docs/需求说明-05-AI.md §4.5）：
 /// 提案读写全部以「归属用户 + 主键」为前置条件，越权与不存在同语义。
 /// <para>
 /// 状态迁移一律走条件更新（CAS），保证并发确认时只有一次能成功，

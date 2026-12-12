@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// 页面归一化选项（docs/PRD/PRD-24 §5.1）：只作用于**需要 OCR 的页**。
+/// 页面归一化选项（docs/需求说明-06-AI知识库.md §5.1）：只作用于**需要 OCR 的页**。
 /// </summary>
 /// <param name="CorrectOrientation">是否做整页方向分类并转正（默认开）。</param>
 /// <param name="Unwarp">是否做 UVDoc 文档展平（默认关：30MB 模型 + 全尺寸推理）。</param>
@@ -71,7 +71,7 @@ public sealed record DocumentNormalizedPage(
 }
 
 /// <summary>
-/// 页面归一化端口（docs/PRD/PRD-24 §4.3）：方向校正 + 可选展平。
+/// 页面归一化端口（docs/需求说明-06-AI知识库.md §4.3）：方向校正 + 可选展平。
 /// <para>
 /// 与版面分析拆开的理由：<c>LayoutAnalysisEnabled=false</c> 是部署可选项，但方向校正对 OCR 仍有价值；
 /// 归一化解决“看得正”，版面解决“看得懂”，两者开关与失败互不绑架。

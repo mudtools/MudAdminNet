@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// docx 受控生成（docs/PRD/PRD-AI文档工具能力完善-v1.0.md M3）：只验证产出是合法 docx 包与必填校验。
+/// docx 受控生成（docs/需求说明-05-AI.md M3）：只验证产出是合法 docx 包与必填校验。
 /// </summary>
 public sealed class DocumentGenerateTests
 {

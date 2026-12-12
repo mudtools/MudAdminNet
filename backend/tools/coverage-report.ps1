@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    覆盖率合并与阈值校验（对应 docs/TESTS/系统测试完善方案-v1.0.md 第 4.4 节、T0-03）。
+    覆盖率合并与阈值校验（对应 docs/需求说明-01-系统基础设施.md 第 4.4 节、T0-03）。
 
 .DESCRIPTION
     1) 扫描 artifacts/coverage/raw 下所有 coverage.cobertura.xml，按「程序集 + 文件 + 行号」合并去重，

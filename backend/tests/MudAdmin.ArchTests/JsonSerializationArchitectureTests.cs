@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// JSON 配置门禁（docs/PRD/PRD-14-JSON序列化统一治理与缺陷修复-v1.0.md）：
+/// JSON 配置门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) 调用点禁止直接 <c>new JsonSerializerOptions(...)</c>，统一走 <see cref="JsonDefaults"/> 或表示层 <see cref="MudAdminJsonOptions"/>；
 /// 2) 调 <c>JsonSerializer.Serialize/Deserialize</c> 的文件必须显式引用统一配置档（白名单只保留协议解析与边界读取）；
 /// 3) 三档配置的不变量：共享档不得设置 DictionaryKeyPolicy（会破坏检索/工作流上下文等任意键字典）。

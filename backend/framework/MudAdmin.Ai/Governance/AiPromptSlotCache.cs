@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace MudAdmin.Ai.Governance;
 
 /// <summary>
-/// 槽位正文的进程内短缓存（docs/PRD/PRD-12 §5.1.2）：
+/// 槽位正文的进程内短缓存（docs/需求说明-05-AI.md §5.1.2）：
 /// <para>
 /// TTL 固定 60 秒，<b>命中/未命中都缓存</b>——缓存「缺失」同样重要，否则每次对话都要为 4 个槽位各查一次库。
 /// 「保存后 ≤60 秒生效」这个口径就写在这里，不额外引入可配置 TTL（避免多一个可漂移的旋钮）。

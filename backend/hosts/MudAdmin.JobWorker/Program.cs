@@ -106,11 +106,11 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
 // AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于本宿主程序集）需解析
-// ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包（docs/design §9.5.2）
+// ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包（docs/需求说明-01-系统基础设施.md §9.5.2）
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
 
 // 对象存储真实实现：回收站清理任务链路依赖 IOssProviderResolver / IDocumentFileStore /
-// ITranslationCacheInvalidator（docs/design/JobWorker执行端拆分方案 §6.1-F1）
+// ITranslationCacheInvalidator（docs/需求说明-01-系统基础设施.md §6.1-F1）
 builder.Services.AddMudAdminStorage(builder.Configuration);
 
 // 可观测（docs/需求说明-01-系统基础设施.md）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点

@@ -19,7 +19,7 @@ namespace MudAdmin.Documents.Extraction;
 /// <summary>
 /// 文档 OCR（SimdPaddleOCR 纯托管推理 + 内置中文模型），实现 <see cref="IDocumentOcrEngine"/>。
 /// <para>
-/// <b>行框而不是字符框</b>（docs/PRD/PRD-24 §5.3）：识别行本身就是区域归属、表格填充与首坐标的粒度；
+/// <b>行框而不是字符框</b>（docs/需求说明-06-AI知识库.md §5.3）：识别行本身就是区域归属、表格填充与首坐标的粒度；
 /// 旧链路为拿字符坐标打开 <c>ReturnCtcAlignment</c>，多付一遍 CTC 对齐且精度收益有限。
 /// </para>
 /// <para>
@@ -27,7 +27,7 @@ namespace MudAdmin.Documents.Extraction;
 /// 绝不再追加到整页文本末尾（旧实现的 <c>AppendSealText</c> 会让印章文字跑到页尾、且与正文重复）。
 /// </para>
 /// <para>
-/// <b>执行档位可配</b>（docs/PRD/PRD-25 §4.2）：<c>Ai:Rag:Ocr:*</c> + 扁平键 <c>OcrModelSize</c>
+/// <b>执行档位可配</b>（docs/需求说明-06-AI知识库.md §4.2）：<c>Ai:Rag:Ocr:*</c> + 扁平键 <c>OcrModelSize</c>
 /// 由 <see cref="DocumentExtractionLimitsFactory.BuildOcrProfile"/> 单点映射进
 /// <see cref="OcrExecutionProfile"/>；进程启动后固定，改配置需重启执行端。
 /// </para>
@@ -322,7 +322,7 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
     }
 
     /// <summary>
-    /// 档位 → 组件选项的唯一映射点（docs/PRD/PRD-25 §4.2）。
+    /// 档位 → 组件选项的唯一映射点（docs/需求说明-06-AI知识库.md §4.2）。
     /// <para>
     /// <c>RecBatchLines</c> 为 0 时<b>不赋值</b>：组件构造会拒绝显式 0，且不设置才走 GPU 自动 16 行批处理。
     /// </para>

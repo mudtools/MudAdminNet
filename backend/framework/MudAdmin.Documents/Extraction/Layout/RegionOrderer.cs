@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Documents;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 区域阅读顺序（docs/PRD/PRD-24 §5.2）：模型 <c>Order</c> 作主脊，无 <c>Order</c> 的区域按纵向锚点插入，
+/// 区域阅读顺序（docs/需求说明-06-AI知识库.md §5.2）：模型 <c>Order</c> 作主脊，无 <c>Order</c> 的区域按纵向锚点插入，
 /// 整页无 <c>Order</c> 时回退 <see cref="PdfReadingOrder"/>（XY-cut）。
 /// <para>
 /// 为什么需要主脊：PP-DocLayoutV4 只给“有阅读顺序语义”的标签（标题/正文/公式/竖排/参考文献）排序号，

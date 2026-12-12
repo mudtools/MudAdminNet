@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests;
 
 /// <summary>
-/// 迭代 F（BUG-01 / docs/PRD/PRD-25 §4.1）：区域语义进入索引。
+/// 迭代 F（BUG-01 / docs/需求说明-06-AI知识库.md §4.1）：区域语义进入索引。
 /// <para>
 /// 核心不变量：机器描述<b>只</b>进关键词通道与向量文本回退，绝不写进 <see cref="TextChunk.Text"/>；
 /// 纯图形/空表/印章区域即使没有正文也要产出一块可见占位分段，否则该区域在索引里等于不存在。

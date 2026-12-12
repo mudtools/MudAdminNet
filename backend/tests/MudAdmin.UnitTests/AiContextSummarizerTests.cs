@@ -11,7 +11,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests;
 
 /// <summary>
-/// 上下文摘要压缩开关（docs/PRD/AI能力完善方案.md FR-2.3）：
+/// 上下文摘要压缩开关（docs/需求说明-05-AI.md FR-2.3）：
 /// 关闭 <c>Ai:Rag:Compaction:Enabled</c> 时不调用模型，直接回退规则拼接。
 /// </summary>
 public sealed class AiContextSummarizerTests

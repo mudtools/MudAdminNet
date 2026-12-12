@@ -11,7 +11,7 @@ namespace MudAdmin.Ai;
 /// 附件装配：按 ossId 读原文件、校验上传者归属与体积，图片保留字节，
 /// 文档经 <see cref="IDocumentTextExtractor"/> 抽取为文本；失败一律显式报错，不静默丢附件。
 /// <para>
-/// <b>视觉兜底</b>（docs/PRD/PRD-13-扫描件与转曲PDF识别能力完善-v1.0.md §4.3）：
+/// <b>视觉兜底</b>（docs/需求说明-06-AI知识库.md §4.3）：
 /// 本地识别仍无文本的页，在“开关 && 模型支持视觉 && 用户已同意附件外发 &&
 /// 页数 ≤ <see cref="AiAttachmentOptions.VisionFallbackMaxPages"/>”时渲染后交模型逐页转录，
 /// 与本地文本按 <see cref="VisionSectionHeader"/> 分节合并；任一条不满足则静默降级（保留原文案）。

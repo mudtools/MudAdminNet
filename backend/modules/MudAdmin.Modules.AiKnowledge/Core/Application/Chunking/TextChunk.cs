@@ -65,14 +65,14 @@ public sealed record TextChunk
     /// 分块阶段直接产出的关键词（英文逗号分隔）：当前唯一来源是区域的 <see cref="SemanticDescription"/>。
     /// <para>
     /// 为什么必须由分块阶段携带：纯图形/空表区域没有正文，描述只能经关键词通道与向量文本回退进入索引；
-    /// 若等增强器按 <see cref="Text"/> 生成，空正文块将拿不到任何关键词（docs/PRD/PRD-25 §4.1.3）。
+    /// 若等增强器按 <see cref="Text"/> 生成，空正文块将拿不到任何关键词（docs/需求说明-06-AI知识库.md §4.1.3）。
     /// </para>
     /// </summary>
     public string? Keywords { get; init; }
 
     /// <summary>
     /// 所属区域的语义描述（视觉模型产出，仅图形/表格/印章区域可能有）；
-    /// <b>不参与坐标契约、不作为可引用正文</b>，只用于关键词通道与空正文块的向量文本回退（docs/PRD/PRD-25 §4.1）。
+    /// <b>不参与坐标契约、不作为可引用正文</b>，只用于关键词通道与空正文块的向量文本回退（docs/需求说明-06-AI知识库.md §4.1）。
     /// </summary>
     public string? SemanticDescription { get; init; }
 

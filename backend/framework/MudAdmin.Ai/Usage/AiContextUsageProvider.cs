@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Usage;
 
 /// <summary>
-/// 上下文用量（docs/PRD/AI能力完善方案.md FR-2）：
+/// 上下文用量（docs/需求说明-05-AI.md FR-2）：
 /// 复用会话存储的裁剪口径（轮数 + 字符预算）与 tokenizer 估算，
 /// 返回已用/预算/百分比、是否压缩、摘要 token 与保留轮次。
 /// <para>

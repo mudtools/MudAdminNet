@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Governance;
 
 /// <summary>
-/// 平台槽位提示词解析（docs/PRD/PRD-12 §5.1.2）：读提示词资产 → 缓存 60 秒 → 异常/缺失返回 null。
+/// 平台槽位提示词解析（docs/需求说明-05-AI.md §5.1.2）：读提示词资产 → 缓存 60 秒 → 异常/缺失返回 null。
 /// <para>
 /// <b>失败语义</b>：资产不存在、正文空白、读取异常、部署熔断（<c>Ai:PromptSlots:Enabled=false</c>）
 /// 一律返回 <c>null</c>，由调用方回退 <see cref="AiPromptSlots.BuiltIn"/>。

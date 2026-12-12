@@ -4,7 +4,7 @@ using System.Xml.Linq;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 执行端引用面门禁（docs/design/JobWorker执行端拆分方案 §4.1 / §9.7 D18）：
+/// 执行端引用面门禁（docs/需求说明-01-系统基础设施.md §4.1 / §9.7 D18）：
 /// 执行端只允许引用本端会用到的能力，禁止把 Web 专属能力（Identity 认证、Platform 序列化/MQTT）
 /// 或无关注入成本的重适配器（Persistence/Caching/组合根 Infrastructure）拖进执行进程；
 /// 模块三拆后执行端只能引 Core/Jobs，不得引 Api 程序集。
@@ -72,7 +72,7 @@ public sealed class ExecutionEndReferenceArchitectureTests
     }
 
     /// <summary>
-    /// 端口兜底必须集中在 Infrastructure.Hosting（docs/design §4.3 / §9.9-4）：
+    /// 端口兜底必须集中在 Infrastructure.Hosting（docs/需求说明-01-系统基础设施.md §4.3 / §9.9-4）：
     /// 执行端宿主在 Program.cs 里自带端口占位实现会让兜底再次散落，且真实实现装配顺序难以核对。
     /// </summary>
     [Fact]

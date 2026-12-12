@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.UnitTests.Serialization;
 
 /// <summary>
-/// JsonDefaults 三档配置的契约测试（docs/PRD/PRD-14-JSON序列化统一治理与缺陷修复-v1.0.md §6）：
+/// JsonDefaults 三档配置的契约测试（docs/需求说明-01-系统基础设施.md §6）：
 /// Web = 对前端/进程间传输（省略空值）；Storage = 落库往返（保留空值）；LocalFile = 本地文件（缩进 + 中文不转义）。
 /// </summary>
 public sealed class JsonDefaultsTests

@@ -25,7 +25,7 @@ public sealed record AiToolActionRecord(
     DateTime CreateTime);
 
 /// <summary>
-/// AI 工具动作存储（docs/PRD/PRD-AI文档工具能力完善-v1.0.md §4.5）：
+/// AI 工具动作存储（docs/需求说明-05-AI.md §4.5）：
 /// 承载“提议 + 确认”两阶段写工具的待确认提案。
 /// <para>
 /// 实现位于 Persistence.FreeSql；AI 适配器只依赖本端口，不直接使用 FreeSql。

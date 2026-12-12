@@ -3,7 +3,7 @@ using System.Text;
 namespace MudAdmin.Documents.Extraction.Tables;
 
 /// <summary>
-/// 官方表格 HTML → 纯文本（docs/PRD/PRD-25 §4.5）：<c>Section.Text</c> 与 <c>Section.Html</c> 的单元格集合
+/// 官方表格 HTML → 纯文本（docs/需求说明-06-AI知识库.md §4.5）：<c>Section.Text</c> 与 <c>Section.Html</c> 的单元格集合
 /// 必须一致，因此 Text 由<b>同一份官方 Merge HTML</b> 渲染而来，不再维护第二套匹配逻辑。
 /// <para>规则：行优先、行内制表符、行间换行、跳过空单元格、尊重 colspan/rowspan（合并格在覆盖位重复文本）。</para>
 /// </summary>

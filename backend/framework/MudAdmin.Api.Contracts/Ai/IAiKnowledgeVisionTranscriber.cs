@@ -14,7 +14,7 @@ public sealed record AiVisionTranscriptionResult(string? Text, string? FailureRe
 }
 
 /// <summary>
-/// 索引期 PDF 页面视觉转录端口（docs/PRD/PRD-20-RAG知识库缺陷修复与能力完善方案-v1.0.md §4.3.1）：
+/// 索引期 PDF 页面视觉转录端口（docs/需求说明-06-AI知识库.md §4.3.1）：
 /// 把本地 OCR 仍无文本的页图交给视觉模型转录，产出按页拼接进索引正文。
 /// <para>
 /// 实现（<c>MudAdmin.Ai.KnowledgeVisionTranscriber</c>）负责模型解析、视觉能力校验与配额预留，

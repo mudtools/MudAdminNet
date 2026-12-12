@@ -92,7 +92,7 @@ internal static partial class CrossPageSectionMerger
     {
         merged = current;
         // 只有正文参与段落续接：区域级 section 后 Title/Figure/Seal/Formula 若也参与，
-        // 会把两页标题拼成一段、把两页印章拼成一行（docs/PRD/PRD-24 §5.9）
+        // 会把两页标题拼成一段、把两页印章拼成一行（docs/需求说明-06-AI知识库.md §5.9）
         if (current.Page is not { } page || current.Html is not null || current.Kind != DocumentSectionKind.Body)
         {
             return false;

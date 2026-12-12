@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// 提示词引用读模型（docs/PRD/PRD-12 §5.2.1）：<b>派生视图</b>——解析智能体配置 JSON 得到引用，
+/// 提示词引用读模型（docs/需求说明-05-AI.md §5.2.1）：<b>派生视图</b>——解析智能体配置 JSON 得到引用，
 /// 不建关系表（配置 JSON 已是唯一真相，再建表会造出第二真相）。
 /// <para>
 /// 一次 join 读「版本 + 智能体」，在内存中按 promptKey 归并；畸形 JSON 跳过并记 Warning，绝不抛。

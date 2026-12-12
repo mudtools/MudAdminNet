@@ -13,7 +13,7 @@ namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
 /// PDF 整页渲染（PdfPig.Rendering.Skia）：把指定页渲染为 PNG + 页面几何，
-/// 供页面归一化、版面分析与 OCR 共用（docs/PRD/PRD-24 §4.1 第 2 步）。
+/// 供页面归一化、版面分析与 OCR 共用（docs/需求说明-06-AI知识库.md §4.1 第 2 步）。
 /// <para>
 /// <b>每页只渲染一次</b>：旧链路是“版面分析器内部 144 DPI 渲染一次 + OCR 渲染器 150/300 DPI 一次”，
 /// 同一页白付两遍 CPU 与内存；本实现把渲染收到唯一入口，下游只消费结果。
