@@ -22,7 +22,8 @@ public class DateTimeArchitectureTests
                  {
                      "framework", "modules",
                      Path.Combine("hosts", "MudAdmin.Api"),
-                     Path.Combine("hosts", "MudAdmin.JobWorker")
+                     Path.Combine("hosts", "MudAdmin.JobWorker"),
+                     Path.Combine("hosts", "MudAdmin.AiWorker")
                  })
         {
             var directory = Path.Combine(root, projectRoot);

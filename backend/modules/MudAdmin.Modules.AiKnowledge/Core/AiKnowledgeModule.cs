@@ -1,0 +1,77 @@
+using System.Reflection;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+using Microsoft.Extensions.Options;
+
+using FluentValidation;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
+using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.ReadModels;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Modules.AiKnowledge;
+
+public static class AiKnowledgeModule
+{
+    public static Assembly Assembly => typeof(AiKnowledgeModule).Assembly;
+
+    public static IServiceCollection AddMudAdminAiKnowledgeModule(this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddValidatorsFromAssembly(Assembly);
+        services.Configure<AiRagOptions>(configuration.GetSection("Ai:Rag"));
+        services.AddOptions<AiVectorStoreOptions>()
+            .Bind(configuration.GetSection("Ai:VectorStore"))
+            .Validate(value => value.GetValidationError() is null, "Ai:VectorStore 配置无效，请检查 Provider、集合前缀与外部连接配置")
+            .ValidateOnStart();
+        services.AddHttpClient(QdrantVectorStore.HttpClientName)
+            .ConfigureHttpClient((services, client) =>
+            {
+                var options = services.GetRequiredService<IOptions<AiVectorStoreOptions>>().Value;
+                if (Uri.TryCreate(options.QdrantEndpoint, UriKind.Absolute, out var endpoint))
+                {
+                    client.BaseAddress = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/");
+                    client.Timeout = TimeSpan.FromSeconds(30);
+                }
+            });
+        services.AddKeyedScoped<IVectorStore, BuiltInVectorStore>(AiVectorStoreOptions.BuiltIn);
+        services.AddKeyedScoped<IVectorStore, PgVectorVectorStore>(AiVectorStoreOptions.PgVector);
+        services.AddKeyedScoped<IVectorStore, QdrantVectorStore>(AiVectorStoreOptions.Qdrant);
+        // 记忆向量双通道（PRD-23 §3.4）：独立端口与集合，避免污染知识库索引路径
+        services.AddScoped<IAiMemoryVectorStore, AiMemoryVectorStore>();
+        services.AddScoped<IAiVectorStoreResolver, AiVectorStoreResolver>();
+        services.AddHealthChecks().AddCheck<AiVectorStoreHealthCheck>("vectorstore", tags: ["ready", "vectorstore"]);
+        services.AddScoped<AiKnowledgeVectorSynchronizer>();
+        services.AddScoped<KnowledgeChunker>();
+        services.AddScoped<AiKnowledgeIndexer>();
+        services.AddScoped<AiKnowledgeRetriever>();
+        services.AddScoped<IKnowledgeRetriever>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
+        services.AddScoped<IAiKnowledgePreviewer>(provider => provider.GetRequiredService<AiKnowledgeRetriever>());
+        services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
+        services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
+        services.AddScoped<IAiCitationBinder, AiCitationBinder>();
+        services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
+        services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
+        services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
+        services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
+        services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
+        services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();
+        services.AddScoped<AiKnowledgeCatalogAgentDirectory>();
+        services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
+        // 文档中心跨模块端口（只读适配器 + 导入授权器，见 AiKnowledgeDocumentIntegrationExtensions）
+        services.AddMudAdminAiKnowledgeDocumentReaders();
+        services.AddMudAdminAiKnowledgeDocumentAuthorizer();
+        return services;
+    }
+}

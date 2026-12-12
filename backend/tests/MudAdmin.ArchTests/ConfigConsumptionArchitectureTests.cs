@@ -61,13 +61,14 @@ public sealed class ConfigConsumptionArchitectureTests
     public void 业务代码不得裸读配置节()
     {
         var root = FindRepositoryRoot();
-        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 只扫 Api 与 JobWorker（AppHost 是 Aspire 编排，不属于配置治理范围）
+        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 扫 Api 与两个执行端 JobWorker/AiWorker（AppHost 是 Aspire 编排，不属于配置治理范围）
         string[] sourceDirectories =
         [
             Path.Combine(root, "backend", "framework"),
             Path.Combine(root, "backend", "modules"),
             Path.Combine(root, "backend", "hosts", "MudAdmin.Api"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker")
+            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker"),
+            Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker")
         ];
         var offenders = new List<string>();
 
@@ -120,7 +121,8 @@ public sealed class ConfigConsumptionArchitectureTests
         string[] hosts =
         [
             Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json")
+            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json"),
+            Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker", "appsettings.json")
         ];
 
         var duplicated = new List<string>();

@@ -54,8 +54,8 @@ SELECT COUNT(1) FROM sys_ai_model WHERE api_key IS NOT NULL AND api_key <> ''
 
 ## 6. 多宿主一致性
 
-- Api 与 JobWorker 共享同一份连接配置的分发快照（`appsettings.Install.json`），密钥随文件一并分发，两宿主自动一致。
-- 环境变量托管部署时，由编排保证两宿主注入相同密钥。
+- Api、JobWorker 与 AiWorker 共享同一份连接配置的分发快照（`appsettings.Install.json`），密钥随文件一并分发，各宿主自动一致。
+- 环境变量托管部署时，由编排保证各宿主注入相同密钥。
 - **警示**：切换环境形态（如删除 Local 覆盖文件改用 Install.json 密钥）会使字段加密密钥漂移，必须手工迁移口令；`ConfigConsistencyValidator` 只校验密钥存在性，无法感知漂移。
 
 ## 7. 运维要求

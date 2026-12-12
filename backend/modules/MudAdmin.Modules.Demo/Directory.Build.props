@@ -1,0 +1,10 @@
+<Project>
+  <!-- Demo 模块差异 using：公共项见 ../Directory.Build.props -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <ItemGroup>
+    <Using Include="MudAdmin.Api.Contracts.Scheduling" />
+    <Using Include="MudAdmin.SharedKernel.Constants" />
+    <Using Include="MudAdmin.SharedKernel.Utils" />
+  </ItemGroup>
+</Project>

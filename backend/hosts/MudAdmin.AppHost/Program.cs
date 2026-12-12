@@ -49,4 +49,13 @@ var worker = builder.AddProject<Projects.MudAdmin_JobWorker>("worker")
     .WaitFor(mysql)
     .WaitFor(redis);
 
+// AiWorker：独立执行端（mudadmin-ai / QRTZ_AI_），无 HTTP 端点故不加就绪探针；
+// 与 Api 镜像共用同一 DB/Redis/RabbitMQ，依赖就绪后再启动避免首帧建连失败
+var aiworker = builder.AddProject<Projects.MudAdmin_AiWorker>("aiworker")
+    .WithReference(mysql)
+    .WithReference(redis)
+    .WithReference(rabbitmq)
+    .WaitFor(mysql)
+    .WaitFor(redis);
+
 builder.Build().Run();

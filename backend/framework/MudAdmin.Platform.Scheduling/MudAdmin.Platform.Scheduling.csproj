@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Platform.Scheduling</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Quartz 调度适配：执行器注册表、广播/分片/MapReduce 语义、AdoJobStore 建表自愈。
+       只依赖应用层与抽象层，不引入 ASP.NET Core / Identity / AI / Documents。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+    <PackageReference Include="Quartz.Serialization.Json" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="MySqlConnector" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="FreeSql" />
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+  <!-- LogicalName 必须保持不变：InstallService.Quartz.cs 按该名字读取内嵌脚本 -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\db\quartz\*.sql"
+                      LogicalName="MudAdmin.Infrastructure.Install.Quartz.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+    <InternalsVisibleTo Include="MudAdmin.Modules.Demo.Tests" />
+    <InternalsVisibleTo Include="MudAdmin.ArchTests" />
+  </ItemGroup>
+
+</Project>

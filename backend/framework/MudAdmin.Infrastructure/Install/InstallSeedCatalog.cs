@@ -43,12 +43,29 @@ public static class InstallSeedCatalog
         InstallSeedData.Configs,
         Array.Empty<long>());
 
-    /// <summary>模块是否启用：按 <c>MudAdmin.Modules.{ModuleName}</c> 程序集名精确匹配，避免相近名称误判。</summary>
+    /// <summary>
+    /// 模块是否启用：按 <c>MudAdmin.Modules.{ModuleName}</c> 程序集族匹配
+    /// （模块三拆后为 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>，任一存在即视为启用），避免相近名称误判。
+    /// </summary>
     public static bool IsModuleEnabled(string moduleName, IEnumerable<Assembly> moduleAssemblies)
     {
         var expected = $"MudAdmin.Modules.{moduleName}";
         return moduleAssemblies.Any(assembly =>
-            string.Equals(assembly.GetName().Name, expected, StringComparison.OrdinalIgnoreCase));
+            ModuleFamily(assembly.GetName().Name!).Equals(expected, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>取模块根名（去掉三拆后缀 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>）。</summary>
+    internal static string ModuleFamily(string assemblyName)
+    {
+        foreach (var suffix in new[] {".Core", ".Api", ".Jobs"})
+        {
+            if (assemblyName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return assemblyName[..^suffix.Length];
+            }
+        }
+
+        return assemblyName;
     }
 
     /// <summary>收集核心与已启用模块的种子包（核心在前，模块按 Order 升序）。</summary>

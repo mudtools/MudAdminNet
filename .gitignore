@@ -12,6 +12,7 @@ bin-check/
 *.suo
 *.binlog
 *.log
+.tmp-reflect/
 TestResults/
 artifacts/
 publish/

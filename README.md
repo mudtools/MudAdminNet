@@ -18,7 +18,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 组织与权限     | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁                          | `hosts/MudAdmin.Api/Controllers/System`                     |
 | 统一资源授权   | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，前端统一 `ResourceGrantEditor`                                | `IResourceGrantService`、`/system/resource-access/schema/*` |
 | 监控运维       | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                              | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
-| 任务调度       | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                                                  | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
+| 任务调度       | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                    | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
 | 消息推送       | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                                         | `hosts/MudAdmin.Api/Controllers/Push`                       |
 | 工作流         | [warm-flow](https://gitee.com/dromara/warm-flow) 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/MudAdmin.Modules.Workflow`                         |
 | AI 对话        | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额 / 多端对话     | `hosts/MudAdmin.Api/Controllers/Ai`、`framework/MudAdmin.Ai` |
@@ -172,11 +172,12 @@ mudadmin/
 │   │   └── MudAdmin.Modules.AiKnowledge/      # AI 知识库与 RAG 检索
 │   ├── hosts/
 │   │   ├── MudAdmin.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   │   ├── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
-│   │   └── MudAdmin.JobWorker/          # Quartz 执行宿主
+│   │   ├── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + Api + 双执行端）
+│   │   ├── MudAdmin.JobWorker/          # Quartz 执行宿主（mudadmin / QRTZ_）
+│   │   └── MudAdmin.AiWorker/           # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_）
 │   ├── tests/                        # 8 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow / AiKnowledge / DocumentLibrary
 │   ├── tools/                        # gate.ps1 / contract-gate.ps1 + SeedDiff / SeedSmoke / GenCompileSmoke / AiVectorProviderSmoke
-│   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
+│   ├── appsettings.Shared.json       # 多宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
 │   └── config.manifest.json          # 配置清单（新增/删除配置键必须同步登记）
 ├── frontend/                         # pnpm workspace 根，根脚本与 catalog 所在目录
 │   ├── admin/                        # 管理端 @mud/admin-web（bell-plus / Vben 5.7 演进）
@@ -218,7 +219,7 @@ mudadmin/
 
 ### 1. 一键拉起依赖（推荐，需 Docker）
 
-在 `backend/` 下执行，Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api 与 JobWorker：
+在 `backend/` 下执行，Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api、JobWorker 与 AiWorker：
 
 ```powershell
 dotnet run --project hosts/MudAdmin.AppHost
@@ -229,20 +230,23 @@ dotnet run --project hosts/MudAdmin.AppHost
 ```powershell
 dotnet build MudAdmin.slnx
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端
+dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端（系统/业务任务）
+dotnet run --project hosts/MudAdmin.AiWorker  # AI 知识库索引执行端
 ```
 
-Api 与 JobWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），
-但两者**不共享文件**：每个宿主只读自身内容根下的 `appsettings.Install.json`（同一份连接参数的分发快照），或由部署注入同名环境变量。
-单机模式安装完成后 Api 会自动热加载连接配置，JobWorker 仍需重启。
+Api、JobWorker 与 AiWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），
+但各宿主**不共享文件**：每个宿主只读自身内容根下的 `appsettings.Install.json`（同一份连接参数的分发快照），或由部署注入同名环境变量。
+单机模式安装完成后 Api 会自动热加载连接配置，两个执行端仍需重启。
 
-**JobWorker 部署要点**：JobWorker 没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
+**执行端（JobWorker / AiWorker）部署要点**：两者都没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
 
-- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到 JobWorker 目录（两宿主各持一份快照），以 `DOTNET_ENVIRONMENT=Local` 启动；本地覆盖文件提供开发加密口令与 `Scheduling:UseAdoStore=true`。
-- **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向 Api 和 JobWorker 注入连接环境变量，无需复制文件。
+- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到两个执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Local` 启动；本地覆盖文件提供开发加密口令与 `Scheduling:UseAdoStore=true`。
+- **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向三个宿主注入连接环境变量，无需复制文件。
 - **生产 / 集群**：由容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`，禁止跨进程文件共享。
 
-JobWorker 不签发令牌，不需要 `Jwt:IssuerSigningKey`（`SecretGovernance` 传 `requireJwt=false`）；但共享配置全局开启了字段加密，两宿主都必须提供 `Encryption:Password`（本地用开发口令，生产由 `Encryption__Password` 注入），否则启动自检拒绝启动。
+两个执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
+
+执行端不签发令牌，不需要 `Jwt:IssuerSigningKey`（`SecretGovernance` 传 `requireJwt=false`）；但共享配置全局开启了字段加密，各宿主都必须提供 `Encryption:Password`（本地用开发口令，生产由 `Encryption__Password` 注入），否则启动自检拒绝启动。
 
 ### 3. 首次安装向导
 
@@ -251,7 +255,7 @@ JobWorker 不签发令牌，不需要 `Jwt:IssuerSigningKey`（`SecretGovernance
 1. 预检数据库与缓存连通性；
 2. 填写数据库 / 向量存储 / Redis / 管理员账号（向量存储可选 BuiltIn / PgVector / Qdrant，PgVector 只检测目标库扩展、不代为安装）；
 3. 自动建表、写入种子数据（核心 `InstallSeedData` + 各模块 `IInstallSeedContributor`）；
-4. 落盘 `appsettings.Install.json`，Api 热加载后数据库与缓存连接生效；向量存储为启动期快照，需重启 Api 与 JobWorker 后生效。
+4. 落盘 `appsettings.Install.json`，Api 热加载后数据库与缓存连接生效；向量存储为启动期快照，需重启 Api 与两个执行端后生效。
 
 管理端另有 `POST /system/module-seed/sync` 用于运行期缺补种子，页面 `system/module-seed`；演示数据只能经安装向导或 `POST /system/module-seed/demo-data` 写入。
 
@@ -332,11 +336,11 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 - **配置清单**：`backend/config.manifest.json` 登记全部配置叶子键与消费方，
   `ArchTests.ConfigManifestArchitectureTests` 双向校验（配置文件中未登记的键、登记了却不存在的键都会让测试变红）。
 - **公共配置**：`backend/appsettings.Shared.json` 存放跨宿主公共键（`Outbox` / `Display` / `Observability` / `Mqtt` / `Scheduling:Broadcast`），宿主文件只放差异键。
-- **启动自检**：`SecretGovernance`（密钥结构性校验）+ `ConfigConsistencyValidator`（跨键一致性，`Error` 拒绝启动、`Warning` 打印后继续），Api 与 JobWorker 同时执行。
+- **启动自检**：`SecretGovernance`（密钥结构性校验）+ `ConfigConsistencyValidator`（跨键一致性，`Error` 拒绝启动、`Warning` 打印后继续），Api、JobWorker 与 AiWorker 同时执行。
 - **密钥治理**：JWT 签发密钥、字段加密密码、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。
 - **AI 向量存储**：`Ai:VectorStore:Provider` 支持 `BuiltIn`（默认，小规模零依赖兜底）/ `PgVector` / `Qdrant`；外部连接信息只由部署注入。
 - **部署形态**：`Deployment:Profile` 表达 `Single` / `ApiOnly` / `Cluster`；`Cluster` 要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动。
-- **JobWorker 配置**：JobWorker 不参与安装，只读取自身内容根下的 `appsettings.Install.json`（部署方分发的配置快照）或环境变量，不得配置 `Install:ConfigFile` 指向 Api 目录。共享配置全局开启字段加密，JobWorker 必须提供 `Encryption:Password`（本地开发口令 / 生产 `Encryption__Password`），但不需要 JWT 签名密钥。
+- **执行端配置**：JobWorker / AiWorker 不参与安装，只读取自身内容根下的 `appsettings.Install.json`（部署方分发的配置快照）或环境变量，不得配置 `Install:ConfigFile` 指向 Api 目录。共享配置全局开启字段加密，两个执行端都必须提供 `Encryption:Password`（本地开发口令 / 生产 `Encryption__Password`），但不需要 JWT 签名密钥；调度器名与前缀必须与建表脚本一致（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）。
 
 ---
 
@@ -346,7 +350,7 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | [AGENTS.md](AGENTS.md)                                       | 硬约束、命令与阅读路由（改代码前先读）                       |
 | [backend/AGENTS.md](backend/AGENTS.md)                       | 后端分层、CQRS、事务、事件、模块范式                         |
-| [backend/README.md](backend/README.md)                       | 后端解决方案结构、请求管道、部署形态与 JobWorker 配置分发    |
+| [backend/README.md](backend/README.md)                       | 后端解决方案结构、请求管道、部署形态与执行端配置分发         |
 | [frontend/README.md](frontend/README.md)                     | 三端应用、十二个共享包、环境变量与前端门禁                   |
 | [docs/需求说明-01-系统基础设施.md](docs/需求说明-01-系统基础设施.md) | 安装 / 配置 / 事务 / 事件 / 审计 / 调度 / 推送 / 种子 / 三端底座 |
 | [docs/需求说明-02-组织机构权限架构.md](docs/需求说明-02-组织机构权限架构.md) | 组织目录、认证会话、功能权限、数据范围、资源授权             |

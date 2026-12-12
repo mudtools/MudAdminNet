@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Demo.Jobs;
 
 namespace MudAdmin.Modules.Demo.Tests;
 
@@ -60,7 +61,8 @@ public class SchedulingSmokeTests
             ["Scheduling:InstanceId"] = "test-manager",
             ["Scheduling:UseAdoStore"] = "false"
         });
-        builder.Services.AddMudAdminScheduling(builder.Configuration, typeof(DemoModule).Assembly);
+        builder.Services.AddMudAdminScheduling(builder.Configuration,
+            typeof(DemoJobsModule).Assembly, typeof(SchedulingExtensions).Assembly);
         builder.Logging.ClearProviders();
 
         using var host = builder.Build();
@@ -90,6 +92,7 @@ internal static class SchedulingSmokeTestExtensions
             })
             .Build();
         services.AddLogging(b => b.ClearProviders());
-        return services.AddMudAdminScheduling(configuration, typeof(DemoModule).Assembly);
+        return services.AddMudAdminScheduling(configuration,
+            typeof(DemoJobsModule).Assembly, typeof(SchedulingExtensions).Assembly);
     }
 }

@@ -56,8 +56,9 @@ public sealed class InfrastructureBoundaryTests
     /// <summary>§7.2 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
     private static readonly (string Prefix, string[] Owners)[] PackageFamilies =
     [
-        // Platform 的 FreeSql 仅用于加密 AOP 与 Quartz 建表自愈；系统表读写走 Persistence 端口
-        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Platform]),
+        // FreeSql：Persistence 主体；Abstractions 仅数据权限扩展；组合根与 Hosting 用于加密 AOP；
+        // Platform.Scheduling 用于 Quartz AdoJobStore 建表自愈。系统表读写一律走 Persistence 端口
+        ("FreeSql", [Persistence, Abstractions, CompositionRoot, "MudAdmin.Infrastructure.Hosting", "MudAdmin.Platform.Scheduling"]),
         ("StackExchange.Redis", [Caching]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),
@@ -69,18 +70,21 @@ public sealed class InfrastructureBoundaryTests
         ("Microsoft.Extensions.AI", [Ai, "MudAdmin.Api"]),
         ("OpenAI", [Ai]),
         ("ModelContextProtocol", [Ai, "MudAdmin.Api"]),
-        ("Quartz", [Platform, Abstractions, "MudAdmin.JobWorker"]),
-        ("Microsoft.Data.Sqlite", [Platform]),
-        ("RabbitMQ.Client", [Platform]),
+        // Quartz / AdoJobStore 方言驱动 / MQ 广播已下沉 Platform.Scheduling
+        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AiWorker"]),
+        ("Microsoft.Data.Sqlite", ["MudAdmin.Platform.Scheduling"]),
+        ("RabbitMQ.Client", ["MudAdmin.Platform.Scheduling"]),
         ("MQTTnet", [Platform]),
         ("IP2Region.Net", [Platform]),
         ("AlibabaCloud.OpenApiUtil", [Platform]),
-        ("AWSSDK.S3", [Platform]),
-        ("BouncyCastle", [Platform]),
-        ("Microsoft.Extensions.Http", [Identity, Platform, Ai]),
-        ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform]),
-        ("OpenTelemetry", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker"]),
-        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker"]),
+        ("AWSSDK.S3", ["MudAdmin.Platform.Storage"]),
+        // 字段加密（BCrypt 除外）随加密能力下沉 Hosting
+        ("BouncyCastle", ["MudAdmin.Infrastructure.Hosting"]),
+        ("Microsoft.Extensions.Http", [Identity, Platform, Ai, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core"]),
+        // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
+        ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
+        ("OpenTelemetry", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
+        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
@@ -98,13 +102,22 @@ public sealed class InfrastructureBoundaryTests
 
         foreach (var csproj in ModuleProjectFiles())
         {
+            var family = ModuleFamily(Path.GetFileNameWithoutExtension(csproj));
             foreach (var reference in ProjectReferences(csproj))
             {
                 var name = Path.GetFileNameWithoutExtension(reference);
-                if (name.StartsWith("MudAdmin.", StringComparison.Ordinal) && !allowed.Contains(name))
+                if (!name.StartsWith("MudAdmin.", StringComparison.Ordinal))
                 {
-                    offenders.Add($"{Path.GetFileName(csproj)} → {name}");
+                    continue;
                 }
+
+                // 三拆后同模块 Core/Api/Jobs 互引合法；其余仍只允许三个基础程序集
+                if (allowed.Contains(name) || ModuleFamily(name).Equals(family, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                offenders.Add($"{Path.GetFileName(csproj)} → {name}");
             }
         }
 
@@ -296,8 +309,25 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleProjectFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*")
-            .SelectMany(dir => Directory.GetFiles(dir, "*.csproj", SearchOption.TopDirectoryOnly));
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*",
+                SearchOption.TopDirectoryOnly)
+            .SelectMany(dir => Directory.GetFiles(dir, "*.csproj", SearchOption.AllDirectories))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+
+    /// <summary>取模块根名（去掉三拆后缀 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>）。</summary>
+    private static string ModuleFamily(string projectName)
+    {
+        foreach (var suffix in new[] {".Core", ".Api", ".Jobs"})
+        {
+            if (projectName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return projectName[..^suffix.Length];
+            }
+        }
+
+        return projectName;
+    }
 
     private static IEnumerable<string> ModuleSourceFiles()
         => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*")

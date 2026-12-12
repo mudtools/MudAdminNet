@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using Mediator;
 
 using Microsoft.Extensions.Logging;
@@ -16,18 +18,40 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 /// 多实例经行级租约互斥；派发失败只更新行状态并记日志，绝不反向影响已提交业务。
 /// 语义为"至少一次"，消费者需保持幂等。
 /// 传输层未注册（null）时为零行为变化：集成事件同样只做进程内分发。
+/// 多执行端拆分后（JobWorker/AiWorker 关闭中继、只登记部分模块的 Handler）：
+/// 本进程对该通知类型零消费者时**不抢占/释放租约并保留 Pending**，留给有消费者的实例处理，
+/// 避免"抢到行→无人处理→标记已派发"的事件永久丢失（见 docs/design/JobWorker执行端拆分方案 §4.5/§9.6）。
 /// </summary>
 public sealed partial class DomainEventOutboxDispatcher(
     IFreeSql fsql,
     IPublisher publisher,
     IOptions<DomainEventOutboxOptions> options,
     ILogger<DomainEventOutboxDispatcher> logger,
-    IIntegrationEventTransport? integrationTransport = null)
+    IIntegrationEventTransport? integrationTransport = null,
+    IServiceProvider? services = null)
 {
     private readonly DomainEventOutboxOptions _options = options.Value;
 
+    /// <summary>通知类型 → 本进程是否注册了消费者（注册表构建后不变，按类型缓存）</summary>
+    private readonly ConcurrentDictionary<Type, bool> _consumerCache = new();
+
+    private readonly IServiceProvider? _services = services;
+
     /// <summary>本实例派发者标识（进程号 + GUID，长度 ≤ 64）</summary>
     private readonly string _owner = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
+
+    /// <summary>本进程是否注册了该通知类型的消费者（与 Publish 内部同一解析方式，无额外副作用）。
+    /// 未注入 <see cref="IServiceProvider"/> 时（仅单元测试直接构造）退回原有「总是发布」语义。</summary>
+    private bool HasConsumers(Type notificationType)
+    {
+        if (_services is null)
+        {
+            return true;
+        }
+
+        return _consumerCache.GetOrAdd(notificationType, static (type, provider) =>
+            provider.GetServices(typeof(INotificationHandler<>).MakeGenericType(type)).Any(), _services);
+    }
 
     /// <summary>提交后立即派发指定行（失败保留 pending，交由中继重试）</summary>
     public async Task DispatchAsync(IReadOnlyList<long> ids, CancellationToken ct = default)
@@ -96,6 +120,14 @@ public sealed partial class DomainEventOutboxDispatcher(
 
             try
             {
+                // 抢占前先判定本进程是否有消费者：无则整行跳过（不抢占、不计失败），留给其他实例
+                var eventType = DomainEventOutboxSerializer.ResolveType(row.EventType);
+                if (eventType is not null && !HasConsumers(eventType))
+                {
+                    Log.LogInformation5(logger, row.EventName, row.Id);
+                    continue;
+                }
+
                 if (await TryClaimAsync(row.Id, token))
                 {
                     await DispatchRowAsync(row.Id, token);
@@ -237,6 +269,14 @@ public sealed partial class DomainEventOutboxDispatcher(
 
         try
         {
+            // 立即派发路径只有 id：反序列化后、发布前再判定一次（与中继同语义）
+            if (!HasConsumers(domainEvent.GetType()))
+            {
+                Log.LogInformation5(logger, row.EventName, id);
+                await ReleaseAsync(id, CancellationToken.None);
+                return;
+            }
+
             // 安装消息环境值：幂等发布器据此登记收件箱（Inbox）
             using (OutboxMessageContext.BeginScope(id))
             {
@@ -288,8 +328,26 @@ public sealed partial class DomainEventOutboxDispatcher(
     /// 入队异常向上抛出，由外层退避重试，避免事件已标记完成但触发器投递永久丢失。
     /// </summary>
     private async Task PublishObservedAsync(long id, DomainEventOutboxEntry row, CancellationToken ct)
-        => await publisher.Publish(
+    {
+        // 观察者不在本进程时不得发布：Mediator 对零 Handler 直接短路，发了也不会有人入队
+        if (!HasConsumers(typeof(DomainEventObserved)))
+        {
+            return;
+        }
+
+        await publisher.Publish(
             new DomainEventObserved(id, row.EventName, row.EventType, row.Payload, row.OccurredAt), ct);
+    }
+
+    /// <summary>释放租约但保持 Pending：把「本进程无消费者」与「派发失败」区分开（不动 RetryCount / NextAttemptAt）。</summary>
+    private async Task ReleaseAsync(long id, CancellationToken ct)
+    {
+        await fsql.Update<DomainEventOutboxEntry>()
+            .Set(a => a.LockOwner, (string?)null)
+            .Set(a => a.LockedUntilUnixMs, (long?)null)
+            .Where(a => a.Id == id && a.LockOwner == _owner)
+            .ExecuteAffrowsAsync(ct);
+    }
 
     private async Task MarkPublishedAsync(long id, CancellationToken ct)
     {
@@ -386,6 +444,9 @@ public sealed partial class DomainEventOutboxDispatcher(
 
         [LoggerMessage(Level = LogLevel.Information, Message = "发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条")]
         public static partial void LogInformation4(ILogger logger, int published, int dead, int inbox);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱行跳过（本进程无消费者，留待其他实例）：{EventName} #{Id}")]
+        public static partial void LogInformation5(ILogger logger, string eventName, long id);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "领域事件反序列化失败，置为死信：{EventName} #{Id}")]
         public static partial void LogError5(ILogger logger, Exception exception, string eventName, long id);

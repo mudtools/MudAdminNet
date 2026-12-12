@@ -2,6 +2,7 @@ using FreeSql;
 
 using Mediator;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -17,7 +18,8 @@ namespace MudAdmin.UnitTests;
 
 /// <summary>
 /// 发件箱派发测试（docs/需求说明-01-系统基础设施.md Outbox 章，Sqlite 本地库）：
-/// 成功标记、失败退避、重试超限死信、并发抢占互斥、不可反序列化死信。
+/// 成功标记、失败退避、重试超限死信、并发抢占互斥、不可反序列化死信；
+/// 多执行端拆分后新增：本进程无消费者时不得抢占/不得标记已派发（保留 Pending），观察者缺失时不发观察通知。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]
 public sealed class DomainEventOutboxTests : IDisposable
@@ -220,6 +222,61 @@ public sealed class DomainEventOutboxTests : IDisposable
         Assert.Equal(0, _fsql.Select<DomainEventOutboxEntry>().Count());
     }
 
+    [Fact]
+    public async Task 本进程无消费者时中继应跳过并保持待派发()
+    {
+        var writer = new DomainEventOutboxWriter(_fsql);
+        writer.Enqueue([new OutboxEvent("no-consumer")]);
+        // 不注册任何 INotificationHandler<>：模拟执行端白名单不含该事件消费者
+        var dispatcher = CreateDispatcher(withConsumers: false);
+
+        await dispatcher.DispatchPendingAsync();
+
+        await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
+        var row = SingleRow();
+        Assert.Equal(DomainEventOutboxEntry.Pending, row.Status);
+        Assert.Null(row.LockOwner);
+        Assert.Equal(0, row.RetryCount);
+        Assert.Null(row.LastError);
+    }
+
+    [Fact]
+    public async Task 本进程无消费者时立即派发应释放租约且不记失败()
+    {
+        var writer = new DomainEventOutboxWriter(_fsql);
+        var id = writer.Enqueue([new OutboxEvent("immediate-no-consumer")])[0];
+        var dispatcher = CreateDispatcher(withConsumers: false);
+
+        await dispatcher.DispatchAsync([id]);
+
+        await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
+        var row = SingleRow();
+        Assert.Equal(DomainEventOutboxEntry.Pending, row.Status);
+        Assert.Null(row.LockOwner);
+        Assert.Null(row.LockedUntilUnixMs);
+        Assert.Equal(0, row.RetryCount);
+        Assert.Null(row.LastError);
+    }
+
+    [Fact]
+    public async Task 观察者不在本进程时不应发布观察通知()
+    {
+        var writer = new DomainEventOutboxWriter(_fsql);
+        writer.Enqueue([new OutboxEvent("no-observer")]);
+        // 有事件消费者、无 DomainEventObserved 消费者（执行端白名单场景）
+        var dispatcher = CreateDispatcher(withObserver: false);
+
+        await dispatcher.DispatchPendingAsync();
+
+        var received = _publisher.ReceivedCalls()
+            .Select(c => c.GetArguments()[0])
+            .OfType<IDomainEvent>()
+            .ToList();
+        Assert.Single(received);
+        Assert.IsType<OutboxEvent>(received[0]);
+        Assert.Equal(DomainEventOutboxEntry.Published, SingleRow().Status);
+    }
+
     private void InsertRow(int status, DateTime createdAt, DateTime? publishedAt = null, long? nextAttemptMs = null)
         => _fsql.Insert(new DomainEventOutboxEntry
         {
@@ -234,9 +291,22 @@ public sealed class DomainEventOutboxTests : IDisposable
             NextAttemptAtUnixMs = nextAttemptMs
         }).ExecuteAffrows();
 
-    private DomainEventOutboxDispatcher CreateDispatcher(DomainEventOutboxOptions? options = null)
-        => new(_fsql, _publisher, Options.Create(options ?? new DomainEventOutboxOptions()),
-            NullLogger<DomainEventOutboxDispatcher>.Instance);
+    private DomainEventOutboxDispatcher CreateDispatcher(
+        DomainEventOutboxOptions? options = null, bool withConsumers = true, bool withObserver = true)
+    {
+        var services = new ServiceCollection();
+        if (withConsumers)
+        {
+            services.AddSingleton(Substitute.For<INotificationHandler<OutboxEvent>>());
+        }
+        if (withObserver)
+        {
+            services.AddSingleton(Substitute.For<INotificationHandler<DomainEventObserved>>());
+        }
+
+        return new(_fsql, _publisher, Options.Create(options ?? new DomainEventOutboxOptions()),
+            NullLogger<DomainEventOutboxDispatcher>.Instance, services: services.BuildServiceProvider());
+    }
 
     private DomainEventOutboxEntry SingleRow() => _fsql.Select<DomainEventOutboxEntry>().First()!;
 

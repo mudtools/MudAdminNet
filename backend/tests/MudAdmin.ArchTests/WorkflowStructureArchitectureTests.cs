@@ -77,7 +77,7 @@ public sealed class WorkflowStructureArchitectureTests
     [Fact]
     public void 流程引擎必须保持纯门面()
     {
-        var engineFile = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Application", "WorkflowEngine.cs");
+        var engineFile = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core", "Application", "WorkflowEngine.cs");
         if (!File.Exists(engineFile))
         {
             return;
@@ -157,7 +157,8 @@ public sealed class WorkflowStructureArchitectureTests
 
     /// <summary>模块程序集（裁剪后返回 null，门禁退化为通过）</summary>
     private static Assembly? WorkflowModuleAssembly()
-        => DependencyTests.ModuleAssemblies.FirstOrDefault(a => a.GetName().Name == ModuleName);
+        => DependencyTests.ModuleAssemblies.FirstOrDefault(
+            a => string.Equals(a.GetName().Name, ModuleName + ".Core", StringComparison.Ordinal));
 
     private static bool IsBuildOutput(string path)
     {

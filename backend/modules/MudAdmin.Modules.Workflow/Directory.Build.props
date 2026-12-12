@@ -1,0 +1,9 @@
+<Project>
+  <!-- Workflow 模块差异 using：公共项见 ../Directory.Build.props；
+       SharedKernel.Web 提供聚合事件环境注册表 AggregateEvents（仓储零工作单元注入） -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <ItemGroup>
+    <Using Include="MudAdmin.SharedKernel.Web" />
+  </ItemGroup>
+</Project>

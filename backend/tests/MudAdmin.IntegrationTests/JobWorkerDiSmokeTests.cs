@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 
+using Xunit;
+
 namespace MudAdmin.IntegrationTests;
 
 /// <summary>
@@ -13,17 +15,19 @@ namespace MudAdmin.IntegrationTests;
 [Trait("Category", "Component")]
 public class JobWorkerDiSmokeTests
 {
-    [Fact]
+    [SkippableFact]
     public async Task Worker宿主应通过构建期容器校验并完成启动()
     {
-        // 测试输出目录 backend/tests/MudAdmin.IntegrationTests/bin/Debug/net10.0 → backend 根
+        // 测试输出目录 backend/tests/MudAdmin.IntegrationTests/bin/Debug/{tfm} → backend 根
         var backendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var workerDll = Path.Combine(backendRoot, "hosts", "MudAdmin.JobWorker", "bin", "Debug", "net10.0",
+        // 双 TFM 下从输出目录段（…/bin/Debug/{tfm}/）推导当前 TFM：
+        // testhost 进程的 AppContext.TargetFrameworkName 恒为宿主运行时版本，不能代表被测程序集（评审 Q1）
+        var tfm = AppContext.BaseDirectory
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault(static segment => segment.StartsWith("net", StringComparison.Ordinal)) ?? "net10.0";
+        var workerDll = Path.Combine(backendRoot, "hosts", "MudAdmin.JobWorker", "bin", "Debug", tfm,
             "MudAdmin.JobWorker.dll");
-        if (!File.Exists(workerDll))
-        {
-            return;
-        }
+        Skip.If(!File.Exists(workerDll), $"未找到 Worker 产物 {workerDll}（门禁波次需先构建全解决方案）");
 
         var workingDirectory = Path.GetDirectoryName(workerDll);
         Assert.NotNull(workingDirectory);

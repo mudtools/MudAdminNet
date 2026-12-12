@@ -9,6 +9,7 @@ using MudAdmin.Application;
 using MudAdmin.Domain.System;
 using MudAdmin.Documents;
 using MudAdmin.Infrastructure;
+using MudAdmin.Platform.Storage;
 
 namespace MudAdmin.IntegrationTests;
 
@@ -52,6 +53,8 @@ public class DiSmokeTests
         builder.Configuration["FreeSql:AutoSyncStructure"] = "false";
         builder.Configuration["Encryption:Enabled"] = "false";
         builder.Services.AddMudAdminInfrastructure(builder.Configuration);
+        // 对象存储已从 AddMudAdminPlatform 迁出（Platform.Storage），本冒烟模拟 Web 宿主需显式装配
+        builder.Services.AddMudAdminStorage(builder.Configuration);
         // 组合根按宿主能力拆分：本冒烟模拟 Web 宿主，显式装配文档与 AI
         builder.Services.AddMudAdminDocuments(builder.Configuration);
         builder.Services.AddMudAdminAi(builder.Configuration);
@@ -135,9 +138,22 @@ public class DiSmokeTests
         {
             // 仅依赖宿主契约端口（如 IFreeSql + IFormSchemaGenerator）的 Handler 在本组合下可解析，
             // 属端口化后的预期；依赖缺席模块端口的 Handler 必须解析失败而非构造残缺实例。
+            // 执行端端口兜底（Hosting Null）会让部分端口"可解析"，但其真实实现的深层依赖
+            // （如 IDocumentFileStore → IOssProviderResolver）在本核心组合中仍缺席：
+            // 解析抛 InvalidOperationException 与返回 null 同义，都按缺失处理。
             var constructor = handler.GetConstructors().Single();
             var hasMissingDependency = constructor.GetParameters()
-                .Any(parameter => scope.ServiceProvider.GetService(parameter.ParameterType) is null);
+                .Any(parameter =>
+                {
+                    try
+                    {
+                        return scope.ServiceProvider.GetService(parameter.ParameterType) is null;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return true;
+                    }
+                });
             if (!hasMissingDependency)
             {
                 continue;

@@ -5,9 +5,13 @@ using System.Text.Json;
 using Quartz;
 
 using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
+using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
+using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.ArchTests;
@@ -64,7 +68,7 @@ public sealed class SchedulingConfigArchitectureTests
     [Fact]
     public void Demo演示任务不得出现在宿主默认调度清单()
     {
-        var demoExecutors = CollectExecutorNames(typeof(DemoModule).Assembly);
+        var demoExecutors = CollectExecutorNames(DemoJobsModule.Assembly);
         var offenders = new List<string>();
 
         foreach (var (host, file) in HostConfigFiles())
@@ -92,8 +96,9 @@ public sealed class SchedulingConfigArchitectureTests
         // 必须替换而不是追加：两个 provider 同时注册同一 DataType 会冲突。
         var root = FindRepositoryRoot();
 
-        Assert.Contains("Include=\"MySqlConnector\"", ReadCsproj(root, "MudAdmin.Platform"), StringComparison.Ordinal);
-        Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "MudAdmin.Platform"), StringComparison.Ordinal);
+        // Quartz 调度能力已下沉 MudAdmin.Platform.Scheduling，方言驱动随之迁移
+        Assert.Contains("Include=\"MySqlConnector\"", ReadCsproj(root, "MudAdmin.Platform.Scheduling"), StringComparison.Ordinal);
+        Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "MudAdmin.Platform.Scheduling"), StringComparison.Ordinal);
 
         var persistenceCsproj = ReadCsproj(root, "MudAdmin.Persistence.FreeSql");
         Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", persistenceCsproj, StringComparison.Ordinal);
@@ -115,6 +120,25 @@ public sealed class SchedulingConfigArchitectureTests
             Assert.DoesNotContain("Include=\"FreeSql.Provider.Sqlite\"", csproj, StringComparison.Ordinal);
             Assert.DoesNotContain("Include=\"System.Data.SQLite\"", csproj, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void 同一执行器不得同时出现在两个宿主的默认调度清单()
+    {
+        var byHost = HostConfigFiles()
+            .Select(host => (host.Host, Types: ReadJobs(host.File).Select(job => job.Type).ToList()))
+            .ToList();
+
+        var duplicates = byHost
+            .SelectMany((first, index) => byHost.Skip(index + 1)
+                .SelectMany(second => first.Types.Intersect(second.Types, StringComparer.OrdinalIgnoreCase)
+                    .Select(type => $"{first.Host} / {second.Host} → {type}")))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(duplicates.Count == 0,
+            "同一执行器同时出现在两个宿主会重复触发（生产两进程并发跑同一任务）：\n  " +
+            string.Join("\n  ", duplicates));
     }
 
     private static string ReadCsproj(string root, string project)
@@ -145,17 +169,25 @@ public sealed class SchedulingConfigArchitectureTests
         => CollectExecutorNames(
             typeof(MudAdminJob).Assembly,
             typeof(MudAdmin.Platform.Scheduling.QuartzSchemaInitializer).Assembly,
+            // JobWorker 自带执行器（如技能包回收）随宿主程序集
             typeof(MudAdmin.JobWorker.Jobs.SkillPackageRecycleJob).Assembly,
-            typeof(WorkflowModule).Assembly,
-            typeof(AiKnowledgeModule).Assembly,
-            typeof(DocumentLibraryModule).Assembly,
-            typeof(DemoModule).Assembly);
+            WorkflowJobsModule.Assembly,
+            AiKnowledgeJobsModule.Assembly,
+            DocumentLibraryJobsModule.Assembly,
+            DemoJobsModule.Assembly);
 
     private static IEnumerable<(string Host, string File)> HostConfigFiles()
     {
         var root = FindRepositoryRoot();
         yield return ("MudAdmin.Api", Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json"));
         yield return ("MudAdmin.JobWorker", Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json"));
+
+        // AiWorker 在批次 4 落地；文件存在即纳入门禁（缺失时不误报）
+        var aiWorkerConfig = Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker", "appsettings.json");
+        if (File.Exists(aiWorkerConfig))
+        {
+            yield return ("MudAdmin.AiWorker", aiWorkerConfig);
+        }
     }
 
     private static List<(string Name, string Type, string? Cron)> ReadJobs(string path)

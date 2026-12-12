@@ -209,7 +209,7 @@
   "rerankFieldPlaceholder": "Disable reranking for in-base Q&A",
   "previewRerankLabel": "Rerank model",
   "previewRerankPlaceholder": "Disable reranking",
-  "previewRerankQuotaHint": "Rerank calls count toward the selected model's daily quota; no quota is consumed when local ONNX reranking is enabled and the local rerank model is selected",
+  "previewRerankQuotaHint": "Rerank calls count toward the selected model's daily quota",
   "rerankModelsLoadFailed": "Failed to load rerank models; reranking has been disabled",
   "visualModelLabel": "Vision model",
   "visualModelExtra": "Used to transcribe page images that cannot be extracted directly in the Vision tier; leave empty to use the global default vision chat model; changes do not rebuild existing indexes",

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.AiWorker</RootNamespace>
+    <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- AI 工具消息（SaveAiToolGrantCommand/GetAiToolListQuery）的 Handler 在 Web 宿主，执行端不注册，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
+  </PropertyGroup>
+
+  <!-- AI 索引执行端引用面：应用层 + 本端会用到的 AiKnowledge 模块与 AI/文档重能力 + 平台调度/存储。
+       不引用 Identity / Platform / Workflow / DocumentLibrary / Demo；持久化与缓存由 Hosting 传递引入。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+  </ItemGroup>
+
+  <!-- Quartz 持久化集群宿主（AdoJobStore，独立表前缀 QRTZ_AI_） -->
+  <ItemGroup>
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+    <PackageReference Include="Quartz.Serialization.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 跨宿主公共配置（backend/appsettings.Shared.json）：与 Api 同一份文件，缺失时宿主启动即失败 -->
+    <Content Include="..\..\appsettings.Shared.json" Link="appsettings.Shared.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

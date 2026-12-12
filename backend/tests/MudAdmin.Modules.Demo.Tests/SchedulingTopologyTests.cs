@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.SharedKernel.Options;
 
@@ -213,7 +214,8 @@ public class SchedulingTopologyTests
         }
 
         builder.Configuration.AddInMemoryCollection(settings);
-        builder.Services.AddMudAdminScheduling(builder.Configuration, typeof(DemoModule).Assembly);
+        builder.Services.AddMudAdminScheduling(builder.Configuration,
+            typeof(DemoJobsModule).Assembly, typeof(SchedulingExtensions).Assembly);
         // 执行端任务落库由 IJobLogWriter 承担：测试用记录器替代数据库写入并观察真实执行
         builder.Services.AddSingleton(writer);
         builder.Logging.ClearProviders();

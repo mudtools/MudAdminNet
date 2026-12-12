@@ -99,6 +99,8 @@ public sealed class OssOptionsResolutionTests
         services.AddLogging();
         services.AddSingleton(environment);
         services.AddMudAdminPlatform(configuration);
+        // OssOptions / IOssProviderResolver 由 Platform.Storage 装配（已从 AddMudAdminPlatform 迁出）
+        services.AddMudAdminStorage(configuration);
         using var provider = services.BuildServiceProvider();
 
         var rootPath = provider.GetRequiredService<IOptions<OssOptions>>().Value.RootPath;

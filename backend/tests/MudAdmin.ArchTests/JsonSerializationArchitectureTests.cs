@@ -33,7 +33,7 @@ public sealed class JsonSerializationArchitectureTests
         // MCP 协议报文必须使用 MCP SDK 自己的序列化口径（McpJsonUtilities.DefaultOptions）
         "/Ai/McpEndpoint.cs",
         // 只做 JsonElement/JsonDocument 解析，不产生自定义序列化参数
-        "/MudAdmin.Modules.Workflow/Domain/WorkflowJson.cs",
+        "/Domain/WorkflowJson.cs",
         // 使用 HTTP 管道注入的 JsonOptions（即 MudAdminJsonOptions.Apply 的产物）
         "/Controllers/Ai/AiChatController.cs",
         // 草稿预览 SSE 与 /ai/chat/stream 同口径：同一份管道注入 JsonOptions
@@ -168,7 +168,8 @@ public sealed class JsonSerializationArchitectureTests
             Path.Combine(root, "backend", "framework"),
             Path.Combine(root, "backend", "modules"),
             Path.Combine(root, "backend", "hosts", "MudAdmin.Api"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker")
+            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker"),
+            Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker")
         ];
 
         foreach (var directory in sourceDirectories.Where(Directory.Exists))

@@ -209,7 +209,7 @@
   "rerankFieldPlaceholder": "不启用库内问答重排",
   "previewRerankLabel": "重排模型",
   "previewRerankPlaceholder": "不启用重排",
-  "previewRerankQuotaHint": "重排调用将计入所选模型每日配额；部署启用本地 ONNX 且选择本地重排模型时不消耗配额",
+  "previewRerankQuotaHint": "重排调用将计入所选模型每日配额",
   "rerankModelsLoadFailed": "重排模型列表获取失败，已降级为不启用",
   "visualModelLabel": "视觉模型",
   "visualModelExtra": "Vision 档无法直接提取文字时，用该模型转录页面图像；留空使用全局默认的视觉聊天模型；变更无需重建已有索引",

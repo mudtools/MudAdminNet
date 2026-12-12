@@ -14,6 +14,8 @@ import { VxeGrid } from 'vxe-table';
 const roleLabel: Record<string, string> = {
   api: 'pages.monitor.scheduler.instance.roleApi',
   worker: 'pages.monitor.scheduler.instance.roleWorker',
+  // AiWorker 心跳角色独立于 JobWorker（Scheduling:InstanceRole），便于运维区分两个执行端存活
+  'ai-worker': 'pages.monitor.scheduler.instance.roleAiWorker',
   unknown: 'pages.monitor.scheduler.instance.roleUnknown',
 };
 

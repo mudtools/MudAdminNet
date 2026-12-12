@@ -43,7 +43,7 @@ public class OperLogQueryDeclarationTests
         string controllerName, string actionName, string httpMethod, string permission,
         BusinessType businessType, bool crossClient)
     {
-        var controller = typeof(WorkflowModule).Assembly.GetTypes()
+        var controller = typeof(WorkflowApiModule).Assembly.GetTypes()
             .Single(type => type.Name == controllerName);
         var method = controller.GetMethod(actionName)!;
         var http = method.GetCustomAttributes<HttpMethodAttribute>(true)
@@ -80,7 +80,7 @@ public class OperLogQueryDeclarationTests
     [Fact]
     public void 工作流查询接口必须动作级声明()
     {
-        var assembly = typeof(WorkflowModule).Assembly;
+        var assembly = typeof(WorkflowApiModule).Assembly;
         var violations = new List<string>();
 
         foreach (var controller in assembly.GetTypes()

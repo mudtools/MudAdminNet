@@ -1,4 +1,5 @@
 using MudAdmin.Platform.Scheduling;
+using MudAdmin.Platform.Storage;
 using FreeSql;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -13,6 +14,7 @@ using MudAdmin.Modules.Demo.Application;
 using MudAdmin.Modules.Demo.Application.Ports;
 using MudAdmin.Modules.Demo.Domain;
 using MudAdmin.Modules.Demo.Dtos;
+using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.Demo.Tests;
@@ -61,9 +63,11 @@ public class DiSmokeTests
             o.GenerateTypesAsInternal = false;
         });
         builder.Services.AddMudAdminInfrastructure(builder.Configuration, [DemoModule.Assembly]);
-        builder.Services.AddMudAdminScheduling(builder.Configuration, DemoModule.Assembly);
+// 对象存储已从 AddMudAdminPlatform 迁出（Platform.Storage），本组合模拟 Web 宿主需显式装配
+builder.Services.AddMudAdminStorage(builder.Configuration);
+        builder.Services.AddMudAdminScheduling(builder.Configuration, DemoJobsModule.Assembly);
         builder.Services.AddMudAdminDemoModule();
-        builder.Services.AddControllers().AddApplicationPart(DemoModule.Assembly);
+        builder.Services.AddControllers().AddApplicationPart(DemoApiModule.Assembly);
 
         return builder.Build();
     }

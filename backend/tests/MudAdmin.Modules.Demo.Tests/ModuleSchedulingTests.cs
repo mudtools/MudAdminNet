@@ -1,5 +1,6 @@
 using MudAdmin.Platform.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.Modules.Demo.Jobs;
 
 namespace MudAdmin.Modules.Demo.Tests;
 
@@ -13,7 +14,7 @@ public class ModuleSchedulingTests
     [Fact]
     public void 注册表_扫描Demo模块程序集得到全部10个执行器()
     {
-        var registry = new JobExecutorRegistry([DemoModule.Assembly]);
+        var registry = new JobExecutorRegistry([DemoJobsModule.Assembly]);
         var names = registry.All.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
 
         // 注册表保留 [JobExecutor] 原始大小写，仅查找时忽略大小写

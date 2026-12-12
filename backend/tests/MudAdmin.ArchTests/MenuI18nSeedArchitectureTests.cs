@@ -49,7 +49,7 @@ public sealed class MenuI18nSeedArchitectureTests
         {
             typeof(InstallSeedCatalog).Assembly,
             typeof(Modules.DocumentLibrary.DocumentLibraryModule).Assembly,
-            Assembly.Load("MudAdmin.Modules.Workflow"),
+            typeof(MudAdmin.Modules.Workflow.WorkflowModule).Assembly
         };
         var contributors = assemblies
             .SelectMany(assembly => assembly.GetTypes())

@@ -44,9 +44,9 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 跑单个测试文
 
 | 路径                                                                  | 职责                                                                     |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `backend/framework/`                                                  | 12 个程序集：SharedKernel / Api.Contracts / Domain / Application / Infrastructure.Abstractions / 6 适配器 / 组合根 |
+| `backend/framework/`                                                  | 14 个程序集：SharedKernel / Api.Contracts / Domain / Application / Infrastructure.Abstractions / 8 适配器（含 Platform.Scheduling、Platform.Storage）/ Infrastructure.Hosting 宿主共享内核 / Infrastructure Web 组合根 |
 | `backend/modules/`                                                    | 纵向切片：Demo（范式样板）/ Workflow / DocumentLibrary / AiKnowledge      |
-| `backend/hosts/`                                                      | Api（Web 宿主）/ JobWorker（Quartz 执行端）/ AppHost（Aspire 编排）        |
+| `backend/hosts/`                                                      | Api（Web 宿主）/ JobWorker（Quartz 执行端 mudadmin/QRTZ_）/ AiWorker（AI 索引执行端 mudadmin-ai/QRTZ_AI_）/ AppHost（Aspire 编排） |
 | `backend/tests/`                                                      | ArchTests（分层门禁）/ ContractTests（契约门禁）/ UnitTests / IntegrationTests / 4 个模块测试 |
 | `backend/tools/`                                                      | `gate.ps1`、`SeedDiff`/`SeedSmoke`、`GenCompileSmoke`、覆盖率阈值          |
 | `frontend/{admin,home,app}/`                                          | 管理端 / 业务工作台 / 移动端（Vant + Capacitor）                          |

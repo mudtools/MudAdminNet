@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    模块公共工程规范（设计文档 docs/design/JobWorker执行端拆分方案-v1.0.md §6.5-C12 / D19）。
+    模块三拆（Core/Api/Jobs）后，各端的 GlobalUsings 与 Core 包补齐清单原本逐份复制，
+    改一处漏一处即编译红。这里按目录通配统一注入，各模块只保留自身差异项：
+      - 全部模块项目：公共 global using（FreeSql / Mediator / SharedKernel 基础命名空间）
+      - *.Core.csproj：公共 Microsoft.Extensions.* / Mediator / FluentValidation 包
+    模块级差异（如 Demo 的 Scheduling.Constants.Utils、Workflow 的 SharedKernel.Web）
+    放在各模块目录的 Directory.Build.props 中追加。
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <ItemGroup>
+    <Using Include="FreeSql" />
+    <Using Include="Mediator" />
+    <Using Include="MudAdmin.SharedKernel.Attributes" />
+    <Using Include="MudAdmin.SharedKernel.Domain" />
+    <Using Include="MudAdmin.SharedKernel.Exceptions" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Core'))">
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+</Project>

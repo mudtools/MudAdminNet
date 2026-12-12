@@ -317,4 +317,11 @@ public sealed record AiAssetSeedBundle(
     IReadOnlyList<AiPromptSeed> Prompts,
     AiAgentSeed Agent,
     AiAgentVersionSeed Version,
-    IReadOnlyList<AiProviderModelPresetSeed>? ProviderModelPresets = null);
+    IReadOnlyList<AiProviderModelPresetSeed>? ProviderModelPresets = null)
+{
+    /// <summary>
+    /// 执行端空种子包：AiWorker 只注册 AI 资产持久化端口（IAiAgentKnowledgeStore 等），
+    /// 不参与安装期补种；种子声明仍归 Web 组合根的 AiAssetInstallSeeds（docs §9.5.2）。
+    /// </summary>
+    public static AiAssetSeedBundle Empty { get; } = new([], null!, null!);
+}
