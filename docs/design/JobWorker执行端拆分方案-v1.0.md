@@ -1176,6 +1176,8 @@ dotnet run --project hosts/MudAdmin.JobWorker --framework net10.0
 dotnet run --project hosts/MudAdmin.AiWorker --framework net10.0
 ```
 
+> 建连即幂等执行 `PRAGMA journal_mode=WAL`（`FreeSqlHandle` → `SqlitePragmas.EnsureWriteAheadLog`）：WAL 是库文件属性，三个进程共享同一文件时读写不再互相阻塞，日志可见「SQLite 已启用 WAL」。
+
 **联调中发现并修复的 4 个问题（均为拆分引入、只有真正跑三进程才会暴露）**：
 
 | 编号 | 现象 | 根因 | 处置 |
