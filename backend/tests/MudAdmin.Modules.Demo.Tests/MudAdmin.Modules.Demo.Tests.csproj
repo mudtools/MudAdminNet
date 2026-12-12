@@ -25,9 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\Core\MudAdmin.Modules.Demo.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\Api\MudAdmin.Modules.Demo.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\Jobs\MudAdmin.Modules.Demo.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\Demo\Core\MudAdmin.Modules.Demo.Core.csproj" />
+    <ProjectReference Include="..\..\modules\Demo\Api\MudAdmin.Modules.Demo.Api.csproj" />
+    <ProjectReference Include="..\..\modules\Demo\Jobs\MudAdmin.Modules.Demo.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
     <!-- 存储装配已迁出 AddMudAdminPlatform，自包含组合需显式引用 -->

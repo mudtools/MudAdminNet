@@ -9,7 +9,7 @@ RuoYi-Vue-Plus 的 .NET 10/11 + Vue 3 重写（后端 DDD + CQRS + FreeSql，前
 | 改动范围                | 必读                                                                              |
 | ----------------------- | --------------------------------------------------------------------------------- |
 | 后端任意代码            | `backend/AGENTS.md`（分层 / CQRS / 事务 / 事件），再按能力域读 `docs/需求说明-0X-*.md` |
-| 新增后端扩展模块        | `backend/AGENTS.md` §扩展模块范式 + 照抄 `modules/MudAdmin.Modules.Demo`            |
+| 新增后端扩展模块        | `backend/AGENTS.md` §扩展模块范式 + 照抄 `modules/Demo`                             |
 | 前端共享包 `packages/*` | §5 + `frontend/README.md` §共享包                                                  |
 | 前端 `admin`/`home`/`app` | §5 + 该端 `README.md`                                                            |
 | 种子数据 / 配置键       | §6 §7 + `docs/需求说明-01-*.md` §FR-11 / §FR-2                                     |

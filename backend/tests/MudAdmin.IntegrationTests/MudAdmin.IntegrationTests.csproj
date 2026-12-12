@@ -31,9 +31,9 @@
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <!-- 端到端用例（WorkflowEndToEndTests）：需要工作流实体/种子定义直接落 SQLite；
          ClientIdCheckMiddlewareTests 直接使用 Workflow / DocumentLibrary 控制器命名空间 -->
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

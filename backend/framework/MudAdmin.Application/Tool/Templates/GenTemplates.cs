@@ -12,17 +12,17 @@ public static class GenTemplates
     /// <summary>模板标识 → 模板内容</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>
     {
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Domain/{{Model.ClassName}}.cs"] = DomainModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Dtos/{{Model.ClassName}}Dtos.cs"] = DtoModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Application/Ports/I{{Model.ClassName}}Repository.cs"] = PortModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Application/{{Model.ClassName}}Queries.cs"] = QueryModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Application/{{Model.ClassName}}Commands.cs"] = CommandModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ClassName}}Repository.cs"] = RepositoryModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ModuleNamePascal}}EntityMappings.cs"] = MappingModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs"] = QueryHandlerModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Controllers/{{Model.ClassName}}Controller.cs"] = ControllerModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/MudAdmin.Modules.{{Model.ModuleNamePascal}}.csproj"] = ProjectModel,
-        ["modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/{{Model.ModuleNamePascal}}Module.cs"] = ModuleModel,
+        ["modules/{{Model.ModuleNamePascal}}/Domain/{{Model.ClassName}}.cs"] = DomainModel,
+        ["modules/{{Model.ModuleNamePascal}}/Dtos/{{Model.ClassName}}Dtos.cs"] = DtoModel,
+        ["modules/{{Model.ModuleNamePascal}}/Application/Ports/I{{Model.ClassName}}Repository.cs"] = PortModel,
+        ["modules/{{Model.ModuleNamePascal}}/Application/{{Model.ClassName}}Queries.cs"] = QueryModel,
+        ["modules/{{Model.ModuleNamePascal}}/Application/{{Model.ClassName}}Commands.cs"] = CommandModel,
+        ["modules/{{Model.ModuleNamePascal}}/Persistence/{{Model.ClassName}}Repository.cs"] = RepositoryModel,
+        ["modules/{{Model.ModuleNamePascal}}/Persistence/{{Model.ModuleNamePascal}}EntityMappings.cs"] = MappingModel,
+        ["modules/{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs"] = QueryHandlerModel,
+        ["modules/{{Model.ModuleNamePascal}}/Controllers/{{Model.ClassName}}Controller.cs"] = ControllerModel,
+        ["modules/{{Model.ModuleNamePascal}}/MudAdmin.Modules.{{Model.ModuleNamePascal}}.csproj"] = ProjectModel,
+        ["modules/{{Model.ModuleNamePascal}}/{{Model.ModuleNamePascal}}Module.cs"] = ModuleModel,
         ["frontend/src/api/{{Model.ModuleName}}/{{Model.BusinessName}}/index.ts"] = ApiModel,
         ["frontend/src/api/{{Model.ModuleName}}/{{Model.BusinessName}}/types.ts"] = TypesModel,
         ["frontend/src/views/{{Model.ModuleName}}/{{Model.BusinessName}}/index.vue"] = IndexVueModel,
@@ -136,7 +136,7 @@ public interface I{{Model.ClassName}}Repository
     public const string QueryModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 // 读侧说明（方案 B）：此处只定义用例意图（Query），实现位于
-// modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs。
+// modules/{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs。
 using Mediator;
 using MudAdmin.Modules.{{Model.ModuleNamePascal}}.Dtos;
 using MudAdmin.Api.Contracts.Querying;

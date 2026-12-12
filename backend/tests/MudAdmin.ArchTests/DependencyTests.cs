@@ -47,7 +47,7 @@ public class DependencyTests
         var modules = new List<Assembly>();
         foreach (var csproj in Directory.EnumerateFiles(modulesRoot, "*.csproj", SearchOption.AllDirectories))
         {
-            // 三拆后工程位于 modules/MudAdmin.Modules.X/{Core,Api,Jobs}/，需递归发现
+            // 三拆后工程位于 modules/X/{Core,Api,Jobs}/，需递归发现
             if (csproj.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 || csproj.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             {

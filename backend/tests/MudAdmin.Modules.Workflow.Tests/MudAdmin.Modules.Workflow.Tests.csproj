@@ -27,9 +27,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
     <!-- 存储装配已迁出 AddMudAdminPlatform，自包含组合需显式引用 -->

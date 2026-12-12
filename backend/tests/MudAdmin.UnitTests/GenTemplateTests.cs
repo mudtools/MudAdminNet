@@ -74,15 +74,15 @@ public class GenTemplateTests
         var keys = GenTemplates.All.Keys.ToList();
 
         Assert.Equal(16, keys.Count);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Domain/{{Model.ClassName}}.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Dtos/{{Model.ClassName}}Dtos.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Application/Ports/I{{Model.ClassName}}Repository.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ClassName}}Repository.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ModuleNamePascal}}EntityMappings.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/Controllers/{{Model.ClassName}}Controller.cs", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/MudAdmin.Modules.{{Model.ModuleNamePascal}}.csproj", keys);
-        Assert.Contains("modules/MudAdmin.Modules.{{Model.ModuleNamePascal}}/{{Model.ModuleNamePascal}}Module.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/Domain/{{Model.ClassName}}.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/Dtos/{{Model.ClassName}}Dtos.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/Application/Ports/I{{Model.ClassName}}Repository.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/Persistence/{{Model.ClassName}}Repository.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/Persistence/{{Model.ModuleNamePascal}}EntityMappings.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/Controllers/{{Model.ClassName}}Controller.cs", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/MudAdmin.Modules.{{Model.ModuleNamePascal}}.csproj", keys);
+        Assert.Contains("modules/{{Model.ModuleNamePascal}}/{{Model.ModuleNamePascal}}Module.cs", keys);
         Assert.Contains(keys, k => k.StartsWith("frontend/src/views/", StringComparison.Ordinal));
         Assert.Contains(keys, k => k.StartsWith("sql/", StringComparison.Ordinal));
         Assert.DoesNotContain(keys, k => k.StartsWith("MudAdmin.", StringComparison.Ordinal));
@@ -98,12 +98,12 @@ public class GenTemplateTests
         var rendered = GenCodeRenderer.RenderAll(table);
 
         Assert.Equal(16, rendered.Count);
-        Assert.Contains("modules/MudAdmin.Modules.System/Domain/UserRole.cs", rendered.Keys);
-        Assert.Contains("modules/MudAdmin.Modules.System/Application/UserRoleQueries.cs", rendered.Keys);
-        Assert.Contains("modules/MudAdmin.Modules.System/ReadModels/UserRoleQueryHandlers.cs", rendered.Keys);
-        Assert.Contains("modules/MudAdmin.Modules.System/Controllers/UserRoleController.cs", rendered.Keys);
-        Assert.Contains("modules/MudAdmin.Modules.System/MudAdmin.Modules.System.csproj", rendered.Keys);
-        Assert.Contains("modules/MudAdmin.Modules.System/SystemModule.cs", rendered.Keys);
+        Assert.Contains("modules/System/Domain/UserRole.cs", rendered.Keys);
+        Assert.Contains("modules/System/Application/UserRoleQueries.cs", rendered.Keys);
+        Assert.Contains("modules/System/ReadModels/UserRoleQueryHandlers.cs", rendered.Keys);
+        Assert.Contains("modules/System/Controllers/UserRoleController.cs", rendered.Keys);
+        Assert.Contains("modules/System/MudAdmin.Modules.System.csproj", rendered.Keys);
+        Assert.Contains("modules/System/SystemModule.cs", rendered.Keys);
         Assert.Contains("frontend/src/api/system/userRole/index.ts", rendered.Keys);
         Assert.Contains("frontend/src/views/system/userRole/index.vue", rendered.Keys);
         Assert.Contains("sql/userRoleMenu.sql", rendered.Keys);
@@ -122,7 +122,7 @@ public class GenTemplateTests
 
         var rendered = GenCodeRenderer.RenderAll(table);
         Assert.Equal(16, rendered.Count);
-        var entity = rendered["modules/MudAdmin.Modules.System/Domain/Order.cs"];
+        var entity = rendered["modules/System/Domain/Order.cs"];
 
         Assert.Contains("class Order", entity);
         Assert.Contains("public long? OrderId", entity);
@@ -146,7 +146,7 @@ public class GenTemplateTests
         ]);
 
         var model = GenCodeRenderer.ToModel(table);
-        var entity = GenCodeRenderer.RenderAll(table)["modules/MudAdmin.Modules.System/Domain/Order.cs"];
+        var entity = GenCodeRenderer.RenderAll(table)["modules/System/Domain/Order.cs"];
 
         Assert.True(model.HasDelFlag);
         Assert.Equal("LogicalDeleteEntity", model.EntityBaseClass);
@@ -221,7 +221,7 @@ public class GenTemplateTests
             createTime
         ]);
 
-        var entity = GenCodeRenderer.RenderAll(table)["modules/MudAdmin.Modules.System/Domain/Order.cs"];
+        var entity = GenCodeRenderer.RenderAll(table)["modules/System/Domain/Order.cs"];
 
         Assert.Contains("Create(string orderNo, string remark)", entity);
         Assert.Contains("UpdateDetails(string orderNo, string remark)", entity);
@@ -240,7 +240,7 @@ public class GenTemplateTests
         ]);
 
         var mapping = GenCodeRenderer.RenderAll(
-            table)["modules/MudAdmin.Modules.System/Persistence/SystemEntityMappings.cs"];
+            table)["modules/System/Persistence/SystemEntityMappings.cs"];
 
         Assert.Contains("class SystemEntityMappings : IEntityMappingContributor", mapping);
         Assert.Contains("mappings.Map<Order>(\"biz_order\", [\"DomainEvents\"]", mapping);
@@ -257,8 +257,8 @@ public class GenTemplateTests
         table.SetColumns([GenTableColumn.FromDbColumn("id", "主键", "bigint", true, true, true, 1)]);
 
         var rendered = GenCodeRenderer.RenderAll(table);
-        var csproj = rendered["modules/MudAdmin.Modules.System/MudAdmin.Modules.System.csproj"];
-        var module = rendered["modules/MudAdmin.Modules.System/SystemModule.cs"];
+        var csproj = rendered["modules/System/MudAdmin.Modules.System.csproj"];
+        var module = rendered["modules/System/SystemModule.cs"];
 
         Assert.Contains("<FrameworkReference Include=\"Microsoft.AspNetCore.App\" />", csproj);
         Assert.Contains("MudAdmin.SharedKernel.csproj", csproj);
@@ -306,11 +306,11 @@ public class GenTemplateTests
         ]);
 
         var rendered = GenCodeRenderer.RenderAll(table);
-        var dtos = rendered["modules/MudAdmin.Modules.System/Dtos/OrderDtos.cs"];
-        var commands = rendered["modules/MudAdmin.Modules.System/Application/OrderCommands.cs"];
-        var queries = rendered["modules/MudAdmin.Modules.System/Application/OrderQueries.cs"];
-        var repository = rendered["modules/MudAdmin.Modules.System/Persistence/OrderRepository.cs"];
-        var entity = rendered["modules/MudAdmin.Modules.System/Domain/Order.cs"];
+        var dtos = rendered["modules/System/Dtos/OrderDtos.cs"];
+        var commands = rendered["modules/System/Application/OrderCommands.cs"];
+        var queries = rendered["modules/System/Application/OrderQueries.cs"];
+        var repository = rendered["modules/System/Persistence/OrderRepository.cs"];
+        var entity = rendered["modules/System/Domain/Order.cs"];
 
         var bo = dtos[(dtos.IndexOf("public class OrderBo", StringComparison.Ordinal))..];
         Assert.Contains("public long? OrderId { get; set; }", bo);

@@ -18,10 +18,10 @@
 | 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   | `Controllers/Monitor`                                                            |
 | 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                              | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`、`hosts/MudAdmin.AiWorker`      |
 | 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Infrastructure/Push`           |
-| 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/MudAdmin.Modules.Workflow`                                              |
+| 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow`                                                               |
 | AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.Ai`                   |
-| AI 知识库    | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                             | `modules/MudAdmin.Modules.AiKnowledge`                                           |
-| 文档中心     | 文档列表与卡片 / 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权                                                              | `modules/MudAdmin.Modules.DocumentLibrary`                                       |
+| AI 知识库    | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                             | `modules/AIKnowledge`                                                            |
+| 文档中心     | 文档列表与卡片 / 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权                                                              | `modules/DocumentLibrary`                                                        |
 | 业务应用     | 业务应用目录与授权、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                  | `Controllers/System/SysBusinessAppController.cs`、`sys_menu.domain`              |
 | 单据规则     | 单据编号模板 DSL + 数据库原子取号 + 服务端预览/显式重置，供在线表单、业务模块与代码生成共用                                                            | `Controllers/System/SysBillRuleController.cs`                                    |
 | 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码，产物可编译                                                          | `Controllers/Tool`                                                               |
@@ -309,7 +309,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 
 ### AI 知识库（RAG）
 
-- 模块：`modules/MudAdmin.Modules.AiKnowledge`，管理端页面在 `frontend/admin/src/views/ai-knowledge`，业务端 / APP 走只读目录接口。
+- 模块：`modules/AIKnowledge`，管理端页面在 `frontend/admin/src/views/ai-knowledge`，业务端 / APP 走只读目录接口。
 - 信息架构：一级目录「AI 知识库」下挂知识库（治理）/ 文档与索引（跨库运维台）/ 召回测试三个子页，单库工作台为隐藏路由（FR-14）。
 - 入库：文档导入 → 文本抽取（PdfPig / NPOI / PaddleOCR）→ 多策略分块（递归 / TokenAware / 分层 / 语义 / 父子块）→ 向量化。
 - 检索：向量召回 + 关键词召回（`FTS5` / `pg_trgm` / `LIKE`）→ RRF 融合 → 去重 / MMR → 重排（远程模型接口）→ 引用回溯。
@@ -325,7 +325,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 
 ## 文档中心
 
-- 模块：`modules/MudAdmin.Modules.DocumentLibrary`，管理端页面在 `document/*`，业务端 / APP 提供收藏、最近、共享、回收站与详情预览。
+- 模块：`modules/DocumentLibrary`，管理端页面在 `document/*`，业务端 / APP 提供收藏、最近、共享、回收站与详情预览。
 - 分类、标签、回收站、分享（含密码与公开访问）、访问日志、统计报表、文档级授权。
 - 文本抽取与预览：Office / PDF / 图片 OCR；前端预览走 `@vue-office/*` 与 `@file-viewer/pptx`。
 - 文件元数据统一走对象存储，业务表只存引用；删除与清理走异步作业。
@@ -347,7 +347,7 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 
 ## 工作流模块
 
-`modules/MudAdmin.Modules.Workflow` 在 .NET 侧重写 warm-flow 的**办理语义与设计器契约**，运行态采用轻量令牌模型与显式办理链，**不保留 warm-flow 的 12 表映射**。详见 [../docs/需求说明-03-工作流.md](../docs/需求说明-03-工作流.md)。
+`modules/Workflow` 在 .NET 侧重写 warm-flow 的**办理语义与设计器契约**，运行态采用轻量令牌模型与显式办理链，**不保留 warm-flow 的 12 表映射**。详见 [../docs/需求说明-03-工作流.md](../docs/需求说明-03-工作流.md)。
 
 | 源端概念                     | .NET 对应                                                               |
 | ---------------------------- | ----------------------------------------------------------------------- |

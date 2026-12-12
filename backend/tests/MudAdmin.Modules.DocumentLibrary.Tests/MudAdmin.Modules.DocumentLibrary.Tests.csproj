@@ -25,9 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />

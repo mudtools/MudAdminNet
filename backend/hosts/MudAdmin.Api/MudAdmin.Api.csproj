@@ -14,18 +14,18 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Api\MudAdmin.Modules.AiKnowledge.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\Api\MudAdmin.Modules.Demo.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\Core\MudAdmin.Modules.Demo.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\Jobs\MudAdmin.Modules.Demo.Jobs.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Api\MudAdmin.Modules.AiKnowledge.Api.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\Demo\Api\MudAdmin.Modules.Demo.Api.csproj" />
+    <ProjectReference Include="..\..\modules\Demo\Core\MudAdmin.Modules.Demo.Core.csproj" />
+    <ProjectReference Include="..\..\modules\Demo\Jobs\MudAdmin.Modules.Demo.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
   </ItemGroup>
 
   <ItemGroup>
