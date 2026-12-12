@@ -25,7 +25,8 @@ RUN dotnet publish hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj \
 # ---------- 运行阶段 ----------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 
-# 与 Api 同源的文档/OCR 依赖：SkiaSharp 需要 fontconfig/freetype，ONNX Runtime 需要 libgomp1
+# 与 Api 同源的系统依赖：SkiaSharp 需要 fontconfig/freetype；
+# libgomp1 兜底 OpenMP 系原生依赖（OCR/版面为纯 C# 内核，ONNX Runtime 已移除）。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libfontconfig1 \

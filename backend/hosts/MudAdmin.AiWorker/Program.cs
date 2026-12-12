@@ -6,7 +6,6 @@ using MudAdmin.Documents;
 using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Infrastructure.Hosting;
 using MudAdmin.Infrastructure.Observability;
-using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Persistence.FreeSql;
@@ -80,19 +79,14 @@ builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 // 文档抽取能力：OCR / 版面 / 页面渲染 / 文本抽取（索引读原文与解析）
 builder.Services.AddMudAdminDocuments(builder.Configuration);
 
-// 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）
+// 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）。
+// 文档中心导入门禁与原文下载权限的真实实现在 DocumentLibrary.Core（本端不装配），由 Hosting 统一兜底
+// （不可加锁 / 空集，与真实实现在无登录上下文下的语义一致）。
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
 // AI 资产持久化端口（IAiAgentKnowledgeStore 等）：AiKnowledge.Core 的读模型/命令直接依赖，
 // Web 侧由 Infrastructure 组合根注册，执行端用空种子包自持，不引入安装期种子声明
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
-
-// 文档中心导入门禁：真实实现在 DocumentLibrary.Core（本端不装配该模块），索引链路只读不导入，
-// 用不可得占位避免容器校验失败（与 Hosting 对 Authorizer/TextExtractor 的兜底同思路）
-builder.Services.AddScoped<IDocumentKnowledgeImportGuard, UnavailableDocumentKnowledgeImportGuard>();
-// 原文下载越权校验端口：真实实现属 DocumentLibrary.Core（本端不装配），
-// 无登录上下文时与真实实现一样返回空集；索引任务走自身授权链，不经此端口
-builder.Services.AddScoped<IDocumentDownloadAccessReader, UnavailableDocumentDownloadAccessReader>();
 
 // 对象存储真实实现：索引读原文件（IStoredFileReader 真实实现）
 builder.Services.AddMudAdminStorage(builder.Configuration);
@@ -120,27 +114,6 @@ var startupLogger = host.Services.GetRequiredService<ILogger<Program>>();
 lifetime.ApplicationStarted.Register(() => StartupLog.HostStarted(startupLogger));
 
 host.Run();
-
-/// <summary>
-/// 文档中心向知识库导入事件的并发门禁占位：AiWorker 不接收导入事件（索引任务只读原文），
-/// 统一返回「不可加锁」使误入的导入调用快速失败而非静默并发。
-/// </summary>
-internal sealed class UnavailableDocumentKnowledgeImportGuard : IDocumentKnowledgeImportGuard
-{
-    public Task<bool> LockAvailableAsync(long documentId, CancellationToken ct = default)
-        => Task.FromResult(false);
-}
-
-/// <summary>
-/// 原文下载能力端口占位：执行端无登录用户，真实实现（DocumentLibrary.Core）同样返回空集；
-/// 索引任务的可读性由 AiKnowledge 自身授权链判定，不依赖此端口。
-/// </summary>
-internal sealed class UnavailableDocumentDownloadAccessReader : IDocumentDownloadAccessReader
-{
-    public Task<IReadOnlySet<long>> GetDownloadableIdsAsync(IReadOnlyCollection<long> documentIds,
-        CancellationToken ct = default)
-        => Task.FromResult<IReadOnlySet<long>>(new HashSet<long>());
-}
 
 /// <summary>启动期日志定义（顶层语句无法声明 partial 方法，故用独立静态类；[LoggerMessage] 源生成，零分配）。</summary>
 internal static partial class StartupLog

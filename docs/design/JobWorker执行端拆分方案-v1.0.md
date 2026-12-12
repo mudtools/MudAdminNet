@@ -1,12 +1,14 @@
 # JobWorker 执行端拆分方案 v1.0
 
-> 状态：方案已落盘；四视角评审（§6）与 **2026-12-11 实施前终审**（§6.5，新增 F6-F9 / A6-A8 / C11-C13 / Q1-Q5）均已回写本文件；**实施细节见 §9（研发可直接照做）**。
+> 状态：方案已落盘；四视角评审（§6）与 **2026-12-11 实施前终审**（§6.5）、**2026-12-12 实施后复核**（§11）均已回写本文件；**实施细节见 §9（研发可直接照做）**，拆分后与实现的偏差以 §11 为准。
 > 已定决策：① AI 索引任务走独立执行端；② 接受部署上多一个执行端进程；③ 模块拆分一步到位；④ **模块维持既定三拆（Core / Api / Jobs）**（§7-D3 已确认）；⑤ **接受批次 0 的 Outbox 改动**（执行端关闭中继、Api 独占中继，§7-D2 已确认）；⑥ **本地 ONNX 只保留 OCR 抽取链路，删除本地 ONNX 重排**（重排统一走远程 `/rerank`，见 §10）。
 > 术语：**引用面** = csproj `ProjectReference`/包，决定发布产物；**注册面** = Mediator `options.Assemblies`，决定容器校验与运行时可发送的消息。
 
 ---
 
-## 1. 背景与问题（实测数据）
+## 1. 背景与问题（拆分前基线，实测数据）
+
+> 本节是**拆分前**的问题证据，用于回答"为什么要做"。**拆分后**的实测口径与结论见 §11.1，两者不可混用（旧 bin 目录不清理会持续显示拆分前体积，见 §11-R7）。
 
 | 事实 | 证据 |
 | --- | --- |
@@ -70,6 +72,8 @@ backend/modules/MudAdmin.Modules.X/
 └── Jobs/MudAdmin.Modules.X.Jobs.csproj   # Jobs/**（[JobExecutor] 执行器）；只依赖 Core
 ```
 
+> 例外（实施期确定，§11-R2）：JobWorker 额外引用 `MudAdmin.Modules.AiKnowledge.Core` 的**文档中心只读适配器**（`AddMudAdminAiKnowledgeDocumentReaders()`：`IDocumentKnowledgeImportReader` / `IDocumentKnowledgeReferenceReader`），用于回收站清理判断知识库引用（§4.3）。只装配这两个只读适配器，不装配 AiKnowledge 的 Handler / Job / 实体映射，也不拖入 `MudAdmin.Ai` / `MudAdmin.Documents`。
+>
 > 决策：维持三拆（§7-D3）。三拆的实际收益是把「执行器程序集」变成显式装配单元 —— §4.4-6 的「按端声明执行器程序集」直接落到 `Modules.X.Jobs`，门禁也能按程序集断言「Jobs 不得引用 Controllers / AspNetCore、不得定义消息与 Handler」；代价是 4 个额外 csproj 与 4 套注册方法，已接受。目录布局与文件级迁移见 §9.1 / §9.4。
 
 **hosts**
@@ -77,7 +81,7 @@ backend/modules/MudAdmin.Modules.X/
 | 宿主 | 引用 | 产物量级（预估） |
 | --- | --- | --- |
 | `MudAdmin.Api` | 全量（不变）+ 4 个模块的 Core/Api/Jobs | 不变 |
-| `MudAdmin.JobWorker` | Persistence + Caching + Platform.Scheduling + Platform.Storage + Infrastructure.Hosting + Workflow / DocumentLibrary 的 Core 与 Jobs | 1.3 GB → 数十 MB |
+| `MudAdmin.JobWorker` | Persistence + Caching + Platform.Scheduling + Platform.Storage + Infrastructure.Hosting + Workflow / DocumentLibrary 的 Core 与 Jobs（+ AiKnowledge.Core 的只读适配器，§11-R2） | **82.6 MB**（拆分后实测，干净 publish，§11.1） |
 | `MudAdmin.AiWorker`（新） | 上述 + Ai + Documents + AiKnowledge 的 Core 与 Jobs | 仍 ~1.2 GB（OCR 模型） |
 
 > AiWorker 的引用面仍会带上整份 `MudAdmin.Ai`（聊天/MCP/Agent/记忆）与整份 `MudAdmin.Documents`（Excel/PDF 导出、打印渲染、NotoSansSC 字体），虽然 `AddMudAdminAiEmbedding` 一个都不注册。注册面瘦了、引用面没瘦。若要 AiWorker 产物只剩索引链路，需再拆 `MudAdmin.Ai`（Retrieval / Chat）与 `MudAdmin.Documents`（Extraction / Office）——列为可选批次 5，不阻塞主方案。
@@ -127,8 +131,10 @@ options.Assemblies = [typeof(AiKnowledgeModule)];   // MudAdmin.Modules.AiKnowle
 | `IDocumentKnowledgeImportReader` / `IDocumentKnowledgeReferenceReader` | **真实实现**（AiKnowledge 只读适配器，见 D22） | 回收站清理任务（`document-recycle-clean`）必须真实判断知识库引用，Null 会导致误删被引用文档或任务必失败；适配器只依赖 IFreeSql，不拖入 Ai/Documents 重能力 |
 | `IDocumentKnowledgeImportAuthorizer` | **Null**（调用即抛） | 真实实现 `AiKnowledgeDocumentImportAuthorizer` 依赖 `IAiKnowledgeAccessGuard`（Web 用户操作链路），执行端不装配也不执行导入命令 |
 | `IDocumentTextExtractor` | **Null**（调用即抛） | 执行端只读模型会引用，但任务链路不发起 AI 文档读取；真实实现在 Documents |
+| `IDocumentKnowledgeImportGuard` / `IDocumentDownloadAccessReader` | JobWorker **真实实现**（DocumentLibrary.Core 在本端引用面）；AiWorker **Hosting Null**（不可加锁 / 空集） | AiWorker 不装配 DocumentLibrary，缺端口即 `ValidateOnBuild` 失败；Null 语义与真实实现在「无登录上下文」下一致。**实施后复核**：原实现是 AiWorker 宿主内联占位类，已按要求下沉 Hosting（§11-R1） |
+| `IAiAgentKnowledgeStore` 等 AI 资产端口 | **空种子包真实注册**（`AddMudAdminAiAssets(AiAssetSeedBundle.Empty)`） | 两个执行端都要：JobWorker 的技能包回收任务注入 `ISysAiSkillPackageRepository`，AiWorker 的 AiKnowledge 读模型直接依赖。种子声明仍只属 Web 组合根（§11-R3） |
 
-> 兜底实现集中到 `MudAdmin.Infrastructure.Hosting` 一处。现有 Null 共 **10 个**：Application 3（`NullAiMemoryEmbeddingProvider` / `NullAiContextUsageProvider` / `NullAiMemoryVectorSync`）、Infrastructure 6（`NullHostingPorts.cs` 4 个 + `NullClientInfo` + `NullPushSessionManager`）、Platform 1（`NullIntegrationEventTransport`）。**只迁 Infrastructure 的 6 个**；Application 的 3 个**保留原位**（`AddMudAdminApplication` 被 3 个宿主 + 8 处测试调用，模块 DI 冒烟不装 Hosting，移走会让这些测试直接红）；`NullIntegrationEventTransport` 因「集成事件传输实现必须位于基础设施层」门禁留在 Platform（§9.3.0-3）。
+> 兜底实现集中到 `MudAdmin.Infrastructure.Hosting` 一处。**实施前**统计的现有 Null 共 **10 个**：Application 3（`NullAiMemoryEmbeddingProvider` / `NullAiContextUsageProvider` / `NullAiMemoryVectorSync`）、Infrastructure 6（`NullHostingPorts.cs` 4 个 + `NullClientInfo` + `NullPushSessionManager`）、Platform 1（`NullIntegrationEventTransport`）。**只迁 Infrastructure 的 6 个**；Application 的 3 个**保留原位**（`AddMudAdminApplication` 被 3 个宿主 + 8 处测试调用，模块 DI 冒烟不装 Hosting，移走会让这些测试直接红）；`NullIntegrationEventTransport` 因「集成事件传输实现必须位于基础设施层」门禁留在 Platform（§9.3.0-3）。**实施后** `NullHostingPorts.cs` 共 **12 个兜底实现**（上述 4 个 + 3 个必补 + `NullNativePushSender` + `NullDocumentKnowledgeImportAuthorizer` / `NullDocumentTextExtractor` + 复核新增的 `NullDocumentKnowledgeImportGuard` / `NullDocumentDownloadAccessReader`），由 `AddMudAdminWorkerInfrastructure` 统一 `TryAdd` 注册。
 > **另需新增 4 个**（`NullPasswordVerifier` / `NullExcelExporter` / `NullDocumentDocxGenerator` / `NullNativePushSender`）：前 3 个今天没有 Null，是因为 Identity / Documents 提供了真实实现；`NullNativePushSender` 的真实实现（`NativePushSenderRouter`）在 Platform，执行端拆分后同样失去来源。执行端去掉对应引用后必须补齐，否则 `ValidateOnBuild` 直接失败。统一写进 `Hosting/Hosting/NullHostingPorts.cs`，抛 `ServiceException("当前宿主未启用…，请在 Api 宿主中执行该操作")`。
 > ⚠️ **AiWorker 例外**：`AddMudAdminDocuments` 以 `AddScoped`/`AddSingleton`（非 TryAdd）注册 `IExcelExporter` / `IDocumentRenderer` / `IDocumentDocxGenerator` 的真实实现，后注册者胜出 ⇒ 这 3 个端口在 **AiWorker 是真实实现、不是 Null**（评审 A7）。JobWorker 侧仍为 Null。
 
@@ -307,7 +313,7 @@ options.Assemblies = [typeof(AiKnowledgeModule)];   // MudAdmin.Modules.AiKnowle
 | 模块拆分粒度 | **维持既定三拆（Core / Api / Jobs）**，不采纳 A1 的两拆建议（理由见 §6.2-A1，落地见 §9.4） |
 | 批次 0 的 Outbox 改动 | **接受**。执行端关闭中继、Api 独占中继；Api 停机期间执行端写出的事件**积压但不丢**（行保持 `Pending`，Api 恢复后由中继补派）。改动点见 §9.6 |
 | 本地 ONNX 运行范围 | **只保留 OCR 抽取链路**（OCR/版面/表格/印章/方向/展平，进程内、模型随包内置）；**删除本地 ONNX 重排**，重排统一走远程 OpenAI 兼容 `/rerank`；不接第三方 OCR。落地见 §10 |
-| `docs/需求说明-01` FR-6 修订稿 | 待办（D6）：与批次 4 同批提交；是否单独出修订稿由实施时决定 |
+| `docs/需求说明-01` FR-6 修订稿 | **已完成**（D6，批次 4 同批）：FR-6.2 双执行端职责、FR-6.13/6.15 实例角色与 `workerOnlineCount` 口径、FR-6.17 启动引导与产物、FR-6.18 日志；前端 `roleAiWorker` 与 `workerStatus` 文案双语同步（复核见 §11.1） |
 
 ---
 
@@ -592,7 +598,7 @@ public static IServiceCollection AddMudAdminWorkerInfrastructure(this IServiceCo
 ```
 
 > **为什么必须带上消息与取号**：`Workflow/Application/Forms/FlowFormCommands.cs:308`、`Workflow/Application/Engine/WorkflowNotifier.cs:20`、`Workflow/Application/Engine/CcNodeHandler.cs:23`、`Workflow/Application/Engine/WorkflowTimeoutPolicy.cs:22`、`Workflow/Application/Configuration/WorkflowAutomationExecutor.cs:21`、`DocumentLibrary/Application/DocumentCommandHandlers.cs:28`、`AiKnowledge/Application/Commands/AiKnowledgeCommands.cs:67` 等**都在 Core**（不在 Controllers），执行端白名单里的 Handler 会直接注入 `IBillCodeGenerator` / `IMessageService`。三个实现类都在 `MudAdmin.Application/System/`，只需注册、不需迁文件。
-> `AddMudAdminAiAssets(AiAssetInstallSeeds.Assets)`（`InfrastructureExtensions.cs:78`，注册 AI 提示词仓储）**不进** worker 组合根：模块代码零引用（已 grep 核实），`AddMudAdminAiEmbedding` 注册的 `ChunkEnhancer` / `MetadataExtractor` / 视觉转录器也都不依赖提示词槽位（`IAiPromptSlotProvider` 只在 `AddMudAdminAi:53` 注册）。⚠️ 若将来执行端确实需要它，注意 `AiAssetInstallSeeds` 定义在 `MudAdmin.Infrastructure/Install/InstallSeedData.cs:624`（Web 组合根程序集），必须先把该种子类迁到 Hosting/Persistence 才能引用。
+> `AddMudAdminAiAssets(...)`（注册 AI 资产持久化端口）**原方案判定不进 worker 组合根，实施后被推翻**（§11-R3）：JobWorker 的技能包回收任务 `SkillPackageRecycleJob`（位于宿主程序集）必须解析 `ISysAiSkillPackageRepository`，AiWorker 的 AiKnowledge 读模型也直接依赖该端口。落地方式：两个执行端各调 `AddMudAdminAiAssets(AiAssetSeedBundle.Empty)`——只注册端口，不带任何安装期种子；种子声明（`AiAssetInstallSeeds.Assets`，位于 Web 组合根的 `Install/InstallSeedData.cs`）仍只在 Api 装配。执行端不参与安装，无需迁移种子类。
 
 **csproj 要点**（照 `MudAdmin.Infrastructure.csproj` 裁剪）
 
@@ -770,19 +776,20 @@ public static class WorkflowJobsModule
 #### 9.5.1 `MudAdmin.JobWorker`（改造后 `Program.cs` 关键段）
 
 ```csharp
-// 删除：using MudAdmin.Ai; using MudAdmin.Documents; using MudAdmin.Modules.AiKnowledge; using MudAdmin.Modules.Demo;
+// 删除：using MudAdmin.Ai; using MudAdmin.Documents; using MudAdmin.Modules.Demo;
 using MudAdmin.Application;
-using MudAdmin.Infrastructure.Hosting;          // 配置/可观测/执行端组合根
-using MudAdmin.Modules.DocumentLibrary;          // Core 装配入口（命名空间不变）
-using MudAdmin.Modules.DocumentLibrary.Jobs;     // 新
+using MudAdmin.Infrastructure.Hosting;           // 配置/可观测/执行端组合根
+using MudAdmin.Modules.AiKnowledge;               // 仅文档中心只读适配器（§11-R2）
+using MudAdmin.Modules.DocumentLibrary;           // Core 装配入口（命名空间不变）
+using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
-using MudAdmin.Modules.Workflow.Jobs;            // 新
+using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.Platform.Scheduling;
-using MudAdmin.Platform.Storage;                 // 新（AddMudAdminStorage）
+using MudAdmin.Platform.Storage;                  // AddMudAdminStorage
 
-// …配置加载 / Serilog / ConfigureContainer / ConfigConsistencyValidator 保持不变（:25-61）…
+// …配置加载 / Serilog / ConfigureContainer / ConfigConsistencyValidator 保持不变…
 
-builder.Services.AddMudAdminApplication();                       // 原 :65
+builder.Services.AddMudAdminApplication(registerValidators: false);   // 跳过 Application 校验器（D22）
 builder.Services.AddMediator(options =>
 {
     // 元素类型是 Mediator.AssemblyReference，只接受 System.Type（隐式取 type.Assembly），见 §4.2
@@ -792,36 +799,41 @@ builder.Services.AddMediator(options =>
     options.NotificationPublisherType = typeof(IdempotentNotificationPublisher);
 });
 
-builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
+builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
+
+// 文档中心跨模块只读适配器：回收站清理必须真实判断知识库引用（§4.3），只注册 Reader，不装配 AiKnowledge 的 Handler/Job
+builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration,
-    moduleAssemblies: [WorkflowModule.Assembly, DocumentLibraryModule.Assembly]);
-builder.Services.AddMudAdminStorage(builder.Configuration);       // 回收站清理任务真实依赖（§6.1-F1）
-
+    moduleAssemblies: [DocumentLibraryModule.Assembly, WorkflowModule.Assembly]);
+builder.Services.AddMudAdminStorage(builder.Configuration);          // 回收站清理任务真实依赖（§6.1-F1）
+builder.Services.AddMudAdminAiAssets(AiAssetSeedBundle.Empty);       // 技能包回收任务需要资产仓储端口（§11-R3）
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-jobworker");
 
-// 执行器程序集显式传入：平台 5 个清理 Job 只属本端
+// 执行器程序集显式传入：平台 5 个清理 Job 只属本端；宿主程序集自带 SkillPackageRecycleJob
 builder.Services.AddMudAdminScheduling(builder.Configuration,
     typeof(SchedulingExtensions).Assembly,
-    WorkflowJobsModule.Assembly,
-    DocumentLibraryJobsModule.Assembly);
+    typeof(Program).Assembly,
+    DocumentLibraryJobsModule.Assembly,
+    WorkflowJobsModule.Assembly);
 
-// 启动自检保留（:96-101）；启动完成日志文案保持 "JobWorker 宿主启动完成"（JobWorkerDiSmokeTests 判据）
+// 启动自检保留；启动完成日志文案保持 "JobWorker 宿主启动完成"（JobWorkerDiSmokeTests 判据）
 ```
 
-csproj：删除 `MudAdmin.Ai` / `MudAdmin.Documents` / `MudAdmin.Infrastructure` / 4 个模块旧引用；保留 `MudAdmin.Application` / `MudAdmin.SharedKernel`；新增 `MudAdmin.Infrastructure.Hosting` / `MudAdmin.Platform.Scheduling` / `MudAdmin.Platform.Storage` / `MudAdmin.Modules.Workflow.Core` + `.Jobs` / `MudAdmin.Modules.DocumentLibrary.Core` + `.Jobs`。`MudAdmin.Persistence.FreeSql` 与 `MudAdmin.Caching.Redis` 由 Hosting 传递引入，无需直接引用。
+csproj：删除 `MudAdmin.Ai` / `MudAdmin.Documents` / `MudAdmin.Infrastructure` / 4 个模块旧引用；保留 `MudAdmin.Application` / `MudAdmin.SharedKernel`；新增 `MudAdmin.Infrastructure.Hosting` / `MudAdmin.Platform.Scheduling` / `MudAdmin.Platform.Storage` / `MudAdmin.Modules.Workflow.Core` + `.Jobs` / `MudAdmin.Modules.DocumentLibrary.Core` + `.Jobs` / **`MudAdmin.Modules.AiKnowledge.Core`（只读适配器，§11-R2）**。`MudAdmin.Persistence.FreeSql` 与 `MudAdmin.Caching.Redis` 由 Hosting 传递引入，无需直接引用。
+
 
 #### 9.5.2 `MudAdmin.AiWorker`（新建）
 
 csproj = 现 `MudAdmin.JobWorker.csproj` 复制后改引用：`Application` / `Ai` / `Documents` / `Infrastructure.Hosting` / `Platform.Scheduling` / `Platform.Storage` / `SharedKernel` / `MudAdmin.Modules.AiKnowledge.Core` / `.Jobs`；保留 `MediatorEnableSourceGenerator=true`、`NoWarn MSG0005`、Quartz×3、`Mediator.SourceGenerator`、Serilog×2、`Content appsettings.Shared.json`。
 
-`Program.cs` 与 JobWorker 同构，差异只有四处：
+`Program.cs` 与 JobWorker 同构，差异只有五处：
 
 ```csharp
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);   // 索引期 LLM/Embedding/视觉转录 + 配额
 builder.Services.AddMudAdminDocuments(builder.Configuration);     // OCR / 版面 / 页面渲染 / 文本抽取
-builder.Services.AddMudAdminApplication();
+builder.Services.AddMudAdminApplication(registerValidators: false);
 builder.Services.AddMediator(options =>
 {
     options.Assemblies = [typeof(AiKnowledgeModule)];            // 只有 AiKnowledge.Core（同上，元素只接受 Type）
@@ -832,10 +844,13 @@ builder.Services.AddMediator(options =>
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration,
     moduleAssemblies: [AiKnowledgeModule.Assembly]);
+builder.Services.AddMudAdminAiAssets(AiAssetSeedBundle.Empty);    // 读模型依赖 AI 资产端口（§11-R3）
 builder.Services.AddMudAdminStorage(builder.Configuration);       // 索引读原文件（IStoredFileReader 真实实现）
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-aiworker");
 builder.Services.AddMudAdminScheduling(builder.Configuration, AiKnowledgeJobsModule.Assembly);  // 不传平台程序集
 ```
+
+> 第 5 处差异：本端**不再自带端口占位实现**。`IDocumentKnowledgeImportGuard` / `IDocumentDownloadAccessReader` 的真实实现在 DocumentLibrary.Core（本端不装配），由 `AddMudAdminWorkerInfrastructure` 统一注册 Hosting 的 Null 兜底（§11-R1）。
 
 日志文件改 `logs/aiworker-.log` / `logs/aiworker-error-.log`；启动完成文案 `"AiWorker 宿主启动完成"`（新冒烟测试判据）。
 
@@ -960,7 +975,7 @@ public static IServiceCollection AddMudAdminPersistence(this IServiceCollection 
 | `tests/MudAdmin.UnitTests/OnnxRerankClientTests.cs` | **已删除**（§10 代码层已全部落地，见 §10.6）；本行仅存档 |
 | 新增门禁的事实来源 | 所有「白名单/引用面」类门禁（`EventOwnershipArchitectureTests` / `ExecutionEndReferenceArchitectureTests` / `DependencyTests` 模块发现）必须从 csproj 与 Program.cs **提取**，不得硬编码清单（评审 C11/D18）；各门禁需带一条 canary 自证会红（Q5） |
 
-### 9.8 每批次验证命令（本机已具备 pwsh 7.5.2，交付直接用 gate.ps1）
+### 9.8 每批次验证命令（交付直接用 gate.ps1；2026-12-12 复核环境无 pwsh，见 §11.7-B6）
 
 ```powershell
 cd backend
@@ -987,7 +1002,7 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 
 - 批次 0：Api + JobWorker 同时跑，触发一次 `DocumentPurgedEvent`，断言行最终 `Published` 且 OSS 文件被删；再人为让 JobWorker 抢到一条「本端无消费者」的行，断言其保持 `Pending` 且 `RetryCount` 未增长。
 - 批次 1：`JobWorkerDiSmokeTests` 绿 + JobWorker 侧 10 个任务各真实执行一次。
-- 批次 2/3：体积对比固定用 **单 TFM + `dotnet publish`**（避免 Debug 双 TFM 叠加误判，评审 Q4）：`dotnet publish hosts/MudAdmin.JobWorker -f net10.0 -o artifacts/publish/jobworker` 后统计产物体积与 dll 清单，确认不含 `MudAdmin.Identity.dll` / `MudAdmin.Documents.dll` / `MudAdmin.Ai.dll` / OCR 模型。**2026-12-11 实测：82.8 MB / 118 个 dll，禁止项 0 命中（含 Platform.Storage 与 AiKnowledge 只读适配器，符合 D22）。**
+- 批次 2/3：体积对比固定用 **干净的单 TFM `dotnet publish`**（避免 Debug 双 TFM 叠加与"旧 bin 残留"双重误判，评审 Q4/§11-R7）：`dotnet publish hosts/MudAdmin.JobWorker -f net10.0 -c Release -o <空目录>` 后统计产物体积与 dll 清单，确认不含 `MudAdmin.Identity.dll` / `MudAdmin.Documents.dll` / `MudAdmin.Ai.dll` / OCR 模型 / onnxruntime。**2026-12-12 复测（Release/net10.0，全新输出目录）：82.6 MB / 162 个文件，禁止项 0 命中**（含 Platform.Storage 与 AiKnowledge 只读适配器，符合 D22）。⚠️ 同一时刻 `hosts/MudAdmin.JobWorker/bin/Debug/net10.0` 仍显示 **969.5 MB**，其中 `MudAdmin.Documents.dll`(17.2 MB) / `MudAdmin.Ai.dll` / `MudAdmin.Identity.dll` / 旧 `MudAdmin.Modules.Workflow.dll` 的写入时间都在拆分提交之前——**MSBuild 不删除已移除的引用产物**，禁止用增量 bin 目录验收体积。
 - 批次 4：三宿主冒烟绿；管理端任务列表能同时看到两个 scheduler 的任务，手动触发分别落到正确执行端。
 
 ### 9.9 顺序约束与风险
@@ -1051,14 +1066,97 @@ dotnet test tests/MudAdmin.IntegrationTests --nologo --filter Category=Component
 3. **OCR 模型仍双份**：Api 与 AiWorker 各自进程内加载一份（服务化不实施），这是「离线可用」换来的成本，已接受；推理走 SimdPaddleOCR 自带纯 C# 内核，ONNX Runtime 已不在任何产物中。
 4. **§2 非目标不变**：OCR/版面/Embedding 仍本地运行；变化仅是重排不再有本地实现。
 
-### 10.6 终审核对结论（2026-12-11）
+### 10.6 终审核对结论（2026-12-11 / 2026-12-12 复核）
 
-§10.2 的删除清单**已全部落地**（逐项 grep 核对）：`OnnxRerankClient.cs` / `RerankClientRouter.cs` 不存在；`AiServiceCollectionExtensions.cs` 已是 `AddHttpClient(OpenAiRerankClient.HttpClientName)` + `AddScoped<OpenAiRerankClient>` + 转发注册 `IRerankClient`；`AiOptions` 无 `OnnxRerank*`；`ConfigConsistencyValidator` 无对应校验段；`MudAdmin.Ai.csproj` 无 `Microsoft.ML.OnnxRuntime`；`Directory.Packages.props` 无该版本；`UnitTests` 无 Onnx 用例；全仓产物无 onnxruntime dll。**剩余收尾只有文案**：
+§10.2 的删除清单**已全部落地**（逐项 grep 核对）：`OnnxRerankClient.cs` / `RerankClientRouter.cs` 不存在；`AiServiceCollectionExtensions.cs` 已是 `AddHttpClient(OpenAiRerankClient.HttpClientName)` + `AddScoped<OpenAiRerankClient>` + 转发注册 `IRerankClient`；`AiOptions` 无 `OnnxRerank*`；`ConfigConsistencyValidator` 无对应校验段；`MudAdmin.Ai.csproj` 无 `Microsoft.ML.OnnxRuntime`；`Directory.Packages.props` 无该版本；`UnitTests` 无 Onnx 用例；全仓产物无 onnxruntime dll。
 
-| 位置 | 收尾动作 |
+2026-12-12 复核后的文案收尾状态（原表三行有两行在实施时已顺带完成，复核时只剩 README/Dockerfile 注释）：
+
+| 位置 | 收尾动作 | 状态 |
+| --- | --- | --- |
+| 前端 `pages/ai/knowledge.json`（zh-CN / en-US） | 删除「本地 ONNX 重排不计配额」例外 | **已完成**（全仓 `frontend/` 已无 ONNX 字样，复核 grep 0 命中） |
+| `docs/需求说明-06-AI知识库.md` FR-3.8 | 统一为「重排调用按所选模型计用量与配额」 | **已完成**（FR-9 章节仅保留 OCR/版面模型说明，且明确"随 NuGet 包内置、无外部 ONNX 资产"） |
+| `README.md` 技术栈「向量/重排」行 | 移除 `ONNX Runtime 1.32.0`（依赖已不存在） | **已修正（2026-12-12）** |
+| `hosts/MudAdmin.Api/Dockerfile` / `hosts/MudAdmin.JobWorker/Dockerfile` 注释 | 「PaddleOCR 的 ONNX Runtime 需要 libgomp1」与实际不符 | **已修正（2026-12-12）**：注释改为「OCR/版面为纯 C# 内核，ONNX Runtime 已移除」，`libgomp1` 保留为其它原生依赖兜底（不擅自减包） |
+
+⇒ 「独立批次」由「代码删除」降级为「纯文档注释清理」（D21），已随 2026-12-12 复核提交完成。
+
+---
+
+## 11. 实施后复核（2026-12-12，四视角）
+
+方法：只读核对仓库现状（宿主/框架/模块 csproj、`Program.cs`、组合根、门禁源码、`config.manifest.json`、三宿主 appsettings），并执行 `dotnet build MudAdmin.slnx -f net10.0`、`dotnet test tests/MudAdmin.ArchTests -f net10.0`、干净 `dotnet publish`（Release/net10.0）。**本节是拆分后的唯一事实来源**；与 §1/§4/§9 冲突时以本节为准。
+
+### 11.1 事实基线（实测）
+
+| 项 | 实测值 | 证据 |
+| --- | --- | --- |
+| 全量构建 | **0 error**（net10.0；复核前有 1 个 CA1859 warning，位于新门禁 `EventOwnershipArchitectureTests`，已顺手修正） | `dotnet build MudAdmin.slnx -f net10.0` |
+| 架构门禁 | `MudAdmin.ArchTests` **104 通过 / 0 失败**（含 2 条新增执行端门禁、新增「宿主不得自带端口兜底」用例及其 canary） | `dotnet test tests/MudAdmin.ArchTests -f net10.0` |
+| 交付门禁（等价步骤） | 本机无 `pwsh`（只有 Windows PowerShell 5.1，`gate.ps1` 解析失败，见 B6），按 `gate.ps1` Fast 档位逐套件执行：ArchTests 104、ContractTests 148、UnitTests 1924 通过 + **1 条既有失败（B7，与本方案无关）**、Demo 27、Workflow 989、DocumentLibrary 128、AiKnowledge 609（+3 Skip）、Integration Component 450（+1 Skip） | 逐套件 `dotnet test --no-build -f net10.0`；UnitTests 失败项经 `git stash` 回到 HEAD 重建后**同样复现** |
+| JobWorker 干净产物 | **82.6 MB / 162 个文件**；`MudAdmin.Identity/Documents/Ai`、OCR 模型、`onnxruntime` **全部 0 命中** | `dotnet publish hosts/MudAdmin.JobWorker -f net10.0 -c Release -o <空目录>` |
+| JobWorker 增量 bin | **969.5 MB**（`bin/Debug/net10.0`），含拆分提交前写入的 `MudAdmin.Documents.dll`(17.2 MB)/`MudAdmin.Ai.dll`/`MudAdmin.Identity.dll`/旧 `MudAdmin.Modules.Workflow.dll` | 目录实测 + 文件时间戳（2026-12-09） |
+| JobWorker 引用面 | 10 个 `ProjectReference`：Application / SharedKernel / Hosting / Platform.Scheduling / Platform.Storage / Workflow.Core+Jobs / DocumentLibrary.Core+Jobs / **AiKnowledge.Core（只读适配器）** | `hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj` |
+| 执行端装配 | JobWorker：白名单 2 个模块 + `AddMudAdminAiKnowledgeDocumentReaders()` + `AddMudAdminAiAssets(Empty)` + `AddMudAdminStorage()`；执行器 4 个程序集（平台 + 宿主 `Program` + 两模块 Jobs） | 两宿主 `Program.cs` |
+| 调度清单 | JobWorker **10 项**、AiWorker **3 项**、Api 无 `Jobs`；三宿主 `SchedulerName`/`TablePrefix` 显式且互不相同 | 三份 `appsettings.json` + `config.manifest.json` |
+| 门禁存在性 | `EventOwnershipArchitectureTests`（归属/Jobs 无消息/白名单从 Program.cs 提取）、`ExecutionEndReferenceArchitectureTests`（引用面 + 新增宿主兜底检查）、`SchedulingConfigArchitectureTests.同一执行器不得同时出现在两个宿主的默认调度清单` | `tests/MudAdmin.ArchTests/**` |
+| 前端与需求口径 | `role=ai-worker` 文案（zh-CN/en-US）与「三档启动命令 + `workerOnlineCount` 只统计 `role=worker`」已落地 | `frontend/**/scheduler.json`、`instance-table.vue`、`需求说明-01` FR-6.2/6.13/6.15/6.17/6.18 |
+
+### 11.2 产品经理视角
+
+| 编号 | 结论 | 说明 |
+| --- | --- | --- |
+| R1 | **原问题真实存在，且已解决** | 拆分前 JobWorker 是"第二个全量宿主"（§1）；拆分后干净产物 82.6 MB、重依赖 dll 0 命中。注意：**产物体积不是主要收益**——主要收益是 AI 索引重依赖（OCR/Skia/Ai）与调度引擎的隔离、独立升级/重启。对外汇报请用 §11.1 的干净 publish 数字，不要引用旧 bin 目录。 |
+| R2 | **业务链条完整，13 个任务归属闭环** | 10（JobWorker）+ 3（AiWorker）= 13，分配与 §6.1-F3 一致；平台 5 个清理任务只属 JobWorker，`SkillPackageRecycleJob` 属 JobWorker 宿主程序集；AiWorker 只跑 `aiKnowledgeIndex` / `VectorSync` / `VectorDelete`。 |
+| R3 | **"是否最优"仍成立，但有一个形态限制必须说清** | 不引入远程推理时，双执行端是当前能力下的最优解。限制：管理端镜像调度器读的是 `QRTZ_AI_` 表集，**开发默认 `UseAdoStore=false`（RAMJobStore）时管理端看不到 AiWorker 任务**（两个进程各有内存 JobStore）。这是形态限制而非缺陷，已在 §11.7 列为文档待补项（生产 `UseAdoStore=true` 无此问题）。 |
+| R4 | **原始方案的一个产品判断被推翻** | §9.3.3 原判"执行端不需要 `AddMudAdminAiAssets`"，实施后 JobWorker 的技能包回收与 AiWorker 的 AiKnowledge 读模型都依赖 AI 资产端口，改为两端注册 `AiAssetSeedBundle.Empty`（只装端口、不带种子），已回写 §4.3/§9.3.3/§9.5.1-2。 |
+
+### 11.3 系统架构师视角
+
+| 编号 | 结论 | 说明 |
+| --- | --- | --- |
+| R5 | **端口兜底集中化未彻底（已修）** | AiWorker `Program.cs` 曾自带 `UnavailableDocumentKnowledgeImportGuard` / `UnavailableDocumentDownloadAccessReader` 两个内联占位类（与 §4.3 集中到 Hosting 的规则冲突，也违反了 §9.9-4 的"禁止散落 Null"）。现已下沉为 `Hosting/Hosting/NullHostingPorts.cs` 的 `NullDocumentKnowledgeImportGuard` / `NullDocumentDownloadAccessReader`，由 `AddMudAdminWorkerInfrastructure` 统一 `TryAddScoped`；JobWorker 因装配 DocumentLibrary.Core 仍取真实实现（`TryAdd` 不覆盖）。 |
+| R6 | **白名单/引用面已分别治理，且门禁事实来源正确** | Mediator 白名单从 `Program.cs` 正则提取（含 canary），引用面从 csproj `ProjectReference` 提取（含 canary）；Api 侧 `ManageOnly + AdoStore` 时 `JobSchedulerBootstrap` 不写拓扑，避免管理端覆盖执行端 JobDetail。 |
+| R7 | **体积验收口径踩坑（已纠正）** | `bin/` 目录残留拆分前产物会让"拆分无效"误判（969.5 MB）。验收固定为"全新输出目录的 Release publish"，已写回 §9.8。 |
+| R8 | **双调度器 + 镜像的取舍成立** | 具名 scheduler + 独立表前缀 + 管理端只读镜像（`AutoStart=false`）+ 聚合器按执行器名路由，没有引入自研路由框架；`ISchedulerFactory` 非键控转发已补齐（Quartz 4.x 键控注册坑）。 |
+
+### 11.4 高级程序员视角
+
+| 编号 | 结论 | 说明 |
+| --- | --- | --- |
+| R9 | **重复实现已消除** | AiWorker 的两个占位类与 DocumentLibrary.Core 真实实现（`DocumentKnowledgeImportGuard` / `DocumentDownloadAccessReader`）在"无登录上下文"下语义重复，下沉 Hosting 后只有一份兜底定义。 |
+| R10 | **门禁存在失效项（已修）** | `ExecutionEndReferenceArchitectureTests` 的禁用清单原写 `MudAdmin.Caching` / `MudAdmin.Persistence`，而真实程序集名是 `MudAdmin.Caching.Redis` / `MudAdmin.Persistence.FreeSql`，两条规则永远不会命中。已改为全称，并把这两条加入 canary；同时新增「执行端宿主不得自带端口兜底实现」用例（含正反 canary），防止 R5 回归。 |
+| R11 | **注释与文档漂移已清理** | JobWorker csproj / `Program.cs` 的"批次 2/3 再瘦身""引用面不变"等已过时注释已改；`README.md` 技术栈的 `ONNX Runtime 1.32.0`、两个 Dockerfile 的"PaddleOCR 需要 ONNX Runtime"注释已改正（§10.6）。 |
+
+### 11.5 质量保障视角
+
+| 编号 | 结论 | 说明 |
+| --- | --- | --- |
+| R12 | **核心风险面已有测试** | Outbox「本进程无消费者不抢占/不标记」有 3 条单测（`DomainEventOutboxTests`）；执行端引用面/事件归属/Jobs 无消息有 ArchTests 门禁（带 canary）；两执行端各有进程级 DI 冒烟（`JobWorkerDiSmokeTests` / `AiWorkerDiSmokeTests`，`Skip.If` + 按输出目录推导 TFM）；跨宿主重复执行器有 ArchTests 断言。 |
+| R13 | **仍缺两类测试（未做，见 §11.7）** | ① 13 个调度项"各真实执行一次并断言副作用"的任务级集成测试；② "Api + 两执行端并行、无消费者进程抢到行"的跨进程事件零丢失 E2E（需 DB/Redis，属 `Category=E2E`）。二者是 §6.4 的原始要求，本批复核未新增代码。 |
+| R14 | **验收命令** | Fast：`./tools/gate.ps1`（须 pwsh 7，见 B6）；发布前 `./tools/gate.ps1 -Profile Full`。当前门禁除 B7 一条既有失败外全绿；体积/产物验收单独用 §9.8 的干净 publish 命令，不并入 gate。 |
+
+### 11.6 本次复核的改动清单
+
+| 文件 | 改动 |
 | --- | --- |
-| `frontend/packages/foundation/src/i18n/langs/zh-CN/pages/ai/knowledge.json:212`（及 `en-US` 同键） | 删除「部署启用本地 ONNX 且选择本地重排模型时不消耗配额」例外 |
-| `docs/需求说明-06-AI知识库.md` FR-3.8（`:152`） | 统一为「重排调用按所选模型计用量与配额」 |
-| `backend/README.md:312` | 「重排（模型接口或 ONNX）」→「重排（远程模型接口）」 |
+| `framework/MudAdmin.Infrastructure.Hosting/Hosting/NullHostingPorts.cs` | 新增 `NullDocumentKnowledgeImportGuard` / `NullDocumentDownloadAccessReader` |
+| `framework/MudAdmin.Infrastructure.Hosting/WorkerInfrastructureExtensions.cs` | `TryAddScoped` 注册上述两个兜底端口 |
+| `hosts/MudAdmin.AiWorker/Program.cs` | 删除两个宿主内联占位类与对应注册，改由 Hosting 兜底；清理未用 using |
+| `hosts/MudAdmin.JobWorker/Program.cs`、`MudAdmin.JobWorker.csproj` | 修正过时注释（批次 2/3 / 引用面） |
+| `tests/MudAdmin.ArchTests/ExecutionEndReferenceArchitectureTests.cs` | 修正失效禁用项为真实程序集名、扩充 canary、新增"宿主不得自带端口兜底"用例 |
+| `tests/MudAdmin.ArchTests/EventOwnershipArchitectureTests.cs` | 返回类型改 `List<>`（消除 CA1859） |
+| `README.md`、`hosts/MudAdmin.Api/Dockerfile`、`hosts/MudAdmin.JobWorker/Dockerfile` | 移除/修正已不存在的 ONNX Runtime 表述 |
+| 本文档 | §1 标注为拆分前基线；§4.1/§4.3/§8/§9.3.3/§9.5.1/§9.5.2/§9.8/§10.6 与实现对齐；新增 §11 |
 
-⇒ 「独立批次」由「代码删除」降级为「纯文档/i18n 清理」（D21），可与任意批次合并提交。
+### 11.7 剩余待办（明确未做）
+
+| 编号 | 事项 | 原因 / 最小落地方式 |
+| --- | --- | --- |
+| B1 | 13 个调度项的任务级集成测试 | 现有仅覆盖 3 个（`AiKnowledgeIndexJobTests` / `OperLogCleanJobTests` / `JobLogQueryTests` 相关）。建议在 `MudAdmin.IntegrationTests` 用 SQLite + RAMJobStore 逐项执行并断言副作用，`Requires=MySQL` 的用例用 `Skip.If`。 |
+| B2 | 跨进程事件零丢失 E2E | 需 Api + 两执行端同时连同一 DB/Redis；建议 `Trait("Category","E2E")` + `Skip.If`，断言"无消费者进程抢到的行保持 Pending 且 RetryCount 不变，Api 中继最终置 Published"。 |
+| B3 | RAM 模式（`UseAdoStore=false`）管理端看不到 AiWorker 任务的说明 | 属开发形态限制。建议在 `backend/README.md` §执行端部署与配置分发 补一句，并在调度中心页 `useAdoStore=false` 时给出提示文案（前端改动，未做）。 |
+| B4 | AiWorker 容器镜像 | 仓库仅提供 Api / JobWorker 两个 Dockerfile；AiWorker 目前靠 `publish.bat` 产出目录部署。若需容器化，需复制 JobWorker Dockerfile（注意 OCR 需要 fontconfig/freetype + libgomp1），未做。 |
+| B5 | 可选批次 5：再拆 `MudAdmin.Ai` / `MudAdmin.Documents` | D11 既有取舍，AiWorker 产物仍含聊天/Office 代码，不阻塞主方案。 |
+| B6 | `gate.ps1` 在只有 Windows PowerShell 5.1 的机器上无法解析（UTF-8 无 BOM + 中文注释 → 乱码报 `ParserError`） | 本次复核环境即如此，改用「§11.1 等价步骤」逐套件执行。建议二选一：给 `gate.ps1`（及 `coverage-report.ps1`）加 UTF-8 BOM，或在 README 明确"必须用 pwsh 7"。本次未改脚本（避免与拆分无关的编码变更）。 |
+| B7 | `UnitTests.PdfPageRendererTests.多页请求应按页号升序返回` 既有失败 | **与拆分无关**：`git stash` 回 HEAD 重建后同样失败（`dpi=72` 时 `PdfPageRenderer.RenderPage` → `GetPageAsPng(scale=1f)` 未产出字节，`RenderAsync` 返回空集合；同文件 150 DPI 用例通过）。修复点在 `MudAdmin.Documents/Extraction/PdfPageRenderer.cs` 的 DPI/缩放边界，需单独排查，不在本次范围。 |

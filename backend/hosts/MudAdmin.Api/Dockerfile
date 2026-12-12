@@ -30,7 +30,7 @@ RUN dotnet publish hosts/MudAdmin.Api/MudAdmin.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 
 # SkiaSharp（验证码、文档 OCR 渲染）走系统 fontconfig/freetype；
-# PaddleOCR 的 ONNX Runtime 需要 libgomp1；curl 供 HEALTHCHECK 与探针使用。
+# libgomp1 兜底 OpenMP 系原生依赖（OCR/版面为 SimdPaddleOCR 纯 C# 内核，ONNX Runtime 已移除）；curl 供 HEALTHCHECK 与探针使用。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libfontconfig1 \
