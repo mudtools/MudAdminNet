@@ -20,10 +20,10 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 监控运维       | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                              | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
 | 任务调度       | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                    | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
 | 消息推送       | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                                         | `hosts/MudAdmin.Api/Controllers/Push`                       |
-| 工作流         | [warm-flow](https://gitee.com/dromara/warm-flow) 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/MudAdmin.Modules.Workflow`                         |
+| 工作流         | [warm-flow](https://gitee.com/dromara/warm-flow) 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow`                                          |
 | AI 对话        | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额 / 多端对话     | `hosts/MudAdmin.Api/Controllers/Ai`、`framework/MudAdmin.Ai` |
-| AI 知识库      | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                                         | `modules/MudAdmin.Modules.AiKnowledge`                      |
-| 文档中心       | 文档列表（卡片/列表）/ 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权；Office 与 PDF 前端预览                                             | `modules/MudAdmin.Modules.DocumentLibrary`                  |
+| AI 知识库      | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                                         | `modules/AIKnowledge`                                       |
+| 文档中心       | 文档列表（卡片/列表）/ 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权；Office 与 PDF 前端预览                                             | `modules/DocumentLibrary`                                   |
 | 业务应用       | 业务应用目录与「我的应用」、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                     | `hosts/MudAdmin.Api/Controllers/System/SysBusinessAppController.cs` |
 | 单据规则       | 单据编号模板 DSL + 数据库原子取号 + 服务端预览/显式重置，供在线表单、业务模块与代码生成共用                                                                       | `hosts/MudAdmin.Api/Controllers/System/SysBillRuleController.cs` |
 | 代码生成       | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码，产物可编译                                                                     | `hosts/MudAdmin.Api/Controllers/Tool`                       |
@@ -379,7 +379,7 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 | 前端原始上游 | [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（Vben 5.7）                  | bell-plus 的上游，MIT                                       |
 | OCR          | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)                                  | 文档文本抽取的图片识别能力来源                              |
 
-- **工作流**：`modules/MudAdmin.Modules.Workflow` 自 .NET 侧自研移植 warm-flow 的办理语义与设计器契约
+- **工作流**：`modules/Workflow` 自 .NET 侧自研移植 warm-flow 的办理语义与设计器契约
   （对应源端 `ruoyi-workflow` + warm-flow 2.1.1），运行态采用轻量令牌模型与显式办理链，覆盖通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 /
   会签 / 票签 / 委派 / 加减签 / 互斥并行网关 / 超时自动审批；设计器按 warm-flow UI 的 HTTP 契约实现。详见 [docs/需求说明-03-工作流.md](docs/需求说明-03-工作流.md)。
 - `frontend/admin/` 保留上游的 `LICENSE`（MIT，`Copyright (c) 2024-present, Vben`）与 `changelog.md`，

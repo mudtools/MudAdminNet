@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
   </ItemGroup>

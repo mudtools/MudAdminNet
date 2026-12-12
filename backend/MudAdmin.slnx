@@ -7,18 +7,18 @@
     <Project Path="hosts/MudAdmin.Worker/MudAdmin.Worker.csproj" />
   </Folder>
   <Folder Name="/modules/">
-    <Project Path="modules/MudAdmin.Modules.AiKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />
-    <Project Path="modules/MudAdmin.Modules.AiKnowledge/Core/MudAdmin.Modules.AiKnowledge.Core.csproj" />
-    <Project Path="modules/MudAdmin.Modules.AiKnowledge/Jobs/MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Demo/Api/MudAdmin.Modules.Demo.Api.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Demo/Core/MudAdmin.Modules.Demo.Core.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Demo/Jobs/MudAdmin.Modules.Demo.Jobs.csproj" />
-    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/Api/MudAdmin.Modules.DocumentLibrary.Api.csproj" />
-    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/Core/MudAdmin.Modules.DocumentLibrary.Core.csproj" />
-    <Project Path="modules/MudAdmin.Modules.DocumentLibrary/Jobs/MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Workflow/Api/MudAdmin.Modules.Workflow.Api.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Workflow/Core/MudAdmin.Modules.Workflow.Core.csproj" />
-    <Project Path="modules/MudAdmin.Modules.Workflow/Jobs/MudAdmin.Modules.Workflow.Jobs.csproj" />
+    <Project Path="modules/AIKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />
+    <Project Path="modules/AIKnowledge/Core/MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <Project Path="modules/AIKnowledge/Jobs/MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+    <Project Path="modules/Demo/Api/MudAdmin.Modules.Demo.Api.csproj" />
+    <Project Path="modules/Demo/Core/MudAdmin.Modules.Demo.Core.csproj" />
+    <Project Path="modules/Demo/Jobs/MudAdmin.Modules.Demo.Jobs.csproj" />
+    <Project Path="modules/DocumentLibrary/Api/MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <Project Path="modules/DocumentLibrary/Core/MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <Project Path="modules/DocumentLibrary/Jobs/MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <Project Path="modules/Workflow/Api/MudAdmin.Modules.Workflow.Api.csproj" />
+    <Project Path="modules/Workflow/Core/MudAdmin.Modules.Workflow.Core.csproj" />
+    <Project Path="modules/Workflow/Jobs/MudAdmin.Modules.Workflow.Jobs.csproj" />
   </Folder>
   <Folder Name="/framework/">
     <Project Path="framework/MudAdmin.Ai/MudAdmin.Ai.csproj" />

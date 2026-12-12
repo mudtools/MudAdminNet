@@ -41,8 +41,8 @@ MudAdmin.slnx
 │   ├── MudAdmin.Platform.Storage/ # 适配器：OSS provider/文件存储/存储启动诊断（Api + 两执行端）
 │   ├── MudAdmin.Infrastructure.Hosting/ # 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/CurrentUserAccessor/执行端端口兜底与组合根
 │   └── MudAdmin.Infrastructure/   # Web 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform（= Hosting 超集）
-├── modules/MudAdmin.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
-├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植，引擎为纯门面；详见「扩展模块范式」末节）
+├── modules/Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
+├── modules/Workflow/ # 工作流模块（warm-flow 移植，引擎为纯门面；详见「扩展模块范式」末节）
 ├── hosts/
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 │   ├── MudAdmin.AppHost/          # Aspire 开发编排
@@ -259,7 +259,7 @@ MudAdmin.slnx
 
 ## 扩展模块范式
 
-一个模块 = 一个程序集 `modules/MudAdmin.Modules.{Module}/`，纵向切片自包含全部层次：
+一个模块 = 一个程序集 `modules/{Module}/`，纵向切片自包含全部层次：
 `Domain/`、`Dtos/`、`Application/`（Commands/Queries/Validators/Ports）、`Persistence/`（仓储 + 映射贡献者）、
 `ReadModels/`、`Notifications/`、`Jobs/`（可选）、`Controllers/`、`{Module}Module.cs`（`Assembly` + `AddMudAdmin{Module}Module`）、csproj。
 

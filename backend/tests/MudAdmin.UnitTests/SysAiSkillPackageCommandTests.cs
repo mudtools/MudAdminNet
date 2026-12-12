@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
@@ -56,7 +55,7 @@ public sealed class SysAiSkillPackageCommandTests
     {
         var repository = Substitute.For<ISysAiSkillPackageRepository>();
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, NoReferences(), EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, NoReferences(), EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new SetAiSkillPackageStatusCommand([1], "deleted"), default).AsTask());
@@ -74,7 +73,7 @@ public sealed class SysAiSkillPackageCommandTests
         repository.UpdateAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>())
             .Returns(false);
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, NoReferences(), EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, NoReferences(), EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             handler.Handle(new SetAiSkillPackageStatusCommand([1], "1", AiSkillScopes.Version), default).AsTask());
@@ -91,7 +90,7 @@ public sealed class SysAiSkillPackageCommandTests
                 new(9, "客服助手", 3, "1"),
             ]));
         var handler = new SysAiSkillPackageHandlers.DeleteHandler(
-            repository, skillStore, EnabledOptions(), TimeProvider.System, Substitute.For<ICacheStore>());
+            repository, skillStore, EnabledOptions(), TimeProvider.System, Substitute.For<IAiSkillPackageCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new DeleteAiSkillPackageCommand([7], AiSkillScopes.Version), default).AsTask());
@@ -117,7 +116,7 @@ public sealed class SysAiSkillPackageCommandTests
             disabledOptions,
             TimeProvider.System,
             NullLogger<SysAiSkillPackageHandlers.UploadHandler>.Instance,
-            Substitute.For<ICacheStore>());
+            Substitute.For<IAiSkillPackageCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new UploadAiSkillPackageCommand("skill.zip", "application/zip", [1, 2, 3], null), default).AsTask());
@@ -134,7 +133,7 @@ public sealed class SysAiSkillPackageCommandTests
         repository.SoftDeleteAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>())
             .Returns(1);
         var handler = new SysAiSkillPackageHandlers.DeleteHandler(
-            repository, NoReferences(), EnabledOptions(), TimeProvider.System, Substitute.For<ICacheStore>());
+            repository, NoReferences(), EnabledOptions(), TimeProvider.System, Substitute.For<IAiSkillPackageCatalog>());
 
         await handler.Handle(new DeleteAiSkillPackageCommand([7, 7], AiSkillScopes.Version), default);
 
@@ -158,7 +157,7 @@ public sealed class SysAiSkillPackageCommandTests
         skillStore.ListReferencesBySkillIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>([new(9, "客服助手", 1, "1")]));
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, skillStore, EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, skillStore, EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new SetAiSkillPackageStatusCommand([1], "1"), default).AsTask());
@@ -181,7 +180,7 @@ public sealed class SysAiSkillPackageCommandTests
                 CreateEntity(call.Arg<long>(), name: "shared", version: (int)call.Arg<long>())));
         repository.UpdateAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>()).Returns(true);
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, NoReferences(), EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, NoReferences(), EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         await handler.Handle(new SetAiSkillPackageStatusCommand([1], "1"), default);
 
@@ -205,7 +204,7 @@ public sealed class SysAiSkillPackageCommandTests
         repository.UpdateAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>()).Returns(true);
         var skillStore = NoReferences();
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, skillStore, EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, skillStore, EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         await handler.Handle(new SetAiSkillPackageStatusCommand([1], "0"), default);
 
@@ -228,7 +227,7 @@ public sealed class SysAiSkillPackageCommandTests
         skillStore.ListReferencesBySkillIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>([]));
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, skillStore, EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, skillStore, EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         await handler.Handle(new SetAiSkillPackageStatusCommand([1], "1", AiSkillScopes.Version), default);
 
@@ -251,7 +250,7 @@ public sealed class SysAiSkillPackageCommandTests
         skillStore.ListReferencesBySkillIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>([new(9, "客服助手", 1, "1")]));
         var handler = new SysAiSkillPackageHandlers.DeleteHandler(
-            repository, skillStore, EnabledOptions(), TimeProvider.System, Substitute.For<ICacheStore>());
+            repository, skillStore, EnabledOptions(), TimeProvider.System, Substitute.For<IAiSkillPackageCatalog>());
 
         await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new DeleteAiSkillPackageCommand([1]), default).AsTask());
@@ -269,7 +268,7 @@ public sealed class SysAiSkillPackageCommandTests
         repository.UpdateAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>()).Returns(true);
         var skillStore = NoReferences();
         var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
-            repository, skillStore, EnabledOptions(), Substitute.For<ICacheStore>());
+            repository, skillStore, EnabledOptions(), Substitute.For<IAiSkillPackageCatalog>());
 
         await handler.Handle(new SetAiSkillPackageStatusCommand([1], "0", AiSkillScopes.Version), default);
 

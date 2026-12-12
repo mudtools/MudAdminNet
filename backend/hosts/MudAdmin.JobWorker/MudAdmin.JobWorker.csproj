@@ -16,11 +16,11 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <ProjectReference Include="..\..\modules\DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
+    <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
   </ItemGroup>
 
   <!-- Quartz 持久化集群宿主（AdoJobStore） -->

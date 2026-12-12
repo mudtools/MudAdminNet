@@ -26,8 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Domain\MudAdmin.Domain.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />

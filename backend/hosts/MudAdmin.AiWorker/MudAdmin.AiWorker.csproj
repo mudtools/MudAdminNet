@@ -17,8 +17,8 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
-    <ProjectReference Include="..\..\modules\MudAdmin.Modules.AiKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Jobs\MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
   </ItemGroup>
 
   <!-- Quartz 持久化集群宿主（AdoJobStore，独立表前缀 QRTZ_AI_） -->
