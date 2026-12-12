@@ -197,8 +197,16 @@ public sealed partial class FreeSqlHandle : IDisposable
                 "尚未配置数据库连接（FreeSql:ConnectionString）：请先完成首次安装向导，或由运维在部署配置中填写");
         }
 
-        return FreeSqlConfigurator.Build(options, _services, _buildContext.ModuleAssemblies,
+        var fsql = FreeSqlConfigurator.Build(options, _services, _buildContext.ModuleAssemblies,
             _buildContext.PostBuild, connectionString, autoSyncStructure: !slave && options.AutoSyncStructure);
+
+        // 本地多进程共用同一个 SQLite 文件：建连即切 WAL（幂等；只影响 sqlite 文件库，从库跳过）
+        if (!slave && string.Equals(options.Provider, "sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            SqlitePragmas.EnsureWriteAheadLog(fsql, _logger);
+        }
+
+        return fsql;
     }
 
     /// <summary>实例构建时的目标快照（判断"新配置是否等价于已建实例"用）</summary>
