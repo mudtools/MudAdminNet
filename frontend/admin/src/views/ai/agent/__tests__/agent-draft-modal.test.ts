@@ -785,4 +785,36 @@ describe('智能体草稿编辑', () => {
     expect(vm.formData.subAgentIds).toEqual(['66']);
     expect(vm.invalidReferenceCount).toBe(0);
   });
+
+  it('未授权技能在选项上标注「未授权」，已授权技能不标注', async () => {
+    api.aiSkillPackageList.mockResolvedValue({
+      rows: [
+        { description: '', id: 55, name: 'package-a', version: 2 },
+        { description: '', id: 57, name: 'package-b', version: 1 },
+      ],
+      total: 2,
+    });
+    // 仅 package-a 已授权给某角色，package-b 无角色授权（普通用户运行期看不到）
+    api.getAiToolList.mockResolvedValue({
+      items: [
+        { name: 'package-a', roleIds: ['5'], toolKey: 'skill:package-a' },
+        { name: 'package-b', roleIds: [], toolKey: 'skill:package-b' },
+      ],
+    });
+
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+    const options = vm.skillPackageOptions as {
+      label: string;
+      value: string;
+    }[];
+
+    expect(options.find((item) => item.value === '55')?.label).not.toContain(
+      '未授权',
+    );
+    expect(options.find((item) => item.value === '57')?.label).toContain(
+      '未授权',
+    );
+  });
 });

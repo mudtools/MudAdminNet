@@ -259,4 +259,25 @@ public sealed class SysAiSkillPackageCommandTests
         await repository.DidNotReceiveWithAnyArgs().SoftDeleteAsync(
             Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task 版本启用被引用时仍放行且不查引用()
+    {
+        var repository = Substitute.For<ISysAiSkillPackageRepository>();
+        repository.GetForUpdateAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillPackage?>(CreateEntity(1, status: "1", name: "shared", version: 2)));
+        repository.UpdateAsync(Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>()).Returns(true);
+        var skillStore = NoReferences();
+        var handler = new SysAiSkillPackageHandlers.SetStatusHandler(
+            repository, skillStore, EnabledOptions(), Substitute.For<ICacheStore>());
+
+        await handler.Handle(new SetAiSkillPackageStatusCommand([1], "0", AiSkillScopes.Version), default);
+
+        // 启用放行：即便被引用也不查引用表阻断
+        await skillStore.DidNotReceive().ListReferencesBySkillIdsAsync(
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+        await repository.Received(1).UpdateAsync(
+            Arg.Is<SysAiSkillPackage>(entity => entity.Id == 1 && entity.Status == SystemConstants.Normal),
+            Arg.Any<CancellationToken>());
+    }
 }

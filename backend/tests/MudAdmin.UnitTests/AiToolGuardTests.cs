@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Ai;
+using MudAdmin.Ai.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests;
@@ -137,5 +138,33 @@ public sealed class AiToolGuardTests
 
         budget.CompleteRead(80);
         Assert.Equal(20, budget.RemainingChars);
+    }
+
+    /// <summary>P2-2：含技能注入边界的结果被硬上限截断时，必须保留完整结束边界且信封仍是合法 JSON。</summary>
+    [Fact]
+    public async Task 超长技能结果被截断时仍保留完整结束边界()
+    {
+        const string nonce = "ABCDEFGHIJKL";
+        var startMarker = AiSkillToolBuilder.BuildStartMarker(nonce);
+        var endMarker = AiSkillToolBuilder.BuildEndMarker(nonce);
+        var skillContent = string.Concat(startMarker, Environment.NewLine, new string('字', 500),
+            Environment.NewLine, endMarker, Environment.NewLine);
+
+        var tool = new GuardedAIFunction(
+            AIFunctionFactory.Create((string value) => value, "skill_demo", "技能"),
+            TimeSpan.FromSeconds(5), 100, new AiToolTurnBudget(new AiToolRuntimeOptions()));
+
+        var result = await tool.InvokeAsync(Arguments(skillContent));
+
+        using var document = JsonDocument.Parse(AsText(result));
+        Assert.Equal("tool_result_truncated", document.RootElement.GetProperty("error").GetString());
+        var content = document.RootElement.GetProperty("content").GetString()!;
+        // 头部保留（起始边界仍在）、尾部结束边界完整、中间以省略号标注截断
+        Assert.StartsWith(startMarker, content, StringComparison.Ordinal);
+        Assert.EndsWith(endMarker, content, StringComparison.Ordinal);
+        Assert.Contains("…", content, StringComparison.Ordinal);
+        // 结束边界可取回且起止 nonce 一致
+        Assert.True(AiSkillToolBuilder.TryReadBoundaries(content, out var readEnd));
+        Assert.Equal(endMarker, readEnd);
     }
 }
