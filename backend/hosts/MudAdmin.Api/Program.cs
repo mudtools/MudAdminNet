@@ -20,7 +20,7 @@ using MudAdmin.Api.Pipeline;
 using MudAdmin.Api.Serialization;
 using MudAdmin.Application;
 using MudAdmin.Documents;
-using MudAdmin.Composition.Web;
+using MudAdmin.Api.Composition;
 using MudAdmin.Infrastructure.Configuration;
 using MudAdmin.Install;
 using MudAdmin.Seeding;

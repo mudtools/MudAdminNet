@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Persistence.FreeSql.Health;
 using MudAdmin.Platform.Integration.Mqtt;
 using MudAdmin.Platform.Scheduling.Broadcast;
@@ -175,7 +175,7 @@ public sealed class HealthCheckTests
         }).Build();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddMudAdminInfrastructure(configuration);
+        services.AddMudAdminTestWeb(configuration);
         return services.BuildServiceProvider();
     }
 }

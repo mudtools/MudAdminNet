@@ -10,7 +10,7 @@ using MudAdmin.Platform;
 using MudAdmin.Seeding;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Composition.Web;
+namespace MudAdmin.Api.Composition;
 
 /// <summary>
 /// Web 宿主的基础设施装配入口（宿主 Program.cs 与贴近宿主容器的测试调用）：

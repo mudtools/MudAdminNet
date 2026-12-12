@@ -11,7 +11,7 @@ using NSubstitute;
 
 using MudAdmin.Application;
 using MudAdmin.Domain.System;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.SharedKernel.Attributes;
@@ -65,7 +65,7 @@ public sealed class TransactionEventDispatchTests : IDisposable
             // 与生产宿主一致：启用 Inbox 幂等发布器，验证真实 Mediator 分发链路
             o.NotificationPublisherType = typeof(IdempotentNotificationPublisher);
         });
-        services.AddMudAdminInfrastructure(configuration, [DemoModule.Assembly]);
+        services.AddMudAdminTestWeb(configuration, [DemoModule.Assembly]);
 // 对象存储独立装配（Platform.Storage）：与生产宿主同构，避免 OSS 端口缺席
 services.AddMudAdminStorage(configuration);
         // 调度中心读模型依赖两个调度端口；本用例不涉及调度，用替身保持"纯 Mediator + FreeSql"的装配面

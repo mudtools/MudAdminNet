@@ -10,7 +10,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Api.Serialization.Translation;
 using MudAdmin.Domain.System;
-using MudAdmin.Composition.Web;
+using MudAdmin.Api.Composition;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;

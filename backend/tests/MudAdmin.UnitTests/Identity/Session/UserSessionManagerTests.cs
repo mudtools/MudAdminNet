@@ -11,7 +11,7 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Domain.System;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Identity;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Persistence.FreeSql.Directories;
@@ -53,7 +53,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddMudAdminInfrastructure(configuration, []);
+        services.AddMudAdminTestWeb(configuration, []);
         _provider = services.BuildServiceProvider();
 
         _raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);

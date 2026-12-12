@@ -10,7 +10,7 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Identity;
 using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Platform.Integration.IpLocation;
@@ -47,7 +47,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddMudAdminInfrastructure(configuration, []);
+        services.AddMudAdminTestWeb(configuration, []);
         _provider = services.BuildServiceProvider();
 
         _raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Domain.System;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.SharedKernel.Constants;
@@ -40,7 +40,7 @@ public sealed class DataScopeServiceTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddMudAdminInfrastructure(configuration, []);
+        services.AddMudAdminTestWeb(configuration, []);
         _provider = services.BuildServiceProvider();
 
         _raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);

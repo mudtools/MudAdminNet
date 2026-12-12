@@ -8,7 +8,7 @@ using MudAdmin.Api.Serialization;
 using MudAdmin.Application;
 using MudAdmin.Domain.System;
 using MudAdmin.Documents;
-using MudAdmin.Composition.Web;
+using MudAdmin.Api.Composition;
 using MudAdmin.Platform.Storage;
 
 namespace MudAdmin.IntegrationTests.Workers;

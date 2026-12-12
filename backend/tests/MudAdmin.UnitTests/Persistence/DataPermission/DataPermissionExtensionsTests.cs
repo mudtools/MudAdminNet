@@ -10,7 +10,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 
@@ -52,7 +52,7 @@ public sealed class DataPermissionExtensionsTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddMudAdminInfrastructure(configuration, []);
+        services.AddMudAdminTestWeb(configuration, []);
         _provider = services.BuildServiceProvider();
 
         _raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);

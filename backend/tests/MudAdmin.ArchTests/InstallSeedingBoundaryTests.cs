@@ -200,7 +200,7 @@ public sealed class InstallSeedingBoundaryTests
             if (pattern.IsMatch(File.ReadAllText(file)))
             {
                 definitions++;
-                if (!normalized.Contains("/framework/MudAdmin.Composition.Web/", StringComparison.OrdinalIgnoreCase))
+                if (!normalized.Contains("/hosts/MudAdmin.Api/", StringComparison.OrdinalIgnoreCase))
                 {
                     offenders.Add(file.Replace(BackendRoot(), string.Empty).TrimStart('\\', '/'));
                 }
@@ -208,7 +208,7 @@ public sealed class InstallSeedingBoundaryTests
         }
 
         Assert.True(definitions == 1 && offenders.Count == 0,
-            "AddMudAdminInfrastructure 定义必须唯一且只在 framework/MudAdmin.Composition.Web：\n  " + string.Join("\n  ", offenders));
+            "AddMudAdminInfrastructure 定义必须唯一且只在 hosts/MudAdmin.Api：\n  " + string.Join("\n  ", offenders));
     }
 
     /// <summary>G9：InternalsVisibleTo 边界收敛——Seeding ⊆ 白名单（含 Install/测试），Install 仅 UnitTests。</summary>
@@ -241,6 +241,53 @@ public sealed class InstallSeedingBoundaryTests
             .ToList();
 
         Assert.True(offenders.Count == 0, "Install 不得引用认证/平台能力：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G11：3 个测试工程内手工拼装的 Web 装配，必须与 Api 的 AddMudAdminInfrastructure 保持同一调用序列（宿主装配变动未同步即红）。</summary>
+    [Fact]
+    public void G11_测试内Web装配与Api保持一致()
+    {
+        var apiFile = Path.Combine(BackendRoot(), "hosts", "MudAdmin.Api", "Composition", "WebInfrastructureExtensions.cs");
+        Assert.True(File.Exists(apiFile), $"未找到 Api Web 装配文件：{apiFile}");
+        var apiCalls = ExtractAssemblyCalls(apiFile);
+        Assert.True(apiCalls.Count >= 6, $"Api 装配调用数量异常（{apiCalls.Count}）：{apiFile}");
+
+        var helpers = new[]
+        {
+            Path.Combine(BackendRoot(), "tests", "MudAdmin.UnitTests", "WebHostTestComposition.cs"),
+            Path.Combine(BackendRoot(), "tests", "MudAdmin.Modules.Demo.Tests", "WebHostTestComposition.cs"),
+            Path.Combine(BackendRoot(), "tests", "MudAdmin.Modules.Workflow.Tests", "WebHostTestComposition.cs"),
+        };
+        var offenders = new List<string>();
+        foreach (var helper in helpers)
+        {
+            if (!File.Exists(helper))
+            {
+                offenders.Add($"缺少测试 helper：{helper.Replace(BackendRoot(), string.Empty).TrimStart('\\', '/')}");
+                continue;
+            }
+
+            var calls = ExtractAssemblyCalls(helper);
+            if (!calls.SequenceEqual(apiCalls, StringComparer.Ordinal))
+            {
+                offenders.Add($"{Path.GetFileName(helper)} 的装配序列与 Api 不一致（Api {apiCalls.Count} 项 vs helper {calls.Count} 项）");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "测试内手工拼装的 Web 装配必须与 Api WebInfrastructureExtensions 一致（同步修改两者）：\n  " + string.Join("\n  ", offenders));
+    }
+
+    private static List<string> ExtractAssemblyCalls(string file)
+    {
+        var text = Regex.Replace(File.ReadAllText(file), @"\s+", string.Empty);
+        var calls = new List<string>();
+        foreach (Match match in Regex.Matches(text, @"services\.[A-Za-z0-9_]+(?:<[^;()]*?>)?\([^;]*?\);"))
+        {
+            calls.Add(Regex.Replace(match.Value, @"registerOutboxRelay:[A-Za-z]+", "registerOutboxRelay:*"));
+        }
+
+        return calls;
     }
 
     private static IEnumerable<string> InternalsVisibleTo(string csproj)

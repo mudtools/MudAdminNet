@@ -165,8 +165,7 @@ mudadmin/
 │   │   ├── MudAdmin.Platform/           # 平台集成：调度 / 通知 / MQTT / OSS / 加密 / 推送 / 健康检查
 │   │   ├── MudAdmin.Ai/                 # Microsoft Agent Framework + M.E.AI + MCP + 重排
 │   │   ├── MudAdmin.Seeding/            # 种子引擎：声明/校验/落库/补种/演示数据
-│   │   ├── MudAdmin.Install/            # 安装向导：向导/探针/配置写/状态/热加载
-│   │   └── MudAdmin.Composition.Web/    # 薄 Web 组合根：AddMudAdminInfrastructure
+│   │   └── MudAdmin.Install/            # 安装向导：向导/探针/配置写/状态/热加载
 │   ├── modules/                      # 纵向切片模块
 │   │   ├── MudAdmin.Modules.Demo/       # 模块样板（新增模块照此范式）
 │   │   ├── MudAdmin.Modules.Workflow/   # 工作流模块（warm-flow 移植）

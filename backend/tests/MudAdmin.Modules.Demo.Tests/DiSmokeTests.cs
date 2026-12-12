@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MudAdmin.Application;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Demo.Application;
@@ -69,7 +69,7 @@ public class DiSmokeTests
             o.ServiceLifetime = ServiceLifetime.Scoped;
             o.GenerateTypesAsInternal = false;
         });
-        builder.Services.AddMudAdminInfrastructure(builder.Configuration, [DemoModule.Assembly]);
+        builder.Services.AddMudAdminTestWeb(builder.Configuration, [DemoModule.Assembly]);
 // 对象存储已从 AddMudAdminPlatform 迁出（Platform.Storage），本组合模拟 Web 宿主需显式装配
 builder.Services.AddMudAdminStorage(builder.Configuration);
         builder.Services.AddMudAdminScheduling(builder.Configuration, DemoJobsModule.Assembly);

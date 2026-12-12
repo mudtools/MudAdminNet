@@ -14,7 +14,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application;
 using MudAdmin.Domain.System;
-using MudAdmin.Composition.Web;
+using MudAdmin.Testing;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -74,7 +74,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddMudAdminInfrastructure(configuration, [WorkflowModule.Assembly]);
+        services.AddMudAdminTestWeb(configuration, [WorkflowModule.Assembly]);
 // 对象存储独立装配（Platform.Storage）：与生产宿主同构，避免 OSS 端口缺席
 services.AddMudAdminStorage(configuration);
         services.AddMudAdminWorkflowModule(configuration);

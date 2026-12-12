@@ -11,7 +11,6 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Install\MudAdmin.Install.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Composition.Web\MudAdmin.Composition.Web.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
