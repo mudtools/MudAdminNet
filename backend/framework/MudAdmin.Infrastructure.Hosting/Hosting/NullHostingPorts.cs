@@ -107,6 +107,27 @@ internal sealed class NullDocumentKnowledgeImportAuthorizer : IDocumentKnowledge
 }
 
 /// <summary>
+/// 非 Web 宿主的文档导入并发门禁兜底（真实实现在 DocumentLibrary.Core）：执行端不接收导入事件，
+/// 统一返回"不可加锁"使误入的导入调用快速失败，而不是静默并发。
+/// </summary>
+internal sealed class NullDocumentKnowledgeImportGuard : IDocumentKnowledgeImportGuard
+{
+    public Task<bool> LockAvailableAsync(long documentId, CancellationToken ct = default)
+        => Task.FromResult(false);
+}
+
+/// <summary>
+/// 非 Web 宿主的原文下载权限兜底（真实实现在 DocumentLibrary.Core）：执行端无登录用户，
+/// 与真实实现"无登录上下文即空集"同语义；索引任务的可读性由 AiKnowledge 自身授权链判定。
+/// </summary>
+internal sealed class NullDocumentDownloadAccessReader : IDocumentDownloadAccessReader
+{
+    public Task<IReadOnlySet<long>> GetDownloadableIdsAsync(IReadOnlyCollection<long> documentIds,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlySet<long>>(new HashSet<long>());
+}
+
+/// <summary>
 /// 非 Web 宿主的文档文本抽取兜底（真实实现在 Documents）：执行端只读模型可能引用该端口，
 /// 但任务链路不发起 AI 文档读取，缺失时由容器校验暴露而非启动后空指针。
 /// </summary>

@@ -103,7 +103,7 @@ public sealed class EventOwnershipArchitectureTests
     }
 
     /// <summary>从宿主 Program.cs 提取 <c>options.Assemblies = [ ... ]</c> 的类型名清单。</summary>
-    private static IReadOnlyList<(string Host, List<string> Types)> LoadExecutionEndWhitelists()
+    private static List<(string Host, List<string> Types)> LoadExecutionEndWhitelists()
     {
         var root = FindRepositoryRoot();
         var result = new List<(string Host, List<string> Types)>();

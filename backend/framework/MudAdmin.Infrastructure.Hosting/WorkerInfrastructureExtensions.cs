@@ -92,6 +92,9 @@ public static class WorkerInfrastructureExtensions
         // 执行端只读模型会引用，但任务链路不发起，缺失由容器校验暴露而不是启动后失败
         services.TryAddScoped<IDocumentKnowledgeImportAuthorizer, NullDocumentKnowledgeImportAuthorizer>();
         services.TryAddSingleton<IDocumentTextExtractor, NullDocumentTextExtractor>();
+        // 文档中心的导入并发门禁与原文下载权限：AiWorker 不装配 DocumentLibrary，缺这两个端口容器校验即失败
+        services.TryAddScoped<IDocumentKnowledgeImportGuard, NullDocumentKnowledgeImportGuard>();
+        services.TryAddScoped<IDocumentDownloadAccessReader, NullDocumentDownloadAccessReader>();
 
         // 跨模块消息服务（落库消息盒子 + 主题广播）与单据编号取号：
         // Workflow / DocumentLibrary / AiKnowledge 的 Core Handler 直接注入这两个端口，执行端必须可解析

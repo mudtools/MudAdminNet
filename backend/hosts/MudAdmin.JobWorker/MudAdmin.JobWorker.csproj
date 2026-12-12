@@ -7,7 +7,8 @@
     <NoWarn>$(NoWarn);MSG0005</NoWarn>
   </PropertyGroup>
 
-  <!-- 执行端引用面：只保留应用层 + 本端会用到的模块与平台能力（批次 3 再把模块换成 Core/Jobs）。
+  <!-- 执行端引用面：只保留应用层 + 本端会用到的模块与平台能力（模块三拆后为 Core/Jobs）。
+       AiKnowledge 只引 Core 的文档中心只读适配器（回收站清理判断知识库引用）。
        不引用 Identity / Platform / Documents / Ai；持久化与缓存由 Hosting 传递引入。 -->
   <ItemGroup>
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />

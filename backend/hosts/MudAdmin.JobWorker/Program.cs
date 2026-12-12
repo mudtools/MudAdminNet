@@ -69,7 +69,8 @@ builder.Services.AddMudAdminApplication(registerValidators: false);
 builder.Services.AddMediator(options =>
 {
     // 注册面白名单：执行端只登记本端任务会用到的模块（其余模块/应用层 Handler 不进容器）。
-    // 引用面不变（仍为整模块程序集）——批次 2/3 再瘦身引用面。
+    // 引用面与注册面分别治理：模块三拆后引用面只含 Workflow/DocumentLibrary 的 Core+Jobs，
+    // AiKnowledge 仅引 Core 的文档中心只读适配器（见下方 AddMudAdminAiKnowledgeDocumentReaders）。
     // 已逐个核实：Workflow / DocumentLibrary 核心代码的 Send 目标均定义在各自模块内；
     // 平台执行器不发 Mediator 消息；OperLogEvent 仅由 Api 中间件与 Demo 发布（Demo 不入白名单）。
     // Mediator 3.0.2 的 AssemblyReference 只接受 System.Type（隐式转换取 type.Assembly）；
@@ -86,7 +87,7 @@ builder.Services.AddMediator(options =>
 });
 
 // 业务模块（可裁剪）：本端只装配白名单内的两个模块；Worker 无 MVC，不需要 ApplicationPart。
-// 批次 3 模块三拆后改为 Core/Jobs 引用面。
+// 引用面为 Core + Jobs（模块三拆），不再引用 Api 程序集。
 var moduleAssemblies = new[]
 {
     DocumentLibraryModule.Assembly,
