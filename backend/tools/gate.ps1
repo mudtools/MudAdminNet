@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     本地交付门禁（对应 docs/TESTS/系统测试完善方案-v1.0.md 第四章 Gate v2 与 backend/AGENTS.md「交付门槛」）。
 

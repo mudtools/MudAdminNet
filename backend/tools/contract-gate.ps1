@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     契约门禁（对应 docs/需求说明-01-系统基础设施.md 与 backend/AGENTS.md「交付门槛」）。
 
