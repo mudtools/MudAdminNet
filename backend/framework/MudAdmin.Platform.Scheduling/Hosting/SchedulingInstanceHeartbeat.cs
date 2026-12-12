@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Hosting;
 
 /// <summary>
 /// 调度实例心跳（docs/需求说明-01-系统基础设施.md 静态分片）：启动即注册，之后按间隔续约，退出时注销。

@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling.Semantics;
+namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
 /// 指数退避重试（实现 <see cref="IJobRetryPolicy"/>；对齐源端 retry_interval 语义，替代手写循环）。

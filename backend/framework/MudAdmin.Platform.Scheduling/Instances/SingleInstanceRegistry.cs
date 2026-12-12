@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling.Semantics;
+namespace MudAdmin.Platform.Scheduling.Instances;
 
 /// <summary>
 /// 单实例注册表（开发/单机）：固定返回自身；生产替换为 Redis 心跳实现。

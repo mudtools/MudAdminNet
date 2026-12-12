@@ -9,10 +9,9 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Platform.Scheduling.Semantics;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Broadcast;
 
 /// <summary>
 /// RabbitMQ fanout 广播路由（生产实现，对应 docs/需求说明-01-系统基础设施.md）：替换 <see cref="InProcessBroadcastRouter"/>。

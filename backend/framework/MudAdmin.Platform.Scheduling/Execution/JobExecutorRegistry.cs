@@ -3,7 +3,7 @@ using System.Reflection;
 
 using Quartz;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
 /// 执行器注册表：扫描程序集内所有带 <see cref="MudAdmin.SharedKernel.Attributes.JobExecutorAttribute"/> 的 IJob 类型。

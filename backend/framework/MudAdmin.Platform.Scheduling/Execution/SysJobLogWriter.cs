@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
 /// 调度日志落库实现：把执行器基类产出的终态载荷写入 sys_job_log，

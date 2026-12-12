@@ -14,7 +14,14 @@ using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.Persistence.FreeSql;
-using MudAdmin.Platform.Scheduling;
+using MudAdmin.Platform.Scheduling.Broadcast;
+using MudAdmin.Platform.Scheduling.Composition;
+using MudAdmin.Platform.Scheduling.Execution;
+using MudAdmin.Platform.Scheduling.Hosting;
+using MudAdmin.Platform.Scheduling.Instances;
+using MudAdmin.Platform.Scheduling.Jobs;
+using MudAdmin.Platform.Scheduling.Management;
+using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 
 using Serilog;

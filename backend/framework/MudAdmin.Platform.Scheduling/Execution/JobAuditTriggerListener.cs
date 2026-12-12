@@ -7,7 +7,7 @@ using Quartz;
 
 using MudAdmin.Domain.System;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
 /// 触发审计监听器（docs/需求说明-01-系统基础设施.md）：misfire 发生时记 Warning 并落一条

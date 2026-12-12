@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling.Semantics;
+namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
 /// 进程内 MapReduce 实现：Task 并行 map（上限 mapParallelism）+ reduce 汇总。

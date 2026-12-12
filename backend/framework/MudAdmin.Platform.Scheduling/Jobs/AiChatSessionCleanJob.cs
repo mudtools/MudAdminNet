@@ -5,9 +5,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// AI 会话清理任务（docs/需求说明-05-AI.md）：按最后消息时间分批删除超期会话与轮次。

@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling.Semantics;
+namespace MudAdmin.Platform.Scheduling.Broadcast;
 
 /// <summary>
 /// 进程内广播实现（开发/单机）：直接将消息派发给所有已注册的本地处理者。

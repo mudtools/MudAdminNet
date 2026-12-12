@@ -4,9 +4,7 @@ using Microsoft.Extensions.Options;
 
 using Quartz;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Composition;
 
 /// <summary>
 /// 调度配置启动校验：把"启动期才崩/静默失效"的 <c>Scheduling:Jobs</c> 配置错误提前到启动阶段。

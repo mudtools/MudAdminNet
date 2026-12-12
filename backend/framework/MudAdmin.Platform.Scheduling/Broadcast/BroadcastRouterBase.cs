@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Broadcast;
 
 /// <summary>
 /// 广播路由的订阅登记基类：统一处理器列表与退订句柄；子类只负责消息投递

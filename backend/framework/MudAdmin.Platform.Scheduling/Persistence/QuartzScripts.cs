@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Persistence;
 
 /// <summary>
 /// Quartz 持久化建表脚本访问：<c>db/quartz</c> 下的方言脚本以嵌入资源随 Platform 分发。

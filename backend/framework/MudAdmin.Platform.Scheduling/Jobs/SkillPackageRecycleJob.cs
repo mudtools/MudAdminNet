@@ -8,7 +8,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.SharedKernel.Attributes;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// 技能包存储回收任务（PRD-26 §M4）：清理逻辑删除超过宽限期（<c>Ai:Skill:RecycleGraceDays</c>，默认 7 天）的

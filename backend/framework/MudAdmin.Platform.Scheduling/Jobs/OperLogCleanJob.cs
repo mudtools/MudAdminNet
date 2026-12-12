@@ -6,9 +6,7 @@ using Quartz;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Log;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// 操作日志清理任务（docs/需求说明-01-系统基础设施.md）：分批删除超过保留期的 sys_oper_log。

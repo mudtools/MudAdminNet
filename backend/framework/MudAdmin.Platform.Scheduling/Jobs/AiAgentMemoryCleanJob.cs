@@ -4,7 +4,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 
-namespace MudAdmin.Platform.Scheduling;
+namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
 /// AI 长期记忆过期清理任务（docs/需求说明-05-AI.md FR-1.4）：
