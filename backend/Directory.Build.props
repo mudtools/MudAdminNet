@@ -1,11 +1,4 @@
 <Project>
-  <!--
-    MudAdmin 全局工程规范（laid out by docs/layering-refactor-plan.md）
-    依赖方向：Api → Application → Domain ← Infrastructure；Contracts/SharedKernel 横切。
-    读侧：Query 定义在 Application，实现在 Infrastructure/ReadModels（因此 Infrastructure 引用 Application）。
-    约束：Application 不含 QueryHandler、不引用 ORM/Redis/Web；Contracts 只放端口与 DTO。
-    架构由 NetArchTest 守护（tests/MudAdmin.ArchTests：LayeringTests + DependencyTests）。
-  -->
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
@@ -20,7 +13,7 @@
   <PropertyGroup>
     <!-- 产品标识与版本：管理端「关于」页经 GET /system/about 展示（不设置时 SDK 默认 1.0.0，无产品名可读） -->
     <Product>MudAdmin.net</Product>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Authors>MudTools</Authors>
 	<Company>Mud Studio</Company>
 	<Copyright>© 2019-2026 Mud Studio Co.,Ltd.</Copyright>
