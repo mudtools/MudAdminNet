@@ -15,7 +15,7 @@ public sealed class WorkflowNamingArchitectureTests
     public void 工作流生产代码不得残留上游自有标识()
     {
         var root = LocateBackendRoot();
-        var moduleRoot = Path.Combine(root, "modules", "MudAdmin.Modules.Workflow");
+        var moduleRoot = Path.Combine(root, "modules", "Workflow");
         var hostRoot = Path.Combine(root, "hosts", "MudAdmin.Api", "OpenApi");
         var offenders = new List<string>();
 
@@ -66,7 +66,7 @@ public sealed class WorkflowNamingArchitectureTests
     [Fact]
     public void 工作流模块文件名不得保留上游项目名()
     {
-        var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", "MudAdmin.Modules.Workflow");
+        var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", "Workflow");
         var offenders = Directory.EnumerateFiles(moduleRoot, "*", SearchOption.AllDirectories)
             .Where(file => !IsBuildOutput(file)
                            && Path.GetFileName(file).Contains("WarmFlow", StringComparison.OrdinalIgnoreCase))

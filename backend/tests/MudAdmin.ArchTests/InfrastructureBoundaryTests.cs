@@ -309,8 +309,10 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleProjectFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*",
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "*",
                 SearchOption.TopDirectoryOnly)
+            // 模块目录已简化为 modules/{Module}；排除历史残留的 MudAdmin.Modules.* 空壳
+            .Where(dir => !Path.GetFileName(dir).StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
             .SelectMany(dir => Directory.GetFiles(dir, "*.csproj", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
                            && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
@@ -330,7 +332,9 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleSourceFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*")
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "*",
+                SearchOption.TopDirectoryOnly)
+            .Where(dir => !Path.GetFileName(dir).StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
             .SelectMany(dir => Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
                            && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));

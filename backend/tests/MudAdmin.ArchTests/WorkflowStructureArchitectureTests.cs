@@ -13,7 +13,7 @@ public sealed class WorkflowStructureArchitectureTests
     /// <summary>单文件行数上限（第二阶段棘轮：查询处理器/仓储/规则器拆分完成后由 700 降到 600）。</summary>
     private const int MaxFileLines = 600;
 
-    private const string ModuleName = "MudAdmin.Modules.Workflow";
+    private const string ModuleName = "Workflow";
 
     /// <summary>
     /// 存量超限白名单（只减不增）：值为本次登记时的行数。
