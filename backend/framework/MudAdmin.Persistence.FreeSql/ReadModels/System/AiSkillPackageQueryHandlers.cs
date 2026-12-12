@@ -83,9 +83,10 @@ public sealed class GetSysAiSkillPackageVersionsQueryHandler(ISysAiSkillPackageR
                       ?? throw new ServiceException("技能包不存在");
         var versions = await repository.ListVersionsByNameAsync(current.Name, includeDeleted: false,
             cancellationToken);
+        var latestId = versions[0].Id;
         return versions.Select(version => new AiSkillVersionVo(version.Id, version.Version, version.Status,
             version.ZipSizeBytes, version.ZipSha256, version.Remark, version.CreateTime ?? DateTime.MinValue,
-            version == versions[0])).ToArray();
+            version.Id == latestId)).ToArray();
     }
 }
 

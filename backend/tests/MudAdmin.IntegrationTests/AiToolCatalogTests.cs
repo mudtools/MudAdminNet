@@ -519,6 +519,8 @@ public class AiToolCatalogTests
             IReadOnlyCollection<long> ids, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiPublishedSkillPackage>>(packages.Where(row => row.Enabled && ids.Contains(row.Package.Id))
                 .Select(row => row.Package).ToList());
+
+        public Task InvalidateAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class StubGrantProvider(IReadOnlyList<string> granted,

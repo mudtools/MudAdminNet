@@ -27,7 +27,6 @@ namespace MudAdmin.Domain.System;
 public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
 {
     public const int MaxNameLength = 100;
-    public const int MaxVersionLength = 32;
     public const int MaxDescriptionLength = 1_000;
     public const int MaxSkillMdChars = 20_000;
     public const int MaxResourceEntryCount = 50;
@@ -75,6 +74,12 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>逻辑删除时间（OSS 字节由回收任务宽限后清理；未删除为 null）</summary>
     public DateTime? DeleteTime { get; set; }
+
+    /// <summary>
+    /// 存储回收完成时间。回收任务只挑 <c>recycle_time</c> 为空的墓碑行，处理后写回该列，
+    /// 避免同一批已回收行被反复拉取而饿死后续待回收行；对象删除失败不写该列，下一轮重试。
+    /// </summary>
+    public DateTime? RecycleTime { get; set; }
 
     /// <summary>状态（0 启用 1 停用；停用即从工具目录消失）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
@@ -158,6 +163,26 @@ public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
     {
         DelFlag = "1";
         DeleteTime = utcNow;
+    }
+
+    /// <summary>标记存储已回收（OSS 对象与 <c>sys_oss</c> 记录均已清理）。</summary>
+    public void MarkRecycled(DateTime utcNow) => RecycleTime = utcNow;
+
+    /// <summary>
+    /// 绑定不变量：同一智能体不能同时引用同一技能名的多个版本。
+    /// 运行期工具按 <c>skill_{name}</c> 命名，同名多版本会在工具合并阶段被静默去重，
+    /// 导致其中某个版本的正文对模型不可见；必须在绑定入口拒绝。
+    /// </summary>
+    public static void EnsureSingleVersionPerName(IReadOnlyCollection<SysAiSkillPackage> packages)
+    {
+        var duplicate = packages
+            .GroupBy(package => package.Name, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+        if (duplicate is not null)
+        {
+            throw new DomainException(
+                $"同一技能不能同时绑定多个版本：{duplicate.Key}（{string.Join("、", duplicate.Select(p => $"v{p.Version}"))}）");
+        }
     }
 
     private static void ValidateName(string? name)

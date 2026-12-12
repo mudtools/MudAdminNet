@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -16,6 +15,7 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Application.System;
 
@@ -82,11 +82,22 @@ public sealed record GetAiSkillPackageReferencesQuery(long Id) : IQuery<IReadOnl
 public sealed record GetAiSkillPackageDownloadUrlQuery(long Id, int? ExpireSeconds) : IQuery<string>;
 
 /// <summary>
+/// 回收已逻辑删除技能包的存储（JobWorker 每日触发）：宽限期后的墓碑行删除 OSS 对象与 <c>sys_oss</c> 记录，
+/// 成功后在行上写 <c>recycle_time</c> 出队；对象删除失败保留记录与未回收标记，下一轮重试。
+/// </summary>
+public sealed record RecycleAiSkillPackageStorageCommand(int BatchSize = 100)
+    : ICommand<AiSkillPackageRecycleResult>;
+
+/// <summary>回收结果：已回收 / 因仍被引用跳过 / 对象删除失败（失败项保留到下一轮重试）。</summary>
+public sealed record AiSkillPackageRecycleResult(int Recycled, int SkippedReferenced, int ObjectDeleteFailed);
+
+/// <summary>
 /// 技能包管理用例（PRD-26）：
 /// <list type="bullet">
 /// <item>上传：事务 + 补偿（OSS 对象先落、失败清理），同名同内容幂等、不同内容升版；</item>
 /// <item>启停 / 删除：整包（Name 下全部版本）或单版本两种作用域；停用/删除引用对称保护，
-/// 被引用即拒绝并给出影响面；启用放行；删除走逻辑删除 + 回收宽限期。</item>
+/// 被引用即拒绝并给出影响面；启用放行；删除走逻辑删除 + 回收宽限期；</item>
+/// <item>回收：宽限期后清理 OSS 字节，<c>recycle_time</c> 出队保证批次推进。</item>
 /// </list>
 /// </summary>
 public static partial class SysAiSkillPackageHandlers
@@ -109,7 +120,7 @@ public static partial class SysAiSkillPackageHandlers
         IOptionsMonitor<AiOptions> aiOptions,
         TimeProvider timeProvider,
         ILogger<UploadHandler> logger,
-        ICacheStore cache) : ICommandHandler<UploadAiSkillPackageCommand, AiSkillUploadResult>
+        IAiSkillPackageCatalog catalog) : ICommandHandler<UploadAiSkillPackageCommand, AiSkillUploadResult>
     {
         public async ValueTask<AiSkillUploadResult> Handle(UploadAiSkillPackageCommand command,
             CancellationToken cancellationToken)
@@ -159,16 +170,24 @@ public static partial class SysAiSkillPackageHandlers
             var remark = string.IsNullOrWhiteSpace(command.ChangeNote) ? null : command.ChangeNote.Trim();
             var entity = SysAiSkillPackage.Create(model.Name, version, model.Description, model.SkillMd,
                 model.ResourceManifestJson, ossId, sha256, zipBytes.LongLength, remark);
-            await repository.AddAsync(entity, cancellationToken);
+            try
+            {
+                await repository.AddAsync(entity, cancellationToken);
+            }
+            catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
+            {
+                // 同名并发上传撞 (name, version) 唯一键：事务已不可用，交由管道回滚并由补偿清理 OSS 对象
+                throw new ServiceException("同名技能包正在被并发上传，请刷新后重试");
+            }
             // 新版本进入目录：失效运行时缓存，保证多实例下后续对话立即命中新版本
-            await cache.RemoveByPatternAsync(CacheConstants.AiSkillCatalogKey + "*", cancellationToken);
+            await catalog.InvalidateAsync(cancellationToken);
             return new AiSkillUploadResult(entity.Id, entity.Name, entity.Version, Created: true,
                 $"技能包上传成功（v{entity.Version}）");
         }
     }
 
     public sealed class SetStatusHandler(ISysAiSkillPackageRepository repository, IAiAgentSkillStore skillStore,
-        IOptionsMonitor<AiOptions> aiOptions, ICacheStore cache)
+        IOptionsMonitor<AiOptions> aiOptions, IAiSkillPackageCatalog catalog)
         : ICommandHandler<SetAiSkillPackageStatusCommand, object?>
     {
         public async ValueTask<object?> Handle(SetAiSkillPackageStatusCommand command,
@@ -226,7 +245,7 @@ public static partial class SysAiSkillPackageHandlers
                         }
                     }
                 }
-                await cache.RemoveByPatternAsync(CacheConstants.AiSkillCatalogKey + "*", cancellationToken);
+                await catalog.InvalidateAsync(cancellationToken);
             }
             return null;
         }
@@ -245,7 +264,7 @@ public static partial class SysAiSkillPackageHandlers
     }
 
     public sealed class DeleteHandler(ISysAiSkillPackageRepository repository, IAiAgentSkillStore skillStore,
-        IOptionsMonitor<AiOptions> aiOptions, TimeProvider timeProvider, ICacheStore cache)
+        IOptionsMonitor<AiOptions> aiOptions, TimeProvider timeProvider, IAiSkillPackageCatalog catalog)
         : ICommandHandler<DeleteAiSkillPackageCommand, object?>
     {
         public async ValueTask<object?> Handle(DeleteAiSkillPackageCommand command,
@@ -291,7 +310,7 @@ public static partial class SysAiSkillPackageHandlers
                         await SoftDeleteRowAsync(entity, cancellationToken);
                     }
                 }
-                await cache.RemoveByPatternAsync(CacheConstants.AiSkillCatalogKey + "*", cancellationToken);
+                await catalog.InvalidateAsync(cancellationToken);
             }
             return null;
         }
@@ -303,6 +322,82 @@ public static partial class SysAiSkillPackageHandlers
             {
                 throw new ConcurrencyConflictException();
             }
+        }
+    }
+
+    /// <summary>
+    /// 存储回收用例：单批处理、逐行幂等。引用二次校验（宽限期内被人为重新绑定则不清理）；
+    /// 对象删除失败时<b>不删</b> <c>sys_oss</c> 记录、<b>不写</b> <c>recycle_time</c>，留给下一轮重试。
+    /// </summary>
+    public sealed class RecycleStorageHandler(
+        ISysAiSkillPackageRepository repository,
+        ISysOssRepository ossRepository,
+        IOssProviderResolver ossResolver,
+        IAiAgentSkillStore skillStore,
+        IOptionsMonitor<AiOptions> aiOptions,
+        TimeProvider timeProvider,
+        ILogger<RecycleStorageHandler> logger)
+        : ICommandHandler<RecycleAiSkillPackageStorageCommand, AiSkillPackageRecycleResult>
+    {
+        public async ValueTask<AiSkillPackageRecycleResult> Handle(RecycleAiSkillPackageStorageCommand command,
+            CancellationToken cancellationToken)
+        {
+            var graceDays = aiOptions.CurrentValue.Skill.RecycleGraceDays;
+            if (graceDays <= 0)
+            {
+                return new AiSkillPackageRecycleResult(0, 0, 0);
+            }
+
+            var batchSize = Math.Max(1, command.BatchSize);
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var cutoff = now.AddDays(-graceDays);
+            var rows = await repository.ListDeletedBeforeAsync(cutoff, batchSize, cancellationToken);
+            if (rows.Count == 0)
+            {
+                return new AiSkillPackageRecycleResult(0, 0, 0);
+            }
+
+            var recycled = 0;
+            var skippedReferenced = 0;
+            var objectDeleteFailed = 0;
+            foreach (var row in rows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // 二次校验：宽限期内仍被引用说明有人工保留意图，跳过（不出队，引用解除后下一轮再处理）
+                if (await skillStore.CountReferencesAsync(row.Id, cancellationToken) > 0)
+                {
+                    skippedReferenced++;
+                    Log.RecycleSkippedReferenced(logger, row.Id, row.Name, row.Version);
+                    continue;
+                }
+
+                var oss = await ossRepository.GetAsync(row.ZipOssId, cancellationToken);
+                if (oss is not null)
+                {
+                    try
+                    {
+                        var provider = await ossResolver.ResolveAsync(oss.Service, cancellationToken);
+                        await provider.DeleteAsync(oss.FileName, cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // 存储不可用：保留记录与未回收标记，下一轮重试，避免"字节还在、账已销"
+                        objectDeleteFailed++;
+                        Log.RecycleObjectDeleteFailed(logger, ex, row.Id, oss.FileName);
+                        continue;
+                    }
+
+                    await ossRepository.DeleteAsync(new[] { oss.OssId }, cancellationToken);
+                }
+
+                row.MarkRecycled(now);
+                await repository.MarkRecycledAsync(row, cancellationToken);
+                recycled++;
+            }
+
+            Log.RecycleCompleted(logger, recycled, skippedReferenced, objectDeleteFailed, cutoff);
+            return new AiSkillPackageRecycleResult(recycled, skippedReferenced, objectDeleteFailed);
         }
     }
 
@@ -350,5 +445,19 @@ public static partial class SysAiSkillPackageHandlers
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "技能包上传的 OSS 对象补偿删除失败，可能残留无主文件")]
         internal static partial void CompensationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "已回收技能包存储 {Recycled} 个（跳过仍被引用 {SkippedReferenced} 个，对象删除失败 {ObjectDeleteFailed} 个，截止 {Cutoff}）")]
+        internal static partial void RecycleCompleted(ILogger logger, int recycled, int skippedReferenced,
+            int objectDeleteFailed, DateTime cutoff);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "技能包 #{Id} {Name} v{Version} 已被智能体引用，跳过存储回收")]
+        internal static partial void RecycleSkippedReferenced(ILogger logger, long id, string name, int version);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "技能包 #{Id} 的存储对象 {ObjectKey} 删除失败，保留记录待下一轮重试")]
+        internal static partial void RecycleObjectDeleteFailed(ILogger logger, Exception exception, long id,
+            string objectKey);
     }
 }

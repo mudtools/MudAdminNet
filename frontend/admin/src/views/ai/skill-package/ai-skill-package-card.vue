@@ -11,6 +11,8 @@ import { displayTime } from './helpers';
 defineOptions({ name: 'AiSkillPackageCard' });
 
 const props = defineProps<{
+  /** 该行正在执行启停/删除：禁用操作区，避免重复提交 */
+  busy?: boolean;
   record: AiSkillPackage;
 }>();
 
@@ -81,6 +83,8 @@ const updateText = computed(() =>
       </action-button>
       <action-button
         v-access:code="['ai:skill:manage']"
+        :disabled="busy"
+        :loading="busy"
         @click="emit('toggleStatus', record)"
       >
         {{ enabled ? $t('pages.common.disable') : $t('pages.common.enable') }}
@@ -94,6 +98,7 @@ const updateText = computed(() =>
           <action-button
             v-access:code="['ai:skill:manage']"
             danger
+            :disabled="busy"
             @click.stop=""
           >
             {{ $t('pages.common.delete') }}

@@ -1,4 +1,5 @@
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 
@@ -42,26 +43,9 @@ public sealed class EventInbox(IFreeSql fsql)
             }).ExecuteAffrowsAsync(ct);
             return true;
         }
-        catch (Exception ex) when (IsDuplicateKey(ex))
+        catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
         {
             return false;
         }
-    }
-
-    private static bool IsDuplicateKey(Exception ex)
-    {
-        for (var current = ex; current is not null; current = current.InnerException)
-        {
-            var message = current.Message;
-            if (message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("duplicate key value violates unique constraint", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("1062", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 }

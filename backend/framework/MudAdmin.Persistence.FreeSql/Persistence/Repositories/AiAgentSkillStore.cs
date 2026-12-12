@@ -2,7 +2,6 @@ using FreeSql;
 
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -78,12 +77,14 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
         }
 
         var source = await GetBindingsAsync(sourceVersionId, ct);
-        var targetsExist = await fsql.Select<SysAiSkillPackage>()
-            .Where(a => source.Select(binding => binding.SkillPackageId).Contains(a.Id) && a.DelFlag == "0")
-            .ToListAsync(a => a.Id, ct);
+        var sourceIds = source.Select(binding => binding.SkillPackageId).ToArray();
+        var targets = await fsql.Select<SysAiSkillPackage>()
+            .Where(a => sourceIds.Contains(a.Id) && a.DelFlag == "0")
+            .ToListAsync(ct);
+        SysAiSkillPackage.EnsureSingleVersionPerName(targets);
         foreach (var binding in source)
         {
-            if (!targetsExist.Contains(binding.SkillPackageId))
+            if (targets.All(package => package.Id != binding.SkillPackageId))
             {
                 throw new DomainException($"技能包 #{binding.SkillPackageId} 不存在或已删除，无法复制引用");
             }
@@ -154,16 +155,29 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
             throw new DomainException("只有草稿版本可以修改技能包引用");
         }
 
+        if (skillPackageIds.Count == 0)
+        {
+            return;
+        }
+
+        // 一次批量读取目标行：既做存在/启用校验，也承载「同一技能只允许一个版本」的绑定不变量
+        var targets = await fsql.Select<SysAiSkillPackage>()
+            .Where(a => skillPackageIds.Contains(a.Id))
+            .ToListAsync(ct);
+        SysAiSkillPackage.EnsureSingleVersionPerName(targets);
+
         foreach (var skillPackageId in skillPackageIds)
         {
-            var usable = await fsql.Select<SysAiSkillPackage>()
-                .Where(a => a.Id == skillPackageId && a.DelFlag == "0"
-                            && a.Status == SystemConstants.Normal)
-                .AnyAsync(ct);
-            if (!usable)
+            var target = targets.FirstOrDefault(package => package.Id == skillPackageId);
+            if (target is null)
             {
                 throw new DomainException(
                     $"技能包 #{skillPackageId} 不存在、已删除或已停用，无法保存引用");
+            }
+            if (!target.IsEnabled)
+            {
+                throw new DomainException(
+                    $"技能包 {target.Name} v{target.Version} 已停用，无法绑定");
             }
         }
     }

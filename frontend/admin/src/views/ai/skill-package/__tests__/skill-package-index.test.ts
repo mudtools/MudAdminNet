@@ -419,6 +419,25 @@ describe('AI 技能包列表', () => {
     expect(api.aiSkillPackageList).toHaveBeenCalledTimes(2);
   });
 
+  it('启停失败时不抛出未处理异常且不刷新清单', async () => {
+    api.aiSkillPackageSetStatus.mockRejectedValueOnce(
+      new Error('技能包已被引用'),
+    );
+    const wrapper = mountPage();
+    await flushPromises();
+    const listCalls = api.aiSkillPackageList.mock.calls.length;
+
+    const toggle = wrapper
+      .findAll('.action-button')
+      .find((node) => node.text().trim() === '禁用');
+    await toggle?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillPackageSetStatus).toHaveBeenCalledTimes(1);
+    // 失败由运行时统一提示，页面 handleSetStatus 已 catch，不应继续刷新或抛出 rejection
+    expect(api.aiSkillPackageList).toHaveBeenCalledTimes(listCalls);
+  });
+
   it('详情打开时拉取完整信息并展示指纹与资源', async () => {
     const wrapper = mountPage();
     await flushPromises();

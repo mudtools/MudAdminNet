@@ -26,7 +26,10 @@ public interface ISysAiSkillPackageRepository
     Task<IReadOnlyList<SysAiSkillPackage>> ListVersionsByNameAsync(string name, bool includeDeleted = false,
         CancellationToken ct = default);
 
-    /// <summary>已逻辑删除且 <c>delete_time</c> 不晚于截止时间的版本行（回收 Job 分批拉取）。</summary>
+    /// <summary>
+    /// 已逻辑删除、超过回收宽限期且<b>尚未回收存储</b>（<c>recycle_time</c> 为空）的版本行。
+    /// 已回收行不再返回，保证批次游标能推进到后续墓碑行。
+    /// </summary>
     Task<IReadOnlyList<SysAiSkillPackage>> ListDeletedBeforeAsync(DateTime cutoff, int batchSize,
         CancellationToken ct = default);
 
@@ -49,4 +52,10 @@ public interface ISysAiSkillPackageRepository
 
     /// <summary>逻辑删除落库（调用方负责写入 <see cref="SysAiSkillPackage.DeleteTime"/>；返回受影响行数）。</summary>
     Task<int> SoftDeleteAsync(SysAiSkillPackage entity, CancellationToken ct = default);
+
+    /// <summary>
+    /// 写入存储回收标记（<see cref="SysAiSkillPackage.RecycleTime"/>）；目标行已逻辑删除，
+    /// 实现必须绕过 del_flag 全局过滤器。返回受影响行数。
+    /// </summary>
+    Task<int> MarkRecycledAsync(SysAiSkillPackage entity, CancellationToken ct = default);
 }
