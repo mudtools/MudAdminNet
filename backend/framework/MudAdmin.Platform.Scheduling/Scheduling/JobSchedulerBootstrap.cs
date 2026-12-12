@@ -29,32 +29,58 @@ public sealed partial class JobSchedulerBootstrap(
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var scheduler = await schedulerFactory.LookupScheduler(options.Value.SchedulerName, cancellationToken)
-            ?? throw new InvalidOperationException($"未找到调度器 {options.Value.SchedulerName}：本端 Quartz 未注册或名称不匹配");
+        var scheduling = options.Value;
+        var scheduler = await schedulerFactory.LookupScheduler(scheduling.SchedulerName, cancellationToken)
+            ?? throw new InvalidOperationException($"未找到调度器 {scheduling.SchedulerName}：本端 Quartz 未注册或名称不匹配");
 
         // misfire 落痕监听：单例随调度器存活，落库经 scope 解析 Scoped IFreeSql
         scheduler.ListenerManager.AddTriggerListener(
             new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
             [Matchers.AllTriggers()]);
 
-        var configured = options.Value.Jobs;
-        var manageOnly = options.Value.ManageOnly;
+        var manageOnly = scheduling.ManageOnly;
         // 拓扑写入权：共享 AdoJobStore 时只允许执行端写入（管理端并发 AddJob(Replace) 会覆盖执行端
         // 运行期回写的 wfContext/JobDetail）；RAM 模式下管理端就是唯一持有 JobStore 的宿主，仍需注册。
-        var writeTopology = !manageOnly || !options.Value.UseAdoStore;
+        var writeTopology = !manageOnly || !scheduling.UseAdoStore;
         // 调度模式是运维判断"管理面是否可信"的前提（docs/需求说明-01-系统基础设施.md）：启动首行明确打印
-        Log.LogInformation0(logger, options.Value.UseAdoStore ? "AdoJobStore" : "RAMJobStore",
+        Log.LogInformation0(logger, scheduling.UseAdoStore ? "AdoJobStore" : "RAMJobStore",
             manageOnly ? "管理端（不建触发器、不启动调度器）" : "执行端",
-            options.Value.InstanceRegistry,
-            options.Value.UseAdoStore ? string.Empty : "（RAM 模式下管理端与执行端不共享 JobStore，调度中心将降级为只读）");
-        // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
-        var cronZone = displayOptions.Value.Resolve();
+            scheduling.InstanceRegistry,
+            scheduling.UseAdoStore ? string.Empty : "（RAM 模式下管理端与执行端不共享 JobStore，调度中心将降级为只读）");
 
         if (!writeTopology)
         {
             Log.LogInformation5(logger);
             return;
         }
+
+        // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
+        await ApplyTopologyAsync(scheduler, registry, scheduling, manageOnly,
+            displayOptions.Value.Resolve(), logger, cancellationToken);
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// 把一套调度配置（<see cref="SchedulingOptions"/>）落到指定调度器：注册 JobDetail/Trigger、为未配置
+    /// 执行器登记 durable job、并清理陈旧触发器。
+    /// <para>
+    /// 抽出为静态方法是为了让「合并执行端」（一个进程内多套具名调度器）复用同一份拓扑逻辑，避免分叉。
+    /// <paramref name="scopeExecutorNames"/> 限定 durable 与执行器归属范围：合并执行端的注册表是全局并集，
+    /// 必须按执行端切分，避免把 A 执行端的执行器误注册进 B 调度器；单调度器宿主传 null 表示全部归属本端。
+    /// </para>
+    /// </summary>
+    internal static async Task ApplyTopologyAsync(
+        IScheduler scheduler,
+        IJobExecutorRegistry registry,
+        SchedulingOptions scheduling,
+        bool manageOnly,
+        TimeZoneInfo cronZone,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<string>? scopeExecutorNames = null)
+    {
+        var configured = scheduling.Jobs;
 
         // 1) 配置的任务：注册 JobDetail +（非 ManageOnly 时）Trigger（存在同名执行器才注册）
         foreach (var job in configured)
@@ -75,7 +101,7 @@ public sealed partial class JobSchedulerBootstrap(
 
             if (manageOnly)
             {
-                continue; // 管理端宿主不创建触发器，调度执行由 JobWorker 承担
+                continue; // 管理端宿主不创建触发器，调度执行由执行端承担
             }
 
             var trigger = BuildTrigger(detail.Key, job, cronZone);
@@ -86,9 +112,15 @@ public sealed partial class JobSchedulerBootstrap(
             }
         }
 
-        // 2) 未配置的执行器：注册为 durable job（无触发器，管理 API 手动触发）
+        // 2) 未配置的执行器：注册为 durable job（无触发器，管理 API 手动触发）。
+        //    仅登记归属于本调度器的执行器（scope=null 表示全部归属本端）。
         foreach (var descriptor in registry.All.Values)
         {
+            if (scopeExecutorNames is not null && !scopeExecutorNames.Contains(descriptor.Name))
+            {
+                continue;
+            }
+
             if (configured.Any(j => string.Equals(j.Type, descriptor.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
@@ -119,11 +151,9 @@ public sealed partial class JobSchedulerBootstrap(
         //    使"删除配置项 / Cron 改为无触发器 / 触发器改名"在重启后收敛，而不是留下陈旧触发器继续跑。
         if (!manageOnly)
         {
-            await ReconcileTriggersAsync(scheduler, configured, cancellationToken);
+            await ReconcileTriggersAsync(scheduler, configured, logger, cancellationToken);
         }
     }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
     /// 任务身份 = 执行器名（docs/需求说明-01-系统基础设施.md）：管理端按执行器名触发/暂停/查日志，
@@ -200,8 +230,8 @@ public sealed partial class JobSchedulerBootstrap(
     /// 期望态对账：调度器内本系统的触发器（键名以 <c>-trigger</c> 结尾且与被调度的 JobDetail 同组）
     /// 若不在当前配置的期望集合中则删除。只删触发器不删 JobDetail，也不触碰手动触发（默认组 MT_*）。
     /// </summary>
-    private async Task ReconcileTriggersAsync(IScheduler scheduler,
-        IReadOnlyCollection<JobScheduleOptions> configured, CancellationToken ct)
+    private static async Task ReconcileTriggersAsync(IScheduler scheduler,
+        IReadOnlyCollection<JobScheduleOptions> configured, ILogger logger, CancellationToken ct)
     {
         var desired = configured
             .Where(job => !string.IsNullOrWhiteSpace(job.Cron) || job.IntervalSeconds is > 0)

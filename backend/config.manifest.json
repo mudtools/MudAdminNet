@@ -576,6 +576,60 @@
       ]
     },
     {
+      "path": "hosts/MudAdmin.Worker/appsettings.json",
+      "role": "base",
+      "entries": [
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → AddMudAdminSchedulingMulti（合并执行端 job 切片：mudadmin/QRTZ_，与 JobWorker 同义；须与 SchedulingAi 切片的 SchedulerName/TablePrefix 互不相同）",
+          "keys": [
+            "InstanceId",
+            "SchedulerName",
+            "TablePrefix",
+            "ManageOnly",
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → ProfileSchedulerBootstrap（合并执行端 job 切片默认任务清单：Cron/Interval 解释时区取 Display:TimeZone）",
+          "dynamic": "Scheduling:Jobs"
+        },
+        {
+          "section": "SchedulingAi",
+          "consumer": "SchedulingOptions → AddMudAdminSchedulingMulti（合并执行端 ai 切片：mudadmin-ai/QRTZ_AI_，与 AiWorker 同义；InstanceRole=ai-worker 用于运维页区分两个切片存活）",
+          "keys": [
+            "InstanceId",
+            "SchedulerName",
+            "TablePrefix",
+            "ManageOnly",
+            "InstanceRole",
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "SchedulingAi",
+          "consumer": "SchedulingOptions → ProfileSchedulerBootstrap（合并执行端 ai 切片默认任务清单：3 个知识库索引任务）",
+          "dynamic": "SchedulingAi:Jobs"
+        },
+        {
+          "section": "Observability",
+          "consumer": "ObservabilityOptions → OTel 装配（合并宿主服务名 mudadmin-worker）",
+          "keys": [
+            "ServiceName"
+          ]
+        },
+        {
+          "section": "Mqtt",
+          "consumer": "MqttOptions → MQTT 连接与订阅（合并宿主 ClientId）",
+          "keys": [
+            "ClientId",
+            "Subscriptions"
+          ]
+        }
+      ]
+    },
+    {
       "path": "hosts/MudAdmin.JobWorker/appsettings.Development.json",
       "role": "override",
       "entries": [

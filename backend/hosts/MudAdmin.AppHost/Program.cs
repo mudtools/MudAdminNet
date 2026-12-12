@@ -42,20 +42,38 @@ var api = builder.AddProject<Projects.MudAdmin_Api>("api")
     .WaitFor(mysql)
     .WaitFor(redis);
 
-var worker = builder.AddProject<Projects.MudAdmin_JobWorker>("worker")
-    .WithReference(mysql)
-    .WithReference(redis)
-    .WithReference(rabbitmq)
-    .WaitFor(mysql)
-    .WaitFor(redis);
+// —— 执行端拓扑：split（默认，两个瘦宿主）或 merged（合并执行端，一个进程跑两套调度器）——
+// 由配置 WorkerTopology 选择；merged 形态共享同一 DB/Redis/RabbitMQ，调度语义与 split 完全等价
+// （docs/需求说明-01-系统基础设施.md §9.5.3）。
+var mergedTopology = string.Equals(builder.Configuration["WorkerTopology"], "merged",
+    StringComparison.OrdinalIgnoreCase);
+if (mergedTopology)
+{
+    // 合并执行端：一个进程内跑 JobWorker + AiWorker 两套具名调度器（QRTZ_ / QRTZ_AI_）
+    builder.AddProject<Projects.MudAdmin_Worker>("worker")
+        .WithReference(mysql)
+        .WithReference(redis)
+        .WithReference(rabbitmq)
+        .WaitFor(mysql)
+        .WaitFor(redis);
+}
+else
+{
+    var worker = builder.AddProject<Projects.MudAdmin_JobWorker>("worker")
+        .WithReference(mysql)
+        .WithReference(redis)
+        .WithReference(rabbitmq)
+        .WaitFor(mysql)
+        .WaitFor(redis);
 
-// AiWorker：独立执行端（mudadmin-ai / QRTZ_AI_），无 HTTP 端点故不加就绪探针；
-// 与 Api 镜像共用同一 DB/Redis/RabbitMQ，依赖就绪后再启动避免首帧建连失败
-var aiworker = builder.AddProject<Projects.MudAdmin_AiWorker>("aiworker")
-    .WithReference(mysql)
-    .WithReference(redis)
-    .WithReference(rabbitmq)
-    .WaitFor(mysql)
-    .WaitFor(redis);
+    // AiWorker：独立执行端（mudadmin-ai / QRTZ_AI_），无 HTTP 端点故不加就绪探针；
+    // 与 Api 镜像共用同一 DB/Redis/RabbitMQ，依赖就绪后再启动避免首帧建连失败
+    var aiworker = builder.AddProject<Projects.MudAdmin_AiWorker>("aiworker")
+        .WithReference(mysql)
+        .WithReference(redis)
+        .WithReference(rabbitmq)
+        .WaitFor(mysql)
+        .WaitFor(redis);
+}
 
 builder.Build().Run();

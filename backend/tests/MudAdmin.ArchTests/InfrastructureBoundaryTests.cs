@@ -71,7 +71,7 @@ public sealed class InfrastructureBoundaryTests
         ("OpenAI", [Ai]),
         ("ModelContextProtocol", [Ai, "MudAdmin.Api"]),
         // Quartz / AdoJobStore 方言驱动 / MQ 广播已下沉 Platform.Scheduling
-        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AiWorker"]),
+        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Worker"]),
         ("Microsoft.Data.Sqlite", ["MudAdmin.Platform.Scheduling"]),
         ("RabbitMQ.Client", ["MudAdmin.Platform.Scheduling"]),
         ("MQTTnet", [Platform]),
@@ -84,7 +84,7 @@ public sealed class InfrastructureBoundaryTests
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
         ("OpenTelemetry", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
-        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
+        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting", "MudAdmin.Worker"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),

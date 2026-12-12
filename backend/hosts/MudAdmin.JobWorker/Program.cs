@@ -105,7 +105,7 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 // 执行端组合根：持久化 / 缓存 / 权限内核 / 字段加密 / 端口兜底；Outbox 中继关闭（Api 独占）
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
-// AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于本宿主程序集）需解析
+// AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于平台调度程序集）需解析
 // ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包（docs/需求说明-01-系统基础设施.md §9.5.2）
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
 
