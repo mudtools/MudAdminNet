@@ -5,10 +5,12 @@ using Microsoft.Extensions.FileProviders;
 namespace MudAdmin.Infrastructure.Configuration;
 
 /// <summary>
-/// 配置文件加载的单一入口（Api 与 JobWorker 共用，杜绝双宿主分叉）：
+/// 配置文件加载的单一入口（Api / JobWorker / AiWorker / Worker 四宿主共用，杜绝宿主分叉）：
 /// <list type="bullet">
-/// <item><c>appsettings.Shared.json</c>：跨宿主公共节（Outbox/Encryption/Display/Observability/Mqtt/Scheduling:Broadcast），插入到配置源最底部，
-/// 宿主自身的 <c>appsettings.json</c> 仍可覆盖；缺失即启动失败（不允许静默退化）；</item>
+/// <item><c>appsettings.Shared.json</c>：跨宿主公共节（Outbox/Encryption/Display/Observability/Mqtt/Scheduling:Broadcast/Oss/Retention/Outbound/SchedulingSlices），
+/// 插入到配置源最底部，宿主自身的 <c>appsettings.json</c> 仍可覆盖；缺失即启动失败（不允许静默退化）；</item>
+/// <item><c>appsettings.Shared.{Env}.json</c>：可选的跨宿主环境覆盖（开发密钥 / 本地目录），只在文件存在时插入，
+/// 位于共享基线之上、宿主基线之下，发布产物不携带；</item>
 /// <item><c>appsettings.Install.json</c>：安装向导写入的连接串，追加在宿主配置之后、环境变量之前，
 /// 保证容器/编排托管的配置始终优先。</item>
 /// </list>

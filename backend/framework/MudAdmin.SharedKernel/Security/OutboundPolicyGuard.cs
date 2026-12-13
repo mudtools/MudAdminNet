@@ -31,7 +31,7 @@ public static class OutboundPolicyGuard
                 if (policy.AllowedHosts is not { Length: > 0 })
                 {
                     throw new DomainException(
-                        $"{purpose}出站白名单为空：Mode=AllowList 必须在 Outbound:AllowedHosts 登记主机");
+                        $"{purpose}出站白名单为空：Mode=AllowList 必须在 Outbound:<目标>:AllowedHosts 登记主机");
                 }
 
                 if (!policy.AllowedHosts.Any(pattern => HostMatches(uri.Host, pattern)))

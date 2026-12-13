@@ -8,7 +8,11 @@ public sealed class DocumentLibraryOptions
     /// <summary>文档专用 OSS 配置键；未配置时回退本地私有目录。</summary>
     public string OssConfigKey { get; set; } = "document-library";
 
-    /// <summary>单文件上传上限（字节）。</summary>
+    /// <summary>
+    /// 单文件上传上限（字节）。与 <see cref="OssOptions.MaxFileSize"/> 是两条通道各自的上限（文档上传 vs 通用 OSS），
+    /// 互不覆盖；宿主启动时取两者较大值设置 Kestrel 请求体上限，运行时再按各自的值校验。
+    /// 属内部调优：默认值即最佳实践，需要放宽时用 <c>DocumentLibrary__MaxUploadBytes</c> 注入。
+    /// </summary>
     public long MaxUploadBytes { get; set; } = 104857600;
 
     /// <summary>允许上传的扩展名（小写、含点）；MIME 必须与服务端映射一致。</summary>

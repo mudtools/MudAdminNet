@@ -29,7 +29,7 @@ using Serilog.Events;
 var builder = Host.CreateApplicationBuilder(args);
 
 // —— 配置加载顺序与 Api/JobWorker 完全一致（同一份 ConfigFileExtensions，杜绝多宿主分叉）：
-//    公共配置 → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
+//    公共配置 → 共享环境覆盖（可选） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
     builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,

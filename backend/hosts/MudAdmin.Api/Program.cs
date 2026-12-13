@@ -55,7 +55,7 @@ using StackExchange.Redis;
 var builder = WebApplication.CreateBuilder(args);
 
 // —— 配置加载顺序（与 JobWorker 完全一致，单一入口 ConfigFileExtensions）：
-//    公共配置（最低优先级） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
+//    公共配置（最低优先级） → 共享环境覆盖（可选） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
     builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,

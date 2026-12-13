@@ -12,7 +12,11 @@ public sealed class OssOptions
     /// <summary>对外访问前缀（含前导斜杠，无尾斜杠）</summary>
     public string PublicBase { get; set; } = "/upload";
 
-    /// <summary>单文件大小上限（字节，默认 20MB）：上传用例统一校验，宿主请求体上限按此值 +1MB 放行</summary>
+    /// <summary>
+    /// 通用 OSS 单文件大小上限（字节，默认 20MB）：上传用例统一校验，宿主请求体上限按两者较大值 +1MB 放行。
+    /// 与 <see cref="DocumentLibraryOptions.MaxUploadBytes"/> 互不覆盖（不同通道）；属内部调优，需要放宽时用
+    /// <c>Oss__MaxFileSize</c> 注入。
+    /// </summary>
     public long MaxFileSize { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>上限的展示文案（控制器与上传用例共用，避免两处各写一遍格式化逻辑）</summary>

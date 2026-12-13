@@ -30,7 +30,7 @@ using Serilog.Events;
 var builder = Host.CreateApplicationBuilder(args);
 
 // —— 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
-//    公共配置 → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
+//    公共配置 → 共享环境覆盖（可选） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 // 执行端必须能读到安装向导写入的连接串，否则"只通过向导配置连接"时任务无法执行。
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
     builder.Environment.EnvironmentName);

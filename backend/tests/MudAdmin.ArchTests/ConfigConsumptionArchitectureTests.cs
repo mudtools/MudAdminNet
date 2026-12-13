@@ -29,7 +29,7 @@ public sealed class ConfigConsumptionArchitectureTests
     /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）</summary>
     private static readonly string[] SharedOnlySections =
     [
-        "Outbox", "Display", "Retention", "Outbound", "SchedulingSlices"
+        "Outbox", "Display", "Retention", "Outbound", "SchedulingSlices", "Oss"
     ];
 
     /// <summary>
