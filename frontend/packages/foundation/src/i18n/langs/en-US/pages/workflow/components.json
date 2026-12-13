@@ -173,6 +173,7 @@
     "submitFailed": "Failed to start the process. Please try again later"
   },
   "startScope": {
-    "loadFailed": "Failed to load start authorization"
+    "loadFailed": "Failed to load start authorization",
+    "saveFailed": "Failed to save start authorization, please try again later"
   }
 }

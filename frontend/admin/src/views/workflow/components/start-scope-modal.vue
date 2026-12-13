@@ -113,8 +113,13 @@ async function handleConfirm() {
     if (token === openToken) {
       modalApi.close();
     }
-  } catch (error) {
-    console.error(error);
+  } catch (caught) {
+    const text =
+      caught instanceof Error
+        ? caught.message
+        : t('pages.workflow.components.startScope.saveFailed');
+    error.value = text;
+    message.error(text);
   } finally {
     modalApi.lock(false);
   }

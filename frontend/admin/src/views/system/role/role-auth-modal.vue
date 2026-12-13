@@ -394,7 +394,7 @@ function handleClosed() {
             {{ $t('pages.system.role.saveTab') }}
           </Button>
         </div>
-        <div class="h-[500px]">
+        <div class="h-[500px] max-h-[60vh]">
           <MenuSelectTable
             ref="adminTableRef"
             :association="formData.menuCheckStrictly"
@@ -419,7 +419,7 @@ function handleClosed() {
             {{ $t('pages.system.role.saveTab') }}
           </Button>
         </div>
-        <div class="h-[500px]">
+        <div class="h-[500px] max-h-[60vh]">
           <MenuSelectTable
             ref="bizTableRef"
             :association="formData.menuCheckStrictly"

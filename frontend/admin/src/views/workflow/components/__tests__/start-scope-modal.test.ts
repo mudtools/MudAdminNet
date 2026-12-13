@@ -137,4 +137,18 @@ describe('发起授权弹窗', () => {
     );
     expect(state.modalApi.close).toHaveBeenCalledOnce();
   });
+
+  it('保存失败时给出页内错误与提示，且不关闭弹窗', async () => {
+    api.saveFlowStartScope.mockRejectedValue(new Error('无权设置发起范围'));
+
+    mount(StartScopeModal);
+    await state.modalOptions.onOpenChange(true);
+    await flushPromises();
+
+    await state.modalOptions.onConfirm();
+    await flushPromises();
+
+    expect(state.messageError).toHaveBeenCalledWith('无权设置发起范围');
+    expect(state.modalApi.close).not.toHaveBeenCalled();
+  });
 });

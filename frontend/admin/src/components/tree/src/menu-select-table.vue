@@ -101,13 +101,12 @@ const gridOptions = withDefaultVxeGridOptions({
     keyField: 'id',
   },
   /**
-   * 开启虚拟滚动
-   * 数据量小可以选择关闭
-   * 如果遇到样式问题(空白、错位 滚动等)可以选择关闭虚拟滚动
+   * 关闭虚拟滚动：关键词过滤用 row-class-name 隐藏行（不改数据、不动勾选），
+   * 虚拟滚动按"行数 × 固定行高"计算位移，隐藏行会留下空白并错位，故整表渲染。
+   * 菜单树数据量小，整表渲染开销可接受。
    */
   scrollY: {
-    enabled: true,
-    gt: 0,
+    enabled: false,
   },
   treeConfig: {
     parentField: 'parentId',

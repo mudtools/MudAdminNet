@@ -8,8 +8,10 @@ import { createLocaleRuntime } from '../i18n';
 
 describe('locale runtime isolation', () => {
   it('keeps messages and locale state independent between applications', async () => {
-    const first = createLocaleRuntime();
-    const second = createLocaleRuntime();
+    // 本用例只验证运行时隔离，消息由 loadMessages 注入；不加载共享语言包，
+    // 否则聚合全部命名空间会超过 5s 超时（与隔离语义无关）。
+    const first = createLocaleRuntime({ namespaces: [] });
+    const second = createLocaleRuntime({ namespaces: [] });
 
     await first.setupI18n(createApp({}), {
       defaultLocale: 'en-US',
