@@ -20,7 +20,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 通知公告控制器（对应源 SysNoticeController，/system/notice 路由 1:1 复刻）。
+/// 通知公告控制器（/system/notice 路由 1:1 复刻）。
 /// 公告广播（源端 push 在线用户）随推送通道落地后补入 Application 层，不影响落库契约。
 /// </summary>
 [ApiController]

@@ -160,7 +160,7 @@ public sealed partial class AiAgentController(
     /// 草稿预览流式对话（POST /ai/agent/preview-chat/stream）：仅配置者可用（ai:agent:edit）。
     /// 请求携带 <c>previewAgentVersionId</c>（草稿版本），服务端按草稿快照执行整轮对话；
     /// 不落会话/用量、不占配额、忽略客户端 sessionId（每轮新上下文）、不召回长期记忆。
-    /// 用于「保存前知道效果」的配置闭环（PRD-24 F1）；正常对话请走 /ai/chat/stream。
+    /// 用于「保存前知道效果」的配置闭环；正常对话请走 /ai/chat/stream。
     /// </summary>
     [HttpPost("preview-chat/stream")]
     [SseEndpoint]

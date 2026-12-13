@@ -17,7 +17,7 @@ if (string.Equals(builder.Configuration["LocalDependencies"], "true", StringComp
     return;
 }
 
-// —— 依赖组件 ——
+// 依赖组件
 var mysql = builder.AddMySql("mysql")
     .WithImageTag("8.4")
     .WithDataVolume("mudadmin-mysql-data")
@@ -32,7 +32,7 @@ var rabbitmq = builder.AddRabbitMQ("rabbitmq")
     .WithManagementPlugin()
     .WithDataVolume("mudadmin-rabbitmq-data");
 
-// —— 服务宿主 ——
+// 服务宿主
 var api = builder.AddProject<Projects.MudAdmin_Api>("api")
     .WithReference(mysql)
     .WithReference(redis)
@@ -42,9 +42,9 @@ var api = builder.AddProject<Projects.MudAdmin_Api>("api")
     .WaitFor(mysql)
     .WaitFor(redis);
 
-// —— 执行端拓扑：split（默认，两个瘦宿主）或 merged（合并执行端，一个进程跑两套调度器）——
+// 执行端拓扑：split（默认，两个瘦宿主）或 merged（合并执行端，一个进程跑两套调度器）
 // 由配置 WorkerTopology 选择；merged 形态共享同一 DB/Redis/RabbitMQ，调度语义与 split 完全等价
-// （docs/需求说明-01-系统基础设施.md §9.5.3）。
+// （docs/需求说明-01-系统基础设施.md）。
 var mergedTopology = string.Equals(builder.Configuration["WorkerTopology"], "merged",
     StringComparison.OrdinalIgnoreCase);
 if (mergedTopology)

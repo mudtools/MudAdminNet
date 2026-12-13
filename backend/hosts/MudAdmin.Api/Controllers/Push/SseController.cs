@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Push;
 
 /// <summary>
-/// SSE 推送控制器（对应源端 SseController，路由 <c>/resource/message</c>）：
+/// SSE 推送控制器（路由 <c>/resource/message</c>）
 /// 长连接由前端以 <c>fetch</c> 流式读取建立，访问令牌走 <c>Authorization</c> 请求头
 /// （不再拼进 URL，避免 JWT 落进反代/APM 访问日志）；
 /// <c>clientid</c> / <c>connectionId</c> 为非敏感标识，走 Query 传参。

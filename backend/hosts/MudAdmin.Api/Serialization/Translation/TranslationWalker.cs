@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Api.Serialization.Translation;
 
 /// <summary>
-/// [Translation] 字段批量回填器（对应源 TranslationJsonFieldProcessor 的 collect → prepare → process 三阶段）：
+/// [Translation] 字段批量回填器（collect → prepare → process 三阶段）
 /// 第一遍遍历响应对象图，按 (类型键, other) 分组去重收集原始值与待写回目标；
 /// 第二遍对每组只调用一次批量翻译，再按"原始值 → 译文"写回字段，避免逐字段 N+1 查询。
 /// 遍历范围：R&lt;T&gt;/PageResult&lt;T&gt;/集合/字典 + 产品程序集（MudAdmin.*）内的嵌套 DTO，
@@ -132,7 +132,7 @@ public static partial class TranslationWalker
             return;
         }
 
-        // 字典只遍历 value（对应源 JsonValueEnhancer 的 Map 分支）
+        // 字典只遍历 value（Map 分支）
         if (value is IDictionary dictionary)
         {
             if (!context.Visited.Add(value))

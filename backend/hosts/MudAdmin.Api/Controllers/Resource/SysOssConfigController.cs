@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Resource;
 
 /// <summary>
-/// 对象存储配置控制器（对应源 SysOssConfigController，/resource/oss/config 路由 1:1 复刻）。
+/// 对象存储配置控制器（/resource/oss/config 路由 1:1 复刻）。
 /// 默认配置以 status=Y 标识；changeStatus 会先把全部置 N 再把目标置 Y（源端语义）。
 /// </summary>
 [ApiController]

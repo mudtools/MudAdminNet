@@ -27,7 +27,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 用户控制器（对应源 SysUserController，/system/user 路由 1:1 复刻）。
+/// 用户控制器（/system/user 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
 /// 内置用户保护/数据范围/唯一性/角色岗位授权校验在 Application/Domain 层。
 /// </summary>
@@ -253,7 +253,7 @@ public sealed class SysUserController(
     public async Task<R<IReadOnlyList<SysUserVo>>> ListByDept(long deptId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserListByDeptQuery(deptId), ct));
 
-    // ── 个人中心（对应源 SysProfileController 的 /system/user/profile/*）───────────
+    // ── 个人中心（/system/user/profile/*）───────────
 
     /// <summary>个人中心信息（GET /system/user/profile；user + roleGroup + postGroup）</summary>
     [OperLog("用户管理", BusinessType.Query, Action = "查询个人中心", Target = "用户", IsSaveResponseData = false)]

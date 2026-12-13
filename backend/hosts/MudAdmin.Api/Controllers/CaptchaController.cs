@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Controllers;
 
 /// <summary>
-/// 验证码控制器（对应源 CaptchaController 的 GET /auth/code）：
+/// 验证码控制器（GET /auth/code）
 /// 匿名可访问（登录页需要）；生成 math/char 两类验证码 → 渲染 PNG → Base64 返回，
 /// 答案缓存 captcha_codes:{uuid}（2 分钟，源 Constants.CAPTCHA_EXPIRATION）。
 /// 60 秒内同一 IP 最多 10 次（源 @RateLimiter(time=60, count=10, limitType=IP)），

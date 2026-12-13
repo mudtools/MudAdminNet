@@ -31,12 +31,11 @@ using Serilog.Events;
 // 进程内保留两套物理隔离的具名调度器（mudadmin/QRTZ_ + mudadmin-ai/QRTZ_AI_）；任务清单来自
 // appsettings.Shared.json 的 SchedulingSlices，本宿主不抄清单、也不提供"只跑单切片"的配置开关
 // （单切片部署请用瘦宿主 MudAdmin.JobWorker / MudAdmin.AiWorker）。
-// 调度器拓扑、QRTZ 表集、执行器白名单、心跳角色与「分开部署」完全一致——对管理端镜像/聚合、运维页零感知。
-// 分开部署时继续使用 MudAdmin.JobWorker / MudAdmin.AiWorker 两个瘦宿主，本宿主只在「合并部署」形态使用
-// （docs/需求说明-01-系统基础设施.md §9.5.3）。
+// 调度器拓扑、QRTZ 表集、执行器白名单、心跳角色与「分开部署」完全一致，对管理端镜像/聚合、运维页零感知。
+// 分开部署继续使用 MudAdmin.JobWorker / MudAdmin.AiWorker 两个瘦宿主，本宿主只用于「合并部署」形态。
 var builder = Host.CreateApplicationBuilder(args);
 
-// —— 配置加载顺序与 Api/JobWorker/AiWorker 完全一致（同一份 ConfigFileExtensions，杜绝多宿主分叉）——
+// 配置加载顺序与 Api/JobWorker/AiWorker 完全一致（同一份 ConfigFileExtensions，杜绝多宿主分叉）
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
     builder.Environment.EnvironmentName);
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
@@ -84,7 +83,7 @@ builder.Services.AddMediator(options =>
     options.NotificationPublisherType = typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
 });
 
-// —— 业务模块与能力装配（引用面 = JobWorker + AiWorker 并集）——
+// 业务模块与能力装配（引用面 = JobWorker + AiWorker 并集）
 var moduleAssemblies = new List<Assembly>
 {
     DocumentLibraryModule.Assembly,

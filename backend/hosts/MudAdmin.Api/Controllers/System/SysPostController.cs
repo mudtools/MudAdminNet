@@ -21,7 +21,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 岗位控制器（对应源 SysPostController，/system/post 路由 1:1 复刻）。
+/// 岗位控制器（/system/post 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
 /// 唯一性/已分配用户等规则在 Application/Domain 层，控制器只做绑定与转发。
 /// </summary>

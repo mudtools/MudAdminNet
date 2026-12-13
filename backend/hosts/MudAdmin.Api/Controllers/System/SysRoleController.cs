@@ -21,7 +21,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 角色控制器（对应源 SysRoleController，/system/role 路由 1:1 复刻）。
+/// 角色控制器（/system/role 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
 /// 内置角色保护/数据范围/已分配校验在 Application/Domain 层。
 /// </summary>

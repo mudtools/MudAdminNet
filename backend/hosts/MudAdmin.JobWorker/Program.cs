@@ -29,7 +29,7 @@ using Serilog.Events;
 // Outbox 中继：执行端不注册（白名单收窄后由 Api 独占中继）；提交后立即派发不受影响。
 var builder = Host.CreateApplicationBuilder(args);
 
-// —— 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
+// 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
 //    公共配置 → 共享环境覆盖（可选） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
 // 执行端必须能读到安装向导写入的连接串，否则"只通过向导配置连接"时任务无法执行。
 builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.ContentRootPath,
@@ -79,10 +79,9 @@ builder.Services.AddMediator(options =>
     // 注册面白名单：执行端只登记本端任务会用到的模块（其余模块/应用层 Handler 不进容器）。
     // 引用面与注册面分别治理：模块三拆后引用面只含 Workflow/DocumentLibrary 的 Core+Jobs，
     // AiKnowledge 仅引 Core 的文档中心只读适配器（见下方 AddMudAdminAiKnowledgeDocumentReaders）。
-    // 已逐个核实：Workflow / DocumentLibrary 核心代码的 Send 目标均定义在各自模块内；
-    // 平台执行器不发 Mediator 消息；OperLogEvent 仅由 Api 中间件与 Demo 发布（Demo 不入白名单）。
-    // Mediator 3.0.2 的 AssemblyReference 只接受 System.Type（隐式转换取 type.Assembly）；
-    // 集合表达式按目标元素类型逐个转换（数组会先推断为 Type[] 再整体转换，不成立）
+    // 已核实两者的 Send 目标均定义在各自模块内；平台执行器不发 Mediator 消息；OperLogEvent 仅由 Api 中间件与 Demo 发布（Demo 不入白名单）。
+    // Mediator 3.0.2 的 AssemblyReference 只接受 System.Type（隐式转换取 type.Assembly），
+    // 集合表达式按目标元素类型逐个转换（数组会先推断为 Type[] 再整体转换，不成立）。
     options.Assemblies =
     [
         typeof(WorkflowModule),
@@ -114,14 +113,14 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
 // AI 资产持久化端口：技能包回收任务（SkillPackageRecycleJob，位于平台调度程序集）需解析
-// ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包（docs/需求说明-01-系统基础设施.md §9.5.2）
+// ISysAiSkillPackageRepository；执行端不参与安装期补种，使用空种子包
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
 
 // 对象存储真实实现：回收站清理任务链路依赖 IOssProviderResolver / IDocumentFileStore /
-// ITranslationCacheInvalidator（docs/需求说明-01-系统基础设施.md §6.1-F1）
+// ITranslationCacheInvalidator
 builder.Services.AddMudAdminStorage(builder.Configuration);
 
-// 可观测（docs/需求说明-01-系统基础设施.md）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
+// 可观测：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-jobworker");
 
 // 调度：统一走合并执行端的单切片装配（AddMudAdminSchedulingMulti），与 MudAdmin.Worker 完全同构；

@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Api.Controllers.Tool;
 
 /// <summary>
-/// 代码生成控制器（对应源 GenController，/tool/gen 路由 1:1）。
+/// 代码生成控制器（/tool/gen 路由 1:1）。
 /// 分步交付：库表发现/导入/配置/预览/下载/同步/批量生成已具备，契约与源端对齐。
 /// </summary>
 [ApiController]

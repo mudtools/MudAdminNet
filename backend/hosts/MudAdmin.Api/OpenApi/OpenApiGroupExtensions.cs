@@ -5,7 +5,7 @@ using Microsoft.OpenApi;
 namespace MudAdmin.Api.OpenApi;
 
 /// <summary>
-/// OpenAPI 文档分组（对应源 springdoc 的 5 个 GroupedOpenApi，docs/需求说明-01-系统基础设施.md）：
+/// OpenAPI 文档分组（5 个 GroupedOpenApi，docs/需求说明-01-系统基础设施.md）
 /// 在保留全量 <c>v1</c> 文档（契约基线 / 前端全量抓取）的前提下，额外提供 5 份按路由前缀裁剪的分组文档，
 /// 供 plus-ui 与网关按分组抓取，避免控制器逐个标注 <c>ApiExplorerSettings</c>。
 /// </summary>

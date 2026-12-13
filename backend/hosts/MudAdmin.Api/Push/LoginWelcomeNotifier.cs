@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Api.Push;
 
 /// <summary>
-/// 登录欢迎消息投递（对应源 <c>AuthController.login</c> 成功后的 <c>SseMessageUtils.publishMessage</c>）：
+/// 登录欢迎消息投递
 /// 登录或入口兑换时由 <see cref="Infrastructure.Identity.LoginTokenIssuer"/> 按客户端写入一次性票据，
 /// 本条链路在 SSE 建连时 <c>GETDEL</c> 原子消费 —— 取代源端"延迟 5 秒猜前端何时连上"的竞态补丁。
 /// <para>

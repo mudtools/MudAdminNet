@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Api.Push;
 
 /// <summary>
-/// SSE 推送会话管理器（对应源 SseEmitterSessionManager + MessageTopicListener，docs/需求说明-01-系统基础设施.md）：
+/// SSE 推送会话管理器（docs/需求说明-01-系统基础设施.md）
 /// <list type="bullet">
 /// <item>会话按 (userId, connectionId) 登记在当前节点：同一标签页重连幂等替换旧连接（旧连接收 <c>kicked</c>），
 /// 不同标签页各自一个 <c>connectionId</c> 并存，互不踢线；</item>
@@ -66,7 +66,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
     /// <summary>推送开关（<c>Message:Enabled</c>，唯一事实来源：宿主注册与端点拦截共用）</summary>
     public bool Enabled => _options.Enabled;
 
-    /// <summary>全局消息主题（对应源 MessageConstants.MESSAGE_TOPIC）</summary>
+    /// <summary>全局消息主题</summary>
     internal string Topic { get; } = TopicName;
 
     /// <summary>已启动信号（测试/冒烟用：确保订阅完成后才发布）</summary>
@@ -75,7 +75,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
     /// <summary>当前节点在线连接数（测试/排障用）</summary>
     internal int ConnectionCount => _sessions.Values.Sum(perUser => perUser.Count);
 
-    // —— 连接登记与注销 ——
+    // 连接登记与注销
 
     /// <summary>
     /// 建立 SSE 连接（由 <see cref="Controllers.Push.SseController"/> 调用）。
@@ -119,7 +119,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         return Task.CompletedTask;
     }
 
-    // —— IPushSessionManager ——
+    // IPushSessionManager
 
     public async Task SendMessageAsync(long userId, PushPayload payload, CancellationToken ct = default)
     {
@@ -218,7 +218,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         Log.LogDebug5(_logger, userId);
     }
 
-    // —— IHostedService ——
+    // IHostedService
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -254,7 +254,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
 
     private async Task SubscribeBusAsync()
     {
-        // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
+        // 订阅全局主题：发送与订阅同实例，本节点发布也会经此回送。
         await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
         // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
         await _bus.SubscribeAsync(TokenConstants.SessionRevokedTopic, OnSessionRevokedAsync, _shutdown.Token);
@@ -293,7 +293,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
     /// <summary>宿主停止后由 DI 容器释放订阅与心跳共用的关闭令牌。</summary>
     public void Dispose() => _shutdown.Dispose();
 
-    // —— 主题回调 ——
+    // 主题回调
 
     private async Task OnTopicMessageAsync(string payload, CancellationToken ct)
     {
@@ -347,7 +347,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         await SendMessageAsync(dto.Payload);
     }
 
-    // —— 心跳与复验 ——
+    // 心跳与复验
 
     private async Task HeartbeatLoopAsync(CancellationToken ct)
     {
@@ -433,7 +433,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         }
     }
 
-    // —— 会话表操作（唯一的移除通道：一律实例比对） ——
+    // 会话表操作（唯一的移除通道：一律实例比对）
 
     /// <summary>
     /// 连接数上限（<c>Message:MaxConnectionsPerUser</c>，0 = 不限）：超限时关闭该用户最早建立的连接。

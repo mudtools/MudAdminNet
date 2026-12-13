@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Api.Serialization.Json;
 
 /// <summary>
-/// 字段脱敏转换器（对应源 Jackson JsonValueEnhancer 的 @Sensitive 处理）。
+/// 字段脱敏转换器。
 /// JsonTypeInfo Modifier 遍历属性，将带 [Sensitive] 的 string 属性替换为掩码转换器（写入时脱敏）。
 /// 边界：仅处理 <see cref="string"/> 属性；标在数值/复杂类型上的 [Sensitive] 会被忽略，
 /// 这类字段必须在契约层改为字符串类型或自行脱敏。

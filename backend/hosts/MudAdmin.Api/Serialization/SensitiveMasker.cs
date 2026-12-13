@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Api.Serialization;
 
 /// <summary>
-/// 字段脱敏实现（对应源 SensitiveStrategy.desensitizer()）：逐策略复刻 hutool DesensitizedUtil 的规则。
+/// 字段脱敏实现：逐策略复刻 hutool DesensitizedUtil 的规则。
 /// 源策略表：身份证 idCardNum(s,3,4)、手机号 mobilePhone、地址 address(s,8)、邮箱 email、银行卡 bankCard、
 /// 中文名/首字符 firstMask、固定电话 4+2、用户ID 0、密码全掩码、IPv4/IPv6 首段、车牌、通用掩码、清空。
 /// </summary>
@@ -104,7 +104,7 @@ public static class SensitiveMasker
     private static string FirstMask(string? value)
         => IsBlank(value) ? string.Empty : Hide(value!, 1, value!.Length);
 
-    /// <summary>通用掩码（对应源 DesensitizedUtils.mask）：前/后可见位 + 固定长度掩码</summary>
+    /// <summary>通用掩码：前/后可见位 + 固定长度掩码</summary>
     private static string StringMask(string? value, int prefixVisible, int suffixVisible, int maskLength)
     {
         if (IsBlank(value))
@@ -133,7 +133,7 @@ public static class SensitiveMasker
         return prefix + mask + value[(length - suffixVisible)..];
     }
 
-    /// <summary>高安全掩码（对应源 DesensitizedUtils.maskHighSecurity）：前后各保留指定位，中间全部打码</summary>
+    /// <summary>高安全掩码：前后各保留指定位，中间全部打码</summary>
     private static string MaskHighSecurity(string? value, int prefixVisible, int suffixVisible)
     {
         if (IsBlank(value))
@@ -154,7 +154,7 @@ public static class SensitiveMasker
                + value[(length - suffixVisible)..];
     }
 
-    /// <summary>取分隔符前的片段（对应源 StrUtil.subBefore，未命中时返回原串）</summary>
+    /// <summary>取分隔符前的片段（未命中时返回原串）</summary>
     private static string SubBefore(string? value, char separator)
     {
         if (value is null)
@@ -165,7 +165,7 @@ public static class SensitiveMasker
         return index < 0 ? value : value[..index];
     }
 
-    /// <summary>区间字符替换为掩码字符（对应源 StrUtil.hide：越界夹取，start &gt; end 时不替换）</summary>
+    /// <summary>区间字符替换为掩码字符（越界夹取，start &gt; end 时不替换）</summary>
     private static string Hide(string value, int startInclude, int endExclude)
     {
         var chars = value.ToCharArray();

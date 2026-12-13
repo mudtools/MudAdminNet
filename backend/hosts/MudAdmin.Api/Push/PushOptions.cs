@@ -1,18 +1,18 @@
 namespace MudAdmin.Api.Push;
 
 /// <summary>
-/// 推送配置（对应源 MessageProperties，配置节 Message）。
+/// 推送配置（配置节 Message）。
 /// 仅宿主持有（会话表依赖 HttpResponse），不改动 Contracts 端口面。
 /// </summary>
 public sealed class PushOptions
 {
     /// <summary>
-    /// 是否启用推送（对应源 message.enabled）。false 时：不订阅 Redis、不跑心跳、
+    /// 是否启用推送。false 时：不订阅 Redis、不跑心跳
     /// <c>IPushSessionManager</c> 保持空实现、SSE 端点直接返回业务错误（消息落库不受影响）。
     /// </summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>SSE 心跳间隔（秒；对应源 message.heartbeat-interval）</summary>
+    /// <summary>SSE 心跳间隔（秒）</summary>
     public long HeartbeatIntervalSeconds { get; set; } = 60;
 
     /// <summary>

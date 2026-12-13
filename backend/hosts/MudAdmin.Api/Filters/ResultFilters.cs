@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Api.Filters;
 
 /// <summary>
-/// 全局异常过滤器（对应源 GlobalExceptionHandler）：
+/// 全局异常过滤器
 /// ServiceException → 其 code（401/403/500…）与 msg；其余 → 500「系统异常」。
 /// 与源端一致：HTTP 状态码恒为 200，业务码放在 R.code；其中 401 场景额外回写 401 状态码便于前端拦截。
 /// 成功响应由 Controller 显式返回 R&lt;T&gt;（不再隐式包装），因此 OpenAPI 文档与运行时一致。

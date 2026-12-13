@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 消息记录控制器（对应源 SysMessageController，/resource/message；登录即可访问）。
+/// 消息记录控制器（/resource/message；登录即可访问）。
 /// </summary>
 [ApiController]
 [Route("resource/message")]

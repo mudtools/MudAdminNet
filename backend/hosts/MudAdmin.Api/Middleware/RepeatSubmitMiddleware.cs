@@ -13,7 +13,7 @@ using MudAdmin.Api.Helpers;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// 防重复提交中间件（对应源 @RepeatSubmit + RepeatSubmitInterceptor）：
+/// 防重复提交中间件
 /// 幂等键 = 路径 + 登录用户 + 请求体哈希；Redis SETNX 抢占成功才放行，失败直接返回业务错误体。
 /// 仅对标注端点生效，且仅在已登录上下文下生效（匿名端点由各自的限流保护）。
 /// </summary>

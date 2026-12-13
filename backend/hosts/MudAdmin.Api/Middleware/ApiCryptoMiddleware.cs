@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// API 接口加解密中间件（对应源端 CryptoFilter + @ApiEncrypt，docs/需求说明-01-系统基础设施.md 第 6 级）：
+/// API 接口加解密中间件
 /// 1) 请求解密（源 DecryptRequestBodyWrapper）：PUT/POST 且携带 AES 密钥头（api-decrypt.headerFlag，默认 encrypt-key）
 ///    → RSA 私钥解出 Base64(AES 密钥串) → Base64 解码还原 32 字符 AES 密钥 → AES 解密请求体 →
 ///    替换为可重复读取的 JSON 体（后续 RepeatSubmit/模型绑定读到的是明文）；
@@ -242,8 +242,8 @@ public sealed class ApiCryptoMiddleware
 }
 
 /// <summary>
-/// 启动期密钥校验（对应源 CryptoFilter 构造即 validateRsaPrivateKey）：
-/// 启用时私钥必须可导入（PKCS#8，Base64 或 Hex），失败即拒绝启动（§7.2 Options + IValidateOptions 语义）。
+/// 启动期密钥校验
+/// 启用时私钥必须可导入（PKCS#8，Base64 或 Hex），失败即拒绝启动（ Options + IValidateOptions 语义）。
 /// </summary>
 public static class ApiCryptoKeyValidator
 {
@@ -279,7 +279,7 @@ public static class ApiCryptoKeyValidator
 }
 
 /// <summary>
-/// 中间件装配扩展：配置绑定 + 启动期密钥校验（§3.4 管道第 6 级，认证之前、显式 UseRouting 之后）。
+/// 中间件装配扩展：配置绑定 + 启动期密钥校验（ 管道第 6 级，认证之前、显式 UseRouting 之后）。
 /// </summary>
 public static class ApiCryptoMiddlewareExtensions
 {

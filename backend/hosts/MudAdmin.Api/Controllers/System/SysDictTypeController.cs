@@ -19,7 +19,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 字典类型控制器（对应源 SysDictTypeController，/system/dict/type 路由 1:1 复刻）。
+/// 字典类型控制器（/system/dict/type 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;（code/msg/data）；权限码与源 @SaCheckPermission 一致；
 /// 校验/唯一性/已分配保护在 Application/Domain 层，控制器只做绑定与转发。
 /// </summary>
