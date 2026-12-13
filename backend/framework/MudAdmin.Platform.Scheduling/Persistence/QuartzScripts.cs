@@ -21,6 +21,12 @@ public static class QuartzScripts
     /// 嵌入式脚本统一按 QRTZ_ 编写，运行时表前缀由 <c>Scheduling:TablePrefix</c> 决定；
     /// 不重写会导致"表已按 QRTZ_ 建好、Quartz 却去读 QRTZ_AI_*"的启动失败（多执行端拆分后必现）。
     /// </summary>
+    /// <remarks>
+    /// 必须忽略大小写：各方言脚本的前缀写法不统一——MySQL / SQL Server / SQLite 写 <c>QRTZ_</c>，
+    /// PostgreSQL 与 Oracle 的 DDL 写未加引号的小写 <c>qrtz_</c>（由数据库折叠成小写/大写）。
+    /// 按 Ordinal 替换会漏掉后者：脚本被原样执行，于是"重建了主前缀的表、镜像前缀依然缺表"，
+    /// 调度器初始化时以 <c>QRTZ_AI_JOB_DETAILS 不存在</c> 启动失败（PostgreSQL 下还会顺带 DROP 主前缀表）。
+    /// </remarks>
     public static string RewriteTablePrefix(string script, string tablePrefix)
     {
         if (string.IsNullOrWhiteSpace(tablePrefix)
@@ -29,8 +35,12 @@ public static class QuartzScripts
             return script;
         }
 
-        return script.Replace(DefaultTablePrefix, tablePrefix, StringComparison.Ordinal);
+        // 用 MatchEvaluator 而不是替换字符串：表前缀里的 $ 不应被当作替换标记
+        return DefaultTablePrefixPattern.Replace(script, _ => tablePrefix);
     }
+
+    private static readonly Regex DefaultTablePrefixPattern = new(
+        Regex.Escape(DefaultTablePrefix), RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex SqlServerGoSeparator = new(@"(?im)^\s*GO\s*$", RegexOptions.Compiled);
     private static readonly Regex SqlServerDatabasePlaceholder = new(@"(?im)^\s*USE\s+\[enter_db_name_here\]\s*;?\s*$", RegexOptions.Compiled);

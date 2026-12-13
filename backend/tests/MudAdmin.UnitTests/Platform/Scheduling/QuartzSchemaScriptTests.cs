@@ -44,6 +44,21 @@ public sealed class QuartzSchemaScriptTests
         Assert.DoesNotContain("CREATE TABLE QRTZ_JOB_DETAILS", script, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("oracle")]
+    public void 小写前缀的方言脚本也应重写为镜像前缀(string provider)
+    {
+        var script = QuartzScripts.RewriteTablePrefix(QuartzScripts.Load(provider), "QRTZ_AI_");
+
+        // PostgreSQL / Oracle 的 DDL 写未加引号的小写 qrtz_（由数据库折叠大小写）：按 Ordinal 替换会全部漏掉，
+        // 结果是"脚本照原样执行、建出来的还是主前缀表"，镜像调度器以缺表启动失败
+        Assert.Contains("QRTZ_AI_JOB_DETAILS", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("QRTZ_AI_TRIGGERS", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("QRTZ_JOB_DETAILS", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("QRTZ_TRIGGERS", script, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void 默认前缀不应改写脚本内容()
     {
