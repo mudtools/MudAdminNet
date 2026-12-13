@@ -7,16 +7,16 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增字典类型（对应源 POST /system/dict/type；唯一校验 + 新增后回填空列表防缓存穿透 @CachePut）</summary>
+/// <summary>新增字典类型（唯一校验 + 新增后回填空列表防缓存穿透 @CachePut）</summary>
 public sealed record AddSysDictTypeCommand(SysDictTypeBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改字典类型（对应源 PUT /system/dict/type；子表 dict_type 级联 + 旧键失效 + 新键回填）</summary>
+/// <summary>修改字典类型（子表 dict_type 级联 + 旧键失效 + 新键回填）</summary>
 public sealed record UpdateSysDictTypeCommand(SysDictTypeBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除字典类型（对应源 DELETE /system/dict/type/{dictIds}；已分配类型禁止删除）</summary>
+/// <summary>删除字典类型（已分配类型禁止删除）</summary>
 public sealed record DeleteSysDictTypeCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>刷新字典缓存（对应源 DELETE /system/dict/type/refreshCache → resetDictCache；仅清缓存不落库，非事务）</summary>
+/// <summary>刷新字典缓存（仅清缓存不落库，非事务）</summary>
 public sealed record ResetDictCacheCommand : ICommand<object?>;
 
 /// <summary>
@@ -36,16 +36,16 @@ public sealed class AddSysDictTypeCommandHandler(ISysDictTypeRepository reposito
         var entity = SysDictType.Create(body.DictName, body.DictType, body.Remark);
         await repository.AddAsync(entity, cancellationToken);
 
-        // 新增 type 下暂无 data，回填空列表防止缓存穿透（对应源 @CachePut SYS_DICT → new ArrayList<>()）
+        // 新增 type 下暂无 data，回填空列表防止缓存穿透
         await cache.SetAsync(CacheConstants.SysDictKey + entity.DictType, new List<SysDictDataVo>(), null, cancellationToken);
         return null;
     }
 }
 
 /// <summary>
-/// 修改字典类型 Handler（对应源 updateDictType）：
+/// 修改字典类型 Handler
 /// 唯一校验 → 加载旧聚合 → 子表 dict_type 级联改名 → 保存 → 失效旧键（SYS_DICT/SYS_DICT_TYPE）→
-/// 按新 type 回填字典数据列表（对应源 @CachePut key=bo.dictType）。
+/// 按新 type 回填字典数据列表。
 /// </summary>
 public sealed class UpdateSysDictTypeCommandHandler(
     ISysDictTypeRepository repository,
@@ -71,7 +71,7 @@ public sealed class UpdateSysDictTypeCommandHandler(
         var oldType = entity.DictType ?? string.Empty;
         entity.UpdateDetails(body.DictName, body.DictType, body.Remark);
 
-        // 子表级联改名（对应源 updateDictType 的 set(新).eq(旧).update()）：
+        // 子表级联改名（set(新).eq(旧).update）
         // 逐个加载子聚合 → 领域行为变更 → 保存，事务由 ITransactionalCommand 管道保证原子性；
         // 不再由仓储提供批量 UPDATE（那是把用例编排藏进持久化层）。
         if (!string.Equals(oldType, entity.DictType, StringComparison.Ordinal))
@@ -102,7 +102,7 @@ public sealed class UpdateSysDictTypeCommandHandler(
 }
 
 /// <summary>
-/// 删除字典类型 Handler（对应源 deleteDictTypeByIds）：
+/// 删除字典类型 Handler
 /// 逐项校验"已分配则不可删除"（任何一项被分配即中止，不做部分删除）→ 批量物理删除 → 逐项失效缓存。
 /// </summary>
 public sealed class DeleteSysDictTypeCommandHandler(ISysDictTypeRepository repository, ISysDictDataRepository dictDataRepository, ICacheStore cache)
@@ -134,7 +134,7 @@ public sealed class DeleteSysDictTypeCommandHandler(ISysDictTypeRepository repos
     }
 }
 
-/// <summary>刷新字典缓存 Handler（对应源 resetDictCache → CacheUtils.clear(SYS_DICT/SYS_DICT_TYPE)）</summary>
+/// <summary>刷新字典缓存 Handler</summary>
 public sealed class ResetDictCacheCommandHandler(ICacheStore cache)
     : ICommandHandler<ResetDictCacheCommand, object?>
 {

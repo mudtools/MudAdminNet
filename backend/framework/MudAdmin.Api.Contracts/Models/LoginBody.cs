@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Api.Contracts.Models;
 
 /// <summary>
-/// 通用登录请求对象（对应源 LoginBody + 各策略扩展子类字段合并；
-/// 前端加密体解密后同样落到该结构，grantType 路由策略）。
+/// 通用登录请求对象
+/// 前端加密体解密后同样落到该结构，grantType 路由策略。
 /// 字段名与源端 JSON 契约一致（phoneNumber/smsCode/email/emailCode/appid/xcxCode）。
 /// </summary>
 public class LoginBody
@@ -30,7 +30,7 @@ public class LoginBody
     /// <summary>验证码唯一标识</summary>
     public string? Uuid { get; set; }
 
-    // —— 以下为各登录策略扩展字段（源 Password/Sms/Email/Social/Xcx/Register 子类）——
+    // 以下为各登录策略扩展字段（源 Password/Sms/Email/Social/Xcx/Register 子类）
 
     /// <summary>用户名（password 策略 / 注册）</summary>
     public string? Username { get; set; }

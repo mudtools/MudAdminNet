@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 客户端视图对象（对应源 SysClientVo）。
+/// 客户端视图对象。
 /// grantType/accessPath/ipWhitelist 在库中以逗号拼接存储，VO 同时输出原始串与拆分后的列表（源 fillClientRuleFields）。
 /// </summary>
 public class SysClientVo
@@ -57,7 +57,7 @@ public class SysClientVo
     public string? MinClientVersion { get; set; }
 }
 
-/// <summary>客户端业务对象（对应源 SysClientBo；新增/修改与列表筛选共用）</summary>
+/// <summary>客户端业务对象（新增/修改与列表筛选共用）</summary>
 public class SysClientBo
 {
     /// <summary>主键（编辑必填）</summary>

@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 字段加解密配置（对应源 mybatis-encryptor 配置段）。
+/// 字段加解密配置。
 /// 默认关闭：与源一致（mybatis-encryptor.enable=false），未开启时不挂载 AOP，[EncryptField] 不产生任何行为。
 /// </summary>
 public sealed class EncryptionOptions
@@ -49,7 +49,7 @@ public sealed class EncryptionOptions
         }
     }
 
-    /// <summary>校验默认配置完整性（对应源 validateEncryptorProperties）</summary>
+    /// <summary>校验默认配置完整性</summary>
     public void Validate()
     {
         // 字段级 [EncryptField(Algorithm=Aes)] 未自带 Password 时会回落本节配置；

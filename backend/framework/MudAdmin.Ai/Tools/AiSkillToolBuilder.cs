@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Ai.Tools;
 
 /// <summary>
-/// 技能工具（<c>skill_{name}</c>）运行期装配的唯一口径（PRD-23 §3.5）：
+/// 技能工具（<c>skill_{name}</c>）运行期装配的唯一口径：
 /// 工具结果只包含「正文 + 资源清单摘要」，并用 <b>带 nonce 的边界标记</b>把不可信内容与模型自身指令隔离。
 /// <para>
 /// 每次构建注入块生成不可预测的随机 <c>nonce</c>，正文无法预知 nonce，伪造结束标记必然失配；

@@ -8,7 +8,6 @@ namespace MudAdmin.Platform.Serialization.Translation;
 
 /// <summary>
 /// 翻译服务：把请求按类型键派发给已注册的 <see cref="ITranslationProvider"/>
-/// （对应源 TranslationJsonFieldProcessor 构造时建立的 translationMap）。
 /// 按请求注册（Scoped）：注入默认 Scoped <c>IFreeSql</c> 代理，回填查询自动加入当前工作单元事务，
 /// 无需 keyed 原始实例绕过事务环境。
 /// 未注册类型键只告警一次（进程内去重），便于发现“模块运行时才注册失败”的配置问题。

@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
-// 缓存运维读侧（对应源 CacheController 的 getNames/getKeys/getValue）：
+// 缓存运维读侧（getNames/getKeys/getValue）
 // 名称→键前缀的映射集中在 CacheCatalog，Handler 只做校验与投影；会话缓存整体仅超管可见。
 
 /// <summary>缓存名称清单（静态目录，不依赖 Redis；非超管过滤 SuperAdminOnly 项）</summary>

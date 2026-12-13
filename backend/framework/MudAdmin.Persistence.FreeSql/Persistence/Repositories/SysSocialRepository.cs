@@ -4,7 +4,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 社会化关系仓储实现（对应源 SysSocialMapper / ISysSocialService；sys_social）。
+/// 社会化关系仓储实现（sys_social）。
 /// 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；审计/雪花主键由 AuditAop 填充；
 /// 删除采用逻辑删除（del_flag='1'，与领域 LogicalDeleteEntity 约定一致；全局过滤器默认排除已删记录）。
 /// </summary>

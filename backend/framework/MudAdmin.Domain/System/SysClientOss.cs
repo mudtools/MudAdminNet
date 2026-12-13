@@ -63,7 +63,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否停用</summary>
     public bool IsDisabled => Status == SystemConstants.Disable;
 
-    /// <summary>新增客户端（对应源 insertByBo：先归一化规则串再入库）</summary>
+    /// <summary>新增客户端（先归一化规则串再入库）</summary>
     public static SysClient Create(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
@@ -98,7 +98,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         return entity;
     }
 
-    /// <summary>修改客户端（对应源 updateByBo；null 字段不参与变更，规则串重新归一化）</summary>
+    /// <summary>修改客户端（null 字段不参与变更，规则串重新归一化）</summary>
     public void UpdateDetails(string? clientId, string? clientKey, string? clientSecret,
         string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
         List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
@@ -373,7 +373,7 @@ public class SysOssConfig : LogicalDeleteEntity
     public bool IsDefault => Status == SystemConstants.Yes;
 
     /// <summary>
-    /// 新增配置（对应源 insertByBo）：配置 key 唯一由用例校验；
+    /// 新增配置：配置 key 唯一由用例校验
     /// 前缀/域/扩展/备注空值统一落空串（源 updateByBo 的 set 空串语义）。
     /// </summary>
     public static SysOssConfig Create(string? configKey, string? accessKey, string? secretKey, string? bucketName,
@@ -403,7 +403,7 @@ public class SysOssConfig : LogicalDeleteEntity
         };
     }
 
-    /// <summary>修改配置（对应源 updateByBo；null 字段不参与变更）</summary>
+    /// <summary>修改配置（null 字段不参与变更）</summary>
     public void UpdateDetails(string? configKey, string? accessKey, string? secretKey, string? bucketName,
         string? prefix, string? domain, string? endpoint, string? isHttps, string? region, string? status,
         string? ext1, string? ext2, string? remark)

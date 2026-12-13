@@ -68,7 +68,7 @@ public sealed partial class InstallService
         public string StepKey { get; set; } = string.Empty;
     }
 
-    // ———————————————————— 规范化 ————————————————————
+    // 规范化
 
     private static InstallSpec NormalizeSpec(InstallExecuteBo request)
     {
@@ -501,7 +501,7 @@ public sealed partial class InstallService
         }
     }
 
-    // ———————————————————— 连接与探测 ————————————————————
+    // 连接与探测
 
     /// <summary>
     /// 安装期探测实例：**必须保留参数化**。探测语句使用 <c>@name</c>/<c>@schema</c> 占位符，
@@ -1136,7 +1136,7 @@ public sealed partial class InstallService
             spec.Admin.Password,
             spec.Admin.Email,
             spec.DemoData,
-            // 向量配置变化必须重置步骤进度（PRD-22 D11）：改了提供程序/连接串后不能跳过向量校验与配置写入
+            // 向量配置变化必须重置步骤进度：改了提供程序/连接串后不能跳过向量校验与配置写入
             spec.VectorStore.Provider,
             spec.VectorStore.PgVectorConnectionString,
             spec.VectorStore.QdrantEndpoint,

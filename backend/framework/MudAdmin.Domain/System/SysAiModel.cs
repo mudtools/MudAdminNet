@@ -171,7 +171,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>解析降级链（持久化 JSON → 有序去重列表）</summary>
     public IReadOnlyList<string> GetFallbackChain() => ParseFallbackChain(FallbackChainJson);
 
-    /// <summary>新增模型（对应源端 insertBo；唯一性与"同类型默认项互斥"由用例在事务内保证）</summary>
+    /// <summary>新增模型（唯一性与"同类型默认项互斥"由用例在事务内保证）</summary>
     public static SysAiModel Create(string? modelKey, string? modelType, string? displayName, string? provider,
         string? baseUrl, string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages,
         string? systemPrompt, string? supportsTools, string? status, string? isDefault, string? remark,
@@ -225,7 +225,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改模型（对应源端 updateBo）：采样参数、推理参数与降级模型采用
+    /// 修改模型：采样参数、推理参数与降级模型采用
     /// <b>null/空 = 清除</b>（PUT 全量语义，保证"清空表单"能真正落库）；
     /// <c>apiKey</c> 为 null 或空串表示"保持原值"（显式实现，避免误清空密钥）。
     /// 展示名/供应商/模型指令/备注为 null 表示不变、空串表示清除。

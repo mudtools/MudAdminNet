@@ -6,7 +6,7 @@ namespace MudAdmin.Documents.Extraction.Tables;
 internal readonly record struct TableCellBox(int X1, int Y1, int X2, int Y2);
 
 /// <summary>
-/// 纯几何网格（docs/需求说明-06-AI知识库.md §4.5）：SLANet_plus 单元格框 → <see cref="DocumentLayoutTable"/> 的行列/跨度/页面 pt 包围盒。
+/// 纯几何网格（docs/需求说明-06-AI知识库.md）：SLANet_plus 单元格框 → <see cref="DocumentLayoutTable"/> 的行列/跨度/页面 pt 包围盒。
 /// <b>不做任何文字匹配</b>——单元格文本由 <see cref="TableOfficialRenderer"/> 统一走组件官方 <c>Merge</c>，
 /// 避免出现第二套匹配语义。行列/单元格超限视为无效表格。
 /// </summary>

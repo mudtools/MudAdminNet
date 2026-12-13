@@ -55,8 +55,8 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>
-    /// 新增部门（对应源 insertDept）：父部门必须存在且为正常状态（由用例校验后传入祖先链）。
-    /// 祖级列表 = 父部门 ancestors + 父部门 id（源 dept.setAncestors(info.getAncestors() + SEPARATOR + parentId)）。
+    /// 新增部门：父部门必须存在且为正常状态（由用例校验后传入祖先链）。
+    /// 祖级列表 = 父部门 ancestors + 父部门 id（源 dept.setAncestors(info.getAncestors + SEPARATOR + parentId)）。
     /// </summary>
     public static SysDept Create(long parentId, string? deptName, string? deptCategory, int orderNum,
         long? leader, string? phone, string? email, string? status, string? parentAncestors)
@@ -78,7 +78,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改部门（对应源 updateDept）：父部门未变化时继承原祖先链（由调用方传入），
+    /// 修改部门：父部门未变化时继承原祖先链（由调用方传入）
     /// 变化时由调用方先行 <see cref="MoveTo"/> 再调用本方法。
     /// </summary>
     public void UpdateDetails(string? deptName, string? deptCategory, int orderNum,
@@ -98,7 +98,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
         }
     }
 
-    /// <summary>迁移到新父部门（对应源 updateDept 的 parentId 变更分支）：重算祖级列表</summary>
+    /// <summary>迁移到新父部门（parentId 变更分支）：重算祖级列表</summary>
     public void MoveTo(SysDept newParent)
     {
         ParentId = newParent.DeptId;
@@ -113,7 +113,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 父部门迁移后重算后代祖先链（对应源 updateDeptChildren 的 replaceOnce 语义）：
+    /// 父部门迁移后重算后代祖先链（replaceOnce 语义）
     /// 只替换祖级列表中首次出现的旧前缀，保持后续层级不变。
     /// </summary>
     public void RebaseAncestors(string? oldAncestors, string? newAncestors)

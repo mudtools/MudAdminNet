@@ -5,13 +5,13 @@ using MudAdmin.Domain.Tool;
 
 namespace MudAdmin.Application.Tool;
 
-/// <summary>修改生成配置（对应源 PUT /tool/gen）：表配置 + 逐列勾选/字典/查询方式整体替换</summary>
+/// <summary>修改生成配置：表配置 + 逐列勾选/字典/查询方式整体替换</summary>
 public sealed record UpdateGenTableCommand(GenTableVo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除生成表（对应源 DELETE /tool/gen/{tableIds}）</summary>
+/// <summary>删除生成表</summary>
 public sealed record DeleteGenTableCommand(long[] TableIds) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>同步表结构（对应源 GET /tool/gen/synchDb/{tableId}）：重读列，按列名保留既有配置，库中已删列随整体替换清理</summary>
+/// <summary>同步表结构：重读列，按列名保留既有配置，库中已删列随整体替换清理</summary>
 public sealed record SyncGenTableCommand(long TableId) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>修改配置 Handler</summary>

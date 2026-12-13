@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.RateLimiting;
 
 /// <summary>
-/// 限流端口（对应源 @RateLimiter(key, time, count)）：
+/// 限流端口
 /// Redis 计数器 + 固定窗口，超限返回 false，由调用方转为业务错误。
 /// </summary>
 public interface IRateLimiter

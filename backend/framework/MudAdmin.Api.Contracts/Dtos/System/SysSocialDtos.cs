@@ -1,6 +1,6 @@
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
-/// <summary>社会化关系视图对象（对应源 SysSocialVo；字段与实体 1:1，含各平台可选字段）</summary>
+/// <summary>社会化关系视图对象（字段与实体 1:1，含各平台可选字段）</summary>
 public class SysSocialVo
 {
     /// <summary>主键</summary>

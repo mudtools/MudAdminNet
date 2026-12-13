@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 日志仓储端口（对应源 SysOperLogMapper / SysLoginInfoMapper 的删除与清空）：
+/// 日志仓储端口（删除与清空）
 /// 操作日志与登录日志的写入由通知消费者负责（Infrastructure.Notifications），此处只承载运维清理。
 /// </summary>
 public interface ISysLogRepository

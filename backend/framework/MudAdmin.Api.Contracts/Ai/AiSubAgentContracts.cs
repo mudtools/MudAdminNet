@@ -3,13 +3,13 @@ using System.Collections.Concurrent;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 子智能体调用结果（PRD-23 §3.1）：只回传文本与本次用量，
+/// 子智能体调用结果：只回传文本与本次用量，
 /// 子轮不写聊天历史、不复用父会话；用量由实现侧落 <c>sys_ai_usage</c>（带父子归因）。
 /// </summary>
 public sealed record AiSubAgentResult(string Text, int InputTokens, int OutputTokens);
 
 /// <summary>
-/// 子智能体调用展示信息（PRD-23 §3.1 / T4）：流式帧携带，供对话时间线展示
+/// 子智能体调用展示信息：流式帧携带，供对话时间线展示
 /// 「已调用子智能体 X（耗时 / token）」；不含结果正文，避免长文本进 SSE。
 /// </summary>
 public sealed record AiSubAgentCallInfo(
@@ -25,7 +25,7 @@ public sealed record AiSubAgentCallInfo(
 public sealed record AiSubAgentCallContext(long ParentTurnId, int Depth, string SessionId, int MaxReferenceDepth,
     bool Preview = false)
 {
-    /// <summary>子智能体独立 threadId：{c sessionId}_agent_{agentId}（PRD-23 §3.1）</summary>
+    /// <summary>子智能体独立 threadId：{c sessionId}_agent_{agentId}</summary>
     public string ThreadIdFor(long agentId) => $"{SessionId}_agent_{agentId}";
 
     /// <summary>
@@ -39,7 +39,7 @@ public sealed record AiSubAgentCallContext(long ParentTurnId, int Depth, string 
 }
 
 /// <summary>
-/// 子智能体调用端口（PRD-23 §3.1）：输入子智能体发布快照 + 用户输入 + 独立 threadId，
+/// 子智能体调用端口：输入子智能体发布快照 + 用户输入 + 独立 threadId，
 /// 以 <c>ChatClientAgent</c> 独立会话运行（不复用父会话历史），输出文本结果与用量。
 /// <para>
 /// 端口定义在 Api.Contracts，实现位于 <c>MudAdmin.Ai</c>（Microsoft Agent Framework 只允许存在于该适配器）。

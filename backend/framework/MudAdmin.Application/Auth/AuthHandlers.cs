@@ -6,10 +6,10 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.Auth;
 
-/// <summary>登录命令（对应源 POST /auth/login，body=LoginBody）</summary>
+/// <summary>登录命令（body=LoginBody）</summary>
 public sealed record LoginCommand(LoginBody Body) : ICommand<LoginVo>;
 
-/// <summary>登出命令（对应源 POST /auth/logout；header 携带 token）</summary>
+/// <summary>登出命令（header 携带 token）</summary>
 public sealed record LogoutCommand(string? Token) : ICommand<bool>;
 
 /// <summary>
@@ -155,5 +155,5 @@ public sealed class RefreshTokenCommandHandler(
     }
 }
 
-/// <summary>当前用户信息查询（对应源 GET /system/user/getInfo：user/roles/permissions）</summary>
+/// <summary>当前用户信息查询（user/roles/permissions）</summary>
 public sealed record GetUserInfoQuery : IQuery<UserInfoVo>;

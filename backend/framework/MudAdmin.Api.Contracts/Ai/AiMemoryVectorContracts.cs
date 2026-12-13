@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 记忆向量双通道（PRD-23 §3.4）：关系库关键词通道与向量通道并行、RRF 融合。
+/// 记忆向量双通道：关系库关键词通道与向量通道并行、RRF 融合。
 /// <para>
 /// 单集合 <c>{Ai:VectorStore:CollectionPrefix}_memory</c>，以 payload <c>user_id</c>/<c>agent_id</c> 过滤，
 /// 禁止按用户拆集合（集合数随用户线性膨胀，且 PgVector 无法对 payload 高效过滤）。

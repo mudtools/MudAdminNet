@@ -12,7 +12,7 @@ namespace MudAdmin.Platform.Scheduling.Composition;
 /// </para>
 /// <para>
 /// 合并只是把「两个执行端」放进一个进程，「调度器拓扑」仍是两套——对管理端镜像/聚合/运维页零感知
-/// （docs/需求说明-01-系统基础设施.md §9.5.3）。
+/// （docs/需求说明-01-系统基础设施.md）。
 /// </para>
 /// </summary>
 public sealed record JobSchedulerRuntime(

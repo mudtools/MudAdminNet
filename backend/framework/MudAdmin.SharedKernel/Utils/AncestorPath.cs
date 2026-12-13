@@ -30,7 +30,7 @@ public static class AncestorPath
     }
 
     /// <summary>
-    /// 父级迁移后重算后代祖先链（源端 updateCategoryChildren 的 replaceFirst 语义）：
+    /// 父级迁移后重算后代祖先链（replaceFirst 语义）
     /// 只替换首次出现的旧前缀，保持后续层级不变；参数为空时原样返回。
     /// </summary>
     public static string? Rebase(string? current, string? oldAncestors, string? newAncestors)

@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
-/// 生成预览 Handler（对应源 preview）：加载聚合 → 渲染全部模板。
+/// 生成预览 Handler：加载聚合 → 渲染全部模板。
 /// 渲染器为应用层纯函数组件（无 IO），读模型只负责取数。
 /// </summary>
 public sealed class GetGenPreviewQueryHandler(IGenTableRepository repository)

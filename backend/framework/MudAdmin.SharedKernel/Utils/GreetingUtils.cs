@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Utils;
 
 /// <summary>
-/// 时段问候工具（对应源 <c>DateUtils.getTodayHour</c>）：把"已换算到展示时区"的时刻映射为时段词。
+/// 时段问候工具：把"已换算到展示时区"的时刻映射为时段词。
 /// <para>
 /// 纯函数、无时钟依赖：时刻由调用方（宿主层）经注入的 <see cref="TimeProvider"/> 获取并按
 /// <c>Display:TimeZone</c> 换算后传入，避免领域工具自行取当前时间（禁止本地时钟原语）。

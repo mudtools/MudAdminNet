@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Notifications;
 
 /// <summary>
-/// 登录日志事件消费者（对应源登录成功/失败写入 sys_login_info）。
+/// 登录日志事件消费者。
 /// 由登录策略发布；发布方负责吞掉本 Handler 的异常，保证日志失败不影响登录结果。
 /// 全字段按 sys_login_info 列宽截断（异常消息等超长不丢整行）。
 /// </summary>

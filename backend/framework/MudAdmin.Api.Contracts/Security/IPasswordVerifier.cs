@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Security;
 
 /// <summary>
-/// 密码哈希端口（对应源 hutool BCrypt / Identity IPasswordHasher 的替代）。
+/// 密码哈希端口。
 /// 契约层只声明语义，具体算法（BCrypt $2a$，兼容存量）由 Infrastructure 实现；
 /// 领域/应用层不感知哈希算法，也不依赖 ASP.NET Core Identity。
 /// </summary>

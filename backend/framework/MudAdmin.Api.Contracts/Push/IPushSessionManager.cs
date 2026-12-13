@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Push;
 
 /// <summary>
-/// 推送会话端口（对应源 PushSessionManager / SseEmitterSessionManager）：
+/// 推送会话端口
 /// SSE 长连接会话按 (userId, token) 登记在当前节点；Send* 仅达当前节点在线会话，
 /// Publish* 经 Redis 主题（global:message）跨节点广播。
 /// 实现位于 Api（SseSessionManager，宿主持有 SSE 会话）；消费方（系统用例/工作流/扩展模块）只依赖本端口。
@@ -28,7 +28,7 @@ public interface IPushSessionManager
 public sealed record SessionRevoked(long UserId, string Token);
 
 /// <summary>
-/// 跨模块消息服务端口（对应源端消息服务 MessageService）：
+/// 跨模块消息服务端口
 /// Send* 直发当前节点在线会话（不落库）；Publish* 先落库 sys_message（消息盒子）再经主题广播。
 /// 实现位于 Application.System（SysMessageService）；工作流/扩展模块经此端口发送站内消息，
 /// 禁止直接写 sys_message 表。

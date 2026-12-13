@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 图片验证码渲染配置（对应源 CaptchaProperties 的 type/numberLength/charLength）。
+/// 图片验证码渲染配置（type/numberLength/charLength）。
 /// 是否启用验证码的唯一开关是 <see cref="AuthOptions.CaptchaEnabled"/>，本类只描述"怎么画"。
 /// </summary>
 public sealed class CaptchaOptions

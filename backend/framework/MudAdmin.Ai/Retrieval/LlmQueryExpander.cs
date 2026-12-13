@@ -13,7 +13,7 @@ namespace MudAdmin.Ai.Retrieval;
 /// Multi-Query 查询扩展实现：一次 LLM 调用产出 N 个不同视角的检索查询。
 /// <para>
 /// <b>指令来源</b>：平台槽位 <c>rag.query.expand</c>（保存即生效）→ 缺失/熔断时回退内置常量
-/// （docs/需求说明-05-AI.md §5.1.3）。
+/// （docs/需求说明-05-AI.md）。
 /// </para>
 /// <para>
 /// <b>失败语义</b>：超时 / 异常 / 空输出一律降级为"不扩展"（<c>Expanded=false</c>），绝不抛出。
@@ -101,7 +101,7 @@ public sealed partial class LlmQueryExpander(
     /// 槽位正文 → 内置常量；槽位不可用（未注册/缺失/熔断/异常）时回退。
     /// <para>
     /// 知识模块的查询增强端口（<c>IAiKnowledgeQueryExpander</c>）必须复用本方法，
-    /// 不允许第二份 prompt——否则两条链路升级必然漂移（docs/需求说明-06-AI知识库.md §4.4）。
+    /// 不允许第二份 prompt——否则两条链路升级必然漂移（docs/需求说明-06-AI知识库.md）。
     /// </para>
     /// </summary>
     internal static async Task<string> ResolveInstructionAsync(IAiPromptSlotProvider? slotProvider,

@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Models;
 namespace MudAdmin.Api.Contracts.Auth;
 
 /// <summary>
-/// 令牌服务抽象（对应 sa-token + JWT 会话层 §5.1）：
+/// 令牌服务抽象（对应 sa-token + JWT 会话层）：
 /// 签发 JWT（claims 对齐 sa-token），LoginUser 存会话，会话存在性是踢人/顶线/续期/登出即时失效的唯一依据。
 /// 职责边界：签发只签名，会话写入由调用方在补齐 Token/RefreshToken/ExpireTime 之后显式保存。
 /// </summary>

@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Documents.Excel;
 
 /// <summary>
-/// Excel 导出端口（对应源 ExcelBuilder.of(list, clazz).sheetName(...).toResponse(...)）。
+/// Excel 导出端口。
 /// 只暴露字节流，不泄漏 NPOI 类型；实现见 <c>MudAdmin.Documents.Excel.ExcelExporter</c>。
 /// </summary>
 public interface IExcelExporter

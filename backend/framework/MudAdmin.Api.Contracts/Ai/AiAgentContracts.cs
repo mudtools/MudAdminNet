@@ -184,7 +184,7 @@ public sealed record AiPublishedAgent(
     IReadOnlyList<long>? SubAgentIds = null,
     /// <summary>
     /// 技能包引用（来自 <c>ai_agent_skill_ref</c>，指向具体的技能版本行 ID）；
-    /// 运行期按 ID 精确读该行，快照 JSON 不保存 ID（PRD-23 §3.5 / PRD-26）
+    /// 运行期按 ID 精确读该行，快照 JSON 不保存 ID
     /// </summary>
     IReadOnlyList<long>? SkillRefs = null,
     IReadOnlySet<string>? VisibleDomains = null,
@@ -249,7 +249,7 @@ public interface IAiAgentRuntimeReader
         string? domain, CancellationToken ct = default);
 
     /// <summary>
-    /// 按草稿版本 ID 读取快照（配置页「草稿预览对话」专用，PRD-24 F1）：
+    /// 按草稿版本 ID 读取快照：
     /// 校验快照哈希并回填引用关系，适用端恒为管理端；草稿不存在时返回 null。
     /// 与已发布读取<b>不共用状态过滤</b>：停用的资产仍允许在配置页调试。
     /// </summary>
@@ -321,7 +321,7 @@ public sealed record AiAssetSeedBundle(
 {
     /// <summary>
     /// 执行端空种子包：AiWorker 只注册 AI 资产持久化端口（IAiAgentKnowledgeStore 等），
-    /// 不参与安装期补种；种子声明仍归 Web 组合根的 AiAssetInstallSeeds（docs §9.5.2）。
+    /// 不参与安装期补种；种子声明仍归 Web 组合根的 AiAssetInstallSeeds（docs）。
     /// </summary>
     public static AiAssetSeedBundle Empty { get; } = new([], null!, null!);
 }

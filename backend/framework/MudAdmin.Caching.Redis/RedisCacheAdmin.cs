@@ -7,7 +7,7 @@ using StackExchange.Redis;
 namespace MudAdmin.Caching.Redis;
 
 /// <summary>
-/// 缓存运维实现（对应源 CacheController / RedisUtils.keys 的监控面）：
+/// 缓存运维实现（监控面）
 /// 仅监控模块注入本端口；键枚举统一走 SCAN，禁止 KEYS 阻塞生产库。
 /// </summary>
 public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsMonitor<RedisOptions> options)
@@ -133,7 +133,7 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
         return removed;
     }
 
-    /// <summary>从 "calls=12,usec=34,usec_per_call=2.8" 中截取数值（对应源 StringUtils.substringBetween）</summary>
+    /// <summary>从 "calls=12,usec=34,usec_per_call=2.8" 中截取数值</summary>
     private static string ExtractNumber(string property, string start, string end)
     {
         var from = property.IndexOf(start, StringComparison.OrdinalIgnoreCase);

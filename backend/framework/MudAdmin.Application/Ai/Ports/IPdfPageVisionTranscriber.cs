@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Documents;
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 视觉兜底上下文（docs/需求说明-06-AI知识库.md §4.3）：
+/// 视觉兜底上下文（docs/需求说明-06-AI知识库.md）：
 /// 本地四级识别仍未产出文本的页面，是否允许渲染后交给<b>当前会话模型</b>逐页转录。
 /// <para>
 /// 仅对话附件路径构造并传入；知识库索引、文档工具、远程文件解析一律不传

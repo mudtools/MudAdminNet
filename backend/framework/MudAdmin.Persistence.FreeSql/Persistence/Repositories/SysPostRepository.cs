@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 岗位仓储实现（对应源 SysPostMapper：dept_id + create_by 数据权限）。
+/// 岗位仓储实现（dept_id + create_by 数据权限）。
 /// 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
 /// 更新按 Version 乐观锁 CAS，逻辑删除改 del_flag。
 /// 写操作前叠加数据权限：不可见行等价于不存在（防 IDOR）。

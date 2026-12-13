@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Translation;
 namespace MudAdmin.Infrastructure.Abstractions.Translation;
 
 /// <summary>
-/// 翻译实现基类（对应源 TranslationInterface.translationBatch 的兜底实现）。
+/// 翻译实现基类（兜底实现）。
 /// 放在 Infrastructure 而非契约层：批量回落会带来逐值查询，属于实现细节，不应进入零行为的契约层。
 /// 新增实现必须重写 <see cref="TranslateBatchAsync"/>（ArchTests 门禁强制，避免静默退化为 N+1）。
 /// </summary>

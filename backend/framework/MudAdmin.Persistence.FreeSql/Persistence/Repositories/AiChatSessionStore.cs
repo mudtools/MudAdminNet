@@ -255,7 +255,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCoun
             return;
         }
 
-        // 幂等（PRD-23 §3.2）：
+        // 幂等：
         // - Passive 是被动裁剪的痕迹，不是独立事件，每会话只记最早一条，禁止每轮刷记录；
         // - Trigger 是真实的比例触发压缩，按 ThroughSeq 去重（重试/并发不重复落库）。
         var exists = string.Equals(write.Source, AiCompactionSources.Passive, StringComparison.Ordinal)
@@ -441,7 +441,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCoun
     /// <summary>
     /// 按「触发比 → 目标水位」决定有效预算，再从最新往旧累加拆出保留区与裁剪区。
     /// <para>
-    /// 口径统一（PRD-23 §3.2 V4）：触发判定与裁剪执行都用 token 估算，字符预算仍作兜底；
+    /// 口径统一：触发判定与裁剪执行都用 token 估算，字符预算仍作兜底；
     /// 保底轮数之内的最近轮次无条件保留。
     /// </para>
     /// </summary>
@@ -475,7 +475,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCoun
 
         kept.Reverse();
 
-        // 证据链保护：携带附件的 user 消息不参与历史裁剪（PRD-23 §3.2 入库前截断）。
+        // 证据链保护：携带附件的 user 消息不参与历史裁剪。
         // 保留区是连续后缀，因此把裁剪边界前移到最旧的附件消息处，宁可超预算也不丢证据。
         for (var i = 0; i < rows.Count && i < cutIndex; i++)
         {

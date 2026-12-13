@@ -1,13 +1,13 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 认证配置（对应源 sys_client / captcha 开关）。
+/// 认证配置。
 /// 位于契约层：Application（刷新令牌用例）与 Infrastructure（登录策略）都需要读取有效期等参数，
 /// 避免应用层反向依赖基础设施的配置类。
 /// </summary>
 public sealed class AuthOptions
 {
-    /// <summary>是否启用验证码校验（源端 captchaEnabled）</summary>
+    /// <summary>是否启用验证码校验</summary>
     public bool CaptchaEnabled { get; set; } = true;
 
     /// <summary>默认客户端ID（未传 clientId 时兜底）</summary>

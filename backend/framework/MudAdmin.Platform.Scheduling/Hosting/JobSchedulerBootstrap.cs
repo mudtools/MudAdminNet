@@ -14,7 +14,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 /// <summary>
 /// 调度器启动引导（IHostedService）：启动时把切片任务清单（<c>SchedulingSlices:*:Jobs</c>）注册为 Quartz JobDetail + Trigger，
 /// 并对未配置触发器的执行器注册为 durable job（供管理 API/手动触发）。
-/// 对应源端 SnailJob 服务端任务注册（sj_job）语义：任务定义与触发调度分离。
+/// 任务定义与触发调度分离。
 /// </summary>
 public sealed partial class JobSchedulerBootstrap(
     ISchedulerFactory schedulerFactory,
@@ -87,7 +87,7 @@ public sealed partial class JobSchedulerBootstrap(
             if (descriptor is null)
             {
                 // 配置了本端不存在的执行器：启动即失败。静默跳过会让"配错执行器名/本端未加载该模块"
-                // 长期不触发且无人察觉（docs/需求说明-01-系统基础设施.md §9.3.1）。
+                // 长期不触发且无人察觉（docs/需求说明-01-系统基础设施.md）。
                 Log.LogError1(logger, job.Name, job.Type);
                 throw new InvalidOperationException($"任务清单中 {job.Name} 指向的执行器 {job.Type} 不存在，拒绝启动");
             }
@@ -154,7 +154,7 @@ public sealed partial class JobSchedulerBootstrap(
     }
 
     /// <summary>
-    /// 任务身份 = 执行器名（docs/需求说明-01-系统基础设施.md）：管理端按执行器名触发/暂停/查日志，
+    /// 任务身份 = 执行器名：管理端按执行器名触发/暂停/查日志，
     /// 配置里的 <see cref="JobScheduleOptions.Name"/> 只作为显示别名写入 displayName，
     /// 避免出现"注册用配置名、触发用执行器名"导致的手动触发失效。
     /// </summary>
@@ -258,7 +258,7 @@ public sealed partial class JobSchedulerBootstrap(
 
     /// <summary>
     /// 构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次。
-    /// misfire 策略显式声明：Cron 错过后补跑一次（对齐源端补偿语义），Simple 立即补跑且不追加次数。
+    /// misfire 策略显式声明：Cron 错过后补跑一次，Simple 立即补跑且不追加次数。
     /// </summary>
     internal static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job, TimeZoneInfo cronZone)
     {

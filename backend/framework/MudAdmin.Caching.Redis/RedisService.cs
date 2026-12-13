@@ -11,7 +11,7 @@ using StackExchange.Redis;
 namespace MudAdmin.Caching.Redis;
 
 /// <summary>
-/// 缓存/锁/原子脚本端口的 Redis 实现（对应源 RedisUtils/Redisson）。
+/// 缓存/锁/原子脚本端口的 Redis 实现。
 /// 契约位于 MudAdmin.Api.Contracts.Caching，本类不向调用方暴露 IDatabase/RedisKey 等客户端类型：
 /// 统一 JSON 序列化（camelCase，兼容双跑期 Java Redisson codec）只能从这里走，禁止绕过。
 /// </summary>
@@ -35,7 +35,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
     private IDatabase Database => LazyConnection.GetDatabase(_connection, _options.CurrentValue.Database);
 
-    // —— ICacheStore ——
+    // ICacheStore
 
     public async Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
     {
@@ -118,7 +118,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
     public async Task RemoveByPatternAsync(string pattern, CancellationToken ct = default)
     {
-        // SCAN 逐批匹配并删除（避免 KEYS 阻塞；对应源 CacheUtils.clear(SYS_CONFIG/SYS_DICT) 语义）
+        // SCAN 逐批匹配并删除（避免 KEYS 阻塞）
         var (server, databaseIndex) = LazyConnection.GetServerTarget(_connection, _options.CurrentValue.Database);
         // 删除必须沿用扫描时的连接与库号，避免热切换后跨库误删。
         var database = server.Multiplexer.GetDatabase(databaseIndex);
@@ -168,7 +168,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
         return members.Select(m => m.ToString()).ToList();
     }
 
-    // —— IDistributedLock ——
+    // IDistributedLock
 
     public Task<bool> LockTakeAsync(string key, string token, TimeSpan expiry, CancellationToken ct = default)
         => Database.LockTakeAsync(key, token, expiry).WaitAsync(ct);
@@ -176,7 +176,7 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     public Task<bool> LockReleaseAsync(string key, string token, CancellationToken ct = default)
         => Database.LockReleaseAsync(key, token).WaitAsync(ct);
 
-    // —— IAtomicScript ——
+    // IAtomicScript
 
     public async Task<long?> ExecuteAsync(string script, string[] keys, string[]? args = null, CancellationToken ct = default)
     {

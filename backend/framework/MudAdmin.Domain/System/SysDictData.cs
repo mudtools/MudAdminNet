@@ -48,8 +48,8 @@ public class SysDictData : AuditableEntity, IAggregateRoot
     public string? Remark { get; set; }
 
     /// <summary>
-    /// 创建聚合（对应源 POST /system/dict/data）。
-    /// 主键/审计字段由持久化 AOP 填充；新增后由用例回填字典数据缓存（对应源 @CachePut）。
+    /// 创建聚合。
+    /// 主键/审计字段由持久化 AOP 填充；新增后由用例回填字典数据缓存。
     /// </summary>
     public static SysDictData Create(int? dictSort, string? dictLabel, string? dictValue,
         string? dictType, string? cssClass, string? listClass, string? isDefault, string? remark)
@@ -60,7 +60,7 @@ public class SysDictData : AuditableEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 更新聚合（对应源 PUT /system/dict/data）。
+    /// 更新聚合。
     /// 集中做长度不变量校验；**只应用非空字段**（与源 MP 默认 NOT_NULL 更新策略一致，
     /// dictSort 为可空入参，null 表示不参与 SET）。
     /// </summary>
@@ -103,7 +103,7 @@ public class SysDictData : AuditableEntity, IAggregateRoot
             throw new DomainException($"样式属性长度不能超过 {MaxCssClassLength} 个字符");
         }
 
-        // 非空字段才更新（对应源 MP NOT_NULL 更新策略）
+        // 非空字段才更新
         if (dictSort.HasValue)
         {
             DictSort = dictSort.Value;

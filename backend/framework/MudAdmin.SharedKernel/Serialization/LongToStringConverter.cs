@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.SharedKernel.Serialization;
 
 /// <summary>
-/// 大数字转字符串转换器（对应源 Jackson 全局 bigNumber 序列化策略，docs/需求说明-01-系统基础设施.md“大数字（Long/雪花 ID）转字符串”）。
+/// 大数字转字符串转换器。
 /// 避免 JS Number 精度丢失：long/ulong（及其可空）一律输出为 JSON 字符串。
 /// 注意：可空类型必须使用 <c>JsonConverter&lt;long?&gt;</c> 等实现，否则 STJ 会在运行期判定
 /// “converter handles Int64 but is asked to convert Nullable&lt;Int64&gt;” 而抛错。

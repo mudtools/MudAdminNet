@@ -59,7 +59,7 @@ public sealed partial class AiContextSummarizer(
             return null;
         }
 
-        // 摘要硬上限（PRD-23 §3.2）：min(现有 1200, 调用方按预算 × SummaryMaxRatio 传入的上限)
+        // 摘要硬上限：min(现有 1200, 调用方按预算 × SummaryMaxRatio 传入的上限)
         var effectiveMaxChars = maxChars is > 0 ? Math.Min(maxChars.Value, MaxSummaryChars) : MaxSummaryChars;
         var transcript = BuildTranscript(dropped);
         try

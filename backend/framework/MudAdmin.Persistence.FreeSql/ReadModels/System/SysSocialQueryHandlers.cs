@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
-/// <summary>社会化绑定列表 Handler（对应源 queryListByUserId：仅当前登录用户）</summary>
+/// <summary>社会化绑定列表 Handler（仅当前登录用户）</summary>
 public sealed class GetSysSocialListQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetSysSocialListQuery, IReadOnlyList<SysSocialVo>>
 {

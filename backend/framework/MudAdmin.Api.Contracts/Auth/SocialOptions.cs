@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Auth;
 
 /// <summary>
-/// 第三方平台登录配置（对应源 SocialLoginConfigProperties，justauth.type.{source}）。
+/// 第三方平台登录配置（justauth.type.{source}）。
 /// 承载授权码（OAuth2）流程所需核心字段；各平台专属参数（unionId/tenantId/agentId 等）
 /// 在平台接入时按需扩展。Source → 内置平台目录（Infrastructure/Social/OAuth2/PlatformCatalog）
 /// 提供各平台令牌/用户信息端点与字段映射；TokenUrl/UserInfoUrl/ServerUrl 可在配置中覆盖，
@@ -28,8 +28,7 @@ public sealed class SocialLoginConfig
     public string? AuthorizationUrl { get; set; }
 
     /// <summary>
-    /// 自托管授权服务器地址（仅 gitea/gitlab/coding 等自托管平台使用，支持 {serverUrl} 占位符；
-    /// 对应源 SocialLoginConfigProperties.serverUrl）。
+    /// 自托管授权服务器地址（仅 gitea/gitlab/coding 等自托管平台使用，支持 {serverUrl} 占位符）。
     /// </summary>
     public string? ServerUrl { get; set; }
 
@@ -46,7 +45,7 @@ public sealed class SocialLoginConfig
 }
 
 /// <summary>
-/// 第三方登录配置聚合（对应源 SocialProperties，前缀 justauth）。
+/// 第三方登录配置聚合（前缀 justauth）。
 /// </summary>
 public sealed class SocialOptions
 {
@@ -55,8 +54,7 @@ public sealed class SocialOptions
         StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 微信小程序密钥映射（appid → appsecret；对应源 XcxAuthStrategy 中"可根据不同appid填入不同密钥"；
-    /// 配置路径 justauth.xcxSecrets.{appid}）。登录体携带的 appid 在此查找密钥，缺失即拒绝。
+    /// 微信小程序密钥映射：appid → appsecret；配置路径 justauth.xcxSecrets.{appid}。登录体携带的 appid 在此查找密钥，缺失即拒绝。
     /// </summary>
     public IDictionary<string, string> XcxSecrets { get; set; } = new Dictionary<string, string>(
         StringComparer.OrdinalIgnoreCase);

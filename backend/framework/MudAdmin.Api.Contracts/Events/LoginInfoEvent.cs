@@ -3,7 +3,7 @@ using Mediator;
 namespace MudAdmin.Api.Contracts.Events;
 
 /// <summary>
-/// 登录日志事件（对应源登录成功/失败 → sys_login_info；登录策略发 LoginInfoEvent）
+/// 登录日志事件（登录策略发 LoginInfoEvent）
 /// </summary>
 public sealed record LoginInfoEvent(
     string? UserName,

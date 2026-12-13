@@ -3,7 +3,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 存储提供程序解析端口（对应源 OssFactory.instance(configKey)）：
+/// 存储提供程序解析端口
 /// 上传取默认配置（sys_oss_config.status=Y），下载/删除按记录上的 service 精确取；
 /// 无匹配配置时回退本地磁盘实现，保证零配置可用。
 /// </summary>
@@ -16,7 +16,7 @@ public interface IOssProviderResolver
     Task<IOssStorageProvider> ResolvePrivateAsync(string? service, CancellationToken ct = default);
 }
 
-/// <summary>对象存储配置仓储端口（对应源 SysOssConfigMapper；sys_oss_config 逻辑删除）</summary>
+/// <summary>对象存储配置仓储端口（sys_oss_config 逻辑删除）</summary>
 public interface ISysOssConfigRepository
 {
     /// <summary>按主键加载</summary>

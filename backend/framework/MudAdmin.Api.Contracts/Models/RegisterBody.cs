@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Models;
 
 /// <summary>
-/// 用户注册请求对象（对应源 RegisterBody extends LoginBody：username/password/userType + 验证码）。
+/// 用户注册请求对象。
 /// </summary>
 public sealed class RegisterBody
 {
@@ -22,7 +22,7 @@ public sealed class RegisterBody
 }
 
 /// <summary>
-/// 第三方平台登录/绑定请求对象（对应源 SocialLoginBody：source/socialCode/socialState）。
+/// 第三方平台登录/绑定请求对象（source/socialCode/socialState）。
 /// </summary>
 public sealed class SocialLoginBody
 {

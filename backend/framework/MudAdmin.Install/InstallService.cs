@@ -386,7 +386,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
                    || !state.Steps.Any(step => step.Key == InstallSteps.Seed
                                                && step.Status != InstallStepStatuses.Pending)));
 
-    // ———————————————————— 执行编排 ————————————————————
+    // 执行编排
 
     private async Task RunInstallAsync(InstallSpec spec, bool allowExistingTables, bool useCurrentConfig,
         CancellationToken cancellationToken)
@@ -448,7 +448,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
                 return spec.Database.AutoCreate ? "数据库已就绪（不存在时已自动创建）" : "数据库已存在";
             }, cancellationToken);
 
-            // 向量存储校验（PRD-22 D8）：只检测与连通性验证，不写文件、不做 DDL；
+            // 向量存储校验：只检测与连通性验证，不写文件、不做 DDL；
             // PgVector 缺扩展在此阻断，避免装完才发现不可用。
             await RunStepAsync(state, InstallSteps.VectorStore, async () =>
             {
@@ -662,7 +662,7 @@ public sealed partial class InstallService : IInstallService, IDisposable
         Log.LogWarning1(_logger, exception.InnerException ?? exception, exception.Message);
     }
 
-    // ———————————————————— 状态与令牌 ————————————————————
+    // 状态与令牌
 
     private async Task<InstallState> LoadOrDetectAsync(CancellationToken cancellationToken)
     {

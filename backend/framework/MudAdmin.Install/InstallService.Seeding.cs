@@ -17,7 +17,7 @@ public sealed partial class InstallService
 {
     private static readonly JsonSerializerOptions ConfigJsonOptions = JsonDefaults.LocalFile;
 
-    // ———————————————————— 基础数据 ————————————————————
+    // 基础数据
 
     private async Task<string> SeedBaseDataAsync(InstallState state, IFreeSql fsql, bool demoData,
         CancellationToken cancellationToken)
@@ -188,7 +188,7 @@ public sealed partial class InstallService
         return moduleMessages.Count == 0 ? summary : $"{summary}；{string.Join("；", moduleMessages)}";
     }
 
-    // ———————————————————— 管理员 ————————————————————
+    // 管理员
 
     private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, bool demoData,
         CancellationToken cancellationToken)
@@ -312,7 +312,7 @@ public sealed partial class InstallService
             .ExecuteAffrowsAsync(cancellationToken);
     }
 
-    // ———————————————————— 配置写入 ————————————————————
+    // 配置写入
 
     /// <summary>
     /// 增量写入部署配置：覆盖 FreeSql / Redis 两节，并在全新安装时自动生成部署密钥（JWT 签名密钥、
@@ -344,7 +344,7 @@ public sealed partial class InstallService
                 ["configuration"] = BuildRedisConfiguration(spec.Redis),
                 ["database"] = spec.Redis.Database
             },
-            // 向量存储同节写入（PRD-22 D7）：DeepMerge 只覆盖下列键，保留运维添加的 CollectionPrefix / Rag 调优键
+            // 向量存储同节写入：DeepMerge 只覆盖下列键，保留运维添加的 CollectionPrefix / Rag 调优键
             ["ai"] = new Dictionary<string, object?>
             {
                 ["vectorStore"] = new Dictionary<string, object?>
@@ -439,7 +439,7 @@ public sealed partial class InstallService
         return builder.ToString();
     }
 
-    // ———————————————————— 自检与报告 ————————————————————
+    // 自检与报告
 
     /// <summary>
     /// 安装后自检：数据完整性用<b>运行期容器</b>里的 IFreeSql 校验（证明"装完就能用的那套连接"真的可用），

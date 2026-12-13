@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Web;
 
 /// <summary>
-/// API 接口加密标记（对应源端 @ApiEncrypt）：
+/// API 接口加密标记
 /// 标注在动作方法上，由宿主 ApiCryptoMiddleware 消费——
 /// PUT/POST 必须携带 AES 密钥头（api-decrypt.headerFlag，默认 encrypt-key，RSA 加密的 AES 密钥），
 /// 中间件解密请求体后重新绑定为 JSON；缺头即拒绝（403「没有访问权限，请联系管理员授权」）。

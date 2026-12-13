@@ -85,7 +85,8 @@ public sealed partial class ModuleSeedSynchronizer
 
     /// <summary>
     /// 按演示数据开关组装种子包：关闭时剔除 <c>Demo</c> 标记的菜单/字典。
-    /// 供安装自检与需要"只关心会落库的行"的调用方使用；落库本身在 <see cref="SyncAsync(IFreeSql, IReadOnlyList{SeedBundle}, ModuleSeedSyncOptions, CancellationToken)"/>
+    /// 供安装自检与「只关心会落库的行」的调用方使用；落库本身在
+    /// <see cref="SyncAsync(IFreeSql, IReadOnlyList{SeedBundle}, ModuleSeedSyncOptions, CancellationToken)"/>
     /// 内按 <see cref="ModuleSeedSyncOptions.RunDemoData"/> 过滤，注册表详情仍记录完整声明。
     /// </summary>
     public IReadOnlyList<SeedBundle> BuildBundles(bool includeDemo)

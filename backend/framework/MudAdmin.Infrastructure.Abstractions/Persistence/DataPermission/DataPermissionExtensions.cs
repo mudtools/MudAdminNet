@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 
 /// <summary>
-/// 数据权限拦截（对应源 @DataPermission 拦截器 → ISelect 表达式树，docs/需求说明-01-系统基础设施.md）。
+/// 数据权限拦截。
 /// 多角色语义与源 PlusDataPermissionHandler 一致：逐角色生成条件后 OR 合成（并集），
 /// 任一参与角色为 ALL 即整体放行；参与角色取自 LoginUser.DataScopeRoleMap[permissionKey]，
 /// 无映射时回退全部角色。
@@ -129,7 +129,7 @@ public static class DataPermissionExtensions
                     break;
 
                 case DataScopeType.Self:
-                    // 仅部门列的模板无法解析用户列 → 该角色条件为 1 = 0（源端 elseSql）
+                    // 仅部门列的模板无法解析用户列 → 该角色条件为 1 = 0
                     conditions.Add(userIdSelector is null ? False<T>() : Equal(userIdSelector, user.UserId));
                     break;
 

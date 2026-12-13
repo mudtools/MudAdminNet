@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// 配置 → <see cref="DocumentExtractionLimits"/> 的<b>唯一</b>映射点（docs/需求说明-06-AI知识库.md §7.2）。
+/// 配置 → <see cref="DocumentExtractionLimits"/> 的<b>唯一</b>映射点（docs/需求说明-06-AI知识库.md）。
 /// <para>
 /// 为什么必须单点：抽取结果缓存键与索引 digest 都按“生效值”计算。
 /// 一旦附件路径、索引路径各自映射一遍，很容易出现“索引器以为版面开着、抽取器按关闭执行”，
@@ -62,7 +62,7 @@ public static class DocumentExtractionLimitsFactory
         };
 
     /// <summary>
-    /// OCR 执行档位（docs/需求说明-06-AI知识库.md §4.2）：新旋钮取 <c>Ai:Rag:Ocr</c>，模型规格取既有扁平键
+    /// OCR 执行档位（docs/需求说明-06-AI知识库.md）：新旋钮取 <c>Ai:Rag:Ocr</c>，模型规格取既有扁平键
     /// <c>Ai:Rag:OcrModelSize</c>；空配置回退 <see cref="OcrExecutionProfile"/> 默认值。
     /// <para>
     /// <b>公开给引擎复用</b>：<c>PaddleOcrEngine</c> 是进程级单例、启动即固定旋钮，
@@ -101,7 +101,7 @@ public static class DocumentExtractionLimitsFactory
 }
 
 /// <summary>
-/// <see cref="OcrBackendKind"/> 解析的唯一入口（docs/需求说明-06-AI知识库.md §6.2）：
+/// <see cref="OcrBackendKind"/> 解析的唯一入口：
 /// 非法值不在此吞掉（回退默认会让“配置写错”变成静默降级），由
 /// <c>ConfigConsistencyValidator</c> 在启动期拒绝；此处只做大小写无关匹配，无法识别即抛。
 /// </summary>

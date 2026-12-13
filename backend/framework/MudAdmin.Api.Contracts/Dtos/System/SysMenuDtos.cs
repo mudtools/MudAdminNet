@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 菜单视图对象（对应源 SysMenuVo；字段与响应契约 1:1）。
+/// 菜单视图对象（字段与响应契约 1:1）。
 /// children 与源一致默认空集合。
 /// </summary>
 public class SysMenuVo
@@ -82,7 +82,7 @@ public class SysMenuVo
 }
 
 /// <summary>
-/// 菜单业务对象（对应源 SysMenuBo；列表筛选 + 新增/修改表单共用）。
+/// 菜单业务对象（列表筛选 + 新增/修改表单共用）。
 /// </summary>
 public class SysMenuBo
 {
@@ -165,7 +165,7 @@ public class SysMenuBo
 }
 
 /// <summary>
-/// 前端路由（对应源 RouterVo；@JsonInclude(NON_EMPTY) → null/空集合字段不输出，
+/// 前端路由（@JsonInclude(NON_EMPTY) → null/空集合字段不输出
 /// 故 children/meta/redirect 等在无值时保持 null，避免多出空数组）。
 /// </summary>
 public class RouterVo
@@ -210,7 +210,7 @@ public class RouterVo
     public List<RouterVo>? Children { get; set; }
 }
 
-/// <summary>路由显示信息（对应源 MetaVo）</summary>
+/// <summary>路由显示信息</summary>
 public class RouterMetaVo
 {
     /// <summary>路由标题（中文兜底名）</summary>
@@ -233,7 +233,7 @@ public class RouterMetaVo
 }
 
 /// <summary>
-/// 菜单下拉树节点（对应源 TreeBuildUtils.buildMenuTreeSelect 的 hutool Tree：
+/// 菜单下拉树节点（hutool Tree
 /// 基础键 id/parentId/label/weight/children，另加 menuType/icon/visible/status）。
 /// </summary>
 public class SysMenuTreeVo
@@ -278,7 +278,7 @@ public class SysMenuTreeVo
     public bool Mobile { get; set; }
 }
 
-/// <summary>角色菜单树下拉（对应源 MenuTreeSelectVo：checkedKeys + menus）</summary>
+/// <summary>角色菜单树下拉（checkedKeys + menus）</summary>
 public class SysRoleMenuTreeVo
 {
     /// <summary>已选中的菜单ID集合</summary>

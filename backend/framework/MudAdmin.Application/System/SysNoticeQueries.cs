@@ -8,7 +8,7 @@ namespace MudAdmin.Application.System;
 // Infrastructure/ReadModels/System/SysNoticeQueryHandlers.cs。
 
 /// <summary>
-/// 分页查询公告列表（对应源 selectPageNoticeList）：
+/// 分页查询公告列表
 /// noticeTitle 模糊、noticeType/status/createBy 等值；默认 create_time 降序。
 /// </summary>
 public sealed record GetSysNoticePageQuery(
@@ -19,5 +19,5 @@ public sealed record GetSysNoticePageQuery(
     long? CreateBy,
     string? Keyword) : IQuery<PageResult<SysNoticeVo>>;
 
-/// <summary>公告详情（对应源 GET /system/notice/{noticeId}）</summary>
+/// <summary>公告详情</summary>
 public sealed record GetSysNoticeQuery(long NoticeId) : IQuery<SysNoticeVo?>;

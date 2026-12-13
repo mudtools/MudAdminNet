@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
-/// SM2 加密器（对应源 Sm2Encryptor + EncryptUtils.encryptBySm2）：
+/// SM2 加密器
 /// 密文布局 C1C3C2（源 SM2 默认 Mode.C1C3C2），公钥 X509 / 私钥 PKCS#8，
 /// 兼容源端「裸私钥 D 值」「裸公钥点」两种宽松格式，解密前按源缺口补齐 04 前缀。
 /// </summary>

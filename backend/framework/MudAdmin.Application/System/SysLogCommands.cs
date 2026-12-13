@@ -5,19 +5,19 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>批量删除操作日志（对应源 DELETE /monitor/operlog/{operIds}）</summary>
+/// <summary>批量删除操作日志</summary>
 public sealed record DeleteSysOperLogCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>清空操作日志（对应源 DELETE /monitor/operlog/clean；源端 @Lock4j）</summary>
+/// <summary>清空操作日志（源端 @Lock4j）</summary>
 public sealed record CleanSysOperLogCommand : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>批量删除登录日志（对应源 DELETE /monitor/loginInfo/{infoIds}）</summary>
+/// <summary>批量删除登录日志</summary>
 public sealed record DeleteSysLoginInfoCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>清空登录日志（对应源 DELETE /monitor/loginInfo/clean）</summary>
+/// <summary>清空登录日志</summary>
 public sealed record CleanSysLoginInfoCommand : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>清除指定账号的登录失败锁定（对应源 GET /monitor/loginInfo/unlock/{userName}）</summary>
+/// <summary>清除指定账号的登录失败锁定</summary>
 public sealed record UnlockLoginAccountCommand(string UserName) : ICommand<object?>;
 
 /// <summary>操作日志删除 Handler</summary>

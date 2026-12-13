@@ -3,10 +3,10 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 部门仓储端口（对应源 SysDeptMapper）。
+/// 部门仓储端口。
 /// 约定：<see cref="GetAsync"/> 与 <see cref="GetByIdsAsync"/> 为**无数据权限**的聚合加载
 /// （源 deptMapper.selectById 未挂 @DataPermission）；数据范围校验走 <see cref="IsVisibleAsync"/>，
-/// 由用例在详情/修改/删除前显式调用（对应源 checkDeptDataScope）。
+/// 由用例在详情/修改/删除前显式调用。
 /// </summary>
 public interface ISysDeptRepository
 {
@@ -27,7 +27,7 @@ public interface ISysDeptRepository
     /// </summary>
     Task<int> PurgeDeletedAsync(long parentId, string deptName, CancellationToken ct = default);
 
-    /// <summary>目标部门在当前用户数据范围内是否可见（对应源 countDeptById + @DataPermission）</summary>
+    /// <summary>目标部门在当前用户数据范围内是否可见</summary>
     Task<bool> IsVisibleAsync(long deptId, CancellationToken ct = default);
 
     /// <summary>新增部门</summary>

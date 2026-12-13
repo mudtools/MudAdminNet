@@ -95,7 +95,7 @@ public sealed partial class FreeSqlUnitOfWork(
         finally
         {
             uow.Dispose();
-            // 必须先卸载环境再派发：提交后的消费者写库不得被登记（docs/需求说明-01-系统基础设施.md）
+            // 必须先卸载环境再派发：提交后的消费者写库不得被登记
             RestoreAmbient();
         }
 

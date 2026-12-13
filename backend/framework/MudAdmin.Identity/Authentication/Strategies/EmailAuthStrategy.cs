@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 邮箱验证码登录策略（对应源 EmailAuthStrategy，grantType=email）：
+/// 邮箱验证码登录策略（grantType=email）
 /// 按邮箱加载用户 → 校验邮箱验证码（captcha_codes:{email}，一次性）→ 装配 LoginUser → 签发令牌。
 /// </summary>
 public sealed partial class EmailAuthStrategy(

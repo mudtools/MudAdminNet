@@ -140,7 +140,7 @@ public static class AiAttachmentJson
 }
 
 /// <summary>
-/// 本轮临时采样参数覆盖（PRD-23 §3.3）：仅本轮生效、不落库、不影响会话绑定模型；
+/// 本轮临时采样参数覆盖：仅本轮生效、不落库、不影响会话绑定模型；
 /// 缺省（null）表示使用智能体发布快照值。校验范围复用 <c>AiAgentConfigCodec.NormalizeParameters</c>。
 /// </summary>
 public sealed record AiSamplingOverride(
@@ -442,7 +442,7 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("subAgent")] AiSubAgentCallInfo? SubAgent = null);
 
 /// <summary>
-/// 流式聊天端口（docs/需求说明-01-系统基础设施.md：SSE/AI 流式响应用 IAsyncEnumerable）：
+/// 流式聊天端口：
 /// 与 <see cref="IAiChatClient"/> 同一 Agent/会话实现，区别在于增量下发。
 /// </summary>
 public interface IAiChatStreamClient

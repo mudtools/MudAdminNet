@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
-/// 技能包存储回收任务（PRD-26 §M4）：清理逻辑删除超过宽限期（<c>Retention:SkillPackageGraceDays</c>，默认 7 天）的
+/// 技能包存储回收任务：清理逻辑删除超过宽限期（<c>Retention:SkillPackageGraceDays</c>，默认 7 天）的
 /// 版本行的 OSS 字节与 sys_oss 记录；技能包行本身保留为历史墓碑（列表已过滤，版本号连续性不受影响）。
 /// <para>
 /// 任务只负责调度与结果上报，回收规则（引用二次校验、失败保留重试、<c>recycle_time</c> 出队）在

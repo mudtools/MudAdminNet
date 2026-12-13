@@ -53,7 +53,7 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
     public static bool IsSuperAdminKey(string? roleKey)
         => string.Equals(roleKey, SystemConstants.SuperAdminRoleKey, StringComparison.Ordinal);
 
-    /// <summary>新增角色（对应源 insertRole 的实体装配部分；菜单授权由用例随后写入）</summary>
+    /// <summary>新增角色（实体装配部分；菜单授权由用例随后写入）</summary>
     public static SysRole Create(string? roleName, string? roleKey, int roleSort, string? dataScope,
         bool? menuCheckStrictly, bool? deptCheckStrictly, string? status, string? remark)
     {
@@ -73,7 +73,7 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改角色基础信息（对应源 updateRoleBaseInfo；与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）。
+    /// 修改角色基础信息（与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）。
     /// 菜单与数据权限不在此处变更。
     /// </summary>
     public void UpdateDetails(string? roleName, string? roleKey, int? roleSort, string? status, string? remark)
@@ -113,7 +113,7 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
         }
     }
 
-    /// <summary>改用例状态（对应源 updateRoleStatus；已分配用户禁止停用由用例判定）</summary>
+    /// <summary>改用例状态（已分配用户禁止停用由用例判定）</summary>
     public void ChangeStatus(string? status)
     {
         if (status is null)

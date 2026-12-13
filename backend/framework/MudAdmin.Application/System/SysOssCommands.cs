@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>上传文件（对应源 POST /resource/oss/upload；字节数组路径，供内部/小文件调用）</summary>
+/// <summary>上传文件（字节数组路径，供内部/小文件调用）</summary>
 public sealed record UploadSysOssCommand(string OriginalName, string? ContentType, byte[] Content)
     : ICommand<SysOssUploadVo>;
 
@@ -28,20 +28,20 @@ public sealed record UploadSysOssStreamCommand(string OriginalName, string? Cont
 /// <summary>获取文件预签名地址（私有桶回显；新增端点，不改变源端既有契约）</summary>
 public sealed record GetSysOssPresignedUrlQuery(long OssId, int ExpireSeconds) : IQuery<string>;
 
-/// <summary>删除文件（对应源 DELETE /resource/oss/{ossIds}；先删存储再删记录）</summary>
+/// <summary>删除文件（先删存储再删记录）</summary>
 public sealed record DeleteSysOssCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 文件分页（对应源 GET /resource/oss/list）：
+/// 文件分页
 /// fileName 模糊、originalName 模糊、service 等值、创建时间区间；默认 oss_id 降序。
 /// </summary>
 public sealed record GetSysOssPageQuery(PageQuery Page, string? FileName, string? OriginalName, string? Service,
     DateTime? BeginTime, DateTime? EndTime, string? Keyword) : IQuery<PageResult<SysOssVo>>;
 
-/// <summary>按 ID 批量查询（对应源 GET /resource/oss/listByIds/{ossIds}）</summary>
+/// <summary>按 ID 批量查询</summary>
 public sealed record GetSysOssByIdsQuery(long[] OssIds) : IQuery<IReadOnlyList<SysOssVo>>;
 
-/// <summary>下载文件（对应源 GET /resource/oss/download/{ossId}）</summary>
+/// <summary>下载文件</summary>
 public sealed record DownloadSysOssQuery(long OssId) : IQuery<SysOssDownloadVo>;
 
 /// <summary>

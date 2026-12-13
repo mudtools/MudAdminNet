@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 登录用户构建服务（对应源 SysLoginService + LoginHelper 权限装配）：
+/// 登录用户构建服务
 /// 从登录账号端口装配 LoginUser（菜单权限、角色权限、数据权限角色映射）。
 /// 菜单权限按会话客户端所属域过滤（三端权限码隔离），域真相源为 sys_client.domain。
 /// 超管（userId 或 roleKey=superadmin）→ 权限集合置 *:*:*（源端语义）。
@@ -85,7 +85,7 @@ public sealed class LoginUserBuilder(
             ? [SystemConstants.SuperAdminRoleKey]
             : roles.Select(r => r.RoleKey).ToHashSet();
 
-        // 请求来源上下文（对应源 LoginHelper.fillRequestContext）：IP、归属地、浏览器、操作系统
+        // 请求来源上下文：IP、归属地、浏览器、操作系统
         var ip = clientInfo.Ip;
 
         var loginUser = new LoginUser

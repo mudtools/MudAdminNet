@@ -36,10 +36,10 @@ public static class CacheConstants
     /// <summary>系统配置缓存</summary>
     public const string SysConfigKey = "sys_config:";
 
-    /// <summary>字典数据缓存（key = sys_dict:{dictType}，对应源 CacheNames.SYS_DICT）</summary>
+    /// <summary>字典数据缓存（key = sys_dict:{dictType}）</summary>
     public const string SysDictKey = "sys_dict:";
 
-    /// <summary>字典类型缓存（key = sys_dict_type:{dictType}，对应源 CacheNames.SYS_DICT_TYPE）</summary>
+    /// <summary>字典类型缓存（key = sys_dict_type:{dictType}）</summary>
     public const string SysDictTypeKey = "sys_dict_type:";
 
     /// <summary>OSS 配置缓存</summary>
@@ -67,6 +67,6 @@ public static class CacheConstants
     /// <summary>缓存有效期（默认，分钟）</summary>
     public const int DefaultExpires = 30;
 
-    /// <summary>登录会话有效期（分钟，对应源 30 天 session 语义，可配置）</summary>
+    /// <summary>登录会话有效期（分钟）</summary>
     public const int LoginSessionExpires = 24 * 60 * 30;
 }

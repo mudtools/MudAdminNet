@@ -12,7 +12,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 // 读侧（方案 B）：查询实现位于基础设施层；路由/树构建等纯逻辑复用 Application.SysMenuPresentation。
 
 /// <summary>
-/// 菜单列表 Handler（对应源 selectMenuList）：超管看全量，普通用户按"角色-菜单"过滤（角色须正常）；
+/// 菜单列表 Handler：超管看全量，普通用户按"角色-菜单"过滤（角色须正常）
 /// 筛选 menuName 模糊、visible/status/menuType/parentId 等值；排序 parentId、orderNum 升序。
 /// </summary>
 public sealed class GetSysMenuListQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
@@ -27,7 +27,7 @@ public sealed class GetSysMenuListQueryHandler(IFreeSql fsql, ICurrentUser curre
     }
 }
 
-/// <summary>菜单详情 Handler（对应源 selectMenuById → selectVoById）</summary>
+/// <summary>菜单详情 Handler</summary>
 public sealed class GetSysMenuQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysMenuQuery, SysMenuVo?>
 {
     public async ValueTask<SysMenuVo?> Handle(GetSysMenuQuery query, CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ public sealed class GetSysMenuQueryHandler(IFreeSql fsql) : IQueryHandler<GetSys
     }
 }
 
-/// <summary>菜单下拉树 Handler（对应源 treeselect）</summary>
+/// <summary>菜单下拉树 Handler</summary>
 public sealed class GetSysMenuTreeSelectQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetSysMenuTreeSelectQuery, IReadOnlyList<SysMenuTreeVo>>
 {
@@ -50,7 +50,7 @@ public sealed class GetSysMenuTreeSelectQueryHandler(IFreeSql fsql, ICurrentUser
     }
 }
 
-/// <summary>角色菜单树 Handler（对应源 roleMenuTreeselect：checkedKeys + 当前用户可见菜单树，按域裁剪）</summary>
+/// <summary>角色菜单树 Handler（checkedKeys + 当前用户可见菜单树，按域裁剪）</summary>
 public sealed class GetRoleMenuTreeSelectQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -84,7 +84,7 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
 }
 
 /// <summary>
-/// 当前用户动态路由 Handler（对应源 getRouters）：
+/// 当前用户动态路由 Handler
 /// 仅目录/菜单（M/C）且状态正常；超管取全量，普通用户按角色授权过滤；先按 parentId 建树再转 RouterVo。
 /// </summary>
 public sealed class GetRoutersQueryHandler(

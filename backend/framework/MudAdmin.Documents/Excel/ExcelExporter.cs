@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Documents.Excel;
 
 /// <summary>
-/// NPOI 导出实现（对应源 ExcelBuilder 的写出链路）：
+/// NPOI 导出实现（写出链路）
 /// 表头加粗填色 + 冻结首行 + 自动筛选 + 列宽自适应；字典列按字典类型批量解析后转标签，
 /// readConverterExp 走本地映射。字节流返回（单次超过 10 万行再立项 SXSSF 流式扩展）。
 /// 时刻型时间按 <see cref="DisplayOptions.TimeZone"/> 转换后写出并按该列 <c>DateFormat</c> 设置样式；

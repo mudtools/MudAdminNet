@@ -23,7 +23,7 @@ namespace MudAdmin.Application.System;
 public sealed record AiSkillPackageStatusBo(long[] Ids, string Status, string? Scope = null);
 
 /// <summary>
-/// 上传技能包 ZIP（PRD-23 §3.5 + PRD-26 版本行模型）：同名同内容幂等返回既有版本；
+/// 上传技能包 ZIP：同名同内容幂等返回既有版本；
 /// 不同内容在同一名称下升版新建版本行。ZIP 字节经 OSS 落库，事务回滚时由补偿清理对象。
 /// </summary>
 public sealed record UploadAiSkillPackageCommand(string OriginalName, string? ContentType, byte[] Content,
@@ -92,7 +92,7 @@ public sealed record RecycleAiSkillPackageStorageCommand(int BatchSize = 100)
 public sealed record AiSkillPackageRecycleResult(int Recycled, int SkippedReferenced, int ObjectDeleteFailed);
 
 /// <summary>
-/// 技能包管理用例（PRD-26）：
+/// 技能包管理用例：
 /// <list type="bullet">
 /// <item>上传：事务 + 补偿（OSS 对象先落、失败清理），同名同内容幂等、不同内容升版；</item>
 /// <item>启停 / 删除：整包（Name 下全部版本）或单版本两种作用域；停用/删除引用对称保护，

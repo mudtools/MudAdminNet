@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Auth;
 
 /// <summary>
-/// 第三方登录提供端口（对应源端社交登录工具 SocialUtils；实现位于 Infrastructure，供
+/// 第三方登录提供端口（实现位于 Infrastructure，供
 /// 登录策略与 /auth/binding、/auth/social/callback 用例共享）。
 /// 能力：
 /// - state 签发/校验（SOCIAL_STATE_KEY 一次性缓存）+ 配置驱动授权地址（微信系平台参数名 appid 自动覆盖）；

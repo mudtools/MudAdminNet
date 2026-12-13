@@ -1,7 +1,7 @@
 namespace MudAdmin.Platform.Integration.IpLocation;
 
 /// <summary>
-/// IP 地理解析配置（对应源 RegionUtils 的 xdb 地址库与缓存策略）。
+/// IP 地理解析配置（xdb 地址库与缓存策略）。
 /// xdb 数据文件与源端同源（ip2region_v4.xdb），随宿主输出目录发布；
 /// 文件缺失或加载失败时降级为"未知"，不阻断启动与登录。
 /// </summary>

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 页码形状守卫（docs/需求说明-06-AI知识库.md §5.7/R8）：版面把 <c>number</c> 区域当页码，
+/// 页码形状守卫（docs/需求说明-06-AI知识库.md/R8）：版面把 <c>number</c> 区域当页码，
 /// 但同一个标签也会命中表格里的短数字（单价 <c>1</c>、年份 <c>2024</c>）。
 /// <para>
 /// 丢一行页码的代价是“少一行噪音”，丢一行表格数据的代价是“内容错误”，
@@ -56,7 +56,7 @@ internal static partial class PageNumberGuard
     /// 形状 + 位置双判据：只有落在页眉/页脚带（上下各 <see cref="MarginBandRatio"/>）的短文本才算页码。
     /// <para>
     /// 只判形状会误删正文：表格里的单价 <c>1</c>、年份 <c>2024</c> 与页码形状完全一致，
-    /// 但它们在页面中部。加位置条件后，“内容不丢”优先级真正兑现（docs/需求说明-06-AI知识库.md §5.7）。
+    /// 但它们在页面中部。加位置条件后，“内容不丢”优先级真正兑现（docs/需求说明-06-AI知识库.md）。
     /// </para>
     /// </summary>
     /// <param name="text">区域文本</param>

@@ -7,24 +7,24 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增对象存储配置（对应源 POST /resource/oss/config）</summary>
+/// <summary>新增对象存储配置</summary>
 public sealed record AddSysOssConfigCommand(SysOssConfigBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改对象存储配置（对应源 PUT /resource/oss/config）</summary>
+/// <summary>修改对象存储配置</summary>
 public sealed record UpdateSysOssConfigCommand(SysOssConfigBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>切换默认配置（对应源 PUT /resource/oss/config/changeStatus）</summary>
+/// <summary>切换默认配置</summary>
 public sealed record ChangeSysOssConfigStatusCommand(SysOssConfigBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除配置（对应源 DELETE /resource/oss/config/{ids}）</summary>
+/// <summary>删除配置</summary>
 public sealed record DeleteSysOssConfigCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>配置分页（对应源 GET /resource/oss/config/list）</summary>
+/// <summary>配置分页</summary>
 public sealed record GetSysOssConfigPageQuery(PageQuery Page, string? ConfigKey, string? BucketName, string? Status,
     string? Keyword)
     : IQuery<PageResult<SysOssConfigVo>>;
 
-/// <summary>配置详情（对应源 GET /resource/oss/config/{ossConfigId}）</summary>
+/// <summary>配置详情</summary>
 public sealed record GetSysOssConfigQuery(long OssConfigId) : IQuery<SysOssConfigVo?>;
 
 /// <summary>新增配置 Handler（配置 key 唯一）</summary>

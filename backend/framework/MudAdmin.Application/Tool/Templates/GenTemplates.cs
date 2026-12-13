@@ -51,7 +51,7 @@ public class {{Model.ClassName}} : {{Model.EntityBaseClass}}, IAggregateRoot
 {{/each}}
 
     /// <summary>
-    /// 新增（对应源新增接口；不变量校验在后续业务迭代补充）
+    /// 新增（不变量校验在后续业务迭代补充）
     /// </summary>
     public static {{Model.ClassName}} Create({{#each Model.FormFields}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/each}})
         => new {{Model.ClassName}}
@@ -62,7 +62,7 @@ public class {{Model.ClassName}} : {{Model.EntityBaseClass}}, IAggregateRoot
         };
 
     /// <summary>
-    /// 修改（对应源修改接口；null 字段不参与变更可按业务调整）
+    /// 修改（null 字段不参与变更可按业务调整）
     /// </summary>
     public void UpdateDetails({{#each Model.FormFields}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/each}})
     {
@@ -577,7 +577,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
 </Project>
 """;
 
-    /// <summary>模块装配扩展模板（宿主接线：清单加一项 + 一行 AddMudAdmin{Module}Module()）</summary>
+    /// <summary>模块装配扩展模板（宿主接线：清单加一项 + 一行 AddMudAdmin{Module}Module）</summary>
     public const string ModuleModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 using System.Reflection;

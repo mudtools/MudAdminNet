@@ -12,16 +12,16 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增部门（对应源 POST /system/dept；同父级名称唯一 + 父部门必须正常）</summary>
+/// <summary>新增部门（同父级名称唯一 + 父部门必须正常）</summary>
 public sealed record AddSysDeptCommand(SysDeptBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改部门（对应源 PUT /system/dept；数据范围校验 + 祖级列表级联 + 父级自动启用）</summary>
+/// <summary>修改部门（数据范围校验 + 祖级列表级联 + 父级自动启用）</summary>
 public sealed record UpdateSysDeptCommand(SysDeptBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除部门（对应源 DELETE /system/dept/{deptId}；默认部门/下级/用户/岗位四类前置校验）</summary>
+/// <summary>删除部门（默认部门/下级/用户/岗位四类前置校验）</summary>
 public sealed record DeleteSysDeptCommand(long DeptId) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>部门用例公共守卫（对应源 checkDeptDataScope：超管放行，否则按可见行判定）</summary>
+/// <summary>部门用例公共守卫（超管放行，否则按可见行判定）</summary>
 internal static class SysDeptGuards
 {
     public static async Task EnsureDataScopeAsync(ISysDeptRepository repository, ICurrentUser currentUser,
@@ -39,7 +39,7 @@ internal static class SysDeptGuards
 }
 
 /// <summary>
-/// 新增部门 Handler（对应源 insertDept）：
+/// 新增部门 Handler
 /// 名称唯一 → 父部门存在且为正常状态（停用部门不允许新增子节点）→ 父部门数据范围（非超管拦截）→
 /// 聚合工厂（祖级列表 = 父 ancestors + parentId）。
 /// </summary>
@@ -81,7 +81,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
 }
 
 /// <summary>
-/// 修改部门 Handler（对应源 updateDept + 控制器前置校验）：
+/// 修改部门 Handler
 /// 数据范围 → 加载聚合 → 上级缺省取库中现值（根修）→ 上级不能是自己 →
 /// 同父级名称唯一 → 停用前置校验（未停用子部门/已分配用户）→
 /// 父级变更时校验新父级（数据范围/存在性/停用/环检测 B1）并重算祖级列表、级联后代 →
@@ -224,7 +224,7 @@ public sealed partial class UpdateSysDeptCommandHandler(
 }
 
 /// <summary>
-/// 删除部门 Handler（对应源 remove）：数据范围最先（不可见等价于不存在，不泄露占用信息）→
+/// 删除部门 Handler：数据范围最先（不可见等价于不存在，不泄露占用信息）→
 /// 默认部门/存在下级/存在用户/存在岗位 → 业务警告（601）→
 /// 清理 sys_role_dept 孤儿引用（W9-C6）→ 逻辑删除。
 /// </summary>

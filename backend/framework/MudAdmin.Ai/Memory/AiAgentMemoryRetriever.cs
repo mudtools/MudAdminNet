@@ -12,22 +12,13 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai.Memory;
 
 /// <summary>
-/// 记忆召回（docs/需求说明-05-AI.md FR-1 + PRD-23 §3.4）：
-/// 按"用户 + 智能体（含全局记忆）"加载活跃记忆，用默认 Embedding 模型算查询向量后打分排序取 TopN。
-/// <para>
-/// <b>单通道</b>（默认，<c>Ai:Memory:VectorEnabled=false</c> 或未装配外部向量后端）：
-/// 余弦相似度（无 Embedding 时退化为关键词匹配）× 0.7 + 重要度归一 × 0.3，行为与改造前一致。
-/// </para>
-/// <para>
-/// <b>双通道</b>：关系库通道与外部向量集合（单集合 <c>{CollectionPrefix}_memory</c>，payload 过滤本人/本智能体）
-/// 并行召回，按名次 RRF（k=60，复用知识库融合口径）融合并归一化到 0..1；
-/// 向量通道异常/超时一律静默降级回单通道——记忆是旁路增强，不能击穿主回答。
-/// </para>
-/// <para>
-/// 排序分在相关性之上叠加小权重热度项 <c>+0.05·ln(1+HitCount)</c>（封顶 0.1，总分再截断到 ≤1），
-/// 避免高频记忆把 <c>MinScore</c> 的语义顶穿。命中后异步累加 HitCount/LastHitTime，失败只丢热度不影响本次结果。
-/// 独立超时由 <see cref="AiMemoryOptions.RecallTimeoutMs"/> 控制；任何失败都返回空集合。
-/// </para>
+/// 记忆召回：按"用户 + 智能体（含全局记忆）"加载活跃记忆，用默认 Embedding 模型算查询向量后打分排序取 TopN。
+/// <b>单通道</b>（默认，未装配外部向量后端）：余弦相似度（无 Embedding 时退化为关键词匹配）× 0.7
+/// + 重要度归一 × 0.3，行为与改造前一致。
+/// <b>双通道</b>：关系库与外部向量集合并行召回，按名次 RRF（k=60）融合并归一化到 0..1；
+/// 向量通道异常/超时一律静默降级回单通道（防高频记忆顶穿 MinScore）——记忆是旁路增强，不能击穿主回答。
+/// 排序分叠加小权重热度项 <c>+0.05·ln(1+HitCount)</c>（封顶 0.1，总分截断到 ≤1）；命中后异步累加
+/// HitCount/LastHitTime，失败只丢热度；独立超时由 <see cref="AiMemoryOptions.RecallTimeoutMs"/> 控制，任何失败都返回空集合。
 /// </summary>
 public sealed partial class AiAgentMemoryRetriever(
     IAiAgentMemoryStore store,
@@ -172,7 +163,7 @@ public sealed partial class AiAgentMemoryRetriever(
     /// <summary>
     /// 双通道打分：两路各出命中排行，按 RRF(k=60) 求和后按「实际参与通道数」归一化回 0..1，
     /// 再叠加重要度与热度。某一路零命中时只以另一路名次计分（分母同步收缩），
-    /// 不得把这一路已有的命中整体清零——向量零命中时必须降级为纯关系库召回（PRD-23 §3.4）。
+    /// 不得把这一路已有的命中整体清零——向量零命中时必须降级为纯关系库召回。
     /// </summary>
     private static List<(SysAiAgentMemory Memory, double Score)> ScoreWithFusion(
         IReadOnlyList<SysAiAgentMemory> memories,
@@ -202,7 +193,7 @@ public sealed partial class AiAgentMemoryRetriever(
         var vectorScore = vectorRank.ToDictionary(item => item.MemoryId, item => 1d / (RrfK + item.Rank));
 
         // 归一化：把"各通道名次的倒数和"除以理论满值（每通道第 1 名 × 参与通道数），使融合分回落到 0..1 量纲，
-        // 从而沿用同一套权重与 MinScore 阈值口径（PRD-23 §8.3：禁止热度把阈值顶穿）。
+        // 从而沿用同一套权重与 MinScore 阈值口径。
         var maxPerChannel = 1d / (RrfK + 1);
         var scored = new List<(SysAiAgentMemory Memory, double Score)>(relationScore.Count);
         foreach (var id in relationScore.Keys.Union(vectorScore.Keys))

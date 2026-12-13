@@ -8,7 +8,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 站内消息仓储实现（对应源 SysMessageMapper；sys_message 无 del_flag，物理插入）。
+/// 站内消息仓储实现（sys_message 无 del_flag，物理插入）。
 /// 消息表按"记录型"实体维护，不承载领域事件；事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递。
 /// </summary>
 public sealed class SysMessageRepository(IFreeSql fsql) : ISysMessageRepository

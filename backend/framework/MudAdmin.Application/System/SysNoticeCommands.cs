@@ -9,17 +9,17 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增公告（对应源 POST /system/notice）</summary>
+/// <summary>新增公告</summary>
 public sealed record AddSysNoticeCommand(SysNoticeBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改公告（对应源 PUT /system/notice）</summary>
+/// <summary>修改公告</summary>
 public sealed record UpdateSysNoticeCommand(SysNoticeBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除公告（对应源 DELETE /system/notice/{noticeIds}）</summary>
+/// <summary>删除公告</summary>
 public sealed record DeleteSysNoticeCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 新增公告 Handler：保存公告后向在线用户广播公告摘要（对应源 SysNoticeController.add 的
+/// 新增公告 Handler：保存公告后向在线用户广播公告摘要（
 /// messageService.publishAll —— 落库消息盒子 + SSE/WebSocket /resource/message 推送）。
 /// </summary>
 public sealed class AddSysNoticeCommandHandler(

@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// 客户端分页 Handler（对应源 queryPageList）：
+/// 客户端分页 Handler
 /// clientId/clientKey 模糊、deviceType/status 等值；默认 id 升序 + 前端排序列。
 /// </summary>
 public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
@@ -42,7 +42,7 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>客户端详情 Handler（对应源 queryById + fillClientRuleFields）</summary>
+/// <summary>客户端详情 Handler</summary>
 public sealed class GetSysClientQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysClientQuery, SysClientVo?>
 {
     public async ValueTask<SysClientVo?> Handle(GetSysClientQuery query, CancellationToken cancellationToken)
@@ -52,7 +52,7 @@ public sealed class GetSysClientQueryHandler(IFreeSql fsql) : IQueryHandler<GetS
     }
 }
 
-/// <summary>客户端实体 → VO（规则串同时拆分出列表，对应源 fillClientRuleFields）</summary>
+/// <summary>客户端实体 → VO（规则串同时拆分出列表）</summary>
 internal static class SysClientMapper
 {
     public static SysClientVo Map(SysClient entity) => new()

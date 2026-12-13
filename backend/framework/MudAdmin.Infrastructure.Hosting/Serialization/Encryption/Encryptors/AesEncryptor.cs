@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
-/// AES 加密器（对应源 AesEncryptor + EncryptUtils.encryptByAes，算法升级为 AES/CBC/PKCS7）：
+/// AES 加密器（算法升级为 AES/CBC/PKCS7）
 /// 秘钥长度 16/24/32 位，每次加密生成随机 16 字节 IV，载荷 = IV ‖ CipherText 后按 encode 输出 Base64/Hex。
 /// 不使用 ECB：相同明文块会产生相同密文块，字段加密易暴露数据规律。
 /// </summary>

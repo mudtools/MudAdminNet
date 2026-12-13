@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Persistence.FreeSql.Directories;
 
 /// <summary>
-/// 系统目录只读实现（对应源 system-api 的 UserService/DeptService/RoleService/PostService 读侧）：
+/// 系统目录只读实现
 /// 用 ISelect 表达式读取 sys_user/sys_role/sys_post/sys_dept，事务随当前工作单元传递，
 /// 逻辑删除由 del_flag 全局过滤器自动排除。
 /// </summary>

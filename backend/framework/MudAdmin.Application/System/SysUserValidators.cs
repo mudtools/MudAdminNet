@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 用户入参校验（对应源 SysUserBo 的 jakarta.validation 约束）：
+/// 用户入参校验（jakarta.validation 约束）
 /// userName 非空且 2–30、nickName 非空且 ≤30、email 格式与 ≤50、phoneNumber 手机号格式、roleIds 至少 1 个。
 /// 源端另有 @Xss 注解（禁止脚本字符），由全局 XSS 中间件统一处理（随中间件管道迁移）。
 /// </summary>

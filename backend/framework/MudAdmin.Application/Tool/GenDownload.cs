@@ -8,14 +8,14 @@ namespace MudAdmin.Application.Tool;
 public sealed record GenDownloadResult(byte[] Content, string FileName);
 
 /// <summary>
-/// 生成结果打包（对应源 GenController.download 的 zip 输出）：
+/// 生成结果打包（zip 输出）
 /// 按 tableId 加载聚合 → 渲染全部产物 → 以「产物路径」为 zip 内条目名，UTF-8 无 BOM 写入。
 /// 压缩包文件名固定 mudadmin.zip（源端 genCode 统一命名）。
 /// </summary>
 public sealed record GetGenDownloadQuery(long TableId) : IQuery<GenDownloadResult>;
 
 /// <summary>
-/// 批量生成结果打包（对应源 GET /tool/gen/batchGenCode?tableIdStr=1,2）：
+/// 批量生成结果打包
 /// 多表产物合并为一个 zip（同路径产物后表覆盖前表，与源端多 entry 行为一致）。
 /// </summary>
 public sealed record GetGenBatchDownloadQuery(long[] TableIds) : IQuery<GenDownloadResult>;

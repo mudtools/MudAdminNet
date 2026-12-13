@@ -7,17 +7,17 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增岗位（对应源 POST /system/post；部门数据范围 + 部门有效性 + 名称/编码唯一校验）</summary>
+/// <summary>新增岗位（部门数据范围 + 部门有效性 + 名称/编码唯一校验）</summary>
 public sealed record AddSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改岗位（对应源 PUT /system/post；唯一校验 + 已分配用户禁止停用 + 新部门数据范围与有效性）</summary>
+/// <summary>修改岗位（唯一校验 + 已分配用户禁止停用 + 新部门数据范围与有效性）</summary>
 public sealed record UpdateSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除岗位（对应源 DELETE /system/post/{postIds}；已分配岗位禁止删除；不可见 ID 整体拒绝）</summary>
+/// <summary>删除岗位（已分配岗位禁止删除；不可见 ID 整体拒绝）</summary>
 public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 新增岗位 Handler：部门数据范围 → 部门存在且未停用（对齐源 @NotNull）→
+/// 新增岗位 Handler：部门数据范围 → 部门存在且未停用→
 /// 同部门名称唯一 → 编码唯一 → 聚合工厂（不变量在领域内）→ 持久化。
 /// </summary>
 public sealed class AddSysPostCommandHandler(ISysPostRepository repository, ISysDeptRepository deptRepository,
@@ -114,7 +114,7 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
 }
 
 /// <summary>
-/// 删除岗位 Handler（对应源 deletePostByIds）：可见数量与请求数量不一致整体拒绝（fail-fast，
+/// 删除岗位 Handler：可见数量与请求数量不一致整体拒绝（fail-fast
 /// 不可见行等价于不存在），逐项校验已分配即中止，然后批量逻辑删除。
 /// </summary>
 public sealed class DeleteSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)

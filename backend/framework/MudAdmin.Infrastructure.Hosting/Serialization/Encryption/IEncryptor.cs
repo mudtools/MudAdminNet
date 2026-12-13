@@ -2,7 +2,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Platform.Serialization.Encryption;
 
-/// <summary>字段加密执行器（对应源 IEncryptor；算法实现见 Encryptors 目录）</summary>
+/// <summary>字段加密执行器（算法实现见 Encryptors 目录）</summary>
 public interface IEncryptor
 {
     /// <summary>算法标识</summary>

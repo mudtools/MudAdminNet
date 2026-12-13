@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 微信小程序认证策略（对应源 XcxAuthStrategy，grantType=xcx）：
+/// 微信小程序认证策略（grantType=xcx）
 /// xcxCode 换 openid（骨架：握手待 P1）→ 按 openid + 平台 xcx 查 sys_social 绑定 →
 /// 未绑定报错（源端 loadUserByOpenid 为"自行实现"，此处按 sys_social 打开方式落地）→
 /// 加载用户 → 装配 LoginUser（带 openid）→ 签发令牌（LoginVo.openid 回传）。

@@ -5,7 +5,7 @@ using MudAdmin.Application.Monitor;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
-/// 缓存监控 Handler（对应源 CacheController.getInfo）：
+/// 缓存监控 Handler
 /// INFO（扁平化）+ 当前库键数 + commandstats（name=调用次数），与源端三字段契约一致。
 /// </summary>
 public sealed class GetCacheMonitorQueryHandler(ICacheAdmin cacheAdmin)

@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Integration;
 
 /// <summary>
-/// IP 归属地解析端口（对应源 AddressUtils.getRealAddressByIP）：
+/// IP 归属地解析端口
 /// 内网 / 非法 IP 直接分类，公网地址查 ip2region 离线库；任何异常降级为"未知"，绝不向上抛出。
 /// 登录用户装配（LoginUser.Ipaddr/LoginLocation）与登录/操作日志落库共用本端口。
 /// </summary>

@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Exceptions;
 
 /// <summary>
-/// 业务异常（对应源端 ServiceException，全局异常处理转统一 R 错误体，code 默认 500）。
+/// 业务异常（全局异常处理转统一 R 错误体，code 默认 500）。
 /// </summary>
 public class ServiceException : Exception
 {

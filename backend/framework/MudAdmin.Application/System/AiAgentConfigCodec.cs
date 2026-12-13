@@ -178,7 +178,7 @@ public static class AiAgentConfigCodec
             throw new ServiceException("智能体必须引用提示词");
         }
         var promptKey = SysAiPrompt.NormalizeKey(config.Prompt.PromptKey);
-        // 平台槽位是"平台内部指令"，与智能体提示词物理分离：混用会形成双权威（PRD-12 §12）
+        // 平台槽位是"平台内部指令"，与智能体提示词物理分离：混用会形成双权威
         if (AiPromptSlots.IsSlot(promptKey))
         {
             throw new ServiceException($"提示词'{promptKey}'是平台槽位，不能作为智能体提示词引用");

@@ -27,7 +27,7 @@ public class SysNotice : AuditableEntity, IAggregateRoot
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
-    /// <summary>新增公告（对应源 insertNotice）</summary>
+    /// <summary>新增公告</summary>
     public static SysNotice Create(string? noticeTitle, string? noticeType, string? noticeContent,
         string? status, string? remark)
     {
@@ -42,7 +42,7 @@ public class SysNotice : AuditableEntity, IAggregateRoot
         };
     }
 
-    /// <summary>修改公告（对应源 updateNotice；null 字段不参与 SET）</summary>
+    /// <summary>修改公告（null 字段不参与 SET）</summary>
     public void UpdateDetails(string? noticeTitle, string? noticeType, string? noticeContent,
         string? status, string? remark)
     {

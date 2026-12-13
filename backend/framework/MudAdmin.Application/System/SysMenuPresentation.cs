@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 菜单展示层构建（纯函数，无 IO）：对应源 buildMenus / buildMenuTreeSelect。
+/// 菜单展示层构建（纯函数，无 IO）
 /// 放在应用层是因为它只依赖领域实体与契约 DTO，可单测；FreeSql 查询留在 Infrastructure.ReadModels。
 /// </summary>
 public static class SysMenuPresentation

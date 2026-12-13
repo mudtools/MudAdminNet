@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
-/// 实例注册表端口（静态分片/广播的实例发现依据，对应源端 SnailJob 客户端注册表）。
+/// 实例注册表端口（静态分片/广播的实例发现依据）。
 /// 生产实现基于 Redis 心跳（实例启动注册、停止注销、过期清理）；开发场景可注册单实例实现。
 /// </summary>
 public interface IInstanceRegistry

@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Caching;
 
 /// <summary>
-/// 分布式锁端口（对应源 lock4j + Redisson；token 为持有者标识，释放时校验防误删）。
+/// 分布式锁端口（token 为持有者标识，释放时校验防误删）。
 /// </summary>
 public interface IDistributedLock
 {

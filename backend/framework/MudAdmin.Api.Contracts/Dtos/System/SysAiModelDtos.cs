@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// AI 模型视图（对应源端 Vo 口径）：密钥**永不回明文**，只回掩码与"是否已配置"。
+/// AI 模型视图：密钥**永不回明文**，只回掩码与"是否已配置"。
 /// </summary>
 public class SysAiModelVo
 {

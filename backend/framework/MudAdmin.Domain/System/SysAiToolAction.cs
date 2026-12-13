@@ -1,7 +1,7 @@
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 工具动作（sys_ai_tool_action；docs/需求说明-05-AI.md §4.5）：
+/// AI 工具动作（sys_ai_tool_action；docs/需求说明-05-AI.md）：
 /// 承载“提议 + 确认”两阶段写工具的<b>待确认提案</b>。
 /// <para>
 /// 口径约定：

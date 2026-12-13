@@ -3,7 +3,7 @@ using System.Globalization;
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// 结构化片段语义（docs/需求说明-06-AI知识库.md 文档OCR能力缺陷修复与能力完善方案 §6.1）：
+/// 结构化片段语义（docs/需求说明-06-AI知识库.md 文档OCR能力缺陷修复与能力完善方案）：
 /// 由版面区域类型映射而来，<see cref="DocumentSectionKind.Body"/> 是保守回退。
 /// <para>
 /// 消费者只在两处使用它：知识分块（<c>Title</c> 只入标题栈、不成块）与诊断/日志；
@@ -48,28 +48,13 @@ public enum DocumentSectionKind
 
 /// <summary>
 /// 文档结构化片段（结构化解析产物）：一个版面区域、或一页内容。
-/// <para>
-/// <see cref="Text"/> 是**原文的精确子串**（含标题行本身），保证可回链定位；
-/// <see cref="Heading"/>/<see cref="HeadingLevel"/>/<see cref="Page"/> 为结构元数据。
-/// 缺省（无标题/无分页）时为 null。结构化分块（Hierarchical）据此按标题树成块。
-/// </para>
-/// <para>
-/// <see cref="Html"/> 为可选的结构化 HTML 形态（当前仅表格还原产出，
-/// 如 <c>&lt;table&gt;&lt;caption&gt;…&lt;/caption&gt;&lt;tr&gt;&lt;td colspan rowspan&gt;…</c>）；
-/// 不参与坐标契约（仅 <see cref="Text"/> 参与）。
-/// </para>
-/// <para>
-/// <see cref="Top"/>/<see cref="Left"/> 为片段起始字符的页内坐标（pt，左上角原点、y 向下，
-/// 坐标系见 <see cref="DocumentPageImage.PageWidth"/>）；无法给出位置时为 null。
-/// </para>
-/// <para>
-/// <see cref="Kind"/> 为区域语义，只服务分块与诊断（docs/需求说明-06-AI知识库.md §5.9）。
-/// </para>
-/// <para>
-/// <b>空正文的区域片段</b>（docs/需求说明-06-AI知识库.md §4.1）：图形/表格/印章区域即使没有可识别文字也必须产出，
-/// 否则索引侧永远拿不到该区域。此时 <see cref="Text"/> 为空、<see cref="RegionLabel"/> 非空，
-/// 索引侧据此构造“语义占位块”（无描述时也不得把整段文字静默丢弃）。
-/// </para>
+/// <see cref="Text"/> 是**原文的精确子串**（含标题行本身），保证可回链定位；<see cref="Heading"/>/
+/// <see cref="HeadingLevel"/>/<see cref="Page"/> 为结构元数据，缺省时为 null。结构化分块据此按标题树成块。
+/// <see cref="Html"/> 为可选的结构化 HTML 形态（当前仅表格还原产出），不参与坐标契约（仅 <see cref="Text"/> 参与）。
+/// <see cref="Top"/>/<see cref="Left"/> 为片段起始字符的页内坐标（pt，左上角原点、y 向下）；无法给出位置时为 null。
+/// <see cref="Kind"/> 为区域语义，只服务分块与诊断（docs/需求说明-06-AI知识库.md）。
+/// <b>空正文的区域片段</b>：图形/表格/印章区域即使没有可识别文字也必须产出，否则索引侧永远拿不到该区域；
+/// 此时 <see cref="Text"/> 为空、<see cref="RegionLabel"/> 非空，索引侧据此构造语义占位块。
 /// </summary>
 public sealed record DocumentSection(
     string Text,
@@ -81,35 +66,29 @@ public sealed record DocumentSection(
     double? Left = null,
     DocumentSectionKind Kind = DocumentSectionKind.Body,
     /// <summary>
-    /// OCR 行按字符数加权的平均置信度（0..1）；纯文字层页为 <c>null</c>（docs/需求说明-06-AI知识库.md §4.4）。
+    /// OCR 行按字符数加权的平均置信度（0..1）；纯文字层页为 <c>null</c>。
     /// 低置信只用于诊断，不影响文本内容。
     /// </summary>
     double? Confidence = null,
     /// <summary>版面区域原始标签（如 <c>image</c>/<c>table</c>/<c>seal</c>）；空正文区域靠它存活到索引侧。</summary>
     string? RegionLabel = null,
-    /// <summary>区域语义描述（视觉模型产出，迭代 F 启用）；未产出时为 null。</summary>
+    /// <summary>区域语义描述；未产出时为 null。</summary>
     string? SemanticDescription = null);
 
 /// <summary>
-/// 抽取诊断（docs/需求说明-06-AI知识库.md §5.10）：只进日志与索引注记，不新增数据库列。
-/// <para>字段回答“几页做了结构、几张表、方向校正了几页、模型是什么、为什么降级”。</para>
+/// 抽取诊断：只进日志与索引注记，不新增数据库列；字段回答「几页做了结构、几张表、方向校正了几页、
+/// 模型是什么、为什么降级」。
 /// </summary>
 /// <param name="PipelineVersion">抽取流水线版本（见 <see cref="DocumentExtractionPipeline.Version"/>）。</param>
-/// <param name="OcrModel">本次生效的 OCR 模型规格。</param>
-/// <param name="StructurePages">真正拿到版面结构的页数。</param>
-/// <param name="TableCount">产出表格结构的数量。</param>
-/// <param name="FigureCount">图形区域数量。</param>
+/// <param name="OcrModel">本次生效的 OCR 模型规格。</param><param name="StructurePages">真正拿到版面结构的页数。</param>
+/// <param name="TableCount">产出表格结构的数量。</param><param name="FigureCount">图形区域数量。</param>
 /// <param name="SealCount">印章区域数量。</param>
-/// <param name="OrientationPages">做过方向校正的页数。</param>
-/// <param name="UnwarpPages">做过展平的页数。</param>
+/// <param name="OrientationPages">做过方向校正的页数。</param><param name="UnwarpPages">做过展平的页数。</param>
 /// <param name="OcrProfileDigest">本次生效的 <see cref="OcrExecutionProfile.DigestKey"/>；换档必须让缓存/索引摘要失效。</param>
 /// <param name="OcrAverageConfidence">全篇 OCR 行按字符数加权平均置信度；无 OCR 产出时为 null。</param>
-/// <param name="LowConfidenceLines">低于 <see cref="OcrExecutionProfile.LowConfidenceThreshold"/> 的行数。</param>
-/// <param name="LowConfidencePages">页均置信度低于阈值的页码（升序，最多 50 个）。</param>
-/// <param name="PageIssues">仅异常页明细（最多 100 条）。</param>
-/// <param name="DegradedReasons">降级原因（模型缺失/推理失败/预算跳过等，已去重）。</param>
-/// <param name="DescribedRegionCount">产出了语义描述的区域数（docs/需求说明-06-AI知识库.md §4.1）。</param>
-/// <param name="SkippedRegionCount">因无文字且无描述而被跳过的区域数；恒等于 0 时说明空区域已全部存活。</param>
+/// <param name="LowConfidenceLines">低于阈值的行数。</param><param name="LowConfidencePages">页均置信度低于阈值的页码（升序，最多 50 个）。</param>
+/// <param name="PageIssues">仅异常页明细（最多 100 条）。</param><param name="DegradedReasons">降级原因（已去重）。</param>
+/// <param name="DescribedRegionCount">产出了语义描述的区域数。</param><param name="SkippedRegionCount">因无文字且无描述而被跳过的区域数。</param>
 public sealed record DocumentExtractionDiagnostics(
     int PipelineVersion,
     string OcrModel,
@@ -129,7 +108,7 @@ public sealed record DocumentExtractionDiagnostics(
     int SkippedRegionCount = 0);
 
 /// <summary>
-/// 单页异常诊断（docs/需求说明-06-AI知识库.md §4.4）：只登记“有异常的页”，不存全量页明细。
+/// 单页异常诊断：只登记“有异常的页”，不存全量页明细。
 /// </summary>
 /// <param name="Page">页码（从 1 起）。</param>
 /// <param name="TextSource">文本来源：<c>TextLayer</c> / <c>Ocr</c> / <c>EmbeddedImage</c> / <c>None</c>。</param>
@@ -140,7 +119,7 @@ public sealed record DocumentPageDiagnostic(
     int Page, string TextSource, int ElapsedMs, double? Confidence, string? Reason);
 
 /// <summary>
-/// 文本抽取结果（docs/需求说明-05-AI.md、docs/需求说明-06-AI知识库.md §5.10）：
+/// 文本抽取结果：
 /// 成功时 <see cref="Text"/> 为纯文本（可能已截断，<see cref="Truncated"/> 标记）；
 /// 失败时 <see cref="Error"/> 为面向用户的中文原因，调用方直接透出。
 /// <para>
@@ -172,7 +151,7 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
     /// <summary>本次抽取是否至少有一页真正应用了版面结构（模型缺失/未接线时为 false）。</summary>
     public bool LayoutApplied { get; init; }
 
-    /// <summary>抽取诊断（docs/需求说明-06-AI知识库.md §5.10）；未产出时不填。</summary>
+    /// <summary>抽取诊断；未产出时不填。</summary>
     public DocumentExtractionDiagnostics? Diagnostics { get; init; }
 
     /// <summary>面向用户的附加提示（如“第 3、5 页未能识别文字”）；无提示时为 null。</summary>
@@ -192,28 +171,20 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
 }
 
 /// <summary>
-/// 文档抽取上限与预算（docs/需求说明-06-AI知识库.md §6.6）：
-/// <see cref="MaxChars"/> 为字符硬上限；<see cref="MaxPdfPages"/> 为解析页数上限；
-/// <see cref="MaxOcrPages"/> 与 <see cref="OcrBudgetSeconds"/> 约束“需要识别的页”的页数、时长预算
-/// （版面/表结构/印章推理与 OCR 共用同一时间窗；预算耗尽后剩余页直接进入不可读，不抛超时异常）；
-/// 其余为抽取语义开关，必须进入索引 digest 与抽取缓存键。
+/// 文档抽取上限与预算：<see cref="MaxChars"/> 为字符硬上限；<see cref="MaxPdfPages"/> 为解析页数上限；
+/// <see cref="MaxOcrPages"/> 与 <see cref="OcrBudgetSeconds"/> 约束「需要识别的页」的页数与时长预算
+/// （版面/表结构/印章推理与 OCR 共用同一时间窗，耗尽后剩余页直接进入不可读，不抛超时异常）；其余为抽取语义开关，必须进入索引 digest 与抽取缓存键。
 /// </summary>
-/// <param name="MaxChars">抽取字符上限</param>
-/// <param name="MaxPdfPages">PDF/PPT 最多解析页数</param>
-/// <param name="MaxBytes">单文件字节上限；0 表示不限制（由调用方另行校验）</param>
-/// <param name="MaxTableRows">表格行数上限</param>
-/// <param name="MaxOcrPages">单文件识别页数上限（扫描页/转曲页合计）；0 表示不做识别</param>
-/// <param name="OcrBudgetSeconds">识别时长预算（秒，含版面/表结构/印章推理）；0 表示不做识别</param>
-/// <param name="RenderDpi">整页渲染分辨率（DPI）；整页位图覆盖 ≥80% 时按原生分辨率抬高（上限 300）</param>
-/// <param name="OcrModelSize">OCR 模型规格</param>
-/// <param name="LayoutAnalysisEnabled">是否做版面结构分析（关闭后仍有方向校正与 OCR）</param>
-/// <param name="OrientationCorrectionEnabled">是否对需要识别的页做方向校正</param>
-/// <param name="UnwarpEnabled">是否对需要识别的页做文档展平（UVDoc）</param>
-/// <param name="SealRecognitionEnabled">是否做印章识别（关闭后印章区域按正文处理）</param>
-/// <param name="RegionDescriptionEnabled">是否对图形/表格/印章区域调用视觉模型生成语义描述（BUG-01；部署决策项，默认关）</param>
+/// <param name="MaxChars">抽取字符上限</param><param name="MaxPdfPages">PDF/PPT 最多解析页数</param>
+/// <param name="MaxBytes">单文件字节上限；0 表示不限制（由调用方另行校验）</param><param name="MaxTableRows">表格行数上限</param>
+/// <param name="MaxOcrPages">识别页数上限（扫描页/转曲页合计）；0 表示不做识别</param>
+/// <param name="OcrBudgetSeconds">识别时长预算（秒）；0 表示不做识别</param>
+/// <param name="RenderDpi">整页渲染 DPI；整页位图覆盖 ≥80% 时按原生分辨率抬高（上限 300）</param>
+/// <param name="OcrModelSize">OCR 模型规格</param><param name="LayoutAnalysisEnabled">是否做版面结构分析（关闭后仍有方向校正与 OCR）</param>
+/// <param name="OrientationCorrectionEnabled">是否对需要识别的页做方向校正</param><param name="UnwarpEnabled">是否展平（UVDoc）</param>
+/// <param name="SealRecognitionEnabled">是否做印章识别</param><param name="RegionDescriptionEnabled">是否对图形/表格/印章区域调用视觉模型生成语义描述</param>
 /// <param name="RegionDescribeModel">区域描述模型键；null/空 = 取全局默认支持视觉的聊天模型</param>
-/// <param name="RegionDescribeMaxCount">单文件最多描述的区域数，超出部分跳过并记降级原因</param>
-/// <param name="RegionDescribeBudgetSeconds">单文件区域描述时长预算（秒），超出后跳过剩余区域</param>
+/// <param name="RegionDescribeMaxCount">单文件最多描述的区域数，超出跳过并记降级原因</param><param name="RegionDescribeBudgetSeconds">区域描述时长预算（秒）</param>
 public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int MaxBytes = 0,
     int MaxTableRows = 20_000, int MaxOcrPages = 30, int OcrBudgetSeconds = 20, int RenderDpi = 150,
     DocumentOcrModelSize OcrModelSize = DocumentOcrModelSize.Small,
@@ -227,7 +198,7 @@ public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int
     int RegionDescribeBudgetSeconds = 30)
 {
     /// <summary>
-    /// 实际生效的 OCR 执行档位（docs/需求说明-06-AI知识库.md §4.2）：由
+    /// 实际生效的 OCR 执行档位：由
     /// <see cref="DocumentExtractionLimitsFactory"/> 唯一写入，必须进入缓存键与索引摘要。
     /// </summary>
     public OcrExecutionProfile Ocr { get; init; } = new();
@@ -240,7 +211,7 @@ public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int
 
 /// <summary>
 /// OCR 推理后端（<c>Ai:Rag:Ocr:Backend</c>）：映射到 Sdcb 组件的 <c>OcrBackend</c>。
-/// <para>默认 <see cref="Cpu"/>；GPU 需部署压测后显式开启（docs/需求说明-06-AI知识库.md §4.2）。</para>
+/// <para>默认 <see cref="Cpu"/>；GPU 需部署压测后显式开启。</para>
 /// </summary>
 public enum OcrBackendKind
 {
@@ -258,7 +229,7 @@ public enum OcrBackendKind
 }
 
 /// <summary>
-/// OCR 执行档位（docs/需求说明-06-AI知识库.md §4.2）：进程启动后固定的生效值载体。
+/// OCR 执行档位：进程启动后固定的生效值载体。
 /// <para>
 /// 映射到 <c>PaddleOcrOptions</c> 的唯一出口是 <c>PaddleOcrEngine.LoadEngine</c>；
 /// <b>任一字段变化都必须让缓存键与索引摘要失效</b>（见 <see cref="DigestKey"/>）。
@@ -302,7 +273,7 @@ public sealed record OcrExecutionProfile(
 }
 
 /// <summary>
-/// 版面/表格执行档位（docs/需求说明-06-AI知识库.md §4.2）：版面分析器的唯一配置来源，
+/// 版面/表格执行档位：版面分析器的唯一配置来源，
 /// 同时进入抽取缓存键与索引摘要。
 /// </summary>
 public sealed record DocumentLayoutProfile(
@@ -318,7 +289,7 @@ public sealed record DocumentLayoutProfile(
 }
 
 /// <summary>
-/// 表格结构快照（中性契约，docs/需求说明-06-AI知识库.md §4.5）：在 <c>Api.Contracts</c> 与 Documents 适配器之间传递，
+/// 表格结构快照：在 <c>Api.Contracts</c> 与 Documents 适配器之间传递，
 /// <b>不引用 Sdcb 类型</b>；由官方 <c>PaddleOcrTableRecognition.Merge</c> 消费前在此重建组件结构。
 /// </summary>
 /// <param name="Tokens">结构 token（含 &lt;html&gt;&lt;body&gt;&lt;table&gt; 包裹与 colspan/rowspan）。</param>
@@ -362,7 +333,7 @@ public interface IDocumentTextExtractor
 }
 
 /// <summary>
-/// OCR 失败分类（docs/需求说明-06-AI知识库.md FR-OCR-4）：
+/// OCR 失败分类：
 /// 让每个消费方按原因给出可操作文案，而不是把“引擎不可用/预算耗尽/确实没字”混成一句。
 /// </summary>
 public enum DocumentOcrFailureKind
@@ -393,7 +364,7 @@ public enum DocumentOcrFailureKind
 /// OCR 文本行框（归一化到图片宽高，左上角原点、y 向下）。
 /// <para>
 /// 行框是区域归属、表格单元格填充、section 首坐标与阅读顺序的唯一坐标来源；
-/// 不再传递字符框：CTC 字符对齐的额外开销与其精度收益不成正比（docs/需求说明-06-AI知识库.md §5.3）。
+/// 不再传递字符框：CTC 字符对齐的额外开销与其精度收益不成正比。
 /// </para>
 /// </summary>
 public sealed record OcrTextLine(string Text, double Left, double Top, double Right, double Bottom, double Score);
@@ -420,7 +391,7 @@ public interface IDocumentOcrEngine
 
     /// <summary>
     /// 识别印章图片中的文字（弧形排布）：结果只经此方法产出，<b>绝不追加到</b>
-    /// <see cref="RecognizeAsync"/> 的文本末尾（docs/需求说明-06-AI知识库.md §5.6）。
+    /// <see cref="RecognizeAsync"/> 的文本末尾。
     /// </summary>
     Task<OcrRecognitionResult> RecognizeSealAsync(ReadOnlyMemory<byte> imageBytes, CancellationToken ct = default);
 }
@@ -442,7 +413,7 @@ public enum DocumentOcrModelSize
 }
 
 /// <summary>
-/// OCR 模型规格解析的唯一入口（docs/需求说明-06-AI知识库.md §7.1）：
+/// OCR 模型规格解析的唯一入口：
 /// 附件路径与索引路径都必须经它把配置字符串转成枚举，避免两处默认值漂移。
 /// 非法值不在此吞掉（回退默认会让“配置写错”变成静默降级），由
 /// <c>ConfigConsistencyValidator</c> 在启动期拒绝；此处只做大小写无关匹配，无法识别即抛。
@@ -480,7 +451,7 @@ public static class DocumentOcrModelSizeParser
 }
 
 /// <summary>
-/// 抽取流水线版本（docs/需求说明-06-AI知识库.md §6.6）：模型接线、阅读顺序、分段粒度等**抽取语义**变化时递增。
+/// 抽取流水线版本：模型接线、阅读顺序、分段粒度等**抽取语义**变化时递增。
 /// <para>版本进入索引 digest 与抽取缓存键；不递增会让“升级抽取语义后重建索引”静默复用旧分段。</para>
 /// </summary>
 public static class DocumentExtractionPipeline
@@ -491,7 +462,7 @@ public static class DocumentExtractionPipeline
     /// <summary>
     /// 第 3 版：并发页面流水线 + 分级预算 + 置信度诊断 + 官方表格 Merge，
     /// 并保证图形/表格/印章区域<b>必产出</b>（无文字时保留 RegionLabel）与区域语义描述通道
-    /// （docs/需求说明-06-AI知识库.md §4.1、§6）。
+
     /// <para>旧版本会静默丢弃纯图形区域，导致整页插图在索引中不存在——这是内容缺失而非性能问题。</para>
     /// </summary>
     public const int Version = 3;

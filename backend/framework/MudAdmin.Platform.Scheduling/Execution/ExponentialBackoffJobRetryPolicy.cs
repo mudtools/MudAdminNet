@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
-/// 指数退避重试（实现 <see cref="IJobRetryPolicy"/>；对齐源端 retry_interval 语义，替代手写循环）。
+/// 指数退避重试（实现 <see cref="IJobRetryPolicy"/>）。
 /// 间隔 = interval × 2^(attempt-1)，指数封顶 2^5=32 倍；action 抛异常（非 OCE）与返回 Failure 同等重试；取消时抛出 OCE。
 /// </summary>
 public sealed class ExponentialBackoffJobRetryPolicy : IJobRetryPolicy

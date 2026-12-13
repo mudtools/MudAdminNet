@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Platform.Serialization.Translation.Providers;
 
-/// <summary>OSS ID → 访问 URL（对应源 OssUrlTranslationImpl，TransConstant.OSS_ID_TO_URL）</summary>
+/// <summary>OSS ID → 访问 URL（TransConstant.OSS_ID_TO_URL）</summary>
 public sealed class OssUrlTranslationProvider(
     ITranslationLookupStore store,
     ICacheStore cache,

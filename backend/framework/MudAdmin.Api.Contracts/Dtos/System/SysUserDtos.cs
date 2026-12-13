@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Excel;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 用户视图对象（对应源 SysUserVo；字段与响应契约 1:1）。
+/// 用户视图对象（字段与响应契约 1:1）。
 /// email/phoneNumber 按源 @Sensitive(perms="system:user:edit") 脱敏；deptName/avatarUrl 由翻译管线回填；
 /// password 不输出（源 @JsonIgnore）。
 /// </summary>
@@ -89,7 +89,7 @@ public class SysUserVo
 }
 
 /// <summary>
-/// 用户业务对象（对应源 SysUserBo；列表筛选 + 新增/修改表单共用）。
+/// 用户业务对象（列表筛选 + 新增/修改表单共用）。
 /// userIds/excludeUserIds 为逗号分隔的用户ID串（源端契约如此）。
 /// </summary>
 public class SysUserBo
@@ -153,7 +153,7 @@ public class SysUserBo
 }
 
 /// <summary>
-/// 个人中心用户信息（对应源 ProfileUserVo）：刻意不下发 status/createTime/remark 等管理字段，
+/// 个人中心用户信息：刻意不下发 status/createTime/remark 等管理字段
 /// 单独建模避免数据被脱敏或越权暴露。
 /// </summary>
 public class SysProfileUserVo
@@ -200,7 +200,7 @@ public class SysProfileUserVo
     public string? DeptName { get; set; }
 }
 
-/// <summary>个人中心返回（对应源 ProfileVo：user + roleGroup + postGroup）</summary>
+/// <summary>个人中心返回（user + roleGroup + postGroup）</summary>
 public class SysProfileVo
 {
     /// <summary>用户信息</summary>
@@ -214,7 +214,7 @@ public class SysProfileVo
 }
 
 /// <summary>
-/// 用户导出模型（对应源 SysUserExportVo）：部门名/负责人名在读模型中联表回填，
+/// 用户导出模型：部门名/负责人名在读模型中联表回填
 /// 性别/账号状态按字典转标签输出。
 /// </summary>
 public class SysUserExportVo
@@ -265,7 +265,7 @@ public class SysUserExportVo
 }
 
 /// <summary>
-/// 用户导入模型（对应源 SysUserImportVo）：部门按名称录入（源 DeptExcelConverter），
+/// 用户导入模型：部门按名称录入（源 DeptExcelConverter）
 /// 性别/账号状态按字典标签录入，导入时反查为值。
 /// </summary>
 public class SysUserImportVo
@@ -299,7 +299,7 @@ public class SysUserImportVo
     public string? Status { get; set; }
 }
 
-/// <summary>个人改密入参（对应源 SysUserPasswordBo：oldPassword/newPassword 均必填）</summary>
+/// <summary>个人改密入参（oldPassword/newPassword 均必填）</summary>
 public class SysUserPasswordBo
 {
     /// <summary>旧密码</summary>
@@ -310,7 +310,7 @@ public class SysUserPasswordBo
 }
 
 /// <summary>
-/// 用户详情返回（对应源 SysUserInfoVo：user + roleIds + roles + postIds + posts）。
+/// 用户详情返回（user + roleIds + roles + postIds + posts）。
 /// 用于 /system/user/{userId} 与 /system/user/authRole/{userId}。
 /// </summary>
 public class SysUserInfoVo

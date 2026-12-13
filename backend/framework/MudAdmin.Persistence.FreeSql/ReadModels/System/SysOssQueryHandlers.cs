@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// OSS 文件分页 Handler（对应源 queryPageList：默认 oss_id 降序）。
+/// OSS 文件分页 Handler（默认 oss_id 降序）。
 /// 可见范围由系统参数 <c>sys.oss.previewListResource</c> 控制：false 时只返回本人上传的资源
 /// （源端同名开关语义）；参数缺失或为 true 时保持"返回全部"。
 /// </summary>
@@ -21,7 +21,7 @@ public sealed class GetSysOssPageQueryHandler(
     ICurrentUser currentUser)
     : IQueryHandler<GetSysOssPageQuery, PageResult<SysOssVo>>
 {
-    /// <summary>OSS 列表可见范围开关（源端 sys.oss.previewListResource）</summary>
+    /// <summary>OSS 列表可见范围开关</summary>
     public const string PreviewListResourceConfigKey = "sys.oss.previewListResource";
 
     public async ValueTask<PageResult<SysOssVo>> Handle(GetSysOssPageQuery query, CancellationToken cancellationToken)
@@ -75,7 +75,7 @@ public sealed class GetSysOssPageQueryHandler(
     }
 }
 
-/// <summary>按 ID 批量查询 Handler（对应源 listByIds；预览列表按主键回显）</summary>
+/// <summary>按 ID 批量查询 Handler（预览列表按主键回显）</summary>
 public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysOssByIdsQuery, IReadOnlyList<SysOssVo>>
 {
@@ -105,7 +105,7 @@ public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>对象存储配置分页 Handler（对应源 queryPageList：默认 oss_config_id 升序）</summary>
+/// <summary>对象存储配置分页 Handler（默认 oss_config_id 升序）</summary>
 public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysOssConfigPageQuery, PageResult<SysOssConfigVo>>
 {
@@ -150,7 +150,7 @@ public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
     };
 }
 
-/// <summary>对象存储配置详情 Handler（对应源 queryById）</summary>
+/// <summary>对象存储配置详情 Handler</summary>
 public sealed class GetSysOssConfigQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysOssConfigQuery, SysOssConfigVo?>
 {
     public async ValueTask<SysOssConfigVo?> Handle(GetSysOssConfigQuery query, CancellationToken cancellationToken)
@@ -238,7 +238,7 @@ public sealed class GetSysOssPresignedUrlQueryHandler(
     }
 }
 
-/// <summary>后缀 → 常见 MIME（源端 FileUtils.getMimeType 的等价最小实现）</summary>
+/// <summary>后缀 → 常见 MIME（等价最小实现）</summary>
 internal static class SysOssContentType
 {
     public static string FromSuffix(string? suffix) => suffix?.ToLowerInvariant() switch

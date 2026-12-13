@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Dtos.Tool;
 
 /// <summary>
-/// 数据库表信息（对应源 GET /tool/gen/db/list 的行：表名/表注释/创建/更新时间）。
+/// 数据库表信息（行：表名/表注释/创建/更新时间）。
 /// 仅暴露代码生成需要的元数据，不含列结构（列结构在 importTable 时落 gen_table_column）。
 /// </summary>
 public class GenTableDbVo

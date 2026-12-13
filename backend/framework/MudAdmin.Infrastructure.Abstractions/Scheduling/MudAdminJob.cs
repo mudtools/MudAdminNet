@@ -11,12 +11,12 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Infrastructure.Abstractions.Scheduling;
 
 /// <summary>
-/// 调度执行器抽象基类（对齐源端 SnailJob AbstractJobExecutor）：
+/// 调度执行器抽象基类
 /// - 统一日志（开始/结束/耗时/结果）
-/// - 失败重试委托给 <see cref="IJobRetryPolicy"/>（指数退避，语义对齐源端 max_retry_times/retry_interval）
+/// - 失败重试委托给 <see cref="IJobRetryPolicy"/>（指数退避）
 /// - 结果统一为 <see cref="JobExecutionResult"/>（Success/Failure）
 /// - 执行终态（成功/失败/取消）经 <see cref="IJobLogWriter"/> 落库，落库失败仅记错误、绝不影响任务结果
-/// - DAG 上下文透传：JobDataMap["wfContext"] 承载 JSON 上下文（对应源 jobArgs.wfContext），
+/// - DAG 上下文透传：JobDataMap["wfContext"] 承载 JSON 上下文
 ///   支持跨任务上下文读写（账单流任务 alipay→wechat→summary）
 /// 子类实现 <see cref="ExecuteCoreAsync"/> 即可；需要分布式语义（广播/分片/MapReduce）时注入对应组件。
 /// </summary>
@@ -27,15 +27,15 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     /// <summary>重试策略（指数退避；默认由注册元数据提供 maxRetryTimes/retryInterval）</summary>
     protected IJobRetryPolicy RetryPolicy { get; } = retryPolicy;
 
-    #region JobDataMap 键（注册表/引导服务与管理 API 共用，语义对齐源端 JobArgs 字段）
+    #region JobDataMap 键（注册表/引导服务与管理 API 共用，字段语义与 JobArgs 一致）
 
     /// <summary>执行器名（注册表写入，供日志/结果记录）</summary>
     public static string ExecutorNameKey => "executorName";
 
-    /// <summary>任务参数（对齐源 jobArgs.jobParams）</summary>
+    /// <summary>任务参数</summary>
     public static string JobParamsKey => "jobParams";
 
-    /// <summary>DAG 工作流上下文（对齐源 jobArgs.wfContext，JSON 对象字符串）</summary>
+    /// <summary>DAG 工作流上下文</summary>
     public static string WfContextKey => "wfContext";
 
     /// <summary>最大重试次数（JobDataMap 覆盖值）</summary>
@@ -146,7 +146,7 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
 
     /// <summary>
     /// 重试包装：从 JobDataMap 读取 maxRetryTimes/retryInterval，失败后按指数退避重试。
-    /// 语义对齐源端 SnailJob max_retry_times / retry_interval（Polly Retry 语义 → IJobRetryPolicy）。
+    /// Polly Retry 语义经 IJobRetryPolicy 实现。
     /// </summary>
     private async Task<JobExecutionResult> ExecuteWithRetryAsync(IJobExecutionContext context, CancellationToken ct)
     {

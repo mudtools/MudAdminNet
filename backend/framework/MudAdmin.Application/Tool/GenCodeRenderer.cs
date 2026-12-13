@@ -24,7 +24,7 @@ public sealed record GenTemplateModel(
     string Author,              // 生成作者（sys_user 登录名）
     string DateTime,            // 生成时间（yyyy-MM-dd HH:mm:ss）
     string PermissionPrefix,    // 权限前缀（moduleName:businessName）
-    string ParentMenuId,        // 上级菜单 ID（默认 1761400000000000003，对应源"系统工具"）
+    string ParentMenuId,        // 上级菜单 ID（默认 1761400000000000003，即“系统工具”菜单）
     string TplCategory,         // 模板类别（crud/tree）
     string FrontendType,        // 前端模板类型（vue）
     bool TplTree,               // 是否为树表模板
@@ -75,7 +75,7 @@ public sealed record GenTemplateColumn(
     int StringLength);          // 字符串长度（列类型解析，缺省 255）
 
 /// <summary>
-/// 代码生成渲染服务（对应源 VelocityUtils.prepareContext + generateCode）：
+/// 代码生成渲染服务
 /// 把聚合转换为模板上下文，再按模板字典逐份渲染；渲染结果以「产物路径 → 内容」返回。
 /// </summary>
 public static class GenCodeRenderer

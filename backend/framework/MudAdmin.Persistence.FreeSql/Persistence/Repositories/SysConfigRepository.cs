@@ -4,7 +4,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 参数配置仓储实现（对应源 SysConfigMapper）。
+/// 参数配置仓储实现。
 /// 仓储硬约束：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_config 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端 @DataPermission 未作用于 config 列表）。
 /// </summary>

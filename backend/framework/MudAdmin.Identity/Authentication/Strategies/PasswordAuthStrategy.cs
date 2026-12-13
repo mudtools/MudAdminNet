@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 密码登录策略（对应源 PasswordAuthStrategy）：
+/// 密码登录策略
 /// 1) 验证码校验（源端 captchaEnabled 时校验 captcha_codes:{uuid}）；
 /// 2) 用户名查询 + 状态校验（停用/删除）；
 /// 3) **存量 BCrypt 哈希校验**（hutool $2a$ 兼容，docs/需求说明-01-系统基础设施.md 关键验证点）；

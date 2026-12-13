@@ -7,7 +7,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// PDF 页面视觉转录（docs/需求说明-06-AI知识库.md §4.3）：
+/// PDF 页面视觉转录（docs/需求说明-06-AI知识库.md）：
 /// 本地四级识别仍无文本的页，渲染成图后交给<b>本轮会话模型</b>逐页转录。
 /// <para>
 /// <b>复用既有连接</b>：只经 <see cref="IAiChatClientProvider.GetClient"/> 取模型连接，不新建配置、

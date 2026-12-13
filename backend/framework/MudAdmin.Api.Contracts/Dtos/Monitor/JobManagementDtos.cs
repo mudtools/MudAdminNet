@@ -91,7 +91,7 @@ public class JobInfoExportVo
     };
 }
 
-/// <summary>触发任务请求体（对齐源端任务参数 jobParams/jobArgs.wfContext）</summary>
+/// <summary>触发任务请求体</summary>
 public sealed record TriggerJobRequest(string? Name, string? JobParams, string? WfContext);
 
 /// <summary>暂停/恢复分组请求体（默认 mudadmin 组）</summary>

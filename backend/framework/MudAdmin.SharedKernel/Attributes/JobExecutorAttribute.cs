@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.SharedKernel.Attributes;
 
 /// <summary>
-/// 执行器元数据（对应源端 SnailJob @JobExecutor 注解）：
+/// 执行器元数据
 /// 标记调度执行器类（宿主侧基类实现 Quartz IJob），name 与源端 @JobExecutor(name) 对齐。
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]

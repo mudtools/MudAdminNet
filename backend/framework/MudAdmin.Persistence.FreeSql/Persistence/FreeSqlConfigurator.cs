@@ -51,7 +51,7 @@ public static class FreeSqlConfigurator
 
         services.AddSingleton(new FreeSqlBuildContext(moduleAssemblies ?? [], postBuild));
 
-        // 实例句柄：主库/从库的唯一持有者，安装完成后由组合根调用 Reload() 热替换
+        // 实例句柄：主库/从库的唯一持有者，安装完成后由组合根调用 Reload 热替换
         services.AddSingleton<FreeSqlHandle>();
 
         // 延迟构建（首个使用者触发）：句柄按 IOptionsMonitor 的当前值构建实例，
@@ -146,9 +146,9 @@ public static class FreeSqlConfigurator
 }
 
 /// <summary>
-/// 审计 AOP（对应源 MetaObjectHandler 自动填充；适配 FreeSql Aop.AuditValue 逐列事件）：
+/// 审计 AOP（适配 FreeSql Aop.AuditValue 逐列事件）
 /// Insert → create_dept/create_by/create_time（+雪花主键）；Update/InsertOrUpdate → update_by/update_time。
-/// 当前用户取自 AsyncLocal 上下文（Authentication 管道填充，docs/需求说明-01-系统基础设施.md）。
+/// 当前用户取自 AsyncLocal 上下文。
 /// </summary>
 public static class AuditAop
 {

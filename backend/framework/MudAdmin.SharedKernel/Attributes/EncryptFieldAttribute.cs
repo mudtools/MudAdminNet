@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Attributes;
 
 /// <summary>
-/// 加密算法（对应源 AlgorithmType）。<see cref="Default"/> 表示取配置中的默认算法（源 mybatis-encryptor.algorithm）。
+/// 加密算法。<see cref="Default"/> 表示取配置中的默认算法（源 mybatis-encryptor.algorithm）。
 /// </summary>
 public enum EncryptAlgorithm
 {
@@ -25,7 +25,7 @@ public enum EncryptAlgorithm
 }
 
 /// <summary>
-/// 密文编码方式（对应源 EncodeType）。<see cref="Default"/> 表示取配置中的默认编码；Base64 算法本身不受其影响。
+/// 密文编码方式。<see cref="Default"/> 表示取配置中的默认编码；Base64 算法本身不受其影响。
 /// </summary>
 public enum EncryptEncode
 {
@@ -40,7 +40,7 @@ public enum EncryptEncode
 }
 
 /// <summary>
-/// 字段加密标记（对应源 org.dromara.common.encrypt.annotation.EncryptField）。
+/// 字段加密标记。
 /// 落地：FreeSql Aop.AuditValue 写前加密 + Aop.AuditDataReader 读后解密（见 Infrastructure Encryption/EncryptFieldAop）。
 /// 密钥与算法均按字段声明，未声明的项回落到配置（源 EncryptContextFactory 语义）。
 /// 例：<c>[EncryptField(Algorithm = EncryptAlgorithm.Aes, Password = "...")] public string? Value { get; set; }</c>

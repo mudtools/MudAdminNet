@@ -2,7 +2,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
-/// <summary>OSS 对象视图（对应源 SysOssVo）</summary>
+/// <summary>OSS 对象视图</summary>
 public class SysOssVo
 {
     /// <summary>对象存储主键</summary>
@@ -37,7 +37,7 @@ public class SysOssVo
     public DateTime? UpdateTime { get; set; }
 }
 
-/// <summary>OSS 上传响应（对应源 SysOssUploadVo：url/fileName/ossId）</summary>
+/// <summary>OSS 上传响应（url/fileName/ossId）</summary>
 public class SysOssUploadVo
 {
     /// <summary>文件访问地址</summary>
@@ -59,7 +59,7 @@ public class SysOssUploadVo
 /// <summary>OSS 下载响应（控制器写入二进制流）</summary>
 public sealed record SysOssDownloadVo(byte[] Content, string ContentType, string FileName);
 
-/// <summary>OSS 列表筛选（对应源 SysOssBo：fileName/originalName/service/时间区间）</summary>
+/// <summary>OSS 列表筛选（fileName/originalName/service/时间区间）</summary>
 public class SysOssBo
 {
     /// <summary>文件名</summary>

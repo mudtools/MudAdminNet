@@ -3,7 +3,7 @@ namespace MudAdmin.Platform.Scheduling.Composition;
 /// <summary>
 /// 合并执行端装配：在**一个进程**内装配多套物理隔离的具名调度器（每套 = 一个 <see cref="JobSchedulerRuntime"/> 切片）。
 /// <para>
-/// 设计目标（docs/需求说明-01-系统基础设施.md §9.5.3）：把「部署形态（几个进程）」与「调度器拓扑（几套调度器）」
+/// 设计目标（docs/需求说明-01-系统基础设施.md）：把「部署形态（几个进程）」与「调度器拓扑（几套调度器）」
 /// 解耦——分开部署时各执行端各自调 <c>AddMudAdminScheduling</c>（一套/进程）；合并部署时调本方法在一个进程内
 /// 装配 JobWorker + AiWorker 两套调度器。调度器拓扑、QRTZ 表集、执行器白名单、心跳角色全部保持不变，
 /// 因此 Api 的只读镜像/聚合、运维页、任务归属对「分」与「合」两种形态零感知。

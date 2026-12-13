@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 参数配置视图对象（对应源 SysConfigVo；字段与响应契约 1:1，configId 经全局管线转字符串）。
+/// 参数配置视图对象（字段与响应契约 1:1，configId 经全局管线转字符串）。
 /// </summary>
 public class SysConfigVo
 {
@@ -28,7 +28,7 @@ public class SysConfigVo
 }
 
 /// <summary>
-/// 参数配置业务对象（对应源 SysConfigBo；Controller 绑定入参，字段校验见 SysConfigValidator）。
+/// 参数配置业务对象（Controller 绑定入参，字段校验见 SysConfigValidator）。
 /// </summary>
 public class SysConfigBo
 {

@@ -30,7 +30,7 @@ public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string 
 
 /// <summary>
 /// 安装向导核心种子定义（单一数据源）。
-/// 主键、层级与权限字符均对照源端 Java 项目 script/sql/ry_vue.sql、ry_workflow.sql；
+/// 主键、层级与权限字符均
 /// 模块专属数据由各模块的 <see cref="IInstallSeedContributor"/> 声明，核心不再感知模块业务。
 /// </summary>
 internal static class InstallSeedData
@@ -56,10 +56,10 @@ internal static class InstallSeedData
     /// <summary>演示数据：示例请假单据规则的计数器主键（与规则同属演示段）。</summary>
     public const long DemoLeaveBillRuleSequenceId = 1761900000000000002L;
 
-    /// <summary>演示账号统一初始密码（对照源端 ry_vue.sql 的 test/test1）。</summary>
+    /// <summary>演示账号统一初始密码（test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
-    // —— 部门（对照源端 sys_dept） ——
+    // 部门
 
     public const long RootDeptId = 1761000000000000100L;
     public const long AdminDeptId = 1761000000000000103L;
@@ -80,7 +80,7 @@ internal static class InstallSeedData
         new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
     ];
 
-    // —— 岗位（对照源端 sys_post） ——
+    // 岗位
 
     public const long DefaultPostId = 1761200000000000001L;
 
@@ -93,7 +93,7 @@ internal static class InstallSeedData
         new(1761200000000000004L, RootDeptId, "user", "普通员工", 4, Demo: true)
     ];
 
-    // —— 角色（对照源端 sys_role；超级管理员由安装步骤单独创建） ——
+    // 角色（超级管理员由安装步骤单独创建）
 
     public const long DeptScopeRoleId = 1761300000000000003L;
     public const long SelfScopeRoleId = 1761300000000000004L;
@@ -104,7 +104,7 @@ internal static class InstallSeedData
         new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限")
     ];
 
-    // —— 演示用户（对照源端 sys_user：test/test1） ——
+    // 演示用户（test/test1）
 
     public static IReadOnlyList<DemoUserSeed> DemoUsers =>
     [
@@ -112,7 +112,7 @@ internal static class InstallSeedData
         new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword)
     ];
 
-    // —— 菜单主键（对照源端 sys_menu，固定值保证重复安装幂等） ——
+    // 菜单主键（固定值保证重复安装幂等）
 
     public const long SystemDirId = 1761400000000000001L;
     public const long MonitorDirId = 1761400000000000002L;
@@ -437,7 +437,7 @@ internal static class InstallSeedData
         ];
     }
 
-    // —— 字典 ——
+    // 字典
 
     public static IReadOnlyList<DictTypeSeed> DictTypes =>
     [
@@ -507,7 +507,7 @@ internal static class InstallSeedData
         }
     }
 
-    // —— 系统参数 ——
+    // 系统参数
 
     public static IReadOnlyList<ConfigSeed> Configs =>
     [
@@ -520,7 +520,7 @@ internal static class InstallSeedData
         // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
         new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",
             Remark: "新增用户/导入用户未填写密码时使用"),
-        // 密码错误计数与账号锁定（对齐源端 SysPasswordService；PasswordAuthStrategy 读取）
+        // 密码错误计数与账号锁定（PasswordAuthStrategy 读取）
         new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
             Remark: "连续密码错误达到该次数后锁定账号"),
         new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
@@ -531,7 +531,7 @@ internal static class InstallSeedData
             Remark: "平台类型副标题；留空时各端使用内置默认（管理端/业务平台端/APP端）")
     ];
 
-    // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——
+    // 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口）
 
     public const long AdminClientRowId = 1761800000000000001L;
     public const long BizClientRowId = 1761800000000000002L;

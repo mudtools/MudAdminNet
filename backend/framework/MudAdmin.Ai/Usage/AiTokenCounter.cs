@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Usage;
 
 /// <summary>
-/// token 计数实现（PRD-23 §3.2）：与知识分块、上下文用量共用 <see cref="AiTokenEstimator"/>，
+/// token 计数实现：与知识分块、上下文用量共用 <see cref="AiTokenEstimator"/>，
 /// 保证「触发」「裁剪」「用量展示」同一口径。
 /// </summary>
 public sealed class AiTokenCounter : IAiTokenCounter

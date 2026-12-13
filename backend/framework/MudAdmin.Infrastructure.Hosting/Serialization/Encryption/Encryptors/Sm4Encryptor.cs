@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
-/// SM4 加密器（对应源 Sm4Encryptor + EncryptUtils.encryptBySm4）：
+/// SM4 加密器
 /// 算法 SM4/ECB/PKCS5Padding（源 SmUtil.sm4(key) 默认值），秘钥固定 16 位，密文按 encode 输出 Base64/Hex。
 /// </summary>
 public sealed class Sm4Encryptor : IEncryptor

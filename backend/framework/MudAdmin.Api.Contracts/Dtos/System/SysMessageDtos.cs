@@ -1,8 +1,8 @@
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 消息视图对象（对应源 SysMessageVo）。
-/// data 为 dataJson 反序列化后的对象（源端 parseData），保持 JSON 结构不丢字段。
+/// 消息视图对象。
+/// data 为 dataJson 反序列化后的对象，保持 JSON 结构不丢字段。
 /// </summary>
 public class SysMessageVo
 {

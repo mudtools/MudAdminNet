@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 短信验证码登录策略（对应源 SmsAuthStrategy，grantType=sms）：
+/// 短信验证码登录策略（grantType=sms）
 /// 按手机号加载用户 → 校验短信验证码（captcha_codes:{phone}，一次性）→ 装配 LoginUser → 签发令牌。
 /// 源端 checkLogin 重试锁定计数随密码策略一并引入时统一补齐（当前与 password 策略基线一致）。
 /// </summary>

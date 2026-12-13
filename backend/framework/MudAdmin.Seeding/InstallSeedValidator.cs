@@ -108,7 +108,7 @@ public static class InstallSeedValidator
             }
         }
 
-        // —— ID 段归属：核心用核心段，模块用自己声明的段（未声明则用新模块段并告警） ——
+        // ID 段归属：核心用核心段，模块用自己声明的段（未声明则用新模块段并告警）
         var ranges = bundles.ToDictionary(bundle => bundle.ModuleName,
             ResolveRanges, StringComparer.OrdinalIgnoreCase);
         var unregistered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -169,7 +169,7 @@ public static class InstallSeedValidator
             }
         }
 
-        // —— 跨模块权限串：多入口共享权限码合法，但跨模块复用通常是复制粘贴错误 ——
+        // 跨模块权限串：多入口共享权限码合法，但跨模块复用通常是复制粘贴错误
         var permOwners = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var (moduleName, menu) in menus.Where(item => !string.IsNullOrWhiteSpace(item.Menu.Perms)))
         {

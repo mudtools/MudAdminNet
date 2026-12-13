@@ -4,7 +4,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence;
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 
 /// <summary>
-/// PRD-23 新增 AI 实体的显式映射：会话压缩审计、子智能体引用关系、技能包、模型模板预设。
+///新增 AI 实体的显式映射：会话压缩审计、子智能体引用关系、技能包、模型模板预设。
 /// 与 EntityMappings.System.cs / AiAssetEntityMappings 解耦，程序集扫描时自动装配。
 /// </summary>
 public sealed partial class AiExtensionEntityMappings : FreeSqlEntityMappingsContributor

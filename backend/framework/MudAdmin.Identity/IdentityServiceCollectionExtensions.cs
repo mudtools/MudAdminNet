@@ -37,7 +37,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IAuthStrategy, SocialAuthStrategy>();
         services.AddScoped<IAuthStrategy, XcxAuthStrategy>();
 
-        // 第三方登录（对应源 justauth 配置；内置 gitee/github/wechat/qq/weibo 等平台目录；
+        // 第三方登录（内置 gitee/github/wechat/qq/weibo 等平台目录
         // OAuth2 握手已落地，未收录平台配置 token-url/user-info-url 后走通用标准流程）
         services.Configure<SocialOptions>(configuration.GetSection("JustAuth"));
         // 出站 OAuth 调用命名客户端：15s 超时 + Polly 标准弹性（重试/超时）

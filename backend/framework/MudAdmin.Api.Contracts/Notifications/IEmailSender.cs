@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Notifications;
 
 /// <summary>
-/// 邮件发送端口（对应源 MailBuilder / MailUtil）：实现见 Infrastructure.Notifications.SmtpEmailSender。
+/// 邮件发送端口：实现见 Infrastructure.Notifications.SmtpEmailSender。
 /// 发送失败应抛业务异常，由调用方决定是否降级。
 /// </summary>
 public interface IEmailSender

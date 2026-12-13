@@ -126,7 +126,7 @@ public sealed class InstallState
     /// <summary>本次安装是否写入了演示数据（完成页与安装报告回显）</summary>
     public bool DemoData { get; set; }
 
-    /// <summary>本次安装生效的向量存储提供程序（BuiltIn / PgVector / Qdrant，PRD-22）</summary>
+    /// <summary>本次安装生效的向量存储提供程序</summary>
     public string? VectorStoreProvider { get; set; }
 
     /// <summary>当前数据库目标是否已开始执行演示种子（配置指纹重置步骤后仍保留，防止误关闭演示开关）</summary>
@@ -275,7 +275,7 @@ public static class InstallSteps
     public const string Validate = "validate";
     public const string Database = "database";
 
-    /// <summary>向量存储校验（PRD-22：位于建库之后、建表之前，只检测不写文件）。</summary>
+    /// <summary>向量存储校验。</summary>
     public const string VectorStore = "vectorstore";
 
     public const string Schema = "schema";

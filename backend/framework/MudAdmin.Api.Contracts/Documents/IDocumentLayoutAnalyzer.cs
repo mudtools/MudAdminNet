@@ -6,7 +6,7 @@ namespace MudAdmin.Api.Contracts.Documents;
 public sealed record DocumentPoint(double X, double Y);
 
 /// <summary>
-/// 版面区域语义（docs/需求说明-06-AI知识库.md §5.2）。<see cref="Body"/> 是保守回退。
+/// 版面区域语义（docs/需求说明-06-AI知识库.md）。<see cref="Body"/> 是保守回退。
 /// </summary>
 public enum DocumentRegionKind
 {
@@ -79,7 +79,7 @@ public sealed record DocumentLayoutPage(
 /// <summary>表格结构网格；行/列从 0 起，Span ≥ 1。</summary>
 /// <param name="Kind">有线/无线分类结果</param>
 /// <param name="Structure">
-/// 官方结构识别的原始快照（docs/需求说明-06-AI知识库.md §4.5）：识别成功时由分析器回填，
+/// 官方结构识别的原始快照（docs/需求说明-06-AI知识库.md）：识别成功时由分析器回填，
 /// 供表格还原走组件 <c>PaddleOcrTableRecognition.Merge</c>；
 /// <c>null</c> 表示结构不可用（识别失败/未启用），调用方按区域文本或聚类回退。
 /// </param>
@@ -108,7 +108,7 @@ public sealed record DocumentLayoutTableCell(
     double Bottom);
 
 /// <summary>
-/// 版面/表格分析端口（docs/需求说明-06-AI知识库.md §4.3）：<b>光栅输入、结构输出</b>。
+/// 版面/表格分析端口：<b>光栅输入、结构输出</b>。
 /// <para>
 /// 与旧 <c>IPdfLayoutAnalyzer</c> 的关键差异：不再接收 PDF 字节、不自行渲染、不打开 PdfPig。
 /// 渲染是渲染端口的唯一职责（每页 1 次），版面只消费已渲染的页面图。

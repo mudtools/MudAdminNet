@@ -1,6 +1,6 @@
 namespace MudAdmin.SharedKernel.Options;
 
-/// <summary>邮件配置（对应源 spring.mail.*）</summary>
+/// <summary>邮件配置</summary>
 public sealed class MailOptions
 {
     /// <summary>是否启用（关闭时 /resource/email/code 直接拒绝）</summary>

@@ -11,7 +11,7 @@ using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 页面归一化（docs/需求说明-06-AI知识库.md §5.1）：整页方向分类 + 可选 UVDoc 展平，输出**正向光栅**。
+/// 页面归一化（docs/需求说明-06-AI知识库.md）：整页方向分类 + 可选 UVDoc 展平，输出**正向光栅**。
 /// <para>
 /// 与版面分析拆开：<c>LayoutAnalysisEnabled=false</c> 是部署可选项，但方向校正对 OCR 仍有价值；
 /// 归一化解决“看得正”，版面解决“看得懂”，两者开关与失败互不绑架。
@@ -174,7 +174,7 @@ public sealed partial class PageNormalizer(ILogger<PageNormalizer> logger) : IDo
         try
         {
             using var opaque = BitmapOps.ToOpaqueBgra(bitmap);
-            // UVDoc 输出与输入同尺寸（docs/需求说明-06-AI知识库.md §4.2），像素为非线性重采样结果
+            // UVDoc 输出与输入同尺寸（docs/需求说明-06-AI知识库.md），像素为非线性重采样结果
             var pixels = unwarp.Unwarp(opaque.GetPixelSpan(), opaque.Width, opaque.Height,
                 opaque.RowBytes, ImagePixelFormat.Bgra32);
             if (pixels is null || pixels.Length == 0)

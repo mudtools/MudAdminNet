@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Excel;
 
 /// <summary>
-/// 导入结果（对应源 ExcelResult）：Analysis 为面向用户的中文汇总（失败时由用例抛出），
+/// 导入结果：Analysis 为面向用户的中文汇总（失败时由用例抛出）
 /// Success/Failure 明细便于前端展示与排错。
 /// </summary>
 /// <typeparam name="T">导入行模型</typeparam>
@@ -29,7 +29,7 @@ public sealed class ExcelImportResult<T>
     public bool HasFailure => FailureNum > 0;
 
     /// <summary>
-    /// 结果摘要（对应源 getAnalysis）：
+    /// 结果摘要
     /// 有失败 → 汇总失败原因（明细限 <see cref="MaxAnalysisDetails"/> 条，其余折叠为计数）；
     /// 全部成功 → 汇总成功条数。
     /// </summary>

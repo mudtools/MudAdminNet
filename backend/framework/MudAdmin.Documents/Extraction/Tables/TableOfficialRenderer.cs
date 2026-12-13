@@ -8,7 +8,7 @@ using Sdcb.SimdPaddleOCR;
 namespace MudAdmin.Documents.Extraction.Tables;
 
 /// <summary>
-/// 表格官方合并（docs/需求说明-06-AI知识库.md §4.5）：本工程<b>唯一</b>引用 Sdcb 表格类型的适配器。
+/// 表格官方合并（docs/需求说明-06-AI知识库.md）：本工程<b>唯一</b>引用 Sdcb 表格类型的适配器。
 /// 把中性结构快照 <see cref="DocumentTableStructure"/> 重建为 <see cref="PaddleOcrTableStructure"/>，
 /// 调 <see cref="PaddleOcrTableRecognition.Merge"/> 得到 HTML，再由 <see cref="TableHtmlText"/> 渲染 Text。
 /// <para>

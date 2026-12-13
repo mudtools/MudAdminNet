@@ -4,8 +4,7 @@ namespace MudAdmin.Domain.System;
 
 /// <summary>
 /// 字典类型聚合（sys_dict_type）。
-/// 领域规则集中在工厂/行为里：类型名/类型 code 长度不变量、字典类型格式（字母开头 + 小写字母/数字/下划线，
-/// 对应源 RegexConstants.DICTIONARY_TYPE）；属性 setter 仅为 FreeSql 映射保留，业务代码一律走
+/// 领域规则集中在工厂/行为里：类型名/类型 code 长度不变量、字典类型格式（字母开头 + 小写字母/数字/下划线）；属性 setter 仅为 FreeSql 映射保留，业务代码一律走
 /// <see cref="Create"/> 与 <see cref="UpdateDetails"/>。
 /// 与 SysConfig 样板一致：继承 <see cref="AuditableEntity"/>（无 del_flag，物理删除）并实现 <see cref="IAggregateRoot"/>。
 /// </summary>
@@ -30,8 +29,8 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
     public string? Remark { get; set; }
 
     /// <summary>
-    /// 创建聚合（对应源 POST /system/dict/type）。
-    /// 主键/审计字段由持久化 AOP 填充；新增后由用例回填字典数据缓存（对应源 @CachePut）。
+    /// 创建聚合。
+    /// 主键/审计字段由持久化 AOP 填充；新增后由用例回填字典数据缓存。
     /// </summary>
     public static SysDictType Create(string? dictName, string? dictType, string? remark)
     {
@@ -41,7 +40,7 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 更新聚合（对应源 PUT /system/dict/type）。
+    /// 更新聚合。
     /// 集中做长度/格式不变量校验；**只应用非空字段**（与源 MP 默认 NOT_NULL 更新策略一致），
     /// 类型 code 变化由调用方负责缓存一致性（旧键失效）与子表 dict_type 级联更新。
     /// </summary>
@@ -76,7 +75,7 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
             throw new DomainException("字典类型必须以字母开头，且只能为（小写字母，数字，下滑线）");
         }
 
-        // 非空字段才更新（对应源 MP NOT_NULL 更新策略）
+        // 非空字段才更新
         if (dictName is not null)
         {
             DictName = dictName;

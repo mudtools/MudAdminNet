@@ -2,7 +2,7 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System.Ports;
 
-/// <summary>通知公告仓储端口（对应源 SysNoticeMapper；sys_notice 无 del_flag，物理删除）</summary>
+/// <summary>通知公告仓储端口（sys_notice 无 del_flag，物理删除）</summary>
 public interface ISysNoticeRepository
 {
     /// <summary>按主键加载</summary>

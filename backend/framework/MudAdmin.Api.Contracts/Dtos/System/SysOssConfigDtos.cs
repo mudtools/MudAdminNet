@@ -1,6 +1,6 @@
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
-/// <summary>对象存储配置视图（对应源 SysOssConfigVo）</summary>
+/// <summary>对象存储配置视图</summary>
 public class SysOssConfigVo
 {
     /// <summary>主键</summary>
@@ -49,7 +49,7 @@ public class SysOssConfigVo
     public string? Remark { get; set; }
 }
 
-/// <summary>对象存储配置业务对象（对应源 SysOssConfigBo；含列表筛选项）</summary>
+/// <summary>对象存储配置业务对象（含列表筛选项）</summary>
 public class SysOssConfigBo
 {
     /// <summary>主键（编辑必填）</summary>

@@ -91,7 +91,7 @@ public class GenTable : AuditableEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 由数据库表元数据创建（对应源 GenUtils.initTable）：
+    /// 由数据库表元数据创建
     /// 默认包名/模块名/业务名/功能名按表名推导，作者取当前登录用户昵称（由用例传入）。
     /// </summary>
     public static GenTable FromDbTable(string tableName, string? tableComment, string? authorNickName)
@@ -118,7 +118,7 @@ public class GenTable : AuditableEntity, IAggregateRoot
         };
     }
 
-    /// <summary>修改生成配置（对应源 GenController.edit 提交的字段；null 不参与变更）</summary>
+    /// <summary>修改生成配置（null 不参与变更）</summary>
     public void UpdateConfig(string? tableComment, string? className, string? tplCategory, string? packageName,
         string? moduleName, string? businessName, string? functionName, string? functionAuthor, string? genType,
         string? genPath, string? remark)
@@ -267,7 +267,7 @@ public class GenTableColumn : AuditableEntity
     public bool IsPrimaryKey => IsPk == "1";
 
     /// <summary>
-    /// 由列元数据创建（对应源 GenUtils.initColumnField + 默认勾选策略）：
+    /// 由列元数据创建
     /// 非主键列默认全部进入列表/查询/编辑/插入；审计与逻辑删除列默认只读展示。
     /// </summary>
     public static GenTableColumn FromDbColumn(string columnName, string? columnComment, string? dbType,

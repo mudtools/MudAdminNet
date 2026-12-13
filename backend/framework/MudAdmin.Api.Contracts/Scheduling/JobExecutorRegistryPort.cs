@@ -11,7 +11,7 @@ public interface IJobExecutorRegistry
     JobExecutorDescriptor? Resolve(string name);
 }
 
-/// <summary>单个执行器的元数据（对应源端 @JobExecutor 注解 + 服务端任务属性）</summary>
+/// <summary>单个执行器的元数据</summary>
 public sealed record JobExecutorDescriptor(string Name, Type JobType, string Group, string? Description)
 {
     /// <summary>最大重试次数（特性声明 → 否则默认 3；任务配置可再覆盖）</summary>

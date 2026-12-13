@@ -29,7 +29,7 @@ public sealed class RedisInstanceRegistry(
 
     /// <summary>
     /// 心跳键/全集成员保留期：必须远大于租约，否则"停止 90s → 已失联"的记录会随键过期立即消失，
-    /// 运维页只能看到"少了一台"，无法判断是失联还是被摘除（v2.0 §D3/§7.2 冒烟 5）。
+    /// 运维页只能看到"少了一台"，无法判断是失联还是被摘除（v2.0 §D3/ 冒烟 5）。
     /// </summary>
     private static readonly TimeSpan PresenceTtl = TimeSpan.FromDays(7);
 

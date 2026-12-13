@@ -12,7 +12,7 @@ namespace MudAdmin.Application.Ai.Ports;
 /// <paramref name="Dropped"/> 是被裁剪轮次（仅含已加载部分，供摘要转写）。
 /// </para>
 /// <para>
-/// 压缩来源（PRD-23 §3.2）：<paramref name="CompactionSource"/> 为
+/// 压缩来源：<paramref name="CompactionSource"/> 为
 /// <see cref="AiCompactionSources.Trigger"/>（达 token 阈值主动压缩）/
 /// <see cref="AiCompactionSources.Passive"/>（未达阈值但因预算被动裁剪）/ null（无裁剪）。
 /// 调用方据此决定「是否调用摘要器」与「是否写审计记录」。
@@ -29,7 +29,7 @@ public sealed record AiChatSessionContext(
     string? CompactionSource = null);
 
 /// <summary>
-/// 一次压缩审计写入（<c>sys_ai_chat_compaction</c>；PRD-23 §3.2）：
+/// 一次压缩审计写入：
 /// 只追加、不改写；同一会话同一 <paramref name="ThroughSeq"/> 只落一条（幂等由存储层保证），
 /// 用于「Passive 只记一次」与重试去重。
 /// </summary>

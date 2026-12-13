@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 岗位入参校验（对应源 SysPostBo 的 jakarta.validation 约束）：
+/// 岗位入参校验（jakarta.validation 约束）
 /// deptId/postSort 必填、postCode/postName 非空且限长、postCategory 限长。
 /// 校验失败经 <see cref="Behaviors.ValidationBehavior{TRequest,TResponse}"/> 转 ServiceException → R 错误体，
 /// 与源 MethodArgumentNotValidException → R.fail(首条消息) 语义一致；领域不变量为双保险。

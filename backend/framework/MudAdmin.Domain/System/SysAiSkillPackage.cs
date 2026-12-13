@@ -9,20 +9,13 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// 文件型技能包（<c>sys_ai_skill_package</c>；PRD-23 §3.5）：
-/// ZIP 上传的安全校验产物，注册为 <c>skill_{name}</c> 工具；调用时把 SKILL.md 正文作为工具结果注入。
-/// <para>
-/// 只允许"提示词指令包 + 只读资源引用"，<b>不支持任意脚本执行</b>；ZIP 字节存 OSS，正文入表。
-/// </para>
-/// <para>
-/// 本类是<b>版本行</b>：同一 <see cref="Name"/> 下每个版本独占一行，行一经创建不再改写（不可变快照）。
-/// 管理端「技能包」= Name 聚合，列表取各 Name 的最新版本展示；同名上传同内容幂等返回，不同内容升版新建行。
+/// 文件型技能包：ZIP 上传的安全校验产物，注册为 <c>skill_{name}</c> 工具；调用时把 SKILL.md 正文作为工具结果注入。
+/// 只允许「提示词指令包 + 只读资源引用」，<b>不支持任意脚本执行</b>；ZIP 字节存 OSS，正文入表。
+/// 本类是<b>版本行</b>：同一 <see cref="Name"/> 下每个版本独占一行，行一经创建不再改写（不可变快照）；
+/// 管理端「技能包」= Name 聚合，列表取各 Name 的最新版本展示；同名上传同内容幂等返回，不同内容升版新建行；
 /// 引用方（<see cref="AgentSkillRef"/>）指向具体行 ID，即发布冻结。
-/// </para>
-/// <para>
-/// <see cref="Version"/> 是业务版本号，不是并发令牌：行不可变、仅新增，没有多人在线编辑同一行的场景，
-/// 故不继承 <see cref="ConcurrencyEntity"/>，避免基类 CAS 版本与业务版本同名冲突。
-/// </para>
+/// <see cref="Version"/> 是业务版本号而非并发令牌：行不可变、仅新增，故不继承 <see cref="ConcurrencyEntity"/>，
+/// 避免基类 CAS 版本与业务版本同名冲突。
 /// </summary>
 public sealed class SysAiSkillPackage : LogicalDeleteEntity, IAggregateRoot
 {

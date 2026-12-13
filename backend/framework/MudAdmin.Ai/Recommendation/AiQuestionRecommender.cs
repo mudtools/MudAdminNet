@@ -19,7 +19,7 @@ namespace MudAdmin.Ai.Recommendation;
 /// 主回答结束后用轻量提示词并行生成 3 条追问，独立超时（默认 2s），
 /// 失败/超时静默返回空集合；<b>不写 sys_ai_usage、不占配额、不进入对话历史</b>。
 /// <para>
-/// <b>指令三级降级</b>（docs/需求说明-05-AI.md §4.2）：智能体 <c>Basic.QuestionRecommend.Prompt</c> →
+/// <b>指令三级降级</b>（docs/需求说明-05-AI.md）：智能体 <c>Basic.QuestionRecommend.Prompt</c> →
 /// 平台槽位 <c>chat.followup</c> → 内置常量；<c>{{maxQuestions}}</c>/<c>{{maxChars}}</c> 由部署配置注入。
 /// </para>
 /// </summary>

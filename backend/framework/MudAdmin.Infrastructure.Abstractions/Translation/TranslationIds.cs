@@ -3,7 +3,7 @@ using System.Globalization;
 namespace MudAdmin.Infrastructure.Abstractions.Translation;
 
 /// <summary>
-/// 逗号分隔 ID 串的解析与拼接（对应源 TranslationInterface.parseLongIds / joinMappedValues）：
+/// 逗号分隔 ID 串的解析与拼接
 /// 支持单个 ID 与 "1,2,3" 形式的多值，译文按原顺序以逗号拼接，未命中的 ID 不占位。
 /// </summary>
 public static class TranslationIds

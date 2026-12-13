@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Dtos.Auth;
 
 /// <summary>
-/// 图片验证码响应对象（对应源 CaptchaVo：captchaEnabled/uuid/img）。
+/// 图片验证码响应对象（captchaEnabled/uuid/img）。
 /// </summary>
 public sealed class CaptchaVo
 {

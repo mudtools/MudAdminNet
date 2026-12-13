@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 角色仓储实现（对应源 SysRoleMapper；数据权限列 create_dept + create_by）。
+/// 角色仓储实现（数据权限列 create_dept + create_by）。
 /// 关联表（sys_role_menu / sys_role_dept）随角色聚合维护，事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递。
 /// </summary>
 public sealed class SysRoleRepository(

@@ -3,7 +3,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 岗位仓储端口（对应源 SysPostMapper；聚合语义：加载/保存/唯一性判定/批量删除）。
+/// 岗位仓储端口（聚合语义：加载/保存/唯一性判定/批量删除）。
 /// 签名不含任何 ORM 类型；数据权限（dept_id + create_by）由实现内部叠加，
 /// 不可见行等价于不存在（防 IDOR）。
 /// </summary>

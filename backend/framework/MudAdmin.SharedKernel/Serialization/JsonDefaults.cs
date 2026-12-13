@@ -13,7 +13,7 @@ namespace MudAdmin.SharedKernel.Serialization;
 /// </list>
 /// 不变式：profile 一律不设置 <see cref="JsonSerializerOptions.DictionaryKeyPolicy"/>——基础设施存在任意键字典
 /// （Quartz wfContext、翻译缓存键等），字典键 camelCase 只允许出现在表现层管线。
-/// 需要额外开关时使用 <c>Create*</c> 工厂，禁止在调用点直接 <c>new JsonSerializerOptions()</c>。
+/// 需要额外开关时使用 <c>Create*</c> 工厂，禁止在调用点直接 <c>new JsonSerializerOptions</c>。
 /// </summary>
 public static class JsonDefaults
 {

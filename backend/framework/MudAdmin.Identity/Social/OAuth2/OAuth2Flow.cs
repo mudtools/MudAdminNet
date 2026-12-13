@@ -12,7 +12,7 @@ namespace MudAdmin.Identity.Social.OAuth2;
 /// 3) 用户信息拉取（Query access_token 或 Bearer 头，叠加静态/占位查询）；
 /// 4) 按平台字段映射组装 SocialAuthUser（uuid = 平台唯一 id，AuthId 由调用方拼接）。
 /// 错误语义：令牌/用户信息响应含平台错误码（errcode/error/ret）或 HTTP 非 2xx → ServiceException，
-/// 消息携带平台返回文案，不静默降级（对应源 JustAuth login 失败抛 AuthException）。
+/// 消息携带平台返回文案，不静默降级。
 /// </summary>
 internal static class OAuth2Flow
 {

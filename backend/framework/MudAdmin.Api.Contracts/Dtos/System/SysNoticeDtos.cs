@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 通知公告视图对象（对应源 SysNoticeVo；createByName 由翻译管线回填）。
+/// 通知公告视图对象（createByName 由翻译管线回填）。
 /// </summary>
 public class SysNoticeVo
 {
@@ -36,7 +36,7 @@ public class SysNoticeVo
     public DateTime? CreateTime { get; set; }
 }
 
-/// <summary>通知公告业务对象（对应源 SysNoticeBo；列表筛选与新增/修改共用）</summary>
+/// <summary>通知公告业务对象（列表筛选与新增/修改共用）</summary>
 public class SysNoticeBo
 {
     /// <summary>公告ID（编辑必填）</summary>
@@ -58,7 +58,7 @@ public class SysNoticeBo
     public string? Remark { get; set; }
 }
 
-/// <summary>操作日志视图对象（对应源 SysOperLogVo；字段与实体同名同序）</summary>
+/// <summary>操作日志视图对象（字段与实体同名同序）</summary>
 public class SysOperLogVo
 {
     /// <summary>日志主键</summary>
@@ -143,7 +143,7 @@ public class SysOperLogVo
     public string? TraceId { get; set; }
 }
 
-/// <summary>操作日志业务对象（对应源 SysOperLogBo；businessTypes 为批量筛选）</summary>
+/// <summary>操作日志业务对象（businessTypes 为批量筛选）</summary>
 public class SysOperLogBo
 {
     /// <summary>日志主键</summary>
@@ -174,7 +174,7 @@ public class SysOperLogBo
     public string? TraceId { get; set; }
 }
 
-/// <summary>登录日志视图对象（对应源 SysLoginInfoVo）</summary>
+/// <summary>登录日志视图对象</summary>
 public class SysLoginInfoVo
 {
     /// <summary>访问ID</summary>
@@ -211,7 +211,7 @@ public class SysLoginInfoVo
     public DateTime? LoginTime { get; set; }
 }
 
-/// <summary>登录日志业务对象（对应源 SysLoginInfoBo；列表筛选条件）</summary>
+/// <summary>登录日志业务对象（列表筛选条件）</summary>
 public class SysLoginInfoBo
 {
     /// <summary>访问ID</summary>

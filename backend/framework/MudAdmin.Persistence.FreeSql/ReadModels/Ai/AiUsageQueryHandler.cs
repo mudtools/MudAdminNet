@@ -13,7 +13,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 /// 上游未回传用量时 token 记 0（不估算），故“上游不支持用量”会体现为 token=0 而非错误。
 /// </para>
 /// <para>
-/// 父子轮归因（PRD-23 §4.1）：子智能体调用也写一行用量，但看板按「一次请求一行」统计——
+/// 父子轮归因：子智能体调用也写一行用量，但看板按「一次请求一行」统计——
 /// 调用次数/失败数/耗时/降级数只计父行（<see cref="SysAiUsage.ParentTurnId"/> 为空），
 /// 否则 TotalCalls 会随引用深度翻倍；token 是真实消耗（含子轮），仍按全量行汇总。
 /// </para>

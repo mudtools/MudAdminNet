@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 跨模块消息服务实现（对应源 SysMessageServiceImpl implements MessageService，docs/需求说明-01-系统基础设施.md）：
+/// 跨模块消息服务实现
 /// Send* 直发当前节点在线会话（不落库）；Publish* 先落库 sys_message（消息盒子）再经主题广播。
 /// 分类/标题/内容解析规则与源端一致（supportsMessageBox → resolveCategory/resolveTitle/resolveContent）。
 /// 无状态，可单例注册；仓储与推送端口均为 Scoped/Singleton 安全依赖。
@@ -77,7 +77,7 @@ public sealed class SysMessageService(
     }
 
     /// <summary>
-    /// 存储消息到消息盒子（对应源 storeMessage）：仅消息/通知类型落库（排除 LLM），
+    /// 存储消息到消息盒子：仅消息/通知类型落库（排除 LLM）
     /// 落库后回填 MessageId，供前端收件箱与推送体关联。
     /// 事务边界：落库与发布分属两阶段（源端同样如此）；在事务命令内调用时消息与业务同事务。
     /// </summary>

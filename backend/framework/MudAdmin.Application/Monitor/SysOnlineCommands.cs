@@ -4,11 +4,11 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.Monitor;
 
-/// <summary>强制指定账号下线（对应源 DELETE /monitor/online/{tokenId}；按令牌定位账号，会话不存在时静默成功）</summary>
+/// <summary>强制指定账号下线（按令牌定位账号，会话不存在时静默成功）</summary>
 public sealed record ForceLogoutCommand(string TokenId) : ICommand<object?>;
 
 /// <summary>
-/// 强退当前账号下指定设备（对应源 DELETE /monitor/online/myself/{tokenId}）。
+/// 强退当前账号下指定设备。
 /// 撤销当前会话自身会被拒绝（业务错误「不能撤销当前设备」），其余设备照常撤销。
 /// </summary>
 public sealed record RemoveSelfOnlineCommand(string TokenId) : ICommand<object?>;

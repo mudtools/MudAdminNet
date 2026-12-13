@@ -8,7 +8,7 @@ namespace MudAdmin.Application.System;
 // Infrastructure/ReadModels/System/SysLogQueryHandlers.cs。
 
 /// <summary>
-/// 操作日志分页（对应源 GET /monitor/operlog/list）：
+/// 操作日志分页
 /// title 模糊、businessType/businessTypes、operName/operIp 模糊、status 等值、操作时间区间；默认 oper_id 降序。
 /// </summary>
 public sealed record GetSysOperLogPageQuery(
@@ -26,7 +26,7 @@ public sealed record GetSysOperLogPageQuery(
     string? TraceId = null) : IQuery<PageResult<SysOperLogVo>>;
 
 /// <summary>
-/// 登录日志分页（对应源 GET /monitor/loginInfo/list）：
+/// 登录日志分页
 /// userName/ipaddr 模糊、clientKey/deviceType/status 等值、访问时间区间；默认 info_id 降序。
 /// </summary>
 public sealed record GetSysLoginInfoPageQuery(

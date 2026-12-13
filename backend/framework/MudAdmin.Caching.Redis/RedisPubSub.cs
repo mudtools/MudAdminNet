@@ -7,7 +7,7 @@ using StackExchange.Redis;
 namespace MudAdmin.Caching.Redis;
 
 /// <summary>
-/// <see cref="IPubSubBus"/> 的 Redis 实现（对应源 RedisUtils.publish/subscribe）。
+/// <see cref="IPubSubBus"/> 的 Redis 实现。
 /// 复用宿主单一 IConnectionMultiplexer；负载为字符串，序列化由调用方负责（camelCase JSON）。
 /// 订阅回调在 Redis 订阅线程触发，内部转后台任务执行以支持异步处理机。
 /// 连接被热替换后由 <see cref="OnRedisReconnectedAsync"/> 重放已登记的订阅

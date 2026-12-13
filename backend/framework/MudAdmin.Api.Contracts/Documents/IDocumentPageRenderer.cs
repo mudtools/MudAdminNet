@@ -1,24 +1,17 @@
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
-/// 单页渲染图（PNG）+ 几何事实（docs/需求说明-06-AI知识库.md §6.2）。
-/// <para>
-/// <b>坐标基准</b>：<see cref="PageWidth"/>/<see cref="PageHeight"/> 是**渲染页的显示尺寸**（pt）。
-/// PDF 侧直接取 PdfPig 的 <c>page.Width/Height</c>——它已按 <c>/Rotate</c> 交换过（实测 `/Rotate 90`
-/// 的 A4 页返回 842×595），像素尺寸 = 显示尺寸 × <c>dpi/72</c>，两者自洽。
-/// 调用方因此不需要再做旋转换算；所有对外坐标都以本记录的宽高为边界。
-/// </para>
-/// <para>
-/// <b>未填几何</b>（页面宽高为 0）只允许出现在不参与坐标的场景（视觉模型转录）；
-/// 参与坐标的调用方必须先确认 <see cref="HasGeometry"/>。
-/// </para>
+/// 单页渲染图（PNG）+ 几何事实（docs/需求说明-06-AI知识库.md）。
+/// <b>坐标基准</b>：<see cref="PageWidth"/>/<see cref="PageHeight"/> 是渲染页显示尺寸（pt）；PDF 侧取
+/// PdfPig 的 <c>page.Width/Height</c>（已按 /Rotate 交换），像素尺寸 = 显示尺寸 × <c>dpi/72</c>，
+/// 调用方不需要再做旋转换算，所有对外坐标以本记录宽高为边界。
+/// <b>未填几何</b>（宽高为 0）只允许出现在不参与坐标的场景（视觉模型转录）；参与坐标的调用方必须先确认
+/// <see cref="HasGeometry"/>。
 /// </summary>
 /// <param name="Page">页码（从 1 开始，与 PDF 页号一致）</param>
 /// <param name="MimeType">图片 MIME（当前恒为 <c>image/png</c>）</param>
-/// <param name="Bytes">图片字节</param>
-/// <param name="PixelWidth">渲染像素宽</param>
-/// <param name="PixelHeight">渲染像素高</param>
-/// <param name="PageWidth">显示页宽（pt）</param>
+/// <param name="Bytes">图片字节</param><param name="PixelWidth">渲染像素宽</param>
+/// <param name="PixelHeight">渲染像素高</param><param name="PageWidth">显示页宽（pt）</param>
 /// <param name="PageHeight">显示页高（pt）</param>
 public sealed record DocumentPageImage(int Page, string MimeType, byte[] Bytes,
     int PixelWidth = 0, int PixelHeight = 0, double PageWidth = 0, double PageHeight = 0)
@@ -38,7 +31,7 @@ public sealed record DocumentPageImage(int Page, string MimeType, byte[] Bytes,
 }
 
 /// <summary>
-/// PDF 整页渲染端口（docs/需求说明-06-AI知识库.md §4.1 第 2 步）：
+/// PDF 整页渲染端口（docs/需求说明-06-AI知识库.md 第 2 步）：
 /// 把指定页渲染为位图 + 几何，供页面归一化、版面分析与 OCR 共用。
 /// <para>
 /// 实现见 <c>MudAdmin.Documents.Extraction.PdfPageRenderer</c>（PdfPig.Rendering.Skia）。

@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Platform.Serialization.Translation.Providers;
 
-/// <summary>部门ID → 部门名称（对应源 DeptNameTranslationImpl，TransConstant.DEPT_ID_TO_NAME）</summary>
+/// <summary>部门ID → 部门名称（TransConstant.DEPT_ID_TO_NAME）</summary>
 public sealed class DeptNameTranslationProvider(
     ITranslationLookupStore store,
     ICacheStore cache,

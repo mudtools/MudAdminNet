@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
-/// RSA 加密器（对应源 RsaEncryptor + EncryptUtils.encryptByRsa）：
+/// RSA 加密器
 /// 算法 RSA/ECB/PKCS1Padding，公钥 X509、私钥 PKCS#8（Base64 或 Hex，源端自动识别），密钥长度下限 1024 位。
 /// </summary>
 public sealed class RsaEncryptor : IEncryptor

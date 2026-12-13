@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
-/// 生成下载 Handler（对应源 download(tableId)）：按主键取聚合 → 渲染全部产物 → zip 打包。
+/// 生成下载 Handler：按主键取聚合 → 渲染全部产物 → zip 打包。
 /// 压缩包文件名固定 mudadmin.zip（源端 genCode 统一命名）。
 /// </summary>
 public sealed class GetGenDownloadQueryHandler(IGenTableRepository repository)
@@ -26,7 +26,7 @@ public sealed class GetGenDownloadQueryHandler(IGenTableRepository repository)
 }
 
 /// <summary>
-/// 批量生成下载 Handler（对应源 batchGenCode：多表产物合并为一个 zip）。
+/// 批量生成下载 Handler（多表产物合并为一个 zip）。
 /// 多表产物路径相同（同模块同业务名）时后者覆盖前者，与源端多 entry 同名覆盖一致。
 /// </summary>
 public sealed class GetGenBatchDownloadQueryHandler(IGenTableRepository repository)

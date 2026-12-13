@@ -4,11 +4,11 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Api.Contracts.Caching;
 
-/// <summary>缓存名称描述（对应源 CacheConstants/CacheNames：名称 + 说明 + 键前缀；SuperAdminOnly 项仅超管可见可操作）</summary>
+/// <summary>缓存名称描述（名称 + 说明 + 键前缀；SuperAdminOnly 项仅超管可见可操作）</summary>
 public sealed record CacheNameDescriptor(string CacheName, string Remark, string KeyPattern, bool SuperAdminOnly = false);
 
 /// <summary>
-/// 缓存目录（对应源 <c>CacheConstants</c> 的枚举清单 + <c>CacheUtils</c> 的 name→前缀约定）：
+/// 缓存目录
 /// 监控端点只允许枚举/清理目录内的键，避免通过接口误删任意 key（如会话令牌）。
 /// </summary>
 public static class CacheCatalog

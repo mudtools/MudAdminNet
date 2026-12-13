@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Translation;
 
 /// <summary>
-/// 字段翻译端口（对应源 common-translation 的 TranslationJsonFieldProcessor）：
+/// 字段翻译端口
 /// 按类型键把翻译请求派发给已注册的 <see cref="ITranslationProvider"/>，
 /// 批量接口供响应写出前一次性取数（消除逐字段 N+1）。
 /// 置于契约层：表示层（Api 序列化管线）与基础设施层均可依赖，避免表示层反向引用实现程序集。
