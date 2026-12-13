@@ -343,6 +343,12 @@ dotnet run --project hosts/MudAdmin.JobWorker
   - 查询区间统一半开 `[beginTime, endTime)`，用 `SharedKernel/Utils/QueryDateRange` 解析，纯日期上界自动 +1 天。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
+- **注释规范**（后端；硬规则由 `CommentHygieneArchitectureTests` 守护，复述类由 PR 模板人工检查）：
+  - 位置预算：入口层（`hosts/*/Program.cs`、Composition）每文件行首 `//` ≤30 行、单点 ≤2 行，只写顺序约束 / 关键开关 / 后果；契约层类型级 `<summary>` ≤15 行、成员 1~3 行；实现层单点 ≤3 行、连续 `//` ≤6 行；规则层 / 测试层单点 ≤3 行。
+  - 硬规则：连续 `///` ≤15 行（G-3b）；单文件含 `docs/` 的注释 ≤2 处且只出现在文件头或类型级 `<summary>`（G-4）；注释行 ≤140 字符含缩进（G-5）；契约层 `///` 只写调用方需要的信息（输入 / 输出 / 单位 / null 语义 / 失败异常），不写实现策略与方案取舍（R-8，报告 + 人工）。
+  - 准入判据：只写「不看注释就会写错」的非显然约束；已在 `AGENTS.md` / `docs/需求说明-*` / 测试方法名有唯一来源的不重复写；历史、计划、工单、被否方案一律不写。
+  - 必须保留的例外压缩成「条件 + 后果」≤3 行：并发与时序、安全、协议与外部约束、反直觉的性能 / 资源取舍。
+  - 上游溯源只允许文件头一行「对应上游：<模块>」，逐处「对应源 xxx」需收敛（R-6，人工检查 + `comment-audit.ps1` 计数）。
 - 日志：一律走 `[LoggerMessage]` 源生成，禁止直接调用 `logger.LogXxx(...)`（CA1848/LOGGEN 门禁）。范式：宿主类型声明 `partial`，
   内部放 `private static partial class Log`，每条日志一个 `public static partial void`。硬约束：模板占位符名必须与形参名一致
   （不区分大小写，否则 LOGGEN010）、`Exception` 参数固定紧跟 `ILogger` 且模板不写异常占位符、参数用精确类型（禁 `object?`，
