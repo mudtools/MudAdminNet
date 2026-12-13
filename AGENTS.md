@@ -38,21 +38,22 @@ pnpm gate            # 全量：+ 三端构建 + 体积/产物检查（build:app
 pnpm --dir admin test:unit src/api/__tests__/auth.test.ts   # 跑单个测试文件
 ```
 
-仓库无 CI：**本地门禁是唯一把关**。完整清单见 `backend/AGENTS.md` §常用命令 与 `frontend/README.md` §工程门禁。
+CI 与本地门禁等价（`.github/workflows/`：backend-gate / frontend-gate / nightly / docker-images），**交付前仍必须在本地跑绿**——CI 只做复核，不能作为「没在本地跑过」的理由。完整清单见 `backend/AGENTS.md` §常用命令 与 `frontend/README.md` §工程门禁。
 
 ## 3. 仓库地图
 
 | 路径                                                                  | 职责                                                                     |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `backend/framework/`                                                  | 14 个程序集：SharedKernel / Api.Contracts / Domain / Application / Infrastructure.Abstractions / 8 适配器（含 Platform.Scheduling、Platform.Storage）/ Infrastructure.Hosting 宿主共享内核 / Infrastructure Web 组合根 |
-| `backend/modules/`                                                    | 纵向切片：Demo（范式样板）/ Workflow / DocumentLibrary / AiKnowledge      |
-| `backend/hosts/`                                                      | Api（Web 宿主）/ JobWorker（Quartz 执行端 mudadmin/QRTZ_）/ AiWorker（AI 索引执行端 mudadmin-ai/QRTZ_AI_）/ AppHost（Aspire 编排） |
+| `backend/framework/`                                                  | 16 个程序集：6 个核心 + 10 个适配器（Documents / Persistence.FreeSql / Caching.Redis / Identity / Platform / Platform.Scheduling / Platform.Storage / Ai / Seeding / Install） |
+| `backend/modules/`                                                    | 纵向切片：Demo（范式样板）/ Workflow / DocumentLibrary / AiKnowledge；每模块固定 Api / Core / Jobs 三段 |
+| `backend/hosts/`                                                      | Api（Web 宿主）/ JobWorker（Quartz 执行端 mudadmin/QRTZ_）/ AiWorker（AI 索引执行端 mudadmin-ai/QRTZ_AI_）/ Worker（合并执行端）/ AppHost（Aspire 编排） |
 | `backend/tests/`                                                      | ArchTests（分层门禁）/ ContractTests（契约门禁）/ UnitTests / IntegrationTests / 4 个模块测试 |
-| `backend/tools/`                                                      | `gate.ps1`、`SeedDiff`/`SeedSmoke`、`GenCompileSmoke`、覆盖率阈值          |
-| `frontend/{admin,home,app}/`                                          | 管理端 / 业务工作台 / 移动端（Vant + Capacitor）                          |
+| `backend/tools/`                                                      | `gate.ps1`、`contract-gate.ps1`、`SeedDiff`/`SeedSmoke`、`GenCompileSmoke`、`AiVectorProviderSmoke`、覆盖率阈值 |
+| `frontend/{admin,home,app}/`                                          | 管理端 / 业务工作台 / 移动端（Vant + Capacitor）                         |
 | `frontend/packages/`                                                  | contracts core foundation stores styles ui shell workflow ai documents markdown selectors |
 | `docs/`                                                               | 需求说明 01~06 按能力域；`docs/contracts/*.json` 是前后端共享夹具，**不得移动或删除** |
-| `db/quartz/`                                                          | 仅 Quartz 多方言 DDL，`db/` 下不允许出现其他 SQL                          |
+| `db/quartz/`                                                          | 仅 Quartz 多方言 DDL，`db/` 下不允许出现其他 SQL                         |
+| `.github/workflows/`                                                  | CI：backend-gate / frontend-gate / nightly / docker-images               |
 
 ## 4. 后端硬约束
 
