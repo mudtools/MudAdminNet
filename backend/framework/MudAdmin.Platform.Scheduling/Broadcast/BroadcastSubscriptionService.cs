@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -48,15 +46,7 @@ public sealed partial class BroadcastSubscriptionService(
 
         var scheduler = await schedulerFactory.LookupScheduler(options.Value.SchedulerName, ct)
             ?? throw new InvalidOperationException($"未找到调度器 {options.Value.SchedulerName}：本端 Quartz 未注册或名称不匹配");
-        var data = new JobDataMap
-        {
-            [MudAdminJob.ExecutorNameKey] = descriptor.Name,
-            [MudAdminJob.JobParamsKey] = message.JobParams ?? string.Empty,
-            [MudAdminJob.WfContextKey] = message.WfContext ?? string.Empty,
-            [MudAdminJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture),
-            [MudAdminJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture),
-            [MudAdminJob.BroadcastDeliveredKey] = "true"
-        };
+        var data = BroadcastJobData.Build(descriptor, message);
 
         // 触发本实例的执行器（JobKey = 执行器名，与引导服务注册的 durable job 一致）
         await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);

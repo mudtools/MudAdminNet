@@ -742,9 +742,6 @@
     "FlowDesignerController.Validate": [
       "workflow:definition:query"
     ],
-    "FlowEventController.List": [
-      "workflow:eventWait:list"
-    ],
     "FlowEventController.Message": [
       "workflow:event:message"
     ],

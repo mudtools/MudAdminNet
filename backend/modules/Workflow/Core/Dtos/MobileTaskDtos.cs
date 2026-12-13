@@ -70,15 +70,10 @@ public sealed class MobileTaskDetailVo
     public string? CreateByName { get; set; }
 
     /// <summary>
-    /// 抄送未读（规范字段）。与列表 <c>FlowTaskVo.ccUnread</c>、前端 <c>WorkflowTaskRecord.ccUnread</c> 同名同义，
+    /// 抄送未读。与列表 <c>FlowTaskVo.ccUnread</c>、前端 <c>WorkflowTaskRecord.ccUnread</c> 同名同义，
     /// 移动端统一只读这一个字段。
     /// </summary>
     public bool CcUnread { get; set; }
-
-    /// <summary>
-    /// 抄送未读（已废弃别名）。值与 <see cref="CcUnread"/> 恒等，仅为兼容旧客户端保留，新接入一律用 <see cref="CcUnread"/>。
-    /// </summary>
-    public bool Unread { get; set; }
 
     /// <summary>
     /// 抄送已读接口 <c>POST /workflow/task/ccRead/{hisTaskId}</c> 的路径参数：

@@ -105,9 +105,6 @@ public class FlowTaskVo
     /// <summary>按钮权限（节点 ext 的 ButtonPermissionEnum，前端据此渲染操作按钮）</summary>
     public IReadOnlyList<string>? ButtonList { get; set; }
 
-    /// <summary>抄送人列表（节点抄送配置；本端 node_config 未启用时为空）</summary>
-    public IReadOnlyList<FlowCopyVo>? CopyList { get; set; }
-
     /// <summary>节点自定义参数（节点 ext 的 VariablesEnum，key=value 解析）</summary>
     public IReadOnlyDictionary<string, string>? VarList { get; set; }
 
@@ -293,13 +290,6 @@ public class FlowHisTaskFieldChangeVo
 
     /// <summary>变更后展示值（字段为本次删除时为 null）</summary>
     public string? NewValue { get; set; }
-}
-
-/// <summary>抄送人（对应源 FlowCopyVo）</summary>
-public class FlowCopyVo
-{
-    /// <summary>用户id</summary>
-    public long UserId { get; set; }
 }
 
 /// <summary>查询下一节点入参（对应源 FlowNextNodeBo：任务 id + 流程变量）</summary>

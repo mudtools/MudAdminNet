@@ -1,0 +1,46 @@
+using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Utils;
+
+namespace MudAdmin.Api.Filters;
+
+/// <summary>异常 → 业务码/文案/稳定错误码的纯映射结果。</summary>
+internal readonly record struct ExceptionResponse(int Code, string Message, string? ErrorCode);
+
+/// <summary>
+/// 异常响应唯一映射（MVC 过滤器与最外层异常中间件共用）：
+/// 只做"异常 → (code, message, errorCode)"与客户端断开判定，日志分类与响应写入仍留在各自入口（框架差异）。
+/// 禁止在两个入口各自再写一份异常类型 switch，否则同一异常会因抛出阶段不同而给出不同文案。
+/// </summary>
+internal static class ExceptionResponseMapper
+{
+    /// <summary>客户端断开（请求已取消）判定：不是服务端故障，响应也无法送达。</summary>
+    public static bool IsClientAbort(Exception exception, HttpContext context)
+        => exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested;
+
+    /// <summary>
+    /// 异常 → R 业务码/文案。带稳定错误码的 <see cref="ServiceException"/> 优先取资源词条，
+    /// 词条未登记时回退异常自带的中文消息（不丢文案）。
+    /// </summary>
+    public static ExceptionResponse Map(Exception exception, IHostEnvironment env)
+        => exception switch
+        {
+            NotLoginException e => new ExceptionResponse(HttpStatus.Unauthorized, e.Message, null),
+            NotPermissionException e => new ExceptionResponse(HttpStatus.Forbidden, e.Message, null),
+            NotRoleException e => new ExceptionResponse(HttpStatus.Forbidden, e.Message, null),
+            DomainException e => new ExceptionResponse(HttpStatus.Warn, e.Message, null),
+            ServiceException e => new ExceptionResponse(e.Code, ResolveServiceMessage(e), e.ErrorCode),
+            _ => new ExceptionResponse(HttpStatus.Error,
+                env.IsLocalOrDevelopment()
+                    ? $"{exception.Message}\n{exception.StackTrace}"
+                    : MessageUtils.Message("error.system"),
+                null)
+        };
+
+    /// <summary>稳定错误码优先取资源词条，未登记时回退异常自带的中文消息。</summary>
+    private static string ResolveServiceMessage(ServiceException exception)
+        => string.IsNullOrEmpty(exception.ErrorCode)
+            ? exception.Message
+            : MessageUtils.Message($"error.{exception.ErrorCode}", exception.Message);
+}

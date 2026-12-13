@@ -1,10 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
-
 using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.Modules.Workflow.Controllers;
@@ -20,19 +18,6 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 [Authorize]
 public sealed class FlowEventController(IMediator mediator) : ControllerBase
 {
-    /// <summary>
-    /// 分页查询事件等待记录（GET /workflow/event/wait/list，按实例维度过滤）。
-    /// 与运维页 GET /workflow/eventWait/list 同源数据，统一使用事件等待权限码，
-    /// 避免"有实例查看权限即可读事件等待"的权限错位。
-    /// </summary>
-    [OperLog("流程事件", BusinessType.Query, Action = "查询等待事件", Target = "流程事件")]
-    [HttpGet("wait/list")]
-    [RequirePermission("workflow:eventWait:list")]
-    public async Task<R<PageResult<FlowEventWaitVo>>> List([FromQuery] long? instanceId,
-        [FromQuery] string? eventType, [FromQuery] string? status, [FromQuery] PageQuery page,
-        [FromQuery] string? keyword, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowEventWaitPageQuery(page, instanceId, eventType, status, keyword), ct));
-
     /// <summary>
     /// 投递消息事件（POST /workflow/event/message/{eventName}；返回触发的实例/等待条数）。
     /// 指定实例（或已存在的业务 id）时唤醒实例上的消息捕获/边界事件；

@@ -119,7 +119,8 @@
     },
     "DELETE /ai/skill-package/{ids}": {
       "parameters": [
-        "path:ids"
+        "path:ids",
+        "query:scope"
       ],
       "requestBodies": [],
       "responses": [
@@ -3001,22 +3002,6 @@
         "query:pageNum",
         "query:pageSize",
         "query:userName"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /workflow/event/wait/list": {
-      "parameters": [
-        "query:IsAsc",
-        "query:OrderByColumn",
-        "query:PageNum",
-        "query:PageSize",
-        "query:eventType",
-        "query:instanceId",
-        "query:keyword",
-        "query:status"
       ],
       "requestBodies": [],
       "responses": [
@@ -6608,7 +6593,10 @@
       "startPosition": "union(integer|string)",
       "endPosition": "union(integer|string)",
       "heading": "string?",
-      "page": "union(integer|string)?"
+      "page": "union(integer|string)?",
+      "top": "union(number|string)?",
+      "left": "union(number|string)?",
+      "highlightRanges": "array<$ref:AiHighlightRange>?"
     },
     "AiChatCompactionItem": {
       "id": "any",
@@ -6656,6 +6644,10 @@
       "retainedTurns": "union(integer|string)",
       "retainedMessages": "union(integer|string)"
     },
+    "AiHighlightRange": {
+      "start": "union(integer|string)",
+      "end": "union(integer|string)"
+    },
     "AiKnowledgeBatchBo": {
       "documentIds": "array<any>"
     },
@@ -6687,7 +6679,10 @@
       "parentChild": "boolean?",
       "vectorSimilarityWeight": "union(number|string)?",
       "vectorOnly": "boolean?",
-      "rankFeatureEnabled": "boolean?"
+      "rankFeatureEnabled": "boolean?",
+      "tableRowsPerChunk": "union(integer|string)?",
+      "queryExpansionEnabled": "boolean",
+      "queryExpansionModelKey": "string?"
     },
     "AiKnowledgeCatalogAgentVo": {
       "agentId": "any",
@@ -6746,7 +6741,9 @@
       "tokenCount": "union(integer|string)",
       "parentKey": "string?",
       "hasVector": "boolean",
-      "vectorTargetId": "any"
+      "vectorTargetId": "any",
+      "semanticSource": "string?",
+      "semanticDescription": "string?"
     },
     "AiKnowledgeDocumentVo": {
       "id": "any",
@@ -6873,7 +6870,8 @@
       "rerankModelKey": "string?",
       "includeTrace": "boolean",
       "metadataFilter": "oneOf($ref:AiMetadataFilter|null)",
-      "metadataKeys": "array<string>?"
+      "metadataKeys": "array<string>?",
+      "enableQueryExpansion": "boolean"
     },
     "AiKnowledgePreviewChannel": {
       "channel": "string",
@@ -6893,7 +6891,11 @@
       "startPosition": "union(integer|string)",
       "endPosition": "union(integer|string)",
       "heading": "string?",
-      "page": "union(integer|string)?"
+      "page": "union(integer|string)?",
+      "top": "union(number|string)?",
+      "left": "union(number|string)?",
+      "highlightRanges": "array<$ref:AiHighlightRange>?",
+      "similarityBreakdown": "oneOf($ref:AiKnowledgeSimilarityBreakdown|null)"
     },
     "AiKnowledgePreviewStage": {
       "stage": "string",
@@ -6909,7 +6911,8 @@
       "readyCount": "union(integer|string)",
       "rerankModelKey": "string?",
       "metadataSchemaJson": "string?",
-      "embeddingModelUnavailable": "boolean"
+      "embeddingModelUnavailable": "boolean",
+      "queryExpansionEnabled": "boolean"
     },
     "AiKnowledgePreviewTrace": {
       "channels": "array<$ref:AiKnowledgePreviewChannel>",
@@ -6927,6 +6930,11 @@
       "modelKey": "string",
       "displayName": "string",
       "enabled": "boolean"
+    },
+    "AiKnowledgeSimilarityBreakdown": {
+      "term": "union(number|string)",
+      "vector": "union(number|string)",
+      "hybrid": "union(number|string)"
     },
     "AiKnowledgeStatusBo": {
       "version": "union(integer|string)",
@@ -6950,7 +6958,10 @@
       "parentChild": "boolean?",
       "vectorSimilarityWeight": "union(number|string)?",
       "vectorOnly": "boolean?",
-      "rankFeatureEnabled": "boolean?"
+      "rankFeatureEnabled": "boolean?",
+      "tableRowsPerChunk": "union(integer|string)?",
+      "queryExpansionEnabled": "boolean",
+      "queryExpansionModelKey": "string?"
     },
     "AiKnowledgeVectorDeleteVo": {
       "id": "any",
@@ -7008,6 +7019,9 @@
       "vectorSimilarityWeight": "union(number|string)?",
       "vectorOnly": "boolean?",
       "rankFeatureEnabled": "boolean",
+      "tableRowsPerChunk": "union(integer|string)?",
+      "queryExpansionEnabled": "boolean",
+      "queryExpansionModelKey": "string?",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -7023,6 +7037,7 @@
       "defaultOcrMode": "string",
       "visualModelKey": "string?",
       "metadataSchemaJson": "string?",
+      "queryExpansionEnabled": "boolean",
       "documentCount": "union(integer|string)",
       "readyDocumentCount": "union(integer|string)",
       "failedDocumentCount": "union(integer|string)",
@@ -7177,7 +7192,8 @@
     },
     "AiSkillPackageStatusBo": {
       "ids": "array<any>",
-      "status": "string"
+      "status": "string",
+      "scope": "string?"
     },
     "AiSkillPackageVo": {
       "id": "any",
@@ -7763,9 +7779,6 @@
       "userName": "string?",
       "nickName": "string?"
     },
-    "FlowCopyVo": {
-      "userId": "any"
-    },
     "FlowDefinitionBo": {
       "id": "any",
       "flowCode": "string?",
@@ -8226,7 +8239,6 @@
       "businessCode": "string?",
       "businessTitle": "string?",
       "buttonList": "array<string>?",
-      "copyList": "array<$ref:FlowCopyVo>?",
       "varList": "object?",
       "applyNode": "boolean",
       "claimable": "boolean",
@@ -8639,7 +8651,6 @@
       "createBy": "any",
       "createByName": "string?",
       "ccUnread": "boolean",
-      "unread": "boolean",
       "hisTaskId": "any",
       "version": "union(integer|string)",
       "readOnly": "boolean",
@@ -11016,6 +11027,7 @@
       "children": "array<$ref:SysMenuTreeVo>",
       "menuType": "string?",
       "icon": "string?",
+      "perms": "string?",
       "visible": "string?",
       "status": "string?",
       "domain": "string",

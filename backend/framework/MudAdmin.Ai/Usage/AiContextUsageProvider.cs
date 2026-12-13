@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -63,9 +64,9 @@ public sealed partial class AiContextUsageProvider(
         var summaryText = brief.Summary ?? string.Empty;
         var citationText = string.Concat(snapshot.Citations.Select(citation => citation.Snippet));
 
-        var usedTokens = AiTokenEstimator.Count(tokenizerModel, retainedText)
-                         + AiTokenEstimator.Count(tokenizerModel, summaryText)
-                         + AiTokenEstimator.Count(tokenizerModel, citationText);
+        var usedTokens = TokenCounter.Count(tokenizerModel, retainedText)
+                         + TokenCounter.Count(tokenizerModel, summaryText)
+                         + TokenCounter.Count(tokenizerModel, citationText);
         var usedChars = retainedText.Length + summaryText.Length + citationText.Length;
         var percent = maxChars > 0 ? Math.Clamp((double)usedChars / maxChars, 0, 1) : 0;
 
@@ -74,7 +75,7 @@ public sealed partial class AiContextUsageProvider(
             maxChars,
             Math.Round(percent, 4),
             snapshot.Compacted,
-            AiTokenEstimator.Count(tokenizerModel, summaryText),
+            TokenCounter.Count(tokenizerModel, summaryText),
             (snapshot.RetainedMessages.Count + 1) / 2,
             snapshot.RetainedMessages.Count);
     }

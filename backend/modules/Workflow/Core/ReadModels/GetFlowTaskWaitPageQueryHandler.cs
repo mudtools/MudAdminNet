@@ -52,28 +52,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(
             .OrderByDescending((t, d, i) => t.CreateTime)
             .OrderByDescending((t, d, i) => t.UpdateTime)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync((t, d, i) => new FlowTaskVo
-            {
-                Id = t.Id,
-                CreateTime = t.CreateTime,
-                UpdateTime = t.UpdateTime,
-                DefinitionId = t.DefinitionId,
-                InstanceId = t.InstanceId,
-                FlowName = d.FlowName,
-                BusinessId = i.BusinessId,
-                NodeCode = t.NodeCode,
-                NodeName = t.NodeName,
-                NodeType = t.NodeType,
-                FormBindingSnapshot = t.FormBinding,
-                FlowCode = d.FlowCode,
-                Version = d.Version,
-                TaskVersion = t.Version,
-                FlowStatus = i.FlowStatus,
-                Category = d.Category,
-                CreateBy = i.CreateBy,
-                BusinessCode = i.BusinessCode,
-                BusinessTitle = i.BusinessTitle
-            }, cancellationToken);
+            .ToListAsync(FlowTaskProjection.ToVo, cancellationToken);
 
         foreach (var row in rows)
         {

@@ -67,9 +67,6 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
-    /// <summary>是否超级管理员用户（源 SystemConstants.SUPER_ADMIN_USER_ID 判定）</summary>
-    public bool IsSuperAdmin => UserId == SystemConstants.SuperAdminUserId;
-
     /// <summary>是否停用</summary>
     public bool IsDisabled => Status == SystemConstants.Disable;
 

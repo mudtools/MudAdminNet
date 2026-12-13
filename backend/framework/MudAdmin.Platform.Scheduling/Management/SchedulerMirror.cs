@@ -32,50 +32,8 @@ public static class SchedulingMirrorExtensions
         var useAdoStore = options.UseAdoStore && !string.IsNullOrWhiteSpace(schedulerConnectionString);
         var sqliteAdoStore = useAdoStore && string.Equals(adoProvider, "sqlite", StringComparison.OrdinalIgnoreCase);
 
-        services.AddQuartz(schedulerName, q =>
-        {
-            if (useAdoStore)
-            {
-                q.UsePersistentStore(store =>
-                {
-                    switch (adoProvider.ToLowerInvariant())
-                    {
-                        case "sqlserver":
-                            store.UseSqlServer(schedulerConnectionString ?? string.Empty);
-                            break;
-                        case "postgres":
-                        case "postgresql":
-                            store.UsePostgres(schedulerConnectionString ?? string.Empty);
-                            break;
-                        case "oracle":
-                            store.UseOracle(schedulerConnectionString ?? string.Empty);
-                            break;
-                        case "sqlite":
-                            store.UseSqlite(schedulerConnectionString ?? string.Empty);
-                            break;
-                        default:
-                            store.UseMySqlConnector(schedulerConnectionString ?? string.Empty);
-                            break;
-                    }
-
-                    store.ConfigureStore(storeOptions =>
-                    {
-                        storeOptions.TablePrefix = tablePrefix;
-                        storeOptions.StoreJobDataAsStrings = true;
-                    });
-                    if (options.EnableClustering && !sqliteAdoStore)
-                    {
-                        store.UseClustering();
-                    }
-                });
-            }
-            else
-            {
-                q.UseInMemoryStore();
-            }
-
-            q.UseDefaultThreadPool(options.ThreadCount);
-        });
+        services.AddQuartz(schedulerName, q => QuartzStoreConfigurator.Configure(q, options,
+            schedulerConnectionString, adoProvider, useAdoStore, sqliteAdoStore, tablePrefix));
 
         // 表结构自愈不在此单独注册：QuartzHostedService 启动时一次性创建全部调度器，
         // 镜像若另注册 IHostedService 会晚于它执行（拆分后 QRTZ_AI_* 缺表即启动失败）。

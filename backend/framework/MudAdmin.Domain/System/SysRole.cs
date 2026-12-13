@@ -43,7 +43,8 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
-    /// <summary>是否超级管理员角色（源 SystemConstants.SUPER_ADMIN_ROLE_ID 判定）</summary>
+    /// <summary>是否内置超级管理员角色（源 SystemConstants.SuperAdminRoleId 判定）</summary>
+    /// 仅用于「内置角色不允许改写/删除」的保护语义；用户豁免判定统一走 <c>LoginUser.IsSuperAdmin</c>。
     public bool IsSuperAdmin => RoleId == SystemConstants.SuperAdminRoleId;
 
     /// <summary>是否停用</summary>

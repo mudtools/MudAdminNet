@@ -210,7 +210,6 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = ScopedUser(CounterSign1, SpelDeptId, "1");
         var copied = await query.Handle(new GetMobileTaskQuery(history.Id), default);
         Assert.True(copied.CcUnread);
-        Assert.True(copied.Unread);
         // 抄送已读接口按 flow_cc.his_task_id 定位：详情 id 是原待办 id，必须单独下发 hisTaskId
         Assert.Equal(history.Id, copied.HisTaskId);
         Assert.True(copied.ReadOnly);

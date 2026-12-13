@@ -15,8 +15,6 @@ export interface WorkflowTaskRecord extends WorkflowItemBase {
   assigneeNames?: null | string;
   buttonList?: null | string[];
   ccUnread?: boolean;
-  /** 服务端移动投影的抄送未读字段（与列表 ccUnread 同义，字段名以服务端为准） */
-  unread?: boolean;
   /** 抄送已读接口需要的历史任务 id；缺失时回退到任务 id */
   hisTaskId?: null | string;
   instanceId?: string;

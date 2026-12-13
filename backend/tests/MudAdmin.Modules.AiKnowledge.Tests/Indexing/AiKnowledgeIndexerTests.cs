@@ -395,7 +395,7 @@ public sealed class AiKnowledgeIndexerTests
             Assert.True(chunk.Vector.Length > 0);
             Assert.False(string.IsNullOrEmpty(chunk.ParentKey));
             Assert.Equal(
-                MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeTokenizer.Count(
+                MudAdmin.Infrastructure.Abstractions.Text.TokenCounter.Count(
                     rag.ChunkTokenizerModel, chunk.Content),
                 chunk.TokenCount);
         });

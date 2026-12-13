@@ -82,7 +82,7 @@ MudAdmin.slnx
 | Api.Contracts    | 端口与 DTO 的契约层                                 | ORM/Redis/ASP.NET Core、MudAdmin.Domain             |
 | Domain           | 系统聚合，持有业务不变量                            | 上层、Contracts、端口、ORM、`System.Data`        |
 | Application      | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure         |
-| Infrastructure.Abstractions | 模块/适配器共用的抽象（映射 SPI、`MudAdminJob`、翻译基类、安装契约） | 任何具体适配器、组合根、厂商包       |
+| Infrastructure.Abstractions | 模块/适配器共用的抽象与最小基础库（映射 SPI、`MudAdminJob`、翻译基类、安装契约、`TokenCounter`） | 任何具体适配器、组合根、Web 框架 |
 | 适配器（8 个）   | Contracts/Application 端口的适配实现                | 其它适配器、组合根、MVC/Builder、`MudAdmin.Api`     |
 | Infrastructure.Hosting | 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/`CurrentUserAccessor`/非 Web 端口兜底/执行端组合根 | Identity/Platform/Documents/Ai 适配器、MVC/Builder、`MudAdmin.Api` |
 | Seeding          | 种子引擎：声明/校验/幂等落库/启动补种/演示数据 | 适配器（Persistence.FreeSql 除外）、组合根 |
@@ -95,6 +95,7 @@ MudAdmin.slnx
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
 - 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `MudAdmin.Api` 前缀误命中 Contracts。
 - **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`MudAdmin.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 1 个抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见上），禁止引用任何适配器或 `MudAdmin.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类全部走该抽象程序集。
+- **抽象程序集允许的基础库是白名单，不是"零厂商包"**：`FreeSql`（读模型/映射 SPI 签名）、`Quartz`（Job 基类）、`Mediator.Abstractions`、`Microsoft.ML.Tokenizers`（`TokenCounter` 唯一实现）。新增基础库必须在 `InfrastructureBoundaryTests.PackageFamilies` 登记所有者，否则任何程序集都能悄悄加包。`MudAdmin.Ai` 是唯一允许引用该抽象程序集的适配器（共用 token 计数口径，见 `AdapterReferences[Ai]`）。
 
 ## 核心架构模式
 

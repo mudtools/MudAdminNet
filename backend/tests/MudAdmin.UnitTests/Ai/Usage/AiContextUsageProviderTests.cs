@@ -5,6 +5,7 @@ using MudAdmin.Ai.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -77,7 +78,7 @@ public sealed class AiContextUsageProviderTests
         Assert.Equal(0, usage.SummaryTokens);
         Assert.Equal(1, usage.RetainedTurns);
         Assert.Equal(2, usage.RetainedMessages);
-        Assert.Equal(AiTokenEstimator.Count("gpt-4", "你好你好！"), usage.UsedTokens);
+        Assert.Equal(TokenCounter.Count("gpt-4", "你好你好！"), usage.UsedTokens);
         Assert.Equal(Math.Round(5d / 24_000, 4), usage.Percent);
     }
 
@@ -94,8 +95,8 @@ public sealed class AiContextUsageProviderTests
 
         Assert.NotNull(usage);
         Assert.True(usage.Compacted);
-        Assert.Equal(AiTokenEstimator.Count("gpt-4", "早前讨论了部署方案"), usage.SummaryTokens);
-        Assert.Equal(AiTokenEstimator.Count("gpt-4", "继续早前讨论了部署方案"), usage.UsedTokens);
+        Assert.Equal(TokenCounter.Count("gpt-4", "早前讨论了部署方案"), usage.SummaryTokens);
+        Assert.Equal(TokenCounter.Count("gpt-4", "继续早前讨论了部署方案"), usage.UsedTokens);
         Assert.Equal(1, usage.RetainedMessages);
     }
 
