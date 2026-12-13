@@ -165,6 +165,53 @@ describe('buildEffectivePermissions', () => {
     expect(query?.auto).toBe(true);
   });
 
+  it('勾选的菜单自身带权限码时也参与依赖展开', () => {
+    // 与后端 GetMenuPermsAsync 同口径：隐藏 C 菜单也可能携带写权限码
+    const result = buildEffectivePermissions({
+      dependencies,
+      deptIds: [],
+      domains: [
+        {
+          checkedKeys: [11],
+          domain: 'admin',
+          menus: [
+            {
+              children: [
+                {
+                  children: [],
+                  id: 21,
+                  label: '角色修改',
+                  menuType: 'F',
+                  parentId: 11,
+                  perms: 'system:role:edit',
+                },
+                {
+                  children: [],
+                  id: 22,
+                  label: '角色查询',
+                  menuType: 'F',
+                  parentId: 11,
+                  perms: 'system:role:query',
+                },
+              ],
+              id: 11,
+              label: '分配用户',
+              menuType: 'C',
+              parentId: 1,
+              perms: 'system:role:edit',
+            },
+          ] as unknown as MenuOption[],
+        },
+      ],
+    });
+
+    expect(result.autoAdded).toEqual([
+      { code: 'system:role:query', source: 'system:role:edit' },
+    ]);
+    const query = result.groups[0]?.buttons.find((item) => item.id === 22);
+    expect(query?.auto).toBe(true);
+  });
+
   it('输出数据范围摘要', () => {
     const result = build([11], '2', [5, 6]);
 

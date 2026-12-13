@@ -98,6 +98,10 @@ export function buildEffectivePermissions(input: {
         bucket.menuIds.add(id);
         bucket.menus.push(node.item);
       }
+      // 与后端 GetMenuPermsAsync 同口径：勾选的菜单/目录自身带权限码时同样参与依赖展开
+      if (node.item.perms) {
+        codes.add(node.item.perms);
+      }
     });
 
     // 依赖闭包：同域反查按钮，未显式勾选的标记为自动补齐
