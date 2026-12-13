@@ -27,16 +27,13 @@ namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
 /// 文档文本抽取（对话附件 + 知识结构化索引 + AI 文档读取）：txt/md/csv/json/log/docx/xlsx/pptx/pdf/图片。
-/// 全部走内存流，不落临时文件；超长按 <see cref="DocumentExtractionLimits.MaxChars"/> 截断并标记
+/// 全部走内存流不落临时文件；超长按 <see cref="DocumentExtractionLimits.MaxChars"/> 截断并标记
 /// <see cref="DocumentTextResult.Truncated"/>，图片直接 OCR。
-/// <b>PDF 四级识别阶梯</b>（docs/需求说明-06-AI知识库.md）：① 文字层（零成本，保住原文精确子串）→
-/// ② 内嵌位图 OCR（JBIG2/CCITT/JPEG 扫描页）→ ③ 整页渲染 + OCR（文字转曲、位图不可解码）→
-/// ④ 仍无结果的页计入 <see cref="DocumentTextResult.UnreadablePages"/>，由消费方决定是否补视觉转录。
-/// OCR 受页数与时长预算约束，耗尽即止损并注记，不抛超时异常、不做整篇否决。
-/// 同时产出 <see cref="DocumentTextResult.Sections"/> 结构化片段（md 按标题、docx 按标题样式、pdf/pptx 按页），
-/// 供知识库标题感知分块；<see cref="DocumentTextResult.Text"/> 语义不变。
-/// 重型同步解析（NPOI/PdfPig）进入前先做字节硬校验，超限直接返回可读错误；解析过程响应取消令牌。
-/// 区域语义描述经 <see cref="IServiceScopeFactory"/> 建子作用域解析：本器为单例，描述器与配额预扣是 Scoped。
+/// <b>PDF 四级识别阶梯</b>（docs/需求说明-06-AI知识库.md）：文字层 → 内嵌位图 OCR → 整页渲染 + OCR →
+/// 计入 <see cref="DocumentTextResult.UnreadablePages"/> 由消费方补视觉转录；OCR 受页数与时长预算约束，
+/// 耗尽即止损注记，不抛超时异常、不做整篇否决。
+/// 同时产出 <see cref="DocumentTextResult.Sections"/> 结构化片段供知识库标题感知分块；重型同步解析（NPOI/PdfPig）进入前做字节硬校验，超限返回可读错误，解析响应取消令牌。
+/// 区域语义描述经 <see cref="IServiceScopeFactory"/> 建子作用域：本器为单例，描述器与配额预扣是 Scoped。
 /// </summary>
 public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, IDocumentPageRenderer pageRenderer,
     IDocumentPageNormalizer normalizer, IDocumentLayoutAnalyzer layoutAnalyzer, IDocumentOcrEngine ocrEngine,
@@ -60,7 +57,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
-    /// <summary>日志器统一归一（构造参数可选，缺省用空日志器，避免各处判空）。</summary>
     private readonly ILogger<DocumentTextExtractor> _logger = logger ?? NullLogger<DocumentTextExtractor>.Instance;
 
     private static readonly HashSet<string> PlainTextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -403,8 +399,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// Excel 单表处理：命中合并表头时按「表头层级行 + 列名\t值」逐数据行成段，
-    /// 让 Recursive 表格感知切片后每片自带列名；普通/无表头工作簿保持逐行输出。
+    /// Excel 单表处理：命中合并表头时按「表头层级行 + 列名\t值」逐数据行成段，让 Recursive 表格感知切片后每片自带列名；普通/无表头工作簿保持逐行输出。
     /// </summary>
     private static void AppendExcelSheet(List<DocumentSection> sections, List<ExcelRow> rows,
         IReadOnlyList<ExcelMergedRange> merged, DocumentExtractionLimits limits,
@@ -632,8 +627,8 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     private readonly record struct ExcelMergedRange(int FirstRow, int LastRow, int FirstColumn, int LastColumn);
 
     /// <summary>
-    /// pptx 读取（零依赖 Zip+XML）：按 <c>ppt/slides/slideN.xml</c> 顺序取 <c>a:t</c> 文本，
-    /// 以 <c>a:p</c> 为段落；每页一个结构化片段，页数复用 <see cref="DocumentExtractionLimits.MaxPdfPages"/>。
+    /// pptx 读取（零依赖 Zip+XML）：按 <c>ppt/slides/slideN.xml</c> 顺序取 <c>a:t</c> 文本、以 <c>a:p</c> 为段落，
+    /// 每页一个结构化片段，页数复用 <see cref="DocumentExtractionLimits.MaxPdfPages"/>。
     /// </summary>
     private static DocumentTextResult FromPptx(byte[] bytes, DocumentExtractionLimits limits)
     {
@@ -701,15 +696,10 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// PDF 统一页面结构流水线（docs/需求说明-06-AI知识库.md）：页面清单与文本层判定（PdfPig 一次打开）→
-    /// 逐页渲染（渲染端口唯一入口，流式）→ OCR 页归一化（方向/展平）→ 版面分析（结构开关关闭时跳过）→
-    /// 文本源选择（文字层单词或 OCR 行框）→ 区域归属与阅读顺序 → 组合（标题/正文/表格/图形/图注/公式/印章/页码）
-    /// → 跨页合并（按 Kind 收窄）。
-    /// <b>坐标只在归一化空间内排序与归属</b>：旋转页都在「正向光栅」空间比较，只有输出到
-    /// <see cref="DocumentSection.Top"/>/<see cref="DocumentSection.Left"/> 时才逆映射回原始显示坐标；
-    /// 先逆映射再排序会让横向页的 Top 变成视觉 Left，阅读顺序立即错乱。
-    /// 预算：OCR 页的归一化、版面、表结构、印章、识别共享同一时间窗
-    /// （<see cref="DocumentExtractionLimits.OcrBudgetSeconds"/>），每页开始前复查；文字层页的版面成本不占识别预算。
+    /// PDF 页面结构流水线：文本层判定 → 逐页渲染 → OCR 归一化/版面/印章/表结构 → 区域归属与阅读顺序 → 跨页合并（按 Kind 收窄）。
+    /// 坐标只在归一化空间排序与归属，输出到 <see cref="DocumentSection.Top"/>/<see cref="DocumentSection.Left"/>
+    /// 时才逆映射回原始显示坐标，否则横向页阅读顺序错乱；OCR 各阶段共享 <see cref="DocumentExtractionLimits.OcrBudgetSeconds"/>
+    /// 且每页复查，文字层页的版面成本不占识别预算。
     /// </summary>
     private async Task<DocumentTextResult> FromPdfAsync(ReadOnlyMemory<byte> content,
         DocumentExtractionLimits limits, CancellationToken ct)
@@ -912,16 +902,9 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 处理一张已渲染的 PDF 页：文本层判定 → 归一化（仅 OCR 页）→ 整页 OCR → 版面 → 印章 → 表格结构。
-    /// <para>
-    /// <b>执行顺序</b>固定为：方向校正 → 展平 → 整页 OCR → 版面 → 印章 → 表格结构；
-    /// <b>降级优先级</b>（先砍谁）固定为：印章 → 表格结构 → 版面 → 整页 OCR，每阶段前检查剩余预算与预留。
-    /// </para>
-    /// <para>
-    /// <b>页级超时</b>：<c>CancellationTokenSource.CancelAfter</c> 只能阻断阶段之间——组件推理是同步 P/Invoke，
-    /// 正在执行的推理无法被抢占；超时语义是“止损”而非“中断”。
-    /// </para>
-    /// <para><b>乱码兜底</b>：原文先备份，OCR 成功才覆盖；OCR 失败/被跳过时保留原文并注记，绝不“先删后补”。</para>
+    /// 处理一张已渲染的 PDF 页，顺序固定：方向校正 → 展平 → 整页 OCR → 版面 → 印章 → 表格结构；
+    /// 降级优先级（先砍谁）固定：印章 → 表格结构 → 版面 → 整页 OCR；页级超时只能阻断阶段之间
+    /// （同步 P/Invoke 推理不可抢占，语义为止损而非中断）；乱码原文先备份，OCR 成功才覆盖，失败/跳过保留原文并注记。
     /// </summary>
     private async Task<PageOutcome> ProcessPdfPageAsync(Page page, DocumentPageImage image,
         DocumentExtractionLimits limits, ExtractBudget budget, bool engineAvailable, CancellationToken ct)
@@ -1185,7 +1168,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
 
     private int ElapsedMs(long start) => checked((int)_clock.GetElapsedTime(start).TotalMilliseconds);
 
-    /// <summary>单页片段字符数合计（截断判据用，含换行拼接的近似口径）。</summary>
     private static int CharsOf(IReadOnlyList<DocumentSection> sections)
         => sections.Sum(section => section.Text.Length);
 
@@ -1200,13 +1182,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 区域语义描述：把图形/表格/印章区域的裁剪图交给视觉模型，
-    /// 拿到"这张图是什么"的语义文本，供索引侧建语义占位块。
-    /// <para>
-    /// 只服务<b>没有可识别文字</b>的区域（先空后有，预算耗尽时保空），因为纯图区域没有描述就等于在索引里不存在；
-    /// 端口缺失 / 开关关闭 / 无页面几何一律返回空字典，抽取主链路不受影响。
-    /// </para>
-    /// <para>预算两条：单文件区域数上限与时长；超出任一条即停止并记降级原因，不抛异常。</para>
+    /// 区域语义描述：把图形/表格/印章区域的裁剪图交给视觉模型拿语义文本，供索引侧建语义占位块；只服务没有可识别文字的区域，端口缺失/开关关闭/无页面几何一律返回空字典，主链路不受影响；预算两条：单文件区域数上限与时长，超出任一条即停止并记降级原因，不抛异常。
     /// </summary>
     private async Task<Dictionary<DocumentLayoutRegion, string>> DescribeRegionsAsync(
         DocumentLayoutPage? layout, IReadOnlyList<TextSpan> spans, DocumentPageImage image,
@@ -1307,8 +1283,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 区域级装配：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；
-    /// 无版面时退化为整页单段（保留改造前语义，避免“模型缺失=内容消失”）。
+    /// 区域级装配：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；无版面时退化为整页单段，避免“模型缺失=内容消失”。
     /// </summary>
     private static List<DocumentSection> Assemble(string pageText, IReadOnlyList<TextSpan> spans,
         DocumentLayoutPage? layout, DocumentNormalizedPage? normalized, int pageNumber, DocumentPageImage pageImage,
@@ -1598,14 +1573,12 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         return sections;
     }
 
-    /// <summary>区域内片段（区域归属/置信度统计共用，避免多次过滤同一批数据）。</summary>
     private static List<TextSpan> SpansInRegion(IReadOnlyList<TextSpan> spans, DocumentLayoutRegion region)
         => spans
             .Where(span => InBox(span.CenterX, span.CenterY,
                 region.Left, region.Top, region.Right, region.Bottom))
             .ToList();
 
-    /// <summary>两批片段合并（图注吸附时用于合并置信度加权样本）。</summary>
     private static List<TextSpan> MergeSpans(List<TextSpan> first, List<TextSpan> second)
     {
         if (first.Count == 0)
@@ -1623,8 +1596,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 给片段写入按字符数加权的平均置信度：只统计带分数的 OCR 行，
-    /// 纯文字层片段（无分数）保持 <c>null</c>，绝不因低置信删行。
+    /// 给片段写入按字符数加权的平均置信度：只统计带分数的 OCR 行，纯文字层片段（无分数）保持 <c>null</c>，绝不因低置信删行。
     /// </summary>
     private static DocumentSection WithConfidence(DocumentSection section, IReadOnlyList<TextSpan>? spans)
     {
@@ -1648,8 +1620,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 逐表预留：剩余预算不足的表不再做结构还原，
-    /// 交回区域文本路径（内容不丢），并记录一次 <c>table-budget</c> 降级原因。
+    /// 逐表预留：剩余预算不足的表不再做结构还原，交回区域文本路径（内容不丢），并记录一次 <c>table-budget</c> 降级原因。
     /// </summary>
     private static DocumentLayoutPage? ApplyTableBudget(DocumentLayoutPage? layout, ExtractBudget budget,
         PageTally tally)
@@ -1687,7 +1658,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         _ => DocumentSectionKind.Body,
     };
 
-    /// <summary>把归一化空间坐标换算成输出坐标（0° 时原样）。</summary>
     private static (double? Top, double? Left) ToOutput(TextSpan span, DocumentNormalizedPage? normalized)
     {
         if (normalized is null || normalized.OrientationDegrees == 0)
@@ -1733,7 +1703,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         return spans;
     }
 
-    /// <summary>表格网格 → 对应版面区域下标（取包围盒重叠最大者）。</summary>
     private static int FindTableRegion(IReadOnlyList<DocumentLayoutRegion> regions, DocumentLayoutTable table)
     {
         var best = -1;
@@ -1788,7 +1757,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         return Math.Abs(position[best] - position[captionIndex]) == 1 ? best : -1;
     }
 
-    /// <summary>区域内文字聚行后拼接（行间换行）；空返回空串。</summary>
     private static string JoinRegion(IReadOnlyList<TextSpan> spans, DocumentLayoutRegion region)
     {
         var inside = spans
@@ -1801,8 +1769,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 印章识别：只对版面上的 <c>Seal</c> 区域逐一识别；
-    /// 版面不可用时才由调用方另走整页检测兜底。失败只跳过印章，不影响正文。
+    /// 印章识别：只对版面上的 <c>Seal</c> 区域逐一识别；版面不可用时才由调用方另走整页检测兜底。失败只跳过印章，不影响正文。
     /// </summary>
     private async Task<IReadOnlyDictionary<int, string>> RecognizeSealsAsync(DocumentLayoutPage layout,
         DocumentPageImage pageImage, CancellationToken ct)
@@ -1864,15 +1831,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 整页印章兜底：该页<b>拿不到版面结构</b>时才对整页跑一次印章检测。
-    /// <para>
-    /// 结构可用时不做——版面已经给出 <c>Seal</c> 区域，再整页检测一遍是纯成本。
-    /// 文字层页也不做：那条路径没有识别预算，300 页数字文档会因此白跑 300 次检测推理
-    /// （印章几乎只出现在扫描/盖章文档，而它们本来就走 OCR 路径）。
-    /// </para>
-    /// <para>
-    /// 去重：印章文字若已被同页正文完整包含，则不产出 <c>Seal</c> 片段，避免 <c>Text</c> 重复。
-    /// </para>
+    /// 整页印章兜底：仅当该页拿不到版面结构且非文字层页时跑一次整页检测——结构可用时再检测是纯成本，文字层页无识别预算会白跑推理；印章文字若已被同页正文完整包含，则不产出 <c>Seal</c> 片段，避免 <c>Text</c> 重复。
     /// </summary>
     private async Task AppendWholePageSealAsync(List<DocumentSection> sections, string pageText,
         DocumentLayoutPage? layout, IReadOnlyDictionary<int, string> regionSeals, DocumentPageImage page,
@@ -1925,7 +1884,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     private static string Collapse(string text)
         => string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
 
-    /// <summary>首个落在框内的片段（表格锚点用）。</summary>
     private static TextSpan? FirstSpanIn(IReadOnlyList<TextSpan> spans,
         double left, double top, double right, double bottom)
         => spans.Where(span => InBox(span.CenterX, span.CenterY, left, top, right, bottom))
@@ -1939,7 +1897,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     private static bool InBox(double x, double y, double left, double top, double right, double bottom)
         => x >= left && x <= right && y >= top && y <= bottom;
 
-    /// <summary>首行非空文本；无则返回空串。</summary>
     private static string FirstLine(string text)
     {
         foreach (var line in text.Split('\n'))
@@ -1957,8 +1914,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         => new(limits.OrientationCorrectionEnabled, allowUnwarp);
 
     /// <summary>
-    /// 二级兜底：单页内嵌位图 OCR（渲染失败时才走）。页内所有可解码位图拼成一段文本；
-    /// 无可解码位图或识别为空返回 null。每页最多占用一次页数预算。
+    /// 二级兜底：单页内嵌位图 OCR（仅渲染失败时才走），页内所有可解码位图拼成一段文本；无可解码位图或识别为空返回 null，每页最多占用一次页数预算。
     /// </summary>
     private async Task<string?> TryOcrEmbeddedImagesAsync(Page page, CancellationToken ct)
     {
@@ -2003,8 +1959,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 附加提示：不可读页 + 因预算未处理页数 + 乱码页处理结果；均无时返回 null。
-    /// <para>版面降级原因只进诊断与日志，不进用户文案（模型缺失不该让用户看到“版面不可用”）。</para>
+    /// 附加提示：不可读页 + 因预算未处理页数 + 乱码页处理结果，均无时返回 null；版面降级原因只进诊断与日志，不进用户文案。
     /// </summary>
     private static string? BuildNote(List<int> unreadablePages, int budgetSkipped, PageRun run)
     {
@@ -2035,8 +1990,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 全篇无文本时的失败分类：优先级
-    /// 引擎不可用 → 预算耗尽 → 页级超时 → 损坏页 → 确实无字，保证用户文案对应真实原因。
+    /// 全篇无文本时的失败分类，优先级：引擎不可用 → 预算耗尽 → 页级超时 → 损坏页 → 确实无字，保证用户文案对应真实原因。
     /// </summary>
     private static DocumentOcrFailureKind ResolveNoTextFailureKind(bool engineAvailable, int budgetSkipped,
         List<int> ocrPages, PageRun run)
@@ -2060,7 +2014,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         return DocumentOcrFailureKind.NoTextFound;
     }
 
-    /// <summary>全篇无文本时的可操作文案：按引擎可用性/预算/确实无字分流。</summary>
     private static string BuildNoTextError(DocumentOcrFailureKind failureKind) => failureKind switch
     {
         DocumentOcrFailureKind.EngineUnavailable =>
@@ -2179,8 +2132,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 单页运行计数：worker 线程独占、无锁写入；
-    /// 消费端 <see cref="PageRun"/> 单线程归并，彻底消除跨页共享可变状态。
+    /// 单页运行计数：worker 线程独占、无锁写入；消费端 <see cref="PageRun"/> 单线程归并，彻底消除跨页共享可变状态。
     /// </summary>
     private sealed class PageTally
     {
@@ -2210,19 +2162,15 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
 
         public int BudgetSkipped { get; set; }
 
-        /// <summary>OCR 行置信度按字符数加权和（跨页累加用）。</summary>
         public double ConfidenceSum { get; set; }
 
-        /// <summary>参与置信度统计的字符数。</summary>
         public int ConfidenceChars { get; set; }
 
         /// <summary>低于阈值的识别行数（只报数，不删行）。</summary>
         public int LowConfidenceLines { get; set; }
 
-        /// <summary>已产出语义描述的区域数。</summary>
         public int DescribedRegionCount { get; set; }
 
-        /// <summary>无文字且未获描述而未能成段的区域数。</summary>
         public int SkippedRegionCount { get; set; }
 
         public List<string> Reasons => _reasons;
@@ -2236,7 +2184,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             }
         }
 
-        /// <summary>累计 OCR 行置信度（按字符加权）并统计低置信行。</summary>
         public void AddConfidence(IReadOnlyList<OcrTextLine>? lines, double lowConfidenceThreshold)
         {
             if (lines is null || lines.Count == 0)
@@ -2256,7 +2203,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
         }
     }
 
-    /// <summary>预算水位（用于阶段前判断“继续 / 耗尽”）。</summary>
     private enum BudgetLevel
     {
         Available,
@@ -2264,8 +2210,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 全篇运行状态：单线程归并各页 <see cref="PageOutcome"/>，产出诊断与日志，
-    /// 不参与任何业务判断。并发安全性由“只在消费端单线程写入”保证。
+    /// 全篇运行状态：单线程归并各页 <see cref="PageOutcome"/>，产出诊断与日志，不参与任何业务判断；并发安全性由“只在消费端单线程写入”保证。
     /// </summary>
     private sealed class PageRun
     {
@@ -2300,10 +2245,8 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
 
         public int UnwarpPages { get; private set; }
 
-        /// <summary>已产出语义描述的区域数（只进诊断/日志，不落库）。</summary>
         public int DescribedRegionCount { get; private set; }
 
-        /// <summary>无文字且未获描述而未能成段的区域数。</summary>
         public int SkippedRegionCount { get; private set; }
 
         public int TimeoutPages { get; private set; }
@@ -2315,7 +2258,6 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
 
         public int LowConfidenceLines => _lowConfidenceLines;
 
-        /// <summary>归并一页结果（仅消费端调用）。</summary>
         public void Merge(PageOutcome outcome)
         {
             var tally = outcome.Tally;
@@ -2387,11 +2329,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
     }
 
     /// <summary>
-    /// 识别预算（页数 + 时长）：并发 worker 通过同一实例争用，全部读写加锁。
-    /// <para>
-    /// 页数按<b>去重页</b>计；时长窗覆盖归一化、版面、表结构、印章与 OCR 全部推理
-    ///。耗尽后剩余页直接进入不可读并在注记中说明，<b>不抛超时异常</b>。
-    /// </para>
+    /// 识别预算（页数 + 时长）：并发 worker 通过同一实例争用，全部读写加锁；页数按<b>去重页</b>计，时长窗覆盖归一化、版面、表结构、印章与 OCR 全部推理，耗尽后剩余页直接进入不可读并在注记中说明，<b>不抛超时异常</b>。
     /// </summary>
     private sealed class ExtractBudget
     {
@@ -2422,10 +2360,7 @@ public sealed partial class DocumentTextExtractor(IOptions<AiOptions> options, I
             }
         }
 
-        /// <summary>
-        /// 当前<b>时间</b>水位（阶段前快速判断用）：与页数无关——页入口已由
-        /// <see cref="IsExhausted"/> 统一拦截，阶段内只看剩余时长。
-        /// </summary>
+        /// <summary>当前<b>时间</b>水位（阶段前快速判断用）：与页数无关——页入口已由 <see cref="IsExhausted"/> 统一拦截，阶段内只看剩余时长。</summary>
         public BudgetLevel Level
         {
             get

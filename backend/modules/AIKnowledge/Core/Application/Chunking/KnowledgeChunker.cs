@@ -11,10 +11,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
-/// <summary>
-/// 分块门面：按 <see cref="AiRagOptions"/> 选择策略并切分文档正文。
-/// 替代原静态 <c>AiKnowledgeTextChunker</c>（未发布，直接替换，不保留旧路径）。
-/// </summary>
+/// <summary>分块门面：按 AiRagOptions 选择策略并切分文档正文。</summary>
 public sealed partial class KnowledgeChunker(
     IOptions<AiRagOptions> ragOptions,
     ILogger<KnowledgeChunker>? logger = null)
@@ -31,17 +28,10 @@ public sealed partial class KnowledgeChunker(
     }
 
     /// <summary>
-    /// 索引入口：先按 <c>ChunkingStrategy</c> 选策略，再按 <c>ParentChildEnabled</c> 决定是否做父子二次切分
-    /// （父子是正交开关，不再隐式覆盖分块策略）。
+    /// 索引入口：先按 ChunkingStrategy 选策略，再按 ParentChildEnabled（正交开关）决定是否做父子二次切分。
+    /// 可选覆盖缺省即沿用全局值（sizing/preset/overlapPercent 0–50/parentChild）；sentenceVectors 仅供语义策略，sections 与 text 同源。
+    /// tableRowsPerChunk 仅 table 预设且非父子模式生效（空/0=整表）；knowledgeId/documentId 参与父块键；notes 为注记出口，fileName 供 qa 判定。
     /// </summary>
-    /// <param name="sections">结构化片段；与 <paramref name="text"/> 同源。</param><param name="text">全文。</param>
-    /// <param name="sentenceVectors">语义策略所需的预计算句向量；其余策略忽略。</param><param name="sizing">知识库级数值覆盖；缺省表示全用全局值。</param>
-    /// <param name="preset">库级场景预设；缺省表示沿用全局策略。</param><param name="overlapPercent">库级重叠百分比（0–50）；缺省表示沿用固定重叠字符数。</param>
-    /// <param name="notes">分块阶段的文档级注记出口（presentation 单页密度告警、qa 无效行统计）；传 null 时只记日志。</param>
-    /// <param name="fileName">原文件名；qa 预设据此判断是否支持（txt/csv/md）。</param>
-    /// <param name="parentChild">父子开关生效值；null 时取全局 <c>Ai:Rag:ParentChildEnabled</c>。</param>
-    /// <param name="knowledgeId">知识库标识；参与父块键计算，缺省为 0。</param><param name="documentId">文档标识；参与父块键计算，缺省为 0。</param>
-    /// <param name="tableRowsPerChunk">库级表格行粒度；仅 <c>table</c> 预设且非父子模式生效，空或 0 表示沿用整表自适应切片。</param>
     public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
         IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null,
         string? preset = null, int? overlapPercent = null, ICollection<string>? notes = null,
@@ -220,12 +210,8 @@ public sealed partial class KnowledgeChunker(
         }
 
         /// <summary>
-        /// 占位块：正文为空、坐标零长，靠 <see cref="TextChunk.Keywords"/> 与
-        /// <see cref="TextChunk.SemanticDescription"/> 才“有东西可检索”。
-        /// <para>
-        /// 描述<b>不写进 <see cref="TextChunk.Text"/></b>：坐标契约要求 Text 是原文精确子串，
-        /// 一旦混入机器描述，引用就会把模型的话当成原文回链（PRD）。
-        /// </para>
+        /// 占位块：正文为空、坐标零长，靠 Keywords/SemanticDescription 才可检索。
+        /// 描述不写进 Text（Text 必须是原文精确子串），否则引用会把模型的话当原文回链。
         /// </summary>
         TextChunk CreatePlaceholder(SectionRegion region) => new()
         {
@@ -245,11 +231,7 @@ public sealed partial class KnowledgeChunker(
         };
 
         /// <summary>
-        /// 描述 → 关键词列文本：只做换行/空白压平，<b>不做分词</b>。
-        /// <para>
-        /// 关键词通道按子串出现次数打分（<c>AiKnowledgeKeywordSearch.FieldScore</c>），
-        /// 保留整句才能让“示意图”“流程图”这类词被完整命中；切碎反而制造大量二元组噪声。
-        /// </para>
+        /// 描述转关键词列文本：只压平换行/空白，不做分词——关键词通道按子串命中打分，切碎会制造二元组噪声。
         /// </summary>
         static string? RegionKeywordText(string? description)
         {
@@ -266,10 +248,7 @@ public sealed partial class KnowledgeChunker(
     public IReadOnlyList<TextChunk> ChunkDocument(IReadOnlyList<DocumentSection> sections, string text)
         => ChunkForIndex(sections, text);
 
-    /// <summary>
-    /// 整篇成块（one 预设与 B3 短路共用）。整篇即子块本身，不再额外物化父行：
-    /// 父子隐藏父行模型下父块是独立行，父块与子块重合时再插一行只会重复正文。
-    /// </summary>
+    /// <summary>整篇成块（one 预设与全文短路共用）：不再额外物化父行，避免父子模型下父块与子块重合重复正文。</summary>
     private static TextChunk WholeDocumentChunk(string text)
     {
         var trimmed = TextSpans.Trim(text, 0, text.Length);
@@ -287,20 +266,16 @@ public sealed partial class KnowledgeChunker(
     /// <summary>当前策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
     public bool RequiresSentenceEmbeddings => Resolve(null).RequiresSentenceEmbeddings;
 
-    /// <summary>语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。</summary>
-    /// <param name="text">全文。</param>
-    /// <param name="sizing">
-    /// 知识库级数值覆盖。句拆分上限必须与分块目标取同一个生效值，
-    /// 否则语义策略会按全局上限切句、再按覆盖值分块，切出超限块。
-    /// </param>
+    /// <summary>
+    /// 语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。
+    /// 句拆分上限必须与分块目标取同一生效值，否则会切出超限块。
+    /// </summary>
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride? sizing = null)
         => SemanticChunker.SplitSentences(text, BuildOptions(sizing).TargetChars);
 
     /// <summary>
-    /// 父子分块（隐藏父行模型）：父块按 section 边界切（不跨章节）并作为隐藏行物化，
-    /// 子块在父块正文内按当前策略再切；父行与子行共享 <see cref="TextChunk.ParentKey"/>，
-    /// 父行 <see cref="TextChunk.IsVisible"/> 为 false，不参与召回与向量同步。
-    /// 位置仍为全文坐标，引用回链到命中子块。
+    /// 父子分块（隐藏父行模型）：父块按 section 边界切并物化为隐藏行，子块在父块内按当前策略再切，共享 ParentKey。
+    /// 父行 IsVisible=false，不参与召回与向量同步；位置仍为全文坐标，引用回链到命中子块。
     /// </summary>
     private List<TextChunk> ChunkParentChild(IReadOnlyList<DocumentSection> sections, string text,
         IChunkingStrategy childStrategy, ChunkingOptions options, long knowledgeId, long documentId)
@@ -431,8 +406,7 @@ public sealed partial class KnowledgeChunker(
     }
 
     /// <summary>
-    /// 父块键：SHA-256(<c>knowledgeId\0documentId\0父块序号\0父块正文</c>) 截断为 16 位十六进制。
-    /// 序号参与哈希，保证同一文档内正文相同的多个父块不会被提升逻辑合并成一组。
+    /// 父块键：SHA-256(knowledgeId\0documentId\0父块序号\0父块正文) 截断 16 位十六进制；序号参与哈希以避免同文档同正文父块被合并。
     /// </summary>
     internal static string CreateParentKey(long knowledgeId, long documentId, int parentOrdinal, string parentBody)
     {
@@ -459,11 +433,8 @@ public sealed partial class KnowledgeChunker(
     }
 
     /// <summary>
-    /// <c>table</c> 预设 + 库级行粒度：逐区域处理——表格区域按「每 N 个数据行一片」切片，
-    /// 表头原文进 <see cref="TextChunk.PrefixText"/>（引用高亮只覆盖数据行）；其余区域仍走回退策略。
-    /// <para>
-    /// 没有任何区域命中表格时返回 <c>null</c>，调用方沿用既有整篇路径，保证未配置该参数时行为逐位不变。
-    /// </para>
+    /// table 预设 + 库级行粒度：表格区域按「每 N 个数据行一片」切片，表头进 PrefixText（高亮只覆盖数据行）；其余区域走回退策略。
+    /// 无表格区域命中时返回 null，调用方沿用既有整篇路径，保证未配置该参数时行为逐位不变。
     /// </summary>
     private static List<TextChunk>? ChunkTablePreset(IReadOnlyList<DocumentSection> sections, string text,
         int rowsPerChunk, ChunkingOptions options, IChunkingStrategy fallback)
@@ -536,10 +507,8 @@ public sealed partial class KnowledgeChunker(
     }
 
     /// <summary>
-    /// 演示/画册预设：每个结构化片段（页）一块；单页超目标时沿用递归护栏在页内切分。
-    /// 位置保持全文坐标，Heading/Page 继承片段元数据。
-    /// 单页正文超过 <see cref="AiRagOptions.PageChunkSoftLimit"/> 时记 Warning 并写入文档级注记
-    /// （注记由调用方传入 <paramref name="notes"/> 收集，页面异常大仍照常索引）。
+    /// 演示/画册预设：每个片段（页）一块，超目标时递归护栏页内切分，位置保持全文坐标。
+    /// 单页超 PageChunkSoftLimit 记 Warning 并写文档级注记，仍照常索引。
     /// </summary>
     private List<TextChunk> ChunkPresentation(IReadOnlyList<DocumentSection> sections, string text,
         ChunkingOptions options, ICollection<string>? notes)
@@ -675,11 +644,7 @@ public static class KnowledgeChunkingStrategies
     public const string Semantic = AiRagOptions.ChunkingStrategySemantic;
 
     /// <summary>
-    /// 按名称解析策略；<b>未知或空值直接抛 <see cref="DomainException"/></b>。
-    /// <para>
-    /// 静默回退会让"分段查看/召回调试"在非法配置下给出与实际索引完全不同的结果，比崩溃更坏；
-    /// 配置自检（<c>ConfigConsistencyValidator</c>）已在启动期拦截非法值，运行期不会触达。
-    /// </para>
+    /// 按名称解析策略；未知或空值直接抛 DomainException——静默回退会让调试结果与实际索引不一致，比崩溃更坏。
     /// </summary>
     public static IChunkingStrategy Resolve(string? name, ILogger? logger = null)
     {

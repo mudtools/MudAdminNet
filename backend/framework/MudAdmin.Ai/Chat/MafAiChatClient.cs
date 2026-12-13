@@ -22,15 +22,11 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 基于 Microsoft Agent Framework 的聊天实现（docs/需求说明-05-AI.md）：
-/// 每轮按 <c>modelKey</c> 从 <see cref="IAiModelRegistry"/> 解析模型，用 <see cref="ChatClientAgent"/>
-/// 承载「指令 + AIFunction 工具 + 模型调用」；历史由服务端会话库提供，不再序列化到 Redis。
-/// 每轮只接受 1 条 user 消息，库内历史是唯一上下文；历史压缩按比例触发（<c>Ai:Rag:Compaction</c>），
-/// 记录落 <c>sys_ai_chat_compaction</c>；模型变更或超活跃窗口时重置并下发一次 phase 帧。
-/// 写入：增量先累积内存，产出后经 <see cref="AppendAiChatTurnCommand"/> 一次性写两行；失败/零产出不落库，
-/// 用户中止且已有增量则保存部分；写失败只告警。
-/// 治理：配额按每用户每模型每日次数校验，超限报业务错误不降级；降级仅限调用阶段失败且首字节前，
-/// 沿发布快照有序链逐跳重投；用量每轮一行写 <c>sys_ai_usage</c>，失败只告警。
+/// 基于 Microsoft Agent Framework 的聊天实现（docs/需求说明-05-AI.md）。
+/// <para>每轮按 <c>modelKey</c> 解析模型，仅接受 1 条 user 消息，服务端会话库历史是唯一上下文；
+/// 产出经 <c>AppendAiChatTurnCommand</c> 原子写两行，写失败只告警，中止且已有增量则保存部分。</para>
+/// <para>配额按每用户每模型每日次数校验，超限报业务错误且不降级；降级仅限首字节前的调用阶段失败，
+/// 沿发布快照有序链逐跳重投；用量每轮一行写 <c>sys_ai_usage</c>，失败只告警。</para>
 /// </summary>
 public sealed partial class MafAiChatClient(
     IAiModelRegistry modelRegistry,
@@ -76,8 +72,7 @@ public sealed partial class MafAiChatClient(
     private const string NoHitGuidance = "未在知识库中检索到相关内容。请基于通用知识回答；如果可用工具能帮助获取信息，请继续调用工具。";
 
     /// <summary>
-    /// 引用规范（PRD F5.1）：随注入片段一起进 prompt，要求模型用 <c>[ID:n]</c> 标注来源；
-    /// 返回前由 <see cref="IAiCitationBinder"/> 重写为正式引用标记并校验可见性。
+    /// 引用规范：随注入片段进 prompt，要求模型用 <c>[ID:n]</c> 标注来源，返回前由 <c>IAiCitationBinder</c> 重写并校验可见性。
     /// internal 便于单元测试精确核算知识上下文字符预算。
     /// </summary>
     internal const string CitationPromptSpec =
@@ -99,8 +94,7 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 子智能体调用：独立 threadId（不复用父会话历史）+ 父子轮归因。
-    /// 深度超限在此直接拒绝，返回可读业务错误而非堆栈。
+    /// 子智能体调用：独立 threadId（不复用父会话历史）+ 父子轮归因；深度超限在此拒绝并返回可读业务错误。
     /// </summary>
     internal async Task<AiSubAgentResult> InvokeSubAgentAsync(AiPublishedAgent subAgent, string input,
         string threadId, AiSubAgentCallContext context, CancellationToken ct = default)
@@ -122,8 +116,7 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 子会话 threadId 规范化：会话键限长 64 且不含 ':'（与删除端点同口径），
-    /// 超长时按 SHA256 前 32 位十六进制折叠，保证同一 (会话, 子智能体) 稳定映射。
+    /// 子会话 threadId 规范化：会话键限长 64 且不含 ':'；超长按 SHA256 前 32 位十六进制折叠，保证稳定映射。
     /// </summary>
     private static string NormalizeThreadId(string threadId)
         => AiSessionKeys.IsValid(threadId)
@@ -132,8 +125,7 @@ public sealed partial class MafAiChatClient(
                 System.Text.Encoding.UTF8.GetBytes(threadId)))[..32];
 
     /// <summary>
-    /// 非流式对话核心：<paramref name="turnInfo"/> 为 null 表示顶层请求，否则为子智能体调用归因。
-    /// 返回回复与本轮 token 用量（子调用需要把用量回传给父链路）。
+    /// 非流式对话核心：<paramref name="turnInfo"/> 为 null 表示顶层请求，否则为子智能体归因；返回回复与本轮 token 用量。
     /// </summary>
     private async Task<(AiChatReply Reply, TokenUsage Tokens)> ChatCoreAsync(AiChatRequest request,
         MafTurnInfo? turnInfo, CancellationToken ct = default)
@@ -515,9 +507,7 @@ public sealed partial class MafAiChatClient(
         }
     }
 
-    /// <summary>
-    /// 由工具名解析子智能体展示名（agent_{id}）；非子智能体工具或本轮未挂载时返回 null。
-    /// </summary>
+    /// <summary>由工具名解析子智能体展示名（agent_{id}）；非子智能体工具或本轮未挂载返回 null。</summary>
     private static string? ResolveSubAgentName(MafConversation conversation, string toolName)
     {
         const string prefix = "agent_";
@@ -542,8 +532,7 @@ public sealed partial class MafAiChatClient(
             conversation.EffectiveParameters, subAgent);
 
     /// <summary>
-    /// 打开一次流式迭代并预先取到第一个增量：把"首字节前失败"抽成可判断的结果，
-    /// 使降级逻辑能在第一个 <c>yield</c> 之前完成（迭代器不允许 yield 到含 catch 的 try 里）。
+    /// 打开流式迭代并预取第一个增量：把首字节前失败抽成可判断结果，使降级能在首个 <c>yield</c> 之前完成。
     /// </summary>
     private static async Task<StreamOpenResult> OpenStreamAsync(MafConversation conversation, CancellationToken ct)
     {
@@ -597,9 +586,8 @@ public sealed partial class MafAiChatClient(
         Exception? Exception);
 
     /// <summary>
-    /// 一次对话的运行时上下文（模型 + Agent + 无状态会话 + 待发送消息 + 本轮原始输入）：
-    /// 编排模式固定为发布快照声明的单一 Agent；<see cref="UserContent"/>/<see cref="AttachmentsJson"/> 供产出后一次性落库。
-    /// <paramref name="Turn"/> 承载父子轮归因：父行 id 需预生成才能让子行引用。
+    /// 一次对话的运行时上下文（模型 + Agent + 无状态会话 + 待发送消息 + 本轮原始输入）；
+    /// <paramref name="Turn"/> 承载父子轮归因，父行 id 需预生成才能让子行引用。
     /// </summary>
     private sealed record MafConversation(
         string SessionId,
@@ -624,9 +612,7 @@ public sealed partial class MafAiChatClient(
         /// <summary>本轮可用的子智能体 agentId → 展示名（供 tool_call/tool_result 帧解析）</summary>
         IReadOnlyDictionary<long, string> SubAgentNames);
 
-    /// <summary>
-    /// 本轮用量归因：顶层请求 Depth=0、ParentTurnId=null；子智能体调用由父链路传入深度与父行 id。
-    /// </summary>
+    /// <summary>本轮用量归因：顶层 Depth=0、ParentTurnId=null；子调用由父链路传入深度与父行 id。</summary>
     internal sealed record MafTurnInfo(long TurnId, long? ParentTurnId, int Depth, long? SubAgentId,
         int MaxReferenceDepth)
     {
@@ -654,8 +640,7 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 准备模型、Agent 与会话（模型解析失败直接抛业务异常，不静默回落）。
-    /// <paramref name="model"/> 非空时直接使用（降级重投用），否则按请求的 modelKey 解析。
+    /// 准备模型、Agent 与会话：模型解析失败直接抛业务异常，不静默回落；<paramref name="model"/> 非空时直接使用。
     /// </summary>
     private async Task<MafConversation> PrepareAsync(AiChatRequest request, AiModelDescriptor? model,
         CancellationToken ct, MafConversation? previous = null, MafTurnInfo? turnInfo = null)
@@ -950,8 +935,8 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 记忆召回（旁路增强）：部署/智能体开关任一关闭即跳过；失败/超时按无记忆继续。
-    /// 召回内容进模型前过敏感词掩码，以单条 system 消息注入，不作为历史轮次落库。
+    /// 记忆召回（旁路增强）：部署/智能体开关任一关闭即跳过，失败或超时按无记忆继续；
+    /// 内容过敏感词掩码后以单条 system 消息注入，不作为历史轮次落库。
     /// </summary>
     private async Task<IReadOnlyList<AiChatHistoryMessage>> RecallMemoryAsync(AiPublishedAgent agent,
         string userContent, CancellationToken ct)
@@ -1016,8 +1001,7 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 解析本轮检索作用域：知识库作用域由知识模块裁决（单库、服务端构造）；否则沿用发布快照。
-    /// 未注册解析器（知识模块缺席）时按「知识库不可用」显式拒绝，不静默退回智能体作用域。
+    /// 解析本轮检索作用域：知识库作用域由知识模块裁决；未注册解析器时按「知识库不可用」显式拒绝，不静默退回。
     /// </summary>
     private async Task<AiChatScope> ResolveScopeAsync(AiChatRequest request, AiPublishedAgent agent,
         CancellationToken ct)
@@ -1039,9 +1023,7 @@ public sealed partial class MafAiChatClient(
     /// <summary>草稿预览模式：请求携带预览版本标识即生效（子调用传 0 继承语义）。</summary>
     private static bool IsPreview(AiChatRequest request) => request.PreviewAgentVersionId is not null;
 
-    /// <summary>
-    /// 解析本轮智能体：草稿预览取草稿快照，其余走已发布口径。
-    /// </summary>
+    /// <summary>解析本轮智能体：草稿预览取草稿快照，其余走已发布口径。</summary>
     private async Task<AiPublishedAgent> ResolveAgentAsync(AiChatRequest request, CancellationToken ct)
     {
         if (request.PreviewAgentVersionId is > 0)
@@ -1081,10 +1063,7 @@ public sealed partial class MafAiChatClient(
         return BuildFallbackAgent();
     }
 
-    /// <summary>
-    /// 兜底编排快照（AgentId=0，无发布版本）：默认模型 + 全局提示词 + 零知识/工具预算，
-    /// 长期记忆与上下文按"无智能体"隔离口径落在 AgentId=0。
-    /// </summary>
+    /// <summary>兜底编排快照（AgentId=0，无发布版本）：默认模型 + 全局提示词 + 零知识/工具预算。</summary>
     private static AiPublishedAgent BuildFallbackAgent()
     {
         var snapshot = new AiAgentSnapshot(
@@ -1112,9 +1091,8 @@ public sealed partial class MafAiChatClient(
         };
 
     /// <summary>
-    /// 本轮临时采样覆盖：与快照默认值合并后走
-    /// <see cref="AiAgentConfigCodec.NormalizeParameters"/> 统一校验取值范围；null 字段保持快照值。
-    /// 仅本轮生效、不落库、不影响会话绑定模型，也不受 <c>AllowModelOverride</c> 约束。
+    /// 本轮临时采样覆盖：与快照默认值合并后统一校验取值范围，null 字段保持快照值；
+    /// 仅本轮生效、不落库、不受 <c>AllowModelOverride</c> 约束。
     /// </summary>
     private static AiModelDescriptor ApplySamplingOverride(AiModelDescriptor model, AiAgentSnapshot snapshot,
         AiSamplingOverride? overview)
@@ -1145,11 +1123,8 @@ public sealed partial class MafAiChatClient(
         => AiChatModes.Normalize(agent.Config.Basic?.ChatMode);
 
     /// <summary>
-    /// 前置：只读最近 N 轮（按会话当前上下文代际），供多轮查询改写使用。
-    /// <para>
-    /// 只在"确实会检索 + 改写开关开启 + 改写器已注册"时才发这次查询，避免为纯聊天白付一次读库。
-    /// 读失败只告警并退化为无历史（改写器会直接返回原问题），不阻断对话。
-    /// </para>
+    /// 只读最近 N 轮供多轮查询改写：仅在确实检索 + 改写开关开启 + 改写器已注册时发查询；
+    /// 读失败只告警并退化为无历史，不阻断对话。
     /// </summary>
     private async Task<IReadOnlyList<ConversationTurn>> LoadRecentTurnsForCondenseAsync(AiChatScope scope,
         string question, string sessionId, CancellationToken ct)
@@ -1191,11 +1166,8 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// Multi-Query：按 <c>Ai:Rag:QueryExpandEnabled</c> 生成若干语义等价变体，交给检索侧做多向量召回。
-    /// <para>
-    /// 默认关闭；开关关闭、扩展器未注册、返回空或调用失败一律退化为 <c>null</c>（检索侧只跑原问题）。
-    /// 变体<b>不</b>进入 prompt，只影响召回面。
-    /// </para>
+    /// Multi-Query：按 <c>Ai:Rag:QueryExpandEnabled</c> 生成语义等价变体做多向量召回；
+    /// 开关关闭/扩展器未注册/返回空/调用失败一律退化为 <c>null</c>，变体不进 prompt。
     /// </summary>
     private async Task<IReadOnlyList<string>?> ExpandQueriesAsync(AiModelDescriptor model, string question,
         CancellationToken ct)
@@ -1374,10 +1346,7 @@ public sealed partial class MafAiChatClient(
         return (context, citations, null);
     }
 
-    /// <summary>
-    /// 调用引用绑定（PRD F5.1）。绑定失败只告警并保留原答案与原引用，不中断会话——
-    /// 绑定是增强链路，不能因为排障组件异常把用户回答弄丢。
-    /// </summary>
+    /// <summary>调用引用绑定；失败只告警并保留原答案与原引用，不中断会话。</summary>
     private async Task<AiCitationBindResult?> BindCitationsAsync(MafConversation conversation, string answer,
         CancellationToken ct)
     {
@@ -1412,8 +1381,8 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：已改为 Redis 原子预扣（<see cref="IAiQuotaReserver"/>），
-    /// 消除"先查后判"的并发超卖。超限是确定性拒绝，<b>不</b>走降级——否则"配额用完"会静默换成另一个模型。
+    /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：Redis 原子预扣消除并发超卖；
+    /// 超限确定性拒绝、不走降级，否则会静默换成另一个模型。
     /// </summary>
     private async Task ReserveQuotaAsync(AiModelDescriptor model, List<string> reserved, CancellationToken ct)
     {
@@ -1459,11 +1428,8 @@ public sealed partial class MafAiChatClient(
     private static string? FirstNonEmpty(params string?[] values)
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
-    /// <summary>
-    /// 入参白名单与上限：
-    /// 角色只允许 user/assistant（拒绝 system 注入），单条限 <see cref="MaxMessageChars"/>，
-    /// 条数不超过全局 <see cref="AiOptions.MaxMessages"/>。
-    /// </summary>
+    /// <summary>入参白名单与上限：角色只允许 user/assistant（拒绝 system 注入），
+    /// 单条限 <see cref="MaxMessageChars"/>，条数不超过 <see cref="AiOptions.MaxMessages"/>。</summary>
     private static void ValidateMessages(AiOptions settings, IReadOnlyList<AiChatMessage> messages)
     {
         var maxCount = Math.Max(1, settings.MaxMessages);
@@ -1487,10 +1453,7 @@ public sealed partial class MafAiChatClient(
         }
     }
 
-    /// <summary>
-    /// 降级目标：按有序链取第一个"存在且启用、同为 Chat"的模型；链上不可用项跳过并记 Warning，
-    /// 全部不可用时返回 null（调用方按未配置降级处理，不静默重试）。
-    /// </summary>
+    /// <summary>降级目标：按有序链取第一个存在且启用、同为 Chat 的模型；全部不可用返回 null，不静默重试。</summary>
     private async Task<AiModelDescriptor?> ResolveFallbackAsync(AiModelDescriptor model, CancellationToken ct)
     {
         foreach (var key in model.FallbackChain ?? [])
@@ -1508,17 +1471,11 @@ public sealed partial class MafAiChatClient(
         return null;
     }
 
-    /// <summary>
-    /// 拼接实际降级链路（如 m1→m2→m3）：<paramref name="failedModels"/> 为依次失败的主模型，
-    /// <paramref name="servedModelKey"/> 为最终服务模型；未降级返回 null。
-    /// </summary>
+    /// <summary>拼接实际降级链路（如 m1→m2→m3）；未降级返回 null。</summary>
     private static string? BuildDegradedChain(List<string> failedModels, string servedModelKey)
         => failedModels.Count == 0 ? null : string.Join("→", failedModels.Append(servedModelKey));
 
-    /// <summary>
-    /// 用量落库：<b>尽力而为</b>——统计失败绝不影响已经生成的回复。
-    /// 一次请求一行，<c>modelKey</c> 为实际服务模型（降级后即被降级到的模型），与配额口径一致。
-    /// </summary>
+    /// <summary>用量落库尽力而为，统计失败不影响已生成回复；一行一请求，<c>modelKey</c> 为实际服务模型。</summary>
     private async Task RecordUsageAsync(MafConversation conversation, bool success, bool stream, long startedAt,
         TokenUsage tokens, string? degradedFrom, MafTurnInfo? turnInfo = null)
     {
@@ -1548,10 +1505,7 @@ public sealed partial class MafAiChatClient(
         }
     }
 
-    /// <summary>
-    /// 一轮落库：仅当产出可见内容时调用；user + assistant 两行由命令管道原子写入。
-    /// 写失败只告警——用户已经看到回复，不能因为落库失败把成功请求变成错误。
-    /// </summary>
+    /// <summary>一轮落库：仅当产出可见内容时调用，user + assistant 两行原子写入；写失败只告警。</summary>
     private async Task AppendTurnAsync(MafConversation conversation, string assistantContent, TokenUsage tokens,
         string? degradedFrom, long startedAt, string? reasoningContent = null,
         bool IsSubAgentThread = false)
@@ -1601,9 +1555,7 @@ public sealed partial class MafAiChatClient(
         }
     }
 
-    /// <summary>
-    /// 取最后一条助手消息正文（多段助手输出时以末段为最终回答）
-    /// </summary>
+    /// <summary>取最后一条助手消息正文（多段输出以末段为最终回答）。</summary>
     private static string PickAnswer(AgentResponse response)
         => response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
            ?? response.Text;
@@ -1646,10 +1598,7 @@ public sealed partial class MafAiChatClient(
             : reasoning[..settings.MaxPersistChars];
     }
 
-    /// <summary>
-    /// 推荐问题（FR-4）：部署开关 + 智能体开关取 AND；主回答成功后才生成；
-    /// 失败/超时静默为空，不写用量、不占配额。
-    /// </summary>
+    /// <summary>推荐问题：部署开关 + 智能体开关取 AND，主回答成功后才生成；失败或超时静默为空，不占配额。</summary>
     private async Task<IReadOnlyList<string>> RecommendQuestionsAsync(MafConversation conversation, string answer,
         CancellationToken ct)
     {
@@ -1695,10 +1644,7 @@ public sealed partial class MafAiChatClient(
         return usage;
     }
 
-    /// <summary>
-    /// 构建 Agent：指令、工具与采样参数均来自发布快照；编排固定为单一 Agent（<c>single</c>），
-    /// 不保留部署级编排开关或第二套 Agent 实现。
-    /// </summary>
+    /// <summary>构建 Agent：指令、工具与采样参数均来自发布快照，编排固定为单一 Agent（<c>single</c>）。</summary>
     private ChatClientAgent CreateAgent(AiModelDescriptor model, List<AITool> tools, string? instructions)
     {
         var chatClient = clientProvider.GetClient(model);
@@ -1719,9 +1665,8 @@ public sealed partial class MafAiChatClient(
     }
 
     /// <summary>
-    /// 推理档位 → M.E.AI 原生 <see cref="ReasoningOptions"/>：
-    /// 部署开关关闭、模型未配置或显式 none 时返回 null（不启用思考，和普通模型完全一致）；
-    /// Full 输出在部署未放行时降级为 Summary，避免暴露完整思考链。
+    /// 推理档位 → <see cref="ReasoningOptions"/>：部署关闭、模型未配置或显式 none 返回 null；
+    /// Full 在部署未放行时降级为 Summary，避免暴露完整思考链。
     /// </summary>
     internal static ReasoningOptions? BuildReasoningOptions(AiReasoningOptions settings, AiModelDescriptor model)
     {
@@ -1759,10 +1704,7 @@ public sealed partial class MafAiChatClient(
         return new ReasoningOptions { Effort = effort, Output = output };
     }
 
-    /// <summary>
-    /// 拼装本轮发送给模型的消息：知识上下文 + 摘要前缀 + 服务端历史 + 本轮 user。
-    /// 知识上下文由服务端注入，客户端不能伪造；有附件时追加文本与图片内容块。
-    /// </summary>
+    /// <summary>拼装本轮消息：知识上下文 + 摘要前缀 + 服务端历史 + 本轮 user；知识上下文由服务端注入，客户端不能伪造。</summary>
     private static List<ChatMessage> BuildTurnMessages(IReadOnlyList<AiChatHistoryMessage> history,
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext, IReadOnlyList<AiChatHistoryMessage> memoryContext,
         string userContent, AiResolvedAttachment[] attachments, string? summary)
@@ -1833,9 +1775,7 @@ public sealed partial class MafAiChatClient(
             _ => ChatRole.User
         };
 
-    /// <summary>
-    /// 规则拼接摘要（回退）：LLM 摘要失败时列举被裁剪轮次的用户提问要点，封顶 800 字符。
-    /// </summary>
+    /// <summary>规则拼接摘要（回退）：LLM 摘要失败时列举被裁剪轮次的用户提问要点，封顶 800 字符。</summary>
     private static string BuildRuleSummary(IReadOnlyList<AiChatHistoryMessage> dropped)
     {
         var questions = dropped
@@ -1852,10 +1792,7 @@ public sealed partial class MafAiChatClient(
         return summary.Length <= 800 ? summary : $"{summary[..800]}…";
     }
 
-    /// <summary>
-    /// 入库前截断：单条正文超过 <paramref name="maxChars"/> 时截断并追加标记。
-    /// 只影响落库副本，不下发、不影响已生成回复。
-    /// </summary>
+    /// <summary>入库前截断：超过 <paramref name="maxChars"/> 时截断并追加标记，只影响落库副本、不下发。</summary>
     private static string ShrinkForStorage(string content, int maxChars)
     {
         if (content.Length <= maxChars)
@@ -1867,14 +1804,11 @@ public sealed partial class MafAiChatClient(
         return content[..keep] + StoredTruncationMarker;
     }
 
-    /// <summary>读取发布快照的编排预算（上下文消息条数上限）。</summary>
     private static int ResolveMaxMessages(AiPublishedAgent agent) => agent.Config.Orchestration.MaxMessages;
 
-    /// <summary>读取发布快照的编排预算（上下文字符上限）。</summary>
     private static int ResolveMaxContextChars(AiPublishedAgent agent) => agent.Config.Orchestration.MaxContextChars;
 
 
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型 {ModelKey} 调用失败，单层降级到 {FallbackKey}")]

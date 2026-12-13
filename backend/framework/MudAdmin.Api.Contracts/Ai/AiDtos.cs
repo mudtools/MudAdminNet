@@ -6,10 +6,7 @@ using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Api.Contracts.Ai;
 
-/// <summary>
-/// SSE <c>error</c> 帧的业务错误码（docs/需求说明-05-AI.md）：
-/// 前端只按该码分流，禁止解析文案。新增取值必须同步前端分流表与契约用例。
-/// </summary>
+/// <summary>SSE error 帧业务错误码：前端只按该码分流、禁止解析文案；新增取值必须同步前端分流表与契约用例。</summary>
 public static class AiChatErrorCodes
 {
     /// <summary>请求过于频繁（限流）</summary>
@@ -61,29 +58,21 @@ public static class AiChatErrorCodes
     public const string SkillForbidden = "skill_forbidden";
 }
 
-/// <summary>
-/// 带业务错误码的 AI 异常：SSE 路径据此输出 <c>{ code, message }</c>，
-/// 避免控制器用文案关键字猜测错误类别。
-/// </summary>
+/// <summary>带业务错误码的 AI 异常：SSE 路径据此输出 { code, message }，避免控制器用文案关键字猜测错误类别。</summary>
 public sealed class AiChatException(string errorCode, string message) : ServiceException(message)
 {
     /// <summary>业务错误码（取值见 <see cref="AiChatErrorCodes"/>）；有意遮蔽基类字符串错误码，SSE 帧按本属性分流</summary>
     public new string ErrorCode { get; } = errorCode;
 }
 
-/// <summary>聊天消息（role 仅 user/assistant；system 由服务端注入）</summary>
-/// <param name="Role">角色：user / assistant</param>
-/// <param name="Content">正文（有附件时可为空）</param>
-/// <param name="Attachments">本轮附件（只带 ossId 与元数据，字节由服务端按归属读取）</param>
+/// <summary>聊天消息（role 仅 user/assistant，system 由服务端注入）；Content 有附件时可为空，
+/// Attachments 只带 ossId 与元数据（字节由服务端按归属读取）。</summary>
 public sealed record AiChatMessage(
     string Role,
     string Content,
     IReadOnlyList<AiChatAttachment>? Attachments = null);
 
-/// <summary>
-/// 附件类型：沿用 role 的"稳定小写码"风格（不是枚举），前端无需做数字/字符串转换，
-/// 新增类型必须同步前后端白名单与契约用例。
-/// </summary>
+/// <summary>附件类型：稳定小写码（非枚举），前端无需数字/字符串转换；新增类型必须同步前后端白名单与契约用例。</summary>
 public static class AiAttachmentKind
 {
     /// <summary>文本文档（txt/md/csv/json/log/docx/xlsx/pdf，服务端抽取为文本）</summary>
@@ -93,11 +82,7 @@ public static class AiAttachmentKind
     public const string Image = "image";
 }
 
-/// <summary>
-/// 附件引用（docs/需求说明-05-AI.md）：
-/// 客户端只传 <paramref name="OssId"/> 与展示元数据；服务端校验上传者归属后再读取内容，
-/// 防止通过伪造 ossId 读取他人文件。
-/// </summary>
+/// <summary>附件引用：客户端只传 OssId 与展示元数据，服务端校验上传者归属后再读取内容，防止伪造 ossId 读取他人文件。</summary>
 public sealed record AiChatAttachment(
     string Kind,
     // 雪花 ID 超过 JS 安全整数：前端从上传接口拿到的是字符串，允许按字符串读入避免精度丢失
@@ -110,10 +95,7 @@ public sealed record AiChatAttachment(
     public bool IsImage => string.Equals(Kind, AiAttachmentKind.Image, StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>
-/// 附件元数据 JSON（<c>sys_ai_chat_turn.attachments_json</c>）：写入与读取共用同一序列化口径，
-/// 只存 kind/ossId/name/mimeType，<b>绝不</b>存字节。
-/// </summary>
+/// <summary>附件元数据 JSON（sys_ai_chat_turn.attachments_json）：读写共用同一序列化口径，只存 kind/ossId/name/mimeType，绝不存字节。</summary>
 public static class AiAttachmentJson
 {
     /// <summary>序列化附件元数据（空集合返回 null，落库即空）</summary>
@@ -139,46 +121,29 @@ public static class AiAttachmentJson
     }
 }
 
-/// <summary>
-/// 本轮临时采样参数覆盖：仅本轮生效、不落库、不影响会话绑定模型；
-/// 缺省（null）表示使用智能体发布快照值。校验范围复用 <c>AiAgentConfigCodec.NormalizeParameters</c>。
-/// </summary>
+/// <summary>本轮临时采样参数覆盖：仅本轮生效、不落库、不影响会话绑定模型；缺省（null）用智能体发布快照值，校验复用 AiAgentConfigCodec.NormalizeParameters。</summary>
 public sealed record AiSamplingOverride(
     double? Temperature = null,
     double? TopP = null,
     int? MaxOutputTokens = null,
     string? ReasoningEffort = null);
 
-/// <summary>
-/// 聊天请求（/ai/chat 与 /ai/chat/stream 共用）：
-/// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传；
-/// <paramref name="ModelKey"/> 为空表示使用 Agent 发布快照中的模型。
-/// <paramref name="AgentId"/> 为空表示使用内置系统助手；会话按 Agent 与发布版本隔离。
-/// <paramref name="KnowledgeBaseId"/> 非空表示「知识库作用域会话」：检索范围恒为该单库，
-/// 与 <paramref name="AgentId"/> 互斥（同时提供按作用域冲突拒绝）。
-/// </param>
-/// <param name="PreviewAgentVersionId">
-/// 草稿预览通道（仅 <c>/ai/agent/preview-chat/stream</c> 使用）：非 null 即进入预览模式——
-/// 智能体取该<b>草稿版本</b>快照（&gt;0），整轮不写会话/用量、不占配额、忽略客户端 sessionId
-/// （每轮新上下文）、跳过长期记忆召回与上下文代际重置；子智能体调用由父链路传 0（非 null）
-/// 继承预览语义，仍按已发布快照执行。正常对话恒为 null。
-/// </param>
-/// </summary>
+/// <summary>聊天请求（/ai/chat 与 /ai/chat/stream 共用）：SessionId 为空表示新会话（服务端生成并回传）；
+/// ModelKey 为空表示用 Agent 发布快照中的模型；AgentId 为空表示内置系统助手（会话按 Agent 与发布版本隔离）；
+/// KnowledgeBaseId 非空表示知识库作用域会话（检索范围恒为该单库，与 AgentId 互斥，同时提供按作用域冲突拒绝）。</summary>
+/// <param name="PreviewAgentVersionId">草稿预览通道（仅 /ai/agent/preview-chat/stream 使用）：非 null 即进入预览模式，
+/// 取该草稿版本快照，整轮不写会话/用量、不占配额、忽略客户端 sessionId、跳过长期记忆召回与上下文代际重置；正常对话恒为 null。</param>
 public sealed record AiChatRequest(
 string? SessionId,
 IReadOnlyList<AiChatMessage> Messages,
 string? ModelKey = null,
 long? AgentId = null,
 long? KnowledgeBaseId = null,
-/// <summary>本轮临时采样参数覆盖（调试用途，仅本轮生效）</summary>
 AiSamplingOverride? Override = null,
 long? PreviewAgentVersionId = null);
 
-/// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤</summary>
-/// <para>
-/// 位置四元组（PRD F5.1/F5.2）：供前端引用锚点定位原文区间与页码跳转；
-/// 落库格式由 <see cref="AiCitationJson"/> 承载，新增字段带默认值，旧数据可反序列化。
-/// </para>
+/// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤。位置四元组供前端定位原文区间与页码跳转，
+/// 落库格式由 AiCitationJson 承载（新增字段带默认值，旧数据可反序列化）。</summary>
 public sealed record AiChatCitation(
 [property: JsonPropertyName("knowledgeId")] long KnowledgeId,
 [property: JsonPropertyName("knowledgeName")] string KnowledgeName,
@@ -224,20 +189,13 @@ public static class AiCitationJson
     }
 }
 
-/// <summary>
-/// 聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。
-/// <para>
-/// 降级可见性：<paramref name="ModelKey"/> 为实际服务的模型标识，
-/// <paramref name="DegradedFrom"/> 非空表示"主模型在首字节前失败、已按有序链降级"（如 m1→m2→m3），
-/// 前端据此提示"已降级至 X"，绝不静默换模型。
-/// </para>
-/// </summary>
+/// <summary>聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。ModelKey 为实际服务的模型标识；
+/// DegradedFrom 非空表示主模型在首字节前失败、已按有序链降级（如 m1→m2→m3），前端须提示，绝不静默换模型。</summary>
 public sealed record AiChatReply(
     string SessionId,
     string Content,
     string Model,
     string? ModelKey = null,
-    /// <summary>实际降级链路（如 m1→m2→m3）；未降级为 null</summary>
     string? DegradedFrom = null,
     IReadOnlyList<AiChatCitation>? Citations = null,
     string? ReasoningContent = null,
@@ -254,10 +212,8 @@ public sealed record AiModelOption(
     bool IsDefault,
     bool SupportsVision = false);
 
-/// <summary>
-/// 已发布智能体选项；会话按 AgentId 与发布版本隔离。
-/// <paramref name="AllowModelOverride"/> = 发布快照治理配置是否允许用户在对话页切换模型（快照缺失视为允许）。
-/// </summary>
+/// <summary>已发布智能体选项；会话按 AgentId 与发布版本隔离。
+/// AllowModelOverride = 发布快照治理配置是否允许对话页切换模型（快照缺失视为允许）。</summary>
 public sealed record AiAgentOption(
     long AgentId,
     string AgentKey,
@@ -279,13 +235,9 @@ public sealed record AiAgentOption(
     /// <summary>存在与已发布快照语义不一致的草稿（仅管理端提示用，不参与对话）</summary>
     bool HasUnpublishedDraft = false);
 
-/// <summary>
-/// AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：
-/// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少存在一个启用模型（已发布智能体是可选增强，
-/// 缺失时不影响对话）；<paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；
-/// <paramref name="Models"/> 为启用模型清单；
-/// <paramref name="UserDefaultModelKey"/> 为当前用户上次选择的模型（悬空/已停用时为 null，前端回落系统默认）。
-/// </summary>
+/// <summary>AI 能力与运行时信息（前端据此决定展示对话区、智能体选择还是引导态）：Enabled = 总开关 Ai:Enabled 且至少一个启用模型
+/// （已发布智能体是可选增强，缺失不影响对话）；Tools = 可用工具名（本地 AIFunction + 外部 MCP）；Models = 启用模型清单；
+/// UserDefaultModelKey = 当前用户上次选择的模型（悬空/已停用时为 null，前端回落系统默认）。</summary>
 public sealed record AiRuntimeInfo(
     bool Enabled,
     string? DefaultModelKey,
@@ -318,10 +270,7 @@ public sealed record AiUsageItem(
     int OutputTokens,
     int AvgDurationMs);
 
-/// <summary>
-/// 用量总览（GET /ai/usage/overview）：
-/// <paramref name="Days"/> 为统计窗口（含今天），成功率按调用次数计，降级次数单列。
-/// </summary>
+/// <summary>用量总览（GET /ai/usage/overview）：Days 为统计窗口（含今天），成功率按调用次数计，降级次数单列。</summary>
 public sealed record AiUsageOverview(
     int Days,
     int TotalCalls,
@@ -336,20 +285,10 @@ public sealed record AiUsageOverview(
 /// <summary>连通性测试结果（仅管理端可见；<paramref name="Message"/> 为上游错误摘要，已截断）</summary>
 public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Message);
 
-/// <summary>
-/// 连通性测试请求（管理端 <c>POST /ai/model/test</c>，保存前后共用）：
-/// <para>
-/// <c>BaseUrl</c> 与 <c>ModelName</c> 均非空 → <b>草稿路径</b>（不落库、不记用量、不进客户端缓存）；
-/// 否则必须带 <c>Id</c> → 测试已落库模型。
-/// </para>
-/// <para>
-/// <c>ModelType</c> 缺省按 Chat；草稿 Embedding 必须带正整数 <c>Dimension</c>；
-/// 已落库模型的类型以库中记录为准（请求值只对草稿生效）。
-/// </para>
-/// <para>
-/// <c>ApiKey</c> 必须是顶层属性：操作日志按顶层属性名排除（<c>OperLogMiddleware.ExcludeParams</c>）。
-/// </para>
-/// </summary>
+/// <summary>连通性测试请求（管理端 POST /ai/model/test，保存前后共用）：
+/// BaseUrl 与 ModelName 均非空 = 草稿路径（不落库、不记用量、不进客户端缓存）；否则必须带 Id = 测试已落库模型。
+/// ModelType 缺省按 Chat，草稿 Embedding 必须带正整数 Dimension；已落库模型的类型以库中记录为准。</summary>
+/// <param name="ApiKey">必须是顶层属性：操作日志按顶层属性名排除（OperLogMiddleware.ExcludeParams）。</param>
 public sealed record AiModelTestRequest(
     long? Id,
     string? BaseUrl,
@@ -359,11 +298,8 @@ public sealed record AiModelTestRequest(
     string? ModelType = null,
     int? Dimension = null);
 
-/// <summary>
-/// 模型连通性测试端口（管理端 POST /ai/model/test）：
-/// 按模型用途分派最小调用（Chat 走对话链路、Embedding 走向量接口、Rerank 走 /rerank），
-/// 同一端点/密钥/超时口径，返回耗时与错误摘要。
-/// </summary>
+/// <summary>模型连通性测试端口（管理端 POST /ai/model/test）：按用途分派最小调用（Chat 走对话链路、Embedding 走向量接口、
+/// Rerank 走 /rerank），同一端点/密钥/超时口径，返回耗时与错误摘要。</summary>
 public interface IAiModelProbe
 {
     /// <summary>按类型做一次最小调用，返回耗时与错误摘要（保存前草稿与已存模型共用）</summary>
@@ -383,43 +319,29 @@ public static class AiSessionKeys
     /// <summary>会话标识最大长度（防止构造超长键拖垮缓存）</summary>
     public const int MaxSessionIdLength = 64;
 
-    /// <summary>
-    /// 会话标识是否合法：非空、限长、不含 ':'（分隔符会破坏用户分区，
-    /// 例如传入 "1:x" 会被拼成别人的键）。写入与删除两侧必须同口径校验。
-    /// </summary>
+    /// <summary>会话标识是否合法：非空、限长、不含 ':'（分隔符会破坏用户分区，如 "1:x" 会拼成别人的键）；写入与删除两侧同口径校验。</summary>
     public static bool IsValid(string? sessionId)
         => !string.IsNullOrWhiteSpace(sessionId)
            && sessionId.Length <= MaxSessionIdLength
            && !sessionId.Contains(':', StringComparison.Ordinal);
 }
 
-/// <summary>
-/// 聊天客户端端口（对外契约；实现见 Infrastructure/Ai，基于 Microsoft Agent Framework 的 ChatClientAgent）。
-/// 替换 Agent 实现（AIAgent/工作流/多智能体）不影响控制器与前端契约。
-/// </summary>
+/// <summary>聊天客户端端口（对外契约，实现见 Infrastructure/Ai）：替换 Agent 实现不影响控制器与前端契约。</summary>
 public interface IAiChatClient
 {
     /// <summary>发送一次对话（非流式）</summary>
     Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default);
 }
 
-/// <summary>
-/// 待确认的 AI 工具动作（M4 提议 + 确认）：
-/// 仅下发给前端渲染确认卡片，真正的写入由用户点击后调用确认端点完成。
-/// </summary>
+/// <summary>待确认的 AI 工具动作：仅下发前端渲染确认卡片，真正写入由用户点击后调用确认端点完成。</summary>
 public sealed record AiPendingAction(
     [property: JsonPropertyName("id")] long Id,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("format")] string Format,
     [property: JsonPropertyName("summary")] string Summary);
 
-/// <summary>
-/// 流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。
-/// 每个帧都带 <paramref name="ModelKey"/>，首个帧即可让前端显示"当前模型"；
-/// <paramref name="DegradedFrom"/> 非空表示本轮流式在首字节前降级（前端提示一次即可）。
-/// <paramref name="ScopeKind"/>/<paramref name="ScopeId"/> 标识本轮检索作用域（agent / knowledge），
-/// 前端据此在历史会话中恢复作用域。
-/// </summary>
+/// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。每帧带 ModelKey，首帧即可显示当前模型；
+/// DegradedFrom 非空 = 本轮流式在首字节前降级（前端提示一次即可）；ScopeKind/ScopeId 标识本轮检索作用域（agent/knowledge），供历史会话恢复。</summary>
 public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("sessionId")] string SessionId,
     [property: JsonPropertyName("delta")] string Delta,
@@ -441,20 +363,14 @@ public sealed record AiChatStreamChunk(
     /// <summary>子智能体调用信息（仅 tool_result 帧携带；供对话时间线展示「已调用子智能体 X（耗时/token）」）</summary>
     [property: JsonPropertyName("subAgent")] AiSubAgentCallInfo? SubAgent = null);
 
-/// <summary>
-/// 流式聊天端口：
-/// 与 <see cref="IAiChatClient"/> 同一 Agent/会话实现，区别在于增量下发。
-/// </summary>
+/// <summary>流式聊天端口：与 IAiChatClient 同一 Agent/会话实现，区别在于增量下发。</summary>
 public interface IAiChatStreamClient
 {
     /// <summary>流式对话（每个增量一个 chunk，最后一个 Done=true 携带会话 id）</summary>
     IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(AiChatRequest request, CancellationToken ct = default);
 }
 
-/// <summary>
-/// 内置工具服务（Agent 的 AIFunction 与 MCP 的 McpServerTool 共用同一实现，避免两套口径）：
-/// 只暴露稳定的文本结果，工具协议（AIFunction/MCP）由调用方各自包装。
-/// </summary>
+/// <summary>内置工具服务（AIFunction 与 McpServerTool 共用同一实现，避免两套口径）：只暴露稳定文本结果，协议由调用方各自包装。</summary>
 public interface IAiToolService
 {
     /// <summary>当前登录用户信息（JSON 文本）</summary>

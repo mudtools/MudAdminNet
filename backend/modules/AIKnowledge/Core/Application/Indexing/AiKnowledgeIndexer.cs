@@ -41,10 +41,7 @@ public sealed partial class AiKnowledgeIndexer(
     IAiKnowledgeVisionTranscriber? visionTranscriber = null,
     IDocumentPageRenderer? pageRenderer = null)
 {
-    /// <summary>
-    /// 基础档的整页渲染 DPI：与 <see cref="AiAttachmentOptions.PdfRenderDpi"/> 默认值一致
-    /// （索引端不持有附件配置，只能取同一默认，避免同一篇文档在附件路径与索引路径渲染出不同分辨率）。
-    /// </summary>
+    /// <summary>基础档整页渲染 DPI：取附件侧默认同值，避免同一文档两条路径渲染分辨率不同。</summary>
     private const int BasicRenderDpi = 150;
 
     /// <summary>增强档的整页渲染 DPI。</summary>
@@ -59,12 +56,10 @@ public sealed partial class AiKnowledgeIndexer(
     /// <summary>增强档的 OCR 时长预算（秒）。</summary>
     private const int EnhancedOcrBudgetSeconds = 300;
 
-    /// <summary>
-    /// 分块内核版本：分块算法或参数口径变更时递增，让旧 digest 失效并强制重算分段。
-    /// </summary>
+    /// <summary>分块内核版本：算法或参数口径变更时递增，令旧 digest 失效并重算分段。</summary>
     private const int ChunkKernelVersion = 3;
 
-    /// <summary>父子隐藏父行模型版本：父行结构 / ParentKey 口径变更时递增（PRD D11）。</summary>
+    /// <summary>父子隐藏父行模型版本：父行结构 / ParentKey 口径变更时递增。</summary>
     private const int HiddenParentModelVersion = 1;
 
     public async Task<bool> IndexAsync(long documentId, CancellationToken ct = default)
@@ -316,13 +311,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
-    /// <summary>
-    /// 索引终态失败时给知识库负责人发站内信（落消息盒子 + 跨节点推送）。
-    /// <para>
-    /// 只在"文档已确定失败"时发送：瞬态基础设施故障保留 Processing 由下一轮重试，不能打扰用户。
-    /// 通知自身失败不得影响索引结果，故整体吞异常并记日志。
-    /// </para>
-    /// </summary>
+    /// <summary>索引终态失败时给负责人发站内信；仅"已确定失败"才发（瞬态故障保留重试），通知自身失败不影响索引结果。</summary>
     private async Task NotifyIndexFailureAsync(AiKnowledgeDocument document, AiKnowledgeRow knowledge, string reason,
         CancellationToken ct)
     {
@@ -344,9 +333,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
-    /// <summary>
-    /// digest 命中：复用上一代分段（正文/关键词/问题/父块/坐标），只重算 embedding 并发布新目标。
-    /// </summary>
+    /// <summary>digest 命中：复用上一代分段，只重算 embedding 并发布新目标。</summary>
     private async Task<bool> ReuseChunksAsync(AiKnowledgeIndexLease lease, AiKnowledgeDocument document,
         AiKnowledgeRow knowledge, AiModelCatalogItem model, IReadOnlyList<AiKnowledgeReusableChunk> reusable,
         string digest, int batchSize, AiKnowledgeIndexProgress.Plan plan, CancellationToken ct)
@@ -395,11 +382,7 @@ public sealed partial class AiKnowledgeIndexer(
     }
 
     /// <summary>
-    /// BuiltIn（进程内余弦兜底）的分段数硬护栏。
-    /// <para>
-    /// 必须在解析之后的<b>首个模型调用之前</b>生效：超限是分块数决定的可预知事实，
-    /// 等 embedding 跑完才失败等于让用户白付全部模型成本。
-    /// </para>
+    /// BuiltIn（进程内兜底）分段数硬护栏：须在首个模型调用前生效，否则超限也白付解析与 embedding 成本。
     /// </summary>
     private void EnsureBuiltInCapacity(int chunkCount)
     {
@@ -419,10 +402,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
-    /// <summary>
-    /// 超大块软护栏：<c>one</c> 预设与“全文不超过目标块”短路会静默产出整篇单块，
-    /// 问题要到 embedding 截断或上下文溢出才暴露。这里只告警 + 写文档注记，不阻断索引。
-    /// </summary>
+    /// <summary>超大块软护栏：防 one 预设静默产出整篇单块；只告警 + 注记，不阻断索引。</summary>
     private string? BuildOversizeNote(long documentId, string[] texts)
     {
         var softLimit = ragOptions.Value.OneChunkSoftLimit;
@@ -440,10 +420,7 @@ public sealed partial class AiKnowledgeIndexer(
                "建议改用非 one 预设或调小分块目标字符数";
     }
 
-    /// <summary>
-    /// 合并分块自带关键词（区域语义描述）与增强器产出的关键词：两者来源不同、互补，
-    /// 任一为空都不该把另一路丢掉（列宽截断在 <see cref="AiKnowledgeChunk.Create"/> 内统一处理）。
-    /// </summary>
+    /// <summary>合并分块自带关键词与增强关键词：两者互补，任一为空都不丢弃另一路。</summary>
     private static string? MergeKeywords(string? chunkKeywords, string? enhancedKeywords)
     {
         if (string.IsNullOrWhiteSpace(chunkKeywords))
@@ -457,25 +434,15 @@ public sealed partial class AiKnowledgeIndexer(
         return $"{chunkKeywords},{enhancedKeywords}";
     }
 
-    /// <summary>
-    /// 只有“正文为空、靠区域视觉描述才成立”的占位块才标记语义来源；
-    /// 有正文的块即使带描述也照常按原文处理，避免把机器描述混进可引用口径。
-    /// </summary>
+    /// <summary>仅空正文占位块标记语义来源；有正文的块按原文处理，避免机器描述混进可引用口径。</summary>
     private static string? SemanticSourceOf(TextChunk chunk)
         => string.IsNullOrWhiteSpace(chunk.Text) && !string.IsNullOrWhiteSpace(chunk.SemanticDescription)
             ? AiKnowledgeChunk.SemanticSourceRegionDescription
             : null;
 
     /// <summary>
-    /// 按文档解析档位解析抽取预算：<see cref="AiKnowledgeOcrMode.Basic"/> 跟随全局 OCR 页数/时长；
-    /// <see cref="AiKnowledgeOcrMode.Enhanced"/> 与 <see cref="AiKnowledgeOcrMode.Vision"/> 用更高 DPI、
-    /// 更多页数与更长时长（Vision 先按增强档完成本地识别，再对剩余不可读页做视觉转录），
-    /// 页数不超过 PDF 解析页数上限（没有第 N 页的识别是无意义成本）。
-    /// <para>
-    /// 体积/页数/DPI 是“档位策略”，留在本类；<b>版面/方向/展平/印章开关与 OCR 模型规格</b>
-    /// 一律经 <see cref="DocumentExtractionLimitsFactory"/> 附加，与附件路径同一份口径 ——
-    /// 否则改开关不会改变 digest，重索引会静默复用旧分段。
-    /// </para>
+    /// 按解析档位定抽取预算：Basic 跟全局页数/时长；Enhanced/Vision 提高 DPI、页数与时长（不超 PDF 解析上限），Vision 先本地识别再转录不可读页。
+    /// 版面/方向/展平/印章开关与 OCR 模型规格经 DocumentExtractionLimitsFactory 附加，否则改开关不改 digest，重索引会静默复用旧分段。
     /// </summary>
     private static DocumentExtractionLimits BuildExtractionLimits(AiRagOptions limits, string? ocrMode)
     {
@@ -490,11 +457,8 @@ public sealed partial class AiKnowledgeIndexer(
     }
 
     /// <summary>
-    /// Vision 档的视觉转录补录：渲染不可读页 → 视觉模型转录 → 追加进正文与结构化片段。
-    /// <para>
-    /// 任何前置条件不满足（总开关/端口/文件类型）或中途失败（超时/渲染/模型）都只追加注记并保留不可读页，
-    /// 不阻断索引；已覆盖的页从 <see cref="DocumentTextResult.UnreadablePages"/> 移除，诊断不再误报。
-    /// </para>
+    /// Vision 转录补录：渲染不可读页 → 视觉模型转录 → 追加进正文与片段。
+    /// 前置不满足或中途失败只追加注记、保留不可读页，不阻断索引；已覆盖页从 UnreadablePages 移除。
     /// </summary>
     private async Task<DocumentTextResult> ApplyVisionTranscriptionAsync(AiKnowledgeIndexLease lease,
         AiKnowledgeDocument document, AiKnowledgeRow knowledge, ReadOnlyMemory<byte> content,
@@ -600,10 +564,7 @@ public sealed partial class AiKnowledgeIndexer(
     private static DocumentTextResult AddVisionNote(DocumentTextResult extracted, string note)
         => extracted with { Note = CombineNotes(extracted.Note, note) };
 
-    /// <summary>
-    /// 知识库侧的可操作指引：增强档只对“识别了但没出字/预算不够”有效，
-    /// 引擎不可用时直接提示检查执行端模型加载，避免用户白点重跑。
-    /// </summary>
+    /// <summary>按失败类型给指引：增强档仅对“识别了但没出字/预算不够”有效；引擎不可用提示检查执行端模型。</summary>
     private static string AppendOcrGuidance(string message, DocumentOcrFailureKind failureKind) => failureKind switch
     {
         DocumentOcrFailureKind.NoTextFound or DocumentOcrFailureKind.BudgetExhausted
@@ -613,10 +574,7 @@ public sealed partial class AiKnowledgeIndexer(
         _ => message
     };
 
-    /// <summary>
-    /// 计算索引 digest：文件内容 + 分块配置 + 策略/预设 + 增强开关 + 元数据 schema + OCR 模式。
-    /// 任一配置变化都会改变 digest，从而不复用旧分段（换 Embedding 模型或升级增强识别也视为变化）。
-    /// </summary>
+    /// <summary>计算索引 digest（内容 + 分块配置 + 策略/预设 + 增强开关 + schema + OCR 模式）：任一变化都令旧分段不复用。</summary>
     internal static string ComputeIndexDigest(ReadOnlySpan<byte> content, AiKnowledgeRow knowledge, string ocrMode,
         AiRagOptions rag)
     {
@@ -674,10 +632,7 @@ public sealed partial class AiKnowledgeIndexer(
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
-    /// <summary>
-    /// 索引期关键词/问题增强：端口缺失、总开关关闭或预算为 0 时直接跳过；
-    /// 端口实现异常不得击穿索引，统一降级为空并写文档注记。
-    /// </summary>
+    /// <summary>索引期关键词/问题增强：端口缺失、开关关闭或预算为 0 跳过；实现异常降级为空 + 注记，不击穿索引。</summary>
     private async Task<AiKnowledgeChunkEnhanceResult?> EnhanceChunksAsync(long documentId, long ownerId,
         string[] texts, AiRagOptions options, bool? autoQuestionsOverride, bool autoSummary, CancellationToken ct)
     {
@@ -715,10 +670,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
-    /// <summary>
-    /// 文档元数据抽取：库级 schema 为空、抽取器未注册或内容为空时跳过；
-    /// 抽取器异常不得击穿索引，降级为空对象 + 注记。
-    /// </summary>
+    /// <summary>文档元数据抽取：schema 为空、抽取器未注册或内容为空时跳过；异常降级为空对象 + 注记。</summary>
     private async Task<AiMetadataExtractionResult?> ExtractMetadataAsync(long documentId, long ownerId,
         string? metadataSchemaJson, string content, CancellationToken ct)
     {
@@ -753,11 +705,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
-    /// <summary>
-    /// 识别数据库/网络类瞬态基础设施故障（连接断开、命令超时、死锁）。
-    /// 模块不允许引用具体数据库驱动，只能沿异常链按类型名与消息关键字判断；
-    /// 这类故障重试即可恢复，不应把文档写成永久失败。
-    /// </summary>
+    /// <summary>按异常链类型名与关键字识别连接/超时/死锁类瞬态故障（模块禁引用驱动）；此类故障应重试而非置永久失败。</summary>
     private static bool IsTransientInfrastructureFailure(Exception exception)
     {
         for (var current = exception; current is not null; current = current.InnerException)
@@ -806,9 +754,7 @@ public sealed partial class AiKnowledgeIndexer(
         return string.IsNullOrWhiteSpace(second) ? first : $"{first}；{second}";
     }
 
-    /// <summary>
-    /// 写阶段/进度：上报失败不击穿索引（进度只是展示信息），但取消令牌触发时照常上抛。
-    /// </summary>
+    /// <summary>上报阶段/进度：失败不击穿索引（进度仅为展示信息）；取消令牌触发照常上抛。</summary>
     private async Task ReportProgressAsync(AiKnowledgeIndexLease lease, int stage, int progress,
         CancellationToken ct)
     {
@@ -848,10 +794,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
     }
 
-    /// <summary>
-    /// 取消收口：CAS 失败说明代次/租约已变化（已被其他路径收口），无需再处理；
-    /// 写库失败只告警——文档保持 Processing + 取消标志，租约到期后由下一轮在首个检查点收口。
-    /// </summary>
+    /// <summary>取消收口：CAS 失败说明已被其他路径收口；写库失败只告警，保留 Processing 待租约到期重试。</summary>
     private async Task FinalizeCancelAsync(AiKnowledgeIndexLease lease, CancellationToken ct)
     {
         try
@@ -874,11 +817,8 @@ public sealed partial class AiKnowledgeIndexer(
     }
 
     /// <summary>
-    /// 文件名加权嵌入（PRD F2.4）：<c>merged = w·embed(文件名) + (1-w)·embed(正文)</c>。
-    /// <para>
-    /// w=0 直接返回原向量（零模型调用）；文件名向量按「模型 + 文件名」走 <see cref="IEmbeddingCache"/>，
-    /// 同一文档的所有块共享一次调用。维度不一致或嵌入失败时退回纯内容向量，不阻断索引。
-    /// </para>
+    /// 文件名加权嵌入：merged = w·embed(文件名) + (1-w)·embed(正文)；w=0 直接返回原向量。
+    /// 文件名向量走 IEmbeddingCache（同文档共享一次调用）；维度不一致或失败退回纯内容向量，不阻断索引。
     /// </summary>
     private async Task<IReadOnlyList<ReadOnlyMemory<float>>> ApplyFileNameWeightAsync(AiModelCatalogItem model,
         string modelKey, string fileName, IReadOnlyList<ReadOnlyMemory<float>> contentVectors, int batchSize,
@@ -961,12 +901,9 @@ public sealed partial class AiKnowledgeIndexer(
     }
 
     /// <summary>
-    /// 按批次把文本向量化并校验数量/维度。
-    /// <para>
-    /// 先查 <see cref="IEmbeddingCache"/>，命中且维度一致的直接复用，只把未命中的送去 embedding，
-    /// 成功后回填缓存。缓存读取异常按未命中处理、写入异常只告警，都不影响索引结果；
-    /// embedding 本身的返回校验保持原有语义（不一致即 <see cref="ServiceException"/>）。
-    /// </para>
+    /// 按批次向量化并校验数量/维度。
+    /// 先查缓存（维度一致才复用），未命中送 embedding 后回填；缓存读写异常不影响索引结果。
+    /// embedding 返回不一致即 ServiceException。
     /// </summary>
     private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
         string modelKey, string[] texts, int batchSize, Func<int, int, CancellationToken, Task>? onBatch,
