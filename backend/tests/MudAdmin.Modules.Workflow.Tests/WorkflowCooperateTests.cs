@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 会签/票签阈值（对应源 CooperateType 判定 + TaskServiceImpl.cooperate 的比例与人数公式）。
+/// 会签/票签阈值。
 /// nodeRatio：0=或签、100=会签、0~100=票签通过率、passCount=N / rejectCount=N=票签固定人数。
 /// </summary>
 public class WorkflowCooperateTests

@@ -2,7 +2,7 @@ using MudAdmin.Documents.Extraction;
 
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
-/// <summary>PRD-20 §4.2.6 标题护栏：异常见正文/列表不误判，编号族可推断层级。</summary>
+/// <summary>标题护栏：异常见正文/列表不误判，编号族可推断层级。</summary>
 public sealed class HeadingGuardsTests
 {
     [Theory]

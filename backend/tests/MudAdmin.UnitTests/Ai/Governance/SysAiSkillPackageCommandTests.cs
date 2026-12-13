@@ -14,7 +14,7 @@ using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Governance;
 
-/// <summary>PRD-26 §3.5：技能包启停/删除用例（作用域、状态口径、引用保护、启用放行、逻辑删除 + 回收宽限期）。</summary>
+/// <summary>：技能包启停/删除用例（作用域、状态口径、引用保护、启用放行、逻辑删除 + 回收宽限期）。</summary>
 public sealed class SysAiSkillPackageCommandTests
 {
     private static SysAiSkillPackage CreateEntity(long id = 1, string status = "0", string? name = null,
@@ -101,7 +101,7 @@ public sealed class SysAiSkillPackageCommandTests
             Arg.Any<SysAiSkillPackage>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>PRD-26 §M3：开关校验收敛在命令层，未启用时上传直接拒绝且不解析 ZIP。</summary>
+    /// <summary>§M3：开关校验收敛在命令层，未启用时上传直接拒绝且不解析 ZIP。</summary>
     [Fact]
     public async Task 功能未启用时拒绝上传()
     {

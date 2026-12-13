@@ -8,7 +8,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.UnitTests.SystemManagement.Messaging;
 
 /// <summary>
-/// 跨模块消息服务测试（对应源 MessageService / SysMessageServiceImpl，docs/需求说明-01-系统基础设施.md）：
+/// 跨模块消息服务测试（docs/需求说明-01-系统基础设施.md）
 /// Send* 不落库直发当前节点；Publish* 先落库 sys_message（消息盒子）→ 回填 MessageId → 主题广播；
 /// LLM 消息排除消息盒子；分类/标题/内容解析与源端一致。
 /// </summary>
@@ -49,7 +49,7 @@ public class SysMessageServiceTests
             "/system/notice?noticeId=9");
     }
 
-    // —— PublishAll：落库 + 广播 ——
+    // PublishAll：落库 + 广播
 
     [Fact]
     public async Task 全局发布应先落库再经主题广播且回填消息ID()
@@ -91,7 +91,7 @@ public class SysMessageServiceTests
             d.Payload.MessageId == MessageIdBackfill), Arg.Any<CancellationToken>());
     }
 
-    // —— LLM 排除消息盒子 ——
+    // LLM 排除消息盒子
 
     [Fact]
     public async Task LLM消息不落库且直推原始负载()
@@ -106,7 +106,7 @@ public class SysMessageServiceTests
             p.MessageId == null && p.Type == PushType.Llm), Arg.Any<CancellationToken>());
     }
 
-    // —— Send：直发不落库 ——
+    // Send：直发不落库
 
     [Fact]
     public async Task 文本直发应补全类型来源且不触库()
@@ -135,7 +135,7 @@ public class SysMessageServiceTests
             Arg.Any<CancellationToken>());
     }
 
-    // —— 分类/标题解析 ——
+    // 分类/标题解析
 
     [Theory]
     [InlineData("notice", "notice", "notice", "通知公告消息")]

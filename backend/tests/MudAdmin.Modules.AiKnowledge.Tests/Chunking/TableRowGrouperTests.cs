@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
 
 /// <summary>
-/// 表格行分组器（docs/需求说明-06-AI知识库.md §4.2，BUG-02）：<c>table</c> 预设按数据行数切片的唯一实现，
+/// 表格行分组器：<c>table</c> 预设按数据行数切片的唯一实现，
 /// 与递归策略的字符预算切片共用同一套“什么算表格行 / 表头含不含分隔行”口径。
 /// </summary>
 public sealed class TableRowGrouperTests
@@ -73,7 +73,7 @@ public sealed class TableRowGrouperTests
     [Fact]
     public void 空正文区域不应让分块失败且坐标契约仍成立()
     {
-        // BUG-01：纯图形区域 Text 为空，但必须存活到索引侧；分块阶段不得因此抛异常或产出越界坐标
+        //：纯图形区域 Text 为空，但必须存活到索引侧；分块阶段不得因此抛异常或产出越界坐标
         var sections = new List<DocumentSection>
         {
             new(string.Empty, Page: 1, Top: 300, Left: 50, Kind: DocumentSectionKind.Figure,

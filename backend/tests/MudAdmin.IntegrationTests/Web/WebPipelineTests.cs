@@ -32,7 +32,7 @@ namespace MudAdmin.IntegrationTests.Web;
 [Trait("Category", "Component")]
 public class WebPipelineTests
 {
-    // —— 测试替身 ——
+    // 测试替身
 
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
@@ -77,7 +77,7 @@ public class WebPipelineTests
             => Task.FromResult(policy);
     }
 
-    // —— XSS ——
+    // XSS
 
     private static DefaultHttpContext JsonContext(string json, bool skipXss = false)
     {
@@ -292,7 +292,7 @@ public class WebPipelineTests
     public void Html清洗语义应为剥离而不是转义(string input, string expected)
         => Assert.Equal(expected, HtmlSanitizer.Clean(input));
 
-    // —— 限流 ——
+    // 限流
 
     private static RateLimitMiddleware BuildRateLimit() =>
         new(_ => Task.CompletedTask, NullLogger<RateLimitMiddleware>.Instance);
@@ -393,7 +393,7 @@ public class WebPipelineTests
         Assert.Contains("<script>", body, StringComparison.Ordinal);
     }
 
-    // —— clientid ——
+    // clientid
 
     private static DefaultHttpContext AuthedContext(string? headerClientId, string path = "/system/user/list")
     {
@@ -520,7 +520,7 @@ public class WebPipelineTests
     public void IP白名单匹配(string rule, string ip, bool expected)
         => Assert.Equal(expected, ClientPolicyMatcher.MatchIp(rule, ip));
 
-    // —— 压缩 / CORS / 本地化 注册 ——
+    // 压缩 / CORS / 本地化 注册
 
     [Fact]
     public async Task 管道服务注册应可用()

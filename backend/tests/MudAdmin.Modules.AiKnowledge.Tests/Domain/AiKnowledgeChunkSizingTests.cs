@@ -11,7 +11,7 @@ namespace MudAdmin.Modules.AiKnowledge.Tests.Domain;
 /// <summary>
 /// 知识库级分块<b>数值</b>覆盖：取值域/配对规则、实体变更判定与分块器生效口径。
 /// <para>
-/// 覆盖范围只有 <c>ChunkTargetChars</c> / <c>ChunkOverlapChars</c>，策略仍取全局值（§3.7 裁定）；
+/// 覆盖范围只有 <c>ChunkTargetChars</c> / <c>ChunkOverlapChars</c>，策略仍取全局值（ 裁定）；
 /// 这里同时守住"覆盖后父子块不会反转"这条容易被忽略的连带不变量。
 /// </para>
 /// </summary>

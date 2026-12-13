@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.UnitTests.SharedKernel.Serialization;
 
 /// <summary>
-/// PushPayload 的 SSE 序列化契约（PRD-14 FIX-01）：
+/// PushPayload 的 SSE 序列化契约：
 /// 雪花 messageId 超过 JS 安全整数，必须以字符串下发；timestamp 仍为数字。
 /// </summary>
 public sealed class PushPayloadSerializationTests

@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.Install;
 
-/// <summary>安装向导向量存储选型（PRD-22）：规范化、主库派生与生效语义文案。</summary>
+/// <summary>安装向导向量存储选型：规范化、主库派生与生效语义文案。</summary>
 public sealed class InstallVectorStoreTests
 {
     private static readonly InstallService.DbSpec PostgreSql = new("postgresql", "127.0.0.1", 5432, "mud_main",

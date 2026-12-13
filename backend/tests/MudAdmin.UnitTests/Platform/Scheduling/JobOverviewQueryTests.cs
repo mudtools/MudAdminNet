@@ -134,7 +134,7 @@ public sealed class JobOverviewQueryTests : IDisposable
 
         Assert.Equal(JobWorkerStatus.Offline, overview.WorkerStatus);
         Assert.Equal(0, overview.WorkerOnlineCount);
-        // 管理端自身在线不得掩盖执行端失联（PRD-13 FIX-03：历史口径混入管理端造成假象）
+        // 管理端自身在线不得掩盖执行端失联
         Assert.Equal(1, overview.OnlineInstances);
     }
 
@@ -152,7 +152,7 @@ public sealed class JobOverviewQueryTests : IDisposable
     [Fact]
     public async Task 执行端运行态_单机注册表应判undetectable()
     {
-        // InstanceRegistry=Single（默认）拿不到跨进程事实：无论注册表返回什么，都不给"离线/未启动"结论（PRD-13 D2 防误报）
+        // InstanceRegistry=Single（默认）拿不到跨进程事实：无论注册表返回什么，都不给"离线/未启动"结论
         var handler = BuildHandler([], instances: [Worker("w-1", online: true)], scheduling: null);
 
         var overview = await handler.Handle(new GetJobOverviewQuery(24), CancellationToken.None);

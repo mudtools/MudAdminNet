@@ -14,7 +14,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 页面结构流水线（docs/需求说明-06-AI知识库.md §5.2~§5.9 / §9.1）：
+/// 页面结构流水线（docs/需求说明-06-AI知识库.md~ /）：
 /// 假渲染 + 假版面 + 假 OCR 行框驱动"区域 → 片段"的装配，
 /// 覆盖扫描页表格、图形文字、印章去重、页码位置守卫、表格降级、版面关闭与按页截断。
 /// </summary>
@@ -29,7 +29,7 @@ public sealed class DocumentTextExtractorStructureTests
     [Fact]
     public async Task 扫描页表格应输出网格文本与HTML且单元格文字正确()
     {
-        // 2×2 有线表；结构快照为 decoder 分片 token + 裁剪相对像素框（docs/需求说明-06-AI知识库.md §4.5）
+        // 2×2 有线表；结构快照为 decoder 分片 token + 裁剪相对像素框（docs/需求说明-06-AI知识库.md）
         var tokens = new[]
         {
             "<html>", "<body>", "<table>",
@@ -154,7 +154,7 @@ public sealed class DocumentTextExtractorStructureTests
             .ExtractAsync(BlankPdf(), "盖章.pdf", Limits with { SealRecognitionEnabled = false });
 
         Assert.True(result.Success, result.Error);
-        // BUG-01：区域只要被识别就必须产出，即使是“按正文处理”的降级路径
+        //：区域只要被识别就必须产出，即使是“按正文处理”的降级路径
         var seal = result.Sections.Single(section => section.Kind == DocumentSectionKind.Seal);
         Assert.Equal("某某公司", seal.Text);
         Assert.Contains("某某公司", result.Text);
@@ -165,7 +165,7 @@ public sealed class DocumentTextExtractorStructureTests
     [Fact]
     public async Task 纯图形区域无文字仍必产出且带版面标签与坐标()
     {
-        // BUG-01：纯示意图/截图区域没有任何可识别文字，旧实现直接丢弃，图内信息在索引中彻底不存在
+        //：纯示意图/截图区域没有任何可识别文字，旧实现直接丢弃，图内信息在索引中彻底不存在
         var layout = new DocumentLayoutPage(1,
         [
             Region(DocumentRegionKind.Figure, "image", 50, 300, 300, 500),

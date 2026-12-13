@@ -89,18 +89,21 @@ foreach ($file in $files) {
     $inRawString = $false
 
     foreach ($line in $lines) {
-        # 原始字符串（"""）区间内的整行不是注释，避免把示例文本计入库统计
+        # 原始字符串（"""）区间内的整行不是注释，避免把示例文本计入库统计。
+        # 分隔符按本行出现次数的奇偶翻转状态：同行「开 + 闭」净变化为零。
+        $delimiterCount = ([regex]::Matches($line, '"""')).Count
         if ($inRawString) {
-            if ($line.Contains('"""')) { $inRawString = $false }
-            continue
-        }
-        if ($line.TrimStart().StartsWith('"""')) {
-            $inRawString = $true
+            if ($delimiterCount % 2 -eq 1) { $inRawString = $false }
             continue
         }
 
         $trimmed = $line.TrimStart()
-        if (-not $trimmed.StartsWith('//')) { $runDoc = 0; $runSlash = 0; continue }
+        if (-not $trimmed.StartsWith('//')) {
+            $runDoc = 0
+            $runSlash = 0
+            if ($delimiterCount % 2 -eq 1) { $inRawString = $true }
+            continue
+        }
 
         $isDoc = $trimmed.StartsWith('///')
         $commentLines++
@@ -114,7 +117,7 @@ foreach ($file in $files) {
         if ($runDoc -ge 15) { $script:docBlockOver15++ }
         if ($runSlash -ge 7) { $script:slashBlockOver6++ }
 
-        if ($trimmed -match $forbiddenPattern) {
+        if ($trimmed -cmatch $forbiddenPattern) {
             $forbiddenLines++
             $perFileForbidden[$relative] = 1 + $(if ($perFileForbidden.ContainsKey($relative)) { $perFileForbidden[$relative] } else { 0 })
         }
@@ -122,7 +125,7 @@ foreach ($file in $files) {
             $docsRefLines++
             $perFileDocsRef[$relative] = 1 + $(if ($perFileDocsRef.ContainsKey($relative)) { $perFileDocsRef[$relative] } else { 0 })
         }
-        if ($trimmed -match $decorPattern) { $decorLines++ }
+        if ($trimmed -cmatch $decorPattern) { $decorLines++ }
         if ($line.Length -gt 120) { $long120++ }
         if ($line.Length -gt 140) { $long140++ }
         if ($line.Length -gt $maxLen) { $maxLen = $line.Length }

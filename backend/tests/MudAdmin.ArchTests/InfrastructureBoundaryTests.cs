@@ -30,7 +30,7 @@ public sealed class InfrastructureBoundaryTests
     private static readonly Assembly Domain = typeof(MudAdmin.Domain.System.SysUser).Assembly;
     private static readonly Assembly Application = typeof(MudAdmin.Application.ApplicationExtensions).Assembly;
 
-    /// <summary>§7.1 适配器依赖矩阵：键为程序集名，值为允许直接引用的 MudAdmin 程序集</summary>
+    /// <summary> 适配器依赖矩阵：键为程序集名，值为允许直接引用的 MudAdmin 程序集</summary>
     private static readonly Dictionary<string, string[]> AdapterReferences = new(StringComparer.Ordinal)
     {
         [Persistence] = [Abstractions, "MudAdmin.Domain", "MudAdmin.Application", "MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
@@ -54,7 +54,7 @@ public sealed class InfrastructureBoundaryTests
         typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly,
     ];
 
-    /// <summary>§7.2 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
+    /// <summary> 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
     private static readonly (string Prefix, string[] Owners)[] PackageFamilies =
     [
         // FreeSql：Persistence 主体；Abstractions 仅数据权限扩展；组合根与 Hosting 用于加密 AOP；
@@ -91,7 +91,7 @@ public sealed class InfrastructureBoundaryTests
         ("DotNetCore.CAP", []),
     ];
 
-    /// <summary>§8.1-1：模块程序集只允许引用白名单（出现适配器或组合根即失败）</summary>
+    /// <summary>：模块程序集只允许引用白名单（出现适配器或组合根即失败）</summary>
     [Fact]
     public void 模块只能引用批准的程序集()
     {
@@ -126,7 +126,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "模块只能引用批准的程序集：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-2：适配器依赖矩阵（MudAdmin 程序集层 + Web 宿主边界）</summary>
+    /// <summary>：适配器依赖矩阵（MudAdmin 程序集层 + Web 宿主边界）</summary>
     [Fact]
     public void 适配器依赖矩阵()
     {
@@ -155,7 +155,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "适配器依赖矩阵校验失败：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-2b：适配器 csproj 的项目引用不得超出矩阵（防止矩阵宽于真实依赖，导致回退不可见）</summary>
+    /// <summary>b：适配器 csproj 的项目引用不得超出矩阵（防止矩阵宽于真实依赖，导致回退不可见）</summary>
     [Fact]
     public void 适配器项目引用不得超出矩阵()
     {
@@ -179,7 +179,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "适配器项目引用超出依赖矩阵：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-6：Infrastructure.Abstractions 仅 DataPermissionExtensions 允许引用 ORM 类型</summary>
+    /// <summary>：Infrastructure.Abstractions 仅 DataPermissionExtensions 允许引用 ORM 类型</summary>
     [Fact]
     public void 抽象层只允许数据权限扩展引用ORM()
     {
@@ -196,7 +196,7 @@ public sealed class InfrastructureBoundaryTests
                                           + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-7：宿主程序集不得直接持有 IFreeSql（ORM 只在适配器/种子/安装件内部使用）</summary>
+    /// <summary>：宿主程序集不得直接持有 IFreeSql（ORM 只在适配器/种子/安装件内部使用）</summary>
     [Fact]
     public void 宿主不得直接使用IFreeSql()
     {
@@ -211,7 +211,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "宿主不得直接使用 IFreeSql（查询/写入走 Command/Query）：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-3：核心程序集与模块不得反向引用适配器</summary>
+    /// <summary>：核心程序集与模块不得反向引用适配器</summary>
     [Fact]
     public void 核心程序集与模块不得引用适配器()
     {
@@ -225,7 +225,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "核心程序集与模块不得引用适配器：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-4：厂商包族只能出现在唯一宿主；死包不得出现</summary>
+    /// <summary>：厂商包族只能出现在唯一宿主；死包不得出现</summary>
     [Fact]
     public void 厂商包只能出现在唯一宿主()
     {
@@ -256,7 +256,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "厂商包唯一宿主校验失败：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-5：模块源码不得引用组合根命名空间（只允许 Infrastructure.Abstractions）</summary>
+    /// <summary>：模块源码不得引用组合根命名空间（只允许 Infrastructure.Abstractions）</summary>
     [Fact]
     public void 模块源码不得引用组合根命名空间()
     {

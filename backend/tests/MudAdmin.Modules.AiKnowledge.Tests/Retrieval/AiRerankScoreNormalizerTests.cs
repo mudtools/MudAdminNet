@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// rerank 分数归一化（PRD-25 §4.5）：不同 rerank 服务分数量纲不一致（0~1 / 0~100 / 对数几率），
+/// rerank 分数归一化：不同 rerank 服务分数量纲不一致（0~1 / 0~100 / 对数几率），
 /// 必须先 min-max 到 [0,1] 再与融合分比较，否则换模型会静默改变排序口径。
 /// </summary>
 public sealed class AiRerankScoreNormalizerTests

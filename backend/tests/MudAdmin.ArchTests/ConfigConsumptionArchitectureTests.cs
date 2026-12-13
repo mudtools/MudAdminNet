@@ -6,7 +6,7 @@ namespace MudAdmin.ArchTests;
 /// <summary>
 /// 配置消费门禁（docs/需求说明-01-系统基础设施.md FR-2）：
 /// 1) 业务代码禁止裸读配置（<c>configuration["Section:Key"]</c> 与 <c>configuration.GetValue&lt;T&gt;("Section:Key")</c>），
-///    必须走 IOptions 绑定或 <c>GetSection(...).Get&lt;T&gt;()</c>；扫描范围 = framework + modules + 四个宿主
+///    必须走 IOptions 绑定或 <c>GetSection(...).Get&lt;T&gt;</c>；扫描范围 = framework + modules + 四个宿主
 ///    （Api / JobWorker / AiWorker / Worker —— 合并执行端曾因不在扫描范围内而漂移）；
 ///    白名单只保留启动期守卫、安装探测与配置基础设施这五处"必须看原始字符串"的位置。
 /// 2) 跨宿主公共节必须只存在于 <c>backend/appsettings.Shared.json</c>，禁止在宿主 appsettings.json 里再抄一份。

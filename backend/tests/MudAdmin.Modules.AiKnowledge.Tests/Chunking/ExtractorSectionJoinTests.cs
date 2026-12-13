@@ -86,7 +86,7 @@ public sealed class ExtractorSectionJoinTests
 
         var regions = SectionRegions.Build(sections, fullText);
 
-        // BUG-01：空片段不再被丢弃——它承载图形/印章的版面标签与坐标，索引侧据此建语义占位块。
+        //：空片段不再被丢弃——它承载图形/印章的版面标签与坐标，索引侧据此建语义占位块。
         Assert.Equal(3, regions.Count);
         Assert.Equal("B", regions[1].Heading);
         Assert.Equal(regions[0].End + 1, regions[1].Start);

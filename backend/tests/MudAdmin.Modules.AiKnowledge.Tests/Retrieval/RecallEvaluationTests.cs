@@ -165,7 +165,7 @@ public sealed class RecallEvaluationTests : IDisposable
     }
 
     /// <summary>
-    /// 迭代 C（PRD-20 §4.4.1）：默认融合改为加权求和后，保留的 RRF 回退路径必须仍能复现改造前基线，
+    ///：默认融合改为加权求和后，保留的 RRF 回退路径必须仍能复现改造前基线，
     /// 否则"可回退"只是配置项而不是能力。
     /// </summary>
     [SkippableFact]

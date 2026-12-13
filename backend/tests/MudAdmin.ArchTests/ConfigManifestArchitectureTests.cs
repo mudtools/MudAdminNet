@@ -141,7 +141,7 @@ public sealed class ConfigManifestArchitectureTests
         Assert.Contains(entries, entry => entry.Level == "wiring" && !entry.Consumer.Contains("禁止修改", StringComparison.Ordinal));
     }
 
-    // —— 解析与判据 ——
+    // 解析与判据
 
     private static bool IsFrameworkSection(string key)
         => FrameworkSections.Any(section =>

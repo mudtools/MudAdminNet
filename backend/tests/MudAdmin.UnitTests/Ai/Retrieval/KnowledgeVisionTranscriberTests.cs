@@ -10,7 +10,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 
 /// <summary>
-/// 索引期视觉转录（PRD-20 §4.3.1）：模型解析、视觉能力校验、配额预扣/归还与失败降级。
+/// 索引期视觉转录：模型解析、视觉能力校验、配额预扣/归还与失败降级。
 /// </summary>
 public class KnowledgeVisionTranscriberTests
 {

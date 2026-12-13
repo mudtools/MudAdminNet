@@ -190,7 +190,7 @@ public sealed class AiCitationBinderTests : IDisposable
     public async Task 空正文语义占位块不应被绑定为引用()
     {
         await SeedAsync();
-        // BUG-01 / PRD-25 §4.1.3：纯图形区域的分段正文为空，内容只是机器描述；
+        ///：纯图形区域的分段正文为空，内容只是机器描述；
         // 让它变成可核查引用等于把模型的话伪装成原文。
         var placeholder = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 3, string.Empty, 0,
             MemoryMarshal.AsBytes(new float[] { 1, 0 }.AsSpan()).ToArray(),

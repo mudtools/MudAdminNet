@@ -4,7 +4,7 @@ namespace MudAdmin.UnitTests.Testing.TestDoubles;
 
 /// <summary>
 /// OCR 引擎桩：默认不可用（不加载模型、不产生推理开销），用例可按需开启并注入识别结果，
-/// 用于验证引擎降级、预算与失败分类（PRD-17 FR-OCR-4）。
+/// 用于验证引擎降级、预算与失败分类。
 /// <para>文本与印章共用同一 <see cref="Handler"/> 语义：印章用例只需断言“不入正文”。</para>
 /// <para><see cref="AsyncHandler"/> 供并发/取消用例使用（可 await，观测并发峰值）；<see cref="MaxConcurrency"/>
 /// 记录识别调用中的最大同时在场数。</para>

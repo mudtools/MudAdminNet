@@ -9,7 +9,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// AI 对话新增契约字段（docs/需求说明-05-AI.md §9.2）：
+/// AI 对话新增契约字段（docs/需求说明-05-AI.md）：
 /// 流式 <c>reasoningDelta</c>/<c>recommendations</c>、非流式思考与推荐、运行时能力位必须按约定命名且可空。
 /// </summary>
 public sealed class AiChatContractFieldTests(ApiHostFactory factory) : IClassFixture<ApiHostFactory>

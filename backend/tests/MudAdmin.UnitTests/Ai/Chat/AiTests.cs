@@ -941,7 +941,7 @@ int? maxChars = null, CancellationToken ct = default)
     [Fact]
     public async Task 系统助手未发布时应走兜底编排而非报错()
     {
-        // 种子缺失/智能体被删/未发布：GetByKeyAsync 返回 null → 兜底编排，对话不因智能体缺失而不可用（PRD BUG-02）
+        // 种子缺失/智能体被删/未发布：GetByKeyAsync 返回 null → 兜底编排，对话不因智能体缺失而不可用
         var chat = new RecordingChatClient();
         var store = new FakeSessionStore();
         var registry = new StubModelRegistry(Model());
@@ -1107,7 +1107,7 @@ int? maxChars = null, CancellationToken ct = default)
             .ChatAsync(Request(null, "问题"));
 
         // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算；
-        // PRD-23 §3.2：可用预算还要扣除系统指令字符
+        //：可用预算还要扣除系统指令字符
         var expectedContext = "<knowledge_context>[ID:1] 知识库：知识库；文件：文件.txt\n" +
                               knowledgeContext + "\n</knowledge_context>\n" + MafAiChatClient.CitationPromptSpec;
         const string prompt = "你是MudAdmin 助手";
@@ -2289,7 +2289,7 @@ return Task.FromResult(result);
         Assert.Contains("旧问题一；旧问题二", chat.Calls[^1][0].Text);
     }
 
-    // ── PRD-23 §3.2 触发口径 / 审计 / 入库截断 ─────────────
+    // ──触发口径 / 审计 / 入库截断 ─────────────
 
     /// <summary>token 计数桩：记录字符→token 换算输入，便于断言可用预算公式</summary>
     private sealed class StubTokenCounter : IAiTokenCounter
@@ -2409,7 +2409,7 @@ return Task.FromResult(result);
         Assert.Equal(longContent, user.Content);
     }
 
-    // ── T2-W3 会话工作模式 / 本轮覆盖 / 多跳降级（PRD-23 §3.3） ─────────────
+    // ── T2-W3 会话工作模式 / 本轮覆盖 / 多跳降级 ─────────────
 
     /// <summary>槽位桩：记录解析过的键；<see cref="Result"/> 为 null 时模拟资产缺失/熔断。</summary>
     private sealed class StubPromptSlotProvider : IAiPromptSlotProvider
@@ -2628,7 +2628,7 @@ return Task.FromResult(result);
         Assert.True(chunks[^1].Done);
     }
 
-    // ── 记忆召回包装槽位（PRD-23 §3.4）─────────────
+    // ── 记忆召回包装槽位─────────────
 
 [Fact]
 public async Task W4_记忆召回包装应走平台槽位并在缺失时回退内置()

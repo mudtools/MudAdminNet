@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.Identity.Security;
 
-/// <summary>密码错误计数与账号锁定测试（对齐源端 SysPasswordService 语义）。</summary>
+/// <summary>密码错误计数与账号锁定测试。</summary>
 public class PasswordLockPolicyTests
 {
     [Fact]

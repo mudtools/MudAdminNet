@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 流程分类领域规则（对应源 FlwCategoryServiceImpl 的祖级列表维护与名称约束）：
+/// 流程分类领域规则（祖级列表维护与名称约束）
 /// 只测聚合行为，不触达数据库。
 /// </summary>
 public class FlowCategoryTests
@@ -87,7 +87,7 @@ public class FlowCategoryTests
     }
 }
 
-/// <summary>流程 SpEL 表达式领域规则（对应源 validEntityBeforeSave 的必填约束）</summary>
+/// <summary>流程 SpEL 表达式领域规则（必填约束）</summary>
 public class FlowSpelTests
 {
     [Fact]

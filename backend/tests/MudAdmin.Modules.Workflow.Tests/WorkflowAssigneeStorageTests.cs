@@ -2,7 +2,7 @@ using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>办理人存储标识规则（对应源 TaskAssigneeEnum.parseStorageId / HandlerFunDto.setStorageId）</summary>
+/// <summary>办理人存储标识规则</summary>
 public class WorkflowAssigneeStorageTests
 {
     [Theory]

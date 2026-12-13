@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>流程图路径解析（对应源 NodeService.getNextNode / getFirstBetweenNode 的裁剪语义）</summary>
+/// <summary>流程图路径解析（裁剪语义）</summary>
 public class WorkflowPathTests
 {
     private static List<FlowNode> Nodes() =>
@@ -76,7 +76,7 @@ public class WorkflowPathTests
     }
 }
 
-/// <summary>流程变量合并（对应源 mergeVariable：旧值保留、新值覆盖）</summary>
+/// <summary>流程变量合并（旧值保留、新值覆盖）</summary>
 public class WorkflowVariablesTests
 {
     [Fact]
@@ -106,7 +106,7 @@ public class WorkflowVariablesTests
     }
 }
 
-/// <summary>节点办理人解析（对应源 convertPermissions：用户/角色/部门/岗位/表达式）</summary>
+/// <summary>节点办理人解析（用户/角色/部门/岗位/表达式）</summary>
 public class WorkflowAssigneeServiceTests
 {
     private static WorkflowAssigneeService CreateService(out ISystemDirectory directory)

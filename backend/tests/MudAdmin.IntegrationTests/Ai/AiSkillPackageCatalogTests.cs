@@ -10,7 +10,7 @@ using NSubstitute;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// PRD-26 复审：运行时技能目录按版本行 ID 分片缓存（避免每轮对话把全量正文拉进内存），
+///复审：运行时技能目录按版本行 ID 分片缓存（避免每轮对话把全量正文拉进内存），
 /// 写操作统一按前缀失效。
 /// </summary>
 [Trait("Category", "Component")]

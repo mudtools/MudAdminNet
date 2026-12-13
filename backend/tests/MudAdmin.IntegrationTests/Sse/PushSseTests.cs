@@ -27,7 +27,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.IntegrationTests.Sse;
 
 /// <summary>
-/// SSE 推送通道回归（对应源 SseEmitterSessionManager + MessageTopicListener，docs/需求说明-01-系统基础设施.md）：
+/// SSE 推送通道回归（docs/需求说明-01-系统基础设施.md）
 /// SseClient 帧格式、同标识踢线、主题订阅回分发（按用户/广播）、发布降级、会话撤销联动与心跳复验。
 /// 使用假 IPubSubBus（捕获订阅处理机 + 记录发布负载），无需 Redis 容器。
 /// </summary>
@@ -137,7 +137,7 @@ public class PushSseTests
         return false;
     }
 
-    // —— SseClient 帧格式 ——
+    // SseClient 帧格式
 
     [Fact]
     public async Task Connect应输出连接注释帧()
@@ -223,7 +223,7 @@ public class PushSseTests
         Assert.Equal(0, manager.ConnectionCount);
     }
 
-    // —— 会话登记、踢线与多标签 ——
+    // 会话登记、踢线与多标签
 
     [Fact]
     public async Task 同标识重连旧连接应收到kicked并替换()
@@ -314,7 +314,7 @@ public class PushSseTests
         Assert.DoesNotContain("kicked", ReadBody(thirdBody));
     }
 
-    // —— 发布侧：序列化到 Redis 主题与降级 ——
+    // 发布侧：序列化到 Redis 主题与降级
 
     [Fact]
     public async Task Publish应序列化PushDto并按指定主题发布()
@@ -370,7 +370,7 @@ public class PushSseTests
         Assert.Empty(bus.Published);
     }
 
-    // —— 订阅侧：主题回分发（源端发送与订阅同实例，本节点发布也会回送） ——
+    // 订阅侧：主题回分发（源端发送与订阅同实例，本节点发布也会回送）
 
     [Fact]
     public async Task StartAsync应订阅全局主题()
@@ -463,7 +463,7 @@ public class PushSseTests
         await manager.StopAsync(CancellationToken.None);
     }
 
-    // —— 会话撤销联动（docs/需求说明-02-组织机构权限架构.md） ——
+    // 会话撤销联动（docs/需求说明-02-组织机构权限架构.md）
 
     [Fact]
     public async Task CloseByToken应输出revoked帧且关闭该令牌下全部连接()
@@ -553,7 +553,7 @@ public class PushSseTests
         await manager.StopAsync(CancellationToken.None);
     }
 
-    // —— 心跳与复验 ——
+    // 心跳与复验
 
     [Fact]
     public async Task 心跳循环应向存活会话输出注释帧()
@@ -621,7 +621,7 @@ public class PushSseTests
         await client.WaitForCloseAsync().WaitAsync(TimeSpan.FromSeconds(1));
     }
 
-    // —— 端点契约 ——
+    // 端点契约
 
     [Fact]
     public void SSE端点应由端点声明豁免Xss且受用户级限流保护()

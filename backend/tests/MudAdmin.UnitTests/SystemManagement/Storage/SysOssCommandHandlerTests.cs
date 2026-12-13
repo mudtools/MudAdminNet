@@ -156,7 +156,7 @@ public class SysOssCommandHandlerTests
         }
     }
 
-    // —— 预签名（源 OssClient.getPrivateUrl） ——
+    // 预签名（源 OssClient.getPrivateUrl）
 
     [Fact]
     public async Task 预签名应按记录服务商生成地址()

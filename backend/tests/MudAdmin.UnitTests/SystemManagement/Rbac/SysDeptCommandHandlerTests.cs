@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.SystemManagement.Rbac;
 
-/// <summary>部门应用层用例测试（对应源 SysDeptServiceImpl + 控制器前置校验）。</summary>
+/// <summary>部门应用层用例测试。</summary>
 public class SysDeptCommandHandlerTests
 {
     private static ICurrentUser AdminUser()

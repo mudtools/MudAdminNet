@@ -196,7 +196,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     }
 
     /// <summary>
-    /// 角色授权接口已按域拆分（docs/需求说明-02-组织机构权限架构.md）：旧的混合端点必须消失，
+    /// 角色授权接口已按域拆分：旧的混合端点必须消失，
     /// 两个新端点必须存在，避免回退成"菜单+数据权限一次提交"。
     /// </summary>
     [Fact]

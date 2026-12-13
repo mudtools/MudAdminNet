@@ -27,7 +27,7 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;
 
-    // 惰性创建：Testcontainers 在 Build() 阶段即会探测 Docker 端点，必须放入 InitializeAsync 才能被捕获降级
+    // 惰性创建：Testcontainers 在 Build 阶段即会探测 Docker 端点，必须放入 InitializeAsync 才能被捕获降级
     private RabbitMqContainer? _rabbit;
 
     private bool _rabbitStarted;

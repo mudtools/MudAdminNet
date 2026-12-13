@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 权限依赖目录门禁（docs/PRD/权限体系缺陷修复与能力完善方案.md §4.2）：
+/// 权限依赖目录门禁（docs/PRD/权限体系缺陷修复与能力完善方案.md）：
 /// 依赖边只允许"写 → 只读查询"且必须同域，否则登录期展开会把别的域权限注入本端会话。
 /// <list type="bullet">
 /// <item>目标码必须以 <c>:query</c> 结尾（只读白名单为空，未来如放行 <c>:optionselect</c> 需显式登记）；</item>

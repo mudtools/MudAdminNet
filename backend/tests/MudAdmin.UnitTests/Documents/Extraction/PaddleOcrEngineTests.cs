@@ -10,7 +10,7 @@ using SkiaSharp;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 本地 OCR 引擎（PRD-17 FR-OCR-1/FR-OCR-3）：像素守卫边界 + 合成图片真实推理冒烟。
+/// 本地 OCR 引擎：像素守卫边界 + 合成图片真实推理冒烟。
 /// 模型来自 NuGet 包内置资产，不需要仓库 onnx/ 目录，也不依赖外部图片。
 /// </summary>
 public sealed class PaddleOcrEngineTests

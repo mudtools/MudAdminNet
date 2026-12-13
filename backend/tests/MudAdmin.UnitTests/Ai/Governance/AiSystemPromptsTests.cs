@@ -28,7 +28,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
-/// <summary>系统默认提示词判定（docs/需求说明-05-AI.md §5.2.3）：槽位 + 内置助手，不支持删除。</summary>
+/// <summary>系统默认提示词判定（docs/需求说明-05-AI.md）：槽位 + 内置助手，不支持删除。</summary>
 public sealed class AiSystemPromptsTests
 {
     [Fact]

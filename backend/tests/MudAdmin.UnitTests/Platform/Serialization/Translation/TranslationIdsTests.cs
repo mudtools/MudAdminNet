@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Platform.Serialization.Translation;
 
-/// <summary>逗号分隔 ID 解析与译文拼接（对应源 parseLongIds / joinMappedValues）</summary>
+/// <summary>逗号分隔 ID 解析与译文拼接</summary>
 public class TranslationIdsTests
 {
     [Fact]

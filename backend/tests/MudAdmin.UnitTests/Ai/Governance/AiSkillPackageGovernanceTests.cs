@@ -17,7 +17,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
 /// <summary>
-/// PRD-26 复审补齐：上传幂等/升版/并发冲突/补偿、存储回收推进与失败重试、同名多版本绑定不变量。
+///复审补齐：上传幂等/升版/并发冲突/补偿、存储回收推进与失败重试、同名多版本绑定不变量。
 /// </summary>
 public sealed class AiSkillPackageGovernanceTests
 {

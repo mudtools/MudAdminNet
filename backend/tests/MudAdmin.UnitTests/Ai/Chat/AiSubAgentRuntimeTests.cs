@@ -15,7 +15,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>
-/// 子智能体即工具（PRD-23 §3.1）的运行时护栏：深度上限必须在触达模型前拒绝，
+/// 子智能体即工具的运行时护栏：深度上限必须在触达模型前拒绝，
 /// 避免递归引用把上下文与配额成倍放大。
 /// </summary>
 public sealed class AiSubAgentRuntimeTests

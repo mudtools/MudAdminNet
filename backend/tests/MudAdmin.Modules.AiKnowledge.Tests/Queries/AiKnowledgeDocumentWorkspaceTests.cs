@@ -59,7 +59,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         }
     }
 
-    // —— 分页与筛选 ——
+    // 分页与筛选
 
     [Fact]
     public async Task 文档分页应默认返回二十条并给出总数()
@@ -198,7 +198,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         Assert.Equal(0, page.Total);
     }
 
-    // —— 工作台摘要 ——
+    // 工作台摘要
 
     [Fact]
     public async Task 工作台摘要计数应与列表页三计数完全一致()
@@ -278,7 +278,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         Assert.Null(workspace);
     }
 
-    // —— 批量护栏 ——
+    // 批量护栏
 
     [Fact]
     public void 批量入参应去重排序并拒绝空集合()
@@ -325,7 +325,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
                                                     && failure.Reason.Contains("正在索引", StringComparison.Ordinal));
     }
 
-    // —— 夹具 ——
+    // 夹具
 
     private async Task SeedKnowledgeAsync()
     {

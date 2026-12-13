@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
 
 /// <summary>
-/// 迭代 F（BUG-01 / docs/需求说明-06-AI知识库.md §4.1）：区域语义进入索引。
+///：区域语义进入索引。
 /// <para>
 /// 核心不变量：机器描述<b>只</b>进关键词通道与向量文本回退，绝不写进 <see cref="TextChunk.Text"/>；
 /// 纯图形/空表/印章区域即使没有正文也要产出一块可见占位分段，否则该区域在索引里等于不存在。
@@ -149,7 +149,7 @@ public sealed class RegionSemanticsChunkingTests
     }
 
     [Theory]
-    // 摘要进向量拼接（PRD-25 §4.2.3）：正文非空时也要前置摘要，而不是只对空正文生效。
+    // 摘要进向量拼接：正文非空时也要前置摘要，而不是只对空正文生效。
     [InlineData("正文内容", "关键词", "摘要", "摘要\n正文内容")]
     [InlineData("", "关键词", null, "关键词")]
     [InlineData("", null, "摘要", "摘要")]
@@ -180,7 +180,7 @@ public sealed class RegionSemanticsChunkingTests
     [Fact]
     public void 空正文分段带关键词与语义来源应落库诊断字段()
     {
-        // 列宽必须容纳完整标记，否则落库静默截断、常量比较失配（迭代 F 实测暴露过 16 不够）。
+        // 列宽必须容纳完整标记，否则落库静默截断、常量比较失配。
         Assert.True(AiKnowledgeChunk.MaxSemanticSourceLength
             >= AiKnowledgeChunk.SemanticSourceRegionDescription.Length);
 

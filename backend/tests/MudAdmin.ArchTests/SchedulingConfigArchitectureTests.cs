@@ -24,7 +24,7 @@ namespace MudAdmin.ArchTests;
 /// 3) Job 与 Ai 切片不得共享同一执行器（两个执行端会重复触发）。
 /// <para>
 /// 清单上移共享文件后，本门禁必须跟着改读取位置：否则 <c>ReadJobs</c> 读不到任何项，
-/// 三条断言会全部变成空断言的"假绿"（历史教训，见整改方案 v2.0 §4.2）。
+/// 三条断言会全部变成空断言的"假绿"（历史教训，见整改方案 v2.0）。
 /// </para>
 /// </summary>
 public sealed class SchedulingConfigArchitectureTests
@@ -102,9 +102,8 @@ public sealed class SchedulingConfigArchitectureTests
         // Quartz 4.x 的内置方言通过反射加载驱动类型（UseXxx → 固定程序集）：
         //   UseMySqlConnector → MySqlConnector；UseSqlite → Microsoft.Data.Sqlite；
         //   UseSqlServer → Microsoft.Data.SqlClient；UsePostgres → Npgsql；UseOracle → Oracle.ManagedDataAccess。
-        // FreeSql 侧必须引用同一驱动，否则会出现"安装后切 AdoJobStore 缺包启动失败"或两套驱动并存
-        // （连接串语义/连接池/TLS/原生库分裂）。
-        // 已知故障：FreeSql.Provider.MySql 带的是 MySql.Data，Quartz 需要 MySqlConnector。
+        // FreeSql 侧必须引用同一驱动，否则会出现"安装后切 AdoJobStore 缺包启动失败"或两套驱动并存（连接串语义/
+        // 连接池/TLS/原生库分裂）；已知 FreeSql.Provider.MySql 带 MySql.Data，而 Quartz 需要 MySqlConnector。
         // 必须替换而不是追加：两个 provider 同时注册同一 DataType 会冲突。
         var root = FindRepositoryRoot();
 

@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 解析结果缓存（docs/需求说明-05-AI.md §4.2.6 / F6）：
+/// 解析结果缓存（docs/需求说明-05-AI.md / F6）：
 /// 同内容同上限只解析一次，上限不同分别缓存，失败结果短期缓存避免反复 OCR，无上限重载直通。
 /// </summary>
 public sealed class CachedDocumentTextExtractorTests

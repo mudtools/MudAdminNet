@@ -17,7 +17,7 @@ namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
 /// 解析增强：表格 HTML、图注合并、跨页合并、页内坐标与 OCR 行框换算。
-/// 全部为纯构造用例（无 onnx 资产依赖），锁定契约行为（docs/需求说明-06-AI知识库.md §5.4 / §5.5 / §5.9）。
+/// 全部为纯构造用例（无 onnx 资产依赖），锁定契约行为（docs/需求说明-06-AI知识库.md / /）。
 /// </summary>
 public sealed class PdfParsingEnhancementTests
 {
@@ -246,7 +246,7 @@ public sealed class PdfParsingEnhancementTests
     [Fact]
     public void 标题与印章不应跨页合并()
     {
-        // PRD-24 §5.9：只有 Body 续接段落、Table 续接表头；标题/印章原样保留
+        //：只有 Body 续接段落、Table 续接表头；标题/印章原样保留
         var sections = new List<DocumentSection>
         {
             new("第一章", "第一章", 1, 1, Kind: DocumentSectionKind.Title),

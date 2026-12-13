@@ -11,11 +11,11 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests.SystemManagement.Config;
 
 /// <summary>
-/// 字典数据应用层用例测试（对应源 SysDictDataServiceImpl）。
+/// 字典数据应用层用例测试。
 /// </summary>
 public class SysDictDataCommandHandlerTests
 {
-    // —— 新增 ——
+    // 新增
 
     [Fact]
     public async Task 新增应通过聚合工厂创建并回填type列表缓存()
@@ -64,7 +64,7 @@ public class SysDictDataCommandHandlerTests
         await repository.DidNotReceive().AddAsync(Arg.Any<SysDictData>(), Arg.Any<CancellationToken>());
     }
 
-    // —— 修改 ——
+    // 修改
 
     [Fact]
     public async Task 修改不存在应报操作失败()
@@ -107,7 +107,7 @@ public class SysDictDataCommandHandlerTests
             DictType = "sys_user_sex"
         }), CancellationToken.None);
 
-        // 局部更新：null 字段不生效（对应源 MP NOT_NULL 策略）
+        // 局部更新：null 字段不生效
         Assert.Equal("1", entity.DictValue);
         Assert.Equal("男", entity.DictLabel);
         await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_sex",
@@ -115,7 +115,7 @@ public class SysDictDataCommandHandlerTests
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
-    // —— 删除 ——
+    // 删除
 
     [Fact]
     public async Task 删除应批量删除并按类型去重失效缓存()

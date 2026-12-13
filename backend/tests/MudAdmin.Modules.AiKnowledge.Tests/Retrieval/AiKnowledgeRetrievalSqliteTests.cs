@@ -365,7 +365,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         Assert.Equal(2, result.Citations.Count);
         Assert.Equal(301, result.Citations[0].ChunkId);
-        // rerank 原始分 0.9/0.1 先 min-max 归一化到 [0,1] 再参与排序，因此对外分数是 1.0（PRD-25 §4.5）。
+        // rerank 原始分 0.9/0.1 先 min-max 归一化到 [0,1] 再参与排序，因此对外分数是 1.0。
         Assert.Equal(1.0, result.Citations[0].Score, 6);
         Assert.Equal(300, result.Citations[1].ChunkId);
         await _rerank.Received(1).RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(),
@@ -475,7 +475,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     public async Task 空正文语义占位块不应通过历史引用核查()
     {
         await SeedReadyDocumentAsync();
-        // BUG-01 / PRD-25 §4.1.3：历史复核与当轮绑定同口径，空正文块不得出现在可核查引用里。
+        ///：历史复核与当轮绑定同口径，空正文块不得出现在可核查引用里。
         var placeholder = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 3, string.Empty, 0,
             Bytes(1, 0), 1, 400, keywords: "系统架构示意图",
             semanticSource: AiKnowledgeChunk.SemanticSourceRegionDescription);
@@ -907,7 +907,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         public MetricsRecorder()
         {
-            // 触发静态初始化，保证 Start() 之前 instrument 已经发布。
+            // 触发静态初始化，保证 Start 之前 instrument 已经发布。
             _ = AiKnowledgeMetrics.RetrievalDuration;
             _listener.InstrumentPublished = (instrument, listener) =>
             {

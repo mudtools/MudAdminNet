@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.SystemManagement.Rbac;
 
-/// <summary>岗位应用层用例测试（对应源 SysPostServiceImpl + SysPostController 前置校验）。</summary>
+/// <summary>岗位应用层用例测试。</summary>
 public class SysPostCommandHandlerTests
 {
     private static ICurrentUser AdminUser()
