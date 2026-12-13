@@ -23,10 +23,6 @@
     <PackageReference Include="FreeSql" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
   <!-- 安装向导 internal 成员（InstallService 内部方法 / InstallConfigWriter / InstallSecretProvisioner）仅 UnitTests 直接使用 -->

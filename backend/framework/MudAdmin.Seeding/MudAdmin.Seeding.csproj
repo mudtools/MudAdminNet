@@ -17,10 +17,6 @@
 
   <ItemGroup>
     <PackageReference Include="FreeSql" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
   <!-- 种子 internal 类型（InstallSeedData/BuiltInClientAccessPathSynchronizer 等）被安装向导与测试直接使用 -->
