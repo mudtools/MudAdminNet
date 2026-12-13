@@ -46,10 +46,6 @@ export const SUPERADMIN_ROLE_KEY = 'superadmin';
  * 全量权限码（超管持有）
  */
 export const ALL_PERMISSION_CODE = '*:*:*';
-/**
- * 管理员(非超管) 角色key
- */
-export const ADMIN_ROLE_KEY = 'admin';
 
 /**
  * 请求超时（毫秒）：三端与 `@mud/core` 的默认值共用同一常量。

@@ -1,6 +1,7 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 import type { MenuDomain } from '@mud/foundation';
 
+import type { MenuResp } from '../menu/model';
 import type { User } from '../user/model';
 import type { DeptResp, Role } from './model';
 
@@ -191,6 +192,18 @@ export function roleSelectAll(roleId: ID, userIds: IDS) {
   return runtime.http.putWithMsg<void>(
     `${Api.roleAuthSelectAll}?roleId=${roleId}&userIds=${userIds.join(',')}`,
   );
+}
+
+/**
+ * 返回对应角色在指定域的授权树与勾选集合（授权视图：本域全量目录，配角色不需要菜单管理权限）
+ * @param roleId 角色id
+ * @param domain 菜单所属域（admin/biz）
+ * @returns resp
+ */
+export function roleMenuTreeSelect(roleId: ID, domain: MenuDomain) {
+  return runtime.http.get<MenuResp>(`${Api.root}/${roleId}/menu-tree`, {
+    params: { domain },
+  });
 }
 
 /**

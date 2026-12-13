@@ -1398,9 +1398,6 @@
     "SysMenuController.Remove": [
       "system:menu:remove"
     ],
-    "SysMenuController.RoleMenuTreeselect": [
-      "system:menu:query"
-    ],
     "SysMenuController.Treeselect": [
       "system:menu:query"
     ],
@@ -1545,6 +1542,9 @@
     "SysRoleController.List": [
       "system:role:list"
     ],
+    "SysRoleController.MenuTree": [
+      "system:role:query"
+    ],
     "SysRoleController.Optionselect": [
       "system:role:query"
     ],
@@ -1552,7 +1552,7 @@
       "system:role:remove"
     ],
     "SysRoleController.RoleDeptTreeselect": [
-      "system:role:list"
+      "system:role:query"
     ],
     "SysRoleController.SelectAuthUserAll": [
       "system:role:edit"
@@ -1588,7 +1588,8 @@
       "system:user:edit"
     ],
     "SysUserController.DeptTree": [
-      "system:user:list"
+      "system:user:list",
+      "system:user:query"
     ],
     "SysUserController.Edit": [
       "system:user:edit"

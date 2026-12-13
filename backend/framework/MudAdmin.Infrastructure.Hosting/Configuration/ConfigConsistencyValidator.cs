@@ -86,6 +86,19 @@ public static class ConfigConsistencyValidator
                 $"Auth:RefreshTokenExpiresSeconds({refreshExpires}) 小于 Auth:AccessTokenExpiresSeconds({accessExpires})：刷新令牌会先于访问令牌失效"));
         }
 
+        // 2.1) JWT 签名密钥（仅 Api 需要：执行端不签发/校验令牌）。
+        //      未安装（无数据库连接串，尚未完成安装向导）时允许缺失：认证装配对缺失密钥降级为进程内占位密钥，
+        //      安装向导生成密钥前必须先能进入 /install/*，故未安装态不报；已安装却缺失 → 必然无法签发/校验令牌
+        //      （登录全失效），拒绝启动。
+        if (string.Equals(hostRole, "api", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(configuration["FreeSql:ConnectionString"])
+            && Encoding.UTF8.GetByteCount(configuration["Jwt:IssuerSigningKey"] ?? string.Empty) < 32)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Jwt:IssuerSigningKey 缺失或长度不足 32 字节，但已配置数据库连接（视为已安装）：" +
+                "无法签发/校验令牌，请通过 Jwt__IssuerSigningKey 注入或经安装向导生成"));
+        }
+
         // 3) CORS：任意来源 + 允许凭证 = 反射任意 Origin；仅 Development/Local 可接受
         var allowAnyOrigin = configuration.GetValue("Cors:AllowAnyOrigin", false);
         var allowCredentials = configuration.GetValue("Cors:AllowCredentials", false);

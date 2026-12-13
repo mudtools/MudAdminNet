@@ -45,6 +45,8 @@ export interface MenuOption {
   key: string; // 实际上不存在 ide报错
   menuType: string;
   icon: string;
+  /** 权限标识（授权树按权限码搜索） */
+  perms?: string;
 }
 
 /**

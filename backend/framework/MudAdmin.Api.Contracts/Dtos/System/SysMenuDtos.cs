@@ -259,6 +259,9 @@ public class SysMenuTreeVo
     /// <summary>菜单图标</summary>
     public string? Icon { get; set; }
 
+    /// <summary>权限标识（授权树按权限码搜索需要；按钮节点的权限码在这里）</summary>
+    public string? Perms { get; set; }
+
     /// <summary>显示状态</summary>
     public string? Visible { get; set; }
 

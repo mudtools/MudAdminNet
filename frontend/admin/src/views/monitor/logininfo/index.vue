@@ -201,7 +201,7 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
-                v-access:code="['monitor:logininfor:remove']"
+                v-access:code="['monitor:logininfo:remove']"
                 :icon="h(ClearOutlined)"
                 @click="handleClear"
               >
@@ -210,7 +210,7 @@ function syncCheckedRows() {
               <ExportButton
                 :api="loginInfoExport"
                 :file-name="$t('pages.monitor.logininfo.exportFileName')"
-                :permission="['monitor:logininfor:export']"
+                :permission="['monitor:logininfo:export']"
                 :params="buildExportParams"
               />
               <a-button
@@ -218,7 +218,7 @@ function syncCheckedRows() {
                 color="green"
                 variant="solid"
                 type="primary"
-                v-access:code="['monitor:logininfor:unlock']"
+                v-access:code="['monitor:logininfo:unlock']"
                 :icon="h(UnlockOutlined)"
                 @click="handleUnlock"
               >
@@ -228,7 +228,7 @@ function syncCheckedRows() {
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
-                v-access:code="['monitor:logininfor:remove']"
+                v-access:code="['monitor:logininfo:remove']"
                 :icon="h(DeleteOutlined)"
                 @click="handleMultiDelete"
               >
@@ -261,7 +261,7 @@ function syncCheckedRows() {
                 >
                   <action-button
                     danger
-                    v-access:code="['monitor:logininfor:remove']"
+                    v-access:code="['monitor:logininfo:remove']"
                     @click.stop=""
                   >
                     {{ $t('pages.common.delete') }}

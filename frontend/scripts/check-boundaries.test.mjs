@@ -195,7 +195,7 @@ test('共享包常量定义与端点模块不误报', (t) => {
     'packages/foundation/src/core/constants/core.ts',
     `export const SUPERADMIN_ROLE_KEY = 'superadmin';
 export const ALL_PERMISSION_CODE = '*:*:*';
-export const ADMIN_ROLE_KEY = 'admin';
+export const DEFAULT_CLIENT_ID = 'mud-admin-2026';
 export const MENU_DOMAINS = { admin: 'admin', biz: 'biz' };
 `,
   );

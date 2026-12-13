@@ -110,7 +110,11 @@ export const VxeGridStub = defineComponent({
         ...rows.value.map((row, index) =>
           h(
             'div',
-            { class: 'row', 'data-row': index },
+            {
+              class: 'row',
+              'data-row': index,
+              onClick: () => config.onCellClick?.({ row }),
+            },
             (config.columns ?? [])
               .filter((column: any) => column.type !== 'checkbox')
               .map((column: any) => h('span', renderCell(column, row))),

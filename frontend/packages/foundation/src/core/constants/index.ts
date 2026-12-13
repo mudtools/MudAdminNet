@@ -1,5 +1,4 @@
 export {
-  ADMIN_ROLE_KEY,
   ALL_PERMISSION_CODE,
   BUSINESS_SUCCESS_CODE,
   CLIENT_IDS,
@@ -27,6 +26,8 @@ export {
   ELEMENT_ID_MAIN_CONTENT,
   GITEE_LINK,
 } from './globals';
+export { type PermissionCode } from './permission-codes';
+export { PERMISSION_DEPENDENCIES } from './permission-dependencies';
 export {
   buildDeviceIdStorageKey,
   buildRememberUsernameStorageKey,

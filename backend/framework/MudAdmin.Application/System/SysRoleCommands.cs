@@ -1,9 +1,12 @@
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Application.System;
 
@@ -209,11 +212,11 @@ public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, I
 
 /// <summary>
 /// 按域重建角色菜单授权 Handler：
-/// 内置保护 → 数据范围 → 域参数校验 → 强 CAS（版本回传）→ 域一致性校验 → 按域替换 → 刷新在线会话。
+/// 内置保护 → 数据范围 → 域参数校验 → 强 CAS（版本回传）→ 域一致性校验 → 只读依赖补齐 → 按域替换 → 刷新在线会话。
 /// 不做目录祖先补齐：路由读侧已按 ExpandWithAncestors 闭包，写侧补祖先会破坏 menuCheckStrictly 回显。
 /// </summary>
-public sealed class UpdateSysRoleMenusCommandHandler(ISysRoleRepository repository, ISysMenuReader menuReader,
-    ICurrentUser currentUser, IUserSessionManager sessionManager)
+public sealed partial class UpdateSysRoleMenusCommandHandler(ISysRoleRepository repository, ISysMenuReader menuReader,
+    ICurrentUser currentUser, IUserSessionManager sessionManager, ILogger<UpdateSysRoleMenusCommandHandler> logger)
     : ICommandHandler<UpdateSysRoleMenusCommand, int>
 {
     public async ValueTask<int> Handle(UpdateSysRoleMenusCommand command, CancellationToken cancellationToken)
@@ -250,10 +253,59 @@ public sealed class UpdateSysRoleMenusCommandHandler(ISysRoleRepository reposito
         {
             throw new ServiceException("包含不存在、已删除或不属于该域的菜单");
         }
-        await repository.ReplaceMenusAsync(roleId, domain, menuIds, cancellationToken);
+        // 只读依赖补齐：让补码落库、可回显、可审计（登录期还会兜底展开，防止历史授权缺环）
+        var effectiveMenuIds = await ExpandDependenciesAsync(domain, roleId, menuIds, cancellationToken);
+        await repository.ReplaceMenusAsync(roleId, domain, effectiveMenuIds, cancellationToken);
         // 授权变更：即时刷新该角色全部在线会话
         await sessionManager.RefreshByRoleAsync(roleId, cancellationToken);
         return entity.Version ?? 0;
+    }
+
+    /// <summary>
+    /// 按本次提交菜单的权限码补齐只读依赖按钮（同域）：
+    /// 反查 0 条或多条都视为种子配置错误，直接抛业务异常，不允许静默降级。
+    /// </summary>
+    private async Task<long[]> ExpandDependenciesAsync(string domain, long roleId, long[] menuIds,
+        CancellationToken cancellationToken)
+    {
+        if (menuIds.Length == 0)
+        {
+            return menuIds;
+        }
+
+        var perms = await menuReader.GetMenuPermsAsync(domain, menuIds, cancellationToken);
+        var added = PermissionDependencyExpander.ExpandWithSource(perms);
+        if (added.Count == 0)
+        {
+            return menuIds;
+        }
+
+        var expanded = menuIds.ToList();
+        foreach (var (code, sources) in added)
+        {
+            var hits = await menuReader.GetMenuIdsByPermsAsync(domain, [code], cancellationToken);
+            if (hits.Count == 0)
+            {
+                throw new ServiceException($"依赖权限缺少按钮配置：{code}");
+            }
+            if (hits.Count > 1)
+            {
+                throw new ServiceException($"依赖权限存在重复按钮配置：{code}");
+            }
+            expanded.Add(hits[0]);
+            Log.AutoExpandDependency(logger, roleId, domain, code, sources[0], sources.Length);
+        }
+
+        return expanded.Distinct().ToArray();
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "角色授权自动补齐只读依赖：roleId={RoleId} domain={Domain} added={Permission} source={Source} sourceCount={SourceCount}")]
+        public static partial void AutoExpandDependency(ILogger logger, long roleId, string domain, string permission,
+            string source, int sourceCount);
     }
 }
 
@@ -275,6 +327,12 @@ public sealed class UpdateSysRoleDataScopeCommandHandler(ISysRoleRepository repo
 
         await SysRoleGuards.EnsureAllowedAsync(repository, roleId, roleKey: null, loadExisting: true, ct: cancellationToken);
         await SysRoleGuards.EnsureDataScopeAsync(repository, currentUser, [roleId], cancellationToken);
+
+        // 自定义数据权限必须至少选择一个部门：空集合会生成恒假谓词，表现为"保存成功但看不到任何数据"
+        if (string.Equals(body.DataScope, "2", StringComparison.Ordinal) && (body.DeptIds ?? []).Length == 0)
+        {
+            throw new ServiceException("自定义数据权限至少选择一个部门");
+        }
 
         var entity = await repository.GetAsync(roleId, cancellationToken)
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'数据权限失败，请联系管理员");

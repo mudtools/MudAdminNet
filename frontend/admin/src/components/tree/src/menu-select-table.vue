@@ -11,6 +11,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import type { MenuPermissionOption } from './data';
 
 import {
+  computed,
   nextTick,
   onMounted,
   ref,
@@ -21,7 +22,7 @@ import {
 
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { cloneDeep, findGroupParentIds } from '@/utils';
-import { Alert, Checkbox, RadioGroup, Space } from 'antdv-next';
+import { Alert, Checkbox, Input, RadioGroup, Space } from 'antdv-next';
 import { uniq } from 'lodash-es';
 import { VxeGrid } from 'vxe-table';
 
@@ -151,14 +152,101 @@ const gridEvents: VxeGridListeners = {
 };
 
 /**
- * 用于界面显示选中的数量
+ * 用于界面显示选中的数量（菜单 / 按钮分开计数，父节点不混入按钮数）
  */
-const checkedNum = ref(0);
+const checkedCount = ref({ buttons: 0, menus: 0 });
+
+/** 菜单节点与按钮节点 ID 索引：计数时区分"菜单/目录"与"按钮" */
+const menuNodeIds = new Set<number | string>();
+const buttonNodeIds = new Set<number | string>();
+
+function indexNodes(menus: MenuPermissionOption[]) {
+  menus.forEach((item) => {
+    if (item.menuType === 'F') {
+      buttonNodeIds.add(item.id);
+    } else {
+      menuNodeIds.add(item.id);
+    }
+    item.permissions?.forEach((permission) => {
+      buttonNodeIds.add(permission.id);
+    });
+    if (item.children && item.children.length > 0) {
+      indexNodes(item.children as MenuPermissionOption[]);
+    }
+  });
+}
+
 /**
  * 更新选中的数量
  */
 function updateCheckedNumber() {
-  checkedNum.value = getCheckedKeys().length;
+  let menus = 0;
+  let buttons = 0;
+  getCheckedKeys().forEach((key) => {
+    if (buttonNodeIds.has(key)) {
+      buttons += 1;
+    } else if (menuNodeIds.has(key)) {
+      menus += 1;
+    }
+  });
+  checkedCount.value = { buttons, menus };
+}
+
+/** 转换后的树（含 permissions），供关键词过滤使用 */
+const allMenus = shallowRef<MenuPermissionOption[]>([]);
+const keyword = ref('');
+
+function matchesKeyword(item: MenuPermissionOption, text: string) {
+  const label = String(item.label ?? '').toLowerCase();
+  const perms = String(item.perms ?? '').toLowerCase();
+  if (label.includes(text) || perms.includes(text)) {
+    return true;
+  }
+  return (item.permissions ?? []).some(
+    (permission) =>
+      String(permission.label ?? '')
+        .toLowerCase()
+        .includes(text) ||
+      String(permission.perms ?? '')
+        .toLowerCase()
+        .includes(text),
+  );
+}
+
+/**
+ * 关键词命中的节点 + 其祖先（只过滤展示，不改勾选）。
+ * null 表示无关键词、全部可见。
+ */
+const visibleIds = computed<null | Set<number | string>>(() => {
+  const text = keyword.value.trim().toLowerCase();
+  if (!text) {
+    return null;
+  }
+  const keep = new Set<number | string>();
+  const walk = (menus: MenuPermissionOption[]): boolean => {
+    let matched = false;
+    menus.forEach((item) => {
+      const selfMatched = matchesKeyword(item, text);
+      const childMatched =
+        item.children && item.children.length > 0
+          ? walk(item.children as MenuPermissionOption[])
+          : false;
+      if (selfMatched || childMatched) {
+        keep.add(item.id);
+        matched = true;
+      }
+    });
+    return matched;
+  };
+  walk(allMenus.value);
+  return keep;
+});
+
+/** 命中的节点展示，其余行隐藏（行数据与勾选状态都不变） */
+function rowClassName({ row }: { row: MenuPermissionOption }) {
+  return visibleIds.value && !visibleIds.value.has(row.id)
+    ? 'menu-tree-filtered'
+    : '';
 }
 
 /**
@@ -206,8 +294,13 @@ onMounted(() => {
     async (menus) => {
       const clonedMenus = cloneDeep(menus);
       menusWithPermissions(clonedMenus);
+      const menuTree = clonedMenus as MenuPermissionOption[];
+      menuNodeIds.clear();
+      buttonNodeIds.clear();
+      indexNodes(menuTree);
+      allMenus.value = menuTree;
       // console.log(clonedMenus);
-      await tableRef.value?.loadData(clonedMenus);
+      await tableRef.value?.loadData(menuTree);
       // 展开全部 默认true
       if (props.defaultExpandAll) {
         await nextTick();
@@ -385,6 +478,7 @@ defineExpose({
       ref="tableRef"
       class="pt-0 pb-2"
       v-bind="gridOptions"
+      :row-class-name="rowClassName"
       v-on="gridEvents"
     >
       <template #toolbar-left>
@@ -404,17 +498,24 @@ defineExpose({
         >
           <template #message>
             <div>
-              已选中
-              <span class="text-primary mx-1 font-semibold">
-                {{ checkedNum }}
-              </span>
-              个节点
+              {{
+                $t('pages.system.role.selectedSummary', {
+                  menus: checkedCount.menus,
+                  perms: checkedCount.buttons,
+                })
+              }}
             </div>
           </template>
         </Alert>
       </template>
       <template #toolbar-right>
         <Space>
+          <Input
+            v-model:value="keyword"
+            :placeholder="$t('pages.system.role.menuSearchPlaceholder')"
+            allow-clear
+            class="w-[200px]"
+          />
           <a-button @click="setExpandOrCollapse(false)">
             {{ $t('pages.common.collapse') }}
           </a-button>
@@ -438,3 +539,10 @@ defineExpose({
     </VxeGrid>
   </div>
 </template>
+
+<style scoped>
+/* 关键词过滤只隐藏不匹配行，数据与勾选状态保持不变 */
+:deep(.menu-tree-filtered) {
+  display: none;
+}
+</style>

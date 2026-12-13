@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Models;
 
 using MudAdmin.Api.Contracts.Integration;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Identity;
 
@@ -54,7 +55,7 @@ public sealed class LoginUserBuilder(
         var permRoleMap = new Dictionary<string, List<long>>();
         if (isAdmin)
         {
-            menuPerms.Add(MudAdmin.SharedKernel.Security.PermissionConstants.AllPermission);
+            menuPerms.Add(PermissionConstants.AllPermission);
         }
         else if (roles.Count > 0)
         {
@@ -63,14 +64,19 @@ public sealed class LoginUserBuilder(
             var rows = await loginUsers.GetPermissionsAsync(roles.Select(r => r.RoleId).ToList(), domain, ct);
             foreach (var row in rows)
             {
-                menuPerms.Add(row.Permission);
-                if (!permRoleMap.TryGetValue(row.Permission, out var ids))
+                // 兜底展开只读依赖：任何已存在的授权组合都能拿到依赖，避免"按钮可见但详情 403"；
+                // 展开结果与 permRoleMap 在同一循环写入，保持 DataScopeRoleMap 不变量的同源语义。
+                foreach (var code in PermissionDependencyExpander.Expand([row.Permission]))
                 {
-                    permRoleMap[row.Permission] = ids = [];
-                }
-                if (!ids.Contains(row.RoleId))
-                {
-                    ids.Add(row.RoleId);
+                    menuPerms.Add(code);
+                    if (!permRoleMap.TryGetValue(code, out var ids))
+                    {
+                        permRoleMap[code] = ids = [];
+                    }
+                    if (!ids.Contains(row.RoleId))
+                    {
+                        ids.Add(row.RoleId);
+                    }
                 }
             }
         }

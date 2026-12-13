@@ -4,12 +4,14 @@ import type { MenuOption } from '@/api/system/menu/model';
 import type { DeptOption } from '@/api/system/role/model';
 import type { MenuDomain } from '@mud/foundation';
 
+import type { EffectivePermissionsResult } from './effective-permissions';
+
 import { computed, h, nextTick, reactive, ref, watch } from 'vue';
 
-import { roleMenuTreeSelect } from '@/api/system/menu';
 import {
   roleDeptTree,
   roleInfo,
+  roleMenuTreeSelect,
   roleSetDataScope,
   roleSetMenus,
 } from '@/api/system/role';
@@ -19,18 +21,21 @@ import { $t } from '@/locales';
 import { cloneDeep, eachTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { SaveOutlined } from '@antdv-next/icons';
-import { MENU_DOMAINS } from '@mud/foundation';
+import { MENU_DOMAINS, PERMISSION_DEPENDENCIES } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
+  Alert,
   Button,
   Descriptions,
   DescriptionsItem,
   Segmented,
   Select,
+  Tag,
 } from 'antdv-next';
 
 import { resolveDeptScopeIds } from './auth-payload';
 import { authScopeOptions } from './data';
+import { buildEffectivePermissions } from './effective-permissions';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -48,13 +53,14 @@ const authScopeSelectOptions = computed(() =>
  * 菜单按域裁剪、按域独立保存（只替换本域关联），数据权限与菜单授权解耦。
  * 保存接口会回传新版本号，这里写回表单，保证连续保存多个页签不会撞乐观锁。
  */
-type TabKey = 'data' | MenuDomain;
+type TabKey = 'data' | 'effective' | MenuDomain;
 
 const activeTab = ref<TabKey>(MENU_DOMAINS.admin);
 const tabOptions = computed<{ label: string; value: TabKey }[]>(() => [
   { label: t('pages.system.role.adminMenuTab'), value: MENU_DOMAINS.admin },
   { label: t('pages.system.role.bizMenuTab'), value: MENU_DOMAINS.biz },
   { label: t('pages.system.role.dataScopeTab'), value: 'data' },
+  { label: t('pages.system.role.effectiveTab'), value: 'effective' },
 ]);
 const menuDomains: MenuDomain[] = [MENU_DOMAINS.admin, MENU_DOMAINS.biz];
 
@@ -111,6 +117,11 @@ let deptTreeData: DeptOption[] = [];
 const deptTree = ref<DeptOption[]>([]);
 
 const saving = ref(false);
+
+/** 自定义数据权限空部门：会生成恒假谓词（"保存成功但看不到任何数据"），前后端双拒 */
+const customDeptMissing = computed(
+  () => formData.value.dataScope === '2' && formData.value.deptIds.length === 0,
+);
 
 /**
  * 未保存改动按页签独立跟踪（每个页签独立保存）：
@@ -216,7 +227,36 @@ async function ensureMenuTree(domain: MenuDomain) {
   state.loaded = true;
 }
 
+const effectiveResult = ref<EffectivePermissionsResult>();
+
+/** 数据范围摘要：档位文案 + 自定义档位的部门数 */
+const dataScopeSummary = computed(() => {
+  const found = authScopeOptions.find(
+    (item) => item.value === formData.value.dataScope,
+  );
+  return found ? $t(found.label) : String(formData.value.dataScope ?? '');
+});
+
+/** 有效权限页签：两域树都加载完，再按当前勾选实时计算（只读预览，不落库、不改勾选） */
+async function loadEffectivePermissions() {
+  await Promise.all(menuDomains.map((domain) => ensureMenuTree(domain)));
+  effectiveResult.value = buildEffectivePermissions({
+    dataScope: formData.value.dataScope,
+    dependencies: PERMISSION_DEPENDENCIES,
+    deptIds: formData.value.deptIds,
+    domains: menuDomains.map((domain) => ({
+      checkedKeys: checkedKeysOf(domain),
+      domain,
+      menus: menuStates[domain].menus,
+    })),
+  });
+}
+
 watch(activeTab, (value) => {
+  if (value === 'effective') {
+    void loadEffectivePermissions();
+    return;
+  }
   if (value !== 'data') {
     void ensureMenuTree(value);
   }
@@ -265,6 +305,11 @@ async function saveMenus(domain: MenuDomain) {
 async function saveDataScope() {
   const roleId = formData.value.roleId;
   if (roleId == null) {
+    return;
+  }
+  // 自定义数据权限空部门会生成恒假谓词（"保存成功但看不到任何数据"），前后端双拒
+  if (formData.value.dataScope === '2' && formData.value.deptIds.length === 0) {
+    window.message.warning(t('pages.system.role.customDeptRequired'));
     return;
   }
   saving.value = true;
@@ -388,9 +433,16 @@ function handleClosed() {
 
       <!-- 数据权限 -->
       <div v-show="activeTab === 'data'" class="flex flex-col gap-4">
+        <Alert
+          v-if="customDeptMissing"
+          :message="$t('pages.system.role.customDeptRequired')"
+          show-icon
+          type="warning"
+        />
         <div class="flex items-center justify-between text-xs opacity-70">
           <span>{{ $t('pages.system.role.dataScopeTip') }}</span>
           <Button
+            :disabled="customDeptMissing"
             :icon="h(SaveOutlined)"
             :loading="saving"
             size="small"
@@ -423,6 +475,73 @@ function handleClosed() {
             @update:check-strictly="markDataDirty"
             @update:value="markDataDirty"
           />
+        </div>
+      </div>
+
+      <!-- 有效权限（只读预览：真实勾选 + 依赖自动补齐） -->
+      <div
+        v-show="activeTab === 'effective'"
+        class="flex flex-col gap-3 text-sm"
+      >
+        <Alert
+          :message="$t('pages.system.role.effectiveTip')"
+          show-icon
+          type="info"
+        />
+        <div class="text-xs opacity-70">
+          {{ $t('pages.system.role.scopeLabel') }}：{{ dataScopeSummary }}
+          <span v-if="formData.dataScope === '2'">
+            ·
+            {{
+              $t('pages.system.role.effectiveDeptCount', {
+                count: formData.deptIds.length,
+              })
+            }}
+          </span>
+        </div>
+        <div
+          v-for="group in effectiveResult?.groups ?? []"
+          :key="`${group.domain}-${group.module}`"
+          class="rounded border border-solid border-[var(--ant-color-border)] p-2"
+        >
+          <div class="mb-2 flex items-center gap-2 font-medium">
+            <span>{{ group.module }}</span>
+            <Tag color="blue">
+              {{
+                group.domain === MENU_DOMAINS.admin
+                  ? $t('pages.common.adminDomain')
+                  : $t('pages.common.bizDomain')
+              }}
+            </Tag>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Tag v-for="item in group.menus" :key="`m-${item.id}`">
+              {{ item.label }}
+            </Tag>
+            <Tag
+              v-for="item in group.buttons"
+              :key="`b-${item.id}`"
+              :color="item.auto ? 'gold' : 'green'"
+            >
+              {{ item.label }}
+            </Tag>
+          </div>
+        </div>
+        <div v-if="!effectiveResult?.groups.length" class="opacity-60">
+          {{ $t('pages.system.role.effectiveEmpty') }}
+        </div>
+        <div
+          v-if="effectiveResult?.autoAdded.length"
+          class="text-xs opacity-70"
+        >
+          {{ $t('pages.system.role.effectiveAutoAdded') }}：
+          <Tag
+            v-for="item in effectiveResult.autoAdded"
+            :key="`${item.source}-${item.code}`"
+            color="gold"
+          >
+            {{ item.code }} ← {{ item.source }}
+          </Tag>
         </div>
       </div>
     </div>

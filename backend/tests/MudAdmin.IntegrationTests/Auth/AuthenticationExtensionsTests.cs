@@ -414,4 +414,23 @@ public class AuthenticationExtensionsTests
         var body = await new StreamReader(http.Response.Body, Encoding.UTF8).ReadToEndAsync();
         Assert.Contains("\"code\":401", body);
     }
+
+    [Fact]
+    public void 签名密钥缺失时认证Options应可构建并使用占位密钥()
+    {
+        // 未安装态没有 Jwt:IssuerSigningKey：认证 handler 初始化不得抛异常（否则首个请求即 500，
+        // 连 [AllowAnonymous] 的 /install/* 也进不去）；应退化为进程内占位密钥，使匿名端点正常工作。
+        var configuration = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMudAdminAuthentication(configuration);
+        var provider = services.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        var key = options.TokenValidationParameters.IssuerSigningKey;
+        Assert.NotNull(key);
+        Assert.True(key!.KeySize >= 256, $"占位密钥位数不足：{key.KeySize}");
+    }
 }

@@ -74,7 +74,7 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
                 cancellationToken);
 
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false, null, null, null, null, null,
-            cancellationToken, domain: domain);
+            cancellationToken, domain: domain, authorizationView: query.AuthorizationView);
         return new SysRoleMenuTreeVo
         {
             CheckedKeys = checkedKeys,
@@ -149,11 +149,13 @@ internal static class MenuQueries
     public static async Task<List<SysMenu>> LoadAsync(IFreeSql fsql, ICurrentUser currentUser, bool onlyDirAndMenu,
         string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken cancellationToken,
         string? keyword = null, bool includeAncestorDirs = false, string? domain = null, long? businessAppId = null,
-        bool? mobile = null, HashSet<long>? visibleBusinessApps = null)
+        bool? mobile = null, HashSet<long>? visibleBusinessApps = null, bool authorizationView = false)
     {
         var select = fsql.Select<SysMenu>();
 
-        if (!currentUser.IsAdmin)
+        // 授权视图：角色授权弹窗需要"本域可授权全集"，否则委派管理员无法给人授权自己没见过的菜单；
+        // 只放开菜单配置元数据，写操作仍由 role:edit + 数据范围守卫。
+        if (!currentUser.IsAdmin && !authorizationView)
         {
             if (currentUser.UserId is not { } userId)
             {

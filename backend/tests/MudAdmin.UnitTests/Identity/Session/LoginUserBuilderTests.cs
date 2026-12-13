@@ -118,11 +118,11 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
             new() { MenuId = 1001, MenuName = "角色查询", MenuType = "F", Perms = "system:role:list", Status = "0" },
             new() { MenuId = 1002, MenuName = "停用菜单", MenuType = "F", Perms = "system:menu:list", Status = "1" },
             // 业务域菜单：由同一角色授予，但只应进入 biz 域会话
-            new()
-            {
-                MenuId = 1003, MenuName = "我的待办", MenuType = "F", Perms = "workflow:task:list", Status = "0",
+            new() { MenuId = 1003, MenuName = "我的待办", MenuType = "F", Perms = "workflow:task:list", Status = "0",
                 Domain = SysMenuDomains.Biz
-            }
+            },
+            // 写权限：登录期应兜底展开出只读依赖 system:role:query
+            new() { MenuId = 1004, MenuName = "角色修改", MenuType = "F", Perms = "system:role:edit", Status = "0" }
         }).ExecuteAffrows();
         _raw.Insert(new List<SysUserRole>
         {
@@ -136,8 +136,24 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
             new() { RoleId = 2, MenuId = 1000 },
             new() { RoleId = 3, MenuId = 1001 },
             new() { RoleId = 2, MenuId = 1002 },
-            new() { RoleId = 2, MenuId = 1003 }
+            new() { RoleId = 2, MenuId = 1003 },
+            new() { RoleId = 2, MenuId = 1004 }
         }).ExecuteAffrows();
+    }
+
+    [Fact]
+    public async Task 仅授予写权限时应展开只读依赖且数据范围映射同源()
+    {
+        var user = await _loginUsers.GetAsync(100);
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        Assert.NotNull(login);
+        Assert.Contains("system:role:edit", login.MenuPermission);
+        // 登录兜底展开：写权限自动带出只读查询，避免"按钮可见但点开详情 403"
+        Assert.Contains("system:role:query", login.MenuPermission);
+        // 数据范围映射必须与展开结果同源：补出的码归属实际授予它的角色
+        Assert.True(login.DataScopeRoleMap.TryGetValue("system:role:query", out var ids));
+        Assert.Equal([2L], ids);
     }
 
     [Fact]

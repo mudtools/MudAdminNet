@@ -68,6 +68,37 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
+    public void Api已安装却缺JWT签名密钥应拒绝启动()
+    {
+        // 已配置数据库连接（视为已安装）却缺签名密钥：无法签发/校验令牌，登录全失效 → 拒绝启动
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("FreeSql:ConnectionString", "Server=.;Database=mudadmin"),
+            ("Jwt:IssuerSigningKey", "too-short")), "Production", hostRole: "api");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("Jwt:IssuerSigningKey"));
+    }
+
+    [Fact]
+    public void Api未安装且缺JWT签名密钥不应报错以允许进入安装向导()
+    {
+        // 尚未配置数据库连接（安装向导完成前）：缺密钥属正常，认证降级为进程内占位密钥，不应产生任何 issue
+        var issues = ConfigConsistencyValidator.FindIssues(Config(), "Production", hostRole: "api");
+
+        Assert.DoesNotContain(issues, issue => issue.Message.Contains("Jwt:IssuerSigningKey"));
+    }
+
+    [Fact]
+    public void 执行端不校验JWT签名密钥()
+    {
+        // JobWorker / AiWorker 不签发也不校验令牌，即使已安装也不应因 JWT 密钥缺失报错
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("FreeSql:ConnectionString", "Server=.;Database=mudadmin")), "Production", hostRole: "worker");
+
+        Assert.DoesNotContain(issues, issue => issue.Message.Contains("Jwt:IssuerSigningKey"));
+    }
+
+    [Fact]
     public void AI已启用且列加密开启不应告警()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(

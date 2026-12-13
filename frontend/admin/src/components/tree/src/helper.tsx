@@ -3,6 +3,7 @@ import type { VxeGridInstance } from 'vxe-table';
 
 import type { MenuPermissionOption } from './data';
 
+import { $t } from '@/locales';
 import { eachTree, treeToList } from '@/utils';
 import { notification } from 'antdv-next';
 import { difference, isEmpty, isUndefined } from 'lodash-es';
@@ -68,6 +69,7 @@ export function menusWithPermissions(menus: MenuOption[]) {
         return {
           id: permission.id,
           label: permission.label,
+          perms: permission.perms,
           checked: false,
         };
       });
@@ -151,10 +153,13 @@ function validateMenuTree(menu: MenuOption) {
   if (menu.menuType === 'C') {
     menu.children?.forEach?.((item) => {
       if (['C', 'M'].includes(item.menuType)) {
-        const description = `错误用法: [${menu.label} - 菜单]下不能放 目录/菜单 -> [${item.label}]`;
+        const description = $t('pages.system.role.usageMenuError', {
+          child: item.label,
+          menu: menu.label,
+        });
         console.warn(description);
         notification.warning({
-          title: '提示',
+          title: $t('pages.system.role.usageErrorTitle'),
           description,
           duration: 0,
         });
@@ -168,10 +173,13 @@ function validateMenuTree(menu: MenuOption) {
      */
     menu.children?.forEach?.((item) => {
       if (['C', 'F', 'M'].includes(item.menuType)) {
-        const description = `错误用法: [${menu.label} - 按钮]下不能放置'目录/菜单/按钮' -> [${item.label}]`;
+        const description = $t('pages.system.role.usageButtonError', {
+          child: item.label,
+          menu: menu.label,
+        });
         console.warn(description);
         notification.warning({
-          title: '提示',
+          title: $t('pages.system.role.usageErrorTitle'),
           description,
           duration: 0,
         });

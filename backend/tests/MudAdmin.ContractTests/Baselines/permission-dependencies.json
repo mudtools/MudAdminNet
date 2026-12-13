@@ -1,0 +1,15 @@
+{
+  "system:role:edit": [
+    "system:role:query"
+  ],
+  "system:user:add": [
+    "system:post:query",
+    "system:role:query",
+    "system:user:query"
+  ],
+  "system:user:edit": [
+    "system:post:query",
+    "system:role:query",
+    "system:user:query"
+  ]
+}

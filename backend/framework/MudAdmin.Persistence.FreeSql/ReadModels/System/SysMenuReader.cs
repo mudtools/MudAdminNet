@@ -108,6 +108,36 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
         return rows.Select(r => r.MenuId).Where(id => !parentIds.Contains(id)).ToList();
     }
 
+    public async Task<IReadOnlyList<long>> GetMenuIdsByPermsAsync(string domain,
+        IReadOnlyCollection<string> perms, CancellationToken ct = default)
+    {
+        var codes = perms as string[] ?? perms.ToArray();
+        if (codes.Length == 0)
+        {
+            return [];
+        }
+
+        return await Select()
+            .Where(a => a.Domain == domain && a.MenuType == SystemConstants.TypeButton)
+            .Where(a => codes.Contains(a.Perms!))
+            .ToListAsync(a => a.MenuId, ct);
+    }
+
+    public async Task<IReadOnlyList<string>> GetMenuPermsAsync(string domain,
+        IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
+    {
+        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        return await Select()
+            .Where(a => a.Domain == domain && idArray.Contains(a.MenuId))
+            .Where(a => a.Perms != null && a.Perms != "")
+            .ToListAsync(a => a.Perms!, ct);
+    }
+
     private ISelect<SysMenu> Select()
         => fsql.Select<SysMenu>();
 }

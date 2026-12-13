@@ -159,10 +159,20 @@ public sealed class SysRoleController(
     public async Task<R<IReadOnlyList<SysRoleVo>>> Optionselect([FromQuery] long[]? roleIds, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysRoleOptionsQuery(roleIds), ct));
 
+    /// <summary>
+    /// 角色菜单授权树（GET /system/role/{roleId}/menu-tree?domain=；授权视图返回本域全量目录）。
+    /// 配角色不应要求菜单管理权限，故从 /system/menu/roleMenuTreeselect 迁到角色域。
+    /// </summary>
+    [OperLog("角色管理", BusinessType.Query, Action = "查询角色菜单树", Target = "角色", TargetRouteKey = "roleId")]
+    [HttpGet("{roleId:long}/menu-tree")]
+    [RequirePermission("system:role:query")]
+    public async Task<R<SysRoleMenuTreeVo>> MenuTree(long roleId, [FromQuery] string? domain, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetRoleMenuTreeSelectQuery(roleId, domain, AuthorizationView: true), ct));
+
     /// <summary>角色部门树（GET /system/role/deptTree/{roleId}；checkedKeys + depts）</summary>
     [OperLog("角色管理", BusinessType.Query, Action = "查询角色部门树", Target = "角色", TargetRouteKey = "roleId")]
     [HttpGet("deptTree/{roleId:long}")]
-    [RequirePermission("system:role:list")]
+    [RequirePermission("system:role:query")]
     public async Task<R<SysRoleDeptTreeVo>> RoleDeptTreeselect(long roleId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysRoleDeptTreeQuery(roleId), ct));
 

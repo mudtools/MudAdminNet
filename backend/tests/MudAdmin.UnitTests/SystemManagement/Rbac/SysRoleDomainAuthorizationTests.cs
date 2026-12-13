@@ -53,7 +53,14 @@ public sealed class SysRoleDomainAuthorizationTests : IDisposable
                 perms: "system:user:list"),
             Menu(10L, SystemConstants.TopParentId, "我的任务", "task", SystemConstants.TypeDir, SysMenuDomains.Biz),
             Menu(BizLeafId, 10L, "我的待办", "taskWaiting", SystemConstants.TypeMenu, SysMenuDomains.Biz,
-                perms: "workflow:task:list")
+                perms: "workflow:task:list"),
+            // 依赖反查样本：写权限同时存在隐藏 C 菜单与 F 按钮，反查必须只命中 F 按钮
+            Menu(20L, 1L, "角色修改", "roleEdit", SystemConstants.TypeButton, SysMenuDomains.Admin,
+                perms: "system:role:edit"),
+            Menu(21L, 1L, "角色查询", "roleQuery", SystemConstants.TypeButton, SysMenuDomains.Admin,
+                perms: "system:role:query"),
+            Menu(22L, 1L, "角色修改页", "roleEditPage", SystemConstants.TypeMenu, SysMenuDomains.Admin,
+                perms: "system:role:edit")
         }).ExecuteAffrows();
 
         _fsql.Insert(new SysRole
@@ -140,6 +147,52 @@ public sealed class SysRoleDomainAuthorizationTests : IDisposable
             await TreeHandler().Handle(new GetRoleMenuTreeSelectQuery(RoleId, domain), CancellationToken.None));
 
         Assert.Equal("菜单所属域非法", ex.Message);
+    }
+
+    [Fact]
+    public async Task 授权视图应对非超管返回本域全量目录()
+    {
+        // 非超管且自身无角色关联：默认导航视图为空树
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.IsAdmin.Returns(false);
+        currentUser.UserId.Returns(UserId);
+        var handler = new GetRoleMenuTreeSelectQueryHandler(_fsql, currentUser, _repository, new SysMenuReader(_fsql));
+
+        var navigation = await handler.Handle(
+            new GetRoleMenuTreeSelectQuery(RoleId, SysMenuDomains.Admin), CancellationToken.None);
+        Assert.Empty(navigation.Menus);
+
+        // 授权视图：返回本域全量目录与目标角色勾选集合，供委派管理员给人授权
+        var authorization = await handler.Handle(
+            new GetRoleMenuTreeSelectQuery(RoleId, SysMenuDomains.Admin, AuthorizationView: true),
+            CancellationToken.None);
+        Assert.Equal("系统管理", Assert.Single(authorization.Menus).Label);
+        Assert.Equal([AdminLeafId], authorization.CheckedKeys.ToArray());
+    }
+
+    [Fact]
+    public async Task 按权限码反查只命中F型按钮()
+    {
+        var reader = new SysMenuReader(_fsql);
+
+        var ids = await reader.GetMenuIdsByPermsAsync(SysMenuDomains.Admin, ["system:role:edit"],
+            CancellationToken.None);
+
+        // 22 号 C 菜单同码但非按钮，必须排除
+        Assert.Equal([20L], ids.ToArray());
+    }
+
+    [Fact]
+    public async Task 取菜单权限码应忽略空权限()
+    {
+        var reader = new SysMenuReader(_fsql);
+
+        var perms = await reader.GetMenuPermsAsync(SysMenuDomains.Admin, [1L, AdminLeafId, 20L],
+            CancellationToken.None);
+
+        Assert.Equal(2, perms.Count);
+        Assert.Contains("system:user:list", perms);
+        Assert.Contains("system:role:edit", perms);
     }
 
     [Fact]

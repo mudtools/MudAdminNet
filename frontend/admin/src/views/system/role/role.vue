@@ -29,7 +29,6 @@ import {
   PlusOutlined,
 } from '@antdv-next/icons';
 import {
-  ADMIN_ROLE_KEY,
   EnableStatus,
   SUPERADMIN_ROLE_ID,
   SUPERADMIN_ROLE_KEY,
@@ -162,9 +161,7 @@ function handleMultiDelete() {
   });
 }
 
-const { hasAccessByCodes, hasAccessByRoles } = useAccess();
-
-const isSuperAdmin = computed(() => hasAccessByRoles([SUPERADMIN_ROLE_KEY]));
+const { hasAccessByCodes } = useAccess();
 
 const [RoleAuthModal, authModalApi] = useVbenModal({
   connectedComponent: roleAuthModal,
@@ -210,6 +207,9 @@ function handleSearchSubmit(data: Record<string, any>) {
 }
 
 function handleSearchReset() {
+  // 重置后右栏回到"请选择角色"：清空联动记录并通知右栏，避免再点同一行右侧不刷新
+  lastRoleId.value = '';
+  emitter.emit('reset');
   reload();
 }
 
@@ -327,6 +327,9 @@ function syncCheckedRows() {
             <div class="ml-2 text-[13px] text-[#999]">
               {{ $t('pages.system.role.listTip') }}
             </div>
+            <div class="ml-2 text-[13px] text-[#999]">
+              {{ $t('pages.system.role.selectionTip') }}
+            </div>
           </template>
           <template #status="{ row }">
             <ApiSwitch
@@ -334,21 +337,13 @@ function syncCheckedRows() {
               :api="(checked) => handleChangeStatus(checked, row)"
               :disabled="
                 row.roleId === SUPERADMIN_ROLE_ID ||
-                row.roleKey === ADMIN_ROLE_KEY ||
                 !hasAccessByCodes(['system:role:edit'])
               "
               @reload="() => query()"
             />
           </template>
           <template #action="{ row }">
-            <!-- 租户管理员不可修改admin角色 防止误操作 -->
-            <!-- 超级管理员可通过租户切换来操作租户管理员角色 -->
-            <template
-              v-if="
-                !row.superAdmin &&
-                (row.roleKey !== ADMIN_ROLE_KEY || isSuperAdmin)
-              "
-            >
+            <template v-if="!row.superAdmin">
               <Space>
                 <action-button
                   v-access:code="['system:role:edit']"

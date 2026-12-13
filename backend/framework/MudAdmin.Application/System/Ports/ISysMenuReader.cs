@@ -46,4 +46,15 @@ public interface ISysMenuReader
     /// </summary>
     Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly, string? domain,
         CancellationToken ct = default);
+
+    /// <summary>取指定域内给定菜单的非空权限码（授权保存时用于计算只读依赖补齐）</summary>
+    Task<IReadOnlyList<string>> GetMenuPermsAsync(string domain, IReadOnlyCollection<long> menuIds,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 按权限码反查域内 F 型按钮菜单 ID（0/1/N 由调用方判定）。
+    /// 必须限定 F 型：种子中 <c>system:role:edit</c> 同时是隐藏 C 菜单与 F 按钮，含 C 会反查到错误菜单。
+    /// </summary>
+    Task<IReadOnlyList<long>> GetMenuIdsByPermsAsync(string domain, IReadOnlyCollection<string> perms,
+        CancellationToken ct = default);
 }

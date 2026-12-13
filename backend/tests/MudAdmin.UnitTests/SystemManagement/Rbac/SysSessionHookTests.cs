@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 using NSubstitute;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
@@ -116,9 +118,12 @@ public class SysSessionHookTests
         var menuReader = Substitute.For<ISysMenuReader>();
         menuReader.CountInDomainAsync(SysMenuDomains.Admin, Arg.Any<IReadOnlyCollection<long>>(),
             Arg.Any<CancellationToken>()).Returns(2);
+        menuReader.GetMenuPermsAsync(SysMenuDomains.Admin, Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns([]);
         var sessionManager = Substitute.For<IUserSessionManager>();
 
-        var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(), sessionManager);
+        var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(), sessionManager,
+            Substitute.For<ILogger<UpdateSysRoleMenusCommandHandler>>());
         var version = await handler.Handle(new UpdateSysRoleMenusCommand(new SysRoleMenusBo
         {
             Version = 1,
@@ -148,7 +153,8 @@ public class SysSessionHookTests
             Arg.Any<CancellationToken>()).Returns(1);
 
         var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(),
-            Substitute.For<IUserSessionManager>());
+            Substitute.For<IUserSessionManager>(),
+            Substitute.For<ILogger<UpdateSysRoleMenusCommandHandler>>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysRoleMenusCommand(new SysRoleMenusBo
             {
@@ -187,6 +193,98 @@ public class SysSessionHookTests
 
         await repository.Received(1).ReplaceDeptScopesAsync(9,
             Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 0), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 按域重建菜单授权应补齐只读依赖按钮并落库()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
+        role.RoleId = 9;
+        role.Version = 1;
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
+        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+        var menuReader = Substitute.For<ISysMenuReader>();
+        menuReader.CountInDomainAsync(SysMenuDomains.Admin, Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns(1);
+        menuReader.GetMenuPermsAsync(SysMenuDomains.Admin, Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns(["system:role:edit"]);
+        menuReader.GetMenuIdsByPermsAsync(SysMenuDomains.Admin,
+                Arg.Is<IReadOnlyCollection<string>>(perms => perms.Contains("system:role:query")),
+                Arg.Any<CancellationToken>())
+            .Returns([77L]);
+
+        var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(),
+            Substitute.For<IUserSessionManager>(),
+            Substitute.For<ILogger<UpdateSysRoleMenusCommandHandler>>());
+        await handler.Handle(new UpdateSysRoleMenusCommand(new SysRoleMenusBo
+        {
+            Version = 1,
+            RoleId = 9,
+            RoleName = "普通角色",
+            Domain = SysMenuDomains.Admin,
+            MenuIds = [10]
+        }), CancellationToken.None);
+
+        await repository.Received(1).ReplaceMenusAsync(9, SysMenuDomains.Admin,
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 2 && ids.Contains(10L) && ids.Contains(77L)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 依赖目标缺少按钮配置时应拒绝保存()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
+        role.RoleId = 9;
+        role.Version = 1;
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
+        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+        var menuReader = Substitute.For<ISysMenuReader>();
+        menuReader.CountInDomainAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns(1);
+        menuReader.GetMenuPermsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>()).Returns(["system:role:edit"]);
+        menuReader.GetMenuIdsByPermsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(),
+            Arg.Any<CancellationToken>()).Returns([]);
+
+        var handler = new UpdateSysRoleMenusCommandHandler(repository, menuReader, Admin(),
+            Substitute.For<IUserSessionManager>(),
+            Substitute.For<ILogger<UpdateSysRoleMenusCommandHandler>>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysRoleMenusCommand(new SysRoleMenusBo
+            {
+                Version = 1,
+                RoleId = 9,
+                RoleName = "普通角色",
+                Domain = SysMenuDomains.Admin,
+                MenuIds = [10]
+            }), CancellationToken.None));
+
+        Assert.Equal("依赖权限缺少按钮配置：system:role:query", ex.Message);
+        await repository.DidNotReceive().ReplaceMenusAsync(Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 自定义数据权限空部门应拒绝()
+    {
+        var repository = Substitute.For<ISysRoleRepository>();
+
+        var handler = new UpdateSysRoleDataScopeCommandHandler(repository, Admin(),
+            Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysRoleDataScopeCommand(new SysRoleDataScopeBo
+            {
+                Version = 1,
+                RoleId = 9,
+                RoleName = "普通角色",
+                DataScope = "2",
+                DeptIds = []
+            }), CancellationToken.None));
+
+        Assert.Equal("自定义数据权限至少选择一个部门", ex.Message);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

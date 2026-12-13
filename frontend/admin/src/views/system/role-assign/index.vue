@@ -31,7 +31,7 @@ import {
   UserDeleteOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Dropdown, Popconfirm, Spin } from 'antdv-next';
+import { Dropdown, Empty, Popconfirm, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { emitter } from '../role/mitt';
@@ -157,7 +157,7 @@ function handleSearchReset() {
 /** 窄分栏下的次高频操作，统一收进“更多”下拉 */
 const moreMenuItems = computed<MenuProps['items']>(() => {
   const items: MenuProps['items'] = [];
-  if (hasAccessByCodes(['system:role:remove'])) {
+  if (hasAccessByCodes(['system:role:edit'])) {
     items.push({
       danger: true,
       disabled: checkedRows.value.length === 0,
@@ -198,7 +198,12 @@ onMounted(() => {
     await query();
   });
   emitter.on('reset', async () => {
+    // 重置后回到"未选择角色"：清空标题、选中项与分页，右栏显示 Empty 而不是空表格
     roleId.value = '';
+    title.value = t('pages.system.roleAssign.selectRole');
+    checkedRows.value = [];
+    tableRef.value?.clearCheckboxRow();
+    tableRef.value?.clearCheckboxReserve();
     await reload();
   });
 });
@@ -228,7 +233,7 @@ onBeforeUnmount(() => {
             :icon="h(UserAddOutlined)"
             :disabled="roleId === ''"
             type="primary"
-            v-access:code="['system:role:add']"
+            v-access:code="['system:role:edit']"
             @click="handleAdd"
           >
             {{ $t('pages.system.roleAssign.authorizeUsers') }}
@@ -248,7 +253,14 @@ onBeforeUnmount(() => {
         </template>
       </SearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
+        <div
+          v-if="roleId === ''"
+          class="flex h-full items-center justify-center"
+        >
+          <Empty :description="$t('pages.system.roleAssign.selectRole')" />
+        </div>
         <VxeGrid
+          v-else
           ref="tableRef"
           class="pt-0 pb-2"
           v-bind="gridOptions"
@@ -271,7 +283,7 @@ onBeforeUnmount(() => {
             >
               <action-button
                 danger
-                v-access:code="['system:role:remove']"
+                v-access:code="['system:role:edit']"
                 @click.stop=""
               >
                 {{ $t('pages.common.cancel') }}

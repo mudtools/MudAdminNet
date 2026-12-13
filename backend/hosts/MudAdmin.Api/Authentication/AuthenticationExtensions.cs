@@ -35,12 +35,16 @@ public static partial class AuthenticationExtensions
             .AddJwtBearer(options =>
             {
                 var jwt = configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
-                // 签名密钥必须由部署注入（Jwt__IssuerSigningKey）。这里给出可读错误而不是让
-                // SymmetricSecurityKey 抛 IDX10703（"key length is zero" 对运维毫无指向性）。
-                if (Encoding.UTF8.GetByteCount(jwt.IssuerSigningKey ?? string.Empty) < 32)
+                // 签名密钥缺失/过短时不能在此抛异常：JwtBearer 的 options 委托在首个请求初始化 handler 时执行，
+                // 一旦抛出，连 [AllowAnonymous] 的 /install/* 也会 500，安装向导永远进不去（首装死锁）。
+                // 这里退化为进程内随机占位密钥，使 handler 能初始化：匿名端点正常工作，任何带 token 的请求
+                // 因验签失败按 401 处理；"已安装却缺密钥"由启动自检 ConfigConsistencyValidator 拒绝启动兜底。
+                var signingKeyBytes = string.IsNullOrWhiteSpace(jwt.IssuerSigningKey)
+                    ? null
+                    : Encoding.UTF8.GetBytes(jwt.IssuerSigningKey);
+                if (signingKeyBytes is null || signingKeyBytes.Length < 32)
                 {
-                    throw new InvalidOperationException(
-                        "Jwt:IssuerSigningKey 未配置或长度不足 32 字节：请通过环境变量 Jwt__IssuerSigningKey 注入 HS256 签名密钥");
+                    signingKeyBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
                 }
 
                 options.RequireHttpsMetadata = false;
@@ -48,7 +52,7 @@ public static partial class AuthenticationExtensions
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.IssuerSigningKey!)),
+                    IssuerSigningKey = new SymmetricSecurityKey(signingKeyBytes),
                     ValidateIssuer = true,
                     ValidIssuer = jwt.Issuer,
                     ValidateAudience = true,

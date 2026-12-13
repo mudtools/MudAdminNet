@@ -190,6 +190,7 @@ public static class SysMenuPresentation
                 Weight = menu.OrderNum,
                 MenuType = menu.MenuType,
                 Icon = menu.Icon,
+                Perms = menu.Perms,
                 Visible = menu.Visible,
                 Status = menu.Status
             };

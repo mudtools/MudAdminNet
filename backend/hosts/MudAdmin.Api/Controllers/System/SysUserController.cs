@@ -238,10 +238,10 @@ public sealed class SysUserController(
         return R.Ok();
     }
 
-    /// <summary>用户筛选用的部门树（GET /system/user/deptTree）</summary>
+    /// <summary>用户筛选用与新增/编辑共用的部门树（GET /system/user/deptTree；列表筛选与表单同权）</summary>
     [OperLog("用户管理", BusinessType.Query, Action = "查询用户部门树", Target = "用户")]
     [HttpGet("deptTree")]
-    [RequirePermission("system:user:list")]
+    [RequirePermission("system:user:list", "system:user:query")]
     public async Task<R<IReadOnlyList<SysDeptTreeVo>>> DeptTree([FromQuery] SysDeptBo dept, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDeptTreeQuery(dept.DeptId, dept.ParentId, dept.DeptName,
             dept.DeptCategory, dept.Status, dept.BelongDeptId), ct));

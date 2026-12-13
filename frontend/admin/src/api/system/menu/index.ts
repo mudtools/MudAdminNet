@@ -1,14 +1,13 @@
 import type { ID, IDS } from '@/api/common';
 import type { MenuDomain } from '@mud/foundation';
 
-import type { Menu, MenuOption, MenuQuery, MenuResp } from './model';
+import type { Menu, MenuOption, MenuQuery } from './model';
 
 import { runtime } from '@/runtime';
 
 enum Api {
   menuList = '/system/menu/list',
   menuTreeSelect = '/system/menu/treeselect',
-  roleMenuTree = '/system/menu/roleMenuTreeselect',
   root = '/system/menu',
 }
 
@@ -52,18 +51,6 @@ export function menuUpdate(data: Partial<Menu>) {
  */
 export function menuRemove(menuIds: IDS) {
   return runtime.http.deleteWithMsg<void>(`${Api.root}/${menuIds}`);
-}
-
-/**
- * 返回对应角色在指定域的菜单树与勾选集合
- * @param roleId 角色id
- * @param domain 菜单所属域（admin/biz）
- * @returns resp
- */
-export function roleMenuTreeSelect(roleId: ID, domain: MenuDomain) {
-  return runtime.http.get<MenuResp>(`${Api.roleMenuTree}/${roleId}`, {
-    params: { domain },
-  });
 }
 
 /**

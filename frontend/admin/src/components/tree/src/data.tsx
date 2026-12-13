@@ -4,6 +4,7 @@ import type { VxeGridProps } from 'vxe-table';
 
 import { h } from 'vue';
 
+import { $t } from '@/locales';
 import { menuTypes } from '@/views/system/menu/data';
 import { VbenIcon } from '@mud/ui/icons';
 
@@ -11,6 +12,8 @@ export interface Permission {
   checked: boolean;
   id: ID;
   label: string;
+  /** 权限标识（用于授权树关键词搜索） */
+  perms?: string;
 }
 
 export interface MenuPermissionOption extends MenuOption {
@@ -18,14 +21,24 @@ export interface MenuPermissionOption extends MenuOption {
 }
 
 export const nodeOptions = [
-  { label: '节点关联', value: true },
-  { label: '节点独立', value: false },
+  {
+    get label() {
+      return $t('pages.system.role.association');
+    },
+    value: true,
+  },
+  {
+    get label() {
+      return $t('pages.system.role.independent');
+    },
+    value: false,
+  },
 ];
 
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'checkbox',
-    title: '菜单名称',
+    title: 'pages.system.menu.name',
     field: 'label',
     treeNode: true,
     headerAlign: 'left',
@@ -33,7 +46,7 @@ export const columns: VxeGridProps['columns'] = [
     width: 230,
   },
   {
-    title: '图标',
+    title: 'pages.system.menu.icon',
     field: 'icon',
     width: 80,
     slots: {
@@ -50,14 +63,14 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '类型',
+    title: 'pages.system.menu.menuType',
     field: 'menuType',
     width: 80,
     slots: {
       default: ({ row }) => {
         const current = menuTypes[row.menuType as 'C' | 'F' | 'M'];
         if (!current) {
-          return '未知';
+          return $t('pages.system.menu.types.unknown');
         }
         return (
           <span class="flex items-center justify-center gap-1">
@@ -69,7 +82,7 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: '权限标识',
+    title: 'pages.system.menu.perms',
     field: 'permissions',
     headerAlign: 'left',
     align: 'left',

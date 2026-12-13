@@ -8,9 +8,9 @@ import RolePanel from './role.vue';
 <template>
   <Page
     :auto-content-height="true"
-    content-class="flex flex-col lg:flex-row gap-3"
+    content-class="flex flex-col xl:flex-row gap-3"
   >
-    <RolePanel class="flex-4/7 overflow-hidden" />
-    <AuthUserPanel class="flex-3/7 overflow-hidden" />
+    <RolePanel class="min-w-0 flex-1 overflow-hidden" />
+    <AuthUserPanel class="hidden w-[360px] shrink-0 overflow-hidden xl:block" />
   </Page>
 </template>

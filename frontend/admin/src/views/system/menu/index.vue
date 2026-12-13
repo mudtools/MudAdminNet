@@ -22,11 +22,7 @@ import {
   PlusOutlined,
   SettingOutlined,
 } from '@antdv-next/icons';
-import {
-  ADMIN_ROLE_KEY,
-  MENU_DOMAINS,
-  SUPERADMIN_ROLE_KEY,
-} from '@mud/foundation';
+import { MENU_DOMAINS, SUPERADMIN_ROLE_KEY } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Popconfirm,
@@ -399,14 +395,14 @@ function setExpandOrCollapse(expand: boolean) {
 
 /**
  * 与后台逻辑相同
- * 只有租户管理和超级管理能访问菜单管理
+ * 只有超级管理员能访问菜单管理
  * 注意: 只有超管才能对菜单进行`增删改`操作
  * 注意: 只有超管才能对菜单进行`增删改`操作
  * 注意: 只有超管才能对菜单进行`增删改`操作
  */
 const { hasAccessByRoles } = useAccess();
 const isAdmin = computed(() => {
-  return hasAccessByRoles([ADMIN_ROLE_KEY, SUPERADMIN_ROLE_KEY]);
+  return hasAccessByRoles([SUPERADMIN_ROLE_KEY]);
 });
 
 function handleSearchSubmit(data: Record<string, any>) {
