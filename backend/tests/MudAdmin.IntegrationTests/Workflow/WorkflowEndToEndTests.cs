@@ -280,9 +280,9 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.Equal(403, Code(await PostJson(instanceViewer, "/workflow/task/getNextNodeList",
             new { taskId = 1 })));
 
-        // 事件等待记录统一由 workflow:eventWait:list 把关：实例查看权限读不到
+        // 事件等待记录统一由 workflow:eventWait:list 把关：实例查看权限读不到（唯一端点）
         Assert.Equal(403, Code(await GetR(instanceViewer,
-            "/workflow/event/wait/list?pageNum=1&pageSize=10")));
+            "/workflow/eventWait/list?pageNum=1&pageSize=10")));
 
         // 有任务权限时通过鉴权（任务不存在返回业务错误/空数据，不再是 403）
         var taskUser = await factory.CreateClientForAsync(

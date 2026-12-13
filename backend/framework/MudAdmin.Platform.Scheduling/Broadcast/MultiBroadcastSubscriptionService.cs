@@ -41,15 +41,7 @@ internal sealed partial class MultiBroadcastSubscriptionService(
             return;
         }
 
-        var data = new JobDataMap
-        {
-            [MudAdminJob.ExecutorNameKey] = descriptor.Name,
-            [MudAdminJob.JobParamsKey] = message.JobParams ?? string.Empty,
-            [MudAdminJob.WfContextKey] = message.WfContext ?? string.Empty,
-            [MudAdminJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture),
-            [MudAdminJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture),
-            [MudAdminJob.BroadcastDeliveredKey] = "true"
-        };
+        var data = BroadcastJobData.Build(descriptor, message);
 
         await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
         Log.LogDelivered(logger, descriptor.Name);

@@ -25,7 +25,7 @@ namespace MudAdmin.UnitTests.SystemManagement.Storage;
 /// <summary>上传/删除用例测试（key 生成、服务商落库、存储清理）。</summary>
 public class SysOssCommandHandlerTests
 {
-    private static (UploadSysOssCommandHandler Handler, ISysOssRepository Repository,
+    private static (UploadSysOssStreamCommandHandler Handler, ISysOssRepository Repository,
         LocalOssStorageProvider Provider, string Root) Build(long maxFileSize = 20 * 1024 * 1024)
     {
         var root = Path.Combine(Path.GetTempPath(), "mudadmin-oss-cmd-" + Guid.NewGuid().ToString("N"));
@@ -49,7 +49,7 @@ public class SysOssCommandHandlerTests
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
 
-        return (new UploadSysOssCommandHandler(resolver, repository, currentUser,
+        return (new UploadSysOssStreamCommandHandler(resolver, repository, currentUser,
             Options.Create(new OssOptions { MaxFileSize = maxFileSize }), TimeProvider.System), repository, provider, root);
     }
 
@@ -59,8 +59,9 @@ public class SysOssCommandHandlerTests
         var (handler, repository, provider, root) = Build();
         try
         {
+            using var body = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
             var result = await handler.Handle(
-                new UploadSysOssCommand("报告.txt", "text/plain", Encoding.UTF8.GetBytes("abc")),
+                new UploadSysOssStreamCommand("报告.txt", "text/plain", body.Length, body),
                 CancellationToken.None);
 
             Assert.Equal("报告.txt", result.FileName);
@@ -90,8 +91,10 @@ public class SysOssCommandHandlerTests
     {
         var (handler, _, _, _) = Build();
 
+        using var body = new MemoryStream([]);
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
-            await handler.Handle(new UploadSysOssCommand("a.txt", "text/plain", []), CancellationToken.None));
+            await handler.Handle(new UploadSysOssStreamCommand("a.txt", "text/plain", 0, body),
+                CancellationToken.None));
         Assert.Equal("上传文件不能为空", ex.Message);
     }
 
@@ -102,9 +105,10 @@ public class SysOssCommandHandlerTests
         var (handler, repository, provider, root) = Build(maxFileSize: 4);
         try
         {
+            using var body = new MemoryStream(Encoding.UTF8.GetBytes("12345"));
             var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
                 await handler.Handle(
-                    new UploadSysOssCommand("big.txt", "text/plain", Encoding.UTF8.GetBytes("12345")),
+                    new UploadSysOssStreamCommand("big.txt", "text/plain", body.Length, body),
                     CancellationToken.None));
 
             Assert.Contains("超过上限", ex.Message);

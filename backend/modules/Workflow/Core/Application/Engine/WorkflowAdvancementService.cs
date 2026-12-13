@@ -106,27 +106,9 @@ public sealed class WorkflowAdvancementService(
         }
 
         // 系统自动推进同样经过分派/完成/创建监听器（抄送、消息等扩展不区分人工/自动办理）
-        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
-        var context = new WorkflowListenerContext
-        {
-            Definition = definition,
-            Instance = instance,
-            Node = nodes.FirstOrDefault(node => node.NodeCode == fromNodeCode),
-            Task = closedTask,
-            NextNodes = betweenNodes,
-            NextTasks = plan.Tasks,
-            Variables = variableMap,
-            Approvers = desiredApprovers,
-            ApplyNodeCode = applyNodeCode,
-            Handler = "system",
-            SkipType = WorkflowSkipType.Pass
-        };
-        await listeners.NotifyAsync(WorkflowListenerTypes.Assignment, context, ct);
-        await planner.ApplyApproverOverridesAsync(plan, desiredApprovers, ct);
-        WorkflowNextTaskPlanner.EnsureApprovers(plan);
-        await listeners.NotifyAsync(WorkflowListenerTypes.Finish, context, ct);
-        await planner.DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
-            "system", null, WorkflowSkipType.Pass, ct);
+        await WorkflowTaskDispatch.ExecuteAsync(planner, listeners, definition, instance,
+            nodes.FirstOrDefault(node => node.NodeCode == fromNodeCode), closedTask, betweenNodes, plan, variableMap,
+            applyNodeCode, "system", null, WorkflowSkipType.Pass, ct);
 
         instance.Variable = WorkflowVariables.Serialize(variableMap);
         await runtime.UpdateInstanceAsync(instance, ct);

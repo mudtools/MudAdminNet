@@ -16,6 +16,9 @@
     <PackageReference Include="FreeSql" />
     <PackageReference Include="Quartz" />
     <PackageReference Include="Mediator.Abstractions" />
+    <!-- token 计数唯一实现（模块与 AI 适配器共用同一口径），仅编译期依赖 -->
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
+    <PackageReference Include="Microsoft.ML.Tokenizers.Data.Cl100kBase" />
   </ItemGroup>
 
 </Project>

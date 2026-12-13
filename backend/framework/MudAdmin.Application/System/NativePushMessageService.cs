@@ -49,7 +49,7 @@ public sealed partial class NativePushMessageService(
 
     private async Task NotifyAsync(IReadOnlyList<long>? userIds, PushPayload payload, CancellationToken ct)
     {
-        if (!SupportsNative(payload))
+        if (!PushMessageRules.Supports(payload))
         {
             return;
         }
@@ -83,11 +83,6 @@ public sealed partial class NativePushMessageService(
         }
     }
 
-    private static bool SupportsNative(PushPayload payload)
-        => payload is not null
-           && payload.Type is PushType.Message or PushType.Notice
-           && payload.Source != PushSource.Llm;
-
     private static NativePushMessage CreateMessage(PushPayload payload)
     {
         var data = new Dictionary<string, string>
@@ -101,23 +96,15 @@ public sealed partial class NativePushMessageService(
                 : JsonSerializer.Serialize(payload.Data, JsonOptions)
         };
         var content = payload.Message;
-        if (string.IsNullOrWhiteSpace(content) && payload.Data is IDictionary<string, object?> map
-            && map.TryGetValue("noticeContent", out var noticeContent))
+        if (string.IsNullOrWhiteSpace(content))
         {
-            content = noticeContent?.ToString();
+            content = PushMessageRules.ResolveNoticeContent(payload);
         }
         return new NativePushMessage(
-            string.IsNullOrWhiteSpace(payload.Message) ? NativeTitle(payload) : "新消息",
+            string.IsNullOrWhiteSpace(payload.Message) ? PushMessageRules.ResolveTitle(payload) : "新消息",
             content ?? "您有一条新消息",
             data);
     }
-
-    private static string NativeTitle(PushPayload payload) => payload.Source switch
-    {
-        PushSource.Workflow => "工作流消息",
-        PushSource.Notice or PushType.Notice => "通知公告",
-        _ => "系统消息"
-    };
 
     private static partial class Log
     {

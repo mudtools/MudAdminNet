@@ -199,26 +199,9 @@ public sealed class GetPermissionPageQueryHandler(
     {
         var user = DocumentReadGuard.RequireUser(currentUser);
         var select = await accessChecker.ApplyVisibilityAsync(user, DocumentActions.View, ct: cancellationToken);
-        select = select.WhereIf(!string.IsNullOrWhiteSpace(query.Page.Keyword),
-                a => a.Name.Contains(query.Page.Keyword!) || a.Code.Contains(query.Page.Keyword!))
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Page.Status), a => a.Status == query.Page.Status);
-
-        if (query.Page.CategoryId is > 0)
-        {
-            var ids = DocumentCategoryTree.Descendants(await categories.ListAsync(cancellationToken),
-                query.Page.CategoryId.Value);
-            select = select.Where(a => ids.Contains(a.CategoryId));
-        }
-        if (query.Page.TagIds.Count > 0)
-        {
-            var tagIds = query.Page.TagIds.Distinct().ToArray();
-            var bindings = await fsql.Select<DocumentTagBinding>().Where(a => tagIds.Contains(a.TagId))
-                .ToListAsync(cancellationToken);
-            var ids = bindings.GroupBy(a => a.DocumentId)
-                .Where(a => a.Select(b => b.TagId).Distinct().Count() == tagIds.Length)
-                .Select(a => a.Key).ToArray();
-            select = select.Where(a => ids.Contains(a.Id));
-        }
+        select = await DocumentVisibilityQuery.ApplyAsync(select,
+            new DocumentVisibilityFilter(query.Page.Keyword, query.Page.Status, query.Page.CategoryId,
+                query.Page.TagIds), fsql, categories, cancellationToken);
 
         var page = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);

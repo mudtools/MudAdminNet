@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Ai.Serialization;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -167,7 +168,7 @@ public sealed partial class MetadataExtractor(
     /// <summary>解析并二次过滤：只保留声明键，枚举字段落入白名单之外的取值直接丢弃。</summary>
     private static Dictionary<string, object> ParseFields(string? response, IReadOnlyList<AiMetadataField> schema)
     {
-        var json = ExtractJson(response);
+        var json = AiJsonReplyExtractor.Extract(response);
         if (json is null)
         {
             return new Dictionary<string, object>(StringComparer.Ordinal);
@@ -265,64 +266,6 @@ public sealed partial class MetadataExtractor(
     private static bool EnumAllows(AiMetadataField field, string value)
         => field.Enum is not { Count: > 0 }
            || field.Enum.Any(item => string.Equals(item.Trim(), value, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>从回复中提取第一个完整 JSON 对象（兼容代码块包裹与前后说明文字）。</summary>
-    private static string? ExtractJson(string? content)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            return null;
-        }
-        var text = CodeFencePattern().Replace(content, string.Empty).Trim();
-        var start = text.IndexOf('{');
-        if (start < 0)
-        {
-            return null;
-        }
-        var depth = 0;
-        var inString = false;
-        var escaped = false;
-        for (var i = start; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (inString)
-            {
-                if (escaped)
-                {
-                    escaped = false;
-                }
-                else if (ch == '\\')
-                {
-                    escaped = true;
-                }
-                else if (ch == '"')
-                {
-                    inString = false;
-                }
-                continue;
-            }
-            switch (ch)
-            {
-                case '"':
-                    inString = true;
-                    break;
-                case '{':
-                    depth++;
-                    break;
-                case '}':
-                    depth--;
-                    if (depth == 0)
-                    {
-                        return text[start..(i + 1)];
-                    }
-                    break;
-            }
-        }
-        return null;
-    }
-
-    [GeneratedRegex("```[a-zA-Z]*|```", RegexOptions.Compiled)]
-    private static partial Regex CodeFencePattern();
 
     private static partial class Log
     {

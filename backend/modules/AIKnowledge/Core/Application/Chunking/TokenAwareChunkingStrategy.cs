@@ -1,3 +1,4 @@
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
@@ -17,8 +18,8 @@ public sealed class TokenAwareChunkingStrategy : IChunkingStrategy
             throw new DomainException("文档未包含可索引文本");
         }
 
-        var tokenizer = KnowledgeTokenizer.TryGet(options.TokenizerModel);
-        if (tokenizer is null)
+        var offsets = TokenCounter.TryGetTokenOffsets(options.TokenizerModel, text);
+        if (offsets is null)
         {
             // tokenizer 不可用：退化为递归字符分块，保证索引可持续。
             return new RecursiveChunkingStrategy().Chunk(text, options);
@@ -27,7 +28,7 @@ public sealed class TokenAwareChunkingStrategy : IChunkingStrategy
         var window = Math.Max(1, options.TargetTokens);
         var overlap = Math.Clamp(options.OverlapTokens, 0, window - 1);
 
-        var windows = TokenWindowSplitter.Split(tokenizer, text, window, overlap);
+        var windows = TokenWindowSplitter.Split(offsets, text.Length, window, overlap);
         var chunks = new List<TextChunk>(windows.Count);
         foreach (var win in windows)
         {

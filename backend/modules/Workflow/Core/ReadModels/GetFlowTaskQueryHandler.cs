@@ -40,7 +40,6 @@ public sealed class GetFlowTaskQueryHandler(
         var configured = SplitList(ext.GetValueOrDefault(WorkflowConstants.ExtButtonPermission));
         vo.ButtonList = configured.Length > 0 ? configured : WorkflowConstants.DefaultButtonPermissions;
         vo.VarList = ParseKeyValues(ext.GetValueOrDefault("VariablesEnum"));
-        vo.CopyList = [];
 
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == vo.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -61,28 +60,7 @@ public sealed class GetFlowTaskQueryHandler(
             .LeftJoin((t, d, i) => d.Id == t.DefinitionId)
             .LeftJoin((t, d, i) => i.Id == t.InstanceId)
             .Where((t, d, i) => t.Id == taskId && (t.DelFlag == null || t.DelFlag != "1"))
-            .FirstAsync((t, d, i) => new FlowTaskVo
-            {
-                Id = t.Id,
-                CreateTime = t.CreateTime,
-                UpdateTime = t.UpdateTime,
-                DefinitionId = t.DefinitionId,
-                InstanceId = t.InstanceId,
-                FlowName = d.FlowName,
-                BusinessId = i.BusinessId,
-                NodeCode = t.NodeCode,
-                NodeName = t.NodeName,
-                NodeType = t.NodeType,
-                FormBindingSnapshot = t.FormBinding,
-                FlowCode = d.FlowCode,
-                Version = d.Version,
-                TaskVersion = t.Version,
-                FlowStatus = i.FlowStatus,
-                Category = d.Category,
-                CreateBy = i.CreateBy,
-                BusinessCode = i.BusinessCode,
-                BusinessTitle = i.BusinessTitle
-            }, ct);
+            .FirstAsync(FlowTaskProjection.ToVo, ct);
         if (vo is not null)
         {
             (vo.FormCustom, vo.FormPath) = FormBindingView.Of(vo.FormBindingSnapshot);

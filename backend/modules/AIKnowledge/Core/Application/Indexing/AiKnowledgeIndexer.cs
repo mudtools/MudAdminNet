@@ -15,6 +15,7 @@ using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
@@ -246,7 +247,7 @@ public sealed partial class AiKnowledgeIndexer(
                         ? items[visibleIndex]
                         : null;
                     vector = vectors[visibleIndex];
-                    tokenCount = KnowledgeTokenizer.Count(limits.ChunkTokenizerModel, chunk.Text);
+                    tokenCount = TokenCounter.Count(limits.ChunkTokenizerModel, chunk.Text);
                     visibleIndex++;
                 }
                 chunks[index] = new AiKnowledgeIndexChunk(index + 1, chunk.Text, tokenCount, vector,

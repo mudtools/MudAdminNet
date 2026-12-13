@@ -236,22 +236,9 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
             return PageResult.Build<AiKnowledgeDocumentVo>();
         }
 
-        var select = fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId);
-        if (query.OnlyFailed)
-        {
-            select = select.Where(a => a.Status == AiKnowledgeDocumentStatus.Failed
-                                       || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
-        }
-        else
-        {
-            // 关键词复用查询护栏（去空白 + 64 字符上限），与分段/目录查询保持一致。
-            var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
-            select = select
-                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
-                .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
-                .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
-                    a => a.VectorSyncStatus == query.VectorSyncStatus);
-        }
+        var select = AiKnowledgeDocumentFilter.Apply(
+            fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId),
+            query.Keyword, query.Status, query.VectorSyncStatus, query.OnlyFailed);
 
         var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
         var pageNum = Math.Max(1, query.Page.PageNum ?? PageQuery.DefaultPageNum);
@@ -292,21 +279,9 @@ public sealed class GetAiKnowledgeDocumentExportQueryHandler(
             return [];
         }
 
-        var select = fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId);
-        if (query.OnlyFailed)
-        {
-            select = select.Where(a => a.Status == AiKnowledgeDocumentStatus.Failed
-                                       || a.VectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed);
-        }
-        else
-        {
-            var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
-            select = select
-                .WhereIf(keyword is not null, a => a.FileName.Contains(keyword!) || a.Code.Contains(keyword!))
-                .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
-                .WhereIf(!string.IsNullOrWhiteSpace(query.VectorSyncStatus),
-                    a => a.VectorSyncStatus == query.VectorSyncStatus);
-        }
+        var select = AiKnowledgeDocumentFilter.Apply(
+            fsql.Select<AiKnowledgeDocument>().Where(a => a.KnowledgeId == query.KnowledgeId),
+            query.Keyword, query.Status, query.VectorSyncStatus, query.OnlyFailed);
 
         var rows = await select.OrderByDescending(a => a.CreateTime).OrderBy(a => a.Id)
             .Take(MaxRows).ToListAsync(cancellationToken);

@@ -38,7 +38,8 @@ public sealed class InfrastructureBoundaryTests
         [Documents] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
         // Identity 经 Application.ISysConfigRepository 读取锁定参数，Domain 引用属真实依赖
         [Identity] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
-        [Ai] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
+        // Ai 经 Abstractions 共用 token 计数口径（ADR-1：用量估算与知识分块必须同一实现）
+        [Ai] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
         [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
     };
 
@@ -89,6 +90,8 @@ public sealed class InfrastructureBoundaryTests
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
+        // token 计数唯一实现（模块与 AI 适配器共用），只允许落在抽象程序集
+        ("Microsoft.ML.Tokenizers", [Abstractions]),
     ];
 
     /// <summary>§8.1-1：模块程序集只允许引用白名单（出现适配器或组合根即失败）</summary>

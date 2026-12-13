@@ -197,28 +197,9 @@ public sealed class WorkflowTaskCompletionService(
         }
 
         // 分派 → 落实办理人 → 完成 → 创建（源 ListenerUtil 的 assignment/endCreateListener 两段）
-        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
-        var finishContext = new WorkflowListenerContext
-        {
-            Definition = definition,
-            Instance = instance,
-            Node = completion.CurrentNode,
-            Task = task,
-            NextNodes = betweenNodes,
-            NextTasks = plan.Tasks,
-            Variables = variableMap,
-            Approvers = desiredApprovers,
-            ApplyNodeCode = applyNodeCode,
-            Handler = userId.ToString(CultureInfo.CurrentCulture),
-            Message = bo.Message,
-            SkipType = skipType
-        };
-        await listeners.NotifyAsync(WorkflowListenerTypes.Assignment, finishContext, ct);
-        await planner.ApplyApproverOverridesAsync(plan, desiredApprovers, ct);
-        WorkflowNextTaskPlanner.EnsureApprovers(plan);
-        await listeners.NotifyAsync(WorkflowListenerTypes.Finish, finishContext, ct);
-        await planner.DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
-            userId.ToString(CultureInfo.CurrentCulture), bo.Message, skipType, ct);
+        await WorkflowTaskDispatch.ExecuteAsync(planner, listeners, definition, instance, completion.CurrentNode, task,
+            betweenNodes, plan, variableMap, applyNodeCode, userId.ToString(CultureInfo.CurrentCulture), bo.Message,
+            skipType, ct);
 
         // 抄送/通知配置是一次性办理上下文（源 finish 结束后 removeVariables），不随实例长期保存
         variableMap.Remove(WorkflowVariables.FlowCopyList);
