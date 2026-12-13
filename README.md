@@ -1,5 +1,7 @@
 # MudAdmin.Net
 
+**简体中文** | [English](README.en.md)
+
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10/11 + Vue 3** 重写版本。
 
 后端为 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端是以 `frontend/` 为根的 **pnpm workspace**：管理端由 **bell-plus / Vben 5.7** 演进而来，另有业务工作台与 Vant + Capacitor 移动端，十二个共享包统一请求、会话、存储、UI、AI、文档与工程化能力。项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
