@@ -203,9 +203,10 @@ public sealed partial class WorkflowEventWaitService(
         // 中断型先闭合附属待办：去向节点取边界分支的首个展开落点（只做路径展开，不预执行穿透节点，避免抄送/消息重复产生）
         if (interrupting)
         {
-            var landing = WorkflowPath.ExpandGateway(nodes, skips,
+            var route = WorkflowPath.ExpandGateway(nodes, skips,
                 WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.Pass, null),
-                variableMap, spelBeans).FirstOrDefault();
+                variableMap, spelBeans);
+            var landing = route.Count > 0 ? route[0] : null;
             if (!await taskWriter.CloseAsync([task], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, landing,
                     "system", $"边界事件[{eventLabel}]触发", instance.Variable, ct))
             {

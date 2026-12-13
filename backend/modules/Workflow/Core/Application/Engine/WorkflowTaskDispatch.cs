@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Engine;
 
 /// <summary>
-/// 新建待办后的固定派发序列（唯一实现）：提交办理人覆盖 → 兜底办理人 → Assignment 监听器 → Finish 监听器 → 建任务派发。
+/// 新建待办后的固定派发序列（唯一实现）：Assignment 监听器 → 提交办理人覆盖 → 兜底办理人 → Finish 监听器 → 建任务派发。
 /// <para>
 /// 事务语义：调用方负责事务边界；本方法只是把"监听器顺序 + 办理人落实 + 派发"收口，
 /// 人工办理、自动推进与边界事件三条路径共用，避免复制后顺序漂移。
