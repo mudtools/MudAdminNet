@@ -246,7 +246,7 @@ All four hosts load configuration in the same order (shared baseline → shared 
 
 **Executor (JobWorker / AiWorker / Worker) deployment notes**: none of them exposes `/install` and none needs to run the installer. Connection settings come from the API installation output; pick one of the following:
 
-- **Local publish debugging**: copy `appsettings.Install.json` from the API directory into each executor directory (one snapshot each) and start with `DOTNET_ENVIRONMENT=Development`. Cross-host development overrides (development encryption password, `Scheduling:UseAdoStore=true`, `Oss:RootPath`) come from the repository's `appsettings.Shared.Development.json`; the `Local` environment and `appsettings.Local.json` have been removed.
+- **Local publish debugging**: copy `appsettings.Install.json` from the API directory into each executor directory (one snapshot each) and start with `DOTNET_ENVIRONMENT=Development` (or the equivalent `Local`). Cross-host development overrides (development encryption password, `Scheduling:UseAdoStore=true`, `Oss:RootPath`) come from the repository's `appsettings.Shared.Development.json`; `appsettings.Local.json` has been removed.
 - **Aspire dev orchestration**: the AppHost's `WithReference` injects connection environment variables into every host, so no file copying is needed.
 - **Production / cluster**: inject `FreeSql__ConnectionString` / `Redis__Configuration` through container orchestration or a secret manager; cross-process file sharing is not allowed.
 

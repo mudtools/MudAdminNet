@@ -1,13 +1,9 @@
-using Mediator;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
-using MudAdmin.SharedKernel.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.DocumentLibrary.Controllers;

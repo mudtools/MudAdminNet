@@ -216,7 +216,7 @@ JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创
 
 | 形态 | 连接配置来源 | 执行端侧要求 |
 | ---- | ------------ | ---------------- |
-| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照 | 用仓库自带的 `appsettings.Shared.Development.json` 提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Development` 启动；`appsettings.Local.json` 与 `Local` 环境已移除，需要额外覆盖时用环境变量 |
+| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照 | 用仓库自带的 `appsettings.Shared.Development.json` 提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Development`（或等价的 `Local`）启动；`appsettings.Local.json` 已移除，需要额外覆盖时用环境变量 |
 | Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给三个宿主注入连接环境变量，无需复制文件 | 无额外文件；环境变量优先级高于配置文件 |
 | 生产 / 集群 | 容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`（必要时含 `Scheduling__ConnectionString`） | 禁止跨进程文件共享，也不得配置 `Install:ConfigFile` 指向 Api 目录 |
 
