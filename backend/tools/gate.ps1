@@ -106,9 +106,12 @@ try {
     if ($buildExit -ne 0) { $failed.Add('build') }
 
     # ---- 测试工程自动发现：建了测试工程就必须被执行 ----
+    # 相对路径用字符串裁剪而非 [System.IO.Path]::GetRelativePath（后者 .NET Core 才有，Windows PowerShell 5.1 不可用）
     $suites = @(Get-ChildItem -Path (Join-Path $backendRoot 'tests') -Recurse -Filter '*.csproj' -File |
             Where-Object { $_.FullName -notmatch '\\TestKit\\' } |
-            ForEach-Object { ([System.IO.Path]::GetRelativePath($backendRoot, $_.FullName)) -replace '\\', '/' } |
+            ForEach-Object {
+                $_.FullName.Substring($backendRoot.Length).TrimStart([char]'\', [char]'/').Replace('\', '/')
+            } |
             Sort-Object)
     if ($suites.Count -eq 0) {
         Write-Host '未发现任何测试工程（tests/**/*.csproj）' -ForegroundColor Red

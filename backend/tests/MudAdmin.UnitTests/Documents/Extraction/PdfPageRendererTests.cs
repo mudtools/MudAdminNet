@@ -5,7 +5,6 @@ using MudAdmin.Documents.Extraction;
 
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
-using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 
 namespace MudAdmin.UnitTests.Documents.Extraction;
@@ -71,11 +70,18 @@ public class PdfPageRendererTests
         Assert.IsType<DocumentPageImage>(images[0]);
     }
 
-    /// <summary>生成最小 PDF；每页一个参数，null 表示该页无文本层。</summary>
+    /// <summary>
+    /// 生成最小 PDF；每页一个参数，null 表示该页无文本层。
+    /// <para>
+    /// 文本一律用仓库内置的 Noto 字体<b>嵌入</b>，不用 Standard-14：渲染非内嵌字体时 PdfPig 会去宿主
+    /// 系统字体目录按名查找字体，宿主存在无法解析的字体文件时查找抛异常、整页渲染被跳过——
+    /// 那属于宿主环境问题，与本用例要验证的"渲染与页序"无关，嵌入字体让结论只取决于代码。
+    /// </para>
+    /// </summary>
     private static byte[] BuildPdf(params string?[] texts)
     {
         var builder = new PdfDocumentBuilder();
-        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var font = builder.AddTrueTypeFont(EmbeddedFont);
         foreach (var text in texts)
         {
             var page = builder.AddPage(PageSize.A4);
@@ -85,5 +91,18 @@ public class PdfPageRendererTests
             }
         }
         return builder.Build();
+    }
+
+    /// <summary>内置字体（MudAdmin.Documents 的内嵌资源，与 PDF 导出用的是同一份）。</summary>
+    private static readonly byte[] EmbeddedFont = LoadEmbeddedFont();
+
+    private static byte[] LoadEmbeddedFont()
+    {
+        const string resource = "MudAdmin.Documents.Pdf.Fonts.NotoSansSC-VF.ttf";
+        using var stream = typeof(PdfPageRenderer).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"未找到内置字体资源：{resource}");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 }
