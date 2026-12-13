@@ -183,6 +183,19 @@ public sealed class ConfigFileExtensionsTests
     }
 
     [Fact]
+    public void Local环境应回退加载Development共享覆盖()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddMudAdminSharedConfiguration(environmentName: "Local");
+
+        // Local 与 Development 等价（HostEnvironmentNames.IsDevelopmentLike），开发覆盖只有一份：
+        // 不回退会让 Local 拿不到 Encryption:Password，被启动自检拒绝（配置一致性自检失败）
+        Assert.Equal("../../data/upload", configuration["Oss:RootPath"]);
+        Assert.Equal("True", configuration["Scheduling:UseAdoStore"]);
+        Assert.False(string.IsNullOrWhiteSpace(configuration["Encryption:Password"]));
+    }
+
+    [Fact]
     public void 共享环境覆盖文件缺失时不报错且基线仍生效()
     {
         var configuration = new ConfigurationManager();
