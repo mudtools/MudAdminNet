@@ -129,7 +129,7 @@ internal static class FlowEventWaitReader
     }
 }
 
-/// <summary>事件等待分页 Handler（对应源 GET /workflow/eventWait/list）</summary>
+/// <summary>事件等待分页 Handler</summary>
 public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitListQuery, PageResult<FlowEventWaitVo>>
 {
@@ -188,7 +188,7 @@ public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>各状态计数 Handler（对应源 GET /workflow/eventWait/summary）</summary>
+/// <summary>各状态计数 Handler</summary>
 public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitSummaryQuery, IReadOnlyDictionary<string, long>>
 {
@@ -216,7 +216,7 @@ public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>事件等待详情 Handler（对应源 GET /workflow/eventWait/{id}）</summary>
+/// <summary>事件等待详情 Handler</summary>
 public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitDetailQuery, FlowEventWaitVo?>
 {

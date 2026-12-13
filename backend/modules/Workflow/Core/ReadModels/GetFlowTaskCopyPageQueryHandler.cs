@@ -11,7 +11,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 抄送任务分页 Handler（对应源 FlwTaskMapper.getTaskCopyByPage）：
+/// 抄送任务分页 Handler
 /// flow_cc 接收行关联 flow_his_task，再带出实例/定义/业务扩展；按抄送时间倒序，回填已读状态。
 /// </summary>
 public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)

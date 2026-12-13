@@ -34,26 +34,14 @@ public sealed partial class KnowledgeChunker(
     /// 索引入口：先按 <c>ChunkingStrategy</c> 选策略，再按 <c>ParentChildEnabled</c> 决定是否做父子二次切分
     /// （父子是正交开关，不再隐式覆盖分块策略）。
     /// </summary>
-    /// <param name="sections">结构化片段；与 <paramref name="text"/> 同源。</param>
-    /// <param name="text">全文。</param>
-    /// <param name="sentenceVectors">语义策略所需的预计算句向量；其余策略忽略。</param>
-    /// <param name="sizing">知识库级数值覆盖；缺省表示全用全局值。</param>
-    /// <param name="preset">库级场景预设；缺省表示沿用全局策略。</param>
-    /// <param name="overlapPercent">库级重叠百分比（0–50）；缺省表示沿用固定重叠字符数。</param>
-    /// <param name="notes">
-    /// 分块阶段产生的文档级注记出口（当前含 presentation 单页密度告警与 qa 无效行统计）；
-    /// 传 null 时只记日志，不产出注记。
-    /// </param>
+    /// <param name="sections">结构化片段；与 <paramref name="text"/> 同源。</param><param name="text">全文。</param>
+    /// <param name="sentenceVectors">语义策略所需的预计算句向量；其余策略忽略。</param><param name="sizing">知识库级数值覆盖；缺省表示全用全局值。</param>
+    /// <param name="preset">库级场景预设；缺省表示沿用全局策略。</param><param name="overlapPercent">库级重叠百分比（0–50）；缺省表示沿用固定重叠字符数。</param>
+    /// <param name="notes">分块阶段的文档级注记出口（presentation 单页密度告警、qa 无效行统计）；传 null 时只记日志。</param>
     /// <param name="fileName">原文件名；qa 预设据此判断是否支持（txt/csv/md）。</param>
-    /// <param name="parentChild">
-    /// 父子分块开关的生效值（库级覆盖或全局值）；传 null 时取全局 <c>Ai:Rag:ParentChildEnabled</c>。
-    /// </param>
-    /// <param name="knowledgeId">知识库标识；参与父块键计算，缺省为 0（仅分块预览场景）。</param>
-    /// <param name="documentId">文档标识；参与父块键计算，缺省为 0（仅分块预览场景）。</param>
-    /// <param name="tableRowsPerChunk">
-    /// 库级表格行粒度（PRD-25 §4.2，BUG-02）；仅 <c>table</c> 预设且非父子模式生效，
-    /// 空或 0 表示沿用整表自适应切片。
-    /// </param>
+    /// <param name="parentChild">父子开关生效值；null 时取全局 <c>Ai:Rag:ParentChildEnabled</c>。</param>
+    /// <param name="knowledgeId">知识库标识；参与父块键计算，缺省为 0。</param><param name="documentId">文档标识；参与父块键计算，缺省为 0。</param>
+    /// <param name="tableRowsPerChunk">库级表格行粒度；仅 <c>table</c> 预设且非父子模式生效，空或 0 表示沿用整表自适应切片。</param>
     public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
         IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null,
         string? preset = null, int? overlapPercent = null, ICollection<string>? notes = null,
@@ -103,7 +91,7 @@ public sealed partial class KnowledgeChunker(
         var presentation = string.Equals(preset, AiKnowledgeChunkingPresets.Presentation,
             StringComparison.OrdinalIgnoreCase);
         var strategy = Resolve(preset);
-        // table 预设 + 库级行粒度（BUG-02 / PRD-25 §4.2）：表格区域前置按数据行切片，表头进 PrefixText。
+        // table 预设 + 库级行粒度：表格区域前置按数据行切片，表头进 PrefixText。
         // 仅在非父子模式下启用——父子会在区域内部再切一次，与行粒度叠加会破坏“一片 N 行”的语义。
         if (string.Equals(preset, AiKnowledgeChunkingPresets.Table, StringComparison.OrdinalIgnoreCase)
             && tableRowsPerChunk is > 0
@@ -123,7 +111,7 @@ public sealed partial class KnowledgeChunker(
                 : strategy.ChunkSections(sections, text, options);
         return Finalize(chunks);
 
-        // 页内坐标回填（PRD-20 §4.3.5）：仅当块起点恰好是某片段起点时落 Top/Left，其余留空。
+        // 页内坐标回填：仅当块起点恰好是某片段起点时落 Top/Left，其余留空。
         IReadOnlyList<TextChunk> Finalize(IReadOnlyList<TextChunk> source)
             => EnsureContract(text, ApplySectionCoordinates(ApplyRegionSemantics(source, text)));
 
@@ -155,7 +143,7 @@ public sealed partial class KnowledgeChunker(
             return result;
         }
 
-        // 区域语义（BUG-01 / docs/需求说明-06-AI知识库.md §4.1.3）：把视觉模型产出的区域描述送进关键词通道，
+        // 区域语义：把视觉模型产出的区域描述送进关键词通道，
         // 并为“空正文区域”补一块占位分段。缺这一步，纯图形/空表区域在索引里既无正文也无关键词，
         // 图内信息永远召不回；而策略只看正文，天然会跳过空区域，所以必须在分块出口统一补齐。
         IReadOnlyList<TextChunk> ApplyRegionSemantics(IReadOnlyList<TextChunk> source, string fullText)
@@ -236,7 +224,7 @@ public sealed partial class KnowledgeChunker(
         /// <see cref="TextChunk.SemanticDescription"/> 才“有东西可检索”。
         /// <para>
         /// 描述<b>不写进 <see cref="TextChunk.Text"/></b>：坐标契约要求 Text 是原文精确子串，
-        /// 一旦混入机器描述，引用就会把模型的话当成原文回链（PRD §4.1.1）。
+        /// 一旦混入机器描述，引用就会把模型的话当成原文回链（PRD）。
         /// </para>
         /// </summary>
         TextChunk CreatePlaceholder(SectionRegion region) => new()
@@ -347,7 +335,7 @@ public sealed partial class KnowledgeChunker(
                 continue;
             }
 
-            // 空正文区域（BUG-01 占位）不得进递归策略：否则整个文档会被一个空串拖崩。
+            // 空正文区域不得进递归策略：否则整个文档会被一个空串拖崩。
             if (string.IsNullOrEmpty(text[region.Start..region.End]))
             {
                 continue;
@@ -471,7 +459,7 @@ public sealed partial class KnowledgeChunker(
     }
 
     /// <summary>
-    /// <c>table</c> 预设 + 库级行粒度（PRD-25 §4.2）：逐区域处理——表格区域按「每 N 个数据行一片」切片，
+    /// <c>table</c> 预设 + 库级行粒度：逐区域处理——表格区域按「每 N 个数据行一片」切片，
     /// 表头原文进 <see cref="TextChunk.PrefixText"/>（引用高亮只覆盖数据行）；其余区域仍走回退策略。
     /// <para>
     /// 没有任何区域命中表格时返回 <c>null</c>，调用方沿用既有整篇路径，保证未配置该参数时行为逐位不变。
@@ -494,7 +482,7 @@ public sealed partial class KnowledgeChunker(
         var result = new List<TextChunk>();
         foreach (var region in regions)
         {
-            // 空正文区域由 ApplyRegionSemantics 补占位块（BUG-01），此处跳过避免空串进策略。
+            // 空正文区域由 ApplyRegionSemantics 补占位块，此处跳过避免空串进策略。
             if (region.Length == 0)
             {
                 continue;

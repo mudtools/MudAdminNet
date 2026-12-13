@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Ports;
 
 /// <summary>
-/// 流程引擎运行时仓储端口（对应源 warm-flow 的 InsService/TaskService/UserService/HisTaskService 写侧）：
+/// 流程引擎运行时仓储端口
 /// 实例、待办任务、办理人、历史任务、业务扩展的读写；逻辑删除统一改 del_flag。
 /// 事务边界由管道 Behavior 承载（命令实现 ITransactionalCommand），仓储不注入工作单元。
 /// </summary>

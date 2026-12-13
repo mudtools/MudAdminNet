@@ -2,7 +2,7 @@ using MudAdmin.SharedKernel.Excel;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>流程 SpEL 表达式视图对象（对应源 FlowSpelVo；字段与响应契约 1:1）</summary>
+/// <summary>流程 SpEL 表达式视图对象（字段与响应契约 1:1）</summary>
 public class FlowSpelVo
 {
     /// <summary>主键id</summary>
@@ -38,7 +38,7 @@ public class FlowSpelVo
     public DateTime? CreateTime { get; set; }
 }
 
-/// <summary>流程 SpEL 表达式业务对象（对应源 FlowSpelBo：筛选条件 + 新增/修改表单）</summary>
+/// <summary>流程 SpEL 表达式业务对象（筛选条件 + 新增/修改表单）</summary>
 public class FlowSpelBo
 {
     /// <summary>主键id（编辑必填）</summary>

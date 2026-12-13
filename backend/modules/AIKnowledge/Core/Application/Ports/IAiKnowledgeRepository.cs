@@ -120,7 +120,7 @@ public interface IAiKnowledgeRepository
         IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default);
 
     /// <summary>
-    /// 库级查询增强口径（PRD-25 §4.4）：召回测试按库开关决定是否出现多查询扩展选项。
+    /// 库级查询增强口径：召回测试按库开关决定是否出现多查询扩展选项。
     /// 纯查询期策略，变更不触发重建。
     /// </summary>
     Task<IReadOnlyList<AiKnowledgeQueryExpansionSetting>> ListQueryExpansionSettingsAsync(
@@ -220,7 +220,7 @@ public sealed record AiKnowledgeReusableChunk(
     string? Questions,
     string? SemanticSource = null,
     string? SemanticDescription = null,
-    /// <summary>块级摘要（PRD-25 §4.2.3）；复用时随分段一起保留并重新参与向量拼接。</summary>
+    /// <summary>块级摘要；复用时随分段一起保留并重新参与向量拼接。</summary>
     string? Summary = null);
 
 public sealed record AiKnowledgeRetrievalTarget(

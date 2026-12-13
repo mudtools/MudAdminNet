@@ -5,16 +5,16 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>新增流程 SpEL 表达式（对应源 POST /workflow/spel；表达式唯一）</summary>
+/// <summary>新增流程 SpEL 表达式（表达式唯一）</summary>
 public sealed record AddFlowSpelCommand(FlowSpelBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改流程 SpEL 表达式（对应源 PUT /workflow/spel；表达式唯一，排除自身）</summary>
+/// <summary>修改流程 SpEL 表达式（表达式唯一，排除自身）</summary>
 public sealed record UpdateFlowSpelCommand(FlowSpelBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>批量删除流程 SpEL 表达式（对应源 DELETE /workflow/spel/{ids}；逻辑删除）</summary>
+/// <summary>批量删除流程 SpEL 表达式（逻辑删除）</summary>
 public sealed record DeleteFlowSpelCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>新增 Handler（对应源 insertByBo + validEntityBeforeSave）：表达式唯一 → 聚合工厂校验 → 落库</summary>
+/// <summary>新增 Handler：表达式唯一 → 聚合工厂校验 → 落库</summary>
 public sealed class AddFlowSpelCommandHandler(IFlowSpelRepository repository)
     : ICommandHandler<AddFlowSpelCommand, object?>
 {
@@ -33,7 +33,7 @@ public sealed class AddFlowSpelCommandHandler(IFlowSpelRepository repository)
     }
 }
 
-/// <summary>修改 Handler（对应源 updateByBo）：表达式唯一（排除自身）→ 聚合校验 → 保存</summary>
+/// <summary>修改 Handler：表达式唯一（排除自身）→ 聚合校验 → 保存</summary>
 public sealed class UpdateFlowSpelCommandHandler(IFlowSpelRepository repository)
     : ICommandHandler<UpdateFlowSpelCommand, object?>
 {
@@ -61,7 +61,7 @@ public sealed class UpdateFlowSpelCommandHandler(IFlowSpelRepository repository)
     }
 }
 
-/// <summary>删除 Handler（对应源 deleteWithValidByIds；源端保留扩展校验位，此处无额外业务约束）</summary>
+/// <summary>删除 Handler（源端保留扩展校验位，此处无额外业务约束）</summary>
 public sealed class DeleteFlowSpelCommandHandler(IFlowSpelRepository repository)
     : ICommandHandler<DeleteFlowSpelCommand, object?>
 {

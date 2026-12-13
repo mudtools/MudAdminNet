@@ -144,14 +144,14 @@ public sealed record AiKnowledgePreviewBo
     public IReadOnlyList<string>? MetadataKeys { get; init; }
 
     /// <summary>
-    /// 是否启用多查询扩展（PRD-25 §4.4）。默认关闭：一次预览会多一次文本模型调用，
+    /// 是否启用多查询扩展。默认关闭：一次预览会多一次文本模型调用，
     /// 仅在库级开关 <c>QueryExpansionEnabled</c> 开启时由前端展示该选项。
     /// </summary>
     public bool EnableQueryExpansion { get; init; }
 }
 
 /// <summary>
-/// 三路相似度分解（PRD-25 §4.6.3）：仅召回测试（<c>IncludeTrace=true</c>）返回，
+/// 三路相似度分解：仅召回测试（<c>IncludeTrace=true</c>）返回，
 /// 帮助定位“为什么这块被召回”；生产对话链路不产生该字段。
 /// </summary>
 public sealed record AiKnowledgeSimilarityBreakdown(double Term, double Vector, double Hybrid);

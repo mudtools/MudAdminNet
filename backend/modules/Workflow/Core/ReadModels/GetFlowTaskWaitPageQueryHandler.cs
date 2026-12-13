@@ -11,7 +11,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 待办任务分页 Handler（对应源 FlwTaskMapper.getListRunTask）：
+/// 待办任务分页 Handler
 /// 任务 + 定义 + 实例三表左连（不 join flow_task_user，避免一人多角色导致的重复行）；
 /// "我的待办"先按 flow_task_user(APPROVER/TRANSFER/DELEGATE) 解析任务 id 集合；实例处于运行态（含退回 back）才出待办。
 /// </summary>

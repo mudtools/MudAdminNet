@@ -19,7 +19,7 @@ using NpgsqlTypes;
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 /// <summary>
-/// 记忆向量后端（PRD-23 §3.4）：单集合 <c>{CollectionPrefix}_memory</c>，payload 带
+/// 记忆向量后端：单集合 <c>{CollectionPrefix}_memory</c>，payload 带
 /// <c>user_id</c>/<c>agent_id</c>，召回按归属过滤。与知识库向量端口
 /// （<see cref="IVectorStore"/>）分离：知识库 payload 固定 knowledge/document/chunk 三段，
 /// 无法表达记忆的归属维度，混用会让两条链路的索引与清理互相污染。

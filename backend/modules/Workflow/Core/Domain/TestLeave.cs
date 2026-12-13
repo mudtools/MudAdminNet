@@ -37,7 +37,7 @@ public class TestLeave : AuditableEntity, IAggregateRoot
     /// <summary>状态（draft/waiting/back/cancel/finish/termination/invalid）</summary>
     public string Status { get; set; } = WorkflowStatus.Draft;
 
-    /// <summary>新增请假单（对应源 insertByBo：天数按起止日计算，状态缺省草稿）</summary>
+    /// <summary>新增请假单（天数按起止日计算，状态缺省草稿）</summary>
     public static TestLeave Create(string? leaveType, DateTime? startDate, DateTime? endDate, string? remark,
         string? status)
     {
@@ -54,7 +54,7 @@ public class TestLeave : AuditableEntity, IAggregateRoot
         };
     }
 
-    /// <summary>修改请假单（对应源 updateByBo：起止日变化时重算天数）</summary>
+    /// <summary>修改请假单（起止日变化时重算天数）</summary>
     public void UpdateDetails(string? leaveType, DateTime? startDate, DateTime? endDate, string? remark,
         string? status)
     {

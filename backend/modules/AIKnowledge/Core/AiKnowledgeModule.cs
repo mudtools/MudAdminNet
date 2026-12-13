@@ -48,7 +48,7 @@ public static class AiKnowledgeModule
         services.AddKeyedScoped<IVectorStore, BuiltInVectorStore>(AiVectorStoreOptions.BuiltIn);
         services.AddKeyedScoped<IVectorStore, PgVectorVectorStore>(AiVectorStoreOptions.PgVector);
         services.AddKeyedScoped<IVectorStore, QdrantVectorStore>(AiVectorStoreOptions.Qdrant);
-        // 记忆向量双通道（PRD-23 §3.4）：独立端口与集合，避免污染知识库索引路径
+        // 记忆向量双通道：独立端口与集合，避免污染知识库索引路径
         services.AddScoped<IAiMemoryVectorStore, AiMemoryVectorStore>();
         services.AddScoped<IAiVectorStoreResolver, AiVectorStoreResolver>();
         services.AddHealthChecks().AddCheck<AiVectorStoreHealthCheck>("vectorstore", tags: ["ready", "vectorstore"]);

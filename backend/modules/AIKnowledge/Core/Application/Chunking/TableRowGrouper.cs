@@ -7,7 +7,7 @@ internal readonly record struct TableSlice(TextSpan Span, string Prefix);
 /// Markdown 表格行的识别、表头定位与两种分组方式（按字符预算 / 按数据行数）。
 /// <para>
 /// 抽取自 <see cref="RecursiveChunkingStrategy"/>，供两处共用：递归策略的“整段皆表格”自适应打包（原有行为），
-/// 以及 <c>table</c> 预设的“每 N 个数据行一片”（docs/需求说明-06-AI知识库.md §4.2，BUG-02）。
+/// 以及 <c>table</c> 预设的“每 N 个数据行一片”。
 /// 两边各写一份会让“什么样的行算表格行”“表头是否包含分隔行”逐渐漂移，最终出现两套不一致的分块口径。
 /// </para>
 /// </summary>

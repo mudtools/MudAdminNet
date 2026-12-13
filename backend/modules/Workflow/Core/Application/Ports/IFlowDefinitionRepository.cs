@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Ports;
 
 /// <summary>
-/// 流程定义仓储端口（对应源 warm-flow DefService / NodeService / SkipService / InsService 的定义侧能力）。
+/// 流程定义仓储端口。
 /// 覆盖：定义读写、节点与跳转的批量替换（发布不涉及）、发布状态批量更新，
 /// 以及"定义是否已被实例/历史任务使用"的占用校验（源 removeDef / unPublish 的前置断言）。
 /// </summary>

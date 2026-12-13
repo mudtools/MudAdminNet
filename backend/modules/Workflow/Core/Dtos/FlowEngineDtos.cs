@@ -1,6 +1,6 @@
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>发起流程入参（对应源 startWorkFlow：flowCode/definitionId + 业务 id + 流程变量）</summary>
+/// <summary>发起流程入参（flowCode/definitionId + 业务 id + 流程变量）</summary>
 public class FlowStartBo
 {
     /// <summary>流程编码（与 DefinitionId 二选一，优先 DefinitionId）</summary>
@@ -25,7 +25,7 @@ public class FlowStartBo
     public Dictionary<string, object?>? Variables { get; set; }
 }
 
-/// <summary>办理任务入参（对应源 completeTask：pass/reject + 任意跳转节点 + 意见 + 变量）</summary>
+/// <summary>办理任务入参（pass/reject + 任意跳转节点 + 意见 + 变量）</summary>
 public class FlowCompleteBo
 {
     /// <summary>任务 id</summary>
@@ -120,7 +120,7 @@ public class FlowExecuteHandleBo
     public bool PreserveFormData { get; set; }
 }
 
-/// <summary>终止任务入参（对应源 terminationTask）</summary>
+/// <summary>终止任务入参</summary>
 public class FlowTerminateBo
 {
     /// <summary>任务 id</summary>
@@ -130,7 +130,7 @@ public class FlowTerminateBo
     public string? Comment { get; set; }
 }
 
-/// <summary>撤销流程入参（对应源 cancelProcessApply）</summary>
+/// <summary>撤销流程入参</summary>
 public class FlowCancelBo
 {
     /// <summary>业务 id</summary>
@@ -151,7 +151,7 @@ public class FlowInvalidBo
 }
 
 /// <summary>
-/// 任务协作操作入参（对应源 TaskOperationBo：taskId + 委派/转办 userId 或加签/减签 userIds）。
+/// 任务协作操作入参（taskId + 委派/转办 userId 或加签/减签 userIds）。
 /// 操作类型在路由 <c>taskOperation/{taskOperation}</c> 上（delegateTask/transferTask/addSignature/reductionSignature）。
 /// </summary>
 public class FlowTaskOperationBo
@@ -169,7 +169,7 @@ public class FlowTaskOperationBo
     public string? Message { get; set; }
 }
 
-/// <summary>驳回到申请人人参（对应源 FlowBackProcessBo；目标节点固定为申请人节点）</summary>
+/// <summary>驳回到申请人人参（目标节点固定为申请人节点）</summary>
 public class FlowBackProcessBo
 {
     /// <summary>任务 id</summary>
@@ -198,7 +198,7 @@ public class FlowTakeBackBo
     public string? Message { get; set; }
 }
 
-/// <summary>催办入参（对应源 FlowUrgeTaskBo）</summary>
+/// <summary>催办入参</summary>
 public class FlowUrgeTaskBo
 {
     /// <summary>任务 id 列表</summary>

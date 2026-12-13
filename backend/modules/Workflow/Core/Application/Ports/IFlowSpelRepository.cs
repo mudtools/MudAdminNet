@@ -2,7 +2,7 @@ using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Application.Ports;
 
-/// <summary>流程 SpEL 表达式仓储端口（对应源 FlwSpelMapper）</summary>
+/// <summary>流程 SpEL 表达式仓储端口</summary>
 public interface IFlowSpelRepository
 {
     /// <summary>按主键加载（逻辑删除行由全局过滤器排除）</summary>

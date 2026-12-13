@@ -8,8 +8,8 @@ using MudAdmin.Modules.Workflow.Domain.Conditions;
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 表达式求值（对应源 warm-flow <c>ExpressionUtil</c> + <c>condition/*Strategy</c> +
-/// <c>warm-flow-plugin-modes-sb/SpelHelper</c>）：
+/// 表达式求值
+/// <c>warm-flow-plugin-modes-sb/SpelHelper</c>：
 /// ① 内置条件 DSL：<c>&lt;type&gt;@@&lt;变量&gt;|&lt;值&gt;</c>，type ∈ eq/ne/gt/ge/lt/le/like/notLike；
 /// ② spel/snel/default 前缀：按基础布尔表达式求值（比较、逻辑、括号、字符串/数字/布尔字面量）；
 /// ③ <c>#{@bean.method(...)}</c>：经 <see cref="IWorkflowSpelBeanResolver"/> 调用注册 Bean（源 SpEL BeanResolver）；

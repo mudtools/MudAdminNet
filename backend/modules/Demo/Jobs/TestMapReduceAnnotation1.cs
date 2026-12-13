@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Scheduling;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// MapReduce 任务（对应源端 TestMapReduceAnnotation1，@JobExecutor(name = "testMapReduceAnnotation1")）：
+/// MapReduce 任务（@JobExecutor(name = "testMapReduceAnnotation1")）
 /// 与 testMapJobAnnotation 相同的 Map 阶段（1..200 → 4 片并行求和），额外执行 Reduce 阶段：
 /// 汇总全部 partitionTotal（= sum(1275, 3775, 6275, 8775) = 20100）。
 /// </summary>

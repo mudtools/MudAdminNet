@@ -149,7 +149,7 @@ public sealed partial class AiKnowledgeIndexer(
                     $"文档超过知识库索引字符上限（{limits.MaxDocumentChars} 字符），请拆分文档后重新上传，" +
                     "或通过环境变量 Ai__Rag__MaxDocumentChars 调大上限后重新索引");
             }
-            // 抽取诊断（docs/需求说明-06-AI知识库.md §5.10）：一条 Info 摘要，不新增数据库列。
+            // 抽取诊断（docs/需求说明-06-AI知识库.md）：一条 Info 摘要，不新增数据库列。
             // 诊断是“为什么这篇文档结构差”的唯一现场，缺了就只能靠猜。
             if (extracted.Diagnostics is { } pipeline)
             {
@@ -200,7 +200,7 @@ public sealed partial class AiKnowledgeIndexer(
                 parentChild, knowledge.Id, lease.DocumentId, knowledge.TableRowsPerChunk);
             // 隐藏父行不参与 embedding、增强与候选：只保留可见子块参与向量化与关键词通道。
             var visibleChunks = textChunks.Where(chunk => chunk.IsVisible).ToArray();
-            // 空正文占位块（BUG-01）的增强输入回退到关键词/描述：直接对空串调 LLM 增强没有意义。
+            // 空正文占位块的增强输入回退到关键词/描述：直接对空串调 LLM 增强没有意义。
             var enhanceInput = visibleChunks
                 .Select(chunk => AiChunkVectorText.Resolve(chunk.Text, chunk.Keywords))
                 .ToArray();
@@ -212,7 +212,7 @@ public sealed partial class AiKnowledgeIndexer(
             // 文档元数据抽取：仅当库级 schema 已声明时执行；失败只留空并注记，不阻断索引。
             var metadata = await ExtractMetadataAsync(lease.DocumentId, document.OwnerId,
                 knowledge.MetadataSchemaJson, extracted.Text, ct);
-            // 关键词/问题/摘要增强在 embedding 之前完成：关键词只进关键词通道，摘要还会前置进向量拼接（PRD-25 §4.2.3）。
+            // 关键词/问题/摘要增强在 embedding 之前完成：关键词只进关键词通道，摘要还会前置进向量拼接。
             // qa 预设的真实问题已在 questions 列，再生成假设问题只会稀释关键词通道，故强制关闭。
             var enhancement = await EnhanceChunksAsync(lease.DocumentId, document.OwnerId, enhanceInput, limits,
                 qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
@@ -252,7 +252,7 @@ public sealed partial class AiKnowledgeIndexer(
                 chunks[index] = new AiKnowledgeIndexChunk(index + 1, chunk.Text, tokenCount, vector,
                     chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
                     chunk.ParentKey, chunk.IsVisible, chunk.PrefixText,
-                    // 摘要同样进关键词通道（PRD-25 §4.2.3）：整句保留，与区域描述同口径。
+                    // 摘要同样进关键词通道：整句保留，与区域描述同口径。
                     MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
                     chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,
                     enriched?.Summary);
@@ -412,7 +412,7 @@ public sealed partial class AiKnowledgeIndexer(
         if (maxChunks > 0 && chunkCount > maxChunks)
         {
             // 文案必须点出实际 provider：运维只看到报错时才能立刻判断是切外部向量库还是拆库，
-            // 只写“内置”会让人误以为 Provider 配错了（BUG-02）。
+            // 只写“内置”会让人误以为 Provider 配错了。
             throw new ServiceException(
                 $"当前向量存储「{vectorOptions.Value.Provider}」仅支持不超过 {maxChunks} 分段的知识库" +
                 $"（本库将产出 {chunkCount} 段），请切换 PgVector/Qdrant 或拆分知识库");
@@ -490,7 +490,7 @@ public sealed partial class AiKnowledgeIndexer(
     }
 
     /// <summary>
-    /// Vision 档的视觉转录补录（PRD-20 §4.3.1）：渲染不可读页 → 视觉模型转录 → 追加进正文与结构化片段。
+    /// Vision 档的视觉转录补录：渲染不可读页 → 视觉模型转录 → 追加进正文与结构化片段。
     /// <para>
     /// 任何前置条件不满足（总开关/端口/文件类型）或中途失败（超时/渲染/模型）都只追加注记并保留不可读页，
     /// 不阻断索引；已覆盖的页从 <see cref="DocumentTextResult.UnreadablePages"/> 移除，诊断不再误报。
@@ -570,7 +570,7 @@ public sealed partial class AiKnowledgeIndexer(
 
         var transcript = result.Text!.Trim();
         // 必须与抽取器的拼接口径一致（单个换行）：坐标契约要求 Text == string.Join("\n", sections)，
-        // 用空行拼接会让视觉页的分段偏移整体错位（BUG-01 下游影响面）。
+        // 用空行拼接会让视觉页的分段偏移整体错位。
         var mergedText = string.IsNullOrEmpty(extracted.Text)
             ? transcript
             : $"{extracted.Text}\n{transcript}";
@@ -645,14 +645,14 @@ public sealed partial class AiKnowledgeIndexer(
             rag.SemanticBreakpointPercentile,
             rag.SemanticCrossSectionBreak,
             rag.AutoKeywords,
-            // 表格行粒度（PRD-25 §4.2）：决定 table 预设的分段边界，改值必须触发重建。
+            // 表格行粒度：决定 table 预设的分段边界，改值必须触发重建。
             knowledge.TableRowsPerChunk,
             // qa 预设强制关闭假设问题生成（真实问题已落 questions 列），摘要按生效值记录。
             AutoQuestions = string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa,
                 StringComparison.OrdinalIgnoreCase)
                 ? false
                 : (knowledge.AutoQuestions ?? rag.AutoQuestions),
-            // 摘要进向量拼接与关键词通道，改开关会改变召回行为，必须触发重建（PRD-25 §4.2.3）。
+            // 摘要进向量拼接与关键词通道，改开关会改变召回行为，必须触发重建。
             rag.AutoSummary,
             rag.ChunkTokenizerModel,
             knowledge.MetadataSchemaJson,

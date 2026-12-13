@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// DAG 工作流任务-模拟支付宝账单（对应源端 AlipayBillTask，@JobExecutor(name = "alipayBillTask")）：
+/// DAG 工作流任务-模拟支付宝账单（@JobExecutor(name = "alipayBillTask")）
 /// 读取 wfContext.settlementDate（"sysdate" → 当前时间），生成支付宝账单写入上下文 alipay 键，
 /// 并把更新后的上下文持久化回 JobDataMap（供后续 summaryBillTask 汇总）。
 /// </summary>
@@ -38,7 +38,7 @@ public sealed partial class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobR
         return JobExecutionResult.Success($"支付宝账单生成：{JsonSerializer.Serialize(bill, JsonOptions)}");
     }
 
-    /// <summary>清算日期：上下文缺失或为 "sysdate" 时取当前时间（对应源 DateUtils.now()）</summary>
+    /// <summary>清算日期：上下文缺失或为 "sysdate" 时取当前时间</summary>
     private static string ResolveSettlementDate(Dictionary<string, string?> wfContext)
     {
         var raw = wfContext.GetValueOrDefault("settlementDate");

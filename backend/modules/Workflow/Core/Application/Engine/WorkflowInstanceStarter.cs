@@ -46,7 +46,7 @@ public sealed class WorkflowInstanceStarter(
         => InTransactionAsync(() => StartCoreAsync(bo, preparation, ct), ct);
 
     /// <summary>
-    /// 启动事件触发（对应源 <c>InsService.startByTimer</c>，定时启动与消息启动共用）：按等待行定位开始节点 →
+    /// 启动事件触发：按等待行定位开始节点 →
     /// 生成实例与申请节点待办 → 申请节点自动通过（AUTO_PASS，启动事件没有人工申请人）→ 按跳转线生成后续待办。
     /// <para>
     /// <paramref name="advanceWait"/> 为 true 时由到期扫描/消息投递驱动：定时启动按触发策略推进或终结等待行，

@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 加权融合（PRD-20 §4.4.1）：<c>sim = (1-vw)·tsim + vw·vsim</c>。
+/// 加权融合：<c>sim = (1-vw)·tsim + vw·vsim</c>。
 /// <para>
 /// 可比性前提：<c>tsim</c> 直接复用 <see cref="AiKnowledgeKeywordSearch.Rank"/> 已归一化到 0..1 的分数，
 /// <c>vsim</c> 为余弦相似度截断到 0..1；两侧同量纲后才允许加权相加——这一前提显式推翻了

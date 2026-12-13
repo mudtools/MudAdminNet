@@ -1,6 +1,6 @@
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>设计器-办理人列表查询参数（对应源 HandlerQuery）</summary>
+/// <summary>设计器-办理人列表查询参数</summary>
 public class HandlerQueryBo
 {
     /// <summary>权限编码（账号/权限字符/岗位编码/表达式）</summary>
@@ -22,7 +22,7 @@ public class HandlerQueryBo
     public int? PageSize { get; set; }
 }
 
-/// <summary>设计器-分页（对应源 FlowPage：total/rows）</summary>
+/// <summary>设计器-分页（total/rows）</summary>
 public class FlowPageVo<T>
 {
     /// <summary>总记录数</summary>
@@ -32,7 +32,7 @@ public class FlowPageVo<T>
     public IReadOnlyList<T> Rows { get; set; } = [];
 }
 
-/// <summary>设计器-办理人条目（对应源 HandlerAuth）</summary>
+/// <summary>设计器-办理人条目</summary>
 public class HandlerAuthVo
 {
     /// <summary>入库主键（用户为纯 id，角色/部门/岗位带前缀）</summary>
@@ -55,7 +55,7 @@ public class HandlerAuthVo
     public long? GroupId { get; set; }
 }
 
-/// <summary>设计器-树节点（对应源 Tree：id/name/parentId/children）</summary>
+/// <summary>设计器-树节点（id/name/parentId/children）</summary>
 public class TreeVo
 {
     /// <summary>节点 ID</summary>
@@ -71,7 +71,7 @@ public class TreeVo
     public List<TreeVo> Children { get; set; } = [];
 }
 
-/// <summary>设计器-办理人选择结果（对应源 HandlerSelectVo）</summary>
+/// <summary>设计器-办理人选择结果</summary>
 public class HandlerSelectVo
 {
     /// <summary>办理人分页列表</summary>
@@ -81,7 +81,7 @@ public class HandlerSelectVo
     public IReadOnlyList<TreeVo> TreeSelections { get; set; } = [];
 }
 
-/// <summary>设计器-办理人名称回显（对应源 HandlerFeedBackVo）</summary>
+/// <summary>设计器-办理人名称回显</summary>
 public class HandlerFeedBackVo(string storageId, string? handlerName)
 {
     /// <summary>入库主键</summary>
@@ -91,7 +91,7 @@ public class HandlerFeedBackVo(string storageId, string? handlerName)
     public string? HandlerName { get; } = handlerName;
 }
 
-/// <summary>设计器-下拉字典项（对应源 Dict）</summary>
+/// <summary>设计器-下拉字典项</summary>
 public class DictVo
 {
     /// <summary>标签</summary>
@@ -104,7 +104,7 @@ public class DictVo
     public List<DictVo>? ChildList { get; set; }
 }
 
-/// <summary>设计器-节点扩展属性页签（对应源 NodeExt）</summary>
+/// <summary>设计器-节点扩展属性页签</summary>
 public class NodeExtVo
 {
     /// <summary>唯一编码</summary>
@@ -123,7 +123,7 @@ public class NodeExtVo
     public List<ChildNodeVo> Childs { get; set; } = [];
 }
 
-/// <summary>设计器-节点扩展项（对应源 NodeExt.ChildNode）</summary>
+/// <summary>设计器-节点扩展项</summary>
 public class ChildNodeVo
 {
     /// <summary>唯一编码</summary>
@@ -148,7 +148,7 @@ public class ChildNodeVo
     public List<DictItemVo>? Dict { get; set; }
 }
 
-/// <summary>设计器-扩展项字典条目（对应源 NodeExt.DictItem）</summary>
+/// <summary>设计器-扩展项字典条目</summary>
 public class DictItemVo(string label, string value, bool selected)
 {
     /// <summary>标签</summary>
@@ -161,7 +161,7 @@ public class DictItemVo(string label, string value, bool selected)
     public bool Selected { get; } = selected;
 }
 
-/// <summary>设计器-监听器下拉项（对应源 ListenerVo）</summary>
+/// <summary>设计器-监听器下拉项</summary>
 public class ListenerVo
 {
     /// <summary>监听器类型（start/assignment/finish/create…）</summary>
@@ -175,7 +175,7 @@ public class ListenerVo
 }
 
 /// <summary>
-/// 设计器-表单执行视图（对应源 FlowDto：form + data）。
+/// 设计器-表单执行视图（form + data）。
 /// 表单视图统一使用 <see cref="FlowFormVo"/>（定义于 FlowFormDtos，表单库与运行时共用）。
 /// </summary>
 public class FlowExecuteVo

@@ -10,7 +10,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 namespace MudAdmin.Modules.Demo.Persistence;
 
 /// <summary>
-/// 测试单表仓储实现（对应源 TestDemoMapper）。
+/// 测试单表仓储实现。
 /// 三条硬约束：
 /// 1) 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
 ///    领域事件登记经环境注册表（AggregateEvents.MarkSaved），构造零事务/工作单元注入；

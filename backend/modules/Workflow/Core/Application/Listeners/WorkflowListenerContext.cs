@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Listeners;
 
 /// <summary>
-/// 监听器上下文（对应源 warm-flow <c>ListenerVariable</c>）：
+/// 监听器上下文
 /// 监听器可读写 <see cref="Variables"/>（引擎在派发后回写实例变量），
 /// 也可改写 <see cref="Approvers"/> 调整下一节点的待办办理人（源端等价于改写 Task.permissionList）。
 /// </summary>

@@ -6,19 +6,14 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 流程引擎门面：对外暴露工作流的全部用例入口（源 warm-flow <c>TaskServiceImpl</c> / <c>InsServiceImpl</c> 的语义），
-/// 自身不再持有流转逻辑，只做"取参 + 委派 + 返回"。推进与状态语义由 <c>Application/Engine/</c> 下的协作者承担：
+/// 流程引擎门面：对外暴露工作流的全部用例入口，自身不再持有流转逻辑，只做「取参 + 委派 + 返回」。
+/// 推进与状态语义由 <c>Application/Engine/</c> 下的协作者承担：
 /// <list type="bullet">
-/// <item><see cref="WorkflowInstanceStarter"/>：发起（人工/自动/触发器/定时消息启动）</item>
-/// <item><see cref="WorkflowNextTaskPlanner"/>：待办创建、等待行、监听器改写</item>
-/// <item><see cref="WorkflowTaskCompletionService"/>：办理、退回、拿回</item>
-/// <item><see cref="WorkflowTaskMutationService"/>：改派、转办委派、加减签、认领</item>
-/// <item><see cref="WorkflowAdvancementService"/>：网关展开、汇聚、穿透、终点判定</item>
-/// <item><see cref="WorkflowEventWaitService"/>：事件触发、边界事件、超时派发</item>
-/// <item><see cref="WorkflowInstanceLifecycleService"/>：终止/撤销/作废/挂起/删除</item>
-/// <item><see cref="WorkflowInterventionService"/>：跳转/复活/版本迁移</item>
-/// <item><see cref="WorkflowSubProcessService"/>：子流程启动/恢复/级联终止</item>
-/// <item><see cref="WorkflowTaskWriter"/> / <see cref="WorkflowNotifier"/>：待办写入与状态回写/通知</item>
+/// <item><see cref="WorkflowInstanceStarter"/> 发起；<see cref="WorkflowNextTaskPlanner"/> 待办与等待行；</item>
+/// <item><see cref="WorkflowTaskCompletionService"/> 办理/退回/拿回；<see cref="WorkflowTaskMutationService"/> 改派/转办/加减签/认领；</item>
+/// <item><see cref="WorkflowAdvancementService"/> 网关展开/汇聚/穿透/终点；<see cref="WorkflowEventWaitService"/> 事件与超时；</item>
+/// <item><see cref="WorkflowInstanceLifecycleService"/> 终止/撤销/挂起/删除；<see cref="WorkflowInterventionService"/> 跳转/复活/迁移；</item>
+/// <item><see cref="WorkflowSubProcessService"/> 子流程；<see cref="WorkflowTaskWriter"/> / <see cref="WorkflowNotifier"/> 写入与通知。</item>
 /// </list>
 /// 跨子域入口：表单用例经 <see cref="IWorkflowInstanceFacade"/> 调用，不直接依赖本类型。
 /// 并发安全：待办关闭为条件更新（后到者失败），事件等待行由扫描侧抢占后串行处理。
@@ -45,7 +40,8 @@ public sealed class WorkflowEngine(
         CancellationToken ct)
         => starter.StartPreparedAsync(bo, preparation, ct);
 
-    /// <summary>按业务 id 删除流程实例：逻辑见 <see cref="WorkflowInstanceLifecycleService.DeleteByBusinessIdsAsync(IReadOnlyCollection{string}, CancellationToken)"/>。</summary>
+    /// <summary>按业务 id 删除流程实例：逻辑见
+    /// <see cref="WorkflowInstanceLifecycleService.DeleteByBusinessIdsAsync(IReadOnlyCollection{string}, CancellationToken)"/>。</summary>
     public Task<bool> DeleteByBusinessIdsAsync(IReadOnlyCollection<string> businessIds, CancellationToken ct)
         => lifecycle.DeleteByBusinessIdsAsync(businessIds, ct);
 
@@ -90,7 +86,7 @@ public sealed class WorkflowEngine(
         => eventWaits.FireAsync(eventWaitId, payload, ct);
 
     /// <summary>
-    /// 启动事件触发（对应源 <c>InsService.startByTimer</c>，定时启动与消息启动共用）：按等待行定位开始节点 →
+    /// 启动事件触发：按等待行定位开始节点 →
     /// 生成实例与申请节点待办 → 申请节点自动通过（AUTO_PASS，启动事件没有人工申请人）→ 按跳转线生成后续待办。
     /// <para>
     /// <paramref name="advanceWait"/> 为 true 时由到期扫描/消息投递驱动：定时启动按触发策略推进或终结等待行，
@@ -122,7 +118,7 @@ public sealed class WorkflowEngine(
         => lifecycle.DeleteFinishedByInstanceIdsAsync(instanceIds, ct);
 
     /// <summary>
-    /// 驳回到申请人（对应源 POST /workflow/task/backProcess）：以 REJECT 跳到申请人节点；
+    /// 驳回到申请人：以 REJECT 跳到申请人节点
     /// 当前已是申请人节点时拒绝。
     /// </summary>
     /// <summary>
@@ -166,7 +162,7 @@ public sealed class WorkflowEngine(
 
 
     /// <summary>
-    /// 批量改派（对应源 FlwTaskServiceImpl.updateAssignee）：
+    /// 批量改派
     /// 删除任务现有办理人记录，按新用户重建 type=1 待办权限，并写一条协作留痕；
     /// 任务不存在或目标用户非法时抛业务异常，不再静默返回 false。
     /// </summary>

@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>流程任务视图（对应源 FlowTaskVo；待办/抄送列表共用）</summary>
+/// <summary>流程任务视图（待办/抄送列表共用）</summary>
 public class FlowTaskVo
 {
     /// <summary>任务ID（抄送列表为历史任务ID）</summary>
@@ -125,7 +125,7 @@ public class FlowTaskVo
     public string? FormBindingSnapshot { get; set; }
 }
 
-/// <summary>流程任务查询条件（对应源 FlowTaskBo；beginTime/endTime 由 params[beginTime] 绑定）</summary>
+/// <summary>流程任务查询条件（beginTime/endTime 由 params[beginTime] 绑定）</summary>
 public class FlowTaskBo
 {
     /// <summary>关键字（模糊匹配流程名称/编码、业务编码/标题、当前节点名称）</summary>
@@ -159,7 +159,7 @@ public class FlowTaskBo
     public DateTime? EndTime { get; set; }
 }
 
-/// <summary>流程历史任务视图（对应源 FlowHisTaskVo：已办列表与办理轨迹）</summary>
+/// <summary>流程历史任务视图（已办列表与办理轨迹）</summary>
 public class FlowHisTaskVo
 {
     /// <summary>历史任务主键（运行中任务为任务主键）</summary>
@@ -295,14 +295,14 @@ public class FlowHisTaskFieldChangeVo
     public string? NewValue { get; set; }
 }
 
-/// <summary>抄送人（对应源 FlowCopyVo）</summary>
+/// <summary>抄送人</summary>
 public class FlowCopyVo
 {
     /// <summary>用户id</summary>
     public long UserId { get; set; }
 }
 
-/// <summary>查询下一节点入参（对应源 FlowNextNodeBo：任务 id + 流程变量）</summary>
+/// <summary>查询下一节点入参（任务 id + 流程变量）</summary>
 public class FlowNextNodeBo
 {
     /// <summary>任务 id</summary>
@@ -312,7 +312,7 @@ public class FlowNextNodeBo
     public Dictionary<string, object?>? Variables { get; set; }
 }
 
-/// <summary>流程节点视图（对应源 warm-flow Node：下一节点/可退回节点下拉）</summary>
+/// <summary>流程节点视图</summary>
 public class WorkflowNodeVo
 {
     /// <summary>节点编码</summary>
@@ -343,7 +343,7 @@ public class WorkflowNodeVo
     public string? Ext { get; set; }
 }
 
-/// <summary>任务办理人（对应源 UserDTO 的最小子集：userId + 昵称）</summary>
+/// <summary>任务办理人（最小子集：userId + 昵称）</summary>
 public class WorkflowTaskUserVo
 {
     /// <summary>用户id</summary>

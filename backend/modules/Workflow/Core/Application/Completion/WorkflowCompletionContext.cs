@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application.Completion;
 
 /// <summary>
-/// 办理链路上下文（对应源 LiteFlow 办理链的 <c>Context</c>）：
+/// 办理链路上下文
 /// 由责任链逐步填充——加载 → 变量归一 → 目标节点解析，引擎只消费最终结果。
 /// </summary>
 public sealed class WorkflowCompletionContext(FlowCompleteBo request)

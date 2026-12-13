@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 流程分类控制器（对应源 FlwCategoryController，/workflow/category 路由 1:1 复刻）。
+/// 流程分类控制器（/workflow/category 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;（文件下载豁免）；权限码与源 @SaCheckPermission 一致；
 /// 名称唯一/祖级链级联/删除前置校验在 Application/Domain 层。
 /// </summary>

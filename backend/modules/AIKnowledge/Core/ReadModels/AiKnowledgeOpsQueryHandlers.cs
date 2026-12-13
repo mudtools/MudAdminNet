@@ -39,7 +39,7 @@ public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
         CancellationToken cancellationToken)
     {
         // 可见性下推为 EXISTS 子查询（不物化 ID 集合）：库多时不会 SQL 参数爆炸。
-        // FreeSql 3.5.312 无法翻译「捕获的 ISelect 变量」嵌入另一个查询的 Any()：
+        // FreeSql 3.5.312 无法翻译「捕获的 ISelect 变量」嵌入另一个查询的 Any：
         // 其 Where 条件会被错误绑定到外层表别名，生成恒假条件并静默返回空集。
         // 因此守卫只产出谓词，由本方法在表达式树内重新构造子查询。
         var visibility = await accessGuard.GetVisibilityPredicateAsync(AiKnowledgeResourceAccess.ReadBit,
@@ -328,7 +328,7 @@ public sealed class GetAiKnowledgeVectorDeletesQueryHandler(
 }
 
 /// <summary>
-/// 运行期诊断（PRD-23 §4.5）：配置快照 + OCR 引擎可用性 + 向量存储健康。
+/// 运行期诊断：配置快照 + OCR 引擎可用性 + 向量存储健康。
 /// 不存在在线修改入口，<see cref="AiKnowledgeOpsStatusVo.RestartRequired"/> 恒为 <c>true</c>。
 /// </summary>
 public sealed class GetAiKnowledgeOpsStatusQueryHandler(

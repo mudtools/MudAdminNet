@@ -94,13 +94,13 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public bool RankFeatureEnabled { get; set; }
 
     /// <summary>
-    /// 库级表格行粒度切块：每块保留的数据行数（BUG-02 / PRD-25 §4.2）。
+    /// 库级表格行粒度切块：每块保留的数据行数。
     /// <para><c>null</c> 表示自动（沿用整表为一块）；仅 <c>table</c> 预设生效；变更改变分段结构，必须整库重建索引。</para>
     /// </summary>
     public int? TableRowsPerChunk { get; set; }
 
     /// <summary>
-    /// 库级查询增强开关（PRD-25 §4.4）：开启后召回测试可选择启用多查询扩展。
+    /// 库级查询增强开关：开启后召回测试可选择启用多查询扩展。
     /// <para>纯查询期策略，不进入索引 digest，也不触发重建。</para>
     /// </summary>
     public bool QueryExpansionEnabled { get; set; }

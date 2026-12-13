@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程表单表头（flow_form，对应源 warm-flow <c>Form</c> 的表头语义 + <c>FormServiceImpl</c>）。
+/// 流程表单表头（flow_form）。
 /// 一表一义：表头只承载编码/名称/分类/类型与生命周期，表单结构在 <see cref="FlowFormVersionRecord"/>（flow_form_version）；
 /// 同一编码只有一行表头，版本通过 flow_form_version 递增，<see cref="CurrentVersionId"/> 固定"当前发布版本"。
 /// <c>form_type=0</c> 内置表单（结构存版本 schema）、<c>form_type=1</c> 业务表单（路由存 <see cref="FormPath"/>）。

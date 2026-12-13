@@ -6,17 +6,17 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>新增流程分类（对应源 POST /workflow/category；名称唯一 + 父分类必须存在）</summary>
+/// <summary>新增流程分类（名称唯一 + 父分类必须存在）</summary>
 public sealed record AddFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改流程分类（对应源 PUT /workflow/category；名称唯一 + 上级不能自己 + 顶级分类父级不可改 + 后代祖级链级联）</summary>
+/// <summary>修改流程分类（名称唯一 + 上级不能自己 + 顶级分类父级不可改 + 后代祖级链级联）</summary>
 public sealed record UpdateFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除流程分类（对应源 DELETE /workflow/category/{categoryId}；默认分类/下级/流程定义占用 → 警告码 601）</summary>
+/// <summary>删除流程分类（默认分类/下级/流程定义占用 → 警告码 601）</summary>
 public sealed record DeleteFlowCategoryCommand(long CategoryId) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 新增 Handler（对应源 insertByBo）：名称唯一 → 父分类存在 → 聚合工厂
+/// 新增 Handler：名称唯一 → 父分类存在 → 聚合工厂
 /// （祖级列表 = 父 ancestors + parentId）。
 /// </summary>
 public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository repository)
@@ -47,7 +47,7 @@ public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository reposi
 }
 
 /// <summary>
-/// 修改 Handler（对应源 updateByBo + 控制器前置校验）：
+/// 修改 Handler
 /// 名称唯一 → 上级不能自己 → 顶级分类不允许改父级 → 父级变更时重算祖级列表并级联后代。
 /// </summary>
 public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository repository)
@@ -118,7 +118,7 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
     }
 }
 
-/// <summary>删除 Handler（对应源 remove）：默认分类/存在下级/存在流程定义 → 业务警告（601）</summary>
+/// <summary>删除 Handler：默认分类/存在下级/存在流程定义 → 业务警告（601）</summary>
 public sealed class DeleteFlowCategoryCommandHandler(
     IFlowCategoryRepository repository,
     IResourceGrantService grants)

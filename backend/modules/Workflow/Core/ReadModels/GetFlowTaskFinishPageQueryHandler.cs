@@ -11,7 +11,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 已办任务分页 Handler（对应源 FlwHisTaskMapper.getListFinishTask）：
+/// 已办任务分页 Handler
 /// 历史任务 + 实例 + 定义 + 业务扩展；节点类型 ∈ (1,3,4) 且排除抄送记录；"我的已办"按 approver 过滤。
 /// </summary>
 public sealed class GetFlowTaskFinishPageQueryHandler(
@@ -134,7 +134,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(
         return PageResult.Build(rows, total);
     }
 
-    /// <summary>协作方式展示名（对应源 warm-flow CooperateType.getValueByKey）</summary>
+    /// <summary>协作方式展示名</summary>
     internal static string? CooperateTypeName(string? cooperateType) => cooperateType switch
     {
         "none" => "无",

@@ -2,7 +2,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-// 设计器后端（对应源 warm-flow-plugin-ui 的 WarmFlowController）：原生页面经 /workflow/designer/** 调用，
+// 设计器后端：原生页面经 /workflow/designer/** 调用
 // 响应体沿用 ApiResult 的 code/msg/data 形状（与宿主 R<T> 同构，wire 兼容）。
 
 /// <summary>设计器读取流程定义（源 GET /workflow/designer/query-def[/{id}]；id 为空返回新建草稿）</summary>

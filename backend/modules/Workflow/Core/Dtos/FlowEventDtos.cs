@@ -1,6 +1,6 @@
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>事件等待记录视图（flow_event_wait；对齐源 FlowEventWaitVo）</summary>
+/// <summary>事件等待记录视图（flow_event_wait）</summary>
 public class FlowEventWaitVo
 {
     /// <summary>主键</summary>
@@ -80,7 +80,7 @@ public class FlowEventWaitVo
 }
 
 /// <summary>
-/// 事件等待记录查询条件（对应源 FlowEventWaitBo）：
+/// 事件等待记录查询条件
 /// 多值条件取「或」、不同条件之间取「且」；事件类型留空时按 <see cref="TimerOnly"/> 取默认范围。
 /// </summary>
 public class FlowEventWaitBo
@@ -113,7 +113,7 @@ public class FlowEventWaitBo
     public DateTime? NextTriggerAtTo { get; set; }
 }
 
-/// <summary>定时启动任务手动补发入参（对应源 FlowTimerTriggerBo）</summary>
+/// <summary>定时启动任务手动补发入参</summary>
 public class FlowTimerTriggerBo
 {
     /// <summary>事件等待记录主键</summary>

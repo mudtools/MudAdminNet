@@ -8,7 +8,6 @@ namespace MudAdmin.Modules.Workflow.Application.Completion;
 
 /// <summary>
 /// 办理链第 1 步：加载任务/实例/定义/节点/跳转，校验挂起态与办理人权限。
-/// 对应源 LiteFlow 办理链的「任务校验 + 上下文装配」组件。
 /// </summary>
 public sealed class CompletionLoadStep(
     IFlowEngineRepository runtime,

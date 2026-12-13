@@ -425,7 +425,7 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
             // 隐藏父行只服务于父子提升，不进入分段查看（否则正文重复且行数翻倍）。
             .Where(a => a.IsVisible)
             .WhereIf(query.ChunkId is > 0, a => a.Id == query.ChunkId)
-            // 关键词框同时命中正文与关键词/语义描述：BUG-01 的图内信息只存在于描述里，
+            // 关键词框同时命中正文与关键词/语义描述：的图内信息只存在于描述里，
             // 只看 Content 会让“描述可被检索到”在分段查看中无法自证。
             .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!)
                                                           || (a.Keywords != null && a.Keywords.Contains(keyword!))

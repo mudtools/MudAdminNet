@@ -40,7 +40,7 @@ internal static partial class WorkflowDemoSeed
     /// <summary>演示数据统一归属部门（与示例流程一致）。</summary>
     private const long SeedCreateDept = 1761000000000000103L;
 
-    // —— 流程分类（SeedAsync 中的常驻分类） ——
+    // 流程分类（SeedAsync 中的常驻分类）
 
     /// <summary>假勤管理（请假流程分类，与源端手工导入的 demo_leave 一致）</summary>
     internal const string LeaveCategoryId = "1762300000000000101";
@@ -51,7 +51,7 @@ internal static partial class WorkflowDemoSeed
     /// <summary>财务管理/采购</summary>
     private const string PurchaseCategoryId = "1762300000000000112";
 
-    // —— 演示流程定义 ——
+    // 演示流程定义
 
     /// <summary>请假示例流程</summary>
     internal const long LeaveDefinitionId = 900001L;
@@ -66,7 +66,7 @@ internal static partial class WorkflowDemoSeed
     internal const string ExpenseFlowCode = "demo_expense";
     internal const string PurchaseFlowCode = "demo_purchase";
 
-    // —— 演示内置表单 ——
+    // 演示内置表单
 
     /// <summary>报销申请单（表头）</summary>
     internal const long ExpenseFormId = 900801L;

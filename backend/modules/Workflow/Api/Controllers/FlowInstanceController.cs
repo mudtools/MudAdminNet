@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 流程实例控制器（对应源 FlwInstanceController 的查询端点；写侧随办理引擎切片补齐）。
+/// 流程实例控制器（查询端点；写侧随办理引擎切片补齐）。
 /// 契约：显式返回 R&lt;T&gt;（文件下载豁免）；权限码与源 @SaCheckPermission 一致。
 /// </summary>
 [ApiController]
@@ -107,7 +107,7 @@ public sealed class FlowInstanceController(
     public async Task<R<InstanceVariableVo>> InstanceVariable(long instanceId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetInstanceVariableQuery(instanceId), ct));
 
-    /// <summary>撤销流程（PUT /workflow/instance/cancelProcessApply；仅发起人或管理员；方法对齐源端 PUT）</summary>
+    /// <summary>撤销流程（PUT /workflow/instance/cancelProcessApply；仅发起人或管理员；方法）</summary>
     [HttpPut("cancelProcessApply")]
     [RepeatSubmit]
     [RequirePermission("workflow:instance:cancel")]
@@ -195,4 +195,6 @@ public sealed class FlowInstanceController(
         => R.Ok(await mediator.Send(new DeleteHistoryFlowInstancesCommand(IdListUtils.ParseLongIds(ids)), ct));
 
 }
+
+
 

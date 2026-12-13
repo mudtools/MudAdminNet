@@ -250,7 +250,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
         return await runtime.DeleteInstancesCascadeAsync(ids, ct) > 0;
     }
 
-    /// <summary>删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds：仅清理已结束实例）。</summary>
+    /// <summary>删除已结束的流程实例（仅清理已结束实例）。</summary>
     public async Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds,
         CancellationToken ct)
     {

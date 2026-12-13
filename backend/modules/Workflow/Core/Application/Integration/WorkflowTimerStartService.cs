@@ -11,8 +11,8 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 启动事件等待行的定义侧维护（对应源 warm-flow 发布/下架时对 flow_event_wait 中
-/// TIMER_START / MESSAGE_START 行的维护）：
+/// 启动事件等待行的定义侧维护
+/// TIMER_START / MESSAGE_START 行的维护：
 /// 发布 → 按开始节点事件配置重建等待行；下架/挂起/删除 → 取消尚未触发的等待行。
 /// 只在定义「已发布且激活」时存在等待行，避免挂起定义仍被定时器/消息拉起实例。
 /// 定时启动行带 next_trigger_at（到点扫描），消息启动行只有 event_name（按事件名投递，订阅常驻）。

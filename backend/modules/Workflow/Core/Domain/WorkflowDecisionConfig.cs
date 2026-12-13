@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace MudAdmin.Modules.Workflow.Domain;
 
-/// <summary>规则集命中后的变量赋值（对应源端「赋值」动作：变量 = 表达式）</summary>
+/// <summary>规则集命中后的变量赋值</summary>
 public readonly record struct WorkflowDecisionAssignment(string Variable, string Expression);
 
 /// <summary>规则集单条规则：条件为空即 else；命中后写变量并路由到目标节点</summary>

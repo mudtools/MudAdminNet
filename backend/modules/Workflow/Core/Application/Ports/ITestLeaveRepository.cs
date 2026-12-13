@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Ports;
 
 /// <summary>
-/// 请假单仓储端口（对应源 TestLeaveMapper）。
+/// 请假单仓储端口。
 /// 表无 del_flag：删除为物理删除（与源 deleteByIds 一致）。
 /// </summary>
 public interface ITestLeaveRepository

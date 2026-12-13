@@ -89,7 +89,7 @@ public sealed class AiKnowledgeController(
     }
 
     /// <summary>
-    /// 多库召回测试导出（PRD-23 §七 C2）：入参校验与单库导出完全一致，仅放开多库；
+    /// 多库召回测试导出：入参校验与单库导出完全一致，仅放开多库；
     /// 结果行沿用 <see cref="AiKnowledgePreviewExporter"/>（含「知识库」列），不新起第二套口径。
     /// </summary>
     [HttpPost("preview/export")]
@@ -335,7 +335,7 @@ public sealed class AiKnowledgeController(
         {
             await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct);
         }
-        // 查询增强是库级策略：前端隐藏选项不能成为绕过手段，服务端必须拒掉无库开启的请求（PRD-25 §4.4）。
+        // 查询增强是库级策略：前端隐藏选项不能成为绕过手段，服务端必须拒掉无库开启的请求。
         if (body.EnableQueryExpansion
             && !(await repository.ListQueryExpansionSettingsAsync(knowledgeIds, ct)).Any(static setting => setting.Enabled))
         {

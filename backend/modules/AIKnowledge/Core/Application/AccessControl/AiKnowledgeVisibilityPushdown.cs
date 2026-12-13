@@ -10,11 +10,11 @@ namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 
 /// <summary>
 /// 把知识库可见性谓词构造为跨库 <c>EXISTS</c> 下推表达式：
-/// <code>child =&gt; fsql.Select&lt;AiKnowledge&gt;().Where(a =&gt; 可见性 &amp;&amp; a.Id == child.KnowledgeId).Any()</code>。
+/// <code>child =&gt; fsql.Select&lt;AiKnowledge&gt;.Where(a =&gt; 可见性 &amp;&amp; a.Id == child.KnowledgeId).Any</code>。
 ///
 /// <para><b>为什么不用更自然的写法：</b>FreeSql 3.5.312 翻译「外部表达式对象」（捕获的
 /// <see cref="ISelect{T}"/> 变量或 <see cref="Expression{Func{T,Boolean}}"/> 变量）嵌入另一个查询的
-/// <c>Any()</c> 时，会把内部 Where 条件错误绑定到外层表别名，生成恒假条件并静默返回空集。只有当
+/// <c>Any</c> 时，会把内部 Where 条件错误绑定到外层表别名，生成恒假条件并静默返回空集。只有当
 /// 可见性条件与相关性条件出现在同一条内联 lambda 字面量中时才正确；而可见性由守卫异步构造，
 /// 无法写成字面量，因此这里按 C# 编译器对内联 lambda 的产物同形手工组装表达式树（含参数重绑）。</para>
 /// </summary>

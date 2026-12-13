@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace MudAdmin.Modules.Workflow.Domain;
 
-/// <summary>多人办理模式（对应源 CooperateType 判定：nodeRatio 编码）</summary>
+/// <summary>多人办理模式</summary>
 public enum WorkflowCooperateMode
 {
     /// <summary>或签（nodeRatio = 0）：任一人办理即通过</summary>

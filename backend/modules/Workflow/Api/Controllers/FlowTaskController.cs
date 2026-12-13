@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 流程任务控制器（对应源 FlwTaskController 的查询端点；办理类写端点随引擎切片补齐）。
+/// 流程任务控制器（查询端点；办理类写端点随引擎切片补齐）。
 /// beginTime/endTime 沿用源端 params[beginTime] 绑定，按 ISO 8601 解析为半开区间 [begin, end)。
 /// </summary>
 [ApiController]
@@ -181,7 +181,8 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         return R.Ok(await mediator.Send(new GetNextNodeListQuery(taskId, body.Variables), ct));
     }
 
-    /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskOperation}：delegateTask/transferTask/addSignature/reductionSignature）</summary>
+    /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskOperation}）：
+    /// delegateTask / transferTask / addSignature / reductionSignature。</summary>
     [HttpPost("taskOperation/{taskOperation}")]
     [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:edit")]
@@ -289,4 +290,5 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetBackTaskNodesQuery(taskId, nowNodeCode), ct));
 }
+
 

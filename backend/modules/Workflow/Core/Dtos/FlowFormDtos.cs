@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>流程表单（对应源 warm-flow Form 实体；表单库/设计器/运行时共用同一视图）</summary>
+/// <summary>流程表单（表单库/设计器/运行时共用同一视图）</summary>
 public class FlowFormVo
 {
     /// <summary>主键id</summary>
@@ -177,7 +177,7 @@ public class FlowFormQueryBo
     public string? Keyword { get; set; }
 }
 
-/// <summary>表单内容保存入参（对应源 FlowDto 的 id + formContent）</summary>
+/// <summary>表单内容保存入参（id + formContent）</summary>
 public class FlowFormContentBo
 {
     /// <summary>表单主键</summary>

@@ -7,7 +7,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>请假单入参校验（对应源 TestLeaveBo 的 @NotBlank/@NotNull 约束）</summary>
+/// <summary>请假单入参校验（@NotBlank/@NotNull 约束）</summary>
 public sealed class TestLeaveBoValidator : AbstractValidator<TestLeaveBo>
 {
     public TestLeaveBoValidator()

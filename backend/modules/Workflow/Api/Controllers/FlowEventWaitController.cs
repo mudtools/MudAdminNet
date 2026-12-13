@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 定时任务（事件等待记录）控制器，对应源 FlwEventWaitController：
+/// 定时任务（事件等待记录）控制器
 /// 默认只查定时类事件；支持定时启动任务手动补发与已死等待记录复活，补发不推进等待记录，
 /// 定时任务的下次触发时间不受影响。
 /// </summary>

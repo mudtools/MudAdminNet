@@ -13,51 +13,51 @@ namespace MudAdmin.Modules.Workflow.Application;
 // 办理写侧命令：统一委托 WorkflowEngine（事务由 ITransactionalCommand → 管道 Behavior 承载），
 // Handler 只做参数兜底与转调，业务规则集中在引擎内，便于单测与后续扩展（委派/转办/加减签）。
 
-/// <summary>发起流程（对应源 POST /workflow/task/startWorkFlow）</summary>
+/// <summary>发起流程</summary>
 public sealed record StartFlowCommand(FlowStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
 
-/// <summary>办理任务（对应源 POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
+/// <summary>办理任务（通过/退回/任意跳转）</summary>
 public sealed record CompleteFlowTaskCommand(FlowCompleteBo Body, int? ExpectedVersion = null,
     string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>终止流程（对应源 POST /workflow/task/terminationTask）</summary>
+/// <summary>终止流程</summary>
 public sealed record TerminateFlowTaskCommand(FlowTerminateBo Body) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>撤销流程（对应源 POST /workflow/instance/cancelProcessApply）</summary>
+/// <summary>撤销流程</summary>
 public sealed record CancelFlowCommand(FlowCancelBo Body) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>作废流程（对应源 POST /workflow/instance/invalid）</summary>
+/// <summary>作废流程</summary>
 public sealed record InvalidFlowCommand(FlowInvalidBo Body) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>挂起/激活实例（对应源 PUT /workflow/instance/active/{id}?active=）</summary>
+/// <summary>挂起/激活实例</summary>
 public sealed record ActivateFlowCommand(long InstanceId, bool Active) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>更新流程变量（对应源 PUT /workflow/instance/updateVariable）</summary>
+/// <summary>更新流程变量</summary>
 public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>任务协作操作（对应源 POST /workflow/task/taskOperation/{taskOperation}：转办/委派/加签/减签）</summary>
+/// <summary>任务协作操作</summary>
 public sealed record FlowTaskOperationCommand(string Operation, FlowTaskOperationBo Body,
     int? ExpectedVersion = null, string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>按实例 id 删除流程实例（对应源 DELETE /workflow/instance/deleteByInstanceIds/{ids}）</summary>
+/// <summary>按实例 id 删除流程实例</summary>
 public sealed record DeleteFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>按业务 id 删除流程实例（对应源 DELETE /workflow/instance/deleteByBusinessIds/{businessIds}）</summary>
+/// <summary>按业务 id 删除流程实例</summary>
 public sealed record DeleteFlowInstancesByBusinessIdsCommand(string[] BusinessIds)
     : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>按实例 id 删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds/{ids}）</summary>
+/// <summary>按实例 id 删除已结束的流程实例</summary>
 public sealed record DeleteHistoryFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>驳回到申请人（对应源 POST /workflow/task/backProcess）</summary>
+/// <summary>驳回到申请人</summary>
 public sealed record BackProcessCommand(FlowBackProcessBo Body, int? ExpectedVersion = null,
     string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>批量改派（对应源 PUT /workflow/task/updateAssignee/{userId}）</summary>
+/// <summary>批量改派</summary>
 public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, string UserId)
     : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>催办（对应源 POST /workflow/task/urgeTask）</summary>
+/// <summary>催办</summary>
 public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>, ITransactionalCommand;
 
 /// <summary>
@@ -182,7 +182,7 @@ public sealed class UpdateFlowVariableCommandHandler(WorkflowEngine engine)
         => await engine.UpdateVariableAsync(command.Body, cancellationToken);
 }
 
-/// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}，对应源 TaskOperationBo）</summary>
+/// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}）</summary>
 public sealed class FlowTaskOperationCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)
     : ICommandHandler<FlowTaskOperationCommand, bool>
 {

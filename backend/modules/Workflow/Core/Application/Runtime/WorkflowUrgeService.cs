@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 催办（对应源 FlwTaskServiceImpl.urgeTask → MessageService 发送站内消息）：
+/// 催办
 /// 取任务当前办理人（审批人/转办人/受托人），经契约端口 <see cref="IMessageService"/> 发布消息
 /// （落库 sys_message + 跨节点推送），前端跳转待办页。
 /// </summary>

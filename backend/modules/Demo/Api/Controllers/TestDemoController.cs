@@ -11,7 +11,7 @@ using MudAdmin.Modules.Demo.Dtos;
 namespace MudAdmin.Modules.Demo.Controllers;
 
 /// <summary>
-/// 测试单表控制器（对应源 TestDemoController；迁移验收载体）：
+/// 测试单表控制器（迁移验收载体）
 /// 分页契约（total/rows）、逻辑删除、数据权限过滤、自动填充、大数转字符串、翻译/脱敏。
 /// 契约：显式返回 R&lt;T&gt;，OpenAPI 与实际响应体一致。
 /// </summary>

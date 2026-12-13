@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 /// <summary>
-/// 流程定义仓储实现（对应源 warm-flow WarmDao 系列）。
+/// 流程定义仓储实现。
 /// 引擎表不挂 MudAdmin 的 del_flag 全局过滤器（它们不继承 LogicalDeleteEntity），
 /// 因此所有读写显式过滤 del_flag（等价 warm-flow 的 @TableLogic 语义）。
 /// </summary>

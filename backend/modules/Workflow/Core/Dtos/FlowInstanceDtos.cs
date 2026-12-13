@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Excel;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>流程实例视图（对应源 FlowInstanceVo；状态名/分类名/申请人姓名经翻译回填）</summary>
+/// <summary>流程实例视图（状态名/分类名/申请人姓名经翻译回填）</summary>
 public class FlowInstanceVo
 {
     /// <summary>流程实例ID</summary>
@@ -96,7 +96,7 @@ public class FlowInstanceVo
     public string? FormBindingSnapshot { get; set; }
 }
 
-/// <summary>流程实例查询条件（对应源 FlowInstanceBo）</summary>
+/// <summary>流程实例查询条件</summary>
 public class FlowInstanceBo
 {
     /// <summary>流程定义名称</summary>
@@ -165,7 +165,7 @@ public class FlowInstanceExportVo
     public DateTime? CreateTime { get; set; }
 }
 
-/// <summary>流程办理轨迹（对应源 flowHisTaskList 的 Map：list + instanceId）</summary>
+/// <summary>流程办理轨迹（Map：list + instanceId）</summary>
 public class FlowHisTaskTimelineVo
 {
     /// <summary>轨迹列表（运行中任务在前，历史任务在后）</summary>
@@ -175,7 +175,7 @@ public class FlowHisTaskTimelineVo
     public long InstanceId { get; set; }
 }
 
-/// <summary>流程变量（对应源 instanceVariable 的 Map：variableList + variable）</summary>
+/// <summary>流程变量（Map：variableList + variable）</summary>
 public class InstanceVariableVo
 {
     /// <summary>变量明细</summary>

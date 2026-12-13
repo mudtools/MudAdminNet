@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程业务状态（对应源 BusinessStatusEnum，落库到 flow_instance.flow_status）：
+/// 流程业务状态（落库到 flow_instance.flow_status）
 /// 字典类型 wf_business_status 的取值，前端按字典回显。
 /// </summary>
 public static class WorkflowStatus
@@ -34,7 +34,7 @@ public static class WorkflowStatus
     public static readonly string[] Finished = [Finish, Invalid, Termination, Cancel];
 }
 
-/// <summary>流程任务状态（对应源 warm-flow TaskStatus，落库到 flow_task/flow_his_task.flow_status）</summary>
+/// <summary>流程任务状态</summary>
 public static class WorkflowTaskStatus
 {
     /// <summary>待审批</summary>
@@ -83,7 +83,7 @@ public static class WorkflowTaskStatus
     public const string Jump = "jump";
 }
 
-/// <summary>节点类型（对应源 NodeType：0开始 1中间 2结束 3互斥网关 4并行网关 5包容网关）</summary>
+/// <summary>节点类型（0开始 1中间 2结束 3互斥网关 4并行网关 5包容网关）</summary>
 public static class WorkflowNodeType
 {
     /// <summary>开始节点</summary>
@@ -105,7 +105,7 @@ public static class WorkflowNodeType
     public const int Inclusive = 5;
 }
 
-/// <summary>跳转类型（对应源 SkipType）</summary>
+/// <summary>跳转类型</summary>
 public static class WorkflowSkipType
 {
     /// <summary>审批通过</summary>
@@ -121,7 +121,7 @@ public static class WorkflowSkipType
     public const string Jump = "JUMP";
 }
 
-/// <summary>发布状态（对应源 PublishStatus：0未发布 1已发布 9已失效）</summary>
+/// <summary>发布状态（0未发布 1已发布 9已失效）</summary>
 public static class WorkflowPublishStatus
 {
     /// <summary>未发布</summary>
@@ -134,7 +134,7 @@ public static class WorkflowPublishStatus
     public const int Expired = 9;
 }
 
-/// <summary>激活状态（对应源 ActivityStatus：0挂起 1激活）</summary>
+/// <summary>激活状态（0挂起 1激活）</summary>
 public static class WorkflowActivityStatus
 {
     /// <summary>挂起</summary>
@@ -210,7 +210,7 @@ public static class WorkflowConstants
     public static readonly IReadOnlyList<string> DefaultButtonPermissions = ["copy", "back", "termination", "file"];
 }
 
-/// <summary>工作流错误文案（对应源 warm-flow ExceptionCons 与 MudAdmin 工作流服务文案）</summary>
+/// <summary>工作流错误文案</summary>
 public static class WorkflowMessages
 {
     /// <summary>流程定义不存在</summary>
