@@ -235,19 +235,19 @@ dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端（系统/业务
 dotnet run --project hosts/MudAdmin.AiWorker  # AI 知识库索引执行端
 ```
 
-Api、JobWorker 与 AiWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），
+Api、JobWorker、AiWorker 与 Worker 的配置加载顺序一致（共享文件 → `appsettings.Shared.{Env}.json` → 宿主 `appsettings.json` → 宿主 `{Env}` → `appsettings.Install.json` → 环境变量），
 但各宿主**不共享文件**：每个宿主只读自身内容根下的 `appsettings.Install.json`（同一份连接参数的分发快照），或由部署注入同名环境变量。
-单机模式安装完成后 Api 会自动热加载连接配置，两个执行端仍需重启。
+单机模式安装完成后 Api 会自动热加载连接配置，执行端仍需重启。
 
 **执行端（JobWorker / AiWorker）部署要点**：两者都没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
 
-- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到两个执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Local` 启动；本地覆盖文件提供开发加密口令与 `Scheduling:UseAdoStore=true`。
+- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到两个执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development` 启动；跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`Local` 环境与 `appsettings.Local.json` 已移除。
 - **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向三个宿主注入连接环境变量，无需复制文件。
 - **生产 / 集群**：由容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`，禁止跨进程文件共享。
 
-两个执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
+两个执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。任务清单只写在 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明执行哪个切片。
 
-执行端不签发令牌，不需要 `Jwt:IssuerSigningKey`（`SecretGovernance` 传 `requireJwt=false`）；但共享配置全局开启了字段加密，各宿主都必须提供 `Encryption:Password`（本地用开发口令，生产由 `Encryption__Password` 注入），否则启动自检拒绝启动。
+执行端不签发令牌，不需要 `Jwt:IssuerSigningKey`；但共享配置全局开启了字段加密，各宿主都必须提供 `Encryption:Password`（本地用开发口令，生产由 `Encryption__Password` 注入），否则启动自检拒绝启动。
 
 ### 3. 首次安装向导
 
@@ -334,10 +334,11 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 
 ## 配置治理
 
-- **配置清单**：`backend/config.manifest.json` 登记全部配置叶子键与消费方，
-  `ArchTests.ConfigManifestArchitectureTests` 双向校验（配置文件中未登记的键、登记了却不存在的键都会让测试变红）。
-- **公共配置**：`backend/appsettings.Shared.json` 存放跨宿主公共键（`Outbox` / `Display` / `Observability` / `Mqtt` / `Scheduling:Broadcast`），宿主文件只放差异键。
-- **启动自检**：`SecretGovernance`（密钥结构性校验）+ `ConfigConsistencyValidator`（跨键一致性，`Error` 拒绝启动、`Warning` 打印后继续），Api、JobWorker 与 AiWorker 同时执行。
+- **配置清单**：`backend/config.manifest.json` 登记全部配置叶子键与消费方，并按 `level: decision|wiring` 分级（`wiring` 条目写明"禁止修改"），
+  `ArchTests.ConfigManifestArchitectureTests` 双向校验（配置文件中未登记的键、登记了却不存在的键、缺 `level` 都会让测试变红）。
+- **公共配置**：`backend/appsettings.Shared.json` 存放跨宿主公共键（`Outbox` / `Display` / `Observability` / `Mqtt` / `Retention` / `Outbound` / `Oss` / `Scheduling` 公共项 / `SchedulingSlices`），宿主文件只放差异键；开发覆盖单独放 `appsettings.Shared.Development.json`（发布产物不携带）。
+- **启动自检**：`ConfigConsistencyValidator`（跨键一致性，`Error` 拒绝启动、`Warning` 打印后继续）+ `SchedulingOptionsValidator` / `RetentionOptionsValidator` / `OutboundPolicyOptionsValidator`（单节自洽，`ValidateOnStart` 拒绝启动），四个宿主同时执行。
+- **出站策略**：`Outbound` 三态 `Disabled` / `PublicOnly` / `AllowList` 统一由 `OutboundPolicyGuard` 判定（工作流连接器、表单远程数据源、AI 远程文件解析共用）；白名单只在 `AllowList` 下允许非空。
 - **密钥治理**：JWT 签发密钥、字段加密密码、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。
 - **AI 向量存储**：`Ai:VectorStore:Provider` 支持 `BuiltIn`（默认，小规模零依赖兜底）/ `PgVector` / `Qdrant`；外部连接信息只由部署注入。
 - **部署形态**：`Deployment:Profile` 表达 `Single` / `ApiOnly` / `Cluster`；`Cluster` 要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动。

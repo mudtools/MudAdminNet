@@ -90,8 +90,9 @@ backend/
 │   ├── gate.ps1 / contract-gate.ps1
 │   ├── SeedDiff / SeedSmoke
 │   ├── GenCompileSmoke / AiVectorProviderSmoke
-├── appsettings.Shared.json            # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
-└── config.manifest.json               # 配置清单（新增/删除配置键必须同步登记）
+├── appsettings.Shared.json            # 四宿主公共配置（Outbox / Display / Observability / Mqtt / Retention / Outbound / Oss / Scheduling 公共项 / SchedulingSlices）
+├── appsettings.Shared.Development.json # 跨宿主开发覆盖（开发密钥 + UseAdoStore + Oss.RootPath；不随发布产物出厂）
+└── config.manifest.json               # 配置清单（新增/删除配置键必须同步登记，含 decision/wiring 分级）
 ```
 
 后端分层依赖方向由 `MudAdmin.ArchTests` 强制守护，违规即测试失败：
@@ -166,31 +167,48 @@ Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api、JobWorke
 
 ### 配置加载顺序
 
-Api、JobWorker 与 AiWorker 使用**完全一致**的加载顺序：
+Api、JobWorker、AiWorker 与 Worker 使用**完全一致**的加载顺序：
 
-1. `appsettings.Shared.json`（多宿主公共键）
-2. `appsettings.json`
-3. 环境变量
-4. `appsettings.Install.json`（**自身内容根下**的安装配置快照）
-5. 环境变量（再次覆盖）
+1. `appsettings.Shared.json`（四宿主公共键）
+2. `appsettings.Shared.{Env}.json`（可选；跨宿主开发/测试覆盖，**发布产物不携带**）
+3. `appsettings.json`（宿主差异基线）
+4. `appsettings.{Env}.json`（宿主环境覆盖；**发布产物不携带**）
+5. `appsettings.Install.json`（**自身内容根下**的安装配置快照）
+6. 环境变量（最高）
 
-三个宿主**不共享配置文件**：Api 的安装向导只写 Api 内容根下的 `appsettings.Install.json`；两个执行端都没有安装入口，只读自身内容根下的同名文件（由部署方分发的快照）或编排注入的环境变量，**不得**通过 `Install:ConfigFile` 反向指向 Api 目录。
-单机模式安装完成后 Api 会自动热加载连接配置，两个执行端仍需重启。连接为懒加载：缺依赖时进程可能能启动，但首个业务请求会失败。
+四个宿主**不共享配置文件**：Api 的安装向导只写 Api 内容根下的 `appsettings.Install.json`；三个执行端都没有安装入口，只读自身内容根下的同名文件（由部署方分发的快照）或编排注入的环境变量，**不得**通过 `Install:ConfigFile` 反向指向 Api 目录。
+单机模式安装完成后 Api 会自动热加载连接配置，执行端仍需重启。连接为懒加载：缺依赖时进程可能能启动，但首个业务请求会失败。
 
 ### 本地开发配置
 
-| 配置节       | 本地默认              | 说明                                                             |
-| ------------ | --------------------- | ---------------------------------------------------------------- |
-| `Jwt`        | 开发专用签名密钥      | 生产必须由 `Jwt__IssuerSigningKey` 注入（≥32 字节）              |
-| `Cors`       | `AllowAnyOrigin=true` | 仅本地直连前端时放开；生产保持白名单且不携带凭证                 |
-| `ApiDecrypt` | `Enabled=true`        | 开发专用请求解密私钥（2048 位），与前端 `.env.development` 配对  |
-| `Scheduling` | `UseAdoStore=true`    | 连接串缺失时回落业务库，生产默认 `RAMJobStore`                   |
-| `FreeSql`    | 连接留空              | `provider` / `connectionString` 由向导或 `FreeSql__*` 注入       |
-| `Deployment` | `Profile=Single`      | 启动自检按形态追加约束                                           |
-| `Seeds`      | `AutoSync=true`       | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单 |
-| `Encryption` | `Enabled=true` + 开发口令 | 各宿主都必须提供 `Password`，生产由 `Encryption__Password` 注入 |
+开发期跨宿主共用的键只写在 `appsettings.Shared.Development.json`（一份文件改一处，不再有 `appsettings.Local.json`）：
 
-> 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2。
+| 配置节 | 本地默认 | 来源 / 说明 |
+| ------ | -------- | ----------- |
+| `Jwt:IssuerSigningKey` | 开发专用签名密钥 | `appsettings.Shared.Development.json`；生产必须由 `Jwt__IssuerSigningKey` 注入（≥32 字节） |
+| `Encryption:Password` | 开发口令 | 同上；三宿主都必须有，缺失被 `ConfigConsistencyValidator` 拒绝启动 |
+| `Scheduling:UseAdoStore` | `true` | 同上；生产单机可保持 `RAMJobStore`，集群必须 `true` |
+| `Oss:RootPath` | `../../data/upload` | 同上；相对各宿主内容根解析到 `backend/data/upload`，分目录部署必须注入绝对路径 |
+| `Cors` | `AllowAnyOrigin=true` | `hosts/MudAdmin.Api/appsettings.Development.json`，仅本地直连前端时放开 |
+| `ApiDecrypt` | `Enabled=true` + 开发私钥 | 同上，与前端 `.env.development` 配对（2048 位） |
+| `FreeSql` | 连接留空 | `provider` / `connectionString` 由向导或 `FreeSql__*` 注入 |
+| `Deployment` | `Profile=Single` | 启动自检按形态追加约束 |
+| `Seeds` | `AutoSync=true` | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单 |
+
+> 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥，且开发覆盖文件 `CopyToPublishDirectory=Never`（发布产物不含任何开发配置）。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2，整改定稿见 [../docs/PRD/配置治理专项整改方案.md](../docs/PRD/配置治理专项整改方案.md)。
+
+### 出站策略（Outbound）
+
+三处"向外部 URL 发请求"的能力共用一套判定（`SharedKernel.Security.OutboundPolicyGuard`），配置节 `Outbound`：
+
+| 目标 | 默认 | 说明 |
+| ---- | ---- | ---- |
+| `Outbound:Workflow` | `PublicOnly` | 工作流自动化连接器 |
+| `Outbound:FormOptions` | `PublicOnly` | 工作流表单远程数据源 |
+| `Outbound:AiRemoteFile` | `Disabled` | AI 远程文件解析（`Disabled` 即能力关闭，不再有单独的 `Enabled` 开关） |
+
+`Mode` 三态：`Disabled`（禁止出站）/ `PublicOnly`（仅公网地址校验，防 SSRF）/ `AllowList`（白名单 + 公网校验）。
+`AllowList` 必须登记 `AllowedHosts`（支持 `*.example.com`，只匹配子域；裸域精确匹配），`Disabled` / `PublicOnly` 必须留空——两者不匹配时启动即失败。
 
 ### 执行端部署与配置分发
 
@@ -198,18 +216,19 @@ JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创
 
 | 形态 | 连接配置来源 | 执行端侧要求 |
 | ---- | ------------ | ---------------- |
-| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照 | 用 `appsettings.Local.json`（或 `Development.json`）提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Local` 启动 |
+| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照 | 用仓库自带的 `appsettings.Shared.Development.json` 提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Development` 启动；`appsettings.Local.json` 与 `Local` 环境已移除，需要额外覆盖时用环境变量 |
 | Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给三个宿主注入连接环境变量，无需复制文件 | 无额外文件；环境变量优先级高于配置文件 |
 | 生产 / 集群 | 容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`（必要时含 `Scheduling__ConnectionString`） | 禁止跨进程文件共享，也不得配置 `Install:ConfigFile` 指向 Api 目录 |
 
 其他约束：
 
 - 本地磁盘对象存储是**共享目录契约**：`Oss:RootPath` 的相对路径按各宿主内容根解析，只适用于仓库内的宿主布局；Api 与执行端分目录部署时必须注入相同的**绝对路径**（`Oss__RootPath`，Windows 盘符/UNC 或 Linux 挂载点），跨机部署改用 S3。否则知识索引 Job 会读不到 Api 上传的原文件（启动日志会输出解析后的绝对根目录，便于比对）。
-- 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`（判定口径与加密数据防线见 [../docs/install-key-provisioning-plan.md](../docs/install-key-provisioning-plan.md)）。该文件即密钥载体，必须随库备份并限制文件权限；开发 / Local 环境由覆盖文件的示例值优先，不依赖生成密钥。
+- 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`（判定口径与加密数据防线见 [../docs/install-key-provisioning-plan.md](../docs/install-key-provisioning-plan.md)）。该文件即密钥载体，必须随库备份并限制文件权限；开发环境由 `appsettings.Shared.Development.json` 的示例值优先，不依赖生成密钥。
 - `appsettings.Shared.json` 全局开启 `Encryption`，各宿主都必须有 `Encryption:Password`；缺失会被 `ConfigConsistencyValidator` 拒绝启动。本地用开发示例口令，生产由 `Encryption__Password` 注入非示例值（16/24/32 字节）。
-- 执行端不签发令牌，`SecretGovernance.ValidateOrThrow(requireJwt: false)`，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
+- 执行端不签发令牌，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
 - 执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
-- `Local` / `Development` 仅用于本机调试，允许仓库示例密钥；非开发环境的示例值会被密钥治理拒绝启动。
+- 执行端不各自维护任务清单：清单只写在 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明"执行哪个切片"；切片缺失或清单为空时拒绝启动。
+- `Development` 仅用于本机调试（`Local` 已移除），允许仓库示例密钥；开发覆盖文件与宿主 `appsettings.Development.json` 均为 `CopyToPublishDirectory=Never`，发布产物不含任何开发配置。
 
 ### 健康检查
 
@@ -441,7 +460,7 @@ dotnet test tests/MudAdmin.IntegrationTests       # 需要 Docker
 - 业务代码禁止 `DateTime.Now` / `DateTimeOffset.Now`，统一注入 `TimeProvider`；持久化基准为 UTC，日历日期用 `[CalendarDate]` 保持浮空。
 - 包版本只写在 `Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`。
 - 仓储接口只暴露聚合根，查询侧走读模型 / DTO；禁止在控制器直接拼接 SQL。
-- 新增/删除配置键必须同步 `backend/config.manifest.json`；启动自检 `ConfigConsistencyValidator` 在 Api、JobWorker 与 AiWorker 同时执行，`Error` 拒绝启动。
+- 新增/删除配置键必须同步 `backend/config.manifest.json`（并标注 `level: decision|wiring`，`wiring` 条目写明"禁止修改"）；启动自检 `ConfigConsistencyValidator` 在四个宿主同时执行，`Error` 拒绝启动；单节自洽由 `SchedulingOptionsValidator` / `RetentionOptionsValidator` / `OutboundPolicyOptionsValidator` 在 `ValidateOnStart` 拒绝启动。
 - 事务、事件、审计、加解密、幂等、权限、翻译、操作日志统一由管道 / 中间件处理，业务代码只关注自身逻辑。
 - 交付前必须跑通 `./tools/gate.ps1`；工程清单由脚本扫描 `tests/**/*.csproj` 自动发现，**新增测试工程不需要改脚本**，但必须同步进 `MudAdmin.slnx`（`TestSuiteManifestArchitectureTests` 反向校验）。
 
