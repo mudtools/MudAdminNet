@@ -2,8 +2,7 @@
 
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10/11 + Vue 3** 重写版本。
 
-后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端是以 `frontend/` 为根的 **pnpm workspace**：管理端由 **bell-plus / Vben 5.7** 演进而来，另有业务工作台和 Vant + Capacitor 移动 APP，共享包统一请求、会话、存储、UI、AI、文档与工程化能力。
-项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
+后端为 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端是以 `frontend/` 为根的 **pnpm workspace**：管理端由 **bell-plus / Vben 5.7** 演进而来，另有业务工作台与 Vant + Capacitor 移动端，十二个共享包统一请求、会话、存储、UI、AI、文档与工程化能力。项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
 
 > 动手改代码前读 [AGENTS.md](AGENTS.md)（硬约束、命令与阅读路由）；后端分层 / CQRS / 事务细节见 [backend/AGENTS.md](backend/AGENTS.md)，前端见 [frontend/README.md](frontend/README.md)。
 
@@ -11,29 +10,29 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ## 能力总览
 
-| 能力域         | 关键实现                                                                                                                                                         | 入口                                                        |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| 安装向导       | 首次启动进入 `/install`，探测数据库/缓存/向量存储、建表、写入种子、落盘部署配置；单机模式安装完成后 Api 热加载连接配置，向量存储需重启两宿主 | `hosts/MudAdmin.Api/Controllers/Install`                    |
-| 认证鉴权       | JWT + Redis 会话双重校验 + refresh 单次轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 默认认证兜底 + 权限过滤器 + 跨端授权票据                               | `hosts/MudAdmin.Api/Controllers/AuthController.cs`          |
-| 组织与权限     | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁                          | `hosts/MudAdmin.Api/Controllers/System`                     |
-| 统一资源授权   | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，前端统一 `ResourceGrantEditor`                                | `IResourceGrantService`、`/system/resource-access/schema/*` |
-| 监控运维       | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                              | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
-| 任务调度       | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                    | `hosts/MudAdmin.Api/Controllers/Monitor`                    |
-| 消息推送       | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                                         | `hosts/MudAdmin.Api/Controllers/Push`                       |
-| 工作流         | [warm-flow](https://gitee.com/dromara/warm-flow) 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow`                                          |
-| AI 对话        | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额 / 多端对话     | `hosts/MudAdmin.Api/Controllers/Ai`、`framework/MudAdmin.Ai` |
-| AI 知识库      | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                                         | `modules/AIKnowledge`                                       |
-| 文档中心       | 文档列表（卡片/列表）/ 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权；Office 与 PDF 前端预览                                             | `modules/DocumentLibrary`                                   |
-| 业务应用       | 业务应用目录与「我的应用」、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                     | `hosts/MudAdmin.Api/Controllers/System/SysBusinessAppController.cs` |
-| 单据规则       | 单据编号模板 DSL + 数据库原子取号 + 服务端预览/显式重置，供在线表单、业务模块与代码生成共用                                                                       | `hosts/MudAdmin.Api/Controllers/System/SysBillRuleController.cs` |
-| 代码生成       | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码，产物可编译                                                                     | `hosts/MudAdmin.Api/Controllers/Tool`                       |
-| 对象存储       | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                                                                                      | `hosts/MudAdmin.Api/Controllers/Resource`                   |
-| 文档处理       | NPOI 导入导出 / PDFsharp-MigraDoc PDF / 打印渲染 / PdfPig 文本抽取 / PaddleOCR 图片识别                                                                            | `framework/MudAdmin.Documents`                              |
-| 事务性消息     | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）；跨进程集成事件经 `IIntegrationEventTransport` 扩展                                                   | `framework/MudAdmin.Persistence.FreeSql/Persistence/Outbox` |
-| 接口加解密     | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 请求解密                                                                                                            | `hosts/MudAdmin.Api/Serialization`                          |
-| 集成能力       | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）+ 短信/邮件验证码                                                                                       | `framework/MudAdmin.Platform/Integration`                  |
-| 可观测         | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                                | `/health`、`/health/ready`                                  |
-| 部署形态       | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）                                                                                | 配置节 `Deployment:Profile`                                 |
+| 能力域 | 关键实现 | 入口 |
+| --- | --- | --- |
+| 安装向导 | 首次启动进入 `/install`：探测数据库 / 缓存 / 向量存储 → 建表 → 写入种子 → 落盘部署配置；单机模式安装后 Api 热加载连接配置，向量存储为启动期快照需重启 | `hosts/MudAdmin.Api/Controllers/Install` |
+| 认证鉴权 | JWT + Redis 会话双重校验 + refresh 单次轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 权限过滤器 + 跨端授权票据 | `hosts/MudAdmin.Api/Controllers/AuthController.cs` |
+| 组织与权限 | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁 | `hosts/MudAdmin.Api/Controllers/System` |
+| 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，前端统一 `ResourceGrantEditor` | `IResourceGrantService`、`/system/resource-access/schema/*` |
+| 监控运维 | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志 | `hosts/MudAdmin.Api/Controllers/Monitor` |
+| 任务调度 | Quartz 多执行端（Api 管理端 + JobWorker / AiWorker 双执行端，两套物理隔离的具名调度器，另有合并执行端 `MudAdmin.Worker`）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce | `framework/MudAdmin.Platform.Scheduling` |
+| 消息推送 | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验 | `hosts/MudAdmin.Api/Controllers/Push` |
+| 工作流 | [warm-flow](https://gitee.com/dromara/warm-flow) 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow` |
+| AI 对话 | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端 / 客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 技能包 / 会话历史 / 多模态附件 / 用量配额 | `hosts/MudAdmin.Api/Controllers/Ai`、`framework/MudAdmin.Ai` |
+| AI 知识库 | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权 | `modules/AIKnowledge` |
+| 文档中心 | 文档列表（卡片 / 列表）/ 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权；Office 与 PDF 前端预览 | `modules/DocumentLibrary` |
+| 业务应用 | 业务应用目录与「我的应用」、菜单域（管理端 / 业务端 · APP）、APP 入口按授权裁剪 | `hosts/MudAdmin.Api/Controllers/System/SysBusinessAppController.cs` |
+| 单据规则 | 单据编号模板 DSL + 数据库原子取号 + 服务端预览 / 显式重置，供在线表单、业务模块与代码生成共用 | `hosts/MudAdmin.Api/Controllers/System/SysBillRuleController.cs` |
+| 代码生成 | 数据库表结构导入 → 按模块范式生成 Domain / Application / Persistence / Controllers 代码，产物可编译 | `hosts/MudAdmin.Api/Controllers/Tool` |
+| 对象存储 | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源与私有下载路径 | `framework/MudAdmin.Platform.Storage` |
+| 文档处理 | NPOI 导入导出 / PDFsharp-MigraDoc PDF / 打印渲染 / PdfPig 文本抽取 / PaddleOCR 图片识别 | `framework/MudAdmin.Documents` |
+| 事务性消息 | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）；跨进程集成事件经 `IIntegrationEventTransport` 扩展 | `framework/MudAdmin.Persistence.FreeSql/Persistence/Outbox` |
+| 接口加解密 | 字段级 AES / SM4 / RSA / SM2 加密 + 接口级 RSA + AES 请求解密 | `hosts/MudAdmin.Api/Serialization` |
+| 集成能力 | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）+ 短信 / 邮件验证码 | `framework/MudAdmin.Platform` |
+| 可观测 | OpenTelemetry（AspNetCore / HTTP / Runtime）+ Serilog + `TraceId` 富化 + 存活 / 就绪探针 | `/health`、`/health/ready` |
+| 部署形态 | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行） | 配置节 `Deployment:Profile` |
 
 ---
 
@@ -97,25 +96,26 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ### 后端
 
-| 领域        | 选型                                                                                                                        |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 语言/运行时 | C# / .NET 10/11（解决方案多目标 `net10.0;net11.0`）                                                                            |
-| ORM         | FreeSql 3.5.312（MySQL / PostgreSQL / SQL Server / Oracle / SQLite，显式实体映射，CodeFirst 自动同步表结构）                 |
-| CQRS / 事件 | Mediator 3.0.2（源生成器自动发现 Handler）                                                                                  |
-| 缓存/分布式 | Redis（SE.Redis 3.4.35）+ HybridCache 10.11.1 + DistributedLock.Redis 1.1.1                                                 |
-| 认证        | JWT + Redis 会话 + BCrypt.Net-Next 4.2.1                                                                                    |
-| 调度        | Quartz.NET 4.7.3（net10）/ 4.8.1（net11）                                                                                   |
-| 消息        | 自研 Outbox/Inbox + RabbitMQ.Client 7.2.2（调度跨实例广播 / 集成事件扩展点）                                                |
-| 推送        | SSE + Redis Pub/Sub                                                                                                         |
-| 校验        | FluentValidation 12.2.0（用例级管道）                                                                                       |
-| 存储        | AWSSDK.S3 4.1.0.1                                                                                                           |
-| 文档/OCR    | NPOI 2.8.1 / PDFsharp-MigraDoc 6.2.4 / PdfPig 0.1.16 / SimdPaddleOCR 3.0.0 / SkiaSharp 3.119.4                              |
-| AI / MCP    | Microsoft.Agents.AI 1.28.0 + Microsoft.Extensions.AI 10.11.1（net11：11.0.1）+ MCP C# SDK 2.4.0 + OpenAI SDK 2.15.0          |
-| 向量/重排   | BuiltIn 进程内余弦 / PostgreSQL pgvector（Npgsql 5.0.18）/ Qdrant；Microsoft.ML.Tokenizers 3.0.0（OCR 走纯 C# 内核，无 ONNX Runtime） |
-| 日志/可观测 | Serilog 4.4.1 + OpenTelemetry 1.21.0                                                                                        |
-| API 文档    | Microsoft.AspNetCore.OpenApi 10.0.15 + Scalar 3.0.0                                                                          |
-| 测试        | xunit 2.9.3 + Testcontainers 4.17.0 + NetArchTest 1.3.2 + NSubstitute 6.2.0                                                  |
-| 开发编排    | Aspire 13.6.5                                                                                                               |
+| 领域 | 选型 |
+| --- | --- |
+| 语言 / 运行时 | C# / .NET 10/11（解决方案多目标 `net10.0;net11.0`） |
+| ORM | FreeSql 3.5.312（MySQL / PostgreSQL / SQL Server / Oracle / SQLite，显式实体映射，CodeFirst 自动同步表结构） |
+| CQRS / 事件 | Mediator 3.0.2（源生成器自动发现 Handler） |
+| 缓存 / 分布式 | Redis（SE.Redis 3.4.35）+ HybridCache 10.11.1（net11：11.0.1）+ DistributedLock.Redis 1.1.1 |
+| 认证 | JWT + Redis 会话 + BCrypt.Net-Next 4.2.1 + BouncyCastle 2.7.0（国密） |
+| 调度 | Quartz.NET 4.7.3（net10）/ 4.8.1（net11） |
+| 消息 | 自研 Outbox / Inbox + RabbitMQ.Client 7.2.2（调度跨实例广播 / 集成事件扩展点） |
+| 推送 | SSE + Redis Pub/Sub |
+| 校验 | FluentValidation 12.2.0（用例级管道） |
+| 存储 | AWSSDK.S3 4.1.0.1（本地磁盘兜底） |
+| 文档 / OCR | NPOI 2.8.1 / PDFsharp-MigraDoc 6.2.4 / PdfPig 0.1.16 / SimdPaddleOCR 3.0.0 / SkiaSharp 3.119.4 |
+| AI / MCP | Microsoft.Agents.AI 1.28.0 + Microsoft.Extensions.AI 10.11.1（net11：11.0.1）+ MCP C# SDK 2.4.0 + OpenAI SDK 2.15.0 |
+| 向量 / 重排 | BuiltIn 进程内余弦 / PostgreSQL pgvector（Npgsql 5.0.18）/ Qdrant；Microsoft.ML.Tokenizers 3.0.0（OCR 走纯 C# 内核，无 ONNX Runtime） |
+| 集成 | MQTTnet 5.2.0.1603 / IP2Region.Net 3.0.2 / AlibabaCloud.OpenApiUtil 1.1.4 |
+| 日志 / 可观测 | Serilog 4.4.1 + OpenTelemetry 1.21.0 |
+| API 文档 | Microsoft.AspNetCore.OpenApi 10.0.15 + Scalar 3.0.0 |
+| 测试 | xunit 2.9.3 + Testcontainers 4.17.0 + NetArchTest 1.3.2 + NSubstitute 6.2.0 + Respawn 7.0.0 |
+| 开发编排 | Aspire 13.6.5 |
 
 ### 前端
 
@@ -126,24 +126,23 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 - `@mud/mobile-app`：移动端，使用 Vant + Capacitor，同时构建 H5 与原生资源。
 - `@mud/contracts`、`@mud/core`、`@mud/foundation`、`@mud/stores`、`@mud/styles`、`@mud/ui`、`@mud/shell`、`@mud/workflow`、`@mud/ai`、`@mud/documents`、`@mud/markdown`、`@mud/selectors`：契约、HTTP/SSE/会话、加密与 i18n 数据、状态、样式、UI、布局、工作流、AI 视图与逻辑、文档 API/预览/分享、Markdown 渲染管线、通用选择器逻辑。逐包职责见 [frontend/README.md](frontend/README.md) §共享包。
 
-bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，许可证 MIT。
-详见 [frontend/admin/README.md](frontend/admin/README.md) 的「上游与致谢」。
+bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，许可证 MIT。详见 [frontend/admin/README.md](frontend/admin/README.md) 的「上游与致谢」。
 
-| 领域         | 选型                                                                                                                  |
-| ------------ | --------------------------------------------------------------------------------------------------------------------- |
-| 框架         | Vue 3.5.46 + Vue Router 5.5.1 + Pinia 4.1.0（PC）；移动端使用 vue-router                                              |
-| 构建         | Vite 8.3.8（rolldown）+ TypeScript 6.0.3                                                                              |
-| PC 组件库    | antdv-next 1.8.2 + @antdv-next/icons                                                                                  |
-| 移动组件库   | Vant 4.10.2 + Capacitor 8.6.3                                                                                         |
-| 样式         | Tailwind CSS 4.3.3（CSS-first `@theme`）+ Sass                                                                        |
-| 请求         | 共享 `@mud/core` runtime：alova 3.5.3 + axios 1.19.0 adapter                                                          |
-| PC 表格      | vxe-table 4.20.9 + vxe-pc-ui 4.16.25                                                                                  |
-| 表单设计     | form-create-antd-designer-next 3.5.5 + @form-create/antdv-next 3.3.6                                                  |
-| 图表 / 编辑器 | echarts 6.1.0 / @tiptap 3.30.1                                                                                        |
-| 文档预览     | @vue-office/docx 1.6.3 / @vue-office/excel 1.7.14 / @vue-office/pdf 2.0.10 / @file-viewer/pptx 3.3.7                   |
-| 国际化       | vue-i18n 11.4.23                                                                                                      |
-| 测试         | Vitest 5.1.1（happy-dom 21.0.4）+ @vue/test-utils 2.6.0                                                               |
-| 包管理       | pnpm 12.21.0（`frontend/` workspace 根）                                                                              |
+| 领域 | 选型 |
+| --- | --- |
+| 框架 | Vue 3.5.46 + Vue Router 5.5.1 + Pinia 4.1.0（PC）；移动端使用 vue-router |
+| 构建 | Vite 8.3.8（rolldown）+ TypeScript 6.0.3 |
+| PC 组件库 | antdv-next 1.8.2 + @antdv-next/icons 1.1.2 |
+| 移动组件库 | Vant 4.10.2 + Capacitor 8.6.3 |
+| 样式 | Tailwind CSS 4.3.3（CSS-first `@theme`）+ Sass 1.108.2 |
+| 请求 | 共享 `@mud/core` runtime：alova 3.5.3 + axios 1.19.0 adapter |
+| PC 表格 | vxe-table 4.20.9 + vxe-pc-ui 4.16.25 |
+| 表单设计 | form-create-antd-designer-next 3.5.5 + @form-create/antdv-next 3.3.6 |
+| 图表 / 编辑器 | echarts 6.1.0 / @tiptap 3.30.1 |
+| 文档预览 | @vue-office/docx 1.6.3 / @vue-office/excel 1.7.14 / @vue-office/pdf 2.0.10 / @file-viewer/pptx 3.3.7 |
+| 国际化 | vue-i18n 11.4.23 |
+| 测试 | Vitest 5.1.1（happy-dom 21.0.4）+ @vue/test-utils 2.6.0 |
+| 包管理 | pnpm 12.21.0（`frontend/` workspace 根，锁文件不入库） |
 
 ---
 
@@ -151,45 +150,51 @@ bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重�
 
 ```
 mudadmin/
-├── backend/                          # .NET 解决方案 MudAdmin.slnx（27 个项目）
-│   ├── framework/                    # 共享框架与适配器（12 个项目）
-│   │   ├── MudAdmin.SharedKernel/       # 领域原语、R<T>/PageResult、纯标记特性、Options（零 Web/ORM 依赖）
-│   │   ├── MudAdmin.Api.Contracts/      # 跨模块契约：DTO / 端口 / 集成事件 / 调度抽象
-│   │   ├── MudAdmin.Domain/             # 系统域聚合（System / Tool / Shared）
-│   │   ├── MudAdmin.Application/        # 用例：Command / Query / Handler / 管道 Behaviors
-│   │   ├── MudAdmin.Infrastructure.Abstractions/ # 模块可引用的抽象（映射 SPI / 调度作业基类 / 安装种子等）
-│   │   ├── MudAdmin.Documents/          # 文档能力：Excel / PDF / 打印 / 文本抽取 / OCR
-│   │   ├── MudAdmin.Persistence.FreeSql/ # FreeSql 持久化、Outbox / Inbox、读模型、统一资源授权
-│   │   ├── MudAdmin.Caching.Redis/      # Redis 缓存、会话与消息总线
-│   │   ├── MudAdmin.Identity/           # 登录、令牌、密钥治理、社交登录
-│   │   ├── MudAdmin.Platform/           # 平台集成：调度 / 通知 / MQTT / OSS / 加密 / 推送 / 健康检查
-│   │   ├── MudAdmin.Ai/                 # Microsoft Agent Framework + M.E.AI + MCP + 重排
-│   │   ├── MudAdmin.Seeding/            # 种子引擎：声明/校验/落库/补种/演示数据
-│   │   └── MudAdmin.Install/            # 安装向导：向导/探针/配置写/状态/热加载
-│   ├── modules/                      # 纵向切片模块
-│   │   ├── MudAdmin.Modules.Demo/       # 模块样板（新增模块照此范式）
-│   │   ├── MudAdmin.Modules.Workflow/   # 工作流模块（warm-flow 移植）
-│   │   ├── MudAdmin.Modules.DocumentLibrary/ # 文档中心
-│   │   └── MudAdmin.Modules.AiKnowledge/      # AI 知识库与 RAG 检索
-│   ├── hosts/
-│   │   ├── MudAdmin.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   │   ├── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + Api + 双执行端）
-│   │   ├── MudAdmin.JobWorker/          # Quartz 执行宿主（mudadmin / QRTZ_）
-│   │   └── MudAdmin.AiWorker/           # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_）
-│   ├── tests/                        # 8 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow / AiKnowledge / DocumentLibrary
-│   ├── tools/                        # gate.ps1 / contract-gate.ps1 + SeedDiff / SeedSmoke / GenCompileSmoke / AiVectorProviderSmoke
-│   ├── appsettings.Shared.json       # 多宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
-│   └── config.manifest.json          # 配置清单（新增/删除配置键必须同步登记）
-├── frontend/                         # pnpm workspace 根，根脚本与 catalog 所在目录
-│   ├── admin/                        # 管理端 @mud/admin-web（bell-plus / Vben 5.7 演进）
-│   ├── home/                         # 业务工作台 @mud/biz-web
-│   ├── app/                          # 移动端 @mud/mobile-app（Vant + Capacitor）
-│   ├── packages/                     # contracts core foundation stores styles ui shell workflow ai documents markdown selectors
-│   ├── internal/                     # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
-│   └── scripts/                      # 根 lint、测试、边界/重复/密钥/API 漂移/产物检查与部署脚本
-├── db/quartz/                        # Quartz 多方言建表脚本（QRTZ_mysql/oracle/postgres/sqlite/sqlserver）
-├── docs/                             # 需求说明 01~06（按能力域）+ PRD / TESTS / blueprint / contracts
-└── images/                           # README 截图
+├── backend/                            # .NET 解决方案 MudAdmin.slnx（41 个项目）
+│   ├── framework/                      # 共享框架与适配器（16 个项目）
+│   │   ├── MudAdmin.SharedKernel/         # 领域原语、R<T>/PageResult、标记特性、Options（零 Web/ORM 依赖）
+│   │   ├── MudAdmin.Api.Contracts/        # 跨模块契约：DTO / 端口 / 集成事件 / 调度抽象
+│   │   ├── MudAdmin.Domain/               # 系统域聚合（System / Tool / Shared）
+│   │   ├── MudAdmin.Application/          # 用例：Command / Query / Handler / 管道 Behaviors
+│   │   ├── MudAdmin.Infrastructure.Abstractions/ # 模块可引用的抽象（映射 SPI / 作业基类 / 安装种子）
+│   │   ├── MudAdmin.Infrastructure.Hosting/      # 宿主共享内核：配置 / 上下文 / 权限 / 推送 / 序列化 / 可观测
+│   │   ├── MudAdmin.Documents/            # 文档能力：Excel / PDF / 打印 / 文本抽取 / OCR
+│   │   ├── MudAdmin.Persistence.FreeSql/  # FreeSql 持久化、Outbox / Inbox、读模型、统一资源授权
+│   │   ├── MudAdmin.Caching.Redis/        # Redis 缓存、会话与消息总线
+│   │   ├── MudAdmin.Identity/             # 登录、令牌、密钥治理、社交登录
+│   │   ├── MudAdmin.Platform/             # 平台集成：通知 / MQTT / 加密 / IP 归属地 / 健康检查
+│   │   ├── MudAdmin.Platform.Scheduling/  # 调度适配：Quartz 组合 / 执行 / 广播 / 健康检查
+│   │   ├── MudAdmin.Platform.Storage/     # 对象存储适配：本地磁盘 + S3 兼容
+│   │   ├── MudAdmin.Ai/                   # Microsoft Agent Framework + M.E.AI + MCP + 重排
+│   │   ├── MudAdmin.Seeding/              # 种子引擎：声明 / 校验 / 落库 / 补种 / 演示数据
+│   │   └── MudAdmin.Install/              # 安装向导：向导 / 探针 / 配置写 / 状态 / 热加载
+│   ├── modules/                        # 纵向切片：每模块固定 Api / Core / Jobs 三段（12 个项目）
+│   │   ├── Demo/                          # 模块样板（新增模块照此范式）
+│   │   ├── Workflow/                      # 工作流（warm-flow 移植）
+│   │   ├── DocumentLibrary/               # 文档中心
+│   │   └── AIKnowledge/                   # AI 知识库与 RAG 检索
+│   ├── hosts/                          # 5 个宿主
+│   │   ├── MudAdmin.Api/                  # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
+│   │   ├── MudAdmin.JobWorker/            # Quartz 执行宿主（mudadmin / QRTZ_）
+│   │   ├── MudAdmin.AiWorker/             # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_）
+│   │   ├── MudAdmin.Worker/               # 合并执行端：单进程承载全部调度切片
+│   │   └── MudAdmin.AppHost/              # Aspire 开发编排（MySQL / Redis / RabbitMQ + 三个宿主）
+│   ├── tests/                          # 8 个测试项目：Arch / Contract / Unit / Integration + 4 个模块测试
+│   ├── tools/                          # gate.ps1 / contract-gate.ps1 / coverage-* + SeedDiff / SeedSmoke / GenCompileSmoke / AiVectorProviderSmoke
+│   ├── appsettings.Shared.json         # 跨宿主公共配置
+│   ├── appsettings.Shared.Development.json # 开发覆盖（发布产物不携带）
+│   └── config.manifest.json            # 配置清单（键级登记 + level 分级）
+├── frontend/                           # pnpm workspace 根，根脚本与 catalog 所在目录
+│   ├── admin/                          # 管理端 @mud/admin-web（bell-plus / Vben 5.7 演进）
+│   ├── home/                           # 业务工作台 @mud/biz-web
+│   ├── app/                            # 移动端 @mud/mobile-app（Vant + Capacitor）
+│   ├── packages/                       # contracts core foundation stores styles ui shell workflow ai documents markdown selectors
+│   ├── internal/                       # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
+│   └── scripts/                        # 门禁脚本 + deploy/（Dockerfile / nginx.conf）
+├── db/quartz/                          # Quartz 五方言建表脚本（mysql / oracle / postgres / sqlite / sqlserver）
+├── docs/                               # 需求说明 01~06（按能力域）+ PRD / blueprint / contracts
+├── images/                             # README 截图
+└── .github/workflows/                  # backend-gate / frontend-gate / nightly / docker-images
 ```
 
 后端分层依赖方向与程序集边界由 `backend/tests/MudAdmin.ArchTests` 强制守护，违规即测试失败；完整依赖图与「每个程序集禁止什么」见 [backend/README.md](backend/README.md) §解决方案结构。一句话版本：**模块只允许引用 `SharedKernel` / `Api.Contracts` / `Infrastructure.Abstractions`**，禁止直接引用适配器、组合根或其他模块；模块间通信只走 Contracts 集成事件。
@@ -198,20 +203,19 @@ mudadmin/
 
 ## 环境要求
 
-| 依赖           | 版本                                                                                            | 必需 |
-| -------------- | ----------------------------------------------------------------------------------------------- | ---- |
-| .NET SDK       | .NET 10（多目标 `net10.0;net11.0`，构建 `net11.0` 需 .NET 11 SDK）                               | 必需 |
-| Node.js        | `^22.18.0 \|\| ^24.0.0`                                                                         | 必需 |
-| pnpm           | `>= 11`（仓库锁定 `pnpm@12.21.0`）                                                              | 必需 |
-| 数据库         | MySQL 8.x / PostgreSQL / SQL Server / Oracle / SQLite 任选其一（Aspire 编排使用 MySQL 8.4）     | 必需 |
-| Redis          | 7.x（Aspire 编排使用 7.4）                                                                      | 必需 |
-| Docker Desktop | 可选（Aspire 一键拉起依赖 / 全量集成测试）                                                      | 可选 |
-| RabbitMQ       | 可选（调度跨实例广播）                                                                          | 可选 |
-| pgvector       | 可选（AI 知识库外部向量存储；默认 BuiltIn，也可选 Qdrant）                                      | 可选 |
+| 依赖 | 版本 | 必需 |
+| --- | --- | --- |
+| .NET SDK | .NET 10（多目标 `net10.0;net11.0`，构建 `net11.0` 需 .NET 11 SDK） | 必需 |
+| Node.js | `^22.18.0 \|\| ^24.0.0` | 必需 |
+| pnpm | `>= 11`（仓库锁定 `pnpm@12.21.0`） | 必需 |
+| 数据库 | MySQL 8.x / PostgreSQL / SQL Server / Oracle / SQLite 任选其一（Aspire 编排使用 MySQL 8.4） | 必需 |
+| Redis | 7.x（Aspire 编排使用 7.4） | 必需 |
+| Docker Desktop | 可选（Aspire 一键拉起依赖 / 全量集成测试 / 本地镜像构建） | 可选 |
+| RabbitMQ | 可选（调度跨实例广播） | 可选 |
+| pgvector | 可选（AI 知识库外部向量存储；默认 BuiltIn，也可选 Qdrant） | 可选 |
 
-> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言（MySQL / PostgreSQL / SQL Server / Oracle / SQLite）探测连通性并写入 Api 内容根下的 `appsettings.Install.json`；
-> 也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
-> JobWorker 不参与安装、也没有安装入口：它只读取**自身内容根下**的同名文件（安装产出的配置快照，由部署方分发），或由编排注入的环境变量，不会反向读取 Api 的私有文件。详见「快速开始」与 [backend/README.md](backend/README.md) 的 JobWorker 部署说明。
+> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），按所选方言（MySQL / PostgreSQL / SQL Server / Oracle / SQLite）探测连通性并写入 Api 内容根下的 `appsettings.Install.json`；也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
+> JobWorker / AiWorker 不参与安装、也没有安装入口：只读取**自身内容根下**的同名文件（安装产出的配置快照，由部署方分发），或由编排注入的环境变量，不会反向读取 Api 的私有文件。详见「快速开始」与 [backend/README.md](backend/README.md) 的执行端部署说明。
 > 业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，仓库 `db/` 下**只有** Quartz 建表脚本，没有业务建表脚本。
 
 ---
@@ -231,21 +235,20 @@ dotnet run --project hosts/MudAdmin.AppHost
 ```powershell
 dotnet build MudAdmin.slnx
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
-dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端（系统/业务任务）
-dotnet run --project hosts/MudAdmin.AiWorker  # AI 知识库索引执行端
+dotnet run --project hosts/MudAdmin.JobWorker    # Quartz 执行端（系统 / 业务任务）
+dotnet run --project hosts/MudAdmin.AiWorker     # AI 知识库索引执行端
+dotnet run --project hosts/MudAdmin.Worker       # 合并执行端（单进程承载全部切片）
 ```
 
-Api、JobWorker、AiWorker 与 Worker 的配置加载顺序一致（共享文件 → `appsettings.Shared.{Env}.json` → 宿主 `appsettings.json` → 宿主 `{Env}` → `appsettings.Install.json` → 环境变量），
-但各宿主**不共享文件**：每个宿主只读自身内容根下的 `appsettings.Install.json`（同一份连接参数的分发快照），或由部署注入同名环境变量。
-单机模式安装完成后 Api 会自动热加载连接配置，执行端仍需重启。
+四个宿主的配置加载顺序一致（共享基线 → 共享环境覆盖 → 宿主基线 → 宿主环境覆盖 → 安装文件 → 环境变量），但各宿主**不共享文件**：每个宿主只读自身内容根下的 `appsettings.Install.json`（同一份连接参数的分发快照），或由部署注入同名环境变量。单机模式安装完成后 Api 会自动热加载连接配置，执行端仍需重启。
 
-**执行端（JobWorker / AiWorker）部署要点**：两者都没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
+**执行端（JobWorker / AiWorker / Worker）部署要点**：三者都没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
 
-- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到两个执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development` 启动；跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`Local` 环境与 `appsettings.Local.json` 已移除。
-- **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向三个宿主注入连接环境变量，无需复制文件。
+- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development` 启动；跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`Local` 环境与 `appsettings.Local.json` 已移除。
+- **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向各宿主注入连接环境变量，无需复制文件。
 - **生产 / 集群**：由容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`，禁止跨进程文件共享。
 
-两个执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。任务清单只写在 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明执行哪个切片。
+两个独立执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName` / `TablePrefix`（JobWorker = `mudadmin` / `QRTZ_`，AiWorker = `mudadmin-ai` / `QRTZ_AI_`）；AiWorker 额外需要与 Api / JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。任务清单只写在 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明执行哪个切片，切片缺失或为空拒绝启动。
 
 执行端不签发令牌，不需要 `Jwt:IssuerSigningKey`；但共享配置全局开启了字段加密，各宿主都必须提供 `Encryption:Password`（本地用开发口令，生产由 `Encryption__Password` 注入），否则启动自检拒绝启动。
 
@@ -256,9 +259,9 @@ Api、JobWorker、AiWorker 与 Worker 的配置加载顺序一致（共享文件
 1. 预检数据库与缓存连通性；
 2. 填写数据库 / 向量存储 / Redis / 管理员账号（向量存储可选 BuiltIn / PgVector / Qdrant，PgVector 只检测目标库扩展、不代为安装）；
 3. 自动建表、写入种子数据（核心 `InstallSeedData` + 各模块 `IInstallSeedContributor`）；
-4. 落盘 `appsettings.Install.json`，Api 热加载后数据库与缓存连接生效；向量存储为启动期快照，需重启 Api 与两个执行端后生效。
+4. 落盘 `appsettings.Install.json`，Api 热加载后数据库与缓存连接生效；向量存储为启动期快照，需重启 Api 与执行端后生效。
 
-管理端另有 `POST /system/module-seed/sync` 用于运行期缺补种子，页面 `system/module-seed`；演示数据只能经安装向导或 `POST /system/module-seed/demo-data` 写入。
+管理端另有 `POST /system/module-seed/sync` 用于运行期缺补种子（页面 `system/module-seed`）；演示数据只能经安装向导或 `POST /system/module-seed/demo-data` 写入。
 
 ### 4. 启动前端
 
@@ -271,8 +274,7 @@ pnpm dev:biz    # 业务工作台，http://localhost:5667
 pnpm dev:app    # 移动 H5，http://localhost:5668
 ```
 
-三个应用可分别启动；开发环境均使用 `/dev-api` 前缀代理到 `http://127.0.0.1:5000`（APP 可用 `VITE_DEV_API_PROXY` 覆盖）。
-生产 H5 基址分别为 `/admin/`、`/biz/`、`/m/`。
+三个应用可分别启动；开发环境均使用 `/dev-api` 前缀代理到 `http://127.0.0.1:5000`（APP 可用 `VITE_DEV_API_PROXY` 覆盖）。生产 H5 基址分别为 `/admin/`、`/biz/`、`/m/`。
 
 构建管理端、业务端和移动 H5：
 
@@ -296,14 +298,20 @@ pnpm cap:sync        # 同步到已有 Capacitor 原生工程
 
 ## 测试与门禁
 
-后端在 `backend/` 下执行。**一条命令跑全部门禁**：
+### 后端
+
+在 `backend/` 下执行。**一条命令跑全部门禁**（`Fast` 档位 = 构建 + 全部测试工程 + `Category=Component` 离线集成）：
 
 ```powershell
-./tools/gate.ps1                    # 构建 + tests/**/*.csproj 全部测试工程 + 离线集成（Category=Component）
-./tools/gate.ps1 -IncludeGenSmoke   # 额外验证代码生成产物可编译
+./tools/gate.ps1                  # Fast：交付前必过
+./tools/gate.ps1 -Coverage        # Fast + 覆盖率阈值校验（棘轮，见 tools/coverage-thresholds.json）
+./tools/gate.ps1 -Profile Full    # 发布前：+ Category=E2E + 覆盖率 + 代码生成冒烟
+./tools/gate.ps1 -Profile Nightly # 全量 + 性能用例（双 TFM）
+./tools/gate.ps1 -IncludeSeedSmoke            # 追加种子幂等冒烟（需一次性测试库）
+./tools/gate.ps1 -NoCoverage -SkipIntegration # 仅排障
 ```
 
-只跑单个套件时（工程清单由 `gate.ps1` 扫描 `tests/**/*.csproj` 自动发现，不在文档里维护）：
+测试工程由脚本扫描 `tests/**/*.csproj` 自动发现，新增测试工程必然被执行，不在文档里维护清单。只跑单个套件时：
 
 ```powershell
 dotnet test tests/MudAdmin.ArchTests          # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
@@ -312,58 +320,84 @@ dotnet test tests/MudAdmin.UnitTests
 dotnet test tests/MudAdmin.Modules.Demo.Tests
 ```
 
-离线集成用例的过滤条件在 `tools/gate.ps1` 内维护，不要从文档抄。
-
-- 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过。
+- 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过（跳过计入报告，不冒充通过）。
 - 契约基线更新用 `./tools/contract-gate.ps1 -UpdateBaseline`，审查后再提交。
 - 种子对账与冒烟：`tools/SeedDiff`（只读差异报告）、`tools/SeedSmoke`（一次性测试库验证幂等）；向量存储可用 `tools/AiVectorProviderSmoke` 做提供程序连通性冒烟。
 
-前端在 `frontend/` workspace 根执行：
+### 前端
+
+在 `frontend/` workspace 根执行：
 
 ```powershell
-pnpm check             # 边界 / 重复 / API 漂移 / 密钥 / i18n / i18n 命名空间检查
+pnpm check             # 边界 / 重复 / API 漂移 / 权限 / 密钥 / i18n / i18n 命名空间
 pnpm lint              # check + prettier + eslint + stylelint
 pnpm format            # 自动修复
 pnpm typecheck         # 递归检查所有子包
-pnpm test:unit         # check + 门禁脚本测试 + 各包单元测试
-pnpm gate              # 完整交付门禁：check/typecheck/lint/单测/三端构建/体积/产物
+pnpm test:unit         # check + 门禁脚本自测 + 各包单元测试
+pnpm gate              # 完整交付门禁：check / typecheck / lint / 单测 / 三端构建 / 体积 / 产物
 pnpm check:boundaries  # 仅共享包与 APP 依赖边界
+pnpm check:size        # 产物体积预算
+pnpm check:artifacts   # 构建产物完整性
 ```
+
+### CI
+
+`.github/workflows/` 与本地门禁等价：
+
+| 工作流 | 触发 | 内容 |
+| --- | --- | --- |
+| `backend-gate` | push / PR（`backend/**`、`docs/contracts/**`） | `gate.ps1` Fast 档位 |
+| `frontend-gate` | push / PR（`frontend/**`、契约基线）+ 每周定时 | `lint && typecheck && test:unit`；定时追加 `pnpm gate` |
+| `nightly` | 每日定时 / 手动 | `gate.ps1 -Profile Nightly`（Redis 由 service 提供，MySQL / RabbitMQ 由 Testcontainers 拉起） |
+| `docker-images` | `v*` 标签 / 手动 | 构建 Api、JobWorker 与前端 nginx 静态站镜像（可选推送 GHCR） |
+
+---
+
+## 部署
+
+| 形态 | 说明 |
+| --- | --- |
+| 本地发布 | `backend/publish.bat` 发布 Api，`run.bat` 启动；执行端各自发布到独立目录并分发 `appsettings.Install.json` 快照 |
+| 容器 | `backend/hosts/MudAdmin.Api/Dockerfile`、`backend/hosts/MudAdmin.JobWorker/Dockerfile`（SDK 发布 → aspnet 运行时）；前端静态站见 `frontend/scripts/deploy/Dockerfile` + `nginx.conf` |
+| 编排 | `Deployment:Profile` 决定形态：`Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动） |
+
+密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`；仓库内不含可用密钥，也不存在「关掉校验」的开关。运维细则见 [docs/系统部署运维手册-v1.0.md](docs/系统部署运维手册-v1.0.md)。
 
 ---
 
 ## 配置治理
 
-- **配置清单**：`backend/config.manifest.json` 登记全部配置叶子键与消费方，并按 `level: decision|wiring` 分级（`wiring` 条目写明"禁止修改"），
-  `ArchTests.ConfigManifestArchitectureTests` 双向校验（配置文件中未登记的键、登记了却不存在的键、缺 `level` 都会让测试变红）。
+- **配置清单**：`backend/config.manifest.json` 登记全部配置叶子键与消费方，并按 `level: decision|wiring` 分级（`wiring` 条目写明「禁止修改」），`ArchTests.ConfigManifestArchitectureTests` 双向校验（未登记的键、登记了却不存在的键、缺 `level` 都会让测试变红）。
 - **公共配置**：`backend/appsettings.Shared.json` 存放跨宿主公共键（`Outbox` / `Display` / `Observability` / `Mqtt` / `Retention` / `Outbound` / `Oss` / `Scheduling` 公共项 / `SchedulingSlices`），宿主文件只放差异键；开发覆盖单独放 `appsettings.Shared.Development.json`（发布产物不携带）。
+- **加载顺序**：共享基线 → `appsettings.Shared.{Env}.json` → 宿主 `appsettings.json` → 宿主 `appsettings.{Env}.json` → `appsettings.Install.json` → 环境变量。
 - **启动自检**：`ConfigConsistencyValidator`（跨键一致性，`Error` 拒绝启动、`Warning` 打印后继续）+ `SchedulingOptionsValidator` / `RetentionOptionsValidator` / `OutboundPolicyOptionsValidator`（单节自洽，`ValidateOnStart` 拒绝启动），四个宿主同时执行。
-- **出站策略**：`Outbound` 三态 `Disabled` / `PublicOnly` / `AllowList` 统一由 `OutboundPolicyGuard` 判定（工作流连接器、表单远程数据源、AI 远程文件解析共用）；白名单只在 `AllowList` 下允许非空。
+- **出站策略**：`Outbound` 三态 `Disabled` / `PublicOnly` / `AllowList` 统一由 `OutboundPolicyGuard` 判定（工作流连接器、表单远程数据源、AI 远程文件解析共用）；白名单只在 `AllowList` 下允许非空，`*.example.com` 只匹配子域、裸域精确匹配。
 - **密钥治理**：JWT 签发密钥、字段加密密码、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥。
 - **AI 向量存储**：`Ai:VectorStore:Provider` 支持 `BuiltIn`（默认，小规模零依赖兜底）/ `PgVector` / `Qdrant`；外部连接信息只由部署注入。
-- **部署形态**：`Deployment:Profile` 表达 `Single` / `ApiOnly` / `Cluster`；`Cluster` 要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动。
-- **执行端配置**：JobWorker / AiWorker 不参与安装，只读取自身内容根下的 `appsettings.Install.json`（部署方分发的配置快照）或环境变量，不得配置 `Install:ConfigFile` 指向 Api 目录。共享配置全局开启字段加密，两个执行端都必须提供 `Encryption:Password`（本地开发口令 / 生产 `Encryption__Password`），但不需要 JWT 签名密钥；调度器名与前缀必须与建表脚本一致（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）。
+- **执行端配置**：JobWorker / AiWorker / Worker 不参与安装，只读取自身内容根下的 `appsettings.Install.json` 或环境变量，不得配置 `Install:ConfigFile` 指向 Api 目录。
 
 ---
 
 ## 文档
 
-| 文档                                                         | 说明                                                         |
-| ------------------------------------------------------------ | ------------------------------------------------------------ |
-| [AGENTS.md](AGENTS.md)                                       | 硬约束、命令与阅读路由（改代码前先读）                       |
-| [backend/AGENTS.md](backend/AGENTS.md)                       | 后端分层、CQRS、事务、事件、模块范式                         |
-| [backend/README.md](backend/README.md)                       | 后端解决方案结构、请求管道、部署形态与执行端配置分发         |
-| [frontend/README.md](frontend/README.md)                     | 三端应用、十二个共享包、环境变量与前端门禁                   |
+| 文档 | 说明 |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | 硬约束、命令与阅读路由（改代码前先读） |
+| [backend/AGENTS.md](backend/AGENTS.md) | 后端分层、CQRS、事务、事件、模块范式 |
+| [backend/README.md](backend/README.md) | 后端解决方案结构、请求管道、部署形态与执行端配置分发 |
+| [frontend/README.md](frontend/README.md) | 三端应用、十二个共享包、环境变量与前端门禁 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录（Keep a Changelog） |
 | [docs/需求说明-01-系统基础设施.md](docs/需求说明-01-系统基础设施.md) | 安装 / 配置 / 事务 / 事件 / 审计 / 调度 / 推送 / 种子 / 三端底座 |
-| [docs/需求说明-02-组织机构权限架构.md](docs/需求说明-02-组织机构权限架构.md) | 组织目录、认证会话、功能权限、数据范围、资源授权             |
-| [docs/需求说明-03-工作流.md](docs/需求说明-03-工作流.md)     | 流程设计、在线表单、办理与流转、集成                         |
-| [docs/需求说明-04-文档管理.md](docs/需求说明-04-文档管理.md) | 文档生命周期、分类标签、授权分享、回收站、统计               |
-| [docs/需求说明-05-AI.md](docs/需求说明-05-AI.md)             | 对话、智能体、模型配置、工具与 MCP、配额用量                 |
-| [docs/需求说明-06-AI知识库.md](docs/需求说明-06-AI知识库.md) | 知识库治理、索引与检索、引用、权限、智能体融合               |
-| [docs/blueprint/system-blueprint-prd.html](docs/blueprint/system-blueprint-prd.html) | 系统规划蓝图 PRD                                             |
-| [docs/需求说明-01-系统基础设施.md](docs/需求说明-01-系统基础设施.md)（附录 E 测试与质量门禁） | 系统测试完善方案（已并入附录）                               |
-| [docs/contracts/](docs/contracts/)                           | 前后端共享契约夹具（单测按该路径加载，**不得移动或删除**）   |
-| [frontend/admin/README.md](frontend/admin/README.md)         | 管理端说明与上游致谢                                         |
+| [docs/需求说明-02-组织机构权限架构.md](docs/需求说明-02-组织机构权限架构.md) | 组织目录、认证会话、功能权限、数据范围、资源授权 |
+| [docs/需求说明-03-工作流.md](docs/需求说明-03-工作流.md) | 流程设计、在线表单、办理与流转、集成 |
+| [docs/需求说明-04-文档管理.md](docs/需求说明-04-文档管理.md) | 文档生命周期、分类标签、授权分享、回收站、统计 |
+| [docs/需求说明-05-AI.md](docs/需求说明-05-AI.md) | 对话、智能体、模型配置、工具与 MCP、配额用量 |
+| [docs/需求说明-06-AI知识库.md](docs/需求说明-06-AI知识库.md) | 知识库治理、索引与检索、引用、权限、智能体融合 |
+| [docs/系统部署运维手册-v1.0.md](docs/系统部署运维手册-v1.0.md) | 部署拓扑、配置注入、升级与排障 |
+| [docs/PRD/](docs/PRD/) | 专项方案：配置治理整改、权限体系修复、安装与种子程序集拆分 |
+| [docs/blueprint/system-blueprint-prd.html](docs/blueprint/system-blueprint-prd.html) | 系统规划蓝图 PRD |
+| [docs/contracts/](docs/contracts/) | 前后端共享契约夹具（单测按该路径加载，**不得移动或删除**） |
+| [frontend/admin/README.md](frontend/admin/README.md) | 管理端说明与上游致谢 |
 
 需求说明只定义「做什么与验收口径」；分层、CQRS、门禁等工程约定以两份 `AGENTS.md` 为准，不要在两处重复维护。
 
@@ -371,15 +405,34 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 
 ## 开源致谢
 
-本仓库是以下开源项目的重写 / 衍生实现，特此致谢：
+本仓库以以下开源项目为行为基准或核心依赖，特此致谢：
 
 | 层级         | 项目                                                                                    | 说明                                                        |
 | ------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | 后端源端     | [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)（6.x）                       | 本项目后端的 Java 源端，功能与接口对齐对象                  |
-| 工作流引擎   | [warm-flow](https://gitee.com/dromara/warm-flow)                                        | 工作流模块的语义基准：办理语义、节点模型与设计器 HTTP 契约   |
+| ORM 引擎     | [FreeSql](https://github.com/2881099/FreeSql)（3.5.312，MIT）                           | 数据访问与 ORM 内核：实体映射、CodeFirst 建表、分页查询     |
+| CQRS 中介者  | [Mediator](https://github.com/martinothamar/Mediator)（3.0.2，MIT）                     | 源生成 Handler 与事务 / 校验管道                            |
+| 任务调度     | [Quartz.NET](https://www.quartz-scheduler.net/)（4.7.3 / 4.8.1，Apache-2.0）            | AdoJobStore 持久化、多执行端与分片                          |
+| AI 智能体    | [Microsoft.Agents.AI](https://github.com/microsoft/agent-framework)（1.28.0，MIT）      | 智能体运行时与工作流编排                                    |
+| MCP 协议     | [MCP C# SDK](https://github.com/modelcontextprotocol/csharp-sdk)（2.4.0，Apache-2.0）   | MCP 服务端与客户端（工具互通）                              |
+| 缓存与锁     | [StackExchange.Redis](https://github.com/seredis/StackExchange.Redis)（3.4.35，MIT）    | 会话、缓存与 SSE 跨节点广播                                 |
+| 消息队列     | [RabbitMQ.Client](https://www.rabbitmq.com/dotnet.html)（7.2.2，Apache-2.0 / MPL-2.0）  | Outbox / 集成事件跨进程投递                                 |
+| 日志         | [Serilog](https://serilog.net/)（4.4.1，Apache-2.0）                                    | 结构化日志与 TraceId 富化                                   |
+| 可观测       | [OpenTelemetry .NET](https://opentelemetry.io/)（1.21.0，Apache-2.0）                   | 链路追踪与运行指标导出                                      |
+| Office 文档  | [NPOI](https://github.com/nissl-lab/npoi)（2.8.1，Apache-2.0）                          | Excel / Word 导入导出                                       |
+| PDF 处理     | [PdfPig](https://github.com/UglyToad/PdfPig) / [PDFsharp](https://docs.pdfsharp.net)    | PDF 抽取与生成（0.1.16 / 6.2.4，Apache-2.0 / MIT）          |
+| 工作流引擎   | [warm-flow](https://gitee.com/dromara/warm-flow)                                        | 工作流模块的语义基准：办理语义、节点模型与设计器 HTTP 契约  |
 | 前端上游     | [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)） | 管理端直接上游，单仓版 vben5.7 + antdv-next，MIT            |
 | 前端原始上游 | [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（Vben 5.7）                  | bell-plus 的上游，MIT                                       |
+| 前端框架     | [Vue](https://github.com/vuejs/core)（3.5.46，MIT）                                     | 三端共享的视图框架与响应式内核                              |
+| 构建工具     | [Vite](https://github.com/vitejs/vite)（8.3.8，MIT）                                    | 开发服务器与生产构建                                        |
+| UI 组件库    | [antdv-next](https://github.com/antdv-next/antdv-next)（1.8.2，MIT）                    | 管理端与业务工作台的组件体系                                |
+| 移动端 UI    | [Vant](https://github.com/youzan/vant)（4.10.2，MIT）                                   | APP 端移动组件                                              |
+| 移动端容器   | [Capacitor](https://github.com/ionic-team/capacitor)（8.6.3，MIT）                      | H5 与原生包双产物                                           |
+| 图表         | [ECharts](https://github.com/apache/echarts)（6.1.0，Apache-2.0）                       | 监控与统计报表可视化                                        |
+| 数据表格     | [vxe-table](https://github.com/x-extends/vxe-table)（4.20.9，MIT）                      | 管理端列表、树表与虚拟滚动                                  |
 | OCR          | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)                                  | 文档文本抽取的图片识别能力来源                              |
+| OCR 推理库   | [Sdcb.SimdPaddleOCR](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR)                 | PaddleOCR 模型的 .NET 纯 C# 推理实现（3.0.0，Apache-2.0）   |
 
 - **工作流**：`modules/Workflow` 自 .NET 侧自研移植 warm-flow 的办理语义与设计器契约
   （对应源端 `ruoyi-workflow` + warm-flow 2.1.1），运行态采用轻量令牌模型与显式办理链，覆盖通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 /
@@ -394,10 +447,10 @@ pnpm check:boundaries  # 仅共享包与 APP 依赖边界
 ## 约定
 
 - 注释、日志、用户可见错误文案统一使用中文；日志一律走 `[LoggerMessage]` 源生成。
-- 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`。
-- 前端新增/升级依赖在 `frontend/` 根使用 `pnpm add -w`，版本写入 `frontend/pnpm-workspace.yaml` 的 `catalog:`；锁文件被仓库忽略。
+- 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 使用无版本 `<PackageReference>`；版本号唯一来源是 `backend/Directory.Build.props` 的 `<Version>`。
+- 前端新增 / 升级依赖在 `frontend/` 根使用 `pnpm add -w`，版本写入 `frontend/pnpm-workspace.yaml` 的 `catalog:`；锁文件被仓库忽略。
 - 前端请求统一由 `frontend/packages/core/src/runtime/http.ts` 创建（alova + axios adapter，含 JWT、接口解密、401 处理）；管理端从 `@/runtime` 使用 `runtime.http`，接口模块放在各端 `src/api/`。
 - 访问令牌由 `@mud/core` 的 `RuntimeSession` 按端 namespace 隔离；管理端与业务端由 `createTokenRefresher` 单飞续期（Web Locks + BroadcastChannel 跨标签同步），APP 关闭运行时续期、由 `frontend/app/src/session/controller.ts` 管理一次性轮换。SSE 令牌通过 `Authorization` 请求头传递，不进 URL。
 - 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；平台级错误码的行为映射只在 `@mud/core` 的 `createPlatformErrorHandler` 中维护。
 - 业务代码禁止 `DateTime.Now` / `DateTimeOffset.Now`，统一注入 `TimeProvider`；持久化基准为 UTC，日历日期用 `[CalendarDate]` 保持浮空。
-- 仓库没有 CI 配置，本地门禁是唯一把关。交付前：后端跑 `./tools/gate.ps1`，前端跑 `lint` + `typecheck` + `test:unit`。
+- 本地门禁与 CI 等价：交付前后端跑 `./tools/gate.ps1`（发布前 `-Profile Full`），前端跑 `lint` + `typecheck` + `test:unit`（动构建产物或依赖边界再跑 `pnpm gate`）。
