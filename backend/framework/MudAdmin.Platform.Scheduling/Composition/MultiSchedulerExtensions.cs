@@ -1,18 +1,8 @@
 namespace MudAdmin.Platform.Scheduling.Composition;
 
 /// <summary>
-/// 合并执行端装配：在**一个进程**内装配多套物理隔离的具名调度器（每套 = 一个 <see cref="JobSchedulerRuntime"/> 切片）。
-/// <para>
-/// 设计目标（docs/需求说明-01-系统基础设施.md）：把「部署形态（几个进程）」与「调度器拓扑（几套调度器）」
-/// 解耦——分开部署时各执行端各自调 <c>AddMudAdminScheduling</c>（一套/进程）；合并部署时调本方法在一个进程内
-/// 装配 JobWorker + AiWorker 两套调度器。调度器拓扑、QRTZ 表集、执行器白名单、心跳角色全部保持不变，
-/// 因此 Api 的只读镜像/聚合、运维页、任务归属对「分」与「合」两种形态零感知。
-/// </para>
-/// <para>
-/// 与 <c>AddMudAdminScheduling</c> 的差异：注册表为全局并集（执行器名本就全局唯一），但每个切片的拓扑注册经
-/// <see cref="JobSchedulerBootstrap.ApplyTopologyAsync"/> 的 <c>scopeExecutorNames</c> 限定到本切片执行器，
-/// 避免把 A 切片的执行器误注册进 B 调度器。管理端模式（ManageOnly）不在本方法适用范围：合并执行端各切片都是执行端。
-/// </para>
+/// 合并执行端装配：一个进程内多套物理隔离的具名调度器（每套 = 一个 JobSchedulerRuntime 切片）。
+/// 注册表为全局并集，各切片拓扑经 scopeExecutorNames 限定到本切片执行器；ManageOnly 不适用。
 /// </summary>
 public static class MultiSchedulerExtensions
 {
@@ -29,7 +19,7 @@ public static class MultiSchedulerExtensions
         {
             var section = configuration.GetSection(runtime.SectionName);
             var options = section.Get<SchedulingOptions>() ?? new SchedulingOptions();
-            // 任务清单唯一来源：切片节（宿主文件不再各抄一份 Jobs 数组）
+            // 任务清单唯一来源：切片节
             var jobsSection = configuration.GetSection(runtime.JobsSection);
             if (!jobsSection.Exists())
             {
@@ -44,7 +34,7 @@ public static class MultiSchedulerExtensions
                     $"调度切片 {runtime.JobsSection}:Jobs 为空：切片清单丢失会让该执行端静默停摆，拒绝启动");
             }
 
-            // 每个切片的配置独立校验：Cron/间隔/执行器名/触发器键问题在启动期暴露
+            // 每个切片的配置独立校验
             var validation = new SchedulingOptionsValidator().Validate(runtime.SectionName, options);
             if (validation.Failed)
             {
@@ -58,7 +48,7 @@ public static class MultiSchedulerExtensions
             parsed.Add(new ParsedRuntime(runtime, options, connectionString, provider, useAdoStore, sqliteAdoStore));
         }
 
-        // 全局执行器注册表：执行器名全局唯一（JobExecutorRegistry 构造即冲突校验），Job 类型统一注册进 DI。
+        // 全局执行器注册表（名全局唯一，构造即冲突校验）
         var allAssemblies = runtimes.SelectMany(static r => r.ExecutorAssemblies).Distinct().ToArray();
         var registry = new JobExecutorRegistry(allAssemblies);
         services.AddSingleton<IJobExecutorRegistry>(registry);
@@ -67,12 +57,12 @@ public static class MultiSchedulerExtensions
             services.AddTransient(descriptor.JobType);
         }
 
-        // 进程级调度语义组件（与调度器数量无关，注册一次）：重试 / MapReduce / 执行日志落库
+        // 进程级调度语义组件（与调度器数量无关，注册一次）
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
 
-        // 主切片（首个切片）：默认 IOptions<SchedulingOptions> 指向它（供 QuartzSchemaInitializer 与外部非命名解析）
+        // 主切片：默认 IOptions<SchedulingOptions> 指向它（供 SchemaInitializer 与非命名解析）
         var primary = parsed[0];
         services.Configure<SchedulingOptions>(configuration.GetSection(primary.Runtime.SectionName));
         services.PostConfigure<SchedulingOptions>(configured =>
@@ -82,8 +72,7 @@ public static class MultiSchedulerExtensions
             configured.AdoProvider = primary.Provider;
         });
 
-        // AdoJobStore 表结构自愈必须注册在任何 AddQuartzHostedService 之前：IHostedService 按注册顺序启动，
-        // 缺表时先补建再初始化 Quartz（否则调度器先连库报 no such table）。一次枚举全部切片前缀一并补齐。
+        // AdoJobStore 表结构自愈必须先于任何 AddQuartzHostedService：缺表时先补建再初始化 Quartz
         if (primary.UseAdoStore)
         {
             services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
@@ -95,7 +84,6 @@ public static class MultiSchedulerExtensions
 
         foreach (var p in parsed)
         {
-            // 命名 Options：供运维诊断/扩展按名读取，避免与默认名（主切片）混淆
             services.Configure<SchedulingOptions>(p.Runtime.SectionName,
                 configuration.GetSection(p.Runtime.SectionName));
 
@@ -119,7 +107,6 @@ public static class MultiSchedulerExtensions
                 sp.GetRequiredService<ILoggerFactory>(),
                 sp.GetRequiredService<ILogger<ProfileSchedulerBootstrap>>()));
 
-            // 供 QuartzSchemaInitializer 建表（枚举全部切片前缀）与旧聚合路径复用
             services.AddSingleton(new SchedulerMirror(p.Options.SchedulerName, p.Options.TablePrefix));
         }
 
@@ -137,7 +124,7 @@ public static class MultiSchedulerExtensions
         services.AddSingleton<IJobScheduler>(sp => new AggregatingJobScheduler(
             sp, sp.GetRequiredService<IJobExecutorRegistry>(), schedulerNames, manageable));
 
-        // 广播路由：与单执行端同构（InProcess 默认 / RabbitMQ 生产），合并后仍只挂一个订阅端按执行器名路由
+        // 广播路由：合并后仍只挂一个订阅端，按执行器名路由
         RegisterBroadcastRouter(services, primary.Options);
         if (parsed.All(static p => !p.Options.ManageOnly))
         {
