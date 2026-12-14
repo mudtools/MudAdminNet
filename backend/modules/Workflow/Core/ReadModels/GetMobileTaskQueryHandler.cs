@@ -172,7 +172,6 @@ public sealed class GetMobileTaskQueryHandler(
             CreateBy = instance.CreateBy,
             CreateByName = creatorName,
             CcUnread = ccUnread,
-            Unread = ccUnread,
             HisTaskId = hisTaskId,
             Version = pending ? task?.Version ?? 1 : 0,
             ReadOnly = actions.Count == 0,

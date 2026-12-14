@@ -107,12 +107,3 @@ public sealed class DeleteFlowPrintTemplateCommandHandler(IFlowPrintTemplateRepo
     }
 }
 
-/// <summary>打印引擎编码引用（供种子/契约测试使用，避免模块内散落字面量）</summary>
-public static class WorkflowPrintEngines
-{
-    /// <summary>Word</summary>
-    public const string Word = PrintTemplateEngine.Word;
-
-    /// <summary>HTML</summary>
-    public const string Html = PrintTemplateEngine.Html;
-}

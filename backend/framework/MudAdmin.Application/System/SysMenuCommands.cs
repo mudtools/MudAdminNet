@@ -256,7 +256,7 @@ public sealed class UpdateSysMenuCommandHandler(
             && (entity.Domain != previousDomain || entity.BusinessAppId != previousBusinessAppId
                 || entity.Mobile != previousMobile))
         {
-            await UpdateChildButtonBoundariesAsync(repository, entity, cancellationToken);
+            await SysMenuBoundaryGuard.UpdateChildButtonsAsync(repository, entity, cancellationToken);
         }
 
         affectedAppIds.Add(previousBusinessAppId ?? 0);
@@ -264,20 +264,6 @@ public sealed class UpdateSysMenuCommandHandler(
         await SysBusinessAppMenuGuard.EnsurePublishedIntegrityAsync(businessAppRepository, reader,
             affectedAppIds, cancellationToken);
         return null;
-    }
-
-    private static async Task UpdateChildButtonBoundariesAsync(ISysMenuRepository repository,
-        SysMenu parent, CancellationToken ct)
-    {
-        var children = await repository.GetByParentIdAsync(parent.MenuId, ct);
-        foreach (var child in children.Where(child => child.MenuType == SystemConstants.TypeButton))
-        {
-            child.InheritDomainBoundary(parent);
-            if (!await repository.UpdateAsync(child, ct))
-            {
-                throw new ServiceException("操作失败");
-            }
-        }
     }
 }
 

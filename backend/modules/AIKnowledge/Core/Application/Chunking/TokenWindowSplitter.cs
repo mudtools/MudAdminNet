@@ -1,7 +1,5 @@
 using System.Runtime.InteropServices;
 
-using Microsoft.ML.Tokenizers;
-
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
@@ -16,19 +14,6 @@ internal static class TokenWindowSplitter
     /// <summary>一个 token 窗口：闭区间 token 序号 + 文本内字符区间。</summary>
     [StructLayout(LayoutKind.Auto)]
     internal readonly record struct TokenWindow(int FirstToken, int LastToken, int Start, int End);
-
-    /// <summary>用 tokenizer 计算文本的 token 偏移并窗口化。</summary>
-    public static List<TokenWindow> Split(Tokenizer tokenizer, string text, int windowTokens, int overlapTokens)
-    {
-        var tokens = tokenizer.EncodeToTokens(text, out _);
-        var offsets = new (int Start, int End)[tokens.Count];
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            offsets[i] = (tokens[i].Offset.Start.Value, tokens[i].Offset.End.Value);
-        }
-
-        return Split(offsets, text.Length, windowTokens, overlapTokens);
-    }
 
     /// <summary>以步长 <c>windowTokens - overlapTokens</c> 窗口化 token 偏移。</summary>
     public static List<TokenWindow> Split(

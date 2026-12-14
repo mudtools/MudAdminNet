@@ -246,7 +246,7 @@ dotnet run --project hosts/MudAdmin.Worker       # 合并执行端（单进程�
 
 **执行端（JobWorker / AiWorker / Worker）部署要点**：三者都没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
 
-- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development` 启动；跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`Local` 环境与 `appsettings.Local.json` 已移除。
+- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development`（或等价的 `Local`）启动；跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`appsettings.Local.json` 已移除。
 - **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向各宿主注入连接环境变量，无需复制文件。
 - **生产 / 集群**：由容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`，禁止跨进程文件共享。
 

@@ -57,9 +57,6 @@ public sealed class MobileTaskDetailVo
     /// </summary>
     public bool CcUnread { get; set; }
 
-    /// <summary>抄送未读（已废弃别名）：值与 <see cref="CcUnread"/> 恒等，仅为兼容旧客户端保留。</summary>
-    public bool Unread { get; set; }
-
     /// <summary>
     /// 抄送已读接口 <c>POST /workflow/task/ccRead/{hisTaskId}</c> 的路径参数：本详情对应抄送行的 <c>flow_cc.his_task_id</c>；无对应抄送行为 null（JSON 省略）；已读后仍返回以便幂等重放。
     /// </summary>

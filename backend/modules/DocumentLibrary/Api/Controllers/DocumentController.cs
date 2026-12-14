@@ -1,7 +1,5 @@
 using System.IO.Compression;
 
-using Mediator;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -12,20 +10,21 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
-using MudAdmin.SharedKernel.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.DocumentLibrary.Controllers;
 
+
+/// <summary>
+/// 文档中心是管理端/业务端/APP 三端共用的能力（frontend/packages/documents 同一套 URL 与类型）：
+/// 缺省策略只放行 admin/pc，业务端与 APP 会被客户端域校验拒成 403「客户端域或设备类型不允许访问该接口」。
+/// 具体数据范围与动作仍由 [RequirePermission] 与文档 ACL 决定，本特性只负责客户端入口放行。
+/// </summary>
 [ApiController]
 [Route("document")]
 [Authorize]
-// 文档中心是管理端/业务端/APP 三端共用的能力（frontend/packages/documents 同一套 URL 与类型）：
-// 缺省策略只放行 admin/pc，业务端与 APP 会被客户端域校验拒成 403「客户端域或设备类型不允许访问该接口」。
-// 具体数据范围与动作仍由 [RequirePermission] 与文档 ACL 决定，本特性只负责客户端入口放行。
 [ClientAccess("admin,biz", "pc,app")]
 public sealed class DocumentController(
     IMediator mediator,

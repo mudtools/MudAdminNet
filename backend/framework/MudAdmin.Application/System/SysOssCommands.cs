@@ -14,10 +14,6 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>上传文件（字节数组路径，供内部/小文件调用）</summary>
-public sealed record UploadSysOssCommand(string OriginalName, string? ContentType, byte[] Content)
-    : ICommand<SysOssUploadVo>;
-
 /// <summary>
 /// 上传文件（流式路径）：HTTP multipart 文件流直通存储服务，不做整体内存缓冲（docs/需求说明-01-系统基础设施.md）。
 /// 流由调用方持有并释放（控制器 `await using`），Handler 只读不弃。
@@ -43,24 +39,6 @@ public sealed record GetSysOssByIdsQuery(long[] OssIds) : IQuery<IReadOnlyList<S
 
 /// <summary>下载文件</summary>
 public sealed record DownloadSysOssQuery(long OssId) : IQuery<SysOssDownloadVo>;
-
-/// <summary>
-/// 上传 Handler（字节数组路径）：交给共享上传逻辑，存储实现由 IOssProviderResolver 按 sys_oss_config 决定。
-/// </summary>
-public sealed class UploadSysOssCommandHandler(
-    IOssProviderResolver resolver,
-    ISysOssRepository repository,
-    ICurrentUser currentUser,
-    IOptions<OssOptions> ossOptions,
-    TimeProvider timeProvider) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
-{
-    public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken cancellationToken)
-    {
-        using var stream = new MemoryStream(command.Content, writable: false);
-        return await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, ossOptions.Value,
-            stream, command.Content.LongLength, command.OriginalName, command.ContentType, cancellationToken);
-    }
-}
 
 /// <summary>上传 Handler（流式路径）：不缓冲整个文件，直接把请求流交给存储服务</summary>
 public sealed class UploadSysOssStreamCommandHandler(

@@ -1,54 +1,36 @@
+using Microsoft.Extensions.Logging;
+
+using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.SharedKernel.Options;
+
 namespace MudAdmin.Platform.Scheduling.Hosting;
 
 /// <summary>
-/// 合并执行端的心跳：与 <see cref="SchedulingInstanceHeartbeat"/> 同义，但按切片显式携带自己的
-/// <see cref="SchedulingOptions"/>（InstanceId / 心跳间隔）与角色，使一个进程能分别以 worker / ai-worker
-/// 两个角色各注册一条心跳（Redis 注册表下运维页可分别判断两个切片存活）。
+/// 合并执行端的心跳：按切片显式携带自己的 <see cref="SchedulingOptions"/>（InstanceId / 心跳间隔）与角色，
+/// 使一个进程能分别以 worker / ai-worker 两个角色各注册一条心跳（Redis 注册表下运维页可分别判断两个切片存活）。
 /// </summary>
 internal sealed partial class ProfileInstanceHeartbeat(
     IInstanceRegistry registry,
     SchedulingOptions scheduling,
     string role,
-    ILogger<ProfileInstanceHeartbeat> logger) : BackgroundService
+    ILogger<ProfileInstanceHeartbeat> logger) : InstanceHeartbeatLoop(registry)
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var instanceId = scheduling.InstanceId;
-        var interval = TimeSpan.FromSeconds(Math.Max(10, scheduling.InstanceHeartbeatSeconds));
+    protected override string InstanceId => scheduling.InstanceId;
 
-        try
-        {
-            await registry.RegisterAsync(instanceId, role, stoppingToken);
-            Log.LogRegistered(logger, instanceId, role, interval.TotalSeconds);
+    protected override string Role => role;
 
-            using var timer = new PeriodicTimer(interval);
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                await registry.RegisterAsync(instanceId, role, stoppingToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // 正常停机
-        }
-        catch (Exception ex)
-        {
-            // 心跳失败不阻断宿主（下一次 tick 重试；分片可能暂时少算自身）
-            Log.LogHeartbeatFailed(logger, ex, instanceId);
-        }
-        finally
-        {
-            try
-            {
-                await registry.UnregisterAsync(instanceId, CancellationToken.None);
-                Log.LogUnregistered(logger, instanceId);
-            }
-            catch (Exception ex)
-            {
-                Log.LogUnregisterFailed(logger, ex, instanceId);
-            }
-        }
-    }
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(Math.Max(10, scheduling.InstanceHeartbeatSeconds));
+
+    protected override void LogRegistered(string instanceId, string roleName, double intervalSeconds)
+        => Log.LogRegistered(logger, instanceId, roleName, intervalSeconds);
+
+    protected override void LogHeartbeatFailed(Exception exception, string instanceId)
+        => Log.LogHeartbeatFailed(logger, exception, instanceId);
+
+    protected override void LogUnregistered(string instanceId) => Log.LogUnregistered(logger, instanceId);
+
+    protected override void LogUnregisterFailed(Exception exception, string instanceId)
+        => Log.LogUnregisterFailed(logger, exception, instanceId);
 
     private static partial class Log
     {

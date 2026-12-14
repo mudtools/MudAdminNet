@@ -41,15 +41,6 @@ public sealed record AiProviderModelPresetVo(
     int Sort);
 
 /// <summary>
-/// 技能包状态：启用 / 停用。
-/// </summary>
-public static class AiSkillPackageStatuses
-{
-    public const string Enabled = "0";
-    public const string Disabled = "1";
-}
-
-/// <summary>
 /// 文件型技能包视图（<c>sys_ai_skill_package</c> 版本行）；ZIP 字节只存 OSS 引用，正文入表。
 /// <see cref="Content"/> / <see cref="ResourceDetails"/> 仅详情场景填充，列表场景为 null。
 /// </summary>
@@ -120,14 +111,3 @@ public interface IAiSkillPackageCatalog
     Task InvalidateAsync(CancellationToken ct = default);
 }
 
-/// <summary>
-/// 子智能体调用结果（父子归因与耗时/token 展示）。
-/// </summary>
-public sealed record AiSubAgentInvocation(
-    long SubAgentId,
-    string SubAgentName,
-    string ResultText,
-    int InputTokens,
-    int OutputTokens,
-    int DurationMs,
-    int Depth);

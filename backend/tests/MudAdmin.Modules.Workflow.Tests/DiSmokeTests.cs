@@ -150,7 +150,7 @@ builder.Services.AddMudAdminStorage(builder.Configuration);
             MudAdmin.SharedKernel.Domain.PageResult<TestLeaveVo>>>());
 
         // 事件等待（定时扫描 / 消息投递）
-        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitPageQuery,
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitListQuery,
             MudAdmin.SharedKernel.Domain.PageResult<FlowEventWaitVo>>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<ScanEventTimersCommand, int>>());

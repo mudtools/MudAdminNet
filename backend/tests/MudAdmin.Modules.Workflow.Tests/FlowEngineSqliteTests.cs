@@ -1459,6 +1459,7 @@ services.AddMudAdminStorage(configuration);
     public async Task 事件等待查询_默认只查定时类并回填名称与状态文案()
     {
         using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var listHandler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitListQuery, PageResult<FlowEventWaitVo>>>();
@@ -1467,9 +1468,23 @@ services.AddMudAdminStorage(configuration);
         var detailHandler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitDetailQuery, FlowEventWaitVo?>>();
 
+        // 业务 id 由挂载实例回填：事件等待行只存 instance_id，列表必须补齐 business_id
+        await fsql.Insert(new FlowInstance
+        {
+            Id = 987654321,
+            DefinitionId = 3,
+            BusinessId = "LEAVE-987654321",
+            NodeType = WorkflowNodeType.Between,
+            NodeCode = "start",
+            FlowStatus = WorkflowStatus.Waiting,
+            ActivityStatus = WorkflowActivityStatus.Active,
+            CreateBy = 7
+        }).ExecuteAffrowsAsync();
+
         var timerWait = new FlowEventWait
         {
             DefinitionId = 3,
+            InstanceId = 987654321,
             NodeCode = "start",
             EventType = WorkflowEventType.TimerStart,
             TriggerType = WorkflowEventTriggerType.Fixed,
@@ -1499,6 +1514,7 @@ services.AddMudAdminStorage(configuration);
         Assert.Equal("定时启动", row.EventTypeName);
         Assert.Equal("待触发", row.StatusName);
         Assert.Equal("定时启动流程", row.FlowName);
+        Assert.Equal("LEAVE-987654321", row.BusinessId);
 
         // 显式放开消息类事件后可查到消息等待行
         var all = await listHandler.Handle(new GetFlowEventWaitListQuery(

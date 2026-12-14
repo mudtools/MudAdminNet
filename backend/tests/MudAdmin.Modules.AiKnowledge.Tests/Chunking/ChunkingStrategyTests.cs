@@ -1,5 +1,6 @@
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
@@ -77,7 +78,7 @@ public sealed class ChunkingStrategyTests
     [Fact]
     public void Token感知分块应按token上限切块并覆盖全文()
     {
-        var tokenizer = KnowledgeTokenizer.TryGet("gpt-4");
+        var tokenizerAvailable = TokenCounter.TryGetTokenOffsets("gpt-4", "知识") is not null;
         var text = string.Concat(Enumerable.Repeat("知识库检索增强。", 200));
         var options = new ChunkingOptions
         {
@@ -95,9 +96,9 @@ public sealed class ChunkingStrategyTests
         {
             Assert.False(string.IsNullOrWhiteSpace(chunk.Text));
             Assert.True(chunk.EndPosition > chunk.StartPosition);
-            if (tokenizer is not null)
+            if (tokenizerAvailable)
             {
-                Assert.True(tokenizer.CountTokens(chunk.Text) <= options.TargetTokens,
+                Assert.True(TokenCounter.Count("gpt-4", chunk.Text) <= options.TargetTokens,
                     "分块 token 数超过窗口上限");
             }
         }
@@ -193,7 +194,7 @@ public sealed class ChunkingStrategyTests
     [InlineData("中文", 2)]
     public void 启发式token估算应保持英文四字符中文单字符(string text, int expected)
     {
-        Assert.Equal(expected, KnowledgeTokenizer.Heuristic(text));
+        Assert.Equal(expected, TokenCounter.Heuristic(text));
     }
 
     [Fact]

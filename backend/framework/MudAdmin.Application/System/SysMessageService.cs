@@ -84,19 +84,19 @@ public sealed class SysMessageService(
     private async Task<PushPayload> StoreAsync(IReadOnlyList<long>? userIds, PushPayload payload,
         CancellationToken ct)
     {
-        if (!SupportsMessageBox(payload))
+        if (!PushMessageRules.Supports(payload))
         {
             return payload;
         }
 
         var entity = new SysMessage
         {
-            Category = ResolveCategory(payload),
+            Category = PushMessageRules.ResolveCategory(payload),
             Type = payload.Type,
             Source = payload.Source,
-            Title = ResolveTitle(payload),
+            Title = PushMessageRules.ResolveTitle(payload),
             Message = payload.Message,
-            Content = ResolveContent(payload),
+            Content = PushMessageRules.ResolveNoticeContent(payload),
             DataJson = payload.Data is null ? null : JsonSerializer.Serialize(payload.Data, JsonOptions),
             Path = payload.Path,
             SendUserIds = userIds is null or { Count: 0 } ? GlobalUserIds : string.Join(",", userIds)
@@ -106,42 +106,4 @@ public sealed class SysMessageService(
         return payload with { MessageId = entity.MessageId };
     }
 
-    /// <summary>判断消息是否需要存入消息盒子（源 supportsMessageBox：仅 message/notice 类型，排除 LLM）</summary>
-    private static bool SupportsMessageBox(PushPayload payload)
-        => payload.Type is PushType.Message or PushType.Notice
-           && payload.Type != PushType.Llm
-           && payload.Source != PushSource.Llm;
-
-    /// <summary>根据消息类型/来源解析消息分类（源 resolveCategory：notice / workflow / system）</summary>
-    private static string ResolveCategory(PushPayload payload)
-    {
-        if (payload.Type == PushType.Notice || payload.Source == PushSource.Notice)
-        {
-            return "notice";
-        }
-        if (payload.Source == PushSource.Workflow)
-        {
-            return "workflow";
-        }
-        return "system";
-    }
-
-    /// <summary>根据消息分类生成消息标题（源 resolveTitle）</summary>
-    private static string ResolveTitle(PushPayload payload)
-        => ResolveCategory(payload) switch
-        {
-            "notice" => "通知公告消息",
-            "workflow" => "工作流消息",
-            _ => "系统消息"
-        };
-
-    /// <summary>从 data 中提取 noticeContent（源 resolveContent）</summary>
-    private static string? ResolveContent(PushPayload payload)
-    {
-        if (payload.Data is IDictionary<string, object?> map && map.TryGetValue("noticeContent", out var value))
-        {
-            return value?.ToString();
-        }
-        return null;
-    }
 }

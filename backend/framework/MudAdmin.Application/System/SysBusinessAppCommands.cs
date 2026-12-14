@@ -149,7 +149,7 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
             {
                 throw new ServiceException("操作失败");
             }
-            await UpdateChildButtonBoundariesAsync(menuRepository, menu, cancellationToken);
+            await SysMenuBoundaryGuard.UpdateChildButtonsAsync(menuRepository, menu, cancellationToken);
         }
         foreach (var menu in targetMenus.Where(menu => menu.BusinessAppId != entity.Id))
         {
@@ -158,7 +158,7 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
             {
                 throw new ServiceException("操作失败");
             }
-            await UpdateChildButtonBoundariesAsync(menuRepository, menu, cancellationToken);
+            await SysMenuBoundaryGuard.UpdateChildButtonsAsync(menuRepository, menu, cancellationToken);
         }
 
         await SysBusinessAppMenuGuard.EnsurePublishedIntegrityAsync(repository, menuReader, [entity.Id],
@@ -168,20 +168,6 @@ public sealed class UpdateSysBusinessAppMenusCommandHandler(
             throw new ConcurrencyConflictException();
         }
         return null;
-    }
-
-    private static async Task UpdateChildButtonBoundariesAsync(ISysMenuRepository repository,
-        SysMenu parent, CancellationToken ct)
-    {
-        var children = await repository.GetByParentIdAsync(parent.MenuId, ct);
-        foreach (var child in children.Where(child => child.MenuType == SystemConstants.TypeButton))
-        {
-            child.InheritDomainBoundary(parent);
-            if (!await repository.UpdateAsync(child, ct))
-            {
-                throw new ServiceException("操作失败");
-            }
-        }
     }
 }
 

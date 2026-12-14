@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Ai.Serialization;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
@@ -69,7 +70,7 @@ public sealed partial class WorkflowFormSchemaGenerator(
                 return new FormSchemaGenerationResult(false, null,
                     "AI 返回内容超过大小限制，请调整描述后重试", reply.ModelKey);
             }
-            var json = ExtractJson(content);
+            var json = AiJsonReplyExtractor.Extract(content);
             if (json is null)
             {
                 Log.LogInvalidJson(logger, content.Length);
@@ -120,67 +121,6 @@ public sealed partial class WorkflowFormSchemaGenerator(
         }
         return builder.ToString();
     }
-
-    /// <summary>从回复中提取第一个完整 JSON 对象（兼容代码块包裹与前后说明文字）</summary>
-    private static string? ExtractJson(string? content)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            return null;
-        }
-
-        var text = CodeFencePattern().Replace(content, string.Empty).Trim();
-        var start = text.IndexOf('{');
-        if (start < 0)
-        {
-            return null;
-        }
-
-        var depth = 0;
-        var inString = false;
-        var escaped = false;
-        for (var i = start; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (inString)
-            {
-                if (escaped)
-                {
-                    escaped = false;
-                }
-                else if (ch == '\\')
-                {
-                    escaped = true;
-                }
-                else if (ch == '"')
-                {
-                    inString = false;
-                }
-                continue;
-            }
-
-            switch (ch)
-            {
-                case '"':
-                    inString = true;
-                    break;
-                case '{':
-                    depth++;
-                    break;
-                case '}':
-                    depth--;
-                    if (depth == 0)
-                    {
-                        return text[start..(i + 1)];
-                    }
-                    break;
-            }
-        }
-        return null;
-    }
-
-    [GeneratedRegex("```[a-zA-Z]*|```", RegexOptions.Compiled)]
-    private static partial Regex CodeFencePattern();
 
     /// <summary>本类型日志定义</summary>
     private static partial class Log

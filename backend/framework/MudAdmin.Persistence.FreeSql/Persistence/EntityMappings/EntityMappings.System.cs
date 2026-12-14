@@ -13,7 +13,7 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
     public override void Configure(IFreeSql fsql)
     {
         // ── 用户 ─────────────────────────────────────────────
-        Map<SysUser>(fsql, "sys_user", ["IsSuperAdmin", "IsDisabled", "DomainEvents"], a =>
+        Map<SysUser>(fsql, "sys_user", ["IsDisabled", "DomainEvents"], a =>
         {
             a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(2);

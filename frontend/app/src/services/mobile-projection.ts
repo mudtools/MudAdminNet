@@ -68,7 +68,7 @@ export function projectTaskSummary(
     instanceId: String(record.instanceId ?? record.id),
     nodeName: record.nodeName || '流程审批',
     title: titleOf(record),
-    unread: record.ccUnread === true || record.unread === true,
+    unread: record.ccUnread === true,
   };
 }
 

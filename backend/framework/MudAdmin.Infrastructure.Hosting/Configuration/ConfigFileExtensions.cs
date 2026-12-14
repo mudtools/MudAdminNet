@@ -2,6 +2,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.FileProviders;
 
+using MudAdmin.SharedKernel.Constants;
+
 namespace MudAdmin.Infrastructure.Configuration;
 
 /// <summary>
@@ -25,6 +27,9 @@ public static class ConfigFileExtensions
     /// <summary>跨宿主公共配置文件名主干（环境覆盖文件 = 主干.{Env}.json）</summary>
     public const string SharedFileBaseName = "appsettings.Shared";
 
+    /// <summary>开发态共享覆盖的环境名（<c>Local</c> 与它等价，见 <see cref="HostEnvironmentNames"/></summary>
+    public const string DevelopmentEnvironmentName = "Development";
+
     /// <summary>安装向导生成的配置文件名</summary>
     public const string InstallFileName = "appsettings.Install.json";
 
@@ -45,6 +50,8 @@ public static class ConfigFileExtensions
     /// 环境名：提供时在共享基线之后插入可选的 <c>appsettings.Shared.{Env}.json</c>
     /// （跨宿主共享的开发/测试覆盖，发布产物不携带）。加载顺序固定为
     /// 共享基线 &lt; 共享环境覆盖 &lt; 宿主基线 &lt; 宿主环境覆盖 &lt; 安装文件 &lt; 环境变量。
+    /// 开发态别名（<c>Local</c> 与 <c>Development</c> 等价）共用同一份开发覆盖：
+    /// 优先 <c>appsettings.Shared.{Env}.json</c>，缺失时回退 <c>appsettings.Shared.Development.json</c>。
     /// </param>
     public static void AddMudAdminSharedConfiguration(this ConfigurationManager configuration,
         string? contentRoot = null, string? environmentName = null)
@@ -59,6 +66,19 @@ public static class ConfigFileExtensions
 
         // 共享环境覆盖：只在文件存在时插入；缺键不报错（开发/测试专用，生产由环境变量注入）
         var environmentPath = ResolveOptional($"{SharedFileBaseName}.{environmentName}.json", contentRoot);
+
+        // 开发态别名回退：HostEnvironmentNames.IsDevelopmentLike 把 Local 视同 Development
+        // （AppHost 的 --LocalDependencies 与人工 `--environment Local` 都走这条），
+        // 但开发覆盖只有 appsettings.Shared.Development.json 一份。不回退会让 Local 拿不到
+        // Encryption:Password，被 ConfigConsistencyValidator 以"加密已启用但口令为空"拒绝启动。
+        if (environmentPath is null
+            && HostEnvironmentNames.IsDevelopmentLike(environmentName)
+            && !string.Equals(environmentName, DevelopmentEnvironmentName, StringComparison.OrdinalIgnoreCase))
+        {
+            environmentPath = ResolveOptional(
+                $"{SharedFileBaseName}.{DevelopmentEnvironmentName}.json", contentRoot);
+        }
+
         if (environmentPath is not null)
         {
             configuration.Sources.Insert(1, CreateSource(environmentPath, optional: true));

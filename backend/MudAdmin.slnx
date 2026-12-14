@@ -6,20 +6,7 @@
     <Project Path="hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj" />
     <Project Path="hosts/MudAdmin.Worker/MudAdmin.Worker.csproj" />
   </Folder>
-  <Folder Name="/modules/">
-    <Project Path="modules/AIKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />
-    <Project Path="modules/AIKnowledge/Core/MudAdmin.Modules.AiKnowledge.Core.csproj" />
-    <Project Path="modules/AIKnowledge/Jobs/MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
-    <Project Path="modules/Demo/Api/MudAdmin.Modules.Demo.Api.csproj" />
-    <Project Path="modules/Demo/Core/MudAdmin.Modules.Demo.Core.csproj" />
-    <Project Path="modules/Demo/Jobs/MudAdmin.Modules.Demo.Jobs.csproj" />
-    <Project Path="modules/DocumentLibrary/Api/MudAdmin.Modules.DocumentLibrary.Api.csproj" />
-    <Project Path="modules/DocumentLibrary/Core/MudAdmin.Modules.DocumentLibrary.Core.csproj" />
-    <Project Path="modules/DocumentLibrary/Jobs/MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
-    <Project Path="modules/Workflow/Api/MudAdmin.Modules.Workflow.Api.csproj" />
-    <Project Path="modules/Workflow/Core/MudAdmin.Modules.Workflow.Core.csproj" />
-    <Project Path="modules/Workflow/Jobs/MudAdmin.Modules.Workflow.Jobs.csproj" />
-  </Folder>
+  <Folder Name="/modules/" />
   <Folder Name="/framework/">
     <Project Path="framework/MudAdmin.Ai/MudAdmin.Ai.csproj" />
     <Project Path="framework/MudAdmin.Api.Contracts/MudAdmin.Api.Contracts.csproj" />
@@ -37,6 +24,26 @@
     <Project Path="framework/MudAdmin.Platform.Scheduling/MudAdmin.Platform.Scheduling.csproj" />
     <Project Path="framework/MudAdmin.Platform.Storage/MudAdmin.Platform.Storage.csproj" />
     <Project Path="framework/MudAdmin.SharedKernel/MudAdmin.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/modules/AiKnowledges/">
+    <Project Path="modules/AIKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />
+    <Project Path="modules/AIKnowledge/Core/MudAdmin.Modules.AiKnowledge.Core.csproj" />
+    <Project Path="modules/AIKnowledge/Jobs/MudAdmin.Modules.AiKnowledge.Jobs.csproj" />
+  </Folder>
+  <Folder Name="/modules/Demo/">
+    <Project Path="modules/Demo/Api/MudAdmin.Modules.Demo.Api.csproj" />
+    <Project Path="modules/Demo/Core/MudAdmin.Modules.Demo.Core.csproj" />
+    <Project Path="modules/Demo/Jobs/MudAdmin.Modules.Demo.Jobs.csproj" />
+  </Folder>
+  <Folder Name="/modules/DocumentsLib/">
+    <Project Path="modules/DocumentLibrary/Api/MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <Project Path="modules/DocumentLibrary/Core/MudAdmin.Modules.DocumentLibrary.Core.csproj" />
+    <Project Path="modules/DocumentLibrary/Jobs/MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflow/">
+    <Project Path="modules/Workflow/Api/MudAdmin.Modules.Workflow.Api.csproj" />
+    <Project Path="modules/Workflow/Core/MudAdmin.Modules.Workflow.Core.csproj" />
+    <Project Path="modules/Workflow/Jobs/MudAdmin.Modules.Workflow.Jobs.csproj" />
   </Folder>
   <Folder Name="/solution/">
     <File Path="Directory.Build.props" />

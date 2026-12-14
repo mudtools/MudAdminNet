@@ -23,11 +23,8 @@ public sealed partial class WorkflowEventWaitService(
     WorkflowTaskWriter taskWriter,
     WorkflowTimeoutPolicy timeouts,
     WorkflowAdvancementService advancement,
-    WorkflowNextTaskPlanner planner,
     WorkflowNotifier notifier,
-    WorkflowListenerDispatcher listeners,
     IWorkflowSpelBeanResolver spelBeans,
-    IWorkflowSubProcessLauncher subProcesses,
     TimeProvider timeProvider,
     IOptions<DisplayOptions> displayOptions,
     ILogger<WorkflowEventWaitService> logger)
@@ -199,82 +196,29 @@ public sealed partial class WorkflowEventWaitService(
         }
 
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
-        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.Pass, null);
-        // 边界事件落点同样穿透抄送/自动化/规则集，避免把穿透节点当待办创建
-        var nextNodes = (await advancement.ResolveBlockingNodesAsync(definition, instance, nodes, skips,
-            WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList(),
-            variableMap, ct)).ToList();
-        var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.Between).ToList();
-        var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
         var eventLabel = WorkflowEventNames.EventTypeName(wait.EventType);
         var taskToken = await taskWriter.GetTokenAsync(task, ct);
         var interrupting = IsInterrupting(boundaryNode);
 
-        if (interrupting
-            && !await taskWriter.CloseAsync([task], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, targetNode,
-                "system", $"边界事件[{eventLabel}]触发", instance.Variable, ct))
+        // 中断型先闭合附属待办：去向节点取边界分支的首个展开落点（只做路径展开，不预执行穿透节点，避免抄送/消息重复产生）
+        if (interrupting)
         {
-            return false;
-        }
-
-        var plan = new NextTaskPlan();
-        if (betweenNodes.Count == 0)
-        {
-            var remaining = await runtime.GetTasksAsync(instance.Id, ct);
-            if (remaining.Count == 0)
+            var route = WorkflowPath.ExpandGateway(nodes, skips,
+                WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.Pass, null),
+                variableMap, spelBeans);
+            var landing = route.Count > 0 ? route[0] : null;
+            if (!await taskWriter.CloseAsync([task], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, landing,
+                    "system", $"边界事件[{eventLabel}]触发", instance.Variable, ct))
             {
-                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.End) ?? nextNode;
-                instance.TransitionTo(WorkflowStatus.Finish);
-                instance.NodeType = endNode.NodeType;
-                instance.NodeCode = endNode.NodeCode;
-                instance.NodeName = endNode.NodeName;
-                await taskWriter.InvalidateRemainingAsync(instance.Id, WorkflowTaskStatus.Invalid, ct);
-                await runtime.CancelInstanceTokensAsync(instance.Id, ct);
+                return false;
             }
         }
-        else
-        {
-            plan = await planner.CreateAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false,
-                variableMap, ct, parentTokenId: taskToken?.Id);
-            instance.TransitionTo(WorkflowStatus.Waiting);
-            instance.NodeType = betweenNodes[0].NodeType;
-            instance.NodeCode = betweenNodes[0].NodeCode;
-            instance.NodeName = betweenNodes[0].NodeName;
-        }
 
-        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
-        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
-        var context = new WorkflowListenerContext
-        {
-            Definition = definition,
-            Instance = instance,
-            Node = boundaryNode,
-            Task = task,
-            NextNodes = betweenNodes,
-            NextTasks = plan.Tasks,
-            Variables = variableMap,
-            Approvers = desiredApprovers,
-            ApplyNodeCode = applyNodeCode,
-            Handler = "system",
-            SkipType = WorkflowSkipType.Pass
-        };
-        await listeners.NotifyAsync(WorkflowListenerTypes.Assignment, context, ct);
-        await planner.ApplyApproverOverridesAsync(plan, desiredApprovers, ct);
-        WorkflowNextTaskPlanner.EnsureApprovers(plan);
-        await listeners.NotifyAsync(WorkflowListenerTypes.Finish, context, ct);
-        await planner.DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
-            "system", null, WorkflowSkipType.Pass, ct);
+        // 边界分支与自动推进共用同一实现（分支键/汇聚作用域/终点判定/监听器派发），避免第二套推进导致汇聚被跳过
+        await advancement.AdvanceAfterCloseAsync(instance, definition, nodes, skips, boundaryNode.NodeCode, taskToken,
+            interrupting ? task : null, ct);
 
-        instance.Variable = WorkflowVariables.Serialize(variableMap);
-        await runtime.UpdateInstanceAsync(instance, ct);
-        await subProcesses.ResumeParentAsync(instance, ct);
-
-        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
-        wait.NextTriggerAt = null;
-        wait.Status = WorkflowEventWaitStatus.Dead;
-        ClearEventLock(wait);
-        await runtime.UpdateEventWaitAsync(wait, ct);
-
+        await ConsumeAsync(wait, payload, ct);
         await notifier.NotifyBusinessStatusAsync(instance, ct);
         return true;
     }

@@ -24,7 +24,6 @@ export interface FlowTaskInfo extends WorkflowItemBase {
   processedByName?: null | string;
   nodeRatio?: null | string;
   buttonList?: null | string[];
-  copyList?: null | { userId: string }[];
   varList?: null | Record<string, string>;
   applyNode: boolean;
   claimable: boolean;
