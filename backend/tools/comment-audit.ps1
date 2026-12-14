@@ -164,6 +164,8 @@ if ($Format -eq 'csv') {
     $rows.Add("内容,最长注释行,$maxLen")
     $rows.Add("块,最长///块,$maxDocBlock")
     $rows.Add("块,最长//块,$maxSlashBlock")
+    $rows.Add("块,≥15行///块,$docBlockOver15")
+    $rows.Add("块,>6行//块,$slashBlockOver6")
     $rows.Add("入口层,//合计,$entryTotal")
     foreach ($kv in $perDirectory.GetEnumerator()) {
         $rows.Add("目录,$($kv.Key)/文件,$($kv.Value.Files)")
@@ -197,6 +199,7 @@ else {
     $sb.Add('| 装饰线 | ' + $decorLines + ' |')
     $sb.Add('| 注释行 >120 / >140 字符（最长） | ' + $long120 + ' / ' + $long140 + '（' + $maxLen + '） |')
     $sb.Add('| 最长 /// 块 / 最长 // 块 | ' + $maxDocBlock + ' / ' + $maxSlashBlock + ' |')
+    $sb.Add('| ≥15 行 /// 块 / >6 行 // 块 | ' + $docBlockOver15 + ' / ' + $slashBlockOver6 + ' |')
     $sb.Add('| 入口层 // 合计（5 个宿主入口 + AppHost） | ' + $entryTotal + ' |')
     $sb.Add('')
     $sb.Add('## 按目录')
