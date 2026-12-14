@@ -134,24 +134,32 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         public long? GetDeptLeaderId(long deptId) => throw new NotSupportedException();
     }
 
-    public Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowForm>();
-        _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
-        _fsql.CodeFirst.SyncStructure<FlowDefinition>();
-        _fsql.CodeFirst.SyncStructure<FlowNode>();
-        _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        _fsql.CodeFirst.SyncStructure<FlowTask>();
-        _fsql.CodeFirst.SyncStructure<FlowTaskUser>();
-        _fsql.CodeFirst.SyncStructure<FlowHisTask>();
-        _fsql.CodeFirst.SyncStructure<FlowCc>();
-        _fsql.CodeFirst.SyncStructure<FlowFormData>();
+private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+"flow_instance_query",
+fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<FlowForm>();
+fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
+fsql.CodeFirst.SyncStructure<FlowDefinition>();
+fsql.CodeFirst.SyncStructure<FlowNode>();
+fsql.CodeFirst.SyncStructure<FlowInstance>();
+fsql.CodeFirst.SyncStructure<FlowTask>();
+fsql.CodeFirst.SyncStructure<FlowTaskUser>();
+fsql.CodeFirst.SyncStructure<FlowHisTask>();
+fsql.CodeFirst.SyncStructure<FlowCc>();
+fsql.CodeFirst.SyncStructure<FlowFormData>();
+}));
 
-        _forms = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
+public Task InitializeAsync()
+{
+File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+
+_forms = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
         _currentUser = new FakeCurrentUser();
         _directory = new FakeDirectory();
         _dataScope = Substitute.For<IDataScopeService>();

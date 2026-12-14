@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace MudAdmin.ArchTests;
@@ -15,11 +16,23 @@ public class BrandNamingArchitectureTests
     private static readonly Regex UpstreamProperName = new(
         @"RuoYi-Vue-Plus|RuoYi-Cloud-Plus|RuoYi-Vue", RegexOptions.Compiled);
 
+    /// <summary>后端构建产物/运行时目录：枚举时直接剪枝，避免整树遍历（原为枚举后过滤，仍会遍历全部文件）。</summary>
+    private static readonly ISet<string> BackendScanIgnoreDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "bin", "obj", "artifacts", "publish", ".git",
+    };
+
+    /// <summary>前端依赖/构建目录：<c>node_modules</c> 体量巨大，必须枚举期剪枝而非枚举后过滤。</summary>
+    private static readonly ISet<string> FrontendScanIgnoreDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "node_modules", "dist", ".git", ".turbo", ".vite", ".stylelintcache",
+    };
+
     [Fact]
     public void 生产代码不得残留旧品牌()
     {
         var root = LocateBackendRoot();
-        var offenders = new List<string>();
+        var offenders = new ConcurrentBag<string>();
 
         foreach (var projectRoot in new[] { "framework", "modules", "hosts", "tests", "tools" })
         {
@@ -29,7 +42,7 @@ public class BrandNamingArchitectureTests
                 continue;
             }
 
-            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            foreach (var file in EnumerateSourceFiles(directory, BackendScanIgnoreDirs))
             {
                 if (!IsScannedExtension(file) || IsBuildOutput(file) || IsRuntimeArtifact(file) || IsSelf(file))
                 {
@@ -40,7 +53,7 @@ public class BrandNamingArchitectureTests
             }
         }
 
-        Assert.True(offenders.Count == 0,
+        Assert.True(offenders.IsEmpty,
             "自有代码不得保留旧品牌 RuoYi（含 ruoyi/RUOYI 变体）/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
@@ -50,20 +63,16 @@ public class BrandNamingArchitectureTests
     {
         var repoRoot = Path.GetFullPath(Path.Combine(LocateBackendRoot(), ".."));
         var frontendRoot = Path.Combine(repoRoot, "frontend", "admin");
-        var offenders = new List<string>();
-        var skippedDirs = new[] { "node_modules", "dist", ".git", ".turbo", ".vite", ".stylelintcache" };
+        var offenders = new ConcurrentBag<string>();
 
         if (!Directory.Exists(frontendRoot))
         {
             return;
         }
 
-        foreach (var file in Directory.EnumerateFiles(frontendRoot, "*", SearchOption.AllDirectories))
+        foreach (var file in EnumerateSourceFiles(frontendRoot, FrontendScanIgnoreDirs))
         {
-            var normalized = file.Replace('\\', '/');
-            if (skippedDirs.Any(dir => normalized.Contains("/" + dir + "/", StringComparison.OrdinalIgnoreCase))
-                || IsBuildOutput(file)
-                || !IsScannedExtension(file))
+            if (IsBuildOutput(file) || !IsScannedExtension(file))
             {
                 continue;
             }
@@ -71,7 +80,7 @@ public class BrandNamingArchitectureTests
             ScanFile(file, repoRoot, offenders);
         }
 
-        Assert.True(offenders.Count == 0,
+        Assert.True(offenders.IsEmpty,
             "前端源码不得保留旧品牌 RuoYi（含 ruoyi/RUOYI 变体）/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
@@ -98,7 +107,63 @@ public class BrandNamingArchitectureTests
             + string.Join(Environment.NewLine, legacyProjects));
     }
 
-    private static void ScanFile(string file, string root, List<string> offenders)
+    /// <summary>
+    /// 深度优先生成源码文件，遇到 <paramref name="ignoredDirNames"/> 中的目录直接不入栈。
+    /// 相比 <see cref="Directory.EnumerateFiles(string,string,SearchOption)"/>，不会遍历 node_modules/bin/obj 这类巨量目录。
+    /// </summary>
+    private static IEnumerable<string> EnumerateSourceFiles(string root, ISet<string> ignoredDirNames)
+    {
+        var pending = new Stack<string>();
+        pending.Push(root);
+
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+
+            string[] files;
+            try
+            {
+                files = Directory.GetFiles(directory);
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                yield return file;
+            }
+
+            string[] subDirectories;
+            try
+            {
+                subDirectories = Directory.GetDirectories(directory);
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (var subDirectory in subDirectories)
+            {
+                if (!ignoredDirNames.Contains(Path.GetFileName(subDirectory)))
+                {
+                    pending.Push(subDirectory);
+                }
+            }
+        }
+    }
+
+    private static void ScanFile(string file, string root, ConcurrentBag<string> offenders)
     {
         var lineNumber = 0;
         foreach (var line in File.ReadLines(file))

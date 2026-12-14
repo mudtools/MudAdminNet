@@ -81,7 +81,7 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("delete", "/ai/model/{ids}")]
     public async Task 调度中心与AI端点应存在于OpenAPI文档(string method, string path)
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
 
         Assert.NotNull(document["paths"]?[path]?[method]);
     }
@@ -89,19 +89,12 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [Fact]
     public async Task 旧AI前缀应已从路由面移除()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var paths = document["paths"]?.AsObject().Select(pair => pair.Key).ToList() ?? [];
 
         Assert.DoesNotContain(paths, path => path.StartsWith("/snail-ai", StringComparison.OrdinalIgnoreCase));
         // /ai 只应有一份（不做双轨过渡）
         Assert.Contains("/ai/chat", paths);
-    }
-
-    private async Task<JsonNode> LoadDocumentAsync()
-    {
-        var client = factory.CreateClient();
-        var json = await client.GetStringAsync("/openapi/v1.json");
-        return JsonNode.Parse(json) ?? throw new InvalidOperationException("OpenAPI 文档为空");
     }
 
     private static async Task<int> ReadCodeAsync(HttpResponseMessage response)

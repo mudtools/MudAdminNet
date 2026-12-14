@@ -12,28 +12,36 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed class FlowTokenSqliteTests : IAsyncLifetime
 {
+    private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+        "flow_token",
+        fsql =>
+        {
+            new WorkflowEntityMappings().Apply(fsql);
+            fsql.CodeFirst.SyncStructure<FlowInstance>();
+            fsql.CodeFirst.SyncStructure<FlowTask>();
+            fsql.CodeFirst.SyncStructure<FlowTaskUser>();
+            fsql.CodeFirst.SyncStructure<FlowHisTask>();
+            fsql.CodeFirst.SyncStructure<FlowCc>();
+            fsql.CodeFirst.SyncStructure<FlowEventWait>();
+            fsql.CodeFirst.SyncStructure<FlowToken>();
+            // 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
+            fsql.Ado.ExecuteNonQuery(
+                "CREATE UNIQUE INDEX uk_flow_token_join ON flow_token (instance_id, join_group, branch_key)");
+            fsql.Ado.ExecuteNonQuery(
+                "CREATE UNIQUE INDEX uk_flow_instance_active_business ON flow_instance (active_business_key)");
+        }));
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_token_{Guid.NewGuid():N}.db");
     private IFreeSql _fsql = null!;
     private FlowEngineRepository _repository = null!;
 
     public Task InitializeAsync()
     {
+        File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
         new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        _fsql.CodeFirst.SyncStructure<FlowTask>();
-        _fsql.CodeFirst.SyncStructure<FlowTaskUser>();
-        _fsql.CodeFirst.SyncStructure<FlowHisTask>();
-        _fsql.CodeFirst.SyncStructure<FlowCc>();
-        _fsql.CodeFirst.SyncStructure<FlowEventWait>();
-        _fsql.CodeFirst.SyncStructure<FlowToken>();
-        // 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
-        _fsql.Ado.ExecuteNonQuery(
-            "CREATE UNIQUE INDEX uk_flow_token_join ON flow_token (instance_id, join_group, branch_key)");
-        _fsql.Ado.ExecuteNonQuery(
-            "CREATE UNIQUE INDEX uk_flow_instance_active_business ON flow_instance (active_business_key)");
         _repository = new FlowEngineRepository(_fsql, TimeProvider.System);
         return Task.CompletedTask;
     }

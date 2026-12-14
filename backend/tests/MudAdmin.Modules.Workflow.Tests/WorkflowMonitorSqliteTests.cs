@@ -21,18 +21,26 @@ public sealed class WorkflowMonitorSqliteTests : IAsyncLifetime
     private readonly FixedTimeProvider _time = new(new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc));
     private IFreeSql _fsql = null!;
 
-    public async Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        _fsql.CodeFirst.SyncStructure<FlowTask>();
-        _fsql.CodeFirst.SyncStructure<FlowHisTask>();
-        _fsql.CodeFirst.SyncStructure<FlowEventWait>();
+private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+"workflow_monitor",
+fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<FlowInstance>();
+fsql.CodeFirst.SyncStructure<FlowTask>();
+fsql.CodeFirst.SyncStructure<FlowHisTask>();
+fsql.CodeFirst.SyncStructure<FlowEventWait>();
+}));
 
-        var today = _time.GetUtcNow().UtcDateTime.Date;
+public async Task InitializeAsync()
+{
+File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+
+var today = _time.GetUtcNow().UtcDateTime.Date;
         await _fsql.Insert(new List<FlowInstance>
         {
             new()

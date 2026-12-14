@@ -363,7 +363,7 @@ public class DependencyTests
     [Fact]
     public void 所有领域实体必须显式配置映射()
     {
-        BuildMappedFreeSql();
+        _ = MappedFreeSql.Value;
 
         var configured = FreeSqlEntityMappings.ConfiguredTypes.ToHashSet();
 
@@ -385,7 +385,7 @@ public class DependencyTests
     [Fact]
     public void 实体映射必须声明表名主键与列名()
     {
-        var fsql = BuildMappedFreeSql();
+        var fsql = MappedFreeSql.Value;
 
         foreach (var type in FreeSqlEntityMappings.ConfiguredTypes)
         {
@@ -407,7 +407,7 @@ public class DependencyTests
     [Fact]
     public void 映射忽略属性必须有效()
     {
-        BuildMappedFreeSql();
+        _ = MappedFreeSql.Value;
 
         foreach (var (type, ignored) in FreeSqlEntityMappings.IgnoredProperties)
         {
@@ -427,7 +427,7 @@ public class DependencyTests
     [Fact]
     public void 映射类型的计算属性必须显式忽略()
     {
-        BuildMappedFreeSql();
+        _ = MappedFreeSql.Value;
 
         foreach (var (type, ignored) in FreeSqlEntityMappings.IgnoredProperties)
         {
@@ -634,7 +634,13 @@ public class DependencyTests
                             || (t.Namespace.StartsWith("MudAdmin.Modules.", StringComparison.Ordinal)
                                 && t.Namespace.Contains(".Controllers", StringComparison.Ordinal))));
 
-    /// <summary>构建含模块贡献点的映射（不连库）；每个映射门禁自行构建，消除测试顺序依赖</summary>
+    /// <summary>
+    /// 含模块贡献点的映射容器（不连库）。首次访问时构建并缓存：
+    /// <see cref="FreeSqlEntityMappings.ConfigureEntityMappings"/> 自带清空重建、结果与执行次数无关，
+    /// 四个映射门禁无需各自重跑一遍反射扫描 + 全部贡献者实例化。
+    /// </summary>
+    private static readonly Lazy<IFreeSql> MappedFreeSql = new(BuildMappedFreeSql);
+
     private static IFreeSql BuildMappedFreeSql()
         => new FreeSql.FreeSqlBuilder()
             .UseConnectionString(FreeSql.DataType.MySql,

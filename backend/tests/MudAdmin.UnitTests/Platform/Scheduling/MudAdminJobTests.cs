@@ -90,9 +90,17 @@ public sealed class MudAdminJobTests : IDisposable
 
     private static IJobExecutionContext Context(JobDataMap? data = null)
     {
+        // 缺省把重试间隔置 0：重试耗尽类用例仍需走完整重试路径，但不做真实指数退避等待
+        // （默认 5s×3 级 ≈ 35s/例，全量门禁单此一项浪费约 140s）；显式传入的 interval 不受影响
+        var map = data ?? new JobDataMap();
+        if (!map.ContainsKey(MudAdminJob.RetryIntervalKey))
+        {
+            map[MudAdminJob.RetryIntervalKey] = "0";
+        }
+
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<TestJob>().WithIdentity("test", "group").Build());
-        context.MergedJobDataMap.Returns(data ?? []);
+        context.MergedJobDataMap.Returns(map);
         context.FireInstanceId.Returns("fire-1");
         return context;
     }

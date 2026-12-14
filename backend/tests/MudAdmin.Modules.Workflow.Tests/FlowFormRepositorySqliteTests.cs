@@ -25,25 +25,33 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
     private IFreeSql _fsql = null!;
     private FlowFormRepository _repository = null!;
 
-    public Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowForm>();
-        _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
-        _fsql.CodeFirst.SyncStructure<FlowDefinition>();
-        _fsql.CodeFirst.SyncStructure<FlowNode>();
-        _fsql.CodeFirst.SyncStructure<FlowSkip>();
-        _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        // 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
-        _fsql.Ado.ExecuteNonQuery("CREATE UNIQUE INDEX uk_flow_form_code ON flow_form (form_code)");
-        _fsql.Ado.ExecuteNonQuery(
-            "CREATE UNIQUE INDEX uk_flow_form_version ON flow_form_version (form_id, version)");
-        _repository = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
-        return Task.CompletedTask;
-    }
+private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+"flow_form_repository",
+fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<FlowForm>();
+fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
+fsql.CodeFirst.SyncStructure<FlowDefinition>();
+fsql.CodeFirst.SyncStructure<FlowNode>();
+fsql.CodeFirst.SyncStructure<FlowSkip>();
+fsql.CodeFirst.SyncStructure<FlowInstance>();
+// 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
+fsql.Ado.ExecuteNonQuery("CREATE UNIQUE INDEX uk_flow_form_code ON flow_form (form_code)");
+fsql.Ado.ExecuteNonQuery(
+"CREATE UNIQUE INDEX uk_flow_form_version ON flow_form_version (form_id, version)");
+}));
+
+public Task InitializeAsync()
+{
+File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+_repository = new FlowFormRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
+return Task.CompletedTask;
+}
 
     public Task DisposeAsync()
     {

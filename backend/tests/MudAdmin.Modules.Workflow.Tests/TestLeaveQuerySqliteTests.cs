@@ -23,17 +23,25 @@ public sealed class TestLeaveQuerySqliteTests : IAsyncLifetime
     private IFreeSql _fsql = null!;
     private GetTestLeaveQueryHandler _handler = null!;
 
-    public Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<TestLeave>();
-        _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        _fsql.CodeFirst.SyncStructure<FlowDefinition>();
+private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+"test_leave_query",
+fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<TestLeave>();
+fsql.CodeFirst.SyncStructure<FlowInstance>();
+fsql.CodeFirst.SyncStructure<FlowDefinition>();
+}));
 
-        var leave = TestLeave.Create("事假", new DateTime(2026, 11, 18), new DateTime(2026, 11, 19), "测试", WorkflowStatus.Draft);
+public Task InitializeAsync()
+{
+File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+
+var leave = TestLeave.Create("事假", new DateTime(2026, 11, 18), new DateTime(2026, 11, 19), "测试", WorkflowStatus.Draft);
         leave.Id = LeaveId;
         leave.ApplyCode = "LEAVE-20261118-0001";
         leave.CreateBy = 7;

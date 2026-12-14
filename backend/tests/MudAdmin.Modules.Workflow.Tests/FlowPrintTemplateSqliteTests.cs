@@ -45,22 +45,31 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
     private RenderFlowPrintTemplateQueryHandler RenderHandler()
         => new(_repository, _files, _renderer, _fsql, _currentUser, _dataScope);
 
-    public async Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowPrintTemplate>();
-        _fsql.CodeFirst.SyncStructure<FlowForm>();
-        _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
-        _fsql.CodeFirst.SyncStructure<FlowFormData>();
-        _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        _fsql.CodeFirst.SyncStructure<FlowTask>();
-        _fsql.CodeFirst.SyncStructure<FlowHisTask>();
-        _fsql.CodeFirst.SyncStructure<FlowTaskUser>();
-        _fsql.CodeFirst.SyncStructure<FlowCc>();
-        _repository = new FlowPrintTemplateRepository(_fsql);
+private static readonly Task<string> SchemaTemplateTask =
+SqliteSchemaTemplate.GetAsync(
+"flow_print_template",
+async fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<FlowPrintTemplate>();
+fsql.CodeFirst.SyncStructure<FlowForm>();
+fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
+fsql.CodeFirst.SyncStructure<FlowFormData>();
+fsql.CodeFirst.SyncStructure<FlowInstance>();
+fsql.CodeFirst.SyncStructure<FlowTask>();
+fsql.CodeFirst.SyncStructure<FlowHisTask>();
+fsql.CodeFirst.SyncStructure<FlowTaskUser>();
+fsql.CodeFirst.SyncStructure<FlowCc>();
+});
+
+public async Task InitializeAsync()
+{
+File.Copy(await SchemaTemplateTask, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+_repository = new FlowPrintTemplateRepository(_fsql);
         _renderer = new PrintDocumentRenderer(Options.Create(new PdfOptions()), TimeProvider.System);
         _currentUser.LoginUser = User(100, "1");
 

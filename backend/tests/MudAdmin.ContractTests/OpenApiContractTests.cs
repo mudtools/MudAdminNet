@@ -12,17 +12,10 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
 {
     private const string BaselineFile = "openapi.baseline.json";
 
-    private async Task<JsonNode> LoadDocumentAsync()
-    {
-        var client = factory.CreateClient();
-        var json = await client.GetStringAsync("/openapi/v1.json");
-        return JsonNode.Parse(json) ?? throw new InvalidOperationException("OpenAPI 文档为空");
-    }
-
     [Fact]
     public async Task OpenAPI契约面应与基线一致_仅允许新增()
     {
-        var surface = OpenApiSurface.Extract(await LoadDocumentAsync());
+        var surface = OpenApiSurface.Extract(await factory.GetOpenApiDocumentAsync());
 
         if (OpenApiSurface.UpdateMode)
         {
@@ -81,7 +74,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [InlineData("post", "/workflow/designer/execute/handle")]
     public async Task 关键端点应存在于OpenAPI文档(string method, string path)
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var operation = document["paths"]?[path]?[method];
         Assert.NotNull(operation);
     }
@@ -89,7 +82,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [Fact]
     public async Task AI工具授权契约应使用稳定ToolKey()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var schemas = document["components"]?["schemas"] as JsonObject;
         var requestProperties = schemas?["AiToolGrantRequest"]?["properties"] as JsonObject;
         Assert.NotNull(requestProperties);
@@ -107,7 +100,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [Fact]
     public async Task 智能体契约不得暴露未实现字段且选项应携带交互快照()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var schemas = document["components"]?["schemas"] as JsonObject;
         var basic = schemas?["AiAgentBasicConfig"]?["properties"] as JsonObject;
         var knowledge = schemas?["AiAgentKnowledgeConfig"]?["properties"] as JsonObject;
@@ -127,7 +120,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [Fact]
     public async Task 智能体列表契约不得暴露配置或凭据()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var schemas = document["components"]?["schemas"] as JsonObject;
         var properties = schemas?["SysAiAgentVo"]?["properties"] as JsonObject;
         Assert.NotNull(properties);
@@ -144,7 +137,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [Fact]
     public async Task 消息盒子应暴露分页未读契约且已读请求不得接收用户身份()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var boxOperation = document["paths"]?["/resource/message/box"]?["get"] as JsonObject;
         var parameters = boxOperation?["parameters"] as JsonArray;
         var parameterNames = parameters?
@@ -181,14 +174,14 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [InlineData("/workflow/designer-ui/config")]
     public async Task 旧设计器路由与已删除配置端点不应存在(string path)
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         Assert.Null(document["paths"]?[path]);
     }
 
     [Fact]
     public async Task 已删除设计器配置模型不应存在()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var schemas = document["components"]?["schemas"] as JsonObject;
 
         Assert.Null(schemas?["WarmFlowConfigVo"]);
@@ -202,7 +195,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [Fact]
     public async Task 角色授权接口应为按域拆分的两个端点()
     {
-        var document = await LoadDocumentAsync();
+        var document = await factory.GetOpenApiDocumentAsync();
         var paths = document["paths"] as JsonObject;
 
         Assert.Null(paths?["/system/role/permission"]);

@@ -99,7 +99,11 @@ Push-Location $backendRoot
 try {
     Write-Host '== build ==' -ForegroundColor Cyan
     $buildWatch = [System.Diagnostics.Stopwatch]::StartNew()
-    dotnet build MudAdmin.slnx --nologo -v q | Out-Host
+    # Fast 档测试只跑单一 TFM（-Framework，默认 net10.0），构建同步只编该 TFM，省掉另一套 TFM 的整轮编译；
+    # Full/Nightly 保留双 TFM 构建（发布前需确认两套运行时都能编译）
+    $buildArgs = @('build', 'MudAdmin.slnx', '--nologo', '-v', 'q')
+    if ($Profile -eq 'Fast' -and -not $AllFrameworks) { $buildArgs += @('-f', $Framework) }
+    dotnet @buildArgs | Out-Host
     $buildExit = $LASTEXITCODE
     $buildWatch.Stop()
     $timings.Add([pscustomobject]@{ Step = 'build'; Seconds = [math]::Round($buildWatch.Elapsed.TotalSeconds, 1) })

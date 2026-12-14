@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using System.Text.Json.Nodes;
 
 using MudAdmin.Api.Contracts.Caching;
 
@@ -15,6 +16,26 @@ namespace MudAdmin.ContractTests;
 /// </summary>
 public class ApiHostFactory : WebApplicationFactory<Program>
 {
+    /// <summary>
+    /// OpenAPI 文档在同一 fixture 用例间只构建/解析一次：契约门禁几十个用例反复拉取同一份静态文档纯属浪费
+    /// （宿主已启动，重复请求只剩模型生成与 JSON 序列化成本）。Lazy 保证并发下也只构建一次。
+    /// </summary>
+    private readonly Lazy<Task<JsonNode>> _openApiDocument;
+
+    public ApiHostFactory()
+    {
+        _openApiDocument = new Lazy<Task<JsonNode>>(() => BuildOpenApiDocumentAsync());
+    }
+
+    public Task<JsonNode> GetOpenApiDocumentAsync() => _openApiDocument.Value;
+
+    private async Task<JsonNode> BuildOpenApiDocumentAsync()
+    {
+        var client = CreateClient();
+        var json = await client.GetStringAsync("/openapi/v1.json");
+        return JsonNode.Parse(json) ?? throw new InvalidOperationException("OpenAPI 文档为空");
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");

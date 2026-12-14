@@ -18,16 +18,24 @@ public sealed class FlowDefinitionRepositorySqliteTests : IAsyncLifetime
     private IFreeSql _fsql = null!;
     private FlowDefinitionRepository _repository = null!;
 
-    public Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowDefinition>();
-        _repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
-        return Task.CompletedTask;
-    }
+private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+"flow_definition_repository",
+fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<FlowDefinition>();
+}));
+
+public Task InitializeAsync()
+{
+File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+_repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
+return Task.CompletedTask;
+}
 
     public Task DisposeAsync()
     {

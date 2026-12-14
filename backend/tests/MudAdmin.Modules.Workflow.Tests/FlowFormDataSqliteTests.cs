@@ -20,17 +20,26 @@ public sealed class FlowFormDataSqliteTests : IAsyncLifetime
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_form_data_{Guid.NewGuid():N}.db");
     private IFreeSql _fsql = null!;
 
-    public async Task InitializeAsync()
-    {
-        _fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
-            .Build();
-        new WorkflowEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<FlowFormData>();
-        _fsql.CodeFirst.SyncStructure<FlowTaskWriteReceipt>();
-        // 与启动安装器同一清单：验证 uk_flow_form_data_instance 已登记且可安装
-        await UniqueIndexInstaller.InstallAsync(_fsql, NullLogger.Instance, CancellationToken.None);
-    }
+private static readonly Task<string> SchemaTemplateTask =
+SqliteSchemaTemplate.GetAsync(
+"flow_form_data",
+fsql =>
+{
+new WorkflowEntityMappings().Apply(fsql);
+fsql.CodeFirst.SyncStructure<FlowFormData>();
+fsql.CodeFirst.SyncStructure<FlowTaskWriteReceipt>();
+// 与启动安装器同一清单：验证 uk_flow_form_data_instance 已登记且可安装
+return UniqueIndexInstaller.InstallAsync(fsql, NullLogger.Instance, CancellationToken.None);
+});
+
+public async Task InitializeAsync()
+{
+File.Copy(await SchemaTemplateTask, _dbPath, overwrite: true);
+_fsql = new FreeSqlBuilder()
+.UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+.Build();
+new WorkflowEntityMappings().Apply(_fsql);
+}
 
     public Task DisposeAsync()
     {

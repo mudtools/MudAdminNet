@@ -52,13 +52,29 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     private readonly FakeCurrentUser _currentUser = new();
     private ServiceProvider? _provider;
 
+    /// <summary>
+    /// 表结构模板（进程内只建一次）：xUnit 每个用例都会新建测试类实例并跑一遍
+    /// 24 张表 + 3 个唯一索引的 SQLite DDL（实测约 0.9s/次，占本套件绝大部分耗时）。
+    /// 各用例复制独立文件，保持与原实现一致的数据隔离。
+    /// </summary>
+    private static readonly Lazy<string> SchemaTemplatePath = new(BuildSchemaTemplate);
+
     public Task InitializeAsync()
+    {
+        // 模板已含表结构与种子数据：复制即得与原先「建表 + Seed」等价的干净库，用例间互不可见。
+        File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
+        _provider = CreateEngineProvider(_dbPath, _currentUser, new AutoStartListener());
+        return Task.CompletedTask;
+    }
+
+    private static ServiceProvider CreateEngineProvider(
+        string dbPath, ICurrentUser currentUser, IWorkflowGlobalListener listener)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["FreeSql:Provider"] = "sqlite",
-                ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
+                ["FreeSql:ConnectionString"] = $"Data Source={dbPath}",
                 // 用例显式 SyncStructure；关闭自动同步，避免首次 Select 在事务内触发 DDL 造成 SQLite 锁等待
                 ["FreeSql:AutoSyncStructure"] = "false",
                 // 集成密钥必须经过真实字段级 AES；同时覆盖密文落库与读取解密。
@@ -85,12 +101,29 @@ services.AddMudAdminStorage(configuration);
             o.ServiceLifetime = ServiceLifetime.Scoped;
             o.GenerateTypesAsInternal = false;
         });
-        services.AddSingleton<ICurrentUser>(_currentUser);
-        services.AddSingleton<IWorkflowGlobalListener>(new AutoStartListener());
+        services.AddSingleton(currentUser);
+        services.AddSingleton(listener);
+        return services.BuildServiceProvider();
+    }
 
-        _provider = services.BuildServiceProvider();
+    private static string BuildSchemaTemplate()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_engine_schema_{Guid.NewGuid():N}.db");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteQuietly(path);
 
-        var raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
+        using (var provider = CreateEngineProvider(path, new FakeCurrentUser(), new AutoStartListener()))
+        {
+            var raw = provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
+            ApplyEngineSchema(raw);
+            Seed(raw);
+        }
+
+        SqliteConnection.ClearAllPools();
+        return path;
+    }
+
+    private static void ApplyEngineSchema(IFreeSql raw)
+    {
         raw.CodeFirst.SyncStructure<FlowDefinition>();
         raw.CodeFirst.SyncStructure<FlowCategory>();
         raw.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
@@ -130,9 +163,21 @@ services.AddMudAdminStorage(configuration);
         // P9 委托代理
         raw.CodeFirst.SyncStructure<FlowDelegation>();
         raw.CodeFirst.SyncStructure<FlowDelegateLock>();
+    }
 
-        Seed(raw);
-        return Task.CompletedTask;
+    private static void DeleteQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // 退出期清理失败无碍测试结果
+        }
     }
 
     public async Task DisposeAsync()
