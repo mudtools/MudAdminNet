@@ -4,14 +4,15 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Modules.OrgSync.Application;
 using MudAdmin.Modules.OrgSync.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.OrgSync.Providers.Feishu;
 
 /// <summary>
-/// 飞书通讯录 Provider（HTTP 直连开放平台）：租户令牌自动获取，部门按父分页、用户按部门分页。
-/// 外部 id 统一采用 open_id 体系；凭据只从连接参数读取，不落日志。
+/// 飞书通讯录 Provider（HTTP 直连开放平台）：租户令牌自动获取，部门按父 BFS 全量、用户按部门分页。
+/// 用户外部 id 取 user_id（缺失回退 open_id），与扫码登录 authen/v1 换出的外部键同源；凭据只从连接参数读取，不落日志。
 /// </summary>
 public sealed class FeishuOrgSyncProvider(
     IHttpClientFactory httpClientFactory,
@@ -20,12 +21,13 @@ public sealed class FeishuOrgSyncProvider(
     /// <summary>Provider 编码</summary>
     public const string Code = "feishu";
 
-    /// <summary>命名 HttpClient（由模块注册，15s 超时 + 标准弹性）</summary>
+    /// <summary>命名 HttpClient（由模块注册，仅设置 15s 超时；重试由 Job 重试策略负责）</summary>
     public const string HttpClientName = "org-sync-feishu";
 
     private const string BaseUrl = "https://open.feishu.cn/open-apis";
 
-    private const int PageSize = 100;
+    /// <summary>开放平台部门/用户分页上限为 50</summary>
+    private const int PageSize = 50;
 
     private const int MaxUsersPerDept = 5000;
 
@@ -50,15 +52,16 @@ public sealed class FeishuOrgSyncProvider(
         CancellationToken ct = default)
     {
         var token = await GetTenantAccessTokenAsync(connection, ct);
-        var deptPage = await GetDeptsPageAsync(token, pageToken, ct);
+        var depts = await FetchAllDeptsAsync(token, ct);
 
         var users = new List<OrgUserNode>();
-        foreach (var dept in deptPage.Items.Where(d => d.Enabled))
+        foreach (var dept in depts.Where(d => d.Enabled))
         {
             users.AddRange(await GetUsersOfDeptAsync(token, dept.ExternalDeptId, ct));
         }
 
-        return new OrgSnapshot(deptPage.Items, users, deptPage.HasMore ? deptPage.PageToken : null);
+        // 开放平台部门按父分页、用户按部门分页，单页契约装不下整棵树：一次快照返回全量并归并跨部门重复用户
+        return new OrgSnapshot(OrgSnapshotMerger.MergeDepts(depts), OrgSnapshotMerger.MergeUsers(users), null);
     }
 
     private async Task<string> GetTenantAccessTokenAsync(OrgSyncProviderConnection connection,
@@ -77,51 +80,81 @@ public sealed class FeishuOrgSyncProvider(
         return json.GetProperty("data").GetProperty("tenant_access_token").GetString() ?? string.Empty;
     }
 
-    private async Task<ApiPage<OrgDeptNode>> GetDeptsPageAsync(string token, string? pageToken,
-        CancellationToken ct)
+    /// <summary>从根部门按父分页 BFS 全量拉取部门树（开放平台仅提供子部门分页接口）。</summary>
+    private async Task<IReadOnlyList<OrgDeptNode>> FetchAllDeptsAsync(string token, CancellationToken ct)
     {
-        var url = $"{BaseUrl}/contact/v3/departments?parent_department_id={RootDeptId}&fetch_child=false" +
-                  $"&page_size={PageSize}";
-        if (!string.IsNullOrEmpty(pageToken))
-        {
-            url += $"&page_token={Uri.EscapeDataString(pageToken)}";
-        }
+        var result = new List<OrgDeptNode>();
+        var queue = new Queue<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        queue.Enqueue(RootDeptId);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var response = await _httpClient.SendAsync(request, ct);
-        var json = await ReadJsonAsync(response, "拉取部门", ct);
-        var data = json.GetProperty("data");
-
-        var items = new List<OrgDeptNode>();
-        foreach (var item in data.GetProperty("departments").EnumerateArray())
+        while (queue.Count > 0)
         {
-            var externalId = FirstNonEmpty(item, "open_department_id", "department_id");
-            if (externalId.Length == 0)
+            ct.ThrowIfCancellationRequested();
+            var parentId = queue.Dequeue();
+            if (!visited.Add(parentId))
             {
                 continue;
             }
 
-            items.Add(new OrgDeptNode(
-                ExternalDeptId: externalId,
-                ParentExternalDeptId: FirstNonEmpty(item, "parent_department_id"),
-                Name: item.TryGetProperty("name", out var name) ? name.GetString() ?? string.Empty : string.Empty,
-                OrderNum: item.TryGetProperty("order", out var order) && int.TryParse(order.GetString(), out var o)
-                    ? o
-                    : 0,
-                LeaderExternalUserId: GetStringOrNull(item, "leader_user_id"),
-                Phone: null,
-                Email: null,
-                Enabled: !item.TryGetProperty("status", out var status) ||
-                         !status.TryGetProperty("is_deleted", out var deleted) || deleted.GetBoolean() == false));
+            string? pageToken = null;
+            var hasMore = false;
+            do
+            {
+                var url = $"{BaseUrl}/contact/v3/departments/{Uri.EscapeDataString(parentId)}/children" +
+                          $"?department_id_type=open_department_id&page_size={PageSize}";
+                if (!string.IsNullOrEmpty(pageToken))
+                {
+                    url += $"&page_token={Uri.EscapeDataString(pageToken)}";
+                }
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var response = await _httpClient.SendAsync(request, ct);
+                var json = await ReadJsonAsync(response, "拉取子部门", ct);
+                var data = json.GetProperty("data");
+
+                foreach (var item in data.GetProperty("departments").EnumerateArray())
+                {
+                    var externalId = FirstNonEmpty(item, "open_department_id", "department_id");
+                    if (externalId.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    var enabled = !item.TryGetProperty("status", out var status) ||
+                                  !status.TryGetProperty("is_deleted", out var deleted) ||
+                                  deleted.GetBoolean() == false;
+                    result.Add(new OrgDeptNode(
+                        ExternalDeptId: externalId,
+                        ParentExternalDeptId: FirstNonEmpty(item, "parent_department_id"),
+                        Name: item.TryGetProperty("name", out var name)
+                            ? name.GetString() ?? string.Empty
+                            : string.Empty,
+                        OrderNum: item.TryGetProperty("order", out var order) &&
+                                  int.TryParse(order.GetString(), out var o)
+                            ? o
+                            : 0,
+                        LeaderExternalUserId: GetStringOrNull(item, "leader_user_id"),
+                        Phone: null,
+                        Email: null,
+                        Enabled: enabled));
+                    // 已删除部门不再下钻，避免为停用子树发起无谓请求
+                    if (enabled)
+                    {
+                        queue.Enqueue(externalId);
+                    }
+                }
+
+                hasMore = data.TryGetProperty("has_more", out var more) && more.GetBoolean();
+                pageToken = data.TryGetProperty("page_token", out var tokenProp) &&
+                            tokenProp.ValueKind == JsonValueKind.String
+                    ? tokenProp.GetString()
+                    : null;
+            } while (hasMore && !string.IsNullOrEmpty(pageToken));
         }
 
-        var hasMore = data.TryGetProperty("has_more", out var more) && more.GetBoolean();
-        var nextToken = data.TryGetProperty("page_token", out var tokenProp) &&
-                        tokenProp.ValueKind == JsonValueKind.String
-            ? tokenProp.GetString()
-            : null;
-        return new ApiPage<OrgDeptNode>(items, hasMore, nextToken);
+        return result;
     }
 
     private async Task<IReadOnlyList<OrgUserNode>> GetUsersOfDeptAsync(string token, string openDeptId,
@@ -131,8 +164,9 @@ public sealed class FeishuOrgSyncProvider(
         string? pageToken = null;
         do
         {
+            // 不指定 user_id_type（默认 user_id）：与扫码登录 authen/v1 换出的 user_id 同值，避免登录与同步对不上
             var url = $"{BaseUrl}/contact/v3/users/find_by_department?department_id={Uri.EscapeDataString(openDeptId)}" +
-                      $"&page_size={PageSize}";
+                      $"&department_id_type=open_department_id&page_size={PageSize}";
             if (!string.IsNullOrEmpty(pageToken))
             {
                 url += $"&page_token={Uri.EscapeDataString(pageToken)}";
@@ -211,21 +245,39 @@ public sealed class FeishuOrgSyncProvider(
                 : null,
             AvatarUrl: null,
             DeptExternalIds: deptIds,
+            PrimaryDeptExternalId: deptIds.FirstOrDefault(),
             ManagerExternalUserId: GetStringOrNull(item, "leader_user_id"),
             Enabled: enabled,
             RemovedInSource: removed);
     }
 
+    /// <summary>
+    /// 登录名候选：邮箱本地部分 → 工号 → 昵称 → 姓名 → 外部标识，逐个做账号清洗，
+    /// 全部不可用时返回空串，交由账号策略按工号/邮箱/外部标识合成。
+    /// </summary>
     private static string DeriveUserName(JsonElement item, string externalId)
     {
         var email = GetStringOrNull(item, "email");
-        if (!string.IsNullOrWhiteSpace(email) && email!.Contains('@'))
+        var emailLocal = !string.IsNullOrWhiteSpace(email) && email!.Contains('@')
+            ? email.Split('@')[0]
+            : null;
+
+        return FirstClean(emailLocal, GetStringOrNull(item, "employee_no"),
+            GetStringOrNull(item, "nickname"), GetStringOrNull(item, "name"), externalId);
+    }
+
+    private static string FirstClean(params string?[] values)
+    {
+        foreach (var value in values)
         {
-            return email.Split('@')[0];
+            var cleaned = OrgSyncAccountPolicy.CleanUserName(value);
+            if (cleaned.Length > 0)
+            {
+                return cleaned;
+            }
         }
 
-        return FirstNonEmpty(GetStringOrNull(item, "employee_no"), GetStringOrNull(item, "nickname"),
-            GetStringOrNull(item, "name"), externalId);
+        return string.Empty;
     }
 
     private static bool GetBool(JsonElement element, string name)
@@ -273,6 +325,4 @@ public sealed class FeishuOrgSyncProvider(
 
     private static string ReadMsg(JsonElement root)
         => root.TryGetProperty("msg", out var msg) ? msg.GetString() ?? "未知错误" : "未知错误";
-
-    private readonly record struct ApiPage<T>(IReadOnlyList<T> Items, bool HasMore, string? PageToken);
 }

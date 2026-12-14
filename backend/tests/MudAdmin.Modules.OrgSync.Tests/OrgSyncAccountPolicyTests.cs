@@ -31,6 +31,7 @@ public sealed class OrgSyncAccountPolicyTests
         IReadOnlyDictionary<string, long>? byNick = null,
         IReadOnlyDictionary<string, long>? byName = null,
         IReadOnlyDictionary<string, long>? userIdsByName = null,
+        IReadOnlyDictionary<string, long>? userIdsByNickName = null,
         IReadOnlyDictionary<string, long>? managerIds = null)
         => new(Source, "feishu", users ?? [User()],
             byExternal ?? Empty,
@@ -39,6 +40,7 @@ public sealed class OrgSyncAccountPolicyTests
             byNick ?? Empty,
             byName ?? Empty,
             userIdsByName ?? Empty,
+            userIdsByNickName ?? Empty,
             new Dictionary<string, long> { ["总公司/研发部"] = 10 },
             new Dictionary<string, string> { ["dept-a"] = "总公司/研发部" },
             managerIds ?? Empty);
@@ -101,13 +103,27 @@ public sealed class OrgSyncAccountPolicyTests
     }
 
     [Fact]
-    public async Task 无账号名应按外部标识合成()
+    public async Task 无账号名且无工号邮箱应按外部标识合成()
+    {
+        var ctx = Context();
+
+        var decision = Assert.Single(await CreatePolicy().DecideAsync(ctx with
+        {
+            Users = [User(userName: null!, employeeNo: null!)]
+        }));
+
+        Assert.StartsWith("feishu_", decision.Node.UserName);
+        Assert.Contains(decision.Warnings, w => w.Contains("合成"));
+    }
+
+    [Fact]
+    public async Task 无账号名但存在工号应优先用工号合成()
     {
         var ctx = Context();
 
         var decision = Assert.Single(await CreatePolicy().DecideAsync(ctx with { Users = [User(userName: null!)] }));
 
-        Assert.StartsWith("feishu_", decision.Node.UserName);
+        Assert.Equal("e001", decision.Node.UserName);
         Assert.Contains(decision.Warnings, w => w.Contains("合成"));
     }
 
@@ -207,11 +223,13 @@ public sealed class OrgSyncAccountPolicyTests
     }
 
     [Fact]
-    public void 合成账号名应只含合法字符且不超长()
+    public void 合成账号名应只含合法字符且不超长且可重复()
     {
-        var name = OrgSyncAccountPolicy.SynthesizeUserName("feishu", "AB-CD:1234567890");
+        var first = OrgSyncAccountPolicy.SynthesizeUserName("feishu", "AB-CD:1234567890");
+        var second = OrgSyncAccountPolicy.SynthesizeUserName("feishu", "AB-CD:1234567890");
 
-        Assert.Matches("^[a-z0-9_]+$", name);
-        Assert.True(name.Length <= 20);
+        Assert.Matches("^[a-z0-9_]+$", first);
+        Assert.True(first.Length <= 30);
+        Assert.Equal(first, second);
     }
 }

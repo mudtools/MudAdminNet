@@ -108,7 +108,7 @@ public sealed class SysOrgProvisioningSqliteTests : IAsyncLifetime
     {
         await SeedDeptsAsync();
 
-        await Assert.ThrowsAsync<DomainException>(() => _provisioning.UpsertUserAsync(
+        await Assert.ThrowsAsync<OrgSyncInvariantException>(() => _provisioning.UpsertUserAsync(
             UserUpsert(null, "wangwu", "王五", PrimaryDeptId: OtherDeptId, deptIds: [RootDeptId])));
     }
 

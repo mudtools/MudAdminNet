@@ -17,8 +17,15 @@ public class OrgSyncSource : ConcurrencyEntity, IAggregateRoot
     /// <summary>displayName 长度上限</summary>
     public const int MaxDisplayNameLength = 64;
 
-    /// <summary>appId / appSecret 长度上限</summary>
-    public const int MaxCredentialLength = 256;
+    /// <summary>
+    /// appId / appSecret 明文长度上限（对外校验口径）。
+    /// </summary>
+    public const int MaxCredentialPlainTextLength = 256;
+
+    /// <summary>
+    /// 凭据密文列宽：AES + Base64 会明显膨胀，需留足余量（与 sys_client 等既有加密列一致取 1000）。
+    /// </summary>
+    public const int MaxCredentialLength = 1000;
 
     /// <summary>scope_config JSON 长度上限</summary>
     public const int MaxScopeConfigLength = 2048;
@@ -73,10 +80,10 @@ public class OrgSyncSource : ConcurrencyEntity, IAggregateRoot
         {
             throw new DomainException($"显示名称必填且不超过 {MaxDisplayNameLength} 字");
         }
-        if (string.IsNullOrWhiteSpace(appId) || appId.Length > MaxCredentialLength ||
-            string.IsNullOrWhiteSpace(appSecret) || appSecret.Length > MaxCredentialLength)
+        if (string.IsNullOrWhiteSpace(appId) || appId.Length > MaxCredentialPlainTextLength ||
+            string.IsNullOrWhiteSpace(appSecret) || appSecret.Length > MaxCredentialPlainTextLength)
         {
-            throw new DomainException($"应用凭据必填且单项不超过 {MaxCredentialLength} 字");
+            throw new DomainException($"应用凭据必填且单项不超过 {MaxCredentialPlainTextLength} 字");
         }
         if (scopeConfig is { Length: > MaxScopeConfigLength })
         {
@@ -100,10 +107,10 @@ public class OrgSyncSource : ConcurrencyEntity, IAggregateRoot
     /// <summary>更新凭据（密钥只允许经部署注入更新，不允许日志输出）</summary>
     public void UpdateCredentials(string appId, string appSecret)
     {
-        if (string.IsNullOrWhiteSpace(appId) || appId.Length > MaxCredentialLength ||
-            string.IsNullOrWhiteSpace(appSecret) || appSecret.Length > MaxCredentialLength)
+        if (string.IsNullOrWhiteSpace(appId) || appId.Length > MaxCredentialPlainTextLength ||
+            string.IsNullOrWhiteSpace(appSecret) || appSecret.Length > MaxCredentialPlainTextLength)
         {
-            throw new DomainException($"应用凭据必填且单项不超过 {MaxCredentialLength} 字");
+            throw new DomainException($"应用凭据必填且单项不超过 {MaxCredentialPlainTextLength} 字");
         }
         AppId = appId;
         AppSecret = appSecret;

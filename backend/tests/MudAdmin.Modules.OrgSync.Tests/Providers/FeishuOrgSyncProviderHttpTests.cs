@@ -65,7 +65,7 @@ public sealed class FeishuOrgSyncProviderHttpTests
     }
 
     [Fact]
-    public async Task 拉取分页应归一化部门与用户并回传下一页标记()
+    public async Task 拉取应BFS全量归一化部门与用户并合并跨部门归属()
     {
         var handler = new FakeFeishuHandler(request =>
         {
@@ -75,19 +75,45 @@ public sealed class FeishuOrgSyncProviderHttpTests
                 return Json(HttpStatusCode.OK, """{"code":0,"msg":"ok","data":{"tenant_access_token":"t-test"}}""");
             }
 
-            if (path.EndsWith("/contact/v3/departments", StringComparison.Ordinal))
+            if (path.EndsWith("/contact/v3/departments/0/children", StringComparison.Ordinal))
             {
+                if (request.RequestUri.Query.Contains("page_token=root-page-2", StringComparison.Ordinal))
+                {
+                    return Json(HttpStatusCode.OK, """
+                    {"code":0,"msg":"ok","data":{"has_more":false,"departments":[
+                      {"open_department_id":"od-gone","parent_department_id":"od-root","name":"已删除部",
+                       "status":{"is_deleted":true}},
+                      {"open_department_id":"od-child","parent_department_id":"od-root","name":"子部门",
+                       "status":{"is_deleted":false}}
+                    ]}}
+                    """);
+                }
+
                 return Json(HttpStatusCode.OK, """
-                {"code":0,"msg":"ok","data":{"has_more":true,"page_token":"dept-token-2","departments":[
+                {"code":0,"msg":"ok","data":{"has_more":true,"page_token":"root-page-2","departments":[
                   {"open_department_id":"od-root","parent_department_id":"0","name":"飞书科技","order":"100",
-                   "leader_user_id":"ou_leader","status":{"is_deleted":false}},
-                  {"department_id":"od-gone","parent_department_id":"od-root","name":"已删除部","status":{"is_deleted":true}}
+                   "leader_user_id":"ou_leader","status":{"is_deleted":false}}
                 ]}}
                 """);
             }
 
+            if (path.EndsWith("/children", StringComparison.Ordinal))
+            {
+                return Json(HttpStatusCode.OK, """{"code":0,"msg":"ok","data":{"has_more":false,"departments":[]}}""");
+            }
+
             if (path.EndsWith("/contact/v3/users/find_by_department", StringComparison.Ordinal))
             {
+                if (request.RequestUri.Query.Contains("department_id=od-child", StringComparison.Ordinal))
+                {
+                    return Json(HttpStatusCode.OK, """
+                    {"code":0,"msg":"ok","data":{"has_more":false,"items":[
+                      {"user_id":"ou_1","name":"张三","department_ids":["od-child"],
+                       "status":{"is_resigned":false,"is_exited":false,"is_unjoin":false,"is_frozen":false}}
+                    ]}}
+                    """);
+                }
+
                 return Json(HttpStatusCode.OK, """
                 {"code":0,"msg":"ok","data":{"has_more":false,"items":[
                   {"user_id":"ou_1","union_id":"on_1","name":"张三","nickname":"三","employee_no":"E1",
@@ -108,6 +134,8 @@ public sealed class FeishuOrgSyncProviderHttpTests
 
         var snapshot = await provider.FetchChunkAsync(Connection, null);
 
+        Assert.Null(snapshot.NextPageToken);
+
         var dept = Assert.Single(snapshot.Depts, d => d.ExternalDeptId == "od-root");
         Assert.Equal("od-root", dept.ExternalDeptId);
         Assert.Equal("0", dept.ParentExternalDeptId);
@@ -116,7 +144,9 @@ public sealed class FeishuOrgSyncProviderHttpTests
         Assert.True(dept.Enabled);
         var deleted = Assert.Single(snapshot.Depts, d => d.ExternalDeptId == "od-gone");
         Assert.False(deleted.Enabled);
-        Assert.Equal("dept-token-2", snapshot.NextPageToken);
+        var child = Assert.Single(snapshot.Depts, d => d.ExternalDeptId == "od-child");
+        Assert.Equal("od-root", child.ParentExternalDeptId);
+        Assert.True(child.Enabled);
 
         Assert.Equal(3, snapshot.Users.Count);
         var zhang = snapshot.Users[0];
@@ -126,7 +156,8 @@ public sealed class FeishuOrgSyncProviderHttpTests
         Assert.Equal("三", zhang.NickName);
         Assert.Equal("E1", zhang.EmployeeNo);
         Assert.Equal("0", zhang.Gender);
-        Assert.Equal(["od-root"], zhang.DeptExternalIds);
+        Assert.Equal(["od-root", "od-child"], zhang.DeptExternalIds);
+        Assert.Equal("od-root", zhang.PrimaryDeptExternalId);
         Assert.Equal("ou_leader", zhang.ManagerExternalUserId);
         Assert.True(zhang.Enabled);
         Assert.False(zhang.RemovedInSource);
@@ -141,15 +172,17 @@ public sealed class FeishuOrgSyncProviderHttpTests
         Assert.False(wang.Enabled);
         Assert.False(wang.RemovedInSource);
 
-        // 已删除部门不拉用户；仅对启用部门发起一次用户查询
-        Assert.Single(handler.Requests, request =>
-            request.RequestUri!.AbsolutePath.EndsWith("/contact/v3/users/find_by_department", StringComparison.Ordinal));
+        // 已删除部门不下钻；仅对两个启用部门各发起一次用户查询
+        Assert.Equal(2, handler.Requests.Count(request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/contact/v3/users/find_by_department", StringComparison.Ordinal)));
+        Assert.DoesNotContain(handler.Requests, request =>
+            request.RequestUri!.Query.Contains("department_id=od-gone", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task 携带页标记的后续拉取应透传分页参数且在末页清空标记()
+    public async Task 子部门分页应透传分页参数直到末页且快照页标记为空()
     {
-        string? seenToken = null;
+        string? seenQuery = null;
         var handler = new FakeFeishuHandler(request =>
         {
             if (request.RequestUri!.AbsolutePath == TokenPath)
@@ -157,17 +190,18 @@ public sealed class FeishuOrgSyncProviderHttpTests
                 return Json(HttpStatusCode.OK, """{"code":0,"msg":"ok","data":{"tenant_access_token":"t-test"}}""");
             }
 
-            seenToken = request.RequestUri.Query;
+            seenQuery = request.RequestUri.Query;
             return Json(HttpStatusCode.OK,
                 """{"code":0,"msg":"ok","data":{"has_more":false,"departments":[]}}""");
         });
         var provider = CreateProvider(handler);
 
-        var snapshot = await provider.FetchChunkAsync(Connection, "dept-token-2");
+        var snapshot = await provider.FetchChunkAsync(Connection, null);
 
         Assert.Null(snapshot.NextPageToken);
         Assert.Empty(snapshot.Depts);
-        Assert.Contains("page_token=dept-token-2", seenToken, StringComparison.Ordinal);
+        Assert.Contains("page_size=50", seenQuery, StringComparison.Ordinal);
+        Assert.Contains("department_id_type=open_department_id", seenQuery, StringComparison.Ordinal);
     }
 
     [SkippableFact]

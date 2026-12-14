@@ -2,11 +2,14 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
+using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Api.Contracts.Translation;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
@@ -61,8 +64,13 @@ public class SysUserImportCommandHandlerTests
         return repository;
     }
 
-    private static (ImportSysUserCommandHandler Handler, ISysUserRepository Users) Build(
-        string initPassword = "Init@123")
+    private sealed record ImportTestHarness(
+        ImportSysUserCommandHandler Handler,
+        ISysUserRepository Users,
+        IUserSessionManager Sessions,
+        ITranslationCacheInvalidator Translations);
+
+    private static ImportTestHarness Build(string initPassword = "Init@123")
     {
         var users = Substitute.For<ISysUserRepository>();
         var deptReader = Substitute.For<ISysDeptReader>();
@@ -79,21 +87,25 @@ public class SysUserImportCommandHandlerTests
         currentUser.UserId.Returns(1L);
         currentUser.IsAdmin.Returns(true);
 
-        return (new ImportSysUserCommandHandler(users, deptReader, Substitute.For<ISysDeptRepository>(),
-            Config(initPassword), dictService, hasher, Importer(), currentUser), users);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var translations = Substitute.For<ITranslationCacheInvalidator>();
+        var handler = new ImportSysUserCommandHandler(users, deptReader,
+            Substitute.For<ISysDeptRepository>(), Config(initPassword), dictService, hasher, Importer(),
+            currentUser, sessions, translations);
+        return new ImportTestHarness(handler, users, sessions, translations);
     }
 
     [Fact]
     public async Task 新账号应使用初始化密码落库()
     {
-        var (handler, users) = Build();
+        var harness = Build();
         var file = await BuildFileAsync(("zhangsan", "张三", "研发部"));
 
-        var result = await handler.Handle(new ImportSysUserCommand(file, false), CancellationToken.None);
+        var result = await harness.Handler.Handle(new ImportSysUserCommand(file, false), CancellationToken.None);
 
         Assert.Equal(1, result.SuccessNum);
         Assert.False(result.HasFailure);
-        await users.Received(1).AddAsync(
+        await harness.Users.Received(1).AddAsync(
             Arg.Is<SysUser>(u => u.UserName == "zhangsan" && u.Password == "$2a$10$init" && u.DeptId == 100L),
             Arg.Any<CancellationToken>());
     }
@@ -101,47 +113,52 @@ public class SysUserImportCommandHandlerTests
     [Fact]
     public async Task 账号已存在且不允许更新应记失败()
     {
-        var (handler, users) = Build();
-        users.GetByUserNameAsync("zhangsan", Arg.Any<CancellationToken>())
+        var harness = Build();
+        harness.Users.GetByUserNameAsync("zhangsan", Arg.Any<CancellationToken>())
             .Returns(SysUser.Create("zhangsan", "张三", null, null, null, null, null, null, "hash",
                 SystemConstants.Normal, null));
         var file = await BuildFileAsync(("zhangsan", "张三", "研发部"));
 
-        var result = await handler.Handle(new ImportSysUserCommand(file, false), CancellationToken.None);
+        var result = await harness.Handler.Handle(new ImportSysUserCommand(file, false), CancellationToken.None);
 
         Assert.Equal(1, result.FailureNum);
         Assert.Contains("账号已存在", result.Analysis);
-        await users.DidNotReceive().UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
+        await harness.Users.DidNotReceive().UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task 允许更新时应更新昵称()
     {
-        var (handler, users) = Build();
+        var harness = Build();
         var existing = SysUser.Create("zhangsan", "旧昵称", null, null, null, null, null, null, "hash",
             SystemConstants.Normal, null);
         existing.UserId = 9;
-        users.GetByUserNameAsync("zhangsan", Arg.Any<CancellationToken>()).Returns(existing);
-        users.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
+        harness.Users.GetByUserNameAsync("zhangsan", Arg.Any<CancellationToken>()).Returns(existing);
+        harness.Users.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
         var file = await BuildFileAsync(("zhangsan", "新昵称", "研发部"));
 
-        var result = await handler.Handle(new ImportSysUserCommand(file, true), CancellationToken.None);
+        var result = await harness.Handler.Handle(new ImportSysUserCommand(file, true), CancellationToken.None);
 
         Assert.Equal(1, result.SuccessNum);
         Assert.Equal("新昵称", existing.NickName);
+        await harness.Sessions.Received(1).RefreshByUserAsync(9, Arg.Any<CancellationToken>());
+        await harness.Translations.Received(1).InvalidateAsync(TranslationTypes.UserIdToName, 9,
+            Arg.Any<CancellationToken>());
+        await harness.Translations.Received(1).InvalidateAsync(TranslationTypes.UserIdToNickname, 9,
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task 更新超级管理员应记失败()
     {
-        var (handler, users) = Build();
+        var harness = Build();
         var admin = SysUser.Create("admin", "管理员", null, null, null, null, null, null, "hash",
             SystemConstants.Normal, null);
         admin.UserId = SystemConstants.SuperAdminUserId;
-        users.GetByUserNameAsync("admin", Arg.Any<CancellationToken>()).Returns(admin);
+        harness.Users.GetByUserNameAsync("admin", Arg.Any<CancellationToken>()).Returns(admin);
         var file = await BuildFileAsync(("admin", "管理员", "研发部"));
 
-        var result = await handler.Handle(new ImportSysUserCommand(file, true), CancellationToken.None);
+        var result = await harness.Handler.Handle(new ImportSysUserCommand(file, true), CancellationToken.None);
 
         Assert.Equal(1, result.FailureNum);
         Assert.Contains("不允许操作超级管理员用户", result.Analysis);
@@ -150,8 +167,8 @@ public class SysUserImportCommandHandlerTests
     [Fact]
     public async Task Excel行级错误应进入失败汇总且不影响其他行()
     {
-        var (handler, users) = Build();
-        var result = await handler.Handle(
+        var harness = Build();
+        var result = await harness.Handler.Handle(
             new ImportSysUserCommand(BuildFileWithBlankRequiredRow(), false), CancellationToken.None);
 
         Assert.Equal(1, result.SuccessNum);
@@ -159,6 +176,6 @@ public class SysUserImportCommandHandlerTests
         Assert.Equal(2, result.Total);
         Assert.Contains("必填", result.Analysis);
         Assert.Contains("用户账号", result.Analysis);
-        await users.Received(1).AddAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
+        await harness.Users.Received(1).AddAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
     }
 }

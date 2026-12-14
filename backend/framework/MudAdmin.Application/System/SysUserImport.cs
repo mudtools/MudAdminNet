@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -5,8 +6,10 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Excel;
 
@@ -29,7 +32,10 @@ public sealed class ImportSysUserCommandHandler(
     IDictService dictService,
     IPasswordVerifier passwordVerifier,
     IExcelImporter importer,
-    ICurrentUser currentUser) : ICommandHandler<ImportSysUserCommand, ExcelImportResult<SysUserImportVo>>
+    ICurrentUser currentUser,
+    IUserSessionManager sessionManager,
+    ITranslationCacheInvalidator translationCache)
+    : ICommandHandler<ImportSysUserCommand, ExcelImportResult<SysUserImportVo>>
 {
     public async ValueTask<ExcelImportResult<SysUserImportVo>> Handle(ImportSysUserCommand command,
         CancellationToken cancellationToken)
@@ -147,6 +153,10 @@ public sealed class ImportSysUserCommandHandler(
             throw new ServiceException("更新失败，请联系管理员");
         }
         await repository.ReplaceDeptsAsync(existing.UserId, deptIds, deptId, ct);
+        // 与编辑命令同语义：部门变更刷新在线会话权限快照，账号/昵称变更即时失效翻译缓存
+        await sessionManager.RefreshByUserAsync(existing.UserId, ct);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToName, existing.UserId, ct);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToNickname, existing.UserId, ct);
     }
 
     /// <summary>主部门 + 兼职部门名称 → 本地部门 id 集合（主部门置首，去重）</summary>

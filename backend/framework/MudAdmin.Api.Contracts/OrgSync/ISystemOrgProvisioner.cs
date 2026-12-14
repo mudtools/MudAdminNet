@@ -1,3 +1,5 @@
+using MudAdmin.SharedKernel.Exceptions;
+
 namespace MudAdmin.Api.Contracts.OrgSync;
 
 /// <summary>
@@ -35,6 +37,17 @@ public sealed record OrgUserUpsert(
 
 /// <summary>单个用户的写入结果（失败以 Warnings 表达，不中断整批）。</summary>
 public sealed record OrgUserUpsertResult(long UserId, bool Created, IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// 组织同步不变量破坏（部门集合为空、主部门不在集合内、部门不存在等）。
+/// 批量写入时必须整批回滚，禁止转成单条 Warnings 后继续提交。
+/// </summary>
+public sealed class OrgSyncInvariantException : ServiceException
+{
+    public OrgSyncInvariantException(string message) : base(message)
+    {
+    }
+}
 
 /// <summary>
 /// 系统组织写入端口（Contracts）：三方同步模块写 sys_dept / sys_user / sys_social 的唯一入口。

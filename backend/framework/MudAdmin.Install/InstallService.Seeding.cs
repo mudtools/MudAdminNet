@@ -268,6 +268,10 @@ public sealed partial class InstallService
             }).ExecuteAffrowsAsync(cancellationToken);
         }
 
+        // 管理员主部门关联行：种子直写库，必须补齐 sys_user_dept，否则按部门取人会漏掉超管
+        var adminDeptId = adminUser?.DeptId ?? InstallSeedData.AdminDeptId;
+        await EnsureAdminPrimaryDeptAsync(fsql, SystemConstants.SuperAdminUserId, adminDeptId, cancellationToken);
+
         // 演示账号（test/test1）与"演示数据已写入"标记：只在本次勾选演示时创建，关闭时明确写入 false
         var demoCreated = demoData ? await _demoSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
         await DemoDataSeeder.MarkAppliedAsync(fsql, demoData, cancellationToken);
@@ -278,6 +282,35 @@ public sealed partial class InstallService
         return demoCreated > 0
             ? $"{adminMessage}；已创建 {demoCreated} 个演示账号（test/test1，初始密码 {InstallSeedData.DemoUserPassword}）"
             : adminMessage;
+    }
+
+    /// <summary>补齐管理员主部门关联行（保持 sys_user.dept_id 与 is_primary 一致）。</summary>
+    private static async Task EnsureAdminPrimaryDeptAsync(IFreeSql fsql, long userId, long deptId,
+        CancellationToken cancellationToken)
+    {
+        if (deptId <= 0)
+        {
+            return;
+        }
+
+        var exists = await fsql.Select<SysUserDept>()
+            .Where(row => row.UserId == userId && row.DeptId == deptId)
+            .AnyAsync(cancellationToken);
+        if (exists)
+        {
+            await fsql.Update<SysUserDept>()
+                .Set(row => row.IsPrimary, SysUserDept.PrimaryFlag)
+                .Where(row => row.UserId == userId && row.DeptId == deptId)
+                .ExecuteAffrowsAsync(cancellationToken);
+            return;
+        }
+
+        await fsql.Insert(new SysUserDept
+        {
+            UserId = userId,
+            DeptId = deptId,
+            IsPrimary = SysUserDept.PrimaryFlag
+        }).ExecuteAffrowsAsync(cancellationToken);
     }
 
     private async Task MarkInstallCompletedAsync(InstallSpec spec, CancellationToken cancellationToken)

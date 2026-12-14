@@ -74,18 +74,16 @@ public sealed class WeComOrgSyncProviderHttpTests
 
             if (path == "/cgi-bin/user/list")
             {
-                var deptId = request.RequestUri.Query.Contains("department_id=2", StringComparison.Ordinal) ? "2" : "1";
-                var payload = deptId == "2"
-                    ? """
-                      {"errcode":0,"userlist":[
-                        {"userid":"zhang","name":"张三","alias":"三","email":"zhang@example.com","mobile":"13800000001",
-                         "gender":"1","status":"1","department":[2],"main_department":2,"direct_leader":["lisi"]},
-                        {"userid":"fired","name":"离职者","status":"5","department":[2]},
-                        {"userid":"disabled","name":"禁用者","status":"2","department":[2]}
-                      ]}
-                      """
-                    : """{"errcode":0,"userlist":[{"userid":"boss","name":"老板","status":"1","department":[1]}]}""";
-                return Json(HttpStatusCode.OK, payload);
+                // 整企业一次全量返回，不按部门重复拉取
+                return Json(HttpStatusCode.OK, """
+                    {"errcode":0,"userlist":[
+                      {"userid":"zhang","name":"张三","alias":"三","email":"zhang@example.com","mobile":"13800000001",
+                       "gender":"1","status":"1","department":[2],"main_department":2,"direct_leader":["lisi"]},
+                      {"userid":"fired","name":"离职者","status":"5","department":[2]},
+                      {"userid":"disabled","name":"禁用者","status":"2","department":[2]},
+                      {"userid":"boss","name":"老板","status":"1","department":[1]}
+                    ]}
+                    """);
             }
 
             return Json(HttpStatusCode.OK, "{}");
@@ -107,8 +105,14 @@ public sealed class WeComOrgSyncProviderHttpTests
         Assert.Equal("13800000001", zhang.PhoneNumber);
         Assert.Equal("0", zhang.Gender);
         Assert.Equal(["2"], zhang.DeptExternalIds);
+        Assert.Equal("2", zhang.PrimaryDeptExternalId);
         Assert.Equal("lisi", zhang.ManagerExternalUserId);
         Assert.True(zhang.Enabled);
+
+        var userListRequest = Assert.Single(handler.Requests,
+            request => request.RequestUri!.AbsolutePath == "/cgi-bin/user/list");
+        Assert.Contains("department_id=1", userListRequest.RequestUri!.Query, StringComparison.Ordinal);
+        Assert.Contains("fetch_child=1", userListRequest.RequestUri.Query, StringComparison.Ordinal);
 
         var fired = Assert.Single(snapshot.Users, u => u.ExternalUserId == "fired");
         Assert.False(fired.Enabled);
@@ -120,7 +124,7 @@ public sealed class WeComOrgSyncProviderHttpTests
     }
 
     [Fact]
-    public async Task 敏感字段缺失时应回退账号名且不丢部门归属()
+    public async Task 敏感字段缺失时应回退外部标识账号名且不丢部门归属()
     {
         var handler = new FakeWeComHandler(request =>
             request.RequestUri!.AbsolutePath == TokenPath
@@ -129,7 +133,7 @@ public sealed class WeComOrgSyncProviderHttpTests
                     ? Json(HttpStatusCode.OK, """{"errcode":0,"department":[{"id":9,"name":"极简部","parentid":0}]}""")
                     : Json(HttpStatusCode.OK, """
                       {"errcode":0,"userlist":[
-                        {"userid":"minimal","name":"极简","status":"1"}
+                        {"userid":"minimal","name":"极简","status":"1","department":[9],"main_department":9}
                       ]}
                       """));
         var provider = CreateProvider(handler);
@@ -137,9 +141,10 @@ public sealed class WeComOrgSyncProviderHttpTests
         var snapshot = await provider.FetchChunkAsync(Connection, null);
 
         var user = Assert.Single(snapshot.Users);
-        // 无邮箱、无别名时账号名回退姓名，昵称同源
-        Assert.Equal("极简", user.UserName);
+        // 姓名含非账号字符被清洗后为空，账号名回退外部标识，昵称保留原姓名
+        Assert.Equal("minimal", user.UserName);
         Assert.Equal("极简", user.NickName);
+        Assert.Equal("9", user.PrimaryDeptExternalId);
         Assert.Null(user.Email);
         Assert.Equal(["9"], user.DeptExternalIds);
     }

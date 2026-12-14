@@ -104,6 +104,8 @@ public sealed partial class SysOrgProvisioning(
 
             var entity = await userRepository.GetAsync(userId, ct)
                 ?? throw new ServiceException($"待更新用户不存在：{userId}");
+            // 更新路径同样必须过不变量校验，否则空集合/主部门越界会直接落库
+            ValidateDeptSet(upsert);
             var nickName = TrimNickName(upsert.NickName, warnings);
             var email = TrimEmail(upsert.Email, warnings);
             var phone = NormalizePhone(upsert.PhoneNumber, warnings);
@@ -183,12 +185,17 @@ public sealed partial class SysOrgProvisioning(
         else
         {
             entity.Disable();
-            await sessionManager.RevokeByUserAsync(userId, ct);
         }
 
+        // 先持久化停用状态再撤销会话，避免 CAS 失败时已登出但账号仍启用
         if (!await userRepository.UpdateAsync(entity, ct))
         {
             throw new ConcurrencyConflictException();
+        }
+
+        if (!enabled)
+        {
+            await sessionManager.RevokeByUserAsync(userId, ct);
         }
     }
 
@@ -233,9 +240,10 @@ public sealed partial class SysOrgProvisioning(
             {
                 results.Add(await UpsertUserAsync(upsert, ct));
             }
-            catch (Exception ex) when (ex is ServiceException or DomainException)
+            catch (Exception ex) when ((ex is ServiceException or DomainException) &&
+                                       ex is not OrgSyncInvariantException)
             {
-                // 单条业务冲突不拖垮整批；并发冲突等不变量破坏继续上抛触发整批回滚
+                // 单条字段级冲突不拖垮整批；部门集合/主部门等不变量破坏继续上抛触发整批回滚
                 results.Add(new OrgUserUpsertResult(upsert.LocalUserId ?? 0, false, [ex.Message]));
             }
         }
@@ -354,12 +362,12 @@ public sealed partial class SysOrgProvisioning(
     {
         if (upsert.DeptIds.Count == 0)
         {
-            throw new DomainException("同步用户必须至少归属一个部门");
+            throw new OrgSyncInvariantException("同步用户必须至少归属一个部门");
         }
 
         if (!upsert.DeptIds.Contains(upsert.PrimaryDeptId))
         {
-            throw new DomainException("主部门必须包含在部门集合内");
+            throw new OrgSyncInvariantException("主部门必须包含在部门集合内");
         }
     }
 

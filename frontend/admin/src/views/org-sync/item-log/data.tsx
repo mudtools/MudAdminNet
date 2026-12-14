@@ -1,5 +1,14 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { $t } from '@/locales';
+
+// item_log.result 取 ok / warn / fail（后端 OrgSyncItemLog），不是布尔或 Success
+const RESULT_META: Record<string, { color: string; key: string }> = {
+  ok: { color: 'green', key: 'pages.system.orgSync.resultOk' },
+  warn: { color: 'orange', key: 'pages.system.orgSync.resultWarn' },
+  fail: { color: 'red', key: 'pages.system.orgSync.resultFail' },
+};
+
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'seq',
@@ -44,11 +53,14 @@ export const columns: VxeGridProps['columns'] = [
     width: 100,
     align: 'center',
     slots: {
-      default: ({ row }) => (
-        <a-tag color={row.result === 'Success' ? 'green' : 'red'}>
-          {row.result}
-        </a-tag>
-      ),
+      default: ({ row }) => {
+        const meta = RESULT_META[row.result];
+        return (
+          <a-tag color={meta?.color ?? 'default'}>
+            {meta ? $t(meta.key) : row.result}
+          </a-tag>
+        );
+      },
     },
   },
 ];

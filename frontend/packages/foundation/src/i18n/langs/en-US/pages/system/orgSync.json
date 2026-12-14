@@ -45,6 +45,9 @@
   "subjectName": "Subject",
   "message": "Message",
   "result": "Result",
+  "resultOk": "Success",
+  "resultWarn": "Warning",
+  "resultFail": "Failed",
   "itemLogList": "Item Logs",
   "runIdPlaceholder": "Enter a run ID"
 }

@@ -87,7 +87,8 @@ public sealed partial class OrgSyncUserBatchApplyCommandHandler(
                     command.Bindings[i] with { LocalId = result.UserId }, bindings, cancellationToken);
             }
 
-            if (i < command.ExternalRefs.Count && result.Warnings.Count == 0 && result.UserId > 0)
+            // 方案硬约束：只有同步首次创建用户才写 sys_social；更新已有用户不得改绑定（避免覆盖手工绑定）
+            if (i < command.ExternalRefs.Count && result.Created && result.UserId > 0)
             {
                 var reference = command.ExternalRefs[i];
                 await provisioner.LinkSocialIdentityAsync(result.UserId, command.Source, reference.ExternalUserId,

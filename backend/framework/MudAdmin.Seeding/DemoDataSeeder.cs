@@ -106,9 +106,41 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
                 await fsql.Insert(new SysUserRole { UserId = demo.Id, RoleId = demo.RoleId })
                     .ExecuteAffrowsAsync(cancellationToken);
             }
+
+            // 关联表与主部门冗余列必须同步存在，否则按部门取人（含兼职）会漏掉演示账号
+            await EnsurePrimaryDeptAsync(fsql, demo.Id, demo.DeptId, cancellationToken);
         }
 
         return created;
+    }
+
+    /// <summary>补齐用户主部门关联行（种子旁路了用例层，直接维护 sys_user_dept 不变量）。</summary>
+    private static async Task EnsurePrimaryDeptAsync(IFreeSql fsql, long userId, long deptId,
+        CancellationToken cancellationToken)
+    {
+        if (deptId <= 0)
+        {
+            return;
+        }
+
+        var exists = await fsql.Select<SysUserDept>()
+            .Where(row => row.UserId == userId && row.DeptId == deptId)
+            .AnyAsync(cancellationToken);
+        if (exists)
+        {
+            await fsql.Update<SysUserDept>()
+                .Set(row => row.IsPrimary, SysUserDept.PrimaryFlag)
+                .Where(row => row.UserId == userId && row.DeptId == deptId)
+                .ExecuteAffrowsAsync(cancellationToken);
+            return;
+        }
+
+        await fsql.Insert(new SysUserDept
+        {
+            UserId = userId,
+            DeptId = deptId,
+            IsPrimary = SysUserDept.PrimaryFlag
+        }).ExecuteAffrowsAsync(cancellationToken);
     }
 
     /// <summary>写入演示数据标记参数（<c>sys_config: sys.install.demoData</c>，缺则补、值不符则更新）。</summary>

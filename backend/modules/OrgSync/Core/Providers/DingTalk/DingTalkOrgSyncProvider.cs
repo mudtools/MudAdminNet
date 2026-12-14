@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Modules.OrgSync.Application;
 using MudAdmin.Modules.OrgSync.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -10,7 +11,7 @@ namespace MudAdmin.Modules.OrgSync.Providers.DingTalk;
 
 /// <summary>
 /// 钉钉通讯录 Provider（HTTP 直连）：access_token 走查询串，部门从根 dept_id=1 逐层 listsub，
-/// 用户按部门 cursor 分页拉取并按 unionid 去重。外部键采用 unionid（R-10），缺失视为数据错误跳过。
+/// 用户按部门 cursor 分页拉取，跨部门重复的 unionid 归并部门集合。外部键采用 unionid（R-10），缺失视为数据错误跳过。
 /// </summary>
 public sealed class DingTalkOrgSyncProvider(
     IHttpClientFactory httpClientFactory,
@@ -19,7 +20,7 @@ public sealed class DingTalkOrgSyncProvider(
     /// <summary>Provider 编码</summary>
     public const string Code = "dingtalk";
 
-    /// <summary>命名 HttpClient（由模块注册，15s 超时 + 标准弹性）</summary>
+    /// <summary>命名 HttpClient（由模块注册，仅设置 15s 超时；重试由 Job 重试策略负责）</summary>
     public const string HttpClientName = "org-sync-dingtalk";
 
     private const string BaseUrl = "https://oapi.dingtalk.com";
@@ -50,20 +51,13 @@ public sealed class DingTalkOrgSyncProvider(
         var depts = await FetchAllDeptsAsync(token, ct);
 
         var users = new List<OrgUserNode>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dept in depts.Where(d => d.Enabled))
         {
-            foreach (var user in await GetUsersOfDeptAsync(token, dept.ExternalDeptId, ct))
-            {
-                if (seen.Add(user.ExternalUserId))
-                {
-                    users.Add(user);
-                }
-            }
+            users.AddRange(await GetUsersOfDeptAsync(token, dept.ExternalDeptId, ct));
         }
 
-        // 部门树与用户列表内部已全量拉取，Provider 分页契约对上层恒为单页
-        return new OrgSnapshot(depts, users, null);
+        // 部门树与用户列表内部已全量拉取；同一 unionid 跨部门出现时合并部门集合，Provider 分页契约对上层恒为单页
+        return new OrgSnapshot(OrgSnapshotMerger.MergeDepts(depts), OrgSnapshotMerger.MergeUsers(users), null);
     }
 
     private async Task<string> GetAccessTokenAsync(OrgSyncProviderConnection connection, CancellationToken ct)
@@ -215,31 +209,106 @@ public sealed class DingTalkOrgSyncProvider(
             deptIds.Add(deptId);
         }
 
+        var primaryDeptExternalId = GetIdString(item, "main_dept_id") is { Length: > 0 } main
+            ? main
+            : deptIds.FirstOrDefault();
+
         return new OrgUserNode(
             ExternalUserId: externalId,
             UnionId: externalId,
             UserName: DeriveUserName(item, externalId),
-            NickName: FirstNonEmpty(GetString(item, "nick"), GetString(item, "name"), externalId),
-            EmployeeNo: null,
+            NickName: FirstNonEmpty(GetString(item, "nick"), GetString(item, "name")) ?? externalId,
+            EmployeeNo: GetString(item, "job_number"),
             Email: GetString(item, "email"),
             PhoneNumber: GetString(item, "mobile"),
             Gender: GetString(item, "gender") switch { "male" => "0", "female" => "1", _ => null },
             AvatarUrl: GetString(item, "avatarurl"),
             DeptExternalIds: deptIds,
-            ManagerExternalUserId: null,
+            PrimaryDeptExternalId: primaryDeptExternalId,
+            ManagerExternalUserId: ResolveManager(item),
             Enabled: active,
             RemovedInSource: !active);
     }
 
+    /// <summary>
+    /// 登录名候选：邮箱本地部分 → userid → 昵称 → 外部标识，逐个做账号清洗，
+    /// 全部不可用时返回空串，交由账号策略按工号/邮箱/外部标识合成。
+    /// </summary>
     private static string DeriveUserName(JsonElement item, string externalId)
     {
         var email = GetString(item, "email");
-        if (!string.IsNullOrWhiteSpace(email) && email!.Contains('@'))
+        var emailLocal = !string.IsNullOrWhiteSpace(email) && email!.Contains('@')
+            ? email.Split('@')[0]
+            : null;
+
+        return FirstClean(emailLocal, GetString(item, "userid"), GetString(item, "nick"), externalId);
+    }
+
+    private static string FirstClean(params string?[] values)
+    {
+        foreach (var value in values)
         {
-            return email.Split('@')[0];
+            var cleaned = OrgSyncAccountPolicy.CleanUserName(value);
+            if (cleaned.Length > 0)
+            {
+                return cleaned;
+            }
         }
 
-        return FirstNonEmpty(GetString(item, "userid"), GetString(item, "nick"), externalId);
+        return string.Empty;
+    }
+
+    /// <summary>读取数字或字符串形态的 id 字段（钉钉 main_dept_id 两种形态都可能出现）。</summary>
+    private static string GetIdString(JsonElement element, string name)
+        => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
+            ? GetIdString(value)
+            : string.Empty;
+
+    private static string GetIdString(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var numeric))
+        {
+            return numeric.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return element.ValueKind == JsonValueKind.String ? element.GetString() ?? string.Empty : string.Empty;
+    }
+
+    /// <summary>
+    /// leader_in_dept 在不同接口版本下可能是用户 id 数组，也可能是带 leader 标记的对象数组，
+    /// 只取明确出现的用户 id，避免把部门 id 误当汇报线上级。
+    /// </summary>
+    private static string? ResolveManager(JsonElement item)
+    {
+        if (!item.TryGetProperty("leader_in_dept", out var leaders) ||
+            leaders.ValueKind != JsonValueKind.Array || leaders.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        foreach (var leader in leaders.EnumerateArray())
+        {
+            if (leader.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(leader.GetString()))
+            {
+                return leader.GetString();
+            }
+
+            if (leader.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            foreach (var name in new[] { "userid", "leader_userid", "leader" })
+            {
+                if (leader.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(value.GetString()))
+                {
+                    return value.GetString();
+                }
+            }
+        }
+
+        return null;
     }
 
     private static string? GetString(JsonElement element, string name)

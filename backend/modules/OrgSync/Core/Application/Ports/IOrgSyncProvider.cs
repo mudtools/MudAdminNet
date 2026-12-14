@@ -20,7 +20,8 @@ public sealed record OrgDeptNode(
 
 /// <summary>
 /// 统一用户节点（Provider 归一化输出）。
-/// ExternalUserId 必填；UserName 为登录名；DeptExternalIds 非空（至少一个主部门）。
+/// ExternalUserId 必填；UserName 为登录名；DeptExternalIds 非空（至少一个主部门）；
+/// PrimaryDeptExternalId 为三方声明的主部门，缺失时按 DeptExternalIds 首项兜底。
 /// </summary>
 public sealed record OrgUserNode(
     string ExternalUserId,
@@ -35,7 +36,8 @@ public sealed record OrgUserNode(
     IReadOnlyList<string> DeptExternalIds,
     string? ManagerExternalUserId,
     bool Enabled,
-    bool RemovedInSource);
+    bool RemovedInSource,
+    string? PrimaryDeptExternalId = null);
 
 /// <summary>单页拉取结果；NextPageToken 为空表示已到末页</summary>
 public sealed record OrgSnapshot(

@@ -4,12 +4,15 @@ using Microsoft.Extensions.Options;
 
 using Mediator;
 
+using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.OrgSync;
+using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Modules.OrgSync.Application.Ports;
 using MudAdmin.Modules.OrgSync.Domain;
 using MudAdmin.Modules.OrgSync.Dtos;
 using MudAdmin.Modules.OrgSync.Options;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
@@ -29,6 +32,8 @@ public sealed partial class OrgSyncExecutor(
     OrgSyncAccountPolicy accountPolicy,
     IMediator mediator,
     ICacheStore cache,
+    ITranslationCacheInvalidator translationCache,
+    IUserSessionManager sessionManager,
     TimeProvider timeProvider,
     IOptions<OrgSyncOptions> options,
     ILogger<OrgSyncExecutor> logger)
@@ -73,14 +78,22 @@ public sealed partial class OrgSyncExecutor(
 
         var context = await BuildContextAsync(source, users, boundDepts, boundUsers, ct);
         var decisions = await accountPolicy.DecideAsync(context with { Users = users }, ct);
-        var plan = await PlanAsync(source, depts, decisions, boundDepts, settings, ct);
-        var (filtered, touched) = FilterUnchanged(plan, boundDepts, boundUsers);
-        plan = filtered;
+        var (planned, missedBindings) = await PlanAsync(source, depts, decisions, boundDepts, settings, ct);
+        var (plan, touched) = FilterUnchanged(planned, boundDepts, boundUsers);
 
         if (isDryRun)
         {
             Log.DryRunDone(logger, plan.Counts["dept_create"], plan.Counts["user_create"]);
             return new OrgSyncRunResult(null, true, plan.Counts, plan.Warnings);
+        }
+
+        // 漏见计数必须落库，否则宽限与孤儿停用永远不可达；dry-run 保持零副作用
+        foreach (var binding in missedBindings)
+        {
+            if (!touched.Contains(binding))
+            {
+                touched.Add(binding);
+            }
         }
 
         foreach (var binding in touched)
@@ -146,7 +159,8 @@ public sealed partial class OrgSyncExecutor(
             pageToken = snapshot.NextPageToken;
         } while (!string.IsNullOrEmpty(pageToken));
 
-        return (depts, users);
+        // 跨页/跨部门重复的外部对象在此收敛，保证指纹与绑定统计稳定
+        return (OrgSnapshotMerger.MergeDepts(depts), OrgSnapshotMerger.MergeUsers(users));
     }
 
     private async Task<OrgAccountContext> BuildContextAsync(OrgSyncSource source,
@@ -186,6 +200,7 @@ public sealed partial class OrgSyncExecutor(
             BuildKeyed(idsByNick, userPaths),
             BuildKeyed(idsByName, userPaths),
             idsByName,
+            idsByNick,
             pathByExternalId.ToDictionary(p => p.Value, p => deptLocalIds[p.Key]),
             pathByExternalId,
             boundUsers.Where(b => b.ExternalId.Length > 0).ToDictionary(b => b.ExternalId, b => b.LocalId));
@@ -206,36 +221,47 @@ public sealed partial class OrgSyncExecutor(
         return result;
     }
 
-    private async Task<OrgSyncPlan> PlanAsync(OrgSyncSource source, IReadOnlyList<OrgDeptNode> depts,
-        IReadOnlyList<OrgUserDecision> decisions, IReadOnlyList<OrgSyncBinding> boundDepts,
-        OrgSyncOptions settings, CancellationToken ct)
+    private async Task<(OrgSyncPlan Plan, List<OrgSyncBinding> Missed)> PlanAsync(OrgSyncSource source,
+        IReadOnlyList<OrgDeptNode> depts, IReadOnlyList<OrgUserDecision> decisions,
+        IReadOnlyList<OrgSyncBinding> boundDepts, OrgSyncOptions settings, CancellationToken ct)
     {
-        var deptBindings = boundDepts.ToDictionary(b => b.ExternalId, b => b.LocalId);
+        // Planner 的绑定键约定为 "dept|{externalId}"，Executor 必须按同一约定构造
+        var localIdsByExternalId = boundDepts.ToDictionary(b => b.ExternalId, b => b.LocalId);
+        var deptBindings = localIdsByExternalId.ToDictionary(p => $"dept|{p.Key}", p => p.Value);
         var grace = Math.Max(settings.OrphanGraceRuns, 1);
         var present = depts.Select(d => d.ExternalDeptId).ToHashSet(StringComparer.Ordinal);
         var candidates = new List<string>();
-        foreach (var binding in boundDepts.OrderBy(b => b.ExternalId, StringComparer.Ordinal))
+        var missed = new List<OrgSyncBinding>();
+
+        // 关闭部门同步时快照必然为空，不能据此判定全部绑定对象缺失
+        if (source.SyncDepts)
         {
-            if (present.Contains(binding.ExternalId))
+            foreach (var binding in boundDepts.OrderBy(b => b.ExternalId, StringComparer.Ordinal))
             {
-                continue;
-            }
+                if (present.Contains(binding.ExternalId))
+                {
+                    continue;
+                }
 
-            binding.MarkMissed();
-            // 宽限未满：本次不作为孤儿候选，避免分页漏页直接停用本地部门
-            if (binding.MissCount < grace && binding.LocalId != 0)
-            {
-                continue;
-            }
+                binding.MarkMissed();
+                missed.Add(binding);
+                // 宽限未满：本次不作为孤儿候选，避免分页漏页直接停用本地部门
+                if (binding.MissCount < grace && binding.LocalId != 0)
+                {
+                    continue;
+                }
 
-            candidates.Add(binding.ExternalId);
+                candidates.Add(binding.ExternalId);
+            }
         }
 
-        var load = await accountQueries.GetDeptLoadAsync(deptBindings.Values
-            .Concat(candidates.Select(id => deptBindings.GetValueOrDefault(id)))
+        var loadIds = localIdsByExternalId.Values
+            .Concat(candidates.Select(id => localIdsByExternalId.GetValueOrDefault(id)))
             .Where(id => id != 0)
-            .Distinct(), ct);
-        return OrgSyncPlanner.Plan(new OrgSyncPlanRequest(
+            .Distinct()
+            .ToArray();
+        var load = await accountQueries.GetDeptLoadAsync(loadIds, ct);
+        var plan = OrgSyncPlanner.Plan(new OrgSyncPlanRequest(
             source.Source,
             false,
             settings.NormalizedChunkSize,
@@ -245,6 +271,7 @@ public sealed partial class OrgSyncExecutor(
             candidates,
             load.ToDictionary(p => p.Key, p => p.Value.ChildCount),
             load.ToDictionary(p => p.Key, p => p.Value.UserCount)));
+        return (plan, missed);
     }
 
     /// <summary>
@@ -272,7 +299,7 @@ public sealed partial class OrgSyncExecutor(
             {
                 case DeptUpsertOp deptOp:
                 {
-                    var fingerprint = OrgSyncFingerprints.OfDept(deptOp.Node);
+                    var fingerprint = OrgSyncFingerprints.OfDept(deptOp.Node, deptOp.ParentExternalDeptId);
                     if (deptFingerprint.TryGetValue(deptOp.ExternalDeptId, out var stored) && stored == fingerprint)
                     {
                         TouchSeen(boundDepts, ExternalTypeDept, deptOp.ExternalDeptId, syncTime, touched);
@@ -349,6 +376,9 @@ public sealed partial class OrgSyncExecutor(
         var logs = new List<OrgSyncItemLog>();
         var disableDepts = new List<(long DeptId, string Name)>();
         var disableUsers = new List<(long UserId, string UserName)>();
+        // 收尾统一失效：翻译缓存按批一次调用，会话仅刷新已存在账号（新建无会话）
+        var translationUserIds = new List<long>();
+        var refreshUserIds = new List<long>();
 
         foreach (var op in plan.Ops)
         {
@@ -375,7 +405,7 @@ public sealed partial class OrgSyncExecutor(
                         deptOp.Node.Email,
                         deptOp.Node.Enabled);
                     var write = new OrgSyncBindingWrite(ExternalTypeDept, deptOp.ExternalDeptId, null,
-                        deptOp.LocalDeptId ?? 0, OrgSyncFingerprints.OfDept(deptOp.Node));
+                        deptOp.LocalDeptId ?? 0, OrgSyncFingerprints.OfDept(deptOp.Node, deptOp.ParentExternalDeptId));
                     try
                     {
                         var localId = await mediator.Send(new OrgSyncDeptApplyCommand(source.Source, upsert, write), ct);
@@ -436,8 +466,23 @@ public sealed partial class OrgSyncExecutor(
                             batchOp.Index, upserts, writes, refs), ct);
                         for (var i = 0; i < results.Count; i++)
                         {
-                            counts[results[i].Created ? "user_create" : "user_update"]++;
+                            // 建号失败（UserId=0）不得计为更新，按跳过统计并保留告警
+                            if (results[i].UserId == 0)
+                            {
+                                counts["skip"]++;
+                            }
+                            else
+                            {
+                                counts[results[i].Created ? "user_create" : "user_update"]++;
+                            }
+
                             userLocalIds[batchOp.Items[i].Node.ExternalUserId] = results[i].UserId;
+                            translationUserIds.Add(results[i].UserId);
+                            if (!results[i].Created)
+                            {
+                                refreshUserIds.Add(results[i].UserId);
+                            }
+
                             foreach (var warning in results[i].Warnings)
                             {
                                 warnings.Add($"用户 {batchOp.Items[i].Node.UserName}：{warning}");
@@ -474,7 +519,28 @@ public sealed partial class OrgSyncExecutor(
             await mediator.Send(new OrgSyncDisableApplyCommand(disableDepts, disableUsers), ct);
         }
 
+        await FinalizeUserCachesAsync(translationUserIds, refreshUserIds, ct);
         return new ApplyOutcome(counts, warnings, logs);
+    }
+
+    /// <summary>
+    /// 同步收尾的用户侧缓存与会话收敛：翻译缓存批量失效一次；已有账号刷新权限快照。
+    /// 执行端未装配 Identity 时会话端口为空实现，真实刷新发生在 Web 宿主。
+    /// </summary>
+    private async Task FinalizeUserCachesAsync(IReadOnlyList<long> translationUserIds,
+        IReadOnlyList<long> refreshUserIds, CancellationToken ct)
+    {
+        var distinctTranslationIds = translationUserIds.Distinct().ToArray();
+        if (distinctTranslationIds.Length > 0)
+        {
+            await translationCache.InvalidateAsync(TranslationTypes.UserIdToName, distinctTranslationIds, ct);
+            await translationCache.InvalidateAsync(TranslationTypes.UserIdToNickname, distinctTranslationIds, ct);
+        }
+
+        foreach (var userId in refreshUserIds.Distinct())
+        {
+            await sessionManager.RefreshByUserAsync(userId, ct);
+        }
     }
 
     private static string ProviderOf(string source)

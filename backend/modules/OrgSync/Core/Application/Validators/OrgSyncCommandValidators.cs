@@ -24,10 +24,10 @@ public sealed class CreateOrgSyncSourceCommandValidator : AbstractValidator<Crea
             .MaximumLength(OrgSyncSource.MaxDisplayNameLength);
         RuleFor(x => x.Body.AppId)
             .NotEmpty().WithMessage("应用 appId 不能为空")
-            .MaximumLength(OrgSyncSource.MaxCredentialLength);
+            .MaximumLength(OrgSyncSource.MaxCredentialPlainTextLength);
         RuleFor(x => x.Body.AppSecret)
             .NotEmpty().WithMessage("应用 appSecret 不能为空")
-            .MaximumLength(OrgSyncSource.MaxCredentialLength);
+            .MaximumLength(OrgSyncSource.MaxCredentialPlainTextLength);
         RuleFor(x => x.Body.ScopeConfig)
             .MaximumLength(OrgSyncSource.MaxScopeConfigLength).When(x => x.Body.ScopeConfig is not null);
     }
@@ -46,9 +46,9 @@ public sealed class UpdateOrgSyncSourceCommandValidator : AbstractValidator<Upda
         RuleFor(x => x.Body.DisplayName)
             .NotEmpty().WithMessage("显示名称不能为空")
             .MaximumLength(OrgSyncSource.MaxDisplayNameLength);
-        RuleFor(x => x.Body.AppId).MaximumLength(OrgSyncSource.MaxCredentialLength)
+        RuleFor(x => x.Body.AppId).MaximumLength(OrgSyncSource.MaxCredentialPlainTextLength)
             .When(x => !string.IsNullOrWhiteSpace(x.Body.AppId));
-        RuleFor(x => x.Body.AppSecret).MaximumLength(OrgSyncSource.MaxCredentialLength)
+        RuleFor(x => x.Body.AppSecret).MaximumLength(OrgSyncSource.MaxCredentialPlainTextLength)
             .When(x => !string.IsNullOrWhiteSpace(x.Body.AppSecret));
     }
 }

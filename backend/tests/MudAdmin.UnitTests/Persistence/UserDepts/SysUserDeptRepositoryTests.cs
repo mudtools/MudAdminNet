@@ -129,6 +129,18 @@ public sealed class SysUserDeptRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 提交部门集合但未给主部门应拒绝()
+    {
+        await Assert.ThrowsAsync<ServiceException>(
+            () => _repository.ReplaceDeptsAsync(100, [11, 12], null));
+
+        var rows = await _raw.Select<SysUserDept>().Where(a => a.UserId == 100).ToListAsync();
+        Assert.Empty(rows);
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        Assert.Equal(10, user.DeptId);
+    }
+
+    [Fact]
     public async Task 空集合应清空关联并置空主部门()
     {
         await _repository.ReplaceDeptsAsync(100, [10], 10);

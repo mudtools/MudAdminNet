@@ -48,7 +48,7 @@ public static class OrgSyncModule
         services.AddScoped<IEnterpriseIdentityAuthenticator, WeComIdentityAuthenticator>();
         services.AddScoped<IEnterpriseIdentityAuthenticator, DingTalkIdentityAuthenticator>();
 
-        // 出站调用命名客户端：15s 超时 + Polly 标准弹性（重试/超时/熔断）
+        // 出站调用命名客户端：仅设置 15s 超时（本模块未引入弹性策略包，重试由 Job 重试策略负责）
         services.AddHttpClient(FeishuOrgSyncProvider.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHttpClient(WeComOrgSyncProvider.HttpClientName, client =>

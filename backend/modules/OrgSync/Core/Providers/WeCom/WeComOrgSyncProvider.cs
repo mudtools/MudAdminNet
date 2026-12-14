@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Modules.OrgSync.Application;
 using MudAdmin.Modules.OrgSync.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -10,7 +11,7 @@ namespace MudAdmin.Modules.OrgSync.Providers.WeCom;
 
 /// <summary>
 /// 企业微信通讯录 Provider（HTTP 直连）：应用凭据即 corpid + corpsecret，
-/// access_token 走查询串（官方强制），部门一次全量、用户按部门全量。
+/// access_token 走查询串（官方强制），部门一次全量，用户用 user/list?fetch_child=1 整企业一次全量。
 /// 外部键采用 userid（R-10）；手机/邮箱在新版应用可能为空，交由账号策略回退。
 /// </summary>
 public sealed class WeComOrgSyncProvider(
@@ -20,10 +21,13 @@ public sealed class WeComOrgSyncProvider(
     /// <summary>Provider 编码</summary>
     public const string Code = "wecom";
 
-    /// <summary>命名 HttpClient（由模块注册，15s 超时 + 标准弹性）</summary>
+    /// <summary>命名 HttpClient（由模块注册，仅设置 15s 超时；重试由 Job 重试策略负责）</summary>
     public const string HttpClientName = "org-sync-wecom";
 
     private const string BaseUrl = "https://qyapi.weixin.qq.com/cgi-bin";
+
+    /// <summary>企业微信通讯录根部门</summary>
+    private const string RootDeptId = "1";
 
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(HttpClientName);
 
@@ -44,15 +48,10 @@ public sealed class WeComOrgSyncProvider(
     {
         var token = await GetAccessTokenAsync(connection, ct);
         var depts = await GetDeptsAsync(token, ct);
+        var users = await GetUsersAsync(token, ct);
 
-        var users = new List<OrgUserNode>();
-        foreach (var dept in depts.Where(d => d.Enabled))
-        {
-            users.AddRange(await GetUsersOfDeptAsync(token, dept.ExternalDeptId, ct));
-        }
-
-        // 企微这两个接口均为全量返回，不支持分页；页标记恒为空
-        return new OrgSnapshot(depts, users, null);
+        // 两个接口均为全量返回，不支持分页；页标记恒为空
+        return new OrgSnapshot(OrgSnapshotMerger.MergeDepts(depts), OrgSnapshotMerger.MergeUsers(users), null);
     }
 
     private async Task<string> GetAccessTokenAsync(OrgSyncProviderConnection connection, CancellationToken ct)
@@ -101,10 +100,10 @@ public sealed class WeComOrgSyncProvider(
         return items;
     }
 
-    private async Task<IReadOnlyList<OrgUserNode>> GetUsersOfDeptAsync(string token, string deptId,
-        CancellationToken ct)
+    /// <summary>从根部门一次拉取整企业用户详情（fetch_child=1），避免按部门重复拉取同一用户。</summary>
+    private async Task<IReadOnlyList<OrgUserNode>> GetUsersAsync(string token, CancellationToken ct)
     {
-        var url = $"{BaseUrl}/user/list?department_id={Uri.EscapeDataString(deptId)}&fetch_child=1" +
+        var url = $"{BaseUrl}/user/list?department_id={RootDeptId}&fetch_child=1" +
                   $"&access_token={Uri.EscapeDataString(token)}";
         using var response = await _httpClient.GetAsync(url, ct);
         var json = await ReadJsonAsync(response, "拉取部门用户", ct);
@@ -118,7 +117,7 @@ public sealed class WeComOrgSyncProvider(
 
         foreach (var item in items.EnumerateArray())
         {
-            var node = MapUser(item, deptId);
+            var node = MapUser(item);
             if (node is not null)
             {
                 result.Add(node);
@@ -128,7 +127,7 @@ public sealed class WeComOrgSyncProvider(
         return result;
     }
 
-    private static OrgUserNode? MapUser(JsonElement item, string deptId)
+    private static OrgUserNode? MapUser(JsonElement item)
     {
         var externalId = GetString(item, "userid");
         if (string.IsNullOrWhiteSpace(externalId))
@@ -145,21 +144,17 @@ public sealed class WeComOrgSyncProvider(
         {
             foreach (var dept in depts.EnumerateArray())
             {
-                if (dept.ValueKind == JsonValueKind.Number && dept.TryGetInt64(out var numeric) &&
-                    !deptIds.Contains(numeric.ToString()))
+                var text = GetIdString(dept);
+                if (text.Length > 0 && !deptIds.Contains(text))
                 {
-                    deptIds.Add(numeric.ToString());
+                    deptIds.Add(text);
                 }
             }
         }
 
-        if (deptIds.Count == 0)
-        {
-            deptIds.Add(deptId);
-        }
-
         var manager = item.TryGetProperty("direct_leader", out var leaders) &&
-                     leaders.ValueKind == JsonValueKind.Array && leaders.GetArrayLength() > 0
+                     leaders.ValueKind == JsonValueKind.Array && leaders.GetArrayLength() > 0 &&
+                     leaders[0].ValueKind == JsonValueKind.String
             ? leaders[0].GetString()
             : null;
 
@@ -167,27 +162,63 @@ public sealed class WeComOrgSyncProvider(
             ExternalUserId: externalId,
             UnionId: null,
             UserName: DeriveUserName(item, externalId),
-            NickName: FirstNonEmpty(GetString(item, "name"), GetString(item, "alias"), externalId),
+            NickName: FirstNonEmpty(GetString(item, "name"), GetString(item, "alias")) ?? externalId,
             EmployeeNo: null,
             Email: GetString(item, "email"),
             PhoneNumber: GetString(item, "mobile"),
             Gender: GetString(item, "gender") switch { "1" => "0", "2" => "1", _ => null },
             AvatarUrl: GetString(item, "avatar"),
             DeptExternalIds: deptIds,
+            PrimaryDeptExternalId: GetIdString(item, "main_department") is { Length: > 0 } main
+                ? main
+                : deptIds.FirstOrDefault(),
             ManagerExternalUserId: manager,
             Enabled: enabled,
             RemovedInSource: removed);
     }
 
+    /// <summary>
+    /// 登录名候选：邮箱本地部分 → 别名 → 姓名 → 外部标识，逐个做账号清洗，
+    /// 全部不可用时返回空串，交由账号策略按工号/邮箱/外部标识合成。
+    /// </summary>
     private static string DeriveUserName(JsonElement item, string externalId)
     {
         var email = GetString(item, "email");
-        if (!string.IsNullOrWhiteSpace(email) && email!.Contains('@'))
+        var emailLocal = !string.IsNullOrWhiteSpace(email) && email!.Contains('@')
+            ? email.Split('@')[0]
+            : null;
+
+        return FirstClean(emailLocal, GetString(item, "alias"), GetString(item, "name"), externalId);
+    }
+
+    private static string FirstClean(params string?[] values)
+    {
+        foreach (var value in values)
         {
-            return email.Split('@')[0];
+            var cleaned = OrgSyncAccountPolicy.CleanUserName(value);
+            if (cleaned.Length > 0)
+            {
+                return cleaned;
+            }
         }
 
-        return FirstNonEmpty(GetString(item, "alias"), GetString(item, "name"), externalId);
+        return string.Empty;
+    }
+
+    /// <summary>读取数字或字符串形态的 id 字段（企微 main_department 两种形态都可能出现）。</summary>
+    private static string GetIdString(JsonElement element, string name)
+        => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
+            ? GetIdString(value)
+            : string.Empty;
+
+    private static string GetIdString(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var numeric))
+        {
+            return numeric.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return element.ValueKind == JsonValueKind.String ? element.GetString() ?? string.Empty : string.Empty;
     }
 
     private static string? GetString(JsonElement element, string name)

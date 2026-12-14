@@ -180,6 +180,7 @@ internal static class SysUserGuards
 
     /// <summary>
     /// 解析并校验部门集合：主部门必须落在集合内；未提交 DeptIds 时退化为仅主部门。
+    /// 提交兼职集合却未提交主部门视为不变量破坏，直接拒绝（防 sys_user.dept_id 悬空）。
     /// </summary>
     internal static long[] ResolveDeptIds(long? primaryDeptId, long[]? deptIds)
     {
@@ -188,7 +189,11 @@ internal static class SysUserGuards
         {
             return primaryDeptId.HasValue ? [primaryDeptId.Value] : [];
         }
-        if (primaryDeptId.HasValue && !ids.Contains(primaryDeptId.Value))
+        if (primaryDeptId is null)
+        {
+            throw new ServiceException("提交兼职部门时必须同时提交主部门");
+        }
+        if (!ids.Contains(primaryDeptId.Value))
         {
             throw new ServiceException("主部门必须属于所选部门");
         }

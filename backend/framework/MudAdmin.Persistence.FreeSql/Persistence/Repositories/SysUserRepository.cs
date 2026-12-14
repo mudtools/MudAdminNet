@@ -84,13 +84,18 @@ public sealed class SysUserRepository(
         CancellationToken ct = default)
     {
         var ids = (deptIds as long[] ?? deptIds.ToArray()).Where(id => id > 0).Distinct().ToArray();
-        if (primaryDeptId.HasValue && !ids.Contains(primaryDeptId.Value))
-        {
-            throw new ServiceException("主部门必须属于用户部门集合");
-        }
         if (ids.Length == 0 && primaryDeptId.HasValue)
         {
             throw new ServiceException("用户部门集合为空时不能指定主部门");
+        }
+        // 不变量：有部门集合必须有主部门，且主部门落在集合内（否则 sys_user.dept_id 与 is_primary 行漂移）
+        if (ids.Length > 0 && primaryDeptId is null)
+        {
+            throw new ServiceException("指定部门集合时必须同时指定主部门");
+        }
+        if (primaryDeptId.HasValue && !ids.Contains(primaryDeptId.Value))
+        {
+            throw new ServiceException("主部门必须属于用户部门集合");
         }
 
         // 不变量：每个部门必须存在且未删除（逻辑删除已由全局过滤器排除）

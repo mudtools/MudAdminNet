@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using MudAdmin.Api.Contracts.OrgSync;
 using MudAdmin.Modules.OrgSync.Application.Ports;
 using MudAdmin.Modules.OrgSync.Dtos;
@@ -17,6 +20,7 @@ public sealed record OrgAccountContext(
     IReadOnlyDictionary<string, long> BindingLocalIdsByNickKey,
     IReadOnlyDictionary<string, long> BindingLocalIdsByNameKey,
     IReadOnlyDictionary<string, long> UserIdsByName,
+    IReadOnlyDictionary<string, long> UserIdsByNickName,
     IReadOnlyDictionary<string, long> DeptIdsByPath,
     IReadOnlyDictionary<string, string> PathByDeptExternalId,
     IReadOnlyDictionary<string, long> ManagerLocalIds);
@@ -24,34 +28,84 @@ public sealed record OrgAccountContext(
 /// <summary>
 /// 账号策略：认领（union_id &gt; employee_no &gt; nick_name+主部门 &gt; user_name+主部门）与账户查重，
 /// 产出每个外部用户的本地归属、主部门与冲突告警；冲突一律跳过并告警，不自动合并同名账号。
+/// 账号名缺省时按 工号 → 邮箱本地部分 → provider_外部标识 的默认模板生成，并做清洗、长度收敛与唯一后缀消解。
 /// </summary>
 public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
 {
-    /// <summary>外部标识合成账号时保留的字符集</summary>
-    private const string SyntheticUserNameChars = "abcdefghijklmnopqrstuvwxyz0123456789_";
+    /// <summary>账号名长度上限（与 SysUser.MaxUserNameLength 对齐，模块不引用 Domain）</summary>
+    private const int MaxUserNameLength = 30;
+
+    /// <summary>昵称长度上限</summary>
+    private const int MaxNickNameLength = 30;
+
+    /// <summary>工号长度上限</summary>
+    private const int MaxEmployeeNoLength = 64;
+
+    /// <summary>邮箱长度上限</summary>
+    private const int MaxEmailLength = 50;
+
+    /// <summary>手机号长度上限</summary>
+    private const int MaxPhoneLength = 11;
+
+    /// <summary>唯一后缀消解时保留的基础名长度上限（给 _n / _hash 留位）</summary>
+    private const int SuffixBaseLength = 28;
+
+    /// <summary>哈希后缀形态下的基础名长度上限（25 + '_' + 4 = 30）</summary>
+    private const int HashBaseLength = 25;
 
     public async Task<IReadOnlyList<OrgUserDecision>> DecideAsync(OrgAccountContext context,
         CancellationToken ct = default)
     {
-        var userNames = context.Users.Select(u => Normalize(u.UserName)).Where(v => v.Length > 0).Distinct()
-            .ToArray();
-        var nickNames = context.Users.Select(u => Normalize(u.NickName)).Where(v => v.Length > 0).Distinct()
-            .ToArray();
-        var employeeNos = context.Users.Select(u => Normalize(u.EmployeeNo)).Where(v => v.Length > 0).Distinct()
-            .ToArray();
+        var providedNames = new List<string>();
+        var queryNames = new List<string>();
+        var nickNames = new List<string>();
+        var employeeNos = new List<string>();
+        var rawCandidates = new string[context.Users.Count];
+
+        for (var i = 0; i < context.Users.Count; i++)
+        {
+            var node = context.Users[i];
+            var name = CleanUserName(node.UserName);
+            if (name.Length > 0)
+            {
+                providedNames.Add(name);
+                queryNames.Add(name);
+            }
+
+            var nick = Normalize(node.NickName);
+            if (nick.Length > 0)
+            {
+                nickNames.Add(nick);
+            }
+
+            var employeeNo = Normalize(node.EmployeeNo);
+            if (employeeNo.Length > 0)
+            {
+                employeeNos.Add(employeeNo);
+            }
+
+            // 生成候选一并纳入查重，避免落库阶段才发现冲突
+            rawCandidates[i] = name.Length == 0 ? BuildRawCandidate(node, context.ProviderCode) : string.Empty;
+            if (rawCandidates[i].Length > 0)
+            {
+                queryNames.Add(rawCandidates[i]);
+            }
+        }
 
         var existingUserNames = new HashSet<string>(
-            await queries.ListExistingUserNamesAsync(userNames, ct));
+            await queries.ListExistingUserNamesAsync(queryNames, ct), StringComparer.Ordinal);
         var existingNickNames = new HashSet<string>(
-            await queries.ListExistingNickNamesAsync(nickNames, ct));
+            await queries.ListExistingNickNamesAsync(nickNames, ct), StringComparer.Ordinal);
         var existingEmployeeNos = new HashSet<string>(
-            await queries.ListExistingEmployeeNosAsync(employeeNos, ct));
+            await queries.ListExistingEmployeeNosAsync(employeeNos, ct), StringComparer.Ordinal);
 
+        // 同一批内先解析的名字对后续候选可见，防止批内重名（不含待生成的候选自身）
+        var reservedNames = new HashSet<string>(providedNames, StringComparer.Ordinal);
         var decisions = new List<OrgUserDecision>(context.Users.Count);
-        foreach (var node in context.Users.OrderBy(u => u.UserName, StringComparer.Ordinal))
+        foreach (var (node, rawCandidate) in context.Users.Zip(rawCandidates))
         {
-            decisions.Add(DecideOne(context, node, existingUserNames, existingNickNames, existingEmployeeNos,
-                context.UserIdsByName));
+            decisions.Add(DecideOne(context, node, rawCandidate, existingUserNames, existingNickNames,
+                existingEmployeeNos, reservedNames));
         }
 
         return decisions;
@@ -60,14 +114,15 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
     private static OrgUserDecision DecideOne(
         OrgAccountContext context,
         OrgUserNode node,
+        string rawCandidate,
         ISet<string> existingUserNames,
         ISet<string> existingNickNames,
         ISet<string> existingEmployeeNos,
-        IReadOnlyDictionary<string, long> ownerIdsByName)
+        ISet<string> reservedNames)
     {
         var warnings = new List<string>();
         var externalKey = $"user|{node.ExternalUserId}";
-        var userName = Normalize(node.UserName);
+        var userName = CleanUserName(node.UserName);
         var nickName = Normalize(node.NickName);
         var employeeNo = Normalize(node.EmployeeNo);
 
@@ -103,7 +158,7 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
                 warnings.Add($"经昵称+主部门归并到本地用户 {byNick}");
             }
         }
-        if (localUserId == 0)
+        if (localUserId == 0 && userName.Length > 0)
         {
             var nameKey = $"user|{userName}|{primaryPath}";
             if (context.BindingLocalIdsByNameKey.TryGetValue(nameKey, out var byName))
@@ -116,14 +171,44 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
         var exists = localUserId != 0;
         var deptIds = ResolveDeptIds(context, node, primaryDeptId);
 
+        // 字段裁剪：超长不中断整批，按方案写入告警
+        if (nickName.Length > MaxNickNameLength)
+        {
+            nickName = nickName[..MaxNickNameLength];
+            warnings.Add($"昵称超长已截断到 {MaxNickNameLength} 字");
+        }
+        if (employeeNo.Length > MaxEmployeeNoLength)
+        {
+            employeeNo = employeeNo[..MaxEmployeeNoLength];
+            warnings.Add($"工号超长已截断到 {MaxEmployeeNoLength} 字");
+        }
+
+        string? email = Normalize(node.Email);
+        if (email.Length > MaxEmailLength)
+        {
+            email = string.Empty;
+            warnings.Add("邮箱超长已丢弃");
+        }
+
+        var phone = NormalizePhone(node.PhoneNumber);
+        if (phone is null && !string.IsNullOrWhiteSpace(node.PhoneNumber))
+        {
+            warnings.Add("手机号格式非法已丢弃");
+        }
+
         if (!exists)
         {
             if (userName.Length == 0)
             {
-                userName = SynthesizeUserName(context.ProviderCode, node.ExternalUserId);
-                warnings.Add("三方未提供账号名，已按外部标识合成");
+                userName = ResolveGeneratedUserName(rawCandidate, context.ProviderCode, node.ExternalUserId,
+                    existingUserNames, reservedNames);
+                if (userName.Length == 0)
+                {
+                    return Skip(node, null, warnings, "三方未提供可用账号名，已跳过");
+                }
+                warnings.Add("三方未提供账号名，已按工号/邮箱/外部标识合成");
             }
-            else if (IsOccupiedByOther(existingUserNames, userName, localUserId, ownerIdsByName))
+            else if (IsOccupiedByOther(existingUserNames, userName, localUserId, context.UserIdsByName))
             {
                 return Skip(node, localUserId, warnings, "账号名已被其他本地账号占用");
             }
@@ -133,7 +218,7 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
         {
             nickName = userName;
         }
-        else if (IsOccupiedByOther(existingNickNames, nickName, localUserId, ownerIdsByName))
+        else if (IsOccupiedByOther(existingNickNames, nickName, localUserId, context.UserIdsByNickName))
         {
             return Skip(node, localUserId, warnings, "昵称与其他本地账号冲突");
         }
@@ -145,8 +230,16 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
 
         var managerId = ResolveManagerId(context, node, localUserId);
 
+        var normalized = node with
+        {
+            UserName = userName,
+            NickName = nickName,
+            EmployeeNo = employeeNo.Length == 0 ? null : employeeNo,
+            Email = email.Length == 0 ? null : email,
+            PhoneNumber = phone
+        };
         return new OrgUserDecision(
-            node with { UserName = userName, NickName = nickName },
+            normalized,
             localUserId == 0 ? null : localUserId,
             primaryDeptId,
             deptIds,
@@ -158,9 +251,9 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
     }
 
     private static bool IsOccupiedByOther(ISet<string> existing, string value, long localUserId,
-        IReadOnlyDictionary<string, long> ownerIdsByName)
+        IReadOnlyDictionary<string, long> ownerIds)
         => existing.Contains(value) &&
-           (!ownerIdsByName.TryGetValue(value, out var ownerId) || ownerId != localUserId);
+           (!ownerIds.TryGetValue(value, out var ownerId) || ownerId != localUserId);
 
     private static long? ResolveManagerId(OrgAccountContext context, OrgUserNode node, long localUserId)
     {
@@ -174,10 +267,15 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
         return managerId;
     }
 
+    /// <summary>主部门解析：优先三方声明的主部门，缺失时退回部门集合首项。</summary>
     private static (string? ExternalDeptId, string? Path) ResolvePrimaryDept(OrgAccountContext context,
         OrgUserNode node)
     {
-        var externalDeptId = node.DeptExternalIds.FirstOrDefault();
+        var externalDeptId = node.PrimaryDeptExternalId;
+        if (string.IsNullOrWhiteSpace(externalDeptId))
+        {
+            externalDeptId = node.DeptExternalIds.FirstOrDefault();
+        }
         if (externalDeptId is null)
         {
             return (null, null);
@@ -189,7 +287,7 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
     private static List<long> ResolveDeptIds(OrgAccountContext context, OrgUserNode node, long primaryDeptId)
     {
         var ids = new List<long> { primaryDeptId };
-        foreach (var externalDeptId in node.DeptExternalIds.Skip(1))
+        foreach (var externalDeptId in node.DeptExternalIds)
         {
             if (context.PathByDeptExternalId.TryGetValue(externalDeptId, out var path) &&
                 context.DeptIdsByPath.TryGetValue(path, out var deptId) &&
@@ -208,19 +306,150 @@ public sealed class OrgSyncAccountPolicy(IOrgAccountQueries queries)
             warnings);
     }
 
-    /// <summary>合成账号名（provider_外部标识前 8 位，非法字符替换为下划线）</summary>
+    /// <summary>
+    /// 生成候选：工号 → 邮箱本地部分 → provider_外部标识（方案默认模板顺序，末级加源前缀避免跨源撞名）。
+    /// </summary>
+    private static string BuildRawCandidate(OrgUserNode node, string providerCode)
+    {
+        var employeeNo = CleanUserName(node.EmployeeNo);
+        if (employeeNo.Length > 0)
+        {
+            return employeeNo;
+        }
+
+        var email = Normalize(node.Email);
+        var at = email.IndexOf('@');
+        if (at > 0 && CleanUserName(email[..at]).Length > 0)
+        {
+            return email[..at];
+        }
+
+        return SynthesizeUserName(providerCode, node.ExternalUserId);
+    }
+
+    /// <summary>
+    /// 生成账号名的唯一化：先尝试原值，再追加 _2.._9，仍冲突改用 25 + '_' + 4 位哈希（整体 ≤ 30）。
+    /// 命中既有或本批已占用的名字即让位。
+    /// </summary>
+    private static string ResolveGeneratedUserName(string rawCandidate, string providerCode, string externalUserId,
+        ISet<string> existing, ISet<string> reserved)
+    {
+        var clean = CleanUserName(rawCandidate);
+        if (clean.Length == 0)
+        {
+            clean = CleanUserName($"{providerCode}_{externalUserId}");
+        }
+        if (clean.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var taken = new HashSet<string>(existing, StringComparer.Ordinal);
+        foreach (var name in reserved)
+        {
+            taken.Add(name);
+        }
+
+        if (taken.Add(clean))
+        {
+            reserved.Add(clean);
+            return clean;
+        }
+
+        var basePath = clean.Length > SuffixBaseLength ? clean[..SuffixBaseLength] : clean;
+        for (var i = 2; i <= 9; i++)
+        {
+            var candidate = $"{basePath}_{i}";
+            if (taken.Add(candidate))
+            {
+                reserved.Add(candidate);
+                return candidate;
+            }
+        }
+
+        var hash = HashSuffix(rawCandidate.Length > 0 ? rawCandidate : clean);
+        var hashBase = clean.Length > HashBaseLength ? clean[..HashBaseLength] : clean;
+        var hashed = $"{hashBase}_{hash}";
+        if (taken.Add(hashed))
+        {
+            reserved.Add(hashed);
+            return hashed;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>清洗账号名：非法字符替换为下划线、去首尾下划线、长度收敛到 30。</summary>
+    public static string CleanUserName(string? value)
+    {
+        var chars = new List<char>();
+        foreach (var c in (value ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            chars.Add(c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' ? c : '_');
+        }
+
+        var name = new string(chars.ToArray()).Trim('_');
+        if (name.Length > MaxUserNameLength)
+        {
+            name = name[..MaxUserNameLength].Trim('_');
+        }
+        return name;
+    }
+
+    /// <summary>
+    /// 合成账号名（provider_外部标识前 8 位，非法字符剔除），用于无工号/邮箱时的兜底。
+    /// 同输入必须同输出（禁止随机后缀），否则二次同步会生成不同账号名。
+    /// </summary>
     public static string SynthesizeUserName(string providerCode, string externalUserId)
     {
-        var prefix = string.Concat((providerCode + "_").Select(c =>
-            SyntheticUserNameChars.Contains(char.ToLowerInvariant(c)) ? char.ToLowerInvariant(c) : '_'));
-        var tail = string.Concat(externalUserId.Where(c => SyntheticUserNameChars.Contains(char.ToLowerInvariant(c)))
-            .Select(char.ToLowerInvariant));
+        var prefix = CleanUserName(providerCode);
+        if (prefix.Length == 0)
+        {
+            prefix = "user";
+        }
+
+        var tail = new string((externalUserId ?? string.Empty).ToLowerInvariant()
+            .Where(static c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_')
+            .ToArray());
         if (tail.Length > 8)
         {
             tail = tail[..8];
         }
-        var candidate = prefix + (tail.Length == 0 ? Guid.NewGuid().ToString("N")[..8] : tail);
-        return candidate.Length > 20 ? candidate[..20] : candidate;
+
+        if (tail.Length == 0)
+        {
+            tail = HashSuffix(externalUserId ?? string.Empty);
+        }
+
+        var candidate = $"{prefix}_{tail}";
+        return candidate.Length > MaxUserNameLength ? candidate[..MaxUserNameLength].Trim('_') : candidate;
+    }
+
+    /// <summary>稳定哈希后缀（SHA256 前 4 位十六进制），同输入同输出，供账号唯一化与诊断。</summary>
+    public static string HashSuffix(string value)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        return Convert.ToHexString(bytes)[..4].ToLowerInvariant();
+    }
+
+    private static string? NormalizePhone(string? phoneNumber)
+    {
+        var value = Normalize(phoneNumber);
+        if (value.Length == 0)
+        {
+            return null;
+        }
+
+        if (value.StartsWith("+86", StringComparison.Ordinal))
+        {
+            value = value[3..];
+        }
+        else if (value.StartsWith("86", StringComparison.Ordinal) && value.Length > MaxPhoneLength)
+        {
+            value = value[2..];
+        }
+
+        return value.Length <= MaxPhoneLength && value.All(char.IsDigit) ? value : null;
     }
 
     private static string Normalize(string? value)

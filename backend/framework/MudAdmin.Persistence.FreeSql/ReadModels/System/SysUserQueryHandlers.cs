@@ -52,8 +52,14 @@ public sealed class GetSysUserPageQueryHandler(
 
         if (query.DeptId.HasValue)
         {
+            // 部门筛选含兼职：先解析关联表用户 id，再回表过滤（禁止把外部查询下推为子查询）
             var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, query.DeptId.Value, cancellationToken);
-            select = select.Where(a => deptIds.Contains(a.DeptId!.Value));
+            var userIdsInDept = await UserQueries.LoadUserIdsByDeptIdsAsync(fsql, deptIds, cancellationToken);
+            if (userIdsInDept.Count == 0)
+            {
+                return PageResult.Build(Array.Empty<SysUserVo>(), 0);
+            }
+            select = select.Where(a => userIdsInDept.Contains(a.UserId));
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
@@ -160,8 +166,18 @@ public sealed class GetSysUserOptionsQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserOptionsQuery query, CancellationToken cancellationToken)
     {
-        var select = fsql.Select<SysUser>().Where(a => a.Status == SystemConstants.Normal)
-            .WhereIf(query.DeptId.HasValue, a => a.DeptId == query.DeptId);
+        var select = fsql.Select<SysUser>().Where(a => a.Status == SystemConstants.Normal);
+        if (query.DeptId.HasValue)
+        {
+            // 下拉按部门取人含兼职
+            var userIdsInDept = await UserQueries.LoadUserIdsByDeptIdsAsync(
+                fsql, [query.DeptId.Value], cancellationToken);
+            if (userIdsInDept.Count == 0)
+            {
+                return [];
+            }
+            select = select.Where(a => userIdsInDept.Contains(a.UserId));
+        }
 
         if (query.UserIds is { Length: > 0 } userIds)
         {
@@ -195,7 +211,14 @@ public sealed class GetSysUserListByDeptQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserListByDeptQuery query, CancellationToken cancellationToken)
     {
-        var select = fsql.Select<SysUser>().Where(a => a.DeptId == query.DeptId);
+        var userIdsInDept = await UserQueries.LoadUserIdsByDeptIdsAsync(
+            fsql, [query.DeptId], cancellationToken);
+        if (userIdsInDept.Count == 0)
+        {
+            return [];
+        }
+
+        var select = fsql.Select<SysUser>().Where(a => userIdsInDept.Contains(a.UserId));
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
@@ -372,8 +395,14 @@ public sealed class GetSysUserExportQueryHandler(
 
         if (filter.DeptId.HasValue)
         {
+            // 导出与列表同筛选口径：部门筛选含兼职
             var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, filter.DeptId.Value, cancellationToken);
-            select = select.Where(a => deptIds.Contains(a.DeptId!.Value));
+            var userIdsInDept = await UserQueries.LoadUserIdsByDeptIdsAsync(fsql, deptIds, cancellationToken);
+            if (userIdsInDept.Count == 0)
+            {
+                return [];
+            }
+            select = select.Where(a => userIdsInDept.Contains(a.UserId));
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
@@ -491,6 +520,22 @@ internal static class UserQueries
             }
         }
         return vo;
+    }
+
+    /// <summary>按部门集合反查用户 id（含兼职），用于部门筛选，避免把关联表查询下推到主表表达式。</summary>
+    public static async Task<IReadOnlyList<long>> LoadUserIdsByDeptIdsAsync(IFreeSql fsql,
+        IReadOnlyCollection<long> deptIds, CancellationToken cancellationToken)
+    {
+        var ids = (deptIds as long[] ?? deptIds.ToArray()).Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysUserDept>()
+            .Where(a => ids.Contains(a.DeptId))
+            .ToListAsync(a => a.UserId, cancellationToken);
+        return rows.Distinct().ToArray();
     }
 
     /// <summary>批量读取用户部门集合（主部门置首，其余按部门 id 升序）；无关联行时为空集。</summary>

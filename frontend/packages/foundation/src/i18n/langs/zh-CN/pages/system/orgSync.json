@@ -45,6 +45,9 @@
   "subjectName": "主体名称",
   "message": "明细",
   "result": "结果",
+  "resultOk": "成功",
+  "resultWarn": "警告",
+  "resultFail": "失败",
   "itemLogList": "异常明细",
   "runIdPlaceholder": "请输入运行记录 ID"
 }
