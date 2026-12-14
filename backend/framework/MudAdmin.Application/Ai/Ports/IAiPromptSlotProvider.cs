@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 平台槽位提示词解析端口（docs/需求说明-05-AI.md §5.1.2）：
+/// 平台槽位提示词解析端口（docs/需求说明-05-AI.md）：
 /// <para>
 /// 返回资产正文；资产不存在、正文为空、读取异常或部署熔断一律返回 <c>null</c>，
 /// 由调用方回退内置常量（<c>AiPromptSlots.BuiltIn</c>）。

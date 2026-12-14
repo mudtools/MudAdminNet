@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 权限点目录与基线（对应源端 @SaCheckPermission 197 处）：
+/// 权限点目录与基线
 /// 从控制器元数据自动导出「动作 → 权限码」清单，落盘为基线后任何新增/改名都会触发 diff 供人工审查，
 /// 同时校验每个动作要么显式匿名、要么至少声明一个权限码（与 ArchTests 的静态门禁互补，
 /// 本清单是给 Java 源端逐项比对的机器可读产物）。
@@ -19,7 +19,7 @@ public sealed class PermissionCatalogTests
 {
     private const string BaselineFile = "permissions.baseline.json";
 
-    /// <summary>无权限码但允许匿名（对应源端 @Anonymous）</summary>
+    /// <summary>无权限码但允许匿名</summary>
     private const string AnonymousMarker = "<anonymous>";
 
     /// <summary>无权限码但要求登录（源端仅 @SaCheckLogin / 控制器级鉴权）</summary>

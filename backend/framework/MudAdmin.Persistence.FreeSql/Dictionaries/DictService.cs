@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Persistence.FreeSql.Dictionaries;
 
 /// <summary>
-/// 通用字典服务实现（对应源 SysDictTypeServiceImpl 的 DictService 方法族）。
+/// 通用字典服务实现（DictService 方法族）。
 /// 缓存语义与源对齐：字典数据列表 @Cacheable(SYS_DICT, key=dictType)、字典类型 @Cacheable(SYS_DICT_TYPE, key=dictType)，
 /// 键为 <c>sys_dict:{dictType}</c> / <c>sys_dict_type:{dictType}</c>；缓存由字典 CRUD 用例负责失效/回填，
 /// 本服务只做"缓存优先 → 查询回填"的读路径。
@@ -27,7 +27,7 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
             return cached;
         }
 
-        // 未命中 → 读侧端口按 dict_sort 升序投影并回填；空类型缓存空列表（对应源 @Cacheable 无 data 防穿透）
+        // 未命中 → 读侧端口按 dict_sort 升序投影并回填；空类型缓存空列表
         var list = await dictDataReader.GetByTypeAsync(dictType, ct);
         await cache.SetAsync(cacheKey, list.ToList(), null, ct);
         return list;
@@ -74,7 +74,7 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
             return string.Empty;
         }
 
-        // 字典键值无唯一索引（sys_dict_data 允许重复 dict_value）：indexer 覆盖写对齐源端 LinkedHashMap.put，
+        // 字典键值无唯一索引（sys_dict_data 允许重复 dict_value）：indexer 覆盖写
         // 避免 ToDictionary 抛重复键异常把整次导出/翻译打成 500
         var map = new Dictionary<string, string>();
         foreach (var data in datas)
@@ -126,7 +126,7 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
             return new Dictionary<string, string>();
         }
 
-        // 保证遍历顺序与列表一致（对应源 LinkedHashMap）
+        // 保证遍历顺序与列表一致
         var map = new Dictionary<string, string>();
         foreach (var data in datas)
         {

@@ -5,16 +5,16 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增客户端（对应源 POST /system/client；客户端 key 唯一）</summary>
+/// <summary>新增客户端（客户端 key 唯一）</summary>
 public sealed record AddSysClientCommand(SysClientBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改客户端（对应源 PUT /system/client；客户端 key 唯一）</summary>
+/// <summary>修改客户端（客户端 key 唯一）</summary>
 public sealed record UpdateSysClientCommand(SysClientBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改客户端状态（对应源 PUT /system/client/changeStatus）</summary>
+/// <summary>修改客户端状态</summary>
 public sealed record ChangeSysClientStatusCommand(SysClientBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>批量删除客户端（对应源 DELETE /system/client/{ids}）</summary>
+/// <summary>批量删除客户端</summary>
 public sealed record DeleteSysClientCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>新增客户端 Handler（源控制器顺序：key 唯一 → 归一化落库）</summary>

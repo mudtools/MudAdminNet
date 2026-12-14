@@ -39,8 +39,8 @@ public class SysConfig : AuditableEntity, IAggregateRoot
     public bool IsBuiltIn => ConfigType == SystemConstants.Yes;
 
     /// <summary>
-    /// 创建聚合（对应源 POST /system/config）。
-    /// 主键/审计字段由持久化 AOP 填充；新增时写入缓存（对应源 @CachePut）。
+    /// 创建聚合。
+    /// 主键/审计字段由持久化 AOP 填充；新增时写入缓存。
     /// </summary>
     public static SysConfig Create(string? configName, string? configKey, string? configValue,
         string? configType, string? remark)
@@ -51,7 +51,7 @@ public class SysConfig : AuditableEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 更新聚合（对应源 PUT /system/config 与 PUT /system/config/updateByKey）。
+    /// 更新聚合。
     /// 集中做长度不变量校验；**只应用非空字段**（与源 MP 默认 NOT_NULL 更新策略一致）：
     /// edit 全表单提交 = 全量更新；updateByKey 局部提交 = 局部更新；null 字段不参与 SET。
     /// 键名/键值变化由调用方负责缓存一致性（旧键失效 + 新键回填）。
@@ -85,7 +85,7 @@ public class SysConfig : AuditableEntity, IAggregateRoot
             throw new DomainException($"参数键值长度不能超过 {MaxConfigValueLength} 个字符");
         }
 
-        // 非空字段才更新（对应源 MP NOT_NULL 更新策略；EditGroup 全字段=全量，updateByKey 局部=局部）
+        // 非空字段才更新（EditGroup 全字段=全量，updateByKey 局部=局部）
         if (configName is not null)
         {
             ConfigName = configName;

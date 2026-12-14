@@ -7,19 +7,19 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增（对应源 POST /system/config，body=SysConfigBo；新增后回填 sys_config 缓存 @CachePut）</summary>
+/// <summary>新增（body=SysConfigBo；新增后回填 sys_config 缓存 @CachePut）</summary>
 public sealed record AddSysConfigCommand(SysConfigBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改（对应源 PUT /system/config，body=SysConfigBo；@CachePut + 键变更时旧键失效）</summary>
+/// <summary>修改（body=SysConfigBo；@CachePut + 键变更时旧键失效）</summary>
 public sealed record UpdateSysConfigCommand(SysConfigBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>按键名修改（对应源 PUT /system/config/updateByKey；无 @Validated，允许局部字段）</summary>
+/// <summary>按键名修改（无 @Validated，允许局部字段）</summary>
 public sealed record UpdateConfigByKeyCommand(SysConfigBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除（对应源 DELETE /system/config/{configIds}；内置参数禁止删除，逐项失效缓存）</summary>
+/// <summary>删除（内置参数禁止删除，逐项失效缓存）</summary>
 public sealed record DeleteSysConfigCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>刷新参数缓存（对应源 DELETE /system/config/refreshCache → resetConfigCache）</summary>
+/// <summary>刷新参数缓存</summary>
 public sealed record RefreshConfigCacheCommand : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
@@ -72,7 +72,7 @@ public sealed class UpdateSysConfigCommandHandler(ISysConfigRepository repositor
             throw new ServiceException("操作失败");
         }
 
-        // 缓存一致性（对应源：键变化 evict 旧键 + @CachePut 回填新键）
+        // 缓存一致性
         if (!string.Equals(oldKey, entity.ConfigKey, StringComparison.Ordinal))
         {
             await cache.RemoveAsync(CacheConstants.SysConfigKey + oldKey, cancellationToken);
@@ -83,7 +83,7 @@ public sealed class UpdateSysConfigCommandHandler(ISysConfigRepository repositor
 }
 
 /// <summary>
-/// 按键名修改 Handler（对应源无 configId 分支）：先清旧缓存 → 按 key 更新（0 行 → "操作失败"）→ 回填缓存。
+/// 按键名修改 Handler：先清旧缓存 → 按 key 更新（0 行 → "操作失败"）→ 回填缓存。
 /// </summary>
 public sealed class UpdateConfigByKeyCommandHandler(ISysConfigRepository repository, ICacheStore cache)
     : ICommandHandler<UpdateConfigByKeyCommand, object?>
@@ -143,7 +143,7 @@ public sealed class DeleteSysConfigCommandHandler(ISysConfigRepository repositor
     }
 }
 
-/// <summary>刷新参数缓存 Handler（对应源 resetConfigCache → CacheUtils.clear）</summary>
+/// <summary>刷新参数缓存 Handler</summary>
 public sealed class RefreshConfigCacheCommandHandler(ICacheStore cache)
     : ICommandHandler<RefreshConfigCacheCommand, object?>
 {

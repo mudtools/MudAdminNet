@@ -7,16 +7,11 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// PDF 页面视觉转录（docs/需求说明-06-AI知识库.md §4.3）：
-/// 本地四级识别仍无文本的页，渲染成图后交给<b>本轮会话模型</b>逐页转录。
-/// <para>
-/// <b>复用既有连接</b>：只经 <see cref="IAiChatClientProvider.GetClient"/> 取模型连接，不新建配置、
-/// 不落库、不写 <c>sys_ai_usage</c>、不计配额（与改写/摘要/追问等内部调用口径一致）。
-/// </para>
-/// <para>
-/// <b>失败静默</b>：模型不支持视觉、上游 400、超时等一律返回 null 并记 Warning，
-/// 由调用方保留抽取器给出的原文本/原失败文案，绝不打断整轮对话。
-/// </para>
+/// PDF 页面视觉转录（docs/需求说明-06-AI知识库.md）：本地四级识别仍无文本的页，渲染成图后
+/// 交<b>本轮会话模型</b>逐页转录；只经 <see cref="IAiChatClientProvider.GetClient"/> 复用既有连接，
+/// 不新建配置、不落库、不写 <c>sys_ai_usage</c>、不计配额（与改写/摘要/追问口径一致）。
+/// <b>失败静默</b>：模型不支持视觉、上游 400、超时一律返回 null 并记 Warning，调用方保留抽取器的
+/// 原文本/原失败文案，绝不打断整轮对话。
 /// </summary>
 public sealed partial class PdfPageVisionTranscriber(
     IAiChatClientProvider clientProvider,

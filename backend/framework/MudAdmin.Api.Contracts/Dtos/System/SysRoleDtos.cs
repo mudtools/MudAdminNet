@@ -3,8 +3,8 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 角色视图对象（对应源 SysRoleVo；字段与响应契约 1:1）。
-/// 源端 Lombok 生成的 isFlag()/isSuperAdmin() 会被 Jackson 序列化为 flag/superAdmin，这里保持一致。
+/// 角色视图对象（字段与响应契约 1:1）。
+/// 源端 Lombok 生成的 isFlag/isSuperAdmin 会被 Jackson 序列化为 flag/superAdmin，这里保持一致。
 /// </summary>
 public class SysRoleVo
 {
@@ -44,7 +44,7 @@ public class SysRoleVo
     /// <summary>用户是否存在此角色标识（源默认 false）</summary>
     public bool Flag { get; set; }
 
-    /// <summary>是否超级管理员角色（源 isSuperAdmin()）</summary>
+    /// <summary>是否超级管理员角色（源 isSuperAdmin）</summary>
     public bool SuperAdmin => RoleId == SystemConstants.SuperAdminRoleId;
 
     /// <summary>
@@ -55,7 +55,7 @@ public class SysRoleVo
 }
 
 /// <summary>
-/// 角色业务对象（对应源 SysRoleBo；列表筛选 + 基础信息表单两用）。
+/// 角色业务对象（列表筛选 + 基础信息表单两用）。
 /// 菜单与数据权限授权已拆分为 <see cref="SysRoleMenusBo"/> / <see cref="SysRoleDataScopeBo"/>。
 /// </summary>
 public class SysRoleBo
@@ -138,7 +138,7 @@ public class SysRoleDataScopeBo
     public string? RoleName { get; set; }
 }
 
-/// <summary>角色部门树下拉（对应源 DeptTreeSelectVo：checkedKeys + depts）</summary>
+/// <summary>角色部门树下拉（checkedKeys + depts）</summary>
 public class SysRoleDeptTreeVo
 {
     /// <summary>已选中的部门ID集合</summary>
@@ -148,7 +148,7 @@ public class SysRoleDeptTreeVo
     public IReadOnlyList<SysDeptTreeVo> Depts { get; set; } = [];
 }
 
-/// <summary>用户-角色关联入参（对应源 SysUserRole，用于"取消授权用户"）</summary>
+/// <summary>用户-角色关联入参（用于"取消授权用户"）</summary>
 public class SysUserRoleBo
 {
     /// <summary>用户ID</summary>

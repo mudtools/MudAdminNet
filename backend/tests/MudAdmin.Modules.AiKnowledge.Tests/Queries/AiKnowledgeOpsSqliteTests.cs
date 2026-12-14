@@ -30,7 +30,7 @@ using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Queries;
 
 /// <summary>
-/// PRD-23 迭代 B 后端回归：跨库文档队列 / 死信分页 / 运行期诊断 / 跨库批量重跑 / OCR 失败分类落库。
+///后端回归：跨库文档队列 / 死信分页 / 运行期诊断 / 跨库批量重跑 / OCR 失败分类落库。
 /// 可见性用真实 SQLite 子查询下推，能力位用受控替身，避免只测内存过滤。
 /// </summary>
 public sealed class AiKnowledgeOpsSqliteTests : IDisposable

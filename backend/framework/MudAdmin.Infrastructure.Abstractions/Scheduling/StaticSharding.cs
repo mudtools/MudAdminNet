@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Infrastructure.Abstractions.Scheduling;
 
 /// <summary>
-/// 静态分片计算器（对应源端 testStaticShardingJob：按实例数把 [fromId,toId] 均匀切分）。
+/// 静态分片计算器（按实例数把 [fromId,toId] 均匀切分）。
 /// 纯函数，单测直接覆盖；分片规则：id 落在 [(i*step), ((i+1)*step)) 区间的实例处理。
 /// </summary>
 public static class StaticSharding

@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Auth;
 
 /// <summary>
-/// 用户信息 Handler（读侧，对应源 GET /system/user/getInfo）：
+/// 用户信息 Handler（读侧）
 /// currentUser 提供角色/权限集合（LoginUser 会话），user 明细走读模型（源 selectUserById，忽略数据权限）。
 /// </summary>
 public sealed class GetUserInfoQueryHandler(ICurrentUser currentUser, IFreeSql fsql)

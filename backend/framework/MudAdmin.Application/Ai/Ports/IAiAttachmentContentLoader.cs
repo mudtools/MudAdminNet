@@ -3,18 +3,12 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 已解析的附件内容（服务端装配本轮消息用）：
-/// 图片带原始字节（直接作为多模态内容），文本带抽取后的正文。
+/// 已解析的附件内容（服务端装配本轮消息用）：图片带原始字节（直接作为多模态内容），文本带抽取后的正文。
 /// </summary>
-/// <param name="Kind">附件类别（图片/文本）</param>
-/// <param name="Name">展示名</param>
-/// <param name="MimeType">MIME（图片用）</param>
-/// <param name="Text">抽取正文（文本附件用）</param>
-/// <param name="Bytes">原始字节（图片用）</param>
-/// <param name="Truncated">正文是否已截断</param>
-/// <param name="Note">
-/// 面向用户的附注（如“该文件为扫描件，内容由页面图像识别”）；渲染到消息里供模型与用户同时可见。
-/// </param>
+/// <param name="Kind">附件类别（图片/文本）</param> <param name="Name">展示名</param>
+/// <param name="MimeType">MIME（图片用）</param> <param name="Text">抽取正文（文本附件用）</param>
+/// <param name="Bytes">原始字节（图片用）</param> <param name="Truncated">正文是否已截断</param>
+/// <param name="Note">面向用户的附注（如“该文件为扫描件，内容由页面图像识别”）；随消息渲染，模型与用户同时可见。</param>
 public sealed record AiResolvedAttachment(
     string Kind,
     string Name,

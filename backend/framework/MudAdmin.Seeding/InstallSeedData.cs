@@ -3,13 +3,10 @@ using MudAdmin.Infrastructure.Abstractions.Install;
 
 namespace MudAdmin.Seeding;
 
-/// <summary>部门种子。</summary>
 public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order, bool Demo = false);
 
-/// <summary>岗位种子。</summary>
 public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null, bool Demo = false);
 
-/// <summary>角色种子（不含内置超级管理员）。</summary>
 public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
 
 /// <summary>客户端种子（三端独立 clientId，domain 决定入口与菜单域）。</summary>
@@ -25,14 +22,9 @@ public sealed record ClientSeed(
     int Timeout,
     string? MinClientVersion = null);
 
-/// <summary>演示用户种子。</summary>
 public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
 
-/// <summary>
-/// 安装向导核心种子定义（单一数据源）。
-/// 主键、层级与权限字符均对照源端 Java 项目 script/sql/ry_vue.sql、ry_workflow.sql；
-/// 模块专属数据由各模块的 <see cref="IInstallSeedContributor"/> 声明，核心不再感知模块业务。
-/// </summary>
+/// <summary>安装向导核心种子定义的单一数据源；模块专属数据由各模块 <see cref="IInstallSeedContributor"/> 声明。</summary>
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
@@ -41,13 +33,11 @@ internal static class InstallSeedData
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
 
-    /// <summary>安装版本参数键。</summary>
     public const string InstallVersionKey = "sys.install.version";
 
     /// <summary>演示数据标记参数键（true=已写入演示数据；运行期缺补同步不读它、也不补演示数据）。</summary>
     public const string DemoDataKey = "sys.install.demoData";
 
-    /// <summary>演示数据标记参数行主键。</summary>
     public const long DemoDataConfigId = 1761700000000000009L;
 
     /// <summary>演示数据：示例请假流程所需单据规则的主键（演示数据专用段 1761900000000000000 起）。</summary>
@@ -56,10 +46,10 @@ internal static class InstallSeedData
     /// <summary>演示数据：示例请假单据规则的计数器主键（与规则同属演示段）。</summary>
     public const long DemoLeaveBillRuleSequenceId = 1761900000000000002L;
 
-    /// <summary>演示账号统一初始密码（对照源端 ry_vue.sql 的 test/test1）。</summary>
+    /// <summary>演示账号统一初始密码（test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
-    // —— 部门（对照源端 sys_dept） ——
+    // 部门
 
     public const long RootDeptId = 1761000000000000100L;
     public const long AdminDeptId = 1761000000000000103L;
@@ -80,11 +70,11 @@ internal static class InstallSeedData
         new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
     ];
 
-    // —— 岗位（对照源端 sys_post） ——
+    // 岗位
 
     public const long DefaultPostId = 1761200000000000001L;
 
-    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致；其余为演示数据）。</summary>
+    /// <summary>岗位（管理员默认关联董事长岗位；其余为演示数据）。</summary>
     public static IReadOnlyList<PostSeed> Posts =>
     [
         new(DefaultPostId, AdminDeptId, "ceo", "董事长", 1),
@@ -93,7 +83,7 @@ internal static class InstallSeedData
         new(1761200000000000004L, RootDeptId, "user", "普通员工", 4, Demo: true)
     ];
 
-    // —— 角色（对照源端 sys_role；超级管理员由安装步骤单独创建） ——
+    // 角色（超级管理员由安装步骤单独创建）
 
     public const long DeptScopeRoleId = 1761300000000000003L;
     public const long SelfScopeRoleId = 1761300000000000004L;
@@ -104,7 +94,7 @@ internal static class InstallSeedData
         new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限")
     ];
 
-    // —— 演示用户（对照源端 sys_user：test/test1） ——
+    // 演示用户（test/test1）
 
     public static IReadOnlyList<DemoUserSeed> DemoUsers =>
     [
@@ -112,7 +102,7 @@ internal static class InstallSeedData
         new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword)
     ];
 
-    // —— 菜单主键（对照源端 sys_menu，固定值保证重复安装幂等） ——
+    // 菜单主键（固定值保证重复安装幂等）
 
     public const long SystemDirId = 1761400000000000001L;
     public const long MonitorDirId = 1761400000000000002L;
@@ -136,11 +126,9 @@ internal static class InstallSeedData
     /// <summary>AI 管理（一级目录；治理类入口按「底座 → 应用 → 集成 → 运营」排序：模型 / 提示词 / 智能体 / 技能 / 记忆 / 工具 / MCP / 用量）</summary>
     public const long AiDirId = 1761400000000000005L;
 
-    /// <summary>AI 模型配置</summary>
     private const long AiModelMenu = 1761400000000000134L;
     /// <summary>AI 工具授权（独立授权表不与菜单权限混用）</summary>
     private const long AiToolMenu = 1761400000000000137L;
-    /// <summary>AI 提示词资产</summary>
     private const long AiPromptMenu = 1761400000000000138L;
     /// <summary>AI 知识库一级目录（与「AI 管理」平级；下挂知识库 / 文档与索引 / 召回测试）</summary>
     public const long AiKnowledgeDir = 1761400000000000146L;
@@ -155,9 +143,7 @@ internal static class InstallSeedData
     private const long AiKnowledgeRetrievalMenu = 1761400000000000148L;
     /// <summary>MCP 服务（数据库维护连接与加密请求头）</summary>
     private const long AiMcpMenu = 1761400000000000143L;
-    /// <summary>AI 智能体</summary>
     private const long AiAgentMenu = 1761400000000000139L;
-    /// <summary>AI 用量分析</summary>
     private const long AiUsageMenu = 1761400000000000140L;
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
     private const long AiMemoryMenu = 1761400000000000144L;
@@ -184,7 +170,6 @@ internal static class InstallSeedData
     /// <summary>AI 知识库（业务域只读入口；管理端治理入口仍为 AiKnowledgeMenu）</summary>
     private const long BizKnowledgeMenu = 1761400000000000007L;
 
-    /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
     {
         get
@@ -437,7 +422,7 @@ internal static class InstallSeedData
         ];
     }
 
-    // —— 字典 ——
+    // 字典
 
     public static IReadOnlyList<DictTypeSeed> DictTypes =>
     [
@@ -507,7 +492,7 @@ internal static class InstallSeedData
         }
     }
 
-    // —— 系统参数 ——
+    // 系统参数
 
     public static IReadOnlyList<ConfigSeed> Configs =>
     [
@@ -520,7 +505,7 @@ internal static class InstallSeedData
         // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
         new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",
             Remark: "新增用户/导入用户未填写密码时使用"),
-        // 密码错误计数与账号锁定（对齐源端 SysPasswordService；PasswordAuthStrategy 读取）
+        // 密码错误计数与账号锁定（PasswordAuthStrategy 读取）
         new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
             Remark: "连续密码错误达到该次数后锁定账号"),
         new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
@@ -531,7 +516,7 @@ internal static class InstallSeedData
             Remark: "平台类型副标题；留空时各端使用内置默认（管理端/业务平台端/APP端）")
     ];
 
-    // —— 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口） ——
+    // 客户端（管理端 / 业务端 / APP 三端独立；业务端仅放行作业与个人中心接口）
 
     public const long AdminClientRowId = 1761800000000000001L;
     public const long BizClientRowId = 1761800000000000002L;
@@ -564,23 +549,14 @@ internal static class InstallSeedData
         + "/workflow/designer/execute/load/*,/workflow/designer/execute/hisLoad/*,"
         + "/workflow/designer/execute/instance/*,/workflow/designer/execute/handle";
 
-    /// <summary>
-    /// 文档中心路径（业务端 / APP 共用）：前端 packages/documents 三端同一套 URL，
-    /// 路径级只做入口放行；可见范围、动作权限与回收站/授权等治理动作仍由 [RequirePermission] 与文档 ACL 收口。
-    /// </summary>
+    /// <summary>文档中心路径（业务端 / APP 共用）：只做入口放行；可见范围与治理动作由 [RequirePermission] 与文档 ACL 收口。</summary>
     private const string DocumentAccessPath = "/document/**";
 
-    /// <summary>
-    /// AI 对话相关路径（业务端 / APP 共用）：只放行"使用者"端点，
-    /// 治理端点（/ai/model、/ai/agent、/ai/knowledge 等）不在此列，由 [ClientAccess] 双层拦截。
-    /// </summary>
+    /// <summary>AI 对话使用者路径（业务端 / APP 共用）：不含 /ai/model、/ai/agent、/ai/knowledge 等治理端点，由 [ClientAccess] 拦截。</summary>
     private const string AiChatAccessPath =
         "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment,/ai/memory/**";
 
-    /// <summary>
-    /// 知识库消费相关路径（业务端 / APP 共用）：只读目录与原文下载，
-    /// 治理端点（/ai/knowledge 的增删改、授权、索引运维）不在此列，由 [ClientAccess] 双层拦截。
-    /// </summary>
+    /// <summary>知识库消费路径（业务端 / APP 共用）：只读目录与原文下载；增删改、授权与索引运维由 [ClientAccess] 拦截。</summary>
     private const string AiKnowledgeAccessPath =
         "/ai/knowledge/catalog,/ai/knowledge/catalog/**,/ai/knowledge/*/documents/*/content";
 
@@ -613,13 +589,8 @@ internal static class InstallSeedData
 }
 
 /// <summary>
-/// AI 核心资产业务种子的单一声明来源。system-default 只是声明占位符；
-/// 落库时由 AiAssetSeedService 替换为当前启用的默认 Chat 模型真实 Key 并冻结。
-/// <para>
-/// 提示词种子分两类：<b>智能体提示词</b>（被内置智能体发布快照引用）与<b>平台槽位提示词</b>
-/// （平台内部 LLM 调用使用，保存即生效、不被智能体引用）。槽位正文取自 <see cref="AiPromptSlots"/>，
-/// 与代码回退值同源，避免"种子正文"与"常量"两处漂移。
-/// </para>
+/// AI 核心资产业种子的单一声明来源：system-default 只是占位符，落库时由 AiAssetSeedService 替换为默认 Chat 模型真实 Key。
+/// 提示词分智能体提示词（被发布快照引用）与平台槽位提示词（保存即生效），槽位正文取自 <see cref="AiPromptSlots"/>。
 /// </summary>
 public static class AiAssetInstallSeeds
 {
@@ -679,11 +650,8 @@ public static class AiAssetInstallSeeds
     private const long ProviderModelPresetIdStart = 1761400000000020200L;
 
     /// <summary>
-    /// 内置模型模板预设：与前端 <c>views/ai/model/provider-presets.ts</c> 对齐的口径快照
-    /// （供应商 + OpenAI 兼容根地址 + 官方文档 + 上游模型名/用途/维度）。
-    /// 维护约定同前端：只放长期稳定的通用模型名，不追新；端点变更以官方文档为准；
-    /// 套用时仍可手改，后端不对 provider 做强枚举校验。前端文件保留展示用 labelKey/i18n，
-    /// 后端只保存“填什么”，两端以本表为唯一事实来源。
+    /// 内置模型模板预设，与前端 views/ai/model/provider-presets.ts 对齐（供应商 + OpenAI 兼容根地址 + 官方文档 + 上游模型名/用途/维度）；
+    /// 只放长期稳定模型名，套用时可手改，后端不对 provider 做强枚举校验。
     /// </summary>
     private static List<AiProviderModelPresetSeed> ProviderModelPresets()
     {

@@ -47,7 +47,7 @@ public sealed class DateTimeFormatConverter : JsonConverterFactory
         return reader.TokenType switch
         {
             JsonTokenType.String => DateUtils.TryParseDateTime(reader.GetString())?.Value ?? default,
-            // 数字：Unix 毫秒（对应源时间戳入参），换算为 UTC 时刻
+            // 数字：Unix 毫秒，换算为 UTC 时刻
             JsonTokenType.Number => DateTime.SpecifyKind(
                 DateTime.UnixEpoch.AddMilliseconds(reader.GetDouble()), DateTimeKind.Utc),
             _ => reader.GetDateTime()

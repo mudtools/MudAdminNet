@@ -16,7 +16,7 @@ internal static class ChunkCoordinateContract
         for (var index = 0; index < chunks.Count; index++)
         {
             var chunk = chunks[index];
-            // 允许零长块：纯图形/印章区域经语义占位后区间为空（BUG-01），但其 Content 也必须为空；
+            // 允许零长块：纯图形/印章区域经语义占位后区间为空，但其 Content 也必须为空；
             // 有正文的块仍必须满足 End > Start，否则就是坐标错位。
             if (chunk.StartPosition < 0 || chunk.EndPosition < chunk.StartPosition
                 || chunk.EndPosition > fullText.Length)

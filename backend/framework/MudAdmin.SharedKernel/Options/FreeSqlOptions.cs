@@ -1,7 +1,7 @@
 ﻿namespace MudAdmin.SharedKernel.Options;
 
 
-/// <summary>FreeSql 连接配置（对应源 dynamic-datasource；多数据源按 key 注册 IdleBus）</summary>
+/// <summary>FreeSql 连接配置（多数据源按 key 注册 IdleBus）</summary>
 public sealed class FreeSqlOptions
 {
     /// <summary>默认数据源 provider：mysql/sqlserver/postgresql/oracle/sqlite</summary>

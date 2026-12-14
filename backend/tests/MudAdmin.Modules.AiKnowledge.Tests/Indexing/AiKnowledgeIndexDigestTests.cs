@@ -8,7 +8,7 @@ using KnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing;
 
 /// <summary>
-/// 索引 digest（docs/需求说明-06-AI知识库.md §7.2 / §9.1）：
+/// 索引 digest（docs/需求说明-06-AI知识库.md /）：
 /// 抽取生效值（流水线版本、OCR 模型规格、版面/方向/展平/印章开关、页数/DPI）任一变化都必须改变摘要，
 /// 否则改配置后重索引会静默复用旧分段。
 /// </summary>

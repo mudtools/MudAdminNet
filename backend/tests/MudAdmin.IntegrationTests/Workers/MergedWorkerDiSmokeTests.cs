@@ -6,7 +6,7 @@ using Xunit;
 namespace MudAdmin.IntegrationTests.Workers;
 
 /// <summary>
-/// 合并执行端宿主启动冒烟（docs/需求说明-01-系统基础设施.md §9.5.3）：真实拉起 MudAdmin.Worker 进程，
+/// 合并执行端宿主启动冒烟（docs/需求说明-01-系统基础设施.md）：真实拉起 MudAdmin.Worker 进程，
 /// 验证 Program.cs 在一个进程内装配两套具名调度器（mudadmin/QRTZ_ + mudadmin-ai/QRTZ_AI_）时，
 /// ConfigureContainer（ValidateOnBuild + ValidateScopes）全图校验通过、容器内多切片组件不冲突，
 /// 且宿主完成启动（StartupLog 文案出现）。默认配置内存 Quartz + InProcess 广播，不连库。

@@ -3,8 +3,8 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 社会化关系仓储端口（对应源 ISysSocialService / SysSocialMapper；sys_social 表）。
-/// 语义对齐源端：selectByAuthId（绑定存在性校验）、queryList（用户维度查询）、insertByBo / updateByBo、
+/// 社会化关系仓储端口（sys_social 表）。
+/// 语义：queryList（用户维度查询）、insertByBo / updateByBo、
 /// deleteWithValidById（仅当前用户可删除自己的绑定）。
 /// </summary>
 public interface ISysSocialRepository

@@ -133,7 +133,7 @@ public sealed partial class AiChatController(
             else
             {
                 // 业务异常（模型不可用/智能体缺失/锁定/配额等）是配置治理问题：
-                // 文案脱敏后直接回传，但必须留 Warning 痕迹，否则线上完全不可诊断（PRD BUG-03）
+                // 文案脱敏后直接回传，但必须留 Warning 痕迹，否则线上完全不可诊断
                 Log.LogStreamChatBusinessRule(logger, ex, code, body.SessionId, body.ModelKey, body.AgentId);
             }
 

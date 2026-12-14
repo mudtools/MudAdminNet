@@ -4,7 +4,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 客户端仓储实现（对应源 SysClientMapper；sys_client 有 del_flag，逻辑删除）。
+/// 客户端仓储实现（sys_client 有 del_flag，逻辑删除）。
 /// 策略变更登记为领域事件，由根事务提交后的消费者清除运行期缓存。
 /// </summary>
 public sealed class SysClientRepository(IFreeSql fsql)

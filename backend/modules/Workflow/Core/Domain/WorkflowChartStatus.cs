@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程图节点状态（对应源 warm-flow <c>ChartStatus</c>）：
+/// 流程图节点状态
 /// 0 未办理（灰）1 待办理（橙）2 已办理（绿）。颜色由 <see cref="Colors"/> 按序下发（已办理/待办理/未办理）。
 /// </summary>
 public static class WorkflowChartStatus

@@ -79,7 +79,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        // —— 数据库：SQLite 临时文件 + 自动建表（表结构以显式实体映射为准）——
+        // 数据库：SQLite 临时文件 + 自动建表（表结构以显式实体映射为准）
         builder.UseSetting("FreeSql:Provider", "sqlite");
         builder.UseSetting("FreeSql:ConnectionString", $"Data Source={_dbPath}");
         // 关闭运行期按需建表：表由 Raw 首次访问时一次性同步（见 EnsureSchema），避免请求事务内 DDL 抢锁

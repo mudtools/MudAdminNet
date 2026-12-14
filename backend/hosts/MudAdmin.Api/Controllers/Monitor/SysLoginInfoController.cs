@@ -20,7 +20,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Monitor;
 
 /// <summary>
-/// 登录日志控制器（对应源 SysLoginInfoController，/monitor/loginInfo 路由 1:1 复刻）。
+/// 登录日志控制器（/monitor/loginInfo 路由 1:1 复刻）。
 /// </summary>
 [ApiController]
 [OperLog("登录日志")]

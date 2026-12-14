@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程 SpEL 表达式定义聚合（flow_spel，对应源 FlowSpel / FlwSpelServiceImpl）。
+/// 流程 SpEL 表达式定义聚合（flow_spel）。
 /// 领域规则：预览表达式必填、状态必填、各文本字段不超过 255；表达式全局唯一（唯一性由用例按仓储校验）。
 /// </summary>
 public class FlowSpel : LogicalDeleteEntity, IAggregateRoot
@@ -36,7 +36,7 @@ public class FlowSpel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>备注（办理人描述，前端按该字段展示）</summary>
     public string? Remark { get; set; }
 
-    /// <summary>新增表达式（对应源 insertByBo）</summary>
+    /// <summary>新增表达式</summary>
     public static FlowSpel Create(string? componentName, string? methodName, string? methodParams,
         string? viewSpel, string? status, string? remark)
     {
@@ -53,7 +53,7 @@ public class FlowSpel : LogicalDeleteEntity, IAggregateRoot
         };
     }
 
-    /// <summary>修改表达式（对应源 updateByBo）</summary>
+    /// <summary>修改表达式</summary>
     public void UpdateDetails(string? componentName, string? methodName, string? methodParams,
         string? viewSpel, string? status, string? remark)
     {

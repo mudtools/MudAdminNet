@@ -15,7 +15,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 // 读侧（方案 B）：查询实现位于基础设施层，允许 FreeSql 查询直出；应用层只保留 Query 定义。
 
-/// <summary>用户分页 Handler（对应源 selectPageUserList）</summary>
+/// <summary>用户分页 Handler</summary>
 public sealed class GetSysUserPageQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -94,7 +94,7 @@ public sealed class GetSysUserPageQueryHandler(
 }
 
 /// <summary>
-/// 用户详情 Handler（对应源 GET /system/user/{userId}）：
+/// 用户详情 Handler
 /// 数据范围校验 → 用户 + 已授角色ID + 正常角色列表（非超管目标剔除超管角色）+ 部门岗位与岗位ID。
 /// </summary>
 public sealed class GetSysUserQueryHandler(
@@ -149,7 +149,7 @@ public sealed class GetSysUserQueryHandler(
     }
 }
 
-/// <summary>用户下拉 Handler（对应源 selectUserByIds：仅正常状态，userIds/deptId 可选）</summary>
+/// <summary>用户下拉 Handler（仅正常状态，userIds/deptId 可选）</summary>
 public sealed class GetSysUserOptionsQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -182,7 +182,7 @@ public sealed class GetSysUserOptionsQueryHandler(
     }
 }
 
-/// <summary>按部门查询用户 Handler（对应源 selectUserListByDept）</summary>
+/// <summary>按部门查询用户 Handler</summary>
 public sealed class GetSysUserListByDeptQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -213,7 +213,7 @@ public sealed class GetSysUserListByDeptQueryHandler(
     }
 }
 
-/// <summary>用户授权角色回显 Handler（对应源 authRole：用户 + 带 flag 的全部正常角色）</summary>
+/// <summary>用户授权角色回显 Handler（用户 + 带 flag 的全部正常角色）</summary>
 public sealed class GetSysUserAuthRoleQueryHandler(
     IFreeSql fsql,
     ISysUserRepository repository,
@@ -241,7 +241,7 @@ public sealed class GetSysUserAuthRoleQueryHandler(
     }
 }
 
-/// <summary>角色已分配用户列表 Handler（对应源 selectAllocatedList）</summary>
+/// <summary>角色已分配用户列表 Handler</summary>
 public sealed class GetSysUserAllocatedPageQueryHandler(
     IFreeSql fsql,
     ISysUserReader userReader,
@@ -259,7 +259,7 @@ public sealed class GetSysUserAllocatedPageQueryHandler(
     }
 }
 
-/// <summary>角色未分配用户列表 Handler（对应源 selectUnallocatedList）</summary>
+/// <summary>角色未分配用户列表 Handler</summary>
 public sealed class GetSysUserUnallocatedPageQueryHandler(
     IFreeSql fsql,
     ISysUserReader userReader,
@@ -279,7 +279,7 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
 }
 
 /// <summary>
-/// 个人中心信息 Handler（对应源 GET /system/user/profile）：
+/// 个人中心信息 Handler
 /// 忽略数据权限读取本人资料，并附角色组/岗位组（角色名、岗位名逗号拼接）。
 /// </summary>
 public sealed class GetSysUserProfileQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
@@ -326,7 +326,7 @@ public sealed class GetSysUserProfileQueryHandler(IFreeSql fsql, ICurrentUser cu
 }
 
 /// <summary>
-/// 用户导出 Handler（对应源 selectUserExportList）：
+/// 用户导出 Handler
 /// 与列表同筛选 + 数据权限，不分页；部门名/部门负责人在内存中补齐（避免多表 join 与数据权限列冲突）。
 /// </summary>
 public sealed class GetSysUserExportQueryHandler(

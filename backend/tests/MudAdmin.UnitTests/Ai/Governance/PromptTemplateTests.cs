@@ -28,7 +28,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
-/// <summary>槽位模板的变量契约（docs/需求说明-05-AI.md §5.1.4）。</summary>
+/// <summary>槽位模板的变量契约（docs/需求说明-05-AI.md）。</summary>
 public sealed class PromptTemplateTests
 {
     [Fact]
@@ -70,7 +70,7 @@ public sealed class PromptTemplateTests
     [Fact]
     public void 槽位内置正文应覆盖全部消费点且与常量一致()
     {
-        // 4 个既有槽位 + PRD-23 新增：chat.work.plan / chat.work.ask / chat.memory.recall
+        // 4 个既有槽位 +新增：chat.work.plan / chat.work.ask / chat.memory.recall
         Assert.Equal(7, AiPromptSlots.All.Count);
         Assert.All(AiPromptSlots.All, slot => Assert.False(string.IsNullOrWhiteSpace(slot.BuiltInContent)));
         Assert.Contains(AiPromptSlots.All, slot => slot.Key == AiPromptSlots.WorkPlan);

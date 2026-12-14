@@ -57,7 +57,7 @@ public sealed class InstallAdminBo
     public string? Email { get; set; }
 }
 
-/// <summary>向量存储配置（安装向导第 2 步，PRD-22）。</summary>
+/// <summary>向量存储配置。</summary>
 public sealed class InstallVectorStoreBo
 {
     /// <summary>提供程序：BuiltIn（默认）/ PgVector / Qdrant</summary>

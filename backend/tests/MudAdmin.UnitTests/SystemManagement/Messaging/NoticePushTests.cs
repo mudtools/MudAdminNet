@@ -10,7 +10,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.UnitTests.SystemManagement.Messaging;
 
 /// <summary>
-/// 新增公告广播测试（对应源 SysNoticeController.add → messageService.publishAll，docs/需求说明-01-系统基础设施.md）：
+/// 新增公告广播测试
 /// 保存公告 → 字典标签 → 组装公告摘要 → PublishAll（落库消息盒子 + 全局主题广播）。
 /// </summary>
 public class NoticePushTests

@@ -64,7 +64,7 @@ public static class AiServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>());
         // 上下文用量（复用会话裁剪口径与 tokenizer）
         services.AddScoped<IAiContextUsageProvider, AiContextUsageProvider>();
-        // token 计数：触发判定与历史裁剪共用同一口径（PRD-23 §3.2 V4）；供会话存储注入
+        // token 计数：触发判定与历史裁剪共用同一口径；供会话存储注入
         services.AddSingleton<IAiTokenCounter, AiTokenCounter>();
         // 推荐问题（独立超时；不写用量、不占配额）
         services.AddScoped<IAiQuestionRecommender, AiQuestionRecommender>();
@@ -77,10 +77,10 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）
         services.AddScoped<IQueryExpander, LlmQueryExpander>();
-        // 知识模块专用查询增强端口（召回测试/工作台，PRD-25 §4.4）：与上一行共用指令与解析实现，不复制 prompt。
+        // 知识模块专用查询增强端口：与上一行共用指令与解析实现，不复制 prompt。
         // 仅 Web 端需要（预览走 Web 宿主）；执行端无预览入口，不注册。
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
-        // 子智能体即工具（PRD-23 §3.1）：委托会话链路执行，独立 threadId + 父子轮用量归因
+        // 子智能体即工具：委托会话链路执行，独立 threadId + 父子轮用量归因
         services.AddScoped<IAiSubAgentInvoker, Chat.AiSubAgentInvoker>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
         services.AddScoped<MafAiChatClient>();
@@ -123,7 +123,7 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 索引期视觉转录：库级模型解析 + 视觉能力校验 + 配额预扣，页面串流复用上面的转录器。
         services.AddScoped<IAiKnowledgeVisionTranscriber, KnowledgeVisionTranscriber>();
-        // 区域语义描述（BUG-01）：纯图形/空表区域靠它才能在索引中存在；抽取器按 Ai:Rag:RegionDescriptionEnabled 调用。
+        // 区域语义描述：纯图形/空表区域靠它才能在索引中存在；抽取器按 Ai:Rag:RegionDescriptionEnabled 调用。
         // 必须在此注册（执行端最小装配），否则开启开关后索引链路解析端口失败。
         services.AddScoped<IDocumentRegionDescriber, DocumentRegionDescriber>();
         // Embedding 缓存：索引侧（执行端）与检索侧（Web 端）共用一份；

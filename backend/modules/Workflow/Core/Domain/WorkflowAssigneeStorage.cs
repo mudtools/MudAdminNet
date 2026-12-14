@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Domain.Conditions;
 
 namespace MudAdmin.Modules.Workflow.Domain;
 
-/// <summary>办理人类型（对应源 TaskAssigneeEnum：用户/角色/部门/岗位/SpEL 表达式）</summary>
+/// <summary>办理人类型（用户/角色/部门/岗位/SpEL 表达式）</summary>
 public enum WorkflowAssigneeType
 {
     /// <summary>用户（storageId 为纯用户 id）</summary>
@@ -51,7 +51,7 @@ public readonly record struct WorkflowLevelRange(int Start, int? End)
 }
 
 /// <summary>
-/// 办理人存储标识规则（对应源 TaskAssigneeEnum/parseStorageId）：
+/// 办理人存储标识规则
 /// 用户存纯 id；角色/部门/岗位存 "role:|dept:|post:" + id；表达式存原始 "$..."/"#..."。
 /// 设计器写入 flow_node.permission_flag，引擎按同规则反解为实际办理人。
 /// </summary>
@@ -300,7 +300,7 @@ public static class WorkflowAssigneeStorage
         }
     }
 
-    /// <summary>拼装存储标识（源 HandlerFunDto.setStorageId：type.getCode() + storageId）</summary>
+    /// <summary>拼装存储标识（源 HandlerFunDto.setStorageId：type.getCode + storageId）</summary>
     public static string Build(WorkflowAssigneeType type, string key) => type switch
     {
         WorkflowAssigneeType.Role => RolePrefix + key,

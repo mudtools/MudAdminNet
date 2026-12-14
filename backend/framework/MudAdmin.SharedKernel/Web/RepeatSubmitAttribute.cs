@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Web;
 
 /// <summary>
-/// 防重复提交标记（对应源 @RepeatSubmit）：
+/// 防重复提交标记
 /// 同一用户 + 同一路径 + 同一请求体在 <see cref="IntervalSeconds"/> 内只允许提交一次，
 /// 由宿主 RepeatSubmitMiddleware 基于 Redis SETNX 实现。
 /// </summary>

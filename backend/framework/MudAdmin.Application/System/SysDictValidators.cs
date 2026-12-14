@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 字典类型入参校验（对应源 SysDictTypeBo 的 jakarta.validation 约束）：
+/// 字典类型入参校验（jakarta.validation 约束）
 /// 名称/类型非空 + 长度上限 + 字典类型格式（字母开头，小写字母/数字/下划线）。
 /// 校验失败经 <see cref="Behaviors.ValidationBehavior{TRequest,TResponse}"/> 转 ServiceException
 /// → R 错误体（code 500），与源 MethodArgumentNotValidException → R.fail(首条消息) 语义一致。
@@ -44,7 +44,7 @@ public sealed class UpdateSysDictTypeCommandValidator : AbstractValidator<Update
 }
 
 /// <summary>
-/// 字典数据入参校验（对应源 SysDictDataBo 的 jakarta.validation 约束）：
+/// 字典数据入参校验（jakarta.validation 约束）
 /// 标签/键值/类型非空 + 长度上限；样式属性长度上限。
 /// </summary>
 public sealed class SysDictDataBoValidator : AbstractValidator<SysDictDataBo>

@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.SystemManagement.Rbac;
 
-/// <summary>菜单领域规则与路由构建测试（对应源 SysMenu 派生属性 + buildMenus）。</summary>
+/// <summary>菜单领域规则与路由构建测试。</summary>
 public class SysMenuDomainTests
 {
     [Fact]

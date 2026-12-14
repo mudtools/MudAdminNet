@@ -12,7 +12,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 // 读侧（方案 B）：查询实现位于基础设施层，允许 ISelect→DTO 直出；应用层只保留 Query 定义。
 
 /// <summary>
-/// 字典类型分页 Handler（对应源 selectPageDictTypeList）：
+/// 字典类型分页 Handler
 /// 名称/类型模糊、默认按 dict_id 升序（源 buildQueryWrapper orderByAsc(dict_id)）+ 前端排序列叠加。
 /// 无数据权限（源端该列表无 @DataPermission）。
 /// </summary>
@@ -52,7 +52,7 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>字典类型详情 Handler（对应源 selectDictTypeById）</summary>
+/// <summary>字典类型详情 Handler</summary>
 public sealed class GetSysDictTypeQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysDictTypeQuery, SysDictTypeVo?>
 {
     public async ValueTask<SysDictTypeVo?> Handle(GetSysDictTypeQuery query, CancellationToken cancellationToken)
@@ -74,7 +74,7 @@ public sealed class GetSysDictTypeQueryHandler(IFreeSql fsql) : IQueryHandler<Ge
     }
 }
 
-/// <summary>字典类型下拉 Handler（对应源 selectDictTypeAll → 无筛选全部类型）</summary>
+/// <summary>字典类型下拉 Handler</summary>
 public sealed class GetDictTypeOptionsQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetDictTypeOptionsQuery, IReadOnlyList<SysDictTypeVo>>
 {
@@ -92,7 +92,7 @@ public sealed class GetDictTypeOptionsQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>
-/// 字典数据分页 Handler（对应源 selectPageDictDataList）：
+/// 字典数据分页 Handler
 /// 排序号等值、标签模糊、类型等值；默认按 dict_sort + dict_code 升序（源 buildQueryWrapper orderByAsc）+ 前端排序列叠加。
 /// </summary>
 public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
@@ -138,7 +138,7 @@ public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>字典数据详情 Handler（对应源 selectDictDataById）</summary>
+/// <summary>字典数据详情 Handler</summary>
 public sealed class GetSysDictDataQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysDictDataQuery, SysDictDataVo?>
 {
     public async ValueTask<SysDictDataVo?> Handle(GetSysDictDataQuery query, CancellationToken cancellationToken)
@@ -166,7 +166,7 @@ public sealed class GetSysDictDataQueryHandler(IFreeSql fsql) : IQueryHandler<Ge
 }
 
 /// <summary>
-/// 按字典类型取字典数据 Handler（对应源 selectDictDataByType + @Cacheable(SYS_DICT)）：
+/// 按字典类型取字典数据 Handler
 /// 委托 <see cref="IDictService"/>（缓存优先 → 库兜底 → 回填），无数据返回空列表。
 /// </summary>
 public sealed class GetDictDataByTypeQueryHandler(IDictService dictService)

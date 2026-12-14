@@ -16,7 +16,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Pdf;
 
 /// <summary>
-/// 版面阅读顺序、类别映射与表格结构（docs/需求说明-06-AI知识库.md §5.2/§5.4）：
+/// 版面阅读顺序、类别映射与表格结构（docs/需求说明-06-AI知识库.md/）：
 /// 排序/映射/网格用纯数据单测；抽取链路用假渲染 + 假版面；
 /// 真实模型冒烟由 <c>MUDADMIN_LAYOUT_MODEL_SMOKE=1</c> 显式开启（模型加载约 1GB 内存）。
 /// </summary>

@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Resource;
 
 /// <summary>
-/// 文件上传控制器（对应源 SysOssController，/resource/oss 路由 1:1 复刻 + 预签名直链端点）。
+/// 文件上传控制器（/resource/oss 路由 1:1 复刻 + 预签名直链端点）。
 /// 存储实现由 IOssProviderResolver 按 sys_oss_config 选择（本地磁盘 / S3 兼容）。
 /// </summary>
 [ApiController]
@@ -49,7 +49,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
 
     /// <summary>
     /// 上传文件（POST /resource/oss/upload；multipart，字段名 file）。
-    /// 采用流式直通：IFormFile.OpenReadStream() 直接交给存储服务，不再整体读入内存（docs/需求说明-01-系统基础设施.md）。
+    /// 采用流式直通：IFormFile.OpenReadStream 直接交给存储服务，不再整体读入内存（docs/需求说明-01-系统基础设施.md）。
     /// </summary>
     [HttpPost("upload")]
     [RequirePermission("system:oss:upload")]

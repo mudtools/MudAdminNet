@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Auth;
 
 /// <summary>
-/// 第三方授权用户（对应源 JustAuth AuthUser + AuthToken 的合并投影）。
+/// 第三方授权用户。
 /// 供 Social/Xcx 登录策略与 /auth/social/callback 绑定用例消费；字段与 sys_social 落库一一对应。
 /// </summary>
 public sealed class SocialAuthUser
@@ -24,7 +24,7 @@ public sealed class SocialAuthUser
     /// <summary>头像地址</summary>
     public string? Avatar { get; set; }
 
-    // —— 令牌段（源 AuthToken；部分平台可能缺失）——
+    // 令牌段（源 AuthToken；部分平台可能缺失）
 
     /// <summary>用户的授权令牌</summary>
     public string? AccessToken { get; set; }

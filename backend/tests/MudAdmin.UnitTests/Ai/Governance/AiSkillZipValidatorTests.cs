@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Governance;
 
-/// <summary>PRD-23 §3.5：技能包 ZIP 安全校验口径（大小/条目/白名单/路径/frontmatter/正文）。</summary>
+/// <summary>：技能包 ZIP 安全校验口径（大小/条目/白名单/路径/frontmatter/正文）。</summary>
 public sealed class AiSkillZipValidatorTests
 {
     private const string SkillMd =
@@ -61,7 +61,7 @@ public sealed class AiSkillZipValidatorTests
         Assert.Equal(zip, bytes);
     }
 
-    // 「功能未启用拒绝上传」属于命令层职责（PRD-26 §M3：EnsureFeatureEnabled 收敛到命令处理器），
+    // 「功能未启用拒绝上传」属于命令层职责，
     // 由 SysAiSkillPackageCommandTests 覆盖；校验器只负责 ZIP 结构安全。
 
     [Fact]

@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Platform.Scheduling.Broadcast;
 
 /// <summary>
-/// 广播任务投递服务（JobWorker 宿主使用；对应源端 SnailJob 服务端把广播任务分发给全部客户端）：
+/// 广播任务投递服务（JobWorker 宿主使用）
 /// 订阅 <see cref="IBroadcastRouter"/> 的 fanout 消息，按 ExecutorName 找到本实例执行器，
 /// 以 broadcastDelivered 标记触发本地调度器执行（避免再次触发广播造成死循环）。
 /// 生产环境：IBroadcastRouter 为 RabbitMQ fanout 实现，本服务即每实例的执行接收端。

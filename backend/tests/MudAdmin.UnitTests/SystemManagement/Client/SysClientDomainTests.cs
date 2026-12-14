@@ -19,7 +19,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.SystemManagement.Client;
 
-/// <summary>客户端领域规则测试（规则串归一化，对应源 resolveRuleValue/normalizeAccessPath）。</summary>
+/// <summary>客户端领域规则测试（规则串归一化）。</summary>
 public class SysClientDomainTests
 {
     [Fact]

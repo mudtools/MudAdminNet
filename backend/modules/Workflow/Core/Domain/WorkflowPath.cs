@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程图路径解析（对应源 warm-flow NodeService.getNextNode / getFirstBetweenNode 的核心语义）。
+/// 流程图路径解析。
 /// 网关出线按条件求值展开；非网关节点的多条同类跳转线取第一条（结构校验已禁止中间节点多路同类型跳转）。
 /// </summary>
 public static class WorkflowPath
@@ -192,7 +192,7 @@ public static class WorkflowPath
     }
 
     /// <summary>
-    /// 展开网关分支（对应源 <c>NodeServiceImpl.getNextByCheckGateway</c>）：
+    /// 展开网关分支
     /// 互斥网关取首个条件命中的分支（无命中时取首个空条件分支），并行网关取全部分支，
     /// 包容网关取"空条件 + 条件命中"的分支；嵌套网关递归展开并防环。
     /// </summary>

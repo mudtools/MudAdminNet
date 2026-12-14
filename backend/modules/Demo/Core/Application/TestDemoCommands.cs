@@ -5,13 +5,13 @@ using MudAdmin.Modules.Demo.Dtos;
 
 namespace MudAdmin.Modules.Demo.Application;
 
-/// <summary>新增（对应源 POST /demo/testDemo，body=TestDemoBo；自动填充 create_*/update_*、雪花主键）</summary>
+/// <summary>新增（body=TestDemoBo；自动填充 create_*/update_*、雪花主键）</summary>
 public sealed record AddTestDemoCommand(TestDemoBo Body) : ICommand<long>, ITransactionalCommand;
 
-/// <summary>修改（对应源 PUT /demo/testDemo，body=TestDemoBo）</summary>
+/// <summary>修改（body=TestDemoBo）</summary>
 public sealed record UpdateTestDemoCommand(TestDemoBo Body) : ICommand<long?>, ITransactionalCommand;
 
-/// <summary>删除（对应源 DELETE /demo/testDemo/{ids}；逻辑删除 del_flag='1'）</summary>
+/// <summary>删除（逻辑删除 del_flag='1'）</summary>
 public sealed record DeleteTestDemoCommand(long[] Ids) : ICommand<int>, ITransactionalCommand;
 
 /// <summary>

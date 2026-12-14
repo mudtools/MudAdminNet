@@ -19,16 +19,11 @@ public enum FreeSqlReloadResult
 }
 
 /// <summary>
-/// FreeSql 实例句柄（单例）：主库/从库实例的唯一持有者，并决定安装完成后能否免重启生效。
-/// <list type="bullet">
-/// <item>实例按需构建（首个解析触发），构建参数取 <see cref="OptionsMonitor{T}"/> 的**当前值**——
-/// 安装向导写入连接串并重载配置后，**尚未构建过**的实例自然使用新配置，这是首次安装的主路径；</item>
-/// <item>连接串为空时抛中文异常且**不缓存**（DI 不缓存工厂异常），因此安装前被 <c>/health/ready</c>
-/// 提前命中也只是当次失败，不会留下空实例；</item>
-/// <item>已构建实例**不做运行期替换**：keyed 单例已被 DI 缓存，替换句柄内的引用只会造成
-/// "容器里一半旧连接、作用域里一半新连接"的静默分裂。此时 <see cref="Reload"/> 返回 false，
-/// 由安装向导降级为"需重启"，绝不假装已生效。目标配置与已构建实例一致时返回 true（无需重建）。</item>
-/// </list>
+/// FreeSql 实例句柄（单例）：主/从库实例唯一持有者，并决定安装完成后能否免重启生效。
+/// 实例按需构建，参数取 <see cref="OptionsMonitor{T}"/> 当前值——安装写入连接串重载后，未构建过的实例自然用新配置（首次安装主路径）。
+/// 连接串为空抛中文异常且不缓存（DI 不缓存工厂异常），故安装前 <c>/health/ready</c> 提前命中也只当次失败，不留空实例。
+/// 已构建实例不做运行期替换：keyed 单例已被 DI 缓存，换引用会造成「容器旧、作用域新」的静默分裂；
+/// 此时 <see cref="Reload"/> 返回 false，安装向导降级为「需重启」，绝不假装生效；目标与已建实例一致才返回 true。
 /// </summary>
 public sealed partial class FreeSqlHandle : IDisposable
 {

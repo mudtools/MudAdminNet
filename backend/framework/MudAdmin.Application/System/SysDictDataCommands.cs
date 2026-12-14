@@ -7,17 +7,17 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增字典数据（对应源 POST /system/dict/data；唯一校验 + 按 type 回填缓存 @CachePut）</summary>
+/// <summary>新增字典数据（唯一校验 + 按 type 回填缓存 @CachePut）</summary>
 public sealed record AddSysDictDataCommand(SysDictDataBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改字典数据（对应源 PUT /system/dict/data；唯一校验 + 按 type 回填缓存 @CachePut）</summary>
+/// <summary>修改字典数据（唯一校验 + 按 type 回填缓存 @CachePut）</summary>
 public sealed record UpdateSysDictDataCommand(SysDictDataBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除字典数据（对应源 DELETE /system/dict/data/{dictCodes}；逐项失效 type 缓存）</summary>
+/// <summary>删除字典数据（逐项失效 type 缓存）</summary>
 public sealed record DeleteSysDictDataCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 新增字典数据 Handler（对应源 insertDictData）：
+/// 新增字典数据 Handler
 /// 唯一校验（dictType+dictValue）→ 聚合工厂 → 持久化 → 按 type 回填完整列表缓存。
 /// </summary>
 public sealed class AddSysDictDataCommandHandler(
@@ -44,7 +44,7 @@ public sealed class AddSysDictDataCommandHandler(
     }
 
     /// <summary>
-    /// 按 type 回填数据列表缓存（对应源 @CachePut 后 selectDictDataByType 返回值）。
+    /// 按 type 回填数据列表缓存。
     /// 读取走读侧端口（直出 VO），不经过写仓储，避免写端口承担查询职责。
     /// </summary>
     internal static async Task RefillCacheAsync(ISysDictDataReader reader, ICacheStore cache,
@@ -56,9 +56,9 @@ public sealed class AddSysDictDataCommandHandler(
 }
 
 /// <summary>
-/// 修改字典数据 Handler（对应源 updateDictData）：
+/// 修改字典数据 Handler
 /// 唯一校验 → 加载聚合 → 行为方法（局部更新语义）→ 保存 → 按 type 回填缓存。
-/// 缓存键与该数据的 dictType 绑定（对应源 @CachePut key=bo.dictType），与源一致不主动失效旧键
+/// 缓存键与该数据的 dictType 绑定，与源一致不主动失效旧键
 /// （编辑表单中 dictType 为展示字段不可改）。
 /// </summary>
 public sealed class UpdateSysDictDataCommandHandler(
@@ -96,7 +96,7 @@ public sealed class UpdateSysDictDataCommandHandler(
 }
 
 /// <summary>
-/// 删除字典数据 Handler（对应源 deleteDictDataByIds）：
+/// 删除字典数据 Handler
 /// 先查后删（物理删除），逐项按 data 的 dictType 失效缓存（同类型去重）。
 /// </summary>
 public sealed class DeleteSysDictDataCommandHandler(ISysDictDataRepository repository, ICacheStore cache)

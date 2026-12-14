@@ -18,7 +18,7 @@ public sealed class DevicePushRegistrationBo
 }
 
 /// <summary>
-/// 在线用户（对应源 SysUserOnline）：由会话快照（LoginUser）投影而来，tokenId 为会话键中的令牌。
+/// 在线用户：由会话快照（LoginUser）投影而来，tokenId 为会话键中的令牌。
 /// loginTime 为毫秒时间戳（与源 LoginUser.loginTime 一致，前端按时间戳渲染）。
 /// </summary>
 public class SysUserOnlineVo
@@ -28,7 +28,7 @@ public class SysUserOnlineVo
 
     /// <summary>
     /// 设备实例标识（登录时由客户端上报，会话快照原样回放）。
-    /// 移动端会话控制器 <c>frontend/app/src/session/controller.ts</c> 的 <c>ensureDeviceId()</c> 即该值；
+    /// 移动端会话控制器 <c>frontend/app/src/session/controller.ts</c> 的 <c>ensureDeviceId</c> 即该值；
     /// 旧会话未上报时为空，此时只能按令牌识别。
     /// </summary>
     public string? DeviceId { get; set; }
@@ -69,7 +69,7 @@ public class SysUserOnlineVo
     public long? LoginTime { get; set; }
 }
 
-/// <summary>缓存监控信息（对应源 CacheListInfoVo：info / dbSize / commandStats）</summary>
+/// <summary>缓存监控信息（info / dbSize / commandStats）</summary>
 public class CacheListInfoVo
 {
     /// <summary>Redis INFO（扁平化键值）</summary>
@@ -82,7 +82,7 @@ public class CacheListInfoVo
     public IReadOnlyList<CacheCommandStatVo> CommandStats { get; set; } = [];
 }
 
-/// <summary>缓存名称项（对应源 CacheNameVo：cacheName/remark）</summary>
+/// <summary>缓存名称项（cacheName/remark）</summary>
 public class CacheNameVo
 {
     /// <summary>缓存名称</summary>
@@ -92,7 +92,7 @@ public class CacheNameVo
     public string? Remark { get; set; }
 }
 
-/// <summary>缓存键值详情（对应源 CacheInfoVo：cacheName/cacheKey/cacheValue）</summary>
+/// <summary>缓存键值详情（cacheName/cacheKey/cacheValue）</summary>
 public class CacheInfoVo
 {
     /// <summary>缓存名称</summary>
@@ -105,7 +105,7 @@ public class CacheInfoVo
     public string? CacheValue { get; set; }
 }
 
-/// <summary>命令统计项（对应源 {name, value} 结构）</summary>
+/// <summary>命令统计项</summary>
 public class CacheCommandStatVo
 {
     /// <summary>命令名</summary>

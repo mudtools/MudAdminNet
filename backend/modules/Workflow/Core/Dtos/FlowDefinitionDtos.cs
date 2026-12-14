@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>流程定义视图（对应源 FlowDefinitionVo；分类名称经模块翻译实现回填）</summary>
+/// <summary>流程定义视图（分类名称经模块翻译实现回填）</summary>
 public class FlowDefinitionVo
 {
     /// <summary>流程定义主键</summary>
@@ -63,7 +63,7 @@ public class FlowDefinitionVo
 }
 
 /// <summary>
-/// 流程定义业务对象（对应源 POST/PUT /workflow/definition 绑定的 FlowDefinition 实体字段）。
+/// 流程定义业务对象。
 /// 新增/修改只操作定义主表；节点与跳转由设计器保存（/workflow/designer/**）或导入 JSON 维护。
 /// </summary>
 public class FlowDefinitionBo

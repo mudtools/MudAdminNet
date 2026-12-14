@@ -134,7 +134,7 @@ public sealed partial class AiCitationBinder(
         var rows = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow>()
             .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
             .InnerJoin<AiKnowledgeRow>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
-            // 正文为空的一律不可引用（BUG-01 / PRD-25 §4.1.3）：纯图形/空表占位块的内容是机器描述，
+            // 正文为空的一律不可引用：纯图形/空表占位块的内容是机器描述，
             // 让它变成可核查引用等于把模型的话伪装成原文。与检索侧构建引用的过滤条件保持一致。
             .Where((chunk, document, knowledge) => chunkIds.Contains(chunk.Id)
                                                       && !string.IsNullOrEmpty(chunk.Content)

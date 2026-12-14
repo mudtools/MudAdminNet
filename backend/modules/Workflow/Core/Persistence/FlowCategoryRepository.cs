@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 /// <summary>
-/// 流程分类仓储实现（对应源 FlwCategoryMapper）：
+/// 流程分类仓储实现
 /// 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
 /// 流程分类为全局主数据（源端无 @DataPermission），不叠加数据权限；
 /// 逻辑删除改 del_flag（全局过滤器让查询自动排除已删除行）。

@@ -29,7 +29,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.DocumentLibrary.Tests;
 
 /// <summary>
-/// AI 文档只读端口与受控生成（docs/需求说明-05-AI.md §4.2 / §8.1）：
+/// AI 文档只读端口与受控生成（docs/需求说明-05-AI.md /）：
 /// 功能权限门先于 ACL、可见性与列表同口径、读取切片与续读、AiRead 留痕、生成命令分类兜底与补偿。
 /// </summary>
 public sealed class DocumentAiReaderTests : IAsyncLifetime

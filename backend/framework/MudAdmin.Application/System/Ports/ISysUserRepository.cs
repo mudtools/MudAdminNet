@@ -3,9 +3,9 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 用户仓储端口（对应源 SysUserMapper）。数据权限列与源注解一致：dept_id + create_by。
+/// 用户仓储端口。数据权限列与源注解一致：dept_id + create_by。
 /// sys_user_role / sys_user_post 视为用户聚合的关联组成部分（随聚合维护）。
-/// 数据范围校验走 <see cref="IsVisibleAsync"/>（对应源 countUserById）。
+/// 数据范围校验走 <see cref="IsVisibleAsync"/>。
 /// </summary>
 public interface ISysUserRepository
 {

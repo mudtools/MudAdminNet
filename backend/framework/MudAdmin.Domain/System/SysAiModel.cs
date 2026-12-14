@@ -7,45 +7,31 @@ using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Domain.System;
 
-/// <summary>
-/// AI 模型聚合（sys_ai_model；docs/需求说明-05-AI.md）：
-/// 运营层可热更的模型清单，取代原 appsettings 的 Ai:BaseUrl/ApiKey/Model 单模型槽位。
-/// 不变量：model_key 合法且唯一、端点必须是绝对 http(s)、只有启用项可设默认、每类型最多一个默认。
-/// <c>api_key</c> 由 [EncryptField] 列加密（读取解密后才是明文），任何 DTO 都不得回传。
-/// </summary>
+/// <summary>AI 模型聚合（sys_ai_model）：运营层可热更的模型清单。不变量：model_key 合法唯一、端点须绝对 http(s)、仅启用项可设默认、每类型最多一个默认；api_key 列加密，DTO 不得回传。</summary>
 public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>模型标识最大长度（前端选择值 + 请求参数值）</summary>
     public const int MaxModelKeyLength = 50;
 
-    /// <summary>展示名最大长度</summary>
     public const int MaxDisplayNameLength = 100;
 
-    /// <summary>供应商标识最大长度</summary>
     public const int MaxProviderLength = 50;
 
-    /// <summary>端点最大长度</summary>
     public const int MaxBaseUrlLength = 255;
 
     /// <summary>密文列长度（密文膨胀后留足余量）</summary>
     public const int MaxApiKeyLength = 1000;
 
-    /// <summary>上游模型名最大长度</summary>
     public const int MaxModelNameLength = 100;
 
-    /// <summary>模型级指令最大长度</summary>
     public const int MaxSystemPromptLength = 2000;
 
-    /// <summary>备注最大长度</summary>
     public const int MaxRemarkLength = 500;
 
-    /// <summary>单次请求超时下限（秒）</summary>
     public const int MinTimeoutSeconds = 5;
 
-    /// <summary>单次请求超时上限（秒）</summary>
     public const int MaxTimeoutSeconds = 600;
 
-    /// <summary>默认超时（秒）</summary>
     public const int DefaultTimeoutSeconds = 60;
 
     /// <summary>模型级上下文上限（0 表示只使用智能体编排预算）</summary>
@@ -54,16 +40,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>每用户每日调用上限的上限值（防止误填天文数字）</summary>
     public const int MaxDailyQuota = 100_000;
 
-    /// <summary>对话模型类型</summary>
     public const string ChatModelType = "Chat";
 
-    /// <summary>向量模型类型</summary>
     public const string EmbeddingModelType = "Embedding";
 
-    /// <summary>重排模型类型</summary>
     public const string RerankModelType = "Rerank";
 
-    /// <summary>模型类型最大长度</summary>
     public const int MaxModelTypeLength = 20;
 
     /// <summary>降级链最大层数（有序重试，超过视为配置误填）</summary>
@@ -111,10 +93,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否支持工具调用（Y/N；N 时不挂任何工具，避免上游报错）</summary>
     public string SupportsTools { get; set; } = SystemConstants.Yes;
 
-    /// <summary>
-    /// 是否支持图片输入（Y/N；Y 时才允许携带图片附件，否则请求阶段显式拒绝，避免上游 400）。
-    /// 文本类附件不受此开关限制（由服务端抽取为文本后按普通文本送入）。
-    /// </summary>
+    /// <summary>是否支持图片输入（Y/N）：Y 时才允许携带图片附件，否则请求阶段显式拒绝；文本类附件不受限。</summary>
     public string SupportsVision { get; set; } = SystemConstants.No;
 
     /// <summary>Chat 采样温度（可空；有效范围 [0,2]）</summary>
@@ -141,22 +120,16 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否默认模型（Y/N；同一模型类型最多一项为 Y）</summary>
     public string IsDefault { get; set; } = SystemConstants.No;
 
-    /// <summary>
-    /// 有序降级链（JSON 字符串数组；空/ null = 未配置）。主模型在“首字节前”失败时按顺序重试。
-    /// 每层的存在性/启用状态/类型一致性由用例层校验（这里是纯配置值，不做导航）。
-    /// </summary>
+    /// <summary>有序降级链（JSON 字符串数组；空/null = 未配置）：主模型在“首字节前”失败时按顺序重试；每层合法性由用例层校验。</summary>
     public string? FallbackChainJson { get; set; }
 
     /// <summary>每用户每日调用上限（0 = 不限；计数来自 sys_ai_usage 当日行数）</summary>
     public int DailyQuota { get; set; }
 
-    /// <summary>备注</summary>
     public string? Remark { get; set; }
 
-    /// <summary>是否启用</summary>
     public bool IsEnabled => Status == SystemConstants.Normal;
 
-    /// <summary>是否默认</summary>
     public bool IsDefaultModel => IsDefault == SystemConstants.Yes;
 
     /// <summary>是否允许挂载工具（仅 Chat 模型生效）</summary>
@@ -165,13 +138,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否支持图片输入（视觉能力位，仅 Chat 模型生效）</summary>
     public bool SupportsImageInput => ModelType == ChatModelType && SupportsVision == SystemConstants.Yes;
 
-    /// <summary>是否配置了降级链</summary>
     public bool HasFallback => GetFallbackChain().Count > 0;
 
     /// <summary>解析降级链（持久化 JSON → 有序去重列表）</summary>
     public IReadOnlyList<string> GetFallbackChain() => ParseFallbackChain(FallbackChainJson);
 
-    /// <summary>新增模型（对应源端 insertBo；唯一性与"同类型默认项互斥"由用例在事务内保证）</summary>
+    /// <summary>新增模型（唯一性与"同类型默认项互斥"由用例在事务内保证）</summary>
     public static SysAiModel Create(string? modelKey, string? modelType, string? displayName, string? provider,
         string? baseUrl, string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages,
         string? systemPrompt, string? supportsTools, string? status, string? isDefault, string? remark,
@@ -225,11 +197,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改模型（对应源端 updateBo）：采样参数、推理参数与降级模型采用
-    /// <b>null/空 = 清除</b>（PUT 全量语义，保证"清空表单"能真正落库）；
-    /// <c>apiKey</c> 为 null 或空串表示"保持原值"（显式实现，避免误清空密钥）。
-    /// 展示名/供应商/模型指令/备注为 null 表示不变、空串表示清除。
-    /// 切换模型类型时自动清理新类型不支持的采样参数、推理参数、降级模型、维度与能力位。
+    /// 修改模型（PUT 全量语义）：采样/推理参数与降级链 null = 清除；apiKey null/空 = 保持原值。
+    /// 展示名/供应商/模型指令/备注 null = 不变、空串 = 清除；切换类型时清理新类型不支持的参数与能力位。
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
@@ -313,10 +282,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         }
     }
 
-    /// <summary>
-    /// 变更模型标识（仍走同一套格式校验；唯一性由用例在事务内保证）。
-    /// 降级链指向旧标识的条目直接剔除（避免改名后悬空），剔除后为空则整链清空。
-    /// </summary>
+    /// <summary>变更模型标识（格式同新增，唯一性由用例保证）：剔除降级链中指向旧标识的条目，避免改名后悬空。</summary>
     public void ChangeModelKey(string? modelKey)
     {
         ValidateModelKey(modelKey);
@@ -334,7 +300,6 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>切换启停（停用默认模型由用例拒绝，不在此处放行）</summary>
     public void ChangeStatus(string? status) => Status = NormalizeStatus(status);
 
-    /// <summary>标记默认/非默认</summary>
     public void MarkDefault(bool isDefault) => IsDefault = isDefault ? SystemConstants.Yes : SystemConstants.No;
 
     /// <summary>停用本类型的默认模型会让人无处可切，必须由用例拒绝</summary>
@@ -477,10 +442,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             : throw new DomainException("思考输出仅支持 none、summary、full");
     }
 
-    /// <summary>
-    /// 模型标识合法性：仅要求可见 ASCII（允许上游模型名里的 <c>/ . :</c> 等符号），
-    /// 只拦空白/控制字符，避免污染 Redis 计数键与日志。
-    /// </summary>
+    /// <summary>模型标识合法性：仅要求可见 ASCII，只拦空白/控制字符（避免污染 Redis 计数键与日志）。</summary>
     public static bool IsValidModelKey(string? modelKey)
         => !string.IsNullOrWhiteSpace(modelKey) && ValidationPatterns.AiModelIdentifier().IsMatch(modelKey.Trim());
 
@@ -501,10 +463,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         }
     }
 
-    /// <summary>
-    /// 端点与上游模型名校验（<b>全仓唯一口径</b>）：保存路径与"草稿连通性测试"共用，
-    /// 避免适配器里出现第二份 http(s) 判定。非法输入抛 <see cref="DomainException"/>。
-    /// </summary>
+    /// <summary>端点与上游模型名校验（全仓唯一口径，保存与连通性测试共用）：非法输入抛 <see cref="DomainException"/>。</summary>
     public static void ValidateEndpoint(string? baseUrl, string? modelName)
     {
         if (string.IsNullOrWhiteSpace(modelName))
@@ -562,14 +521,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     private static int ClampContextMessages(int? maxContextMessages)
         => Math.Clamp(maxContextMessages ?? 0, 0, MaxContextMessagesLimit);
 
-    /// <summary>配额夹取：0 表示不限，负数归 0，上限防误填</summary>
     private static int ClampQuota(int? dailyQuota)
         => Math.Clamp(dailyQuota ?? 0, 0, MaxDailyQuota);
 
-    /// <summary>
-    /// 降级链序列化：去空白项、去重（保留首次出现顺序）、限制层数，并拒绝自环。
-    /// 空集合 / null → null（表示未配置降级链）。目标存在性、启用状态与环由用例层校验。
-    /// </summary>
+    /// <summary>降级链序列化：去空白项、去重保序、限制层数并拒绝自环；空集合 / null → null，目标合法性与环由用例层校验。</summary>
     public static string? SerializeFallbackChain(IReadOnlyList<string>? fallbackChain, string selfKey)
     {
         if (fallbackChain is null || fallbackChain.Count == 0)

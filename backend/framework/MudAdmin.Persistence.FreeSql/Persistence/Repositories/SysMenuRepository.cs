@@ -6,7 +6,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 菜单仓储实现（对应源 SysMenuMapper）：sys_menu 无 del_flag（物理删除）。
+/// 菜单仓储实现：sys_menu 无 del_flag（物理删除）。
 /// 角色授权关联（sys_role_menu）的级联清理由用例显式调用 <see cref="DeleteRoleLinksAsync"/>。
 /// </summary>
 public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository

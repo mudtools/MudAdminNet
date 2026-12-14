@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Platform.Serialization.Encryption.Encryptors;
 
-/// <summary>Base64 编码器（对应源 Base64Encryptor：非加密，仅混淆；编码方式固定 Base64）</summary>
+/// <summary>Base64 编码器（非加密，仅混淆；编码方式固定 Base64）</summary>
 public sealed class Base64Encryptor : IEncryptor
 {
     public EncryptAlgorithm Algorithm => EncryptAlgorithm.Base64;

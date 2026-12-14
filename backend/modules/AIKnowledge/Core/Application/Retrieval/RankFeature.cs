@@ -7,16 +7,11 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 库级 rank feature：<c>final = fused + 10·tagScore + pagerank</c>；
-/// <c>pagerank</c> 按 PRD 口径简化为「块重要度」（首页块 / 标题块 / QA 块固定加分），不引入图迭代。
-/// <para>
-/// <b>标签相似度</b>：文档侧取元数据 schema 中声明 <c>important</c> 的字段值；查询侧取"问题里出现的标签值"，
-/// 按余弦口径 <c>|交集| / sqrt(|文档标签|·|查询标签|)</c> 计算。没有任何标签命中时为 0。
-/// </para>
-/// <para>
-/// <b>块重要度</b>：文档首页块、带标题块、QA 块按配置固定加分，用来在融合分接近时把
-/// "更可信的位置"排前面。纯查询期计算，不依赖索引产物。
-/// </para>
+/// 库级 rank feature：<c>final = fused + 10·tagScore + pagerank</c>；<c>pagerank</c> 简化为「块重要度」
+/// （首页块 / 标题块 / QA 块固定加分），不引入图迭代。
+/// <b>标签相似度</b>：文档侧取 schema 中声明 <c>important</c> 的字段值，查询侧取问题中出现的标签值，
+/// 按余弦口径 <c>|交集| / sqrt(|文档标签|·|查询标签|)</c> 计算；无命中为 0。
+/// <b>块重要度</b>：按配置固定加分，用于融合分接近时把更可信的位置排前；纯查询期计算，不依赖索引产物。
 /// </summary>
 public static class RankFeature
 {

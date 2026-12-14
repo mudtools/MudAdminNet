@@ -18,7 +18,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// 操作日志中间件（对应源 @Log + LogAspect）：
+/// 操作日志中间件
 /// 仅对标注 <see cref="OperLogAttribute"/> 的端点生效；记录请求参数（请求体或查询串，脱敏、截断）、响应结果（限量旁路）、
 /// 状态/异常/耗时，并在响应完成后发布 <see cref="OperLogEvent"/> 由消费者异步落库。
 /// 日志失败绝不影响业务响应（全链路兜底）。
@@ -348,7 +348,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
 
     /// <summary>
     /// 取 Action 级标注，缺省回退到 Controller 级标注（仅写操作）。
-    /// 注意：不能使用 <c>EndpointMetadata.GetMetadata&lt;OperLogAttribute&gt;()</c>——MVC 构建
+    /// 注意：不能使用 <c>EndpointMetadata.GetMetadata&lt;OperLogAttribute&gt;</c>——MVC 构建
     /// EndpointMetadata 时已把控制器类特性合并进每个 Action，无法区分来源，会让 GET 也被记录。
     /// </summary>
     private static OperLogAttribute? ResolveAttribute(HttpContext context)

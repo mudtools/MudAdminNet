@@ -38,7 +38,7 @@ public class TestDemo : LogicalDeleteEntity, IAggregateRoot
     public string? Remark { get; set; }
 
     /// <summary>
-    /// 创建聚合（对应源 POST /demo/testDemo）。
+    /// 创建聚合。
     /// 校验键长度并初始化版本号；主键/审计字段由持久化 AOP 填充。
     /// </summary>
     public static TestDemo Create(long? deptId, long? userId, int? orderNum, string? testKey, string? value,
@@ -66,7 +66,7 @@ public class TestDemo : LogicalDeleteEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改聚合（对应源 PUT /demo/testDemo）：集中做不变量校验；
+    /// 修改聚合：集中做不变量校验
     /// 仅当值发生变化时登记领域事件（幂等避免无意义事件）。
     /// 事件在事务提交后由工作单元派发，消费方负责审计/通知。
     /// </summary>

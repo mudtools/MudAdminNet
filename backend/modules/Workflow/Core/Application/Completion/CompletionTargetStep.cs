@@ -5,7 +5,6 @@ namespace MudAdmin.Modules.Workflow.Application.Completion;
 
 /// <summary>
 /// 办理链第 3 步：解析下一节点（通过/退回/任意跳转）、做落点白名单校验并展开网关分支。
-/// 对应源 <c>getNextNode</c> + <c>getNextByCheckGateway</c> 两个组件。
 /// </summary>
 public sealed class CompletionTargetStep(
     IFlowEngineRepository runtime,

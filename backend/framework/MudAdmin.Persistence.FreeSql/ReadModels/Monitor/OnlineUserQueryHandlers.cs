@@ -13,7 +13,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 // 读侧（方案 B）：在线会话以 Redis 会话快照为唯一事实源（源端 online_tokens + StpUtil 索引的等价实现）。
 
 /// <summary>
-/// 在线用户监控 Handler（对应源 /monitor/online/list）：
+/// 在线用户监控 Handler
 /// SCAN 枚举会话键 → 读取会话快照（LoginUser）→ 过滤 → 按账号聚合（保留最近会话）→ 按登录时间倒序。
 /// 已登出/过期的键由 Redis TTL 自然消失，读取不到时跳过。
 /// </summary>
@@ -67,7 +67,7 @@ public sealed class GetSysOnlineUserPageQueryHandler(
     }
 }
 
-/// <summary>当前用户在线设备 Handler（对应源 /monitor/online 无参端点）</summary>
+/// <summary>当前用户在线设备 Handler</summary>
 public sealed class GetSysOnlineSelfQueryHandler(
     ICacheAdmin cacheAdmin,
     ITokenService tokenService,

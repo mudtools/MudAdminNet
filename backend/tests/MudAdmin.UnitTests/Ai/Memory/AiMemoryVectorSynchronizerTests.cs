@@ -11,7 +11,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Memory;
 
 /// <summary>
-/// 记忆向量同步器（PRD-23 §3.4）：后台异步 upsert/删除、开关门控与独立作用域解析。
+/// 记忆向量同步器：后台异步 upsert/删除、开关门控与独立作用域解析。
 /// </summary>
 public sealed class AiMemoryVectorSynchronizerTests
 {

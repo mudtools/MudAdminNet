@@ -5,16 +5,9 @@ using SkiaSharp;
 namespace MudAdmin.UnitTests.Testing.TestDoubles;
 
 /// <summary>
-/// 渲染桩：对请求的每一页产出一张带几何的固定 PNG（默认 A4），并记录"每页渲染了几次"。
-/// <para>
-/// 像素尺寸必须与声明的页面几何**成比例**（默认 1/5 缩放：595.28×841.89pt → 119×168px）：
-/// 印章识别会按 <c>像素宽 / 页面宽</c> 把版面框换算成裁剪窗，两者不匹配时裁剪窗会缩到 1~2 像素
-/// 并被"最小裁剪尺寸"守卫丢弃，导致印章用例假失败。
-/// </para>
-/// <para>
-/// 页面结构流水线要求"文字层页也要渲染一次才能拿到版面"，因此验证版面/坐标的用例必须用它；
-/// 只验证"不渲染"的用例则用 <see cref="NoopDocumentPageRenderer"/>。
-/// </para>
+/// 渲染桩：对每页产出带几何的固定 PNG（默认 A4），并记录每页渲染次数。
+/// 像素尺寸必须与页面几何成比例（默认 1/5 缩放）：否则印章识别换算出的裁剪窗会缩到 1~2 像素被丢弃，用例假失败。
+/// 验证版面/坐标的用例用它；只验证「不渲染」的用例用 <see cref="NoopDocumentPageRenderer"/>。
 /// </summary>
 internal sealed class StubPageRenderer : IDocumentPageRenderer
 {

@@ -2,7 +2,7 @@ using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>办理时长格式化（对应源 DateUtils.formatBetweenBySecond）</summary>
+/// <summary>办理时长格式化</summary>
 public class WorkflowDurationTests
 {
     private static readonly DateTime Start = new(2026, 11, 18, 9, 0, 0, DateTimeKind.Unspecified);

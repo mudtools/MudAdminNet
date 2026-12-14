@@ -23,7 +23,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>OCR 页号清单列宽；与 <c>ocr_pages</c> / <c>unreadable_pages</c> 对齐。</summary>
     public const int MaxPageListLength = 1_024;
 
-    /// <summary>降级原因汇总列宽：去重后按序截断（docs/需求说明-06-AI知识库.md §4.4）。</summary>
+    /// <summary>降级原因汇总列宽：去重后按序截断（docs/需求说明-06-AI知识库.md）。</summary>
     public const int MaxDegradedReasonsLength = 500;
 
     public long Id { get; set; }
@@ -106,7 +106,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>去重后的降级原因汇总（分号分隔，截断 500 字符）；无则 <c>NULL</c>。</summary>
     public string? DegradedReasons { get; set; }
 
-    /// <summary>解析档位：<see cref="AiKnowledgeOcrMode.Basic"/> / <see cref="AiKnowledgeOcrMode.Enhanced"/> / <see cref="AiKnowledgeOcrMode.Vision"/>。</summary>
+    /// <summary>解析档位：Basic / Enhanced / Vision（见 <see cref="AiKnowledgeOcrMode"/>）。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
     public int ChunkCount { get; set; }

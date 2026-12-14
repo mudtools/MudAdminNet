@@ -20,7 +20,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 参数配置控制器（对应源 SysConfigController，/system/config 路由 1:1 复刻）。
+/// 参数配置控制器（/system/config 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;（code/msg/data）；权限码与源 @SaCheckPermission 一致；
 /// 校验/唯一性/内置参数保护在 Application/Domain 层，控制器只做绑定与转发。
 /// </summary>

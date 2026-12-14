@@ -7,16 +7,9 @@ public readonly record struct SentenceSpan(string Text, int Start, int End);
 public sealed record SentenceVector(SentenceSpan Span, ReadOnlyMemory<float> Vector);
 
 /// <summary>
-/// 语义分块（Semantic）：按句子相邻 embedding 的相似度断点分组——相似度处于最低分位的相邻句之间
-/// 视为语义转折，在此切块，从而尽量让块内语义连贯。
-/// <para>
-/// 拆分与分组是纯函数（分组接收已算好的句子向量），embedding 由索引器异步计算后传入，便于离线单测。成本较高（需对句子额外 embedding），
-/// 默认关闭、按全局开关启用。
-/// </para>
-/// <para>
-/// 坐标口径：块正文直接取 <c>sourceText[start..end]</c>（而非拼接句片段），因此句子之间被跳过的
-/// 纯空白片段不会造成 <c>Text</c> 与坐标区间不一致（不变量 1）。
-/// </para>
+/// 语义分块（Semantic）：相邻句 embedding 相似度处于最低分位处视为语义转折并切块，使块内语义连贯。
+/// 拆分与分组是纯函数，句子向量由索引器异步算好后传入（需额外 embedding，成本较高，默认关闭、按全局开关启用）。
+/// 块正文直接取 <c>sourceText[start..end]</c>，句子间被跳过的空白不会让 <c>Text</c> 与坐标区间不一致。
 /// </summary>
 public static class SemanticChunker
 {

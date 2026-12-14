@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Auth;
 
 /// <summary>
-/// 第三方绑定跳转地址 Handler（读侧，对应源 GET /auth/binding/{source}，匿名入口）：
+/// 第三方绑定跳转地址 Handler（读侧）
 /// 签发一次性 state → 缓存 social_state:{state} → 按 justauth.type.{source} 配置拼接授权地址。
 /// </summary>
 public sealed class GetSocialBindingUrlQueryHandler(
@@ -17,7 +17,6 @@ public sealed class GetSocialBindingUrlQueryHandler(
     IClientPolicyReader policies,
     IClientInfo clientInfo) : IQueryHandler<GetSocialBindingUrlQuery, string>
 {
-    // 对应源 AuthStateUtils.createState() + 前端 10 分钟窗口（源 JustAuth 默认 state 有效期）
     private static readonly TimeSpan StateExpiry = TimeSpan.FromMinutes(10);
 
     public async ValueTask<string> Handle(GetSocialBindingUrlQuery query, CancellationToken cancellationToken)

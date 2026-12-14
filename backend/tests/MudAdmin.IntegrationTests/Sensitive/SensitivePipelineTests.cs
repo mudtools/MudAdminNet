@@ -10,8 +10,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.IntegrationTests.Sensitive;
 
 /// <summary>
-/// [Sensitive] 脱敏回归：掩码规则对齐源 SensitiveStrategy/hutool DesensitizedUtil，
-/// 免脱敏判定对齐源 SysSensitiveServiceImpl（未登录必脱敏、roleKey+perms 同时声明须同时满足、超管免脱敏）。
+/// [Sensitive] 脱敏回归：掩码规则与免脱敏判定（未登录必脱敏、roleKey+perms 同时声明须同时满足、超管免脱敏）。
 /// </summary>
 [Trait("Category", "Component")]
 public class SensitivePipelineTests

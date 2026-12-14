@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 可观测配置（配置节 <c>Observability</c>，对应源 Spring Boot Admin / Micrometer 的能力位）。
+/// 可观测配置（配置节 <c>Observability</c>）。
 /// 默认开启：只注册 ActivitySource/Meter 与 ASP.NET Core/HTTP/Runtime 埋点，
 /// 不产生任何导出开销；导出器（OTLP/Prometheus）由部署侧按需接入。
 /// </summary>

@@ -24,13 +24,13 @@ public sealed record GetAiKnowledgeOpsDocumentsQuery(
 public sealed record GetAiKnowledgePreviewTargetsQuery : IQuery<IReadOnlyList<AiKnowledgePreviewTargetVo>>;
 
 /// <summary>
-/// 跨库队列顶部计数（PRD-23 §4.3）：只统计当前用户可见的知识库范围，
+/// 跨库队列顶部计数：只统计当前用户可见的知识库范围，
 /// 与 <see cref="GetAiKnowledgeOpsDocumentsQuery"/> 共用同一可见性收窄口径。
 /// </summary>
 public sealed record GetAiKnowledgeOpsSummaryQuery : IQuery<AiKnowledgeOpsSummaryVo>;
 
 /// <summary>
-/// 向量删除死信分页（PRD-23 §4.4 Tab 2）：仅列出已死信的墓碑，可见性按 ReadBit 下推，
+/// 向量删除死信分页：仅列出已死信的墓碑，可见性按 ReadBit 下推，
 /// 行级 <c>CanReset</c> 用 EditBit 能力位计算。支持按知识库 / 文件名筛选。
 /// </summary>
 public sealed record GetAiKnowledgeVectorDeletesQuery(
@@ -38,5 +38,5 @@ public sealed record GetAiKnowledgeVectorDeletesQuery(
     long? KnowledgeId,
     string? Keyword) : IQuery<PageResult<AiKnowledgeVectorDeleteVo>>;
 
-/// <summary>运行期诊断快照（PRD-23 §4.5）：配置口径 + 引擎可用性 + 向量存储健康。</summary>
+/// <summary>运行期诊断快照：配置口径 + 引擎可用性 + 向量存储健康。</summary>
 public sealed record GetAiKnowledgeOpsStatusQuery : IQuery<AiKnowledgeOpsStatusVo>;

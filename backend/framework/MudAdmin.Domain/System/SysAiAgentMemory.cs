@@ -182,7 +182,7 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 规范化关键词：以「, ， ; ； 、 空白」切分 → 去空 → 忽略大小写去重（保留首次大小写）→ 排序 → ", " 拼接；
+    /// 规范化关键词：以「,， ;；、 空白」切分 → 去空 → 忽略大小写去重（保留首次大小写）→ 排序 → ", " 拼接；
     /// 空集合归一为 null；对归一后结果做长度校验。
     /// 归一后为稳定串，使 <c>FindDuplicateAsync</c> 的精确比较实现"顺序无关、分隔符无关"的近似去重。
     /// </summary>

@@ -10,7 +10,7 @@ using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>
-/// 跨库批量重新索引（PRD-23 §5.3）：按 <c>knowledgeId</c> 分组后逐组调用既有
+/// 跨库批量重新索引：按 <c>knowledgeId</c> 分组后逐组调用既有
 /// <see cref="BatchReprocessAiKnowledgeDocumentsCommand"/>，绝不自开事务、绝不直改状态。
 /// </summary>
 public sealed record CrossKnowledgeBatchReprocessCommand(IReadOnlyList<long> DocumentIds, string? OcrMode = null)
@@ -74,7 +74,7 @@ public sealed class CrossKnowledgeBatchReprocessCommandHandler(
 }
 
 /// <summary>
-/// 跨库批量删除（PRD-23 §七 C1）：与重跑同语义——按 <c>knowledgeId</c> 分组后逐组复用既有
+/// 跨库批量删除：与重跑同语义——按 <c>knowledgeId</c> 分组后逐组复用既有
 /// <see cref="BatchRemoveAiKnowledgeDocumentsCommand"/>；不可见库与不存在的 id 同等留痕，不泄露存在性。
 /// </summary>
 public sealed record CrossKnowledgeBatchRemoveCommand(IReadOnlyList<long> DocumentIds)

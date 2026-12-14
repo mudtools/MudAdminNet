@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// AI 工具运行时指标（docs/需求说明-05-AI.md §4.1.4）。
+/// AI 工具运行时指标（docs/需求说明-05-AI.md）。
 /// <para>
 /// Meter 名与平台业务挂载点一致（<c>MudAdmin</c>），由 <c>AddMudAdminObservability</c> 统一订阅，
 /// 不额外引入 exporter 依赖；维度只到工具名与结果级别，避免指标基数爆炸。

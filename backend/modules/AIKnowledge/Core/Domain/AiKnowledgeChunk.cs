@@ -23,7 +23,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>
     /// 语义来源列宽；仅诊断用（区分“区域视觉描述占位块”等机器语义来源）。
     /// <para>必须不短于 <see cref="SemanticSourceRegionDescription"/>：否则落库时被静默截断，
-    /// 常量比较与排障都会拿到半个标记（迭代 F 实测暴露）。</para>
+    /// 常量比较与排障都会拿到半个标记。</para>
     /// </summary>
     public const int MaxSemanticSourceLength = 32;
 
@@ -95,12 +95,12 @@ public sealed class AiKnowledgeChunk : AuditableEntity
 
     /// <summary>
     /// 区域视觉描述原文（机器生成）：仅供分段查看等诊断场景展示，
-    /// <b>不参与坐标契约、不作为可引用正文</b>（docs/需求说明-06-AI知识库.md §4.1.4）。
+    /// <b>不参与坐标契约、不作为可引用正文</b>（docs/需求说明-06-AI知识库.md）。
     /// </summary>
     public string? SemanticDescription { get; set; }
 
     /// <summary>
-    /// 块级摘要（索引期 LLM 产出）：进向量拼接与关键词通道，<b>不作为可引用正文</b>（PRD-25 §4.2.3）。
+    /// 块级摘要（索引期 LLM 产出）：进向量拼接与关键词通道，<b>不作为可引用正文</b>。
     /// </summary>
     public string? Summary { get; set; }
 
@@ -120,7 +120,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         }
         if (string.IsNullOrWhiteSpace(content))
         {
-            // BUG-01 / PRD-25 §4.1.3：纯图形/空表区域正文为空，语义只能靠关键词或摘要承载。
+            ///：纯图形/空表区域正文为空，语义只能靠关键词或摘要承载。
             // 放宽条件必须要求二者至少一个非空，否则“空正文块”会成为无法解释、也无法被引用核查的脏数据。
             if (string.IsNullOrWhiteSpace(keywords) && string.IsNullOrWhiteSpace(summary))
             {

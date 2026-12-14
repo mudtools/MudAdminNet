@@ -1,18 +1,12 @@
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// <c>naive_merge</c> 分组内核。
-/// <para>
-/// 只负责"哪些相邻片段并入同一块"的判定，不产生字符串：
-/// 给定目标上限 <c>target</c> 与重叠字符数 <c>overlap</c>，阈值取
-/// <c>target - overlap</c> —— 即 <c>token_size * (100 - overlapped_percent) / 100</c>
-/// 在"百分比由重叠长度折算"时的等价式（本项目按字符计量，不引入 tokenizer）。
-/// 当当前块已达到阈值，或并入下一片段会突破硬上限时，开启新块（UNDER_CAP 语义）。
-/// </para>
-/// <para>
-/// 单片段超过硬上限时原样作为独立分组返回（<see cref="NaiveGroup.Oversized"/> = true），
-/// 由调用方沿用既有递归/RuneBoundary 护栏继续切分，确保坐标与代理对安全不被破坏。
-/// </para>
+/// <c>naive_merge</c> 分组内核：只判定哪些相邻片段并入同一块，不产生字符串。
+/// 给定目标上限 <c>target</c> 与重叠字符数 <c>overlap</c>，阈值取 <c>target - overlap</c>
+/// （等价于 <c>token_size * (100 - overlapped_percent) / 100</c>，本项目按字符计量、不引入 tokenizer）。
+/// 当前块达阈值、或并入下一片段会突破硬上限时开启新块（UNDER_CAP 语义）；
+/// 单片段超硬上限时原样作独立分组返回（<see cref="NaiveGroup.Oversized"/> = true），
+/// 由调用方沿既有递归/RuneBoundary 护栏继续切分，保证坐标与代理对安全。
 /// </summary>
 internal static class NaiveChunkMerger
 {

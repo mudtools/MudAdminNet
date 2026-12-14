@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Identity.Social;
 
 /// <summary>
-/// 第三方登录提供方（对应源端 SocialUtils，ISocialAuthProvider 默认实现）。
+/// 第三方登录提供方（ISocialAuthProvider 默认实现）。
 /// 已落地：
 /// - 平台存在性校验（justauth.type.{source} 缺失即"暂不支持"）；
 /// - state 一次性校验（social_state:{state}，防 CSRF，源 JustAuth 默认语义）；

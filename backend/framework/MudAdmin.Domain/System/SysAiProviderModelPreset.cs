@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// 模型模板预设（<c>sys_ai_provider_model_preset</c>；PRD-23 §3.3 / FR-5.11）：
+/// 模型模板预设：
 /// 模型页「从模板快速填充」的后端唯一真源，替代前端静态预设。
 /// <para>
 /// 口径：同供应商内模型名唯一；Embedding 模板必须带正整数维度；Rerank 不得带维度（端点由后端补 /rerank）；

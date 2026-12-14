@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Platform.Serialization.Translation;
 
-/// <summary>翻译派发服务：按类型键路由到翻译实现（对应源 translationMap 查找语义）</summary>
+/// <summary>翻译派发服务：按类型键路由到翻译实现</summary>
 public class TranslationServiceTests
 {
     private sealed class StubProvider(string typeKey) : TranslationProviderBase

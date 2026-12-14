@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 菜单控制器（对应源 SysMenuController，/system/menu 路由 1:1 复刻）。
+/// 菜单控制器（/system/menu 路由 1:1 复刻）。
 /// getRouters 供登录后动态路由使用（无权限注解）；其余端点权限码与源 @SaCheckPermission 一致
 /// （源端另叠加 @SaCheckRole(superadmin)，由全局权限过滤器对超管放行等价实现）。
 /// </summary>

@@ -48,7 +48,7 @@ public sealed record AiVectorFilter(
 /// <summary>
 /// 命中高亮区间（UTF-16 下标，<c>[Start, End)</c>），相对展示用 snippet。
 /// <para>
-/// 单一实现约束（PRD-25 §4.6.1）：区间由后端按检索词计算并合并去重，前端只渲染；
+/// 单一实现约束：区间由后端按检索词计算并合并去重，前端只渲染；
 /// 无原文权限时区间基于脱敏后片段计算。
 /// </para>
 /// </summary>
@@ -197,11 +197,11 @@ public sealed record AiKnowledgeIndexChunk(
     string PrefixText = "",
     string? Keywords = null,
     string? Questions = null,
-    /// <summary>语义来源标记；仅诊断用，正文为空时必须非空（docs/需求说明-06-AI知识库.md §4.1.3）。</summary>
+    /// <summary>语义来源标记；仅诊断用，正文为空时必须非空（docs/需求说明-06-AI知识库.md）。</summary>
     string? SemanticSource = null,
     /// <summary>区域视觉描述原文；供预览/排障展示，<b>不作为可引用正文</b>。</summary>
     string? SemanticDescription = null,
-    /// <summary>块级摘要（PRD-25 §4.2.3）：进向量拼接与关键词通道，不作为可引用正文。</summary>
+    /// <summary>块级摘要：进向量拼接与关键词通道，不作为可引用正文。</summary>
     string? Summary = null);
 
 /// <summary>
@@ -224,7 +224,7 @@ public sealed record AiKnowledgeChunkEnhanceRequest(
     long OwnerUserId,
     int MaxBlocks,
     bool? AutoQuestions = null,
-    /// <summary>摘要开关覆盖；null 时取 <c>Ai:Rag:AutoSummary</c>（PRD-25 §4.2.3）。</summary>
+    /// <summary>摘要开关覆盖；null 时取 <c>Ai:Rag:AutoSummary</c>。</summary>
     bool? AutoSummary = null);
 
 /// <summary>单个分块的增强结果；字段为空表示该块未产出或未增强。</summary>
@@ -346,7 +346,7 @@ public sealed record AiKnowledgeRetrievalRequest(
 
 /// <summary>
 /// 引用片段正文块：与 <see cref="AiKnowledgeRetrievalResult.Citations"/> 同序（<c>CitationIndex</c> 为 0 基），
-/// 供上层按作用域白名单<b>重建上下文</b>——只删引用而保留原文会让越界内容继续进 prompt（BUG-06）。
+/// 供上层按作用域白名单<b>重建上下文</b>——只删引用而保留原文会让越界内容继续进 prompt。
 /// </summary>
 public sealed record AiKnowledgeContextBlock(int CitationIndex, string Body);
 

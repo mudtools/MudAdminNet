@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Scheduling;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// 正常任务-类继承示例（对应源端 TestClassJobExecutor，继承 AbstractJobExecutor）。
+/// 正常任务-类继承示例（继承 AbstractJobExecutor）。
 /// 源端未显式标注 @JobExecutor，SnailJob 按类名驼峰注册为 testClassJobExecutor；此处按该名对齐。
 /// </summary>
 [JobExecutor("testClassJobExecutor", Group = SchedulingConstants.DemoGroup, Description = "正常任务-类继承示例（源 TestClassJobExecutor）")]

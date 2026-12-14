@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption;
 
 /// <summary>
-/// 密文编码/解码（对应源 HexUtil/Base64 + SecureUtil.decode）。
+/// 密文编码/解码。
 /// 解码规则与源一致：全十六进制字符先按 Hex 解，否则按 Base64 解。
 /// </summary>
 internal static class CryptoCodec

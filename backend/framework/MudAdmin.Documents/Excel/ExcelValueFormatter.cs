@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Excel;
 namespace MudAdmin.Documents.Excel;
 
 /// <summary>
-/// 单元格值转换（对应源 ExcelDictConvert / readConverterExp 语义）：
+/// 单元格值转换
 /// 导出把值转标签，导入把标签转回值；解析失败时保持原样，交由后续校验暴露问题。
 /// </summary>
 internal static class ExcelValueFormatter

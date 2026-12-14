@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 事件等待记录展示文案与查询范围（对应源 FlwEventWaitServiceImpl 的 EVENT_TYPE_NAMES / STATUS_NAMES 静态表）。
+/// 事件等待记录展示文案与查询范围（EVENT_TYPE_NAMES / STATUS_NAMES 静态表）。
 /// 文案只服务运维查询页，不参与引擎判定。
 /// </summary>
 public static class WorkflowEventNames

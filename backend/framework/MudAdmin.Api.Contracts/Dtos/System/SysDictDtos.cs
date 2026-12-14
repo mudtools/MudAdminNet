@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 字典类型视图对象（对应源 SysDictTypeVo；字段与响应契约 1:1，dictId 经全局管线转字符串）。
+/// 字典类型视图对象（字段与响应契约 1:1，dictId 经全局管线转字符串）。
 /// </summary>
 public class SysDictTypeVo
 {
@@ -22,7 +22,7 @@ public class SysDictTypeVo
 }
 
 /// <summary>
-/// 字典类型业务对象（对应源 SysDictTypeBo；Controller 绑定入参，校验见 SysDictValidators）。
+/// 字典类型业务对象（Controller 绑定入参，校验见 SysDictValidators）。
 /// 同一个类同时承载列表筛选（dictName/dictType）与新增/修改表单。
 /// </summary>
 public class SysDictTypeBo
@@ -41,7 +41,7 @@ public class SysDictTypeBo
 }
 
 /// <summary>
-/// 字典数据视图对象（对应源 SysDictDataVo；字段与响应契约 1:1）。
+/// 字典数据视图对象（字段与响应契约 1:1）。
 /// </summary>
 public class SysDictDataVo
 {
@@ -77,7 +77,7 @@ public class SysDictDataVo
 }
 
 /// <summary>
-/// 字典数据业务对象（对应源 SysDictDataBo；Controller 绑定入参，校验见 SysDictValidators）。
+/// 字典数据业务对象（Controller 绑定入参，校验见 SysDictValidators）。
 /// 同一个类同时承载列表筛选（dictSort/dictLabel/dictType）与新增/修改表单；
 /// createDept 由持久化 AOP 自动填充，不参与绑定。
 /// </summary>
@@ -112,7 +112,7 @@ public class SysDictDataBo
 }
 
 /// <summary>
-/// 字典类型通用 DTO（对应源端 DictTypeDTO，供跨模块只读消费方使用）。
+/// 字典类型通用 DTO（供跨模块只读消费方使用）。
 /// </summary>
 public class DictTypeDto
 {
@@ -130,7 +130,7 @@ public class DictTypeDto
 }
 
 /// <summary>
-/// 字典数据通用 DTO（对应源端 DictDataDTO，供跨模块只读消费方使用）。
+/// 字典数据通用 DTO（供跨模块只读消费方使用）。
 /// </summary>
 public class DictDataDto
 {

@@ -24,7 +24,6 @@ internal enum TokenResponseStyle
 
 /// <summary>
 /// 平台 OAuth2 声明式配置：描述"授权码换令牌 + 拉取用户信息"两步的平台差异
-/// （对应源 JustAuth 各 AuthRequest 实现中差异点的声明式收敛）。
 /// 端点 URL 支持 {serverUrl} 占位符（自托管平台）；用户信息查询/表单值支持
 /// {token}/{openid}/{uid}/{clientId} 占位符；字段值为 JSON 点路径（如 "id"、"data.user.id"）。
 /// 未收录平台由配置提供 TokenUrl/UserInfoUrl 后复用标准流程（见 PlatformCatalog.FromConfig）。
@@ -40,7 +39,7 @@ internal sealed record OAuth2Profile
     /// <summary>授权参数名（默认 client_id；微信系平台为 appid）</summary>
     public string AuthorizeClientIdParam { get; init; } = "client_id";
 
-    // —— 令牌交换 ——
+    // 令牌交换
 
     /// <summary>令牌端点（支持 {serverUrl} 占位符）</summary>
     public required string TokenUrlTemplate { get; init; }
@@ -84,7 +83,7 @@ internal sealed record OAuth2Profile
     /// <summary>openid 拉取端点（QQ：返回 JSONP 包裹的 callback(...)），仅在令牌响应无 openid 时请求</summary>
     public string? OpenIdJsonpUrlTemplate { get; init; }
 
-    // —— 用户信息 ——
+    // 用户信息
 
     /// <summary>用户信息端点（支持 {serverUrl} 占位符）</summary>
     public string? UserInfoUrlTemplate { get; init; }
@@ -98,7 +97,7 @@ internal sealed record OAuth2Profile
     /// <summary>用户信息请求固定头（github 需 User-Agent）</summary>
     public Dictionary<string, string> UserInfoHeaders { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // —— 用户信息字段映射（JSON 点路径；缺失/无值自动取 null）——
+    // 用户信息字段映射（JSON 点路径；缺失/无值自动取 null）
 
     /// <summary>平台唯一 ID（源 AuthUser.uuid）</summary>
     public required string UuidField { get; init; }

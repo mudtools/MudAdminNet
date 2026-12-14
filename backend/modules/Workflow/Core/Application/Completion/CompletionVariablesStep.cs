@@ -10,7 +10,6 @@ namespace MudAdmin.Modules.Workflow.Application.Completion;
 /// <summary>
 /// 办理链第 2 步：办理入参归一（弹窗指定办理人/抄送/通知）、变量合并、
 /// 派发节点/定义/全局 START 监听器并生成变量快照。
-/// 对应源 <c>CompletePrepareComponent</c> + <c>ListenerUtil.startListener</c>。
 /// </summary>
 public sealed partial class CompletionVariablesStep(
     WorkflowListenerDispatcher listeners,

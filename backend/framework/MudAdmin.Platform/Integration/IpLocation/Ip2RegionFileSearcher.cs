@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace MudAdmin.Platform.Integration.IpLocation;
 
 /// <summary>
-/// 基于 ip2region xdb 离线库的查询实现（对应源 RegionUtils 的 BufferCache 策略）：
+/// 基于 ip2region xdb 离线库的查询实现（BufferCache 策略）
 /// 单例注册；xdb 文件在首次查询时延迟加载，缺失/损坏只记录一次警告并降级（返回 null）。
 /// 源端把整个 xdb 读入内存（BufferCache），本端默认同为 Content 策略，可经配置切换为低内存策略。
 /// </summary>

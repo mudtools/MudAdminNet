@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Excel;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 用户导入（对应源 /system/user/importData + SysUserImportListener）：
+/// 用户导入
 /// 逐行处理并累计成功/失败（不整体回滚，与源端一致）；失败汇总在 <see cref="ExcelImportResult{T}.Analysis"/>。
 /// Content 以字节数组承载，避免命令持有不可重放的 Stream。
 /// </summary>

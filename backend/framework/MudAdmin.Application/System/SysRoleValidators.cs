@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 角色入参校验（对应源 SysRoleBo 的 jakarta.validation 约束）：
+/// 角色入参校验（jakarta.validation 约束）
 /// roleName/roleKey 非空且限长、roleSort 必填。
 /// 源端 editPermission/changeStatus 无 @Validated，故不挂载本组规则。
 /// </summary>

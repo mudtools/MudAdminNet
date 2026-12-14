@@ -51,7 +51,7 @@ public sealed class GetJobOverviewQueryHandler(
     }
 
     /// <summary>
-    /// 执行端运行态判定（docs/需求说明-06-AI知识库.md §F1）：单机注册表（Single）拿不到跨进程事实，
+    /// 执行端运行态判定：单机注册表（Single）拿不到跨进程事实，
     /// 恒为 undetectable（不误报"执行端离线"）；Redis 注册表按 role=worker 记录的有无与在线标记分三态。
     /// </summary>
     private static string ResolveWorkerStatus(string instanceRegistry, IReadOnlyList<InstanceHeartbeatInfo> instances)

@@ -10,7 +10,7 @@ using UglyToad.PdfPig.Writer;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// PDF 整页渲染（docs/需求说明-06-AI知识库.md §4.1）：
+/// PDF 整页渲染（docs/需求说明-06-AI知识库.md）：
 /// 文字转曲/扫描件无文字层时，渲染是第四级识别的唯一输入，必须产出合法 PNG 且失败不抛异常。
 /// </summary>
 public class PdfPageRendererTests

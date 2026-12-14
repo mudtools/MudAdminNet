@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// DAG 工作流任务-模拟微信账单（对应源端 WechatBillTask，@JobExecutor(name = "wechatBillTask")）：
+/// DAG 工作流任务-模拟微信账单（@JobExecutor(name = "wechatBillTask")）
 /// 读取 wfContext.settlementDate，生成微信账单写入上下文 wechat 键，并持久化回 JobDataMap。
 /// </summary>
 [JobExecutor("wechatBillTask", Group = SchedulingConstants.DemoGroup, Description = "DAG工作流任务-模拟微信账单")]

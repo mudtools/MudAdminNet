@@ -9,10 +9,10 @@ using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Application.Auth;
 
-/// <summary>发送短信验证码（对应源 GET /resource/sms/code；匿名 + 60 秒 1 次限流）</summary>
+/// <summary>发送短信验证码（匿名 + 60 秒 1 次限流）</summary>
 public sealed record SendSmsCodeCommand(string? PhoneNumber) : ICommand<object?>;
 
-/// <summary>发送邮箱验证码（对应源 GET /resource/email/code；匿名 + 60 秒 1 次限流）</summary>
+/// <summary>发送邮箱验证码（匿名 + 60 秒 1 次限流）</summary>
 public sealed record SendEmailCodeCommand(string? Email) : ICommand<object?>;
 
 /// <summary>

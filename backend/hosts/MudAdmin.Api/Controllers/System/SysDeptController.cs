@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 部门控制器（对应源 SysDeptController，/system/dept 路由 1:1 复刻）。
+/// 部门控制器（/system/dept 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
 /// 数据范围/名称唯一/下级与用户岗位占用等规则在 Application/Domain 层。
 /// </summary>

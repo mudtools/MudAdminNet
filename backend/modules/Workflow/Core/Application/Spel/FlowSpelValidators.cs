@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>流程 SpEL 表达式入参校验（对应源 FlowSpelBo 的 @NotBlank 约束）</summary>
+/// <summary>流程 SpEL 表达式入参校验（@NotBlank 约束）</summary>
 public sealed class FlowSpelBoValidator : AbstractValidator<FlowSpelBo>
 {
     public FlowSpelBoValidator()

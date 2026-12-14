@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace MudAdmin.Platform.Integration.IpLocation;
 
 /// <summary>
-/// IP 归属地解析（对应源 AddressUtils.getRealAddressByIP + RegionUtils.getRegion）：
+/// IP 归属地解析
 /// ① 清洗 HTML 标签（源 HtmlUtil.cleanHtmlTag）；
 /// ② 非 IPv4/IPv6 → "XX XX"；
 /// ③ 内网/环回/链路本地/共享地址 → "内网IP"（不查库）；
@@ -78,7 +78,7 @@ public sealed partial class IpLocationService(
         => string.IsNullOrWhiteSpace(ip) ? string.Empty : HtmlTagRegex().Replace(ip, string.Empty).Trim();
 
     /// <summary>
-    /// 内网判定（对齐源 NetUtil.isInnerIP / NetUtil.isInnerIPv6）：
+    /// 内网判定
     /// IPv4 10/8、172.16/12、192.168/16、127/8、169.254/16、100.64/10；
     /// IPv6 通配符、环回、链路本地（fe80::/10）、站点本地（fec0::/10）。
     /// </summary>

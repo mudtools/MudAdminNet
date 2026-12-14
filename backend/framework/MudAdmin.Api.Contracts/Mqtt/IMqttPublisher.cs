@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Mqtt;
 
 /// <summary>
-/// MQTT 发布端口（对应源 mica-mqtt <c>MqttClientTemplate</c>）：跨模块发消息的唯一入口。
+/// MQTT 发布端口：跨模块发消息的唯一入口。
 /// 实现位于 Infrastructure（MQTTnet 客户端）；未启用或未连接时返回 false，由调用方决定是否报错。
 /// </summary>
 public interface IMqttPublisher

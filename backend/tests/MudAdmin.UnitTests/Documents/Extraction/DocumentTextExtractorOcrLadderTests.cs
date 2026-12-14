@@ -16,7 +16,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 文本来源选择与识别预算（docs/需求说明-06-AI知识库.md §5.3 / §5.10）：
+/// 文本来源选择与识别预算（docs/需求说明-06-AI知识库.md /）：
 /// 文字层零 OCR、无文字层走渲染 + 识别、渲染失败才退回内嵌位图、
 /// 引擎不可用不消费预算、预算按页去重、版面只消费已渲染的页面图。
 /// </summary>
@@ -100,7 +100,7 @@ public sealed class DocumentTextExtractorOcrLadderTests
         Assert.True(result.OcrApplied);
         Assert.Equal([1], result.OcrPages);
         Assert.Contains("渲染识别正文", result.Text);
-        // 每页最多渲染一次（PRD-24 流水线前提）
+        // 每页最多渲染一次
         Assert.Equal(1, renderer.RenderCounts[1]);
     }
 
@@ -194,7 +194,7 @@ public sealed class DocumentTextExtractorOcrLadderTests
             .ExtractAsync(BuildPdf(["BODY", null]), "混合.pdf", Limits);
 
         // 文字层页只做版面（每页一次、输入带几何）；无正文的 OCR 页按分级降级跳过版面，
-        // 不再为“没有内容可增强”的页消耗版面预算（docs/需求说明-06-AI知识库.md §4.3）。
+        // 不再为“没有内容可增强”的页消耗版面预算（docs/需求说明-06-AI知识库.md）。
         Assert.True(result.Success, result.Error);
         Assert.Equal(1, analyzer.Calls);
         Assert.Equal([1], analyzer.Pages);

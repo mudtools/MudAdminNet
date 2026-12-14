@@ -5,16 +5,10 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// PDF 文字层乱码检测（纯算法无模型依赖）。
-/// <para>
-/// 两类乱码：
+/// PDF 文字层乱码检测（纯算法无模型依赖）。两类乱码：
 /// ① 单字符不可映射（PUA / U+FFFD / 控制符 / Unicode Cn/Cs）或 pdfminer 的 <c>(cid:N)</c> 占位；
-/// ② 子集字体编码损坏——文字层几乎全是 ASCII 标点、没有 CJK 输出，但字符来自带子集前缀的字体。
-/// </para>
-/// <para>
-/// 检测命中后由 <see cref="DocumentTextExtractor"/> 决定是否清空文字层并进入整页渲染 OCR；
-/// 本地 OCR 不可用时保留原文字层并注记，避免"清了文字层又识别不出来"导致整页丢内容。
-/// </para>
+/// ② 子集字体编码损坏——文字层几乎全为 ASCII 标点、无 CJK 输出，但字符来自带子集前缀的字体。
+/// 命中后由 <see cref="DocumentTextExtractor"/> 决定是否清空文字层并进入整页渲染 OCR；本地 OCR 不可用时保留原文字层并注记，避免"清了文字层又识别不出来"导致整页丢内容。
 /// </summary>
 public static class PdfGarbledTextDetector
 {

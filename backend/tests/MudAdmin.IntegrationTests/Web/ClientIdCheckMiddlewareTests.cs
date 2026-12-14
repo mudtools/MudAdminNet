@@ -33,7 +33,7 @@ namespace MudAdmin.IntegrationTests.Web;
 /// <summary>
 /// clientid 必传语义回归（docs/需求说明-02-组织机构权限架构.md，离线直接驱动）：
 /// 核心不变量——已认证请求且 token 含 clientid claim 时，header/Query 均缺失即拒绝
-/// （对齐源端 SecurityConfig"必传"语义）；SSE EventSource 走 Query 传参放行；
+/// ；SSE EventSource 走 Query 传参放行
 /// 策略读取失败按 ClientCheck:FailOpen 决定放行/拒绝。
 /// </summary>
 [Trait("Category", "Component")]

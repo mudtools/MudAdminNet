@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Monitor;
 
 /// <summary>
-/// 在线用户监控控制器（对应源 SysUserOnlineController，/monitor/online 路由 1:1 复刻）。
+/// 在线用户监控控制器（/monitor/online 路由 1:1 复刻）。
 /// 会话事实源为 Redis 会话快照（TokenConstants.LOGIN_TOKEN_PREFIX 键空间）。
 /// </summary>
 [ApiController]

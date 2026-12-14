@@ -5,7 +5,7 @@ using MudAdmin.Api.Contracts.Auth;
 namespace MudAdmin.Identity.Social.OAuth2;
 
 /// <summary>
-/// 内置平台 OAuth2 目录（对应源 JustAuth AuthRequest 工厂"标准授权码"子集的声明式收敛）。
+/// 内置平台 OAuth2 目录。
 /// 端点与字段取自各平台公开 OAuth2 文档（2026-11 核对）；字段值为用户信息 JSON 的点路径。
 /// 未收录平台（dingtalk/alipay_lifecode/microsoft/...）需在配置补齐 token-url + user-info-url，
 /// 由 <see cref="FromConfig"/> 兜底为通用标准流程（默认字段映射见其注释）。

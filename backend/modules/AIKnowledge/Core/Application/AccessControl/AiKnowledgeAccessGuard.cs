@@ -23,7 +23,7 @@ public interface IAiKnowledgeAccessGuard
     /// <see cref="AiKnowledgeVisibilityPushdown.Exists{TChild}"/> 组装跨库 EXISTS 下推。
     /// <para>
     /// <b>不要</b>把 <see cref="ApplyVisibilityAsync"/> 得到的 <see cref="ISelect{T}"/>（或本方法返回的谓词）
-    /// 以外部变量形式嵌入另一个查询的 <c>Any()</c>：FreeSql 3.5.312 会把内部 Where 条件错误绑定到外层表别名，
+    /// 以外部变量形式嵌入另一个查询的 <c>Any</c>：FreeSql 3.5.312 会把内部 Where 条件错误绑定到外层表别名，
     /// 生成恒假条件并静默返回空集；必须经 <see cref="AiKnowledgeVisibilityPushdown"/> 在同一条内联 lambda 内重组。
     /// </para>
     /// </summary>

@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Platform.Serialization.Translation.Providers;
 
-/// <summary>用户ID → 昵称（对应源 NicknameTranslationImpl，TransConstant.USER_ID_TO_NICKNAME）</summary>
+/// <summary>用户ID → 昵称（TransConstant.USER_ID_TO_NICKNAME）</summary>
 public sealed class NicknameTranslationProvider(
     ITranslationLookupStore store,
     ICacheStore cache,

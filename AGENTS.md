@@ -100,6 +100,8 @@ CI 与本地门禁等价（`.github/workflows/`：backend-gate / frontend-gate /
 ## 8. 通用约定与交付定义
 
 - 注释、日志、用户可见错误文案用中文。
+- 注释禁止工单号 / 里程碑号 / 文档章节号（`BUG-\d+`、`PRD-\d+`、`迭代 [A-Z]`、`M\d-\d+`、`§\s*\d`）—— `CommentHygieneArchitectureTests` G-1 红；需求语义只留文件级指针（`docs/需求说明-0X-*.md`），不钉章节号。
+- 注释禁止装饰线（`// ——`、`// ===`、`// ***`）—— G-2 红；禁止复述本文件与 `backend/AGENTS.md` 已有的门禁规则（改为一行指针），后端注释的位置预算与其余硬规则见 `backend/AGENTS.md`「工程约定 · 注释」—— 人工检查 + PR 模板。
 - 不要顺手修无关 warning、无关格式或无关重构来扩大 diff；`dotnet build` 的 400+ warning / 0 error 是既有基线。
 - 用例缺环境必须 `Skip.If(...)` 显式跳过，**禁止 `if (!ready) return;` 冒充通过** —— 跳过会进报告，假绿不会。
 - 交付 = 门禁全绿：后端 `./tools/gate.ps1`（发布前 `-Profile Full`）；前端 `pnpm lint && pnpm typecheck && pnpm test:unit`，动了构建产物或依赖边界再跑 `pnpm gate`。

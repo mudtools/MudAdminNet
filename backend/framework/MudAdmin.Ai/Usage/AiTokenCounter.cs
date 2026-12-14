@@ -9,19 +9,17 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Usage;
 
 /// <summary>
-/// token 计数实现（PRD-23 §3.2）：与知识分块、上下文用量共用 <see cref="TokenCounter"/>，
+/// token 计数实现：与知识分块、上下文用量共用 <see cref="TokenCounter"/>，
 /// 保证「触发」「裁剪」「用量展示」同一口径。
 /// </summary>
-public sealed class AiTokenCounter : IAiTokenCounter
+public sealed class AiTokenCounter(IOptionsMonitor<AiOptions> options) : IAiTokenCounter
 {
     /// <summary>密度样本长度：足够抵消 tokenizer 的分块误差，又不至于每次构造超大字符串。</summary>
     private const int DensitySampleChars = 512;
 
     private static readonly ConcurrentDictionary<string, double> DensityCache = new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly IOptionsMonitor<AiOptions> _options;
-
-    public AiTokenCounter(IOptionsMonitor<AiOptions> options) => _options = options;
+    private readonly IOptionsMonitor<AiOptions> _options = options;
 
     /// <inheritdoc />
     public int Count(string text) => TokenCounter.Count(_options.CurrentValue.Rag.ChunkTokenizerModel, text);

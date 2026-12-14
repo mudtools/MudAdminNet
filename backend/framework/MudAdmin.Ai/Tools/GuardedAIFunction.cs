@@ -12,16 +12,11 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 工具运行时护栏装饰器（docs/需求说明-05-AI.md §4.1.2）：
-/// 工具级超时、异常转结构化错误信封、结果硬上限、耗时与字符数指标。
-/// <para>
-/// 超时用链接令牌，不吞掉用户主动取消；错误统一为 JSON 文本，模型可据此改用其他工具或收口。
+/// 工具运行时护栏装饰器（docs/需求说明-05-AI.md）：工具级超时、异常转结构化错误信封、结果硬上限、
+/// 耗时与字符数指标。超时用链接令牌，不吞用户主动取消；错误统一为 JSON 文本供模型换工具或收口。
 /// 元数据（<see cref="UnderlyingMethod"/>/<see cref="AdditionalProperties"/>/<see cref="JsonSerializerOptions"/>）
-/// 必须完整转发，否则依赖反射元数据的中间件会退化。
-/// </para>
-/// <para>
-/// 截断只对字符串结果生效；文档工具在内部先按业务上限截断并返回合法 JSON，避免把 JSON 截成非法文本。
-/// </para>
+/// 必须完整转发，否则依赖反射元数据的中间件退化。截断只对字符串结果生效，文档工具先按业务上限
+/// 内部截断并返回合法 JSON，避免把 JSON 截成非法文本。
 /// </summary>
 internal sealed class GuardedAIFunction(
     AIFunction inner,

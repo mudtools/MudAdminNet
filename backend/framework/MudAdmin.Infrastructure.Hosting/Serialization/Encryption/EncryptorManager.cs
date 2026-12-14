@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Serialization.Encryption;
 
 /// <summary>
-/// 加解密管理器（对应源 EncryptorManager + EncryptContextFactory）：
+/// 加解密管理器
 /// 1) 按字段注解合并默认配置得到加密上下文（算法/编码/秘钥逐项回落）；
 /// 2) 按上下文缓存加密器实例（源用 algorithm+encode+password+publicKey+privateKey 做缓存键）；
 /// 3) 统一拼接/剥离密文头（源 Constants.ENCRYPT_HEADER），实现幂等与存量明文兼容。

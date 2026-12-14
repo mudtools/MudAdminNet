@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
 
 /// <summary>
-/// 库级表格行粒度（PRD-25 §4.2 / BUG-02）：<c>table</c> 预设下每 N 个数据行一片，
+/// 库级表格行粒度：<c>table</c> 预设下每 N 个数据行一片，
 /// 表头原文进 <see cref="TextChunk.PrefixText"/>；未配置时必须逐位沿用既有整表路径。
 /// </summary>
 public sealed class TableRowsPerChunkTests

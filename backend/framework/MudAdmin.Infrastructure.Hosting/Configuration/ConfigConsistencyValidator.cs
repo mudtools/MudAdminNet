@@ -384,7 +384,7 @@ public static class ConfigConsistencyValidator
                 "Ai:Rag:ChunkOverlapChars 不能超过 ChunkTargetChars 的一半（前缀回填语义下重叠过大会放大块体积）"));
         }
 
-        // BUG-04：软上限必须小于硬上限，否则告警永远不会触发，等于静默关闭能力。
+        //：软上限必须小于硬上限，否则告警永远不会触发，等于静默关闭能力。
         var maxDocumentChars = rag.GetValue("MaxDocumentChars", ragDefaults.MaxDocumentChars);
         var oneChunkSoftLimit = rag.GetValue("OneChunkSoftLimit", ragDefaults.OneChunkSoftLimit);
         var pageChunkSoftLimit = rag.GetValue("PageChunkSoftLimit", ragDefaults.PageChunkSoftLimit);
@@ -400,7 +400,7 @@ public static class ConfigConsistencyValidator
                 "Ai:Rag:PageChunkSoftLimit 不能为负数（0 表示不告警）"));
         }
 
-        // BUG-03：候选规模上限必须显式校验。历史上这两处配置被 Math.Clamp(..., 1, 100) 静默截断，
+        //：候选规模上限必须显式校验。历史上这两处配置被 Math.Clamp(..., 1, 100) 静默截断，
         // 运维把值写成 200 不报错、不告警、不生效——“配置写了等于没写”比缺失更难查。
         // 超限直接拒绝启动；确需更大容量时抬 AiRagOptions.MaxRetrievalCandidates 常量并做容量评估。
         var hybridSearchCandidateLimit = rag.GetValue("HybridSearchCandidateLimit",
@@ -420,8 +420,8 @@ public static class ConfigConsistencyValidator
                 "或联系管理员评估后提高 AiRagOptions.MaxRetrievalCandidates"));
         }
 
-        // F：区域语义描述预算（BUG-01）。抽取器对超预算的区域一律跳过，配成负数或过大值都不会报错，
-        // 只会让“开了开关却永远没有描述 / 成本失控”继续静默——与 BUG-03 同类问题，启动期拦住。
+        // F：区域语义描述预算。抽取器对超预算的区域一律跳过，配成负数或过大值都不会报错，
+        // 只会让“开了开关却永远没有描述 / 成本失控”继续静默——与同类问题，启动期拦住。
         // 注意 0 的语义按 AiRagOptions 口径：区域数为 0 = 不做区域描述；时长为 0 = 不限时长，均属合法。
         var regionDescribeMaxCount = rag.GetValue("RegionDescribeMaxCount", ragDefaults.RegionDescribeMaxCount);
         var regionDescribeBudgetSeconds = rag.GetValue("RegionDescribeBudgetSeconds",
@@ -452,7 +452,7 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ChunkingStrategy 仅支持 Recursive、TokenAware、Hierarchical、Semantic"));
         }
-        // OCR 模型规格（docs/需求说明-06-AI知识库.md §7.1）：非法值会让抽取静默落回 Small 并在 digest 里产生
+        // OCR 模型规格（docs/需求说明-06-AI知识库.md）：非法值会让抽取静默落回 Small 并在 digest 里产生
         // “配置改了但摘要没变”的错觉，因此启动期直接拒绝。
         var ocrModelSize = rag.GetValue("OcrModelSize", ragDefaults.OcrModelSize);
         if (!DocumentOcrModelSizeParser.IsValid(ocrModelSize))
@@ -461,7 +461,7 @@ public static class ConfigConsistencyValidator
                 "Ai:Rag:OcrModelSize 仅支持 Tiny、Small、Medium"));
         }
 
-        // OCR 执行档位（docs/需求说明-06-AI知识库.md §6.2）：非法值一律 Error 拒绝启动，与 OcrModelSize 同口径。
+        // OCR 执行档位：非法值一律 Error 拒绝启动，与 OcrModelSize 同口径。
         var ocr = configuration.GetSection("Ai:Rag:Ocr");
         var ocrDefaults = new AiRagOcrOptions();
         var backend = ocr.GetValue("Backend", ocrDefaults.Backend);
@@ -499,7 +499,7 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:Ocr 的 Det* 参数越界：DetLimitSideLength 32..4096、DetBoxThreshold 0..1、DetUnclipRatio 1..3、DetMaxCandidates 1..10000"));
         }
-        // RecBatchLines 显式 0 会被组件构造直接抛 ArgumentOutOfRangeException（PRD-25 §4.2），启动期拒绝而不是首次识别时崩。
+        // RecBatchLines 显式 0 会被组件构造直接抛 ArgumentOutOfRangeException，启动期拒绝而不是首次识别时崩。
         if (recBatchLines < 0)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
@@ -521,7 +521,7 @@ public static class ConfigConsistencyValidator
                 "Ai:Rag:Ocr:LowConfidenceThreshold 必须在 0..1 之间"));
         }
 
-        // 版面/表格执行档位（docs/需求说明-06-AI知识库.md §6.2）。
+        // 版面/表格执行档位。
         var layoutSection = configuration.GetSection("Ai:Rag:Layout");
         var layoutDefaults = new AiRagLayoutOptions();
         var scoreThreshold = layoutSection.GetValue("ScoreThreshold", layoutDefaults.ScoreThreshold);
@@ -542,7 +542,7 @@ public static class ConfigConsistencyValidator
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:Layout:MaxTablesPerPage 不能为负（0 表示禁用表格结构识别）"));
         }
-        // 版面关闭但印章识别开着：印章只能退回“整页检测”，每页多一次检测推理（docs/需求说明-06-AI知识库.md §5.6）。
+        // 版面关闭但印章识别开着：印章只能退回“整页检测”，每页多一次检测推理。
         // 配置本身可跑，只是成本高于预期，因此只告警不拒绝启动。
         if (rag.GetValue("SealRecognitionEnabled", ragDefaults.SealRecognitionEnabled)
             && !rag.GetValue("LayoutAnalysisEnabled", ragDefaults.LayoutAnalysisEnabled))

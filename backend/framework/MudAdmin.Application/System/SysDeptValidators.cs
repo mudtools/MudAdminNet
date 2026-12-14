@@ -6,7 +6,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 部门入参校验（对应源 SysDeptBo 的 jakarta.validation 约束）：
+/// 部门入参校验（jakarta.validation 约束）
 /// deptName 非空且 ≤30、deptCategory ≤100、orderNum 必填、phone ≤11、email 格式与 ≤50。
 /// </summary>
 public sealed class SysDeptBoValidator : AbstractValidator<SysDeptBo>

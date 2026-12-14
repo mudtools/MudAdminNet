@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 短信配置（对应源 sms4j blends 多配置，docs/需求说明-01-系统基础设施.md）：
+/// 短信配置
 /// 支持按 configKey 配置多套厂商账号，<see cref="DefaultConfigKey"/> 未指定时取第一套有效配置；
 /// 服务商由每套 <see cref="SmsProviderConfig.Provider"/> 决定，未启用/无可用配置时退化为日志实现。
 /// </summary>

@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
 /// 办理人兜底回归用例：节点 ext.ApproverFallback 的三类取值
-/// —— 静态兜底（user:/dept:…）、候选池（candidate，认领后办理）、挂起（suspend，由改派接手）。
+/// 静态兜底（user:/dept:…）、候选池（candidate，认领后办理）、挂起（suspend，由改派接手）。
 /// 待办节点固定用 dept:9999 触发「解析为空」，覆盖无办理人路径。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests

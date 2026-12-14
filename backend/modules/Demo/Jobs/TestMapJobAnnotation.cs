@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Scheduling;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// Map 任务（对应源端 TestMapJobAnnotation，@JobExecutor(name = "testMapJobAnnotation")）：
+/// Map 任务（@JobExecutor(name = "testMapJobAnnotation")）
 /// 源端把 1..200 按 partitionSize=50 拆成 4 片，MapHandler.doMap 分发给客户端执行 doCalc（每片求和，休眠 3s）。
 /// 本实现以 IMapReduceExecutor 承载"拆分 + 并行 Map"语义（只分片不关注汇总结果，与源端一致）。
 /// </summary>

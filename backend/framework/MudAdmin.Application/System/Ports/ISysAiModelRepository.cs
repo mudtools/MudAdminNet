@@ -3,7 +3,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// AI 模型仓储端口（sys_ai_model；对应源端 SysOssConfigMapper 的同构范式）：
+/// AI 模型仓储端口（sys_ai_model）
 /// 默认项由 <c>is_default</c> 独立列表达（不复用 status），逻辑删除由 del_flag 全局过滤器承载。
 /// </summary>
 public interface ISysAiModelRepository

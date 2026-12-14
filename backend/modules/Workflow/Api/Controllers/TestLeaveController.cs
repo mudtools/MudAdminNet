@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 请假示例控制器（对应源 TestLeaveController，/workflow/leave 路由 1:1）：
+/// 请假示例控制器（/workflow/leave 路由 1:1）
 /// 演示业务单据与流程引擎联动——新增/修改/提交发起（submitAndFlowStart）后由流程回调回写单据状态。
 /// </summary>
 [ApiController]

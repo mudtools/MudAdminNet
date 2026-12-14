@@ -11,12 +11,12 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests.SystemManagement.Config;
 
 /// <summary>
-/// 字典类型应用层用例测试（对应源 SysDictTypeServiceImpl）：
+/// 字典类型应用层用例测试
 /// Handler 只依赖仓储端口 + 缓存端口，可完全替身；缓存键对齐 CacheConstants.SYS_DICT_KEY/SYS_DICT_TYPE_KEY。
 /// </summary>
 public class SysDictTypeCommandHandlerTests
 {
-    // —— 新增 ——
+    // 新增
 
     [Fact]
     public async Task 新增应通过聚合工厂创建并回填空列表缓存()
@@ -35,7 +35,7 @@ public class SysDictTypeCommandHandlerTests
 
         await repository.Received(1).AddAsync(Arg.Is<SysDictType>(e =>
             e.DictType == "sys_normal" && e.DictName == "系统正常"), Arg.Any<CancellationToken>());
-        // 新增 type 下无 data → 回填空列表（防缓存穿透，对应源 @CachePut new ArrayList<>()）
+        // 新增 type 下无 data → 回填空列表（防缓存穿透）
         await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_normal",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 0),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
@@ -60,7 +60,7 @@ public class SysDictTypeCommandHandlerTests
         await repository.DidNotReceive().AddAsync(Arg.Any<SysDictType>(), Arg.Any<CancellationToken>());
     }
 
-    // —— 修改 ——
+    // 修改
 
     [Fact]
     public async Task 修改不存在应报操作失败()
@@ -127,7 +127,7 @@ public class SysDictTypeCommandHandlerTests
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
-    // —— 删除 ——
+    // 删除
 
     [Fact]
     public async Task 删除已分配类型应报错且不删除()
@@ -171,7 +171,7 @@ public class SysDictTypeCommandHandlerTests
             Arg.Any<CancellationToken>());
     }
 
-    // —— 刷新缓存 ——
+    // 刷新缓存
 
     [Fact]
     public async Task 刷新字典缓存应按两个前缀模式清空()

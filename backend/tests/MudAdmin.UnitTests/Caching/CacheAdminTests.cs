@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests.Caching;
 
 /// <summary>
-/// 缓存运维端点测试（对应源 CacheController 的 getNames/getKeys/getValue/clear*）：
+/// 缓存运维端点测试（getNames/getKeys/getValue/clear*）
 /// 名称→前缀映射、跨缓存读取拦截、越权键清理拦截、会话缓存超管门控与撤销链、目录内清空。
 /// </summary>
 public class CacheAdminTests

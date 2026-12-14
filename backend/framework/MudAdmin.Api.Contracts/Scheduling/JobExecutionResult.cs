@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
-/// 调度执行结果（对齐源端 SnailJob ExecuteResult.success/failure）。
+/// 调度执行结果。
 /// Job 基类将其记录到日志与执行明细，管理 API 可查询最近结果。
 /// <para>
 /// <see cref="IsSkipped"/> 表示"本次执行被任务自身判定为无需工作"（如依赖开关关闭、

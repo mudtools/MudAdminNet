@@ -4,7 +4,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 命中高亮区间（PRD-25 §4.6.1）：后端按检索词在 snippet 上定位并合并，前端只渲染。
+/// 命中高亮区间：后端按检索词在 snippet 上定位并合并，前端只渲染。
 /// </summary>
 public sealed class AiSnippetHighlighterTests
 {

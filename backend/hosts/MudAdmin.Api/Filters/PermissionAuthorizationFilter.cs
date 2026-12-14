@@ -25,7 +25,7 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
             return; // 匿名/未登录由认证层处理
         }
 
-        // 超管全通：对应源 @SaCheckRole(superadmin) 的 OR 语义与 PermissionChecker 的 superadmin 规则
+        // 超管全通
         if (loginUser.IsSuperAdmin)
         {
             return;

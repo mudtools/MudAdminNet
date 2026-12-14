@@ -2,7 +2,7 @@ using MudAdmin.SharedKernel.Excel;
 
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
-// Excel 导出模型（对应源各模块 *Vo 上的 @ExcelProperty 标注）。
+// Excel 导出模型。
 // 单独建模而不复用响应 VO：导出列集合与前端渲染字段不同（如角色不需要 menuCheckStrictly）。
 
 /// <summary>角色导出模型</summary>

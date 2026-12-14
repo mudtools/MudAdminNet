@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Platform.Notifications.Sms;
 
 /// <summary>
-/// 短信聚合层（对应源 SmsFactory / SmsBlend 多配置选择）：
+/// 短信聚合层
 /// 按 <see cref="SmsOptions.DefaultConfigKey"/> 或第一套有效配置选厂商，
 /// 未启用 / 未配置 / provider=logging 时退化为日志实现（开发环境零依赖，不阻断登录流程）。
 /// 厂商扩展点：新增 provider 分支即可，调用方（验证码用例）不感知。

@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Dtos;
 
 /// <summary>
-/// 流程定义 JSON（对应源 warm-flow <c>DefJson</c>）：设计器保存/导入导出/流程实例快照的统一载体。
+/// 流程定义 JSON：设计器保存/导入导出/流程实例快照的统一载体。
 /// 字段名与源端 1:1（JSON 序列化为 camelCase），保证设计器与既有导入文件可互通。
 /// </summary>
 public class DefJson
@@ -93,7 +93,7 @@ public class DefJson
     public string? TopText { get; set; }
 }
 
-/// <summary>流程节点 JSON（对应源 warm-flow <c>NodeJson</c>）</summary>
+/// <summary>流程节点 JSON</summary>
 public class NodeJson
 {
     /// <summary>节点类型（0开始 1中间 2结束 3互斥网关 4并行网关 5包容网关）</summary>
@@ -157,7 +157,7 @@ public class NodeJson
     public PromptContentVo? PromptContent { get; set; }
 }
 
-/// <summary>流程图悬浮提示（对应源 warm-flow PromptContent；只下发文案，样式由前端默认值兜底）</summary>
+/// <summary>流程图悬浮提示（只下发文案，样式由前端默认值兜底）</summary>
 public class PromptContentVo
 {
     /// <summary>提示条目</summary>
@@ -174,7 +174,7 @@ public class PromptInfoItemVo
     public string? Content { get; set; }
 }
 
-/// <summary>节点跳转 JSON（对应源 warm-flow <c>SkipJson</c>）</summary>
+/// <summary>节点跳转 JSON</summary>
 public class SkipJson
 {
     /// <summary>当前节点编码</summary>

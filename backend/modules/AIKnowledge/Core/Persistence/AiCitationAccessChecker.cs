@@ -46,7 +46,7 @@ public sealed class AiCitationAccessChecker(IFreeSql fsql, IAiAgentKnowledgeStor
         var accessible = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow>()
             .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
             .InnerJoin<AiKnowledgeRow>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
-            // 与当轮绑定同口径：空正文占位块（BUG-01）不得作为可核查引用出现在历史会话里。
+            // 与当轮绑定同口径：空正文占位块不得作为可核查引用出现在历史会话里。
             .Where((chunk, document, knowledge) => chunkIds.Contains(chunk.Id)
                                                       && !string.IsNullOrEmpty(chunk.Content)
                                                       && allowedKnowledgeIds.Contains(chunk.KnowledgeId)

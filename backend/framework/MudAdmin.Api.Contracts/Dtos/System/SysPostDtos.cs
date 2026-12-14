@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 岗位视图对象（对应源 SysPostVo；字段与响应契约 1:1）。
+/// 岗位视图对象（字段与响应契约 1:1）。
 /// deptName 由 [Translation] 在响应写出前回填（源 @Translation(DEPT_ID_TO_NAME, mapper="deptId")）。
 /// </summary>
 public class SysPostVo
@@ -44,7 +44,7 @@ public class SysPostVo
 }
 
 /// <summary>
-/// 岗位业务对象（对应源 SysPostBo；Controller 绑定入参，校验见 SysPostValidators）。
+/// 岗位业务对象（Controller 绑定入参，校验见 SysPostValidators）。
 /// 同一类同时承载列表筛选（postCode/postCategory/postName/status/deptId/belongDeptId）与新增/修改表单。
 /// </summary>
 public class SysPostBo

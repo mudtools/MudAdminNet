@@ -255,7 +255,7 @@ public sealed partial class WorkflowEventWaitService(
     }
 
     /// <summary>
-    /// 复活已死的等待行（对应源 ReviveEventCommand）：只处理 DEAD 行，重算排期并回到 WAITING。
+    /// 复活已死的等待行：只处理 DEAD 行，重算排期并回到 WAITING。
     /// 定时类按触发策略从当前时间重算；消息类只恢复订阅（无触发时间）。
     /// </summary>
     public async Task<bool> ReviveEventAsync(long eventWaitId, CancellationToken ct)

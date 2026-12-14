@@ -252,7 +252,7 @@ public sealed class AuthStrategyLoginInfoTests
         Assert.False(string.IsNullOrEmpty(vo.AccessToken));
     }
 
-    // —— 登录欢迎票据（docs/需求说明-01-系统基础设施.md）：单漏斗覆盖五种登录方式 ——
+    // 登录欢迎票据（docs/需求说明-01-系统基础设施.md）：单漏斗覆盖五种登录方式
 
     [Theory]
     [InlineData("password")]

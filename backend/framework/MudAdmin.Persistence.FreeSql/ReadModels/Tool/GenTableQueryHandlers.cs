@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
-/// 数据库表清单 Handler（对应源 GenTableServiceImpl.selectPageDbTableList）：
+/// 数据库表清单 Handler
 /// 通过 FreeSql DbFirst 读取当前库的表名/注释，忽略系统前缀表（sai_/sj_/flow_/gen_）与已导入表，
 /// 过滤与分页在内存完成（表数量级为百级）。
 /// </summary>
@@ -55,7 +55,7 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
            || value?.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase) == true;
 }
 
-/// <summary>已导入表分页 Handler（对应源 selectPageGenTableList：order by update_time desc）</summary>
+/// <summary>已导入表分页 Handler（order by update_time desc）</summary>
 public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetGenTablePageQuery, PageResult<GenTableVo>>
 {
@@ -87,7 +87,7 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>表与字段详情 Handler（对应源 selectGenTableById：返回 {info, rows} 包装）</summary>
+/// <summary>表与字段详情 Handler（返回 {info, rows} 包装）</summary>
 public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGenTableQuery, GenTableInfoVo?>
 {
     public async ValueTask<GenTableInfoVo?> Handle(GetGenTableQuery query, CancellationToken cancellationToken)
@@ -112,7 +112,7 @@ public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGe
     }
 }
 
-/// <summary>字段列表 Handler（对应源 columnList：按 sort 升序的全量列，包成 PageResult）</summary>
+/// <summary>字段列表 Handler（按 sort 升序的全量列，包成 PageResult）</summary>
 public sealed class GetGenTableColumnListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetGenTableColumnListQuery, PageResult<GenTableColumnVo>>
 {
@@ -128,7 +128,7 @@ public sealed class GetGenTableColumnListQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>
-/// 数据源名称列表 Handler（对应源 DataBaseHelper.getDataSourceNameList）。
+/// 数据源名称列表 Handler。
 /// 当前为单数据源实现：固定返回主库名称 master。
 /// </summary>
 public sealed class GetGenDataNamesQueryHandler : IQueryHandler<GetGenDataNamesQuery, IReadOnlyList<string>>

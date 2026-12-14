@@ -284,7 +284,7 @@ public class AiToolCatalogTests
         Assert.DoesNotContain(await catalog.ListAsync(), tool => tool.ToolKey == AiToolKeys.Agent(subAgentId));
     }
 
-    /// <summary>授权页目录必须能看到已发布子智能体，否则无法给角色授权（PRD-23 §3.1）。</summary>
+    /// <summary>授权页目录必须能看到已发布子智能体，否则无法给角色授权。</summary>
     [Fact]
     public async Task E3_授权页目录包含已发布子智能体工具()
     {
@@ -368,7 +368,7 @@ public class AiToolCatalogTests
             => Task.FromResult("{}");
     }
 
-    /// <summary>PRD-23 §3.5：技能包注册为 skill_{name} 工具，需授权且不进 MCP 暴露面。</summary>
+    /// <summary>：技能包注册为 skill_{name} 工具，需授权且不进 MCP 暴露面。</summary>
     [Fact]
     public async Task E5_声明的技能包按当前启用版本挂载且调用返回防注入边界内容()
     {

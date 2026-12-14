@@ -10,19 +10,11 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// 多轮查询改写实现：用智能体当前对话模型把追问改写为独立检索查询。
-/// <para>
-/// <b>指令来源</b>：平台槽位 <c>rag.query.condense</c>（提示词资产，保存即生效）→ 缺失/熔断时回退内置常量
-/// （docs/需求说明-05-AI.md §5.1.3）。历史与本轮问题仍由代码以消息注入，正文只描述改写策略。
-/// </para>
-/// <para>
-/// <b>失败语义</b>：超时 / 异常 / 拒答 / 空输出一律降级为原问题（<c>Condensed=false</c>），绝不抛出——
-/// 改写是检索的增强环节，不能击穿整条对话。唯一例外是调用方自身取消（<c>ct</c> 已取消）时随主流程终止。
-/// </para>
-/// <para>
-/// <b>成本控制</b>：历史为空、没有 user 轮、或问题已自包含（长度 ≥ 200 且无指代词）时<b>不调 LLM</b>，
-/// 也不读槽位资产，直接返回原问题并给出 <c>Reason</c>。
-/// </para>
+/// 多轮查询改写：用智能体当前对话模型把追问改写为独立检索查询。
+/// <b>指令来源</b>：平台槽位 <c>rag.query.condense</c>（保存即生效），缺失/熔断回退内置常量；
+/// 历史与本轮问题由代码注入消息（docs/需求说明-05-AI.md）。超时/异常/拒答/空输出一律降级为原问题
+/// （<c>Condensed=false</c>），绝不抛出，仅调用方自身取消时随主流程终止。
+/// <b>成本控制</b>：历史为空、无 user 轮或问题自包含（≥ 200 字且无指代词）时不调 LLM、不读槽位，返回原问题并给 <c>Reason</c>。
 /// </summary>
 public sealed partial class LlmQueryCondenser(
     IAiChatClientProvider clientProvider,

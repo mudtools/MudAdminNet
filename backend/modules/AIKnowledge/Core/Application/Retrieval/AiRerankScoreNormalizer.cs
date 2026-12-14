@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// rerank 原始分归一化（PRD-25 §4.5）：把 reranker 返回的原始分按 min-max 映射到 [0,1]，
+/// rerank 原始分归一化：把 reranker 返回的原始分按 min-max 映射到 [0,1]，
 /// 与融合分（加权求和 / RRF 名次分）保持同一量纲，保证「换 rerank 模型不改变排序口径」——
 /// 不同 rerank 服务的分数可能是 0..1、0..100 或对数几率，直接比较会让排序随模型漂移。
 /// <para>

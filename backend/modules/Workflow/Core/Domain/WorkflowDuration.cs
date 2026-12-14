@@ -1,6 +1,6 @@
 namespace MudAdmin.Modules.Workflow.Domain;
 
-/// <summary>办理时长格式化（对应源 DateUtils.formatBetweenBySecond）：按天/小时/分钟/秒拼接非零部分</summary>
+/// <summary>办理时长格式化：按天/小时/分钟/秒拼接非零部分</summary>
 public static class WorkflowDuration
 {
     /// <summary>格式化创建到办结的时长；缺少任一端返回 null</summary>

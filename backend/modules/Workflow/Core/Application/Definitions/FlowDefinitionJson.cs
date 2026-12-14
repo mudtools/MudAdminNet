@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 流程定义 JSON 编解码（对应源 warm-flow <c>DefJson.copyDef</c> 双向转换 + JsonConvert）：
+/// 流程定义 JSON 编解码
 /// 导出时节点按 flow_node 记录原样输出并挂载其 skipList；导入时拍平为节点/跳转两张表。
 /// 序列化契约：camelCase、不做 long→string（保持设计器可读的数字 id）、null 字段保留（对齐 Jackson 默认）。
 /// </summary>

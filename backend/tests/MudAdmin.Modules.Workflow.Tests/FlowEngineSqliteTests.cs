@@ -29,10 +29,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>
-/// 引擎主链路集成测试（Sqlite 临时库 + 真实映射 + 审计 AOP，免装数据库）：
-/// 发起 → 条件网关分支 → 并行网关 → 会签（2 人）→ 汇合结束，断言实例状态、待办与办理留痕。
-/// </summary>
+/// <summary>引擎主链路集成测试（Sqlite 临时库 + 真实映射 + 审计 AOP，免装数据库）：发起 → 条件网关 → 并行 → 会签(2 人) → 汇合结束。</summary>
 public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 {
     private const long DefinitionId = 1;
@@ -221,11 +218,7 @@ services.AddMudAdminStorage(configuration);
         }
     }
 
-    /// <summary>
-    /// 流程图：
-    /// start → apply(申请人) → gw_c(互斥: 天数≤2 → short, 否则 long) → par(并行)
-    /// par → c1(会签, 2 人, nodeRatio=100) / c2(单人) → end
-    /// </summary>
+    /// <summary>流程图：start → apply → gw_c(天数≤2 → short，否则 long) → par → c1(会签 2 人, nodeRatio=100)/c2(单人) → end</summary>
     private static void Seed(IFreeSql raw)
     {
         raw.Insert(new SysUser
@@ -2392,7 +2385,7 @@ services.AddMudAdminStorage(configuration);
             default));
     }
 
-    // —— 拿回（源 TaskServiceImpl.revoke） ——
+    // 拿回（源 TaskServiceImpl.revoke）
 
     private static async Task<FlowHisTask> SinglePassHisAsync(IFreeSql fsql, long taskId)
         => Assert.Single(await fsql.Select<FlowHisTask>()
@@ -2744,7 +2737,7 @@ services.AddMudAdminStorage(configuration);
             .ToListAsync());
     }
 
-    /// <summary>办理责任链：三个内置步骤按 Order 升序装配（docs/需求说明-01-系统基础设施.md）</summary>
+    /// <summary>办理责任链：三个内置步骤按 Order 升序装配。</summary>
     [Fact]
     public void 办理责任链应按顺序装配()
     {

@@ -23,10 +23,10 @@ public sealed record ScanEventTimersCommand(int Limit) : ICommand<int>;
 /// <summary>触发单条已抢占的到期事件（独立事务：失败整行回滚，由扫描侧另起事务登记重试）</summary>
 public sealed record FireDueEventCommand(long EventWaitId, string LockOwner) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>手动补发启动事件任务（对应源 POST /workflow/eventWait/trigger）；返回新建实例 id</summary>
+/// <summary>手动补发启动事件任务；返回新建实例 id</summary>
 public sealed record TriggerTimerStartCommand(FlowTimerTriggerBo Body) : ICommand<long>, ITransactionalCommand;
 
-/// <summary>复活已死的事件等待记录（对应源 POST /workflow/eventWait/{id}/revive）</summary>
+/// <summary>复活已死的事件等待记录</summary>
 public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>

@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests.Web;
 
 /// <summary>
-/// 操作日志中间件测试（对应源 @Log + LogAspect）：
+/// 操作日志中间件测试
 /// 覆盖业务类型推导（导出/导入/清空/授权）、请求参数脱敏与敏感字段掩码、响应体内容类型与容量、
 /// 动作/目标对象采集、GET 查询串采集、异常路径状态。
 /// 类级/动作级解析与「类级标注不覆盖 GET」依赖真实 MVC 端点元数据，由 OperLogPipelineTests 覆盖。

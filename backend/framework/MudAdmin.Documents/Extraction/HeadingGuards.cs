@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 标题护栏（PRD-20 §4.2.6）：启发式标题来源（YOLO <c>title</c> 区域、Markdown/docx 标题样式）
+/// 标题护栏：启发式标题来源（YOLO <c>title</c> 区域、Markdown/docx 标题样式）
 /// 统一先过同一套护栏，避免把整段正文、列表项或表格行误判成标题；
 /// 编号/中文数字/法律条文正则族用于从标题文本推断层级。
 /// </summary>

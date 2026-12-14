@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 第三方授权登录策略（对应源 SocialAuthStrategy，grantType=social）：
+/// 第三方授权登录策略（grantType=social）
 /// OAuth 握手（骨架：state/平台校验已落地，握手待 P1）→ 按 authId=source+uuid 查 sys_social 绑定 →
 /// 未绑定禁止登录（源"绑定后才可以登录"）→ 加载用户（存在/停用校验）→ 装配 LoginUser → 签发令牌。
 /// 登录成功后的欢迎消息推送（源 AuthController 5 秒延迟）暂不随策略落地，由前端消息中心统一处理。

@@ -3,16 +3,11 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 会话（sys_ai_chat_session；docs/需求说明-05-AI.md）：
-/// 服务端历史是<b>唯一真相</b>，Redis 不再保存会话快照。
+/// AI 会话（sys_ai_chat_session；docs/需求说明-05-AI.md）：服务端历史是唯一真相，Redis 不再保存会话快照。
 /// <para>
-/// 口径约定：
-/// <list type="bullet">
-/// <item><see cref="SessionId"/> 由服务端生成（GUID），与 <see cref="UserId"/> 唯一绑定，防止他人凭 sessionId 续聊；</item>
-/// <item><see cref="ModelKey"/> 绑定创建时的模型：切换模型视为新上下文，不跨模型复用历史；</item>
-/// <item><see cref="LastMessageAt"/> 同时用于"活跃窗口"判定与保留期清理，<b>不</b>复用 create_time；</item>
-/// <item>标题只做展示，取首条用户正文前 30 字，无正文时取首个附件名，再回落"新会话"。</item>
-/// </list>
+/// 口径：<see cref="SessionId"/> 由服务端生成（GUID）并与 <see cref="UserId"/> 唯一绑定，防越权续聊；
+/// <see cref="ModelKey"/> 绑定创建时模型，切换即重置上下文、不复用历史；<see cref="LastMessageAt"/> 兼作活跃窗口与保留期清理依据，不复用 create_time。
+/// 标题仅展示：首条用户正文前 30 字，无正文取首个附件名，再回落"新会话"。
 /// </para>
 /// </summary>
 public class SysAiChatSession : LogicalDeleteEntity
@@ -48,7 +43,7 @@ public class SysAiChatSession : LogicalDeleteEntity
     public long ScopeId { get; set; }
 
     /// <summary>
-    /// 是否为子智能体链路会话（PRD-23 §3.1）：子智能体以独立 threadId（<c>{sessionId}_agent_{agentId}</c>）
+    /// 是否为子智能体链路会话：子智能体以独立 threadId（<c>{sessionId}_agent_{agentId}</c>）
     /// 执行，不落主会话历史；这类行仅供运行期上下文与审计，<b>不得出现在用户会话列表</b>。
     /// </summary>
     public bool IsSubAgentThread { get; set; }

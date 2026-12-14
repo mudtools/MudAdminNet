@@ -3,7 +3,7 @@ namespace MudAdmin.SharedKernel.Attributes;
 /// <summary>
 /// 内置翻译类型（键值与源 TransConstant 一致）。
 /// 扩展类型不在此枚举中：直接用字符串键标注 <see cref="TranslationAttribute"/>，
-/// 由模块提供对应的翻译实现（对应源 @TranslationType 声明式扩展）。
+/// 由模块提供对应的翻译实现。
 /// </summary>
 public enum TranslationType
 {
@@ -58,7 +58,7 @@ public static class TranslationTypeExtensions
 }
 
 /// <summary>
-/// 翻译标记（对应源 @Translation(type, mapper, other)）：
+/// 翻译标记
 /// 标注在**输出字段**上，翻译结果在响应写出前由 Api 的翻译回填管线批量写入该字段；
 /// 原始值取自 <see cref="Mapper"/> 指向的来源字段（缺省时取"属性名去掉 Tag 后缀"的同名属性）。
 /// 例：<c>[Translation(TranslationType.UserIdToNickname, Mapper = "UserId")]</c>；
@@ -90,10 +90,10 @@ public sealed class TranslationAttribute : Attribute
     /// <summary>内置类型（自定义类型键标注时为 null）</summary>
     public TranslationType? Type { get; }
 
-    /// <summary>来源字段名（对应源 mapper），为空则取同名去掉 Tag 后缀的属性</summary>
+    /// <summary>来源字段名，为空则取同名去掉 Tag 后缀的属性</summary>
     public string? Mapper { get; set; }
 
-    /// <summary>附加参数（对应源 other：字典类型、扩展实现的自定义分组参数等）</summary>
+    /// <summary>附加参数（字典类型、扩展实现的自定义分组参数等）</summary>
     public string? Other { get; set; }
 
     /// <summary>字典类型（<see cref="Other"/> 的语义别名，Type = DICT_LABEL 时必填）</summary>

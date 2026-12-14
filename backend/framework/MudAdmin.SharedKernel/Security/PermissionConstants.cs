@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Security;
 
 /// <summary>
-/// 权限校验常量（对应源 @SaCheckPermission / LoginHelper）。
+/// 权限校验常量。
 /// </summary>
 public static class PermissionConstants
 {

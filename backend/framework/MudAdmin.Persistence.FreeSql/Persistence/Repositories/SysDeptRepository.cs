@@ -9,8 +9,8 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 部门仓储实现（对应源 SysDeptMapper）。
-/// 读模型语义对齐源端：<see cref="GetAsync"/>/<see cref="GetByIdsAsync"/> 不叠加数据权限
+/// 部门仓储实现。
+/// 读模型语义
 /// （源 deptMapper.selectById 无 @DataPermission），数据范围由用例显式调用 <see cref="IsVisibleAsync"/>；
 /// 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；逻辑删除改 del_flag。
 /// </summary>

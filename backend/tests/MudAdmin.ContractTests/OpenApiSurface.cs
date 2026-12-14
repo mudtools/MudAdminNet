@@ -8,7 +8,7 @@ namespace MudAdmin.ContractTests;
 /// <summary>
 /// OpenAPI 契约面提取 / 归一化 / 基线 diff（对应 docs/需求说明-01-系统基础设施.md 结构层门禁）：
 /// 只提取「对外可见且不可回退」的要素——端点（方法+路径）、参数名、请求体媒体类型、响应码、模型属性与类型；
-/// 规则是「允许新增、禁止变更/缺失」（与迁移方案 §6.5 一致）。
+/// 规则是「允许新增、禁止变更/缺失」（与迁移方案 一致）。
 /// 归一化后按字母序输出，保证基线文件稳定、diff 可读。
 /// </summary>
 public static class OpenApiSurface
@@ -42,7 +42,7 @@ public static class OpenApiSurface
     public static bool UpdateMode
         => Environment.GetEnvironmentVariable("MUDADMIN_CONTRACT_UPDATE") == "1";
 
-    // —— 提取 ——
+    // 提取
 
     /// <summary>把 OpenAPI 文档压成可比较的契约面</summary>
     public static JsonObject Extract(JsonNode document)
@@ -224,7 +224,7 @@ public static class OpenApiSurface
     private static bool? BoolValue(JsonNode? node)
         => node is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
 
-    // —— diff ——
+    // diff
 
     /// <summary>
     /// 比较基线（旧）与当前（新）：返回违规项；允许新增端点/参数/响应码/模型/属性。

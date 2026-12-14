@@ -4,7 +4,7 @@ using System.Text;
 namespace MudAdmin.SharedKernel.Utils;
 
 /// <summary>
-/// 字符串工具（hutool StrUtil 精简替代，逐项对应源端调用清单）
+/// 字符串工具（hutool StrUtil 精简替代，逐项）
 /// </summary>
 public static class StringUtils
 {

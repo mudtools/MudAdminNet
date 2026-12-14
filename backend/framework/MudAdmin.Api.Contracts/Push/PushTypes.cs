@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Push;
 
 /// <summary>
-/// 推送消息类型常量（对应源 PushTypeEnum）。
+/// 推送消息类型常量。
 /// </summary>
 public static class PushType
 {
@@ -19,7 +19,7 @@ public static class PushType
 }
 
 /// <summary>
-/// 推送消息来源常量（对应源 PushSourceEnum）。
+/// 推送消息来源常量。
 /// </summary>
 public static class PushSource
 {

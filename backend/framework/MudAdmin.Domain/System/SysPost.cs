@@ -43,7 +43,7 @@ public class SysPost : ConcurrencyEntity, IAggregateRoot
     /// <summary>是否停用</summary>
     public bool IsDisabled => Status == SystemConstants.Disable;
 
-    /// <summary>新增岗位（对应源 insertPost）</summary>
+    /// <summary>新增岗位</summary>
     public static SysPost Create(long deptId, string? postCode, string? postName, string? postCategory,
         int postSort, string? status, string? remark)
     {
@@ -65,7 +65,7 @@ public class SysPost : ConcurrencyEntity, IAggregateRoot
         };
     }
 
-    /// <summary>修改岗位（对应源 updatePost）</summary>
+    /// <summary>修改岗位</summary>
     public void UpdateDetails(long deptId, string? postCode, string? postName, string? postCategory,
         int postSort, string? status, string? remark)
     {

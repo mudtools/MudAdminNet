@@ -6,7 +6,7 @@ namespace MudAdmin.UnitTests.Testing;
 /// <para>
 /// <c>DisableParallelization = true</c>：本集合<b>不与其它集合并行</b>。
 /// 仅在集合内部串行还不够——任何并行集合里"构建 FreeSql / 构造实体"的用例都会调用
-/// <c>SnowflakeId.Initialize()</c> 并可能切换进程级生成器，使本集合内"单调递增/workerId 分段"断言假红。
+/// <c>SnowflakeId.Initialize</c> 并可能切换进程级生成器，使本集合内"单调递增/workerId 分段"断言假红。
 /// </para>
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]

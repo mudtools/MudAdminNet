@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
-/// <summary>流程 SpEL 表达式仓储实现（对应源 FlwSpelMapper；事务随工作单元传递，逻辑删除改 del_flag）</summary>
+/// <summary>流程 SpEL 表达式仓储实现（事务随工作单元传递，逻辑删除改 del_flag）</summary>
 public sealed class FlowSpelRepository(IFreeSql fsql) : IFlowSpelRepository
 {
     public async Task<FlowSpel?> GetAsync(long id, CancellationToken ct = default)

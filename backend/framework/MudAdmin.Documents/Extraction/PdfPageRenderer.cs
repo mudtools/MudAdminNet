@@ -12,25 +12,14 @@ using UglyToad.PdfPig.Rendering.Skia;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// PDF 整页渲染（PdfPig.Rendering.Skia）：把指定页渲染为 PNG + 页面几何，
-/// 供页面归一化、版面分析与 OCR 共用（docs/需求说明-06-AI知识库.md §4.1 第 2 步）。
-/// <para>
-/// <b>每页只渲染一次</b>：旧链路是“版面分析器内部 144 DPI 渲染一次 + OCR 渲染器 150/300 DPI 一次”，
-/// 同一页白付两遍 CPU 与内存；本实现把渲染收到唯一入口，下游只消费结果。
-/// </para>
-/// <para>
-/// <b>几何即显示坐标</b>：PdfPig 的 <c>page.Width/Height</c> 已按 <c>/Rotate</c> 交换（实测 `/Rotate 90`
-/// 的 A4 页返回 842×595），渲染 PNG 像素 = 显示尺寸 × <c>dpi/72</c>，因此下游不需要再做旋转换算。
-/// </para>
-/// <para>
-/// <b>整页位图抬 DPI</b>：扫描页常把整页存成一张位图；按基础档 150 DPI 重新栅格化会把原生
-/// 300 DPI 的扫描件降采样成 150 DPI，识别质量直接回退。页面被单个位图覆盖 ≥80% 时，
-/// 渲染 DPI 抬到 <c>min(原生 DPI, 300)</c> 且不低于基础档。
-/// </para>
-/// <para>
+/// PDF 整页渲染（PdfPig.Rendering.Skia）：把指定页渲染为 PNG + 页面几何，供页面归一化、版面分析与 OCR 共用。
+/// <b>每页只渲染一次</b>：渲染收到唯一入口，下游只消费结果，避免旧链路「版面 144 DPI + OCR 150/300 DPI」双份开销。
+/// <b>几何即显示坐标</b>：PdfPig 的 <c>page.Width/Height</c> 已按 <c>/Rotate</c> 交换，像素 = 显示尺寸 × <c>dpi/72</c>，
+/// 下游不需要再做旋转换算。
+/// <b>整页位图抬 DPI</b>：扫描页常把整页存成一张位图，按基础档 150 DPI 重栅格化会把原生 300 DPI 扫描件降采样；
+/// 页面被单个位图覆盖 ≥80% 时，渲染 DPI 抬到 <c>min(原生 DPI, 300)</c> 且不低于基础档。
 /// <b>失败不扩散</b>：打开失败、页号越界、单页渲染异常一律跳过该页，绝不抛出中断整篇抽取；
 /// 仅用户取消时抛 <see cref="OperationCanceledException"/>。
-/// </para>
 /// </summary>
 public sealed partial class PdfPageRenderer(ILogger<PdfPageRenderer> logger) : IDocumentPageRenderer
 {

@@ -8,19 +8,11 @@ namespace MudAdmin.Api.Push;
 public sealed record SseConnectionIdentity(long UserId, string Token, string ConnectionId, DateTimeOffset CreatedAt);
 
 /// <summary>
-/// 单条 SSE 连接（对应源 SseEmitter + SseEmitterSessionManager 的连接态）：
-/// 帧格式 <c>[id: 消息ID]\n[event: 名称]\ndata: 负载\n\n</c>，注释帧输出 <c>: 注释\n\n</c>。
-/// <para>
-/// 生命周期：每个连接自持一个"关闭令牌"（<see cref="_lifetime"/>）。踢线、会话撤销、写失败、
-/// 客户端断开、宿主停机都只做一件事 —— 发关闭信号（<see cref="Close"/> / <see cref="CloseAsync"/>），
-/// 控制器在 <see cref="WaitForCloseAsync"/> 上收口并让本次 HTTP 请求自然结束。
-/// 因此"关闭连接"与"结束请求"不再依赖对响应流的跨线程 Dispose。
-/// </para>
-/// <para>
-/// 写帧一律使用连接自身令牌（与请求中止联动），不使用调用方 CancellationToken：
-/// 业务命令被取消时不得写出半帧，也不得因此把健康连接判死。
-/// 心跳（后台循环）、主题推送（Redis 订阅线程）、关闭帧可能并发写同一连接，内部用信号量串行化。
-/// </para>
+/// 单条 SSE 连接（连接态）。帧格式 <c>[id: 消息ID]\n[event: 名称]\ndata: 负载\n\n</c>，注释帧输出 <c>: 注释\n\n</c>。
+/// 生命周期：每连接自持关闭令牌（<see cref="_lifetime"/>）；踢线/撤销/写失败/客户端断开/宿主停机都只发关闭信号（<see cref="Close"/>/<see cref="CloseAsync"/>），
+/// 控制器在 <see cref="WaitForCloseAsync"/> 收口让 HTTP 请求自然结束，不再依赖对响应流的跨线程 Dispose。
+/// 写帧一律用连接自身令牌（与请求中止联动），不用调用方 CancellationToken：业务命令取消时不得写半帧、不得判死健康连接；
+/// 心跳、主题推送、关闭帧并发写同一连接时内部用信号量串行化。
 /// </summary>
 public sealed class SseClient : IAsyncDisposable
 {
@@ -61,7 +53,7 @@ public sealed class SseClient : IAsyncDisposable
     public bool IsClosed => _lifetime.IsCancellationRequested;
 
     /// <summary>
-    /// 初始化 SSE 响应头并返回可写客户端（对应源 prepareSseResponse）。
+    /// 初始化 SSE 响应头并返回可写客户端。
     /// </summary>
     /// <param name="response">当前 HTTP 响应</param>
     /// <param name="requestAborted">请求中止令牌（<c>HttpContext.RequestAborted</c>），与关闭令牌联动用于中断写入</param>
@@ -144,16 +136,16 @@ public sealed class SseClient : IAsyncDisposable
         }
     }
 
-    /// <summary>发送注释帧（connected/heartbeat，对应源 SseEmitter.event().comment）；失败返回 false 不抛异常</summary>
+    /// <summary>发送注释帧（connected/heartbeat）；失败返回 false 不抛异常</summary>
     public Task<bool> SendCommentAsync(string comment) => TryWriteAsync($": {comment}\n\n");
 
-    /// <summary>发送命名事件（data 为 JSON 字符串，对应源 SseEmitter.event().name().data()）</summary>
+    /// <summary>发送命名事件（data 为 JSON 字符串）</summary>
     public Task<bool> SendEventAsync(string eventName, string data)
         => TryWriteAsync($"event: {eventName}\ndata: {data}\n\n");
 
     /// <summary>
     /// 发送业务消息帧；<paramref name="messageId"/> 非空时同时写出 SSE <c>id:</c> 字段，
-    /// 供前端断线重连后按消息 ID 去重（服务端不做重放，见实施方案 §5.3）。
+    /// 供前端断线重连后按消息 ID 去重（服务端不做重放，见实施方案）。
     /// </summary>
     public Task<bool> SendMessageAsync(string json, long? messageId)
         => TryWriteAsync(messageId is null

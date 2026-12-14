@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Install;
 
 /// <summary>
-/// 向量存储（安装向导第 2 步，PRD-22）：选型规范化、目标库 pgvector 扩展检测与连通性探测。
+/// 向量存储：选型规范化、目标库 pgvector 扩展检测与连通性探测。
 /// <para>
 /// 约束：只做只读检测与连通性校验，<b>绝不</b>执行 <c>CREATE EXTENSION</c> 等 DDL；
 /// 扩展缺失时给出手动 SQL、权限前提与影响说明（决策 D2/D3）。
@@ -19,7 +19,7 @@ namespace MudAdmin.Install;
 /// </summary>
 public sealed partial class InstallService
 {
-    /// <summary>Qdrant 探测超时（与 PRD §3.2 一致）</summary>
+    /// <summary>Qdrant 探测超时（与 PRD 一致）</summary>
     private const int VectorProbeHttpTimeoutSeconds = 30;
 
     /// <summary>
@@ -83,7 +83,7 @@ public sealed partial class InstallService
             probe.Provider, probe.ExtensionDetected, probe.ExtensionVersion);
     }
 
-    // ———————————————————— 规范化 ————————————————————
+    // 规范化
 
     /// <summary>
     /// 规范化向量存储配置。提供程序缺省 BuiltIn；PgVector 未填连接串时按系统主库派生（同库）；
@@ -172,11 +172,11 @@ public sealed partial class InstallService
            && string.IsNullOrEmpty(uri.Query)
            && string.IsNullOrEmpty(uri.Fragment);
 
-    // ———————————————————— 生效语义 ————————————————————
+    // 生效语义
 
     /// <summary>
     /// 向量配置是否相对运行期当前值有变化（必须在写文件与热加载之前取样）。
-    /// 向量存储是启动期快照，任何差异都要求重启才生效（PRD-22 D9）。
+    /// 向量存储是启动期快照，任何差异都要求重启才生效。
     /// </summary>
     private bool VectorStoreChanged(VectorStoreSpec vector)
     {
@@ -251,7 +251,7 @@ public sealed partial class InstallService
                "若更换了提供程序，旧向量目标将失效，需在知识库中重新建立索引。";
     }
 
-    // ———————————————————— 探测 ————————————————————
+    // 探测
 
     /// <summary>
     /// 向量存储探测总入口：BuiltIn 零依赖直接可用；PgVector 走目标库扩展检测 + 连接校验；

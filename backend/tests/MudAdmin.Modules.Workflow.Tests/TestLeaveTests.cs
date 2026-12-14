@@ -25,7 +25,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>请假单领域规则（对应源 TestLeaveServiceImpl.insertByBo / updateByBo 的天数计算与状态缺省）</summary>
+/// <summary>请假单领域规则（天数计算与状态缺省）</summary>
 public class TestLeaveTests
 {
     private static readonly DateTime Start = new(2026, 11, 18, 9, 0, 0, DateTimeKind.Unspecified);

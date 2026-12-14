@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Localization;
 namespace MudAdmin.Api.Pipeline;
 
 /// <summary>
-/// 语言协商（对应源端 LocaleResolver）：优先 <c>Content-Language</c>（兼容 Java 端下划线写法），
+/// 语言协商：优先 <c>Content-Language</c>（兼容 Java 端下划线写法）
 /// 其次标准 <c>Accept-Language</c>，再次 <c>?lang=</c>；统一归一化为受支持的 BCP-47 区域名。
 /// 解析失败返回 null，继续交给后续 Provider 或默认语言。
 /// </summary>

@@ -1,16 +1,10 @@
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 用量记录（sys_ai_usage；docs/需求说明-05-AI.md 治理增强）：
-/// <b>追加型日志</b>，一次用户请求一行（不是逐 token 一行），用于成本归因、失败率与配额判定。
+/// AI 用量记录（sys_ai_usage；docs/需求说明-05-AI.md）：追加型日志，一次用户请求一行（非逐 token），用于成本归因、失败率与配额判定。
 /// <para>
-/// 口径约定：
-/// <list type="bullet">
-/// <item><see cref="ModelKey"/> 为<b>实际服务</b>的模型（降级后即被降级到的模型），与配额计费口径一致；</item>
-/// <item><see cref="DegradedFrom"/> 记录降级来源（主模型 key），未降级为 null，保证"主模型故障"仍可追溯；</item>
-/// <item><see cref="Success"/> 为 false 时 token 一律为 0（上游未产生计费调用）；</item>
-/// <item>本表<b>不</b>继承 <c>LogicalDeleteEntity</c>：日志无删除语义，也不允许 del_flag 全局过滤器把统计行过滤掉。</item>
-/// </list>
+/// 口径：<see cref="ModelKey"/> 为实际服务的模型（降级后即被降级到的模型），与配额计费口径一致；<see cref="DegradedFrom"/> 记降级来源（主模型 key），未降级为 null；
+/// <see cref="Success"/> 为 false 时 token 一律为 0（上游未产生计费调用）。本表不继承 <c>LogicalDeleteEntity</c>：日志无删除语义，也不允许 del_flag 全局过滤器滤掉统计行。
 /// </para>
 /// </summary>
 public class SysAiUsage : AuditableEntity

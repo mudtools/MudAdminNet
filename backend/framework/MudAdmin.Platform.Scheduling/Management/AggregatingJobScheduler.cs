@@ -2,7 +2,7 @@ namespace MudAdmin.Platform.Scheduling.Management;
 
 /// <summary>
 /// 跨多个具名调度器的聚合管理端口：列表/概览跨调度器合并，触发/暂停/恢复按执行器名路由到持有该任务的调度器。
-/// 用于 Api 管理 JobWorker 与 AiWorker 两套物理隔离的调度器（docs/需求说明-01-系统基础设施.md §9.5.3）。
+/// 用于 Api 管理 JobWorker 与 AiWorker 两套物理隔离的调度器（docs/需求说明-01-系统基础设施.md）。
 /// </summary>
 public sealed class AggregatingJobScheduler : IJobScheduler
 {

@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Mqtt;
 namespace MudAdmin.Modules.Demo.Controllers;
 
 /// <summary>
-/// MQTT 演示（对应源 MqttController /demo/mqtt）：
+/// MQTT 演示
 /// 向测试主题 /test/client 发布一条 UTF-8 消息；订阅由基础设施 MqttConnection 按配置建立。
 /// 未启用/未连接时返回 false（源端返回 boolean 契约保持不变）。
 /// </summary>

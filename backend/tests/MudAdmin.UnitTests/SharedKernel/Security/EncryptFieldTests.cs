@@ -17,7 +17,7 @@ namespace MudAdmin.UnitTests.SharedKernel.Security;
 
 /// <summary>
 /// [EncryptField] 回归：密文头/幂等/编码与四种算法（AES/SM4/RSA/SM2）往返，
-/// 语义对齐源 EncryptorManager + EncryptContextFactory（字段配置为空回落默认配置）。
+/// 字段配置为空时回落默认配置。
 /// </summary>
 public class EncryptFieldTests
 {

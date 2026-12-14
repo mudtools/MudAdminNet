@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Dtos.Tool;
 
 /// <summary>
-/// 表与字段信息包装（对应源 getInfo 返回的 Map{info, rows}）：
+/// 表与字段信息包装
 /// info 为表配置（含列定义），rows 为字段列表（前端独立使用）。
 /// </summary>
 public class GenTableInfoVo

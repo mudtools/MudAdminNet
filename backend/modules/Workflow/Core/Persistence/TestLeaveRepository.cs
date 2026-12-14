@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
-/// <summary>请假单仓储实现（对应源 TestLeaveMapper；表无 del_flag，删除为物理删除）</summary>
+/// <summary>请假单仓储实现（表无 del_flag，删除为物理删除）</summary>
 public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider) : ITestLeaveRepository
 {
     public async Task<TestLeave?> GetAsync(long id, CancellationToken ct = default)

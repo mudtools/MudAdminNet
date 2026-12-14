@@ -18,7 +18,7 @@ public sealed record AiSkillPackageUploadModel(
     string? ResourceManifestJson);
 
 /// <summary>
-/// 技能包 ZIP 安全校验的唯一口径（PRD-23 §3.5）：
+/// 技能包 ZIP 安全校验的唯一口径：
 /// <list type="bullet">
 /// <item>总大小 ≤ <c>Ai:Skill:MaxPackageBytes</c>，条目数 ≤ <c>MaxEntries</c>，单文件 ≤ <c>MaxEntryBytes</c>；</item>
 /// <item>扩展名白名单（默认 .md/.txt/.json/.csv/.yaml）；</item>

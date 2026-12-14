@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.System;
 
 /// <summary>
-/// 社会化关系控制器（对应源 SysSocialController，/system/social）。
+/// 社会化关系控制器（/system/social）。
 /// 源端仅暴露"当前登录用户的绑定列表"，无权限注解（登录即可）。
 /// </summary>
 [ApiController]

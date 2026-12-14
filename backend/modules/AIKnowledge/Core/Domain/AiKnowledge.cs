@@ -21,11 +21,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public string EmbeddingModelKey { get; set; } = "";
 
     /// <summary>
-    /// 知识库级重排模型；<c>null</c> 表示库内问答与召回测试默认不启用重排。
-    /// <para>
-    /// 重排是查询期排序策略而不是索引属性：变更不触发重建索引、不影响 <see cref="AiKnowledgeVectorTarget"/>，
-    /// 也不参与智能体检索（智能体只读取自身发布快照中的配置）。
-    /// </para>
+    /// 知识库级重排模型；null=不启用重排。查询期策略：变更不重建索引、不影响向量目标，也不参与智能体检索。
     /// </summary>
     public string? RerankModelKey { get; set; }
 
@@ -38,10 +34,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// 知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
     public int? ChunkOverlapChars { get; set; }
 
-    /// <summary>
-    /// 库级文档元数据 schema（JSON 字段数组）；<c>null</c> 表示未声明，索引期不抽取元数据。
-    /// <para>规范化为紧凑字段数组后落库，解析口径见 <see cref="AiKnowledgeMetadataSchema"/>。</para>
-    /// </summary>
+    /// <summary>库级文档元数据 schema（JSON）；null=未声明，索引期不抽取。解析口径见 AiKnowledgeMetadataSchema。</summary>
     public string? MetadataSchemaJson { get; set; }
 
     /// <summary>库级分块预设（paper/laws/table/presentation/one/qa）；<c>null</c> 表示沿用全局策略。</summary>
@@ -53,62 +46,31 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:AutoQuestions</c>。</summary>
     public bool? AutoQuestions { get; set; }
 
-    /// <summary>
-    /// 库级默认解析档位；上传文档未显式指定时取此值。
-    /// <para>
-    /// 只影响此后新上传的文档与显式"重置为库默认"的重跑：已有文档的 <c>ocr_mode</c> 已随行持久化，
-    /// 改库级默认不会触发整库重索引（重跑 OCR 的成本远高于让用户在文档级逐篇选择）。
-    /// </para>
-    /// </summary>
+    /// <summary>库级默认解析档位：上传文档未显式指定时取此值；只影响此后新上传与“重置为库默认”的重跑，不触发整库重索引。</summary>
     public string DefaultOcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
-    /// <summary>
-    /// 库级视觉模型标识（供 <see cref="AiKnowledgeOcrMode.Vision"/> 档使用）；<c>null</c> 表示取全局默认视觉模型。
-    /// <para>与库级默认解析档位同口径：只影响此后的索引重跑，改模型不触发整库重建。</para>
-    /// </summary>
+    /// <summary>库级视觉模型标识（Vision 档用）；null=取全局默认；改模型只影响此后重跑，不触发整库重建。</summary>
     public string? VisualModelKey { get; set; }
 
-    /// <summary>
-    /// 库级父子分块开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:ParentChildEnabled</c>。
-    /// <para>开=物化隐藏父行并让子行共享父块键；变更改变分段结构，必须整库重建索引。</para>
-    /// </summary>
+    /// <summary>库级父子分块开关；null=沿用全局；开启物化隐藏父行、子行共享父块键，变更必须整库重建索引。</summary>
     public bool? ParentChild { get; set; }
 
-    /// <summary>
-    /// 库级向量相似度权重（0~1）；<c>null</c> 表示沿用全局 <c>Ai:Rag:VectorSimilarityWeight</c>。
-    /// <para>仅影响查询期加权融合，不进入索引 digest，也不触发重建。</para>
-    /// </summary>
+    /// <summary>库级向量相似度权重（0~1）；null=沿用全局；仅影响查询期融合，不进 digest、不触发重建。</summary>
     public double? VectorSimilarityWeight { get; set; }
 
-    /// <summary>
-    /// 库级纯向量开关；<c>null</c> 表示沿用全局（关键词通道按 <c>HybridSearchEnabled</c> 决定）。
-    /// <para>开启后该库不参与关键词通道，也不参与融合中的关键词分。</para>
-    /// </summary>
+    /// <summary>库级纯向量开关；null=沿用全局（关键词通道按 HybridSearchEnabled）；开启后不参与关键词通道与融合关键词分。</summary>
     public bool? VectorOnly { get; set; }
 
-    /// <summary>
-    /// 库级 rank feature 开关（默认关闭）：开启后检索期按
-    /// 「融合分 + 标签相似度 + 块重要度」重排候选。
-    /// <para>纯查询期策略，不进入索引 digest，也不触发重建。</para>
-    /// </summary>
+    /// <summary>库级 rank feature 开关（默认关闭）：检索期按「融合分 + 标签相似度 + 块重要度」重排候选；不进 digest、不触发重建。</summary>
     public bool RankFeatureEnabled { get; set; }
 
-    /// <summary>
-    /// 库级表格行粒度切块：每块保留的数据行数（BUG-02 / PRD-25 §4.2）。
-    /// <para><c>null</c> 表示自动（沿用整表为一块）；仅 <c>table</c> 预设生效；变更改变分段结构，必须整库重建索引。</para>
-    /// </summary>
+    /// <summary>库级表格行粒度（每块数据行数）；null=自动整表，仅 table 预设生效；变更改变分段结构，必须整库重建。</summary>
     public int? TableRowsPerChunk { get; set; }
 
-    /// <summary>
-    /// 库级查询增强开关（PRD-25 §4.4）：开启后召回测试可选择启用多查询扩展。
-    /// <para>纯查询期策略，不进入索引 digest，也不触发重建。</para>
-    /// </summary>
+    /// <summary>库级查询增强开关：开启后召回测试可启用多查询扩展；纯查询期策略，不进 digest、不触发重建。</summary>
     public bool QueryExpansionEnabled { get; set; }
 
-    /// <summary>
-    /// 库级查询扩展模型键；<c>null</c> 表示取全局默认文本模型。
-    /// <para>不使用会话模型：预览链路无会话语义，只按本键或全局默认解析。</para>
-    /// </summary>
+    /// <summary>库级查询扩展模型键；null=取全局默认文本模型；不使用会话模型（预览链路无会话语义）。</summary>
     public string? QueryExpansionModelKey { get; set; }
 
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
@@ -164,10 +126,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         EmbeddingModelKey = embeddingModelKey.Trim();
     }
 
-    /// <summary>
-    /// 设置库级重排模型（<c>null</c> = 清除，库内问答与召回测试默认不再启用重排）。
-    /// <para>只影响查询期排序，不改变分段 / 向量目标，因此无需重建索引。</para>
-    /// </summary>
+    /// <summary>设置库级重排模型（null=清除）；只影响查询期排序，不改分段/向量目标，无需重建索引。</summary>
     public void ChangeRerankModel(string? rerankModelKey)
     {
         if (rerankModelKey is { Length: > MaxModelKeyLength })
@@ -179,12 +138,8 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 设置知识库级分块数值覆盖（<c>null</c> = 清除覆盖，回到全局值）。
-    /// <para>
-    /// 返回值表示是否发生变化：变化即意味着已有分段与新配置不再一致，调用方必须整库重建索引，
-    /// 否则新配置只会对"之后新上传的文档"生效，形成难以察觉的半生效状态。
-    /// </para>
-    /// <para>取值域与配对校验见 <see cref="AiKnowledgeChunkSizing"/>（需要全局值，故由应用层在写入前调用）。</para>
+    /// 设置库级分块数值覆盖（null=清除，回到全局值）；返回是否变化——变化即已有分段与新配置不一致，调用方须整库重建。
+    /// 取值域与配对校验见 AiKnowledgeChunkSizing。
     /// </summary>
     public bool ChangeChunkSizing(int? chunkTargetChars, int? chunkOverlapChars)
     {
@@ -198,10 +153,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
-    /// <summary>
-    /// 设置库级元数据 schema（<c>null</c> = 清除，索引期不再抽取元数据）。
-    /// <para>返回值表示是否变化；变化意味着已有文档的元数据与新 schema 不一致，调用方应重建索引。</para>
-    /// </summary>
+    /// <summary>设置库级元数据 schema（null=清除）；返回是否变化——变化意味着已有文档元数据与新 schema 不一致，应重建索引。</summary>
     public bool ChangeMetadataSchema(string? metadataSchemaJson)
     {
         var normalized = AiKnowledgeMetadataSchema.Normalize(metadataSchemaJson);
@@ -259,10 +211,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
-    /// <summary>
-    /// 设置库级父子分块开关；<c>null</c> 表示沿用全局 <c>Ai:Rag:ParentChildEnabled</c>。
-    /// 返回是否变化：变化即改变分段结构，调用方必须整库重建索引。
-    /// </summary>
+    /// <summary>设置库级父子分块开关（null=沿用全局）；变化即改变分段结构，调用方必须整库重建索引。</summary>
     public bool ChangeParentChild(bool? parentChild)
     {
         if (parentChild == ParentChild)
@@ -323,10 +272,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
-    /// <summary>
-    /// 设置库级表格行粒度（每块数据行数）；<c>null</c> 或 0 均表示关闭（自动整表）。
-    /// <para>合法区间 1–1000；变更改变分段结构，调用方必须据此触发整库重建索引。</para>
-    /// </summary>
+    /// <summary>设置库级表格行粒度（null/0=关闭，自动整表）；合法区间 1–1000，变更必须触发整库重建。</summary>
     public bool ChangeTableRowsPerChunk(int? rows)
     {
         // 合法区间 1–1000；0 与 null 同义（关闭，自动整表），负数与超上限直接拒绝。
@@ -345,9 +291,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
-    /// <summary>
-    /// 设置库级查询增强开关与扩展模型键；纯查询期策略，变更不触发重建。
-    /// </summary>
+    /// <summary>设置库级查询增强开关与扩展模型键；纯查询期策略，变更不触发重建。</summary>
     public bool ChangeQueryExpansion(bool enabled, string? modelKey)
     {
         var normalized = string.IsNullOrWhiteSpace(modelKey) ? null : modelKey.Trim();

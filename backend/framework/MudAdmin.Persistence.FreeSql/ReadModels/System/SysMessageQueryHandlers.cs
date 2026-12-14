@@ -131,7 +131,7 @@ public sealed class GetSysMessageBoxQueryHandler(
                         || a.SendUserIds!.Contains(commaUser + ","));
     }
 
-    /// <summary>dataJson 解析为 JSON 对象（对应源 parseData；非法 JSON 按 null 处理，不阻断消息盒）</summary>
+    /// <summary>dataJson 解析为 JSON 对象（非法 JSON 按 null 处理，不阻断消息盒）</summary>
     private static JsonElement? ParseData(string? dataJson)
     {
         if (string.IsNullOrWhiteSpace(dataJson))

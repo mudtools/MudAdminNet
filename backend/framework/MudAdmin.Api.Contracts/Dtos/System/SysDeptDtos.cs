@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
-/// 部门视图对象（对应源 SysDeptVo；字段与响应契约 1:1）。
+/// 部门视图对象（字段与响应契约 1:1）。
 /// children 与源一致默认空集合（列表接口每行 children 为 []，树由前端/树接口构建）；
 /// leaderName 由 [Translation] 在响应写出前回填（源 @Translation(USER_ID_TO_NICKNAME, mapper="leader")）。
 /// </summary>
@@ -57,7 +57,7 @@ public class SysDeptVo
 }
 
 /// <summary>
-/// 部门业务对象（对应源 SysDeptBo；Controller 绑定入参，校验见 SysDeptValidators）。
+/// 部门业务对象（Controller 绑定入参，校验见 SysDeptValidators）。
 /// ancestors 由领域行为维护，不参与绑定。
 /// </summary>
 public class SysDeptBo
@@ -97,7 +97,7 @@ public class SysDeptBo
 }
 
 /// <summary>
-/// 部门下拉树节点（对应源 hutool Tree&lt;Long&gt;：TreeBuildUtils 将 nameKey 调整为 label）：
+/// 部门下拉树节点
 /// 序列化键为 id / parentId / label / weight / children / extra（extra.disabled 表示停用不可选）。
 /// </summary>
 public class SysDeptTreeVo

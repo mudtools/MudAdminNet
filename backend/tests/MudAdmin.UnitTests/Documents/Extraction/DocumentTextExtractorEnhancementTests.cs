@@ -21,7 +21,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 抽取能力增强（docs/需求说明-05-AI.md §4.3）：
+/// 抽取能力增强（docs/需求说明-05-AI.md）：
 /// 旧格式/不可读格式可读提示、字节超限前置拒绝、pptx 零依赖读取。
 /// </summary>
 public sealed class DocumentTextExtractorEnhancementTests

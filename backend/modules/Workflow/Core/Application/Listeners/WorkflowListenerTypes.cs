@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Application.Listeners;
 
 /// <summary>
-/// 监听器类型（对应源 warm-flow <c>Listener</c> 的 LISTENER_* 常量）：
+/// 监听器类型
 /// 取值同时出现在 <c>flow_node.listener_type</c> / <c>flow_definition.listener_type</c>（逗号分隔）与
 /// <c>listener_path</c>（<c>@@</c> 分隔，按下标与类型一一对应）。
 /// </summary>

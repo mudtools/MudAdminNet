@@ -13,7 +13,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 // 读侧（方案 B）：查询实现位于基础设施层，允许 ISelect→DTO 直出；应用层只保留 Query 定义。
 
 /// <summary>
-/// 岗位分页 Handler（对应源 selectPagePostList）：
+/// 岗位分页 Handler
 /// 编码/类别/名称模糊、状态等值、deptId 单部门、belongDeptId 部门树、创建时间区间；
 /// 默认按 post_sort 升序（源 orderByAsc）+ 前端排序列叠加；数据权限 dept_id + create_by。
 /// </summary>
@@ -77,7 +77,7 @@ public sealed class GetSysPostPageQueryHandler(
     }
 }
 
-/// <summary>岗位详情 Handler（对应源 selectPostById → selectVoById，无数据权限过滤）</summary>
+/// <summary>岗位详情 Handler</summary>
 public sealed class GetSysPostQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysPostQuery, SysPostVo?>
 {
     public async ValueTask<SysPostVo?> Handle(GetSysPostQuery query, CancellationToken cancellationToken)
@@ -100,7 +100,7 @@ public sealed class GetSysPostQueryHandler(IFreeSql fsql) : IQueryHandler<GetSys
 }
 
 /// <summary>
-/// 岗位下拉 Handler（对应源 optionselect）：
+/// 岗位下拉 Handler
 /// 指定 deptId → 按部门查列表（含数据权限）；否则指定 postIds → 按主键查（源 selectPostByIds 无数据权限）；
 /// 两者都未指定 → 空列表。
 /// </summary>

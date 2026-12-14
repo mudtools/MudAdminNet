@@ -3,7 +3,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 字典类型仓储端口（对应源 SysDictTypeMapper）。
+/// 字典类型仓储端口。
 /// 按聚合切分：加载聚合 → 行为变更 → 保存；跨表联动（子表已分配校验、子表 dict_type 级联改名）
 /// 收敛在 <see cref="ISysDictDataRepository"/> 与用例层，本端口只负责 sys_dict_type 单表。
 /// sys_dict_type 为物理删除（无 del_flag），且无 Version 列（不做乐观锁 CAS）。
@@ -13,10 +13,10 @@ public interface ISysDictTypeRepository
     /// <summary>按主键加载</summary>
     Task<SysDictType?> GetAsync(long dictId, CancellationToken ct = default);
 
-    /// <summary>按主键集合批量加载（对应源 selectByIds）</summary>
+    /// <summary>按主键集合批量加载</summary>
     Task<IReadOnlyList<SysDictType>> GetByIdsAsync(IReadOnlyCollection<long> dictIds, CancellationToken ct = default);
 
-    /// <summary>字典类型唯一性校验（排除 excludeId；对应源 checkDictTypeUnique）</summary>
+    /// <summary>字典类型唯一性校验（排除 excludeId）</summary>
     Task<bool> ExistsByTypeAsync(string dictType, long? excludeId = null, CancellationToken ct = default);
 
     /// <summary>新增（主键/审计字段由持久化 AOP 填充）</summary>

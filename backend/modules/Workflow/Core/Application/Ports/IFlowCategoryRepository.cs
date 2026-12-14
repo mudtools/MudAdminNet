@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Ports;
 
 /// <summary>
-/// 流程分类仓储端口（对应源 FlwCategoryMapper）。
+/// 流程分类仓储端口。
 /// 约定：流程分类是全局主数据（源端无 @DataPermission），读写均不叠加数据权限；
 /// 祖先链精确匹配与后代级联更新由实现负责。
 /// </summary>

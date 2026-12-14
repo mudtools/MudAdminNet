@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// XSS 过滤中间件（对应源 XssFilter + XssHttpServletRequestWrapper，docs/需求说明-01-系统基础设施.md 第 7 级）：
+/// XSS 过滤中间件（docs/需求说明-01-系统基础设施.md 第 7 级）
 /// 在模型绑定之前清洗 query string / 表单字段 / JSON 请求体中的字符串值。
 /// 语义是「剥离危险标签与伪协议」，不做 HTML 转义——转义引号会破坏 JSON 报文结构，
 /// 与源端 EscapeUtil.clean（HTMLFilter）一致。上传、SSE、显式标注 [SkipXss] 的端点跳过。

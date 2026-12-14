@@ -5,17 +5,17 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.Auth;
 
-/// <summary>第三方绑定跳转地址查询（对应源 GET /auth/binding/{source}；Handler 见 Infrastructure.ReadModels.Auth）</summary>
+/// <summary>第三方绑定跳转地址查询（Handler 见 Infrastructure.ReadModels.Auth）</summary>
 public sealed record GetSocialBindingUrlQuery(string Source) : IQuery<string>;
 
-/// <summary>社交回调绑定命令（对应源 POST /auth/social/callback；需登录）</summary>
+/// <summary>社交回调绑定命令（需登录）</summary>
 public sealed record SocialCallbackCommand(LoginBody Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>取消社交账号授权命令（对应源 DELETE /auth/unlock/{socialId}；需登录）</summary>
+/// <summary>取消社交账号授权命令（需登录）</summary>
 public sealed record SocialUnbindCommand(long SocialId) : ICommand<object?>;
 
 /// <summary>
-/// 社交回调绑定 Handler（对应源 AuthController.socialCallback → SysLoginService.socialRegister）：
+/// 社交回调绑定 Handler
 /// 1) 须已登录（源 StpUtil.checkLogin）；2) OAuth 握手取授权用户；3) authId 全局唯一（已被绑定报错）；
 /// 4) 当前用户在该平台已绑定则更新，否则新增（源 insertByBo / updateByBo）。
 /// 并发去重：源端 @Lock4j 分布式锁；当前骨架以"先查后写"兜底，正式接入时叠加锁/唯一索引。

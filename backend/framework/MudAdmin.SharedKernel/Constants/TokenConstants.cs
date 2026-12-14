@@ -58,7 +58,7 @@ public static class TokenConstants
     /// <summary>部门ID claim</summary>
     public const string DeptIdClaim = "deptId";
 
-    /// <summary>access_token 有效期（秒，对应源 sa-token timeout，默认 30 天）</summary>
+    /// <summary>access_token 有效期（秒）</summary>
     public const long AccessTokenExpireSeconds = 24 * 60 * 60 * 30L;
 
     /// <summary>refresh_token 有效期（秒，默认 60 天）</summary>

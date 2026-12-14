@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Modules.DocumentLibrary.ReadModels;
 
 /// <summary>
-/// AI 文档只读端口实现（docs/需求说明-05-AI.md §4.2.2）：
+/// AI 文档只读端口实现（docs/需求说明-05-AI.md）：
 /// <b>先做功能权限门</b>，再复用既有读取命令/读模型，最后投影为 AI 瘦 DTO。
 /// <para>
 /// 放在 ReadModels 而不是 Application：搜索需要 <see cref="ISelect{T}"/>，按 CQRS 约定

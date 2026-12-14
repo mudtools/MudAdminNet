@@ -71,7 +71,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：文档生成提案（提议 + 确认两阶段）</summary>
     public const string ProposeDocumentToolName = "propose_document";
 
-    /// <summary>子智能体工具名前缀（agent_{子智能体ID}；PRD-23 §3.1）</summary>
+    /// <summary>子智能体工具名前缀</summary>
     public const string AgentToolPrefix = "agent_";
 
     private static readonly IReadOnlySet<string> EmptyGranted = new HashSet<string>(StringComparer.Ordinal);
@@ -290,7 +290,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         CancellationToken ct)
     {
         var entries = await CollectAsync(skills, subAgents, subContext, subAgentInvoker, ct, skillRefs);
-        // 单轮工具数护栏：内置 → 业务 → 子智能体 → 技能 → MCP 的固定优先级裁剪，超出记 Warning（PRD-23 §3.5）
+        // 单轮工具数护栏：内置 → 业务 → 子智能体 → 技能 → MCP 的固定优先级裁剪，超出记 Warning
         entries = ApplyToolBudget(entries);
         // ask 模式：写类工具在装配期直接剔除（提案/记忆写入等），优先于超管旁路与角色授权
         if (excludeWriteTools)
@@ -349,7 +349,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
             }
         }
 
-        // 子智能体工具（PRD-23 §3.1）：父快照声明 + 当前端可见者按 agent_{id} 挂载；
+        // 子智能体工具：父快照声明 + 当前端可见者按 agent_{id} 挂载；
         // 与业务工具同为需授权工具，且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
         // invoker/context 缺失（如管理端授权页列目录）时用占位函数承载描述符，不做真实调用。
         if (subAgents is { Count: > 0 })
@@ -368,7 +368,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
                                 var startedAt = Stopwatch.GetTimestamp();
                                 var result = await subAgentInvoker.InvokeAsync(subAgent, input,
                                     subContext.ThreadIdFor(subAgent.AgentId), subContext, callCt).ConfigureAwait(false);
-                                // 展示信息入队：流式客户端在 tool_result 帧出队并下发（PRD-23 §3.1 T4）
+                                // 展示信息入队：流式客户端在 tool_result 帧出队并下发
                                 subContext.EnqueueInvocation(new AiSubAgentCallInfo(subAgent.Name,
                                     Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
                                     result.InputTokens, result.OutputTokens));
@@ -384,7 +384,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
             }
         }
 
-        // 技能包工具（PRD-23 §3.5 / PRD-26）：发布快照冻结的是「版本行 ID」，
+        // 技能包工具：发布快照冻结的是「版本行 ID」，
         // 按 ID 精确读启用行（行不可变，ID 即冻结语义）；无引用信息时回退为按 ID 读当前启用版本。
         // 需角色授权且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
         var skillIds = skillRefs is { Count: > 0 }
@@ -396,7 +396,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         if (_logger is not null && skillIds is { Count: > 0 })
         {
             // 防御告警：发布快照引用的技能包未命中目录（被绕过管理端改动 / 数据不一致），
-            // 此时对模型静默隐藏工具，必须留痕便于排查（PRD-26 P0-2）
+            // 此时对模型静默隐藏工具，必须留痕便于排查
             var missing = skillIds.Where(id => packages.All(package => package.Id != id)).ToArray();
             if (missing.Length > 0)
             {
@@ -473,7 +473,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
 
     /// <summary>
     /// 子智能体工具描述：展示名 + 一句话简介（优先说明，缺省取开场白首行），
-    /// 让模型能判断何时该转交（PRD-23 §3.1）。
+    /// 让模型能判断何时该转交。
     /// </summary>
     private static string BuildSubAgentDescription(AiPublishedAgent subAgent)
     {

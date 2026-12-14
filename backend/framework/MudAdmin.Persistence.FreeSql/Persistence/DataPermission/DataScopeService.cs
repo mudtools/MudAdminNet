@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Persistence.FreeSql.Persistence.DataPermission;
 
 /// <summary>
-/// 数据权限服务实现（对应源 @sdss）：
+/// 数据权限服务实现
 /// getRoleCustom → sys_role_dept（单表索引查询，不缓存）；
 /// getDeptAndChild → sys_dept 祖级链（ancestors 含本部门），HybridCache 缓存，
 /// 键含全局版本号 datascope:dept:ver：部门写命令递增版本即整体失效，无需逐祖先链精确逐出。

@@ -1,7 +1,7 @@
 namespace MudAdmin.Modules.Workflow.Application.Listeners;
 
 /// <summary>
-/// 节点/定义监听器（对应源 warm-flow <c>Listener</c> 接口）。
+/// 节点/定义监听器。
 /// 源端按 <c>listener_path</c>（Java 全限定类名）从 Spring 容器取 bean；本端以
 /// <see cref="Path"/> 作为标识（推荐用命名空间 + 类型名，便于与设计器下拉、迁移配置对齐），
 /// 由 DI 注册的所有实现集中索引。
@@ -19,7 +19,7 @@ public interface IWorkflowListener
 }
 
 /// <summary>
-/// 全局监听器（对应源 warm-flow <c>GlobalListener</c>）：每类钩子对全部流转生效，不依赖节点配置。
+/// 全局监听器：每类钩子对全部流转生效，不依赖节点配置。
 /// 未注册任何实现时引擎行为不变。
 /// </summary>
 public interface IWorkflowGlobalListener

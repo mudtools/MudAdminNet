@@ -1,15 +1,11 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 平台槽位提示词定义（docs/需求说明-05-AI.md §5.1.1）：
-/// <para>
-/// 槽位 = 平台自己调用模型时使用的指令（检索改写 / 检索扩展 / 上下文摘要 / 追问推荐）。
-/// 它们<b>不是</b>智能体提示词：不进智能体提示词选择器，不参与发布快照，保存即生效。
-/// </para>
+/// 平台槽位提示词定义（docs/需求说明-05-AI.md）：
+/// 槽位 = 平台调用模型时使用的指令（检索改写 / 检索扩展 / 上下文摘要 / 追问推荐）；不是智能体提示词，不进选择器、不参与发布快照，保存即生效。
 /// </summary>
 /// <param name="Key">提示词标识（= <c>sys_ai_prompt.prompt_key</c>）</param>
-/// <param name="DisplayName">管理端展示名</param>
-/// <param name="Description">作用说明（编辑弹窗提示）</param>
+/// <param name="DisplayName">管理端展示名</param><param name="Description">作用说明（编辑弹窗提示）</param>
 /// <param name="Variables">允许使用的 <c>{{变量}}</c> 白名单；空表示该槽位不接受变量</param>
 /// <param name="BuiltInContent">内置正文：资产缺失/为空/熔断时的回退值，也是「恢复内置正文」的来源</param>
 public sealed record AiPromptSlotDefinition(
@@ -140,7 +136,7 @@ public static class AiPromptSlots
 }
 
 /// <summary>
-/// 系统默认提示词判定（docs/需求说明-05-AI.md §5.2.3）：平台槽位 + 内置助手提示词。
+/// 系统默认提示词判定（docs/需求说明-05-AI.md）：平台槽位 + 内置助手提示词。
 /// <para>
 /// 这些资产由种子声明（固定 ID、只补缺），删除会留下占用稳定键的墓碑行，
 /// 使下次启动的补种必然冲突、且同名 key 无法重建——因此<b>不支持删除</b>；

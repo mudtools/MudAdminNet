@@ -1,6 +1,6 @@
 namespace MudAdmin.SharedKernel.Web;
 
-/// <summary>限流分区维度（对应源 LimitTypeEnum：DEFAULT / IP / CLUSTER，User 为本端补充）</summary>
+/// <summary>限流分区维度（DEFAULT / IP / CLUSTER，User 为本端补充）</summary>
 public enum RateLimitPartition
 {
     /// <summary>默认：登录用户优先，匿名退化为 IP</summary>
@@ -17,7 +17,7 @@ public enum RateLimitPartition
 }
 
 /// <summary>
-/// 接口限流标记（对应源 @RateLimiter(time, count, limitType, message)）。
+/// 接口限流标记。
 /// 由 <c>RateLimitMiddleware</c> 在授权之后、端点执行之前统一拦截（docs/需求说明-01-系统基础设施.md 第 13 级），
 /// 拒绝时返回 HTTP 200 + 业务错误体（与源端 ServiceException 一致）。
 /// </summary>

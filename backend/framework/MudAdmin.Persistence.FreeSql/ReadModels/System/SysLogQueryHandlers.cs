@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// 操作日志分页 Handler（对应源 selectPageOperLogList；默认 oper_id 降序）。
+/// 操作日志分页 Handler（默认 oper_id 降序）。
 /// 读侧走读写分离入口：无事务走从库，事务中回退主库（日志可接受复制延迟）。
 /// </summary>
 public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
@@ -83,7 +83,7 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
 }
 
 /// <summary>
-/// 登录日志分页 Handler（对应源 selectPageLoginInfoList；默认 info_id 降序）。
+/// 登录日志分页 Handler（默认 info_id 降序）。
 /// 读侧走读写分离入口：无事务走从库，事务中回退主库。
 /// </summary>
 public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)

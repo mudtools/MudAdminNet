@@ -13,16 +13,11 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 超预算历史的上下文摘要器（docs/需求说明-05-AI.md）：
-/// 裁剪掉的历史由 LLM 压成要点，作为一条 user 前缀消息并入本轮上下文；
-/// LLM 失败/超时回退为规则拼接（用户提问要点列举），绝不因摘要失败阻断对话。
+/// 超预算历史的上下文摘要器（docs/需求说明-05-AI.md）：裁剪历史经 LLM 压成要点，作一条 user
+/// 前缀消息并入本轮上下文；失败/超时回退规则拼接（用户提问要点列举），绝不阻断对话。
 /// <para>
-/// 摘要是<b>内部调用</b>：不走配额预留、不写 sys_ai_usage（避免内部调用挤占用户配额）。
-/// </para>
-/// <para>
-/// <b>指令来源</b>：平台槽位 <c>chat.context.summary</c>（保存即生效）→ 缺失/熔断时回退内置常量；
-/// 模板变量 <c>{{suggestChars}}</c> 由代码渲染为建议字数，
-/// <see cref="MaxSummaryChars"/> 仍是硬截断上限（建议值 vs 硬上限，语义不合并）。
+/// 摘要是<b>内部调用</b>：不走配额预留、不写 <c>sys_ai_usage</c>，避免挤占用户配额。指令取平台槽位
+/// <c>chat.context.summary</c>（保存即生效），缺失/熔断回退内置常量；<c>{{suggestChars}}</c> 渲染为建议字数，<see cref="MaxSummaryChars"/> 仍是硬截断上限（二者语义不合并）。
 /// </para>
 /// </summary>
 public sealed partial class AiContextSummarizer(
@@ -59,7 +54,7 @@ public sealed partial class AiContextSummarizer(
             return null;
         }
 
-        // 摘要硬上限（PRD-23 §3.2）：min(现有 1200, 调用方按预算 × SummaryMaxRatio 传入的上限)
+        // 摘要硬上限：min(现有 1200, 调用方按预算 × SummaryMaxRatio 传入的上限)
         var effectiveMaxChars = maxChars is > 0 ? Math.Min(maxChars.Value, MaxSummaryChars) : MaxSummaryChars;
         var transcript = BuildTranscript(dropped);
         try

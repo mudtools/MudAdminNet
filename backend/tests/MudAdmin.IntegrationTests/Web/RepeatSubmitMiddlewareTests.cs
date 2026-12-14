@@ -12,7 +12,7 @@ using MudAdmin.Api.Middleware;
 namespace MudAdmin.IntegrationTests.Web;
 
 /// <summary>
-/// 防重复提交中间件测试（对应源 @RepeatSubmit）：
+/// 防重复提交中间件测试
 /// 首次放行、窗口内重复拦截（HTTP 200 + 业务码）、未标注不拦截、匿名请求不拦截。
 /// </summary>
 [Trait("Category", "Component")]

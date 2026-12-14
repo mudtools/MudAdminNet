@@ -19,7 +19,7 @@ namespace MudAdmin.UnitTests.SystemManagement.Config;
 /// </summary>
 public class SysConfigCommandHandlerTests
 {
-    // —— 新增 ——
+    // 新增
 
     [Fact]
     public async Task 新增应通过聚合工厂创建并回填缓存()
@@ -63,7 +63,7 @@ public class SysConfigCommandHandlerTests
         await repository.DidNotReceive().AddAsync(Arg.Any<SysConfig>(), Arg.Any<CancellationToken>());
     }
 
-    // —— 修改 ——
+    // 修改
 
     [Fact]
     public async Task 修改不存在应报操作失败()
@@ -106,7 +106,7 @@ public class SysConfigCommandHandlerTests
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
-    // —— 按键名修改（updateByKey） ——
+    // 按键名修改（updateByKey）
 
     [Fact]
     public async Task 按键名修改键名为空应报错()
@@ -139,7 +139,7 @@ public class SysConfigCommandHandlerTests
             Arg.Any<CancellationToken>());
     }
 
-    // —— 删除 ——
+    // 删除
 
     [Fact]
     public async Task 删除内置参数应报错且不删除()
@@ -180,7 +180,7 @@ public class SysConfigCommandHandlerTests
             Arg.Any<CancellationToken>());
     }
 
-    // —— 刷新缓存 ——
+    // 刷新缓存
 
     [Fact]
     public async Task 刷新缓存应按前缀模式清空()

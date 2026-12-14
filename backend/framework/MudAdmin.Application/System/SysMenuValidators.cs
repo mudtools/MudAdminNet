@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 菜单入参校验（对应源 SysMenuBo 的 jakarta.validation 约束）：
+/// 菜单入参校验（jakarta.validation 约束）
 /// menuName/menuType 非空、orderNum 必填、path/component 限长、perms 格式（tool:build:list）、
 /// activeMenu/ext 限长、queryParam 必须是 JSON 对象。
 /// </summary>

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 登录成功回写 <c>sys_user.login_ip/login_date</c>（对应源 updateLoginInfo）。
+/// 登录成功回写 <c>sys_user.login_ip/login_date</c>。
 /// 不走仓储聚合与乐观锁：登录信息属审计性字段，失败不得阻断登录。
 /// 数据落库经 <see cref="ILoginUserStore"/> 端口，Identity 不直接依赖 ORM。
 /// </summary>

@@ -4,8 +4,8 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.UnitTests.SharedKernel.Utils;
 
 /// <summary>
-/// 时段问候边界（对应源 DateUtils.getTodayHour）：
-/// 0–6 凌晨 / 7–11 上午 / 12 中午 / 13–18 下午 / 19–23 晚上，边界逐值对齐源端。
+/// 时段问候边界
+/// 0–6 凌晨 / 7–11 上午 / 12 中午 / 13–18 下午 / 19–23 晚上，边界逐值
 /// </summary>
 public class GreetingUtilsTests
 {

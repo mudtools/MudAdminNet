@@ -52,7 +52,7 @@ public sealed class GetSysAiModelQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>
-/// 模型模板预设目录 Handler（PRD-23 §3.3）：按用途过滤、Sort 升序；
+/// 模型模板预设目录 Handler：按用途过滤、Sort 升序；
 /// 与前端静态预设相比，此处是「从模板快速填充」的唯一事实来源。
 /// </summary>
 public sealed class GetAiProviderModelPresetsQueryHandler(ISysAiProviderModelPresetRepository repository)

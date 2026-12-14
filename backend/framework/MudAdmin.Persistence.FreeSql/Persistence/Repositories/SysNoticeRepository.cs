@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
-/// <summary>通知公告仓储实现（对应源 SysNoticeMapper；sys_notice 无 del_flag，物理删除）</summary>
+/// <summary>通知公告仓储实现（sys_notice 无 del_flag，物理删除）</summary>
 public sealed class SysNoticeRepository(IFreeSql fsql)
     : ISysNoticeRepository
 {

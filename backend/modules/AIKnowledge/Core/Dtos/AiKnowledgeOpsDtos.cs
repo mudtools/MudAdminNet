@@ -63,7 +63,7 @@ public sealed class AiKnowledgeOpsDocumentVo
 }
 
 /// <summary>
-/// 跨库文档队列顶部计数（PRD-23 §4.3）：只统计当前用户可见的知识库范围。
+/// 跨库文档队列顶部计数：只统计当前用户可见的知识库范围。
 /// 「失败」= 解析失败；「向量同步失败」= 外部向量清理失败，二者允许同一行同时计入。
 /// <c>DeadLettered</c> 为向量删除死信数（Tab 2），不计入文档处理阶段计数。
 /// </summary>
@@ -97,7 +97,7 @@ public sealed record AiKnowledgeVectorDeleteVo(
     bool CanReset);
 
 /// <summary>
-/// 运行期诊断快照（PRD-23 §4.5）：只反映启动期配置与引擎可用性，不存在在线修改入口。
+/// 运行期诊断快照：只反映启动期配置与引擎可用性，不存在在线修改入口。
 /// <c>BuiltInRiskLevel</c> = 可见范围内单文档最大分段数 / <see cref="BuiltInMaxChunks"/>（0 表示不限制）。
 /// </summary>
 public sealed record AiKnowledgeOpsStatusVo(

@@ -6,16 +6,12 @@ using MudAdmin.Api.Contracts.Documents;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 跨页元素合并（PRD-20 §4.3.3）：
+/// 跨页元素合并，只作用于相邻页边界；<code>Text</code> 保持各原文切片拼接，不改写坐标契约。
 /// <list type="bullet">
-/// <item>跨页表格：下一段页码连续的表格片段，若表头与当前表头一致（文本集合相同），
-/// 视为同一张表的续页，正文行与 HTML 行直接续接，<c>Page</c> 取起始页。
-/// 表头比较基于 <see cref="DocumentSection.Text"/> 的首行网格（PRD-25 §4.5 后 Text 为 `\t` 分隔），
-/// 不再依赖 Markdown `| ... |` 形态；无线表回退无 HTML 时同样可续接。</item>
-/// <item>跨页段落：页码连续的两个页首主片段，若上一段以字母/数字收尾、下一段以
-/// 小写字母或汉字起头（典型断词/标点续接形态），合并为连续块，<c>Page</c> 取起始页。</item>
+/// <item>跨页表格：页码连续的下一表格片段，表头（<see cref="DocumentSection.Text"/> 首行网格，文本集合相同）与当前一致则视为同表续页，
+/// 正文行与 HTML 行直接续接，<c>Page</c> 取起始页；不再依赖 Markdown 形态，无线表回退无 HTML 时同样可续接。</item>
+/// <item>跨页段落：页码连续的两个页首主片段，上一段以字母/数字收尾、下一段以小写字母或汉字起头（典型断词/标点续接）时合并为连续块，<c>Page</c> 取起始页。</item>
 /// </list>
-/// 合并只作用于相邻页边界；<code>Text</code> 保持各原文切片拼接，不参与坐标契约改写。
 /// </summary>
 internal static partial class CrossPageSectionMerger
 {
@@ -92,7 +88,7 @@ internal static partial class CrossPageSectionMerger
     {
         merged = current;
         // 只有正文参与段落续接：区域级 section 后 Title/Figure/Seal/Formula 若也参与，
-        // 会把两页标题拼成一段、把两页印章拼成一行（docs/需求说明-06-AI知识库.md §5.9）
+        // 会把两页标题拼成一段、把两页印章拼成一行（docs/需求说明-06-AI知识库.md）
         if (current.Page is not { } page || current.Html is not null || current.Kind != DocumentSectionKind.Body)
         {
             return false;

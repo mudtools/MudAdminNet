@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MudAdmin.Modules.Demo.Controllers;
 
 /// <summary>
-/// 演示样例外围控制器（对应源 Swagger3DemoController / TestSensitiveController）：
+/// 演示样例外围控制器
 /// 用于验证「文件上传绑定」与「字段脱敏（roleKey/perms 双条件）」两条横切能力，
 /// 不涉及数据库，是迁移验收的最小闭环样本。
 /// </summary>
@@ -27,7 +27,7 @@ public sealed class SwaggerDemoController : ControllerBase
     }
 }
 
-/// <summary>脱敏演示（对应源 /demo/sensitive/test）</summary>
+/// <summary>脱敏演示</summary>
 [ApiController]
 [Route("demo/sensitive")]
 [Authorize]

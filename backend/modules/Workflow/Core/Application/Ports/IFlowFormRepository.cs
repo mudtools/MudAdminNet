@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application.Ports;
 
 /// <summary>
-/// 流程表单仓储端口（对应源 warm-flow <c>FlowFormDao</c> / <c>FormServiceImpl</c>）：
+/// 流程表单仓储端口
 /// 一表一义之后表头（flow_form）与版本（flow_form_version）分离，
 /// 读侧统一提供"表头 + 工作版本"（草稿优先，其次当前发布版本），运行时按实例固化的 form_version_id 渲染。
 /// </summary>

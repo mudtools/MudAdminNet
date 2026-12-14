@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Domain;
 
 /// <summary>
-/// 审计基类（对应源 BaseEntity 的 create_dept/create_by/create_time/update_by/update_time）。
+/// 审计基类（create_dept/create_by/create_time/update_by/update_time）。
 /// 自动填充由 FreeSql Aop.CurdBefore 统一注入（Persistence/AuditAop），不在此处赋值。
 /// </summary>
 public abstract class AuditableEntity : EntityBase

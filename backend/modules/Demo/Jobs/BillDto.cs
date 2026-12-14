@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// 账单 DTO（对应源端 org.dromara.job.entity.BillDTO record）。
+/// 账单 DTO。
 /// JSON 字段名与源端 fastjson 驼峰序列化对齐：billId / billChannel / billDate / billAmount。
 /// </summary>
 public sealed record BillDto(

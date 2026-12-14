@@ -6,7 +6,7 @@ using MudAdmin.Domain.Tool;
 namespace MudAdmin.Application.Tool;
 
 /// <summary>
-/// 导入数据库表（对应源 POST /tool/gen/importTable?tables=a,b&dataName=master）：
+/// 导入数据库表
 /// 逐表读取结构 → 建聚合（配置默认值 + 列默认勾选）→ 落库；已导入的表跳过并汇总提示。
 /// dataName 为空时落主数据源 master（当前单数据源实现）。
 /// 返回提示消息（源端为「表已经存在，请勿重复导入」/「导入成功」）。

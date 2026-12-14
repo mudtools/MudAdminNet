@@ -8,7 +8,7 @@ using SkiaSharp;
 namespace MudAdmin.Api.Captcha;
 
 /// <summary>
-/// 验证码内容生成（对应源 hutool CaptchaGenerator：math=MathGenerator、其他=RandomGenerator）。
+/// 验证码内容生成。
 /// math 类型：生成「[a][运算符][b]=」算式（不显示问号），运算符取加、减、乘，缓存值为计算结果；
 /// 字符验证码遇 i/l/o/0/1 等易混字符剔除。
 /// </summary>
@@ -73,8 +73,8 @@ public static class CaptchaCodeGenerator
 }
 
 /// <summary>
-/// 验证码图片渲染（对应源 hutool WaveAndCircleCaptcha：160×60、白底、
-/// Arial Bold 大字号、逐字波浪扭曲 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG）。
+/// 验证码图片渲染
+/// Arial Bold 大字号、逐字波浪扭曲 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG。
 /// 使用 SkiaSharp（跨平台，生产 Linux 容器可用）。
 /// 字形轮廓经正弦函数双向位移后呈波浪状（每个字符独立相位），并按字符取不同饱和色；
 /// 内容按实际字形宽度排版并自适应字号，字符始终完整落在画布内；

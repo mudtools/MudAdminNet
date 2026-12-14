@@ -1,8 +1,8 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// token 计数端口（PRD-23 §3.2 V4）：让「触发判定」与「裁剪执行」使用同一套 token 口径。
-/// 实现位于 <c>MudAdmin.Ai</c>（复用 <c>AiTokenEstimator</c>，tokenizer 不可用时退化启发式）；
+/// token 计数端口：让「触发判定」与「裁剪执行」使用同一套 token 口径。
+/// 实现位于 <c>MudAdmin.Ai</c>（复用 <c>TokenCounter</c>，tokenizer 不可用时退化启发式）；
 /// 会话存储只依赖本端口，不感知 tokenizer 实现。
 /// </summary>
 public interface IAiTokenCounter

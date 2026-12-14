@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// SpEL 内置 Bean：<c>spelRuleComponent</c>（对应源 MudAdmin <c>SpelRuleComponent</c>）。
+/// SpEL 内置 Bean：<c>spelRuleComponent</c>。
 /// 设计器中办理人/条件可写 <c>#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}</c>
 /// 让流程落到"发起人所在部门负责人"；方法签名与源端一致（入参部门 id，返回用户 id）。
 /// 业务系统可仿照本类注册自己的 <see cref="IWorkflowSpelBean"/>（Bean 名对齐定义里的 @名称）。

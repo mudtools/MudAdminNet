@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Excel;
 
 /// <summary>
-/// Excel 列映射标记（对应源 Fesod 的 @ExcelProperty + @ExcelDictFormat/@ExcelRequired）。
+/// Excel 列映射标记（@ExcelProperty + @ExcelDictFormat/@ExcelRequired）。
 /// 位于 SharedKernel：契约层 VO 标注 + 基础设施导出实现读取，均可引用。
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
@@ -20,7 +20,7 @@ public sealed class ExcelColumnAttribute(string name) : Attribute
     public string? DictType { get; set; }
 
     /// <summary>
-    /// 导出/导入：固定转换表达式（对应源 @ExcelDictFormat(readConverterExp)），
+    /// 导出/导入：固定转换表达式
     /// 形如 "0=正常,1=停用"；导入时按标签反查值。
     /// </summary>
     public string? ReadConverterExp { get; set; }

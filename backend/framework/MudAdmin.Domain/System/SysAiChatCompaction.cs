@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// 会话压缩审计（<c>sys_ai_chat_compaction</c>；PRD-23 §3.2）：
+/// 会话压缩审计：
 /// 记录每次"按比例触发的主动压缩"或"因预算被动裁剪"，供会话详情回溯。
 /// <para>
 /// 口径：<see cref="ThroughSeq"/> 表示被压缩历史覆盖到的轮次序号（含更早未加载轮次）；

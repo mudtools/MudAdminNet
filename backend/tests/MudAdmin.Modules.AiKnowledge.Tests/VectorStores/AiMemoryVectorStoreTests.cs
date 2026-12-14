@@ -9,7 +9,7 @@ using NSubstitute;
 namespace MudAdmin.Modules.AiKnowledge.Tests.VectorStores;
 
 /// <summary>
-/// 记忆向量后端（PRD-23 §3.4）：单集合命名、Provider 分派与 BuiltIn 归属过滤/余弦排序。
+/// 记忆向量后端：单集合命名、Provider 分派与 BuiltIn 归属过滤/余弦排序。
 /// </summary>
 public sealed class AiMemoryVectorStoreTests
 {

@@ -19,7 +19,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 并发流水线、预算/超时降级与置信度贯通（docs/需求说明-06-AI知识库.md §4.1~§4.4）：
+/// 并发流水线、预算/超时降级与置信度贯通（docs/需求说明-06-AI知识库.md~）：
 /// 并发上限与页序归并、时间预算耗尽、页级超时、乱码兜底、置信度诊断、表格预留降级。
 /// </summary>
 public sealed class DocumentTextExtractorPipelineTests

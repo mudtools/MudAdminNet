@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 位图公共操作（docs/需求说明-06-AI知识库.md §3/C1）：解码、转为不透明 BGRA、顺时针旋转、编码。
+/// 位图公共操作（docs/需求说明-06-AI知识库.md/C1）：解码、转为不透明 BGRA、顺时针旋转、编码。
 /// <para>
 /// 收敛原因：渲染器、版面分析器、归一化器都需要“解码 PNG → 不透明 BGRA → 推理”，
 /// 各自复制一份会出现四份相似代码，其中任何一份忘了清底色就会表现成“透明页面识别不出字”。
@@ -85,7 +85,7 @@ internal static class BitmapOps
 
     /// <summary>
     /// 按像素矩形裁剪（左上原点、y 向下）；矩形会被收敛到图幅内。
-    /// <para>区域语义描述（docs/需求说明-06-AI知识库.md §4.1）把版面区域框换算成像素后调用本方法，
+    /// <para>区域语义描述（docs/需求说明-06-AI知识库.md）把版面区域框换算成像素后调用本方法，
     /// 得到交给视觉模型的区域裁剪图；越界/负值一律钳制而不是抛异常，避免模型侧拿到半张图却无诊断。</para>
     /// </summary>
     public static SKBitmap? Crop(SKBitmap source, SKRectI rect)

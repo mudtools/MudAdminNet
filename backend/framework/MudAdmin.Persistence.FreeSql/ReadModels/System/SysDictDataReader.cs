@@ -6,7 +6,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// 字典数据读侧实现（对应源 selectDictDataByType 的查询投影）：
+/// 字典数据读侧实现（查询投影）
 /// 只负责"按类型查列表并投影 VO"，不含缓存策略（缓存由 DictService 与字典 CRUD 用例负责）。
 /// 排序与源一致：dict_sort 升序、dict_code 升序。
 /// 事务可见性：Scoped IFreeSql 为 UnitOfWorkManager 代理，存在工作单元时自动加入其事务，

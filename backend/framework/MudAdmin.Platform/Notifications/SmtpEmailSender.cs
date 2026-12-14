@@ -9,7 +9,7 @@ using MudAdmin.Api.Contracts.Notifications;
 namespace MudAdmin.Platform.Notifications;
 
 /// <summary>
-/// SMTP 邮件实现（System.Net.Mail；对应源 MailBuilder）。
+/// SMTP 邮件实现（System.Net.Mail）。
 /// 生产建议替换为 MailKit 以支持 OAuth2/连接复用，端口语义不变。
 /// </summary>
 public sealed partial class SmtpEmailSender(IOptions<MailOptions> options, ILogger<SmtpEmailSender> logger) : IEmailSender

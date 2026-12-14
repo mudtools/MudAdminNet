@@ -33,7 +33,7 @@ public sealed record ClientPolicy(
 }
 
 /// <summary>
-/// 客户端策略只读端口（对应源 SecurityConfig 的 clientid 拦截器运行期校验：
+/// 客户端策略只读端口（clientid 拦截器运行期校验
 /// accessPath 前缀匹配、ipWhitelist 白名单、status 停用即拒绝）。
 /// 实现位于 Infrastructure（FreeSql + 短 TTL 缓存），表示层只依赖本契约。
 /// </summary>

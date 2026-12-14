@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 跳转条件求值（对应源 warm-flow condition/*Strategy 的 DSL 与 ExpressionUtil.evalCondition）。
+/// 跳转条件求值。
 /// DSL 形式：<c>&lt;type&gt;@@&lt;变量&gt;|&lt;值&gt;</c>。
 /// </summary>
 public class WorkflowConditionTests
@@ -276,7 +276,7 @@ public class WorkflowConditionTests
     }
 }
 
-/// <summary>网关分支展开（对应源 NodeServiceImpl.getNextByCheckGateway）</summary>
+/// <summary>网关分支展开</summary>
 public class WorkflowGatewayTests
 {
     private static List<FlowNode> Nodes() =>

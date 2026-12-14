@@ -3,7 +3,7 @@ using Mediator;
 namespace MudAdmin.Api.Contracts.Events;
 
 /// <summary>
-/// 操作日志事件（对应源 @Log → LogAspect 环绕语义；响应完成后 Mediator Notification 异步落库 sys_oper_log）
+/// 操作日志事件（响应完成后 Mediator Notification 异步落库 sys_oper_log）
 /// </summary>
 public sealed record OperLogEvent(
     string? Title,

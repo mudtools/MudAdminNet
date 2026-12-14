@@ -5,7 +5,7 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// <summary>
 /// 页内文本片段（显示坐标：pt，左上原点，y 向下）。
 /// <para>
-/// <b>单一形态</b>（docs/需求说明-06-AI知识库.md §3/R4）：文字层页的 PDF 单词与 OCR 页的识别行都收敛到本类型，
+/// <b>单一形态</b>（docs/需求说明-06-AI知识库.md/R4）：文字层页的 PDF 单词与 OCR 页的识别行都收敛到本类型，
 /// 于是区域归属、表格填充、阅读顺序、section 首坐标只有一套实现。
 /// 旧链路里“PDF 单词 + OCR 字符框”两种形态各自演化，正是表格填充无法复用的根因。
 /// </para>

@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Scheduling;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// 正常任务-注解任务示例（对应源端 TestAnnoJobExecutor，@JobExecutor(name = "testJobExecutor")）。
+/// 正常任务-注解任务示例（@JobExecutor(name = "testJobExecutor")）。
 /// 仅记录任务参数后返回成功。
 /// </summary>
 [JobExecutor("testJobExecutor", Group = SchedulingConstants.DemoGroup, Description = "正常任务-注解任务示例（源 TestAnnoJobExecutor）")]

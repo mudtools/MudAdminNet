@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
 
 /// <summary>
-/// 标题不成块（docs/需求说明-06-AI知识库.md §5.9 / R12）：
+/// 标题不成块（docs/需求说明-06-AI知识库.md / R12）：
 /// 区域级 section 让每个 <c>Title</c> 自成一节，分块入口必须只把它送进标题栈（面包屑/前缀），
 /// 不产出"只有标题"的碎片块；同时标题文字不能丢，图注/表注也不能被误过滤。
 /// </summary>

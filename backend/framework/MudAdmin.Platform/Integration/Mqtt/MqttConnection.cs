@@ -12,7 +12,7 @@ using MudAdmin.Api.Contracts.Mqtt;
 namespace MudAdmin.Platform.Integration.Mqtt;
 
 /// <summary>
-/// MQTT 客户端宿主服务（对应源 mica-mqtt 客户端 + @MqttClientSubscribe 订阅）：
+/// MQTT 客户端宿主服务
 /// 启动时连接 broker 并按配置订阅主题（通配符由 broker 匹配），收到的消息按源语义记录 topic + payload；
 /// 断线后按固定间隔自动重连；未启用（Mqtt:Enabled=false）时完全不建立连接。
 /// 同时实现 <see cref="IMqttPublisher"/>，供业务模块发布消息（/demo/mqtt/send）。

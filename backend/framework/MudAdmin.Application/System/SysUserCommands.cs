@@ -11,31 +11,31 @@ using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>新增用户（对应源 POST /system/user；部门数据范围 + 账号/手机/邮箱唯一 + 角色岗位关联）</summary>
+/// <summary>新增用户（部门数据范围 + 账号/手机/邮箱唯一 + 角色岗位关联）</summary>
 public sealed record AddSysUserCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改用户（对应源 PUT /system/user；内置用户保护 + 数据范围 + 唯一 + 关联重建）</summary>
+/// <summary>修改用户（内置用户保护 + 数据范围 + 唯一 + 关联重建）</summary>
 public sealed record UpdateSysUserCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除用户（对应源 DELETE /system/user/{userIds}；不能删除自己/超管/越权数据）</summary>
+/// <summary>删除用户（不能删除自己/超管/越权数据）</summary>
 public sealed record DeleteSysUserCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>重置用户密码（对应源 PUT /system/user/resetPwd）</summary>
+/// <summary>重置用户密码</summary>
 public sealed record ResetSysUserPwdCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改用户状态（对应源 PUT /system/user/changeStatus）</summary>
+/// <summary>修改用户状态</summary>
 public sealed record ChangeSysUserStatusCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>用户授权角色（对应源 PUT /system/user/authRole；整体替换）</summary>
+/// <summary>用户授权角色（整体替换）</summary>
 public sealed record InsertSysUserAuthCommand(long UserId, long[] RoleIds) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>解锁用户（对应源 GET /system/user/unlock/{userId}；清空密码错误计数）</summary>
+/// <summary>解锁用户（清空密码错误计数）</summary>
 public sealed record UnlockSysUserCommand(long UserId) : ICommand<object?>;
 
-/// <summary>修改个人资料（对应源 PUT /system/user/profile）</summary>
+/// <summary>修改个人资料</summary>
 public sealed record UpdateSysUserProfileCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改个人密码（对应源 PUT /system/user/profile/updatePwd）</summary>
+/// <summary>修改个人密码</summary>
 public sealed record ChangeSysUserPwdCommand(string? OldPassword, string? NewPassword) : ICommand<object?>;
 
 /// <summary>用户用例公共守卫（内置用户保护、数据范围、角色/岗位授权范围）</summary>

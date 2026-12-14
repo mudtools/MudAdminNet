@@ -4,37 +4,28 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>流程任务视图（对应源 FlowTaskVo；待办/抄送列表共用）</summary>
+/// <summary>流程任务视图（待办/抄送列表共用）</summary>
 public class FlowTaskVo
 {
     /// <summary>任务ID（抄送列表为历史任务ID）</summary>
     public long Id { get; set; }
 
-    /// <summary>创建时间</summary>
     public DateTime? CreateTime { get; set; }
 
-    /// <summary>更新时间</summary>
     public DateTime? UpdateTime { get; set; }
 
-    /// <summary>流程定义id</summary>
     public long DefinitionId { get; set; }
 
-    /// <summary>流程实例id</summary>
     public long InstanceId { get; set; }
 
-    /// <summary>流程定义名称</summary>
     public string? FlowName { get; set; }
 
-    /// <summary>业务id</summary>
     public string? BusinessId { get; set; }
 
-    /// <summary>节点编码</summary>
     public string? NodeCode { get; set; }
 
-    /// <summary>节点名称</summary>
     public string? NodeName { get; set; }
 
-    /// <summary>节点类型</summary>
     public int NodeType { get; set; }
 
     /// <summary>节点种类（approval/cc/recipient/automation；仅任务详情回填）</summary>
@@ -46,10 +37,8 @@ public class FlowTaskVo
     /// <summary>审批表单路径（任务节点优先，回退流程定义）</summary>
     public string? FormPath { get; set; }
 
-    /// <summary>流程定义编码</summary>
     public string? FlowCode { get; set; }
 
-    /// <summary>流程版本</summary>
     public string? Version { get; set; }
 
     /// <summary>任务实体版本（用于办理时的乐观锁校验）</summary>
@@ -62,7 +51,6 @@ public class FlowTaskVo
     [Translation(TranslationType.DictLabel, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
     public string? FlowStatusName { get; set; }
 
-    /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
     /// <summary>流程分类名称（翻译回填）</summary>
@@ -86,20 +74,16 @@ public class FlowTaskVo
     [Translation(TranslationType.UserIdToNickname, Mapper = nameof(ProcessedBy))]
     public string? ProcessedByName { get; set; }
 
-    /// <summary>流程签署比例值</summary>
     public string? NodeRatio { get; set; }
 
-    /// <summary>申请人 id</summary>
     public long? CreateBy { get; set; }
 
     /// <summary>申请人姓名（翻译回填）</summary>
     [Translation(TranslationType.UserIdToNickname, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
-    /// <summary>业务编码</summary>
     public string? BusinessCode { get; set; }
 
-    /// <summary>业务标题</summary>
     public string? BusinessTitle { get; set; }
 
     /// <summary>按钮权限（节点 ext 的 ButtonPermissionEnum，前端据此渲染操作按钮）</summary>
@@ -122,28 +106,22 @@ public class FlowTaskVo
     public string? FormBindingSnapshot { get; set; }
 }
 
-/// <summary>流程任务查询条件（对应源 FlowTaskBo；beginTime/endTime 由 params[beginTime] 绑定）</summary>
+/// <summary>流程任务查询条件（beginTime/endTime 由 params[beginTime] 绑定）</summary>
 public class FlowTaskBo
 {
     /// <summary>关键字（模糊匹配流程名称/编码、业务编码/标题、当前节点名称）</summary>
     public string? Keyword { get; set; }
 
-    /// <summary>节点名称</summary>
     public string? NodeName { get; set; }
 
-    /// <summary>流程定义名称</summary>
     public string? FlowName { get; set; }
 
-    /// <summary>流程定义编码</summary>
     public string? FlowCode { get; set; }
 
-    /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
-    /// <summary>流程实例id</summary>
     public long? InstanceId { get; set; }
 
-    /// <summary>流程状态</summary>
     public string? FlowStatus { get; set; }
 
     /// <summary>申请人id集合</summary>
@@ -156,7 +134,7 @@ public class FlowTaskBo
     public DateTime? EndTime { get; set; }
 }
 
-/// <summary>流程历史任务视图（对应源 FlowHisTaskVo：已办列表与办理轨迹）</summary>
+/// <summary>流程历史任务视图（已办列表与办理轨迹）</summary>
 public class FlowHisTaskVo
 {
     /// <summary>历史任务主键（运行中任务为任务主键）</summary>
@@ -168,40 +146,29 @@ public class FlowHisTaskVo
     /// <summary>更新时间（审批完成时间）</summary>
     public DateTime? UpdateTime { get; set; }
 
-    /// <summary>流程定义id</summary>
     public long DefinitionId { get; set; }
 
-    /// <summary>流程定义名称</summary>
     public string? FlowName { get; set; }
 
-    /// <summary>流程实例id</summary>
     public long InstanceId { get; set; }
 
-    /// <summary>任务id</summary>
     public long TaskId { get; set; }
 
     /// <summary>协作方式（none/transfer/delegate/add_signer/remove_signer）</summary>
     public string? CooperateType { get; set; }
 
-    /// <summary>协作方式展示名</summary>
     public string? CooperateTypeName { get; set; }
 
-    /// <summary>业务id</summary>
     public string? BusinessId { get; set; }
 
-    /// <summary>节点编码</summary>
     public string? NodeCode { get; set; }
 
-    /// <summary>节点名称</summary>
     public string? NodeName { get; set; }
 
-    /// <summary>节点类型</summary>
     public int? NodeType { get; set; }
 
-    /// <summary>目标节点编码</summary>
     public string? TargetNodeCode { get; set; }
 
-    /// <summary>目标节点名称</summary>
     public string? TargetNodeName { get; set; }
 
     /// <summary>审批人 id 串</summary>
@@ -211,7 +178,6 @@ public class FlowHisTaskVo
     [Translation(TranslationType.UserIdToNickname, Mapper = nameof(Approver))]
     public string? ApproverName { get; set; }
 
-    /// <summary>协作人</summary>
     public string? Collaborator { get; set; }
 
     /// <summary>跳转类型（PASS/REJECT/NONE）</summary>
@@ -233,14 +199,12 @@ public class FlowHisTaskVo
     /// <summary>业务详情（业务对象 json）</summary>
     public string? Ext { get; set; }
 
-    /// <summary>申请人 id</summary>
     public long? CreateBy { get; set; }
 
     /// <summary>申请人姓名（翻译回填）</summary>
     [Translation(TranslationType.UserIdToNickname, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
-    /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
     /// <summary>流程分类名称（翻译回填）</summary>
@@ -250,22 +214,17 @@ public class FlowHisTaskVo
     /// <summary>审批表单是否自定义（Y是 N否）</summary>
     public string? FormCustom { get; set; }
 
-    /// <summary>审批表单路径</summary>
     public string? FormPath { get; set; }
 
-    /// <summary>流程定义编码</summary>
     public string? FlowCode { get; set; }
 
-    /// <summary>流程版本</summary>
     public string? Version { get; set; }
 
     /// <summary>运行时长（创建到办结）</summary>
     public string? RunDuration { get; set; }
 
-    /// <summary>业务编码</summary>
     public string? BusinessCode { get; set; }
 
-    /// <summary>业务标题</summary>
     public string? BusinessTitle { get; set; }
 
     /// <summary>字段变更明细（本次留痕与上一条带快照的留痕对比；首次留痕为空）</summary>
@@ -292,23 +251,19 @@ public class FlowHisTaskFieldChangeVo
     public string? NewValue { get; set; }
 }
 
-/// <summary>查询下一节点入参（对应源 FlowNextNodeBo：任务 id + 流程变量）</summary>
+/// <summary>查询下一节点入参（任务 id + 流程变量）</summary>
 public class FlowNextNodeBo
 {
-    /// <summary>任务 id</summary>
     public long? TaskId { get; set; }
 
     /// <summary>流程变量（覆盖实例变量的临时值，用于条件试算）</summary>
     public Dictionary<string, object?>? Variables { get; set; }
 }
 
-/// <summary>流程节点视图（对应源 warm-flow Node：下一节点/可退回节点下拉）</summary>
 public class WorkflowNodeVo
 {
-    /// <summary>节点编码</summary>
     public string? NodeCode { get; set; }
 
-    /// <summary>节点名称</summary>
     public string? NodeName { get; set; }
 
     /// <summary>节点类型（0开始 1中间 2结束 3互斥 4并行 5包容）</summary>
@@ -317,28 +272,22 @@ public class WorkflowNodeVo
     /// <summary>权限标识（办理人表达式）</summary>
     public string? PermissionFlag { get; set; }
 
-    /// <summary>签署比例</summary>
     public string? NodeRatio { get; set; }
 
     /// <summary>任意跳转节点编码（固定驳回节点）</summary>
     public string? AnyNodeSkip { get; set; }
 
-    /// <summary>表单是否自定义</summary>
     public string? FormCustom { get; set; }
 
-    /// <summary>表单路径</summary>
     public string? FormPath { get; set; }
 
-    /// <summary>节点扩展属性</summary>
     public string? Ext { get; set; }
 }
 
-/// <summary>任务办理人（对应源 UserDTO 的最小子集：userId + 昵称）</summary>
+/// <summary>任务办理人（最小子集：userId + 昵称）</summary>
 public class WorkflowTaskUserVo
 {
-    /// <summary>用户id</summary>
     public long UserId { get; set; }
 
-    /// <summary>昵称</summary>
     public string? NickName { get; set; }
 }

@@ -6,7 +6,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 客户端入参校验（对应源 SysClientBo 的 AddGroup/EditGroup 约束）：
+/// 客户端入参校验（AddGroup/EditGroup 约束）
 /// clientKey/clientSecret 非空、grantTypeList 非空；id 仅在修改时必填（源 EditGroup）。
 /// </summary>
 public sealed class SysClientBoValidator : AbstractValidator<SysClientBo>

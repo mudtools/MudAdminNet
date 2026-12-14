@@ -15,7 +15,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 // 读侧（方案 B）：查询实现位于基础设施层，允许 FreeSql 查询直出；应用层只保留 Query 定义。
 
 /// <summary>
-/// 部门列表 Handler（对应源 selectDeptList）：
+/// 部门列表 Handler
 /// deptId/parentId 等值、名称/类别模糊、状态等值、belongDeptId 部门树、创建时间区间；
 /// 排序 ancestors/parentId/orderNum/deptId 升序；数据权限仅 dept_id 列（与源注解一致）。
 /// </summary>
@@ -31,7 +31,7 @@ public sealed class GetSysDeptListQueryHandler(
 }
 
 /// <summary>
-/// 排除节点 Handler（对应源 GET /system/dept/list/exclude/{deptId}）：
+/// 排除节点 Handler
 /// 取全量列表后剔除该节点自身及其所有后代（祖级列表包含该 id 即视为后代）。
 /// </summary>
 public sealed class GetSysDeptExcludeChildQueryHandler(
@@ -53,7 +53,7 @@ public sealed class GetSysDeptExcludeChildQueryHandler(
 }
 
 /// <summary>
-/// 部门详情 Handler（对应源 selectDeptById + 控制器前置 checkDeptDataScope）：
+/// 部门详情 Handler
 /// 先做数据范围校验（超管放行），再取详情并回填 parentName。
 /// </summary>
 public sealed class GetSysDeptQueryHandler(
@@ -89,7 +89,7 @@ public sealed class GetSysDeptQueryHandler(
 }
 
 /// <summary>
-/// 部门下拉 Handler（对应源 selectDeptByIds）：仅正常状态，deptIds 可选，按祖级/排序升序；
+/// 部门下拉 Handler：仅正常状态，deptIds 可选，按祖级/排序升序
 /// 源端复用 selectDeptList（带 @DataPermission）故同样叠加部门数据权限。
 /// </summary>
 public sealed class GetSysDeptOptionsQueryHandler(
@@ -121,7 +121,7 @@ public sealed class GetSysDeptOptionsQueryHandler(
 }
 
 /// <summary>
-/// 部门下拉树 Handler（对应源 selectDeptTreeList + buildDeptTreeSelect）：
+/// 部门下拉树 Handler
 /// 先按条件查列表（含数据权限），再构建多根树（源 buildMultiRoot：父节点不在结果集中的节点作为根）。
 /// </summary>
 public sealed class GetSysDeptTreeQueryHandler(
@@ -203,7 +203,7 @@ internal static class SysDeptQueries
         CreateTime = a.CreateTime
     };
 
-    /// <summary>多根树构建（对应源 hutool TreeUtil.build 的 buildMultiRoot 语义）</summary>
+    /// <summary>多根树构建</summary>
     public static IReadOnlyList<SysDeptTreeVo> BuildTree(IReadOnlyList<SysDeptVo> depts)
     {
         if (depts.Count == 0)

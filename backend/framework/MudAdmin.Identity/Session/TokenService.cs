@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Identity;
 
 /// <summary>
-/// 令牌服务（对应 sa-token + JWT 会话层 §5.1）：
+/// 令牌服务（对应 sa-token + JWT 会话层）：
 /// 签发 JWT（claims 对齐 sa-token）、维护会话与 refresh 记录的 Redis 生命周期。
 /// 职责分离：签发只签名（不写会话），调用方补齐 Token/RefreshToken/ExpireTime 后显式 SaveSession，
 /// 避免"会话快照早于字段赋值"导致 refresh 无法清理。

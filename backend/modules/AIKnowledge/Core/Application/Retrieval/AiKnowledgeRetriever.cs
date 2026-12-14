@@ -17,19 +17,10 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 知识检索实现。
-/// <para>
-/// <b>权限口径</b>：知识库是资源级授权对象。检索前先按当前用户的 <c>read</c> 可见性收紧
-/// Agent 绑定的知识库集合，再进入召回；上下文与引用均由同一批可见目标产生，避免
-/// "列表不可见但对话可读"的越权。历史会话引用另由 <c>IAiCitationAccessChecker</c> 复核。
-/// </para>
-/// <para>
-/// <b>召回链路</b>：向量召回（多模型/多存储）+ 关键词召回（本地分段 LIKE 粗筛后内存打分）
-/// 一并进入融合（默认加权求和，`FusionMode=Rrf` 可回退名次融合）；空结果按「放宽阈值 → 纯向量兜底」三级降级；
-/// 库级 rank feature 开启时按「融合分 + 标签相似度 + 块重要度」重排；
-/// 智能体配置了 Rerank 模型且总开关开启时，对融合后的候选做重排（送排文本按标题/关键词/问题加权），
-/// 未配置、模型不可用或调用失败均降级为融合原顺序；父子模式下命中的子块聚合提升为父块正文喂给模型。
-/// </para>
+/// 知识检索实现。<b>权限口径</b>：检索前按当前用户 <c>read</c> 可见性收紧 Agent 绑定库集合，
+/// 上下文与引用均由该批目标产生，避免"列表不可见但对话可读"的越权；历史会话引用另由 <c>IAiCitationAccessChecker</c> 复核。
+/// <b>召回链路</b>：向量召回（多模型/多存储）+ 关键词召回进入融合（默认加权求和，FusionMode=Rrf 回退名次融合），空结果三级降级（放宽阈值 → 纯向量兜底）；
+/// rank feature 按「融合分 + 标签相似度 + 块重要度」重排；Rerank 开启时重排（送排文本按标题/关键词/问题加权），失败降级为融合原顺序；父子模式子块提升为父块正文。
 /// </summary>
 public sealed partial class AiKnowledgeRetriever(
     IAiKnowledgeRepository repository,
@@ -54,7 +45,7 @@ public sealed partial class AiKnowledgeRetriever(
         var startedAt = Stopwatch.GetTimestamp();
         // 只有显式要调试信息时才创建采集器，IncludeTrace=false 的响应体与基线逐位一致。
         var trace = request.IncludeTrace ? new RetrievalTraceCollector() : null;
-        // 预览配额必须归属真实登录用户（PRD-25 §4.4）：固定传 0 会让重试/审计对不上人，且配额无法正确预扣。
+        // 预览配额必须归属真实登录用户：固定传 0 会让重试/审计对不上人，且配额无法正确预扣。
         var userId = currentUser.UserId ?? 0;
         IReadOnlyList<string>? alternativeQueries = null;
         if (request.EnableQueryExpansion && queryExpander is not null)
@@ -80,7 +71,7 @@ public sealed partial class AiKnowledgeRetriever(
             ? []
             : await repository.ListReadyCitationRowsAsync(citationChunkIds, ct);
         var rowMap = rows.ToDictionary(row => row.ChunkId);
-        // 高亮区间只在服务端按检索词计算；无原文权限时 snippet 已脱敏，区间基于脱敏文本（PRD-25 §4.6.1）。
+        // 高亮区间只在服务端按检索词计算；无原文权限时 snippet 已脱敏，区间基于脱敏文本。
         var queryTokens = AiKnowledgeKeywordSearch.Tokenize(request.Query);
         var items = result.Citations
             .Select(citation =>
@@ -100,7 +91,7 @@ public sealed partial class AiKnowledgeRetriever(
     }
 
     /// <summary>
-    /// 预览端多查询扩展（PRD-25 §4.4）：仅当调用方显式开启且至少一个目标库开启库级开关时才调用端口，
+    /// 预览端多查询扩展：仅当调用方显式开启且至少一个目标库开启库级开关时才调用端口，
     /// 变体填入既有 <c>AlternativeQueries</c>；没有任何库开启时保持单查询，端口内部失败自行降级为空。
     /// </summary>
     private async Task<IReadOnlyList<string>?> ExpandPreviewQueriesAsync(AiKnowledgePreviewBo request,
@@ -187,7 +178,7 @@ public sealed partial class AiKnowledgeRetriever(
             throw new ServiceException($"知识库不可用：{string.Join("、", unavailable.Select(item => item.Name))}");
         }
         // 用户传入的 TopK 仍按上限钳制（配置值已在启动期校验），但截断必须告警：
-        // 静默截断会让“为什么只返回 100 条”变成无法解释的黑盒（BUG-03）。
+        // 静默截断会让“为什么只返回 100 条”变成无法解释的黑盒。
         var topK = Math.Clamp(request.Config.TopK, 1, AiRagOptions.MaxRetrievalCandidates);
         if (request.Config.TopK > topK)
         {
@@ -510,7 +501,7 @@ public sealed partial class AiKnowledgeRetriever(
         }
 
         // 父子检索提升：命中子块喂父块正文、引用仍指向子块；父行读取失败退回子块原文，不阻断检索。
-        // BUG-01 / PRD-25 §4.1.3：空正文占位块（纯图形/空表）可召回但不可引用——它的“内容”是机器描述，
+        ///：空正文占位块（纯图形/空表）可召回但不可引用——它的“内容”是机器描述，
         // 当作原文回链就等于让答案引用模型编的话。这里整条跳过，与引用绑定的可见性查询口径一致。
         var citable = ordered.Where(a => !string.IsNullOrWhiteSpace(a.Row.Content)).ToArray();
         if (citable.Length < ordered.Count)
@@ -552,7 +543,7 @@ public sealed partial class AiKnowledgeRetriever(
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
         var context = new StringBuilder("<knowledge_context>");
         var citations = new List<AiChatCitation>();
-        // 与引用同序的正文块：上层按作用域白名单重建上下文时以此为准（BUG-06）。
+        // 与引用同序的正文块：上层按作用域白名单重建上下文时以此为准。
         var contextBlocks = new List<AiKnowledgeContextBlock>();
         var citationNo = 0;
         var contextTokens = 0L;
@@ -587,7 +578,7 @@ public sealed partial class AiKnowledgeRetriever(
             context.Append(prefix).Append(body).Append('\n');
             contextTokens += row.TokenCount;
             contextBlocks.Add(new AiKnowledgeContextBlock(citations.Count, body));
-            // 高亮区间在服务端按检索词计算并合并（PRD-25 §4.6.1）；前端只渲染，避免两套切分口径漂移。
+            // 高亮区间在服务端按检索词计算并合并；前端只渲染，避免两套切分口径漂移。
             var highlights = AiSnippetHighlighter.Compute(
                 snippet, AiKnowledgeKeywordSearch.Tokenize(request.Question));
             citations.Add(new AiChatCitation(row.KnowledgeId, row.KnowledgeName, row.DocumentId,
@@ -828,7 +819,7 @@ public sealed partial class AiKnowledgeRetriever(
             }
 
             // reranker 分数量纲随服务而变（0..1 / 0..100 / 对数几率），先归一化到 [0,1] 再与融合分比较，
-            // 保证「换 rerank 模型不改变排序口径」；未送排候选仍按融合分兜底排在已送排之后（PRD-25 §4.5）。
+            // 保证「换 rerank 模型不改变排序口径」；未送排候选仍按融合分兜底排在已送排之后。
             IReadOnlyDictionary<int, double> normalizedScores = AiRerankScoreNormalizer.Normalize(scores);
             return candidates
                 .Select((item, index) => (item, index))
@@ -868,7 +859,7 @@ public sealed partial class AiKnowledgeRetriever(
     /// <summary>
     /// 检索后处理链：余弦去重 → token 上下文预算 → Lost-in-the-Middle。
     /// <para>
-    /// 顺序遵循评审修订（方案 §4.3）：预算必须早于重排——预算从排名尾部整块丢弃，若先重排，
+    /// 顺序遵循评审修订（方案）：预算必须早于重排——预算从排名尾部整块丢弃，若先重排，
     /// Lost-in-the-Middle 把弱块放到中段，预算会按位置丢中段块而非最低排名块。
     /// 全程受 <c>Ai:Rag</c> 开关控制，关闭时与现状一致；任一环节异常降级为原顺序（记 Warning），
     /// 不影响检索主链路。去重复用本地已存向量，不重复调用 embedding。

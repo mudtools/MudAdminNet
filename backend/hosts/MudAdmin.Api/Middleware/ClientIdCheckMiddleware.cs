@@ -10,9 +10,9 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
-/// 客户端校验中间件（对应源 SecurityConfig 的 clientid 拦截器，docs/需求说明-01-系统基础设施.md 第 11 级）：
+/// 客户端校验中间件（clientid 拦截器，docs/需求说明-01-系统基础设施.md 第 11 级）
 /// 1) clientid 必传（docs/需求说明-02-组织机构权限架构.md）：已认证请求且 token 含 clientid claim 时，
-///    header/Query 均缺失即拒绝（对齐源端"必传"语义，缺失即跳过会使一致性校验成为可选防线）；
+/// header/Query 均缺失即拒绝
 ///    请求头/Query 的 clientid 必须与 token 声明一致（SSE EventSource 走 Query 传参）；
 /// 2) 按 sys_client 运行期策略校验：未登记或停用即拒绝，再校验 IP 白名单、访问路径前缀（access_path）。
 /// 只对已认证请求生效；匿名认证端点由各自 Handler 校验策略。FailOpen 仅作用于策略读取异常，默认拒绝。
@@ -143,8 +143,8 @@ public sealed partial class ClientIdCheckMiddleware(
     }
 
     /// <summary>
-    /// 真实客户端 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原，
-    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段命中 IP 白名单，docs/需求说明-02-组织机构权限架构.md P0）。
+    /// 真实客户端 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原）；
+    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段命中 IP 白名单（P0）。
     /// </summary>
     private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
     {

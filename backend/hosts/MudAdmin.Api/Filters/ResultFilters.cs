@@ -9,9 +9,9 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Api.Filters;
 
 /// <summary>
-/// 全局异常过滤器（对应源 GlobalExceptionHandler）：
-/// 异常 → (code, msg) 由 <see cref="ExceptionResponseMapper"/> 单点映射；HTTP 状态码恒为 200，
-/// 业务码放在 R.code；其中 401 场景额外回写 401 状态码便于前端拦截。
+/// 全局异常过滤器
+/// 异常 → (code, msg) 由 <see cref="ExceptionResponseMapper"/> 单点映射（未登记异常回退 500「系统异常」）；
+/// HTTP 状态码恒为 200，业务码放在 R.code；其中 401 场景额外回写 401 状态码便于前端拦截。
 /// 成功响应由 Controller 显式返回 R&lt;T&gt;（不再隐式包装），因此 OpenAPI 文档与运行时一致。
 /// </summary>
 public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger, IHostEnvironment env) : IExceptionFilter

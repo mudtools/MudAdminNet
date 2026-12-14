@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Domain.Conditions;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 办理人解析（对应源 FlwTaskServiceImpl.convertPermissions + warm-flow ExpressionUtil）：
+/// 办理人解析
 /// 把节点 permissionFlag 解析为实际用户 id，支持纯用户 id、"role:/dept:/post:" 前缀、
 /// 组织类标识 <c>manager</c>（直属上级，空回退部门负责人）、<c>deptLeader</c>（发起人部门负责人）、
 /// <c>level:dept:1..3|*</c>（部门逐级负责人）与 <c>level:manager:1..3|*</c>（汇报线逐级上级），

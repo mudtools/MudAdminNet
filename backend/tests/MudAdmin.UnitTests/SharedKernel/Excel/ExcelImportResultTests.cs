@@ -3,9 +3,9 @@ using MudAdmin.SharedKernel.Excel;
 namespace MudAdmin.UnitTests.SharedKernel.Excel;
 
 /// <summary>
-/// 导入结果摘要（对应源 ExcelResult.getAnalysis）：
+/// 导入结果摘要
 /// 失败/成功明细都限制在 <see cref="ExcelImportResult{T}.MaxAnalysisDetails"/> 条，
-/// 其余折叠为计数——上万行失败不能把响应体撑爆（方案 §1.4 缺口 4、§13.6）。
+/// 其余折叠为计数——上万行失败不能把响应体撑爆（方案 缺口 4、）。
 /// </summary>
 public class ExcelImportResultTests
 {

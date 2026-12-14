@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Application.System;
 
-// 导出用例（对应源各模块 POST /export）：筛选条件与列表一致、不分页（PageQuery 默认查全部）。
+// 导出用例：筛选条件与列表一致、不分页（PageQuery 默认查全部）。
 // 实现复用各模块分页 Handler，保证数据权限/排序语义只有一份。
 
 /// <summary>角色导出（GET 筛选条件同列表）</summary>

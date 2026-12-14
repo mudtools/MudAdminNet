@@ -88,8 +88,8 @@ public sealed record WorkflowNodeEventConfig(
     }
 
     /// <summary>
-    /// 按节点配置生成**启动事件**等待行（对应源 warm-flow TIMER_START / MESSAGE_START：
-    /// definition_id + node_code 定位，无实例）。
+    /// 按节点配置生成**启动事件**等待行
+    /// definition_id + node_code 定位，无实例。
     /// 定时启动必须有触发策略与间隔（静默生成无触发时间的等待行会让定时流程永不启动）；
     /// 消息启动必须配置事件名称（投递方按 event_name 匹配），触发时间恒为空（订阅常驻）。
     /// </summary>

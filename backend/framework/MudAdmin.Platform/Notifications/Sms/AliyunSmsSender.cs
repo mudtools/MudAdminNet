@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Platform.Notifications.Sms;
 
 /// <summary>
-/// 阿里云短信发送实现（对应源 sms4j 的 aliyun blend）：
+/// 阿里云短信发送实现（aliyun blend）
 /// 走 Dysmsapi RPC 签名请求；返回码非 OK 时抛业务异常（调用方据此提示用户，验证码不写缓存）。
 /// 失败重试由外层决定（短信非幂等，这里不做自动重试，避免重复扣费/重复发送）。
 /// </summary>

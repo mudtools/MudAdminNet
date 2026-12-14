@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 历史裁剪与主动压缩策略（PRD-23 §3.2，节 <c>Ai:Rag:Compaction</c>）：
+/// 历史裁剪与主动压缩策略：
 /// 由对话链路从 <see cref="MudAdmin.SharedKernel.Options.AiOptions.Rag"/> 取值后传入会话存储，
 /// 让「触发判定」与「裁剪执行」在同一个加载周期内完成，避免两次读库与两套口径。
 /// </summary>

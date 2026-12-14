@@ -1,6 +1,6 @@
 namespace MudAdmin.Api.Contracts.Dtos.Tool;
 
-/// <summary>代码生成表视图（对应源 GenTableVo：表配置 + 列定义）</summary>
+/// <summary>代码生成表视图（表配置 + 列定义）</summary>
 public class GenTableVo
 {
     /// <summary>编号</summary>

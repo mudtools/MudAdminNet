@@ -5,7 +5,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>
-/// 公告入参校验（对应源 SysNoticeBo 的 jakarta.validation 约束）：
+/// 公告入参校验（jakarta.validation 约束）
 /// noticeTitle 非空且 ≤50（源端另含 @Xss，由全局 XSS 中间件统一处理）。
 /// </summary>
 public sealed class SysNoticeBoValidator : AbstractValidator<SysNoticeBo>

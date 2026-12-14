@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 事件归属门禁（docs/需求说明-01-系统基础设施.md §9.6.4）：
+/// 事件归属门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) 同一通知类型的消费者不得同时出现在两个执行端白名单（跨端分布意味着任何进程都凑不齐消费者）；
 /// 2) 执行端白名单程序集内定义的领域事件，Api 侧必须存在 Handler（防中继抢到行却无人处理）；
 /// 3) Jobs 程序集不得定义消息与 Handler（执行器只消费调度上下文，不参与消息链路）。

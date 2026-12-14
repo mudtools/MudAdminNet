@@ -6,7 +6,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 字典类型仓储实现（对应源 SysDictTypeMapper）。
+/// 字典类型仓储实现。
 /// 约束与 SysConfigRepository 一致：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_dict_type 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端字典列表无 @DataPermission）。
 /// </summary>

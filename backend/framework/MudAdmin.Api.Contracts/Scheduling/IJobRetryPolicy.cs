@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
-/// 任务重试策略端口（对应源端 SnailJob maxRetryTimes/retryInterval，docs/需求说明-01-系统基础设施.md）。
+/// 任务重试策略端口。
 /// 提供统一的"执行 + 失败重试"包装，语义对齐 Polly Retry 的指数/固定退避。
 /// </summary>
 public interface IJobRetryPolicy

@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 用户仓储实现（对应源 SysUserMapper；数据权限列 dept_id + create_by）。
+/// 用户仓储实现（数据权限列 dept_id + create_by）。
 /// sys_user_role / sys_user_post 随聚合维护；事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；逻辑删除改 del_flag。
 /// </summary>
 public sealed class SysUserRepository(

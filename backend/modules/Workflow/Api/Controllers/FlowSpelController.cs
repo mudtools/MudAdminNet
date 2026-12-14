@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 流程 SpEL 表达式控制器（对应源 FlwSpelController，/workflow/spel 路由 1:1 复刻）。
+/// 流程 SpEL 表达式控制器（/workflow/spel 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
 /// 表达式唯一性与字段约束在 Application/Domain 层。
 /// </summary>

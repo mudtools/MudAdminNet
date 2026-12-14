@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Listeners;
 
 /// <summary>
-/// 监听器调度（对应源 warm-flow <c>ListenerUtil.executeListener</c>）：
+/// 监听器调度
 /// 执行顺序为「节点监听器 → 定义监听器 → 全局监听器」，每层按
 /// <c>listener_type</c>（逗号分隔）与 <c>listener_path</c>（<c>@@</c> 分隔）下标对齐取路径；
 /// 路径可带参数 <c>path({"k":"v"})</c>，原文经 <see cref="WorkflowListenerContext.ListenerParams"/> 透出。

@@ -4,7 +4,7 @@ using System.Resources;
 namespace MudAdmin.SharedKernel.Utils;
 
 /// <summary>
-/// 国际化消息（对应源 MessageUtils / Spring MessageSource）。
+/// 国际化消息。
 /// 资源清单名与项目根命名空间对齐：<c>MudAdmin.SharedKernel.I18n.Messages</c>，
 /// 由 <c>I18n/Messages.resx</c>（中文默认）与 <c>I18n/Messages.en-US.resx</c> 提供。
 /// 当前语言由 <c>UseRequestLocalization</c> 写入 <see cref="CultureInfo.CurrentUICulture"/>。

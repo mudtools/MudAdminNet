@@ -356,7 +356,7 @@ public class ExcelImporterTests
         public string? Name { get; set; }
     }
 
-    /// <summary>无符号/小整数类型矩阵（方案 §10.1 显式支持列表）</summary>
+    /// <summary>无符号/小整数类型矩阵（方案 显式支持列表）</summary>
     private sealed class UnsignedRow
     {
         [ExcelColumn("无符号整数", Order = 1)]

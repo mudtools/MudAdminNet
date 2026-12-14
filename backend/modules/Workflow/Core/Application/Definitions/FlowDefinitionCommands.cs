@@ -10,33 +10,33 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 新增流程定义（对应源 POST /workflow/definition → defService.checkAndSave：保存定义主表并按 flowCode 生成版本）。
+/// 新增流程定义。
 /// 与源端差异：本端同时写入 MIMIC 骨架节点/跳转，保证定义创建后即可用设计器打开。
 /// </summary>
 public sealed record AddFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<long>, ITransactionalCommand;
 
-/// <summary>修改流程定义（对应源 PUT /workflow/definition → defService.updateById：非空字段更新）</summary>
+/// <summary>修改流程定义</summary>
 public sealed record UpdateFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>
-/// 发布流程定义（对应源 PUT /workflow/definition/publish/{id}）：
+/// 发布流程定义
 /// 办理人齐全校验 → 同 flowCode 旧版本按占用情况置失效/未发布 → 自身置已发布。
 /// </summary>
 public sealed record PublishFlowDefinitionCommand(long Id, PublishFlowDefinitionBo Body) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>取消发布（对应源 PUT /workflow/definition/unPublish/{id}；已被实例使用时禁止）</summary>
+/// <summary>取消发布（已被实例使用时禁止）</summary>
 public sealed record UnPublishFlowDefinitionCommand(long Id, string? ExpectedRevision) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>批量删除流程定义（对应源 DELETE /workflow/definition/{ids}）</summary>
+/// <summary>批量删除流程定义</summary>
 public sealed record DeleteFlowDefinitionCommand(long[] Ids) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>复制流程定义（对应源 POST /workflow/definition/copy/{id}：定义 + 节点 + 跳转整体复制并升版本）</summary>
+/// <summary>复制流程定义</summary>
 public sealed record CopyFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>激活/挂起流程定义（对应源 PUT /workflow/definition/active/{id}?active=）</summary>
+/// <summary>激活/挂起流程定义</summary>
 public sealed record ActivateFlowDefinitionCommand(long Id, bool Active) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>导入流程定义 JSON（对应源 POST /workflow/definition/importDef：解析 → 结构校验 → 落定义/节点/跳转）</summary>
+/// <summary>导入流程定义 JSON（解析 → 结构校验 → 落定义/节点/跳转）</summary>
 public sealed record ImportFlowDefinitionCommand(string Json, string? Category) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>新增 Handler：flowCode 必填 → 按同编码历史版本生成新版本 → 落定义与骨架节点</summary>
@@ -271,7 +271,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
     }
 }
 
-/// <summary>取消发布 Handler（对应源 unPublish：已产生实例则禁止）</summary>
+/// <summary>取消发布 Handler（已产生实例则禁止）</summary>
 public sealed class UnPublishFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
     WorkflowTimerStartService timerStart)
@@ -346,7 +346,7 @@ public sealed class DeleteFlowDefinitionCommandHandler(
     }
 }
 
-/// <summary>复制 Handler（对应源 copyDef：定义复制升版本，节点/跳转整体复制到新定义）</summary>
+/// <summary>复制 Handler（定义复制升版本，节点/跳转整体复制到新定义）</summary>
 public sealed class CopyFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
     IResourceGrantService grants)
@@ -363,7 +363,7 @@ public sealed class CopyFlowDefinitionCommandHandler(
     }
 }
 
-/// <summary>激活/挂起 Handler（对应源 active/unActive：状态重复时拒绝）</summary>
+/// <summary>激活/挂起 Handler（状态重复时拒绝）</summary>
 public sealed class ActivateFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
     WorkflowTimerStartService timerStart)

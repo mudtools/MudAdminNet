@@ -3,7 +3,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 角色仓储端口（对应源 SysRoleMapper + 角色授权关联表维护）。
+/// 角色仓储端口。
 /// 数据权限列与源注解一致：create_dept + create_by；<see cref="CountVisibleAsync"/> 用于
 /// "无权限访问部分角色数据" 判定（源 selectRoleCount）。
 /// sys_role_menu / sys_role_dept 视为角色聚合的授权组成部分，随聚合一并维护（不跨聚合编排）。

@@ -41,7 +41,7 @@ public class SysConfigDomainTests
         Assert.False(entity.IsBuiltIn);
         Assert.Equal(SystemConstants.No, entity.ConfigType);
 
-        // 局部更新：null 字段不生效（对应源 MP NOT_NULL 策略）
+        // 局部更新：null 字段不生效
         entity.UpdateDetails(null, null, "2", null, null);
 
         Assert.Equal("2", entity.ConfigValue);

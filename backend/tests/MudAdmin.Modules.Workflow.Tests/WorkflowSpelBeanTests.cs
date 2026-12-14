@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// SpEL 命名 Bean（对应源 Spring 容器 bean + <c>SpelHelper</c>）：
+/// SpEL 命名 Bean
 /// <c>#{@bean.method(...)}</c> 在条件/办理人/监听器三处的求值语义与内置 <c>spelRuleComponent</c>。
 /// </summary>
 public class WorkflowSpelBeanTests

@@ -54,7 +54,7 @@ public class JobWorkerDiSmokeTests
                 return;
             }
             stdout.AppendLine(e.Data);
-            // ApplicationStarted 标记在 host.Run() 之后出现：容器校验与全部 IHostedService 启动均已通过
+            // ApplicationStarted 标记在 host.Run 之后出现：容器校验与全部 IHostedService 启动均已通过
             if (e.Data.Contains("JobWorker 宿主启动完成", StringComparison.Ordinal))
             {
                 started.TrySetResult();

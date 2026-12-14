@@ -7,7 +7,7 @@ using MudAdmin.Platform.Integration.Mqtt;
 namespace MudAdmin.UnitTests.Platform.Integration;
 
 /// <summary>
-/// IP 归属地解析测试（对应源 AddressUtils/RegionUtils 的分类与降级语义）：
+/// IP 归属地解析测试（分类与降级语义）
 /// 内网不查库、非法 IP 返回 "XX XX"、地址库 "0" 占位替换为 "未知"、查询异常/缺库降级不抛出。
 /// </summary>
 public class IpLocationServiceTests

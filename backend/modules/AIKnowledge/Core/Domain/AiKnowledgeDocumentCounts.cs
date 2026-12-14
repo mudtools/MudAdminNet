@@ -2,18 +2,13 @@ using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
-/// <summary>
-/// 知识文档四类计数的<b>唯一口径</b>：治理端列表页、文档工作台摘要、业务端目录详情共用。
+/// <summary>知识文档四类计数的<b>唯一口径</b>：治理端列表页、文档工作台摘要、业务端目录详情共用。
 /// </summary>
 /// <remarks>
-/// 规则与改造前逐位一致，三项<b>允许重叠</b>（不要改成互斥分桶，否则历史页面数字会变）：
-/// <list type="bullet">
-/// <item><c>Ready</c>：<c>status == Ready</c>（本地分段就绪，不代表向量已同步）。</item>
-/// <item><c>Failed</c>：<c>status == Failed</c> 或 <c>vectorSyncStatus == Failed</c>。</item>
-/// <item><c>Syncing</c>：<c>status ∈ {Pending, Processing}</c> 或 <c>vectorSyncStatus ∈ {Pending, Syncing}</c>；
-/// 已取消（<c>Cancelled</c>）不计入，否则取消瞬间会因向量位回落到 Pending 被误报为「同步中」。</item>
-/// </list>
-/// <c>Ready + Syncing</c>（本地就绪、向量仍在同步）同时计入两项，这是既有页面的既有表现。
+/// 三项<b>允许重叠</b>（勿改互斥分桶，否则历史页面数字会变）：
+/// <c>Ready</c>=<c>status==Ready</c>（本地就绪，不代表向量已同步）；<c>Failed</c>=<c>status</c> 或 <c>vectorSyncStatus==Failed</c>；
+/// <c>Syncing</c>=<c>status∈{Pending,Processing}</c> 或 <c>vectorSyncStatus∈{Pending,Syncing}</c>，已取消不计入（否则向量位回落 Pending 被误报「同步中」）。
+/// <c>Ready+Syncing</c> 可同时计入，为既有页面表现。
 /// </remarks>
 public readonly record struct AiKnowledgeDocumentCounts(int Total, int Ready, int Failed, int Syncing)
 {

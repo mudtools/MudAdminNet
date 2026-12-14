@@ -3,17 +3,12 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// 递归多级分块：按中英文分隔符（段落→换行→句号→空格）逐级回退，贪心打包；无分隔符时按长度
-/// 硬切并用 <see cref="RuneBoundary"/> 避免切碎代理对。分隔符集改为中英文、改为同步返回并记录全文内位置。
+/// 递归多级分块：按中英文分隔符（段落→换行→句号→空格）逐级回退、贪心打包；无分隔符时按长度硬切，并用 <see cref="RuneBoundary"/> 避免切碎代理对。
 /// <para>
-/// 本实现全程携带 <see cref="TextSpan"/> 而非裸字符串：切分、贪心打包与空白收紧都在区间上完成，
-/// 因此坐标天然精确（含重复段落也不会错位），无需再用 <c>IndexOf</c> 反查。
+/// 全程携带 <see cref="TextSpan"/> 而非裸字符串，坐标精确、无需 <c>IndexOf</c> 反查。
 /// </para>
 /// <para>
-/// Markdown 表格感知：区间整体就是一张表格（首行以 <c>|</c> 起始、其余行均为表格行）时按数据行贪心打包，
-/// 每片固定携带「表头」前缀（复用 <see cref="TextChunk.PrefixText"/> 机制，与 Hierarchical 面包屑一致），
-/// 既避免单块装下整张宽表撑爆向量输入，又让脱离上下文的表格片段自带列名。普通文本仍走原有分隔符递归。
-/// <b>表格行识别/分组已抽到 <see cref="TableRowGrouper"/></b>，与 <c>table</c> 预设的行数切片共用同一实现。
+/// Markdown 表格感知：整段为表格时按数据行打包并固定携带表头前缀（<see cref="TextChunk.PrefixText"/>），避免宽表撑爆向量输入；行分组见 <see cref="TableRowGrouper"/>。
 /// </para>
 /// </summary>
 public sealed class RecursiveChunkingStrategy : IChunkingStrategy

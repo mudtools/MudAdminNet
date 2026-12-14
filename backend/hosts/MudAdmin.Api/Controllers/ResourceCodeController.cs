@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Api.Controllers;
 
 /// <summary>
-/// 验证码发送控制器（对应源 CaptchaController 的 /resource/sms|email/code）：
+/// 验证码发送控制器（/resource/sms|email/code）
 /// 匿名可访问（登录页需要），限流与验证码缓存逻辑在 Application 层。
 /// </summary>
 [ApiController]

@@ -452,7 +452,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         Assert.False(result.HasMore);
     }
 
-    // ── PRD-23 §3.2 比例触发压缩与审计 ─────────────────────
+    // 比例触发压缩与审计
 
     /// <summary>构造 N 轮等长历史，便于精确核算触发比与目标水位</summary>
     private async Task SeedEqualTurnsAsync(string sessionId, int turns, int contentLength)

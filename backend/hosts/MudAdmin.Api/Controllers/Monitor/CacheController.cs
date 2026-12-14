@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Monitor;
 
 /// <summary>
-/// 缓存监控控制器（对应源 CacheController，/monitor/cache）。
+/// 缓存监控控制器（/monitor/cache）。
 /// 数据来源：ICacheAdmin（INFO / DBSIZE / commandstats），不暴露 Redis 客户端类型。
 /// </summary>
 [ApiController]

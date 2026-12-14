@@ -88,3 +88,20 @@ jobs:
           path: backend/artifacts/coverage
           if-no-files-found: ignore
           retention-days: 7
+
+      # 注释度量只读报告：趋势数据供下一次棘轮，不作为合并门槛
+      - name: 注释度量报告（非阻断）
+        if: always()
+        continue-on-error: true
+        working-directory: backend
+        shell: pwsh
+        run: ./tools/comment-audit.ps1 -Format markdown -Output artifacts/comment-audit.md
+
+      - name: 上传注释度量报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comment-audit-${{ github.run_id }}
+          path: backend/artifacts/comment-audit.md
+          if-no-files-found: ignore
+          retention-days: 7

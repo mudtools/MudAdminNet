@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Caching;
 
 /// <summary>
-/// 缓存端口（对应源 RedisUtils 的通用读写语义）。
+/// 缓存端口（通用读写语义）。
 /// 实现位于 Infrastructure.Caching；契约层不暴露任何 Redis 客户端类型，序列化策略由实现统一负责
 /// （双跑期 LoginUser 的编码一致性依赖该约定，见 docs/需求说明-01-系统基础设施.md）。
 /// </summary>
@@ -25,7 +25,7 @@ public interface ICacheStore
     /// <summary>删除</summary>
     Task<bool> RemoveAsync(string key, CancellationToken ct = default);
 
-    /// <summary>按模式删除（Redis SCAN+DEL；对应源 CacheUtils.clear(cacheNames) 的批量清空语义）</summary>
+    /// <summary>按模式删除（Redis SCAN+DEL）</summary>
     Task RemoveByPatternAsync(string pattern, CancellationToken ct = default);
 
     /// <summary>是否存在</summary>

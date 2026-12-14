@@ -6,7 +6,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Platform.Storage;
 
 /// <summary>
-/// 存储提供程序解析（对应源 OssFactory.instance(configKey)）：
+/// 存储提供程序解析
 /// - 未指定 service → 取 sys_oss_config 中 status=Y 的默认配置；
 /// - 指定 service → 按 config_key 取配置；
 /// - 无配置或配置为 local → 回退本地磁盘实现（零配置可用的开发默认）。

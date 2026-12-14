@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 调度配置（对应源端 snail-job 服务端配置；docs/需求说明-01-系统基础设施.md）。
+/// 调度配置（docs/需求说明-01-系统基础设施.md）。
 /// 默认 RAMJobStore（开发/演示），生产通过 UseAdoStore 切 AdoJobStore 持久化集群。
 /// 时区不在本节配置：系统时区唯一来源是 <see cref="DisplayOptions.TimeZone"/>（Cron 解释与 Excel 导出共用）。
 /// </summary>
@@ -68,13 +68,13 @@ public sealed class SchedulingOptions
     public List<JobScheduleOptions> Jobs { get; set; } = [];
 }
 
-/// <summary>单个任务的调度注册描述（对应源端 sj_job 一条记录）</summary>
+/// <summary>单个任务的调度注册描述</summary>
 public sealed class JobScheduleOptions
 {
     /// <summary>显示别名（写入 JobDataMap.displayName，不参与 JobKey/管理 API 寻址）</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>执行器名（对应源端 @JobExecutor(name)）：同时作为 Quartz JobKey.Name，管理 API 按它触发/暂停</summary>
+    /// <summary>执行器名：同时作为 Quartz JobKey.Name，管理 API 按它触发/暂停</summary>
     public string Type { get; set; } = "";
 
     /// <summary>Cron 表达式（trigger_type=1；与 IntervalSeconds 二选一，优先 Cron）</summary>
@@ -83,7 +83,7 @@ public sealed class JobScheduleOptions
     /// <summary>固定间隔秒数（trigger_type=2，RepeatForever）</summary>
     public int? IntervalSeconds { get; set; }
 
-    /// <summary>任务参数（对齐源 jobArgs.jobParams；静态分片任务用"from,to"）</summary>
+    /// <summary>任务参数（静态分片任务用"from,to"）</summary>
     public string? Params { get; set; }
 
     /// <summary>分组（默认 mudadmin）</summary>

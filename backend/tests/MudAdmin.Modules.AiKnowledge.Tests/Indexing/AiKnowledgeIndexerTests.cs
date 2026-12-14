@@ -105,7 +105,7 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 纯图形空区域应生成语义占位分段并对关键词回退向量化()
     {
-        // BUG-01 / PRD-25 §4.1：空正文的 Figure 区域也要有可检索的分段，
+        ///：空正文的 Figure 区域也要有可检索的分段，
         // 且描述只进展位/关键词通道，绝不进 Content（否则引用会把模型的话当原文）。
         var sections = new List<DocumentSection>
         {

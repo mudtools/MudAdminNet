@@ -4,7 +4,7 @@ using System.Reflection;
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// SpEL 命名 Bean（对应源端 Spring 容器 bean）：流程定义中的 <c>#{@bean.method(...)}</c>
+/// SpEL 命名 Bean：流程定义中的 <c>#{@bean.method(...)}</c>
 /// 按 <see cref="Name"/> 解析到本对象，再由 <see cref="WorkflowSpelBeanInvoker"/> 反射调用方法。
 /// </summary>
 public interface IWorkflowSpelBean

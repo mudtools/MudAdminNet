@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>流程定义入参校验（列长度对齐源表：flow_code 40 / flow_name 100 / category 100 等）</summary>
+/// <summary>流程定义入参校验（列长度）</summary>
 public sealed class FlowDefinitionBoValidator : AbstractValidator<FlowDefinitionBo>
 {
     public FlowDefinitionBoValidator()

@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Excel;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>请假单视图（对应源 TestLeaveVo：含业务回填的流程编码 flowCode）</summary>
+/// <summary>请假单视图（含业务回填的流程编码 flowCode）</summary>
 public class TestLeaveVo
 {
     /// <summary>主键</summary>
@@ -48,7 +48,7 @@ public class TestLeaveVo
     public DateTime? CreateTime { get; set; }
 }
 
-/// <summary>请假单业务对象（对应源 TestLeaveBo：筛选条件 + 表单字段；申请编号由服务端取号，不接受客户端值）</summary>
+/// <summary>请假单业务对象（筛选条件 + 表单字段；申请编号由服务端取号，不接受客户端值）</summary>
 public class TestLeaveBo
 {
     /// <summary>主键（编辑必填）</summary>

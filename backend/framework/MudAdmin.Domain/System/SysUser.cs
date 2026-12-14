@@ -71,7 +71,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>
-    /// 新增用户（对应源 insertUser 的实体装配；密码已由用例哈希）。
+    /// 新增用户（实体装配；密码已由用例哈希）。
     /// 角色/岗位关联由用例随后写入。
     /// </summary>
     public static SysUser Create(string? userName, string? nickName, long? deptId, string? userType,
@@ -100,7 +100,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改用户（对应源 updateUser；与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）。
+    /// 修改用户（与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）。
     /// 密码不在本方法内变更（重置密码走 <see cref="ResetPassword"/>）。
     /// </summary>
     public void UpdateDetails(string? userName, string? nickName, long? deptId, string? userType,
@@ -162,7 +162,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         ManagerId = managerId;
     }
 
-    /// <summary>修改个人资料（对应源 updateUserProfile：昵称/头像/手机/邮箱/性别）</summary>
+    /// <summary>修改个人资料（昵称/头像/手机/邮箱/性别）</summary>
     public void UpdateProfile(string? nickName, long? avatar, string? phoneNumber, string? email, string? gender)
     {
         ValidateNickName(nickName);
@@ -226,7 +226,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         Status = SystemConstants.Normal;
     }
 
-    /// <summary>记录登录信息（对应源 updateLoginInfo：IP + 时间）</summary>
+    /// <summary>记录登录信息（IP + 时间）</summary>
     public void RecordLogin(string? ip, DateTime loginAt)
     {
         LoginIp = ip;

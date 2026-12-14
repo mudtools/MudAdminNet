@@ -1,7 +1,7 @@
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 提示词引用汇总（派生读模型，docs/需求说明-05-AI.md §5.2.1）。
+/// 提示词引用汇总（派生读模型，docs/需求说明-05-AI.md）。
 /// <para>
 /// 唯一真相是智能体配置 JSON 里的 <c>prompt.promptKey / prompt.version</c> 与发布快照的
 /// <c>prompt.promptKey</c>；本对象只是解析结果的视图，<b>不得</b>被当作可写的第二真相。

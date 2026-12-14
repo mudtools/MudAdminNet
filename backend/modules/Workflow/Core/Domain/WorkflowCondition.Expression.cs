@@ -193,7 +193,7 @@ public static partial class WorkflowCondition
             };
         }
 
-        /// <summary>解析表达式内的 #{...}/ ${...} 段落（对应源 SpEL TemplateParserContext）</summary>
+        /// <summary>解析表达式内的 #{...}/ ${...} 段落</summary>
         private Value EvaluateTemplateToken(string token)
         {
             var prefix = token[0];

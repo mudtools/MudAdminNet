@@ -10,7 +10,7 @@ using MudAdmin.Api.Contracts.RateLimiting;
 namespace MudAdmin.Modules.Demo.Controllers;
 
 /// <summary>
-/// 分布式锁演示（对应源 RedisLockController /demo/redisLock）：
+/// 分布式锁演示
 /// 基于 IDistributedLock（Redis SET NX PX）；持锁时长与源端一致（10s / 8s），用于观察并发互斥。
 /// </summary>
 [ApiController]
@@ -45,7 +45,7 @@ public sealed class DemoRedisLockController(IDistributedLock distributedLock) : 
     }
 }
 
-/// <summary>限流演示（对应源 RedisRateLimiterController /demo/rateLimiter；窗口 10s、阈值 2）</summary>
+/// <summary>限流演示（窗口 10s、阈值 2）</summary>
 [ApiController]
 [Route("demo/rateLimiter")]
 [Authorize]
@@ -86,7 +86,7 @@ public sealed class DemoRateLimiterController(IRateLimiter rateLimiter, ICurrent
     }
 }
 
-/// <summary>缓存演示（对应源 RedisCacheController /demo/cache；cacheable/cacheput/cachevict/expire 四态）</summary>
+/// <summary>缓存演示（cacheable/cacheput/cachevict/expire 四态）</summary>
 [ApiController]
 [Route("demo/cache")]
 [Authorize]
@@ -150,7 +150,7 @@ public sealed class DemoCacheController(ICacheStore cache) : ControllerBase
     }
 }
 
-/// <summary>演示用锁句柄：获取失败抛业务异常，Dispose 时释放（对应源 LockTemplate.lock/releaseLock）</summary>
+/// <summary>演示用锁句柄：获取失败抛业务异常，Dispose 时释放</summary>
 internal sealed class DemoLock(IDistributedLock distributedLock, string key, string token) : IAsyncDisposable
 {
     public static async Task<DemoLock> AcquireAsync(IDistributedLock distributedLock, string key, TimeSpan expiry,

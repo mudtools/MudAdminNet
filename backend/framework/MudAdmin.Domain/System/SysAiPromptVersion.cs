@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// 提示词版本历史（sys_ai_prompt_version，docs/需求说明-05-AI.md §5.4）：追加写入，只读不改。
+/// 提示词版本历史（sys_ai_prompt_version，docs/需求说明-05-AI.md）：追加写入，只读不改。
 /// <para>
 /// <b>为什么独立成表而不在主表存历史</b>：<c>sys_ai_prompt.version</c> 是乐观锁列，只用于并发与
 /// 「引用版本比对」，不承载正文；历史需要「每一版正文 + 操作人 + 时间」的追加流，语义不同。

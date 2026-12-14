@@ -7,7 +7,6 @@ namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
 /// 流程变量（flow_instance.variable / flow_his_task.variable 的 json 串）：
-/// 对应源 warm-flow 的 Instance.getVariableMap / TaskServiceImpl.mergeVariable —— 旧变量保留，新变量覆盖同名键。
 /// </summary>
 public static class WorkflowVariables
 {

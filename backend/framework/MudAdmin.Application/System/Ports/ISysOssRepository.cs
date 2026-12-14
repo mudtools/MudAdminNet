@@ -2,7 +2,7 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System.Ports;
 
-/// <summary>OSS 对象仓储端口（对应源 SysOssMapper；sys_oss 物理删除）</summary>
+/// <summary>OSS 对象仓储端口（sys_oss 物理删除）</summary>
 public interface ISysOssRepository
 {
     /// <summary>按主键加载</summary>

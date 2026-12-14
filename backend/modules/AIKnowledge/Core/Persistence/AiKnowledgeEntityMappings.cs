@@ -48,9 +48,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.VectorOnly).Name("vector_only").IsNullable(true).Position(26);
             // 库级 rank feature 开关；默认关闭，纯查询期策略。
             a.Property(p => p.RankFeatureEnabled).Name("rank_feature_enabled").IsNullable(false).Position(27);
-            // 库级表格行粒度（BUG-02）：NULL = 自动整表；变更改变分段结构，必须整库重建。
+            // 库级表格行粒度：NULL = 自动整表；变更改变分段结构，必须整库重建。
             a.Property(p => p.TableRowsPerChunk).Name("table_rows_per_chunk").IsNullable(true).Position(28);
-            // 库级查询增强开关与扩展模型键（PRD-25 §4.4）；查询期策略，不进索引 digest。
+            // 库级查询增强开关与扩展模型键；查询期策略，不进索引 digest。
             a.Property(p => p.QueryExpansionEnabled).Name("query_expansion_enabled").IsNullable(false).Position(29);
             a.Property(p => p.QueryExpansionModelKey).Name("query_expansion_model_key").IsNullable(true)
                 .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(30);
@@ -104,10 +104,10 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(30);
             a.Property(p => p.UnreadablePages).Name("unreadable_pages").IsNullable(true)
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(31);
-            // OCR/解析失败分类（PRD-23 §5.4）：仅失败时写入，运维台按此筛选；成功与重跑前清空。
+            // OCR/解析失败分类：仅失败时写入，运维台按此筛选；成功与重跑前清空。
             a.Property(p => p.OcrFailureKind).Name("ocr_failure_kind").IsNullable(true)
                 .StringLength(32).Position(37);
-            // OCR 质量闭环（PRD-25 §5.2）：平均置信度/低置信行数/低置信页清单/降级原因，供运维定位问题源。
+            // OCR 质量闭环：平均置信度/低置信行数/低置信页清单/降级原因，供运维定位问题源。
             a.Property(p => p.OcrAverageConfidence).Name("ocr_average_confidence").IsNullable(true).Position(38);
             a.Property(p => p.LowConfidenceLines).Name("low_confidence_lines").IsNullable(false).Position(39);
             a.Property(p => p.LowConfidencePages).Name("low_confidence_pages").IsNullable(true)
@@ -136,7 +136,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_document_knowledge", "knowledge_id");
             a.Index("uk_ai_knowledge_document_source", "source_document_id,knowledge_id", true);
             a.Index("uk_ai_knowledge_document_code", "code", true);
-            // 跨库文档队列固定按更新时间倒序分页，避免全表扫描排序（PRD-23 §5.2）。
+            // 跨库文档队列固定按更新时间倒序分页，避免全表扫描排序。
             a.Index("idx_ai_knowledge_document_updated", "update_time");
         });
 
@@ -156,7 +156,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.EndPosition).Name("end_position").IsNullable(false).Position(12);
             a.Property(p => p.Heading).Name("heading").IsNullable(true).StringLength(512).Position(13);
             a.Property(p => p.Page).Name("page").IsNullable(true).Position(14);
-            // 页内坐标（PRD-20 §4.3.5）：块起始字符在页面中的位置，为原文页内高亮铺路；可空。
+            // 页内坐标：块起始字符在页面中的位置，为原文页内高亮铺路；可空。
             a.Property(p => p.Top).Name("top").IsNullable(true).Position(25);
             a.Property(p => p.Left).Name("left").IsNullable(true).Position(26);
             // 索引期 LLM 增强字段：只进关键词召回通道，不参与 embedding 与坐标契约。
@@ -164,13 +164,13 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeChunk.MaxKeywordsLength).Position(22);
             a.Property(p => p.Questions).Name("questions").IsNullable(true)
                 .StringLength(-1).Position(23);
-            // 语义来源（BUG-01）：正文为空、靠区域视觉描述才成立的占位块标记来源，仅诊断用。
+            // 语义来源：正文为空、靠区域视觉描述才成立的占位块标记来源，仅诊断用。
             a.Property(p => p.SemanticSource).Name("semantic_source").IsNullable(true)
                 .StringLength(AiKnowledgeChunk.MaxSemanticSourceLength).Position(27);
             // 区域视觉描述原文：只供分段查看展示，不参与召回打分与坐标契约。
             a.Property(p => p.SemanticDescription).Name("semantic_description").IsNullable(true)
                 .StringLength(AiKnowledgeChunk.MaxSemanticDescriptionLength).Position(28);
-            // 块级摘要（PRD-25 §4.2.3）：进向量拼接与关键词通道，不作为可引用正文。
+            // 块级摘要：进向量拼接与关键词通道，不作为可引用正文。
             a.Property(p => p.Summary).Name("summary").IsNullable(true)
                 .StringLength(AiKnowledgeChunk.MaxSummaryLength).Position(29);
             // 父子隐藏父行：父行 is_visible=false，不参与召回与向量同步。

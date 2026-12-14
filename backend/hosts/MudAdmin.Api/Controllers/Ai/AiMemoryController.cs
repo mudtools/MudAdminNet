@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
-/// 用户长期记忆控制器（docs/需求说明-05-AI.md FR-1；治理页见 PRD-15）：
+/// 用户长期记忆控制器：
 /// 只能读写本人记忆，所有查询强制按当前用户过滤，越权与不存在同语义。
 /// 与对话同域放行（管理端页面为主，接口三端可用以便后续扩展）。
 /// </summary>

@@ -190,7 +190,7 @@ public sealed class AiAgentPublishValidator(
     }
 
     /// <summary>
-    /// 子智能体引用校验（PRD-23 §3.1）：禁止自绑定；禁止未发布 / 已停用 / 可见端不含当前端的子智能体；
+    /// 子智能体引用校验：禁止自绑定；禁止未发布 / 已停用 / 可见端不含当前端的子智能体；
     /// 沿「当前草稿边 + 已发布快照边」做 DFS 环检测，成环直接阻断发布。
     /// </summary>
     private Task ValidateSubAgentsAsync(SysAiAgent agent, string mode, IReadOnlyList<long> subAgentIds,
@@ -259,7 +259,7 @@ public sealed class AiAgentPublishValidator(
     }
 
     /// <summary>
-    /// 技能包引用校验（PRD-23 §3.5 / PRD-26）：不存在 / 已删除 / 已停用直接阻断。
+    /// 技能包引用校验：不存在 / 已删除 / 已停用直接阻断。
     /// 引用指向具体版本行且行不可变，运行期按 ID 精确命中，不再需要版本落后警告。
     /// </summary>
     private async Task ValidateSkillsAsync(IReadOnlyList<AiAgentSkillBinding> bindings,

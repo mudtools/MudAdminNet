@@ -10,7 +10,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 请假单读侧（对应源 TestLeaveMapper.selectVoPage/selectVoList/selectVoById）：
+/// 请假单读侧
 /// 查询条件＝请假类型等值 + 天数区间，按创建时间倒序；详情在已发起时回填 flowCode（续提交用）。
 /// </summary>
 internal static class TestLeaveProjection

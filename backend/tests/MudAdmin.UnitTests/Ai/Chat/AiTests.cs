@@ -25,11 +25,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
 
-/// <summary>
-/// AI 能力测试（docs/需求说明-01-系统基础设施.md，Microsoft Agent Framework）：ChatClientAgent 调用与回复、服务端会话续接、
-/// 消息限长、未启用/空消息报错，以及内置工具（AIFunction 与 MCP 共用）的输出。
-/// 全部离线：用桩 IChatClient 与会话存储，不依赖真实模型与数据库。
-/// </summary>
+/// <summary>AI 能力测试（Microsoft Agent Framework）：ChatClientAgent 调用、服务端会话续接、限长与报错、内置工具输出；全离线桩，不依赖真实模型与数据库。</summary>
 public class AiTests
 {
     /// <summary>测试登录用户 ID（会话键按用户分区：ai:session:{userId}:{sessionId}）</summary>
@@ -72,10 +68,8 @@ public class AiTests
 
         public List<ChatOptions?> Options { get; } = [];
 
-        /// <summary>流式调用收到的消息（掩码/摘要/取消场景复用）</summary>
         public List<IReadOnlyList<ChatMessage>> StreamCalls { get; } = [];
 
-        /// <summary>每次调用挂载的工具数量（快照工具白名单断言用）</summary>
         public List<int> ToolCounts { get; } = [];
 
         /// <summary>尝试次数（含失败；用于多跳降级断言）</summary>
@@ -174,7 +168,6 @@ public class AiTests
         private string Reply(IReadOnlyList<ChatMessage> messages)
             => FixedReply ?? ("回复：" + messages[^1].Text);
 
-        /// <summary>固定回复文本（截断/摘要场景覆盖默认回复）</summary>
         public string? FixedReply { get; set; }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
@@ -300,10 +293,7 @@ public class AiTests
             => Task.FromResult(UsedToday);
     }
 
-    /// <summary>
-    /// 服务端会话存储桩：内存维持 user+assistant 成对轮次，
-    /// 用于验证"历史由服务端提供""模型变更/空闲重置""零产出不落库"。
-    /// </summary>
+    /// <summary>服务端会话存储桩：内存维持 user+assistant 成对轮次，验证历史服务端提供、模型变更/空闲重置、零产出不落库。</summary>
     private sealed class FakeSessionStore : IAiChatSessionStore
     {
         public sealed class Session
@@ -367,10 +357,10 @@ public class AiTests
 
         public List<int> CharacterBudgets { get; } = [];
 
-        /// 记录每次"只读取最近轮次"的调用（用于断言改写读历史无副作用）</summary>
+        /// <summary>记录每次"只读取最近轮次"的调用（用于断言改写读历史无副作用）</summary>
         public List<(long UserId, string SessionId, int Limit)> GetTurnsCalls { get; } = [];
 
-        /// 注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
+        /// <summary>注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
         public List<AiChatHistoryMessage>? Dropped { get; set; }
 
         public long? DroppedThroughSeq { get; set; }
@@ -380,10 +370,8 @@ public class AiTests
         /// <summary>注入的压缩来源（trigger/passive/null）；用于验证审计分支</summary>
         public string? CompactionSource { get; set; }
 
-        /// <summary>记录每次上下文读取收到的 token 预算与压缩策略</summary>
         public List<(int MaxTokens, int MinKeptTurns, double TriggerRatio)> ContextBudgets { get; } = [];
 
-        /// <summary>已写入的压缩审计</summary>
         public List<AiChatCompactionWrite> Compactions { get; } = [];
 
         public Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
@@ -577,7 +565,6 @@ public class AiTests
         }
     }
 
-    /// <summary>外部 MCP 工具桩（单测不连接远端）</summary>
     private sealed class EmptyMcpToolSource : IMcpClientToolSource
     {
         public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
@@ -597,7 +584,6 @@ public class AiTests
             => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>([new AiMcpServerTools(serverId, "docs", [tool])]);
     }
 
-    /// <summary>业务只读工具桩（返回空 JSON，单测不触达目录/字典）</summary>
     private sealed class StubBusinessTools : IAiBusinessToolService
     {
         public Task<string> GetDepartmentTreeJsonAsync(CancellationToken ct = default)
@@ -610,7 +596,6 @@ public class AiTests
             => Task.FromResult("{}");
     }
 
-    /// <summary>工具授权桩（默认不授权）</summary>
     private sealed class EmptyToolGrantProvider : IAiToolGrantProvider
     {
         public Task<IReadOnlySet<string>> GetGrantedToolKeysAsync(IReadOnlyCollection<long> roleIds,
@@ -625,7 +610,6 @@ public class AiTests
             => Task.CompletedTask;
     }
 
-    /// <summary>附件装载桩（默认无附件；需要断言装配时传入自定义实例）</summary>
     private sealed class EmptyAttachmentLoader : IAiAttachmentContentLoader
     {
         public Task<IReadOnlyList<AiResolvedAttachment>> LoadAsync(long userId,
@@ -674,10 +658,7 @@ public class AiTests
                 skills ?? new AiAgentSkillsConfig(), orchestration ?? new AiAgentOrchestrationConfig(),
                 basic ?? new AiAgentBasicConfig(), governance), knowledgeIds ?? [], mcpServerIds);
 
-    /// <summary>
-    /// 构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）。
-    /// <paramref name="store"/> 传入同一实例可验证跨请求续接。
-    /// </summary>
+    /// <summary>构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）；<paramref name="store"/> 同实例可验证跨请求续接。</summary>
     private static MafAiChatClient Client(IChatClient chat, FakeSessionStore? store = null,
         bool enabled = true, int maxMessages = 20, string systemPrompt = "你是MudAdmin 助手",
         AiModelDescriptor? model = null, IAiModelRegistry? registry = null,
@@ -884,7 +865,6 @@ public class AiTests
         await condenser.DidNotReceive().CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>配额预留桩：记录预扣/归还调用</summary>
     internal sealed class StubQuotaReserver : IAiQuotaReserver
     {
         private readonly Func<long, string, int, bool> _onTryReserve;
@@ -941,7 +921,7 @@ int? maxChars = null, CancellationToken ct = default)
     [Fact]
     public async Task 系统助手未发布时应走兜底编排而非报错()
     {
-        // 种子缺失/智能体被删/未发布：GetByKeyAsync 返回 null → 兜底编排，对话不因智能体缺失而不可用（PRD BUG-02）
+        // 种子缺失/智能体被删/未发布：GetByKeyAsync 返回 null → 兜底编排，对话不因智能体缺失而不可用
         var chat = new RecordingChatClient();
         var store = new FakeSessionStore();
         var registry = new StubModelRegistry(Model());
@@ -1107,7 +1087,7 @@ int? maxChars = null, CancellationToken ct = default)
             .ChatAsync(Request(null, "问题"));
 
         // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算；
-        // PRD-23 §3.2：可用预算还要扣除系统指令字符
+        //：可用预算还要扣除系统指令字符
         var expectedContext = "<knowledge_context>[ID:1] 知识库：知识库；文件：文件.txt\n" +
                               knowledgeContext + "\n</knowledge_context>\n" + MafAiChatClient.CitationPromptSpec;
         const string prompt = "你是MudAdmin 助手";
@@ -2209,7 +2189,6 @@ int? maxChars = null, CancellationToken ct = default)
 
     // ── 上下文摘要压缩 ────────────────────────────────────
 
-/// <summary>摘要器桩：记录调用并返回固定摘要</summary>
 private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
 {
 public int Calls { get; private set; }
@@ -2289,9 +2268,8 @@ return Task.FromResult(result);
         Assert.Contains("旧问题一；旧问题二", chat.Calls[^1][0].Text);
     }
 
-    // ── PRD-23 §3.2 触发口径 / 审计 / 入库截断 ─────────────
+    // ──触发口径 / 审计 / 入库截断 ─────────────
 
-    /// <summary>token 计数桩：记录字符→token 换算输入，便于断言可用预算公式</summary>
     private sealed class StubTokenCounter : IAiTokenCounter
     {
         public List<int> CharInputs { get; } = [];
@@ -2409,7 +2387,7 @@ return Task.FromResult(result);
         Assert.Equal(longContent, user.Content);
     }
 
-    // ── T2-W3 会话工作模式 / 本轮覆盖 / 多跳降级（PRD-23 §3.3） ─────────────
+    // ── T2-W3 会话工作模式 / 本轮覆盖 / 多跳降级 ─────────────
 
     /// <summary>槽位桩：记录解析过的键；<see cref="Result"/> 为 null 时模拟资产缺失/熔断。</summary>
     private sealed class StubPromptSlotProvider : IAiPromptSlotProvider
@@ -2628,7 +2606,7 @@ return Task.FromResult(result);
         Assert.True(chunks[^1].Done);
     }
 
-    // ── 记忆召回包装槽位（PRD-23 §3.4）─────────────
+    // ── 记忆召回包装槽位─────────────
 
 [Fact]
 public async Task W4_记忆召回包装应走平台槽位并在缺失时回退内置()

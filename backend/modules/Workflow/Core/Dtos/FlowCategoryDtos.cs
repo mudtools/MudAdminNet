@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Excel;
 namespace MudAdmin.Modules.Workflow.Dtos;
 
 /// <summary>
-/// 流程分类视图对象（对应源 FlowCategoryVo；字段与响应契约 1:1）。
+/// 流程分类视图对象（字段与响应契约 1:1）。
 /// parentName 由读模型按分类字典回填（源 @Translation(category_id_to_name, mapper="parentId")），
 /// 不引入新的翻译类型，避免模块向共享内核/基础设施注册 provider。
 /// </summary>
@@ -36,7 +36,7 @@ public class FlowCategoryVo
 }
 
 /// <summary>
-/// 流程分类业务对象（对应源 FlowCategoryBo）：
+/// 流程分类业务对象
 /// 同一类同时承载列表筛选（categoryId/parentId/categoryName）与新增/修改表单。
 /// </summary>
 public class FlowCategoryBo
@@ -55,8 +55,8 @@ public class FlowCategoryBo
 }
 
 /// <summary>
-/// 流程分类树节点（对应源 selectCategoryTreeList 产出的 hutool Tree：
-/// 基础键 id/parentId/label/weight/children；前端 antd Tree 以 label 作标题、id 作键）。
+/// 流程分类树节点
+/// 基础键 id/parentId/label/weight/children；前端 antd Tree 以 label 作标题、id 作键。
 /// </summary>
 public class FlowCategoryTreeVo
 {

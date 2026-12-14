@@ -10,7 +10,7 @@ public sealed record GenDbColumnInfo(string Name, string? Comment, string? DbTyp
 public sealed record GenDbTableInfo(string Name, string? Comment, IReadOnlyList<GenDbColumnInfo> Columns);
 
 /// <summary>
-/// 数据库表读取端口（对应源 GenTableMapper 的 information_schema 查询 + DbFirst 能力）：
+/// 数据库表读取端口（information_schema 查询 + DbFirst 能力）
 /// 由基础设施层用 FreeSql DbFirst 实现，屏蔽各库方言差异。
 /// </summary>
 public interface IGenDbTableReader
@@ -19,7 +19,7 @@ public interface IGenDbTableReader
     Task<GenDbTableInfo?> GetTableAsync(string tableName, CancellationToken ct = default);
 }
 
-/// <summary>代码生成表仓储端口（对应源 GenTableMapper；gen_table + gen_table_column 随聚合维护）</summary>
+/// <summary>代码生成表仓储端口（gen_table + gen_table_column 随聚合维护）</summary>
 public interface IGenTableRepository
 {
     /// <summary>按主键加载（含列）</summary>

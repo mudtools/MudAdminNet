@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程分类聚合（flow_category，对应源 FlowCategory / FlwCategoryServiceImpl）。
+/// 流程分类聚合（flow_category）。
 /// 领域规则：名称必填且不超过 30 字符、祖级列表（ancestors）维护、父级迁移后后代祖级链级联重算；
 /// 属性 setter 仅为 FreeSql 映射保留，业务代码一律走 <see cref="Create"/> 与行为方法。
 /// </summary>
@@ -37,8 +37,8 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
     public int OrderNum { get; set; }
 
     /// <summary>
-    /// 新增分类（对应源 insertByBo）：父分类必须存在（由用例校验后传入其祖先链），
-    /// 祖级列表 = 父分类 ancestors + 父分类 id（源 category.setAncestors(info.getAncestors() + SEPARATOR + parentId)）。
+    /// 新增分类：父分类必须存在（由用例校验后传入其祖先链）
+    /// 祖级列表 = 父分类 ancestors + 父分类 id（源 category.setAncestors(info.getAncestors + SEPARATOR + parentId)）。
     /// </summary>
     public static FlowCategory Create(long parentId, string? parentAncestors, string? categoryName, int orderNum)
     {
@@ -53,7 +53,7 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
         };
     }
 
-    /// <summary>修改分类基本信息（对应源 updateByBo 的字段更新部分；父级变更走 <see cref="MoveTo"/>）</summary>
+    /// <summary>修改分类基本信息（字段更新部分；父级变更走 <see cref="MoveTo"/>）</summary>
     public void UpdateDetails(string? categoryName, int orderNum)
     {
         ValidateName(categoryName);
@@ -62,7 +62,7 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
         OrderNum = orderNum;
     }
 
-    /// <summary>迁移到新父分类（对应源 updateByBo 的 parentId 变更分支）：重算祖级列表</summary>
+    /// <summary>迁移到新父分类（parentId 变更分支）：重算祖级列表</summary>
     public void MoveTo(FlowCategory newParent)
     {
         ParentId = newParent.CategoryId;
@@ -70,7 +70,7 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 父分类迁移后重算后代祖先链（对应源 updateCategoryChildren 的 replaceFirst 语义）：
+    /// 父分类迁移后重算后代祖先链（replaceFirst 语义）
     /// 只替换祖级列表中首次出现的旧前缀，保持后续层级不变。
     /// </summary>
     public void RebaseAncestors(string? oldAncestors, string? newAncestors)

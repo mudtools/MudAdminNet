@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Api.Controllers;
 
 /// <summary>
-/// 认证控制器（对应源 AuthController：/auth/login、/auth/logout）。
+/// 认证控制器（/auth/login、/auth/logout）。
 /// 契约：显式返回 R&lt;T&gt;（code/msg/data），与 OpenAPI 文档一致；异常由 GlobalExceptionFilter 转 R 错误体。
 /// </summary>
 [ApiController]

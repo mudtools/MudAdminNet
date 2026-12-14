@@ -15,7 +15,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 // 读侧（方案 B）：查询实现位于基础设施层，允许 FreeSql 查询直出；应用层只保留 Query 定义。
 
 /// <summary>
-/// 角色分页 Handler（对应源 selectPageRoleList）：
+/// 角色分页 Handler
 /// roleId 等值、名称/权限字符模糊、状态等值、创建时间区间；默认 role_sort/create_time 升序 + 前端排序列；
 /// 数据权限 create_dept + create_by（与源 @DataPermission 一致）。
 /// </summary>
@@ -108,7 +108,7 @@ internal static class SysRoleDomainProjection
 }
 
 /// <summary>
-/// 角色详情 Handler（对应源 selectRoleById + checkRoleDataScope）：
+/// 角色详情 Handler
 /// 仓储加载自带数据权限，不可见等价于不存在。
 /// </summary>
 public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository, IFreeSql fsql)
@@ -142,7 +142,7 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository, IFreeS
     }
 }
 
-/// <summary>角色下拉 Handler（对应源 selectRoleByIds：仅正常状态，roleIds 可选，含数据权限）</summary>
+/// <summary>角色下拉 Handler（仅正常状态，roleIds 可选，含数据权限）</summary>
 public sealed class GetSysRoleOptionsQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -180,7 +180,7 @@ public sealed class GetSysRoleOptionsQueryHandler(
 }
 
 /// <summary>
-/// 角色部门树 Handler（对应源 roleDeptTreeselect）：
+/// 角色部门树 Handler
 /// checkedKeys 取角色自定义数据权限部门（角色停用则视为空；deptCheckStrictly=true 时剔除作为父节点的中间部门），
 /// depts 取部门下拉树（含部门数据权限）。
 /// </summary>

@@ -14,11 +14,11 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.Auth;
 
-/// <summary>用户注册命令（对应源 POST /auth/register；@ApiEncrypt 加密体）</summary>
+/// <summary>用户注册命令（@ApiEncrypt 加密体）</summary>
 public sealed record RegisterCommand(RegisterBody Body) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 注册 Handler（对应源 SysRegisterService.register）：
+/// 注册 Handler
 /// 1) 校验用户名/密码长度 + 用户类型；
 /// 2) 验证码开关开启时校验图片验证码（一次性，取出即删）；
 /// 3) 用户名唯一校验 → BCrypt 哈希 → 创建用户；
@@ -37,7 +37,7 @@ public sealed partial class RegisterCommandHandler(
     TimeProvider timeProvider)
     : ICommandHandler<RegisterCommand, object?>
 {
-    /// <summary>用户注册开关（源端 sys.account.registerUser）</summary>
+    /// <summary>用户注册开关</summary>
     public const string RegisterUserConfigKey = "sys.account.registerUser";
 
     public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken cancellationToken)
@@ -69,7 +69,7 @@ public sealed partial class RegisterCommandHandler(
 
         try
         {
-            // 注册开关（源端 sys.account.registerUser，管理端"系统参数"可配；缺省视为开启以兼容未初始化场景）
+            // 注册开关（管理端"系统参数"可配；缺省视为开启以兼容未初始化场景）
             var registerSwitch = await configRepository.GetByKeyAsync(RegisterUserConfigKey, cancellationToken);
             if (registerSwitch is not null
                 && string.Equals(registerSwitch.ConfigValue, "false", StringComparison.OrdinalIgnoreCase))

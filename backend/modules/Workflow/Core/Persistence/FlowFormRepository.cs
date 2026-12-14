@@ -10,7 +10,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 /// <summary>
-/// 流程表单仓储实现（对应源 FlowFormDao / FormServiceImpl）：
+/// 流程表单仓储实现
 /// 表头（flow_form）与版本（flow_form_version）分表读写，工作版本 = 最新草稿 → 当前发布版本；
 /// 事务随工作单元传递；查询由 del_flag 显式排除已删行。
 /// 分页排序必须经 <see cref="OrderByMapper"/> 白名单，禁止前端字符串直接作为列名。

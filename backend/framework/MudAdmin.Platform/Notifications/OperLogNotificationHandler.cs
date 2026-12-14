@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Platform.Notifications;
 
 /// <summary>
-/// 操作日志事件消费者（对应源 @Log → LogAspect 异步落库 sys_oper_log）。
+/// 操作日志事件消费者。
 /// 由表示层操作日志中间件在响应完成后发布；本 Handler 只负责持久化，不参与请求结果。
 /// 全字段按 sys_oper_log 列宽截断（覆盖非中间件来源），超长不丢整行。
 /// 落库失败记 Error + 计数，不向上抛：日志是旁路能力，反抛只会多一条失败日志。

@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
-/// 公告分页 Handler（对应源 selectPageNoticeList）：
+/// 公告分页 Handler
 /// 标题模糊、类型/状态/创建者等值；默认 create_time 降序 + 前端排序列。
 /// </summary>
 public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
@@ -52,7 +52,7 @@ public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>公告详情 Handler（对应源 selectNoticeById）</summary>
+/// <summary>公告详情 Handler</summary>
 public sealed class GetSysNoticeQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysNoticeQuery, SysNoticeVo?>
 {
     public async ValueTask<SysNoticeVo?> Handle(GetSysNoticeQuery query, CancellationToken cancellationToken)

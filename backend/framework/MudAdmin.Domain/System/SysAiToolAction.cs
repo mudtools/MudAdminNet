@@ -1,16 +1,10 @@
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 工具动作（sys_ai_tool_action；docs/需求说明-05-AI.md §4.5）：
-/// 承载“提议 + 确认”两阶段写工具的<b>待确认提案</b>。
+/// AI 工具动作（sys_ai_tool_action；docs/需求说明-05-AI.md）：承载"提议 + 确认"两阶段写工具的<b>待确认提案</b>。
 /// <para>
-/// 口径约定：
-/// <list type="bullet">
-/// <item>模型只能写入 Pending 提案，<b>不得</b>直接写业务数据；真正落库由用户确认端点执行；</item>
-/// <item>提案与 <see cref="UserId"/> 唯一绑定，越权查询按不存在处理；</item>
-/// <item>Pending 超过 <see cref="ExpireTime"/> 即失效，由确认/取消端点惰性标记为 Expired；</item>
-/// <item><see cref="PayloadJson"/> 只存动作参数（如文档草稿内容），不存文件字节。</item>
-/// </list>
+/// 口径：模型只能写 Pending 提案，不得直接写业务数据，真正落库由用户确认端点执行；提案与 <see cref="UserId"/> 唯一绑定，越权查询按不存在处理；
+/// Pending 超过 <see cref="ExpireTime"/> 即失效，由确认/取消端点惰性标记为 Expired；<see cref="PayloadJson"/> 只存动作参数（如文档草稿内容），不存文件字节。
 /// </para>
 /// </summary>
 public class SysAiToolAction : AuditableEntity

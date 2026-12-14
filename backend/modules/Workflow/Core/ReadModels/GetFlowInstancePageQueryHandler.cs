@@ -13,7 +13,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 流程实例分页 Handler（对应源 FlwInstanceServiceImpl.buildQueryWrapper + pageBy*）：
+/// 流程实例分页 Handler
 /// 定义信息与业务扩展经 left join 输出；运行中/已结束按状态集合过滤；"我发起的"按 create_by 过滤。
 /// </summary>
 public sealed class GetFlowInstancePageQueryHandler(

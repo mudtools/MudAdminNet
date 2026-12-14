@@ -172,7 +172,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         _children.AddRange(children);
     }
 
-    /// <summary>新增菜单（对应源 insertMenu 的实体装配）</summary>
+    /// <summary>新增菜单（实体装配）</summary>
     public static SysMenu Create(string? menuName, long parentId, int orderNum, string? menuType, string? path,
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
         string? perms, string? icon, string? activeMenu, string? ext, string? remark,
@@ -191,7 +191,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         return entity;
     }
 
-    /// <summary>修改菜单（对应源 updateMenu；与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）</summary>
+    /// <summary>修改菜单（与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）</summary>
     public void UpdateDetails(string? menuName, long? parentId, int? orderNum, string? menuType, string? path,
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
         string? perms, string? icon, string? activeMenu, string? ext, string? remark,

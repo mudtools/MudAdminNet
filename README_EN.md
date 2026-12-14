@@ -246,7 +246,7 @@ All four hosts load configuration in the same order (shared baseline → shared 
 
 **Executor (JobWorker / AiWorker / Worker) deployment notes**: none of them exposes `/install` and none needs to run the installer. Connection settings come from the API installation output; pick one of the following:
 
-- **Local publish debugging**: copy `appsettings.Install.json` from the API directory into each executor directory (one snapshot each) and start with `DOTNET_ENVIRONMENT=Development` (or the equivalent `Local`). Cross-host development overrides (development encryption password, `Scheduling:UseAdoStore=true`, `Oss:RootPath`) come from the repository's `appsettings.Shared.Development.json`; `appsettings.Local.json` has been removed.
+- **Local publish debugging**: copy `appsettings.Install.json` from the API directory into each executor directory (one snapshot each) and start with `DOTNET_ENVIRONMENT=Development` (or the equivalent `Local`); `run.workers.ps1` (`run.workers.bat`) automates the copy and interactively starts the executors in merged or split shape. Cross-host development overrides (development encryption password, `Scheduling:UseAdoStore=true`, `Oss:RootPath`) come from the repository's `appsettings.Shared.Development.json`; `appsettings.Local.json` has been removed.
 - **Aspire dev orchestration**: the AppHost's `WithReference` injects connection environment variables into every host, so no file copying is needed.
 - **Production / cluster**: inject `FreeSql__ConnectionString` / `Redis__Configuration` through container orchestration or a secret manager; cross-process file sharing is not allowed.
 
@@ -359,7 +359,7 @@ pnpm check:artifacts   # build artifact integrity
 
 | Form | Description |
 | --- | --- |
-| Local publish | `backend/publish.bat` publishes the API and `run.bat` starts it; each executor is published to its own directory and receives a distributed `appsettings.Install.json` snapshot |
+| Local publish | `backend/publish.ps1` (`publish.bat` is a one-line launcher accepting both `/switch` and `-Switch` styles) publishes the API and `run.ps1` (`run.bat`) starts it; `run.workers.ps1` (`run.workers.bat`) interactively picks an executor shape (merged `mergedworker`, or split `jobworker` + `aiworker`) and starts it, copying `appsettings.Install.json` and `install-state.json` into each executor directory beforehand |
 | Containers | `backend/hosts/MudAdmin.Api/Dockerfile`, `backend/hosts/MudAdmin.JobWorker/Dockerfile` (SDK publish → aspnet runtime); the frontend static site uses `frontend/scripts/deploy/Dockerfile` + `nginx.conf` |
 | Orchestration | `Deployment:Profile` selects the topology: `Single` (all-in-one) / `ApiOnly` (no executors) / `Cluster` (AdoStore + Redis instance registration + RabbitMQ broadcast all required, otherwise startup is refused) |
 

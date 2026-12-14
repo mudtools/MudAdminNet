@@ -3,7 +3,7 @@ using MudAdmin.Modules.Demo.Domain;
 namespace MudAdmin.Modules.Demo.Application.Ports;
 
 /// <summary>
-/// 测试单表仓储端口（对应源 TestDemoMapper）。
+/// 测试单表仓储端口。
 /// 按聚合切分：提供"加载聚合 → 行为变更 → 保存"所需的最小操作，
 /// 不暴露 ORM 查询类型；实现见模块 Persistence/TestDemoRepository。
 /// </summary>

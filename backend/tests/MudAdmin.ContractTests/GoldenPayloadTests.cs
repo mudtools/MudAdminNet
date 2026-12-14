@@ -28,7 +28,7 @@ public sealed class GoldenRow
 }
 
 /// <summary>
-/// 黄金报文快照（对应 docs/需求说明-01-系统基础设施.md 行为层与 §10.1 Verify 快照语义）：
+/// 黄金报文快照（对应 docs/需求说明-01-系统基础设施.md 行为层与 Verify 快照语义）：
 /// 用真实 MVC JSON 管线序列化代表性返回体，与基线逐字段比对——
 /// 覆盖 R&lt;T&gt; 包装、PageResult 分页体、LoginVo snake_case、大数与日期格式、null 省略。
 /// 更新基线：设置 MUDADMIN_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
@@ -229,9 +229,9 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
     }
 
     /// <summary>
-    /// 大数转字符串与日期格式是契约硬约束（docs/需求说明-01-系统基础设施.md），单独断言防止被基线「一起重生」放过。
+    /// 大数转字符串与日期格式是契约硬约束，单独断言防止被基线「一起重生」放过。
     /// 日期实际契约为 ISO 8601（浮空值无后缀、Utc 带 Z），与 DateTimePipelineTests/JsonPipelineTests 一致；
-    /// 「yyyy-MM-dd HH:mm:ss」的格式差异见 docs/需求说明-01-系统基础设施.md 的日期时间约定。
+    /// 「yyyy-MM-dd HH:mm:ss」的格式差异以日期时间约定小节为准。
     /// </summary>
     [Fact]
     public void 大数与日期格式应符合契约()

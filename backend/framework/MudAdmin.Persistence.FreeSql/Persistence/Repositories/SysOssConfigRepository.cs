@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 对象存储配置仓储实现（对应源 SysOssConfigMapper；sys_oss_config 逻辑删除）。
+/// 对象存储配置仓储实现（sys_oss_config 逻辑删除）。
 /// 默认配置以 status = Y 标识（源端「是否默认（Y=是,N=否）」）。
 /// </summary>
 public sealed class SysOssConfigRepository(IFreeSql fsql) : ISysOssConfigRepository

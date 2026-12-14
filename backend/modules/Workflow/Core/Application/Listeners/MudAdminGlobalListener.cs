@@ -5,16 +5,12 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Application.Listeners;
 
 /// <summary>
-/// 内置全局监听器（移植源 MudAdmin <c>WorkflowGlobalListener</c> 中与引擎强相关的两条语义）：
-/// <list type="number">
-/// <item>start：把当前节点 ext 里的自定义参数（VariablesEnum，key=value 逗号分隔）合并进流程变量；</item>
-/// <item>assignment：按变量 <c>{pass|back}:{节点编码}</c> 改派下一节点办理人；pass 场景变量只消费一次，
-/// 申请节点若未指定办理人则回落到发起人。</item>
-/// </list>
-/// 抄送与待办通知（源 WorkflowGlobalListener 发布的 WorkflowCopyEvent / WorkflowTaskMessageEvent）
-/// 由引擎在办理落库阶段直接执行（见 <c>WorkflowEngine.AddCopyRecordsAsync</c> /
-/// <c>NotifyNextHandlersAsync</c>），业务状态回写由 Contracts 端口
-/// <see cref="MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink"/> 承担。
+/// 内置全局监听器，只保留上游 WorkflowGlobalListener 的两条引擎语义：
+/// start：把节点 ext 的自定义参数（VariablesEnum，key=value 逗号分隔）合并进流程变量；
+/// assignment：按变量 <c>{pass|back}:{节点编码}</c> 改派下一节点办理人，pass 变量只消费一次，
+/// 申请节点未指定办理人时回落到发起人。
+/// 抄送/待办通知由引擎在办理落库阶段直接执行（<c>WorkflowEngine.AddCopyRecordsAsync</c> /
+/// <c>NotifyNextHandlersAsync</c>）；业务状态回写经 <see cref="MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink"/>。
 /// </summary>
 public sealed partial class MudAdminGlobalListener(ILogger<MudAdminGlobalListener> logger) : IWorkflowGlobalListener
 {

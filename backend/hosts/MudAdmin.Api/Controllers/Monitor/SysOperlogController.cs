@@ -18,7 +18,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Api.Controllers.Monitor;
 
 /// <summary>
-/// 操作日志控制器（对应源 SysOperlogController，/monitor/operlog 路由 1:1 复刻）。
+/// 操作日志控制器（/monitor/operlog 路由 1:1 复刻）。
 /// </summary>
 [ApiController]
 [OperLog("操作日志")]

@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Documents.Excel;
 
 /// <summary>
-/// NPOI 导入实现（对应源 ExcelBuilder.read(stream, clazz).doRead()）：
+/// NPOI 导入实现
 /// 首个工作表、首行表头按列名（去空白）匹配。
 /// 失败语义：文件级问题（无法解析/缺工作表/缺表头/缺必填列/超行数/超体积）抛业务异常整体失败；
 /// 行级问题（必填为空、格式错误、类型不支持）跳过该行并在结果中登记行号列名，不再中断整份文件。
@@ -191,7 +191,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
     }
 
     /// <summary>
-    /// 文本 → 目标属性类型（显式支持矩阵，见方案 §10）。
+    /// 文本 → 目标属性类型（显式支持矩阵，见方案）。
     /// 失败返回 false + 中文原因，由调用方汇总为行级错误，不允许异常逃逸到管道。
     /// </summary>
     private static bool TryConvert(string? text, ExcelColumn column, out object? value, out string reason)

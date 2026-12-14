@@ -1,6 +1,6 @@
 namespace MudAdmin.Api.Contracts.Dtos.Tool;
 
-/// <summary>代码生成字段视图（对应源 GenTableColumnVo）</summary>
+/// <summary>代码生成字段视图</summary>
 public class GenTableColumnVo
 {
     /// <summary>编号</summary>

@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-/// <summary>流程分类入参校验（对应源 FlowCategoryBo 的 jakarta.validation 约束）</summary>
+/// <summary>流程分类入参校验（jakarta.validation 约束）</summary>
 public sealed class FlowCategoryBoValidator : AbstractValidator<FlowCategoryBo>
 {
     public FlowCategoryBoValidator()

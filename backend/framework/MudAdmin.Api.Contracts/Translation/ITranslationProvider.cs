@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Translation;
 
 /// <summary>
-/// 翻译实现（对应源 TranslationInterface + 标注在实现类上的 @TranslationType）：
+/// 翻译实现
 /// 每种翻译类型一个实现，按 <see cref="TypeKey"/> 注册进容器；
 /// 业务模块实现本接口并注册即可新增翻译类型，无需改动共享内核。
 /// </summary>

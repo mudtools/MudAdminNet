@@ -3,8 +3,8 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 菜单仓储端口（对应源 SysMenuMapper 的写入与聚合加载）。
-/// sys_role_menu 关联的清理由用例显式调用（菜单删除时级联清理，对应源 deleteByMenuIds）。
+/// 菜单仓储端口（写入与聚合加载）。
+/// sys_role_menu 关联的清理由用例显式调用（菜单删除时级联清理）。
 /// </summary>
 public interface ISysMenuRepository
 {

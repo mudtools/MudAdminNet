@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Attributes;
 
 /// <summary>
-/// 敏感数据脱敏策略（对应源 SensitiveStrategy；脱敏规则与 hutool DesensitizedUtil 一致）。
+/// 敏感数据脱敏策略（脱敏规则与 hutool DesensitizedUtil 一致）。
 /// 置于 SharedKernel：DTO（Application/Api.Contracts）声明 + Infrastructure 管线消费，均无环引用。
 /// </summary>
 public enum SensitiveStrategy
@@ -59,7 +59,7 @@ public enum SensitiveStrategy
 }
 
 /// <summary>
-/// 字段级脱敏标记（序列化期由 SensitiveConverter 读取并脱敏，对应源 @Sensitive）。
+/// 字段级脱敏标记（序列化期由 SensitiveConverter 读取并脱敏）。
 /// 用法：<c>[Sensitive(SensitiveStrategy.Phone)] public string? PhoneNumberTag { get; set; }</c>
 /// </summary>
 [AttributeUsage(AttributeTargets.Property)]
@@ -69,11 +69,11 @@ public sealed class SensitiveAttribute(SensitiveStrategy strategy) : Attribute
     public SensitiveStrategy Strategy { get; } = strategy;
 
     /// <summary>
-    /// 免脱敏角色（对应源 roleKey，命中任一即可）。
+    /// 免脱敏角色（命中任一即可）。
     /// 与 <see cref="Perms"/> 同时声明时为「同时满足」关系（源 SensitiveService：hasRoleOr &amp;&amp; hasPermissionOr）。
     /// </summary>
     public string[]? RoleKey { get; set; }
 
-    /// <summary>免脱敏权限（对应源 perms，命中任一即可）</summary>
+    /// <summary>免脱敏权限（命中任一即可）</summary>
     public string[]? Perms { get; set; }
 }

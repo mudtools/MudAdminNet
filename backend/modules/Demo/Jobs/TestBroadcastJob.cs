@@ -7,11 +7,11 @@ using MudAdmin.Infrastructure.Abstractions.Scheduling;
 namespace MudAdmin.Modules.Demo.Jobs;
 
 /// <summary>
-/// 广播任务（对应源端 TestBroadcastJob，@JobExecutor(name = "testBroadcastJob")）。
+/// 广播任务（@JobExecutor(name = "testBroadcastJob")）。
 /// 语义（docs/需求说明-01-系统基础设施.md）：Quartz 集群中 cron 触发器只在单实例执行，广播任务需 fanout 到全部实例。
 /// - 根触发（broadcastDelivered=false）：经 IBroadcastRouter 分发后即返回，不重复执行本地工作；
 /// - 广播投递（broadcastDelivered=true，由 BroadcastSubscriptionService 触发本实例执行）：执行实际工作。
-/// 实际工作：随机 [0,100)，小于 50 抛失败（对齐源端 RandomUtil.randomInt(100) 模拟成败）。
+/// 实际工作：随机 [0,100)，小于 50 抛失败。
 /// </summary>
 [JobExecutor("testBroadcastJob", Group = SchedulingConstants.DemoGroup, Description = "广播任务（fanout 触发全部实例）")]
 public sealed partial class TestBroadcastJob(
@@ -33,7 +33,7 @@ public sealed partial class TestBroadcastJob(
             return JobExecutionResult.Success("广播任务已分发至全部实例");
         }
 
-        // 本实例执行实际工作（对应源端 jobExecute）
+        // 本实例执行实际工作
         var randomInt = Random.Shared.Next(100);
         Log.LogInformation1(Logger, randomInt);
         if (randomInt < 50)

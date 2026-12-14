@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.Controllers;
 
 /// <summary>
-/// 流程定义控制器（对应源 FlwDefinitionController，/workflow/definition 路由 1:1 复刻）。
+/// 流程定义控制器（/workflow/definition 路由 1:1 复刻）。
 /// 契约：显式返回 R&lt;T&gt;（导出/导入文件下载返回 FileResult 豁免）；
 /// 发布/复制/导入的结构校验与版本规则在 Application/Domain 层（源 warm-flow DefServiceImpl 语义）。
 /// </summary>

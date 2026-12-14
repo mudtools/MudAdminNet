@@ -10,18 +10,12 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// 知识模块查询增强实现（docs/需求说明-06-AI知识库.md §4.4）：供召回测试等无会话链路生成检索变体。
-/// <para>
-/// <b>指令唯一来源</b>：直接复用 <see cref="LlmQueryExpander"/> 的槽位解析
-/// （<see cref="LlmQueryExpander.ResolveInstructionAsync"/>）与结果解析（<see cref="LlmQueryExpander.Parse"/>），
-/// 不复制第二套 prompt；两条链路的扩展语义因此天然一致。
-/// </para>
-/// <para>
-/// 模型键为空时取全局默认<b>文本</b>聊天模型（预览无会话语义，不使用会话模型）；
-/// 未配置 / 不支持 / 调用失败一律返回空列表，绝不抛出（调用方退化为单查询）。
-/// </para>
-/// <para><b>配额</b>：按 <paramref name="userId"/> 预扣并在零产出/失败时归还——预览是真实用户操作，
-/// 配额必须可归属，否则用量记录失真（PRD §4.4 预览身份修复）。</para>
+/// 知识模块查询增强（docs/需求说明-06-AI知识库.md）：供召回测试等无会话链路生成检索变体。
+/// <b>指令唯一来源</b>：复用 <see cref="LlmQueryExpander.ResolveInstructionAsync"/> 与
+/// <see cref="LlmQueryExpander.Parse"/>，不复制第二套 prompt，两链路扩展语义一致。
+/// 模型键为空取全局默认<b>文本</b>聊天模型（预览无会话语义，不用会话模型）；未配置/不支持/失败
+/// 一律返回空列表，绝不抛出（退化为单查询）。配额按 <paramref name="userId"/> 预扣，零产出或失败即归还：
+/// 预览是真实用户操作，配额必须可归属，否则用量记录失真。
 /// </summary>
 public sealed partial class KnowledgeQueryExpander(
     IAiModelRegistry modelRegistry,

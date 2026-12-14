@@ -254,7 +254,7 @@ public sealed class McpClientToolSourceTests(McpApiHostFactory factory) : IClass
         Assert.Equal("1002", group.ServerId);
     }
 
-    /// <summary>PRD-23 §3.5：EnabledTools 勾选过滤，且改动勾选无需升级版本号即可生效。</summary>
+    /// <summary>：EnabledTools 勾选过滤，且改动勾选无需升级版本号即可生效。</summary>
     [Fact]
     public async Task 按勾选清单过滤工具且清单变化立即生效()
     {

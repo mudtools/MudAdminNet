@@ -2,7 +2,7 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System.Ports;
 
-/// <summary>客户端仓储端口（对应源 SysClientMapper；sys_client 有 del_flag，逻辑删除）</summary>
+/// <summary>客户端仓储端口（sys_client 有 del_flag，逻辑删除）</summary>
 public interface ISysClientRepository
 {
     /// <summary>按主键加载</summary>

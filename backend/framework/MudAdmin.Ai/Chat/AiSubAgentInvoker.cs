@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Ai.Chat;
 
 /// <summary>
-/// 子智能体调用端口实现（PRD-23 §3.1）：解析会话链路内的 <see cref="MafAiChatClient"/> 并委托执行。
+/// 子智能体调用端口实现：解析会话链路内的 <see cref="MafAiChatClient"/> 并委托执行。
 /// <para>
 /// 通过 <see cref="IServiceProvider"/> 延迟取用而非构造注入，是为了打断
 /// 「MafAiChatClient → AiToolCatalog → IAiSubAgentInvoker → MafAiChatClient」的构造环：

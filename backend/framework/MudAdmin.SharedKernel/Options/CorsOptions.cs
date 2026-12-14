@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 跨域配置（对应源 ResourcesConfig#corsFilter，docs/需求说明-01-系统基础设施.md 第 4 级）。
+/// 跨域配置。
 /// 默认安全值：不反射任意来源、不允许携带凭证；本地开发由 appsettings.Development.json 显式放开。
 /// 注意：<see cref="AllowAnyOrigin"/>=true 时 <see cref="AllowedOrigins"/> 完全失效（等价反射任意 Origin）。
 /// </summary>
@@ -31,7 +31,7 @@ public sealed class CorsOptions
     /// <summary>允许的 HTTP 方法（空 = 任意）</summary>
     public string[] AllowedMethods { get; set; } = [];
 
-    /// <summary>暴露给浏览器的响应头（源端 exposeHeaders）</summary>
+    /// <summary>暴露给浏览器的响应头</summary>
     public string[] ExposedHeaders { get; set; } = [];
 
     /// <summary>预检结果缓存时长（秒）</summary>

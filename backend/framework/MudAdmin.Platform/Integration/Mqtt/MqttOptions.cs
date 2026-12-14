@@ -1,7 +1,7 @@
 namespace MudAdmin.Platform.Integration.Mqtt;
 
 /// <summary>
-/// MQTT 客户端配置（对应源 mica-mqtt 客户端配置 + @MqttClientSubscribe 订阅声明）：
+/// MQTT 客户端配置
 /// 默认关闭（Enabled=false），避免开发环境无 broker 时连接失败刷屏；
 /// 生产开启后按 <see cref="Subscriptions"/> 建立订阅，断线由客户端按 <see cref="ReconnectDelaySeconds"/> 自动重连。
 /// </summary>
@@ -41,7 +41,7 @@ public sealed class MqttOptions
     public IList<MqttSubscription> Subscriptions { get; set; } = [];
 }
 
-/// <summary>MQTT 订阅声明（对应源 @MqttClientSubscribe）</summary>
+/// <summary>MQTT 订阅声明</summary>
 public sealed class MqttSubscription
 {
     /// <summary>主题过滤器（支持 + 与 # 通配）</summary>

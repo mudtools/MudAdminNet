@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// PRD-23 §3.5 技能工具装配护栏：
+///技能工具装配护栏：
 /// P1-1 边界 nonce 化 + 正文中和（正文无法伪造可命中的结束边界）；P2-1 工具名规范化 + 限长。
 /// </summary>
 public class AiSkillToolBuilderTests

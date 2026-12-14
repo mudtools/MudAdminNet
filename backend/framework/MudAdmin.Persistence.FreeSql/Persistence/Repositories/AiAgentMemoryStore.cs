@@ -13,7 +13,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 向量以 JSON 浮点数组随行保存，召回由 MudAdmin.Ai 在进程内计算余弦（不依赖模块向量库）。
 /// <para>
 /// 治理列表（<see cref="ListAsync"/>）不裁剪失效项：新增派生字段 <c>IsEnabled</c>/<c>IsExpired</c> 供前端辨状态，
-/// 有效项优先排序、失效项沉底，保留可治理性（详见 PRD-15 D1）。派生字段由注入的 <see cref="TimeProvider"/> 计算，不落库。
+/// 有效项优先排序、失效项沉底，保留可治理性。派生字段由注入的 <see cref="TimeProvider"/> 计算，不落库。
 /// </para>
 /// </summary>
 public sealed class AiAgentMemoryStore(IFreeSql fsql, TimeProvider timeProvider) : IAiAgentMemoryStore
