@@ -22,6 +22,7 @@ using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Api.Composition;
 using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Infrastructure.Hosting;
 using MudAdmin.Install;
 using MudAdmin.Seeding;
 using MudAdmin.Infrastructure.Observability;
@@ -52,6 +53,7 @@ using Serilog.Events;
 
 using StackExchange.Redis;
 
+ConsoleEncoding.EnsureUtf8();
 var builder = WebApplication.CreateBuilder(args);
 
 // 配置加载顺序由 ConfigFileExtensions 统一决定：公共 → 共享环境覆盖 → appsettings → Install → 环境变量
@@ -161,7 +163,7 @@ builder.Services.AddMudAdminWebPipeline(builder.Configuration);
 builder.Services.AddMudAdminSensitiveTerms();
 builder.Services.AddMudAdminCaptcha(builder.Configuration);
 
-// 上传上限取 OSS 与文档中心较大值并留 1MB 给 multipart 头；超限是 413 而非业务错误
+// 上传上限取 OSS 与文档中心较大值并留 1MB 给 multipart 头；任一为 0 即不限制（保留宿主默认）；超限是 413 而非业务错误
 var ossLimit = (builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions()).MaxFileSize;
 var documentLimit = (builder.Configuration.GetSection(DocumentLibraryOptions.SectionName)
     .Get<DocumentLibraryOptions>() ?? new DocumentLibraryOptions()).MaxUploadBytes;

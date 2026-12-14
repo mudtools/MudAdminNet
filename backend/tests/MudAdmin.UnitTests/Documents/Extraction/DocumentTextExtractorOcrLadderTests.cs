@@ -179,9 +179,11 @@ public sealed class DocumentTextExtractorOcrLadderTests
         Assert.True(result.Success, result.Error);
         Assert.Equal(2, result.OcrPages.Count);
         Assert.Equal(2, engine.Calls);
-        // 同一页不会被重复识别，也不会被重复计入预算
-        Assert.Equal([1, 2], result.OcrPages);
-        Assert.Equal([3], result.UnreadablePages);
+        // 同一页不会被重复识别，也不会被重复计入预算；哪两页先抢到预算由并发调度时序决定，
+        // 因此只约束“恰好 2 页、无重复、剩余页进不可读”，不承诺具体页序。
+        Assert.Equal(2, result.OcrPages.Distinct().Count());
+        Assert.Equal([1, 2, 3], result.OcrPages.Concat(result.UnreadablePages).Order());
+        Assert.Single(result.UnreadablePages);
     }
 
     [Fact]

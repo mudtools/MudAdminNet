@@ -24,6 +24,7 @@ using Serilog;
 using Serilog.Events;
 
 // 执行端组合根：不加载 Identity / Documents / Ai（缺失端口由 Hosting Null 兜底）；Outbox 中继由 Api 独占
+ConsoleEncoding.EnsureUtf8();
 var builder = Host.CreateApplicationBuilder(args);
 
 // 配置加载顺序与 Api 一致（同一份 ConfigFileExtensions）

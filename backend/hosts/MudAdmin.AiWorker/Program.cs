@@ -24,6 +24,7 @@ using Serilog.Events;
 
 // AI 索引执行端：装配嵌入/视觉转录与文档抽取，只注册 AiKnowledge.Core
 // SchedulerName/TablePrefix = mudadmin-ai / QRTZ_AI_，与 JobWorker 物理隔离
+ConsoleEncoding.EnsureUtf8();
 var builder = Host.CreateApplicationBuilder(args);
 
 // 配置加载顺序与 Api/JobWorker 一致（同一份 ConfigFileExtensions）

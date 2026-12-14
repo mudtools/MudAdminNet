@@ -139,6 +139,11 @@ public static class FreeSqlEntityMappings
             Configured.Add(typeof(T));
             Tables[typeof(T)] = table;
             Ignored[typeof(T)] = ignored;
+
+            // 预热模型：ConfigEntity 只登记配置，表元数据在首次解析时固化；
+            // 同进程并行构建多个 FreeSql 实例时，未预热的类型可能被其他实例的默认解析覆盖，
+            // 校验与运行期会拿到约定表名。注册后在同一临界区内解析一次，把显式映射钉在本实例上。
+            _ = fsql.CodeFirst.GetTableByEntity(typeof(T));
         }
     }
 
