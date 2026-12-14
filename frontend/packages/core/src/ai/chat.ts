@@ -8,6 +8,7 @@ import type {
   AiContextUsage,
   AiPendingAction,
   AiSamplingOverride,
+  AiToolActionResult,
 } from '@mud/contracts/ai';
 
 import type { AiApi } from './client.js';
@@ -670,19 +671,19 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   /**
-   * 确认文档提案（M4）：成功后返回生成的文档 ID，失败抛出可读错误由视图提示。
+   * 确认 AI 提案：成功后返回执行结果（文档提案 billCode 为文档 id），失败抛出可读错误由视图提示。
    * 提案已处理/已过期时服务端会拒绝，本地同步清空卡片。
    */
-  async function confirmPendingAction(): Promise<null | number> {
+  async function confirmPendingAction(): Promise<AiToolActionResult | null> {
     const action = pendingAction.value;
     if (!action || pendingActionBusy.value) {
       return null;
     }
     pendingActionBusy.value = true;
     try {
-      const documentId = await api.confirmToolAction(action.id);
+      const result = await api.confirmToolAction(action.id);
       pendingAction.value = null;
-      return documentId;
+      return result;
     } finally {
       pendingActionBusy.value = false;
     }

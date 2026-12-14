@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Tools;
+using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
@@ -71,6 +72,27 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：文档生成提案（提议 + 确认两阶段）</summary>
     public const string ProposeDocumentToolName = "propose_document";
 
+    /// <summary>工具名：可发起流程发现</summary>
+    public const string DiscoverStartableProcessesToolName = AiWorkflowToolNames.DiscoverStartableProcesses;
+
+    /// <summary>工具名：发起表单字段结构</summary>
+    public const string GetProcessFormFieldsToolName = AiWorkflowToolNames.GetProcessFormFields;
+
+    /// <summary>工具名：当前用户待办分页</summary>
+    public const string QueryPendingTasksToolName = AiWorkflowToolNames.QueryPendingTasks;
+
+    /// <summary>工具名：待办完整上下文</summary>
+    public const string QueryTaskDetailToolName = AiWorkflowToolNames.QueryTaskDetail;
+
+    /// <summary>工具名：按业务单号查流程进度</summary>
+    public const string QueryProcessProgressToolName = AiWorkflowToolNames.QueryProcessProgress;
+
+    /// <summary>工具名：发起流程提案（提议 + 确认两阶段）</summary>
+    public const string StartProcessProposalToolName = AiWorkflowToolNames.StartProcessProposal;
+
+    /// <summary>工具名：待办审批提案（提议 + 确认两阶段）</summary>
+    public const string CompleteTaskProposalToolName = AiWorkflowToolNames.CompleteTaskProposal;
+
     /// <summary>子智能体工具名前缀</summary>
     public const string AgentToolPrefix = "agent_";
 
@@ -82,7 +104,8 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// </summary>
     private static readonly HashSet<string> WriteToolNames = new(StringComparer.Ordinal)
     {
-        ProposeDocumentToolName, SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName
+        ProposeDocumentToolName, SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName,
+        AiWorkflowToolNames.StartProcessProposal, AiWorkflowToolNames.CompleteTaskProposal
     };
 
     private readonly IEnumerable<AIFunction> _builtinFunctions;
@@ -107,6 +130,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         IAiAgentRuntimeReader? agentRuntimeReader = null,
         ICurrentClientDomain? clientDomain = null,
         IOptionsMonitor<AiOptions>? aiOptions = null,
+        WorkflowAiToolService? workflowToolService = null,
         ILogger<AiToolCatalog>? logger = null)
     {
         _builtinFunctions = builtinFunctions;
@@ -225,6 +249,74 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
                     + "docx 用 markdown 传正文；xlsx 用 tablesJson 传工作表数组，"
                     + "格式为 [{\"sheetName\":\"表名\",\"headers\":[\"列\"],\"rows\":[[\"值\"]]}]。"),
                 RequiresGrant: true, WritesData: true));
+        }
+
+        // 工作流只读发现工具：工作流模块未装配（或核心/执行端组合）时端口缺失，
+        // 服务可构建但 Available=false，目录与授权页都不出现。
+        if (workflowToolService is { Available: true })
+        {
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string?, int, CancellationToken, Task<string>>)
+                    workflowToolService.DiscoverStartableProcessesJsonAsync, DiscoverStartableProcessesToolName,
+                    "查询当前用户可发起的流程（已发布、已激活、在发起范围内），返回流程编码、名称、是否需填表单与字段数；"
+                    + "用于回答“我能发起什么/帮我找 XX 流程”。"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string?, long?, CancellationToken, Task<string>>)
+                    workflowToolService.GetProcessFormFieldsJsonAsync, GetProcessFormFieldsToolName,
+                    "获取某流程发起表单的字段结构（名称/标题/类型/必填/选项/只读），供生成填充值使用；"
+                    + "隐藏字段不会返回。发起类问题先查可发起流程，再取字段结构。"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string?, int, int, CancellationToken, Task<string>>)
+                    workflowToolService.QueryPendingTasksJsonAsync, QueryPendingTasksToolName,
+                    "分页查询当前用户待办（流程名、节点、发起人、业务单号、到达时间）；"
+                    + "待办类问题优先用本工具，需要正文或审批历史时再调 query_task_detail。"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<long?, string?, CancellationToken, Task<string>>)
+                    workflowToolService.QueryTaskDetailJsonAsync, QueryTaskDetailToolName,
+                    "查询单个待办的完整上下文：表单快照、审批历史、候选下一节点；"
+                    + "taskId 必须是当前用户待办，businessId 命中多条时返回候选让用户选择；"
+                    + "任何审批动作前必须先调用本工具，其 nextNodes 是退回目标的唯一合法来源。"),
+                RequiresGrant: true));
+            businessTools.Add(new AiToolFunction(
+                AIFunctionFactory.Create((Func<string, CancellationToken, Task<string>>)
+                    workflowToolService.QueryProcessProgressJsonAsync, QueryProcessProgressToolName,
+                    "按业务单号查流程实例进度轨迹：当前节点、状态、各节点办理人与耗时；越权或不存在返回空。"),
+                RequiresGrant: true));
+
+            // 发起流程提案（T6）：仅在提案存储可用且当前用户具备发起权限时登记，避免“能提议但确认必被拒”。
+            // 与只读工具一样不进入 IEnumerable<AIFunction>，因此 /mcp 不会暴露写入口。
+            if (workflowToolService.CanPropose)
+            {
+                businessTools.Add(new AiToolFunction(
+                    AIFunctionFactory.Create(
+                        (Func<string?, string?, string?, string?, string?, CancellationToken, Task<string>>)
+                            workflowToolService.StartProcessProposalJsonAsync,
+                        StartProcessProposalToolName,
+                        "生成「发起流程」提案：校验流程可发起、必填字段与取值合法性后暂存待确认数据，返回 proposalId 与摘要，"
+                        + "不会立即创建流程实例，必须由用户在界面上确认后才会发起。"
+                        + "仅接受模型从用户本轮原话提取的变量值，每个变量必须给出 sourceQuote 原话片段；"
+                        + "variables 为 JSON 对象（如 {\"amount\":100}），variableSources 为 [{\"field\":\"字段名\",\"quote\":\"原话\"}]；"
+                        + "相对日期（今天/明天/N 天后）会换算为绝对日期。复杂控件请提示用户前往页面填写。"),
+                    RequiresGrant: true, WritesData: true));
+            }
+
+            // 待办审批提案（T7）：仅在提案存储可用且当前用户具备待办查看权限时登记。
+            if (workflowToolService.CanCompleteProposal)
+            {
+                businessTools.Add(new AiToolFunction(
+                    AIFunctionFactory.Create(
+                        (Func<long?, string?, string?, string?, string?, CancellationToken, Task<string>>)
+                            workflowToolService.CompleteTaskProposalJsonAsync,
+                        CompleteTaskProposalToolName,
+                        "生成「通过/退回」待办提案：校验任务归属、动作与目标节点后暂存待确认数据，返回 proposalId 与摘要，"
+                        + "不会立即办理，必须由用户在界面上确认后才会提交。"
+                        + "action 仅支持 approve / reject；reject 必须给出 comment；"
+                        + "targetNodeCode 必须先查 query_task_detail，且只能取自其 nextNodes。"),
+                    RequiresGrant: true, WritesData: true));
+            }
         }
 
         _businessTools = businessTools;

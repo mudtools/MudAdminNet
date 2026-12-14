@@ -7239,6 +7239,11 @@
       "createTime": "any",
       "isLatest": "boolean"
     },
+    "AiToolActionResult": {
+      "success": "boolean",
+      "message": "string",
+      "billCode": "string?"
+    },
     "AiToolGrantRequest": {
       "toolKey": "string",
       "roleIds": "array<any>?"
@@ -9089,6 +9094,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiSkillUploadResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiToolActionResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiToolActionResult|null)",
       "errorCode": "string?"
     },
     "ROfAiToolListResult": {
@@ -11487,6 +11498,7 @@
       "valueType": "string",
       "valueShape": "string",
       "multiple": "boolean?",
+      "required": "boolean?",
       "options": "array<$ref:WorkflowFieldOption>?",
       "optionSource": "oneOf($ref:WorkflowFieldOptionSource|null)",
       "allowedOperators": "array<string>",

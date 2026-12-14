@@ -1,18 +1,18 @@
 using Mediator;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.Ai;
 
 /// <summary>
-/// 确认 AI 工具动作（M4：提议 + 确认两阶段写工具）：
-/// 校验归属、状态与有效期后，把提案载荷交给 <see cref="IDocumentDraftWriter"/> 执行，
-/// 返回生成的文档 ID。同一提案只会执行一次（条件更新 CAS 保证）。
+/// 确认 AI 工具动作（提议 + 确认两阶段写工具）：
+/// 校验归属、状态与有效期后按 <c>ToolKey</c> 路由到对应执行器，同一提案只会执行一次（CAS 保证）。
+/// 执行失败回退为 Pending，允许用户在有效期内重试。
 /// </summary>
-public sealed record ConfirmAiToolActionCommand(long ActionId) : ICommand<long>;
+public sealed record ConfirmAiToolActionCommand(long ActionId) : ICommand<AiToolActionResult>;
 
 /// <summary>取消 AI 工具动作（仅 Pending 可取消；已处理/已过期返回 false）。</summary>
 public sealed record CancelAiToolActionCommand(long ActionId) : ICommand<bool>;
@@ -21,15 +21,12 @@ public sealed class ConfirmAiToolActionCommandHandler(
     IAiToolActionStore store,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
-    IDocumentDraftWriter? writer = null) : ICommandHandler<ConfirmAiToolActionCommand, long>
+    IEnumerable<IAiToolActionExecutor>? executors = null)
+    : ICommandHandler<ConfirmAiToolActionCommand, AiToolActionResult>
 {
-    public async ValueTask<long> Handle(ConfirmAiToolActionCommand command, CancellationToken cancellationToken)
+    public async ValueTask<AiToolActionResult> Handle(ConfirmAiToolActionCommand command,
+        CancellationToken cancellationToken)
     {
-        if (writer is null)
-        {
-            throw new ServiceException("文档模块未启用，无法生成文档");
-        }
-
         var userId = currentUser.UserId
                      ?? throw new NotPermissionException("提案不存在或已失效");
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -41,9 +38,9 @@ public sealed class ConfirmAiToolActionCommandHandler(
             throw new ServiceException("提案已处理或已过期，请重新生成");
         }
 
-        var payload = DocumentDraftPayload.Deserialize(action.PayloadJson)
-                      ?? throw new ServiceException("提案内容已损坏，请重新生成");
-        // 条件确认：并发点击只会有一次成功，避免重复生成两份文档
+        var executor = (executors ?? []).FirstOrDefault(item => item.ToolKey == action.ToolKey)
+                       ?? throw new ServiceException("该提案类型的执行器未启用");
+        // 条件确认：并发点击只会有一次成功，避免重复执行
         if (!await store.TryConfirmAsync(action.Id, userId, now, cancellationToken))
         {
             throw new ServiceException("提案已处理或已过期，请重新生成");
@@ -51,11 +48,20 @@ public sealed class ConfirmAiToolActionCommandHandler(
 
         try
         {
-            return await writer.WriteAsync(payload, cancellationToken);
+            // 审批类执行器复用提案主键做幂等键，重试不重复写入；其余执行器走原签名
+            var result = executor is IAiToolProposalActionExecutor proposalExecutor
+                ? await proposalExecutor.ExecuteAsync(action.Id, action.PayloadJson, cancellationToken)
+                : await executor.ExecuteAsync(action.PayloadJson, cancellationToken);
+            if (!result.Success)
+            {
+                await store.RevertToPendingAsync(action.Id, now, CancellationToken.None);
+                throw new ServiceException(result.Message);
+            }
+            return result;
         }
         catch
         {
-            // 生成失败（分类缺失/OSS 异常等）：回退为 Pending，用户可在有效期内重试
+            // 执行失败（分类缺失/OSS 异常等）：回退为 Pending，用户可在有效期内重试
             await store.RevertToPendingAsync(action.Id, now, CancellationToken.None);
             throw;
         }

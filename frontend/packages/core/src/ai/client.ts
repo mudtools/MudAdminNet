@@ -6,6 +6,7 @@
   AiRuntimeInfo,
   AiSessionSummaryItem,
   AiSessionTurnsResult,
+  AiToolActionResult,
   AiUploadResult,
 } from '@mud/contracts/ai';
 
@@ -68,8 +69,8 @@ export interface AiApi {
   grantConsent(): Promise<void>;
   /** 保存为文档（受控生成）：返回新文档 id，权限沿用 document:document:upload。 */
   generateDocument(payload: AiDocumentGeneratePayload): Promise<number>;
-  /** 确认文档提案（M4）：返回生成的文档 id；已处理/过期/越权会报可读错误。 */
-  confirmToolAction(actionId: AiChatId): Promise<number>;
+  /** 确认 AI 提案：返回执行结果（文档提案的 billCode 为文档 id）；已处理/过期/越权会报可读错误。 */
+  confirmToolAction(actionId: AiChatId): Promise<AiToolActionResult>;
   /** 取消文档提案（M4）：仅 Pending 可取消，已取消视为成功。 */
   cancelToolAction(actionId: AiChatId): Promise<boolean>;
   listSessions(
@@ -127,7 +128,7 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
     },
     generateDocument: async (payload) => await documentApi.generate(payload),
     confirmToolAction: async (actionId) =>
-      await http.post<number>(
+      await http.post<AiToolActionResult>(
         `${AiApiPath.ToolAction}/${encodeURIComponent(String(actionId))}/confirm`,
       ),
     cancelToolAction: async (actionId) =>

@@ -3,8 +3,11 @@ import type { ID } from '@mud/contracts';
 import type {
   AiChatAttachment,
   AiChatCitation,
+  AiPendingAction,
   AiRuntimeInfo,
   AiSessionSummaryItem,
+  AiWorkflowCompleteDetails,
+  AiWorkflowStartDetails,
 } from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 import type { MarkdownTable } from '@mud/markdown';
@@ -690,20 +693,128 @@ async function askOpenDocument(documentId: ID, title: string) {
   void router.push(`/documents/${documentId}`);
 }
 
-/** 文档提案：模型只提议，用户确认后由服务端生成草稿 */
+/** AI 提案：模型只提议，用户确认后由服务端执行；按种类展示结果。 */
 async function handleConfirmPending() {
+  const action = chat.pendingAction.value;
+  if (!action) {
+    return;
+  }
+  const kind = pendingActionKind(action);
   try {
-    const documentId = await chat.confirmPendingAction();
-    if (documentId === null) {
+    const result = await chat.confirmPendingAction();
+    if (result === null) {
       return;
     }
-    await askOpenDocument(documentId, '文档已生成');
+    if (!result.success) {
+      showToast({ message: result.message || '执行失败', type: 'fail' });
+      return;
+    }
+    if (kind === 'document' && result.billCode) {
+      await askOpenDocument(result.billCode, '文档已生成');
+      return;
+    }
+    showToast({ message: result.message || '已完成', type: 'success' });
   } catch (caught) {
     showToast({
       message: errorMessage(caught, network.online),
       type: 'fail',
     });
   }
+}
+
+function pendingActionKind(action: AiPendingAction) {
+  return action.actionKind ?? 'document';
+}
+
+/** 发起流程卡片：原话 → 提取值对照行 */
+function pendingStartRows(action: AiPendingAction) {
+  let details: AiWorkflowStartDetails | null = null;
+  if (action.detailsJson) {
+    try {
+      details = JSON.parse(action.detailsJson) as AiWorkflowStartDetails;
+    } catch {
+      details = null;
+    }
+  }
+  if (!details) {
+    return [];
+  }
+  const rows: { field: string; quote: string; value: string }[] = [];
+  const seen = new Set<string>();
+  for (const source of details.variableSources ?? []) {
+    seen.add(source.field);
+    rows.push({
+      field: source.field,
+      quote: source.quote,
+      value: formatPendingValue(details.variables?.[source.field]),
+    });
+  }
+  for (const [field, value] of Object.entries(details.variables ?? {})) {
+    if (!seen.has(field)) {
+      rows.push({ field, quote: '', value: formatPendingValue(value) });
+    }
+  }
+  return rows;
+}
+
+/** 审批卡片：动作、意见、目标节点（无值不占位） */
+function pendingCompleteRows(action: AiPendingAction) {
+  let details: AiWorkflowCompleteDetails | null = null;
+  if (action.detailsJson) {
+    try {
+      details = JSON.parse(action.detailsJson) as AiWorkflowCompleteDetails;
+    } catch {
+      details = null;
+    }
+  }
+  if (!details) {
+    return [];
+  }
+  const rows = [
+    { field: '动作', quote: '', value: details.actionLabel || details.action },
+  ];
+  if (details.comment) {
+    rows.push({ field: '意见', quote: '', value: details.comment });
+  }
+  if (details.targetNode) {
+    rows.push({ field: '下一节点', quote: '', value: details.targetNode });
+  }
+  return rows;
+}
+
+/** 按提案种类选择核对行：发起流程走原话对照，待办审批走动作要素。 */
+function pendingRows(action: AiPendingAction) {
+  return pendingActionKind(action) === 'workflow_complete'
+    ? pendingCompleteRows(action)
+    : pendingStartRows(action);
+}
+
+function formatPendingValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '—';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function pendingConfirmLabel(action: AiPendingAction) {
+  const kind = pendingActionKind(action);
+  if (kind === 'workflow_start') {
+    return '确认发起';
+  }
+  if (kind === 'workflow_complete') {
+    return '确认办理';
+  }
+  return action.format === 'xlsx' ? '确认生成 Excel' : '确认生成 Word';
 }
 
 async function handleCancelPending() {
@@ -1134,6 +1245,21 @@ onBeforeUnmount(() => {
         <p class="ai-pending__summary">
           {{ chat.pendingAction.value.summary }}
         </p>
+        <ul
+          v-if="pendingRows(chat.pendingAction.value).length"
+          class="ai-pending__rows"
+        >
+          <li
+            v-for="row in pendingRows(chat.pendingAction.value)"
+            :key="row.field"
+          >
+            <span class="ai-pending__field">{{ row.field }}</span>
+            <span class="ai-pending__value">
+              <template v-if="row.quote">“{{ row.quote }}”→</template
+              >{{ row.value }}
+            </span>
+          </li>
+        </ul>
         <div class="ai-pending__actions">
           <button
             class="ai-pending__btn is-primary"
@@ -1141,11 +1267,7 @@ onBeforeUnmount(() => {
             type="button"
             @click="handleConfirmPending"
           >
-            {{
-              chat.pendingAction.value.format === 'xlsx'
-                ? '确认生成 Excel'
-                : '确认生成 Word'
-            }}
+            {{ pendingConfirmLabel(chat.pendingAction.value) }}
           </button>
           <button
             class="ai-pending__btn"
@@ -1841,6 +1963,38 @@ onBeforeUnmount(() => {
   font-size: var(--mud-font-size-xs);
   line-height: var(--mud-line-height-base);
   color: var(--mud-color-text-secondary);
+}
+
+.ai-pending__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mud-space-1);
+  padding: var(--mud-space-2);
+  margin: 0;
+  list-style: none;
+  background: var(--mud-color-surface-sunken);
+  border-radius: var(--mud-radius-md);
+}
+
+.ai-pending__rows li {
+  display: flex;
+  gap: var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
+}
+
+.ai-pending__field {
+  flex: 0 0 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-pending__value {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
 }
 
 .ai-pending__actions {

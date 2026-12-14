@@ -73,6 +73,10 @@ public static class AiServiceCollectionExtensions
         // 系统文档只读工具（薄封装 IAiDocumentReader；模块缺失时 Available=false，工具不登记）。
         // 单轮预算不在此注册：由 MafAiChatClient 每轮创建后经 BeginTurn 注入（F4）。
         services.AddScoped<AiDocumentToolService>();
+        // 轮级提案槽位：文档与工作流写工具共用，单轮最多一个待确认提案
+        services.AddScoped<AiToolProposalState>();
+        // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade；模块未装配时端口不可解析，工具不登记。
+        services.AddScoped<WorkflowAiToolService>();
         // 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）

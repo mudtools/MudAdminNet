@@ -195,15 +195,58 @@ export interface AiChatReply {
   effectiveParameters?: AiAgentModelParameters | null;
 }
 
+/** 提案业务种类（前端据此渲染对应确认卡片，确认端点据此分流权限与执行器）。 */
+export type AiPendingActionKind =
+  'document' | 'workflow_complete' | 'workflow_start';
+
+/** 变量取值出处：模型必须从用户本轮原话中摘录片段，随卡片供核对。 */
+export interface AiWorkflowVariableSource {
+  field: string;
+  quote: string;
+}
+
+/** 发起流程提案卡片数据（detailsJson 反序列化后结构）。 */
+export interface AiWorkflowStartDetails {
+  flowCode: string;
+  flowName: string;
+  variables: Record<string, unknown>;
+  variableSources: AiWorkflowVariableSource[];
+  sponsorName: string;
+}
+
+/** 待办审批提案卡片数据（detailsJson 反序列化后结构）。 */
+export interface AiWorkflowCompleteDetails {
+  flowName: string;
+  businessTitle: string;
+  /** 服务端映射后的跳转类型：PASS / REJECT */
+  action: string;
+  /** 展示文案：通过 / 退回 */
+  actionLabel: string;
+  comment?: null | string;
+  targetNode?: null | string;
+}
+
 /** 待确认的 AI 工具动作（M4 提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
 export interface AiPendingAction {
   /** 提案主键（确认/取消端点使用） */
   id: AiChatId;
   title: string;
-  /** 生成格式：docx / xlsx */
+  /** 生成格式：docx / xlsx；工作流提案不使用 */
   format: string;
   /** 展示摘要（由服务端生成） */
   summary: string;
+  /** 提案业务种类；缺失时按 document 处理 */
+  actionKind?: AiPendingActionKind | null;
+  /** 卡片渲染数据（JSON 字符串）：流程名、字段值与出处对照、动作、意见等 */
+  detailsJson?: null | string;
+}
+
+/** AI 提案确认结果（POST /ai/tool/action/{id}/confirm 返回体）。 */
+export interface AiToolActionResult {
+  success: boolean;
+  message: string;
+  /** 单据号或文档 ID（字符串；可能为空） */
+  billCode?: null | string;
 }
 
 /** 流式增量（SSE data 负载） */

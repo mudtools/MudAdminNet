@@ -23,6 +23,13 @@ public static class AiToolDisplayNames
             [AiToolCatalog.ReadDocumentToolName] = "文档读取",
             [AiToolCatalog.ListDocumentCategoriesToolName] = "文档分类",
             [AiToolCatalog.ProposeDocumentToolName] = "文档提案",
+            [AiToolCatalog.DiscoverStartableProcessesToolName] = "可发起流程",
+            [AiToolCatalog.GetProcessFormFieldsToolName] = "流程表单字段",
+            [AiToolCatalog.QueryPendingTasksToolName] = "待办查询",
+            [AiToolCatalog.QueryTaskDetailToolName] = "待办详情",
+            [AiToolCatalog.QueryProcessProgressToolName] = "流程进度",
+            [AiToolCatalog.StartProcessProposalToolName] = "发起流程提案",
+            [AiToolCatalog.CompleteTaskProposalToolName] = "待办审批提案",
         };
 
     /// <summary>取工具显示名；未登记时回退为工具名。</summary>

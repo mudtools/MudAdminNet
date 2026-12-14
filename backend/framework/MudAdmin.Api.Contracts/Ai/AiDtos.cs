@@ -338,7 +338,9 @@ public sealed record AiPendingAction(
     [property: JsonPropertyName("id")] long Id,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("format")] string Format,
-    [property: JsonPropertyName("summary")] string Summary);
+    [property: JsonPropertyName("summary")] string Summary,
+    [property: JsonPropertyName("actionKind")] string? ActionKind = null,
+    [property: JsonPropertyName("detailsJson")] string? DetailsJson = null);
 
 /// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。每帧带 ModelKey，首帧即可显示当前模型；
 /// DegradedFrom 非空 = 本轮流式在首字节前降级（前端提示一次即可）；ScopeKind/ScopeId 标识本轮检索作用域（agent/knowledge），供历史会话恢复。</summary>

@@ -2,6 +2,7 @@ using FluentValidation;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using MudAdmin.Application.Ai;
 using MudAdmin.Application.Behaviors;
 using MudAdmin.Application.Ai.Ports;
 
@@ -36,6 +37,9 @@ public static class ApplicationExtensions
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
+
+        // 提案执行器：按 ToolKey 路由（文档提案先注册；工作流提案由 Workflow 模块注册各自实现）
+        services.AddScoped<IAiToolActionExecutor, DocumentToolActionExecutor>();
 
         // 可选 AI 增强端口的空实现：未装配 MudAdmin.Ai 的宿主（JobWorker、模块 DI 冒烟）
         // 也需要能解析引用这些端口的 Handler；真实实现由 AddMudAdminAi 覆盖。

@@ -72,6 +72,9 @@ public sealed record WorkflowFieldDescriptor
     public required string ValueType { get; init; }
     public required string ValueShape { get; init; }
     public bool? Multiple { get; init; }
+
+    /// <summary>表单自身声明的必填（validate.required）；节点字段权限追加的必填由权限配置单独表达</summary>
+    public bool? Required { get; init; }
     public IReadOnlyList<WorkflowFieldOption>? Options { get; init; }
     public WorkflowFieldOptionSource? OptionSource { get; init; }
     public required IReadOnlyList<string> AllowedOperators { get; init; }

@@ -876,17 +876,26 @@ async function handleConfirmSaveDocument(payload: AiDocumentSavePayload) {
 }
 
 /**
- * 确认文档提案（M4）：模型只提议，用户点击后由服务端生成草稿并返回文档 ID。
+ * 确认 AI 提案：模型只提议，用户点击后由服务端执行；按提案种类给出结果提示。
  */
 async function handleConfirmPendingAction() {
+  const actionKind = pendingAction.value?.actionKind ?? 'document';
   try {
-    const documentId = await confirmPendingAction();
-    if (documentId === null) {
+    const result = await confirmPendingAction();
+    if (result === null) {
       return;
     }
-    message.success(`已生成文档（ID：${documentId}）`);
+    if (!result.success) {
+      message.error(result.message || '执行失败');
+      return;
+    }
+    message.success(
+      actionKind === 'document' && result.billCode
+        ? `已生成文档（ID：${result.billCode}）`
+        : result.message || '已完成',
+    );
   } catch (caught) {
-    message.error(caught instanceof Error ? caught.message : '生成文档失败');
+    message.error(caught instanceof Error ? caught.message : '执行失败');
   }
 }
 

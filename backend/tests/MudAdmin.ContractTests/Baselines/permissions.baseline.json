@@ -321,10 +321,10 @@
       "ai:skill:list"
     ],
     "AiToolController.CancelAction": [
-      "document:document:upload"
+      "<authenticated>"
     ],
     "AiToolController.ConfirmAction": [
-      "document:document:upload"
+      "<authenticated>"
     ],
     "AiToolController.Grant": [
       "ai:tool:edit"

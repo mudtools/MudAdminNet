@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -17,7 +17,9 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
+using MudAdmin.Ai.Workflow;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Ai.Tools;
 
 namespace MudAdmin.Ai;
 
@@ -54,6 +56,8 @@ public sealed partial class MafAiChatClient(
     IAiAgentMemoryRetriever? memoryRetriever = null,
     IAiQuestionRecommender? questionRecommender = null,
     AiDocumentToolService? documentToolService = null,
+    WorkflowAiToolService? workflowToolService = null,
+    AiToolProposalState? proposalState = null,
     IAiCitationBinder? citationBinder = null,
     IAiTokenCounter? tokenCounter = null,
     IAiPromptSlotProvider? promptSlotProvider = null,
@@ -388,10 +392,8 @@ public sealed partial class MafAiChatClient(
                             yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
                                 "tool_result", phaseText, subAgent: subAgentInfo);
 
-                            // 文档生成提案：随流下发一次性 pendingAction，前端渲染确认卡片（M4）
-                            if (string.Equals(state.ToolName, AiToolCatalog.ProposeDocumentToolName,
-                                    StringComparison.Ordinal)
-                                && documentToolService?.TakePendingProposal() is { } pending)
+                            // 提案类工具（文档/工作流）：从轮级槽位取走本轮提案，随帧下发一次性 pendingAction
+                            if (proposalState?.TakePending() is { } pending)
                             {
                                 yield return CreateStreamChunk(conversation, string.Empty, false, degradedFrom,
                                     pendingAction: pending);
@@ -815,6 +817,10 @@ public sealed partial class MafAiChatClient(
         // 单轮文档预算与提案归属在此绑定：降级重投会重新进入 PrepareAsync，从而重置计数（F4）。
         documentToolService?.BeginTurn(new AiDocumentTurnBudget(settings.DocumentTools), sessionId,
             currentUser.UserId ?? 0);
+        // 工作流发起提案绑定本轮归属（提案落库必须归属到会话与用户）
+        workflowToolService?.BeginTurn(sessionId, currentUser.UserId ?? 0);
+        // 轮级提案槽位同点清零：文档与工作流写工具共用，单轮最多一个提案
+        proposalState?.BeginTurn();
 
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext;
         IReadOnlyList<AiChatHistoryMessage> memoryContext;

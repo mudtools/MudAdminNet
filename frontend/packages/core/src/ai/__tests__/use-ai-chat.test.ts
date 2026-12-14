@@ -602,13 +602,21 @@ describe('useAiChat', () => {
         modelKey: 'm1',
       });
     });
-    mocks.confirmAction.mockResolvedValue(88);
+    mocks.confirmAction.mockResolvedValue({
+      success: true,
+      message: '文档已生成',
+      billCode: '88',
+    });
 
     const chat = useAiChat(deps);
     await chat.send('生成季度报告');
     expect(chat.pendingAction.value?.id).toBe('act-1');
 
-    await expect(chat.confirmPendingAction()).resolves.toBe(88);
+    await expect(chat.confirmPendingAction()).resolves.toEqual({
+      success: true,
+      message: '文档已生成',
+      billCode: '88',
+    });
 
     expect(mocks.confirmAction).toHaveBeenCalledWith('act-1');
     expect(chat.pendingAction.value).toBeNull();

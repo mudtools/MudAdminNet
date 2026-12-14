@@ -1,6 +1,9 @@
-namespace MudAdmin.Application.Ai.Ports;
+namespace MudAdmin.Api.Contracts.Ai;
 
-/// <summary>AI 工具稳定授权键。</summary>
+/// <summary>
+/// AI 工具稳定授权键：AI 适配器、应用层执行器与 Workflow 模块执行器共用同一口径，
+/// 避免跨程序集各拼一次前缀导致提案路由失配。
+/// </summary>
 public static class AiToolKeys
 {
     public static string Builtin(string name) => $"builtin:{name}";

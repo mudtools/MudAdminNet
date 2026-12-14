@@ -41,6 +41,7 @@ using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
+using MudAdmin.Modules.Workflow.Ai;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Options;
 
@@ -133,6 +134,7 @@ builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminDemoModule();
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
+builder.Services.AddMudAdminWorkflowAiTools();
 
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
 

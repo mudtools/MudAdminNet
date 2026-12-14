@@ -81,6 +81,11 @@ public sealed class PermissionCatalogTests
         "SysUserOnlineController.RemovePushToken",
         "SysUserOnlineController.RemoveSelf",
 
+        // AI 提案确认/取消：权限按提案业务种类分流（文档上传 / 流程发起 / 待办办理），
+        // 动态判定见 RequireAiToolActionPermissionAttribute；提案归属与状态由命令层校验。
+        "AiToolController.CancelAction",
+        "AiToolController.ConfirmAction",
+
         // 流程设计器只读元数据与附件上传（具体实例/任务数据仍由应用层对象守卫保护）。
         "FlowDesignerController.HandlerDict",
         "FlowDesignerController.HandlerFeedback",

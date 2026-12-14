@@ -7,10 +7,14 @@ using NSubstitute;
 
 using MudAdmin.Api.Ai;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai.Tools;
+using MudAdmin.Ai.Workflow;
 using MudAdmin.Ai;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -186,6 +190,139 @@ public class AiToolCatalogTests
 
         // 管理端列表必须带显示名（工具名称列），并与工具目录同口径
         Assert.Equal("当前用户信息", result.Items.Single(item => item.Name == "get_current_user").DisplayName);
+    }
+
+    [Fact]
+    public async Task E2_工作流只读工具按业务键登记且需授权不可写()
+    {
+        var facade = Substitute.For<IWorkflowAiToolFacade>();
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: new WorkflowAiToolService(facade));
+
+        var tools = await catalog.ListAsync();
+
+        var expected = new (string Name, string DisplayName)[]
+        {
+            (AiToolCatalog.DiscoverStartableProcessesToolName, "可发起流程"),
+            (AiToolCatalog.GetProcessFormFieldsToolName, "流程表单字段"),
+            (AiToolCatalog.QueryPendingTasksToolName, "待办查询"),
+            (AiToolCatalog.QueryTaskDetailToolName, "待办详情"),
+            (AiToolCatalog.QueryProcessProgressToolName, "流程进度"),
+        };
+        foreach (var (name, displayName) in expected)
+        {
+            var tool = tools.Single(item => item.Name == name);
+            Assert.Equal(AiToolKeys.Business(name), tool.ToolKey);
+            Assert.True(tool.RequiresGrant);
+            Assert.False(tool.WritesData);
+            Assert.Equal(displayName, tool.DisplayName);
+        }
+    }
+
+    [Fact]
+    public async Task E2_发起流程提案按业务键登记且为写工具()
+    {
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService());
+
+        var tool = (await catalog.ListAsync()).Single(item => item.Name == AiToolCatalog.StartProcessProposalToolName);
+
+        Assert.Equal(AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName), tool.ToolKey);
+        Assert.True(tool.RequiresGrant);
+        Assert.True(tool.WritesData);
+        Assert.Equal("发起流程提案", tool.DisplayName);
+    }
+
+    [Fact]
+    public async Task E2_审批提案按业务键登记且为写工具()
+    {
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService(canComplete: true));
+
+        var tool = (await catalog.ListAsync()).Single(item => item.Name == AiToolCatalog.CompleteTaskProposalToolName);
+
+        Assert.Equal(AiToolKeys.Business(AiToolCatalog.CompleteTaskProposalToolName), tool.ToolKey);
+        Assert.True(tool.RequiresGrant);
+        Assert.True(tool.WritesData);
+        Assert.Equal("待办审批提案", tool.DisplayName);
+    }
+
+    [Fact]
+    public async Task E2_ask模式剔除发起与审批写工具()
+    {
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService(canComplete: true));
+
+        var functions = await catalog.GetVisibleFunctionsAsync(isSuperAdmin: true, [], skills: null,
+            excludeWriteTools: true, ct: CancellationToken.None);
+
+        Assert.DoesNotContain(functions, function => function.Name == AiToolCatalog.StartProcessProposalToolName);
+        Assert.DoesNotContain(functions, function => function.Name == AiToolCatalog.CompleteTaskProposalToolName);
+    }
+
+    [Fact]
+    public async Task E2_无发起权限时不登记提案工具()
+    {
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService(granted: false));
+
+        var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+
+        Assert.DoesNotContain(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.CompleteTaskProposalToolName, names);
+    }
+
+    [Fact]
+    public async Task E2_无待办查看权限时不登记审批提案()
+    {
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService());
+
+        var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+
+        Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.CompleteTaskProposalToolName, names);
+    }
+
+    private static WorkflowAiToolService BuildProposalService(bool granted = true, bool canComplete = false)
+    {
+        var store = Substitute.For<IAiToolActionStore>();
+        store.CreateAsync(Arg.Any<AiToolActionCreate>(), Arg.Any<CancellationToken>()).Returns(9001L);
+        var permissions = new List<string>();
+        if (granted)
+        {
+            permissions.Add(WorkflowPermissionCodes.TaskStart);
+        }
+        if (canComplete)
+        {
+            permissions.Add(WorkflowPermissionCodes.TaskList);
+        }
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.LoginUser.Returns(new LoginUser
+        {
+            UserId = 1,
+            Username = "tester",
+            Nickname = "测试用户",
+            MenuPermission = new HashSet<string>(permissions)
+        });
+        return new WorkflowAiToolService(Substitute.For<IWorkflowAiToolFacade>(), store, currentUser);
+    }
+
+    [Fact]
+    public async Task E2_未装配工作流模块时不登记工作流工具()
+    {
+        var catalog = BuildCatalog(granted: []);
+
+        var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+
+        Assert.DoesNotContain(AiToolCatalog.DiscoverStartableProcessesToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.QueryTaskDetailToolName, names);
     }
 
     [Fact]

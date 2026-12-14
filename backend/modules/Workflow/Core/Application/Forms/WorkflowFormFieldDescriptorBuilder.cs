@@ -85,6 +85,7 @@ public static partial class WorkflowFormFieldDescriptorBuilder
                 : shape == WorkflowFieldValueShapes.MultiSelect
                     ? true
                     : null,
+            Required = HasRequiredRule(node),
             Options = options,
             OptionSource = source,
             AllowedOperators = conditionable ? operators : [],
@@ -143,6 +144,25 @@ public static partial class WorkflowFormFieldDescriptorBuilder
             return (valueType, WorkflowFieldValueShapes.Range, Range, true, true, false, null);
         }
         return (valueType, WorkflowFieldValueShapes.Scalar, Ordering, true, true, false, null);
+    }
+
+    /// <summary>表单声明的必填（validate 数组中存在 required=true）</summary>
+    private static bool HasRequiredRule(JsonElement node)
+    {
+        if (!node.TryGetProperty("validate", out var validate) || validate.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+        foreach (var item in validate.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object
+                && item.TryGetProperty("required", out var required)
+                && required.ValueKind == JsonValueKind.True)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<WorkflowFieldOption> StaticOptions(JsonElement node)

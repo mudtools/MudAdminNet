@@ -1,4 +1,4 @@
-using System.Text.Encodings.Web;
+﻿using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using Microsoft.Extensions.Options;
@@ -10,6 +10,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.Ai.Tools;
 
 namespace MudAdmin.Ai;
 
@@ -29,7 +30,8 @@ public sealed class AiDocumentToolService(
     IOptions<AiOptions> options,
     IAiToolActionStore? actionStore = null,
     ICurrentUser? currentUser = null,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    AiToolProposalState? proposalState = null)
 {
     /// <summary>文档上传权限码（与生成端点同口径；提案必须由有写入权限的用户确认）</summary>
     private const string UploadPermission = "document:document:upload";
@@ -39,11 +41,10 @@ public sealed class AiDocumentToolService(
 
     private readonly IAiDocumentReader? _reader = readers.FirstOrDefault();
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly AiToolProposalState? _proposalState = proposalState;
     private AiDocumentTurnBudget? _budget;
     private string _turnSessionId = string.Empty;
     private long _turnUserId;
-    private bool _proposedThisTurn;
-    private AiPendingAction? _pendingProposal;
 
     /// <summary>文档库模块存在且开关开启时才登记工具（否则目录与授权页都看不到）</summary>
     public bool Available => _reader is not null && options.Value.DocumentTools.Enabled;
@@ -54,22 +55,12 @@ public sealed class AiDocumentToolService(
     /// </summary>
     public bool CanPropose => Available && actionStore is not null && HasUploadPermission();
 
-    /// <summary>绑定本轮预算与归属（降级重投时重新绑定即清零；单轮只允许一个提案）</summary>
+    /// <summary>绑定本轮预算与归属（降级重投时重新绑定即清零）</summary>
     public void BeginTurn(AiDocumentTurnBudget budget, string sessionId, long userId)
     {
         _budget = budget;
         _turnSessionId = sessionId;
         _turnUserId = userId;
-        _proposedThisTurn = false;
-        _pendingProposal = null;
-    }
-
-    /// <summary>取走本轮待确认提案（流式链路据此下发 pendingAction 帧，只会下发一次）</summary>
-    public AiPendingAction? TakePendingProposal()
-    {
-        var proposal = _pendingProposal;
-        _pendingProposal = null;
-        return proposal;
     }
 
     /// <summary>在可见文档中检索（名称/编号关键字、分类子树、标签名交集）。</summary>
@@ -245,9 +236,9 @@ public sealed class AiDocumentToolService(
                 }
             }
 
-            if (_proposedThisTurn)
+            if (_proposalState is not null && !_proposalState.TryClaim(out var limitReason))
             {
-                return Error("proposal_limit_reached", "本轮已生成一个文档提案，请先确认或取消后再试");
+                return Error("proposal_limit_reached", limitReason);
             }
 
             var request = new DocumentDraftRequest(normalizedFormat, normalizedTitle, body,
@@ -261,13 +252,14 @@ public sealed class AiDocumentToolService(
                 DocumentDraftPayload.Serialize(request),
                 now.AddMinutes(Math.Max(1, settings.ProposalTtlMinutes))), ct);
 
-            _proposedThisTurn = true;
-            _pendingProposal = new AiPendingAction(proposalId, normalizedTitle, normalizedFormat, summary);
+            _proposalState?.SetPending(new AiPendingAction(proposalId, normalizedTitle, normalizedFormat, summary,
+                AiPendingActionKinds.Document));
             return JsonSerializer.Serialize(new
             {
                 proposalId,
                 title = normalizedTitle,
                 format = normalizedFormat,
+                actionKind = AiPendingActionKinds.Document,
                 summary,
                 note = "提案已生成，用户确认后才会写入文档中心；请勿声称已经保存成功"
             }, SerializerOptions);
@@ -278,6 +270,8 @@ public sealed class AiDocumentToolService(
         }
         catch (Exception ex)
         {
+            // 提案落库失败时归还轮级槽位，允许模型修正参数后重试
+            _proposalState?.RollbackClaim();
             return Error("document_action_failed", Message(ex));
         }
     }
