@@ -34,12 +34,16 @@ public sealed class AiCitationBinderTests : IDisposable
 
     public AiCitationBinderTests()
     {
+        File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
+        {
+            new AiKnowledgeEntityMappings().Apply(fsql);
+            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+        }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
     }
 
     public void Dispose()

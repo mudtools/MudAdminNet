@@ -39,8 +39,22 @@ public sealed class DemoDataSeederTests : IDisposable
         return verifier;
     }
 
+    /// <summary>
+    /// 全量核心实体建表模板（进程内只建一次）：<c>SyncStructure(ConfiguredTypes)</c> 每用例重建数十张表，
+    /// 是该套件的主要固定开销；用例复制独立文件，种子写入仍由用例内的被测代码执行。
+    /// </summary>
+    private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+        "demo_data_seeder",
+        fsql =>
+        {
+            fsql.ConfigureCoreEntityMappings();
+            fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
+            fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
+        }));
+
     public DemoDataSeederTests()
     {
+        File.Copy(SchemaTemplatePath.Value, _databasePath, overwrite: true);
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_databasePath}")
             .UseAutoSyncStructure(false)
@@ -48,7 +62,6 @@ public sealed class DemoDataSeederTests : IDisposable
         _fsql.ConfigureCoreEntityMappings();
         // 与宿主一致：逻辑删除全局过滤器（演示数据被删除后重导入的用例依赖它）
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
 
         _seeder = new DemoDataSeeder(
             new ModuleSeedSynchronizer(Array.Empty<IInstallSeedContributor>(), Options.Create(new SeedOptions()),

@@ -309,7 +309,8 @@
           "consumer": "CaptchaOptions → CaptchaGenerator（Type=char 时 CharLength≥4；Type=math 时 NumberLength≥2，1 位算式候选空间可枚举）",
           "keys": [
             "Type",
-            "CharLength"
+            "CharLength",
+            "NumberLength"
           ]
         },
         {

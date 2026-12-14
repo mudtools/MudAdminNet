@@ -42,6 +42,12 @@ public sealed class AiMcpServerSqliteTests : IDisposable
     public AiMcpServerSqliteTests()
     {
         SnowflakeId.Initialize();
+        File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
+        {
+            new AiAssetEntityMappings().Configure(fsql);
+            fsql.CodeFirst.SyncStructure<SysAiMcpServer>();
+            fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
+        }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
@@ -49,8 +55,6 @@ public sealed class AiMcpServerSqliteTests : IDisposable
             .Build();
         new AiAssetEntityMappings().Configure(_fsql);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure<SysAiMcpServer>();
-        _fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
         AuditAop.Register(_fsql, TimeProvider.System);
         EncryptFieldAop.Register(_fsql, new EncryptorManager(Options.Create(new EncryptionOptions
         {

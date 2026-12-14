@@ -32,12 +32,16 @@ public sealed class BuiltInVectorStoreTests : IDisposable
 
     public BuiltInVectorStoreTests()
     {
+        File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
+        {
+            new AiKnowledgeEntityMappings().Apply(fsql);
+            fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+        }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
         _store = new BuiltInVectorStore(_fsql,
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
     }

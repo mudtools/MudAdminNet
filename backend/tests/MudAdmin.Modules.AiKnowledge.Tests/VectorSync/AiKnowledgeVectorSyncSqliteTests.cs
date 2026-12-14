@@ -37,17 +37,21 @@ public sealed class AiKnowledgeVectorSyncSqliteTests : IDisposable
 
     public AiKnowledgeVectorSyncSqliteTests()
     {
+        File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
+        {
+            new AiKnowledgeEntityMappings().Apply(fsql);
+            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+        }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
         // 与生产（FreeSqlConfigurator）一致：注册 del_flag 逻辑删除全局过滤器，软删语义依赖它。
         _fsql.GlobalFilter.Apply<MudAdmin.SharedKernel.Domain.LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
         _repository = new AiKnowledgeRepository(_fsql, _time, Substitute.For<ICurrentUser>(),
             Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IDocumentKnowledgeImportGuard>(),
             Options.Create(new AiRagOptions()), NullLogger<AiKnowledgeRepository>.Instance);

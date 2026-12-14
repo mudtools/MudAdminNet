@@ -48,4 +48,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 关闭集合并行：FreeSql 实体映射/静态缓存是进程级共享，裸跑 dotnet test 并行会偶发假红；与 gate/CI 的 runsettings 取值一致。 -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

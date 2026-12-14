@@ -46,15 +46,19 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
 
     public AiKnowledgeOpsSqliteTests()
     {
+        File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
+        {
+            new AiKnowledgeEntityMappings().Apply(fsql);
+            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
+        }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
-        _fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
     }
 
     public void Dispose()

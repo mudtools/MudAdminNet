@@ -27,50 +27,59 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"mudadmin-seed-{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
 
+    /// <summary>表结构 + 三个内置角色种子模板（进程内只建一次），用例复制独立文件保持隔离。</summary>
+    private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+        "module_seed_synchronizer",
+        fsql =>
+        {
+            fsql.ConfigureCoreEntityMappings();
+            fsql.CodeFirst.SyncStructure(typeof(SysMenu), typeof(SysDictType), typeof(SysDictData), typeof(SysConfig),
+                typeof(SysRole), typeof(SysRoleMenu), typeof(SysModuleSeed));
+
+            var now = DateTime.UtcNow;
+            fsql.Insert(new SysRole
+            {
+                RoleId = SystemConstants.SuperAdminRoleId,
+                RoleName = "超级管理员",
+                RoleKey = SystemConstants.SuperAdminRoleKey,
+                RoleSort = 1,
+                DataScope = "1",
+                Status = SystemConstants.Normal,
+                DelFlag = "0",
+                CreateTime = now
+            }).ExecuteAffrows();
+            fsql.Insert(new SysRole
+            {
+                RoleId = InstallSeedData.DeptScopeRoleId,
+                RoleName = "本部门及以下",
+                RoleKey = "dept_scope",
+                RoleSort = 2,
+                DataScope = "4",
+                Status = SystemConstants.Normal,
+                DelFlag = "0",
+                CreateTime = now
+            }).ExecuteAffrows();
+            fsql.Insert(new SysRole
+            {
+                RoleId = InstallSeedData.SelfScopeRoleId,
+                RoleName = "仅本人",
+                RoleKey = "self_scope",
+                RoleSort = 3,
+                DataScope = "5",
+                Status = SystemConstants.Normal,
+                DelFlag = "0",
+                CreateTime = now
+            }).ExecuteAffrows();
+        }));
+
     public ModuleSeedSynchronizerTests()
     {
+        File.Copy(SchemaTemplatePath.Value, _databasePath, overwrite: true);
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_databasePath}")
             .UseAutoSyncStructure(false)
             .Build();
         _fsql.ConfigureCoreEntityMappings();
-        _fsql.CodeFirst.SyncStructure(typeof(SysMenu), typeof(SysDictType), typeof(SysDictData), typeof(SysConfig),
-            typeof(SysRole), typeof(SysRoleMenu), typeof(SysModuleSeed));
-
-        var now = DateTime.UtcNow;
-        _fsql.Insert(new SysRole
-        {
-            RoleId = SystemConstants.SuperAdminRoleId,
-            RoleName = "超级管理员",
-            RoleKey = SystemConstants.SuperAdminRoleKey,
-            RoleSort = 1,
-            DataScope = "1",
-            Status = SystemConstants.Normal,
-            DelFlag = "0",
-            CreateTime = now
-        }).ExecuteAffrows();
-        _fsql.Insert(new SysRole
-        {
-            RoleId = InstallSeedData.DeptScopeRoleId,
-            RoleName = "本部门及以下",
-            RoleKey = "dept_scope",
-            RoleSort = 2,
-            DataScope = "4",
-            Status = SystemConstants.Normal,
-            DelFlag = "0",
-            CreateTime = now
-        }).ExecuteAffrows();
-        _fsql.Insert(new SysRole
-        {
-            RoleId = InstallSeedData.SelfScopeRoleId,
-            RoleName = "仅本人",
-            RoleKey = "self_scope",
-            RoleSort = 3,
-            DataScope = "5",
-            Status = SystemConstants.Normal,
-            DelFlag = "0",
-            CreateTime = now
-        }).ExecuteAffrows();
     }
 
     [Fact]

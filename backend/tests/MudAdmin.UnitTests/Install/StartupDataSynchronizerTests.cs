@@ -51,32 +51,44 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         "CREATE TABLE IF NOT EXISTS sys_sensitive_term_rule (term TEXT, alias TEXT, del_flag TEXT)"
     ];
 
+    /// <summary>
+    /// 表结构 + 客户端种子模板（进程内只建一次）：每用例新建测试类实例，逐用例重建 5 张表、
+    /// 16 张唯一索引占位表并插入同一条种子纯属浪费；复制独立文件保持用例间数据隔离。
+    /// </summary>
+    private static readonly Lazy<string> SchemaTemplatePath = new(() => SqliteSchemaTemplate.Get(
+        "startup_data_synchronizer",
+        fsql =>
+        {
+            fsql.ConfigureCoreEntityMappings();
+            fsql.CodeFirst.SyncStructure<SysConfig>();
+            fsql.CodeFirst.SyncStructure<SysClient>();
+            fsql.CodeFirst.SyncStructure<SysAiPrompt>();
+            fsql.CodeFirst.SyncStructure<SysAiAgent>();
+            fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
+            foreach (var table in UniqueIndexTables)
+            {
+                fsql.Ado.ExecuteNonQuery(table);
+            }
+
+            var seed = InstallSeedData.Clients.Single(client => client.ClientKey == "biz");
+            fsql.Insert(new SysClient
+            {
+                Id = seed.Id,
+                ClientId = seed.ClientId,
+                ClientKey = seed.ClientKey,
+                AccessPath = "/custom/**",
+                Domain = seed.Domain,
+                DelFlag = "0"
+            }).ExecuteAffrows();
+        }));
+
     public StartupDataSynchronizerTests()
     {
+        File.Copy(SchemaTemplatePath.Value, _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .Build();
         _fsql.ConfigureCoreEntityMappings();
-        _fsql.CodeFirst.SyncStructure<SysConfig>();
-        _fsql.CodeFirst.SyncStructure<SysClient>();
-        _fsql.CodeFirst.SyncStructure<SysAiPrompt>();
-        _fsql.CodeFirst.SyncStructure<SysAiAgent>();
-        _fsql.CodeFirst.SyncStructure<SysAiAgentVersion>();
-        foreach (var table in UniqueIndexTables)
-        {
-            _fsql.Ado.ExecuteNonQuery(table);
-        }
-
-        var seed = InstallSeedData.Clients.Single(client => client.ClientKey == "biz");
-        _fsql.Insert(new SysClient
-        {
-            Id = seed.Id,
-            ClientId = seed.ClientId,
-            ClientKey = seed.ClientKey,
-            AccessPath = "/custom/**",
-            Domain = seed.Domain,
-            DelFlag = "0"
-        }).ExecuteAffrows();
 
         _cacheInvalidator = Substitute.For<IClientPolicyCacheInvalidator>();
         _knowledgeStore = Substitute.For<IAiAgentKnowledgeStore>();
