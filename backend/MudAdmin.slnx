@@ -40,6 +40,11 @@
     <Project Path="modules/DocumentLibrary/Core/MudAdmin.Modules.DocumentLibrary.Core.csproj" />
     <Project Path="modules/DocumentLibrary/Jobs/MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
   </Folder>
+  <Folder Name="/modules/OrgSync/">
+    <Project Path="modules/OrgSync/Api/MudAdmin.Modules.OrgSync.Api.csproj" />
+    <Project Path="modules/OrgSync/Core/MudAdmin.Modules.OrgSync.Core.csproj" />
+    <Project Path="modules/OrgSync/Jobs/MudAdmin.Modules.OrgSync.Jobs.csproj" />
+  </Folder>
   <Folder Name="/modules/Workflow/">
     <Project Path="modules/Workflow/Api/MudAdmin.Modules.Workflow.Api.csproj" />
     <Project Path="modules/Workflow/Core/MudAdmin.Modules.Workflow.Core.csproj" />
@@ -57,6 +62,7 @@
     <Project Path="tests/MudAdmin.Modules.AiKnowledge.Tests/MudAdmin.Modules.AiKnowledge.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Demo.Tests/MudAdmin.Modules.Demo.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.DocumentLibrary.Tests/MudAdmin.Modules.DocumentLibrary.Tests.csproj" />
+    <Project Path="tests/MudAdmin.Modules.OrgSync.Tests/MudAdmin.Modules.OrgSync.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Workflow.Tests/MudAdmin.Modules.Workflow.Tests.csproj" />
     <Project Path="tests/MudAdmin.UnitTests/MudAdmin.UnitTests.csproj" />
   </Folder>

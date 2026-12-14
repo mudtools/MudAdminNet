@@ -43,6 +43,11 @@ export const componentViews: ComponentRecordType = {
     import('@/views/ai-knowledge/library/index.vue'),
   'ai-knowledge/retrieval/index.vue': () =>
     import('@/views/ai-knowledge/retrieval/index.vue'),
+  'org-sync/item-log/index.vue': () =>
+    import('@/views/org-sync/item-log/index.vue'),
+  'org-sync/run/index.vue': () => import('@/views/org-sync/run/index.vue'),
+  'org-sync/source/index.vue': () =>
+    import('@/views/org-sync/source/index.vue'),
   'system/client/index.vue': () => import('@/views/system/client/index.vue'),
   'system/config/index.vue': () => import('@/views/system/config/index.vue'),
   'system/dept/index.vue': () => import('@/views/system/dept/index.vue'),

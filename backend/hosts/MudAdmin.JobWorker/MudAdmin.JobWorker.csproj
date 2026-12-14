@@ -19,6 +19,8 @@
     <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
     <ProjectReference Include="..\..\modules\DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
     <ProjectReference Include="..\..\modules\DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\OrgSync\Core\MudAdmin.Modules.OrgSync.Core.csproj" />
+    <ProjectReference Include="..\..\modules\OrgSync\Jobs\MudAdmin.Modules.OrgSync.Jobs.csproj" />
     <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
     <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
   </ItemGroup>

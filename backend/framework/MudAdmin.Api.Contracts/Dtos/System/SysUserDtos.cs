@@ -8,7 +8,14 @@ public class SysUserVo
 {
     public long UserId { get; set; }
 
+    /// <summary>主部门id（冗余列，恒等于 sys_user_dept 中 is_primary='1' 的行）</summary>
     public long? DeptId { get; set; }
+
+    /// <summary>完整部门集合（含主部门，主部门置首）</summary>
+    public List<long>? DeptIds { get; set; }
+
+    /// <summary>工号（三方通讯录工号）</summary>
+    public string? EmployeeNo { get; set; }
 
     /// <summary>直属上级用户 id（工作流汇报线逐级审批的数据来源）</summary>
     public long? ManagerId { get; set; }
@@ -55,9 +62,15 @@ public class SysUserVo
     /// <summary>乐观锁版本号（详情回显，编辑提交回传做强 CAS）</summary>
     public int? Version { get; set; }
 
-    /// <summary>部门名（翻译回填）</summary>
+    /// <summary>主部门名（翻译回填）</summary>
     [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
     public string? DeptName { get; set; }
+
+    /// <summary>完整部门名（主部门 + 兼职，逗号分隔）</summary>
+    public string? DeptNames { get; set; }
+
+    /// <summary>兼职部门名（不含主部门，顺序同 <see cref="DeptIds"/>；列表标签用）</summary>
+    public List<string>? PartTimeDeptNames { get; set; }
 
     /// <summary>直属上级昵称（翻译回填）</summary>
     [Translation(TranslationType.UserIdToNickname, Mapper = nameof(ManagerId))]
@@ -80,7 +93,14 @@ public class SysUserBo
     /// <summary>用户ID（编辑必填）</summary>
     public long? UserId { get; set; }
 
+    /// <summary>主部门id</summary>
     public long? DeptId { get; set; }
+
+    /// <summary>完整部门集合（含主部门）；为空表示未提交</summary>
+    public long[]? DeptIds { get; set; }
+
+    /// <summary>工号（三方通讯录工号）</summary>
+    public string? EmployeeNo { get; set; }
 
     /// <summary>直属上级用户 id（空表示无直属上级/清空）</summary>
     public long? ManagerId { get; set; }
@@ -216,6 +236,10 @@ public class SysUserImportVo
 {
     [ExcelColumn("部门名称", Order = 1)]
     public string? DeptName { get; set; }
+
+    /// <summary>兼职部门名称（分号分隔，可空）</summary>
+    [ExcelColumn("兼职部门", Order = 8)]
+    public string? PartTimeDeptNames { get; set; }
 
     [ExcelColumn("用户账号", Order = 2, Required = true)]
     public string? UserName { get; set; }

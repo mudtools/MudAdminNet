@@ -1,6 +1,6 @@
 import type { Component, CSSProperties } from 'vue';
 
-import { authBinding } from '@/api/core/auth';
+import { authBinding, SOCIAL_SOURCES } from '@/api/core/auth';
 import { useGlobalLoadingStore } from '@/stores/loading';
 import { cn } from '@mud/foundation';
 import { VbenIcon } from '@mud/ui/icons';
@@ -36,6 +36,12 @@ export interface BindItem extends ListItem {
  */
 export const accountBindList: BindItem[] = [
   {
+    avatar: <VbenIcon icon={'svg:dingding'} />,
+    description: 'pages.core.oauth.bindDingTalk',
+    source: SOCIAL_SOURCES.dingtalk,
+    title: 'DingTalk',
+  },
+  {
     avatar: (
       <span
         class={cn('icon-[simple-icons--gitee]', 'size-6')}
@@ -43,7 +49,7 @@ export const accountBindList: BindItem[] = [
       />
     ),
     description: 'pages.core.oauth.bindGitee',
-    source: 'gitee',
+    source: SOCIAL_SOURCES.gitee,
     title: 'Gitee',
   },
   {
@@ -51,25 +57,37 @@ export const accountBindList: BindItem[] = [
       <span class={cn('icon-[fa--github-alt]', 'text-[#333]', 'size-6')} />
     ),
     description: 'pages.core.oauth.bindGithub',
-    source: 'github',
+    source: SOCIAL_SOURCES.github,
     title: 'Github',
   },
   {
     avatar: <VbenIcon icon={'svg:max-key'} />,
     description: 'pages.core.oauth.bindMaxkey',
-    source: 'maxkey',
+    source: SOCIAL_SOURCES.maxkey,
     title: 'MaxKey',
   },
   {
     avatar: <VbenIcon icon={'svg:topiam'} />,
     description: 'pages.core.oauth.bindTopiam',
-    source: 'topiam',
+    source: SOCIAL_SOURCES.topiam,
     title: 'Topiam',
+  },
+  {
+    avatar: <VbenIcon icon={'svg:feishu'} />,
+    description: 'pages.core.oauth.bindFeishu',
+    source: SOCIAL_SOURCES.feishu,
+    title: 'Feishu',
+  },
+  {
+    avatar: <VbenIcon icon={'svg:wecom'} />,
+    description: 'pages.core.oauth.bindWeCom',
+    source: SOCIAL_SOURCES.wecom,
+    title: 'WeCom',
   },
   {
     avatar: <VbenIcon icon={'svg:wechat'} />,
     description: 'pages.core.oauth.bindWechat',
-    source: 'wechat',
+    source: SOCIAL_SOURCES.wechat,
     title: 'Wechat',
   },
 ];

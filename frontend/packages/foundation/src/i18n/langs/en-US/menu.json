@@ -107,6 +107,12 @@
     "report": "Statistics",
     "accessLog": "Access Log"
   },
+  "orgSync": {
+    "root": "Org Sync",
+    "source": "Sync Sources",
+    "run": "Sync Runs",
+    "itemLog": "Item Logs"
+  },
   "biz": {
     "document": {
       "mine": "My Documents",

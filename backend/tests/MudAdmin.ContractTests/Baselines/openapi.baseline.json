@@ -432,6 +432,15 @@
         "200"
       ]
     },
+    "DELETE /system/org-sync/sources/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /system/post/{postIds}": {
       "parameters": [
         "path:postIds"
@@ -2268,6 +2277,53 @@
         "200"
       ]
     },
+    "GET /system/org-sync/runs": {
+      "parameters": [
+        "query:pageNum",
+        "query:pageSize",
+        "query:sourceId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/org-sync/runs/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/org-sync/runs/{id}/items": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/org-sync/sources": {
+      "parameters": [
+        "query:enabledOnly"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/org-sync/sources/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/post/deptTree": {
       "parameters": [
         "query:BelongDeptId",
@@ -2344,7 +2400,9 @@
       "parameters": [
         "query:Avatar",
         "query:DeptId",
+        "query:DeptIds",
         "query:Email",
+        "query:EmployeeNo",
         "query:ExcludeUserIds",
         "query:Gender",
         "query:IsAsc",
@@ -2376,7 +2434,9 @@
       "parameters": [
         "query:Avatar",
         "query:DeptId",
+        "query:DeptIds",
         "query:Email",
+        "query:EmployeeNo",
         "query:ExcludeUserIds",
         "query:Gender",
         "query:IsAsc",
@@ -2537,7 +2597,9 @@
       "parameters": [
         "query:Avatar",
         "query:DeptId",
+        "query:DeptIds",
         "query:Email",
+        "query:EmployeeNo",
         "query:ExcludeUserIds",
         "query:Gender",
         "query:IsAsc",
@@ -4793,6 +4855,44 @@
         "200"
       ]
     },
+    "POST /system/org-sync/sources": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/org-sync/sources/{id}/dry-run": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/org-sync/sources/{id}/probe": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/org-sync/sources/{id}/run": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/post": {
       "parameters": [],
       "requestBodies": [
@@ -4936,7 +5036,9 @@
       "parameters": [
         "query:Avatar",
         "query:DeptId",
+        "query:DeptIds",
         "query:Email",
+        "query:EmployeeNo",
         "query:ExcludeUserIds",
         "query:Gender",
         "query:ManagerId",
@@ -4966,7 +5068,9 @@
       "parameters": [
         "query:Avatar",
         "query:DeptId",
+        "query:DeptIds",
         "query:Email",
+        "query:EmployeeNo",
         "query:ExcludeUserIds",
         "query:Gender",
         "query:ManagerId",
@@ -6026,6 +6130,32 @@
     },
     "PUT /system/notice": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/org-sync/sources/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/org-sync/sources/{id}/scopes": {
+      "parameters": [
+        "path:id"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -8744,6 +8874,64 @@
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
     },
+    "OrgSyncItemLogVo": {
+      "id": "any",
+      "runId": "any",
+      "phase": "string",
+      "action": "string",
+      "objectKey": "string",
+      "subjectId": "any",
+      "subjectName": "string?",
+      "message": "string",
+      "result": "string"
+    },
+    "OrgSyncRunResult": {
+      "runId": "any",
+      "dryRun": "boolean",
+      "counts": "object",
+      "warnings": "array<string>"
+    },
+    "OrgSyncRunVo": {
+      "id": "any",
+      "sourceId": "any",
+      "triggerType": "string",
+      "dryRun": "boolean",
+      "status": "string",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "totalCountsJson": "string?",
+      "resultCountsJson": "string?",
+      "errorMessage": "string?"
+    },
+    "OrgSyncScopeBo": {
+      "syncDepts": "boolean",
+      "syncUsers": "boolean",
+      "scopeConfig": "string?"
+    },
+    "OrgSyncSourceBo": {
+      "id": "any",
+      "source": "string",
+      "keyName": "string",
+      "displayName": "string",
+      "appId": "string",
+      "appSecret": "string",
+      "enabled": "boolean",
+      "syncDepts": "boolean",
+      "syncUsers": "boolean",
+      "scopeConfig": "string?"
+    },
+    "OrgSyncSourceVo": {
+      "id": "any",
+      "source": "string",
+      "keyName": "string",
+      "displayName": "string",
+      "enabled": "boolean",
+      "syncDepts": "boolean",
+      "syncUsers": "boolean",
+      "scopeConfig": "string?",
+      "createTime": "any",
+      "updateTime": "any"
+    },
     "PageResultOfAiKnowledgeCatalogDocumentVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeCatalogDocumentVo>?"
@@ -8863,6 +9051,10 @@
     "PageResultOfGenTableVo": {
       "total": "any",
       "rows": "array<$ref:GenTableVo>?"
+    },
+    "PageResultOfOrgSyncRunVo": {
+      "total": "any",
+      "rows": "array<$ref:OrgSyncRunVo>?"
     },
     "PageResultOfSysAiAgentVo": {
       "total": "any",
@@ -9535,6 +9727,18 @@
       "data": "array<$ref:NodeExtVo>?",
       "errorCode": "string?"
     },
+    "ROfIReadOnlyListOfOrgSyncItemLogVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:OrgSyncItemLogVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfOrgSyncSourceVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:OrgSyncSourceVo>?",
+      "errorCode": "string?"
+    },
     "ROfIReadOnlyListOfRemoteOptionItem": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -9745,6 +9949,24 @@
       "data": "any",
       "errorCode": "string?"
     },
+    "ROfOrgSyncRunResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:OrgSyncRunResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfOrgSyncRunVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:OrgSyncRunVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfOrgSyncSourceVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:OrgSyncSourceVo|null)",
+      "errorCode": "string?"
+    },
     "ROfPageResultOfAiKnowledgeCatalogDocumentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -9923,6 +10145,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfGenTableVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfOrgSyncRunVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfOrgSyncRunVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfSysAiAgentVo": {
@@ -11337,6 +11565,8 @@
     "SysUserBo": {
       "userId": "any",
       "deptId": "any",
+      "deptIds": "array<any>?",
+      "employeeNo": "string?",
       "managerId": "any",
       "userName": "string?",
       "nickName": "string?",
@@ -11387,6 +11617,8 @@
     "SysUserVo": {
       "userId": "any",
       "deptId": "any",
+      "deptIds": "array<any>?",
+      "employeeNo": "string?",
       "managerId": "any",
       "userName": "string?",
       "nickName": "string?",
@@ -11404,6 +11636,8 @@
       "updateTime": "any",
       "version": "union(integer|string)?",
       "deptName": "string?",
+      "deptNames": "string?",
+      "partTimeDeptNames": "array<string>?",
       "managerName": "string?",
       "roles": "array<$ref:SysRoleVo>?",
       "roleIds": "array<any>?",

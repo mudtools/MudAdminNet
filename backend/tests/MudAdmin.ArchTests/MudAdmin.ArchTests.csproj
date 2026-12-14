@@ -29,6 +29,9 @@
     <ProjectReference Include="..\..\modules\Demo\Api\MudAdmin.Modules.Demo.Api.csproj" />
     <ProjectReference Include="..\..\modules\Demo\Core\MudAdmin.Modules.Demo.Core.csproj" />
     <ProjectReference Include="..\..\modules\Demo\Jobs\MudAdmin.Modules.Demo.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\OrgSync\Api\MudAdmin.Modules.OrgSync.Api.csproj" />
+    <ProjectReference Include="..\..\modules\OrgSync\Core\MudAdmin.Modules.OrgSync.Core.csproj" />
+    <ProjectReference Include="..\..\modules\OrgSync\Jobs\MudAdmin.Modules.OrgSync.Jobs.csproj" />
     <ProjectReference Include="..\..\modules\DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
     <ProjectReference Include="..\..\modules\DocumentLibrary\Core\MudAdmin.Modules.DocumentLibrary.Core.csproj" />
     <ProjectReference Include="..\..\modules\DocumentLibrary\Jobs\MudAdmin.Modules.DocumentLibrary.Jobs.csproj" />

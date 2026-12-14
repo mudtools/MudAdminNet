@@ -42,6 +42,25 @@ public interface ISysUserRepository
     /// <summary>邮箱是否已存在</summary>
     Task<bool> ExistsByEmailAsync(string email, long? excludeId = null, CancellationToken ct = default);
 
+    /// <summary>工号是否已存在（同步认领键；应用层唯一）</summary>
+    Task<bool> ExistsByEmployeeNoAsync(string employeeNo, long? excludeId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// 重建用户部门集合（唯一写入点）：同事务内“先删后插”关联表并回写主部门冗余列。
+    /// 守不变量：主部门必须在集合内；每个部门必须存在且未删除。
+    /// </summary>
+    Task ReplaceDeptsAsync(long userId, IReadOnlyCollection<long> deptIds, long? primaryDeptId,
+        CancellationToken ct = default);
+
+    /// <summary>读取用户部门集合（主部门置首，其余按部门 id 升序）</summary>
+    Task<IReadOnlyList<long>> GetDeptIdsAsync(long userId, CancellationToken ct = default);
+
+    /// <summary>读取主部门 id（无则 null）</summary>
+    Task<long?> GetPrimaryDeptIdAsync(long userId, CancellationToken ct = default);
+
+    /// <summary>读取归属指定部门的用户 id；includeChildren=true 时含子树（应用层展开，不下推子查询）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByDeptIdAsync(long deptId, bool includeChildren, CancellationToken ct = default);
+
     /// <summary>新增用户</summary>
     Task AddAsync(SysUser entity, CancellationToken ct = default);
 
@@ -72,4 +91,16 @@ public interface ISysUserRepository
 
     /// <summary>删除用户关联（角色/岗位），删除用户前调用</summary>
     Task DeleteLinksAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default);
+
+    /// <summary>按登录账号批量加载（同步认领/查重，缺失项不出现）</summary>
+    Task<IReadOnlyList<SysUserNameRow>> ListByUserNamesAsync(IEnumerable<string> userNames,
+        CancellationToken ct = default);
+
+    /// <summary>按昵称批量加载（同步认领键，缺失项不出现）</summary>
+    Task<IReadOnlyList<SysUserNameRow>> ListByNickNamesAsync(IEnumerable<string> nickNames,
+        CancellationToken ct = default);
+
+    /// <summary>按工号批量加载（跨源同人归并键，缺失项不出现）</summary>
+    Task<IReadOnlyList<SysUserNameRow>> ListByEmployeeNosAsync(IEnumerable<string> employeeNos,
+        CancellationToken ct = default);
 }

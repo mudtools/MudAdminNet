@@ -216,6 +216,18 @@ public sealed class DataPermissionExtensionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 兼职部门集合不应参与数据权限谓词()
+    {
+        // 一人多部门：主部门 10 + 兼职 20；DEPT 范围只应匹配主部门行（Id=1）
+        var user = User(Role(1, "3"));
+        user.DeptIds = [10, 20];
+
+        var ids = await VisibleIdsAsync(user);
+
+        Assert.Equal([1L], ids);
+    }
+
+    [Fact]
     public async Task 超管与匿名不应拦截()
     {
         Assert.Equal(4, (await VisibleIdsAsync(User(Role(1, "5")), admin: true)).Count);

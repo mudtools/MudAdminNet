@@ -51,11 +51,13 @@ const title = computed(() => {
   return isUpdate.value ? t('pages.common.edit') : t('pages.common.add');
 });
 
-type FormData = Partial<User> & {
+type FormData = {
+  /** 兼职部门 id（字符串数组，不含主部门；提交时与 deptId 合并为 deptIds） */
+  partTimeDeptIds?: string[];
   password?: string;
   postIds?: IDS;
   roleIds?: string[];
-};
+} & Partial<User>;
 type SelectOptions = NonNullable<SelectProps['options']>;
 
 function getDefaultValues(): FormData {
@@ -63,8 +65,10 @@ function getDefaultValues(): FormData {
     avatar: undefined,
     deptId: undefined,
     email: undefined,
+    employeeNo: undefined,
     managerId: undefined,
     nickName: '',
+    partTimeDeptIds: [],
     password: '',
     phoneNumber: undefined,
     postIds: [],
@@ -110,6 +114,7 @@ async function handleAvatarUpload({
 
 const formInstance = ref<FormInstance>();
 const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
+const partTimeDeptSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
 const postOptions = ref<SelectOptions>([]);
 const roleOptions = ref<SelectOptions>([]);
 const managerOptions = ref<SelectOptions>([]);
@@ -137,6 +142,16 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
     },
   ],
   userName: [{ required: true, message: t('ui.formRules.required') }],
+  employeeNo: [
+    {
+      message: t('ui.formRules.maxLength', {
+        0: t('pages.system.user.employeeNo'),
+        1: 64,
+      }),
+      min: 0,
+      max: 64,
+    },
+  ],
 }));
 
 /** 角色值 → 数据范围：选中态只显示角色名，权限标签仅在下拉项渲染 */
@@ -265,13 +280,22 @@ const [BasicModal, modalApi] = useVbenModal({
     if (deptTreeSelectRef.value) {
       promises.push(deptTreeSelectRef.value.reload());
     }
+    if (partTimeDeptSelectRef.value) {
+      promises.push(partTimeDeptSelectRef.value.reload());
+    }
     if (user) {
       currentAvatarUrl.value = user.avatarUrl ?? '';
+      const primaryDeptId = user.deptId == null ? null : String(user.deptId);
       formData.value = {
         ...getDefaultValues(),
         ...user,
         // avatar 只在用户上传新头像后才赋值 ossId，编辑时不预填 URL
         avatar: undefined,
+        employeeNo: user.employeeNo ?? undefined,
+        // 完整集合拆出主部门：表单只维护兼职部分
+        partTimeDeptIds: (user.deptIds ?? [])
+          .filter((deptId) => String(deptId) !== primaryDeptId)
+          .map(String),
         postIds: postIds ?? [],
         roleIds: roleIds ?? [],
       };
@@ -309,11 +333,31 @@ async function handleStatusChange(checked: boolean) {
   }
 }
 
+/**
+ * 合并部门提交值：主部门 + 兼职去重（顺序：主部门置首）。
+ * 兼职误选主部门时在此剔除，避免依赖后端去重。
+ */
+function buildDeptIds(data: FormData): number[] {
+  const ids = new Set<number>();
+  if (data.deptId != null) {
+    ids.add(Number(data.deptId));
+  }
+  for (const deptId of data.partTimeDeptIds ?? []) {
+    const value = Number(deptId);
+    if (Number.isFinite(value)) {
+      ids.add(value);
+    }
+  }
+  return [...ids];
+}
+
 async function handleConfirm() {
   try {
     modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
+    data.deptIds = buildDeptIds(data);
+    Reflect.deleteProperty(data, 'partTimeDeptIds');
     await (isUpdate.value ? userUpdate(data) : userAdd(data));
     resetInitialized();
     emit('reload');
@@ -432,6 +476,18 @@ function handleClosed() {
           >
             <Input allow-clear class="w-full" v-model:value="formData.email" />
           </FormItem>
+          <FormItem
+            :label="$t('pages.system.user.employeeNo')"
+            name="employeeNo"
+            :rules="formRules.employeeNo"
+          >
+            <Input
+              allow-clear
+              class="w-full"
+              :placeholder="$t('pages.system.user.employeeNoPlaceholder')"
+              v-model:value="formData.employeeNo"
+            />
+          </FormItem>
         </div>
       </div>
 
@@ -440,7 +496,7 @@ function handleClosed() {
       </Divider>
       <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
         <FormItem
-          :label="$t('pages.system.user.dept')"
+          :label="$t('pages.system.user.primaryDept')"
           name="deptId"
           :rules="formRules.deptId"
         >
@@ -467,6 +523,18 @@ function handleClosed() {
           />
         </FormItem>
       </div>
+      <FormItem
+        :label="$t('pages.system.user.partTimeDept')"
+        name="partTimeDeptIds"
+      >
+        <DeptTreeSelect
+          ref="partTimeDeptSelectRef"
+          :api="getDeptTree"
+          multiple
+          :placeholder="$t('pages.system.user.partTimeDeptPlaceholder')"
+          v-model:values="formData.partTimeDeptIds"
+        />
+      </FormItem>
       <FormItem
         :label="$t('pages.system.user.role')"
         name="roleIds"

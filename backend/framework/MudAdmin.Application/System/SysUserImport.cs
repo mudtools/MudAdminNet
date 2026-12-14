@@ -79,13 +79,14 @@ public sealed class ImportSysUserCommandHandler(
         }
 
         var deptId = await ResolveDeptIdAsync(row.DeptName, ct);
+        var deptIds = await ResolveDeptIdsAsync(row.DeptName, row.PartTimeDeptNames, ct);
         var gender = await ResolveDictValueAsync("sys_user_gender", row.Gender, ct);
         var status = await ResolveDictValueAsync("sys_normal_disable", row.Status, ct);
 
         var existing = await repository.GetByUserNameAsync(row.UserName, ct);
         if (existing is null)
         {
-            await InsertAsync(row, deptId, gender, status, passwordHash, ct);
+            await InsertAsync(row, deptId, deptIds, gender, status, passwordHash, ct);
             return;
         }
 
@@ -94,14 +95,14 @@ public sealed class ImportSysUserCommandHandler(
             throw new ServiceException("账号已存在");
         }
 
-        await UpdateAsync(existing, row, deptId, gender, status, ct);
+        await UpdateAsync(existing, row, deptId, deptIds, gender, status, ct);
     }
 
-    private async Task InsertAsync(SysUserImportVo row, long? deptId, string? gender, string? status,
-        string passwordHash, CancellationToken ct)
+    private async Task InsertAsync(SysUserImportVo row, long? deptId, List<long> deptIds,
+        string? gender, string? status, string passwordHash, CancellationToken ct)
     {
-        // W9-C4：新增分支与 AddSysUserCommand 同标准——部门须落在当前用户数据范围内
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, deptId, ct);
+        // W9-C4：新增分支与 AddSysUserCommand 同标准——主部门与兼职均须落在当前用户数据范围内
+        await EnsureDeptsScopeAsync(deptIds, ct);
 
         if (!string.IsNullOrEmpty(row.PhoneNumber) && await repository.ExistsByPhoneAsync(row.PhoneNumber, null, ct))
         {
@@ -115,13 +116,17 @@ public sealed class ImportSysUserCommandHandler(
         var entity = SysUser.Create(row.UserName, row.NickName, deptId, null, row.Email, row.PhoneNumber,
             gender, null, passwordHash, status, null);
         await repository.AddAsync(entity, ct);
+
+        // 部门集合唯一写入点：关联表 + 主部门冗余列在同一事务内完成
+        await repository.ReplaceDeptsAsync(entity.UserId, deptIds, deptId, ct);
     }
 
-    private async Task UpdateAsync(SysUser existing, SysUserImportVo row, long? deptId, string? gender,
-        string? status, CancellationToken ct)
+    private async Task UpdateAsync(SysUser existing, SysUserImportVo row, long? deptId, List<long> deptIds,
+        string? gender, string? status, CancellationToken ct)
     {
         SysUserGuards.EnsureAllowed(existing.UserId);
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, existing.UserId, ct);
+        await EnsureDeptsScopeAsync(deptIds, ct);
 
         if (!string.IsNullOrEmpty(row.PhoneNumber)
             && await repository.ExistsByPhoneAsync(row.PhoneNumber, existing.UserId, ct))
@@ -140,6 +145,43 @@ public sealed class ImportSysUserCommandHandler(
         if (!await repository.UpdateAsync(existing, ct))
         {
             throw new ServiceException("更新失败，请联系管理员");
+        }
+        await repository.ReplaceDeptsAsync(existing.UserId, deptIds, deptId, ct);
+    }
+
+    /// <summary>主部门 + 兼职部门名称 → 本地部门 id 集合（主部门置首，去重）</summary>
+    private async Task<List<long>> ResolveDeptIdsAsync(string? deptName, string? partTimeDeptNames,
+        CancellationToken ct)
+    {
+        var ids = new List<long>();
+        var primary = await ResolveDeptIdAsync(deptName, ct);
+        if (primary.HasValue)
+        {
+            ids.Add(primary.Value);
+        }
+
+        if (string.IsNullOrWhiteSpace(partTimeDeptNames))
+        {
+            return ids;
+        }
+
+        foreach (var name in partTimeDeptNames.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var id = await ResolveDeptIdAsync(name, ct);
+            if (id.HasValue && !ids.Contains(id.Value))
+            {
+                ids.Add(id.Value);
+            }
+        }
+        return ids;
+    }
+
+    /// <summary>导入路径的部门数据范围校验：主部门与兼职均需可见，否则拒绝整行。</summary>
+    private async Task EnsureDeptsScopeAsync(List<long> deptIds, CancellationToken ct)
+    {
+        foreach (var deptId in deptIds)
+        {
+            await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, deptId, ct);
         }
     }
 

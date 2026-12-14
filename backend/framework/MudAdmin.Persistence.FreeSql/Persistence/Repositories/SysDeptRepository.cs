@@ -120,4 +120,10 @@ public sealed class SysDeptRepository(
 
     private ISelect<SysDept> ScopedSelect()
         => fsql.Select<SysDept>();
+
+    public async Task<IReadOnlyList<SysDeptPathRow>> ListPathRowsAsync(CancellationToken ct = default)
+    {
+        var rows = await ScopedSelect().Where(a => a.DelFlag != "1").ToListAsync(ct);
+        return rows.Select(a => new SysDeptPathRow(a.DeptId, a.DeptName, a.Ancestors)).ToList();
+    }
 }

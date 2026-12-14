@@ -50,8 +50,8 @@ public sealed class SystemDirectory(
     {
         var select = fsql.Select<SysUser>()
             .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.UserName.Contains(code!))
-            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!))
-            .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!));
+        select = await ApplyDeptFilterAsync(select, deptId, ct);
 
         return await PageUsersAsync(select, pageNum, pageSize, ct);
     }
@@ -61,11 +61,27 @@ public sealed class SystemDirectory(
     {
         var select = fsql.Select<SysUser>()
             .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.UserName.Contains(code!))
-            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!))
-            .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!));
+        select = await ApplyDeptFilterAsync(select, deptId, ct);
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.DeptId, a => a.UserId, permissionKey, ct);
         return await PageUsersAsync(select, pageNum, pageSize, ct);
+    }
+
+    /// <summary>
+    /// 部门筛选统一走关联表（含兼职），避免在主表 dept_id 上精确匹配导致漏人；
+    /// 应用层展开为 id 集合，不在表达式中嵌套子查询。
+    /// </summary>
+    private async Task<ISelect<SysUser>> ApplyDeptFilterAsync(ISelect<SysUser> select, long? deptId,
+        CancellationToken ct)
+    {
+        if (!deptId.HasValue)
+        {
+            return select;
+        }
+
+        var userIds = await GetUserIdsByDeptIdsAsync([deptId.Value], includeChildren: false, ct);
+        return select.Where(a => userIds.Contains(a.UserId));
     }
 
     /// <summary>用户分页投影（未裁剪/已裁剪查询共用，避免两处重复分页逻辑）</summary>
@@ -95,8 +111,8 @@ public sealed class SystemDirectory(
             .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!));
         if (deptId.HasValue)
         {
-            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, deptId.Value, ct);
-            select = select.Where(a => a.DeptId.HasValue && deptIds.Contains(a.DeptId.Value));
+            var userIds = await GetUserIdsByDeptIdsAsync([deptId.Value], includeChildren: true, ct);
+            select = select.Where(a => userIds.Contains(a.UserId));
         }
 
         // 权限码只用于复用既有角色数据范围映射，不是 system:user:list 接口授权门禁。
@@ -289,8 +305,9 @@ public sealed class SystemDirectory(
         }
 
         var scope = deptScope.Distinct().ToArray();
-        var users = await fsql.Select<SysUser>()
-            .Where(a => a.DeptId.HasValue && scope.Contains(a.DeptId!.Value))
+        // 归属判定走 sys_user_dept（含兼职），主部门冗余列仅作展示与数据权限谓词
+        var users = await fsql.Select<SysUserDept>()
+            .Where(a => scope.Contains(a.DeptId))
             .ToListAsync(a => a.UserId, ct);
         return users.Distinct().ToArray();
     }

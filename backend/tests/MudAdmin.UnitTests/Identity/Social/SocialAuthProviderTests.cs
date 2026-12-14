@@ -7,6 +7,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.OrgSync;
 using MudAdmin.Identity.Social;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -396,4 +397,96 @@ public class SocialAuthProviderTests
         Assert.Contains("scope=snsapi_login", url);
         Assert.Contains("state=STATE", url);
     }
+
+    // ── 企业身份平台委派（飞书/企微/钉钉，凭据取自 org_sync_source） ──
+
+    [Fact]
+    public async Task 命中同步源时授权地址委派企业实现()
+    {
+        var handler = new StubHandler();
+        var authenticator = Substitute.For<IEnterpriseIdentityAuthenticator>();
+        authenticator.CanHandle("feishu").Returns(true);
+        authenticator.BuildAuthorizeUrl("feishu:12", "STATE", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult("https://open.feishu.cn/open-apis/authen/v1/authorize?app_id=cli"));
+        var provider = EnterpriseProvider(handler, authenticator, ResolvedConnection());
+
+        var url = await provider.GetEnterpriseAuthorizeUrlAsync("feishu:12", "STATE", CancellationToken.None);
+
+        Assert.Equal("https://open.feishu.cn/open-apis/authen/v1/authorize?app_id=cli", url);
+        // 授权地址构建完全交给模块实现，通用 OAuth2 客户端不参与
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task 未配置同步源时企业授权地址为空并回退内置目录()
+    {
+        var handler = new StubHandler();
+        var authenticator = Substitute.For<IEnterpriseIdentityAuthenticator>();
+        authenticator.CanHandle("feishu").Returns(true);
+        var provider = EnterpriseProvider(handler, authenticator, null);
+        // 回退目标：justauth.type.feishu 配置的授权地址
+        var fallback = ProviderFor(handler, "feishu", Config("cli-fallback", "https://example.com/authorize"));
+
+        var enterpriseUrl = await provider.GetEnterpriseAuthorizeUrlAsync("feishu", "STATE", CancellationToken.None);
+
+        Assert.Null(enterpriseUrl);
+        Assert.StartsWith("https://example.com/authorize?", fallback.GetAuthorizeUrl("feishu", "STATE"));
+        await authenticator.DidNotReceive().BuildAuthorizeUrl(Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 命中同步源时换码走企业身份且外部键与绑定一致()
+    {
+        var handler = new StubHandler();
+        var authenticator = Substitute.For<IEnterpriseIdentityAuthenticator>();
+        authenticator.CanHandle("feishu").Returns(true);
+        authenticator.ExchangeAsync("feishu:12", "CODE", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new EnterpriseIdentity(
+                Source: "feishu:12",
+                ExternalUserId: "u-1001",
+                UnionId: "on_1",
+                UserName: "u-1001",
+                NickName: "三",
+                Email: "zhangsan@example.com",
+                Mobile: "13800000001",
+                Avatar: "https://example.com/a.png")));
+        var provider = EnterpriseProvider(handler, authenticator, ResolvedConnection(), stateValue: "feishu:12");
+
+        var user = await provider.AuthenticateAsync("feishu:12", "CODE", "feishu:12", CancellationToken.None);
+
+        // Uuid 即 sys_social.auth_id 的拼接后缀，必须与同步 binding.external_id 同源同值
+        Assert.Equal("u-1001", user.Uuid);
+        Assert.Equal("feishu:12", user.Source);
+        Assert.Equal("on_1", user.UnionId);
+        Assert.Equal("三", user.NickName);
+        Assert.Empty(handler.Requests);
+    }
+
+    /// <summary>构造带企业实现的提供方；connection 为 null 表示同步源未命中。</summary>
+    private static SocialAuthProvider EnterpriseProvider(StubHandler handler,
+        IEnterpriseIdentityAuthenticator authenticator, OrgSyncSourceConnection? connection,
+        string? stateValue = null)
+    {
+        var cache = Substitute.For<ICacheStore>();
+        cache.GetAsync<string>(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => stateValue is null ? null : stateValue);
+        cache.RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var connector = Substitute.For<IOrgSyncSourceConnector>();
+        connector.ResolveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(connection));
+
+        return new SocialAuthProvider(Options.Create(OptionsWith()), cache,
+            new StubHttpClientFactory(handler), [authenticator], connector);
+    }
+
+    private static OrgSyncSourceConnection ResolvedConnection() => new(
+        SourceId: 12,
+        Provider: "feishu",
+        AppKey: "cli_test",
+        CorpId: null,
+        AgentId: null,
+        AppSecret: "secret_test",
+        RedirectUri: "https://admin.example.com/social-callback");
 }

@@ -16,6 +16,12 @@ public interface ISocialAuthProvider
     /// <summary>生成第三方绑定跳转地址（GET /auth/binding/{source}；state 由调用方签发并缓存）</summary>
     string GetAuthorizeUrl(string source, string state);
 
+    /// <summary>
+    /// 企业身份授权地址（同步源凭据）：命中企业认证实现且同步源已配置/启用时返回授权 URL，
+    /// 否则返回 null，由调用方回退内置平台目录与 justauth.type.{source} 配置。
+    /// </summary>
+    Task<string?> GetEnterpriseAuthorizeUrlAsync(string source, string state, CancellationToken ct = default);
+
     /// <summary>社交平台授权码回调交换：执行 OAuth 握手并返回授权用户</summary>
     Task<SocialAuthUser> AuthenticateAsync(string source, string code, string state, CancellationToken ct = default);
 

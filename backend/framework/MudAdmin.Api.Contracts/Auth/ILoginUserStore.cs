@@ -22,12 +22,15 @@ public sealed record LoginPost(long PostId, string PostCode, string PostName);
 /// <summary>菜单权限授权行：权限码 + 实际授予该菜单的角色（数据权限按此子集解析）。</summary>
 public sealed record LoginPermissionGrant(string Permission, long RoleId);
 
-/// <summary>登录用户组织与角色快照（部门 + 启用角色 + 岗位）。</summary>
+/// <summary>
+/// 登录用户组织与角色快照（主部门 + 完整部门集合 + 启用角色 + 岗位）。
+/// </summary>
 public sealed record LoginUserGrants(
     string? DeptName,
     string? DeptCategory,
     IReadOnlyList<LoginRole> Roles,
-    IReadOnlyList<LoginPost> Posts);
+    IReadOnlyList<LoginPost> Posts,
+    IReadOnlyList<long> DeptIds);
 
 /// <summary>
 /// 第三方绑定查询结果：区分"未绑定"与"绑定用户已失效"，保持认证策略的错误语义。
@@ -59,7 +62,9 @@ public interface ILoginUserStore
     /// <summary>按用户 id 获取账号快照；用户不存在返回 null。</summary>
     Task<LoginAccount?> GetAsync(long userId, CancellationToken ct = default);
 
-    /// <summary>登录装配：直属部门 + 启用角色 + 岗位。</summary>
+    /// <summary>
+    /// 登录装配：主部门名/类别 + 完整部门集合（主部门置首）+ 启用角色 + 岗位。
+    /// </summary>
     Task<LoginUserGrants> GetGrantsAsync(long userId, long? deptId, CancellationToken ct = default);
 
     /// <summary>启用菜单中授予指定角色的权限码行（按客户端域过滤）。</summary>

@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.OrgSync;
 using MudAdmin.Identity.Social.OAuth2;
 using MudAdmin.SharedKernel.Constants;
 
@@ -20,12 +21,16 @@ namespace MudAdmin.Identity.Social;
 /// - 授权码 → 令牌交换 → 用户信息拉取 → 字段映射（内置 gitee/oschina/baidu/github/gitea/gitlab/
 ///   wechat_open/wechat_mp/qq/weibo 平台目录，声明式收敛，见 PlatformCatalog；未收录平台配置
 ///   token-url/user-info-url 后走通用标准流程）；
-/// - 微信小程序登录凭证校验（jscode2session，密钥 at justauth:xcxSecrets:{appid}）。
+/// - 微信小程序登录凭证校验（jscode2session，密钥 at justauth:xcxSecrets:{appid}）；
+/// - 企业身份平台（飞书/企微/钉钉）：授权地址与换码委派给模块的 IEnterpriseIdentityAuthenticator，
+///   凭据统一取自 org_sync_source（与通讯录同步共用），未命中回退内置目录与 justauth 配置。
 /// </summary>
 public sealed class SocialAuthProvider(
     IOptions<SocialOptions> options,
     ICacheStore cache,
-    IHttpClientFactory httpClientFactory) : ISocialAuthProvider
+    IHttpClientFactory httpClientFactory,
+    IEnumerable<IEnterpriseIdentityAuthenticator>? enterpriseAuthenticators = null,
+    IOrgSyncSourceConnector? sourceConnector = null) : ISocialAuthProvider
 {
     /// <summary>命名 HttpClient：第三方平台出站调用（令牌交换/用户信息），超时与弹性经 DI 配置</summary>
     public const string HttpClientName = "social";
@@ -36,6 +41,9 @@ public sealed class SocialAuthProvider(
     private readonly IOptions<SocialOptions> _options = options;
     private readonly ICacheStore _cache = cache;
     private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
+    private readonly IReadOnlyList<IEnterpriseIdentityAuthenticator> _enterpriseAuthenticators =
+        enterpriseAuthenticators?.ToList() ?? [];
+    private readonly IOrgSyncSourceConnector? _sourceConnector = sourceConnector;
 
     public string GetAuthorizeUrl(string source, string state)
     {
@@ -64,6 +72,24 @@ public sealed class SocialAuthProvider(
                string.Join("&", query.Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}"));
     }
 
+    /// <summary>
+    /// 企业授权地址：provider 前缀命中企业实现且同步源已配置/启用时委派模块构建；
+    /// 未命中返回 null，由调用方回退内置平台目录与 justauth.type.{source} 配置。
+    /// </summary>
+    public async Task<string?> GetEnterpriseAuthorizeUrlAsync(string source, string state,
+        CancellationToken ct = default)
+    {
+        var authenticator = ResolveEnterpriseAuthenticator(source);
+        if (authenticator is null || _sourceConnector is null)
+        {
+            return null;
+        }
+
+        return await _sourceConnector.ResolveAsync(source, ct) is not null
+            ? await authenticator.BuildAuthorizeUrl(source, state, ct)
+            : null;
+    }
+
     public async Task<SocialAuthUser> AuthenticateAsync(string source, string code, string state,
         CancellationToken ct = default)
     {
@@ -79,6 +105,14 @@ public sealed class SocialAuthProvider(
         if (cached is null || !string.Equals(cached, source, StringComparison.OrdinalIgnoreCase))
         {
             throw new ServiceException("第三方登录状态校验失败，请重新发起授权");
+        }
+
+        // 企业身份（飞书/企微/钉钉）：凭据取自 org_sync_source；state 校验已在上方完成
+        var enterpriseAuthenticator = ResolveEnterpriseAuthenticator(source);
+        if (enterpriseAuthenticator is not null && _sourceConnector is not null &&
+            await _sourceConnector.ResolveAsync(source, ct) is not null)
+        {
+            return ToSocialUser(await enterpriseAuthenticator.ExchangeAsync(source, code, ct));
         }
 
         var config = ResolveConfig(source);
@@ -158,6 +192,26 @@ public sealed class SocialAuthProvider(
             NickName = null
         };
     }
+
+    /// <summary>按 provider 前缀解析企业认证实现（source 含 :syncSourceId 后缀同样命中）。</summary>
+    private IEnterpriseIdentityAuthenticator? ResolveEnterpriseAuthenticator(string source)
+    {
+        var provider = source.Split(':', 2)[0];
+        return _enterpriseAuthenticators.FirstOrDefault(authenticator => authenticator.CanHandle(provider));
+    }
+
+    /// <summary>企业身份 → 通用社交用户模型（Uuid 取外部键，与 sys_social.auth_id 拼接规则一致）。</summary>
+    private static SocialAuthUser ToSocialUser(EnterpriseIdentity identity) => new()
+    {
+        Source = identity.Source,
+        Uuid = identity.ExternalUserId,
+        OpenId = identity.ExternalUserId,
+        UnionId = identity.UnionId,
+        UserName = identity.UserName,
+        NickName = identity.NickName,
+        Email = identity.Email,
+        Avatar = identity.Avatar
+    };
 
     private SocialLoginConfig ResolveConfig(string source)
     {

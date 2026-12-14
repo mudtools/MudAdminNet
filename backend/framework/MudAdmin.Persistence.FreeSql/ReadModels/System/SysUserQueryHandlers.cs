@@ -85,10 +85,12 @@ public sealed class GetSysUserPageQueryHandler(
                 LoginIp = a.LoginIp,
                 LoginDate = a.LoginDate,
                 Remark = a.Remark,
+                EmployeeNo = a.EmployeeNo,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime
             }, cancellationToken);
 
+        await UserQueries.FillRowsAsync(fsql, rows, cancellationToken);
         return PageResult.Build(rows, total);
     }
 }
@@ -169,7 +171,7 @@ public sealed class GetSysUserOptionsQueryHandler(
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
-        return await select.OrderBy(a => a.UserId).ToListAsync(a => new SysUserVo
+        var rows = await select.OrderBy(a => a.UserId).ToListAsync(a => new SysUserVo
         {
             UserId = a.UserId,
             DeptId = a.DeptId,
@@ -179,6 +181,8 @@ public sealed class GetSysUserOptionsQueryHandler(
             UserType = a.UserType,
             Status = a.Status
         }, cancellationToken);
+        await UserQueries.FillRowsAsync(fsql, rows, cancellationToken);
+        return rows;
     }
 }
 
@@ -195,10 +199,11 @@ public sealed class GetSysUserListByDeptQueryHandler(
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
-        return await select.OrderBy(a => a.UserId).ToListAsync(a => new SysUserVo
+        var rows = await select.OrderBy(a => a.UserId).ToListAsync(a => new SysUserVo
         {
             UserId = a.UserId,
             DeptId = a.DeptId,
+            EmployeeNo = a.EmployeeNo,
             ManagerId = a.ManagerId,
             UserName = a.UserName,
             NickName = a.NickName,
@@ -210,6 +215,8 @@ public sealed class GetSysUserListByDeptQueryHandler(
             Status = a.Status,
             CreateTime = a.CreateTime
         }, cancellationToken);
+        await UserQueries.FillRowsAsync(fsql, rows, cancellationToken);
+        return rows;
     }
 }
 
@@ -378,7 +385,10 @@ public sealed class GetSysUserExportQueryHandler(
             return [];
         }
 
-        var deptIdsOfUsers = users.Where(a => a.DeptId.HasValue).Select(a => a.DeptId!.Value).Distinct().ToArray();
+        // 导出“部门”列 = 主部门 + 兼职（分号分隔），与导入列对称，保证导出→导入闭环
+        var userDeptMap = await UserQueries.LoadDeptIdsMapAsync(fsql,
+            users.Select(user => user.UserId).ToArray(), cancellationToken);
+        var deptIdsOfUsers = userDeptMap.Values.SelectMany(list => list).Distinct().ToArray();
         var depts = deptIdsOfUsers.Length == 0
             ? []
             : await fsql.Select<SysDept>().Where(a => deptIdsOfUsers.Contains(a.DeptId)).ToListAsync(cancellationToken);
@@ -394,11 +404,15 @@ public sealed class GetSysUserExportQueryHandler(
         return users.Select(user =>
         {
             var dept = user.DeptId.HasValue && deptMap.TryGetValue(user.DeptId.Value, out var d) ? d : null;
+            var deptIds = userDeptMap.GetValueOrDefault(user.UserId);
+            var deptNames = deptIds is { Count: > 0 }
+                ? string.Join(';', deptIds.Where(deptMap.ContainsKey).Select(id => deptMap[id].DeptName))
+                : dept?.DeptName;
             return new SysUserExportVo
             {
                 UserId = user.UserId,
                 UserName = user.UserName,
-                DeptName = dept?.DeptName,
+                DeptName = deptNames,
                 NickName = user.NickName,
                 Email = user.Email,
                 PhoneNumber = user.PhoneNumber,
@@ -436,12 +450,14 @@ internal static class UserQueries
     }
 
     public static async Task<SysUserVo?> LoadUserVoAsync(IFreeSql fsql, long userId, CancellationToken cancellationToken)
-        => await fsql.Select<SysUser>()
+    {
+        var vo = await fsql.Select<SysUser>()
             .Where(a => a.UserId == userId)
             .FirstAsync(a => new SysUserVo
             {
                 UserId = a.UserId,
                 DeptId = a.DeptId,
+                EmployeeNo = a.EmployeeNo,
                 ManagerId = a.ManagerId,
                 UserName = a.UserName,
                 NickName = a.NickName,
@@ -459,6 +475,104 @@ internal static class UserQueries
                 // 编辑表单回传做强 CAS 的期望版本
                 Version = a.Version
             }, cancellationToken);
+
+        if (vo is not null)
+        {
+            var deptMap = await LoadDeptIdsMapAsync(fsql, [userId], cancellationToken);
+            var deptIds = deptMap.GetValueOrDefault(userId);
+            FillDeptInfo(vo, deptIds);
+            if (deptIds is { Count: > 0 })
+            {
+                var nameMap = (await fsql.Select<SysDept>()
+                    .Where(a => deptIds.Contains(a.DeptId))
+                    .ToListAsync(a => new { a.DeptId, a.DeptName }, cancellationToken))
+                    .ToDictionary(row => row.DeptId, row => row.DeptName!);
+                SetDeptNames(vo, nameMap);
+            }
+        }
+        return vo;
+    }
+
+    /// <summary>批量读取用户部门集合（主部门置首，其余按部门 id 升序）；无关联行时为空集。</summary>
+    public static async Task<Dictionary<long, List<long>>> LoadDeptIdsMapAsync(IFreeSql fsql,
+        IReadOnlyCollection<long> userIds, CancellationToken cancellationToken)
+    {
+        var ids = userIds as long[] ?? userIds.ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysUserDept>()
+            .Where(a => ids.Contains(a.UserId))
+            .ToListAsync(a => new { a.UserId, a.DeptId, a.IsPrimary }, cancellationToken);
+        return rows.GroupBy(row => row.UserId).ToDictionary(
+            group => group.Key,
+            group => group.OrderByDescending(row => row.IsPrimary == SysUserDept.PrimaryFlag)
+                .ThenBy(row => row.DeptId)
+                .Select(row => row.DeptId)
+                .ToList());
+    }
+
+    /// <summary>回填部门集合与部门名（主部门 + 兼职，逗号分隔）；无集合时保留主部门名翻译结果。</summary>
+    public static void FillDeptInfo(SysUserVo vo, List<long>? deptIds)
+    {
+        if (deptIds is not null)
+        {
+            vo.DeptIds = deptIds;
+            vo.DeptNames = null;
+        }
+    }
+
+    /// <summary>设置完整部门名（主部门 + 兼职，逗号分隔）与兼职标签名。</summary>
+    public static void SetDeptNames(SysUserVo vo, IReadOnlyDictionary<long, string> deptNames)
+    {
+        if (vo.DeptIds is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var pairs = vo.DeptIds
+            .Select(id => (id, name: deptNames.GetValueOrDefault(id)))
+            .Where(pair => pair.name is not null)
+            .ToList();
+        if (pairs.Count == 0)
+        {
+            return;
+        }
+
+        var primaryId = vo.DeptIds[0];
+        vo.DeptNames = string.Join(',', pairs.Select(pair => pair.name));
+        vo.PartTimeDeptNames = pairs.Where(pair => pair.id != primaryId).Select(pair => pair.name!).ToList();
+    }
+
+    /// <summary>批量回填一页用户Vo的部门集合与部门名。</summary>
+    public static async Task FillRowsAsync(IFreeSql fsql, IReadOnlyList<SysUserVo> rows,
+        CancellationToken cancellationToken)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var deptMap = await LoadDeptIdsMapAsync(fsql, rows.Select(row => row.UserId).ToArray(), cancellationToken);
+        var allDeptIds = deptMap.Values.SelectMany(list => list).Distinct().ToArray();
+        var nameMap = allDeptIds.Length == 0
+            ? new Dictionary<long, string>()
+            : (await fsql.Select<SysDept>().Where(a => allDeptIds.Contains(a.DeptId))
+                .ToListAsync(a => new { a.DeptId, a.DeptName }, cancellationToken))
+                .ToDictionary(x => x.DeptId, x => x.DeptName!);
+
+        foreach (var row in rows)
+        {
+            var list = deptMap.GetValueOrDefault(row.UserId);
+            if (list is not null)
+            {
+                row.DeptIds = list;
+            }
+            SetDeptNames(row, nameMap);
+        }
+    }
 
     public static async Task<IReadOnlyList<long>> LoadRoleIdsAsync(IFreeSql fsql, long userId, CancellationToken cancellationToken)
         => await fsql.Select<SysUserRole>().Where(a => a.UserId == userId).ToListAsync(a => a.RoleId, cancellationToken);
@@ -535,6 +649,7 @@ internal static class UserQueries
             {
                 UserId = a.UserId,
                 DeptId = a.DeptId,
+                EmployeeNo = a.EmployeeNo,
                 ManagerId = a.ManagerId,
                 UserName = a.UserName,
                 NickName = a.NickName,
@@ -547,6 +662,7 @@ internal static class UserQueries
                 CreateTime = a.CreateTime
             }, cancellationToken);
 
+        await FillRowsAsync(fsql, rows, cancellationToken);
         return PageResult.Build(rows, total);
     }
 

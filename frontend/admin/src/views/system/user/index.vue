@@ -29,7 +29,7 @@ import {
   UploadOutlined,
 } from '@antdv-next/icons';
 import { EnableStatus, SUPERADMIN_USER_ID } from '@mud/foundation';
-import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
+import { Dropdown, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
@@ -344,6 +344,20 @@ function syncCheckedRows() {
               <template #toolbar-left>
                 <div class="text-[16px] font-medium">
                   {{ $t('pages.system.user.list') }}
+                </div>
+              </template>
+              <template #dept="{ row }">
+                <div class="flex flex-col items-start gap-1">
+                  <span>{{ row.deptName }}</span>
+                  <Space v-if="row.partTimeDeptNames?.length" size="small" wrap>
+                    <Tag
+                      v-for="name in row.partTimeDeptNames"
+                      :key="name"
+                      color="blue"
+                    >
+                      {{ name }}
+                    </Tag>
+                  </Space>
                 </div>
               </template>
               <template #status="{ row }">

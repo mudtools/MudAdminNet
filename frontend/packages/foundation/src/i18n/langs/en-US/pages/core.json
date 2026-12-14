@@ -60,11 +60,14 @@
     }
   },
   "oauth": {
+    "bindDingTalk": "Bind DingTalk account",
+    "bindFeishu": "Bind Feishu account",
     "bindGitee": "Bind Gitee account",
     "bindGithub": "Bind Github account",
     "bindMaxkey": "Bind MaxKey account",
     "bindTopiam": "Bind topiam account",
     "bindWechat": "Bind wechat account",
+    "bindWeCom": "Bind WeCom account",
     "loginWith": "Sign in with {name}"
   },
   "socialCallback": {

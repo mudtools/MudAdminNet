@@ -7,6 +7,8 @@ using MudAdmin.Infrastructure.Observability;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
+using MudAdmin.Modules.OrgSync.Core;
+using MudAdmin.Modules.OrgSync.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.Persistence.FreeSql;
@@ -72,7 +74,8 @@ builder.Services.AddMediator(options =>
     options.Assemblies =
     [
         typeof(WorkflowModule),
-        typeof(DocumentLibraryModule)
+        typeof(DocumentLibraryModule),
+        typeof(OrgSyncModule)
     ];
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
@@ -83,10 +86,12 @@ builder.Services.AddMediator(options =>
 var moduleAssemblies = new[]
 {
     DocumentLibraryModule.Assembly,
-    WorkflowModule.Assembly
+    WorkflowModule.Assembly,
+    OrgSyncModule.Assembly
 };
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
+builder.Services.AddOrgSyncCore(builder.Configuration);
 
 // 回收站清理必须真实判断知识库引用：只装配只读适配器，导入授权走 Hosting Null 兜底
 builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
@@ -106,7 +111,7 @@ builder.Services.AddMudAdminSchedulingMulti(builder.Configuration,
     new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Job",
     [
         typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
-        DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly
+        DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly, OrgSyncJobsModule.Assembly
     ]));
 
 // 启动自检：防止 Worker 侧丢失 Inbox 幂等（仅查注册，不实例化数据库依赖）

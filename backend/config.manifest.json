@@ -79,6 +79,19 @@
           ]
         },
         {
+          "section": "OrgSync",
+          "level": "decision",
+          "consumer": "OrgSyncOptions → 同步 Planner/执行器与 OrgSync Job（ChunkSize 批大小、DryRunDefault 手动触发默认演练、AllowUserDelete 是否允许删除本地用户）；OrphanGraceRuns 孤儿停用宽限次数，改小会因分页漏页误停用；CommandTimeout 单源单次执行上限；SsoCallbackUrl 企业登录回调地址（三方后台登记须一致，缺失即拒绝发起授权）",
+          "keys": [
+            "ChunkSize",
+            "DryRunDefault",
+            "AllowUserDelete",
+            "OrphanGraceRuns",
+            "CommandTimeout",
+            "SsoCallbackUrl"
+          ]
+        },
+        {
           "section": "Observability",
           "level": "decision",
           "consumer": "ObservabilityOptions → OTel 装配（只采集不导出为默认；OTLP 端点只由 OTEL_EXPORTER_OTLP_ENDPOINT 注入，不落文件）",

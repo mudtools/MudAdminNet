@@ -24,6 +24,12 @@ public class LoginUser
     /// <summary>部门ID</summary>
     public long? DeptId { get; set; }
 
+    /// <summary>
+    /// 部门ID集合（主部门置首）。
+    /// 数据可见范围仍按 <see cref="DeptId"/>（主部门）判定，本集合只用于工作分派、列表筛选与部门守卫。
+    /// </summary>
+    public IReadOnlyList<long> DeptIds { get; set; } = [];
+
     /// <summary>部门类别编码</summary>
     public string? DeptCategory { get; set; }
 

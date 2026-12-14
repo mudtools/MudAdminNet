@@ -7,6 +7,7 @@ using MudAdmin.Application.Ai.Ports;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.OrgSync;
 using MudAdmin.Application.System;
 
 namespace MudAdmin.Application;
@@ -45,6 +46,10 @@ public static class ApplicationExtensions
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));
+
+        // 三方组织同步：模块写系统表的唯一入口 + 账号认领/查重查询
+        services.AddScoped<ISystemOrgProvisioner, SysOrgProvisioning>();
+        services.AddScoped<IOrgAccountQueries, OrgSyncAccountQueries>();
 
         return services;
     }

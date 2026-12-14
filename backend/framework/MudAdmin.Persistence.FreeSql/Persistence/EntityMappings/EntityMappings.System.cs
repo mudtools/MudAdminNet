@@ -30,17 +30,19 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.LoginIp).Name("login_ip").IsNullable(true).StringLength(128).Position(13);
             a.Property(p => p.LoginDate).Name("login_date").IsNullable(true).Position(14);
             a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(15);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(22);
+            a.Property(p => p.EmployeeNo).Name("employee_no").IsNullable(true).StringLength(64).Position(16);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(17);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(18);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(20);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(21);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(22);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(23);
 
             a.Index("idx_sys_user_user_name", "user_name");
             a.Index("idx_sys_user_dept_id", "dept_id");
             a.Index("idx_sys_user_manager", "manager_id");
+            a.Index("idx_sys_user_employee_no", "employee_no");
         });
 
         // ── 角色 ─────────────────────────────────────────────
@@ -217,6 +219,15 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
         {
             a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.PostId).Name("post_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+        });
+
+        Map<SysUserDept>(fsql, "sys_user_dept", ["IsPrimaryDept"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DeptId).Name("dept_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+            a.Property(p => p.IsPrimary).Name("is_primary").IsNullable(false).StringLength(1).Position(3);
+
+            a.Index("idx_sys_user_dept_dept_id", "dept_id");
         });
 
         // ── 字典 ─────────────────────────────────────────────

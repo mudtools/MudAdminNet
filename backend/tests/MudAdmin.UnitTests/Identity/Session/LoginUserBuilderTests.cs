@@ -59,6 +59,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         _raw.CodeFirst.SyncStructure<SysUserRole>();
         _raw.CodeFirst.SyncStructure<SysRoleMenu>();
         _raw.CodeFirst.SyncStructure<SysUserPost>();
+        _raw.CodeFirst.SyncStructure<SysUserDept>();
 
         var clientInfo = Substitute.For<IClientInfo>();
         // 客户端策略读取放在 Persistence.FreeSql（需 Redis 缓存），此处用替身只验证装配侧的域过滤语义；
@@ -98,7 +99,11 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
 
     private void Seed()
     {
-        _raw.Insert(new SysDept { DeptId = 10, DeptName = "测试部门", Ancestors = "0", Status = "0" }).ExecuteAffrows();
+        _raw.Insert(new List<SysDept>
+        {
+            new() { DeptId = 10, DeptName = "测试部门", Ancestors = "0", Status = "0" },
+            new() { DeptId = 20, DeptName = "兼职部门", Ancestors = "0", Status = "0" }
+        }).ExecuteAffrows();
         _raw.Insert(new List<SysUser>
         {
             new() { UserId = 100, UserName = "tester", NickName = "测试员", Password = "x", Status = "0", DeptId = 10 },
@@ -130,6 +135,12 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
             new() { UserId = 100, RoleId = 2 },
             new() { UserId = 100, RoleId = 3 },
             new() { UserId = 101, RoleId = 4 }
+        }).ExecuteAffrows();
+        // 一人多部门：10 为主部门，20 为兼职（主部门必须置于集合内）
+        _raw.Insert(new List<SysUserDept>
+        {
+            new() { UserId = 100, DeptId = 10, IsPrimary = SysUserDept.PrimaryFlag },
+            new() { UserId = 100, DeptId = 20, IsPrimary = SysUserDept.SecondaryFlag }
         }).ExecuteAffrows();
         _raw.Insert(new List<SysRoleMenu>
         {
@@ -224,6 +235,28 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         Assert.False(adminLogin.DataScopeRoleMap.ContainsKey("workflow:task:list"));
         Assert.True(bizLogin.DataScopeRoleMap.TryGetValue("workflow:task:list", out var ids));
         Assert.Equal([2L], ids);
+    }
+
+    [Fact]
+    public async Task 多部门应装配且主部门之外仅作兼职()
+    {
+        var user = await _loginUsers.GetAsync(100);
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        Assert.NotNull(login);
+        // 数据权限口径只取主部门（dept_id），兼职不进谓词
+        Assert.Equal(10, login.DeptId);
+        Assert.Equal([10L, 20L], login.DeptIds);
+    }
+
+    [Fact]
+    public async Task 无关联行时应回退冗余主部门列()
+    {
+        var user = await _loginUsers.GetAsync(SystemConstants.SuperAdminUserId);
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        Assert.NotNull(login);
+        Assert.Equal([10L], login.DeptIds);
     }
 
     [Fact]

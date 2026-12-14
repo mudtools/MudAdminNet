@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc.Routing;
 
 using MudAdmin.SharedKernel.Web;
 
+using MudAdmin.Modules.OrgSync;
+
 namespace MudAdmin.ContractTests;
 
 /// <summary>
@@ -98,7 +100,8 @@ public sealed class PermissionCatalogTests
         typeof(MudAdmin.Modules.Demo.DemoApiModule).Assembly,
         typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryApiModule).Assembly,
         typeof(MudAdmin.Modules.Workflow.WorkflowApiModule).Assembly,
-        typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule).Assembly
+        typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule).Assembly,
+        typeof(MudAdmin.Modules.OrgSync.OrgSyncApiModule).Assembly
     ];
 
     /// <summary>动作 → 权限码集合（键为 Controller.Action，值按字母序）</summary>

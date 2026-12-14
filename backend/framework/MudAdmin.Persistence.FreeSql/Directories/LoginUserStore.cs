@@ -68,11 +68,23 @@ public sealed class LoginUserStore(IFreeSql fsql) : ILoginUserStore
             .Where(p => fsql.Select<SysUserPost>().Where(up => up.UserId == userId && up.PostId == p.PostId).Any())
             .ToListAsync(ct);
 
+        // 部门集合取自 sys_user_dept（主部门置首）；关联表无记录时以主部门列兜底，避免集合视图空洞
+        var deptRows = await fsql.Select<SysUserDept>()
+            .Where(a => a.UserId == userId)
+            .ToListAsync(a => new { a.DeptId, a.IsPrimary }, ct);
+        var deptIds = deptRows.Count > 0
+            ? deptRows.OrderByDescending(r => r.IsPrimary == SysUserDept.PrimaryFlag)
+                .ThenBy(r => r.DeptId)
+                .Select(r => r.DeptId)
+                .ToArray()
+            : (deptId.HasValue ? [deptId.Value] : []);
+
         return new LoginUserGrants(
             dept?.DeptName,
             dept?.DeptCategory,
             roles.Select(r => new LoginRole(r.RoleId, r.RoleName, r.RoleKey, r.DataScope, r.Status)).ToList(),
-            posts.Select(p => new LoginPost(p.PostId, p.PostCode ?? string.Empty, p.PostName ?? string.Empty)).ToList());
+            posts.Select(p => new LoginPost(p.PostId, p.PostCode ?? string.Empty, p.PostName ?? string.Empty)).ToList(),
+            deptIds);
     }
 
     public async Task<IReadOnlyList<LoginPermissionGrant>> GetPermissionsAsync(

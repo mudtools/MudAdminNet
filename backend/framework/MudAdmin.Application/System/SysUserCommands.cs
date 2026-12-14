@@ -79,6 +79,25 @@ internal static class SysUserGuards
     }
 
     /// <summary>
+    /// 多部门数据范围校验：兼职任一部门不可见即拒（否则兼职成为越权通道）。
+    /// </summary>
+    public static async Task EnsureDeptsDataScopeAsync(ISysDeptRepository deptRepository, ICurrentUser currentUser,
+        IReadOnlyCollection<long> deptIds, CancellationToken ct)
+    {
+        if (currentUser.IsAdmin || deptIds.Count == 0)
+        {
+            return;
+        }
+        foreach (var id in deptIds.Distinct())
+        {
+            if (!await deptRepository.IsVisibleAsync(id, ct))
+            {
+                throw new ServiceException("没有权限访问部门数据！");
+            }
+        }
+    }
+
+    /// <summary>
     /// 角色授权校验（源 insertUserRole）：非超管用户不可含超管角色；角色必须在当前用户数据范围内。
     /// 返回过滤后的角色集合。
     /// </summary>
@@ -158,6 +177,23 @@ internal static class SysUserGuards
         }
         return posts.ToArray();
     }
+
+    /// <summary>
+    /// 解析并校验部门集合：主部门必须落在集合内；未提交 DeptIds 时退化为仅主部门。
+    /// </summary>
+    internal static long[] ResolveDeptIds(long? primaryDeptId, long[]? deptIds)
+    {
+        var ids = (deptIds ?? []).Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return primaryDeptId.HasValue ? [primaryDeptId.Value] : [];
+        }
+        if (primaryDeptId.HasValue && !ids.Contains(primaryDeptId.Value))
+        {
+            throw new ServiceException("主部门必须属于所选部门");
+        }
+        return ids;
+    }
 }
 
 /// <summary>
@@ -177,7 +213,8 @@ public sealed class AddSysUserCommandHandler(
     public async ValueTask<object?> Handle(AddSysUserCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
+        var deptIds = SysUserGuards.ResolveDeptIds(body.DeptId, body.DeptIds);
+        await SysUserGuards.EnsureDeptsDataScopeAsync(deptRepository, currentUser, deptIds, cancellationToken);
 
         if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, null, cancellationToken))
         {
@@ -210,9 +247,12 @@ public sealed class AddSysUserCommandHandler(
         }
         var passwordHash = passwordVerifier.Hash(password);
         var entity = SysUser.Create(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
-            body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark, body.ManagerId);
+            body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark, body.ManagerId,
+            body.EmployeeNo);
         await repository.AddAsync(entity, cancellationToken);
 
+        // 部门集合唯一写入点：关联表 + 主部门冗余列在同一事务内完成
+        await repository.ReplaceDeptsAsync(entity.UserId, deptIds, body.DeptId, cancellationToken);
         await repository.ReplacePostsAsync(entity.UserId, posts, cancellationToken);
         await repository.ReplaceRolesAsync(entity.UserId, roles, cancellationToken);
         return null;
@@ -243,7 +283,8 @@ public sealed class UpdateSysUserCommandHandler(
 
         SysUserGuards.EnsureAllowed(userId);
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
+        var deptIds = SysUserGuards.ResolveDeptIds(body.DeptId, body.DeptIds);
+        await SysUserGuards.EnsureDeptsDataScopeAsync(deptRepository, currentUser, deptIds, cancellationToken);
 
         if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, userId, cancellationToken))
         {
@@ -278,12 +319,14 @@ public sealed class UpdateSysUserCommandHandler(
         entity.MarkExpectedVersion(body.Version);
         entity.ChangeManager(body.ManagerId);
         entity.UpdateDetails(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
-            body.PhoneNumber, body.Gender, body.Avatar, body.Status, body.Remark);
+            body.PhoneNumber, body.Gender, body.Avatar, body.Status, body.Remark, body.EmployeeNo);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
+        // 部门集合唯一写入点：关联表 + 主部门冗余列在同一事务内完成
+        await repository.ReplaceDeptsAsync(userId, deptIds, body.DeptId, cancellationToken);
         // 部门/角色关联可能变更：即时刷新在线会话权限快照
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
         // 账号/昵称可能变更：精确失效翻译缓存（TTL 仍作兜底）

@@ -138,6 +138,8 @@ services.AddMudAdminStorage(configuration);
         // 流程图悬浮提示经 ISystemDirectory 取用户昵称
         raw.CodeFirst.SyncStructure<MudAdmin.Domain.System.SysUser>();
         raw.CodeFirst.SyncStructure<SysDept>();
+        // 按部门解析候选办理人读取 sys_user_dept
+        raw.CodeFirst.SyncStructure<SysUserDept>();
         raw.CodeFirst.SyncStructure<FlowForm>();
         raw.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         raw.CodeFirst.SyncStructure<FlowFormData>();

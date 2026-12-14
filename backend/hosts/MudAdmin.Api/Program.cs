@@ -41,6 +41,9 @@ using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
+using MudAdmin.Modules.OrgSync;
+using MudAdmin.Modules.OrgSync.Core;
+using MudAdmin.Modules.OrgSync.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Options;
@@ -103,6 +106,7 @@ builder.Services.AddControllers(options =>
 }).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Demo.DemoApiModule.Assembly)
     .AddApplicationPart(DocumentLibraryApiModule.Assembly)
+    .AddApplicationPart(OrgSyncApiModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowApiModule.Assembly);
 
 // 全量 v1 + 5 分组的 OpenAPI 文档（契约基线抓取用）
@@ -129,11 +133,13 @@ var moduleAssemblies = new[]
     AiKnowledgeModule.Assembly,
     DemoModule.Assembly,
     DocumentLibraryModule.Assembly,
+    OrgSyncModule.Assembly,
     WorkflowModule.Assembly
 };
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminDemoModule();
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
+builder.Services.AddOrgSyncCore(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
@@ -151,7 +157,7 @@ builder.Services.AddMudAdminInstall(builder.Configuration, builder.Environment.C
 builder.Services.AddMudAdminScheduling(builder.Configuration,
     typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
     AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
-    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly);
+    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly, OrgSyncJobsModule.Assembly);
 
 // 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
 builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");

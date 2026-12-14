@@ -92,6 +92,7 @@ public sealed class LoginUserBuilder(
         {
             UserId = user.UserId,
             DeptId = user.DeptId,
+            DeptIds = grants.DeptIds,
             DeptName = grants.DeptName,
             DeptCategory = grants.DeptCategory,
             UserType = user.UserType ?? "sys_user",

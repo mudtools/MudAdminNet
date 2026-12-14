@@ -12,7 +12,8 @@ public sealed class SysUserReader(IFreeSql fsql) : ISysUserReader
 {
     public async Task<bool> ExistsInDeptAsync(long deptId, CancellationToken ct = default)
     {
-        var select = fsql.Select<SysUser>();
+        // 部门下是否有用户按完整归属判定（含兼职），否则删除部门会留下悬空关联
+        var select = fsql.Select<SysUserDept>();
         return await select.Where(a => a.DeptId == deptId).AnyAsync(ct);
     }
 

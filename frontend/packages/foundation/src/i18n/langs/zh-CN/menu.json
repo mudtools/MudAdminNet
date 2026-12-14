@@ -107,6 +107,12 @@
     "report": "文档统计",
     "accessLog": "访问日志"
   },
+  "orgSync": {
+    "root": "组织同步",
+    "source": "同步源",
+    "run": "同步记录",
+    "itemLog": "异常明细"
+  },
   "biz": {
     "document": {
       "mine": "我的文档",

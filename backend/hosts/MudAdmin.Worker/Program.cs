@@ -11,6 +11,8 @@ using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
+using MudAdmin.Modules.OrgSync.Core;
+using MudAdmin.Modules.OrgSync.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.Persistence.FreeSql;
@@ -70,7 +72,8 @@ ConfigConsistencyValidator.ValidateOrThrow(
 builder.Services.AddMudAdminApplication(registerValidators: false);
 builder.Services.AddMediator(options =>
 {
-    options.Assemblies = [typeof(WorkflowModule), typeof(DocumentLibraryModule), typeof(AiKnowledgeModule)];
+    options.Assemblies = [typeof(WorkflowModule), typeof(DocumentLibraryModule), typeof(AiKnowledgeModule),
+        typeof(OrgSyncModule)];
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
     // Inbox 幂等：提交后立即派发仍在本端执行
@@ -81,11 +84,13 @@ var moduleAssemblies = new List<Assembly>
 {
     DocumentLibraryModule.Assembly,
     WorkflowModule.Assembly,
-    AiKnowledgeModule.Assembly
+    AiKnowledgeModule.Assembly,
+    OrgSyncModule.Assembly
 };
 
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
+builder.Services.AddOrgSyncCore(builder.Configuration);
 builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
@@ -97,7 +102,7 @@ var executorRuntimes = new List<JobSchedulerRuntime>
     new("Scheduling", "SchedulingSlices:Job",
     [
         typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
-        DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly
+        DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly, OrgSyncJobsModule.Assembly
     ]),
     new("SchedulingAi", "SchedulingSlices:Ai", [AiKnowledgeJobsModule.Assembly])
 };

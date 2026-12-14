@@ -1160,6 +1160,42 @@
     "ModuleSeedController.Sync": [
       "system:moduleSeed:sync"
     ],
+    "OrgSyncController.CreateSource": [
+      "system:orgSync:edit"
+    ],
+    "OrgSyncController.DeleteSources": [
+      "system:orgSync:remove"
+    ],
+    "OrgSyncController.DryRun": [
+      "system:orgSync:run"
+    ],
+    "OrgSyncController.GetRun": [
+      "system:orgSync:list"
+    ],
+    "OrgSyncController.GetSource": [
+      "system:orgSync:list"
+    ],
+    "OrgSyncController.ListRunItems": [
+      "system:orgSync:list"
+    ],
+    "OrgSyncController.ListRuns": [
+      "system:orgSync:list"
+    ],
+    "OrgSyncController.ListSources": [
+      "system:orgSync:list"
+    ],
+    "OrgSyncController.Probe": [
+      "system:orgSync:edit"
+    ],
+    "OrgSyncController.Run": [
+      "system:orgSync:run"
+    ],
+    "OrgSyncController.UpdateScopes": [
+      "system:orgSync:edit"
+    ],
+    "OrgSyncController.UpdateSource": [
+      "system:orgSync:edit"
+    ],
     "ResourceAccessCatalogController.GetSchema": [
       "<authenticated>"
     ],
@@ -1848,6 +1884,10 @@
     "system:notice:list",
     "system:notice:query",
     "system:notice:remove",
+    "system:orgSync:edit",
+    "system:orgSync:list",
+    "system:orgSync:remove",
+    "system:orgSync:run",
     "system:oss:download",
     "system:oss:list",
     "system:oss:query",

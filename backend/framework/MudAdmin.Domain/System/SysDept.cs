@@ -181,3 +181,29 @@ public class SysUserPost
     /// <summary>岗位ID</summary>
     public long PostId { get; set; }
 }
+
+/// <summary>
+/// 用户与部门关联表（sys_user_dept，复合主键）。
+/// sys_user.dept_id 是"主部门"冗余列；本表保存完整集合（一人多部门），
+/// 不变量：恰好一条 is_primary='1'，且该行 dept_id 恒等于 sys_user.dept_id。
+/// </summary>
+public class SysUserDept
+{
+    /// <summary>是否主部门（'0' 兼职 / '1' 主部门）</summary>
+    public const string PrimaryFlag = "1";
+
+    /// <summary>非主部门标记（'0'）</summary>
+    public const string SecondaryFlag = "0";
+
+    /// <summary>用户ID</summary>
+    public long UserId { get; set; }
+
+    /// <summary>部门ID</summary>
+    public long DeptId { get; set; }
+
+    /// <summary>是否主部门（'0'/'1'，与 status 同风格）</summary>
+    public string? IsPrimary { get; set; } = SecondaryFlag;
+
+    /// <summary>是否主部门</summary>
+    public bool IsPrimaryDept => IsPrimary == PrimaryFlag;
+}

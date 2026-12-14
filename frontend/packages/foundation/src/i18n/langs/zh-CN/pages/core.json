@@ -60,11 +60,14 @@
     }
   },
   "oauth": {
+    "bindDingTalk": "绑定钉钉账号",
+    "bindFeishu": "绑定飞书账号",
     "bindGitee": "绑定Gitee账号",
     "bindGithub": "绑定Github账号",
     "bindMaxkey": "绑定MaxKey账号",
     "bindTopiam": "绑定topiam账号",
     "bindWechat": "绑定wechat账号",
+    "bindWeCom": "绑定企业微信账号",
     "loginWith": "{name}登录"
   },
   "socialCallback": {

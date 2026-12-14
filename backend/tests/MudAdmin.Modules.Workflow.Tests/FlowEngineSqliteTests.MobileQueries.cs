@@ -59,6 +59,14 @@ public sealed partial class FlowEngineSqliteTests
                 Status = SystemConstants.Disable
             }
         }).ExecuteAffrowsAsync();
+        // 部门筛选走 sys_user_dept 关联表（含兼职），主部门冗余列不再单独生效
+        await fsql.Insert(new List<SysUserDept>
+        {
+            new() { UserId = ShortApprover, DeptId = SpelDeptId, IsPrimary = SysUserDept.PrimaryFlag },
+            new() { UserId = LongApprover, DeptId = SpelDeptId, IsPrimary = SysUserDept.PrimaryFlag },
+            new() { UserId = 107, DeptId = SpelDeptId + 1, IsPrimary = SysUserDept.PrimaryFlag },
+            new() { UserId = 108, DeptId = SpelDeptId, IsPrimary = SysUserDept.PrimaryFlag }
+        }).ExecuteAffrowsAsync();
         _currentUser.LoginUser = ScopedUser(ShortApprover, SpelDeptId, "1");
 
         var detail = await query.Handle(new GetMobileTaskQuery(task.Id), default);

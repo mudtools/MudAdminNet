@@ -91,6 +91,10 @@ public static class WorkerInfrastructureExtensions
         // 推送会话端口兜底：执行端不挂载 SSE
         services.TryAddSingleton<IPushSessionManager, NullPushSessionManager>();
 
+        // 会话管理端口兜底：执行端按引用面约束不装配 Identity，三方同步停用用户在此空转；
+        // Web 宿主随后由 AddMudAdminIdentity 覆盖为真实实现（后注册生效）
+        services.TryAddScoped<MudAdmin.Api.Contracts.Auth.IUserSessionManager, NullUserSessionManager>();
+
         // 非 Web 宿主的端口兜底（真实实现位于 Api / Identity / Documents / Platform）：
         // 容器构建期校验仍会解析白名单内 Handler 的构造依赖，缺失即启动失败
         services.TryAddSingleton<IAiModelRegistry, NullAiModelRegistry>();

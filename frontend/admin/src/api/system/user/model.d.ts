@@ -49,7 +49,12 @@ export interface Role {
 
 export interface User {
   userId: string;
+  /** 主部门id（数据权限基准） */
   deptId: ID;
+  /** 完整部门集合（主部门置首，含兼职） */
+  deptIds?: IDS | null;
+  /** 工号（三方通讯录工号） */
+  employeeNo?: null | string;
   managerId?: null | string;
   userName: string;
   nickName: string;
@@ -69,7 +74,12 @@ export interface User {
   roleIds?: string[];
   postIds?: IDS;
   roleId: string;
+  /** 主部门名 */
   deptName: string;
+  /** 完整部门名（主部门 + 兼职，逗号分隔） */
+  deptNames?: null | string;
+  /** 兼职部门名（不含主部门） */
+  partTimeDeptNames?: null | string[];
   /** 乐观锁版本号（编辑提交回传做强 CAS） */
   version?: number;
 }

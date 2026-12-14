@@ -34,6 +34,9 @@ public sealed class GetSocialBindingUrlQueryHandler(
 
         var state = Guid.NewGuid().ToString("N");
         await cache.SetAsync(CacheConstants.SocialStateKey + state, source, StateExpiry, cancellationToken);
-        return socialProvider.GetAuthorizeUrl(source, state);
+
+        // 企业身份平台优先用同步源凭据（与扫码登录、通讯录同步共用一份 secret），未命中回退 justauth 配置
+        var enterpriseUrl = await socialProvider.GetEnterpriseAuthorizeUrlAsync(source, state, cancellationToken);
+        return enterpriseUrl ?? socialProvider.GetAuthorizeUrl(source, state);
     }
 }

@@ -22,11 +22,17 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// <summary>手机号长度上限（源 @Size(max=11) + 手机号正则）</summary>
     public const int MaxPhoneLength = 11;
 
+    /// <summary>工号长度上限（三方工号落点，应用层唯一）</summary>
+    public const int MaxEmployeeNoLength = 64;
+
     /// <summary>用户ID</summary>
     public long UserId { get; set; }
 
-    /// <summary>部门ID</summary>
+    /// <summary>主部门ID（冗余列；完整部门集合见 sys_user_dept）</summary>
     public long? DeptId { get; set; }
+
+    /// <summary>工号（三方通讯录工号，账号认领键之一）</summary>
+    public string? EmployeeNo { get; set; }
 
     /// <summary>直属上级用户 id（可空；工作流「直属上级/逐级审批」按汇报线解析，空则回退所属部门负责人）</summary>
     public long? ManagerId { get; set; }
@@ -76,17 +82,19 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// </summary>
     public static SysUser Create(string? userName, string? nickName, long? deptId, string? userType,
         string? email, string? phoneNumber, string? gender, long? avatar, string? passwordHash, string? status,
-        string? remark, long? managerId = null)
+        string? remark, long? managerId = null, string? employeeNo = null)
     {
         ValidateUserName(userName);
         ValidateNickName(nickName);
         ValidateContact(email, phoneNumber);
+        ValidateEmployeeNo(employeeNo);
 
         return new SysUser
         {
             UserName = userName!,
             NickName = nickName!,
             DeptId = deptId,
+            EmployeeNo = employeeNo,
             ManagerId = managerId,
             UserType = userType ?? "sys_user",
             Email = email,
@@ -104,11 +112,13 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// 密码不在本方法内变更（重置密码走 <see cref="ResetPassword"/>）。
     /// </summary>
     public void UpdateDetails(string? userName, string? nickName, long? deptId, string? userType,
-        string? email, string? phoneNumber, string? gender, long? avatar, string? status, string? remark)
+        string? email, string? phoneNumber, string? gender, long? avatar, string? status, string? remark,
+        string? employeeNo = null)
     {
         ValidateUserName(userName);
         ValidateNickName(nickName);
         ValidateContact(email, phoneNumber);
+        ValidateEmployeeNo(employeeNo);
 
         if (userName is not null)
         {
@@ -150,6 +160,19 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         {
             Remark = remark;
         }
+        if (employeeNo is not null)
+        {
+            EmployeeNo = employeeNo;
+        }
+    }
+
+    /// <summary>
+    /// 变更主部门（只改冗余列；部门集合由仓储端口在同一事务内重建，
+    /// 禁止调用方单独 SET dept_id 造成两处真相漂移）。
+    /// </summary>
+    public void ChangePrimaryDept(long? deptId)
+    {
+        DeptId = deptId;
     }
 
     /// <summary>设置直属上级（null 表示清空）；汇报环由用例层沿仓储链路校验</summary>
@@ -274,6 +297,14 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         if (phoneNumber is { Length: > MaxPhoneLength })
         {
             throw new DomainException($"手机号长度不能超过 {MaxPhoneLength} 个字符");
+        }
+    }
+
+    private static void ValidateEmployeeNo(string? employeeNo)
+    {
+        if (employeeNo is { Length: > MaxEmployeeNoLength })
+        {
+            throw new DomainException($"工号长度不能超过 {MaxEmployeeNoLength} 个字符");
         }
     }
 }

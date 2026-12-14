@@ -111,6 +111,9 @@ public sealed class AnonymousClientPolicyTests
         var policies = Policies(new ClientPolicy(ClientId, true, ["/auth/binding/**"], ["10.0.0.0/8"]));
         var cache = Substitute.For<ICacheStore>();
         var socialProvider = Substitute.For<ISocialAuthProvider>();
+        // 未命中同步源时企业授权地址为空，处理器应回退内置平台目录
+        socialProvider.GetEnterpriseAuthorizeUrlAsync("gitee", Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns((string?)null);
         socialProvider.GetAuthorizeUrl("gitee", Arg.Any<string>())
             .Returns(call => $"https://example.invalid/authorize?state={call.ArgAt<string>(1)}");
         var clientInfo = ClientInfo("10.0.0.10", "/auth/binding/gitee");

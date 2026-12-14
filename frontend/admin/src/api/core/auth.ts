@@ -21,6 +21,23 @@ export type { AuthEntryConfig, AuthEntryTicket, AuthLoginResult };
 export type GrantType = 'email' | 'password' | 'sms' | 'social' | 'xcx';
 
 /**
+ * 第三方登录来源常量（与后端 social-callback?source=xxx、org_sync_source.source 对齐）
+ * 页面里的 source 取值统一引用此表，不散落字面量。
+ */
+export const SOCIAL_SOURCES = {
+  dingtalk: 'dingtalk',
+  feishu: 'feishu',
+  gitee: 'gitee',
+  github: 'github',
+  maxkey: 'maxkey',
+  topiam: 'topiam',
+  wechat: 'wechat',
+  wecom: 'wecom',
+} as const;
+
+export type SocialSource = (typeof SOCIAL_SOURCES)[keyof typeof SOCIAL_SOURCES];
+
+/**
  * 账号密码登录表单参数
  */
 export interface LoginAndRegisterParams {

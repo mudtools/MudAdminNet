@@ -48,6 +48,8 @@ export const columns: VxeGridProps['columns'] = [
     minWidth: 240,
     headerAlign: 'center',
     align: 'left',
+    // 主部门 + 兼职标签（读侧回填 partTimeDeptNames）
+    slots: { default: 'dept' },
   },
   {
     field: 'managerName',

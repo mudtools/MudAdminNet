@@ -38,4 +38,7 @@ public interface ISysDeptRepository
 
     /// <summary>逻辑删除部门</summary>
     Task<int> DeleteAsync(long deptId, CancellationToken ct = default);
+
+    /// <summary>列出未删除部门的路径行（同步上下文拼全路径名用）</summary>
+    Task<IReadOnlyList<SysDeptPathRow>> ListPathRowsAsync(CancellationToken ct = default);
 }

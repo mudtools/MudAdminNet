@@ -50,6 +50,7 @@ public sealed class MenuI18nSeedArchitectureTests
         {
             typeof(InstallSeedCatalog).Assembly,
             typeof(Modules.DocumentLibrary.DocumentLibraryModule).Assembly,
+            typeof(MudAdmin.Modules.OrgSync.Core.OrgSyncModule).Assembly,
             typeof(MudAdmin.Modules.Workflow.WorkflowModule).Assembly
         };
         var contributors = assemblies

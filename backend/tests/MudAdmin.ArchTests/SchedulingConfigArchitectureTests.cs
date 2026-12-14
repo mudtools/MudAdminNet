@@ -10,6 +10,7 @@ using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
+using MudAdmin.Modules.OrgSync.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Attributes;
@@ -183,6 +184,7 @@ public sealed class SchedulingConfigArchitectureTests
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly,
+            OrgSyncJobsModule.Assembly,
             DemoJobsModule.Assembly);
 
     /// <summary>任务清单的唯一来源：共享文件的 SchedulingSlices（宿主只声明用哪个切片）。</summary>

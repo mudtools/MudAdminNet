@@ -82,7 +82,7 @@ public sealed class InfrastructureBoundaryTests
         ("AWSSDK.S3", ["MudAdmin.Platform.Storage"]),
         // 字段加密（BCrypt 除外）随加密能力下沉 Hosting
         ("BouncyCastle", ["MudAdmin.Infrastructure.Hosting"]),
-        ("Microsoft.Extensions.Http", [Identity, Platform, Ai, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core"]),
+        ("Microsoft.Extensions.Http", [Identity, Platform, Ai, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core", "MudAdmin.Modules.OrgSync.Core"]),
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
         ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),

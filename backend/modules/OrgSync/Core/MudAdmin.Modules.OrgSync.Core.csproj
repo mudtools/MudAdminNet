@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Modules.OrgSync</RootNamespace>
+    <AssemblyName>MudAdmin.Modules.OrgSync.Core</AssemblyName>
+  </PropertyGroup>
+
+  <!-- Core：领域 / 应用 / 持久化 / 读模型（不含 Controllers 与 Jobs）。
+       只允许引用 SharedKernel / Api.Contracts / Infrastructure.Abstractions（InfrastructureBoundaryTests 门禁）。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+</Project>
