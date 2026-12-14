@@ -246,7 +246,7 @@ dotnet run --project hosts/MudAdmin.Worker       # 合并执行端（单进程�
 
 **执行端（JobWorker / AiWorker / Worker）部署要点**：三者都没有 `/install` 入口，不需要执行安装。连接参数来自 Api 安装向导的产物，部署时任选其一：
 
-- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development`（或等价的 `Local`）启动；跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`appsettings.Local.json` 已移除。
+- **本地发布调试**：把 Api 目录下的 `appsettings.Install.json` 复制到执行端目录（各持一份快照），以 `DOTNET_ENVIRONMENT=Development`（或等价的 `Local`）启动；`run.workers.ps1`（`run.workers.bat`）可自动完成拷贝并交互选择集成 / 分开形态启动。跨宿主开发覆盖（开发加密口令、`Scheduling:UseAdoStore=true`、`Oss:RootPath`）由仓库自带的 `appsettings.Shared.Development.json` 提供，`appsettings.Local.json` 已移除。
 - **Aspire 开发编排**：由 AppHost 的 `WithReference` 同时向各宿主注入连接环境变量，无需复制文件。
 - **生产 / 集群**：由容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`，禁止跨进程文件共享。
 
@@ -359,7 +359,7 @@ pnpm check:artifacts   # 构建产物完整性
 
 | 形态 | 说明 |
 | --- | --- |
-| 本地发布 | `backend/publish.bat` 发布 Api，`run.bat` 启动；执行端各自发布到独立目录并分发 `appsettings.Install.json` 快照 |
+| 本地发布 | `backend/publish.ps1`（`publish.bat` 为单行启动器，兼容 `/开关` 与 `-开关` 两种写法）发布 Api，`run.ps1`（`run.bat`）启动 Api；`run.workers.ps1`（`run.workers.bat`）交互选择执行端形态（集成 `mergedworker` 或分开 `jobworker` + `aiworker`）并启动，启动前自动把 `appsettings.Install.json` 与 `install-state.json` 拷贝到执行端运行目录 |
 | 容器 | `backend/hosts/MudAdmin.Api/Dockerfile`、`backend/hosts/MudAdmin.JobWorker/Dockerfile`（SDK 发布 → aspnet 运行时）；前端静态站见 `frontend/scripts/deploy/Dockerfile` + `nginx.conf` |
 | 编排 | `Deployment:Profile` 决定形态：`Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动） |
 
