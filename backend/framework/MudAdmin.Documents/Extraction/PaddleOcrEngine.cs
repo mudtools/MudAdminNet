@@ -18,15 +18,11 @@ namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
 /// 文档 OCR（SimdPaddleOCR 纯托管推理 + 内置中文模型），实现 <see cref="IDocumentOcrEngine"/>。
-/// <b>行框而不是字符框</b>：识别行本身就是区域归属、表格填充与首坐标的粒度，不再打开 CTC 对齐。
-/// <b>印章不混入正文</b>：只经 <see cref="RecognizeSealAsync"/> 产出独立片段，不追加到整页文本末尾。
-/// <b>执行档位可配</b>：<c>Ai:Rag:Ocr:*</c> + 扁平键 <c>OcrModelSize</c> 由
-/// <see cref="DocumentExtractionLimitsFactory.BuildOcrProfile"/> 单点映射进 <see cref="OcrExecutionProfile"/>；
-/// 进程启动后固定，改配置需重启执行端。
-/// <b>并发安全</b>：用 <c>SemaphoreSlim(Concurrency)</c> 限流而非全局串行；推理是同步 P/Invoke，
-/// 取消/超时只能在排队与推理前后生效。
-/// <b>像素守卫</b>（FR-OCR-3）：先用 <see cref="SKCodec"/> 读图片头尺寸，超过
-/// <see cref="OcrImageSize.MaxPixels"/> 时按比例缩小解码，杜绝解压炸弹。
+/// 识别行即区域归属/表格填充/首坐标粒度（行框而非字符框），不再做 CTC 对齐；印章只经 <see cref="RecognizeSealAsync"/> 产出独立片段，不混入整页文本。
+/// 执行档位 <c>Ai:Rag:Ocr:*</c> + 扁平键 <c>OcrModelSize</c> 由 <see cref="DocumentExtractionLimitsFactory.BuildOcrProfile"/> 映射进
+/// <see cref="OcrExecutionProfile"/>，进程启动后固定（改配置需重启执行端）。
+/// 并发用 <c>SemaphoreSlim(Concurrency)</c> 限流而非全局串行；推理是同步 P/Invoke，取消/超时只在排队与推理前后生效。
+/// 像素守卫（FR-OCR-3）：先用 <see cref="SKCodec"/> 读图片头尺寸，超过 <see cref="OcrImageSize.MaxPixels"/> 按比例缩小解码，杜绝解压炸弹。
 /// </summary>
 public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
 {

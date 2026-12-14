@@ -3,16 +3,12 @@ using System.Diagnostics.Metrics;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 知识检索可观测指标：<see cref="System.Diagnostics.Metrics"/> 无外部依赖，不违反模块边界；
-/// 导出走平台既有 OpenTelemetry 管道（平台未接入时指标仅在进程内可读，本轮不引入 exporter）。
+/// 知识检索可观测指标：<see cref="System.Diagnostics.Metrics"/> 无外部依赖、不违反模块边界，导出走平台既有 OpenTelemetry 管道（未接入时仅在进程内可读）。
 /// <para>
-/// <b>为什么放在 Contracts 而不是知识模块</b>：指标由两处共同埋点——检索侧（知识模块的
-/// <c>AiKnowledgeRetriever</c>）与对话侧（<c>MudAdmin.Ai</c> 的多轮改写 / Multi-Query 扩展）。
-/// 框架层不能反向依赖模块，因此把 Meter 与全部 instrument 收敛到契约层，两侧共用同一份定义，
-/// 避免出现两个同名 Meter、两套口径。
+/// Meter 与全部 instrument 收敛在契约层：检索侧（<c>AiKnowledgeRetriever</c>）与对话侧（多轮改写 / Multi-Query 扩展）共用同一份定义，避免两个同名 Meter、两套口径。
 /// </para>
 /// <para>
-/// 维度只到 <c>vector:{modelKey}</c> 级，不带 collection / 变体，避免指标维度爆炸（R-07）。
+/// 维度只到 <c>vector:{modelKey}</c> 级，不带 collection / 变体，避免指标维度爆炸。
 /// </para>
 /// </summary>
 public static class AiKnowledgeMetrics

@@ -1,17 +1,13 @@
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// 分块结果（模块内富模型）。
-/// <b>坐标契约</b>（四条不变量由 <c>ChunkCoordinateContractTests</c> 强制）：
+/// 分块结果（模块内富模型）。<b>坐标契约</b>（四条不变量由 <c>ChunkCoordinateContractTests</c> 强制）：
 /// <list type="number">
-/// <item><description><see cref="PrefixText"/> 为空时 <c>fullText[StartPosition..EndPosition] == Text</c>；
-/// 非空时 <c>Text == PrefixText + fullText[StartPosition..EndPosition]</c>。</description></item>
-/// <item><description>任意策略下 <c>0 &lt;= StartPosition &lt;= EndPosition &lt;= fullText.Length</c>；
-/// 仅空正文的语义占位块允许零长区间，其余块必须 <c>Start &lt; End</c>。</description></item>
-/// <item><description>父子模式下子块区间必须落在父块区间内。</description></item>
+/// <item><see cref="PrefixText"/> 为空时 <c>fullText[StartPosition..EndPosition] == Text</c>，否则 <c>Text == PrefixText + 该切片</c>。</item>
+/// <item><c>0 &lt;= StartPosition &lt;= EndPosition &lt;= fullText.Length</c>；仅空正文语义占位块允许零长区间，其余须 <c>Start &lt; End</c>。</item>
+/// <item>父子模式下子块区间必须落在父块区间内。</item>
 /// </list>
-/// <see cref="Text"/> 是<b>完整喂养文本</b>（embedding 与上下文都用它，可含前缀），前缀单独放 <see cref="PrefixText"/>；
-/// <see cref="StartPosition"/>/<see cref="EndPosition"/> 为相对全文的 UTF-16 字符区间，引用据此回链原文。
+/// <see cref="Text"/> 是完整喂养文本（embedding 与上下文均用它，可含前缀），前缀单列 <see cref="PrefixText"/>；两个位置属性为全文 UTF-16 字符区间，供引用回链。
 /// </summary>
 public sealed record TextChunk
 {

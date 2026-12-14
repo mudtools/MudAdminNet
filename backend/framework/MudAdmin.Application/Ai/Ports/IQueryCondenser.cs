@@ -2,15 +2,9 @@ namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
 /// 多轮查询改写：把带指代的追问改写为<b>独立、自包含</b>的检索查询。
-/// <para>
-/// 只服务于知识检索，<b>不进入</b>对话 prompt——用户原文仍原样送给模型，改写结果只替换
+/// 只服务知识检索，<b>不进入</b>对话 prompt——用户原文原样送模型，改写结果只替换
 /// <c>AiKnowledgeRetrievalRequest.Question</c>。
-/// </para>
-/// <para>
-/// 位置说明：本契约与 <see cref="AiModelDescriptor"/> 同处 <c>Application/Ai/Ports</c>，
-/// 而不是方案原写的 <c>Api.Contracts/Ai</c>——请求必须携带"智能体当前对话模型"以复用同一模型与配额口径，
-/// 而 <c>AiModelDescriptor</c> 定义在 Application 层（Api.Contracts 不得反向依赖）。
-/// </para>
+/// 请求携带 <see cref="AiModelDescriptor"/>（智能体当前对话模型）以复用同一模型与配额口径。
 /// </summary>
 public sealed record ConversationTurn(string Role, string Content);
 

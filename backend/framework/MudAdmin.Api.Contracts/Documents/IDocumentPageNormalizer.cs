@@ -8,18 +8,14 @@ namespace MudAdmin.Api.Contracts.Documents;
 public sealed record DocumentNormalizationOptions(bool CorrectOrientation = true, bool Unwarp = false);
 
 /// <summary>
-/// 归一化结果：<see cref="Page"/> 是正向光栅（像素尺寸 = 正向页宽高 × dpi/72）。
-/// 对外坐标必须是原始显示坐标，正向光栅坐标须经 <see cref="ToSource"/> 逆映射——全链路唯一实现，
-/// 下游不得再出现角度分支。90°/270° 宽高交换：<see cref="Page"/> 的 <see cref="DocumentPageImage.PageWidth"/>
-/// 是正向宽（= 原始高），逆映射回到 <see cref="SourceWidth"/>/<see cref="SourceHeight"/> 边界内。
+/// 归一化结果：<see cref="Page"/> 是正向光栅（像素尺寸 = 正向页宽高 × dpi/72）；对外坐标必须是原始显示坐标，
+/// 正向光栅坐标经 <see cref="ToSource"/> 逆映射（全链路唯一实现，下游不得再出现角度分支）。90°/270° 宽高交换：
+/// <see cref="DocumentPageImage.PageWidth"/> 是正向宽（= 原始高），逆映射回到 <see cref="SourceWidth"/>/<see cref="SourceHeight"/> 边界内。
 /// </summary>
 /// <param name="Page">正向光栅 + 正向几何</param>
-/// <param name="SourceWidth">原始渲染页显示宽（pt）</param>
-/// <param name="SourceHeight">原始渲染页显示高（pt）</param>
-/// <param name="OrientationDegrees">为转正所做的顺时针角度（0/90/180/270）</param>
-/// <param name="Unwarped">是否做过展平（坐标视为近似值）</param>
-/// <param name="FailureKind">归一化失败分类（失败时返回原光栅，不阻断抽取）</param>
-/// <param name="Note">降级原因</param>
+/// <param name="SourceWidth">原始渲染页显示宽（pt）</param><param name="SourceHeight">原始渲染页显示高（pt）</param>
+/// <param name="OrientationDegrees">顺时针转正角度（0/90/180/270）</param><param name="Unwarped">是否展平（坐标视为近似值）</param>
+/// <param name="FailureKind">归一化失败分类（失败时返回原光栅，不阻断抽取）</param><param name="Note">降级原因</param>
 public sealed record DocumentNormalizedPage(
     DocumentPageImage Page,
     double SourceWidth,
@@ -67,12 +63,8 @@ public sealed record DocumentNormalizedPage(
 /// <summary>
 /// 页面归一化端口（docs/需求说明-06-AI知识库.md）：方向校正 + 可选展平。
 /// <para>
-/// 与版面分析拆开的理由：<c>LayoutAnalysisEnabled=false</c> 是部署可选项，但方向校正对 OCR 仍有价值；
-/// 归一化解决“看得正”，版面解决“看得懂”，两者开关与失败互不绑架。
-/// </para>
-/// <para>
-/// <b>失败降级</b>：方向/展平模型加载或推理失败 → 返回原光栅 + 角度 0 + <see cref="DocumentNormalizedPage.Note"/>，
-/// 不阻断抽取、不抛业务异常。
+/// 归一化解决“看得正”、版面解决“看得懂”，开关与失败互不绑架（<c>LayoutAnalysisEnabled=false</c> 时方向校正仍有效）。
+/// <b>失败降级</b>：模型加载或推理失败返回原光栅 + 角度 0 + <see cref="DocumentNormalizedPage.Note"/>，不阻断抽取、不抛业务异常。
 /// </para>
 /// </summary>
 public interface IDocumentPageNormalizer

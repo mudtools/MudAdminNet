@@ -5,16 +5,11 @@ namespace MudAdmin.Api.Contracts.Documents;
 /// <summary>
 /// 配置 → <see cref="DocumentExtractionLimits"/> 的<b>唯一</b>映射点（docs/需求说明-06-AI知识库.md）。
 /// <para>
-/// 为什么必须单点：抽取结果缓存键与索引 digest 都按“生效值”计算。
-/// 一旦附件路径、索引路径各自映射一遍，很容易出现“索引器以为版面开着、抽取器按关闭执行”，
-/// 于是改了开关 digest 不变、旧分段被静默复用（比崩溃更难查）。
-/// 因此这里只做两件事：<b>体积/页数/DPI 的来源选择</b> 与 <b>Rag 开关 + 模型规格的统一附加</b>。
+/// 必须单点：缓存键与索引 digest 都按生效值计算；各路径自行映射会出现“索引器以为版面开着、抽取器按关闭执行”，改了开关 digest 不变、旧分段被静默复用。
+/// 这里只做两件事：体积/页数/DPI 的来源选择，以及 Rag 开关与模型规格的统一附加。
 /// </para>
 /// <para>
-/// 放在 Contracts 而不是 Documents：索引模块只允许引用 SharedKernel / Api.Contracts /
-/// Infrastructure.Abstractions（ArchTests 门禁），拿不到 Documents 内部类型；
-/// 而映射需要同时读 <see cref="AiAttachmentOptions"/> 与 <see cref="AiRagOptions"/>，
-/// 只有 Contracts 这一层能同时看见二者。
+/// 放在 Contracts 而非 Documents：映射需同时读 <see cref="AiAttachmentOptions"/> 与 <see cref="AiRagOptions"/>，只有本层能同时看见二者。
 /// </para>
 /// </summary>
 public static class DocumentExtractionLimitsFactory

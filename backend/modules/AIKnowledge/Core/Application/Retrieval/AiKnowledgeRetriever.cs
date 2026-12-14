@@ -17,19 +17,10 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 知识检索实现。
-/// <para>
-/// <b>权限口径</b>：知识库是资源级授权对象。检索前先按当前用户的 <c>read</c> 可见性收紧
-/// Agent 绑定的知识库集合，再进入召回；上下文与引用均由同一批可见目标产生，避免
-/// "列表不可见但对话可读"的越权。历史会话引用另由 <c>IAiCitationAccessChecker</c> 复核。
-/// </para>
-/// <para>
-/// <b>召回链路</b>：向量召回（多模型/多存储）+ 关键词召回（本地分段 LIKE 粗筛后内存打分）
-/// 一并进入融合（默认加权求和，`FusionMode=Rrf` 可回退名次融合）；空结果按「放宽阈值 → 纯向量兜底」三级降级；
-/// 库级 rank feature 开启时按「融合分 + 标签相似度 + 块重要度」重排；
-/// 智能体配置了 Rerank 模型且总开关开启时，对融合后的候选做重排（送排文本按标题/关键词/问题加权），
-/// 未配置、模型不可用或调用失败均降级为融合原顺序；父子模式下命中的子块聚合提升为父块正文喂给模型。
-/// </para>
+/// 知识检索实现。<b>权限口径</b>：检索前按当前用户 <c>read</c> 可见性收紧 Agent 绑定库集合，
+/// 上下文与引用均由该批目标产生，避免"列表不可见但对话可读"的越权；历史会话引用另由 <c>IAiCitationAccessChecker</c> 复核。
+/// <b>召回链路</b>：向量召回（多模型/多存储）+ 关键词召回进入融合（默认加权求和，FusionMode=Rrf 回退名次融合），空结果三级降级（放宽阈值 → 纯向量兜底）；
+/// rank feature 按「融合分 + 标签相似度 + 块重要度」重排；Rerank 开启时重排（送排文本按标题/关键词/问题加权），失败降级为融合原顺序；父子模式子块提升为父块正文。
 /// </summary>
 public sealed partial class AiKnowledgeRetriever(
     IAiKnowledgeRepository repository,

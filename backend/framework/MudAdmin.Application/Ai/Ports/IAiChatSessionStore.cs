@@ -4,19 +4,13 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 会话上下文（读取侧）：<paramref name="ContextReset"/>=true 表示模型变更或超过活跃窗口，
-/// 调用方必须<b>不带</b>历史重开上下文（并向前端下发一次性提示）。
-/// <para>
-/// 摘要压缩：<paramref name="DroppedThroughSeq"/> &gt; 0 表示裁剪掉的历史覆盖到该 seq（含更早未加载轮次）；
-/// <paramref name="CachedSummary"/> 非空表示库内摘要已覆盖全部被裁剪内容，可直接复用（无需再调 LLM）；
-/// <paramref name="Dropped"/> 是被裁剪轮次（仅含已加载部分，供摘要转写）。
-/// </para>
-/// <para>
-/// 压缩来源：<paramref name="CompactionSource"/> 为
-/// <see cref="AiCompactionSources.Trigger"/>（达 token 阈值主动压缩）/
-/// <see cref="AiCompactionSources.Passive"/>（未达阈值但因预算被动裁剪）/ null（无裁剪）。
-/// 调用方据此决定「是否调用摘要器」与「是否写审计记录」。
-/// </para>
+/// 会话上下文（读取侧）：<paramref name="ContextReset"/>=true 表示模型变更或超活跃窗口，调用方须<b>不带</b>历史重开上下文（并向前端下发一次性提示）。
+/// <paramref name="DroppedThroughSeq"/>&gt;0：裁剪覆盖到该 seq（含更早未加载轮次）；
+/// <paramref name="CachedSummary"/> 非空：库内摘要已覆盖全部裁剪内容，可直接复用（免再调 LLM）；
+/// <paramref name="Dropped"/>：被裁剪轮次（仅含已加载部分，供摘要转写）。
+/// 压缩来源 <paramref name="CompactionSource"/>：<see cref="AiCompactionSources.Trigger"/>（达阈值主动压缩）、
+/// <see cref="AiCompactionSources.Passive"/>（未达阈值但按预算被动裁剪）、null（无裁剪）。
+/// 调用方据此决定是否调摘要器与写审计。
 /// </summary>
 public sealed record AiChatSessionContext(
     string SessionId,
@@ -106,14 +100,12 @@ public sealed record AiChatUsageSnapshot(
 public interface IAiChatSessionStore
 {
     /// <summary>
-    /// 读取会话上下文：会话不存在返回 null；模型、智能体、发布版本变更或超过活跃窗口时
-    /// 返回 <see cref="AiChatSessionContext.ContextReset"/>=true 且消息为空。
-    /// 消息按时间正序返回，并按 <paramref name="maxTurns"/> 条数、<paramref name="maxChars"/> 字符预算
-    /// 与 <paramref name="maxTokens"/> token 预算裁剪（token 口径与调用方同源）。
+    /// 读取会话上下文：会话不存在返回 null；模型/智能体/发布版本变更或超活跃窗口时返回
+    /// <see cref="AiChatSessionContext.ContextReset"/>=true 且消息为空；消息按时间正序，
+    /// 并按 <paramref name="maxTurns"/>/<paramref name="maxChars"/>/<paramref name="maxTokens"/> 三条预算裁剪（token 口径与调用方同源）。
     /// </summary>
     /// <param name="compaction">
-    /// 压缩策略：历史 token 达到触发比时收紧到目标水位（<see cref="AiChatSessionContext.CompactionSource"/>=trigger），
-    /// 否则用满额预算被动裁剪（passive）；null 表示不区分来源。
+    /// 压缩策略：历史 token 达触发比时收紧到目标水位（<see cref="AiChatSessionContext.CompactionSource"/>=trigger），否则按满额预算被动裁剪（passive）；null 不区分来源。
     /// </param>
     Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
         long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,

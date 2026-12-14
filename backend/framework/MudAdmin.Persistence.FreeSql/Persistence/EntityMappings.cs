@@ -8,18 +8,13 @@ using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 namespace MudAdmin.Persistence.FreeSql.Persistence;
 
 /// <summary>
-/// FreeSql 实体映射注册表与自检（显式声明，替代原先"全局蛇形命名 + 首个 *Id 推导主键"的宽泛约定）。
+/// FreeSql 实体映射注册表与自检（显式声明，替代原「全局蛇形命名 + 首个 *Id 推导主键」约定）。
+/// 要点：实体显式声明表名与每列列名/可空性/长度/位置，主键与复合主键显式标注；主键为应用侧雪花 ID，
+/// 故 IsIdentity(false)；计算属性（DomainEvents/IsAdmin 等）显式 IsIgnore；配置完立即校验表名/列名/主键，
+/// 遗漏即启动失败而非运行期拼错 SQL；已配置类型集合供 ArchTests 交叉校验，漏配被门禁拦截。
+/// 核心映射用 FreeSql Fluent，模块映射经 ORM 无关的 <c>IEntityMappingContributor</c> 声明并由
+/// <see cref="FreeSqlEntityMappingContext"/> 适配落库。
 /// </summary>
-/// <remarks>
-/// 设计要点：
-/// 1. 每个实体显式声明表名、每一列的列名/可空性/长度/位置，主键与复合主键显式标注；
-/// 2. 所有实体的主键为应用侧雪花 ID，因此 IsIdentity(false)（不用数据库自增）；
-/// 3. 计算属性（DomainEvents/IsAdmin 等）显式 IsIgnore，避免被当成列；
-/// 4. 配置完成后立即校验（表名/列名/主键），任何遗漏在启动时直接失败，而不是运行期拼出错误 SQL；
-/// 5. 已配置类型集合供 ArchTests 与领域实体清单交叉校验，新增实体漏配会被门禁拦截。
-/// 核心映射直接使用 FreeSql Fluent；业务模块映射经 ORM 无关的 <c>IEntityMappingContributor</c> 声明，
-/// 由 <see cref="FreeSqlEntityMappingContext"/> 适配落库。
-/// </remarks>
 public static class FreeSqlEntityMappings
 {
     private static readonly object Gate = new();

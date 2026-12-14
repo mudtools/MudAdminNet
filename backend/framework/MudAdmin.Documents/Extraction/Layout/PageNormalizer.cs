@@ -11,19 +11,10 @@ using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 页面归一化（docs/需求说明-06-AI知识库.md）：整页方向分类 + 可选 UVDoc 展平，输出**正向光栅**。
-/// <para>
-/// 与版面分析拆开：<c>LayoutAnalysisEnabled=false</c> 是部署可选项，但方向校正对 OCR 仍有价值；
-/// 归一化解决“看得正”，版面解决“看得懂”，两者开关与失败互不绑架。
-/// </para>
-/// <para>
-/// <b>坐标</b>：旋转只改变推理输入；<see cref="DocumentNormalizedPage.ToSource"/> 是逆映射的唯一出口，
-/// 版面/表格/行框都经它回到原始显示坐标。
-/// </para>
-/// <para>
-/// <b>失败降级</b>：方向/展平模型加载或推理失败 → 返回原光栅 + 0° + 注记，不阻断抽取、不抛业务异常。
-/// 展平输出与输入同尺寸但像素非线性重采样，该页坐标视为近似值（诊断注记）。
-/// </para>
+/// 页面归一化（docs/需求说明-06-AI知识库.md）：整页方向分类 + 可选 UVDoc 展平，输出正向光栅。
+/// 与版面分析拆开：两者开关与失败互不绑架——归一化解决“看得正”，版面解决“看得懂”，方向校正对 OCR 仍有价值。
+/// 旋转只改变推理输入；<see cref="DocumentNormalizedPage.ToSource"/> 是逆映射唯一出口，版面/表格/行框都经它回到原始显示坐标。
+/// 方向/展平模型加载或推理失败 → 返回原光栅 + 0° + 注记，不阻断抽取、不抛业务异常；展平输出同尺寸但像素非线性重采样，坐标视为近似值。
 /// </summary>
 public sealed partial class PageNormalizer(ILogger<PageNormalizer> logger) : IDocumentPageNormalizer
 {

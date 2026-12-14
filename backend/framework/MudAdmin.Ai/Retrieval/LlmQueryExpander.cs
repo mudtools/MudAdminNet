@@ -10,19 +10,11 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Retrieval;
 
 /// <summary>
-/// Multi-Query 查询扩展实现：一次 LLM 调用产出 N 个不同视角的检索查询。
-/// <para>
-/// <b>指令来源</b>：平台槽位 <c>rag.query.expand</c>（保存即生效）→ 缺失/熔断时回退内置常量
-/// （docs/需求说明-05-AI.md）。
-/// </para>
-/// <para>
-/// <b>失败语义</b>：超时 / 异常 / 空输出一律降级为"不扩展"（<c>Expanded=false</c>），绝不抛出。
-/// 唯一例外是调用方自身取消（<c>ct</c> 已取消）时随主流程终止。
-/// </para>
-/// <para>
-/// <b>成本控制</b>：总开关 <c>Ai:Rag:QueryExpandEnabled</c> 默认关闭；变体数由
-/// <c>QueryExpandMaxVariants</c> 封顶；整体受 <c>RetrievalTimeoutSeconds</c> 兜底。
-/// </para>
+/// Multi-Query 查询扩展：一次 LLM 调用产出 N 个不同视角的检索查询。
+/// <b>指令来源</b>：平台槽位 <c>rag.query.expand</c>（保存即生效），缺失/熔断回退内置常量
+/// （docs/需求说明-05-AI.md）；超时/异常/空输出降级为不扩展（<c>Expanded=false</c>），绝不抛出，
+/// 仅调用方自身取消时随主流程终止。
+/// <b>成本控制</b>：总开关 <c>Ai:Rag:QueryExpandEnabled</c> 默认关闭，变体数由 <c>QueryExpandMaxVariants</c> 封顶，整体受 <c>RetrievalTimeoutSeconds</c> 兜底。
 /// </summary>
 public sealed partial class LlmQueryExpander(
     IAiChatClientProvider clientProvider,

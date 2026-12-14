@@ -6,17 +6,13 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 流程引擎门面：对外暴露工作流的全部用例入口，自身不再持有流转逻辑，只做「取参 + 委派 + 返回」。
-/// 推进与状态语义由 <c>Application/Engine/</c> 下的协作者承担：
-/// <list type="bullet">
-/// <item><see cref="WorkflowInstanceStarter"/> 发起；<see cref="WorkflowNextTaskPlanner"/> 待办与等待行；</item>
-/// <item><see cref="WorkflowTaskCompletionService"/> 办理/退回/拿回；<see cref="WorkflowTaskMutationService"/> 改派/转办/加减签/认领；</item>
-/// <item><see cref="WorkflowAdvancementService"/> 网关展开/汇聚/穿透/终点；<see cref="WorkflowEventWaitService"/> 事件与超时；</item>
-/// <item><see cref="WorkflowInstanceLifecycleService"/> 终止/撤销/挂起/删除；<see cref="WorkflowInterventionService"/> 跳转/复活/迁移；</item>
-/// <item><see cref="WorkflowSubProcessService"/> 子流程；<see cref="WorkflowTaskWriter"/> / <see cref="WorkflowNotifier"/> 写入与通知。</item>
-/// </list>
-/// 跨子域入口：表单用例经 <see cref="IWorkflowInstanceFacade"/> 调用，不直接依赖本类型。
-/// 并发安全：待办关闭为条件更新（后到者失败），事件等待行由扫描侧抢占后串行处理。
+/// 流程引擎门面：对外暴露工作流全部用例入口，自身只「取参 + 委派 + 返回」；推进语义由 <c>Application/Engine/</c> 协作者承担：
+/// <see cref="WorkflowInstanceStarter"/> 发起；<see cref="WorkflowNextTaskPlanner"/> 待办与等待行；
+/// <see cref="WorkflowTaskCompletionService"/> 办理/退回/拿回；<see cref="WorkflowTaskMutationService"/> 改派/转办/加减签/认领；
+/// <see cref="WorkflowAdvancementService"/> 网关展开/汇聚/穿透/终点；<see cref="WorkflowEventWaitService"/> 事件与超时；
+/// <see cref="WorkflowInstanceLifecycleService"/> 终止/撤销/挂起/删除；<see cref="WorkflowInterventionService"/> 跳转/复活/迁移；
+/// <see cref="WorkflowSubProcessService"/> 子流程；<see cref="WorkflowTaskWriter"/> / <see cref="WorkflowNotifier"/> 写入与通知。
+/// 表单用例经 <see cref="IWorkflowInstanceFacade"/> 调用，不直接依赖本类型；并发：待办关闭为条件更新（后到者失败），事件等待行由扫描侧抢占后串行处理。
 /// </summary>
 public sealed class WorkflowEngine(
     WorkflowTaskMutationService mutations,
@@ -86,14 +82,12 @@ public sealed class WorkflowEngine(
         => eventWaits.FireAsync(eventWaitId, payload, ct);
 
     /// <summary>
-    /// 启动事件触发：按等待行定位开始节点 →
-    /// 生成实例与申请节点待办 → 申请节点自动通过（AUTO_PASS，启动事件没有人工申请人）→ 按跳转线生成后续待办。
-    /// <para>
-    /// <paramref name="advanceWait"/> 为 true 时由到期扫描/消息投递驱动：定时启动按触发策略推进或终结等待行，
-    /// 消息启动订阅常驻（只累加触发次数、状态保持 WAITING）；为 false 时为运维手动补发，不读写等待行，
-    /// 定时任务的下次触发时间与消息订阅均不受影响（源端同为「补发不推进」语义）。
-    /// </para>
-    /// 返回新建实例 id；扫描路径下定义/节点已不可用（等待行被置 DEAD）时返回 null。
+    /// 启动事件触发：按等待行定位开始节点 → 生成实例与申请节点待办 → 申请节点自动通过
+    /// （AUTO_PASS，无人工申请人）→ 按跳转线生成后续待办。
+    /// <paramref name="advanceWait"/>=true 由到期扫描/消息投递驱动：定时启动按触发策略推进或终结等待行；
+    /// 消息启动订阅常驻（只累加触发次数、状态保持 WAITING）。false 为运维手动补发，不读写等待行，
+    /// 也不影响定时任务下次触发时间与消息订阅。
+    /// 返回新建实例 id；扫描路径下定义/节点不可用（等待行置 DEAD）时返回 null。
     /// </summary>
     public Task<long?> TryStartFromWaitAsync(long eventWaitId, string? businessId,
         IReadOnlyDictionary<string, object?>? extraVariables, bool advanceWait, CancellationToken ct)

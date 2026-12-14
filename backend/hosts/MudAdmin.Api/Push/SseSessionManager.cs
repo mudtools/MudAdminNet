@@ -12,16 +12,12 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Api.Push;
 
 /// <summary>
-/// SSE 推送会话管理器（docs/需求说明-01-系统基础设施.md）
+/// SSE 推送会话管理器（docs/需求说明-01-系统基础设施.md），仅宿主持有（SSE 依赖 HttpContext 响应流），经 IPushSessionManager 端口暴露给业务侧。
 /// <list type="bullet">
-/// <item>会话按 (userId, connectionId) 登记在当前节点：同一标签页重连幂等替换旧连接（旧连接收 <c>kicked</c>），
-/// 不同标签页各自一个 <c>connectionId</c> 并存，互不踢线；</item>
-/// <item>所有移除一律"实例比对"（<see cref="TryRemove"/>）：旧请求的收尾永远摘不掉重连后的新会话；</item>
-/// <item>关闭动作只发信号（<see cref="SseClient.CloseAsync"/>），由控制器收口结束 HTTP 请求，不再跨线程 Dispose 响应流；</item>
-/// <item>启动时订阅 Redis 主题（global:message）与 session-revoked；主题不可用时降级为本节点投递（推送是旁路能力）；</item>
-/// <item>后台心跳（默认 60s 注释帧）维护连接活性，写失败即摘除失效连接；并按周期复验会话有效性。</item>
+/// <item>会话按 (userId, connectionId) 登记在当前节点：同一标签页重连幂等替换旧连接（旧连接收 kicked），不同标签页各自 connectionId 并存互不踢线；</item>
+/// <item>所有移除一律实例比对（TryRemove）：旧请求的收尾摘不掉重连后的新会话；关闭只发信号（SseClient.CloseAsync），由控制器收口结束 HTTP 请求，不跨线程 Dispose 响应流；</item>
+/// <item>启动时订阅 Redis 主题 global:message 与 session-revoked，主题不可用时降级为本节点投递；后台心跳（默认 60s 注释帧）维护活性，写失败即摘除失效连接并周期复验会话有效性。</item>
 /// </list>
-/// 仅宿主持有（SSE 依赖 HttpContext 响应流），以 <see cref="IPushSessionManager"/> 端口暴露给业务侧。
 /// </summary>
 public sealed partial class SseSessionManager : IPushSessionManager, IHostedService, IRedisReconnectHandler, IDisposable
 {

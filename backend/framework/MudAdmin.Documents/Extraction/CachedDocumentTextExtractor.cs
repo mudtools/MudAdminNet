@@ -10,18 +10,9 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 抽取结果进程内缓存装饰器（docs/需求说明-05-AI.md / F6）：
-/// 附件、知识库索引、远程文件与 AI 文档读取共享同一份解析结果，扫描件 OCR 不会被反复触发。
-/// <para>
-/// <b>为什么自持缓存容器</b>：<c>AddMemoryCache</c> 已由 Caching.Redis 注册，事后追加
-/// <c>SizeLimit</c> 会让所有未声明 <c>Size</c> 的条目抛异常；这里用独立的有界字典把
-/// “条目必须计价”的约束限制在本组件内部，不影响其他缓存消费者。
-/// </para>
-/// <para>
-/// 键为 <c>SHA256(内容) + 扩展名 + 解析上限</c>，同一内容在不同上限下分别缓存；
-/// 成功结果保留 30 分钟，失败结果只保留 1 分钟，避免同一坏文件反复 OCR。
-/// 不带 limits 的重载按 <see cref="DocumentExtractionLimitsFactory"/> 归一后同样走缓存（FR-OCR-2）。
-/// </para>
+/// 抽取结果进程内缓存装饰器（docs/需求说明-05-AI.md / F6）：附件、知识库索引、远程文件与 AI 文档读取共享同一份解析结果，避免扫描件 OCR 反复触发。
+/// 自持有界字典而非 AddMemoryCache：后者已注册，事后追加 SizeLimit 会让未声明 Size 的条目抛异常；
+/// 键 = SHA256(内容) + 扩展名 + 解析上限，成功 30 分钟、失败 1 分钟；不带 limits 的重载按 DocumentExtractionLimitsFactory 归一后同样走缓存。
 /// </summary>
 public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
 {

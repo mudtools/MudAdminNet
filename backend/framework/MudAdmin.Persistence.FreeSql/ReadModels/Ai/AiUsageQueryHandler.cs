@@ -5,18 +5,12 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 
 /// <summary>
-/// 用量总览读模型（docs/需求说明-05-AI.md）：
-/// 聚合全在数据库侧完成（GroupBy + Count/Sum），不把明细行拉进内存；
-/// 为避免方言差异，<b>不</b>用条件聚合（COUNT(CASE WHEN…)），失败数单独一次分组查询后在内存合并。
-/// <para>
-/// token 口径：非流式取响应的 UsageContent；流式汇总各增量的 UsageContent。
-/// 上游未回传用量时 token 记 0（不估算），故“上游不支持用量”会体现为 token=0 而非错误。
-/// </para>
-/// <para>
-/// 父子轮归因：子智能体调用也写一行用量，但看板按「一次请求一行」统计——
-/// 调用次数/失败数/耗时/降级数只计父行（<see cref="SysAiUsage.ParentTurnId"/> 为空），
-/// 否则 TotalCalls 会随引用深度翻倍；token 是真实消耗（含子轮），仍按全量行汇总。
-/// </para>
+/// 用量总览读模型（docs/需求说明-05-AI.md）：聚合全在库侧完成（GroupBy + Count/Sum），不拉明细进内存；
+/// 为避免方言差异<b>不</b>用条件聚合（COUNT(CASE WHEN…)），失败数单独分组查询后在内存合并。
+/// token 口径：非流式取响应 UsageContent，流式汇总各增量；上游未回传用量时 token 记 0（不估算），
+/// 故「上游不支持用量」表现为 token=0 而非错误。
+/// 父子轮归因：子智能体调用也写一行，但调用次数/失败数/耗时/降级数只计父行
+/// （<see cref="SysAiUsage.ParentTurnId"/> 为空），否则 TotalCalls 随引用深度翻倍；token 含子轮仍全量汇总。
 /// </summary>
 public sealed class GetAiUsageOverviewQueryHandler(
     IFreeSql fsql,

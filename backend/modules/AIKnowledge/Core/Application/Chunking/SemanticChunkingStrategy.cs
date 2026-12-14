@@ -6,16 +6,10 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
-/// 语义分块策略（Semantic）：<see cref="IChunkingStrategy"/> 的正式实现。
-/// <para>
-/// 句向量由索引器预计算后经 <see cref="ChunkingOptions.SentenceVectors"/> 传入；缺省时退化为递归分块
-/// 并记 Warning（<b>不静默</b>——分段查看与召回调试需要知道当前并非语义切分）。
-/// </para>
-/// <para>
-/// 结构化元数据：<see cref="ChunkingOptions.CrossSectionBreak"/> 为 true 时按 section 边界分区，
-/// 每个分区独立分组并回填 <see cref="TextChunk.Heading"/>/<see cref="TextChunk.Page"/>，
-/// 避免跨章节合并导致的元数据丢失。
-/// </para>
+/// 语义分块策略（Semantic）：<see cref="IChunkingStrategy"/> 正式实现。
+/// 句向量经 <see cref="ChunkingOptions.SentenceVectors"/> 传入；缺省时退化为递归分块并记 Warning（不静默，便于排查）。
+/// <see cref="ChunkingOptions.CrossSectionBreak"/> 为 true 时按 section 分区独立分组并回填
+/// <see cref="TextChunk.Heading"/>/<see cref="TextChunk.Page"/>，避免跨章节合并丢元数据。
 /// </summary>
 public sealed partial class SemanticChunkingStrategy(ILogger? logger = null)
     : IChunkingStrategy

@@ -11,16 +11,10 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai.Caching;
 
 /// <summary>
-/// 分布式 Embedding 缓存实现：键 <c>ai:emb:{modelKey}:{SHA256(text)}</c>，TTL 由
-/// <c>Ai:Rag:EmbeddingCacheTtlSeconds</c> 控制。
-/// <para>
-/// <b>失败语义</b>：<see cref="ICacheStore"/> 抛异常一律吞掉并退化为"不缓存"，
-/// 索引与检索主链路不受影响（Redis 不可用时检索仍成功）。
-/// </para>
-/// <para>
-/// 值序列化：<c>float[]</c>（<see cref="ICacheStore"/> 由实现统一负责序列化策略）。
-/// 缓存内容是向量而非原文，键为 SHA256 不可逆推。
-/// </para>
+/// 分布式 Embedding 缓存：键 <c>ai:emb:{modelKey}:{SHA256(text)}</c>，TTL 由
+/// <c>Ai:Rag:EmbeddingCacheTtlSeconds</c> 控制；值为 <c>float[]</c> 向量，键不可逆推原文。
+/// <b>失败语义</b>：<see cref="ICacheStore"/> 异常一律吞掉并退化为不缓存，绝不击穿索引/检索主链路
+/// （Redis 不可用时检索仍成功）；序列化策略由 <see cref="ICacheStore"/> 实现负责。
 /// </summary>
 public sealed partial class DistributedEmbeddingCache(
     ICacheStore cacheStore,

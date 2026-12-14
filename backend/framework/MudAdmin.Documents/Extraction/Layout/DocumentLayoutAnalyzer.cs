@@ -15,19 +15,10 @@ using Sdcb.SimdPaddleOCR.Models.TableStructure;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 版面/表格分析（docs/需求说明-06-AI知识库.md /）：SimdPaddleOCR 3.0 内置模型适配器。
-/// <para>
-/// <b>输入是光栅而不是 PDF</b>：不再自行打开 PdfPig、不再自渲染（旧实现固定 144 DPI 二次渲染，
-/// 与 OCR 渲染器 DPI 不一致，同一页付两遍 CPU）。渲染由 <c>IDocumentPageRenderer</c> 唯一负责。
-/// </para>
-/// <para>
-/// <b>输出结构事实</b>：区域语义 + 模型阅读顺序 <c>Order</c> + 表格网格（含有线/无线分类）。
-/// 坐标为显示坐标；方向校正过的页由调用方先逆映射，本类不感知旋转。
-/// </para>
-/// <para>
-/// <b>失败不伪造</b>：模型加载失败/单页推理异常返回 <c>null</c>，由调用方按纯文本处理并注记；
-/// 绝不返回“空的成功结构”。
-/// </para>
+/// 版面/表格分析（docs/需求说明-06-AI知识库.md）：SimdPaddleOCR 3.0 内置模型适配器。
+/// 输入是光栅而非 PDF：渲染由 <c>IDocumentPageRenderer</c> 唯一负责；不自开 PdfPig、不自渲染（旧 144 DPI 二次渲染与 OCR 渲染器 DPI 不一致，同一页付两遍 CPU）。
+/// 输出区域语义 + 模型阅读顺序 <c>Order</c> + 表格网格（含有线/无线分类）；坐标为显示坐标，方向校正过的页由调用方先逆映射，本类不感知旋转。
+/// 模型加载失败或单页推理异常返回 <c>null</c>，由调用方按纯文本处理并注记，绝不返回“空的成功结构”。
 /// </summary>
 public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, IDisposable
 {

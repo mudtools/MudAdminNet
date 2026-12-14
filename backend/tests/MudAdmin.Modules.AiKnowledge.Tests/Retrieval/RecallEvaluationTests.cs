@@ -26,18 +26,8 @@ using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 离线召回评测基线。
-/// <para>
-/// <b>不是门禁</b>：默认跳过（避免脆弱），只有显式设置 <c>MUDADMIN_RECALL_EVAL=1</c> 才运行：
-/// <code>MUDADMIN_RECALL_EVAL=1 dotnet test tests/MudAdmin.Modules.AiKnowledge.Tests --filter RecallEvaluationTests</code>
-/// 首次运行会生成 <c>Fixtures/recall-baseline.json</c> 并失败提示审查；之后每次运行断言四项指标不低于基线。
-/// </para>
-/// <para>
-/// <b>为什么不引 Ragas / LLM judge</b>：成本高且不确定性大，无法作为可重复的回归基线。
-/// 这里用<b>确定性</b>的字符二元组哈希向量代替真实 embedding：同一份语料 + 同一个问题永远得到同一个分数，
-/// 因此指标变化只可能来自检索链路本身的改动（查询改写、查询扩展、RRF 权重、后处理开关……）。
-/// 它衡量的是<b>相对</b>收益，不是线上绝对召回率。
-/// </para>
+/// 离线召回评测基线（非门禁）：仅当 MUDADMIN_RECALL_EVAL=1 时运行；首次生成 Fixtures/recall-baseline.json，之后断言四项指标不低于基线。
+/// 用确定性字符二元组哈希向量代替真实 embedding：指标只反映检索链路改动（改写/扩展/RRF/后处理）的相对收益，不引 Ragas / LLM judge。
 /// </summary>
 public sealed class RecallEvaluationTests : IDisposable
 {

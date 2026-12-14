@@ -11,16 +11,11 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
-/// 技能包存储回收任务：清理逻辑删除超过宽限期（<c>Retention:SkillPackageGraceDays</c>，默认 7 天）的
-/// 版本行的 OSS 字节与 sys_oss 记录；技能包行本身保留为历史墓碑（列表已过滤，版本号连续性不受影响）。
-/// <para>
-/// 任务只负责调度与结果上报，回收规则（引用二次校验、失败保留重试、<c>recycle_time</c> 出队）在
-/// <see cref="SysAiSkillPackageHandlers"/> 中实现，便于单测与复用。
-/// </para>
-/// <para>
-/// 归位于平台调度程序集（与其余系统清理任务同处），使 JobWorker 与合并执行端均能通过执行器程序集扫描注册，
-/// 不再依赖单个执行端宿主程序集。
-/// </para>
+/// 技能包存储回收：清理逻辑删除超过宽限期（<c>Retention:SkillPackageGraceDays</c>，默认 7 天）的版本行
+/// OSS 字节与 sys_oss 记录；技能包行本身保留为历史墓碑（列表已过滤，版本号连续性不受影响）。
+/// 任务只做调度与结果上报，回收规则（引用二次校验、失败保留重试、<c>recycle_time</c> 出队）在
+/// <see cref="SysAiSkillPackageHandlers"/> 实现。归位于平台调度程序集，JobWorker 与合并执行端
+/// 均可经执行器程序集扫描注册，不依赖单个执行端宿主程序集。
 /// </summary>
 [JobExecutor("skillPackageRecycle", Group = "mudadmin", Description = "回收宽限期内的技能包存储")]
 public sealed class SkillPackageRecycleJob(

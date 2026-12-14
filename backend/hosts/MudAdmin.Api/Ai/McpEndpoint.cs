@@ -14,16 +14,11 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Api.Ai;
 
 /// <summary>
-/// MCP Streamable HTTP 端点（docs/需求说明-01-系统基础设施.md）：
-/// 协议解析/方法分发/工具调用全部交给 ModelContextProtocol SDK（<see cref="McpServer"/> +
-/// <see cref="StreamableHttpServerTransport"/>），本类只做 ASP.NET Core 适配（会话、请求流、SSE 回写、鉴权）。
-/// 会话语义：
-/// <list type="bullet">
-/// <item>initialize（无会话头）→ 新建会话并回写 <c>Mcp-Session-Id</c> 响应头；</item>
-/// <item>携带会话头 → 仅会话所属登录用户可复用同一 transport/server（空闲 30 分钟回收）；未知或跨用户会话返回 404；</item>
-/// <item>无会话头的非 initialize 请求 → 一次性无状态处理（兼容简单客户端/探针）；</item>
-/// <item>DELETE /mcp → 终止会话，返回 204。</item>
-/// </list>
+/// MCP Streamable HTTP 端点（docs/需求说明-01-系统基础设施.md）：协议解析/方法分发/工具调用全部交给 ModelContextProtocol SDK
+/// （McpServer + StreamableHttpServerTransport），本类只做 ASP.NET Core 适配（会话、请求流、SSE 回写、鉴权）。
+/// 会话语义：initialize（无会话头）→ 新建会话并回写 Mcp-Session-Id 响应头；携带会话头 → 仅会话所属登录用户可复用同一
+/// transport/server（空闲 30 分钟回收），未知或跨用户会话返回 404；无会话头的非 initialize 请求 → 一次性无状态处理；
+/// DELETE /mcp → 终止会话返回 204。
 /// </summary>
 public static class McpEndpoint
 {
