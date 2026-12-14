@@ -34,7 +34,10 @@ public class MergedWorkerDiSmokeTests
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            // 宿主以 UTF-8 写控制台；父进程必须按同一编码解码，否则中文启动标记无法命中
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
         // 基线 Shared 配置 Encryption:Enabled=true 且不含密钥（密钥只走部署注入）：注入合法长度的开发口令
         psi.Environment["Encryption__Password"] = "0123456789abcdef";

@@ -29,6 +29,7 @@ using Serilog.Events;
 
 // 合并执行端：一个进程内跑 job / ai 两套物理隔离的具名调度器（QRTZ_ / QRTZ_AI_）
 // 任务清单来自 appsettings.Shared.json 的 SchedulingSlices；单切片部署请用瘦宿主 JobWorker / AiWorker
+ConsoleEncoding.EnsureUtf8();
 var builder = Host.CreateApplicationBuilder(args);
 
 // 配置加载顺序与其余宿主一致（同一份 ConfigFileExtensions）
