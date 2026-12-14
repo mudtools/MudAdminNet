@@ -15,6 +15,8 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;
 
+using StackExchange.Redis;
+
 using Xunit.Abstractions;
 
 namespace MudAdmin.IntegrationTests.Translation;
@@ -22,7 +24,7 @@ namespace MudAdmin.IntegrationTests.Translation;
 /// <summary>
 /// 翻译回填在线验证（免装数据库）：Sqlite 临时库承载 sys_dict_data/sys_user/sys_dept/sys_oss 真实映射，
 /// 走真实 DI（AddMudAdminInfrastructure）+ 真实 provider，验证字典/账号/昵称/部门/OSS 五类翻译与批量、多值契约。
-/// 字典链路经 IDictService → Redis 缓存；Redis 不可用时字典用例降级为提示而非失败（其余用例不受影响）。
+/// 字典链路经 IDictService → Redis 缓存；Redis 不可用时字典用例显式跳过（其余用例走 Sqlite 直查，不依赖 Redis）。
 /// Redis 连接串默认取 Api 的 appsettings（127.0.0.1:6379,password=letmein），可用 MUDADMIN_TEST_REDIS 覆盖。
 /// </summary>
 [Trait("Category", "Component")]
@@ -35,6 +37,8 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     private ServiceProvider? _provider;
     private IServiceScope? _scope;
     private bool _initialized;
+    private readonly string _redisConfiguration = Environment.GetEnvironmentVariable("MUDADMIN_TEST_REDIS")
+        ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0";
 
     public TranslationSqliteTests(ITestOutputHelper output) => _output = output;
 
@@ -48,8 +52,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
                 ["Encryption:Enabled"] = "false",
                 // 关闭 ID 型翻译缓存：用例只验证翻译正确性，避免本机 Redis 残留状态影响断言
                 ["Translation:Cache:Enabled"] = "false",
-                ["Redis:Configuration"] = Environment.GetEnvironmentVariable("MUDADMIN_TEST_REDIS")
-                    ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0",
+                ["Redis:Configuration"] = _redisConfiguration,
                 ["Redis:Database"] = "0"
             })
             .Build();
@@ -149,9 +152,26 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
     private ITranslationService Translations()
         => _scope!.ServiceProvider.GetRequiredService<ITranslationService>();
 
-    [Fact]
+    /// <summary>字典缓存链路断言需要真实 Redis；探测独立于被测容器，避免连接失败与业务断言混淆。</summary>
+    private async Task<bool> RedisReachableAsync()
+    {
+        try
+        {
+            var muxer = await ConnectionMultiplexer.ConnectAsync(_redisConfiguration);
+            await muxer.DisposeAsync();
+            return true;
+        }
+        catch (RedisConnectionException)
+        {
+            return false;
+        }
+    }
+
+    [SkippableFact]
     public async Task 字典标签应在Sqlite上批量翻译并保留多值顺序()
     {
+        Skip.If(!await RedisReachableAsync(),
+            "字典缓存链路用例需要真实 Redis（可用 MUDADMIN_TEST_REDIS 指定实例）；当前实例不可达");
         var service = Translations();
         var batch = await service.TranslateBatchAsync(TranslationType.DictLabel.ToKey(), ["0", "1", "9"], _dictType);
 
