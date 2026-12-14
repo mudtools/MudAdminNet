@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Ai;
 
@@ -14,6 +15,8 @@ namespace MudAdmin.Modules.Workflow.Ai;
 /// </summary>
 public sealed class WorkflowCompleteProposalService(IMediator mediator)
 {
+    private const string NotFoundMessage = "待办不存在、已办理或当前用户无权查看";
+
     /// <summary>组装预检请求</summary>
     public async Task<WorkflowCompleteProposalResult> PrepareAsync(WorkflowCompleteProposalRequest request,
         CancellationToken ct = default)
@@ -79,9 +82,19 @@ public sealed class WorkflowCompleteProposalService(IMediator mediator)
     {
         if (request.TaskId is { } taskId)
         {
-            var task = await mediator.Send(new GetFlowTaskQuery(taskId), ct);
+            FlowTaskVo? task;
+            try
+            {
+                task = await mediator.Send(new GetFlowTaskQuery(taskId), ct);
+            }
+            catch (DomainException)
+            {
+                // 详情处理器对越权与不存在统一抛 DomainException，预检层按不存在语义收口
+                return (null, WorkflowProposalCodes.TaskNotFound, NotFoundMessage);
+            }
+
             return task is null
-                ? (null, WorkflowProposalCodes.TaskNotFound, "待办不存在、已办理或当前用户无权查看")
+                ? (null, WorkflowProposalCodes.TaskNotFound, NotFoundMessage)
                 : (task, null, null);
         }
 
@@ -99,9 +112,18 @@ public sealed class WorkflowCompleteProposalService(IMediator mediator)
                 $"businessId 命中多条待办，请让用户明确后再提案：{summary}");
         }
 
-        var unique = await mediator.Send(new GetFlowTaskQuery(candidates[0].TaskId), ct);
+        FlowTaskVo? unique;
+        try
+        {
+            unique = await mediator.Send(new GetFlowTaskQuery(candidates[0].TaskId), ct);
+        }
+        catch (DomainException)
+        {
+            return (null, WorkflowProposalCodes.TaskNotFound, NotFoundMessage);
+        }
+
         return unique is null
-            ? (null, WorkflowProposalCodes.TaskNotFound, "待办不存在、已办理或当前用户无权查看")
+            ? (null, WorkflowProposalCodes.TaskNotFound, NotFoundMessage)
             : (unique, null, null);
     }
 

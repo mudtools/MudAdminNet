@@ -94,6 +94,22 @@ public sealed class WorkflowCompleteProposalTests
     }
 
     [Fact]
+    public async Task taskId越权或不存在时按task_not_found收口()
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromException<FlowTaskVo?>(new DomainException("任务不存在！")));
+        var service = new WorkflowCompleteProposalService(mediator);
+
+        var result = await service.PrepareAsync(new WorkflowCompleteProposalRequest(
+            TaskId, null, "approve", null, null, "session-1"));
+
+        Assert.False(result.CanProceed);
+        Assert.Equal(WorkflowProposalCodes.TaskNotFound, result.Issues.Single().Code);
+        Assert.Null(result.Payload);
+    }
+
+    [Fact]
     public async Task businessId多命中返回全部候选且不猜任务()
     {
         var mediator = Substitute.For<IMediator>();

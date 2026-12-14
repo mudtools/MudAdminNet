@@ -334,6 +334,7 @@ public sealed record AiToolActionResult(bool Success, string Message, string? Bi
 | 文件 | 职责 |
 |---|---|
 | `Api.Contracts/Ai/IAiToolActionExecutor.cs` | 提案执行器端口 + `AiToolActionResult` |
+| `Api.Contracts/Ai/IAiToolProposalActionExecutor.cs` | 需要提案主键作幂等键的执行器扩展端口（工作流审批用） |
 | `Api.Contracts/Ai/AiToolKeys.cs` | 工具键 `business:{name}` 唯一来源（迁移自 `Application/Ai/Ports/AiToolKeys.cs` 并删除原件） |
 | `Api.Contracts/Ai/AiWorkflowToolNames.cs` | T6/T7 等工具名常量（稳定契约） |
 | `Api.Contracts/Ai/AiPendingActionKinds.cs` | 提案种类常量（文档/发起/审批） |
@@ -341,10 +342,13 @@ public sealed record AiToolActionResult(bool Success, string Message, string? Bi
 | `Api.Contracts/Workflow/IWorkflowAiToolFacade.cs` | 工作流工具端口（7 个方法对应的请求/响应 DTO） |
 | `Api.Contracts/Workflow/WorkflowProposalPayloads.cs` | 发起/审批提案载荷 DTO（创建与执行共用） |
 | `Modules/Workflow/Core/Ai/WorkflowAiToolFacade.cs` | 端口实现，`IMediator` 转发 |
-| `Modules/Workflow/Core/ReadModels/WorkflowAiQueries.cs` 等 | T1-T5 只读查询处理器（复用 `WorkflowParticipantGuard` / `WorkflowStartAuthorizer` 与既有分页模板） |
+| `Modules/Workflow/Core/Ai/WorkflowStartProposalService.cs` | 发起提案预检（发起授权 + 可代填白名单 + 服务端固化 BusinessId/ExpectedRevision） |
+| `Modules/Workflow/Core/Ai/WorkflowCompleteProposalService.cs` | 审批提案预检（任务归属 + 动作 + 退回意见 + 目标节点 nextNodes） |
+| `Modules/Workflow/Core/Ai/WorkflowStartProposalFieldRule.cs` | 可代填字段白名单与取值归一（相对日期换算、枚举越界） |
+| `Modules/Workflow/Core/Application/Ai/WorkflowAiQueries.cs`、`WorkflowAiSchema.cs`；`Core/ReadModels/WorkflowAi*QueryHandlers.cs`、`WorkflowAiDefinitionLookup.cs` | T1-T5 只读查询定义与处理器（复用 `WorkflowParticipantGuard` / `WorkflowStartAuthorizer` 与既有分页模板；字段结构直出既有 `WorkflowFieldDescriptor`） |
 | `Modules/Workflow/Core/Ai/StartProcessActionExecutor.cs` | 发起提案执行 |
 | `Modules/Workflow/Core/Ai/CompleteTaskActionExecutor.cs` | 审批提案执行 |
-| `MudAdmin.Ai/Tools/AiWorkflowToolService.cs` | 工具函数工厂与参数校验（仿 `AiDocumentToolService`） |
+| `MudAdmin.Ai/Workflow/WorkflowAiToolService.cs` | 工具函数工厂与参数校验（仿 `AiDocumentToolService`，端口可选、缺失不登记） |
 | `MudAdmin.Ai/Tools/AiToolProposalState.cs` | 轮级提案槽位（Scoped） |
 | `Application/Ai/DocumentToolActionExecutor.cs` | 文档提案执行（迁移硬编码逻辑） |
 | `hosts/MudAdmin.Api/Filters/RequireAiToolActionPermissionAttribute.cs` | 按 `ActionKind` 映射权限码的授权过滤器（confirm/cancel 分流） |
@@ -359,8 +363,8 @@ public sealed record AiToolActionResult(bool Success, string Message, string? Bi
 | `Application/Ai/AiToolActionCommands.cs` | 确认 Handler 改为按 `ToolKey` 分发执行器；CAS/TTL/回退沿用；执行器缺失报 `ServiceException` |
 | `Api.Contracts/Ai/AiDtos.cs` | `AiPendingAction` 增 `ActionKind`/`DetailsJson`（一步到位） |
 | `hosts/MudAdmin.Api/Controllers/Ai/AiToolController.cs` | confirm/cancel 权限按 `ActionKind` 分流（document / workflow_start / workflow_complete），不新增权限码 |
-| `Modules/Workflow/Core/WorkflowModule.cs` | 自注册 Facade 与两个 Executor（`AddMudAdminWorkflowModule`） |
-| `AiServiceCollectionExtensions.cs` | 注册 `AiWorkflowToolService`、`AiToolProposalState` |
+| `Modules/Workflow/Core/Ai/WorkflowAiIntegrationExtensions.cs` | 新增 `AddMudAdminWorkflowAiTools()`：注册 Facade、两个预检服务与两个执行器；由 Web 宿主 `Program.cs` 调用，Worker 不装配（避免拉入翻译依赖） |
+| `AiServiceCollectionExtensions.cs` | 注册 `WorkflowAiToolService`、`AiToolProposalState` |
 | `frontend/packages/contracts/src/ai/index.ts` | `pendingAction` 类型扩展（actionKind / detailsJson） |
 | `frontend/packages/ai/src/views/components/tool-action-card.vue` | 新增 `workflow_start` / `workflow_complete` 卡片分支与确认/取消调用 |
 | `frontend/app/src/views/ai/AiChatView.vue` | APP 内联 `.ai-pending` 提案卡片适配新 `ActionKind` 与移动端布局（非 `TaskActionPanel.vue`） |
