@@ -1,16 +1,10 @@
 namespace MudAdmin.Platform.Scheduling.Persistence;
 
 /// <summary>
-/// AdoJobStore 表结构自愈（启动期，先于 Quartz 调度器启动）：
-/// 安装向导只在首次安装时执行 <c>db/quartz</c> 建表脚本，已完成安装的库切换到
-/// <c>Scheduling:UseAdoStore=true</c> 后仍然没有 QRTZ_* 表，调度器初始化会直接失败。
-/// 这里做一次幂等检查，缺表时执行随程序集发布的嵌入脚本。
-/// <para>
-/// 管理端镜像调度器（<see cref="SchedulerMirror"/>，如 AiWorker 的 QRTZ_AI_）同样需要自愈：
-/// Quartz 的 <c>QuartzHostedService</c> 在启动时一次性创建**全部**已注册调度器，
-/// 因此镜像的表必须在这个 HostedService 之前建好——本组件在启动时枚举镜像描述，
-/// 一并补齐各前缀，而不是让镜像另注册一个更晚执行的 HostedService。
-/// </para>
+/// AdoJobStore 表结构自愈：启动期、先于调度器执行一次幂等检查，缺 <c>QRTZ_*</c> 表就用随程序集发布的嵌入脚本补齐。
+/// 安装向导只在首次安装时建表，已完成安装的库切到 <c>Scheduling:UseAdoStore=true</c> 后无表，调度器初始化会直接失败。
+/// 镜像调度器（<see cref="SchedulerMirror"/>）同理：<c>QuartzHostedService</c> 启动时一次性创建全部已注册调度器，
+/// 因此镜像各前缀的表必须在此组件枚举补齐，不能靠更晚执行的 HostedService。
 /// </summary>
 public sealed partial class QuartzSchemaInitializer(
     IOptions<SchedulingOptions> schedulingOptions,
