@@ -8,7 +8,7 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
 /// 事件等待记录查询公共件：条件装配（多值 OR、条件之间 AND）、定义/实例名回填、状态文案。
-/// 定时扫描是否开启由执行端 <c>Scheduling:Jobs</c> 单一决定，本查询不再暴露"配置暗示"字段。
+/// 定时扫描是否开启由执行端 <c>SchedulingSlices:Job:Jobs</c> 单一决定，本查询不再暴露"配置暗示"字段。
 /// </summary>
 internal static class FlowEventWaitReader
 {

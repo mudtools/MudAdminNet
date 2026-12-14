@@ -92,6 +92,12 @@ public sealed class EncryptionOptions
                     throw new InvalidOperationException("Encryption:PublicKey 与 Encryption:PrivateKey 不能为空（默认算法 RSA/SM2 需要密钥对）");
                 }
                 break;
+            case EncryptAlgorithm.Base64:
+            case EncryptAlgorithm.Default:
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"Encryption:Algorithm={Algorithm} 非法：只接受 AES、SM4、RSA、SM2、Base64、Default");
         }
     }
 }

@@ -150,7 +150,7 @@ public static class ConfigFileExtensions
         }
     }
 
-    /// <summary>解析文件路径（找不到返回 null）：AppContext.BaseDirectory → 内容根 → 向上回溯至多 3 层</summary>
+    /// <summary>解析文件路径（找不到返回 null）：AppContext.BaseDirectory → 内容根 → 向上回溯至多 6 层</summary>
     public static string? ResolveOptional(string fileName, string? contentRoot = null)
     {
         foreach (var directory in CandidateDirectories(contentRoot))

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -154,6 +156,35 @@ public class SchedulingConfigValidationTests
 
         Assert.Equal(expectedRetries, capturedRetries);
         Assert.Equal(TimeSpan.FromSeconds(expectedInterval), capturedInterval);
+    }
+
+    [Fact]
+    public void 合并执行端调度切片不存在应拒绝启动()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var runtime = new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Job", [typeof(RetryProbeJob).Assembly]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new ServiceCollection().AddMudAdminSchedulingMulti(configuration, runtime));
+
+        Assert.Contains("不存在", exception.Message);
+    }
+
+    [Fact]
+    public void 合并执行端调度切片为空应拒绝启动()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SchedulingSlices:Job:Marker"] = "present"
+            })
+            .Build();
+        var runtime = new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Job", [typeof(RetryProbeJob).Assembly]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new ServiceCollection().AddMudAdminSchedulingMulti(configuration, runtime));
+
+        Assert.Contains("为空", exception.Message);
     }
 
     private sealed class RetryProbeJob : MudAdminJob

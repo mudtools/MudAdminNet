@@ -74,6 +74,21 @@ public sealed class OutboundPolicyOptionsValidatorTests
     }
 
     [Fact]
+    public void 非法模式应拒绝启动()
+    {
+        var options = new OutboundPolicyOptions
+        {
+            Workflow = new OutboundTargetOptions { Mode = (OutboundMode)99 }
+        };
+
+        var result = Validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("Outbound:Workflow", result.FailureMessage);
+        Assert.Contains("非法", result.FailureMessage);
+    }
+
+    [Fact]
     public void 多个目标同时非法应一次性全部列出()
     {
         var options = new OutboundPolicyOptions

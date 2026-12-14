@@ -188,6 +188,20 @@ public class EncryptFieldTests
     }
 
     [Fact]
+    public void 未定义算法应在启动校验时失败()
+    {
+        var options = new EncryptionOptions
+        {
+            Enabled = true,
+            Algorithm = (EncryptAlgorithm)99,
+            Password = "0123456789abcdef"
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(options.Validate);
+        Assert.Contains("Encryption:Algorithm", exception.Message);
+    }
+
+    [Fact]
     public void 字符串加密上下文应按属性缓存()
     {
         var manager = Manager();

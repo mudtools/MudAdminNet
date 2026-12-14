@@ -44,6 +44,10 @@ public sealed class OutboundPolicyOptionsValidator : IValidateOptions<OutboundPo
                 errors.Add($"{path}:Mode={policy.Mode} 时 AllowedHosts 必须为空" +
                            $"（当前 {hosts.Length} 项不会生效，确认是否应改为 Mode=AllowList）");
                 break;
+
+            case not (OutboundMode.Disabled or OutboundMode.PublicOnly or OutboundMode.AllowList):
+                errors.Add($"{path}:Mode={policy.Mode} 非法：只接受 Disabled、PublicOnly、AllowList");
+                break;
         }
     }
 }

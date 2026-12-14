@@ -234,32 +234,55 @@ public static class ConfigConsistencyValidator
         //    显式 AES 标注字段在写入时另做 fail-closed 校验，防止 Encryption:Enabled=false 时明文落库。
         if (configuration.GetValue("Encryption:Enabled", false))
         {
-            var algorithm = configuration.GetValue<EncryptAlgorithm?>("Encryption:Algorithm")
-                            ?? new EncryptionOptions().Algorithm;
-            if (algorithm is EncryptAlgorithm.Default or EncryptAlgorithm.Base64)
+            var rawAlgorithm = configuration["Encryption:Algorithm"];
+            var algorithm = new EncryptionOptions().Algorithm;
+            var validAlgorithm = true;
+            if (!string.IsNullOrWhiteSpace(rawAlgorithm))
             {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                    "Encryption:Enabled=true 但默认算法为 Base64（仅编码，无机密性）：敏感字段请改用 AES/SM4 并注入 Encryption:Password"));
+                // 按枚举名解析并拒绝数字形态：非法值否则会落到非对称分支或静默通过
+                var trimmed = rawAlgorithm.Trim();
+                if (int.TryParse(trimmed, out _)
+                    || !Enum.TryParse<EncryptAlgorithm>(trimmed, ignoreCase: true, out var parsed)
+                    || !Enum.IsDefined(parsed))
+                {
+                    issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                        $"Encryption:Algorithm={rawAlgorithm} 非法：只接受 AES、SM4、RSA、SM2、Base64、Default"));
+                    validAlgorithm = false;
+                }
+                else
+                {
+                    algorithm = parsed;
+                }
             }
 
-            if (algorithm is EncryptAlgorithm.Rsa or EncryptAlgorithm.Sm2)
+            if (validAlgorithm)
             {
-                if (string.IsNullOrWhiteSpace(configuration["Encryption:PublicKey"])
-                    || string.IsNullOrWhiteSpace(configuration["Encryption:PrivateKey"]))
+                if (algorithm is EncryptAlgorithm.Default or EncryptAlgorithm.Base64)
+                {
+                    issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                        "Encryption:Enabled=true 但默认算法为 Base64（仅编码，无机密性）：敏感字段请改用 AES/SM4 并注入 Encryption:Password"));
+                }
+
+                if ((algorithm is EncryptAlgorithm.Rsa or EncryptAlgorithm.Sm2)
+                    && (string.IsNullOrWhiteSpace(configuration["Encryption:PublicKey"])
+                        || string.IsNullOrWhiteSpace(configuration["Encryption:PrivateKey"])))
                 {
                     issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                         $"Encryption:Algorithm={algorithm} 时必须同时配置 Encryption:PublicKey 与 Encryption:PrivateKey"));
                 }
-            }
-            else
-            {
+
                 var password = configuration["Encryption:Password"];
                 if (string.IsNullOrWhiteSpace(password))
                 {
+                    // 对称算法本身依赖 Password；RSA/SM2 下 sys_ai_model.api_key 等 [EncryptField(Aes)]
+                    // 固定字段同样依赖它，缺失会在首次写入抛"AES 需要传入秘钥信息"
                     issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                        "Encryption:Enabled=true 但 Encryption:Password 为空：当前对称算法或 AES 标注字段无法加解密，请由 Api/JobWorker 同时注入 Encryption__Password"));
+                        algorithm is EncryptAlgorithm.Rsa or EncryptAlgorithm.Sm2
+                            ? "Encryption:Enabled=true 但 Encryption:Password 为空：sys_ai_model.api_key 等 [EncryptField(Aes)] 字段无法加密（首次写入抛\"AES 需要传入秘钥信息\"）；" +
+                              "本地请使用 appsettings.Shared.Development.json 的开发口令，生产由环境变量 Encryption__Password 注入（16/24/32 位）"
+                            : "Encryption:Enabled=true 但 Encryption:Password 为空：当前对称算法或 AES 标注字段无法加解密，请由 Api/JobWorker 同时注入 Encryption__Password"));
                 }
-                else
+                else if (algorithm is not (EncryptAlgorithm.Rsa or EncryptAlgorithm.Sm2))
                 {
                     var keyBytes = Encoding.UTF8.GetByteCount(password);
                     var validLength = algorithm == EncryptAlgorithm.Sm4
@@ -275,18 +298,6 @@ public static class ConfigConsistencyValidator
                     }
                 }
             }
-        }
-
-        // 8.1) 字段加密启用但未提供对称秘钥：仓库内已有字段级 AES 加密（sys_ai_model.api_key、
-        //      workflow 连接器/触发器密钥），AesEncryptor 缺 Password 会在首次写入抛
-        //      "AES 需要传入秘钥信息"（曾表现为保存 AI 模型 500）。默认算法为 AES/SM4 时
-        //      EncryptionOptions.Validate 也会拦截；这里补上默认算法为 BASE64/RSA/SM2 的盲区。
-        if (configuration.GetValue("Encryption:Enabled", false)
-            && string.IsNullOrWhiteSpace(configuration["Encryption:Password"]))
-        {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Encryption:Enabled=true 但 Encryption:Password 为空：sys_ai_model.api_key 等 [EncryptField(Aes)] 字段无法加密（首次写入抛\"AES 需要传入秘钥信息\"）；" +
-                "本地请使用 appsettings.Development.json 的开发口令，生产由环境变量 Encryption__Password 注入（16/24/32 位）"));
         }
 
         // 9) XSS 清洗上限：不在此处与 Excel:MaxImportBytes 比较——导入是 multipart（本就不清洗），

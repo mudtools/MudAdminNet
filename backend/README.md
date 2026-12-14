@@ -228,7 +228,7 @@ JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创
 - 执行端不签发令牌，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
 - 执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
 - 执行端不各自维护任务清单：清单只写在 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明"执行哪个切片"；切片缺失或清单为空时拒绝启动。
-- `Development` 仅用于本机调试（`Local` 已移除），允许仓库示例密钥；开发覆盖文件与宿主 `appsettings.Development.json` 均为 `CopyToPublishDirectory=Never`，发布产物不含任何开发配置。
+- `Development` 仅用于本机调试（`Local` 为等价别名，不再有独立 Local 文件或配置），允许仓库示例密钥；开发覆盖文件与宿主 `appsettings.Development.json` 均为 `CopyToPublishDirectory=Never`，发布产物不含任何开发配置。
 
 ### 健康检查
 

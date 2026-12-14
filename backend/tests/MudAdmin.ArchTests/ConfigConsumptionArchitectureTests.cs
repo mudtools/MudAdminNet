@@ -205,22 +205,25 @@ public sealed class ConfigConsumptionArchitectureTests
     public void 共享环境覆盖的键不得出现在宿主基线()
     {
         var root = FindRepositoryRoot();
-        var sharedEnvironment = Path.Combine(root, "backend", "appsettings.Shared.Development.json");
-        if (!File.Exists(sharedEnvironment))
-        {
-            return;
-        }
+        var sharedEnvironmentFiles = Directory
+            .EnumerateFiles(Path.Combine(root, "backend"), "appsettings.Shared.*.json", SearchOption.TopDirectoryOnly)
+            .ToList();
+        Assert.NotEmpty(sharedEnvironmentFiles);
 
-        var overridden = Flatten(sharedEnvironment, string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var offenders = new List<string>();
-        foreach (var host in HostBaselineFiles(root).Where(File.Exists))
+        foreach (var sharedEnvironment in sharedEnvironmentFiles)
         {
-            var hostName = Path.GetFileName(Path.GetDirectoryName(host));
-            foreach (var key in Flatten(host, string.Empty))
+            var overridden = Flatten(sharedEnvironment, string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var environmentName = Path.GetFileName(sharedEnvironment);
+            foreach (var host in HostBaselineFiles(root).Where(File.Exists))
             {
-                if (overridden.Contains(key))
+                var hostName = Path.GetFileName(Path.GetDirectoryName(host));
+                foreach (var key in Flatten(host, string.Empty))
                 {
-                    offenders.Add($"{hostName}/appsettings.json → {key}（与 appsettings.Shared.Development.json 冲突，共享覆盖会被压掉）");
+                    if (overridden.Contains(key))
+                    {
+                        offenders.Add($"{hostName}/appsettings.json → {key}（与 {environmentName} 冲突，共享覆盖会被压掉）");
+                    }
                 }
             }
         }

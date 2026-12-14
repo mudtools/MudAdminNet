@@ -73,6 +73,35 @@ public sealed class DocumentCleanupJobTests : IAsyncLifetime
         Assert.Equal(0, await _database.Fsql.Select<Document>().DisableGlobalFilter().CountAsync());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task 回收站保留期非正应跳过清理(int retentionDays)
+    {
+        await InsertDeletedAsync(60, Now.AddDays(-365));
+        var handler = new PurgeExpiredDocumentsCommandHandler(Repository(),
+            Substitute.For<IDocumentKnowledgeReferenceReader>(),
+            Substitute.For<IResourceGrantService>(),
+            Options.Create(new RetentionOptions { DocumentRecycleDays = retentionDays }),
+            new FixedTimeProvider(Now));
+
+        Assert.Equal(0, await handler.Handle(new PurgeExpiredDocumentsCommand(100), CancellationToken.None));
+        Assert.NotNull(await _database.Fsql.Select<Document>().DisableGlobalFilter().Where(a => a.Id == 60).FirstAsync());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task 访问日志保留期非正应跳过清理(int retentionDays)
+    {
+        await InsertLogAsync(10, Now.AddDays(-365));
+        var handler = new CleanupDocumentAccessLogsCommandHandler(new DocumentAccessLogRepository(_database.Fsql),
+            Options.Create(new RetentionOptions { DocumentAccessLogDays = retentionDays }), new FixedTimeProvider(Now));
+
+        Assert.Equal(0, await handler.Handle(new CleanupDocumentAccessLogsCommand(100), CancellationToken.None));
+        Assert.Equal(1, await _database.Fsql.Select<DocumentAccessLog>().Where(a => a.Id == 10).CountAsync());
+    }
+
     [Fact]
     public async Task 访问日志清理应只删除严格早于保留边界并循环处理完整批次()
     {

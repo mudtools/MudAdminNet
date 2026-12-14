@@ -464,8 +464,41 @@ public sealed class ConfigConsistencyValidatorTests
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Encryption:Enabled", "true")), "Production");
 
-        Assert.Contains(issues,
-            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("Encryption:Password"));
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("Encryption:Password", error.Message);
+    }
+
+    [Theory]
+    [InlineData("DES")]
+    [InlineData("99")]
+    public void 字段加密算法非法值应拒绝启动(string algorithm)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", algorithm),
+            ("Encryption:Password", "0123456789abcdef")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("Encryption:Algorithm", error.Message);
+    }
+
+    [Theory]
+    [InlineData("RSA")]
+    [InlineData("SM2")]
+    public void 非对称算法缺对称秘钥应只报一条错误(string algorithm)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", algorithm),
+            ("Encryption:PublicKey", "public"),
+            ("Encryption:PrivateKey", "private")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("Encryption:Password", error.Message);
+        Assert.Contains("AES", error.Message);
     }
 
     [Fact]
