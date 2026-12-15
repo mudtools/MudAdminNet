@@ -8,6 +8,8 @@ import type { AntdFormRules } from '@/types/form';
 import type { AiAgentBasicConfig, AiChatMode } from '@mud/contracts/ai';
 import type { FormInstance } from 'antdv-next';
 
+import type { SkillCard } from './skill-cards';
+
 import { computed, nextTick, ref } from 'vue';
 
 import {
@@ -56,6 +58,8 @@ import {
 
 import PromptModal from '../prompt/prompt-modal.vue';
 import AgentPreviewDialog from './agent-preview-dialog.vue';
+import AgentSkillPicker from './agent-skill-picker.vue';
+import { matchesSkillKeyword } from './skill-cards';
 
 const emit = defineEmits<{ publish: [agentId: ID]; reload: [] }>();
 
@@ -194,7 +198,14 @@ const formBodyRef = ref<HTMLElement>();
 /** 表单分组 Tab；字段较多，单页纵向滚动难以定位 */
 type TabKey = 'basic' | 'interaction' | 'knowledge' | 'runtime' | 'skills';
 
+/** 技能分类子页：业务工具 / 技能包 / MCP 服务 */
+type SkillSubTab = 'mcp' | 'skillPackages' | 'tools';
+
 const activeTab = ref<TabKey>('basic');
+const skillSubTab = ref<SkillSubTab>('tools');
+const toolKeyword = ref('');
+const skillPackageKeyword = ref('');
+const mcpKeyword = ref('');
 
 /** 低频分组折叠状态：默认收起，首屏只留核心字段 */
 const runtimeAdvancedOpen = ref<string[]>([]);
@@ -202,6 +213,13 @@ const orchestrationAdvancedOpen = ref<string[]>([]);
 
 /** 标签列略宽于全局 100px，给提示图标留位置，避免标签与输入框互相挤压 */
 const MODAL_LABEL_COL = formLabelCol(132);
+
+/** 技能字段 → 子页：校验失败时同步切到出错字段所在子页 */
+const FIELD_SKILL_TAB: Partial<Record<string, SkillSubTab>> = {
+  toolNames: 'tools',
+  skillPackageIds: 'skillPackages',
+  mcpServerIds: 'mcp',
+};
 
 /** 字段 → 所属 Tab：校验失败时自动切到首个出错字段所在页，避免"看不见的报错" */
 const FIELD_TAB: Record<string, TabKey> = {
@@ -258,6 +276,11 @@ function focusFirstError(error: unknown) {
   const tab = typeof field === 'string' ? FIELD_TAB[field] : undefined;
   if (tab) {
     activeTab.value = tab;
+  }
+  const skillSubTabKey =
+    typeof field === 'string' ? FIELD_SKILL_TAB[field] : undefined;
+  if (skillSubTabKey) {
+    skillSubTab.value = skillSubTabKey;
   }
   void nextTick(() => {
     const item = formBodyRef.value?.querySelector('.ant-form-item-has-error');
@@ -399,7 +422,17 @@ const chatModelList = ref<{ label: string; value: string }[]>([]);
 /** 仅 Rerank 类型模型可作为重排模型；与对话模型下拉互不影响 */
 const rerankModelOptions = ref<{ label: string; value: string }[]>([]);
 const promptList = ref<{ label: string; value: string }[]>([]);
-const toolOptions = ref<{ label: string; value: string }[]>([]);
+interface SkillToolItem {
+  description: string;
+  displayName: string;
+  granted: boolean;
+  name: string;
+  requiresGrant: boolean;
+  toolKey: string;
+}
+const skillTools = ref<SkillToolItem[]>([]);
+/** 技能包 / 子智能体 / MCP 工具在授权页也会出现，这三类另有独立绑定入口 */
+const separateToolKeyPrefixes = ['agent:', 'mcp:', 'skill:'];
 /** 已授权工具键集合（roleIds 非空）：用于草稿弹窗标注"未授权技能"（普通用户运行期不可见，超管不受影响） */
 const grantedSkillToolKeys = ref<Set<string>>(new Set());
 /** 工具授权数据是否已成功加载：未加载时不臆断"未授权"，避免误标 */
@@ -448,38 +481,55 @@ function schemaItemLimit(
   return typeof value === 'number' ? value : fallback;
 }
 
-/** 当前列表未返回的已保存引用保留为不可用占位，并按字符串 ID 去重。 */
-const mcpServerOptions = computed(() => {
-  const options: { label: string; value: string }[] = [];
-  const availableIds = new Set<string>();
-  for (const item of mcpServers.value) {
-    const value = String(item.id);
-    if (availableIds.has(value)) {
+const toolMax = computed(() =>
+  schemaLimit(['skills'], 'toolNames', 'maxItems', 100),
+);
+const mcpMax = computed(() =>
+  schemaLimit(['skills'], 'mcpServerIds', 'maxItems', 100),
+);
+const skillPackageMax = computed(() =>
+  schemaLimit(['skills'], 'skillPackageIds', 'maxItems', 50),
+);
+
+/** 业务工具卡片：只列内置与业务工具，已保存但当前列表未返回的引用保留为失效占位 */
+const toolCards = computed<SkillCard[]>(() => {
+  const cards: SkillCard[] = [];
+  const seen = new Set<string>();
+  for (const item of skillTools.value) {
+    const isSeparateTool = separateToolKeyPrefixes.some((prefix) =>
+      item.toolKey.startsWith(prefix),
+    );
+    if (isSeparateTool || seen.has(item.name)) {
       continue;
     }
-    availableIds.add(value);
-    options.push({
-      label: `${item.name}（${item.endpoint}）`,
-      value,
+    seen.add(item.name);
+    const title = item.displayName.trim() || item.name;
+    cards.push({
+      value: item.name,
+      title,
+      subtitle: title === item.name ? '' : item.name,
+      description: item.description,
+      notGranted: skillGrantReady.value && item.requiresGrant && !item.granted,
     });
   }
-  for (const id of formData.value.mcpServerIds) {
-    const value = String(id);
-    if (availableIds.has(value)) {
+  for (const name of formData.value.toolNames) {
+    const value = String(name);
+    if (seen.has(value)) {
       continue;
     }
-    availableIds.add(value);
-    options.push({
-      label: t('pages.ai.agent.mcpUnavailable', { id: value }),
+    seen.add(value);
+    cards.push({
       value,
+      title: t('pages.ai.agent.toolUnavailable', { name: value }),
+      unavailable: true,
     });
   }
-  return options;
+  return cards;
 });
 
-/** 技能包选项：列表未返回的已选引用保留为占位，避免编辑时丢引用 */
-const skillPackageOptions = computed(() => {
-  const options: { label: string; value: string }[] = [];
+/** 技能包卡片：列表未返回的已选引用保留为占位，避免编辑时丢引用 */
+const skillPackageCards = computed<SkillCard[]>(() => {
+  const cards: SkillCard[] = [];
   const seen = new Set<string>();
   for (const item of skillPackages.value) {
     const value = String(item.id);
@@ -487,18 +537,15 @@ const skillPackageOptions = computed(() => {
       continue;
     }
     seen.add(value);
-    const baseLabel = item.description
-      ? `${item.name}（v${item.version ?? 1}） - ${item.description}`
-      : `${item.name}（v${item.version ?? 1}）`;
-    // 未授权技能：普通用户运行期看不到该工具（超管旁路），在选项上标注并引导去「工具授权」授权
-    const notGranted =
-      skillGrantReady.value &&
-      !grantedSkillToolKeys.value.has(`skill:${item.name}`);
-    options.push({
-      label: notGranted
-        ? `${baseLabel}（${t('pages.ai.agent.skillNotGranted')}）`
-        : baseLabel,
+    // 未授权技能：普通用户运行期看不到该工具（超管旁路），在卡片上标注并引导去「工具授权」授权
+    cards.push({
       value,
+      title: item.name,
+      subtitle: `v${item.version ?? 1}`,
+      description: item.description,
+      notGranted:
+        skillGrantReady.value &&
+        !grantedSkillToolKeys.value.has(`skill:${item.name}`),
     });
   }
   for (const id of formData.value.skillPackageIds) {
@@ -507,12 +554,84 @@ const skillPackageOptions = computed(() => {
       continue;
     }
     seen.add(value);
-    options.push({
-      label: t('pages.ai.agent.skillUnavailable', { id: value }),
+    cards.push({
       value,
+      title: t('pages.ai.agent.skillUnavailable', { id: value }),
+      unavailable: true,
     });
   }
-  return options;
+  return cards;
+});
+
+/** MCP 服务卡片：按字符串 ID 去重，不可用引用保留占位 */
+const mcpCards = computed<SkillCard[]>(() => {
+  const cards: SkillCard[] = [];
+  const seen = new Set<string>();
+  for (const item of mcpServers.value) {
+    const value = String(item.id);
+    if (seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    cards.push({
+      value,
+      title: item.name,
+      subtitle: item.endpoint,
+    });
+  }
+  for (const id of formData.value.mcpServerIds) {
+    const value = String(id);
+    if (seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    cards.push({
+      value,
+      title: t('pages.ai.agent.mcpUnavailable', { id: value }),
+      unavailable: true,
+    });
+  }
+  return cards;
+});
+
+const filteredToolCards = computed(() =>
+  toolCards.value.filter((card) =>
+    matchesSkillKeyword(
+      toolKeyword.value,
+      card.title,
+      card.subtitle,
+      card.description,
+    ),
+  ),
+);
+const filteredSkillPackageCards = computed(() =>
+  skillPackageCards.value.filter((card) =>
+    matchesSkillKeyword(
+      skillPackageKeyword.value,
+      card.title,
+      card.subtitle,
+      card.description,
+    ),
+  ),
+);
+const filteredMcpCards = computed(() =>
+  mcpCards.value.filter((card) =>
+    matchesSkillKeyword(mcpKeyword.value, card.title, card.subtitle),
+  ),
+);
+
+const skillTabLabels = computed(() => ({
+  tools: `${t('pages.ai.agent.skillTabTools')} (${formData.value.toolNames.length})`,
+  skillPackages: `${t('pages.ai.agent.skillTabSkillPackages')} (${formData.value.skillPackageIds.length})`,
+  mcp: `${t('pages.ai.agent.skillTabMcp')} (${formData.value.mcpServerIds.length})`,
+}));
+
+/** 选择器以字符串主键工作，落库字段仍是 ID[]，在边界上做一次归一 */
+const skillPackageKeys = computed({
+  get: () => formData.value.skillPackageIds.map((id) => String(id)),
+  set: (value: string[]) => {
+    formData.value.skillPackageIds = value;
+  },
 });
 
 /** 子智能体选项排除自身；已保存但当前不可选的引用保留占位并提示需处理 */
@@ -970,15 +1089,18 @@ async function loadOptions() {
     applyPromptRows(prompts.value?.rows ?? []);
   }
   if (tools.status === 'fulfilled') {
-    toolOptions.value = (tools.value?.items ?? []).map((item) => ({
-      label: item.description
-        ? `${item.name} - ${item.description}`
-        : item.name,
-      value: item.name,
+    const items = tools.value?.items ?? [];
+    skillTools.value = items.map((item) => ({
+      name: item.name,
+      displayName: item.displayName ?? '',
+      description: item.description ?? '',
+      toolKey: item.toolKey ?? '',
+      requiresGrant: item.requiresGrant === true,
+      granted: item.requiresGrant !== true || (item.roleIds?.length ?? 0) > 0,
     }));
     // 记录已授权工具键（roleIds 非空），供技能选项标注"未授权"
     grantedSkillToolKeys.value = new Set(
-      (tools.value?.items ?? [])
+      items
         .filter((item) => (item.roleIds?.length ?? 0) > 0)
         .map((item) => item.toolKey),
     );
@@ -1166,6 +1288,9 @@ function buildConfig(): AiAgentDraftConfig {
 }
 
 const [BasicModal, modalApi] = useVbenModal({
+  /** 隐藏弹窗内容区滚动条：技能列表在固定高度容器内独立滚动，小屏仍可滚轮浏览 */
+  contentClass:
+    'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
   /** 有未保存修改时关闭需二次确认，避免误丢整页配置 */
   async onBeforeClose() {
     if (!dirty.value) {
@@ -1192,6 +1317,10 @@ const [BasicModal, modalApi] = useVbenModal({
     try {
       const { agentId } = modalApi.getData() as { agentId?: ID };
       activeTab.value = 'basic';
+      skillSubTab.value = 'tools';
+      toolKeyword.value = '';
+      skillPackageKeyword.value = '';
+      mcpKeyword.value = '';
       currentAgentId.value = agentId;
       isBuiltIn.value = false;
       isUpdate.value = false;
@@ -1868,72 +1997,66 @@ async function handleConfirm() {
             <div class="text-muted-foreground mb-3 text-xs">
               {{ $t('pages.ai.agent.groupSkills') }}
             </div>
-            <FormItem
-              :label="$t('pages.ai.agent.toolNames')"
-              name="toolNames"
-              :rules="formRules.toolNames"
-              :tooltip="$t('pages.ai.agent.toolNamesExtra')"
-            >
-              <FormSelect
-                v-model:value="formData.toolNames"
-                mode="multiple"
-                :max-count="
-                  schemaLimit(['skills'], 'toolNames', 'maxItems', 100)
-                "
-                :options="toolOptions"
-                allow-clear
-                :placeholder="$t('pages.ai.agent.toolNamesPlaceholder')"
-                show-search
-              />
-              <div
-                v-if="
-                  formData.chatMode === 'ask' && formData.toolNames.length > 0
-                "
-                class="text-muted-foreground mt-1 text-xs"
+            <Tabs v-model:active-key="skillSubTab" size="small">
+              <TabPane key="tools" :tab="skillTabLabels.tools" force-render>
+                <FormItem
+                  :label="$t('pages.ai.agent.toolNames')"
+                  name="toolNames"
+                  :rules="formRules.toolNames"
+                  :tooltip="$t('pages.ai.agent.toolNamesExtra')"
+                >
+                  <AgentSkillPicker
+                    v-model="formData.toolNames"
+                    v-model:keyword="toolKeyword"
+                    :cards="filteredToolCards"
+                    :max="toolMax"
+                  />
+                  <div
+                    v-if="
+                      formData.chatMode === 'ask' &&
+                      formData.toolNames.length > 0
+                    "
+                    class="text-muted-foreground mt-1 text-xs"
+                  >
+                    {{ $t('pages.ai.agent.askToolFilterTip') }}
+                  </div>
+                </FormItem>
+              </TabPane>
+              <TabPane
+                key="skillPackages"
+                :tab="skillTabLabels.skillPackages"
+                force-render
               >
-                {{ $t('pages.ai.agent.askToolFilterTip') }}
-              </div>
-            </FormItem>
-            <FormItem
-              :label="$t('pages.ai.agent.mcpServers')"
-              name="mcpServerIds"
-              :rules="formRules.mcpServerIds"
-              :tooltip="$t('pages.ai.agent.mcpServersExtra')"
-            >
-              <FormSelect
-                v-model:value="formData.mcpServerIds"
-                mode="multiple"
-                :max-count="
-                  schemaLimit(['skills'], 'mcpServerIds', 'maxItems', 100)
-                "
-                :options="mcpServerOptions"
-                :filter-option="
-                  (input: string, option: { label: string }) =>
-                    option.label.toLowerCase().includes(input.toLowerCase())
-                "
-                allow-clear
-                :placeholder="$t('pages.ai.agent.mcpServersPlaceholder')"
-                show-search
-              />
-            </FormItem>
-            <FormItem
-              :label="$t('pages.ai.agent.skillPackages')"
-              name="skillPackageIds"
-              :rules="formRules.skillPackageIds"
-              :tooltip="$t('pages.ai.agent.skillPackagesExtra')"
-            >
-              <FormSelect
-                v-model:value="formData.skillPackageIds"
-                mode="multiple"
-                :max-count="
-                  schemaLimit(['skills'], 'skillPackageIds', 'maxItems', 50)
-                "
-                :options="skillPackageOptions"
-                allow-clear
-                :placeholder="$t('pages.ai.agent.skillPackagesPlaceholder')"
-                show-search
-              />
-            </FormItem>
+                <FormItem
+                  :label="$t('pages.ai.agent.skillPackages')"
+                  name="skillPackageIds"
+                  :rules="formRules.skillPackageIds"
+                  :tooltip="$t('pages.ai.agent.skillPackagesExtra')"
+                >
+                  <AgentSkillPicker
+                    v-model="skillPackageKeys"
+                    v-model:keyword="skillPackageKeyword"
+                    :cards="filteredSkillPackageCards"
+                    :max="skillPackageMax"
+                  />
+                </FormItem>
+              </TabPane>
+              <TabPane key="mcp" :tab="skillTabLabels.mcp" force-render>
+                <FormItem
+                  :label="$t('pages.ai.agent.mcpServers')"
+                  name="mcpServerIds"
+                  :rules="formRules.mcpServerIds"
+                  :tooltip="$t('pages.ai.agent.mcpServersExtra')"
+                >
+                  <AgentSkillPicker
+                    v-model="formData.mcpServerIds"
+                    v-model:keyword="mcpKeyword"
+                    :cards="filteredMcpCards"
+                    :max="mcpMax"
+                  />
+                </FormItem>
+              </TabPane>
+            </Tabs>
             <Alert
               v-if="invalidReferenceCount > 0"
               class="!mb-4"
