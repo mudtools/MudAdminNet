@@ -34,11 +34,11 @@ type UsageRow = AiUsageItem & { rowKey: string };
 
 /** 聚合维度：模型 / 用户 / 部门，三种维度共用同一套口径与窗口 */
 const dimension = ref<AiUsageDimension>('model');
-const dimensionOptions = [
-  { label: 'pages.ai.usage.dimensionModel', value: 'model' },
-  { label: 'pages.ai.usage.dimensionUser', value: 'user' },
-  { label: 'pages.ai.usage.dimensionDept', value: 'dept' },
-];
+const dimensionOptions = computed(() => [
+  { label: t('pages.ai.usage.dimensionModel'), value: 'model' },
+  { label: t('pages.ai.usage.dimensionUser'), value: 'user' },
+  { label: t('pages.ai.usage.dimensionDept'), value: 'dept' },
+]);
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
@@ -397,7 +397,7 @@ onMounted(load);
                     v-if="row.dimension !== 'model'"
                     class="text-muted-foreground truncate text-xs"
                   >
-                    {{ row.scene }}
+                    {{ sceneLabel(row) }}
                   </div>
                 </div>
               </div>

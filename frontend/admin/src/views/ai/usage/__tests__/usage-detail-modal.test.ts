@@ -229,6 +229,19 @@ describe('用量明细弹窗', () => {
     expect(gridState.options.toolbarConfig).toEqual({ enabled: false });
     expect(gridState.options.proxyConfig.autoLoad).toBe(false);
     expect(gridState.options.rowConfig).toEqual({ keyField: 'id' });
+    // 列标题必须经 t() 翻译，不得把裸 i18n key 交给表格
+    expect(
+      gridState.options.columns.map((column: any) => column.title),
+    ).toEqual([
+      '序号',
+      '时间',
+      '用户',
+      '状态',
+      '类型',
+      '降级来源',
+      'Token（入 / 出）',
+      '耗时',
+    ]);
     expect(api.aiUsageRecords).toHaveBeenCalledWith({
       days: 7,
       modelKey: 'm1',
