@@ -344,10 +344,9 @@ public class SchedulingTests
     [Fact]
     public void Cron触发器misfire策略应为FireAndProceed()
     {
-        var trigger = JobSchedulerBootstrap.BuildTrigger(
-            new JobKey("test", "mudadmin"),
-            new JobScheduleOptions { Name = "test", Cron = "0 0 2 * * ?" },
-            TimeZoneInfo.Utc);
+        var trigger = JobTopology.BuildTrigger(
+            new JobKey("test", "mudadmin"), "test-trigger", "mudadmin",
+            "0 0 2 * * ?", null, TimeZoneInfo.Utc);
 
         var cron = Assert.IsAssignableFrom<ICronTrigger>(trigger);
         Assert.Equal(CronTriggerMisfireInstruction.FireAndProceed, cron.MisfireInstruction);
@@ -356,10 +355,9 @@ public class SchedulingTests
     [Fact]
     public void Simple触发器misfire策略应为NowWithExistingCount()
     {
-        var trigger = JobSchedulerBootstrap.BuildTrigger(
-            new JobKey("test", "mudadmin"),
-            new JobScheduleOptions { Name = "test", IntervalSeconds = 30 },
-            TimeZoneInfo.Utc);
+        var trigger = JobTopology.BuildTrigger(
+            new JobKey("test", "mudadmin"), "test-trigger", "mudadmin",
+            null, 30, TimeZoneInfo.Utc);
 
         var simple = Assert.IsAssignableFrom<ISimpleTrigger>(trigger);
         Assert.Equal(SimpleTriggerMisfireInstruction.NowWithExistingCount, simple.MisfireInstruction);
@@ -368,10 +366,9 @@ public class SchedulingTests
     [Fact]
     public void 无Cron无间隔应不建触发器()
     {
-        var trigger = JobSchedulerBootstrap.BuildTrigger(
-            new JobKey("test", "mudadmin"),
-            new JobScheduleOptions { Name = "test" },
-            TimeZoneInfo.Utc);
+        var trigger = JobTopology.BuildTrigger(
+            new JobKey("test", "mudadmin"), "test-trigger", "mudadmin",
+            null, null, TimeZoneInfo.Utc);
 
         Assert.Null(trigger);
     }

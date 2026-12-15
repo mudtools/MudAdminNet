@@ -1,13 +1,19 @@
+using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Excel;
 
 namespace MudAdmin.Api.Contracts.Dtos.Monitor;
 
 /// <summary>调度任务信息（Quartz 管理 API 响应体，/monitor/job/list）</summary>
-/// <param name="Name">执行器名（Quartz JobKey.Name）</param>
+/// <param name="Name">执行器名或自定义任务 JobKey（Quartz JobKey.Name，日志/单任务操作按它归并）</param>
 /// <param name="Group">任务分组（Quartz JobKey.Group）</param>
-/// <param name="Executor">执行器标识（与 Name 一致，保留源端口径）</param>
+/// <param name="Executor">执行器标识（系统任务与 Name 一致；自定义任务为定义的执行器名）</param>
 /// <param name="TriggerType">cron / interval / manual</param>
-/// <param name="Manageable">管理面是否可写（AdoJobStore 共享才为 true）</param>
+/// <param name="Manageable">管理面是否可写（AdoJobStore 共享才为 true；只约束运行时操作）</param>
+/// <param name="JobId">自定义任务定义 ID（字符串，超 JS 安全整数；系统任务为 null）</param>
+/// <param name="JobKey">自定义任务 Quartz JobKey.Name（custom-{JobId}；系统任务同 Name）</param>
+/// <param name="DisplayName">自定义任务展示名（job_name；系统任务为 null）</param>
+/// <param name="Source">来源：system / custom（仅自定义任务返回）</param>
+/// <param name="SyncState">自定义任务同步状态：synced / pending / executorMissing（仅自定义任务返回）</param>
 public sealed record JobInfoVo(
     string Name,
     string Group,
@@ -23,7 +29,12 @@ public sealed record JobInfoVo(
     bool Paused,
     bool Manageable,
     string? JobParams = null,
-    bool Registered = true);
+    bool Registered = true,
+    string? JobId = null,
+    string? JobKey = null,
+    string? DisplayName = null,
+    string? Source = null,
+    string? SyncState = null);
 
 /// <summary>调度任务导出模型（POST /monitor/job/export）</summary>
 public class JobInfoExportVo
@@ -69,6 +80,14 @@ public class JobInfoExportVo
     [ExcelColumn("已注册", Order = 10)]
     public string? Registered { get; set; }
 
+    /// <summary>来源（系统 / 自定义；仅自定义任务有值）</summary>
+    [ExcelColumn("来源", Order = 11)]
+    public string? Source { get; set; }
+
+    /// <summary>同步状态（synced / pending / executorMissing；仅自定义任务有值）</summary>
+    [ExcelColumn("同步状态", Order = 12)]
+    public string? SyncState { get; set; }
+
     /// <summary>列表行 → 导出行（状态区分“仅手动 / 已暂停 / 运行中”，与页面语义一致）</summary>
     public static JobInfoExportVo From(JobInfoVo job) => new()
     {
@@ -87,12 +106,66 @@ public class JobInfoExportVo
         Status = !job.Scheduled ? "仅手动" : job.Paused ? "已暂停" : "运行中",
         Retry = $"{job.MaxRetryTimes} 次 / {job.RetryInterval}s",
         Manageable = job.Manageable ? "是" : "否（仅观察）",
-        Registered = job.Registered ? "是" : "否"
+        Registered = job.Registered ? "是" : "否",
+        Source = job.Source switch
+        {
+            CustomJobSources.Custom => "自定义",
+            CustomJobSources.System => "系统",
+            _ => null
+        },
+        SyncState = job.SyncState switch
+        {
+            CustomJobSyncStates.Synced => "已同步",
+            CustomJobSyncStates.Pending => "待收敛",
+            CustomJobSyncStates.ExecutorMissing => "执行器未开放",
+            _ => null
+        }
     };
 }
 
-/// <summary>触发任务请求体</summary>
-public sealed record TriggerJobRequest(string? Name, string? JobParams, string? WfContext);
+/// <summary>触发任务请求体（name=旧执行器名寻址；jobKey+group=自定义任务寻址；二选一）</summary>
+public sealed record TriggerJobRequest(string? Name, string? JobKey, string? Group, string? JobParams, string? WfContext);
+
+/// <summary>
+/// 自定义定时任务请求体（新增时 JobId 为空；修改时必填且 ExecutorName 必须与原值一致）。
+/// </summary>
+public sealed record CustomJobBo(
+    long? JobId,
+    string? JobName,
+    string? ExecutorName,
+    string? TriggerType,
+    string? CronExpression,
+    int? IntervalSeconds,
+    string? JobParams,
+    int? MaxRetryTimes,
+    int? RetryInterval,
+    string? Description,
+    bool Paused);
+
+/// <summary>自定义定时任务视图对象（列表/详情/保存响应共用；JobId 序列化为字符串）</summary>
+public sealed record CustomJobVo(
+    string JobId,
+    string JobKey,
+    string JobName,
+    string ExecutorName,
+    string JobGroup,
+    string? Description,
+    string TriggerType,
+    string? CronExpression,
+    int? IntervalSeconds,
+    string? JobParams,
+    int? MaxRetryTimes,
+    int? RetryInterval,
+    bool Paused,
+    DateTime? CreateTime,
+    DateTime? UpdateTime);
+
+/// <summary>可开放执行器目录项（GET /monitor/job/executors）</summary>
+public sealed record CustomJobExecutorVo(
+    string Name,
+    string? Description,
+    string? ParamsHint,
+    bool ParamsRequired);
 
 /// <summary>暂停/恢复分组请求体（默认 mudadmin 组）</summary>
 public sealed record JobGroupRequest(string Group = "mudadmin");
@@ -143,7 +216,7 @@ public sealed record JobOverviewVo(
     IReadOnlyList<JobUpcomingVo> Upcoming);
 
 /// <summary>失败 Top N（按任务+分组聚合）</summary>
-public sealed record JobFailureTopVo(string JobName, string JobGroup, int Failures, DateTimeOffset? LastFailureAt);
+public sealed record JobFailureTopVo(string JobName, string JobGroup, int Failures, DateTimeOffset? LastFailureAt, string? JobDisplayName = null);
 
 /// <summary>即将触发 Top N（来自 Quartz NextFireTimeUtc）</summary>
 public sealed record JobUpcomingVo(
@@ -151,7 +224,8 @@ public sealed record JobUpcomingVo(
     string JobGroup,
     DateTimeOffset NextFireTime,
     string? Cron,
-    int? IntervalSeconds);
+    int? IntervalSeconds,
+    string? JobDisplayName = null);
 
 /// <summary>调度执行日志视图对象（sys_job_log；MudAdminJob 执行终态）</summary>
 public sealed record SysJobLogVo(
@@ -166,7 +240,8 @@ public sealed record SysJobLogVo(
     DateTime? StartTime,
     DateTime? StopTime,
     long CostTime,
-    string? LogType = null);
+    string? LogType = null,
+    string? JobDisplayName = null);
 
 /// <summary>调度执行日志导出模型（POST /monitor/jobLog/export；异常摘要保留原文，便于排障）</summary>
 public class SysJobLogExportVo
@@ -183,40 +258,44 @@ public class SysJobLogExportVo
     [ExcelColumn("任务分组", Order = 3)]
     public string? JobGroup { get; set; }
 
+    /// <summary>展示名（自定义任务为 sys_job.job_name，系统任务回退为任务名）</summary>
+    [ExcelColumn("展示名", Order = 4)]
+    public string? JobDisplayName { get; set; }
+
     /// <summary>执行器</summary>
-    [ExcelColumn("执行器", Order = 4)]
+    [ExcelColumn("执行器", Order = 5)]
     public string? ExecutorName { get; set; }
 
     /// <summary>任务参数</summary>
-    [ExcelColumn("任务参数", Order = 5)]
+    [ExcelColumn("任务参数", Order = 6)]
     public string? JobParams { get; set; }
 
     /// <summary>执行状态（0成功 1失败）</summary>
-    [ExcelColumn("执行状态", Order = 6, ReadConverterExp = "0=成功,1=失败")]
+    [ExcelColumn("执行状态", Order = 7, ReadConverterExp = "0=成功,1=失败")]
     public string? Status { get; set; }
 
     /// <summary>执行消息</summary>
-    [ExcelColumn("执行消息", Order = 7)]
+    [ExcelColumn("执行消息", Order = 8)]
     public string? JobMessage { get; set; }
 
     /// <summary>异常摘要</summary>
-    [ExcelColumn("异常摘要", Order = 8)]
+    [ExcelColumn("异常摘要", Order = 9)]
     public string? ExceptionInfo { get; set; }
 
     /// <summary>开始时间</summary>
-    [ExcelColumn("开始时间", Order = 9)]
+    [ExcelColumn("开始时间", Order = 10)]
     public DateTime? StartTime { get; set; }
 
     /// <summary>结束时间</summary>
-    [ExcelColumn("结束时间", Order = 10)]
+    [ExcelColumn("结束时间", Order = 11)]
     public DateTime? StopTime { get; set; }
 
     /// <summary>耗时（毫秒）</summary>
-    [ExcelColumn("耗时(毫秒)", Order = 11)]
+    [ExcelColumn("耗时(毫秒)", Order = 12)]
     public long CostTime { get; set; }
 
     /// <summary>日志类型（执行 / misfire 补偿）</summary>
-    [ExcelColumn("日志类型", Order = 12, ReadConverterExp = "execution=执行,misfire=misfire 补偿")]
+    [ExcelColumn("日志类型", Order = 13, ReadConverterExp = "execution=执行,misfire=misfire 补偿")]
     public string? LogType { get; set; }
 }
 

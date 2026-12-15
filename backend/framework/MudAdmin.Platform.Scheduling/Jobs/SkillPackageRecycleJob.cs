@@ -17,7 +17,7 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 /// <see cref="SysAiSkillPackageHandlers"/> 实现。归位于平台调度程序集，JobWorker 与合并执行端
 /// 均可经执行器程序集扫描注册，不依赖单个执行端宿主程序集。
 /// </summary>
-[JobExecutor("skillPackageRecycle", Group = "mudadmin", Description = "回收宽限期内的技能包存储")]
+[JobExecutor("skillPackageRecycle", Group = "mudadmin", Description = "回收宽限期内的技能包存储", CustomSchedulable = true)]
 public sealed class SkillPackageRecycleJob(
     ILogger<SkillPackageRecycleJob> logger,
     IJobRetryPolicy retryPolicy,

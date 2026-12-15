@@ -151,6 +151,44 @@ public sealed class SchedulingConfigArchitectureTests
             string.Join("\n  ", duplicates));
     }
 
+    /// <summary>自定义调度开放名单门禁：默认关闭，仅首版九个清理/回收执行器显式开放。</summary>
+    [Fact]
+    public void 自定义调度开放必须显式标注且仅开放清理类样本()
+    {
+        var attributes = CollectExecutorAttributes(
+            typeof(MudAdminJob).Assembly,
+            typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
+            WorkflowJobsModule.Assembly,
+            AiKnowledgeJobsModule.Assembly,
+            DocumentLibraryJobsModule.Assembly,
+            DemoJobsModule.Assembly);
+        var open = attributes.Where(pair => pair.Value.CustomSchedulable)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // 内部扫描/心跳类重复调度会破坏触发器扫描与失败重试语义，禁止开放
+        var internalForbidden = new[] { "workflowTrigger", "workflowEventTimer" };
+        Assert.All(internalForbidden,
+            name => Assert.False(open.Contains(name), $"内部执行器 {name} 不得开放自定义调度"));
+
+        var demoOpen = CollectExecutorNames(DemoJobsModule.Assembly)
+            .Where(open.Contains)
+            .ToList();
+        Assert.True(demoOpen.Count == 0,
+            "Demo 演示执行器不得开放自定义调度：\n  " + string.Join("\n  ", demoOpen));
+
+        var expected = new[]
+        {
+            "jobLogClean", "operLogClean", "loginInfoClean", "aiChatSessionClean",
+            "aiAgentMemoryClean", "skillPackageRecycle", "documentRecycleCleanup",
+            "documentAccessLogCleanup", "workflowRetentionClean",
+        };
+        var missing = expected.Where(name => !open.Contains(name)).ToList();
+        Assert.True(missing.Count == 0,
+            "首版开放的清理/回收执行器必须显式标注 CustomSchedulable=true：\n  " +
+            string.Join("\n  ", missing));
+    }
+
     private static string ReadCsproj(string root, string project)
         => File.ReadAllText(Path.Combine(root, "backend", "framework", project, $"{project}.csproj"));
 
@@ -175,15 +213,33 @@ public sealed class SchedulingConfigArchitectureTests
             .Select(attribute => attribute!.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    private static Dictionary<string, JobExecutorAttribute> CollectExecutorAttributes(params Assembly[] assemblies)
+    {
+        var result = new Dictionary<string, JobExecutorAttribute>(StringComparer.OrdinalIgnoreCase);
+        foreach (var assembly in assemblies.Distinct())
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                var attribute = type.GetCustomAttribute<JobExecutorAttribute>();
+                if (attribute is not null)
+                {
+                    result.TryAdd(attribute.Name, attribute);
+                }
+            }
+        }
+
+        return result;
+    }
+
     private static HashSet<string> AllKnownExecutors()
-        => CollectExecutorNames(
+        => CollectExecutorAttributes(
             typeof(MudAdminJob).Assembly,
             // 平台清理执行器（含技能包回收 SkillPackageRecycleJob）随平台调度程序集
             typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly,
-            DemoJobsModule.Assembly);
+            DemoJobsModule.Assembly).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>任务清单的唯一来源：共享文件的 SchedulingSlices（宿主只声明用哪个切片）。</summary>
     private static IEnumerable<(string Name, string File)> Slices()

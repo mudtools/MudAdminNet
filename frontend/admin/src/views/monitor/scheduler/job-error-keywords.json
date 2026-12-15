@@ -1,0 +1,10 @@
+[
+  ["任务名称", "jobName"],
+  ["执行参数", "jobParams"],
+  ["执行器", "executorName"],
+  ["表达式", "cronExpression"],
+  ["间隔", "intervalSeconds"],
+  ["重试次数", "maxRetryTimes"],
+  ["重试间隔", "retryInterval"],
+  ["描述", "description"]
+]

@@ -57,10 +57,31 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
                 a.CostTime,
                 a.LogType), cancellationToken);
 
+        // 自定义任务的日志 job_name 存 Quartz JobKey（custom-{id}）：批量回填定义展示名，避免逐行查库
+        var customKeys = rows.Where(row => string.Equals(row.JobGroup, SysJob.CustomGroupName, StringComparison.Ordinal)
+                                       && !string.IsNullOrEmpty(row.JobName))
+            .Select(row => row.JobName!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var displayNames = customKeys.Count == 0
+            ? []
+            : await db.Orm.Select<SysJob>()
+                .Where(job => customKeys.Contains(job.JobKey))
+                .ToListAsync(cancellationToken);
+        var displayNameMap = displayNames.ToDictionary(job => job.JobKey, job => job.JobName,
+            StringComparer.OrdinalIgnoreCase);
+
         // 构造参数投影不经过实体元数据，UtcAop 拿不到属性、无法标记 Kind（读出为 Unspecified）。
         // 不补标会按浮空时间序列化（无 Z），前端只当作墙上时间原样展示，看起来就是「没有转本地时间」。
         return PageResult.Build(
-            rows.Select(row => row with { StartTime = AsUtc(row.StartTime), StopTime = AsUtc(row.StopTime) }).ToList(),
+            rows.Select(row => row with
+            {
+                StartTime = AsUtc(row.StartTime),
+                StopTime = AsUtc(row.StopTime),
+                JobDisplayName = displayNameMap.TryGetValue(row.JobName ?? string.Empty, out var name)
+                    ? name
+                    : row.JobName
+            }).ToList(),
             total);
     }
 

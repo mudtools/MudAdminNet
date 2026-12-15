@@ -68,9 +68,11 @@ public sealed class TransactionEventDispatchTests : IDisposable
         services.AddMudAdminTestWeb(configuration, [DemoModule.Assembly]);
 // 对象存储独立装配（Platform.Storage）：与生产宿主同构，避免 OSS 端口缺席
 services.AddMudAdminStorage(configuration);
-        // 调度中心读模型依赖两个调度端口；本用例不涉及调度，用替身保持"纯 Mediator + FreeSql"的装配面
+        // 调度中心读模型与自定义任务命令依赖以下调度端口；本用例不涉及调度，用替身保持"纯 Mediator + FreeSql"的装配面
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IJobScheduler>());
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IInstanceRegistry>());
+        services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IJobExecutorRegistry>());
+        services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.ICronScheduleValidator>());
         services.AddMudAdminDemoModule();
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions

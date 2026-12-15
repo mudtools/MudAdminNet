@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -92,8 +90,10 @@ public sealed partial class JobSchedulerBootstrap(
                 throw new InvalidOperationException($"任务清单中 {job.Name} 指向的执行器 {job.Type} 不存在，拒绝启动");
             }
 
-            var detail = CreateJobDetail(descriptor, job,
-                await ReadPersistedWfContextAsync(scheduler, new JobKey(descriptor.Name, job.Group), cancellationToken));
+            var detail = JobTopology.CreateJobDetail(descriptor,
+                new JobKey(descriptor.Name, job.Group), job.Name, descriptor.Description ?? job.Name,
+                job.Params, job.MaxRetryTimes, job.RetryInterval,
+                await JobTopology.ReadPersistedWfContextAsync(scheduler, new JobKey(descriptor.Name, job.Group), cancellationToken));
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
             Log.LogInformation2(logger, job.Name, job.Type);
 
@@ -102,10 +102,11 @@ public sealed partial class JobSchedulerBootstrap(
                 continue; // 管理端宿主不创建触发器，调度执行由执行端承担
             }
 
-            var trigger = BuildTrigger(detail.Key, job, cronZone);
+            var trigger = JobTopology.BuildTrigger(detail.Key, $"{job.Name}-trigger", job.Group,
+                job.Cron, job.IntervalSeconds, cronZone);
             if (trigger is not null)
             {
-                await EnsureTriggerAsync(scheduler, trigger, cancellationToken);
+                await JobTopology.EnsureTriggerAsync(scheduler, trigger, cancellationToken);
                 Log.LogInformation3(logger, job.Name, job.Cron ?? (job.IntervalSeconds is not null ? $"每 {job.IntervalSeconds}s" : "立即触发一次"));
             }
         }
@@ -125,22 +126,9 @@ public sealed partial class JobSchedulerBootstrap(
             }
 
             var key = new JobKey(descriptor.Name, descriptor.Group);
-            var detail = JobBuilder.Create().OfType(descriptor.JobType)
-                .WithIdentity(key)
-                .WithDescription(descriptor.Description)
-                .StoreDurably()
-                .UsingJobData(MudAdminJob.ExecutorNameKey, descriptor.Name)
-                .UsingJobData(MudAdminJob.JobParamsKey, string.Empty)
-                // AdoJobStore UseProperties=true 要求 JobDataMap 全为字符串（读取侧 GetInt 会解析）
-                .UsingJobData(MudAdminJob.MaxRetryTimesKey, descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture))
-                .UsingJobData(MudAdminJob.RetryIntervalKey, descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture))
-                .Build();
-            var persistedWfContext = await ReadPersistedWfContextAsync(scheduler, key, cancellationToken);
-            if (!string.IsNullOrEmpty(persistedWfContext))
-            {
-                detail.JobDataMap[MudAdminJob.WfContextKey] = persistedWfContext;
-            }
-
+            var detail = JobTopology.CreateJobDetail(descriptor, key, descriptor.Name, descriptor.Description,
+                null, null, null,
+                await JobTopology.ReadPersistedWfContextAsync(scheduler, key, cancellationToken));
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
             Log.LogInformation4(logger, descriptor.Name);
         }
@@ -149,142 +137,8 @@ public sealed partial class JobSchedulerBootstrap(
         //    使"删除配置项 / Cron 改为无触发器 / 触发器改名"在重启后收敛，而不是留下陈旧触发器继续跑。
         if (!manageOnly)
         {
-            await ReconcileTriggersAsync(scheduler, configured, logger, cancellationToken);
+            await JobTopology.ReconcileSystemTriggersAsync(scheduler, configured, logger, cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// 任务身份 = 执行器名：管理端按执行器名触发/暂停/查日志，
-    /// 配置里的 <see cref="JobScheduleOptions.Name"/> 只作为显示别名写入 displayName，
-    /// 避免出现"注册用配置名、触发用执行器名"导致的手动触发失效。
-    /// </summary>
-    private static IJobDetail CreateJobDetail(JobExecutorDescriptor descriptor, JobScheduleOptions job, string? persistedWfContext)
-        => JobBuilder.Create().OfType(descriptor.JobType)
-            .WithIdentity(descriptor.Name, job.Group)
-            .WithDescription(descriptor.Description ?? job.Name)
-            .StoreDurably()
-            .UsingJobData(MudAdminJob.ExecutorNameKey, descriptor.Name)
-            .UsingJobData("displayName", job.Name)
-            .UsingJobData(MudAdminJob.JobParamsKey, job.Params ?? string.Empty)
-            // 执行期由 DAG 任务回写的上下文不能因重启丢失（配置不承载 wfContext）
-            .UsingJobData(MudAdminJob.WfContextKey, persistedWfContext ?? string.Empty)
-            // 重试策略单一来源：配置覆盖 → 特性声明 → 缺省值；解析结果落在 JobDetail，执行期直接读取
-            .UsingJobData(MudAdminJob.MaxRetryTimesKey,
-                (job.MaxRetryTimes ?? descriptor.MaxRetryTimes).ToString(CultureInfo.InvariantCulture))
-            .UsingJobData(MudAdminJob.RetryIntervalKey,
-                (job.RetryInterval ?? descriptor.RetryInterval).ToString(CultureInfo.InvariantCulture))
-            .Build();
-
-    /// <summary>读取已持久化的 DAG 上下文（JobDetail 不存在时返回 null）</summary>
-    private static async Task<string?> ReadPersistedWfContextAsync(IScheduler scheduler, JobKey key, CancellationToken ct)
-    {
-        var existing = await scheduler.GetJobDetail(key, ct);
-        return existing?.JobDataMap.GetString(MudAdminJob.WfContextKey);
-    }
-
-    /// <summary>
-    /// 幂等写入触发器：不存在则以 Keep 入队（并发启动不会互相覆盖）；计划未变则完全不动，
-    /// 避免重启把 NextFireTime 重排；计划变更才替换为最新配置。
-    /// 替换会把触发态重置为 Normal，因此替换前记录"触发器暂停 / 分组暂停"并在替换后恢复。
-    /// </summary>
-    private static async Task EnsureTriggerAsync(IScheduler scheduler, ITrigger trigger, CancellationToken ct)
-    {
-        var existing = await scheduler.GetTrigger(trigger.Key, ct);
-        if (existing is null)
-        {
-            await scheduler.ScheduleTrigger(trigger, TriggerConflict.Keep, ct);
-            return;
-        }
-
-        if (SameSchedule(existing, trigger))
-        {
-            return;
-        }
-
-        var paused = await scheduler.GetTriggerState(trigger.Key, ct) == TriggerState.Paused
-                     || await scheduler.IsJobGroupPaused(trigger.Key.Group, ct);
-        await scheduler.ScheduleTrigger(trigger, TriggerConflict.Replace, ct);
-        if (paused && await scheduler.GetTriggerState(trigger.Key, ct) != TriggerState.Paused)
-        {
-            await scheduler.PauseTrigger(trigger.Key, ct);
-        }
-    }
-
-    /// <summary>计划等价判定（Cron 表达式/时区/间隔与 misfire 策略一致即视为未变）</summary>
-    private static bool SameSchedule(ITrigger existing, ITrigger desired) => (existing, desired) switch
-    {
-        (ICronTrigger a, ICronTrigger b) =>
-            string.Equals(a.CronExpressionString, b.CronExpressionString, StringComparison.Ordinal)
-            && a.TimeZone.Id == b.TimeZone.Id
-            && a.MisfireInstruction == b.MisfireInstruction,
-        (ISimpleTrigger a, ISimpleTrigger b) =>
-            a.RepeatInterval == b.RepeatInterval
-            && a.RepeatCount == b.RepeatCount
-            && a.MisfireInstruction == b.MisfireInstruction,
-        _ => false
-    };
-
-    /// <summary>
-    /// 期望态对账：调度器内本系统的触发器（键名以 <c>-trigger</c> 结尾且与被调度的 JobDetail 同组）
-    /// 若不在当前配置的期望集合中则删除。只删触发器不删 JobDetail，也不触碰手动触发（默认组 MT_*）。
-    /// </summary>
-    private static async Task ReconcileTriggersAsync(IScheduler scheduler,
-        IReadOnlyCollection<JobScheduleOptions> configured, ILogger logger, CancellationToken ct)
-    {
-        var desired = configured
-            .Where(job => !string.IsNullOrWhiteSpace(job.Cron) || job.IntervalSeconds is > 0)
-            .Select(job => new TriggerKey($"{job.Name}-trigger", job.Group))
-            .ToHashSet();
-
-        var jobKeys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-        foreach (var jobKey in jobKeys)
-        {
-            var triggers = await scheduler.GetTriggersOfJob(jobKey, ct);
-            var stale = triggers
-                .Where(t => t.Key.Group == jobKey.Group
-                            && t.Key.Name.EndsWith("-trigger", StringComparison.Ordinal)
-                            && !desired.Contains(t.Key))
-                .Select(t => t.Key)
-                .ToList();
-            if (stale.Count == 0)
-            {
-                continue;
-            }
-
-            await scheduler.UnscheduleJobs(stale, ct);
-            Log.LogInformation6(logger, jobKey.Name, stale.Count);
-        }
-    }
-
-    /// <summary>
-    /// 构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次。
-    /// misfire 策略显式声明：Cron 错过后补跑一次，Simple 立即补跑且不追加次数。
-    /// </summary>
-    internal static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job, TimeZoneInfo cronZone)
-    {
-        var builder = TriggerBuilder.Create()
-            .WithIdentity($"{job.Name}-trigger", job.Group);
-
-        if (!string.IsNullOrWhiteSpace(job.Cron))
-        {
-            return builder.WithCronSchedule(job.Cron, b => b
-                    .InTimeZone(cronZone)
-                    .WithMisfireInstruction(CronTriggerMisfireInstruction.FireAndProceed))
-                .ForJob(jobKey)
-                .Build();
-        }
-
-        if (job.IntervalSeconds is > 0)
-        {
-            return builder.WithSimpleSchedule(s => s
-                    .WithInterval(TimeSpan.FromSeconds(job.IntervalSeconds.Value))
-                    .RepeatForever()
-                    .WithMisfireInstruction(SimpleTriggerMisfireInstruction.NowWithExistingCount))
-                .ForJob(jobKey)
-                .Build();
-        }
-
-        return null; // 无触发器：durable job，管理 API TriggerJob
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
@@ -308,9 +162,5 @@ public sealed partial class JobSchedulerBootstrap(
 
         [LoggerMessage(Level = LogLevel.Information, Message = "管理端共享 AdoJobStore：任务拓扑由执行端注册，本进程不写入")]
         public static partial void LogInformation5(ILogger logger);
-
-        [LoggerMessage(Level = LogLevel.Information, Message = "已清理任务 {Job} 的 {Count} 个过期触发器")]
-        public static partial void LogInformation6(ILogger logger, string job, int count);
-
     }
 }

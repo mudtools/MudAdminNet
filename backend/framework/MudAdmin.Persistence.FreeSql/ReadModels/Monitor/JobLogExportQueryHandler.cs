@@ -46,6 +46,25 @@ public sealed class GetSysJobLogExportQueryHandler(ReadOnlyDatabase db)
                 LogType = a.LogType
             }, cancellationToken);
 
+        // 自定义任务的日志 job_name 存 Quartz JobKey（custom-{id}）：批量回填定义展示名，与分页列表口径一致
+        var customKeys = rows.Where(row => string.Equals(row.JobGroup, SysJob.CustomGroupName, StringComparison.Ordinal)
+                                       && !string.IsNullOrEmpty(row.JobName))
+            .Select(row => row.JobName!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var displayNames = customKeys.Count == 0
+            ? []
+            : await db.Orm.Select<SysJob>().Where(job => customKeys.Contains(job.JobKey)).ToListAsync(cancellationToken);
+        var displayNameMap = displayNames.ToDictionary(job => job.JobKey, job => job.JobName,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
+        {
+            row.JobDisplayName = displayNameMap.TryGetValue(row.JobName ?? string.Empty, out var name)
+                ? name
+                : row.JobName;
+        }
+
         return rows;
     }
 }

@@ -55,6 +55,38 @@ public sealed class AggregatingJobScheduler : IJobScheduler
         await scheduler.TriggerJob(jobKey, data, ct);
     }
 
+    /// <summary>
+    /// 按 JobKey + 分组触发（自定义定时任务）：在聚合调度器中定位持有该任务的物理调度器后触发；
+    /// 定位不到或重复持有都按错误处理，避免触发错任务。
+    /// </summary>
+    public async Task TriggerByKeyAsync(string jobKey, string group, string? jobParams = null,
+        string? wfContext = null, CancellationToken ct = default)
+    {
+        var key = new JobKey(jobKey, group);
+        var holders = new List<IScheduler>();
+        foreach (var (scheduler, _) in await ResolveAllAsync(ct))
+        {
+            if (await scheduler.Exists(key, ct))
+            {
+                holders.Add(scheduler);
+            }
+        }
+
+        if (holders.Count == 0)
+        {
+            throw new KeyNotFoundException(
+                $"调度器中没有任务 {jobKey}（分组 {group}），请确认对应执行端已启动并完成同步");
+        }
+
+        if (holders.Count > 1)
+        {
+            throw new InvalidOperationException(
+                $"任务 {jobKey}（分组 {group}）同时存在于多个调度器，拒绝触发以避免重复执行");
+        }
+
+        await QuartzJobScheduler.TriggerByKeyOnSchedulerAsync(holders[0], key, jobParams, wfContext, ct);
+    }
+
     public async Task PauseAsync(string group = "mudadmin", CancellationToken ct = default)
     {
         foreach (var (scheduler, _) in await ResolveAllAsync(ct))

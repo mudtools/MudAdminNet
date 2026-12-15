@@ -39,10 +39,19 @@ const wfContext = ref('');
 const title = computed(() =>
   current.value
     ? t('pages.monitor.scheduler.trigger.titleWithName', {
-        name: current.value.name,
+        name: displayNameOf(current.value),
       })
     : t('pages.monitor.scheduler.trigger.title'),
 );
+
+/** 自定义任务展示名优先（任务名称），系统任务回退作业键 */
+function displayNameOf(row: JobInfo): string {
+  return row.displayName ?? row.name;
+}
+
+function isCustom(row: JobInfo): boolean {
+  return row.source === 'custom' || !!row.jobId;
+}
 
 const defaultParamsHint = computed(
   () =>
@@ -97,9 +106,20 @@ async function handleConfirm() {
 
   modalApi.setState({ confirmLoading: true });
   try {
-    await triggerJob({ name: row.name, jobParams: params, wfContext: context });
+    // 自定义任务的作业键是 custom-{jobId}，无代码侧注册名；系统任务仍按注册名触发
+    const request = isCustom(row)
+      ? {
+          group: row.group,
+          jobKey: row.jobKey,
+          jobParams: params,
+          wfContext: context,
+        }
+      : { name: row.name, jobParams: params, wfContext: context };
+    await triggerJob(request);
     window.message.success(
-      t('pages.monitor.scheduler.trigger.submitted', { name: row.name }),
+      t('pages.monitor.scheduler.trigger.submitted', {
+        name: displayNameOf(row),
+      }),
     );
     modalApi.close();
   } finally {
@@ -113,7 +133,7 @@ async function handleConfirm() {
     <Form :label-col="FORM_LABEL_COL" layout="horizontal">
       <FormItem :label="$t('pages.monitor.scheduler.trigger.executor')">
         <div class="flex items-center gap-2">
-          <span>{{ current?.name }}</span>
+          <span>{{ current ? displayNameOf(current) : '' }}</span>
           <Tag v-if="current">{{ current.group }}</Tag>
         </div>
       </FormItem>

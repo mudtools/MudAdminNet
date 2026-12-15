@@ -42,7 +42,10 @@ public sealed class JobExecutorRegistry : IJobExecutorRegistry
         => new(attribute.Name, type, attribute.Group, attribute.Description)
         {
             MaxRetryTimes = attribute.MaxRetryTimes >= 0 ? attribute.MaxRetryTimes : JobRetryDefaults.MaxRetryTimes,
-            RetryInterval = attribute.RetryInterval >= 0 ? attribute.RetryInterval : JobRetryDefaults.RetryInterval
+            RetryInterval = attribute.RetryInterval >= 0 ? attribute.RetryInterval : JobRetryDefaults.RetryInterval,
+            CustomSchedulable = attribute.CustomSchedulable,
+            ParamsHint = attribute.ParamsHint,
+            ParamsRequired = attribute.ParamsRequired
         };
 
     public IReadOnlyDictionary<string, JobExecutorDescriptor> All => _executors;

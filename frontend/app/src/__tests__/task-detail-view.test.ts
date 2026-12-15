@@ -159,6 +159,8 @@ function actionButton(root: HTMLElement, label: string) {
 }
 
 beforeEach(() => {
+  // 原生构建会注入完整 HTTPS 地址，测试按"未配置基址"场景执行，需固定该变量保持自洽
+  vi.stubEnv('VITE_API_BASE_URL', '');
   online = true;
   authenticated = true;
   window.localStorage.clear();
