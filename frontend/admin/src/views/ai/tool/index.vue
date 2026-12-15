@@ -12,7 +12,7 @@ import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Spin, Tag } from 'antdv-next';
+import { Button, Card, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiToolCard from './ai-tool-card.vue';
@@ -102,13 +102,15 @@ function handleGrant(row: AiToolItem) {
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
     >
       <div class="flex h-full flex-col gap-3">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <ViewModeSwitch v-model="viewMode" />
-          <span class="bg-border mx-1 h-5 w-px shrink-0" />
-          <Button :icon="h(ReloadOutlined)" @click="refresh">
-            {{ $t('pages.common.refresh') }}
-          </Button>
-        </div>
+        <Card size="small">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <ViewModeSwitch v-model="viewMode" />
+            <span class="bg-border mx-1 h-5 w-px shrink-0" />
+            <Button :icon="h(ReloadOutlined)" @click="refresh">
+              {{ $t('pages.common.refresh') }}
+            </Button>
+          </div>
+        </Card>
 
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid

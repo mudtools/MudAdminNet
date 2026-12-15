@@ -62,9 +62,13 @@ vi.mock('antdv-next', async () => {
     Card: {
       props: ['size', 'styles'],
       setup:
-        (_: unknown, { slots }: any) =>
+        (props: any, { slots }: any) =>
         () =>
-          render('div', { class: 'tool-card' }, slots.default?.()),
+          render(
+            'div',
+            { class: props.styles ? 'tool-card' : 'toolbar-card' },
+            slots.default?.(),
+          ),
     },
     Segmented: {
       props: ['value', 'options'],
