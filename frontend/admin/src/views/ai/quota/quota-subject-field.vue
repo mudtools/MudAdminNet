@@ -9,6 +9,8 @@ import { DeptTreeSelect } from '@/components';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { getPopupContainer } from '@/utils';
 import { SelectorField } from '@mud/ui/business/selector';
@@ -21,6 +23,8 @@ import { Select } from 'antdv-next';
  */
 const props = withDefaults(
   defineProps<{
+    /** 筛选场景允许选中已停用账号（列表里可能存在停用主体的绑定） */
+    allowInactive?: boolean;
     modelValue?: string | string[];
     /** 批量场景多选 */
     multiple?: boolean;
@@ -28,6 +32,7 @@ const props = withDefaults(
     subjectType: AiQuotaSubjectType;
   }>(),
   {
+    allowInactive: false,
     modelValue: undefined,
     multiple: false,
     placeholder: '',
@@ -42,7 +47,10 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
-const userSource = createUserSelectorSource();
+// 筛选场景允许命中已停用账号；新增/编辑绑定时停用账号置灰不可选（后端同样会拒绝）
+const userSource = createUserSelectorSource({
+  disableInactive: !props.allowInactive,
+});
 const roleOptions = ref<{ label: string; value: string }[]>([]);
 
 /** 单选值（用户选择器 / 部门树 / 单选角色） */
@@ -106,12 +114,14 @@ onMounted(() => {
   <SelectorField
     v-if="props.subjectType === 'User'"
     :columns="userSelectorColumns(t)"
+    :labels="userSelectorLabels(t)"
     :mode="props.multiple ? 'multiple' : 'single'"
     :model-value="props.multiple ? multiValue : singleValue"
     :placeholder="
       props.placeholder || t('pages.ai-quota.userTargetPlaceholder')
     "
     :source="userSource"
+    :status-options="userStatusOptions(t)"
     :title="t('pages.ai-quota.userTargetLabel')"
     @update:model-value="onModelValue"
   />

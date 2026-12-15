@@ -15,6 +15,8 @@ import { useVbenModal } from '@/components';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { formatDateTime } from '@mud/foundation';
 import { SelectorDialog } from '@mud/ui/business/selector';
@@ -220,8 +222,10 @@ const items = computed<DescriptionsProps['items']>(() => {
       :key="userPickKey"
       v-model:open="userPickOpen"
       :columns="userSelectorColumns(t)"
+      :labels="userSelectorLabels(t)"
       :mode="userPick?.mode ?? 'single'"
       :source="userSource"
+      :status-options="userStatusOptions(t)"
       :title="userPick?.title ?? ''"
       @finish="handleUserPicked"
     />

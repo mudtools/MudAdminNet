@@ -6,6 +6,7 @@ import type {
 } from '@mud/selectors';
 import type {
   SelectorColumn,
+  SelectorLabels,
   SelectorStatusOption,
 } from '@mud/ui/business/selector';
 
@@ -18,10 +19,32 @@ const SOURCE_ID = 'admin-user';
 /** 回显接口单次上限：用户列表走分页接口，按 key 数量收敛页大小即可 */
 const RESOLVE_PAGE_SIZE = 500;
 
-export function toUserItem(user: User): SelectorItem {
+export interface UserSelectorOptions {
+  /**
+   * 是否将停用用户置灰不可选（默认 true）。
+   * 纯筛选场景（如访问日志、额度查询）可传 false 以便按历史记录查询停用账号。
+   */
+  disableInactive?: boolean;
+}
+
+/** 用户是否已停用：正常状态为 `0` 之外的值都按停用处理 */
+export function isUserInactive(user: User): boolean {
+  return (
+    user.status !== undefined &&
+    user.status !== null &&
+    String(user.status) !== '0'
+  );
+}
+
+export function toUserItem(
+  user: User,
+  options: UserSelectorOptions = {},
+): SelectorItem {
   const key = String(user.userId ?? '');
+  const disableInactive = options.disableInactive ?? true;
   return {
     description: [user.userName, user.phoneNumber].filter(Boolean).join(' · '),
+    disabled: disableInactive && isUserInactive(user),
     key,
     label: user.nickName || user.userName || key,
     raw: user,
@@ -36,8 +59,23 @@ export function userStatusOptions(t: TranslateFn): SelectorStatusOption[] {
   ];
 }
 
+export function userSelectorLabels(t: TranslateFn): SelectorLabels {
+  return {
+    keywordPlaceholder: t('pages.components.userSelect.keywordPlaceholder'),
+    multiTitle: t('pages.components.userSelect.multiTitle'),
+    title: t('pages.components.userSelect.title'),
+  };
+}
+
 export function userSelectorColumns(t: TranslateFn): SelectorColumn[] {
-  return [{ key: 'label', title: t('pages.components.userSelect.userColumn') }];
+  return [
+    { key: 'label', title: t('pages.components.userSelect.userColumn') },
+    {
+      key: 'status',
+      title: t('pages.components.userSelect.statusColumn'),
+      width: 80,
+    },
+  ];
 }
 
 function toGroups(nodes: DeptTree[]): SelectorGroup[] {
@@ -54,9 +92,12 @@ function toGroups(nodes: DeptTree[]): SelectorGroup[] {
  * 走 `/system/user/list`：支持 `keyword`（昵称/账号/手机号模糊）、`deptId` 部门树、
  * `status`、`userIds` 白名单与 `excludeUserIds` 排除，与后端 `GetSysUserPageQuery` 一一对应。
  */
-export function createUserSelectorSource(): SelectorSource {
+export function createUserSelectorSource(
+  options: UserSelectorOptions = {},
+): SelectorSource {
   // 无 user:list 权限的角色直接退化为 ID 输入，避免弹窗里点开一片空白
   const { hasAccessByCodes } = useAccess();
+  const toItem = (row: User) => toUserItem(row, options);
   return {
     available: () => hasAccessByCodes(['system:user:list']),
     capabilities: { group: true, resolve: true },
@@ -73,7 +114,7 @@ export function createUserSelectorSource(): SelectorSource {
         pageSize: Math.min(RESOLVE_PAGE_SIZE, Math.max(keys.length, 20)),
         userIds: keys.join(','),
       });
-      return (result.rows ?? []).map(toUserItem);
+      return (result.rows ?? []).map(toItem);
     },
     async search(query) {
       const result = await userList({
@@ -90,7 +131,7 @@ export function createUserSelectorSource(): SelectorSource {
           : undefined,
       });
       return {
-        rows: (result.rows ?? []).map(toUserItem),
+        rows: (result.rows ?? []).map(toItem),
         total: result.total ?? 0,
       };
     },

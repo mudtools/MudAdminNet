@@ -4,10 +4,14 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 
 import { clearSelectorCache } from '@mud/selectors';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SelectorDialog from '../selector-dialog.vue';
 import SelectorField from '../selector-field.vue';
+
+vi.mock('@mud/core/preferences', () => ({
+  usePreferences: () => ({ globalEscapeShortcutKey: { value: true } }),
+}));
 
 const i18n = createI18n({
   legacy: false,

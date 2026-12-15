@@ -8,6 +8,8 @@ import { flowConnectorOptions } from '@/api/workflow/connector';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
@@ -290,12 +292,14 @@ function removeHeader(headerIndex: number) {
       <SelectorField
         :columns="userSelectorColumns(t)"
         :disabled="disabled"
+        :labels="userSelectorLabels(t)"
         :model-value="receiverIds"
         mode="multiple"
         :placeholder="
           $t('pages.workflow.mimic.automationAction.userIdsPlaceholder')
         "
         :source="userSource"
+        :status-options="userStatusOptions(t)"
         :title="$t('pages.workflow.mimic.automationAction.userIdsPlaceholder')"
         @update:model-value="setReceiverIds"
       />

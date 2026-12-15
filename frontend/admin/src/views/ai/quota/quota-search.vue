@@ -11,6 +11,8 @@ import { useI18n } from '@mud/ui/locales';
 import QuotaSubjectField from './quota-subject-field.vue';
 
 const props = defineProps<{
+  /** 筛选场景允许选中已停用账号，便于按历史记录查询 */
+  allowInactive?: boolean;
   subjectType: AiQuotaSubjectType;
 }>();
 
@@ -93,6 +95,7 @@ defineExpose({ clearTarget, getValues, resetFields });
     <template #field-subjectId="{ model }">
       <QuotaSubjectField
         v-model="model.subjectId"
+        :allow-inactive="props.allowInactive"
         :subject-type="props.subjectType"
       />
     </template>

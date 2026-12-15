@@ -295,3 +295,35 @@ describe('createSelectorStore 水合', () => {
     expect(store.isUnresolved('5')).toBe(true);
   });
 });
+
+describe('createSelectorStore 分组', () => {
+  it('分组加载失败仅记录提示，不降级也不阻塞候选查询', async () => {
+    const source = fakeSource({
+      async groups() {
+        throw new Error('分组服务不可用');
+      },
+    });
+    const store = createSelectorStore({ source });
+
+    await store.loadGroups();
+
+    expect(store.groupsError.value).toBe('分组服务不可用');
+    expect(store.groups.value).toBeUndefined();
+    expect(store.sourceState.value).toBe('ready');
+    expect(store.available.value).toBe(true);
+  });
+
+  it('分组加载 403 仍按权限不足降级', async () => {
+    const source = fakeSource({
+      async groups() {
+        throw Object.assign(new Error('无权访问'), { status: 403 });
+      },
+    });
+    const store = createSelectorStore({ source });
+
+    await store.loadGroups();
+
+    expect(store.sourceState.value).toBe('degraded');
+    expect(store.groupsError.value).toBe('');
+  });
+});

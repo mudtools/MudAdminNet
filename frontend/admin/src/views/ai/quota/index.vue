@@ -259,6 +259,7 @@ const [EffectiveModalComponent, effectiveModalApi] = useVbenModal({
       <div class="flex h-full flex-col gap-3">
         <QuotaSearch
           ref="searchFormRef"
+          allow-inactive
           :subject-type="activeTab"
           @reset="handleSearchReset"
           @submit="() => query()"

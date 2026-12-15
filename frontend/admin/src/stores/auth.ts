@@ -12,6 +12,7 @@ import { runtime } from '@/runtime';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { createSessionTeardown } from '@mud/core';
 import { LOGIN_PATH } from '@mud/foundation';
+import { clearSelectorCache } from '@mud/selectors';
 import { defineStore } from 'pinia';
 
 import { useDictStore } from './dict';
@@ -190,6 +191,7 @@ export const useAuthStore = defineStore('auth', () => {
     const dictStore = useDictStore();
     if (resetDictCache) {
       dictStore.resetCache();
+      clearSelectorCache();
     }
 
     return userInfo;

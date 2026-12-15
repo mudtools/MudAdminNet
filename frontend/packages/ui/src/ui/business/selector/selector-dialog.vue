@@ -23,13 +23,14 @@ import {
   Empty,
   Input,
   message,
-  Modal,
   Select,
   Spin,
   Table,
   Tag,
   Tree,
 } from 'antdv-next';
+
+import { useVbenModal } from '../../popup';
 
 const props = withDefaults(
   defineProps<{
@@ -106,9 +107,9 @@ const {
   error,
   groupId,
   groups,
+  groupsError,
   groupsLoading,
   itemOf,
-  items,
   keyword,
   limitReached,
   loadGroups,
@@ -127,6 +128,7 @@ const {
   setStatus,
   sourceState,
   status,
+  toggle,
   total,
 } = store;
 
@@ -183,6 +185,9 @@ function toTreeOptions(nodes?: SelectorGroup[]): TreeOption[] {
 /** 分组节点统一在标题前渲染图标，保持父子树节点对齐且不会出现占位标题 */
 const groupTree = computed(() => toTreeOptions(groups.value));
 const hasGroups = computed(() => groupTree.value.length > 0);
+const hasGroupPanel = computed(
+  () => hasGroups.value || Boolean(groupsError.value),
+);
 const selectedGroupKeys = computed(() =>
   groupId.value ? [groupId.value] : [],
 );
@@ -216,6 +221,7 @@ const rowSelection = computed(() => ({
 
 const pagination = computed(() => ({
   current: pageNum.value,
+  hideOnSinglePage: true,
   pageSize: 20,
   showQuickJumper: true,
   showSizeChanger: false,
@@ -246,6 +252,47 @@ const selectedRows = computed(() =>
     unresolved: store.isUnresolved(key),
   })),
 );
+const singleSelection = computed(() => selectedRows.value[0]);
+
+function clearSingle() {
+  const [entry] = selectedRows.value;
+  if (entry) {
+    remove(entry.key);
+  }
+}
+
+/** 行内交互控件自行处理勾选，避免行点击与勾选事件重复切换 */
+function isRowInteractive(target: EventTarget | null) {
+  const element = target instanceof Element ? target : null;
+  if (!element) {
+    return false;
+  }
+  return Boolean(
+    element.closest(
+      '.ant-table-selection-column, a, button, input, label, select, textarea, [role="button"]',
+    ),
+  );
+}
+
+function isRowSelectable(record: SelectorItem) {
+  return !(record.disabled && !selectedSet.value.has(record.key));
+}
+
+function handleRowClick(record: SelectorItem, event: MouseEvent) {
+  if (isRowInteractive(event.target) || !isRowSelectable(record)) {
+    return;
+  }
+  toggle(record);
+}
+
+function rowProps(record: SelectorItem) {
+  return {
+    className: isRowSelectable(record)
+      ? 'selector__row'
+      : 'selector__row selector__row--disabled',
+    onClick: (event: MouseEvent) => handleRowClick(record, event),
+  };
+}
 
 function defaultCellText(columnKey: string, record: SelectorItem) {
   if (columnKey === 'label') {
@@ -278,7 +325,7 @@ function resetFilters() {
 }
 
 function close() {
-  emit('update:open', false);
+  void modalApi.close();
 }
 
 async function handleOk() {
@@ -286,7 +333,9 @@ async function handleOk() {
     message.warning(text('selectRequired'));
     return;
   }
-  const picked = items.value;
+  const picked: SelectorItem[] = selectedRows.value.map(
+    (entry) => entry.item ?? { key: entry.key, label: entry.key },
+  );
   if (props.beforeSubmit && !(await props.beforeSubmit(picked))) {
     return;
   }
@@ -310,12 +359,24 @@ async function handleOk() {
   }
 }
 
+const [BasicModal, modalApi] = useVbenModal({
+  contentClass: 'selector-dialog-content',
+  onConfirm: handleOk,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      emit('update:open', false);
+    }
+  },
+});
+
 watch(
   () => props.open,
   (open) => {
     if (!open) {
+      void modalApi.close();
       return;
     }
+    modalApi.open();
     reset();
     setSelected(props.initialKeys ?? []);
     void resolveMissing();
@@ -338,19 +399,16 @@ defineExpose({ store });
 </script>
 
 <template>
-  <Modal
+  <BasicModal
     :cancel-text="text('cancel')"
+    :confirm-disabled="isSingle && selectedKeys.length === 0"
     :confirm-loading="submitting"
-    :ok-button-props="{ disabled: isSingle && selectedKeys.length === 0 }"
-    :ok-text="okText || text('confirm')"
-    :open="open"
+    :confirm-text="okText || text('confirm')"
     :title="title || text('title')"
     :width="1240"
-    @cancel="close"
-    @ok="handleOk"
   >
     <div class="selector">
-      <div v-if="hasGroups" class="selector__groups">
+      <div v-if="hasGroupPanel" class="selector__groups">
         <div class="selector__groups-header">
           <span>{{ text('group') }}</span>
           <Button
@@ -364,7 +422,14 @@ defineExpose({ store });
         </div>
         <div class="selector__groups-body">
           <Spin :spinning="groupsLoading">
+            <div v-if="groupsError" class="selector__groups-error" role="alert">
+              <span>{{ text('groupLoadFailed') }}</span>
+              <Button size="small" type="link" @click="loadGroups()">
+                {{ text('retry') }}
+              </Button>
+            </div>
             <Tree
+              v-else
               :selected-keys="selectedGroupKeys"
               :tree-data="groupTree"
               block-node
@@ -401,6 +466,31 @@ defineExpose({ store });
           <Button @click="resetFilters">{{ text('reset') }}</Button>
         </div>
 
+        <div
+          v-if="isSingle && singleSelection"
+          class="selector__single"
+          data-testid="selector-single-selection"
+        >
+          <span class="selector__single-label">{{ text('selected') }}</span>
+          <div class="selector__single-body">
+            <span class="selector__single-value">
+              {{ singleSelection.item?.label ?? singleSelection.key }}
+            </span>
+            <span
+              v-if="singleSelection.item?.description"
+              class="selector__single-sub"
+            >
+              {{ singleSelection.item.description }}
+            </span>
+            <Tag v-if="singleSelection.unresolved" color="warning">
+              {{ text('unresolved') }}
+            </Tag>
+          </div>
+          <Button danger size="small" type="link" @click="clearSingle">
+            {{ text('clear') }}
+          </Button>
+        </div>
+
         <p v-if="error" class="selector__error" role="alert">
           {{ error }}
           <Button size="small" type="link" @click="search()">
@@ -415,6 +505,7 @@ defineExpose({ store });
             <Table
               :columns="tableColumns"
               :data-source="rows"
+              :on-row="rowProps"
               :pagination="pagination"
               :row-key="(record: SelectorItem) => record.key"
               :row-selection="rowSelection"
@@ -508,14 +599,34 @@ defineExpose({ store });
         </div>
       </div>
     </div>
-  </Modal>
+  </BasicModal>
 </template>
+
+<style>
+/* 弹窗内容区随视口收敛并占满可用高度，分组树与候选表格自适应剩余空间 */
+.vben-modal .selector-dialog-content {
+  height: 60vh;
+  max-height: calc(100vh - 180px);
+  overflow: hidden;
+}
+
+.vben-modal .selector-dialog-content > .vben-modal-content {
+  height: 100%;
+  min-height: 0;
+}
+
+.vben-modal.vben-modal-fullscreen .selector-dialog-content {
+  height: 100%;
+  max-height: none;
+}
+</style>
 
 <style scoped>
 .selector {
   display: flex;
   gap: 12px;
-  height: clamp(420px, calc(70vh - 140px), 560px);
+  height: 100%;
+  min-height: 0;
 }
 
 .selector__groups {
@@ -548,6 +659,17 @@ defineExpose({ store });
   overflow-y: auto;
 }
 
+.selector__groups-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 24px 4px;
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+  text-align: center;
+}
+
 .selector__candidate {
   display: flex;
   flex: 1;
@@ -567,6 +689,46 @@ defineExpose({ store });
   margin: 0 0 8px;
   font-size: 13px;
   color: var(--ant-color-error);
+}
+
+.selector__single {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  background: var(--ant-color-fill-tertiary);
+  border-radius: var(--ant-border-radius);
+}
+
+.selector__single-label {
+  flex: none;
+  color: var(--ant-color-text-secondary);
+}
+
+.selector__single-body {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.selector__single-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.selector__single-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+  white-space: nowrap;
 }
 
 /* 表格与分页撑满候选区，避免卡片底部出现留白 */
@@ -664,5 +826,10 @@ defineExpose({ store });
 
 :deep(.ant-table-row) {
   cursor: pointer;
+}
+
+:deep(.ant-table-row.selector__row--disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 </style>
