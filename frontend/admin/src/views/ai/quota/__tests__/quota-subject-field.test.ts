@@ -37,6 +37,15 @@ vi.mock('@/components', async () => {
 vi.mock('@/components/selectors', () => ({
   createUserSelectorSource: () => ({}),
   userSelectorColumns: () => [],
+  userSelectorLabels: () => ({
+    keywordPlaceholder: 'keyword',
+    multiTitle: 'multi',
+    title: 'title',
+  }),
+  userStatusOptions: () => [
+    { label: '正常', value: '0' },
+    { label: '停用', value: '1' },
+  ],
 }));
 
 vi.mock('@/utils', () => ({ getPopupContainer: () => document.body }));
