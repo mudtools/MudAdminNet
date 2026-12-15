@@ -160,6 +160,15 @@ public class SysJobLog
 
     /// <summary>消耗时间（毫秒）</summary>
     public long CostTime { get; set; }
+
+    /// <summary>misfire 结构化原因码（仅 log_type=misfire 有值；见 JobAuditTriggerListener）</summary>
+    public string? MisfireReasonCode { get; set; }
+
+    /// <summary>本调度进程内该触发器累计 misfire 次数（仅 misfire 行有值）</summary>
+    public int? MisfireCount { get; set; }
+
+    /// <summary>最近一次 misfire 时间（UTC，仅 misfire 行有值）</summary>
+    public DateTime? LastMisfireTime { get; set; }
 }
 
 /// <summary>调度日志类型（sys_job_log.log_type）</summary>

@@ -314,28 +314,46 @@
     "AiSessionController.Turns": [
       "ai:chat:use"
     ],
-    "AiSkillPackageController.Download": [
+    "AiSkillController.BindInfo": [
       "ai:skill:list"
     ],
-    "AiSkillPackageController.GetInfo": [
-      "ai:skill:list"
-    ],
-    "AiSkillPackageController.List": [
-      "ai:skill:list"
-    ],
-    "AiSkillPackageController.References": [
-      "ai:skill:list"
-    ],
-    "AiSkillPackageController.Remove": [
+    "AiSkillController.CreateVersion": [
       "ai:skill:manage"
     ],
-    "AiSkillPackageController.SetStatus": [
+    "AiSkillController.Download": [
+      "ai:skill:list"
+    ],
+    "AiSkillController.GetInfo": [
+      "ai:skill:list"
+    ],
+    "AiSkillController.List": [
+      "ai:skill:list"
+    ],
+    "AiSkillController.References": [
+      "ai:skill:list"
+    ],
+    "AiSkillController.Remove": [
       "ai:skill:manage"
     ],
-    "AiSkillPackageController.Upload": [
+    "AiSkillController.RemoveVersions": [
       "ai:skill:manage"
     ],
-    "AiSkillPackageController.Versions": [
+    "AiSkillController.ResourceContent": [
+      "ai:skill:list"
+    ],
+    "AiSkillController.Rollback": [
+      "ai:skill:manage"
+    ],
+    "AiSkillController.SetStatus": [
+      "ai:skill:manage"
+    ],
+    "AiSkillController.Upload": [
+      "ai:skill:manage"
+    ],
+    "AiSkillController.VersionDetail": [
+      "ai:skill:list"
+    ],
+    "AiSkillController.Versions": [
       "ai:skill:list"
     ],
     "AiToolController.CancelAction": [

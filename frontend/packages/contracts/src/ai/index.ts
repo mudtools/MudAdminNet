@@ -197,7 +197,69 @@ export interface AiChatReply {
 
 /** 提案业务种类（前端据此渲染对应确认卡片，确认端点据此分流权限与执行器）。 */
 export type AiPendingActionKind =
-  'document' | 'workflow_complete' | 'workflow_start';
+  | 'document'
+  | 'scheduling_add_job'
+  | 'scheduling_pause'
+  | 'scheduling_resume'
+  | 'scheduling_trigger'
+  | 'scheduling_update_job'
+  | 'workflow_complete'
+  | 'workflow_start';
+
+/** 调度提案预览信息（trigger/target 与任务变更共用，按 action 取用对应字段）。 */
+export interface AiSchedulingPreview {
+  /** 任务展示名（触发/暂停/恢复） */
+  taskDisplayName?: null | string;
+  /** 计划触发时刻（UTC ISO 8601；触发提案为触发后的下一次） */
+  nextFireTime?: null | string;
+  /** 触发器状态（暂停/恢复） */
+  triggerState?: null | string;
+  /** 是否已排入计划（暂停/恢复） */
+  scheduled?: boolean;
+  /** 变更字段列表（新建/修改） */
+  changedFields?: string[];
+  /** 未来触发时刻（UTC ISO 8601；变更触发方式时给出） */
+  nextFireTimes?: string[];
+}
+
+/** 自定义任务定义快照（CustomJobBo 的 camelCase 投影；提案载荷只携带必要字段）。 */
+export interface AiSchedulingJobBody {
+  jobId?: null | number;
+  jobName?: null | string;
+  executorName?: null | string;
+  triggerType?: null | string;
+  cronExpression?: null | string;
+  intervalSeconds?: null | number;
+  jobParams?: null | string;
+  maxRetryTimes?: null | number;
+  retryInterval?: null | number;
+  description?: null | string;
+  /** 是否暂停；新建提案由服务端强制为 true */
+  paused?: boolean;
+}
+
+/**
+ * 调度提案卡片数据（detailsJson 反序列化后结构，与后端 SchedulingToolPayloads 对齐）：
+ * - `trigger`：按执行器名或 JobKey + 分组手动触发一次；
+ * - `pause` / `resume`：按 JobKey 暂停/恢复；
+ * - `add_job` / `update_job`：新建（强制暂停态）/ 修改自定义任务。
+ */
+export interface AiSchedulingActionDetails {
+  action: 'add_job' | 'pause' | 'resume' | 'trigger' | 'update_job';
+  /** 执行器名（trigger/pause/resume 至少其一与 jobKey 同时给出） */
+  executorName?: null | string;
+  jobKey?: null | string;
+  group?: null | string;
+  /** 触发参数（JSON 字符串；触发提案） */
+  jobParams?: null | string;
+  /** 目标任务展示名（服务端解析后的稳定口径） */
+  taskDisplayName?: null | string;
+  /** 任务 ID（仅 update_job） */
+  jobId?: null | number;
+  /** 任务定义快照（add_job/update_job） */
+  body?: AiSchedulingJobBody | null;
+  preview?: AiSchedulingPreview | null;
+}
 
 /** 变量取值出处：模型必须从用户本轮原话中摘录片段，随卡片供核对。 */
 export interface AiWorkflowVariableSource {

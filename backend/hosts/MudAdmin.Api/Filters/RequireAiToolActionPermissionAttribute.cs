@@ -1,9 +1,13 @@
+using System.Globalization;
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Monitoring;
+using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Constants;
@@ -15,7 +19,8 @@ namespace MudAdmin.Api.Filters;
 
 /// <summary>
 /// 提案确认/取消的权限分流：按提案执行器的业务种类选择权限码
-/// （文档上传 / 流程发起 / 待办办理），避免工作流提案被文档权限误放行。
+/// （文档上传 / 流程发起 / 待办办理 / 调度触发 / 暂停 / 恢复 / 新增 / 编辑），
+/// 避免调度提案被文档权限误放行、或工作流提案被调度权限误放行。
 /// 授权过滤器内禁止抛异常，一律写 <see cref="AuthorizationFilterContext.Result"/>。
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
@@ -27,6 +32,11 @@ public sealed class RequireAiToolActionPermissionAttribute : Attribute, IAsyncAu
         {
             [AiToolKeys.Business(AiWorkflowToolNames.StartProcessProposal)] = WorkflowPermissionCodes.TaskStart,
             [AiToolKeys.Business(AiWorkflowToolNames.CompleteTaskProposal)] = WorkflowPermissionCodes.TaskList,
+            [AiToolKeys.Business(AiSchedulingToolNames.ProposeTriggerJob)] = MonitorJobPermissionCodes.Trigger,
+            [AiToolKeys.Business(AiSchedulingToolNames.ProposePauseJob)] = MonitorJobPermissionCodes.Pause,
+            [AiToolKeys.Business(AiSchedulingToolNames.ProposeResumeJob)] = MonitorJobPermissionCodes.Resume,
+            [AiToolKeys.Business(AiSchedulingToolNames.ProposeAddCustomJob)] = MonitorJobPermissionCodes.Add,
+            [AiToolKeys.Business(AiSchedulingToolNames.ProposeUpdateCustomJob)] = MonitorJobPermissionCodes.Edit,
         };
 
     private const string DocumentPermission = "document:document:upload";
@@ -42,7 +52,7 @@ public sealed class RequireAiToolActionPermissionAttribute : Attribute, IAsyncAu
 
         var store = context.HttpContext.RequestServices.GetRequiredService<IAiToolActionStore>();
         var userId = loginUser.UserId ?? 0;
-        var rawId = Convert.ToString(context.RouteData.Values["id"]);
+        var rawId = Convert.ToString(context.RouteData.Values["id"], CultureInfo.InvariantCulture);
         var action = long.TryParse(rawId, out var id)
             ? await store.FindAsync(id, userId, CancellationToken.None)
             : null;

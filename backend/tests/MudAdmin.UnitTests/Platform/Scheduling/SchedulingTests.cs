@@ -398,14 +398,20 @@ public class SchedulingTests
         trigger.JobKey.Returns(new JobKey("test", "mudadmin"));
         trigger.JobDataMap.Returns(new JobDataMap { { MudAdminJob.ExecutorNameKey, "demoExecutor" } });
 
-        await listener.TriggerMisfired(trigger, Substitute.For<IScheduler>());
+        // 调度器 standby：客观可判定为未运行，无需再查询执行中实例
+        var scheduler = Substitute.For<IScheduler>();
+        scheduler.Status.Returns(SchedulerStatus.Standby);
+        await listener.TriggerMisfired(trigger, scheduler);
 
         var log = Assert.Single(await fsql.Select<SysJobLog>().ToListAsync());
         Assert.Equal("test", log.JobName);
         Assert.Equal("mudadmin", log.JobGroup);
         Assert.Equal("demoExecutor", log.ExecutorName);
         Assert.Equal("1", log.Status);
-        Assert.Equal("misfire 补偿", log.JobMessage);
+        Assert.Contains("misfire 补偿", log.JobMessage);
+        Assert.Equal(JobMisfireReasons.SchedulerNotRunning, log.MisfireReasonCode);
+        Assert.Equal(1, log.MisfireCount);
+        Assert.NotNull(log.LastMisfireTime);
 
         fsql.Dispose();
         if (File.Exists(dbPath))
@@ -437,7 +443,9 @@ public class SchedulingTests
         trigger.JobKey.Returns(new JobKey("test", "mudadmin"));
         trigger.JobDataMap.Returns([]);
 
-        var ex = await Record.ExceptionAsync(async () => await listener.TriggerMisfired(trigger, Substitute.For<IScheduler>()));
+        var scheduler = Substitute.For<IScheduler>();
+        scheduler.Status.Returns(SchedulerStatus.Standby);
+        var ex = await Record.ExceptionAsync(async () => await listener.TriggerMisfired(trigger, scheduler));
         Assert.Null(ex);
 
         fsql.Dispose();

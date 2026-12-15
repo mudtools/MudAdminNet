@@ -136,7 +136,7 @@ public sealed class GetSysAiAgentQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>版本列表/详情读模型；知识、MCP、子智能体与技能包引用只从归一关系表批量回填。</summary>
+/// <summary>版本列表/详情读模型；知识、MCP、子智能体与技能引用只从归一关系表批量回填。</summary>
 public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
     IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore = null)
     : IQueryHandler<GetSysAiAgentVersionsQuery, IReadOnlyList<SysAiAgentVersionVo>>
@@ -213,8 +213,8 @@ public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAg
                 baseMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
                 targetMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
                 baseSubAgentIds, targetSubAgentIds,
-                baseSkillBindings.Select(binding => binding.SkillPackageId).ToArray(),
-                targetSkillBindings.Select(binding => binding.SkillPackageId).ToArray()));
+                baseSkillBindings.Select(binding => binding.SkillVersionId).ToArray(),
+                targetSkillBindings.Select(binding => binding.SkillVersionId).ToArray()));
     }
 }
 
@@ -305,8 +305,8 @@ internal static class SysAiAssetMapper
             McpServerIds = mcpRefs.TryGetValue(row.Id, out var mcpServerIds)
                 ? mcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray() : [],
             SubAgentIds = subAgentRefs.TryGetValue(row.Id, out var subAgentIds) ? subAgentIds : [],
-            SkillPackageIds = skillRefs.TryGetValue(row.Id, out var skillBindings)
-                ? skillBindings.Select(binding => binding.SkillPackageId).ToArray() : [],
+            SkillVersionIds = skillRefs.TryGetValue(row.Id, out var skillBindings)
+                ? skillBindings.Select(binding => binding.SkillVersionId).ToArray() : [],
             Version = row.Version,
             CreateTime = row.CreateTime,
             UpdateTime = row.UpdateTime

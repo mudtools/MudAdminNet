@@ -59,6 +59,10 @@ public static class SchedulingExtensions
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
         // Cron 语法校验端口：应用层命令处理器与同步器共用同一判据（不引用 Quartz）
         services.AddSingleton<ICronScheduleValidator, CronScheduleValidator>();
+        // 触发计划解释端口：AI 预检与表单提示共用同一判据（Cron 未来触发时刻）
+        services.AddSingleton<ISchedulePlanExplainer, SchedulePlanExplainer>();
+        // 调度 AI 工具门面：只读编排 + 写类预检；执行端不会解析该服务，注册仅面向管理端
+        services.AddScoped<ISchedulingAiToolFacade, SchedulingAiToolFacade>();
 
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
 

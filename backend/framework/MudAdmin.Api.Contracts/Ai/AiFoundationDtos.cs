@@ -41,73 +41,117 @@ public sealed record AiProviderModelPresetVo(
     int Sort);
 
 /// <summary>
-/// 文件型技能包视图（<c>sys_ai_skill_package</c> 版本行）；ZIP 字节只存 OSS 引用，正文入表。
-/// <see cref="Content"/> / <see cref="ResourceDetails"/> 仅详情场景填充，列表场景为 null。
+/// 技能资产列表/详情视图（<c>sys_ai_skill</c> + 最新版本摘要）。
+/// 列表与详情均返回真实 <see cref="VersionCount"/> 与活动引用数。
 /// </summary>
-public sealed record AiSkillPackageVo(
+public sealed record AiSkillVo(
     long Id,
     string Name,
-    int Version,
+    long LatestVersionId,
+    int LatestVersionNo,
     string Description,
     string Status,
-    IReadOnlyList<string> Resources,
+    int ResourceCount,
+    int VersionCount,
+    int ActiveReferenceCount,
     DateTime CreateTime,
     DateTime? UpdateTime,
     string Sha256,
     long SizeBytes,
-    /// <summary>同名版本总数（列表聚合展示；详情场景为 1）</summary>
-    int VersionCount = 1,
-    string? Remark = null,
-    string? Content = null,
-    IReadOnlyList<AiSkillResourceSummary>? ResourceDetails = null);
+    string? Remark);
 
 /// <summary>
-/// 技能包上传结果：<see cref="Created"/> = false 表示内容与既有版本一致（幂等命中，未新建版本行）。
+/// 技能上传结果：<see cref="Created"/> = false 表示内容与既有版本一致（幂等命中，未新建版本行）。
 /// </summary>
-public sealed record AiSkillUploadResult(long Id, string Name, int Version, bool Created, string Message);
+public sealed record AiSkillUploadResult(long SkillId, long VersionId, string Name, int VersionNo, bool Created,
+    string Message);
 
 /// <summary>
-/// 运行时技能包（已启用）；<see cref="Content"/> 是 SKILL.md 正文（不可信内容）。
+/// 运行时技能版本（已启用技能下的未删除版本）；<see cref="Content"/> 是 SKILL.md 正文（不可信内容）。
 /// </summary>
-public sealed record AiPublishedSkillPackage(
+public sealed record AiPublishedSkill(
     long Id,
+    long SkillId,
     string Name,
     int Version,
     string Description,
     string Content,
     IReadOnlyList<AiSkillResourceSummary> Resources);
 
-/// <summary>技能包资源清单条目（运行期只读；不注入全文）。</summary>
+/// <summary>技能资源清单条目（运行期只读；不注入全文）。</summary>
 public sealed record AiSkillResourceSummary(string Path, long Bytes, string? Summary = null);
 
-/// <summary>版本历史条目（同一技能名下的单个版本行）。</summary>
+/// <summary>文本资源预览（仅白名单文本扩展名、单文件受上限约束）。</summary>
+public sealed record AiSkillResourceContentVo(string Path, long Bytes, string Content);
+
+/// <summary>版本历史条目（同一技能下的单个版本快照）。</summary>
 public sealed record AiSkillVersionVo(
     long Id,
-    int Version,
-    string Status,
+    int VersionNo,
+    string Description,
     long SizeBytes,
     string Sha256,
     string? Remark,
+    string Source,
     DateTime CreateTime,
-    bool IsLatest);
+    long? CreateBy,
+    bool IsLatest,
+    int ActiveReferenceCount,
+    int ResourceCount);
 
-/// <summary>引用影响面条目（哪些智能体的哪些版本绑定）。</summary>
-public sealed record AiSkillReferenceVo(long AgentId, string AgentName, int VersionNo, string Status);
+/// <summary>版本详情（含正文与资源明细）。</summary>
+public sealed record AiSkillVersionDetailVo(
+    long Id,
+    long SkillId,
+    string SkillName,
+    int VersionNo,
+    string Description,
+    string Content,
+    long SizeBytes,
+    string Sha256,
+    string? Remark,
+    string Source,
+    DateTime CreateTime,
+    long? CreateBy,
+    bool IsLatest,
+    int ActiveReferenceCount,
+    IReadOnlyList<AiSkillResourceSummary> ResourceDetails);
+
+/// <summary>引用影响面条目（含智能体版本状态与绑定的技能版本号）。</summary>
+public sealed record AiSkillReferenceVo(
+    long AgentId,
+    string AgentName,
+    string? AgentKey,
+    long AgentVersionId,
+    int AgentVersionNo,
+    string AgentVersionStatus,
+    long SkillVersionId,
+    int SkillVersionNo);
+
+/// <summary>已绑定版本解析结果（供智能体弹窗区分升级/停用/删除）。</summary>
+public sealed record AiSkillBindInfoVo(
+    long VersionId,
+    long SkillId,
+    string SkillName,
+    int VersionNo,
+    string Description,
+    long? LatestVersionId,
+    int? LatestVersionNo,
+    string SkillStatus,
+    bool Deleted);
 
 /// <summary>
-/// 技能包运行时目录：按 ID 批量读取已启用的技能包正文，供工具目录注册 <c>skill_{name}</c> 工具。
-/// 实现位于 Persistence.FreeSql；对话链路与目录共用，避免两处拼口径。
+/// 技能运行时目录：按版本 ID 批量读取启用技能下的版本正文，供工具目录注册 <c>skill_{name}</c> 工具。
 /// </summary>
-public interface IAiSkillPackageCatalog
+public interface IAiSkillCatalog
 {
-    /// <summary>全部启用技能包（管理端列表/目录展示用）。</summary>
-    Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledAsync(CancellationToken ct = default);
+    /// <summary>全部启用技能的最新版本（工具授权目录用）。</summary>
+    Task<IReadOnlyList<AiPublishedSkill>> ListEnabledAsync(CancellationToken ct = default);
 
-    /// <summary>按 ID 批量读取启用技能包；不存在或已停用的 ID 直接缺席。</summary>
-    Task<IReadOnlyList<AiPublishedSkillPackage>> ListEnabledByIdsAsync(IReadOnlyCollection<long> ids,
+    /// <summary>按版本 ID 批量读取启用技能的版本；不存在、已删除或父技能停用的 ID 直接缺席。</summary>
+    Task<IReadOnlyList<AiPublishedSkill>> ListEnabledByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
-    /// <summary>写操作（上传/启停/删除）成功后失效目录缓存；缓存键细节只在实现侧维护。</summary>
+    /// <summary>写操作（上传/编辑/回滚/启停/删除）成功后失效目录缓存。</summary>
     Task InvalidateAsync(CancellationToken ct = default);
 }
-

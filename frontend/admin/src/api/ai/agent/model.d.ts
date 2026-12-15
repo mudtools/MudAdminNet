@@ -49,11 +49,11 @@ export interface AiAgentPublishCheckResult {
   issues: AiAgentPublishIssue[];
 }
 
-/** 工具、MCP 服务与技能包标识；不保存实时发现的工具明细 */
+/** 工具、MCP 服务与技能版本标识；不保存实时发现的工具明细 */
 export interface AiAgentSkillsConfig {
   mcpServerIds?: null | string[];
-  /** 技能包 ID（草稿/快照），运行期按引用版本读取；空数组 = 未绑定 */
-  skillPackageIds?: ID[] | null;
+  /** 技能版本 ID（草稿/快照），运行期按引用版本读取；空数组 = 未绑定 */
+  skillVersionIds?: ID[] | null;
   toolNames?: null | string[];
 }
 
@@ -120,8 +120,8 @@ export interface AiAgentVersion {
   knowledgeIds: ID[];
   /** 子智能体引用（关系表回填，升序）；快照 JSON 不保存 ID */
   subAgentIds: ID[];
-  /** 技能包引用（关系表回填，升序）；快照 JSON 不保存 ID */
-  skillPackageIds: ID[];
+  /** 技能版本引用（关系表回填，升序）；快照 JSON 不保存 ID */
+  skillVersionIds: ID[];
   mcpServerIds: string[];
   publishedAt?: null | string;
   status: string;

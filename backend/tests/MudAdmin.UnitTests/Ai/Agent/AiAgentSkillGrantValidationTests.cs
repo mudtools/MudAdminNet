@@ -9,12 +9,10 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Agent;
 
 /// <summary>
-/// P1-3：发布体检对「绑定技能未授权给任何角色」给出不阻断的 <c>skill_not_granted</c> Warning。
-/// 复用 <see cref="IAiToolGrantProvider.ListAsync"/> 的全量授权键判定，不新增端口。
+/// 发布体检技能校验：未授权告警、落后最新版本告警、缺失/停用阻断。
 /// </summary>
 public sealed class AiAgentSkillGrantValidationTests
 {
-    /// <summary>构造一份不含知识库引用、单个技能绑定（技能名 demo）的可校验草稿。</summary>
     private static AiAgentDraftConfig Config() => new(
         "single",
         "chat-main",
@@ -25,7 +23,17 @@ public sealed class AiAgentSkillGrantValidationTests
         new AiAgentOrchestrationConfig(10, 12_000),
         new AiAgentBasicConfig("你好", [], [], null, null));
 
-    private static async Task<AiAgentPublishCheckResult> ValidateAsync(IAiToolGrantProvider? grantProvider)
+    private static SysAiSkillVersion Version(long id, long skillId, int versionNo)
+    {
+        var version = SysAiSkillVersion.Create(skillId, versionNo, "演示技能", "正文", null, id,
+            new string('a', SysAiSkillVersion.MaxSha256Length), 1, null, AiSkillVersionSources.Upload);
+        version.Id = id;
+        return version;
+    }
+
+    private static async Task<AiAgentPublishCheckResult> ValidateAsync(IAiToolGrantProvider? grantProvider,
+        long boundVersionId = 501, int boundVersionNo = 1, int? latestVersionNo = 1,
+        bool skillEnabled = true, bool versionDeleted = false)
     {
         var agents = Substitute.For<ISysAiAgentRepository>();
         agents.GetKnowledgeIdsAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
@@ -45,18 +53,34 @@ public sealed class AiAgentSkillGrantValidationTests
         mcp.GetServerIdsAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<long>>([]));
 
-        // 绑定一个技能版本行（Id=501，Name=demo），名称即授权键来源 skill:demo
+        var boundVersion = Version(boundVersionId, 77, boundVersionNo);
+        if (versionDeleted)
+        {
+            boundVersion.DelFlag = "1";
+        }
         var skillStore = Substitute.For<IAiAgentSkillStore>();
         skillStore.GetBindingsAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<AiAgentSkillBinding>>([new(501)]));
+            .Returns(Task.FromResult<IReadOnlyList<AiAgentSkillBinding>>([new(boundVersionId)]));
 
-        var skillPackageRepository = Substitute.For<ISysAiSkillPackageRepository>();
-        var skill = new SysAiSkillPackage { Id = 501, Name = "demo", Version = 1 };
-        skillPackageRepository.GetAsync(501, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<SysAiSkillPackage?>(skill));
+        var skillRepository = Substitute.For<ISysAiSkillRepository>();
+        var skill = SysAiSkill.Create("demo");
+        skill.Id = 77;
+        if (!skillEnabled)
+        {
+            skill.Disable();
+        }
+        skillRepository.GetAsync(77, Arg.Any<CancellationToken>()).Returns(Task.FromResult<SysAiSkill?>(skill));
+
+        var versionRepository = Substitute.For<ISysAiSkillVersionRepository>();
+        versionRepository.GetAsync(boundVersionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(versionDeleted ? null : boundVersion));
+        versionRepository.GetLatestAsync(77, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(
+                latestVersionNo is null ? null : Version(600, 77, latestVersionNo.Value)));
 
         var validator = new AiAgentPublishValidator(agents, prompts, models, mcp,
-            skillPackageRepository: skillPackageRepository,
+            skillRepository: skillRepository,
+            skillVersionRepository: versionRepository,
             skillStore: skillStore,
             toolGrantProvider: grantProvider);
 
@@ -93,5 +117,39 @@ public sealed class AiAgentSkillGrantValidationTests
         var check = await ValidateAsync(grantProvider);
 
         Assert.DoesNotContain(check.Issues, issue => issue.Code == "skill_not_granted");
+    }
+
+    [Fact]
+    public async Task 绑定版本落后最新版本时产出不阻断的skill_version_outdated告警()
+    {
+        var grantProvider = Substitute.For<IAiToolGrantProvider>();
+        grantProvider.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiToolGrantEntry>>([new("skill:demo", 5)]));
+
+        var check = await ValidateAsync(grantProvider, boundVersionNo: 1, latestVersionNo: 3);
+
+        Assert.False(check.HasBlocking);
+        var issue = Assert.Single(check.Issues, item => item.Code == "skill_version_outdated");
+        Assert.Equal(AiAgentPublishIssueLevels.Warning, issue.Level);
+        Assert.Contains("v1", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("v3", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 技能停用或绑定版本删除时阻断发布()
+    {
+        var grantProvider = Substitute.For<IAiToolGrantProvider>();
+        grantProvider.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiToolGrantEntry>>([new("skill:demo", 5)]));
+
+        var disabled = await ValidateAsync(grantProvider, skillEnabled: false);
+        Assert.True(disabled.HasBlocking);
+        Assert.Contains(disabled.Issues, issue =>
+            issue.Code == AiChatErrorCodes.SkillUnavailable && issue.Level == AiAgentPublishIssueLevels.Blocking);
+
+        var deleted = await ValidateAsync(grantProvider, versionDeleted: true);
+        Assert.True(deleted.HasBlocking);
+        Assert.Contains(deleted.Issues, issue =>
+            issue.Code == AiChatErrorCodes.SkillUnavailable && issue.Level == AiAgentPublishIssueLevels.Blocking);
     }
 }

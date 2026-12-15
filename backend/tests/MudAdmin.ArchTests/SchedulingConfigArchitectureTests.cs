@@ -1,6 +1,12 @@
-using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Text.Json;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Filters;
+using MudAdmin.Application.Ai;
+using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.Platform.Scheduling.Execution;
 
 using Quartz;
 
@@ -36,8 +42,8 @@ public sealed class SchedulingConfigArchitectureTests
         var executors = AllKnownExecutors();
         Assert.Contains("jobLogClean", executors);
         Assert.Contains("workflowEventTimer", executors);
-        // JobWorker 自带执行器同样受调度门禁约束（如技能包回收）
-        Assert.Contains("skillPackageRecycle", executors);
+        // JobWorker 自带执行器同样受调度门禁约束（如技能回收）
+        Assert.Contains("skillRecycle", executors);
 
         Assert.True(IsValidCron("0 30 3 * * ?"));
         Assert.False(IsValidCron("每天三点半"));
@@ -180,13 +186,153 @@ public sealed class SchedulingConfigArchitectureTests
         var expected = new[]
         {
             "jobLogClean", "operLogClean", "loginInfoClean", "aiChatSessionClean",
-            "aiAgentMemoryClean", "skillPackageRecycle", "documentRecycleCleanup",
+            "aiAgentMemoryClean", "skillRecycle", "documentRecycleCleanup",
             "documentAccessLogCleanup", "workflowRetentionClean",
         };
         var missing = expected.Where(name => !open.Contains(name)).ToList();
         Assert.True(missing.Count == 0,
             "首版开放的清理/回收执行器必须显式标注 CustomSchedulable=true：\n  " +
             string.Join("\n  ", missing));
+    }
+
+    /// <summary>调度写工具（C 层）：提案确认端点的权限映射必须逐个覆盖，缺一个就会回落默认权限误放行。</summary>
+    private static readonly string[] SchedulingWriteTools =
+    [
+        AiSchedulingToolNames.ProposeTriggerJob,
+        AiSchedulingToolNames.ProposePauseJob,
+        AiSchedulingToolNames.ProposeResumeJob,
+        AiSchedulingToolNames.ProposeAddCustomJob,
+        AiSchedulingToolNames.ProposeUpdateCustomJob,
+    ];
+
+    /// <summary>开放自定义调度的执行器必须声明可解析的参数契约（AI 预检与表单校验共用同一判据）。</summary>
+    [Fact]
+    public void 开放自定义调度的执行器必须声明合法ParamsSchema()
+    {
+        var attributes = CollectExecutorAttributes(
+            typeof(MudAdminJob).Assembly,
+            typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
+            WorkflowJobsModule.Assembly,
+            AiKnowledgeJobsModule.Assembly,
+            DocumentLibraryJobsModule.Assembly,
+            DemoJobsModule.Assembly);
+
+        var offenders = new List<string>();
+        foreach (var (name, attribute) in attributes.Where(pair => pair.Value.CustomSchedulable))
+        {
+            if (string.IsNullOrWhiteSpace(attribute.ParamsSchema))
+            {
+                offenders.Add($"{name} 已开放 CustomSchedulable 但未声明 ParamsSchema");
+                continue;
+            }
+
+            if (!JobParameterSchemaValidator.TryParseSchema(attribute.ParamsSchema, out _, out var error))
+            {
+                offenders.Add($"{name} 的 ParamsSchema 无法解析：{error}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "AI 提案预检与表单校验共用 ParamsSchema，开放自定义调度的执行器必须声明合法契约：\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    /// <summary>每个调度写工具都必须有提案确认权限映射（否则默认文档权限会错放行/错拒绝）。</summary>
+    [Fact]
+    public void 每个调度写工具都必须有提案确认权限映射()
+    {
+        var field = typeof(RequireAiToolActionPermissionAttribute).GetField("RequiredPermissions",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(field);
+
+        var map = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(field!.GetValue(null));
+        var missing = SchedulingWriteTools
+            .Where(name => !map.ContainsKey(AiToolKeys.Business(name)))
+            .ToList();
+
+        Assert.True(missing.Count == 0,
+            "写工具缺少确认端点权限映射会回落到默认权限造成误放行：\n  " +
+            string.Join("\n  ", missing));
+    }
+
+    /// <summary>调度 AI 工具登记门禁：全部需授权、写工具标记可写，且只在内部业务清单登记（不进 MCP 暴露面）。</summary>
+    [Fact]
+    public void 调度AI工具必须全部需授权且只在内部业务清单登记()
+    {
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools", "AiToolCatalog.cs");
+        var text = File.ReadAllText(path);
+        var start = text.IndexOf("// 调度中心工具：", StringComparison.Ordinal);
+        var end = text.IndexOf("_businessTools = businessTools;", start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, "未能在 AiToolCatalog 定位调度登记块（结构变更后本门禁需同步）");
+
+        var block = text[start..end];
+        // 登记侧引用的是目录内的别名常量（如 GetSchedulingOverviewToolName）或全限定名，
+        // 两者都包含字段名，因此按字段名匹配即可覆盖两种写法。
+        var allFields = typeof(AiSchedulingToolNames)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => field.Name)
+            .ToList();
+
+        // 金丝雀自证：常量集合必须包含首尾样本，避免反射读空导致后续断言假绿
+        Assert.Contains("GetSchedulingOverview", allFields);
+        Assert.Contains("ProposeUpdateCustomJob", allFields);
+
+        var missing = allFields
+            .Where(name => !block.Contains(name, StringComparison.Ordinal))
+            .ToList();
+        Assert.True(missing.Count == 0,
+            "调度工具常量必须在目录登记（不登记=不存在）：\n  " + string.Join("\n  ", missing));
+
+        Assert.True(CountOccurrences(block, "businessTools.Add(new AiToolFunction(") == allFields.Count,
+            "调度工具只能登记进内部业务清单；进入 IEnumerable<AIFunction> 会被 /mcp 无条件暴露");
+        Assert.True(CountOccurrences(block, "RequiresGrant: true") == allFields.Count,
+            "调度工具默认仅超管可见，角色授权是唯一放行途径，必须逐个 RequiresGrant=true");
+        Assert.True(CountOccurrences(block, "WritesData: true") == SchedulingWriteTools.Length,
+            "写工具数量与写工具常量集合不一致（ask 模式硬过滤依赖该标记）");
+        Assert.DoesNotContain("builtinFunctions.Add", block, StringComparison.Ordinal);
+    }
+
+    /// <summary>提案执行器 ToolKey 必须与工具名常量一致，否则确认端点路由不到实现或权限分流错位。</summary>
+    [Fact]
+    public void 调度提案执行器的ToolKey必须与工具名常量一致()
+    {
+        var expected = new (Type Type, string Name)[]
+        {
+            (typeof(SchedulingTriggerActionExecutor), AiSchedulingToolNames.ProposeTriggerJob),
+            (typeof(SchedulingPauseActionExecutor), AiSchedulingToolNames.ProposePauseJob),
+            (typeof(SchedulingResumeActionExecutor), AiSchedulingToolNames.ProposeResumeJob),
+            (typeof(SchedulingAddJobActionExecutor), AiSchedulingToolNames.ProposeAddCustomJob),
+            (typeof(SchedulingUpdateJobActionExecutor), AiSchedulingToolNames.ProposeUpdateCustomJob),
+        };
+
+        var offenders = new List<string>();
+        foreach (var (type, name) in expected)
+        {
+            // ToolKey 只来自常量，不依赖构造参数；跳过构造可避免为只读断言注入无谓替身
+            var instance = (IAiToolActionExecutor)RuntimeHelpers.GetUninitializedObject(type);
+            if (instance.ToolKey != AiToolKeys.Business(name))
+            {
+                offenders.Add($"{type.Name} → {instance.ToolKey}（应为 {AiToolKeys.Business(name)}）");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "提案执行器 ToolKey 与工具名常量失配会导致确认端点找不到实现：\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    private static int CountOccurrences(string text, string token)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(token, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += token.Length;
+        }
+
+        return count;
     }
 
     private static string ReadCsproj(string root, string project)
@@ -234,7 +380,7 @@ public sealed class SchedulingConfigArchitectureTests
     private static HashSet<string> AllKnownExecutors()
         => CollectExecutorAttributes(
             typeof(MudAdminJob).Assembly,
-            // 平台清理执行器（含技能包回收 SkillPackageRecycleJob）随平台调度程序集
+            // 平台清理执行器（含技能回收 SkillRecycleJob）随平台调度程序集
             typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,

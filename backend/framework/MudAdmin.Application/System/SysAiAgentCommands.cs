@@ -153,7 +153,7 @@ public sealed class SysAiAgentDraftCommandHandler(
         await repository.AddAsync(agent, cancellationToken);
         return await SaveVersionAsync(body, agent, null, json, hash, config.Knowledge?.Ids ?? [],
             config.Skills?.McpServerIds ?? [], config.Orchestration?.SubAgentIds ?? [],
-            config.Skills?.SkillPackageIds ?? [], cancellationToken);
+            config.Skills?.SkillVersionIds ?? [], cancellationToken);
     }
 
     public async ValueTask<SysAiAgentDraftResult> Handle(UpdateSysAiAgentDraftCommand command,
@@ -185,7 +185,7 @@ public sealed class SysAiAgentDraftCommandHandler(
         var targetVersion = existingVersion?.Status == SysAiAgentVersion.Draft ? existingVersion : null;
         return await SaveVersionAsync(body, agent, targetVersion, json, hash, config.Knowledge?.Ids ?? [],
             config.Skills?.McpServerIds ?? [], config.Orchestration?.SubAgentIds ?? [],
-            config.Skills?.SkillPackageIds ?? [], cancellationToken);
+            config.Skills?.SkillVersionIds ?? [], cancellationToken);
     }
 
     private async ValueTask<SysAiAgentVersion?> ResolveUpdateSourceAsync(SysAiAgentDraftBo body,
@@ -227,7 +227,7 @@ public sealed class SysAiAgentDraftCommandHandler(
     private async ValueTask<SysAiAgentDraftResult> SaveVersionAsync(SysAiAgentDraftBo body, SysAiAgent agent,
         SysAiAgentVersion? version, string json, string hash, IReadOnlyList<long> knowledgeIds,
         IReadOnlyList<string> mcpServerIds, IReadOnlyList<long> subAgentIds,
-        IReadOnlyList<long> skillPackageIds, CancellationToken cancellationToken)
+        IReadOnlyList<long> skillVersionIds, CancellationToken cancellationToken)
     {
         if (version is null)
         {
@@ -256,10 +256,10 @@ public sealed class SysAiAgentDraftCommandHandler(
         {
             await subAgentStore.ReplaceRefsAsync(version.Id, subAgentIds, cancellationToken);
         }
-        // 技能包引用同样只存关系表（含发布冻结版本）
+        // 技能引用同样只存关系表（含发布冻结版本）
         if (skillStore is not null)
         {
-            await skillStore.ReplaceRefsAsync(version.Id, skillPackageIds, cancellationToken);
+            await skillStore.ReplaceRefsAsync(version.Id, skillVersionIds, cancellationToken);
         }
         return new SysAiAgentDraftResult(agent.Id, version.Id, version.VersionNo);
     }
@@ -304,11 +304,11 @@ public sealed class PublishSysAiAgentCommandHandler(
         var promptSnapshot = validation.Prompt!;
         var model = validation.Model!;
 
-        // 技能包引用为「具体版本行 ID」，关系表是唯一真相：发布时把草稿声明的版本行 ID 落到当前发布版本，
+        // 技能引用为「具体版本行 ID」，关系表是唯一真相：发布时把草稿声明的版本行 ID 落到当前发布版本，
         // 引用即冻结、不重绑到最新版；行不可变，运行期按该 ID 精确读取正文，故无需重新冻结内容。
         if (skillStore is not null)
         {
-            await skillStore.ReplaceRefsAsync(version.Id, draft.Skills?.SkillPackageIds ?? [], cancellationToken);
+            await skillStore.ReplaceRefsAsync(version.Id, draft.Skills?.SkillVersionIds ?? [], cancellationToken);
         }
 
         var parameters = draft.Parameters ?? new AiAgentModelParameters();

@@ -57,7 +57,7 @@ public class SchedulingSqliteStoreTests
 
             var jobScheduler = host.Services.GetRequiredService<IJobScheduler>();
             var registry = host.Services.GetRequiredService<IJobExecutorRegistry>();
-            // Demo 模块 10 个 + 平台核心清理 Job（JobLog/OperLog/AiChatSession/AiAgentMemory/LoginInfo/SkillPackageRecycle 共 6 个）共 16 个执行器
+            // Demo 模块 10 个 + 平台核心清理 Job（JobLog/OperLog/AiChatSession/AiAgentMemory/LoginInfo/SkillRecycle 共 6 个）共 16 个执行器
             Assert.Equal(16, registry.All.Count);
 
             // 引导服务把执行器注册为 durable job，经 AdoJobStore 持久化

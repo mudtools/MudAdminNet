@@ -55,7 +55,11 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
                 a.StartTime,
                 a.StopTime,
                 a.CostTime,
-                a.LogType), cancellationToken);
+                a.LogType,
+                null,
+                a.MisfireReasonCode,
+                a.MisfireCount,
+                a.LastMisfireTime), cancellationToken);
 
         // 自定义任务的日志 job_name 存 Quartz JobKey（custom-{id}）：批量回填定义展示名，避免逐行查库
         var customKeys = rows.Where(row => string.Equals(row.JobGroup, SysJob.CustomGroupName, StringComparison.Ordinal)
@@ -76,6 +80,7 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
         return PageResult.Build(
             rows.Select(row => row with
             {
+                LastMisfireTime = AsUtc(row.LastMisfireTime),
                 StartTime = AsUtc(row.StartTime),
                 StopTime = AsUtc(row.StopTime),
                 JobDisplayName = displayNameMap.TryGetValue(row.JobName ?? string.Empty, out var name)

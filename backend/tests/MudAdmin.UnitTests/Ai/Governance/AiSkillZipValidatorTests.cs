@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
@@ -8,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Governance;
 
-/// <summary>：技能包 ZIP 安全校验口径（大小/条目/白名单/路径/frontmatter/正文）。</summary>
+/// <summary>技能 ZIP 安全校验口径（大小/条目/白名单/路径/frontmatter/正文）与重建、资源预览。</summary>
 public sealed class AiSkillZipValidatorTests
 {
     private const string SkillMd =
@@ -37,7 +38,7 @@ public sealed class AiSkillZipValidatorTests
         return memory.ToArray();
     }
 
-    private static Task<(AiSkillPackageUploadModel Model, byte[] ZipBytes)> ValidateAsync(
+    private static Task<(AiSkillUploadModel Model, byte[] ZipBytes)> ValidateAsync(
         byte[] zip, AiSkillOptions? options = null)
         => AiSkillZipValidator.ValidateAsync(new MemoryStream(zip, writable: false), zip.LongLength,
             options ?? Options());
@@ -53,7 +54,7 @@ public sealed class AiSkillZipValidatorTests
         Assert.Contains("数据报表技能", model.Description, StringComparison.Ordinal);
         Assert.StartsWith("# 报表技能", model.SkillMd, StringComparison.Ordinal);
         Assert.NotNull(model.ResourceManifestJson);
-        using var manifest = System.Text.Json.JsonDocument.Parse(model.ResourceManifestJson!);
+        using var manifest = JsonDocument.Parse(model.ResourceManifestJson!);
         var entry = manifest.RootElement.EnumerateArray().Single();
         Assert.Equal("assets/template.csv", entry.GetProperty("path").GetString());
         Assert.True(entry.GetProperty("bytes").GetInt64() > 0);
@@ -62,13 +63,15 @@ public sealed class AiSkillZipValidatorTests
     }
 
     // 「功能未启用拒绝上传」属于命令层职责，
-    // 由 SysAiSkillPackageCommandTests 覆盖；校验器只负责 ZIP 结构安全。
+    // 由 SysAiSkillCommandTests 覆盖；校验器只负责 ZIP 结构安全。
 
     [Fact]
     public async Task 空包或缺SKILL_md或重复SKILL_md均拒绝()
     {
         await Assert.ThrowsAsync<ServiceException>(() => ValidateAsync(Zip()));
         await Assert.ThrowsAsync<ServiceException>(() => ValidateAsync(Zip(("a.txt", "x"))));
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            ValidateAsync(Zip(("SKILL.md", SkillMd), ("sub/SKILL.md", SkillMd))));
     }
 
     [Theory]
@@ -97,7 +100,7 @@ public sealed class AiSkillZipValidatorTests
     }
 
     [Fact]
-    public async Task 单文件超限时拒绝且不读取后续内容()
+    public async Task 单文件超限时拒绝()
     {
         var options = Options(value => value.MaxEntryBytes = 10);
         var zip = Zip(("SKILL.md", SkillMd), ("big.txt", new string('x', 4096)));
@@ -155,7 +158,7 @@ public sealed class AiSkillZipValidatorTests
     [Fact]
     public async Task 超长正文与非UTF8字节拒绝()
     {
-        var longBody = new string('字', SysAiSkillPackage.MaxSkillMdChars + 1);
+        var longBody = new string('字', SysAiSkillVersion.MaxSkillMdChars + 1);
         var longException = await Assert.ThrowsAsync<ServiceException>(() =>
             ValidateAsync(Zip(("SKILL.md", $"---\nname: long\ndescription: d\n---\n{longBody}"))));
         Assert.Contains("正文不能超过", longException.Message, StringComparison.Ordinal);
@@ -183,7 +186,6 @@ public sealed class AiSkillZipValidatorTests
     {
         var zip = Zip(
             ("essential-skills-package/SKILL.md", SkillMd),
-            ("essential-skills-package/_meta.json", "{\"slug\":\"essential-skills-package\"}"),
             ("essential-skills-package/assets/template.csv", "日期,金额\n2026-01-01,1"));
 
         var (model, bytes) = await ValidateAsync(zip);
@@ -191,13 +193,11 @@ public sealed class AiSkillZipValidatorTests
         Assert.Equal("data-report", model.Name);
         Assert.Contains("数据报表技能", model.Description, StringComparison.Ordinal);
         Assert.NotNull(model.ResourceManifestJson);
-        using var manifest = System.Text.Json.JsonDocument.Parse(model.ResourceManifestJson!);
+        using var manifest = JsonDocument.Parse(model.ResourceManifestJson!);
         var paths = manifest.RootElement.EnumerateArray()
             .Select(entry => entry.GetProperty("path").GetString())
             .ToArray();
-        Assert.Equal(2, paths.Length);
-        Assert.Contains("_meta.json", paths);
-        Assert.Contains("assets/template.csv", paths);
+        Assert.Equal(["assets/template.csv"], paths);
         Assert.Equal(zip, bytes);
     }
 
@@ -219,5 +219,40 @@ public sealed class AiSkillZipValidatorTests
         Assert.Equal("assets/example.md", AiSkillZipValidator.NormalizeEntryPath("assets\\example.md"));
         Assert.Equal("a/b/c.md", AiSkillZipValidator.NormalizeEntryPath("./a/b/c.md"));
         Assert.Throws<ServiceException>(() => AiSkillZipValidator.NormalizeEntryPath("a//b/../c.md"));
+    }
+
+    [Fact]
+    public async Task 重建ZIP保留资源条目并写入新的描述与正文()
+    {
+        var sourceZip = Zip(("SKILL.md", SkillMd), ("assets/template.csv", "日期,金额\n2026-01-01,1"));
+
+        var rebuiltBytes = AiSkillZipValidator.RebuildZip(sourceZip, "data-report", "新描述", "新的正文内容",
+            Options());
+        var (model, _) = await ValidateAsync(rebuiltBytes);
+
+        Assert.Equal("data-report", model.Name);
+        Assert.Equal("新描述", model.Description);
+        Assert.Equal("新的正文内容", model.SkillMd);
+        var resource = Assert.Single(JsonSerializer.Deserialize<List<AiSkillResourceEntry>>(
+            model.ResourceManifestJson!, MudAdmin.SharedKernel.Serialization.JsonDefaults.Storage)!);
+        Assert.Equal("assets/template.csv", resource.Path);
+    }
+
+    [Fact]
+    public void 读取单个文本资源支持包裹目录并拦截非法路径与不支持类型()
+    {
+        var zip = Zip(("pkg/SKILL.md", SkillMd), ("pkg/assets/template.csv", "a,b\n1,2"));
+        var options = Options();
+
+        var resource = AiSkillZipValidator.ReadTextResource(zip, "assets/template.csv", options);
+        Assert.Equal("assets/template.csv", resource.Path);
+        Assert.Contains("a,b", resource.Content, StringComparison.Ordinal);
+
+        Assert.Throws<ServiceException>(() =>
+            AiSkillZipValidator.ReadTextResource(zip, "SKILL.md", options));
+        Assert.Throws<ServiceException>(() =>
+            AiSkillZipValidator.ReadTextResource(zip, "../escape.csv", options));
+        Assert.Throws<ServiceException>(() =>
+            AiSkillZipValidator.ReadTextResource(zip, "missing.csv", options));
     }
 }

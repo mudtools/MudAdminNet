@@ -94,7 +94,7 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 // 执行端组合根；Outbox 中继关闭（Api 独占）
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
-// AI 资产端口：技能包回收任务依赖；执行端不参与安装期补种，用空种子包
+// AI 资产端口：技能回收任务依赖；执行端不参与安装期补种，用空种子包
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
 
 builder.Services.AddMudAdminStorage(builder.Configuration);

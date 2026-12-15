@@ -7,6 +7,7 @@ import type {
 } from 'vxe-table';
 
 import { computed, h, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   deleteCustomJob,
@@ -27,12 +28,14 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RobotOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Popconfirm, Tag, Tooltip } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
+import { aiChatRoute, buildJobAskPrompt } from '../ask-ai';
 import { errorMessage } from '../shared';
 import JobDetailDrawer from './job-detail-drawer.vue';
 import JobFormModal from './job-form-modal.vue';
@@ -46,6 +49,7 @@ const emit = defineEmits<{
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
+const router = useRouter();
 
 const triggerTypeLabel: Record<JobInfo['triggerType'], string> = {
   cron: 'pages.monitor.scheduler.enum.cron',
@@ -234,6 +238,11 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
 function openDetail(row: JobInfo) {
   jobDrawerApi.setData({ record: row });
   jobDrawerApi.open();
+}
+
+/** 深链到 AI 对话并预置任务上下文（不直接发送，由用户确认） */
+function askAi(row: JobInfo) {
+  void router.push(aiChatRoute(buildJobAskPrompt(row)));
 }
 
 function openTrigger(row: JobInfo) {
@@ -578,6 +587,13 @@ async function handleToggleJob(row: JobInfo) {
             </action-button>
             <action-button @click="openDetail(row)">
               {{ $t('pages.monitor.scheduler.job.detail') }}
+            </action-button>
+            <action-button
+              v-access:code="['ai:chat:use']"
+              :icon="h(RobotOutlined)"
+              @click="askAi(row)"
+            >
+              {{ $t('pages.monitor.scheduler.job.askAi') }}
             </action-button>
             <action-button
               v-access:code="['monitor:jobLog:list']"

@@ -13,4 +13,19 @@ public static class AiPendingActionKinds
 
     /// <summary>工作流审批提案</summary>
     public const string WorkflowComplete = "workflow_complete";
+
+    /// <summary>调度任务手动触发提案</summary>
+    public const string SchedulingTrigger = "scheduling_trigger";
+
+    /// <summary>调度任务暂停提案</summary>
+    public const string SchedulingPause = "scheduling_pause";
+
+    /// <summary>调度任务恢复提案</summary>
+    public const string SchedulingResume = "scheduling_resume";
+
+    /// <summary>新建自定义定时任务提案</summary>
+    public const string SchedulingAddJob = "scheduling_add_job";
+
+    /// <summary>修改自定义定时任务提案</summary>
+    public const string SchedulingUpdateJob = "scheduling_update_job";
 }

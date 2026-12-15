@@ -14,6 +14,7 @@ namespace MudAdmin.Api.Contracts.Dtos.Monitor;
 /// <param name="DisplayName">自定义任务展示名（job_name；系统任务为 null）</param>
 /// <param name="Source">来源：system / custom（仅自定义任务返回）</param>
 /// <param name="SyncState">自定义任务同步状态：synced / pending / executorMissing（仅自定义任务返回）</param>
+/// <param name="TriggerState">触发器状态（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED/NONE；无触发器为 null），用于区分「人为暂停」与「触发器异常」</param>
 public sealed record JobInfoVo(
     string Name,
     string Group,
@@ -34,7 +35,8 @@ public sealed record JobInfoVo(
     string? JobKey = null,
     string? DisplayName = null,
     string? Source = null,
-    string? SyncState = null);
+    string? SyncState = null,
+    string? TriggerState = null);
 
 /// <summary>调度任务导出模型（POST /monitor/job/export）</summary>
 public class JobInfoExportVo
@@ -160,12 +162,28 @@ public sealed record CustomJobVo(
     DateTime? CreateTime,
     DateTime? UpdateTime);
 
-/// <summary>可开放执行器目录项（GET /monitor/job/executors）</summary>
+/// <summary>可开放执行器目录项（GET /monitor/job/executors；AI 执行器目录工具同口径复用）</summary>
 public sealed record CustomJobExecutorVo(
     string Name,
     string? Description,
     string? ParamsHint,
-    bool ParamsRequired);
+    bool ParamsRequired)
+{
+    /// <summary>执行器分组</summary>
+    public string? Group { get; init; }
+
+    /// <summary>是否开放自定义调度</summary>
+    public bool CustomSchedulable { get; init; }
+
+    /// <summary>执行参数语义契约（JSON Schema 子集文本；无契约为 null）</summary>
+    public string? ParamsSchema { get; init; }
+
+    /// <summary>默认最大重试次数</summary>
+    public int MaxRetryTimes { get; init; }
+
+    /// <summary>默认重试间隔（秒）</summary>
+    public int RetryInterval { get; init; }
+}
 
 /// <summary>暂停/恢复分组请求体（默认 mudadmin 组）</summary>
 public sealed record JobGroupRequest(string Group = "mudadmin");
@@ -241,7 +259,10 @@ public sealed record SysJobLogVo(
     DateTime? StopTime,
     long CostTime,
     string? LogType = null,
-    string? JobDisplayName = null);
+    string? JobDisplayName = null,
+    string? MisfireReasonCode = null,
+    int? MisfireCount = null,
+    DateTime? LastMisfireTime = null);
 
 /// <summary>调度执行日志导出模型（POST /monitor/jobLog/export；异常摘要保留原文，便于排障）</summary>
 public class SysJobLogExportVo

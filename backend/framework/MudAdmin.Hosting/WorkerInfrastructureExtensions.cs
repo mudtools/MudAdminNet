@@ -47,7 +47,7 @@ public static class WorkerInfrastructureExtensions
         // 操作日志采集策略（容量上限 / 响应体开关 / 追加敏感字段）：配置节缺失时保持默认值
         services.Configure<OperLogOptions>(configuration.GetSection(OperLogOptions.SectionName));
 
-        // 数据保留期（唯一入口）：四个清理任务、文档回收站/访问日志、工作流历史、技能包宽限共用；
+        // 数据保留期（唯一入口）：四个清理任务、文档回收站/访问日志、工作流历史、技能宽限共用；
         // 绑定点放在所有宿主都会经过的组合根，避免"某个宿主忘了绑 → 配置静默失效"
         services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.SectionName));
         services.AddSingleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>();

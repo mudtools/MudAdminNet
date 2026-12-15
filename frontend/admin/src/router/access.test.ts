@@ -94,7 +94,7 @@ describe('backMenuToVbenMenu', () => {
     expect(componentViews).toHaveProperty('ai-knowledge/library/index.vue');
     expect(componentViews).toHaveProperty('ai-knowledge/documents/index.vue');
     expect(componentViews).toHaveProperty('ai-knowledge/retrieval/index.vue');
-    expect(componentViews).toHaveProperty('ai/skill-package/index.vue');
+    expect(componentViews).toHaveProperty('ai/skill/index.vue');
     // 一级化后不再存在挂在「系统管理」下的旧知识库页。
     expect(componentViews).not.toHaveProperty('system/ai-knowledge/index.vue');
   });

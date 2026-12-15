@@ -13,12 +13,12 @@ namespace MudAdmin.Application.System;
 public static class AiAgentConfigCodec
 {
     /// <summary>
-    /// 解析草稿/快照入参。<paramref name="subAgentIds"/> / <paramref name="skillPackageIds"/> 仅用于发布体检等
+    /// 解析草稿/快照入参。<paramref name="subAgentIds"/> / <paramref name="skillVersionIds"/> 仅用于发布体检等
     /// “从关系表回填”的读取场景：快照 JSON 已按 <see cref="WithoutReferences"/> 剥离这两类 ID，此时允许暂时为空，
     /// 缺失引用由 <c>AiAgentPublishValidator</c> 统一转为阻断诊断；草稿入参不传该参数，空引用仍按非法处理。
     /// </summary>
     public static AiAgentDraftConfig Parse(SysAiAgentDraftBo body, IReadOnlyList<long>? subAgentIds = null,
-        IReadOnlyList<long>? skillPackageIds = null)
+        IReadOnlyList<long>? skillVersionIds = null)
     {
         AiAgentDraftConfig config;
         try
@@ -32,7 +32,7 @@ public static class AiAgentConfigCodec
             throw new ServiceException($"智能体配置 JSON 不合法：{ex.Message}");
         }
 
-        return Normalize(config, body.KnowledgeIds, subAgentIds, skillPackageIds);
+        return Normalize(config, body.KnowledgeIds, subAgentIds, skillVersionIds);
     }
 
     public static (string Json, string Hash) SerializeDraft(AiAgentDraftConfig config)
@@ -149,7 +149,7 @@ public static class AiAgentConfigCodec
     }
 
     /// <summary>
-    /// 知识库、子智能体与技能包引用只以归一关系表为唯一真相：持久化配置 JSON（草稿与发布快照）不写这三类 ID，
+    /// 知识库、子智能体与技能引用只以归一关系表为唯一真相：持久化配置 JSON（草稿与发布快照）不写这三类 ID，
     /// 读取方统一从关系表回填。
     /// </summary>
     private static AiAgentDraftConfig WithoutReferences(AiAgentDraftConfig config)
@@ -158,15 +158,15 @@ public static class AiAgentConfigCodec
             Knowledge = config.Knowledge is null ? null : config.Knowledge with { Ids = null },
             Skills = config.Skills is null
                 ? null
-                : config.Skills with { McpServerIds = null, SkillPackageIds = null },
-            // 子智能体引用与知识库/MCP/技能包同为关系表唯一真相：快照 JSON 不写 ID
+                : config.Skills with { McpServerIds = null, SkillVersionIds = null },
+            // 子智能体引用与知识库/MCP/技能同为关系表唯一真相：快照 JSON 不写 ID
             Orchestration = config.Orchestration is null
                 ? null
                 : config.Orchestration with { SubAgentIds = null }
         };
 
     private static AiAgentDraftConfig Normalize(AiAgentDraftConfig config, IReadOnlyList<long>? knowledgeIds,
-        IReadOnlyList<long>? subAgentIds = null, IReadOnlyList<long>? skillPackageIds = null)
+        IReadOnlyList<long>? subAgentIds = null, IReadOnlyList<long>? skillVersionIds = null)
     {
         var mode = AiAgentModes.Normalize(config.Mode)
                    ?? throw new ServiceException($"智能体编排模式只支持 {AiAgentModes.SingleAgent}、{AiAgentModes.Hierarchical}");
@@ -190,7 +190,7 @@ public static class AiAgentConfigCodec
 
         var parameters = NormalizeParameters(config.Parameters ?? new AiAgentModelParameters());
         var knowledge = NormalizeKnowledge(config.Knowledge ?? new AiAgentKnowledgeConfig(), knowledgeIds);
-        var skills = NormalizeSkills(config.Skills ?? new AiAgentSkillsConfig(), skillPackageIds);
+        var skills = NormalizeSkills(config.Skills ?? new AiAgentSkillsConfig(), skillVersionIds);
         var orchestration = NormalizeOrchestration(config.Orchestration ?? new AiAgentOrchestrationConfig(),
             mode, subAgentIds);
 
@@ -332,42 +332,42 @@ public static class AiAgentConfigCodec
     }
 
     /// <summary>
-    /// 工具名与 MCP / 技能包引用归一。<paramref name="externalSkillPackageIds"/> 语义同子智能体：
+    /// 工具名与 MCP / 技能引用归一。<paramref name="externalSkillVersionIds"/> 语义同子智能体：
     /// 非 null 表示已从关系表回填（允许为空，交由校验器裁决），null 表示草稿入参。
     /// </summary>
     private static AiAgentSkillsConfig NormalizeSkills(AiAgentSkillsConfig skills,
-        IReadOnlyList<long>? externalSkillPackageIds = null)
+        IReadOnlyList<long>? externalSkillVersionIds = null)
         => skills with
         {
             ToolNames = NormalizeNames(skills.ToolNames, 100, 100, "工具"),
             McpServerIds = NormalizeMcpServerIds(skills.McpServerIds),
-            SkillPackageIds = NormalizeSkillPackageIds(skills.SkillPackageIds, externalSkillPackageIds)
+            SkillVersionIds = NormalizeSkillVersionIds(skills.SkillVersionIds, externalSkillVersionIds)
         };
 
-    private static long[]? NormalizeSkillPackageIds(IReadOnlyList<long>? declared,
-        IReadOnlyList<long>? externalSkillPackageIds)
+    private static long[]? NormalizeSkillVersionIds(IReadOnlyList<long>? declared,
+        IReadOnlyList<long>? externalSkillVersionIds)
     {
-        if (externalSkillPackageIds is not null)
+        if (externalSkillVersionIds is not null)
         {
-            if (externalSkillPackageIds.Count > 50)
+            if (externalSkillVersionIds.Count > 50)
             {
-                throw new ServiceException("单个智能体最多引用 50 个技能包");
+                throw new ServiceException("单个智能体最多引用 50 个技能");
             }
-            if (externalSkillPackageIds.Any(id => id <= 0))
+            if (externalSkillVersionIds.Any(id => id <= 0))
             {
-                throw new ServiceException("技能包标识必须大于零");
+                throw new ServiceException("技能版本标识必须大于零");
             }
-            return externalSkillPackageIds.Distinct().Order().ToArray();
+            return externalSkillVersionIds.Distinct().Order().ToArray();
         }
 
         var source = declared ?? [];
         if (source.Count > 50)
         {
-            throw new ServiceException("单个智能体最多引用 50 个技能包");
+            throw new ServiceException("单个智能体最多引用 50 个技能");
         }
         if (source.Any(id => id <= 0))
         {
-            throw new ServiceException("技能包标识必须大于零");
+            throw new ServiceException("技能版本标识必须大于零");
         }
         var normalized = source.Distinct().Order().ToArray();
         return normalized.Length == 0 ? null : normalized;

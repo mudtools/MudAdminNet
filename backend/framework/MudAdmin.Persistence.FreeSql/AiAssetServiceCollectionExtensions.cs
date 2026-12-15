@@ -24,10 +24,11 @@ public static partial class AiAssetServiceCollectionExtensions
         services.TryAddScoped<ISysAiMcpServerRepository, SysAiMcpServerRepository>();
         services.TryAddScoped<IAiAgentMcpStore, AiAgentMcpStore>();
         services.TryAddScoped<IAiAgentSubAgentStore, AiAgentSubAgentStore>();
-        // 技能包：仓储 + 引用关系 + 运行时目录（运行时按 ID/版本读取启用正文）
-        services.TryAddScoped<ISysAiSkillPackageRepository, SysAiSkillPackageRepository>();
+        // 技能：资产/版本仓储 + 引用关系 + 运行时目录（运行时按版本 ID 读取启用正文）
+        services.TryAddScoped<ISysAiSkillRepository, SysAiSkillRepository>();
+        services.TryAddScoped<ISysAiSkillVersionRepository, SysAiSkillVersionRepository>();
         services.TryAddScoped<IAiAgentSkillStore, AiAgentSkillStore>();
-        services.TryAddScoped<IAiSkillPackageCatalog, AiSkillPackageCatalog>();
+        services.TryAddScoped<IAiSkillCatalog, AiSkillCatalog>();
         services.TryAddScoped<IAiMcpServerDirectory, AiMcpServerDirectory>();
         services.TryAddScoped<IMcpServerProbe, UnavailableMcpServerProbe>();
         // 模型模板预设目录（模型页快速填充的后端真源）

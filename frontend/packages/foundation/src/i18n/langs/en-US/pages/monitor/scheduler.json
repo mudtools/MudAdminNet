@@ -66,6 +66,8 @@
     "pause": "Pause",
     "detail": "Details",
     "logs": "Logs",
+    "askAi": "Ask AI",
+    "askAiPrompt": "I'm looking at job {name} (executor {executor}, group {group}) in Scheduling Center. Based on real platform data, analyze its health: first report recent failures, failure rate and exception clusters, then check whether the Cron/interval plan matches expectations. If a trigger, pause or adjustment is needed, create a proposal and wait for my confirmation; do not write to the database directly.",
     "add": "Add Job",
     "edit": "Edit",
     "remove": "Delete",
@@ -175,6 +177,8 @@
     "costTime": "Duration",
     "detailTitle": "View Scheduler Log",
     "logId": "Log ID",
+    "askAi": "Ask AI",
+    "askAiPrompt": "Diagnose this scheduling execution log: job {name}, jobLogId={jobLogId}, start time {startTime}, status {status}. First explain the failure cause and impact, then suggest next steps; do not fabricate information you cannot find.",
     "exceptionInfo": "Exception",
     "stopTime": "End Time"
   },

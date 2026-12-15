@@ -149,7 +149,7 @@ internal static class InstallSeedData
     private const long AiQuotaMenu = 1761400000000001694L;
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
     private const long AiMemoryMenu = 1761400000000000144L;
-    /// <summary>AI 技能包（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
+    /// <summary>AI 技能（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
     private const long AiSkillMenu = 1761400000000000149L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
@@ -200,7 +200,7 @@ internal static class InstallSeedData
                 new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen", I18nKey: "menu.ai.prompt"),
                 new(AiToolMenu, AiDirId, "工具授权", 6, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
                 new(AiAgentMenu, AiDirId, "AI 智能体", 3, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
-                new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill-package", "ai/skill-package/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
+                new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill", "ai/skill/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 5, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
                 new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
                 new(AiQuotaMenu, AiDirId, "额度管理", 9, "C", "quota", "ai/quota/index", "ai:quota:list", "lucide:gauge", I18nKey: "menu.ai.quota"),
@@ -403,8 +403,8 @@ internal static class InstallSeedData
             Btn(1761400000000001684L, AiMcpMenu, "MCP 探针", "ai:mcp:probe", 5),
             // AI 记忆（个人记忆查看与维护）
             Btn(1761400000000001692L, AiMemoryMenu, "记忆查询", "ai:memory:query", 1),
-            Btn(1761400000000001685L, AiSkillMenu, "技能包查询", "ai:skill:list", 1),
-            Btn(1761400000000001686L, AiSkillMenu, "技能包管理", "ai:skill:manage", 2),
+            Btn(1761400000000001685L, AiSkillMenu, "技能查询", "ai:skill:list", 1),
+            Btn(1761400000000001686L, AiSkillMenu, "技能管理", "ai:skill:manage", 2),
             Btn(1761400000000001693L, AiMemoryMenu, "记忆编辑", "ai:memory:edit", 2),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
