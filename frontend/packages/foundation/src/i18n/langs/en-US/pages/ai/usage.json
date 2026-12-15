@@ -1,6 +1,6 @@
 {
   "title": "AI Usage Analysis",
-  "subtitle": "Only persisted chat calls are counted (configuration errors / quota rejections are excluded)",
+  "subtitle": "Counts persisted model calls, split by scene (indexing / retrieval / memory, kept separate from chat)",
   "last7Days": "Last 7 days",
   "last30Days": "Last 30 days",
   "last90Days": "Last 90 days",
@@ -10,8 +10,15 @@
   "degradedCalls": "Degraded Calls",
   "tokens": "Tokens (in / out)",
   "avgDuration": "Avg. Duration",
-  "modelSummary": "Summary by Model",
+  "modelSummary": "Summary by Model and Scene",
   "model": "Model",
+  "scene": "Scene",
+  "scenes": {
+    "chat": "Chat",
+    "index": "Indexing",
+    "retrieval": "Retrieval",
+    "memory": "Memory"
+  },
   "calls": "Calls",
   "failures": "Failures",
   "empty": "No calls in the selected window"

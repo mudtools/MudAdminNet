@@ -1,7 +1,9 @@
-/** 单模型用量（运营看板一行，与后端 AiUsageItem 对齐） */
+/** 单模型单场景用量（运营看板一行，与后端 AiUsageItem 对齐） */
 export interface AiUsageItem {
   modelKey: string;
   modelName?: null | string;
+  /** 场景标识（chat / index / retrieval / memory；历史空值按对话归并） */
+  scene: string;
   calls: number;
   failures: number;
   inputTokens: number;

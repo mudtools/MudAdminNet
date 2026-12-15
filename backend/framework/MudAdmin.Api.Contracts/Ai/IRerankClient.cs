@@ -15,7 +15,8 @@ public interface IRerankClient
     /// <summary>
     /// 对候选文档重排；<paramref name="modelKey"/> 必须指向模型管理中类型为 Rerank 且已启用的模型。
     /// 调用失败向上抛出，由检索器决定是否降级为原顺序。
+    /// <paramref name="usage"/> 非空时按场景记录用量。
     /// </summary>
     Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
-        int topN, CancellationToken ct = default);
+        int topN, CancellationToken ct = default, AiUsageContext? usage = null);
 }

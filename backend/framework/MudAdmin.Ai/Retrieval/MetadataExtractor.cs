@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -5,6 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Ai.Serialization;
+using MudAdmin.Ai.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -24,7 +26,8 @@ public sealed partial class MetadataExtractor(
     ISysAiModelRepository modelRepository,
     IAiChatClientProvider clientProvider,
     ILogger<MetadataExtractor> logger,
-    IAiQuotaReserver? quotaReserver = null) : IAiMetadataExtractor
+    IAiQuotaReserver? quotaReserver = null,
+    IAiUsageRecorder? usageRecorder = null) : IAiMetadataExtractor
 {
     private const int MaxPromptContentChars = 12_000;
 
@@ -55,12 +58,15 @@ public sealed partial class MetadataExtractor(
             reserved = true;
         }
 
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
             var response = await client.GetResponseAsync(
                 [new ChatMessage(ChatRole.User, BuildPrompt(request.Schema, request.Content))],
                 new ChatOptions { Temperature = 0f, MaxOutputTokens = 400 }, ct);
+            var (input, output) = AiResponseUsage.Read(response);
+            await RecordAsync(request.OwnerUserId, model, startedAt, input, output, success: true);
             var fields = ParseFields(response.Text, request.Schema);
             if (fields.Count == 0)
             {
@@ -83,10 +89,17 @@ public sealed partial class MetadataExtractor(
             {
                 await ReleaseAsync(request.OwnerUserId, model.ModelKey);
             }
+            await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false);
             Log.LogExtractionFailed(logger, ex);
             return new AiMetadataExtractionResult(null, "文档元数据抽取失败，已跳过（索引继续）");
         }
     }
+
+    private Task RecordAsync(long ownerUserId, SysAiModel model, long startedAt, int input, int output, bool success)
+        => usageRecorder is null
+            ? Task.CompletedTask
+            : usageRecorder.RecordAsync(ownerUserId, model.ModelKey, model.ModelName, AiUsageScenes.Index,
+                startedAt, input, output, success, CancellationToken.None);
 
     private async Task ReleaseAsync(long ownerUserId, string modelKey)
     {

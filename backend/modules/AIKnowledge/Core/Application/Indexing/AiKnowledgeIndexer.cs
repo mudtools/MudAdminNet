@@ -179,7 +179,8 @@ public sealed partial class AiKnowledgeIndexer(
                 var sentenceEmbeddings = await EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
                     sentences.Select(sentence => sentence.Text).ToArray(), batchSize,
                     // 句子向量阶段只做批边界取消检查：进度条停留在「分段中」，避免百分比反复回退。
-                    (_, _, token) => CheckCancelAsync(lease, token), ct);
+                    (_, _, token) => CheckCancelAsync(lease, token), ct,
+                    new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
                 sentenceVectors = sentences
                     .Select((sentence, index) => new SentenceVector(sentence, sentenceEmbeddings[index]))
                     .ToArray();
@@ -226,8 +227,9 @@ public sealed partial class AiKnowledgeIndexer(
 
             var vectors = await ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey, lease.FileName,
                 await EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
-                    (done, total, token) => ReportEmbeddingProgressAsync(lease, plan, done, total, token), ct),
-                batchSize, ct);
+                    (done, total, token) => ReportEmbeddingProgressAsync(lease, plan, done, total, token), ct,
+                    new AiUsageContext(document.OwnerId, AiUsageScenes.Index)),
+                batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
             var chunks = new AiKnowledgeIndexChunk[textChunks.Count];
             var visibleIndex = 0;
             for (var index = 0; index < textChunks.Count; index++)
@@ -350,8 +352,9 @@ public sealed partial class AiKnowledgeIndexer(
                 reusable.Where(chunk => chunk.IsVisible)
                     .Select(chunk => AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary))
                     .ToArray(), batchSize,
-                (done, total, token) => ReportEmbeddingProgressAsync(lease, plan, done, total, token), ct),
-            batchSize, ct);
+                (done, total, token) => ReportEmbeddingProgressAsync(lease, plan, done, total, token), ct,
+                new AiUsageContext(document.OwnerId, AiUsageScenes.Index)),
+            batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
         var chunks = new AiKnowledgeIndexChunk[reusable.Count];
         var visibleIndex = 0;
         for (var index = 0; index < reusable.Count; index++)
@@ -823,7 +826,7 @@ public sealed partial class AiKnowledgeIndexer(
     /// </summary>
     private async Task<IReadOnlyList<ReadOnlyMemory<float>>> ApplyFileNameWeightAsync(AiModelCatalogItem model,
         string modelKey, string fileName, IReadOnlyList<ReadOnlyMemory<float>> contentVectors, int batchSize,
-        CancellationToken ct)
+        CancellationToken ct, AiUsageContext? usage = null)
     {
         var weight = Math.Clamp(ragOptions.Value.FileNameEmbdWeight, 0d, 0.5d);
         if (weight <= 0d || contentVectors.Count == 0)
@@ -832,7 +835,7 @@ public sealed partial class AiKnowledgeIndexer(
         }
 
         var dimension = model.Dimension!.Value;
-        var titleVector = await EmbedFileNameVectorAsync(model, modelKey, fileName, batchSize, ct);
+        var titleVector = await EmbedFileNameVectorAsync(model, modelKey, fileName, batchSize, ct, usage);
         if (titleVector.IsEmpty || titleVector.Length != dimension)
         {
             Log.FileNameEmbeddingUnavailable(logger, fileName, dimension, titleVector.Length);
@@ -861,7 +864,7 @@ public sealed partial class AiKnowledgeIndexer(
 
     /// <summary>取文件名向量：缓存键使用专用前缀，避免与正文缓存碰撞；写入失败只影响命中率。</summary>
     private async Task<ReadOnlyMemory<float>> EmbedFileNameVectorAsync(AiModelCatalogItem model, string modelKey,
-        string fileName, int batchSize, CancellationToken ct)
+        string fileName, int batchSize, CancellationToken ct, AiUsageContext? usage = null)
     {
         var cacheKey = $"__mud_filename__:{fileName}";
         if (embeddingCache is not null)
@@ -884,7 +887,7 @@ public sealed partial class AiKnowledgeIndexer(
             }
         }
 
-        var vectors = await EmbedTextsAsync(model, modelKey, [cacheKey], batchSize, null, ct);
+        var vectors = await EmbedTextsAsync(model, modelKey, [cacheKey], batchSize, null, ct, usage);
         var fileNameVector = vectors.Count == 1 ? vectors[0] : ReadOnlyMemory<float>.Empty;
         if (embeddingCache is not null && !fileNameVector.IsEmpty)
         {
@@ -908,7 +911,7 @@ public sealed partial class AiKnowledgeIndexer(
     /// </summary>
     private async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
         string modelKey, string[] texts, int batchSize, Func<int, int, CancellationToken, Task>? onBatch,
-        CancellationToken ct)
+        CancellationToken ct, AiUsageContext? usage = null)
     {
         var dimension = model.Dimension!.Value;
         var vectors = new ReadOnlyMemory<float>[texts.Length];
@@ -963,7 +966,8 @@ public sealed partial class AiKnowledgeIndexer(
         {
             var batchIndexes = pending.Skip(offset).Take(batchSize).ToArray();
             var batch = batchIndexes.Select(index => texts[index]).ToArray();
-            var embedded = await embeddingClient.EmbedAsync(modelKey, batch, ct);
+            // 仅未命中缓存的批次触达模型，按索引场景记账（缓存命中不重复计）
+            var embedded = await embeddingClient.EmbedAsync(modelKey, batch, ct, usage);
             if (embedded.Dimension != model.Dimension || embedded.Vectors.Count != batch.Length
                 || embedded.Vectors.Any(vector => vector.Length != model.Dimension))
             {

@@ -128,7 +128,7 @@ public sealed class AiKnowledgeFileNameWeightTests
         await _embeddingClient.DidNotReceive().EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts =>
                 texts.Any(text => text.StartsWith("__mud_filename__:", StringComparison.Ordinal))),
-            Arg.Any<CancellationToken>());
+            Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>());
     }
 
     [Fact]
@@ -158,13 +158,14 @@ public sealed class AiKnowledgeFileNameWeightTests
         await _embeddingClient.DidNotReceive().EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts =>
                 texts.Any(text => text.StartsWith("__mud_filename__:", StringComparison.Ordinal))),
-            Arg.Any<CancellationToken>());
+            Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>());
     }
 
     /// <summary>按输入文本区分返回内容向量 / 文件名向量（文件名键带专用前缀）。</summary>
     private void UseVectors(float[] content, float[] fileName)
     {
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>(),
+            Arg.Any<AiUsageContext?>())
             .Returns(call =>
             {
                 var texts = call.Arg<IReadOnlyList<string>>();

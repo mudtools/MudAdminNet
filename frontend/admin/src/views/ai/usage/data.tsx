@@ -1,6 +1,6 @@
 import type { VxeGridProps } from 'vxe-table';
 
-/** 模型 / 失败 / 成功率 / Token / 平均耗时依赖行内渲染逻辑，走模板插槽 */
+/** 模型 / 场景 / 失败 / 成功率 / Token / 平均耗时依赖行内渲染逻辑，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'seq',
@@ -13,6 +13,12 @@ export const columns: VxeGridProps['columns'] = [
     minWidth: 240,
     slots: { default: 'model' },
     title: 'pages.ai.usage.model',
+  },
+  {
+    field: 'scene',
+    slots: { default: 'scene' },
+    title: 'pages.ai.usage.scene',
+    width: 110,
   },
   { field: 'calls', title: 'pages.ai.usage.calls', width: 100 },
   {

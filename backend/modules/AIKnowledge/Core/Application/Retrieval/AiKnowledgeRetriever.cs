@@ -242,7 +242,9 @@ public sealed partial class AiKnowledgeRetriever(
             {
                 throw new ServiceException("知识库 Embedding 模型不可用");
             }
-            var embedded = await EmbedQueriesAsync(modelGroup.Key, model.Dimension.Value, queries, timeout.Token);
+            // 未命中缓存的查询批次按检索场景记账（缓存命中不重复计）
+            var embedded = await EmbedQueriesAsync(modelGroup.Key, model.Dimension.Value, queries, timeout.Token,
+                new AiUsageContext(request.UserId, AiUsageScenes.Retrieval));
             embeddedByModel[modelGroup.Key] = embedded;
             // MMR 只用原问题的向量（变体向量与原问题语义等价但空间位置不同，混用会污染多样性选择）。
             queryVectors[modelGroup.Key] = embedded[0];
@@ -480,7 +482,8 @@ public sealed partial class AiKnowledgeRetriever(
         }
         var ordered = (string.IsNullOrEmpty(rerankKey)
             ? candidates.Take(topK)
-            : await RerankAsync(rerankKey, request.Question, candidates, topK, trace, timeout.Token, ct)).ToList();
+            : await RerankAsync(rerankKey, request.Question, candidates, topK, trace, timeout.Token, ct,
+                new AiUsageContext(request.UserId, AiUsageScenes.Retrieval))).ToList();
         trace?.AddStage("rerank", candidates.Length, ordered.Count, rerankSkipNote);
         if (breakdowns is not null)
         {
@@ -631,7 +634,7 @@ public sealed partial class AiKnowledgeRetriever(
     /// 成功后回填缓存。缓存缺失/异常一律当作未命中，embedding 失败仍按原语义抛 <see cref="ServiceException"/>。
     /// </summary>
     private async Task<ReadOnlyMemory<float>[]> EmbedQueriesAsync(string modelKey, int dimension,
-        List<string> queries, CancellationToken ct)
+        List<string> queries, CancellationToken ct, AiUsageContext? usage = null)
     {
         var vectors = new ReadOnlyMemory<float>[queries.Count];
         var pending = new List<int>(queries.Count);
@@ -680,7 +683,7 @@ public sealed partial class AiKnowledgeRetriever(
 
         var startedAt = Stopwatch.GetTimestamp();
         var embedded = await embeddingClient.EmbedAsync(modelKey,
-            pending.Select(index => queries[index]).ToArray(), ct);
+            pending.Select(index => queries[index]).ToArray(), ct, usage);
         AiKnowledgeMetrics.EmbedDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
         if (embedded.Vectors.Count != pending.Count)
         {
@@ -773,7 +776,8 @@ public sealed partial class AiKnowledgeRetriever(
     /// </summary>
     private async Task<(AiKnowledgeCitationRow Row, double Score)[]> RerankAsync(string modelKey, string question,
         (AiKnowledgeCitationRow Row, double Score)[] candidates, int topK,
-        RetrievalTraceCollector? trace, CancellationToken timeoutToken, CancellationToken ct)
+        RetrievalTraceCollector? trace, CancellationToken timeoutToken, CancellationToken ct,
+        AiUsageContext? usage = null)
     {
         var startedAt = Stopwatch.GetTimestamp();
         try
@@ -795,7 +799,7 @@ public sealed partial class AiKnowledgeRetriever(
             }
 
             var result = await rerankClient.RerankAsync(modelKey, question, inputs.ToArray(),
-                Math.Min(topK, inputs.Count), timeoutToken);
+                Math.Min(topK, inputs.Count), timeoutToken, usage);
             AiKnowledgeMetrics.RerankDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
             // 送排数组是候选的子集，重排返回的下标先经 indexes 映射回原始候选下标，再按候选去重取最高分。
             var scores = new Dictionary<int, double>();

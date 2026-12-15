@@ -36,6 +36,9 @@ public class SysAiUsage : AuditableEntity
     /// <summary>降级来源模型标识（未降级为 null）</summary>
     public string? DegradedFrom { get; set; }
 
+    /// <summary>场景标识（对话/索引/检索/记忆）；历史行可为空，读侧按对话归并</summary>
+    public string? Scene { get; set; }
+
     /// <summary>输入 token（上游未返回用量时为 0）</summary>
     public int InputTokens { get; set; }
 

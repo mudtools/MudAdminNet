@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -19,7 +21,8 @@ public sealed partial class KnowledgeVisionTranscriber(
     IAiModelRegistry modelRegistry,
     IPdfPageVisionTranscriber visionTranscriber,
     ILogger<KnowledgeVisionTranscriber> logger,
-    IAiQuotaReserver? quotaReserver = null) : IAiKnowledgeVisionTranscriber
+    IAiQuotaReserver? quotaReserver = null,
+    IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeVisionTranscriber
 {
     public async Task<AiVisionTranscriptionResult> TranscribeAsync(long userId, string? modelKey, string fileName,
         IReadOnlyList<DocumentPageImage> pages, CancellationToken ct = default)
@@ -72,6 +75,7 @@ public sealed partial class KnowledgeVisionTranscriber(
             reserved = true;
         }
 
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var text = await visionTranscriber.TranscribeAsync(model, fileName, pages, ct);
@@ -81,8 +85,11 @@ public sealed partial class KnowledgeVisionTranscriber(
                 {
                     await ReleaseAsync(userId, model.ModelKey);
                 }
+                // 底层转录端口不回传 token，统一按 0 记；零产出仍算一次失败调用
+                await RecordAsync(userId, model, startedAt, 0, 0, success: false);
                 return AiVisionTranscriptionResult.Fail($"视觉模型「{model.ModelKey}」未返回转录文本");
             }
+            await RecordAsync(userId, model, startedAt, 0, 0, success: true);
             return new AiVisionTranscriptionResult(text, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -99,11 +106,19 @@ public sealed partial class KnowledgeVisionTranscriber(
             {
                 await ReleaseAsync(userId, model.ModelKey);
             }
+            await RecordAsync(userId, model, startedAt, 0, 0, success: false);
             Log.TranscriptionFailed(logger, model.ModelKey, exception);
             return AiVisionTranscriptionResult.Fail(
                 $"视觉模型「{model.ModelKey}」调用失败，已保留本地识别结果");
         }
     }
+
+    /// <summary>按索引场景记一行（下游不回传 token，恒为 0）；写失败只告警，不影响转录结果。</summary>
+    private Task RecordAsync(long userId, AiModelDescriptor model, long startedAt, int input, int output, bool success)
+        => usageRecorder is null
+            ? Task.CompletedTask
+            : usageRecorder.RecordAsync(userId, model.ModelKey, model.ModelName, AiUsageScenes.Index,
+                startedAt, input, output, success, CancellationToken.None);
 
     /// <summary>配额只计真正产出的调用：失败/零产出必须归还，归还失败不影响索引主流程。</summary>
     private async Task ReleaseAsync(long userId, string modelKey)

@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
@@ -35,7 +36,9 @@ public sealed class AiUsageStore(
             OutputTokens = entry.OutputTokens,
             DurationMs = entry.DurationMs,
             Success = entry.Success,
-            Stream = entry.Stream
+            Stream = entry.Stream,
+            // 空场景按对话落库，保证新行读侧无需再判空
+            Scene = string.IsNullOrWhiteSpace(entry.Scene) ? AiUsageScenes.Chat : entry.Scene
         }).ExecuteAffrowsAsync(ct);
     }
 

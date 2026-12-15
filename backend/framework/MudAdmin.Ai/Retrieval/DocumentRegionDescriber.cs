@@ -1,6 +1,9 @@
+using System.Diagnostics;
+
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Ai.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
@@ -14,13 +17,17 @@ namespace MudAdmin.Ai;
 /// 与 <see cref="KnowledgeVisionTranscriber"/> 同风格：库级/全局模型键解析、视觉能力校验、按日配额预扣；
 /// 任何未配置/失败/零产出一律返回 null（并归还配额），由抽取器降级为保留区域 section，绝不阻断索引。
 /// </para>
-/// <para><b>不计入会话链路</b>：与转录一致，只做内部调用，不落 <c>sys_ai_usage</c>；成本通过日配额约束。</para>
+/// <para>
+/// <b>不计入会话链路</b>：只做索引期内部调用，<em>归因到系统账号</em>（<see cref="long"/> 0）并按索引场景落一行用量；
+/// 与配额预扣同口径，成本可归集但无法落到具体用户。
+/// </para>
 /// </summary>
 public sealed partial class DocumentRegionDescriber(
     IAiModelRegistry modelRegistry,
     IAiChatClientProvider clientProvider,
     ILogger<DocumentRegionDescriber> logger,
-    IAiQuotaReserver? quotaReserver = null) : IDocumentRegionDescriber
+    IAiQuotaReserver? quotaReserver = null,
+    IAiUsageRecorder? usageRecorder = null) : IDocumentRegionDescriber
 {
     private const int MaxOutputTokens = 384;
 
@@ -74,6 +81,7 @@ public sealed partial class DocumentRegionDescriber(
             reserved = true;
         }
 
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -89,6 +97,8 @@ public sealed partial class DocumentRegionDescriber(
                     new ChatMessage(ChatRole.User, contents)],
                     new ChatOptions { MaxOutputTokens = MaxOutputTokens }, timeout.Token)
                 .ConfigureAwait(false);
+            var (input, output) = AiResponseUsage.Read(response);
+            await RecordAsync(model, startedAt, input, output, success: true);
             var text = response.Text?.Trim();
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -99,11 +109,14 @@ public sealed partial class DocumentRegionDescriber(
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            // 单次超时：模型侧已消耗（多半没产出），按失败记一行
+            await RecordAsync(model, startedAt, 0, 0, success: false);
             Log.DescribeTimeout(logger, model.ModelKey);
             return null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            await RecordAsync(model, startedAt, 0, 0, success: false);
             Log.DescribeFailed(logger, model.ModelKey, exception);
             return null;
         }
@@ -128,6 +141,13 @@ public sealed partial class DocumentRegionDescriber(
                 4. 确实无法判断时只输出“无法识别”。
                 """;
     }
+
+    /// <summary>按索引场景记一行（无文档归属人，userId 固定 0）；写失败只告警，不阻断抽取。</summary>
+    private Task RecordAsync(AiModelDescriptor model, long startedAt, int input, int output, bool success)
+        => usageRecorder is null
+            ? Task.CompletedTask
+            : usageRecorder.RecordAsync(0, model.ModelKey, model.ModelName, AiUsageScenes.Index,
+                startedAt, input, output, success, CancellationToken.None);
 
     /// <summary>配额只计真正产出的调用；归还失败不影响主流程。</summary>
     private async Task ReleaseAsync(string modelKey)

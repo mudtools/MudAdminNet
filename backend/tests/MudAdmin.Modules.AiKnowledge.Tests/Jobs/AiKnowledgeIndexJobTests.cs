@@ -62,7 +62,8 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Ok("有效知识文本"));
         ReadOnlyMemory<float> vector = new float[] { 1, 0 };
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>(),
+            Arg.Any<AiUsageContext?>())
             .Returns(new AiEmbeddingResult(ModelKey, 2, [vector]));
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),

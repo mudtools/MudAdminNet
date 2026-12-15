@@ -2,6 +2,7 @@ using FreeSql;
 
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -125,6 +126,21 @@ public sealed class AiUsageStoreTests : IDisposable
         Assert.Null(root.ParentTurnId);
         Assert.Null(root.SubAgentId);
         Assert.Equal(0, root.Depth);
+    }
+
+    [Fact]
+    public async Task 场景列应如实落库且缺省归并为对话()
+    {
+        await _store.RecordAsync(new AiUsageEntry(7, "embed", "embed-model", null, null,
+            0, 0, 5, true, false, Scene: AiUsageScenes.Index));
+        // 不传场景（如对话链路）必须落 chat，而不是 null
+        await _store.RecordAsync(new AiUsageEntry(8, "chat", "chat-model", null, null,
+            1, 1, 5, true, false));
+
+        var indexed = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 7).FirstAsync();
+        Assert.Equal(AiUsageScenes.Index, indexed.Scene);
+        var chat = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 8).FirstAsync();
+        Assert.Equal(AiUsageScenes.Chat, chat.Scene);
     }
 
     private static AiUsageEntry Entry(long userId, string modelKey, bool success)
