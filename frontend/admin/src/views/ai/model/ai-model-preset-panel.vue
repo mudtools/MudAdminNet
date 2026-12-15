@@ -12,8 +12,9 @@ import { Divider, Segmented, Select, Tag } from 'antdv-next';
 
 import { AI_MODEL_TYPE_OPTIONS } from './model';
 import {
+  findOpenDrawerWrapper,
   PRESET_PANEL_WIDTH,
-  resolvePresetPanelPlacement,
+  resolvePresetPanelPlacementByDrawerWidth,
 } from './preset-panel-placement';
 import {
   findProviderMeta,
@@ -55,14 +56,6 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
-/** antd 抽屉的内容包装节点：面板据此测位，避免把抽屉宽度写死 */
-function findDrawerWrapper(): HTMLElement | undefined {
-  const wrappers = document.querySelectorAll<HTMLElement>(
-    '.ant-drawer.vben-drawer .ant-drawer-content-wrapper',
-  );
-  return wrappers.length > 0 ? wrappers[wrappers.length - 1] : undefined;
-}
-
 // 初值取浮层兜底位，量到抽屉位置后由 measurePanel 覆盖
 const panelStyle = ref<Record<string, string>>({
   right: '12px',
@@ -71,14 +64,16 @@ const panelStyle = ref<Record<string, string>>({
 let drawerObserver: ResizeObserver | undefined;
 
 function measurePanel() {
-  const wrapper = findDrawerWrapper();
+  const wrapper = findOpenDrawerWrapper();
   if (!wrapper) {
     return;
   }
   const rect = wrapper.getBoundingClientRect();
-  const { right, width } = resolvePresetPanelPlacement(
-    window.innerWidth,
-    rect.left,
+  const viewportWidth =
+    document.documentElement.clientWidth || window.innerWidth;
+  const { right, width } = resolvePresetPanelPlacementByDrawerWidth(
+    viewportWidth,
+    rect.width,
   );
   panelStyle.value = { right, width };
 }
@@ -219,7 +214,7 @@ watch(
     // 抽屉此时已挂载，量一次位置并跟随其尺寸变化
     void nextTick(() => {
       measurePanel();
-      const wrapper = findDrawerWrapper();
+      const wrapper = findOpenDrawerWrapper();
       if (wrapper && 'ResizeObserver' in window) {
         drawerObserver = new ResizeObserver(() => measurePanel());
         drawerObserver.observe(wrapper);
@@ -268,10 +263,10 @@ function close() {
       leave-to-class="translate-x-3"
     >
       <!-- 层级：抽屉/遮罩 2000 → 面板 2020 → antd 下拉 2050（Select 继承 ZIndexPopupBase + 50） -->
-      <!-- Teleport 到 body 后语义色仍继承 :root 上的 --ant-* 变量，无需额外作用域处理；位置由 panelStyle 依据抽屉实测结果给出 -->
+      <!-- Teleport 到 body 后脱离了抽屉的 antd 变量作用域：主题 cssVar.key 为 ant，需补 ant 类才能解析明暗主题的 --ant-* 变量；位置由 panelStyle 依据抽屉实测宽度给出 -->
       <aside
         v-if="open"
-        class="bg-card text-card-foreground border-border fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden rounded-l-xl border-l text-sm shadow-2xl"
+        class="ant bg-card text-card-foreground border-border fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden rounded-l-xl border-l text-sm shadow-2xl"
         :style="panelStyle"
         :aria-label="$t('pages.ai.model.presetPanelTitle')"
       >

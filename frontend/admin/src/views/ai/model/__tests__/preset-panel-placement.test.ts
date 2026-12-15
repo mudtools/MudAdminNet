@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  findOpenDrawerWrapper,
   PRESET_PANEL_WIDTH,
   resolvePresetPanelPlacement,
+  resolvePresetPanelPlacementByDrawerWidth,
 } from '../preset-panel-placement';
+
+describe('findOpenDrawerWrapper', () => {
+  it('按打开的抽屉定位，不依赖自定义 root class', () => {
+    document.body.innerHTML = `
+      <div class="ant-drawer ant-drawer-right css-var-root ant-drawer-open">
+        <div class="ant-drawer-content-wrapper" data-test="open"></div>
+      </div>
+      <div class="ant-drawer ant-drawer-right css-var-root">
+        <div class="ant-drawer-content-wrapper" data-test="closed"></div>
+      </div>
+    `;
+
+    expect(findOpenDrawerWrapper()?.dataset.test).toBe('open');
+    document.body.innerHTML = '';
+  });
+});
 
 describe('resolvePresetPanelPlacement', () => {
   it('空间充足时贴抽屉左缘，宽度取面板基础宽度', () => {
@@ -36,6 +54,20 @@ describe('resolvePresetPanelPlacement', () => {
     });
     // 319.7 向下取整后不足 320，降级
     expect(resolvePresetPanelPlacement(1024, 319.7).right).toBe('12px');
+  });
+
+  it('按抽屉宽度定位不受开关动画位移影响', () => {
+    expect(resolvePresetPanelPlacementByDrawerWidth(1920, 680)).toEqual({
+      right: '682px',
+      width: '400px',
+    });
+    expect(resolvePresetPanelPlacementByDrawerWidth(1033, 680)).toEqual({
+      right: '682px',
+      width: '351px',
+    });
+    expect(resolvePresetPanelPlacementByDrawerWidth(600, 680).right).toBe(
+      '12px',
+    );
   });
 
   it('抽屉贴左边缘（drawerLeft 为 0）时不会算出负宽度', () => {
