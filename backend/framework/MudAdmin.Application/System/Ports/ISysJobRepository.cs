@@ -10,9 +10,6 @@ public interface ISysJobRepository
     /// <summary>按主键查询（不存在返回 null）</summary>
     Task<SysJob?> GetAsync(long jobId, CancellationToken ct = default);
 
-    /// <summary>全部定义快照（执行端同步器与列表归并共用；按创建时间倒序）</summary>
-    Task<IReadOnlyList<SysJob>> ListAllAsync(CancellationToken ct = default);
-
     /// <summary>任务名称是否已存在（excludeJobId 非空时排除自身，供修改重名校验）</summary>
     Task<bool> ExistsByNameAsync(string jobName, long? excludeJobId, CancellationToken ct = default);
 

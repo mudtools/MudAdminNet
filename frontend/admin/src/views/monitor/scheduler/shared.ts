@@ -23,6 +23,9 @@ export const JOB_FORM_LIMITS = {
 
 export type JobTriggerType = 'cron' | 'interval' | 'manual';
 
+/** 表单校验文案的 i18n 命名空间（与 foundation 语言包 monitor/scheduler.json 对齐） */
+export const JOB_FORM_MESSAGE_NS = 'pages.monitor.scheduler.job.form';
+
 export interface JobFormModel {
   jobId?: string;
   jobName: string;
@@ -136,7 +139,7 @@ function isIntegerInRange(
 export function validateJobForm(
   model: JobFormModel,
   executors: CustomJobExecutor[],
-  ns = 'pages.monitor.scheduler.form',
+  ns = JOB_FORM_MESSAGE_NS,
 ): JobFormError[] {
   const errors: JobFormError[] = [];
   const limits = JOB_FORM_LIMITS;
@@ -242,6 +245,37 @@ export function validateJobForm(
   }
 
   return errors;
+}
+
+/** 必填文案中 {field} 占位符对应的字段标签 key（相对 form 命名空间） */
+const jobFormFieldLabelKeys: Record<string, string> = {
+  cronExpression: 'cronExpression',
+  description: 'description',
+  executorName: 'executorName',
+  intervalSeconds: 'intervalSeconds',
+  jobName: 'jobName',
+  jobParams: 'jobParams',
+  maxRetryTimes: 'maxRetryTimes',
+  retryInterval: 'retryInterval',
+};
+
+/**
+ * 把校验文案里的 {field} 替换为字段标签；translate 由调用方注入，保持本模块不依赖 i18n 运行时。
+ */
+export function fillJobFormErrorField(
+  message: string,
+  field: string,
+  translate: (key: string) => string,
+): string {
+  const labelKey = jobFormFieldLabelKeys[field];
+  if (!labelKey || !message.includes('{field}')) {
+    return message;
+  }
+
+  return message.replaceAll(
+    '{field}',
+    translate(`${JOB_FORM_MESSAGE_NS}.${labelKey}`),
+  );
 }
 
 // 关键词必须与后端 DomainException 中文文案逐字对齐（跨端契约，不做词条化），故独立为数据文件规避文案扫描

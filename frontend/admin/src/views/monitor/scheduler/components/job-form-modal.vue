@@ -25,6 +25,7 @@ import {
   clearJobTriggerFields,
   createEmptyJobForm,
   errorMessage,
+  fillJobFormErrorField,
   JOB_FORM_LIMITS,
   jobFormFromRecord,
   matchJobFormErrorField,
@@ -109,7 +110,14 @@ function helpOf(field: string): string | undefined {
 
 function applyErrors(errors: JobFormError[]) {
   fieldErrors.value = Object.fromEntries(
-    errors.map((item) => [item.field, t(item.messageKey, item.params)]),
+    errors.map((item) => [
+      item.field,
+      fillJobFormErrorField(
+        t(item.messageKey, item.params),
+        item.field,
+        (key) => t(key),
+      ),
+    ]),
   );
 }
 

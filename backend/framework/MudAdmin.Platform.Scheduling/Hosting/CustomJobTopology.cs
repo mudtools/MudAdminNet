@@ -18,10 +18,15 @@ internal static partial class CustomJobTopology
     /// 把一套定义快照收敛到指定调度器：物化缺失/漂移的 JobDetail 与触发器、
     /// 同步定义级暂停态，并在全部成功后清理本分组中已删除定义的孤儿任务。
     /// 调用方负责「读取失败保留现有拓扑」——本方法只处理已拿到的快照。
+    /// <para>
+    /// <paramref name="scopeExecutorNames"/> 限定归属范围：合并执行端的注册表是全局并集，
+    /// 必须按执行端切分，否则 A 执行端的定义会被 B 调度器一并物化并重复执行；
+    /// 单调度器宿主传 null 表示全部归属本端。
+    /// </para>
     /// </summary>
     internal static async Task SyncOnceAsync(IScheduler scheduler, IJobExecutorRegistry registry,
         IReadOnlyList<CustomJobDefinitionSnapshot> definitions, TimeZoneInfo cronZone, ILogger logger,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyCollection<string>? scopeExecutorNames = null)
     {
         var expected = new HashSet<JobKey>();
         var applied = 0;
@@ -29,6 +34,12 @@ internal static partial class CustomJobTopology
 
         foreach (var definition in definitions)
         {
+            if (scopeExecutorNames is not null && !scopeExecutorNames.Contains(definition.ExecutorName))
+            {
+                skipped++;
+                continue;
+            }
+
             var descriptor = registry.Resolve(definition.ExecutorName);
             // 执行器不存在或未开放：列表展示 executorMissing，本轮不写拓扑（不产生半生效任务）
             if (descriptor is null || !descriptor.CustomSchedulable)

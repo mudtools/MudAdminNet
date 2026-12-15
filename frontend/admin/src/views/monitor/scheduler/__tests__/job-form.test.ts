@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   clearJobTriggerFields,
   createEmptyJobForm,
+  fillJobFormErrorField,
   JOB_FORM_LIMITS,
+  JOB_FORM_MESSAGE_NS,
   jobFormFromRecord,
   matchJobFormErrorField,
   toCustomJobRequest,
@@ -101,13 +103,14 @@ describe('自定义任务表单模型', () => {
 });
 
 describe('自定义任务表单校验', () => {
-  it('空表单报告名称/执行器/Cron 必填', () => {
+  it('空表单报告名称/执行器/Cron 必填，文案命名空间指向 form', () => {
     const errors = validateJobForm(createEmptyJobForm(), openExecutors);
     expect(errors.map((item) => item.field)).toEqual([
       'jobName',
       'executorName',
       'cronExpression',
     ]);
+    expect(errors[0]?.messageKey).toBe(`${JOB_FORM_MESSAGE_NS}.required`);
   });
 
   it('Cron 语法与长度不合法', () => {
@@ -227,6 +230,44 @@ describe('自定义任务表单校验', () => {
     expect(
       validateJobForm(model, openExecutors).map((item) => item.field),
     ).toContain('executorName');
+  });
+});
+
+describe('必填文案占位符', () => {
+  const labels: Record<string, string> = {
+    [`${JOB_FORM_MESSAGE_NS}.cronExpression`]: 'Cron 表达式',
+    [`${JOB_FORM_MESSAGE_NS}.executorName`]: '执行器',
+    [`${JOB_FORM_MESSAGE_NS}.intervalSeconds`]: '间隔秒数',
+    [`${JOB_FORM_MESSAGE_NS}.jobName`]: '任务名称',
+    [`${JOB_FORM_MESSAGE_NS}.jobParams`]: '执行参数',
+  };
+  const translate = (key: string) => labels[key] ?? key;
+
+  it('把 {field} 替换为对应字段标签', () => {
+    expect(fillJobFormErrorField('{field}不能为空', 'jobName', translate)).toBe(
+      '任务名称不能为空',
+    );
+    expect(
+      fillJobFormErrorField('{field}不能为空', 'executorName', translate),
+    ).toBe('执行器不能为空');
+    expect(
+      fillJobFormErrorField('{field}不能为空', 'intervalSeconds', translate),
+    ).toBe('间隔秒数不能为空');
+    expect(
+      fillJobFormErrorField('{field}不能为空', 'cronExpression', translate),
+    ).toBe('Cron 表达式不能为空');
+    expect(
+      fillJobFormErrorField('{field}不能为空', 'jobParams', translate),
+    ).toBe('执行参数不能为空');
+  });
+
+  it('未知字段或不含占位符时原样返回', () => {
+    expect(fillJobFormErrorField('{field}不能为空', 'unknown', translate)).toBe(
+      '{field}不能为空',
+    );
+    expect(
+      fillJobFormErrorField('Cron 表达式非法', 'cronExpression', translate),
+    ).toBe('Cron 表达式非法');
   });
 });
 

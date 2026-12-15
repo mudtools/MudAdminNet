@@ -109,12 +109,15 @@ public static class MultiSchedulerExtensions
                 sp.GetRequiredService<ILogger<ProfileSchedulerBootstrap>>()));
 
             // 合并执行端按切片各自收敛自定义任务（每套调度器的 JobStore 物理隔离）
+            // 作用域同 ProfileSchedulerBootstrap：注册表是全局并集，必须切到本切片执行器
             if (!p.Options.ManageOnly)
             {
+                var syncScope = scope;
                 services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
                     sp.GetRequiredService<IServiceScopeFactory>(),
                     p.Options.SchedulerName,
                     sp.GetRequiredService<IJobExecutorRegistry>(),
+                    syncScope,
                     sp.GetRequiredService<IOptions<DisplayOptions>>(),
                     sp.GetRequiredService<ILogger<CustomJobSyncService>>()));
             }

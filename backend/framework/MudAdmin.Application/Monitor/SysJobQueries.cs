@@ -18,6 +18,3 @@ public sealed record GetJobInstanceQuery : IQuery<IReadOnlyList<JobInstanceVo>>;
 /// 自定义定时任务定义列表（调度中心列表归并、导出与日志展示名关联共用；按创建时间倒序）。
 /// </summary>
 public sealed record GetCustomJobListQuery : IQuery<IReadOnlyList<CustomJobVo>>;
-
-/// <summary>自定义定时任务详情（表单回显与详情展示）</summary>
-public sealed record GetCustomJobDetailQuery(long JobId) : IQuery<CustomJobVo?>;

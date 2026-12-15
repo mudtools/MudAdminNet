@@ -7,6 +7,7 @@ using Quartz;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Platform.Scheduling.Hosting;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
@@ -66,6 +67,23 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
 
         Assert.Null(await scheduler.GetJobDetail(new JobKey("custom-1", "custom"),
             CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 作用域外的执行器定义不应被本调度器物化()
+    {
+        var scheduler = await CreateSchedulerAsync();
+        var registry = Registry(openExecutor: true);
+        var definition = Definition(1, triggerType: "cron", cron: "0 0 3 * * ?");
+
+        // 合并执行端的注册表是全局并集：其它切片作用域内的定义不得被本调度器物化，
+        // 否则同一业务任务会在两套调度器各执行一份
+        await CustomJobTopology.SyncOnceAsync(scheduler, registry, [definition], UtcZone,
+            NullLogger.Instance, CancellationToken.None, ["otherExecutor"]);
+
+        Assert.Null(await scheduler.GetJobDetail(new JobKey("custom-1", "custom"), CancellationToken.None));
+        Assert.Empty(await scheduler.GetJobKeys(
+            GroupMatcher<JobKey>.GroupEquals(SchedulingConstants.CustomGroup), CancellationToken.None));
     }
 
     [Fact]

@@ -119,11 +119,13 @@ public static class SchedulingExtensions
         if (!options.ManageOnly)
         {
             services.AddHostedService<BroadcastSubscriptionService>();
-            // 自定义任务收敛器必须在引导之后启动（避免启动期竞争），且只在执行端运行
+            // 自定义任务收敛器必须在引导之后启动（避免启动期竞争），且只在执行端运行；
+            // 作用域取本端注册的全部执行器，与 Bootstrap 的 durable 登记范围保持一致
             services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
                 sp.GetRequiredService<IServiceScopeFactory>(),
                 options.SchedulerName,
                 sp.GetRequiredService<IJobExecutorRegistry>(),
+                registry.All.Keys.ToList(),
                 sp.GetRequiredService<IOptions<DisplayOptions>>(),
                 sp.GetRequiredService<ILogger<CustomJobSyncService>>()));
         }

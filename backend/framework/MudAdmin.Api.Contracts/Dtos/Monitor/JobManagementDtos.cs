@@ -258,40 +258,44 @@ public class SysJobLogExportVo
     [ExcelColumn("任务分组", Order = 3)]
     public string? JobGroup { get; set; }
 
+    /// <summary>展示名（自定义任务为 sys_job.job_name，系统任务回退为任务名）</summary>
+    [ExcelColumn("展示名", Order = 4)]
+    public string? JobDisplayName { get; set; }
+
     /// <summary>执行器</summary>
-    [ExcelColumn("执行器", Order = 4)]
+    [ExcelColumn("执行器", Order = 5)]
     public string? ExecutorName { get; set; }
 
     /// <summary>任务参数</summary>
-    [ExcelColumn("任务参数", Order = 5)]
+    [ExcelColumn("任务参数", Order = 6)]
     public string? JobParams { get; set; }
 
     /// <summary>执行状态（0成功 1失败）</summary>
-    [ExcelColumn("执行状态", Order = 6, ReadConverterExp = "0=成功,1=失败")]
+    [ExcelColumn("执行状态", Order = 7, ReadConverterExp = "0=成功,1=失败")]
     public string? Status { get; set; }
 
     /// <summary>执行消息</summary>
-    [ExcelColumn("执行消息", Order = 7)]
+    [ExcelColumn("执行消息", Order = 8)]
     public string? JobMessage { get; set; }
 
     /// <summary>异常摘要</summary>
-    [ExcelColumn("异常摘要", Order = 8)]
+    [ExcelColumn("异常摘要", Order = 9)]
     public string? ExceptionInfo { get; set; }
 
     /// <summary>开始时间</summary>
-    [ExcelColumn("开始时间", Order = 9)]
+    [ExcelColumn("开始时间", Order = 10)]
     public DateTime? StartTime { get; set; }
 
     /// <summary>结束时间</summary>
-    [ExcelColumn("结束时间", Order = 10)]
+    [ExcelColumn("结束时间", Order = 11)]
     public DateTime? StopTime { get; set; }
 
     /// <summary>耗时（毫秒）</summary>
-    [ExcelColumn("耗时(毫秒)", Order = 11)]
+    [ExcelColumn("耗时(毫秒)", Order = 12)]
     public long CostTime { get; set; }
 
     /// <summary>日志类型（执行 / misfire 补偿）</summary>
-    [ExcelColumn("日志类型", Order = 12, ReadConverterExp = "execution=执行,misfire=misfire 补偿")]
+    [ExcelColumn("日志类型", Order = 13, ReadConverterExp = "execution=执行,misfire=misfire 补偿")]
     public string? LogType { get; set; }
 }
 
