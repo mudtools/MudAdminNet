@@ -18,7 +18,7 @@ public sealed class OutboundPolicyArchitectureTests
     [
         "/MudAdmin.SharedKernel/Options/OutboundPolicyOptions.cs",
         "/MudAdmin.SharedKernel/Security/OutboundPolicyGuard.cs",
-        "/MudAdmin.Infrastructure.Hosting/Configuration/OutboundPolicyOptionsValidator.cs"
+        "/MudAdmin.Hosting/Configuration/OutboundPolicyOptionsValidator.cs"
     ];
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class OutboundPolicyArchitectureTests
         // 允许的三处：声明 / 唯一判定 / 启动校验
         Assert.True(IsAllowedPath("/MudAdmin.SharedKernel/Options/OutboundPolicyOptions.cs"));
         Assert.True(IsAllowedPath("/MudAdmin.SharedKernel/Security/OutboundPolicyGuard.cs"));
-        Assert.True(IsAllowedPath("/MudAdmin.Infrastructure.Hosting/Configuration/OutboundPolicyOptionsValidator.cs"));
+        Assert.True(IsAllowedPath("/MudAdmin.Hosting/Configuration/OutboundPolicyOptionsValidator.cs"));
 
         // 整改前各自实现白名单的三个调用点：必须被判为违规
         Assert.False(IsAllowedPath("/MudAdmin.Ai/Tools/AiRemoteFileParser.cs"));

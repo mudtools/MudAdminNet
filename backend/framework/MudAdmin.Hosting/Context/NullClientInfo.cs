@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Context;
 
-namespace MudAdmin.Infrastructure.Context;
+namespace MudAdmin.Hosting.Context;
 
 /// <summary>
 /// 请求来源端口的空实现：供无 HTTP 上下文的宿主（Worker/测试）使用。

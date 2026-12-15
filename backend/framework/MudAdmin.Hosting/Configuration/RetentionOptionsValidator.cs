@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Infrastructure.Configuration;
+namespace MudAdmin.Hosting.Configuration;
 
 /// <summary>
 /// 保留期启动校验：只校验取值范围（≤0 = 不清理，属合法语义），上限超过 <see cref="RetentionOptions.MaxDays"/> 拒绝启动。

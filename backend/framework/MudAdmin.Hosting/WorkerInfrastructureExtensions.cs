@@ -16,22 +16,22 @@ using MudAdmin.Application.System;
 using MudAdmin.Caching.Redis;
 using MudAdmin.Identity;
 using MudAdmin.Infrastructure.Abstractions.Security;
-using MudAdmin.Infrastructure.Configuration;
-using MudAdmin.Infrastructure.Context;
-using MudAdmin.Infrastructure.Hosting;
-using MudAdmin.Infrastructure.Permissions;
-using MudAdmin.Infrastructure.Push;
+using MudAdmin.Hosting.Configuration;
+using MudAdmin.Hosting.Context;
+using MudAdmin.Hosting;
+using MudAdmin.Hosting.Permissions;
+using MudAdmin.Hosting.Push;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Platform.Serialization.Encryption;
 using MudAdmin.SharedKernel.Options;
 
 using System.Reflection;
 
-namespace MudAdmin.Infrastructure.Hosting;
+namespace MudAdmin.Hosting;
 
 /// <summary>
 /// 执行端（JobWorker / AiWorker）组合根：持久化 + 缓存 + 权限内核 + 字段加密 + 端口兜底。
-/// 与 Web 组合根（<see cref="MudAdmin.Infrastructure.InfrastructureExtensions"/>）共用同一份装配语义，
+/// 与 Web 组合根（<c>MudAdmin.Api.Composition.WebInfrastructureExtensions</c>）共用同一份装配语义，
 /// 但不加载 Identity / Platform 其余能力 / Documents / Ai 适配器。
 /// </summary>
 public static class WorkerInfrastructureExtensions

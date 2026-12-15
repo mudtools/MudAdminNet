@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Serilog.Core;
 using Serilog.Events;
 
-namespace MudAdmin.Infrastructure.Observability;
+namespace MudAdmin.Hosting.Observability;
 
 /// <summary>
 /// 日志关联 TraceId（docs/需求说明-01-系统基础设施.md）：从 Activity.Current 取当前 trace 标识，

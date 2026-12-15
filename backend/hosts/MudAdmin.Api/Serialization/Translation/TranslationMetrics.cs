@@ -1,6 +1,6 @@
 using System.Diagnostics.Metrics;
 
-using MudAdmin.Infrastructure.Observability;
+using MudAdmin.Hosting.Observability;
 
 namespace MudAdmin.Api.Serialization.Translation;
 

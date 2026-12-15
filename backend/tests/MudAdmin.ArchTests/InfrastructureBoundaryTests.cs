@@ -60,7 +60,7 @@ public sealed class InfrastructureBoundaryTests
     [
         // FreeSql：Persistence 主体；Abstractions 仅数据权限扩展；组合根与 Hosting 用于加密 AOP；
         // Platform.Scheduling 用于 Quartz AdoJobStore 建表自愈。系统表读写一律走 Persistence 端口
-        ("FreeSql", [Persistence, Abstractions, Seeding, Install, "MudAdmin.Infrastructure.Hosting", "MudAdmin.Platform.Scheduling"]),
+        ("FreeSql", [Persistence, Abstractions, Seeding, Install, "MudAdmin.Hosting", "MudAdmin.Platform.Scheduling"]),
         ("StackExchange.Redis", [Caching]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),
@@ -81,12 +81,12 @@ public sealed class InfrastructureBoundaryTests
         ("AlibabaCloud.OpenApiUtil", [Platform]),
         ("AWSSDK.S3", ["MudAdmin.Platform.Storage"]),
         // 字段加密（BCrypt 除外）随加密能力下沉 Hosting
-        ("BouncyCastle", ["MudAdmin.Infrastructure.Hosting"]),
+        ("BouncyCastle", ["MudAdmin.Hosting"]),
         ("Microsoft.Extensions.Http", [Identity, Platform, Ai, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core"]),
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
-        ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting"]),
-        ("Serilog", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Infrastructure.Hosting", "MudAdmin.Worker"]),
+        ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Hosting"]),
+        ("Serilog", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Hosting", "MudAdmin.Worker"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
@@ -263,7 +263,7 @@ public sealed class InfrastructureBoundaryTests
     [Fact]
     public void 模块源码不得引用组合根命名空间()
     {
-        var pattern = new Regex(@"MudAdmin\.(?:Infrastructure|Install|Seeding)\b(?!\.Abstractions\b)", RegexOptions.Compiled);
+        var pattern = new Regex(@"MudAdmin\.(?:Infrastructure|Install|Seeding|Hosting)\b(?!\.Abstractions\b)", RegexOptions.Compiled);
         var offenders = new List<string>();
         foreach (var file in ModuleSourceFiles())
         {

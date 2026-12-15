@@ -9,7 +9,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Excel;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Infrastructure.Hosting;
+namespace MudAdmin.Hosting;
 
 /// <summary>
 /// 非 Web 宿主的端口兜底：Application 的 Mediator Handler 注册在宿主程序集中，

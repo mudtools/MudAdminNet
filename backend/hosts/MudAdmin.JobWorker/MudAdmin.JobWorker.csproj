@@ -12,7 +12,7 @@
        不引用 Identity / Platform / Documents / Ai；持久化与缓存由 Hosting 传递引入。 -->
   <ItemGroup>
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Hosting\MudAdmin.Hosting.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />

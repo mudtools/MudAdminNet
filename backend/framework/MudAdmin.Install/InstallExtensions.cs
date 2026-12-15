@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Application.Install;
-using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Hosting.Configuration;
 
 namespace MudAdmin.Install;
 

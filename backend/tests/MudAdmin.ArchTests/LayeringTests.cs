@@ -24,7 +24,7 @@ public class LayeringTests
     [Fact]
     public void 领域层不得依赖应用或基础设施层()
     {
-        var forbidden = new List<string> { "MudAdmin.Application", "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding" };
+        var forbidden = new List<string> { "MudAdmin.Application", "MudAdmin.Infrastructure", "MudAdmin.Hosting", "MudAdmin.Install", "MudAdmin.Seeding" };
         forbidden.AddRange(ApiHostNamespaces);
 
         var result = Types.InAssembly(Domain)
@@ -39,7 +39,7 @@ public class LayeringTests
     public void 应用层不得依赖基础设施层()
     {
         // 抽象接口（IAuthStrategy/ITokenService/ICacheStore/ICurrentUser）已下沉到 Api.Contracts
-        var forbidden = new List<string> { "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding" };
+        var forbidden = new List<string> { "MudAdmin.Infrastructure", "MudAdmin.Hosting", "MudAdmin.Install", "MudAdmin.Seeding" };
         forbidden.AddRange(ApiHostNamespaces);
 
         var result = Types.InAssembly(Application)
@@ -53,7 +53,7 @@ public class LayeringTests
     [Fact]
     public void 契约层不应依赖任何上层()
     {
-        var forbidden = new List<string> { "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding" };
+        var forbidden = new List<string> { "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Hosting", "MudAdmin.Install", "MudAdmin.Seeding" };
         forbidden.AddRange(ApiHostNamespaces);
 
         var result = Types.InAssembly(Contracts)
@@ -67,7 +67,7 @@ public class LayeringTests
     [Fact]
     public void 共享内核不应依赖任何业务层()
     {
-        var forbidden = new List<string> { "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Api.Contracts", "MudAdmin.Install", "MudAdmin.Seeding" };
+        var forbidden = new List<string> { "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Api.Contracts", "MudAdmin.Hosting", "MudAdmin.Install", "MudAdmin.Seeding" };
         forbidden.AddRange(ApiHostNamespaces);
 
         var result = Types.InAssembly(SharedKernel)

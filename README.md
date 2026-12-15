@@ -161,7 +161,7 @@ mudadmin/
 │   │   ├── MudAdmin.Domain/               # 系统域聚合（System / Tool / Shared）
 │   │   ├── MudAdmin.Application/          # 用例：Command / Query / Handler / 管道 Behaviors
 │   │   ├── MudAdmin.Infrastructure.Abstractions/ # 模块可引用的抽象（映射 SPI / 作业基类 / 安装种子）
-│   │   ├── MudAdmin.Infrastructure.Hosting/      # 宿主共享内核：配置 / 上下文 / 权限 / 推送 / 序列化 / 可观测
+│   │   ├── MudAdmin.Hosting/              # 宿主共享内核：配置 / 上下文 / 权限 / 推送 / 序列化 / 可观测
 │   │   ├── MudAdmin.Documents/            # 文档能力：Excel / PDF / 打印 / 文本抽取 / OCR
 │   │   ├── MudAdmin.Persistence.FreeSql/  # FreeSql 持久化、Outbox / Inbox、读模型、统一资源授权
 │   │   ├── MudAdmin.Caching.Redis/        # Redis 缓存、会话与消息总线

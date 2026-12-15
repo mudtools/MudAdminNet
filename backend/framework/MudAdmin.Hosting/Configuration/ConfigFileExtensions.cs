@@ -4,7 +4,7 @@ using Microsoft.Extensions.FileProviders;
 
 using MudAdmin.SharedKernel.Constants;
 
-namespace MudAdmin.Infrastructure.Configuration;
+namespace MudAdmin.Hosting.Configuration;
 
 /// <summary>
 /// 配置文件加载的单一入口（四个宿主共用，杜绝宿主分叉），自下而上的覆盖顺序：

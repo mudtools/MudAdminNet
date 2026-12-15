@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Serilog;
 using Serilog.Events;
 
-namespace MudAdmin.Infrastructure.Observability;
+namespace MudAdmin.Hosting.Observability;
 
 /// <summary>
 /// 把 MEL 的 <c>Logging:LogLevel</c> 映射成 Serilog 最低级别（两宿主共用，避免各写一份漂移）。

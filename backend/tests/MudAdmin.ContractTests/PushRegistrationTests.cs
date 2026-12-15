@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Push;
-using MudAdmin.Infrastructure.Push;
+using MudAdmin.Hosting.Push;
 
 namespace MudAdmin.ContractTests;
 

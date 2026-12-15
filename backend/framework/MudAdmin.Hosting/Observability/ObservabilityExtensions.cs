@@ -2,7 +2,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-namespace MudAdmin.Infrastructure.Observability;
+namespace MudAdmin.Hosting.Observability;
 
 /// <summary>
 /// OpenTelemetry 装配（docs/需求说明-01-系统基础设施.md：Activity/Meter + Aspire Dashboard 或 Prometheus/Grafana）：

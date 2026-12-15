@@ -2,7 +2,7 @@ using Microsoft.Extensions.Hosting;
 
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 
-namespace MudAdmin.Infrastructure.Permissions;
+namespace MudAdmin.Hosting.Permissions;
 
 /// <summary>
 /// 启动期校验资源访问描述符：重复资源类型/动作位/动作码、非法主体、管理权限码为空。
