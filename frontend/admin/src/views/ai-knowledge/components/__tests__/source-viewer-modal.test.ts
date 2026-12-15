@@ -52,6 +52,46 @@ vi.mock('@vue-office/excel', async () => {
 });
 
 const messageMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const modalState = vi.hoisted(() => ({
+  api: null as any,
+  options: null as any,
+}));
+
+vi.mock('@mud/ui/popup', async () => {
+  const { h, ref } = await import('vue');
+  return {
+    useVbenModal: (options: any) => {
+      modalState.options = options;
+      const isOpen = ref(false);
+      const api = {
+        close: () => {
+          isOpen.value = false;
+          options.onOpenChange?.(false);
+        },
+        open: () => {
+          isOpen.value = true;
+          options.onOpenChange?.(true);
+        },
+      };
+      modalState.api = api;
+      const BasicModal = {
+        name: 'BasicModal',
+        props: ['title', 'width'],
+        setup(props: any, { slots }: any) {
+          return () =>
+            isOpen.value
+              ? h('section', { class: 'modal' }, [
+                  h('header', { class: 'modal-title' }, props.title),
+                  slots.default?.(),
+                ])
+              : null;
+        },
+      };
+      return [BasicModal, api];
+    },
+  };
+});
+
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const passthrough = (name: string, props: string[] = []) => ({
@@ -77,14 +117,6 @@ vi.mock('antdv-next', async () => {
       props: ['description'],
       setup(props: any) {
         return () => h('div', { class: 'empty' }, props.description);
-      },
-    },
-    Modal: {
-      name: 'Modal',
-      props: ['open', 'title', 'width'],
-      emits: ['cancel'],
-      setup(_: any, { slots }: any) {
-        return () => slots.default?.();
       },
     },
     Spin: passthrough('Spin', ['spinning']),
@@ -119,6 +151,21 @@ beforeEach(() => {
 });
 
 describe('原文视图', () => {
+  it('使用系统标准弹窗承载，无默认底部操作栏且关闭时同步 open', async () => {
+    const wrapper = mountViewer();
+    await flushPromises();
+
+    expect(modalState.options.width).toBe(960);
+    expect(modalState.options.footer).toBe(false);
+    expect(wrapper.find('.modal-title').text()).toBe(
+      'pages.ai.knowledge.sourceViewTitle',
+    );
+
+    modalState.api.close();
+    await flushPromises();
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
+  });
+
   it('文本类按 [startPosition, endPosition) 高亮命中区间', async () => {
     const wrapper = mountViewer({
       fileName: 'notes.txt',
