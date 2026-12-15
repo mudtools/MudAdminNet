@@ -9,7 +9,15 @@ import type {
 import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, h, nextTick, onMounted, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue';
 
 import {
   documentArchive,
@@ -29,6 +37,11 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import {
+  countActiveTasks,
+  DOCUMENT_UPLOAD_SCOPE,
+  useDocumentUploadStore,
+} from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
   documentDownloadName,
@@ -77,6 +90,7 @@ import documentMoveModal from './document-move-modal.vue';
 import documentPreviewModal from './document-preview-modal.vue';
 import DocumentSearch from './document-search.vue';
 import documentShareModal from './document-share-modal.vue';
+import DocumentUploadModal from './document-upload-modal.vue';
 
 defineOptions({ name: 'DocumentList' });
 
@@ -396,6 +410,15 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
 });
 
 const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
+
+const uploadStore = useDocumentUploadStore();
+const uploadOpen = ref(false);
+const uploadDefaultCategoryId = ref<string>();
+const uploadDefaultTagIds = ref<string[]>([]);
+/** 当前排队中 / 上传中的任务数：工具栏按钮据此展示后台进度并保持可点击 */
+const uploadActiveCount = computed(() =>
+  countActiveTasks(uploadStore.tasksOf(DOCUMENT_UPLOAD_SCOPE)),
+);
 const gridEvents: VxeGridListeners = {
   checkboxAll: (params: { records?: DocumentItem[] }) => {
     const pageRows = (tableRef.value?.getData() ?? []) as DocumentItem[];
@@ -483,6 +506,14 @@ const {
   },
 });
 
+const unsubscribeUploadSettled = uploadStore.onSettled(
+  DOCUMENT_UPLOAD_SCOPE,
+  () => {
+    void refresh();
+  },
+);
+onBeforeUnmount(() => unsubscribeUploadSettled());
+
 async function loadLookups() {
   const results = await Promise.allSettled([
     loadCategoryTree(),
@@ -543,18 +574,16 @@ function setCardSelected(id: string, checked: boolean) {
 // 卡片/列表共用同一份选中态（PRD §7.1）：切换视图不清空已勾选文档。
 
 function openUpload() {
+  if (!canUpload) {
+    return;
+  }
   const values = searchFormRef.value?.getValues() ?? {};
-  documentEditModalApi.setData({
-    categories: categories.value,
-    defaultCategoryId:
-      values.categoryId && values.categoryId !== 'ALL'
-        ? values.categoryId
-        : categories.value[0]?.id,
-    defaultTagIds: Array.isArray(values.tagIds) ? values.tagIds : [],
-    record: null,
-    tagOptions: tagOptions.value,
-  });
-  documentEditModalApi.open();
+  uploadDefaultCategoryId.value =
+    values.categoryId && values.categoryId !== 'ALL'
+      ? values.categoryId
+      : categories.value[0]?.id;
+  uploadDefaultTagIds.value = Array.isArray(values.tagIds) ? values.tagIds : [];
+  uploadOpen.value = true;
 }
 
 function openEdit(record: DocumentItem) {
@@ -762,7 +791,13 @@ onMounted(async () => {
                 type="primary"
                 @click="openUpload"
               >
-                {{ $t('pages.document.list.uploadDocument') }}
+                {{
+                  uploadActiveCount > 0
+                    ? $t('pages.document.list.uploadQueueActive', {
+                        count: uploadActiveCount,
+                      })
+                    : $t('pages.document.list.uploadDocument')
+                }}
               </Button>
               <Button
                 v-if="canAddCategory"
@@ -1066,6 +1101,13 @@ onMounted(async () => {
     </Spin>
 
     <DocumentEditModal @reload="refresh" />
+    <DocumentUploadModal
+      v-model:open="uploadOpen"
+      :categories="categories"
+      :default-category-id="uploadDefaultCategoryId"
+      :default-tag-ids="uploadDefaultTagIds"
+      :tag-options="tagOptions"
+    />
     <DocumentMoveModal @reload="refresh" />
     <DocumentShareModal />
     <DocumentPreviewModal />

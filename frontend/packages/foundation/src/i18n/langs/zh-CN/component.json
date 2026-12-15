@@ -51,5 +51,19 @@
     "unknownFileType": "未知的文件类型, 无法上传",
     "confirmDelete": "确认删除文件 {0}?",
     "clickOrDrag": "点击或拖动文件到这个区域上传"
+  },
+  "uploadQueue": {
+    "title": "本次上传",
+    "progress": "已处理 {done} / {total}",
+    "succeeded": "成功 {count} 个",
+    "failed": "失败 {count} 个",
+    "clearRecords": "清除记录",
+    "statusQueued": "排队中",
+    "statusUploading": "上传中",
+    "statusSuccess": "已完成",
+    "statusFailed": "失败",
+    "retry": "重试",
+    "close": "关闭",
+    "empty": "尚未选择文件，拖拽或点击上方区域添加文档"
   }
 }
