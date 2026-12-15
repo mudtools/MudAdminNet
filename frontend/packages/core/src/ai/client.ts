@@ -2,6 +2,7 @@
   AiChatCompactionItem,
   AiChatId,
   AiContextUsage,
+  AiMyQuotaVo,
   AiPageResult,
   AiRuntimeInfo,
   AiSessionSummaryItem,
@@ -51,6 +52,8 @@ export enum AiApiPath {
   Config = '/ai/config',
   Consent = '/ai/consent',
   Preference = '/ai/preference',
+  /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
+  QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
   /** M4 提议 + 确认：工具动作确认/取消 */
   ToolAction = '/ai/tool/action',
@@ -77,6 +80,8 @@ export interface AiApi {
     pageNum?: number,
     pageSize?: number,
   ): Promise<AiPageResult<AiSessionSummaryItem>>;
+  /** 我的额度（权限 ai:chat:use；modelKey 为当前会话绑定模型） */
+  myQuota(modelKey: string): Promise<AiMyQuotaVo>;
   revokeConsent(): Promise<void>;
   rollbackTurn(sessionId: string): Promise<boolean>;
   savePreference(modelKey?: null | string): Promise<void>;
@@ -143,6 +148,10 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
         `${AiApiPath.Session}/list`,
         { params: { pageNum, pageSize } },
       ),
+    myQuota: async (modelKey) =>
+      await http.get<AiMyQuotaVo>(AiApiPath.QuotaMy, {
+        params: { modelKey },
+      }),
     sessionTurns: async (sessionId, beforeSeq, limit = 20) =>
       await http.get<AiSessionTurnsResult>(
         `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/turns`,

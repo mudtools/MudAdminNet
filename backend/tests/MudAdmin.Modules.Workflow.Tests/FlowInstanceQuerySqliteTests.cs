@@ -52,6 +52,14 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
                 .Distinct()
                 .ToDictionary(id => id, id => id switch { 7 => "张三", 8 => "李四", _ => $"用户{id}" }));
 
+        public Task<IReadOnlyDictionary<long, string>> GetUserCodesAsync(IReadOnlyCollection<long> ids,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<long, long>> GetUserDeptIdMapAsync(IReadOnlyCollection<long> ids,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<IReadOnlyList<DirectoryDept>> GetDeptsAsync(CancellationToken ct = default)
             => throw new NotSupportedException();
 

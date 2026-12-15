@@ -16,7 +16,8 @@ export function createAiModelFormValues(): AiModelFormValues {
   return {
     apiKey: '',
     baseUrl: '',
-    dailyQuota: 0,
+    dailyCallLimit: 0,
+    dailyTokenLimit: 0,
     dimension: null,
     displayName: '',
     fallbackChain: [],
@@ -51,6 +52,8 @@ export function normalizeAiModelFormValues(
       ...values,
       modelType,
       dimension: null,
+      dailyCallLimit: values.dailyCallLimit ?? 0,
+      dailyTokenLimit: values.dailyTokenLimit ?? 0,
       fallbackChain: normalizeFallbackChain(values.fallbackChain),
       reasoningEffort: values.reasoningEffort ?? null,
       reasoningOutput: values.reasoningOutput ?? null,
@@ -59,6 +62,9 @@ export function normalizeAiModelFormValues(
   return {
     ...values,
     modelType,
+    // 额度只约束对话链路，非 Chat 模型不带额度字段
+    dailyCallLimit: 0,
+    dailyTokenLimit: 0,
     fallbackChain: [],
     maxOutputTokens: null,
     reasoningEffort: null,

@@ -12,6 +12,8 @@ namespace MudAdmin.Application.Ai.Ports;
 /// </summary>
 public sealed record AiUsageEntry(
     long UserId,
+    /// <summary>调用发生时的用户部门快照（后台任务为 null）</summary>
+    long? DeptId,
     string ModelKey,
     string? ModelName,
     string? SessionId,
@@ -47,4 +49,9 @@ public interface IAiUsageStore
     /// 配额为 0（不限）时调用方不应查询。
     /// </summary>
     Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default);
+
+    /// <summary>
+    /// 指定用户今日对指定模型的成功行 token 合计（输入 + 输出），用于 Redis 不可用时的 token 配额兜底。
+    /// </summary>
+    Task<int> SumTodayTokensAsync(long userId, string modelKey, CancellationToken ct = default);
 }

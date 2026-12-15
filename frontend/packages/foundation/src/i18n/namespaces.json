@@ -7,6 +7,7 @@
     "http",
     "menu",
     "page",
+    "pages/ai-quota",
     "pages/common",
     "pages/components",
     "preferences",

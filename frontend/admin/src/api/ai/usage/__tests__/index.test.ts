@@ -13,11 +13,19 @@ describe('AI 用量 API', () => {
     get.mockReset();
   });
 
-  it('读取用量总览', async () => {
-    await aiUsageOverview(30);
+  it('读取用量总览（默认模型维度）', async () => {
+    await aiUsageOverview({ days: 30 });
 
     expect(get).toHaveBeenCalledWith('/ai/usage/overview', {
       params: { days: 30 },
+    });
+  });
+
+  it('按用户维度读取用量总览', async () => {
+    await aiUsageOverview({ dimension: 'user', days: 7 });
+
+    expect(get).toHaveBeenCalledWith('/ai/usage/overview', {
+      params: { days: 7, dimension: 'user' },
     });
   });
 

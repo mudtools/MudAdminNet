@@ -34,6 +34,25 @@ export function useAdminAiPlatform(): AiDialogPlatform {
     streamUrl: `${apiURL}/ai/chat/stream`,
     getAccessToken: () => accessStore.accessToken ?? null,
     getClientId: () => clientId ?? null,
+    // 「我的额度」提示：跟随当前模型，0 = 不限的维度不展示
+    formatQuotaHint: (quota) => {
+      const parts: string[] = [];
+      if (quota.callLimit > 0) {
+        parts.push(
+          t('pages.ai-quota.myQuotaCallsLeft', { count: quota.remainingCalls }),
+        );
+      }
+      if (quota.tokenLimit > 0) {
+        parts.push(
+          t('pages.ai-quota.myQuotaTokensLeft', {
+            count: quota.remainingTokens,
+          }),
+        );
+      }
+      return parts.length > 0
+        ? parts.join(' · ')
+        : t('pages.ai-quota.myQuotaUnlimited');
+    },
     // 采样覆盖是调试能力：仅管理端开放（PRD-23 G3）
     debugSampling: true,
     onUnauthorized: () => runtime.handleUnauthorized(),

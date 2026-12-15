@@ -42,7 +42,19 @@ vi.mock('../components/usage-detail-modal.vue', async () => {
   return {
     default: defineComponent({
       name: 'UsageDetailModal',
-      props: ['days', 'modelKey', 'modelName', 'open', 'scene', 'summary'],
+      props: [
+        'days',
+        'deptId',
+        'deptName',
+        'dimension',
+        'modelKey',
+        'modelName',
+        'open',
+        'scene',
+        'summary',
+        'userId',
+        'userName',
+      ],
       emits: ['update:open'],
       setup: () => () => null,
     }),
@@ -212,17 +224,26 @@ describe('AI 用量分析页', () => {
     const wrapper = mountPage();
     await flushPromises();
 
+    expect(api.aiUsageOverview).toHaveBeenLastCalledWith({
+      days: 7,
+      dimension: 'model',
+    });
+
     const modal = wrapper.findComponent({ name: 'UsageDetailModal' });
     expect(modal.props('open')).toBe(false);
 
     await wrapper.find('.segmented button[data-scope="30"]').trigger('click');
     await flushPromises();
-    expect(api.aiUsageOverview).toHaveBeenLastCalledWith(30);
+    expect(api.aiUsageOverview).toHaveBeenLastCalledWith({
+      days: 30,
+      dimension: 'model',
+    });
 
     await wrapper.find('.row').trigger('click');
     await flushPromises();
     expect(modal.props('open')).toBe(true);
     expect(modal.props('days')).toBe(30);
+    expect(modal.props('dimension')).toBe('model');
     expect(modal.props('modelKey')).toBe('m1');
     expect(modal.props('modelName')).toBe('m1-pro');
     expect(modal.props('scene')).toBe('chat');
@@ -239,5 +260,46 @@ describe('AI 用量分析页', () => {
     await detailButton?.trigger('click');
     await flushPromises();
     expect(modal.props('open')).toBe(true);
+  });
+
+  it('切换聚合维度后首列改为目标列，并携带维度重新拉取总览', async () => {
+    api.aiUsageOverview.mockResolvedValue({
+      ...overview,
+      items: [
+        {
+          avgDurationMs: 6761,
+          calls: 12,
+          deptId: '30',
+          deptName: '研发部',
+          dimension: 'dept',
+          failures: 1,
+          inputTokens: 3_306_499,
+          outputTokens: 702_595,
+          scene: 'chat',
+        },
+      ],
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('.segmented button[data-scope="dept"]').trigger('click');
+    await flushPromises();
+
+    expect(api.aiUsageOverview).toHaveBeenLastCalledWith({
+      days: 7,
+      dimension: 'dept',
+    });
+    expect(captured.options.columns[1]).toMatchObject({
+      field: 'deptId',
+      slots: { default: 'target' },
+    });
+    expect(wrapper.text()).toContain('按部门与场景汇总');
+
+    await wrapper.find('.row').trigger('click');
+    await flushPromises();
+    const modal = wrapper.findComponent({ name: 'UsageDetailModal' });
+    expect(modal.props('dimension')).toBe('dept');
+    expect(modal.props('deptId')).toBe('30');
+    expect(modal.props('deptName')).toBe('研发部');
   });
 });

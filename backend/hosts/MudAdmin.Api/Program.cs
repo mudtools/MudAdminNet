@@ -182,8 +182,9 @@ builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-api",
     tracing => tracing.AddAspNetCoreInstrumentation(),
     metrics => metrics.AddAspNetCoreInstrumentation());
 
-// 模型清单跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话）
+// 模型清单与额度配置的跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话/额度解析请求）
 builder.Services.AddMudAdminAiModelInvalidation();
+builder.Services.AddMudAdminAiQuotaInvalidation();
 builder.Services.AddMudAdminAiTools();
 builder.Services.AddSingleton<McpToolsetFactory>();
 builder.Services.AddSingleton<McpSessionStore>();

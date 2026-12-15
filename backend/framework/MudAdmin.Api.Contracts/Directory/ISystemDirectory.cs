@@ -61,6 +61,14 @@ public interface ISystemDirectory
     Task<IReadOnlyDictionary<long, string>> GetUserNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
+    /// <summary>用户账号映射（id → 登录账号；供治理列表展示，不泄漏敏感字段）</summary>
+    Task<IReadOnlyDictionary<long, string>> GetUserCodesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>用户直属部门 id 映射（缺失或未配置部门的用户跳过；供按用户反查所属部门）</summary>
+    Task<IReadOnlyDictionary<long, long>> GetUserDeptIdMapAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
     /// <summary>存在且启用的用户 id（排除逻辑删除与停用用户；供跨模块写入前校验）</summary>
     Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);

@@ -1,7 +1,8 @@
-import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
+import type { ID, IDS, PageResult } from '@/api/common';
 
 import type {
   AiModel,
+  AiModelListQuery,
   AiModelTestPayload,
   AiModelTestResult,
   AiProviderModelPreset,
@@ -23,7 +24,7 @@ enum Api {
  * 统一返回 `{ rows, total }`：VxeGrid 的 `proxyConfig.response` 直接按 `rows`/`total` 取值，
  * 空态引导也需要 `total` 判断"从未配置"与"筛选无结果"。
  */
-export function aiModelList(params?: PageQuery) {
+export function aiModelList(params?: AiModelListQuery) {
   return runtime.http.get<PageResult<AiModel>>(Api.list, { params });
 }
 

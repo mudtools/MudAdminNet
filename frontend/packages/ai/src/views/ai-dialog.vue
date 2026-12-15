@@ -4,6 +4,7 @@ import type {
   AiAgentBasicConfig,
   AiChatAttachment,
   AiChatCitation,
+  AiMyQuotaVo,
   AiRuntimeInfo,
   AiSessionSummaryItem,
 } from '@mud/contracts/ai';
@@ -415,6 +416,39 @@ const currentModelSupportsVision = computed(
 
 /** 已发送附件的预览地址缓存：输入区清空后，消息气泡仍能显示本次上传的图片缩略图 */
 const sentAttachmentUrls = useSentAttachmentUrls();
+
+/**
+ * 「我的额度」：跟随当前模型拉取生效上限与今日已用量；未注入格式化能力时不展示。
+ * 失败静默降级为空（额度提示不是主流程，不能因为抖动把对话页弄挂）。
+ */
+const quota = ref<AiMyQuotaVo | null>(null);
+const quotaHint = computed(() =>
+  quota.value ? (props.platform.formatQuotaHint?.(quota.value) ?? '') : '',
+);
+let quotaRequestSeq = 0;
+
+async function refreshQuota() {
+  const modelKey = selectedModelKey.value;
+  const seq = ++quotaRequestSeq;
+  if (!enabled.value || !modelKey || !props.platform.formatQuotaHint) {
+    quota.value = null;
+    return;
+  }
+  try {
+    const result = await props.platform.api.myQuota(modelKey);
+    if (seq === quotaRequestSeq) {
+      quota.value = result;
+    }
+  } catch {
+    if (seq === quotaRequestSeq) {
+      quota.value = null;
+    }
+  }
+}
+
+watch([selectedModelKey, enabled], () => void refreshQuota(), {
+  immediate: true,
+});
 
 /** 图片附件缩略图：本次页面内上传过的图片有本地 url，历史图片回退为文件标签 */
 function attachmentUrl(ossId: string) {
@@ -839,6 +873,7 @@ async function deliver(text: string, attachments: AiChatAttachment[]) {
   sentAttachmentUrls.remember(pendingAttachments.value);
   clearAttachments();
   refreshSessionsIfVisible();
+  void refreshQuota();
   void messageListRef.value?.scrollToBottom();
 }
 
@@ -1150,6 +1185,13 @@ onBeforeUnmount(stop);
             @close-error="clearError"
             @close-notice="clearNotice"
           />
+          <!-- 今日额度：跟随当前模型，剩余为 0 时提示已用尽 -->
+          <div
+            v-if="quotaHint"
+            class="text-muted-foreground flex shrink-0 items-center justify-end gap-1 text-xs"
+          >
+            {{ quotaHint }}
+          </div>
           <!-- 本轮参数调试（PRD-23 G3）：仅管理端注入 platform.debugSampling -->
           <div
             v-if="platform.debugSampling"

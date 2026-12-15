@@ -108,6 +108,15 @@
         "200"
       ]
     },
+    "DELETE /ai/quota/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/session/{sessionId}": {
       "parameters": [
         "path:sessionId"
@@ -1035,6 +1044,37 @@
         "200"
       ]
     },
+    "GET /ai/quota/my": {
+      "parameters": [
+        "query:modelKey"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/page": {
+      "parameters": [
+        "query:Keyword",
+        "query:PageNum",
+        "query:PageSize",
+        "query:TargetId",
+        "query:TargetType"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/session/list": {
       "parameters": [
         "query:pageNum",
@@ -1137,7 +1177,10 @@
     },
     "GET /ai/usage/overview": {
       "parameters": [
-        "query:days"
+        "query:days",
+        "query:deptId",
+        "query:dimension",
+        "query:userId"
       ],
       "requestBodies": [],
       "responses": [
@@ -1147,10 +1190,12 @@
     "GET /ai/usage/records": {
       "parameters": [
         "query:days",
+        "query:deptId",
         "query:modelKey",
         "query:pageNum",
         "query:pageSize",
-        "query:scene"
+        "query:scene",
+        "query:userId"
       ],
       "requestBodies": [],
       "responses": [
@@ -4003,6 +4048,17 @@
         "200"
       ]
     },
+    "POST /ai/quota": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/session/{sessionId}/rollback": {
       "parameters": [
         "path:sessionId"
@@ -5798,6 +5854,17 @@
         "200"
       ]
     },
+    "PUT /ai/quota": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/skill-package/status": {
       "parameters": [],
       "requestBodies": [
@@ -7190,6 +7257,16 @@
       "latencyMs": "any",
       "message": "string?"
     },
+    "AiMyQuotaVo": {
+      "modelKey": "string?",
+      "callLimit": "union(integer|string)",
+      "tokenLimit": "union(integer|string)",
+      "usedCalls": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "remainingCalls": "union(integer|string)",
+      "remainingTokens": "union(integer|string)",
+      "source": "$ref:AiQuotaSource"
+    },
     "AiPreferenceRequest": {
       "modelKey": "string?"
     },
@@ -7209,6 +7286,31 @@
       "baseUrl": "string?",
       "docsUrl": "string?",
       "sort": "union(integer|string)"
+    },
+    "AiQuotaBo": {
+      "id": "any",
+      "targetType": "string?",
+      "targetId": "any",
+      "modelKey": "string?",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
+      "remark": "string?"
+    },
+    "AiQuotaSource": {},
+    "AiQuotaVo": {
+      "id": "any",
+      "targetType": "string?",
+      "targetId": "any",
+      "targetName": "string?",
+      "targetCode": "string?",
+      "targetDeptName": "string?",
+      "coveredUserCount": "union(integer|string)",
+      "modelKey": "string?",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
+      "remark": "string?",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "AiRuntimeInfo": {
       "enabled": "boolean",
@@ -7337,8 +7439,13 @@
       "name": "string"
     },
     "AiUsageItem": {
-      "modelKey": "string",
+      "dimension": "string",
+      "modelKey": "string?",
       "modelName": "string?",
+      "userId": "any",
+      "userName": "string?",
+      "deptId": "any",
+      "deptName": "string?",
       "scene": "string",
       "calls": "union(integer|string)",
       "failures": "union(integer|string)",
@@ -7362,6 +7469,8 @@
       "createTime": "any",
       "userId": "any",
       "userName": "string?",
+      "deptId": "any",
+      "deptName": "string?",
       "modelKey": "string",
       "modelName": "string?",
       "scene": "string",
@@ -8912,6 +9021,10 @@
       "total": "any",
       "rows": "array<$ref:AiMemoryItem>?"
     },
+    "PageResultOfAiQuotaVo": {
+      "total": "any",
+      "rows": "array<$ref:AiQuotaVo>?"
+    },
     "PageResultOfAiSessionSummaryItem": {
       "total": "any",
       "rows": "array<$ref:AiSessionSummaryItem>?"
@@ -9205,6 +9318,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiModelTestResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiMyQuotaVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiMyQuotaVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiQuotaVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiQuotaVo|null)",
       "errorCode": "string?"
     },
     "ROfAiRuntimeInfo": {
@@ -9949,6 +10074,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiMemoryItem|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiQuotaVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiQuotaVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiSessionSummaryItem": {
@@ -10828,7 +10959,8 @@
       "status": "string?",
       "isDefault": "string?",
       "fallbackChain": "array<string>?",
-      "dailyQuota": "union(integer|string)?",
+      "dailyCallLimit": "union(integer|string)?",
+      "dailyTokenLimit": "union(integer|string)?",
       "remark": "string?"
     },
     "SysAiModelVo": {
@@ -10855,7 +10987,8 @@
       "status": "string?",
       "isDefault": "string?",
       "fallbackChain": "array<string>?",
-      "dailyQuota": "union(integer|string)",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
       "remark": "string?",
       "createTime": "any",
       "updateTime": "any"

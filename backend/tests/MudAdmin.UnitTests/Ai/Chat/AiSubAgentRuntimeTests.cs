@@ -52,6 +52,7 @@ public sealed class AiSubAgentRuntimeTests
             new AiToolCatalog([], new StubMcpToolSource(), new StubBusinessTools(), new StubGrantProvider()),
             Substitute.For<IAiChatSessionStore>(),
             Substitute.For<IAiUsageStore>(),
+            Substitute.For<IAiQuotaResolver>(),
             Substitute.For<IAiQuotaReserver>(),
             Substitute.For<IAiContentMasker>(),
             Substitute.For<IAiContextSummarizer>(),

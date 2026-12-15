@@ -29,22 +29,32 @@ public sealed class GetAiUsageRecordsQueryHandler(
         CancellationToken cancellationToken)
     {
         var modelKey = query.ModelKey?.Trim();
-        if (string.IsNullOrEmpty(modelKey))
-        {
-            return PageResult.Build<AiUsageRecord>();
-        }
 
         var days = Math.Clamp(query.Days <= 0 ? 7 : query.Days, 1, MaxDays);
         var (start, _) = AiUsageWindows.DayWindow(timeProvider, _zone, -(days - 1));
         var (_, end) = AiUsageWindows.Today(timeProvider, _zone);
         var scene = string.IsNullOrWhiteSpace(query.Scene) ? AiUsageScenes.Chat : query.Scene.Trim();
 
+        // 模型 / 场景 / 用户 / 部门均可空：模型维度下钻传模型，用户 / 部门维度下钻传主键
         var select = fsql.Select<SysAiUsage>()
-            .Where(a => a.CreateTime != null && a.CreateTime >= start && a.CreateTime < end)
-            .Where(a => a.ModelKey == modelKey);
+            .Where(a => a.CreateTime != null && a.CreateTime >= start && a.CreateTime < end);
+        if (!string.IsNullOrEmpty(modelKey))
+        {
+            select = select.Where(a => a.ModelKey == modelKey);
+        }
+
         select = scene == AiUsageScenes.Chat
             ? select.Where(a => a.Scene == null || a.Scene == AiUsageScenes.Chat)
             : select.Where(a => a.Scene == scene);
+        if (query.UserId is { } userId)
+        {
+            select = select.Where(a => a.UserId == userId);
+        }
+
+        if (query.DeptId is { } deptId)
+        {
+            select = select.Where(a => a.DeptId == deptId);
+        }
 
         var total = await select.CountAsync(cancellationToken);
         var pageNum = Math.Max(1, query.PageNum);
@@ -58,6 +68,7 @@ public sealed class GetAiUsageRecordsQueryHandler(
                 a.Id,
                 a.CreateTime,
                 a.UserId,
+                a.DeptId,
                 a.ModelKey,
                 a.ModelName,
                 a.Scene,
@@ -76,6 +87,7 @@ public sealed class GetAiUsageRecordsQueryHandler(
             Id = row.Id,
             CreateTime = row.CreateTime is { } time ? DateUtils.EnsureUtc(time) : null,
             UserId = row.UserId,
+            DeptId = row.DeptId,
             ModelKey = row.ModelKey,
             ModelName = row.ModelName,
             Scene = row.Scene ?? AiUsageScenes.Chat,

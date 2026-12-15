@@ -15,6 +15,9 @@ public class SysAiUsage : AuditableEntity
     /// <summary>调用者（数据权限隔离与"每用户每日配额"判定依据）</summary>
     public long UserId { get; set; }
 
+    /// <summary>调用发生时的用户部门快照（后台任务为 null；看板按部门聚合基于快照，不随部门调动漂移）</summary>
+    public long? DeptId { get; set; }
+
     /// <summary>实际服务的模型标识</summary>
     public string ModelKey { get; set; } = string.Empty;
 

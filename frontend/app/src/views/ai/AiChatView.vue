@@ -3,6 +3,7 @@ import type { ID } from '@mud/contracts';
 import type {
   AiChatAttachment,
   AiChatCitation,
+  AiMyQuotaVo,
   AiPendingAction,
   AiRuntimeInfo,
   AiSessionSummaryItem,
@@ -152,6 +153,46 @@ const canSend = computed(
     !attachments.uploading.value &&
     (draft.value.trim().length > 0 || attachments.ready.value.length > 0),
 );
+
+/**
+ * 「我的额度」：跟随当前会话绑定模型拉取今日剩余；失败静默降级为空，
+ * 额度提示不是主流程，不能因为抖动影响对话页。
+ */
+const quota = ref<AiMyQuotaVo | null>(null);
+let quotaRequestSeq = 0;
+
+async function refreshQuota() {
+  const modelKey = chat.modelKey.value;
+  const seq = ++quotaRequestSeq;
+  if (!enabled.value || !modelKey) {
+    quota.value = null;
+    return;
+  }
+  try {
+    const result = await api.myQuota(modelKey);
+    if (seq === quotaRequestSeq) {
+      quota.value = result;
+    }
+  } catch {
+    if (seq === quotaRequestSeq) {
+      quota.value = null;
+    }
+  }
+}
+
+watch([() => chat.modelKey.value, enabled], () => void refreshQuota());
+
+/** 双上限全 0 表示不限；否则展示剩余次数与 token（千分位，避免长数字难读） */
+const quotaHint = computed(() => {
+  const item = quota.value;
+  if (!item) {
+    return '';
+  }
+  if (item.callLimit === 0 && item.tokenLimit === 0) {
+    return '今日额度：不限';
+  }
+  return `今日剩余 ${item.remainingCalls.toLocaleString()} 次 / ${item.remainingTokens.toLocaleString()} token`;
+});
 
 /** 模型切换：仅在配置了多个模型时提供入口 */
 const modelOptions = computed(() => config.value?.models ?? []);
@@ -466,6 +507,7 @@ async function handleSend() {
   sentAttachmentUrls.remember(attachmentItems.value);
   attachments.clear();
   void sessions.refresh();
+  void refreshQuota();
   await scrollToBottom(true);
 }
 
@@ -1312,6 +1354,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <p v-if="quotaHint" class="ai-quota">{{ quotaHint }}</p>
+
       <div class="ai-composer">
         <button
           v-if="attachmentEnabled"
@@ -2070,6 +2114,15 @@ onBeforeUnmount(() => {
 
 .ai-file-input {
   display: none;
+}
+
+.ai-quota {
+  flex: 0 0 auto;
+  padding: var(--mud-space-1) var(--mud-mobile-page-gutter) 0;
+  margin: 0;
+  color: var(--mud-color-text-secondary);
+  font-size: var(--mud-font-size-xs);
+  text-align: right;
 }
 
 .ai-composer {

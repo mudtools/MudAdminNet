@@ -55,6 +55,27 @@ export function useBizAiPlatform(): AiDialogPlatform {
     streamUrl: `${BIZ_API_BASE_URL}/ai/chat/stream`,
     getAccessToken: () => runtime.session.accessToken,
     getClientId: () => runtime.clientId,
+    // 「我的额度」提示：跟随当前模型，0 = 不限的维度不展示
+    formatQuotaHint: (quota) => {
+      const parts: string[] = [];
+      if (quota.callLimit > 0) {
+        parts.push(
+          $t('pages.ai-quota.myQuotaCallsLeft', {
+            count: quota.remainingCalls,
+          }),
+        );
+      }
+      if (quota.tokenLimit > 0) {
+        parts.push(
+          $t('pages.ai-quota.myQuotaTokensLeft', {
+            count: quota.remainingTokens,
+          }),
+        );
+      }
+      return parts.length > 0
+        ? parts.join(' · ')
+        : $t('pages.ai-quota.myQuotaUnlimited');
+    },
     onUnauthorized: () => runtime.handleUnauthorized(),
     // 业务端与全局弹窗一致：统一样式、危险色与自定义按钮文案（PRD-08 §6.4）
     confirm: (options) =>

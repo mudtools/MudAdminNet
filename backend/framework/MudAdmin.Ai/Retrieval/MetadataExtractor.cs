@@ -26,7 +26,6 @@ public sealed partial class MetadataExtractor(
     ISysAiModelRepository modelRepository,
     IAiChatClientProvider clientProvider,
     ILogger<MetadataExtractor> logger,
-    IAiQuotaReserver? quotaReserver = null,
     IAiUsageRecorder? usageRecorder = null) : IAiMetadataExtractor
 {
     private const int MaxPromptContentChars = 12_000;
@@ -48,16 +47,7 @@ public sealed partial class MetadataExtractor(
             return new AiMetadataExtractionResult(null, "未配置默认对话模型，已跳文档元数据抽取");
         }
 
-        var reserved = false;
-        if (quotaReserver is not null && model.DailyQuota > 0)
-        {
-            if (!await quotaReserver.TryReserveAsync(request.OwnerUserId, model.ModelKey, model.DailyQuota, ct))
-            {
-                return new AiMetadataExtractionResult(null, "模型配额不足，已跳过文档元数据抽取");
-            }
-            reserved = true;
-        }
-
+        // 索引期内部调用不占对话配额（方案 D-3）：失败仅按行落账，不预扣、不归还
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
@@ -77,18 +67,10 @@ public sealed partial class MetadataExtractor(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (reserved)
-            {
-                await ReleaseAsync(request.OwnerUserId, model.ModelKey);
-            }
             throw;
         }
         catch (Exception ex)
         {
-            if (reserved)
-            {
-                await ReleaseAsync(request.OwnerUserId, model.ModelKey);
-            }
             await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false);
             Log.LogExtractionFailed(logger, ex);
             return new AiMetadataExtractionResult(null, "文档元数据抽取失败，已跳过（索引继续）");
@@ -100,22 +82,6 @@ public sealed partial class MetadataExtractor(
             ? Task.CompletedTask
             : usageRecorder.RecordAsync(ownerUserId, model.ModelKey, model.ModelName, AiUsageScenes.Index,
                 startedAt, input, output, success, CancellationToken.None);
-
-    private async Task ReleaseAsync(long ownerUserId, string modelKey)
-    {
-        if (quotaReserver is null)
-        {
-            return;
-        }
-        try
-        {
-            await quotaReserver.ReleaseAsync(ownerUserId, modelKey, CancellationToken.None);
-        }
-        catch
-        {
-            // 归还失败不影响索引主流程（Redis 抖动时以配额服务自身重试为准）。
-        }
-    }
 
     private static string BuildPrompt(IReadOnlyList<AiMetadataField> schema, string content)
     {

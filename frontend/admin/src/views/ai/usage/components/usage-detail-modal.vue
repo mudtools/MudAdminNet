@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { AiUsageItem, AiUsageRecord } from '@/api/ai/usage/model';
+import type {
+  AiUsageDimension,
+  AiUsageItem,
+  AiUsageRecord,
+} from '@/api/ai/usage/model';
+import type { ID } from '@/api/common';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
@@ -20,14 +25,23 @@ import {
 
 defineOptions({ name: 'AiUsageDetailModal' });
 
-const props = defineProps<{
-  days: number;
-  modelKey: string;
-  modelName?: null | string;
-  open: boolean;
-  scene: string;
-  summary?: AiUsageItem | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    days: number;
+    deptId?: ID | null;
+    deptName?: null | string;
+    /** 聚合维度：model（默认）/ user / dept，决定明细过滤与标题主语 */
+    dimension?: AiUsageDimension;
+    modelKey?: null | string;
+    modelName?: null | string;
+    open: boolean;
+    scene?: null | string;
+    summary?: AiUsageItem | null;
+    userId?: ID | null;
+    userName?: null | string;
+  }>(),
+  { dimension: 'model' },
+);
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
 const { t } = useI18n() as unknown as {
@@ -84,11 +98,31 @@ const sceneColor = computed(
   () => SCENE_COLORS[props.scene as keyof typeof SCENE_COLORS] ?? 'default',
 );
 
+/** 下钻目标名称：三种维度统一取展示名，缺失时退回主键 */
+const targetName = computed(() => {
+  if (props.dimension === 'user') {
+    return props.userName || String(props.userId ?? '') || '-';
+  }
+  if (props.dimension === 'dept') {
+    return props.deptName || String(props.deptId ?? '') || '-';
+  }
+  return props.modelName || props.modelKey || '-';
+});
+
 const title = computed(() =>
-  t('pages.ai.usage.detailTitle', {
-    model: props.modelName || props.modelKey || '-',
-  }),
+  t('pages.ai.usage.detailTitle', { name: targetName.value }),
 );
+
+/** 当前维度下明细的唯一过滤条件；缺任一即视为未选择目标 */
+const hasTarget = computed(() => {
+  if (props.dimension === 'user') {
+    return props.userId != null;
+  }
+  if (props.dimension === 'dept') {
+    return props.deptId != null;
+  }
+  return Boolean(props.modelKey);
+});
 
 const WINDOW_KEYS: Record<number, string> = {
   7: 'pages.ai.usage.last7Days',
@@ -206,16 +240,18 @@ const gridOptions = withDefaultVxeGridOptions<AiUsageRecord>({
     ajax: {
       query: async ({ page }) => {
         const current = ++loadRequestSeq;
-        if (!props.modelKey) {
+        if (!hasTarget.value) {
           return { rows: [], total: 0 };
         }
         try {
           const result = await aiUsageRecords({
             days: props.days,
+            deptId: props.deptId,
             modelKey: props.modelKey,
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             scene: props.scene,
+            userId: props.userId,
           });
           if (current === loadRequestSeq) {
             error.value = '';
@@ -239,7 +275,15 @@ const gridOptions = withDefaultVxeGridOptions<AiUsageRecord>({
 
 // 弹窗按需挂载内容，打开或下钻目标变化时等表格实例就绪后回到第一页查询
 watch(
-  () => [props.open, props.modelKey, props.scene, props.days],
+  () => [
+    props.open,
+    props.dimension,
+    props.modelKey,
+    props.userId,
+    props.deptId,
+    props.scene,
+    props.days,
+  ],
   ([open]) => {
     if (!open) {
       ++loadRequestSeq;

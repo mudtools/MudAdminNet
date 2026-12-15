@@ -1,9 +1,21 @@
 import type { ID } from '@/api/common';
 
-/** 单模型单场景用量（运营看板一行，与后端 AiUsageItem 对齐） */
+/** 用量聚合行维度：model 按模型 / user 按用户 / dept 按部门 */
+export type AiUsageDimension = 'dept' | 'model' | 'user';
+
+/** 用量聚合行（运营看板一行，与后端 AiUsageItem 对齐；非模型维度下模型字段为空） */
 export interface AiUsageItem {
-  modelKey: string;
+  dimension: AiUsageDimension;
+  modelKey?: null | string;
   modelName?: null | string;
+  /** 发起用户主键（仅 user 维度） */
+  userId?: ID | null;
+  /** 发起用户昵称（响应前翻译，仅 user 维度） */
+  userName?: null | string;
+  /** 发起部门主键（仅 dept 维度，取自用量行快照） */
+  deptId?: ID | null;
+  /** 发起部门名称（响应前翻译，仅 dept 维度） */
+  deptName?: null | string;
   /** 场景标识（chat / index / retrieval / memory；历史空值按对话归并） */
   scene: string;
   calls: number;
@@ -34,6 +46,10 @@ export interface AiUsageRecord {
   userId: ID;
   /** 发起用户昵称；查不到时为空 */
   userName?: null | string;
+  /** 发起部门主键（后台任务 / 历史行为空） */
+  deptId?: ID | null;
+  /** 发起部门名称；查不到时为空 */
+  deptName?: null | string;
   modelKey: string;
   modelName?: null | string;
   /** 场景标识（chat / index / retrieval / memory；历史空值按对话归并） */

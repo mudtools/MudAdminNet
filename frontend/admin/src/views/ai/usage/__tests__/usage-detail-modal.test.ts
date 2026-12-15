@@ -163,6 +163,7 @@ vi.mock('antdv-next', async () => {
 });
 
 const summary: AiUsageItem = {
+  dimension: 'model',
   avgDurationMs: 6761,
   calls: 12,
   failures: 1,
@@ -265,6 +266,51 @@ describe('用量明细弹窗', () => {
     );
   });
 
+  it('用户维度按 userId 过滤，标题取昵称', async () => {
+    api.aiUsageRecords.mockResolvedValue({ rows: [], total: 0 });
+    const wrapper = mountModal({
+      dimension: 'user',
+      modelKey: null,
+      scene: 'index',
+      userId: '9',
+      userName: 'alice',
+    });
+    await flushPromises();
+
+    expect(api.aiUsageRecords).toHaveBeenCalledWith({
+      days: 7,
+      modelKey: null,
+      pageNum: 1,
+      pageSize: 20,
+      scene: 'index',
+      userId: '9',
+    });
+    expect(wrapper.find('.modal-title').text()).toContain('alice');
+  });
+
+  it('部门维度按 deptId 过滤，缺失部门名时退回主键', async () => {
+    api.aiUsageRecords.mockResolvedValue({ rows: [], total: 0 });
+    const wrapper = mountModal({
+      deptId: '30',
+      dimension: 'dept',
+      modelKey: null,
+      scene: 'memory',
+      userId: null,
+    });
+    await flushPromises();
+
+    expect(api.aiUsageRecords).toHaveBeenCalledWith({
+      days: 7,
+      deptId: '30',
+      modelKey: null,
+      pageNum: 1,
+      pageSize: 20,
+      scene: 'memory',
+      userId: null,
+    });
+    expect(wrapper.find('.modal-title').text()).toContain('30');
+  });
+
   it('子调用打标、昵称缺失回退用户 id，翻页按新页码请求', async () => {
     api.aiUsageRecords
       .mockResolvedValueOnce({
@@ -314,7 +360,7 @@ describe('用量明细弹窗', () => {
 
     expect(wrapper.text()).toContain('加载超时');
     expect(wrapper.find('.table-row').exists()).toBe(false);
-    expect(wrapper.find('.empty').text()).toContain('当前窗口内该模型');
+    expect(wrapper.find('.empty').text()).toContain('当前窗口内该目标');
 
     modalState.api.close();
     await flushPromises();

@@ -10,10 +10,10 @@ namespace MudAdmin.Ai;
 
 /// <summary>
 /// 索引期视觉转录（docs/需求说明-06-AI知识库.md）：
-/// 解析库级模型键（为空取全局默认，优先支持视觉的聊天模型）、校验视觉能力并按日配额预扣，
+/// 解析库级模型键（为空取全局默认，优先支持视觉的聊天模型）并校验视觉能力，
 /// 页面转录复用 <see cref="IPdfPageVisionTranscriber"/>。
 /// <para>
-/// 任何未配置/失败/零产出都返回失败结果并归还配额，由索引器降级为保留不可读页；
+/// 索引期内部调用不占对话配额：任何未配置/失败/零产出都返回失败结果，由索引器降级为保留不可读页；
 /// 仅用户取消时上抛 <see cref="OperationCanceledException"/>。
 /// </para>
 /// </summary>
@@ -21,7 +21,6 @@ public sealed partial class KnowledgeVisionTranscriber(
     IAiModelRegistry modelRegistry,
     IPdfPageVisionTranscriber visionTranscriber,
     ILogger<KnowledgeVisionTranscriber> logger,
-    IAiQuotaReserver? quotaReserver = null,
     IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeVisionTranscriber
 {
     public async Task<AiVisionTranscriptionResult> TranscribeAsync(long userId, string? modelKey, string fileName,
@@ -65,26 +64,13 @@ public sealed partial class KnowledgeVisionTranscriber(
             }
         }
 
-        var reserved = false;
-        if (quotaReserver is not null && model.DailyQuota > 0)
-        {
-            if (!await quotaReserver.TryReserveAsync(userId, model.ModelKey, model.DailyQuota, ct))
-            {
-                return AiVisionTranscriptionResult.Fail("模型配额不足，已跳过视觉转录");
-            }
-            reserved = true;
-        }
-
+        // 索引期内部调用不占对话配额：失败仅按行落账，不预扣、不归还
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var text = await visionTranscriber.TranscribeAsync(model, fileName, pages, ct);
             if (string.IsNullOrWhiteSpace(text))
             {
-                if (reserved)
-                {
-                    await ReleaseAsync(userId, model.ModelKey);
-                }
                 // 底层转录端口不回传 token，统一按 0 记；零产出仍算一次失败调用
                 await RecordAsync(userId, model, startedAt, 0, 0, success: false);
                 return AiVisionTranscriptionResult.Fail($"视觉模型「{model.ModelKey}」未返回转录文本");
@@ -94,18 +80,10 @@ public sealed partial class KnowledgeVisionTranscriber(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (reserved)
-            {
-                await ReleaseAsync(userId, model.ModelKey);
-            }
             throw;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            if (reserved)
-            {
-                await ReleaseAsync(userId, model.ModelKey);
-            }
             await RecordAsync(userId, model, startedAt, 0, 0, success: false);
             Log.TranscriptionFailed(logger, model.ModelKey, exception);
             return AiVisionTranscriptionResult.Fail(
@@ -119,24 +97,6 @@ public sealed partial class KnowledgeVisionTranscriber(
             ? Task.CompletedTask
             : usageRecorder.RecordAsync(userId, model.ModelKey, model.ModelName, AiUsageScenes.Index,
                 startedAt, input, output, success, CancellationToken.None);
-
-    /// <summary>配额只计真正产出的调用：失败/零产出必须归还，归还失败不影响索引主流程。</summary>
-    private async Task ReleaseAsync(long userId, string modelKey)
-    {
-        if (quotaReserver is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await quotaReserver.ReleaseAsync(userId, modelKey, CancellationToken.None);
-        }
-        catch
-        {
-            // Redis 抖动时以配额服务自身的重试口径为准。
-        }
-    }
 
     private static partial class Log
     {

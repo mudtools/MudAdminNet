@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   generateDocument: vi.fn(),
   loadContextUsage: vi.fn(),
   loadTurns: vi.fn(),
+  myQuota: vi.fn(),
   openSession: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
@@ -122,6 +123,7 @@ vi.mock('@mud/core/ai', async () => {
     createAiApi: () => ({
       config: mocks.config,
       generateDocument: mocks.generateDocument,
+      myQuota: mocks.myQuota,
       grantConsent: vi.fn(),
       upload: vi.fn(),
     }),
@@ -379,6 +381,50 @@ describe('APP AI 对话页', () => {
     expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
       '再问一次',
     );
+  });
+
+  it('展示今日额度提示，发送后按新用量刷新', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    mocks.myQuota
+      .mockResolvedValueOnce({
+        callLimit: 10,
+        modelKey: 'm1',
+        remainingCalls: 4,
+        remainingTokens: 300,
+        source: 'user_specific',
+        tokenLimit: 1000,
+        usedCalls: 6,
+        usedTokens: 700,
+      })
+      .mockResolvedValueOnce({
+        callLimit: 10,
+        modelKey: 'm1',
+        remainingCalls: 3,
+        remainingTokens: 200,
+        source: 'user_specific',
+        tokenLimit: 1000,
+        usedCalls: 7,
+        usedTokens: 800,
+      });
+    mocks.send.mockResolvedValue(true);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-quota')?.textContent).toContain(
+        '今日剩余 4 次 / 300 token',
+      ),
+    );
+
+    const input = root.querySelector('textarea') as HTMLTextAreaElement;
+    input.value = '你好';
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+    root.querySelector<HTMLButtonElement>('.ai-composer__btn')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-quota')?.textContent).toContain(
+        '今日剩余 3 次 / 200 token',
+      ),
+    );
+    expect(mocks.myQuota).toHaveBeenCalledWith('m1');
   });
 
   it('流式中展示停止按钮并调用 stop', async () => {

@@ -1,7 +1,17 @@
-import type { ID } from '@/api/common';
+import type { ID, PageQuery } from '@/api/common';
 
 /** AI 模型类型：每种类型独立维护默认模型 */
 export type AiModelType = 'Chat' | 'Embedding' | 'Rerank';
+
+/** 模型列表查询条件（与后端 SysAiModelQueryBo 对齐） */
+export interface AiModelListQuery extends PageQuery {
+  displayName?: string;
+  keyword?: string;
+  modelKey?: string;
+  modelType?: AiModelType;
+  /** 0 启用 / 1 停用；空 = 全部 */
+  status?: string;
+}
 
 /** AI 模型（与后端 SysAiModelVo 对齐；密钥只回掩码，永不下发明文） */
 export interface AiModel {
@@ -46,8 +56,13 @@ export interface AiModel {
    * 后端在保存与运行时都会校验目标存在且为启用中的 Chat 模型。
    */
   fallbackChain?: null | string[];
-  /** 每用户每日调用上限（0 = 不限） */
-  dailyQuota?: number;
+  /**
+   * 模型级默认额度（0 = 不限；两个维度至少一个 > 0 才有意义）：
+   * 仅对话链路生效，未单独配置用户/部门额度时按该值执行。
+   */
+  dailyCallLimit?: number;
+  /** 每用户每日 token 上限（0 = 不限） */
+  dailyTokenLimit?: number;
   remark?: string;
   createTime?: string;
   updateTime?: string;

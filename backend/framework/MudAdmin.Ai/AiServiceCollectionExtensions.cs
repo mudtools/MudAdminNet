@@ -117,17 +117,20 @@ public static class AiServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IAiModelRegistry>(
             provider => provider.GetRequiredService<AiModelRegistry>()));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
-        // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript/IAiUsageStore）
+        // 配额原子预留：次数与 token 双维度 Redis Lua 预扣/归还（依赖 IAtomicScript/IAiUsageStore）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
+        // 额度解析（用户级 > 部门链就近 > 模型默认）：Singleton 快照，与模型清单同口径失效
+        services.TryAddSingleton<AiQuotaResolver>();
+        services.TryAddSingleton<IAiQuotaResolver>(provider => provider.GetRequiredService<AiQuotaResolver>());
         // 非对话模型调用的成本归因：索引/检索侧共用，写失败只告警
         services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
-        // 索引期关键词/问题增强：只依赖默认 Chat 模型与可选配额端口；失败一律降级为空。
+        // 索引期关键词/问题增强：只依赖默认 Chat 模型；不占对话配额，失败一律降级为空。
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
         // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。
         services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
         // PDF 页面视觉转录：对话附件兜底与 Vision 档索引共用；索引跑在执行端，必须在此注册。
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
-        // 索引期视觉转录：库级模型解析 + 视觉能力校验 + 配额预扣，页面串流复用上面的转录器。
+        // 索引期视觉转录：库级模型解析 + 视觉能力校验（不占对话配额），页面串流复用上面的转录器。
         services.AddScoped<IAiKnowledgeVisionTranscriber, KnowledgeVisionTranscriber>();
         // 区域语义描述：纯图形/空表区域靠它才能在索引中存在；抽取器按 Ai:Rag:RegionDescriptionEnabled 调用。
         // 必须在此注册（执行端最小装配），否则开启开关后索引链路解析端口失败。
@@ -151,6 +154,18 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<AiModelInvalidationService>();
         services.AddHostedService(sp => sp.GetRequiredService<AiModelInvalidationService>());
         services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiModelInvalidationService>());
+        return services;
+    }
+
+    /// <summary>
+    /// 额度配置跨实例失效订阅（订阅 <c>ai:quota:changed</c>，Redis 不可用时只告警并退化为快照 TTL 收敛）。
+    /// 仅 Web 宿主需要：执行端不处理额度解析请求，注册后只会多一个无用的订阅。
+    /// </summary>
+    public static IServiceCollection AddMudAdminAiQuotaInvalidation(this IServiceCollection services)
+    {
+        services.AddSingleton<AiQuotaInvalidationService>();
+        services.AddHostedService(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
+        services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         return services;
     }
 }

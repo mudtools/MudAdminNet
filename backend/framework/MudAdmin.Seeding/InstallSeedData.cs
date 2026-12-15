@@ -145,6 +145,8 @@ internal static class InstallSeedData
     private const long AiMcpMenu = 1761400000000000143L;
     private const long AiAgentMenu = 1761400000000000139L;
     private const long AiUsageMenu = 1761400000000000140L;
+    /// <summary>AI 额度管理（用户/部门 × 模型的每日双上限配置，按钮占 1695/1696）</summary>
+    private const long AiQuotaMenu = 1761400000000001694L;
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
     private const long AiMemoryMenu = 1761400000000000144L;
     /// <summary>AI 技能包（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
@@ -201,6 +203,7 @@ internal static class InstallSeedData
                 new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill-package", "ai/skill-package/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 5, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
                 new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
+                new(AiQuotaMenu, AiDirId, "额度管理", 9, "C", "quota", "ai/quota/index", "ai:quota:list", "lucide:gauge", I18nKey: "menu.ai.quota"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
@@ -370,6 +373,9 @@ internal static class InstallSeedData
             Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
             Btn(1761400000000001647L, AiAgentMenu, "智能体回滚", "ai:agent:rollback", 6),
             Btn(1761400000000001648L, AiAgentMenu, "智能体归档", "ai:agent:archive", 7),
+            // AI 额度管理（新增/修改/删除合并为一个编辑权，与工具授权页风格一致）
+            Btn(1761400000000001695L, AiQuotaMenu, "额度查询", "ai:quota:list", 1),
+            Btn(1761400000000001696L, AiQuotaMenu, "额度配置", "ai:quota:edit", 2),
             // AI 用量分析（只读，独立于 ai:model:*：看用量不含 apiKey 编辑能力）
             Btn(1761400000000001650L, AiUsageMenu, "用量查询", "ai:usage:list", 1),
             // AI 知识库

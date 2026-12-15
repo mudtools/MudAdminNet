@@ -601,7 +601,8 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
             ...detail,
             // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
             apiKey: '',
-            dailyQuota: detail.dailyQuota ?? 0,
+            dailyCallLimit: detail.dailyCallLimit ?? 0,
+            dailyTokenLimit: detail.dailyTokenLimit ?? 0,
             fallbackChain: normalizeFallbackChain(detail.fallbackChain),
             modelType: detail.modelType ?? 'Chat',
             remark: detail.remark ?? '',
@@ -998,18 +999,32 @@ async function handleClosed() {
 
       <Divider>{{ $t('pages.ai.model.sectionGovernance') }}</Divider>
       <div class="grid grid-cols-2 gap-x-4">
-        <FormItem
-          :class="{ 'col-span-2': !isChat }"
-          :label="$t('pages.ai.model.dailyQuotaLabel')"
-          name="dailyQuota"
-        >
-          <InputNumber
-            v-model:value="formData.dailyQuota"
-            class="w-full"
-            :max="100000"
-            :min="0"
-          />
-        </FormItem>
+        <template v-if="isChat">
+          <FormItem
+            :label="$t('pages.ai.model.dailyCallLimitLabel')"
+            name="dailyCallLimit"
+          >
+            <InputNumber
+              v-model:value="formData.dailyCallLimit"
+              class="w-full"
+              :max="100000"
+              :min="0"
+              :precision="0"
+            />
+          </FormItem>
+          <FormItem
+            :label="$t('pages.ai.model.dailyTokenLimitLabel')"
+            name="dailyTokenLimit"
+          >
+            <InputNumber
+              v-model:value="formData.dailyTokenLimit"
+              class="w-full"
+              :max="100000000"
+              :min="0"
+              :precision="0"
+            />
+          </FormItem>
+        </template>
         <FormItem
           v-if="isChat"
           :label="$t('pages.ai.model.fallbackChainLabel')"
@@ -1037,8 +1052,8 @@ async function handleClosed() {
           </div>
         </FormItem>
       </div>
-      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
-        {{ $t('pages.ai.model.dailyQuotaHint') }}
+      <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
+        {{ $t('pages.ai.model.dailyLimitHint') }}
       </div>
       <div v-if="isChat" class="text-muted-foreground mb-4 pl-[110px] text-xs">
         {{ $t('pages.ai.model.fallbackChainHint') }}

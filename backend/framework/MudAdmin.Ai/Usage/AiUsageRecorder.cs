@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 
 namespace MudAdmin.Ai.Usage;
@@ -13,7 +14,8 @@ namespace MudAdmin.Ai.Usage;
 /// </summary>
 public sealed partial class AiUsageRecorder(
     IAiUsageStore usageStore,
-    ILogger<AiUsageRecorder> logger) : IAiUsageRecorder
+    ILogger<AiUsageRecorder> logger,
+    ICurrentUser? currentUser = null) : IAiUsageRecorder
 {
     public async Task RecordAsync(long userId, string modelKey, string? modelName, string scene,
         long startedAtTimestamp, int inputTokens, int outputTokens, bool success,
@@ -24,6 +26,8 @@ public sealed partial class AiUsageRecorder(
         {
             await usageStore.RecordAsync(new AiUsageEntry(
                 userId,
+                // 从登录态取部门快照：预览检索是真实用户操作，后台任务无登录态则为 null
+                currentUser?.DeptId,
                 modelKey,
                 modelName,
                 SessionId: null,

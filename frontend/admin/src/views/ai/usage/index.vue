@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { AiUsageItem, AiUsageOverview } from '@/api/ai/usage/model';
+import type {
+  AiUsageDimension,
+  AiUsageItem,
+  AiUsageOverview,
+} from '@/api/ai/usage/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
@@ -14,7 +18,7 @@ import { VxeGrid } from 'vxe-table';
 
 import MetricCard from './components/metric-card.vue';
 import UsageDetailModal from './components/usage-detail-modal.vue';
-import { columns } from './data';
+import { usageColumns } from './data';
 import {
   durationDisplay,
   formatCompactNumber,
@@ -28,16 +32,34 @@ const { t } = useI18n() as unknown as {
 
 type UsageRow = AiUsageItem & { rowKey: string };
 
+/** 聚合维度：模型 / 用户 / 部门，三种维度共用同一套口径与窗口 */
+const dimension = ref<AiUsageDimension>('model');
+const dimensionOptions = [
+  { label: 'pages.ai.usage.dimensionModel', value: 'model' },
+  { label: 'pages.ai.usage.dimensionUser', value: 'user' },
+  { label: 'pages.ai.usage.dimensionDept', value: 'dept' },
+];
+
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
 const loading = ref(false);
 const overview = ref<AiUsageOverview>();
 
-// 汇总行按 模型 + 场景 唯一，用组合键避免同模型跨场景时行 id 冲突
+// 汇总行按「当前维度主键 + 场景」唯一，避免同一目标跨场景时行 id 冲突
+function rowKeyOf(item: AiUsageItem) {
+  const key =
+    item.dimension === 'user'
+      ? item.userId
+      : item.dimension === 'dept'
+        ? (item.deptId ?? 'na')
+        : item.modelKey;
+  return `${key ?? ''}:${item.scene}`;
+}
+
 const rows = computed<UsageRow[]>(() =>
   (overview.value?.items ?? []).map((item) => ({
     ...item,
-    rowKey: `${item.modelKey}:${item.scene}`,
+    rowKey: rowKeyOf(item),
   })),
 );
 
@@ -48,23 +70,25 @@ const detailTarget = ref<null | UsageRow>(null);
 
 const tableRef = useTemplateRef<VxeGridInstance<AiUsageItem>>('tableRef');
 
-const gridOptions = withDefaultVxeGridOptions<AiUsageItem>({
-  columns,
-  height: 'auto',
-  keepSource: true,
-  // 汇总表不分页，禁用全局分页条
-  pagerConfig: { enabled: false },
-  // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
-  proxyConfig: { autoLoad: false },
-  rowConfig: { keyField: 'rowKey' },
-  toolbarConfig: {
-    slots: {
-      buttons: 'toolbar-left',
+const gridOptions = computed(() =>
+  withDefaultVxeGridOptions<AiUsageItem>({
+    columns: usageColumns(dimension.value, (key) => t(key)),
+    height: 'auto',
+    keepSource: true,
+    // 汇总表不分页，禁用全局分页条
+    pagerConfig: { enabled: false },
+    // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
+    proxyConfig: { autoLoad: false },
+    rowConfig: { keyField: 'rowKey' },
+    toolbarConfig: {
+      slots: {
+        buttons: 'toolbar-left',
+      },
     },
-  },
-  rowClassName: 'hover:cursor-pointer',
-  id: 'ai-usage-index',
-});
+    rowClassName: 'hover:cursor-pointer',
+    id: 'ai-usage-index',
+  }),
+);
 
 const gridEvents: VxeGridListeners = {
   cellClick: (event) => {
@@ -85,6 +109,28 @@ const SCENE_LABELS = {
   retrieval: () => t('pages.ai.usage.scenes.retrieval'),
   memory: () => t('pages.ai.usage.scenes.memory'),
 } as const;
+
+/** 当前维度下的目标名称：优先展示名，缺失时退回主键 */
+function targetLabel(row: AiUsageItem) {
+  if (row.dimension === 'user') {
+    return row.userName || String(row.userId ?? '');
+  }
+  if (row.dimension === 'dept') {
+    return row.deptName || String(row.deptId ?? '');
+  }
+  return row.modelName || row.modelKey;
+}
+
+/** 汇总标题随维度变化，避免「按模型汇总」出现在用户视图里 */
+const summaryTitle = computed(() => {
+  const key =
+    dimension.value === 'user'
+      ? 'pages.ai.usage.summaryUser'
+      : dimension.value === 'dept'
+        ? 'pages.ai.usage.summaryDept'
+        : 'pages.ai.usage.summaryModel';
+  return t(key);
+});
 
 /** 场景标签：未知场景原样展示，颜色退化为中性灰 */
 function sceneLabel(row: AiUsageItem) {
@@ -189,7 +235,10 @@ function openDetail(row: UsageRow) {
 async function load() {
   loading.value = true;
   try {
-    overview.value = await aiUsageOverview(days.value);
+    overview.value = await aiUsageOverview({
+      days: days.value,
+      dimension: dimension.value,
+    });
     await tableRef.value?.loadData(rows.value);
   } finally {
     loading.value = false;
@@ -199,6 +248,11 @@ async function load() {
 /** 显式用事件值再请求：不依赖 v-model 与 @change 的触发顺序 */
 async function handleDaysChange(value: number | string) {
   days.value = Number(value);
+  await load();
+}
+
+async function handleDimensionChange(value: AiUsageDimension) {
+  dimension.value = value;
   await load();
 }
 
@@ -286,12 +340,19 @@ onMounted(load);
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-3">
+                <Segmented
+                  :options="dimensionOptions"
+                  :value="dimension"
+                  @change="
+                    (value) => handleDimensionChange(value as AiUsageDimension)
+                  "
+                />
                 <span
                   class="icon-[lucide--server] text-primary size-[18px]"
                 ></span>
                 <span class="text-[16px] font-medium">
-                  {{ $t('pages.ai.usage.modelSummary') }}
+                  {{ summaryTitle }}
                 </span>
                 <span class="text-muted-foreground ml-2 text-xs">
                   {{ $t('pages.ai.usage.detailHint') }}
@@ -311,6 +372,32 @@ onMounted(load);
                   </div>
                   <div class="text-muted-foreground truncate text-xs">
                     {{ row.modelKey }}
+                  </div>
+                </div>
+              </div>
+            </template>
+            <template #target="{ row }">
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
+                >
+                  <span
+                    :class="
+                      row.dimension === 'dept'
+                        ? 'icon-[lucide--building-2] size-4'
+                        : row.dimension === 'user'
+                          ? 'icon-[lucide--user-round] size-4'
+                          : 'icon-[lucide--bot] size-4'
+                    "
+                  ></span>
+                </span>
+                <div class="min-w-0">
+                  <div class="truncate">{{ targetLabel(row) }}</div>
+                  <div
+                    v-if="row.dimension !== 'model'"
+                    class="text-muted-foreground truncate text-xs"
+                  >
+                    {{ row.scene }}
                   </div>
                 </div>
               </div>
@@ -380,11 +467,16 @@ onMounted(load);
 
     <UsageDetailModal
       :days="detailDays"
-      :model-key="detailTarget?.modelKey ?? ''"
-      :model-name="detailTarget?.modelName"
+      :dept-id="detailTarget?.deptId ?? null"
+      :dept-name="detailTarget?.deptName ?? null"
+      :dimension="detailTarget?.dimension ?? 'model'"
+      :model-key="detailTarget?.modelKey ?? null"
+      :model-name="detailTarget?.modelName ?? null"
       :open="detailOpen"
-      :scene="detailTarget?.scene ?? 'chat'"
+      :scene="detailTarget?.scene ?? null"
       :summary="detailTarget"
+      :user-id="detailTarget?.userId ?? null"
+      :user-name="detailTarget?.userName ?? null"
       @update:open="detailOpen = $event"
     />
   </Page>

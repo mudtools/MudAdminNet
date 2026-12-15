@@ -103,7 +103,8 @@ internal static class SysAiModelMapper
         Status = entity.Status,
         IsDefault = entity.IsDefault,
         FallbackChain = entity.GetFallbackChain(),
-        DailyQuota = entity.DailyQuota,
+        DailyCallLimit = entity.DailyCallLimit,
+        DailyTokenLimit = entity.DailyTokenLimit,
         Remark = entity.Remark,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

@@ -547,3 +547,74 @@ export interface AiUploadResult {
   url: string;
   fileName?: null | string;
 }
+
+/**
+ * 额度目标类型（与后端 AiQuotaTargetType 对齐）：
+ * - `User`：用户级；
+ * - `Dept`：部门级（含下级，按部门链就近命中）。
+ */
+export type AiQuotaTargetType = 'Dept' | 'User';
+
+/** 额度配置查询过滤器（GET /ai/quota/page） */
+export interface AiQuotaQueryFilter {
+  /** User / Dept；空 = 全部 */
+  targetType?: null | string;
+  targetId?: null | number | string;
+  /** 模型标识或备注模糊匹配 */
+  keyword?: null | string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+/** 额度配置业务对象（新增/修改） */
+export interface AiQuotaBo {
+  id?: null | number | string;
+  targetType?: null | string;
+  targetId?: null | number | string;
+  /** 模型标识；空 = 该目标的全部模型通配 */
+  modelKey?: null | string;
+  /** 每日调用次数上限（0 = 不限） */
+  dailyCallLimit?: number;
+  /** 每日 token 上限（0 = 不限） */
+  dailyTokenLimit?: number;
+  remark?: null | string;
+}
+
+/** 额度配置视图（管理端列表/详情，与后端 AiQuotaVo 对齐） */
+export interface AiQuotaVo {
+  id: number | string;
+  targetType: string;
+  targetId: number | string;
+  /** 用户昵称或部门名称 */
+  targetName?: null | string;
+  /** 用户账号（仅用户目标） */
+  targetCode?: null | string;
+  /** 用户所属部门名（仅用户目标） */
+  targetDeptName?: null | string;
+  /** 覆盖人数（仅部门目标：本部门及下级启用用户数） */
+  coveredUserCount?: number;
+  modelKey?: null | string;
+  dailyCallLimit: number;
+  dailyTokenLimit: number;
+  remark?: null | string;
+  createTime?: null | string;
+  updateTime?: null | string;
+}
+
+/**
+ * 当前用户的生效额度与今日已用量（GET /ai/quota/my）。
+ * 权限 `ai:chat:use`；模型由调用方按当前会话绑定模型传入。
+ */
+export interface AiMyQuotaVo {
+  modelKey?: null | string;
+  /** 每日次数上限（0 = 不限） */
+  callLimit: number;
+  /** 每日 token 上限（0 = 不限） */
+  tokenLimit: number;
+  usedCalls: number;
+  usedTokens: number;
+  remainingCalls: number;
+  remainingTokens: number;
+  /** 命中档位：user_specific / user_wildcard / dept_specific / dept_wildcard / model_default */
+  source: string;
+}

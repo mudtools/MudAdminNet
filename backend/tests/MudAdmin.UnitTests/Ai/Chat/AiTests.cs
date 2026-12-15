@@ -283,6 +283,8 @@ public class AiTests
 
         public int UsedToday { get; set; }
 
+        public int UsedTodayTokens { get; set; }
+
         public Task RecordAsync(AiUsageEntry entry, CancellationToken ct = default)
         {
             Entries.Add(entry);
@@ -291,6 +293,9 @@ public class AiTests
 
         public Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default)
             => Task.FromResult(UsedToday);
+
+        public Task<int> SumTodayTokensAsync(long userId, string modelKey, CancellationToken ct = default)
+            => Task.FromResult(UsedTodayTokens);
     }
 
     /// <summary>服务端会话存储桩：内存维持 user+assistant 成对轮次，验证历史服务端提供、模型变更/空闲重置、零产出不落库。</summary>
@@ -640,12 +645,13 @@ public class AiTests
         }
     }
 
-    /// <summary>测试用模型描述（默认支持工具、无模型级指令、超时 60 秒、不限配额、无降级链、无视觉）</summary>
+    /// <summary>测试用模型描述（默认支持工具、无模型级指令、超时 60 秒、双维度不限、无降级链、无视觉）</summary>
     private static AiModelDescriptor Model(string? systemPrompt = null, bool supportsTools = true,
-        int maxContextMessages = 0, string modelKey = "test-model", int dailyQuota = 0,
-        IReadOnlyList<string>? fallbackChain = null, bool supportsVision = false)
+        int maxContextMessages = 0, string modelKey = "test-model", int dailyCallLimit = 0,
+        int dailyTokenLimit = 0, IReadOnlyList<string>? fallbackChain = null, bool supportsVision = false)
         => new(1, modelKey, modelKey + "（测试）", "openai", "https://api.example.com/v1", modelKey, "sk-test",
-            60, maxContextMessages, systemPrompt, supportsTools, true, fallbackChain, dailyQuota, supportsVision);
+            60, maxContextMessages, systemPrompt, supportsTools, true, fallbackChain,
+            DailyCallLimit: dailyCallLimit, DailyTokenLimit: dailyTokenLimit, SupportsVision: supportsVision);
 
     private static AiPublishedAgent Agent(string modelKey = "test-model", string prompt = "你是MudAdmin 助手",
         AiAgentKnowledgeConfig? knowledge = null, IReadOnlyList<long>? knowledgeIds = null,
@@ -667,6 +673,8 @@ public class AiTests
         IAiUserPreferenceStore? preferenceStore = null,
         AiAttachmentOptions? attachmentOptions = null,
         StubQuotaReserver? quotaReserver = null,
+        IAiQuotaResolver? quotaResolver = null,
+        AiQuotaLimit? quotaLimit = null,
         IAiContentMasker? contentMasker = null,
         IAiContextSummarizer? summarizer = null,
         IAiAgentRuntimeReader? agentReader = null,
@@ -685,6 +693,10 @@ public class AiTests
     {
         var sessionStore = store ?? new FakeSessionStore();
         var resolvedModel = model ?? Model();
+        // 额度解析默认取模型级双维度上限（对应「模型默认」档），与生产解析器末档同口径
+        var effectiveQuota = quotaLimit
+            ?? new AiQuotaLimit(resolvedModel.DailyCallLimit, resolvedModel.DailyTokenLimit,
+                AiQuotaSource.ModelDefault);
         var runtimeReader = agentReader ?? Substitute.For<IAiAgentRuntimeReader>();
         var retriever = omitKnowledgeRetriever ? null : knowledgeRetriever ?? Substitute.For<IKnowledgeRetriever>();
         var publishedAgent = new AiPublishedAgent(100, 200, AiBuiltInAgent.SystemAssistantKey, "系统助手", null, 1,
@@ -735,6 +747,7 @@ public class AiTests
                 new EmptyToolGrantProvider()),
             sessionStore,
             usageStore ?? new FakeUsageStore(),
+            quotaResolver ?? new StubQuotaResolver(effectiveQuota),
             quotaReserver ?? new StubQuotaReserver(),
             contentMasker ?? NoOpAiContentMasker.Instance,
             summarizer ?? new NeverSummarizer(),
@@ -865,34 +878,61 @@ public class AiTests
         await condenser.DidNotReceive().CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>());
     }
 
-    internal sealed class StubQuotaReserver : IAiQuotaReserver
+    internal sealed class StubQuotaResolver(AiQuotaLimit limit) : IAiQuotaResolver
     {
-        private readonly Func<long, string, int, bool> _onTryReserve;
+        public AiQuotaLimit Limit { get; } = limit;
 
-        public StubQuotaReserver(Func<long, string, int, bool>? onTryReserve = null)
-        {
-            _onTryReserve = onTryReserve ?? ((_, _, _) => true);
-        }
+        public List<(long UserId, string ModelKey)> Resolved { get; } = [];
 
-        public List<(long UserId, string ModelKey)> Reserved { get; } = [];
-
-        public List<(long UserId, string ModelKey)> Released { get; } = [];
-
-        public Task<bool> TryReserveAsync(long userId, string modelKey, int dailyQuota,
+        public Task<AiQuotaLimit> ResolveAsync(long userId, string modelKey, long? deptId,
             CancellationToken ct = default)
         {
-            if (_onTryReserve(userId, modelKey, dailyQuota))
-            {
-                Reserved.Add((userId, modelKey));
-                return Task.FromResult(true);
-            }
-
-            return Task.FromResult(false);
+            Resolved.Add((userId, modelKey));
+            return Task.FromResult(Limit);
         }
 
-        public Task ReleaseAsync(long userId, string modelKey, CancellationToken ct = default)
+        public void Invalidate()
         {
-            Released.Add((userId, modelKey));
+        }
+    }
+
+    internal sealed class StubQuotaReserver : IAiQuotaReserver
+    {
+        private readonly Func<long, string, AiQuotaLimit, int, bool> _onTryReserve;
+
+        public StubQuotaReserver(Func<long, string, AiQuotaLimit, int, bool>? onTryReserve = null)
+        {
+            _onTryReserve = onTryReserve ?? ((_, _, _, _) => true);
+        }
+
+        public List<(long UserId, string ModelKey, int InputTokens)> Reserved { get; } = [];
+
+        public List<(long UserId, string ModelKey, int InputTokens)> Released { get; } = [];
+
+        public List<(long UserId, string ModelKey, int OutputTokens)> RecordedOutput { get; } = [];
+
+        public Task<AiQuotaReserveResult> TryReserveAsync(long userId, string modelKey, AiQuotaLimit limit,
+            int inputTokens, CancellationToken ct = default)
+        {
+            if (_onTryReserve(userId, modelKey, limit, inputTokens))
+            {
+                Reserved.Add((userId, modelKey, inputTokens));
+                return Task.FromResult(AiQuotaReserveResult.Ok());
+            }
+
+            return Task.FromResult(new AiQuotaReserveResult(false, "call", 0, 0));
+        }
+
+        public Task ReleaseAsync(long userId, string modelKey, int inputTokens, CancellationToken ct = default)
+        {
+            Released.Add((userId, modelKey, inputTokens));
+            return Task.CompletedTask;
+        }
+
+        public Task RecordOutputAsync(long userId, string modelKey, int outputTokens,
+            CancellationToken ct = default)
+        {
+            RecordedOutput.Add((userId, modelKey, outputTokens));
             return Task.CompletedTask;
         }
     }
@@ -1230,7 +1270,7 @@ int? maxChars = null, CancellationToken ct = default)
         retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeRetrievalResult([], []));
 
-        var reply = await Client(chat, store, model: Model(dailyQuota: 1), usageStore: usage,
+        var reply = await Client(chat, store, model: Model(dailyCallLimit: 1), usageStore: usage,
             quotaReserver: quota, agentReader: reader, knowledgeRetriever: retriever)
             .ChatAsync(Request(null, "问题"));
 
@@ -1687,7 +1727,7 @@ int? maxChars = null, CancellationToken ct = default)
         var chat = new RecordingChatClient { AbortAfterFirstChunk = true };
         var store = new FakeSessionStore();
         var quota = new StubQuotaReserver();
-        var client = Client(chat, store, model: Model(dailyQuota: 5), quotaReserver: quota);
+        var client = Client(chat, store, model: Model(dailyCallLimit: 5), quotaReserver: quota);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
@@ -1758,10 +1798,10 @@ int? maxChars = null, CancellationToken ct = default)
         var chat = new RecordingChatClient();
         var usage = new FakeUsageStore { UsedToday = 3 };
         // 预扣被拒（模拟当日额度已用尽）
-        var quota = new StubQuotaReserver(onTryReserve: (_, _, _) => false);
+        var quota = new StubQuotaReserver(onTryReserve: (_, _, _, _) => false);
 
         var ex = await Assert.ThrowsAnyAsync<ServiceException>(async () =>
-            await Client(chat, model: Model(dailyQuota: 3), usageStore: usage, quotaReserver: quota)
+            await Client(chat, model: Model(dailyCallLimit: 3), usageStore: usage, quotaReserver: quota)
                 .ChatAsync(Request(null, "你好")));
 
         Assert.Contains("上限", ex.Message);
@@ -1779,7 +1819,7 @@ int? maxChars = null, CancellationToken ct = default)
         var chat = new RecordingChatClient();
         var quota = new StubQuotaReserver();
 
-        await Client(chat, model: Model(dailyQuota: 3), quotaReserver: quota)
+        await Client(chat, model: Model(dailyCallLimit: 3), quotaReserver: quota)
             .ChatAsync(Request(null, "你好"));
 
         Assert.Single(chat.Calls);
@@ -1914,10 +1954,10 @@ int? maxChars = null, CancellationToken ct = default)
     [Fact]
     public async Task A3_配额超限应返回可分流错误码()
     {
-        var quota = new StubQuotaReserver(onTryReserve: (_, _, _) => false);
+        var quota = new StubQuotaReserver(onTryReserve: (_, _, _, _) => false);
 
         var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
-            await Client(new RecordingChatClient(), model: Model(dailyQuota: 3), quotaReserver: quota)
+            await Client(new RecordingChatClient(), model: Model(dailyCallLimit: 3), quotaReserver: quota)
                 .ChatAsync(Request(null, "你好")));
 
         Assert.Equal(AiChatErrorCodes.QuotaExceeded, ex.ErrorCode);
@@ -1932,7 +1972,7 @@ int? maxChars = null, CancellationToken ct = default)
         var quota = new StubQuotaReserver();
 
         await Assert.ThrowsAsync<HttpRequestException>(async () =>
-            await Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota)
+            await Client(chat, model: Model(dailyCallLimit: 5), quotaReserver: quota)
                 .ChatAsync(Request(null, "你好")));
 
         // 主模型失败且无降级链：预留必须归还（失败调用不计配额）
@@ -1946,9 +1986,9 @@ int? maxChars = null, CancellationToken ct = default)
     {
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         var quota = new StubQuotaReserver();
-        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain, dailyQuota: 5))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain, dailyCallLimit: 5))
         {
-            Fallback = Model(modelKey: "backup", dailyQuota: 5)
+            Fallback = Model(modelKey: "backup", dailyCallLimit: 5)
         };
 
         await Client(chat, registry: registry, quotaReserver: quota).ChatAsync(Request(null, "你好"));
@@ -1965,7 +2005,7 @@ int? maxChars = null, CancellationToken ct = default)
 
         await Assert.ThrowsAsync<HttpRequestException>(async () =>
         {
-            await foreach (var _ in Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota)
+            await foreach (var _ in Client(chat, model: Model(dailyCallLimit: 5), quotaReserver: quota)
                 .ChatStreamAsync(Request(null, "你好")))
             {
             }
@@ -1984,7 +2024,7 @@ int? maxChars = null, CancellationToken ct = default)
         var usage = new FakeUsageStore();
 
         var deltas = new List<string>();
-        await foreach (var chunk in Client(chat, store: store, model: Model(dailyQuota: 5),
+        await foreach (var chunk in Client(chat, store: store, model: Model(dailyCallLimit: 5),
                            quotaReserver: quota, usageStore: usage).ChatStreamAsync(Request(null, "你好")))
         {
             deltas.Add(chunk.Delta);
@@ -2004,9 +2044,9 @@ int? maxChars = null, CancellationToken ct = default)
         var chat = new RecordingChatClient();
         var quota = new StubQuotaReserver();
         var usage = new FakeUsageStore();
-        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain, dailyQuota: 5))
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain, dailyCallLimit: 5))
         {
-            Fallback = Model(modelKey: "backup", dailyQuota: 5)
+            Fallback = Model(modelKey: "backup", dailyCallLimit: 5)
         };
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -2027,7 +2067,7 @@ int? maxChars = null, CancellationToken ct = default)
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
-            await foreach (var _ in Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota,
+            await foreach (var _ in Client(chat, model: Model(dailyCallLimit: 5), quotaReserver: quota,
                            usageStore: usage, contentMasker: new ThrowingStartMasker())
                            .ChatStreamAsync(Request(null, "你好")))
             {
@@ -2048,7 +2088,7 @@ int? maxChars = null, CancellationToken ct = default)
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
-            await foreach (var _ in Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota,
+            await foreach (var _ in Client(chat, model: Model(dailyCallLimit: 5), quotaReserver: quota,
                            usageStore: usage).ChatStreamAsync(Request(null, "你好")))
             {
             }
@@ -2094,7 +2134,7 @@ int? maxChars = null, CancellationToken ct = default)
             .ChatAsync(Request(null, "第一句"));
         var quota = new StubQuotaReserver();
         var clientB = Client(new RecordingChatClient(), store,
-            model: Model() with { ModelKey = "model-b", DailyQuota = 5 }, quotaReserver: quota);
+            model: Model() with { ModelKey = "model-b", DailyCallLimit = 5 }, quotaReserver: quota);
 
         await foreach (var chunk in clientB.ChatStreamAsync(Request(first.SessionId, "第二句")))
         {
@@ -2561,9 +2601,9 @@ return Task.FromResult(result);
         var chat = new RecordingChatClient { FailuresRemaining = 2 };
         var quota = new StubQuotaReserver();
         var registry = new StubModelChainRegistry(
-            ("test-model", Model(modelKey: "test-model", fallbackChain: ["backup", "backup2"], dailyQuota: 5)),
-            ("backup", Model(modelKey: "backup", fallbackChain: ["backup2"], dailyQuota: 5)),
-            ("backup2", Model(modelKey: "backup2", dailyQuota: 5)));
+            ("test-model", Model(modelKey: "test-model", fallbackChain: ["backup", "backup2"], dailyCallLimit: 5)),
+            ("backup", Model(modelKey: "backup", fallbackChain: ["backup2"], dailyCallLimit: 5)),
+            ("backup2", Model(modelKey: "backup2", dailyCallLimit: 5)));
 
         var reply = await Client(chat, registry: registry, quotaReserver: quota)
             .ChatAsync(Request(null, "你好"));
@@ -2583,9 +2623,9 @@ return Task.FromResult(result);
         var chat = new RecordingChatClient { FailuresRemaining = 2 };
         var quota = new StubQuotaReserver();
         var registry = new StubModelChainRegistry(
-            ("test-model", Model(modelKey: "test-model", fallbackChain: ["backup", "backup2"], dailyQuota: 5)),
-            ("backup", Model(modelKey: "backup", fallbackChain: ["backup2"], dailyQuota: 5)),
-            ("backup2", Model(modelKey: "backup2", dailyQuota: 5)));
+            ("test-model", Model(modelKey: "test-model", fallbackChain: ["backup", "backup2"], dailyCallLimit: 5)),
+            ("backup", Model(modelKey: "backup", fallbackChain: ["backup2"], dailyCallLimit: 5)),
+            ("backup2", Model(modelKey: "backup2", dailyCallLimit: 5)));
 
         var chunks = new List<AiChatStreamChunk>();
         await foreach (var chunk in Client(chat, registry: registry, quotaReserver: quota)

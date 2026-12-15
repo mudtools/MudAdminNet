@@ -10,7 +10,14 @@
   "degradedCalls": "Degraded Calls",
   "tokens": "Tokens (in / out)",
   "avgDuration": "Avg. Duration",
-  "modelSummary": "Summary by Model and Scene",
+  "dimensionModel": "By model",
+  "dimensionUser": "By user",
+  "dimensionDept": "By department",
+  "summaryModel": "Summary by Model and Scene",
+  "summaryUser": "Summary by User and Scene",
+  "summaryDept": "Summary by Department and Scene",
+  "columnUser": "User",
+  "columnDept": "Department",
   "model": "Model",
   "scene": "Scene",
   "scenes": {
@@ -25,7 +32,7 @@
   "windowDays": "Last {days} days",
   "detailHint": "Click a summary row or Details to inspect calls",
   "detailAction": "Details",
-  "detailTitle": "Usage Details · {model}",
+  "detailTitle": "Usage Details · {name}",
   "detailSummary": "Calls {calls} · Failures {failures} · Success {rate} · Tokens {input} / {output} · Avg. {duration}",
   "detailScopeHint": "Details share the same window as the summary; sub-agent calls count toward tokens but not calls.",
   "detailTime": "Time",
@@ -40,6 +47,6 @@
   "detailNonStream": "Non-stream",
   "detailSubCall": "Sub-call",
   "detailTotal": "{total} records",
-  "detailEmpty": "No calls for this model and scene in the selected window",
+  "detailEmpty": "No calls for this target and scene in the selected window",
   "detailLoadFailed": "Failed to load usage details"
 }

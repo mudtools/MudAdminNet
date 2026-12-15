@@ -38,6 +38,8 @@ export type PermissionCode =
   | 'ai:prompt:edit'
   | 'ai:prompt:query'
   | 'ai:prompt:remove'
+  | 'ai:quota:edit'
+  | 'ai:quota:list'
   | 'ai:skill:list'
   | 'ai:skill:manage'
   | 'ai:tool:edit'

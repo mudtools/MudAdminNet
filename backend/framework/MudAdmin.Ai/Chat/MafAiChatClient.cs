@@ -27,7 +27,7 @@ namespace MudAdmin.Ai;
 /// 基于 Microsoft Agent Framework 的聊天实现（docs/需求说明-05-AI.md）。
 /// <para>每轮按 <c>modelKey</c> 解析模型，仅接受 1 条 user 消息，服务端会话库历史是唯一上下文；
 /// 产出经 <c>AppendAiChatTurnCommand</c> 原子写两行，写失败只告警，中止且已有增量则保存部分。</para>
-/// <para>配额按每用户每模型每日次数校验，超限报业务错误且不降级；降级仅限首字节前的调用阶段失败，
+/// <para>配额按「用户 / 部门链 / 模型默认」三层解析出的次数与 token 双维度预扣，超限报业务错误且不降级；降级仅限首字节前的调用阶段失败，
 /// 沿发布快照有序链逐跳重投；用量每轮一行写 <c>sys_ai_usage</c>，失败只告警。</para>
 /// </summary>
 public sealed partial class MafAiChatClient(
@@ -36,6 +36,7 @@ public sealed partial class MafAiChatClient(
     AiToolCatalog toolCatalog,
     IAiChatSessionStore sessionStore,
     IAiUsageStore usageStore,
+    IAiQuotaResolver quotaResolver,
     IAiQuotaReserver quotaReserver,
     IAiContentMasker contentMasker,
     IAiContextSummarizer summarizer,
@@ -143,7 +144,7 @@ public sealed partial class MafAiChatClient(
         string? reasoningRaw = null;
         // "是否真的触达了模型"：配置错误/配额拒绝不写用量行（否则拒一次记一行，配额会被自己越锁越死）
         var attempted = false;
-        var reserved = new List<string>();
+        var reserved = new List<ReservedQuota>();
 
         try
         {
@@ -151,7 +152,7 @@ public sealed partial class MafAiChatClient(
             conversation = await PrepareAsync(request, null, ct, turnInfo: turnInfo);
             if (!IsPreview(request))
             {
-                await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                await ReserveQuotaAsync(conversation, reserved, ct);
             }
             attempted = true;
 
@@ -202,7 +203,7 @@ public sealed partial class MafAiChatClient(
                     conversation = await PrepareAsync(request, fallback, ct, conversation, turnInfo);
                     if (!IsPreview(request))
                     {
-                        await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                        await ReserveQuotaAsync(conversation, reserved, ct);
                     }
                 }
             }
@@ -239,10 +240,15 @@ public sealed partial class MafAiChatClient(
         {
             if (conversation is not null && attempted)
             {
-                if (!success)
+                if (success)
+                {
+                    await RecordOutputAsync(conversation.Model.ModelKey, tokens.Output);
+                }
+                else
                 {
                     await ReleaseReservedAsync(reserved);
                 }
+
                 if (!IsPreview(request))
                 {
                     await RecordUsageAsync(conversation, success, stream: false, startedAt, tokens, degradedFrom,
@@ -264,7 +270,7 @@ public sealed partial class MafAiChatClient(
         var serviceAttempted = false;
         var usageRecorded = false;
         var quotaSettled = false;
-        var reserved = new List<string>();
+        var reserved = new List<ReservedQuota>();
         var answer = new StringBuilder();
         var reasoning = new StringBuilder();
         // 工具阶段帧：callId → (显示名, 原始工具名, 开始时刻)，用于在结果帧给出耗时并识别文档提案
@@ -276,7 +282,7 @@ public sealed partial class MafAiChatClient(
             conversation = await PrepareAsync(request, null, ct, turnInfo: turnInfo);
             if (!IsPreview(request))
             {
-                await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                await ReserveQuotaAsync(conversation, reserved, ct);
             }
             // 流式回复按滑窗增量掩码（跨帧词不漏掩码）；掩码后的文本同时用于下发与落库
             var mask = await contentMasker.StartAsync(ct);
@@ -342,7 +348,7 @@ public sealed partial class MafAiChatClient(
                 conversation = await PrepareAsync(request, fallback, ct, conversation, turnInfo);
                 if (!IsPreview(request))
                 {
-                    await ReserveQuotaAsync(conversation.Model, reserved, ct);
+                    await ReserveQuotaAsync(conversation, reserved, ct);
                 }
                 quotaSettled = false;
             }
@@ -505,6 +511,11 @@ public sealed partial class MafAiChatClient(
             if (!quotaSettled && answer.Length == 0 && !IsPreview(request))
             {
                 await ReleaseReservedAsync(reserved);
+            }
+            else if (quotaSettled)
+            {
+                // 已服务的调用按上游实返追加输出 token；零产出时预扣随失败路径一并归还
+                await RecordOutputAsync(conversation?.Model.ModelKey ?? string.Empty, tokens.Output);
             }
         }
     }
@@ -1386,40 +1397,81 @@ public sealed partial class MafAiChatClient(
         return ([new AiChatHistoryMessage("system", NoHitGuidance)], [], null);
     }
 
+    /// <summary>本轮已预留的额度条目：实际服务模型 + 预扣的输入 token（归还按同口径回退）。</summary>
+    private readonly record struct ReservedQuota(string ModelKey, int InputTokens);
+
     /// <summary>
-    /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：Redis 原子预扣消除并发超卖；
+    /// 解析生效额度并预扣：次数与输入 token 双维度原子判定（Redis 不可用时按当日成功行降级）；
     /// 超限确定性拒绝、不走降级，否则会静默换成另一个模型。
     /// </summary>
-    private async Task ReserveQuotaAsync(AiModelDescriptor model, List<string> reserved, CancellationToken ct)
+    private async Task ReserveQuotaAsync(MafConversation conversation, List<ReservedQuota> reserved,
+        CancellationToken ct)
     {
-        if (model.DailyQuota <= 0)
+        var userId = currentUser.UserId ?? 0;
+        var limit = await quotaResolver.ResolveAsync(userId, conversation.Model.ModelKey, currentUser.DeptId, ct);
+        var inputTokens = CountInputTokens(conversation);
+        var result = await quotaReserver.TryReserveAsync(userId, conversation.Model.ModelKey, limit, inputTokens, ct);
+        if (!result.Allowed)
+        {
+            throw new AiChatException(AiChatErrorCodes.QuotaExceeded,
+                BuildQuotaRejectedMessage(conversation.Model.DisplayName, limit, result.RejectedDimension));
+        }
+
+        reserved.Add(new ReservedQuota(conversation.Model.ModelKey, inputTokens));
+    }
+
+    /// <summary>
+    /// 输入 token 预估：与历史裁剪共用 tokenizer；tokenizer 缺失时按启发式保守估算。
+    /// </summary>
+    private int CountInputTokens(MafConversation conversation)
+    {
+        var text = string.Join('\n', conversation.Messages.Select(message => message.Text ?? string.Empty));
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
+        return tokenCounter?.Count(text) ?? Infrastructure.Abstractions.Text.TokenCounter.Heuristic(text);
+    }
+
+    /// <summary>按拒绝维度生成可操作文案（前端只按错误码分流，文案仅服务端日志/调试使用）。</summary>
+    private static string BuildQuotaRejectedMessage(string displayName, AiQuotaLimit limit, string? dimension)
+        => dimension is "token"
+            ? $"模型「{displayName}」今日 token 已达上限（{limit.TokenLimit}），请明天再试或切换其他模型"
+            : $"模型「{displayName}」今日调用次数已达上限（{limit.CallLimit} 次），请明天再试或切换其他模型";
+
+    /// <summary>按上游实返追加输出 token 计数（尽力而为，统计失败不影响回复）。</summary>
+    private async Task RecordOutputAsync(string modelKey, int outputTokens)
+    {
+        if (outputTokens <= 0 || string.IsNullOrEmpty(modelKey))
         {
             return;
         }
 
         var userId = currentUser.UserId ?? 0;
-        if (!await quotaReserver.TryReserveAsync(userId, model.ModelKey, model.DailyQuota, ct))
+        try
         {
-            throw new AiChatException(AiChatErrorCodes.QuotaExceeded,
-                $"模型「{model.DisplayName}」今日调用已达上限（{model.DailyQuota} 次），请明天再试或切换其他模型");
+            await quotaReserver.RecordOutputAsync(userId, modelKey, outputTokens, CancellationToken.None);
         }
-
-        reserved.Add(model.ModelKey);
+        catch (Exception ex)
+        {
+            Log.LogQuotaRecordOutputFailed(_logger, ex, userId, modelKey);
+        }
     }
 
     /// <summary>归还预扣（失败调用不计配额；归还失败只告警，不影响主流程）</summary>
-    private async Task ReleaseReservedAsync(List<string> reserved)
+    private async Task ReleaseReservedAsync(List<ReservedQuota> reserved)
     {
         var userId = currentUser.UserId ?? 0;
-        foreach (var modelKey in reserved)
+        foreach (var item in reserved)
         {
             try
             {
-                await quotaReserver.ReleaseAsync(userId, modelKey, CancellationToken.None);
+                await quotaReserver.ReleaseAsync(userId, item.ModelKey, item.InputTokens, CancellationToken.None);
             }
             catch (Exception ex)
             {
-                Log.LogQuotaReleaseFailed(_logger, ex, userId, modelKey);
+                Log.LogQuotaReleaseFailed(_logger, ex, userId, item.ModelKey);
             }
         }
 
@@ -1490,6 +1542,7 @@ public sealed partial class MafAiChatClient(
         {
             await usageStore.RecordAsync(new AiUsageEntry(
                 currentUser.UserId ?? 0,
+                currentUser.DeptId,
                 conversation.Model.ModelKey,
                 conversation.Model.ModelName,
                 conversation.SessionId,
@@ -1831,6 +1884,11 @@ public sealed partial class MafAiChatClient(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 配额归还失败（用户 {UserId} / 模型 {ModelKey}）")]
         public static partial void LogQuotaReleaseFailed(ILogger logger, Exception exception, long userId, string modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "AI 输出 token 实记失败（用户 {UserId} / 模型 {ModelKey}），仅影响当日统计口径")]
+        public static partial void LogQuotaRecordOutputFailed(ILogger logger, Exception exception, long userId,
+            string modelKey);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 会话 {SessionId} 上下文摘要缓存写入失败（下轮将重新生成）")]
         public static partial void LogSummarySaveFailed(ILogger logger, Exception exception, string sessionId);

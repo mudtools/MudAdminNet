@@ -278,6 +278,24 @@
     "AiPromptController.Versions": [
       "ai:prompt:query"
     ],
+    "AiQuotaController.Add": [
+      "ai:quota:edit"
+    ],
+    "AiQuotaController.Edit": [
+      "ai:quota:edit"
+    ],
+    "AiQuotaController.GetInfo": [
+      "ai:quota:list"
+    ],
+    "AiQuotaController.My": [
+      "ai:chat:use"
+    ],
+    "AiQuotaController.Page": [
+      "ai:quota:list"
+    ],
+    "AiQuotaController.Remove": [
+      "ai:quota:edit"
+    ],
     "AiSessionController.Compactions": [
       "ai:chat:use"
     ],
@@ -1768,6 +1786,8 @@
     "ai:prompt:edit",
     "ai:prompt:query",
     "ai:prompt:remove",
+    "ai:quota:edit",
+    "ai:quota:list",
     "ai:skill:list",
     "ai:skill:manage",
     "ai:tool:edit",

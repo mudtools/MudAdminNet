@@ -158,6 +158,36 @@ public sealed class SystemDirectory(
         return rows.ToDictionary(row => row.UserId, row => row.NickName);
     }
 
+    public async Task<IReadOnlyDictionary<long, string>> GetUserCodesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var rows = await fsql.Select<SysUser>()
+            .Where(a => idArray.Contains(a.UserId))
+            .ToListAsync(a => new { a.UserId, a.UserName }, ct);
+        return rows.ToDictionary(row => row.UserId, row => row.UserName);
+    }
+
+    public async Task<IReadOnlyDictionary<long, long>> GetUserDeptIdMapAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, long>();
+        }
+
+        var rows = await fsql.Select<SysUser>()
+            .Where(a => idArray.Contains(a.UserId) && a.DeptId != null)
+            .ToListAsync(a => new { a.UserId, a.DeptId }, ct);
+        return rows.ToDictionary(row => row.UserId, row => row.DeptId!.Value);
+    }
+
     public async Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {

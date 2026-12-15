@@ -10,7 +10,14 @@
   "degradedCalls": "降级次数",
   "tokens": "Token（入 / 出）",
   "avgDuration": "平均耗时",
-  "modelSummary": "按模型与场景汇总",
+  "dimensionModel": "按模型",
+  "dimensionUser": "按用户",
+  "dimensionDept": "按部门",
+  "summaryModel": "按模型与场景汇总",
+  "summaryUser": "按用户与场景汇总",
+  "summaryDept": "按部门与场景汇总",
+  "columnUser": "用户",
+  "columnDept": "部门",
   "model": "模型",
   "scene": "场景",
   "scenes": {
@@ -25,7 +32,7 @@
   "windowDays": "近 {days} 天",
   "detailHint": "点击汇总行或「明细」查看调用记录",
   "detailAction": "明细",
-  "detailTitle": "用量明细 · {model}",
+  "detailTitle": "用量明细 · {name}",
   "detailSummary": "调用 {calls} · 失败 {failures} · 成功率 {rate} · Token {input} / {output} · 平均耗时 {duration}",
   "detailScopeHint": "明细与总览使用同一统计窗口；子智能体调用（子调用）计入 Token 但不计入调用次数。",
   "detailTime": "时间",
@@ -40,6 +47,6 @@
   "detailNonStream": "非流式",
   "detailSubCall": "子调用",
   "detailTotal": "共 {total} 条",
-  "detailEmpty": "当前窗口内该模型与场景没有调用记录",
+  "detailEmpty": "当前窗口内该目标与场景没有调用记录",
   "detailLoadFailed": "加载用量明细失败"
 }
