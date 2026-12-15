@@ -55,6 +55,8 @@ watch(
     if (!open) {
       return;
     }
+    // 重新打开时清掉上次已结束的记录，尚未完成的任务仍保留在后台队列中
+    uploadStore.clear(DOCUMENT_UPLOAD_SCOPE);
     applyDefaults();
     void loadPolicy();
   },
@@ -169,18 +171,22 @@ function handleClear() {
     </template>
 
     <template #options>
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="w-56">
-          <DocumentCategorySelect
-            v-model:value="categoryId"
-            :categories="categories"
-            :placeholder="$t('pages.document.list.selectCategoryPlaceholder')"
-          />
-        </div>
+      <div class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+        <span class="text-sm font-medium">
+          {{ $t('pages.document.list.category') }}
+        </span>
+        <DocumentCategorySelect
+          v-model:value="categoryId"
+          :categories="categories"
+          :placeholder="$t('pages.document.list.selectCategoryPlaceholder')"
+        />
+        <span class="text-sm font-medium">
+          {{ $t('pages.document.list.tags') }}
+        </span>
         <Select
           v-model:value="tagIds"
           allow-clear
-          class="min-w-56 flex-1"
+          class="w-full"
           mode="multiple"
           option-filter-prop="label"
           :options="tagOptions"
@@ -188,6 +194,9 @@ function handleClear() {
           show-search
         />
       </div>
+    </template>
+
+    <template #hint>
       <div
         class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
       >

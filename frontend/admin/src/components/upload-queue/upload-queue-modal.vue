@@ -4,11 +4,12 @@ import type {
   UploadTaskStatus,
 } from '@/stores/modules/upload-queue';
 
-import { computed, h, onBeforeUnmount } from 'vue';
+import { computed, h, onBeforeUnmount, watch } from 'vue';
 
 import { RedoOutlined } from '@antdv-next/icons';
 import { formatFileSize } from '@mud/foundation/document';
-import { Button, message, Modal, Progress, Tag, Upload } from 'antdv-next';
+import { useVbenModal } from '@mud/ui/popup';
+import { Button, message, Progress, Tag, Upload } from 'antdv-next';
 
 const props = withDefaults(
   defineProps<{
@@ -40,6 +41,28 @@ const emit = defineEmits<{
 }>();
 
 const UploadDragger = Upload.Dragger;
+
+const [BasicModal, modalApi] = useVbenModal({
+  showCancelButton: false,
+  showConfirmButton: false,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      emit('update:open', false);
+    }
+  },
+});
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      modalApi.open();
+    } else {
+      void modalApi.close();
+    }
+  },
+  { immediate: true },
+);
 
 const summary = computed(() => {
   const list = props.tasks;
@@ -117,7 +140,7 @@ async function flushSelection() {
 }
 
 function close() {
-  emit('update:open', false);
+  void modalApi.close();
 }
 
 onBeforeUnmount(() => {
@@ -129,41 +152,40 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Modal
-    :footer="null"
-    :open="open"
-    :title="title"
-    :width="width"
-    @cancel="close"
-  >
-    <div class="flex flex-col gap-3">
+  <BasicModal :title="title" :width="width">
+    <div class="flex flex-col gap-4">
       <slot name="alerts"></slot>
 
       <slot name="options"></slot>
 
-      <UploadDragger
-        :accept="accept"
-        :before-upload="beforeUpload"
-        :disabled="disabled"
-        :multiple="true"
-        :show-upload-list="false"
-      >
-        <div class="flex flex-col items-center gap-1 py-2">
-          <span class="icon-[lucide--cloud-upload] text-primary size-8"></span>
-          <span class="text-sm">{{ draggerTitle }}</span>
-          <span v-if="draggerHint" class="text-muted-foreground text-xs">
-            {{ draggerHint }}
-          </span>
-        </div>
-      </UploadDragger>
+      <div class="flex flex-col gap-2">
+        <UploadDragger
+          :accept="accept"
+          :before-upload="beforeUpload"
+          :disabled="disabled"
+          :multiple="true"
+          :show-upload-list="false"
+        >
+          <div class="flex flex-col items-center gap-1.5 py-5">
+            <span
+              class="icon-[lucide--cloud-upload] text-primary size-9"
+            ></span>
+            <span class="text-sm font-medium">{{ draggerTitle }}</span>
+            <span v-if="draggerHint" class="text-muted-foreground text-xs">
+              {{ draggerHint }}
+            </span>
+          </div>
+        </UploadDragger>
+        <slot name="hint"></slot>
+      </div>
 
       <div
         v-if="tasks.length > 0"
-        class="bg-muted/30 space-y-2 rounded-lg px-3 py-2"
+        class="border-border bg-muted/20 flex flex-col gap-3 rounded-lg border p-3"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <span class="font-medium">
+            <span class="text-sm font-medium">
               {{ $t('component.uploadQueue.title') }}
             </span>
             <span class="text-muted-foreground">
@@ -258,15 +280,18 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <div v-else class="text-muted-foreground py-3 text-center text-xs">
+      <div
+        v-else
+        class="text-muted-foreground border-border rounded-lg border border-dashed py-4 text-center text-xs"
+      >
         {{ $t('component.uploadQueue.empty') }}
       </div>
-
-      <div class="flex justify-end">
-        <Button @click="close">
-          {{ $t('component.uploadQueue.close') }}
-        </Button>
-      </div>
     </div>
-  </Modal>
+
+    <template #footer>
+      <Button @click="close">
+        {{ $t('component.uploadQueue.close') }}
+      </Button>
+    </template>
+  </BasicModal>
 </template>

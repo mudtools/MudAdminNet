@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 
+import workspaceRoutes from '@/router/routes/modules/ai-knowledge-workspace';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentsPage from '../index.vue';
@@ -180,6 +181,13 @@ describe('文档工作台页面', () => {
 
     expect(state.setTabTitle).toHaveBeenCalledWith('测试知识库 · 文档');
     expect(typeof state.setTabTitle.mock.calls[0]?.[0]).toBe('string');
+  });
+
+  it('工作台路由声明标签页图标', () => {
+    const route = workspaceRoutes.find(
+      (item) => item.name === 'AiKnowledgeWorkspace',
+    );
+    expect(route?.meta?.icon).toBe('lucide:book-open-text');
   });
 
   it('停用库展示常驻停用提示', async () => {

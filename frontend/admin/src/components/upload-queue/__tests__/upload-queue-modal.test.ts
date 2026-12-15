@@ -7,7 +7,45 @@ import UploadQueueModal from '../upload-queue-modal.vue';
 const state = vi.hoisted(() => ({
   beforeUpload: null as any,
   error: vi.fn(),
+  modalApi: null as any,
+  modalOptions: null as any,
 }));
+
+vi.mock('@mud/ui/popup', async () => {
+  const { h, ref } = await import('vue');
+  return {
+    useVbenModal: (options: any) => {
+      state.modalOptions = options;
+      const isOpen = ref(false);
+      const api = {
+        close: () => {
+          isOpen.value = false;
+          options.onOpenChange?.(false);
+        },
+        open: () => {
+          isOpen.value = true;
+          options.onOpenChange?.(true);
+        },
+      };
+      state.modalApi = api;
+      const BasicModal = {
+        name: 'BasicModal',
+        props: ['title', 'width'],
+        setup(props: any, { slots }: any) {
+          return () =>
+            isOpen.value
+              ? h('section', { class: 'modal' }, [
+                  h('header', { class: 'modal-title' }, props.title),
+                  slots.default?.(),
+                  h('footer', { class: 'modal-footer' }, slots.footer?.()),
+                ])
+              : null;
+        },
+      };
+      return [BasicModal, api];
+    },
+  };
+});
 
 vi.mock('@antdv-next/icons', () => {
   const icon = { name: 'Icon', setup: () => () => null };
@@ -16,20 +54,6 @@ vi.mock('@antdv-next/icons', () => {
 
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
-  const Modal = {
-    name: 'Modal',
-    props: ['footer', 'open', 'title', 'width'],
-    emits: ['cancel'],
-    setup(props: any, { slots }: any) {
-      return () =>
-        props.open
-          ? h('section', { class: 'modal' }, [
-              h('header', { class: 'modal-title' }, props.title),
-              slots.default?.(),
-            ])
-          : null;
-    },
-  };
   return {
     Button: {
       name: 'Button',
@@ -49,7 +73,6 @@ vi.mock('antdv-next', async () => {
       },
     },
     message: { error: state.error },
-    Modal,
     Progress: {
       name: 'Progress',
       props: ['percent', 'showInfo', 'size'],
@@ -123,6 +146,7 @@ function mountShell(overrides: Record<string, unknown> = {}) {
     },
     slots: {
       alerts: '<div class="slot-alert">提示</div>',
+      hint: '<div class="slot-hint">限制提示</div>',
       options: '<div class="slot-options">选项</div>',
     },
   });
@@ -137,18 +161,24 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   state.beforeUpload = null;
+  state.modalApi = null;
+  state.modalOptions = null;
 });
 
 describe('公共上传弹窗壳', () => {
-  it('展示标题、提示插槽、选项插槽与空态，关闭时不渲染', async () => {
+  it('使用系统标准弹窗并展示标题、提示、选项与空态，关闭时不渲染', async () => {
     const wrapper = mountShell({ accept: '.pdf' });
     await flushPromises();
 
+    expect(state.modalOptions.showConfirmButton).toBe(false);
+    expect(state.modalOptions.showCancelButton).toBe(false);
     expect(wrapper.find('.modal-title').text()).toBe('上传文档');
+    expect(wrapper.find('.modal-footer').text()).toBe('关闭');
     expect(wrapper.find('.dragger').attributes('data-accept')).toBe('.pdf');
     expect(wrapper.find('.dragger').text()).toContain('拖拽或点击上传');
     expect(wrapper.find('.slot-alert').text()).toBe('提示');
     expect(wrapper.find('.slot-options').text()).toBe('选项');
+    expect(wrapper.find('.slot-hint').text()).toBe('限制提示');
     expect(wrapper.text()).toContain('尚未选择文件');
 
     await wrapper.setProps({ open: false });

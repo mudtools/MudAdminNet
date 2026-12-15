@@ -57,7 +57,11 @@ vi.mock('@/components/upload-queue', async () => {
         state.shellEmit = emit;
         state.shellProps = props;
         return () =>
-          h('div', { class: 'shell' }, [slots.alerts?.(), slots.options?.()]);
+          h('div', { class: 'shell' }, [
+            slots.alerts?.(),
+            slots.options?.(),
+            slots.hint?.(),
+          ]);
       },
     },
   };
@@ -157,7 +161,21 @@ describe('知识库文档上传弹窗', () => {
     expect(wrapper.text()).toContain('pages.ai.knowledge.uploadLimitsHint');
     expect(wrapper.text()).toContain('10.0');
     expect(wrapper.text()).toContain('.pdf');
+    expect(wrapper.text()).toContain('解析档位');
     expect(wrapper.find('.select').attributes('data-value')).toBe('Enhanced');
+  });
+
+  it('打开弹窗时清除已结束的上传记录，关闭时不清理', async () => {
+    const wrapper = mountModal({ open: false });
+    await flushPromises();
+    expect(state.clear).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ open: true });
+    expect(state.clear).toHaveBeenCalledWith('kb1');
+
+    state.clear.mockClear();
+    await wrapper.setProps({ open: false });
+    expect(state.clear).not.toHaveBeenCalled();
   });
 
   it('预检拦截不支持的格式与超限文件，返回错误文案', async () => {

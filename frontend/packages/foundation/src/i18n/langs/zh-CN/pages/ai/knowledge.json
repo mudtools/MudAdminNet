@@ -58,6 +58,7 @@
   "ocrModeEnhanced": "增强",
   "ocrModeVision": "视觉",
   "ocrModeTip": "解析档位：{mode}",
+  "uploadOcrModeLabel": "解析档位",
   "uploadOcrModeTip": "本次上传的解析档位，默认取库级配置",
   "metaFieldsLabel": "元数据：{fields}",
   "vectorized": "已向量化",

@@ -52,7 +52,11 @@ vi.mock('@/components/upload-queue', async () => {
         state.shellEmit = emit;
         state.shellProps = props;
         return () =>
-          h('div', { class: 'shell' }, [slots.alerts?.(), slots.options?.()]);
+          h('div', { class: 'shell' }, [
+            slots.alerts?.(),
+            slots.options?.(),
+            slots.hint?.(),
+          ]);
       },
     },
   };
@@ -164,6 +168,7 @@ describe('文档中心上传弹窗', () => {
     const wrapper = mountModal();
     await flushPromises();
 
+    expect(state.clear).toHaveBeenCalledWith('document-center');
     expect(state.policy).toHaveBeenCalledTimes(1);
     expect(state.shellProps.open).toBe(true);
     expect(state.shellProps.title).toBe('上传文档');
@@ -173,19 +178,23 @@ describe('文档中心上传弹窗', () => {
       'c2',
     );
     expect(wrapper.find('.tag-select').attributes('data-value')).toBe('t1');
+    expect(wrapper.text()).toContain('分类');
+    expect(wrapper.text()).toContain('标签');
     expect(wrapper.text()).toContain('关闭弹窗不会中断上传');
     expect(wrapper.text()).toContain('pages.document.list.uploadLimitsHint');
     expect(wrapper.text()).toContain('上传后进入草稿态');
     expect(wrapper.text()).toContain('.pdf');
   });
 
-  it('关闭状态不加载策略，重新打开时刷新默认值', async () => {
+  it('关闭状态不加载策略，重新打开时清除记录并刷新默认值', async () => {
     const wrapper = mountModal({ open: false });
     await flushPromises();
     expect(state.policy).not.toHaveBeenCalled();
+    expect(state.clear).not.toHaveBeenCalled();
 
     await wrapper.setProps({ open: true });
     await flushPromises();
+    expect(state.clear).toHaveBeenCalledWith('document-center');
     expect(state.policy).toHaveBeenCalledTimes(1);
     expect(wrapper.find('.category-select').attributes('data-value')).toBe(
       'c2',

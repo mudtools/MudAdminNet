@@ -43,6 +43,16 @@ watch(
     ocrMode.value = props.defaultOcrMode;
   },
 );
+/** 重新打开弹窗时清掉上次已结束的记录，尚未完成的任务仍保留在后台队列中 */
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      uploadStore.clear(props.knowledgeId);
+    }
+  },
+  { immediate: true },
+);
 
 const ocrModeOptions = computed(() => [
   { label: t('pages.ai.knowledge.ocrModeBasic'), value: 'Basic' },
@@ -206,18 +216,29 @@ function handleClear() {
     </template>
 
     <template #options>
-      <div class="flex flex-wrap items-center gap-3">
-        <Tooltip :title="$t('pages.ai.knowledge.uploadOcrModeTip')">
-          <Select
-            v-model:value="ocrMode"
-            :disabled="disabled"
-            :options="ocrModeOptions"
-            class="w-32"
-          />
-        </Tooltip>
-        <span v-if="limitsHint" class="text-muted-foreground text-xs">
-          {{ limitsHint }}
-        </span>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div class="flex items-center gap-1.5">
+          <span class="text-sm font-medium">
+            {{ $t('pages.ai.knowledge.uploadOcrModeLabel') }}
+          </span>
+          <Tooltip :title="$t('pages.ai.knowledge.uploadOcrModeTip')">
+            <span
+              class="icon-[lucide--circle-help] text-muted-foreground size-4 cursor-help"
+            ></span>
+          </Tooltip>
+        </div>
+        <Select
+          v-model:value="ocrMode"
+          :disabled="disabled"
+          :options="ocrModeOptions"
+          class="w-32"
+        />
+      </div>
+    </template>
+
+    <template #hint>
+      <div v-if="limitsHint" class="text-muted-foreground text-xs">
+        {{ limitsHint }}
       </div>
     </template>
   </UploadQueueModal>

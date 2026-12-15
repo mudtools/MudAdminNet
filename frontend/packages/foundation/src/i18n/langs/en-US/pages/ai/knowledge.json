@@ -58,6 +58,7 @@
   "ocrModeEnhanced": "Enhanced",
   "ocrModeVision": "Vision",
   "ocrModeTip": "Parsing tier: {mode}",
+  "uploadOcrModeLabel": "Parsing Tier",
   "uploadOcrModeTip": "Parsing tier for this upload; defaults to the knowledge base setting",
   "metaFieldsLabel": "Metadata: {fields}",
   "vectorized": "Vectorized",

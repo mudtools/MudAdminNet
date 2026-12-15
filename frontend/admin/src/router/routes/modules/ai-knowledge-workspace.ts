@@ -14,6 +14,7 @@ const routes: RouteRecordRaw[] = [
       // 侧栏保持高亮「知识库」（use-mixed-menu 读取 activePath）
       activePath: '/ai-knowledge/library',
       hideInMenu: true,
+      icon: 'lucide:book-open-text',
       // 刻意不缓存：切回标签页时重新取数，避免缓存与实时状态不一致
       keepAlive: false,
       title: 'pages.ai.knowledge.workspaceTitle',
