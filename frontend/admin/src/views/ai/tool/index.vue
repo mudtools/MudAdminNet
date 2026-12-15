@@ -44,8 +44,7 @@ const gridOptions = withDefaultVxeGridOptions<AiToolItem>({
   // 数据由 loadTable() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
   proxyConfig: { autoLoad: false },
   rowConfig: { keyField: 'toolKey' },
-  // 标题、视图切换与刷新统一放在页头，表格不再重复渲染工具栏
-  toolbarConfig: { enabled: false },
+  toolbarConfig: { slots: { buttons: 'toolbar-left' } },
   id: 'system-ai-tool-index',
 });
 
@@ -104,12 +103,9 @@ function handleGrant(row: AiToolItem) {
     >
       <div class="flex h-full flex-col gap-3">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <div class="text-[16px] font-medium">
-            {{ $t('pages.ai.tool.listTitle') }}
-          </div>
-          <span class="bg-border mx-1 h-5 w-px shrink-0" />
           <ViewModeSwitch v-model="viewMode" />
-          <Button class="ml-auto" :icon="h(ReloadOutlined)" @click="refresh">
+          <span class="bg-border mx-1 h-5 w-px shrink-0" />
+          <Button :icon="h(ReloadOutlined)" @click="refresh">
             {{ $t('pages.common.refresh') }}
           </Button>
         </div>
@@ -121,6 +117,11 @@ function handleGrant(row: AiToolItem) {
             v-bind="gridOptions"
             class="pt-0 pb-2"
           >
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.tool.listTitle') }}
+              </div>
+            </template>
             <template #toolIdentifier="{ row }">
               <span class="font-mono text-xs">{{ row.name }}</span>
             </template>
@@ -149,6 +150,9 @@ function handleGrant(row: AiToolItem) {
               <div class="text-muted-foreground py-10 text-sm">
                 {{ $t('pages.ai.tool.empty') }}
               </div>
+            </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
             </template>
           </VxeGrid>
 
