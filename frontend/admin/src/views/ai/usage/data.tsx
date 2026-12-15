@@ -32,43 +32,48 @@ export function usageColumns(
           };
 
   return [
-    { type: 'seq', title: 'pages.common.serial', width: 60, align: 'center' },
+    {
+      type: 'seq',
+      title: t('pages.common.serial'),
+      width: 60,
+      align: 'center',
+    },
     targetColumn,
     {
       field: 'scene',
       slots: { default: 'scene' },
-      title: 'pages.ai.usage.scene',
+      title: t('pages.ai.usage.scene'),
       width: 110,
     },
-    { field: 'calls', title: 'pages.ai.usage.calls', width: 100 },
+    { field: 'calls', title: t('pages.ai.usage.calls'), width: 100 },
     {
       field: 'failures',
       slots: { default: 'failures' },
-      title: 'pages.ai.usage.failures',
+      title: t('pages.ai.usage.failures'),
       width: 100,
     },
     {
       field: 'successRate',
       slots: { default: 'successRate' },
-      title: 'pages.ai.usage.successRate',
+      title: t('pages.ai.usage.successRate'),
       width: 120,
     },
     {
       field: 'tokens',
       slots: { default: 'tokens' },
-      title: 'pages.ai.usage.tokens',
+      title: t('pages.ai.usage.tokens'),
       width: 180,
     },
     {
       field: 'avgDurationMs',
       slots: { default: 'duration' },
-      title: 'pages.ai.usage.avgDuration',
+      title: t('pages.ai.usage.avgDuration'),
       width: 130,
     },
     {
       field: 'action',
       slots: { default: 'action' },
-      title: 'pages.common.action',
+      title: t('pages.common.action'),
       width: 90,
       align: 'center',
     },

@@ -168,110 +168,112 @@ const summaryExact = computed(() =>
   props.summary ? summaryLine(props.summary, false) : '',
 );
 
-const columns: VxeGridProps<AiUsageRecord>['columns'] = [
+const columns = computed<VxeGridProps<AiUsageRecord>['columns']>(() => [
   {
     type: 'seq',
-    title: 'pages.common.serial',
+    title: t('pages.common.serial'),
     width: 60,
     align: 'center',
   },
   {
     field: 'createTime',
-    title: 'pages.ai.usage.detailTime',
+    title: t('pages.ai.usage.detailTime'),
     width: 170,
     align: 'center',
     slots: { default: 'createTime' },
   },
   {
     field: 'userName',
-    title: 'pages.ai.usage.detailUser',
+    title: t('pages.ai.usage.detailUser'),
     width: 130,
     align: 'center',
     slots: { default: 'userName' },
   },
   {
     field: 'status',
-    title: 'pages.ai.usage.detailStatus',
+    title: t('pages.ai.usage.detailStatus'),
     width: 90,
     align: 'center',
     slots: { default: 'status' },
   },
   {
     field: 'type',
-    title: 'pages.ai.usage.detailType',
+    title: t('pages.ai.usage.detailType'),
     width: 160,
     align: 'center',
     slots: { default: 'type' },
   },
   {
     field: 'degradedFrom',
-    title: 'pages.ai.usage.detailDegradedFrom',
+    title: t('pages.ai.usage.detailDegradedFrom'),
     minWidth: 150,
     align: 'center',
     slots: { default: 'degradedFrom' },
   },
   {
     field: 'tokens',
-    title: 'pages.ai.usage.tokens',
+    title: t('pages.ai.usage.tokens'),
     width: 180,
     align: 'right',
     slots: { default: 'tokens' },
   },
   {
     field: 'durationMs',
-    title: 'pages.ai.usage.detailDuration',
+    title: t('pages.ai.usage.detailDuration'),
     width: 110,
     align: 'right',
     slots: { default: 'duration' },
   },
-];
+]);
 
 const tableRef = useTemplateRef<VxeGridInstance<AiUsageRecord>>('tableRef');
 
-const gridOptions = withDefaultVxeGridOptions<AiUsageRecord>({
-  columns,
-  height: 'auto',
-  id: 'ai-usage-detail-modal',
-  keepSource: true,
-  pagerConfig: { pageSize: PAGE_SIZE },
-  proxyConfig: {
-    autoLoad: false,
-    showLoading: true,
-    ajax: {
-      query: async ({ page }) => {
-        const current = ++loadRequestSeq;
-        if (!hasTarget.value) {
-          return { rows: [], total: 0 };
-        }
-        try {
-          const result = await aiUsageRecords({
-            days: props.days,
-            deptId: props.deptId,
-            modelKey: props.modelKey,
-            pageNum: page.currentPage,
-            pageSize: page.pageSize,
-            scene: props.scene,
-            userId: props.userId,
-          });
-          if (current === loadRequestSeq) {
-            error.value = '';
+const gridOptions = computed(() =>
+  withDefaultVxeGridOptions<AiUsageRecord>({
+    columns: columns.value,
+    height: 'auto',
+    id: 'ai-usage-detail-modal',
+    keepSource: true,
+    pagerConfig: { pageSize: PAGE_SIZE },
+    proxyConfig: {
+      autoLoad: false,
+      showLoading: true,
+      ajax: {
+        query: async ({ page }) => {
+          const current = ++loadRequestSeq;
+          if (!hasTarget.value) {
+            return { rows: [], total: 0 };
           }
-          return { rows: result.rows ?? [], total: result.total ?? 0 };
-        } catch (caught) {
-          if (current === loadRequestSeq) {
-            error.value =
-              caught instanceof Error
-                ? caught.message
-                : t('pages.ai.usage.detailLoadFailed');
+          try {
+            const result = await aiUsageRecords({
+              days: props.days,
+              deptId: props.deptId,
+              modelKey: props.modelKey,
+              pageNum: page.currentPage,
+              pageSize: page.pageSize,
+              scene: props.scene,
+              userId: props.userId,
+            });
+            if (current === loadRequestSeq) {
+              error.value = '';
+            }
+            return { rows: result.rows ?? [], total: result.total ?? 0 };
+          } catch (caught) {
+            if (current === loadRequestSeq) {
+              error.value =
+                caught instanceof Error
+                  ? caught.message
+                  : t('pages.ai.usage.detailLoadFailed');
+            }
+            return { rows: [], total: 0 };
           }
-          return { rows: [], total: 0 };
-        }
+        },
       },
     },
-  },
-  rowConfig: { keyField: 'id' },
-  toolbarConfig: { enabled: false },
-});
+    rowConfig: { keyField: 'id' },
+    toolbarConfig: { enabled: false },
+  }),
+);
 
 // 弹窗按需挂载内容，打开或下钻目标变化时等表格实例就绪后回到第一页查询
 watch(

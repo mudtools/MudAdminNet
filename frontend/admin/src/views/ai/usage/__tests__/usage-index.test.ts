@@ -194,6 +194,26 @@ describe('AI 用量分析页', () => {
       slots: { buttons: 'toolbar-left' },
     });
     expect(captured.options.rowClassName).toBe('hover:cursor-pointer');
+    // 列标题与维度切换项都必须经 t() 翻译，页面不得渲染裸 i18n key
+    expect(captured.options.columns.map((column: any) => column.title)).toEqual(
+      [
+        '序号',
+        '模型',
+        '场景',
+        '调用',
+        '失败',
+        '成功率',
+        'Token（入 / 出）',
+        '平均耗时',
+        '操作',
+      ],
+    );
+    expect(
+      wrapper
+        .find('.grid-toolbar')
+        .findAll('.segmented button')
+        .map((node) => node.text()),
+    ).toEqual(['按模型', '按用户', '按部门']);
     const toolbar = wrapper.find('.grid-toolbar');
     expect(toolbar.text()).toContain('按模型与场景汇总');
     expect(toolbar.text()).toContain('点击汇总行');
