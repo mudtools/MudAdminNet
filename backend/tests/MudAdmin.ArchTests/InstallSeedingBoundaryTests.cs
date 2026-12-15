@@ -13,6 +13,7 @@ public sealed class InstallSeedingBoundaryTests
 {
     private const string Seeding = "MudAdmin.Seeding";
     private const string Install = "MudAdmin.Install";
+    private const string Hosting = "MudAdmin.Hosting";
 
     private static readonly Assembly SeedingAssembly = typeof(MudAdmin.Seeding.InstallSeedCatalog).Assembly;
     private static readonly Assembly InstallAssembly = typeof(MudAdmin.Install.InstallExtensions).Assembly;
@@ -135,7 +136,7 @@ public sealed class InstallSeedingBoundaryTests
     [Fact]
     public void G6_名称与内容不得再次分离()
     {
-        foreach (var project in new[] { Seeding, Install })
+        foreach (var project in new[] { Seeding, Install, Hosting })
         {
             var csproj = Path.Combine(BackendRoot(), "framework", project, project + ".csproj");
             var rootNs = XDocument.Load(csproj).Descendants("RootNamespace").Select(e => e.Value).FirstOrDefault();

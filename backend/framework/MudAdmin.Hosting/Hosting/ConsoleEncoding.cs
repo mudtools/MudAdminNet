@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 
-namespace MudAdmin.Infrastructure.Hosting;
+namespace MudAdmin.Hosting;
 
 /// <summary>
 /// 控制台输出编码统一到 UTF-8：Windows 控制台默认代码页（CI runner 为 CP437）为单字节编码，

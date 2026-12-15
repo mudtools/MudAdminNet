@@ -28,10 +28,11 @@
     <PackageReference Include="Mediator.Abstractions" />
   </ItemGroup>
 
-  <!-- LogicalName 必须保持不变：InstallService.Quartz.cs 按该名字读取内嵌脚本 -->
+  <!-- LogicalName 必须与 Persistence/QuartzScripts.cs 的 QuartzResourcePrefix 保持一致：
+       InstallService.Quartz.cs 与启动期自愈都按该名字读取内嵌脚本 -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\db\quartz\*.sql"
-                      LogicalName="MudAdmin.Infrastructure.Install.Quartz.%(Filename)%(Extension)" />
+                      LogicalName="MudAdmin.Platform.Scheduling.Quartz.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

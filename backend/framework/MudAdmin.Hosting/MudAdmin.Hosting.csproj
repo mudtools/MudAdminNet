@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <RootNamespace>MudAdmin.Infrastructure</RootNamespace>
+    <RootNamespace>MudAdmin.Hosting</RootNamespace>
   </PropertyGroup>
 
   <!-- 执行端组合根（JobWorker / AiWorker 共用）：配置加载与自检、可观测、宿主上下文、

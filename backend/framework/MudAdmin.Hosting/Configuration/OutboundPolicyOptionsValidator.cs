@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Infrastructure.Configuration;
+namespace MudAdmin.Hosting.Configuration;
 
 /// <summary>
 /// 出站策略启动校验（对应 docs/需求说明-01-系统基础设施.md FR-2.5 的空值语义单一化）：

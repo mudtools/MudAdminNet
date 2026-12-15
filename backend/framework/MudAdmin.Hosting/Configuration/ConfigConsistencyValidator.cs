@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Infrastructure.Configuration;
+namespace MudAdmin.Hosting.Configuration;
 
 /// <summary>配置自检问题级别</summary>
 public enum ConfigIssueLevel

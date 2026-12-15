@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 
-namespace MudAdmin.Infrastructure.Permissions;
+namespace MudAdmin.Hosting.Permissions;
 
 /// <summary>资源访问描述符目录：从模块注册的 <see cref="ResourceAccessDescriptor"/> 单例构建。</summary>
 public sealed class ResourceAccessCatalog : IResourceAccessCatalog

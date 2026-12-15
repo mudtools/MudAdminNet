@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Push;
 
-namespace MudAdmin.Infrastructure.Push;
+namespace MudAdmin.Hosting.Push;
 
 /// <summary>
 /// 推送会话端口的空实现（兜底注册）

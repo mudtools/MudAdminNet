@@ -9,7 +9,8 @@ namespace MudAdmin.Platform.Scheduling.Persistence;
 /// </summary>
 public static class QuartzScripts
 {
-    private const string QuartzResourcePrefix = "MudAdmin.Infrastructure.Install.Quartz.QRTZ_";
+    // 资源名前缀必须与 MudAdmin.Platform.Scheduling.csproj 的 EmbeddedResource LogicalName 完全一致
+    private const string QuartzResourcePrefix = "MudAdmin.Platform.Scheduling.Quartz.QRTZ_";
 
     /// <summary>
     /// 嵌入式方言脚本里的默认表前缀（db/quartz 的脚本以 QRTZ_ 写死，切分后按实际前缀重写）。

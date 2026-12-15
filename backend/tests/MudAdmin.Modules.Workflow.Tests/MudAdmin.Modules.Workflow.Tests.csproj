@@ -31,7 +31,7 @@
     <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
     <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Hosting\MudAdmin.Hosting.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Identity\MudAdmin.Identity.csproj" />

@@ -16,7 +16,7 @@
     <Project Path="framework/MudAdmin.Domain/MudAdmin.Domain.csproj" />
     <Project Path="framework/MudAdmin.Identity/MudAdmin.Identity.csproj" />
     <Project Path="framework/MudAdmin.Infrastructure.Abstractions/MudAdmin.Infrastructure.Abstractions.csproj" />
-    <Project Path="framework/MudAdmin.Infrastructure.Hosting/MudAdmin.Infrastructure.Hosting.csproj" />
+    <Project Path="framework/MudAdmin.Hosting/MudAdmin.Hosting.csproj" />
     <Project Path="framework/MudAdmin.Seeding/MudAdmin.Seeding.csproj" />
     <Project Path="framework/MudAdmin.Install/MudAdmin.Install.csproj" />
     <Project Path="framework/MudAdmin.Persistence.FreeSql/MudAdmin.Persistence.FreeSql.csproj" />

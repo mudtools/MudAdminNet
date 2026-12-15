@@ -159,7 +159,7 @@ mudadmin/
 │   │   ├── MudAdmin.Domain/               # System domain aggregates (System / Tool / Shared)
 │   │   ├── MudAdmin.Application/          # Use cases: Command / Query / Handler / pipeline behaviors
 │   │   ├── MudAdmin.Infrastructure.Abstractions/ # Abstractions modules may reference (mapping SPI / job base classes / install seeds)
-│   │   ├── MudAdmin.Infrastructure.Hosting/      # Shared host kernel: configuration / context / permissions / push / serialization / observability
+│   │   ├── MudAdmin.Hosting/              # Shared host kernel: configuration / context / permissions / push / serialization / observability
 │   │   ├── MudAdmin.Documents/            # Document capabilities: Excel / PDF / printing / text extraction / OCR
 │   │   ├── MudAdmin.Persistence.FreeSql/  # FreeSql persistence, Outbox / Inbox, read models, unified resource grants
 │   │   ├── MudAdmin.Caching.Redis/        # Redis cache, sessions and message bus

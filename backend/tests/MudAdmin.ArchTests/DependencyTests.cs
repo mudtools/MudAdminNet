@@ -130,6 +130,7 @@ public class DependencyTests
                 "StackExchange.Redis",
                 "Microsoft.AspNetCore",
                 "MudAdmin.Infrastructure",
+                "MudAdmin.Hosting",
                 "MudAdmin.Install",
                 "MudAdmin.Seeding")
             .GetResult();
@@ -344,6 +345,7 @@ public class DependencyTests
             "MudAdmin.Documents",
             "MudAdmin.Caching.Redis",
             "MudAdmin.Infrastructure",
+            "MudAdmin.Hosting",
             "MudAdmin.Install",
             "MudAdmin.Seeding",
         };
@@ -460,7 +462,7 @@ public class DependencyTests
     {
         var result = Types.InAssembly(SharedKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("MudAdmin.Api", "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding")
+            .HaveDependencyOnAny("MudAdmin.Api", "MudAdmin.Application", "MudAdmin.Domain", "MudAdmin.Infrastructure", "MudAdmin.Hosting", "MudAdmin.Install", "MudAdmin.Seeding")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
@@ -533,7 +535,7 @@ public class DependencyTests
         var result = Types.InAssembly(Api)
             .That().ResideInNamespaceMatching("^MudAdmin\\.Api\\.Controllers")
             .ShouldNot()
-            .HaveDependencyOnAny("FreeSql", "MudAdmin.Infrastructure", "MudAdmin.Install", "MudAdmin.Seeding")
+            .HaveDependencyOnAny("FreeSql", "MudAdmin.Infrastructure", "MudAdmin.Hosting", "MudAdmin.Install", "MudAdmin.Seeding")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));

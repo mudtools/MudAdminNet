@@ -26,7 +26,7 @@ namespace MudAdmin.Platform;
 /// <summary>
 /// 运行时平台装配：IP 归属地、MQTT、邮件/短信/原生推送通知、翻译、集成事件默认传输、健康检查。
 /// 对象存储见 <c>MudAdmin.Platform.Storage.AddMudAdminStorage</c>，调度见
-/// <c>MudAdmin.Platform.Scheduling.AddMudAdminScheduling</c>，字段加密见 Infrastructure.Hosting。
+/// <c>MudAdmin.Platform.Scheduling.AddMudAdminScheduling</c>，字段加密见 MudAdmin.Hosting。
 /// </summary>
 public static class PlatformServiceCollectionExtensions
 {
