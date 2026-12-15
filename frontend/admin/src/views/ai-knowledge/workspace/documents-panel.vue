@@ -8,7 +8,7 @@ import type { ID, PageQuery } from '@/api/common';
 import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { computed, h, ref, useTemplateRef, watch } from 'vue';
+import { computed, h, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 
 import {
   aiKnowledgeBatchRemove,
@@ -17,10 +17,8 @@ import {
   aiKnowledgeDocumentExport,
   aiKnowledgeDocuments,
   aiKnowledgeDownload,
-  aiKnowledgeLimits,
   aiKnowledgeRemoveDocument,
   aiKnowledgeReprocess,
-  aiKnowledgeUpload,
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 import {
@@ -28,6 +26,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { useAiKnowledgeUploadStore } from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
   ClearOutlined,
@@ -36,7 +35,6 @@ import {
   EyeOutlined,
   MoreOutlined,
   PlusOutlined,
-  RedoOutlined,
   StopOutlined,
   SyncOutlined,
   ThunderboltOutlined,
@@ -45,17 +43,14 @@ import {
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
-  Alert,
   Button,
   Dropdown,
   message,
   Modal,
   Progress,
-  Select,
   Space,
   Tag,
   Tooltip,
-  Upload,
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -68,8 +63,8 @@ import {
   pickReprocessableDocuments,
 } from '../utils/helpers';
 import DocumentPickerModal from './document-picker-modal.vue';
+import DocumentUploadModal from './document-upload-modal.vue';
 import DocumentsSearchForm from './documents-search.vue';
-import { useDocumentUpload } from './use-document-upload';
 
 defineOptions({ name: 'AiKnowledgeDocumentsPanel' });
 
@@ -325,126 +320,46 @@ function clearFilter() {
   reload();
 }
 
-// —— 上传队列 ——
+// —— 上传入口 ——
 
-/**
- * 本次上传的解析档位：初始化取库级默认，可在上传前临时覆盖；
- * 库级默认变化（表单保存后刷新摘要）时跟随重置，避免残留旧库的档位。
- */
-const uploadOcrMode = ref<AiKnowledgeOcrMode>(props.knowledge.defaultOcrMode);
-watch(
-  () => props.knowledge.defaultOcrMode,
-  (mode) => {
-    uploadOcrMode.value = mode;
-  },
+const uploadStore = useAiKnowledgeUploadStore();
+const uploadOpen = ref(false);
+
+/** 当前库排队中 / 上传中的任务数：工具栏按钮据此展示后台进度并保持可点击 */
+const uploadActiveCount = computed(
+  () =>
+    uploadStore
+      .tasksOf(props.knowledgeId)
+      .filter((task) => task.status === 'queued' || task.status === 'uploading')
+      .length,
 );
-const uploadOcrModeOptions = computed(() => [
-  { value: 'Basic', label: t('pages.ai.knowledge.ocrModeBasic') },
-  { value: 'Enhanced', label: t('pages.ai.knowledge.ocrModeEnhanced') },
-  { value: 'Vision', label: t('pages.ai.knowledge.ocrModeVision') },
-]);
 
-const limits = ref<null | {
-  allowedExtensions: string[];
-  maxDocumentBytes: number;
-}>(null);
-/** 上传限制拉取失败时提示"将由服务端校验"，避免用户传完才被拒 */
-const limitsFailed = ref(false);
-void aiKnowledgeLimits()
-  .then((value) => {
-    limits.value = value;
-    limitsFailed.value = false;
-  })
-  .catch(() => {
-    limits.value = null;
-    limitsFailed.value = true;
-  });
-
-const {
-  clear,
-  enqueue,
-  results,
-  retry,
-  succeededCount,
-  totalCount,
-  uploading,
-} = useDocumentUpload({
-  confirmDuplicate: async (file) => {
-    // 跨页查重：仅比对当前页会漏掉其它页的同名同大小文件，改为按文件名查询后再比对大小。
-    let duplicated = false;
-    try {
-      const resp = await aiKnowledgeDocuments(props.knowledgeId, {
-        keyword: file.name,
-        pageNum: 1,
-        pageSize: 200,
-      });
-      duplicated = (resp?.rows ?? []).some(
-        (row) => row.fileName === file.name && row.fileSize === file.size,
-      );
-    } catch {
-      // 查重失败不阻断上传：退化为当前页比对。
-      const tableData = tableRef.value?.getTableData?.().tableData ?? [];
-      duplicated = tableData.some(
-        (row) => row.fileName === file.name && row.fileSize === file.size,
-      );
-    }
-    if (!duplicated) {
-      return true;
-    }
-    return await new Promise<boolean>((resolve) => {
-      Modal.confirm({
-        content: t('pages.ai.knowledge.duplicateUploadTip'),
-        onCancel: () => resolve(false),
-        onOk: () => resolve(true),
-        title: t('pages.ai.knowledge.uploadDocument'),
-      });
-    });
-  },
-  message,
-  onSettled: async () => {
-    refresh();
-    emit('changed');
-  },
-  t,
-  upload: (file) =>
-    aiKnowledgeUpload(props.knowledgeId, file, uploadOcrMode.value),
-});
-
-/** 上传按钮禁用：上传中或知识库已停用（停用库由后端拒绝，前端提前告知原因） */
-const uploadDisabled = computed(
-  () => uploading.value || !knowledgeEnabled.value,
-);
+/** 上传按钮仅按库启停禁用（后台有任务时仍可点开弹窗查看进度） */
+const uploadDisabled = computed(() => !knowledgeEnabled.value);
 const uploadDisabledReason = computed(() =>
   knowledgeEnabled.value ? '' : t('pages.ai.knowledge.knowledgeDisabledTip'),
 );
 
-function beforeUpload(file: File) {
-  const current = limits.value;
-  if (!current) {
-    return true;
+function openUploadModal() {
+  if (!canUpload.value) {
+    return;
   }
-  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
-  if (!current.allowedExtensions.includes(extension)) {
-    message.error(
-      t('pages.ai.knowledge.fileTypeUnsupported', {
-        types: current.allowedExtensions.join('、'),
-      }),
-    );
-    return false;
-  }
-  if (file.size > current.maxDocumentBytes) {
-    const maxMb = (current.maxDocumentBytes / 1024 / 1024).toFixed(1);
-    message.error(t('pages.ai.knowledge.fileTooLarge', { size: maxMb }));
-    return false;
-  }
-  return true;
+  uploadOpen.value = true;
 }
 
-function handleUpload(options: { file: Blob | string }) {
-  if (options.file instanceof Blob) {
-    void enqueue(options.file as File);
-  }
+let unsubscribeSettled: (() => void) | null = null;
+
+/** 批次结束且至少成功一个文件时刷新当前页并通知父级更新摘要 */
+function subscribeSettled() {
+  unsubscribeSettled?.();
+  unsubscribeSettled = uploadStore.onSettled(props.knowledgeId, () => {
+    refresh();
+    emit('changed');
+  });
 }
+subscribeSettled();
+watch(() => props.knowledgeId, subscribeSettled);
+onBeforeUnmount(() => unsubscribeSettled?.());
 
 /** 当前筛选条件；导出与列表共用，空值不下发 */
 function currentFilters() {
@@ -877,47 +792,28 @@ function fileNameTip(document: AiKnowledgeDocument) {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
-    <Alert
-      v-if="limitsFailed"
-      :message="$t('pages.ai.knowledge.limitsUnavailable')"
-      show-icon
-      type="warning"
-    />
     <DocumentsSearchForm
       ref="searchFormRef"
       @reset="reload"
       @submit="handleSearchSubmit"
     >
       <template #toolbar>
-        <Tooltip
-          v-if="canUpload"
-          :title="$t('pages.ai.knowledge.uploadOcrModeTip')"
-        >
-          <Select
-            v-model:value="uploadOcrMode"
-            :disabled="uploadDisabled"
-            :options="uploadOcrModeOptions"
-            class="w-24"
-          />
-        </Tooltip>
         <Tooltip v-if="canUpload" :title="uploadDisabledReason">
           <span>
-            <Upload
-              :accept="limits?.allowedExtensions.join(',') ?? ''"
-              :before-upload="beforeUpload"
-              :custom-request="handleUpload"
+            <Button
               :disabled="uploadDisabled"
-              :show-upload-list="false"
-              multiple
+              :icon="h(UploadOutlined)"
+              type="primary"
+              @click="openUploadModal"
             >
-              <Button
-                :icon="h(UploadOutlined)"
-                :loading="uploading"
-                type="primary"
-              >
-                {{ $t('pages.ai.knowledge.uploadDocument') }}
-              </Button>
-            </Upload>
+              {{
+                uploadActiveCount > 0
+                  ? $t('pages.ai.knowledge.uploadQueueActive', {
+                      count: uploadActiveCount,
+                    })
+                  : $t('pages.ai.knowledge.uploadDocument')
+              }}
+            </Button>
           </span>
         </Tooltip>
         <Tooltip :title="importDisabledReason">
@@ -957,61 +853,6 @@ function fileNameTip(document: AiKnowledgeDocument) {
         </Button>
       </template>
     </DocumentsSearchForm>
-
-    <div
-      v-if="totalCount > 0"
-      class="bg-muted/30 space-y-1 rounded-lg px-3 py-2"
-    >
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span class="font-medium">
-            {{ $t('pages.ai.knowledge.uploadQueueTitle') }}
-          </span>
-          <span class="text-muted-foreground">
-            {{
-              $t('pages.ai.knowledge.uploadQueueTotal', {
-                count: totalCount,
-              })
-            }}
-          </span>
-          <span class="text-emerald-600">
-            {{
-              $t('pages.ai.knowledge.uploadQueueSucceeded', {
-                count: succeededCount,
-              })
-            }}
-          </span>
-          <span v-if="results.length > 0" class="text-red-500">
-            {{
-              $t('pages.ai.knowledge.uploadQueueFailed', {
-                count: results.length,
-              })
-            }}
-          </span>
-        </div>
-        <Button size="small" type="link" @click="clear">
-          {{ $t('pages.ai.knowledge.clearRecords') }}
-        </Button>
-      </div>
-      <div
-        v-for="(task, index) in results"
-        :key="`${task.name}-${index}`"
-        class="flex items-center justify-between gap-2 text-xs"
-      >
-        <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
-        <span class="min-w-0 flex-1 truncate text-red-500">{{
-          task.error
-        }}</span>
-        <Button
-          :icon="h(RedoOutlined)"
-          size="small"
-          type="link"
-          @click="retry(index)"
-        >
-          {{ $t('pages.ai.knowledge.retry') }}
-        </Button>
-      </div>
-    </div>
 
     <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
       <VxeGrid
@@ -1221,23 +1062,21 @@ function fileNameTip(document: AiKnowledgeDocument) {
               </span>
               <Tooltip v-if="canUpload" :title="uploadDisabledReason">
                 <span>
-                  <Upload
-                    :accept="limits?.allowedExtensions.join(',') ?? ''"
-                    :before-upload="beforeUpload"
-                    :custom-request="handleUpload"
+                  <Button
                     :disabled="uploadDisabled"
-                    :show-upload-list="false"
-                    multiple
+                    :icon="h(UploadOutlined)"
+                    size="small"
+                    type="primary"
+                    @click="openUploadModal"
                   >
-                    <Button
-                      :icon="h(UploadOutlined)"
-                      :loading="uploading"
-                      size="small"
-                      type="primary"
-                    >
-                      {{ $t('pages.ai.knowledge.uploadDocument') }}
-                    </Button>
-                  </Upload>
+                    {{
+                      uploadActiveCount > 0
+                        ? $t('pages.ai.knowledge.uploadQueueActive', {
+                            count: uploadActiveCount,
+                          })
+                        : $t('pages.ai.knowledge.uploadDocument')
+                    }}
+                  </Button>
                 </span>
               </Tooltip>
               <Tooltip :title="importDisabledReason">
@@ -1269,6 +1108,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
       v-model:open="pickerOpen"
       :knowledge-id="knowledgeId"
       @changed="handlePickerChanged"
+    />
+
+    <DocumentUploadModal
+      v-model:open="uploadOpen"
+      :default-ocr-mode="knowledge.defaultOcrMode"
+      :disabled="uploadDisabled"
+      :knowledge-id="knowledgeId"
+      :knowledge-name="knowledge.name"
     />
   </div>
 </template>

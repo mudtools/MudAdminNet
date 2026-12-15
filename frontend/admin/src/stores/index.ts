@@ -2,6 +2,7 @@ export { useAuthStore } from './auth';
 export {
   getTabKey,
   useAccessStore,
+  useAiKnowledgeUploadStore,
   useTabbarStore,
   useUserStore,
 } from './modules';
