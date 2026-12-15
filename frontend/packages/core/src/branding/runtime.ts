@@ -25,6 +25,16 @@ const PLATFORM_SUFFIX: Record<BrandPlatform, string> = {
   biz: BIZ_APP_SUFFIX,
 };
 
+/** 各端默认副标题对应的文案键，用于按当前语言解析默认后缀。 */
+const PLATFORM_SUBTITLE_KEY: Record<BrandPlatform, string> = {
+  admin: 'common.brand.adminSubtitle',
+  app: 'common.brand.appSubtitle',
+  biz: 'common.brand.bizSubtitle',
+};
+
+/** 文案解析器：由端侧注入 i18n 的 t 函数，未注入时退回中文构建期默认值。 */
+export type BrandTextLocalizer = (key: string) => string;
+
 /**
  * 品牌运行期状态：默认值来自构建期常量，登录后由 `loadBrandSettings` 覆盖。
  * 只保存「原始配置值」，平台后缀在读取时按端拼接，避免把三端不同的端类型固化成一个全局值。
@@ -34,13 +44,21 @@ export const brandSettings = reactive({
   platform: '',
 });
 
-export function getBrandTexts(platform: BrandPlatform): {
+export function getBrandTexts(
+  platform: BrandPlatform,
+  localize?: BrandTextLocalizer,
+): {
   name: string;
   subtitle: string;
 } {
+  const fallback = PLATFORM_SUFFIX[platform];
+  const key = PLATFORM_SUBTITLE_KEY[platform];
+  const translated = localize?.(key);
   return {
     name: brandSettings.name || BRAND_NAME,
-    subtitle: brandSettings.platform || PLATFORM_SUFFIX[platform],
+    subtitle:
+      brandSettings.platform ||
+      (translated && translated !== key ? translated : fallback),
   };
 }
 
