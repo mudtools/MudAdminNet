@@ -7,6 +7,7 @@ import type {
   AiRuntimeInfo,
   AiSessionSummaryItem,
 } from '@mud/contracts/ai';
+import type { AiActiveSessionSnapshot } from '@mud/core/ai';
 
 import type { AiViewContext } from './provider';
 import type {
@@ -18,6 +19,7 @@ import type {
 import {
   computed,
   h,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   provide,
@@ -26,13 +28,16 @@ import {
 } from 'vue';
 
 import {
+  clearActiveAiSession,
   deriveDocumentTitle,
+  readActiveAiSession,
   resolveAttachmentKind,
   selectVisibleSessions,
   useAiAttachments,
   useAiChat,
   useAiSessions,
   useSentAttachmentUrls,
+  writeActiveAiSession,
 } from '@mud/core/ai';
 import { Alert, Button, Drawer, message, Spin } from 'antdv-next';
 
@@ -148,6 +153,7 @@ const {
   sessionId,
   modelKey,
   agentId,
+  knowledgeBaseId: chatKnowledgeBaseId,
   error,
   notice,
   phases,
@@ -212,6 +218,51 @@ function invalidateSessionLoad() {
 /** 库内问答：锁定单个知识库作用域，不允许在面板内切换智能体 */
 const isScoped = computed(
   () => props.knowledgeBaseId !== null && props.knowledgeBaseId !== undefined,
+);
+
+/**
+ * 是否把活跃会话定位写入本地：仅独立对话入口（有会话侧栏、非预览、非锁定面板）。
+ * 库内问答面板与草稿预览共用同一组件，不能覆盖主对话页记住的会话。
+ */
+const persistActiveSession = computed(
+  () =>
+    props.showSessionSidebar &&
+    !isScoped.value &&
+    props.previewAgentVersionId === null &&
+    !props.lockAgent,
+);
+
+/**
+ * 会话定位随当前会话绑定元数据一起落本地：
+ * 管理端菜单默认不缓存组件，切页会卸载本组件，回来后靠这份定位从服务端轮次恢复对话。
+ */
+watch(
+  [sessionId, modelKey, agentId, chatKnowledgeBaseId],
+  ([id, model, agent, knowledgeBase], previous) => {
+    if (!persistActiveSession.value) {
+      return;
+    }
+    if (!id) {
+      // 仅在从有会话切到无会话（新会话/清空/删除/换模型）时清理；
+      // 首屏空会话期间初始化智能体与模型不得清掉待恢复的本地定位
+      if (previous?.[0]) {
+        clearActiveAiSession();
+      }
+      return;
+    }
+    const scoped =
+      knowledgeBase !== null &&
+      knowledgeBase !== undefined &&
+      String(knowledgeBase) !== '';
+    writeActiveAiSession({
+      agentId: agent,
+      modelKey: model,
+      savedAt: Date.now(),
+      scopeId: scoped ? knowledgeBase : null,
+      scopeKind: scoped ? 'knowledge' : 'agent',
+      sessionId: id,
+    });
+  },
 );
 
 /** 侧栏只展示当前作用域的历史，避免在锁定面板里点开另一作用域的会话 */
@@ -409,6 +460,11 @@ async function loadConfig() {
   configLoading.value = true;
   configError.value = '';
   basicChatFallback.value = false;
+  // 深链指定智能体时不抢回上次会话，避免覆盖用户明确的跳转目标
+  const restoreCandidate =
+    persistActiveSession.value && props.initialAgentId === null
+      ? readActiveAiSession()
+      : null;
   try {
     config.value = await props.platform.api.config();
     const initialAgent = props.initialAgentId
@@ -450,13 +506,92 @@ async function loadConfig() {
       );
     }
     if (config.value?.enabled && !isScoped.value) {
-      void refreshSessions();
+      if (restoreCandidate && !sessionId.value) {
+        // 先取会话列表拿到权威绑定元数据，再按服务端轮次恢复上次对话
+        await refreshSessions();
+        await restoreActiveSession(restoreCandidate);
+      } else {
+        void refreshSessions();
+      }
     }
   } catch (caught) {
     configError.value =
       caught instanceof Error ? caught.message : 'AI 能力信息加载失败';
   } finally {
     configLoading.value = false;
+  }
+}
+
+/** 离开页面时中止在途流后服务端落库可能晚于下次进入：刚保存的快照空轮次时短暂重试一次 */
+const RESTORE_RETRY_DELAY_MS = 400;
+const RESTORE_RETRY_WINDOW_MS = 15_000;
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/** 按本地定位从服务端轮次恢复上次对话；恢复失败不抢占首屏 */
+async function restoreActiveSession(
+  candidate: AiActiveSessionSnapshot | null,
+): Promise<boolean> {
+  if (!candidate) {
+    return false;
+  }
+  const seq = ++sessionLoadSeq;
+  try {
+    let bubbles = await loadTurns(candidate.sessionId);
+    if (seq !== sessionLoadSeq) {
+      return false;
+    }
+    if (
+      bubbles.length === 0 &&
+      Date.now() - candidate.savedAt < RESTORE_RETRY_WINDOW_MS
+    ) {
+      await wait(RESTORE_RETRY_DELAY_MS);
+      if (seq !== sessionLoadSeq) {
+        return false;
+      }
+      bubbles = await loadTurns(candidate.sessionId);
+    }
+    if (bubbles.length === 0) {
+      // 会话已删除或当时零产出未落库：清掉失效定位
+      clearActiveAiSession();
+      return false;
+    }
+    const summary = sessions.value.find(
+      (item) => item.sessionId === candidate.sessionId,
+    );
+    if (summary) {
+      openSession(
+        summary.sessionId,
+        summary.modelKey,
+        bubbles,
+        summary.agentId,
+        summary.scopeKind,
+        summary.scopeId,
+      );
+    } else {
+      openSession(
+        candidate.sessionId,
+        candidate.modelKey,
+        bubbles,
+        candidate.agentId,
+        candidate.scopeKind,
+        candidate.scopeId,
+      );
+    }
+    historyOpen.value = false;
+    picking.value = false;
+    await nextTick();
+    await messageListRef.value?.scrollToBottom();
+    void loadContextUsage();
+    void loadCompactions(candidate.sessionId);
+    return true;
+  } catch {
+    // 网络暂不可用等错误：保留定位，本次按普通首屏展示，避免恢复失败弹错误横幅
+    return false;
   }
 }
 

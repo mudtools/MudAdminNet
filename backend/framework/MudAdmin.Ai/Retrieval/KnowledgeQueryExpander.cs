@@ -17,7 +17,7 @@ namespace MudAdmin.Ai.Retrieval;
 /// <see cref="LlmQueryExpander.Parse"/>，不复制第二套 prompt，两链路扩展语义一致。
 /// 模型键为空取全局默认<b>文本</b>聊天模型（预览无会话语义，不用会话模型）；未配置/不支持/失败
 /// 一律返回空列表，绝不抛出（退化为单查询）。配额按 <paramref name="userId"/> 预扣，零产出或失败即归还：
-/// 预览是真实用户操作，配额必须可归属，否则用量记录失真。成功/失败均按检索场景落一行
+/// 预览是真实用户操作，配额必须可归属，否则用量记录失真。成功/零产出/失败均按检索场景落一行
 /// <c>sys_ai_usage</c>（写失败只告警），配额超限时未触达模型不落行。
 /// </summary>
 public sealed partial class KnowledgeQueryExpander(
@@ -81,19 +81,20 @@ public sealed partial class KnowledgeQueryExpander(
                 [new ChatMessage(ChatRole.User, $"<用户问题>\n{query}\n</用户问题>\n\n请输出 {variants} 条。")],
                 session, cancellationToken: timeout.Token);
 
-            // Agent 响应不回传 token（与重排同口径），按 0 记：调用次数与耗时仍是真实成本
-            await RecordAsync(userId, model, startedAt, 0, 0, success: true);
             var parsed = LlmQueryExpander.Parse(response.Text, query, variants);
             if (parsed.Count == 0)
             {
+                // 零产出与对话口径一致：归还当次预扣并按失败记账
                 if (reserved)
                 {
                     await ReleaseAsync(userId, model.ModelKey);
                 }
+                await RecordAsync(userId, model, startedAt, 0, 0, success: false);
                 Log.LogExpandEmpty(_logger, query.Length);
                 return [];
             }
 
+            await RecordAsync(userId, model, startedAt, 0, 0, success: true);
             AiKnowledgeMetrics.QueryExpandedCount.Add(1);
             Log.LogExpanded(_logger, query.Length, parsed.Count);
             return parsed;

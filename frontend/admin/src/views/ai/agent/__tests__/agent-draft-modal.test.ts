@@ -169,6 +169,15 @@ vi.mock('antdv-next', () => {
     },
     Switch: passthrough('AntSwitch'),
     Alert: passthrough('AntAlert', ['class', 'message', 'type']),
+    Checkbox: passthrough('AntCheckbox', ['disabled', 'value']),
+    CheckboxGroup: passthrough('AntCheckboxGroup', ['class', 'value']),
+    Tag: passthrough('AntTag', ['class', 'color']),
+    Tooltip: {
+      name: 'AntTooltip',
+      setup(_: unknown, { slots }: any) {
+        return () => [slots.default?.(), slots.title?.()];
+      },
+    },
     Collapse: passthrough('AntCollapse', ['activeKey', 'ghost', 'size']),
     CollapsePanel: passthrough('AntCollapsePanel', ['header', 'key']),
     Tabs: {
@@ -179,6 +188,7 @@ vi.mock('antdv-next', () => {
       },
     },
     TabPane: passthrough('AntTabPane', ['tab', 'forceRender']),
+    Segmented: passthrough('AntSegmented', ['options', 'value']),
     Row: passthrough('AntRow', ['gutter']),
     Col: passthrough('AntCol', ['span']),
     // IconPicker（图标字段）依赖：仅挂载不展开面板，透传 default/content 插槽即可
@@ -382,12 +392,17 @@ describe('智能体草稿编辑', () => {
       pageSize: 200,
       status: '0',
     });
-    expect((wrapper.vm as any).mcpServerOptions).toEqual([
+    expect((wrapper.vm as any).mcpCards).toEqual([
       {
-        label: 'docs（http://127.0.0.1:5100/mcp）',
+        subtitle: 'http://127.0.0.1:5100/mcp',
+        title: 'docs',
         value: '9001',
       },
-      { label: 'MCP 服务 #9002（不可用）', value: '9002' },
+      {
+        title: 'MCP 服务 #9002（不可用）',
+        unavailable: true,
+        value: '9002',
+      },
     ]);
     expect((wrapper.vm as any).formData.mcpServerIds).toEqual([
       '9001',
@@ -797,24 +812,155 @@ describe('智能体草稿编辑', () => {
     // 仅 package-a 已授权给某角色，package-b 无角色授权（普通用户运行期看不到）
     api.getAiToolList.mockResolvedValue({
       items: [
-        { name: 'package-a', roleIds: ['5'], toolKey: 'skill:package-a' },
-        { name: 'package-b', roleIds: [], toolKey: 'skill:package-b' },
+        {
+          name: 'package-a',
+          roleIds: ['5'],
+          source: '技能',
+          toolKey: 'skill:package-a',
+        },
+        {
+          name: 'package-b',
+          roleIds: [],
+          source: '技能',
+          toolKey: 'skill:package-b',
+        },
       ],
     });
 
     const wrapper = mountModal();
     await state.modalOptions.onOpenChange(true);
     const vm = wrapper.vm as any;
-    const options = vm.skillPackageOptions as {
-      label: string;
+    const cards = vm.skillPackageCards as {
+      notGranted?: boolean;
       value: string;
     }[];
 
-    expect(options.find((item) => item.value === '55')?.label).not.toContain(
-      '未授权',
-    );
-    expect(options.find((item) => item.value === '57')?.label).toContain(
-      '未授权',
-    );
+    expect(cards.find((item) => item.value === '55')?.notGranted).toBe(false);
+    expect(cards.find((item) => item.value === '57')?.notGranted).toBe(true);
+  });
+
+  it('业务工具卡片按来源过滤，展示中文名、授权状态与失效占位', async () => {
+    api.getAiToolList.mockResolvedValue({
+      items: [
+        {
+          name: 'get_current_user',
+          displayName: '当前用户信息',
+          description: '获取当前登录用户',
+          source: '内置',
+          requiresGrant: false,
+          roleIds: [],
+          toolKey: 'builtin:get_current_user',
+        },
+        {
+          name: 'search_docs',
+          displayName: '文档检索',
+          description: '检索文档',
+          source: '业务',
+          requiresGrant: true,
+          roleIds: ['5'],
+          toolKey: 'business:search_docs',
+        },
+        {
+          name: 'denied_tool',
+          displayName: '',
+          description: '',
+          source: '业务',
+          requiresGrant: true,
+          roleIds: [],
+          toolKey: 'business:denied_tool',
+        },
+        {
+          name: 'skill_demo',
+          displayName: '技能',
+          description: '',
+          source: '技能',
+          requiresGrant: true,
+          roleIds: [],
+          toolKey: 'skill:demo',
+        },
+        {
+          name: 'agent_1',
+          displayName: '子智能体',
+          description: '',
+          source: '子智能体',
+          requiresGrant: true,
+          roleIds: [],
+          toolKey: 'agent:1',
+        },
+        {
+          name: 'mcp_tool',
+          displayName: 'MCP 工具',
+          description: '',
+          source: 'MCP',
+          requiresGrant: true,
+          roleIds: [],
+          toolKey: 'mcp:1:x',
+        },
+      ],
+    });
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson: JSON.stringify({
+        ...JSON.parse(configJson),
+        skills: { toolNames: ['search_docs', 'removed_tool'] },
+      }),
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      version: 3,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    expect(vm.toolCards).toEqual([
+      {
+        value: 'get_current_user',
+        title: '当前用户信息',
+        subtitle: 'get_current_user',
+        description: '获取当前登录用户',
+        notGranted: false,
+      },
+      {
+        value: 'search_docs',
+        title: '文档检索',
+        subtitle: 'search_docs',
+        description: '检索文档',
+        notGranted: false,
+      },
+      {
+        value: 'denied_tool',
+        title: 'denied_tool',
+        subtitle: '',
+        description: '',
+        notGranted: true,
+      },
+      {
+        value: 'removed_tool',
+        title: '工具 removed_tool（不可用）',
+        unavailable: true,
+      },
+    ]);
+    expect(vm.skillTabLabels.tools).toBe('业务工具 (2)');
+
+    vm.toolKeyword = '文档';
+    expect(vm.filteredToolCards.map((card: any) => card.value)).toEqual([
+      'search_docs',
+    ]);
+    vm.toolKeyword = '';
+    expect(vm.filteredToolCards).toHaveLength(4);
+  });
+
+  it('校验失败时同步切换到技能子页，避免报错藏在未激活页', async () => {
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    state.validate.mockRejectedValueOnce({
+      errorFields: [{ name: ['mcpServerIds'] }],
+    });
+
+    await (wrapper.vm as any).handleConfirm();
+
+    expect((wrapper.vm as any).activeTab).toBe('skills');
+    expect((wrapper.vm as any).skillSubTab).toBe('mcp');
+    expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
   });
 });

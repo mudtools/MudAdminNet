@@ -260,9 +260,11 @@ onBeforeUnmount(revokePreviewUrl);
         class="max-h-[62vh] overflow-auto rounded-md border p-4 text-sm leading-7 whitespace-pre-wrap"
       >
         <template v-for="(segment, index) in textSegments" :key="index">
-          <mark v-if="segment.highlight" class="bg-amber-200 text-inherit">{{
-            segment.text
-          }}</mark>
+          <mark
+            v-if="segment.highlight"
+            class="bg-amber-200 text-inherit dark:bg-amber-500/40 dark:text-amber-50"
+            >{{ segment.text }}</mark
+          >
           <template v-else>{{ segment.text }}</template>
         </template>
       </div>

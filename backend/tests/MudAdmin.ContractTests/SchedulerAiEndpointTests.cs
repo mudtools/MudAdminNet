@@ -24,6 +24,7 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("GET", "/ai/model/list")]
     [InlineData("GET", "/ai/model/1")]
     [InlineData("GET", "/ai/usage/overview?days=7")]
+    [InlineData("GET", "/ai/usage/records?days=7&modelKey=m1&scene=chat")]
     [InlineData("DELETE", "/ai/session/demo")]
     [InlineData("DELETE", "/ai/model/1")]
     public async Task 新增读端点匿名访问应返回业务码401(string method, string path)
@@ -77,6 +78,7 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("post", "/monitor/job/custom/{jobId}/resume")]
     [InlineData("get", "/ai/config")]
     [InlineData("get", "/ai/usage/overview")]
+    [InlineData("get", "/ai/usage/records")]
     [InlineData("post", "/ai/preference")]
     [InlineData("post", "/ai/attachment")]
     [InlineData("post", "/ai/chat")]

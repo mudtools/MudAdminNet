@@ -45,4 +45,11 @@ export const columns: VxeGridProps['columns'] = [
     title: 'pages.ai.usage.avgDuration',
     width: 130,
   },
+  {
+    field: 'action',
+    slots: { default: 'action' },
+    title: 'pages.common.action',
+    width: 90,
+    align: 'center',
+  },
 ];

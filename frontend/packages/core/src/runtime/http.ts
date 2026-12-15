@@ -89,6 +89,11 @@ const defaultRequestConfig: AxiosRequestConfig & RequestConfig = {
   withToken: true,
 };
 
+interface RetryableRequestConfig extends RequestConfig {
+  /** 本次请求是否已因令牌轮换重放过，防止 401 循环 */
+  authRetried?: boolean;
+}
+
 function isBusinessPayload(value: unknown): value is HttpResponse {
   return (
     typeof value === 'object' &&
@@ -173,29 +178,39 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
   };
 
   /**
-   * 401 的统一处置：先确认会话是否**真的**失效，再决定清不清本端。
+   * 401 的统一处置：先确认会话是否**真的**失效，再决定是否登出或重放请求。
    *
    * access_token 由 `active_timeout` 决定（管理端默认 30 分钟）且服务端不做滑动续期，
    * 所以 401 的首要成因是「令牌到期」而不是「会话被撤销」：
-   * - 续期成功（含多标签并发 / 时钟边界）→ 会话仍有效，抛业务异常交给调用方重试；
+   * - 续期成功 → 自动重放原请求一次，用户无感恢复；
    * - 续期遇到网络或服务端故障 → 保留会话，否则一次网络抖动就会把用户踢下线；
-   * - 续期被服务端明确拒绝、或本端根本没有 refresh_token → 才走真正的登出。
+   * - 续期被服务端明确拒绝、本端没有 refresh_token，或重放后仍 401 → 才真正登出。
    */
-  const resolveUnauthorized = async (
-    config: RequestConfig,
+  const handleUnauthorizedResponse = async (
+    config: RetryableRequestConfig,
     message: string,
-  ): Promise<never> => {
+    replay?: () => Promise<unknown>,
+  ): Promise<unknown> => {
+    if (config.skipUnauthorizedHandler) {
+      throw new UnauthorizedException(message);
+    }
+    if (config.authRetried) {
+      return handleUnauthorized();
+    }
     const outcome = ensureFreshToken
       ? await ensureFreshToken({ force: true })
       : 'skipped';
 
     if (outcome === 'ok') {
-      // 令牌已续期（多为多标签轮换的竞争窗口）：会话本身有效，交给调用方重试，不触发登出
-      throw new BusinessException(
-        UNAUTHORIZED_CODE,
-        message,
-        SESSION_TOKEN_ROTATED_ERROR_CODE,
-      );
+      if (!replay) {
+        throw new BusinessException(
+          UNAUTHORIZED_CODE,
+          message,
+          SESSION_TOKEN_ROTATED_ERROR_CODE,
+        );
+      }
+      config.authRetried = true;
+      return await replay();
     }
     if (outcome === 'network') {
       const text = translate('ui.fallback.http.networkError');
@@ -219,17 +234,15 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
 
   const throwBusinessError = async (
     payload: HttpResponse | undefined,
-    config: RequestConfig,
+    config: RetryableRequestConfig,
     fallbackCode: number,
     fallbackMessage: string,
-  ): Promise<never> => {
+    replay?: () => Promise<unknown>,
+  ): Promise<unknown> => {
     const code = payload?.code ?? fallbackCode;
     const message = payload?.msg || fallbackMessage;
     if (code === UNAUTHORIZED_CODE) {
-      if (config.skipUnauthorizedHandler) {
-        throw new UnauthorizedException(message);
-      }
-      await resolveUnauthorized(config, message);
+      return await handleUnauthorizedResponse(config, message, replay);
     }
     // 平台级错误码交给端侧处理（维护态 / 升级 / 清会话 / 403 / 停留）；
     // 处理过的错误不再弹默认提示，避免「已经跳登录页还弹一次请求失败」。
@@ -245,22 +258,23 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
 
   const rejectErrorResponse = async (
     response: AxiosResponse,
-    config: RequestConfig,
-  ): Promise<never> => {
+    config: RetryableRequestConfig,
+    replay?: () => Promise<unknown>,
+  ): Promise<unknown> => {
     const payload = await readBusinessPayload(response.data);
     if (response.status === UNAUTHORIZED_CODE) {
-      const message =
-        payload?.msg || translate('ui.fallback.http.unauthorized');
-      if (config.skipUnauthorizedHandler) {
-        throw new UnauthorizedException(message);
-      }
-      await resolveUnauthorized(config, message);
+      return await handleUnauthorizedResponse(
+        config,
+        payload?.msg || translate('ui.fallback.http.unauthorized'),
+        replay,
+      );
     }
-    return throwBusinessError(
+    return await throwBusinessError(
       payload,
       config,
       response.status,
       fallbackStatusMessage(response.status),
+      replay,
     );
   };
 
@@ -273,7 +287,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
   const instance = createAlova({
     baseURL: apiBaseUrl,
     beforeRequest: async (request) => {
-      const config = request.config as RequestConfig;
+      const config = request.config as RetryableRequestConfig;
       Object.assign(config, merge({}, defaultRequestConfig, config));
       config.headers ??= {};
 
@@ -321,6 +335,8 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
         asymmetricEncryption &&
         encryption?.enabled &&
         config.encrypt &&
+        // 401 重放沿用首轮已加密的请求体与 encrypt-key，不能二次加密
+        !config.authRetried &&
         ['POST', 'PUT'].includes(request.type?.toUpperCase() ?? '')
       ) {
         const key = randomStr(32);
@@ -347,7 +363,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           return Promise.reject(error);
         }
         const axiosError = error as AxiosError;
-        const config = method.config as RequestConfig;
+        const config = method.config as RetryableRequestConfig;
         let networkMessage = '';
         if (
           axiosError.code === 'ECONNABORTED' &&
@@ -366,10 +382,14 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           );
           return Promise.reject(error);
         }
-        return rejectErrorResponse(axiosError.response, config);
+        // Alova 用 onError 的返回值作为最终响应；类型声明是 void，这里透传重放结果
+        return (await rejectErrorResponse(axiosError.response, config, () =>
+          method.send(true),
+        )) as void;
       },
-      onSuccess: async (response, instance) => {
-        const config = instance.config as RequestConfig;
+      onSuccess: async (response, method) => {
+        const config = method.config as RetryableRequestConfig;
+        const replay = () => method.send(true);
         const isJsonResponse = (
           response.headers['content-type'] as string | undefined
         )?.includes('application/json');
@@ -380,11 +400,12 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
             const raw = await blob.text();
             const payload = parseBusinessPayload(raw);
             if (payload && payload.code !== BUSINESS_SUCCESS_CODE) {
-              await throwBusinessError(
+              return await throwBusinessError(
                 payload,
                 config,
                 response.status,
                 translate('http.apiRequestFailed'),
+                replay,
               );
             }
             // 错误检测已读取流，成功时还原 Blob，避免原生响应调用方拿到空流。
@@ -404,11 +425,12 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           }
           if (isBusinessPayload(data)) {
             if (data.code !== BUSINESS_SUCCESS_CODE) {
-              await throwBusinessError(
+              return await throwBusinessError(
                 data,
                 config,
                 response.status,
                 translate('http.apiRequestFailed'),
+                replay,
               );
             }
             return data;
@@ -433,6 +455,7 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           config,
           response.status,
           translate('http.apiRequestFailed'),
+          replay,
         );
       },
     },

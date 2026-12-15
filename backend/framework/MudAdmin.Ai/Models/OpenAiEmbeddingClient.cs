@@ -23,7 +23,7 @@ public sealed partial class OpenAiEmbeddingClient(
     /// Embedding 上游不回传 token，恒记 0。
     /// </summary>
     public async Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
-        CancellationToken ct = default, AiUsageContext? usage = null)
+        AiUsageContext? usage = null, CancellationToken ct = default)
     {
         if (inputs.Count == 0)
         {

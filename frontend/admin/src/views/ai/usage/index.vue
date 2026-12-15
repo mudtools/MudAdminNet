@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AiUsageItem, AiUsageOverview } from '@/api/ai/usage/model';
-import type { VxeGridInstance } from 'vxe-table';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
@@ -13,11 +13,20 @@ import { Button, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import MetricCard from './components/metric-card.vue';
+import UsageDetailModal from './components/usage-detail-modal.vue';
 import { columns } from './data';
+import {
+  durationDisplay,
+  formatCompactNumber,
+  formatDurationMs,
+  formatExactNumber,
+} from './format';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
+
+type UsageRow = AiUsageItem & { rowKey: string };
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
@@ -25,12 +34,17 @@ const loading = ref(false);
 const overview = ref<AiUsageOverview>();
 
 // 汇总行按 模型 + 场景 唯一，用组合键避免同模型跨场景时行 id 冲突
-const rows = computed<(AiUsageItem & { rowKey: string })[]>(() =>
+const rows = computed<UsageRow[]>(() =>
   (overview.value?.items ?? []).map((item) => ({
     ...item,
     rowKey: `${item.modelKey}:${item.scene}`,
   })),
 );
+
+/** 明细分页：打开时冻结窗口天数，保证下钻口径与行内汇总一致 */
+const detailOpen = ref(false);
+const detailDays = ref(days.value);
+const detailTarget = ref<null | UsageRow>(null);
 
 const tableRef = useTemplateRef<VxeGridInstance<AiUsageItem>>('tableRef');
 
@@ -43,8 +57,20 @@ const gridOptions = withDefaultVxeGridOptions<AiUsageItem>({
   // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
   proxyConfig: { autoLoad: false },
   rowConfig: { keyField: 'rowKey' },
+  toolbarConfig: {
+    slots: {
+      buttons: 'toolbar-left',
+    },
+  },
+  rowClassName: 'hover:cursor-pointer',
   id: 'ai-usage-index',
 });
+
+const gridEvents: VxeGridListeners = {
+  cellClick: (event) => {
+    openDetail(event.row as UsageRow);
+  },
+};
 
 const SCENE_COLORS = {
   chat: 'blue',
@@ -98,11 +124,15 @@ interface UsageMetric {
   label: string;
   suffix?: string;
   value: number | string;
+  valueTitle?: string;
 }
 
 const metrics = computed<UsageMetric[]>(() => {
   const data = overview.value;
   const successRate = data?.successRate ?? 0;
+  const inputTokens = data?.inputTokens ?? 0;
+  const outputTokens = data?.outputTokens ?? 0;
+  const duration = durationDisplay(data?.avgDurationMs ?? 0);
 
   return [
     {
@@ -135,17 +165,26 @@ const metrics = computed<UsageMetric[]>(() => {
       color: 'warning',
       icon: 'icon-[lucide--coins]',
       label: t('pages.ai.usage.tokens'),
-      value: `${(data?.inputTokens ?? 0).toLocaleString()} / ${(data?.outputTokens ?? 0).toLocaleString()}`,
+      value: `${formatCompactNumber(inputTokens)} / ${formatCompactNumber(outputTokens)}`,
+      valueTitle: `${formatExactNumber(inputTokens)} / ${formatExactNumber(outputTokens)}`,
     },
     {
       color: 'primary',
+      decimals: duration.decimals,
       icon: 'icon-[lucide--timer]',
       label: t('pages.ai.usage.avgDuration'),
-      suffix: ' ms',
-      value: data?.avgDurationMs ?? 0,
+      suffix: duration.suffix,
+      value: duration.value,
+      valueTitle: `${formatExactNumber(data?.avgDurationMs ?? 0)} ms`,
     },
   ];
 });
+
+function openDetail(row: UsageRow) {
+  detailTarget.value = row;
+  detailDays.value = days.value;
+  detailOpen.value = true;
+}
 
 async function load() {
   loading.value = true;
@@ -233,13 +272,19 @@ onMounted(load);
             :label="metric.label"
             :suffix="metric.suffix"
             :value="metric.value"
+            :value-title="metric.valueTitle"
           />
         </div>
 
         <div
           class="enter-y card-box flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+          <VxeGrid
+            ref="tableRef"
+            class="pt-0 pb-2"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
             <template #toolbar-left>
               <div class="flex items-center gap-2">
                 <span
@@ -247,6 +292,9 @@ onMounted(load);
                 ></span>
                 <span class="text-[16px] font-medium">
                   {{ $t('pages.ai.usage.modelSummary') }}
+                </span>
+                <span class="text-muted-foreground ml-2 text-xs">
+                  {{ $t('pages.ai.usage.detailHint') }}
                 </span>
               </div>
             </template>
@@ -290,16 +338,32 @@ onMounted(load);
               </div>
             </template>
             <template #tokens="{ row }">
-              <span class="text-success tabular-nums">
-                {{ row.inputTokens.toLocaleString() }}
+              <span
+                class="text-success tabular-nums"
+                :title="formatExactNumber(row.inputTokens)"
+              >
+                {{ formatCompactNumber(row.inputTokens) }}
               </span>
               <span class="text-muted-foreground mx-1">/</span>
-              <span class="text-warning tabular-nums">
-                {{ row.outputTokens.toLocaleString() }}
+              <span
+                class="text-warning tabular-nums"
+                :title="formatExactNumber(row.outputTokens)"
+              >
+                {{ formatCompactNumber(row.outputTokens) }}
               </span>
             </template>
             <template #duration="{ row }">
-              <span class="tabular-nums">{{ row.avgDurationMs }} ms</span>
+              <span
+                class="tabular-nums"
+                :title="`${formatExactNumber(row.avgDurationMs)} ms`"
+              >
+                {{ formatDurationMs(row.avgDurationMs) }}
+              </span>
+            </template>
+            <template #action="{ row }">
+              <Button size="small" type="link" @click.stop="openDetail(row)">
+                {{ $t('pages.ai.usage.detailAction') }}
+              </Button>
             </template>
             <template #empty>
               <div class="flex items-center justify-center py-10">
@@ -313,5 +377,15 @@ onMounted(load);
         </div>
       </div>
     </Spin>
+
+    <UsageDetailModal
+      :days="detailDays"
+      :model-key="detailTarget?.modelKey ?? ''"
+      :model-name="detailTarget?.modelName"
+      :open="detailOpen"
+      :scene="detailTarget?.scene ?? 'chat'"
+      :summary="detailTarget"
+      @update:open="detailOpen = $event"
+    />
   </Page>
 </template>

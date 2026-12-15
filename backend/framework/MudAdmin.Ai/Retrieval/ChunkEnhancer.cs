@@ -89,7 +89,7 @@ public sealed partial class ChunkEnhancer(
                     if (autoSummary)
                     {
                         var summary = await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildSummaryPrompt(contents[index], maxChars), chunkTimeout.Token);
+                            BuildSummaryPrompt(contents[index], maxChars), chunkTimeout.Token, ct);
                         summaryText = summary.Text;
                         if (summary.QuotaExhausted)
                         {
@@ -99,7 +99,7 @@ public sealed partial class ChunkEnhancer(
                     if (rag.AutoKeywords)
                     {
                         var keywords = await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN, maxChars), chunkTimeout.Token);
+                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN, maxChars), chunkTimeout.Token, ct);
                         keywordText = keywords.Text;
                         if (keywords.QuotaExhausted)
                         {
@@ -109,7 +109,7 @@ public sealed partial class ChunkEnhancer(
                     if (autoQuestions)
                     {
                         var questions = await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN, maxChars), chunkTimeout.Token);
+                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN, maxChars), chunkTimeout.Token, ct);
                         questionText = questions.Text;
                         if (questions.QuotaExhausted)
                         {
@@ -166,12 +166,12 @@ public sealed partial class ChunkEnhancer(
     /// 除调用方主动取消外都按索引场景记一行用量（成功/零产出/异常），写失败只告警。
     /// </summary>
     private async Task<(string? Text, bool QuotaExhausted)> CompleteAsync(IChatClient client, SysAiModel model,
-        long ownerUserId, string prompt, CancellationToken ct)
+        long ownerUserId, string prompt, CancellationToken chunkCt, CancellationToken callerCt)
     {
         var reserved = false;
         if (quotaReserver is not null && model.DailyQuota > 0)
         {
-            if (!await quotaReserver.TryReserveAsync(ownerUserId, model.ModelKey, model.DailyQuota, ct))
+            if (!await quotaReserver.TryReserveAsync(ownerUserId, model.ModelKey, model.DailyQuota, chunkCt))
             {
                 return (null, true);
             }
@@ -183,14 +183,15 @@ public sealed partial class ChunkEnhancer(
         {
             var response = await client.GetResponseAsync(
                 [new ChatMessage(ChatRole.User, prompt)],
-                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 256 }, ct);
+                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 256 }, chunkCt);
             var (input, output) = AiResponseUsage.Read(response);
             var text = response.Text;
             if (string.IsNullOrWhiteSpace(text))
             {
                 if (reserved)
                 {
-                    await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, ct);
+                    // 用 None 而不是已可能取消的 chunkCt：归还不应因超时令牌取消而失败
+                    await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, CancellationToken.None);
                 }
                 await RecordAsync(ownerUserId, model, startedAt, input, output, success: false);
                 return (null, false);
@@ -211,8 +212,8 @@ public sealed partial class ChunkEnhancer(
                     // 归还失败不影响增强主流程（Redis 抖动时以配额服务自身重试为准）。
                 }
             }
-            // 调用方（用户/索引任务）主动取消不落失败行，避免正常中止被计成故障
-            if (!ct.IsCancellationRequested)
+            // 只有调用方（用户/索引任务）主动取消才不落失败行；单块超时/总预算耗尽按失败记账
+            if (!callerCt.IsCancellationRequested)
             {
                 await RecordAsync(ownerUserId, model, startedAt, 0, 0, success: false);
             }

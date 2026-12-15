@@ -26,4 +26,13 @@ public sealed class AiUsageController(IMediator mediator) : ControllerBase
     [RequirePermission("ai:usage:list")]
     public async Task<R<AiUsageOverview>> Overview([FromQuery] int days, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiUsageOverviewQuery(days), ct));
+
+    /// <summary>用量明细（GET /ai/usage/records?days=7&amp;modelKey=...&amp;scene=chat&amp;pageNum=1&amp;pageSize=20；窗口夹在 [1, 90]）</summary>
+    [OperLog("AI 用量", BusinessType.Query, Action = "查询用量明细", Target = "AI 用量", IsSaveResponseData = false)]
+    [HttpGet("records")]
+    [RequirePermission("ai:usage:list")]
+    public async Task<R<PageResult<AiUsageRecord>>> Records([FromQuery] int days, [FromQuery] string modelKey,
+        [FromQuery] string? scene, [FromQuery] int pageNum = 1, [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new GetAiUsageRecordsQuery(days, modelKey, scene, pageNum, pageSize), ct));
 }

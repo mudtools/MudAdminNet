@@ -32,7 +32,7 @@ public sealed class AiMemoryRetrieverTests
         if (embedding is null)
         {
             // NSubstitute 会为 IReadOnlyList<float> 自动生成替身，显式声明“无向量”以走关键词退化
-            provider.TryEmbedQueryAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+            provider.TryEmbedQueryAsync(Arg.Any<string>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
                 .Returns((IReadOnlyList<float>?)null);
         }
         return new AiAgentMemoryRetriever(store, provider,
@@ -118,7 +118,7 @@ public sealed class AiMemoryRetrieverTests
                 Memory(3, "丙", null, 0, "[1,0]")
             ]);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(QueryVector);
         var retriever = Build(new AiMemoryOptions { Enabled = true }, store, embedding);
 
@@ -181,7 +181,7 @@ public sealed class AiMemoryRetrieverTests
                 Memory(2, "乙", null, 0, "[0,1]")
             ]);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(QueryVector);
         var vectorStore = Substitute.For<IAiMemoryVectorStore>();
         vectorStore.SearchAsync(Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiMemoryVectorFilter>(),
@@ -206,7 +206,7 @@ public sealed class AiMemoryRetrieverTests
         store.LoadActiveAsync(UserId, null, Arg.Any<int>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns([Memory(1, "甲", null, 0, "[1,0]")]);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedQueryAsync("任意查询内容", Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(QueryVector);
         var vectorStore = Substitute.For<IAiMemoryVectorStore>();
         vectorStore.SearchAsync(Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiMemoryVectorFilter>(),

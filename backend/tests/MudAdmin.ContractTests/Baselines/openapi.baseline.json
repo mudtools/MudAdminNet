@@ -1144,6 +1144,19 @@
         "200"
       ]
     },
+    "GET /ai/usage/records": {
+      "parameters": [
+        "query:days",
+        "query:modelKey",
+        "query:pageNum",
+        "query:pageSize",
+        "query:scene"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /auth/binding/{source}": {
       "parameters": [
         "path:source"
@@ -7344,6 +7357,22 @@
       "avgDurationMs": "union(integer|string)",
       "items": "array<$ref:AiUsageItem>"
     },
+    "AiUsageRecord": {
+      "id": "any",
+      "createTime": "any",
+      "userId": "any",
+      "userName": "string?",
+      "modelKey": "string",
+      "modelName": "string?",
+      "scene": "string",
+      "success": "boolean",
+      "stream": "boolean",
+      "degradedFrom": "string?",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "durationMs": "union(integer|string)",
+      "isSubCall": "boolean"
+    },
     "BillCodePreviewBo": {
       "ruleCode": "string?",
       "variables": "object?"
@@ -8891,6 +8920,10 @@
       "total": "any",
       "rows": "array<$ref:AiSkillPackageVo>?"
     },
+    "PageResultOfAiUsageRecord": {
+      "total": "any",
+      "rows": "array<$ref:AiUsageRecord>?"
+    },
     "PageResultOfDocumentAccessLogVo": {
       "total": "any",
       "rows": "array<$ref:DocumentAccessLogVo>?"
@@ -9928,6 +9961,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiSkillPackageVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiUsageRecord": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiUsageRecord|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfDocumentAccessLogVo": {
