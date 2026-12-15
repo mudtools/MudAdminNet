@@ -1,3 +1,9 @@
+export type { AiActiveSessionSnapshot } from './active-session.js';
+export {
+  clearActiveAiSession,
+  readActiveAiSession,
+  writeActiveAiSession,
+} from './active-session.js';
 export type {
   AiAttachmentUploader,
   AiPendingAttachment,

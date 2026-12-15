@@ -191,7 +191,9 @@ function openSource(record: AiKnowledgeChunk) {
 }
 
 function rowClassName(record: AiKnowledgeChunk) {
-  return String(record.id) === String(highlightId.value) ? 'bg-amber-50' : '';
+  return String(record.id) === String(highlightId.value)
+    ? 'bg-amber-50 dark:bg-amber-500/15'
+    : '';
 }
 
 watch(
@@ -235,7 +237,7 @@ watch(
       />
       <div
         v-if="highlightId"
-        class="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
+        class="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
       >
         <span>{{ $t('pages.ai.knowledge.locateChunkHint') }}</span>
         <Button size="small" type="link" @click="clearLocate">
@@ -307,7 +309,7 @@ watch(
                      独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
                 <div
                   v-if="record.semanticDescription"
-                  class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic"
+                  class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic dark:bg-blue-500/15"
                 >
                   <span class="font-medium not-italic"
                     >{{
