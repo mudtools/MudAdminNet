@@ -50,8 +50,11 @@ const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
 const tableLoading = ref(false);
 /** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
 const totalCount = ref(0);
-/** 是否存在启用的对话模型：没有 Chat 时 AI 助手不可用，需在看板上提示 */
-const hasEnabledChatModel = ref(true);
+/**
+ * 是否存在启用的对话模型：没有 Chat 时 AI 助手不可用，需在看板上提示。
+ * 初值 null 表示尚未查到（未知），只在确实为 false 时才弹提示，避免查询失败被当成缺失
+ */
+const hasEnabledChatModel = ref<boolean | null>(null);
 
 const { hasAccessByCodes } = useAccess();
 const canEditModel = hasAccessByCodes(['ai:model:edit']);
@@ -156,6 +159,8 @@ const {
   previousPage,
   nextPage,
 } = useDualViewList<AiModel>({
+  // 记住上次选择的视图模式（卡片 / 表格）
+  persistKey: 'ai-model',
   buildQuery: (values, page) => {
     const keyword = String(values.keyword ?? '').trim();
     return {
@@ -373,7 +378,7 @@ function syncCheckboxFromSelection() {
           </template>
         </AiModelSearchForm>
         <div
-          v-if="totalCount > 0 && !hasEnabledChatModel"
+          v-if="totalCount > 0 && hasEnabledChatModel === false"
           class="border-warning/30 bg-warning/10 text-warning flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2 text-sm"
         >
           <span>{{ $t('pages.ai.model.missingChatModel') }}</span>

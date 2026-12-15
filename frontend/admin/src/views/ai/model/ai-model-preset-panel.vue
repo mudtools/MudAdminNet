@@ -3,7 +3,7 @@ import type { AiModelType } from '@/api/ai/model/model';
 
 import type { ProviderModelPreset, ProviderPreset } from './provider-presets';
 
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { AiModelTypeIcon, AiModelTypeLabel } from '@/components';
 import { IconifyIcon } from '@mud/ui/icons';
@@ -11,6 +11,10 @@ import { useI18n } from '@mud/ui/locales';
 import { Divider, Segmented, Select, Tag } from 'antdv-next';
 
 import { AI_MODEL_TYPE_OPTIONS } from './model';
+import {
+  PRESET_PANEL_WIDTH,
+  resolvePresetPanelPlacement,
+} from './preset-panel-placement';
 import {
   findProviderMeta,
   hasPresetForType,
@@ -50,6 +54,34 @@ const emit = defineEmits<{
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
+
+/** antd 抽屉的内容包装节点：面板据此测位，避免把抽屉宽度写死 */
+function findDrawerWrapper(): HTMLElement | undefined {
+  const wrappers = document.querySelectorAll<HTMLElement>(
+    '.ant-drawer.vben-drawer .ant-drawer-content-wrapper',
+  );
+  return wrappers.length > 0 ? wrappers[wrappers.length - 1] : undefined;
+}
+
+// 初值取浮层兜底位，量到抽屉位置后由 measurePanel 覆盖
+const panelStyle = ref<Record<string, string>>({
+  right: '12px',
+  width: `${PRESET_PANEL_WIDTH}px`,
+});
+let drawerObserver: ResizeObserver | undefined;
+
+function measurePanel() {
+  const wrapper = findDrawerWrapper();
+  if (!wrapper) {
+    return;
+  }
+  const rect = wrapper.getBoundingClientRect();
+  const { right, width } = resolvePresetPanelPlacement(
+    window.innerWidth,
+    rect.left,
+  );
+  panelStyle.value = { right, width };
+}
 
 /** 面板内浏览用途：只影响面板筛选与预览，套用后才写入表单 */
 const purpose = ref<AiModelType>(props.modelType);
@@ -176,13 +208,41 @@ watch(
   () => props.open,
   (open) => {
     if (!open) {
+      drawerObserver?.disconnect();
+      drawerObserver = undefined;
+      window.removeEventListener('resize', measurePanel);
       return;
     }
     purpose.value = props.modelType;
     syncSelection();
     applied.value = false;
+    // 抽屉此时已挂载，量一次位置并跟随其尺寸变化
+    void nextTick(() => {
+      measurePanel();
+      const wrapper = findDrawerWrapper();
+      if (wrapper && 'ResizeObserver' in window) {
+        drawerObserver = new ResizeObserver(() => measurePanel());
+        drawerObserver.observe(wrapper);
+      }
+      window.addEventListener('resize', measurePanel);
+    });
   },
 );
+
+// 目录可能晚于面板到达（首次打开抽屉时目录还在请求中），到达后补一次选中回填
+watch(
+  () => props.presets,
+  (presets) => {
+    if (presets.length > 0 && !presetKey.value) {
+      syncSelection();
+    }
+  },
+);
+
+onBeforeUnmount(() => {
+  drawerObserver?.disconnect();
+  window.removeEventListener('resize', measurePanel);
+});
 
 function handleApply() {
   const preset = activePreset.value;
@@ -207,17 +267,12 @@ function close() {
       leave-active-class="transition-transform duration-150 ease-in"
       leave-to-class="translate-x-3"
     >
-      <!-- 层级：抽屉/遮罩 2000 → 面板 2020 → antd 下拉 2050（Select 继承抽屉 ZIndexProvider + 50） -->
-      <!-- Teleport 到 body 后脱离了 antd 变量作用域，需补 css-var-root 才能解析 bg-card / text-muted-foreground 等语义色 -->
+      <!-- 层级：抽屉/遮罩 2000 → 面板 2020 → antd 下拉 2050（Select 继承 ZIndexPopupBase + 50） -->
+      <!-- Teleport 到 body 后语义色仍继承 :root 上的 --ant-* 变量，无需额外作用域处理；位置由 panelStyle 依据抽屉实测结果给出 -->
       <aside
         v-if="open"
-        class="css-var-root bg-card text-card-foreground border-border fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden rounded-l-xl border-l text-sm shadow-2xl"
-        style="
-          right: 682px;
-          z-index: 2020;
-          width: 400px;
-          max-width: calc(100vw - 680px);
-        "
+        class="bg-card text-card-foreground border-border fixed top-0 bottom-0 z-[2020] flex flex-col overflow-hidden rounded-l-xl border-l text-sm shadow-2xl"
+        :style="panelStyle"
         :aria-label="$t('pages.ai.model.presetPanelTitle')"
       >
         <div class="flex items-start justify-between gap-3 border-b px-4 py-3">
@@ -319,6 +374,12 @@ function close() {
             class="text-warning text-sm leading-6"
           >
             {{ $t(activePreset.descriptionKey) }}
+          </div>
+          <div
+            v-if="activePreset && !activePreset.baseUrl"
+            class="border-warning/30 bg-warning/10 text-warning rounded-md border px-3 py-2 text-sm leading-6"
+          >
+            {{ $t('pages.ai.model.presetNoEndpointHint') }}
           </div>
           <a
             v-if="activePreset?.docsUrl"

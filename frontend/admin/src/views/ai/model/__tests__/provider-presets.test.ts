@@ -167,6 +167,14 @@ describe('groupProviderPresets', () => {
     ).toHaveLength(2);
   });
 
+  it('预设行缺端点时不写入 baseUrl（由用户填写）', () => {
+    const presets = groupProviderPresets([
+      row('my-gateway', 'Chat', 'custom-model', 1),
+    ]);
+
+    expect(presets[0]?.baseUrl).toBeUndefined();
+  });
+
   it('未知供应商使用兜底展示名与语义图标', () => {
     const presets = groupProviderPresets([
       row('my-gateway', 'Chat', 'custom-model', 1),
@@ -237,6 +245,30 @@ describe('applyProviderPreset', () => {
     );
     expect(auto.modelKey).toBe('deepseek-v4-pro');
     expect(auto.modelName).toBe('deepseek-v4-pro');
+  });
+
+  it('模板未给端点时保留用户已填端点', () => {
+    const gateway = { ...deepseek, baseUrl: undefined };
+
+    const { next } = applyProviderPreset(
+      { baseUrl: 'https://my-gateway.internal/v1' },
+      gateway,
+      chat,
+      EMPTY_AUTO,
+    );
+
+    expect(next.baseUrl).toBe('https://my-gateway.internal/v1');
+  });
+
+  it('模板给了端点时以模板为准（覆盖旧端点）', () => {
+    const { next } = applyProviderPreset(
+      { baseUrl: 'https://old.example.com/v1' },
+      deepseek,
+      chat,
+      EMPTY_AUTO,
+    );
+
+    expect(next.baseUrl).toBe('https://api.deepseek.com/v1');
   });
 
   it('套用 Embedding 模板应切换用途并写入维度', () => {
