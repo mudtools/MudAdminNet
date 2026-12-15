@@ -103,11 +103,13 @@ public sealed class GetJobOverviewQueryHandler(
     private async Task<IReadOnlyList<JobFailureTopVo>> ReadFailureTopAsync(DateTime since, CancellationToken cancellationToken)
     {
         const string sql = """
-                           SELECT job_name, job_group, COUNT(*), MAX(start_time)
-                           FROM sys_job_log
-                           WHERE status = '1' AND start_time >= @since
-                             AND COALESCE(log_type, 'execution') = 'execution'
-                           GROUP BY job_name, job_group
+                           SELECT l.job_name, l.job_group, COUNT(*), MAX(l.start_time),
+                                  COALESCE(MAX(j.job_name), l.job_name)
+                           FROM sys_job_log l
+                           LEFT JOIN sys_job j ON j.job_key = l.job_name AND l.job_group = 'custom'
+                           WHERE l.status = '1' AND l.start_time >= @since
+                             AND COALESCE(l.log_type, 'execution') = 'execution'
+                           GROUP BY l.job_name, l.job_group
                            ORDER BY COUNT(*) DESC
                            """;
 
@@ -124,7 +126,8 @@ public sealed class GetJobOverviewQueryHandler(
                 row[0] as string ?? string.Empty,
                 row[1] as string ?? string.Empty,
                 ToInt(row[2]),
-                row[3] is DateTime last ? new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Utc)) : null));
+                row[3] is DateTime last ? new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Utc)) : null,
+                row[4] as string ?? row[0] as string));
         }
 
         return items;
@@ -138,7 +141,8 @@ public sealed class GetJobOverviewQueryHandler(
             .Where(job => job.Scheduled && !job.Paused && job.NextFireTimeUtc.HasValue)
             .OrderBy(job => job.NextFireTimeUtc)
             .Take(5)
-            .Select(job => new JobUpcomingVo(job.Name, job.Group, job.NextFireTimeUtc!.Value, job.Cron, job.IntervalSeconds))
+            .Select(job => new JobUpcomingVo(job.Name, job.Group, job.NextFireTimeUtc!.Value, job.Cron,
+                job.IntervalSeconds, job.DisplayName ?? job.Name))
             .ToList();
     }
 

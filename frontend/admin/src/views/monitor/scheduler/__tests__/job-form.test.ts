@@ -1,0 +1,250 @@
+import type { CustomJobExecutor, JobInfo } from '@/api/monitor/job/model';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  clearJobTriggerFields,
+  createEmptyJobForm,
+  JOB_FORM_LIMITS,
+  jobFormFromRecord,
+  matchJobFormErrorField,
+  toCustomJobRequest,
+  validateJobForm,
+} from '../shared';
+
+const executor = (name: string, paramsRequired = false): CustomJobExecutor => ({
+  name,
+  description: `${name} 描述`,
+  paramsHint: paramsRequired ? '{"days":"保留天数"}' : '',
+  paramsRequired,
+});
+
+const openExecutors: CustomJobExecutor[] = [
+  executor('demoJobClean'),
+  executor('docRecycleCleanup', true),
+];
+
+function customJob(overrides: Partial<JobInfo> = {}): JobInfo {
+  return {
+    cron: '0 0 9 * * ?',
+    description: '每日清理',
+    executor: 'demoJobClean',
+    group: 'custom',
+    jobId: '1761900000000000001',
+    jobKey: 'custom-1761900000000000001',
+    jobParams: '',
+    manageable: true,
+    maxRetryTimes: 0,
+    name: 'custom-1761900000000000001',
+    nextFireTime: null,
+    paused: false,
+    registered: true,
+    retryInterval: 1,
+    scheduled: true,
+    source: 'custom',
+    syncState: 'synced',
+    triggerType: 'cron',
+    ...overrides,
+  };
+}
+
+describe('自定义任务表单模型', () => {
+  it('空表单默认 Cron 触发且不暂停', () => {
+    const model = createEmptyJobForm();
+    expect(model.triggerType).toBe('cron');
+    expect(model.paused).toBe(false);
+    expect(model.maxRetryTimes).toBeNull();
+    expect(model.retryInterval).toBeNull();
+  });
+
+  it('从列表行还原表单：展示名优先并透传 jobId', () => {
+    const model = jobFormFromRecord(
+      customJob({ displayName: '日志清理', jobParams: '{"a":1}' }),
+    );
+    expect(model.jobId).toBe('1761900000000000001');
+    expect(model.jobName).toBe('日志清理');
+    expect(model.executorName).toBe('demoJobClean');
+    expect(model.jobParams).toBe('{"a":1}');
+
+    const fallback = jobFormFromRecord(customJob());
+    expect(fallback.jobName).toBe('custom-1761900000000000001');
+  });
+
+  it('切换触发方式清空无关计划字段', () => {
+    const model = jobFormFromRecord(customJob());
+    clearJobTriggerFields(model, 'interval');
+    expect(model.cronExpression).toBe('');
+    expect(model.intervalSeconds).toBeNull();
+
+    model.intervalSeconds = 60;
+    clearJobTriggerFields(model, 'manual');
+    expect(model.intervalSeconds).toBeNull();
+    expect(model.triggerType).toBe('manual');
+  });
+
+  it('提交载荷只携带当前触发方式的计划字段', () => {
+    const request = toCustomJobRequest(
+      jobFormFromRecord(
+        customJob({
+          cron: null,
+          displayName: '日志清理',
+          intervalSeconds: 60,
+          triggerType: 'interval',
+        }),
+      ),
+    );
+    expect(request.cronExpression).toBeNull();
+    expect(request.intervalSeconds).toBe(60);
+    expect(request.jobId).toBe('1761900000000000001');
+    expect(request.jobName).toBe('日志清理');
+  });
+});
+
+describe('自定义任务表单校验', () => {
+  it('空表单报告名称/执行器/Cron 必填', () => {
+    const errors = validateJobForm(createEmptyJobForm(), openExecutors);
+    expect(errors.map((item) => item.field)).toEqual([
+      'jobName',
+      'executorName',
+      'cronExpression',
+    ]);
+  });
+
+  it('Cron 语法与长度不合法', () => {
+    const model = jobFormFromRecord(
+      customJob({ cron: '0 0 9 * *', executor: 'demoJobClean' }),
+    );
+    model.executorName = 'demoJobClean';
+    model.jobName = '任务A';
+    expect(validateJobForm(model, openExecutors)).toEqual([
+      {
+        field: 'cronExpression',
+        messageKey: expect.stringContaining('invalidCron'),
+      },
+    ]);
+
+    model.cronExpression = `${'0 '.repeat(JOB_FORM_LIMITS.cronMax)}`;
+    expect(
+      validateJobForm(model, openExecutors).some(
+        (item) => item.field === 'cronExpression',
+      ),
+    ).toBe(true);
+  });
+
+  it('接受合法 Quartz cron 与固定间隔边界值', () => {
+    const model = jobFormFromRecord(
+      customJob({ cron: '*/10 0-30 9,18 ? * MON-FRI 2026' }),
+    );
+    model.executorName = 'demoJobClean';
+    model.jobName = '任务A';
+    expect(validateJobForm(model, openExecutors)).toEqual([]);
+
+    clearJobTriggerFields(model, 'interval');
+    model.intervalSeconds = JOB_FORM_LIMITS.intervalMin;
+    expect(validateJobForm(model, openExecutors)).toEqual([]);
+    model.intervalSeconds = JOB_FORM_LIMITS.intervalMax;
+    expect(validateJobForm(model, openExecutors)).toEqual([]);
+  });
+
+  it('固定间隔超范围报错，非整数拒绝', () => {
+    const model = createEmptyJobForm();
+    model.jobName = '任务B';
+    model.executorName = 'demoJobClean';
+    clearJobTriggerFields(model, 'interval');
+
+    model.intervalSeconds = JOB_FORM_LIMITS.intervalMin - 1;
+    expect(
+      validateJobForm(model, openExecutors).find(
+        (item) => item.field === 'intervalSeconds',
+      )?.messageKey,
+    ).toContain('intervalRange');
+
+    model.intervalSeconds = JOB_FORM_LIMITS.intervalMax + 1;
+    expect(
+      validateJobForm(model, openExecutors).some(
+        (item) => item.field === 'intervalSeconds',
+      ),
+    ).toBe(true);
+
+    model.intervalSeconds = 10.5;
+    expect(
+      validateJobForm(model, openExecutors).some(
+        (item) => item.field === 'intervalSeconds',
+      ),
+    ).toBe(true);
+  });
+
+  it('执行器声明参数必填时拒绝空参数，并限制参数长度', () => {
+    const model = createEmptyJobForm();
+    model.jobName = '任务C';
+    model.executorName = 'docRecycleCleanup';
+    model.cronExpression = '0 0 4 * * ?';
+
+    expect(
+      validateJobForm(model, openExecutors).find(
+        (item) => item.field === 'jobParams',
+      ),
+    ).toBeDefined();
+
+    model.jobParams = '{"days":7}';
+    expect(validateJobForm(model, openExecutors)).toEqual([]);
+
+    model.jobParams = 'x'.repeat(JOB_FORM_LIMITS.paramsMax + 1);
+    expect(
+      validateJobForm(model, openExecutors).find(
+        (item) => item.field === 'jobParams',
+      )?.messageKey,
+    ).toContain('paramsTooLong');
+  });
+
+  it('重试次数与重试间隔越界报错，描述超长报错', () => {
+    const model = createEmptyJobForm();
+    model.jobName = '任务D';
+    model.executorName = 'demoJobClean';
+    model.cronExpression = '0 0 4 * * ?';
+
+    model.maxRetryTimes = JOB_FORM_LIMITS.retryTimesMax + 1;
+    model.retryInterval = JOB_FORM_LIMITS.retryIntervalMax + 1;
+    model.description = 'x'.repeat(JOB_FORM_LIMITS.descriptionMax + 1);
+    const fields = validateJobForm(model, openExecutors).map(
+      (item) => item.field,
+    );
+    expect(fields).toEqual(
+      expect.arrayContaining(['maxRetryTimes', 'retryInterval', 'description']),
+    );
+
+    model.maxRetryTimes = JOB_FORM_LIMITS.retryTimesMax;
+    model.retryInterval = JOB_FORM_LIMITS.retryIntervalMin;
+    model.description = '';
+    expect(validateJobForm(model, openExecutors)).toEqual([]);
+  });
+
+  it('执行器不在开放目录时报错', () => {
+    const model = createEmptyJobForm();
+    model.jobName = '任务E';
+    model.executorName = 'notOpenExecutor';
+    model.cronExpression = '0 0 4 * * ?';
+    expect(
+      validateJobForm(model, openExecutors).map((item) => item.field),
+    ).toContain('executorName');
+  });
+});
+
+describe('服务端错误消息映射', () => {
+  it('按关键词映射到字段', () => {
+    expect(matchJobFormErrorField('任务名称已存在：日志清理')).toBe('jobName');
+    expect(
+      matchJobFormErrorField('执行器 docRecycleCleanup 要求填写执行参数'),
+    ).toBe('jobParams');
+    expect(matchJobFormErrorField('执行器不存在或未开放自定义调度：x')).toBe(
+      'executorName',
+    );
+    expect(matchJobFormErrorField('Cron 表达式非法：0 0 9 * *')).toBe(
+      'cronExpression',
+    );
+    expect(matchJobFormErrorField('固定间隔必须在 10~2592000 秒之间')).toBe(
+      'intervalSeconds',
+    );
+    expect(matchJobFormErrorField('未知失败原因')).toBeNull();
+  });
+});

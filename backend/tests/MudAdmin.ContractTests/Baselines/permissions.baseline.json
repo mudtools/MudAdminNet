@@ -1112,6 +1112,15 @@
     "InstallController.VerifyToken": [
       "<anonymous>"
     ],
+    "JobController.AddCustom": [
+      "monitor:job:add"
+    ],
+    "JobController.DeleteCustom": [
+      "monitor:job:remove"
+    ],
+    "JobController.Executors": [
+      "monitor:job:list"
+    ],
     "JobController.Export": [
       "monitor:job:list"
     ],
@@ -1127,10 +1136,16 @@
     "JobController.Pause": [
       "monitor:job:pause"
     ],
+    "JobController.PauseCustom": [
+      "monitor:job:pause"
+    ],
     "JobController.PauseJob": [
       "monitor:job:pause"
     ],
     "JobController.Resume": [
+      "monitor:job:resume"
+    ],
+    "JobController.ResumeCustom": [
       "monitor:job:resume"
     ],
     "JobController.ResumeJob": [
@@ -1138,6 +1153,9 @@
     ],
     "JobController.Trigger": [
       "monitor:job:trigger"
+    ],
+    "JobController.UpdateCustom": [
+      "monitor:job:edit"
     ],
     "JobLogController.Clean": [
       "monitor:jobLog:remove"
@@ -1783,8 +1801,11 @@
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",
+    "monitor:job:add",
+    "monitor:job:edit",
     "monitor:job:list",
     "monitor:job:pause",
+    "monitor:job:remove",
     "monitor:job:resume",
     "monitor:job:trigger",
     "monitor:jobLog:export",

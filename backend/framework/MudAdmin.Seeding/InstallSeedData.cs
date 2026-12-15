@@ -325,6 +325,10 @@ internal static class InstallSeedData
             Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
             Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
             Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
+            // 自定义定时任务（运行期新增，仅作用于 sys_job 定义；暂停/恢复复用上面的任务暂停/恢复权限）
+            Btn(1761400000000018005L, SchedulerMenu, "新增任务", "monitor:job:add", 5),
+            Btn(1761400000000018006L, SchedulerMenu, "编辑任务", "monitor:job:edit", 6),
+            Btn(1761400000000018007L, SchedulerMenu, "删除任务", "monitor:job:remove", 7),
             // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
             Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
             Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),

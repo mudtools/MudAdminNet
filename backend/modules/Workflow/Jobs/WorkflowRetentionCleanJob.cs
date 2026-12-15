@@ -14,7 +14,7 @@ namespace MudAdmin.Modules.Workflow.Jobs;
 /// <c>Retention:WorkflowEventWaitDays</c> 控制已结束的事件等待行（默认 30 天）；
 /// 两者 <c>≤0</c> 均表示不清理。保留期不是本类内的写死常量，调整保留期只改配置。
 /// </summary>
-[JobExecutor("workflowRetentionClean", Group = "workflow", Description = "工作流历史数据保留清理")]
+[JobExecutor("workflowRetentionClean", Group = "workflow", Description = "工作流历史数据保留清理", CustomSchedulable = true)]
 public sealed class WorkflowRetentionCleanJob(
     ILogger<WorkflowRetentionCleanJob> logger,
     IJobRetryPolicy retryPolicy,

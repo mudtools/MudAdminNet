@@ -38,6 +38,18 @@ public sealed class QuartzJobScheduler(
         await scheduler.TriggerJob(jobKey, data, ct);
     }
 
+    /// <summary>
+    /// 按 JobKey + 分组触发（自定义定时任务寻址）：校验任务存在后只叠加本次显式提供的参数/上下文，
+    /// 未传的键沿用 JobDetail 持久值（executorName 缺省回退 JobKey.Name）。
+    /// </summary>
+    public async Task TriggerByKeyAsync(string jobKey, string group, string? jobParams = null,
+        string? wfContext = null, CancellationToken ct = default)
+    {
+        var scheduler = await schedulerFactory.LookupScheduler(options.Value.SchedulerName, ct)
+            ?? throw new InvalidOperationException($"未找到调度器 {options.Value.SchedulerName}：本端 Quartz 未注册或名称不匹配");
+        await TriggerByKeyOnSchedulerAsync(scheduler, new JobKey(jobKey, group), jobParams, wfContext, ct);
+    }
+
     public async Task PauseAsync(string group = "mudadmin", CancellationToken ct = default)
     {
         var scheduler = await schedulerFactory.LookupScheduler(options.Value.SchedulerName, ct)
@@ -159,7 +171,8 @@ public sealed class QuartzJobScheduler(
                 triggerType, cron, intervalSeconds, nextFireTime, paused,
                 detail.JobDataMap.GetString(MudAdminJob.JobParamsKey),
                 GetInt(detail.JobDataMap, MudAdminJob.MaxRetryTimesKey, JobRetryDefaults.MaxRetryTimes),
-                GetInt(detail.JobDataMap, MudAdminJob.RetryIntervalKey, JobRetryDefaults.RetryInterval)));
+                GetInt(detail.JobDataMap, MudAdminJob.RetryIntervalKey, JobRetryDefaults.RetryInterval),
+                detail.JobDataMap.GetString(MudAdminJob.DisplayNameKey)));
         }
 
         return items;
@@ -178,6 +191,38 @@ public sealed class QuartzJobScheduler(
                StringComparison.OrdinalIgnoreCase)
            || (trigger.Key.Group == TriggerKey.DefaultGroup
                && trigger.Key.Name.StartsWith("MT_", StringComparison.Ordinal));
+
+    /// <summary>
+    /// 在指定调度器上按 JobKey 触发：任务不存在抛 KeyNotFoundException（提示执行端未注册），
+    /// 只叠加显式提供的参数/上下文键。聚合调度器与单调度器共用同一份实现。
+    /// </summary>
+    internal static async Task TriggerByKeyOnSchedulerAsync(IScheduler scheduler, JobKey key,
+        string? jobParams, string? wfContext, CancellationToken ct)
+    {
+        var detail = await scheduler.GetJobDetail(key, ct);
+        if (detail is null)
+        {
+            throw new KeyNotFoundException(
+                $"调度器中没有任务 {key.Name}（分组 {key.Group}），请确认执行端已启动并完成同步");
+        }
+
+        // MergedJobDataMap 语义：TriggerJob 传入的键优先，未传的键沿用 JobDetail 持久值
+        var data = new JobDataMap
+        {
+            [MudAdminJob.ExecutorNameKey] = detail.JobDataMap.GetString(MudAdminJob.ExecutorNameKey) ?? key.Name
+        };
+        if (jobParams is not null)
+        {
+            data[MudAdminJob.JobParamsKey] = jobParams;
+        }
+
+        if (wfContext is not null)
+        {
+            data[MudAdminJob.WfContextKey] = wfContext;
+        }
+
+        await scheduler.TriggerJob(key, data, ct);
+    }
 
     /// <summary>按执行器名解析 JobKey（JobKey.Name 即执行器名；跨分组取唯一同名任务）</summary>
     private static async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor,

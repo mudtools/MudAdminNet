@@ -628,6 +628,34 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_job_log_type_time", "log_type,start_time");
         });
 
+        // ── 自定义定时任务定义（docs/PRD/调度中心自定义定时任务方案.md）──
+        Map<SysJob>(fsql, "sys_job", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.JobId).Name("job_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.JobKey).Name("job_key").IsNullable(false).StringLength(64).Position(2);
+            a.Property(p => p.JobName).Name("job_name").IsNullable(false).StringLength(64).Position(3);
+            a.Property(p => p.ExecutorName).Name("executor_name").IsNullable(false).StringLength(128).Position(4);
+            a.Property(p => p.JobGroup).Name("job_group").IsNullable(false).StringLength(64).Position(5);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(200).Position(6);
+            a.Property(p => p.TriggerType).Name("trigger_type").IsNullable(false).StringLength(16).Position(7);
+            a.Property(p => p.CronExpression).Name("cron_expression").IsNullable(true).StringLength(100).Position(8);
+            a.Property(p => p.IntervalSeconds).Name("interval_seconds").IsNullable(true).Position(9);
+            a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.MaxRetryTimes).Name("max_retry_times").IsNullable(true).Position(11);
+            a.Property(p => p.RetryInterval).Name("retry_interval").IsNullable(true).Position(12);
+            a.Property(p => p.Paused).Name("paused").IsNullable(false).Position(13);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(18);
+
+            // 稳定标识与展示名全局唯一：JobKey 是 Quartz 身份，JobName 是列表/日志展示与重名校验依据
+            a.Index("uk_sys_job_job_key", "job_key", true);
+            a.Index("uk_sys_job_job_name", "job_name", true);
+            a.Index("idx_sys_job_executor", "executor_name");
+        });
+
         // ── 客户端 ───────────────────────────────────────────
         Map<SysClient>(fsql, "sys_client", ["IsDisabled", "DomainEvents"], a =>
         {

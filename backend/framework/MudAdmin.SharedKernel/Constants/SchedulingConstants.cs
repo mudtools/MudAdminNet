@@ -12,4 +12,15 @@ public static class SchedulingConstants
 
     /// <summary>示例任务分组（Demo 模块演示执行器专用；无默认触发器，仅手动触发）</summary>
     public const string DemoGroup = "demo";
+
+    /// <summary>自定义定时任务分组（执行端同步器独占收敛，系统引导对账跳过本组）</summary>
+    public const string CustomGroup = "custom";
+
+    /// <summary>自定义任务 JobKey 前缀（JobKey.Name = custom-{JobId}）</summary>
+    public const string CustomJobKeyPrefix = "custom-";
+
+    /// <summary>判断 JobKey.Name 是否属于自定义任务（孤儿清理与列表归并共用）</summary>
+    public static bool IsCustomJobKey(string? jobKeyName)
+        => !string.IsNullOrEmpty(jobKeyName)
+           && jobKeyName.StartsWith(CustomJobKeyPrefix, StringComparison.Ordinal);
 }

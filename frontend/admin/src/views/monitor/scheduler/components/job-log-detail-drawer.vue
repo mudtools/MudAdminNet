@@ -42,7 +42,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: t('pages.monitor.scheduler.log.jobName'),
-      content: data.jobName,
+      content: data.jobDisplayName ?? data.jobName,
     },
     {
       label: t('pages.monitor.scheduler.log.jobGroup'),

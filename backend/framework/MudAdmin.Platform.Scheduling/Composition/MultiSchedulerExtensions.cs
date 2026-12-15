@@ -61,6 +61,7 @@ public static class MultiSchedulerExtensions
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
+        services.AddSingleton<ICronScheduleValidator, CronScheduleValidator>();
 
         // 主切片：默认 IOptions<SchedulingOptions> 指向它（供 SchemaInitializer 与非命名解析）
         var primary = parsed[0];
@@ -106,6 +107,17 @@ public static class MultiSchedulerExtensions
                 sp.GetRequiredService<IServiceScopeFactory>(),
                 sp.GetRequiredService<ILoggerFactory>(),
                 sp.GetRequiredService<ILogger<ProfileSchedulerBootstrap>>()));
+
+            // 合并执行端按切片各自收敛自定义任务（每套调度器的 JobStore 物理隔离）
+            if (!p.Options.ManageOnly)
+            {
+                services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
+                    sp.GetRequiredService<IServiceScopeFactory>(),
+                    p.Options.SchedulerName,
+                    sp.GetRequiredService<IJobExecutorRegistry>(),
+                    sp.GetRequiredService<IOptions<DisplayOptions>>(),
+                    sp.GetRequiredService<ILogger<CustomJobSyncService>>()));
+            }
 
             services.AddSingleton(new SchedulerMirror(p.Options.SchedulerName, p.Options.TablePrefix));
         }

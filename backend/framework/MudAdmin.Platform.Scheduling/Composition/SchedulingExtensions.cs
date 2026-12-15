@@ -57,6 +57,8 @@ public static class SchedulingExtensions
         }
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
+        // Cron 语法校验端口：应用层命令处理器与同步器共用同一判据（不引用 Quartz）
+        services.AddSingleton<ICronScheduleValidator, CronScheduleValidator>();
 
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
 
@@ -117,6 +119,13 @@ public static class SchedulingExtensions
         if (!options.ManageOnly)
         {
             services.AddHostedService<BroadcastSubscriptionService>();
+            // 自定义任务收敛器必须在引导之后启动（避免启动期竞争），且只在执行端运行
+            services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                options.SchedulerName,
+                sp.GetRequiredService<IJobExecutorRegistry>(),
+                sp.GetRequiredService<IOptions<DisplayOptions>>(),
+                sp.GetRequiredService<ILogger<CustomJobSyncService>>()));
         }
 
         services.AddSingleton<IJobScheduler, QuartzJobScheduler>();

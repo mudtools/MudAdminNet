@@ -233,6 +233,15 @@
         "200"
       ]
     },
+    "DELETE /monitor/job/custom/{jobId}": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /monitor/jobLog/clean": {
       "parameters": [],
       "requestBodies": [],
@@ -1626,6 +1635,13 @@
         "path:cacheKey",
         "path:cacheName"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /monitor/job/executors": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -4357,6 +4373,35 @@
         "200"
       ]
     },
+    "POST /monitor/job/custom": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/job/custom/{jobId}/pause": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/job/custom/{jobId}/resume": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /monitor/job/export": {
       "parameters": [],
       "requestBodies": [],
@@ -5825,6 +5870,19 @@
     "PUT /document/{id}/grants": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /monitor/job/custom/{jobId}": {
+      "parameters": [
+        "path:jobId"
       ],
       "requestBodies": [
         "application/*+json",
@@ -7349,6 +7407,42 @@
       "expireDays": "union(integer|string)?",
       "maxVisit": "any"
     },
+    "CustomJobBo": {
+      "jobId": "any",
+      "jobName": "string?",
+      "executorName": "string?",
+      "triggerType": "string?",
+      "cronExpression": "string?",
+      "intervalSeconds": "union(integer|string)?",
+      "jobParams": "string?",
+      "maxRetryTimes": "union(integer|string)?",
+      "retryInterval": "union(integer|string)?",
+      "description": "string?",
+      "paused": "boolean"
+    },
+    "CustomJobExecutorVo": {
+      "name": "string",
+      "description": "string?",
+      "paramsHint": "string?",
+      "paramsRequired": "boolean"
+    },
+    "CustomJobVo": {
+      "jobId": "string",
+      "jobKey": "string",
+      "jobName": "string",
+      "executorName": "string",
+      "jobGroup": "string",
+      "description": "string?",
+      "triggerType": "string",
+      "cronExpression": "string?",
+      "intervalSeconds": "union(integer|string)?",
+      "jobParams": "string?",
+      "maxRetryTimes": "union(integer|string)?",
+      "retryInterval": "union(integer|string)?",
+      "paused": "boolean",
+      "createTime": "any",
+      "updateTime": "any"
+    },
     "DefJson": {
       "id": "any",
       "flowCode": "string?",
@@ -8523,7 +8617,8 @@
       "jobName": "string",
       "jobGroup": "string",
       "failures": "union(integer|string)",
-      "lastFailureAt": "any"
+      "lastFailureAt": "any",
+      "jobDisplayName": "string?"
     },
     "JobGroupRequest": {
       "group": "string"
@@ -8543,7 +8638,12 @@
       "paused": "boolean",
       "manageable": "boolean",
       "jobParams": "string?",
-      "registered": "boolean"
+      "registered": "boolean",
+      "jobId": "string?",
+      "jobKey": "string?",
+      "displayName": "string?",
+      "source": "string?",
+      "syncState": "string?"
     },
     "JobInstanceVo": {
       "instanceId": "string",
@@ -8572,7 +8672,8 @@
       "jobGroup": "string",
       "nextFireTime": "any",
       "cron": "string?",
-      "intervalSeconds": "union(integer|string)?"
+      "intervalSeconds": "union(integer|string)?",
+      "jobDisplayName": "string?"
     },
     "JsonElement": {},
     "ListenerVo": {
@@ -9136,6 +9237,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:CaptchaVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfCustomJobVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:CustomJobVo|null)",
       "errorCode": "string?"
     },
     "ROfDefJson": {
@@ -9724,6 +9831,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "$ref:JsonElement",
+      "errorCode": "string?"
+    },
+    "ROfListOfCustomJobExecutorVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:CustomJobExecutorVo>?",
       "errorCode": "string?"
     },
     "ROfListOfJobInfoVo": {
@@ -10992,7 +11105,8 @@
       "startTime": "any",
       "stopTime": "any",
       "costTime": "any",
-      "logType": "string?"
+      "logType": "string?",
+      "jobDisplayName": "string?"
     },
     "SysLoginInfoVo": {
       "infoId": "any",
@@ -11479,6 +11593,8 @@
     },
     "TriggerJobRequest": {
       "name": "string?",
+      "jobKey": "string?",
+      "group": "string?",
       "jobParams": "string?",
       "wfContext": "string?"
     },

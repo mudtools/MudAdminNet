@@ -16,6 +16,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'jobName',
     title: 'pages.monitor.scheduler.log.jobName',
     minWidth: 140,
+    formatter: ({ row }) => row.jobDisplayName ?? row.jobName,
   },
   {
     field: 'jobGroup',

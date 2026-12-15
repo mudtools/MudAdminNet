@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.DocumentLibrary.Jobs;
 
-[JobExecutor("documentRecycleCleanup", Group = "mudadmin", Description = "文档中心回收站过期清理")]
+[JobExecutor("documentRecycleCleanup", Group = "mudadmin", Description = "文档中心回收站过期清理", CustomSchedulable = true)]
 public sealed class DocumentRecycleCleanupJob(
     ILogger<DocumentRecycleCleanupJob> logger,
     IJobRetryPolicy retryPolicy,
@@ -47,7 +47,7 @@ public sealed class DocumentRecycleCleanupJob(
     }
 }
 
-[JobExecutor("documentAccessLogCleanup", Group = "mudadmin", Description = "文档中心访问日志过期清理")]
+[JobExecutor("documentAccessLogCleanup", Group = "mudadmin", Description = "文档中心访问日志过期清理", CustomSchedulable = true)]
 public sealed class DocumentAccessLogCleanupJob(
     ILogger<DocumentAccessLogCleanupJob> logger,
     IJobRetryPolicy retryPolicy,

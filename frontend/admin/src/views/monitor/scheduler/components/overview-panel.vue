@@ -227,7 +227,9 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
                 @click="emit('filterJob', item.jobName)"
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <span class="truncate font-medium">{{ item.jobName }}</span>
+                  <span class="truncate font-medium">
+                    {{ item.jobDisplayName ?? item.jobName }}
+                  </span>
                   <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
                 </div>
                 <div class="flex shrink-0 items-center gap-3 text-sm">
@@ -282,7 +284,9 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
                 class="hover:bg-accent/60 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-colors"
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <span class="truncate font-medium">{{ item.jobName }}</span>
+                  <span class="truncate font-medium">
+                    {{ item.jobDisplayName ?? item.jobName }}
+                  </span>
                   <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
                 </div>
                 <div class="flex shrink-0 items-center gap-3 text-sm">

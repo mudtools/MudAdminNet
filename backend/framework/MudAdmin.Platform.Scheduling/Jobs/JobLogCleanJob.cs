@@ -12,7 +12,7 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 /// 保留期取 <c>Retention:JobLogDays</c>（默认 30 天，≤0 不清理）；
 /// 由部署侧按需挂 Cron 触发器（SchedulingSlices 清单中的 jobLogClean 项），不引入常驻轮询。
 /// </summary>
-[JobExecutor("jobLogClean", Group = "mudadmin", Description = "清理超期调度执行日志")]
+[JobExecutor("jobLogClean", Group = "mudadmin", Description = "清理超期调度执行日志", CustomSchedulable = true)]
 public sealed partial class JobLogCleanJob(
     ILogger<JobLogCleanJob> logger,
     IJobRetryPolicy retryPolicy,

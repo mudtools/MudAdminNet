@@ -1,0 +1,105 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using Quartz;
+
+using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Platform.Scheduling.Hosting;
+using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.UnitTests.Platform.Scheduling;
+
+/// <summary>
+/// 收敛器失败路径测试（docs/PRD/调度中心自定义定时任务方案.md）：
+/// 定义源读取抛异常时必须整体跳过本轮——异常上抛而不是当作空集合，
+/// 否则 RemoveOrphansAsync 会把全部自定义触发器删光。
+/// </summary>
+public sealed class CustomJobSyncServiceTests : IAsyncDisposable
+{
+    private const string SchedulerName = "custom-sync-test";
+
+    private readonly List<IAsyncDisposable> _disposables = [];
+
+    [Fact]
+    public async Task 定义源读取失败时应上抛并保留现有拓扑()
+    {
+        var (provider, scheduler) = await BuildProviderWithSchedulerAsync(new ThrowingDefinitionSource());
+        var service = new CustomJobSyncService(provider.GetRequiredService<IServiceScopeFactory>(),
+            SchedulerName, Registry(openExecutor: true), Options.Create(new DisplayOptions()),
+            NullLogger<CustomJobSyncService>.Instance);
+
+        var triggerKey = new TriggerKey("custom-1-trigger", SchedulingConstants.CustomGroup);
+        await scheduler.AddJob(
+            JobBuilder.Create().OfType<UnitJob>()
+                .WithIdentity(new JobKey("custom-1", SchedulingConstants.CustomGroup)).StoreDurably().Build(),
+            new AddJobOptions { Replace = true }, CancellationToken.None);
+        await scheduler.ScheduleTrigger(TriggerBuilder.Create().WithIdentity(triggerKey)
+            .ForJob(new JobKey("custom-1", SchedulingConstants.CustomGroup))
+            .WithSimpleSchedule(s => s.WithInterval(TimeSpan.FromMinutes(5)).RepeatForever()).Build(),
+            TriggerConflict.Keep, CancellationToken.None);
+
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => service.SyncOnceAsync(CancellationToken.None));
+
+        Assert.NotNull(await scheduler.GetTrigger(triggerKey, CancellationToken.None));
+    }
+
+    private async Task<(ServiceProvider Provider, IScheduler Scheduler)> BuildProviderWithSchedulerAsync(
+        ICustomJobDefinitionSource definitionSource)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(definitionSource);
+        services.AddQuartz(SchedulerName, q =>
+        {
+            q.UseInMemoryStore();
+            q.UseDefaultThreadPool(1);
+        });
+        var provider = services.BuildServiceProvider();
+        _disposables.Add(provider);
+        var scheduler = await provider.GetRequiredKeyedService<ISchedulerFactory>(SchedulerName)
+            .GetScheduler(CancellationToken.None);
+        await scheduler.Start(CancellationToken.None);
+        return (provider, scheduler);
+    }
+
+    private static IJobExecutorRegistry Registry(bool openExecutor) => new FakeRegistry(new JobExecutorDescriptor(
+        "unitCleanExecutor", typeof(UnitJob), "mudadmin", "单元测试执行器")
+    {
+        CustomSchedulable = openExecutor
+    });
+
+    /// <summary>定义源整体不可用：模拟数据库/读模型故障</summary>
+    private sealed class ThrowingDefinitionSource : ICustomJobDefinitionSource
+    {
+        public Task<IReadOnlyList<CustomJobDefinitionSnapshot>> LoadAllAsync(CancellationToken cancellationToken)
+            => throw new InvalidOperationException("定义源不可用");
+    }
+
+    private sealed class FakeRegistry(JobExecutorDescriptor descriptor) : IJobExecutorRegistry
+    {
+        public IReadOnlyDictionary<string, JobExecutorDescriptor> All =>
+            new Dictionary<string, JobExecutorDescriptor>(StringComparer.OrdinalIgnoreCase)
+            {
+                [descriptor.Name] = descriptor
+            };
+
+        public JobExecutorDescriptor? Resolve(string name) =>
+            string.Equals(name, descriptor.Name, StringComparison.OrdinalIgnoreCase) ? descriptor : null;
+    }
+
+    private sealed class UnitJob : IJob
+    {
+        public ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken)
+            => ValueTask.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var disposable in _disposables)
+        {
+            await disposable.DisposeAsync();
+        }
+    }
+}

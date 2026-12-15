@@ -72,6 +72,9 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysMenuRepository, SysMenuRepository>();
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        // 自定义定时任务定义（调度中心管理侧 + 执行端同步器共用同一份 sys_job 快照）
+        services.AddScoped<ISysJobRepository, SysJobRepository>();
+        services.AddScoped<ICustomJobDefinitionSource, Scheduling.CustomJobDefinitionSource>();
         services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
         services.AddScoped<IAiModelCatalog, AiModelCatalog>();
         // AI 数据面（用量/偏好）随持久化：Ai 适配器不再依赖 FreeSql
