@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.Ai;
@@ -31,7 +32,7 @@ public sealed class SchedulingTriggerActionExecutor(IJobScheduler? scheduler) : 
         {
             if (!string.IsNullOrWhiteSpace(payload.JobKey))
             {
-                await scheduler.TriggerByKeyAsync(payload.JobKey, payload.Group ?? string.Empty,
+                await scheduler.TriggerByKeyAsync(payload.JobKey, SchedulingActionGroups.Resolve(payload.Group),
                     payload.JobParams, null, ct);
             }
             else if (!string.IsNullOrWhiteSpace(payload.ExecutorName))
@@ -116,13 +117,15 @@ internal static class SchedulingTargetAction
 
         try
         {
+            var group = SchedulingActionGroups.Resolve(payload.Group);
             if (isPause)
             {
-                await scheduler.PauseJobAsync(jobKey, payload.Group ?? string.Empty, ct);
+                // 分组缺省与预检同口径（mudadmin），避免空分组在 Quartz 中寻址失败
+                await scheduler.PauseJobAsync(jobKey, group, ct);
             }
             else
             {
-                await scheduler.ResumeJobAsync(jobKey, payload.Group ?? string.Empty, ct);
+                await scheduler.ResumeJobAsync(jobKey, group, ct);
             }
         }
         catch (KeyNotFoundException ex)
@@ -132,6 +135,15 @@ internal static class SchedulingTargetAction
 
         return new AiToolActionResult(true, $"已在调度器中{(isPause ? "暂停" : "恢复")}任务：{jobKey}");
     }
+}
+
+/// <summary>
+/// 提案分组缺省解析：与调度器既有操作口径一致（mudadmin）；空白值同样回落，避免空分组在 Quartz 中寻址失败。
+/// </summary>
+internal static class SchedulingActionGroups
+{
+    public static string Resolve(string? group) =>
+        string.IsNullOrWhiteSpace(group) ? SchedulingConstants.DefaultGroup : group!;
 }
 
 /// <summary>新建自定义任务提案执行器（C3）：复用管理端新增命令，保证校验与落库同一条路径。</summary>

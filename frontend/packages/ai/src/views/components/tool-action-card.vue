@@ -195,9 +195,10 @@ const schedulingRows = computed<{ field: string; value: string }[]>(() => {
   }
   push('任务名', body.jobName);
   push('执行器', body.executorName);
+  const triggerType = (body.triggerType ?? '').trim().toLowerCase();
   push('触发方式', body.triggerType);
   push(
-    body.triggerType === 'CRON' ? 'Cron 表达式' : '间隔（秒）',
+    triggerType === 'cron' ? 'Cron 表达式' : '间隔（秒）',
     body.cronExpression ?? body.intervalSeconds,
   );
   push('任务参数', body.jobParams);

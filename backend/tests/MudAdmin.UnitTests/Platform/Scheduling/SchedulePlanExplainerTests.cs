@@ -111,15 +111,26 @@ public sealed class SchedulePlanExplainerTests
     }
 
     [Theory]
-    [InlineData(0, 5)]
-    [InlineData(-3, 5)]
+    [InlineData(0, 10)]
+    [InlineData(-3, 10)]
     [InlineData(1, 1)]
-    [InlineData(50, 5)]
+    [InlineData(9, 9)]
+    [InlineData(10, 10)]
+    [InlineData(50, 10)]
     public void 预览条数应收敛到固定上限(int requested, int expected)
     {
         var plan = new SchedulePlanExplainer().Explain("interval", null, intervalSeconds: 60, count: requested,
             fromTimeUtc: From);
 
         Assert.Equal(expected, plan.NextFireTimes.Count);
+    }
+
+    [Fact]
+    public void Cron预览同样允许到上限10次()
+    {
+        var plan = new SchedulePlanExplainer().Explain("cron", "0 0 3 * * ?", null, count: 12, fromTimeUtc: From);
+
+        Assert.True(plan.Valid);
+        Assert.Equal(10, plan.NextFireTimes.Count);
     }
 }

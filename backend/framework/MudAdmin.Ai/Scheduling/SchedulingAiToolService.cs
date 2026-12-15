@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai.Tools;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
@@ -185,7 +186,8 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("task_not_found", Message(ex));
+            // 日志查询失败多为调度/读模型不可用，不能报成"任务不存在"误导模型重试寻址
+            return Error("scheduling_unavailable", Message(ex));
         }
     }
 
@@ -440,8 +442,13 @@ public sealed class SchedulingAiToolService(
             return parseError!;
         }
 
-        // 安全阀：新建一律暂停，模型不可推翻（确认卡片需明示恢复步骤）
-        var safeBody = body with { JobId = null, Paused = true };
+        // 安全阀：新建一律暂停，模型不可推翻（确认卡片需明示恢复步骤）；触发方式归一化，避免大小写漂移
+        var safeBody = body with
+        {
+            JobId = null,
+            Paused = true,
+            TriggerType = CustomJobTriggerTypes.Normalize(body.TriggerType)
+        };
         try
         {
             var precheck = await Facade.PrecheckAddJobAsync(safeBody, ct);
@@ -502,7 +509,11 @@ public sealed class SchedulingAiToolService(
             return parseError!;
         }
 
-        var safeBody = body with { JobId = jobId };
+        var safeBody = body with
+        {
+            JobId = jobId,
+            TriggerType = CustomJobTriggerTypes.Normalize(body.TriggerType)
+        };
         try
         {
             var precheck = await Facade.PrecheckUpdateJobAsync(jobId, safeBody, ct);

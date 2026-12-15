@@ -314,9 +314,11 @@ public sealed class SchedulingAiToolFacade(
         var jobs = await scheduler.GetJobsAsync(ct);
         if (!string.IsNullOrWhiteSpace(jobKey))
         {
+            // 分组缺省与调度器既有操作口径一致（mudadmin）；自定义任务需显式给出 custom 分组
+            var effectiveGroup = string.IsNullOrWhiteSpace(group) ? SchedulingConstants.DefaultGroup : group;
             return jobs.FirstOrDefault(job =>
                        string.Equals(job.Name, jobKey, StringComparison.OrdinalIgnoreCase)
-                       && string.Equals(job.Group, group ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+                       && string.Equals(job.Group, effectiveGroup, StringComparison.OrdinalIgnoreCase));
         }
 
         return string.IsNullOrWhiteSpace(executorName)
@@ -335,6 +337,7 @@ public sealed class SchedulingAiToolFacade(
         IReadOnlyList<CustomJobVo> definitions)
     {
         var issues = new List<JobActionIssue>();
+        var triggerType = CustomJobTriggerTypes.Normalize(body.TriggerType);
 
         var descriptor = ResolveExecutor(body.ExecutorName);
         if (descriptor is null)
@@ -363,7 +366,7 @@ public sealed class SchedulingAiToolFacade(
         {
             // 复用领域聚合的同一套不变量校验（数值区间/长度/字段互斥），避免预检与落库判据漂移
             _ = SysJob.Create(0, normalizedName, body.ExecutorName ?? string.Empty,
-                body.TriggerType ?? CustomJobTriggerTypes.Manual, body.CronExpression, body.IntervalSeconds,
+                triggerType, body.CronExpression, body.IntervalSeconds,
                 body.JobParams, body.MaxRetryTimes, body.RetryInterval, body.Description, body.Paused);
         }
         catch (DomainException ex)
@@ -371,8 +374,7 @@ public sealed class SchedulingAiToolFacade(
             issues.Add(new JobActionIssue("invalid_definition", ex.Message));
         }
 
-        if (string.Equals(body.TriggerType ?? CustomJobTriggerTypes.Manual, CustomJobTriggerTypes.Cron,
-                StringComparison.Ordinal)
+        if (string.Equals(triggerType, CustomJobTriggerTypes.Cron, StringComparison.Ordinal)
             && !cronValidator.IsValid(body.CronExpression))
         {
             issues.Add(new JobActionIssue("invalid_cron", $"Cron 表达式非法：{body.CronExpression}"));
@@ -395,7 +397,7 @@ public sealed class SchedulingAiToolFacade(
     }
 
     private SchedulePlanExplanationDto ExplainPlan(CustomJobBo body)
-        => planExplainer.Explain(body.TriggerType ?? CustomJobTriggerTypes.Manual, body.CronExpression,
+        => planExplainer.Explain(CustomJobTriggerTypes.Normalize(body.TriggerType), body.CronExpression,
             body.IntervalSeconds, 3, timeProvider.GetUtcNow().UtcDateTime);
 
     /// <summary>相对当前定义的变更字段（供卡片标题与摘要使用）</summary>
@@ -412,7 +414,8 @@ public sealed class SchedulingAiToolFacade(
             changed.Add("任务名称");
         }
 
-        if (!string.Equals(body.TriggerType ?? current.TriggerType, current.TriggerType, StringComparison.Ordinal))
+        if (!string.Equals(CustomJobTriggerTypes.Normalize(body.TriggerType ?? current.TriggerType),
+                current.TriggerType, StringComparison.Ordinal))
         {
             changed.Add("触发方式");
         }

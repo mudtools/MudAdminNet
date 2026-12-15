@@ -322,6 +322,25 @@ public sealed class SchedulingConfigArchitectureTests
             string.Join("\n  ", offenders));
     }
 
+    /// <summary>
+    /// 单轮工具数预算必须发生在授权过滤之后：否则未授权工具会先占满名额，
+    /// 把角色已授予的调度工具挤出本轮（授权形同虚设的静默缺陷）。
+    /// </summary>
+    [Fact]
+    public void 授权过滤必须先于单轮工具数预算()
+    {
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools", "AiToolCatalog.cs");
+        var text = File.ReadAllText(path);
+
+        var grantFilter = text.IndexOf("entry.Descriptor.RequiresGrant || granted.Contains(entry.Descriptor.ToolKey)",
+            StringComparison.Ordinal);
+        var budget = text.IndexOf("return ApplyToolBudget(entries);", StringComparison.Ordinal);
+
+        Assert.True(grantFilter >= 0, "未能在 AiToolCatalog.FilterAsync 定位授权过滤判据（结构变更后本门禁需同步）");
+        Assert.True(budget > grantFilter,
+            "授权过滤必须先于工具数预算裁剪，否则未授权工具会把已授权工具挤出本轮可见集合");
+    }
+
     private static int CountOccurrences(string text, string token)
     {
         var count = 0;

@@ -11,7 +11,8 @@ namespace MudAdmin.Platform.Scheduling.Execution;
 /// </summary>
 public sealed class SchedulePlanExplainer(TimeProvider? timeProvider = null) : ISchedulePlanExplainer
 {
-    private const int MaxFireTimes = 5;
+    /// <summary>单次预览条数硬上限（与 AI 工具层的计划预览上限同口径，避免两处收敛不一致）</summary>
+    private const int MaxFireTimes = 10;
 
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 

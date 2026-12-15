@@ -7682,7 +7682,12 @@
       "name": "string",
       "description": "string?",
       "paramsHint": "string?",
-      "paramsRequired": "boolean"
+      "paramsRequired": "boolean",
+      "group": "string?",
+      "customSchedulable": "boolean",
+      "paramsSchema": "string?",
+      "maxRetryTimes": "union(integer|string)",
+      "retryInterval": "union(integer|string)"
     },
     "CustomJobVo": {
       "jobId": "string",
@@ -8901,7 +8906,8 @@
       "jobKey": "string?",
       "displayName": "string?",
       "source": "string?",
-      "syncState": "string?"
+      "syncState": "string?",
+      "triggerState": "string?"
     },
     "JobInstanceVo": {
       "instanceId": "string",
@@ -11416,7 +11422,10 @@
       "stopTime": "any",
       "costTime": "any",
       "logType": "string?",
-      "jobDisplayName": "string?"
+      "jobDisplayName": "string?",
+      "misfireReasonCode": "string?",
+      "misfireCount": "union(integer|string)?",
+      "lastMisfireTime": "any"
     },
     "SysLoginInfoVo": {
       "infoId": "any",

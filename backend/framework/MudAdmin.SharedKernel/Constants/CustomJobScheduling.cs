@@ -14,6 +14,27 @@ public static class CustomJobTriggerTypes
 
     /// <summary>仅手动（不建触发器，只能手动触发）</summary>
     public const string Manual = "manual";
+
+    /// <summary>
+    /// 触发方式归一化：大小写与首尾空白不敏感，缺省回落仅手动；
+    /// 非法值原样返回（去空白后），由校验层给出可读错误。
+    /// </summary>
+    public static string Normalize(string? value)
+    {
+        var trimmed = (value ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return Manual;
+        }
+
+        return trimmed.ToLowerInvariant() switch
+        {
+            Cron => Cron,
+            Interval => Interval,
+            Manual => Manual,
+            _ => trimmed
+        };
+    }
 }
 
 /// <summary>

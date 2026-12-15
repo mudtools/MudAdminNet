@@ -52,7 +52,7 @@ public sealed class AddSysJobCommandHandler(
         }
 
         var entity = SysJob.Create(idGenerator.NextId(), normalizedName, descriptor.Name,
-            body.TriggerType ?? CustomJobTriggerTypes.Manual, body.CronExpression, body.IntervalSeconds,
+            CustomJobTriggerTypes.Normalize(body.TriggerType), body.CronExpression, body.IntervalSeconds,
             body.JobParams, body.MaxRetryTimes, body.RetryInterval, body.Description, body.Paused);
         await repository.AddAsync(entity, cancellationToken);
         return SysJobVoMapper.ToVo(entity);
@@ -91,7 +91,7 @@ public sealed class UpdateSysJobCommandHandler(
             throw new DomainException($"任务名称已存在：{normalizedName}");
         }
 
-        entity.UpdateDetails(normalizedName, body.TriggerType ?? entity.TriggerType,
+        entity.UpdateDetails(normalizedName, CustomJobTriggerTypes.Normalize(body.TriggerType ?? entity.TriggerType),
             body.CronExpression, body.IntervalSeconds, body.JobParams, body.MaxRetryTimes,
             body.RetryInterval, body.Description, body.Paused);
         if (!await repository.UpdateAsync(entity, cancellationToken))
@@ -178,7 +178,7 @@ internal static class SysJobCommandRules
     /// <summary>触发方式互斥与 Cron 语法校验（语法错误统一中文文案）</summary>
     public static void ValidateTrigger(CustomJobBo body, ICronScheduleValidator cronValidator)
     {
-        var triggerType = body.TriggerType ?? CustomJobTriggerTypes.Manual;
+        var triggerType = CustomJobTriggerTypes.Normalize(body.TriggerType);
         switch (triggerType)
         {
             case CustomJobTriggerTypes.Cron:
