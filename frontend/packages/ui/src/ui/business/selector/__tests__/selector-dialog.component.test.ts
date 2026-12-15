@@ -12,6 +12,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SelectorDialog from '../selector-dialog.vue';
 
+vi.mock('@mud/core/preferences', () => ({
+  usePreferences: () => ({ globalEscapeShortcutKey: { value: true } }),
+}));
+
 const i18n = createI18n({
   legacy: false,
   locale: 'zh-CN',

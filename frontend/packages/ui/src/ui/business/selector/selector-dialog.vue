@@ -23,13 +23,14 @@ import {
   Empty,
   Input,
   message,
-  Modal,
   Select,
   Spin,
   Table,
   Tag,
   Tree,
 } from 'antdv-next';
+
+import { useVbenModal } from '../../popup';
 
 const props = withDefaults(
   defineProps<{
@@ -278,7 +279,7 @@ function resetFilters() {
 }
 
 function close() {
-  emit('update:open', false);
+  void modalApi.close();
 }
 
 async function handleOk() {
@@ -310,12 +311,24 @@ async function handleOk() {
   }
 }
 
+const [BasicModal, modalApi] = useVbenModal({
+  contentClass: 'selector-dialog-content',
+  onConfirm: handleOk,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      emit('update:open', false);
+    }
+  },
+});
+
 watch(
   () => props.open,
   (open) => {
     if (!open) {
+      void modalApi.close();
       return;
     }
+    modalApi.open();
     reset();
     setSelected(props.initialKeys ?? []);
     void resolveMissing();
@@ -338,16 +351,13 @@ defineExpose({ store });
 </script>
 
 <template>
-  <Modal
+  <BasicModal
     :cancel-text="text('cancel')"
+    :confirm-disabled="isSingle && selectedKeys.length === 0"
     :confirm-loading="submitting"
-    :ok-button-props="{ disabled: isSingle && selectedKeys.length === 0 }"
-    :ok-text="okText || text('confirm')"
-    :open="open"
+    :confirm-text="okText || text('confirm')"
     :title="title || text('title')"
     :width="1240"
-    @cancel="close"
-    @ok="handleOk"
   >
     <div class="selector">
       <div v-if="hasGroups" class="selector__groups">
@@ -508,14 +518,34 @@ defineExpose({ store });
         </div>
       </div>
     </div>
-  </Modal>
+  </BasicModal>
 </template>
+
+<style>
+/* 弹窗内容区随视口收敛并占满可用高度，分组树与候选表格自适应剩余空间 */
+.vben-modal .selector-dialog-content {
+  height: 60vh;
+  max-height: calc(100vh - 180px);
+  overflow: hidden;
+}
+
+.vben-modal .selector-dialog-content > .vben-modal-content {
+  height: 100%;
+  min-height: 0;
+}
+
+.vben-modal.vben-modal-fullscreen .selector-dialog-content {
+  height: 100%;
+  max-height: none;
+}
+</style>
 
 <style scoped>
 .selector {
   display: flex;
   gap: 12px;
-  height: clamp(420px, calc(70vh - 140px), 560px);
+  height: 100%;
+  min-height: 0;
 }
 
 .selector__groups {
