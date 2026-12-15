@@ -12,6 +12,7 @@
   "remove": "Remove",
   "group": "Group",
   "groupAll": "All groups",
+  "groupLoadFailed": "Failed to load groups",
   "limit": "Select at most {max}",
   "unresolved": "Unresolved",
   "loadFailed": "Failed to load",

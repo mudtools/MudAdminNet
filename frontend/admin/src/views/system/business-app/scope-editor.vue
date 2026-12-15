@@ -10,6 +10,8 @@ import { DeptTreeSelect } from '@/components/dept-tree-select';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
@@ -115,9 +117,11 @@ onMounted(loadRoleOptions);
         <SelectorField
           v-else
           :columns="userSelectorColumns(t)"
+          :labels="userSelectorLabels(t)"
           :model-value="scope.scopeId ? String(scope.scopeId) : undefined"
           :placeholder="$t('pages.system.businessApp.ownerPlaceholder')"
           :source="userSource"
+          :status-options="userStatusOptions(t)"
           :title="$t('pages.system.businessApp.user')"
           @update:model-value="setScopeUser(scope, $event)"
         />

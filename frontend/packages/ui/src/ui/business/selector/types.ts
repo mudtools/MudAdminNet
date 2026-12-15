@@ -32,6 +32,7 @@ export interface SelectorLabels {
   clear?: string;
   remove?: string;
   groupAll?: string;
+  groupLoadFailed?: string;
   limit?: string;
   unresolved?: string;
   loadFailed?: string;

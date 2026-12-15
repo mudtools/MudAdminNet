@@ -144,9 +144,7 @@ useVersionUpdate();
 
 // 登录后按系统参数覆盖品牌名与端类型（读取失败时保持构建期默认值）
 function syncBrandPreferences() {
-  const { name, subtitle } = getBrandTexts('admin', (key) =>
-    String($t(key)),
-  );
+  const { name, subtitle } = getBrandTexts('admin', (key) => String($t(key)));
   updatePreferences({
     app: { name: `${name} ${subtitle}`, subtitle },
   });

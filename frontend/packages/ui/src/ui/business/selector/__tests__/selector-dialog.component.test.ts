@@ -255,4 +255,143 @@ describe('SelectorDialog 候选表格布局', () => {
 
     wrapper.unmount();
   });
+
+  it('整个表格行可点击选择，点击勾选列不重复触发', async () => {
+    const wrapper = mountDialog({ mode: 'multiple' });
+    await flushPromises();
+
+    const rows = wrapper.findAll('.ant-table-tbody tr.ant-table-row');
+    const secondRow = rows[1];
+    if (!secondRow) {
+      throw new Error('缺少候选行');
+    }
+    await secondRow.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.selector__count').text()).toBe('1');
+    expect(wrapper.find('.selector__selected-body').text()).toContain('乙');
+
+    await secondRow.find('.ant-table-selection-column').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.selector__count').text()).toBe('1');
+
+    await secondRow.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.selector__count').text()).toBe('0');
+  });
+
+  it('置灰行点击不选中', async () => {
+    const wrapper = mountDialog({
+      mode: 'multiple',
+      source: makeSource({
+        async search() {
+          return {
+            rows: [
+              { key: '1', label: '甲' },
+              { disabled: true, key: '2', label: '已停用' },
+            ],
+            total: 2,
+          };
+        },
+      }),
+    });
+    await flushPromises();
+
+    const rows = wrapper.findAll('.ant-table-tbody tr.ant-table-row');
+    expect(rows[1]?.classes()).toContain('selector__row--disabled');
+    if (!rows[1]) {
+      throw new Error('缺少置灰行');
+    }
+    await rows[1].trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.selector__count').text()).toBe('0');
+  });
+
+  it('单选模式展示当前选择，即使不在当前结果页也可确认', async () => {
+    const wrapper = mountDialog({
+      initialKeys: ['2'],
+      mode: 'single',
+      source: makeSource({
+        async search() {
+          return { rows: [{ key: '1', label: '甲' }], total: 1 };
+        },
+      }),
+    });
+    await flushPromises();
+
+    const summary = wrapper.find('[data-testid="selector-single-selection"]');
+    expect(summary.exists()).toBe(true);
+    expect(summary.text()).toContain('name-2');
+    expect(okButton(wrapper).attributes('disabled')).toBeUndefined();
+
+    await summary.find('button').trigger('click');
+    await flushPromises();
+    expect(
+      wrapper.find('[data-testid="selector-single-selection"]').exists(),
+    ).toBe(false);
+    expect(okButton(wrapper).attributes('disabled')).toBeDefined();
+  });
+
+  it('单选模式点击行即可选中并展示摘要', async () => {
+    const wrapper = mountDialog({ mode: 'single' });
+    await flushPromises();
+
+    const row = wrapper.find('.ant-table-tbody tr.ant-table-row');
+    await row.trigger('click');
+    await flushPromises();
+
+    expect(
+      wrapper.find('[data-testid="selector-single-selection"]').text(),
+    ).toContain('甲');
+    expect(okButton(wrapper).attributes('disabled')).toBeUndefined();
+  });
+});
+
+describe('SelectorDialog 未解析与失败提示', () => {
+  it('未解析的已选 key 同步出现在提交 items 中', async () => {
+    const wrapper = mountDialog({
+      initialKeys: ['1', '999'],
+      mode: 'multiple',
+      source: makeSource({
+        async resolve(keys) {
+          return keys
+            .filter((key) => key !== '999')
+            .map((key) => ({ key, label: `name-${key}` }));
+        },
+      }),
+    });
+    await flushPromises();
+
+    await okButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('finish')?.[0]).toEqual([
+      [
+        { key: '1', label: '甲' },
+        { key: '999', label: '999' },
+      ],
+      ['1', '999'],
+    ]);
+  });
+
+  it('分组加载失败展示重试入口且不影响候选查询', async () => {
+    const groups = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('分组服务不可用'))
+      .mockResolvedValueOnce([{ key: 'g1', label: '研发部' }]);
+    const wrapper = mountDialog({
+      source: makeSource({ groups }),
+    });
+    await flushPromises();
+
+    const error = wrapper.find('.selector__groups-error');
+    expect(error.exists()).toBe(true);
+    expect(wrapper.findAll('.ant-table-tbody tr.ant-table-row')).toHaveLength(
+      3,
+    );
+
+    await error.find('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.selector__groups-error').exists()).toBe(false);
+    expect(wrapper.find('.ant-tree-title').text()).toContain('研发部');
+  });
 });

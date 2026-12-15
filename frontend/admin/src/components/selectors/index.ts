@@ -26,8 +26,11 @@ export {
 } from './sources/knowledge';
 export {
   createUserSelectorSource,
+  isUserInactive,
   toUserItem,
   userSelectorColumns,
+  userSelectorLabels,
+  type UserSelectorOptions,
   userStatusOptions,
 } from './sources/user';
 export type { TranslateFn } from './types';

@@ -20,6 +20,8 @@ import { getDeptTree } from '@/api/system/user';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { hydrateSelectorItems, readCachedItem } from '@mud/selectors';
 import { SelectorField } from '@mud/ui/business/selector';
@@ -351,9 +353,11 @@ defineExpose({ getItems, validate });
               v-if="row.subjectType === GrantSubject.User"
               :columns="userSelectorColumns(t)"
               :disabled="readonly"
+              :labels="userSelectorLabels(t)"
               :model-value="row.subjectId || undefined"
               placeholder="搜索或选择授权主体"
               :source="userSource"
+              :status-options="userStatusOptions(t)"
               title="选择授权用户"
               @update:model-value="handleUserChange(row, $event)"
             />
@@ -403,10 +407,12 @@ defineExpose({ getItems, validate });
     <div v-if="!readonly && descriptor && canGrantUser" class="mt-3">
       <SelectorField
         :columns="userSelectorColumns(t)"
+        :labels="userSelectorLabels(t)"
         :model-value="batchUserIds"
         mode="multiple"
         placeholder="批量选择用户，选完即追加到授权列表"
         :source="userSource"
+        :status-options="userStatusOptions(t)"
         title="批量添加用户授权"
         @update:model-value="appendUsers"
       />

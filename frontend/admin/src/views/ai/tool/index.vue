@@ -119,10 +119,7 @@ function handleGrant(row: AiToolItem) {
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
     >
       <div class="flex h-full flex-col gap-3">
-        <ToolSearchForm
-          @reset="handleSearchReset"
-          @submit="handleSearchSubmit"
-        >
+        <ToolSearchForm @reset="handleSearchReset" @submit="handleSearchSubmit">
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <ViewModeSwitch v-model="viewMode" />

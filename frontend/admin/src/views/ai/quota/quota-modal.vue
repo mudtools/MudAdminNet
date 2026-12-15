@@ -18,6 +18,8 @@ import {
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -217,8 +219,10 @@ function handleClosed() {
           v-if="targetType === 'User'"
           v-model="formData.targetId"
           :columns="userSelectorColumns(t)"
+          :labels="userSelectorLabels(t)"
           :placeholder="t('pages.ai-quota.userTargetPlaceholder')"
           :source="userSource"
+          :status-options="userStatusOptions(t)"
           :title="t('pages.ai-quota.userTargetLabel')"
         />
         <DeptTreeSelect

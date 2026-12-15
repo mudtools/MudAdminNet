@@ -73,6 +73,8 @@ vi.mock('@/components', async () => {
 vi.mock('@/components/selectors', () => ({
   createUserSelectorSource: () => ({}),
   userSelectorColumns: () => [],
+  userSelectorLabels: () => ({}),
+  userStatusOptions: () => [],
 }));
 
 vi.mock('@/components/global/form', async () => {

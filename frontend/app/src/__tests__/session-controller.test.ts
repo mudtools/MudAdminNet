@@ -9,6 +9,7 @@ import { createSessionController } from '@/session/controller';
 import { createAppEventBus } from '@/utils/event-bus';
 import { UnauthorizedException } from '@mud/contracts/http';
 import { createMemoryStorage } from '@mud/core';
+import { cacheItems, clearSelectorCache, readCachedItem } from '@mud/selectors';
 import { useUserStore } from '@mud/stores';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +85,7 @@ function createHarness(options: { beforeLogout?: () => Promise<void> } = {}) {
 describe('移动端会话控制器', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearSelectorCache();
   });
 
   it('读取用户信息失败时撤销半登录会话并清理刷新令牌', async () => {
@@ -193,6 +195,17 @@ describe('移动端会话控制器', () => {
     expect(harness.controller.refreshToken).toBeNull();
     expect(harness.controller.userInfo).toBeNull();
     expect(harness.router.replace).toHaveBeenCalledWith({ name: 'login' });
+  });
+
+  it('退出登录时清空选择器会话缓存', async () => {
+    const harness = createHarness();
+    harness.runtime.session.setAccessToken('access-token');
+    vi.mocked(harness.api.logout).mockResolvedValue(undefined);
+    cacheItems('admin-user', [{ key: '1', label: '上一个账号' }]);
+
+    await harness.controller.logout();
+
+    expect(readCachedItem('admin-user', '1')).toBeUndefined();
   });
 
   it('退出接口失败仍完成 SSE、本地与原生清理并跳转登录页', async () => {
