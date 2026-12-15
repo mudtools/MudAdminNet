@@ -30,6 +30,12 @@ public sealed class GetAiUsageRecordsQueryHandler(
     {
         var modelKey = query.ModelKey?.Trim();
 
+        // 下钻必须至少带一个维度（模型 / 用户 / 部门），否则会退化成全表扫描
+        if (string.IsNullOrEmpty(modelKey) && query.UserId is null && query.DeptId is null)
+        {
+            return PageResult.Build<AiUsageRecord>();
+        }
+
         var days = Math.Clamp(query.Days <= 0 ? 7 : query.Days, 1, MaxDays);
         var (start, _) = AiUsageWindows.DayWindow(timeProvider, _zone, -(days - 1));
         var (_, end) = AiUsageWindows.Today(timeProvider, _zone);

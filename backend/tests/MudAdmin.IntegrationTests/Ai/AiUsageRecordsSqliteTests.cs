@@ -174,7 +174,9 @@ public sealed class AiUsageRecordsSqliteTests : IAsyncLifetime
             _provider!.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey),
             TimeProvider.System,
             Options.Create(new DisplayOptions()));
-        return await handler.Handle(new GetAiUsageRecordsQuery(days, modelKey, scene, pageNum, pageSize),
+        // 具名传参：查询记录在 Scene 之后还有 UserId / DeptId，位置传参会把分页参数错配成过滤条件
+        return await handler.Handle(
+            new GetAiUsageRecordsQuery(days, modelKey, scene, PageNum: pageNum, PageSize: pageSize),
             CancellationToken.None);
     }
 }

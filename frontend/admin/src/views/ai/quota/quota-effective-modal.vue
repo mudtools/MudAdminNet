@@ -184,7 +184,10 @@ function handleClosed() {
         :columns="columns"
         :data-source="result.contributors"
         :pagination="false"
-        :row-key="(record: { source: string; subjectId: string | number }) => `${record.source}-${record.subjectId}`"
+        :row-key="
+          (record: { source: string; subjectId: string | number }) =>
+            `${record.source}-${record.subjectId}`
+        "
         size="small"
       >
         <template #bodyCell="{ column, record }">
