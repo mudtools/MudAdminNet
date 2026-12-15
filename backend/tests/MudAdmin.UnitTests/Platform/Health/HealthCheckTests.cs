@@ -1,5 +1,6 @@
 using MudAdmin.Caching.Redis;
 using MudAdmin.Platform.Health;
+using MudAdmin.Platform.Scheduling.Health;
 using FreeSql;
 
 using Microsoft.Extensions.Configuration;

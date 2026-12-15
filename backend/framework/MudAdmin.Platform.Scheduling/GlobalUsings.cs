@@ -22,7 +22,7 @@ global using MudAdmin.Api.Contracts.Scheduling;
 global using MudAdmin.Infrastructure.Abstractions.Install;
 global using MudAdmin.Infrastructure.Abstractions.Scheduling;
 global using MudAdmin.Infrastructure.Abstractions.Translation;
-global using MudAdmin.Platform.Health;
+global using MudAdmin.Platform.Scheduling.Health;
 global using MudAdmin.Platform.Scheduling.Broadcast;
 global using MudAdmin.Platform.Scheduling.Composition;
 global using MudAdmin.Platform.Scheduling.Execution;

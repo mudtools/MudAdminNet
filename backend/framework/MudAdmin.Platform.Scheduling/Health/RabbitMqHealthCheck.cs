@@ -2,7 +2,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using MudAdmin.Platform.Scheduling;
 
-namespace MudAdmin.Platform.Health;
+namespace MudAdmin.Platform.Scheduling.Health;
 
 /// <summary>
 /// RabbitMQ 就绪检查（docs/需求说明-01-系统基础设施.md）：读取广播路由既有连接的 IsConnected，

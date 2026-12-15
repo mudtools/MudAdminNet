@@ -259,7 +259,7 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "厂商包唯一宿主校验失败：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>：模块源码不得引用组合根命名空间（只允许 Infrastructure.Abstractions）</summary>
+    /// <summary>：模块源码不得引用组合根命名空间（只允许 Infrastructure.Abstractions；Hosting 与 Seeding/Install 同属组合根）</summary>
     [Fact]
     public void 模块源码不得引用组合根命名空间()
     {
