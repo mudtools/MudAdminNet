@@ -3,12 +3,12 @@ import type {
   AiKnowledgeDocument,
   AiKnowledgeOcrMode,
   AiKnowledgeWorkspace,
-} from '@/api/ai/knowledge/model';
-import type { ID, PageQuery } from '@/api/common';
-import type { MenuProps } from 'antdv-next';
-import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
+} from "@/api/ai/knowledge/model"
+import type { ID, PageQuery } from "@/api/common"
+import type { MenuProps } from "antdv-next"
+import type { VxeGridInstance, VxeGridProps } from "vxe-table"
 
-import { computed, h, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, h, onBeforeUnmount, ref, useTemplateRef, watch } from "vue"
 
 import {
   aiKnowledgeBatchRemove,
@@ -19,15 +19,15 @@ import {
   aiKnowledgeDownload,
   aiKnowledgeRemoveDocument,
   aiKnowledgeReprocess,
-} from '@/api/ai/knowledge';
-import { useAccess } from '@/components/access';
+} from "@/api/ai/knowledge"
+import { useAccess } from "@/components/access"
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
-} from '@/components/vxe-table';
-import { useAiKnowledgeUploadStore } from '@/stores';
-import { downloadFileFromBlob } from '@/utils/download';
+} from "@/components/vxe-table"
+import { useAiKnowledgeUploadStore } from "@/stores"
+import { downloadFileFromBlob } from "@/utils/download"
 import {
   ClearOutlined,
   DeleteOutlined,
@@ -39,9 +39,9 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
   UploadOutlined,
-} from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+} from "@antdv-next/icons"
+import { formatDateTime } from "@mud/foundation"
+import { useI18n } from "@mud/ui/locales"
 import {
   Button,
   Dropdown,
@@ -51,61 +51,61 @@ import {
   Space,
   Tag,
   Tooltip,
-} from 'antdv-next';
-import { VxeGrid } from 'vxe-table';
+} from "antdv-next"
+import { VxeGrid } from "vxe-table"
 
-import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
+import KnowledgeChunksDrawer from "../components/knowledge-chunks-drawer.vue"
 import {
   canDownloadOriginal,
   documentSourceOf,
   documentStageOf,
   formatSize,
   pickReprocessableDocuments,
-} from '../utils/helpers';
-import DocumentPickerModal from './document-picker-modal.vue';
-import DocumentUploadModal from './document-upload-modal.vue';
-import DocumentsSearchForm from './documents-search.vue';
+} from "../utils/helpers"
+import DocumentPickerModal from "./document-picker-modal.vue"
+import DocumentUploadModal from "./document-upload-modal.vue"
+import DocumentsSearchForm from "./documents-search.vue"
 
-defineOptions({ name: 'AiKnowledgeDocumentsPanel' });
+defineOptions({ name: "AiKnowledgeDocumentsPanel" })
 
 const props = defineProps<{
-  knowledge: AiKnowledgeWorkspace;
-  knowledgeId: string;
+  knowledge: AiKnowledgeWorkspace
+  knowledgeId: string
   /** 摘要计数变化时自增，驱动当前页刷新 */
-  refreshToken: number;
-}>();
+  refreshToken: number
+}>()
 
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
-const { hasAccessByCodes } = useAccess();
+  t: (key: string, params?: Record<string, unknown>) => string
+}
+const { hasAccessByCodes } = useAccess()
 
 /** 知识库启停：停用后上传/导入由后端拒绝，前端同步禁用入口 */
-const knowledgeEnabled = computed(() => props.knowledge.status === '0');
+const knowledgeEnabled = computed(() => props.knowledge.status === "0")
 
 const canUpload = computed(
   () =>
-    hasAccessByCodes(['ai:knowledge:document:upload']) &&
-    props.knowledge.canEditDocuments,
-);
+    hasAccessByCodes(["ai:knowledge:document:upload"]) &&
+    props.knowledge.canEditDocuments
+)
 const canRead = computed(
-  () => hasAccessByCodes(['ai:knowledge:read']) && props.knowledge.canRead,
-);
+  () => hasAccessByCodes(["ai:knowledge:read"]) && props.knowledge.canRead
+)
 const canReprocess = computed(
   () =>
-    hasAccessByCodes(['ai:knowledge:document:reprocess']) &&
-    props.knowledge.canEditDocuments,
-);
+    hasAccessByCodes(["ai:knowledge:document:reprocess"]) &&
+    props.knowledge.canEditDocuments
+)
 const canRemoveDocument = computed(
   () =>
-    hasAccessByCodes(['ai:knowledge:document:remove']) &&
-    props.knowledge.canEditDocuments,
-);
+    hasAccessByCodes(["ai:knowledge:document:remove"]) &&
+    props.knowledge.canEditDocuments
+)
 const canExportDocuments = computed(() =>
-  hasAccessByCodes(['ai:knowledge:document:list']),
-);
+  hasAccessByCodes(["ai:knowledge:document:list"])
+)
 
 /**
  * 文档中心导入入口：`hasAccessByCodes` 是「任一命中」语义，因此三个权限码必须分别判断再取与，
@@ -117,57 +117,57 @@ const canImportFromCenter = computed(
   () =>
     knowledgeEnabled.value &&
     props.knowledge.canEditDocuments &&
-    hasAccessByCodes(['ai:knowledge:document:upload']) &&
-    hasAccessByCodes(['document:list']) &&
-    hasAccessByCodes(['document:document:edit']),
-);
+    hasAccessByCodes(["ai:knowledge:document:upload"]) &&
+    hasAccessByCodes(["document:list"]) &&
+    hasAccessByCodes(["document:document:edit"])
+)
 
 const importDisabledReason = computed(() => {
   if (!knowledgeEnabled.value) {
-    return t('pages.ai.knowledge.knowledgeDisabledTip');
+    return t("pages.ai.knowledge.knowledgeDisabledTip")
   }
   if (canImportFromCenter.value) {
-    return '';
+    return ""
   }
-  return t('pages.ai.knowledge.importNoPermission');
-});
+  return t("pages.ai.knowledge.importNoPermission")
+})
 
-const PAGE_SIZE_OPTIONS = [20, 50, 100];
+const PAGE_SIZE_OPTIONS = [20, 50, 100]
 /** 当前查询是否带筛选条件（决定空态展示「无匹配」还是「未上传」） */
-const filtersActive = ref(false);
+const filtersActive = ref(false)
 
 /**
  * 筛选由系统统一搜索组件承载（关键词 + 处理阶段，H-1：筛选不进 URL）；
  * 条件变化回到第 1 页，翻页/刷新只同步表单值。
  */
-const searchFormRef = ref<InstanceType<typeof DocumentsSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof DocumentsSearchForm>>()
 
 /** 阶段 → 后端筛选参数（单一维度，避免三个下拉语义重叠） */
 function stageParams(stage?: string): Partial<PageQuery> & {
-  onlyFailed?: boolean;
-  status?: AiKnowledgeDocument['status'];
+  onlyFailed?: boolean
+  status?: AiKnowledgeDocument["status"]
 } {
   switch (stage) {
-    case 'cancelled': {
-      return { status: 'Cancelled' };
+    case "cancelled": {
+      return { status: "Cancelled" }
     }
-    case 'failed': {
-      return { status: 'Failed' };
+    case "failed": {
+      return { status: "Failed" }
     }
-    case 'onlyFailed': {
-      return { onlyFailed: true };
+    case "onlyFailed": {
+      return { onlyFailed: true }
     }
-    case 'pending': {
-      return { status: 'Pending' };
+    case "pending": {
+      return { status: "Pending" }
     }
-    case 'processing': {
-      return { status: 'Processing' };
+    case "processing": {
+      return { status: "Processing" }
     }
-    case 'ready': {
-      return { status: 'Ready' };
+    case "ready": {
+      return { status: "Ready" }
     }
     default: {
-      return {};
+      return {}
     }
   }
 }
@@ -178,83 +178,83 @@ function stageParams(stage?: string): Partial<PageQuery> & {
  * 会被等比压缩到文件列只剩一百多像素、「重试」表头被右侧固定列盖住）。
  * 新增「文档编号」列后仍要守住这个预算：重试次数并入处理阶段单元格，索引时间改为两行。
  */
-const columns: VxeGridProps['columns'] = [
-  { type: 'checkbox', width: 40, fixed: 'left', resizable: false },
+const columns: VxeGridProps["columns"] = [
+  { type: "checkbox", width: 40, fixed: "left", resizable: false },
   {
-    type: 'seq',
-    title: 'pages.common.serial',
+    type: "seq",
+    title: "pages.common.serial",
     width: 44,
-    align: 'center',
+    align: "center",
     resizable: false,
   },
   {
-    title: 'pages.ai.knowledge.columnDocumentCode',
-    field: 'code',
+    title: "pages.ai.knowledge.columnDocumentCode",
+    field: "code",
     // 文档编号 21 位定长，按等宽字体 12px 完整展示（约 151px + 单元格内边距）
     width: 176,
-    align: 'left',
-    slots: { default: 'code' },
+    align: "left",
+    slots: { default: "code" },
   },
   {
-    title: 'pages.ai.knowledge.columnFile',
-    field: 'fileName',
+    title: "pages.ai.knowledge.columnFile",
+    field: "fileName",
     // 唯一弹性列：文件名是主信息，宽度不足时优先保证这里
     minWidth: 200,
-    align: 'left',
-    slots: { default: 'fileName' },
+    align: "left",
+    slots: { default: "fileName" },
   },
   {
-    title: 'pages.ai.knowledge.columnSource',
-    field: 'sourceDocumentId',
+    title: "pages.ai.knowledge.columnSource",
+    field: "sourceDocumentId",
     width: 84,
-    slots: { default: 'source' },
+    slots: { default: "source" },
   },
   {
-    title: 'pages.ai.knowledge.columnStage',
-    field: 'status',
+    title: "pages.ai.knowledge.columnStage",
+    field: "status",
     width: 108,
-    slots: { default: 'stage' },
+    slots: { default: "stage" },
   },
   {
-    title: 'pages.ai.knowledge.columnChunk',
-    field: 'chunkCount',
+    title: "pages.ai.knowledge.columnChunk",
+    field: "chunkCount",
     width: 64,
-    align: 'right',
-    headerAlign: 'center',
+    align: "right",
+    headerAlign: "center",
   },
   {
-    title: 'pages.ai.knowledge.columnSize',
-    field: 'fileSize',
+    title: "pages.ai.knowledge.columnSize",
+    field: "fileSize",
     width: 68,
-    align: 'right',
-    headerAlign: 'center',
-    slots: { default: 'fileSize' },
+    align: "right",
+    headerAlign: "center",
+    slots: { default: "fileSize" },
   },
   {
-    title: 'pages.ai.knowledge.columnIndexedAt',
-    field: 'indexedAt',
+    title: "pages.ai.knowledge.columnIndexedAt",
+    field: "indexedAt",
     // 日期与时间分两行，单列只需 104px（整行时间戳需要 150px 以上）
     width: 104,
-    slots: { default: 'indexedAt' },
+    slots: { default: "indexedAt" },
   },
   {
-    title: 'pages.common.action',
-    field: 'action',
-    fixed: 'right',
+    title: "pages.common.action",
+    field: "action",
+    fixed: "right",
     // 常驻只有「查看分段」+「更多」，次级操作收进下拉，避免固定列长期占据 400px 空白
     width: 176,
     resizable: false,
-    slots: { default: 'action' },
+    slots: { default: "action" },
   },
-];
+]
 
 const tableRef =
-  useTemplateRef<VxeGridInstance<AiKnowledgeDocument>>('tableRef');
+  useTemplateRef<VxeGridInstance<AiKnowledgeDocument>>("tableRef")
 
 const gridOptions = withDefaultVxeGridOptions<AiKnowledgeDocument>({
   checkboxConfig: { highlight: true, reserve: false },
   columns,
-  height: 'auto',
+  height: "auto",
   id: `ai-knowledge-workspace-documents-${props.knowledgeId}`,
   keepSource: true,
   pagerConfig: { pageSize: 20, pageSizes: PAGE_SIZE_OPTIONS },
@@ -264,236 +264,236 @@ const gridOptions = withDefaultVxeGridOptions<AiKnowledgeDocument>({
       query: async ({ page }, formValues) => {
         const values = (await resolveQueryFormValues(
           searchFormRef,
-          formValues,
-        )) as { keyword?: string; stage?: string };
+          formValues
+        )) as { keyword?: string; stage?: string }
         filtersActive.value = Boolean(
-          values.keyword?.trim() || (values.stage && values.stage !== 'all'),
-        );
+          values.keyword?.trim() || (values.stage && values.stage !== "all")
+        )
         return await aiKnowledgeDocuments(props.knowledgeId, {
           pageNum: page.currentPage,
           pageSize: page.pageSize,
           keyword: values.keyword?.trim() || undefined,
           ...stageParams(values.stage),
-        });
+        })
       },
     },
   },
-  rowConfig: { keyField: 'id' },
-  toolbarConfig: { slots: { buttons: 'toolbar-left' } },
-});
+  rowConfig: { keyField: "id" },
+  toolbarConfig: { slots: { buttons: "toolbar-left" } },
+})
 
 /** 查询完成后以表格勾选状态为准，避免刷新后批量按钮作用于旧行 */
 function syncSelectedRows() {
   selectedRows.value = (tableRef.value?.getCheckboxRecords() ??
-    []) as AiKnowledgeDocument[];
+    []) as AiKnowledgeDocument[]
 }
 
 const { query: commitQuery, reload: commitReload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncSelectedRows,
-);
+  syncSelectedRows
+)
 
 /** 当前页刷新（保留页码，用于摘要变化/操作后） */
 function refresh() {
-  void commitQuery();
+  void commitQuery()
 }
 
 /** 条件变化：回到第 1 页 */
 function reload() {
-  selectedRows.value = [];
-  void commitReload();
+  selectedRows.value = []
+  void commitReload()
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
-  selectedRows.value = [];
-  void commitReload(data);
+  selectedRows.value = []
+  void commitReload(data)
 }
 
 watch(
   () => props.refreshToken,
-  () => refresh(),
-);
+  () => refresh()
+)
 
 function clearFilter() {
-  searchFormRef.value?.resetFields?.();
-  reload();
+  searchFormRef.value?.resetFields?.()
+  reload()
 }
 
 // —— 上传入口 ——
 
-const uploadStore = useAiKnowledgeUploadStore();
-const uploadOpen = ref(false);
+const uploadStore = useAiKnowledgeUploadStore()
+const uploadOpen = ref(false)
 
 /** 当前库排队中 / 上传中的任务数：工具栏按钮据此展示后台进度并保持可点击 */
 const uploadActiveCount = computed(
   () =>
     uploadStore
       .tasksOf(props.knowledgeId)
-      .filter((task) => task.status === 'queued' || task.status === 'uploading')
-      .length,
-);
+      .filter((task) => task.status === "queued" || task.status === "uploading")
+      .length
+)
 
 /** 上传按钮仅按库启停禁用（后台有任务时仍可点开弹窗查看进度） */
-const uploadDisabled = computed(() => !knowledgeEnabled.value);
+const uploadDisabled = computed(() => !knowledgeEnabled.value)
 const uploadDisabledReason = computed(() =>
-  knowledgeEnabled.value ? '' : t('pages.ai.knowledge.knowledgeDisabledTip'),
-);
+  knowledgeEnabled.value ? "" : t("pages.ai.knowledge.knowledgeDisabledTip")
+)
 
 function openUploadModal() {
   if (!canUpload.value) {
-    return;
+    return
   }
-  uploadOpen.value = true;
+  uploadOpen.value = true
 }
 
-let unsubscribeSettled: (() => void) | null = null;
+let unsubscribeSettled: (() => void) | null = null
 
 /** 批次结束且至少成功一个文件时刷新当前页并通知父级更新摘要 */
 function subscribeSettled() {
-  unsubscribeSettled?.();
+  unsubscribeSettled?.()
   unsubscribeSettled = uploadStore.onSettled(props.knowledgeId, () => {
-    refresh();
-    emit('changed');
-  });
+    refresh()
+    emit("changed")
+  })
 }
-subscribeSettled();
-watch(() => props.knowledgeId, subscribeSettled);
-onBeforeUnmount(() => unsubscribeSettled?.());
+subscribeSettled()
+watch(() => props.knowledgeId, subscribeSettled)
+onBeforeUnmount(() => unsubscribeSettled?.())
 
 /** 当前筛选条件；导出与列表共用，空值不下发 */
 function currentFilters() {
   const values = (searchFormRef.value?.getValues() ?? {}) as {
-    keyword?: string;
-    stage?: string;
-  };
+    keyword?: string
+    stage?: string
+  }
   return {
     keyword: values.keyword?.trim() || undefined,
     ...stageParams(values.stage),
-  };
+  }
 }
 
-const exportingDocuments = ref(false);
+const exportingDocuments = ref(false)
 
 async function handleExportDocuments() {
-  exportingDocuments.value = true;
+  exportingDocuments.value = true
   try {
     const blob = await aiKnowledgeDocumentExport(
       props.knowledgeId,
-      currentFilters(),
-    );
+      currentFilters()
+    )
     downloadFileFromBlob({
-      fileName: t('pages.ai.knowledge.exportFileName', {
+      fileName: t("pages.ai.knowledge.exportFileName", {
         name: props.knowledge.name,
       }),
       source: blob,
-    });
+    })
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.exportDocumentsFailed'),
-    );
+        : t("pages.ai.knowledge.exportDocumentsFailed")
+    )
   } finally {
-    exportingDocuments.value = false;
+    exportingDocuments.value = false
   }
 }
 
 // —— 行操作 ——
 
-const chunksOpen = ref(false);
-const chunksDocumentId = ref<ID | null>(null);
-const chunksFileName = ref('');
+const chunksOpen = ref(false)
+const chunksDocumentId = ref<ID | null>(null)
+const chunksFileName = ref("")
 
 /** 文档中心选择器开合（入口在工具栏与空态两处） */
-const pickerOpen = ref(false);
+const pickerOpen = ref(false)
 
 function openPicker() {
   if (!canImportFromCenter.value) {
-    return;
+    return
   }
-  pickerOpen.value = true;
+  pickerOpen.value = true
 }
 
 /** 导入提交后回第 1 页（新行按 CreateTime DESC 落在首位）并通知父级更新摘要计数 */
 function handlePickerChanged() {
-  reload();
-  emit('changed');
+  reload()
+  emit("changed")
 }
 
 /** 引用定位只需要 id + 文件名，不依赖当前页列表（分页后仍可用） */
 function openChunks(document: { fileName: string; id: ID }) {
-  chunksDocumentId.value = document.id;
-  chunksFileName.value = document.fileName;
-  chunksOpen.value = true;
+  chunksDocumentId.value = document.id
+  chunksFileName.value = document.fileName
+  chunksOpen.value = true
 }
 
 async function handleDownload(document: AiKnowledgeDocument) {
   try {
-    const blob = await aiKnowledgeDownload(props.knowledgeId, document.id);
-    downloadFileFromBlob({ fileName: document.fileName, source: blob });
+    const blob = await aiKnowledgeDownload(props.knowledgeId, document.id)
+    downloadFileFromBlob({ fileName: document.fileName, source: blob })
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.downloadFailed'),
-    );
+        : t("pages.ai.knowledge.downloadFailed")
+    )
   }
 }
 
 async function handleReprocess(
   document: AiKnowledgeDocument,
-  ocrMode?: AiKnowledgeOcrMode,
+  ocrMode?: AiKnowledgeOcrMode
 ) {
   try {
-    await aiKnowledgeReprocess(props.knowledgeId, document.id, ocrMode);
+    await aiKnowledgeReprocess(props.knowledgeId, document.id, ocrMode)
     const submittedKey =
-      ocrMode === 'Vision'
-        ? 'pages.ai.knowledge.visionReprocessSubmitted'
-        : ocrMode === 'Enhanced'
-          ? 'pages.ai.knowledge.enhancedReprocessSubmitted'
-          : ocrMode === 'Basic'
-            ? 'pages.ai.knowledge.basicReprocessSubmitted'
-            : 'pages.ai.knowledge.reprocessSubmitted';
-    message.success(t(submittedKey));
-    refresh();
-    emit('changed');
+      ocrMode === "Vision"
+        ? "pages.ai.knowledge.visionReprocessSubmitted"
+        : ocrMode === "Enhanced"
+        ? "pages.ai.knowledge.enhancedReprocessSubmitted"
+        : ocrMode === "Basic"
+        ? "pages.ai.knowledge.basicReprocessSubmitted"
+        : "pages.ai.knowledge.reprocessSubmitted"
+    message.success(t(submittedKey))
+    refresh()
+    emit("changed")
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.reprocessFailed'),
-    );
+        : t("pages.ai.knowledge.reprocessFailed")
+    )
   }
 }
 
 /** 页码清单按中文顿号展示（后端以逗号分隔） */
 function pageListText(pages?: null | string) {
-  return (pages ?? '').split(',').filter(Boolean).join('、');
+  return (pages ?? "").split(",").filter(Boolean).join("、")
 }
 
 /** 解析档位展示名：缺省按库级默认（Enhanced）渲染，避免旧数据留空时显示空白 */
 function ocrModeLabel(mode?: null | string) {
-  if (mode === 'Vision') {
-    return t('pages.ai.knowledge.ocrModeVision');
+  if (mode === "Vision") {
+    return t("pages.ai.knowledge.ocrModeVision")
   }
-  return mode === 'Basic'
-    ? t('pages.ai.knowledge.ocrModeBasic')
-    : t('pages.ai.knowledge.ocrModeEnhanced');
+  return mode === "Basic"
+    ? t("pages.ai.knowledge.ocrModeBasic")
+    : t("pages.ai.knowledge.ocrModeEnhanced")
 }
 
 async function handleRemove(document: AiKnowledgeDocument) {
   try {
-    await aiKnowledgeRemoveDocument(props.knowledgeId, document.id);
-    message.success(t('pages.ai.knowledge.removedMessage'));
-    refresh();
-    emit('changed');
+    await aiKnowledgeRemoveDocument(props.knowledgeId, document.id)
+    message.success(t("pages.ai.knowledge.removedMessage"))
+    refresh()
+    emit("changed")
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.removeFailed'),
-    );
+        : t("pages.ai.knowledge.removeFailed")
+    )
   }
 }
 
@@ -501,22 +501,22 @@ async function handleRemove(document: AiKnowledgeDocument) {
 function canStartCancel(document: AiKnowledgeDocument) {
   return (
     !document.cancelRequested &&
-    (document.status === 'Pending' || document.status === 'Processing')
-  );
+    (document.status === "Pending" || document.status === "Processing")
+  )
 }
 
 async function handleCancelIndex(document: AiKnowledgeDocument) {
   try {
-    await aiKnowledgeCancelIndex(props.knowledgeId, document.id);
-    message.success(t('pages.ai.knowledge.cancelIndexSubmitted'));
-    refresh();
-    emit('changed');
+    await aiKnowledgeCancelIndex(props.knowledgeId, document.id)
+    message.success(t("pages.ai.knowledge.cancelIndexSubmitted"))
+    refresh()
+    emit("changed")
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.cancelIndexFailed'),
-    );
+        : t("pages.ai.knowledge.cancelIndexFailed")
+    )
   }
 }
 
@@ -525,246 +525,246 @@ async function handleCancelIndex(document: AiKnowledgeDocument) {
  * 否则五个文字按钮需要近 400px，会把文件列挤到只剩一百多像素。
  */
 function rowActionItems(
-  document: AiKnowledgeDocument,
-): NonNullable<MenuProps['items']> {
-  const items: NonNullable<MenuProps['items']> = [];
+  document: AiKnowledgeDocument
+): NonNullable<MenuProps["items"]> {
+  const items: NonNullable<MenuProps["items"]> = []
   if (canRead.value && canDownloadOriginal(document)) {
     items.push({
       icon: h(DownloadOutlined),
-      key: 'download',
-      label: t('pages.common.download'),
-    });
+      key: "download",
+      label: t("pages.common.download"),
+    })
   }
   if (canReprocess.value && canStartCancel(document)) {
     items.push({
       icon: h(StopOutlined),
-      key: 'cancel',
-      label: t('pages.ai.knowledge.cancelIndexAction'),
-    });
+      key: "cancel",
+      label: t("pages.ai.knowledge.cancelIndexAction"),
+    })
   }
   if (
     canReprocess.value &&
-    (document.status === 'Ready' ||
-      document.status === 'Failed' ||
-      document.status === 'Cancelled')
+    (document.status === "Ready" ||
+      document.status === "Failed" ||
+      document.status === "Cancelled")
   ) {
     items.push({
       icon: h(SyncOutlined),
-      key: 'reprocess',
-      label: t('pages.ai.knowledge.reprocessAction'),
-    });
+      key: "reprocess",
+      label: t("pages.ai.knowledge.reprocessAction"),
+    })
     items.push({
       icon: h(ThunderboltOutlined),
-      key: 'basicReprocess',
-      label: t('pages.ai.knowledge.basicReprocessAction'),
-    });
+      key: "basicReprocess",
+      label: t("pages.ai.knowledge.basicReprocessAction"),
+    })
     items.push({
       icon: h(ThunderboltOutlined),
-      key: 'enhancedReprocess',
-      label: t('pages.ai.knowledge.enhancedReprocessAction'),
-    });
+      key: "enhancedReprocess",
+      label: t("pages.ai.knowledge.enhancedReprocessAction"),
+    })
     items.push({
       icon: h(ThunderboltOutlined),
-      key: 'visionReprocess',
-      label: t('pages.ai.knowledge.visionReprocessAction'),
-    });
+      key: "visionReprocess",
+      label: t("pages.ai.knowledge.visionReprocessAction"),
+    })
   }
   if (canRemoveDocument.value) {
     items.push({
       danger: true,
       icon: h(DeleteOutlined),
-      key: 'remove',
-      label: t('pages.common.delete'),
-    });
+      key: "remove",
+      label: t("pages.common.delete"),
+    })
   }
-  return items;
+  return items
 }
 
 /** 下拉动作分发：重新索引/删除仍需二次确认，避免误触重置全部分段 */
 function handleRowAction(key: string, document: AiKnowledgeDocument) {
-  if (key === 'download') {
-    void handleDownload(document);
-    return;
+  if (key === "download") {
+    void handleDownload(document)
+    return
   }
-  if (key === 'reprocess') {
+  if (key === "reprocess") {
     Modal.confirm({
-      title: t('pages.ai.knowledge.reprocessConfirm'),
+      title: t("pages.ai.knowledge.reprocessConfirm"),
       onOk: () => handleReprocess(document),
-    });
-    return;
+    })
+    return
   }
-  if (key === 'cancel') {
+  if (key === "cancel") {
     Modal.confirm({
-      title: t('pages.ai.knowledge.cancelIndexConfirm'),
+      title: t("pages.ai.knowledge.cancelIndexConfirm"),
       onOk: () => handleCancelIndex(document),
-    });
-    return;
+    })
+    return
   }
-  if (key === 'basicReprocess') {
+  if (key === "basicReprocess") {
     Modal.confirm({
-      title: t('pages.ai.knowledge.basicReprocessConfirm'),
-      onOk: () => handleReprocess(document, 'Basic'),
-    });
-    return;
+      title: t("pages.ai.knowledge.basicReprocessConfirm"),
+      onOk: () => handleReprocess(document, "Basic"),
+    })
+    return
   }
-  if (key === 'enhancedReprocess') {
+  if (key === "enhancedReprocess") {
     Modal.confirm({
-      title: t('pages.ai.knowledge.enhancedReprocessConfirm'),
-      onOk: () => handleReprocess(document, 'Enhanced'),
-    });
-    return;
+      title: t("pages.ai.knowledge.enhancedReprocessConfirm"),
+      onOk: () => handleReprocess(document, "Enhanced"),
+    })
+    return
   }
-  if (key === 'visionReprocess') {
+  if (key === "visionReprocess") {
     Modal.confirm({
-      title: t('pages.ai.knowledge.visionReprocessConfirm'),
-      onOk: () => handleReprocess(document, 'Vision'),
-    });
-    return;
+      title: t("pages.ai.knowledge.visionReprocessConfirm"),
+      onOk: () => handleReprocess(document, "Vision"),
+    })
+    return
   }
-  if (key === 'remove') {
+  if (key === "remove") {
     Modal.confirm({
-      okType: 'danger',
-      title: t('pages.ai.knowledge.removeDocConfirm'),
+      okType: "danger",
+      title: t("pages.ai.knowledge.removeDocConfirm"),
       onOk: () => handleRemove(document),
-    });
+    })
   }
 }
 
 // —— 批量操作 ——
 
-const selectedRows = ref<AiKnowledgeDocument[]>([]);
+const selectedRows = ref<AiKnowledgeDocument[]>([])
 
 function handleSelectionChange(payload: { records: AiKnowledgeDocument[] }) {
-  selectedRows.value = payload.records;
+  selectedRows.value = payload.records
 }
 
 /** 翻页时清空勾选（`reserve=false` 下表格本身也会清，这里保证批量按钮不会带出上一页的行） */
 function handlePageChange() {
-  selectedRows.value = [];
+  selectedRows.value = []
 }
 
 /** 批量重索引只对「可召回 / 解析失败」行生效，其余忽略并提示 */
 const reprocessables = computed(() =>
-  pickReprocessableDocuments(selectedRows.value),
-);
+  pickReprocessableDocuments(selectedRows.value)
+)
 
 function showBatchResult(
   succeeded: number,
-  failures: { documentId: ID; reason: string }[],
+  failures: { documentId: ID; reason: string }[]
 ) {
-  const summary = t('pages.ai.knowledge.batchResult', {
+  const summary = t("pages.ai.knowledge.batchResult", {
     failed: failures.length,
     succeeded,
-  });
+  })
   if (failures.length === 0) {
-    message.success(summary);
-    return;
+    message.success(summary)
+    return
   }
   Modal.warning({
     // 弹窗正文不解析换行，用分号连成一行，避免明细挤在一起
     content: failures
       .map((failure) => `${failure.documentId}：${failure.reason}`)
-      .join('；'),
+      .join("；"),
     title: summary,
-  });
+  })
 }
 
 function handleBatchReprocess() {
-  const targets = reprocessables.value;
-  const ignored = selectedRows.value.length - targets.length;
+  const targets = reprocessables.value
+  const ignored = selectedRows.value.length - targets.length
   if (ignored > 0) {
-    message.info(t('pages.ai.knowledge.batchIgnored', { count: ignored }));
+    message.info(t("pages.ai.knowledge.batchIgnored", { count: ignored }))
   }
   if (targets.length === 0) {
-    return;
+    return
   }
   // 与单条重新索引一致：批量重索引前二次确认，避免误触重置大量分段。
   Modal.confirm({
-    content: t('pages.ai.knowledge.batchReprocessConfirm'),
+    content: t("pages.ai.knowledge.batchReprocessConfirm"),
     onOk: async () => {
       try {
         const result = await aiKnowledgeBatchReprocess(
           props.knowledgeId,
-          targets.map((row) => row.id),
-        );
-        showBatchResult(result.succeeded, result.failures ?? []);
-        refresh();
-        emit('changed');
+          targets.map((row) => row.id)
+        )
+        showBatchResult(result.succeeded, result.failures ?? [])
+        refresh()
+        emit("changed")
       } catch (caught) {
         message.error(
           caught instanceof Error
             ? caught.message
-            : t('pages.ai.knowledge.batchReprocessFailed'),
-        );
+            : t("pages.ai.knowledge.batchReprocessFailed")
+        )
       }
     },
-    title: t('pages.ai.knowledge.batchReprocess'),
-  });
+    title: t("pages.ai.knowledge.batchReprocess"),
+  })
 }
 
 function handleBatchRemove() {
-  const targets = selectedRows.value;
+  const targets = selectedRows.value
   if (targets.length === 0) {
-    return;
+    return
   }
   Modal.confirm({
-    content: t('pages.ai.knowledge.batchRemoveConfirm', {
+    content: t("pages.ai.knowledge.batchRemoveConfirm", {
       count: targets.length,
     }),
     onOk: async () => {
       try {
         const result = await aiKnowledgeBatchRemove(
           props.knowledgeId,
-          targets.map((row) => row.id),
-        );
-        showBatchResult(result.succeeded, result.failures ?? []);
-        reload();
-        emit('changed');
+          targets.map((row) => row.id)
+        )
+        showBatchResult(result.succeeded, result.failures ?? [])
+        reload()
+        emit("changed")
       } catch (caught) {
         message.error(
           caught instanceof Error
             ? caught.message
-            : t('pages.ai.knowledge.batchRemoveFailed'),
-        );
+            : t("pages.ai.knowledge.batchRemoveFailed")
+        )
       }
     },
-    title: t('pages.ai.knowledge.batchRemove'),
-  });
+    title: t("pages.ai.knowledge.batchRemove"),
+  })
 }
 
 function stageOf(document: AiKnowledgeDocument) {
   return documentStageOf(
     document.status,
     document.vectorSyncStatus,
-    document.cancelRequested,
-  );
+    document.cancelRequested
+  )
 }
 
 /** 进度条只在索引推进期展示：处理中（未请求取消）或本地就绪但向量仍在同步 */
 function showStageProgress(document: AiKnowledgeDocument) {
-  if (document.status === 'Processing') {
-    return !document.cancelRequested;
+  if (document.status === "Processing") {
+    return !document.cancelRequested
   }
-  return document.status === 'Ready' && document.vectorSyncStatus === 'Syncing';
+  return document.status === "Ready" && document.vectorSyncStatus === "Syncing"
 }
 
 function stageLabel(document: AiKnowledgeDocument) {
-  return t(`pages.ai.knowledge.${stageOf(document).key}`);
+  return t(`pages.ai.knowledge.${stageOf(document).key}`)
 }
 
 function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
+  return formatDateTime(value ?? undefined) || "-"
 }
 
 /** 索引时间拆成「日期 / 时刻」两行，窄列也能完整展示 */
 function dateTimeParts(value?: null | string) {
-  const [date, time] = formatTime(value).split(' ');
-  return { date, time: time ?? '' };
+  const [date, time] = formatTime(value).split(" ")
+  return { date, time: time ?? "" }
 }
 
 /** 文档错误文案：解析失败与向量同步失败共用一个展示位 */
 function documentError(document: AiKnowledgeDocument) {
-  return document.lastError || document.vectorSyncError || '';
+  return document.lastError || document.vectorSyncError || ""
 }
 
 /**
@@ -775,37 +775,28 @@ function documentError(document: AiKnowledgeDocument) {
 function fileNameTip(document: AiKnowledgeDocument) {
   return [
     document.fileName,
-    `${document.code} · ${t('pages.ai.knowledge.generationLabel', {
+    `${document.code} · ${t("pages.ai.knowledge.generationLabel", {
       generation: document.indexGeneration,
     })}`,
     document.enhanceNote,
     document.metaFieldsJson
-      ? t('pages.ai.knowledge.metaFieldsLabel', {
+      ? t("pages.ai.knowledge.metaFieldsLabel", {
           fields: document.metaFieldsJson,
         })
-      : '',
+      : "",
   ]
     .filter(Boolean)
-    .join('\n');
+    .join("\n")
 }
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
-    <DocumentsSearchForm
-      ref="searchFormRef"
-      @reset="reload"
-      @submit="handleSearchSubmit"
-    >
+    <DocumentsSearchForm ref="searchFormRef" @reset="reload" @submit="handleSearchSubmit">
       <template #toolbar>
         <Tooltip v-if="canUpload" :title="uploadDisabledReason">
           <span>
-            <Button
-              :disabled="uploadDisabled"
-              :icon="h(UploadOutlined)"
-              type="primary"
-              @click="openUploadModal"
-            >
+            <Button :disabled="uploadDisabled" :icon="h(UploadOutlined)" type="primary" @click="openUploadModal">
               {{
                 uploadActiveCount > 0
                   ? $t('pages.ai.knowledge.uploadQueueActive', {
@@ -818,60 +809,31 @@ function fileNameTip(document: AiKnowledgeDocument) {
         </Tooltip>
         <Tooltip :title="importDisabledReason">
           <span>
-            <Button
-              :disabled="!canImportFromCenter"
-              :icon="h(PlusOutlined)"
-              @click="openPicker"
-            >
+            <Button :disabled="!canImportFromCenter" :icon="h(PlusOutlined)" @click="openPicker">
               {{ $t('pages.ai.knowledge.importFromDocumentCenter') }}
             </Button>
           </span>
         </Tooltip>
-        <Button
-          v-if="canExportDocuments"
-          :icon="h(DownloadOutlined)"
-          :loading="exportingDocuments"
-          @click="handleExportDocuments"
-        >
+        <Button v-if="canExportDocuments" :icon="h(DownloadOutlined)" :loading="exportingDocuments" @click="handleExportDocuments">
           {{ $t('pages.ai.knowledge.exportDocuments') }}
         </Button>
-        <Button
-          :disabled="selectedRows.length === 0 || !canReprocess"
-          :icon="h(SyncOutlined)"
-          @click="handleBatchReprocess"
-        >
+        <Button :disabled="selectedRows.length === 0 || !canReprocess" :icon="h(SyncOutlined)" @click="handleBatchReprocess">
           {{ $t('pages.ai.knowledge.batchReprocess') }}
         </Button>
-        <Button
-          v-access:code="['ai:knowledge:document:remove']"
-          danger
-          :disabled="selectedRows.length === 0 || !canRemoveDocument"
-          :icon="h(DeleteOutlined)"
-          @click="handleBatchRemove"
-        >
+        <Button v-access:code="['ai:knowledge:document:remove']" danger :disabled="selectedRows.length === 0 || !canRemoveDocument" :icon="h(DeleteOutlined)" @click="handleBatchRemove">
           {{ $t('pages.ai.knowledge.batchRemove') }}
         </Button>
       </template>
     </DocumentsSearchForm>
 
     <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
-      <VxeGrid
-        ref="tableRef"
-        v-bind="gridOptions"
-        class="pt-0 pb-2"
-        @checkbox-all="handleSelectionChange"
-        @checkbox-change="handleSelectionChange"
-        @page-change="handlePageChange"
-      >
+      <VxeGrid ref="tableRef" v-bind="gridOptions" class="pt-0 pb-2" @checkbox-all="handleSelectionChange" @checkbox-change="handleSelectionChange" @page-change="handlePageChange">
         <template #toolbar-left>
           <div class="flex items-center gap-2">
             <span class="text-[16px] font-medium">
               {{ $t('pages.ai.knowledge.documentsListTitle') }}
             </span>
-            <span
-              v-if="selectedRows.length > 0"
-              class="text-muted-foreground text-xs"
-            >
+            <span v-if="selectedRows.length > 0" class="text-muted-foreground text-xs">
               {{
                 $t('pages.ai.knowledge.batchSelected', {
                   count: selectedRows.length,
@@ -903,25 +865,20 @@ function fileNameTip(document: AiKnowledgeDocument) {
                   })
                 }}
               </span>
-              <Tooltip
-                :title="
+              <Tooltip :title="
                   $t('pages.ai.knowledge.ocrModeTip', {
                     mode: ocrModeLabel(row.ocrMode),
                   })
-                "
-              >
+                ">
                 <span class="text-muted-foreground shrink-0 text-[11px]">
                   {{ ocrModeLabel(row.ocrMode) }}
                 </span>
               </Tooltip>
-              <Tooltip
-                v-if="row.ocrApplied && row.ocrPages"
-                :title="
+              <Tooltip v-if="row.ocrApplied && row.ocrPages" :title="
                   $t('pages.ai.knowledge.ocrPagesTip', {
                     pages: pageListText(row.ocrPages),
                   })
-                "
-              >
+                ">
                 <span class="shrink-0 text-[11px] text-purple-600">
                   {{
                     $t('pages.ai.knowledge.ocrBadge', {
@@ -930,14 +887,11 @@ function fileNameTip(document: AiKnowledgeDocument) {
                   }}
                 </span>
               </Tooltip>
-              <Tooltip
-                v-if="row.unreadablePages"
-                :title="
+              <Tooltip v-if="row.unreadablePages" :title="
                   $t('pages.ai.knowledge.ocrUnreadableTip', {
                     pages: pageListText(row.unreadablePages),
                   })
-                "
-              >
+                ">
                 <span class="shrink-0 text-[11px] text-orange-500">
                   {{
                     $t('pages.ai.knowledge.ocrUnreadableBadge', {
@@ -955,46 +909,32 @@ function fileNameTip(document: AiKnowledgeDocument) {
             <span class="inline-flex items-center gap-1">
               <Tag :color="stageOf(row).color">{{ stageLabel(row) }}</Tag>
               <!-- 重试次数只在非 0 时出现，避免单独占一列（表格宽度预算紧张） -->
-              <Tooltip
-                v-if="row.attempts > 0"
-                :title="
+              <Tooltip v-if="row.attempts > 0" :title="
                   $t('pages.ai.knowledge.stageAttemptsTip', {
                     count: row.attempts,
                   })
-                "
-              >
+                ">
                 <span class="text-muted-foreground text-[11px]">
                   ×{{ row.attempts }}
                 </span>
               </Tooltip>
             </span>
             <!-- 索引进度来自阶段边界写库 + 5 秒轮询，仅展示用途 -->
-            <Tooltip
-              v-if="showStageProgress(row)"
-              :title="
+            <Tooltip v-if="showStageProgress(row)" :title="
                 $t('pages.ai.knowledge.stageProgressTip', {
                   percent: row.indexProgress,
                 })
-              "
-            >
-              <Progress
-                :percent="row.indexProgress"
-                :show-info="false"
-                class="!m-0"
-                size="small"
-              />
+              ">
+              <Progress :percent="row.indexProgress" :show-info="false" class="!m-0" size="small" />
             </Tooltip>
           </div>
         </template>
         <template #source="{ row }">
-          <Tooltip
-            v-if="documentSourceOf(row).documentId"
-            :title="
+          <Tooltip v-if="documentSourceOf(row).documentId" :title="
               $t('pages.ai.knowledge.sourceDocumentTip', {
                 id: documentSourceOf(row).documentId,
               })
-            "
-          >
+            ">
             <Tag color="blue">
               {{ $t('pages.ai.knowledge.sourceDocumentCenter') }}
             </Tag>
@@ -1018,24 +958,14 @@ function fileNameTip(document: AiKnowledgeDocument) {
         </template>
         <template #action="{ row }">
           <Space :size="2">
-            <Button
-              v-if="canRead && row.status === 'Ready'"
-              :icon="h(EyeOutlined)"
-              size="small"
-              type="link"
-              @click="openChunks(row)"
-            >
+            <Button v-if="canRead && row.status === 'Ready'" :icon="h(EyeOutlined)" size="small" type="link" @click="openChunks(row)">
               {{ $t('pages.ai.knowledge.viewChunks') }}
             </Button>
-            <Dropdown
-              v-if="rowActionItems(row).length > 0"
-              :menu="{
+            <Dropdown v-if="rowActionItems(row).length > 0" :menu="{
                 items: rowActionItems(row),
                 onClick: (info: { key: number | string }) =>
                   handleRowAction(String(info.key), row),
-              }"
-              :trigger="['click']"
-            >
+              }" :trigger="['click']">
               <Button :icon="h(MoreOutlined)" size="small" type="link">
                 {{ $t('pages.common.more') }}
               </Button>
@@ -1048,11 +978,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
               <span class="text-muted-foreground text-sm">
                 {{ $t('pages.ai.knowledge.documentsFilterEmpty') }}
               </span>
-              <Button
-                :icon="h(ClearOutlined)"
-                size="small"
-                @click="clearFilter"
-              >
+              <Button :icon="h(ClearOutlined)" size="small" @click="clearFilter">
                 {{ $t('pages.ai.knowledge.clearFilter') }}
               </Button>
             </template>
@@ -1062,13 +988,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
               </span>
               <Tooltip v-if="canUpload" :title="uploadDisabledReason">
                 <span>
-                  <Button
-                    :disabled="uploadDisabled"
-                    :icon="h(UploadOutlined)"
-                    size="small"
-                    type="primary"
-                    @click="openUploadModal"
-                  >
+                  <Button :disabled="uploadDisabled" :icon="h(UploadOutlined)" size="small" type="primary" @click="openUploadModal">
                     {{
                       uploadActiveCount > 0
                         ? $t('pages.ai.knowledge.uploadQueueActive', {
@@ -1081,12 +1001,7 @@ function fileNameTip(document: AiKnowledgeDocument) {
               </Tooltip>
               <Tooltip :title="importDisabledReason">
                 <span>
-                  <Button
-                    :disabled="!canImportFromCenter"
-                    :icon="h(PlusOutlined)"
-                    size="small"
-                    @click="openPicker"
-                  >
+                  <Button :disabled="!canImportFromCenter" :icon="h(PlusOutlined)" size="small" @click="openPicker">
                     {{ $t('pages.ai.knowledge.importFromDocumentCenterEmpty') }}
                   </Button>
                 </span>
@@ -1097,25 +1012,10 @@ function fileNameTip(document: AiKnowledgeDocument) {
       </VxeGrid>
     </div>
 
-    <KnowledgeChunksDrawer
-      v-model:open="chunksOpen"
-      :document-id="chunksDocumentId"
-      :file-name="chunksFileName"
-      :knowledge-id="knowledgeId"
-    />
+    <KnowledgeChunksDrawer v-model:open="chunksOpen" :document-id="chunksDocumentId" :file-name="chunksFileName" :knowledge-id="knowledgeId" />
 
-    <DocumentPickerModal
-      v-model:open="pickerOpen"
-      :knowledge-id="knowledgeId"
-      @changed="handlePickerChanged"
-    />
+    <DocumentPickerModal v-model:open="pickerOpen" :knowledge-id="knowledgeId" @changed="handlePickerChanged" />
 
-    <DocumentUploadModal
-      v-model:open="uploadOpen"
-      :default-ocr-mode="knowledge.defaultOcrMode"
-      :disabled="uploadDisabled"
-      :knowledge-id="knowledgeId"
-      :knowledge-name="knowledge.name"
-    />
+    <DocumentUploadModal v-model:open="uploadOpen" :default-ocr-mode="knowledge.defaultOcrMode" :disabled="uploadDisabled" :knowledge-id="knowledgeId" :knowledge-name="knowledge.name" />
   </div>
 </template>
