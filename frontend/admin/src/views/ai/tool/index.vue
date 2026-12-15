@@ -12,12 +12,13 @@ import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Card, Spin, Tag } from 'antdv-next';
+import { Button, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiToolCard from './ai-tool-card.vue';
-import { columns, roleNameMapOf, toolScopeText } from './data';
+import { columns, filterTools, roleNameMapOf, toolScopeText } from './data';
 import ToolGrantModal from './tool-grant-modal.vue';
+import ToolSearchForm from './tool-search.vue';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -62,24 +63,40 @@ async function loadTable() {
  * 工具清单一次下发全量（不分页），卡片与表格共用同一份数据：
  * 取数成功后同步灌表，刷新按钮与授权弹窗都只需重取一次。
  */
-const { viewMode, cardRows, cardLoading, refresh } =
-  useDualViewList<AiToolItem>({
-    fetch: async () => {
-      const result = await getAiToolList();
-      tools.value = result.items ?? [];
-      roles.value = result.roles ?? [];
-      void loadTable();
-      return { rows: tools.value };
-    },
-    onError: () => window.message.error(t('pages.ai.tool.empty')),
-    // 切回表格只重灌已加载的清单，不重复请求
-    onViewChange: (mode) => {
-      if (mode === 'table') {
-        return loadTable();
-      }
-    },
-    paged: false,
-  });
+/**
+ * 工具清单一次下发全量（不分页），卡片与表格共用同一份筛选结果：
+ * 取数后按当前查询条件过滤并同步灌表，刷新、搜索与授权弹窗都只需重取一次。
+ */
+const {
+  viewMode,
+  cardRows,
+  cardLoading,
+  refresh,
+  handleSearchSubmit,
+  handleSearchReset,
+} = useDualViewList<AiToolItem>({
+  buildQuery: (values) => ({
+    keyword: String(values.keyword ?? '').trim() || undefined,
+    requiresGrant: values.requiresGrant || undefined,
+    source: values.source || undefined,
+  }),
+  fetch: async (query) => {
+    const result = await getAiToolList();
+    const items = result.items ?? [];
+    tools.value = filterTools(items, query);
+    roles.value = result.roles ?? [];
+    void loadTable();
+    return { rows: tools.value };
+  },
+  onError: () => window.message.error(t('pages.ai.tool.empty')),
+  // 切回表格只重灌已加载的清单，不重复请求
+  onViewChange: (mode) => {
+    if (mode === 'table') {
+      return loadTable();
+    }
+  },
+  paged: false,
+});
 
 function handleGrant(row: AiToolItem) {
   grantModalApi.setData({
@@ -102,15 +119,20 @@ function handleGrant(row: AiToolItem) {
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
     >
       <div class="flex h-full flex-col gap-3">
-        <Card size="small">
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <ViewModeSwitch v-model="viewMode" />
-            <span class="bg-border mx-1 h-5 w-px shrink-0" />
-            <Button :icon="h(ReloadOutlined)" @click="refresh">
-              {{ $t('pages.common.refresh') }}
-            </Button>
-          </div>
-        </Card>
+        <ToolSearchForm
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
+        >
+          <template #toolbar>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <ViewModeSwitch v-model="viewMode" />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
+              <Button :icon="h(ReloadOutlined)" @click="refresh">
+                {{ $t('pages.common.refresh') }}
+              </Button>
+            </div>
+          </template>
+        </ToolSearchForm>
 
         <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid

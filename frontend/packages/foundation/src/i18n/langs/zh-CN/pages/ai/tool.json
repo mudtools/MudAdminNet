@@ -1,5 +1,9 @@
 {
   "listTitle": "AI 工具",
+  "keywordPlaceholder": "工具名称、标识或说明",
+  "sourceBuiltin": "内置",
+  "sourceBusiness": "业务",
+  "sourceMcp": "MCP",
   "toolDisplayName": "工具名称",
   "toolIdentifier": "工具标识",
   "description": "说明",

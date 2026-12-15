@@ -17,6 +17,23 @@ vi.mock('@/components/vxe-table', () => ({
   withDefaultVxeGridOptions: (options: any) => options,
 }));
 
+vi.mock('../tool-search.vue', async () => {
+  const { defineComponent, h: render } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'ToolSearchForm',
+      emits: ['reset', 'submit'],
+      setup(_: unknown, { expose, slots }: any) {
+        expose({
+          getValues: () => ({}),
+          resetFields: () => {},
+        });
+        return () => render('div', { class: 'search-form' }, slots.toolbar?.());
+      },
+    }),
+  };
+});
+
 vi.mock('vxe-table', async () => {
   const { VxeGridStub } =
     await import('../../../document/__tests__/vxe-grid-stub');
@@ -232,6 +249,32 @@ describe('AI 工具授权页', () => {
       toolKey: 'business:search_documents',
     });
     expect(modal?.api.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('按关键字、来源与是否需要授权筛选工具', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const searchForm = wrapper.findComponent({ name: 'ToolSearchForm' });
+
+    searchForm.vm.$emit('submit', { keyword: '文档' });
+    await flushPromises();
+    expect(wrapper.findAll('.tool-card').map((card) => card.text())).toEqual([
+      expect.stringContaining('文档检索'),
+    ]);
+
+    searchForm.vm.$emit('submit', { source: 'mcp' });
+    await flushPromises();
+    expect(wrapper.findAll('.tool-card').map((card) => card.text())).toEqual([
+      expect.stringContaining('weather_query'),
+    ]);
+
+    searchForm.vm.$emit('submit', { requiresGrant: 'true' });
+    await flushPromises();
+    expect(wrapper.findAll('.tool-card')).toHaveLength(2);
+
+    searchForm.vm.$emit('reset');
+    await flushPromises();
+    expect(wrapper.findAll('.tool-card')).toHaveLength(3);
   });
 
   it('切换到表格视图后按工具名称与工具标识两列渲染', async () => {
