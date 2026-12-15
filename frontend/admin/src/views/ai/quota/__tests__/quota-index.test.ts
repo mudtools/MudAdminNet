@@ -37,6 +37,17 @@ vi.mock('vxe-table', async () => {
 
 const search = vi.hoisted(() => ({ clearTarget: vi.fn() }));
 
+vi.mock('../quota-modal.vue', async () => {
+  const { defineComponent } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'QuotaModal',
+      emits: ['reload'],
+      setup: () => () => null,
+    }),
+  };
+});
+
 vi.mock('../quota-search.vue', async () => {
   const { defineComponent, h } = await import('vue');
   return {
@@ -69,9 +80,9 @@ vi.mock('@/components', async () => {
         () =>
           h('main', slots.default?.()),
     }),
-    useVbenDrawer: () => [
+    useVbenModal: () => [
       defineComponent({
-        name: 'QuotaDrawer',
+        name: 'QuotaModal',
         setup: () => () => null,
       }),
       { open: vi.fn(), setData: vi.fn() },

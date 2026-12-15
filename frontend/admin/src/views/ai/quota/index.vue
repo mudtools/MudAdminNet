@@ -5,7 +5,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import { computed, h, ref, useTemplateRef } from 'vue';
 
 import { aiQuotaPage, aiQuotaRemove } from '@/api/ai/quota';
-import { Page, useVbenDrawer } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -21,7 +21,7 @@ import { useI18n } from '@mud/ui/locales';
 import { Button, Popconfirm, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import QuotaDrawer from './quota-drawer.vue';
+import QuotaModal from './quota-modal.vue';
 import QuotaSearch from './quota-search.vue';
 
 const { t } = useI18n() as unknown as {
@@ -160,13 +160,13 @@ function handleSearchReset() {
 }
 
 function handleAdd() {
-  drawerApi.setData({ targetType: activeTab.value });
-  drawerApi.open();
+  modalApi.setData({ targetType: activeTab.value });
+  modalApi.open();
 }
 
 function handleEdit(row: AiQuotaVo) {
-  drawerApi.setData({ id: row.id, targetType: activeTab.value });
-  drawerApi.open();
+  modalApi.setData({ id: row.id, targetType: activeTab.value });
+  modalApi.open();
 }
 
 async function handleDelete(rows: AiQuotaVo[]) {
@@ -192,8 +192,8 @@ function handleMultiDelete() {
   });
 }
 
-const [QuotaDrawerComponent, drawerApi] = useVbenDrawer({
-  connectedComponent: QuotaDrawer,
+const [QuotaModalComponent, modalApi] = useVbenModal({
+  connectedComponent: QuotaModal,
 });
 </script>
 
@@ -341,6 +341,6 @@ const [QuotaDrawerComponent, drawerApi] = useVbenDrawer({
         </div>
       </div>
     </Spin>
-    <QuotaDrawerComponent @reload="reload()" />
+    <QuotaModalComponent @reload="reload()" />
   </Page>
 </template>
