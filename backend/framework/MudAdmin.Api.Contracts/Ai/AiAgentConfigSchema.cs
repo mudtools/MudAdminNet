@@ -98,7 +98,7 @@ public static class AiAgentConfigSchema
                   "maxItems": 100,
                   "items": { "type": "string", "minLength": 1, "maxLength": 19, "pattern": "^[1-9][0-9]*$" }
                 },
-                "skillPackageIds": {
+                "skillVersionIds": {
                   "type": ["array", "null"],
                   "maxItems": 50,
                   "items": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }

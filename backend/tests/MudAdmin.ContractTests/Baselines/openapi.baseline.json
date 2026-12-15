@@ -117,10 +117,18 @@
         "200"
       ]
     },
-    "DELETE /ai/skill-package/{ids}": {
+    "DELETE /ai/skill/versions/{ids}": {
       "parameters": [
-        "path:ids",
-        "query:scope"
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /ai/skill/{ids}": {
+      "parameters": [
+        "path:ids"
       ],
       "requestBodies": [],
       "responses": [
@@ -1075,7 +1083,7 @@
         "200"
       ]
     },
-    "GET /ai/skill-package/list": {
+    "GET /ai/skill/list": {
       "parameters": [
         "query:IsAsc",
         "query:OrderByColumn",
@@ -1091,37 +1099,56 @@
         "200"
       ]
     },
-    "GET /ai/skill-package/references/{id}": {
+    "GET /ai/skill/versions/{versionId}": {
       "parameters": [
-        "path:id"
+        "path:versionId"
       ],
       "requestBodies": [],
       "responses": [
         "200"
       ]
     },
-    "GET /ai/skill-package/versions/{id}": {
+    "GET /ai/skill/versions/{versionId}/download": {
       "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /ai/skill-package/{id}": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /ai/skill-package/{id}/download": {
-      "parameters": [
-        "path:id",
+        "path:versionId",
         "query:expireSeconds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/versions/{versionId}/resources": {
+      "parameters": [
+        "path:versionId",
+        "query:path"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/{skillId}": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/{skillId}/references": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/{skillId}/versions": {
+      "parameters": [
+        "path:skillId"
       ],
       "requestBodies": [],
       "responses": [
@@ -4012,10 +4039,47 @@
         "200"
       ]
     },
-    "POST /ai/skill-package/upload": {
+    "POST /ai/skill/bind-info": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/skill/upload": {
       "parameters": [],
       "requestBodies": [
         "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/skill/{skillId}/rollback": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/skill/{skillId}/versions": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
       "responses": [
         "200"
@@ -5798,7 +5862,7 @@
         "200"
       ]
     },
-    "PUT /ai/skill-package/status": {
+    "PUT /ai/skill/status": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -6635,7 +6699,7 @@
     "AiAgentSkillsConfig": {
       "toolNames": "array<string>?",
       "mcpServerIds": "array<string>?",
-      "skillPackageIds": "array<any>?"
+      "skillVersionIds": "array<any>?"
     },
     "AiAgentVersionReference": {
       "agentId": "any",
@@ -7261,54 +7325,109 @@
       "turns": "array<$ref:AiSessionTurnItem>",
       "hasMore": "boolean"
     },
-    "AiSkillPackageStatusBo": {
-      "ids": "array<any>",
-      "status": "string",
-      "scope": "string?"
+    "AiSkillBindInfoBo": {
+      "versionIds": "array<any>"
     },
-    "AiSkillPackageVo": {
-      "id": "any",
-      "name": "string",
-      "version": "union(integer|string)",
+    "AiSkillBindInfoVo": {
+      "versionId": "any",
+      "skillId": "any",
+      "skillName": "string",
+      "versionNo": "union(integer|string)",
       "description": "string",
-      "status": "string",
-      "resources": "array<string>",
-      "createTime": "any",
-      "updateTime": "any",
-      "sha256": "string",
-      "sizeBytes": "any",
-      "versionCount": "union(integer|string)",
-      "remark": "string?",
-      "content": "string?",
-      "resourceDetails": "array<$ref:AiSkillResourceSummary>?"
+      "latestVersionId": "any",
+      "latestVersionNo": "union(integer|string)?",
+      "skillStatus": "string",
+      "deleted": "boolean"
+    },
+    "AiSkillEditBo": {
+      "baseVersionId": "any",
+      "description": "string",
+      "content": "string",
+      "remark": "string?"
     },
     "AiSkillReferenceVo": {
       "agentId": "any",
       "agentName": "string",
-      "versionNo": "union(integer|string)",
-      "status": "string"
+      "agentKey": "string?",
+      "agentVersionId": "any",
+      "agentVersionNo": "union(integer|string)",
+      "agentVersionStatus": "string",
+      "skillVersionId": "any",
+      "skillVersionNo": "union(integer|string)"
+    },
+    "AiSkillResourceContentVo": {
+      "path": "string",
+      "bytes": "any",
+      "content": "string"
     },
     "AiSkillResourceSummary": {
       "path": "string",
       "bytes": "any",
       "summary": "string?"
     },
+    "AiSkillRollbackBo": {
+      "baseVersionId": "any",
+      "targetVersionId": "any",
+      "remark": "string?"
+    },
+    "AiSkillStatusBo": {
+      "ids": "array<any>",
+      "status": "string"
+    },
     "AiSkillUploadResult": {
-      "id": "any",
+      "skillId": "any",
+      "versionId": "any",
       "name": "string",
-      "version": "union(integer|string)",
+      "versionNo": "union(integer|string)",
       "created": "boolean",
       "message": "string"
     },
-    "AiSkillVersionVo": {
+    "AiSkillVersionDetailVo": {
       "id": "any",
-      "version": "union(integer|string)",
-      "status": "string",
+      "skillId": "any",
+      "skillName": "string",
+      "versionNo": "union(integer|string)",
+      "description": "string",
+      "content": "string",
       "sizeBytes": "any",
       "sha256": "string",
       "remark": "string?",
+      "source": "string",
       "createTime": "any",
-      "isLatest": "boolean"
+      "createBy": "any",
+      "isLatest": "boolean",
+      "activeReferenceCount": "union(integer|string)",
+      "resourceDetails": "array<$ref:AiSkillResourceSummary>"
+    },
+    "AiSkillVersionVo": {
+      "id": "any",
+      "versionNo": "union(integer|string)",
+      "description": "string",
+      "sizeBytes": "any",
+      "sha256": "string",
+      "remark": "string?",
+      "source": "string",
+      "createTime": "any",
+      "createBy": "any",
+      "isLatest": "boolean",
+      "activeReferenceCount": "union(integer|string)",
+      "resourceCount": "union(integer|string)"
+    },
+    "AiSkillVo": {
+      "id": "any",
+      "name": "string",
+      "latestVersionId": "any",
+      "latestVersionNo": "union(integer|string)",
+      "description": "string",
+      "status": "string",
+      "resourceCount": "union(integer|string)",
+      "versionCount": "union(integer|string)",
+      "activeReferenceCount": "union(integer|string)",
+      "createTime": "any",
+      "updateTime": "any",
+      "sha256": "string",
+      "sizeBytes": "any",
+      "remark": "string?"
     },
     "AiToolActionResult": {
       "success": "boolean",
@@ -8916,9 +9035,9 @@
       "total": "any",
       "rows": "array<$ref:AiSessionSummaryItem>?"
     },
-    "PageResultOfAiSkillPackageVo": {
+    "PageResultOfAiSkillVo": {
       "total": "any",
-      "rows": "array<$ref:AiSkillPackageVo>?"
+      "rows": "array<$ref:AiSkillVo>?"
     },
     "PageResultOfAiUsageRecord": {
       "total": "any",
@@ -9219,16 +9338,28 @@
       "data": "oneOf($ref:AiSessionTurnsResult|null)",
       "errorCode": "string?"
     },
-    "ROfAiSkillPackageVo": {
+    "ROfAiSkillResourceContentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiSkillPackageVo|null)",
+      "data": "oneOf($ref:AiSkillResourceContentVo|null)",
       "errorCode": "string?"
     },
     "ROfAiSkillUploadResult": {
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiSkillUploadResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiSkillVersionDetailVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillVersionDetailVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiSkillVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillVo|null)",
       "errorCode": "string?"
     },
     "ROfAiToolActionResult": {
@@ -9565,6 +9696,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiProviderModelPresetVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiSkillBindInfoVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiSkillBindInfoVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiSkillReferenceVo": {
@@ -9957,10 +10094,10 @@
       "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)",
       "errorCode": "string?"
     },
-    "ROfPageResultOfAiSkillPackageVo": {
+    "ROfPageResultOfAiSkillVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfAiSkillPackageVo|null)",
+      "data": "oneOf($ref:PageResultOfAiSkillVo|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiUsageRecord": {
@@ -10731,7 +10868,7 @@
       "knowledgeIds": "array<any>",
       "mcpServerIds": "array<string>",
       "subAgentIds": "array<any>",
-      "skillPackageIds": "array<any>",
+      "skillVersionIds": "array<any>",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"

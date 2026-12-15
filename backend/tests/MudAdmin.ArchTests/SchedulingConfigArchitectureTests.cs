@@ -42,8 +42,8 @@ public sealed class SchedulingConfigArchitectureTests
         var executors = AllKnownExecutors();
         Assert.Contains("jobLogClean", executors);
         Assert.Contains("workflowEventTimer", executors);
-        // JobWorker 自带执行器同样受调度门禁约束（如技能包回收）
-        Assert.Contains("skillPackageRecycle", executors);
+        // JobWorker 自带执行器同样受调度门禁约束（如技能回收）
+        Assert.Contains("skillRecycle", executors);
 
         Assert.True(IsValidCron("0 30 3 * * ?"));
         Assert.False(IsValidCron("每天三点半"));
@@ -186,7 +186,7 @@ public sealed class SchedulingConfigArchitectureTests
         var expected = new[]
         {
             "jobLogClean", "operLogClean", "loginInfoClean", "aiChatSessionClean",
-            "aiAgentMemoryClean", "skillPackageRecycle", "documentRecycleCleanup",
+            "aiAgentMemoryClean", "skillRecycle", "documentRecycleCleanup",
             "documentAccessLogCleanup", "workflowRetentionClean",
         };
         var missing = expected.Where(name => !open.Contains(name)).ToList();
@@ -380,7 +380,7 @@ public sealed class SchedulingConfigArchitectureTests
     private static HashSet<string> AllKnownExecutors()
         => CollectExecutorAttributes(
             typeof(MudAdminJob).Assembly,
-            // 平台清理执行器（含技能包回收 SkillPackageRecycleJob）随平台调度程序集
+            // 平台清理执行器（含技能回收 SkillRecycleJob）随平台调度程序集
             typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,

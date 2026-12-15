@@ -49,7 +49,7 @@ public sealed class AiOptions
     /// <summary>工具运行时护栏（内部调优，不落配置文件）</summary>
     public AiToolRuntimeOptions Tools { get; set; } = new();
 
-    /// <summary>文件型技能包（配置节 Ai:Skill；须登记 config.manifest.json）</summary>
+    /// <summary>文件型技能（配置节 Ai:Skill；须登记 config.manifest.json）</summary>
     public AiSkillOptions Skill { get; set; } = new();
 
     /// <summary>系统文档只读工具（部署键只保留 Ai:DocumentTools:Enabled）</summary>
@@ -91,12 +91,12 @@ public sealed class AiToolRuntimeOptions
 }
 
 /// <summary>
-/// 文件型技能包护栏（Ai:Skill，须登记 config.manifest.json）：
+/// 文件型技能护栏（Ai:Skill，须登记 config.manifest.json）：
 /// 只允许"提示词指令包 + 只读资源注入"，不支持任意脚本执行。
 /// </summary>
 public sealed class AiSkillOptions
 {
-    /// <summary>技能包管理面写操作（上传/启停/删除）总开关；关闭后命令层统一拦截</summary>
+    /// <summary>技能管理面写操作（上传/启停/删除）总开关；关闭后命令层统一拦截</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>ZIP 包字节上限</summary>

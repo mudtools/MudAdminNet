@@ -11,8 +11,8 @@ namespace MudAdmin.UnitTests.Ai.Tools;
 /// </summary>
 public class AiSkillToolBuilderTests
 {
-    private static AiPublishedSkillPackage Package(string content, string name = "demo-skill") =>
-        new(1, name, 1, "演示技能", content, []);
+    private static AiPublishedSkill Package(string content, string name = "demo-skill") =>
+        new(1, 1, name, 1, "演示技能", content, []);
 
     private static string NonceOf(string text, bool start)
     {

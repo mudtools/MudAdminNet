@@ -149,7 +149,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
 
     /// <summary>
     /// 已知写类工具名（跨来源统一口径）：ask 模式据此硬过滤，与目录内部登记方式无关；
-    /// T3 技能包声明写动作时复用该集合判定。
+    /// T3 技能声明写动作时复用该集合判定。
     /// </summary>
     private static readonly HashSet<string> WriteToolNames = new(StringComparer.Ordinal)
     {
@@ -164,7 +164,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     private readonly IMcpClientToolSource _mcpToolSource;
     private readonly IAiToolGrantProvider _grantProvider;
     private readonly IReadOnlyList<AiToolFunction> _businessTools;
-    private readonly IAiSkillPackageCatalog? _skillCatalog;
+    private readonly IAiSkillCatalog? _skillCatalog;
     private readonly IAiAgentRuntimeReader? _agentRuntimeReader;
     private readonly ICurrentClientDomain? _clientDomain;
     private readonly IOptionsMonitor<AiOptions>? _aiOptions;
@@ -178,7 +178,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         AiMemoryToolService? memoryToolService = null,
         IAiRemoteFileParser? remoteFileParser = null,
         AiDocumentToolService? documentToolService = null,
-        IAiSkillPackageCatalog? skillCatalog = null,
+        IAiSkillCatalog? skillCatalog = null,
         IAiAgentRuntimeReader? agentRuntimeReader = null,
         ICurrentClientDomain? clientDomain = null,
         IOptionsMonitor<AiOptions>? aiOptions = null,
@@ -518,7 +518,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <inheritdoc />
     public async Task<IReadOnlyList<AiToolDescriptor>> ListAsync(CancellationToken ct = default)
     {
-        // 授权页必须能看到全部可授权工具：技能包（当前启用）与子智能体（当前端可见的已发布智能体）
+        // 授权页必须能看到全部可授权工具：技能（当前启用）与子智能体（当前端可见的已发布智能体）
         // 否则 agent_* / skill_* 永远无法被角色授权，运行期必然默认拒绝。
         var domain = _clientDomain is null ? null : await _clientDomain.GetDomainAsync(ct);
         var agents = _agentRuntimeReader is null
@@ -670,23 +670,23 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
             }
         }
 
-        // 技能包工具：发布快照冻结的是「版本行 ID」，
+        // 技能工具：发布快照冻结的是「版本行 ID」，
         // 按 ID 精确读启用行（行不可变，ID 即冻结语义）；无引用信息时回退为按 ID 读当前启用版本。
         // 需角色授权且不进入 IEnumerable<AIFunction>，因此 /mcp 不暴露。
         var skillIds = skillRefs is { Count: > 0 }
             ? skillRefs
-            : skills?.SkillPackageIds;
+            : skills?.SkillVersionIds;
         var packages = _skillCatalog is null || skillIds is not { Count: > 0 }
             ? []
             : await _skillCatalog.ListEnabledByIdsAsync(skillIds, ct);
         if (_logger is not null && skillIds is { Count: > 0 })
         {
-            // 防御告警：发布快照引用的技能包未命中目录（被绕过管理端改动 / 数据不一致），
+            // 防御告警：发布快照引用的技能未命中目录（被绕过管理端改动 / 数据不一致），
             // 此时对模型静默隐藏工具，必须留痕便于排查
             var missing = skillIds.Where(id => packages.All(package => package.Id != id)).ToArray();
             if (missing.Length > 0)
             {
-                Log.LogSkillPackagesMissing(_logger, string.Join(",", missing));
+                Log.LogSkillsMissing(_logger, string.Join(",", missing));
             }
         }
 
@@ -694,7 +694,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         {
             var toolName = AiSkillToolBuilder.ToolName(package.Name);
             var toolKey = AiToolKeys.Skill(package.Name);
-            // 技能包以 ID 声明（与 MCP 的 ServerIds 同口径），不参与 ToolNames 名称白名单
+            // 技能以版本 ID 声明（与 MCP 的 ServerIds 同口径），不参与 ToolNames 名称白名单
             if (seen.Add(toolKey))
             {
                 var description = AiSkillToolBuilder.BuildDescription(package);
@@ -807,7 +807,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         public static partial void LogToolBudgetExceeded(ILogger logger, int count, int limit);
 
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "发布快照引用的技能包未命中运行时目录（不存在或已停用）：{SkillPackageIds}")]
-        public static partial void LogSkillPackagesMissing(ILogger logger, string skillPackageIds);
+            Message = "发布快照引用的技能未命中运行时目录（不存在或已停用）：{SkillVersionIds}")]
+        public static partial void LogSkillsMissing(ILogger logger, string skillVersionIds);
     }
 }

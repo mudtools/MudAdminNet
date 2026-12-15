@@ -14,6 +14,8 @@ const props = defineProps<{
   max: number;
 }>();
 
+const emit = defineEmits<{ upgrade: [card: SkillCard] }>();
+
 const model = defineModel<string[]>({ default: () => [] });
 const keyword = defineModel<string>('keyword', { default: '' });
 
@@ -61,6 +63,20 @@ function tooltipText(card: SkillCard) {
   }
   if (card.notGranted) {
     lines.push(t('pages.ai.agent.toolNotGrantedTip'));
+  }
+  if (card.disabled) {
+    lines.push(t('pages.ai.agent.skillDisabledTip'));
+  }
+  if (card.deleted) {
+    lines.push(t('pages.ai.agent.skillDeletedTip'));
+  }
+  if (card.outdated && card.latestVersionNo !== undefined) {
+    lines.push(
+      t('pages.ai.agent.skillOutdatedTip', {
+        latest: card.latestVersionNo,
+        version: card.subtitle ?? '',
+      }),
+    );
   }
   return lines.join('\n');
 }
@@ -125,7 +141,36 @@ function tooltipText(card: SkillCard) {
                 >
                   {{ $t('pages.ai.agent.skillNotGranted') }}
                 </Tag>
-                <Tooltip v-if="card.description || card.notGranted">
+                <Tag
+                  v-if="card.outdated"
+                  class="!me-0 shrink-0"
+                  color="processing"
+                >
+                  {{
+                    $t('pages.ai.agent.skillOutdatedTag', {
+                      latest: card.latestVersionNo,
+                    })
+                  }}
+                </Tag>
+                <Tag
+                  v-if="card.disabled"
+                  class="!me-0 shrink-0"
+                  color="default"
+                >
+                  {{ $t('pages.ai.agent.skillDisabledTag') }}
+                </Tag>
+                <Tag v-if="card.deleted" class="!me-0 shrink-0" color="error">
+                  {{ $t('pages.ai.agent.skillDeletedTag') }}
+                </Tag>
+                <Tooltip
+                  v-if="
+                    card.description ||
+                    card.notGranted ||
+                    card.outdated ||
+                    card.disabled ||
+                    card.deleted
+                  "
+                >
                   <template #title>
                     <div class="max-w-xs whitespace-pre-line">
                       {{ tooltipText(card) }}
@@ -145,6 +190,19 @@ function tooltipText(card: SkillCard) {
               </span>
             </span>
           </Checkbox>
+          <a-button
+            v-if="card.outdated && card.latestVersionNo !== undefined"
+            class="shrink-0 !px-1"
+            size="small"
+            type="link"
+            @click.stop="emit('upgrade', card)"
+          >
+            {{
+              $t('pages.ai.agent.skillUpgradeAction', {
+                version: card.latestVersionNo,
+              })
+            }}
+          </a-button>
         </div>
       </div>
       <div

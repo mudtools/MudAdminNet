@@ -7,7 +7,7 @@ namespace MudAdmin.SharedKernel.Options;
 /// 取值范围由 <c>RetentionOptionsValidator</c> 在启动期校验（上限 <see cref="MaxDays"/>）。
 /// </para>
 /// <para>
-/// 各清理任务、回收站、访问日志与技能包字节回收共用本类，禁止再在
+/// 各清理任务、回收站、访问日志与技能字节回收共用本类，禁止再在
 /// <c>Scheduling</c> / <c>DocumentLibrary</c> / <c>Workflow:Integration</c> / <c>Ai:Skill</c> 各留一份。
 /// </para>
 /// </summary>
@@ -43,8 +43,8 @@ public sealed class RetentionOptions
     /// <summary>工作流已完成事件等待记录保留天数；workflowRetentionClean 清理</summary>
     public int WorkflowEventWaitDays { get; set; } = 30;
 
-    /// <summary>已删除技能包的 OSS 字节回收宽限天数；skillPackageRecycle 清理</summary>
-    public int SkillPackageGraceDays { get; set; } = 7;
+    /// <summary>已删除技能版本快照的 OSS 字节回收宽限天数；skillRecycle 清理</summary>
+    public int SkillGraceDays { get; set; } = 7;
 
     /// <summary>全部保留期项（键名 → 天数），供启动期校验与诊断端点统一遍历</summary>
     public IReadOnlyList<(string Key, int Days)> Enumerate() =>
@@ -57,6 +57,6 @@ public sealed class RetentionOptions
         (nameof(DocumentAccessLogDays), DocumentAccessLogDays),
         (nameof(WorkflowTriggerRecordDays), WorkflowTriggerRecordDays),
         (nameof(WorkflowEventWaitDays), WorkflowEventWaitDays),
-        (nameof(SkillPackageGraceDays), SkillPackageGraceDays),
+        (nameof(SkillGraceDays), SkillGraceDays),
     ];
 }

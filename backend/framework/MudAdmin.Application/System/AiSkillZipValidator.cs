@@ -10,15 +10,18 @@ using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>ZIP 校验通过后的技能包模型（正文与资源清单，ZIP 字节另行交给 OSS）。</summary>
-public sealed record AiSkillPackageUploadModel(
+/// <summary>ZIP 校验通过后的技能模型（正文与资源清单，ZIP 字节另行交给 OSS）。</summary>
+public sealed record AiSkillUploadModel(
     string Name,
     string Description,
     string SkillMd,
     string? ResourceManifestJson);
 
+/// <summary>技能 ZIP 内单个文本资源的读取结果。</summary>
+public sealed record AiSkillResourceText(string Path, long Bytes, string Content);
+
 /// <summary>
-/// 技能包 ZIP 安全校验的唯一口径：
+/// 技能 ZIP 安全校验的唯一口径：
 /// <list type="bullet">
 /// <item>总大小 ≤ <c>Ai:Skill:MaxPackageBytes</c>，条目数 ≤ <c>MaxEntries</c>，单文件 ≤ <c>MaxEntryBytes</c>；</item>
 /// <item>扩展名白名单（默认 .md/.txt/.json/.csv/.yaml）；</item>
@@ -37,18 +40,18 @@ public static class AiSkillZipValidator
     private static readonly JsonSerializerOptions ManifestJsonOptions = JsonDefaults.Storage;
 
     /// <summary>校验并解析 ZIP；失败抛 <see cref="ServiceException"/>（可读中文诊断）。
-    /// 功能开关由命令层统一裁决（<see cref="SysAiSkillPackageHandlers.EnsureFeatureEnabled"/>）。</summary>
-    public static async Task<(AiSkillPackageUploadModel Model, byte[] ZipBytes)> ValidateAsync(
+    /// 功能开关由命令层统一裁决（<see cref="SysAiSkillHandlers.EnsureFeatureEnabled"/>）。</summary>
+    public static async Task<(AiSkillUploadModel Model, byte[] ZipBytes)> ValidateAsync(
         Stream zipStream, long length, AiSkillOptions options, CancellationToken ct = default)
     {
         if (length <= 0)
         {
-            throw new ServiceException("技能包 ZIP 不能为空");
+            throw new ServiceException("技能 ZIP 不能为空");
         }
         if (options.MaxPackageBytes > 0 && length > options.MaxPackageBytes)
         {
             throw new ServiceException(
-                $"技能包 ZIP 大小超过上限 {options.MaxPackageBytes / 1024d / 1024d:0.#}MB");
+                $"技能 ZIP 大小超过上限 {options.MaxPackageBytes / 1024d / 1024d:0.#}MB");
         }
 
         var zipBytes = await ReadAllAsync(zipStream, length, options.MaxPackageBytes, ct);
@@ -56,11 +59,11 @@ public static class AiSkillZipValidator
         var entries = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToArray();
         if (entries.Length == 0)
         {
-            throw new ServiceException("技能包 ZIP 内没有可用文件");
+            throw new ServiceException("技能 ZIP 内没有可用文件");
         }
         if (options.MaxEntries > 0 && entries.Length > options.MaxEntries)
         {
-            throw new ServiceException($"技能包条目数超过上限 {options.MaxEntries}");
+            throw new ServiceException($"技能条目数超过上限 {options.MaxEntries}");
         }
 
         // 先归一化全部路径（非法路径在此拒绝），再识别「单一包裹目录」：
@@ -75,14 +78,22 @@ public static class AiSkillZipValidator
         var allowed = options.AllowedExtensions.Select(extension => extension.ToLowerInvariant()).ToHashSet();
         var resources = new List<AiSkillResourceEntry>();
         string? skillContent = null;
+        var hasNestedSkillMd = false;
         long totalUncompressed = 0;
         for (var i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
             var path = StripPrefix(paths[i], wrapperPrefix);
+            if (string.Equals(Path.GetFileName(path), SysAiSkillVersion.SkillFileName,
+                    StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(path, SysAiSkillVersion.SkillFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                hasNestedSkillMd = true;
+                continue;
+            }
             if (allowed.Count > 0 && !allowed.Contains(Path.GetExtension(path).ToLowerInvariant()))
             {
-                throw new ServiceException($"技能包含不允许的文件类型：{path}");
+                throw new ServiceException($"技能 ZIP 包含不允许的文件类型：{path}");
             }
 
             var bytes = await ReadEntryAsync(entry, options.MaxEntryBytes, ct);
@@ -91,14 +102,14 @@ public static class AiSkillZipValidator
             if (options.MaxTotalUncompressedBytes > 0 && totalUncompressed > options.MaxTotalUncompressedBytes)
             {
                 throw new ServiceException(
-                    $"技能包解压后总大小超过上限 {options.MaxTotalUncompressedBytes / 1024d / 1024d:0.#}MB");
+                    $"技能解压后总大小超过上限 {options.MaxTotalUncompressedBytes / 1024d / 1024d:0.#}MB");
             }
             var text = DecodeUtf8(bytes);
-            if (string.Equals(path, SysAiSkillPackage.SkillFileName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(path, SysAiSkillVersion.SkillFileName, StringComparison.OrdinalIgnoreCase))
             {
                 if (skillContent is not null)
                 {
-                    throw new ServiceException("技能包包含多个 SKILL.md");
+                    throw new ServiceException("技能 ZIP 包含多个 SKILL.md");
                 }
                 skillContent = text;
                 continue;
@@ -109,34 +120,126 @@ public static class AiSkillZipValidator
 
         if (skillContent is null)
         {
-            throw new ServiceException("技能包缺少 SKILL.md（需放在 ZIP 根目录或唯一的顶层目录下）");
+            throw new ServiceException("技能缺少 SKILL.md（需放在 ZIP 根目录或唯一的顶层目录下）");
+        }
+        if (hasNestedSkillMd)
+        {
+            throw new ServiceException("技能 ZIP 包含多个 SKILL.md");
         }
 
         var (name, description, body) = ParseSkillMd(skillContent);
-        if (body.Length > SysAiSkillPackage.MaxSkillMdChars)
+        if (body.Length > SysAiSkillVersion.MaxSkillMdChars)
         {
-            throw new ServiceException($"SKILL.md 正文不能超过 {SysAiSkillPackage.MaxSkillMdChars} 个字符");
+            throw new ServiceException($"SKILL.md 正文不能超过 {SysAiSkillVersion.MaxSkillMdChars} 个字符");
         }
-        if (description.Length > SysAiSkillPackage.MaxDescriptionLength)
+        if (description.Length > SysAiSkillVersion.MaxDescriptionLength)
         {
-            throw new ServiceException($"技能描述不能超过 {SysAiSkillPackage.MaxDescriptionLength} 个字符");
+            throw new ServiceException($"技能描述不能超过 {SysAiSkillVersion.MaxDescriptionLength} 个字符");
         }
 
         string? manifest = null;
         if (resources.Count > 0)
         {
-            if (resources.Count > SysAiSkillPackage.MaxResourceEntryCount)
+            if (resources.Count > SysAiSkillVersion.MaxResourceEntryCount)
             {
-                throw new ServiceException($"技能资源清单最多 {SysAiSkillPackage.MaxResourceEntryCount} 项");
+                throw new ServiceException($"技能资源清单最多 {SysAiSkillVersion.MaxResourceEntryCount} 项");
             }
             manifest = JsonSerializer.Serialize(resources, ManifestJsonOptions);
-            if (manifest.Length > SysAiSkillPackage.MaxResourceManifestChars)
+            if (manifest.Length > SysAiSkillVersion.MaxResourceManifestChars)
             {
-                throw new ServiceException($"技能资源清单不能超过 {SysAiSkillPackage.MaxResourceManifestChars} 个字符");
+                throw new ServiceException($"技能资源清单不能超过 {SysAiSkillVersion.MaxResourceManifestChars} 个字符");
             }
         }
 
-        return (new AiSkillPackageUploadModel(name, description, body, manifest), zipBytes);
+        return (new AiSkillUploadModel(name, description, body, manifest), zipBytes);
+    }
+
+    /// <summary>
+    /// 按编辑后的描述与正文重建 ZIP：保留原 ZIP 内除 SKILL.md 外的全部资源条目字节与相对路径，
+    /// 写入规范化 SKILL.md（frontmatter 仅声明 name 与 description）。
+    /// </summary>
+    public static byte[] RebuildZip(byte[] sourceZipBytes, string name, string description, string content,
+        AiSkillOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(description) || description.Contains('\n') || description.Contains('\r'))
+        {
+            throw new ServiceException("技能描述不能为空且不能包含换行");
+        }
+
+        using var input = new ZipArchive(new MemoryStream(sourceZipBytes, writable: false), ZipArchiveMode.Read);
+        var entries = input.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToArray();
+        if (entries.Length == 0)
+        {
+            throw new ServiceException("技能 ZIP 内没有可用文件");
+        }
+        var paths = entries.Select(entry => NormalizeEntryPath(entry.FullName)).ToArray();
+        var wrapperPrefix = ResolveWrapperPrefix(paths);
+
+        var resources = new List<(string Path, byte[] Bytes)>();
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var path = StripPrefix(paths[i], wrapperPrefix);
+            if (string.Equals(path, SysAiSkillVersion.SkillFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            resources.Add((path, ReadEntry(entries[i], options.MaxEntryBytes)));
+        }
+
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (path, bytes) in resources)
+            {
+                var entry = archive.CreateEntry(path, CompressionLevel.Optimal);
+                using var stream = entry.Open();
+                stream.Write(bytes, 0, bytes.Length);
+            }
+
+            var skillMd = $"---\nname: {name.Trim()}\ndescription: {description.Trim()}\n---\n{content}";
+            var skillEntry = archive.CreateEntry(SysAiSkillVersion.SkillFileName, CompressionLevel.Optimal);
+            using var skillStream = skillEntry.Open();
+            var skillBytes = Encoding.UTF8.GetBytes(skillMd);
+            skillStream.Write(skillBytes, 0, skillBytes.Length);
+        }
+        return output.ToArray();
+    }
+
+    /// <summary>读取技能 ZIP 内单个文本资源（白名单扩展名、单文件上限、UTF-8 解码）。</summary>
+    public static AiSkillResourceText ReadTextResource(byte[] zipBytes, string path, AiSkillOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ServiceException("资源路径不能为空");
+        }
+        var normalized = NormalizeEntryPath(path.Trim());
+        if (string.IsNullOrEmpty(normalized)
+            || string.Equals(normalized, SysAiSkillVersion.SkillFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ServiceException("资源路径不合法");
+        }
+        var allowed = options.AllowedExtensions.Select(extension => extension.ToLowerInvariant()).ToHashSet();
+        if (allowed.Count > 0 && !allowed.Contains(Path.GetExtension(normalized).ToLowerInvariant()))
+        {
+            throw new ServiceException($"不支持预览该类型的资源：{normalized}");
+        }
+
+        using var archive = new ZipArchive(new MemoryStream(zipBytes, writable: false), ZipArchiveMode.Read);
+        var entries = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToArray();
+        var paths = entries.Select(entry => NormalizeEntryPath(entry.FullName)).ToArray();
+        var wrapperPrefix = ResolveWrapperPrefix(paths);
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var candidate = StripPrefix(paths[i], wrapperPrefix);
+            if (!string.Equals(candidate, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            var bytes = ReadEntry(entries[i], options.MaxEntryBytes);
+            var text = DecodeUtf8(bytes);
+            return new AiSkillResourceText(candidate, bytes.LongLength, text);
+        }
+        throw new ServiceException($"技能资源不存在：{normalized}");
     }
 
     /// <summary>
@@ -188,13 +291,13 @@ public static class AiSkillZipValidator
             || DrivePattern.IsMatch(normalized)
             || Path.IsPathRooted(fullName))
         {
-            throw new ServiceException($"技能包含非法路径：{fullName}");
+            throw new ServiceException($"技能 ZIP 包含非法路径：{fullName}");
         }
         var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Where(segment => !string.Equals(segment, ".", StringComparison.Ordinal)).ToArray();
         if (segments.Any(segment => string.Equals(segment, "..", StringComparison.Ordinal)))
         {
-            throw new ServiceException($"技能包含非法路径：{fullName}");
+            throw new ServiceException($"技能 ZIP 包含非法路径：{fullName}");
         }
         return string.Join('/', segments);
     }
@@ -251,10 +354,11 @@ public static class AiSkillZipValidator
 
         try
         {
-            // 名称合法性由领域层单一裁决，这里提前失败给出可读诊断；
+            // 名称合法性与正文/描述上限由领域层单一裁决，这里提前失败给出可读诊断；
             // 指纹 / 字节数为版本行创建参数，此处置占位值，不参与诊断结论。
-            _ = SysAiSkillPackage.Create(name, 1, description, body, null, 0,
-                new string('0', SysAiSkillPackage.MaxSha256Length), 1, null);
+            _ = SysAiSkill.NormalizeName(name);
+            _ = SysAiSkillVersion.Create(1, 1, description, body, null, 1,
+                new string('0', SysAiSkillVersion.MaxSha256Length), 1, null, AiSkillVersionSources.Upload);
         }
         catch (DomainException ex)
         {
@@ -271,7 +375,7 @@ public static class AiSkillZipValidator
         await stream.CopyToAsync(buffer, quota + 1, ct);
         if (buffer.Length > quota)
         {
-            throw new ServiceException("技能包 ZIP 大小超过上限");
+            throw new ServiceException("技能 ZIP 大小超过上限");
         }
         return buffer.ToArray();
     }
@@ -294,7 +398,7 @@ public static class AiSkillZipValidator
                 total += read;
                 if (total > maxBytes)
                 {
-                    throw new ServiceException($"技能包文件「{entry.FullName}」超过单文件上限 {maxBytes / 1024}KB");
+                    throw new ServiceException($"技能文件「{entry.FullName}」超过单文件上限 {maxBytes / 1024}KB");
                 }
                 output.Write(buffer, 0, read);
             }
@@ -302,6 +406,36 @@ public static class AiSkillZipValidator
         else
         {
             await input.CopyToAsync(output, ct);
+        }
+        return output.ToArray();
+    }
+
+    private static byte[] ReadEntry(ZipArchiveEntry entry, int maxBytes)
+    {
+        using var output = new MemoryStream();
+        using var input = entry.Open();
+        if (maxBytes > 0)
+        {
+            var buffer = new byte[81920];
+            long total = 0;
+            while (true)
+            {
+                var read = input.Read(buffer, 0, buffer.Length);
+                if (read == 0)
+                {
+                    break;
+                }
+                total += read;
+                if (total > maxBytes)
+                {
+                    throw new ServiceException($"技能文件「{entry.FullName}」超过单文件上限 {maxBytes / 1024}KB");
+                }
+                output.Write(buffer, 0, read);
+            }
+        }
+        else
+        {
+            input.CopyTo(output);
         }
         return output.ToArray();
     }
@@ -315,7 +449,7 @@ public static class AiSkillZipValidator
         }
         catch (DecoderFallbackException)
         {
-            throw new ServiceException("技能包文件必须是 UTF-8 文本");
+            throw new ServiceException("技能文件必须是 UTF-8 文本");
         }
     }
 

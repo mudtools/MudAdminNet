@@ -15,7 +15,8 @@ const api = vi.hoisted(() => ({
   aiMcpServerList: vi.fn(),
   aiModelList: vi.fn(),
   aiPromptList: vi.fn(),
-  aiSkillPackageList: vi.fn(),
+  aiSkillBindInfo: vi.fn(),
+  aiSkillList: vi.fn(),
   getAiToolList: vi.fn(),
 }));
 
@@ -68,8 +69,9 @@ vi.mock('@/api/ai/mcp-server', () => ({
 }));
 vi.mock('@/api/ai/model', () => ({ aiModelList: api.aiModelList }));
 vi.mock('@/api/ai/prompt', () => ({ aiPromptList: api.aiPromptList }));
-vi.mock('@/api/ai/skill-package', () => ({
-  aiSkillPackageList: api.aiSkillPackageList,
+vi.mock('@/api/ai/skill', () => ({
+  aiSkillBindInfo: api.aiSkillBindInfo,
+  aiSkillList: api.aiSkillList,
 }));
 vi.mock('@/api/ai/tool', () => ({ getAiToolList: api.getAiToolList }));
 vi.mock('@mud/foundation', async (importOriginal) => {
@@ -248,7 +250,8 @@ beforeEach(() => {
   api.aiPromptList.mockResolvedValue({ rows: [] });
   api.aiKnowledgeList.mockResolvedValue({ rows: [] });
   api.aiMcpServerList.mockResolvedValue({ rows: [] });
-  api.aiSkillPackageList.mockResolvedValue({ rows: [], total: 0 });
+  api.aiSkillList.mockResolvedValue({ rows: [], total: 0 });
+  api.aiSkillBindInfo.mockResolvedValue([]);
   api.aiAgentList.mockResolvedValue({ rows: [], total: 0 });
   api.getAiToolList.mockResolvedValue({ items: [] });
   api.aiAgentConfigSchema.mockResolvedValue({ properties: {} });
@@ -759,14 +762,69 @@ describe('智能体草稿编辑', () => {
     await expect(requiredRule.validator({}, [])).resolves.toBeUndefined();
   });
 
-  it('一键移除失效引用，保留仍然可用的绑定', async () => {
+  it('一键移除失效引用，保留仍然可用的绑定与可升级旧版本', async () => {
     api.aiMcpServerList.mockResolvedValue({
       rows: [{ id: 9001, name: 'docs', endpoint: 'http://127.0.0.1/mcp' }],
     });
-    api.aiSkillPackageList.mockResolvedValue({
-      rows: [{ description: '', id: 55, name: 'package-a', version: 2 }],
+    api.aiSkillList.mockResolvedValue({
+      rows: [
+        {
+          description: '',
+          id: '10',
+          latestVersionId: '102',
+          latestVersionNo: 2,
+          name: 'data-report',
+          status: '0',
+        },
+      ],
       total: 1,
     });
+    api.aiSkillBindInfo.mockResolvedValue([
+      {
+        deleted: false,
+        description: '',
+        latestVersionId: '102',
+        latestVersionNo: 2,
+        skillId: '10',
+        skillName: 'data-report',
+        skillStatus: '0',
+        versionId: '101',
+        versionNo: 1,
+      },
+      {
+        deleted: false,
+        description: '',
+        latestVersionId: '103',
+        latestVersionNo: 1,
+        skillId: '30',
+        skillName: 'disabled-skill',
+        skillStatus: '1',
+        versionId: '103',
+        versionNo: 1,
+      },
+      {
+        deleted: true,
+        description: '',
+        latestVersionId: null,
+        latestVersionNo: null,
+        skillId: '40',
+        skillName: 'gone-skill',
+        skillStatus: '0',
+        versionId: '104',
+        versionNo: 1,
+      },
+      {
+        deleted: true,
+        description: '',
+        latestVersionId: null,
+        latestVersionNo: null,
+        skillId: '0',
+        skillName: '',
+        skillStatus: '',
+        versionId: '105',
+        versionNo: 0,
+      },
+    ]);
     api.aiAgentList.mockResolvedValue({
       rows: [
         {
@@ -779,33 +837,221 @@ describe('智能体草稿编辑', () => {
       ],
       total: 1,
     });
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson,
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001', '9002'],
+      skillVersionIds: ['101', '103', '104', '105'],
+      subAgentIds: ['66', '67'],
+      version: 3,
+    });
     const wrapper = mountModal();
     await state.modalOptions.onOpenChange(true);
     const vm = wrapper.vm as any;
 
-    // 已保存但当前列表未返回的引用判定为失效
-    vm.formData.mcpServerIds = ['9001', '9002'];
-    vm.formData.skillPackageIds = ['55', '56'];
-    vm.formData.subAgentIds = ['66', '67'];
-
     expect(vm.invalidMcpIds).toEqual(['9002']);
-    expect(vm.invalidSkillPackageIds).toEqual(['56']);
+    // 已停用 / 已删除 / 不存在的版本算失效；可升级的旧版本 101 不算
+    expect(vm.invalidSkillVersionIds).toEqual(['103', '104', '105']);
     expect(vm.invalidSubAgentIds).toEqual(['67']);
-    expect(vm.invalidReferenceCount).toBe(3);
+    expect(vm.invalidReferenceCount).toBe(5);
 
     vm.clearInvalidReferences();
 
     expect(vm.formData.mcpServerIds).toEqual(['9001']);
-    expect(vm.formData.skillPackageIds).toEqual(['55']);
+    expect(vm.formData.skillVersionIds).toEqual(['101']);
     expect(vm.formData.subAgentIds).toEqual(['66']);
     expect(vm.invalidReferenceCount).toBe(0);
   });
 
-  it('未授权技能在选项上标注「未授权」，已授权技能不标注', async () => {
-    api.aiSkillPackageList.mockResolvedValue({
+  it('已绑定旧版本展示升级标记并可一键替换为最新版本', async () => {
+    api.aiSkillList.mockResolvedValue({
       rows: [
-        { description: '', id: 55, name: 'package-a', version: 2 },
-        { description: '', id: 57, name: 'package-b', version: 1 },
+        {
+          description: '报表技能',
+          id: '10',
+          latestVersionId: '102',
+          latestVersionNo: 2,
+          name: 'data-report',
+          status: '0',
+        },
+      ],
+      total: 1,
+    });
+    api.aiSkillBindInfo.mockResolvedValue([
+      {
+        deleted: false,
+        description: '旧版',
+        latestVersionId: '102',
+        latestVersionNo: 2,
+        skillId: '10',
+        skillName: 'data-report',
+        skillStatus: '0',
+        versionId: '101',
+        versionNo: 1,
+      },
+    ]);
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson,
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      skillVersionIds: ['101'],
+      version: 3,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    expect(api.aiSkillList).toHaveBeenCalledWith({
+      pageSize: 200,
+      status: '0',
+    });
+    expect(api.aiSkillBindInfo).toHaveBeenCalledWith(['101']);
+    const oldCard = vm.skillCards.find((card: any) => card.value === '101');
+    expect(oldCard).toMatchObject({
+      outdated: true,
+      latestVersionId: '102',
+      latestVersionNo: 2,
+      subtitle: 'v1',
+      title: 'data-report',
+    });
+    expect(vm.skillCards.some((card: any) => card.value === '102')).toBe(true);
+
+    vm.upgradeSkill(oldCard);
+
+    expect(vm.formData.skillVersionIds).toEqual(['102']);
+    expect(vm.buildConfig().skills.skillVersionIds).toEqual(['102']);
+  });
+
+  it('已停用与已删除的绑定分别标记且不受升级影响', async () => {
+    api.aiSkillList.mockResolvedValue({
+      rows: [
+        {
+          description: '',
+          id: '10',
+          latestVersionId: '102',
+          latestVersionNo: 2,
+          name: 'data-report',
+          status: '0',
+        },
+      ],
+      total: 1,
+    });
+    api.aiSkillBindInfo.mockResolvedValue([
+      {
+        deleted: false,
+        description: '',
+        latestVersionId: '202',
+        latestVersionNo: 2,
+        skillId: '20',
+        skillName: 'disabled-skill',
+        skillStatus: '1',
+        versionId: '201',
+        versionNo: 1,
+      },
+      {
+        deleted: true,
+        description: '',
+        latestVersionId: null,
+        latestVersionNo: null,
+        skillId: '30',
+        skillName: 'gone-skill',
+        skillStatus: '0',
+        versionId: '301',
+        versionNo: 1,
+      },
+    ]);
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson,
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      skillVersionIds: ['201', '301'],
+      version: 3,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    const disabled = vm.skillCards.find((card: any) => card.value === '201');
+    const deleted = vm.skillCards.find((card: any) => card.value === '301');
+    expect(disabled).toMatchObject({
+      disabled: true,
+      outdated: false,
+      title: 'disabled-skill',
+    });
+    expect(deleted).toMatchObject({
+      deleted: true,
+      outdated: false,
+      unavailable: true,
+      title: 'gone-skill',
+    });
+  });
+
+  it('同一技能只允许绑定一个版本，勾选最新版本会替换旧版本', async () => {
+    api.aiSkillList.mockResolvedValue({
+      rows: [
+        {
+          description: '',
+          id: '10',
+          latestVersionId: '102',
+          latestVersionNo: 2,
+          name: 'data-report',
+          status: '0',
+        },
+      ],
+      total: 1,
+    });
+    api.aiSkillBindInfo.mockResolvedValue([
+      {
+        deleted: false,
+        description: '',
+        latestVersionId: '102',
+        latestVersionNo: 2,
+        skillId: '10',
+        skillName: 'data-report',
+        skillStatus: '0',
+        versionId: '101',
+        versionNo: 1,
+      },
+    ]);
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson,
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      skillVersionIds: ['101'],
+      version: 3,
+    });
+    const wrapper = mountModal();
+    await state.modalOptions.onOpenChange(true);
+    const vm = wrapper.vm as any;
+
+    vm.skillKeys = ['101', '102'];
+
+    expect(vm.formData.skillVersionIds).toEqual(['102']);
+  });
+
+  it('未授权技能在选项上标注「未授权」，已授权技能不标注', async () => {
+    api.aiSkillList.mockResolvedValue({
+      rows: [
+        {
+          description: '',
+          id: '55',
+          latestVersionId: '551',
+          latestVersionNo: 2,
+          name: 'package-a',
+          status: '0',
+        },
+        {
+          description: '',
+          id: '57',
+          latestVersionId: '571',
+          latestVersionNo: 1,
+          name: 'package-b',
+          status: '0',
+        },
       ],
       total: 2,
     });
@@ -830,13 +1076,13 @@ describe('智能体草稿编辑', () => {
     const wrapper = mountModal();
     await state.modalOptions.onOpenChange(true);
     const vm = wrapper.vm as any;
-    const cards = vm.skillPackageCards as {
+    const cards = vm.skillCards as {
       notGranted?: boolean;
       value: string;
     }[];
 
-    expect(cards.find((item) => item.value === '55')?.notGranted).toBe(false);
-    expect(cards.find((item) => item.value === '57')?.notGranted).toBe(true);
+    expect(cards.find((item) => item.value === '551')?.notGranted).toBe(false);
+    expect(cards.find((item) => item.value === '571')?.notGranted).toBe(true);
   });
 
   it('业务工具卡片按来源过滤，展示中文名、授权状态与失效占位', async () => {

@@ -52,13 +52,13 @@ public sealed record AiAgentKnowledgeConfig(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RerankModelKey = null);
 
-/// <summary>工具、技能包与 MCP 服务标识。McpServerIds/SkillPackageIds 仅用于草稿入参与发布体检回填，不写入持久化配置 JSON；
+/// <summary>工具、技能与 MCP 服务标识。McpServerIds/SkillVersionIds 仅用于草稿入参与发布体检回填，不写入持久化配置 JSON；
 /// 引用唯一真相是 ai_agent_skill_ref / MCP 关系表（与知识库引用同口径）。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentSkillsConfig(
     IReadOnlyList<string>? ToolNames = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? McpServerIds = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? SkillPackageIds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? SkillVersionIds = null);
 
 /// <summary>智能体编排模式：<paramref name="SingleAgent"/> 单智能体；<paramref name="Hierarchical"/> 父调用子（子智能体即工具）。</summary>
 public static class AiAgentModes
@@ -163,7 +163,7 @@ public sealed record AiPublishedAgent(
     IReadOnlyList<string>? McpServerIds = null,
     /// <summary>子智能体引用（来自归一关系表，按发布版本冻结）；快照 JSON 不保存 ID</summary>
     IReadOnlyList<long>? SubAgentIds = null,
-    /// <summary>技能包引用（ai_agent_skill_ref，指向技能版本行 ID）；运行期按 ID 精确读该行，快照 JSON 不保存 ID。</summary>
+    /// <summary>技能引用（ai_agent_skill_ref，指向技能版本行 ID）；运行期按 ID 精确读该行，快照 JSON 不保存 ID。</summary>
     IReadOnlyList<long>? SkillRefs = null,
     IReadOnlySet<string>? VisibleDomains = null,
     string? Icon = null)
@@ -172,7 +172,7 @@ public sealed record AiPublishedAgent(
     public AiAgentSkillsConfig RuntimeSkills => (Config.Skills ?? new AiAgentSkillsConfig()) with
     {
         McpServerIds = McpServerIds is { Count: > 0 } ? McpServerIds : null,
-        SkillPackageIds = SkillRefs is { Count: > 0 } ? SkillRefs.ToArray() : null
+        SkillVersionIds = SkillRefs is { Count: > 0 } ? SkillRefs.ToArray() : null
     };
 
     /// <summary>当前端是否可用（domain 为空按管理端处理）；与 SysAiAgent.AllowsDomain 同语义，此处内置常量。</summary>

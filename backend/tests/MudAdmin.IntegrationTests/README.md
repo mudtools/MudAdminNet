@@ -9,7 +9,7 @@
 | `Sensitive/` | 敏感词管线、改写、规则缓存、AI 内容脱敏、端到端与性能 | Component + E2E + Performance |
 | `Auth/` | 认证装配、权限过滤器、登录欢迎、验证码 | Component |
 | `Workers/` | 容器冒烟与宿主装配（Api / Job / Ai / 合并执行端） | Component |
-| `Ai/` | 工具目录、技能包目录 | Component |
+| `Ai/` | 工具目录、技能目录 | Component |
 | `Workflow/` | 工作流端到端 | E2E |
 | `Translation/` | 翻译结果过滤、回填、遍历 | Component |
 | `Business/` | 单号并发、Excel 导出端点、OSS 端点 | E2E（单号并发另有 Component） |

@@ -32,7 +32,7 @@
         {
           "section": "Retention",
           "level": "decision",
-          "consumer": "RetentionOptions → operLogClean/loginInfoClean/jobLogClean/aiChatSessionClean/documentRecycleCleanup/documentAccessLogCleanup/workflowRetentionClean/skillPackageRecycle；≤0 表示不自动清理，改小会永久丢弃超期数据",
+          "consumer": "RetentionOptions → operLogClean/loginInfoClean/jobLogClean/aiChatSessionClean/documentRecycleCleanup/documentAccessLogCleanup/workflowRetentionClean/skillRecycle；≤0 表示不自动清理，改小会永久丢弃超期数据",
           "keys": [
             "OperLogDays",
             "LoginLogDays",
@@ -42,7 +42,7 @@
             "DocumentAccessLogDays",
             "WorkflowTriggerRecordDays",
             "WorkflowEventWaitDays",
-            "SkillPackageGraceDays"
+            "SkillGraceDays"
           ]
         },
         {

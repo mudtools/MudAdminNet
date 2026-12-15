@@ -20,7 +20,8 @@ public sealed class AiAgentPublishValidator(
     IAiKnowledgeBindingAuthorizer? knowledgeBindingAuthorizer = null,
     IAiMcpServerDirectory? mcpServerDirectory = null,
     IAiAgentSubAgentStore? subAgentStore = null,
-    ISysAiSkillPackageRepository? skillPackageRepository = null,
+    ISysAiSkillRepository? skillRepository = null,
+    ISysAiSkillVersionRepository? skillVersionRepository = null,
     IAiAgentSkillStore? skillStore = null,
     IAiToolGrantProvider? toolGrantProvider = null)
 {
@@ -33,7 +34,7 @@ public sealed class AiAgentPublishValidator(
         var subAgentIds = subAgentStore is null
             ? []
             : await subAgentStore.GetSubAgentIdsAsync(version.Id, ct);
-        // 技能包引用同为关系表唯一真相（快照 JSON 已剥离）：回读后喂给配置解析，
+        // 技能引用同为关系表唯一真相（快照 JSON 已剥离）：回读后喂给配置解析，
         // 并把冻结版本带到校验器做“内容是否已被替换”的诊断。
         var skillBindings = skillStore is null
             ? []
@@ -42,7 +43,7 @@ public sealed class AiAgentPublishValidator(
         {
             ConfigJson = version.ConfigJson,
             KnowledgeIds = await repository.GetKnowledgeIdsAsync(version.Id, ct)
-        }, subAgentIds, skillBindings.Select(binding => binding.SkillPackageId).ToArray());
+        }, subAgentIds, skillBindings.Select(binding => binding.SkillVersionId).ToArray());
 
         var promptSnapshot = await ResolvePromptAsync(draft, version, issues, ct);
         var model = await ResolveModelAsync(draft, issues, ct);
@@ -259,8 +260,8 @@ public sealed class AiAgentPublishValidator(
     }
 
     /// <summary>
-    /// 技能包引用校验：不存在 / 已删除 / 已停用直接阻断。
-    /// 引用指向具体版本行且行不可变，运行期按 ID 精确命中，不再需要版本落后警告。
+    /// 技能引用校验：绑定版本或所属技能不存在 / 已删除 / 已停用直接阻断；
+    /// 绑定版本落后最新版本时给出非阻断 Warning（可在智能体编排中升级）。
     /// </summary>
     private async Task ValidateSkillsAsync(IReadOnlyList<AiAgentSkillBinding> bindings,
         List<AiAgentPublishIssue> issues, CancellationToken ct)
@@ -271,12 +272,12 @@ public sealed class AiAgentPublishValidator(
         }
         if (skillStore is null)
         {
-            issues.Add(Blocking("skill_store_missing", "技能包关系存储未装配，无法发布绑定了技能包的智能体"));
+            issues.Add(Blocking("skill_store_missing", "技能关系存储未装配，无法发布绑定了技能的智能体"));
             return;
         }
-        if (skillPackageRepository is null)
+        if (skillRepository is null || skillVersionRepository is null)
         {
-            issues.Add(Blocking("skill_module_missing", "技能包模块未启用，无法发布绑定了技能包的智能体"));
+            issues.Add(Blocking("skill_module_missing", "技能模块未启用，无法发布绑定了技能的智能体"));
             return;
         }
 
@@ -289,20 +290,33 @@ public sealed class AiAgentPublishValidator(
 
         foreach (var binding in bindings)
         {
-            var skill = await skillPackageRepository.GetAsync(binding.SkillPackageId, ct);
-            if (skill is null || skill.DelFlag == "1")
+            var version = await skillVersionRepository.GetAsync(binding.SkillVersionId, ct);
+            if (version is null)
             {
                 issues.Add(Blocking(AiChatErrorCodes.SkillUnavailable,
-                    $"技能包不存在或已删除：#{binding.SkillPackageId}"));
+                    $"技能版本不存在或已删除：#{binding.SkillVersionId}"));
+                continue;
+            }
+            var skill = await skillRepository.GetAsync(version.SkillId, ct);
+            if (skill is null)
+            {
+                issues.Add(Blocking(AiChatErrorCodes.SkillUnavailable,
+                    $"技能不存在或已删除：#{version.SkillId}"));
                 continue;
             }
             if (!skill.IsEnabled)
             {
                 issues.Add(Blocking(AiChatErrorCodes.SkillUnavailable,
-                    $"技能包已停用：#{skill.Id} {skill.Name}"));
+                    $"技能已停用：#{skill.Id} {skill.Name}"));
                 continue;
             }
-            // P1-3：绑定技能若未授权给任何角色，非超管运行期将看不到该技能工具（超管旁路），给出不阻断的 Warning
+            var latest = await skillVersionRepository.GetLatestAsync(skill.Id, ct);
+            if (latest is not null && version.VersionNo < latest.VersionNo)
+            {
+                issues.Add(Warning("skill_version_outdated",
+                    $"技能「{skill.Name}」绑定 v{version.VersionNo}，当前最新 v{latest.VersionNo}，可在编排中升级"));
+            }
+            // 绑定技能若未授权给任何角色，非超管运行期将看不到该技能工具（超管旁路），给出不阻断的 Warning
             if (grantedToolKeys is not null && !grantedToolKeys.Contains(AiToolKeys.Skill(skill.Name)))
             {
                 issues.Add(Warning("skill_not_granted",

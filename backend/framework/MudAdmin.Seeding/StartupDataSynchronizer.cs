@@ -193,8 +193,9 @@ public sealed partial class StartupDataSynchronizer(
             // 子智能体引用关系（AutoSyncStructure 关闭的部署同样需要显式建表）
             await scope.ServiceProvider.GetRequiredService<IAiAgentSubAgentStore>()
                 .EnsureSchemaAsync(ct);
-            // 技能包与技能引用关系（AutoSyncStructure 关闭的部署同样需要显式建表）
-            fsql.CodeFirst.SyncStructure<SysAiSkillPackage>();
+            // 技能资产、版本快照与技能引用关系（AutoSyncStructure 关闭的部署同样需要显式建表）
+            fsql.CodeFirst.SyncStructure<SysAiSkill>();
+            fsql.CodeFirst.SyncStructure<SysAiSkillVersion>();
             await scope.ServiceProvider.GetRequiredService<IAiAgentSkillStore>()
                 .EnsureSchemaAsync(ct);
 

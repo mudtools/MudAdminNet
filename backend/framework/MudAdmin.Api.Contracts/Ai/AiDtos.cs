@@ -49,13 +49,13 @@ public static class AiChatErrorCodes
     /// <summary>子智能体不可用（未发布/已归档/不可见），运行期无法调用</summary>
     public const string SubAgentUnavailable = "subagent_unavailable";
 
-    /// <summary>技能包不可用（不存在/已删除/已停用），运行期无法注入技能正文</summary>
+    /// <summary>技能不可用（不存在/已删除/已停用），运行期无法注入技能正文</summary>
     public const string SkillUnavailable = "skill_unavailable";
 
-    /// <summary>技能包校验失败（大小/条目/扩展名/路径穿越/SKILL.md 缺失等）</summary>
+    /// <summary>技能校验失败（大小/条目/扩展名/路径穿越/SKILL.md 缺失等）</summary>
     public const string SkillInvalidPackage = "skill_invalid_package";
 
-    /// <summary>技能包停用或无权使用</summary>
+    /// <summary>技能停用或无权使用</summary>
     public const string SkillForbidden = "skill_forbidden";
 }
 
