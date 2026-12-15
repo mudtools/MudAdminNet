@@ -51,5 +51,19 @@
     "unknownFileType": "Unknown file type, unable to upload",
     "confirmDelete": "Confirm file deletion {0}?",
     "clickOrDrag": "Click or drag file to this area to upload"
+  },
+  "uploadQueue": {
+    "title": "This upload",
+    "progress": "{done} / {total} processed",
+    "succeeded": "{count} succeeded",
+    "failed": "{count} failed",
+    "clearRecords": "Clear Records",
+    "statusQueued": "Queued",
+    "statusUploading": "Uploading",
+    "statusSuccess": "Completed",
+    "statusFailed": "Failed",
+    "retry": "Retry",
+    "close": "Close",
+    "empty": "No files selected yet; drag and drop or click the area above to add documents"
   }
 }

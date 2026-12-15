@@ -81,7 +81,10 @@ export function createDocumentApi(http: AlovaInstanceType) {
       return http.get<DocumentItem>(`${Api.root}/${id}`);
     },
 
-    documentUpload(payload: DocumentUploadPayload) {
+    documentUpload(
+      payload: DocumentUploadPayload,
+      onProgress?: (percent: number) => void,
+    ) {
       const formData = new FormData();
       const fileName =
         payload.file instanceof File ? payload.file.name : 'document';
@@ -95,6 +98,16 @@ export function createDocumentApi(http: AlovaInstanceType) {
       }
       return http.post<string>(`${Api.root}/upload`, formData, {
         headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
+        // 底层 axios 适配器支持进度回调；不支持时只是不更新百分比
+        onUploadProgress: onProgress
+          ? (event: { loaded: number; total?: number }) => {
+              if (event.total && event.total > 0) {
+                onProgress(
+                  Math.min(100, Math.round((event.loaded / event.total) * 100)),
+                );
+              }
+            }
+          : undefined,
         timeout: 5 * 60 * 1000,
       });
     },

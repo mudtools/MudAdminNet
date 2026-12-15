@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   rows: [] as any[],
   picker: null as any,
   reload: vi.fn(),
+  uploadModal: null as any,
+  uploadTasks: [] as any[],
 }));
 
 const api = vi.hoisted(() => ({
@@ -40,6 +42,16 @@ vi.mock('@/components/vxe-table', () => ({
   withDefaultVxeGridOptions: (options: unknown) => options,
 }));
 
+vi.mock('@/stores', () => ({
+  useAiKnowledgeUploadStore: () => ({
+    clear: vi.fn(),
+    enqueue: vi.fn(),
+    onSettled: vi.fn(() => () => {}),
+    retry: vi.fn(),
+    tasksOf: () => state.uploadTasks,
+  }),
+}));
+
 vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
 
 vi.mock('@mud/foundation', () => ({
@@ -67,21 +79,6 @@ vi.mock('@antdv-next/icons', () => {
   };
 });
 
-vi.mock('../use-document-upload', async () => {
-  const { ref } = await import('vue');
-  return {
-    useDocumentUpload: () => ({
-      clear: vi.fn(),
-      enqueue: vi.fn(),
-      results: ref([]),
-      retry: vi.fn(),
-      succeededCount: ref(0),
-      totalCount: ref(0),
-      uploading: ref(false),
-    }),
-  };
-});
-
 vi.mock('../../components/knowledge-chunks-drawer.vue', () => ({
   default: { name: 'KnowledgeChunksDrawer', setup: () => () => null },
 }));
@@ -101,6 +98,23 @@ vi.mock('../document-picker-modal.vue', () => ({
     props: ['open', 'knowledgeId'],
     setup(props: any) {
       state.picker = props;
+      return () => null;
+    },
+  },
+}));
+
+vi.mock('../document-upload-modal.vue', () => ({
+  default: {
+    name: 'DocumentUploadModal',
+    props: [
+      'open',
+      'knowledgeId',
+      'knowledgeName',
+      'defaultOcrMode',
+      'disabled',
+    ],
+    setup(props: any) {
+      state.uploadModal = props;
       return () => null;
     },
   },
@@ -318,6 +332,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.rows = [];
   state.picker = null;
+  state.uploadModal = null;
+  state.uploadTasks = [];
   state.allowed = new Set([
     'ai:knowledge:document:reprocess',
     'ai:knowledge:document:upload',
@@ -389,14 +405,44 @@ describe('知识库文档面板入口与来源', () => {
     ).toBeDefined();
   });
 
+  it('上传按钮打开上传弹窗并透传库信息与默认档位', async () => {
+    const wrapper = await mountPanel();
+
+    const uploadButton = buttonByText(wrapper, '上传文档');
+    expect(uploadButton).toBeDefined();
+    await uploadButton?.trigger('click');
+
+    expect(state.uploadModal?.open).toBe(true);
+    expect(state.uploadModal?.knowledgeId).toBe('77');
+    expect(state.uploadModal?.knowledgeName).toBe('制度库');
+    expect(state.uploadModal?.defaultOcrMode).toBe('Enhanced');
+  });
+
+  it('存在排队或上传中任务时按钮展示后台进度且仍可打开弹窗', async () => {
+    state.uploadTasks = [
+      { status: 'uploading' },
+      { status: 'queued' },
+      { status: 'success' },
+    ];
+    const wrapper = await mountPanel();
+
+    const activeButton = buttonByText(wrapper, '上传中（2）');
+    expect(activeButton).toBeDefined();
+    expect(activeButton?.attributes('disabled')).toBeUndefined();
+
+    await activeButton?.trigger('click');
+    expect(state.uploadModal?.open).toBe(true);
+  });
+
   it('知识库停用时上传与导入均禁用并给出停用原因', async () => {
     const wrapper = await mountPanel(workspace({ status: '1' }));
 
     expect(
       buttonByText(wrapper, '从文档中心添加')?.attributes('disabled'),
     ).toBeDefined();
-    expect(wrapper.find('.upload').attributes('data-disabled')).toBe('true');
-    // 禁用原因由 useI18n 的 t() 产出（测试中 mock 为返回 key）；工具栏另有档位下拉提示，按内容定位
+    const uploadButton = buttonByText(wrapper, '上传文档');
+    expect(uploadButton?.attributes('disabled')).toBeDefined();
+    // 禁用原因由 useI18n 的 t() 产出（测试中 mock 为返回 key）；按内容定位
     const tips = wrapper
       .findAll('[data-tip]')
       .map((node) => node.attributes('data-tip'));
