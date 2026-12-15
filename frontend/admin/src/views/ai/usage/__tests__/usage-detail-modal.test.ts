@@ -177,8 +177,14 @@ describe('用量明细弹窗', () => {
     const wrapper = mountModal();
     await flushPromises();
 
+    expect(modalState.options.contentClass).toBe('usage-detail-content');
     expect(modalState.options.footer).toBe(false);
     expect(modalState.options.width).toBe(1180);
+    expect(wrapper.find('.usage-detail-table').exists()).toBe(true);
+    expect(wrapper.findComponent({ name: 'Table' }).props('scroll')).toEqual({
+      x: 'max-content',
+      y: '100%',
+    });
     expect(api.aiUsageRecords).toHaveBeenCalledWith({
       days: 7,
       modelKey: 'm1',
