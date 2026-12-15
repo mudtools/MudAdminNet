@@ -12,18 +12,27 @@ import {
   matchJobFormErrorField,
   toCustomJobRequest,
   validateJobForm,
+  validateJobParamsSchema,
 } from '../shared';
 
-const executor = (name: string, paramsRequired = false): CustomJobExecutor => ({
+const executor = (
+  name: string,
+  paramsRequired = false,
+  paramsSchema: null | string = null,
+): CustomJobExecutor => ({
   name,
   description: `${name} 描述`,
   paramsHint: paramsRequired ? '{"days":"保留天数"}' : '',
   paramsRequired,
+  paramsSchema,
 });
+
+const retentionSchema =
+  '{"type":"object","additionalProperties":false,"required":["days"],"properties":{"days":{"type":"integer","minimum":1},"mode":{"type":"string","enum":["fast","slow"]}}}';
 
 const openExecutors: CustomJobExecutor[] = [
   executor('demoJobClean'),
-  executor('docRecycleCleanup', true),
+  executor('docRecycleCleanup', true, retentionSchema),
 ];
 
 function customJob(overrides: Partial<JobInfo> = {}): JobInfo {
@@ -230,6 +239,51 @@ describe('自定义任务表单校验', () => {
     expect(
       validateJobForm(model, openExecutors).map((item) => item.field),
     ).toContain('executorName');
+  });
+
+  it('按执行器 paramsSchema 校验参数类型/必填/枚举/额外属性', () => {
+    const model = createEmptyJobForm();
+    model.jobName = '任务F';
+    model.executorName = 'docRecycleCleanup';
+    model.cronExpression = '0 0 4 * * ?';
+
+    model.jobParams = '{"days":0,"mode":"turbo","extra":1}';
+    const error = validateJobForm(model, openExecutors).find(
+      (item) => item.field === 'jobParams',
+    );
+    expect(error?.messageKey).toBe(
+      `${JOB_FORM_MESSAGE_NS}.paramsSchemaInvalid`,
+    );
+    const detail = String(error?.params?.detail);
+    expect(detail).toContain('$.days 不能小于 1');
+    expect(detail).toContain('$.mode 只允许取值为 fast / slow');
+    expect(detail).toContain('$.extra 不允许的参数键：extra');
+
+    model.jobParams = '{"days":"7"}';
+    expect(
+      validateJobForm(model, openExecutors).find(
+        (item) => item.field === 'jobParams',
+      )?.messageKey,
+    ).toBe(`${JOB_FORM_MESSAGE_NS}.paramsSchemaInvalid`);
+
+    model.jobParams = '{"days":7,"mode":"fast"}';
+    expect(validateJobForm(model, openExecutors)).toEqual([]);
+  });
+
+  it('参数契约校验独立函数：非对象/缺必填/非法 JSON 均报错', () => {
+    expect(validateJobParamsSchema(retentionSchema, '[1]')).toEqual([
+      { message: '执行参数必须是 JSON 对象', path: '$' },
+    ]);
+    expect(validateJobParamsSchema(retentionSchema, '{ 坏 ')).toEqual([
+      { message: '执行参数必须是 JSON 对象', path: '$' },
+    ]);
+    expect(validateJobParamsSchema(retentionSchema, '{}')).toEqual([
+      { message: '缺少必填参数：days', path: '$.days' },
+    ]);
+    expect(validateJobParamsSchema(retentionSchema, '{"days":2}')).toEqual([]);
+    expect(validateJobParamsSchema('{ bad', '{}')[0]?.message).toContain(
+      '不是合法 JSON',
+    );
   });
 });
 

@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 
+using MudAdmin.Api.Contracts.Scheduling;
+
 using Quartz;
 
 namespace MudAdmin.Platform.Scheduling.Execution;

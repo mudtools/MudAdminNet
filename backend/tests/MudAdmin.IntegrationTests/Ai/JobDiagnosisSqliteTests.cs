@@ -68,7 +68,7 @@ public sealed class JobDiagnosisSqliteTests : IDisposable
 
         var cluster = Assert.Single(result.ExceptionClusters);
         Assert.Equal("MySqlException", cluster.ExceptionType);
-        Assert.Equal("MySqlException: Lock wait timeout exceeded", cluster.FirstLine);
+        Assert.Equal("Lock wait timeout exceeded", cluster.FirstLine);
         Assert.Equal(2, cluster.Count);
         Assert.NotNull(cluster.LastSeen);
 
@@ -76,12 +76,11 @@ public sealed class JobDiagnosisSqliteTests : IDisposable
         Assert.Equal(2, result.FailureTimeline.Count);
         Assert.True(result.FailureTimeline[0].OccurredAt < result.FailureTimeline[1].OccurredAt);
 
-        Assert.Contains("recent_misfire", result.HintRules);
-        Assert.DoesNotContain("healthy", result.HintRules);
+        Assert.Equal(["has_misfire"], result.HintRules);
     }
 
     [Fact]
-    public async Task 全部失败时应给出all_failed且不误报成功()
+    public async Task 全部失败时应给出连续失败与无成功规则且不误报成功()
     {
         var result = await QueryAsync("job-b", null, hours: 24);
 
@@ -91,7 +90,10 @@ public sealed class JobDiagnosisSqliteTests : IDisposable
         Assert.Equal(100, result.FailureRate);
         Assert.Null(result.LastSuccessAt);
         Assert.NotNull(result.FirstFailureAt);
-        Assert.Contains("all_failed", result.HintRules);
+        Assert.Contains("consecutive_failures_ge_3", result.HintRules);
+        Assert.Contains("failure_rate_ge_50pct", result.HintRules);
+        Assert.Contains("no_success_in_window", result.HintRules);
+        Assert.DoesNotContain("has_misfire", result.HintRules);
     }
 
     [Fact]
@@ -127,7 +129,38 @@ public sealed class JobDiagnosisSqliteTests : IDisposable
         Assert.Equal(0, result.Executions);
         Assert.Equal(1, result.MisfireCount);
         Assert.NotNull(result.MisfireLastAt);
-        Assert.Contains("recent_misfire", result.HintRules);
+        Assert.Contains("has_misfire", result.HintRules);
+    }
+
+    [Fact]
+    public async Task 异常首行归一化并限制聚类与时间线条数()
+    {
+        var now = DateTime.UtcNow;
+        var rows = new List<SysJobLog>
+        {
+            Log(101, "job-e", "mudadmin", "1", now.AddMinutes(-20),
+                "MySqlException: Lock wait timeout exceeded on order '123' after 5000ms at C:\\data\\order-7.db"),
+            Log(102, "job-e", "mudadmin", "1", now.AddMinutes(-19),
+                "System.MySqlException: Lock wait timeout exceeded on order \"999\" after 1200ms at D:\\temp\\order-2.db"),
+        };
+        for (var i = 0; i < 10; i++)
+        {
+            rows.Add(Log(103 + i, "job-e", "mudadmin", "1", now.AddMinutes(-18 + i), $"Ex{i}Exception: boom {i}"));
+        }
+
+        _fsql.Insert(rows).ExecuteAffrows();
+
+        var result = await QueryAsync("job-e", null, hours: 24);
+
+        Assert.Equal(12, result.Failed);
+        Assert.Equal(10, result.FailureTimeline.Count);
+        Assert.Equal(8, result.ExceptionClusters.Count);
+
+        var cluster = Assert.Single(result.ExceptionClusters, item => item.ExceptionType == "MySqlException");
+        Assert.Equal(2, cluster.Count);
+        Assert.Equal("Lock wait timeout exceeded on order ? after <n>ms at <path>", cluster.FirstLine);
+        Assert.DoesNotContain("123", cluster.FirstLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("C:", cluster.FirstLine, StringComparison.Ordinal);
     }
 
     private async Task<JobDiagnosisVo> QueryAsync(string jobName, string? group, int hours)

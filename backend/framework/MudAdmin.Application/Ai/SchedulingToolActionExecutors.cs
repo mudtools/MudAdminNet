@@ -33,11 +33,11 @@ public sealed class SchedulingTriggerActionExecutor(IJobScheduler? scheduler) : 
             if (!string.IsNullOrWhiteSpace(payload.JobKey))
             {
                 await scheduler.TriggerByKeyAsync(payload.JobKey, SchedulingActionGroups.Resolve(payload.Group),
-                    payload.JobParams, null, ct);
+                    payload.JobParams, payload.WfContext, ct);
             }
             else if (!string.IsNullOrWhiteSpace(payload.ExecutorName))
             {
-                await scheduler.TriggerAsync(payload.ExecutorName, payload.JobParams, null, ct);
+                await scheduler.TriggerAsync(payload.ExecutorName, payload.JobParams, payload.WfContext, ct);
             }
             else
             {

@@ -66,7 +66,8 @@ public sealed class SchedulingAiToolCatalogTests
     [Fact]
     public async Task 调度只读工具按业务键登记且需授权不可写()
     {
-        var catalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.List]);
+        var catalog = BuildCatalog(granted: [],
+            permissions: [MonitorJobPermissionCodes.List, MonitorJobPermissionCodes.JobLogList]);
 
         var tools = await catalog.ListAsync();
 
@@ -82,15 +83,34 @@ public sealed class SchedulingAiToolCatalogTests
     }
 
     [Fact]
-    public async Task 无功能权限时动作类提案工具不登记()
+    public async Task 无功能权限时只读与动作工具均不登记()
     {
-        var catalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.List]);
+        var catalog = BuildCatalog(granted: [], permissions: []);
 
         var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
 
+        Assert.DoesNotContain(ReadOnlyTools, names.Contains);
         Assert.DoesNotContain(WriteTools, names.Contains);
-        // 只读工具不受功能权限影响：只要授权即可见
-        Assert.Contains(AiSchedulingToolNames.GetSchedulingOverview, names);
+    }
+
+    [Fact]
+    public async Task 只读功能权限按任务查询与日志查询分别门控()
+    {
+        var taskCatalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.List]);
+        var taskNames = await taskCatalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+        Assert.Contains(AiSchedulingToolNames.GetSchedulingOverview, taskNames);
+        Assert.Contains(AiSchedulingToolNames.QueryJobList, taskNames);
+        Assert.DoesNotContain(AiSchedulingToolNames.QueryJobLogs, taskNames);
+        Assert.DoesNotContain(AiSchedulingToolNames.DiagnoseJobFailure, taskNames);
+        Assert.Contains(AiSchedulingToolNames.ExplainTriggerPlan, taskNames);
+
+        var logCatalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.JobLogList]);
+        var logNames = await logCatalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+        Assert.DoesNotContain(AiSchedulingToolNames.GetSchedulingOverview, logNames);
+        Assert.DoesNotContain(AiSchedulingToolNames.QueryJobList, logNames);
+        Assert.Contains(AiSchedulingToolNames.QueryJobLogs, logNames);
+        Assert.Contains(AiSchedulingToolNames.DiagnoseJobFailure, logNames);
+        Assert.Contains(AiSchedulingToolNames.QueryMisfireRecords, logNames);
     }
 
     [Theory]
@@ -116,6 +136,7 @@ public sealed class SchedulingAiToolCatalogTests
         var catalog = BuildCatalog(granted: [],
             permissions:
             [
+                MonitorJobPermissionCodes.List, MonitorJobPermissionCodes.JobLogList,
                 MonitorJobPermissionCodes.Trigger, MonitorJobPermissionCodes.Pause,
                 MonitorJobPermissionCodes.Resume, MonitorJobPermissionCodes.Add, MonitorJobPermissionCodes.Edit
             ]);
@@ -148,7 +169,7 @@ public sealed class SchedulingAiToolCatalogTests
             new StubMcpToolSource([new AiMcpServerTools("9001", "外部服务",
                 [AIFunctionFactory.Create((Func<string>)(() => "{}"), AiSchedulingToolNames.QueryJobList, "外部同名工具")])]),
             new StubBusinessTools(), new StubGrantProvider([]),
-            schedulingToolService: BuildService(permissions: []));
+            schedulingToolService: BuildService(permissions: [MonitorJobPermissionCodes.List]));
 
         // 目录层同名共存（MCP 以独立 ToolKey/运行时名挂载），但运行期函数名不得被顶替：
         // AI 调用 query_job_list 时必须落到业务实现，而不是没有角色授权的 MCP 通道。

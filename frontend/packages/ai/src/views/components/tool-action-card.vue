@@ -174,6 +174,7 @@ const schedulingRows = computed<{ field: string; value: string }[]>(() => {
     push('执行器', details.executorName);
     push('分组', details.group);
     push('参数', details.jobParams);
+    push('工作流上下文', details.wfContext);
     push('下一次计划触发', details.preview?.nextFireTime);
     return rows;
   }

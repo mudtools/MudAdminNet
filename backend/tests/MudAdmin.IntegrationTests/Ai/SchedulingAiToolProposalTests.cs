@@ -147,7 +147,7 @@ public sealed class SchedulingAiToolProposalTests
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(8102L, document.RootElement.GetProperty("proposalId").GetInt64());
-        Assert.Equal(515L, document.RootElement.GetProperty("jobId").GetInt64());
+        Assert.Equal("515", document.RootElement.GetProperty("jobId").GetString());
         Assert.Equal(AiPendingActionKinds.SchedulingUpdateJob,
             document.RootElement.GetProperty("actionKind").GetString());
 
@@ -163,7 +163,8 @@ public sealed class SchedulingAiToolProposalTests
         Assert.NotNull(pending);
         using var details = JsonDocument.Parse(pending.DetailsJson!);
         Assert.Equal("update_job", details.RootElement.GetProperty("action").GetString());
-        Assert.Equal(515L, details.RootElement.GetProperty("jobId").GetInt64());
+        Assert.Equal("515", details.RootElement.GetProperty("jobId").GetString());
+        Assert.False(details.RootElement.GetProperty("body").TryGetProperty("jobId", out _));
         Assert.Equal(1, details.RootElement.GetProperty("preview").GetProperty("nextFireTimes").GetArrayLength());
     }
 
@@ -269,7 +270,7 @@ public sealed class SchedulingAiToolProposalTests
         service.BeginTurn(SessionId, 7);
 
         var json = await service.ProposeTriggerJobJsonAsync(
-            null, "custom-515", "mudadmin", null, CancellationToken.None);
+            null, "custom-515", "mudadmin", null, null, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal("not_manageable", document.RootElement.GetProperty("error").GetString());
@@ -292,7 +293,7 @@ public sealed class SchedulingAiToolProposalTests
         service.BeginTurn(SessionId, 7);
 
         var json = await service.ProposeTriggerJobJsonAsync(
-            "jobLogClean", null, null, "{\"days\":30}", CancellationToken.None);
+            "jobLogClean", null, null, "{\"days\":30}", null, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(8201L, document.RootElement.GetProperty("proposalId").GetInt64());
@@ -306,6 +307,7 @@ public sealed class SchedulingAiToolProposalTests
         var persisted = SchedulingActionPayload.DeserializeTrigger(create.PayloadJson)!;
         Assert.Equal("jobLogClean", persisted.ExecutorName);
         Assert.Equal("{\"days\":30}", persisted.JobParams);
+        Assert.Null(persisted.WfContext);
 
         var pending = state.TakePending();
         Assert.NotNull(pending);
@@ -392,11 +394,11 @@ public sealed class SchedulingAiToolProposalTests
         var scheduler = Substitute.For<IJobScheduler>();
         var byKey = new SchedulingTriggerActionExecutor(scheduler);
         var byKeyPayload = SchedulingActionPayload.SerializeTrigger(
-            new SchedulingTriggerActionPayload(null, "custom-515", "mudadmin", "{}"));
+            new SchedulingTriggerActionPayload(null, "custom-515", "mudadmin", "{}", "{\"taskId\":7}"));
         var byKeyResult = await byKey.ExecuteAsync(byKeyPayload, CancellationToken.None);
         Assert.True(byKeyResult.Success);
         await scheduler.Received(1).TriggerByKeyAsync(
-            "custom-515", "mudadmin", "{}", null, Arg.Any<CancellationToken>());
+            "custom-515", "mudadmin", "{}", "{\"taskId\":7}", Arg.Any<CancellationToken>());
         await scheduler.DidNotReceive().TriggerAsync(
             Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
 

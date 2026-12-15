@@ -42,7 +42,7 @@ public interface IJobScheduler
 /// <summary>
 /// 单个任务在调度器中的运行态描述（对应 Quartz JobDetail + Trigger 投影）。
 /// <paramref name="Name"/>/<paramref name="Group"/> 即 Quartz JobKey；<paramref name="ExecutorName"/> 取 JobDataMap。
-/// <paramref name="TriggerState"/> 为 Quartz TriggerState 名称（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED/NONE；无触发器为 null），
+/// <paramref name="TriggerState"/> 为 Quartz TriggerState 名称（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED；无触发器为 null），
 /// 用于区分「人为暂停」与「触发器异常」。
 /// </summary>
 public sealed record JobScheduleItem(

@@ -79,7 +79,14 @@ public R<List<CustomJobExecutorVo>> Executors()
         .Where(static descriptor => descriptor.CustomSchedulable
             && !string.Equals(descriptor.Group, SchedulingConstants.DemoGroup, StringComparison.OrdinalIgnoreCase))
         .Select(static descriptor => new CustomJobExecutorVo(
-            descriptor.Name, descriptor.Description, descriptor.ParamsHint, descriptor.ParamsRequired))
+            descriptor.Name, descriptor.Description, descriptor.ParamsHint, descriptor.ParamsRequired)
+        {
+            Group = descriptor.Group,
+            CustomSchedulable = true,
+            ParamsSchema = descriptor.ParamsSchema,
+            MaxRetryTimes = descriptor.MaxRetryTimes,
+            RetryInterval = descriptor.RetryInterval
+        })
         .OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase)
         .ToList());
 

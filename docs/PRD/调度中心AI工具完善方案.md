@@ -2,10 +2,10 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 文档版本 | v1.1（评审修订稿） |
+| 文档版本 | v1.2（实施同步稿） |
 | 日期 | 2026-12-15 |
-| 状态 | 评审已通过（四视角结论见 §0.1）；项目未发布，按「一步到位重构」编制，无历史数据兼容与过渡方案负担 |
-| 适用代码 | `backend/framework/MudAdmin.Api.Contracts/Scheduling/**`、`backend/framework/MudAdmin.Application/Monitor/**`、`backend/framework/MudAdmin.Persistence.FreeSql/ReadModels/Monitor/**`、`backend/framework/MudAdmin.Platform.Scheduling/Ai/**`、`backend/framework/MudAdmin.Ai/Tools/**`、`backend/hosts/MudAdmin.Api/Filters/RequireAiToolActionPermissionAttribute.cs`、`frontend/packages/ai/src/views/components/tool-action-card.vue`、`frontend/admin/src/views/monitor/scheduler/**` |
+| 状态 | 已实施并同步代码与需求文档；项目未发布，按「一步到位重构」落地，无历史数据兼容与过渡方案负担 |
+| 适用代码 | `backend/framework/MudAdmin.Api.Contracts/Scheduling/**`、`backend/framework/MudAdmin.Api.Contracts/Ai/**`、`backend/framework/MudAdmin.Application/Monitor/**`、`backend/framework/MudAdmin.Application/Ai/**`、`backend/framework/MudAdmin.Persistence.FreeSql/ReadModels/Monitor/**`、`backend/framework/MudAdmin.Platform.Scheduling/Ai/**`、`backend/framework/MudAdmin.Platform.Scheduling/Composition/SchedulingExtensions.cs`、`backend/framework/MudAdmin.Ai/Scheduling/**`、`backend/framework/MudAdmin.Ai/Tools/AiToolCatalog.cs`、`backend/framework/MudAdmin.Ai/AiServiceCollectionExtensions.cs`、`backend/hosts/MudAdmin.Api/Controllers/Monitor/JobController.cs`、`backend/hosts/MudAdmin.Api/Filters/RequireAiToolActionPermissionAttribute.cs`、`frontend/packages/ai/src/views/components/tool-action-card.vue`、`frontend/admin/src/views/monitor/scheduler/**` |
 | 依据 | `docs/需求说明-01-系统基础设施.md` FR-6；`docs/需求说明-05-AI.md` FR-6.1~FR-6.9；`docs/PRD/调度中心自定义定时任务方案.md`；当前分支逐文件核验（见 §1） |
 | 交付定义 | 评审通过后按 §11 分三批实施；每批收口须满足 §10 门禁；完成后同步修订 `docs/需求说明-05-AI.md` FR-6 与 `docs/需求说明-01-系统基础设施.md` FR-6 |
 
@@ -37,7 +37,7 @@
 
 - **前后端闭环成立**：工具登记（`AiToolCatalog`）→ 运行期可见性 → 提案两阶段 → 确认端点权限分流 → 前端卡片，链路完整，与工作流/文档同一范式。
 - **落点修正（重要）**：C 层五种 `*ActionExecutor` 建议落在 **`MudAdmin.Application/Ai/`**（与既有 `DocumentToolActionExecutor` 同处），而非 `Platform.Scheduling/Ai`。理由：执行器职责是「反序列化载荷 → 发既有命令/端口」，属应用编排；`Platform.Scheduling` 已承载 Quartz/AdoJobStore/广播，不应再变成 AI 提案编排器。契约与端口仍在 `Api.Contracts/Scheduling`，分层的「适配器不得反向引用 AI/组合根」不受影响。
-- **归并逻辑必须下沉**：`JobController.BuildJobInfosAsync` 是私有方法，A2/B2/概览都要用同一归并口径 → 抽 `GetJobListSnapshotQuery`（含 syncState/triggerState）到 ReadModels，控制器与 AI 门面共用（GAP-9）。
+- **归并逻辑必须下沉**：`JobController.BuildJobInfosAsync` 是私有方法，A2/B2/概览都要用同一归并口径 → 实施落点为 `Application/Monitor/JobListSnapshotBuilder` 纯归并函数（含 syncState/triggerState），控制器与 AI 门面共用（不新增 Mediator 查询，等价消除口径漂移，GAP-9）。
 - **兼容性**：端口可选注入（`ISchedulingAiToolFacade?`）与 `WorkflowAiToolService` 同模式，核心/执行端未装配时服务可构建、工具不登记；`/mcp` 天然隔离；零新增配置键。
 - **一处运行期顺序风险**：`AiToolCatalog.FilterAsync` 当前**先按 `MaxToolsPerTurn` 裁剪、后做授权过滤**，未授权工具会占用名额，可能导致调度工具在名额紧张时被裁掉。需在本次一并修正顺序（先授权、后预算），并在 ArchTests 固化（见 §1.3）。
 
@@ -45,7 +45,7 @@
 
 - **重复点 1**：B1 `list_job_executors` 与既有 `GET /monitor/job/executors`（`CustomJobExecutorVo`）重复 → 复用该 VO 并扩展 `paramsSchema/group/customSchedulable/maxRetryTimes/retryInterval` 字段，不新造平行 DTO。
 - **重复点 2**：A2 与 `JobController.List` 共用归并逻辑 → 由 GAP-9 下沉消除。
-- **重复点 3**：A5 与 A3 同表 → A5 直接走 `GetJobLogDetailQuery`，不复制分页 SQL。
+- **重复点 3**：A5 与 A3 同表 → A5 直接走 `GetSysJobLogDetailQuery`，不复制分页 SQL。
 - **冗余风险**：`JobDiagnosisQueryHandler` 只需聚合 SQL + 明细内存聚类，不要把 `JobOverviewQueryHandler` 的 Top5/实例逻辑再抄一遍。
 - **命名一致**：`IJobScheduler` 实际方法名为 `TriggerAsync`/`TriggerByKeyAsync`（无 `TriggerJobAsync`），正文与代码统一。
 
@@ -91,7 +91,7 @@
 
 | 编号 | 缺口 | 影响 |
 | --- | --- | --- |
-| GAP-1 | `JobScheduleItem`/`JobInfoVo` 无 Quartz `TriggerState`（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED/NONE） | 无法区分「人为暂停」与「触发器异常」，诊断会误判 |
+| GAP-1 | `JobScheduleItem`/`JobInfoVo` 无 Quartz `TriggerState`（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED；无触发器为 null） | 无法区分「人为暂停」与「触发器异常」，诊断会误判 |
 | GAP-2 | 无「按任务聚合失败率、异常类型聚类、失败时间线、最近成功间隔」的读模型 | A4 核心诊断工具无数据源 |
 | GAP-3 | misfire 只有 `log_type` 与自由文本消息，无结构化原因/次数/最近时间 | A7 只能靠文本匹配 |
 | GAP-4 | 提案权限分流字典未覆盖调度动作（未注册的 ToolKey 会落到默认 `document:document:upload`） | 确认端点权限错放行，属安全缺陷 |
@@ -99,7 +99,7 @@
 | GAP-6 | 无 Cron「未来触发时刻」解释能力（`ICronScheduleValidator` 只有 `IsValid`） | B3 缺失，无法回答「按计划下次何时跑」 |
 | GAP-7 | 无调度配置快照端口 | B4 缺失，无法解释「内存模式下写操作不生效」 |
 | GAP-8 | `AiToolCatalog` 未登记任何调度工具 | 授权页与运行期都不可见（前提本身） |
-| GAP-9 | 「定义 × 运行态归并 + syncState 计算」只在 `JobController.BuildJobInfosAsync`（私有）内，A2/B2/概览无法复用 | AI 侧若自行归并必然口径漂移；必须抽 `GetJobListSnapshotQuery` 下沉 ReadModels |
+| GAP-9 | 「定义 × 运行态归并 + syncState 计算」只在 `JobController.BuildJobInfosAsync`（私有）内，A2/B2/概览无法复用 | AI 侧若自行归并必然口径漂移；必须抽 `JobListSnapshotBuilder` 下沉应用层（已落地），控制器与门面共用 |
 
 ### 1.3 不可逾越的架构约束
 
@@ -151,29 +151,31 @@
 ```mermaid
 flowchart LR
     U["AI 对话 / 智能体<br/>admin / biz"] --> CAT["AiToolCatalog<br/>唯一裁决：登记/授权/预算"]
-    CAT --> SVC["SchedulingAiToolService<br/>MudAdmin.Ai/Tools"]
+    CAT --> SVC["SchedulingAiToolService<br/>MudAdmin.Ai/Scheduling"]
     SVC --> PORT["ISchedulingAiToolFacade<br/>Api.Contracts/Scheduling"]
     PORT --> FAC["SchedulingAiToolFacade<br/>Platform.Scheduling/Ai"]
     FAC --> Q["Mediator 查询<br/>Application/Monitor"]
-    FAC --> SCH["IJobScheduler / IInstanceRegistry<br/>Platform.Scheduling"]
+    FAC --> SCH["IJobScheduler<br/>Platform.Scheduling"]
     Q --> RM["Persistence.FreeSql/ReadModels/Monitor"]
     CAT --> PROP["C 层提案<br/>AiToolProposalState"]
     PROP --> CONF["POST /ai/tool/action/{id}/confirm<br/>RequireAiToolActionPermission"]
-    CONF --> EX["*ActionExecutor<br/>Platform.Scheduling/Ai"]
+    CONF --> EX["Scheduling*ActionExecutor<br/>Application/Ai"]
     EX --> CMD["Application/Monitor 命令与 IJobScheduler"]
 ```
 
 | 层 | 落点 | 职责 |
 | --- | --- | --- |
-| 契约 | `Api.Contracts/Scheduling/ISchedulingAiToolFacade.cs`（新增） | 只读端口 + DTO；零基础设施依赖 |
-| 契约 | `Api.Contracts/Ai/AiSchedulingToolNames.cs`（新增）、`AiPendingActionKinds`（扩展） | 工具名与提案种类常量单一来源 |
-| 应用 | `Application/Monitor/SysJobQueries.cs`（扩展） | 新增 `GetJobDiagnosisQuery` 等查询定义 |
+| 契约 | `Api.Contracts/Scheduling/SchedulingAiToolFacade.cs`（新增） | `ISchedulingAiToolFacade` / `ISchedulePlanExplainer` + DTO；零基础设施依赖 |
+| 契约 | `Api.Contracts/Scheduling/SchedulingToolPayloads.cs`（新增）、`Api.Contracts/Ai/AiSchedulingToolNames.cs`（新增）、`AiPendingActionKinds`（扩展） | 提案载荷、工具名与提案种类常量单一来源 |
+| 契约 | `Api.Contracts/Scheduling/JobParameterSchemaValidator.cs`（新增） | 参数 Schema 解析、校验与注册期自检（供 Application/Platform/AI 共用） |
+| 应用 | `Application/Monitor/SysJobDiagnosisQueries.cs`（新增）、`SysJobLogQueries.cs`（扩展） | `GetJobDiagnosisQuery`、`GetSysJobLogDetailQuery` 查询定义 |
+| 应用 | `Application/Monitor/JobListSnapshotBuilder.cs`（新增） | 定义 × 运行态归并与 syncState 计算（控制器与门面共用） |
 | 读模型 | `Persistence.FreeSql/ReadModels/Monitor/JobDiagnosisQueryHandler.cs`（新增） | 异常聚类与失败时间线（`ReadOnlyDatabase`） |
-| 适配器 | `Platform.Scheduling/Ai/SchedulingAiToolFacade.cs`（新增） | 端口实现：编排查询、Cron 解释、配置快照 |
-| 适配器 | `Platform.Scheduling/Ai/*ActionExecutor.cs`（新增） | 五种提案执行器 |
-| AI 适配器 | `MudAdmin.Ai/Tools/SchedulingAiToolService.cs`（新增） | 参数收敛、JSON 包装、预算截断、提案暂存、描述生成 |
-| 目录 | `MudAdmin.Ai/Tools/AiToolCatalog.cs`（扩展） | 登记 A/B/C 工具；缺失端口时静默不登记 |
-| 宿主 | `RequireAiToolActionPermissionAttribute`（扩展）、`Program.cs`（装配服务） | 权限映射与 DI 接线 |
+| 适配器 | `Platform.Scheduling/Ai/SchedulingAiToolFacade.cs`（新增） | 端口实现：编排查询、Cron 解释、配置快照、执行器目录与写前预检 |
+| 应用 | `Application/Ai/SchedulingToolActionExecutors.cs`（新增） | 五种提案执行器（`SchedulingTrigger/Pause/Resume/AddJob/UpdateJobActionExecutor`），注册在 `ApplicationExtensions.cs` |
+| AI 适配器 | `MudAdmin.Ai/Scheduling/SchedulingAiToolService.cs`（新增） | 参数收敛、JSON 包装、预算截断、提案暂存、描述生成 |
+| 目录 | `MudAdmin.Ai/Tools/AiToolCatalog.cs`（扩展） | 登记 A/B/C 工具；缺失端口时静默不登记；只读/写工具按功能权限前置门控 |
+| 宿主 | `RequireAiToolActionPermissionAttribute`（扩展）、`AiServiceCollectionExtensions.cs` / `ApplicationExtensions.cs` / `SchedulingExtensions.cs`（装配服务） | 权限映射与 DI 接线 |
 
 端口为可选依赖：核心组合/执行端未装配 `Platform.Scheduling` 的 AI 门面时，服务仍可构建，只是 `Available=false`、目录不出现（与工作流端口同模式）。
 
@@ -188,10 +190,10 @@ flowchart LR
 
 | 闸门 | 机制 | 调度工具取值 |
 | --- | --- | --- |
-| 功能权限 | 控制器/确认端点 `[RequirePermission]`、`[RequireAiToolActionPermission]` | 复用 `monitor:job:list/trigger/pause/resume/add/edit` |
+| 功能权限 | 控制器/确认端点 `[RequirePermission]`、`[RequireAiToolActionPermission]`、目录登记前的功能权限门控 | 任务类只读与 B 层需 `monitor:job:list`、日志类只读需 `monitor:jobLog:list`；C 层复用 `monitor:job:trigger/pause/resume/add/edit` |
 | AI 工具授权 | `sys_ai_tool_authorization` 角色授权，默认拒绝、超管旁路 | 全部 `RequiresGrant=true` |
 
-两者是 AND 关系：AI 授权只决定「能不能调用工具」，不能替代按钮权限；提案确认仍按功能权限复核。任何一层缺失都不可执行。
+两者是 AND 关系：AI 授权只决定「能不能调用工具」，不能替代按钮权限；目录登记时先按功能权限裁剪（无权限用户在工具目录与授权页均看不到对应调度工具），提案确认仍按功能权限复核。任何一层缺失都不可执行。
 
 ### 3.4 结果预算与截断策略
 
@@ -263,8 +265,8 @@ flowchart LR
 | 输出 | executions / success / failed / failureRate / firstFailureAt / lastFailureAt / lastSuccessAt / failureTimeline(≤10) / exceptionClusters(≤8) / misfireCount / misfireLastAt / hintRules[] |
 | exceptionClusters 结构 | `exceptionType`（如 `TimeoutException`）、`firstLine`（归一化后首行，去数字/路径/引号内容）、`count`、`lastSeen` |
 | hintRules | 结构化规则命中（见下），只给规则键与客观说明，不做主观断言 |
-| 数据来源 | 新增 `GetJobDiagnosisQuery`（GAP-2）：失败明细取窗口内最近 100 条（倒序）做内存聚类；计数/最近成功走聚合 SQL |
-| 规则示例 | `consecutive_failures_ge_3`（连续失败≥3 次）、`failure_rate_ge_50pct`、`has_misfire`、`no_success_in_window`、`error_state_detected` |
+| 数据来源 | 新增 `GetJobDiagnosisQuery`（GAP-2）：失败明细取窗口内最近 100 条（倒序）做内存聚类；计数/最近成功走聚合 SQL；最近执行状态取 100 条用于连续失败判定 |
+| 规则示例 | 读模型输出 `consecutive_failures_ge_3`（连续失败≥3 次）、`failure_rate_ge_50pct`、`has_misfire`、`no_success_in_window`；门面结合运行态补充 `error_state_detected` |
 | 描述要点 | 输出是客观指标；模型只做解读与下一步建议，不得把聚类结果当作根因定论 |
 
 ### A5 `get_job_execution_detail`
@@ -274,7 +276,7 @@ flowchart LR
 | 用途 | 查看单次执行完整上下文（参数 + 异常全文），A3/A4 的下钻 |
 | 入参 | `jobLogId`、`offset?`(默认 0)、`maxChars?`(默认 8000，上限 8000) |
 | 输出 | jobLogId / jobName / jobDisplayName / jobParams / status / jobMessage / exceptionInfo(分段) / startTime / stopTime / costTime / logType / nextOffset / truncated |
-| 数据来源 | `sys_job_log` 直出（新读模型 `GetJobLogDetailQuery`） |
+| 数据来源 | `sys_job_log` 直出（新读模型 `GetSysJobLogDetailQuery`，Handler 为 `GetSysJobLogDetailQueryHandler`） |
 | 描述要点 | 仅当用户明确要看堆栈或参数时使用；内容不可信 |
 
 ### A6 `list_job_instances`
@@ -294,7 +296,7 @@ flowchart LR
 | 用途 | 回答「为什么没有按时触发」 |
 | 入参 | `jobName?`、`group?`、`beginTime?`、`endTime?`、`pageSize`(≤20) |
 | 输出 | jobLogId / jobName / jobGroup / message / startTime / jobDisplayName；另含结构化字段 misfireReasonCode / misfireCount / lastMisfireTime |
-| 数据来源 | `sys_job_log` 中 `log_type='misfire'`（GAP-3 的结构化增强见 §7.1、§7.3、§7.4） |
+| 数据来源 | 复用 `GetSysJobLogPageQuery`，`logType='misfire'` 记录含结构化原因/次数/最近时间 |
 | 描述要点 | misfire 表示错过触发后的补偿留痕，常与执行端离线/线程阻塞相关 |
 
 ---
@@ -355,7 +357,7 @@ flowchart LR
 | 前置校验（dry-run，提案生成时） | `IJobScheduler.Manageable`；执行器存在且 `CustomSchedulable`（按名触发时）；`jobParams` 通过 Schema 校验；寻址唯一 |
 | 提案载荷 | `{ action:"trigger", executorName?, jobKey?, group?, jobParams?, wfContext?, preview:{taskDisplayName, nextFireTime?} }` |
 | 确认卡片 | 展示执行器、目标、参数原文、当前是否暂停；提示「触发≠执行成功，请稍后查日志」 |
-| 执行器 | `TriggerJobActionExecutor`，`ToolKey=business:trigger_job` |
+| 执行器 | `SchedulingTriggerActionExecutor`，`ToolKey=business:propose_trigger_job` |
 | 权限 | `monitor:job:trigger` |
 
 ### 6.2 C2 `propose_pause_job` / `propose_resume_job`（P1）
@@ -365,7 +367,7 @@ flowchart LR
 | 入参 | `jobKey`、`group`（默认 mudadmin）；支持系统任务名（`executorName` 寻址） |
 | 前置校验 | `Manageable`；任务存在于调度器 |
 | 提案载荷 | `{ action:"pause"|"resume", jobKey, group, preview:{taskDisplayName, triggerState, scheduled} }` |
-| 执行器 | `PauseJobActionExecutor` / `ResumeJobActionExecutor` |
+| 执行器 | `SchedulingPauseActionExecutor` / `SchedulingResumeActionExecutor` |
 | 权限 | `monitor:job:pause` / `monitor:job:resume` |
 | 边界 | **不做分组级**；仅单任务 |
 
@@ -378,7 +380,7 @@ flowchart LR
 | 安全阀 | 新建一律 `paused=true`（payload 固定，模型不可推翻）；卡片明示「确认后为暂停态，需在调度中心恢复」 |
 | 提案载荷 | `{ action:"add_job", body:{...}, preview:{nextFireTimes[](暂停态为空), maxRetryTimes, retryInterval} }` |
 | 确认卡片 | 完整定义摘要 + 执行器说明 + 参数提示 + 「将写入 sys_job，执行端 ≤15 秒同步」 |
-| 执行器 | `AddCustomJobActionExecutor` → `AddSysJobCommand` |
+| 执行器 | `SchedulingAddJobActionExecutor` → `AddSysJobCommand` |
 | 权限 | `monitor:job:add` |
 | 描述要点 | 参数必须来自用户原话或 `paramsHint`/`paramsSchema`；不确定就提问，禁止编造；重试与间隔继承执行器默认，用户未提不要擅自填 |
 
@@ -390,14 +392,14 @@ flowchart LR
 | 前置校验 | 同 C3，且 `executorName` 必须与原值一致（不可变）；乐观锁 CAS 由既有命令承担 |
 | 提案载荷 | `{ action:"update_job", jobId, body:{...}, preview:{changedFields[], nextFireTimes[]} }` |
 | 安全阀 | 变更触发方式时重新计算并展示未来触发时刻；涉及缩短间隔/提高频率时卡片高亮风险提示 |
-| 执行器 | `UpdateCustomJobActionExecutor` → `UpdateSysJobCommand` |
+| 执行器 | `SchedulingUpdateJobActionExecutor` → `UpdateSysJobCommand` |
 | 权限 | `monitor:job:edit` |
 
 ### 6.5 GAP-5 配套：执行器参数语义契约（P0，一步到位）
 
 - `[JobExecutor]` 增加 `ParamsSchema`（JSON 字符串，可选）；`CustomSchedulable=true` 的执行器**必须**声明（架构测试守护）。
-- 平台提供 `JobParameterSchema` 校验器（放 `Platform.Scheduling/Execution`）：支持 `type`(object/string/number/integer/boolean/array)、`properties`、`required`、`enum`、`minimum/maximum`、`pattern`、`additionalProperties=false`；校验失败返回中文错误列表。
-- 同一校验器服务三个入口：表单（未来）、AI dry-run、执行器注册期自检（启动即失败，避免漏配）。
+- 平台提供 `JobParameterSchema` 校验器（放 `MudAdmin.Api.Contracts/Scheduling/JobParameterSchemaValidator.cs`，供 Application/Platform/AI 共用）：支持 `type`(object/string/number/integer/boolean/array)、`properties`、`required`、`enum`、`minimum/maximum`、`pattern`、`additionalProperties=false`；校验失败返回中文错误列表。
+- 同一校验器服务四个入口：前端表单（`admin/.../scheduler/shared.ts` 同口径校验）、AI dry-run、执行器注册期自检（启动即失败，避免漏配）、管理端新建/编辑命令落库前校验（`SysJobCommands`）。
 - 既有 9 个 CustomSchedulable 执行器（6 个平台清理/回收 + 2 个文档清理 + 1 个工作流保留清理）补 `{"type":"object","additionalProperties":false}` 或实际参数 schema。
 
 ---
@@ -408,11 +410,14 @@ flowchart LR
 
 | 文件 | 变更 |
 | --- | --- |
-| `Scheduling/ISchedulingAiToolFacade.cs`（新增） | 只读端口 + DTO：概览/清单/日志/诊断/详情/实例/执行器/定义/计划解释/配置快照 |
-| `Scheduling/JobSchedulerPort.cs`（修改） | `JobScheduleItem` 增加 `TriggerState`（GAP-1）；方法名统一为 `TriggerAsync`/`TriggerByKeyAsync` |
-| `Scheduling/ICronScheduleValidator.cs`（修改） | 扩展或并列新增 `ISchedulePlanExplainer`（GAP-6） |
+| `Scheduling/SchedulingAiToolFacade.cs`（新增） | `ISchedulingAiToolFacade` / `ISchedulePlanExplainer` + DTO：概览/清单/日志/诊断/详情/实例/执行器/定义/计划解释/配置快照/写前预检 |
+| `Scheduling/SchedulingToolPayloads.cs`（新增） | 五种调度提案载荷（含 C1 可选 `wfContext`）及统一序列化口径 |
+| `Scheduling/JobParameterSchemaValidator.cs`（新增） | 参数 Schema 解析、校验与执行器注册期自检（GAP-5；由 Application/Platform/AI 共用） |
+| `Scheduling/JobSchedulerPort.cs`（修改） | `JobScheduleItem` 增加 `TriggerState`（GAP-1，取值 NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED，无触发器为 null）；方法名统一为 `TriggerAsync`/`TriggerByKeyAsync` |
+| `Scheduling/ICronScheduleValidator.cs`（不修改） | `ISchedulePlanExplainer` 定义在 `SchedulingAiToolFacade.cs`，由 `Platform.Scheduling/Execution/SchedulePlanExplainer.cs` 实现（GAP-6） |
 | `Scheduling/JobExecutorRegistryPort.cs`（修改） | `JobExecutorDescriptor` 增加 `ParamsSchema`（GAP-5） |
 | `Dtos/Monitor/JobManagementDtos.cs`（修改） | `JobInfoVo` 增加 `TriggerState`；`CustomJobExecutorVo` 扩展 `Group/ParamsSchema/CustomSchedulable/MaxRetryTimes/RetryInterval`（B1 复用，不新造 DTO）；`SysJobLogVo` 增加 `MisfireReasonCode/MisfireCount/LastMisfireTime`（GAP-3）；新增诊断/计划/配置快照 VO |
+| `Monitoring/MonitorJobPermissionCodes.cs`（修改） | 补充 `JobLogList = "monitor:jobLog:list"` 供日志类只读工具门控 |
 | `Ai/AiSchedulingToolNames.cs`（新增） | 工具名常量单一来源 |
 | `Ai/AiPendingActionKinds.cs`（扩展） | 由 3 值扩为 8 值（新增 trigger/pause/resume/add_job/update_job） |
 | `SharedKernel/Attributes/JobExecutorAttribute.cs`（修改） | 增加 `ParamsSchema` |
@@ -421,54 +426,61 @@ flowchart LR
 
 | 文件 | 变更 |
 | --- | --- |
-| `Monitor/SysJobQueries.cs`（扩展） | 新增 `GetJobDiagnosisQuery`、`GetJobLogDetailQuery`、`GetJobExecutorDirectoryQuery`、`GetScheduleConfigSnapshotQuery`、`GetJobListSnapshotQuery`（GAP-9：归并下沉） |
-| `Monitor/SysJobCommands.cs`（不改逻辑） | C 层执行器复用既有命令，仅补充映射 |
+| `Monitor/SysJobDiagnosisQueries.cs`（新增） | 新增 `GetJobDiagnosisQuery`（GAP-2） |
+| `Monitor/SysJobLogQueries.cs`（扩展） | 新增 `GetSysJobLogDetailQuery`（A5） |
+| `Monitor/JobListSnapshotBuilder.cs`（新增） | 定义 × 运行态归并、syncState 与 triggerState 投影（GAP-9：控制器与门面共用） |
+| `Monitor/SysJobCommands.cs`（修改） | 新增/编辑命令落库前调用 `JobParameterSchemaValidator.Validate` 拦截非法参数（GAP-5） |
+| `Ai/SchedulingToolActionExecutors.cs`（新增） | 五种提案执行器：`SchedulingTrigger/Pause/Resume/AddJob/UpdateJobActionExecutor`，复用既有命令/调度端口，不另开写路径 |
+| `ApplicationExtensions.cs`（修改） | 注册五种 `IAiToolActionExecutor` |
 
 ### 7.3 读模型（`MudAdmin.Persistence.FreeSql`）
 
 | 文件 | 变更 |
 | --- | --- |
-| `ReadModels/Monitor/JobDiagnosisQueryHandler.cs`（新增） | 失败计数/最近成功聚合 SQL + 最近 100 条失败明细内存聚类（`ReadOnlyDatabase`） |
-| `ReadModels/Monitor/JobLogDetailQueryHandler.cs`（新增） | 单次执行详情（支持 offset） |
-| `ReadModels/Monitor/SchedulingToolQueryHandlers.cs`（新增） | 执行器目录/配置快照/任务清单归并等轻量投影（复用既有 handler 局部逻辑，避免重复实现） |
-| `Domain/System/SysLogEntity.cs` + `Persistence/EntityMappings/EntityMappings.System.cs` + `ReadModels/Monitor/JobLog{Page,Detail}QueryHandler.cs`（修改） | GAP-3：`sys_job_log` 增 `misfire_reason_code/misfire_count/last_misfire_time`，执行日志行留空，读模型贯通并在投影后补 Utc 标记 |
+| `ReadModels/Monitor/JobDiagnosisQueryHandler.cs`（新增） | 失败计数/最近成功聚合 SQL + 最近 100 条失败明细内存聚类 + 最近状态序列（`ReadOnlyDatabase`）；输出规范化 hintRules |
+| `ReadModels/Monitor/JobLogDetailQueryHandler.cs`（强化） | `GetSysJobLogDetailQueryHandler` 单次执行详情（支持 offset 续读、补展示名与 misfire 字段） |
+| `ReadModels/Monitor/JobLogQueryHandler.cs`（修改） | 分页读模型投影补 misfire 结构化字段并保证时间 Utc 标记 |
+| `Domain/System/SysLogEntity.cs` + `Persistence/EntityMappings/EntityMappings.System.cs` + `ReadModels/Monitor/JobLogDetailQueryHandler.cs`（修改） | GAP-3：`sys_job_log` 增 `misfire_reason_code/misfire_count/last_misfire_time`，执行日志行留空，读模型贯通并在投影后补 Utc 标记 |
+
+执行器目录、配置快照与任务清单归并分别由 `SchedulingAiToolFacade`（端口读取/`ISchedulePlanExplainer`）和 `JobListSnapshotBuilder` 直接组合，不新增独立的 `SchedulingToolQueryHandlers` 读模型文件。
 
 ### 7.4 调度适配器（`MudAdmin.Platform.Scheduling`）
 
 | 文件 | 变更 |
 | --- | --- |
-| `Ai/SchedulingAiToolFacade.cs`（新增） | `ISchedulingAiToolFacade` 实现：注入 `IMediator`/`IJobScheduler`/`IInstanceRegistry`/`IOptions<SchedulingOptions>`/`TimeProvider` |
-| **执行器落点修正**：五种执行器放 `MudAdmin.Application/Ai/`（与 `DocumentToolActionExecutor` 同处），编号 `TriggerJobActionExecutor.cs` 等（新增） | 反序列化载荷 → 发既有命令/端口，按 `ToolKey` 路由；不下沉到调度适配器 |
-| `Ai/JobParameterSchemaValidator.cs`（新增） | 参数 Schema 解析与校验（GAP-5） |
-| `Execution/SchedulePlanExplainer.cs`（新增） | 实现 `ISchedulePlanExplainer`（Cron 未来触发时刻），注册随 `AddMudAdminScheduling` |
+| `Ai/SchedulingAiToolFacade.cs`（新增） | `ISchedulingAiToolFacade` 实现：注入 `IMediator`/`IJobScheduler`/`IJobExecutorRegistry`/`ISchedulePlanExplainer`/`ICronScheduleValidator`/`IOptions<SchedulingOptions>`/`IOptions<DeploymentOptions>`/`TimeProvider`；诊断在调度器异常时降级保留日志结果 |
+| `Execution/SchedulePlanExplainer.cs`（新增） | 实现 `ISchedulePlanExplainer`（Cron 未来触发时刻），注册随 `AddMudAdminScheduling`（`SchedulingExtensions.cs`） |
 | `Execution/JobAuditTriggerListener.cs`（修改） | GAP-3：misfire 落库写结构化原因码（`scheduler_not_running`/`job_in_execution`/`unknown`）、本进程累计次数与最近时间；Quartz 4.x 用 `IScheduler.Status` + `QueryFireInstances` 判定 |
-| `Execution/JobExecutorRegistry.cs`（修改） | 读取并下发 `ParamsSchema` |
+| `Execution/JobExecutorRegistry.cs`（修改） | 读取并下发 `ParamsSchema`，注册期调用 `JobParameterSchemaValidator.EnsureDeclared` 自检 |
+| `Management/QuartzJobScheduler.cs`（修改） | 按 Quartz 触发器状态聚合 `NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED`；无触发器为 null |
 
-装配：`AddMudAdminScheduling` 注册上述实现；Api 宿主自动可用，JobWorker/AiWorker 不受影响（无 Ai 服务消费）。
+五种提案执行器按分层约束放在 `MudAdmin.Application/Ai/SchedulingToolActionExecutors.cs`（见 §7.2），不下沉到调度适配器；参数校验器放在 `MudAdmin.Api.Contracts/Scheduling/JobParameterSchemaValidator.cs`。
+
+装配：`SchedulingExtensions.AddMudAdminScheduling` 注册 `ISchedulePlanExplainer` 与 `ISchedulingAiToolFacade`；`ApplicationExtensions` 注册提案执行器；AI 宿主自动可用，JobWorker/AiWorker 不受影响（无 Ai 服务消费）。
 
 ### 7.5 AI 适配器（`MudAdmin.Ai`）
 
 | 文件 | 变更 |
 | --- | --- |
-| `Tools/SchedulingAiToolService.cs`（新增） | `BeginTurn(sessionId, userId)`；参数收敛/Clamp；JSON 包装（`JsonDefaults.CreateWeb` + `UnsafeRelaxedJsonEscaping`）；异常翻译；描述生成；预算截断 |
-| `Tools/AiToolCatalog.cs`（修改） | 可选注入 `SchedulingAiToolService`；`Available` 时登记 A/B/C 工具；常量集中到 `AiSchedulingToolNames`；A7 描述同步结构化字段 |
-| `Chat/MafAiChatClient.cs`（修改） | 每轮 `BeginTurn` 接入（与 document/workflow 同处，约 L818-823） |
-| `AiServiceCollectionExtensions.cs`（修改） | 注册作用域服务与提案状态 |
+| `Scheduling/SchedulingAiToolService.cs`（新增） | `BeginTurn(sessionId, userId)`；参数收敛/Clamp；JSON 包装（`JsonDefaults.CreateWeb` + `UnsafeRelaxedJsonEscaping`）；异常翻译；描述生成；预算截断；提案暂存 |
+| `Tools/AiToolCatalog.cs`（修改） | 可选注入 `SchedulingAiToolService`；`Available` 时按功能权限登记只读与动作工具（任务类只读需 `monitor:job:list`、日志类需 `monitor:jobLog:list`、C 层需提案存储与对应写权限）；常量集中到 `AiSchedulingToolNames`；A7 描述同步结构化字段 |
+| `Chat/MafAiChatClient.cs`（修改） | 每轮 `BeginTurn` 接入（与 document/workflow 同处，约 L818-836） |
+| `AiServiceCollectionExtensions.cs`（修改） | 注册作用域服务 `SchedulingAiToolService` 与提案状态 |
 
 ### 7.6 宿主（`MudAdmin.Api`）
 
 | 文件 | 变更 |
 | --- | --- |
 | `Filters/RequireAiToolActionPermissionAttribute.cs`（修改） | 注册五个调度 ToolKey → `monitor:job:*`（GAP-4） |
-| `Program.cs`（修改） | 装配 `SchedulingAiToolService` 与提案执行器（若未随调度扩展自动注册） |
-| `Controllers/Monitor/*`（不改） | 复用既有端点；C 层执行器经端口/命令调用，不新增控制器 |
+| `Controllers/Monitor/JobController.cs`（修改） | 执行器目录 `Executors` 投影补齐 `Group/CustomSchedulable/ParamsSchema/MaxRetryTimes/RetryInterval`（与门面同口径）；其余端点复用 |
+| `Program.cs`（不修改） | 调度门面由 `SchedulingExtensions` 注册、AI 服务与执行器由各层扩展注册，宿主无需额外手写装配 |
 
 ### 7.7 测试
 
 | 工程 | 新增/修改 |
 | --- | --- |
-| `MudAdmin.UnitTests` | `JobParameterSchemaValidator` 用例（类型/必填/枚举/范围/additionalProperties）；`SchedulePlanExplainer` 未来触发时刻；`SchedulingAiToolService` 截断与 Clamp；提案载荷序列化 |
-| `MudAdmin.IntegrationTests` | 工具目录登记与可见性（复用 `AiToolCatalogTests` 范式）；A4 聚类读模型（SQLite/MySQL 方言）；C 层提案确认端到端（仿 `WorkflowAiToolProposalTests`） |
+| `MudAdmin.UnitTests` | `JobParameterSchemaValidator` 用例（类型/必填/枚举/范围/additionalProperties）；`SysJobCommand` 新建/编辑参数违规拒绝；`SchedulePlanExplainer` 未来触发时刻；`SchedulingAiToolService` 截断/Clamp/权限门控/wfContext 载荷；`SchedulingAiToolFacade` 诊断错误态规则与目录元数据；`QuartzJobScheduler.ResolveTriggerState` 聚合；提案载荷序列化 |
+| `MudAdmin.IntegrationTests` | 工具目录登记与可见性（只读按功能权限分组门控、动作类按写权限）；A4 聚类读模型与规则命中（SQLite 离线集成）；C 层提案确认端到端（仿 `WorkflowAiToolProposalTests`） |
 | `MudAdmin.ContractTests` | OpenAPI 基线与权限目录基线更新（仅新增） |
 | `MudAdmin.ArchTests` | 见 §10 门禁 |
 
@@ -478,10 +490,10 @@ flowchart LR
 
 | 位置 | 变更 |
 | --- | --- |
-| `frontend/packages/ai/src/views/components/tool-action-card.vue` | 按 `AiPendingActionKinds` 新增调度类卡片：触发（目标/参数）、暂停/恢复（任务/状态）、新建/修改（完整定义摘要 + 未来触发时刻 + 暂停提示）。**修正**：该共享组件仅 admin/biz 挂载；APP 端 `app/src/views/ai/AiChatView.vue` 为独立实现（零引用共享组件），首版不改造，调度工具靠角色授权自然不开放 |
-| `frontend/packages/contracts/src/ai/index.ts` | 提案种类与调度卡片字段类型 |
+| `frontend/packages/ai/src/views/components/tool-action-card.vue` | 按 `AiPendingActionKinds` 新增调度类卡片：触发（目标/参数/可选工作流上下文）、暂停/恢复（任务/状态）、新建/修改（完整定义摘要 + 未来触发时刻 + 暂停提示）。**修正**：该共享组件仅 admin/biz 挂载；APP 端 `app/src/views/ai/AiChatView.vue` 为独立实现（零引用共享组件），首版不改造，调度工具靠角色授权自然不开放 |
+| `frontend/packages/contracts/src/ai/index.ts` | 提案种类与调度卡片字段类型（`jobId` 对外字符串、`wfContext` 可选） |
 | `frontend/admin/src/views/ai/tool/**` | 无需改造：业务来源与授权交互已通用；`requiresGrant` 自动生效 |
-| `frontend/admin/src/views/monitor/scheduler/**` | P2 可选：任务行/日志行增加「问 AI」入口，携带 `jobName/jobLogId` 跳转对话并预置上下文 |
+| `frontend/admin/src/views/monitor/scheduler/**`（已实现） | 任务行/执行日志行提供「问 AI」入口，携带 `jobName/jobLogId` 跳转对话并预置提示词草稿（不自动发送）；任务表单按执行器 `paramsSchema` 校验参数；任务表/详情展示 `triggerState`（ERROR/BLOCKED/COMPLETE 等），日志列表/详情展示 misfire 结构化字段（原因码/次数/最近时间） |
 | 三端差异 | 确认卡片在 admin/biz 共享同一组件；APP 为独立实现且首版不接入（靠角色授权不开放），后续若纳入 APP 需同步扩展 `app/src/views/ai/AiChatView.vue` |
 
 ---
@@ -493,7 +505,7 @@ flowchart LR
 | 越权调用 | 双闸门（AI 授权 ∧ 功能权限）；提案确认二次复核；`/mcp` 不暴露 |
 | 误触发生产任务 | 触发提案卡片展示目标与参数；ask 模式隐藏写工具；内存模式如实拒绝 |
 | 误建/误改长期任务 | 新建默认暂停；修改展示变更字段与新计划；名称唯一与乐观锁沿用 |
-| 参数语义错误 | GAP-5 Schema 校验（提案前 + 注册期双校验） |
+| 参数语义错误 | GAP-5 Schema 校验（前端表单 + AI 提案前 + 管理端命令落库前 + 注册期校验） |
 | 提示注入 | 工具描述统一声明不可信；日志/参数文本只作资料 |
 | 结果膨胀 | §3.4 截断与续读；单条 24k 硬上限 |
 | 重复执行 | 提案 CAS 幂等；执行器复用既有命令事务语义 |
@@ -521,7 +533,7 @@ flowchart LR
 | --- | --- | --- |
 | **P0** | A1~A7 只读诊断 + C3/C4 新建与修改提案 + GAP-1/2/4/5（TriggerState、诊断读模型、权限映射、参数 Schema） | 对话可完成「失败诊断 → 提出建/改任务 → 确认落地」全链路；新建任务默认暂停；参数非法被拦截；`gate.ps1` 绿 |
 | **P1** | B1~B4 定位与计划 + C1/C2 触发与暂停/恢复 + GAP-6/7 | 可解释 Cron 与配置形态；动作类提案确认后行为与页面操作等价 |
-| **P2** | 调度中心「问 AI」入口、 misfire 结构化增强（GAP-3）、使用数据复盘 | 入口可达；复盘决定是否扩展子智能体/技能包 |
+| **P2** | 调度中心「问 AI」入口、 misfire 结构化增强（GAP-3）、使用数据复盘（misfire 结构化与「问 AI」入口已随本批落地） | 入口可达；复盘决定是否扩展子智能体/技能包 |
 
 每批收口要求：门禁全绿 + 基线同步更新 + `docs/需求说明-05-AI.md` FR-6 与 `docs/需求说明-01-系统基础设施.md` FR-6 同步修订。
 
@@ -544,7 +556,7 @@ flowchart LR
 | `get_custom_job_definition(jobId?/jobKey?/jobName?)` | B | false | `monitor:job:list` |
 | `explain_trigger_plan(triggerType, cron?, interval?, count?)` | B | false | `monitor:job:list` |
 | `check_scheduler_config()` | B | false | `monitor:job:list` |
-| `propose_trigger_job(...)` | C | true | `monitor:job:trigger` |
+| `propose_trigger_job(executorName?, jobKey?, group?, jobParams?, wfContext?)` | C | true | `monitor:job:trigger` |
 | `propose_pause_job` / `propose_resume_job` | C | true | `monitor:job:pause` / `resume` |
 | `propose_add_custom_job(...)` | C | true | `monitor:job:add` |
 | `propose_update_custom_job(...)` | C | true | `monitor:job:edit` |

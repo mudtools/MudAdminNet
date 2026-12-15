@@ -33,6 +33,23 @@ function formatTime(value?: null | string) {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-';
 }
 
+function triggerStateText(value?: null | string) {
+  switch (value) {
+    case 'BLOCKED':
+      return t('pages.monitor.scheduler.enum.triggerStateBlocked');
+    case 'COMPLETE':
+      return t('pages.monitor.scheduler.enum.triggerStateComplete');
+    case 'ERROR':
+      return t('pages.monitor.scheduler.enum.triggerStateError');
+    case 'NORMAL':
+      return t('pages.monitor.scheduler.enum.triggerStateNormal');
+    case 'PAUSED':
+      return t('pages.monitor.scheduler.enum.triggerStatePaused');
+    default:
+      return value || '-';
+  }
+}
+
 const items = computed<DescriptionsProps['items']>(() => {
   const job = currentJob.value;
   if (!job) {
@@ -131,6 +148,10 @@ const items = computed<DescriptionsProps['items']>(() => {
       content: job.scheduled
         ? t('pages.monitor.scheduler.enum.yes')
         : t('pages.monitor.scheduler.enum.no'),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.triggerState'),
+      content: triggerStateText(job.triggerState),
     },
     {
       label: t('pages.monitor.scheduler.job.retryPolicy'),

@@ -50,6 +50,23 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
+    field: 'misfireReasonCode',
+    title: 'pages.monitor.scheduler.log.misfireReasonCode',
+    width: 150,
+    formatter: ({ row }) => {
+      if (row.logType !== 'misfire') {
+        return '-';
+      }
+      const key =
+        {
+          job_in_execution: 'misfireReasonJobInExecution',
+          scheduler_not_running: 'misfireReasonSchedulerNotRunning',
+          unknown: 'misfireReasonUnknown',
+        }[row.misfireReasonCode as string] ?? 'misfireReasonUnknown';
+      return $t(`pages.monitor.scheduler.log.${key}`);
+    },
+  },
+  {
     field: 'jobMessage',
     title: 'pages.monitor.scheduler.log.jobMessage',
     minWidth: 180,

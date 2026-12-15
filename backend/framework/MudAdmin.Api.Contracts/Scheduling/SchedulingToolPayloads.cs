@@ -12,7 +12,8 @@ public sealed record SchedulingTriggerActionPayload(
     string? ExecutorName,
     string? JobKey,
     string? Group,
-    string? JobParams);
+    string? JobParams,
+    string? WfContext = null);
 
 /// <summary>
 /// 暂停/恢复提案载荷（C2）：始终按 JobKey + 分组寻址（自定义任务走定义命令，系统任务回落调度器）。

@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Filters;
 using MudAdmin.Application.Ai;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Platform.Scheduling.Execution;
 
 using Quartz;

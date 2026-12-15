@@ -14,7 +14,7 @@ namespace MudAdmin.Api.Contracts.Dtos.Monitor;
 /// <param name="DisplayName">自定义任务展示名（job_name；系统任务为 null）</param>
 /// <param name="Source">来源：system / custom（仅自定义任务返回）</param>
 /// <param name="SyncState">自定义任务同步状态：synced / pending / executorMissing（仅自定义任务返回）</param>
-/// <param name="TriggerState">触发器状态（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED/NONE；无触发器为 null），用于区分「人为暂停」与「触发器异常」</param>
+/// <param name="TriggerState">触发器状态（Quartz 聚合口径：NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED；无触发器为 null），用于区分「人为暂停」与「触发器异常」</param>
 public sealed record JobInfoVo(
     string Name,
     string Group,

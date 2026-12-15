@@ -35,6 +35,8 @@ public sealed class SchedulingAiToolServiceTests
         var service = new SchedulingAiToolService();
 
         Assert.False(service.Available);
+        Assert.False(service.CanReadJob);
+        Assert.False(service.CanReadJobLog);
         Assert.False(service.CanTrigger);
         Assert.False(service.CanPause);
         Assert.False(service.CanResume);
@@ -55,6 +57,31 @@ public sealed class SchedulingAiToolServiceTests
         using var document = JsonDocument.Parse(json);
         Assert.Equal("scheduling_unavailable", document.RootElement.GetProperty("error").GetString());
         Assert.Contains("调度器未启动", document.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A4A5A7读模型异常均翻译为scheduling_unavailable()
+    {
+        var logId = 7L;
+        var facade = Substitute.For<ISchedulingAiToolFacade>();
+        facade.GetJobDiagnosisAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("诊断读模型不可用"));
+        facade.GetJobExecutionDetailAsync(logId, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("详情读模型不可用"));
+        facade.GetMisfireRecordsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<DateTime?>(),
+                Arg.Any<DateTime?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("日志读模型不可用"));
+        var service = CreateService(facade);
+
+        var diagnosis = await service.DiagnoseJobFailureJsonAsync("job-a", null, 24, CancellationToken.None);
+        var detail = await service.GetJobExecutionDetailJsonAsync(logId, 0, 100, CancellationToken.None);
+        var misfire = await service.QueryMisfireRecordsJsonAsync(null, null, null, null, 20, CancellationToken.None);
+
+        foreach (var json in new[] { diagnosis, detail, misfire })
+        {
+            using var document = JsonDocument.Parse(json);
+            Assert.Equal("scheduling_unavailable", document.RootElement.GetProperty("error").GetString());
+        }
     }
 
     [Theory]
@@ -243,7 +270,7 @@ public sealed class SchedulingAiToolServiceTests
         var service = CreateService(facade, store, state);
         service.BeginTurn("session-1", 1);
 
-        var json = await service.ProposeTriggerJobJsonAsync("no_such_job", null, null, null,
+        var json = await service.ProposeTriggerJobJsonAsync("no_such_job", null, null, null, null,
             CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
@@ -265,7 +292,7 @@ public sealed class SchedulingAiToolServiceTests
         service.BeginTurn("session-1", 7);
 
         var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, "{\"x\":1}",
-            CancellationToken.None);
+            "{\"taskId\":9}", CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal(88L, document.RootElement.GetProperty("proposalId").GetInt64());
@@ -281,12 +308,14 @@ public sealed class SchedulingAiToolServiceTests
         var payload = SchedulingActionPayload.DeserializeTrigger(create.PayloadJson)!;
         Assert.Equal("job-a", payload.ExecutorName);
         Assert.Equal("{\"x\":1}", payload.JobParams);
+        Assert.Equal("{\"taskId\":9}", payload.WfContext);
 
         var pending = state.TakePending();
         Assert.NotNull(pending);
         Assert.Equal(AiPendingActionKinds.SchedulingTrigger, pending!.ActionKind);
         using var details = JsonDocument.Parse(pending.DetailsJson!);
         Assert.Equal("trigger", details.RootElement.GetProperty("action").GetString());
+        Assert.Equal("{\"taskId\":9}", details.RootElement.GetProperty("wfContext").GetString());
         Assert.Equal("任务甲",
             details.RootElement.GetProperty("preview").GetProperty("taskDisplayName").GetString());
     }
@@ -418,9 +447,15 @@ public sealed class SchedulingAiToolServiceTests
             Arg.Is<CustomJobBo>(item => item.JobId == 515), Arg.Any<CancellationToken>());
 
         using var document = JsonDocument.Parse(json);
-        Assert.Equal(515, document.RootElement.GetProperty("jobId").GetInt64());
+        Assert.Equal("515", document.RootElement.GetProperty("jobId").GetString());
         Assert.Equal(AiPendingActionKinds.SchedulingUpdateJob,
             document.RootElement.GetProperty("actionKind").GetString());
+
+        var pending = state.TakePending();
+        Assert.NotNull(pending);
+        using var details = JsonDocument.Parse(pending!.DetailsJson!);
+        Assert.Equal("515", details.RootElement.GetProperty("jobId").GetString());
+        Assert.False(details.RootElement.GetProperty("body").TryGetProperty("jobId", out _));
 
         var create = (AiToolActionCreate)store.ReceivedCalls()
             .Single(call => call.GetMethodInfo().Name == nameof(IAiToolActionStore.CreateAsync))
@@ -453,7 +488,8 @@ public sealed class SchedulingAiToolServiceTests
         var service = CreateService(facade, store, state);
         service.BeginTurn("session-5", 1);
 
-        var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, null, CancellationToken.None);
+        var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, null, null,
+            CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("proposal_limit_reached", document.RootElement.GetProperty("error").GetString());
@@ -474,7 +510,8 @@ public sealed class SchedulingAiToolServiceTests
         var service = CreateService(facade, store, state);
         service.BeginTurn("session-6", 1);
 
-        var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, null, CancellationToken.None);
+        var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, null, null,
+            CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("scheduling_action_failed", document.RootElement.GetProperty("error").GetString());
@@ -488,13 +525,27 @@ public sealed class SchedulingAiToolServiceTests
         var store = Substitute.For<IAiToolActionStore>();
 
         var denied = CreateService(facade, store, new AiToolProposalState(), permissions: []);
+        Assert.False(denied.CanReadJob);
+        Assert.False(denied.CanReadJobLog);
         Assert.False(denied.CanTrigger);
         Assert.False(denied.CanPause);
         Assert.False(denied.CanResume);
         Assert.False(denied.CanAddJob);
         Assert.False(denied.CanUpdateJob);
 
+        var taskReader = CreateService(facade, store, new AiToolProposalState(),
+            permissions: [MonitorJobPermissionCodes.List]);
+        Assert.True(taskReader.CanReadJob);
+        Assert.False(taskReader.CanReadJobLog);
+
+        var logReader = CreateService(facade, store, new AiToolProposalState(),
+            permissions: [MonitorJobPermissionCodes.JobLogList]);
+        Assert.False(logReader.CanReadJob);
+        Assert.True(logReader.CanReadJobLog);
+
         var superAdmin = CreateService(facade, store, new AiToolProposalState(), isSuperAdmin: true);
+        Assert.True(superAdmin.CanReadJob);
+        Assert.True(superAdmin.CanReadJobLog);
         Assert.True(superAdmin.CanTrigger);
         Assert.True(superAdmin.CanPause);
         Assert.True(superAdmin.CanResume);

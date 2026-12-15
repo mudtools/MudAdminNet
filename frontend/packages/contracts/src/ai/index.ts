@@ -224,7 +224,8 @@ export interface AiSchedulingPreview {
 
 /** 自定义任务定义快照（CustomJobBo 的 camelCase 投影；提案载荷只携带必要字段）。 */
 export interface AiSchedulingJobBody {
-  jobId?: null | number;
+  /** 任务 ID（字符串，超 JS 安全整数；新建提案省略，修改提案在 details.jobId 中给出） */
+  jobId?: null | string;
   jobName?: null | string;
   executorName?: null | string;
   triggerType?: null | string;
@@ -252,10 +253,12 @@ export interface AiSchedulingActionDetails {
   group?: null | string;
   /** 触发参数（JSON 字符串；触发提案） */
   jobParams?: null | string;
+  /** 工作流上下文（JSON 字符串；触发工作流任务时可选） */
+  wfContext?: null | string;
   /** 目标任务展示名（服务端解析后的稳定口径） */
   taskDisplayName?: null | string;
-  /** 任务 ID（仅 update_job） */
-  jobId?: null | number;
+  /** 任务 ID（字符串，超 JS 安全整数；仅 update_job） */
+  jobId?: null | string;
   /** 任务定义快照（add_job/update_job） */
   body?: AiSchedulingJobBody | null;
   preview?: AiSchedulingPreview | null;

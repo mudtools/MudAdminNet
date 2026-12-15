@@ -2120,8 +2120,8 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   padding: var(--mud-space-1) var(--mud-mobile-page-gutter) 0;
   margin: 0;
-  color: var(--mud-color-text-secondary);
   font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
   text-align: right;
 }
 

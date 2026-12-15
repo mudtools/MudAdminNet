@@ -9,7 +9,6 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
-using MudAdmin.Platform.Scheduling.Execution;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
@@ -77,7 +76,37 @@ public sealed class SchedulingAiToolFacade(
     /// <inheritdoc />
     public async Task<JobDiagnosisVo> GetJobDiagnosisAsync(string jobName, string? group, int hours,
         CancellationToken ct = default)
-        => await mediator.Send(new GetJobDiagnosisQuery(jobName, group, hours), ct);
+    {
+        var diagnosis = await mediator.Send(new GetJobDiagnosisQuery(jobName, group, hours), ct);
+        if (diagnosis.HintRules.Contains("error_state_detected", StringComparer.Ordinal))
+        {
+            return diagnosis;
+        }
+
+        IReadOnlyList<JobScheduleItem> jobs;
+        try
+        {
+            jobs = await scheduler.GetJobsAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // 调度器运行态不可用时仍返回日志诊断，不因附加规则缺失让整次诊断失败
+            return diagnosis;
+        }
+
+        var target = jobs.FirstOrDefault(job =>
+            (string.Equals(job.Name, jobName, StringComparison.OrdinalIgnoreCase)
+             || string.Equals(job.ExecutorName, jobName, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(group)
+                || string.Equals(job.Group, group, StringComparison.OrdinalIgnoreCase)));
+        return string.Equals(target?.TriggerState, "ERROR", StringComparison.OrdinalIgnoreCase)
+            ? diagnosis with { HintRules = [.. diagnosis.HintRules, "error_state_detected"] }
+            : diagnosis;
+    }
 
     /// <inheritdoc />
     public async Task<JobExecutionDetailVo?> GetJobExecutionDetailAsync(long jobLogId, int offset, int maxChars,

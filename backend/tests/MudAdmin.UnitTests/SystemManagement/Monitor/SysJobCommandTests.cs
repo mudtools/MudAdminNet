@@ -179,6 +179,55 @@ public sealed class SysJobCommandTests
     }
 
     [Fact]
+    public async Task 新建与修改参数不符合执行器Schema应拒绝且不落库()
+    {
+        const string schema = """
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["mode"],
+                                "properties": {
+                                  "mode": { "type": "string", "enum": ["fast", "slow"] },
+                                  "days": { "type": "integer", "minimum": 1 }
+                                }
+                              }
+                              """;
+        var repository = Substitute.For<ISysJobRepository>();
+        var add = new AddSysJobCommandHandler(repository,
+            Registry(Descriptor(paramsSchema: schema)), Cron(), Ids());
+
+        var invalid = await Assert.ThrowsAsync<DomainException>(() =>
+            add.Handle(new AddSysJobCommand(Body(jobParams: "{\"mode\":\"turbo\",\"unknown\":1}")),
+                CancellationToken.None).AsTask());
+        Assert.Contains("执行参数不符合执行器参数契约", invalid.Message, StringComparison.Ordinal);
+        Assert.Contains("$.unknown", invalid.Message, StringComparison.Ordinal);
+        Assert.Contains("$.mode", invalid.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().AddAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>());
+
+        var added = await add.Handle(new AddSysJobCommand(Body(jobParams: "{\"mode\":\"fast\",\"days\":7}")),
+            CancellationToken.None);
+        Assert.Equal(OpenExecutor, added.ExecutorName);
+        await repository.Received(1).AddAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>());
+
+        var entity = CreateEntity(triggerType: "cron", cron: "0 0 3 * * ?");
+        var updateRepository = Substitute.For<ISysJobRepository>();
+        updateRepository.GetAsync(JobIdValue, Arg.Any<CancellationToken>()).Returns(entity);
+        updateRepository.UpdateAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>()).Returns(true);
+        var update = new UpdateSysJobCommandHandler(updateRepository,
+            Registry(Descriptor(paramsSchema: schema)), Cron());
+
+        var updateInvalid = await Assert.ThrowsAsync<DomainException>(() =>
+            update.Handle(new UpdateSysJobCommand(Body(jobParams: "{\"mode\":\"fast\",\"days\":0}")
+                with { JobId = JobIdValue }), CancellationToken.None).AsTask());
+        Assert.Contains("$.days", updateInvalid.Message, StringComparison.Ordinal);
+        await updateRepository.DidNotReceive().UpdateAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>());
+
+        var updated = await update.Handle(new UpdateSysJobCommand(Body(jobParams: "{\"mode\":\"slow\",\"days\":3}")
+            with { JobId = JobIdValue }), CancellationToken.None);
+        Assert.Equal(JobIdValue.ToString(CultureInfo.InvariantCulture), updated.JobId);
+    }
+
+    [Fact]
     public async Task 修改任务主键缺失不存在或执行器变化应报错()
     {
         var repository = Substitute.For<ISysJobRepository>();
@@ -267,11 +316,13 @@ public sealed class SysJobCommandTests
         new(null, jobName, executorName, triggerType, cron, interval, jobParams, maxRetry, retryInterval,
             description, paused);
 
-    private static JobExecutorDescriptor Descriptor(bool customSchedulable = true, bool paramsRequired = false)
+    private static JobExecutorDescriptor Descriptor(bool customSchedulable = true, bool paramsRequired = false,
+        string? paramsSchema = null)
         => new(OpenExecutor, typeof(SysJobCommandTests), "mudadmin", "单元测试执行器")
         {
             CustomSchedulable = customSchedulable,
-            ParamsRequired = paramsRequired
+            ParamsRequired = paramsRequired,
+            ParamsSchema = paramsSchema
         };
 
     private static IJobExecutorRegistry Registry(JobExecutorDescriptor descriptor)
