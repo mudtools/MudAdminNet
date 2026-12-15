@@ -20,6 +20,7 @@
   "wildcardModel": "All Models",
   "coveredUsers": "{count} users covered",
   "removeConfirmContent": "After deletion the target falls back to the parent quota or the model default. Delete anyway?",
+  "emptyHint": "No quota configured yet — set daily call and token limits per user or department",
   "drawerAddTitle": "Add Quota",
   "drawerEditTitle": "Edit Quota",
   "targetTypeLabel": "Target Type",

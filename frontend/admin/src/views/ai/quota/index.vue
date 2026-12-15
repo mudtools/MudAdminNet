@@ -6,7 +6,6 @@ import { computed, h, ref, useTemplateRef } from 'vue';
 
 import { aiQuotaPage, aiQuotaRemove } from '@/api/ai/quota';
 import { Page, useVbenDrawer } from '@/components';
-import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -19,7 +18,7 @@ import {
 } from '@antdv-next/icons';
 import { dateCell } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Popconfirm, Segmented, Space, Spin, Tag } from 'antdv-next';
+import { Button, Popconfirm, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import QuotaDrawer from './quota-drawer.vue';
@@ -28,8 +27,6 @@ import QuotaSearch from './quota-search.vue';
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
-
-const { hasAccessByCodes } = useAccess();
 
 /** 额度按目标维度分Tab：用户级 / 部门级 */
 const activeTab = ref<AiQuotaTargetType>('User');
@@ -43,10 +40,14 @@ const tableRef = useTemplateRef<VxeGridInstance<AiQuotaVo>>('tableRef');
 const tableLoading = ref(false);
 const checkedRows = ref<AiQuotaVo[]>([]);
 
-const canEdit = computed(() => hasAccessByCodes(['ai:quota:edit']));
-
-const columns = computed(() => [
+const columns = [
   { type: 'checkbox' as const, width: 48 },
+  {
+    type: 'seq' as const,
+    title: 'pages.common.serial',
+    width: 60,
+    align: 'center' as const,
+  },
   {
     title: 'pages.ai-quota.columnTarget',
     field: 'targetName',
@@ -83,18 +84,23 @@ const columns = computed(() => [
     title: 'pages.ai-quota.columnUpdateTime',
     field: 'updateTime',
     width: 170,
-    slots: { default: 'updateTime' },
+    formatter: dateCell,
   },
   {
     title: 'pages.common.action',
+    field: 'action',
     width: 120,
     fixed: 'right' as const,
+    resizable: false,
     slots: { default: 'actions' },
   },
-]);
+];
 
 const gridOptions = withDefaultVxeGridOptions<AiQuotaVo>({
-  columns: columns.value,
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {},
   rowConfig: { keyField: 'id' },
   id: 'ai-quota-index',
   proxyConfig: {
@@ -126,16 +132,11 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const { reload, reset } = useTableQuery(
+const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
   syncCheckedRows,
 );
-
-function handleSearchReset() {
-  checkedRows.value = [];
-  void reset();
-}
 
 function getCheckedRows() {
   return [...(tableRef.value?.getCheckboxRecords() ?? [])];
@@ -147,6 +148,13 @@ function syncCheckedRows() {
 
 function handleTabChange(value: number | string) {
   activeTab.value = value as AiQuotaTargetType;
+  // 维度切换后原目标不再适用，先清空再查，避免拿用户 ID 去查部门
+  searchFormRef.value?.clearTarget();
+  checkedRows.value = [];
+  void reload();
+}
+
+function handleSearchReset() {
   checkedRows.value = [];
   void reload();
 }
@@ -166,6 +174,7 @@ async function handleDelete(rows: AiQuotaVo[]) {
     return;
   }
   await aiQuotaRemove(rows.map((row) => row.id));
+  tableRef.value?.clearCheckboxRow();
   checkedRows.value = [];
   await reload();
 }
@@ -201,25 +210,17 @@ const [QuotaDrawerComponent, drawerApi] = useVbenDrawer({
           ref="searchFormRef"
           :target-type="activeTab"
           @reset="handleSearchReset"
-          @submit="reload()"
-        />
-        <Segmented
-          :options="tabOptions"
-          :value="activeTab"
-          @change="handleTabChange"
-        />
-
-        <VxeGrid
-          ref="tableRef"
-          v-bind="gridOptions"
-          v-on="gridEvents"
-          class="pt-0 pb-2"
+          @submit="() => query()"
         >
-          <template #toolbar-left>
-            <div class="flex items-center gap-2">
-              <span class="text-[16px] font-medium">{{
-                t('pages.ai-quota.listTitle')
-              }}</span>
+          <template #toolbar>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <Segmented
+                class="shrink-0"
+                :options="tabOptions"
+                :value="activeTab"
+                @change="handleTabChange"
+              />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Button
                 v-access:code="['ai:quota:edit']"
                 :icon="h(PlusOutlined)"
@@ -228,99 +229,116 @@ const [QuotaDrawerComponent, drawerApi] = useVbenDrawer({
               >
                 {{ $t('pages.common.add') }}
               </Button>
-              <Popconfirm
-                :disabled="!canEdit || checkedRows.length === 0"
-                :title="$t('pages.ai-quota.removeConfirmContent')"
-                @confirm="handleMultiDelete"
+              <Button
+                v-access:code="['ai:quota:edit']"
+                danger
+                :disabled="checkedRows.length === 0"
+                :icon="h(DeleteOutlined)"
+                @click="handleMultiDelete"
               >
-                <Button
-                  v-access:code="['ai:quota:edit']"
-                  :disabled="checkedRows.length === 0"
-                  :icon="h(DeleteOutlined)"
-                  danger
-                >
-                  {{ $t('pages.common.delete') }}
-                </Button>
-              </Popconfirm>
-              <Button :icon="h(ReloadOutlined)" @click="reload()">
+                {{ $t('pages.common.delete') }}
+              </Button>
+              <Button :icon="h(ReloadOutlined)" @click="() => reload()">
                 {{ $t('pages.common.refresh') }}
               </Button>
             </div>
           </template>
+        </QuotaSearch>
 
-          <template #target="{ row }">
-            <div class="flex flex-col gap-0.5">
-              <span>{{ row.targetName || '-' }}</span>
-              <span
-                v-if="activeTab === 'User'"
-                class="text-muted-foreground text-xs"
-              >
-                {{ row.targetCode || '-' }}
-                <template v-if="row.targetDeptName">
-                  · {{ row.targetDeptName }}
-                </template>
-              </span>
-              <span
-                v-else-if="row.coveredUserCount"
-                class="text-muted-foreground text-xs"
-              >
-                {{
-                  $t('pages.ai-quota.coveredUsers', {
-                    count: row.coveredUserCount,
-                  })
-                }}
-              </span>
-            </div>
-          </template>
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+          <VxeGrid
+            ref="tableRef"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+            class="pt-0 pb-2"
+          >
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai-quota.listTitle') }}
+              </div>
+            </template>
 
-          <template #model="{ row }">
-            <Tag v-if="!row.modelKey">{{
-              $t('pages.ai-quota.wildcardModel')
-            }}</Tag>
-            <span v-else>{{ row.modelKey }}</span>
-          </template>
-
-          <template #callLimit="{ row }">
-            <Tag v-if="!row.dailyCallLimit">{{
-              $t('pages.ai-quota.unlimited')
-            }}</Tag>
-            <span v-else>{{ row.dailyCallLimit }}</span>
-          </template>
-
-          <template #tokenLimit="{ row }">
-            <Tag v-if="!row.dailyTokenLimit">{{
-              $t('pages.ai-quota.unlimited')
-            }}</Tag>
-            <span v-else>{{ row.dailyTokenLimit }}</span>
-          </template>
-
-          <template #updateTime="{ row }">
-            {{ dateCell(row.updateTime) }}
-          </template>
-
-          <template #actions="{ row }">
-            <Space :size="4">
-              <a
-                v-access:code="['ai:quota:edit']"
-                class="text-primary cursor-pointer"
-                @click="handleEdit(row)"
-              >
-                {{ $t('pages.common.edit') }}
-              </a>
-              <Popconfirm
-                :title="$t('pages.ai-quota.removeConfirmContent')"
-                @confirm="handleDelete([row])"
-              >
-                <a
-                  v-access:code="['ai:quota:edit']"
-                  class="text-destructive cursor-pointer"
+            <template #target="{ row }">
+              <div class="flex flex-col gap-0.5">
+                <span>{{ row.targetName || '-' }}</span>
+                <span
+                  v-if="activeTab === 'User'"
+                  class="text-muted-foreground text-xs"
                 >
-                  {{ $t('pages.common.delete') }}
-                </a>
-              </Popconfirm>
-            </Space>
-          </template>
-        </VxeGrid>
+                  {{ row.targetCode || '-' }}
+                  <template v-if="row.targetDeptName">
+                    · {{ row.targetDeptName }}
+                  </template>
+                </span>
+                <span
+                  v-else-if="row.coveredUserCount"
+                  class="text-muted-foreground text-xs"
+                >
+                  {{
+                    $t('pages.ai-quota.coveredUsers', {
+                      count: row.coveredUserCount,
+                    })
+                  }}
+                </span>
+              </div>
+            </template>
+
+            <template #model="{ row }">
+              <Tag v-if="!row.modelKey">
+                {{ $t('pages.ai-quota.wildcardModel') }}
+              </Tag>
+              <span v-else>{{ row.modelKey }}</span>
+            </template>
+
+            <template #callLimit="{ row }">
+              <Tag v-if="!row.dailyCallLimit">
+                {{ $t('pages.ai-quota.unlimited') }}
+              </Tag>
+              <span v-else>{{ row.dailyCallLimit }}</span>
+            </template>
+
+            <template #tokenLimit="{ row }">
+              <Tag v-if="!row.dailyTokenLimit">
+                {{ $t('pages.ai-quota.unlimited') }}
+              </Tag>
+              <span v-else>{{ row.dailyTokenLimit }}</span>
+            </template>
+
+            <template #actions="{ row }">
+              <div class="flex justify-center gap-1">
+                <Button
+                  v-access:code="['ai:quota:edit']"
+                  size="small"
+                  type="link"
+                  @click.stop="handleEdit(row)"
+                >
+                  {{ $t('pages.common.edit') }}
+                </Button>
+                <Popconfirm
+                  placement="left"
+                  :title="$t('pages.ai-quota.removeConfirmContent')"
+                  @confirm="handleDelete([row])"
+                >
+                  <Button
+                    v-access:code="['ai:quota:edit']"
+                    danger
+                    size="small"
+                    type="link"
+                    @click.stop=""
+                  >
+                    {{ $t('pages.common.delete') }}
+                  </Button>
+                </Popconfirm>
+              </div>
+            </template>
+
+            <template #empty>
+              <div class="text-muted-foreground py-10 text-sm">
+                {{ $t('pages.ai-quota.emptyHint') }}
+              </div>
+            </template>
+          </VxeGrid>
+        </div>
       </div>
     </Spin>
     <QuotaDrawerComponent @reload="reload()" />

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { SearchField, SearchFormInstance } from '@/components/table';
 import type { AiQuotaTargetType } from '@mud/contracts/ai';
 
-import { ref, watch } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import { getDeptTree } from '@/api/system/user';
 import { DeptTreeSelect } from '@/components';
@@ -9,68 +10,69 @@ import {
   createUserSelectorSource,
   userSelectorColumns,
 } from '@/components/selectors';
+import { SearchForm } from '@/components/table';
 import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Form, FormItem, Input } from 'antdv-next';
 
 const props = defineProps<{
   targetType: AiQuotaTargetType;
 }>();
 
-const emit = defineEmits<{ reset: []; submit: [] }>();
+const emit = defineEmits<{
+  reset: [];
+  submit: [record: Record<string, any>];
+}>();
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
+  t: (key: string, args?: Record<string, unknown>) => string;
 };
 
-const keyword = ref<string>();
 // 选择器与部门树组件的取值均为字符串主键，提交时再交给查询/保存参数
-const targetId = ref<string>();
 const userSource = createUserSelectorSource();
 
-/** 切换用户/部门维度后原目标不再适用，必须清空否则会拿用户 ID 去查部门 */
-watch(
-  () => props.targetType,
-  () => {
-    targetId.value = undefined;
+/** 目标字段随用户/部门维度切换标签与控件；关键词由 SearchForm 的首行关键词框承担 */
+const fields = computed<SearchField[]>(() => [
+  {
+    alwaysVisible: true,
+    label:
+      props.targetType === 'User'
+        ? 'pages.ai-quota.userTargetLabel'
+        : 'pages.ai-quota.deptTargetLabel',
+    name: 'targetId',
+    type: 'slot',
   },
-);
+]);
+
+const formRef = useTemplateRef<SearchFormInstance>('formRef');
 
 function getValues() {
-  const trimmed = String(keyword.value ?? '').trim();
-  return {
-    keyword: trimmed || undefined,
-    targetId: targetId.value,
-  };
+  return formRef.value?.getValues() ?? {};
 }
 
 function resetFields() {
-  keyword.value = undefined;
-  targetId.value = undefined;
+  formRef.value?.resetFields();
 }
 
-function handleReset() {
-  resetFields();
-  emit('reset');
+/** 切换用户/部门维度后原目标不再适用，必须清空否则会拿用户 ID 去查部门 */
+function clearTarget() {
+  formRef.value?.setValues({ targetId: undefined });
 }
 
-defineExpose({ getValues, resetFields });
+defineExpose({ clearTarget, getValues, resetFields });
 </script>
 
 <template>
-  <Form class="flex flex-wrap items-center gap-x-4 gap-y-2" layout="inline">
-    <FormItem
-      :label="
-        t(
-          props.targetType === 'User'
-            ? 'pages.ai-quota.userTargetLabel'
-            : 'pages.ai-quota.deptTargetLabel',
-        )
-      "
-    >
+  <SearchForm
+    ref="formRef"
+    :fields="fields"
+    :keyword="{ placeholder: 'pages.ai-quota.keywordPlaceholder' }"
+    @reset="emit('reset')"
+    @submit="emit('submit', $event)"
+  >
+    <template #field-targetId="{ model }">
       <SelectorField
         v-if="props.targetType === 'User'"
-        v-model="targetId"
+        v-model="model.targetId"
         :columns="userSelectorColumns(t)"
         :placeholder="t('pages.ai-quota.userTargetPlaceholder')"
         :source="userSource"
@@ -78,27 +80,13 @@ defineExpose({ getValues, resetFields });
       />
       <DeptTreeSelect
         v-else
-        v-model:value="targetId"
+        v-model:value="model.targetId"
         :api="getDeptTree"
-        class="min-w-56"
+        :placeholder="t('pages.ai-quota.deptTargetPlaceholder')"
       />
-    </FormItem>
-    <FormItem :label="t('pages.ai-quota.keywordLabel')">
-      <Input
-        v-model:value="keyword"
-        allow-clear
-        class="w-56"
-        :placeholder="t('pages.ai-quota.keywordPlaceholder')"
-        @press-enter="emit('submit')"
-      />
-    </FormItem>
-    <FormItem>
-      <Button type="primary" @click="emit('submit')">
-        {{ t('pages.common.search') }}
-      </Button>
-      <Button class="ml-2" @click="handleReset">
-        {{ t('pages.common.reset') }}
-      </Button>
-    </FormItem>
-  </Form>
+    </template>
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>
