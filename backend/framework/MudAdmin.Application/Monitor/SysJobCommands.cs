@@ -44,6 +44,7 @@ public sealed class AddSysJobCommandHandler(
         var descriptor = SysJobCommandRules.ResolveOpenExecutor(executorRegistry, body.ExecutorName);
         SysJobCommandRules.ValidateTrigger(body, cronValidator);
         SysJobCommandRules.ValidateRequiredParams(descriptor, body.JobParams);
+        SysJobCommandRules.ValidateParameterSchema(descriptor, body.JobParams);
 
         var normalizedName = (body.JobName ?? string.Empty).Trim();
         if (await repository.ExistsByNameAsync(normalizedName, null, cancellationToken))
@@ -84,6 +85,7 @@ public sealed class UpdateSysJobCommandHandler(
         var descriptor = SysJobCommandRules.ResolveOpenExecutor(executorRegistry, entity.ExecutorName);
         SysJobCommandRules.ValidateTrigger(body, cronValidator);
         SysJobCommandRules.ValidateRequiredParams(descriptor, body.JobParams);
+        SysJobCommandRules.ValidateParameterSchema(descriptor, body.JobParams);
 
         var normalizedName = (body.JobName ?? string.Empty).Trim();
         if (await repository.ExistsByNameAsync(normalizedName, jobId, cancellationToken))
@@ -222,6 +224,19 @@ internal static class SysJobCommandRules
         {
             throw new DomainException($"执行器 {descriptor.Name} 要求填写执行参数");
         }
+    }
+
+    /// <summary>参数语义契约校验：与 AI 预检、注册期自检共用同一校验器，非法参数落库前拒绝</summary>
+    public static void ValidateParameterSchema(JobExecutorDescriptor descriptor, string? jobParams)
+    {
+        var issues = JobParameterSchemaValidator.Validate(descriptor.ParamsSchema, jobParams);
+        if (issues.Count == 0)
+        {
+            return;
+        }
+
+        var detail = string.Join("；", issues.Select(issue => $"{issue.Path} {issue.Message}"));
+        throw new DomainException($"执行参数不符合执行器参数契约：{detail}");
     }
 }
 

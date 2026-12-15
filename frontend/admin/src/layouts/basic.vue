@@ -11,7 +11,7 @@ import {
   usePreferences,
 } from '@/core/preferences';
 import { useWatermark } from '@/hooks';
-import { $t } from '@/locales';
+import { $t, i18n } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAuthStore, useUserStore } from '@/stores';
 import { openWindow, resolveAssetUrl } from '@/utils';
@@ -143,16 +143,23 @@ watch(
 useVersionUpdate();
 
 // 登录后按系统参数覆盖品牌名与端类型（读取失败时保持构建期默认值）
+function syncBrandPreferences() {
+  const { name, subtitle } = getBrandTexts('admin', (key) =>
+    String($t(key)),
+  );
+  updatePreferences({
+    app: { name: `${name} ${subtitle}`, subtitle },
+  });
+}
+
 onMounted(() => {
   void loadBrandSettings((key) =>
     runtime.http.get<string>(`/system/config/configKey/${key}`),
-  ).then(() => {
-    const { name, subtitle } = getBrandTexts('admin');
-    updatePreferences({
-      app: { name: `${name} ${subtitle}`, subtitle },
-    });
-  });
+  ).then(syncBrandPreferences);
 });
+
+// 语言切换后默认副标题需同步翻译，自定义平台类型保持不变
+watch(() => i18n.global.locale.value, syncBrandPreferences, { flush: 'post' });
 </script>
 
 <template>

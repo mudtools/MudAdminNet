@@ -4,6 +4,7 @@ import type {
   JobInfo,
 } from '@/api/monitor/job/model';
 
+import { $t } from '@/locales';
 import { isValidQuartzCron } from '@mud/foundation/utils';
 
 import jobErrorKeywords from './job-error-keywords.json';
@@ -108,6 +109,206 @@ export function toCustomJobRequest(model: JobFormModel): CustomJobRequest {
   };
 }
 
+export interface JobParamsSchemaIssue {
+  message: string;
+  path: string;
+}
+
+type JsonObject = Record<string, unknown>;
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function matchesJsonType(expected: string, value: unknown): boolean {
+  switch (expected) {
+    case 'array':
+      return Array.isArray(value);
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'integer':
+      return typeof value === 'number' && Number.isInteger(value);
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    case 'object':
+      return isJsonObject(value);
+    case 'string':
+      return typeof value === 'string';
+    default:
+      return true;
+  }
+}
+
+function validateSchemaValue(
+  rule: unknown,
+  value: unknown,
+  path: string,
+): JobParamsSchemaIssue[] {
+  if (!isJsonObject(rule)) {
+    return [];
+  }
+  const issues: JobParamsSchemaIssue[] = [];
+  if (typeof rule.type === 'string' && !matchesJsonType(rule.type, value)) {
+    issues.push({
+      message: $t('pages.monitor.scheduler.job.form.paramsSchemaType', {
+        path,
+        type: rule.type,
+      }),
+      path,
+    });
+    return issues;
+  }
+  if (typeof value === 'string') {
+    if (typeof rule.pattern === 'string') {
+      try {
+        if (!new RegExp(rule.pattern).test(value)) {
+          issues.push({
+            message: $t(
+              'pages.monitor.scheduler.job.form.paramsSchemaPattern',
+              {
+                path,
+                pattern: rule.pattern,
+              },
+            ),
+            path,
+          });
+        }
+      } catch {
+        // 非法正则交由服务端/注册期自检拦截，表单侧不误报
+      }
+    }
+  }
+  if (typeof value === 'number') {
+    if (typeof rule.minimum === 'number' && value < rule.minimum) {
+      issues.push({
+        message: $t('pages.monitor.scheduler.job.form.paramsSchemaMinimum', {
+          min: rule.minimum,
+          path,
+        }),
+        path,
+      });
+    }
+    if (typeof rule.maximum === 'number' && value > rule.maximum) {
+      issues.push({
+        message: $t('pages.monitor.scheduler.job.form.paramsSchemaMaximum', {
+          max: rule.maximum,
+          path,
+        }),
+        path,
+      });
+    }
+  }
+  if (Array.isArray(rule.enum)) {
+    const allowed = rule.enum.map((item) =>
+      typeof item === 'string' ? item : String(item),
+    );
+    const actual = typeof value === 'string' ? value : String(value);
+    if (!allowed.includes(actual)) {
+      issues.push({
+        message: $t('pages.monitor.scheduler.job.form.paramsSchemaEnum', {
+          allowed: allowed.join(' / '),
+          path,
+        }),
+        path,
+      });
+    }
+  }
+  return issues;
+}
+
+/**
+ * 执行器参数语义契约校验（与服务端 JobParameterSchemaValidator 同一子集）：
+ * 支持 type/properties/required/enum/minimum/maximum/pattern/additionalProperties=false。
+ */
+export function validateJobParamsSchema(
+  schemaJson: string,
+  jobParams: string,
+): JobParamsSchemaIssue[] {
+  let schema: unknown;
+  try {
+    schema = JSON.parse(schemaJson);
+  } catch {
+    return [
+      {
+        message: $t('pages.monitor.scheduler.job.form.paramsSchemaNotJson'),
+        path: '$',
+      },
+    ];
+  }
+  if (!isJsonObject(schema)) {
+    return [
+      {
+        message: $t(
+          'pages.monitor.scheduler.job.form.paramsSchemaRootNotObject',
+        ),
+        path: '$',
+      },
+    ];
+  }
+
+  let parameters: unknown = {};
+  if (jobParams.trim()) {
+    try {
+      parameters = JSON.parse(jobParams);
+    } catch {
+      return [
+        {
+          message: $t('pages.monitor.scheduler.job.form.paramsSchemaNotObject'),
+          path: '$',
+        },
+      ];
+    }
+  }
+  if (!isJsonObject(parameters)) {
+    return [
+      {
+        message: $t('pages.monitor.scheduler.job.form.paramsSchemaNotObject'),
+        path: '$',
+      },
+    ];
+  }
+
+  const issues: JobParamsSchemaIssue[] = [];
+  if (schema.additionalProperties === false) {
+    const allowed = isJsonObject(schema.properties)
+      ? new Set(Object.keys(schema.properties))
+      : new Set<string>();
+    for (const name of Object.keys(parameters)) {
+      if (!allowed.has(name)) {
+        issues.push({
+          message: $t('pages.monitor.scheduler.job.form.paramsSchemaExtraKey', {
+            name,
+          }),
+          path: `$.${name}`,
+        });
+      }
+    }
+  }
+  if (Array.isArray(schema.required)) {
+    for (const name of schema.required) {
+      if (typeof name === 'string' && !(name in parameters)) {
+        issues.push({
+          message: $t(
+            'pages.monitor.scheduler.job.form.paramsSchemaMissingRequired',
+            { name },
+          ),
+          path: `$.${name}`,
+        });
+      }
+    }
+  }
+  if (isJsonObject(schema.properties)) {
+    for (const [name, rule] of Object.entries(schema.properties)) {
+      if (name in parameters) {
+        issues.push(
+          ...validateSchemaValue(rule, parameters[name], `$.${name}`),
+        );
+      }
+    }
+  }
+  return issues;
+}
+
 /** 提取后端/网络错误文案，失败时回退默认提示 */
 export function errorMessage(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message ? caught.message : fallback;
@@ -203,6 +404,19 @@ export function validateJobForm(
     });
   } else if (executor?.paramsRequired && !params) {
     errors.push({ field: 'jobParams', messageKey: `${ns}.required` });
+  } else if (executor?.paramsSchema) {
+    const issues = validateJobParamsSchema(executor.paramsSchema, params);
+    if (issues.length > 0) {
+      errors.push({
+        field: 'jobParams',
+        messageKey: `${ns}.paramsSchemaInvalid`,
+        params: {
+          detail: issues
+            .map((item) => `${item.path} ${item.message}`)
+            .join('；'),
+        },
+      });
+    }
   }
 
   if (

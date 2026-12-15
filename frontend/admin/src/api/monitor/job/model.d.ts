@@ -40,6 +40,8 @@ export interface JobInfo {
   source?: JobSource | null;
   /** 同步状态：synced / pending / executorMissing */
   syncState?: JobSyncState | null;
+  /** 触发器状态（NORMAL/PAUSED/ERROR；无触发器为 null），用于区分人为暂停与触发器异常 */
+  triggerState?: null | string;
 }
 
 /** 任务来源 */
@@ -72,6 +74,16 @@ export interface CustomJobExecutor {
   paramsHint?: null | string;
   /** 执行参数是否必填 */
   paramsRequired: boolean;
+  /** 执行器分组 */
+  group?: null | string;
+  /** 是否开放自定义调度 */
+  customSchedulable?: boolean;
+  /** 执行参数语义契约（JSON Schema 子集文本） */
+  paramsSchema?: null | string;
+  /** 默认最大重试次数 */
+  maxRetryTimes?: number;
+  /** 默认重试间隔（秒） */
+  retryInterval?: number;
 }
 
 /** 自定义定时任务（列表行/详情/保存响应共用） */

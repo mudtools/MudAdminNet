@@ -40,6 +40,7 @@ const triggerDetails: AiSchedulingActionDetails = {
   executorName: 'CleanLoginLogExecutor',
   group: 'default',
   jobParams: '{"days":30}',
+  wfContext: '{"taskId":9}',
   preview: { nextFireTime: '2026-12-16T02:00:00Z' },
 };
 
@@ -54,6 +55,8 @@ describe('ToolActionCard 调度提案', () => {
     expect(text).toContain('清理过期登录日志');
     expect(text).toContain('CleanLoginLogExecutor');
     expect(text).toContain('{"days":30}');
+    expect(text).toContain('工作流上下文');
+    expect(text).toContain('{"taskId":9}');
     expect(text).toContain('下一次计划触发');
     expect(text).toContain('2026-12-16T02:00:00Z');
     expect(text).toContain('确认触发');
@@ -132,9 +135,8 @@ describe('ToolActionCard 调度提案', () => {
       props: {
         action: scheduling('scheduling_update_job', {
           action: 'update_job',
-          jobId: 1761900000000000042,
+          jobId: '1761900000000000042',
           body: {
-            jobId: 1761900000000000042,
             jobName: '夜间对账',
             executorName: 'ReconcileExecutor',
             triggerType: 'INTERVAL',

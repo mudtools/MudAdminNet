@@ -9,6 +9,9 @@ public static class MonitorJobPermissionCodes
     /// <summary>任务查询</summary>
     public const string List = "monitor:job:list";
 
+    /// <summary>执行日志查询（调度日志类 AI 只读工具的功能权限）</summary>
+    public const string JobLogList = "monitor:jobLog:list";
+
     /// <summary>手动触发（对话触发提案的确认权限）</summary>
     public const string Trigger = "monitor:job:trigger";
 

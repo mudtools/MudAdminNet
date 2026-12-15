@@ -33,6 +33,20 @@ internal sealed class NullAiModelRegistry : IAiModelRegistry
     }
 }
 
+/// <summary>
+/// 非 Web 宿主的 AI 额度解析兜底（真实实现在 MudAdmin.Ai）：未装配 AI 适配器的宿主
+/// 只为容器构建期校验提供可解析依赖，真正调用时抛出"当前宿主未启用"。
+/// </summary>
+internal sealed class NullAiQuotaResolver : IAiQuotaResolver
+{
+    public Task<AiQuotaLimit> ResolveAsync(long userId, string modelKey, long? deptId, CancellationToken ct = default)
+        => throw new ServiceException("当前宿主未启用 AI 能力，请在 Api 宿主中执行该操作");
+
+    public void Invalidate()
+    {
+    }
+}
+
 /// <summary>非 Web 宿主的 Excel 导入兜底（执行端不处理用户导入）。</summary>
 internal sealed class NullExcelImporter : IExcelImporter
 {

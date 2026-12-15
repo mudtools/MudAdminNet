@@ -116,12 +116,21 @@ public sealed class AiUsageRecordsSqliteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 空模型键应返回空页且不查库()
+    public async Task 空模型键应跳过模型过滤并支持用户与部门过滤()
     {
-        var page = await QueryAsync(days: 7, modelKey: "  ", scene: "chat");
+        var fsql = _provider!.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
+        fsql.Insert(Row(8, "m2", "m2-pro", 1, 1, true, DateTime.UtcNow.AddMinutes(-5),
+            userId: 2, deptId: 30)).ExecuteAffrows();
 
-        Assert.Equal(0, page.Total);
-        Assert.Empty(page.Rows);
+        var page = await QueryAsync(days: 7, modelKey: "  ", scene: "chat");
+        Assert.Equal(5, page.Total);
+        Assert.Equal([8L, 3L, 2L, 1L, 5L], page.Rows.Select(row => row.Id).ToArray());
+
+        var byUser = await QueryAsync(days: 7, modelKey: "  ", scene: "chat", userId: 2);
+        Assert.Equal([8L], byUser.Rows.Select(row => row.Id).ToArray());
+
+        var byDept = await QueryAsync(days: 7, modelKey: "  ", scene: "chat", deptId: 30);
+        Assert.Equal([8L], byDept.Rows.Select(row => row.Id).ToArray());
     }
 
     private static void Seed(IFreeSql fsql)
@@ -152,11 +161,12 @@ public sealed class AiUsageRecordsSqliteTests : IAsyncLifetime
     }
 
     private static SysAiUsage Row(long id, string modelKey, string? modelName, int input, int output,
-        bool success, DateTime createTime, string? scene = "chat")
+        bool success, DateTime createTime, string? scene = "chat", long userId = 1, long? deptId = null)
         => new()
         {
             Id = id,
-            UserId = 1,
+            UserId = userId,
+            DeptId = deptId,
             ModelKey = modelKey,
             ModelName = modelName,
             Scene = scene,
@@ -168,15 +178,14 @@ public sealed class AiUsageRecordsSqliteTests : IAsyncLifetime
         };
 
     private async Task<PageResult<AiUsageRecord>> QueryAsync(int days, string modelKey, string? scene,
-        int pageNum = 1, int pageSize = 20)
+        int pageNum = 1, int pageSize = 20, long? userId = null, long? deptId = null)
     {
         var handler = new GetAiUsageRecordsQueryHandler(
             _provider!.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey),
             TimeProvider.System,
             Options.Create(new DisplayOptions()));
         // 具名传参：查询记录在 Scene 之后还有 UserId / DeptId，位置传参会把分页参数错配成过滤条件
-        return await handler.Handle(
-            new GetAiUsageRecordsQuery(days, modelKey, scene, PageNum: pageNum, PageSize: pageSize),
-            CancellationToken.None);
+        return await handler.Handle(new GetAiUsageRecordsQuery(days, modelKey, scene,
+            UserId: userId, DeptId: deptId, PageNum: pageNum, PageSize: pageSize), CancellationToken.None);
     }
 }

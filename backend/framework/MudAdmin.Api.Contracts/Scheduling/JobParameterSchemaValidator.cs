@@ -1,12 +1,10 @@
 using System.Text.Json;
 
-using MudAdmin.Api.Contracts.Scheduling;
-
-namespace MudAdmin.Platform.Scheduling.Execution;
+namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
 /// 执行器参数语义契约校验器（GAP-5）：解析 JSON Schema 子集并校验执行参数。
-/// 服务三个入口：执行器注册期自检（启动即失败）、AI 提案预检、表单校验（未来接入）。
+/// 服务四个入口：执行器注册期自检（启动即失败）、AI 提案预检、新建/修改命令落库前校验、表单校验。
 /// 支持的关键词：type(object/string/number/integer/boolean/array)、properties、required、enum、
 /// minimum/maximum、pattern、additionalProperties=false。
 /// </summary>
@@ -225,7 +223,7 @@ public static partial class JobParameterSchemaValidator
         "object" => value.ValueKind == JsonValueKind.Object,
         "array" => value.ValueKind == JsonValueKind.Array,
         "string" => value.ValueKind == JsonValueKind.String,
-        "boolean" => value.ValueKind == JsonValueKind.True || value.ValueKind == JsonValueKind.False,
+        "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         "integer" => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
         "number" => value.ValueKind == JsonValueKind.Number,
         _ => true

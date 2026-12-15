@@ -24,6 +24,33 @@ export function toolSourceColor(toolKey: string) {
   return 'cyan';
 }
 
+/** 来源筛选值到稳定授权键前缀的映射，不依赖展示文案 */
+export function filterTools(items: AiToolItem[], query: Record<string, any>) {
+  const keyword = String(query.keyword ?? '')
+    .trim()
+    .toLowerCase();
+  const source = String(query.source ?? '').trim();
+  const requiresGrant = query.requiresGrant;
+  return items.filter((item) => {
+    if (source && !item.toolKey.startsWith(`${source}:`)) {
+      return false;
+    }
+    if (
+      requiresGrant !== undefined &&
+      requiresGrant !== '' &&
+      String(item.requiresGrant) !== String(requiresGrant)
+    ) {
+      return false;
+    }
+    if (!keyword) {
+      return true;
+    }
+    return [item.displayName, item.name, item.toolKey, item.description].some(
+      (text) => (text ?? '').toLowerCase().includes(keyword),
+    );
+  });
+}
+
 /** 角色 ID → 角色名，表格与卡片共用 */
 export function roleNameMapOf(roles: AiToolRoleOption[]) {
   return new Map<ID, string>(roles.map((role) => [role.id, role.name]));

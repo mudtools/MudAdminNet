@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Options;
 
@@ -24,8 +25,14 @@ public sealed class GetJobDiagnosisQueryHandler(
     /// <summary>参与聚类的最大失败样本数</summary>
     private const int MaxFailureSamples = 100;
 
-    /// <summary>返回给模型的时间线条目数</summary>
-    private const int TimelineItems = 8;
+    /// <summary>返回给模型的时间线条目数上限</summary>
+    private const int TimelineItems = 10;
+
+    /// <summary>返回给模型的异常聚类上限</summary>
+    private const int MaxExceptionClusters = 8;
+
+    /// <summary>归一化首行长度上限</summary>
+    private const int MaxFirstLineLength = 200;
 
     public async ValueTask<JobDiagnosisVo> Handle(GetJobDiagnosisQuery query, CancellationToken cancellationToken)
     {
@@ -38,10 +45,11 @@ public sealed class GetJobDiagnosisQueryHandler(
             await ReadTimeBoundsAsync(name, query.Group, since, cancellationToken);
         var (misfireCount, misfireLastAt) = await ReadMisfireAsync(name, query.Group, since, cancellationToken);
         var failures = await ReadFailureSamplesAsync(name, query.Group, since, cancellationToken);
+        var recentStatuses = await ReadRecentStatusesAsync(name, query.Group, since, cancellationToken);
 
         var clusters = Cluster(failures).ToList();
         var timeline = failures.OrderBy(item => item.OccurredAt).TakeLast(TimelineItems).ToList();
-        var hints = ResolveHints(executions, success, failed, clusters, misfireCount);
+        var hints = ResolveHints(executions, success, failed, recentStatuses, misfireCount);
 
         return new JobDiagnosisVo(
             name,
@@ -160,19 +168,48 @@ public sealed class GetJobDiagnosisQueryHandler(
             .ToList();
     }
 
+    /// <summary>窗口内最近执行状态（按开始时间倒序；用于判断连续失败）</summary>
+    private async Task<IReadOnlyList<string>> ReadRecentStatusesAsync(
+        string jobName, string? group, DateTime since, CancellationToken cancellationToken)
+    {
+        var select = db.Orm.Select<SysJobLog>()
+            .Where(log => (log.LogType == null || log.LogType == JobLogTypes.Execution)
+                          && log.StartTime >= since
+                          && log.JobName == jobName);
+        if (!string.IsNullOrEmpty(group))
+        {
+            select = select.Where(log => log.JobGroup == group!);
+        }
+
+        var rows = await select
+            .OrderByDescending(log => log.StartTime)
+            .OrderByDescending(log => log.JobLogId)
+            .Take(MaxFailureSamples)
+            .ToListAsync(log => new { log.Status }, cancellationToken);
+        return rows.Select(row => row.Status ?? string.Empty).ToList();
+    }
+
     /// <summary>异常聚类：按「异常类型 + 归一化首行」计数，数字/路径/引号内容先归一，避免同一类被拆散</summary>
     private static List<JobExceptionClusterVo> Cluster(IReadOnlyList<JobFailureTimelineItemVo> failures)
     {
         return failures
             .Where(item => !string.IsNullOrWhiteSpace(item.ExceptionSummary))
-            .GroupBy(item => item.ExceptionSummary!, StringComparer.Ordinal)
+            .Select(item =>
+            {
+                var (exceptionType, firstLine) = ParseException(item.ExceptionSummary!);
+                return (item.OccurredAt, ExceptionType: exceptionType, FirstLine: firstLine);
+            })
+            .GroupBy(item => (item.ExceptionType, item.FirstLine))
             .Select(groupItem => new JobExceptionClusterVo(
-                ExtractExceptionType(groupItem.Key),
-                groupItem.Key,
+                groupItem.Key.ExceptionType,
+                groupItem.Key.FirstLine,
                 groupItem.Count(),
                 groupItem.Max(item => item.OccurredAt)))
             .OrderByDescending(cluster => cluster.Count)
-            .Take(5)
+            .ThenByDescending(cluster => cluster.LastSeen)
+            .ThenBy(cluster => cluster.ExceptionType, StringComparer.Ordinal)
+            .ThenBy(cluster => cluster.FirstLine, StringComparer.Ordinal)
+            .Take(MaxExceptionClusters)
             .ToList();
     }
 
@@ -184,44 +221,117 @@ public sealed class GetJobDiagnosisQueryHandler(
             return null;
         }
 
-        var firstLine = exceptionInfo.Split('\n', StringSplitOptions.TrimEntries)[0];
-        return firstLine.Length <= 200 ? firstLine : firstLine[..200] + "…";
+        var firstLine = exceptionInfo.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0];
+        return firstLine.Length <= MaxFirstLineLength ? firstLine : firstLine[..MaxFirstLineLength] + "…";
     }
 
-    private static string ExtractExceptionType(string summary)
+    /// <summary>解析异常类型与归一化首行（异常类型前缀与消息分离，消息去数字/路径/引号内容）</summary>
+    private static (string ExceptionType, string FirstLine) ParseException(string summary)
     {
-        var index = summary.IndexOf(':');
-        return index > 0 ? summary[..index].Trim() : summary;
+        var line = summary.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault() ?? summary.Trim();
+        var exceptionType = ExtractExceptionType(line);
+        var message = line;
+        var colon = line.IndexOf(':');
+        if (colon > 0 && IsExceptionTypeLike(line[..colon].Trim()))
+        {
+            message = line[(colon + 1)..];
+        }
+
+        var normalized = NormalizeFirstLine(message);
+        return (exceptionType, normalized.Length == 0 ? "（无异常消息）" : normalized);
     }
 
-    /// <summary>命中规则（稳定编号，便于模型引用与前端展示；不含根因推断）</summary>
+    private static string ExtractExceptionType(string line)
+    {
+        var colon = line.IndexOf(':');
+        if (colon > 0)
+        {
+            var prefix = line[..colon].Trim();
+            if (IsExceptionTypeLike(prefix))
+            {
+                return LastTypeSegment(prefix);
+            }
+        }
+
+        var match = ExceptionTypePattern.Match(line);
+        return match.Success ? LastTypeSegment(match.Value) : "Unknown";
+    }
+
+    private static bool IsExceptionTypeLike(string text) => IsExceptionTypePattern.IsMatch(text);
+
+    private static string LastTypeSegment(string typeName)
+    {
+        var dot = typeName.LastIndexOf('.');
+        return dot >= 0 && dot < typeName.Length - 1 ? typeName[(dot + 1)..] : typeName;
+    }
+
+    /// <summary>归一化：引号内容、路径与数字替换为占位符，压缩空白并限制长度</summary>
+    private static string NormalizeFirstLine(string text)
+    {
+        var normalized = QuotedContentPattern.Replace(text, "?");
+        normalized = WindowsPathPattern.Replace(normalized, "<path>");
+        normalized = UnixPathPattern.Replace(normalized, "<path>");
+        normalized = NumberPattern.Replace(normalized, "<n>");
+        normalized = WhitespacePattern.Replace(normalized, " ").Trim();
+        return normalized.Length <= MaxFirstLineLength ? normalized : normalized[..MaxFirstLineLength] + "…";
+    }
+
+    private static readonly Regex ExceptionTypePattern = new(@"\b[A-Za-z_][\w.]*(?:Exception|Error)\b",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex IsExceptionTypePattern = new(@"^(?:[A-Za-z_][\w.]*)?(?:Exception|Error)$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex QuotedContentPattern = new(@"'[^']*'|""[^""]*""|`[^`]*`|“[^”]*”|‘[^’]*’",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex WindowsPathPattern = new(@"[A-Za-z]:\\[^\s]+",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex UnixPathPattern = new(@"(?<!\w)/[\w.-]+(?:/[\w.-]+)+",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex NumberPattern = new(@"\d+(?:\.\d+)?",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex WhitespacePattern = new(@"\s+",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>命中规则（稳定规则键，便于模型引用与前端展示；不含根因推断）</summary>
     private static List<string> ResolveHints(int executions, int success, int failed,
-        IReadOnlyList<JobExceptionClusterVo> clusters, int misfireCount)
+        IReadOnlyList<string> recentStatusesDesc, int misfireCount)
     {
-        var hints = new List<string>(4);
-        if (executions > 0 && failed == executions)
+        var hints = new List<string>(5);
+        var consecutiveFailures = 0;
+        foreach (var status in recentStatusesDesc)
         {
-            hints.Add("all_failed");
+            if (status != "1")
+            {
+                break;
+            }
+
+            consecutiveFailures++;
         }
 
-        if (failed >= 5 && executions > 0 && failed * 100d / executions >= 30)
+        if (consecutiveFailures >= 3)
         {
-            hints.Add("high_failure_rate");
+            hints.Add("consecutive_failures_ge_3");
         }
 
-        if (clusters.Any(cluster => cluster.Count >= 3))
+        if (executions > 0 && failed * 100d / executions >= 50)
         {
-            hints.Add("repeated_same_exception");
+            hints.Add("failure_rate_ge_50pct");
         }
 
         if (misfireCount > 0)
         {
-            hints.Add("recent_misfire");
+            hints.Add("has_misfire");
         }
 
-        if (hints.Count == 0 && success > 0)
+        if (executions > 0 && success == 0)
         {
-            hints.Add("healthy");
+            hints.Add("no_success_in_window");
         }
 
         return hints;

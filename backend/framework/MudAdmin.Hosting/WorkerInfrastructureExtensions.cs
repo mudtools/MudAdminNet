@@ -93,6 +93,7 @@ public static class WorkerInfrastructureExtensions
         // 非 Web 宿主的端口兜底（真实实现位于 Api / Identity / Documents / Platform）：
         // 容器构建期校验仍会解析白名单内 Handler 的构造依赖，缺失即启动失败
         services.TryAddSingleton<IAiModelRegistry, NullAiModelRegistry>();
+        services.TryAddSingleton<IAiQuotaResolver, NullAiQuotaResolver>();
         services.TryAddSingleton<IExcelImporter, NullExcelImporter>();
         services.TryAddSingleton<IDocumentRenderer, NullDocumentRenderer>();
         services.TryAddScoped<IFormSchemaGenerator, NullFormSchemaGenerator>();

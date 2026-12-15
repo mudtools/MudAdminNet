@@ -502,6 +502,20 @@ async function handleToggleJob(row: JobInfo) {
           <Tag v-else-if="!row.scheduled">
             {{ $t('pages.monitor.scheduler.enum.manualOnly') }}
           </Tag>
+          <Tooltip
+            v-else-if="row.triggerState === 'ERROR'"
+            :title="$t('pages.monitor.scheduler.enum.triggerErrorHint')"
+          >
+            <Tag color="red">
+              {{ $t('pages.monitor.scheduler.enum.triggerError') }}
+            </Tag>
+          </Tooltip>
+          <Tag v-else-if="row.triggerState === 'BLOCKED'" color="orange">
+            {{ $t('pages.monitor.scheduler.enum.triggerStateBlocked') }}
+          </Tag>
+          <Tag v-else-if="row.triggerState === 'COMPLETE'" color="default">
+            {{ $t('pages.monitor.scheduler.enum.triggerStateComplete') }}
+          </Tag>
           <Tag v-else :color="row.paused ? 'orange' : 'green'">
             {{
               $t(

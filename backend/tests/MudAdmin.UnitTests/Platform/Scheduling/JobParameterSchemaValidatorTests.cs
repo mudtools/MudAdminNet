@@ -1,5 +1,4 @@
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Platform.Scheduling.Execution;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 

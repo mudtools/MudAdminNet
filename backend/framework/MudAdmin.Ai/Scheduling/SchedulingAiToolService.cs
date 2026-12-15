@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -86,6 +87,12 @@ public sealed class SchedulingAiToolService(
 
     /// <summary>端口已装配才可登记调度工具；缺失时静默不登记（目录/授权页都不出现）</summary>
     public bool Available => facade is not null;
+
+    /// <summary>是否登记任务类只读工具：需具备调度任务查询权限</summary>
+    public bool CanReadJob => HasPermission(MonitorJobPermissionCodes.List);
+
+    /// <summary>是否登记日志类只读工具：需具备调度日志查询权限</summary>
+    public bool CanReadJobLog => HasPermission(MonitorJobPermissionCodes.JobLogList);
 
     /// <summary>是否登记触发提案：提案存储可用且当前用户具备触发权限，避免“能提议但确认必被拒”</summary>
     public bool CanTrigger => actionStore is not null && HasPermission(MonitorJobPermissionCodes.Trigger);
@@ -212,7 +219,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("task_not_found", Message(ex));
+            return Error("scheduling_unavailable", Message(ex));
         }
     }
 
@@ -240,7 +247,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("log_not_found", Message(ex));
+            return Error("scheduling_unavailable", Message(ex));
         }
     }
 
@@ -280,7 +287,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("task_not_found", Message(ex));
+            return Error("scheduling_unavailable", Message(ex));
         }
     }
 
@@ -323,7 +330,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("job_not_found", Message(ex));
+            return Error("scheduling_unavailable", Message(ex));
         }
     }
 
@@ -365,7 +372,7 @@ public sealed class SchedulingAiToolService(
 
     /// <summary>C1 手动触发提案：预检通过后暂存，用户确认后才真正触发</summary>
     public async Task<string> ProposeTriggerJobJsonAsync(string? executorName, string? jobKey, string? group,
-        string? jobParams, CancellationToken ct)
+        string? jobParams, string? wfContext, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(executorName) && string.IsNullOrWhiteSpace(jobKey))
         {
@@ -381,7 +388,7 @@ public sealed class SchedulingAiToolService(
                 return Error(PickIssueCode(precheck.Issues), DescribeIssues(precheck.Issues));
             }
 
-            var payload = new SchedulingTriggerActionPayload(executorName, jobKey, group, jobParams);
+            var payload = new SchedulingTriggerActionPayload(executorName, jobKey, group, jobParams, wfContext);
             var target = precheck.TaskDisplayName ?? jobKey ?? executorName ?? string.Empty;
             var summary = $"将手动触发任务「{target}」，确认后立即下发";
             var details = JsonSerializer.Serialize(new
@@ -391,6 +398,7 @@ public sealed class SchedulingAiToolService(
                 jobKey,
                 group,
                 jobParams,
+                wfContext,
                 preview = new { precheck.TaskDisplayName, precheck.NextFireTime }
             }, SerializerOptions);
 
@@ -524,11 +532,12 @@ public sealed class SchedulingAiToolService(
 
             var payload = new SchedulingJobMutationPayload(jobId, safeBody);
             var summary = $"将修改自定义任务「{safeBody.JobName}」，确认后立即生效";
+            var jobIdText = jobId.ToString(CultureInfo.InvariantCulture);
             var details = JsonSerializer.Serialize(new
             {
                 action = "update_job",
-                jobId,
-                body = safeBody,
+                jobId = jobIdText,
+                body = safeBody with { JobId = null },
                 preview = new { precheck.ChangedFields, precheck.NextFireTimes }
             }, SerializerOptions);
 
@@ -545,7 +554,7 @@ public sealed class SchedulingAiToolService(
             {
                 proposalId,
                 actionKind = AiPendingActionKinds.SchedulingUpdateJob,
-                jobId,
+                jobId = jobIdText,
                 jobName = safeBody.JobName,
                 summary,
                 details,

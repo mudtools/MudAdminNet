@@ -124,6 +124,8 @@ public sealed class QuartzJobScheduler(
             DateTimeOffset? nextFireTime = null;
             var scheduledCount = 0;
             var pausedCount = 0;
+            var blockedCount = 0;
+            var completeCount = 0;
             var hasErrorTrigger = false;
 
             foreach (var trigger in triggers)
@@ -168,12 +170,23 @@ public sealed class QuartzJobScheduler(
                 {
                     hasErrorTrigger = true;
                 }
+
+                if (state == TriggerState.Blocked)
+                {
+                    blockedCount++;
+                }
+
+                if (state == TriggerState.Complete)
+                {
+                    completeCount++;
+                }
             }
 
             // 分组暂停与逐触发器暂停都算"已暂停"；无触发器任务只可能被分组整体暂停
             var paused = await scheduler.IsJobGroupPaused(key.Group, ct)
                          || (scheduledCount > 0 && pausedCount == scheduledCount);
-            var triggerState = ResolveTriggerState(scheduledCount, pausedCount, hasErrorTrigger);
+            var triggerState = ResolveTriggerState(scheduledCount, pausedCount, hasErrorTrigger,
+                blockedCount, completeCount);
 
             items.Add(new JobScheduleItem(key.Name, key.Group, executorName, detail.Description,
                 triggerType, cron, intervalSeconds, nextFireTime, paused,
@@ -187,11 +200,20 @@ public sealed class QuartzJobScheduler(
         return items;
     }
 
-    /// <summary>多触发器归并为单一展示态：任一 ERROR 优先，其次全暂停，最后 NORMAL；无触发器为 null</summary>
-    internal static string? ResolveTriggerState(int scheduledCount, int pausedCount, bool hasErrorTrigger)
+    /// <summary>
+    /// 多触发器归并为单一展示态：任一 ERROR 优先，其次全暂停、任一 BLOCKED、全完成，最后 NORMAL；无触发器为 null。
+    /// </summary>
+    internal static string? ResolveTriggerState(int scheduledCount, int pausedCount, bool hasErrorTrigger,
+        int blockedCount = 0, int completeCount = 0)
         => scheduledCount == 0
             ? null
-            : hasErrorTrigger ? "ERROR" : pausedCount == scheduledCount ? "PAUSED" : "NORMAL";
+            : hasErrorTrigger
+                ? "ERROR"
+                : pausedCount == scheduledCount
+                    ? "PAUSED"
+                    : blockedCount > 0
+                        ? "BLOCKED"
+                        : completeCount == scheduledCount ? "COMPLETE" : "NORMAL";
 
     /// <summary>读取 JobDataMap 中的非负整数（AdoJobStore 以字符串存储；脏值回退缺省值）</summary>
     internal static int GetInt(JobDataMap map, string key, int fallback)
