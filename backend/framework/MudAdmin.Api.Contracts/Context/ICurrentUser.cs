@@ -4,7 +4,7 @@ namespace MudAdmin.Api.Contracts.Context;
 
 /// <summary>
 /// 当前登录用户访问端口（请求级）。
-/// 由宿主认证管道写入、业务代码显式注入读取；实现见 Infrastructure.Identity.CurrentUserAccessor。
+/// 由宿主认证管道写入、业务代码显式注入读取；实现见 MudAdmin.Hosting.Context.CurrentUserAccessor。
 /// 取代原先的静态 <c>CurrentUserContext</c>：消费方不再隐式依赖全局状态，可在单测中替换实现。
 /// </summary>
 public interface ICurrentUser

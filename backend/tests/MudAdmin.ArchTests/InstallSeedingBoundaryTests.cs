@@ -132,22 +132,30 @@ public sealed class InstallSeedingBoundaryTests
         Assert.DoesNotContain("MudAdmin.Infrastructure/MudAdmin.Infrastructure.csproj", slnx);
     }
 
-    /// <summary>G6：新项目 RootNamespace 与程序集名一致，且源码不含 namespace MudAdmin.Infrastructure 声明。</summary>
+    /// <summary>G6：新项目 RootNamespace 与程序集名一致，且源码命名空间必须归属本项目（仅加密子域豁免）。</summary>
     [Fact]
     public void G6_名称与内容不得再次分离()
     {
         foreach (var project in new[] { Seeding, Install, Hosting })
         {
-            var csproj = Path.Combine(BackendRoot(), "framework", project, project + ".csproj");
+            var directory = Path.Combine(BackendRoot(), "framework", project);
+            var csproj = Path.Combine(directory, project + ".csproj");
             var rootNs = XDocument.Load(csproj).Descendants("RootNamespace").Select(e => e.Value).FirstOrDefault();
             Assert.Equal(project, rootNs);
 
-            var offenders = Directory.GetFiles(Path.Combine(BackendRoot(), "framework", project), "*.cs", SearchOption.AllDirectories)
+            // 组合根内部不得再出现其它程序集的命名空间；下沉的字段加密实现保留原命名空间，明确豁免
+            var encryptionDirectory = $"{Path.DirectorySeparatorChar}Serialization{Path.DirectorySeparatorChar}Encryption{Path.DirectorySeparatorChar}";
+            var offenders = Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories)
                 .Where(path => !IsBuildOutput(path))
-                .Where(path => File.ReadAllText(path).Contains("namespace MudAdmin.Infrastructure", StringComparison.Ordinal))
-                .Select(path => path.Replace(BackendRoot(), string.Empty).TrimStart('\\', '/'))
+                .Where(path => !path.Contains(encryptionDirectory, StringComparison.Ordinal))
+                .Select(path => (Path: path, Declaration: Regex.Match(File.ReadAllText(path), @"^\s*namespace\s+([\w.]+)\s*;", RegexOptions.Multiline)))
+                .Where(item => item.Declaration.Success)
+                .Where(item => item.Declaration.Groups[1].Value != project
+                            && !item.Declaration.Groups[1].Value.StartsWith(project + ".", StringComparison.Ordinal))
+                .Select(item => item.Path.Replace(BackendRoot(), string.Empty).TrimStart('\\', '/'))
                 .ToList();
-            Assert.True(offenders.Count == 0, $"{project} 源码不得出现 namespace MudAdmin.Infrastructure：\n  " + string.Join("\n  ", offenders));
+            Assert.True(offenders.Count == 0,
+                $"{project} 源码命名空间须为 {project} 或 {project}.*（加密子域豁免）：\n  " + string.Join("\n  ", offenders));
         }
     }
 

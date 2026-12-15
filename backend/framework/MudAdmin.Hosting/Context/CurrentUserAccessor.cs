@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Context;
 
-namespace MudAdmin.Identity;
+namespace MudAdmin.Hosting.Context;
 
 /// <summary>
 /// 当前用户访问端口的实现：读取契约层的环境值（<see cref="CurrentUserAmbient"/>）。
