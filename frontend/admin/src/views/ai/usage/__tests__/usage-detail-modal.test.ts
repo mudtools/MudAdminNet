@@ -9,6 +9,14 @@ import UsageDetailModal from '../components/usage-detail-modal.vue';
 const api = vi.hoisted(() => ({ aiUsageRecords: vi.fn() }));
 vi.mock('@/api/ai/usage', () => api);
 
+const gridState = vi.hoisted(() => ({
+  options: null as any,
+}));
+
+vi.mock('@/components/vxe-table', () => ({
+  withDefaultVxeGridOptions: (options: unknown) => options,
+}));
+
 const modalState = vi.hoisted(() => ({
   api: null as any,
   options: null as any,
@@ -49,48 +57,81 @@ vi.mock('@mud/ui/popup', async () => {
   };
 });
 
-vi.mock('antdv-next', async () => {
-  const { h } = await import('vue');
-  const Table = {
-    name: 'Table',
-    props: [
-      'columns',
-      'dataSource',
-      'loading',
-      'pagination',
-      'rowKey',
-      'scroll',
-      'size',
-      'onChange',
-    ],
-    emits: ['change'],
-    setup(props: any, { slots }: any) {
+vi.mock('vxe-table', async () => {
+  const { h, ref } = await import('vue');
+  const VxeGrid = {
+    name: 'VxeGrid',
+    inheritAttrs: false,
+    setup(_props: any, { attrs, expose, slots }: any) {
+      const config = attrs as Record<string, any>;
+      gridState.options = config;
+      const rows = ref<any[]>([]);
+      const total = ref(0);
+      const page = {
+        currentPage: config.pagerConfig?.currentPage ?? 1,
+        pageSize: config.pagerConfig?.pageSize ?? 10,
+      };
+
+      async function query() {
+        const result = await config.proxyConfig?.ajax?.query?.({
+          page: { ...page },
+        });
+        rows.value = result?.rows ?? [];
+        total.value = result?.total ?? 0;
+        return result;
+      }
+
+      async function commitProxy(code: string) {
+        if (code === 'reload') {
+          page.currentPage = 1;
+        }
+        return await query();
+      }
+
+      async function nextPage() {
+        page.currentPage += 1;
+        return await query();
+      }
+
+      expose({
+        commitProxy,
+        getData: () => rows.value,
+        nextPage,
+      });
+
       return () =>
-        h('div', { class: 'table' }, [
-          ...(props.dataSource ?? []).map((record: any) =>
-            h(
-              'div',
-              { class: 'table-row', 'data-id': String(record.id) },
-              (props.columns ?? []).map((column: any) =>
+        h('div', { class: 'vxe-grid' }, [
+          ...(rows.value.length > 0
+            ? rows.value.map((row: any) =>
                 h(
-                  'span',
-                  {
-                    class: 'cell',
-                    'data-key': String(column.key ?? column.dataIndex),
-                  },
-                  slots.bodyCell
-                    ? slots.bodyCell({ column, record })
-                    : String(record[column.dataIndex] ?? ''),
+                  'div',
+                  { class: 'table-row', 'data-id': String(row.id) },
+                  (config.columns ?? [])
+                    .filter((column: any) => column.type !== 'seq')
+                    .map((column: any) =>
+                      h(
+                        'span',
+                        {
+                          class: 'cell',
+                          'data-key': String(column.field),
+                        },
+                        column.slots?.default && slots[column.slots.default]
+                          ? slots[column.slots.default]({ row })
+                          : String(row[column.field] ?? ''),
+                      ),
+                    ),
                 ),
-              ),
-            ),
-          ),
-          ...(props.dataSource?.length
-            ? []
-            : [h('div', { class: 'empty' }, slots.emptyText?.())]),
+              )
+            : [h('div', { class: 'empty' }, slots.empty?.())]),
+          h('div', { class: 'pager' }, `total:${total.value}`),
         ]);
     },
   };
+  return { VxeGrid };
+});
+
+vi.mock('antdv-next', async () => {
+  const { h } = await import('vue');
   const Alert = {
     name: 'Alert',
     props: ['message', 'type', 'showIcon'],
@@ -118,7 +159,7 @@ vi.mock('antdv-next', async () => {
         );
     },
   };
-  return { Alert, Empty, Table, Tag };
+  return { Alert, Empty, Tag };
 });
 
 const summary: AiUsageItem = {
@@ -168,11 +209,12 @@ function mountModal(props: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  gridState.options = null;
   api.aiUsageRecords.mockResolvedValue({ rows: [], total: 0 });
 });
 
 describe('用量明细弹窗', () => {
-  it('使用系统标准弹窗并带上模型场景与汇总口径', async () => {
+  it('使用系统标准弹窗与 VxeGrid，并带上模型场景与汇总口径', async () => {
     api.aiUsageRecords.mockResolvedValue({ rows: [record()], total: 21 });
     const wrapper = mountModal();
     await flushPromises();
@@ -181,10 +223,11 @@ describe('用量明细弹窗', () => {
     expect(modalState.options.footer).toBe(false);
     expect(modalState.options.width).toBe(1180);
     expect(wrapper.find('.usage-detail-table').exists()).toBe(true);
-    expect(wrapper.findComponent({ name: 'Table' }).props('scroll')).toEqual({
-      x: 'max-content',
-      y: '100%',
-    });
+    expect(gridState.options.height).toBe('auto');
+    expect(gridState.options.pagerConfig).toMatchObject({ pageSize: 20 });
+    expect(gridState.options.toolbarConfig).toEqual({ enabled: false });
+    expect(gridState.options.proxyConfig.autoLoad).toBe(false);
+    expect(gridState.options.rowConfig).toEqual({ keyField: 'id' });
     expect(api.aiUsageRecords).toHaveBeenCalledWith({
       days: 7,
       modelKey: 'm1',
@@ -216,8 +259,8 @@ describe('用量明细弹窗', () => {
     expect(
       row.find('[data-key="tokens"] .text-success').attributes('title'),
     ).toBe('3,306,499');
-    expect(row.find('[data-key="duration"]').text()).toContain('6.8 s');
-    expect(row.find('[data-key="duration"] span').attributes('title')).toBe(
+    expect(row.find('[data-key="durationMs"]').text()).toContain('6.8 s');
+    expect(row.find('[data-key="durationMs"] span').attributes('title')).toBe(
       '6,761 ms',
     );
   });
@@ -251,9 +294,7 @@ describe('用量明细弹窗', () => {
     ).toBe('red');
     expect(subRow.find('[data-key="userName"]').text()).toBe('2');
 
-    wrapper
-      .findComponent({ name: 'Table' })
-      .vm.$emit('change', { current: 2, pageSize: 20 });
+    await wrapper.findComponent({ name: 'VxeGrid' }).vm.nextPage();
     await flushPromises();
 
     expect(api.aiUsageRecords).toHaveBeenLastCalledWith({
@@ -273,6 +314,7 @@ describe('用量明细弹窗', () => {
 
     expect(wrapper.text()).toContain('加载超时');
     expect(wrapper.find('.table-row').exists()).toBe(false);
+    expect(wrapper.find('.empty').text()).toContain('当前窗口内该模型');
 
     modalState.api.close();
     await flushPromises();
