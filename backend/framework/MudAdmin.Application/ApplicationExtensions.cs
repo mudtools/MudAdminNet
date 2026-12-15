@@ -52,8 +52,6 @@ public static class ApplicationExtensions
         services.TryAddScoped<IAiMemoryEmbeddingProvider, NullAiMemoryEmbeddingProvider>();
         services.TryAddScoped<IAiContextUsageProvider, NullAiContextUsageProvider>();
         services.TryAddScoped<IAiMemoryVectorSync, NullAiMemoryVectorSync>();
-        // 额度解析器同属可选端口：未装配 AI 适配器的宿主也要能解析额度写命令与「我的额度」读模型
-        services.TryAddSingleton<IAiQuotaResolver, NullAiQuotaResolver>();
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));
