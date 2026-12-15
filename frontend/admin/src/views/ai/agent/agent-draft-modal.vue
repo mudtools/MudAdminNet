@@ -51,6 +51,7 @@ import {
   Form,
   FormItem,
   Row,
+  Segmented,
   Switch,
   TabPane,
   Tabs,
@@ -207,8 +208,8 @@ const toolKeyword = ref('');
 const skillPackageKeyword = ref('');
 const mcpKeyword = ref('');
 
-/** 低频分组折叠状态：默认收起，首屏只留核心字段 */
-const runtimeAdvancedOpen = ref<string[]>([]);
+/** 低频分组折叠状态：运行配置高级参数默认展开，编排高级项默认收起 */
+const runtimeAdvancedOpen = ref<string[]>(['sampling']);
 const orchestrationAdvancedOpen = ref<string[]>([]);
 
 /** 标签列略宽于全局 100px，给提示图标留位置，避免标签与输入框互相挤压 */
@@ -625,6 +626,12 @@ const skillTabLabels = computed(() => ({
   skillPackages: `${t('pages.ai.agent.skillTabSkillPackages')} (${formData.value.skillPackageIds.length})`,
   mcp: `${t('pages.ai.agent.skillTabMcp')} (${formData.value.mcpServerIds.length})`,
 }));
+
+const skillSubTabOptions = computed(() => [
+  { label: skillTabLabels.value.tools, value: 'tools' },
+  { label: skillTabLabels.value.skillPackages, value: 'skillPackages' },
+  { label: skillTabLabels.value.mcp, value: 'mcp' },
+]);
 
 /** 选择器以字符串主键工作，落库字段仍是 ID[]，在边界上做一次归一 */
 const skillPackageKeys = computed({
@@ -1577,7 +1584,9 @@ async function handleConfirm() {
             :tab="$t('pages.ai.agent.tabBasic')"
             force-render
           >
-            <div class="text-muted-foreground mb-3 text-xs">
+            <div
+              class="bg-muted/40 text-muted-foreground mb-4 rounded-md px-3 py-2 text-xs"
+            >
               {{ $t('pages.ai.agent.assetFieldsHint') }}
             </div>
             <Row :gutter="16">
@@ -1616,6 +1625,18 @@ async function handleConfirm() {
             <Row :gutter="16">
               <Col :span="12">
                 <FormItem
+                  :label="$t('pages.ai.agent.icon')"
+                  name="icon"
+                  :tooltip="$t('pages.ai.agent.iconExtra')"
+                >
+                  <IconPicker
+                    v-model="formData.icon"
+                    :placeholder="$t('pages.ai.agent.iconPlaceholder')"
+                  />
+                </FormItem>
+              </Col>
+              <Col :span="12">
+                <FormItem
                   :label="$t('pages.common.status')"
                   name="status"
                   :tooltip="$t('pages.ai.agent.statusExtra')"
@@ -1629,38 +1650,20 @@ async function handleConfirm() {
                   />
                 </FormItem>
               </Col>
-              <Col :span="12">
-                <FormItem
-                  :label="$t('pages.ai.agent.visibleDomains')"
-                  name="visibleDomains"
-                  :rules="formRules.visibleDomains"
-                  :tooltip="$t('pages.ai.agent.visibleDomainsExtra')"
-                >
-                  <FormSelect
-                    v-model:value="formData.visibleDomains"
-                    mode="multiple"
-                    :options="domainOptions"
-                    :placeholder="
-                      $t('pages.ai.agent.visibleDomainsPlaceholder')
-                    "
-                  />
-                </FormItem>
-              </Col>
             </Row>
-            <Row :gutter="16">
-              <Col :span="12">
-                <FormItem
-                  :label="$t('pages.ai.agent.icon')"
-                  name="icon"
-                  :tooltip="$t('pages.ai.agent.iconExtra')"
-                >
-                  <IconPicker
-                    v-model="formData.icon"
-                    :placeholder="$t('pages.ai.agent.iconPlaceholder')"
-                  />
-                </FormItem>
-              </Col>
-            </Row>
+            <FormItem
+              :label="$t('pages.ai.agent.visibleDomains')"
+              name="visibleDomains"
+              :rules="formRules.visibleDomains"
+              :tooltip="$t('pages.ai.agent.visibleDomainsExtra')"
+            >
+              <FormSelect
+                v-model:value="formData.visibleDomains"
+                mode="multiple"
+                :options="domainOptions"
+                :placeholder="$t('pages.ai.agent.visibleDomainsPlaceholder')"
+              />
+            </FormItem>
             <FormItem
               :label="$t('pages.ai.agent.description')"
               name="description"
@@ -1755,7 +1758,9 @@ async function handleConfirm() {
                 key="sampling"
                 :header="$t('pages.ai.agent.advancedParams')"
               >
-                <div class="text-muted-foreground mb-3 text-xs">
+                <div
+                  class="bg-muted/40 text-muted-foreground mb-3 rounded-md px-3 py-2 text-xs"
+                >
                   {{ $t('pages.ai.agent.samplingHint') }}
                 </div>
                 <Row :gutter="16">
@@ -1922,7 +1927,7 @@ async function handleConfirm() {
               </Col>
             </Row>
             <Row :gutter="16">
-              <Col :span="12">
+              <Col :span="24">
                 <FormItem
                   :label="$t('pages.ai.agent.rerankModel')"
                   name="rerankModelKey"
@@ -1994,72 +1999,74 @@ async function handleConfirm() {
             :tab="$t('pages.ai.agent.tabSkills')"
             force-render
           >
-            <div class="text-muted-foreground mb-3 text-xs">
-              {{ $t('pages.ai.agent.groupSkills') }}
+            <div class="mb-3 flex justify-center">
+              <Segmented
+                v-model:value="skillSubTab"
+                :options="skillSubTabOptions"
+              />
             </div>
-            <Tabs v-model:active-key="skillSubTab" size="small">
-              <TabPane key="tools" :tab="skillTabLabels.tools" force-render>
-                <FormItem
-                  :label="$t('pages.ai.agent.toolNames')"
-                  name="toolNames"
-                  :rules="formRules.toolNames"
-                  :tooltip="$t('pages.ai.agent.toolNamesExtra')"
-                >
-                  <AgentSkillPicker
-                    v-model="formData.toolNames"
-                    v-model:keyword="toolKeyword"
-                    :cards="filteredToolCards"
-                    :max="toolMax"
-                  />
-                  <div
-                    v-if="
-                      formData.chatMode === 'ask' &&
-                      formData.toolNames.length > 0
-                    "
-                    class="text-muted-foreground mt-1 text-xs"
-                  >
-                    {{ $t('pages.ai.agent.askToolFilterTip') }}
-                  </div>
-                </FormItem>
-              </TabPane>
-              <TabPane
-                key="skillPackages"
-                :tab="skillTabLabels.skillPackages"
-                force-render
+            <div v-show="skillSubTab === 'tools'">
+              <div class="text-muted-foreground mb-2 text-xs leading-5">
+                {{ $t('pages.ai.agent.toolNamesExtra') }}
+              </div>
+              <FormItem
+                class="agent-skill-field !mb-0"
+                name="toolNames"
+                :rules="formRules.toolNames"
               >
-                <FormItem
-                  :label="$t('pages.ai.agent.skillPackages')"
-                  name="skillPackageIds"
-                  :rules="formRules.skillPackageIds"
-                  :tooltip="$t('pages.ai.agent.skillPackagesExtra')"
+                <AgentSkillPicker
+                  v-model="formData.toolNames"
+                  v-model:keyword="toolKeyword"
+                  :cards="filteredToolCards"
+                  :max="toolMax"
+                />
+                <div
+                  v-if="
+                    formData.chatMode === 'ask' && formData.toolNames.length > 0
+                  "
+                  class="text-muted-foreground mt-1 text-xs"
                 >
-                  <AgentSkillPicker
-                    v-model="skillPackageKeys"
-                    v-model:keyword="skillPackageKeyword"
-                    :cards="filteredSkillPackageCards"
-                    :max="skillPackageMax"
-                  />
-                </FormItem>
-              </TabPane>
-              <TabPane key="mcp" :tab="skillTabLabels.mcp" force-render>
-                <FormItem
-                  :label="$t('pages.ai.agent.mcpServers')"
-                  name="mcpServerIds"
-                  :rules="formRules.mcpServerIds"
-                  :tooltip="$t('pages.ai.agent.mcpServersExtra')"
-                >
-                  <AgentSkillPicker
-                    v-model="formData.mcpServerIds"
-                    v-model:keyword="mcpKeyword"
-                    :cards="filteredMcpCards"
-                    :max="mcpMax"
-                  />
-                </FormItem>
-              </TabPane>
-            </Tabs>
+                  {{ $t('pages.ai.agent.askToolFilterTip') }}
+                </div>
+              </FormItem>
+            </div>
+            <div v-show="skillSubTab === 'skillPackages'">
+              <div class="text-muted-foreground mb-2 text-xs leading-5">
+                {{ $t('pages.ai.agent.skillPackagesExtra') }}
+              </div>
+              <FormItem
+                class="agent-skill-field !mb-0"
+                name="skillPackageIds"
+                :rules="formRules.skillPackageIds"
+              >
+                <AgentSkillPicker
+                  v-model="skillPackageKeys"
+                  v-model:keyword="skillPackageKeyword"
+                  :cards="filteredSkillPackageCards"
+                  :max="skillPackageMax"
+                />
+              </FormItem>
+            </div>
+            <div v-show="skillSubTab === 'mcp'">
+              <div class="text-muted-foreground mb-2 text-xs leading-5">
+                {{ $t('pages.ai.agent.mcpServersExtra') }}
+              </div>
+              <FormItem
+                class="agent-skill-field !mb-0"
+                name="mcpServerIds"
+                :rules="formRules.mcpServerIds"
+              >
+                <AgentSkillPicker
+                  v-model="formData.mcpServerIds"
+                  v-model:keyword="mcpKeyword"
+                  :cards="filteredMcpCards"
+                  :max="mcpMax"
+                />
+              </FormItem>
+            </div>
             <Alert
               v-if="invalidReferenceCount > 0"
-              class="!mb-4"
+              class="!mt-3 !mb-0"
               type="warning"
               show-icon
             >
@@ -2085,149 +2092,157 @@ async function handleConfirm() {
                 </div>
               </template>
             </Alert>
-            <div class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs">
-              {{ $t('pages.ai.agent.groupOrchestration') }}
-            </div>
-            <Row :gutter="16">
-              <Col :span="12">
-                <FormItem
-                  :label="$t('pages.ai.agent.mode')"
-                  name="mode"
-                  :tooltip="$t('pages.ai.agent.modeExtra')"
-                >
-                  <FormSelect
-                    v-model:value="formData.mode"
-                    :options="[
-                      {
-                        label: t('pages.ai.agent.modeSingle'),
-                        value: 'single',
-                      },
-                      {
-                        label: t('pages.ai.agent.modeHierarchical'),
-                        value: 'hierarchical',
-                      },
-                    ]"
-                  />
-                </FormItem>
-              </Col>
-            </Row>
-            <FormItem
-              :label="$t('pages.ai.agent.subAgents')"
-              name="subAgentIds"
-              :rules="formRules.subAgentIds"
-              :tooltip="$t('pages.ai.agent.subAgentsExtra')"
-            >
-              <FormSelect
-                v-model:value="formData.subAgentIds"
-                mode="multiple"
-                :max-count="
-                  schemaLimit(['orchestration'], 'subAgentIds', 'maxItems', 20)
-                "
-                :options="subAgentOptions"
-                allow-clear
-                :placeholder="$t('pages.ai.agent.subAgentsPlaceholder')"
-                show-search
-              />
-            </FormItem>
-            <FormItem
-              v-if="formData.mode === 'hierarchical'"
-              :label="$t('pages.ai.agent.maxReferenceDepth')"
-              name="maxReferenceDepth"
-              :rules="numericRules.maxReferenceDepth"
-              :tooltip="$t('pages.ai.agent.maxReferenceDepthExtra')"
-            >
-              <FormInputNumber
-                v-model:value="formData.maxReferenceDepth"
-                style="width: 100%"
-                :max="
-                  schemaLimit(
-                    ['orchestration'],
-                    'maxReferenceDepth',
-                    'maximum',
-                    8,
-                  )
-                "
-                :min="
-                  schemaLimit(
-                    ['orchestration'],
-                    'maxReferenceDepth',
-                    'minimum',
-                    1,
-                  )
-                "
-                :precision="0"
-              />
-            </FormItem>
-            <Collapse
-              v-model:active-key="orchestrationAdvancedOpen"
-              ghost
-              size="small"
-            >
-              <CollapsePanel
-                key="budget"
-                :header="$t('pages.ai.agent.advancedOptions')"
+            <div class="mt-4 border-t pt-4">
+              <div class="agent-section-title">
+                {{ $t('pages.ai.agent.groupOrchestration') }}
+              </div>
+              <Row :gutter="16">
+                <Col :span="12">
+                  <FormItem
+                    :label="$t('pages.ai.agent.mode')"
+                    name="mode"
+                    :tooltip="$t('pages.ai.agent.modeExtra')"
+                  >
+                    <FormSelect
+                      v-model:value="formData.mode"
+                      :options="[
+                        {
+                          label: t('pages.ai.agent.modeSingle'),
+                          value: 'single',
+                        },
+                        {
+                          label: t('pages.ai.agent.modeHierarchical'),
+                          value: 'hierarchical',
+                        },
+                      ]"
+                    />
+                  </FormItem>
+                </Col>
+                <Col v-if="formData.mode === 'hierarchical'" :span="12">
+                  <FormItem
+                    :label="$t('pages.ai.agent.maxReferenceDepth')"
+                    name="maxReferenceDepth"
+                    :rules="numericRules.maxReferenceDepth"
+                    :tooltip="$t('pages.ai.agent.maxReferenceDepthExtra')"
+                  >
+                    <FormInputNumber
+                      v-model:value="formData.maxReferenceDepth"
+                      style="width: 100%"
+                      :max="
+                        schemaLimit(
+                          ['orchestration'],
+                          'maxReferenceDepth',
+                          'maximum',
+                          8,
+                        )
+                      "
+                      :min="
+                        schemaLimit(
+                          ['orchestration'],
+                          'maxReferenceDepth',
+                          'minimum',
+                          1,
+                        )
+                      "
+                      :precision="0"
+                    />
+                  </FormItem>
+                </Col>
+              </Row>
+              <FormItem
+                :label="$t('pages.ai.agent.subAgents')"
+                name="subAgentIds"
+                :rules="formRules.subAgentIds"
+                :tooltip="$t('pages.ai.agent.subAgentsExtra')"
               >
-                <Row :gutter="16">
-                  <Col :span="12">
-                    <FormItem
-                      :label="$t('pages.ai.agent.maxMessages')"
-                      name="maxMessages"
-                      :rules="numericRules.maxMessages"
-                    >
-                      <FormInputNumber
-                        v-model:value="formData.maxMessages"
-                        style="width: 100%"
-                        :max="
-                          schemaLimit(
-                            ['orchestration'],
-                            'maxMessages',
-                            'maximum',
-                            200,
-                          )
-                        "
-                        :min="
-                          schemaLimit(
-                            ['orchestration'],
-                            'maxMessages',
-                            'minimum',
-                            1,
-                          )
-                        "
-                      />
-                    </FormItem>
-                  </Col>
-                  <Col :span="12">
-                    <FormItem
-                      :label="$t('pages.ai.agent.maxContextChars')"
-                      name="maxContextChars"
-                      :rules="contextRules"
-                      :tooltip="maxContextExtra"
-                    >
-                      <FormInputNumber
-                        v-model:value="formData.maxContextChars"
-                        style="width: 100%"
-                        :max="
-                          schemaLimit(
-                            ['orchestration'],
-                            'maxContextChars',
-                            'maximum',
-                            1_000_000,
-                          )
-                        "
-                        :min="
-                          schemaLimit(
-                            ['orchestration'],
-                            'maxContextChars',
-                            'minimum',
-                            1000,
-                          )
-                        "
-                      />
-                    </FormItem>
-                  </Col>
-                </Row>
-              </CollapsePanel>
-            </Collapse>
+                <FormSelect
+                  v-model:value="formData.subAgentIds"
+                  mode="multiple"
+                  :max-count="
+                    schemaLimit(
+                      ['orchestration'],
+                      'subAgentIds',
+                      'maxItems',
+                      20,
+                    )
+                  "
+                  :options="subAgentOptions"
+                  allow-clear
+                  :placeholder="$t('pages.ai.agent.subAgentsPlaceholder')"
+                  show-search
+                />
+              </FormItem>
+              <Collapse
+                v-model:active-key="orchestrationAdvancedOpen"
+                ghost
+                size="small"
+              >
+                <CollapsePanel
+                  key="budget"
+                  :header="$t('pages.ai.agent.advancedOptions')"
+                >
+                  <Row :gutter="16">
+                    <Col :span="12">
+                      <FormItem
+                        :label="$t('pages.ai.agent.maxMessages')"
+                        name="maxMessages"
+                        :rules="numericRules.maxMessages"
+                      >
+                        <FormInputNumber
+                          v-model:value="formData.maxMessages"
+                          style="width: 100%"
+                          :max="
+                            schemaLimit(
+                              ['orchestration'],
+                              'maxMessages',
+                              'maximum',
+                              200,
+                            )
+                          "
+                          :min="
+                            schemaLimit(
+                              ['orchestration'],
+                              'maxMessages',
+                              'minimum',
+                              1,
+                            )
+                          "
+                        />
+                      </FormItem>
+                    </Col>
+                    <Col :span="12">
+                      <FormItem
+                        :label="$t('pages.ai.agent.maxContextChars')"
+                        name="maxContextChars"
+                        :rules="contextRules"
+                        :tooltip="maxContextExtra"
+                      >
+                        <FormInputNumber
+                          v-model:value="formData.maxContextChars"
+                          style="width: 100%"
+                          :max="
+                            schemaLimit(
+                              ['orchestration'],
+                              'maxContextChars',
+                              'maximum',
+                              1_000_000,
+                            )
+                          "
+                          :min="
+                            schemaLimit(
+                              ['orchestration'],
+                              'maxContextChars',
+                              'minimum',
+                              1000,
+                            )
+                          "
+                        />
+                      </FormItem>
+                    </Col>
+                  </Row>
+                </CollapsePanel>
+              </Collapse>
+            </div>
           </TabPane>
 
           <TabPane
@@ -2235,7 +2250,7 @@ async function handleConfirm() {
             :tab="$t('pages.ai.agent.tabInteraction')"
             force-render
           >
-            <div class="text-muted-foreground mb-3 text-xs">
+            <div class="agent-section-title">
               {{ $t('pages.ai.agent.groupInteraction') }}
             </div>
             <FormItem
@@ -2349,33 +2364,35 @@ async function handleConfirm() {
                 allow-clear
               />
             </FormItem>
-            <div class="text-muted-foreground mt-4 mb-3 border-t pt-4 text-xs">
-              {{ $t('pages.ai.agent.groupGovernance') }}
+            <div class="mt-4 border-t pt-4">
+              <div class="agent-section-title">
+                {{ $t('pages.ai.agent.groupGovernance') }}
+              </div>
+              <FormItem
+                :label="$t('pages.ai.agent.chatModeLabel')"
+                name="chatMode"
+                :tooltip="$t('pages.ai.agent.chatModeExtra')"
+              >
+                <FormSelect
+                  v-model:value="formData.chatMode"
+                  :options="chatModeOptions"
+                />
+              </FormItem>
+              <FormItem
+                :label="$t('pages.ai.agent.memoryLabel')"
+                name="memoryEnabled"
+                :tooltip="$t('pages.ai.agent.memoryExtra')"
+              >
+                <Switch v-model:checked="formData.memoryEnabled" />
+              </FormItem>
+              <FormItem
+                :label="$t('pages.ai.agent.allowModelOverrideLabel')"
+                name="allowModelOverride"
+                :tooltip="$t('pages.ai.agent.allowModelOverrideExtra')"
+              >
+                <Switch v-model:checked="formData.allowModelOverride" />
+              </FormItem>
             </div>
-            <FormItem
-              :label="$t('pages.ai.agent.chatModeLabel')"
-              name="chatMode"
-              :tooltip="$t('pages.ai.agent.chatModeExtra')"
-            >
-              <FormSelect
-                v-model:value="formData.chatMode"
-                :options="chatModeOptions"
-              />
-            </FormItem>
-            <FormItem
-              :label="$t('pages.ai.agent.memoryLabel')"
-              name="memoryEnabled"
-              :tooltip="$t('pages.ai.agent.memoryExtra')"
-            >
-              <Switch v-model:checked="formData.memoryEnabled" />
-            </FormItem>
-            <FormItem
-              :label="$t('pages.ai.agent.allowModelOverrideLabel')"
-              name="allowModelOverride"
-              :tooltip="$t('pages.ai.agent.allowModelOverrideExtra')"
-            >
-              <Switch v-model:checked="formData.allowModelOverride" />
-            </FormItem>
           </TabPane>
         </Tabs>
       </div>
@@ -2383,8 +2400,8 @@ async function handleConfirm() {
     <PromptModalComponent @reload="handlePromptCreated" />
     <PreviewDialog />
     <template #footer>
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
+      <div class="flex w-full items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-3">
           <a-button
             :disabled="loading || !agentVersionId"
             :title="
@@ -2398,7 +2415,7 @@ async function handleConfirm() {
             {{ $t('pages.ai.agent.draftOnlyHint') }}
           </span>
         </div>
-        <div class="flex gap-2">
+        <div class="flex shrink-0 gap-2">
           <a-button @click="modalApi.close()">{{
             $t('pages.common.cancel')
           }}</a-button>
@@ -2415,3 +2432,45 @@ async function handleConfirm() {
     </template>
   </BasicModal>
 </template>
+
+<style scoped>
+.agent-draft-form :deep(.ant-tabs-nav) {
+  margin-bottom: 16px;
+}
+
+.agent-draft-form :deep(.ant-form-item) {
+  margin-bottom: 16px;
+}
+
+.agent-draft-form :deep(.ant-form-item-label > label) {
+  color: var(--ant-color-text-secondary);
+}
+
+.agent-skill-field :deep(.ant-form-item-label) {
+  display: none;
+}
+
+.agent-skill-field :deep(.ant-form-item-control) {
+  flex: 1 1 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.agent-section-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ant-color-text-secondary);
+}
+
+.agent-section-title::before {
+  width: 2px;
+  height: 12px;
+  content: '';
+  background: var(--ant-color-primary);
+  border-radius: 9999px;
+}
+</style>

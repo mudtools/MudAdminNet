@@ -188,6 +188,7 @@ vi.mock('antdv-next', () => {
       },
     },
     TabPane: passthrough('AntTabPane', ['tab', 'forceRender']),
+    Segmented: passthrough('AntSegmented', ['options', 'value']),
     Row: passthrough('AntRow', ['gutter']),
     Col: passthrough('AntCol', ['span']),
     // IconPicker（图标字段）依赖：仅挂载不展开面板，透传 default/content 插槽即可
