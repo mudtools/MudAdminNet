@@ -297,98 +297,15 @@ public async Task<R<object?>> Trigger([FromBody] TriggerJobRequest request, Canc
         }
     }
 
+    /// <summary>
+    /// 列表快照：定义 + 运行态的合并口径统一收敛在 <see cref="JobListSnapshotBuilder"/>（GAP-9），AI 工具同口径复用。
+    /// </summary>
     private async Task<List<JobInfoVo>> BuildJobInfosAsync(CancellationToken ct)
-    {
-        var manageable = jobScheduler.Manageable;
-        var jobs = await jobScheduler.GetJobsAsync(ct);
-
-        // 运行态按 Quartz JobKey（分组 + 任务键）归并：系统任务的键即执行器名，自定义任务的键为 custom-{JobId}
-        var items = new Dictionary<string, JobInfoVo>(StringComparer.OrdinalIgnoreCase);
-        foreach (var job in jobs)
-        {
-            var descriptor = registry.Resolve(job.ExecutorName);
-            items[RowKey(job.Group, job.Name)] = new JobInfoVo(
-                job.Name,
-                job.Group,
-                job.ExecutorName,
-                descriptor?.Description ?? job.Description,
-                job.MaxRetryTimes,
-                job.RetryInterval,
-                job.Scheduled,
-                job.TriggerType,
-                job.Cron,
-                job.IntervalSeconds,
-                job.NextFireTimeUtc,
-                job.Paused,
-                manageable,
-                job.JobParams,
-                descriptor is not null,
-                Source: CustomJobSources.System);
-        }
-
-        // 执行端尚未注册的执行器也要可见（Registered=false），否则管理面看不出"为什么触发/暂停不生效"
-        foreach (var descriptor in registry.All.Values.Where(item => !items.ContainsKey(RowKey(item.Group, item.Name))))
-        {
-            items[RowKey(descriptor.Group, descriptor.Name)] = new JobInfoVo(descriptor.Name, descriptor.Group,
-                descriptor.Name, descriptor.Description, descriptor.MaxRetryTimes, descriptor.RetryInterval,
-                false, "manual", null, null, null, false, manageable, null, false, Source: CustomJobSources.System);
-        }
-
-        // 合并自定义定义（sys_job）：即使执行端尚未物化也必须在列表中可见，
-        // 同步状态表达「是否已落到调度器」而不是 registered（DEV-13/D-17）
-        foreach (var definition in await mediator.Send(new GetCustomJobListQuery(), ct))
-        {
-            var rowKey = RowKey(definition.JobGroup, definition.JobKey);
-            var runtime = items.TryGetValue(rowKey, out var current) ? current : null;
-            var descriptor = registry.Resolve(definition.ExecutorName);
-            var executorMissing = descriptor is null || !descriptor.CustomSchedulable;
-
-            var syncState = executorMissing
-                ? CustomJobSyncStates.ExecutorMissing
-                : runtime is null
-                    ? CustomJobSyncStates.Pending
-                    : IsRuntimeInSync(runtime, definition) ? CustomJobSyncStates.Synced : CustomJobSyncStates.Pending;
-
-            items[rowKey] = new JobInfoVo(
-                Name: definition.JobKey,
-                Group: definition.JobGroup,
-                Executor: definition.ExecutorName,
-                Description: definition.Description,
-                MaxRetryTimes: definition.MaxRetryTimes ?? descriptor?.MaxRetryTimes ?? runtime?.MaxRetryTimes ?? 0,
-                RetryInterval: definition.RetryInterval ?? descriptor?.RetryInterval ?? runtime?.RetryInterval ?? 0,
-                Scheduled: !string.Equals(definition.TriggerType, CustomJobTriggerTypes.Manual, StringComparison.Ordinal),
-                TriggerType: definition.TriggerType,
-                Cron: definition.CronExpression,
-                IntervalSeconds: definition.IntervalSeconds,
-                NextFireTime: runtime?.NextFireTime,
-                Paused: runtime?.Paused ?? definition.Paused,
-                Manageable: manageable,
-                JobParams: definition.JobParams,
-                Registered: true,
-                JobId: definition.JobId,
-                JobKey: definition.JobKey,
-                DisplayName: definition.JobName,
-                Source: CustomJobSources.Custom,
-                SyncState: syncState);
-        }
-
-        return items.Values
-            // 示例分组（demo）恒展示在生产分组之后：演示任务无默认触发器，不应挤占运维视线
-            .OrderBy(job => string.Equals(job.Group, SchedulingConstants.DemoGroup,
-                StringComparison.OrdinalIgnoreCase) ? 1 : 0)
-            .ThenBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    /// <summary>Quartz JobKey 归并键：分组 + 任务键（\u001f 为不可见分隔符，避免名称含分隔字符时碰撞）</summary>
-    private static string RowKey(string group, string name) => $"{group}\u001f{name}";
-
-    /// <summary>运行态计划是否与定义一致（只比对触发计划；重试覆盖不参与）</summary>
-    private static bool IsRuntimeInSync(JobInfoVo runtime, CustomJobVo definition)
-        => string.Equals(runtime.TriggerType, definition.TriggerType, StringComparison.Ordinal)
-            && string.Equals(runtime.Cron, definition.CronExpression, StringComparison.Ordinal)
-            && runtime.IntervalSeconds == definition.IntervalSeconds;
+        => JobListSnapshotBuilder.Build(
+            jobScheduler.Manageable,
+            await jobScheduler.GetJobsAsync(ct),
+            registry.All,
+            await mediator.Send(new GetCustomJobListQuery(), ct));
 
     /// <summary>内存 JobStore 下的统一拒绝文案（前端据此提示"仅观察"）</summary>
     private const string NotManageableMessage =

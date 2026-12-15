@@ -104,7 +104,10 @@ public sealed class JobLogQueryTests : IDisposable
             JobMessage = "misfire 补偿",
             StartTime = misfireTime,
             StopTime = misfireTime,
-            CostTime = 0
+            CostTime = 0,
+            MisfireReasonCode = JobMisfireReasons.SchedulerNotRunning,
+            MisfireCount = 3,
+            LastMisfireTime = misfireTime
         }).ExecuteAffrows();
 
         var misfires = await _handler.Handle(
@@ -114,6 +117,11 @@ public sealed class JobLogQueryTests : IDisposable
         var misfireRow = Assert.Single(misfires.Rows);
         Assert.Equal(99, misfireRow.JobLogId);
         Assert.Equal(JobLogTypes.Misfire, misfireRow.LogType);
+        // 结构化原因直接来自列，不依赖消息文本；执行日志行这三个字段留空
+        Assert.Equal(JobMisfireReasons.SchedulerNotRunning, misfireRow.MisfireReasonCode);
+        Assert.Equal(3, misfireRow.MisfireCount);
+        Assert.Equal(DateTimeKind.Utc, misfireRow.LastMisfireTime!.Value.Kind);
+        Assert.Equal(misfireTime, misfireRow.LastMisfireTime);
 
         var executions = await _handler.Handle(
             new GetSysJobLogPageQuery(new PageQuery { PageNum = 1, PageSize = 10 },

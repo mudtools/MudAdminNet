@@ -10,6 +10,9 @@ public interface ISysJobRepository
     /// <summary>按主键查询（不存在返回 null）</summary>
     Task<SysJob?> GetAsync(long jobId, CancellationToken ct = default);
 
+    /// <summary>按稳定标识查询（custom-{JobId}；不存在返回 null）。暂停/恢复提案需要它把 JobKey 解析为定义</summary>
+    Task<SysJob?> GetByKeyAsync(string jobKey, CancellationToken ct = default);
+
     /// <summary>任务名称是否已存在（excludeJobId 非空时排除自身，供修改重名校验）</summary>
     Task<bool> ExistsByNameAsync(string jobName, long? excludeJobId, CancellationToken ct = default);
 

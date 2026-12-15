@@ -6,6 +6,7 @@ using MudAdmin.Ai.Governance;
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Recommendation;
 using MudAdmin.Ai.Retrieval;
+using MudAdmin.Ai.Scheduling;
 using MudAdmin.Ai.Tools;
 using MudAdmin.Ai.Usage;
 using MudAdmin.Ai.Workflow;
@@ -77,6 +78,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiToolProposalState>();
         // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade；模块未装配时端口不可解析，工具不登记。
         services.AddScoped<WorkflowAiToolService>();
+        // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade；调度适配器未装配时端口不可解析，工具不登记。
+        services.AddScoped<SchedulingAiToolService>();
         // 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）

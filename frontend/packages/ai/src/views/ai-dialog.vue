@@ -60,6 +60,11 @@ const props = withDefaults(
     /** 外部深链指定的智能体；命中可用列表时优先选中并跳过卡片墙 */
     initialAgentId?: ID | null;
     /**
+     * 外部深链预置的对话上下文：写入输入草稿，由用户确认后再发送。
+     * 用于调度中心等场景携带任务/日志事实跳转进入。
+     */
+    initialPrompt?: null | string;
+    /**
      * 库内问答：锁定单个知识库作用域。
      * 提供后忽略 `initialAgentId`（两者互斥，同传会被服务端拒绝）。
      */
@@ -87,6 +92,7 @@ const props = withDefaults(
     enableAgentPicker: true,
     initialAgentId: null,
     knowledgeBaseId: null,
+    initialPrompt: null,
     scopeName: '',
     showSessionSidebar: true,
     previewAgentVersionId: null,
@@ -113,6 +119,19 @@ const config = ref<AiRuntimeInfo>();
 const configLoading = ref(true);
 const configError = ref('');
 const draft = ref('');
+// 深链预置只落一次草稿，避免与用户后续输入互相覆盖
+const initialPromptApplied = ref(false);
+watch(
+  () => props.initialPrompt,
+  (value) => {
+    if (initialPromptApplied.value || !value) {
+      return;
+    }
+    initialPromptApplied.value = true;
+    draft.value = value;
+  },
+  { immediate: true },
+);
 /** 窄屏历史抽屉：≥lg 时侧栏常驻，此开关不参与布局 */
 const historyOpen = ref(false);
 const messageListRef = ref<InstanceType<typeof ChatMessageList>>();

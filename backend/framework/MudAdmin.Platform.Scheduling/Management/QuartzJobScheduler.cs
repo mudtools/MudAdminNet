@@ -124,6 +124,7 @@ public sealed class QuartzJobScheduler(
             DateTimeOffset? nextFireTime = null;
             var scheduledCount = 0;
             var pausedCount = 0;
+            var hasErrorTrigger = false;
 
             foreach (var trigger in triggers)
             {
@@ -157,26 +158,40 @@ public sealed class QuartzJobScheduler(
                     nextFireTime = fireTime;
                 }
 
-                if (await scheduler.GetTriggerState(trigger.Key, ct) == TriggerState.Paused)
+                var state = await scheduler.GetTriggerState(trigger.Key, ct);
+                if (state == TriggerState.Paused)
                 {
                     pausedCount++;
+                }
+
+                if (state == TriggerState.Error)
+                {
+                    hasErrorTrigger = true;
                 }
             }
 
             // 分组暂停与逐触发器暂停都算"已暂停"；无触发器任务只可能被分组整体暂停
             var paused = await scheduler.IsJobGroupPaused(key.Group, ct)
                          || (scheduledCount > 0 && pausedCount == scheduledCount);
+            var triggerState = ResolveTriggerState(scheduledCount, pausedCount, hasErrorTrigger);
 
             items.Add(new JobScheduleItem(key.Name, key.Group, executorName, detail.Description,
                 triggerType, cron, intervalSeconds, nextFireTime, paused,
                 detail.JobDataMap.GetString(MudAdminJob.JobParamsKey),
                 GetInt(detail.JobDataMap, MudAdminJob.MaxRetryTimesKey, JobRetryDefaults.MaxRetryTimes),
                 GetInt(detail.JobDataMap, MudAdminJob.RetryIntervalKey, JobRetryDefaults.RetryInterval),
-                detail.JobDataMap.GetString(MudAdminJob.DisplayNameKey)));
+                detail.JobDataMap.GetString(MudAdminJob.DisplayNameKey),
+                triggerState));
         }
 
         return items;
     }
+
+    /// <summary>多触发器归并为单一展示态：任一 ERROR 优先，其次全暂停，最后 NORMAL；无触发器为 null</summary>
+    internal static string? ResolveTriggerState(int scheduledCount, int pausedCount, bool hasErrorTrigger)
+        => scheduledCount == 0
+            ? null
+            : hasErrorTrigger ? "ERROR" : pausedCount == scheduledCount ? "PAUSED" : "NORMAL";
 
     /// <summary>读取 JobDataMap 中的非负整数（AdoJobStore 以字符串存储；脏值回退缺省值）</summary>
     internal static int GetInt(JobDataMap map, string key, int fallback)

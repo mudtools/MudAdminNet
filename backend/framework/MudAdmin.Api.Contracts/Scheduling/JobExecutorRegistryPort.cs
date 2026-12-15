@@ -28,6 +28,9 @@ public sealed record JobExecutorDescriptor(string Name, Type JobType, string Gro
 
     /// <summary>执行参数是否必填</summary>
     public bool ParamsRequired { get; init; }
+
+    /// <summary>执行参数语义契约（JSON Schema 子集；CustomSchedulable 执行器必须声明）</summary>
+    public string? ParamsSchema { get; init; }
 }
 
 /// <summary>重试策略缺省值唯一来源（特性未声明、配置未覆盖、JobDataMap 缺键时共用）</summary>

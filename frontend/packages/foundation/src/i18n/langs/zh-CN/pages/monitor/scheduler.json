@@ -66,6 +66,8 @@
     "pause": "暂停",
     "detail": "详情",
     "logs": "日志",
+    "askAi": "问 AI",
+    "askAiPrompt": "我在调度中心看到任务「{name}」（执行器 {executor}，分组 {group}）。请基于平台真实数据分析它的健康状况：先说明最近是否有失败、失败率与异常聚类，再核对 Cron/间隔计划是否符合预期。如需触发、暂停或调整，请生成提案并等待我确认，不要直接写库。",
     "add": "新增任务",
     "edit": "编辑",
     "remove": "删除",
@@ -175,6 +177,8 @@
     "costTime": "执行耗时",
     "detailTitle": "查看调度日志",
     "logId": "日志编号",
+    "askAi": "问 AI",
+    "askAiPrompt": "请诊断这条调度执行日志：任务「{name}」，jobLogId={jobLogId}，开始时间 {startTime}，执行状态 {status}。先给失败原因与影响范围，再给出下一步建议；查不到的信息不要臆造。",
     "exceptionInfo": "异常信息",
     "stopTime": "结束时间"
   },

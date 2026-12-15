@@ -15,7 +15,8 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 /// <see cref="IMonitorCleanupStore"/> 实现；单批中断后重跑幂等。
 /// </para>
 /// </summary>
-[JobExecutor("aiChatSessionClean", Group = "mudadmin", Description = "清理超期 AI 会话", CustomSchedulable = true)]
+[JobExecutor("aiChatSessionClean", Group = "mudadmin", Description = "清理超期 AI 会话", CustomSchedulable = true,
+    ParamsSchema = "{\"type\":\"object\",\"additionalProperties\":false}")]
 public sealed partial class AiChatSessionCleanJob(
     ILogger<AiChatSessionCleanJob> logger,
     IJobRetryPolicy retryPolicy,

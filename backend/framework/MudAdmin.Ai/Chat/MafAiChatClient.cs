@@ -17,6 +17,7 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
+using MudAdmin.Ai.Scheduling;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Ai.Tools;
@@ -57,6 +58,7 @@ public sealed partial class MafAiChatClient(
     IAiQuestionRecommender? questionRecommender = null,
     AiDocumentToolService? documentToolService = null,
     WorkflowAiToolService? workflowToolService = null,
+    SchedulingAiToolService? schedulingToolService = null,
     AiToolProposalState? proposalState = null,
     IAiCitationBinder? citationBinder = null,
     IAiTokenCounter? tokenCounter = null,
@@ -819,6 +821,8 @@ public sealed partial class MafAiChatClient(
             currentUser.UserId ?? 0);
         // 工作流发起提案绑定本轮归属（提案落库必须归属到会话与用户）
         workflowToolService?.BeginTurn(sessionId, currentUser.UserId ?? 0);
+        // 调度提案同点绑定本轮归属（降级重投会重新进入本方法，从而重新绑定）
+        schedulingToolService?.BeginTurn(sessionId, currentUser.UserId ?? 0);
         // 轮级提案槽位同点清零：文档与工作流写工具共用，单轮最多一个提案
         proposalState?.BeginTurn();
 

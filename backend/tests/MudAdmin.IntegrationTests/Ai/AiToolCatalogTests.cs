@@ -592,6 +592,31 @@ public class AiToolCatalogTests
         Assert.Equal(["get_current_user", "get_server_time"], functions.Select(function => function.Name).ToArray());
     }
 
+    /// <summary>
+    /// 授权过滤必须先于工具数预算：未授权工具不得占满名额，把已授权工具挤出本轮
+    /// （否则角色已授予的调度工具会因目录中未授权项过多而静默消失）。
+    /// </summary>
+    [Fact]
+    public async Task E5_授权过滤必须先于预算裁剪()
+    {
+        var options = Options.Create(new MudAdmin.SharedKernel.Options.AiOptions());
+        options.Value.Tools.MaxToolsPerTurn = 3;
+        var monitor = Substitute.For<Microsoft.Extensions.Options.IOptionsMonitor<MudAdmin.SharedKernel.Options.AiOptions>>();
+        monitor.CurrentValue.Returns(options.Value);
+
+        // 只授权字典工具；部门树/用户搜索保持未授权，数量上足以占满预算名额
+        var grantedKey = AiToolKeys.Business(AiToolCatalog.DictItemsToolName);
+        var catalog = new AiToolCatalog([BuiltinCurrentUser(), BuiltinServerTime()], new StubMcpToolSource(),
+            new StubBusinessTools(), new StubGrantProvider([grantedKey]), aiOptions: monitor);
+
+        var functions = await catalog.GetVisibleFunctionsAsync(isSuperAdmin: false, [RoleId]);
+
+        Assert.Equal(3, functions.Count);
+        Assert.Contains(functions, tool => tool.Name == AiToolCatalog.DictItemsToolName);
+        Assert.DoesNotContain(functions, tool => tool.Name == AiToolCatalog.DepartmentTreeToolName);
+        Assert.DoesNotContain(functions, tool => tool.Name == AiToolCatalog.SearchUsersToolName);
+    }
+
     /// <summary>注入内容超预算时按「整体」截断：标记 / 元信息 / 清单 / 正文共享同一上限。</summary>
     [Fact]
     public void E5_技能注入超预算时整体截断并标注()

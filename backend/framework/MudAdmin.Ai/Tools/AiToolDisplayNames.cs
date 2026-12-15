@@ -30,6 +30,22 @@ public static class AiToolDisplayNames
             [AiToolCatalog.QueryProcessProgressToolName] = "流程进度",
             [AiToolCatalog.StartProcessProposalToolName] = "发起流程提案",
             [AiToolCatalog.CompleteTaskProposalToolName] = "待办审批提案",
+            [AiToolCatalog.GetSchedulingOverviewToolName] = "调度概览",
+            [AiToolCatalog.QueryJobListToolName] = "任务清单",
+            [AiToolCatalog.QueryJobLogsToolName] = "执行日志",
+            [AiToolCatalog.DiagnoseJobFailureToolName] = "失败诊断",
+            [AiToolCatalog.GetJobExecutionDetailToolName] = "执行详情",
+            [AiToolCatalog.ListJobInstancesToolName] = "执行端实例",
+            [AiToolCatalog.QueryMisfireRecordsToolName] = "misfire 记录",
+            [AiToolCatalog.ListJobExecutorsToolName] = "执行器目录",
+            [AiToolCatalog.GetCustomJobDefinitionToolName] = "任务定义",
+            [AiToolCatalog.ExplainTriggerPlanToolName] = "触发计划解释",
+            [AiToolCatalog.CheckSchedulerConfigToolName] = "调度配置",
+            [AiToolCatalog.ProposeTriggerJobToolName] = "触发任务提案",
+            [AiToolCatalog.ProposePauseJobToolName] = "暂停任务提案",
+            [AiToolCatalog.ProposeResumeJobToolName] = "恢复任务提案",
+            [AiToolCatalog.ProposeAddCustomJobToolName] = "新建任务提案",
+            [AiToolCatalog.ProposeUpdateCustomJobToolName] = "修改任务提案",
         };
 
     /// <summary>取工具显示名；未登记时回退为工具名。</summary>
