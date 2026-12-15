@@ -1,21 +1,17 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
-import type { AiQuotaTargetType } from '@mud/contracts/ai';
+import type { AiQuotaSubjectType } from '@mud/contracts/ai';
 
-import { computed, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
-import { getDeptTree } from '@/api/system/user';
-import { DeptTreeSelect } from '@/components';
-import {
-  createUserSelectorSource,
-  userSelectorColumns,
-} from '@/components/selectors';
+import { aiQuotaPolicyOptions } from '@/api/ai/quota';
 import { SearchForm } from '@/components/table';
-import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 
+import QuotaSubjectField from './quota-subject-field.vue';
+
 const props = defineProps<{
-  targetType: AiQuotaTargetType;
+  subjectType: AiQuotaSubjectType;
 }>();
 
 const emit = defineEmits<{
@@ -27,19 +23,32 @@ const { t } = useI18n() as unknown as {
   t: (key: string, args?: Record<string, unknown>) => string;
 };
 
-// 选择器与部门树组件的取值均为字符串主键，提交时再交给查询/保存参数
-const userSource = createUserSelectorSource();
+const policyOptions = ref<{ label: string; value: any }[]>([]);
 
-/** 目标字段随用户/部门维度切换标签与控件；关键词由 SearchForm 的首行关键词框承担 */
+/** 主体字段随 Tab 切换标签与控件；全局默认没有主体 ID，不渲染该字段；关键词由 SearchForm 的首行关键词框承担 */
 const fields = computed<SearchField[]>(() => [
+  ...(props.subjectType === 'Global'
+    ? []
+    : [
+        {
+          alwaysVisible: true,
+          label: t(`pages.ai-quota.subject${props.subjectType}Label`),
+          name: 'subjectId',
+          type: 'slot' as const,
+        },
+      ]),
   {
-    alwaysVisible: true,
-    label:
-      props.targetType === 'User'
-        ? 'pages.ai-quota.userTargetLabel'
-        : 'pages.ai-quota.deptTargetLabel',
-    name: 'targetId',
-    type: 'slot',
+    allowClear: true,
+    label: 'pages.ai-quota.policyLabel',
+    name: 'policyId',
+    options: policyOptions.value,
+    type: 'select',
+  },
+  {
+    allowClear: true,
+    label: 'pages.ai-quota.modelLabel',
+    name: 'modelKey',
+    placeholder: 'pages.ai-quota.modelPlaceholder',
   },
 ]);
 
@@ -53,10 +62,22 @@ function resetFields() {
   formRef.value?.resetFields();
 }
 
-/** 切换用户/部门维度后原目标不再适用，必须清空否则会拿用户 ID 去查部门 */
+/** 切换主体维度后原主体不再适用，必须清空否则会拿用户 ID 去查部门 */
 function clearTarget() {
-  formRef.value?.setValues({ targetId: undefined });
+  formRef.value?.setValues({ subjectId: undefined });
 }
+
+onMounted(async () => {
+  try {
+    const policies = await aiQuotaPolicyOptions();
+    policyOptions.value = (policies ?? []).map((policy) => ({
+      label: policy.name,
+      value: String(policy.id),
+    }));
+  } catch (error) {
+    console.error(error);
+  }
+});
 
 defineExpose({ clearTarget, getValues, resetFields });
 </script>
@@ -69,20 +90,10 @@ defineExpose({ clearTarget, getValues, resetFields });
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >
-    <template #field-targetId="{ model }">
-      <SelectorField
-        v-if="props.targetType === 'User'"
-        v-model="model.targetId"
-        :columns="userSelectorColumns(t)"
-        :placeholder="t('pages.ai-quota.userTargetPlaceholder')"
-        :source="userSource"
-        :title="t('pages.ai-quota.userTargetLabel')"
-      />
-      <DeptTreeSelect
-        v-else
-        v-model:value="model.targetId"
-        :api="getDeptTree"
-        :placeholder="t('pages.ai-quota.deptTargetPlaceholder')"
+    <template #field-subjectId="{ model }">
+      <QuotaSubjectField
+        v-model="model.subjectId"
+        :subject-type="props.subjectType"
       />
     </template>
     <template #toolbar>

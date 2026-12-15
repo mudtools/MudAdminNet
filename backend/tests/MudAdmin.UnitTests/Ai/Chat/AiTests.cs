@@ -884,10 +884,10 @@ public class AiTests
 
         public List<(long UserId, string ModelKey)> Resolved { get; } = [];
 
-        public Task<AiQuotaLimit> ResolveAsync(long userId, string modelKey, long? deptId,
+        public Task<AiQuotaLimit> ResolveAsync(AiQuotaSubject subject, string modelKey, bool explain = false,
             CancellationToken ct = default)
         {
-            Resolved.Add((userId, modelKey));
+            Resolved.Add((subject.UserId, modelKey));
             return Task.FromResult(Limit);
         }
 

@@ -317,29 +317,48 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_ai_model_type_default", "model_type,is_default");
         });
 
-        // ── AI 额度配置（目标（用户/部门）× 模型（具体/通配）双维度上限；逻辑删除）──
-        Map<SysAiQuota>(fsql, "sys_ai_quota", ["HasAnyLimit", "IsWildcard", "DomainEvents"], a =>
+        // ── AI 额度策略（纯数值模板：名称 + 双上限；物理删除，删除前校验绑定引用）──
+        Map<SysAiQuotaPolicy>(fsql, "sys_ai_quota_policy", ["HasAnyLimit", "DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.TargetType).Name("target_type").IsNullable(false)
-                .StringLength(SysAiQuota.MaxTargetTypeLength).Position(2);
-            a.Property(p => p.TargetId).Name("target_id").IsNullable(false).Position(3);
+            a.Property(p => p.Name).Name("name").IsNullable(false)
+                .StringLength(SysAiQuotaPolicy.MaxNameLength).Position(2);
+            a.Property(p => p.DailyCallLimit).Name("daily_call_limit").IsNullable(false).Position(3);
+            a.Property(p => p.DailyTokenLimit).Name("daily_token_limit").IsNullable(false).Position(4);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true)
+                .StringLength(SysAiQuotaPolicy.MaxRemarkLength).Position(5);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(6);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(10);
+
+            // 策略名全局唯一（物理删除，同名可在删除后重建）
+            a.Index("uk_sys_ai_quota_policy_name", "name", true);
+        });
+
+        // ── AI 额度绑定（主体 × 模型 → 策略；关系表语义，解绑即物理删除）──
+        Map<SysAiQuotaAssignment>(fsql, "sys_ai_quota_assignment", ["IsGlobal", "IsWildcard", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.PolicyId).Name("policy_id").IsNullable(false).Position(2);
+            a.Property(p => p.SubjectType).Name("subject_type").IsNullable(false)
+                .StringLength(SysAiQuotaAssignment.MaxSubjectTypeLength).Position(3);
+            // 全局默认主体固定 0，故 subject_id 不允许依赖 NULL 语义
+            a.Property(p => p.SubjectId).Name("subject_id").IsNullable(false).Position(4);
             // 通配存空串而非 NULL：避免数据库 NULL 唯一索引歧义，也统一读取谓词
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false)
-                .StringLength(SysAiQuota.MaxModelKeyLength).Position(4);
-            a.Property(p => p.DailyCallLimit).Name("daily_call_limit").IsNullable(false).Position(5);
-            a.Property(p => p.DailyTokenLimit).Name("daily_token_limit").IsNullable(false).Position(6);
-            a.Property(p => p.Remark).Name("remark").IsNullable(true)
-                .StringLength(SysAiQuota.MaxRemarkLength).Position(7);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(8);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(9);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(11);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(13);
+                .StringLength(SysAiQuotaAssignment.MaxModelKeyLength).Position(5);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(6);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(10);
 
-            // 解析与唯一性校验：目标 + 模型组合
-            a.Index("uk_sys_ai_quota_target_model", "target_type,target_id,model_key", true);
+            // 同一主体同一模型只能有一条绑定（具体与通配并存由 model_key 区分）
+            a.Index("uk_sys_ai_quota_assignment_subject_model", "subject_type,subject_id,model_key", true);
+            // 删除策略前按策略统计引用数
+            a.Index("idx_sys_ai_quota_assignment_policy", "policy_id");
         });
 
         // ── AI 用量（追加型日志：一次请求一行；无 del_flag，统计与配额计数靠它）──

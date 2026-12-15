@@ -76,8 +76,9 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysJobRepository, SysJobRepository>();
         services.AddScoped<ICustomJobDefinitionSource, Scheduling.CustomJobDefinitionSource>();
         services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
-        // AI 额度配置：写走仓储，读模型（解析快照 + 管理端分页）统一落 ReadModels
-        services.AddScoped<ISysAiQuotaRepository, SysAiQuotaRepository>();
+        // AI 额度：策略与绑定写走仓储，读模型（解析快照 + 管理端分页）统一落 ReadModels
+        services.AddScoped<ISysAiQuotaPolicyRepository, SysAiQuotaPolicyRepository>();
+        services.AddScoped<ISysAiQuotaAssignmentRepository, SysAiQuotaAssignmentRepository>();
         services.AddScoped<IAiQuotaStore, AiQuotaStore>();
         services.AddScoped<IAiModelCatalog, AiModelCatalog>();
         // AI 数据面（用量/偏好）随持久化：Ai 适配器不再依赖 FreeSql

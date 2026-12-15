@@ -611,30 +611,47 @@ export interface AiUploadResult {
 }
 
 /**
- * 额度目标类型（与后端 AiQuotaTargetType 对齐）：
- * - `User`：用户级；
- * - `Dept`：部门级（含下级，按部门链就近命中）。
+ * 额度主体类型（与后端 AiQuotaSubjectType 对齐）：
+ * - `User`：用户直配（永远优先）；
+ * - `Dept`：部门（沿部门链就近命中）；
+ * - `Role`：角色（多角色按维度取严）；
+ * - `Global`：全局默认（主体 ID 固定 0）。
  */
-export type AiQuotaTargetType = 'Dept' | 'User';
+export type AiQuotaSubjectType = 'Dept' | 'Global' | 'Role' | 'User';
 
-/** 额度配置查询过滤器（GET /ai/quota/page） */
+/**
+ * 额度来源码（snake_case，与后端 AiQuotaSources.ToCode 对齐）：
+ * 用户/部门/角色/全局各自区分具体模型与通配，最后回落到模型默认。
+ */
+export type AiQuotaSourceCode =
+  | 'dept_specific'
+  | 'dept_wildcard'
+  | 'global_specific'
+  | 'global_wildcard'
+  | 'model_default'
+  | 'role_specific'
+  | 'role_wildcard'
+  | 'user_specific'
+  | 'user_wildcard';
+
+/** 额度绑定分页过滤器（GET /ai/quota/page） */
 export interface AiQuotaQueryFilter {
-  /** User / Dept；空 = 全部 */
-  targetType?: null | string;
-  targetId?: null | number | string;
-  /** 模型标识或备注模糊匹配 */
+  /** User / Dept / Role / Global；空 = 全部 */
+  subjectType?: AiQuotaSubjectType | null | string;
+  subjectId?: null | number | string;
+  policyId?: null | number | string;
+  /** 具体模型；空 = 不筛选 */
+  modelKey?: null | string;
+  /** 策略名称 / 模型标识 / 备注模糊匹配 */
   keyword?: null | string;
   pageNum?: number;
   pageSize?: number;
 }
 
-/** 额度配置业务对象（新增/修改） */
-export interface AiQuotaBo {
+/** 额度策略业务对象（新增/修改） */
+export interface AiQuotaPolicyBo {
   id?: null | number | string;
-  targetType?: null | string;
-  targetId?: null | number | string;
-  /** 模型标识；空 = 该目标的全部模型通配 */
-  modelKey?: null | string;
+  name?: null | string;
   /** 每日调用次数上限（0 = 不限） */
   dailyCallLimit?: number;
   /** 每日 token 上限（0 = 不限） */
@@ -642,24 +659,112 @@ export interface AiQuotaBo {
   remark?: null | string;
 }
 
-/** 额度配置视图（管理端列表/详情，与后端 AiQuotaVo 对齐） */
-export interface AiQuotaVo {
+/** 额度策略视图（管理端列表/详情） */
+export interface AiQuotaPolicyVo {
   id: number | string;
-  targetType: string;
-  targetId: number | string;
-  /** 用户昵称或部门名称 */
-  targetName?: null | string;
-  /** 用户账号（仅用户目标） */
-  targetCode?: null | string;
-  /** 用户所属部门名（仅用户目标） */
-  targetDeptName?: null | string;
-  /** 覆盖人数（仅部门目标：本部门及下级启用用户数） */
-  coveredUserCount?: number;
+  name: string;
+  dailyCallLimit: number;
+  dailyTokenLimit: number;
+  remark?: null | string;
+  /** 被多少个绑定引用（删除保护与「影响面」提示） */
+  boundCount: number;
+  updateTime?: null | string;
+}
+
+/** 额度策略下拉项 */
+export interface AiQuotaPolicyOptionVo {
+  id: number | string;
+  name: string;
+  dailyCallLimit: number;
+  dailyTokenLimit: number;
+}
+
+/** 额度策略分页过滤器（GET /ai/quota/policy/page） */
+export interface AiQuotaPolicyQueryFilter {
+  /** 策略名称 / 备注模糊匹配 */
+  keyword?: null | string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+/** 额度绑定业务对象（新增） */
+export interface AiQuotaAssignmentBo {
+  policyId?: null | number | string;
+  subjectType?: AiQuotaSubjectType | null | string;
+  /** Global 固定 0 */
+  subjectId: number | string;
+  /** 模型标识；空 = 该主体的全部模型通配 */
+  modelKey?: null | string;
+}
+
+/** 批量绑定业务对象（多主体一次下发） */
+export interface AiQuotaAssignmentBatchBo {
+  policyId?: null | number | string;
+  subjectType?: AiQuotaSubjectType | null | string;
+  subjectIds: Array<number | string>;
+  modelKey?: null | string;
+  /** skip（默认，跳过已存在）/ overwrite（覆盖为所选策略） */
+  onConflict?: 'overwrite' | 'skip';
+}
+
+/** 绑定修改业务对象：主体与模型不可改，只允许换策略 */
+export interface AiQuotaAssignmentUpdateBo {
+  id: number | string;
+  policyId?: null | number | string;
+}
+
+/** 批量绑定结果计数 */
+export interface AiQuotaBatchResultVo {
+  created: number;
+  skipped: number;
+  overwritten: number;
+}
+
+/** 试算候选来源（含未生效的候选） */
+export interface AiQuotaContributorVo {
+  source: AiQuotaSourceCode | string;
+  sourceName: string;
+  subjectType: string;
+  subjectId: number | string;
+  subjectName?: null | string;
+  callLimit: number;
+  tokenLimit: number;
+  appliedCall: boolean;
+  appliedToken: boolean;
+}
+
+/** 额度试算结果（GET /ai/quota/effective） */
+export interface AiQuotaEffectiveVo {
+  userId: number | string;
+  modelKey: string;
+  callLimit: number;
+  tokenLimit: number;
+  source: AiQuotaSourceCode | string;
+  sourceName: string;
+  contributors: AiQuotaContributorVo[];
+}
+
+/** 额度绑定视图（管理端列表/详情，与后端 AiQuotaAssignmentVo 对齐） */
+export interface AiQuotaAssignmentVo {
+  id: number | string;
+  policyId: number | string;
+  policyName: string;
+  subjectType: string;
+  subjectId: number | string;
+  /** 用户昵称 / 部门名 / 角色名；Global 为 null */
+  subjectName?: null | string;
+  /** 用户账号（仅用户主体） */
+  subjectCode?: null | string;
+  /** 用户所属部门名（仅用户主体） */
+  subjectGroupName?: null | string;
+  /** 主体是否仍存在且启用（失效绑定标黄并可清理） */
+  subjectActive: boolean;
+  /** 覆盖人数（部门=子树启用用户数、角色=成员数） */
+  coveredUserCount?: null | number;
   modelKey?: null | string;
   dailyCallLimit: number;
   dailyTokenLimit: number;
   remark?: null | string;
-  createTime?: null | string;
   updateTime?: null | string;
 }
 
@@ -677,6 +782,8 @@ export interface AiMyQuotaVo {
   usedTokens: number;
   remainingCalls: number;
   remainingTokens: number;
-  /** 命中档位：user_specific / user_wildcard / dept_specific / dept_wildcard / model_default */
-  source: string;
+  /** 命中档位来源码（snake_case） */
+  source: AiQuotaSourceCode | string;
+  /** 来源中文名（后端兜底文案） */
+  sourceName: string;
 }

@@ -281,8 +281,14 @@
     "AiQuotaController.Add": [
       "ai:quota:edit"
     ],
+    "AiQuotaController.Batch": [
+      "ai:quota:edit"
+    ],
     "AiQuotaController.Edit": [
       "ai:quota:edit"
+    ],
+    "AiQuotaController.Effective": [
+      "ai:quota:list"
     ],
     "AiQuotaController.GetInfo": [
       "ai:quota:list"
@@ -292,6 +298,24 @@
     ],
     "AiQuotaController.Page": [
       "ai:quota:list"
+    ],
+    "AiQuotaController.PolicyAdd": [
+      "ai:quota:edit"
+    ],
+    "AiQuotaController.PolicyEdit": [
+      "ai:quota:edit"
+    ],
+    "AiQuotaController.PolicyInfo": [
+      "ai:quota:list"
+    ],
+    "AiQuotaController.PolicyOptions": [
+      "ai:quota:list"
+    ],
+    "AiQuotaController.PolicyPage": [
+      "ai:quota:list"
+    ],
+    "AiQuotaController.PolicyRemove": [
+      "ai:quota:edit"
     ],
     "AiQuotaController.Remove": [
       "ai:quota:edit"

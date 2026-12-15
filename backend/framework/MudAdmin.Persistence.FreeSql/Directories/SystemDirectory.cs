@@ -325,6 +325,73 @@ public sealed class SystemDirectory(
         return users.Distinct().ToArray();
     }
 
+    public async Task<IReadOnlyDictionary<long, int>> CountEnabledUsersByDeptIdsAsync(
+        IReadOnlyCollection<long> deptIds, CancellationToken ct = default)
+    {
+        var idArray = deptIds as long[] ?? [.. deptIds];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, int>();
+        }
+
+        // 一次取全量部门祖先链 + 一次取各启用用户所属部门，避免逐部门递归查询（部门表规模有限）
+        var depts = await fsql.Select<SysDept>().ToListAsync(a => new { a.DeptId, a.Ancestors }, ct);
+        var userCounts = await fsql.Select<SysUser>()
+            .Where(a => a.DeptId.HasValue && a.Status == SystemConstants.Normal)
+            .GroupBy(a => a.DeptId)
+            .ToListAsync(g => new { DeptId = g.Key, Count = g.Count() }, ct);
+        var countMap = userCounts
+            .Where(row => row.DeptId.HasValue)
+            .ToDictionary(row => row.DeptId!.Value, row => row.Count);
+
+        var result = new Dictionary<long, int>();
+        foreach (var deptId in idArray)
+        {
+            var token = deptId.ToString(CultureInfo.CurrentCulture);
+            var subtree = depts
+                .Where(dept => dept.DeptId == deptId || IsDescendant(dept.Ancestors, token))
+                .Select(dept => dept.DeptId)
+                .ToHashSet();
+            result[deptId] = subtree.Sum(id => countMap.GetValueOrDefault(id));
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyDictionary<long, int>> CountUsersByRoleIdsAsync(IReadOnlyCollection<long> roleIds,
+        CancellationToken ct = default)
+    {
+        var idArray = roleIds as long[] ?? [.. roleIds];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, int>();
+        }
+
+        var members = await fsql.Select<SysUserRole>()
+            .Where(a => idArray.Contains(a.RoleId))
+            .ToListAsync(a => new { a.RoleId, a.UserId }, ct);
+        var userIds = members.Select(row => row.UserId).Distinct().ToArray();
+        IReadOnlyList<long> enabledUsers = [];
+        if (userIds.Length > 0)
+        {
+            enabledUsers = await fsql.Select<SysUser>()
+                .Where(a => userIds.Contains(a.UserId) && a.Status == SystemConstants.Normal)
+                .ToListAsync(a => a.UserId, ct);
+        }
+
+        var enabledSet = enabledUsers.ToHashSet();
+
+        return members
+            .Where(row => enabledSet.Contains(row.UserId))
+            .GroupBy(row => row.RoleId)
+            .ToDictionary(group => group.Key, group => group.Select(row => row.UserId).Distinct().Count());
+    }
+
+    /// <summary>祖先链（逗号分隔，含根到父）是否包含指定部门</summary>
+    private static bool IsDescendant(string? ancestors, string token)
+        => !string.IsNullOrEmpty(ancestors)
+           && ancestors.Split(',', StringSplitOptions.RemoveEmptyEntries).Contains(token);
+
     public async Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default)
     {

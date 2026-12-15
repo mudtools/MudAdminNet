@@ -1412,7 +1412,9 @@ public sealed partial class MafAiChatClient(
         CancellationToken ct)
     {
         var userId = currentUser.UserId ?? 0;
-        var limit = await quotaResolver.ResolveAsync(userId, conversation.Model.ModelKey, currentUser.DeptId, ct);
+        // 角色与部门取会话快照：每轮解析零目录查询，角色授权后下一次请求即按新角色生效
+        var subject = new AiQuotaSubject(userId, currentUser.DeptId, RoleIds(currentUser));
+        var limit = await quotaResolver.ResolveAsync(subject, conversation.Model.ModelKey, false, ct);
         var inputTokens = CountInputTokens(conversation);
         var result = await quotaReserver.TryReserveAsync(userId, conversation.Model.ModelKey, limit, inputTokens, ct);
         if (!result.Allowed)

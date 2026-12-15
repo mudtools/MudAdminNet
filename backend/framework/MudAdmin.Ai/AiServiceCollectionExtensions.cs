@@ -122,9 +122,10 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
         // 配额原子预留：次数与 token 双维度 Redis Lua 预扣/归还（依赖 IAtomicScript/IAiUsageStore）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
-        // 额度解析（用户级 > 部门链就近 > 模型默认）：Singleton 快照，与模型清单同口径失效
-        services.TryAddSingleton<AiQuotaResolver>();
-        services.TryAddSingleton<IAiQuotaResolver>(provider => provider.GetRequiredService<AiQuotaResolver>());
+        // 额度解析（用户直配 > 组织/授权取严 > 全局默认 > 模型默认）：Singleton 快照，与模型清单同口径失效
+        // 必须用 Replace：组合根先注册了 NullAiQuotaResolver 占位，TryAdd 会保留空实现
+        services.Replace(ServiceDescriptor.Singleton<AiQuotaResolver, AiQuotaResolver>());
+        services.Replace(ServiceDescriptor.Singleton<IAiQuotaResolver>(provider => provider.GetRequiredService<AiQuotaResolver>()));
         // 非对话模型调用的成本归因：索引/检索侧共用，写失败只告警
         services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
         // 索引期关键词/问题增强：只依赖默认 Chat 模型；不占对话配额，失败一律降级为空。
