@@ -86,7 +86,7 @@ public sealed class ExecutionEndReferenceArchitectureTests
     }
 
     /// <summary>
-    /// 端口兜底必须集中在 Infrastructure.Hosting（docs/需求说明-01-系统基础设施.md /）：
+    /// 端口兜底必须集中在 MudAdmin.Hosting（docs/需求说明-01-系统基础设施.md /）：
     /// 执行端宿主在 Program.cs 里自带端口占位实现会让兜底再次散落，且真实实现装配顺序难以核对。
     /// </summary>
     [Fact]
@@ -105,7 +105,7 @@ public sealed class ExecutionEndReferenceArchitectureTests
         Assert.DoesNotMatch(PortStubPattern, "internal static partial class StartupLog");
 
         Assert.True(offenders.Count == 0,
-            "执行端宿主自带端口占位实现，端口兜底应统一放 MudAdmin.Infrastructure.Hosting：\n  "
+            "执行端宿主自带端口占位实现，端口兜底应统一放 MudAdmin.Hosting：\n  "
             + string.Join("\n  ", offenders));
     }
 

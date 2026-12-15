@@ -329,6 +329,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.Depth).Name("depth").IsNullable(false).Position(19);
             // 有序降级链（如 m1→m2→m3）需要更长字段，单层来源装不下整条链
             a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(200).Position(6);
+            // 场景维度可空：存量行无值，读侧按对话归并，避免自动加列时给老数据强加默认
+            a.Property(p => p.Scene).Name("scene").IsNullable(true).StringLength(20).Position(20);
             a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(7);
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(8);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(9);

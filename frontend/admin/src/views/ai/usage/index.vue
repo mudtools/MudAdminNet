@@ -24,7 +24,13 @@ const days = ref(7);
 const loading = ref(false);
 const overview = ref<AiUsageOverview>();
 
-const rows = computed<AiUsageItem[]>(() => overview.value?.items ?? []);
+// 汇总行按 模型 + 场景 唯一，用组合键避免同模型跨场景时行 id 冲突
+const rows = computed<(AiUsageItem & { rowKey: string })[]>(() =>
+  (overview.value?.items ?? []).map((item) => ({
+    ...item,
+    rowKey: `${item.modelKey}:${item.scene}`,
+  })),
+);
 
 const tableRef = useTemplateRef<VxeGridInstance<AiUsageItem>>('tableRef');
 
@@ -36,9 +42,32 @@ const gridOptions = withDefaultVxeGridOptions<AiUsageItem>({
   pagerConfig: { enabled: false },
   // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
   proxyConfig: { autoLoad: false },
-  rowConfig: { keyField: 'modelKey' },
+  rowConfig: { keyField: 'rowKey' },
   id: 'ai-usage-index',
 });
+
+const SCENE_COLORS = {
+  chat: 'blue',
+  index: 'orange',
+  retrieval: 'cyan',
+  memory: 'purple',
+} as const;
+
+const SCENE_LABELS = {
+  chat: () => t('pages.ai.usage.scenes.chat'),
+  index: () => t('pages.ai.usage.scenes.index'),
+  retrieval: () => t('pages.ai.usage.scenes.retrieval'),
+  memory: () => t('pages.ai.usage.scenes.memory'),
+} as const;
+
+/** 场景标签：未知场景原样展示，颜色退化为中性灰 */
+function sceneLabel(row: AiUsageItem) {
+  return SCENE_LABELS[row.scene as keyof typeof SCENE_LABELS]?.() ?? row.scene;
+}
+
+function sceneColor(row: AiUsageItem) {
+  return SCENE_COLORS[row.scene as keyof typeof SCENE_COLORS] ?? 'default';
+}
 
 /** 成功率：后端给 0~1 的比例，这里转百分比（整体与单模型同一口径） */
 function percent(value: number) {
@@ -237,6 +266,9 @@ onMounted(load);
                   </div>
                 </div>
               </div>
+            </template>
+            <template #scene="{ row }">
+              <Tag :color="sceneColor(row)">{{ sceneLabel(row) }}</Tag>
             </template>
             <template #failures="{ row }">
               <Tag :color="row.failures > 0 ? 'red' : 'green'">

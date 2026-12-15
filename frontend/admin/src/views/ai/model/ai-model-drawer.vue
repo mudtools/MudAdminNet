@@ -610,6 +610,12 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
         );
       } else {
         formData.value = getDefaultValues();
+      }
+
+      // 必须等目录就绪再做自动套用判断：否则空态引导传入的 presetKey 会扑空，
+      // 表现为「只有第二次打开抽屉才生效」
+      await presetReady;
+      if (!isUpdate.value) {
         // 空态引导传入 presetKey + presetType：套用该用途的第一个模板（用户只需补密钥）
         const preset = presets.value.find(
           (item) => item.key === incomingPreset,
@@ -625,7 +631,6 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
           applyPreset(preset, model, true);
         }
       }
-      await presetReady;
       await loadFallbackOptions(formData.value.modelKey);
       await markInitialized();
     } catch (error) {
@@ -642,7 +647,14 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
 async function handleConfirm() {
   try {
     drawerApi.lock(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      // antd 校验不通过会 reject：字段下方已标红，这里补一条整体提示，
+      // 否则用户看到的是「点了保存没反应」，会误以为已保存
+      window.message.warning(t('pages.ai.model.formValidateFailed'));
+      return;
+    }
     if (needsApiKeyConfirm.value) {
       const proceed = await confirmMissingApiKey();
       if (!proceed) {
@@ -658,6 +670,7 @@ async function handleConfirm() {
     emit('reload');
     drawerApi.close();
   } catch (error) {
+    // 业务码与网络异常由请求层统一提示，这里兜底未预期异常
     console.error(error);
   } finally {
     drawerApi.lock(false);

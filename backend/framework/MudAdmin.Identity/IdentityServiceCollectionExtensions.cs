@@ -15,7 +15,7 @@ public static class IdentityServiceCollectionExtensions
 {
     public static IServiceCollection AddMudAdminIdentity(this IServiceCollection services, IConfiguration configuration)
     {
-        // 当前用户上下文已下沉到 Infrastructure.Hosting（Web/执行端组合根各自 TryAdd），
+        // 当前用户上下文已下沉到 MudAdmin.Hosting（Web/执行端组合根各自 TryAdd），
         // 此处不再注册，避免 Identity 反向依赖宿主装配。
 
         // 密码哈希端口（BCrypt，兼容 hutool 存量哈希；不引入 ASP.NET Core Identity 管线）

@@ -151,6 +151,7 @@ export function aiKnowledgeUpload(
   id: ID,
   file: Blob,
   ocrMode?: AiKnowledgeOcrMode,
+  onProgress?: (percent: number) => void,
 ) {
   const formData = new FormData();
   formData.append('file', file);
@@ -159,6 +160,16 @@ export function aiKnowledgeUpload(
     formData,
     {
       headers: { 'Content-Type': ContentTypeEnum.FORM_DATA },
+      // 底层 axios 适配器支持进度回调；不支持时只是不更新百分比
+      onUploadProgress: onProgress
+        ? (event: { loaded: number; total?: number }) => {
+            if (event.total && event.total > 0) {
+              onProgress(
+                Math.min(100, Math.round((event.loaded / event.total) * 100)),
+              );
+            }
+          }
+        : undefined,
       params: ocrMode ? { ocrMode } : undefined,
       timeout: 5 * 60 * 1000,
     },

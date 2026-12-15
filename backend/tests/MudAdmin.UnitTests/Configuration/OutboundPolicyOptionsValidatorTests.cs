@@ -1,4 +1,4 @@
-using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Hosting.Configuration;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Configuration;

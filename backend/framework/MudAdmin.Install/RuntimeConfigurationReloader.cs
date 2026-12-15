@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Caching.Redis;
-using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Hosting.Configuration;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
 namespace MudAdmin.Install;

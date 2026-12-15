@@ -252,6 +252,7 @@ export function slugifyModelKey(name: string): string {
  * - 非 Chat 模板清空采样参数/工具位/视觉位/降级链（调用方随后仍应走 `normalizeAiModelFormValues` 兜底）；
  * - `modelKey` 为空，或仍等于上次自动生成值时才联动；
  * - `displayName` 同理；
+ * - `baseUrl` 只在该模板给出了端点时写入，否则保留用户已填值；
  * - `timeoutSeconds` 只在预设给出且当前仍是默认 60 时改写。
  */
 export function applyProviderPreset(
@@ -263,7 +264,7 @@ export function applyProviderPreset(
 ): { auto: AutoFilled; next: Partial<AiModel> } {
   const next: Partial<AiModel> = {
     ...current,
-    baseUrl: preset.baseUrl ?? '',
+    baseUrl: preset.baseUrl || current.baseUrl || '',
     modelName: model.name,
     modelType: model.modelType,
     provider: preset.key,

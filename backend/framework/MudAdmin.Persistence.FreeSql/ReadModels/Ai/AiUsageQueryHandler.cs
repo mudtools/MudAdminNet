@@ -34,54 +34,61 @@ public sealed class GetAiUsageOverviewQueryHandler(
         // 父行 = 用户实际发起的一次请求；子行（ParentTurnId 非空）只贡献 token，不重复计数
         ISelect<SysAiUsage> ParentRows() => Window().Where(a => a.ParentTurnId == null);
 
+        // 按「模型 + 场景」分组：对话与后台链路（索引/检索/记忆）分列统计，互不污染指标；
+        // 历史行 Scene 为空统一按对话归并，避免加列后老数据整片落进 null 分组。
         var stats = await ParentRows()
-            .GroupBy(a => a.ModelKey)
+            .GroupBy(a => new { a.ModelKey, Scene = a.Scene ?? AiUsageScenes.Chat })
             .ToListAsync(g => new
             {
-                ModelKey = g.Key,
+                g.Key.ModelKey,
+                g.Key.Scene,
                 Calls = g.Count(),
                 Duration = (int)g.Sum(g.Value.DurationMs)
             }, cancellationToken);
 
         var failures = await ParentRows()
             .Where(a => !a.Success)
-            .GroupBy(a => a.ModelKey)
-            .ToListAsync(g => new { ModelKey = g.Key, Count = g.Count() }, cancellationToken);
+            .GroupBy(a => new { a.ModelKey, Scene = a.Scene ?? AiUsageScenes.Chat })
+            .ToListAsync(g => new { g.Key.ModelKey, g.Key.Scene, Count = g.Count() }, cancellationToken);
 
         var names = await ParentRows()
-            .GroupBy(a => a.ModelKey)
-            .ToListAsync(g => new { ModelKey = g.Key, ModelName = g.Max(g.Value.ModelName) }, cancellationToken);
+            .GroupBy(a => new { a.ModelKey, Scene = a.Scene ?? AiUsageScenes.Chat })
+            .ToListAsync(g => new { g.Key.ModelKey, g.Key.Scene, ModelName = g.Max(g.Value.ModelName) },
+                cancellationToken);
 
         var degradedCalls = (int)await ParentRows().Where(a => a.DegradedFrom != null).CountAsync(cancellationToken);
 
         // token 含子轮：子智能体的模型调用也是真实成本
         var tokenStats = await Window()
-            .GroupBy(a => a.ModelKey)
+            .GroupBy(a => new { a.ModelKey, Scene = a.Scene ?? AiUsageScenes.Chat })
             .ToListAsync(g => new
             {
-                ModelKey = g.Key,
+                g.Key.ModelKey,
+                g.Key.Scene,
                 Input = (int)g.Sum(g.Value.InputTokens),
                 Output = (int)g.Sum(g.Value.OutputTokens)
             }, cancellationToken);
 
-        var failureMap = failures.ToDictionary(item => item.ModelKey, item => item.Count, StringComparer.Ordinal);
+        var failureMap = failures.ToDictionary(item => (item.ModelKey, item.Scene), item => item.Count);
         var nameMap = names
             .Where(item => !string.IsNullOrWhiteSpace(item.ModelName))
-            .ToDictionary(item => item.ModelKey, item => item.ModelName!, StringComparer.Ordinal);
-        var tokenMap = tokenStats.ToDictionary(item => item.ModelKey, item => (item.Input, item.Output),
-            StringComparer.Ordinal);
+            .ToDictionary(item => (item.ModelKey, item.Scene), item => item.ModelName!);
+        var tokenMap = tokenStats.ToDictionary(item => (item.ModelKey, item.Scene),
+            item => (item.Input, item.Output));
 
         var items = stats
             .Select(item => new AiUsageItem(
                 item.ModelKey,
-                nameMap.GetValueOrDefault(item.ModelKey),
+                nameMap.GetValueOrDefault((item.ModelKey, item.Scene)),
+                item.Scene,
                 item.Calls,
-                failureMap.GetValueOrDefault(item.ModelKey),
-                tokenMap.TryGetValue(item.ModelKey, out var tokens) ? tokens.Input : 0,
-                tokenMap.TryGetValue(item.ModelKey, out tokens) ? tokens.Output : 0,
+                failureMap.GetValueOrDefault((item.ModelKey, item.Scene)),
+                tokenMap.TryGetValue((item.ModelKey, item.Scene), out var tokens) ? tokens.Input : 0,
+                tokenMap.TryGetValue((item.ModelKey, item.Scene), out tokens) ? tokens.Output : 0,
                 item.Calls == 0 ? 0 : item.Duration / item.Calls))
             .OrderByDescending(item => item.Calls)
             .ThenBy(item => item.ModelKey, StringComparer.Ordinal)
+            .ThenBy(item => item.Scene, StringComparer.Ordinal)
             .ToList();
 
         var totalCalls = items.Sum(item => item.Calls);

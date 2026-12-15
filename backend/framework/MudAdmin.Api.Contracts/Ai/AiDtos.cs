@@ -260,10 +260,14 @@ public sealed record AiRuntimeInfo(
 /// <summary>保存用户默认模型（POST /ai/preference；模型必须存在且启用）</summary>
 public sealed record AiPreferenceRequest(string? ModelKey);
 
-/// <summary>单个模型的用量聚合（运营看板一行）</summary>
+/// <summary>
+/// 单个「模型 + 场景」的用量聚合（运营看板一行）：对话、索引、检索、记忆分开统计，
+/// 避免后台任务成本混进对话指标；Scene 为空的历史行按对话归并。
+/// </summary>
 public sealed record AiUsageItem(
     string ModelKey,
     string? ModelName,
+    string Scene,
     int Calls,
     int Failures,
     int InputTokens,

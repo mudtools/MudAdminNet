@@ -1,9 +1,9 @@
 using System.Globalization;
 
 using MudAdmin.Application;
-using MudAdmin.Infrastructure.Configuration;
-using MudAdmin.Infrastructure.Hosting;
-using MudAdmin.Infrastructure.Observability;
+using MudAdmin.Hosting.Configuration;
+using MudAdmin.Hosting;
+using MudAdmin.Hosting.Observability;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;

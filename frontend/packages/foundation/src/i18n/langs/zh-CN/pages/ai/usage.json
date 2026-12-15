@@ -1,6 +1,6 @@
 {
   "title": "AI 用量分析",
-  "subtitle": "只统计已落库的对话调用（配置错误 / 配额拒绝不计入）",
+  "subtitle": "统计已落库的模型调用并按场景拆分（索引 / 检索 / 记忆等，不混入对话口径）",
   "last7Days": "近 7 天",
   "last30Days": "近 30 天",
   "last90Days": "近 90 天",
@@ -10,8 +10,15 @@
   "degradedCalls": "降级次数",
   "tokens": "Token（入 / 出）",
   "avgDuration": "平均耗时",
-  "modelSummary": "按模型汇总",
+  "modelSummary": "按模型与场景汇总",
   "model": "模型",
+  "scene": "场景",
+  "scenes": {
+    "chat": "对话",
+    "index": "索引",
+    "retrieval": "检索",
+    "memory": "记忆"
+  },
   "calls": "调用",
   "failures": "失败",
   "empty": "所选窗口内没有调用记录"

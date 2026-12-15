@@ -2,10 +2,10 @@
 import type {
   AiKnowledgeOcrMode,
   AiKnowledgeOpsDocument,
-} from '@/api/ai/knowledge/model';
-import type { MenuProps } from 'antdv-next';
+} from "@/api/ai/knowledge/model"
+import type { MenuProps } from "antdv-next"
 
-import { computed, h } from 'vue';
+import { computed, h } from "vue"
 
 import {
   DeleteOutlined,
@@ -14,114 +14,114 @@ import {
   StopOutlined,
   SyncOutlined,
   ThunderboltOutlined,
-} from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
-import { Button, Dropdown, Empty, Table, Tag, Tooltip } from 'antdv-next';
+} from "@antdv-next/icons"
+import { formatDateTime } from "@mud/foundation"
+import { useI18n } from "@mud/ui/locales"
+import { Button, Dropdown, Empty, Table, Tag, Tooltip } from "antdv-next"
 
 import {
   documentStageOf,
   isReprocessableStatus,
   ocrModeLabelKey,
-} from '../../utils/helpers';
-import { ocrFailureKindOptions } from '../data';
+} from "../../utils/helpers"
+import { ocrFailureKindOptions } from "../data"
 
 const props = defineProps<{
-  hasRemoveAccess: boolean;
-  hasReprocessAccess: boolean;
+  hasRemoveAccess: boolean
+  hasReprocessAccess: boolean
   /** 加载态交给 Table 内置遮罩，便于表体 flex 铺满、分页贴底。 */
-  loading: boolean;
+  loading: boolean
   /** 无任何知识库时展示引导文案，区别于「有库但无数据」。 */
-  noKnowledge: boolean;
+  noKnowledge: boolean
   /** 分页状态由页面持有，切换时抛给页面重新拉取。 */
-  pager: { pageNum: number; pageSize: number; total: number };
+  pager: { pageNum: number; pageSize: number; total: number }
   /** 当前页文档行。 */
-  rows: AiKnowledgeOpsDocument[];
+  rows: AiKnowledgeOpsDocument[]
   /** 跨库批量操作依赖页面级选中态。 */
-  selectedRowKeys: string[];
-}>();
+  selectedRowKeys: string[]
+}>()
 
 const emit = defineEmits<{
-  cancel: [row: AiKnowledgeOpsDocument];
-  change: [pagination: { current?: number; pageSize?: number }];
-  openWorkspace: [row: AiKnowledgeOpsDocument];
-  remove: [row: AiKnowledgeOpsDocument];
-  reprocess: [row: AiKnowledgeOpsDocument, mode?: AiKnowledgeOcrMode];
-  selectionChange: [keys: (number | string)[]];
-}>();
+  cancel: [row: AiKnowledgeOpsDocument]
+  change: [pagination: { current?: number; pageSize?: number }]
+  openWorkspace: [row: AiKnowledgeOpsDocument]
+  remove: [row: AiKnowledgeOpsDocument]
+  reprocess: [row: AiKnowledgeOpsDocument, mode?: AiKnowledgeOcrMode]
+  selectionChange: [keys: (number | string)[]]
+}>()
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+  t: (key: string, params?: Record<string, unknown>) => string
+}
 
 const columns = computed(() => [
   {
-    dataIndex: 'knowledgeName',
-    key: 'knowledgeName',
-    title: t('pages.ai.knowledge.columnKnowledge'),
+    dataIndex: "knowledgeName",
+    key: "knowledgeName",
+    title: t("pages.ai.knowledge.columnKnowledge"),
     width: 140,
     ellipsis: true,
   },
   {
-    dataIndex: 'fileName',
-    key: 'fileName',
-    title: t('pages.ai.knowledge.columnFile'),
+    dataIndex: "fileName",
+    key: "fileName",
+    title: t("pages.ai.knowledge.columnFile"),
     ellipsis: true,
   },
   {
-    key: 'stage',
-    title: t('pages.ai.knowledge.columnStage'),
+    key: "stage",
+    title: t("pages.ai.knowledge.columnStage"),
     width: 150,
   },
   {
-    key: 'ocr',
-    title: t('pages.ai.knowledge.defaultOcrModeLabel'),
+    key: "ocr",
+    title: t("pages.ai.knowledge.defaultOcrModeLabel"),
     width: 130,
   },
   {
-    key: 'failure',
-    title: t('pages.ai.knowledge.columnFailureReason'),
+    key: "failure",
+    title: t("pages.ai.knowledge.columnFailureReason"),
     width: 200,
     ellipsis: true,
   },
   {
-    dataIndex: 'updateTime',
-    key: 'updateTime',
-    title: t('pages.ai.knowledge.updateTime'),
+    dataIndex: "updateTime",
+    key: "updateTime",
+    title: t("pages.ai.knowledge.updateTime"),
     width: 170,
   },
   {
-    key: 'operations',
-    title: t('pages.ai.knowledge.columnOperations'),
+    key: "operations",
+    title: t("pages.ai.knowledge.columnOperations"),
     width: 180,
-    fixed: 'right' as const,
+    fixed: "right" as const,
   },
-]);
+])
 
 function stageOf(row: AiKnowledgeOpsDocument) {
-  return documentStageOf(row.status, row.vectorSyncStatus);
+  return documentStageOf(row.status, row.vectorSyncStatus)
 }
 
 function failureReason(row: AiKnowledgeOpsDocument): null | string {
-  return row.lastError || row.vectorSyncError || null;
+  return row.lastError || row.vectorSyncError || null
 }
 
 function ocrFailureKindLabelKey(kind: string): null | string {
-  const match = ocrFailureKindOptions.find((option) => option.value === kind);
-  return match ? match.label.split('.').pop()! : null;
+  const match = ocrFailureKindOptions.find((option) => option.value === kind)
+  return match ? match.label.split(".").pop()! : null
 }
 
 function unreadablePages(row: AiKnowledgeOpsDocument): number {
   if (!row.unreadablePages) {
-    return 0;
+    return 0
   }
-  return row.unreadablePages.split(',').filter(Boolean).length;
+  return row.unreadablePages.split(",").filter(Boolean).length
 }
 
 function canCancel(row: AiKnowledgeOpsDocument): boolean {
   return (
-    props.hasReprocessAccess && row.canReprocess && row.status === 'Processing'
-  );
+    props.hasReprocessAccess && row.canReprocess && row.status === "Processing"
+  )
 }
 
 /** 与单库列表一致：处理中/待处理交给后台，不重复提交 */
@@ -130,11 +130,11 @@ function canReprocess(row: AiKnowledgeOpsDocument): boolean {
     props.hasReprocessAccess &&
     row.canReprocess &&
     isReprocessableStatus(row.status)
-  );
+  )
 }
 
 function canRemove(row: AiKnowledgeOpsDocument): boolean {
-  return props.hasRemoveAccess && row.canRemove;
+  return props.hasRemoveAccess && row.canRemove
 }
 
 /**
@@ -142,93 +142,83 @@ function canRemove(row: AiKnowledgeOpsDocument): boolean {
  * 否则多个文字按钮会把文件列挤窄；重跑档位与工作台页保持一致。
  */
 function actionItems(
-  row: AiKnowledgeOpsDocument,
-): NonNullable<MenuProps['items']> {
-  const items: NonNullable<MenuProps['items']> = [];
+  row: AiKnowledgeOpsDocument
+): NonNullable<MenuProps["items"]> {
+  const items: NonNullable<MenuProps["items"]> = []
   if (canReprocess(row)) {
     items.push({
       icon: h(SyncOutlined),
-      key: 'reprocess',
-      label: t('pages.ai.knowledge.reprocessAction'),
-    });
+      key: "reprocess",
+      label: t("pages.ai.knowledge.reprocessAction"),
+    })
     items.push({
       icon: h(ThunderboltOutlined),
-      key: 'basicReprocess',
-      label: t('pages.ai.knowledge.basicReprocessAction'),
-    });
+      key: "basicReprocess",
+      label: t("pages.ai.knowledge.basicReprocessAction"),
+    })
     items.push({
       icon: h(ThunderboltOutlined),
-      key: 'enhancedReprocess',
-      label: t('pages.ai.knowledge.enhancedReprocessAction'),
-    });
+      key: "enhancedReprocess",
+      label: t("pages.ai.knowledge.enhancedReprocessAction"),
+    })
     items.push({
       icon: h(ThunderboltOutlined),
-      key: 'visionReprocess',
-      label: t('pages.ai.knowledge.visionReprocessAction'),
-    });
+      key: "visionReprocess",
+      label: t("pages.ai.knowledge.visionReprocessAction"),
+    })
   }
   items.push({
     disabled: !canCancel(row),
     icon: h(StopOutlined),
-    key: 'cancel',
-    label: t('pages.ai.knowledge.cancelIndexAction'),
-  });
+    key: "cancel",
+    label: t("pages.ai.knowledge.cancelIndexAction"),
+  })
   items.push({
     danger: true,
     disabled: !canRemove(row),
     icon: h(DeleteOutlined),
-    key: 'remove',
-    label: t('pages.common.delete'),
-  });
-  return items;
+    key: "remove",
+    label: t("pages.common.delete"),
+  })
+  return items
 }
 
 /** 下拉动作分发：确认等副作用由父级处理，这里只转换成对应事件。 */
 function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
   switch (key) {
-    case 'basicReprocess':
-      emit('reprocess', row, 'Basic');
-      break;
-    case 'cancel':
-      emit('cancel', row);
-      break;
-    case 'enhancedReprocess':
-      emit('reprocess', row, 'Enhanced');
-      break;
-    case 'remove':
-      emit('remove', row);
-      break;
-    case 'reprocess':
-      emit('reprocess', row);
-      break;
-    case 'visionReprocess':
-      emit('reprocess', row, 'Vision');
-      break;
+    case "basicReprocess":
+      emit("reprocess", row, "Basic")
+      break
+    case "cancel":
+      emit("cancel", row)
+      break
+    case "enhancedReprocess":
+      emit("reprocess", row, "Enhanced")
+      break
+    case "remove":
+      emit("remove", row)
+      break
+    case "reprocess":
+      emit("reprocess", row)
+      break
+    case "visionReprocess":
+      emit("reprocess", row, "Vision")
+      break
   }
 }
 </script>
 
 <template>
   <div class="document-table-region flex min-h-0 flex-1 flex-col">
-    <Table
-      :columns="columns"
-      :data-source="rows"
-      :loading="loading"
-      :pagination="{
+    <Table :columns="columns" :data-source="rows" :loading="loading" :pagination="{
         current: pager.pageNum,
         pageSize: pager.pageSize,
         total: pager.total,
         showSizeChanger: true,
-      }"
-      :row-selection="{
+      }" :row-selection="{
         selectedRowKeys,
         onChange: (keys: (number | string)[]) => emit('selectionChange', keys),
-      }"
-      row-key="id"
-      size="small"
-      :scroll="{ x: 1200, y: '100%' }"
-      @change="emit('change', $event)"
-    >
+      }" row-key="id" size="small" :scroll="{ x: 1200, y: '100%' }" @change="emit('change', $event)">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'knowledgeName'">
           <span class="block truncate">{{ record.knowledgeName }}</span>
@@ -246,13 +236,10 @@ function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
             <Tag :color="stageOf(record).color">
               {{ $t(`pages.ai.knowledge.${stageOf(record).key}`) }}
             </Tag>
-            <span
-              v-if="
+            <span v-if="
                 record.status === 'Processing' ||
                 record.vectorSyncStatus === 'Syncing'
-              "
-              class="text-muted-foreground text-xs"
-            >
+              " class="text-muted-foreground text-xs">
               {{
                 $t('pages.ai.knowledge.stageProgressTip', {
                   percent: record.indexProgress,
@@ -294,10 +281,7 @@ function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
               {{ failureReason(record) }}
             </span>
           </Tooltip>
-          <span
-            v-if="!failureReason(record) && !record.ocrFailureKind"
-            class="text-muted-foreground"
-          >
+          <span v-if="!failureReason(record) && !record.ocrFailureKind" class="text-muted-foreground">
             —
           </span>
         </template>
@@ -308,23 +292,14 @@ function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
         </template>
         <template v-else-if="column.key === 'operations'">
           <div class="flex items-center gap-1">
-            <Button
-              size="small"
-              type="link"
-              :icon="h(ExportOutlined)"
-              @click="emit('openWorkspace', record)"
-            >
+            <Button size="small" type="link" :icon="h(ExportOutlined)" @click="emit('openWorkspace', record)">
               {{ $t('pages.ai.knowledge.opsOpenWorkspace') }}
             </Button>
-            <Dropdown
-              v-if="actionItems(record).length > 0"
-              :menu="{
+            <Dropdown v-if="actionItems(record).length > 0" :menu="{
                 items: actionItems(record),
                 onClick: (info: { key: number | string }) =>
                   handleRowAction(String(info.key), record),
-              }"
-              :trigger="['click']"
-            >
+              }" :trigger="['click']">
               <Button :icon="h(MoreOutlined)" size="small" type="link">
                 {{ $t('pages.common.more') }}
               </Button>
@@ -333,13 +308,11 @@ function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
         </template>
       </template>
       <template #emptyText>
-        <Empty
-          :description="
+        <Empty :description="
             noKnowledge
               ? $t('pages.ai.knowledge.opsNoKnowledge')
               : $t('pages.ai.knowledge.opsNoData')
-          "
-        />
+          " />
       </template>
     </Table>
   </div>

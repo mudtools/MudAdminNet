@@ -119,6 +119,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
         // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript/IAiUsageStore）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
+        // 非对话模型调用的成本归因：索引/检索侧共用，写失败只告警
+        services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
         // 索引期关键词/问题增强：只依赖默认 Chat 模型与可选配额端口；失败一律降级为空。
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
         // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。

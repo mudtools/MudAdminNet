@@ -1,3 +1,5 @@
+using MudAdmin.Api.Contracts.Ai;
+
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
@@ -26,7 +28,9 @@ public sealed record AiUsageEntry(
     /// <summary>实际发起本次调用的子智能体标识（顶层请求为 null）</summary>
     long? SubAgentId = null,
     /// <summary>引用链深度（顶层为 0，每下钻一层 +1）</summary>
-    int Depth = 0);
+    int Depth = 0,
+    /// <summary>场景标识（<see cref="AiUsageScenes"/>）；空值按对话处理，兼容历史行</summary>
+    string? Scene = null);
 
 /// <summary>
 /// AI 用量仓储端口（sys_ai_usage）：

@@ -7326,6 +7326,7 @@
     "AiUsageItem": {
       "modelKey": "string",
       "modelName": "string?",
+      "scene": "string",
       "calls": "union(integer|string)",
       "failures": "union(integer|string)",
       "inputTokens": "union(integer|string)",

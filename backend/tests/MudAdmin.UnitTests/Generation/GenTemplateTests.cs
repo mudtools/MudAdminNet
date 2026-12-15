@@ -264,7 +264,7 @@ public class GenTemplateTests
         Assert.Contains("MudAdmin.SharedKernel.csproj", csproj);
         Assert.Contains("MudAdmin.Api.Contracts.csproj", csproj);
         Assert.Contains("MudAdmin.Infrastructure.Abstractions.csproj", csproj);
-        Assert.DoesNotContain("MudAdmin.Infrastructure.csproj", csproj);
+        Assert.DoesNotContain("MudAdmin.Hosting.csproj", csproj);
         Assert.DoesNotContain("MudAdmin.Domain.csproj", csproj);
         Assert.Contains("public static class SystemModule", module);
         Assert.Contains("AddMudAdminSystemModule(this IServiceCollection services)", module);

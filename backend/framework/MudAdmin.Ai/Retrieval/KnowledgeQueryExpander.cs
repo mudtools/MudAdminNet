@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -15,7 +17,8 @@ namespace MudAdmin.Ai.Retrieval;
 /// <see cref="LlmQueryExpander.Parse"/>，不复制第二套 prompt，两链路扩展语义一致。
 /// 模型键为空取全局默认<b>文本</b>聊天模型（预览无会话语义，不用会话模型）；未配置/不支持/失败
 /// 一律返回空列表，绝不抛出（退化为单查询）。配额按 <paramref name="userId"/> 预扣，零产出或失败即归还：
-/// 预览是真实用户操作，配额必须可归属，否则用量记录失真。
+/// 预览是真实用户操作，配额必须可归属，否则用量记录失真。成功/失败均按检索场景落一行
+/// <c>sys_ai_usage</c>（写失败只告警），配额超限时未触达模型不落行。
 /// </summary>
 public sealed partial class KnowledgeQueryExpander(
     IAiModelRegistry modelRegistry,
@@ -23,7 +26,8 @@ public sealed partial class KnowledgeQueryExpander(
     IOptions<AiRagOptions> ragOptions,
     ILoggerFactory loggerFactory,
     IAiQuotaReserver? quotaReserver = null,
-    IAiPromptSlotProvider? slotProvider = null) : IAiKnowledgeQueryExpander
+    IAiPromptSlotProvider? slotProvider = null,
+    IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeQueryExpander
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger<KnowledgeQueryExpander>();
 
@@ -60,6 +64,7 @@ public sealed partial class KnowledgeQueryExpander(
             reserved = true;
         }
 
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -76,6 +81,8 @@ public sealed partial class KnowledgeQueryExpander(
                 [new ChatMessage(ChatRole.User, $"<用户问题>\n{query}\n</用户问题>\n\n请输出 {variants} 条。")],
                 session, cancellationToken: timeout.Token);
 
+            // Agent 响应不回传 token（与重排同口径），按 0 记：调用次数与耗时仍是真实成本
+            await RecordAsync(userId, model, startedAt, 0, 0, success: true);
             var parsed = LlmQueryExpander.Parse(response.Text, query, variants);
             if (parsed.Count == 0)
             {
@@ -99,12 +106,24 @@ public sealed partial class KnowledgeQueryExpander(
             }
             throw;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException ex)
+        {
+            // 单次超时（调用方未取消）：已触达模型，按失败记一行后降级为单查询
+            if (reserved)
+            {
+                await ReleaseAsync(userId, model.ModelKey);
+            }
+            await RecordAsync(userId, model, startedAt, 0, 0, success: false);
+            Log.LogExpandFailed(_logger, ex, model.ModelKey);
+            return [];
+        }
+        catch (Exception ex)
         {
             if (reserved)
             {
                 await ReleaseAsync(userId, model.ModelKey);
             }
+            await RecordAsync(userId, model, startedAt, 0, 0, success: false);
             Log.LogExpandFailed(_logger, ex, model.ModelKey);
             return [];
         }
@@ -137,6 +156,13 @@ public sealed partial class KnowledgeQueryExpander(
 
         return matched;
     }
+
+    /// <summary>按检索场景记一行；写失败只告警，不影响检索主流程。</summary>
+    private Task RecordAsync(long userId, AiModelDescriptor model, long startedAt, int input, int output, bool success)
+        => usageRecorder is null
+            ? Task.CompletedTask
+            : usageRecorder.RecordAsync(userId, model.ModelKey, model.ModelName, AiUsageScenes.Retrieval,
+                startedAt, input, output, success, CancellationToken.None);
 
     /// <summary>配额只计真正产出的调用：失败/零产出必须归还，归还失败不影响主流程。</summary>
     private async Task ReleaseAsync(long userId, string modelKey)

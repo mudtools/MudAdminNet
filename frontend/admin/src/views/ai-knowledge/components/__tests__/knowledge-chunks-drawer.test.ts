@@ -76,15 +76,28 @@ vi.mock('antdv-next', async () => {
       },
     },
     Spin: passthrough('Spin', ['spinning']),
-    Table: passthrough('Table', [
-      'columns',
-      'dataSource',
-      'pagination',
-      'rowKey',
-      'rowClassName',
-      'size',
-      'onChange',
-    ]),
+    Table: {
+      name: 'Table',
+      props: [
+        'columns',
+        'dataSource',
+        'loading',
+        'pagination',
+        'rowKey',
+        'rowClassName',
+        'scroll',
+        'size',
+        'onChange',
+      ],
+      setup(props: any) {
+        return () =>
+          h('div', {
+            class: 'table',
+            'data-loading': String(Boolean(props.loading)),
+            'data-scroll-y': (props.scroll as { y?: string })?.y ?? '',
+          });
+      },
+    },
     Tag: passthrough('Tag', ['color']),
     Tooltip: passthrough('Tooltip', ['title']),
   };
@@ -133,6 +146,24 @@ describe('知识分段抽屉', () => {
       pageSize: 20,
     });
     expect(wrapper.find('.empty').text()).toBe('没有匹配该关键词的分段');
+  });
+
+  it('分段表格占满抽屉剩余高度并由表体内部滚动，分页贴底', async () => {
+    api.aiKnowledgeChunks.mockResolvedValue({
+      rows: [{ chunkNo: 1, content: '正文', id: 1 }],
+      total: 100,
+    });
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    const region = wrapper.find('.chunks-table-region');
+    expect(region.exists()).toBe(true);
+    expect(region.classes()).toEqual(
+      expect.arrayContaining(['flex', 'min-h-0', 'flex-1', 'flex-col']),
+    );
+    const table = wrapper.find('.table');
+    expect(table.attributes('data-scroll-y')).toBe('100%');
+    expect(table.attributes('data-loading')).toBe('false');
   });
 
   it('传入 focusChunkId 时先精确定位再按 chunkNo 估算上下文页', async () => {

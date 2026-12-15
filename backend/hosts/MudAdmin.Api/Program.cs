@@ -21,11 +21,11 @@ using MudAdmin.Api.Serialization;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Api.Composition;
-using MudAdmin.Infrastructure.Configuration;
-using MudAdmin.Infrastructure.Hosting;
+using MudAdmin.Hosting.Configuration;
+using MudAdmin.Hosting;
 using MudAdmin.Install;
 using MudAdmin.Seeding;
-using MudAdmin.Infrastructure.Observability;
+using MudAdmin.Hosting.Observability;
 using MudAdmin.Platform.Scheduling.Broadcast;
 using MudAdmin.Platform.Scheduling.Composition;
 using MudAdmin.Platform.Scheduling.Execution;
@@ -64,7 +64,7 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
     builder.Configuration.GetInstallConfigFileOverride());
 
 // 跨键一致性自检：把"要到运行期才爆炸"的组合配置提前到启动期（告警 + 拒绝启动两级）
-MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
+MudAdmin.Hosting.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,
     builder.Environment.EnvironmentName,
     warning => Console.WriteLine($"[配置自检] {warning}"),
