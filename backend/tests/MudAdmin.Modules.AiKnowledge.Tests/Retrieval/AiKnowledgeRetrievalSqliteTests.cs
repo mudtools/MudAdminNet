@@ -362,7 +362,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(new AiRerankResult([new AiRerankItem(1, 0.9), new AiRerankItem(0, 0.1)]));
 
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
@@ -373,7 +373,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Equal(1.0, result.Citations[0].Score, 6);
         Assert.Equal(300, result.Citations[1].ChunkId);
         await _rerank.Received(1).RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(),
-            Arg.Any<int>(), Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>());
+            Arg.Any<int>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<AiRerankResult>(new ServiceException("重排服务不可用")));
 
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
@@ -397,14 +397,14 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         await CreateRetriever().RetrieveAsync(Request(threshold: 0));
         await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>(),
-            Arg.Any<AiUsageContext?>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
 
         await CreateRetriever(options: new AiRagOptions { RerankEnabled = false })
             .RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
         await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>(),
-            Arg.Any<AiUsageContext?>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -421,8 +421,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         Assert.Equal(2, result.Citations.Count);
         await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>(),
-            Arg.Any<AiUsageContext?>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(new AiRerankResult([new AiRerankItem(0, 0.9), new AiRerankItem(1, 0.1)]));
 
         var unconfigured = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
@@ -630,7 +630,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<AiRerankResult>(new ServiceException("重排服务不可用")));
         var metrics = new MetricsRecorder();
         using (metrics)
@@ -828,8 +828,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var embeddings = embeddingClient ?? Substitute.For<IEmbeddingClient>();
         if (embeddingClient is null)
         {
-            embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>(),
-                Arg.Any<AiUsageContext?>())
+            embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
                 .Returns(call =>
                 {
                     ReadOnlyMemory<float> vector = call.ArgAt<IReadOnlyList<string>>(1)[0] == "无命中问题"
@@ -896,7 +896,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         public List<IReadOnlyList<string>> Calls { get; } = [];
 
         public Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
-            CancellationToken ct = default, AiUsageContext? usage = null)
+            AiUsageContext? usage = null, CancellationToken ct = default)
         {
             Calls.Add(inputs.ToArray());
             var vectors = inputs

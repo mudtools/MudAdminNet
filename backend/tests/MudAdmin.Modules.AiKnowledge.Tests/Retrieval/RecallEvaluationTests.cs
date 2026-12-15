@@ -444,7 +444,7 @@ public sealed class RecallEvaluationTests : IDisposable
     private sealed class HashingEmbeddingClient : IEmbeddingClient
     {
         public Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
-            CancellationToken ct = default, AiUsageContext? usage = null)
+            AiUsageContext? usage = null, CancellationToken ct = default)
             => Task.FromResult(new AiEmbeddingResult(modelKey, HashingEmbedding.Dimension,
                 inputs.Select(text => (ReadOnlyMemory<float>)HashingEmbedding.Embed(text)).ToArray()));
     }
@@ -456,7 +456,7 @@ public sealed class RecallEvaluationTests : IDisposable
     private sealed class ProxyRerankClient : IRerankClient
     {
         public Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
-            int topN, CancellationToken ct = default, AiUsageContext? usage = null)
+            int topN, AiUsageContext? usage = null, CancellationToken ct = default)
         {
             var queryGrams = Grams(query);
             var items = documents

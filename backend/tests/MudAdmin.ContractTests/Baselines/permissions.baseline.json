@@ -335,6 +335,9 @@
     "AiUsageController.Overview": [
       "ai:usage:list"
     ],
+    "AiUsageController.Records": [
+      "ai:usage:list"
+    ],
     "AuthController.Binding": [
       "<anonymous>"
     ],

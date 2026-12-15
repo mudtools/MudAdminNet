@@ -683,7 +683,7 @@ public sealed partial class AiKnowledgeRetriever(
 
         var startedAt = Stopwatch.GetTimestamp();
         var embedded = await embeddingClient.EmbedAsync(modelKey,
-            pending.Select(index => queries[index]).ToArray(), ct, usage);
+            pending.Select(index => queries[index]).ToArray(), usage, ct);
         AiKnowledgeMetrics.EmbedDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
         if (embedded.Vectors.Count != pending.Count)
         {
@@ -799,7 +799,7 @@ public sealed partial class AiKnowledgeRetriever(
             }
 
             var result = await rerankClient.RerankAsync(modelKey, question, inputs.ToArray(),
-                Math.Min(topK, inputs.Count), timeoutToken, usage);
+                Math.Min(topK, inputs.Count), usage, timeoutToken);
             AiKnowledgeMetrics.RerankDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
             // 送排数组是候选的子集，重排返回的下标先经 indexes 映射回原始候选下标，再按候选去重取最高分。
             var scores = new Dictionary<int, double>();

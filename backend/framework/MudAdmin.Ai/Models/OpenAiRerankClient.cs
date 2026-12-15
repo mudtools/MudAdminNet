@@ -39,7 +39,7 @@ public sealed partial class OpenAiRerankClient(
     public const string HttpClientName = "mudadmin-rerank";
 
     public async Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
-        int topN, CancellationToken ct = default, AiUsageContext? usage = null)
+        int topN, AiUsageContext? usage = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
         {

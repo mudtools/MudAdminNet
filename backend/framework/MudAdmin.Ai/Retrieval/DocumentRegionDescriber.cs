@@ -15,7 +15,7 @@ namespace MudAdmin.Ai;
 /// 产出一句中文语义描述，供索引侧建"语义占位块"。
 /// <para>
 /// 与 <see cref="KnowledgeVisionTranscriber"/> 同风格：库级/全局模型键解析、视觉能力校验、按日配额预扣；
-/// 任何未配置/失败/零产出一律返回 null（并归还配额），由抽取器降级为保留区域 section，绝不阻断索引。
+/// 未配置/失败/零产出返回 null（并归还当次预扣），成功调用正常占用每日配额，由抽取器降级为保留区域 section，绝不阻断索引。
 /// </para>
 /// <para>
 /// <b>不计入会话链路</b>：只做索引期内部调用，<em>归因到系统账号</em>（<see cref="long"/> 0）并按索引场景落一行用量；
@@ -97,35 +97,51 @@ public sealed partial class DocumentRegionDescriber(
                     new ChatMessage(ChatRole.User, contents)],
                     new ChatOptions { MaxOutputTokens = MaxOutputTokens }, timeout.Token)
                 .ConfigureAwait(false);
-            var (input, output) = AiResponseUsage.Read(response);
-            await RecordAsync(model, startedAt, input, output, success: true);
             var text = response.Text?.Trim();
             if (string.IsNullOrWhiteSpace(text))
             {
+                // 零产出与对话口径一致：归还当次预扣并按失败记账
+                if (reserved)
+                {
+                    await ReleaseAsync(model.ModelKey);
+                }
+                await RecordAsync(model, startedAt, 0, 0, success: false);
                 return null;
             }
 
+            var (input, output) = AiResponseUsage.Read(response);
+            await RecordAsync(model, startedAt, input, output, success: true);
             return text;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // 单次超时：模型侧已消耗（多半没产出），按失败记一行
+            // 单次超时：模型侧已消耗（多半没产出），归还预扣并按失败记一行
+            if (reserved)
+            {
+                await ReleaseAsync(model.ModelKey);
+            }
             await RecordAsync(model, startedAt, 0, 0, success: false);
             Log.DescribeTimeout(logger, model.ModelKey);
             return null;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            await RecordAsync(model, startedAt, 0, 0, success: false);
-            Log.DescribeFailed(logger, model.ModelKey, exception);
-            return null;
+            // 调用方主动取消：只归还当次预扣，不落失败行
+            if (reserved)
+            {
+                await ReleaseAsync(model.ModelKey);
+            }
+            throw;
         }
-        finally
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             if (reserved)
             {
-                await ReleaseAsync(model.ModelKey).ConfigureAwait(false);
+                await ReleaseAsync(model.ModelKey);
             }
+            await RecordAsync(model, startedAt, 0, 0, success: false);
+            Log.DescribeFailed(logger, model.ModelKey, exception);
+            return null;
         }
     }
 

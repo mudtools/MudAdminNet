@@ -13,5 +13,5 @@ public interface IEmbeddingClient
     /// 批量向量化；<paramref name="usage"/> 非空时按场景记录用量（缓存命中不产生调用，由实现侧保证只记真实上游调用）。
     /// </summary>
     Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
-        CancellationToken ct = default, AiUsageContext? usage = null);
+        AiUsageContext? usage = null, CancellationToken ct = default);
 }

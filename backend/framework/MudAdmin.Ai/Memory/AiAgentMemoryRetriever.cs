@@ -72,8 +72,8 @@ public sealed partial class AiAgentMemoryRetriever(
             }
 
             // 召回查询向量化按记忆场景记账（失败/无模型由底层静默降级，不计行）
-            var queryVector = await embeddingProvider.TryEmbedQueryAsync(query, timeout.Token,
-                new AiUsageContext(request.UserId, AiUsageScenes.Memory));
+            var queryVector = await embeddingProvider.TryEmbedQueryAsync(query,
+                new AiUsageContext(request.UserId, AiUsageScenes.Memory), timeout.Token);
             var vectorMatches = await SearchVectorChannelAsync(settings, request, queryVector, memories, timeout.Token);
 
             // 相关度只算一次：单通道直接加权；双通道用其名次参与 RRF。

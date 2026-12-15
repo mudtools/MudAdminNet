@@ -967,7 +967,7 @@ public sealed partial class AiKnowledgeIndexer(
             var batchIndexes = pending.Skip(offset).Take(batchSize).ToArray();
             var batch = batchIndexes.Select(index => texts[index]).ToArray();
             // 仅未命中缓存的批次触达模型，按索引场景记账（缓存命中不重复计）
-            var embedded = await embeddingClient.EmbedAsync(modelKey, batch, ct, usage);
+            var embedded = await embeddingClient.EmbedAsync(modelKey, batch, usage, ct);
             if (embedded.Dimension != model.Dimension || embedded.Vectors.Count != batch.Length
                 || embedded.Vectors.Any(vector => vector.Length != model.Dimension))
             {

@@ -18,5 +18,5 @@ public interface IRerankClient
     /// <paramref name="usage"/> 非空时按场景记录用量。
     /// </summary>
     Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
-        int topN, CancellationToken ct = default, AiUsageContext? usage = null);
+        int topN, AiUsageContext? usage = null, CancellationToken ct = default);
 }

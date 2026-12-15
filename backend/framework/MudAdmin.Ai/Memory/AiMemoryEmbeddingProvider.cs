@@ -20,18 +20,18 @@ public sealed partial class AiMemoryEmbeddingProvider(
 {
     private static readonly JsonSerializerOptions SerializerOptions = JsonDefaults.Web;
 
-    public async Task<string?> TryEmbedAsync(string content, CancellationToken ct = default,
-        AiUsageContext? usage = null)
+    public async Task<string?> TryEmbedAsync(string content, AiUsageContext? usage = null,
+        CancellationToken ct = default)
     {
-        var vector = await TryEmbedCoreAsync(content, ct, usage);
+        var vector = await TryEmbedCoreAsync(content, usage, ct);
         return vector is null ? null : JsonSerializer.Serialize(vector, SerializerOptions);
     }
 
-    public async Task<IReadOnlyList<float>?> TryEmbedQueryAsync(string query, CancellationToken ct = default,
-        AiUsageContext? usage = null)
-        => await TryEmbedCoreAsync(query, ct, usage);
+    public async Task<IReadOnlyList<float>?> TryEmbedQueryAsync(string query, AiUsageContext? usage = null,
+        CancellationToken ct = default)
+        => await TryEmbedCoreAsync(query, usage, ct);
 
-    private async Task<float[]?> TryEmbedCoreAsync(string text, CancellationToken ct, AiUsageContext? usage)
+    private async Task<float[]?> TryEmbedCoreAsync(string text, AiUsageContext? usage, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -46,7 +46,7 @@ public sealed partial class AiMemoryEmbeddingProvider(
                 return null;
             }
 
-            var result = await embeddingClient.EmbedAsync(model.ModelKey, [text], ct, usage);
+            var result = await embeddingClient.EmbedAsync(model.ModelKey, [text], usage, ct);
             return result.Vectors.Count > 0 ? result.Vectors[0].ToArray() : null;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

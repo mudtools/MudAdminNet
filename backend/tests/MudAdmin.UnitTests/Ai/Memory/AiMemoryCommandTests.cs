@@ -55,7 +55,7 @@ public sealed class AiMemoryCommandTests
         store.FindDuplicateAsync(UserId, 7L, "fact", "风格", Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(existing);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedAsync("新内容", Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedAsync("新内容", Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns("[0.1,0.2]");
 
         var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
@@ -83,7 +83,7 @@ public sealed class AiMemoryCommandTests
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(2);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns((string?)null);
 
         var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(),
@@ -117,7 +117,7 @@ public sealed class AiMemoryCommandTests
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns((string?)null);
 
         var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
@@ -181,7 +181,7 @@ public sealed class AiMemoryCommandTests
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedAsync(Arg.Any<string>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns((string?)null);
         var handler = new CreateAiMemoryCommandHandler(store, embedding, VectorSync(), BuildOptions(), BuildUser(),
             TimeProvider.System);
@@ -201,7 +201,7 @@ public sealed class AiMemoryCommandTests
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns((SysAiAgentMemory?)null);
         store.CountActiveAsync(UserId, Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(0);
         var embedding = Substitute.For<IAiMemoryEmbeddingProvider>();
-        embedding.TryEmbedAsync("全新内容", Arg.Any<CancellationToken>(), Arg.Any<AiUsageContext?>())
+        embedding.TryEmbedAsync("全新内容", Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns("[0.1,0.2]");
         var sync = VectorSync();
         var handler = new CreateAiMemoryCommandHandler(store, embedding, sync, BuildOptions(), BuildUser(),

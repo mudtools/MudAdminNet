@@ -12,6 +12,8 @@ interface Props {
   label: string;
   suffix?: string;
   value: number | string;
+  /** 悬浮提示的完整值（紧凑换算后保留精确数） */
+  valueTitle?: string;
 }
 
 defineOptions({ name: 'AiUsageMetricCard' });
@@ -20,6 +22,7 @@ const props = withDefaults(defineProps<Props>(), {
   color: 'primary',
   decimals: 0,
   suffix: '',
+  valueTitle: '',
 });
 
 // 显式声明完整类名，避免 Tailwind 动态拼接导致样式缺失
@@ -53,7 +56,10 @@ const numericValue = computed(() =>
     <div class="relative flex items-start justify-between gap-2">
       <div class="min-w-0 flex-1">
         <p class="text-muted-foreground truncate text-xs">{{ label }}</p>
-        <div class="mt-1.5 text-xl font-bold tabular-nums">
+        <div
+          class="mt-1.5 text-xl font-bold tabular-nums"
+          :title="valueTitle || undefined"
+        >
           <VbenCountToAnimator
             v-if="isNumeric"
             :decimals="decimals"

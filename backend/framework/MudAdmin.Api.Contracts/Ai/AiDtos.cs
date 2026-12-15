@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -285,6 +286,57 @@ public sealed record AiUsageOverview(
     int OutputTokens,
     int AvgDurationMs,
     IReadOnlyList<AiUsageItem> Items);
+
+/// <summary>
+/// 单条用量明细（GET /ai/usage/records）：按总览「模型 + 场景」汇总行下钻。
+/// 口径与总览一致——<see cref="IsSubCall"/> 为 true 的子智能体调用贡献 Token 但不计入调用次数；
+/// Scene 为空的历史行与总览一样按对话归并；<see cref="UserName"/> 由翻译链路在响应前回填。
+/// </summary>
+public sealed class AiUsageRecord
+{
+    /// <summary>用量记录主键</summary>
+    public long Id { get; set; }
+
+    /// <summary>调用发生时间（UTC）</summary>
+    public DateTime? CreateTime { get; set; }
+
+    /// <summary>发起用户主键</summary>
+    public long UserId { get; set; }
+
+    /// <summary>发起用户昵称（响应前按 UserId 翻译，查不到时为空）</summary>
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(UserId))]
+    public string? UserName { get; set; }
+
+    /// <summary>模型标识</summary>
+    public string ModelKey { get; set; } = string.Empty;
+
+    /// <summary>模型名称快照</summary>
+    public string? ModelName { get; set; }
+
+    /// <summary>场景（chat / index / retrieval / memory；空值归入 chat）</summary>
+    public string Scene { get; set; } = AiUsageScenes.Chat;
+
+    /// <summary>是否成功</summary>
+    public bool Success { get; set; }
+
+    /// <summary>是否流式调用</summary>
+    public bool Stream { get; set; }
+
+    /// <summary>降级来源（未降级为空）</summary>
+    public string? DegradedFrom { get; set; }
+
+    /// <summary>输入 Token</summary>
+    public int InputTokens { get; set; }
+
+    /// <summary>输出 Token</summary>
+    public int OutputTokens { get; set; }
+
+    /// <summary>耗时（毫秒）</summary>
+    public int DurationMs { get; set; }
+
+    /// <summary>是否子智能体调用（贡献 Token，不计调用次数）</summary>
+    public bool IsSubCall { get; set; }
+}
 
 /// <summary>连通性测试结果（仅管理端可见；<paramref name="Message"/> 为上游错误摘要，已截断）</summary>
 public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Message);
