@@ -57,6 +57,8 @@ export interface UseDualViewListOptions<T> {
   onError?: (error: unknown) => void;
   /** 是否在挂载时加载卡片数据，默认 true */
   immediate?: boolean;
+  /** 视图模式持久化的后缀；提供后按「mud:view-mode:{suffix}」存取 */
+  persistKey?: string;
 }
 
 export interface DualViewListResult<T> {
@@ -87,6 +89,31 @@ export interface DualViewListResult<T> {
 /** 卡片每页默认条数：四列栅格下三行 */
 const DEFAULT_PAGE_SIZE = 12;
 
+/** 视图模式持久化键前缀，与其它本地键共用 mud 命名空间 */
+const VIEW_MODE_STORAGE_PREFIX = 'mud:view-mode:';
+
+function readPersistedViewMode(suffix: string): DualViewMode | undefined {
+  try {
+    const value = globalThis.localStorage?.getItem(
+      `${VIEW_MODE_STORAGE_PREFIX}${suffix}`,
+    );
+    return value === 'card' || value === 'table' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function persistViewMode(suffix: string, mode: DualViewMode): void {
+  try {
+    globalThis.localStorage?.setItem(
+      `${VIEW_MODE_STORAGE_PREFIX}${suffix}`,
+      mode,
+    );
+  } catch {
+    // 隐私模式或配额不足时仅本次会话生效，不影响功能
+  }
+}
+
 /**
  * 双视图（卡片 / 表格）列表的取数与状态编排。
  *
@@ -101,7 +128,9 @@ export function useDualViewList<T extends Record<string, any>>(
 ): DualViewListResult<T> {
   const paged = options.paged !== false;
 
-  const viewMode = ref<DualViewMode>('card');
+  const viewMode = ref<DualViewMode>(
+    readPersistedViewMode(options.persistKey ?? '') ?? 'card',
+  );
   const cardRows = ref([]) as Ref<T[]>;
   const cardLoading = ref(false);
   const cardPage = reactive({
@@ -167,6 +196,9 @@ export function useDualViewList<T extends Record<string, any>>(
   }
 
   watch(viewMode, async (mode) => {
+    if (options.persistKey) {
+      persistViewMode(options.persistKey, mode);
+    }
     await options.onViewChange?.(mode);
     if (mode === 'card') {
       await loadCards();
@@ -175,7 +207,10 @@ export function useDualViewList<T extends Record<string, any>>(
 
   if (options.immediate !== false) {
     onMounted(() => {
-      void loadCards();
+      // 记住上次是表格视图时无需预取卡片数据（切回卡片会经 watch 重取）
+      if (viewMode.value === 'card') {
+        void loadCards();
+      }
     });
   }
 
