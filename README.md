@@ -12,6 +12,10 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 ## 能力总览
 
+![系统功能架构：一套底座，三端交付](images/system-functional-architecture.png)
+
+整体架构分五层：**交付入口**（管理端 / 业务工作台 / 移动端，共享 12 个 `@mud/*` 包）、**AI 能力**与**业务应用**（业务模块按需启用）、**平台服务**与**基础底座**（基础能力必装），并贯穿统一身份、统一权限、统一消息与统一审计。
+
 | 能力域 | 关键实现 |
 | --- | --- |
 | 安装与初始化 | 首次启动引导：环境预检（数据库 / Redis / 向量存储）→ 建库 → CodeFirst 建表 → 核心与模块种子 → 管理员 → 部署配置落盘 → 校验；安装令牌 + 本机免令牌，报告与日志脱敏下载；单机模式安装后 Api 热加载连接配置，向量存储为启动期快照需重启 |
@@ -87,6 +91,10 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 |                          AI 知识库                          |                              知识库文档                               |                              文档分段查看                               |
 | :--------------------------------------------------------: | :-------------------------------------------------------------------: | :---------------------------------------------------------------------: |
 | <img src="images/ai-knowledge.png" alt="AI 知识库" width="300"> | <img src="images/ai-knowledge-document.png" alt="知识库文档" width="300"> | <img src="images/ai-knowledge-document-section.png" alt="文档分段查看" width="300"> |
+
+|                                文档与索引                                |
+| :---------------------------------------------------------------------: |
+| <img src="images/ai-knowledge-document-index.png" alt="文档与索引" width="300"> |
 
 ### 文档中心
 
