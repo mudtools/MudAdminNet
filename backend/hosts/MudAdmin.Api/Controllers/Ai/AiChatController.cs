@@ -28,6 +28,10 @@ namespace MudAdmin.Api.Controllers.Ai;
 /// 客户端种子 access_path 必须同步放行这些路径，否则会在中间件被二次拦截。
 /// </para>
 /// [SkipXss]：聊天内容可能包含代码片段，不能被 HTML 清洗改写。
+/// <para>
+/// 限流三维叠加（User + Ip + Cluster）：共享演示账号所有人同一个 User 维度，只按 User 限流无法区分个体；
+/// Ip 维度隔离单来源，Cluster 维度做集群总闸（部署可调）。
+/// </para>
 /// </summary>
 [ApiController]
 [Route("ai")]
@@ -48,7 +52,9 @@ public sealed partial class AiChatController(
     private const string UpstreamErrorMessage = "AI 服务调用失败，请稍后重试";
     /// <summary>发送对话（POST /ai/chat）</summary>
     [HttpPost("chat")]
-    [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.User)]
+[RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.Ip)]
+[RateLimit(Count = 200, Seconds = 60, Partition = RateLimitPartition.Cluster)]
     public async Task<R<AiChatReply>> Chat([FromBody] AiChatRequest body, CancellationToken ct)
         => R.Ok(await chatClient.ChatAsync(body, ct));
 
@@ -60,7 +66,9 @@ public sealed partial class AiChatController(
     /// 反向索引：与 <c>WorkflowFormUploadController</c> 的表单附件同一范式。
     /// </summary>
     [HttpPost("attachment")]
-    [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.User)]
+[RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.Ip)]
+[RateLimit(Count = 200, Seconds = 60, Partition = RateLimitPartition.Cluster)]
     [OperLog("AI 对话", BusinessType.Insert, Action = "上传对话附件", Target = "AI 附件",
         IsSaveRequestData = false, IsSaveResponseData = false)]
     public async Task<R<SysOssUploadVo>> UploadAttachment([FromForm] IFormFile file, CancellationToken ct)
@@ -93,7 +101,9 @@ public sealed partial class AiChatController(
     /// </summary>
     [HttpPost("chat/stream")]
     [SseEndpoint]
-    [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.User)]
+[RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.Ip)]
+[RateLimit(Count = 200, Seconds = 60, Partition = RateLimitPartition.Cluster)]
     public async Task ChatStream([FromBody] AiChatRequest body, CancellationToken ct)
     {
         // 请求内短流：不登记推送会话，仅复用 SSE 帧写出（写失败不抛异常，转为结束本次流）

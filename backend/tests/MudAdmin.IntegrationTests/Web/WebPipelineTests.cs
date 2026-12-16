@@ -71,6 +71,21 @@ public class WebPipelineTests
         }
     }
 
+    /// <summary>按调用顺序返回结果的限流器：验证多条叠加时的评估顺序与短路。</summary>
+    private sealed class FakeSequenceRateLimiter(IEnumerable<bool> results) : IRateLimiter
+    {
+        private readonly Queue<bool> _results = new(results);
+
+        public List<string> Keys { get; } = [];
+
+        public Task<bool> TryAcquireAsync(string key, TimeSpan window, int limit, CancellationToken ct = default)
+        {
+            Keys.Add(key);
+            var allowed = _results.Count > 0 && _results.Dequeue();
+            return Task.FromResult(allowed);
+        }
+    }
+
     private sealed class FakeClientPolicyReader(ClientPolicy? policy) : IClientPolicyReader
     {
         public Task<ClientPolicy?> GetAsync(string clientId, CancellationToken ct = default)
@@ -298,15 +313,19 @@ public class WebPipelineTests
         new(_ => Task.CompletedTask, NullLogger<RateLimitMiddleware>.Instance);
 
     private static DefaultHttpContext LimitContext(RateLimitAttribute? attribute, string path = "/auth/code")
+        => LimitContext(attribute is null ? [] : [attribute], null, path);
+
+    private static DefaultHttpContext LimitContext(IReadOnlyList<RateLimitAttribute> attributes,
+        RequestDelegate? next = null, string path = "/auth/code")
     {
         var context = new DefaultHttpContext();
         context.Request.Method = "GET";
         context.Request.Path = path;
         context.Response.Body = new MemoryStream();
-        if (attribute is not null)
+        if (attributes.Count > 0)
         {
-            context.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
-                new EndpointMetadataCollection(attribute), "rate-test"));
+            context.SetEndpoint(new Endpoint(next ?? (_ => Task.CompletedTask),
+                new EndpointMetadataCollection(attributes), "rate-test"));
         }
         return context;
     }
@@ -342,6 +361,51 @@ public class WebPipelineTests
         Assert.Single(limiter.Keys);
         Assert.Contains("10.0.0.9", limiter.Keys[0]);
         Assert.Contains("/auth/code", limiter.Keys[0]);
+    }
+
+    [Fact]
+    public async Task 同一端点叠加多条限流应各自独立计数()
+    {
+        var limiter = new FakeRateLimiter(true);
+
+        await BuildRateLimit().InvokeAsync(LimitContext(
+        [
+            new RateLimitAttribute(20, 60) { Partition = RateLimitPartition.User },
+            new RateLimitAttribute(200, 60) { Partition = RateLimitPartition.Cluster }
+        ]), limiter, new FakeCurrentUser(7), new FakeClientInfo("10.0.0.9"),
+            new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions()));
+
+        Assert.Equal(2, limiter.Keys.Count);
+        Assert.Contains(limiter.Keys, key => key.Contains('7'));
+        Assert.Contains(limiter.Keys, key => key.EndsWith(":cluster", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 叠加限流任一拒绝即拦截且不执行后续()
+    {
+        // 首个维度即拒绝：后续维度不应再计数，端点也不应执行
+        var limiter = new FakeSequenceRateLimiter([false, true]);
+        var executed = false;
+        var context = LimitContext(
+        [
+            new RateLimitAttribute(20, 60) { Partition = RateLimitPartition.User, Message = "用户维度太快" },
+            new RateLimitAttribute(200, 60) { Partition = RateLimitPartition.Ip, Message = "IP 维度太快" }
+        ], _ =>
+        {
+            executed = true;
+            return Task.CompletedTask;
+        });
+
+        await BuildRateLimit().InvokeAsync(context, limiter, new FakeCurrentUser(7),
+            new FakeClientInfo("10.0.0.9"), new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions()));
+
+        Assert.False(executed);
+        Assert.Single(limiter.Keys);
+        Assert.Contains("7", limiter.Keys[0], StringComparison.Ordinal);
+        context.Response.Body.Position = 0;
+        var payload = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        Assert.Contains("用户维度太快", payload);
+        Assert.DoesNotContain("IP 维度太快", payload, StringComparison.Ordinal);
     }
 
     [Fact]
