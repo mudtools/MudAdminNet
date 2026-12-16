@@ -257,7 +257,8 @@ public sealed class WorkflowAiToolService(
 
             _proposalState?.SetPending(new AiPendingAction(
                 proposalId, string.IsNullOrWhiteSpace(payload.BusinessTitle) ? proposal.FlowName : payload.BusinessTitle!,
-                string.Empty, summary, AiPendingActionKinds.WorkflowStart, details));
+                string.Empty, summary, AiPendingActionKinds.WorkflowStart, details,
+                AiToolKeys.Business(AiWorkflowToolNames.StartProcessProposal)));
 
             return JsonSerializer.Serialize(new
             {
@@ -338,7 +339,8 @@ public sealed class WorkflowAiToolService(
                 now.AddMinutes(Math.Max(1, ProposalSettings.ProposalTtlMinutes))), ct);
 
             _proposalState?.SetPending(new AiPendingAction(
-                proposalId, title, string.Empty, summary, AiPendingActionKinds.WorkflowComplete, details));
+                proposalId, title, string.Empty, summary, AiPendingActionKinds.WorkflowComplete, details,
+                AiToolKeys.Business(AiWorkflowToolNames.CompleteTaskProposal)));
 
             return JsonSerializer.Serialize(new
             {

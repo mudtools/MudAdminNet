@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Mediator;
 
 using Microsoft.Extensions.Options;
@@ -11,8 +9,6 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using MudAdmin.SharedKernel.Serialization;
-
 namespace MudAdmin.Application.Ai.Automation;
 
 /// <summary>
@@ -93,7 +89,7 @@ public sealed class RetryAiAgentRunCommandHandler(
 
         var job = await jobRepository.GetAsync(source.JobId, cancellationToken)
             ?? throw new ServiceException("关联的自定义任务已被删除，无法重跑");
-        var task = ParseTaskOptions(job.JobParams)
+        var task = AiAgentRunTaskOptions.Parse(job.JobParams)
             ?? throw new ServiceException("任务参数无法解析为运行策略，无法重跑");
         if (!AiAgentRunTaskValidator.Validate(task, out var taskError))
         {
@@ -101,7 +97,7 @@ public sealed class RetryAiAgentRunCommandHandler(
         }
 
         var identity = NormalizeIdentity(task.RunIdentity);
-        if (identity == SysAiAgentRun.IdentitySystem && HasWriteTools(task))
+        if (identity == SysAiAgentRun.IdentitySystem && task.HasWriteToolWhitelist)
         {
             throw new ServiceException("system 模式任务不允许声明写工具，无法重跑");
         }
@@ -139,26 +135,6 @@ public sealed class RetryAiAgentRunCommandHandler(
 
         throw new ServiceException("同一时间窗口重跑次数已达上限，请稍后再试");
     }
-
-    private static AiAgentRunTaskOptions? ParseTaskOptions(string? jobParams)
-    {
-        if (string.IsNullOrWhiteSpace(jobParams))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<AiAgentRunTaskOptions>(jobParams, JsonDefaults.Storage);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool HasWriteTools(AiAgentRunTaskOptions task)
-        => task.WriteToolWhitelist?.Any(static tool => !string.IsNullOrWhiteSpace(tool)) == true;
 
     /// <summary>归一化身份模式：未知取值回落 creator（与触发端同口径）</summary>
     private static string NormalizeIdentity(string? runIdentity)

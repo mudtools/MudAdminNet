@@ -663,7 +663,7 @@ public sealed class SchedulingAiToolService(
                 now.AddMinutes(Math.Max(1, ProposalSettings.ProposalTtlMinutes))), ct);
 
             _proposalState?.SetPending(new AiPendingAction(
-                proposalId, title, string.Empty, summary, actionKind, detailsJson));
+                proposalId, title, string.Empty, summary, actionKind, detailsJson, toolKey));
 
             return (proposalId, null);
         }

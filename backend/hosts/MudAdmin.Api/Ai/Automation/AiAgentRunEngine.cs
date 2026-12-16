@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Mediator;
 
 using Microsoft.Extensions.Logging;
@@ -18,7 +16,6 @@ using MudAdmin.Ai.Tools;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Api.Automation;
 
@@ -51,6 +48,7 @@ public sealed partial class AiAgentRunEngine(
     AiAgentRunDeliverer deliverer,
     IMediator mediator,
     AiToolProposalState? proposalState,
+    IAiToolCatalog toolCatalog,
     TimeProvider timeProvider,
     IOptions<AiOptions> options)
 {
@@ -74,7 +72,7 @@ public sealed partial class AiAgentRunEngine(
             return await FailAsync(run, AiAgentRunErrorCodes.TaskMissing, "关联的自定义任务已被删除", ct);
         }
 
-        var task = ParseTaskOptions(job.JobParams);
+        var task = AiAgentRunTaskOptions.Parse(job.JobParams);
         if (task is null)
         {
             return await FailAsync(run, AiAgentRunErrorCodes.TaskParamsInvalid,
@@ -90,6 +88,15 @@ public sealed partial class AiAgentRunEngine(
         {
             Log.LogSystemIdentityWriteToolsIgnored(logger, run.Id, whitelist.Count);
             whitelist.Clear();
+        }
+
+        // 运行前白名单合法性兜底：必须是「已注册工具 ∩ 写工具」的子集。
+        // 配置漂移（工具改名 / 未注册键）若不在执行前拒绝，会退化为「写了白名单却永远命中不了」的静默失效。
+        if (whitelist.Count > 0 && !await IsWhitelistExecutableAsync(whitelist, ct))
+        {
+            return await FinishAsync(run, SysAiAgentRun.StatusNeedsAttention,
+                AiAgentRunErrorCodes.InvalidWriteToolWhitelist,
+                "写工具白名单含未注册或非写类工具键，本次运行不予执行（请修正任务参数）", ct);
         }
 
         var published = task.AgentId <= 0
@@ -113,8 +120,8 @@ public sealed partial class AiAgentRunEngine(
         using var renewCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var leaseLostCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        // 租约续期独立于主请求取消：续租失败才取消本次运行（与墙钟超时分开裁决）
-        var renewTask = RenewLeaseLoopAsync(run.Id, automation.LeaseSeconds, runCancellation,
+        // 租约续期与运行行状态监视同一循环：续租失败或运行行不再是 Running（被管理端取消等）都立即中止本次运行
+        var renewTask = MonitorRunStateAsync(run.Id, automation.LeaseSeconds, runCancellation,
             leaseLostCancellation, renewCancellation.Token);
 
         AiChatReply reply;
@@ -130,16 +137,24 @@ public sealed partial class AiAgentRunEngine(
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // 租约丢失说明本实例已不再是持有者：不写终态，置 Interrupted 等回收流程收敛，
-            // 避免覆盖其他实例重领后的运行结果
-            if (leaseLostCancellation.IsCancellationRequested)
+            // 先按运行行当前状态裁决：取消是管理端显式动作（终态已由 CAS 写好），不得被引擎覆盖
+            var currentStatus = await TryReadStatusAsync(run.Id, ct);
+            if (currentStatus == SysAiAgentRun.StatusCancelled)
+            {
+                Log.LogRunAbortedByCancel(logger, run.Id);
+                return new AiAgentRunOutcome(SysAiAgentRun.StatusCancelled, null,
+                    SysAiAgentRun.DeliverySkipped, 0, 0);
+            }
+
+            // 租约丢失 / 运行行已被回收：置 Interrupted 交回收流程收敛，避免覆盖其他实例重领后的运行结果
+            if (leaseLostCancellation.IsCancellationRequested || currentStatus != SysAiAgentRun.StatusRunning)
             {
                 Log.LogLeaseLost(logger, run.Id, run.RunKey);
                 var interruptedAt = timeProvider.GetUtcNow().UtcDateTime;
                 await runStore.SetFinishedAsync(run.Id, SysAiAgentRun.StatusInterrupted,
                     AiAgentRunErrorCodes.Interrupted, "运行实例失去租约，已由回收流程接管", null, interruptedAt, ct);
                 return new AiAgentRunOutcome(SysAiAgentRun.StatusInterrupted,
-                    AiAgentRunErrorCodes.Interrupted, "Skipped", 0, 0);
+                    AiAgentRunErrorCodes.Interrupted, SysAiAgentRun.DeliverySkipped, 0, 0);
             }
 
             return await FinishAsync(run, SysAiAgentRun.StatusNeedsAttention,
@@ -251,8 +266,12 @@ public sealed partial class AiAgentRunEngine(
         }
     }
 
-    /// <summary>租约续期循环：失败即取消本次运行，让模型链路尽快停止，不留僵尸 Running。</summary>
-    private async Task RenewLeaseLoopAsync(long runId, int leaseSeconds,
+    /// <summary>
+    /// 租约续期与运行行状态监视（同一循环、同一节拍）：
+    /// 续租失败说明本实例已不是持有者；运行行被管理端取消后状态不再为 Running，两者都立即中止本次运行，
+    /// 避免继续消耗模型调用或在取消后反向覆盖终态。读行失败只记日志不误杀（下一拍重试）。
+    /// </summary>
+    private async Task MonitorRunStateAsync(long runId, int leaseSeconds,
         CancellationTokenSource abort, CancellationTokenSource leaseLost, CancellationToken ct)
     {
         var interval = TimeSpan.FromSeconds(Math.Max(1, leaseSeconds / 2));
@@ -267,6 +286,21 @@ public sealed partial class AiAgentRunEngine(
                 return;
             }
 
+            try
+            {
+                var current = await runStore.FindByIdAsync(runId, CancellationToken.None);
+                if (current is null || current.Status != SysAiAgentRun.StatusRunning)
+                {
+                    Log.LogRunRowLeftRunning(logger, runId, current?.Status);
+                    abort.Cancel();
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogRunStateWatchFailed(logger, ex, runId);
+            }
+
             var renewed = await runStore.RenewLeaseAsync(runId, timeProvider.GetUtcNow().UtcDateTime,
                 leaseSeconds, CancellationToken.None);
             if (!renewed)
@@ -276,6 +310,34 @@ public sealed partial class AiAgentRunEngine(
                 return;
             }
         }
+    }
+
+    /// <summary>读取运行行当前状态；读取失败按「未知」处理（交回原有超时裁决路径）。</summary>
+    private async Task<string?> TryReadStatusAsync(long runId, CancellationToken ct)
+    {
+        try
+        {
+            return (await runStore.FindByIdAsync(runId, ct))?.Status;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogRunStateWatchFailed(logger, ex, runId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 白名单合法性：每一项都必须是目录中已注册的写工具键。
+    /// 触发端（AiWorker）未装配工具目录，故该校验落在运行前的引擎侧。
+    /// </summary>
+    private async Task<bool> IsWhitelistExecutableAsync(IReadOnlySet<string> whitelist, CancellationToken ct)
+    {
+        var registered = await toolCatalog.ListAsync(ct);
+        var writableKeys = registered
+            .Where(descriptor => descriptor.WritesData)
+            .Select(static descriptor => descriptor.ToolKey)
+            .ToHashSet(StringComparer.Ordinal);
+        return whitelist.All(writableKeys.Contains);
     }
 
     /// <summary>裁决本轮提案：命中白名单自动确认；未命中或确认失败转 NeedsAttention（不自动重开）。</summary>
@@ -289,7 +351,8 @@ public sealed partial class AiAgentRunEngine(
         }
 
         Log.LogProposalDetected(logger, run.Id, pending.Id, pending.ActionKind);
-        if (!whitelist.Contains(pending.ActionKind ?? string.Empty, StringComparer.Ordinal))
+        // 裁决依据是提案来源工具的稳定键（ActionKind 只是粗粒度分类，可能跨多个工具，不能作为授权判据）
+        if (pending.ToolKey is null || !whitelist.Contains(pending.ToolKey, StringComparer.Ordinal))
         {
             return (AiAgentRunErrorCodes.ProposalBlocked,
                 $"存在未授权自动执行的提案（{pending.Title}），已保留待人工处理");
@@ -339,23 +402,6 @@ public sealed partial class AiAgentRunEngine(
         return new AiAgentRunOutcome(status, errorCode, delivery, usedTurns, usedTokens);
     }
 
-    private static AiAgentRunTaskOptions? ParseTaskOptions(string? jobParams)
-    {
-        if (string.IsNullOrWhiteSpace(jobParams))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<AiAgentRunTaskOptions>(jobParams, JsonDefaults.Storage);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
     private static string Truncate(string? value, int maxLength)
         => string.IsNullOrEmpty(value) ? string.Empty : value.Length <= maxLength ? value : value[..maxLength];
 
@@ -383,5 +429,17 @@ public sealed partial class AiAgentRunEngine(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "自动运行 {RunId}（{RunKey}）失去租约，已置为 Interrupted 交回收流程处理")]
         public static partial void LogLeaseLost(ILogger logger, long runId, string runKey);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "自动运行 {RunId} 的运行行已不再是 Running（当前状态 {Status}），中止本次执行")]
+        public static partial void LogRunRowLeftRunning(ILogger logger, long runId, string? status);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "自动运行 {RunId} 的运行行状态监视失败（下拍继续；续租仍在同一循环内）")]
+        public static partial void LogRunStateWatchFailed(ILogger logger, Exception ex, long runId);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "自动运行 {RunId} 已被管理端取消，引擎不再写入终态")]
+        public static partial void LogRunAbortedByCancel(ILogger logger, long runId);
     }
 }

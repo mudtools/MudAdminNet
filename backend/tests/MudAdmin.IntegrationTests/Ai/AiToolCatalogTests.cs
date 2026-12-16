@@ -338,16 +338,36 @@ public class AiToolCatalogTests
             new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
             workflowToolService: BuildProposalService());
 
+        // 白名单是精确工具键：业务工具为 business:{name}，内置记忆工具为 builtin:{name}
         var names = (await catalog.GetVisibleFunctionsAsync(true, [], null,
             autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)
             {
-                AiToolCatalog.StartProcessProposalToolName,
-                AiToolCatalog.SaveMemoryToolName
+                AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName),
+                AiToolKeys.Builtin(AiToolCatalog.SaveMemoryToolName)
             }, ct: CancellationToken.None)).Select(static function => function.Name).ToArray();
 
         Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
         Assert.DoesNotContain(AiToolCatalog.SaveMemoryToolName, names);
         Assert.Contains("get_current_user", names);
+    }
+
+    /// <summary>白名单必须按精确工具键匹配：只写裸工具名不算命中，不得因此放行写工具。</summary>
+    [Fact]
+    public async Task 自动运行白名单按工具键而非工具名判定()
+    {
+        var catalog = new AiToolCatalog(
+            [BuiltinCurrentUser(), AIFunctionFactory.Create((Func<string>)(() => "{}"),
+                AiToolCatalog.SaveMemoryToolName, "保存记忆")],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService());
+
+        var names = (await catalog.GetVisibleFunctionsAsync(true, [], null,
+            autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)
+            {
+                AiToolCatalog.StartProcessProposalToolName
+            }, ct: CancellationToken.None)).Select(static function => function.Name).ToArray();
+
+        Assert.DoesNotContain(AiToolCatalog.StartProcessProposalToolName, names);
     }
 
     private static WorkflowAiToolService BuildProposalService(bool granted = true, bool canComplete = false)

@@ -183,9 +183,12 @@ public sealed class AiAgentRunStoreSqliteTests : IAsyncLifetime
         var now = DateTime.UtcNow.AddSeconds(300);
         var run = Assert.Single(await _store.TakePendingAsync(now, 1, 60, 10));
 
-        // 首次回收：允许重试且未超上限 → 回到 Pending 等待重领
-        var reclaimed = await _store.ReclaimExpiredLeasesAsync(now.AddSeconds(400), retryOnFailure: true, maxAttempts: 3);
-        Assert.Equal(1, reclaimed);
+        // 先列出过期租约（由调用方逐行裁决），再按本任务策略回收：允许重试且未超上限 → 回到 Pending 等待重领
+        var expiredAt = now.AddSeconds(400);
+        var expired = Assert.Single(await _store.ListExpiredLeasesAsync(expiredAt, 10));
+        Assert.Equal(run.Id, expired.Id);
+        Assert.True(await _store.ReclaimExpiredLeaseAsync(expired.Id, retryOnFailure: true,
+            maxAttempts: 3, expiredAt));
         var retried = await _store.FindByIdAsync(run.Id);
         Assert.Equal(SysAiAgentRun.StatusPending, retried!.Status);
         Assert.Null(retried.LeaseExpireAt);
@@ -193,7 +196,8 @@ public sealed class AiAgentRunStoreSqliteTests : IAsyncLifetime
         // 重新领取把 attempts 推到 2，再次超时且不允许重试 → 直接失败
         var rerun = Assert.Single(await _store.TakePendingAsync(now.AddSeconds(401), 1, 60, 10));
         Assert.Equal(2, rerun.Attempts);
-        await _store.ReclaimExpiredLeasesAsync(now.AddSeconds(800), retryOnFailure: false, maxAttempts: 3);
+        Assert.True(await _store.ReclaimExpiredLeaseAsync(rerun.Id, retryOnFailure: false,
+            maxAttempts: 3, now.AddSeconds(800)));
 
         var failed = await _store.FindByIdAsync(run.Id);
         Assert.Equal(SysAiAgentRun.StatusFailed, failed!.Status);
@@ -207,7 +211,9 @@ public sealed class AiAgentRunStoreSqliteTests : IAsyncLifetime
         var now = DateTime.UtcNow.AddSeconds(300);
         var run = Assert.Single(await _store.TakePendingAsync(now, 1, 60, 10));
 
-        await _store.ReclaimExpiredLeasesAsync(now.AddSeconds(400), retryOnFailure: true, maxAttempts: 1);
+        var expired = Assert.Single(await _store.ListExpiredLeasesAsync(now.AddSeconds(400), 10));
+        Assert.True(await _store.ReclaimExpiredLeaseAsync(expired.Id, retryOnFailure: true,
+            maxAttempts: 1, now.AddSeconds(400)));
 
         var failed = await _store.FindByIdAsync(run.Id);
         Assert.Equal(SysAiAgentRun.StatusFailed, failed!.Status);

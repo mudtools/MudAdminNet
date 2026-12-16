@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Quartz;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -9,8 +7,6 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
-using MudAdmin.SharedKernel.Serialization;
-
 namespace MudAdmin.Ai.Automation;
 
 /// <summary>
@@ -74,7 +70,7 @@ public sealed partial class AiAgentRunExecutor(
             return JobExecutionResult.Success($"任务创建者已失效，未投递：{ownerUserId}");
         }
 
-        var task = ParseTaskOptions(job.JobParams);
+        var task = AiAgentRunTaskOptions.Parse(job.JobParams);
         if (task is null)
         {
             Log.LogTriggerParamsInvalid(Logger, jobId.Value);
@@ -90,7 +86,7 @@ public sealed partial class AiAgentRunExecutor(
         var identity = NormalizeIdentity(task.RunIdentity);
         // system 模式无归属语义，写动作不允许存在：直接拒绝落库，而不是静默清空后按只读跑
         // （否则任务看起来「配了写能力」却从未生效，是最难排查的一类配置漂移）
-        if (identity == SysAiAgentRun.IdentitySystem && HasWriteTools(task))
+        if (identity == SysAiAgentRun.IdentitySystem && task.HasWriteToolWhitelist)
         {
             Log.LogTriggerSystemWriteRejected(Logger, jobId.Value);
             return JobExecutionResult.Success(
@@ -162,26 +158,6 @@ public sealed partial class AiAgentRunExecutor(
 
         return long.TryParse(jobKey["custom-".Length..], out var jobId) && jobId > 0 ? jobId : null;
     }
-
-    private static AiAgentRunTaskOptions? ParseTaskOptions(string? jobParams)
-    {
-        if (string.IsNullOrWhiteSpace(jobParams))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<AiAgentRunTaskOptions>(jobParams, JsonDefaults.Storage);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool HasWriteTools(AiAgentRunTaskOptions task)
-        => task.WriteToolWhitelist?.Any(static tool => !string.IsNullOrWhiteSpace(tool)) == true;
 
     /// <summary>归一化身份模式：未知取值回落 creator（最保守——以真实用户身份执行）</summary>
     private static string NormalizeIdentity(string? runIdentity)
