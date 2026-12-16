@@ -33,7 +33,7 @@ public class DocumentTextExtractorTests
     private static DocumentTextExtractor Create(int maxFileChars = 32000, int maxPdfPages = 200,
         IDocumentPageRenderer? renderer = null, int maxOcrPages = 0, int ocrBudgetSeconds = 60,
         IDocumentLayoutAnalyzer? layoutAnalyzer = null, IDocumentOcrEngine? ocrEngine = null)
-        => new(Options.Create(new AiOptions
+        => DocumentExtractorFactory.Create(Options.Create(new AiOptions
         {
             Attachment = new AiAttachmentOptions
             {
@@ -43,8 +43,7 @@ public class DocumentTextExtractorTests
                 PdfOcrBudgetSeconds = ocrBudgetSeconds,
             }
         }), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
-            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), ocrEngine ?? new FakeOcrEngine(),
-            NullLogger<DocumentTextExtractor>.Instance);
+            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), ocrEngine ?? new FakeOcrEngine());
 
     [Fact]
     public async Task C2_txt应能抽取文本()

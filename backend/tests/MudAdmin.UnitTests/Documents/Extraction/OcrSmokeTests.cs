@@ -25,9 +25,9 @@ public sealed class OcrSmokeTests
 
         var bytes = await File.ReadAllBytesAsync(path);
         var options = Options.Create(new AiOptions());
-        var extractor = new DocumentTextExtractor(options, new NoopDocumentPageRenderer(), new NoopPageNormalizer(),
-            new NoopDocumentLayoutAnalyzer(), new PaddleOcrEngine(options, NullLogger<PaddleOcrEngine>.Instance),
-            NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = DocumentExtractorFactory.Create(options, new NoopDocumentPageRenderer(),
+            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(),
+            new PaddleOcrEngine(options, NullLogger<PaddleOcrEngine>.Instance));
 
         var result = await extractor.ExtractAsync(bytes.AsMemory(), Path.GetFileName(path),
             new DocumentExtractionLimits(100_000, 10));

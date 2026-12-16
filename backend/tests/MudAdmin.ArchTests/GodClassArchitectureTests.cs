@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Print;
 using MudAdmin.Install;
 
 namespace MudAdmin.ArchTests;
@@ -11,6 +13,24 @@ namespace MudAdmin.ArchTests;
 public sealed class GodClassArchitectureTests
 {
     private const string InstallProjectDir = @"framework\MudAdmin.Install";
+
+    private const string DocumentsProjectDir = @"framework\MudAdmin.Documents";
+
+    private const string DocumentsExtensionsFile = "DocumentsServiceCollectionExtensions.cs";
+
+    /// <summary>门面文件中禁止出现的实现细节标记：出现即意味着解析/排版逻辑回流到门面。</summary>
+    private static readonly string[] FacadeImplementationMarkers =
+    [
+        "ZipArchive", "XWPFDocument", "XSSFWorkbook", "MigraDoc", "DocumentObjectModel",
+        "GeneratedRegex", "SKBitmap", "PdfDocument",
+    ];
+
+    /// <summary>文档模块算法辅助类型：只允许原样复用，不允许在重构中删除或内联。</summary>
+    private static readonly string[] DocumentsPreservedHelpers =
+    [
+        "PdfGarbledTextDetector", "CrossPageSectionMerger", "HeadingGuards", "OcrImageSize",
+        "TableGeometryGrid", "PdfFontResolver", "RegionOrderer", "PdfReadingOrder", "PdfTextLines",
+    ];
 
     /// <summary>G-GOD-3：旧上帝类 partial 文件名标记。</summary>
     [Fact]
@@ -150,9 +170,171 @@ public sealed class GodClassArchitectureTests
         Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
     }
 
+    /// <summary>G-GOD-3（文档模块）：门面文件只做路由与组装，不得夹带 ZIP/NPOI/MigraDoc/解析实现。</summary>
+    [Fact]
+    public void 文档模块门面不得夹带格式解析与排版实现()
+    {
+        var offenders = new[] { "DocumentTextExtractor.cs", "PrintDocumentRenderer.cs" }
+            .SelectMany(FacadeImplementationOffenses)
+            .ToList();
+        Assert.True(offenders.Count == 0, "文档模块门面残留实现细节：\n  " + string.Join("\n  ", offenders));
+    }
+
+    [Fact]
+    public void 文档模块门面实现标记命中金丝雀()
+    {
+        const string source = "public sealed class Facade { private void Parse() { using var zip = new ZipArchive(stream); } }";
+        var hits = FacadeImplementationHits(source).ToList();
+        Assert.Equal(["ZipArchive"], hits);
+        Assert.Empty(FacadeImplementationHits("public sealed class Facade { public Task Go() => _dispatcher.ExtractAsync(); }"));
+    }
+
+    /// <summary>G-GOD-2（文档模块）：服务定位只允许出现在作用域适配器与装配扩展文件。</summary>
+    [Fact]
+    public void 文档模块服务定位调用点必须在白名单文件中()
+    {
+        var whiteList = new[] { "DocumentRegionDescriberAdapter.cs", DocumentsExtensionsFile };
+        var offenders = DocumentsSourceFiles()
+            .Where(file => !whiteList.Contains(Path.GetFileName(file), StringComparer.Ordinal))
+            .SelectMany(ServiceLocatorCallsInFile)
+            .ToList();
+        Assert.True(offenders.Count == 0, "文档模块服务定位只能出现在白名单文件：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-1（文档模块）：门面构造依赖 ≤6，其余协作者 ≤8，且全部必选无默认值。</summary>
+    [Fact]
+    public void 文档模块构造依赖符合预算且均为必选()
+    {
+        var facades = new HashSet<string>(StringComparer.Ordinal)
+        {
+            nameof(DocumentTextExtractor), nameof(PrintDocumentRenderer),
+        };
+        var offenders = DocumentsDiRegisteredTypes()
+            .SelectMany(type => ConstructorDependencyOffenses(type, facades.Contains(type.Name) ? 6 : 8))
+            .ToList();
+        Assert.True(offenders.Count == 0, "文档模块构造约束违规：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-4（文档模块）：新拆分类型的有效代码行预算。</summary>
+    [Theory]
+    [InlineData("DocumentTextExtractor", 200)]
+    [InlineData("PrintDocumentRenderer", 200)]
+    [InlineData("DocumentExtractionDispatcher", 200)]
+    [InlineData("DocumentFormatExtractorRegistry", 300)]
+    [InlineData("PdfPageProcessor", 350)]
+    [InlineData("PdfLayoutTablePipeline", 350)]
+    [InlineData("PdfOcrLadder", 350)]
+    [InlineData("PdfSealRecognizer", 350)]
+    [InlineData("PdfRegionSemanticDescriber", 350)]
+    [InlineData("DocumentRegionDescriberAdapter", 300)]
+    [InlineData("PlainTextFormatExtractor", 450)]
+    [InlineData("WordFormatExtractor", 450)]
+    [InlineData("ExcelFormatExtractor", 450)]
+    [InlineData("PowerPointFormatExtractor", 450)]
+    [InlineData("ImageFormatExtractor", 450)]
+    [InlineData("PdfFormatExtractor", 450)]
+    [InlineData("PrintRequestValidator", 300)]
+    [InlineData("PrintFieldValueResolver", 300)]
+    [InlineData("PrintFileNameBuilder", 300)]
+    [InlineData("HtmlPrintParser", 300)]
+    [InlineData("WordTemplateFiller", 350)]
+    [InlineData("WordPdfLayoutConverter", 450)]
+    [InlineData("WordPrintRenderer", 350)]
+    [InlineData("HtmlPrintRenderer", 450)]
+    [InlineData("PrintPdfDocumentWriter", 300)]
+    [InlineData("PdfExtractionBudget", 300)]
+    [InlineData("PdfPageTally", 300)]
+    [InlineData("PdfPageRun", 300)]
+    public void 文档模块单类型有效代码行不超过预算(string simpleName, int limit)
+    {
+        var lines = EffectiveCodeLines(simpleName, DocumentsSourceFiles());
+        Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
+    }
+
+    /// <summary>G-GOD-6（文档模块）：算法与常量辅助类型必须原样保留，不得被重构删除或内联。</summary>
+    [Fact]
+    public void 文档模块算法辅助类型应原样保留()
+    {
+        var missing = DocumentsPreservedHelpers.Where(name => !DocumentsTypeExists(name)).ToList();
+        Assert.True(missing.Count == 0, "文档模块缺少应保留的算法辅助类型：\n  " + string.Join("\n  ", missing));
+    }
+
+    [Fact]
+    public void 文档模块辅助类型缺失命中金丝雀()
+    {
+        Assert.True(DocumentsTypeExists("PdfGarbledTextDetector"));
+        Assert.False(DocumentsTypeExists("MissingAlgorithmHelper"));
+    }
+
     internal static bool IsOldGodClassFile(string fileName)
         => fileName is "InstallService.Probes.cs" or "InstallService.Seeding.cs"
                or "InstallService.VectorStore.cs" or "InstallService.Quartz.cs";
+
+    /// <summary>文档模块源码文件绝对路径（排除 obj/bin）。</summary>
+    internal static IReadOnlyList<string> DocumentsSourceFiles()
+        => SourceFilesOf(DocumentsProjectDir);
+
+    internal static bool DocumentsTypeExists(string simpleName)
+        => typeof(DocumentTextExtractor).Assembly.GetTypes().Any(type => type.Name == simpleName);
+
+    private static IReadOnlyList<string> SourceFilesOf(string projectDir)
+    {
+        var dir = Path.Combine(FindRepositoryRoot(), projectDir);
+        Assert.True(Directory.Exists(dir), $"未找到模块目录：{dir}");
+        return Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToList();
+    }
+
+    private static IEnumerable<string> FacadeImplementationOffenses(string fileName)
+    {
+        var file = DocumentsSourceFiles()
+            .FirstOrDefault(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.Ordinal));
+        Assert.NotNull(file);
+        return FacadeImplementationHits(File.ReadAllText(file!)).Select(marker => $"{fileName}: {marker}");
+    }
+
+    private static IEnumerable<string> FacadeImplementationHits(string source)
+        => FacadeImplementationMarkers.Where(marker => source.Contains(marker, StringComparison.Ordinal));
+
+    /// <summary>从文档装配扩展提取 DI 注册类型（含工厂构造的门面与缓存装饰器）。</summary>
+    private static IReadOnlyList<Type> DocumentsDiRegisteredTypes()
+    {
+        var file = Path.Combine(FindRepositoryRoot(), DocumentsProjectDir, DocumentsExtensionsFile);
+        var text = File.ReadAllText(file);
+        var assembly = typeof(DocumentTextExtractor).Assembly;
+        var allTypes = assembly.GetTypes();
+        var types = new List<Type>();
+
+        foreach (Match match in RegistrationCallPattern.Matches(text))
+        {
+            var raw = match.Groups["args"].Value.Split(',')[^1].Trim();
+            var resolved = allTypes.FirstOrDefault(candidate => candidate.FullName == raw || candidate.Name == raw);
+            if (resolved is null || resolved.IsInterface || resolved.IsAbstract)
+            {
+                continue;
+            }
+
+            if (!types.Contains(resolved))
+            {
+                types.Add(resolved);
+            }
+        }
+
+        foreach (var name in new[] { nameof(DocumentTextExtractor), nameof(PrintDocumentRenderer), nameof(CachedDocumentTextExtractor) })
+        {
+            var resolved = allTypes.FirstOrDefault(candidate => candidate.Name == name);
+            Assert.NotNull(resolved);
+            if (!types.Contains(resolved!))
+            {
+                types.Add(resolved!);
+            }
+        }
+
+        Assert.NotEmpty(types);
+        return types;
+    }
 
     /// <summary>安装模块源码文件绝对路径（排除 obj/bin）。</summary>
     internal static IReadOnlyList<string> InstallSourceFiles()
@@ -213,7 +395,7 @@ public sealed class GodClassArchitectureTests
     /// <summary>解析程序集内安装类型的构造签名，返回违规描述。</summary>
     private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies)
     {
-        var ctor = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+        var ctor = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .OrderByDescending(item => item.GetParameters().Length)
             .FirstOrDefault();
         if (ctor is null)
@@ -292,8 +474,11 @@ public sealed class GodClassArchitectureTests
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static int EffectiveCodeLines(string simpleName)
+        => EffectiveCodeLines(simpleName, InstallSourceFiles());
+
+    private static int EffectiveCodeLines(string simpleName, IReadOnlyList<string> sourceFiles)
     {
-        var files = InstallSourceFiles().Where(file => BelongsToType(file, simpleName)).ToList();
+        var files = sourceFiles.Where(file => BelongsToType(file, simpleName)).ToList();
         Assert.True(files.Count > 0, $"未找到类型源码：{simpleName}");
 
         var total = 0;

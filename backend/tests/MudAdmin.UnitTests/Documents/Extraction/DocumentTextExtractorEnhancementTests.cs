@@ -26,9 +26,9 @@ namespace MudAdmin.UnitTests.Documents.Extraction;
 /// </summary>
 public sealed class DocumentTextExtractorEnhancementTests
 {
-    private static DocumentTextExtractor Build() => new(Options.Create(new AiOptions()),
+    private static DocumentTextExtractor Build() => DocumentExtractorFactory.Create(Options.Create(new AiOptions()),
         new NoopDocumentPageRenderer(), new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(),
-        new FakeOcrEngine(), NullLogger<DocumentTextExtractor>.Instance);
+        new FakeOcrEngine());
 
     [Fact]
     public async Task 旧Office格式返回可读提示()
