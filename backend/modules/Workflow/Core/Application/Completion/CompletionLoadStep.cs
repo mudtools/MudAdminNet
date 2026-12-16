@@ -45,7 +45,7 @@ public sealed class CompletionLoadStep(
         var users = await runtime.GetTaskUsersAsync([taskId], ct);
         if (!users.Any(user => user.UserId == userId))
         {
-            // 非办理人是权限拒绝（403），与 WorkflowTaskMutationService/存取守卫同口径
+            // 非办理人是权限拒绝（403），与 WorkflowTaskAssignmentService/存取守卫同口径
             throw new NotPermissionException("当前用户不是该任务的办理人!");
         }
 

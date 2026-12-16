@@ -1,15 +1,203 @@
-﻿using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using MudAdmin.Modules.Workflow.Domain;
-using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms.Validation;
 
-// 规则器分块：rule JSON 结构与白名单校验（节点/控制/校验/计算/远程源）。
-public static partial class WorkflowFormRuleValidator
+/// <summary>
+/// 表单结构校验：包装结构、字段/控件白名单、体积/深度/节点数限制、单据编号与远程数据源约束。
+/// </summary>
+public static class WorkflowFormSchemaValidator
 {
+    /// <summary>正则长度上限（防止超长模式进入存储与求值）</summary>
+    internal const int MaxPatternLength = 512;
+
+    /// <summary>正则求值超时：用户填写的是正则，必须限制回溯时间</summary>
+    internal const int PatternTimeoutMs = 200;
+
+    /// <summary>字段名格式：字母/数字/下划线，且以字母或下划线开头</summary>
+    internal static readonly Regex FieldPattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
+
+    /// <summary>远程数据源键：只允许后台登记的标识，绝不接受 URL</summary>
+    private static readonly Regex RemoteSourceKeyPattern = new("^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+
+    /// <summary>远程选择控件允许的属性（地址/请求头/脚本属性一律拒绝）</summary>
+    internal static readonly HashSet<string> RemoteSelectPropKeys = new(StringComparer.Ordinal)
+    {
+        "sourceKey", "placeholder", "disabled", "clearable"
+    };
+
+    /// <summary>单据编号规则编码格式（与系统域编码规则校验一致）</summary>
+    private static readonly Regex BillRuleCodePattern = new("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// 允许的控件/布局类型：取自设计器实际产物类型（见 docs/contracts/workflow-form-controls.json），
+    /// 由 <c>FormControlManifestTests</c> 锁定与清单一致；不再保留设计器不产出的别名类型。
+    /// </summary>
+    internal static readonly HashSet<string> AllowedTypes = new(StringComparer.Ordinal)
+    {
+        "input", "inputNumber", "radio", "checkbox", "select", "switch", "slider", "rate",
+        "datePicker", "timePicker", "cascader", "aTreeSelect",
+        "userSelect", "deptSelect", "dictSelect", "remoteSelect",
+        "upload", "billCode",
+        "group", "subForm",
+        "fcRow", "col", "div", "fcTitle", "aDivider", "aAlert"
+    };
+
+    /// <summary>子表单/分组类型：子规则存放在 props.rule（form-create 运行时组件契约）</summary>
+    internal static readonly HashSet<string> SubFormTypes = new(StringComparer.Ordinal) { "group", "subForm" };
+
+    /// <summary>附件上传允许的属性（受控上传：action/onSuccess 等脚本属性一律拒绝）</summary>
+    internal static readonly HashSet<string> UploadPropKeys = new(StringComparer.Ordinal)
+    {
+        "multiple", "maxCount", "accept", "disabled", "placeholder"
+    };
+
+    /// <summary>单据编号控件的属性白名单（值由服务端生成并覆盖，客户端不可编辑）</summary>
+    internal static readonly HashSet<string> BillCodePropKeys = new(StringComparer.Ordinal)
+    {
+        "ruleCode", "placeholder", "disabled"
+    };
+
+    /// <summary>
+    /// 允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）。
+    /// <c>class</c>/<c>id</c> 是 form-create 的原生键；<c>native</c>/<c>wrap</c> 由设计器
+    /// 「文字/间距」面板产出（native 表示原生 DOM 渲染，wrap 控制栅格换行）。
+    /// </summary>
+    private static readonly HashSet<string> AllowedKeys = new(StringComparer.Ordinal)
+    {
+        "type", "field", "title", "value", "props", "validate", "options", "children",
+        "col", "class", "className", "id", "style", "display", "hidden", "control", "prefix",
+        "suffix", "info", "native", "wrap", "calculate"
+    };
+
+    /// <summary>显式禁止的键（即使出现在允许键的子树内也不放行）</summary>
+    private static readonly HashSet<string> ForbiddenKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "html", "raw", "v-html", "script", "iframe", "hook", "computed", "update", "emit",
+        "innerHTML", "dangerouslySetInnerHTML"
+    };
+
+    /// <summary>
+    /// 校验包装结构与白名单；失败抛 <see cref="DomainException"/>（中文文案带字段路径）。
+    /// <paramref name="registeredRemoteSources"/> 非空时，remoteSelect 引用的 sourceKey 必须在其中登记。
+    /// </summary>
+    public static void ValidateSchema(string? json, IReadOnlyCollection<string>? registeredRemoteSources = null)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            throw new DomainException("表单内容不能为空");
+        }
+        if (Encoding.UTF8.GetByteCount(json) > WorkflowFormRuleValidator.MaxBytes)
+        {
+            throw new DomainException($"表单内容超过 {WorkflowFormRuleValidator.MaxBytes / 1024}KB 限制");
+        }
+
+        using var document = WorkflowFormValueRules.ParseDocument(json);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new DomainException("表单内容必须是 JSON 对象");
+        }
+        if (!TryGetInt(root, "schemaVersion", out var schemaVersion)
+            || schemaVersion != WorkflowFormRuleValidator.SchemaVersion)
+        {
+            throw new DomainException($"表单内容 schemaVersion 必须为 {WorkflowFormRuleValidator.SchemaVersion}");
+        }
+        if (!root.TryGetProperty("engine", out var engine) || engine.ValueKind != JsonValueKind.String
+            || !string.Equals(engine.GetString(), WorkflowFormRuleValidator.Engine, StringComparison.Ordinal))
+        {
+            throw new DomainException($"表单内容 engine 必须为 {WorkflowFormRuleValidator.Engine}");
+        }
+        if (!root.TryGetProperty("rule", out var rule) || rule.ValueKind != JsonValueKind.Array)
+        {
+            throw new DomainException("表单内容 rule 必须是数组");
+        }
+
+        var nodes = 0;
+        var fields = new HashSet<string>(StringComparer.Ordinal);
+        var remoteSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        ValidateNodes(rule, 1, ref nodes, fields, remoteSources);
+        WorkflowFormFieldAccessor.ValidateFieldDescriptors(rule);
+        WorkflowFormCalculationEngine.ValidateCalculationGraph(rule);
+
+        if (registeredRemoteSources is not null)
+        {
+            foreach (var sourceKey in remoteSources)
+            {
+                if (!registeredRemoteSources.Contains(sourceKey, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new DomainException($"表单数据源[{sourceKey}]未在服务端登记，不能保存");
+                }
+            }
+        }
+    }
+
+    /// <summary>提取已校验表单中的远程数据源键；损坏内容按空清单处理，不阻断发起中心。</summary>
+    public static IReadOnlyCollection<string> ExtractRemoteSourceKeys(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)
+            || Encoding.UTF8.GetByteCount(json) > WorkflowFormRuleValidator.MaxRuntimeJsonBytes)
+        {
+            return [];
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("rule", out var rule)
+                || rule.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+            var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            CollectRemoteSourceKeys(rule, sources, 1);
+            return sources;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static void CollectRemoteSourceKeys(JsonElement element, HashSet<string> sources, int depth)
+    {
+        if (depth > WorkflowFormRuleValidator.MaxDepth)
+        {
+            return;
+        }
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectRemoteSourceKeys(item, sources, depth + 1);
+            }
+            return;
+        }
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+        if (element.TryGetProperty("type", out var type)
+            && type.ValueKind == JsonValueKind.String
+            && type.GetString() == "remoteSelect"
+            && element.TryGetProperty("props", out var props)
+            && props.ValueKind == JsonValueKind.Object
+            && props.TryGetProperty("sourceKey", out var sourceKey)
+            && sourceKey.ValueKind == JsonValueKind.String
+            && sourceKey.GetString() is { } key
+            && RemoteSourceKeyPattern.IsMatch(key))
+        {
+            sources.Add(key);
+        }
+        foreach (var property in element.EnumerateObject())
+        {
+            CollectRemoteSourceKeys(property.Value, sources, depth + 1);
+        }
+    }
+
     private static void ValidateNodes(JsonElement nodes, int depth, ref int count, HashSet<string> fields,
         HashSet<string> remoteSources, bool allowPrimitives = true, bool allowCalculate = true,
         bool insideSubForm = false, bool validateControlTargets = true)
@@ -18,9 +206,9 @@ public static partial class WorkflowFormRuleValidator
         {
             ValidateControlTargets(nodes);
         }
-        if (depth > MaxDepth)
+        if (depth > WorkflowFormRuleValidator.MaxDepth)
         {
-            throw new DomainException($"表单嵌套层级超过 {MaxDepth} 层限制");
+            throw new DomainException($"表单嵌套层级超过 {WorkflowFormRuleValidator.MaxDepth} 层限制");
         }
         foreach (var node in nodes.EnumerateArray())
         {
@@ -34,9 +222,9 @@ public static partial class WorkflowFormRuleValidator
                 }
                 continue;
             }
-            if (++count > MaxNodes)
+            if (++count > WorkflowFormRuleValidator.MaxNodes)
             {
-                throw new DomainException($"表单控件数量超过 {MaxNodes} 个限制");
+                throw new DomainException($"表单控件数量超过 {WorkflowFormRuleValidator.MaxNodes} 个限制");
             }
             if (node.ValueKind != JsonValueKind.Object)
             {
@@ -129,21 +317,21 @@ public static partial class WorkflowFormRuleValidator
                 {
                     throw new DomainException("公式只能配置在绑定字段的控件上");
                 }
-                if (NonCalculableTypes.Contains(type))
+                if (WorkflowFormCalculationEngine.NonCalculableTypes.Contains(type))
                 {
                     throw new DomainException($"字段 {field} 的类型 {type} 不支持公式计算");
                 }
-                ValidateCalculate(calculateElement, field);
+                WorkflowFormCalculationEngine.ValidateCalculate(calculateElement, field);
             }
 
             if (node.TryGetProperty("control", out var controlElement))
             {
-                ValidateControl(controlElement, FieldOf(node));
+                WorkflowFormControlRules.ValidateControl(controlElement, FieldOf(node));
             }
 
             if (node.TryGetProperty("validate", out var validateElement))
             {
-                ValidateValidation(validateElement, FieldOf(node));
+                WorkflowFormValueRules.ValidateValidation(validateElement, FieldOf(node));
             }
 
             if (node.TryGetProperty("children", out var children))
@@ -172,7 +360,7 @@ public static partial class WorkflowFormRuleValidator
 
     /// <summary>
     /// 单据编号控件：值由服务端取号覆盖，客户端值无效。
-    /// 草稿允许 ruleCode 为空（便于先摆控件），发布时由 <see cref="ExtractBillCodeFields"/> 校验可用性；
+    /// 草稿允许 ruleCode 为空（便于先摆控件），发布时由 <see cref="WorkflowFormFieldAccessor.ExtractBillCodeFields"/> 校验可用性；
     /// 禁止子节点与子表单内使用（子表单按行取号语义不成立）。
     /// </summary>
     private static void ValidateBillCode(JsonElement node, bool insideSubForm)
@@ -338,189 +526,75 @@ public static partial class WorkflowFormRuleValidator
         }
     }
 
-    /// <summary>
-    /// 声明式联动形状校验：条目键、目标字段、method/condition 词表；
-    /// handle/prepend/child 等运行期回调与未登记词表一律拒绝（只认可静态求值的声明）。
-    /// </summary>
-    private static void ValidateControl(JsonElement control, string label)
+    /// <summary>远程选择控件：只认后台登记的 sourceKey，属性白名单固定，不接受 URL/请求头/脚本</summary>
+    private static void ValidateRemoteSelect(JsonElement node, string field, HashSet<string> remoteSources)
     {
-        if (control.ValueKind != JsonValueKind.Array)
+        if (!node.TryGetProperty("props", out var props) || props.ValueKind != JsonValueKind.Object)
         {
-            throw new DomainException($"字段 {label} 的 control 必须是数组");
+            throw new DomainException($"字段 {field} 的远程选择控件必须配置 props.sourceKey");
         }
-        foreach (var entry in control.EnumerateArray())
+
+        string? sourceKey = null;
+        foreach (var property in props.EnumerateObject())
         {
-            if (entry.ValueKind != JsonValueKind.Object)
+            if (!RemoteSelectPropKeys.Contains(property.Name))
             {
-                throw new DomainException($"字段 {label} 的 control 条目必须是对象");
+                throw new DomainException($"字段 {field} 的远程选择属性 {property.Name} 不允许");
             }
-            foreach (var property in entry.EnumerateObject())
+            if (string.Equals(property.Name, "sourceKey", StringComparison.Ordinal))
             {
-                if (!ControlKeys.Contains(property.Name))
+                if (property.Value.ValueKind != JsonValueKind.String)
                 {
-                    throw new DomainException($"字段 {label} 的 control 条目包含未允许的键 {property.Name}");
+                    throw new DomainException($"字段 {field} 的远程数据源 sourceKey 必须是字符串");
                 }
+                sourceKey = property.Value.GetString();
             }
-            if (!entry.TryGetProperty("rule", out var targets) || targets.ValueKind != JsonValueKind.Array
-                || targets.GetArrayLength() == 0)
-            {
-                throw new DomainException($"字段 {label} 的 control 条目 rule 必须是非空字段数组");
-            }
-            foreach (var target in targets.EnumerateArray())
-            {
-                if (target.ValueKind != JsonValueKind.String || !FieldPattern.IsMatch(target.GetString()!))
+        }
+        if (string.IsNullOrEmpty(sourceKey) || !RemoteSourceKeyPattern.IsMatch(sourceKey))
+        {
+            throw new DomainException($"字段 {field} 的远程数据源 sourceKey 非法：只允许字母开头、字母/数字/下划线/短横线");
+        }
+        remoteSources.Add(sourceKey);
+    }
+
+    private static bool IsForbidden(string key)
+        => ForbiddenKeys.Contains(key) || key.StartsWith("on", StringComparison.OrdinalIgnoreCase);
+
+    private static void ValidateForbiddenDeep(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
                 {
-                    throw new DomainException($"字段 {label} 的 control 目标字段名非法");
+                    if (IsForbidden(property.Name))
+                    {
+                        throw new DomainException($"控件属性不允许使用 {property.Name}");
+                    }
+                    ValidateForbiddenDeep(property.Value);
                 }
-            }
-            if (entry.TryGetProperty("method", out var method)
-                && (method.ValueKind != JsonValueKind.String || !ControlMethods.Contains(method.GetString()!)))
-            {
-                throw new DomainException($"字段 {label} 的 control method 不支持：{method}");
-            }
-            if (entry.TryGetProperty("condition", out var condition)
-                && (condition.ValueKind != JsonValueKind.String
-                    || !ControlConditions.Contains(condition.GetString()!)))
-            {
-                throw new DomainException($"字段 {label} 的 control condition 不支持：{condition}");
-            }
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    ValidateForbiddenDeep(item);
+                }
+                break;
         }
     }
 
-    /// <summary>
-    /// 字段校验规则形状白名单：条目键、required/pattern/min/max 的类型与范围。
-    /// 设计器 mode 写法同样接受（前端保存前归一化为对应键，JSON 直填不强制）；
-    /// email/validator 等未登记 mode 一律拒绝，避免运行期与服务端口径分叉。
-    /// </summary>
-    private static void ValidateValidation(JsonElement validate, string label)
+    internal static string FieldOf(JsonElement node)
+        => node.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String
+            ? field.GetString()!
+            : node.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
+                ? type.GetString()!
+                : "unknown";
+
+    private static bool TryGetInt(JsonElement element, string name, out int value)
     {
-        if (validate.ValueKind != JsonValueKind.Array)
-        {
-            throw new DomainException($"字段 {label} 的 validate 必须是数组");
-        }
-
-        foreach (var entry in validate.EnumerateArray())
-        {
-            if (entry.ValueKind != JsonValueKind.Object)
-            {
-                throw new DomainException($"字段 {label} 的校验规则条目必须是对象");
-            }
-            foreach (var property in entry.EnumerateObject())
-            {
-                if (!ValidationKeys.Contains(property.Name))
-                {
-                    throw new DomainException($"字段 {label} 的校验规则条目包含未允许的键 {property.Name}");
-                }
-            }
-            if (!entry.TryGetProperty("required", out _) && !entry.TryGetProperty("pattern", out _)
-                && !entry.TryGetProperty("min", out _) && !entry.TryGetProperty("max", out _)
-                && !entry.TryGetProperty("mode", out _))
-            {
-                throw new DomainException($"字段 {label} 的校验规则条目不能为空");
-            }
-            if (entry.TryGetProperty("mode", out var mode)
-                && (mode.ValueKind != JsonValueKind.String || !ValidateModes.Contains(mode.GetString()!)))
-            {
-                throw new DomainException($"字段 {label} 的校验方式不支持：{mode}");
-            }
-            if (entry.TryGetProperty("required", out var required)
-                && required.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            {
-                throw new DomainException($"字段 {label} 的 required 必须是布尔值");
-            }
-            if (entry.TryGetProperty("message", out var message)
-                && (message.ValueKind != JsonValueKind.String || message.GetString()!.Length > 256))
-            {
-                throw new DomainException($"字段 {label} 的校验提示必须是 256 字以内的字符串");
-            }
-            if (entry.TryGetProperty("type", out var type)
-                && (type.ValueKind != JsonValueKind.String || !ValidateTypes.Contains(type.GetString()!)))
-            {
-                throw new DomainException($"字段 {label} 的校验类型不支持：{type}");
-            }
-            if (entry.TryGetProperty("trigger", out var trigger) && !IsValidTrigger(trigger))
-            {
-                throw new DomainException($"字段 {label} 的校验触发方式不支持：{trigger}");
-            }
-            if (entry.TryGetProperty("adapter", out var adapter)
-                && adapter.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            {
-                throw new DomainException($"字段 {label} 的校验器适配标记必须是布尔值");
-            }
-            if (entry.TryGetProperty("pattern", out var pattern))
-            {
-                if (pattern.ValueKind != JsonValueKind.String)
-                {
-                    throw new DomainException($"字段 {label} 的正则必须是字符串");
-                }
-                var text = pattern.GetString()!;
-                if (text.Length == 0 || text.Length > MaxPatternLength)
-                {
-                    throw new DomainException($"字段 {label} 的正则长度必须在 1~{MaxPatternLength} 之间");
-                }
-                try
-                {
-                    _ = new Regex(text, RegexOptions.None, TimeSpan.FromMilliseconds(PatternTimeoutMs));
-                }
-                catch (ArgumentException)
-                {
-                    throw new DomainException($"字段 {label} 的正则表达式非法");
-                }
-            }
-
-            var min = ReadNumber(entry, "min", label);
-            var max = ReadNumber(entry, "max", label);
-            if (min is { } low && max is { } high && low > high)
-            {
-                throw new DomainException($"字段 {label} 的校验最小值不能大于最大值");
-            }
-        }
-    }
-
-    /// <summary>
-    /// 公式配置形状校验：只允许 expr/strict，表达式走与条件求值相同的语法子集；
-    /// 目标字段的类型限制在 <see cref="NonCalculableTypes"/> 之外。
-    /// </summary>
-    private static void ValidateCalculate(JsonElement calculate, string field)
-    {
-        if (calculate.ValueKind != JsonValueKind.Object)
-        {
-            throw new DomainException($"字段 {field} 的 calculate 必须是对象");
-        }
-        foreach (var property in calculate.EnumerateObject())
-        {
-            if (!CalculationKeys.Contains(property.Name))
-            {
-                throw new DomainException($"字段 {field} 的 calculate 包含未允许的键 {property.Name}");
-            }
-        }
-        if (!calculate.TryGetProperty("expr", out var expressionElement)
-            || expressionElement.ValueKind != JsonValueKind.String
-            || string.IsNullOrWhiteSpace(expressionElement.GetString()))
-        {
-            throw new DomainException($"字段 {field} 的公式表达式不能为空");
-        }
-        var expression = expressionElement.GetString()!.Trim();
-        if (expression.Length > MaxExpressionLength)
-        {
-            throw new DomainException($"字段 {field} 的公式表达式超过 {MaxExpressionLength} 个字符");
-        }
-        if (expression.Contains('@', StringComparison.Ordinal))
-        {
-            throw new DomainException($"字段 {field} 的公式表达式不支持 Bean 调用");
-        }
-        try
-        {
-            WorkflowCondition.ValidateExpression(expression);
-        }
-        catch (DomainException error)
-        {
-            throw new DomainException($"字段 {field} 的公式表达式非法：{error.Message}");
-        }
-        if (calculate.TryGetProperty("strict", out var strict)
-            && strict.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            throw new DomainException($"字段 {field} 的 calculate.strict 必须是布尔值");
-        }
+        value = 0;
+        return element.TryGetProperty(name, out var property)
+               && property.ValueKind == JsonValueKind.Number
+               && property.TryGetInt32(out value);
     }
 }

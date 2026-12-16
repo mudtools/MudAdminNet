@@ -51,14 +51,21 @@ public sealed class WorkflowConnectorExecutorTests
         => Executor(new NoopHttpClientFactory(), allowedHosts);
 
     private static WorkflowConnectorExecutor Executor(IHttpClientFactory factory, params string[] allowedHosts)
-        => new(factory, new FixedOutboundMonitor(new OutboundPolicyOptions
+    {
+        var monitor = new FixedOutboundMonitor(new OutboundPolicyOptions
         {
             Workflow = new OutboundTargetOptions
             {
                 Mode = allowedHosts.Length > 0 ? OutboundMode.AllowList : OutboundMode.PublicOnly,
                 AllowedHosts = allowedHosts
             }
-        }), NullLogger<WorkflowConnectorExecutor>.Instance);
+        });
+        var outbound = new WorkflowConnectorOutboundPolicy(monitor);
+        return new WorkflowConnectorExecutor(
+            new WorkflowConnectorConfigValidator(outbound),
+            new WorkflowConnectorRequestFactory(),
+            new WorkflowConnectorHttpSender(factory, outbound, NullLogger<WorkflowConnectorHttpSender>.Instance));
+    }
 
     private sealed class FixedOutboundMonitor(OutboundPolicyOptions value) : IOptionsMonitor<OutboundPolicyOptions>
     {
