@@ -31,12 +31,24 @@ public static class ApplicationExtensions
         if (registerValidators)
         {
             services.AddValidatorsFromAssembly(typeof(ApplicationExtensions).Assembly);
-            services.AddScoped<System.AiAgentPublishValidator>();
+            services.AddScoped<System.AiAgentPublish.AiAgentPublishContextLoader>();
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.PromptPublishRule>();
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.ModelPublishRule>();
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.KnowledgePublishRule>();
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.McpPublishRule>();
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SubAgentPublishRule>();
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SkillPublishRule>();
+            services.AddScoped(static provider => new System.AiAgentPublishValidator(
+                provider.GetRequiredService<System.AiAgentPublish.AiAgentPublishContextLoader>(),
+                provider.GetRequiredService<IEnumerable<System.AiAgentPublish.IAiAgentPublishRule>>()));
         }
 
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
+        services.AddScoped<AiSkillPackageStore>();
+        services.AddScoped<AiSkillReferenceGuard>();
+        services.AddScoped<AiSkillVersionPublisher>();
 
         // 提案执行器：按 ToolKey 路由（文档提案先注册；工作流提案由 Workflow 模块注册各自实现）
         services.AddScoped<IAiToolActionExecutor, DocumentToolActionExecutor>();

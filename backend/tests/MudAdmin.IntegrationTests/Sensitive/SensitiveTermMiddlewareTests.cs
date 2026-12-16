@@ -479,8 +479,11 @@ public class SensitiveTermMiddlewareTests : IDisposable
     private static async Task<string> InvokeAsync(DefaultHttpContext context, SensitiveTermRuleSet ruleSet,
         RequestDelegate next, TimeProvider? timeProvider = null)
     {
-        var middleware = new SensitiveTermMiddleware(next, timeProvider ?? TimeProvider.System,
-            NullLogger<SensitiveTermMiddleware>.Instance);
+        var time = timeProvider ?? TimeProvider.System;
+        var middleware = new SensitiveTermMiddleware(next,
+            new SensitiveTermMatcherSelector(time),
+            new SensitiveTermRequestRewriter(NullLogger<SensitiveTermRequestRewriter>.Instance),
+            new SensitiveTermResponseRewriter(NullLogger<SensitiveTermResponseRewriter>.Instance));
         await middleware.InvokeAsync(context, new StaticProvider(ruleSet));
 
         var stream = (MemoryStream)context.Response.Body;

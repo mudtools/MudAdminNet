@@ -40,7 +40,7 @@ public static class AiSkillZipValidator
     private static readonly JsonSerializerOptions ManifestJsonOptions = JsonDefaults.Storage;
 
     /// <summary>校验并解析 ZIP；失败抛 <see cref="ServiceException"/>（可读中文诊断）。
-    /// 功能开关由命令层统一裁决（<see cref="SysAiSkillHandlers.EnsureFeatureEnabled"/>）。</summary>
+    /// 功能开关由命令层统一裁决（<see cref="AiSkillCommandRules.EnsureFeatureEnabled"/>）。</summary>
     public static async Task<(AiSkillUploadModel Model, byte[] ZipBytes)> ValidateAsync(
         Stream zipStream, long length, AiSkillOptions options, CancellationToken ct = default)
     {

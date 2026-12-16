@@ -68,8 +68,26 @@ public sealed class SysAiSkillCommandTests
     private static SysAiSkillHandlers.SetStatusHandler StatusHandler(ISysAiSkillRepository skillRepository,
         ISysAiSkillVersionRepository versionRepository, IAiAgentSkillStore skillStore,
         IOptionsMonitor<AiOptions>? options = null)
-        => new(skillRepository, versionRepository, skillStore, options ?? EnabledOptions(),
-            Substitute.For<IAiSkillCatalog>());
+        => new(skillRepository, versionRepository, new AiSkillReferenceGuard(skillStore),
+            options ?? EnabledOptions(), Substitute.For<IAiSkillCatalog>());
+
+    private static AiSkillVersionPublisher CreatePublisher()
+    {
+        var packageStore = new AiSkillPackageStore(
+            Substitute.For<IOssProviderResolver>(),
+            Substitute.For<ISysOssRepository>(),
+            Substitute.For<ICurrentUser>(),
+            Options.Create(new OssOptions()),
+            TimeProvider.System,
+            NullLogger<AiSkillPackageStore>.Instance);
+        return new AiSkillVersionPublisher(
+            Substitute.For<ISysAiSkillRepository>(),
+            Substitute.For<ISysAiSkillVersionRepository>(),
+            packageStore,
+            Substitute.For<IAiSkillCatalog>(),
+            new AiSkillReferenceGuard(Substitute.For<IAiAgentSkillStore>()),
+            TimeProvider.System);
+    }
 
     [Fact]
     public async Task 非法状态直接拒绝且不读取数据()
@@ -104,17 +122,7 @@ public sealed class SysAiSkillCommandTests
     [Fact]
     public async Task 功能未启用时拒绝上传()
     {
-        var handler = new SysAiSkillHandlers.UploadHandler(
-            Substitute.For<ISysAiSkillRepository>(),
-            Substitute.For<ISysAiSkillVersionRepository>(),
-            Substitute.For<IOssProviderResolver>(),
-            Substitute.For<ISysOssRepository>(),
-            Substitute.For<ICurrentUser>(),
-            Options.Create(new OssOptions()),
-            EnabledOptions(enabled: false),
-            TimeProvider.System,
-            NullLogger<SysAiSkillHandlers.UploadHandler>.Instance,
-            Substitute.For<IAiSkillCatalog>());
+        var handler = new SysAiSkillHandlers.UploadHandler(EnabledOptions(enabled: false), CreatePublisher());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new UploadAiSkillCommand("skill.zip", "application/zip", Zip(), null), default).AsTask());
@@ -136,8 +144,9 @@ public sealed class SysAiSkillCommandTests
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>
             ([new(9, "客服助手", "agent", 21, 3, SysAiAgentVersion.Published, 11, 1)]));
-        var handler = new SysAiSkillHandlers.DeleteSkillHandler(skillRepository, versionRepository, skillStore,
-            EnabledOptions(), TimeProvider.System, Substitute.For<IAiSkillCatalog>());
+        var handler = new SysAiSkillHandlers.DeleteSkillHandler(skillRepository, versionRepository,
+            new AiSkillReferenceGuard(skillStore), EnabledOptions(), TimeProvider.System,
+            Substitute.For<IAiSkillCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new DeleteAiSkillCommand([7]), default).AsTask());
@@ -161,7 +170,7 @@ public sealed class SysAiSkillCommandTests
             .Returns(Task.FromResult<IReadOnlyList<SysAiSkillVersion>>(Versions(7, 11, 12).ToList()));
         var catalog = Substitute.For<IAiSkillCatalog>();
         var handler = new SysAiSkillHandlers.DeleteSkillHandler(skillRepository, versionRepository,
-            NoActiveReferences(), EnabledOptions(), TimeProvider.System, catalog);
+            new AiSkillReferenceGuard(NoActiveReferences()), EnabledOptions(), TimeProvider.System, catalog);
 
         await handler.Handle(new DeleteAiSkillCommand([7, 7]), default);
 
@@ -211,7 +220,7 @@ public sealed class SysAiSkillCommandTests
             .Returns(Task.FromResult<IReadOnlyList<SysAiSkillVersion>>(Versions(1, 11).ToList()));
         var catalog = Substitute.For<IAiSkillCatalog>();
         var handler = new SysAiSkillHandlers.SetStatusHandler(skillRepository, versionRepository,
-            NoActiveReferences(), EnabledOptions(), catalog);
+            new AiSkillReferenceGuard(NoActiveReferences()), EnabledOptions(), catalog);
 
         await handler.Handle(new SetAiSkillStatusCommand([1], "1"), default);
 
@@ -253,7 +262,8 @@ public sealed class SysAiSkillCommandTests
         versionRepository.GetLatestAsync(3, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(latest));
         var handler = new SysAiSkillHandlers.DeleteVersionHandler(skillRepository, versionRepository,
-            NoActiveReferences(), EnabledOptions(), TimeProvider.System, Substitute.For<IAiSkillCatalog>());
+            new AiSkillReferenceGuard(NoActiveReferences()), EnabledOptions(), TimeProvider.System,
+            Substitute.For<IAiSkillCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new DeleteAiSkillVersionCommand([12]), default).AsTask());
@@ -280,7 +290,7 @@ public sealed class SysAiSkillCommandTests
             .Returns(1);
         var catalog = Substitute.For<IAiSkillCatalog>();
         var handler = new SysAiSkillHandlers.DeleteVersionHandler(skillRepository, versionRepository,
-            NoActiveReferences(), EnabledOptions(), TimeProvider.System, catalog);
+            new AiSkillReferenceGuard(NoActiveReferences()), EnabledOptions(), TimeProvider.System, catalog);
 
         await handler.Handle(new DeleteAiSkillVersionCommand([11]), default);
 
@@ -309,8 +319,9 @@ public sealed class SysAiSkillCommandTests
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>
             ([new(9, "客服助手", "agent", 21, 2, SysAiAgentVersion.Published, 11, 1)]));
-        var handler = new SysAiSkillHandlers.DeleteVersionHandler(skillRepository, versionRepository, skillStore,
-            EnabledOptions(), TimeProvider.System, Substitute.For<IAiSkillCatalog>());
+        var handler = new SysAiSkillHandlers.DeleteVersionHandler(skillRepository, versionRepository,
+            new AiSkillReferenceGuard(skillStore), EnabledOptions(), TimeProvider.System,
+            Substitute.For<IAiSkillCatalog>());
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new DeleteAiSkillVersionCommand([11]), default).AsTask());

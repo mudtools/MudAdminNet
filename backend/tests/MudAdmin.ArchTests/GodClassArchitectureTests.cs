@@ -2,6 +2,10 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Middleware;
+using MudAdmin.Api.Serialization.SensitiveTerms;
+using MudAdmin.Application.System;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Print;
 using MudAdmin.Install;
@@ -48,6 +52,58 @@ public sealed class GodClassArchitectureTests
     private const string DocumentsProjectDir = @"framework\MudAdmin.Documents";
 
     private const string DocumentsExtensionsFile = "DocumentsServiceCollectionExtensions.cs";
+
+    private const string SystemSliceDir = @"framework\MudAdmin.Application\System";
+    private const string AiAgentPublishDir = @"framework\MudAdmin.Application\System\AiAgentPublish";
+    private const string ApiMiddlewareDir = @"hosts\MudAdmin.Api\Middleware";
+    private const string ApiSensitiveTermsDir = @"hosts\MudAdmin.Api\Serialization\SensitiveTerms";
+    private const string ApplicationExtensionsFile = @"framework\MudAdmin.Application\ApplicationExtensions.cs";
+    private const string WebPipelineExtensionsFile = @"hosts\MudAdmin.Api\Pipeline\WebPipelineExtensions.cs";
+
+    private static readonly string[] SystemSliceTopLevelFiles =
+    [
+        "AiAgentPublishValidator.cs", "SysAiSkillCommands.cs", "AiSkillCommandRules.cs", "AiSkillPackageStore.cs",
+        "AiSkillReferenceGuard.cs", "AiSkillVersionPublisher.cs"
+    ];
+
+    private static readonly string[] ValidatorLegacyTokens =
+    [
+        "ResolvePromptAsync", "ResolveModelAsync", "ValidateKnowledgeAsync", "ValidateMcpAsync",
+        "ValidateSubAgentsAsync", "ValidateSubAgentsCoreAsync", "ValidateSkillsAsync", "FindReferenceCycleAsync",
+        "Blocking(", "Warning("
+    ];
+
+    private static readonly string[] SkillCommandLegacyTokens =
+    [
+        "NormalizeContent(", "NormalizeDescription(", "NormalizeRemark(", "EnsureCurrentBaseAsync(",
+        "ReadZipBytesAsync(", "UploadZipObjectAsync("
+    ];
+
+    private static readonly string[] MiddlewareLegacyTokens =
+    [
+        "MaxRequestBytes", "MaxResponseBytes", "GuardRejectedMessage", "RequestTooLargeMessage",
+        "ResponseTooLargeMessage", "SensitiveFormKeys", "RewriteRequestAsync", "RewriteFormAsync", "RewriteQuery",
+        "InvokeWithResponseRewriteAsync", "ReadBodyAsync", "ReplaceBodyAsync", "RejectAsync", "RejectResponseAsync",
+        "IsWriteMethod", "IsJsonContentType", "ShouldRewriteResponse", "private static partial class Log",
+        "BufferedResponseStream"
+    ];
+
+    private static readonly string[] SliceApplicationTypeNames =
+    [
+        "AiAgentPublishValidator", "AiAgentPublishContextLoader", "PromptPublishRule", "ModelPublishRule",
+        "KnowledgePublishRule", "McpPublishRule", "SubAgentPublishRule", "SkillPublishRule", "AiSkillPackageStore",
+        "AiSkillReferenceGuard", "AiSkillVersionPublisher"
+    ];
+
+    private static readonly string[] SliceSensitiveTypeNames =
+    [
+        "SensitiveTermMatcherSelector", "SensitiveTermRequestRewriter", "SensitiveTermResponseRewriter",
+        "SensitiveTermMiddleware"
+    ];
+
+    private static readonly Regex DiLifetimePattern = new(
+        "Add(?<lifetime>Singleton|Scoped|Transient)<(?<args>[^>]+)>",
+        RegexOptions.Compiled);
 
     /// <summary>门面文件中禁止出现的实现细节标记：出现即意味着解析/排版逻辑回流到门面。</summary>
     private static readonly string[] FacadeImplementationMarkers =
@@ -653,6 +709,284 @@ public sealed class GodClassArchitectureTests
                 .Where(relative => !File.Exists(Path.Combine(root, KnowledgeTestsDir, relative))))
             .ToList();
         Assert.True(missing.Count == 0, "知识库 helper 或测试缺失：\n  " + string.Join("\n  ", missing));
+    }
+
+    /// <summary>G-GOD-1：系统应用与宿主切片的组件构造必选且依赖数受预算约束。</summary>
+    [Fact]
+    public void 系统应用与宿主切片构造依赖符合预算且均为必选()
+    {
+        var facades = new HashSet<string>(["AiAgentPublishValidator", "SensitiveTermMiddleware"],
+            StringComparer.Ordinal);
+        var types = ApplicationSliceTypes().Concat(SensitiveSliceTypes()).ToList();
+        var offenders = types
+            .SelectMany(type => ConstructorDependencyOffensesStrict(type, facades.Contains(type.Name) ? 6 : 8))
+            .ToList();
+        Assert.True(offenders.Count == 0, "系统应用与宿主切片构造约束违规：\n  " + string.Join("\n  ", offenders));
+
+        var selectorCtor = Assert.Single(typeof(SensitiveTermMatcherSelector).GetConstructors());
+        Assert.Equal([typeof(TimeProvider)], selectorCtor.GetParameters().Select(item => item.ParameterType));
+        Assert.All(new[]
+        {
+            typeof(SensitiveTermRequestRewriter), typeof(SensitiveTermResponseRewriter)
+        }, type =>
+        {
+            var parameter = Assert.Single(Assert.Single(type.GetConstructors()).GetParameters());
+            Assert.Equal(typeof(ILogger<>), parameter.ParameterType.GetGenericTypeDefinition());
+        });
+    }
+
+    /// <summary>G-GOD-1：系统应用与宿主切片组件在装配扩展中按预期生命周期注册。</summary>
+    [Fact]
+    public void 系统应用与宿主切片组件注册与生命周期符合预期()
+    {
+        var root = LocateBackendRoot();
+        var applicationSource = File.ReadAllText(Path.Combine(root, ApplicationExtensionsFile));
+        var pipelineSource = File.ReadAllText(Path.Combine(root, WebPipelineExtensionsFile));
+        var applicationLifetimes = DiRegisteredLifetimes(applicationSource,
+            typeof(MudAdmin.Application.ApplicationExtensions).Assembly);
+        var sensitiveLifetimes = DiRegisteredLifetimes(pipelineSource,
+            typeof(SensitiveTermMiddleware).Assembly);
+
+        foreach (var name in SliceApplicationTypeNames.Where(name => name != "AiAgentPublishValidator"))
+        {
+            Assert.True(applicationLifetimes.TryGetValue(name, out var lifetime),
+                $"ApplicationExtensions 未注册 {name}");
+            Assert.Equal("Scoped", lifetime);
+        }
+        Assert.Contains("new System.AiAgentPublishValidator(", applicationSource, StringComparison.Ordinal);
+
+        foreach (var name in SliceSensitiveTypeNames.Where(name => name != "SensitiveTermMiddleware"))
+        {
+            Assert.True(sensitiveLifetimes.TryGetValue(name, out var lifetime),
+                $"WebPipelineExtensions 未注册 {name}");
+            Assert.Equal("Singleton", lifetime);
+        }
+    }
+
+    /// <summary>G-GOD-2：系统应用与宿主拆分源码不得出现服务定位调用。</summary>
+    [Fact]
+    public void 系统应用与宿主切片拆分源码不得出现服务定位()
+    {
+        var offenders = SliceSourceFiles().SelectMany(ServiceLocatorCallsInFile).ToList();
+        Assert.True(offenders.Count == 0, "系统应用与宿主切片出现服务定位：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-3：系统应用与宿主切片旧上帝类实现已清除。</summary>
+    [Fact]
+    public void 系统应用与宿主切片不得保留旧实现()
+    {
+        var validator = ReadSliceFile(@"framework\MudAdmin.Application\System\AiAgentPublishValidator.cs");
+        var validatorOffenders = LegacyTokenHits(validator, ValidatorLegacyTokens);
+        Assert.True(validatorOffenders.Count == 0, "发布校验门面残留旧实现：\n  "
+            + string.Join("\n  ", validatorOffenders));
+
+        var commands = ReadSliceFile(@"framework\MudAdmin.Application\System\SysAiSkillCommands.cs");
+        var commandOffenders = SkillCommandLegacyHits(commands);
+        Assert.True(commandOffenders.Count == 0, "技能命令文件残留已迁出实现：\n  "
+            + string.Join("\n  ", commandOffenders));
+
+        var middleware = ReadSliceFile(@"hosts\MudAdmin.Api\Middleware\SensitiveTermMiddleware.cs");
+        var middlewareOffenders = LegacyTokenHits(middleware, MiddlewareLegacyTokens);
+        Assert.True(middlewareOffenders.Count == 0, "敏感词中间件残留已迁出实现：\n  "
+            + string.Join("\n  ", middlewareOffenders));
+    }
+
+    [Fact]
+    public void 系统应用与宿主切片旧实现判据命中金丝雀()
+    {
+        const string validatorLegacy =
+            "private async Task ResolvePromptAsync() { await Blocking(\"x\", \"y\"); }";
+        Assert.Contains("ResolvePromptAsync", LegacyTokenHits(validatorLegacy, ValidatorLegacyTokens));
+        Assert.Contains("Blocking(", LegacyTokenHits(validatorLegacy, ValidatorLegacyTokens));
+        Assert.Empty(LegacyTokenHits(
+            "public async Task ValidateAsync(SysAiAgent agent, SysAiAgentVersion version, CancellationToken ct)",
+            ValidatorLegacyTokens));
+
+        const string skillLegacy =
+            "private static async Task GuardActiveReferencesAsync(IReadOnlyCollection<long> ids, string action, " +
+            "CancellationToken ct) { }";
+        Assert.Contains(SkillCommandLegacyHits(skillLegacy), item => item.Contains("GuardActiveReferencesAsync",
+            StringComparison.Ordinal));
+        Assert.Contains("NormalizeContent(",
+            SkillCommandLegacyHits("private static string NormalizeContent(string? content) => content!;"));
+        Assert.Empty(SkillCommandLegacyHits(
+            "await referenceGuard.GuardActiveReferencesAsync([version.Id], \"删除\", cancellationToken);"));
+
+        Assert.Contains("BufferedResponseStream",
+            LegacyTokenHits("private sealed class BufferedResponseStream(Stream inner, int limit) : Stream { }",
+                MiddlewareLegacyTokens));
+        Assert.Contains("private static partial class Log",
+            LegacyTokenHits("private static partial class Log { }", MiddlewareLegacyTokens));
+        Assert.Empty(LegacyTokenHits(
+            "public async Task InvokeAsync(HttpContext context, ISensitiveTermRuleSetProvider provider)",
+            MiddlewareLegacyTokens));
+
+        Assert.NotEmpty(ServiceLocatorCalls("var service = provider.GetRequiredService<IFoo>();"));
+        Assert.True(CountEffectiveLines(["public sealed class X", "{", "    // 注释", "}"]) == 3);
+    }
+
+    /// <summary>G-GOD-4：系统应用与宿主切片单类型有效代码行预算。</summary>
+    [Fact]
+    public void 系统应用与宿主切片单类型有效代码行不超过预算()
+    {
+        var files = SliceSourceFiles();
+        foreach (var typeName in SliceBudgetTypeNames())
+        {
+            var limit = typeName switch
+            {
+                "AiAgentPublishValidator" => 80,
+                "SensitiveTermMiddleware" => 120,
+                _ => 450
+            };
+            var lines = EffectiveCodeLines(typeName, files);
+            Assert.True(lines <= limit, $"类型 {typeName} 有效代码行 {lines} 超过预算 {limit}");
+        }
+    }
+
+    /// <summary>G-GOD-6：系统应用与宿主切片保留项与公开契约不变。</summary>
+    [Fact]
+    public void 系统应用与宿主切片保留项与公开契约不变()
+    {
+        var root = LocateBackendRoot();
+        string[] preserved =
+        [
+            Path.Combine(SystemSliceDir, "AiSkillZipValidator.cs"),
+            Path.Combine(ApiSensitiveTermsDir, "SensitiveTermJsonRewriter.cs"),
+            Path.Combine(ApiSensitiveTermsDir, "TermAliasMatcher.cs"),
+            Path.Combine(ApiSensitiveTermsDir, "SensitiveTermRuleSet.cs")
+        ];
+        var missing = preserved.Where(relative => !File.Exists(Path.Combine(root, relative))).ToList();
+        Assert.True(missing.Count == 0, "系统应用与宿主切片缺少保留项：\n  " + string.Join("\n  ", missing));
+
+        var keyField = typeof(SensitiveTermMiddleware).GetField("RequestRejectedItemKey",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        Assert.NotNull(keyField);
+        Assert.True(keyField!.IsLiteral);
+        Assert.True(keyField.IsAssembly);
+        Assert.Equal(typeof(string), keyField.FieldType);
+        Assert.Equal("SensitiveTerm.RequestRejected", keyField.GetRawConstantValue());
+
+        var toVersion = typeof(SysAiSkillHandlers).GetMethod("ToVersionDetail",
+            BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(toVersion);
+        Assert.Equal(typeof(AiSkillVersionDetailVo), toVersion!.ReturnType);
+        Assert.Equal(
+            ["SysAiSkill", "SysAiSkillVersion", "Boolean", "Int32"],
+            toVersion.GetParameters().Select(item => item.ParameterType.Name));
+
+        var validate = typeof(AiAgentPublishValidator).GetMethod("ValidateAsync",
+            BindingFlags.Public | BindingFlags.Instance);
+        Assert.NotNull(validate);
+        Assert.Equal(typeof(Task<>), validate!.ReturnType.GetGenericTypeDefinition());
+        Assert.Equal("AiAgentPublishValidation", validate.ReturnType.GetGenericArguments()[0].Name);
+        Assert.Equal(
+            ["SysAiAgent", "SysAiAgentVersion", "CancellationToken"],
+            validate.GetParameters().Select(item => item.ParameterType.Name));
+        Assert.True(validate.GetParameters()[2].HasDefaultValue);
+        var constructor = Assert.Single(typeof(AiAgentPublishValidator).GetConstructors(
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
+        Assert.True(constructor.IsAssembly);
+    }
+
+    private static IReadOnlyList<Type> ApplicationSliceTypes()
+        => ResolveNamedTypes(typeof(MudAdmin.Application.ApplicationExtensions).Assembly, SliceApplicationTypeNames);
+
+    private static IReadOnlyList<Type> SensitiveSliceTypes()
+        => ResolveNamedTypes(typeof(SensitiveTermMiddleware).Assembly, SliceSensitiveTypeNames);
+
+    private static IReadOnlyList<Type> ResolveNamedTypes(Assembly assembly, IReadOnlyCollection<string> names)
+    {
+        var all = assembly.GetTypes();
+        var missing = names.Where(name => !all.Any(type => string.Equals(type.Name, name, StringComparison.Ordinal)))
+            .ToList();
+        Assert.True(missing.Count == 0, "架构门禁登记的类型不存在：\n  " + string.Join("\n  ", missing));
+        return names.Select(name => all.First(type => string.Equals(type.Name, name, StringComparison.Ordinal)))
+            .ToArray();
+    }
+
+    private static Dictionary<string, string> DiRegisteredLifetimes(string source, Assembly assembly)
+    {
+        var all = assembly.GetTypes();
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match match in DiLifetimePattern.Matches(source))
+        {
+            var raw = match.Groups["args"].Value.Split(',')[^1].Trim();
+            if (raw.StartsWith("typeof(", StringComparison.Ordinal))
+            {
+                raw = raw["typeof(".Length..^1];
+            }
+
+            var resolved = all.FirstOrDefault(candidate =>
+                string.Equals(candidate.FullName, raw, StringComparison.Ordinal)
+                || string.Equals(candidate.Name, raw, StringComparison.Ordinal)
+                || (candidate.FullName?.EndsWith("." + raw, StringComparison.Ordinal) ?? false));
+            if (resolved is not null)
+            {
+                result[resolved.Name] = match.Groups["lifetime"].Value;
+            }
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<string> SliceSourceFiles()
+        => ApplicationSliceSourceFiles().Concat(SensitiveSliceSourceFiles()).ToList();
+
+    private static IReadOnlyList<string> ApplicationSliceSourceFiles()
+    {
+        var root = LocateBackendRoot();
+        var directory = Path.Combine(root, AiAgentPublishDir);
+        Assert.True(Directory.Exists(directory), $"未找到发布校验拆分目录：{directory}");
+        var files = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !IsBuildOutput(file))
+            .ToList();
+        foreach (var name in SystemSliceTopLevelFiles)
+        {
+            var path = Path.Combine(root, SystemSliceDir, name);
+            Assert.True(File.Exists(path), $"未找到系统应用切片文件：{path}");
+            files.Add(path);
+        }
+        return files;
+    }
+
+    private static IReadOnlyList<string> SensitiveSliceSourceFiles()
+    {
+        var root = LocateBackendRoot();
+        var middlewareDirectory = Path.Combine(root, ApiMiddlewareDir);
+        Assert.True(Directory.Exists(middlewareDirectory), $"未找到宿主中间件目录：{middlewareDirectory}");
+        var files = Directory.EnumerateFiles(middlewareDirectory, "SensitiveTerm*.cs")
+            .Where(file => !IsBuildOutput(file))
+            .ToList();
+        var selector = Path.Combine(root, ApiSensitiveTermsDir, "SensitiveTermMatcherSelector.cs");
+        Assert.True(File.Exists(selector), $"未找到敏感词匹配器选择器：{selector}");
+        files.Add(selector);
+        return files;
+    }
+
+    private static IReadOnlyList<string> SliceBudgetTypeNames()
+        => SliceSourceFiles()
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+    private static string ReadSliceFile(string relativePath)
+    {
+        var path = Path.Combine(LocateBackendRoot(), relativePath);
+        Assert.True(File.Exists(path), $"未找到切片源码文件：{path}");
+        return File.ReadAllText(path);
+    }
+
+    private static IReadOnlyList<string> LegacyTokenHits(string source, IReadOnlyCollection<string> tokens)
+        => tokens.Where(token => source.Contains(token, StringComparison.Ordinal)).ToList();
+
+    private static IReadOnlyList<string> SkillCommandLegacyHits(string source)
+    {
+        var hits = LegacyTokenHits(source, SkillCommandLegacyTokens).ToList();
+        if (Regex.IsMatch(source, @"\bstatic\s+async\s+Task\s+GuardActiveReferencesAsync\s*\("))
+        {
+            hits.Add("GuardActiveReferencesAsync");
+        }
+        return hits;
     }
 
     /// <summary>安装模块源码文件绝对路径（排除 obj/bin）。</summary>

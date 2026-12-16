@@ -82,6 +82,17 @@ public sealed class AiSkillGovernanceTests
         return (resolver, provider, ossRepository);
     }
 
+    private static AiSkillVersionPublisher CreatePublisher(
+        ISysAiSkillRepository skillRepository, ISysAiSkillVersionRepository versionRepository,
+        IOssProviderResolver resolver, ISysOssRepository ossRepository, IAiSkillCatalog catalog,
+        IAiAgentSkillStore? skillStore = null)
+        => new(skillRepository, versionRepository,
+            new AiSkillPackageStore(resolver, ossRepository, Substitute.For<ICurrentUser>(),
+                Options.Create(new OssOptions()), TimeProvider.System, NullLogger<AiSkillPackageStore>.Instance),
+            catalog,
+            new AiSkillReferenceGuard(skillStore ?? Substitute.For<IAiAgentSkillStore>()),
+            TimeProvider.System);
+
     private static (SysAiSkillHandlers.UploadHandler Handler, UploadAiSkillCommand Command,
         IAiSkillCatalog Catalog, IOssStorageProvider Provider) CreateUploadHandler(
         ISysAiSkillRepository skillRepository, ISysAiSkillVersionRepository versionRepository,
@@ -89,17 +100,8 @@ public sealed class AiSkillGovernanceTests
     {
         var (resolver, provider, ossRepository) = CreateStorage();
         var catalog = Substitute.For<IAiSkillCatalog>();
-        var handler = new SysAiSkillHandlers.UploadHandler(
-            skillRepository,
-            versionRepository,
-            resolver,
-            ossRepository,
-            Substitute.For<ICurrentUser>(),
-            Options.Create(new OssOptions()),
-            AiOptionsMonitor(),
-            TimeProvider.System,
-            NullLogger<SysAiSkillHandlers.UploadHandler>.Instance,
-            catalog);
+        var handler = new SysAiSkillHandlers.UploadHandler(AiOptionsMonitor(),
+            CreatePublisher(skillRepository, versionRepository, resolver, ossRepository, catalog));
         var command = new UploadAiSkillCommand("SKILL.md", "application/zip", zip ?? Zip(), "变更说明");
         return (handler, command, catalog, provider);
     }
@@ -275,12 +277,9 @@ public sealed class AiSkillGovernanceTests
             }));
         var catalog = Substitute.For<IAiSkillCatalog>();
         var skillStore = Substitute.For<IAiAgentSkillStore>();
-        skillStore.ListActiveReferencesBySkillVersionIdsAsync(Arg.Any<IReadOnlyCollection<long>>(),
-                Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>([]));
-        var handler = new SysAiSkillHandlers.CreateVersionHandler(skillRepository, versionRepository, resolver,
-            ossRepository, Substitute.For<ICurrentUser>(), Options.Create(new OssOptions()), AiOptionsMonitor(),
-            TimeProvider.System, NullLogger<SysAiSkillHandlers.CreateVersionHandler>.Instance, catalog, skillStore);
+        skillStore.CountActiveReferencesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(0);
+        var handler = new SysAiSkillHandlers.CreateVersionHandler(AiOptionsMonitor(),
+            CreatePublisher(skillRepository, versionRepository, resolver, ossRepository, catalog, skillStore));
         return (handler, catalog, provider);
     }
 
@@ -421,12 +420,9 @@ public sealed class AiSkillGovernanceTests
             }));
         var catalog = Substitute.For<IAiSkillCatalog>();
         var skillStore = Substitute.For<IAiAgentSkillStore>();
-        skillStore.ListActiveReferencesBySkillVersionIdsAsync(Arg.Any<IReadOnlyCollection<long>>(),
-                Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<AiSkillReferenceItem>>([]));
-        var handler = new SysAiSkillHandlers.RollbackHandler(skillRepository, versionRepository, resolver,
-            ossRepository, Substitute.For<ICurrentUser>(), Options.Create(new OssOptions()), AiOptionsMonitor(),
-            TimeProvider.System, NullLogger<SysAiSkillHandlers.RollbackHandler>.Instance, catalog, skillStore);
+        skillStore.CountActiveReferencesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(0);
+        var handler = new SysAiSkillHandlers.RollbackHandler(AiOptionsMonitor(),
+            CreatePublisher(skillRepository, versionRepository, resolver, ossRepository, catalog, skillStore));
 
         var result = await handler.Handle(new RollbackAiSkillCommand(3, 10, 8, null), default);
 
@@ -450,10 +446,9 @@ public sealed class AiSkillGovernanceTests
         var (baseVersion, target) = EditFixture();
         var (skillRepository, versionRepository) = EditRepositories(baseVersion, target);
         var (resolver, _, ossRepository) = CreateStorage();
-        var handler = new SysAiSkillHandlers.RollbackHandler(skillRepository, versionRepository, resolver,
-            ossRepository, Substitute.For<ICurrentUser>(), Options.Create(new OssOptions()), AiOptionsMonitor(),
-            TimeProvider.System, NullLogger<SysAiSkillHandlers.RollbackHandler>.Instance,
-            Substitute.For<IAiSkillCatalog>(), Substitute.For<IAiAgentSkillStore>());
+        var handler = new SysAiSkillHandlers.RollbackHandler(AiOptionsMonitor(),
+            CreatePublisher(skillRepository, versionRepository, resolver, ossRepository,
+                Substitute.For<IAiSkillCatalog>()));
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new RollbackAiSkillCommand(3, 10, 10, null), default).AsTask());
@@ -496,8 +491,8 @@ public sealed class AiSkillGovernanceTests
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
         var handler = new SysAiSkillHandlers.RecycleStorageHandler(
-            versionRepository, ossRepository, resolver, skillStore, RetentionMonitor(), TimeProvider.System,
-            NullLogger<SysAiSkillHandlers.RecycleStorageHandler>.Instance);
+            versionRepository, ossRepository, resolver, new AiSkillReferenceGuard(skillStore), RetentionMonitor(),
+            TimeProvider.System, NullLogger<SysAiSkillHandlers.RecycleStorageHandler>.Instance);
 
         var result = await handler.Handle(new RecycleAiSkillStorageCommand(100), default);
 
@@ -522,7 +517,7 @@ public sealed class AiSkillGovernanceTests
             versionRepository,
             Substitute.For<ISysOssRepository>(),
             Substitute.For<IOssProviderResolver>(),
-            Substitute.For<IAiAgentSkillStore>(),
+            new AiSkillReferenceGuard(Substitute.For<IAiAgentSkillStore>()),
             RetentionMonitor(graceDays: 0),
             TimeProvider.System,
             NullLogger<SysAiSkillHandlers.RecycleStorageHandler>.Instance);

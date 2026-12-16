@@ -1,6 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAgentPublish;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 
@@ -78,11 +79,17 @@ public sealed class AiAgentSkillGrantValidationTests
             .Returns(Task.FromResult<SysAiSkillVersion?>(
                 latestVersionNo is null ? null : Version(600, 77, latestVersionNo.Value)));
 
-        var validator = new AiAgentPublishValidator(agents, prompts, models, mcp,
-            skillRepository: skillRepository,
-            skillVersionRepository: versionRepository,
-            skillStore: skillStore,
-            toolGrantProvider: grantProvider);
+        IEnumerable<IAiToolGrantProvider> grants = grantProvider is null ? [] : [grantProvider];
+        var validator = new AiAgentPublishValidator(
+            new AiAgentPublishContextLoader(agents, [], [skillStore]),
+            [
+                new PromptPublishRule(prompts),
+                new ModelPublishRule(models),
+                new KnowledgePublishRule([], []),
+                new McpPublishRule(mcp, []),
+                new SubAgentPublishRule(agents, []),
+                new SkillPublishRule([skillRepository], [versionRepository], grants)
+            ]);
 
         var agent = SysAiAgent.Create("skill-grant-agent", "技能授权", null, null);
         agent.Id = 1;
