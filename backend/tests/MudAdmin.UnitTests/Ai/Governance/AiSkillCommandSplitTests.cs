@@ -420,9 +420,39 @@ public sealed class AiSkillCommandSplitTests
         Assert.Equal(2, result.ActiveReferenceCount);
         Assert.NotEqual(DateTime.MinValue, result.CreateTime);
         Assert.Single(fixture.Provider.Puts);
+        await fixture.OssRepository.Received(1).AddAsync(
+            Arg.Is<SysOss>(entity => entity.OriginalName == "data-report.zip"),
+            Arg.Any<CancellationToken>());
         await fixture.Catalog.Received(1).InvalidateAsync(Arg.Any<CancellationToken>());
         await fixture.SkillStore.Received(1).CountActiveReferencesAsync(33, Arg.Any<CancellationToken>());
         Assert.Single(fixture.Compensations);
+    }
+
+    [Fact]
+    public async Task 发布器_在线编辑重建校验失败时拒绝且不上传()
+    {
+        var fixture = new Fixture(Zip(), "source.zip");
+        fixture.OssRepository.GetAsync(50, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysOss?>(new SysOss
+            {
+                OssId = 50, FileName = "source.zip", Service = "local"
+            }));
+        var baseVersion = Version(10, 3, 2);
+        fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, "\"带引号描述\"", "新正文", null,
+                _ => { }, CancellationToken.None));
+
+        Assert.Equal("技能 ZIP 重建校验失败，请刷新后重试", exception.Message);
+        Assert.Empty(fixture.Provider.Puts);
     }
 
     [Fact]

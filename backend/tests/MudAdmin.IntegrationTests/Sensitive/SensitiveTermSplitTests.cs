@@ -332,6 +332,14 @@ public sealed class SensitiveTermSplitTests : IDisposable
     public async Task 响应改写_响应体上限边界与溢出透传()
     {
         var rewriter = NewResponseRewriter();
+        var belowLimitPayload = JsonPayloadOfSize(2 * 1024 * 1024 - 1, "通信工程");
+        var belowLimitContext = NewContext();
+        await rewriter.InvokeAsync(belowLimitContext, OutputMatcher,
+            ctx => ctx.Response.WriteAsync(belowLimitPayload), CancellationToken.None);
+        var belowLimitBody = await ReadResponseAsync(belowLimitContext);
+        Assert.Contains("#TXGC#", belowLimitBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("通信工程", belowLimitBody, StringComparison.Ordinal);
+
         var atLimitPayload = JsonPayloadOfSize(2 * 1024 * 1024, "通信工程");
         var atLimitContext = NewContext();
         await rewriter.InvokeAsync(atLimitContext, OutputMatcher,

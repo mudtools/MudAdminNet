@@ -627,6 +627,11 @@ public sealed class AiAgentPublishSplitTests
             () => AiAgentPublishOptionalPorts.SingleOrNone([first, second], "子智能体关系存储"));
         Assert.Contains("AI 发布校验端口配置重复", exception.Message, StringComparison.Ordinal);
         Assert.Contains("子智能体关系存储", exception.Message, StringComparison.Ordinal);
+
+        var repository = Substitute.For<ISysAiAgentRepository>();
+        var loaderException = Assert.Throws<InvalidOperationException>(
+            () => new AiAgentPublishContextLoader(repository, [first, second], []));
+        Assert.Contains("子智能体关系存储", loaderException.Message, StringComparison.Ordinal);
     }
 
     [Fact]
