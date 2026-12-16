@@ -240,7 +240,7 @@ public sealed class AiDocumentToolService(
                 now.AddMinutes(Math.Max(1, settings.ProposalTtlMinutes))), ct);
 
             turnScope.Proposals.SetPending(new AiPendingAction(proposalId, normalizedTitle, normalizedFormat, summary,
-                AiPendingActionKinds.Document));
+                AiPendingActionKinds.Document, null, AiToolKeys.Business(AiToolCatalog.ProposeDocumentToolName)));
             return JsonSerializer.Serialize(new
             {
                 proposalId,

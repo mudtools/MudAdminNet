@@ -39,6 +39,9 @@ public static class AiAgentRunErrorCodes
     /// <summary>存在无法自动闭环的提案</summary>
     public const string ProposalBlocked = "AiAgentRunProposalBlocked";
 
+    /// <summary>任务级写工具白名单含未注册或非写类工具键，运行前拒绝执行</summary>
+    public const string InvalidWriteToolWhitelist = "AiAgentRunInvalidWriteToolWhitelist";
+
     /// <summary>实例掉线，租约被回收</summary>
     public const string Interrupted = "AiAgentRunInterrupted";
 
@@ -93,6 +96,32 @@ public sealed record AiAgentRunTaskOptions(
 
     /// <summary>接收人条数上限</summary>
     public const int MaxRecipientUserIds = 50;
+
+    /// <summary>
+    /// 解析 <c>sys_job.job_params</c>；空白或非法 JSON 返回 null。
+    /// 触发端、运行端、重跑与租约回收共用同一解析口径，避免各处私有实现漂移。
+    /// </summary>
+    public static AiAgentRunTaskOptions? Parse(string? jobParams)
+    {
+        if (string.IsNullOrWhiteSpace(jobParams))
+        {
+            return null;
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<AiAgentRunTaskOptions>(
+                jobParams, MudAdmin.SharedKernel.Serialization.JsonDefaults.Storage);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>是否声明了非空写工具白名单（system 模式据此拒绝落库 / 投递）</summary>
+    public bool HasWriteToolWhitelist
+        => WriteToolWhitelist?.Any(static tool => !string.IsNullOrWhiteSpace(tool)) == true;
 }
 
 /// <summary>任务参数字段名（job_params JSON 键；camelCase 由 JsonDefaults.Storage 保证）。</summary>

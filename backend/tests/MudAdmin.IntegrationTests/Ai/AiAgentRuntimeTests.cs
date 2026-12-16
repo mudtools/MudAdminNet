@@ -68,6 +68,25 @@ public sealed class AiAgentRuntimeTests
         Assert.False(chat.Called);
     }
 
+    /// <summary>回收逐行裁决：任务声明 retryOnFailure=true 才允许回到待运行，未声明按不可重试处理。</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task 回收应按任务自身声明的重试策略裁决(bool? retryOnFailure)
+    {
+        var store = new InMemoryRunStore();
+        store.ExpiredToReturn = [NewSnapshot()];
+        var (runtime, _, _, _) = Build(store, retryOnFailure: retryOnFailure);
+
+        await runtime.TickAsync(AutomationOptions(), CancellationToken.None);
+
+        var reclaim = Assert.Single(store.Reclaims);
+        Assert.Equal(1, reclaim.Id);
+        Assert.Equal(retryOnFailure == true, reclaim.RetryOnFailure);
+        Assert.Equal(3, reclaim.MaxAttempts);
+    }
+
     /// <summary>总开关关闭时 ExecuteAsync 直接返回：不注册任何领取动作，既有 Pending 原样保留。</summary>
     [Fact]
     public async Task 总开关关闭时不应启动轮询()
@@ -116,7 +135,8 @@ public sealed class AiAgentRuntimeTests
     }
 
     private static (AiAgentRuntime Runtime, InMemoryRunStore Store, FakeChatClient Chat,
-        RecordingMessageService Messages) Build(InMemoryRunStore store, bool enabled = true)
+        RecordingMessageService Messages) Build(InMemoryRunStore store, bool enabled = true,
+        bool? retryOnFailure = null)
     {
         var jobRepository = Substitute.For<ISysJobRepository>();
         jobRepository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
@@ -124,7 +144,9 @@ public sealed class AiAgentRuntimeTests
             {
                 JobId = 42,
                 JobName = "每日巡检",
-                JobParams = JsonSerializer.Serialize(new AiAgentRunTaskOptions(7, "每日巡检"), JsonDefaults.Storage)
+                JobParams = JsonSerializer.Serialize(
+                    new AiAgentRunTaskOptions(7, "每日巡检", RetryOnFailure: retryOnFailure),
+                    JsonDefaults.Storage)
             });
 
         var agentReader = Substitute.For<IAiAgentRuntimeReader>();
@@ -158,6 +180,8 @@ public sealed class AiAgentRuntimeTests
 
         var deliverer = new AiAgentRunDeliverer(NullLogger<AiAgentRunDeliverer>.Instance,
             store, jobRepository, recorder);
+        var toolCatalog = Substitute.For<IAiToolCatalog>();
+        toolCatalog.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
         var engine = new AiAgentRunEngine(
             NullLogger<AiAgentRunEngine>.Instance,
             chat,
@@ -168,11 +192,13 @@ public sealed class AiAgentRuntimeTests
             store,
             deliverer,
             Substitute.For<IMediator>(),
+            toolCatalog,
             new FixedTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 2, 3, TimeSpan.Zero)),
             Options.Create(new AiOptions { Automation = AutomationOptions() }));
 
         var services = new ServiceCollection();
         services.AddSingleton<IAiAgentRunStore>(store);
+        services.AddSingleton<ISysJobRepository>(jobRepository);
         services.AddSingleton(engine);
         services.AddSingleton<TimeProvider>(
             new FixedTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 2, 3, TimeSpan.Zero)));
@@ -234,6 +260,12 @@ public sealed class AiAgentRuntimeTests
 
         public bool ReclaimCalled { get; private set; }
 
+        /// <summary>回收调用参数记录（Id / 是否可重试 / 上限），供逐行裁决断言。</summary>
+        public List<(long Id, bool RetryOnFailure, int MaxAttempts)> Reclaims { get; } = [];
+
+        /// <summary>本伪实现返回的过期租约行。</summary>
+        public IReadOnlyList<AiAgentRunSnapshot> ExpiredToReturn { get; set; } = [];
+
         public void SeedPending(AiAgentRunSnapshot row) => _rows[row.Id] = row;
 
         public Task<AiAgentRunSnapshot?> FindByIdAsync(long id, CancellationToken ct = default)
@@ -269,11 +301,18 @@ public sealed class AiAgentRuntimeTests
             CancellationToken ct = default)
             => Task.FromResult(_rows.ContainsKey(id));
 
-        public Task<int> ReclaimExpiredLeasesAsync(DateTime nowUtc, bool retryOnFailure,
-            int maxAttempts, CancellationToken ct = default)
+        public Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
+            CancellationToken ct = default)
         {
             ReclaimCalled = true;
-            return Task.FromResult(0);
+            return Task.FromResult(ExpiredToReturn);
+        }
+
+        public Task<bool> ReclaimExpiredLeaseAsync(long id, bool retryOnFailure, int maxAttempts,
+            DateTime nowUtc, CancellationToken ct = default)
+        {
+            Reclaims.Add((id, retryOnFailure, maxAttempts));
+            return Task.FromResult(true);
         }
 
         public Task<bool> UpdateProgressAsync(long id, int usedTurns, int usedTokens, DateTime nowUtc,

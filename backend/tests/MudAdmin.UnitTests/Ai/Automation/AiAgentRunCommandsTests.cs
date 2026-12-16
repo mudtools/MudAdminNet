@@ -254,8 +254,12 @@ public sealed class AiAgentRunCommandsTests
             CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<int> ReclaimExpiredLeasesAsync(DateTime nowUtc, bool retryOnFailure, int maxAttempts,
+        public Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
             CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> ReclaimExpiredLeaseAsync(long id, bool retryOnFailure, int maxAttempts,
+            DateTime nowUtc, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<bool> UpdateProgressAsync(long id, int usedTurns, int usedTokens, DateTime nowUtc,

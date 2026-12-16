@@ -24,6 +24,7 @@
     "AiAgentRunTimeout",
     "AiAgentRunNeedsInput",
     "AiAgentRunProposalBlocked",
+    "AiAgentRunInvalidWriteToolWhitelist",
     "AiAgentRunInterrupted",
     "AiAgentRunModelFailed"
   ],

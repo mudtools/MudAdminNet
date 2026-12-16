@@ -204,11 +204,13 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         // 自动运行：在既有裁剪之后再按任务级白名单收敛写工具，并恒剔记忆写入；
         // 未授权写工具对模型不可见，从源头消除「提案无法自动闭环」的静默失败。
         // null 表示交互模式，行为完全不变。
+        // 白名单是精确工具键（business:* / mcp:* 等），必须与 Descriptor.ToolKey 比较：
+        // 用 Name 比较会与 agent_/skill_ 同名工具错位放行，未注册键则永不命中而静默失效。
         if (context.AutoExecutableWriteTools is not null)
         {
             entries = entries
                 .Where(entry => !entry.Descriptor.WritesData
-                             || (context.AutoExecutableWriteTools.Contains(entry.Descriptor.Name)
+                             || (context.AutoExecutableWriteTools.Contains(entry.Descriptor.ToolKey)
                                  && !MemoryWriteToolNames.Contains(entry.Descriptor.Name)))
                 .ToList();
         }

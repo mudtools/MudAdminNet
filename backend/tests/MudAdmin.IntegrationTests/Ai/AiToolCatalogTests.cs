@@ -324,17 +324,36 @@ public class AiToolCatalogTests
             builtinFunctions: [BuiltinCurrentUser(), BuiltinSaveMemory()],
             workflowToolService: BuildProposalService());
 
+        // 白名单是精确工具键：业务工具为 business:{name}，内置记忆工具为 builtin:{name}
         var names = (await VisibleFunctionsAsync(catalog, isSuperAdmin: true, [],
             autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)
             {
-                AiToolCatalog.StartProcessProposalToolName,
-                AiToolCatalog.SaveMemoryToolName
+                AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName),
+                AiToolKeys.Builtin(AiToolCatalog.SaveMemoryToolName)
             })).Select(static function => function.Name).ToArray();
 
         Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
         Assert.DoesNotContain(AiToolCatalog.SaveMemoryToolName, names);
         Assert.Contains("get_current_user", names);
     }
+
+    /// <summary>白名单必须按精确工具键匹配：只写裸工具名不算命中，不得因此放行写工具。</summary>
+    [Fact]
+    public async Task 自动运行白名单按工具键而非工具名判定()
+    {
+        var catalog = BuildCatalog(granted: [],
+            builtinFunctions: [BuiltinCurrentUser(), BuiltinSaveMemory()],
+            workflowToolService: BuildProposalService());
+
+        var names = (await VisibleFunctionsAsync(catalog, isSuperAdmin: true, [],
+            autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)
+            {
+                AiToolCatalog.StartProcessProposalToolName
+            })).Select(static function => function.Name).ToArray();
+
+        Assert.DoesNotContain(AiToolCatalog.StartProcessProposalToolName, names);
+    }
+
     [Fact]
     public async Task E2_未装配工作流模块时不登记工作流工具()
     {

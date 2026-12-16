@@ -154,43 +154,55 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
     }
 
     /// <inheritdoc />
-    public async Task<int> ReclaimExpiredLeasesAsync(DateTime nowUtc, bool retryOnFailure,
-        int maxAttempts, CancellationToken ct = default)
+    public async Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
+        CancellationToken ct = default)
     {
-        var expiredIds = await fsql.Select<SysAiAgentRun>()
+        var ids = await fsql.Select<SysAiAgentRun>()
             .Where(a => a.Status == SysAiAgentRun.StatusRunning && a.LeaseExpireAt != null
                         && a.LeaseExpireAt <= nowUtc)
-            .Limit(MaxTakeCount)
+            .OrderBy(a => a.Id)
+            .Limit(Math.Clamp(limit, 1, MaxTakeCount))
             .ToListAsync(a => a.Id, ct);
-        if (expiredIds.Count == 0)
+        if (ids.Count == 0)
         {
-            return 0;
+            return [];
         }
 
-        var reclaimed = 0;
-        foreach (var id in expiredIds)
+        var rows = new List<AiAgentRunSnapshot>(ids.Count);
+        foreach (var id in ids)
         {
-            var current = await FindByIdAsync(id, ct);
-            if (current is null || current.Status != SysAiAgentRun.StatusRunning)
+            var snapshot = await FindByIdAsync(id, ct);
+            if (snapshot?.Status == SysAiAgentRun.StatusRunning)
             {
-                continue;
+                rows.Add(snapshot);
             }
-
-            var canRetry = retryOnFailure && current.Attempts < Math.Max(1, maxAttempts);
-            var target = canRetry ? SysAiAgentRun.StatusPending : SysAiAgentRun.StatusFailed;
-            var rows = await fsql.Update<SysAiAgentRun>()
-                .Where(a => a.Id == id && a.Status == SysAiAgentRun.StatusRunning)
-                .Set(a => a.Status, target)
-                .Set(a => a.LeaseExpireAt, (DateTime?)null)
-                .Set(a => a.FinishedAt, canRetry ? (DateTime?)null : nowUtc)
-                .Set(a => a.ErrorCode, (string?)(canRetry ? null : AiAgentRunErrorCodes.Interrupted))
-                .Set(a => a.ErrorMessage, (string?)(canRetry ? null : "运行实例掉线，租约超时被回收"))
-                .Set(a => a.UpdateTime, nowUtc)
-                .ExecuteAffrowsAsync(ct);
-            reclaimed += rows;
         }
 
-        return reclaimed;
+        return rows;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ReclaimExpiredLeaseAsync(long id, bool retryOnFailure, int maxAttempts,
+        DateTime nowUtc, CancellationToken ct = default)
+    {
+        var current = await FindByIdAsync(id, ct);
+        if (current is null || current.Status != SysAiAgentRun.StatusRunning)
+        {
+            return false;
+        }
+
+        var canRetry = retryOnFailure && current.Attempts < Math.Max(1, maxAttempts);
+        var target = canRetry ? SysAiAgentRun.StatusPending : SysAiAgentRun.StatusFailed;
+        var rows = await fsql.Update<SysAiAgentRun>()
+            .Where(a => a.Id == id && a.Status == SysAiAgentRun.StatusRunning)
+            .Set(a => a.Status, target)
+            .Set(a => a.LeaseExpireAt, (DateTime?)null)
+            .Set(a => a.FinishedAt, canRetry ? (DateTime?)null : nowUtc)
+            .Set(a => a.ErrorCode, (string?)(canRetry ? null : AiAgentRunErrorCodes.Interrupted))
+            .Set(a => a.ErrorMessage, (string?)(canRetry ? null : "运行实例掉线，租约超时被回收"))
+            .Set(a => a.UpdateTime, nowUtc)
+            .ExecuteAffrowsAsync(ct);
+        return rows > 0;
     }
 
     /// <inheritdoc />

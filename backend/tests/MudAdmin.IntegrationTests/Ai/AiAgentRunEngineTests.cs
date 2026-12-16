@@ -18,6 +18,8 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Ai;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Domain.System;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Domain;
@@ -106,14 +108,16 @@ public sealed class AiAgentRunEngineTests
     public async Task 白名单内提案应自动确认且重复执行只成功一次()
     {
         var pending = new AiPendingAction(900, "发起流程", "markdown", "摘要",
-            ActionKind: "start_process");
+            ActionKind: "start_process",
+            ToolKey: AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName));
 
         var mediator = Substitute.For<IMediator>();
         mediator.Send(Arg.Any<ConfirmAiToolActionCommand>(), Arg.Any<CancellationToken>())
             .Returns(new AiToolActionResult(true, "已发起"));
 
         var (engine, _, _, _) = Build(
-            taskOptions: new AiAgentRunTaskOptions(7, "发起流程", WriteToolWhitelist: ["start_process"]),
+            taskOptions: new AiAgentRunTaskOptions(7, "发起流程",
+                WriteToolWhitelist: [AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName)]),
             pendingAction: pending,
             mediator: mediator,
             reply: Reply("ok", toolCalls: 1));
@@ -132,7 +136,8 @@ public sealed class AiAgentRunEngineTests
     public async Task 未授权提案应转需人工且不调用确认命令()
     {
         var pending = new AiPendingAction(901, "发起流程", "markdown", "摘要",
-            ActionKind: "start_process");
+            ActionKind: "start_process",
+            ToolKey: AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName));
 
         var mediator = Substitute.For<IMediator>();
         var (engine, store, _, _) = Build(
@@ -154,14 +159,16 @@ public sealed class AiAgentRunEngineTests
     public async Task 提案确认失败应转需人工()
     {
         var pending = new AiPendingAction(902, "发起流程", "markdown", "摘要",
-            ActionKind: "start_process");
+            ActionKind: "start_process",
+            ToolKey: AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName));
 
         var mediator = Substitute.For<IMediator>();
         mediator.Send(Arg.Any<ConfirmAiToolActionCommand>(), Arg.Any<CancellationToken>())
             .Returns(new AiToolActionResult(false, "无权办理"));
 
         var (engine, _, _, _) = Build(
-            taskOptions: new AiAgentRunTaskOptions(7, "发起流程", WriteToolWhitelist: ["start_process"]),
+            taskOptions: new AiAgentRunTaskOptions(7, "发起流程",
+                WriteToolWhitelist: [AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName)]),
             pendingAction: pending,
             mediator: mediator,
             reply: Reply("ok"));
@@ -295,6 +302,57 @@ public sealed class AiAgentRunEngineTests
         Assert.Null(messages.Recipients);
     }
 
+    /// <summary>白名单含未注册 / 非写类工具键：运行前直接拒绝，不调用模型也不产生提案。</summary>
+    [Fact]
+    public async Task 白名单含未注册工具键应转需人工且不调用模型()
+    {
+        var catalog = BuildCatalog(); // 目录为空：任何写工具键都不合法
+        var (engine, store, chat, _) = Build(
+            taskOptions: new AiAgentRunTaskOptions(7, "巡检",
+                WriteToolWhitelist: [AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName)]),
+            toolCatalog: catalog);
+
+        var outcome = await engine.ExecuteAsync(NewRun(), CancellationToken.None);
+
+        Assert.Equal(SysAiAgentRun.StatusNeedsAttention, outcome.Status);
+        Assert.Equal(AiAgentRunErrorCodes.InvalidWriteToolWhitelist, outcome.ErrorCode);
+        Assert.Equal(SysAiAgentRun.StatusNeedsAttention, (await store.FindByIdAsync(1))!.Status);
+        Assert.Null(chat.LastRequest);
+    }
+
+    /// <summary>管理端取消运行后引擎必须中止，且不得用超时/中断覆盖已落库的 Cancelled 终态、不再投递。</summary>
+    [Fact]
+    public async Task 运行被取消后应中止且不覆盖终态()
+    {
+        var store = new InMemoryRunStore();
+        var (engine, _, _, messages) = Build(
+            store: store,
+            leaseSeconds: 1,
+            handler: async ct =>
+            {
+                await Task.Delay(200, CancellationToken.None);
+                store.SetStatus(1, SysAiAgentRun.StatusCancelled);
+                await Task.Delay(Timeout.Infinite, ct);
+                return Reply("ok");
+            });
+
+        var outcome = await engine.ExecuteAsync(NewRun(), CancellationToken.None);
+
+        Assert.Equal(SysAiAgentRun.StatusCancelled, outcome.Status);
+        Assert.Equal(SysAiAgentRun.DeliverySkipped, outcome.DeliveryStatus);
+        Assert.Equal(SysAiAgentRun.StatusCancelled, (await store.FindByIdAsync(1))!.Status);
+        Assert.Null(messages.Recipients);
+    }
+
+    private static IAiToolCatalog BuildCatalog(params string[] writableToolKeys)
+    {
+        var catalog = Substitute.For<IAiToolCatalog>();
+        catalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(writableToolKeys.Select(key => new AiToolDescriptor(
+                key, key, "测试写工具", "业务", key, RequiresGrant: true, WritesData: true)).ToList());
+        return catalog;
+    }
+
     private static AiChatReply Reply(string content, int inputTokens = 1, int outputTokens = 1,
         int toolCalls = 0, bool budgetExceeded = false)
         => new("s-1", content, "m1", InputTokens: inputTokens, OutputTokens: outputTokens,
@@ -326,7 +384,9 @@ public sealed class AiAgentRunEngineTests
         bool agentExists = true,
         string? ownerStatus = "0",
         bool renewLeaseSucceeds = true,
-        int leaseSeconds = 30)
+        int leaseSeconds = 30,
+        InMemoryRunStore? store = null,
+        IAiToolCatalog? toolCatalog = null)
     {
         taskOptions ??= new AiAgentRunTaskOptions(7, "每日巡检");
         var jobParams = JsonSerializer.Serialize(taskOptions, JsonDefaults.Storage);
@@ -369,7 +429,8 @@ public sealed class AiAgentRunEngineTests
             return handler is not null ? await handler(ct) : reply ?? Reply("ok");
         });
 
-        var store = new InMemoryRunStore { RenewLeaseSucceeds = renewLeaseSucceeds };
+        store ??= new InMemoryRunStore { RenewLeaseSucceeds = renewLeaseSucceeds };
+        toolCatalog ??= BuildCatalog(AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName));
         var options = Options.Create(new AiOptions
         {
             Automation = new AiAutomationOptions
@@ -396,6 +457,7 @@ public sealed class AiAgentRunEngineTests
             store,
             deliverer,
             mediator ?? Substitute.For<IMediator>(),
+            toolCatalog,
             timeProvider,
             options);
 
@@ -455,6 +517,15 @@ public sealed class AiAgentRunEngineTests
 
         public bool RenewLeaseSucceeds { get; init; } = true;
 
+        /// <summary>测试辅助：模拟管理端把运行行推进到指定状态（如 Cancelled）。</summary>
+        public void SetStatus(long id, string status)
+        {
+            if (_runs.TryGetValue(id, out var run))
+            {
+                _runs[id] = run with { Status = status };
+            }
+        }
+
         public Task<AiAgentRunSnapshot?> FindByIdAsync(long id, CancellationToken ct = default)
             => Task.FromResult(_runs.GetValueOrDefault(id));
 
@@ -478,9 +549,13 @@ public sealed class AiAgentRunEngineTests
             CancellationToken ct = default)
             => Task.FromResult(RenewLeaseSucceeds && _runs.ContainsKey(id));
 
-        public Task<int> ReclaimExpiredLeasesAsync(DateTime nowUtc, bool retryOnFailure,
-            int maxAttempts, CancellationToken ct = default)
-            => Task.FromResult(0);
+        public Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
+            CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiAgentRunSnapshot>>([]);
+
+        public Task<bool> ReclaimExpiredLeaseAsync(long id, bool retryOnFailure, int maxAttempts,
+            DateTime nowUtc, CancellationToken ct = default)
+            => Task.FromResult(false);
 
         public Task<bool> UpdateProgressAsync(long id, int usedTurns, int usedTokens, DateTime nowUtc,
             long? agentVersionId = null, IReadOnlyList<AiToolCallTrace>? toolCalls = null,

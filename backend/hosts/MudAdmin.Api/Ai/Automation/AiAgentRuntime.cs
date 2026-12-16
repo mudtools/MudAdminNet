@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Automation;
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
 
@@ -68,8 +70,28 @@ public sealed partial class AiAgentRuntime(
         await using (var reclaimScope = scopeFactory.CreateAsyncScope())
         {
             var runStore = reclaimScope.ServiceProvider.GetRequiredService<IAiAgentRunStore>();
-            var reclaimed = await runStore.ReclaimExpiredLeasesAsync(now, retryOnFailure: false,
-                Math.Max(1, automation.MaxAttempts), ct);
+            var jobRepository = reclaimScope.ServiceProvider.GetRequiredService<ISysJobRepository>();
+            var expired = await runStore.ListExpiredLeasesAsync(now, MaxReclaimBatch, ct);
+
+            var reclaimed = 0;
+            foreach (var row in expired)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                // 重试与否取决于各任务自己的 job_params.retryOnFailure：
+                // 全局一刀切会让声明了重试的任务永远收敛不了，不声明的任务又被误重跑
+                var task = await ResolveTaskOptionsAsync(jobRepository, row.JobId, ct);
+                var retryOnFailure = task?.RetryOnFailure == true;
+                if (await runStore.ReclaimExpiredLeaseAsync(row.Id, retryOnFailure,
+                        Math.Max(1, automation.MaxAttempts), now, ct))
+                {
+                    reclaimed++;
+                }
+            }
+
             if (reclaimed > 0)
             {
                 Log.LogLeaseReclaimed(logger, reclaimed);
@@ -118,6 +140,17 @@ public sealed partial class AiAgentRuntime(
                 }
             }, CancellationToken.None);
         }
+    }
+
+    /// <summary>单轮最多回收条数（与存储层单次领取上限同量级，避免一轮长时间占住循环）</summary>
+    private const int MaxReclaimBatch = 16;
+
+    /// <summary>读取任务当前声明的运行策略；任务已删除时返回 null（按不可重试处理）。</summary>
+    private static async Task<AiAgentRunTaskOptions?> ResolveTaskOptionsAsync(
+        ISysJobRepository jobRepository, long jobId, CancellationToken ct)
+    {
+        var job = await jobRepository.GetAsync(jobId, ct);
+        return AiAgentRunTaskOptions.Parse(job?.JobParams);
     }
 
     private int _running;
