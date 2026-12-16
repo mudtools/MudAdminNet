@@ -1,6 +1,11 @@
 // 由 scripts/gen-permissions.mjs 从 permissions.baseline.json 生成，禁止手改
 export type PermissionCode =
   | '*:*:*'
+  | 'ai:agent-run:cancel'
+  | 'ai:agent-run:list'
+  | 'ai:agent-run:redeliver'
+  | 'ai:agent-run:remove'
+  | 'ai:agent-run:retry'
   | 'ai:agent:add'
   | 'ai:agent:archive'
   | 'ai:agent:edit'

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
@@ -62,13 +63,13 @@ public sealed partial class AiRuntimeInfoProvider(
         var defaultAgent = agents.FirstOrDefault(agent =>
                               string.Equals(agent.AgentKey, AiBuiltInAgent.SystemAssistantKey, StringComparison.Ordinal))
                           ?? (agents.Count > 0 ? agents[0] : null);
-        // 没有已发布智能体时仍按部署级配置收集工具（与 MafAiChatClient 的实际挂载同口径）
+        // 没有已发布智能体时仍按部署级配置收集工具（与对话流水线实际挂载同口径）
         var tools = await CollectToolNamesAsync(defaultAgent?.RuntimeSkills, ct);
 
         var attachment = settings.Attachment;
         var consented = await ResolveAttachmentConsentAsync(attachment, ct);
         var defaultModelKey = defaultAgent?.Config.ModelKey ?? models.FirstOrDefault(model => model.IsDefault)?.ModelKey;
-        // 与 MafAiChatClient 同口径：模型级 max_context_messages 只收紧编排预算
+        // 与对话流水线同口径：模型级 max_context_messages 只收紧编排预算
         var maxMessages = defaultAgent?.Config.Orchestration.MaxMessages ?? settings.MaxMessages;
         var defaultModel = models.FirstOrDefault(model =>
             string.Equals(model.ModelKey, defaultModelKey, StringComparison.Ordinal));
@@ -170,8 +171,12 @@ public sealed partial class AiRuntimeInfoProvider(
     private async Task<List<string>> CollectToolNamesAsync(AiAgentSkillsConfig? skills, CancellationToken ct)
     {
         var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
-        var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, skills, ct: ct);
-        return names.ToList();
+        // 工具清单只取描述符名（MCP 跨服务同名在元数据侧保留两项）；按当前角色与快照过滤，仅名称口径与授权页一致
+        var request = new AiTurnToolsetRequest(currentUser.IsAdmin, roleIds, skills,
+            ExcludeWriteTools: false, SkillRefs: null, SubAgents: [], SubContext: null,
+            SubAgentInvoker: null, TurnScope: null);
+        var tools = await toolCatalog.ListVisibleAsync(request, ct);
+        return tools.Select(tool => tool.Name).ToList();
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

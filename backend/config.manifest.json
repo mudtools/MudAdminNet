@@ -32,12 +32,13 @@
         {
           "section": "Retention",
           "level": "decision",
-          "consumer": "RetentionOptions → operLogClean/loginInfoClean/jobLogClean/aiChatSessionClean/documentRecycleCleanup/documentAccessLogCleanup/workflowRetentionClean/skillRecycle；≤0 表示不自动清理，改小会永久丢弃超期数据",
+          "consumer": "RetentionOptions → operLogClean/loginInfoClean/jobLogClean/aiChatSessionClean/aiAgentRunClean/documentRecycleCleanup/documentAccessLogCleanup/workflowRetentionClean/skillRecycle；≤0 表示不自动清理，改小会永久丢弃超期数据",
           "keys": [
             "OperLogDays",
             "LoginLogDays",
             "JobLogDays",
             "AiChatSessionDays",
+            "AiAgentRunDays",
             "DocumentRecycleDays",
             "DocumentAccessLogDays",
             "WorkflowTriggerRecordDays",
@@ -99,7 +100,7 @@
         {
           "section": "Ai",
           "level": "decision",
-          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）",
+          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）",
           "keys": [
             "Enabled",
             "SystemPrompt",
@@ -128,7 +129,15 @@
             "Mcp:Stdio:Enabled",
             "Mcp:Stdio:AllowedCommands",
             "VectorStore:Provider",
-            "VectorStore:CollectionPrefix"
+            "VectorStore:CollectionPrefix",
+            "Automation:Enabled",
+            "Automation:MaxConcurrentRuns",
+            "Automation:MaxAttempts",
+            "Automation:MaxTurnsDefault",
+            "Automation:TimeoutSecondsDefault",
+            "Automation:LeaseSeconds",
+            "Automation:PollSeconds",
+            "Automation:PickupDelaySeconds"
           ]
         },
         {
@@ -282,7 +291,7 @@
         {
           "section": "Deployment",
           "level": "decision",
-          "consumer": "DeploymentOptions → ConfigConsistencyValidator（Single/ApiOnly/Cluster；Cluster 需 AdoStore+Redis 注册+RabbitMQ 广播三键齐备）",
+          "consumer": "DeploymentOptions → ConfigConsistencyValidator（Single/ApiOnly/Cluster/Demo；Cluster 需 AdoStore+Redis 注册+RabbitMQ 广播三键齐备；Demo 强制 Auth:CaptchaEnabled=true 与 RateLimit:Enabled=true，并由 DemoSiteGuardHostedService 断言共享账号授权未越界）",
           "keys": [
             "Profile"
           ]

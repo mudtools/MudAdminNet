@@ -12,13 +12,13 @@ public sealed class InstallStateSafetyTests
         var state = FailedState(database);
 
         state.Steps[0].Status = InstallStepStatuses.Failed;
-        Assert.False(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.False(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
 
         state.Steps[0].Status = InstallStepStatuses.Success;
-        Assert.True(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.True(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
 
         state.LastConfig!.DatabaseName = "another";
-        Assert.False(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.False(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
     }
 
     [Fact]
@@ -28,10 +28,10 @@ public sealed class InstallStateSafetyTests
         var state = FailedState(database);
         state.Status = InstallStatuses.Installing;
 
-        Assert.True(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.True(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
 
         state.Steps[0].Status = InstallStepStatuses.Running;
-        Assert.False(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.False(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
     }
 
     [Fact]
@@ -40,11 +40,11 @@ public sealed class InstallStateSafetyTests
         var database = Database();
         var state = FailedState(database);
         state.Status = InstallStatuses.Installed;
-        Assert.False(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.False(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
 
         state.Status = InstallStatuses.Failed;
         state.Steps.Clear();
-        Assert.False(InstallService.CanResumeInterruptedInstall(state, database));
+        Assert.False(InstallStateEvaluator.CanResumeInterruptedInstall(state, database));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class InstallStateSafetyTests
         var state = FailedState(database);
         state.DemoData = true;
 
-        Assert.True(InstallService.CanDisableDemoData(state, database));
+        Assert.True(InstallStateEvaluator.CanDisableDemoData(state, database));
 
         state.DemoData = false;
         state.Steps.Add(new InstallStepState
@@ -62,7 +62,7 @@ public sealed class InstallStateSafetyTests
             Key = InstallSteps.Seed,
             Status = InstallStepStatuses.Success
         });
-        Assert.True(InstallService.CanDisableDemoData(state, database));
+        Assert.True(InstallStateEvaluator.CanDisableDemoData(state, database));
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public sealed class InstallStateSafetyTests
             }
         ];
 
-        Assert.False(InstallService.CanDisableDemoData(state, database));
+        Assert.False(InstallStateEvaluator.CanDisableDemoData(state, database));
 
         state.DemoDataSeedStarted = false;
         state.Steps.Add(new InstallStepState
@@ -92,7 +92,7 @@ public sealed class InstallStateSafetyTests
             Key = InstallSteps.Seed,
             Status = seedStatus
         });
-        Assert.False(InstallService.CanDisableDemoData(state, database));
+        Assert.False(InstallStateEvaluator.CanDisableDemoData(state, database));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public sealed class InstallStateSafetyTests
         state.DemoDataSeedStarted = true;
         state.LastConfig!.DatabaseName = "another";
 
-        Assert.True(InstallService.CanDisableDemoData(state, database));
+        Assert.True(InstallStateEvaluator.CanDisableDemoData(state, database));
     }
 
     [Theory]
@@ -113,21 +113,21 @@ public sealed class InstallStateSafetyTests
     [InlineData("sqlserver", "SELECT TOP 1 1 FROM [sys_user]")]
     [InlineData("oracle", "SELECT 1 FROM \"sys_user\" WHERE ROWNUM <= 1")]
     public void 空表探测应使用对应方言且有界查询(string provider, string expected)
-        => Assert.Equal(expected, InstallService.BuildHasRowsSql(provider, "sys_user"));
+        => Assert.Equal(expected, InstallProbeSql.HasRows(provider, "sys_user"));
 
     [Fact]
     public void 空表探测应转义表名()
     {
         Assert.Equal("SELECT 1 FROM `sys``user` LIMIT 1",
-            InstallService.BuildHasRowsSql("mysql", "sys`user"));
+            InstallProbeSql.HasRows("mysql", "sys`user"));
         Assert.Equal("SELECT TOP 1 1 FROM [sys]]user]",
-            InstallService.BuildHasRowsSql("sqlserver", "sys]user"));
+            InstallProbeSql.HasRows("sqlserver", "sys]user"));
     }
 
     [Fact]
     public void 数据库连接串口令包含分隔符时应完整解析()
     {
-        var spec = InstallService.ParseDatabaseConnectionString(
+        var spec = InstallRequestMapper.ParseDatabaseConnectionString(
             "Server=db.internal;Port=3307;Database=app;Uid=root;Password=\"p;w=d\";", "mysql");
 
         Assert.Equal("db.internal", spec.Host);
@@ -139,7 +139,7 @@ public sealed class InstallStateSafetyTests
     [Fact]
     public void 缓存连接串应使用运行期同一解析器并强制独立库号()
     {
-        var spec = InstallService.ParseRedisConfiguration(
+        var spec = InstallRequestMapper.ParseRedisConfiguration(
             "cache.internal:6380,password=p=a,defaultDatabase=9", database: 4);
 
         Assert.Equal("cache.internal", spec.Host);
@@ -151,7 +151,7 @@ public sealed class InstallStateSafetyTests
     [Fact]
     public void 缓存连接串口令含逗号时应明确拒绝而不是静默截断()
     {
-        Assert.Throws<ArgumentException>(() => InstallService.ParseRedisConfiguration(
+        Assert.Throws<ArgumentException>(() => InstallRequestMapper.ParseRedisConfiguration(
             "cache.internal:6380,password=\"p,a=s\",defaultDatabase=9", database: 4));
     }
 
@@ -162,20 +162,20 @@ public sealed class InstallStateSafetyTests
         var state = FailedState(database);
         state.Status = InstallStatuses.Installed;
 
-        Assert.True(InstallService.InstalledTargetMatches(state, database));
+        Assert.True(InstallStateEvaluator.InstalledTargetMatches(state, database));
 
         state.LastConfig = null;
-        Assert.False(InstallService.InstalledTargetMatches(state, database));
+        Assert.False(InstallStateEvaluator.InstalledTargetMatches(state, database));
 
         state = FailedState(database);
         state.LastConfig!.DatabaseName = "another.db";
-        Assert.False(InstallService.InstalledTargetMatches(state, database));
+        Assert.False(InstallStateEvaluator.InstalledTargetMatches(state, database));
     }
 
-    private static InstallService.DbSpec Database() => new(
+    private static DbSpec Database() => new(
         "sqlite", string.Empty, 0, "audit.db", string.Empty, string.Empty, false);
 
-    private static InstallState FailedState(InstallService.DbSpec database) => new()
+    private static InstallState FailedState(DbSpec database) => new()
     {
         Status = InstallStatuses.Failed,
         LastConfig = new InstallConnectionState

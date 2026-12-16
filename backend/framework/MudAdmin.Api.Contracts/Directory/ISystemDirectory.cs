@@ -101,6 +101,17 @@ public interface ISystemDirectory
     Task<IReadOnlyList<long>> GetUserIdsByDeptIdsAsync(IReadOnlyCollection<long> deptIds, bool includeChildren,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// 按部门统计启用用户数（deptId → 本部门及全部下级部门的启用用户数）。
+    /// 供治理列表批量回填覆盖人数，避免逐部门查询造成 N+1。
+    /// </summary>
+    Task<IReadOnlyDictionary<long, int>> CountEnabledUsersByDeptIdsAsync(IReadOnlyCollection<long> deptIds,
+        CancellationToken ct = default);
+
+    /// <summary>按角色统计启用成员数（roleId → 启用用户数；治理列表批量回填）</summary>
+    Task<IReadOnlyDictionary<long, int>> CountUsersByRoleIdsAsync(IReadOnlyCollection<long> roleIds,
+        CancellationToken ct = default);
+
     /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>
     Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default);

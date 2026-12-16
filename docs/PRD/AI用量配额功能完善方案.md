@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档版本 | v1.1 |
-| 状态 | 已评审并修订（一步到位重构，项目未发布，不设兼容过渡）；评审结论见 §17 |
+| 状态 | 已归档：额度配置部分（用户/部门单主体、枚举来源）已被 `Token额度按角色分配与策略化方案.md` v2.0 取代并实施，本方案仅保留用量归因、看板与掩码等仍有效的结论 |
 | 适用代码 | `backend/framework/MudAdmin.Domain/System/SysAiModel.cs`、`SysAiUsage.cs`、`SysAiQuota.cs`【新增】、`backend/framework/MudAdmin.Api.Contracts/Ai/**`、`backend/framework/MudAdmin.Application/Ai/**`、`backend/framework/MudAdmin.Ai/Quota/**`、`Chat/MafAiChatClient.cs`、`Retrieval/**`、`backend/hosts/MudAdmin.Api/Controllers/Ai/**`、`backend/framework/MudAdmin.Seeding/InstallSeedData.cs`、`frontend/admin/src/views/ai/**`、`frontend/admin/src/api/ai/**`、`frontend/packages/contracts/src/ai/**` |
 | 依据 | 配额链路通读审查（`IAiQuotaReserver` / `AiQuotaReserver` / `MafAiChatClient.ReserveQuotaAsync` / Rerank·抽取·转录消费点 / `sys_ai_usage` / 用量看板）；`docs/需求说明-05-AI.md` FR-7；用户三项决策（部门额度取模式 A、token 维度、非对话不限额） |
 | 交付定义 | 后端 `./tools/gate.ps1` 全绿；前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 全绿（动了构建产物再跑 `pnpm gate`）；ArchTests / ContractTests 不回退；`docs/需求说明-05-AI.md` FR-7 同步更新 |

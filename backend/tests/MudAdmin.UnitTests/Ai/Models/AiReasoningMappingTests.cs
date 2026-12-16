@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai;
+using MudAdmin.Ai.Chat.Turns;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
@@ -19,7 +19,7 @@ public sealed class AiReasoningMappingTests
     [Fact]
     public void 部署关闭时应忽略模型配置()
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = false }, Model("high", "summary"));
 
         Assert.Null(result);
@@ -28,7 +28,7 @@ public sealed class AiReasoningMappingTests
     [Fact]
     public void 模型未配置思考时应返回空()
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = true }, Model(null, null));
 
         Assert.Null(result);
@@ -37,7 +37,7 @@ public sealed class AiReasoningMappingTests
     [Fact]
     public void 显式none应视为不启用思考()
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = true }, Model("none", "summary"));
 
         Assert.Null(result);
@@ -50,7 +50,7 @@ public sealed class AiReasoningMappingTests
     [InlineData("extra_high", ReasoningEffort.ExtraHigh)]
     public void 档位应映射到原生ReasoningEffort(string effort, ReasoningEffort expected)
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = true }, Model(effort, null));
 
         Assert.NotNull(result);
@@ -61,7 +61,7 @@ public sealed class AiReasoningMappingTests
     [Fact]
     public void Full输出未放行时应降级为Summary()
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = true, AllowFullOutput = false }, Model("high", "full"));
 
         Assert.NotNull(result);
@@ -71,7 +71,7 @@ public sealed class AiReasoningMappingTests
     [Fact]
     public void Full输出放行时应保留Full()
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = true, AllowFullOutput = true }, Model("high", "full"));
 
         Assert.NotNull(result);
@@ -81,7 +81,7 @@ public sealed class AiReasoningMappingTests
     [Fact]
     public void 关闭输出粒度应映射为None()
     {
-        var result = MafAiChatClient.BuildReasoningOptions(
+        var result = AiReasoningOptionsMapper.Build(
             new AiReasoningOptions { Enabled = true }, Model("high", "none"));
 
         Assert.NotNull(result);

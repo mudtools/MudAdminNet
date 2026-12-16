@@ -141,7 +141,26 @@ string? ModelKey = null,
 long? AgentId = null,
 long? KnowledgeBaseId = null,
 AiSamplingOverride? Override = null,
-long? PreviewAgentVersionId = null);
+long? PreviewAgentVersionId = null,
+AiAutoRunContext? AutoRun = null);
+
+/// <summary>
+/// 自动运行上下文（docs/PRD/AI智能体自动任务运行时方案.md）：仅由服务端运行时填充，交互请求恒为 null，
+/// 聊天链路因此保持零行为变化。<paramref name="AutoExecutableWriteTools"/> 为任务级写工具白名单，
+/// 空集合表示本次运行只读；记忆写入类工具无论是否命中白名单都会被剔除。
+/// </summary>
+public sealed record AiAutoRunContext(
+    string RunKey,
+    IReadOnlySet<string>? AutoExecutableWriteTools = null,
+    int? MaxTurns = null)
+{
+    /// <summary>
+    /// 本次运行最终尝试产出的待确认提案（仅服务端运行时读写，不参与 HTTP 序列化）。
+    /// 自动运行引擎在调用前后通过该票据取回提案，交互链路恒为 null。
+    /// </summary>
+    [JsonIgnore]
+    public AiPendingAction? PendingAction { get; set; }
+}
 
 /// <summary>回答引用的知识片段；历史重放时仍需按当前用户权限过滤。位置四元组供前端定位原文区间与页码跳转，
 /// 落库格式由 AiCitationJson 承载（新增字段带默认值，旧数据可反序列化）。</summary>
@@ -190,6 +209,18 @@ public static class AiCitationJson
     }
 }
 
+/// <summary>
+/// 单次工具调用轨迹（自动运行审计用）：名称 + 结果摘要，顺序即调用顺序。
+/// <para>
+/// 非流式聚合响应不含逐调用计时，<paramref name="DurationMs"/> 仅在上游提供时才有值；
+/// 交互式对话不写该轨迹（自动运行专用字段）。
+/// </para>
+/// </summary>
+public sealed record AiToolCallTrace(
+    string Name,
+    string? ResultSummary = null,
+    int? DurationMs = null);
+
 /// <summary>聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。ModelKey 为实际服务的模型标识；
 /// DegradedFrom 非空表示主模型在首字节前失败、已按有序链降级（如 m1→m2→m3），前端须提示，绝不静默换模型。</summary>
 public sealed record AiChatReply(
@@ -202,7 +233,17 @@ public sealed record AiChatReply(
     string? ReasoningContent = null,
     IReadOnlyList<string>? RecommendedQuestions = null,
     /// <summary>本轮生效的采样参数快照（含临时覆盖后的最终值，便于调试与回溯）</summary>
-    AiAgentModelParameters? EffectiveParameters = null);
+    AiAgentModelParameters? EffectiveParameters = null,
+    /// <summary>本轮输入 token（上游未返回时为 0）；自动运行据此记账</summary>
+    int InputTokens = 0,
+    /// <summary>本轮输出 token；自动运行据此记账</summary>
+    int OutputTokens = 0,
+    /// <summary>本轮工具调用次数（自动运行轮次预算口径：调用次数为上界）</summary>
+    int ToolCalls = 0,
+    /// <summary>是否已越过本次运行的轮次预算（越限后模型应直接收口）</summary>
+    bool BudgetExceeded = false,
+    /// <summary>工具调用轨迹（仅自动运行填充；交互请求恒为空，保持既有行为不变）</summary>
+    IReadOnlyList<AiToolCallTrace>? ToolCallTraces = null);
 
 /// <summary>可选模型（对话页下拉；只暴露展示所需字段，不含端点与密钥）</summary>
 public sealed record AiModelOption(
@@ -427,13 +468,16 @@ public interface IAiChatClient
 }
 
 /// <summary>待确认的 AI 工具动作：仅下发前端渲染确认卡片，真正写入由用户点击后调用确认端点完成。</summary>
+/// <param name="ToolKey">提案来源工具的稳定授权键（<c>AiToolKeys.Business(name)</c> 等）：自动运行据此判定是否命中任务级写工具白名单；
+/// 交互链路不使用该字段。</param>
 public sealed record AiPendingAction(
-    [property: JsonPropertyName("id")] long Id,
-    [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("format")] string Format,
-    [property: JsonPropertyName("summary")] string Summary,
-    [property: JsonPropertyName("actionKind")] string? ActionKind = null,
-    [property: JsonPropertyName("detailsJson")] string? DetailsJson = null);
+[property: JsonPropertyName("id")] long Id,
+[property: JsonPropertyName("title")] string Title,
+[property: JsonPropertyName("format")] string Format,
+[property: JsonPropertyName("summary")] string Summary,
+[property: JsonPropertyName("actionKind")] string? ActionKind = null,
+[property: JsonPropertyName("detailsJson")] string? DetailsJson = null,
+[property: JsonPropertyName("toolKey")] string? ToolKey = null);
 
 /// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。每帧带 ModelKey，首帧即可显示当前模型；
 /// DegradedFrom 非空 = 本轮流式在首字节前降级（前端提示一次即可）；ScopeKind/ScopeId 标识本轮检索作用域（agent/knowledge），供历史会话恢复。</summary>

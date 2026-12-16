@@ -25,12 +25,11 @@ namespace MudAdmin.Ai.Scheduling;
 /// 端口为可选依赖：核心组合/执行端未装配该端口时服务仍可构建，只是不登记任何工具。
 /// </summary>
 public sealed class SchedulingAiToolService(
-    ISchedulingAiToolFacade? facade = null,
-    IAiToolActionStore? actionStore = null,
-    ICurrentUser? currentUser = null,
-    TimeProvider? timeProvider = null,
-    AiToolProposalState? proposalState = null,
-    IOptions<AiOptions>? options = null)
+    IEnumerable<ISchedulingAiToolFacade> facades,
+    IEnumerable<IAiToolActionStore> actionStores,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider,
+    IOptions<AiOptions> options)
 {
     /// <summary>A1/A4 默认统计窗口（小时）</summary>
     private const int DefaultHours = 24;
@@ -71,22 +70,20 @@ public sealed class SchedulingAiToolService(
     /// <summary>B3 计划预览上限</summary>
     private const int MaxPlanCount = 10;
 
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    private readonly AiToolProposalState? _proposalState = proposalState;
-    private string _turnSessionId = string.Empty;
-    private long _turnUserId;
+    private readonly ISchedulingAiToolFacade? _facade = facades.FirstOrDefault();
+    private readonly IAiToolActionStore? _actionStore = actionStores.FirstOrDefault();
+    private readonly TimeProvider _timeProvider = timeProvider;
 
     private static readonly JsonSerializerOptions SerializerOptions =
         JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     private ISchedulingAiToolFacade Facade
-        => facade ?? throw new InvalidOperationException("调度能力未装配，调度 AI 工具不可用");
+        => _facade ?? throw new InvalidOperationException("调度能力未装配，调度 AI 工具不可用");
 
-    private AiDocumentToolOptions ProposalSettings
-        => options?.Value.DocumentTools ?? new AiDocumentToolOptions();
+    private AiDocumentToolOptions ProposalSettings => options.Value.DocumentTools;
 
     /// <summary>端口已装配才可登记调度工具；缺失时静默不登记（目录/授权页都不出现）</summary>
-    public bool Available => facade is not null;
+    public bool Available => _facade is not null;
 
     /// <summary>是否登记任务类只读工具：需具备调度任务查询权限</summary>
     public bool CanReadJob => HasPermission(MonitorJobPermissionCodes.List);
@@ -95,23 +92,19 @@ public sealed class SchedulingAiToolService(
     public bool CanReadJobLog => HasPermission(MonitorJobPermissionCodes.JobLogList);
 
     /// <summary>是否登记触发提案：提案存储可用且当前用户具备触发权限，避免“能提议但确认必被拒”</summary>
-    public bool CanTrigger => actionStore is not null && HasPermission(MonitorJobPermissionCodes.Trigger);
+    public bool CanTrigger => _actionStore is not null && HasPermission(MonitorJobPermissionCodes.Trigger);
 
     /// <summary>是否登记暂停提案</summary>
-    public bool CanPause => actionStore is not null && HasPermission(MonitorJobPermissionCodes.Pause);
+    public bool CanPause => _actionStore is not null && HasPermission(MonitorJobPermissionCodes.Pause);
 
     /// <summary>是否登记恢复提案</summary>
-    public bool CanResume => actionStore is not null && HasPermission(MonitorJobPermissionCodes.Resume);
+    public bool CanResume => _actionStore is not null && HasPermission(MonitorJobPermissionCodes.Resume);
 
     /// <summary>是否登记新建任务提案</summary>
-    public bool CanAddJob => actionStore is not null && HasPermission(MonitorJobPermissionCodes.Add);
+    public bool CanAddJob => _actionStore is not null && HasPermission(MonitorJobPermissionCodes.Add);
 
     /// <summary>是否登记修改任务提案</summary>
-    public bool CanUpdateJob => actionStore is not null && HasPermission(MonitorJobPermissionCodes.Edit);
-
-    /// <summary>绑定本轮会话与归属（降级重投时重新绑定）</summary>
-    public void BeginTurn(string sessionId, long userId)
-        => (_turnSessionId, _turnUserId) = (sessionId, userId);
+    public bool CanUpdateJob => _actionStore is not null && HasPermission(MonitorJobPermissionCodes.Edit);
 
     /// <summary>A1 调度概览</summary>
     public async Task<string> GetSchedulingOverviewJsonAsync(int hours, CancellationToken ct)
@@ -372,7 +365,7 @@ public sealed class SchedulingAiToolService(
 
     /// <summary>C1 手动触发提案：预检通过后暂存，用户确认后才真正触发</summary>
     public async Task<string> ProposeTriggerJobJsonAsync(string? executorName, string? jobKey, string? group,
-        string? jobParams, string? wfContext, CancellationToken ct)
+        string? jobParams, string? wfContext, AiTurnToolScope turnScope, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(executorName) && string.IsNullOrWhiteSpace(jobKey))
         {
@@ -402,7 +395,7 @@ public sealed class SchedulingAiToolService(
                 preview = new { precheck.TaskDisplayName, precheck.NextFireTime }
             }, SerializerOptions);
 
-            var (proposalId, storeError) = await StoreProposalAsync(
+            var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(AiSchedulingToolNames.ProposeTriggerJob),
                 SchedulingActionPayload.SerializeTrigger(payload),
                 target, summary, AiPendingActionKinds.SchedulingTrigger, details, ct);
@@ -434,16 +427,17 @@ public sealed class SchedulingAiToolService(
 
     /// <summary>C2 暂停提案：预检通过后暂存，用户确认后才下发暂停</summary>
     public Task<string> ProposePauseJobJsonAsync(string? jobKey, string? group, string? executorName,
-        CancellationToken ct)
-        => ProposeTargetAsync(isPause: true, jobKey, group, executorName, ct);
+        AiTurnToolScope turnScope, CancellationToken ct)
+        => ProposeTargetAsync(isPause: true, jobKey, group, executorName, turnScope, ct);
 
     /// <summary>C2 恢复提案：预检通过后暂存，用户确认后才下发恢复</summary>
     public Task<string> ProposeResumeJobJsonAsync(string? jobKey, string? group, string? executorName,
-        CancellationToken ct)
-        => ProposeTargetAsync(isPause: false, jobKey, group, executorName, ct);
+        AiTurnToolScope turnScope, CancellationToken ct)
+        => ProposeTargetAsync(isPause: false, jobKey, group, executorName, turnScope, ct);
 
     /// <summary>C3 新建自定义任务提案：强制暂停态，确认后由管理端命令落库</summary>
-    public async Task<string> ProposeAddCustomJobJsonAsync(string bodyJson, CancellationToken ct)
+    public async Task<string> ProposeAddCustomJobJsonAsync(string bodyJson, AiTurnToolScope turnScope,
+        CancellationToken ct)
     {
         if (!TryParseBody(bodyJson, out var body, out var parseError))
         {
@@ -474,7 +468,7 @@ public sealed class SchedulingAiToolService(
                 preview = new { changedFields = precheck.ChangedFields, nextFireTimes = Array.Empty<DateTimeOffset>() }
             }, SerializerOptions);
 
-            var (proposalId, storeError) = await StoreProposalAsync(
+            var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(AiSchedulingToolNames.ProposeAddCustomJob),
                 SchedulingActionPayload.SerializeMutation(payload),
                 safeBody.JobName ?? "新建任务", summary, AiPendingActionKinds.SchedulingAddJob, details, ct);
@@ -505,7 +499,8 @@ public sealed class SchedulingAiToolService(
     }
 
     /// <summary>C4 修改自定义任务提案：执行器不可变，确认后走既有修改命令</summary>
-    public async Task<string> ProposeUpdateCustomJobJsonAsync(long jobId, string bodyJson, CancellationToken ct)
+    public async Task<string> ProposeUpdateCustomJobJsonAsync(long jobId, string bodyJson, AiTurnToolScope turnScope,
+        CancellationToken ct)
     {
         if (jobId <= 0)
         {
@@ -541,7 +536,7 @@ public sealed class SchedulingAiToolService(
                 preview = new { precheck.ChangedFields, precheck.NextFireTimes }
             }, SerializerOptions);
 
-            var (proposalId, storeError) = await StoreProposalAsync(
+            var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(AiSchedulingToolNames.ProposeUpdateCustomJob),
                 SchedulingActionPayload.SerializeMutation(payload),
                 safeBody.JobName ?? $"任务 {jobId}", summary, AiPendingActionKinds.SchedulingUpdateJob, details, ct);
@@ -573,7 +568,7 @@ public sealed class SchedulingAiToolService(
 
     /// <summary>C2 暂停/恢复共用：同一预检口径，仅动作方向不同</summary>
     private async Task<string> ProposeTargetAsync(bool isPause, string? jobKey, string? group,
-        string? executorName, CancellationToken ct)
+        string? executorName, AiTurnToolScope turnScope, CancellationToken ct)
     {
         var action = isPause ? "pause" : "resume";
         var actionLabel = isPause ? "暂停" : "恢复";
@@ -608,7 +603,7 @@ public sealed class SchedulingAiToolService(
                 ? AiSchedulingToolNames.ProposePauseJob
                 : AiSchedulingToolNames.ProposeResumeJob;
             var kind = isPause ? AiPendingActionKinds.SchedulingPause : AiPendingActionKinds.SchedulingResume;
-            var (proposalId, storeError) = await StoreProposalAsync(
+            var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(toolKey),
                 SchedulingActionPayload.SerializeTarget(payload),
                 target, summary, kind, details, ct);
@@ -641,29 +636,30 @@ public sealed class SchedulingAiToolService(
     /// <summary>
     /// 暂存提案并占用本轮槽位。返回 proposalId；失败时返回可读错误 JSON（含槽位归还）。
     /// </summary>
-    private async Task<(long ProposalId, string? Error)> StoreProposalAsync(string toolKey, string payloadJson,
-        string title, string summary, string actionKind, string detailsJson, CancellationToken ct)
+    private async Task<(long ProposalId, string? Error)> StoreProposalAsync(AiTurnToolScope turnScope,
+        string toolKey, string payloadJson, string title, string summary, string actionKind,
+        string detailsJson, CancellationToken ct)
     {
-        if (_proposalState is not null && !_proposalState.TryClaim(out var limitReason))
+        if (!turnScope.Proposals.TryClaim(out var limitReason))
         {
             return (0, Error("proposal_limit_reached", limitReason));
         }
 
-        if (actionStore is null)
+        if (_actionStore is null)
         {
-            _proposalState?.RollbackClaim();
+            turnScope.Proposals.RollbackClaim();
             return (0, Error("scheduling_action_failed", "提案存储不可用，无法生成提案"));
         }
 
         try
         {
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            var proposalId = await actionStore.CreateAsync(new AiToolActionCreate(
-                _turnSessionId, _turnUserId, toolKey, payloadJson,
+            var proposalId = await _actionStore.CreateAsync(new AiToolActionCreate(
+                turnScope.SessionId, turnScope.UserId, toolKey, payloadJson,
                 now.AddMinutes(Math.Max(1, ProposalSettings.ProposalTtlMinutes))), ct);
 
-            _proposalState?.SetPending(new AiPendingAction(
-                proposalId, title, string.Empty, summary, actionKind, detailsJson));
+            turnScope.Proposals.SetPending(new AiPendingAction(
+                proposalId, title, string.Empty, summary, actionKind, detailsJson, toolKey));
 
             return (proposalId, null);
         }
@@ -674,7 +670,7 @@ public sealed class SchedulingAiToolService(
         catch (Exception ex)
         {
             // 落库失败时归还轮级槽位，允许模型修正参数后重试
-            _proposalState?.RollbackClaim();
+            turnScope.Proposals.RollbackClaim();
             return (0, Error("scheduling_action_failed", Message(ex)));
         }
     }
@@ -742,7 +738,7 @@ public sealed class SchedulingAiToolService(
     /// <summary>功能权限门：提案登记与确认端点同口径（超管旁路）</summary>
     private bool HasPermission(string permission)
     {
-        var user = currentUser?.LoginUser;
+        var user = currentUser.LoginUser;
         return user is not null
                && (user.IsSuperAdmin || PermissionChecker.HasAnyPermission(user.MenuPermission, [permission]));
     }

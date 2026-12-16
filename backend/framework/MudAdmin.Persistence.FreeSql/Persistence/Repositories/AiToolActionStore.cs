@@ -87,6 +87,18 @@ public sealed class AiToolActionStore(IFreeSql fsql) : IAiToolActionStore
             .ExecuteAffrowsAsync(ct);
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AiToolActionRecord>> ListBySessionAsync(long userId, string sessionId,
+        int limit, CancellationToken ct = default)
+    {
+        var rows = await fsql.Select<SysAiToolAction>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .OrderBy(a => a.Id)
+            .Limit(Math.Clamp(limit, 1, 500))
+            .ToListAsync(ct);
+        return rows.Select(Map).ToList();
+    }
+
     /// <summary>§CAS：状态仍为期望值且未过期才迁移，返回是否迁移成功</summary>
     private async Task<bool> TryTransitionAsync(long id, long userId, string from, string to, DateTime nowUtc,
         CancellationToken ct)

@@ -2,6 +2,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Ai;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.Api.Ai;

@@ -1,3 +1,5 @@
+using MudAdmin.Ai.Tools;
+
 namespace MudAdmin.Ai;
 
 /// <summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 
 using MudAdmin.Ai;
+using MudAdmin.Ai.Automation;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Hosting.Configuration;
@@ -99,7 +100,8 @@ var executorRuntimes = new List<JobSchedulerRuntime>
         typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
         DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly
     ]),
-    new("SchedulingAi", "SchedulingSlices:Ai", [AiKnowledgeJobsModule.Assembly])
+    new("SchedulingAi", "SchedulingSlices:Ai",
+        [AiKnowledgeJobsModule.Assembly, typeof(AiAgentRunExecutor).Assembly])
 };
 
 // 执行端组合根；Outbox 中继关闭（Api 独占）

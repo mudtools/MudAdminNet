@@ -3,9 +3,8 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Ai;
 
 /// <summary>
-/// 单轮工具预算（docs/需求说明-05-AI.md / F4）：
-/// 随 <c>MafConversation</c> 每轮创建，<b>不是</b> Scoped 单例——首字节前失败降级重投时会重新
-/// <c>PrepareAsync</c>，从而拿到一份全新的预算，不会出现“降级模型一上来就预算耗尽”。
+/// 单轮工具预算：由执行引擎在每次模型尝试时随尝试作用域新建，<b>不是</b> Scoped 单例——
+/// 首字节前失败降级重投会拿到一份全新的预算，不会出现“降级模型一上来就预算耗尽”。
 /// </summary>
 public sealed class AiToolTurnBudget(AiToolRuntimeOptions options)
 {

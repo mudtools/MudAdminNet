@@ -208,7 +208,8 @@ public sealed class FreeSqlHandleTests
         }
 
         apply(SqliteOptions(nextDb));
-        var reloader = new RuntimeConfigurationReloader(configuration, provider,
+        var reloader = new RuntimeConfigurationReloader(configuration,
+            provider.GetRequiredService<FreeSqlHandle>(), redis,
             NullLogger<RuntimeConfigurationReloader>.Instance);
 
         var result = await reloader.ReloadAsync();

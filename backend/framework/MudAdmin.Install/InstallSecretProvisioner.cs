@@ -9,7 +9,7 @@ namespace MudAdmin.Install;
 /// 字段加密口令是数据绑定密钥，重新生成会使既有密文不可解密，防线检查由调用方负责
 /// （见 <c>InstallService.EnsureNoExistingEncryptedData</c>）。方案见 docs/install-key-provisioning-plan.md。
 /// </summary>
-internal static class InstallSecretProvisioner
+public static class InstallSecretProvisioner
 {
     /// <summary>加密口令字符集：去除易混淆字符（0/O/1/l/I）的大小写字母数字，UTF-8 下每字符 1 字节</summary>
     private const string PasswordAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";

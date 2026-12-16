@@ -23,7 +23,7 @@ public sealed record AiSubAgentCallInfo(
 /// 由对话链路每轮构造后随工具装配传入，避免目录持有易变状态。
 /// </summary>
 public sealed record AiSubAgentCallContext(long ParentTurnId, int Depth, string SessionId, int MaxReferenceDepth,
-    bool Preview = false)
+    bool Preview = false, AiAutoRunContext? AutoRun = null)
 {
     /// <summary>子智能体独立 threadId：{c sessionId}_agent_{agentId}</summary>
     public string ThreadIdFor(long agentId) => $"{SessionId}_agent_{agentId}";

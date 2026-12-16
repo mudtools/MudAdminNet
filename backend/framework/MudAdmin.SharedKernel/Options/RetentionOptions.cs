@@ -31,6 +31,12 @@ public sealed class RetentionOptions
     /// <summary>AI 会话与轮次（sys_ai_chat_session / sys_ai_chat_turn）保留天数；aiChatSessionClean 分批清理</summary>
     public int AiChatSessionDays { get; set; } = 90;
 
+    /// <summary>
+    /// AI 自动运行记录（sys_ai_agent_run）保留天数；aiAgentRunClean 分批清理。
+    /// 仅删已终态且超过保留期的运行行，会话轮次与操作日志不受影响。
+    /// </summary>
+    public int AiAgentRunDays { get; set; } = 90;
+
     /// <summary>文档回收站保留天数；documentRecycleCleanup 清理</summary>
     public int DocumentRecycleDays { get; set; } = 30;
 
@@ -53,6 +59,7 @@ public sealed class RetentionOptions
         (nameof(LoginLogDays), LoginLogDays),
         (nameof(JobLogDays), JobLogDays),
         (nameof(AiChatSessionDays), AiChatSessionDays),
+        (nameof(AiAgentRunDays), AiAgentRunDays),
         (nameof(DocumentRecycleDays), DocumentRecycleDays),
         (nameof(DocumentAccessLogDays), DocumentAccessLogDays),
         (nameof(WorkflowTriggerRecordDays), WorkflowTriggerRecordDays),

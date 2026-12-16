@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
+using MudAdmin.Ai;
 using MudAdmin.Ai.Scheduling;
 using MudAdmin.Ai.Tools;
 using MudAdmin.Api.Contracts.Ai;
@@ -32,7 +33,8 @@ public sealed class SchedulingAiToolServiceTests
     [Fact]
     public void 未装配端口时工具不可用且不登记任何写工具()
     {
-        var service = new SchedulingAiToolService();
+        var service = new SchedulingAiToolService([], [], Substitute.For<ICurrentUser>(),
+            TimeProvider.System, Options.Create(new AiOptions()));
 
         Assert.False(service.Available);
         Assert.False(service.CanReadJob);
@@ -268,10 +270,10 @@ public sealed class SchedulingAiToolServiceTests
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
         var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var scope = CreateScope("session-1", state: state);
 
         var json = await service.ProposeTriggerJobJsonAsync("no_such_job", null, null, null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("task_not_found", document.RootElement.GetProperty("error").GetString());
@@ -289,10 +291,10 @@ public sealed class SchedulingAiToolServiceTests
         store.CreateAsync(Arg.Any<AiToolActionCreate>(), Arg.Any<CancellationToken>()).Returns(88L);
         var state = new AiToolProposalState();
         var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 7);
+        var scope = CreateScope("session-1", 7, state);
 
         var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, "{\"x\":1}",
-            "{\"taskId\":9}", CancellationToken.None);
+            "{\"taskId\":9}", scope, CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal(88L, document.RootElement.GetProperty("proposalId").GetInt64());
@@ -333,13 +335,14 @@ public sealed class SchedulingAiToolServiceTests
         var state = new AiToolProposalState();
         var service = CreateService(facade, store, state,
             permissions: [MonitorJobPermissionCodes.Pause, MonitorJobPermissionCodes.Resume]);
-        service.BeginTurn("session-2", 1);
+        var pauseScope = CreateScope("session-2", state: state);
 
         var pauseJson = await service.ProposePauseJobJsonAsync("custom-9", "mudadmin", null,
-            CancellationToken.None);
-        state.BeginTurn();
+            pauseScope, CancellationToken.None);
+        // 每次模型尝试使用新的提案槽位（旧轮级字段已由尝试级作用域取代）
+        var resumeScope = CreateScope("session-2");
         var resumeJson = await service.ProposeResumeJobJsonAsync("custom-9", "mudadmin", null,
-            CancellationToken.None);
+            resumeScope, CancellationToken.None);
 
         using var pause = JsonDocument.Parse(pauseJson);
         Assert.Equal(AiPendingActionKinds.SchedulingPause, pause.RootElement.GetProperty("actionKind").GetString());
@@ -365,7 +368,7 @@ public sealed class SchedulingAiToolServiceTests
         var facade = Substitute.For<ISchedulingAiToolFacade>();
         var service = CreateService(facade);
 
-        var json = await service.ProposePauseJobJsonAsync(null, null, null, CancellationToken.None);
+        var json = await service.ProposePauseJobJsonAsync(null, null, null, CreateScope(), CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("invalid_arguments", document.RootElement.GetProperty("error").GetString());
@@ -383,13 +386,13 @@ public sealed class SchedulingAiToolServiceTests
         store.CreateAsync(Arg.Any<AiToolActionCreate>(), Arg.Any<CancellationToken>()).Returns(90L);
         var state = new AiToolProposalState();
         var service = CreateService(facade, store, state, permissions: [MonitorJobPermissionCodes.Add]);
-        service.BeginTurn("session-3", 1);
+        var scope = CreateScope("session-3", state: state);
 
         var json = await service.ProposeAddCustomJobJsonAsync("""
                                                                {"jobId":123,"jobName":"夜间清理","executorName":"jobLogClean",
                                                                 "triggerType":"cron","cronExpression":"0 0 3 * * ?","jobParams":"{\"a\":1}",
                                                                 "paused":false}
-                                                               """, CancellationToken.None);
+                                                               """, scope, CancellationToken.None);
 
         // 服务端强制覆盖：忽略模型给出的 jobId/paused
         await facade.Received(1).PrecheckAddJobAsync(
@@ -419,7 +422,7 @@ public sealed class SchedulingAiToolServiceTests
         var store = Substitute.For<IAiToolActionStore>();
         var service = CreateService(Substitute.For<ISchedulingAiToolFacade>(), store);
 
-        var json = await service.ProposeAddCustomJobJsonAsync("{ 坏 ", CancellationToken.None);
+        var json = await service.ProposeAddCustomJobJsonAsync("{ 坏 ", CreateScope(), CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("invalid_arguments", document.RootElement.GetProperty("error").GetString());
@@ -436,12 +439,12 @@ public sealed class SchedulingAiToolServiceTests
         store.CreateAsync(Arg.Any<AiToolActionCreate>(), Arg.Any<CancellationToken>()).Returns(91L);
         var state = new AiToolProposalState();
         var service = CreateService(facade, store, state, permissions: [MonitorJobPermissionCodes.Edit]);
-        service.BeginTurn("session-4", 1);
+        var scope = CreateScope("session-4", state: state);
 
         var json = await service.ProposeUpdateCustomJobJsonAsync(515, """
                                                                        {"jobId":999,"jobName":"夜间清理","executorName":"jobLogClean",
                                                                         "triggerType":"cron","cronExpression":"0 0 4 * * ?","paused":true}
-                                                                       """, CancellationToken.None);
+                                                                       """, scope, CancellationToken.None);
 
         await facade.Received(1).PrecheckUpdateJobAsync(515,
             Arg.Is<CustomJobBo>(item => item.JobId == 515), Arg.Any<CancellationToken>());
@@ -469,7 +472,8 @@ public sealed class SchedulingAiToolServiceTests
     {
         var service = CreateService(Substitute.For<ISchedulingAiToolFacade>());
 
-        var json = await service.ProposeUpdateCustomJobJsonAsync(0, "{\"jobName\":\"x\"}", CancellationToken.None);
+        var json = await service.ProposeUpdateCustomJobJsonAsync(0, "{\"jobName\":\"x\"}",
+            CreateScope(), CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("invalid_arguments", document.RootElement.GetProperty("error").GetString());
@@ -486,10 +490,9 @@ public sealed class SchedulingAiToolServiceTests
         var state = new AiToolProposalState();
         Assert.True(state.TryClaim(out _));
         var service = CreateService(facade, store, state);
-        service.BeginTurn("session-5", 1);
 
         var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, null, null,
-            CancellationToken.None);
+            CreateScope("session-5", state: state), CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("proposal_limit_reached", document.RootElement.GetProperty("error").GetString());
@@ -508,10 +511,9 @@ public sealed class SchedulingAiToolServiceTests
             .ThrowsAsync(new InvalidOperationException("数据库不可用"));
         var state = new AiToolProposalState();
         var service = CreateService(facade, store, state);
-        service.BeginTurn("session-6", 1);
 
         var json = await service.ProposeTriggerJobJsonAsync("job-a", null, null, null, null,
-            CancellationToken.None);
+            CreateScope("session-6", state: state), CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         Assert.Equal("scheduling_action_failed", document.RootElement.GetProperty("error").GetString());
@@ -603,13 +605,22 @@ public sealed class SchedulingAiToolServiceTests
         });
 
         return new SchedulingAiToolService(
-            facade,
-            store,
+            [facade],
+            store is null ? [] : [store],
             currentUser,
             new FakeTimeProvider(Now),
-            state,
             Options.Create(new AiOptions()));
     }
+
+    private static AiTurnToolScope CreateScope(string sessionId = "session", long userId = 1,
+        AiToolProposalState? state = null)
+        => new()
+        {
+            UserId = userId,
+            SessionId = sessionId,
+            Proposals = state ?? new AiToolProposalState(),
+            DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions())
+        };
 
     private static JobInfoVo BuildJob(string name) => new(
         name,

@@ -8,16 +8,16 @@ namespace MudAdmin.UnitTests.Install;
 /// <summary>安装向导向量存储选型：规范化、主库派生与生效语义文案。</summary>
 public sealed class InstallVectorStoreTests
 {
-    private static readonly InstallService.DbSpec PostgreSql = new("postgresql", "127.0.0.1", 5432, "mud_main",
+    private static readonly DbSpec PostgreSql = new("postgresql", "127.0.0.1", 5432, "mud_main",
         "postgres", "pwd", AutoCreate: true);
 
-    private static readonly InstallService.DbSpec MySql = new("mysql", "127.0.0.1", 3306, "mud", "root", "pwd",
+    private static readonly DbSpec MySql = new("mysql", "127.0.0.1", 3306, "mud", "root", "pwd",
         AutoCreate: true);
 
     [Fact]
     public void 未选择提供程序时应默认内置且清空外部连接()
     {
-        var spec = InstallService.NormalizeVectorStore(new InstallVectorStoreBo
+        var spec = InstallSpecNormalizer.NormalizeVectorStore(new InstallVectorStoreBo
         {
             QdrantEndpoint = "http://127.0.0.1:6333",
             QdrantApiKey = "stale-key"
@@ -32,7 +32,7 @@ public sealed class InstallVectorStoreTests
     [Fact]
     public void PgVector未填连接串时应从主库派生()
     {
-        var spec = InstallService.NormalizeVectorStore(new InstallVectorStoreBo { Provider = "PgVector" },
+        var spec = InstallSpecNormalizer.NormalizeVectorStore(new InstallVectorStoreBo { Provider = "PgVector" },
             PostgreSql);
 
         Assert.Equal("PgVector", spec.Provider);
@@ -46,7 +46,7 @@ public sealed class InstallVectorStoreTests
     public void PgVector要求PostgreSQL主库()
     {
         var exception = Assert.Throws<ServiceException>(() =>
-            InstallService.NormalizeVectorStore(new InstallVectorStoreBo { Provider = "PgVector" }, MySql));
+            InstallSpecNormalizer.NormalizeVectorStore(new InstallVectorStoreBo { Provider = "PgVector" }, MySql));
 
         Assert.Contains("PostgreSQL", exception.Message, StringComparison.Ordinal);
     }
@@ -54,14 +54,14 @@ public sealed class InstallVectorStoreTests
     [Fact]
     public void Qdrant地址非法时应拒绝()
     {
-        Assert.Throws<ServiceException>(() => InstallService.NormalizeVectorStore(
+        Assert.Throws<ServiceException>(() => InstallSpecNormalizer.NormalizeVectorStore(
             new InstallVectorStoreBo { Provider = "Qdrant", QdrantEndpoint = "127.0.0.1:6333" }, MySql));
     }
 
     [Fact]
     public void Qdrant应保留服务地址与密钥()
     {
-        var spec = InstallService.NormalizeVectorStore(new InstallVectorStoreBo
+        var spec = InstallSpecNormalizer.NormalizeVectorStore(new InstallVectorStoreBo
         {
             Provider = "Qdrant",
             QdrantEndpoint = "https://qdrant.local:6333",
@@ -78,7 +78,7 @@ public sealed class InstallVectorStoreTests
     [Fact]
     public void 向量配置未变化时提示无需重启()
     {
-        var hint = InstallService.BuildRestartHint(useCurrentConfig: false, reloadOk: true, vectorChanged: false,
+        var hint = InstallStateEvaluator.BuildRestartHint(useCurrentConfig: false, reloadOk: true, vectorChanged: false,
             provider: "BuiltIn");
 
         Assert.Contains("无需重启", hint, StringComparison.Ordinal);
@@ -88,7 +88,7 @@ public sealed class InstallVectorStoreTests
     [Fact]
     public void 向量配置变化时必须重启并提示重建索引()
     {
-        var hint = InstallService.BuildRestartHint(useCurrentConfig: false, reloadOk: true, vectorChanged: true,
+        var hint = InstallStateEvaluator.BuildRestartHint(useCurrentConfig: false, reloadOk: true, vectorChanged: true,
             provider: "PgVector");
 
         Assert.Contains("必须重启", hint, StringComparison.Ordinal);
@@ -99,7 +99,7 @@ public sealed class InstallVectorStoreTests
     [Fact]
     public void 复用部署配置时连接类无需重启()
     {
-        var hint = InstallService.BuildRestartHint(useCurrentConfig: true, reloadOk: false, vectorChanged: false,
+        var hint = InstallStateEvaluator.BuildRestartHint(useCurrentConfig: true, reloadOk: false, vectorChanged: false,
             provider: "BuiltIn");
 
         Assert.Contains("部署配置", hint, StringComparison.Ordinal);

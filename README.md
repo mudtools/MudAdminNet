@@ -1,6 +1,6 @@
 # MudAdmin.Net
 
-**简体中文** | [English](README.en.md)
+**简体中文** | [English](README_EN.md)
 
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10/11 + Vue 3** 重写版本。
 
@@ -11,6 +11,10 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 ---
 
 ## 能力总览
+
+![系统功能架构：一套底座，三端交付](images/system-functional-architecture.png)
+
+整体架构分五层：**交付入口**（管理端 / 业务工作台 / 移动端，共享 12 个 `@mud/*` 包）、**AI 能力**与**业务应用**（业务模块按需启用）、**平台服务**与**基础底座**（基础能力必装），并贯穿统一身份、统一权限、统一消息与统一审计。
 
 | 能力域 | 关键实现 |
 | --- | --- |
@@ -87,6 +91,10 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 |                          AI 知识库                          |                              知识库文档                               |                              文档分段查看                               |
 | :--------------------------------------------------------: | :-------------------------------------------------------------------: | :---------------------------------------------------------------------: |
 | <img src="images/ai-knowledge.png" alt="AI 知识库" width="300"> | <img src="images/ai-knowledge-document.png" alt="知识库文档" width="300"> | <img src="images/ai-knowledge-document-section.png" alt="文档分段查看" width="300"> |
+
+|                                文档与索引                                |
+| :---------------------------------------------------------------------: |
+| <img src="images/ai-knowledge-document-index.png" alt="文档与索引" width="300"> |
 
 ### 文档中心
 

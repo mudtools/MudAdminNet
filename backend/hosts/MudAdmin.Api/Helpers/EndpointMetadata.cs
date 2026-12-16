@@ -32,4 +32,36 @@ internal static class EndpointMetadata
                    .OfType<TAttribute>()
                    .FirstOrDefault();
     }
+
+    /// <summary>
+    /// 解析端点上的全部同类型特性（AllowMultiple=true 的场景，如多条 [RateLimit] 叠加）。
+    /// 保持与 <see cref="Resolve{TAttribute}"/> 相同的优先级：Action 级非空时不再回退 Controller 级，
+    /// 避免「类级默认 + 方法级覆盖」被叠加成双重限制。
+    /// </summary>
+    public static IReadOnlyList<TAttribute> ResolveAll<TAttribute>(HttpContext context) where TAttribute : Attribute
+    {
+        var metadata = context.GetEndpoint()?.Metadata;
+        if (metadata is null)
+        {
+            return [];
+        }
+
+        var endpointLevel = metadata.OfType<TAttribute>().ToList();
+        if (endpointLevel.Count > 0)
+        {
+            return endpointLevel;
+        }
+
+        var descriptor = metadata.GetMetadata<ControllerActionDescriptor>();
+        var actionLevel = descriptor?.MethodInfo.GetCustomAttributes(typeof(TAttribute), false)
+            .OfType<TAttribute>().ToList();
+        if (actionLevel is { Count: > 0 })
+        {
+            return actionLevel;
+        }
+
+        return descriptor?.ControllerTypeInfo.GetCustomAttributes(typeof(TAttribute), true)
+                   .OfType<TAttribute>().ToList()
+               ?? [];
+    }
 }

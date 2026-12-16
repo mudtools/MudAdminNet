@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { AiQuotaTargetType, AiQuotaVo } from '@mud/contracts/ai';
+import type {
+  AiQuotaAssignmentVo,
+  AiQuotaSubjectType,
+} from '@mud/contracts/ai';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, ref, useTemplateRef } from 'vue';
@@ -12,33 +15,42 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import {
+  AimOutlined,
   DeleteOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SettingOutlined,
+  SnippetsOutlined,
 } from '@antdv-next/icons';
 import { dateCell } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Popconfirm, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import QuotaModal from './quota-modal.vue';
+import QuotaAssignmentModal from './quota-assignment-modal.vue';
+import QuotaBatchModal from './quota-batch-modal.vue';
+import QuotaEffectiveModal from './quota-effective-modal.vue';
+import QuotaPolicyModal from './quota-policy-modal.vue';
 import QuotaSearch from './quota-search.vue';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
-/** 额度按目标维度分Tab：用户级 / 部门级 */
-const activeTab = ref<AiQuotaTargetType>('User');
+/** 额度按主体维度分 Tab：用户直配 / 部门 / 角色 / 全局默认 */
+const activeTab = ref<AiQuotaSubjectType>('User');
 const tabOptions = computed(() => [
   { label: t('pages.ai-quota.tabUser'), value: 'User' },
   { label: t('pages.ai-quota.tabDept'), value: 'Dept' },
+  { label: t('pages.ai-quota.tabRole'), value: 'Role' },
+  { label: t('pages.ai-quota.tabGlobal'), value: 'Global' },
 ]);
 
 const searchFormRef = ref<InstanceType<typeof QuotaSearch>>();
-const tableRef = useTemplateRef<VxeGridInstance<AiQuotaVo>>('tableRef');
+const tableRef =
+  useTemplateRef<VxeGridInstance<AiQuotaAssignmentVo>>('tableRef');
 const tableLoading = ref(false);
-const checkedRows = ref<AiQuotaVo[]>([]);
+const checkedRows = ref<AiQuotaAssignmentVo[]>([]);
 
 const columns = [
   { type: 'checkbox' as const, width: 48 },
@@ -49,10 +61,16 @@ const columns = [
     align: 'center' as const,
   },
   {
-    title: 'pages.ai-quota.columnTarget',
-    field: 'targetName',
-    minWidth: 140,
-    slots: { default: 'target' },
+    title: 'pages.ai-quota.columnSubject',
+    field: 'subjectName',
+    minWidth: 170,
+    slots: { default: 'subject' },
+    showOverflow: 'tooltip' as const,
+  },
+  {
+    title: 'pages.ai-quota.columnPolicy',
+    field: 'policyName',
+    minWidth: 130,
     showOverflow: 'tooltip' as const,
   },
   {
@@ -89,20 +107,21 @@ const columns = [
   {
     title: 'pages.common.action',
     field: 'action',
-    width: 120,
+    width: 140,
     fixed: 'right' as const,
     resizable: false,
     slots: { default: 'actions' },
   },
 ];
 
-const gridOptions = withDefaultVxeGridOptions<AiQuotaVo>({
+const gridOptions = withDefaultVxeGridOptions<AiQuotaAssignmentVo>({
   columns,
   height: 'auto',
   keepSource: true,
   pagerConfig: {},
   rowConfig: { keyField: 'id' },
   id: 'ai-quota-index',
+  rowClassName: ({ row }) => (row.subjectActive ? '' : 'opacity-60'),
   proxyConfig: {
     showLoading: false,
     ajax: {
@@ -112,11 +131,14 @@ const gridOptions = withDefaultVxeGridOptions<AiQuotaVo>({
         try {
           return await aiQuotaPage({
             keyword: (values.keyword as string | undefined) ?? undefined,
+            modelKey: (values.modelKey as string | undefined) ?? undefined,
             pageNum: page.currentPage,
             pageSize: page.pageSize,
-            targetId:
-              (values.targetId as number | string | undefined) ?? undefined,
-            targetType: activeTab.value,
+            policyId:
+              (values.policyId as number | string | undefined) ?? undefined,
+            subjectId:
+              (values.subjectId as number | string | undefined) ?? undefined,
+            subjectType: activeTab.value,
           });
         } finally {
           tableLoading.value = false;
@@ -147,8 +169,8 @@ function syncCheckedRows() {
 }
 
 function handleTabChange(value: number | string) {
-  activeTab.value = value as AiQuotaTargetType;
-  // 维度切换后原目标不再适用，先清空再查，避免拿用户 ID 去查部门
+  activeTab.value = value as AiQuotaSubjectType;
+  // 主体维度切换后原主体不再适用，先清空再查，避免拿用户 ID 去查部门
   searchFormRef.value?.clearTarget();
   checkedRows.value = [];
   void reload();
@@ -160,16 +182,19 @@ function handleSearchReset() {
 }
 
 function handleAdd() {
-  modalApi.setData({ targetType: activeTab.value });
-  modalApi.open();
+  assignmentModalApi.setData({ subjectType: activeTab.value });
+  assignmentModalApi.open();
 }
 
-function handleEdit(row: AiQuotaVo) {
-  modalApi.setData({ id: row.id, targetType: activeTab.value });
-  modalApi.open();
+function handleEdit(row: AiQuotaAssignmentVo) {
+  assignmentModalApi.setData({
+    id: row.id,
+    subjectType: row.subjectType as AiQuotaSubjectType,
+  });
+  assignmentModalApi.open();
 }
 
-async function handleDelete(rows: AiQuotaVo[]) {
+async function handleDelete(rows: AiQuotaAssignmentVo[]) {
   if (rows.length === 0) {
     return;
   }
@@ -185,15 +210,41 @@ function handleMultiDelete() {
     return;
   }
   window.modal.confirm({
-    title: t('pages.common.tip'),
-    okType: 'danger',
     content: t('pages.common.deleteSelected', { count: rows.length }),
+    okType: 'danger',
     onOk: () => handleDelete(rows),
+    title: t('pages.common.tip'),
   });
 }
 
-const [QuotaModalComponent, modalApi] = useVbenModal({
-  connectedComponent: QuotaModal,
+/** 清理当前列表中的失效主体（停用/已删除用户、部门、角色） */
+function handleCleanupStale() {
+  const stale = (tableRef.value?.getTableData().fullData ?? []).filter(
+    (row) => !row.subjectActive,
+  );
+  if (stale.length === 0) {
+    window.message?.info?.(t('pages.ai-quota.cleanupStaleEmpty'));
+    return;
+  }
+  window.modal.confirm({
+    content: t('pages.ai-quota.cleanupStaleConfirm', { count: stale.length }),
+    okType: 'danger',
+    onOk: () => handleDelete(stale),
+    title: t('pages.ai-quota.cleanupStale'),
+  });
+}
+
+const [AssignmentModalComponent, assignmentModalApi] = useVbenModal({
+  connectedComponent: QuotaAssignmentModal,
+});
+const [BatchModalComponent, batchModalApi] = useVbenModal({
+  connectedComponent: QuotaBatchModal,
+});
+const [PolicyModalComponent, policyModalApi] = useVbenModal({
+  connectedComponent: QuotaPolicyModal,
+});
+const [EffectiveModalComponent, effectiveModalApi] = useVbenModal({
+  connectedComponent: QuotaEffectiveModal,
 });
 </script>
 
@@ -208,7 +259,8 @@ const [QuotaModalComponent, modalApi] = useVbenModal({
       <div class="flex h-full flex-col gap-3">
         <QuotaSearch
           ref="searchFormRef"
-          :target-type="activeTab"
+          allow-inactive
+          :subject-type="activeTab"
           @reset="handleSearchReset"
           @submit="() => query()"
         >
@@ -231,12 +283,40 @@ const [QuotaModalComponent, modalApi] = useVbenModal({
               </Button>
               <Button
                 v-access:code="['ai:quota:edit']"
+                :icon="h(SnippetsOutlined)"
+                @click="batchModalApi.open()"
+              >
+                {{ $t('pages.ai-quota.batchTitle') }}
+              </Button>
+              <Button
+                v-access:code="['ai:quota:edit']"
+                :icon="h(SettingOutlined)"
+                @click="policyModalApi.open()"
+              >
+                {{ $t('pages.ai-quota.policyTitle') }}
+              </Button>
+              <Button
+                v-access:code="['ai:quota:list']"
+                :icon="h(AimOutlined)"
+                @click="effectiveModalApi.open()"
+              >
+                {{ $t('pages.ai-quota.effectiveTitle') }}
+              </Button>
+              <Button
+                v-access:code="['ai:quota:edit']"
                 danger
                 :disabled="checkedRows.length === 0"
                 :icon="h(DeleteOutlined)"
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
+              </Button>
+              <Button
+                v-access:code="['ai:quota:edit']"
+                :disabled="activeTab === 'Global'"
+                @click="handleCleanupStale"
+              >
+                {{ $t('pages.ai-quota.cleanupStale') }}
               </Button>
               <Button :icon="h(ReloadOutlined)" @click="() => reload()">
                 {{ $t('pages.common.refresh') }}
@@ -258,20 +338,31 @@ const [QuotaModalComponent, modalApi] = useVbenModal({
               </div>
             </template>
 
-            <template #target="{ row }">
+            <template #subject="{ row }">
               <div class="flex flex-col gap-0.5">
-                <span>{{ row.targetName || '-' }}</span>
+                <span class="flex items-center gap-1">
+                  <span>
+                    {{
+                      row.subjectType === 'Global'
+                        ? $t('pages.ai-quota.globalDefault')
+                        : row.subjectName || '-'
+                    }}
+                  </span>
+                  <Tag v-if="!row.subjectActive" color="warning">
+                    {{ $t('pages.ai-quota.subjectInactive') }}
+                  </Tag>
+                </span>
                 <span
-                  v-if="activeTab === 'User'"
+                  v-if="row.subjectType === 'User'"
                   class="text-muted-foreground text-xs"
                 >
-                  {{ row.targetCode || '-' }}
-                  <template v-if="row.targetDeptName">
-                    · {{ row.targetDeptName }}
+                  {{ row.subjectCode || '-' }}
+                  <template v-if="row.subjectGroupName">
+                    · {{ row.subjectGroupName }}
                   </template>
                 </span>
                 <span
-                  v-else-if="row.coveredUserCount"
+                  v-else-if="row.coveredUserCount != null"
                   class="text-muted-foreground text-xs"
                 >
                   {{
@@ -341,6 +432,9 @@ const [QuotaModalComponent, modalApi] = useVbenModal({
         </div>
       </div>
     </Spin>
-    <QuotaModalComponent @reload="reload()" />
+    <AssignmentModalComponent @reload="reload()" />
+    <BatchModalComponent @reload="reload()" />
+    <PolicyModalComponent @reload="reload()" />
+    <EffectiveModalComponent @reload="reload()" />
   </Page>
 </template>

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Caching.Redis;
@@ -35,7 +34,8 @@ public interface IRuntimeConfigurationReloader
 /// </summary>
 public sealed partial class RuntimeConfigurationReloader(
     IConfiguration configuration,
-    IServiceProvider services,
+    FreeSqlHandle freeSqlHandle,
+    IRedisConnectionReloader redisConnectionReloader,
     ILogger<RuntimeConfigurationReloader> logger) : IRuntimeConfigurationReloader
 {
     /// <inheritdoc />
@@ -49,55 +49,41 @@ public sealed partial class RuntimeConfigurationReloader(
 
         var database = false;
         string? failure = null;
-        if (services.GetService<FreeSqlHandle>() is { } handle)
+        try
         {
-            try
+            switch (freeSqlHandle.Reload())
             {
-                switch (handle.Reload())
-                {
-                    case FreeSqlReloadResult.Applied:
-                        database = true;
-                        break;
-                    case FreeSqlReloadResult.NotConfigured:
-                        failure = "尚未配置数据库连接";
-                        break;
-                    default:
-                        failure = "数据库连接已按旧配置建立";
-                        break;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.LogWarning2(logger, ex);
-                failure = "数据库连接自检失败";
+                case FreeSqlReloadResult.Applied:
+                    database = true;
+                    break;
+                case FreeSqlReloadResult.NotConfigured:
+                    failure = "尚未配置数据库连接";
+                    break;
+                default:
+                    failure = "数据库连接已按旧配置建立";
+                    break;
             }
         }
-        else
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            database = true;
+            Log.LogWarning2(logger, ex);
+            failure = "数据库连接自检失败";
         }
 
         var redis = false;
-        if (services.GetService<IRedisConnectionReloader>() is { } reloader)
+        try
         {
-            try
-            {
-                redis = await reloader.ReloadAsync(ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.LogWarning3(logger, ex);
-                failure ??= "缓存连接重建失败";
-            }
-
-            if (!redis)
-            {
-                failure ??= "缓存连接重建失败";
-            }
+            redis = await redisConnectionReloader.ReloadAsync(ct);
         }
-        else
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            redis = true;
+            Log.LogWarning3(logger, ex);
+            failure ??= "缓存连接重建失败";
+        }
+
+        if (!redis)
+        {
+            failure ??= "缓存连接重建失败";
         }
 
         return new RuntimeReloadResult(true, database, redis, failure);

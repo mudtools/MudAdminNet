@@ -39,7 +39,8 @@ internal sealed class NullAiModelRegistry : IAiModelRegistry
 /// </summary>
 internal sealed class NullAiQuotaResolver : IAiQuotaResolver
 {
-    public Task<AiQuotaLimit> ResolveAsync(long userId, string modelKey, long? deptId, CancellationToken ct = default)
+    public Task<AiQuotaLimit> ResolveAsync(AiQuotaSubject subject, string modelKey, bool explain = false,
+        CancellationToken ct = default)
         => throw new ServiceException("当前宿主未启用 AI 能力，请在 Api 宿主中执行该操作");
 
     public void Invalidate()

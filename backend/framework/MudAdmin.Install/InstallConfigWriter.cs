@@ -11,7 +11,7 @@ namespace MudAdmin.Install;
 /// 只覆盖安装过程真正决定的节（FreeSql/Redis），其余键（运维手工添加）原样保留；
 /// 现有文件不是合法 JSON 时拒绝写入，避免静默吞掉人工配置。
 /// </summary>
-internal static class InstallConfigWriter
+public static class InstallConfigWriter
 {
     private static readonly JsonSerializerOptions ReadOptions = new()
     {

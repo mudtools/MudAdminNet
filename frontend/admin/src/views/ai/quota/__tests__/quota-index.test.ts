@@ -1,3 +1,4 @@
+/* eslint-disable vue/one-component-per-file -- 用例使用多个轻量桩组件 */
 import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,23 +38,14 @@ vi.mock('vxe-table', async () => {
 
 const search = vi.hoisted(() => ({ clearTarget: vi.fn() }));
 
-vi.mock('../quota-modal.vue', async () => {
-  const { defineComponent } = await import('vue');
-  return {
-    default: defineComponent({
-      name: 'QuotaModal',
-      emits: ['reload'],
-      setup: () => () => null,
-    }),
-  };
-});
-
 vi.mock('../quota-search.vue', async () => {
   const { defineComponent, h } = await import('vue');
   return {
     default: defineComponent({
       name: 'QuotaSearch',
-      props: ['targetType'],
+      props: {
+        subjectType: { default: 'User', type: String },
+      },
       emits: ['reset', 'submit'],
       setup(_props: unknown, { expose, slots }) {
         expose({
@@ -70,6 +62,51 @@ vi.mock('../quota-search.vue', async () => {
   };
 });
 
+// 弹窗内部依赖表单控件与业务端口，本用例只关心页面装配，统一替换为空壳
+vi.mock('../quota-assignment-modal.vue', async () => {
+  const { defineComponent } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'QuotaAssignmentModal',
+      emits: ['reload'],
+      setup: () => () => null,
+    }),
+  };
+});
+
+vi.mock('../quota-batch-modal.vue', async () => {
+  const { defineComponent } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'QuotaBatchModal',
+      emits: ['reload'],
+      setup: () => () => null,
+    }),
+  };
+});
+
+vi.mock('../quota-policy-modal.vue', async () => {
+  const { defineComponent } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'QuotaPolicyModal',
+      emits: ['reload'],
+      setup: () => () => null,
+    }),
+  };
+});
+
+vi.mock('../quota-effective-modal.vue', async () => {
+  const { defineComponent } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'QuotaEffectiveModal',
+      emits: ['reload'],
+      setup: () => () => null,
+    }),
+  };
+});
+
 vi.mock('@/components', async () => {
   const { defineComponent, h } = await import('vue');
   return {
@@ -82,18 +119,22 @@ vi.mock('@/components', async () => {
     }),
     useVbenModal: () => [
       defineComponent({
-        name: 'QuotaModal',
+        name: 'QuotaModalStub',
+        emits: ['reload'],
         setup: () => () => null,
       }),
-      { open: vi.fn(), setData: vi.fn() },
+      { close: vi.fn(), open: vi.fn(), setData: vi.fn() },
     ],
   };
 });
 
 vi.mock('@antdv-next/icons', () => ({
+  AimOutlined: {},
   DeleteOutlined: {},
   PlusOutlined: {},
   ReloadOutlined: {},
+  SettingOutlined: {},
+  SnippetsOutlined: {},
 }));
 
 vi.mock('antdv-next', async () => {
@@ -159,18 +200,19 @@ beforeEach(() => {
 });
 
 describe('AI 额度管理页', () => {
-  it('工具条内聚维度切换与增删刷新，表格落在卡片容器内并铺满高度', async () => {
+  it('工具条内聚四个主体维度与策略/批量/试算入口，表格落在卡片容器内', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    // 标准骨架：搜索区（含工具条）在上、表格在 bg-card 卡片容器内、表格自身铺满剩余高度
     const toolbar = wrapper.find('.quota-search .search-toolbar');
     expect(toolbar.text()).toContain('新增');
-    expect(toolbar.text()).toContain('删除');
-    expect(toolbar.text()).toContain('刷新');
+    expect(toolbar.text()).toContain('批量绑定');
+    expect(toolbar.text()).toContain('额度策略管理');
+    expect(toolbar.text()).toContain('额度试算');
+    expect(toolbar.text()).toContain('清理失效绑定');
     expect(
       toolbar.findAll('.segmented button').map((node) => node.text()),
-    ).toEqual(['按用户', '按部门']);
+    ).toEqual(['用户直配', '部门额度', '角色额度', '全局默认']);
     expect(wrapper.find('.bg-card .grid-toolbar').exists()).toBe(true);
     expect(wrapper.find('.grid-toolbar').text()).toContain('额度管理');
     expect(captured.options.height).toBe('auto');
@@ -182,7 +224,8 @@ describe('AI 额度管理页', () => {
     ).toEqual([
       'checkbox',
       'seq',
-      'targetName',
+      'subjectName',
+      'policyName',
       'modelKey',
       'dailyCallLimit',
       'dailyTokenLimit',
@@ -192,11 +235,11 @@ describe('AI 额度管理页', () => {
     ]);
   });
 
-  it('切换用户/部门维度先清空目标再按第一页查询', async () => {
+  it('切换主体维度先清空主体再按第一页查询', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    await wrapper.find('.segmented button[data-scope="Dept"]').trigger('click');
+    await wrapper.find('.segmented button[data-scope="Role"]').trigger('click');
     await flushPromises();
 
     expect(search.clearTarget).toHaveBeenCalledTimes(1);
@@ -207,6 +250,6 @@ describe('AI 额度管理页', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    expect(wrapper.text()).toContain('暂无额度配置');
+    expect(wrapper.text()).toContain('暂无额度绑定');
   });
 });

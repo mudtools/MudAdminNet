@@ -19,6 +19,7 @@ using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
+using MudAdmin.Ai.Automation;
 using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.ArchTests;
@@ -168,7 +169,8 @@ public sealed class SchedulingConfigArchitectureTests
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly,
-            DemoJobsModule.Assembly);
+            DemoJobsModule.Assembly,
+            typeof(AiAgentRunExecutor).Assembly);
         var open = attributes.Where(pair => pair.Value.CustomSchedulable)
             .Select(pair => pair.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -189,11 +191,76 @@ public sealed class SchedulingConfigArchitectureTests
             "jobLogClean", "operLogClean", "loginInfoClean", "aiChatSessionClean",
             "aiAgentMemoryClean", "skillRecycle", "documentRecycleCleanup",
             "documentAccessLogCleanup", "workflowRetentionClean",
+            // AI 自动运行触发器：策略随任务走，必须对自定义调度开放
+            "aiAgentRun",
+            // AI 自动运行记录保留期清理（P3）
+            "aiAgentRunClean",
         };
         var missing = expected.Where(name => !open.Contains(name)).ToList();
         Assert.True(missing.Count == 0,
             "首版开放的清理/回收执行器必须显式标注 CustomSchedulable=true：\n  " +
             string.Join("\n  ", missing));
+    }
+
+    /// <summary>
+    /// 自定义调度类执行器不得登记进系统任务切片清单：切片由固定 Cron 周期触发，
+    /// 而自定义执行器的触发计划来自 sys_job（CustomJobSyncService 物化），
+    /// 登记进切片会让它退化为「每 60s 全局空跑」并绕过任务级开关/身份校验。
+    /// </summary>
+    [Fact]
+    public void 自动运行触发器不得出现在系统切片清单()
+    {
+        var attributes = CollectExecutorAttributes(
+            typeof(MudAdminJob).Assembly,
+            typeof(MudAdmin.Platform.Scheduling.Persistence.QuartzSchemaInitializer).Assembly,
+            WorkflowJobsModule.Assembly,
+            AiKnowledgeJobsModule.Assembly,
+            DocumentLibraryJobsModule.Assembly,
+            DemoJobsModule.Assembly,
+            typeof(AiAgentRunExecutor).Assembly);
+        var customSchedulable = attributes.Where(pair => pair.Value.CustomSchedulable)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // 金丝雀自证：判据集合非空且包含新执行器，避免反射读空导致断言假绿
+        Assert.Contains("aiAgentRun", customSchedulable);
+
+        var offenders = Slices()
+            .SelectMany(slice => ReadJobs(slice.File, slice.Name)
+                .Where(job => string.Equals(job.Type, AiAgentRunExecutor.ExecutorName, StringComparison.Ordinal))
+                .Select(job => $"{slice.Name} → Jobs[{job.Name}].Type={job.Type}"))
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "自动运行触发器不得出现在系统切片清单（触发计划只能来自 sys_job，否则会退化为全局周期空跑）：\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    /// <summary>
+    /// 宿主归属门禁：AI 自动运行的执行器由实际执行端装配并物化，Api 侧必须是 ManageOnly
+    /// （只读写共享 JobStore、不启动调度器）。执行器漂移到 Api 会导致定时触发永不发生。
+    /// </summary>
+    [Fact]
+    public void 自动运行执行器必须由执行端装配且Api不得启动调度器()
+    {
+        var root = FindRepositoryRoot();
+
+        foreach (var host in new[] { "MudAdmin.AiWorker", "MudAdmin.Worker", "MudAdmin.Api" })
+        {
+            var text = File.ReadAllText(Path.Combine(root, "backend", "hosts", host, "Program.cs"));
+            Assert.Contains("AiAgentRunExecutor", text, StringComparison.Ordinal);
+        }
+
+        // 运行时必须注册在常驻 Web 宿主（聊天栈与身份装配所在），否则运行记录无人消费
+        var api = File.ReadAllText(Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "Program.cs"));
+        Assert.Contains("AddHostedService<MudAdmin.Api.Automation.AiAgentRuntime>", api, StringComparison.Ordinal);
+
+        var apiSettings = Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(apiSettings), JsonOptions);
+        Assert.True(document.RootElement.TryGetProperty("Scheduling", out var scheduling)
+            && scheduling.TryGetProperty("ManageOnly", out var manageOnly)
+            && manageOnly.ValueKind == JsonValueKind.True,
+            "Api 宿主的 Scheduling:ManageOnly 必须为 true，否则调度器会在管理端启动并重复执行作业");
     }
 
     /// <summary>调度写工具（C 层）：提案确认端点的权限映射必须逐个覆盖，缺一个就会回落默认权限误放行。</summary>
@@ -216,7 +283,8 @@ public sealed class SchedulingConfigArchitectureTests
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly,
-            DemoJobsModule.Assembly);
+            DemoJobsModule.Assembly,
+            typeof(AiAgentRunExecutor).Assembly);
 
         var offenders = new List<string>();
         foreach (var (name, attribute) in attributes.Where(pair => pair.Value.CustomSchedulable))
@@ -256,18 +324,15 @@ public sealed class SchedulingConfigArchitectureTests
             string.Join("\n  ", missing));
     }
 
-    /// <summary>调度 AI 工具登记门禁：全部需授权、写工具标记可写，且只在内部业务清单登记（不进 MCP 暴露面）。</summary>
+    /// <summary>调度 AI 工具登记门禁：全部经业务描述符登记（需授权）、写工具标记可写，且只由内部来源产出（不进 MCP 暴露面）。</summary>
     [Fact]
     public void 调度AI工具必须全部需授权且只在内部业务清单登记()
     {
-        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools", "AiToolCatalog.cs");
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools",
+            "Sources", "SchedulingToolSource.cs");
         var text = File.ReadAllText(path);
-        var start = text.IndexOf("// 调度中心工具：", StringComparison.Ordinal);
-        var end = text.IndexOf("_businessTools = businessTools;", start, StringComparison.Ordinal);
-        Assert.True(start >= 0 && end > start, "未能在 AiToolCatalog 定位调度登记块（结构变更后本门禁需同步）");
-
-        var block = text[start..end];
-        // 登记侧引用的是目录内的别名常量（如 GetSchedulingOverviewToolName）或全限定名，
+        var block = text;
+        // 登记侧引用的是目录内的别名常量（如 GetSchedulingOverviewToolName）或来源内同名调用，
         // 两者都包含字段名，因此按字段名匹配即可覆盖两种写法。
         var allFields = typeof(AiSchedulingToolNames)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -283,15 +348,13 @@ public sealed class SchedulingConfigArchitectureTests
             .Where(name => !block.Contains(name, StringComparison.Ordinal))
             .ToList();
         Assert.True(missing.Count == 0,
-            "调度工具常量必须在目录登记（不登记=不存在）：\n  " + string.Join("\n  ", missing));
+            "调度工具常量必须在来源登记（不登记=不存在）：\n  " + string.Join("\n  ", missing));
 
-        Assert.True(CountOccurrences(block, "businessTools.Add(new AiToolFunction(") == allFields.Count,
-            "调度工具只能登记进内部业务清单；进入 IEnumerable<AIFunction> 会被 /mcp 无条件暴露");
-        Assert.True(CountOccurrences(block, "RequiresGrant: true") == allFields.Count,
-            "调度工具默认仅超管可见，角色授权是唯一放行途径，必须逐个 RequiresGrant=true");
-        Assert.True(CountOccurrences(block, "WritesData: true") == SchedulingWriteTools.Length,
+        Assert.True(CountOccurrences(block, "AiToolDescriptors.Business(") == allFields.Count,
+            "调度工具必须逐个经业务描述符登记；Builtin 会让角色授权被旁路");
+        Assert.True(CountOccurrences(block, "writesData: true") == SchedulingWriteTools.Length,
             "写工具数量与写工具常量集合不一致（ask 模式硬过滤依赖该标记）");
-        Assert.DoesNotContain("builtinFunctions.Add", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddScoped<AIFunction>", block, StringComparison.Ordinal);
     }
 
     /// <summary>提案执行器 ToolKey 必须与工具名常量一致，否则确认端点路由不到实现或权限分流错位。</summary>
@@ -405,7 +468,8 @@ public sealed class SchedulingConfigArchitectureTests
             WorkflowJobsModule.Assembly,
             AiKnowledgeJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly,
-            DemoJobsModule.Assembly).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            DemoJobsModule.Assembly,
+            typeof(AiAgentRunExecutor).Assembly).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>任务清单的唯一来源：共享文件的 SchedulingSlices（宿主只声明用哪个切片）。</summary>
     private static IEnumerable<(string Name, string File)> Slices()
