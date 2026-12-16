@@ -177,11 +177,10 @@ public sealed class AiKnowledgeFileNameWeightTests
     }
 
     private AiKnowledgeIndexer CreateIndexer(AiRagOptions rag, IEmbeddingCache? cache = null)
-        => new(_repository, _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
-            new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
+        => AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor, _embeddingClient,
+            _modelCatalog, _mediator, _idGenerator, new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
-            NullLogger<AiKnowledgeIndexer>.Instance,
-            embeddingCache: cache, chunkEnhancer: null, visionTranscriber: null, pageRenderer: null);
+            embeddingCache: cache);
 }
 
 /// <summary>最小内存嵌入缓存替身，仅服务文件名加权用例。</summary>

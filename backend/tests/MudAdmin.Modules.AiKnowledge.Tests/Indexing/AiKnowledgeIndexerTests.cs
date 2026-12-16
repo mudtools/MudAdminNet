@@ -850,11 +850,10 @@ public sealed class AiKnowledgeIndexerTests
             IndexBatchSize = 1
         };
         var options = Options.Create(rag);
-        return new AiKnowledgeIndexer(_repository,
-            _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
+        return AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor,
+            _embeddingClient, _modelCatalog, _mediator, _idGenerator,
             new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(options), options,
-            Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance,
-            embeddingCache: null, chunkEnhancer: enhancer, visionTranscriber: visionTranscriber,
-            pageRenderer: pageRenderer);
+            Options.Create(new AiVectorStoreOptions { Provider = provider }),
+            chunkEnhancer: enhancer, visionTranscriber: visionTranscriber, pageRenderer: pageRenderer);
     }
 }

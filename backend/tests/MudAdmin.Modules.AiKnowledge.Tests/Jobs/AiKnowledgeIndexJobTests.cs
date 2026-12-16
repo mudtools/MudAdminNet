@@ -163,10 +163,10 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
 
     private AiKnowledgeIndexJob CreateJob()
     {
-        var indexer = new AiKnowledgeIndexer(_repository, _fileReader, _textExtractor,
+        var indexer = AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor,
             _embeddingClient, _modelCatalog, _mediator, Substitute.For<IIdGenerator>(),
             new KnowledgeChunker(_options), _options,
-            Options.Create(new AiVectorStoreOptions()), NullLogger<AiKnowledgeIndexer>.Instance);
+            Options.Create(new AiVectorStoreOptions()));
         var services = new ServiceCollection();
         services.AddSingleton(_mediator);
         services.AddSingleton(indexer);

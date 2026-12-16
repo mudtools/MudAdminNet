@@ -1,0 +1,179 @@
+using Microsoft.Extensions.Logging;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+
+public sealed partial class AiKnowledgeIndexingPipeline(
+    IndexLeaseCoordinator leaseCoordinator,
+    IndexDocumentPreparer documentPreparer,
+    IndexChunkBuilder chunkBuilder,
+    IndexEnrichmentPipeline enrichmentPipeline,
+    IndexEmbeddingService embeddingService,
+    IndexVectorPublisher vectorPublisher,
+    IndexProgressReporter progressReporter,
+    ILogger<AiKnowledgeIndexingPipeline> logger)
+{
+    public async Task<bool> IndexAsync(AiKnowledgeIndexRunContext context)
+    {
+        var ct = context.CancellationToken;
+        var claim = await leaseCoordinator.LoadAndClaimAsync(context.DocumentId, ct);
+        if (!claim.Claimed)
+        {
+            if (claim.FailureNotice is { } notice)
+            {
+                await progressReporter.NotifyFailureAsync(notice.Document, notice.Knowledge, notice.Reason, ct);
+            }
+            return false;
+        }
+        context.Document = claim.Document!;
+        context.Knowledge = claim.Knowledge!;
+        context.Lease = claim.Lease!;
+        var lease = context.Lease;
+        var document = context.Document;
+        var knowledge = context.Knowledge;
+        try
+        {
+            context.Plan = progressReporter.CreatePlan();
+            await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageParsing, 0, ct);
+            await progressReporter.CheckCancelAsync(lease, ct);
+            var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
+            var prepared = await documentPreparer.PrepareAsync(context, ct);
+            var limits = prepared.Rag;
+            var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
+            if (prepared.ReusableChunks is { } reusable)
+            {
+                return await ReuseChunksAsync(context, model, reusable, batchSize, ct);
+            }
+            var extracted = prepared.Extracted!;
+            await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
+                context.Plan.ParseEnd, ct);
+            await progressReporter.CheckCancelAsync(lease, ct);
+            var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
+            IReadOnlyList<SentenceVector>? sentenceVectors = null;
+            if (chunkBuilder.RequiresSentenceEmbeddings)
+            {
+                var sentences = chunkBuilder.SplitSentences(extracted.Text, sizing);
+                var sentenceEmbeddings = await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
+                    sentences.Select(sentence => sentence.Text).ToArray(), batchSize,
+                    (_, _, token) => progressReporter.CheckCancelAsync(lease, token), ct,
+                    new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
+                sentenceVectors = IndexChunkBuilder.BuildSentenceVectors(sentences, sentenceEmbeddings);
+            }
+            var chunkNotes = new List<string>();
+            var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
+            var textChunks = chunkBuilder.ChunkForIndex(knowledge, lease, extracted, sizing, sentenceVectors,
+                chunkNotes);
+            var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
+            var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
+            chunkBuilder.EnsureBuiltInCapacity(textChunks.Count);
+            await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
+                context.Plan.ChunkEnd, ct);
+            await progressReporter.CheckCancelAsync(lease, ct);
+            var oversizeNote = chunkBuilder.BuildOversizeNote(lease.DocumentId, enhanceInput);
+            var metadata = await enrichmentPipeline.ExtractMetadataAsync(lease.DocumentId, document.OwnerId,
+                knowledge.MetadataSchemaJson, extracted.Text, ct);
+            var enhancement = await enrichmentPipeline.EnhanceChunksAsync(lease.DocumentId, document.OwnerId,
+                enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
+            var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);
+            var vectors = await embeddingService.ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey,
+                lease.FileName,
+                await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
+                    (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done,
+                        total, token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index)),
+                batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
+            var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors);
+            var enhanceNote = IndexingText.CombineNotes(extracted.Note,
+                IndexingText.CombineNotes(oversizeNote, IndexingText.CombineNotes(
+                    chunkNotes.Count == 0 ? null : string.Join("；", chunkNotes),
+                    IndexingText.CombineNotes(enhancement?.Note, metadata?.Note))));
+            var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
+                extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
+            await progressReporter.CheckCancelAsync(lease, ct);
+            return await vectorPublisher.PublishAsync(context, chunks, model.Dimension!.Value, enhanceNote,
+                metadata?.FieldsJson, prepared.Digest, diagnostics, reused: false, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (IndexCanceledException)
+        {
+            await leaseCoordinator.CancelAsync(lease, ct);
+            return false;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            if (IndexFailureClassifier.IsTransientInfrastructureFailure(ex))
+            {
+                Log.IndexTransientFailure(logger, lease.DocumentId, lease.Generation, ex);
+                return false;
+            }
+            var message = ex is ServiceException or DomainException
+                ? ex.Message
+                : "知识文档索引失败，请检查文件、模型或向量存储";
+            await leaseCoordinator.FailAsync(lease, message, context.OcrFailureKind, ct);
+            Log.IndexFailed(logger, lease.DocumentId, lease.Generation, ex);
+            await progressReporter.NotifyFailureAsync(document, knowledge, message, ct);
+            return false;
+        }
+    }
+
+    private async Task<bool> ReuseChunksAsync(AiKnowledgeIndexRunContext context, AiModelCatalogItem model,
+        IReadOnlyList<AiKnowledgeReusableChunk> reusable, int batchSize, CancellationToken ct)
+    {
+        var lease = context.Lease;
+        var document = context.Document;
+        var knowledge = context.Knowledge;
+        var dimension = model.Dimension ?? throw new ServiceException("Embedding 模型维度无效");
+        chunkBuilder.EnsureBuiltInCapacity(reusable.Count);
+        await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageEmbedding,
+            context.Plan.ChunkEnd, ct);
+        await progressReporter.CheckCancelAsync(lease, ct);
+        var vectors = await embeddingService.ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey,
+            lease.FileName,
+            await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
+                reusable.Where(chunk => chunk.IsVisible)
+                    .Select(chunk => AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary))
+                    .ToArray(), batchSize,
+                (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done, total,
+                    token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index)),
+            batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
+        var chunks = new AiKnowledgeIndexChunk[reusable.Count];
+        var visibleIndex = 0;
+        for (var index = 0; index < reusable.Count; index++)
+        {
+            var chunk = reusable[index];
+            var vector = chunk.IsVisible ? vectors[visibleIndex++] : ReadOnlyMemory<float>.Empty;
+            chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount, vector,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary);
+        }
+        await progressReporter.CheckCancelAsync(lease, ct);
+        return await vectorPublisher.PublishAsync(context, chunks, dimension, document.EnhanceNote,
+            document.MetaFieldsJson, context.Digest, AiKnowledgeExtractionDiagnostics.FromDocument(document),
+            reused: true, ct);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "知识文档索引失败：documentId={DocumentId} generation={Generation}")]
+        public static partial void IndexFailed(ILogger logger, long documentId, int generation, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识文档索引遇到瞬态基础设施故障，保留租约等待自动重试：documentId={DocumentId} generation={Generation}")]
+        public static partial void IndexTransientFailure(ILogger logger, long documentId, int generation,
+            Exception exception);
+    }
+}

@@ -1,0 +1,93 @@
+using Mediator;
+using Microsoft.Extensions.Logging;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+
+public sealed partial class IndexLeaseCoordinator(
+    IAiKnowledgeRepository repository,
+    IMediator mediator,
+    ILogger<IndexLeaseCoordinator> logger)
+{
+    public async Task<IndexClaimOutcome> LoadAndClaimAsync(long documentId, CancellationToken ct)
+    {
+        var document = await repository.GetDocumentAsync(documentId, ct);
+        if (document is null)
+        {
+            return new IndexClaimOutcome(null, null, null, null);
+        }
+        var knowledge = await repository.GetAsync(document.KnowledgeId, ct);
+        if (knowledge is null || knowledge.Status != AiKnowledgeStatus.Enabled)
+        {
+            return new IndexClaimOutcome(document, knowledge, null, null);
+        }
+        var lease = await mediator.Send(new ClaimAiKnowledgeDocumentCommand(documentId), ct);
+        if (lease is null)
+        {
+            var exhausted = await repository.GetDocumentAsync(documentId, ct);
+            var notice = exhausted is { Status: AiKnowledgeDocumentStatus.Failed }
+                ? new IndexFailureNotice(exhausted, knowledge,
+                    exhausted.LastError ?? "索引已达到最大重试次数")
+                : null;
+            return new IndexClaimOutcome(document, knowledge, null, notice);
+        }
+        return new IndexClaimOutcome(document, knowledge, lease, null);
+    }
+
+    public async Task<bool> CompleteAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeIndexChunk> chunks,
+        AiVectorTargetSnapshot target, string? enhanceNote, string? metaFieldsJson, string digest,
+        AiKnowledgeExtractionDiagnostics diagnostics, CancellationToken ct)
+    {
+        if (string.Equals(target.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
+        {
+            return await mediator.Send(
+                new CompleteAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote,
+                    metaFieldsJson, digest, diagnostics), ct);
+        }
+        await mediator.Send(
+            new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote,
+                metaFieldsJson, digest, diagnostics), ct);
+        return true;
+    }
+
+    public async Task FailAsync(AiKnowledgeIndexLease lease, string message,
+        DocumentOcrFailureKind ocrFailureKind, CancellationToken ct)
+    {
+        await mediator.Send(new FailAiKnowledgeDocumentCommand(lease, message, ocrFailureKind), ct);
+    }
+
+    public async Task CancelAsync(AiKnowledgeIndexLease lease, CancellationToken ct)
+    {
+        try
+        {
+            await mediator.Send(new CancelAiKnowledgeIndexCommand(lease), ct);
+            Log.IndexCancelled(logger, lease.DocumentId, lease.Generation);
+        }
+        catch (ConcurrencyConflictException)
+        {
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.CancelFailed(logger, lease.DocumentId, ex);
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "知识文档索引已按用户请求取消：documentId={DocumentId} generation={Generation}")]
+        public static partial void IndexCancelled(ILogger logger, long documentId, int generation);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识文档取消收口失败，将保留取消标志等待租约到期重试：documentId={DocumentId}")]
+        public static partial void CancelFailed(ILogger logger, long documentId, Exception exception);
+    }
+}

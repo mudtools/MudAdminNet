@@ -1,16 +1,45 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using MudAdmin.Install;
+using MudAdmin.Modules.AiKnowledge;
 
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 上帝类重构结构门禁：只作用于安装切片（MudAdmin.Install），与后端总则的拆分形态、预算一致。
-/// 每条规则附金丝雀用例，先证明判据能命中违规样本，再断言生产源码已达标。
+/// 上帝类重构结构门禁：覆盖安装切片（MudAdmin.Install）与知识库切片（AIKnowledge），
+/// 与后端总则的拆分形态、预算一致。每条规则附金丝雀用例，先证明判据能命中违规样本，再断言生产源码已达标。
 /// </summary>
 public sealed class GodClassArchitectureTests
 {
     private const string InstallProjectDir = @"framework\MudAdmin.Install";
+    private const string KnowledgeProjectDir = @"modules\AIKnowledge\Core";
+    private const string KnowledgeTestsDir = @"tests\MudAdmin.Modules.AiKnowledge.Tests";
+    private const string KnowledgeIndexingDir = @"modules\AIKnowledge\Core\Application\Indexing";
+    private const string KnowledgeRetrievalDir = @"modules\AIKnowledge\Core\Application\Retrieval";
+
+    private static readonly string[] KnowledgeTargetDirs = [KnowledgeIndexingDir, KnowledgeRetrievalDir];
+
+    private static readonly string[] KnowledgeHelperFiles =
+    [
+        "AiVectorRrf.cs", "AiVectorWeightedFusion.cs", "RankFeature.cs", "MmrSelector.cs",
+        "RedundancyFilter.cs", "ContextBudget.cs", "LostInTheMiddle.cs", "RetrievalByChildren.cs",
+        "RetrievalTraceCollector.cs", "AiRerankInputBudget.cs", "AiRerankTermWeighting.cs",
+        "AiRerankScoreNormalizer.cs", "AiKnowledgeKeywordSearch.cs", "AiSnippetHighlighter.cs",
+        "MetadataFilterEvaluator.cs", "AiMetadataFilterValidator.cs", "AiCitationBinder.cs",
+        "AiKnowledgePreviewExporter.cs"
+    ];
+
+    private static readonly string[] KnowledgeHelperTests =
+    [
+        @"VectorStores\AiVectorProviderTests.cs", @"Retrieval\AiVectorWeightedFusionTests.cs",
+        @"Retrieval\RankFeatureTests.cs", @"Retrieval\RetrievalPostProcessTests.cs",
+        @"Retrieval\RetrievalByChildrenTests.cs", @"Retrieval\RecallEvaluationTests.cs",
+        @"Retrieval\AiRerankInputBudgetTests.cs", @"Retrieval\AiRerankScoreNormalizerTests.cs",
+        @"Retrieval\AiRerankTermWeightingTests.cs", @"Retrieval\AiKnowledgeKeywordSearchTests.cs",
+        @"Retrieval\AiSnippetHighlighterTests.cs", @"Retrieval\MetadataFilterEvaluatorTests.cs",
+        @"Retrieval\AiMetadataFilterValidatorTests.cs", @"Retrieval\AiCitationBinderTests.cs",
+        @"Retrieval\AiKnowledgePreviewExporterTests.cs"
+    ];
 
     /// <summary>G-GOD-3：旧上帝类 partial 文件名标记。</summary>
     [Fact]
@@ -154,6 +183,99 @@ public sealed class GodClassArchitectureTests
         => fileName is "InstallService.Probes.cs" or "InstallService.Seeding.cs"
                or "InstallService.VectorStore.cs" or "InstallService.Quartz.cs";
 
+    /// <summary>G-GOD-3：知识库切片不得保留旧上帝类分片文件，门面文件行数受预算约束。</summary>
+    [Fact]
+    public void 知识库模块不得保留旧上帝类实现文件()
+    {
+        var offenders = KnowledgeStageSourceFiles()
+            .Select(Path.GetFileName)
+            .Where(name => name is not null
+                && name is not ("AiKnowledgeIndexer.cs" or "AiKnowledgeRetriever.cs" or "AiKnowledgePreviewer.cs")
+                && (name.StartsWith("AiKnowledgeIndexer.", StringComparison.Ordinal)
+                    || name.StartsWith("AiKnowledgeRetriever.", StringComparison.Ordinal)
+                    || name.StartsWith("AiKnowledgePreviewer.", StringComparison.Ordinal)))
+            .ToList();
+        Assert.True(offenders.Count == 0, "知识库切片仍存在旧上帝类分片文件：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-1：知识库 DI 类型构造无默认值、无可空引用，门面 ≤6、阶段/协调器 ≤8（不设类型豁免）。</summary>
+    [Fact]
+    public void 知识库模块构造依赖符合预算且均为必选()
+    {
+        var types = KnowledgeDiRegisteredTypes();
+        Assert.Contains(types, type => type.Name == "AiKnowledgeIndexer");
+        Assert.Contains(types, type => type.Name == "AiKnowledgeRetriever");
+        Assert.Contains(types, type => type.Name == "AiKnowledgePreviewer");
+        var facadeNames = new HashSet<string>(["AiKnowledgeIndexer", "AiKnowledgeRetriever", "AiKnowledgePreviewer"],
+            StringComparer.Ordinal);
+        var offenders = types
+            .SelectMany(type => ConstructorDependencyOffensesStrict(type, facadeNames.Contains(type.Name) ? 6 : 8))
+            .ToList();
+        Assert.True(offenders.Count == 0, "知识库模块构造约束违规：\n  " + string.Join("\n  ", offenders));
+    }
+
+    [Fact]
+    public void 严格构造依赖计数命中金丝雀()
+    {
+        var offenses = ConstructorDependencyOffensesStrict(typeof(GodClassFrameworkOnlyCanary), 6);
+        Assert.Contains(offenses, item => item.Contains("依赖 7 > 6", StringComparison.Ordinal));
+        var nullableOffenses = ConstructorDependencyOffensesStrict(typeof(GodClassCanary), 8);
+        Assert.Contains(nullableOffenses, item => item.Contains("默认值", StringComparison.Ordinal));
+        Assert.Contains(nullableOffenses, item => item.Contains("可空引用", StringComparison.Ordinal));
+    }
+
+    /// <summary>G-GOD-2：知识库拆分目录（Indexing/Retrieval）内不得出现服务定位调用。</summary>
+    [Fact]
+    public void 知识库拆分目录不得出现服务定位()
+    {
+        var offenders = KnowledgeStageSourceFiles().SelectMany(ServiceLocatorCallsInFile).ToList();
+        Assert.True(offenders.Count == 0, "知识库拆分目录出现服务定位：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-4：知识库门面与各阶段类型有效代码行不超过预算。</summary>
+    [Fact]
+    public void 知识库单类型有效代码行不超过预算()
+    {
+        var files = KnowledgeStageSourceFiles();
+        var facadeBudgets = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["AiKnowledgeIndexer"] = 80,
+            ["AiKnowledgeRetriever"] = 80,
+            ["AiKnowledgePreviewer"] = 180
+        };
+        foreach (var type in KnowledgeDiRegisteredTypes())
+        {
+            var limit = facadeBudgets.GetValueOrDefault(type.Name, 450);
+            var lines = EffectiveCodeLines(type.Name, files);
+            Assert.True(lines <= limit, $"类型 {type.Name} 有效代码行 {lines} 超过预算 {limit}");
+        }
+    }
+
+    /// <summary>G-GOD-5：知识库 DI 拆分类型不得持有实例可变字段（请求态只能放运行上下文）。</summary>
+    [Fact]
+    public void 知识库模块不得保存运行态可变字段()
+    {
+        var files = KnowledgeStageSourceFiles();
+        var offenders = KnowledgeDiRegisteredTypes()
+            .SelectMany(type => RuntimeMutableFields(type, files.Where(file =>
+                BelongsToType(file, type.Name)).ToArray()))
+            .ToList();
+        Assert.True(offenders.Count == 0, "知识库模块出现运行态可变字段：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-6：知识库纯算法 helper 与既有测试必须保留，不得复制一套简化算法。</summary>
+    [Fact]
+    public void 知识库纯算法helper与测试应保留()
+    {
+        var root = FindRepositoryRoot();
+        var missing = KnowledgeHelperFiles
+            .Where(name => !File.Exists(Path.Combine(root, KnowledgeRetrievalDir, name)))
+            .Concat(KnowledgeHelperTests
+                .Where(relative => !File.Exists(Path.Combine(root, KnowledgeTestsDir, relative))))
+            .ToList();
+        Assert.True(missing.Count == 0, "知识库 helper 或测试缺失：\n  " + string.Join("\n  ", missing));
+    }
+
     /// <summary>安装模块源码文件绝对路径（排除 obj/bin）。</summary>
     internal static IReadOnlyList<string> InstallSourceFiles()
     {
@@ -212,6 +334,14 @@ public sealed class GodClassArchitectureTests
 
     /// <summary>解析程序集内安装类型的构造签名，返回违规描述。</summary>
     private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies)
+        => ConstructorDependencyOffenses(type, maxDependencies, IsCountedDependency);
+
+    /// <summary>知识库切片严格口径：框架基础设施同样计入依赖数，不设类型豁免。</summary>
+    private static IEnumerable<string> ConstructorDependencyOffensesStrict(Type type, int maxDependencies)
+        => ConstructorDependencyOffenses(type, maxDependencies, static _ => true);
+
+    private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies,
+        Func<ParameterInfo, bool> countParameter)
     {
         var ctor = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
             .OrderByDescending(item => item.GetParameters().Length)
@@ -222,7 +352,7 @@ public sealed class GodClassArchitectureTests
         }
 
         var parameters = ctor.GetParameters();
-        var counted = parameters.Where(IsCountedDependency).ToArray();
+        var counted = parameters.Where(countParameter).ToArray();
         var result = new List<string>();
         if (counted.Length > maxDependencies)
         {
@@ -260,8 +390,46 @@ public sealed class GodClassArchitectureTests
         var file = Path.Combine(FindRepositoryRoot(), InstallProjectDir, "InstallExtensions.cs");
         var text = File.ReadAllText(file);
         var assembly = typeof(InstallService).Assembly;
-        var types = new List<Type>();
+        return ResolveRegisteredTypes(text, assembly);
+    }
 
+    /// <summary>知识库 DI 注册类型：仅保留拆分目录 Indexing/Retrieval 下的实现类型。</summary>
+    private static IReadOnlyList<Type> KnowledgeDiRegisteredTypes()
+    {
+        var file = Path.Combine(FindRepositoryRoot(), KnowledgeProjectDir, "AiKnowledgeModule.cs");
+        var text = File.ReadAllText(file);
+        var assembly = typeof(AiKnowledgeModule).Assembly;
+        var types = new List<Type>();
+        foreach (Match match in RegistrationCallPattern.Matches(text))
+        {
+            var arguments = match.Groups["args"].Value.Split(',');
+            var raw = arguments[^1].Trim();
+            if (raw.StartsWith("typeof(", StringComparison.Ordinal))
+            {
+                raw = raw["typeof(".Length..^1];
+            }
+
+            var resolved = assembly.GetTypes()
+                .FirstOrDefault(candidate => candidate.FullName == raw || candidate.Name == raw);
+            if (resolved is null || resolved.IsInterface || resolved.IsAbstract || !IsKnowledgeTargetType(resolved))
+            {
+                continue;
+            }
+
+            types.Add(resolved);
+        }
+
+        Assert.NotEmpty(types);
+        return types;
+    }
+
+    private static bool IsKnowledgeTargetType(Type type)
+        => type.Namespace is "MudAdmin.Modules.AiKnowledge.Application.Indexing"
+            or "MudAdmin.Modules.AiKnowledge.Application.Retrieval";
+
+    private static IReadOnlyList<Type> ResolveRegisteredTypes(string text, Assembly assembly)
+    {
+        var types = new List<Type>();
         foreach (Match match in RegistrationCallPattern.Matches(text))
         {
             // 多参重载取最后一个类型参数（实现类型），单参重载即服务/实现同体
@@ -286,14 +454,36 @@ public sealed class GodClassArchitectureTests
         return types;
     }
 
+    /// <summary>知识库拆分目录（Indexing/Retrieval）源码文件绝对路径（排除 obj/bin）。</summary>
+    private static IReadOnlyList<string> KnowledgeStageSourceFiles()
+    {
+        var root = FindRepositoryRoot();
+        var files = new List<string>();
+        foreach (var relative in KnowledgeTargetDirs)
+        {
+            var dir = Path.Combine(root, relative);
+            Assert.True(Directory.Exists(dir), $"未找到知识库拆分目录：{dir}");
+            files.AddRange(Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
+                .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                    StringComparison.Ordinal))
+                .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
+                    StringComparison.Ordinal)));
+        }
+
+        return files;
+    }
+
     /// <summary>匹配 services.AddSingleton&lt;T&gt;() / TryAddSingleton&lt;TService, TImpl&gt;() / AddHostedService&lt;T&gt;() 形态。</summary>
     private static readonly System.Text.RegularExpressions.Regex RegistrationCallPattern = new(
         "(?:Try)?Add(?:Singleton|Scoped|HostedService)<(?<args>[A-Za-z_][A-Za-z0-9_\\.]+([ ]*,[ ]*[A-Za-z_][A-Za-z0-9_\\.]+)*)>",
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static int EffectiveCodeLines(string simpleName)
+        => EffectiveCodeLines(simpleName, InstallSourceFiles());
+
+    private static int EffectiveCodeLines(string simpleName, IEnumerable<string> sourceFiles)
     {
-        var files = InstallSourceFiles().Where(file => BelongsToType(file, simpleName)).ToList();
+        var files = sourceFiles.Where(file => BelongsToType(file, simpleName)).ToList();
         Assert.True(files.Count > 0, $"未找到类型源码：{simpleName}");
 
         var total = 0;
@@ -333,6 +523,17 @@ file sealed class GodClassOverLimitCanary(
     InstallStateStore fifth,
     InstallStateStore sixth,
     InstallStateStore seventh)
+{
+}
+
+file sealed class GodClassFrameworkOnlyCanary(
+    Microsoft.Extensions.Options.IOptions<InstallOptions> first,
+    Microsoft.Extensions.Options.IOptions<InstallOptions> second,
+    Microsoft.Extensions.Options.IOptions<InstallOptions> third,
+    Microsoft.Extensions.Options.IOptions<InstallOptions> fourth,
+    Microsoft.Extensions.Options.IOptions<InstallOptions> fifth,
+    Microsoft.Extensions.Options.IOptions<InstallOptions> sixth,
+    Microsoft.Extensions.Options.IOptions<InstallOptions> seventh)
 {
 }
 

@@ -337,10 +337,9 @@ public sealed class RecallEvaluationTests : IDisposable
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(new BuiltInVectorStore(_fsql,
                 Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn })));
-        return new AiKnowledgeRetriever(repository, catalog, models, new HashingEmbeddingClient(),
+        return AiKnowledgeComposition.CreateRetriever(repository, catalog, models, new HashingEmbeddingClient(),
             rerank ?? Substitute.For<IRerankClient>(),
-            resolver, accessGuard, Options.Create(options),
-            NullLogger<AiKnowledgeRetriever>.Instance, currentUser);
+            resolver, accessGuard, Options.Create(options));
     }
 
     private async Task SeedAsync()

@@ -134,7 +134,7 @@ public sealed class AiKnowledgeIndexDigestTests
 
     private static string Digest(ReadOnlySpan<byte> content, KnowledgeRow knowledge, AiRagOptions rag,
         string? ocrMode = null)
-        => AiKnowledgeIndexer.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag);
+        => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag);
 
     private static KnowledgeRow Knowledge()
         => KnowledgeRow.Create("测试库", null, "embedding-model", 1, "KB0001");
