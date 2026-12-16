@@ -91,6 +91,9 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Excel.IExcelImporter>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Pdf.IPdfExporter>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IExportNaming>());
+        // 文档抽取与打印渲染门面（均为单例，内部协作者全部经容器解析）
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IDocumentTextExtractor>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Print.IDocumentRenderer>());
         // AI 模型注册表链路：运营层模型清单（sys_ai_model）+ 运行时解析 + 连通性测试
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.System.Ports.ISysAiModelRepository>());
         // 必须是真实注册表：组合根先注册了 NullAiModelRegistry 占位（非 Web 宿主兜底），

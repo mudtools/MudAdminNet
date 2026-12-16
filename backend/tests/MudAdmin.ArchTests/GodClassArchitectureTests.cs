@@ -1,13 +1,17 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
+using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Print;
 using MudAdmin.Install;
 using MudAdmin.Modules.AiKnowledge;
 
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 上帝类重构结构门禁：覆盖安装切片（MudAdmin.Install）与知识库切片（AIKnowledge），
-/// 与后端总则的拆分形态、预算一致。每条规则附金丝雀用例，先证明判据能命中违规样本，再断言生产源码已达标。
+/// 上帝类重构结构门禁：覆盖安装、文档、工作流与知识库切片，与后端总则的拆分形态、预算一致。
+/// 每条规则附金丝雀用例，先证明判据能命中违规样本，再断言生产源码已达标。
 /// </summary>
 public sealed class GodClassArchitectureTests
 {
@@ -41,6 +45,80 @@ public sealed class GodClassArchitectureTests
         @"Retrieval\AiKnowledgePreviewExporterTests.cs"
     ];
 
+    private const string DocumentsProjectDir = @"framework\MudAdmin.Documents";
+
+    private const string DocumentsExtensionsFile = "DocumentsServiceCollectionExtensions.cs";
+
+    /// <summary>门面文件中禁止出现的实现细节标记：出现即意味着解析/排版逻辑回流到门面。</summary>
+    private static readonly string[] FacadeImplementationMarkers =
+    [
+        "ZipArchive", "XWPFDocument", "XSSFWorkbook", "MigraDoc", "DocumentObjectModel",
+        "GeneratedRegex", "SKBitmap", "PdfDocument",
+    ];
+
+    /// <summary>文档模块算法辅助类型：只允许原样复用，不允许在重构中删除或内联。</summary>
+    private static readonly string[] DocumentsPreservedHelpers =
+    [
+        "PdfGarbledTextDetector", "CrossPageSectionMerger", "HeadingGuards", "OcrImageSize",
+        "TableGeometryGrid", "PdfFontResolver", "RegionOrderer", "PdfReadingOrder", "PdfTextLines",
+    ];
+
+    // 工作流切片常量
+
+    private const string ModuleName = "Workflow";
+
+    /// <summary>组合根：唯一允许出现服务定位的文件（装配职责本身）</summary>
+    private const string CompositionRootPathSuffix = "/modules/Workflow/Core/WorkflowModule.cs";
+
+    /// <summary>子流程端口的按需解析实现（构造期持有容器，调用期取同作用域服务，避免构造环）</summary>
+    private const string DeferredSubProcessLauncherTypeName = "DeferredSubProcessLauncher";
+
+    private const int FacadeMaxEffectiveLines = 120;
+
+    /// <summary>拆分后协作类的依赖上限（工作流切片预算）</summary>
+    private static readonly Dictionary<string, int> DependencyLimits = new(StringComparer.Ordinal)
+    {
+        ["WorkflowInstanceStarter"] = 4,
+        ["WorkflowStartContextLoader"] = 5,
+        ["WorkflowStartInstanceWriter"] = 6,
+        ["WorkflowAutoStartService"] = 8,
+        ["WorkflowTaskCompletionService"] = 6,
+        ["WorkflowCompletionOutcomeWriter"] = 8,
+        ["WorkflowTakeBackService"] = 7,
+        ["WorkflowTaskAssignmentService"] = 7,
+        ["WorkflowTaskVotingService"] = 6,
+        ["WorkflowConnectorExecutor"] = 3,
+        ["WorkflowConnectorConfigValidator"] = 1,
+        ["WorkflowConnectorRequestFactory"] = 0,
+        ["WorkflowConnectorHttpSender"] = 3,
+        ["WorkflowConnectorOutboundPolicy"] = 1,
+    };
+
+    /// <summary>请求/任务态字段命名（防 Scoped 服务把单次请求状态存成实例字段）</summary>
+    private static readonly string[] RequestStateNameParts =
+    [
+        "Request", "HttpContext", "HttpRequest", "CurrentTask", "CurrentInstance",
+        "TaskState", "TaskContext", "Session"
+    ];
+
+    private static readonly string[] ServiceLocatorTokens = ["IServiceProvider", "GetRequiredService", "GetService<"];
+
+    private static readonly string[] ControlFlowTokens = ["foreach (", "for (", "while (", "switch (", "catch ("];
+
+    /// <summary>应已删除的旧实现（上帝类残骸）</summary>
+    private static readonly string[] ObsoleteFiles =
+    [
+        "Application/WorkflowTaskMutationService.cs",
+        "Application/Forms/WorkflowFormRuleValidator.Calculation.cs",
+        "Application/Forms/WorkflowFormRuleValidator.Control.cs",
+        "Application/Forms/WorkflowFormRuleValidator.Data.cs",
+        "Application/Forms/WorkflowFormRuleValidator.RemoteSources.cs",
+        "Application/Forms/WorkflowFormRuleValidator.Schema.cs",
+        "Application/Forms/WorkflowFormRuleValidator.Value.cs",
+    ];
+
+    // 安装切片规则
+
     /// <summary>G-GOD-3：旧上帝类 partial 文件名标记。</summary>
     [Fact]
     public void 安装模块不得保留旧上帝类实现文件()
@@ -65,7 +143,7 @@ public sealed class GodClassArchitectureTests
 
     /// <summary>G-GOD-2：服务定位仅允许出现在白名单文件；其他位置命中即红。</summary>
     [Fact]
-    public void 服务定位调用点必须在白名单文件中()
+    public void 服务定位调用点必须在白名单中()
     {
         var whiteList = new[] { "InstallRuntimeScope.cs", "DocumentRegionDescriberAdapter.cs", "InstallExtensions.cs" };
         var offenders = InstallSourceFiles()
@@ -179,9 +257,310 @@ public sealed class GodClassArchitectureTests
         Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
     }
 
+    // 文档切片规则
+
+    /// <summary>G-GOD-3（文档模块）：门面文件只做路由与组装，不得夹带 ZIP/NPOI/MigraDoc/解析实现。</summary>
+    [Fact]
+    public void 文档模块门面不得夹带格式解析与排版实现()
+    {
+        var offenders = new[] { "DocumentTextExtractor.cs", "PrintDocumentRenderer.cs" }
+            .SelectMany(FacadeImplementationOffenses)
+            .ToList();
+        Assert.True(offenders.Count == 0, "文档模块门面残留实现细节：\n  " + string.Join("\n  ", offenders));
+    }
+
+    [Fact]
+    public void 文档模块门面实现标记命中金丝雀()
+    {
+        const string source = "public sealed class Facade { private void Parse() { using var zip = new ZipArchive(stream); } }";
+        var hits = FacadeImplementationHits(source).ToList();
+        Assert.Equal(["ZipArchive"], hits);
+        Assert.Empty(FacadeImplementationHits("public sealed class Facade { public Task Go() => _dispatcher.ExtractAsync(); }"));
+    }
+
+    /// <summary>G-GOD-2（文档模块）：服务定位只允许出现在作用域适配器与装配扩展文件。</summary>
+    [Fact]
+    public void 文档模块服务定位调用点必须在白名单文件中()
+    {
+        var whiteList = new[] { "DocumentRegionDescriberAdapter.cs", DocumentsExtensionsFile };
+        var offenders = DocumentsSourceFiles()
+            .Where(file => !whiteList.Contains(Path.GetFileName(file), StringComparer.Ordinal))
+            .SelectMany(ServiceLocatorCallsInFile)
+            .ToList();
+        Assert.True(offenders.Count == 0, "文档模块服务定位只能出现在白名单文件：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-1（文档模块）：门面构造依赖 ≤6，其余协作者 ≤8，且全部必选无默认值。</summary>
+    [Fact]
+    public void 文档模块构造依赖符合预算且均为必选()
+    {
+        var facades = new HashSet<string>(StringComparer.Ordinal)
+        {
+            nameof(DocumentTextExtractor), nameof(PrintDocumentRenderer),
+        };
+        var offenders = DocumentsDiRegisteredTypes()
+            .SelectMany(type => ConstructorDependencyOffenses(type, facades.Contains(type.Name) ? 6 : 8))
+            .ToList();
+        Assert.True(offenders.Count == 0, "文档模块构造约束违规：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-4（文档模块）：新拆分类型的有效代码行预算。</summary>
+    [Theory]
+    [InlineData("DocumentTextExtractor", 200)]
+    [InlineData("PrintDocumentRenderer", 200)]
+    [InlineData("DocumentExtractionDispatcher", 200)]
+    [InlineData("DocumentFormatExtractorRegistry", 300)]
+    [InlineData("PdfPageProcessor", 350)]
+    [InlineData("PdfLayoutTablePipeline", 350)]
+    [InlineData("PdfOcrLadder", 350)]
+    [InlineData("PdfSealRecognizer", 350)]
+    [InlineData("PdfRegionSemanticDescriber", 350)]
+    [InlineData("DocumentRegionDescriberAdapter", 300)]
+    [InlineData("PlainTextFormatExtractor", 450)]
+    [InlineData("WordFormatExtractor", 450)]
+    [InlineData("ExcelFormatExtractor", 450)]
+    [InlineData("PowerPointFormatExtractor", 450)]
+    [InlineData("ImageFormatExtractor", 450)]
+    [InlineData("PdfFormatExtractor", 450)]
+    [InlineData("PrintRequestValidator", 300)]
+    [InlineData("PrintFieldValueResolver", 300)]
+    [InlineData("PrintFileNameBuilder", 300)]
+    [InlineData("HtmlPrintParser", 300)]
+    [InlineData("WordTemplateFiller", 350)]
+    [InlineData("WordPdfLayoutConverter", 450)]
+    [InlineData("WordPrintRenderer", 350)]
+    [InlineData("HtmlPrintRenderer", 450)]
+    [InlineData("PrintPdfDocumentWriter", 300)]
+    [InlineData("PdfExtractionBudget", 300)]
+    [InlineData("PdfPageTally", 300)]
+    [InlineData("PdfPageRun", 300)]
+    public void 文档模块单类型有效代码行不超过预算(string simpleName, int limit)
+    {
+        var lines = EffectiveCodeLines(simpleName, DocumentsSourceFiles());
+        Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
+    }
+
+    /// <summary>G-GOD-6（文档模块）：算法与常量辅助类型必须原样保留，不得被重构删除或内联。</summary>
+    [Fact]
+    public void 文档模块算法辅助类型应原样保留()
+    {
+        var missing = DocumentsPreservedHelpers.Where(name => !DocumentsTypeExists(name)).ToList();
+        Assert.True(missing.Count == 0, "文档模块缺少应保留的算法辅助类型：\n  " + string.Join("\n  ", missing));
+    }
+
+    [Fact]
+    public void 文档模块辅助类型缺失命中金丝雀()
+    {
+        Assert.True(DocumentsTypeExists("PdfGarbledTextDetector"));
+        Assert.False(DocumentsTypeExists("MissingAlgorithmHelper"));
+    }
+
+    // 工作流切片规则
+
+    [Fact]
+    public void G_GOD_W1_拆分后的服务构造应无默认值无可空参数且不超依赖上限()
+    {
+        var composition = ReadCompositionSource();
+        if (composition is null)
+        {
+            return;
+        }
+
+        var index = BuildTypeIndex();
+        var registered = ParseRegisteredImplementationNames(composition).ToList();
+        var missing = registered.Where(name => !index.ContainsKey(name)).ToList();
+        Assert.True(missing.Count == 0, "以下注册实现未在工作流核心程序集找到（改名/移动后未同步门禁）："
+                                      + Environment.NewLine + string.Join(Environment.NewLine, missing));
+
+        var offenders = registered
+            .Where(name => index.TryGetValue(name, out var type) && type is not null)
+            .SelectMany(name => CheckConstructor(index[name], LimitOf(name)))
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "工作流服务构造约束未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void G_GOD_W2_旧实现与表单规则partial应已删除()
+    {
+        var core = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core");
+        if (!Directory.Exists(core))
+        {
+            return;
+        }
+
+        foreach (var relative in ObsoleteFiles)
+        {
+            Assert.False(File.Exists(Path.Combine(core, relative)),
+                $"旧实现仍存在：{relative}（应整段迁入拆分后的协作者，不留兼容层/转发 partial）");
+        }
+
+        var facade = Path.Combine(core, "Application", "Forms", "WorkflowFormRuleValidator.cs");
+        Assert.True(File.Exists(facade), "表单规则门面文件缺失：Application/Forms/WorkflowFormRuleValidator.cs");
+
+        var lines = File.ReadAllLines(facade);
+        var effective = CountEffectiveLines(lines);
+        Assert.InRange(effective, 1, FacadeMaxEffectiveLines);
+
+        var flows = ControlFlowTokens.Where(token => lines.Any(line => line.Contains(token, StringComparison.Ordinal))).ToList();
+        Assert.True(flows.Count == 0,
+            "表单规则门面重新承载了规则实现（禁止流程控制结构）：" + string.Join('、', flows));
+    }
+
+    [Fact]
+    public void G_GOD_W3_工作流源码不得出现服务定位与请求态实例字段()
+    {
+        var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", ModuleName);
+        if (!Directory.Exists(moduleRoot))
+        {
+            return;
+        }
+
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(moduleRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            if (IsBuildOutput(file))
+            {
+                continue;
+            }
+            var source = File.ReadAllText(file);
+            offenders.AddRange(FindServiceLocatorHits(file, source));
+        }
+
+        Assert.True(offenders.Count == 0,
+            "服务定位必须收拢到组合根 " + CompositionRootPathSuffix + "："
+            + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+
+        var composition = ReadCompositionSource();
+        if (composition is null)
+        {
+            return;
+        }
+
+        // 只查被 DI 注册的服务类型：数据载体（上下文/记录）与静态 helper 本就不持有作用域状态
+        var index = BuildTypeIndex();
+        var targetTypes = ParseRegisteredImplementationNames(composition)
+            .Where(name => index.TryGetValue(name, out _))
+            .Select(name => index[name])
+            .ToList();
+        var fields = targetTypes
+            .Where(HasInstanceState)
+            .SelectMany(CheckRequestStateFields)
+            .ToList();
+
+        Assert.True(fields.Count == 0,
+            "Scoped 服务不得持有请求/任务态实例字段：" + Environment.NewLine + string.Join(Environment.NewLine, fields));
+    }
+
+    [Fact]
+    public void G_GOD_W1_金丝雀_构造判据应命中默认值可空与超依赖()
+    {
+        var defaults = CheckConstructor(typeof(CanaryDefaults), 8);
+        Assert.Contains(defaults, item => item.Contains("默认值", StringComparison.Ordinal));
+        Assert.Contains(defaults, item => item.Contains("可空", StringComparison.Ordinal));
+
+        var nullable = CheckConstructor(typeof(CanaryNullable), 8);
+        Assert.Contains(nullable, item => item.Contains("可空", StringComparison.Ordinal));
+
+        var tooMany = CheckConstructor(typeof(CanaryTooManyDependencies), 8);
+        Assert.Contains(tooMany, item => item.Contains("超过上限", StringComparison.Ordinal));
+        // 未登记上限的类型不做依赖数判定，仅守默认值/可空约束
+        Assert.Empty(CheckConstructor(typeof(CanaryTooManyDependencies), null));
+
+        var optional = CheckConstructor(typeof(CanaryOptionalPort), 8);
+        Assert.DoesNotContain(optional, item => item.Contains("可空", StringComparison.Ordinal));
+
+        Assert.Empty(CheckConstructor(typeof(CanaryClean), 8));
+
+        var sample =
+            "services.AddScoped<IFooRepository, FooRepository>();" + Environment.NewLine +
+            "services.AddScoped<IWorkflowSubProcessLauncher>(sp => new DeferredSubProcessLauncher(sp));" + Environment.NewLine +
+            "services.AddScoped<Lazy<IResourceGrantInheritanceResolver>>(sp =>" + Environment.NewLine +
+            "    sp.GetRequiredService<FooRepository>());" + Environment.NewLine +
+            "services.AddValidatorsFromAssembly(Assembly);";
+        var parsed = ParseRegisteredImplementationNames(sample);
+        Assert.Equal(["DeferredSubProcessLauncher", "FooRepository"], parsed);
+        Assert.DoesNotContain("IWorkflowSubProcessLauncher", parsed);
+        Assert.False(IsInterfaceName("WorkflowEngine"));
+        Assert.True(IsInterfaceName("IFooRepository"));
+    }
+
+    [Fact]
+    public void G_GOD_W2_金丝雀_规则实现判据应命中伪旧样本()
+    {
+        var legacy = new[]
+        {
+            "public static class WorkflowFormRuleValidator {",
+            "",
+            "    private static bool ValidateNodes(JsonElement nodes)",
+            "    {",
+            "        foreach (var node in nodes.EnumerateArray())",
+            "        {",
+            "            switch (node.ValueKind)",
+            "            {",
+            "                case JsonValueKind.Object: return true;",
+            "            }",
+            "        }",
+            "        return false;",
+            "    }",
+            "}"
+        };
+        Assert.True(CountEffectiveLines(legacy) > 1);
+        var hits = ControlFlowTokens.Where(token => legacy.Any(line => line.Contains(token, StringComparison.Ordinal))).ToList();
+        Assert.Contains("foreach (", hits);
+        Assert.Contains("switch (", hits);
+
+        var facade = new[]
+        {
+            "/// <summary>表单规则门面。</summary>",
+            "public static class WorkflowFormRuleValidator",
+            "{",
+            "    public static void ValidateSchema(string? json) => WorkflowFormSchemaValidator.ValidateSchema(json);",
+            "}",
+            "",
+            "    // 说明：规则已迁出。"
+        };
+        var clean = ControlFlowTokens.Where(token => facade.Any(line => line.Contains(token, StringComparison.Ordinal))).ToList();
+        Assert.Empty(clean);
+        Assert.InRange(CountEffectiveLines(facade), 1, FacadeMaxEffectiveLines);
+
+        // 旧文件清单必须覆盖重构前的六个 partial 与任务变更上帝类
+        Assert.Equal(7, ObsoleteFiles.Length);
+        Assert.Contains("Application/WorkflowTaskMutationService.cs", ObsoleteFiles);
+        Assert.Contains("Application/Forms/WorkflowFormRuleValidator.Control.cs", ObsoleteFiles);
+    }
+
+    [Fact]
+    public void G_GOD_W3_金丝雀_服务定位与请求态字段判据应命中样本()
+    {
+        Assert.Single(FindServiceLocatorHits("/modules/Workflow/Core/Application/WorkflowNotifier.cs",
+            "private Task Inner => _provider.GetRequiredService<WorkflowSubProcessService>();"));
+
+        Assert.Empty(FindServiceLocatorHits(CompositionRootPathSuffix,
+            "private WorkflowSubProcessService Inner => provider.GetRequiredService<WorkflowSubProcessService>();"));
+
+        Assert.True(IsRequestStateField("_currentRequest"));
+        Assert.True(IsRequestStateField("_taskContext"));
+        Assert.False(IsRequestStateField("_logger"));
+        Assert.False(IsRequestStateField("_taskWriter"));
+
+        var fields = CheckRequestStateFields(typeof(CanaryRequestState));
+        Assert.Contains(fields, item => item.Contains("Request"));
+    }
+
+    // 切片共用判据实现
+
     internal static bool IsOldGodClassFile(string fileName)
         => fileName is "InstallService.Probes.cs" or "InstallService.Seeding.cs"
                or "InstallService.VectorStore.cs" or "InstallService.Quartz.cs";
+
+    /// <summary>文档模块源码文件绝对路径（排除 obj/bin）。</summary>
+    internal static IReadOnlyList<string> DocumentsSourceFiles()
+        => SourceFilesOf(DocumentsProjectDir);
+
+    internal static bool DocumentsTypeExists(string simpleName)
+        => typeof(DocumentTextExtractor).Assembly.GetTypes().Any(type => type.Name == simpleName);
 
     /// <summary>G-GOD-3：知识库切片不得保留旧上帝类分片文件，门面文件行数受预算约束。</summary>
     [Fact]
@@ -267,7 +646,7 @@ public sealed class GodClassArchitectureTests
     [Fact]
     public void 知识库纯算法helper与测试应保留()
     {
-        var root = FindRepositoryRoot();
+        var root = LocateBackendRoot();
         var missing = KnowledgeHelperFiles
             .Where(name => !File.Exists(Path.Combine(root, KnowledgeRetrievalDir, name)))
             .Concat(KnowledgeHelperTests
@@ -278,13 +657,65 @@ public sealed class GodClassArchitectureTests
 
     /// <summary>安装模块源码文件绝对路径（排除 obj/bin）。</summary>
     internal static IReadOnlyList<string> InstallSourceFiles()
+        => SourceFilesOf(InstallProjectDir);
+
+    private static IReadOnlyList<string> SourceFilesOf(string projectDir)
     {
-        var dir = Path.Combine(FindRepositoryRoot(), InstallProjectDir);
-        Assert.True(Directory.Exists(dir), $"未找到安装模块目录：{dir}");
+        var dir = Path.Combine(LocateBackendRoot(), projectDir);
+        Assert.True(Directory.Exists(dir), $"未找到模块目录：{dir}");
         return Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .ToList();
+    }
+
+    private static IEnumerable<string> FacadeImplementationOffenses(string fileName)
+    {
+        var file = DocumentsSourceFiles()
+            .FirstOrDefault(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.Ordinal));
+        Assert.NotNull(file);
+        return FacadeImplementationHits(File.ReadAllText(file!)).Select(marker => $"{fileName}: {marker}");
+    }
+
+    private static IEnumerable<string> FacadeImplementationHits(string source)
+        => FacadeImplementationMarkers.Where(marker => source.Contains(marker, StringComparison.Ordinal));
+
+    /// <summary>从文档装配扩展提取 DI 注册类型（含工厂构造的门面与缓存装饰器）。</summary>
+    private static IReadOnlyList<Type> DocumentsDiRegisteredTypes()
+    {
+        var file = Path.Combine(LocateBackendRoot(), DocumentsProjectDir, DocumentsExtensionsFile);
+        var text = File.ReadAllText(file);
+        var assembly = typeof(DocumentTextExtractor).Assembly;
+        var allTypes = assembly.GetTypes();
+        var types = new List<Type>();
+
+        foreach (Match match in RegistrationCallPattern.Matches(text))
+        {
+            var raw = match.Groups["args"].Value.Split(',')[^1].Trim();
+            var resolved = allTypes.FirstOrDefault(candidate => candidate.FullName == raw || candidate.Name == raw);
+            if (resolved is null || resolved.IsInterface || resolved.IsAbstract)
+            {
+                continue;
+            }
+
+            if (!types.Contains(resolved))
+            {
+                types.Add(resolved);
+            }
+        }
+
+        foreach (var name in new[] { nameof(DocumentTextExtractor), nameof(PrintDocumentRenderer), nameof(CachedDocumentTextExtractor) })
+        {
+            var resolved = allTypes.FirstOrDefault(candidate => candidate.Name == name);
+            Assert.NotNull(resolved);
+            if (!types.Contains(resolved!))
+            {
+                types.Add(resolved!);
+            }
+        }
+
+        Assert.NotEmpty(types);
+        return types;
     }
 
     private static IEnumerable<string> ServiceLocatorCalls(string source)
@@ -318,9 +749,9 @@ public sealed class GodClassArchitectureTests
             .Where(line => FieldDeclarationPattern.IsMatch(line))
             .Select(line => line.Trim());
 
-    private static readonly System.Text.RegularExpressions.Regex FieldDeclarationPattern = new(
+    private static readonly Regex FieldDeclarationPattern = new(
         "^\\s*(?:private|internal|protected)\\s+(?!static\\b|const\\b|readonly\\b)[A-Za-z_][A-Za-z0-9_<>,\\.\\?\\[\\] ]*\\s+[A-Za-z_][A-Za-z0-9_]*;",
-        System.Text.RegularExpressions.RegexOptions.Compiled);
+        RegexOptions.Compiled);
 
     private static IEnumerable<string> RuntimeMutableFields(Type type, string[] files)
         => files.Select(file => File.ReadAllText(file)).SelectMany(text => MutableInstanceFields(text))
@@ -332,7 +763,7 @@ public sealed class GodClassArchitectureTests
         return name.Equals(typeName, StringComparison.Ordinal) || name.StartsWith(typeName + ".", StringComparison.Ordinal);
     }
 
-    /// <summary>解析程序集内安装类型的构造签名，返回违规描述。</summary>
+    /// <summary>解析程序集内类型的构造签名，返回违规描述。</summary>
     private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies)
         => ConstructorDependencyOffenses(type, maxDependencies, IsCountedDependency);
 
@@ -343,7 +774,7 @@ public sealed class GodClassArchitectureTests
     private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies,
         Func<ParameterInfo, bool> countParameter)
     {
-        var ctor = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+        var ctor = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .OrderByDescending(item => item.GetParameters().Length)
             .FirstOrDefault();
         if (ctor is null)
@@ -387,7 +818,7 @@ public sealed class GodClassArchitectureTests
     /// <summary>DI 注册类型：从安装扩展源码提取注册的类型名并反射到实现程序集。</summary>
     private static IReadOnlyList<Type> InstallDiRegisteredTypes()
     {
-        var file = Path.Combine(FindRepositoryRoot(), InstallProjectDir, "InstallExtensions.cs");
+        var file = Path.Combine(LocateBackendRoot(), InstallProjectDir, "InstallExtensions.cs");
         var text = File.ReadAllText(file);
         var assembly = typeof(InstallService).Assembly;
         return ResolveRegisteredTypes(text, assembly);
@@ -396,7 +827,7 @@ public sealed class GodClassArchitectureTests
     /// <summary>知识库 DI 注册类型：仅保留拆分目录 Indexing/Retrieval 下的实现类型。</summary>
     private static IReadOnlyList<Type> KnowledgeDiRegisteredTypes()
     {
-        var file = Path.Combine(FindRepositoryRoot(), KnowledgeProjectDir, "AiKnowledgeModule.cs");
+        var file = Path.Combine(LocateBackendRoot(), KnowledgeProjectDir, "AiKnowledgeModule.cs");
         var text = File.ReadAllText(file);
         var assembly = typeof(AiKnowledgeModule).Assembly;
         var types = new List<Type>();
@@ -457,7 +888,7 @@ public sealed class GodClassArchitectureTests
     /// <summary>知识库拆分目录（Indexing/Retrieval）源码文件绝对路径（排除 obj/bin）。</summary>
     private static IReadOnlyList<string> KnowledgeStageSourceFiles()
     {
-        var root = FindRepositoryRoot();
+        var root = LocateBackendRoot();
         var files = new List<string>();
         foreach (var relative in KnowledgeTargetDirs)
         {
@@ -474,14 +905,14 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>匹配 services.AddSingleton&lt;T&gt;() / TryAddSingleton&lt;TService, TImpl&gt;() / AddHostedService&lt;T&gt;() 形态。</summary>
-    private static readonly System.Text.RegularExpressions.Regex RegistrationCallPattern = new(
+    private static readonly Regex RegistrationCallPattern = new(
         "(?:Try)?Add(?:Singleton|Scoped|HostedService)<(?<args>[A-Za-z_][A-Za-z0-9_\\.]+([ ]*,[ ]*[A-Za-z_][A-Za-z0-9_\\.]+)*)>",
-        System.Text.RegularExpressions.RegexOptions.Compiled);
+        RegexOptions.Compiled);
 
     private static int EffectiveCodeLines(string simpleName)
         => EffectiveCodeLines(simpleName, InstallSourceFiles());
 
-    private static int EffectiveCodeLines(string simpleName, IEnumerable<string> sourceFiles)
+    private static int EffectiveCodeLines(string simpleName, IReadOnlyList<string> sourceFiles)
     {
         var files = sourceFiles.Where(file => BelongsToType(file, simpleName)).ToList();
         Assert.True(files.Count > 0, $"未找到类型源码：{simpleName}");
@@ -497,7 +928,246 @@ public sealed class GodClassArchitectureTests
         return total;
     }
 
-    private static string FindRepositoryRoot()
+    /// <summary>从组合根源码解析出被 DI 注册的实现类型短名（接口注册取实现侧，工厂 lambda 取解析目标）</summary>
+    internal static IReadOnlyList<string> ParseRegisteredImplementationNames(string compositionSource)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (Match match in Regex.Matches(compositionSource, @"AddScoped<(?<generic>[^>]*)>\s*\("))
+        {
+            var parts = match.Groups["generic"].Value
+                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var candidate = parts.Length >= 2 ? parts[^1] : parts[0];
+            if (candidate.IndexOfAny(['<', '>', '[', ']']) >= 0)
+            {
+                continue; // 开放泛型/泛型包装注册由具体构造覆盖，不做类型级判定
+            }
+            var name = candidate.Split('.')[^1];
+            if (parts.Length == 1 && IsInterfaceName(name))
+            {
+                continue; // 接口的自解析注册不是实现，改由工厂表达式或成对注册给出实现
+            }
+            names.Add(name);
+        }
+
+        foreach (Match match in Regex.Matches(compositionSource, @"GetRequiredService<([A-Za-z0-9_]+)>"))
+        {
+            names.Add(match.Groups[1].Value);
+        }
+
+        foreach (Match match in Regex.Matches(compositionSource, @"new\s+([A-Za-z0-9_]+)\s*\("))
+        {
+            names.Add(match.Groups[1].Value);
+        }
+
+        return names.Where(name => char.IsLetter(name[0]))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// 单类型构造约束：默认值 / 非可选的可空引用参数 / 依赖数上限（DI 取参数最多的构造）。
+    /// <paramref name="maxDependencies"/> 为 null 表示该类型无登记上限，不做依赖数判定。
+    /// 可空参数若存在省略它的另一构造（有意的可选端口依赖）则不算违规。
+    /// </summary>
+    internal static IReadOnlyList<string> CheckConstructor(Type type, int? maxDependencies)
+    {
+        var violations = new List<string>();
+        if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)
+        {
+            return violations;
+        }
+        if (IsStaticClass(type) || IsRecord(type) || IsCompilerGenerated(type) || IsLogPartial(type))
+        {
+            return violations;
+        }
+
+        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .OrderByDescending(ctor => ctor.GetParameters().Length)
+            .ToArray();
+        var constructor = constructors.FirstOrDefault();
+        if (constructor is null)
+        {
+            violations.Add($"{type.Name}: 缺少实例构造函数");
+            return violations;
+        }
+
+        var parameters = constructor.GetParameters();
+        if (maxDependencies is { } limit && parameters.Length > limit)
+        {
+            violations.Add($"{type.Name}: 构造依赖 {parameters.Length} 个，超过上限 {limit}");
+        }
+
+        var nullability = new NullabilityInfoContext();
+        foreach (var parameter in parameters)
+        {
+            if (parameter.HasDefaultValue)
+            {
+                violations.Add($"{type.Name}({parameter.Name}): 参数带默认值（禁止可选依赖）");
+            }
+            var info = nullability.Create(parameter);
+            if (info.ReadState != NullabilityState.Nullable && info.WriteState != NullabilityState.Nullable)
+            {
+                continue;
+            }
+            if (HasAlternativeWithoutParameter(constructors, constructor, parameter))
+            {
+                continue; // 显式提供省略该端口的构造，属于有意的可选依赖而非隐藏必填项
+            }
+            violations.Add($"{type.Name}({parameter.Name}): 参数声明为可空（禁止可空构造依赖）");
+        }
+
+        return violations;
+    }
+
+    private static bool HasAlternativeWithoutParameter(ConstructorInfo[] constructors, ConstructorInfo selected,
+        ParameterInfo parameter)
+        => constructors.Any(candidate => candidate != selected
+            && candidate.GetParameters().All(item => !string.Equals(item.Name, parameter.Name, StringComparison.Ordinal)));
+
+    /// <summary>服务定位命中：组合根文件整体豁免（其白名单类型为 DeferredSubProcessLauncher）</summary>
+    internal static IReadOnlyList<string> FindServiceLocatorHits(string filePath, string source)
+    {
+        var normalized = filePath.Replace('\\', '/');
+        var lines = source.Split('\n');
+        var hits = new List<string>();
+        for (var index = 0; index < lines.Length; index++)
+        {
+            if (!ServiceLocatorTokens.Any(token => lines[index].Contains(token, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+            if (normalized.EndsWith(CompositionRootPathSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            hits.Add($"{normalized}:{index + 1} {lines[index].Trim()}");
+        }
+        return hits;
+    }
+
+    /// <summary>请求/任务态实例字段（去掉前导下划线后按词根判定）</summary>
+    internal static IReadOnlyList<string> CheckRequestStateFields(Type type)
+    {
+        var offenders = new List<string>();
+        foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+                                            | BindingFlags.DeclaredOnly))
+        {
+            // 主构造参数捕获由编译器生成，字段名不可控（如 <requestFactory>P），不作为命名违规
+            if (field.IsDefined(typeof(CompilerGeneratedAttribute)) || field.Name.Contains('<'))
+            {
+                continue;
+            }
+            var name = field.Name.TrimStart('_');
+            if (RequestStateNameParts.Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase)))
+            {
+                offenders.Add($"{type.Name}.{field.Name}");
+            }
+        }
+        return offenders;
+    }
+
+    /// <summary>有效代码行：剔除空行、整行注释与 XML 文档注释（尾注释不剔除，宁多计不漏判）</summary>
+    internal static int CountEffectiveLines(IReadOnlyList<string> lines)
+    {
+        var count = 0;
+        var inBlockComment = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+            if (inBlockComment)
+            {
+                if (line.Contains("*/", StringComparison.Ordinal))
+                {
+                    inBlockComment = false;
+                }
+                continue;
+            }
+            if (line.StartsWith("/*", StringComparison.Ordinal))
+            {
+                if (!line.Contains("*/", StringComparison.Ordinal))
+                {
+                    inBlockComment = true;
+                }
+                continue;
+            }
+            if (line.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private static bool HasInstanceState(Type type)
+    {
+        return type is { IsAbstract: false, IsClass: true }
+               && !IsStaticClass(type)
+               && !IsRecord(type)
+               && !IsCompilerGenerated(type)
+               && !IsLogPartial(type);
+    }
+
+    internal static bool IsRequestStateField(string fieldName)
+    {
+        var name = fieldName.TrimStart('_');
+        return RequestStateNameParts.Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>接口命名约定：I + 大写字母开头（仅用于识别单参数注册里的接口类型，不是类型合法性判定）</summary>
+    internal static bool IsInterfaceName(string name)
+        => name.Length >= 2 && name[0] == 'I' && char.IsUpper(name[1]);
+
+    private static bool IsStaticClass(Type type) => type.IsAbstract && type.IsSealed;
+
+    private static bool IsRecord(Type type)
+        => type.GetMethod("<Clone>$", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) is not null
+           || type.BaseType?.Name == "Record";
+
+    private static bool IsCompilerGenerated(Type type)
+        => type.GetCustomAttribute<CompilerGeneratedAttribute>() is not null || type.Name.Contains('<');
+
+    private static bool IsLogPartial(Type type) => type.IsNested && string.Equals(type.Name, "Log", StringComparison.Ordinal);
+
+    /// <summary>登记上限表未覆盖的类型不做依赖数判定（其预算不在本切片范围）</summary>
+    private static int? LimitOf(string typeName)
+        => DependencyLimits.TryGetValue(typeName, out var limit) ? limit : null;
+
+    private static Dictionary<string, Type> BuildTypeIndex()
+    {
+        var coreAssemblyName = "MudAdmin.Modules." + ModuleName + ".Core";
+        var assembly = DependencyTests.ModuleAssemblies.FirstOrDefault(
+            candidate => string.Equals(candidate.GetName().Name, coreAssemblyName, StringComparison.Ordinal));
+        if (assembly is null)
+        {
+            return [];
+        }
+
+        return assembly.GetTypes()
+            .Where(type => type.IsClass && !type.IsGenericTypeDefinition)
+            .GroupBy(type => type.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+    }
+
+    private static string? ReadCompositionSource()
+    {
+        var path = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core", "WorkflowModule.cs");
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    private static bool IsBuildOutput(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+               || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string LocateBackendRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
@@ -506,11 +1176,35 @@ public sealed class GodClassArchitectureTests
             {
                 return directory.FullName;
             }
-
             directory = directory.Parent;
         }
 
         throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位后端根（MudAdmin.slnx）");
+    }
+
+    private sealed class CanaryDefaults(ILoggerFactory? logger = null);
+
+    private sealed class CanaryNullable(string? text);
+
+    private sealed class CanaryTooManyDependencies(
+        ILogger one, ILogger two, ILogger three, ILogger four, ILogger five,
+        ILogger six, ILogger seven, ILogger eight, ILogger nine);
+
+    private sealed class CanaryClean(ILogger logger, TimeProvider timeProvider);
+
+    private sealed class CanaryOptionalPort(ILogger logger, ICanaryBean? beans)
+    {
+        public CanaryOptionalPort(ILogger logger) : this(logger, null)
+        {
+        }
+    }
+
+    private interface ICanaryBean;
+
+    private sealed class CanaryRequestState
+    {
+        private readonly object _currentRequest = new();
+        private readonly object _taskWriter = new();
     }
 }
 

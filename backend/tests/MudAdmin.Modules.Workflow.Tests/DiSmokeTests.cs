@@ -18,6 +18,8 @@ using MudAdmin.Testing;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Engine;
+using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -162,6 +164,28 @@ builder.Services.AddMudAdminStorage(builder.Configuration);
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<BackProcessCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeleteFlowInstancesCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeleteFlowInstancesByBusinessIdsCommand, bool>>());
+    }
+
+    /// <summary>
+    /// 上帝类拆分后的协作者必须在真实容器中可解析（ValidateOnBuild/ValidateScopes 已开启）：
+    /// 依赖无默认值、Scoped 不自捕获更长生命周期，解析失败即红。
+    /// </summary>
+    [Fact]
+    public void 拆分后的协作者应在作用域中可解析()
+    {
+        var app = BuildHost();
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotNull(sp.GetRequiredService<WorkflowInstanceStarter>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowTaskCompletionService>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowCompletionOutcomeWriter>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowTakeBackService>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowTaskAssignmentService>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowTaskVotingService>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowConnectorExecutor>());
+        Assert.NotNull(sp.GetRequiredService<IWorkflowSubProcessLauncher>());
+        Assert.NotNull(sp.GetRequiredService<IWorkflowInstanceFacade>());
     }
 
     [Fact]

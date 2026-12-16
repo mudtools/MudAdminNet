@@ -13,6 +13,7 @@ using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Completion;
 using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -273,22 +274,29 @@ public class TestLeaveTests
         var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
         var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,
             timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
-        var mutations = new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user,
-            null!, timeProvider, NullLogger<WorkflowTaskMutationService>.Instance);
+        var assignments = new WorkflowTaskAssignmentService(definitions, runtime, taskWriter, user, null!,
+            timeProvider, NullLogger<WorkflowTaskAssignmentService>.Instance);
+        var advancements = new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!,
+            null!, null!);
         return new WorkflowEngine(
-            mutations,
+            assignments,
             new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,
                 timeProvider, NullLogger<WorkflowInterventionService>.Instance),
             new WorkflowEventWaitService(definitions, runtime, taskWriter, null!, null!, notifier, null!,
                 timeProvider, displayOptions, NullLogger<WorkflowEventWaitService>.Instance),
-            new WorkflowInstanceLifecycleService(definitions, runtime, taskWriter, mutations, notifier, null!, null!,
+            new WorkflowInstanceLifecycleService(definitions, runtime, taskWriter, assignments, notifier, null!, null!,
                 user, timeProvider, NullLogger<WorkflowInstanceLifecycleService>.Instance),
-            new WorkflowTaskCompletionService(definitions, runtime, taskWriter, mutations,
-                new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
-                planner, notifier, null!, null!, null!, null!, user, timeProvider),
-            new WorkflowInstanceStarter(definitions, new WorkflowDefinitionStartGuard(definitions), runtime, taskWriter, planner,
-                new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
-notifier, null!, null!, null!, Substitute.For<IWorkflowStartAuthorizer>(), user, timeProvider,
+            new WorkflowTaskCompletionService(definitions, runtime,
+                new WorkflowTaskVotingService(definitions, runtime, taskWriter, null!, notifier, timeProvider),
+                new WorkflowCompletionChain([]), new WorkflowCompletionOutcomeWriter(runtime, taskWriter, advancements,
+                    planner, notifier, null!, null!, null!), timeProvider),
+            new WorkflowTakeBackService(definitions, runtime, taskWriter, planner, null!, notifier, user),
+            new WorkflowInstanceStarter(
+                new WorkflowStartContextLoader(definitions, new WorkflowDefinitionStartGuard(definitions), runtime,
+                    Substitute.For<IWorkflowStartAuthorizer>(), user),
+                new WorkflowStartInstanceWriter(runtime, taskWriter, planner, null!, advancements, notifier),
+                new WorkflowAutoStartService(runtime, definitions, new WorkflowDefinitionStartGuard(definitions),
+                    null!, null!, null!, user, timeProvider),
                 Substitute.For<IUnitOfWork>()));
     }
 

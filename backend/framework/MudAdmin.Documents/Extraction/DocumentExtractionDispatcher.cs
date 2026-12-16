@@ -1,0 +1,77 @@
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction.Formats;
+
+namespace MudAdmin.Documents.Extraction;
+
+/// <summary>
+/// 抽取格式分派：限值校验、扩展名归一、旧格式/不可读类型中文提示、第三方异常收口。
+/// </summary>
+internal sealed partial class DocumentExtractionDispatcher(
+    DocumentFormatExtractorRegistry registry,
+    ILogger<DocumentExtractionDispatcher> logger)
+{
+    private static readonly HashSet<string> LegacyOfficeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".doc", ".xls", ".ppt",
+    };
+
+    private static readonly HashSet<string> UnreadableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".zip", ".rar", ".7z", ".mp3", ".mp4", ".webm", ".wav",
+    };
+
+    /// <summary>支持的扩展名清单（由注册表汇总）。</summary>
+    public IReadOnlyCollection<string> SupportedExtensions => registry.SupportedExtensions;
+
+    public async Task<DocumentTextResult> ExtractAsync(ReadOnlyMemory<byte> content, string fileName,
+        DocumentExtractionLimits limits, CancellationToken ct)
+    {
+        if (limits.MaxChars <= 0 || limits.MaxPdfPages <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits), "文档抽取上限必须大于零");
+        }
+        var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
+
+        // 前置硬校验：超限文件不进入 NPOI/PdfPig 同步解析（避免白跑一趟并长时间占线程）
+        if (limits.MaxBytes > 0 && content.Length > limits.MaxBytes)
+        {
+            return DocumentTextResult.Fail(
+                $"文档超过 AI 读取上限（{Math.Max(1, limits.MaxBytes / (1024 * 1024))}MB），建议导入知识库后问答");
+        }
+
+        try
+        {
+            if (LegacyOfficeExtensions.Contains(extension))
+            {
+                return DocumentTextResult.Fail($"暂不支持 {extension} 旧格式，请另存为 {extension}x 后重试");
+            }
+            if (UnreadableExtensions.Contains(extension))
+            {
+                return DocumentTextResult.Fail("该文件类型不属于可读文档（压缩包/音视频），请上传文本类文档");
+            }
+            if (!registry.TryGet(extension, out var extractor))
+            {
+                return DocumentTextResult.Fail(
+                    $"暂不支持的文件类型：{extension}。支持 txt/md/csv/json/log/docx/xlsx/pptx/pdf 及常见图片（OCR）");
+            }
+            return await extractor.ExtractAsync(content, fileName ?? string.Empty, limits, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // 第三方解析异常收口为可读文案（加密/损坏/不支持版本），不把原始堆栈透给用户
+            Log.ExtractionFailed(logger, ex);
+            return DocumentTextResult.Fail($"文件解析失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>抽取分派结构化日志（[LoggerMessage] 源生成，禁止手写 LogXxx）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 1004, Level = LogLevel.Error, Message = "文档抽取失败")]
+        public static partial void ExtractionFailed(ILogger logger, Exception exception);
+    }
+}

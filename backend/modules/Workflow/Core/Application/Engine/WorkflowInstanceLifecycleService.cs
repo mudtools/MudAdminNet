@@ -22,7 +22,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     WorkflowTaskWriter taskWriter,
-    WorkflowTaskMutationService mutations,
+    WorkflowTaskAssignmentService assignments,
     WorkflowNotifier notifier,
     WorkflowListenerDispatcher listeners,
     IWorkflowSubProcessLauncher subProcesses,
@@ -50,7 +50,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
         }
 
         var userId = currentUser.UserId ?? throw new NotLoginException();
-        var isAssignee = await mutations.IsAssigneeAsync(taskId, userId, ct);
+        var isAssignee = await assignments.IsAssigneeAsync(taskId, userId, ct);
         var isInitiator = instance.CreateBy == userId;
         if (!isAssignee && !isInitiator && !currentUser.IsAdmin)
         {
@@ -151,7 +151,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
 
         var userId = currentUser.UserId ?? throw new NotLoginException();
         // 与终止一致：当前待办办理人 / 发起人 / 管理员三选一（作废等同强制结束流程）
-        var isAssignee = await mutations.IsInstanceAssigneeAsync(instance.Id, userId, ct);
+        var isAssignee = await assignments.IsInstanceAssigneeAsync(instance.Id, userId, ct);
         if (!isAssignee && instance.CreateBy != userId && !currentUser.IsAdmin)
         {
             throw new NotPermissionException("权限不足，无法作废流程!");
@@ -188,7 +188,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
         var userId = currentUser.UserId ?? throw new NotLoginException();
         if (instance.CreateBy != userId
             && !currentUser.IsAdmin
-            && !await mutations.IsInstanceAssigneeAsync(instance.Id, userId, ct))
+            && !await assignments.IsInstanceAssigneeAsync(instance.Id, userId, ct))
         {
             throw new NotPermissionException("权限不足，只有发起人、当前办理人或管理员可以挂起/激活流程!");
         }

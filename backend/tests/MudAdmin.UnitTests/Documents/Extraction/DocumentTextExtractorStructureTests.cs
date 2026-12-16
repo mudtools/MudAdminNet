@@ -263,9 +263,8 @@ public sealed class DocumentTextExtractorStructureTests
     {
         var renderer = new StubPageRenderer();
         var engine = Ocr("一二三四五六七八九十", Line("一二三四五六七八九十", 60, 120, 300, 140));
-        var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), renderer,
-            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), engine,
-            NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = DocumentExtractorFactory.Create(Options.Create(new AiOptions()), renderer,
+            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), engine);
 
         // 每页 10 字，上限 15：第 2 页越界后不再渲染第 3 页
         var result = await extractor.ExtractAsync(ThreeBlankPagesPdf(), "长文档.pdf",
@@ -298,12 +297,12 @@ public sealed class DocumentTextExtractorStructureTests
 
     private static DocumentTextExtractor Create(DocumentLayoutPage? layout, FakeOcrEngine engine,
         IDocumentPageRenderer? renderer = null)
-        => new(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
-            new NoopDocumentLayoutAnalyzer
+        => DocumentExtractorFactory.Create(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(),
+            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer
             {
                 IsAvailable = layout is not null,
                 Handler = layout is null ? null : _ => layout,
-            }, engine, NullLogger<DocumentTextExtractor>.Instance);
+            }, engine);
 
     private static FakeOcrEngine Ocr(string text, params OcrTextLine[] lines)
         => new() { IsAvailable = true, Handler = _ => new OcrRecognitionResult(text, Lines: lines) };

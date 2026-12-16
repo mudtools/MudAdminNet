@@ -4,13 +4,15 @@ using System.Text;
 
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Documents.Print;
+using MudAdmin.Documents;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -38,7 +40,8 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
     private IFreeSql _fsql = null!;
     private FlowPrintTemplateRepository _repository = null!;
     private readonly FakeStoredFileReader _files = new();
-    private PrintDocumentRenderer _renderer = null!;
+    private ServiceProvider? _provider;
+    private IDocumentRenderer _renderer = null!;
     private readonly FakeCurrentUser _currentUser = new();
     private readonly IDataScopeService _dataScope = new FakeDataScope();
 
@@ -69,8 +72,12 @@ _fsql = new FreeSqlBuilder()
 .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
 .Build();
 new WorkflowEntityMappings().Apply(_fsql);
-_repository = new FlowPrintTemplateRepository(_fsql);
-        _renderer = new PrintDocumentRenderer(Options.Create(new PdfOptions()), TimeProvider.System);
+        _repository = new FlowPrintTemplateRepository(_fsql);
+        var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
+        services.AddMudAdminDocuments(new ConfigurationBuilder().Build());
+        _provider = services.BuildServiceProvider();
+        _renderer = _provider.GetRequiredService<IDocumentRenderer>();
         _currentUser.LoginUser = User(100, "1");
 
         await _fsql.Insert(new FlowForm
@@ -94,6 +101,7 @@ _repository = new FlowPrintTemplateRepository(_fsql);
 
     public Task DisposeAsync()
     {
+        _provider?.Dispose();
         _fsql.Dispose();
         if (File.Exists(_dbPath))
         {

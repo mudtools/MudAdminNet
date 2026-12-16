@@ -164,9 +164,8 @@ public sealed class PdfParsingEnhancementTests
                 new OcrTextLine("扫描件正文", 0.1, 0.2, 0.3, 0.35, 0.93)
             ])
         };
-        var extractor = new DocumentTextExtractor(Options.Create(new AiOptions()), renderer,
-            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), ocr,
-            NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = DocumentExtractorFactory.Create(Options.Create(new AiOptions()), renderer,
+            new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer(), ocr);
 
         var result = await extractor.ExtractAsync(pdf, "扫描.pdf", OcrLimits);
 
@@ -261,8 +260,8 @@ public sealed class PdfParsingEnhancementTests
     }
 
     private static DocumentTextExtractor CreateExtractor(IDocumentLayoutAnalyzer analyzer)
-        => new(Options.Create(new AiOptions()), new StubPageRenderer(), new NoopPageNormalizer(), analyzer,
-            new FakeOcrEngine(), NullLogger<DocumentTextExtractor>.Instance);
+        => DocumentExtractorFactory.Create(Options.Create(new AiOptions()), new StubPageRenderer(),
+            new NoopPageNormalizer(), analyzer, new FakeOcrEngine());
 
     private static byte[] BuildPdf(params (string Text, double X, double Y)[] items)
     {

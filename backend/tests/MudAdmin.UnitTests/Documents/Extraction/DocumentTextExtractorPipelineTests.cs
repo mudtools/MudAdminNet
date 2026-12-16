@@ -252,9 +252,9 @@ public sealed class DocumentTextExtractorPipelineTests
     /// <summary>构造抽取器：编号渲染桩 + 假归一化 + 可选假版面 + 可选时钟。</summary>
     private static DocumentTextExtractor Create(FakeOcrEngine engine, FakeTimeProvider? clock = null,
         IDocumentLayoutAnalyzer? layoutAnalyzer = null)
-        => new(Options.Create(new AiOptions()), new NumberedPngPageRenderer(), new NoopPageNormalizer(),
-            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine,
-            NullLogger<DocumentTextExtractor>.Instance, scopeFactory: null, clock);
+        => DocumentExtractorFactory.Create(Options.Create(new AiOptions()), new NumberedPngPageRenderer(),
+            new NoopPageNormalizer(), layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine,
+            timeProvider: clock);
 
     /// <summary>按 PNG 宽度解码页号（渲染桩把页号编进图像尺寸）。</summary>
     private static OcrRecognitionResult TextOf(byte[] imageBytes)

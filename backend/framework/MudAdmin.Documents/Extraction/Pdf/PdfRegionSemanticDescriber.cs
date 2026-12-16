@@ -1,0 +1,121 @@
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction.Layout;
+using MudAdmin.Documents.Extraction.Regions;
+
+using SkiaSharp;
+
+namespace MudAdmin.Documents.Extraction.Pdf;
+
+/// <summary>
+/// 区域语义描述：把图形/表格/印章区域的裁剪图交给视觉模型拿语义文本，供索引侧建语义占位块；
+/// 只服务没有可识别文字的区域，开关关闭/无几何/无描述器/超预算一律返回空字典，主链路不受影响；
+/// 预算两条：单文件区域数上限与时长，超出任一条即停止并记降级原因，不抛异常。
+/// </summary>
+internal sealed partial class PdfRegionSemanticDescriber(
+    IPdfRegionDescriber describer,
+    ILogger<PdfRegionSemanticDescriber> logger)
+{
+    public async Task<Dictionary<DocumentLayoutRegion, string>> DescribeAsync(
+        DocumentLayoutPage? layout, IReadOnlyList<TextSpan> spans, DocumentPageImage image,
+        DocumentExtractionLimits limits, PdfPageTally tally, CancellationToken ct)
+    {
+        var descriptions = new Dictionary<DocumentLayoutRegion, string>();
+        if (!limits.RegionDescriptionEnabled
+            || layout is null || limits.RegionDescribeMaxCount <= 0 || !image.HasGeometry)
+        {
+            return descriptions;
+        }
+
+        using var session = describer.OpenSession();
+        if (session is null)
+        {
+            return descriptions;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (limits.RegionDescribeBudgetSeconds > 0)
+        {
+            budget.CancelAfter(TimeSpan.FromSeconds(limits.RegionDescribeBudgetSeconds));
+        }
+
+        var scaleX = image.PageWidth > 0 ? image.PixelWidth / image.PageWidth : 0d;
+        var scaleY = image.PageHeight > 0 ? image.PixelHeight / image.PageHeight : 0d;
+        if (scaleX <= 0 || scaleY <= 0)
+        {
+            tally.Reason("region-describe-no-geometry");
+            return descriptions;
+        }
+
+        using var bitmap = BitmapOps.Decode(image.Bytes);
+        if (bitmap is null)
+        {
+            tally.Reason("region-describe-decode-failed");
+            return descriptions;
+        }
+
+        // 先描述没有文字的区域：这是的核心场景；有文字的区域随后用剩余预算补。
+        var candidates = layout.Regions
+            .Where(region => region.Kind is DocumentRegionKind.Figure or DocumentRegionKind.Table
+                or DocumentRegionKind.Seal)
+            .OrderBy(region => PdfRegionAssembler.JoinRegion(spans, region).Length > 0 ? 1 : 0)
+            .ToList();
+
+        foreach (var region in candidates)
+        {
+            if (descriptions.Count >= Math.Max(1, limits.RegionDescribeMaxCount))
+            {
+                tally.Reason("region-describe-count-limit");
+                break;
+            }
+
+            var crop = BitmapOps.Crop(bitmap, new SKRectI(
+                (int)Math.Floor(region.Left * scaleX), (int)Math.Floor(region.Top * scaleY),
+                (int)Math.Ceiling(region.Right * scaleX), (int)Math.Ceiling(region.Bottom * scaleY)));
+            if (crop is null)
+            {
+                continue;
+            }
+
+            using (crop)
+            {
+                string? description;
+                try
+                {
+                    description = await session
+                        .DescribeAsync(BitmapOps.EncodePng(crop), limits.RegionDescribeModel,
+                            region.RawLabel, budget.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    tally.Reason("region-describe-timeout");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    tally.Reason("region-describe-failed");
+                    Log.RegionDescribeFailed(logger, region.RawLabel ?? region.Kind.ToString(), ex);
+
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(description))
+                {
+                    continue;
+                }
+
+                descriptions[region] = description.Trim();
+                tally.DescribedRegionCount++;
+            }
+        }
+
+        return descriptions;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "区域语义描述失败（区域 {RegionLabel}），已保留区域原文与标签，不影响索引")]
+        public static partial void RegionDescribeFailed(ILogger logger, string regionLabel, Exception exception);
+    }
+}

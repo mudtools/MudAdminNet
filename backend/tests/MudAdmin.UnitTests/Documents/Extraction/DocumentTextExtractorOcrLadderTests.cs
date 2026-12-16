@@ -222,9 +222,9 @@ public sealed class DocumentTextExtractorOcrLadderTests
 
     private static DocumentTextExtractor Create(IDocumentOcrEngine engine,
         IDocumentPageRenderer? renderer = null, IDocumentLayoutAnalyzer? layoutAnalyzer = null)
-        => new(Options.Create(new AiOptions()), renderer ?? new PngPageRenderer(), new NoopPageNormalizer(),
-            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine,
-            NullLogger<DocumentTextExtractor>.Instance);
+        => DocumentExtractorFactory.Create(Options.Create(new AiOptions()),
+            renderer ?? new PngPageRenderer(), new NoopPageNormalizer(),
+            layoutAnalyzer ?? new NoopDocumentLayoutAnalyzer(), engine);
 
     /// <summary>整页渲染桩：对请求的每一页返回同一张带几何的 PNG，并记录每页渲染次数。</summary>
     private sealed class PngPageRenderer : IDocumentPageRenderer

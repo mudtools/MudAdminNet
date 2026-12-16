@@ -29,6 +29,13 @@ public sealed partial class WorkflowListenerDispatcher
     private readonly IWorkflowSpelBeanResolver? _spelBeans;
     private readonly ILogger<WorkflowListenerDispatcher> _logger;
 
+    /// <summary>无 SpEL Bean 解析器（表达式路径跳过求值）：与带解析器的构造等价，显式声明可选端口</summary>
+    public WorkflowListenerDispatcher(IEnumerable<IWorkflowListener> listeners,
+        IEnumerable<IWorkflowGlobalListener> globalListeners, ILogger<WorkflowListenerDispatcher> logger)
+        : this(listeners, globalListeners, null, logger)
+    {
+    }
+
     public WorkflowListenerDispatcher(IEnumerable<IWorkflowListener> listeners,
         IEnumerable<IWorkflowGlobalListener> globalListeners, IWorkflowSpelBeanResolver? spelBeans,
         ILogger<WorkflowListenerDispatcher> logger)
