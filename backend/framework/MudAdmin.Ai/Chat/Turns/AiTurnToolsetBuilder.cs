@@ -1,0 +1,88 @@
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Ai.Tools;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Ai.Chat.Turns;
+
+/// <summary>工具集构建结果：可见工具与本次尝试的轮级作用域。</summary>
+internal sealed record AiToolsetBuild(IReadOnlyList<AITool> Tools, AiTurnAttemptScope Scope);
+
+/// <summary>
+/// 工具集构建阶段：解析可用子智能体、调用工具目录按「模型能力 ∩ 发布快照 ∩ 当前用户授权」裁剪、
+/// 用统一护栏包装（超时 / 错误信封 / 结果硬上限 / 单轮预算），并创建本次尝试的轮级工具作用域。
+/// </summary>
+internal sealed partial class AiTurnToolsetBuilder(
+    AiToolCatalog toolCatalog,
+    IAiAgentRuntimeReader agentRuntimeReader,
+    ICurrentClientDomain clientDomain,
+    ICurrentUser currentUser,
+    IOptionsMonitor<AiOptions> options)
+{
+    /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
+    public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
+        AiAgentTurnResolution resolution, AiTurnCallContext call, IAiSubAgentInvoker? subAgentInvoker,
+        CancellationToken ct)
+    {
+        var model = resolution.Model;
+        var settings = options.CurrentValue;
+        // 降级重投会重新进入本方法，从而拿到全新预算（F4）；轮级作用域必须先于工具构建创建，
+        // 供提案/文档读取类来源在闭包中捕获并显式传参
+        var toolBudget = new AiToolTurnBudget(settings.Tools);
+        var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);
+        var tools = new List<AITool>();
+
+        var userId = currentUser.UserId ?? 0;
+        var toolScope = new AiTurnToolScope
+        {
+            UserId = userId,
+            SessionId = preparation.SessionId,
+            Proposals = new AiToolProposalState(),
+            DocumentBudget = documentBudget
+        };
+
+        IReadOnlyList<AiPublishedAgent> subAgents = [];
+        AiSubAgentCallContext? subContext = null;
+        if (model.SupportsTools)
+        {
+            // 子智能体工具：只挂载发布快照声明且当前端可见者；
+            // 嵌套调用上下文由本轮归因推导，深度 +1、父行 id 指向本轮用量行。
+            if (subAgentInvoker is not null && preparation.Agent.SubAgentIds is { Count: > 0 })
+            {
+                var domain = await clientDomain.GetDomainAsync(ct);
+                subAgents = (await agentRuntimeReader.ListPublishedByIdsAsync(preparation.Agent.SubAgentIds,
+                    domain, ct)).Where(sub => preparation.Agent.SubAgentIds.Contains(sub.AgentId)).ToArray();
+                subContext = new AiSubAgentCallContext(call.TurnId, call.Depth + 1,
+                    preparation.SessionId, call.MaxReferenceDepth, Preview: preparation.Preview);
+            }
+
+            var request = new AiTurnToolsetRequest(currentUser.IsAdmin, RoleIds(currentUser),
+                preparation.Agent.RuntimeSkills,
+                ExcludeWriteTools: string.Equals(preparation.ChatMode, AiChatModes.Ask, StringComparison.Ordinal),
+                preparation.Agent.SkillRefs, subAgents, subContext, subAgentInvoker, toolScope);
+            var visibleTools = await toolCatalog.BuildTurnFunctionsAsync(request, ct);
+            // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标
+            var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
+            var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
+                Math.Max(1, settings.Tools.MaxTotalResultChars));
+            tools.AddRange(visibleTools.Select(function =>
+                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget)));
+        }
+
+        return new AiToolsetBuild(tools, new AiTurnAttemptScope
+        {
+            ToolScope = toolScope,
+            ToolBudget = toolBudget,
+            SubContext = subContext,
+            SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name)
+        });
+    }
+
+    /// <summary>当前用户角色 ID（工具授权按角色命中；未登录返回空集合）</summary>
+    internal static long[] RoleIds(ICurrentUser currentUser)
+        => currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
+}

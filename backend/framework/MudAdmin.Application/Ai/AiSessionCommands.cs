@@ -10,7 +10,7 @@ namespace MudAdmin.Application.Ai;
 
 /// <summary>
 /// 追加一轮对话（user + assistant 两行一次性写入）：
-/// 由 <c>MafAiChatClient</c> 在产出可见内容后发送，失败/零产出/未同意一律不发送。
+/// 由 AI 对话流水线在产出可见内容后发送，失败/零产出/未同意一律不发送。
 /// 多表写（会话计数 + 两行）由事务管道保证原子。
 /// </summary>
 public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<bool>, ITransactionalCommand;

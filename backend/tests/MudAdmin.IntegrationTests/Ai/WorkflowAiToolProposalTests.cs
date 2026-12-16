@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Options;
+
 using NSubstitute;
 
 using MudAdmin.Ai.Tools;
@@ -10,6 +12,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.IntegrationTests.Ai;
 
@@ -33,12 +36,12 @@ public sealed class WorkflowAiToolProposalTests
                 Payload: null));
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.StartProcessProposalJsonAsync(FlowCode,
             "{\"reason\":\"\"}", "[{\"field\":\"reason\",\"quote\":\"我要请假\"}]", null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(WorkflowProposalCodes.MissingRequiredField,
@@ -60,12 +63,12 @@ public sealed class WorkflowAiToolProposalTests
         var store = Substitute.For<IAiToolActionStore>();
         store.CreateAsync(Arg.Any<AiToolActionCreate>(), Arg.Any<CancellationToken>()).Returns(88L);
         var state = new AiToolProposalState();
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.StartProcessProposalJsonAsync(FlowCode,
             "{\"reason\":\"家中有事\"}", "[{\"field\":\"reason\",\"quote\":\"我要请假\"}]", null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(88L, document.RootElement.GetProperty("proposalId").GetInt64());
@@ -102,11 +105,11 @@ public sealed class WorkflowAiToolProposalTests
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
         Assert.True(state.TryClaim(out _));
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.StartProcessProposalJsonAsync(FlowCode, "{}", "[]", null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal("proposal_limit_reached", document.RootElement.GetProperty("error").GetString());
@@ -123,11 +126,11 @@ public sealed class WorkflowAiToolProposalTests
                 0, string.Empty, string.Empty, string.Empty, string.Empty, null, null, null, null));
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.CompleteTaskProposalJsonAsync(501, null, "approve", null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(WorkflowProposalCodes.TaskNotFound, document.RootElement.GetProperty("error").GetString());
@@ -148,11 +151,11 @@ public sealed class WorkflowAiToolProposalTests
                 0, string.Empty, string.Empty, string.Empty, string.Empty, null, null, null, null));
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.CompleteTaskProposalJsonAsync(null, "BILL-1", "approve", null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(WorkflowProposalCodes.MultipleTasksFound,
@@ -172,11 +175,11 @@ public sealed class WorkflowAiToolProposalTests
         var store = Substitute.For<IAiToolActionStore>();
         store.CreateAsync(Arg.Any<AiToolActionCreate>(), Arg.Any<CancellationToken>()).Returns(89L);
         var state = new AiToolProposalState();
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-2", 7);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-2", 7, state);
 
         var json = await service.CompleteTaskProposalJsonAsync(501, null, "reject", "退回重填",
-            "node-dealer", CancellationToken.None);
+            "node-dealer", scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(89L, document.RootElement.GetProperty("proposalId").GetInt64());
@@ -213,11 +216,11 @@ public sealed class WorkflowAiToolProposalTests
                 501, "请假流程", "张三的请假", WorkflowSkipType.Reject, "退回", null, null, null, null));
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.CompleteTaskProposalJsonAsync(501, null, "reject", "   ", null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal(WorkflowProposalCodes.InvalidArguments,
@@ -237,11 +240,11 @@ public sealed class WorkflowAiToolProposalTests
         var store = Substitute.For<IAiToolActionStore>();
         var state = new AiToolProposalState();
         Assert.True(state.TryClaim(out _));
-        var service = CreateService(facade, store, state);
-        service.BeginTurn("session-1", 1);
+        var service = CreateService(facade, store);
+        var scope = AiToolTestBootstrap.CreateScope("session-1", 1, state);
 
         var json = await service.CompleteTaskProposalJsonAsync(501, null, "approve", null, null,
-            CancellationToken.None);
+            scope, CancellationToken.None);
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal("proposal_limit_reached", document.RootElement.GetProperty("error").GetString());
@@ -249,10 +252,11 @@ public sealed class WorkflowAiToolProposalTests
     }
 
     private static WorkflowAiToolService CreateService(IWorkflowAiToolFacade facade,
-        IAiToolActionStore store, AiToolProposalState state)
+        IAiToolActionStore store)
     {
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.LoginUser.Returns(new LoginUser { UserId = 1, Username = "tester", Nickname = "测试用户" });
-        return new WorkflowAiToolService(facade, store, currentUser, TimeProvider.System, state);
+        return new WorkflowAiToolService([facade], [store], currentUser, TimeProvider.System,
+            Options.Create(new AiOptions()));
     }
 }

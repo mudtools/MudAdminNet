@@ -31,13 +31,13 @@ public sealed class AiToolProposalStateTests
     }
 
     [Fact]
-    public void 新一轮清零后重新可提案()
+    public void 新尝试使用新槽位实例即可重新提案()
     {
         var state = new AiToolProposalState();
         Assert.True(state.TryClaim(out _));
-        state.BeginTurn();
 
-        Assert.True(state.TryClaim(out _));
+        var nextAttempt = new AiToolProposalState();
+        Assert.True(nextAttempt.TryClaim(out _));
     }
 
     [Fact]
@@ -54,12 +54,12 @@ public sealed class AiToolProposalStateTests
     }
 
     [Fact]
-    public void 新轮清空已登记提案()
+    public void 新尝试不继承上一尝试的待确认提案()
     {
         var state = new AiToolProposalState();
         state.SetPending(new AiPendingAction(8, "标题", string.Empty, "摘要"));
-        state.BeginTurn();
 
-        Assert.Null(state.TakePending());
+        var nextAttempt = new AiToolProposalState();
+        Assert.Null(nextAttempt.TakePending());
     }
 }

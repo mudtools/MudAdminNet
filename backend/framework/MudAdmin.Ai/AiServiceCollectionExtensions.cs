@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
 using MudAdmin.Ai.Caching;
+using MudAdmin.Ai.Chat;
+using MudAdmin.Ai.Chat.Turns;
 using MudAdmin.Ai.Governance;
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Recommendation;
@@ -36,7 +38,19 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolService, AiToolService>();
         // 业务只读工具（部门树/用户搜索/字典项）：只依赖 Contracts 只读端口
         services.AddScoped<IAiBusinessToolService, AiBusinessToolService>();
-        // 工具目录：内置 + 业务 + MCP 的唯一合并与可见性裁决点（MafAiChatClient/AiRuntimeInfo 共用）
+        // 工具来源按优先级注册：注册顺序即裁剪顺序，目录据此合并去重。
+        // 内置 → 业务 → 记忆 → 远程文件 → 文档 → 工作流 → 调度 → 子智能体 → 技能 → MCP。
+        services.AddScoped<IAiToolSource, BuiltinToolSource>();
+        services.AddScoped<IAiToolSource, BusinessToolSource>();
+        services.AddScoped<IAiToolSource, MemoryToolSource>();
+        services.AddScoped<IAiToolSource, RemoteFileToolSource>();
+        services.AddScoped<IAiToolSource, DocumentToolSource>();
+        services.AddScoped<IAiToolSource, WorkflowToolSource>();
+        services.AddScoped<IAiToolSource, SchedulingToolSource>();
+        services.AddScoped<IAiToolSource, SubAgentToolSource>();
+        services.AddScoped<IAiToolSource, SkillToolSource>();
+        services.AddScoped<IAiToolSource, McpToolSource>();
+        // 工具目录：唯一合并、授权过滤与预算裁剪点（对话编排/运行时信息/授权页共用）
         services.AddScoped<AiToolCatalog>();
         services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
         // 对话附件装载：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
@@ -72,10 +86,8 @@ public static class AiServiceCollectionExtensions
         // 远程文件解析（白名单 + IDocumentTextExtractor，不落库）
         services.AddScoped<IAiRemoteFileParser, AiRemoteFileParser>();
         // 系统文档只读工具（薄封装 IAiDocumentReader；模块缺失时 Available=false，工具不登记）。
-        // 单轮预算不在此注册：由 MafAiChatClient 每轮创建后经 BeginTurn 注入（F4）。
+        // 单轮预算不在此注册：每次模型尝试由编排层创建 AiTurnToolScope 后随闭包传入。
         services.AddScoped<AiDocumentToolService>();
-        // 轮级提案槽位：文档与工作流写工具共用，单轮最多一个待确认提案
-        services.AddScoped<AiToolProposalState>();
         // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade；模块未装配时端口不可解析，工具不登记。
         services.AddScoped<WorkflowAiToolService>();
         // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade；调度适配器未装配时端口不可解析，工具不登记。
@@ -87,12 +99,34 @@ public static class AiServiceCollectionExtensions
         // 知识模块专用查询增强端口：与上一行共用指令与解析实现，不复制 prompt。
         // 仅 Web 端需要（预览走 Web 宿主）；执行端无预览入口，不注册。
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
-        // 子智能体即工具：委托会话链路执行，独立 threadId + 父子轮用量归因
-        services.AddScoped<IAiSubAgentInvoker, Chat.AiSubAgentInvoker>();
+        // 对话编排阶段：依赖方向单向（引擎 → 计划器 → 准备阶段），全部 Scoped
+        services.AddScoped<AiTurnRequestGuard>();
+        services.AddScoped<AiAgentTurnResolver>();
+        services.AddScoped<AiAttachmentTurnPreparer>();
+        services.AddScoped<AiKnowledgeAugmenter>();
+        services.AddScoped<AiMemoryAugmenter>();
+        services.AddScoped<AiHistoryAssembler>();
+        services.AddScoped<AiTurnToolsetBuilder>();
+        services.AddScoped<AiTurnPlanner>();
+        services.AddScoped<IAiTurnPlanner>(provider => provider.GetRequiredService<AiTurnPlanner>());
+        services.AddScoped<AiChatTurnRecorder>();
+        services.AddScoped<IAiTurnRecorder>(provider => provider.GetRequiredService<AiChatTurnRecorder>());
+        services.AddScoped<AiAgentFactory>();
+        services.AddScoped<AiModelTurnRunner>();
+        services.AddScoped<IAiModelTurnRunner>(provider => provider.GetRequiredService<AiModelTurnRunner>());
+        services.AddScoped<AiModelFallbackResolver>();
+        services.AddScoped<AiQuotaLedger>();
+        services.AddScoped<IAiQuotaLedger>(provider => provider.GetRequiredService<AiQuotaLedger>());
+        services.AddScoped<AiChatUsageWriter>();
+        services.AddScoped<IAiChatUsageWriter>(provider => provider.GetRequiredService<AiChatUsageWriter>());
+        services.AddScoped<AiResponseFinalizer>();
+        services.AddScoped<IAiResponseFinalizer>(provider => provider.GetRequiredService<AiResponseFinalizer>());
+        services.AddScoped<AiTurnEngine>();
+        // 子智能体即工具：由引擎显式实现 IAiSubAgentInvoker，经计划器随请求传入，不解析容器
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
-        services.AddScoped<MafAiChatClient>();
-        services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());
-        services.AddScoped<IAiChatStreamClient>(provider => provider.GetRequiredService<MafAiChatClient>());
+        services.AddScoped<AiChatTurnService>();
+        services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<AiChatTurnService>());
+        services.AddScoped<IAiChatStreamClient>(provider => provider.GetRequiredService<AiChatTurnService>());
         // 运行时信息（/ai/config）
         services.AddScoped<IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
         // 工作流表单结构生成（设计器「AI 生成」）：复用对话端口，只产出 JSON 文本

@@ -1,0 +1,111 @@
+using Microsoft.Extensions.AI;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Ai.Tools;
+
+namespace MudAdmin.Ai.Chat.Turns;
+
+/// <summary>
+/// 一轮对话（或子智能体子轮）的调用上下文：父子轮归因、引用深度上限与预览语义。
+/// <para><see cref="IsSubAgentThread"/> 由 <see cref="Depth"/> 派生，避免以「归因对象是否存在」误判根轮。</para>
+/// </summary>
+internal sealed record AiTurnCallContext(
+    long TurnId, long? ParentTurnId, int Depth, int MaxReferenceDepth, long? SubAgentId, bool Preview)
+{
+    /// <summary>深度上限缺省：发布快照未声明时沿用内部调优值（不落配置）。</summary>
+    public const int DefaultMaxReferenceDepth = 8;
+
+    /// <summary>子智能体链路会话标记：深度大于 0 才是子轮。</summary>
+    public bool IsSubAgentThread => Depth > 0;
+
+    /// <summary>根轮上下文：顶层请求深度为 0、无父行归属。</summary>
+    public static AiTurnCallContext Root(IIdGenerator ids)
+        => new(ids.NextId(), null, 0, DefaultMaxReferenceDepth, null, false);
+}
+
+/// <summary>
+/// 一次请求的准备结果（准备阶段只执行一次）：归一化输入、智能体与作用域解析、
+/// 知识检索与记忆召回的产物在此冻结，供主模型与各次降级尝试共享。
+/// </summary>
+internal sealed record AiTurnPreparation(
+    string SessionId,
+    bool Preview,
+    string UserContent,
+    string? AttachmentsJson,
+    IReadOnlyList<AiResolvedAttachment> Attachments,
+    AiPublishedAgent Agent,
+    AiChatScope Scope,
+    string ChatMode,
+    IReadOnlyList<AiChatHistoryMessage> KnowledgeContext,
+    IReadOnlyList<AiChatHistoryMessage> MemoryContext,
+    IReadOnlyList<AiChatCitation> Citations,
+    string? NoHitReply,
+    bool IsSubAgentThread,
+    AiSamplingOverride? SamplingOverride = null);
+
+/// <summary>
+/// 单个模型尝试的执行计划：每次尝试（主模型 + 每次降级重投）一份，
+/// 携带本次尝试独有的 <see cref="AttemptScope"/>，父子轮与降级链互不共享。
+/// </summary>
+internal sealed record AiTurnAttemptPlan(
+    AiTurnPreparation Preparation,
+    AiTurnCallContext Call,
+    AiModelDescriptor Model,
+    string? Instructions,
+    string ChatMode,
+    AiAgentModelParameters EffectiveParameters,
+    IReadOnlyList<AITool> Tools,
+    IReadOnlyList<ChatMessage> Messages,
+    bool ContextReset,
+    AiChatScope Scope,
+    AiTurnAttemptScope AttemptScope,
+    /// <summary>实际降级链（如 m1→m2）；未降级为 null，由引擎在每次重投后回写。</summary>
+    string? DegradedFrom = null);
+
+/// <summary>
+/// 请求归一化后的入参快照：会话标识规范化、预览判定与本轮原始输入冻结在此，
+/// 后续阶段只消费本对象，不再回读可变请求。
+/// </summary>
+internal sealed record AiTurnPreparedInput(
+    string UserContent,
+    IReadOnlyList<AiChatAttachment> Attachments,
+    string AttachmentsJson,
+    bool Preview,
+    string SessionId,
+    long AgentId,
+    long? KnowledgeBaseId,
+    string? ModelKey,
+    AiSamplingOverride? Override,
+    long? PreviewAgentVersionId);
+
+/// <summary>
+/// 智能体与模型解析结果：发布快照、作用域、生效模型（快照参数 + 本轮覆盖）、
+/// 指令与模式协议段、会话工作模式与引用深度上限。
+/// </summary>
+internal sealed record AiAgentTurnResolution(
+    AiPublishedAgent Agent,
+    AiChatScope Scope,
+    AiModelDescriptor Model,
+    string? Instructions,
+    string ChatMode,
+    AiAgentModelParameters EffectiveParameters,
+    int MaxReferenceDepth);
+
+/// <summary>
+/// 每次尝试的轮级可变状态：工具预算、提案槽位、文档预算与子智能体统计队列。
+/// 由执行引擎在每次尝试新建，杜绝「降级模型一上来预算已耗尽」与并发轮次串状态。
+/// </summary>
+internal sealed class AiTurnAttemptScope
+{
+    public required AiTurnToolScope ToolScope { get; init; }
+
+    public required AiToolTurnBudget ToolBudget { get; init; }
+
+    /// <summary>子智能体调用上下文（含本轮流式统计队列）；无可用子智能体时为 null。</summary>
+    public required AiSubAgentCallContext? SubContext { get; init; }
+
+    /// <summary>本轮可用子智能体 agentId → 展示名（供 tool_call/tool_result 帧解析）。</summary>
+    public required IReadOnlyDictionary<long, string> SubAgentNames { get; init; }
+}

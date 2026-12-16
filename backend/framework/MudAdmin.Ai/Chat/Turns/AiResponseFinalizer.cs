@@ -1,0 +1,138 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Ai.Chat.Turns;
+
+/// <summary>
+/// 回答后处理：正文掩码、引用绑定（失败保留原答案）、推荐问题（失败静默）、思考落库副本口径。
+/// 流式增量掩码由引擎持有滑窗会话，本类只处理完整文本与最终裁决。
+/// </summary>
+internal sealed partial class AiResponseFinalizer(
+    IAiContentMasker contentMasker,
+    IEnumerable<IAiCitationBinder> citationBinders,
+    IEnumerable<IAiQuestionRecommender> questionRecommenders,
+    IOptionsMonitor<AiOptions> options,
+    ICurrentUser currentUser,
+    ILogger<AiResponseFinalizer> logger) : IAiResponseFinalizer
+{
+    /// <summary>完整文本掩码（用户输入、非流式回答、无命中回复等）。</summary>
+    public Task<string> MaskAsync(string content, CancellationToken ct)
+        => contentMasker.MaskAsync(content, ct);
+
+    /// <summary>开启流式掩码滑窗（跨帧词不漏掩码），由引擎在每次尝试独立持有。</summary>
+    public Task<IAiStreamingMask> StartStreamingMaskAsync(CancellationToken ct)
+        => contentMasker.StartAsync(ct);
+
+    /// <summary>
+    /// 非流式回答定稿：先掩码再绑定引用；绑定失败保留原答案与原引用，不中断会话。
+    /// </summary>
+    public async Task<(string Answer, IReadOnlyList<AiChatCitation> Citations)> FinalizeAnswerAsync(
+        AiTurnPreparation preparation, string answer, CancellationToken ct)
+    {
+        var masked = await contentMasker.MaskAsync(answer, ct);
+        var citations = preparation.Citations;
+        var binder = citationBinders.FirstOrDefault();
+        if (binder is null || citations.Count == 0)
+        {
+            return (masked, citations);
+        }
+
+        try
+        {
+            var bound = await binder.BindAsync(new AiCitationBindRequest(masked, currentUser.UserId ?? 0, citations),
+                ct);
+            return (bound.Answer, bound.Citations);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogCitationBindFailed(logger, ex, preparation.SessionId);
+            return (masked, citations);
+        }
+    }
+
+    /// <summary>思考内容掩码；空内容返回 null。</summary>
+    public async Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reasoning))
+        {
+            return null;
+        }
+
+        return await contentMasker.MaskAsync(reasoning, ct);
+    }
+
+    /// <summary>
+    /// 推荐问题：部署开关 + 智能体开关取 AND，主回答成功后才生成；
+    /// 无命中短路、空回答或失败一律静默为空，不占配额。
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RecommendAsync(AiTurnPreparation preparation, AiModelDescriptor model,
+        string answer, CancellationToken ct)
+    {
+        if (!options.CurrentValue.Recommendation.Enabled
+            || preparation.NoHitReply is not null
+            || string.IsNullOrWhiteSpace(answer))
+        {
+            return [];
+        }
+
+        var recommend = preparation.Agent.Config.Basic?.QuestionRecommend;
+        if (recommend is { Enabled: false })
+        {
+            return [];
+        }
+
+        var recommender = questionRecommenders.FirstOrDefault();
+        if (recommender is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return await recommender.RecommendAsync(new AiQuestionRecommendRequest(model,
+                preparation.UserContent, answer, recommend?.Prompt), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogRecommendationFailed(logger, ex);
+            return [];
+        }
+    }
+
+    /// <summary>思考是否落库：默认不落库；开启时按上限截断（只截落库副本，不影响下发）。</summary>
+    public string? PersistableReasoning(string? reasoning)
+    {
+        var settings = options.CurrentValue.Reasoning;
+        if (!settings.Persist || string.IsNullOrWhiteSpace(reasoning))
+        {
+            return null;
+        }
+
+        return reasoning.Length <= settings.MaxPersistChars
+            ? reasoning
+            : reasoning[..settings.MaxPersistChars];
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "引用绑定失败，保留原答案与检索引用（sessionId={SessionId}）")]
+        public static partial void LogCitationBindFailed(ILogger logger, Exception exception, string sessionId);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "推荐问题生成失败，本轮不下发")]
+        public static partial void LogRecommendationFailed(ILogger logger, Exception exception);
+    }
+}

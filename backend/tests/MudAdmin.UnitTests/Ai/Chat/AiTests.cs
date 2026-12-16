@@ -14,9 +14,13 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai;
+using MudAdmin.Ai.Chat;
+using MudAdmin.Ai.Chat.Turns;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
@@ -48,6 +52,15 @@ public class AiTests
         Assert.Equal(maxLengthKey, SysAiToolGrant.NormalizeToolKey(maxLengthKey));
         var ex = Assert.Throws<DomainException>(() => SysAiToolGrant.NormalizeToolKey(maxLengthKey + "k"));
         Assert.Contains("200", ex.Message);
+    }
+
+    private static async Task<IReadOnlyList<string>> VisibleNames(AiToolCatalog catalog,
+        AiAgentSkillsConfig? skills)
+    {
+        var tools = await catalog.ListVisibleAsync(
+            new AiTurnToolsetRequest(true, [], skills, ExcludeWriteTools: false, SkillRefs: null,
+                SubAgents: [], SubContext: null, SubAgentInvoker: null, TurnScope: null));
+        return tools.Select(tool => tool.Name).ToList();
     }
 
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
@@ -665,7 +678,7 @@ public class AiTests
                 basic ?? new AiAgentBasicConfig(), governance), knowledgeIds ?? [], mcpServerIds);
 
     /// <summary>构造被测客户端：会话落库经 <see cref="IMediator"/> 转发到内存存储（真实命令管道由集成测试覆盖）；<paramref name="store"/> 同实例可验证跨请求续接。</summary>
-    private static MafAiChatClient Client(IChatClient chat, FakeSessionStore? store = null,
+    private static AiChatTurnService Client(IChatClient chat, FakeSessionStore? store = null,
         bool enabled = true, int maxMessages = 20, string systemPrompt = "你是MudAdmin 助手",
         AiModelDescriptor? model = null, IAiModelRegistry? registry = null,
         FakeUsageStore? usageStore = null,
@@ -682,7 +695,7 @@ public class AiTests
         bool omitKnowledgeRetriever = false,
         IQueryCondenser? queryCondenser = null,
         IQueryExpander? queryExpander = null,
-        IOptionsMonitor<AiRagOptions>? ragOptions = null,
+        AiRagOptions? rag = null,
         IKnowledgeScopeResolver? knowledgeScopeResolver = null,
         AiCompactionOptions? compaction = null,
         IAiTokenCounter? tokenCounter = null,
@@ -740,42 +753,65 @@ public class AiTests
             return ValueTask.FromResult(true);
         });
 
-        return new MafAiChatClient(
-            registry ?? new StubModelRegistry(model ?? Model()),
-            new StubProvider(chat),
-            new AiToolCatalog(functions, new EmptyMcpToolSource(), new StubBusinessTools(),
-                new EmptyToolGrantProvider()),
-            sessionStore,
-            usageStore ?? new FakeUsageStore(),
-            quotaResolver ?? new StubQuotaResolver(effectiveQuota),
-            quotaReserver ?? new StubQuotaReserver(),
-            contentMasker ?? NoOpAiContentMasker.Instance,
-            summarizer ?? new NeverSummarizer(),
-            attachmentLoader ?? new EmptyAttachmentLoader(),
-            preferenceStore ?? new StubPreferenceStore(),
-            runtimeReader,
-            new StubCurrentUser(new LoginUser { UserId = TestUserId }),
-            new StubClientDomain(null),
-            mediator,
-            TimeProvider.System,
-            new FakeOptionsMonitor<AiOptions>(new AiOptions
-            {
-                Enabled = enabled,
-                SystemPrompt = systemPrompt,
-                MaxMessages = maxMessages,
-                Attachment = attachmentOptions ?? new AiAttachmentOptions(),
-                Rag = new AiRagOptions { Compaction = compaction ?? new AiCompactionOptions() },
-                Memory = memory ?? new AiMemoryOptions(),
-            }),
-            NullLoggerFactory.Instance,
-            retriever,
-            queryCondenser,
-            queryExpander,
-            ragOptions,
-            knowledgeScopeResolver,
-            memoryRetriever,
-            tokenCounter: tokenCounter,
-            promptSlotProvider: promptSlotProvider);
+        var options = new AiOptions
+        {
+            Enabled = enabled,
+            SystemPrompt = systemPrompt,
+            MaxMessages = maxMessages,
+            Attachment = attachmentOptions ?? new AiAttachmentOptions(),
+            Rag = rag ?? new AiRagOptions { Compaction = compaction ?? new AiCompactionOptions() },
+            Memory = memory ?? new AiMemoryOptions(),
+        };
+        var monitor = new FakeOptionsMonitor<AiOptions>(options);
+        var masker = contentMasker ?? NoOpAiContentMasker.Instance;
+        var counter = tokenCounter ?? new StubTokenCounter();
+        var user = new StubCurrentUser(new LoginUser { UserId = TestUserId });
+        var recorder = new AiChatTurnRecorder(mediator, user, TimeProvider.System, monitor,
+            NullLogger<AiChatTurnRecorder>.Instance);
+        var catalog = new AiToolCatalog([new StubToolSource(functions)], new EmptyToolGrantProvider(),
+            monitor, NullLogger<AiToolCatalog>.Instance);
+        var planner = new AiTurnPlanner(
+            new AiTurnRequestGuard(monitor, masker),
+            new AiAgentTurnResolver(runtimeReader,
+                registry ?? new StubModelRegistry(model ?? Model()),
+                new StubClientDomain(null),
+                knowledgeScopeResolver is null ? [] : [knowledgeScopeResolver],
+                promptSlotProvider is null ? [] : [promptSlotProvider],
+                monitor),
+            new AiAttachmentTurnPreparer(attachmentLoader ?? new EmptyAttachmentLoader(),
+                preferenceStore ?? new StubPreferenceStore(), user, monitor),
+            new AiKnowledgeAugmenter(retriever is null ? [] : [retriever],
+                queryCondenser is null ? [] : [queryCondenser],
+                queryExpander is null ? [] : [queryExpander],
+                sessionStore, masker, monitor, user, NullLogger<AiKnowledgeAugmenter>.Instance),
+            new AiMemoryAugmenter(memoryRetriever is null ? [] : [memoryRetriever], masker,
+                promptSlotProvider is null ? [] : [promptSlotProvider], monitor, user,
+                NullLogger<AiMemoryAugmenter>.Instance),
+            new AiHistoryAssembler(sessionStore, summarizer ?? new NeverSummarizer(), counter, recorder,
+                monitor, TimeProvider.System, user, NullLogger<AiHistoryAssembler>.Instance),
+            new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor));
+        var engine = new AiTurnEngine(planner,
+            new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance)),
+            new AiModelFallbackResolver(registry ?? new StubModelRegistry(model ?? Model()),
+                NullLogger<AiModelFallbackResolver>.Instance),
+            new AiQuotaLedger(quotaResolver ?? new StubQuotaResolver(effectiveQuota),
+                quotaReserver ?? new StubQuotaReserver(), counter, user, NullLogger<AiQuotaLedger>.Instance),
+            new AiChatUsageWriter(usageStore ?? new FakeUsageStore(), user,
+                NullLogger<AiChatUsageWriter>.Instance),
+            recorder,
+            new AiResponseFinalizer(masker, [], [], monitor, user,
+                NullLogger<AiResponseFinalizer>.Instance),
+            new IncrementingIdGenerator(),
+            NullLogger<AiTurnEngine>.Instance);
+        return new AiChatTurnService(engine);
+    }
+
+    /// <summary>测试用自增 id：轮次上下文与子轮归因只需稳定递增值。</summary>
+    private sealed class IncrementingIdGenerator : IIdGenerator
+    {
+        private long _next = 1;
+
+        public long NextId() => _next++;
     }
 
     [Fact]
@@ -805,8 +841,8 @@ public class AiTests
             .Returns(new QueryExpandResult(["变体一"], true));
 
         await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever,
-                queryCondenser: condenser, queryExpander: expander,
-                ragOptions: new FakeOptionsMonitor<AiRagOptions>(new AiRagOptions { QueryExpandEnabled = true }))
+            queryCondenser: condenser, queryExpander: expander,
+            rag: new AiRagOptions { QueryExpandEnabled = true })
             .ChatAsync(Request("s1", "那它支持多表吗？"));
 
         Assert.NotNull(captured);
@@ -846,8 +882,8 @@ public class AiTests
             .Returns(Task.FromException<QueryExpandResult>(new InvalidOperationException("扩展服务不可用")));
 
         await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever,
-                queryCondenser: condenser, queryExpander: expander,
-                ragOptions: new FakeOptionsMonitor<AiRagOptions>(new AiRagOptions { QueryExpandEnabled = true }))
+            queryCondenser: condenser, queryExpander: expander,
+            rag: new AiRagOptions { QueryExpandEnabled = true })
             .ChatAsync(Request("s1", "那它支持多表吗？"));
 
         Assert.NotNull(captured);
@@ -871,7 +907,7 @@ public class AiTests
         var condenser = Substitute.For<IQueryCondenser>();
 
         await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever, queryCondenser: condenser,
-                ragOptions: new FakeOptionsMonitor<AiRagOptions>(new AiRagOptions { QueryCondenseEnabled = false }))
+                rag: new AiRagOptions { QueryCondenseEnabled = false })
             .ChatAsync(Request("s1", "那它支持多表吗？"));
 
         Assert.Empty(store.GetTurnsCalls);
@@ -1129,7 +1165,7 @@ int? maxChars = null, CancellationToken ct = default)
         // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算；
         //：可用预算还要扣除系统指令字符
         var expectedContext = "<knowledge_context>[ID:1] 知识库：知识库；文件：文件.txt\n" +
-                              knowledgeContext + "\n</knowledge_context>\n" + MafAiChatClient.CitationPromptSpec;
+                              knowledgeContext + "\n</knowledge_context>\n" + AiKnowledgeAugmenter.CitationPromptSpec;
         const string prompt = "你是MudAdmin 助手";
         Assert.Equal(5_000 - expectedContext.Length - prompt.Length, Assert.Single(store.CharacterBudgets));
     }
@@ -1499,16 +1535,17 @@ int? maxChars = null, CancellationToken ct = default)
     public async Task 发布快照_关系表MCP服务引用应参与工具裁剪()
     {
         var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "search_docs", "检索文档");
-        var catalog = new AiToolCatalog([], new StubMcpToolSource("9001", tool), new StubBusinessTools(),
-            new EmptyToolGrantProvider());
+        var catalog = new AiToolCatalog([new MudAdmin.UnitTests.Ai.StubMcpToolSource("9001", tool)],
+            new EmptyToolGrantProvider(),
+            new FakeOptionsMonitor<AiOptions>(new AiOptions()), NullLogger<AiToolCatalog>.Instance);
 
         var bound = Agent(skills: new AiAgentSkillsConfig(), mcpServerIds: ["9001"]);
-        var names = await catalog.GetVisibleNamesAsync(true, [], bound.RuntimeSkills);
+        var names = await VisibleNames(catalog, bound.RuntimeSkills);
         Assert.Contains("search_docs", names);
 
         // 快照未绑定任何 MCP 服务时不得回退为"全部服务可见"
         var unbound = Agent(skills: new AiAgentSkillsConfig());
-        Assert.Empty(await catalog.GetVisibleNamesAsync(true, [], unbound.RuntimeSkills));
+        Assert.Empty(await VisibleNames(catalog, unbound.RuntimeSkills));
     }
 
     [Fact]
@@ -1529,7 +1566,8 @@ int? maxChars = null, CancellationToken ct = default)
             new StubClientDomain("admin"),
             new FakeOptionsMonitor<AiOptions>(new AiOptions { Enabled = true }),
             new FakeOptionsMonitor<OutboundPolicyOptions>(new OutboundPolicyOptions()),
-            new AiToolCatalog([], new EmptyMcpToolSource(), new StubBusinessTools(), new EmptyToolGrantProvider()),
+            new AiToolCatalog([new StubToolSource()], new EmptyToolGrantProvider(),
+                new FakeOptionsMonitor<AiOptions>(new AiOptions()), NullLogger<AiToolCatalog>.Instance),
             NullLogger<AiRuntimeInfoProvider>.Instance);
 
         var info = await provider.GetAsync();

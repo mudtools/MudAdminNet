@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
+using MudAdmin.Ai.Runtime;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
@@ -51,12 +52,8 @@ public sealed partial class McpClientToolSource(
         await _gate.WaitAsync(ct);
         try
         {
-            List<AiMcpServerConnection> servers;
-            using (var scope = scopeFactory.CreateScope())
-            {
-                var directory = scope.ServiceProvider.GetRequiredService<IAiMcpServerDirectory>();
-                servers = (await directory.ListEnabledAsync(ct)).ToList();
-            }
+            // 单例缓存刷新时读取 Scoped 服务目录，唯一容器边界收敛在 Runtime/AiMcpDirectoryLookup
+            var servers = (await AiMcpDirectoryLookup.ListEnabledAsync(scopeFactory, ct)).ToList();
 
             var activeKeys = servers.Select(CacheKey).ToHashSet(StringComparer.Ordinal);
             await RemoveStaleClientsAsync(activeKeys);

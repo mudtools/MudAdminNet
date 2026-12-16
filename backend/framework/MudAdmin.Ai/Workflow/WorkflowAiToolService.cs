@@ -21,12 +21,11 @@ namespace MudAdmin.Ai.Workflow;
 /// 端口为可选依赖：核心组合/执行端未装配该端口时服务仍可构建，只是不登记任何工具。
 /// </summary>
 public sealed class WorkflowAiToolService(
-    IWorkflowAiToolFacade? facade = null,
-    IAiToolActionStore? actionStore = null,
-    ICurrentUser? currentUser = null,
-    TimeProvider? timeProvider = null,
-    AiToolProposalState? proposalState = null,
-    IOptions<AiOptions>? options = null)
+    IEnumerable<IWorkflowAiToolFacade> facades,
+    IEnumerable<IAiToolActionStore> actionStores,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider,
+    IOptions<AiOptions> options)
 {
     private const int DefaultLimit = 20;
     private const int MaxLimit = 50;
@@ -39,38 +38,33 @@ public sealed class WorkflowAiToolService(
     /// <summary>待办办理权限码（确认端点同口径）</summary>
     private const string TaskListPermission = WorkflowPermissionCodes.TaskList;
 
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    private readonly AiToolProposalState? _proposalState = proposalState;
-    private string _turnSessionId = string.Empty;
-    private long _turnUserId;
+    private readonly IWorkflowAiToolFacade? _facade = facades.FirstOrDefault();
+    private readonly IAiToolActionStore? _actionStore = actionStores.FirstOrDefault();
+    private readonly TimeProvider _timeProvider = timeProvider;
 
     private static readonly JsonSerializerOptions SerializerOptions =
         JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     private IWorkflowAiToolFacade Facade
-        => facade ?? throw new InvalidOperationException("工作流模块未装配，工作流 AI 工具不可用");
+        => _facade ?? throw new InvalidOperationException("工作流模块未装配，工作流 AI 工具不可用");
 
     private AiDocumentToolOptions ProposalSettings
         => options?.Value.DocumentTools ?? new AiDocumentToolOptions();
 
     /// <summary>端口已装配才可登记工作流工具；缺失时静默不登记（目录/授权页都不出现）</summary>
-    public bool Available => facade is not null;
+    public bool Available => _facade is not null;
 
     /// <summary>
     /// 是否登记 <c>start_process_proposal</c>：除提案存储可用外，还要求当前用户具备发起权限，
     /// 避免“能提议但确认必被拒”的无效工具。
     /// </summary>
-    public bool CanPropose => actionStore is not null && HasStartPermission();
+    public bool CanPropose => _actionStore is not null && HasStartPermission();
 
     /// <summary>
     /// 是否登记 <c>complete_task_proposal</c>：除提案存储可用外，还要求当前用户具备待办查看权限，
     /// 避免“能提议但确认必被拒”的无效工具。
     /// </summary>
-    public bool CanCompleteProposal => actionStore is not null && HasTaskPermission();
-
-    /// <summary>绑定本轮会话与归属（降级重投时重新绑定）</summary>
-    public void BeginTurn(string sessionId, long userId)
-        => (_turnSessionId, _turnUserId) = (sessionId, userId);
+    public bool CanCompleteProposal => _actionStore is not null && HasTaskPermission();
 
     /// <summary>可发起流程发现（T1）</summary>
     public async Task<string> DiscoverStartableProcessesJsonAsync(string? keyword, int limit,
@@ -202,7 +196,8 @@ public sealed class WorkflowAiToolService(
     /// 发起流程提案（T6）：先经模块预检，通过后暂存 Pending 并占用本轮槽位，用户确认后才真正发起。
     /// </summary>
     public async Task<string> StartProcessProposalJsonAsync(string? flowCode, string? variablesJson,
-        string? variableSourcesJson, string? businessCode, string? businessTitle, CancellationToken ct)
+        string? variableSourcesJson, string? businessCode, string? businessTitle, AiTurnToolScope turnScope,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(flowCode))
         {
@@ -221,7 +216,7 @@ public sealed class WorkflowAiToolService(
         try
         {
             var proposal = await Facade.CreateStartProposalAsync(new WorkflowStartProposalRequest(
-                flowCode, null, variables, sources, businessCode, businessTitle, _turnSessionId), ct);
+                flowCode, null, variables, sources, businessCode, businessTitle, turnScope.SessionId), ct);
 
             if (!proposal.CanProceed || proposal.Payload is null)
             {
@@ -229,12 +224,13 @@ public sealed class WorkflowAiToolService(
                 return Error(PickIssueCode(proposal.Issues), DescribeIssues(proposal.Issues));
             }
 
-            if (_proposalState is not null && !_proposalState.TryClaim(out var limitReason))
+            if (!turnScope.Proposals.TryClaim(out var limitReason))
             {
                 return Error("proposal_limit_reached", limitReason);
             }
-            if (actionStore is null)
+            if (_actionStore is null)
             {
+                turnScope.Proposals.RollbackClaim();
                 return Error("workflow_action_failed", "提案存储不可用，无法生成提案");
             }
 
@@ -250,12 +246,12 @@ public sealed class WorkflowAiToolService(
                 sponsorName = proposal.SponsorName
             }, SerializerOptions);
 
-            var proposalId = await actionStore.CreateAsync(new AiToolActionCreate(
-                _turnSessionId, _turnUserId, AiToolKeys.Business(AiWorkflowToolNames.StartProcessProposal),
+            var proposalId = await _actionStore.CreateAsync(new AiToolActionCreate(
+                turnScope.SessionId, turnScope.UserId, AiToolKeys.Business(AiWorkflowToolNames.StartProcessProposal),
                 WorkflowStartPayload.Serialize(payload),
                 now.AddMinutes(Math.Max(1, ProposalSettings.ProposalTtlMinutes))), ct);
 
-            _proposalState?.SetPending(new AiPendingAction(
+            turnScope.Proposals.SetPending(new AiPendingAction(
                 proposalId, string.IsNullOrWhiteSpace(payload.BusinessTitle) ? proposal.FlowName : payload.BusinessTitle!,
                 string.Empty, summary, AiPendingActionKinds.WorkflowStart, details));
 
@@ -281,7 +277,7 @@ public sealed class WorkflowAiToolService(
         catch (Exception ex)
         {
             // 提案落库失败时归还轮级槽位，允许模型修正参数后重试
-            _proposalState?.RollbackClaim();
+            turnScope.Proposals.RollbackClaim();
             return Error("workflow_action_failed", Message(ex));
         }
     }
@@ -291,7 +287,7 @@ public sealed class WorkflowAiToolService(
     /// 通过后暂存 Pending 并占用本轮槽位，用户确认后才真正办理。
     /// </summary>
     public async Task<string> CompleteTaskProposalJsonAsync(long? taskId, string? businessId, string? action,
-        string? comment, string? targetNodeCode, CancellationToken ct)
+        string? comment, string? targetNodeCode, AiTurnToolScope turnScope, CancellationToken ct)
     {
         if (taskId is null && string.IsNullOrWhiteSpace(businessId))
         {
@@ -301,7 +297,7 @@ public sealed class WorkflowAiToolService(
         try
         {
             var proposal = await Facade.CreateCompleteProposalAsync(new WorkflowCompleteProposalRequest(
-                taskId, businessId, action, comment, targetNodeCode, _turnSessionId), ct);
+                taskId, businessId, action, comment, targetNodeCode, turnScope.SessionId), ct);
 
             if (!proposal.CanProceed || proposal.Payload is null)
             {
@@ -309,12 +305,13 @@ public sealed class WorkflowAiToolService(
                 return Error(PickIssueCode(proposal.Issues), DescribeIssues(proposal.Issues));
             }
 
-            if (_proposalState is not null && !_proposalState.TryClaim(out var limitReason))
+            if (!turnScope.Proposals.TryClaim(out var limitReason))
             {
                 return Error("proposal_limit_reached", limitReason);
             }
-            if (actionStore is null)
+            if (_actionStore is null)
             {
+                turnScope.Proposals.RollbackClaim();
                 return Error("workflow_action_failed", "提案存储不可用，无法生成提案");
             }
 
@@ -332,12 +329,12 @@ public sealed class WorkflowAiToolService(
                 targetNode = proposal.TargetNodeName
             }, SerializerOptions);
 
-            var proposalId = await actionStore.CreateAsync(new AiToolActionCreate(
-                _turnSessionId, _turnUserId, AiToolKeys.Business(AiWorkflowToolNames.CompleteTaskProposal),
+            var proposalId = await _actionStore.CreateAsync(new AiToolActionCreate(
+                turnScope.SessionId, turnScope.UserId, AiToolKeys.Business(AiWorkflowToolNames.CompleteTaskProposal),
                 WorkflowCompletePayload.Serialize(payload),
                 now.AddMinutes(Math.Max(1, ProposalSettings.ProposalTtlMinutes))), ct);
 
-            _proposalState?.SetPending(new AiPendingAction(
+            turnScope.Proposals.SetPending(new AiPendingAction(
                 proposalId, title, string.Empty, summary, AiPendingActionKinds.WorkflowComplete, details));
 
             return JsonSerializer.Serialize(new
@@ -362,7 +359,7 @@ public sealed class WorkflowAiToolService(
         catch (Exception ex)
         {
             // 提案落库失败时归还轮级槽位，允许模型修正参数后重试
-            _proposalState?.RollbackClaim();
+            turnScope.Proposals.RollbackClaim();
             return Error("workflow_action_failed", Message(ex));
         }
     }

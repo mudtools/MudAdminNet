@@ -1,0 +1,76 @@
+using Microsoft.Extensions.AI;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
+
+namespace MudAdmin.Ai.Tools;
+
+/// <summary>
+/// 工具来源：只负责产出某一类工具条目（描述符 + 运行期函数），不参与授权与预算裁决；
+/// 合并去重、ask 写工具过滤、角色授权过滤与单轮工具数预算统一由 <see cref="AiToolCatalog"/> 承担。
+/// </summary>
+public interface IAiToolSource
+{
+    /// <summary>来源标识，用于日志与目录顺序定位</summary>
+    string Key { get; }
+
+    Task<IReadOnlyList<AiToolFunction>> GetFunctionsAsync(AiToolSourceContext context, CancellationToken ct);
+}
+
+/// <summary>来源产出的工具条目：描述符承载授权键与展示信息，函数承载运行期调用。</summary>
+public sealed record AiToolFunction(AiToolDescriptor Descriptor, AIFunction Function);
+
+/// <summary>
+/// 来源构建上下文：名单/技能/子智能体等按已发布快照裁剪，轮级作用域仅在真实对话构建时提供；
+/// 列举/授权页场景 <see cref="TurnScope"/> 为 null，写类工具返回占位函数（只承载描述符，不产生副作用）。
+/// </summary>
+public sealed record AiToolSourceContext(
+    bool IsSuperAdmin,
+    IReadOnlyCollection<long> RoleIds,
+    AiAgentSkillsConfig? Skills,
+    bool ExcludeWriteTools,
+    IReadOnlyList<long>? SkillRefs,
+    IReadOnlyList<AiPublishedAgent> SubAgents,
+    AiSubAgentCallContext? SubContext,
+    IAiSubAgentInvoker? SubAgentInvoker,
+    AiTurnToolScope? TurnScope,
+    bool IncludeAllSubAgents = false,
+    bool IncludeAllSkills = false)
+{
+    /// <summary>授权页列举口径：超管视角、无轮级作用域、不做 ask 写过滤，子智能体与技能按当前端全量列出。</summary>
+    public static AiToolSourceContext Listing()
+        => new(true, [], null, false, null, [], null, null, null, true, true);
+}
+
+/// <summary>已知写类工具名（跨来源统一口径）：ask 模式据此硬过滤，与目录内部登记方式无关。</summary>
+internal static class AiToolWriteNames
+{
+    public static readonly HashSet<string> Names = new(StringComparer.Ordinal)
+    {
+        AiToolCatalog.ProposeDocumentToolName,
+        AiToolCatalog.SaveMemoryToolName,
+        AiToolCatalog.UpdateMemoryToolName,
+        AiToolCatalog.DeleteMemoryToolName,
+        MudAdmin.Api.Contracts.Ai.AiWorkflowToolNames.StartProcessProposal,
+        MudAdmin.Api.Contracts.Ai.AiWorkflowToolNames.CompleteTaskProposal,
+        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeTriggerJob,
+        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposePauseJob,
+        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeResumeJob,
+        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeAddCustomJob,
+        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeUpdateCustomJob
+    };
+}
+
+/// <summary>工具集运行时构建请求：一次携带当前用户、智能体技能快照与本次尝试的轮级作用域。</summary>
+public sealed record AiTurnToolsetRequest(
+    bool IsSuperAdmin,
+    IReadOnlyCollection<long> RoleIds,
+    AiAgentSkillsConfig? Skills,
+    bool ExcludeWriteTools,
+    IReadOnlyList<long>? SkillRefs,
+    IReadOnlyList<AiPublishedAgent> SubAgents,
+    AiSubAgentCallContext? SubContext,
+    IAiSubAgentInvoker? SubAgentInvoker,
+    AiTurnToolScope? TurnScope,
+    bool IncludeAllSubAgents = false,
+    bool IncludeAllSkills = false);

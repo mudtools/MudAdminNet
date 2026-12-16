@@ -256,18 +256,15 @@ public sealed class SchedulingConfigArchitectureTests
             string.Join("\n  ", missing));
     }
 
-    /// <summary>调度 AI 工具登记门禁：全部需授权、写工具标记可写，且只在内部业务清单登记（不进 MCP 暴露面）。</summary>
+    /// <summary>调度 AI 工具登记门禁：全部经业务描述符登记（需授权）、写工具标记可写，且只由内部来源产出（不进 MCP 暴露面）。</summary>
     [Fact]
     public void 调度AI工具必须全部需授权且只在内部业务清单登记()
     {
-        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools", "AiToolCatalog.cs");
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools",
+            "Sources", "SchedulingToolSource.cs");
         var text = File.ReadAllText(path);
-        var start = text.IndexOf("// 调度中心工具：", StringComparison.Ordinal);
-        var end = text.IndexOf("_businessTools = businessTools;", start, StringComparison.Ordinal);
-        Assert.True(start >= 0 && end > start, "未能在 AiToolCatalog 定位调度登记块（结构变更后本门禁需同步）");
-
-        var block = text[start..end];
-        // 登记侧引用的是目录内的别名常量（如 GetSchedulingOverviewToolName）或全限定名，
+        var block = text;
+        // 登记侧引用的是目录内的别名常量（如 GetSchedulingOverviewToolName）或来源内同名调用，
         // 两者都包含字段名，因此按字段名匹配即可覆盖两种写法。
         var allFields = typeof(AiSchedulingToolNames)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -283,15 +280,13 @@ public sealed class SchedulingConfigArchitectureTests
             .Where(name => !block.Contains(name, StringComparison.Ordinal))
             .ToList();
         Assert.True(missing.Count == 0,
-            "调度工具常量必须在目录登记（不登记=不存在）：\n  " + string.Join("\n  ", missing));
+            "调度工具常量必须在来源登记（不登记=不存在）：\n  " + string.Join("\n  ", missing));
 
-        Assert.True(CountOccurrences(block, "businessTools.Add(new AiToolFunction(") == allFields.Count,
-            "调度工具只能登记进内部业务清单；进入 IEnumerable<AIFunction> 会被 /mcp 无条件暴露");
-        Assert.True(CountOccurrences(block, "RequiresGrant: true") == allFields.Count,
-            "调度工具默认仅超管可见，角色授权是唯一放行途径，必须逐个 RequiresGrant=true");
-        Assert.True(CountOccurrences(block, "WritesData: true") == SchedulingWriteTools.Length,
+        Assert.True(CountOccurrences(block, "AiToolDescriptors.Business(") == allFields.Count,
+            "调度工具必须逐个经业务描述符登记；Builtin 会让角色授权被旁路");
+        Assert.True(CountOccurrences(block, "writesData: true") == SchedulingWriteTools.Length,
             "写工具数量与写工具常量集合不一致（ask 模式硬过滤依赖该标记）");
-        Assert.DoesNotContain("builtinFunctions.Add", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddScoped<AIFunction>", block, StringComparison.Ordinal);
     }
 
     /// <summary>提案执行器 ToolKey 必须与工具名常量一致，否则确认端点路由不到实现或权限分流错位。</summary>

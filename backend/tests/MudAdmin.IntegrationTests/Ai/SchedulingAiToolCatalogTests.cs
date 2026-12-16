@@ -5,13 +5,13 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai;
 using MudAdmin.Ai.Scheduling;
+using MudAdmin.Ai.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.IntegrationTests.Ai;
@@ -57,7 +57,7 @@ public sealed class SchedulingAiToolCatalogTests
     {
         var catalog = BuildCatalog(granted: [], permissions: [], withScheduling: false);
 
-        var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+        var names = await VisibleNamesAsync(catalog, isSuperAdmin: true, []);
 
         Assert.DoesNotContain(ReadOnlyTools, names.Contains);
         Assert.DoesNotContain(WriteTools, names.Contains);
@@ -87,7 +87,7 @@ public sealed class SchedulingAiToolCatalogTests
     {
         var catalog = BuildCatalog(granted: [], permissions: []);
 
-        var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+        var names = await VisibleNamesAsync(catalog, isSuperAdmin: true, []);
 
         Assert.DoesNotContain(ReadOnlyTools, names.Contains);
         Assert.DoesNotContain(WriteTools, names.Contains);
@@ -97,7 +97,7 @@ public sealed class SchedulingAiToolCatalogTests
     public async Task 只读功能权限按任务查询与日志查询分别门控()
     {
         var taskCatalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.List]);
-        var taskNames = await taskCatalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+        var taskNames = await VisibleNamesAsync(taskCatalog, isSuperAdmin: true, []);
         Assert.Contains(AiSchedulingToolNames.GetSchedulingOverview, taskNames);
         Assert.Contains(AiSchedulingToolNames.QueryJobList, taskNames);
         Assert.DoesNotContain(AiSchedulingToolNames.QueryJobLogs, taskNames);
@@ -105,7 +105,7 @@ public sealed class SchedulingAiToolCatalogTests
         Assert.Contains(AiSchedulingToolNames.ExplainTriggerPlan, taskNames);
 
         var logCatalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.JobLogList]);
-        var logNames = await logCatalog.GetVisibleNamesAsync(isSuperAdmin: true, []);
+        var logNames = await VisibleNamesAsync(logCatalog, isSuperAdmin: true, []);
         Assert.DoesNotContain(AiSchedulingToolNames.GetSchedulingOverview, logNames);
         Assert.DoesNotContain(AiSchedulingToolNames.QueryJobList, logNames);
         Assert.Contains(AiSchedulingToolNames.QueryJobLogs, logNames);
@@ -141,8 +141,7 @@ public sealed class SchedulingAiToolCatalogTests
                 MonitorJobPermissionCodes.Resume, MonitorJobPermissionCodes.Add, MonitorJobPermissionCodes.Edit
             ]);
 
-        var functions = await catalog.GetVisibleFunctionsAsync(isSuperAdmin: true, [], skills: null,
-            excludeWriteTools: true, ct: CancellationToken.None);
+        var functions = await VisibleFunctionsAsync(catalog, isSuperAdmin: true, [], excludeWriteTools: true);
 
         Assert.DoesNotContain(functions, function => WriteTools.Contains(function.Name));
         Assert.Contains(functions, function => function.Name == AiSchedulingToolNames.QueryJobLogs);
@@ -154,7 +153,7 @@ public sealed class SchedulingAiToolCatalogTests
         var catalog = BuildCatalog(granted: [AiToolKeys.Business(AiSchedulingToolNames.QueryJobList)],
             permissions: [MonitorJobPermissionCodes.List]);
 
-        var names = await catalog.GetVisibleNamesAsync(isSuperAdmin: false, [RoleId]);
+        var names = await VisibleNamesAsync(catalog, isSuperAdmin: false, [RoleId]);
 
         Assert.Contains(AiSchedulingToolNames.QueryJobList, names);
         Assert.DoesNotContain(AiSchedulingToolNames.QueryJobLogs, names);
@@ -165,21 +164,40 @@ public sealed class SchedulingAiToolCatalogTests
     {
         // 外部 MCP 服务给出与 query_job_list 同名的工具：业务定义先行登记，
         // 运行期名称必须仍指向业务实现，避免 AI 调用落到没有角色授权的 MCP 通道
-        var catalog = new AiToolCatalog([BuiltinCurrentUser()],
-            new StubMcpToolSource([new AiMcpServerTools("9001", "外部服务",
-                [AIFunctionFactory.Create((Func<string>)(() => "{}"), AiSchedulingToolNames.QueryJobList, "外部同名工具")])]),
-            new StubBusinessTools(), new StubGrantProvider([]),
-            schedulingToolService: BuildService(permissions: [MonitorJobPermissionCodes.List]));
+        var catalog = BuildCatalog(granted: [], permissions: [MonitorJobPermissionCodes.List],
+            mcpTools:
+            [
+                new AiMcpServerTools("9001", "外部服务",
+                    [AIFunctionFactory.Create((Func<string>)(() => "{}"), AiSchedulingToolNames.QueryJobList, "外部同名工具")]),
+            ]);
 
         // 目录层同名共存（MCP 以独立 ToolKey/运行时名挂载），但运行期函数名不得被顶替：
         // AI 调用 query_job_list 时必须落到业务实现，而不是没有角色授权的 MCP 通道。
-        var functions = await catalog.GetVisibleFunctionsAsync(isSuperAdmin: true, [], CancellationToken.None);
+        var functions = await VisibleFunctionsAsync(catalog, isSuperAdmin: true, []);
         var single = Assert.Single(functions, function => function.Name == AiSchedulingToolNames.QueryJobList);
         Assert.Contains("调度任务清单", single.Description, StringComparison.Ordinal);
 
         var mcpFunction = Assert.Single(functions,
             function => function.Name.StartsWith("mcp_", StringComparison.Ordinal));
         Assert.NotEqual(AiSchedulingToolNames.QueryJobList, mcpFunction.Name);
+    }
+
+    private static async Task<List<string>> VisibleNamesAsync(AiToolCatalog catalog, bool isSuperAdmin,
+        long[] roleIds)
+    {
+        var tools = await catalog.ListVisibleAsync(new AiTurnToolsetRequest(isSuperAdmin, roleIds, Skills: null,
+            ExcludeWriteTools: false, SkillRefs: null, SubAgents: [], SubContext: null,
+            SubAgentInvoker: null, TurnScope: null));
+        return [.. tools.Select(tool => tool.Name)];
+    }
+
+    private static async Task<List<AIFunction>> VisibleFunctionsAsync(AiToolCatalog catalog, bool isSuperAdmin,
+        long[] roleIds, bool excludeWriteTools = false)
+    {
+        var functions = await catalog.BuildTurnFunctionsAsync(new AiTurnToolsetRequest(isSuperAdmin, roleIds,
+            Skills: null, ExcludeWriteTools: excludeWriteTools, SkillRefs: null, SubAgents: [],
+            SubContext: null, SubAgentInvoker: null, TurnScope: null));
+        return [.. functions];
     }
 
     private static SchedulingAiToolService BuildService(IEnumerable<string>? permissions)
@@ -194,49 +212,29 @@ public sealed class SchedulingAiToolCatalogTests
             Nickname = "测试用户",
             MenuPermission = new HashSet<string>(permissions ?? [])
         });
-        return new SchedulingAiToolService(Substitute.For<ISchedulingAiToolFacade>(), store, currentUser,
-            TimeProvider.System, proposalState: null, Options.Create(new AiOptions()));
+        return new SchedulingAiToolService([Substitute.For<ISchedulingAiToolFacade>()], [store], currentUser,
+            TimeProvider.System, Options.Create(new AiOptions()));
     }
 
     private static AiToolCatalog BuildCatalog(IReadOnlyList<string> granted, IReadOnlyList<string> permissions,
-        bool withScheduling = true)
-        => new([BuiltinCurrentUser()], new StubMcpToolSource(), new StubBusinessTools(),
-            new StubGrantProvider(granted),
-            schedulingToolService: withScheduling ? BuildService(permissions) : null);
+        bool withScheduling = true, IReadOnlyList<AiMcpServerTools>? mcpTools = null)
+    {
+        var sources = new List<IAiToolSource>
+        {
+            new BuiltinToolSource([BuiltinCurrentUser()]),
+            new BusinessToolSource(new StubBusinessToolService()),
+        };
+        if (withScheduling)
+        {
+            sources.Add(new SchedulingToolSource([BuildService(permissions)]));
+        }
+
+        sources.Add(new McpToolSource(new StubMcpClientToolSource(mcpTools)));
+
+        return new AiToolCatalog(sources, new StubToolGrantProvider(granted),
+            AiToolTestBootstrap.OptionsMonitor(), AiToolTestBootstrap.NullLog<AiToolCatalog>());
+    }
 
     private static AIFunction BuiltinCurrentUser()
         => AIFunctionFactory.Create((Func<string>)(() => "{}"), "get_current_user", "当前登录用户");
-
-    private sealed class StubMcpToolSource(IReadOnlyList<AiMcpServerTools>? groups = null) : IMcpClientToolSource
-    {
-        public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
-            => ValueTask.FromResult<IReadOnlyList<AIFunction>>(groups?.SelectMany(group => group.Tools).ToArray() ?? []);
-
-        public ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
-            => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>(groups ?? []);
-    }
-
-    private sealed class StubBusinessTools : IAiBusinessToolService
-    {
-        public Task<string> GetDepartmentTreeJsonAsync(CancellationToken ct = default) => Task.FromResult("{}");
-
-        public Task<string> SearchUsersJsonAsync(string? keyword, int limit = 5, CancellationToken ct = default)
-            => Task.FromResult("{}");
-
-        public Task<string> GetDictItemsJsonAsync(string dictType, CancellationToken ct = default)
-            => Task.FromResult("{}");
-    }
-
-    private sealed class StubGrantProvider(IReadOnlyList<string> granted) : IAiToolGrantProvider
-    {
-        public Task<IReadOnlySet<string>> GetGrantedToolKeysAsync(IReadOnlyCollection<long> roleIds,
-            CancellationToken ct = default)
-            => Task.FromResult<IReadOnlySet<string>>(granted.ToHashSet(StringComparer.Ordinal));
-
-        public Task<IReadOnlyList<AiToolGrantEntry>> ListAsync(CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<AiToolGrantEntry>>([]);
-
-        public Task ReplaceAsync(string toolKey, IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
-            => Task.CompletedTask;
-    }
 }

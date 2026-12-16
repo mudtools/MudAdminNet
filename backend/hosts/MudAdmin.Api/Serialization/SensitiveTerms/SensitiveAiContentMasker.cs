@@ -11,7 +11,7 @@ namespace MudAdmin.Api.Serialization.SensitiveTerms;
 /// （未登录不豁免；超管豁免；声明角色/权限时须各自命中；均未声明则全员脱敏）。
 /// <para>
 /// SSE 端点被中间件整体放行（流式响应无法整体缓冲改写），因此 AI 对话的流式回复
-/// 由 <see cref="MudAdmin.Ai.MafAiChatClient"/> 在客户端内经本实现增量掩码：
+/// 由 AI 对话流水线在输出端经本实现增量掩码：
 /// 滑窗保留最长词长 - 1 字符，保证跨帧截断的词不漏掩码、不重掩码。
 /// </para>
 /// </summary>

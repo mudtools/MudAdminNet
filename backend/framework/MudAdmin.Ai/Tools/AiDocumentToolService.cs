@@ -20,18 +20,16 @@ namespace MudAdmin.Ai;
 /// M4 的 <c>propose_document</c> 只把草稿<b>暂存</b>为待确认提案（<c>sys_ai_tool_action</c>），
 /// 真正落库由用户确认端点经 <see cref="IDocumentDraftWriter"/> 执行。
 /// <para>
-/// <b>为什么不注册成带预算的长生命周期服务</b>：单轮预算随 <c>MafConversation</c> 每轮新建（F4），
-/// 故本服务只持有“当前轮”的预算引用，由对话链路每轮调用 <see cref="BeginTurn"/> 重置；
-/// 服务本身无状态，Scoped 生命周期即可。
+/// 单轮文档预算随每次模型尝试新建，经 <see cref="AiTurnToolScope"/> 显式传参；
+/// 服务本身不持轮级字段，Scoped 生命周期即可。
 /// </para>
 /// </summary>
 public sealed class AiDocumentToolService(
     IEnumerable<IAiDocumentReader> readers,
     IOptions<AiOptions> options,
-    IAiToolActionStore? actionStore = null,
-    ICurrentUser? currentUser = null,
-    TimeProvider? timeProvider = null,
-    AiToolProposalState? proposalState = null)
+    IEnumerable<IAiToolActionStore> actionStores,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider)
 {
     /// <summary>文档上传权限码（与生成端点同口径；提案必须由有写入权限的用户确认）</summary>
     private const string UploadPermission = "document:document:upload";
@@ -40,11 +38,8 @@ public sealed class AiDocumentToolService(
         JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
     private readonly IAiDocumentReader? _reader = readers.FirstOrDefault();
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    private readonly AiToolProposalState? _proposalState = proposalState;
-    private AiDocumentTurnBudget? _budget;
-    private string _turnSessionId = string.Empty;
-    private long _turnUserId;
+    private readonly IAiToolActionStore? _actionStore = actionStores.FirstOrDefault();
+    private readonly TimeProvider _timeProvider = timeProvider;
 
     /// <summary>文档库模块存在且开关开启时才登记工具（否则目录与授权页都看不到）</summary>
     public bool Available => _reader is not null && options.Value.DocumentTools.Enabled;
@@ -53,15 +48,7 @@ public sealed class AiDocumentToolService(
     /// 是否登记 <c>propose_document</c>：除文档库可用外，还要求提供提案存储且当前用户具备文档上传权限，
     /// 避免“能提议但确认必被拒”的无效工具。
     /// </summary>
-    public bool CanPropose => Available && actionStore is not null && HasUploadPermission();
-
-    /// <summary>绑定本轮预算与归属（降级重投时重新绑定即清零）</summary>
-    public void BeginTurn(AiDocumentTurnBudget budget, string sessionId, long userId)
-    {
-        _budget = budget;
-        _turnSessionId = sessionId;
-        _turnUserId = userId;
-    }
+    public bool CanPropose => Available && _actionStore is not null && HasUploadPermission();
 
     /// <summary>在可见文档中检索（名称/编号关键字、分类子树、标签名交集）。</summary>
     public async Task<string> SearchDocumentsJsonAsync(string? keyword, long? categoryId, string? tagNames,
@@ -91,19 +78,19 @@ public sealed class AiDocumentToolService(
 
     /// <summary>按文档 ID 读取正文切片；同时计入通用预算与文档预算。</summary>
     public async Task<string> ReadDocumentJsonAsync(long documentId, int offset, int maxChars,
-        CancellationToken ct)
+        AiTurnToolScope turnScope, CancellationToken ct)
     {
         if (documentId <= 0)
         {
             return JsonSerializer.Serialize(new { error = "document_not_found", message = "文档不存在或无权访问" },
                 SerializerOptions);
         }
-        if (_budget is not null && !_budget.TryBeginRead(out var budgetError))
+        if (!turnScope.DocumentBudget.TryBeginRead(out var budgetError))
         {
             return JsonSerializer.Serialize(new { error = "tool_budget_exhausted", message = budgetError },
                 SerializerOptions);
         }
-        var remaining = _budget?.RemainingChars;
+        var remaining = turnScope.DocumentBudget.RemainingChars;
         if (remaining is <= 0)
         {
             return JsonSerializer.Serialize(
@@ -126,7 +113,7 @@ public sealed class AiDocumentToolService(
                 new AiDocumentReadRequest(documentId, Math.Max(0, offset), requested),
                 new AiDocumentReadLimits(settings.MaxBytes, settings.MaxPdfPages, settings.MaxParseChars,
                     settings.PdfOcrMaxPages, settings.PdfOcrBudgetSeconds), ct);
-            _budget?.CompleteRead(content.ReturnedChars);
+            turnScope.DocumentBudget.CompleteRead(content.ReturnedChars);
             return JsonSerializer.Serialize(new
             {
                 content.DocumentId,
@@ -182,11 +169,11 @@ public sealed class AiDocumentToolService(
     /// 单轮最多一个提案，避免模型刷屏式提案。
     /// </summary>
     public async Task<string> ProposeDocumentJsonAsync(string format, string title, string? markdown,
-        string? tablesJson, long? categoryId, CancellationToken ct)
+        string? tablesJson, long? categoryId, AiTurnToolScope turnScope, CancellationToken ct)
     {
         try
         {
-            if (actionStore is null || _reader is null)
+            if (_actionStore is null || _reader is null)
             {
                 return Error("document_tools_unavailable", "当前部署未启用文档生成提案");
             }
@@ -236,7 +223,7 @@ public sealed class AiDocumentToolService(
                 }
             }
 
-            if (_proposalState is not null && !_proposalState.TryClaim(out var limitReason))
+            if (!turnScope.Proposals.TryClaim(out var limitReason))
             {
                 return Error("proposal_limit_reached", limitReason);
             }
@@ -247,12 +234,12 @@ public sealed class AiDocumentToolService(
             var summary = normalizedFormat == "docx"
                 ? $"《{normalizedTitle}》（Word，约 {body!.Length} 字）等待确认后保存到文档中心"
                 : $"《{normalizedTitle}》（Excel，{tables.Count} 个工作表）等待确认后保存到文档中心";
-            var proposalId = await actionStore.CreateAsync(new AiToolActionCreate(
-                _turnSessionId, _turnUserId, AiToolKeys.Business(AiToolCatalog.ProposeDocumentToolName),
+            var proposalId = await _actionStore.CreateAsync(new AiToolActionCreate(
+                turnScope.SessionId, turnScope.UserId, AiToolKeys.Business(AiToolCatalog.ProposeDocumentToolName),
                 DocumentDraftPayload.Serialize(request),
                 now.AddMinutes(Math.Max(1, settings.ProposalTtlMinutes))), ct);
 
-            _proposalState?.SetPending(new AiPendingAction(proposalId, normalizedTitle, normalizedFormat, summary,
+            turnScope.Proposals.SetPending(new AiPendingAction(proposalId, normalizedTitle, normalizedFormat, summary,
                 AiPendingActionKinds.Document));
             return JsonSerializer.Serialize(new
             {
@@ -271,7 +258,7 @@ public sealed class AiDocumentToolService(
         catch (Exception ex)
         {
             // 提案落库失败时归还轮级槽位，允许模型修正参数后重试
-            _proposalState?.RollbackClaim();
+            turnScope.Proposals.RollbackClaim();
             return Error("document_action_failed", Message(ex));
         }
     }
