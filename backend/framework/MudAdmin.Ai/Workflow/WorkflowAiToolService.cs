@@ -48,8 +48,7 @@ public sealed class WorkflowAiToolService(
     private IWorkflowAiToolFacade Facade
         => _facade ?? throw new InvalidOperationException("工作流模块未装配，工作流 AI 工具不可用");
 
-    private AiDocumentToolOptions ProposalSettings
-        => options?.Value.DocumentTools ?? new AiDocumentToolOptions();
+    private AiDocumentToolOptions ProposalSettings => options.Value.DocumentTools;
 
     /// <summary>端口已装配才可登记工作流工具；缺失时静默不登记（目录/授权页都不出现）</summary>
     public bool Available => _facade is not null;
@@ -273,6 +272,8 @@ public sealed class WorkflowAiToolService(
         }
         catch (Exception ex) when (ex is ServiceException or NotPermissionException)
         {
+            // 占用之后抛出的模块异常同样归还槽位，允许模型修正参数后重试
+            turnScope.Proposals.RollbackClaim();
             return Error(WorkflowProposalCodes.ProcessNotStartable, ex.Message);
         }
         catch (Exception ex)
@@ -356,6 +357,7 @@ public sealed class WorkflowAiToolService(
         }
         catch (Exception ex) when (ex is ServiceException or NotPermissionException)
         {
+            turnScope.Proposals.RollbackClaim();
             return Error(WorkflowProposalCodes.TaskNotFound, ex.Message);
         }
         catch (Exception ex)
@@ -369,14 +371,14 @@ public sealed class WorkflowAiToolService(
     /// <summary>功能权限门：提案与确认使用同一权限码，避免“能提议但确认必被拒”</summary>
     private bool HasStartPermission()
     {
-        var user = currentUser?.LoginUser;
+        var user = currentUser.LoginUser;
         return user is not null && PermissionChecker.HasAnyPermission(user.MenuPermission, [StartPermission]);
     }
 
     /// <summary>审批提案权限门：与确认端点的待办查看权限同口径</summary>
     private bool HasTaskPermission()
     {
-        var user = currentUser?.LoginUser;
+        var user = currentUser.LoginUser;
         return user is not null && PermissionChecker.HasAnyPermission(user.MenuPermission, [TaskListPermission]);
     }
 

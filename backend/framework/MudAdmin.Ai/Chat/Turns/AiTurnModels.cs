@@ -28,6 +28,7 @@ internal sealed record AiTurnCallContext(
 /// <summary>
 /// 一次请求的准备结果（准备阶段只执行一次）：归一化输入、智能体与作用域解析、
 /// 知识检索与记忆召回的产物在此冻结，供主模型与各次降级尝试共享。
+/// 子链标记不落在本对象上，统一由 <see cref="AiTurnCallContext.IsSubAgentThread"/> 派生。
 /// </summary>
 internal sealed record AiTurnPreparation(
     string SessionId,
@@ -42,7 +43,6 @@ internal sealed record AiTurnPreparation(
     IReadOnlyList<AiChatHistoryMessage> MemoryContext,
     IReadOnlyList<AiChatCitation> Citations,
     string? NoHitReply,
-    bool IsSubAgentThread,
     AiSamplingOverride? SamplingOverride = null,
     AiAutoRunContext? AutoRun = null);
 

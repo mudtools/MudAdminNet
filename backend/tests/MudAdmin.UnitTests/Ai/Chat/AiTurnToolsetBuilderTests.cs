@@ -38,7 +38,7 @@ public sealed class AiTurnToolsetBuilderTests
                     new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()), [10],
                 SubAgentIds: subAgentIds),
             new AiChatScope(AiChatScopeKinds.Agent, 1, [10], new AiAgentKnowledgeConfig()),
-            AiChatModes.Default, [], [], [], null, false);
+            AiChatModes.Default, [], [], [], null);
 
     private static AiAgentTurnResolution Resolution()
         => new(Preparation().Agent, Preparation().Scope,

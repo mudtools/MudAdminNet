@@ -85,6 +85,8 @@ internal sealed class DocumentToolSource(IEnumerable<AiDocumentToolService> docu
                     + "格式为 [{\"sheetName\":\"表名\",\"headers\":[\"列\"],\"rows\":[[\"值\"]]}]。")));
         }
 
-        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items);
+        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
+            .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
+            .ToList());
     }
 }

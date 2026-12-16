@@ -369,6 +369,9 @@ public class AiTests
 
         public int AppendCalls { get; private set; }
 
+        /// <summary>按写入顺序记录原始落库参数（含子链标记等会话层不保留的字段）</summary>
+        public List<AiChatTurnWrite> Writes { get; } = [];
+
         public int RollbackCalls { get; private set; }
 
         public List<(string Summary, long ThroughSeq)> SavedSummaries { get; } = [];
@@ -478,6 +481,7 @@ public class AiTests
         public Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
         {
             AppendCalls++;
+            Writes.Add(write);
             if (!Sessions.TryGetValue((write.UserId, write.SessionId), out var session))
             {
                 session = new Session { UserId = write.UserId, SessionId = write.SessionId };
@@ -1924,6 +1928,88 @@ int? maxChars = null, CancellationToken ct = default)
         });
         Assert.Contains(chunks, chunk => chunk.Delta == "你好");
         Assert.True(chunks[^1].Done);
+    }
+
+    [Fact]
+    public async Task 流式成功应按固定顺序下发正文帧与结束帧()
+    {
+        var chat = new RecordingChatClient { StreamTexts = ["你好", "世界"] };
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in Client(chat).ChatStreamAsync(Request(null, "问题")))
+        {
+            chunks.Add(chunk);
+        }
+
+        // golden 基线：仅有两帧正文增量，随后一帧 done；不得夹带阶段帧或推荐帧
+        Assert.Equal(3, chunks.Count);
+        Assert.Equal("你好", chunks[0].Delta);
+        Assert.Equal("世界", chunks[1].Delta);
+        Assert.Null(chunks[0].Phase);
+        Assert.Null(chunks[1].Phase);
+        Assert.False(chunks[0].Done);
+        Assert.False(chunks[1].Done);
+        Assert.True(chunks[2].Done);
+        Assert.Equal(string.Empty, chunks[2].Delta);
+        Assert.Equal("test-model", chunks[2].ModelKey);
+        Assert.Null(chunks[2].DegradedFrom);
+    }
+
+    [Fact]
+    public async Task 流式首帧前降级应按固定顺序只下发服务模型帧()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var registry = new StubModelRegistry(Model(fallbackChain: FallbackBackupChain))
+        {
+            Fallback = Model(modelKey: "backup")
+        };
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in Client(chat, registry: registry).ChatStreamAsync(
+                           Request(null, "你好")))
+        {
+            chunks.Add(chunk);
+        }
+
+        // golden 基线：失败跳首帧即异常、不产帧；只有 backup 的两帧增量与 done
+        Assert.Equal(3, chunks.Count);
+        Assert.Equal(["你好", "世界", string.Empty], chunks.Select(item => item.Delta).ToList());
+        Assert.Equal([false, false, true], chunks.Select(item => item.Done).ToList());
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Equal("backup", chunk.ModelKey);
+            Assert.Equal("test-model→backup", chunk.DegradedFrom);
+        });
+    }
+
+    [Fact]
+    public async Task 根会话落库不应标记为子智能体链路会话()
+    {
+        var store = new FakeSessionStore();
+
+        _ = await Client(new RecordingChatClient(), store).ChatAsync(Request(null, "你好"));
+
+        var write = Assert.Single(store.Writes);
+        Assert.False(write.IsSubAgentThread);
+    }
+
+    [Fact]
+    public async Task 无命中短路落库同样不应标记为子智能体链路会话()
+    {
+        var store = new FakeSessionStore();
+        var reader = Substitute.For<IAiAgentRuntimeReader>();
+        reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Agent(knowledgeIds: [42],
+                knowledge: new AiAgentKnowledgeConfig(NoHitReply: "没有找到答案", StrictNoHit: true)));
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeRetrievalResult([], []));
+
+        _ = await Client(new RecordingChatClient(), store, agentReader: reader, knowledgeRetriever: retriever)
+            .ChatAsync(Request(null, "问题"));
+
+        var write = Assert.Single(store.Writes);
+        Assert.False(write.IsSubAgentThread);
     }
 
     [Fact]

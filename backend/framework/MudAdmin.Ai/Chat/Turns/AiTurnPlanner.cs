@@ -41,7 +41,7 @@ internal sealed partial class AiTurnPlanner(
 
         var preparation = new AiTurnPreparation(input.SessionId, input.Preview, input.UserContent,
             input.AttachmentsJson, attachments, resolution.Agent, resolution.Scope, resolution.ChatMode,
-            knowledge.Context, memory, knowledge.Citations, knowledge.NoHitReply, call.IsSubAgentThread,
+            knowledge.Context, memory, knowledge.Citations, knowledge.NoHitReply,
             input.Override, AutoRun: input.AutoRun);
 
         var plan = await BuildAttemptPlanAsync(preparation, input, resolution, call, subAgentInvoker, ct);

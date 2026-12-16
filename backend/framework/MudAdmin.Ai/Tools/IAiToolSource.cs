@@ -43,6 +43,17 @@ public sealed record AiToolSourceContext(
         => new(true, [], null, false, null, [], null, null, null, true, true);
 }
 
+/// <summary>
+/// 发布快照 ToolNames 白名单口径：快照为 null 表示未声明裁剪（全部放行）；
+/// 快照非空时只放行名单内的工具名，空名单即本轮不挂载该类工具。
+/// 各业务来源共用本判定，避免模块工具绕过快照声明。
+/// </summary>
+internal static class AiToolSnapshotNames
+{
+    public static bool IsSelected(AiAgentSkillsConfig? skills, string toolName)
+        => skills is null || (skills.ToolNames is not null && skills.ToolNames.Contains(toolName));
+}
+
 /// <summary>已知写类工具名（跨来源统一口径）：ask 模式据此硬过滤，与目录内部登记方式无关。</summary>
 internal static class AiToolWriteNames
 {

@@ -230,6 +230,8 @@ internal sealed class SchedulingToolSource(IEnumerable<SchedulingAiToolService> 
                     AiToolCatalog.ProposeUpdateCustomJobToolName, description)));
         }
 
-        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items);
+        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
+            .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
+            .ToList());
     }
 }

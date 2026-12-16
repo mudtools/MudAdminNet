@@ -18,8 +18,8 @@ internal sealed class MemoryToolSource(IEnumerable<AiMemoryToolService> memoryTo
             return Task.FromResult<IReadOnlyList<AiToolFunction>>([]);
         }
 
-        return Task.FromResult<IReadOnlyList<AiToolFunction>>(
-        [
+        var items = new List<AiToolFunction>
+        {
             new(AiToolDescriptors.Business(AiToolCatalog.SaveMemoryToolName,
                 "保存一条长期记忆（用户偏好、稳定事实、任务约束或一次性短期事实）；同一类型与关键词会自动更新已有记忆。"
                 + "memoryType 取值：preference/fact/task/other/short_term/feedback；"
@@ -45,6 +45,10 @@ internal sealed class MemoryToolSource(IEnumerable<AiMemoryToolService> memoryTo
                 AIFunctionFactory.Create((Func<long, CancellationToken, Task<string>>)
                     service.DeleteMemoryJsonAsync, AiToolCatalog.DeleteMemoryToolName,
                     "按记忆 Id 遗忘一条长期记忆")),
-        ]);
+        };
+
+        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
+            .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
+            .ToList());
     }
 }

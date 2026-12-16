@@ -97,7 +97,7 @@ public sealed class AiResponseFinalizerTests
         var agent = agentOverride ?? Agent();
         var citationList = citationsOverride ?? (citations ? Citations() : []);
         return new AiTurnPreparation("session-1", false, "你好", null, [], agent, null!, "default",
-            [], [], citationList, noHitReply, IsSubAgentThread: false);
+            [], [], citationList, noHitReply);
     }
 
     private static AiPublishedAgent Agent(bool enabledRecommendation = true)

@@ -2,8 +2,8 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | v1.1（四视角评审已并入，见 §10；待实施） |
-| 状态 | 评审完成，待实施 |
+| 文档版本 | v1.2（已实施，含验收修正记录，见 §11） |
+| 状态 | 已实施：重构落地 + 全链路验收 + 缺陷修复均完成，门禁全绿 |
 | 适用代码 | `backend/framework/MudAdmin.Ai/Chat/**`、`backend/framework/MudAdmin.Ai/Tools/**`、`backend/framework/MudAdmin.Ai/Workflow/WorkflowAiToolService.cs`、`backend/framework/MudAdmin.Ai/Scheduling/SchedulingAiToolService.cs`、`backend/framework/MudAdmin.Ai/AiServiceCollectionExtensions.cs`、`backend/tests/MudAdmin.UnitTests/Ai/**`、`backend/tests/MudAdmin.IntegrationTests/Ai/**`、`backend/tests/MudAdmin.ArchTests/**` |
 | 依据 | 2026-12 对 `MafAiChatClient` 的架构审查结论；`docs/需求说明-05-AI.md`（FR-1~FR-9 及运行语义） |
 | 交付定义 | `./tools/gate.ps1` 全绿；对外 HTTP/SSE 契约、错误码、数据库表结构零变化；新增门禁在重构前代码树可复现为红（金丝雀自证）；`docs/需求说明-05-AI.md` 所列行为矩阵全部有回归用例覆盖 |
@@ -445,6 +445,41 @@ dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~Ai"
 
 ---
 
+## 11. 实施结果与验收修正（v1.2 追加）
+
+### 11.1 落地情况
+
+B-1~B-5 已全部完成：`MafAiChatClient`/`AiSubAgentInvoker` 已删除，`AiChatTurnService` + `Chat/Turns` 管线与工具来源插件化均已上线，`AiChatArchitectureTests`（G-AI-1~5）与 DI 解析冒烟齐备。验收基线（本地实测）：
+
+| 门禁 | 结果 |
+|---|---|
+| `MudAdmin.UnitTests`（AI 域） | 845 通过（重构期间新增 10 例验收用例） |
+| `MudAdmin.ArchTests`（`AiChatArchitectureTests`） | 10 通过 |
+| `MudAdmin.IntegrationTests`（AI 域） | 126 通过 |
+
+### 11.2 验收中修复的缺陷（本次）
+
+| 编号 | 缺陷 | 修复 |
+|---|---|---|
+| F-1 | 流式首帧失败时底层迭代器泄漏：`events`/`raw` 在 try 内赋值，三个 catch 分支无法释放 | 提升到 try 外并在所有失败分支静默释放；`AiModelStreamSession.HasCurrent` 死字段一并删除 |
+| F-2 | 工具来源收窄后，未登记在快照 `ToolNames` 的模块工具（文档/工作流/调度/记忆等）被误过滤，绕过发布快照 | 统一 `AiToolSnapshotNames.IsSelected`（skills 为 null 放行；否则须在 `ToolNames` 内），恢复旧 `CollectAsync` 语义 |
+| F-3 | 工作流/调度提案在模块异常路径未归还占用的提案槽位，模型无法修正重试 | 异常过滤器中 `RollbackClaim()` |
+| F-4 | 非流式成功路径先回调 sink 再置成功：sink 写失败会把已服务轮次误判为失败并归还预扣 | 先置 `success=true` 再 `OnCompletedAsync` |
+| F-5 | `McpClientToolSource` 等构造残留可空参数与恒真默认值（`?? 60`/`?? 4`/无用 `ConfigVersion`） | 改为必选取值，删除死字段 |
+| F-6 | 死代码：`AiReplyCollector` 完成 TCS、`degradedFrom` 恒 null 形参、`AiTurnPreparation.IsSubAgentThread` 双源陷阱 | 全部删除；子链标记统一由 `AiTurnCallContext.IsSubAgentThread => Depth > 0` 派生 |
+
+### 11.3 R-QA 缺口收口
+
+| 编号 | 收口方式 |
+|---|---|
+| R-QA-1 | `AiTests.cs` 用例数 96 → 100（只增不减）；引入共用装配入口（真实阶段 + 端口替身），无静默丢弃 |
+| R-QA-2 | 新增帧序列 golden：`AiTests` 成功流/降级流各一条端到端基线，`AiTurnEngineTests` 增量+思考+完成事件顺序基线 |
+| R-QA-3 | 新增根会话/无命中落库 `IsSubAgentThread=false` 显式断言（引擎级 + 端到端）；子轮 `true` 与预览不落库沿用既有断言 |
+| R-QA-4 | 工具层集成测试直接 `new` 已适配新构造，断言未放宽；四类用例数 44/15/8/12 全绿 |
+| R-QA-5 | `AiTurnEngineTests.并发嵌套轮次_作用域实例互不共享且答案不串`：同一引擎实例上两根轮 + 一子轮 `Task.WhenAll` 交错，断言答案/预算/提案槽位/作用域实例互不共享 |
+
+---
+
 ## 附录 A 关键签名骨架
 
 ```csharp
@@ -452,12 +487,8 @@ namespace MudAdmin.Ai.Chat;
 
 public sealed class AiChatTurnService(AiTurnEngine engine) : IAiChatClient, IAiChatStreamClient
 {
-    public async Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
-    {
-        var collector = new AiReplyCollector();
-        await engine.RunAsync(request, collector, ct);
-        return collector.Reply;
-    }
+    public Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
+        => engine.RunAsync(request, new AiReplyCollector(), ct);
 
     public async IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(
         AiChatRequest request, [EnumeratorCancellation] CancellationToken ct = default)
@@ -478,9 +509,9 @@ public sealed class AiChatTurnService(AiTurnEngine engine) : IAiChatClient, IAiC
 internal sealed record AiTurnCallContext(
     long TurnId, long? ParentTurnId, int Depth, int MaxReferenceDepth, long? SubAgentId, bool Preview)
 {
-    public bool IsSubAgentThread => Depth > 0;
-    public static AiTurnCallContext Root(IIdGenerator ids, bool preview)
-        => new(ids.NextId(), null, 0, 8, null, preview);
+    public bool IsSubAgentThread => Depth > 0;           // FIX-1：根轮 Depth=0
+    public static AiTurnCallContext Root(IIdGenerator ids)
+        => new(ids.NextId(), null, 0, DefaultMaxReferenceDepth, null, false);
 }
 
 internal sealed record AiTurnPreparation(
@@ -488,13 +519,14 @@ internal sealed record AiTurnPreparation(
     IReadOnlyList<AiResolvedAttachment> Attachments, AiPublishedAgent Agent, AiChatScope Scope,
     string ChatMode, IReadOnlyList<AiChatHistoryMessage> KnowledgeContext,
     IReadOnlyList<AiChatHistoryMessage> MemoryContext, IReadOnlyList<AiChatCitation> Citations,
-    string? NoHitReply, bool IsSubAgentThread);
+    string? NoHitReply, AiSamplingOverride? SamplingOverride = null, AiAutoRunContext? AutoRun = null);
+    // 子链标记不落在本对象，统一由 AiTurnCallContext.IsSubAgentThread 派生
 
 internal sealed record AiTurnAttemptPlan(
     AiTurnPreparation Preparation, AiTurnCallContext Call, AiModelDescriptor Model,
     string? Instructions, string ChatMode, AiAgentModelParameters EffectiveParameters,
-    IReadOnlyList<ChatMessage> Messages, bool ContextReset,
-    AiTurnAttemptScope Scope);
+    IReadOnlyList<AITool> Tools, IReadOnlyList<ChatMessage> Messages, bool ContextReset,
+    AiChatScope Scope, AiTurnAttemptScope AttemptScope, string? DegradedFrom = null);
 
 internal sealed class AiTurnAttemptScope
 {
@@ -532,7 +564,8 @@ internal abstract record AiModelStreamEvent;
 internal sealed record AiModelTextDelta(string Text) : AiModelStreamEvent;
 internal sealed record AiModelReasoningDelta(string Text) : AiModelStreamEvent;
 internal sealed record AiModelToolStarted(string CallId, string ToolName) : AiModelStreamEvent;
-internal sealed record AiModelToolCompleted(string CallId, string ToolName) : AiModelStreamEvent;
+internal sealed record AiModelToolCompleted(string CallId) : AiModelStreamEvent;
+internal sealed record AiModelUsage(int InputTokens, int OutputTokens) : AiModelStreamEvent;
 ```
 
 ```csharp

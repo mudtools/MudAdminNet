@@ -7,12 +7,12 @@ namespace MudAdmin.Ai.Chat.Turns;
 /// <summary>流式帧构造：字段口径与重构前的 <c>CreateStreamChunk</c> 完全一致。</summary>
 internal static class AiTurnChunkMapper
 {
-    public static AiChatStreamChunk Build(AiTurnAttemptPlan plan, string delta, bool done, string? degradedFrom,
+    public static AiChatStreamChunk Build(AiTurnAttemptPlan plan, string delta, bool done,
         string? phase = null, string? phaseText = null, string? reasoningDelta = null,
         IReadOnlyList<string>? recommendations = null, AiPendingAction? pendingAction = null,
         AiSubAgentCallInfo? subAgent = null)
         => new(plan.Preparation.SessionId, delta, done, plan.Model.ModelKey,
-            degradedFrom ?? plan.DegradedFrom, phase, phaseText,
+            plan.DegradedFrom, phase, phaseText,
             plan.Preparation.Citations.Count > 0 ? plan.Preparation.Citations : null,
             plan.Preparation.Agent.AgentId, plan.Preparation.Agent.AgentVersionId,
             plan.Scope.Kind, plan.Scope.ScopeId, reasoningDelta, recommendations, pendingAction,
@@ -20,18 +20,13 @@ internal static class AiTurnChunkMapper
 }
 
 /// <summary>
-/// 非流式输出端：聚合为 <see cref="AiChatReply"/>；<see cref="Completion"/> 在引擎完成时收敛。
+/// 非流式输出端：聚合引擎事件；最终回复由 <see cref="AiTurnEngine.RunAsync"/> 直接返回。
 /// </summary>
 internal sealed class AiReplyCollector : IAiTurnEventSink
 {
-    private readonly TaskCompletionSource<AiChatReply> _completion = new(
-        TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly System.Text.StringBuilder _answer = new();
     private readonly System.Text.StringBuilder _reasoning = new();
     private IReadOnlyList<string> _recommendations = [];
-
-    /// <summary>引擎完成（含无命中/异常收尾）后的最终回复。</summary>
-    public Task<AiChatReply> Completion => _completion.Task;
 
     public ValueTask OnContextResetAsync(AiTurnAttemptPlan plan, CancellationToken ct) => ValueTask.CompletedTask;
 
@@ -75,10 +70,7 @@ internal sealed class AiReplyCollector : IAiTurnEventSink
     }
 
     public ValueTask OnCompletedAsync(AiTurnAttemptPlan plan, AiChatReply reply, CancellationToken ct)
-    {
-        _completion.TrySetResult(reply);
-        return ValueTask.CompletedTask;
-    }
+        => ValueTask.CompletedTask;
 }
 
 /// <summary>
@@ -89,41 +81,41 @@ internal sealed class AiChunkWriter(ChannelWriter<AiChatStreamChunk> writer, Sem
     : IAiTurnEventSink
 {
     public async ValueTask OnContextResetAsync(AiTurnAttemptPlan plan, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false,
             "context_reset", "上下文已重置"), ct);
 
     public async ValueTask OnNoHitAsync(AiTurnAttemptPlan plan, string visibleText, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, visibleText, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, visibleText, false,
             "no_hit", "未检索到相关知识"), ct);
 
     public async ValueTask OnTextDeltaAsync(AiTurnAttemptPlan plan, string delta, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, delta, false, null), ct);
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, delta, false), ct);
 
     public async ValueTask OnReasoningDeltaAsync(AiTurnAttemptPlan plan, string delta, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false,
             "reasoning", null, delta), ct);
 
     public async ValueTask OnPhaseAsync(AiTurnAttemptPlan plan, string phase, string? text,
         AiSubAgentCallInfo? subAgent, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false,
             phase, text, subAgent: subAgent), ct);
 
     public async ValueTask OnPendingActionAsync(AiTurnAttemptPlan plan, AiPendingAction action,
         CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false,
             pendingAction: action), ct);
 
     public async ValueTask OnAnswerFinalAsync(AiTurnAttemptPlan plan, string answer, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, answer, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, answer, false,
             "answer_final"), ct);
 
     public async ValueTask OnRecommendationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<string> items,
         CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false, null,
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false,
             "recommendations", recommendations: items), ct);
 
     public async ValueTask OnCompletedAsync(AiTurnAttemptPlan plan, AiChatReply reply, CancellationToken ct)
-        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, true, reply.DegradedFrom), ct);
+        => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, true), ct);
 
     private async ValueTask WriteAsync(AiChatStreamChunk chunk, CancellationToken ct)
     {

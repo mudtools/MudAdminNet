@@ -27,7 +27,7 @@ public sealed partial class McpClientToolSource(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
     ILoggerFactory loggerFactory,
-    IOptionsMonitor<AiOptions>? options = null) : IMcpClientToolSource, IAsyncDisposable
+    IOptionsMonitor<AiOptions> options) : IMcpClientToolSource, IAsyncDisposable
 {
     public const string HttpClientName = "mcp-client";
 
@@ -77,7 +77,7 @@ public sealed partial class McpClientToolSource(
                     var client = await GetOrConnectAsync(server, key, token);
                     var discovered = await client.ListToolsAsync(cancellationToken: token);
                     var tools = FilterEnabled(server, discovered.Cast<AIFunction>().ToArray());
-                    _cache[key] = new McpServerCacheEntry(server.Version, tools, DateTimeOffset.UtcNow.Add(CacheTtl));
+                    _cache[key] = new McpServerCacheEntry(tools, DateTimeOffset.UtcNow.Add(CacheTtl));
                     groups.Add(new AiMcpServerTools(server.Id.ToString(CultureInfo.InvariantCulture), server.Name, tools));
                     Log.LogInformation1(_logger, server.Id, server.Name, tools.Count);
                 }
@@ -148,7 +148,7 @@ public sealed partial class McpClientToolSource(
             return null;
         }
 
-        var seconds = Math.Clamp(options?.CurrentValue.Mcp.Stdio.TimeoutSeconds ?? 60, 5, 600);
+        var seconds = Math.Clamp(options.CurrentValue.Mcp.Stdio.TimeoutSeconds, 5, 600);
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(seconds));
         return cts;
@@ -168,7 +168,7 @@ public sealed partial class McpClientToolSource(
         var stdio = IsStdio(server);
         if (stdio)
         {
-            var maxProcesses = Math.Max(1, options?.CurrentValue.Mcp.Stdio.MaxProcesses ?? 4);
+            var maxProcesses = Math.Max(1, options.CurrentValue.Mcp.Stdio.MaxProcesses);
             if (_stdioClientKeys.Count >= maxProcesses)
             {
                 throw new InvalidOperationException(
@@ -222,7 +222,7 @@ public sealed partial class McpClientToolSource(
     /// <summary>stdio 传输：命令必须在白名单内，且强制不继承宿主环境变量。</summary>
     private StdioClientTransport CreateStdioTransport(AiMcpServerConnection server)
     {
-        var stdio = options?.CurrentValue.Mcp.Stdio;
+        var stdio = options.CurrentValue.Mcp.Stdio;
         if (stdio is null || !stdio.Enabled)
         {
             throw new InvalidOperationException("MCP stdio 传输未启用");
@@ -268,8 +268,7 @@ public sealed partial class McpClientToolSource(
         _gate.Dispose();
     }
 
-    private sealed record McpServerCacheEntry(int ConfigVersion, IReadOnlyList<AIFunction> Tools,
-        DateTimeOffset ExpiresAt);
+    private sealed record McpServerCacheEntry(IReadOnlyList<AIFunction> Tools, DateTimeOffset ExpiresAt);
 
     private static partial class Log
     {

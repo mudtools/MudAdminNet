@@ -171,7 +171,7 @@ public sealed partial class AiRuntimeInfoProvider(
     private async Task<List<string>> CollectToolNamesAsync(AiAgentSkillsConfig? skills, CancellationToken ct)
     {
         var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
-        // 工具清单只取描述符名（MCP 跨服务同名在元数据侧保留两项），与授权页同口径
+        // 工具清单只取描述符名（MCP 跨服务同名在元数据侧保留两项）；按当前角色与快照过滤，仅名称口径与授权页一致
         var request = new AiTurnToolsetRequest(currentUser.IsAdmin, roleIds, skills,
             ExcludeWriteTools: false, SkillRefs: null, SubAgents: [], SubContext: null,
             SubAgentInvoker: null, TurnScope: null);

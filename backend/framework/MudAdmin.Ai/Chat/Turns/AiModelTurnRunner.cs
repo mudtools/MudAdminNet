@@ -8,14 +8,13 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Ai.Chat.Turns;
 
 /// <summary>
-/// 流打开结果：<see cref="HasCurrent"/>=false 表示没有任何增量（空回复）；
+/// 流打开结果：<see cref="Enumerator"/> 为空表示没有任何增量（空回复）；
 /// <see cref="Exception"/> 非空表示首帧前失败（引擎据此决定单层降级）。
 /// <see cref="RawEnumerator"/> 由引擎随事件枚举器一并释放，避免底层迭代器泄漏。
 /// </summary>
 internal sealed record AiModelStreamSession(
     IAsyncEnumerator<AiModelStreamEvent>? Enumerator,
     IAsyncDisposable? RawEnumerator,
-    bool HasCurrent,
     Exception? Exception);
 
 /// <summary>
@@ -44,49 +43,40 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         var agent = agentFactory.Create(plan.Model, plan.Tools, plan.Instructions);
         var session = await agent.CreateSessionAsync(ct);
         IAsyncEnumerator<AgentResponseUpdate>? raw = null;
+        IAsyncEnumerator<AiModelStreamEvent>? events = null;
         try
         {
             raw = agent
                 .RunStreamingAsync(plan.Messages, session, cancellationToken: ct)
                 .GetAsyncEnumerator(ct);
-            var events = IterateAsync(raw, ct).GetAsyncEnumerator(ct);
+            events = IterateAsync(raw, ct).GetAsyncEnumerator(ct);
 
-            // 只有一个 update 的极端情况也要能下发：HasCurrent 标记而非“移动后就绪”
-            if (!await events.MoveNextAsync())
-            {
-                return new AiModelStreamSession(events, raw, false, null);
-            }
-
-            return new AiModelStreamSession(events, raw, true, null);
+            // 预取首帧：MoveNextAsync 抛错说明首帧前失败，两个枚举器都要释放；
+            // 是否为空回复由引擎按 Current/后续事件自然处理，无需额外标记
+            await events.MoveNextAsync();
+            return new AiModelStreamSession(events, raw, null);
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             // 上游超时通常表现为 TaskCanceledException（ct 未取消）：与连接/5xx 同类，
             // 应交给调用方做“首帧前单层降级”，而不是当成用户中止直接失败。
-            if (raw is not null)
-            {
-                await DisposeQuietlyAsync(raw);
-            }
+            await DisposeQuietlyAsync(events);
+            await DisposeQuietlyAsync(raw);
 
-            return new AiModelStreamSession(null, null, false, ex);
+            return new AiModelStreamSession(null, null, ex);
         }
         catch (OperationCanceledException)
         {
-            if (raw is not null)
-            {
-                await DisposeQuietlyAsync(raw);
-            }
-
+            await DisposeQuietlyAsync(events);
+            await DisposeQuietlyAsync(raw);
             throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (raw is not null)
-            {
-                await DisposeQuietlyAsync(raw);
-            }
+            await DisposeQuietlyAsync(events);
+            await DisposeQuietlyAsync(raw);
 
-            return new AiModelStreamSession(null, null, false, ex);
+            return new AiModelStreamSession(null, null, ex);
         }
     }
 
@@ -251,7 +241,7 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         return (input, output);
     }
 
-    private static async ValueTask DisposeQuietlyAsync(IAsyncEnumerator<AgentResponseUpdate> enumerator)
+    private static async ValueTask DisposeQuietlyAsync<T>(IAsyncEnumerator<T> enumerator)
     {
         try
         {

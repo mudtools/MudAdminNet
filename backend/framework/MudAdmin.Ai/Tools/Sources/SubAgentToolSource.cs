@@ -33,15 +33,11 @@ internal sealed class SubAgentToolSource(
             return [];
         }
 
-        var selectedNames = context.Skills?.ToolNames is { Count: > 0 }
-            ? context.Skills.ToolNames.ToHashSet(StringComparer.Ordinal)
-            : null;
-
         var items = new List<AiToolFunction>();
         foreach (var subAgent in agents)
         {
             var toolName = AiToolCatalog.AgentToolName(subAgent.AgentId);
-            if (selectedNames is not null && !selectedNames.Contains(toolName))
+            if (!AiToolSnapshotNames.IsSelected(context.Skills, toolName))
             {
                 continue;
             }

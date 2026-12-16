@@ -201,8 +201,9 @@ internal sealed partial class AiTurnEngine(
 
                 var reply = BuildReply(plan, answer, finalizer.PersistableReasoning(reasoning),
                     recommendations, tokens, traces);
-                await sink.OnCompletedAsync(plan, reply, ct);
+                // 先置成功再回调输出端：sink 写失败不应把已服务的一轮改成「失败并归还预扣」
                 success = true;
+                await sink.OnCompletedAsync(plan, reply, ct);
                 return (reply, tokens);
             }
         }
@@ -625,7 +626,7 @@ internal sealed partial class AiTurnEngine(
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 流式枚举器释放失败，忽略并继续收尾")]
         public static partial void LogStreamDisposeFailed(ILogger logger, Exception exception);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "子智能体{SubAgentId}调用失败，降级为空结果")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "子智能体{SubAgentId}调用失败，降级为可读文本")]
         public static partial void LogSubAgentInvokeFailed(ILogger logger, Exception exception, long subAgentId);
     }
 }

@@ -90,8 +90,9 @@ public sealed class AiDocumentToolService(
             return JsonSerializer.Serialize(new { error = "tool_budget_exhausted", message = budgetError },
                 SerializerOptions);
         }
+        // TryBeginRead 只校验读取次数；字符预算可能已被此前读取耗尽，仍在此拦截
         var remaining = turnScope.DocumentBudget.RemainingChars;
-        if (remaining is <= 0)
+        if (remaining <= 0)
         {
             return JsonSerializer.Serialize(
                 new { error = "tool_budget_exhausted", message = "本轮文档读取字符预算已用完，请基于已读内容回答" },
@@ -100,10 +101,7 @@ public sealed class AiDocumentToolService(
 
         var settings = options.Value.DocumentTools;
         var requested = maxChars <= 0 ? settings.MaxReadChars : Math.Min(maxChars, settings.MaxReadChars);
-        if (remaining is { } left)
-        {
-            requested = Math.Min(requested, left);
-        }
+        requested = Math.Min(requested, remaining);
         // 剩余预算可能已很小：不再抬高下限，否则会突破本轮字符预算
         requested = Math.Max(1, requested);
 
@@ -298,7 +296,7 @@ public sealed class AiDocumentToolService(
     /// <summary>功能权限门：提案与确认使用同一权限码，避免“能提议但确认必被拒”</summary>
     private bool HasUploadPermission()
     {
-        var user = currentUser?.LoginUser;
+        var user = currentUser.LoginUser;
         return user is not null && PermissionChecker.HasAnyPermission(user.MenuPermission, [UploadPermission]);
     }
 

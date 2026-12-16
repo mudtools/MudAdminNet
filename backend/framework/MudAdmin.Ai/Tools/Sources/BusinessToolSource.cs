@@ -13,8 +13,6 @@ internal sealed class BusinessToolSource(IAiBusinessToolService businessToolServ
     public Task<IReadOnlyList<AiToolFunction>> GetFunctionsAsync(AiToolSourceContext context,
         CancellationToken ct)
     {
-        // 与内置工具共用发布快照 ToolNames 白名单（空列表即本轮不挂载）
-        var selectedNames = context.Skills?.ToolNames;
         var items = new List<AiToolFunction>
         {
             new(AiToolDescriptors.Business(AiToolCatalog.DepartmentTreeToolName,
@@ -34,7 +32,7 @@ internal sealed class BusinessToolSource(IAiBusinessToolService businessToolServ
                     "按字典类型查询系统字典项（如 sys_user_sex），返回键值与标签，用于解释枚举含义")),
         };
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
-            .Where(item => selectedNames is null || selectedNames.Contains(item.Descriptor.Name))
+            .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
             .ToList());
     }
 }

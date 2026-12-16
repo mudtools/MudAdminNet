@@ -101,6 +101,8 @@ internal sealed class WorkflowToolSource(IEnumerable<WorkflowAiToolService> work
                     AiToolCatalog.CompleteTaskProposalToolName, completeDescription)));
         }
 
-        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items);
+        return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
+            .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
+            .ToList());
     }
 }

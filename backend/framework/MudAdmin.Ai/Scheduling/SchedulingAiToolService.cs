@@ -80,8 +80,7 @@ public sealed class SchedulingAiToolService(
     private ISchedulingAiToolFacade Facade
         => _facade ?? throw new InvalidOperationException("调度能力未装配，调度 AI 工具不可用");
 
-    private AiDocumentToolOptions ProposalSettings
-        => options?.Value.DocumentTools ?? new AiDocumentToolOptions();
+    private AiDocumentToolOptions ProposalSettings => options.Value.DocumentTools;
 
     /// <summary>端口已装配才可登记调度工具；缺失时静默不登记（目录/授权页都不出现）</summary>
     public bool Available => _facade is not null;
@@ -739,7 +738,7 @@ public sealed class SchedulingAiToolService(
     /// <summary>功能权限门：提案登记与确认端点同口径（超管旁路）</summary>
     private bool HasPermission(string permission)
     {
-        var user = currentUser?.LoginUser;
+        var user = currentUser.LoginUser;
         return user is not null
                && (user.IsSuperAdmin || PermissionChecker.HasAnyPermission(user.MenuPermission, [permission]));
     }
