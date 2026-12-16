@@ -8,18 +8,20 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// <summary>
 /// 流程引擎门面：对外暴露工作流全部用例入口，自身只「取参 + 委派 + 返回」；推进语义由 <c>Application/Engine/</c> 协作者承担：
 /// <see cref="WorkflowInstanceStarter"/> 发起；<see cref="WorkflowNextTaskPlanner"/> 待办与等待行；
-/// <see cref="WorkflowTaskCompletionService"/> 办理/退回/拿回；<see cref="WorkflowTaskMutationService"/> 改派/转办/加减签/认领；
+/// <see cref="WorkflowTaskCompletionService"/> 办理/驳回；<see cref="WorkflowTakeBackService"/> 拿回；
+/// <see cref="WorkflowTaskAssignmentService"/> 改派/转办/加减签/认领；
 /// <see cref="WorkflowAdvancementService"/> 网关展开/汇聚/穿透/终点；<see cref="WorkflowEventWaitService"/> 事件与超时；
 /// <see cref="WorkflowInstanceLifecycleService"/> 终止/撤销/挂起/删除；<see cref="WorkflowInterventionService"/> 跳转/复活/迁移；
 /// <see cref="WorkflowSubProcessService"/> 子流程；<see cref="WorkflowTaskWriter"/> / <see cref="WorkflowNotifier"/> 写入与通知。
 /// 表单用例经 <see cref="IWorkflowInstanceFacade"/> 调用，不直接依赖本类型；并发：待办关闭为条件更新（后到者失败），事件等待行由扫描侧抢占后串行处理。
 /// </summary>
 public sealed class WorkflowEngine(
-    WorkflowTaskMutationService mutations,
+    WorkflowTaskAssignmentService assignments,
     WorkflowInterventionService interventions,
     WorkflowEventWaitService eventWaits,
     WorkflowInstanceLifecycleService lifecycle,
     WorkflowTaskCompletionService completion,
+    WorkflowTakeBackService takeBack,
     WorkflowInstanceStarter starter) : IWorkflowInstanceFacade
 {
     /// <summary>业务表单发起入口：逻辑见 <see cref="WorkflowInstanceStarter.StartAsync"/>。</summary>
@@ -132,7 +134,7 @@ public sealed class WorkflowEngine(
     /// → 重建边界/超时等待行 → 派发 create 监听器 → 回写业务状态。
     /// </summary>
     public Task<bool> TakeBackAsync(long hisTaskId, string? message, CancellationToken ct)
-        => completion.TakeBackAsync(hisTaskId, message, ct);
+        => takeBack.TakeBackAsync(hisTaskId, message, ct);
 
     /// <summary>
     /// 强制跳转（管理员干预）：逻辑见 <see cref="WorkflowInterventionService.JumpAsync"/>。
@@ -161,31 +163,31 @@ public sealed class WorkflowEngine(
     /// 任务不存在或目标用户非法时抛业务异常，不再静默返回 false。
     /// </summary>
     public Task<bool> UpdateAssigneeAsync(IReadOnlyCollection<long> taskIds, string userId, CancellationToken ct)
-        => mutations.ReassignAsync(taskIds, userId, ct);
+        => assignments.ReassignAsync(taskIds, userId, ct);
 
     /// <summary>转办（源 transfer）：任务转给他人，原办理人失去待办</summary>
     public Task<bool> TransferAsync(long taskId, IReadOnlyList<string> handlers, string? message, CancellationToken ct)
-        => mutations.TransferAsync(taskId, handlers, message, ct);
+        => assignments.TransferAsync(taskId, handlers, message, ct);
 
     /// <summary>委派（源 depute）：委托人失去待办，受托人处理后回到委托人</summary>
     public Task<bool> DeputeAsync(long taskId, IReadOnlyList<string> handlers, string? message, CancellationToken ct)
-        => mutations.DeputeAsync(taskId, handlers, message, ct);
+        => assignments.DeputeAsync(taskId, handlers, message, ct);
 
     /// <summary>加签（源 addSignature）：追加同节点办理人，原办理人保留</summary>
     public Task<bool> AddSignatureAsync(long taskId, IReadOnlyList<string> handlers, string? message,
         CancellationToken ct)
-        => mutations.AddSignatureAsync(taskId, handlers, message, ct);
+        => assignments.AddSignatureAsync(taskId, handlers, message, ct);
 
     /// <summary>减签（源 reductionSignature）：移除指定办理人，至少保留一位</summary>
     public Task<bool> ReduceSignatureAsync(long taskId, IReadOnlyList<string> handlers, string? message,
         CancellationToken ct)
-        => mutations.ReduceSignatureAsync(taskId, handlers, message, ct);
+        => assignments.ReduceSignatureAsync(taskId, handlers, message, ct);
 
     /// <summary>
     /// 候选池任务认领：仅 candidate 兜底且尚无办理人的待办可认领；
     /// 认领以条件更新抢占（claimed_by 为空才成功），成功后写入办理人，之后按普通待办办理。
     /// </summary>
     public Task<bool> ClaimTaskAsync(long taskId, CancellationToken ct)
-        => mutations.ClaimAsync(taskId, ct);
+        => assignments.ClaimAsync(taskId, ct);
 
 }

@@ -26,8 +26,24 @@ public sealed partial class WorkflowTriggerDispatcher(
     TimeProvider timeProvider,
     IMediator mediator,
     ILogger<WorkflowTriggerDispatcher> logger,
-    IRateLimiter? rateLimiter = null)
+    IRateLimiter? rateLimiter)
 {
+    /// <summary>
+    /// 无限流器宿主（未装配 Redis 缓存时不注入限流能力）：显式声明该端口可选，语义等价于传入 null。
+    /// </summary>
+    public WorkflowTriggerDispatcher(
+        IWorkflowIntegrationRepository repository,
+        IFlowDefinitionRepository definitions,
+        WorkflowEngine engine,
+        IWorkflowSpelBeanResolver beans,
+        IOptions<WorkflowIntegrationOptions> options,
+        TimeProvider timeProvider,
+        IMediator mediator,
+        ILogger<WorkflowTriggerDispatcher> logger)
+        : this(repository, definitions, engine, beans, options, timeProvider, mediator, logger, null)
+    {
+    }
+
     /// <summary>签名头（十六进制小写 HMAC-SHA256）。</summary>
     public const string SignatureHeader = "X-Workflow-Signature";
 

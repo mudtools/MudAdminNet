@@ -86,13 +86,19 @@ public static class WorkflowModule
         services.AddScoped<WorkflowTaskWriter>();
         services.AddScoped<WorkflowNotifier>();
         services.AddScoped<WorkflowTimeoutPolicy>();
-        services.AddScoped<WorkflowTaskMutationService>();
+        services.AddScoped<WorkflowTaskAssignmentService>();
         services.AddScoped<WorkflowNextTaskPlanner>();
         services.AddScoped<WorkflowInterventionService>();
         services.AddScoped<WorkflowAdvancementService>();
         services.AddScoped<WorkflowEventWaitService>();
         services.AddScoped<WorkflowInstanceLifecycleService>();
         services.AddScoped<WorkflowTaskCompletionService>();
+        services.AddScoped<WorkflowCompletionOutcomeWriter>();
+        services.AddScoped<WorkflowTakeBackService>();
+        services.AddScoped<WorkflowTaskVotingService>();
+        services.AddScoped<WorkflowStartContextLoader>();
+        services.AddScoped<WorkflowStartInstanceWriter>();
+        services.AddScoped<WorkflowAutoStartService>();
         services.AddScoped<WorkflowInstanceStarter>();
         services.AddScoped<WorkflowSubProcessService>();
         // 子流程启动端口：构造期不解析引擎，调用期从同一作用域取，避免 引擎→任务创建→引擎 的构造环
@@ -119,6 +125,10 @@ public static class WorkflowModule
         services.AddScoped<IWorkflowIntegrationRepository, WorkflowIntegrationRepository>();
         services.AddScoped<WorkflowTriggerInitiatorDirectory>();
         services.AddScoped<WorkflowTriggerDispatcher>();
+        services.AddScoped<WorkflowConnectorOutboundPolicy>();
+        services.AddScoped<WorkflowConnectorConfigValidator>();
+        services.AddScoped<WorkflowConnectorRequestFactory>();
+        services.AddScoped<WorkflowConnectorHttpSender>();
         services.AddScoped<WorkflowConnectorExecutor>();
 
         // 打印模板（绑定表单版本，渲染端口由 Documents 适配器实现）

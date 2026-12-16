@@ -1,18 +1,30 @@
-﻿using System.Globalization;
-using System.Text;
+using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 using MudAdmin.Modules.Workflow.Domain;
-using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms.Validation;
 
-// 规则器分块：公式计算执行与依赖排序（ApplyCalculations）。
-public static partial class WorkflowFormRuleValidator
+/// <summary>
+/// 表单公式规则：公式引用图与循环校验、公式配置形状校验、按依赖顺序重算。
+/// </summary>
+public static class WorkflowFormCalculationEngine
 {
+    /// <summary>公式配置条目允许的键（词表见共享清单 calculate 段）</summary>
+    internal static readonly HashSet<string> CalculationKeys = new(StringComparer.Ordinal)
+    {
+        "expr", "strict"
+    };
+
+    /// <summary>支持公式的计算字段类型：标量控件；布局/附件/数组容器一律拒绝</summary>
+    internal static readonly HashSet<string> NonCalculableTypes = new(StringComparer.Ordinal)
+    {
+        "upload", "group", "subForm", "checkbox", "slider",
+        "fcRow", "col", "div", "fcTitle", "aDivider", "aAlert"
+    };
+
     /// <summary>公式引用与循环校验：引用必须是同层字段、不能自引用、不能成环</summary>
-    private static void ValidateCalculationGraph(JsonElement rule)
+    internal static void ValidateCalculationGraph(JsonElement rule)
     {
         var fields = new HashSet<string>(StringComparer.Ordinal);
         var calculations = new Dictionary<string, FormulaDefinition>(StringComparer.Ordinal);
@@ -78,7 +90,7 @@ public static partial class WorkflowFormRuleValidator
             return;
         }
 
-        using var document = ParseDocument(json);
+        using var document = WorkflowFormValueRules.ParseDocument(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object
             || !document.RootElement.TryGetProperty("rule", out var rule)
             || rule.ValueKind != JsonValueKind.Array)
@@ -105,11 +117,11 @@ public static partial class WorkflowFormRuleValidator
             var variables = new Dictionary<string, object?>(StringComparer.Ordinal);
             foreach (var (key, value) in data)
             {
-                variables[key] = NormalizeControlValue(value);
+                variables[key] = WorkflowFormValueRules.NormalizeControlValue(value);
             }
             var references = WorkflowCondition.ExtractReferences(definition.Expression);
             if (references.Any(reference =>
-                    !variables.TryGetValue(reference, out var value) || IsEmpty(value)))
+                    !variables.TryGetValue(reference, out var value) || WorkflowFormValueRules.IsEmpty(value)))
             {
                 data.Remove(definition.Field);
                 continue;
@@ -130,11 +142,58 @@ public static partial class WorkflowFormRuleValidator
                 continue;
             }
             if (definition.Strict && data.TryGetValue(definition.Field, out var submitted)
-                && !IsEmpty(submitted) && !FormulaEquals(submitted, result))
+                && !WorkflowFormValueRules.IsEmpty(submitted) && !FormulaEquals(submitted, result))
             {
                 throw new DomainException($"字段 {definition.Field} 的公式计算结果与提交值不一致");
             }
             data[definition.Field] = result;
+        }
+    }
+
+    /// <summary>
+    /// 公式配置形状校验：只允许 expr/strict，表达式走与条件求值相同的语法子集。
+    /// </summary>
+    internal static void ValidateCalculate(JsonElement calculate, string field)
+    {
+        if (calculate.ValueKind != JsonValueKind.Object)
+        {
+            throw new DomainException($"字段 {field} 的 calculate 必须是对象");
+        }
+        foreach (var property in calculate.EnumerateObject())
+        {
+            if (!CalculationKeys.Contains(property.Name))
+            {
+                throw new DomainException($"字段 {field} 的 calculate 包含未允许的键 {property.Name}");
+            }
+        }
+        if (!calculate.TryGetProperty("expr", out var expressionElement)
+            || expressionElement.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(expressionElement.GetString()))
+        {
+            throw new DomainException($"字段 {field} 的公式表达式不能为空");
+        }
+        var expression = expressionElement.GetString()!.Trim();
+        if (expression.Length > WorkflowFormRuleValidator.MaxExpressionLength)
+        {
+            throw new DomainException(
+                $"字段 {field} 的公式表达式超过 {WorkflowFormRuleValidator.MaxExpressionLength} 个字符");
+        }
+        if (expression.Contains('@', StringComparison.Ordinal))
+        {
+            throw new DomainException($"字段 {field} 的公式表达式不支持 Bean 调用");
+        }
+        try
+        {
+            WorkflowCondition.ValidateExpression(expression);
+        }
+        catch (DomainException error)
+        {
+            throw new DomainException($"字段 {field} 的公式表达式非法：{error.Message}");
+        }
+        if (calculate.TryGetProperty("strict", out var strict)
+            && strict.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new DomainException($"字段 {field} 的 calculate.strict 必须是布尔值");
         }
     }
 
@@ -208,8 +267,8 @@ public static partial class WorkflowFormRuleValidator
 
     private static bool FormulaEquals(object? submitted, object? calculated)
     {
-        var left = NormalizeControlValue(submitted);
-        var right = NormalizeControlValue(calculated);
+        var left = WorkflowFormValueRules.NormalizeControlValue(submitted);
+        var right = WorkflowFormValueRules.NormalizeControlValue(calculated);
         if (left is null || right is null)
         {
             return left is null && right is null;
@@ -250,58 +309,4 @@ public static partial class WorkflowFormRuleValidator
     }
 
     private sealed record FormulaDefinition(string Field, string Expression, bool Strict);
-
-    private static bool IsValidTrigger(JsonElement trigger) => trigger.ValueKind switch
-    {
-        JsonValueKind.String => ValidateTriggers.Contains(trigger.GetString()!),
-        JsonValueKind.Array => trigger.GetArrayLength() > 0 && trigger.EnumerateArray().All(item =>
-            item.ValueKind == JsonValueKind.String && ValidateTriggers.Contains(item.GetString()!)),
-        _ => false
-    };
-
-    private static decimal? ReadNumber(JsonElement entry, string name, string label)
-    {
-        if (!entry.TryGetProperty(name, out var element))
-        {
-            return null;
-        }
-        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDecimal(out var value))
-        {
-            throw new DomainException($"字段 {label} 的校验 {name} 必须是数字");
-        }
-        return value;
-    }
-
-    private static bool IsForbidden(string key)
-        => ForbiddenKeys.Contains(key) || key.StartsWith("on", StringComparison.OrdinalIgnoreCase);
-
-    private static void ValidateForbiddenDeep(JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                foreach (var property in element.EnumerateObject())
-                {
-                    if (IsForbidden(property.Name))
-                    {
-                        throw new DomainException($"控件属性不允许使用 {property.Name}");
-                    }
-                    ValidateForbiddenDeep(property.Value);
-                }
-                break;
-            case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray())
-                {
-                    ValidateForbiddenDeep(item);
-                }
-                break;
-        }
-    }
-
-    private static string FieldOf(JsonElement node)
-        => node.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String
-            ? field.GetString()!
-            : node.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
-                ? type.GetString()!
-                : "unknown";
 }

@@ -1,141 +1,157 @@
-﻿using System.Globalization;
-using System.Text;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-
-using MudAdmin.Api.Contracts.Workflow;
 
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms.Validation;
 
-// 规则器分块：提交数据校验（必填/类型/规则/附件）与字段元数据投影。
-public static partial class WorkflowFormRuleValidator
+/// <summary>
+/// 表单提交数据校验：必填、未知字段、类型匹配、子表行结构、附件行结构与字段校验规则兜底。
+/// </summary>
+public static class WorkflowFormDataValidator
 {
-    /// <summary>单据编号字段（field + 规则编码），供发布校验与发起取号使用</summary>
-    public sealed record BillCodeField(string Field, string? RuleCode);
-
-    /// <summary>提取单据编号字段；ruleCode 草稿可空，发布时再校验可用性</summary>
-    public static IReadOnlyList<BillCodeField> ExtractBillCodeFields(string? json)
+    /// <summary>
+    /// 校验提交数据：未知字段拒绝、必填校验、基础类型匹配。
+    /// <paramref name="hiddenFields"/> 中的字段跳过表单自身必填（节点隐藏优先）；
+    /// <paramref name="requiredFields"/> 为节点追加的必填字段（四态权限 required），按路径取值；
+    /// <paramref name="rowControls"/> 为子表单行级联动约束（行内隐藏/必填）。
+    /// </summary>
+    public static void ValidateData(string? json, IReadOnlyDictionary<string, object?>? data,
+        IReadOnlyCollection<string>? hiddenFields = null, IReadOnlyCollection<string>? requiredFields = null,
+        IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls = null)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        if (string.IsNullOrEmpty(json))
         {
-            return [];
+            return;
         }
 
-        using var document = ParseDocument(json);
+        using var document = WorkflowFormValueRules.ParseDocument(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object
             || !document.RootElement.TryGetProperty("rule", out var rule)
             || rule.ValueKind != JsonValueKind.Array)
         {
-            return [];
+            throw new DomainException("表单内容格式非法，无法校验表单数据");
         }
 
-        var result = new List<BillCodeField>();
-        CollectBillCodeFields(rule, result);
-        return result;
-    }
+        var level = new List<FieldNode>();
+        CollectFieldNodes(rule, level);
 
-    private static void CollectBillCodeFields(JsonElement nodes, List<BillCodeField> target)
-    {
-        foreach (var node in nodes.EnumerateArray())
+        var submitted = data ?? new Dictionary<string, object?>();
+        var hidden = new HashSet<string>(hiddenFields ?? [], StringComparer.OrdinalIgnoreCase);
+        var rows = rowControls is { Count: > 0 } ? rowControls : null;
+        ValidateLevel(level, submitted, null, hidden, rows);
+
+        foreach (var path in requiredFields ?? [])
         {
-            if (node.ValueKind != JsonValueKind.Object)
+            if (hidden.Contains(path))
+            {
+                continue; // 同一节点既隐藏又必填时隐藏优先
+            }
+            // 子表单按行展开：行内联动隐藏的行跳过，其余任一行缺值即视为必填未满足
+            if (!IsPathPresent(submitted, path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0, null, rows,
+                    string.Empty))
+            {
+                throw new DomainException($"字段 {path} 为必填项");
+            }
+        }
+
+        foreach (var rowRule in rows ?? [])
+        {
+            if (!rowRule.Required || rowRule.Hidden || hidden.Contains(rowRule.Path))
             {
                 continue;
             }
-            if (node.TryGetProperty("type", out var typeElement)
-                && typeElement.ValueKind == JsonValueKind.String
-                && string.Equals(typeElement.GetString(), "billCode", StringComparison.Ordinal)
-                && node.TryGetProperty("field", out var fieldElement)
-                && fieldElement.ValueKind == JsonValueKind.String)
+            if (!IsRowPathPresent(submitted, rowRule.Path, rowRule.RowPath))
             {
-                string? ruleCode = null;
-                if (node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
-                    && props.TryGetProperty("ruleCode", out var codeElement)
-                    && codeElement.ValueKind == JsonValueKind.String)
+                throw new DomainException($"字段 {rowRule.Path} 为必填项");
+            }
+        }
+    }
+
+    /// <summary>按声明层级校验一层数据（根层与子表单行共用；子表嵌套由节点 Children 递进）</summary>
+    /// <param name="rowPath">当前行上下文（自上而下的 group 行号，形如 "0.2"；根层为空）</param>
+    private static void ValidateLevel(IReadOnlyList<FieldNode> nodes, object? data, string? parentPath,
+        IReadOnlySet<string> hidden, IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls = null,
+        string rowPath = "")
+    {
+        if (WorkflowFormValueRules.ToObjectValues(data) is not { } values)
+        {
+            throw new DomainException($"字段 {parentPath ?? "表单"} 的值必须是对象");
+        }
+
+        foreach (var key in values.Keys)
+        {
+            if (!nodes.Any(node => string.Equals(node.Name, key, StringComparison.Ordinal)))
+            {
+                throw new DomainException($"字段 {WorkflowFormFieldAccessor.JoinPath(parentPath, key)} 未在表单中声明，拒绝提交");
+            }
+        }
+
+        foreach (var node in nodes)
+        {
+            var path = WorkflowFormFieldAccessor.JoinPath(parentPath, node.Name);
+            var hiddenHere = hidden.Contains(path) || IsRowHidden(rowControls, path, rowPath);
+            var exists = values.TryGetValue(node.Name, out var value) && !WorkflowFormValueRules.IsEmpty(value);
+            // 服务端托管字段（单据编号）由取号流程填充，缺值不按必填拦截，校验规则也不适用
+            if (!exists && node.ServerOwned)
+            {
+                continue;
+            }
+            if (node.Required && !exists && !hiddenHere)
+            {
+                throw new DomainException($"字段 {path} 为必填项");
+            }
+            if (!exists)
+            {
+                continue;
+            }
+            if (!TypeMatches(node.Type, value))
+            {
+                throw new DomainException($"字段 {path} 的值类型与控件 {node.Type} 不匹配");
+            }
+            if (node.ServerOwned)
+            {
+                continue;
+            }
+            ApplyValidationRules(path, value, node.Rules);
+            if (string.Equals(node.Type, "upload", StringComparison.Ordinal))
+            {
+                ValidateAttachmentRows(path, value);
+                continue;
+            }
+            if (node.Children.Count == 0)
+            {
+                continue;
+            }
+            if (string.Equals(node.Type, "group", StringComparison.Ordinal))
+            {
+                var rows = WorkflowFormValueRules.ToArrayValues(value)
+                           ?? throw new DomainException($"字段 {path} 的值必须是数组");
+                for (var index = 0; index < rows.Count; index++)
                 {
-                    ruleCode = codeElement.GetString();
+                    if (WorkflowFormValueRules.ToObjectValues(rows[index]) is not { } rowValues)
+                    {
+                        throw new DomainException($"字段 {path} 的每一行必须是对象");
+                    }
+                    ValidateLevel(node.Children, rowValues, path, hidden, rowControls,
+                        WorkflowFormFieldAccessor.AppendRowPath(rowPath, index));
                 }
-                target.Add(new BillCodeField(fieldElement.GetString()!, ruleCode));
             }
-            if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+            else
             {
-                CollectBillCodeFields(children, target);
-            }
-            if (node.TryGetProperty("props", out var propsElement) && propsElement.ValueKind == JsonValueKind.Object
-                && propsElement.TryGetProperty("rule", out var subRules) && subRules.ValueKind == JsonValueKind.Array)
-            {
-                CollectBillCodeFields(subRules, target);
+                ValidateLevel(node.Children, value, path, hidden, rowControls, rowPath);
             }
         }
     }
 
-    /// <summary>唯一在线 Schema 描述符遍历：布局 children 不产生数据层级，props.rule 进入子表单。</summary>
-    private static void WalkFields(JsonElement nodes, string? parent, bool insideSubForm,
-        List<WorkflowFieldDescriptor> result)
-    {
-        foreach (var node in nodes.EnumerateArray())
-        {
-            if (node.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-            string? currentPath = parent;
-            if (node.TryGetProperty("field", out var fieldElement)
-                && fieldElement.ValueKind == JsonValueKind.String)
-            {
-                var field = fieldElement.GetString()!;
-                currentPath = parent is null ? field : $"{parent}.{field}";
-                result.Add(WorkflowFormFieldDescriptorBuilder.Create(node, currentPath, insideSubForm));
-            }
-            if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
-            {
-                WalkFields(children, currentPath, insideSubForm, result);
-            }
-            if (node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
-                && props.TryGetProperty("rule", out var subRules) && subRules.ValueKind == JsonValueKind.Array)
-            {
-                WalkFields(subRules, currentPath, true, result);
-            }
-        }
-    }
-
-    internal static IReadOnlyList<WorkflowFieldDescriptor> BuildFieldDescriptors(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return [];
-        }
-        using var document = ParseDocument(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("rule", out var rule)
-            || rule.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-        return BuildFieldDescriptors(rule);
-    }
-
-    internal static IReadOnlyList<WorkflowFieldDescriptor> BuildFieldDescriptors(JsonElement rule)
-    {
-        var result = new List<WorkflowFieldDescriptor>();
-        WalkFields(rule, null, false, result);
-        return result;
-    }
-
-    internal static void ValidateFieldDescriptors(JsonElement rule)
-    {
-        foreach (var descriptor in BuildFieldDescriptors(rule))
-        {
-            var error = WorkflowFormFieldDescriptorBuilder.ValidateDescriptor(descriptor);
-            if (error is not null)
-            {
-                throw new DomainException($"字段 {descriptor.Path} {error}");
-            }
-        }
-    }
+    private static bool IsRowHidden(IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls,
+        string path, string rowPath)
+        => rowControls is not null
+           && rowControls.Any(rule => rule.Hidden
+                                      && string.Equals(rule.Path, path, StringComparison.Ordinal)
+                                      && string.Equals(rule.RowPath, rowPath, StringComparison.Ordinal));
 
     /// <summary>
     /// 收集同一数据层级的字段：布局容器的 children 不产生数据层级，展开到当前层级；
@@ -238,9 +254,6 @@ public static partial class WorkflowFormRuleValidator
         return rules;
     }
 
-    private static string JoinPath(string? parent, string name)
-        => parent is null ? name : $"{parent}.{name}";
-
     /// <summary>剩余路径段拼成的完整目标路径（用于行级联动约束定位）</summary>
     private static string TargetPath(string? parentPath, string[] segments, int index)
     {
@@ -248,35 +261,29 @@ public static partial class WorkflowFormRuleValidator
         return parentPath is null ? tail : $"{parentPath}.{tail}";
     }
 
-    /// <summary>追加一层 group 行号（subForm 单对象不占行号）</summary>
-    private static string AppendRowPath(string rowPath, int index)
-        => rowPath.Length == 0
-            ? index.ToString(CultureInfo.InvariantCulture)
-            : $"{rowPath}.{index.ToString(CultureInfo.InvariantCulture)}";
-
     /// <summary>
     /// 路径在数据中存在且非空；数组（子表单行）逐行检查，行内联动隐藏的行跳过。
     /// <paramref name="parentPath"/> 为当前值对应的完整路径（根层为 null），
-    /// <paramref name="rowPath"/> 为当前行上下文（与 <see cref="RowControlRule.RowPath"/> 同口径）。
+    /// <paramref name="rowPath"/> 为当前行上下文（与 <see cref="WorkflowFormRuleValidator.RowControlRule.RowPath"/> 同口径）。
     /// </summary>
     private static bool IsPathPresent(object? value, string[] segments, int index, string? parentPath,
-        IReadOnlyList<RowControlRule>? rowControls, string rowPath)
+        IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls, string rowPath)
     {
         if (index >= segments.Length)
         {
-            return !IsEmpty(value);
+            return !WorkflowFormValueRules.IsEmpty(value);
         }
         switch (value)
         {
             case JsonElement element when element.ValueKind == JsonValueKind.Object:
-                var elementPath = JoinPath(parentPath, segments[index]);
+                var elementPath = WorkflowFormFieldAccessor.JoinPath(parentPath, segments[index]);
                 return element.TryGetProperty(segments[index], out var property)
                        && IsPathPresent(property, segments, index + 1, elementPath, rowControls, rowPath);
             case JsonElement element when element.ValueKind == JsonValueKind.Array:
                 var elementTarget = TargetPath(parentPath, segments, index);
                 for (var elementRow = 0; elementRow < element.GetArrayLength(); elementRow++)
                 {
-                    var context = AppendRowPath(rowPath, elementRow);
+                    var context = WorkflowFormFieldAccessor.AppendRowPath(rowPath, elementRow);
                     if (IsRowHidden(rowControls, elementTarget, context))
                     {
                         continue;
@@ -288,11 +295,11 @@ public static partial class WorkflowFormRuleValidator
                 }
                 return true;
             case IReadOnlyDictionary<string, object?> map:
-                var mapPath = JoinPath(parentPath, segments[index]);
+                var mapPath = WorkflowFormFieldAccessor.JoinPath(parentPath, segments[index]);
                 return map.TryGetValue(segments[index], out var next)
                        && IsPathPresent(next, segments, index + 1, mapPath, rowControls, rowPath);
             case IDictionary<string, object?> dictionary:
-                var dictionaryPath = JoinPath(parentPath, segments[index]);
+                var dictionaryPath = WorkflowFormFieldAccessor.JoinPath(parentPath, segments[index]);
                 return dictionary.TryGetValue(segments[index], out var nextValue)
                        && IsPathPresent(nextValue, segments, index + 1, dictionaryPath, rowControls, rowPath);
             case System.Collections.IEnumerable items when value is not string:
@@ -300,7 +307,7 @@ public static partial class WorkflowFormRuleValidator
                 var itemRow = 0;
                 foreach (var item in items)
                 {
-                    var context = AppendRowPath(rowPath, itemRow);
+                    var context = WorkflowFormFieldAccessor.AppendRowPath(rowPath, itemRow);
                     if (!IsRowHidden(rowControls, enumerableTarget, context)
                         && !IsPathPresent(item, segments, index, parentPath, rowControls, context))
                     {
@@ -329,7 +336,7 @@ public static partial class WorkflowFormRuleValidator
         object? current = data;
         for (var index = 0; index < segments.Length; index++)
         {
-            if (ToArrayValues(current) is { } rows)
+            if (WorkflowFormValueRules.ToArrayValues(current) is { } rows)
             {
                 var rowIndex = position < rowIndexes.Length ? rowIndexes[position++] : -1;
                 if (rowIndex < 0 || rowIndex >= rows.Count)
@@ -340,10 +347,12 @@ public static partial class WorkflowFormRuleValidator
             }
             if (index == segments.Length - 1)
             {
-                return ToObjectValues(current) is { } map && map.TryGetValue(segments[index], out var value)
-                       && !IsEmpty(value);
+                return WorkflowFormValueRules.ToObjectValues(current) is { } map
+                       && map.TryGetValue(segments[index], out var value)
+                       && !WorkflowFormValueRules.IsEmpty(value);
             }
-            current = ToObjectValues(current) is { } nextMap && nextMap.TryGetValue(segments[index], out var next)
+            current = WorkflowFormValueRules.ToObjectValues(current) is { } nextMap
+                       && nextMap.TryGetValue(segments[index], out var next)
                 ? next
                 : null;
             if (current is null)
@@ -354,41 +363,16 @@ public static partial class WorkflowFormRuleValidator
         return false;
     }
 
-    private static IReadOnlyDictionary<string, object?>? ToObjectValues(object? value)
-        => value switch
-        {
-            IReadOnlyDictionary<string, object?> map => map,
-            IDictionary<string, object?> dictionary
-                => new Dictionary<string, object?>(dictionary, StringComparer.Ordinal),
-            JsonElement element when element.ValueKind == JsonValueKind.Object => element.EnumerateObject()
-                .ToDictionary(property => property.Name, property => (object?)property.Value, StringComparer.Ordinal),
-            _ => null
-        };
-
-    private static IReadOnlyList<object?>? ToArrayValues(object? value)
-        => value switch
-        {
-            JsonElement element when element.ValueKind == JsonValueKind.Array =>
-                element.EnumerateArray().Select(item => (object?)item).ToList(),
-            IReadOnlyList<object?> list => list,
-            // Dictionary 同样实现 ICollection，必须先排除，否则会被误当成键值对数组
-            System.Collections.ICollection collection when value is not string
-                                                            && value is not System.Collections.IDictionary
-                                                            && value is not IReadOnlyDictionary<string, object?>
-                => collection.Cast<object?>().ToList(),
-            _ => null
-        };
-
     /// <summary>附件字段：数组，每项为 {ossId,name,url} 对象；ossId 必填，拒绝未允许的键</summary>
     private static void ValidateAttachmentRows(string path, object? value)
     {
-        if (ToArrayValues(value) is not { } rows)
+        if (WorkflowFormValueRules.ToArrayValues(value) is not { } rows)
         {
             return;
         }
         foreach (var row in rows)
         {
-            if (ToObjectValues(row) is not { } item)
+            if (WorkflowFormValueRules.ToObjectValues(row) is not { } item)
             {
                 throw new DomainException($"字段 {path} 的附件数据格式非法");
             }
@@ -441,14 +425,6 @@ public static partial class WorkflowFormRuleValidator
         };
     }
 
-    private static bool TryGetInt(JsonElement element, string name, out int value)
-    {
-        value = 0;
-        return element.TryGetProperty(name, out var property)
-               && property.ValueKind == JsonValueKind.Number
-               && property.TryGetInt32(out value);
-    }
-
     /// <summary>
     /// 应用字段校验规则：pattern 只作用于文本值；min/max 对数字按数值、文本按长度、数组按元素数比较。
     /// 值缺失或为空由必填规则处理，这里只校验已填值；规则自带 message 时优先使用。
@@ -463,7 +439,7 @@ public static partial class WorkflowFormRuleValidator
                 try
                 {
                     matched = Regex.IsMatch(text, pattern, RegexOptions.None,
-                        TimeSpan.FromMilliseconds(PatternTimeoutMs));
+                        TimeSpan.FromMilliseconds(WorkflowFormSchemaValidator.PatternTimeoutMs));
                 }
                 catch (RegexMatchTimeoutException)
                 {
@@ -520,20 +496,6 @@ public static partial class WorkflowFormRuleValidator
         System.Collections.ICollection collection => collection.Count,
         _ => null
     };
-
-    private static bool IsEmpty(object? value)
-    {
-        return value switch
-        {
-            null => true,
-            string text => string.IsNullOrWhiteSpace(text),
-            JsonElement element => element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
-                || (element.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(element.GetString()))
-                || (element.ValueKind == JsonValueKind.Array && element.GetArrayLength() == 0),
-            System.Collections.ICollection collection => collection.Count == 0,
-            _ => false
-        };
-    }
 
     private static bool TypeMatches(string type, object? value)
     {
