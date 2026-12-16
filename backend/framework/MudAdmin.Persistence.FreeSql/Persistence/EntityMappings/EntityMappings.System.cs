@@ -432,6 +432,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(22);
             // 子智能体链路会话：只写不展示（会话列表过滤），不参与用户可见的会话统计
             a.Property(p => p.IsSubAgentThread).Name("is_sub_agent_thread").IsNullable(false).Position(23);
+            // 自动运行会话：与子智能体同口径隐藏，但语义不同（前者是链路内部，后者是无人值守任务）
+            a.Property(p => p.IsAutomatedRun).Name("is_automated_run").IsNullable(false).Position(24);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
@@ -946,6 +948,44 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.AppliedAt).Name("applied_at").IsNullable(false).Position(3);
             a.Property(p => p.Detail).Name("detail").IsNullable(true).StringLength(-1).Position(4);
             a.Property(p => p.Disabled).Name("disabled").IsNullable(false).Position(5);
+        });
+        // ── AI 自动运行记录（触发与执行解耦：执行器落 Pending，Api 运行时轮询领取）──
+        Map<SysAiAgentRun>(fsql, "sys_ai_agent_run", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RunKey).Name("run_key").IsNullable(false).StringLength(SysAiAgentRun.RunKeyMaxLength).Position(2);
+            a.Property(p => p.JobId).Name("job_id").IsNullable(false).Position(3);
+            a.Property(p => p.OwnerUserId).Name("owner_user_id").IsNullable(false).Position(4);
+            a.Property(p => p.RunIdentity).Name("run_identity").IsNullable(false).StringLength(16).Position(5);
+            a.Property(p => p.ExecutedUserId).Name("executed_user_id").IsNullable(false).Position(6);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(false).StringLength(SysAiAgentRun.RunKeyMaxLength).Position(7);
+            a.Property(p => p.AgentId).Name("agent_id").IsNullable(true).Position(8);
+            a.Property(p => p.AgentVersionId).Name("agent_version_id").IsNullable(true).Position(9);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(SysAiAgentRun.StatusMaxLength).Position(10);
+            a.Property(p => p.Attempts).Name("attempts").IsNullable(false).Position(11);
+            a.Property(p => p.MaxTurns).Name("max_turns").IsNullable(false).Position(12);
+            a.Property(p => p.UsedTurns).Name("used_turns").IsNullable(false).Position(13);
+            a.Property(p => p.BudgetTokens).Name("budget_tokens").IsNullable(false).Position(14);
+            a.Property(p => p.UsedTokens).Name("used_tokens").IsNullable(false).Position(15);
+            a.Property(p => p.LeaseExpireAt).Name("lease_expire_at").IsNullable(true).Position(16);
+            a.Property(p => p.StartedAt).Name("started_at").IsNullable(true).Position(17);
+            a.Property(p => p.FinishedAt).Name("finished_at").IsNullable(true).Position(18);
+            a.Property(p => p.ErrorCode).Name("error_code").IsNullable(true).StringLength(SysAiAgentRun.ErrorCodeMaxLength).Position(19);
+            a.Property(p => p.ErrorMessage).Name("error_message").IsNullable(true).StringLength(SysAiAgentRun.ErrorMessageMaxLength).Position(20);
+            a.Property(p => p.ResultSummary).Name("result_summary").IsNullable(true).StringLength(-1).Position(21);
+            a.Property(p => p.DeliveryStatus).Name("delivery_status").IsNullable(false).StringLength(16).Position(22);
+            a.Property(p => p.ToolCallsJson).Name("tool_calls_json").IsNullable(true).StringLength(-1).Position(28);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(23);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(24);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(25);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(26);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(27);
+
+            // 幂等键：同一任务同一触发秒只允许一行，并发重复投递靠它归并
+            a.Index("uk_ai_agent_run_run_key", "run_key", true);
+            a.Index("idx_ai_agent_run_job_id", "job_id");
+            // 领取扫描：按状态 + 租约到期时刻取待处理行
+            a.Index("idx_ai_agent_run_status_lease", "status,lease_expire_at");
         });
     }
 }

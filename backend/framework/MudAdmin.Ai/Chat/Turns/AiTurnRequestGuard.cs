@@ -70,7 +70,7 @@ internal sealed partial class AiTurnRequestGuard(
         return new AiTurnPreparedInput(userContent, attachments,
             AiAttachmentJson.Serialize(attachments), preview, sessionId,
             request.AgentId ?? 0, request.KnowledgeBaseId, request.ModelKey,
-            request.Override, request.PreviewAgentVersionId);
+            request.Override, request.PreviewAgentVersionId, request.AutoRun);
     }
 
     /// <summary>

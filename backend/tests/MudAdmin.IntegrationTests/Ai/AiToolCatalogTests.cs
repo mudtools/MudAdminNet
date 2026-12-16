@@ -282,6 +282,59 @@ public class AiToolCatalogTests
         Assert.DoesNotContain(AiToolCatalog.CompleteTaskProposalToolName, names);
     }
 
+    /// <summary>自动运行白名单为 null（交互模式）：写工具行为完全不变。</summary>
+    [Fact]
+    public async Task 自动运行白名单为null时交互模式行为不变()
+    {
+        var catalog = BuildCatalog(granted: [],
+            builtinFunctions: [BuiltinCurrentUser(), BuiltinSaveMemory()],
+            workflowToolService: BuildProposalService(canComplete: true));
+
+        var names = (await VisibleFunctionsAsync(catalog, isSuperAdmin: true, [],
+            autoExecutableWriteTools: null)).Select(static function => function.Name);
+
+        Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.Contains(AiToolCatalog.SaveMemoryToolName, names);
+    }
+
+    /// <summary>自动运行白名单为空集合：写工具全剔，只读工具保留。</summary>
+    [Fact]
+    public async Task 自动运行白名单为空集合应剔除全部写工具()
+    {
+        var catalog = BuildCatalog(granted: [],
+            builtinFunctions: [BuiltinCurrentUser(), BuiltinSaveMemory()],
+            workflowToolService: BuildProposalService(canComplete: true));
+
+        var names = (await VisibleFunctionsAsync(catalog, isSuperAdmin: true, [],
+            autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)))
+            .Select(static function => function.Name).ToArray();
+
+        Assert.DoesNotContain(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.CompleteTaskProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.SaveMemoryToolName, names);
+        Assert.Contains("get_current_user", names);
+        Assert.Contains(AiToolCatalog.QueryPendingTasksToolName, names);
+    }
+
+    /// <summary>命中白名单的写工具保留；记忆写入类即使被声明也恒剔（无人值守不得改写长期记忆）。</summary>
+    [Fact]
+    public async Task 自动运行白名单命中应保留且记忆写入恒剔()
+    {
+        var catalog = BuildCatalog(granted: [],
+            builtinFunctions: [BuiltinCurrentUser(), BuiltinSaveMemory()],
+            workflowToolService: BuildProposalService());
+
+        var names = (await VisibleFunctionsAsync(catalog, isSuperAdmin: true, [],
+            autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)
+            {
+                AiToolCatalog.StartProcessProposalToolName,
+                AiToolCatalog.SaveMemoryToolName
+            })).Select(static function => function.Name).ToArray();
+
+        Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.SaveMemoryToolName, names);
+        Assert.Contains("get_current_user", names);
+    }
     [Fact]
     public async Task E2_未装配工作流模块时不登记工作流工具()
     {
@@ -578,10 +631,11 @@ public class AiToolCatalogTests
     private static async Task<List<AIFunction>> VisibleFunctionsAsync(AiToolCatalog catalog, bool isSuperAdmin,
         long[] roleIds, AiAgentSkillsConfig? skills = null, bool excludeWriteTools = false,
         IReadOnlyList<AiPublishedAgent>? subAgents = null, AiSubAgentCallContext? subContext = null,
-        IAiSubAgentInvoker? subAgentInvoker = null)
+        IAiSubAgentInvoker? subAgentInvoker = null, IReadOnlySet<string>? autoExecutableWriteTools = null)
     {
         var functions = await catalog.BuildTurnFunctionsAsync(new AiTurnToolsetRequest(isSuperAdmin, roleIds, skills,
-            excludeWriteTools, SkillRefs: null, subAgents ?? [], subContext, subAgentInvoker, TurnScope: null));
+            excludeWriteTools, SkillRefs: null, subAgents ?? [], subContext, subAgentInvoker, TurnScope: null,
+            AutoExecutableWriteTools: autoExecutableWriteTools));
         return [.. functions];
     }
 
@@ -672,6 +726,9 @@ public class AiToolCatalogTests
 
     private static AIFunction BuiltinServerTime()
         => AIFunctionFactory.Create((Func<string>)GetServerTime, "get_server_time", "服务端时间");
+
+    private static AIFunction BuiltinSaveMemory()
+        => AIFunctionFactory.Create((Func<string>)(() => "{}"), AiToolCatalog.SaveMemoryToolName, "保存记忆");
 
     private static AIFunction McpFunction(string description)
         => AIFunctionFactory.Create((Func<string>)(() => description), McpToolName, description);

@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai.Chat.Turns;
+using MudAdmin.Ai.Tools;
 
 using NSubstitute;
 
@@ -60,7 +61,7 @@ public sealed class AiSubAgentRuntimeTests
             Substitute.For<IAiTurnRecorder>(),
             Substitute.For<IAiResponseFinalizer>(),
             Substitute.For<IIdGenerator>(),
-            NullLogger<AiTurnEngine>.Instance);
+            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
     }
 
     private static AiPublishedAgent BuildSubAgent(long agentId) => new(

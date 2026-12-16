@@ -790,3 +790,9 @@ export interface AiMyQuotaVo {
   /** 来源中文名（后端兜底文案） */
   sourceName: string;
 }
+
+/**
+ * 自动运行记录契约拆分为独立文件：本文件已 57+ 导出，
+ * 新增运行态类型时写入 `./agent-run.js` 并在此 re-export。
+ */
+export * from './agent-run.js';

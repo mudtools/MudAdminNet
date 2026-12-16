@@ -88,6 +88,8 @@ public static class AiServiceCollectionExtensions
         // 系统文档只读工具（薄封装 IAiDocumentReader；模块缺失时 Available=false，工具不登记）。
         // 单轮预算不在此注册：每次模型尝试由编排层创建 AiTurnToolScope 后随闭包传入。
         services.AddScoped<AiDocumentToolService>();
+        // 自动运行轮次预算：顶层请求初始化一次，逐尝试/子智能体调用共享同一实例
+        services.AddScoped<AiAutoRunBudget>();
         // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade；模块未装配时端口不可解析，工具不登记。
         services.AddScoped<WorkflowAiToolService>();
         // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade；调度适配器未装配时端口不可解析，工具不登记。

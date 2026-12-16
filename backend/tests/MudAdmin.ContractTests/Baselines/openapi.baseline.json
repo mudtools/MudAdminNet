@@ -1,5 +1,14 @@
 {
   "operations": {
+    "DELETE /ai/agent-run/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/agent/{agentId}/draft": {
       "parameters": [
         "path:agentId"
@@ -614,6 +623,41 @@
     "DELETE /workflow/triggers/{ids}": {
       "parameters": [
         "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent-run/page": {
+      "parameters": [
+        "query:BeginUtc",
+        "query:EndExclusiveUtc",
+        "query:JobId",
+        "query:OwnerUserId",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent-run/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent-run/{id}/trail": {
+      "parameters": [
+        "path:id",
+        "query:proposalLimit",
+        "query:turnLimit"
       ],
       "requestBodies": [],
       "responses": [
@@ -3820,6 +3864,33 @@
         "200"
       ]
     },
+    "POST /ai/agent-run/{id}/cancel": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/agent-run/{id}/redeliver": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/agent-run/{id}/retry": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/agent/draft": {
       "parameters": [],
       "requestBodies": [
@@ -6844,6 +6915,77 @@
       "enabled": "boolean",
       "prompt": "string?"
     },
+    "AiAgentRunDetails": {
+      "id": "any",
+      "runKey": "string",
+      "jobId": "any",
+      "jobName": "string",
+      "status": "string",
+      "runIdentity": "string",
+      "ownerUserId": "any",
+      "executedUserId": "any",
+      "sessionId": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "attempts": "union(integer|string)",
+      "usedTurns": "union(integer|string)",
+      "maxTurns": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "errorCode": "string?",
+      "errorMessage": "string?",
+      "resultSummary": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "deliveryStatus": "string",
+      "createTime": "any",
+      "toolCalls": "array<$ref:AiToolCallTrace>?"
+    },
+    "AiAgentRunListItem": {
+      "id": "any",
+      "runKey": "string",
+      "jobId": "any",
+      "jobName": "string",
+      "status": "string",
+      "runIdentity": "string",
+      "ownerUserId": "any",
+      "attempts": "union(integer|string)",
+      "usedTurns": "union(integer|string)",
+      "maxTurns": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "errorCode": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "deliveryStatus": "string",
+      "createTime": "any"
+    },
+    "AiAgentRunProposalItem": {
+      "id": "any",
+      "toolKey": "string",
+      "status": "string",
+      "expireTime": "any",
+      "createTime": "any"
+    },
+    "AiAgentRunTrailResult": {
+      "id": "any",
+      "runKey": "string",
+      "jobId": "any",
+      "jobName": "string",
+      "status": "string",
+      "ownerUserId": "any",
+      "executedUserId": "any",
+      "sessionId": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "usedTurns": "union(integer|string)",
+      "maxTurns": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "toolCalls": "array<$ref:AiToolCallTrace>",
+      "turns": "array<$ref:AiSessionTurnItem>",
+      "proposals": "array<$ref:AiAgentRunProposalItem>"
+    },
     "AiAgentSkillsConfig": {
       "toolNames": "array<string>?",
       "mcpServerIds": "array<string>?",
@@ -6856,6 +6998,11 @@
       "agentVersionId": "any",
       "versionNo": "union(integer|string)",
       "status": "string"
+    },
+    "AiAutoRunContext": {
+      "runKey": "string",
+      "autoExecutableWriteTools": "array<string>?",
+      "maxTurns": "union(integer|string)?"
     },
     "AiChatAttachment": {
       "kind": "string",
@@ -6907,7 +7054,12 @@
       "citations": "array<$ref:AiChatCitation>?",
       "reasoningContent": "string?",
       "recommendedQuestions": "array<string>?",
-      "effectiveParameters": "oneOf($ref:AiAgentModelParameters|null)"
+      "effectiveParameters": "oneOf($ref:AiAgentModelParameters|null)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "toolCalls": "union(integer|string)",
+      "budgetExceeded": "boolean",
+      "toolCallTraces": "array<$ref:AiToolCallTrace>?"
     },
     "AiChatRequest": {
       "sessionId": "string?",
@@ -6916,7 +7068,8 @@
       "agentId": "any",
       "knowledgeBaseId": "any",
       "override": "oneOf($ref:AiSamplingOverride|null)",
-      "previewAgentVersionId": "any"
+      "previewAgentVersionId": "any",
+      "autoRun": "oneOf($ref:AiAutoRunContext|null)"
     },
     "AiContextUsage": {
       "usedTokens": "union(integer|string)",
@@ -7673,6 +7826,11 @@
       "success": "boolean",
       "message": "string",
       "billCode": "string?"
+    },
+    "AiToolCallTrace": {
+      "name": "string",
+      "resultSummary": "string?",
+      "durationMs": "union(integer|string)?"
     },
     "AiToolGrantRequest": {
       "toolKey": "string",
@@ -9252,6 +9410,10 @@
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
     },
+    "PageResultOfAiAgentRunListItem": {
+      "total": "any",
+      "rows": "array<$ref:AiAgentRunListItem>?"
+    },
     "PageResultOfAiKnowledgeCatalogDocumentVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeCatalogDocumentVo>?"
@@ -9501,6 +9663,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiAgentPublishCheckResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiAgentRunDetails": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAgentRunDetails|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiAgentRunTrailResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAgentRunTrailResult|null)",
       "errorCode": "string?"
     },
     "ROfAiChatReply": {
@@ -10335,6 +10509,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "any",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiAgentRunListItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiAgentRunListItem|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeCatalogDocumentVo": {

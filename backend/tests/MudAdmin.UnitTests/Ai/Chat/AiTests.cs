@@ -789,7 +789,8 @@ public class AiTests
                 NullLogger<AiMemoryAugmenter>.Instance),
             new AiHistoryAssembler(sessionStore, summarizer ?? new NeverSummarizer(), counter, recorder,
                 monitor, TimeProvider.System, user, NullLogger<AiHistoryAssembler>.Instance),
-            new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor));
+            new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor,
+                new AiAutoRunBudget()));
         var engine = new AiTurnEngine(planner,
             new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance)),
             new AiModelFallbackResolver(registry ?? new StubModelRegistry(model ?? Model()),
@@ -802,7 +803,7 @@ public class AiTests
             new AiResponseFinalizer(masker, [], [], monitor, user,
                 NullLogger<AiResponseFinalizer>.Instance),
             new IncrementingIdGenerator(),
-            NullLogger<AiTurnEngine>.Instance);
+            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
         return new AiChatTurnService(engine);
     }
 

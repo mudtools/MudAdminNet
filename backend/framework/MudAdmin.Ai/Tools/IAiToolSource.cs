@@ -35,7 +35,8 @@ public sealed record AiToolSourceContext(
     IAiSubAgentInvoker? SubAgentInvoker,
     AiTurnToolScope? TurnScope,
     bool IncludeAllSubAgents = false,
-    bool IncludeAllSkills = false)
+    bool IncludeAllSkills = false,
+    IReadOnlySet<string>? AutoExecutableWriteTools = null)
 {
     /// <summary>授权页列举口径：超管视角、无轮级作用域、不做 ask 写过滤，子智能体与技能按当前端全量列出。</summary>
     public static AiToolSourceContext Listing()
@@ -73,4 +74,5 @@ public sealed record AiTurnToolsetRequest(
     IAiSubAgentInvoker? SubAgentInvoker,
     AiTurnToolScope? TurnScope,
     bool IncludeAllSubAgents = false,
-    bool IncludeAllSkills = false);
+    bool IncludeAllSkills = false,
+    IReadOnlySet<string>? AutoExecutableWriteTools = null);

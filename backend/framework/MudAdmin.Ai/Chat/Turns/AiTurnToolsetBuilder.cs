@@ -21,7 +21,8 @@ internal sealed partial class AiTurnToolsetBuilder(
     IAiAgentRuntimeReader agentRuntimeReader,
     ICurrentClientDomain clientDomain,
     ICurrentUser currentUser,
-    IOptionsMonitor<AiOptions> options)
+    IOptionsMonitor<AiOptions> options,
+    AiAutoRunBudget autoRunBudget)
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
     public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
@@ -44,6 +45,11 @@ internal sealed partial class AiTurnToolsetBuilder(
             Proposals = new AiToolProposalState(),
             DocumentBudget = documentBudget
         };
+        // 每次尝试都是全新提案槽位：旧尝试的待确认动作不得漏到本次或运行票据上
+        if (preparation.AutoRun is { } autoRun)
+        {
+            autoRun.PendingAction = null;
+        }
 
         IReadOnlyList<AiPublishedAgent> subAgents = [];
         AiSubAgentCallContext? subContext = null;
@@ -57,20 +63,23 @@ internal sealed partial class AiTurnToolsetBuilder(
                 subAgents = (await agentRuntimeReader.ListPublishedByIdsAsync(preparation.Agent.SubAgentIds,
                     domain, ct)).Where(sub => preparation.Agent.SubAgentIds.Contains(sub.AgentId)).ToArray();
                 subContext = new AiSubAgentCallContext(call.TurnId, call.Depth + 1,
-                    preparation.SessionId, call.MaxReferenceDepth, Preview: preparation.Preview);
+                    preparation.SessionId, call.MaxReferenceDepth, Preview: preparation.Preview,
+                    AutoRun: preparation.AutoRun);
             }
 
             var request = new AiTurnToolsetRequest(currentUser.IsAdmin, RoleIds(currentUser),
                 preparation.Agent.RuntimeSkills,
                 ExcludeWriteTools: string.Equals(preparation.ChatMode, AiChatModes.Ask, StringComparison.Ordinal),
-                preparation.Agent.SkillRefs, subAgents, subContext, subAgentInvoker, toolScope);
+                preparation.Agent.SkillRefs, subAgents, subContext, subAgentInvoker, toolScope,
+                AutoExecutableWriteTools: preparation.AutoRun?.AutoExecutableWriteTools);
             var visibleTools = await toolCatalog.BuildTurnFunctionsAsync(request, ct);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
                 Math.Max(1, settings.Tools.MaxTotalResultChars));
             tools.AddRange(visibleTools.Select(function =>
-                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget)));
+                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget,
+                    autoRun: preparation.AutoRun is null ? null : autoRunBudget)));
         }
 
         return new AiToolsetBuild(tools, new AiTurnAttemptScope

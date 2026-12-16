@@ -51,6 +51,27 @@
     "AiAgentController.Versions": [
       "ai:agent:query"
     ],
+    "AiAgentRunController.Cancel": [
+      "ai:agent-run:cancel"
+    ],
+    "AiAgentRunController.Detail": [
+      "ai:agent-run:list"
+    ],
+    "AiAgentRunController.Page": [
+      "ai:agent-run:list"
+    ],
+    "AiAgentRunController.Redeliver": [
+      "ai:agent-run:redeliver"
+    ],
+    "AiAgentRunController.Remove": [
+      "ai:agent-run:remove"
+    ],
+    "AiAgentRunController.Retry": [
+      "ai:agent-run:retry"
+    ],
+    "AiAgentRunController.Trail": [
+      "ai:agent-run:list"
+    ],
     "AiChatController.Chat": [
       "ai:chat:use"
     ],
@@ -1791,6 +1812,11 @@
     ]
   },
   "codes": [
+    "ai:agent-run:cancel",
+    "ai:agent-run:list",
+    "ai:agent-run:redeliver",
+    "ai:agent-run:remove",
+    "ai:agent-run:retry",
     "ai:agent:add",
     "ai:agent:archive",
     "ai:agent:edit",

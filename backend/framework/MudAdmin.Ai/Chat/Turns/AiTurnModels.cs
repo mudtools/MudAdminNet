@@ -43,7 +43,8 @@ internal sealed record AiTurnPreparation(
     IReadOnlyList<AiChatCitation> Citations,
     string? NoHitReply,
     bool IsSubAgentThread,
-    AiSamplingOverride? SamplingOverride = null);
+    AiSamplingOverride? SamplingOverride = null,
+    AiAutoRunContext? AutoRun = null);
 
 /// <summary>
 /// 单个模型尝试的执行计划：每次尝试（主模型 + 每次降级重投）一份，
@@ -78,7 +79,8 @@ internal sealed record AiTurnPreparedInput(
     long? KnowledgeBaseId,
     string? ModelKey,
     AiSamplingOverride? Override,
-    long? PreviewAgentVersionId);
+    long? PreviewAgentVersionId,
+    AiAutoRunContext? AutoRun = null);
 
 /// <summary>
 /// 智能体与模型解析结果：发布快照、作用域、生效模型（快照参数 + 本轮覆盖）、

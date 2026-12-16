@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
+using MudAdmin.Api.Contracts.Ai;
+
 namespace MudAdmin.Ai.Chat.Turns;
 
 /// <summary>
@@ -30,8 +32,10 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         var session = await agent.CreateSessionAsync(ct);
         var response = await agent.RunAsync(plan.Messages, session, cancellationToken: ct);
 
+        var usage = MessageUsage(response.Messages);
+        var traces = plan.Preparation.AutoRun is null ? null : ExtractToolCallTraces(response);
         return new AiModelRunResult(PickAnswer(response), PickReasoning(response.Messages),
-            MessageUsage(response.Messages).InputTokens, MessageUsage(response.Messages).OutputTokens);
+            usage.InputTokens, usage.OutputTokens, traces);
     }
 
     /// <summary>打开流式调用并预取首个增量，把首帧前失败抽成可判断结果。</summary>
@@ -164,6 +168,46 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
     private static string PickAnswer(AgentResponse response)
         => response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
            ?? response.Text;
+
+    /// <summary>提取本轮工具调用轨迹：按调用顺序配对 FunctionCall/FunctionResult；结果摘要截断防单行膨胀。</summary>
+    private static IReadOnlyList<AiToolCallTrace>? ExtractToolCallTraces(AgentResponse response)
+    {
+        var order = new List<string>();
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var results = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var message in response.Messages)
+        {
+            foreach (var content in message.Contents)
+            {
+                if (content is FunctionCallContent call && !string.IsNullOrWhiteSpace(call.CallId))
+                {
+                    if (names.TryAdd(call.CallId, string.IsNullOrWhiteSpace(call.Name) ? "tool" : call.Name))
+                    {
+                        order.Add(call.CallId);
+                    }
+                }
+                else if (content is FunctionResultContent result && !string.IsNullOrWhiteSpace(result.CallId))
+                {
+                    results[result.CallId] = TruncateTrace(result.Result);
+                }
+            }
+        }
+
+        return order.Count == 0
+            ? null
+            : order.Select(callId => new AiToolCallTrace(names[callId], results.GetValueOrDefault(callId))).ToList();
+    }
+
+    private static string? TruncateTrace(object? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var text = value.ToString();
+        return string.IsNullOrEmpty(text) || text.Length <= 500 ? text : text[..500];
+    }
 
     /// <summary>提取思考内容（只识别框架原生 <see cref="TextReasoningContent"/>，不解析自定义协议）。</summary>
     private static string ExtractReasoning(IEnumerable<AIContent> contents)

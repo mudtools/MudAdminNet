@@ -46,5 +46,6 @@ internal sealed record AiModelToolCompleted(string CallId) : AiModelStreamEvent;
 /// <summary>上游用量增量（引擎按帧累加，未回传时为 0）。</summary>
 internal sealed record AiModelUsage(int InputTokens, int OutputTokens) : AiModelStreamEvent;
 
-/// <summary>非流式模型调用结果：最终回答、思考原文与本轮 token 用量。</summary>
-internal sealed record AiModelRunResult(string Answer, string? Reasoning, int InputTokens, int OutputTokens);
+/// <summary>非流式模型调用结果：最终回答、思考原文与本轮 token 用量；自动运行时附加工具调用轨迹。</summary>
+internal sealed record AiModelRunResult(string Answer, string? Reasoning, int InputTokens, int OutputTokens,
+    IReadOnlyList<AiToolCallTrace>? ToolCallTraces = null);

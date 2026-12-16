@@ -153,7 +153,9 @@ builder.Services.AddMudAdminInstall(builder.Configuration, builder.Environment.C
 builder.Services.AddMudAdminScheduling(builder.Configuration,
     typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
     AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
-    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly);
+    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly,
+    // 自动运行触发器：本端只用于创建/校验自定义任务时的执行器与 Schema 解析，不执行
+    typeof(MudAdmin.Ai.Automation.AiAgentRunExecutor).Assembly);
 
 // 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
 builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");
@@ -207,6 +209,13 @@ if (pushOptions.Enabled)
         sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
 }
+
+// 自动运行运行时：常驻轮询领取 Pending，执行引擎按任务策略驱动会话（宿主不限流，网关由 Ai:Automation 控制）
+builder.Services.AddScoped<MudAdmin.Application.System.SysMessageService>();
+builder.Services.AddScoped<MudAdmin.Api.Contracts.Push.IMessageService>(
+    sp => sp.GetRequiredService<MudAdmin.Application.System.SysMessageService>());
+builder.Services.AddScoped<MudAdmin.Api.Automation.AiAgentRunEngine>();
+builder.Services.AddHostedService<MudAdmin.Api.Automation.AiAgentRuntime>();
 
 // L2 动态解析当前 Redis 库号，避免热切换后持有旧 IDatabase
 

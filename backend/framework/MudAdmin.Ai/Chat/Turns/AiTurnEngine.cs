@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Ai.Tools;
 using MudAdmin.Application.Ai.Ports;
 
 namespace MudAdmin.Ai.Chat.Turns;
@@ -31,7 +32,8 @@ internal sealed partial class AiTurnEngine(
     IAiTurnRecorder recorder,
     IAiResponseFinalizer finalizer,
     IIdGenerator idGenerator,
-    ILogger<AiTurnEngine> logger) : IAiSubAgentInvoker
+    ILogger<AiTurnEngine> logger,
+    AiAutoRunBudget autoRunBudget) : IAiSubAgentInvoker
 {
     /// <summary>顶层非流式对话：返回聚合回复，内部仍复用状态机的统一收尾。</summary>
     public async Task<AiChatReply> RunAsync(AiChatRequest request, IAiTurnEventSink sink,
@@ -66,7 +68,7 @@ internal sealed partial class AiTurnEngine(
             context.MaxReferenceDepth, subAgent.AgentId, context.Preview);
         var request = new AiChatRequest(NormalizeThreadId(threadId),
             [new AiChatMessage("user", input)], AgentId: subAgent.AgentId,
-            PreviewAgentVersionId: context.Preview ? 0 : null);
+            PreviewAgentVersionId: context.Preview ? 0 : null, AutoRun: context.AutoRun);
 
         try
         {
@@ -101,9 +103,11 @@ internal sealed partial class AiTurnEngine(
         var usageRecorded = false;
         AiTurnAttemptPlan plan = null!;
         var tokens = new TokenUsage(0, 0);
+        IReadOnlyList<AiToolCallTrace>? traces = null;
 
         try
         {
+            BeginAutoRunBudget(request);
             (var preparation, var firstPlan) = await planner.PrepareAsync(request, call, this, ct);
             plan = firstPlan;
             if (!preparation.Preview)
@@ -125,7 +129,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 await sink.OnNoHitAsync(plan, visible, ct);
-                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: []);
+                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens);
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 success = true;
                 return (noHitReply, tokens);
@@ -138,6 +142,11 @@ internal sealed partial class AiTurnEngine(
                 {
                     result = await runner.InvokeAsync(plan, ct);
                     tokens = new TokenUsage(result.InputTokens, result.OutputTokens);
+                    traces = result.ToolCallTraces;
+                    if (preparation.AutoRun is { } autoRun)
+                    {
+                        autoRun.PendingAction = plan.AttemptScope.ToolScope.Proposals.TakePending();
+                    }
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
@@ -191,7 +200,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 var reply = BuildReply(plan, answer, finalizer.PersistableReasoning(reasoning),
-                    recommendations);
+                    recommendations, tokens, traces);
                 await sink.OnCompletedAsync(plan, reply, ct);
                 success = true;
                 return (reply, tokens);
@@ -231,6 +240,7 @@ internal sealed partial class AiTurnEngine(
         var degradedChain = new List<string>();
         var toolCalls = new Dictionary<string, (string Name, string ToolName, long Started, string? SubAgentName)>(
             StringComparer.Ordinal);
+        List<AiToolCallTrace>? traces = null;
         var answer = new StringBuilder();
         var reasoning = new StringBuilder();
         var tokens = new TokenUsage(0, 0);
@@ -278,7 +288,7 @@ internal sealed partial class AiTurnEngine(
                 served = quotaSettled;
 
                 await sink.OnNoHitAsync(plan, visible, ct);
-                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: []);
+                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens);
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 return (noHitReply, tokens);
             }
@@ -353,6 +363,13 @@ internal sealed partial class AiTurnEngine(
                                     + $"{info.InputTokens}/{info.OutputTokens} token）"
                                 : $"{state.Name}完成（{Math.Max(0, (int)elapsed)}ms）";
                             await sink.OnPhaseAsync(plan, "tool_result", phaseText, subAgentInfo, ct);
+
+                            if (plan.Preparation.AutoRun is not null)
+                            {
+                                traces ??= [];
+                                traces.Add(new AiToolCallTrace(state.ToolName,
+                                    ResultSummary: null, DurationMs: Math.Max(0, (int)elapsed)));
+                            }
 
                             if (plan.AttemptScope.ToolScope.Proposals.TakePending() is { } pending)
                             {
@@ -434,7 +451,7 @@ internal sealed partial class AiTurnEngine(
             }
 
             var reply = BuildReply(plan, answer.ToString(), finalizer.PersistableReasoning(reasoning.ToString()),
-                recommendations);
+                recommendations, tokens, traces);
             await sink.OnCompletedAsync(plan, reply, ct);
             return (reply, tokens);
         }
@@ -486,12 +503,36 @@ internal sealed partial class AiTurnEngine(
         return name;
     }
 
+    /// <summary>顶层请求只初始化一次自动运行预算；子轮复用同一作用域实例，不重置已消耗计数。</summary>
+    private void BeginAutoRunBudget(AiChatRequest request)
+    {
+        if (request.AutoRun is { } autoRun && autoRunBudget is not null && !autoRunBudget.IsActive)
+        {
+            autoRunBudget.Begin(autoRun.RunKey, Math.Max(1, autoRun.MaxTurns ?? 1));
+        }
+    }
+
     /// <summary>构建聚合回复：引用恒为集合（空命中回传空列表），推荐为空列表时回落 null。</summary>
-    private static AiChatReply BuildReply(AiTurnAttemptPlan plan, string content, string? reasoning,
-        IReadOnlyList<string> recommendations)
-        => new(plan.Preparation.SessionId, content, plan.Model.ModelName, plan.Model.ModelKey, plan.DegradedFrom,
-            plan.Preparation.Citations, reasoning,
-            recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters);
+    private AiChatReply BuildReply(AiTurnAttemptPlan plan, string content, string? reasoning,
+        IReadOnlyList<string> recommendations, TokenUsage tokens,
+        IReadOnlyList<AiToolCallTrace>? traces = null)
+    {
+        var reply = new AiChatReply(plan.Preparation.SessionId, content, plan.Model.ModelName, plan.Model.ModelKey,
+            plan.DegradedFrom, plan.Preparation.Citations, reasoning,
+            recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters,
+            InputTokens: tokens.Input, OutputTokens: tokens.Output);
+        if (plan.Preparation.AutoRun is null)
+        {
+            return reply;
+        }
+
+        return reply with
+        {
+            ToolCalls = autoRunBudget?.Calls ?? 0,
+            BudgetExceeded = autoRunBudget?.Exceeded ?? false,
+            ToolCallTraces = traces is { Count: > 0 } ? traces : null
+        };
+    }
 
     /// <summary>落库轮次：空正文由端口短路，子轮标记随计划传入。</summary>
     private Task AppendIfNeededAsync(AiTurnAttemptPlan plan, string assistantContent, TokenUsage tokens,

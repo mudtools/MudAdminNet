@@ -53,6 +53,9 @@ public static class ApplicationExtensions
         services.TryAddScoped<IAiContextUsageProvider, NullAiContextUsageProvider>();
         services.TryAddScoped<IAiMemoryVectorSync, NullAiMemoryVectorSync>();
 
+        // 自动运行结果投递：引擎终态路径与人工重投命令共用；各宿主经通用装配即可解析，避免漏注导致容器校验失败
+        services.TryAddScoped<Ai.Automation.AiAgentRunDeliverer>();
+
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));
 

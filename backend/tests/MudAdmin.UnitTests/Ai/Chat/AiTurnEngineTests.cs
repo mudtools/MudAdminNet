@@ -280,7 +280,7 @@ public sealed class AiTurnEngineTests
         var engine = new AiTurnEngine(planner, runner,
             new AiModelFallbackResolver(fallbackRegistry, NullLogger<AiModelFallbackResolver>.Instance),
             ledger, usage, recorder, finalizer ?? new FakeFinalizer(), ids,
-            NullLogger<AiTurnEngine>.Instance);
+            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
         return (engine, planner);
     }
 

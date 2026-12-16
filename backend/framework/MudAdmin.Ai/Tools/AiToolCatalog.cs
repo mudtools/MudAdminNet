@@ -134,6 +134,15 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     private static readonly IReadOnlySet<string> EmptyGranted = new HashSet<string>(StringComparer.Ordinal);
 
     private readonly IEnumerable<IAiToolSource> _sources;
+
+    /// <summary>
+    /// 记忆写入类工具：自动运行恒剔——无人值守任务不应改写用户长期记忆（既无人工确认，也无归属语义）。
+    /// </summary>
+    private static readonly HashSet<string> MemoryWriteToolNames = new(StringComparer.Ordinal)
+    {
+        SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName
+    };
+
     private readonly IAiToolGrantProvider _grantProvider;
     private readonly IOptionsMonitor<AiOptions> _aiOptions;
     private readonly ILogger<AiToolCatalog> _logger;
@@ -179,7 +188,8 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     private static AiToolSourceContext ToContext(AiTurnToolsetRequest request)
         => new(request.IsSuperAdmin, request.RoleIds, request.Skills, request.ExcludeWriteTools,
             request.SkillRefs, request.SubAgents, request.SubContext, request.SubAgentInvoker,
-            request.TurnScope, request.IncludeAllSubAgents, request.IncludeAllSkills);
+            request.TurnScope, request.IncludeAllSubAgents, request.IncludeAllSkills,
+            request.AutoExecutableWriteTools);
 
     private async Task<IReadOnlyList<AiToolEntry>> ResolveAsync(AiToolSourceContext context, CancellationToken ct)
     {
@@ -189,6 +199,18 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         if (context.ExcludeWriteTools)
         {
             entries = entries.Where(entry => !entry.Descriptor.WritesData).ToList();
+        }
+
+        // 自动运行：在既有裁剪之后再按任务级白名单收敛写工具，并恒剔记忆写入；
+        // 未授权写工具对模型不可见，从源头消除「提案无法自动闭环」的静默失败。
+        // null 表示交互模式，行为完全不变。
+        if (context.AutoExecutableWriteTools is not null)
+        {
+            entries = entries
+                .Where(entry => !entry.Descriptor.WritesData
+                             || (context.AutoExecutableWriteTools.Contains(entry.Descriptor.Name)
+                                 && !MemoryWriteToolNames.Contains(entry.Descriptor.Name)))
+                .ToList();
         }
 
         // 授权过滤必须先于工具数预算：先按可见性裁掉无授权工具，再按优先级取前 N，
