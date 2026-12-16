@@ -134,7 +134,7 @@ public sealed partial class RetrievalTargetPreparer(
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "检索参数 {Parameter} 请求值 {Requested} 超出系统上限，已按 {Actual} 执行（BUG-03：不再静默截断）")]
+            Message = "检索参数 {Parameter} 请求值 {Requested} 超出系统上限，已按 {Actual} 执行（不再静默截断）")]
         public static partial void RetrievalCandidateCap(ILogger logger, string parameter, int requested, int actual);
     }
 }
