@@ -222,6 +222,25 @@ new WorkflowEntityMappings().Apply(_fsql);
     }
 
     [Fact]
+    public async Task 渲染_Word模板输出PDF()
+    {
+        _files.Put(TemplateOssId, BuildDocx("申请人：${applicant}，请假 ${days} 天"), "leave.docx");
+        var id = await new AddFlowPrintTemplateCommandHandler(_repository, _files)
+            .Handle(new AddFlowPrintTemplateCommand(NewBody()), CancellationToken.None);
+        await SeedFormDataAsync();
+
+        var handler = RenderHandler();
+        var result = await handler.Handle(new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo
+        {
+            DataId = DataId
+        }), CancellationToken.None);
+
+        Assert.Equal("application/pdf", result.ContentType);
+        Assert.True(result.Content.Length > 4);
+        Assert.Equal("%PDF"u8.ToArray(), result.Content[..4]);
+    }
+
+    [Fact]
     public async Task 渲染_HTML模板输出PDF()
     {
         _files.Put(TemplateOssId, Encoding.UTF8.GetBytes(
