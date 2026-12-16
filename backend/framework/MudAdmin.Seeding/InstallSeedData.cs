@@ -22,7 +22,8 @@ public sealed record ClientSeed(
     int Timeout,
     string? MinClientVersion = null);
 
-public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
+/// <param name="Password">初始密码；为空表示创建时加密随机生成（仅共享演示账号使用，生成结果经导入消息返回一次）。</param>
+public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string? Password = null);
 
 /// <summary>安装向导核心种子定义的单一数据源；模块专属数据由各模块 <see cref="IInstallSeedContributor"/> 声明。</summary>
 internal static class InstallSeedData
@@ -49,6 +50,23 @@ internal static class InstallSeedData
     /// <summary>演示账号统一初始密码（test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
+    // 公网演示站点：共享账号 + 白名单最小权限角色（ID 落演示数据段）
+
+    /// <summary>演示部门 ID（共享账号所属；角色「本部门及以下」数据范围自动限定到该部门及其子级）。</summary>
+    public const long DemoDeptId = 1761000000000000110L;
+
+    /// <summary>演示管理员角色 ID（公网演示站点共享账号专属）。</summary>
+    public const long DemoViewerRoleId = 1761900000000000005L;
+
+    /// <summary>公网演示站点共享账号用户 ID。</summary>
+    public const long DemoAccountUserId = 1761900000000000006L;
+
+    /// <summary>公网演示站点共享账号用户名。</summary>
+    public const string DemoAccountUserName = "demo";
+
+    /// <summary>共享账号随机初始密码长度（去混淆字符集）。</summary>
+    public const int DemoAccountPasswordLength = 16;
+
     // 部门
 
     public const long RootDeptId = 1761000000000000100L;
@@ -67,7 +85,8 @@ internal static class InstallSeedData
         new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4, Demo: true),
         new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5, Demo: true),
         new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1, Demo: true),
-        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
+        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true),
+        new(DemoDeptId, RootDeptId, "0,1761000000000000100", "演示部门", 3, Demo: true)
     ];
 
     // 岗位
@@ -91,7 +110,30 @@ internal static class InstallSeedData
     public static IReadOnlyList<RoleSeed> ExtraRoles =>
     [
         new(DeptScopeRoleId, "本部门及以下", "test1", 3, "4", "演示角色：本部门及以下数据权限"),
-        new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限")
+        new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限"),
+        // 数据范围「本部门及以下」：共享账号只能看演示部门及其子级的数据，无需 sys_role_dept 授权行
+        new(DemoViewerRoleId, "演示管理员", "demo_viewer", 5, "4", "公网演示站点共享账号：白名单最小权限")
+    ];
+
+    /// <summary>
+    /// 公网演示站点共享账号的白名单权限码（唯一授权来源）：只有此列中的菜单会被授权，
+    /// 未列出的一律不可见、不可调用。新增展示能力必须显式加入本列，禁止默认开放。
+    /// </summary>
+    public static IReadOnlyList<string> DemoViewerMenuPerms =>
+    [
+        // AI 对话（必放）
+        "ai:chat:use", "ai:agent:query",
+        "ai:knowledge:list", "ai:knowledge:query", "ai:knowledge:read",
+        "ai:knowledge:document:list", "ai:knowledge:reference:list",
+        // 工作流（只读 + 请假发起）
+        "workflow:instance:currentList", "workflow:instance:list", "workflow:instance:query",
+        "workflow:task:list", "workflow:task:start",
+        "workflow:definition:list", "workflow:definition:query",
+        "workflow:form:list", "workflow:form:query", "workflow:form:data:list", "workflow:form:data:query",
+        "workflow:leave:list", "workflow:leave:query", "workflow:leave:add", "workflow:leave:edit",
+        // 文档中心（只读）
+        "document:list", "document:document:preview", "document:document:download",
+        "document:category:list", "document:tag:list", "document:report:view"
     ];
 
     // 演示用户（test/test1）
@@ -99,7 +141,9 @@ internal static class InstallSeedData
     public static IReadOnlyList<DemoUserSeed> DemoUsers =>
     [
         new(1761100000000000003L, DeptScopeUserDeptId, "test", "本部门及以下 密码666666", DeptScopeRoleId, DemoUserPassword),
-        new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword)
+        new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword),
+        // 共享账号不注入固定密码：创建时随机生成并经导入消息返回一次
+        new(DemoAccountUserId, DemoDeptId, DemoAccountUserName, "演示管理员", DemoViewerRoleId)
     ];
 
     // 菜单主键（固定值保证重复安装幂等）

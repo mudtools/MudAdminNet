@@ -42,6 +42,9 @@ public static class SystemConstants
     /// <summary>超级管理员角色 roleKey</summary>
     public const string SuperAdminRoleKey = "superadmin";
 
+    /// <summary>公网演示站点共享账号用户ID（自助改密守卫用；种子定义见 InstallSeedData）</summary>
+    public const long DemoAccountUserId = 1761900000000000006L;
+
     /// <summary>顶级父节点ID（源 Constants.TOP_PARENT_ID）</summary>
     public const long TopParentId = 0L;
 

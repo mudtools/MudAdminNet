@@ -268,16 +268,30 @@ public sealed partial class InstallService
             }).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        // 演示账号（test/test1）与"演示数据已写入"标记：只在本次勾选演示时创建，关闭时明确写入 false
-        var demoCreated = demoData ? await _demoSeeder.SeedUsersAsync(fsql, cancellationToken) : 0;
+        // 演示账号（test/test1/共享账号）与"演示数据已写入"标记：只在本次勾选演示时创建，关闭时明确写入 false
+        var demoUsers = demoData
+            ? await _demoSeeder.SeedUsersAsync(fsql, cancellationToken)
+            : new DemoDataSeeder.DemoUserSeedResult(0, []);
+        if (demoUsers.Credentials.Count > 0)
+        {
+            // 共享账号创建后补白名单授权；角色与菜单已在前面的组织/同步步骤落库
+            await DemoDataSeeder.SeedDemoViewerGrantsAsync(fsql, cancellationToken);
+        }
         await DemoDataSeeder.MarkAppliedAsync(fsql, demoData, cancellationToken);
 
         var adminMessage = adminUser is null
             ? $"超级管理员 {admin.UserName} 已创建"
             : $"超级管理员 {admin.UserName} 已按本次安装配置更新";
-        return demoCreated > 0
-            ? $"{adminMessage}；已创建 {demoCreated} 个演示账号（test/test1，初始密码 {InstallSeedData.DemoUserPassword}）"
-            : adminMessage;
+        var demoMessage = demoUsers.CreatedCount == 0
+            ? "未创建演示账号"
+            : $"已创建 {demoUsers.CreatedCount} 个演示账号（test/test1 初始密码 {InstallSeedData.DemoUserPassword}）";
+        if (demoUsers.Credentials.Count > 0)
+        {
+            demoMessage += "；" + string.Join("；", demoUsers.Credentials.Select(
+                credential => $"共享账号 {credential.UserName} 初始密码 {credential.Password}（仅本次展示，请立即分发并妥善保存）"));
+        }
+
+        return $"{adminMessage}；{demoMessage}";
     }
 
     private async Task MarkInstallCompletedAsync(InstallSpec spec, CancellationToken cancellationToken)
@@ -631,9 +645,12 @@ public sealed partial class InstallService
             problems.Add($"演示数据标记与本次安装不一致（期望 {expectedDemoFlag}，实际 {demoFlag ?? "缺失"}）");
         }
 
+        var demoViewerRoleExists = await fsql.Select<SysRole>()
+            .Where(role => role.RoleId == InstallSeedData.DemoViewerRoleId)
+            .AnyAsync(cancellationToken);
         if (spec.DemoData)
         {
-            if (!selfScopeRoleExists || !deptScopeRoleExists)
+            if (!selfScopeRoleExists || !deptScopeRoleExists || !demoViewerRoleExists)
             {
                 problems.Add("演示角色初始化不完整");
             }
@@ -642,13 +659,30 @@ public sealed partial class InstallService
             {
                 problems.Add($"缺少 {missingDemoUsers.Count} 个演示账号");
             }
+            if (demoViewerRoleExists)
+            {
+                // 红线：共享账号授权必须严格是白名单子集，出现白名单外授权即安装不自检通过
+                var grantedDemoMenuIds = await fsql.Select<SysRoleMenu>()
+                    .Where(roleMenu => roleMenu.RoleId == InstallSeedData.DemoViewerRoleId)
+                    .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken);
+                var grantedDemoPerms = await fsql.Select<SysMenu>()
+                    .Where(menu => grantedDemoMenuIds.Contains(menu.MenuId))
+                    .ToListAsync(menu => menu.Perms!, cancellationToken);
+                var whitelist = InstallSeedData.DemoViewerMenuPerms.ToHashSet(StringComparer.Ordinal);
+                var extra = grantedDemoPerms.Where(perms => !whitelist.Contains(perms)).Take(5).ToList();
+                if (extra.Count > 0)
+                {
+                    problems.Add($"共享演示账号存在白名单外授权：{string.Join("、", extra)}");
+                }
+            }
         }
         else if (string.Equals(demoFlag, "true", StringComparison.Ordinal)
                  || existingDemoMenuIds.Count > 0
                  || existingDemoDictTypes.Count > 0
                  || existingDemoUserIds.Count > 0
                  || selfScopeRoleExists
-                 || deptScopeRoleExists)
+                 || deptScopeRoleExists
+                 || demoViewerRoleExists)
         {
             problems.Add("目标库残留演示数据，不能在未卸载演示数据时关闭演示开关");
         }

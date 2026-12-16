@@ -282,7 +282,7 @@
         {
           "section": "Deployment",
           "level": "decision",
-          "consumer": "DeploymentOptions → ConfigConsistencyValidator（Single/ApiOnly/Cluster；Cluster 需 AdoStore+Redis 注册+RabbitMQ 广播三键齐备）",
+          "consumer": "DeploymentOptions → ConfigConsistencyValidator（Single/ApiOnly/Cluster/Demo；Cluster 需 AdoStore+Redis 注册+RabbitMQ 广播三键齐备；Demo 强制 Auth:CaptchaEnabled=true 与 RateLimit:Enabled=true，并由 DemoSiteGuardHostedService 断言共享账号授权未越界）",
           "keys": [
             "Profile"
           ]

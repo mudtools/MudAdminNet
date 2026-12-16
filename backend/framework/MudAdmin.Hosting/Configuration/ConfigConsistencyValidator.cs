@@ -904,6 +904,38 @@ public static class ConfigConsistencyValidator
             yield break;
         }
 
+        if (string.Equals(profile, DeploymentOptions.DemoProfile, StringComparison.OrdinalIgnoreCase))
+        {
+            // 公网暴露面：验证码与限流是共享账号的第一道闸门，关闭任一等于裸奔
+            if (!configuration.GetValue("Auth:CaptchaEnabled", true))
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Error,
+                    "Deployment:Profile=Demo 但 Auth:CaptchaEnabled=false：公网演示站点必须开启登录验证码，请注入 Auth__CaptchaEnabled=true");
+            }
+
+            if (!configuration.GetValue("RateLimit:Enabled", true))
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Error,
+                    "Deployment:Profile=Demo 但 RateLimit:Enabled=false：公网演示站点必须开启端点限流，请注入 RateLimit__Enabled=true");
+            }
+
+            if (!HostEnvironmentNames.IsDevelopmentLike(environmentName)
+                && !configuration.GetSection(WebOptions.SectionName)
+                    .GetSection(nameof(WebOptions.KnownProxies))
+                    .GetChildren()
+                    .Any())
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                    "Deployment:Profile=Demo 且 Web:KnownProxies 为空：经网关部署时登录日志/限流会按网关 IP 聚合");
+            }
+
+            yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                "Deployment:Profile=Demo：公网演示站点应独立部署实例与数据库，禁止与内部环境共用同一库；" +
+                "共享账号仅可访问白名单能力，运行期由 DemoSiteGuardHostedService 断言授权未越界");
+
+            yield break;
+        }
+
         // Single：任务清单已上移 Shared 的 SchedulingSlices，本端是否执行只由 ManageOnly 决定
     }
 

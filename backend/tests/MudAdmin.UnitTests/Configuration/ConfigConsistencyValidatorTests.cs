@@ -960,4 +960,56 @@ public sealed class ConfigConsistencyValidatorTests
         Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
                                          && issue.Message.Contains("HardResultCharsCap"));
     }
+
+    [Fact]
+    public void 部署画像应为已知形态之一且包含Demo()
+    {
+        Assert.True(DeploymentOptions.IsKnownProfile(DeploymentOptions.DemoProfile));
+        Assert.False(DeploymentOptions.IsKnownProfile("PublicDemo"));
+    }
+
+    [Fact]
+    public void 部署画像为Demo但关闭验证码应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Demo"),
+            ("Auth:CaptchaEnabled", "false")), "Production");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("CaptchaEnabled"));
+    }
+
+    [Fact]
+    public void 部署画像为Demo但关闭限流应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Demo"),
+            ("RateLimit:Enabled", "false")), "Production");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("RateLimit:Enabled"));
+    }
+
+    [Fact]
+    public void 部署画像为Demo且验证码限流开启时仅提示独立部署与代理()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Demo")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error);
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning
+                                         && issue.Message.Contains("独立部署"));
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning
+                                         && issue.Message.Contains("KnownProxies"));
+    }
+
+    [Fact]
+    public void 部署画像为Demo在开发环境不提示已知代理()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Demo")), "Development");
+
+        Assert.DoesNotContain(issues, issue => issue.Message.Contains("KnownProxies"));
+        Assert.Contains(issues, issue => issue.Message.Contains("独立部署"));
+    }
 }

@@ -21,6 +21,7 @@ public static class SeedingServiceCollectionExtensions
         services.AddScoped<IDemoDataService, DemoDataService>();
         services.AddSingleton<StartupDataSynchronizer>();
         services.AddHostedService<ModuleSeedSyncHostedService>();
+        services.AddHostedService<DemoSiteGuardHostedService>();
 
         return services;
     }
