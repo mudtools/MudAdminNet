@@ -148,19 +148,22 @@ public sealed class InstallStateStore : IInstallStateReader, IDisposable
 
     private readonly InstallOptions _options;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
-    private int _disposed;
 
     public InstallStateStore(InstallOptions options)
     {
         _options = options;
     }
 
-    /// <summary>释放本实例创建的状态文件写入锁。</summary>
+    /// <summary>释放本实例创建的状态文件写入锁（重复释放安全）。</summary>
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        try
         {
             _writeLock.Dispose();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 容器可能多次触发释放，忽略
         }
     }
 

@@ -9,12 +9,16 @@ using NSubstitute;
 
 namespace MudAdmin.UnitTests.Install;
 
+/// <summary>
+/// 安装状态安全边界：已安装标记与部署事实的双向校正、待重启不得被旧运行配置否定、
+/// 报告写入失败不得反向改写状态。全部经真实协作类组装，不使用 <c>null!</c> 冒充依赖。
+/// </summary>
 public sealed class InstallServiceStateTests
 {
     [Fact]
     public async Task 部署库切换到另一个库后已安装状态应回到未安装()
     {
-        var (service, store, directory) = CreateService();
+        var (service, _, store, gate, directory) = CreateService();
         try
         {
             var oldDatabase = Path.Combine(directory, "old.db");
@@ -29,14 +33,14 @@ public sealed class InstallServiceStateTests
         }
         finally
         {
-            Cleanup(service, store, directory);
+            Cleanup(store, gate, directory);
         }
     }
 
     [Fact]
     public async Task 部署库未变化时应保持已安装状态()
     {
-        var (service, store, directory) = CreateService();
+        var (service, _, store, gate, directory) = CreateService();
         try
         {
             var database = Path.Combine(directory, "current.db");
@@ -49,14 +53,14 @@ public sealed class InstallServiceStateTests
         }
         finally
         {
-            Cleanup(service, store, directory);
+            Cleanup(store, gate, directory);
         }
     }
 
     [Fact]
     public async Task 待重启时旧运行配置不应否定已写入的安装目标()
     {
-        var (service, store, directory) = CreateService();
+        var (service, _, store, gate, directory) = CreateService();
         try
         {
             var oldDatabase = Path.Combine(directory, "current.db");
@@ -75,33 +79,32 @@ public sealed class InstallServiceStateTests
         }
         finally
         {
-            Cleanup(service, store, directory);
+            Cleanup(store, gate, directory);
         }
     }
 
     [Fact]
     public async Task 报告文件写入失败不得改写已安装状态()
     {
-        var (service, store, directory) = CreateService(reportFileName: "blocked/report.json");
+        var (_, journal, store, gate, directory) = CreateService(reportFileName: "blocked/report.json");
         try
         {
             var blocker = Path.Combine(directory, "blocked");
             await File.WriteAllTextAsync(blocker, "not a directory");
             var state = InstalledState(Path.Combine(directory, "current.db"));
-            state.Status = InstallStatuses.Installed;
 
-            await service.WriteReportAsync(state, CancellationToken.None);
+            await journal.WriteReportAsync(state, mode: "single", configWritable: true, CancellationToken.None);
 
             Assert.Equal(InstallStatuses.Installed, state.Status);
         }
         finally
         {
-            Cleanup(service, store, directory);
+            Cleanup(store, gate, directory);
         }
     }
 
-    private static (InstallService Service, InstallStateStore Store, string Directory) CreateService(
-        string reportFileName = "install-report.json")
+    private static (InstallService Service, InstallJournal Journal, InstallStateStore Store, InstallAccessGate Gate,
+        string Directory) CreateService(string reportFileName = "install-report.json")
     {
         var directory = Path.Combine(Path.GetTempPath(), $"mudadmin-install-state-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -124,20 +127,23 @@ public sealed class InstallServiceStateTests
             ReportFile = Path.Combine(directory, reportFileName),
             AllowLocalTokenBypass = true
         };
+        var wrapped = Options.Create(options);
         var store = new InstallStateStore(options);
+        var normalizer = new InstallSpecNormalizer(wrapped, configuration);
+        var probeService = new InstallProbeService(wrapped, [], Substitute.For<IRedisProbe>(), [],
+            NullLogger<InstallProbeService>.Instance);
         var reloader = Substitute.For<IRuntimeConfigurationReloader>();
-        var service = new InstallService(
-            Options.Create(options),
-            store,
-            configuration,
-            NullLogger<InstallService>.Instance,
-            seedSynchronizer: null!,
-            demoSeeder: null!,
-            passwordVerifier: Substitute.For<MudAdmin.Api.Contracts.Security.IPasswordVerifier>(),
-            scopeFactory: null!,
-            reloader,
-            startupSynchronizer: null!);
-        return (service, store, directory);
+        var journal = new InstallJournal(store, wrapped, TimeProvider.System, NullLogger<InstallJournal>.Instance);
+        var gate = new InstallAccessGate(store, wrapped, journal, TimeProvider.System);
+        var statusService = new InstallStatusService(store, wrapped, normalizer, probeService, reloader,
+            TimeProvider.System, NullLogger<InstallStatusService>.Instance);
+        var provisioner = new InstallDatabaseProvisioner(wrapped, configuration,
+            NullLogger<InstallDatabaseProvisioner>.Instance);
+        var catalog = new InstallStepCatalog(StubSteps());
+        var runner = new InstallRunner(gate, catalog, journal, provisioner, NullLogger<InstallRunner>.Instance);
+        var service = new InstallService(gate, statusService, probeService, normalizer, runner, journal,
+            NullLogger<InstallService>.Instance);
+        return (service, journal, store, gate, directory);
     }
 
     private static InstallState InstalledState(string database) => new()
@@ -157,13 +163,37 @@ public sealed class InstallServiceStateTests
         }
     };
 
-    private static void Cleanup(InstallService service, InstallStateStore store, string directory)
+    private static IInstallStep[] StubSteps()
+        =>
+        [
+            new StubStep(InstallSteps.Validate),
+            new StubStep(InstallSteps.Database),
+            new StubStep(InstallSteps.VectorStore),
+            new StubStep(InstallSteps.Schema),
+            new StubStep(InstallSteps.Seed),
+            new StubStep(InstallSteps.Admin),
+            new StubStep(InstallSteps.Config),
+            new StubStep(InstallSteps.Verify)
+        ];
+
+    private static void Cleanup(InstallStateStore store, InstallAccessGate gate, string directory)
     {
-        service.Dispose();
+        gate.Dispose();
         store.Dispose();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    /// <summary>仅供装配校验使用的步骤占位（不执行任何动作）。</summary>
+    private sealed class StubStep(string key) : IInstallStep
+    {
+        public string Key { get; } = key;
+
+        public bool ForceRunOnRetry => false;
+
+        public Task<string> ExecuteAsync(InstallRunContext context, CancellationToken cancellationToken)
+            => Task.FromResult(string.Empty);
     }
 }
