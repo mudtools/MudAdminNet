@@ -12,6 +12,10 @@ The backend follows a **DDD + CQRS (Mediator) + FreeSql** layered architecture. 
 
 ## Capabilities
 
+![System functional architecture: one platform, three delivery channels](images/system-functional-architecture.png)
+
+The architecture is organized in five layers — **delivery entrances** (admin console / business workbench / mobile app, sharing the twelve `@mud/*` packages), **AI capabilities** and **business applications** (modules enabled on demand), plus **platform services** and the **foundation** (mandatory base capabilities) — unified across identity, permissions, messaging and audit.
+
 | Area | Key implementation | Entry point |
 | --- | --- | --- |
 | Installation wizard | First launch opens `/install`: probe database / cache / vector store → create schema → write seeds → persist deployment config; in single-node mode the API hot-reloads connection settings after installation, while the vector store is a startup snapshot and needs a restart | `hosts/MudAdmin.Api/Controllers/Install` |
@@ -85,6 +89,10 @@ The following screenshots were captured from the running admin console, grouped 
 |                      Knowledge bases                       |                            Knowledge documents                            |                            Chunk viewer                            |
 | :--------------------------------------------------------: | :-----------------------------------------------------------------------: | :----------------------------------------------------------------: |
 | <img src="images/ai-knowledge.png" alt="Knowledge bases" width="300"> | <img src="images/ai-knowledge-document.png" alt="Knowledge documents" width="300"> | <img src="images/ai-knowledge-document-section.png" alt="Chunk viewer" width="300"> |
+
+|                         Documents & indexing                          |
+| :------------------------------------------------------------------: |
+| <img src="images/ai-knowledge-document-index.png" alt="Documents & indexing" width="300"> |
 
 ### Document center
 
@@ -388,7 +396,7 @@ Secrets are injected at deployment time only: `Jwt__IssuerSigningKey` (≥32 byt
 | [backend/AGENTS.md](backend/AGENTS.md) | Backend layering, CQRS, transactions, events, module conventions |
 | [backend/README.md](backend/README.md) | Backend solution structure, request pipeline, deployment profiles, executor config distribution |
 | [frontend/README.md](frontend/README.md) | Three applications, twelve shared packages, environment variables, frontend gates |
-| [CHANGELOG.md](CHANGELOG.md) | Release history (Keep a Changelog) |
+| [CHANGELOG_EN.md](CHANGELOG_EN.md) | Release history (Keep a Changelog) |
 | [docs/需求说明-01-系统基础设施.md](docs/需求说明-01-系统基础设施.md) | Installation / configuration / transactions / events / auditing / scheduling / push / seeding / three-client foundation |
 | [docs/需求说明-02-组织机构权限架构.md](docs/需求说明-02-组织机构权限架构.md) | Organization directory, authentication sessions, functional permissions, data scope, resource grants |
 | [docs/需求说明-03-工作流.md](docs/需求说明-03-工作流.md) | Process design, online forms, approval and routing, integrations |

@@ -1,6 +1,6 @@
 # MudAdmin.Net
 
-**简体中文** | [English](README.en.md)
+**简体中文** | [English](README_EN.md)
 
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10/11 + Vue 3** 重写版本。
 

@@ -1,6 +1,6 @@
 # 更新日志
 
-**简体中文** | [English](CHANGELOG.en.md)
+**简体中文** | [English](CHANGELOG_EN.md)
 
 本项目的所有重要变更都记录在此文件中。
 
