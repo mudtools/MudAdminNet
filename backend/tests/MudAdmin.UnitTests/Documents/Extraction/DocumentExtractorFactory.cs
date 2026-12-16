@@ -41,8 +41,8 @@ internal static class DocumentExtractorFactory
             new WordFormatExtractor(),
             new ExcelFormatExtractor(),
             new PowerPointFormatExtractor(),
-            new ImageFormatExtractor(pipeline, ocrLadder, sealRecognizer, semanticDescriber),
-            pdfExtractor
+            pdfExtractor,
+            new ImageFormatExtractor(pipeline, ocrLadder, sealRecognizer, semanticDescriber)
         ];
         var registry = new DocumentFormatExtractorRegistry(extractors);
         var dispatcher = new DocumentExtractionDispatcher(registry,

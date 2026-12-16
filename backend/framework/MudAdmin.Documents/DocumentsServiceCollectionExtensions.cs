@@ -69,8 +69,9 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<IDocumentFormatExtractor, WordFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, ExcelFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, PowerPointFormatExtractor>();
-        services.AddSingleton<IDocumentFormatExtractor, ImageFormatExtractor>();
+        // Pdf 注册在图片之前：SupportedExtensions 顺序须与重构前一致（pdf 与办公文档相邻）
         services.AddSingleton<IDocumentFormatExtractor, PdfFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, ImageFormatExtractor>();
         services.AddSingleton<DocumentFormatExtractorRegistry>();
         services.AddSingleton<DocumentExtractionDispatcher>();
         services.AddSingleton(provider => new DocumentTextExtractor(

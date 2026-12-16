@@ -40,6 +40,22 @@ public sealed class DocumentsServiceCollectionTests
     }
 
     [Fact]
+    public void 支持扩展名清单与顺序应与重构前保持一致()
+    {
+        using var provider = Build();
+
+        var extensions = provider.GetRequiredService<IDocumentTextExtractor>().SupportedExtensions;
+
+        Assert.Equal(
+            [
+                ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
+                ".docx", ".xlsx", ".pptx", ".pdf",
+                ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff",
+            ],
+            extensions);
+    }
+
+    [Fact]
     public void 打印渲染门面应按单例复用且依赖可解析()
     {
         using var provider = Build();

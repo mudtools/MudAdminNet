@@ -78,9 +78,9 @@ public sealed class DocumentFormatExtractorRegistryTests
             new WordFormatExtractor(),
             new ExcelFormatExtractor(),
             new PowerPointFormatExtractor(),
-            new ImageFormatExtractor(pipeline, ladder, seals, describer),
             new PdfFormatExtractor(new NoopDocumentPageRenderer(), processor, ladder, TimeProvider.System,
                 NullLogger<PdfFormatExtractor>.Instance),
+            new ImageFormatExtractor(pipeline, ladder, seals, describer),
         ];
     }
 
