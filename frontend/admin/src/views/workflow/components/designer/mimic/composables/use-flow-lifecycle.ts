@@ -1,0 +1,175 @@
+import type { FlowDocument, WorkflowFieldDescriptor } from '@mud/workflow/core';
+
+import type { ComputedRef, Ref } from 'vue';
+
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
+import { flowFormFields } from '@/api/workflow/form';
+import {
+  clearStaleBusinessDescriptor,
+  parseStoredBusinessDescriptor,
+} from '@mud/workflow/core';
+import { extractFormFields } from '@mud/workflow/views/start';
+
+import { writeDraft } from './use-flow-draft';
+import { parseDesignSchema } from './use-flow-persistence';
+
+export interface FlowTrackingDeps {
+  activeDraftKey: Ref<string>;
+  dirty: ComputedRef<boolean>;
+  disabled: ComputedRef<boolean>;
+  document: Ref<FlowDocument>;
+  draftReady: Ref<boolean>;
+  notify: (message: string) => void;
+  panelOpen: Ref<boolean>;
+  previewOpen: Ref<boolean>;
+  problemOpen: Ref<boolean>;
+  snapshot: () => string;
+  t: (key: string, args?: Record<string, unknown>) => string;
+}
+
+/**
+ * 字段目录派生、草稿定时保存与离开确认。
+ * 只读/监听文档与草稿，不发起定义加载（见 use-flow-definition）。
+ */
+export function useFlowLifecycle(deps: FlowTrackingDeps) {
+  const {
+    activeDraftKey,
+    dirty,
+    disabled,
+    document,
+    draftReady,
+    panelOpen,
+    previewOpen,
+    problemOpen,
+    snapshot,
+    t,
+  } = deps;
+
+  const fieldDescriptors = ref<readonly WorkflowFieldDescriptor[] | undefined>(
+    undefined,
+  );
+  const fieldCatalogError = ref('');
+  const fieldCatalogLoading = ref(false);
+  let fieldDescriptorsRequest = 0;
+
+  watch(
+    [
+      () => document.value.formBinding,
+      () => document.value.formDesign?.schema,
+      () => document.value.startExt?.BusinessFormDescriptor,
+    ],
+    async () => {
+      const request = ++fieldDescriptorsRequest;
+      fieldDescriptors.value = undefined;
+      fieldCatalogError.value = '';
+      fieldCatalogLoading.value = false;
+      const binding = document.value.formBinding;
+      try {
+        if (binding?.kind === 'ONLINE') {
+          const design = document.value.formDesign;
+          if (design?.schema) {
+            fieldDescriptors.value = extractFormFields(
+              parseDesignSchema(design.schema),
+            );
+            return;
+          }
+          if (!binding.formId) {
+            fieldDescriptors.value = [];
+            return;
+          }
+          if (!binding.formVersionId) {
+            // 非 blocking：仅降级字段目录，由 onlineVersionWarning 提示补选精确版本（D9）。
+            fieldDescriptors.value = [];
+            return;
+          }
+          fieldCatalogLoading.value = true;
+          const fields = await flowFormFields(
+            binding.formId,
+            binding.formVersionId,
+          );
+          if (request !== fieldDescriptorsRequest) return;
+          fieldDescriptors.value = fields ?? [];
+        } else if (binding?.kind === 'BUSINESS') {
+          // 描述符非法时由文档校验报错并阻断保存；字段目录降级为空，不再抛错死锁（D1）。
+          const parsed = parseStoredBusinessDescriptor(
+            document.value.startExt?.BusinessFormDescriptor,
+            binding.route,
+          );
+          fieldDescriptors.value = parsed.descriptor?.fields ?? [];
+        }
+      } catch (error) {
+        if (request !== fieldDescriptorsRequest) return;
+        fieldCatalogError.value =
+          error instanceof Error
+            ? error.message
+            : t('pages.workflow.mimic.designer.fieldCatalogLoadFailed');
+      } finally {
+        if (request === fieldDescriptorsRequest) {
+          fieldCatalogLoading.value = false;
+        }
+      }
+    },
+    { immediate: true },
+  );
+
+  /**
+   * 模式切换 / 撤销 / 草稿恢复后的残留清理（I2/I3）：
+   * formBinding 不再是 BUSINESS 而 startExt 仍带描述符时直接修正当前态；
+   * 不产生历史记录，避免污染撤销栈。
+   */
+  watch(
+    () => document.value.formBinding?.kind,
+    (kind) => {
+      if (kind === 'BUSINESS') return;
+      clearStaleBusinessDescriptor(document.value);
+    },
+  );
+
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+
+  watch(
+    document,
+    () => {
+      if (!draftReady.value || disabled.value || !activeDraftKey.value) return;
+      if (draftTimer) clearTimeout(draftTimer);
+      draftTimer = setTimeout(() => {
+        writeDraft(activeDraftKey.value, snapshot());
+      }, 1000);
+    },
+    { deep: true },
+  );
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    if (panelOpen.value) {
+      panelOpen.value = false;
+      return;
+    }
+    if (problemOpen.value) {
+      problemOpen.value = false;
+      return;
+    }
+    if (previewOpen.value) previewOpen.value = false;
+  }
+
+  function handleBeforeUnload(event: BeforeUnloadEvent) {
+    if (!dirty.value) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  onMounted(() => {
+    window.addEventListener('keydown', handleKeydown);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+  });
+
+  onBeforeUnmount(() => {
+    ++fieldDescriptorsRequest;
+    window.removeEventListener('keydown', handleKeydown);
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    if (draftTimer) clearTimeout(draftTimer);
+  });
+
+  return { fieldCatalogError, fieldCatalogLoading, fieldDescriptors };
+}

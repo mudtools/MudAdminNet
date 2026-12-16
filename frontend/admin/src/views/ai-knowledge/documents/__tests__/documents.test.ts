@@ -1,14 +1,19 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentsPage from '../index.vue';
 
 const state = vi.hoisted(() => ({
   accessCodes: [] as string[],
   modalConfirm: vi.fn(),
-  message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  message: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
   push: vi.fn(),
 }));
 
@@ -365,9 +370,20 @@ function makeStatus(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** 收集挂载实例，统一在 afterEach 卸载：未清理的页面会残留 document 全局监听，互相干扰 */
+const mountedPages: ReturnType<typeof mount>[] = [];
+
 function mountPage() {
-  return mount(DocumentsPage);
+  const wrapper = mount(DocumentsPage);
+  mountedPages.push(wrapper);
+  return wrapper;
 }
+
+afterEach(() => {
+  while (mountedPages.length > 0) {
+    mountedPages.pop()?.unmount();
+  }
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -738,5 +754,89 @@ describe('跨库文档与索引页', () => {
     expect(api.aiKnowledgeOpsDocuments).toHaveBeenLastCalledWith(
       expect.objectContaining({ ocrFailureKind: 'NoTextFound' }),
     );
+  });
+
+  it('批量删除只提交具备删除能力位的行', async () => {
+    api.aiKnowledgeOpsDocuments.mockResolvedValue({
+      rows: [makeRow(), makeRow({ id: '2', canRemove: false })],
+      total: 2,
+    });
+    api.aiKnowledgeCrossBatchRemove.mockResolvedValue({
+      failures: [],
+      succeeded: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('.select-all').trigger('click');
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('批量删除'));
+    await submit?.trigger('click');
+    await confirmLastModal();
+    await flushPromises();
+
+    expect(api.aiKnowledgeCrossBatchRemove).toHaveBeenCalledWith(['1']);
+  });
+});
+
+describe('队列轮询与标签页可见性', () => {
+  beforeEach(() => {
+    // 只伪造成轮询用的 interval：保留真实 setTimeout，避免测试工具自身的异步冲刷被冻结
+    vi.useFakeTimers({ toFake: ['clearInterval', 'setInterval'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('存在处理中任务时每 5s 轮询，全部就绪后停止', async () => {
+    let round = 0;
+    api.aiKnowledgeOpsDocuments.mockImplementation(async () => {
+      round += 1;
+      return {
+        rows: [makeRow({ status: round < 3 ? 'Processing' : 'Ready' })],
+        total: 1,
+      };
+    });
+    mountPage();
+    await flushPromises();
+    const afterMount = api.aiKnowledgeOpsDocuments.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(api.aiKnowledgeOpsDocuments.mock.calls.length).toBe(afterMount + 1);
+
+    // 第二次轮询拿到 Ready 行，轮询停止：后续时间片不再产生请求
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(api.aiKnowledgeOpsDocuments.mock.calls.length).toBe(afterMount + 2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(api.aiKnowledgeOpsDocuments.mock.calls.length).toBe(afterMount + 2);
+  });
+
+  it('标签页隐藏时不刷新，重新可见立即补一次', async () => {
+    mountPage();
+    await flushPromises();
+    const before = api.aiKnowledgeOpsDocuments.mock.calls.length;
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(api.aiKnowledgeOpsDocuments.mock.calls.length).toBe(before);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(api.aiKnowledgeOpsDocuments.mock.calls.length).toBe(before + 1);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
   });
 });
