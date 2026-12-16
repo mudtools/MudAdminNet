@@ -79,7 +79,7 @@ public sealed class DemoViewerSeedTests : IDisposable
         Assert.DoesNotContain('1', credential.Password);
 
         var user = await _fsql.Select<SysUser>()
-            .Where(item => item.UserId == InstallSeedData.DemoAccountUserId)
+            .Where(item => item.UserId == SystemConstants.DemoAccountUserId)
             .FirstAsync();
         Assert.NotNull(user);
         Assert.True(new BcryptPasswordService().Verify(user!.Password!, credential.Password));
@@ -166,8 +166,8 @@ public sealed class DemoViewerSeedTests : IDisposable
     }
 
     /// <summary>
-    /// 写动作约束：除请假发起/修改（workflow:leave:add/edit）外，
-    /// 白名单不得出现任何增删改/导出/重置类动作尾段——新增展示能力时误加权限点会被此断言拦下。
+    /// 写动作约束：白名单当前整体为只读集，不得出现任何增删改/导出/重置类动作尾段。
+    /// 业务域作业入口（如请假发起）属跨域授权空气，不纳入；确需写演示须先另立管理端入口再追加。
     /// </summary>
     [Fact]
     public void 白名单不含高危动作权限()
@@ -180,12 +180,10 @@ public sealed class DemoViewerSeedTests : IDisposable
             ":cancel", ":transfer", ":claim", ":assign", ":grant", ":sync", ":unlock",
             ":reprocess", ":permission"
         };
-        var allowedWritePerms = new[] { "workflow:leave:add", "workflow:leave:edit" };
 
         var violations = InstallSeedData.DemoViewerMenuPerms
             .Where(perms => forbiddenSuffixes.Any(suffix =>
-                perms.EndsWith(suffix, StringComparison.Ordinal))
-                && !allowedWritePerms.Contains(perms, StringComparer.Ordinal))
+                perms.EndsWith(suffix, StringComparison.Ordinal)))
             .ToList();
         Assert.True(violations.Count == 0, $"白名单出现高危动作权限：{string.Join("、", violations)}");
     }

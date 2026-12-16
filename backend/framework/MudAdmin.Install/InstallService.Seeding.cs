@@ -661,15 +661,16 @@ public sealed partial class InstallService
             }
             if (demoViewerRoleExists)
             {
-                // 红线：共享账号授权必须严格是白名单子集，出现白名单外授权即安装不自检通过
-                var grantedDemoMenuIds = await fsql.Select<SysRoleMenu>()
-                    .Where(roleMenu => roleMenu.RoleId == InstallSeedData.DemoViewerRoleId)
-                    .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken);
-                var grantedDemoPerms = await fsql.Select<SysMenu>()
-                    .Where(menu => grantedDemoMenuIds.Contains(menu.MenuId))
-                    .ToListAsync(menu => menu.Perms!, cancellationToken);
+                // 红线：共享账号（含其全部启用角色）的授权必须严格是白名单子集，
+                // 出现白名单外授权或超管角色即安装不自检通过；口径与运行期守卫一致
+                var snapshot = await DemoAccountGrantInspector.InspectAsync(fsql, cancellationToken);
+                if (snapshot.IsSuperAdmin)
+                {
+                    problems.Add("共享演示账号被授予超级管理员角色");
+                }
+
                 var whitelist = InstallSeedData.DemoViewerMenuPerms.ToHashSet(StringComparer.Ordinal);
-                var extra = grantedDemoPerms.Where(perms => !whitelist.Contains(perms)).Take(5).ToList();
+                var extra = snapshot.GrantedPerms.Where(perms => !whitelist.Contains(perms)).Take(5).ToList();
                 if (extra.Count > 0)
                 {
                     problems.Add($"共享演示账号存在白名单外授权：{string.Join("、", extra)}");

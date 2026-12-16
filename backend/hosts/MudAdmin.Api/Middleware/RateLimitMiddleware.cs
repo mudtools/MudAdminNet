@@ -1,6 +1,5 @@
 using System.Globalization;
 
-using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
@@ -24,8 +23,8 @@ public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<Ra
     public async Task InvokeAsync(HttpContext context, IRateLimiter rateLimiter, ICurrentUser currentUser,
         IClientInfo clientInfo, IOptionsMonitor<RateLimitOptions> optionsMonitor)
     {
-        var attribute = ResolveAttribute(context);
-        if (attribute is null)
+        var attributes = EndpointMetadata.ResolveAll<RateLimitAttribute>(context);
+        if (attributes.Count == 0)
         {
             await next(context);
             return;
@@ -38,31 +37,33 @@ public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<Ra
             return;
         }
 
-        var partition = ResolvePartition(attribute.Partition, context, currentUser, clientInfo);
-        var key = $"{CacheConstants.RateLimitKey}{context.Request.Path}:{partition}";
-        var baseSeconds = attribute.Seconds > 0 ? attribute.Seconds : options.DefaultSeconds;
-        var window = TimeSpan.FromSeconds(Math.Max(1, baseSeconds));
-        var baseCount = attribute.Count > 0 ? attribute.Count : options.DefaultCount;
-        var limit = Math.Max(1, (int)Math.Round(baseCount * options.ScalePercent / 100.0));
-
-        var allowed = await rateLimiter.TryAcquireAsync(key, window, limit, context.RequestAborted);
-        if (allowed)
+        // 同一端点允许多条特性叠加（如 User + Ip + Cluster）：各自独立窗口计数，任一超限即拒绝
+        foreach (var attribute in attributes)
         {
-            await next(context);
+            var partition = ResolvePartition(attribute.Partition, context, currentUser, clientInfo);
+            var key = $"{CacheConstants.RateLimitKey}{context.Request.Path}:{partition}";
+            var baseSeconds = attribute.Seconds > 0 ? attribute.Seconds : options.DefaultSeconds;
+            var window = TimeSpan.FromSeconds(Math.Max(1, baseSeconds));
+            var baseCount = attribute.Count > 0 ? attribute.Count : options.DefaultCount;
+            var limit = Math.Max(1, (int)Math.Round(baseCount * options.ScalePercent / 100.0));
+
+            var allowed = await rateLimiter.TryAcquireAsync(key, window, limit, context.RequestAborted);
+            if (allowed)
+            {
+                continue;
+            }
+
+            Log.LogWarning1(logger, context.Request.Path, partition, limit, window.TotalSeconds);
+
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(
+                R.Fail(HttpStatus.Error, attribute.Message), context.RequestAborted);
             return;
         }
 
-        Log.LogWarning1(logger, context.Request.Path, partition, limit, window.TotalSeconds);
-
-        context.Response.StatusCode = StatusCodes.Status200OK;
-        context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsJsonAsync(
-            R.Fail(HttpStatus.Error, attribute.Message), context.RequestAborted);
+        await next(context);
     }
-
-    /// <summary>取 Action 级标注，缺省回退 Controller 级（源端方法优先于类）</summary>
-    private static RateLimitAttribute? ResolveAttribute(HttpContext context)
-        => EndpointMetadata.Resolve<RateLimitAttribute>(context);
 
     private static string ResolvePartition(RateLimitPartition partition, HttpContext context, ICurrentUser currentUser,
         IClientInfo clientInfo)

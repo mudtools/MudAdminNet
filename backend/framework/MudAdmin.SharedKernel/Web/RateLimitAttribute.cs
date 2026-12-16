@@ -20,8 +20,12 @@ public enum RateLimitPartition
 /// 接口限流标记。
 /// 由 <c>RateLimitMiddleware</c> 在授权之后、端点执行之前统一拦截（docs/需求说明-01-系统基础设施.md 第 13 级），
 /// 拒绝时返回 HTTP 200 + 业务错误体（与源端 ServiceException 一致）。
+/// <para>
+/// AttributeUsage 允许同一端点叠加多条特性，各自独立计数、任一超限即拒绝；
+/// 用于共享账号这类「User 维度无法区分个体」的场景（如 User + Ip + Cluster 同时约束）。
+/// </para>
 /// </summary>
-[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = true, Inherited = true)]
 public sealed class RateLimitAttribute : Attribute
 {
     /// <summary>默认提示文案（源端 @RateLimiter 默认 message）</summary>

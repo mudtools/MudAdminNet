@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Seeding;
 
@@ -58,9 +59,6 @@ internal static class InstallSeedData
     /// <summary>演示管理员角色 ID（公网演示站点共享账号专属）。</summary>
     public const long DemoViewerRoleId = 1761900000000000005L;
 
-    /// <summary>公网演示站点共享账号用户 ID。</summary>
-    public const long DemoAccountUserId = 1761900000000000006L;
-
     /// <summary>公网演示站点共享账号用户名。</summary>
     public const string DemoAccountUserName = "demo";
 
@@ -118,6 +116,9 @@ internal static class InstallSeedData
     /// <summary>
     /// 公网演示站点共享账号的白名单权限码（唯一授权来源）：只有此列中的菜单会被授权，
     /// 未列出的一律不可见、不可调用。新增展示能力必须显式加入本列，禁止默认开放。
+    /// 本列只收录<b>管理端会话可装配</b>的权限码（Domain=admin 的菜单/按钮）：共享账号按拍板只用管理端登录，
+    /// LoginUserBuilder 会按客户端域过滤权限，跨域授权对会话不可见、前端也无对应页面，等于“授权空气”。
+    /// 业务域作业入口（我的待办/我发起的/发起流程/请假）不纳入，如需演示须另立管理端入口后追加。
     /// </summary>
     public static IReadOnlyList<string> DemoViewerMenuPerms =>
     [
@@ -125,25 +126,23 @@ internal static class InstallSeedData
         "ai:chat:use", "ai:agent:query",
         "ai:knowledge:list", "ai:knowledge:query", "ai:knowledge:read",
         "ai:knowledge:document:list", "ai:knowledge:reference:list",
-        // 工作流（只读 + 请假发起）
-        "workflow:instance:currentList", "workflow:instance:list", "workflow:instance:query",
-        "workflow:task:list", "workflow:task:start",
+        // 工作流（管理域只读：流程定义 / 表单中心 / 流程实例查询）
+        "workflow:instance:list", "workflow:instance:query",
         "workflow:definition:list", "workflow:definition:query",
         "workflow:form:list", "workflow:form:query", "workflow:form:data:list", "workflow:form:data:query",
-        "workflow:leave:list", "workflow:leave:query", "workflow:leave:add", "workflow:leave:edit",
         // 文档中心（只读）
         "document:list", "document:document:preview", "document:document:download",
         "document:category:list", "document:tag:list", "document:report:view"
     ];
 
-    // 演示用户（test/test1）
+    // 演示用户（test/test1 + 公网演示共享账号 demo）
 
     public static IReadOnlyList<DemoUserSeed> DemoUsers =>
     [
         new(1761100000000000003L, DeptScopeUserDeptId, "test", "本部门及以下 密码666666", DeptScopeRoleId, DemoUserPassword),
         new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword),
         // 共享账号不注入固定密码：创建时随机生成并经导入消息返回一次
-        new(DemoAccountUserId, DemoDeptId, DemoAccountUserName, "演示管理员", DemoViewerRoleId)
+        new(SystemConstants.DemoAccountUserId, DemoDeptId, DemoAccountUserName, "演示管理员", DemoViewerRoleId)
     ];
 
     // 菜单主键（固定值保证重复安装幂等）

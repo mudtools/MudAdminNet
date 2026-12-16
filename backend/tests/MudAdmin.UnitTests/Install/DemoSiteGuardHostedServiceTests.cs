@@ -78,7 +78,7 @@ public sealed class DemoSiteGuardHostedServiceTests : IDisposable
         await CreateGuard("Demo").StartAsync(CancellationToken.None);
 
         Assert.False(await _fsql.Select<SysUser>()
-            .Where(user => user.UserId == InstallSeedData.DemoAccountUserId).AnyAsync());
+            .Where(user => user.UserId == SystemConstants.DemoAccountUserId).AnyAsync());
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class DemoSiteGuardHostedServiceTests : IDisposable
         await CreateGuard("Demo").StartAsync(CancellationToken.None);
 
         Assert.True(await _fsql.Select<SysUser>()
-            .Where(user => user.UserId == InstallSeedData.DemoAccountUserId).AnyAsync());
+            .Where(user => user.UserId == SystemConstants.DemoAccountUserId).AnyAsync());
     }
 
     [Fact]
@@ -104,12 +104,65 @@ public sealed class DemoSiteGuardHostedServiceTests : IDisposable
         Assert.Contains("system:user:list", exception.Message, StringComparison.Ordinal);
     }
 
-    private async Task SeedAccountAndGrantsAsync(bool whitelistOnly)
+    /// <summary>只按单一角色扫描会漏掉「给共享账号追加其他含越界授权的角色」，守卫必须按全部启用角色求并集。</summary>
+    [Fact]
+    public async Task 多角色叠加越界授权应拒绝启动()
     {
-        var now = DateTime.UtcNow;
+        await SeedAccountAsync();
+        await LinkRoleAsync(InstallSeedData.DemoViewerRoleId);
+        await GrantAsync(InstallSeedData.DemoViewerRoleId,
+            Enumerable.Range(0, InstallSeedData.DemoViewerMenuPerms.Count).Select(WhitelistMenuId).ToArray());
+        await SeedRoleAsync(ExtraRoleId, "auditor");
+        await LinkRoleAsync(ExtraRoleId);
+        await GrantAsync(ExtraRoleId, WhitelistMenuId(InstallSeedData.DemoViewerMenuPerms.Count));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateGuard("Demo").StartAsync(CancellationToken.None));
+
+        Assert.Contains("system:user:list", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>超管等价全部权限，只要账号挂着超管角色就必须拒绝启动。</summary>
+    [Fact]
+    public async Task 共享账号授超管角色应拒绝启动()
+    {
+        await SeedAccountAsync();
+        await SeedRoleAsync(SystemConstants.SuperAdminRoleId, SystemConstants.SuperAdminRoleKey);
+        await LinkRoleAsync(SystemConstants.SuperAdminRoleId);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateGuard("Demo").StartAsync(CancellationToken.None));
+
+        Assert.Contains("超级管理员", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>停用角色不参与会话装配，其授权不应算进红线判定（与 LoginUserStore 同口径）。</summary>
+    [Fact]
+    public async Task 停用角色的越界授权不计入()
+    {
+        await SeedAccountAsync();
+        await LinkRoleAsync(InstallSeedData.DemoViewerRoleId);
+        await GrantAsync(InstallSeedData.DemoViewerRoleId,
+            Enumerable.Range(0, InstallSeedData.DemoViewerMenuPerms.Count).Select(WhitelistMenuId).ToArray());
+        await SeedRoleAsync(ExtraRoleId, "auditor", SystemConstants.Disable);
+        await LinkRoleAsync(ExtraRoleId);
+        await GrantAsync(ExtraRoleId, WhitelistMenuId(InstallSeedData.DemoViewerMenuPerms.Count));
+
+        await CreateGuard("Demo").StartAsync(CancellationToken.None);
+    }
+
+    /// <summary>模板里白名单菜单的起始主键（与 SchemaTemplatePath 的构造保持一致）。</summary>
+    private const long WhitelistMenuIdBase = 1761900000000000100L;
+
+    private static long WhitelistMenuId(int index) => WhitelistMenuIdBase + index;
+
+    private static long ExtraRoleId => WhitelistMenuIdBase + 500;
+
+    private async Task SeedAccountAsync()
+    {
         await _fsql.Insert(new SysUser
         {
-            UserId = InstallSeedData.DemoAccountUserId,
+            UserId = SystemConstants.DemoAccountUserId,
             DeptId = InstallSeedData.DemoDeptId,
             UserName = InstallSeedData.DemoAccountUserName,
             NickName = "演示管理员",
@@ -117,18 +170,42 @@ public sealed class DemoSiteGuardHostedServiceTests : IDisposable
             Password = "hash",
             Status = SystemConstants.Normal,
             DelFlag = "0",
-            CreateTime = now
+            CreateTime = DateTime.UtcNow
         }).ExecuteAffrowsAsync();
+    }
+
+    private async Task SeedRoleAsync(long roleId, string roleKey, string status = SystemConstants.Normal)
+    {
+        await _fsql.Insert(new SysRole
+        {
+            RoleId = roleId,
+            RoleName = $"守卫用例角色 {roleKey}",
+            RoleKey = roleKey,
+            RoleSort = 9,
+            DataScope = "1",
+            Status = status,
+            DelFlag = "0",
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+    }
+
+    private Task<int> GrantAsync(long roleId, params long[] menuIds) =>
+        _fsql.Insert(menuIds.Select(menuId => new SysRoleMenu { RoleId = roleId, MenuId = menuId }))
+            .ExecuteAffrowsAsync();
+
+    private Task<int> LinkRoleAsync(long roleId) =>
+        _fsql.Insert(new SysUserRole { UserId = SystemConstants.DemoAccountUserId, RoleId = roleId })
+            .ExecuteAffrowsAsync();
+
+    private async Task SeedAccountAndGrantsAsync(bool whitelistOnly)
+    {
+        await SeedAccountAsync();
+        await LinkRoleAsync(InstallSeedData.DemoViewerRoleId);
 
         var menuIds = whitelistOnly
-            ? InstallSeedData.DemoViewerMenuPerms
-                .Select((perms, index) => 1761900000000000100L + index).ToList()
-            : [1761900000000000100L + InstallSeedData.DemoViewerMenuPerms.Count];
-        await _fsql.Insert(menuIds.Select(menuId => new SysRoleMenu
-        {
-            RoleId = InstallSeedData.DemoViewerRoleId,
-            MenuId = menuId
-        })).ExecuteAffrowsAsync();
+            ? Enumerable.Range(0, InstallSeedData.DemoViewerMenuPerms.Count).Select(WhitelistMenuId).ToArray()
+            : [WhitelistMenuId(InstallSeedData.DemoViewerMenuPerms.Count)];
+        await GrantAsync(InstallSeedData.DemoViewerRoleId, menuIds);
     }
 
     private DemoSiteGuardHostedService CreateGuard(string profile)

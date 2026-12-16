@@ -41,6 +41,7 @@ public static class ConfigConsistencyValidator
         var issues = new List<ConfigIssue>();
 
         // 1) 验证码：开关打开但渲染参数非法 → 生成器无法给出可校验的算式；候选空间过小等于形同虚设
+        // 只看显式声明：宿主 appsettings 已固定 Auth:CaptchaEnabled=true；未声明时按关闭处理，避免无配置用例被误报
         var captchaEnabled = configuration.GetValue("Auth:CaptchaEnabled", false);
         if (captchaEnabled)
         {
@@ -845,7 +846,7 @@ public static class ConfigConsistencyValidator
         if (!DeploymentOptions.IsKnownProfile(profile))
         {
             yield return new ConfigIssue(ConfigIssueLevel.Warning,
-                $"Deployment:Profile={profile} 不是已知形态（Single/ApiOnly/Cluster），已按 Single 处理");
+                $"Deployment:Profile={profile} 不是已知形态（Single/ApiOnly/Cluster/Demo），已按 Single 处理");
             yield break;
         }
 
@@ -917,6 +918,27 @@ public static class ConfigConsistencyValidator
             {
                 yield return new ConfigIssue(ConfigIssueLevel.Error,
                     "Deployment:Profile=Demo 但 RateLimit:Enabled=false：公网演示站点必须开启端点限流，请注入 RateLimit__Enabled=true");
+            }
+
+            // 共享账号凭据公开，验证码是第一道闸门：默认 1 位数算式候选答案可枚举，
+            // Demo 必须显式抬高候选空间（与通用规则无关，画像内直接断言，避免依赖环境名判断）
+            var demoCaptcha = new CaptchaOptions();
+            var demoCaptchaType = configuration.GetValue("Captcha:Type", demoCaptcha.Type) ?? demoCaptcha.Type;
+            var demoNumberLength = configuration.GetValue("Captcha:NumberLength", demoCaptcha.NumberLength);
+            var demoCharLength = configuration.GetValue("Captcha:CharLength", demoCaptcha.CharLength);
+            if (string.Equals(demoCaptchaType, "math", StringComparison.OrdinalIgnoreCase)
+                && demoNumberLength < 2)
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Deployment:Profile=Demo 且 Captcha:Type=math 但 Captcha:NumberLength={demoNumberLength}：" +
+                    "个位数算式候选答案可枚举，请注入 Captcha__NumberLength=2（或改用 Type=char 且 CharLength≥4）");
+            }
+            else if (!string.Equals(demoCaptchaType, "math", StringComparison.OrdinalIgnoreCase)
+                && demoCharLength < 4)
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Deployment:Profile=Demo 且 Captcha:Type={demoCaptchaType} 但 Captcha:CharLength={demoCharLength}：" +
+                    "字符验证码至少 4 位才有足够候选空间，请注入 Captcha__CharLength=4");
             }
 
             if (!HostEnvironmentNames.IsDevelopmentLike(environmentName)
