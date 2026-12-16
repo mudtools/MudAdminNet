@@ -48,6 +48,12 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// </summary>
     public bool IsSubAgentThread { get; set; }
 
+    /// <summary>
+    /// 是否为自动任务运行会话：由 AI 自动运行时创建（SessionId = runKey），
+    /// 只供运行轨迹与审计使用，<b>不得出现在用户会话列表</b>；与子智能体同口径隐藏但语义不同。
+    /// </summary>
+    public bool IsAutomatedRun { get; set; }
+
     /// <summary>当前上下文代际；模型、智能体、版本或活跃窗口重置时递增</summary>
     public int ContextGeneration { get; set; }
 

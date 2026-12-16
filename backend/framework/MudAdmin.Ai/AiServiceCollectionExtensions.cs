@@ -76,6 +76,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiDocumentToolService>();
         // 轮级提案槽位：文档与工作流写工具共用，单轮最多一个待确认提案
         services.AddScoped<AiToolProposalState>();
+        // 自动运行轮次预算：运行时引擎初始化、客户端装配时注入护栏，同一作用域内共享
+        services.AddScoped<AiAutoRunBudget>();
         // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade；模块未装配时端口不可解析，工具不登记。
         services.AddScoped<WorkflowAiToolService>();
         // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade；调度适配器未装配时端口不可解析，工具不登记。

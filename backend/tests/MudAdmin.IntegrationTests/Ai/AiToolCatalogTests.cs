@@ -290,6 +290,66 @@ public class AiToolCatalogTests
         Assert.DoesNotContain(AiToolCatalog.CompleteTaskProposalToolName, names);
     }
 
+    /// <summary>自动运行白名单为 null（交互模式）：写工具行为完全不变。</summary>
+    [Fact]
+    public async Task 自动运行白名单为null时交互模式行为不变()
+    {
+        var catalog = new AiToolCatalog(
+            [BuiltinCurrentUser(), BuiltinServerTime(), AIFunctionFactory.Create((Func<string>)(() => "{}"),
+                AiToolCatalog.SaveMemoryToolName, "保存记忆")],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService(canComplete: true));
+
+        var names = (await catalog.GetVisibleFunctionsAsync(true, [], null,
+            autoExecutableWriteTools: null, ct: CancellationToken.None)).Select(static function => function.Name);
+
+        Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.Contains(AiToolCatalog.SaveMemoryToolName, names);
+    }
+
+    /// <summary>自动运行白名单为空集合：写工具全剔，只读工具保留。</summary>
+    [Fact]
+    public async Task 自动运行白名单为空集合应剔除全部写工具()
+    {
+        var catalog = new AiToolCatalog(
+            [BuiltinCurrentUser(), BuiltinServerTime(), AIFunctionFactory.Create((Func<string>)(() => "{}"),
+                AiToolCatalog.SaveMemoryToolName, "保存记忆")],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService(canComplete: true));
+
+        var names = (await catalog.GetVisibleFunctionsAsync(true, [], null,
+            autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal),
+            ct: CancellationToken.None)).Select(static function => function.Name).ToArray();
+
+        Assert.DoesNotContain(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.CompleteTaskProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.SaveMemoryToolName, names);
+        Assert.Contains("get_current_user", names);
+        Assert.Contains(AiToolCatalog.QueryPendingTasksToolName, names);
+    }
+
+    /// <summary>命中白名单的写工具保留；记忆写入类即使被声明也恒剔（无人值守不得改写长期记忆）。</summary>
+    [Fact]
+    public async Task 自动运行白名单命中应保留且记忆写入恒剔()
+    {
+        var catalog = new AiToolCatalog(
+            [BuiltinCurrentUser(), AIFunctionFactory.Create((Func<string>)(() => "{}"),
+                AiToolCatalog.SaveMemoryToolName, "保存记忆")],
+            new StubMcpToolSource(null), new StubBusinessTools(), new StubGrantProvider([]),
+            workflowToolService: BuildProposalService());
+
+        var names = (await catalog.GetVisibleFunctionsAsync(true, [], null,
+            autoExecutableWriteTools: new HashSet<string>(StringComparer.Ordinal)
+            {
+                AiToolCatalog.StartProcessProposalToolName,
+                AiToolCatalog.SaveMemoryToolName
+            }, ct: CancellationToken.None)).Select(static function => function.Name).ToArray();
+
+        Assert.Contains(AiToolCatalog.StartProcessProposalToolName, names);
+        Assert.DoesNotContain(AiToolCatalog.SaveMemoryToolName, names);
+        Assert.Contains("get_current_user", names);
+    }
+
     private static WorkflowAiToolService BuildProposalService(bool granted = true, bool canComplete = false)
     {
         var store = Substitute.For<IAiToolActionStore>();

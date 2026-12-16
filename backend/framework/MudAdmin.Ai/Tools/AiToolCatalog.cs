@@ -160,6 +160,14 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         AiSchedulingToolNames.ProposeUpdateCustomJob
     };
 
+    /// <summary>
+    /// 记忆写入类工具：自动运行恒剔——无人值守任务不应改写用户长期记忆（既无人工确认，也无归属语义）。
+    /// </summary>
+    private static readonly HashSet<string> MemoryWriteToolNames = new(StringComparer.Ordinal)
+    {
+        SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName
+    };
+
     private readonly IEnumerable<AIFunction> _builtinFunctions;
     private readonly IMcpClientToolSource _mcpToolSource;
     private readonly IAiToolGrantProvider _grantProvider;
@@ -566,10 +574,11 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills,
         bool excludeWriteTools = false, IReadOnlyList<AiPublishedAgent>? subAgents = null,
         AiSubAgentCallContext? subContext = null, IAiSubAgentInvoker? subAgentInvoker = null,
-        IReadOnlyList<long>? skillRefs = null, CancellationToken ct = default)
+        IReadOnlyList<long>? skillRefs = null, IReadOnlySet<string>? autoExecutableWriteTools = null,
+        CancellationToken ct = default)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools, subAgents, subContext,
-            subAgentInvoker, skillRefs, ct);
+            subAgentInvoker, skillRefs, autoExecutableWriteTools, ct);
         return entries.Select(entry => entry.Function).ToList();
     }
     /// <summary>当前用户可见工具名（与 <see cref="GetVisibleFunctionsAsync"/> 完全同口径）</summary>
@@ -585,7 +594,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         CancellationToken ct = default)
     {
         var entries = await FilterAsync(isSuperAdmin, roleIds, skills, excludeWriteTools: false, subAgents,
-            subContext, subAgentInvoker, skillRefs, ct);
+            subContext, subAgentInvoker, skillRefs, autoExecutableWriteTools: null, ct);
         return entries.Select(entry => entry.Descriptor.Name).ToList();
     }
 
@@ -593,13 +602,25 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         IReadOnlyCollection<long> roleIds, AiAgentSkillsConfig? skills, bool excludeWriteTools,
         IReadOnlyList<AiPublishedAgent>? subAgents, AiSubAgentCallContext? subContext,
         IAiSubAgentInvoker? subAgentInvoker, IReadOnlyList<long>? skillRefs,
-        CancellationToken ct)
+        IReadOnlySet<string>? autoExecutableWriteTools, CancellationToken ct)
     {
         var entries = await CollectAsync(skills, subAgents, subContext, subAgentInvoker, ct, skillRefs);
         // ask 模式：写类工具在装配期直接剔除（提案/记忆写入等），优先于超管旁路与角色授权
         if (excludeWriteTools)
         {
             entries = entries.Where(entry => !entry.Descriptor.WritesData).ToList();
+        }
+
+        // 自动运行：在既有裁剪之后再按任务级白名单收敛写工具，并恒剔记忆写入；
+        // 未授权写工具对模型不可见，从源头消除「提案无法自动闭环」的静默失败。
+        // null 表示交互模式，行为完全不变。
+        if (autoExecutableWriteTools is not null)
+        {
+            entries = entries
+                .Where(entry => !entry.Descriptor.WritesData
+                             || (autoExecutableWriteTools.Contains(entry.Descriptor.Name)
+                                 && !MemoryWriteToolNames.Contains(entry.Descriptor.Name)))
+                .ToList();
         }
 
         // 授权过滤必须先于工具数预算：先按可见性裁掉无授权工具，再按优先级取前 N，

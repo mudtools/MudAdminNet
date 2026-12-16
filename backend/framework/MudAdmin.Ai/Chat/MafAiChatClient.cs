@@ -61,6 +61,7 @@ public sealed partial class MafAiChatClient(
     WorkflowAiToolService? workflowToolService = null,
     SchedulingAiToolService? schedulingToolService = null,
     AiToolProposalState? proposalState = null,
+    AiAutoRunBudget? autoRunBudget = null,
     IAiCitationBinder? citationBinder = null,
     IAiTokenCounter? tokenCounter = null,
     IAiPromptSlotProvider? promptSlotProvider = null,
@@ -97,7 +98,22 @@ public sealed partial class MafAiChatClient(
             // 非流式没有可清理的落库路径，直接拒绝，避免“预览”变“真写”
             throw new DomainException("草稿预览仅支持流式对话");
         }
-        return (await ChatCoreAsync(request, null, ct)).Reply;
+        // 轮次预算在顶层请求初始化一次：降级重投与子智能体调用都不得重置计数
+        if (request.AutoRun is not null)
+        {
+            autoRunBudget?.Begin(request.AutoRun.RunKey, Math.Max(1, request.AutoRun.MaxTurns ?? 1));
+        }
+
+        var (reply, tokens) = await ChatCoreAsync(request, null, ct);
+        return reply with
+        {
+            InputTokens = tokens.Input,
+            OutputTokens = tokens.Output,
+            ToolCalls = autoRunBudget?.Calls ?? 0,
+            BudgetExceeded = autoRunBudget?.Exceeded ?? false,
+            // 工具调用轨迹只在自动运行时产生（ChatCore 已按 AutoRun 判空），交互请求保持 null
+            ToolCallTraces = reply.ToolCallTraces
+        };
     }
 
     /// <summary>
@@ -115,6 +131,8 @@ public sealed partial class MafAiChatClient(
         var (reply, tokens) = await ChatCoreAsync(
             new AiChatRequest(NormalizeThreadId(threadId),
                 [new AiChatMessage("user", input)], AgentId: subAgent.AgentId,
+                // 自动运行的写工具白名单对子智能体同样生效，否则子链路会绕开目录层收敛
+                AutoRun: context.AutoRun,
                 // 父链路处于草稿预览时子调用继承预览语义（不落库、不配额），仍按已发布快照执行
                 PreviewAgentVersionId: context.Preview ? 0 : null),
             new MafTurnInfo(idGenerator?.NextId() ?? 0, context.ParentTurnId, context.Depth,
@@ -164,7 +182,7 @@ public sealed partial class MafAiChatClient(
                 if (!IsPreview(request))
                 {
                     await AppendTurnAsync(conversation, noHitAnswer, tokens, degradedFrom, startedAt,
-                        IsSubAgentThread: turnInfo is not null);
+                        IsSubAgentThread: turnInfo is not null, isAutomatedRun: request.AutoRun is not null);
                 }
                 success = true;
                 return (new AiChatReply(conversation.SessionId, noHitAnswer, conversation.Model.ModelName,
@@ -175,15 +193,16 @@ public sealed partial class MafAiChatClient(
 
             string rawAnswer;
             var degradedChain = new List<string>();
+            AgentResponse? completed = null;
             while (true)
             {
                 try
                 {
-                    var response = await conversation.Agent.RunAsync(conversation.Messages, conversation.Session,
+                    completed = await conversation.Agent.RunAsync(conversation.Messages, conversation.Session,
                         cancellationToken: ct);
-                    tokens = MessageUsage(response.Messages);
-                    rawAnswer = PickAnswer(response);
-                    reasoningRaw = PickReasoning(response.Messages);
+                    tokens = MessageUsage(completed.Messages);
+                    rawAnswer = PickAnswer(completed);
+                    reasoningRaw = PickReasoning(completed.Messages);
                     break;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -229,13 +248,19 @@ public sealed partial class MafAiChatClient(
             if (!IsPreview(request))
             {
                 await AppendTurnAsync(conversation, answer, tokens, degradedFrom, startedAt,
-                    PersistableReasoning(reasoningContent), turnInfo is not null);
+                    PersistableReasoning(reasoningContent), turnInfo is not null, request.AutoRun is not null);
             }
             var recommendations = await RecommendQuestionsAsync(conversation, answer, ct);
             success = true;
+            // 自动运行轨迹：仅聚合调用名称与结果摘要（非流式无逐调用计时，耗时留空）
+            var toolCallTraces = request.AutoRun is null || completed is null
+                ? null
+                : ExtractToolCallTraces(completed);
             return (new AiChatReply(conversation.SessionId, answer, conversation.Model.ModelName,
                     conversation.Model.ModelKey, degradedFrom, conversation.Citations, reasoningContent,
-                    recommendations.Count > 0 ? recommendations : null, conversation.EffectiveParameters),
+                    recommendations.Count > 0 ? recommendations : null, conversation.EffectiveParameters,
+                    InputTokens: 0, OutputTokens: 0, ToolCalls: 0,
+                    ToolCallTraces: toolCallTraces is { Count: > 0 } ? toolCallTraces : null),
                 tokens);
         }
         finally
@@ -304,7 +329,7 @@ public sealed partial class MafAiChatClient(
                 if (!IsPreview(request))
                 {
                     await AppendTurnAsync(conversation, visible, tokens, degradedFrom, startedAt,
-                        IsSubAgentThread: turnInfo is not null);
+                        IsSubAgentThread: turnInfo is not null, isAutomatedRun: request.AutoRun is not null);
                     await RecordUsageAsync(conversation, true, stream: true, startedAt, tokens, degradedFrom,
                         turnInfo);
                 }
@@ -500,7 +525,7 @@ public sealed partial class MafAiChatClient(
                 if (!IsPreview(request))
                 {
                     await AppendTurnAsync(conversation, answer.ToString(), tokens, degradedFrom, startedAt,
-                        PersistableReasoning(reasoning.ToString()), turnInfo is not null);
+                        PersistableReasoning(reasoning.ToString()), turnInfo is not null, request.AutoRun is not null);
                     if (serviceAttempted && !usageRecorded)
                     {
                         await RecordUsageAsync(conversation, completed, stream: true, startedAt, tokens,
@@ -809,20 +834,23 @@ public sealed partial class MafAiChatClient(
                 subAgents = (await agentRuntimeReader.ListPublishedByIdsAsync(publishedAgent.SubAgentIds, domain, ct))
                     .Where(sub => publishedAgent.SubAgentIds.Contains(sub.AgentId)).ToArray();
                 subContext = new AiSubAgentCallContext(turnInfo.TurnId, turnInfo.Depth + 1,
-                    sessionId, turnInfo.MaxReferenceDepth, Preview: IsPreview(request));
+                    sessionId, turnInfo.MaxReferenceDepth, Preview: IsPreview(request),
+                    AutoRun: request.AutoRun);
             }
 
             var visibleTools = await toolCatalog.GetVisibleFunctionsAsync(currentUser.IsAdmin, RoleIds(currentUser),
                 publishedAgent.RuntimeSkills,
                 excludeWriteTools: string.Equals(chatMode, AiChatModes.Ask, StringComparison.Ordinal),
                 subAgents: subAgents, subContext: subContext, subAgentInvoker: subAgentInvoker,
-                skillRefs: publishedAgent.SkillRefs, ct: ct);
+                skillRefs: publishedAgent.SkillRefs,
+                autoExecutableWriteTools: request.AutoRun?.AutoExecutableWriteTools, ct: ct);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标（M0）
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
                 Math.Max(1, settings.Tools.MaxTotalResultChars));
             allTools.AddRange(visibleTools.Select(function =>
-                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget)));
+                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget,
+                    autoRun: request.AutoRun is null ? null : autoRunBudget)));
         }
 
         var agent = CreateAgent(model, allTools, instructions);
@@ -1573,7 +1601,7 @@ public sealed partial class MafAiChatClient(
     /// <summary>一轮落库：仅当产出可见内容时调用，user + assistant 两行原子写入；写失败只告警。</summary>
     private async Task AppendTurnAsync(MafConversation conversation, string assistantContent, TokenUsage tokens,
         string? degradedFrom, long startedAt, string? reasoningContent = null,
-        bool IsSubAgentThread = false)
+        bool IsSubAgentThread = false, bool isAutomatedRun = false)
     {
         if (string.IsNullOrWhiteSpace(assistantContent))
         {
@@ -1611,13 +1639,54 @@ public sealed partial class MafAiChatClient(
                 conversation.Scope.Kind,
                 conversation.Scope.ScopeId,
                 reasoningContent,
-                IsSubAgentThread);
+                IsSubAgentThread,
+                isAutomatedRun);
             await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
         }
         catch (Exception ex)
         {
             Log.LogSessionAppendFailed(_logger, ex, conversation.SessionId, conversation.Model.ModelKey);
         }
+    }
+
+    /// <summary>提取本轮工具调用轨迹：按调用顺序配对 FunctionCall/FunctionResult；结果摘要截断防单行膨胀。</summary>
+    private static IReadOnlyList<AiToolCallTrace> ExtractToolCallTraces(AgentResponse response)
+    {
+        var order = new List<string>();
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var results = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var message in response.Messages)
+        {
+            foreach (var content in message.Contents)
+            {
+                if (content is FunctionCallContent call && !string.IsNullOrWhiteSpace(call.CallId))
+                {
+                    if (names.TryAdd(call.CallId, string.IsNullOrWhiteSpace(call.Name) ? "tool" : call.Name))
+                    {
+                        order.Add(call.CallId);
+                    }
+                }
+                else if (content is FunctionResultContent result && !string.IsNullOrWhiteSpace(result.CallId))
+                {
+                    results[result.CallId] = TruncateTrace(result.Result);
+                }
+            }
+        }
+
+        return order
+            .Select(callId => new AiToolCallTrace(names[callId], results.GetValueOrDefault(callId)))
+            .ToList();
+    }
+
+    private static string? TruncateTrace(object? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var text = value.ToString();
+        return string.IsNullOrEmpty(text) || text.Length <= 500 ? text : text[..500];
     }
 
     /// <summary>取最后一条助手消息正文（多段输出以末段为最终回答）。</summary>

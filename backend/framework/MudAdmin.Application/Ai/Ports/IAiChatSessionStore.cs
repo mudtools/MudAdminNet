@@ -44,6 +44,7 @@ public sealed record AiChatCompactionWrite(
 /// <paramref name="ScopeKind"/>/<paramref name="ScopeId"/> 为本轮检索作用域，
 /// 新建会话时写入；续聊时由存储层与既有值比对（不一致即重置上下文）。
 /// <paramref name="IsSubAgentThread"/> 标记子智能体链路会话：仅运行期上下文使用，不进入用户会话列表。
+/// <paramref name="IsAutomatedRun"/> 标记自动任务运行会话：同样不进入用户会话列表。
 /// </summary>
 public sealed record AiChatTurnWrite(
     long UserId,
@@ -63,7 +64,8 @@ public sealed record AiChatTurnWrite(
     string ScopeKind = AiChatScopeKinds.Agent,
     long ScopeId = 0,
     string? ReasoningContent = null,
-    bool IsSubAgentThread = false);
+    bool IsSubAgentThread = false,
+    bool IsAutomatedRun = false);
 
 /// <summary>
 /// 会话用量所需的轻量头部（只读；用于解析智能体/模型预算，不加载轮次）。
