@@ -13,7 +13,9 @@
     "admin/src/views/ai/model",
     "admin/src/views/ai-knowledge/workspace",
     "admin/src/views/ai-knowledge/documents",
-    "admin/src/views/workflow/form/components"
+    "admin/src/views/workflow/form/components",
+    "app/src/views/ai",
+    "packages/ai/src/views"
   ],
   "entries": {
     "admin/src/views/ai/agent/agent-draft-modal.vue": {
@@ -26,6 +28,14 @@
     },
     "admin/src/views/workflow/components/designer/mimic/MimicDesigner.vue": {
       "total": 450,
+      "script": 250
+    },
+    "app/src/views/ai/AiChatView.vue": {
+      "total": 350,
+      "script": 250
+    },
+    "packages/ai/src/views/ai-dialog.vue": {
+      "total": 400,
       "script": 250
     }
   },
@@ -50,6 +60,9 @@
     "admin/src/views/workflow/components/designer/mimic/panels/NodeKindPanel.vue": 774,
     "admin/src/views/ai/model/ai-model-preset-panel.vue": 482,
     "admin/src/views/ai/model/index.vue": 509,
-    "admin/src/views/workflow/form/components/designer-controls.ts": 442
+    "admin/src/views/workflow/form/components/designer-controls.ts": 442,
+    "app/src/views/ai/KnowledgeView.vue": 531,
+    "packages/ai/src/views/ai-knowledge-browser.vue": 921,
+    "packages/ai/src/views/components/tool-action-card.vue": 419
   }
 }

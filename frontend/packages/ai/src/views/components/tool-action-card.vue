@@ -3,8 +3,6 @@ import type {
   AiPendingAction,
   AiPendingActionKind,
   AiSchedulingActionDetails,
-  AiWorkflowCompleteDetails,
-  AiWorkflowStartDetails,
 } from '@mud/contracts/ai';
 
 import { computed } from 'vue';
@@ -15,6 +13,12 @@ import {
   FileTextOutlined,
   SendOutlined,
 } from '@antdv-next/icons';
+import {
+  formatPendingValue,
+  pendingCompleteDetails,
+  pendingCompleteRows,
+  pendingStartRows,
+} from '@mud/core/ai';
 import { Button, Tag } from 'antdv-next';
 
 /**
@@ -41,72 +45,21 @@ const formatLabel = computed(() =>
   props.action.format === 'xlsx' ? 'Excel' : 'Word',
 );
 
-const startDetails = computed<AiWorkflowStartDetails | null>(() => {
-  if (!props.action.detailsJson) {
-    return null;
-  }
-  try {
-    return JSON.parse(props.action.detailsJson) as AiWorkflowStartDetails;
-  } catch {
-    return null;
-  }
-});
-
-/** 原话 → 提取值对照：先按出处引用排列，再补未声明出处的变量。 */
-const startRows = computed(() => {
-  const details = startDetails.value;
-  if (!details) {
-    return [];
-  }
-  const rows: { field: string; quote: string; value: string }[] = [];
-  const seen = new Set<string>();
-  for (const source of details.variableSources ?? []) {
-    seen.add(source.field);
-    rows.push({
-      field: source.field,
-      quote: source.quote,
-      value: formatValue(details.variables?.[source.field]),
-    });
-  }
-  for (const [field, value] of Object.entries(details.variables ?? {})) {
-    if (!seen.has(field)) {
-      rows.push({ field, quote: '', value: formatValue(value) });
-    }
-  }
-  return rows;
-});
-
-const completeDetails = computed<AiWorkflowCompleteDetails | null>(() => {
-  if (!props.action.detailsJson) {
-    return null;
-  }
-  try {
-    return JSON.parse(props.action.detailsJson) as AiWorkflowCompleteDetails;
-  } catch {
-    return null;
-  }
-});
-
-/** 审批要素：动作固定首行，其次意见与目标节点（无值不占位）。 */
-const completeRows = computed(() => {
-  const details = completeDetails.value;
-  if (!details) {
-    return [];
-  }
-  const rows = [
-    { field: '动作', value: details.actionLabel || details.action },
-  ];
-  if (details.comment) {
-    rows.push({ field: '意见', value: details.comment });
-  }
-  if (details.targetNode) {
-    rows.push({ field: '下一节点', value: details.targetNode });
-  }
-  return rows;
-});
+/** 原话 → 提取值对照：行映射与值格式化与 APP 端共用 `@mud/core/ai`，避免两端各写一份 */
+const startRows = computed(() => pendingStartRows(props.action));
 
 const completeTagColor = computed(() =>
-  completeDetails.value?.action === 'REJECT' ? 'error' : 'success',
+  pendingCompleteDetails(props.action)?.action === 'REJECT'
+    ? 'error'
+    : 'success',
+);
+
+/** 审批要素：动作固定首行，其次意见与目标节点（无值不占位）。 */
+const completeRows = computed(() => pendingCompleteRows(props.action));
+
+/** 审批卡片类型标签文案（详情缺失时回落「办理」） */
+const completeActionLabel = computed(
+  () => pendingCompleteDetails(props.action)?.actionLabel ?? '办理',
 );
 
 /**
@@ -167,7 +120,7 @@ const schedulingRows = computed<{ field: string; value: string }[]>(() => {
     if (value === null || value === undefined || value === '') {
       return;
     }
-    rows.push({ field, value: formatValue(value) });
+    rows.push({ field, value: formatPendingValue(value) });
   };
   if (details.action === 'trigger') {
     push('任务', details.taskDisplayName ?? details.jobKey);
@@ -237,23 +190,6 @@ const confirmLabel = computed(() => {
       return `确认生成${formatLabel.value}`;
   }
 });
-
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) {
-    return '—';
-  }
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (typeof value === 'number' || typeof value === 'boolean') {
-    return String(value);
-  }
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
 </script>
 
 <template>
@@ -312,7 +248,7 @@ function formatValue(value: unknown): string {
       <CheckCircleOutlined />
       <span class="truncate">{{ action.title }}</span>
       <Tag class="ml-auto" :color="completeTagColor">
-        {{ completeDetails?.actionLabel ?? '办理' }}
+        {{ completeActionLabel }}
       </Tag>
     </div>
     <div class="text-muted-foreground text-xs leading-5">
