@@ -1,5 +1,9 @@
 {
   "listTitle": "AI Tools",
+  "keywordPlaceholder": "Tool name, identifier, or description",
+  "sourceBuiltin": "Built-in",
+  "sourceBusiness": "Business",
+  "sourceMcp": "MCP",
   "toolDisplayName": "Tool Name",
   "toolIdentifier": "Tool Identifier",
   "description": "Description",

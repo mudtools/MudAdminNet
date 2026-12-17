@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -5,6 +6,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Ai.Serialization;
+using MudAdmin.Ai.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -24,7 +26,7 @@ public sealed partial class MetadataExtractor(
     ISysAiModelRepository modelRepository,
     IAiChatClientProvider clientProvider,
     ILogger<MetadataExtractor> logger,
-    IAiQuotaReserver? quotaReserver = null) : IAiMetadataExtractor
+    IAiUsageRecorder? usageRecorder = null) : IAiMetadataExtractor
 {
     private const int MaxPromptContentChars = 12_000;
 
@@ -45,22 +47,16 @@ public sealed partial class MetadataExtractor(
             return new AiMetadataExtractionResult(null, "未配置默认对话模型，已跳文档元数据抽取");
         }
 
-        var reserved = false;
-        if (quotaReserver is not null && model.DailyQuota > 0)
-        {
-            if (!await quotaReserver.TryReserveAsync(request.OwnerUserId, model.ModelKey, model.DailyQuota, ct))
-            {
-                return new AiMetadataExtractionResult(null, "模型配额不足，已跳过文档元数据抽取");
-            }
-            reserved = true;
-        }
-
+        // 索引期内部调用不占对话配额（方案 D-3）：失败仅按行落账，不预扣、不归还
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
             var response = await client.GetResponseAsync(
                 [new ChatMessage(ChatRole.User, BuildPrompt(request.Schema, request.Content))],
                 new ChatOptions { Temperature = 0f, MaxOutputTokens = 400 }, ct);
+            var (input, output) = AiResponseUsage.Read(response);
+            await RecordAsync(request.OwnerUserId, model, startedAt, input, output, success: true);
             var fields = ParseFields(response.Text, request.Schema);
             if (fields.Count == 0)
             {
@@ -71,38 +67,21 @@ public sealed partial class MetadataExtractor(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (reserved)
-            {
-                await ReleaseAsync(request.OwnerUserId, model.ModelKey);
-            }
             throw;
         }
         catch (Exception ex)
         {
-            if (reserved)
-            {
-                await ReleaseAsync(request.OwnerUserId, model.ModelKey);
-            }
+            await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false);
             Log.LogExtractionFailed(logger, ex);
             return new AiMetadataExtractionResult(null, "文档元数据抽取失败，已跳过（索引继续）");
         }
     }
 
-    private async Task ReleaseAsync(long ownerUserId, string modelKey)
-    {
-        if (quotaReserver is null)
-        {
-            return;
-        }
-        try
-        {
-            await quotaReserver.ReleaseAsync(ownerUserId, modelKey, CancellationToken.None);
-        }
-        catch
-        {
-            // 归还失败不影响索引主流程（Redis 抖动时以配额服务自身重试为准）。
-        }
-    }
+    private Task RecordAsync(long ownerUserId, SysAiModel model, long startedAt, int input, int output, bool success)
+        => usageRecorder is null
+            ? Task.CompletedTask
+            : usageRecorder.RecordAsync(ownerUserId, model.ModelKey, model.ModelName, AiUsageScenes.Index,
+                startedAt, input, output, success, CancellationToken.None);
 
     private static string BuildPrompt(IReadOnlyList<AiMetadataField> schema, string content)
     {

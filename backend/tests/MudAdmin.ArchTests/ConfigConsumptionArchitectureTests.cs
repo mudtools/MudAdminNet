@@ -8,7 +8,7 @@ namespace MudAdmin.ArchTests;
 /// 1) 业务代码禁止裸读配置（<c>configuration["Section:Key"]</c> 与 <c>configuration.GetValue&lt;T&gt;("Section:Key")</c>），
 ///    必须走 IOptions 绑定或 <c>GetSection(...).Get&lt;T&gt;</c>；扫描范围 = framework + modules + 四个宿主
 ///    （Api / JobWorker / AiWorker / Worker —— 合并执行端曾因不在扫描范围内而漂移）；
-///    白名单只保留启动期守卫、安装探测与配置基础设施这五处"必须看原始字符串"的位置。
+///    白名单只保留启动期守卫、安装探测与配置基础设施这四处"必须看原始字符串"的位置。
 /// 2) 跨宿主公共节必须只存在于 <c>backend/appsettings.Shared.json</c>，禁止在宿主 appsettings.json 里再抄一份。
 /// 3) 任务清单只允许存在于共享文件（G-6）；共享环境覆盖的键不得出现在宿主基线（G-7）。
 /// </summary>
@@ -19,11 +19,10 @@ public sealed class ConfigConsumptionArchitectureTests
     [
         "/Configuration/ConfigConsistencyValidator.cs",
         "/Configuration/ConfigFileExtensions.cs",
-        "/MudAdmin.Install/InstallService.Probes.cs",
-        // 向量存储为启动期快照：必须比对部署文件里的现值才能判定是否需要重启提示
-        "/MudAdmin.Install/InstallService.VectorStore.cs",
+        // 安装探测必须比对部署文件里的现值（连接串/向量提供方）才能判定是否需要重启提示
+        "/MudAdmin.Install/Probing/InstallSpecNormalizer.cs",
         // 安装期把开发/部署密钥写进 sys_config 快照，必须读原始值
-        "/MudAdmin.Install/InstallService.Seeding.cs"
+        "/MudAdmin.Install/Execution/InstallConfigPublisher.cs"
     ];
 
     /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）</summary>
@@ -205,22 +204,25 @@ public sealed class ConfigConsumptionArchitectureTests
     public void 共享环境覆盖的键不得出现在宿主基线()
     {
         var root = FindRepositoryRoot();
-        var sharedEnvironment = Path.Combine(root, "backend", "appsettings.Shared.Development.json");
-        if (!File.Exists(sharedEnvironment))
-        {
-            return;
-        }
+        var sharedEnvironmentFiles = Directory
+            .EnumerateFiles(Path.Combine(root, "backend"), "appsettings.Shared.*.json", SearchOption.TopDirectoryOnly)
+            .ToList();
+        Assert.NotEmpty(sharedEnvironmentFiles);
 
-        var overridden = Flatten(sharedEnvironment, string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var offenders = new List<string>();
-        foreach (var host in HostBaselineFiles(root).Where(File.Exists))
+        foreach (var sharedEnvironment in sharedEnvironmentFiles)
         {
-            var hostName = Path.GetFileName(Path.GetDirectoryName(host));
-            foreach (var key in Flatten(host, string.Empty))
+            var overridden = Flatten(sharedEnvironment, string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var environmentName = Path.GetFileName(sharedEnvironment);
+            foreach (var host in HostBaselineFiles(root).Where(File.Exists))
             {
-                if (overridden.Contains(key))
+                var hostName = Path.GetFileName(Path.GetDirectoryName(host));
+                foreach (var key in Flatten(host, string.Empty))
                 {
-                    offenders.Add($"{hostName}/appsettings.json → {key}（与 appsettings.Shared.Development.json 冲突，共享覆盖会被压掉）");
+                    if (overridden.Contains(key))
+                    {
+                        offenders.Add($"{hostName}/appsettings.json → {key}（与 {environmentName} 冲突，共享覆盖会被压掉）");
+                    }
                 }
             }
         }

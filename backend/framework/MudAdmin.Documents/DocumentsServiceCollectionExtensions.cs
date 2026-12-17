@@ -7,7 +7,10 @@ using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Documents.Common;
 using MudAdmin.Documents.Excel;
 using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Extraction.Formats;
 using MudAdmin.Documents.Extraction.Layout;
+using MudAdmin.Documents.Extraction.Pdf;
+using MudAdmin.Documents.Extraction.Regions;
 using MudAdmin.Documents.Generation;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
@@ -33,7 +36,15 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<IExcelImporter, ExcelImporter>();
         services.AddScoped<IPdfExporter, PdfExporter>();
         // 打印模板渲染（Word/HTML → PDF）：模块经 Contracts 端口调用，适配器不泄漏 NPOI/PDFsharp 类型
-        services.AddSingleton<IDocumentRenderer, PrintDocumentRenderer>();
+        services.AddSingleton<PrintPdfDocumentWriter>();
+        services.AddSingleton<WordPdfLayoutConverter>();
+        services.AddSingleton<WordPrintRenderer>();
+        services.AddSingleton<HtmlPrintRenderer>();
+        services.AddSingleton(provider => new PrintDocumentRenderer(
+            provider.GetRequiredService<WordPrintRenderer>(),
+            provider.GetRequiredService<HtmlPrintRenderer>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IDocumentRenderer>(provider => provider.GetRequiredService<PrintDocumentRenderer>());
         // 导出文件名（展示时区时间戳）：模块控制器与宿主控制器共用
         services.AddScoped<IExportNaming, ExportNaming>();
         // 对话附件/知识索引/AI 文档读取共用的文本抽取（txt/docx/xlsx/pptx/pdf/图片 OCR）：
@@ -46,7 +57,26 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<IDocumentLayoutAnalyzer, DocumentLayoutAnalyzer>();
         // 本地 OCR 引擎：懒加载模型；不可用时抽取链路不尝试识别、不消费预算
         services.AddSingleton<IDocumentOcrEngine, PaddleOcrEngine>();
-        services.AddSingleton<DocumentTextExtractor>();
+        // 抽取链路阶段协作者：无状态，全部 Singleton；区域语义描述器是 Scoped，经适配器按页开作用域
+        services.AddSingleton<IPdfRegionDescriber, DocumentRegionDescriberAdapter>();
+        services.AddSingleton<PdfLayoutTablePipeline>();
+        services.AddSingleton<PdfOcrLadder>();
+        services.AddSingleton<PdfSealRecognizer>();
+        services.AddSingleton<PdfRegionSemanticDescriber>();
+        services.AddSingleton<PdfPageProcessor>();
+        // 各格式抽取器按扩展名注册，注册表在重复扩展名或空集合时启动期直接失败
+        services.AddSingleton<IDocumentFormatExtractor, PlainTextFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, WordFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, ExcelFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, PowerPointFormatExtractor>();
+        // Pdf 注册在图片之前：SupportedExtensions 顺序须与重构前一致（pdf 与办公文档相邻）
+        services.AddSingleton<IDocumentFormatExtractor, PdfFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, ImageFormatExtractor>();
+        services.AddSingleton<DocumentFormatExtractorRegistry>();
+        services.AddSingleton<DocumentExtractionDispatcher>();
+        services.AddSingleton(provider => new DocumentTextExtractor(
+            provider.GetRequiredService<DocumentExtractionDispatcher>(),
+            provider.GetRequiredService<IOptions<AiOptions>>()));
         services.AddSingleton<IDocumentTextExtractor>(provider =>
             new CachedDocumentTextExtractor(provider.GetRequiredService<DocumentTextExtractor>(),
                 provider.GetRequiredService<IOptions<AiOptions>>()));

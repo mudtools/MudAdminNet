@@ -17,7 +17,7 @@
 | 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，资源侧只需声明 schema                             | `IResourceGrantService`、`Controllers/System/ResourceAccessCatalogController.cs` |
 | 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   | `Controllers/Monitor`                                                            |
 | 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                              | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`、`hosts/MudAdmin.AiWorker`      |
-| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Infrastructure/Push`           |
+| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Hosting/Push`                 |
 | 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow`                                                               |
 | AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.Ai`                   |
 | AI 知识库    | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                             | `modules/AIKnowledge`                                                            |
@@ -30,7 +30,7 @@
 | 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）；跨进程集成事件经 `IIntegrationEventTransport` 扩展                                     | `Persistence.FreeSql/Persistence/Outbox`、`Persistence/Inbox`                    |
 | 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 请求解密                                                                                                  | `Middleware/ApiCryptoMiddleware.cs`、`Platform/Serialization/Encryption`         |
 | 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）+ 短信（阿里云）/ 邮件验证码                                                                 | `Platform/Integration`、`Platform/Notifications`、`Identity/`                    |
-| 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                     | `Infrastructure/Observability`、`/health`、`/health/ready`                       |
+| 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                     | `Hosting/Observability`、`/health`、`/health/ready`                             |
 | 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）                                                                     | 配置节 `Deployment:Profile`                                                      |
 
 ---
@@ -228,7 +228,7 @@ JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创
 - 执行端不签发令牌，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
 - 执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
 - 执行端不各自维护任务清单：清单只写在 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明"执行哪个切片"；切片缺失或清单为空时拒绝启动。
-- `Development` 仅用于本机调试（`Local` 已移除），允许仓库示例密钥；开发覆盖文件与宿主 `appsettings.Development.json` 均为 `CopyToPublishDirectory=Never`，发布产物不含任何开发配置。
+- `Development` 仅用于本机调试（`Local` 为等价别名，不再有独立 Local 文件或配置），允许仓库示例密钥；开发覆盖文件与宿主 `appsettings.Development.json` 均为 `CopyToPublishDirectory=Never`，发布产物不含任何开发配置。
 
 ### 健康检查
 

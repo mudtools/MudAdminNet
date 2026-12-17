@@ -1,0 +1,20 @@
+namespace MudAdmin.Api.Contracts.Ai;
+
+/// <summary>
+/// AI 工具稳定授权键：AI 适配器、应用层执行器与 Workflow 模块执行器共用同一口径，
+/// 避免跨程序集各拼一次前缀导致提案路由失配。
+/// </summary>
+public static class AiToolKeys
+{
+    public static string Builtin(string name) => $"builtin:{name}";
+
+    public static string Business(string name) => $"business:{name}";
+
+    public static string Mcp(string serverId, string toolName) => $"mcp:{serverId}:{toolName}";
+
+    /// <summary>子智能体工具键（agent_{id}）：与业务工具同为需授权工具，不进入 MCP 暴露面。</summary>
+    public static string Agent(long agentId) => $"agent:{agentId}";
+
+    /// <summary>技能工具键（skill_{name}）：需角色授权，不进入 MCP 暴露面。</summary>
+    public static string Skill(string name) => $"skill:{name}";
+}

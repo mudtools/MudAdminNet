@@ -6,6 +6,9 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+    <InternalsVisibleTo Include="MudAdmin.IntegrationTests" />
+    <!-- NSubstitute 为 internal 端口生成动态代理需要可见性 -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 
   <ItemGroup>

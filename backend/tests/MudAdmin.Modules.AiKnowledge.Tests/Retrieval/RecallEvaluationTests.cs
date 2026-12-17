@@ -337,10 +337,9 @@ public sealed class RecallEvaluationTests : IDisposable
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(new BuiltInVectorStore(_fsql,
                 Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn })));
-        return new AiKnowledgeRetriever(repository, catalog, models, new HashingEmbeddingClient(),
+        return AiKnowledgeComposition.CreateRetriever(repository, catalog, models, new HashingEmbeddingClient(),
             rerank ?? Substitute.For<IRerankClient>(),
-            resolver, accessGuard, Options.Create(options),
-            NullLogger<AiKnowledgeRetriever>.Instance, currentUser);
+            resolver, accessGuard, Options.Create(options));
     }
 
     private async Task SeedAsync()
@@ -444,7 +443,7 @@ public sealed class RecallEvaluationTests : IDisposable
     private sealed class HashingEmbeddingClient : IEmbeddingClient
     {
         public Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
-            CancellationToken ct = default)
+            AiUsageContext? usage = null, CancellationToken ct = default)
             => Task.FromResult(new AiEmbeddingResult(modelKey, HashingEmbedding.Dimension,
                 inputs.Select(text => (ReadOnlyMemory<float>)HashingEmbedding.Embed(text)).ToArray()));
     }
@@ -456,7 +455,7 @@ public sealed class RecallEvaluationTests : IDisposable
     private sealed class ProxyRerankClient : IRerankClient
     {
         public Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
-            int topN, CancellationToken ct = default)
+            int topN, AiUsageContext? usage = null, CancellationToken ct = default)
         {
             var queryGrams = Grams(query);
             var items = documents

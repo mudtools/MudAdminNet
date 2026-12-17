@@ -1,14 +1,10 @@
-using Mediator;
-
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.SharedKernel.Options;
+using MudAdmin.Ai.Chat.Turns;
+using MudAdmin.Ai.Tools;
 
 using NSubstitute;
 
@@ -25,7 +21,7 @@ public sealed class AiSubAgentRuntimeTests
     {
         var client = BuildClient();
 
-        var error = await Assert.ThrowsAsync<AiChatException>(() => client.InvokeSubAgentAsync(
+        var error = await Assert.ThrowsAsync<AiChatException>(() => client.InvokeAsync(
             BuildSubAgent(77), "输入", "session-1_agent_77",
             new AiSubAgentCallContext(9, 9, "session-1", 8)));
 
@@ -37,33 +33,36 @@ public sealed class AiSubAgentRuntimeTests
     public async Task 边界深度仍放行交由后续链路处理()
     {
         var client = BuildClient();
-        // depth == maxReferenceDepth 允许；这里依赖模型解析失败，只要不是深度错误即说明已越过护栏
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => client.InvokeSubAgentAsync(
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        // depth == maxReferenceDepth 允许；这里依赖后续链路取消，只要不是深度错误即说明已越过护栏
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => client.InvokeAsync(
             BuildSubAgent(77), "输入", "session-1_agent_77",
-            new AiSubAgentCallContext(9, 8, "session-1", 8)));
+            new AiSubAgentCallContext(9, 8, "session-1", 8), cts.Token));
 
         Assert.IsNotType<AiChatException>(error);
     }
 
-    private static MafAiChatClient BuildClient()
-        => new(
-            Substitute.For<IAiModelRegistry>(),
-            Substitute.For<IAiChatClientProvider>(),
-            new AiToolCatalog([], new StubMcpToolSource(), new StubBusinessTools(), new StubGrantProvider()),
-            Substitute.For<IAiChatSessionStore>(),
-            Substitute.For<IAiUsageStore>(),
-            Substitute.For<IAiQuotaReserver>(),
-            Substitute.For<IAiContentMasker>(),
-            Substitute.For<IAiContextSummarizer>(),
-            Substitute.For<IAiAttachmentContentLoader>(),
-            Substitute.For<IAiUserPreferenceStore>(),
-            null!,
-            Substitute.For<ICurrentUser>(),
-            Substitute.For<ICurrentClientDomain>(),
-            Substitute.For<IMediator>(),
-            TimeProvider.System,
-            Substitute.For<IOptionsMonitor<AiOptions>>(),
-            NullLoggerFactory.Instance);
+    private static AiTurnEngine BuildClient()
+    {
+        var planner = Substitute.For<IAiTurnPlanner>();
+        // 越过深度护栏后链路失败：取消类异常由引擎原样透传，用于证明未被深度守卫拦截
+        planner.PrepareAsync(Arg.Any<AiChatRequest>(), Arg.Any<AiTurnCallContext>(),
+                Arg.Any<IAiSubAgentInvoker?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<(AiTurnPreparation, AiTurnAttemptPlan)>(
+                new OperationCanceledException()));
+        return new(
+            planner,
+            Substitute.For<IAiModelTurnRunner>(),
+            new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
+                NullLogger<AiModelFallbackResolver>.Instance),
+            Substitute.For<IAiQuotaLedger>(),
+            Substitute.For<IAiChatUsageWriter>(),
+            Substitute.For<IAiTurnRecorder>(),
+            Substitute.For<IAiResponseFinalizer>(),
+            Substitute.For<IIdGenerator>(),
+            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
+    }
 
     private static AiPublishedAgent BuildSubAgent(long agentId) => new(
         agentId, agentId * 10, $"sub-{agentId}", "数据分析师", "负责取数与报表",
@@ -73,37 +72,4 @@ public sealed class AiSubAgentRuntimeTests
             new AiAgentSkillsConfig(), new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()),
         []);
 
-    private sealed class StubMcpToolSource : IMcpClientToolSource
-    {
-        public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
-            => ValueTask.FromResult<IReadOnlyList<AIFunction>>([]);
-
-        public ValueTask<IReadOnlyList<AiMcpServerTools>> GetToolsByServerAsync(CancellationToken ct = default)
-            => ValueTask.FromResult<IReadOnlyList<AiMcpServerTools>>([]);
-    }
-
-    private sealed class StubBusinessTools : IAiBusinessToolService
-    {
-        public Task<string> GetDepartmentTreeJsonAsync(CancellationToken ct = default) => Task.FromResult("{}");
-
-        public Task<string> SearchUsersJsonAsync(string? keyword, int limit = 5, CancellationToken ct = default)
-            => Task.FromResult("{}");
-
-        public Task<string> GetDictItemsJsonAsync(string dictType, CancellationToken ct = default)
-            => Task.FromResult("{}");
-    }
-
-    private sealed class StubGrantProvider : IAiToolGrantProvider
-    {
-        public Task<IReadOnlySet<string>> GetGrantedToolKeysAsync(IReadOnlyCollection<long> roleIds,
-            CancellationToken ct = default)
-            => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
-
-        public Task<IReadOnlyList<AiToolGrantEntry>> ListAsync(CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyList<AiToolGrantEntry>>([]);
-
-        public Task ReplaceAsync(string toolKey, IReadOnlyCollection<long> roleIds,
-            CancellationToken ct = default)
-            => Task.CompletedTask;
-    }
 }

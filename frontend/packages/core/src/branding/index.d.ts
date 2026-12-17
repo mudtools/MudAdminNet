@@ -12,10 +12,14 @@ declare const BRAND_PLATFORM_CONFIG_KEY: 'sys.brand.platform';
 
 type BrandPlatform = 'admin' | 'app' | 'biz';
 type BrandConfigFetcher = (key: string) => Promise<null | string | undefined>;
+type BrandTextLocalizer = (key: string) => string;
 
 declare const brandSettings: { name: string; platform: string };
 
-declare function getBrandTexts(platform: BrandPlatform): {
+declare function getBrandTexts(
+  platform: BrandPlatform,
+  localize?: BrandTextLocalizer,
+): {
   name: string;
   subtitle: string;
 };
@@ -37,4 +41,4 @@ export {
   MOBILE_APP_NAME,
   MOBILE_APP_SUFFIX,
 };
-export type { BrandConfigFetcher, BrandPlatform };
+export type { BrandConfigFetcher, BrandPlatform, BrandTextLocalizer };

@@ -94,8 +94,8 @@ public sealed class InstallConfigWriterTests
     [Fact]
     public void 向导缓存连接串不应包含库号()
     {
-        var connection = InstallService.BuildRedisConfiguration(
-            new InstallService.RedisSpec("127.0.0.1", 6379, "p@ss", 3));
+        var connection = InstallConnectionString.BuildRedisConfiguration(
+            new RedisSpec("127.0.0.1", 6379, "p@ss", 3));
 
         // 库号只经 Redis:Database 表达，连接串里再写一份会让两个来源漂移
         Assert.DoesNotContain("defaultDatabase", connection, StringComparison.OrdinalIgnoreCase);
@@ -107,6 +107,6 @@ public sealed class InstallConfigWriterTests
     [InlineData("p\"a")]
     [InlineData(" p")]
     public void 缓存密码无法无损写入连接串时应拒绝(string password)
-        => Assert.Throws<ServiceException>(() => InstallService.BuildRedisConfiguration(
-            new InstallService.RedisSpec("127.0.0.1", 6379, password, 3)));
+        => Assert.Throws<ServiceException>(() => InstallConnectionString.BuildRedisConfiguration(
+            new RedisSpec("127.0.0.1", 6379, password, 3)));
 }

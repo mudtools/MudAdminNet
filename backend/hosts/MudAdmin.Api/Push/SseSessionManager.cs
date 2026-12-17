@@ -432,7 +432,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
     // 会话表操作（唯一的移除通道：一律实例比对）
 
     /// <summary>
-    /// 连接数上限（<c>Message:MaxConnectionsPerUser</c>，0 = 不限）：超限时关闭该用户最早建立的连接。
+    /// 连接数上限（<c>PushOptions.MaxConnectionsPerUser</c>，0 = 不限）：超限时关闭该用户最早建立的连接。
     /// 淘汰而非拒绝，避免多开窗口的用户永久失去推送。
     /// </summary>
     private async Task EnforceConnectionLimitAsync(SseClient current, ConcurrentDictionary<string, SseClient> perUser)

@@ -50,7 +50,8 @@ public sealed class AddSysAiModelCommandHandler(
         var body = command.Body;
         var entity = SysAiModel.Create(body.ModelKey, body.ModelType, body.DisplayName, body.Provider, body.BaseUrl,
             body.ApiKey, body.ModelName, body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt,
-            body.SupportsTools, body.Status, body.IsDefault, body.Remark, body.FallbackChain, body.DailyQuota,
+            body.SupportsTools, body.Status, body.IsDefault, body.Remark, body.FallbackChain,
+            body.DailyCallLimit, body.DailyTokenLimit,
             body.SupportsVision, body.Temperature, body.TopP, body.MaxOutputTokens, body.Dimension,
             body.ReasoningEffort, body.ReasoningOutput);
 
@@ -105,7 +106,8 @@ public sealed class UpdateSysAiModelCommandHandler(
 
         entity.UpdateDetails(body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey, body.ModelName,
             body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools, body.Remark,
-            body.FallbackChain, body.DailyQuota, body.SupportsVision, body.ModelType, body.Temperature, body.TopP,
+            body.FallbackChain, body.DailyCallLimit, body.DailyTokenLimit,
+            body.SupportsVision, body.ModelType, body.Temperature, body.TopP,
             body.MaxOutputTokens, body.Dimension, body.ReasoningEffort, body.ReasoningOutput);
 
         var typeChanged = !string.Equals(previousType, entity.ModelType, StringComparison.Ordinal);

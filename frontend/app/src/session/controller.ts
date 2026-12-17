@@ -15,6 +15,7 @@ import { resolveAppRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
 import { createSessionTeardown } from '@mud/core';
 import { ALL_PERMISSION_CODE, SUPERADMIN_ROLE_KEY } from '@mud/foundation';
+import { clearSelectorCache } from '@mud/selectors';
 import { useUserStore } from '@mud/stores';
 import { defineStore } from 'pinia';
 
@@ -128,6 +129,7 @@ export function createSessionController(
     options.storage.removeItem(refreshTokenKey);
     options.storage.removeItem(refreshExpireKey);
     options.runtime.session.clear();
+    clearSelectorCache();
     // 登出/失效后不得残留任务办理意图，否则下一个账号会复用上一账号的幂等键
     clearAllTaskIdempotencyIntents(options.namespace);
     userStore.setUserInfo(null);

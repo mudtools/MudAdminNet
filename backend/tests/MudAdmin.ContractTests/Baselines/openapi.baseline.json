@@ -1,5 +1,14 @@
 {
   "operations": {
+    "DELETE /ai/agent-run/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/agent/{agentId}/draft": {
       "parameters": [
         "path:agentId"
@@ -108,6 +117,24 @@
         "200"
       ]
     },
+    "DELETE /ai/quota/policy/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /ai/quota/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/session/{sessionId}": {
       "parameters": [
         "path:sessionId"
@@ -117,10 +144,18 @@
         "200"
       ]
     },
-    "DELETE /ai/skill-package/{ids}": {
+    "DELETE /ai/skill/versions/{ids}": {
       "parameters": [
-        "path:ids",
-        "query:scope"
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /ai/skill/{ids}": {
+      "parameters": [
+        "path:ids"
       ],
       "requestBodies": [],
       "responses": [
@@ -227,6 +262,15 @@
     "DELETE /monitor/cache/clearCacheName/{cacheName}": {
       "parameters": [
         "path:cacheName"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /monitor/job/custom/{jobId}": {
+      "parameters": [
+        "path:jobId"
       ],
       "requestBodies": [],
       "responses": [
@@ -588,6 +632,41 @@
     "DELETE /workflow/triggers/{ids}": {
       "parameters": [
         "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent-run/page": {
+      "parameters": [
+        "query:BeginUtc",
+        "query:EndExclusiveUtc",
+        "query:JobId",
+        "query:OwnerUserId",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent-run/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/agent-run/{id}/trail": {
+      "parameters": [
+        "path:id",
+        "query:proposalLimit",
+        "query:turnLimit"
       ],
       "requestBodies": [],
       "responses": [
@@ -1035,6 +1114,76 @@
         "200"
       ]
     },
+    "GET /ai/quota/effective": {
+      "parameters": [
+        "query:modelKey",
+        "query:userId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/my": {
+      "parameters": [
+        "query:modelKey"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/page": {
+      "parameters": [
+        "query:Keyword",
+        "query:ModelKey",
+        "query:PageNum",
+        "query:PageSize",
+        "query:PolicyId",
+        "query:SubjectId",
+        "query:SubjectType"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/policy/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/policy/page": {
+      "parameters": [
+        "query:Keyword",
+        "query:PageNum",
+        "query:PageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/policy/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/quota/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/session/list": {
       "parameters": [
         "query:pageNum",
@@ -1075,7 +1224,7 @@
         "200"
       ]
     },
-    "GET /ai/skill-package/list": {
+    "GET /ai/skill/list": {
       "parameters": [
         "query:IsAsc",
         "query:OrderByColumn",
@@ -1091,37 +1240,56 @@
         "200"
       ]
     },
-    "GET /ai/skill-package/references/{id}": {
+    "GET /ai/skill/versions/{versionId}": {
       "parameters": [
-        "path:id"
+        "path:versionId"
       ],
       "requestBodies": [],
       "responses": [
         "200"
       ]
     },
-    "GET /ai/skill-package/versions/{id}": {
+    "GET /ai/skill/versions/{versionId}/download": {
       "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /ai/skill-package/{id}": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /ai/skill-package/{id}/download": {
-      "parameters": [
-        "path:id",
+        "path:versionId",
         "query:expireSeconds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/versions/{versionId}/resources": {
+      "parameters": [
+        "path:versionId",
+        "query:path"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/{skillId}": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/{skillId}/references": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/skill/{skillId}/versions": {
+      "parameters": [
+        "path:skillId"
       ],
       "requestBodies": [],
       "responses": [
@@ -1137,7 +1305,25 @@
     },
     "GET /ai/usage/overview": {
       "parameters": [
-        "query:days"
+        "query:days",
+        "query:deptId",
+        "query:dimension",
+        "query:userId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/usage/records": {
+      "parameters": [
+        "query:days",
+        "query:deptId",
+        "query:modelKey",
+        "query:pageNum",
+        "query:pageSize",
+        "query:scene",
+        "query:userId"
       ],
       "requestBodies": [],
       "responses": [
@@ -1635,6 +1821,13 @@
         "path:cacheKey",
         "path:cacheName"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /monitor/job/executors": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -3733,6 +3926,33 @@
         "200"
       ]
     },
+    "POST /ai/agent-run/{id}/cancel": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/agent-run/{id}/redeliver": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/agent-run/{id}/retry": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/agent/draft": {
       "parameters": [],
       "requestBodies": [
@@ -4036,6 +4256,39 @@
         "200"
       ]
     },
+    "POST /ai/quota": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/quota/batch": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/quota/policy": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/session/{sessionId}/rollback": {
       "parameters": [
         "path:sessionId"
@@ -4045,10 +4298,47 @@
         "200"
       ]
     },
-    "POST /ai/skill-package/upload": {
+    "POST /ai/skill/bind-info": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/skill/upload": {
       "parameters": [],
       "requestBodies": [
         "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/skill/{skillId}/rollback": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/skill/{skillId}/versions": {
+      "parameters": [
+        "path:skillId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
       "responses": [
         "200"
@@ -4414,6 +4704,35 @@
     },
     "POST /mcp": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/job/custom": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/job/custom/{jobId}/pause": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/job/custom/{jobId}/resume": {
+      "parameters": [
+        "path:jobId"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -5844,7 +6163,29 @@
         "200"
       ]
     },
-    "PUT /ai/skill-package/status": {
+    "PUT /ai/quota": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/quota/policy": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/skill/status": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -5929,6 +6270,19 @@
     "PUT /document/{id}/grants": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /monitor/job/custom/{jobId}": {
+      "parameters": [
+        "path:jobId"
       ],
       "requestBodies": [
         "application/*+json",
@@ -6691,10 +7045,81 @@
       "enabled": "boolean",
       "prompt": "string?"
     },
+    "AiAgentRunDetails": {
+      "id": "any",
+      "runKey": "string",
+      "jobId": "any",
+      "jobName": "string",
+      "status": "string",
+      "runIdentity": "string",
+      "ownerUserId": "any",
+      "executedUserId": "any",
+      "sessionId": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "attempts": "union(integer|string)",
+      "usedTurns": "union(integer|string)",
+      "maxTurns": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "errorCode": "string?",
+      "errorMessage": "string?",
+      "resultSummary": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "deliveryStatus": "string",
+      "createTime": "any",
+      "toolCalls": "array<$ref:AiToolCallTrace>?"
+    },
+    "AiAgentRunListItem": {
+      "id": "any",
+      "runKey": "string",
+      "jobId": "any",
+      "jobName": "string",
+      "status": "string",
+      "runIdentity": "string",
+      "ownerUserId": "any",
+      "attempts": "union(integer|string)",
+      "usedTurns": "union(integer|string)",
+      "maxTurns": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "errorCode": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "deliveryStatus": "string",
+      "createTime": "any"
+    },
+    "AiAgentRunProposalItem": {
+      "id": "any",
+      "toolKey": "string",
+      "status": "string",
+      "expireTime": "any",
+      "createTime": "any"
+    },
+    "AiAgentRunTrailResult": {
+      "id": "any",
+      "runKey": "string",
+      "jobId": "any",
+      "jobName": "string",
+      "status": "string",
+      "ownerUserId": "any",
+      "executedUserId": "any",
+      "sessionId": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "usedTurns": "union(integer|string)",
+      "maxTurns": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "toolCalls": "array<$ref:AiToolCallTrace>",
+      "turns": "array<$ref:AiSessionTurnItem>",
+      "proposals": "array<$ref:AiAgentRunProposalItem>"
+    },
     "AiAgentSkillsConfig": {
       "toolNames": "array<string>?",
       "mcpServerIds": "array<string>?",
-      "skillPackageIds": "array<any>?"
+      "skillVersionIds": "array<any>?"
     },
     "AiAgentVersionReference": {
       "agentId": "any",
@@ -6703,6 +7128,11 @@
       "agentVersionId": "any",
       "versionNo": "union(integer|string)",
       "status": "string"
+    },
+    "AiAutoRunContext": {
+      "runKey": "string",
+      "autoExecutableWriteTools": "array<string>?",
+      "maxTurns": "union(integer|string)?"
     },
     "AiChatAttachment": {
       "kind": "string",
@@ -6754,7 +7184,12 @@
       "citations": "array<$ref:AiChatCitation>?",
       "reasoningContent": "string?",
       "recommendedQuestions": "array<string>?",
-      "effectiveParameters": "oneOf($ref:AiAgentModelParameters|null)"
+      "effectiveParameters": "oneOf($ref:AiAgentModelParameters|null)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "toolCalls": "union(integer|string)",
+      "budgetExceeded": "boolean",
+      "toolCallTraces": "array<$ref:AiToolCallTrace>?"
     },
     "AiChatRequest": {
       "sessionId": "string?",
@@ -6763,7 +7198,8 @@
       "agentId": "any",
       "knowledgeBaseId": "any",
       "override": "oneOf($ref:AiSamplingOverride|null)",
-      "previewAgentVersionId": "any"
+      "previewAgentVersionId": "any",
+      "autoRun": "oneOf($ref:AiAutoRunContext|null)"
     },
     "AiContextUsage": {
       "usedTokens": "union(integer|string)",
@@ -7249,6 +7685,17 @@
       "latencyMs": "any",
       "message": "string?"
     },
+    "AiMyQuotaVo": {
+      "modelKey": "string?",
+      "callLimit": "union(integer|string)",
+      "tokenLimit": "union(integer|string)",
+      "usedCalls": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "remainingCalls": "union(integer|string)",
+      "remainingTokens": "union(integer|string)",
+      "source": "string",
+      "sourceName": "string"
+    },
     "AiPreferenceRequest": {
       "modelKey": "string?"
     },
@@ -7268,6 +7715,87 @@
       "baseUrl": "string?",
       "docsUrl": "string?",
       "sort": "union(integer|string)"
+    },
+    "AiQuotaAssignmentBatchBo": {
+      "policyId": "any",
+      "subjectType": "string?",
+      "subjectIds": "array<any>?",
+      "modelKey": "string?",
+      "onConflict": "string?"
+    },
+    "AiQuotaAssignmentBo": {
+      "policyId": "any",
+      "subjectType": "string?",
+      "subjectId": "any",
+      "modelKey": "string?"
+    },
+    "AiQuotaAssignmentUpdateBo": {
+      "id": "any",
+      "policyId": "any"
+    },
+    "AiQuotaAssignmentVo": {
+      "id": "any",
+      "policyId": "any",
+      "policyName": "string",
+      "subjectType": "string",
+      "subjectId": "any",
+      "subjectName": "string?",
+      "subjectCode": "string?",
+      "subjectGroupName": "string?",
+      "subjectActive": "boolean",
+      "coveredUserCount": "union(integer|string)?",
+      "modelKey": "string",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
+      "remark": "string?",
+      "updateTime": "any"
+    },
+    "AiQuotaBatchResultVo": {
+      "created": "union(integer|string)",
+      "skipped": "union(integer|string)",
+      "overwritten": "union(integer|string)"
+    },
+    "AiQuotaContributorVo": {
+      "source": "string",
+      "sourceName": "string",
+      "subjectType": "string",
+      "subjectId": "any",
+      "subjectName": "string?",
+      "callLimit": "union(integer|string)",
+      "tokenLimit": "union(integer|string)",
+      "appliedCall": "boolean",
+      "appliedToken": "boolean"
+    },
+    "AiQuotaEffectiveVo": {
+      "userId": "any",
+      "modelKey": "string",
+      "callLimit": "union(integer|string)",
+      "tokenLimit": "union(integer|string)",
+      "source": "string",
+      "sourceName": "string",
+      "contributors": "array<$ref:AiQuotaContributorVo>"
+    },
+    "AiQuotaPolicyBo": {
+      "id": "any",
+      "name": "string?",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
+      "remark": "string?"
+    },
+    "AiQuotaPolicyOptionVo": {
+      "id": "any",
+      "name": "string",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)"
+    },
+    "AiQuotaPolicyVo": {
+      "id": "any",
+      "name": "string",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
+      "remark": "string?",
+      "boundCount": "union(integer|string)",
+      "updateTime": "any"
     },
     "AiRuntimeInfo": {
       "enabled": "boolean",
@@ -7320,54 +7848,119 @@
       "turns": "array<$ref:AiSessionTurnItem>",
       "hasMore": "boolean"
     },
-    "AiSkillPackageStatusBo": {
-      "ids": "array<any>",
-      "status": "string",
-      "scope": "string?"
+    "AiSkillBindInfoBo": {
+      "versionIds": "array<any>"
     },
-    "AiSkillPackageVo": {
-      "id": "any",
-      "name": "string",
-      "version": "union(integer|string)",
+    "AiSkillBindInfoVo": {
+      "versionId": "any",
+      "skillId": "any",
+      "skillName": "string",
+      "versionNo": "union(integer|string)",
       "description": "string",
-      "status": "string",
-      "resources": "array<string>",
-      "createTime": "any",
-      "updateTime": "any",
-      "sha256": "string",
-      "sizeBytes": "any",
-      "versionCount": "union(integer|string)",
-      "remark": "string?",
-      "content": "string?",
-      "resourceDetails": "array<$ref:AiSkillResourceSummary>?"
+      "latestVersionId": "any",
+      "latestVersionNo": "union(integer|string)?",
+      "skillStatus": "string",
+      "deleted": "boolean"
+    },
+    "AiSkillEditBo": {
+      "baseVersionId": "any",
+      "description": "string",
+      "content": "string",
+      "remark": "string?"
     },
     "AiSkillReferenceVo": {
       "agentId": "any",
       "agentName": "string",
-      "versionNo": "union(integer|string)",
-      "status": "string"
+      "agentKey": "string?",
+      "agentVersionId": "any",
+      "agentVersionNo": "union(integer|string)",
+      "agentVersionStatus": "string",
+      "skillVersionId": "any",
+      "skillVersionNo": "union(integer|string)"
+    },
+    "AiSkillResourceContentVo": {
+      "path": "string",
+      "bytes": "any",
+      "content": "string"
     },
     "AiSkillResourceSummary": {
       "path": "string",
       "bytes": "any",
       "summary": "string?"
     },
+    "AiSkillRollbackBo": {
+      "baseVersionId": "any",
+      "targetVersionId": "any",
+      "remark": "string?"
+    },
+    "AiSkillStatusBo": {
+      "ids": "array<any>",
+      "status": "string"
+    },
     "AiSkillUploadResult": {
-      "id": "any",
+      "skillId": "any",
+      "versionId": "any",
       "name": "string",
-      "version": "union(integer|string)",
+      "versionNo": "union(integer|string)",
       "created": "boolean",
       "message": "string"
     },
-    "AiSkillVersionVo": {
+    "AiSkillVersionDetailVo": {
       "id": "any",
-      "version": "union(integer|string)",
-      "status": "string",
+      "skillId": "any",
+      "skillName": "string",
+      "versionNo": "union(integer|string)",
+      "description": "string",
+      "content": "string",
       "sizeBytes": "any",
       "sha256": "string",
       "remark": "string?",
+      "source": "string",
       "createTime": "any",
-      "isLatest": "boolean"
+      "createBy": "any",
+      "isLatest": "boolean",
+      "activeReferenceCount": "union(integer|string)",
+      "resourceDetails": "array<$ref:AiSkillResourceSummary>"
+    },
+    "AiSkillVersionVo": {
+      "id": "any",
+      "versionNo": "union(integer|string)",
+      "description": "string",
+      "sizeBytes": "any",
+      "sha256": "string",
+      "remark": "string?",
+      "source": "string",
+      "createTime": "any",
+      "createBy": "any",
+      "isLatest": "boolean",
+      "activeReferenceCount": "union(integer|string)",
+      "resourceCount": "union(integer|string)"
+    },
+    "AiSkillVo": {
+      "id": "any",
+      "name": "string",
+      "latestVersionId": "any",
+      "latestVersionNo": "union(integer|string)",
+      "description": "string",
+      "status": "string",
+      "resourceCount": "union(integer|string)",
+      "versionCount": "union(integer|string)",
+      "activeReferenceCount": "union(integer|string)",
+      "createTime": "any",
+      "updateTime": "any",
+      "sha256": "string",
+      "sizeBytes": "any",
+      "remark": "string?"
+    },
+    "AiToolActionResult": {
+      "success": "boolean",
+      "message": "string",
+      "billCode": "string?"
+    },
+    "AiToolCallTrace": {
+      "name": "string",
+      "resultSummary": "string?",
+      "durationMs": "union(integer|string)?"
     },
     "AiToolGrantRequest": {
       "toolKey": "string",
@@ -7391,8 +7984,14 @@
       "name": "string"
     },
     "AiUsageItem": {
-      "modelKey": "string",
+      "dimension": "string",
+      "modelKey": "string?",
       "modelName": "string?",
+      "userId": "any",
+      "userName": "string?",
+      "deptId": "any",
+      "deptName": "string?",
+      "scene": "string",
       "calls": "union(integer|string)",
       "failures": "union(integer|string)",
       "inputTokens": "union(integer|string)",
@@ -7409,6 +8008,24 @@
       "outputTokens": "union(integer|string)",
       "avgDurationMs": "union(integer|string)",
       "items": "array<$ref:AiUsageItem>"
+    },
+    "AiUsageRecord": {
+      "id": "any",
+      "createTime": "any",
+      "userId": "any",
+      "userName": "string?",
+      "deptId": "any",
+      "deptName": "string?",
+      "modelKey": "string",
+      "modelName": "string?",
+      "scene": "string",
+      "success": "boolean",
+      "stream": "boolean",
+      "degradedFrom": "string?",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "durationMs": "union(integer|string)",
+      "isSubCall": "boolean"
     },
     "BillCodePreviewBo": {
       "ruleCode": "string?",
@@ -7473,6 +8090,47 @@
       "expireTime": "any",
       "expireDays": "union(integer|string)?",
       "maxVisit": "any"
+    },
+    "CustomJobBo": {
+      "jobId": "any",
+      "jobName": "string?",
+      "executorName": "string?",
+      "triggerType": "string?",
+      "cronExpression": "string?",
+      "intervalSeconds": "union(integer|string)?",
+      "jobParams": "string?",
+      "maxRetryTimes": "union(integer|string)?",
+      "retryInterval": "union(integer|string)?",
+      "description": "string?",
+      "paused": "boolean"
+    },
+    "CustomJobExecutorVo": {
+      "name": "string",
+      "description": "string?",
+      "paramsHint": "string?",
+      "paramsRequired": "boolean",
+      "group": "string?",
+      "customSchedulable": "boolean",
+      "paramsSchema": "string?",
+      "maxRetryTimes": "union(integer|string)",
+      "retryInterval": "union(integer|string)"
+    },
+    "CustomJobVo": {
+      "jobId": "string",
+      "jobKey": "string",
+      "jobName": "string",
+      "executorName": "string",
+      "jobGroup": "string",
+      "description": "string?",
+      "triggerType": "string",
+      "cronExpression": "string?",
+      "intervalSeconds": "union(integer|string)?",
+      "jobParams": "string?",
+      "maxRetryTimes": "union(integer|string)?",
+      "retryInterval": "union(integer|string)?",
+      "paused": "boolean",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "DefJson": {
       "id": "any",
@@ -8648,7 +9306,8 @@
       "jobName": "string",
       "jobGroup": "string",
       "failures": "union(integer|string)",
-      "lastFailureAt": "any"
+      "lastFailureAt": "any",
+      "jobDisplayName": "string?"
     },
     "JobGroupRequest": {
       "group": "string"
@@ -8668,7 +9327,13 @@
       "paused": "boolean",
       "manageable": "boolean",
       "jobParams": "string?",
-      "registered": "boolean"
+      "registered": "boolean",
+      "jobId": "string?",
+      "jobKey": "string?",
+      "displayName": "string?",
+      "source": "string?",
+      "syncState": "string?",
+      "triggerState": "string?"
     },
     "JobInstanceVo": {
       "instanceId": "string",
@@ -8697,7 +9362,8 @@
       "jobGroup": "string",
       "nextFireTime": "any",
       "cron": "string?",
-      "intervalSeconds": "union(integer|string)?"
+      "intervalSeconds": "union(integer|string)?",
+      "jobDisplayName": "string?"
     },
     "JsonElement": {},
     "ListenerVo": {
@@ -8932,6 +9598,10 @@
       "createTime": "any",
       "updateTime": "any"
     },
+    "PageResultOfAiAgentRunListItem": {
+      "total": "any",
+      "rows": "array<$ref:AiAgentRunListItem>?"
+    },
     "PageResultOfAiKnowledgeCatalogDocumentVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeCatalogDocumentVo>?"
@@ -8964,13 +9634,25 @@
       "total": "any",
       "rows": "array<$ref:AiMemoryItem>?"
     },
+    "PageResultOfAiQuotaAssignmentVo": {
+      "total": "any",
+      "rows": "array<$ref:AiQuotaAssignmentVo>?"
+    },
+    "PageResultOfAiQuotaPolicyVo": {
+      "total": "any",
+      "rows": "array<$ref:AiQuotaPolicyVo>?"
+    },
     "PageResultOfAiSessionSummaryItem": {
       "total": "any",
       "rows": "array<$ref:AiSessionSummaryItem>?"
     },
-    "PageResultOfAiSkillPackageVo": {
+    "PageResultOfAiSkillVo": {
       "total": "any",
-      "rows": "array<$ref:AiSkillPackageVo>?"
+      "rows": "array<$ref:AiSkillVo>?"
+    },
+    "PageResultOfAiUsageRecord": {
+      "total": "any",
+      "rows": "array<$ref:AiUsageRecord>?"
     },
     "PageResultOfDocumentAccessLogVo": {
       "total": "any",
@@ -9175,6 +9857,18 @@
       "data": "oneOf($ref:AiAgentPublishCheckResult|null)",
       "errorCode": "string?"
     },
+    "ROfAiAgentRunDetails": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAgentRunDetails|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiAgentRunTrailResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAgentRunTrailResult|null)",
+      "errorCode": "string?"
+    },
     "ROfAiChatReply": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -9259,6 +9953,36 @@
       "data": "oneOf($ref:AiModelTestResult|null)",
       "errorCode": "string?"
     },
+    "ROfAiMyQuotaVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiMyQuotaVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiQuotaAssignmentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiQuotaAssignmentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiQuotaBatchResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiQuotaBatchResultVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiQuotaEffectiveVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiQuotaEffectiveVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiQuotaPolicyVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiQuotaPolicyVo|null)",
+      "errorCode": "string?"
+    },
     "ROfAiRuntimeInfo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -9271,16 +9995,34 @@
       "data": "oneOf($ref:AiSessionTurnsResult|null)",
       "errorCode": "string?"
     },
-    "ROfAiSkillPackageVo": {
+    "ROfAiSkillResourceContentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:AiSkillPackageVo|null)",
+      "data": "oneOf($ref:AiSkillResourceContentVo|null)",
       "errorCode": "string?"
     },
     "ROfAiSkillUploadResult": {
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiSkillUploadResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiSkillVersionDetailVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillVersionDetailVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiSkillVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiToolActionResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiToolActionResult|null)",
       "errorCode": "string?"
     },
     "ROfAiToolListResult": {
@@ -9317,6 +10059,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:CaptchaVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfCustomJobVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:CustomJobVo|null)",
       "errorCode": "string?"
     },
     "ROfDefJson": {
@@ -9605,6 +10353,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiProviderModelPresetVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiQuotaPolicyOptionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiQuotaPolicyOptionVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiSkillBindInfoVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiSkillBindInfoVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiSkillReferenceVo": {
@@ -9919,6 +10679,12 @@
       "data": "$ref:JsonElement",
       "errorCode": "string?"
     },
+    "ROfListOfCustomJobExecutorVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:CustomJobExecutorVo>?",
+      "errorCode": "string?"
+    },
     "ROfListOfJobInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -9965,6 +10731,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:OrgSyncSourceVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiAgentRunListItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiAgentRunListItem|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeCatalogDocumentVo": {
@@ -10015,16 +10787,34 @@
       "data": "oneOf($ref:PageResultOfAiMemoryItem|null)",
       "errorCode": "string?"
     },
+    "ROfPageResultOfAiQuotaAssignmentVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiQuotaAssignmentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiQuotaPolicyVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiQuotaPolicyVo|null)",
+      "errorCode": "string?"
+    },
     "ROfPageResultOfAiSessionSummaryItem": {
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)",
       "errorCode": "string?"
     },
-    "ROfPageResultOfAiSkillPackageVo": {
+    "ROfPageResultOfAiSkillVo": {
       "code": "union(integer|string)",
       "msg": "string?",
-      "data": "oneOf($ref:PageResultOfAiSkillPackageVo|null)",
+      "data": "oneOf($ref:PageResultOfAiSkillVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiUsageRecord": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiUsageRecord|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfDocumentAccessLogVo": {
@@ -10795,7 +11585,7 @@
       "knowledgeIds": "array<any>",
       "mcpServerIds": "array<string>",
       "subAgentIds": "array<any>",
-      "skillPackageIds": "array<any>",
+      "skillVersionIds": "array<any>",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -10892,7 +11682,8 @@
       "status": "string?",
       "isDefault": "string?",
       "fallbackChain": "array<string>?",
-      "dailyQuota": "union(integer|string)?",
+      "dailyCallLimit": "union(integer|string)?",
+      "dailyTokenLimit": "union(integer|string)?",
       "remark": "string?"
     },
     "SysAiModelVo": {
@@ -10919,7 +11710,8 @@
       "status": "string?",
       "isDefault": "string?",
       "fallbackChain": "array<string>?",
-      "dailyQuota": "union(integer|string)",
+      "dailyCallLimit": "union(integer|string)",
+      "dailyTokenLimit": "union(integer|string)",
       "remark": "string?",
       "createTime": "any",
       "updateTime": "any"
@@ -11209,7 +12001,11 @@
       "startTime": "any",
       "stopTime": "any",
       "costTime": "any",
-      "logType": "string?"
+      "logType": "string?",
+      "jobDisplayName": "string?",
+      "misfireReasonCode": "string?",
+      "misfireCount": "union(integer|string)?",
+      "lastMisfireTime": "any"
     },
     "SysLoginInfoVo": {
       "infoId": "any",
@@ -11702,6 +12498,8 @@
     },
     "TriggerJobRequest": {
       "name": "string?",
+      "jobKey": "string?",
+      "group": "string?",
       "jobParams": "string?",
       "wfContext": "string?"
     },
@@ -11721,6 +12519,7 @@
       "valueType": "string",
       "valueShape": "string",
       "multiple": "boolean?",
+      "required": "boolean?",
       "options": "array<$ref:WorkflowFieldOption>?",
       "optionSource": "oneOf($ref:WorkflowFieldOptionSource|null)",
       "allowedOperators": "array<string>",

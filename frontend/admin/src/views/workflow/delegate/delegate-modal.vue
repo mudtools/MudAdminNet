@@ -25,6 +25,8 @@ import {
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer } from '@/utils';
@@ -386,8 +388,10 @@ function handleClosed() {
     <SelectorDialog
       v-model:open="userPickOpen"
       :columns="userSelectorColumns(t)"
+      :labels="userSelectorLabels(t)"
       mode="single"
       :source="userSource"
+      :status-options="userStatusOptions(t)"
       :title="userPick?.title ?? ''"
       @finish="handleUserPicked"
     />

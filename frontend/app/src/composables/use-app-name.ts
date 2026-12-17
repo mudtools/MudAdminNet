@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 
+import { $t } from '@/locales';
 import { getBrandTexts } from '@mud/core/branding';
 
 /**
@@ -8,7 +9,7 @@ import { getBrandTexts } from '@mud/core/branding';
  */
 export function useAppName() {
   return computed(() => {
-    const { name, subtitle } = getBrandTexts('app');
+    const { name, subtitle } = getBrandTexts('app', (key) => String($t(key)));
     return `${name} ${subtitle}`;
   });
 }

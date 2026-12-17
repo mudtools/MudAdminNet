@@ -16,6 +16,7 @@ export const columns: VxeGridProps['columns'] = [
     field: 'jobName',
     title: 'pages.monitor.scheduler.log.jobName',
     minWidth: 140,
+    formatter: ({ row }) => row.jobDisplayName ?? row.jobName,
   },
   {
     field: 'jobGroup',
@@ -46,6 +47,23 @@ export const columns: VxeGridProps['columns'] = [
       default: ({ row }) => {
         return renderDict(row.status, DictEnum.SYS_COMMON_STATUS);
       },
+    },
+  },
+  {
+    field: 'misfireReasonCode',
+    title: 'pages.monitor.scheduler.log.misfireReasonCode',
+    width: 150,
+    formatter: ({ row }) => {
+      if (row.logType !== 'misfire') {
+        return '-';
+      }
+      const key =
+        {
+          job_in_execution: 'misfireReasonJobInExecution',
+          scheduler_not_running: 'misfireReasonSchedulerNotRunning',
+          unknown: 'misfireReasonUnknown',
+        }[row.misfireReasonCode as string] ?? 'misfireReasonUnknown';
+      return $t(`pages.monitor.scheduler.log.${key}`);
     },
   },
   {

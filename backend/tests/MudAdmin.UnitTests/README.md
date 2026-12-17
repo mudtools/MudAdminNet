@@ -12,7 +12,7 @@
 | `Caching/` | Redis 连接与重载、分布式缓存、限流、Pub/Sub | `MudAdmin.Caching.Redis/**` |
 | `Platform/` | 调度、健康检查与实例注册、外部集成、推送/短信、翻译 | `MudAdmin.Platform*`、`MudAdmin.Platform.Scheduling` |
 | `SystemManagement/` | 系统管理业务：RBAC、菜单、字典/参数、消息、日志、单号、OSS、监控 | `MudAdmin.Application/System`、`MudAdmin.Domain/System` |
-| `Configuration/` | 配置一致性校验与配置文件扩展 | `MudAdmin.Infrastructure.Hosting` 配置 |
+| `Configuration/` | 配置一致性校验与配置文件扩展 | `MudAdmin.Hosting` 配置 |
 | `Install/` | 安装向导、种子数据与启动同步 | `MudAdmin.Infrastructure/Install` |
 | `Generation/` | 代码生成 | `MudAdmin.Application` 代码生成 |
 | `Testing/` | 测试桩与共享基元，**不放用例** | — |

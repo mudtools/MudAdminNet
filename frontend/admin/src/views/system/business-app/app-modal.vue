@@ -23,6 +23,8 @@ import {
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -204,8 +206,10 @@ async function handleClosed() {
         <SelectorField
           v-model="formData.ownerUserId"
           :columns="userSelectorColumns(t)"
+          :labels="userSelectorLabels(t)"
           :placeholder="$t('pages.system.businessApp.ownerPlaceholder')"
           :source="ownerSource"
+          :status-options="userStatusOptions(t)"
           :title="$t('pages.system.businessApp.owner')"
         />
       </FormItem>

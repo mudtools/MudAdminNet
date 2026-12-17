@@ -46,6 +46,8 @@
     "tool": "工具授权",
     "agent": "AI 智能体",
     "usage": "用量分析",
+    "quota": "额度管理",
+    "agentRun": "AI 自动任务",
     "knowledge": "AI 知识库",
     "mcp": "MCP 服务",
     "memory": "AI 记忆",

@@ -62,7 +62,8 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Ok("有效知识文本"));
         ReadOnlyMemory<float> vector = new float[] { 1, 0 };
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
             .Returns(new AiEmbeddingResult(ModelKey, 2, [vector]));
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
@@ -162,10 +163,10 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
 
     private AiKnowledgeIndexJob CreateJob()
     {
-        var indexer = new AiKnowledgeIndexer(_repository, _fileReader, _textExtractor,
+        var indexer = AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor,
             _embeddingClient, _modelCatalog, _mediator, Substitute.For<IIdGenerator>(),
             new KnowledgeChunker(_options), _options,
-            Options.Create(new AiVectorStoreOptions()), NullLogger<AiKnowledgeIndexer>.Instance);
+            Options.Create(new AiVectorStoreOptions()));
         var services = new ServiceCollection();
         services.AddSingleton(_mediator);
         services.AddSingleton(indexer);

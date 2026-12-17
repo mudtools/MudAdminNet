@@ -27,6 +27,8 @@ import { useAccess } from '@/components/access';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { getPopupContainer } from '@/utils';
 import {
@@ -663,8 +665,10 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         v-model:open="userPickOpen"
         :allow-keys="userPick?.allowKeys ?? []"
         :columns="userSelectorColumns(t)"
+        :labels="userSelectorLabels(t)"
         :mode="userPick?.mode ?? 'single'"
         :source="userSource"
+        :status-options="userStatusOptions(t)"
         :title="userPick?.title ?? ''"
         @finish="handleUserPicked"
       />

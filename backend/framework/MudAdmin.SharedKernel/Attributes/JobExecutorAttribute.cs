@@ -23,4 +23,19 @@ public sealed class JobExecutorAttribute(string name) : Attribute
 
     /// <summary>默认重试间隔秒数（-1 = 未声明，回退 <c>JobRetryDefaults</c>）</summary>
     public int RetryInterval { get; set; } = -1;
+
+    /// <summary>是否允许在调度中心基于该执行器创建自定义定时任务（默认 false，由代码评审显式开放）</summary>
+    public bool CustomSchedulable { get; set; }
+
+    /// <summary>执行参数说明（表单提示用；无参数契约的执行器留空）</summary>
+    public string? ParamsHint { get; set; }
+
+    /// <summary>执行参数是否必填（true 时表单强制填写；具体格式由执行器自行解析）</summary>
+    public bool ParamsRequired { get; set; }
+
+    /// <summary>
+    /// 执行参数语义契约（JSON Schema 子集的 JSON 文本）：供表单提示、AI 提案预检与注册期自检共用同一判据。
+    /// <see cref="CustomSchedulable"/> 的执行器必须声明；无参数的执行器声明 <c>{"type":"object","additionalProperties":false}</c>。
+    /// </summary>
+    public string? ParamsSchema { get; set; }
 }

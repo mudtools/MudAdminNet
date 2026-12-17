@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 using OpenTelemetry.Metrics;
 
-using MudAdmin.Infrastructure.Observability;
+using MudAdmin.Hosting.Observability;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.SharedKernel.Options;
 

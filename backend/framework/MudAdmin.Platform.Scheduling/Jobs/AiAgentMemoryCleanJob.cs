@@ -11,7 +11,8 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 /// 物理删除 <c>expire_time</c> 已到期的记忆（含逻辑删除行），分批执行，单批中断后重跑幂等；
 /// 删除数量写入任务日志，作为"可审计"的清理记录。
 /// </summary>
-[JobExecutor("aiAgentMemoryClean", Group = "mudadmin", Description = "清理已到期的 AI 长期记忆")]
+[JobExecutor("aiAgentMemoryClean", Group = "mudadmin", Description = "清理已到期的 AI 长期记忆", CustomSchedulable = true,
+    ParamsSchema = "{\"type\":\"object\",\"additionalProperties\":false}")]
 public sealed partial class AiAgentMemoryCleanJob(
     ILogger<AiAgentMemoryCleanJob> logger,
     IJobRetryPolicy retryPolicy,

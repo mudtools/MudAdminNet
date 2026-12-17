@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Application.Install;
-using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Hosting.Configuration;
 
 namespace MudAdmin.Install;
 
@@ -55,6 +55,43 @@ public static class InstallExtensions
         services.AddSingleton<MudAdmin.Api.Contracts.Persistence.IInstallStateReader>(sp => sp.GetRequiredService<InstallStateStore>());
         // 运行期配置热加载：配置源 → 数据库连接 → 缓存连接
         services.AddSingleton<IRuntimeConfigurationReloader, RuntimeConfigurationReloader>();
+
+        // 状态/闸门/日志
+        services.AddSingleton<InstallAccessGate>();
+        services.AddSingleton<InstallJournal>();
+
+        // 规范化与探测（策略注册，探针按 Provider 选择）
+        services.AddSingleton<InstallSpecNormalizer>();
+        services.AddSingleton<InstallProbeService>();
+        services.AddSingleton<IDatabaseProbe, SqliteDatabaseProbe>();
+        services.AddSingleton<IDatabaseProbe, MySqlDatabaseProbe>();
+        services.AddSingleton<IDatabaseProbe, SqlServerDatabaseProbe>();
+        services.AddSingleton<IDatabaseProbe, PostgreSqlDatabaseProbe>();
+        services.AddSingleton<IDatabaseProbe, OracleDatabaseProbe>();
+        services.AddSingleton<IRedisProbe, RedisProbe>();
+        services.AddSingleton<IVectorStoreProbe, PgVectorProbe>();
+        services.AddSingleton<IVectorStoreProbe, QdrantProbe>();
+
+        // 执行层
+        services.AddSingleton<InstallDatabaseProvisioner>();
+        services.AddSingleton<InstallDataSeeder>();
+        services.AddSingleton<InstallConfigPublisher>();
+        services.AddSingleton<InstallVerifier>();
+        services.AddSingleton<InstallRuntimeScope>();
+        services.AddSingleton<IInstallStep, ValidateConfigStep>();
+        services.AddSingleton<IInstallStep, CreateDatabaseStep>();
+        services.AddSingleton<IInstallStep, ValidateVectorStoreStep>();
+        services.AddSingleton<IInstallStep, SynchronizeSchemaStep>();
+        services.AddSingleton<IInstallStep, SeedBaseDataStep>();
+        services.AddSingleton<IInstallStep, SeedAdminStep>();
+        services.AddSingleton<IInstallStep, PublishConfigStep>();
+        services.AddSingleton<IInstallStep, VerifyInstallStep>();
+        services.AddSingleton<InstallStepCatalog>();
+        services.AddSingleton<InstallRunner>();
+
+        // 状态校正与门面
+        services.AddSingleton<InstallStatusService>();
+        services.AddHttpClient();
         services.AddSingleton<InstallService>();
         services.AddSingleton<IInstallService>(sp => sp.GetRequiredService<InstallService>());
         services.AddHostedService<InstallStateInitializer>();

@@ -163,6 +163,9 @@ public static class WebPipelineExtensions
         services.AddSingleton<SensitiveTermRuleCache>();
         services.AddSingleton<ISensitiveTermRuleSetProvider>(static provider =>
             provider.GetRequiredService<SensitiveTermRuleCache>());
+        services.AddSingleton<SensitiveTermMatcherSelector>();
+        services.AddSingleton<SensitiveTermRequestRewriter>();
+        services.AddSingleton<SensitiveTermResponseRewriter>();
         // AI 对话内容掩码用真实实现覆盖 Ai 适配器的直通默认（SSE 流式在客户端内增量掩码）
         services.Replace(ServiceDescriptor.Singleton<IAiContentMasker, SensitiveTermAiContentMasker>());
         return services;

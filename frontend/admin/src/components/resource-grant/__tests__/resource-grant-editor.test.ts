@@ -149,6 +149,8 @@ vi.mock('@/components/selectors', () => ({
     search: selectorMocks.search,
   }),
   userSelectorColumns: () => [{ key: 'label', title: '用户' }],
+  userSelectorLabels: () => ({}),
+  userStatusOptions: () => [],
 }));
 vi.mock('@mud/ui/business/selector', () => ({
   SelectorField: {

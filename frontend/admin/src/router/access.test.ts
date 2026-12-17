@@ -89,12 +89,23 @@ describe('backMenuToVbenMenu', () => {
     expect(componentViews).toHaveProperty('ai/memory/index.vue');
   });
 
+  it('AI 用量与额度页面已注册视图', () => {
+    // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
+    expect(componentViews).toHaveProperty('ai/usage/index.vue');
+    expect(componentViews).toHaveProperty('ai/quota/index.vue');
+  });
+
+  it('AI 自动任务运行记录页已注册视图', () => {
+    // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
+    expect(componentViews).toHaveProperty('ai/agent-run/index.vue');
+  });
+
   it('AI 知识库一级目录的三个子页与 AI 技能页均已注册视图', () => {
     // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
     expect(componentViews).toHaveProperty('ai-knowledge/library/index.vue');
     expect(componentViews).toHaveProperty('ai-knowledge/documents/index.vue');
     expect(componentViews).toHaveProperty('ai-knowledge/retrieval/index.vue');
-    expect(componentViews).toHaveProperty('ai/skill-package/index.vue');
+    expect(componentViews).toHaveProperty('ai/skill/index.vue');
     // 一级化后不再存在挂在「系统管理」下的旧知识库页。
     expect(componentViews).not.toHaveProperty('system/ai-knowledge/index.vue');
   });

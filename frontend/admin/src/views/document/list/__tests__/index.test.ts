@@ -31,7 +31,43 @@ const modals = vi.hoisted(() => ({
     [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
 }));
 
+const upload = vi.hoisted(() => ({
+  modalProps: null as any,
+  onSettled: vi.fn(() => () => {}),
+  tasks: [] as any[],
+}));
+
 vi.mock('@/api/document', () => api);
+vi.mock('@/stores', () => ({
+  countActiveTasks: (tasks: any[]) =>
+    tasks.filter(
+      (task) => task.status === 'queued' || task.status === 'uploading',
+    ).length,
+  DOCUMENT_UPLOAD_SCOPE: 'document-center',
+  useDocumentUploadStore: () => ({
+    clear: vi.fn(),
+    enqueue: vi.fn(),
+    onSettled: upload.onSettled,
+    retry: vi.fn(),
+    tasksOf: () => upload.tasks,
+  }),
+}));
+vi.mock('../document-upload-modal.vue', () => ({
+  default: {
+    name: 'DocumentUploadModal',
+    props: [
+      'open',
+      'categories',
+      'defaultCategoryId',
+      'defaultTagIds',
+      'tagOptions',
+    ],
+    setup(props: any) {
+      upload.modalProps = props;
+      return () => null;
+    },
+  },
+}));
 vi.mock('@/api/ai/knowledge', () => knowledgeApi);
 // 选择器数据源的 barrel 会带入用户接口，页面测试不关心它，用替身避免拉起 runtime
 vi.mock('@/api/system/user', () => ({
@@ -252,6 +288,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   useDocumentCategories().invalidate();
   modals.instances.length = 0;
+  upload.modalProps = null;
+  upload.onSettled.mockReset().mockReturnValue(() => {});
+  upload.tasks = [];
   api.documentCategoryTree.mockResolvedValue([]);
   api.documentList.mockResolvedValue({ rows: [documentRow], total: 1 });
   api.documentPolicy.mockResolvedValue({
@@ -374,5 +413,55 @@ describe('文档列表批量操作', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('已选 1 项');
+  });
+});
+
+describe('文档上传入口', () => {
+  it('点击上传文档打开上传弹窗并透传分类与默认值', async () => {
+    api.documentCategoryTree.mockResolvedValue([
+      { children: [], id: '1', name: '制度' },
+    ]);
+    const wrapper = mount(DocumentList);
+    await flushPromises();
+
+    await findButton(wrapper, '上传文档').trigger('click');
+    await flushPromises();
+
+    expect(upload.modalProps?.open).toBe(true);
+    expect(upload.modalProps?.categories).toHaveLength(1);
+    expect(upload.modalProps?.defaultCategoryId).toBe('1');
+    expect(upload.modalProps?.defaultTagIds).toEqual([]);
+  });
+
+  it('存在排队或上传中任务时按钮展示后台进度且仍可打开弹窗', async () => {
+    upload.tasks = [
+      { status: 'uploading' },
+      { status: 'queued' },
+      { status: 'success' },
+    ];
+    const wrapper = mount(DocumentList);
+    await flushPromises();
+
+    const activeButton = findButton(wrapper, '上传中（2）');
+    await activeButton.trigger('click');
+    await flushPromises();
+
+    expect(upload.modalProps?.open).toBe(true);
+  });
+
+  it('批次上传完成后刷新文档列表', async () => {
+    mount(DocumentList);
+    await flushPromises();
+
+    const calls = upload.onSettled.mock.calls as unknown as any[][];
+    const handler = calls.find((call) => call[0] === 'document-center')?.[1] as
+      (() => void) | undefined;
+    expect(handler).toBeDefined();
+
+    const before = api.documentList.mock.calls.length;
+    handler?.();
+    await flushPromises();
+
+    expect(api.documentList.mock.calls.length).toBeGreaterThan(before);
   });
 });

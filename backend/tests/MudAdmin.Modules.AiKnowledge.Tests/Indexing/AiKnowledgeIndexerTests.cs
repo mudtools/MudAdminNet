@@ -61,7 +61,8 @@ public sealed class AiKnowledgeIndexerTests
                 Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Ok(new string('文', 150)));
         ReadOnlyMemory<float> vector = new float[] { 1, 0 };
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
             .Returns(new AiEmbeddingResult(ModelKey, 2, [vector]));
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
@@ -97,7 +98,8 @@ public sealed class AiKnowledgeIndexerTests
         Assert.Equal(DocumentOcrFailureKind.None, completed.Diagnostics!.OcrFailureKind);
         // 2 个分段 + 1 次文件名加权向量（PRD F2.4，默认 w=0.1）。
         await _embeddingClient.Received(3).EmbedAsync(ModelKey,
-            Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
+            Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
     }
@@ -137,7 +139,7 @@ public sealed class AiKnowledgeIndexerTests
         await _embeddingClient.Received().EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(
                 texts => texts.Any(text => text.Contains("系统架构示意图", StringComparison.Ordinal))),
-            Arg.Any<CancellationToken>());
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -170,7 +172,7 @@ public sealed class AiKnowledgeIndexerTests
             && command.OcrFailureKind == DocumentOcrFailureKind.NoTextFound),
             Arg.Any<CancellationToken>());
         await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
     }
@@ -209,7 +211,7 @@ public sealed class AiKnowledgeIndexerTests
         await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
         await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -226,7 +228,7 @@ public sealed class AiKnowledgeIndexerTests
 
         // 只跑了第一批：第二批不会继续消耗模型成本。
         await _embeddingClient.Received(1).EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(),
-            Arg.Any<CancellationToken>());
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
         await _mediator.Received(1).Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
@@ -268,7 +270,7 @@ public sealed class AiKnowledgeIndexerTests
             command.Error.Contains("1234") && command.Error.Contains("字符上限")),
             Arg.Any<CancellationToken>());
         await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -291,7 +293,8 @@ public sealed class AiKnowledgeIndexerTests
     [InlineData(2, 0)]
     public async Task Embedding数量或维度错误应标记失败且不提交分段(int dimension, int count)
     {
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
             .Returns(new AiEmbeddingResult(ModelKey, dimension,
                 Enumerable.Range(0, count).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray()));
 
@@ -326,7 +329,7 @@ public sealed class AiKnowledgeIndexerTests
 
         await _fileReader.DidNotReceive().ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
         await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -334,7 +337,8 @@ public sealed class AiKnowledgeIndexerTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
             .Returns(Task.FromCanceled<AiEmbeddingResult>(cancellation.Token));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -404,7 +408,8 @@ public sealed class AiKnowledgeIndexerTests
         Assert.All(hidden, chunk => Assert.Contains(chunk.ParentKey, visibleKeys));
         // 隐藏父行不进入 embedding：调用次数 = 可见子块数 + 1 次文件名加权向量。
         await _embeddingClient.Received(visible.Length + 1).EmbedAsync(ModelKey,
-            Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<CancellationToken>());
+            Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -845,11 +850,10 @@ public sealed class AiKnowledgeIndexerTests
             IndexBatchSize = 1
         };
         var options = Options.Create(rag);
-        return new AiKnowledgeIndexer(_repository,
-            _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
+        return AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor,
+            _embeddingClient, _modelCatalog, _mediator, _idGenerator,
             new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(options), options,
-            Options.Create(new AiVectorStoreOptions { Provider = provider }), NullLogger<AiKnowledgeIndexer>.Instance,
-            embeddingCache: null, chunkEnhancer: enhancer, visionTranscriber: visionTranscriber,
-            pageRenderer: pageRenderer);
+            Options.Create(new AiVectorStoreOptions { Provider = provider }),
+            chunkEnhancer: enhancer, visionTranscriber: visionTranscriber, pageRenderer: pageRenderer);
     }
 }

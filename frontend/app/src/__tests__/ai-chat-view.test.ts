@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   generateDocument: vi.fn(),
   loadContextUsage: vi.fn(),
   loadTurns: vi.fn(),
+  myQuota: vi.fn(),
   openSession: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
@@ -41,6 +42,8 @@ const mocked = vi.hoisted(() => ({ toRequestAttachments: vi.fn() }));
  * 用 `hoisted.current` 承载 ref，避免 vi.mock 工厂与顶层变量提升顺序冲突。
  */
 vi.mock('@mud/core/ai', async () => {
+  const actual =
+    await vi.importActual<typeof import('@mud/core/ai')>('@mud/core/ai');
   const { ref } = await import('vue');
   const chatState = {
     activeModelKey: ref('m1'),
@@ -119,9 +122,11 @@ vi.mock('@mud/core/ai', async () => {
   sessionStore.current = sessionsState;
   attachmentStore.current = attachmentsState;
   return {
+    ...actual,
     createAiApi: () => ({
       config: mocks.config,
       generateDocument: mocks.generateDocument,
+      myQuota: mocks.myQuota,
       grantConsent: vi.fn(),
       upload: vi.fn(),
     }),
@@ -379,6 +384,50 @@ describe('APP AI 对话页', () => {
     expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
       '再问一次',
     );
+  });
+
+  it('展示今日额度提示，发送后按新用量刷新', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    mocks.myQuota
+      .mockResolvedValueOnce({
+        callLimit: 10,
+        modelKey: 'm1',
+        remainingCalls: 4,
+        remainingTokens: 300,
+        source: 'user_specific',
+        tokenLimit: 1000,
+        usedCalls: 6,
+        usedTokens: 700,
+      })
+      .mockResolvedValueOnce({
+        callLimit: 10,
+        modelKey: 'm1',
+        remainingCalls: 3,
+        remainingTokens: 200,
+        source: 'user_specific',
+        tokenLimit: 1000,
+        usedCalls: 7,
+        usedTokens: 800,
+      });
+    mocks.send.mockResolvedValue(true);
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-quota')?.textContent).toContain(
+        '今日剩余 4 次 / 300 token',
+      ),
+    );
+
+    const input = root.querySelector('textarea') as HTMLTextAreaElement;
+    input.value = '你好';
+    input.dispatchEvent(new Event('input'));
+    await nextTick();
+    root.querySelector<HTMLButtonElement>('.ai-composer__btn')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-quota')?.textContent).toContain(
+        '今日剩余 3 次 / 200 token',
+      ),
+    );
+    expect(mocks.myQuota).toHaveBeenCalledWith('m1');
   });
 
   it('流式中展示停止按钮并调用 stop', async () => {
@@ -654,7 +703,11 @@ describe('APP AI 对话页', () => {
       summary: '将本轮回答整理为周报',
       title: '生成周报',
     };
-    mocks.confirmPendingAction.mockResolvedValue(9);
+    mocks.confirmPendingAction.mockResolvedValue({
+      billCode: '9',
+      message: '文档已生成',
+      success: true,
+    });
     mocks.confirm.mockResolvedValue(true);
     const root = mountView();
     await vi.waitFor(() =>
@@ -667,6 +720,89 @@ describe('APP AI 对话页', () => {
     );
     await vi.waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith('/documents/9'),
+    );
+  });
+
+  it('发起流程提案展示原话对照行并确认后提示结果', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).pendingAction.value = {
+      actionKind: 'workflow_start',
+      detailsJson: JSON.stringify({
+        flowCode: 'expense',
+        flowName: '费用报销',
+        sponsorName: '张三',
+        variableSources: [{ field: 'amount', quote: '一百二十八块五' }],
+        variables: { amount: 128.5, reason: '差旅' },
+      }),
+      format: '',
+      id: 'a2',
+      summary: '将在「费用报销」发起流程（发起人 张三），确认后立即提交',
+      title: '发起费用报销',
+    };
+    mocks.confirmPendingAction.mockResolvedValue({
+      billCode: null,
+      message: '流程已发起',
+      success: true,
+    });
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-pending__rows')).not.toBeNull(),
+    );
+    expect(root.querySelector('.ai-pending')?.textContent).toContain(
+      '“一百二十八块五”→128.5',
+    );
+    const confirmBtn =
+      root.querySelectorAll<HTMLButtonElement>('.ai-pending__btn')[0];
+    expect(confirmBtn?.textContent?.trim()).toBe('确认发起');
+
+    confirmBtn?.click();
+    await vi.waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith({
+        message: '流程已发起',
+        type: 'success',
+      }),
+    );
+  });
+
+  it('审批提案展示动作要素并确认后提示结果', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    (chat.current as ChatStub).pendingAction.value = {
+      actionKind: 'workflow_complete',
+      detailsJson: JSON.stringify({
+        action: 'REJECT',
+        actionLabel: '退回',
+        businessTitle: '张三的请假',
+        comment: '退回重填',
+        flowName: '请假流程',
+        targetNode: '部门主管',
+      }),
+      format: '',
+      id: 'a3',
+      summary: '将退回来办「张三的请假」，确认后立即提交',
+      title: '退回来办',
+    };
+    mocks.confirmPendingAction.mockResolvedValue({
+      billCode: null,
+      message: '待办已办理',
+      success: true,
+    });
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-pending__rows')).not.toBeNull(),
+    );
+    const text = root.querySelector('.ai-pending')?.textContent ?? '';
+    expect(text).toContain('退回重填');
+    expect(text).toContain('部门主管');
+    const confirmBtn =
+      root.querySelectorAll<HTMLButtonElement>('.ai-pending__btn')[0];
+    expect(confirmBtn?.textContent?.trim()).toBe('确认办理');
+
+    confirmBtn?.click();
+    await vi.waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith({
+        message: '待办已办理',
+        type: 'success',
+      }),
     );
   });
 

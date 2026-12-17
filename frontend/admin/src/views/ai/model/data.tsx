@@ -170,16 +170,18 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: 'pages.ai.model.columnDailyQuota',
-    field: 'dailyQuota',
-    width: 90,
+    title: 'pages.ai.model.columnDailyLimit',
+    field: 'dailyCallLimit',
+    width: 150,
     slots: {
-      default: ({ row }) =>
-        row.dailyQuota && row.dailyQuota > 0 ? (
-          $t('pages.ai.model.dailyQuotaValue', { count: row.dailyQuota })
-        ) : (
-          <Tag>{$t('pages.ai.model.unlimited')}</Tag>
-        ),
+      default: ({ row }) => {
+        const call = row.dailyCallLimit ?? 0;
+        const token = row.dailyTokenLimit ?? 0;
+        if (call <= 0 && token <= 0) {
+          return <Tag>{$t('pages.ai.model.unlimited')}</Tag>;
+        }
+        return $t('pages.ai.model.dailyLimitValue', { call, token });
+      },
     },
   },
   {

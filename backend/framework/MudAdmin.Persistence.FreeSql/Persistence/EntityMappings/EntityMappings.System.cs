@@ -304,7 +304,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(13);
             a.Property(p => p.FallbackChainJson).Name("fallback_chain_json").IsNullable(true).StringLength(300)
                 .Position(22);
-            a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(23);
+            a.Property(p => p.DailyCallLimit).Name("daily_call_limit").IsNullable(false).Position(23);
+            a.Property(p => p.DailyTokenLimit).Name("daily_token_limit").IsNullable(false).Position(31);
             a.Property(p => p.ModelType).Name("model_type").IsNullable(false).StringLength(20).Position(24);
             a.Property(p => p.Temperature).Name("temperature").IsNullable(true).Position(25);
             a.Property(p => p.TopP).Name("top_p").IsNullable(true).Position(26);
@@ -327,11 +328,57 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_ai_model_type_default", "model_type,is_default");
         });
 
+        // ── AI 额度策略（纯数值模板：名称 + 双上限；物理删除，删除前校验绑定引用）──
+        Map<SysAiQuotaPolicy>(fsql, "sys_ai_quota_policy", ["HasAnyLimit", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Name).Name("name").IsNullable(false)
+                .StringLength(SysAiQuotaPolicy.MaxNameLength).Position(2);
+            a.Property(p => p.DailyCallLimit).Name("daily_call_limit").IsNullable(false).Position(3);
+            a.Property(p => p.DailyTokenLimit).Name("daily_token_limit").IsNullable(false).Position(4);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true)
+                .StringLength(SysAiQuotaPolicy.MaxRemarkLength).Position(5);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(6);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(10);
+
+            // 策略名全局唯一（物理删除，同名可在删除后重建）
+            a.Index("uk_sys_ai_quota_policy_name", "name", true);
+        });
+
+        // ── AI 额度绑定（主体 × 模型 → 策略；关系表语义，解绑即物理删除）──
+        Map<SysAiQuotaAssignment>(fsql, "sys_ai_quota_assignment", ["IsGlobal", "IsWildcard", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.PolicyId).Name("policy_id").IsNullable(false).Position(2);
+            a.Property(p => p.SubjectType).Name("subject_type").IsNullable(false)
+                .StringLength(SysAiQuotaAssignment.MaxSubjectTypeLength).Position(3);
+            // 全局默认主体固定 0，故 subject_id 不允许依赖 NULL 语义
+            a.Property(p => p.SubjectId).Name("subject_id").IsNullable(false).Position(4);
+            // 通配存空串而非 NULL：避免数据库 NULL 唯一索引歧义，也统一读取谓词
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false)
+                .StringLength(SysAiQuotaAssignment.MaxModelKeyLength).Position(5);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(6);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(10);
+
+            // 同一主体同一模型只能有一条绑定（具体与通配并存由 model_key 区分）
+            a.Index("uk_sys_ai_quota_assignment_subject_model", "subject_type,subject_id,model_key", true);
+            // 删除策略前按策略统计引用数
+            a.Index("idx_sys_ai_quota_assignment_policy", "policy_id");
+        });
+
         // ── AI 用量（追加型日志：一次请求一行；无 del_flag，统计与配额计数靠它）──
         Map<SysAiUsage>(fsql, "sys_ai_usage", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
+            // 调用时用户部门快照（后台任务为 null）：看板按部门聚合用，不回查用户当前部门
+            a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(21);
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(3);
             a.Property(p => p.ModelName).Name("model_name").IsNullable(true).StringLength(100).Position(4);
             a.Property(p => p.SessionId).Name("session_id").IsNullable(true).StringLength(64).Position(5);
@@ -340,6 +387,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.Depth).Name("depth").IsNullable(false).Position(19);
             // 有序降级链（如 m1→m2→m3）需要更长字段，单层来源装不下整条链
             a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(200).Position(6);
+            // 场景维度可空：存量行无值，读侧按对话归并，避免自动加列时给老数据强加默认
+            a.Property(p => p.Scene).Name("scene").IsNullable(true).StringLength(20).Position(20);
             a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(7);
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(8);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(9);
@@ -356,6 +405,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_ai_usage_user_model_time", "user_id,model_key,create_time");
             // 看板：按时间范围取数 + 按模型聚合
             a.Index("idx_sys_ai_usage_create_time", "create_time");
+            // 看板：按部门聚合下钻（成本中心核算）
+            a.Index("idx_sys_ai_usage_dept_time", "dept_id,create_time");
         });
 
         // ── AI 用户偏好（一人一行：上次选择的模型）──
@@ -392,6 +443,8 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(22);
             // 子智能体链路会话：只写不展示（会话列表过滤），不参与用户可见的会话统计
             a.Property(p => p.IsSubAgentThread).Name("is_sub_agent_thread").IsNullable(false).Position(23);
+            // 自动运行会话：与子智能体同口径隐藏，但语义不同（前者是链路内部，后者是无人值守任务）
+            a.Property(p => p.IsAutomatedRun).Name("is_automated_run").IsNullable(false).Position(24);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
@@ -629,6 +682,10 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.StartTime).Name("start_time").IsNullable(true).Position(9);
             a.Property(p => p.StopTime).Name("stop_time").IsNullable(true).Position(10);
             a.Property(p => p.CostTime).Name("cost_time").IsNullable(false).Position(11);
+            // misfire 结构化增强（GAP-3）：原因码 / 进程内累计次数 / 最近时间，执行日志行留空
+            a.Property(p => p.MisfireReasonCode).Name("misfire_reason_code").IsNullable(true).StringLength(32).Position(13);
+            a.Property(p => p.MisfireCount).Name("misfire_count").IsNullable(true).Position(14);
+            a.Property(p => p.LastMisfireTime).Name("last_misfire_time").IsNullable(true).Position(15);
 
             a.Index("idx_sys_job_log_job_name", "job_name");
             a.Index("idx_sys_job_log_start_time", "start_time");
@@ -637,6 +694,34 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_job_log_executor_time", "executor_name,start_time");
             // 概览统计与日志类型筛选（时间窗口内只看真实执行）
             a.Index("idx_sys_job_log_type_time", "log_type,start_time");
+        });
+
+        // ── 自定义定时任务定义（docs/PRD/调度中心自定义定时任务方案.md）──
+        Map<SysJob>(fsql, "sys_job", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.JobId).Name("job_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.JobKey).Name("job_key").IsNullable(false).StringLength(64).Position(2);
+            a.Property(p => p.JobName).Name("job_name").IsNullable(false).StringLength(64).Position(3);
+            a.Property(p => p.ExecutorName).Name("executor_name").IsNullable(false).StringLength(128).Position(4);
+            a.Property(p => p.JobGroup).Name("job_group").IsNullable(false).StringLength(64).Position(5);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(200).Position(6);
+            a.Property(p => p.TriggerType).Name("trigger_type").IsNullable(false).StringLength(16).Position(7);
+            a.Property(p => p.CronExpression).Name("cron_expression").IsNullable(true).StringLength(100).Position(8);
+            a.Property(p => p.IntervalSeconds).Name("interval_seconds").IsNullable(true).Position(9);
+            a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.MaxRetryTimes).Name("max_retry_times").IsNullable(true).Position(11);
+            a.Property(p => p.RetryInterval).Name("retry_interval").IsNullable(true).Position(12);
+            a.Property(p => p.Paused).Name("paused").IsNullable(false).Position(13);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(18);
+
+            // 稳定标识与展示名全局唯一：JobKey 是 Quartz 身份，JobName 是列表/日志展示与重名校验依据
+            a.Index("uk_sys_job_job_key", "job_key", true);
+            a.Index("uk_sys_job_job_name", "job_name", true);
+            a.Index("idx_sys_job_executor", "executor_name");
         });
 
         // ── 客户端 ───────────────────────────────────────────
@@ -874,6 +959,44 @@ public sealed class SystemEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.AppliedAt).Name("applied_at").IsNullable(false).Position(3);
             a.Property(p => p.Detail).Name("detail").IsNullable(true).StringLength(-1).Position(4);
             a.Property(p => p.Disabled).Name("disabled").IsNullable(false).Position(5);
+        });
+        // ── AI 自动运行记录（触发与执行解耦：执行器落 Pending，Api 运行时轮询领取）──
+        Map<SysAiAgentRun>(fsql, "sys_ai_agent_run", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RunKey).Name("run_key").IsNullable(false).StringLength(SysAiAgentRun.RunKeyMaxLength).Position(2);
+            a.Property(p => p.JobId).Name("job_id").IsNullable(false).Position(3);
+            a.Property(p => p.OwnerUserId).Name("owner_user_id").IsNullable(false).Position(4);
+            a.Property(p => p.RunIdentity).Name("run_identity").IsNullable(false).StringLength(16).Position(5);
+            a.Property(p => p.ExecutedUserId).Name("executed_user_id").IsNullable(false).Position(6);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(false).StringLength(SysAiAgentRun.RunKeyMaxLength).Position(7);
+            a.Property(p => p.AgentId).Name("agent_id").IsNullable(true).Position(8);
+            a.Property(p => p.AgentVersionId).Name("agent_version_id").IsNullable(true).Position(9);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(SysAiAgentRun.StatusMaxLength).Position(10);
+            a.Property(p => p.Attempts).Name("attempts").IsNullable(false).Position(11);
+            a.Property(p => p.MaxTurns).Name("max_turns").IsNullable(false).Position(12);
+            a.Property(p => p.UsedTurns).Name("used_turns").IsNullable(false).Position(13);
+            a.Property(p => p.BudgetTokens).Name("budget_tokens").IsNullable(false).Position(14);
+            a.Property(p => p.UsedTokens).Name("used_tokens").IsNullable(false).Position(15);
+            a.Property(p => p.LeaseExpireAt).Name("lease_expire_at").IsNullable(true).Position(16);
+            a.Property(p => p.StartedAt).Name("started_at").IsNullable(true).Position(17);
+            a.Property(p => p.FinishedAt).Name("finished_at").IsNullable(true).Position(18);
+            a.Property(p => p.ErrorCode).Name("error_code").IsNullable(true).StringLength(SysAiAgentRun.ErrorCodeMaxLength).Position(19);
+            a.Property(p => p.ErrorMessage).Name("error_message").IsNullable(true).StringLength(SysAiAgentRun.ErrorMessageMaxLength).Position(20);
+            a.Property(p => p.ResultSummary).Name("result_summary").IsNullable(true).StringLength(-1).Position(21);
+            a.Property(p => p.DeliveryStatus).Name("delivery_status").IsNullable(false).StringLength(16).Position(22);
+            a.Property(p => p.ToolCallsJson).Name("tool_calls_json").IsNullable(true).StringLength(-1).Position(28);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(23);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(24);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(25);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(26);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(27);
+
+            // 幂等键：同一任务同一触发秒只允许一行，并发重复投递靠它归并
+            a.Index("uk_ai_agent_run_run_key", "run_key", true);
+            a.Index("idx_ai_agent_run_job_id", "job_id");
+            // 领取扫描：按状态 + 租约到期时刻取待处理行
+            a.Index("idx_ai_agent_run_status_lease", "status,lease_expire_at");
         });
     }
 }

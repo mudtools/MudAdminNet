@@ -14,9 +14,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { aiKnowledgeDownload } from '@/api/ai/knowledge';
 import { downloadFileFromBlob } from '@/utils/download';
 import { useI18n } from '@mud/ui/locales';
+import { useVbenModal } from '@mud/ui/popup';
 import VueOfficeDocx from '@vue-office/docx';
 import VueOfficeExcel from '@vue-office/excel';
-import { Alert, Button, Empty, message, Modal, Spin, Tag } from 'antdv-next';
+import { Alert, Button, Empty, message, Spin, Tag } from 'antdv-next';
 
 import {
   buildHighlightSegments,
@@ -52,6 +53,28 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
+
+const [BasicModal, modalApi] = useVbenModal({
+  footer: false,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      emit('update:open', false);
+    }
+  },
+  width: 960,
+});
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      modalApi.open();
+    } else {
+      void modalApi.close();
+    }
+  },
+  { immediate: true },
+);
 
 type ViewerKind = 'docx' | 'loading' | 'pdf' | 'text' | 'unsupported' | 'xlsx';
 
@@ -209,12 +232,7 @@ onBeforeUnmount(revokePreviewUrl);
 </script>
 
 <template>
-  <Modal
-    :open="open"
-    :title="title"
-    :width="960"
-    @cancel="emit('update:open', false)"
-  >
+  <BasicModal :title="title">
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <Tag v-if="focus?.startPosition != null" color="blue">
         {{
@@ -242,9 +260,11 @@ onBeforeUnmount(revokePreviewUrl);
         class="max-h-[62vh] overflow-auto rounded-md border p-4 text-sm leading-7 whitespace-pre-wrap"
       >
         <template v-for="(segment, index) in textSegments" :key="index">
-          <mark v-if="segment.highlight" class="bg-amber-200 text-inherit">{{
-            segment.text
-          }}</mark>
+          <mark
+            v-if="segment.highlight"
+            class="bg-amber-200 text-inherit dark:bg-amber-500/40 dark:text-amber-50"
+            >{{ segment.text }}</mark
+          >
           <template v-else>{{ segment.text }}</template>
         </template>
       </div>
@@ -313,5 +333,5 @@ onBeforeUnmount(revokePreviewUrl);
         :description="t('pages.ai.knowledge.sourceViewUnsupported')"
       />
     </Spin>
-  </Modal>
+  </BasicModal>
 </template>

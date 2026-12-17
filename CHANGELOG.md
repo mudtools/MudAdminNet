@@ -1,6 +1,6 @@
 # 更新日志
 
-**简体中文** | [English](CHANGELOG.en.md)
+**简体中文** | [English](CHANGELOG_EN.md)
 
 本项目的所有重要变更都记录在此文件中。
 
@@ -66,19 +66,19 @@
 
 ### 变更
 
-- 配置基线收敛：叶子键 220 → 151（去重 187 → 118），删除与 `Options` 默认值逐字相同的调优键。
+- 配置基线收敛：叶子键 220 → 152（去重 187 → 119），删除与 `Options` 默认值逐字相同的调优键。
 - 保留期统一到 `Retention:*Days`（9 项，`≤0` = 不清理，`>3650` 拒绝启动），不再散落于 `Scheduling` / `DocumentLibrary` / `Workflow` / `Ai`。
 - 出站策略统一到 `Outbound` 三态（`Disabled` / `PublicOnly` / `AllowList`），三处调用点共用 `OutboundPolicyGuard`；白名单匹配统一为「`*.example.com` 只匹配子域、裸域精确匹配」。
 - 任务清单统一到 `appsettings.Shared.json` 的 `SchedulingSlices:{Job|Ai}:Jobs`，宿主只声明执行哪个切片；切片缺失或为空拒绝启动。
 - 开发配置合一：三对 Development/Local 合并为 `appsettings.Shared.Development.json`，加载顺序为「共享 < 共享环境 < 宿主基线 < 宿主环境 < 安装文件 < 环境变量」。
-- 验证码基线改为 `Type=char` / `CharLength=4`；`math` 类型一位数在生产拒绝启动。
+- 验证码基线为 `Type=math` / `NumberLength=2` / `CharLength=4`；`math` 类型一位数在生产拒绝启动，`NumberLength` 越界或非 `math` 类型 `CharLength<4` 拒绝启动。
 - `Ai:RemoteFile` 去掉 `Enabled` / `AllowedDomains` 双开关，由 `Outbound:AiRemoteFile:Mode` 唯一表达（`Disabled` 即能力关闭）。
 - `Workflow:FormData:ExportMaxRows` 从裸读配置回归 `WorkflowFormDataOptions`。
 
 ### 移除
 
 - 死键：`Pdf:FontFamily`（恒无效）、`Urls`（被 `launchSettings.json` / `ASPNETCORE_URLS` 取代）、`Jwt:Issuer` / `Jwt:Audience`（类默认）、`Observability:OtlpEndpoint`、`FreeSql:SlaveConnectionString`、`Ai:VectorStore` 连接键、`Sms` 示例配置块、`Scheduling:Broadcast:HostName`（改部署注入）。
-- `appsettings.Local.json`（3 个）与 `Local` 环境，以及 `launchSettings.json` 的 `local` profile。
+- `appsettings.Local.json`（3 个）与 `launchSettings.json` 的 `local` profile；`Local` 环境名保留为 `Development` 等价别名（不再有独立 Local 文件或配置）。
 
 ### 安全
 
@@ -86,7 +86,7 @@
 - 出站 SSRF 防护：仅 HTTPS、禁重定向 / Cookie / 代理、连接层固定已校验 IP、公网地址校验，可选主机白名单。
 - 数据权限与 IDOR：Update/Delete 强制叠加 `ApplyDataPermissionAsync`，不可见行等价于不存在。
 - 超过 JS 安全整数的长整型 ID 对外一律字符串化（HTTP 与 SSE/Redis 旁路均适用）。
-- 危险默认值启动期拒绝：RabbitMQ 主机为空或回环、MQTT 开启但主机为空、短信开启但无可用账号、`AllowList` 无白名单、保留期越界。
+- 危险默认值启动期拒绝：RabbitMQ 主机为空或回环、MQTT 开启但主机为空、短信开启但无可用账号、`AllowList` 无白名单、保留期越界、出站模式非法、字段加密算法非法或口令/密钥缺失。
 - 失败信息不泄露内网信息；请求解密私钥仅后端持有，前端只持配对公钥。
 
 ### 文档

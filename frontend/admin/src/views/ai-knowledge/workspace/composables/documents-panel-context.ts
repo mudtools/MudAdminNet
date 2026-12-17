@@ -1,0 +1,58 @@
+import type { AiKnowledgeDocument } from '@/api/ai/knowledge/model';
+import type { ID } from '@/api/common';
+import type { VxeGridInstance } from 'vxe-table';
+
+import type { InjectionKey, Ref } from 'vue';
+
+import type { DocumentPresenters } from '../utils/document-presenters';
+import type { DocumentBatchActions } from './use-document-batch-actions';
+import type { DocumentQueryResult } from './use-document-query';
+import type { DocumentRowActions } from './use-document-row-actions';
+
+import { inject } from 'vue';
+
+/** 面板同树上下文：壳装配权限/查询/动作，表格分区只消费不重复实现 */
+export interface DocumentsPanelContext {
+  batch: DocumentBatchActions;
+  canExportDocuments: boolean;
+  canImportFromCenter: boolean;
+  canRead: boolean;
+  canRemoveDocument: boolean;
+  canReprocess: boolean;
+  canUpload: boolean;
+  chunksDocumentId: ID | null;
+  chunksFileName: string;
+  chunksOpen: boolean;
+  clearFilter: () => void;
+  filtersActive: boolean;
+  gridOptions: DocumentQueryResult['gridOptions'];
+  handlePageChange: () => void;
+  handleSelectionChange: (payload: { records: AiKnowledgeDocument[] }) => void;
+  importDisabledReason: string;
+  knowledgeEnabled: boolean;
+  openChunks: (document: { fileName: string; id: ID }) => void;
+  openPicker: () => void;
+  openUploadModal: () => void;
+  pickerOpen: boolean;
+  presenters: DocumentPresenters;
+  rowActions: DocumentRowActions;
+  selectedRows: AiKnowledgeDocument[];
+  tableRef: Ref<null | VxeGridInstance<AiKnowledgeDocument>>;
+  uploadActiveCount: number;
+  uploadDisabled: boolean;
+  uploadDisabledReason: string;
+  uploadOpen: boolean;
+}
+
+export const DOCUMENTS_PANEL_KEY: InjectionKey<DocumentsPanelContext> = Symbol(
+  'mud-admin-documents-panel',
+);
+
+/** 表格分区取上下文：缺失即挂载点错误，直接失败而不是渲染空表格 */
+export function useDocumentsPanelContext(): DocumentsPanelContext {
+  const context = inject(DOCUMENTS_PANEL_KEY);
+  if (!context) {
+    throw new Error('missing ai knowledge documents panel context');
+  }
+  return context;
+}

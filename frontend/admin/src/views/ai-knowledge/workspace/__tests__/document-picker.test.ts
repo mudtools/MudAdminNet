@@ -11,6 +11,13 @@ import DocumentPickerModal from '../document-picker-modal.vue';
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => true }),
 }));
+vi.mock('@mud/core/preferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/core/preferences')>();
+  return {
+    ...actual,
+    usePreferences: () => ({ globalEscapeShortcutKey: { value: true } }),
+  };
+});
 
 const mocks = vi.hoisted(() => ({
   documentBatchKnowledgeImport: vi.fn(),
@@ -41,13 +48,14 @@ vi.mock('antdv-next', async () => {
     Alert: passthrough('Alert'),
     Button: {
       name: 'Button',
-      props: ['disabled'],
+      props: ['disabled', 'type'],
       emits: ['click'],
       setup(props: any, { emit, slots }: any) {
         return () =>
           h(
             'button',
             {
+              class: props.type ? `ant-btn-${props.type}` : undefined,
               disabled: props.disabled,
               onClick: () => emit('click'),
             },
@@ -63,16 +71,13 @@ vi.mock('antdv-next', async () => {
         name: 'Modal',
         props: ['open'],
         emits: ['ok', 'cancel'],
-        setup(props: any, { emit, slots }: any) {
+        setup(props: any, { slots }: any) {
           return () =>
             props.open
               ? h('div', { class: 'modal' }, [
+                  slots.title?.(),
                   slots.default?.(),
-                  h(
-                    'button',
-                    { class: 'modal-ok', onClick: () => emit('ok') },
-                    'ok',
-                  ),
+                  h('div', { class: 'modal-footer' }, slots.footer?.()),
                 ])
               : null;
         },
@@ -247,7 +252,7 @@ describe('文档中心选择器', () => {
     await firstPickableRow(wrapper).trigger('click');
     await flushPromises();
 
-    await wrapper.find('.modal-ok').trigger('click');
+    await wrapper.find('.modal-footer .ant-btn-primary').trigger('click');
     await flushPromises();
 
     expect(mocks.documentBatchKnowledgeImport).toHaveBeenCalledTimes(1);
@@ -281,7 +286,7 @@ describe('文档中心选择器', () => {
     await firstPickableRow(wrapper).trigger('click');
     await flushPromises();
 
-    await wrapper.find('.modal-ok').trigger('click');
+    await wrapper.find('.modal-footer .ant-btn-primary').trigger('click');
     await flushPromises();
 
     expect(mocks.modalConfirm).toHaveBeenCalledTimes(1);
@@ -327,7 +332,7 @@ describe('文档中心选择器', () => {
     await firstPickableRow(wrapper).trigger('click');
     await flushPromises();
 
-    await wrapper.find('.modal-ok').trigger('click');
+    await wrapper.find('.modal-footer .ant-btn-primary').trigger('click');
     await flushPromises();
 
     expect(mocks.message.error).toHaveBeenCalledWith('知识库已停用');

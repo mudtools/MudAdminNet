@@ -195,15 +195,123 @@ export interface AiChatReply {
   effectiveParameters?: AiAgentModelParameters | null;
 }
 
+/** 提案业务种类（前端据此渲染对应确认卡片，确认端点据此分流权限与执行器）。 */
+export type AiPendingActionKind =
+  | 'document'
+  | 'scheduling_add_job'
+  | 'scheduling_pause'
+  | 'scheduling_resume'
+  | 'scheduling_trigger'
+  | 'scheduling_update_job'
+  | 'workflow_complete'
+  | 'workflow_start';
+
+/** 调度提案预览信息（trigger/target 与任务变更共用，按 action 取用对应字段）。 */
+export interface AiSchedulingPreview {
+  /** 任务展示名（触发/暂停/恢复） */
+  taskDisplayName?: null | string;
+  /** 计划触发时刻（UTC ISO 8601；触发提案为触发后的下一次） */
+  nextFireTime?: null | string;
+  /** 触发器状态（暂停/恢复） */
+  triggerState?: null | string;
+  /** 是否已排入计划（暂停/恢复） */
+  scheduled?: boolean;
+  /** 变更字段列表（新建/修改） */
+  changedFields?: string[];
+  /** 未来触发时刻（UTC ISO 8601；变更触发方式时给出） */
+  nextFireTimes?: string[];
+}
+
+/** 自定义任务定义快照（CustomJobBo 的 camelCase 投影；提案载荷只携带必要字段）。 */
+export interface AiSchedulingJobBody {
+  /** 任务 ID（字符串，超 JS 安全整数；新建提案省略，修改提案在 details.jobId 中给出） */
+  jobId?: null | string;
+  jobName?: null | string;
+  executorName?: null | string;
+  triggerType?: null | string;
+  cronExpression?: null | string;
+  intervalSeconds?: null | number;
+  jobParams?: null | string;
+  maxRetryTimes?: null | number;
+  retryInterval?: null | number;
+  description?: null | string;
+  /** 是否暂停；新建提案由服务端强制为 true */
+  paused?: boolean;
+}
+
+/**
+ * 调度提案卡片数据（detailsJson 反序列化后结构，与后端 SchedulingToolPayloads 对齐）：
+ * - `trigger`：按执行器名或 JobKey + 分组手动触发一次；
+ * - `pause` / `resume`：按 JobKey 暂停/恢复；
+ * - `add_job` / `update_job`：新建（强制暂停态）/ 修改自定义任务。
+ */
+export interface AiSchedulingActionDetails {
+  action: 'add_job' | 'pause' | 'resume' | 'trigger' | 'update_job';
+  /** 执行器名（trigger/pause/resume 至少其一与 jobKey 同时给出） */
+  executorName?: null | string;
+  jobKey?: null | string;
+  group?: null | string;
+  /** 触发参数（JSON 字符串；触发提案） */
+  jobParams?: null | string;
+  /** 工作流上下文（JSON 字符串；触发工作流任务时可选） */
+  wfContext?: null | string;
+  /** 目标任务展示名（服务端解析后的稳定口径） */
+  taskDisplayName?: null | string;
+  /** 任务 ID（字符串，超 JS 安全整数；仅 update_job） */
+  jobId?: null | string;
+  /** 任务定义快照（add_job/update_job） */
+  body?: AiSchedulingJobBody | null;
+  preview?: AiSchedulingPreview | null;
+}
+
+/** 变量取值出处：模型必须从用户本轮原话中摘录片段，随卡片供核对。 */
+export interface AiWorkflowVariableSource {
+  field: string;
+  quote: string;
+}
+
+/** 发起流程提案卡片数据（detailsJson 反序列化后结构）。 */
+export interface AiWorkflowStartDetails {
+  flowCode: string;
+  flowName: string;
+  variables: Record<string, unknown>;
+  variableSources: AiWorkflowVariableSource[];
+  sponsorName: string;
+}
+
+/** 待办审批提案卡片数据（detailsJson 反序列化后结构）。 */
+export interface AiWorkflowCompleteDetails {
+  flowName: string;
+  businessTitle: string;
+  /** 服务端映射后的跳转类型：PASS / REJECT */
+  action: string;
+  /** 展示文案：通过 / 退回 */
+  actionLabel: string;
+  comment?: null | string;
+  targetNode?: null | string;
+}
+
 /** 待确认的 AI 工具动作（M4 提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
 export interface AiPendingAction {
   /** 提案主键（确认/取消端点使用） */
   id: AiChatId;
   title: string;
-  /** 生成格式：docx / xlsx */
+  /** 生成格式：docx / xlsx；工作流提案不使用 */
   format: string;
   /** 展示摘要（由服务端生成） */
   summary: string;
+  /** 提案业务种类；缺失时按 document 处理 */
+  actionKind?: AiPendingActionKind | null;
+  /** 卡片渲染数据（JSON 字符串）：流程名、字段值与出处对照、动作、意见等 */
+  detailsJson?: null | string;
+}
+
+/** AI 提案确认结果（POST /ai/tool/action/{id}/confirm 返回体）。 */
+export interface AiToolActionResult {
+  success: boolean;
+  message: string;
+  /** 单据号或文档 ID（字符串；可能为空） */
+  billCode?: null | string;
 }
 
 /** 流式增量（SSE data 负载） */
@@ -504,3 +612,187 @@ export interface AiUploadResult {
   url: string;
   fileName?: null | string;
 }
+
+/**
+ * 额度主体类型（与后端 AiQuotaSubjectType 对齐）：
+ * - `User`：用户直配（永远优先）；
+ * - `Dept`：部门（沿部门链就近命中）；
+ * - `Role`：角色（多角色按维度取严）；
+ * - `Global`：全局默认（主体 ID 固定 0）。
+ */
+export type AiQuotaSubjectType = 'Dept' | 'Global' | 'Role' | 'User';
+
+/**
+ * 额度来源码（snake_case，与后端 AiQuotaSources.ToCode 对齐）：
+ * 用户/部门/角色/全局各自区分具体模型与通配，最后回落到模型默认。
+ */
+export type AiQuotaSourceCode =
+  | 'dept_specific'
+  | 'dept_wildcard'
+  | 'global_specific'
+  | 'global_wildcard'
+  | 'model_default'
+  | 'role_specific'
+  | 'role_wildcard'
+  | 'user_specific'
+  | 'user_wildcard';
+
+/** 额度绑定分页过滤器（GET /ai/quota/page） */
+export interface AiQuotaQueryFilter {
+  /** User / Dept / Role / Global；空 = 全部 */
+  subjectType?: AiQuotaSubjectType | null | string;
+  subjectId?: null | number | string;
+  policyId?: null | number | string;
+  /** 具体模型；空 = 不筛选 */
+  modelKey?: null | string;
+  /** 策略名称 / 模型标识 / 备注模糊匹配 */
+  keyword?: null | string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+/** 额度策略业务对象（新增/修改） */
+export interface AiQuotaPolicyBo {
+  id?: null | number | string;
+  name?: null | string;
+  /** 每日调用次数上限（0 = 不限） */
+  dailyCallLimit?: number;
+  /** 每日 token 上限（0 = 不限） */
+  dailyTokenLimit?: number;
+  remark?: null | string;
+}
+
+/** 额度策略视图（管理端列表/详情） */
+export interface AiQuotaPolicyVo {
+  id: number | string;
+  name: string;
+  dailyCallLimit: number;
+  dailyTokenLimit: number;
+  remark?: null | string;
+  /** 被多少个绑定引用（删除保护与「影响面」提示） */
+  boundCount: number;
+  updateTime?: null | string;
+}
+
+/** 额度策略下拉项 */
+export interface AiQuotaPolicyOptionVo {
+  id: number | string;
+  name: string;
+  dailyCallLimit: number;
+  dailyTokenLimit: number;
+}
+
+/** 额度策略分页过滤器（GET /ai/quota/policy/page） */
+export interface AiQuotaPolicyQueryFilter {
+  /** 策略名称 / 备注模糊匹配 */
+  keyword?: null | string;
+  pageNum?: number;
+  pageSize?: number;
+}
+
+/** 额度绑定业务对象（新增） */
+export interface AiQuotaAssignmentBo {
+  policyId?: null | number | string;
+  subjectType?: AiQuotaSubjectType | null | string;
+  /** Global 固定 0 */
+  subjectId: number | string;
+  /** 模型标识；空 = 该主体的全部模型通配 */
+  modelKey?: null | string;
+}
+
+/** 批量绑定业务对象（多主体一次下发） */
+export interface AiQuotaAssignmentBatchBo {
+  policyId?: null | number | string;
+  subjectType?: AiQuotaSubjectType | null | string;
+  subjectIds: Array<number | string>;
+  modelKey?: null | string;
+  /** skip（默认，跳过已存在）/ overwrite（覆盖为所选策略） */
+  onConflict?: 'overwrite' | 'skip';
+}
+
+/** 绑定修改业务对象：主体与模型不可改，只允许换策略 */
+export interface AiQuotaAssignmentUpdateBo {
+  id: number | string;
+  policyId?: null | number | string;
+}
+
+/** 批量绑定结果计数 */
+export interface AiQuotaBatchResultVo {
+  created: number;
+  skipped: number;
+  overwritten: number;
+}
+
+/** 试算候选来源（含未生效的候选） */
+export interface AiQuotaContributorVo {
+  source: AiQuotaSourceCode | string;
+  sourceName: string;
+  subjectType: string;
+  subjectId: number | string;
+  subjectName?: null | string;
+  callLimit: number;
+  tokenLimit: number;
+  appliedCall: boolean;
+  appliedToken: boolean;
+}
+
+/** 额度试算结果（GET /ai/quota/effective） */
+export interface AiQuotaEffectiveVo {
+  userId: number | string;
+  modelKey: string;
+  callLimit: number;
+  tokenLimit: number;
+  source: AiQuotaSourceCode | string;
+  sourceName: string;
+  contributors: AiQuotaContributorVo[];
+}
+
+/** 额度绑定视图（管理端列表/详情，与后端 AiQuotaAssignmentVo 对齐） */
+export interface AiQuotaAssignmentVo {
+  id: number | string;
+  policyId: number | string;
+  policyName: string;
+  subjectType: string;
+  subjectId: number | string;
+  /** 用户昵称 / 部门名 / 角色名；Global 为 null */
+  subjectName?: null | string;
+  /** 用户账号（仅用户主体） */
+  subjectCode?: null | string;
+  /** 用户所属部门名（仅用户主体） */
+  subjectGroupName?: null | string;
+  /** 主体是否仍存在且启用（失效绑定标黄并可清理） */
+  subjectActive: boolean;
+  /** 覆盖人数（部门=子树启用用户数、角色=成员数） */
+  coveredUserCount?: null | number;
+  modelKey?: null | string;
+  dailyCallLimit: number;
+  dailyTokenLimit: number;
+  remark?: null | string;
+  updateTime?: null | string;
+}
+
+/**
+ * 当前用户的生效额度与今日已用量（GET /ai/quota/my）。
+ * 权限 `ai:chat:use`；模型由调用方按当前会话绑定模型传入。
+ */
+export interface AiMyQuotaVo {
+  modelKey?: null | string;
+  /** 每日次数上限（0 = 不限） */
+  callLimit: number;
+  /** 每日 token 上限（0 = 不限） */
+  tokenLimit: number;
+  usedCalls: number;
+  usedTokens: number;
+  remainingCalls: number;
+  remainingTokens: number;
+  /** 命中档位来源码（snake_case） */
+  source: AiQuotaSourceCode | string;
+  /** 来源中文名（后端兜底文案） */
+  sourceName: string;
+}
+
+/**
+ * 自动运行记录契约拆分为独立文件：本文件已 57+ 导出，
+ * 新增运行态类型时写入 `./agent-run.js` 并在此 re-export。
+ */
+export * from './agent-run.js';

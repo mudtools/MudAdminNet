@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Identity;
-using MudAdmin.Infrastructure.Hosting;
+using MudAdmin.Hosting;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Platform;
 using MudAdmin.Seeding;

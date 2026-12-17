@@ -148,7 +148,7 @@ pnpm cap:sync        # 同步到已有 Capacitor 原生工程
 - 请求实现统一在 `packages/core/src/runtime/http.ts`（alova + axios adapter），契约类型在 `@mud/contracts`，加密算法在 `@mud/foundation`；各端接口模块放在自己的 `src/api/`，不要另起请求实例。
 - 访问令牌由 `@mud/core` 的 `RuntimeSession` 按 namespace 隔离，存储键为 `mud:${namespace}:access-token`；请求头使用 `Authorization: Bearer`、`ClientID`、`X-Client-Version`。
 - SSE 令牌通过 `Authorization` 请求头传递，不进 URL；`clientid` / `connectionId` 走 Query。
-- 管理端与业务端由 `createTokenRefresher`（`packages/core/src/runtime/token-refresh.ts`）在请求发出前、SSE 退避重连前按剩余有效期主动轮换：单飞 + Web Locks + BroadcastChannel 跨标签同步，续期成功回调各端 accessStore 驱动 SSE 用新令牌重连。401 只在「无 refresh_token / 服务端明确拒绝」时清会话，网络 / 超时 / 5xx 一律保留会话；`SESSION_TOKEN_ROTATED` 表示令牌刚被其他标签轮换，重试即可。
+- 管理端与业务端由 `createTokenRefresher`（`packages/core/src/runtime/token-refresh.ts`）在请求发出前、SSE 退避重连前按剩余有效期主动轮换：单飞 + Web Locks + BroadcastChannel 跨标签同步，续期成功回调各端 accessStore 驱动 SSE 用新令牌重连。401 先强制续期：续期成功后由传输层自动重放原请求一次（加密请求不重复加密），续期被服务端明确拒绝 / 无 refresh_token / 重放仍 401 才清会话；网络 / 超时 / 5xx 一律保留会话。`SESSION_TOKEN_ROTATED` 仅在无法重放时抛出。
 - APP 关闭运行时续期（`tokenRefresh: false`，避免与一次性 refresh_token 争用），refresh 由 `app/src/session/controller.ts` 管理：401 先调 `/auth/refresh` 轮换（成功后重载页面重放请求），刷新失败才清会话。
 - 三端 clientId 分别为 `mud-admin-2026`、`mud-biz-2026`、`mud-app-2026`；平台级错误码（`CLIENT_DISABLED` / `SESSION_REVOKED` / `CLIENT_VERSION_UNSUPPORTED` / `DOMAIN_MISMATCH` / `ENTRY_FORBIDDEN`）的行为映射只在 `@mud/core` 的 `createPlatformErrorHandler` 中维护。
 - 登录 / 登出走 `/auth/login`、`/auth/logout`，跨端授权票据走 `/auth/entry/ticket` 与 `/auth/entry/exchange`。

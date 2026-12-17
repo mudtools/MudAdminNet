@@ -801,14 +801,17 @@ public class AiModelTests
     }
 
     [Fact]
-    public void 每日配额应夹在合法区间()
+    public void 每日双额度应夹在合法区间()
     {
         var entity = SysAiModel.Create("a", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
-            "0", "N", null, null, dailyQuota: -5);
-        Assert.Equal(0, entity.DailyQuota);
+            "0", "N", null, null, dailyCallLimit: -5, dailyTokenLimit: -1);
+        Assert.Equal(0, entity.DailyCallLimit);
+        Assert.Equal(0, entity.DailyTokenLimit);
 
-        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, dailyQuota: 999_999);
-        Assert.Equal(SysAiModel.MaxDailyQuota, entity.DailyQuota);
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            dailyCallLimit: 999_999, dailyTokenLimit: 999_999_999);
+        Assert.Equal(SysAiModel.MaxDailyCallLimit, entity.DailyCallLimit);
+        Assert.Equal(SysAiModel.MaxDailyTokenLimit, entity.DailyTokenLimit);
     }
 
     [Fact]

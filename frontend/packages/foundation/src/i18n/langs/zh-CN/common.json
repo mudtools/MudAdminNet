@@ -25,5 +25,10 @@
     "title": "导出",
     "loading": "导出中...",
     "canceled": "导出已取消"
+  },
+  "brand": {
+    "adminSubtitle": "平台管理端",
+    "bizSubtitle": "业务平台端",
+    "appSubtitle": "APP端"
   }
 }

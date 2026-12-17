@@ -1,3 +1,5 @@
+using MudAdmin.Api.Contracts.Ai;
+
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
@@ -7,11 +9,12 @@ namespace MudAdmin.Application.Ai.Ports;
 /// </summary>
 public interface IAiMemoryEmbeddingProvider
 {
-    /// <summary>为记忆正文生成向量（失败返回 null，不抛异常）</summary>
-    Task<string?> TryEmbedAsync(string content, CancellationToken ct = default);
+    /// <summary>为记忆正文生成向量（失败返回 null，不抛异常）；传入用量上下文时按该场景记账</summary>
+    Task<string?> TryEmbedAsync(string content, AiUsageContext? usage = null, CancellationToken ct = default);
 
-    /// <summary>为召回查询生成向量（失败返回 null）</summary>
-    Task<IReadOnlyList<float>?> TryEmbedQueryAsync(string query, CancellationToken ct = default);
+    /// <summary>为召回查询生成向量（失败返回 null）；传入用量上下文时按该场景记账</summary>
+    Task<IReadOnlyList<float>?> TryEmbedQueryAsync(string query, AiUsageContext? usage = null,
+        CancellationToken ct = default);
 }
 
 /// <summary>
@@ -20,9 +23,11 @@ public interface IAiMemoryEmbeddingProvider
 /// </summary>
 public sealed class NullAiMemoryEmbeddingProvider : IAiMemoryEmbeddingProvider
 {
-    public Task<string?> TryEmbedAsync(string content, CancellationToken ct = default)
+    public Task<string?> TryEmbedAsync(string content, AiUsageContext? usage = null,
+            CancellationToken ct = default)
         => Task.FromResult<string?>(null);
 
-    public Task<IReadOnlyList<float>?> TryEmbedQueryAsync(string query, CancellationToken ct = default)
+    public Task<IReadOnlyList<float>?> TryEmbedQueryAsync(string query, AiUsageContext? usage = null,
+            CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<float>?>(null);
 }

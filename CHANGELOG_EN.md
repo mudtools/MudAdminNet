@@ -66,19 +66,19 @@ with a DDD + CQRS (Mediator) + FreeSql backend and a three-client pnpm workspace
 
 ### Changed
 
-- Configuration baseline consolidation: leaf keys 220 → 151 (187 → 118 after deduplication); tuning keys identical to `Options` defaults were removed.
+- Configuration baseline consolidation: leaf keys 220 → 152 (187 → 119 after deduplication); tuning keys identical to `Options` defaults were removed.
 - Retention unified into `Retention:*Days` (9 entries, `≤0` = never purge, `>3650` refuses startup) instead of being scattered across `Scheduling` / `DocumentLibrary` / `Workflow` / `Ai`.
 - Outbound policy unified into the three-state `Outbound` (`Disabled` / `PublicOnly` / `AllowList`), with all three call sites sharing `OutboundPolicyGuard`; allow-list matching unified to "`*.example.com` matches subdomains only, bare domains match exactly".
 - Job lists unified into `SchedulingSlices:{Job|Ai}:Jobs` in `appsettings.Shared.json`; hosts only declare which slice they run, and a missing or empty slice refuses startup.
 - Development configuration consolidated: three Development/Local pairs merged into `appsettings.Shared.Development.json`, with the load order "shared < shared environment < host baseline < host environment < install file < environment variables".
-- Captcha baseline changed to `Type=char` / `CharLength=4`; a single-digit `math` captcha refuses startup in production.
+- Captcha baseline is `Type=math` / `NumberLength=2` / `CharLength=4`; a single-digit `math` captcha refuses startup in production, and out-of-range `NumberLength` or `CharLength<4` for non-`math` types also refuses startup.
 - `Ai:RemoteFile` dropped its `Enabled` / `AllowedDomains` switches in favour of the single `Outbound:AiRemoteFile:Mode` (`Disabled` means the capability is off).
 - `Workflow:FormData:ExportMaxRows` moved from raw configuration reads back into `WorkflowFormDataOptions`.
 
 ### Removed
 
 - Dead keys: `Pdf:FontFamily` (never effective), `Urls` (superseded by `launchSettings.json` / `ASPNETCORE_URLS`), `Jwt:Issuer` / `Jwt:Audience` (class defaults), `Observability:OtlpEndpoint`, `FreeSql:SlaveConnectionString`, `Ai:VectorStore` connection keys, the `Sms` sample block, `Scheduling:Broadcast:HostName` (now injected at deployment).
-- `appsettings.Local.json` (3 files) and the `Local` environment, plus the `local` profile in `launchSettings.json`.
+- `appsettings.Local.json` (3 files) and the `local` profile in `launchSettings.json`; the `Local` environment name remains as an alias equivalent to `Development` (no separate Local files or configuration).
 
 ### Security
 
@@ -86,7 +86,7 @@ with a DDD + CQRS (Mediator) + FreeSql backend and a three-client pnpm workspace
 - Outbound SSRF protection: HTTPS only, no redirects / cookies / proxies, connection pinned to the validated IP, public address validation, optional host allow-list.
 - Data permissions and IDOR: Update/Delete always apply `ApplyDataPermissionAsync`, so invisible rows are treated as non-existent.
 - Long IDs beyond the JavaScript safe integer range are always serialised as strings (both over HTTP and on the SSE/Redis side channel).
-- Dangerous defaults are rejected at startup: empty or loopback RabbitMQ host, MQTT enabled without a host, SMS enabled without a usable account, `AllowList` without entries, out-of-range retention.
+- Dangerous defaults are rejected at startup: empty or loopback RabbitMQ host, MQTT enabled without a host, SMS enabled without a usable account, `AllowList` without entries, out-of-range retention, invalid outbound mode, and invalid or incomplete field-encryption algorithm/key configuration.
 - Failure messages do not leak internal network details; the request decryption private key is held only by the backend, while clients hold the paired public key.
 
 ### Documentation

@@ -46,6 +46,8 @@
     "tool": "Tool Authorization",
     "agent": "AI Agents",
     "usage": "Usage Analytics",
+    "quota": "Quota Management",
+    "agentRun": "AI Automated Tasks",
     "knowledge": "AI Knowledge Base",
     "mcp": "MCP Services",
     "memory": "AI Memory",

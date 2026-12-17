@@ -214,7 +214,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         return pending;
     }
 
-    /// <summary>技能包引用批量读取（版本行 ID）；存储未装配时按无引用处理（兼容未启用 AI 资产的宿主）。</summary>
+    /// <summary>技能引用批量读取（版本行 ID）；存储未装配时按无引用处理（兼容未启用 AI 资产的宿主）。</summary>
     private async Task<IReadOnlyDictionary<long, IReadOnlyList<long>>> LoadSkillRefsAsync(
         long[] versionIds, CancellationToken ct)
     {
@@ -225,7 +225,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
 
         var bindings = await skillStore.GetBindingsByVersionsAsync(versionIds, ct);
         return bindings.ToDictionary(pair => pair.Key,
-            pair => (IReadOnlyList<long>)pair.Value.Select(binding => binding.SkillPackageId).ToArray());
+            pair => (IReadOnlyList<long>)pair.Value.Select(binding => binding.SkillVersionId).ToArray());
     }
 
     /// <summary>

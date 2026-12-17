@@ -536,6 +536,12 @@ public sealed class ChangeSysUserPwdCommandHandler(
         var userId = currentUser.UserId ?? throw new NotLoginException();
         var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
 
+        // 公网演示站点共享账号密码由运维在重建/分发时设定，禁止自助改密，避免共享凭据失控
+        if (userId == SystemConstants.DemoAccountUserId)
+        {
+            throw new ServiceException("演示账号不支持自助修改密码");
+        }
+
         if (!passwordVerifier.Verify(entity.Password!, command.OldPassword ?? string.Empty))
         {
             throw new ServiceException("修改密码失败，旧密码错误");

@@ -99,7 +99,7 @@ public static class AiSkillToolBuilder
     /// 组装注入给模型的技能内容：元信息、资源清单（只有路径与摘要，不注入全文）、正文。
     /// 上限是「整个注入块」的预算：元信息 / 资源清单 / 正文共享，只截正文会让标记与截断说明把总量顶穿。
     /// </summary>
-    public static string BuildContent(AiPublishedSkillPackage package, int maxInjectChars)
+    public static string BuildContent(AiPublishedSkill package, int maxInjectChars)
     {
         ArgumentNullException.ThrowIfNull(package);
         var limit = Math.Max(1, maxInjectChars);
@@ -111,7 +111,7 @@ public static class AiSkillToolBuilder
 
         var builder = new StringBuilder();
         builder.AppendLine(startMarker);
-        builder.AppendLine(CultureInfo.InvariantCulture, $"技能包：{package.Name}（版本 v{package.Version}）");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"技能：{package.Name}（版本 v{package.Version}）");
         if (!string.IsNullOrWhiteSpace(package.Description))
         {
             builder.AppendLine(CultureInfo.InvariantCulture, $"简介：{package.Description}");
@@ -138,7 +138,7 @@ public static class AiSkillToolBuilder
         }
 
         // 超预算：正文为共享预算让位；起止标记属防注入隔离边界，任何情况下都不截掉
-        var notice = $"（技能内容已按单工具注入上限 {limit} 字符截断，完整内容请查技能包资源或联系管理员）";
+        var notice = $"（技能内容已按单工具注入上限 {limit} 字符截断，完整内容请查技能资源或联系管理员）";
         var available = limit - builder.Length - notice.Length - tailLength - newline;
         if (available < 1)
         {
@@ -154,10 +154,10 @@ public static class AiSkillToolBuilder
     }
 
     /// <summary>技能工具描述：让模型判断何时加载该技能。</summary>
-    public static string BuildDescription(AiPublishedSkillPackage package)
+    public static string BuildDescription(AiPublishedSkill package)
     {
         var summary = Summarize(package.Description);
-        return $"按需加载技能包「{package.Name}」的完整指令与资源清单"
+        return $"按需加载技能「{package.Name}」的完整指令与资源清单"
                + (summary is null ? "；仅在用户任务与该技能领域相关时使用。" : $"：{summary}");
     }
 

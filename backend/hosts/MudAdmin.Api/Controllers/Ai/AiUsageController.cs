@@ -20,10 +20,38 @@ namespace MudAdmin.Api.Controllers.Ai;
 [Authorize]
 public sealed class AiUsageController(IMediator mediator) : ControllerBase
 {
-    /// <summary>用量总览（GET /ai/usage/overview?days=7；窗口夹在 [1, 90]）</summary>
+    /// <summary>
+    /// 用量总览（GET /ai/usage/overview?days=7&amp;dimension=model&amp;userId=&amp;deptId=；窗口夹在 [1, 90]）。
+    /// dimension：model（默认）/ user / dept。
+    /// </summary>
     [OperLog("AI 用量", BusinessType.Query, Action = "查询用量总览", Target = "AI 用量")]
     [HttpGet("overview")]
     [RequirePermission("ai:usage:list")]
-    public async Task<R<AiUsageOverview>> Overview([FromQuery] int days, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetAiUsageOverviewQuery(days), ct));
+    public async Task<R<AiUsageOverview>> Overview(
+        [FromQuery] int days,
+        [FromQuery] string? dimension,
+        [FromQuery] long? userId,
+        [FromQuery] long? deptId,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiUsageOverviewQuery(days, dimension, userId, deptId), ct));
+
+    /// <summary>
+    /// 用量明细（GET /ai/usage/records?days=7&amp;modelKey=&amp;scene=&amp;userId=&amp;deptId=&amp;pageNum=1&amp;pageSize=20；窗口夹在 [1, 90]）。
+    /// 模型维度下钻传 modelKey，用户 / 部门维度下钻传主键。
+    /// </summary>
+    [OperLog("AI 用量", BusinessType.Query, Action = "查询用量明细", Target = "AI 用量", IsSaveResponseData = false)]
+    [HttpGet("records")]
+    [RequirePermission("ai:usage:list")]
+    public async Task<R<PageResult<AiUsageRecord>>> Records(
+        [FromQuery] int days,
+        [FromQuery] string? modelKey,
+        [FromQuery] string? scene,
+        [FromQuery] long? userId,
+        [FromQuery] long? deptId,
+        [FromQuery] int pageNum = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+        => R.Ok(await mediator.Send(
+            new GetAiUsageRecordsQuery(days, modelKey, scene, userId, deptId, pageNum, pageSize), ct));
+
 }

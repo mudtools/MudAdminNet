@@ -1,4 +1,4 @@
-using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Hosting.Configuration;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Configuration;
@@ -71,6 +71,21 @@ public sealed class OutboundPolicyOptionsValidatorTests
 
         Assert.True(result.Failed);
         Assert.Contains("空白项", result.FailureMessage);
+    }
+
+    [Fact]
+    public void 非法模式应拒绝启动()
+    {
+        var options = new OutboundPolicyOptions
+        {
+            Workflow = new OutboundTargetOptions { Mode = (OutboundMode)99 }
+        };
+
+        var result = Validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("Outbound:Workflow", result.FailureMessage);
+        Assert.Contains("非法", result.FailureMessage);
     }
 
     [Fact]

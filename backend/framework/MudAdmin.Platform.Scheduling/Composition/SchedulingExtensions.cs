@@ -57,6 +57,12 @@ public static class SchedulingExtensions
         }
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
+        // Cron 语法校验端口：应用层命令处理器与同步器共用同一判据（不引用 Quartz）
+        services.AddSingleton<ICronScheduleValidator, CronScheduleValidator>();
+        // 触发计划解释端口：AI 预检与表单提示共用同一判据（Cron 未来触发时刻）
+        services.AddSingleton<ISchedulePlanExplainer, SchedulePlanExplainer>();
+        // 调度 AI 工具门面：只读编排 + 写类预检；执行端不会解析该服务，注册仅面向管理端
+        services.AddScoped<ISchedulingAiToolFacade, SchedulingAiToolFacade>();
 
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
 
@@ -117,6 +123,15 @@ public static class SchedulingExtensions
         if (!options.ManageOnly)
         {
             services.AddHostedService<BroadcastSubscriptionService>();
+            // 自定义任务收敛器必须在引导之后启动（避免启动期竞争），且只在执行端运行；
+            // 作用域取本端注册的全部执行器，与 Bootstrap 的 durable 登记范围保持一致
+            services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                options.SchedulerName,
+                sp.GetRequiredService<IJobExecutorRegistry>(),
+                registry.All.Keys.ToList(),
+                sp.GetRequiredService<IOptions<DisplayOptions>>(),
+                sp.GetRequiredService<ILogger<CustomJobSyncService>>()));
         }
 
         services.AddSingleton<IJobScheduler, QuartzJobScheduler>();

@@ -22,7 +22,8 @@ internal sealed class GuardedAIFunction(
     AIFunction inner,
     TimeSpan timeout,
     int maxResultChars,
-    AiToolTurnBudget budget) : AIFunction
+    AiToolTurnBudget budget,
+    AiAutoRunBudget? autoRun = null) : AIFunction
 {
     private static readonly JsonSerializerOptions ErrorSerializerOptions =
         JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
@@ -44,6 +45,12 @@ internal sealed class GuardedAIFunction(
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
         CancellationToken cancellationToken)
     {
+        // 自动运行轮次上限优先于单轮工具预算：越限即要求模型收口，避免「预算层层嵌套」导致失控
+        if (autoRun is not null && !autoRun.TryBeginCall(out var autoRunError))
+        {
+            return Complete(Error("agent_run_limit_exceeded", autoRunError!), "budget_exhausted", 0);
+        }
+
         if (!budget.TryBeginCall(out var budgetError))
         {
             return Complete(Error("tool_budget_exhausted", budgetError!), "budget_exhausted", 0);

@@ -1,14 +1,15 @@
 import type { ComponentRecordType } from '@/types';
 
 export const componentViews: ComponentRecordType = {
+  'ai/agent-run/index.vue': () => import('@/views/ai/agent-run/index.vue'),
   'ai/agent/index.vue': () => import('@/views/ai/agent/index.vue'),
   'ai/assistant/index.vue': () => import('@/views/ai/assistant/index.vue'),
   'ai/mcp-server/index.vue': () => import('@/views/ai/mcp-server/index.vue'),
   'ai/memory/index.vue': () => import('@/views/ai/memory/index.vue'),
   'ai/model/index.vue': () => import('@/views/ai/model/index.vue'),
   'ai/prompt/index.vue': () => import('@/views/ai/prompt/index.vue'),
-  'ai/skill-package/index.vue': () =>
-    import('@/views/ai/skill-package/index.vue'),
+  'ai/quota/index.vue': () => import('@/views/ai/quota/index.vue'),
+  'ai/skill/index.vue': () => import('@/views/ai/skill/index.vue'),
   'ai/tool/index.vue': () => import('@/views/ai/tool/index.vue'),
   'ai/usage/index.vue': () => import('@/views/ai/usage/index.vue'),
   'document/access-log/index.vue': () =>

@@ -5,15 +5,15 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 /// <summary>
 /// 召回调试采集器。
 /// <para>
-/// 只在预览显式要求 <c>IncludeTrace</c> 时由 <c>AiKnowledgeRetriever.PreviewAsync</c> 创建并传入主链路；
-/// 采集器为 <c>null</c> 时检索行为与既有实现完全一致（不产生任何额外对象与日志）。
+/// 只在预览显式要求 <c>IncludeTrace</c> 时由 <c>AiKnowledgePreviewer.PreviewAsync</c> 创建并传入主链路；
+/// 传入空实现时检索行为与既有实现完全一致（不产生任何额外对象与日志）。
 /// </para>
 /// <para>
 /// 采集粒度刻意只到"通道命中数 / 阶段进出数"，不记录候选明细与向量：
 /// 排障要的是"哪一步把候选吃掉了"，候选明细本来就在 <c>Items</c> 里。
 /// </para>
 /// </summary>
-internal sealed class RetrievalTraceCollector
+internal sealed class RetrievalTraceCollector : IRetrievalTraceSink
 {
     /// <summary>向量通道名：<c>vector:{embeddingModelKey}:{collection}</c>，多存储/多模型时天然区分。</summary>
     public const string VectorChannelPrefix = "vector";

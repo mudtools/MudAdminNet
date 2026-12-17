@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@mud/contracts/http';
+import { cacheItems, clearSelectorCache, readCachedItem } from '@mud/selectors';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -82,6 +83,7 @@ const loginParams = {
 describe('管理端认证会话', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearSelectorCache();
     setActivePinia(createPinia());
     mocks.accessStore.loginExpired = false;
     mocks.loadingStore.globalLoading = false;
@@ -197,5 +199,14 @@ describe('管理端认证会话', () => {
 
     expect(mocks.doLogout).not.toHaveBeenCalled();
     expect(mocks.resetAllStores).not.toHaveBeenCalled();
+  });
+
+  it('刷新用户信息时同步清理选择器会话缓存', async () => {
+    cacheItems('admin-user', [{ key: '1', label: '上一个账号' }]);
+
+    await useAuthStore().fetchUserInfo();
+
+    expect(readCachedItem('admin-user', '1')).toBeUndefined();
+    expect(mocks.resetCache).toHaveBeenCalledOnce();
   });
 });

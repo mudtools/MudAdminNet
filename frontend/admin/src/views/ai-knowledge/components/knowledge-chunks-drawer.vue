@@ -14,7 +14,6 @@ import {
   Drawer,
   Empty,
   Input,
-  Spin,
   Table,
   Tag,
   Tooltip,
@@ -192,7 +191,9 @@ function openSource(record: AiKnowledgeChunk) {
 }
 
 function rowClassName(record: AiKnowledgeChunk) {
-  return String(record.id) === String(highlightId.value) ? 'bg-amber-50' : '';
+  return String(record.id) === String(highlightId.value)
+    ? 'bg-amber-50 dark:bg-amber-500/15'
+    : '';
 }
 
 watch(
@@ -227,162 +228,173 @@ watch(
     :size="900"
     @close="emit('update:open', false)"
   >
-    <Alert
-      class="mb-3"
-      :message="$t('pages.ai.knowledge.chunksAlert')"
-      type="info"
-      show-icon
-    />
-    <div
-      v-if="highlightId"
-      class="mb-3 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
-    >
-      <span>{{ $t('pages.ai.knowledge.locateChunkHint') }}</span>
-      <Button size="small" type="link" @click="clearLocate">
-        {{ $t('pages.ai.knowledge.clearLocate') }}
-      </Button>
-    </div>
-    <div class="mb-3 flex items-center gap-2">
-      <Input
-        v-model:value="keyword"
-        allow-clear
-        class="max-w-xs"
-        :placeholder="$t('pages.ai.knowledge.chunksFilterPlaceholder')"
-        @press-enter="handleSearch"
+    <div class="flex h-full min-h-0 flex-col gap-3">
+      <Alert
+        class="shrink-0"
+        :message="$t('pages.ai.knowledge.chunksAlert')"
+        type="info"
+        show-icon
       />
-      <Button type="primary" @click="handleSearch">
-        {{ $t('pages.ai.knowledge.query') }}
-      </Button>
-      <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
-    </div>
-    <Alert v-if="error" class="mb-3" :message="error" type="error" show-icon />
-    <Spin :spinning="loading">
-      <Table
-        v-if="rows.length > 0 || loading"
-        :columns="columns"
-        :data-source="rows"
-        :pagination="{
-          current: pageNum,
-          pageSize,
-          showSizeChanger: true,
-          showQuickJumper: true,
-          showTotal: (value: number) =>
-            t('pages.ai.knowledge.totalChunks', { count: value }),
-          total,
-        }"
-        :row-class-name="rowClassName"
-        row-key="id"
-        size="small"
-        @change="
-          (pagination) => {
-            pageNum = pagination.current ?? 1;
-            pageSize = pagination.pageSize ?? PAGE_SIZE;
-            highlightId = null;
-            load();
-          }
-        "
+      <div
+        v-if="highlightId"
+        class="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
       >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'content'">
-            <div class="space-y-1">
-              <div
-                v-if="record.prefixText"
-                class="bg-muted/60 text-muted-foreground rounded px-2 py-1 text-xs whitespace-pre-wrap"
-              >
-                {{ $t('pages.ai.knowledge.prefixLabel')
-                }}{{ record.prefixText }}
-              </div>
-              <div class="text-xs whitespace-pre-wrap">
-                {{ record.content.slice((record.prefixText ?? '').length) }}
-              </div>
-              <!-- BUG-01：纯图形/空表区域没有正文，语义只来自视觉描述；
-                   独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
-              <div
-                v-if="record.semanticDescription"
-                class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic"
-              >
-                <span class="font-medium not-italic"
-                  >{{
-                    $t('pages.ai.knowledge.semanticDescriptionLabel')
-                  }}：</span
-                >
-                {{ record.semanticDescription }}
-              </div>
-              <div
-                v-else-if="!record.content"
-                class="text-muted-foreground text-xs italic"
-              >
-                {{ $t('pages.ai.knowledge.noContentPlaceholder') }}
-              </div>
-              <div
-                v-if="record.heading || record.page"
-                class="text-muted-foreground flex flex-wrap gap-x-3 text-xs"
-              >
-                <span v-if="record.heading">
-                  {{ $t('pages.ai.knowledge.headingLabel')
-                  }}{{ record.heading }}
-                </span>
-                <span v-if="record.page">
-                  {{
-                    $t('pages.ai.knowledge.pageLabel', {
-                      page: record.page,
-                    })
-                  }}
-                </span>
-              </div>
-              <Tooltip v-if="record.parentKey" :title="record.parentKey">
-                <div class="text-muted-foreground truncate text-xs">
-                  {{ $t('pages.ai.knowledge.parentLabel')
-                  }}{{ record.parentKey }}
-                </div>
-              </Tooltip>
-              <Button
-                class="mt-1! px-0!"
-                size="small"
-                type="link"
-                @click.stop="openSource(record)"
-              >
-                {{ $t('pages.ai.knowledge.viewSource') }}
-              </Button>
-            </div>
-          </template>
-          <template v-else-if="column.key === 'position'">
-            <span class="text-xs">
-              {{ record.startPosition }}–{{ record.endPosition }}
-            </span>
-            <div class="text-muted-foreground text-xs">
-              {{
-                $t('pages.ai.knowledge.generationLabel', {
-                  generation: record.indexGeneration,
-                })
-              }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'vector'">
-            <Tag v-if="record.hasVector" color="green">
-              {{ $t('pages.ai.knowledge.vectorized') }}
-            </Tag>
-            <Tag v-else color="red">
-              {{ $t('pages.ai.knowledge.vectorMissing') }}
-            </Tag>
-            <div
-              v-if="record.vectorTargetId"
-              class="text-muted-foreground text-xs"
-            >
-              #{{ record.vectorTargetId }}
-            </div>
-          </template>
-        </template>
-      </Table>
-      <Empty
-        v-else
-        :description="
-          keyword.trim()
-            ? $t('pages.ai.knowledge.noChunksMatch')
-            : $t('pages.ai.knowledge.noChunks')
-        "
+        <span>{{ $t('pages.ai.knowledge.locateChunkHint') }}</span>
+        <Button size="small" type="link" @click="clearLocate">
+          {{ $t('pages.ai.knowledge.clearLocate') }}
+        </Button>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <Input
+          v-model:value="keyword"
+          allow-clear
+          class="max-w-xs"
+          :placeholder="$t('pages.ai.knowledge.chunksFilterPlaceholder')"
+          @press-enter="handleSearch"
+        />
+        <Button type="primary" @click="handleSearch">
+          {{ $t('pages.ai.knowledge.query') }}
+        </Button>
+        <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
+      </div>
+      <Alert
+        v-if="error"
+        class="shrink-0"
+        :message="error"
+        type="error"
+        show-icon
       />
-    </Spin>
+      <div class="chunks-table-region flex min-h-0 flex-1 flex-col">
+        <Table
+          v-if="rows.length > 0 || loading"
+          :columns="columns"
+          :data-source="rows"
+          :loading="loading"
+          :pagination="{
+            current: pageNum,
+            pageSize,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (value: number) =>
+              t('pages.ai.knowledge.totalChunks', { count: value }),
+            total,
+          }"
+          :row-class-name="rowClassName"
+          :scroll="{ y: '100%' }"
+          row-key="id"
+          size="small"
+          @change="
+            (pagination) => {
+              pageNum = pagination.current ?? 1;
+              pageSize = pagination.pageSize ?? PAGE_SIZE;
+              highlightId = null;
+              load();
+            }
+          "
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'content'">
+              <div class="space-y-1">
+                <div
+                  v-if="record.prefixText"
+                  class="bg-muted/60 text-muted-foreground rounded px-2 py-1 text-xs whitespace-pre-wrap"
+                >
+                  {{ $t('pages.ai.knowledge.prefixLabel')
+                  }}{{ record.prefixText }}
+                </div>
+                <div class="text-xs whitespace-pre-wrap">
+                  {{ record.content.slice((record.prefixText ?? '').length) }}
+                </div>
+                <!-- BUG-01：纯图形/空表区域没有正文，语义只来自视觉描述；
+                     独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
+                <div
+                  v-if="record.semanticDescription"
+                  class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic dark:bg-blue-500/15"
+                >
+                  <span class="font-medium not-italic"
+                    >{{
+                      $t('pages.ai.knowledge.semanticDescriptionLabel')
+                    }}：</span
+                  >
+                  {{ record.semanticDescription }}
+                </div>
+                <div
+                  v-else-if="!record.content"
+                  class="text-muted-foreground text-xs italic"
+                >
+                  {{ $t('pages.ai.knowledge.noContentPlaceholder') }}
+                </div>
+                <div
+                  v-if="record.heading || record.page"
+                  class="text-muted-foreground flex flex-wrap gap-x-3 text-xs"
+                >
+                  <span v-if="record.heading">
+                    {{ $t('pages.ai.knowledge.headingLabel')
+                    }}{{ record.heading }}
+                  </span>
+                  <span v-if="record.page">
+                    {{
+                      $t('pages.ai.knowledge.pageLabel', {
+                        page: record.page,
+                      })
+                    }}
+                  </span>
+                </div>
+                <Tooltip v-if="record.parentKey" :title="record.parentKey">
+                  <div class="text-muted-foreground truncate text-xs">
+                    {{ $t('pages.ai.knowledge.parentLabel')
+                    }}{{ record.parentKey }}
+                  </div>
+                </Tooltip>
+                <Button
+                  class="mt-1! px-0!"
+                  size="small"
+                  type="link"
+                  @click.stop="openSource(record)"
+                >
+                  {{ $t('pages.ai.knowledge.viewSource') }}
+                </Button>
+              </div>
+            </template>
+            <template v-else-if="column.key === 'position'">
+              <span class="text-xs">
+                {{ record.startPosition }}–{{ record.endPosition }}
+              </span>
+              <div class="text-muted-foreground text-xs">
+                {{
+                  $t('pages.ai.knowledge.generationLabel', {
+                    generation: record.indexGeneration,
+                  })
+                }}
+              </div>
+            </template>
+            <template v-else-if="column.key === 'vector'">
+              <Tag v-if="record.hasVector" color="green">
+                {{ $t('pages.ai.knowledge.vectorized') }}
+              </Tag>
+              <Tag v-else color="red">
+                {{ $t('pages.ai.knowledge.vectorMissing') }}
+              </Tag>
+              <div
+                v-if="record.vectorTargetId"
+                class="text-muted-foreground text-xs"
+              >
+                #{{ record.vectorTargetId }}
+              </div>
+            </template>
+          </template>
+        </Table>
+        <div v-else class="flex min-h-0 flex-1 items-center justify-center">
+          <Empty
+            :description="
+              keyword.trim()
+                ? $t('pages.ai.knowledge.noChunksMatch')
+                : $t('pages.ai.knowledge.noChunks')
+            "
+          />
+        </div>
+      </div>
+    </div>
 
     <SourceViewerModal
       v-model:open="sourceOpen"
@@ -393,3 +405,36 @@ watch(
     />
   </Drawer>
 </template>
+
+<style scoped>
+/*
+ * 表格自适应抽屉高度：scroll.y 只是表体 max-height，行数少时表格会缩到内容高度，
+ * 分页被推到可视区外。这里改为纵向 flex，由表体吃掉剩余空间，实现
+ * 「表头固定 + 表体滚动 + 分页贴底」。
+ */
+.chunks-table-region :deep(.ant-table-wrapper) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chunks-table-region :deep(.ant-spin),
+.chunks-table-region :deep(.ant-spin-container),
+.chunks-table-region :deep(.ant-table),
+.chunks-table-region :deep(.ant-table-container) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chunks-table-region :deep(.ant-table-header),
+.chunks-table-region :deep(.ant-table-pagination) {
+  flex: none;
+}
+
+.chunks-table-region :deep(.ant-table-body) {
+  flex: 1;
+  min-height: 0;
+}
+</style>

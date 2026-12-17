@@ -1,11 +1,12 @@
 using System.Globalization;
 
 using MudAdmin.Ai;
+using MudAdmin.Ai.Automation;
 using MudAdmin.Application;
 using MudAdmin.Documents;
-using MudAdmin.Infrastructure.Configuration;
-using MudAdmin.Infrastructure.Hosting;
-using MudAdmin.Infrastructure.Observability;
+using MudAdmin.Hosting.Configuration;
+using MudAdmin.Hosting;
+using MudAdmin.Hosting.Observability;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Persistence.FreeSql;
@@ -89,9 +90,10 @@ builder.Services.AddMudAdminStorage(builder.Configuration);
 
 builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-aiworker");
 
-// ai 切片 = mudadmin-ai/QRTZ_AI_，只含知识库 3 个索引任务
+// ai 切片 = mudadmin-ai/QRTZ_AI_，含知识库索引任务与 AI 自动运行触发器（后者由自定义任务 Cron 驱动）
 builder.Services.AddMudAdminSchedulingMulti(builder.Configuration,
-    new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Ai", [AiKnowledgeJobsModule.Assembly]));
+    new JobSchedulerRuntime("Scheduling", "SchedulingSlices:Ai",
+        [AiKnowledgeJobsModule.Assembly, typeof(AiAgentRunExecutor).Assembly]));
 
 // 启动自检：防止派发丢失 Inbox 幂等（仅查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>

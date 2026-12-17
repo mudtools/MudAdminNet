@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 
+using MudAdmin.Api.Contracts.Scheduling;
+
 using Quartz;
 
 namespace MudAdmin.Platform.Scheduling.Execution;
@@ -27,7 +29,9 @@ public sealed class JobExecutorRegistry : IJobExecutorRegistry
                     continue;
                 }
 
-                if (!executors.TryAdd(attribute.Name, CreateDescriptor(attribute, type)))
+                var descriptor = CreateDescriptor(attribute, type);
+                JobParameterSchemaValidator.EnsureDeclared(descriptor);
+                if (!executors.TryAdd(attribute.Name, descriptor))
                 {
                     throw new InvalidOperationException(
                         $"执行器名冲突：{type.FullName} 与现有 {executors[attribute.Name].JobType.FullName} 均声明为 [{attribute.Name}]");
@@ -42,7 +46,11 @@ public sealed class JobExecutorRegistry : IJobExecutorRegistry
         => new(attribute.Name, type, attribute.Group, attribute.Description)
         {
             MaxRetryTimes = attribute.MaxRetryTimes >= 0 ? attribute.MaxRetryTimes : JobRetryDefaults.MaxRetryTimes,
-            RetryInterval = attribute.RetryInterval >= 0 ? attribute.RetryInterval : JobRetryDefaults.RetryInterval
+            RetryInterval = attribute.RetryInterval >= 0 ? attribute.RetryInterval : JobRetryDefaults.RetryInterval,
+            CustomSchedulable = attribute.CustomSchedulable,
+            ParamsHint = attribute.ParamsHint,
+            ParamsRequired = attribute.ParamsRequired,
+            ParamsSchema = attribute.ParamsSchema
         };
 
     public IReadOnlyDictionary<string, JobExecutorDescriptor> All => _executors;

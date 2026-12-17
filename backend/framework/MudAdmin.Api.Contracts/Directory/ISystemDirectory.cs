@@ -61,6 +61,14 @@ public interface ISystemDirectory
     Task<IReadOnlyDictionary<long, string>> GetUserNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
 
+    /// <summary>用户账号映射（id → 登录账号；供治理列表展示，不泄漏敏感字段）</summary>
+    Task<IReadOnlyDictionary<long, string>> GetUserCodesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>用户直属部门 id 映射（缺失或未配置部门的用户跳过；供按用户反查所属部门）</summary>
+    Task<IReadOnlyDictionary<long, long>> GetUserDeptIdMapAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
     /// <summary>存在且启用的用户 id（排除逻辑删除与停用用户；供跨模块写入前校验）</summary>
     Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
@@ -91,6 +99,17 @@ public interface ISystemDirectory
 
     /// <summary>部门下用户 id（includeChildren=true 时含全部后代部门）</summary>
     Task<IReadOnlyList<long>> GetUserIdsByDeptIdsAsync(IReadOnlyCollection<long> deptIds, bool includeChildren,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 按部门统计启用用户数（deptId → 本部门及全部下级部门的启用用户数）。
+    /// 供治理列表批量回填覆盖人数，避免逐部门查询造成 N+1。
+    /// </summary>
+    Task<IReadOnlyDictionary<long, int>> CountEnabledUsersByDeptIdsAsync(IReadOnlyCollection<long> deptIds,
+        CancellationToken ct = default);
+
+    /// <summary>按角色统计启用成员数（roleId → 启用用户数；治理列表批量回填）</summary>
+    Task<IReadOnlyDictionary<long, int>> CountUsersByRoleIdsAsync(IReadOnlyCollection<long> roleIds,
         CancellationToken ct = default);
 
     /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>

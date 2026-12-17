@@ -1,0 +1,40 @@
+/* 草稿表单布局样式：从原弹窗 <style scoped> 外提，类名保持不变以复用既有结构 */
+.agent-draft-form .ant-tabs-nav {
+  margin-bottom: 16px;
+}
+
+.agent-draft-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.agent-draft-form .ant-form-item-label > label {
+  color: var(--ant-color-text-secondary);
+}
+
+.agent-skill-field .ant-form-item-label {
+  display: none;
+}
+
+.agent-skill-field .ant-form-item-control {
+  flex: 1 1 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.agent-section-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ant-color-text-secondary);
+}
+
+.agent-section-title::before {
+  width: 2px;
+  height: 12px;
+  content: '';
+  background: var(--ant-color-primary);
+  border-radius: 9999px;
+}

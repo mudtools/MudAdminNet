@@ -2,10 +2,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Ai;
 using MudAdmin.Ai.Caching;
+using MudAdmin.Ai.Chat;
+using MudAdmin.Ai.Chat.Turns;
 using MudAdmin.Ai.Governance;
 using MudAdmin.Ai.Memory;
 using MudAdmin.Ai.Recommendation;
 using MudAdmin.Ai.Retrieval;
+using MudAdmin.Ai.Scheduling;
 using MudAdmin.Ai.Tools;
 using MudAdmin.Ai.Usage;
 using MudAdmin.Ai.Workflow;
@@ -35,7 +38,19 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolService, AiToolService>();
         // 业务只读工具（部门树/用户搜索/字典项）：只依赖 Contracts 只读端口
         services.AddScoped<IAiBusinessToolService, AiBusinessToolService>();
-        // 工具目录：内置 + 业务 + MCP 的唯一合并与可见性裁决点（MafAiChatClient/AiRuntimeInfo 共用）
+        // 工具来源按优先级注册：注册顺序即裁剪顺序，目录据此合并去重。
+        // 内置 → 业务 → 记忆 → 远程文件 → 文档 → 工作流 → 调度 → 子智能体 → 技能 → MCP。
+        services.AddScoped<IAiToolSource, BuiltinToolSource>();
+        services.AddScoped<IAiToolSource, BusinessToolSource>();
+        services.AddScoped<IAiToolSource, MemoryToolSource>();
+        services.AddScoped<IAiToolSource, RemoteFileToolSource>();
+        services.AddScoped<IAiToolSource, DocumentToolSource>();
+        services.AddScoped<IAiToolSource, WorkflowToolSource>();
+        services.AddScoped<IAiToolSource, SchedulingToolSource>();
+        services.AddScoped<IAiToolSource, SubAgentToolSource>();
+        services.AddScoped<IAiToolSource, SkillToolSource>();
+        services.AddScoped<IAiToolSource, McpToolSource>();
+        // 工具目录：唯一合并、授权过滤与预算裁剪点（对话编排/运行时信息/授权页共用）
         services.AddScoped<AiToolCatalog>();
         services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
         // 对话附件装载：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
@@ -71,8 +86,14 @@ public static class AiServiceCollectionExtensions
         // 远程文件解析（白名单 + IDocumentTextExtractor，不落库）
         services.AddScoped<IAiRemoteFileParser, AiRemoteFileParser>();
         // 系统文档只读工具（薄封装 IAiDocumentReader；模块缺失时 Available=false，工具不登记）。
-        // 单轮预算不在此注册：由 MafAiChatClient 每轮创建后经 BeginTurn 注入（F4）。
+        // 单轮预算不在此注册：每次模型尝试由编排层创建 AiTurnToolScope 后随闭包传入。
         services.AddScoped<AiDocumentToolService>();
+        // 自动运行轮次预算：顶层请求初始化一次，逐尝试/子智能体调用共享同一实例
+        services.AddScoped<AiAutoRunBudget>();
+        // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade；模块未装配时端口不可解析，工具不登记。
+        services.AddScoped<WorkflowAiToolService>();
+        // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade；调度适配器未装配时端口不可解析，工具不登记。
+        services.AddScoped<SchedulingAiToolService>();
         // 多轮查询改写（内部调用：只替换检索问题，不进 prompt；失败一律降级为原问题）
         services.AddScoped<IQueryCondenser, LlmQueryCondenser>();
         // Multi-Query 扩展（默认关闭；失败降级为单查询）
@@ -80,12 +101,34 @@ public static class AiServiceCollectionExtensions
         // 知识模块专用查询增强端口：与上一行共用指令与解析实现，不复制 prompt。
         // 仅 Web 端需要（预览走 Web 宿主）；执行端无预览入口，不注册。
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
-        // 子智能体即工具：委托会话链路执行，独立 threadId + 父子轮用量归因
-        services.AddScoped<IAiSubAgentInvoker, Chat.AiSubAgentInvoker>();
+        // 对话编排阶段：依赖方向单向（引擎 → 计划器 → 准备阶段），全部 Scoped
+        services.AddScoped<AiTurnRequestGuard>();
+        services.AddScoped<AiAgentTurnResolver>();
+        services.AddScoped<AiAttachmentTurnPreparer>();
+        services.AddScoped<AiKnowledgeAugmenter>();
+        services.AddScoped<AiMemoryAugmenter>();
+        services.AddScoped<AiHistoryAssembler>();
+        services.AddScoped<AiTurnToolsetBuilder>();
+        services.AddScoped<AiTurnPlanner>();
+        services.AddScoped<IAiTurnPlanner>(provider => provider.GetRequiredService<AiTurnPlanner>());
+        services.AddScoped<AiChatTurnRecorder>();
+        services.AddScoped<IAiTurnRecorder>(provider => provider.GetRequiredService<AiChatTurnRecorder>());
+        services.AddScoped<AiAgentFactory>();
+        services.AddScoped<AiModelTurnRunner>();
+        services.AddScoped<IAiModelTurnRunner>(provider => provider.GetRequiredService<AiModelTurnRunner>());
+        services.AddScoped<AiModelFallbackResolver>();
+        services.AddScoped<AiQuotaLedger>();
+        services.AddScoped<IAiQuotaLedger>(provider => provider.GetRequiredService<AiQuotaLedger>());
+        services.AddScoped<AiChatUsageWriter>();
+        services.AddScoped<IAiChatUsageWriter>(provider => provider.GetRequiredService<AiChatUsageWriter>());
+        services.AddScoped<AiResponseFinalizer>();
+        services.AddScoped<IAiResponseFinalizer>(provider => provider.GetRequiredService<AiResponseFinalizer>());
+        services.AddScoped<AiTurnEngine>();
+        // 子智能体即工具：由引擎显式实现 IAiSubAgentInvoker，经计划器随请求传入，不解析容器
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享同一用户会话历史与配额）
-        services.AddScoped<MafAiChatClient>();
-        services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());
-        services.AddScoped<IAiChatStreamClient>(provider => provider.GetRequiredService<MafAiChatClient>());
+        services.AddScoped<AiChatTurnService>();
+        services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<AiChatTurnService>());
+        services.AddScoped<IAiChatStreamClient>(provider => provider.GetRequiredService<AiChatTurnService>());
         // 运行时信息（/ai/config）
         services.AddScoped<IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
         // 工作流表单结构生成（设计器「AI 生成」）：复用对话端口，只产出 JSON 文本
@@ -113,15 +156,23 @@ public static class AiServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IAiModelRegistry>(
             provider => provider.GetRequiredService<AiModelRegistry>()));
         services.AddScoped<IEmbeddingClient, OpenAiEmbeddingClient>();
-        // 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript/IAiUsageStore）
+        // 配额原子预留：次数与 token 双维度 Redis Lua 预扣/归还（依赖 IAtomicScript/IAiUsageStore）
         services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
-        // 索引期关键词/问题增强：只依赖默认 Chat 模型与可选配额端口；失败一律降级为空。
+        // 额度解析（用户直配 > 组织/授权取严 > 全局默认 > 模型默认）：Singleton 快照，与模型清单同口径失效。
+        // 必须用 Replace 而非 TryAdd：组合根先注册了 NullAiQuotaResolver 占位（未装配 AI 的宿主兜底），
+        // TryAdd 会因「该服务类型已存在」直接返回，导致真实额度解析被空实现覆盖。
+        services.Replace(ServiceDescriptor.Singleton<AiQuotaResolver, AiQuotaResolver>());
+        services.Replace(ServiceDescriptor.Singleton<IAiQuotaResolver>(
+            provider => provider.GetRequiredService<AiQuotaResolver>()));
+        // 非对话模型调用的成本归因：索引/检索侧共用，写失败只告警
+        services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
+        // 索引期关键词/问题增强：只依赖默认 Chat 模型；不占对话配额，失败一律降级为空。
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
         // 索引期文档元数据抽取：按库级 schema 调用默认 Chat 模型；失败只留空并注记。
         services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
         // PDF 页面视觉转录：对话附件兜底与 Vision 档索引共用；索引跑在执行端，必须在此注册。
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
-        // 索引期视觉转录：库级模型解析 + 视觉能力校验 + 配额预扣，页面串流复用上面的转录器。
+        // 索引期视觉转录：库级模型解析 + 视觉能力校验（不占对话配额），页面串流复用上面的转录器。
         services.AddScoped<IAiKnowledgeVisionTranscriber, KnowledgeVisionTranscriber>();
         // 区域语义描述：纯图形/空表区域靠它才能在索引中存在；抽取器按 Ai:Rag:RegionDescriptionEnabled 调用。
         // 必须在此注册（执行端最小装配），否则开启开关后索引链路解析端口失败。
@@ -145,6 +196,18 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<AiModelInvalidationService>();
         services.AddHostedService(sp => sp.GetRequiredService<AiModelInvalidationService>());
         services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiModelInvalidationService>());
+        return services;
+    }
+
+    /// <summary>
+    /// 额度配置跨实例失效订阅（订阅 <c>ai:quota:changed</c>，Redis 不可用时只告警并退化为快照 TTL 收敛）。
+    /// 仅 Web 宿主需要：执行端不处理额度解析请求，注册后只会多一个无用的订阅。
+    /// </summary>
+    public static IServiceCollection AddMudAdminAiQuotaInvalidation(this IServiceCollection services)
+    {
+        services.AddSingleton<AiQuotaInvalidationService>();
+        services.AddHostedService(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
+        services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         return services;
     }
 }

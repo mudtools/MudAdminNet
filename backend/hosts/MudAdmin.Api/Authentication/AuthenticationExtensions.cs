@@ -149,9 +149,10 @@ public static partial class AuthenticationExtensions
                         context.HandleResponse();
                         context.Response.StatusCode = StatusCodes.Status200OK;
                         context.Response.ContentType = "application/json;charset=utf-8";
-                        var message = string.IsNullOrEmpty(context.ErrorDescription)
-                            ? "未登录或登录已过期"
-                            : context.ErrorDescription;
+                        // 不透出框架异常原文（英文且带令牌时间），按失败原因返回固定中文提示
+                        var message = IsTokenExpired(context.AuthenticateFailure)
+                            ? "登录已过期，请重新登录"
+                            : "登录状态无效，请重新登录";
                         var body = System.Text.Json.JsonSerializer.Serialize(
                             MudAdmin.SharedKernel.Domain.R.Fail(
                                 MudAdmin.SharedKernel.Domain.HttpStatus.Unauthorized, message),
@@ -189,6 +190,15 @@ public static partial class AuthenticationExtensions
             : (token.StartsWith(TokenConstants.Prefix, StringComparison.Ordinal)
                 ? token[TokenConstants.Prefix.Length..]
                 : token);
+
+    private static bool IsTokenExpired(Exception? exception)
+        => exception switch
+        {
+            null => false,
+            SecurityTokenExpiredException => true,
+            AggregateException aggregate => aggregate.InnerExceptions.Any(IsTokenExpired),
+            _ => IsTokenExpired(exception.InnerException)
+        };
 
     /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>
     public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAmbient.Current;

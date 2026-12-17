@@ -72,7 +72,14 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysMenuRepository, SysMenuRepository>();
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        // 自定义定时任务定义（调度中心管理侧 + 执行端同步器共用同一份 sys_job 快照）
+        services.AddScoped<ISysJobRepository, SysJobRepository>();
+        services.AddScoped<ICustomJobDefinitionSource, Scheduling.CustomJobDefinitionSource>();
         services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
+        // AI 额度：策略与绑定写走仓储，读模型（解析快照 + 管理端分页）统一落 ReadModels
+        services.AddScoped<ISysAiQuotaPolicyRepository, SysAiQuotaPolicyRepository>();
+        services.AddScoped<ISysAiQuotaAssignmentRepository, SysAiQuotaAssignmentRepository>();
+        services.AddScoped<IAiQuotaStore, AiQuotaStore>();
         services.AddScoped<IAiModelCatalog, AiModelCatalog>();
         // AI 数据面（用量/偏好）随持久化：Ai 适配器不再依赖 FreeSql
         services.AddScoped<IAiUsageStore, AiUsageStore>();
@@ -83,6 +90,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
         // AI 工具动作（提议 + 确认两阶段写工具）：提案不写业务数据，确认后才执行
         services.AddScoped<IAiToolActionStore, AiToolActionStore>();
+        // AI 自动运行记录：触发端幂等落行、运行端 CAS 领取/续租/回收
+        services.AddScoped<IAiAgentRunStore, AiAgentRunStore>();
         services.AddScoped<ISysBusinessAppRepository, SysBusinessAppRepository>();
         services.AddScoped<ISysBusinessAppReferenceReader, BusinessAppReferenceReader>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();

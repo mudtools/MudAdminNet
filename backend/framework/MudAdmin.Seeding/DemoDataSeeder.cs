@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using FreeSql;
 
 using Microsoft.Extensions.Logging;
@@ -24,6 +26,12 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
     private int _disposed;
     /// <summary>演示组织数据写入结果。</summary>
     public sealed record DemoOrganizationResult(int Depts, int Posts, int Roles, int BillRules);
+
+    /// <summary>新建演示账号的初始凭据（仅创建当次返回，用于分发）。</summary>
+    public sealed record DemoAccountCredential(string UserName, string Password);
+
+    /// <summary>演示账号写入结果：新建/恢复条数 + 新建共享账号的一次性凭据。</summary>
+    public sealed record DemoUserSeedResult(int CreatedCount, IReadOnlyList<DemoAccountCredential> Credentials);
 
     /// <summary>演示数据导入结果（安装摘要与管理端导入接口共用）。</summary>
     public sealed record DemoDataResult(
@@ -53,11 +61,16 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         return new DemoOrganizationResult(depts, posts, roles, rules);
     }
 
-    /// <summary>写入演示账号（test/test1）；已存在时保留原密码，已删除的演示账号会被恢复。</summary>
-    public async Task<int> SeedUsersAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    /// <summary>
+    /// 写入演示账号（test/test1/demo）；已存在时保留原密码，已删除的演示账号会被恢复。
+    /// 共享账号（<c>Password</c> 为空）创建时加密随机生成密码并随结果返回一次。
+    /// </summary>
+    public async Task<DemoUserSeedResult> SeedUsersAsync(IFreeSql fsql,
+        CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var created = 0;
+        var credentials = new List<DemoAccountCredential>();
         foreach (var demo in InstallSeedData.DemoUsers)
         {
             // 含逻辑删除行：用户删掉演示账号后再点导入，应恢复该账号而不是用固定主键重复插入
@@ -67,6 +80,7 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
                 .FirstAsync(cancellationToken);
             if (existing is null)
             {
+                var password = demo.Password ?? GenerateDemoPassword();
                 await fsql.Insert(new SysUser
                 {
                     UserId = demo.Id,
@@ -77,15 +91,21 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
                     Email = string.Empty,
                     PhoneNumber = string.Empty,
                     Gender = "0",
-                    Password = passwordVerifier.Hash(demo.Password),
+                    Password = passwordVerifier.Hash(password),
                     Status = SystemConstants.Normal,
-                    Remark = "安装向导演示账号，请及时修改密码",
+                    Remark = string.IsNullOrWhiteSpace(demo.Password)
+                        ? "公网演示站点共享账号，禁止自助修改密码"
+                        : "安装向导演示账号，请及时修改密码",
                     DelFlag = "0",
                     CreateDept = InstallSeedData.AdminDeptId,
                     CreateBy = SystemConstants.SuperAdminUserId,
                     CreateTime = now
                 }).ExecuteAffrowsAsync(cancellationToken);
                 created++;
+                if (string.IsNullOrWhiteSpace(demo.Password))
+                {
+                    credentials.Add(new DemoAccountCredential(demo.UserName, password));
+                }
             }
             else if (existing.DelFlag != "0")
             {
@@ -111,7 +131,54 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
             await EnsurePrimaryDeptAsync(fsql, demo.Id, demo.DeptId, cancellationToken);
         }
 
-        return created;
+        return new DemoUserSeedResult(created, credentials);
+    }
+
+    /// <summary>共享账号随机密码字符集：去除易混淆字符（0/O/1/l/I）的大小写字母数字。</summary>
+    private const string DemoPasswordAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+
+    private static string GenerateDemoPassword()
+        => RandomNumberGenerator.GetString(DemoPasswordAlphabet, InstallSeedData.DemoAccountPasswordLength);
+
+    /// <summary>
+    /// 演示管理员角色的白名单授权：只授 <see cref="InstallSeedData.DemoViewerMenuPerms"/> 列出的菜单，
+    /// 缺则补、多不删（用户手工收敛的授权保留）；返回新增授权行数。
+    /// </summary>
+    public static async Task<int> SeedDemoViewerGrantsAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    {
+        var roleExists = await fsql.Select<SysRole>()
+            .DisableGlobalFilter()
+            .Where(role => role.RoleId == InstallSeedData.DemoViewerRoleId)
+            .AnyAsync(cancellationToken);
+        if (!roleExists)
+        {
+            return 0;
+        }
+
+        var whitelist = InstallSeedData.DemoViewerMenuPerms.ToHashSet(StringComparer.Ordinal);
+        var menuIds = (await fsql.Select<SysMenu>()
+                .ToListAsync(menu => new { menu.MenuId, menu.Perms }, cancellationToken))
+            .Where(menu => menu.Perms is not null && whitelist.Contains(menu.Perms))
+            .Select(menu => menu.MenuId)
+            .ToHashSet();
+        if (menuIds.Count == 0)
+        {
+            return 0;
+        }
+
+        var granted = await fsql.Select<SysRoleMenu>()
+            .Where(roleMenu => roleMenu.RoleId == InstallSeedData.DemoViewerRoleId)
+            .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken);
+        var missing = menuIds.Except(granted).ToArray();
+        if (missing.Length == 0)
+        {
+            return 0;
+        }
+
+        await fsql.Insert(missing.Select(menuId =>
+                new SysRoleMenu { RoleId = InstallSeedData.DemoViewerRoleId, MenuId = menuId }))
+            .ExecuteAffrowsAsync(cancellationToken);
+        return missing.Length;
     }
 
     /// <summary>补齐用户主部门关联行（种子旁路了用例层，直接维护 sys_user_dept 不变量）。</summary>
@@ -205,14 +272,18 @@ public sealed partial class DemoDataSeeder(ModuleSeedSynchronizer synchronizer, 
         }
 
         var users = await SeedUsersAsync(fsql, cancellationToken);
+        // 共享账号已创建，白名单授权随之补齐；运行期补种不会走到这里（RunDemoData 恒为 false）
+        await SeedDemoViewerGrantsAsync(fsql, cancellationToken);
         await MarkAppliedAsync(fsql, true, cancellationToken);
 
         var messages = sync.Modules
             .Where(module => !string.IsNullOrWhiteSpace(module.Message))
             .Select(module => $"{module.ModuleName}：{module.Message}")
             .ToList();
+        messages.AddRange(users.Credentials.Select(
+            credential => $"演示共享账号 {credential.UserName} 已创建，初始密码 {credential.Password}（仅本次展示，请立即分发并妥善保存）"));
         return new DemoDataResult(organization.Depts, organization.Posts, organization.Roles, organization.BillRules,
-            users, sync.MenuInserted, sync.DictTypeInserted, sync.DictDataInserted, sync.RoleMenuInserted,
+            users.CreatedCount, sync.MenuInserted, sync.DictTypeInserted, sync.DictDataInserted, sync.RoleMenuInserted,
             alreadyInstalled, messages);
     }
 

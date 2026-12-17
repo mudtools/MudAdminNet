@@ -127,7 +127,9 @@ public sealed class SensitiveTermPerformanceTests(ITestOutputHelper output) : ID
         {
             await context.Request.Body.CopyToAsync(Stream.Null, context.RequestAborted);
             await context.Response.WriteAsync("{}", context.RequestAborted);
-        }, TimeProvider.System, NullLogger<SensitiveTermMiddleware>.Instance);
+        }, new SensitiveTermMatcherSelector(TimeProvider.System),
+            new SensitiveTermRequestRewriter(NullLogger<SensitiveTermRequestRewriter>.Instance),
+            new SensitiveTermResponseRewriter(NullLogger<SensitiveTermResponseRewriter>.Instance));
 
         var measurement = await MeasureAsync(100, async () =>
         {
@@ -184,7 +186,9 @@ public sealed class SensitiveTermPerformanceTests(ITestOutputHelper output) : ID
 
     private static SensitiveTermMiddleware NewMiddleware(byte[] response)
         => new(context => context.Response.Body.WriteAsync(response, context.RequestAborted).AsTask(),
-            TimeProvider.System, NullLogger<SensitiveTermMiddleware>.Instance);
+            new SensitiveTermMatcherSelector(TimeProvider.System),
+            new SensitiveTermRequestRewriter(NullLogger<SensitiveTermRequestRewriter>.Instance),
+            new SensitiveTermResponseRewriter(NullLogger<SensitiveTermResponseRewriter>.Instance));
 
     private static async Task<(int Length, bool Matched)> InvokeResponseAsync(
         SensitiveTermMiddleware middleware, ISensitiveTermRuleSetProvider provider)

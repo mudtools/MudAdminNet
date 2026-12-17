@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 using MudAdmin.Api.Authentication;
 using MudAdmin.Api.Contracts.Auth;
@@ -395,6 +397,64 @@ public class AuthenticationExtensionsTests
     public async Task OnChallenge应输出HTTP200与401业务码()
     {
         var (options, _, http) = CreatePipeline();
+        var body = await InvokeChallengeAsync(options, http, null);
+
+        Assert.Equal(200, http.Response.StatusCode);
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal(401, document.RootElement.GetProperty("code").GetInt32());
+        Assert.Equal("登录状态无效，请重新登录", document.RootElement.GetProperty("msg").GetString());
+    }
+
+    [Fact]
+    public async Task OnChallenge令牌过期时返回固定中文提示且不透出框架原文()
+    {
+        var (options, _, http) = CreatePipeline();
+        var failure = new SecurityTokenExpiredException("The token expired at '12/15/2026 06:07:44'.");
+
+        var body = await InvokeChallengeAsync(options, http, failure, failure.Message);
+
+        Assert.Equal(200, http.Response.StatusCode);
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal(401, document.RootElement.GetProperty("code").GetInt32());
+        Assert.Equal("登录已过期，请重新登录", document.RootElement.GetProperty("msg").GetString());
+        Assert.DoesNotContain("The token expired", body);
+        Assert.DoesNotContain("12/15/2026", body);
+    }
+
+    [Fact]
+    public async Task OnChallenge嵌套过期异常仍识别为登录已过期()
+    {
+        var (options, _, http) = CreatePipeline();
+        var failure = new InvalidOperationException(
+            "outer",
+            new SecurityTokenExpiredException("The token expired at '12/15/2026 06:07:44'."));
+
+        var body = await InvokeChallengeAsync(options, http, failure, "outer");
+
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal("登录已过期，请重新登录", document.RootElement.GetProperty("msg").GetString());
+    }
+
+    [Fact]
+    public async Task OnChallenge非过期失败时忽略错误描述中的英文原文()
+    {
+        var (options, _, http) = CreatePipeline();
+        var failure = new InvalidOperationException("The token expired at '12/15/2026 06:07:44'.");
+
+        var body = await InvokeChallengeAsync(options, http, failure, failure.Message);
+
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal("登录状态无效，请重新登录", document.RootElement.GetProperty("msg").GetString());
+        Assert.DoesNotContain("The token expired", body);
+        Assert.DoesNotContain("12/15/2026", body);
+    }
+
+    private static async Task<string> InvokeChallengeAsync(
+        JwtBearerOptions options,
+        HttpContext http,
+        Exception? failure,
+        string? errorDescription = null)
+    {
         // 上下文类型与构造参数从委托签名反射取得，适配框架版本间类型名/构造变化
         var ctxType = options.Events.OnChallenge.Method.GetParameters()[0].ParameterType;
         var ctor = ctxType.GetConstructors()[0];
@@ -406,13 +466,19 @@ public class AuthenticationExtensionsTests
             _ => null!
         }).ToArray();
         var challenge = ctor.Invoke(args);
+        if (failure is not null)
+        {
+            ((dynamic)challenge).AuthenticateFailure = failure;
+        }
+        if (errorDescription is not null)
+        {
+            ((dynamic)challenge).ErrorDescription = errorDescription;
+        }
 
         await options.Events.OnChallenge((dynamic)challenge);
 
-        Assert.Equal(200, http.Response.StatusCode);
         http.Response.Body.Position = 0;
-        var body = await new StreamReader(http.Response.Body, Encoding.UTF8).ReadToEndAsync();
-        Assert.Contains("\"code\":401", body);
+        return await new StreamReader(http.Response.Body, Encoding.UTF8).ReadToEndAsync();
     }
 
     [Fact]

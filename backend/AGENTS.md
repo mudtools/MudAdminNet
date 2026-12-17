@@ -39,7 +39,7 @@ MudAdmin.slnx
 │   ├── MudAdmin.Platform/         # 适配器（仅 Web）：通知/MQTT/IP 定位/邮件短信/翻译/推送/健康检查
 │   ├── MudAdmin.Platform.Scheduling/ # 适配器：Quartz 具名调度/执行器注册表/自研语义/系统清理 Job（Api + 两执行端）
 │   ├── MudAdmin.Platform.Storage/ # 适配器：OSS provider/文件存储/存储启动诊断（Api + 两执行端）
-│   ├── MudAdmin.Infrastructure.Hosting/ # 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/CurrentUserAccessor/执行端端口兜底与组合根
+│   ├── MudAdmin.Hosting/             # 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/CurrentUserAccessor/执行端端口兜底与组合根
 │   ├── MudAdmin.Seeding/          # 种子引擎：种子声明/校验/幂等落库/启动补种/演示数据（依赖 Persistence.FreeSql）
 │   └── MudAdmin.Install/          # 安装向导：五步向导/探针/配置覆盖写/安装状态/热加载（依赖 Seeding/Hosting/Caching/Scheduling）
 ├── modules/Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
@@ -52,7 +52,7 @@ MudAdmin.slnx
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（已落地，见 `../docs/需求说明-01-系统基础设施.md`；程序集边界以本文「分层」节为准）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（ORM 无关的映射/种子契约、排序/数据权限、`MudAdminJob`、翻译基类）+ **8 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Platform.Scheduling / Platform.Storage）+ **宿主共享内核** `MudAdmin.Infrastructure.Hosting`（配置/可观测/权限/加密/执行端组合根）+ **种子引擎** `MudAdmin.Seeding` + **安装向导** `MudAdmin.Install`（Web 装配回归 `MudAdmin.Api`，不新增独立组合程序集）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；Web 宿主 `MudAdmin.Api` 的 `AddMudAdminInfrastructure` 只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 默认由 Web 宿主显式装配；JobWorker 不加载这两者，AiWorker 显式加载（执行端缺失端口用 Hosting 的 Null 兜底）。
+**基础设施拆分（已落地，见 `../docs/需求说明-01-系统基础设施.md`；程序集边界以本文「分层」节为准）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（ORM 无关的映射/种子契约、排序/数据权限、`MudAdminJob`、翻译基类）+ **8 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Platform.Scheduling / Platform.Storage）+ **宿主共享内核** `MudAdmin.Hosting`（配置/可观测/权限/加密/执行端组合根）+ **种子引擎** `MudAdmin.Seeding` + **安装向导** `MudAdmin.Install`（Web 装配回归 `MudAdmin.Api`，不新增独立组合程序集）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；Web 宿主 `MudAdmin.Api` 的 `AddMudAdminInfrastructure` 只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 默认由 Web 宿主显式装配；JobWorker 不加载这两者，AiWorker 显式加载（执行端缺失端口用 Hosting 的 Null 兜底）。
 
 三个宿主（`MudAdmin.Api`、`MudAdmin.JobWorker`、`MudAdmin.AiWorker`）是组合根：注册 Mediator，调用 `AddMudAdminApplication / AddMudAdminScheduling`，并**直接引用**各扩展模块完成装配。Web 宿主调 `AddMudAdminInfrastructure`（= `AddMudAdminWorkerInfrastructure` 超集 + Identity/Platform/Install）；执行端调 `AddMudAdminWorkerInfrastructure` + `AddMudAdminStorage`，**不加载** Identity/Platform（JobWorker 只用 Workflow/DocumentLibrary；AiWorker 额外加载 Ai/Documents/AiKnowledge），其余缺失端口由 Hosting 集中 Null 兜底（调用即抛「当前宿主未启用」）。
 
@@ -69,7 +69,7 @@ MudAdmin.slnx
                     |
    8 个适配器（Persistence.FreeSql/Caching.Redis/Documents/Identity/Ai/Platform/Platform.Scheduling/Platform.Storage）
                     |
-          MudAdmin.Infrastructure.Hosting（宿主共享内核：配置/可观测/权限/加密/执行端组合根）
+          MudAdmin.Hosting（宿主共享内核：配置/可观测/权限/加密/执行端组合根）
                     |
           MudAdmin.Api 的 Web 装配（WebInfrastructureExtensions：Hosting + Identity/Platform + 种子资产）
                     |
@@ -84,7 +84,7 @@ MudAdmin.slnx
 | Application      | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure         |
 | Infrastructure.Abstractions | 模块/适配器共用的抽象与最小基础库（映射 SPI、`MudAdminJob`、翻译基类、安装契约、`TokenCounter`） | 任何具体适配器、组合根、Web 框架 |
 | 适配器（8 个）   | Contracts/Application 端口的适配实现                | 其它适配器、组合根、MVC/Builder、`MudAdmin.Api`     |
-| Infrastructure.Hosting | 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/`CurrentUserAccessor`/非 Web 端口兜底/执行端组合根 | Identity/Platform/Documents/Ai 适配器、MVC/Builder、`MudAdmin.Api` |
+| MudAdmin.Hosting | 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/`CurrentUserAccessor`/非 Web 端口兜底/执行端组合根 | Identity/Platform/Documents/Ai 适配器、MVC/Builder、`MudAdmin.Api` |
 | Seeding          | 种子引擎：声明/校验/幂等落库/启动补种/演示数据 | 适配器（Persistence.FreeSql 除外）、组合根 |
 | Install          | 安装向导：向导/探针/配置写/状态/热加载         | 适配器（Seeding/Hosting/Caching/Scheduling 除外）、组合根 |
 | MudAdmin.Modules.\* | 完整纵向切片模块                                    | MudAdmin.Domain/Application、宿主命名空间、其他模块、适配器 |
@@ -94,7 +94,7 @@ MudAdmin.slnx
 - 核心程序集（除宿主）禁止引用任何 `MudAdmin.Modules.*`；宿主是唯一组合根，必须直接引用模块（Mediator 源生成器不扫描传递引用）。
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
 - 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `MudAdmin.Api` 前缀误命中 Contracts。
-- **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`MudAdmin.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 1 个抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见上），禁止引用任何适配器或 `MudAdmin.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类全部走该抽象程序集。
+- **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`MudAdmin.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 1 个抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见上），禁止引用任何适配器、`MudAdmin.Hosting` 或 `MudAdmin.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类全部走该抽象程序集。
 - **抽象程序集允许的基础库是白名单，不是"零厂商包"**：`FreeSql`（读模型/映射 SPI 签名）、`Quartz`（Job 基类）、`Mediator.Abstractions`、`Microsoft.ML.Tokenizers`（`TokenCounter` 唯一实现）。新增基础库必须在 `InfrastructureBoundaryTests.PackageFamilies` 登记所有者，否则任何程序集都能悄悄加包。`MudAdmin.Ai` 是唯一允许引用该抽象程序集的适配器（共用 token 计数口径，见 `AdapterReferences[Ai]`）。
 
 ## 核心架构模式
@@ -364,8 +364,8 @@ dotnet run --project hosts/MudAdmin.JobWorker
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
 - 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2，整改定稿见 `../docs/PRD/配置治理专项整改方案.md` v2.0）：
   - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；
-    `configuration["Section:Key"]` 与 `configuration.GetValue("Section:Key")` 裸读仅限 5 个白名单文件
-    （`ConfigConsistencyValidator` / `ConfigFileExtensions` / `InstallService.Probes` / `InstallService.VectorStore` / `InstallService.Seeding`），
+    `configuration["Section:Key"]` 与 `configuration.GetValue("Section:Key")` 裸读仅限 4 个白名单文件
+    （`ConfigConsistencyValidator` / `ConfigFileExtensions` / `MudAdmin.Install/Probing/InstallSpecNormalizer.cs` / `MudAdmin.Install/Execution/InstallConfigPublisher.cs`），
     由 `ArchTests.ConfigConsumptionArchitectureTests` 守护。新增配置节必须同时新增 Options 类。
   - 跨宿主公共键只写 `backend/appsettings.Shared.json`（`Outbox`/`Observability`/`Mqtt` 连接参数/`Display`/`Retention`/`Outbound`/`Oss`/`Scheduling` 公共项/`SchedulingSlices` 任务清单），
     宿主文件只放差异键（`Observability:ServiceName`、`Mqtt:ClientId|Subscriptions`、`Scheduling:InstanceId|SchedulerName|TablePrefix|ManageOnly|InstanceRole`）。

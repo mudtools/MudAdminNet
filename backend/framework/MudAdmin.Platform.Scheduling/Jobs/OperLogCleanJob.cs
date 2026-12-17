@@ -14,7 +14,8 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 /// 由部署侧在 JobWorker 挂 Cron 触发器（SchedulingSlices 清单中的 operLogClean 项）。
 /// 分批与方言兼容细节由 <see cref="IMonitorCleanupStore"/> 实现，本类只负责触发与汇报。
 /// </summary>
-[JobExecutor("operLogClean", Group = "mudadmin", Description = "清理超期操作日志")]
+[JobExecutor("operLogClean", Group = "mudadmin", Description = "清理超期操作日志", CustomSchedulable = true,
+    ParamsSchema = "{\"type\":\"object\",\"additionalProperties\":false}")]
 public sealed partial class OperLogCleanJob(
     ILogger<OperLogCleanJob> logger,
     IJobRetryPolicy retryPolicy,

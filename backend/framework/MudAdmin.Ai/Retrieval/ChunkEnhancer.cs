@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Ai.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -25,7 +27,7 @@ public sealed partial class ChunkEnhancer(
     IAiChatClientProvider clientProvider,
     IOptions<AiOptions> options,
     ILogger<ChunkEnhancer> logger,
-    IAiQuotaReserver? quotaReserver = null) : IAiKnowledgeChunkEnhancer
+    IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeChunkEnhancer
 {
     private const int MaxKeywordChars = 64;
     private const int MaxQuestionChars = 200;
@@ -62,7 +64,6 @@ public sealed partial class ChunkEnhancer(
         var budget = Math.Clamp(request.MaxBlocks, 0, contents.Count);
         var maxChars = Math.Clamp(rag.EnhanceMaxCharsPerChunk, 200, 100_000);
         var failed = 0;
-        var quotaExhausted = 0;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.EnhanceTimeoutSeconds, 1, 600)));
         try
@@ -85,33 +86,18 @@ public sealed partial class ChunkEnhancer(
                     string? summaryText = null;
                     if (autoSummary)
                     {
-                        var summary = await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildSummaryPrompt(contents[index], maxChars), chunkTimeout.Token);
-                        summaryText = summary.Text;
-                        if (summary.QuotaExhausted)
-                        {
-                            Interlocked.Increment(ref quotaExhausted);
-                        }
+                        summaryText = await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildSummaryPrompt(contents[index], maxChars), chunkTimeout.Token, ct);
                     }
                     if (rag.AutoKeywords)
                     {
-                        var keywords = await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN, maxChars), chunkTimeout.Token);
-                        keywordText = keywords.Text;
-                        if (keywords.QuotaExhausted)
-                        {
-                            Interlocked.Increment(ref quotaExhausted);
-                        }
+                        keywordText = await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildKeywordPrompt(contents[index], rag.AutoKeywordsTopN, maxChars), chunkTimeout.Token, ct);
                     }
                     if (autoQuestions)
                     {
-                        var questions = await CompleteAsync(client, model, request.OwnerUserId,
-                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN, maxChars), chunkTimeout.Token);
-                        questionText = questions.Text;
-                        if (questions.QuotaExhausted)
-                        {
-                            Interlocked.Increment(ref quotaExhausted);
-                        }
+                        questionText = await CompleteAsync(client, model, request.OwnerUserId,
+                            BuildQuestionPrompt(contents[index], rag.AutoQuestionsTopN, maxChars), chunkTimeout.Token, ct);
                     }
                     items[index] = new AiKnowledgeChunkEnhancement(
                         ParseKeywords(keywordText, rag.AutoKeywordsTopN),
@@ -147,10 +133,6 @@ public sealed partial class ChunkEnhancer(
         {
             notes.Add($"部分分块增强失败（{failed}/{budget}），失败块的关键词/问题/摘要已留空");
         }
-        if (quotaExhausted > 0)
-        {
-            notes.Add($"模型配额不足，{quotaExhausted} 次增强调用已跳过，对应字段留空");
-        }
         if (budget < contents.Count)
         {
             notes.Add($"单文档增强块数上限 {budget}，其余 {contents.Count - budget} 块已留空");
@@ -158,52 +140,46 @@ public sealed partial class ChunkEnhancer(
         return new AiKnowledgeChunkEnhanceResult(items, notes.Count == 0 ? null : string.Join("；", notes));
     }
 
-    /// <summary>单次增强调用；配额不足返回空文本并打标，失败释放已预扣配额后向上抛由块级兜底。</summary>
-    private async Task<(string? Text, bool QuotaExhausted)> CompleteAsync(IChatClient client, SysAiModel model,
-        long ownerUserId, string prompt, CancellationToken ct)
+    /// <summary>
+    /// 单次增强调用（不占对话配额）；异常向上抛由块级兜底。
+    /// 除调用方主动取消外都按索引场景记一行用量（成功/零产出/异常），写失败只告警。
+    /// </summary>
+    private async Task<string?> CompleteAsync(IChatClient client, SysAiModel model, long ownerUserId,
+        string prompt, CancellationToken chunkCt, CancellationToken callerCt)
     {
-        var reserved = false;
-        if (quotaReserver is not null && model.DailyQuota > 0)
-        {
-            if (!await quotaReserver.TryReserveAsync(ownerUserId, model.ModelKey, model.DailyQuota, ct))
-            {
-                return (null, true);
-            }
-            reserved = true;
-        }
-
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var response = await client.GetResponseAsync(
                 [new ChatMessage(ChatRole.User, prompt)],
-                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 256 }, ct);
+                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 256 }, chunkCt);
+            var (input, output) = AiResponseUsage.Read(response);
             var text = response.Text;
             if (string.IsNullOrWhiteSpace(text))
             {
-                if (reserved)
-                {
-                    await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, ct);
-                }
-                return (null, false);
+                await RecordAsync(ownerUserId, model, startedAt, input, output, success: false);
+                return null;
             }
-            return (text, false);
+
+            await RecordAsync(ownerUserId, model, startedAt, input, output, success: true);
+            return text;
         }
         catch
         {
-            if (reserved)
+            // 只有调用方（用户/索引任务）主动取消才不落失败行；单块超时/总预算耗尽按失败记账
+            if (!callerCt.IsCancellationRequested)
             {
-                try
-                {
-                    await quotaReserver!.ReleaseAsync(ownerUserId, model.ModelKey, CancellationToken.None);
-                }
-                catch
-                {
-                    // 归还失败不影响增强主流程（Redis 抖动时以配额服务自身重试为准）。
-                }
+                await RecordAsync(ownerUserId, model, startedAt, 0, 0, success: false);
             }
             throw;
         }
     }
+
+    private Task RecordAsync(long ownerUserId, SysAiModel model, long startedAt, int input, int output, bool success)
+        => usageRecorder is null
+            ? Task.CompletedTask
+            : usageRecorder.RecordAsync(ownerUserId, model.ModelKey, model.ModelName, AiUsageScenes.Index,
+                startedAt, input, output, success, CancellationToken.None);
 
     private static string BuildKeywordPrompt(string content, int topN, int maxChars)
     {

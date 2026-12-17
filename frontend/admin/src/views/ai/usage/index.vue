@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import type { AiUsageItem, AiUsageOverview } from '@/api/ai/usage/model';
-import type { VxeGridInstance } from 'vxe-table';
+import type {
+  AiUsageDimension,
+  AiUsageItem,
+  AiUsageOverview,
+} from '@/api/ai/usage/model';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 
@@ -13,32 +17,129 @@ import { Button, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import MetricCard from './components/metric-card.vue';
-import { columns } from './data';
+import UsageDetailModal from './components/usage-detail-modal.vue';
+import { usageColumns } from './data';
+import {
+  durationDisplay,
+  formatCompactNumber,
+  formatDurationMs,
+  formatExactNumber,
+} from './format';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
+
+type UsageRow = AiUsageItem & { rowKey: string };
+
+/** 聚合维度：模型 / 用户 / 部门，三种维度共用同一套口径与窗口 */
+const dimension = ref<AiUsageDimension>('model');
+const dimensionOptions = computed(() => [
+  { label: t('pages.ai.usage.dimensionModel'), value: 'model' },
+  { label: t('pages.ai.usage.dimensionUser'), value: 'user' },
+  { label: t('pages.ai.usage.dimensionDept'), value: 'dept' },
+]);
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
 const loading = ref(false);
 const overview = ref<AiUsageOverview>();
 
-const rows = computed<AiUsageItem[]>(() => overview.value?.items ?? []);
+// 汇总行按「当前维度主键 + 场景」唯一，避免同一目标跨场景时行 id 冲突
+function rowKeyOf(item: AiUsageItem) {
+  const key =
+    item.dimension === 'user'
+      ? item.userId
+      : item.dimension === 'dept'
+        ? (item.deptId ?? 'na')
+        : item.modelKey;
+  return `${key ?? ''}:${item.scene}`;
+}
+
+const rows = computed<UsageRow[]>(() =>
+  (overview.value?.items ?? []).map((item) => ({
+    ...item,
+    rowKey: rowKeyOf(item),
+  })),
+);
+
+/** 明细分页：打开时冻结窗口天数，保证下钻口径与行内汇总一致 */
+const detailOpen = ref(false);
+const detailDays = ref(days.value);
+const detailTarget = ref<null | UsageRow>(null);
 
 const tableRef = useTemplateRef<VxeGridInstance<AiUsageItem>>('tableRef');
 
-const gridOptions = withDefaultVxeGridOptions<AiUsageItem>({
-  columns,
-  height: 'auto',
-  keepSource: true,
-  // 汇总表不分页，禁用全局分页条
-  pagerConfig: { enabled: false },
-  // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
-  proxyConfig: { autoLoad: false },
-  rowConfig: { keyField: 'modelKey' },
-  id: 'ai-usage-index',
+const gridOptions = computed(() =>
+  withDefaultVxeGridOptions<AiUsageItem>({
+    columns: usageColumns(dimension.value, (key) => t(key)),
+    height: 'auto',
+    keepSource: true,
+    // 汇总表不分页，禁用全局分页条
+    pagerConfig: { enabled: false },
+    // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
+    proxyConfig: { autoLoad: false },
+    rowConfig: { keyField: 'rowKey' },
+    toolbarConfig: {
+      slots: {
+        buttons: 'toolbar-left',
+      },
+    },
+    rowClassName: 'hover:cursor-pointer',
+    id: 'ai-usage-index',
+  }),
+);
+
+const gridEvents: VxeGridListeners = {
+  cellClick: (event) => {
+    openDetail(event.row as UsageRow);
+  },
+};
+
+const SCENE_COLORS = {
+  chat: 'blue',
+  index: 'orange',
+  retrieval: 'cyan',
+  memory: 'purple',
+} as const;
+
+const SCENE_LABELS = {
+  chat: () => t('pages.ai.usage.scenes.chat'),
+  index: () => t('pages.ai.usage.scenes.index'),
+  retrieval: () => t('pages.ai.usage.scenes.retrieval'),
+  memory: () => t('pages.ai.usage.scenes.memory'),
+} as const;
+
+/** 当前维度下的目标名称：优先展示名，缺失时退回主键 */
+function targetLabel(row: AiUsageItem) {
+  if (row.dimension === 'user') {
+    return row.userName || String(row.userId ?? '');
+  }
+  if (row.dimension === 'dept') {
+    return row.deptName || String(row.deptId ?? '');
+  }
+  return row.modelName || row.modelKey;
+}
+
+/** 汇总标题随维度变化，避免「按模型汇总」出现在用户视图里 */
+const summaryTitle = computed(() => {
+  const key =
+    dimension.value === 'user'
+      ? 'pages.ai.usage.summaryUser'
+      : dimension.value === 'dept'
+        ? 'pages.ai.usage.summaryDept'
+        : 'pages.ai.usage.summaryModel';
+  return t(key);
 });
+
+/** 场景标签：未知场景原样展示，颜色退化为中性灰 */
+function sceneLabel(row: AiUsageItem) {
+  return SCENE_LABELS[row.scene as keyof typeof SCENE_LABELS]?.() ?? row.scene;
+}
+
+function sceneColor(row: AiUsageItem) {
+  return SCENE_COLORS[row.scene as keyof typeof SCENE_COLORS] ?? 'default';
+}
 
 /** 成功率：后端给 0~1 的比例，这里转百分比（整体与单模型同一口径） */
 function percent(value: number) {
@@ -69,11 +170,15 @@ interface UsageMetric {
   label: string;
   suffix?: string;
   value: number | string;
+  valueTitle?: string;
 }
 
 const metrics = computed<UsageMetric[]>(() => {
   const data = overview.value;
   const successRate = data?.successRate ?? 0;
+  const inputTokens = data?.inputTokens ?? 0;
+  const outputTokens = data?.outputTokens ?? 0;
+  const duration = durationDisplay(data?.avgDurationMs ?? 0);
 
   return [
     {
@@ -106,22 +211,34 @@ const metrics = computed<UsageMetric[]>(() => {
       color: 'warning',
       icon: 'icon-[lucide--coins]',
       label: t('pages.ai.usage.tokens'),
-      value: `${(data?.inputTokens ?? 0).toLocaleString()} / ${(data?.outputTokens ?? 0).toLocaleString()}`,
+      value: `${formatCompactNumber(inputTokens)} / ${formatCompactNumber(outputTokens)}`,
+      valueTitle: `${formatExactNumber(inputTokens)} / ${formatExactNumber(outputTokens)}`,
     },
     {
       color: 'primary',
+      decimals: duration.decimals,
       icon: 'icon-[lucide--timer]',
       label: t('pages.ai.usage.avgDuration'),
-      suffix: ' ms',
-      value: data?.avgDurationMs ?? 0,
+      suffix: duration.suffix,
+      value: duration.value,
+      valueTitle: `${formatExactNumber(data?.avgDurationMs ?? 0)} ms`,
     },
   ];
 });
 
+function openDetail(row: UsageRow) {
+  detailTarget.value = row;
+  detailDays.value = days.value;
+  detailOpen.value = true;
+}
+
 async function load() {
   loading.value = true;
   try {
-    overview.value = await aiUsageOverview(days.value);
+    overview.value = await aiUsageOverview({
+      days: days.value,
+      dimension: dimension.value,
+    });
     await tableRef.value?.loadData(rows.value);
   } finally {
     loading.value = false;
@@ -131,6 +248,11 @@ async function load() {
 /** 显式用事件值再请求：不依赖 v-model 与 @change 的触发顺序 */
 async function handleDaysChange(value: number | string) {
   days.value = Number(value);
+  await load();
+}
+
+async function handleDimensionChange(value: AiUsageDimension) {
+  dimension.value = value;
   await load();
 }
 
@@ -204,20 +326,36 @@ onMounted(load);
             :label="metric.label"
             :suffix="metric.suffix"
             :value="metric.value"
+            :value-title="metric.valueTitle"
           />
         </div>
 
         <div
           class="enter-y card-box flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+          <VxeGrid
+            ref="tableRef"
+            class="pt-0 pb-2"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
             <template #toolbar-left>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-3">
+                <Segmented
+                  :options="dimensionOptions"
+                  :value="dimension"
+                  @change="
+                    (value) => handleDimensionChange(value as AiUsageDimension)
+                  "
+                />
                 <span
                   class="icon-[lucide--server] text-primary size-[18px]"
                 ></span>
                 <span class="text-[16px] font-medium">
-                  {{ $t('pages.ai.usage.modelSummary') }}
+                  {{ summaryTitle }}
+                </span>
+                <span class="text-muted-foreground ml-2 text-xs">
+                  {{ $t('pages.ai.usage.detailHint') }}
                 </span>
               </div>
             </template>
@@ -237,6 +375,35 @@ onMounted(load);
                   </div>
                 </div>
               </div>
+            </template>
+            <template #target="{ row }">
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
+                >
+                  <span
+                    :class="
+                      row.dimension === 'dept'
+                        ? 'icon-[lucide--building-2] size-4'
+                        : row.dimension === 'user'
+                          ? 'icon-[lucide--user-round] size-4'
+                          : 'icon-[lucide--bot] size-4'
+                    "
+                  ></span>
+                </span>
+                <div class="min-w-0">
+                  <div class="truncate">{{ targetLabel(row) }}</div>
+                  <div
+                    v-if="row.dimension !== 'model'"
+                    class="text-muted-foreground truncate text-xs"
+                  >
+                    {{ sceneLabel(row) }}
+                  </div>
+                </div>
+              </div>
+            </template>
+            <template #scene="{ row }">
+              <Tag :color="sceneColor(row)">{{ sceneLabel(row) }}</Tag>
             </template>
             <template #failures="{ row }">
               <Tag :color="row.failures > 0 ? 'red' : 'green'">
@@ -258,16 +425,32 @@ onMounted(load);
               </div>
             </template>
             <template #tokens="{ row }">
-              <span class="text-success tabular-nums">
-                {{ row.inputTokens.toLocaleString() }}
+              <span
+                class="text-success tabular-nums"
+                :title="formatExactNumber(row.inputTokens)"
+              >
+                {{ formatCompactNumber(row.inputTokens) }}
               </span>
               <span class="text-muted-foreground mx-1">/</span>
-              <span class="text-warning tabular-nums">
-                {{ row.outputTokens.toLocaleString() }}
+              <span
+                class="text-warning tabular-nums"
+                :title="formatExactNumber(row.outputTokens)"
+              >
+                {{ formatCompactNumber(row.outputTokens) }}
               </span>
             </template>
             <template #duration="{ row }">
-              <span class="tabular-nums">{{ row.avgDurationMs }} ms</span>
+              <span
+                class="tabular-nums"
+                :title="`${formatExactNumber(row.avgDurationMs)} ms`"
+              >
+                {{ formatDurationMs(row.avgDurationMs) }}
+              </span>
+            </template>
+            <template #action="{ row }">
+              <Button size="small" type="link" @click.stop="openDetail(row)">
+                {{ $t('pages.ai.usage.detailAction') }}
+              </Button>
             </template>
             <template #empty>
               <div class="flex items-center justify-center py-10">
@@ -281,5 +464,20 @@ onMounted(load);
         </div>
       </div>
     </Spin>
+
+    <UsageDetailModal
+      :days="detailDays"
+      :dept-id="detailTarget?.deptId ?? null"
+      :dept-name="detailTarget?.deptName ?? null"
+      :dimension="detailTarget?.dimension ?? 'model'"
+      :model-key="detailTarget?.modelKey ?? null"
+      :model-name="detailTarget?.modelName ?? null"
+      :open="detailOpen"
+      :scene="detailTarget?.scene ?? null"
+      :summary="detailTarget"
+      :user-id="detailTarget?.userId ?? null"
+      :user-name="detailTarget?.userName ?? null"
+      @update:open="detailOpen = $event"
+    />
   </Page>
 </template>

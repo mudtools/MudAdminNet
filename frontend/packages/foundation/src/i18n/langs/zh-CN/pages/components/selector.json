@@ -12,6 +12,7 @@
   "remove": "移除",
   "group": "分组",
   "groupAll": "全部分组",
+  "groupLoadFailed": "分组加载失败",
   "limit": "最多选择 {max} 项",
   "unresolved": "未解析",
   "loadFailed": "加载失败",

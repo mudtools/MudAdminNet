@@ -7,9 +7,9 @@ namespace MudAdmin.Install;
 /// JWT 签名密钥与字段加密口令在全新安装时随机生成并写入部署配置，避免人工生成弱密钥或跨环境复用。
 /// 判定口径见 <see cref="ResolveSigningKey"/> / <see cref="ResolveEncryptionPassword"/>；
 /// 字段加密口令是数据绑定密钥，重新生成会使既有密文不可解密，防线检查由调用方负责
-/// （见 <c>InstallService.EnsureNoExistingEncryptedData</c>）。方案见 docs/install-key-provisioning-plan.md。
+/// （见 <c>InstallConfigPublisher.EnsureNoExistingEncryptedData</c>）。方案见 docs/install-key-provisioning-plan.md。
 /// </summary>
-internal static class InstallSecretProvisioner
+public static class InstallSecretProvisioner
 {
     /// <summary>加密口令字符集：去除易混淆字符（0/O/1/l/I）的大小写字母数字，UTF-8 下每字符 1 字节</summary>
     private const string PasswordAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";

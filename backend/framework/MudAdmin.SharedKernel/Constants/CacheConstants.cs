@@ -54,7 +54,7 @@ public static class CacheConstants
     /// <summary>AI 会话快照缓存键前缀（key = ai:session:{userId}:{sessionId}，按用户分区防跨用户读写）</summary>
     public const string AiSessionKeyPrefix = "ai:session:";
 
-    /// <summary>AI 技能包运行时目录缓存键前缀（key = ai:skill:catalog:*；写操作按模式失效）</summary>
+    /// <summary>AI 技能运行时目录缓存键前缀（key = ai:skill:catalog:*；写操作按模式失效）</summary>
     public const string AiSkillCatalogKey = "ai:skill:catalog:";
 
     /// <summary>字段翻译缓存键前缀（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>

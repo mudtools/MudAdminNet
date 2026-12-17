@@ -7,7 +7,7 @@ namespace MudAdmin.Api.Push;
 /// <para>
 /// 同时豁免敏感词中间件的响应整体改写（流式响应无法缓冲后重写）：
 /// 推送通道（<c>Push/SseController</c>）本就只下发服务端已脱敏数据；
-/// AI 对话流（<c>Ai/Chat</c>）的正文由 <c>MafAiChatClient</c> 在客户端内增量掩码后下发，
+/// AI 对话流（<c>Ai/Chat</c>）的正文在输出端增量掩码后下发，
 /// 不再依赖中间件兜底——本标记不再是"内容不过敏感词"的豁免依据。
 /// </para>
 /// </summary>

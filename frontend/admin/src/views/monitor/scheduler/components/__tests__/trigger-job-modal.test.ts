@@ -167,4 +167,29 @@ describe('手动触发弹窗参数覆盖语义', () => {
     expect(api.triggerJob).not.toHaveBeenCalled();
     expect(state.modalApi.close).not.toHaveBeenCalled();
   });
+
+  it('自定义任务按作业键触发并使用展示名提示', async () => {
+    state.modalApi.getData.mockReturnValue({
+      record: {
+        displayName: '日志清理',
+        group: 'custom',
+        jobKey: 'custom-1761900000000000001',
+        jobId: '1761900000000000001',
+        jobParams: null,
+        name: 'custom-1761900000000000001',
+        source: 'custom',
+      },
+    });
+    await openModal();
+
+    await state.modalOptions.onConfirm();
+
+    expect(api.triggerJob).toHaveBeenCalledWith({
+      group: 'custom',
+      jobKey: 'custom-1761900000000000001',
+      jobParams: null,
+      wfContext: null,
+    });
+    expect(message.success).toHaveBeenCalledWith('已提交 日志清理 到调度队列');
+  });
 });

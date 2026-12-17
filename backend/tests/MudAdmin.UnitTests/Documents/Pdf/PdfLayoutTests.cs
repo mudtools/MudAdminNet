@@ -12,6 +12,7 @@ using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 
+using MudAdmin.UnitTests.Documents.Extraction;
 using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Pdf;
 
@@ -254,8 +255,8 @@ public sealed class PdfLayoutTests
     /// <summary>构造抽取器：真实渲染（A4 几何）+ 假归一化 + 指定版面 + 不可用 OCR。</summary>
     private static DocumentTextExtractor Create(IDocumentLayoutAnalyzer analyzer,
         IDocumentPageRenderer? renderer = null)
-        => new(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(), new NoopPageNormalizer(),
-            analyzer, new FakeOcrEngine(), NullLogger<DocumentTextExtractor>.Instance);
+        => DocumentExtractorFactory.Create(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(),
+            new NoopPageNormalizer(), analyzer, new FakeOcrEngine());
 
     private static DocumentLayoutRegion Region(DocumentRegionKind kind, string rawLabel,
         double left, double top, double right, double bottom, int? order = null)

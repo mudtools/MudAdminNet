@@ -1,5 +1,9 @@
 {
   "statusDisabled": "Disabled",
   "statusNormal": "Normal",
-  "userColumn": "User"
+  "statusColumn": "Status",
+  "userColumn": "User",
+  "title": "Select user",
+  "multiTitle": "Select users",
+  "keywordPlaceholder": "Search by name, account or phone"
 }

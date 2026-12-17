@@ -25,5 +25,10 @@
     "title": "Export",
     "loading": "Exporting...",
     "canceled": "Export has been cancelled."
+  },
+  "brand": {
+    "adminSubtitle": "Platform Admin",
+    "bizSubtitle": "Business Platform",
+    "appSubtitle": "Mobile App"
   }
 }

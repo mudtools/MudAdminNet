@@ -177,8 +177,8 @@ public sealed class SysAiAgentVersionVo
     public IReadOnlyList<string> McpServerIds { get; set; } = [];
     /// <summary>子智能体引用（关系表回填，升序）；快照 JSON 不保存 ID</summary>
     public IReadOnlyList<long> SubAgentIds { get; set; } = [];
-    /// <summary>技能包引用（关系表回填，升序）；快照 JSON 不保存 ID</summary>
-    public IReadOnlyList<long> SkillPackageIds { get; set; } = [];
+    /// <summary>技能引用（关系表回填，升序）；快照 JSON 不保存 ID</summary>
+    public IReadOnlyList<long> SkillVersionIds { get; set; } = [];
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }

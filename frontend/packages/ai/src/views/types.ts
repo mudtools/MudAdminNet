@@ -1,3 +1,4 @@
+import type { AiMyQuotaVo } from '@mud/contracts/ai';
 import type { AiApi } from '@mud/core/ai';
 
 import type { VNode } from 'vue';
@@ -61,4 +62,6 @@ export interface AiDialogPlatform {
   ): void;
   /** 渲染模型供应商品牌图标；未注入时视图回退通用图标 */
   renderModelIcon?(provider?: null | string): VNode;
+  /** 「我的额度」提示文案（各端按自身语言包格式化）；未注入则不展示 */
+  formatQuotaHint?(quota: AiMyQuotaVo): string;
 }

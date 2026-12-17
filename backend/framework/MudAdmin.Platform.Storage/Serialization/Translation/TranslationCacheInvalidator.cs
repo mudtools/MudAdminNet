@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.SharedKernel.Constants;
 
-namespace MudAdmin.Platform.Serialization.Translation;
+namespace MudAdmin.Platform.Storage.Serialization.Translation;
 
 /// <summary>
 /// 翻译缓存精确失效实现：按 <see cref="CacheConstants.TranslationKey"/> 删除单键。

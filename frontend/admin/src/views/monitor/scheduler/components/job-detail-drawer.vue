@@ -33,15 +33,65 @@ function formatTime(value?: null | string) {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-';
 }
 
+function triggerStateText(value?: null | string) {
+  switch (value) {
+    case 'BLOCKED':
+      return t('pages.monitor.scheduler.enum.triggerStateBlocked');
+    case 'COMPLETE':
+      return t('pages.monitor.scheduler.enum.triggerStateComplete');
+    case 'ERROR':
+      return t('pages.monitor.scheduler.enum.triggerStateError');
+    case 'NORMAL':
+      return t('pages.monitor.scheduler.enum.triggerStateNormal');
+    case 'PAUSED':
+      return t('pages.monitor.scheduler.enum.triggerStatePaused');
+    default:
+      return value || '-';
+  }
+}
+
 const items = computed<DescriptionsProps['items']>(() => {
   const job = currentJob.value;
   if (!job) {
     return [];
   }
   return [
-    { label: t('pages.monitor.scheduler.job.name'), content: job.name },
+    {
+      label: t('pages.monitor.scheduler.job.name'),
+      content: job.displayName ?? job.name,
+    },
+    ...(job.jobKey
+      ? [
+          {
+            label: t('pages.monitor.scheduler.job.jobKey'),
+            content: job.jobKey,
+          },
+        ]
+      : []),
     { label: t('pages.monitor.scheduler.job.group'), content: job.group },
     { label: t('pages.monitor.scheduler.job.executor'), content: job.executor },
+    ...(job.source === 'custom'
+      ? [
+          {
+            label: t('pages.monitor.scheduler.job.source'),
+            content: t('pages.monitor.scheduler.job.sourceCustom'),
+          },
+          {
+            label: t('pages.monitor.scheduler.job.syncState'),
+            content: job.syncState
+              ? t(
+                  `pages.monitor.scheduler.enum.${
+                    {
+                      executorMissing: 'syncExecutorMissing',
+                      pending: 'syncPending',
+                      synced: 'syncSynced',
+                    }[job.syncState] ?? 'syncPending'
+                  }`,
+                )
+              : '-',
+          },
+        ]
+      : []),
     {
       label: t('pages.monitor.scheduler.job.description'),
       content: job.description || '-',
@@ -64,6 +114,10 @@ const items = computed<DescriptionsProps['items']>(() => {
               seconds: job.intervalSeconds,
             })
           : '-'),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.timezone'),
+      content: 'Asia/Shanghai',
     },
     {
       label: t('pages.monitor.scheduler.job.nextFireTime'),
@@ -94,6 +148,10 @@ const items = computed<DescriptionsProps['items']>(() => {
       content: job.scheduled
         ? t('pages.monitor.scheduler.enum.yes')
         : t('pages.monitor.scheduler.enum.no'),
+    },
+    {
+      label: t('pages.monitor.scheduler.job.triggerState'),
+      content: triggerStateText(job.triggerState),
     },
     {
       label: t('pages.monitor.scheduler.job.retryPolicy'),

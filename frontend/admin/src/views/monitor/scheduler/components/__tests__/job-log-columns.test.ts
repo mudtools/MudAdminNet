@@ -29,4 +29,17 @@ describe('执行历史列配置', () => {
   it('执行耗时带毫秒单位', () => {
     expect(columnOf('costTime').formatter({ cellValue: 15 })).toBe('15 ms');
   });
+
+  it('misfire 记录展示结构化原因码，执行日志不展示', () => {
+    const format = columnOf('misfireReasonCode').formatter;
+
+    expect(
+      format({
+        row: { logType: 'misfire', misfireReasonCode: 'scheduler_not_running' },
+      }),
+    ).toBe('调度器未运行');
+    expect(
+      format({ row: { logType: 'execution', misfireReasonCode: null } }),
+    ).toBe('-');
+  });
 });

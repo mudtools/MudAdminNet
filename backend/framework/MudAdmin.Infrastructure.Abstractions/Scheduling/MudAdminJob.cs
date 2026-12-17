@@ -32,6 +32,9 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     /// <summary>执行器名（注册表写入，供日志/结果记录）</summary>
     public static string ExecutorNameKey => "executorName";
 
+    /// <summary>任务展示名（系统任务=配置别名；自定义任务=job_name），供列表/概览展示</summary>
+    public static string DisplayNameKey => "displayName";
+
     /// <summary>任务参数</summary>
     public static string JobParamsKey => "jobParams";
 

@@ -4,9 +4,11 @@ using System.Net;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Ai;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.ContractTests;
 
@@ -29,6 +31,15 @@ public sealed class McpClientToolSourceTests(McpApiHostFactory factory) : IClass
 
         public Task<IReadOnlyList<AiMcpServerConnection>> ListEnabledAsync(CancellationToken ct = default)
             => Task.FromResult(Servers);
+    }
+
+    private sealed class StubOptions : IOptionsMonitor<AiOptions>
+    {
+        public AiOptions CurrentValue { get; set; } = new();
+
+        public AiOptions Get(string? name) => CurrentValue;
+
+        public IDisposable? OnChange(Action<AiOptions, string?> listener) => null;
     }
 
     private sealed class BlockingDirectory : IAiMcpServerDirectory
@@ -82,7 +93,7 @@ public sealed class McpClientToolSourceTests(McpApiHostFactory factory) : IClass
             _provider = services.BuildServiceProvider();
             Factory = new StubFactory(client);
             Source = new McpClientToolSource(_provider.GetRequiredService<IServiceScopeFactory>(),
-                Factory, NullLoggerFactory.Instance);
+                Factory, NullLoggerFactory.Instance, new StubOptions());
         }
 
         public async ValueTask DisposeAsync()

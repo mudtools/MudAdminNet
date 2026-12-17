@@ -9,6 +9,8 @@ import { VbenAvatar } from '@/components';
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { SelectorDialog } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
@@ -128,8 +130,10 @@ const displayedList = computed(() => {
       :allow-keys="allowKeys"
       :columns="userSelectorColumns(t)"
       :initial-keys="initialKeys"
+      :labels="userSelectorLabels(t)"
       mode="multiple"
       :source="userSource"
+      :status-options="userStatusOptions(t)"
       :title="$t('pages.workflow.components.copyComponent.selectCopyTo')"
       @finish="handleFinish"
     />

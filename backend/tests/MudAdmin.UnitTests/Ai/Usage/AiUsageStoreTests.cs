@@ -2,6 +2,7 @@ using FreeSql;
 
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -88,13 +89,14 @@ public sealed class AiUsageStoreTests : IDisposable
     [Fact]
     public async Task 用量行应如实落库并使用真实映射列名()
     {
-        await _store.RecordAsync(new AiUsageEntry(7, "deepseek-chat", "deepseek-chat", "s1", "qwen-plus",
+        await _store.RecordAsync(new AiUsageEntry(7, 66, "deepseek-chat", "deepseek-chat", "s1", "qwen-plus",
             120, 34, 1500, true, true));
 
         var row = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 7).FirstAsync();
         Assert.NotNull(row);
         Assert.Equal("deepseek-chat", row!.ModelKey);
         Assert.Equal("qwen-plus", row.DegradedFrom);
+        Assert.Equal(66, row.DeptId);
         Assert.Equal(120, row.InputTokens);
         Assert.Equal(34, row.OutputTokens);
         Assert.Equal(1500, row.DurationMs);
@@ -109,7 +111,7 @@ public sealed class AiUsageStoreTests : IDisposable
     {
         const long parentTurnId = 1_761_900_000_000_000_001;
         const long childTurnId = 1_761_900_000_000_000_002;
-        await _store.RecordAsync(new AiUsageEntry(7, "deepseek-chat", "deepseek-chat", "s1", null,
+        await _store.RecordAsync(new AiUsageEntry(7, null, "deepseek-chat", "deepseek-chat", "s1", null,
             10, 5, 100, true, false, childTurnId, parentTurnId, 77, 3));
 
         var row = await _fsql.Select<SysAiUsage>().Where(a => a.Id == childTurnId).FirstAsync();
@@ -119,7 +121,7 @@ public sealed class AiUsageStoreTests : IDisposable
         Assert.Equal(childTurnId, row.Id);
 
         // 顶层请求归因字段保持空/零，不被误填
-        await _store.RecordAsync(new AiUsageEntry(8, "deepseek-chat", "deepseek-chat", "s2", null,
+        await _store.RecordAsync(new AiUsageEntry(8, null, "deepseek-chat", "deepseek-chat", "s2", null,
             1, 1, 10, true, false));
         var root = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 8).FirstAsync();
         Assert.Null(root.ParentTurnId);
@@ -127,8 +129,35 @@ public sealed class AiUsageStoreTests : IDisposable
         Assert.Equal(0, root.Depth);
     }
 
-    private static AiUsageEntry Entry(long userId, string modelKey, bool success)
-        => new(userId, modelKey, modelKey, null, null, 0, 0, 10, success, false);
+    [Fact]
+    public async Task 场景列应如实落库且缺省归并为对话()
+    {
+        await _store.RecordAsync(new AiUsageEntry(7, null, "embed", "embed-model", null, null,
+            0, 0, 5, true, false, Scene: AiUsageScenes.Index));
+        // 不传场景（如对话链路）必须落 chat，而不是 null
+        await _store.RecordAsync(new AiUsageEntry(8, null, "chat", "chat-model", null, null,
+            1, 1, 5, true, false));
+
+        var indexed = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 7).FirstAsync();
+        Assert.Equal(AiUsageScenes.Index, indexed.Scene);
+        var chat = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 8).FirstAsync();
+        Assert.Equal(AiUsageScenes.Chat, chat.Scene);
+    }
+
+    [Fact]
+    public async Task token计数只统计成功行且按当日窗口()
+    {
+        await _store.RecordAsync(Entry(7, "deepseek-chat", success: true, input: 100, output: 20));
+        await _store.RecordAsync(Entry(7, "deepseek-chat", success: false, input: 1000, output: 1000));
+
+        // 失败行不纳入 token 兜底计数（与次数口径一致）
+        Assert.Equal(120, await _store.SumTodayTokensAsync(7, "deepseek-chat"));
+        Assert.Equal(0, await _store.SumTodayTokensAsync(9, "deepseek-chat"));
+    }
+
+    private static AiUsageEntry Entry(long userId, string modelKey, bool success,
+        int input = 0, int output = 0)
+        => new(userId, null, modelKey, modelKey, null, null, input, output, 10, success, false);
 
     public void Dispose()
     {

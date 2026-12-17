@@ -9,6 +9,7 @@ import {
   documentSelectorColumns,
   documentStatusOptions,
   userSelectorColumns,
+  userSelectorLabels,
   userStatusOptions,
 } from '@/components/selectors';
 import { SearchForm } from '@/components/table';
@@ -29,7 +30,8 @@ const { t } = useI18n() as unknown as {
  * 页面不再做权限分支（已删除文档、停用用户直接输 ID 也能查）。
  */
 const documentSource = createDocumentSelectorSource();
-const userSource = createUserSelectorSource();
+/** 日志筛选需要能查到已停用账号，仅展示状态不置灰 */
+const userSource = createUserSelectorSource({ disableInactive: false });
 
 const fields: SearchField[] = [
   {
@@ -103,6 +105,7 @@ defineExpose({ getValues, resetFields });
       <SelectorField
         v-model="model.userId"
         :columns="userSelectorColumns(t)"
+        :labels="userSelectorLabels(t)"
         :placeholder="$t('pages.document.accessLog.exactMatch')"
         :source="userSource"
         :status-options="userStatusOptions(t)"

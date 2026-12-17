@@ -32,7 +32,9 @@ public sealed class CreateAiMemoryCommandHandler(
         AiMemoryLimits.EnsureContent(content, options.CurrentValue.Memory.MaxContentChars);
         var type = SysAiAgentMemory.NormalizeType(request.MemoryType);
         var keywords = SysAiAgentMemory.NormalizeKeywords(request.Keywords);
-        var embedding = await embeddingProvider.TryEmbedAsync(content, cancellationToken);
+        // 记忆写入的正文向量化按记忆场景记账
+        var embedding = await embeddingProvider.TryEmbedAsync(content,
+            new AiUsageContext(userId, AiUsageScenes.Memory), cancellationToken);
 
         var duplicate = await store.FindDuplicateAsync(userId, request.AgentId, type, keywords, now,
             cancellationToken);
@@ -83,7 +85,8 @@ public sealed class UpdateAiMemoryCommandHandler(
             options.CurrentValue.Memory.MaxContentChars);
         memory.UpdateDetails(command.Request.Content, command.Request.Keywords, command.Request.Importance,
             command.Request.ExpireTime, now);
-        memory.SetEmbedding(await embeddingProvider.TryEmbedAsync(memory.Content, cancellationToken));
+        memory.SetEmbedding(await embeddingProvider.TryEmbedAsync(memory.Content,
+            new AiUsageContext(userId, AiUsageScenes.Memory), cancellationToken));
         await store.UpdateAsync(memory, cancellationToken);
         vectorSync.ScheduleUpsert(memory.Id, userId, memory.AgentId, memory.Embedding);
         return true;

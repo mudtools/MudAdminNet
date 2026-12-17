@@ -54,9 +54,11 @@ public sealed class SeedPermissionCoverageTests
         { "ai:tool:list", "工具授权", "ai/tool/index" },
         { "ai:agent:query", "AI 智能体", "ai/agent/index" },
         { "ai:usage:list", "用量分析", "ai/usage/index" },
+        { "ai:quota:list", "额度管理", "ai/quota/index" },
         { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" },
         { "ai:memory:query", "AI 记忆", "ai/memory/index" },
-        { "ai:skill:list", "AI 技能", "ai/skill-package/index" }
+        { "ai:skill:list", "AI 技能", "ai/skill/index" },
+        { "ai:agent-run:list", "AI 自动任务", "ai/agent-run/index" }
     };
 
     /// <summary>「AI 知识库」一级目录下的子页：菜单权限码 / 菜单名 / 组件路径</summary>
@@ -141,8 +143,8 @@ public sealed class SeedPermissionCoverageTests
     {
         var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
 
-        // 合并口径：知识库已升为一级目录（移出 AI 管理），技能包菜单为本分支新增，当前种子共 8 个 C 类子页。
-        Assert.Equal(8, children.Count);
+        // 合并口径：知识库已升为一级目录，技能、额度管理与自动任务运行记录均为 AI 管理下的子页，当前种子共 10 个 C 类子页。
+        Assert.Equal(10, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
     }
 

@@ -1,3 +1,5 @@
+using MudAdmin.Api.Contracts.Ai;
+
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
@@ -10,6 +12,8 @@ namespace MudAdmin.Application.Ai.Ports;
 /// </summary>
 public sealed record AiUsageEntry(
     long UserId,
+    /// <summary>调用发生时的用户部门快照（后台任务为 null）</summary>
+    long? DeptId,
     string ModelKey,
     string? ModelName,
     string? SessionId,
@@ -26,7 +30,9 @@ public sealed record AiUsageEntry(
     /// <summary>实际发起本次调用的子智能体标识（顶层请求为 null）</summary>
     long? SubAgentId = null,
     /// <summary>引用链深度（顶层为 0，每下钻一层 +1）</summary>
-    int Depth = 0);
+    int Depth = 0,
+    /// <summary>场景标识（<see cref="AiUsageScenes"/>）；空值按对话处理，兼容历史行</summary>
+    string? Scene = null);
 
 /// <summary>
 /// AI 用量仓储端口（sys_ai_usage）：
@@ -43,4 +49,9 @@ public interface IAiUsageStore
     /// 配额为 0（不限）时调用方不应查询。
     /// </summary>
     Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default);
+
+    /// <summary>
+    /// 指定用户今日对指定模型的成功行 token 合计（输入 + 输出），用于 Redis 不可用时的 token 配额兜底。
+    /// </summary>
+    Task<int> SumTodayTokensAsync(long userId, string modelKey, CancellationToken ct = default);
 }

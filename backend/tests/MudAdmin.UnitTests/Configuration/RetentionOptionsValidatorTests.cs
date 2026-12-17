@@ -1,4 +1,4 @@
-using MudAdmin.Infrastructure.Configuration;
+using MudAdmin.Hosting.Configuration;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Configuration;
@@ -55,11 +55,11 @@ public sealed class RetentionOptionsValidatorTests
         var result = Validator.Validate(null, new RetentionOptions
         {
             OperLogDays = RetentionOptions.MaxDays + 1,
-            SkillPackageGraceDays = RetentionOptions.MaxDays + 2
+            SkillGraceDays = RetentionOptions.MaxDays + 2
         });
 
         Assert.True(result.Failed);
         Assert.Contains("OperLogDays", result.FailureMessage);
-        Assert.Contains("SkillPackageGraceDays", result.FailureMessage);
+        Assert.Contains("SkillGraceDays", result.FailureMessage);
     }
 }

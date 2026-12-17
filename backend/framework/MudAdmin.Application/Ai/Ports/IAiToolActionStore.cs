@@ -52,6 +52,10 @@ public interface IAiToolActionStore
     /// <summary>确认执行失败时回退为 Pending，允许用户在有效期内重试</summary>
     Task<bool> RevertToPendingAsync(long id, DateTime nowUtc, CancellationToken ct = default);
 
+    /// <summary>按「归属用户 + 会话」列出提案（审计轨迹用；时间正序，最多 limit 条）；不存在/越权返回空</summary>
+    Task<IReadOnlyList<AiToolActionRecord>> ListBySessionAsync(long userId, string sessionId, int limit,
+        CancellationToken ct = default);
+
     /// <summary>把已过期的 Pending 提案标记为 Expired，返回处理条数（供惰性/批量清理调用）</summary>
     Task<int> ExpireAsync(DateTime nowUtc, int batchSize, CancellationToken ct = default);
 }

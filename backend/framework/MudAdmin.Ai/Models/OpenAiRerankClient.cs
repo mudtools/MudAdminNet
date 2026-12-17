@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -20,9 +22,9 @@ namespace MudAdmin.Ai;
 /// <para>
 /// 模型连接信息复用「AI 模型配置」中的 Rerank 类型资产；响应同时兼容
 /// <c>{"results":[...]}</c>、<c>{"data":[...]}</c> 与根数组三种形态。
-/// 调用前按模型 <c>daily_quota</c> 计入与对话一致的「每用户每模型每日次数」配额：
-/// 超限时返回空结果让检索降级为融合原顺序，调用失败归还预扣；配额组件不可用或统计失败不阻断重排。
-/// 其余调用失败向上抛出，由检索器决定降级为融合原顺序。
+/// 非对话链路不占对话配额（方案 D-3）；其余调用失败向上抛出，由检索器决定降级为融合原顺序。
+/// 成功/失败均按检索场景落一行 <c>sys_ai_usage</c>（上游不回传 token，恒为 0；
+/// 归因取用量上下文的 <c>UserId</c>，缺省回退当前登录用户）。
 /// </para>
 /// </summary>
 public sealed partial class OpenAiRerankClient(
@@ -35,7 +37,7 @@ public sealed partial class OpenAiRerankClient(
     public const string HttpClientName = "mudadmin-rerank";
 
     public async Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
-        int topN, CancellationToken ct = default)
+        int topN, AiUsageContext? usage = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -55,28 +57,11 @@ public sealed partial class OpenAiRerankClient(
         }
 
         var descriptor = AiModelRegistry.ToDescriptor(model);
-        var quotaReserver = services.GetService<IAiQuotaReserver>();
-        var userId = services.GetService<ICurrentUser>()?.UserId;
-        var quotaReserved = false;
-        if (quotaReserver is not null && userId is > 0 && model.DailyQuota > 0)
-        {
-            try
-            {
-                if (!await quotaReserver.TryReserveAsync(userId.Value, model.ModelKey, model.DailyQuota, ct))
-                {
-                    // 与对话口径一致：超限不抛错，只让检索降级为融合原顺序。
-                    Log.LogRerankQuotaExceeded(logger, model.ModelKey, userId.Value);
-                    return new AiRerankResult([]);
-                }
-                quotaReserved = true;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // 配额统计是旁路：Redis/用量库异常不得拖垮重排主链路。
-                Log.LogRerankQuotaUnavailable(logger, ex, model.ModelKey);
-            }
-        }
+        var usageRecorder = services.GetService<IAiUsageRecorder>();
+        // 归因优先用量上下文；无上下文时回退当前登录用户（例如后台任务则为 0）
+        var userId = usage?.UserId ?? services.GetService<ICurrentUser>()?.UserId;
 
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var timeoutSeconds = AiModelConnection.GetTimeoutSeconds(descriptor, options.CurrentValue);
@@ -107,18 +92,28 @@ public sealed partial class OpenAiRerankClient(
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
             using var body = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
             var items = ParseItems(body.RootElement, documents.Count);
+            await RecordAsync(usageRecorder, userId ?? 0, model, startedAt, success: true);
             Log.LogRerankCompleted(logger, model.ModelKey, documents.Count, items.Count);
             return new AiRerankResult(items);
         }
         catch
         {
-            if (quotaReserved && quotaReserver is not null && userId is not null)
+            // 调用方主动取消不落失败行；单次超时按失败计
+            if (!ct.IsCancellationRequested)
             {
-                await quotaReserver.ReleaseAsync(userId.Value, model.ModelKey, CancellationToken.None);
+                await RecordAsync(usageRecorder, userId ?? 0, model, startedAt, success: false);
             }
             throw;
         }
     }
+
+    /// <summary>按检索场景记一行（上游不回传 token，恒为 0）；写失败只告警，不影响重排结果。</summary>
+    private static Task RecordAsync(IAiUsageRecorder? recorder, long userId, SysAiModel model, long startedAt,
+        bool success)
+        => recorder is null
+            ? Task.CompletedTask
+            : recorder.RecordAsync(userId, model.ModelKey, model.ModelName, AiUsageScenes.Retrieval,
+                startedAt, 0, 0, success, CancellationToken.None);
 
     /// <summary>拼接重排端点（缺省补 <c>/rerank</c>）；连通性探测复用同一口径</summary>
     internal static Uri BuildEndpoint(string baseUrl)
@@ -178,13 +173,5 @@ public sealed partial class OpenAiRerankClient(
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Rerank 模型 {ModelKey} 已重排 {CandidateCount} 条候选，返回 {ItemCount} 条")]
         public static partial void LogRerankCompleted(ILogger logger, string? modelKey, int candidateCount, int itemCount);
-
-        [LoggerMessage(Level = LogLevel.Information,
-            Message = "Rerank 模型 {ModelKey} 今日配额已用尽（用户 {UserId}），本次检索降级为融合原顺序")]
-        public static partial void LogRerankQuotaExceeded(ILogger logger, string? modelKey, long userId);
-
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "Rerank 模型 {ModelKey} 配额统计不可用，本次调用不计数")]
-        public static partial void LogRerankQuotaUnavailable(ILogger logger, Exception exception, string? modelKey);
     }
 }

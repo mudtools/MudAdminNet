@@ -1,5 +1,9 @@
 {
   "statusDisabled": "停用",
   "statusNormal": "正常",
-  "userColumn": "用户"
+  "statusColumn": "状态",
+  "userColumn": "用户",
+  "title": "选择用户",
+  "multiTitle": "选择用户（可多选）",
+  "keywordPlaceholder": "搜索昵称 / 账号 / 手机号"
 }

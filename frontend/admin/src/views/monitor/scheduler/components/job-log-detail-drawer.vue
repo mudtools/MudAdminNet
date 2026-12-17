@@ -30,6 +30,19 @@ function handleOpenChange(open: boolean) {
   currentLog.value = record;
 }
 
+function misfireReasonText(value?: null | string) {
+  switch (value) {
+    case 'job_in_execution':
+      return t('pages.monitor.scheduler.log.misfireReasonJobInExecution');
+    case 'scheduler_not_running':
+      return t('pages.monitor.scheduler.log.misfireReasonSchedulerNotRunning');
+    case 'unknown':
+      return t('pages.monitor.scheduler.log.misfireReasonUnknown');
+    default:
+      return value || '-';
+  }
+}
+
 const items = computed<DescriptionsProps['items']>(() => {
   if (!currentLog.value) {
     return [];
@@ -42,7 +55,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: t('pages.monitor.scheduler.log.jobName'),
-      content: data.jobName,
+      content: data.jobDisplayName ?? data.jobName,
     },
     {
       label: t('pages.monitor.scheduler.log.jobGroup'),
@@ -63,6 +76,27 @@ const items = computed<DescriptionsProps['items']>(() => {
       label: t('pages.monitor.scheduler.log.executionStatus'),
       content: renderDict(data.status, DictEnum.SYS_COMMON_STATUS),
     },
+    data.logType === 'misfire'
+      ? {
+          label: t('pages.monitor.scheduler.log.misfireReasonCode'),
+          content: misfireReasonText(data.misfireReasonCode),
+        }
+      : undefined,
+    data.logType === 'misfire'
+      ? {
+          label: t('pages.monitor.scheduler.log.misfireCount'),
+          content:
+            data.misfireCount === null || data.misfireCount === undefined
+              ? '-'
+              : String(data.misfireCount),
+        }
+      : undefined,
+    data.logType === 'misfire' && data.lastMisfireTime
+      ? {
+          label: t('pages.monitor.scheduler.log.lastMisfireTime'),
+          content: formatDateTime(data.lastMisfireTime),
+        }
+      : undefined,
     {
       label: t('pages.monitor.scheduler.job.jobParams'),
       content: (

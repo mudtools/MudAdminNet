@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Seeding;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -221,6 +222,27 @@ public class SysUserCommandHandlerTests
             await handler.Handle(new ChangeSysUserPwdCommand("wrong", "NewPassw0rd!"), CancellationToken.None));
 
         Assert.Equal("修改密码失败，旧密码错误", ex.Message);
+    }
+
+    [Fact]
+    public async Task 共享演示账号自助改密应直接拒绝且不校验旧密码()
+    {
+        var user = SysUser.Create(InstallSeedData.DemoAccountUserName, "演示管理员", null, "sys_user", null, null,
+            "0", null, "hash", SystemConstants.Normal, null);
+        user.UserId = SystemConstants.DemoAccountUserId;
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.GetAsync(SystemConstants.DemoAccountUserId, Arg.Any<CancellationToken>()).Returns(user);
+
+        // 守卫必须先于旧密码校验：否则共享账号会被拿去与（可能错误的）旧密码比对
+        var verifier = Substitute.For<IPasswordVerifier>();
+
+        var handler = new ChangeSysUserPwdCommandHandler(repository, verifier,
+            Admin(userId: SystemConstants.DemoAccountUserId), Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new ChangeSysUserPwdCommand("whatever", "NewPassw0rd!"), CancellationToken.None));
+
+        Assert.Equal("演示账号不支持自助修改密码", ex.Message);
+        verifier.DidNotReceiveWithAnyArgs().Verify(default!, default!);
     }
 
     // ── 密码链路补强（W2/A2）──────────────────────────────

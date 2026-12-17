@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Seeding;
 
@@ -22,7 +23,8 @@ public sealed record ClientSeed(
     int Timeout,
     string? MinClientVersion = null);
 
-public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
+/// <param name="Password">初始密码；为空表示创建时加密随机生成（仅共享演示账号使用，生成结果经导入消息返回一次）。</param>
+public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string? Password = null);
 
 /// <summary>安装向导核心种子定义的单一数据源；模块专属数据由各模块 <see cref="IInstallSeedContributor"/> 声明。</summary>
 internal static class InstallSeedData
@@ -49,6 +51,20 @@ internal static class InstallSeedData
     /// <summary>演示账号统一初始密码（test/test1）。</summary>
     public const string DemoUserPassword = "666666";
 
+    // 公网演示站点：共享账号 + 白名单最小权限角色（ID 落演示数据段）
+
+    /// <summary>演示部门 ID（共享账号所属；角色「本部门及以下」数据范围自动限定到该部门及其子级）。</summary>
+    public const long DemoDeptId = 1761000000000000110L;
+
+    /// <summary>演示管理员角色 ID（公网演示站点共享账号专属）。</summary>
+    public const long DemoViewerRoleId = 1761900000000000005L;
+
+    /// <summary>公网演示站点共享账号用户名。</summary>
+    public const string DemoAccountUserName = "demo";
+
+    /// <summary>共享账号随机初始密码长度（去混淆字符集）。</summary>
+    public const int DemoAccountPasswordLength = 16;
+
     // 部门
 
     public const long RootDeptId = 1761000000000000100L;
@@ -67,7 +83,8 @@ internal static class InstallSeedData
         new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4, Demo: true),
         new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5, Demo: true),
         new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1, Demo: true),
-        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true)
+        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2, Demo: true),
+        new(DemoDeptId, RootDeptId, "0,1761000000000000100", "演示部门", 3, Demo: true)
     ];
 
     // 岗位
@@ -91,15 +108,41 @@ internal static class InstallSeedData
     public static IReadOnlyList<RoleSeed> ExtraRoles =>
     [
         new(DeptScopeRoleId, "本部门及以下", "test1", 3, "4", "演示角色：本部门及以下数据权限"),
-        new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限")
+        new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限"),
+        // 数据范围「本部门及以下」：共享账号只能看演示部门及其子级的数据，无需 sys_role_dept 授权行
+        new(DemoViewerRoleId, "演示管理员", "demo_viewer", 5, "4", "公网演示站点共享账号：白名单最小权限")
     ];
 
-    // 演示用户（test/test1）
+    /// <summary>
+    /// 公网演示站点共享账号的白名单权限码（唯一授权来源）：只有此列中的菜单会被授权，
+    /// 未列出的一律不可见、不可调用。新增展示能力必须显式加入本列，禁止默认开放。
+    /// 本列只收录<b>管理端会话可装配</b>的权限码（Domain=admin 的菜单/按钮）：共享账号按拍板只用管理端登录，
+    /// LoginUserBuilder 会按客户端域过滤权限，跨域授权对会话不可见、前端也无对应页面，等于“授权空气”。
+    /// 业务域作业入口（我的待办/我发起的/发起流程/请假）不纳入，如需演示须另立管理端入口后追加。
+    /// </summary>
+    public static IReadOnlyList<string> DemoViewerMenuPerms =>
+    [
+        // AI 对话（必放）
+        "ai:chat:use", "ai:agent:query",
+        "ai:knowledge:list", "ai:knowledge:query", "ai:knowledge:read",
+        "ai:knowledge:document:list", "ai:knowledge:reference:list",
+        // 工作流（管理域只读：流程定义 / 表单中心 / 流程实例查询）
+        "workflow:instance:list", "workflow:instance:query",
+        "workflow:definition:list", "workflow:definition:query",
+        "workflow:form:list", "workflow:form:query", "workflow:form:data:list", "workflow:form:data:query",
+        // 文档中心（只读）
+        "document:list", "document:document:preview", "document:document:download",
+        "document:category:list", "document:tag:list", "document:report:view"
+    ];
+
+    // 演示用户（test/test1 + 公网演示共享账号 demo）
 
     public static IReadOnlyList<DemoUserSeed> DemoUsers =>
     [
         new(1761100000000000003L, DeptScopeUserDeptId, "test", "本部门及以下 密码666666", DeptScopeRoleId, DemoUserPassword),
-        new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword)
+        new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword),
+        // 共享账号不注入固定密码：创建时随机生成并经导入消息返回一次
+        new(SystemConstants.DemoAccountUserId, DemoDeptId, DemoAccountUserName, "演示管理员", DemoViewerRoleId)
     ];
 
     // 菜单主键（固定值保证重复安装幂等）
@@ -144,10 +187,14 @@ internal static class InstallSeedData
     /// <summary>MCP 服务（数据库维护连接与加密请求头）</summary>
     private const long AiMcpMenu = 1761400000000000143L;
     private const long AiAgentMenu = 1761400000000000139L;
+    /// <summary>AI 自动任务（运行记录列表/详情；任务定义复用调度中心自定义任务）</summary>
+    private const long AiAgentRunMenu = 1761400000000001651L;
     private const long AiUsageMenu = 1761400000000000140L;
+    /// <summary>AI 额度管理（用户/部门 × 模型的每日双上限配置，按钮占 1695/1696）</summary>
+    private const long AiQuotaMenu = 1761400000000001694L;
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
     private const long AiMemoryMenu = 1761400000000000144L;
-    /// <summary>AI 技能包（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
+    /// <summary>AI 技能（ZIP 导入的提示词指令包，注册为 skill_{name} 工具）</summary>
     private const long AiSkillMenu = 1761400000000000149L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
@@ -198,9 +245,11 @@ internal static class InstallSeedData
                 new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen", I18nKey: "menu.ai.prompt"),
                 new(AiToolMenu, AiDirId, "工具授权", 6, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
                 new(AiAgentMenu, AiDirId, "AI 智能体", 3, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
-                new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill-package", "ai/skill-package/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
+                new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill", "ai/skill/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 5, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
                 new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
+                new(AiQuotaMenu, AiDirId, "额度管理", 9, "C", "quota", "ai/quota/index", "ai:quota:list", "lucide:gauge", I18nKey: "menu.ai.quota"),
+                new(AiAgentRunMenu, AiDirId, "AI 自动任务", 10, "C", "agent-run", "ai/agent-run/index", "ai:agent-run:list", "lucide:calendar-clock", I18nKey: "menu.ai.agentRun"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
@@ -325,6 +374,10 @@ internal static class InstallSeedData
             Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
             Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
             Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
+            // 自定义定时任务（运行期新增，仅作用于 sys_job 定义；暂停/恢复复用上面的任务暂停/恢复权限）
+            Btn(1761400000000018005L, SchedulerMenu, "新增任务", "monitor:job:add", 5),
+            Btn(1761400000000018006L, SchedulerMenu, "编辑任务", "monitor:job:edit", 6),
+            Btn(1761400000000018007L, SchedulerMenu, "删除任务", "monitor:job:remove", 7),
             // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
             Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
             Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
@@ -366,8 +419,17 @@ internal static class InstallSeedData
             Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
             Btn(1761400000000001647L, AiAgentMenu, "智能体回滚", "ai:agent:rollback", 6),
             Btn(1761400000000001648L, AiAgentMenu, "智能体归档", "ai:agent:archive", 7),
+            // AI 额度管理（新增/修改/删除合并为一个编辑权，与工具授权页风格一致）
+            Btn(1761400000000001695L, AiQuotaMenu, "额度查询", "ai:quota:list", 1),
+            Btn(1761400000000001696L, AiQuotaMenu, "额度配置", "ai:quota:edit", 2),
             // AI 用量分析（只读，独立于 ai:model:*：看用量不含 apiKey 编辑能力）
             Btn(1761400000000001650L, AiUsageMenu, "用量查询", "ai:usage:list", 1),
+            // AI 自动任务运行记录（列表/详情只读，取消/删除为写操作）
+            Btn(1761400000000001652L, AiAgentRunMenu, "运行查询", "ai:agent-run:list", 1),
+            Btn(1761400000000001653L, AiAgentRunMenu, "取消运行", "ai:agent-run:cancel", 2),
+            Btn(1761400000000001654L, AiAgentRunMenu, "删除运行", "ai:agent-run:remove", 3),
+            Btn(1761400000000001655L, AiAgentRunMenu, "重跑运行", "ai:agent-run:retry", 4),
+            Btn(1761400000000001656L, AiAgentRunMenu, "重投结果", "ai:agent-run:redeliver", 5),
             // AI 知识库
             Btn(1761400000000001661L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
             Btn(1761400000000001672L, AiKnowledgeMenu, "知识库列表", "ai:knowledge:list", 12),
@@ -393,8 +455,8 @@ internal static class InstallSeedData
             Btn(1761400000000001684L, AiMcpMenu, "MCP 探针", "ai:mcp:probe", 5),
             // AI 记忆（个人记忆查看与维护）
             Btn(1761400000000001692L, AiMemoryMenu, "记忆查询", "ai:memory:query", 1),
-            Btn(1761400000000001685L, AiSkillMenu, "技能包查询", "ai:skill:list", 1),
-            Btn(1761400000000001686L, AiSkillMenu, "技能包管理", "ai:skill:manage", 2),
+            Btn(1761400000000001685L, AiSkillMenu, "技能查询", "ai:skill:list", 1),
+            Btn(1761400000000001686L, AiSkillMenu, "技能管理", "ai:skill:manage", 2),
             Btn(1761400000000001693L, AiMemoryMenu, "记忆编辑", "ai:memory:edit", 2),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),

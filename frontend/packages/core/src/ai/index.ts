@@ -1,3 +1,9 @@
+export type { AiActiveSessionSnapshot } from './active-session.js';
+export {
+  clearActiveAiSession,
+  readActiveAiSession,
+  writeActiveAiSession,
+} from './active-session.js';
 export type {
   AiAttachmentUploader,
   AiPendingAttachment,
@@ -25,6 +31,13 @@ export {
   aiKnowledgeContentPath,
   createAiKnowledgeApi,
 } from './knowledge.js';
+export type { AiPendingActionRow } from './pending-actions.js';
+export {
+  formatPendingValue,
+  pendingCompleteDetails,
+  pendingCompleteRows,
+  pendingStartRows,
+} from './pending-actions.js';
 export type { SentAttachmentSource } from './sent-attachments.js';
 export { useSentAttachmentUrls } from './sent-attachments.js';
 export type { AiSessionScope } from './session-selectors.js';

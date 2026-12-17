@@ -128,7 +128,7 @@ public sealed class AiKnowledgeFileNameWeightTests
         await _embeddingClient.DidNotReceive().EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts =>
                 texts.Any(text => text.StartsWith("__mud_filename__:", StringComparison.Ordinal))),
-            Arg.Any<CancellationToken>());
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -158,13 +158,14 @@ public sealed class AiKnowledgeFileNameWeightTests
         await _embeddingClient.DidNotReceive().EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts =>
                 texts.Any(text => text.StartsWith("__mud_filename__:", StringComparison.Ordinal))),
-            Arg.Any<CancellationToken>());
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>按输入文本区分返回内容向量 / 文件名向量（文件名键带专用前缀）。</summary>
     private void UseVectors(float[] content, float[] fileName)
     {
-        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var texts = call.Arg<IReadOnlyList<string>>();
@@ -176,11 +177,10 @@ public sealed class AiKnowledgeFileNameWeightTests
     }
 
     private AiKnowledgeIndexer CreateIndexer(AiRagOptions rag, IEmbeddingCache? cache = null)
-        => new(_repository, _fileReader, _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
-            new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
+        => AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor, _embeddingClient,
+            _modelCatalog, _mediator, _idGenerator, new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
-            NullLogger<AiKnowledgeIndexer>.Instance,
-            embeddingCache: cache, chunkEnhancer: null, visionTranscriber: null, pageRenderer: null);
+            embeddingCache: cache);
 }
 
 /// <summary>最小内存嵌入缓存替身，仅服务文件名加权用例。</summary>

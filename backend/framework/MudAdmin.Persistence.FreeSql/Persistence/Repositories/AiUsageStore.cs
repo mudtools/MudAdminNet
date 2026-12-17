@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
@@ -27,6 +28,8 @@ public sealed class AiUsageStore(
             SubAgentId = entry.SubAgentId,
             Depth = entry.Depth,
             UserId = entry.UserId,
+            // 调用时部门快照（后台任务为 null），供看板按部门聚合，不回查用户当前部门
+            DeptId = entry.DeptId,
             ModelKey = entry.ModelKey,
             ModelName = entry.ModelName,
             SessionId = entry.SessionId,
@@ -35,7 +38,9 @@ public sealed class AiUsageStore(
             OutputTokens = entry.OutputTokens,
             DurationMs = entry.DurationMs,
             Success = entry.Success,
-            Stream = entry.Stream
+            Stream = entry.Stream,
+            // 空场景按对话落库，保证新行读侧无需再判空
+            Scene = string.IsNullOrWhiteSpace(entry.Scene) ? AiUsageScenes.Chat : entry.Scene
         }).ExecuteAffrowsAsync(ct);
     }
 
@@ -48,5 +53,16 @@ public sealed class AiUsageStore(
             .Where(a => a.UserId == userId && a.ModelKey == modelKey && a.Success)
             .Where(a => a.CreateTime != null && a.CreateTime >= start && a.CreateTime < end)
             .CountAsync(ct);
+    }
+
+    public async Task<int> SumTodayTokensAsync(long userId, string modelKey, CancellationToken ct = default)
+    {
+        var (start, end) = AiUsageWindows.Today(timeProvider, _zone);
+        // 与次数口径一致：只计成功行；空集 SumAsync 返回 0（FreeSql 对整型求和返回 decimal，显式收敛）
+        var sum = await fsql.Select<SysAiUsage>()
+            .Where(a => a.UserId == userId && a.ModelKey == modelKey && a.Success)
+            .Where(a => a.CreateTime != null && a.CreateTime >= start && a.CreateTime < end)
+            .SumAsync(a => a.InputTokens + a.OutputTokens, ct);
+        return sum <= 0 ? 0 : (int)sum;
     }
 }

@@ -102,15 +102,15 @@ public sealed class WorkflowStructureArchitectureTests
             return;
         }
 
-        var engine = assembly.GetType($"{ModuleName}.Application.WorkflowEngine", throwOnError: false);
-        var facade = assembly.GetType($"{ModuleName}.Application.Ports.IWorkflowInstanceFacade", throwOnError: false);
+        var engine = assembly.GetType($"MudAdmin.Modules.{ModuleName}.Application.WorkflowEngine", throwOnError: false);
+        var facade = assembly.GetType($"MudAdmin.Modules.{ModuleName}.Application.Ports.IWorkflowInstanceFacade", throwOnError: false);
         Assert.NotNull(engine);
         Assert.NotNull(facade);
 
         // 表单侧用例/服务按命名前缀识别：FlowForm*、StartOnlineForm*、WorkflowForm*（表单应用服务与规则器）
         var formTypes = assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false }
-                           && type.Namespace == $"{ModuleName}.Application"
+                           && type.Namespace == $"MudAdmin.Modules.{ModuleName}.Application"
                            && (type.Name.StartsWith("FlowForm", StringComparison.Ordinal)
                                || type.Name.StartsWith("StartOnlineForm", StringComparison.Ordinal)
                                || type.Name.StartsWith("WorkflowForm", StringComparison.Ordinal)))
@@ -138,7 +138,7 @@ public sealed class WorkflowStructureArchitectureTests
             return;
         }
 
-        var facade = assembly.GetType($"{ModuleName}.Application.Ports.IWorkflowInstanceFacade", throwOnError: false);
+        var facade = assembly.GetType($"MudAdmin.Modules.{ModuleName}.Application.Ports.IWorkflowInstanceFacade", throwOnError: false);
         Assert.NotNull(facade);
 
         var users = assembly.GetTypes()
@@ -158,7 +158,7 @@ public sealed class WorkflowStructureArchitectureTests
     /// <summary>模块程序集（裁剪后返回 null，门禁退化为通过）</summary>
     private static Assembly? WorkflowModuleAssembly()
         => DependencyTests.ModuleAssemblies.FirstOrDefault(
-            a => string.Equals(a.GetName().Name, ModuleName + ".Core", StringComparison.Ordinal));
+            a => string.Equals(a.GetName().Name, "MudAdmin.Modules." + ModuleName + ".Core", StringComparison.Ordinal));
 
     private static bool IsBuildOutput(string path)
     {

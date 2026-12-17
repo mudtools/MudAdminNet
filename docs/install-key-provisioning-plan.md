@@ -70,7 +70,7 @@ SELECT COUNT(1) FROM sys_ai_model WHERE api_key IS NOT NULL AND api_key <> ''
 | 项 | 位置 |
 | --- | --- |
 | 生成器（纯函数） | `framework/MudAdmin.Infrastructure/Install/InstallSecretProvisioner.cs`（新增） |
-| 写入与判定 | `InstallService.Seeding.cs` `WriteConfigFileAsync` / `ProvisionInstallSecrets` |
+| 写入与判定 | `framework/MudAdmin.Install/Execution/InstallConfigPublisher.cs` `WriteConfigFileAsync` / `ProvisionInstallSecrets` |
 | 加密数据防线 | 同上，`EnsureNoExistingEncryptedData` |
 | 安装状态标记 | `InstallState.SecretsProvisioned` → `InstallStatusVo.SecretsProvisioned` |
 | 前端完成页提示 | `frontend/admin/src/views/_core/install/index.vue`（`.notice.info`，仅本次生成时显示）+ 中英文 i18n |

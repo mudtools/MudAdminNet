@@ -103,19 +103,12 @@ public sealed partial class FlowEngineSqliteTests
         denied.EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ServiceException("人工发起范围拒绝")));
         var starter = new WorkflowInstanceStarter(
-            services.GetRequiredService<IFlowDefinitionRepository>(),
-            new WorkflowDefinitionStartGuard(services.GetRequiredService<IFlowDefinitionRepository>()),
-            services.GetRequiredService<IFlowEngineRepository>(),
-            services.GetRequiredService<WorkflowTaskWriter>(),
-            services.GetRequiredService<WorkflowNextTaskPlanner>(),
-            services.GetRequiredService<WorkflowAdvancementService>(),
-            services.GetRequiredService<WorkflowNotifier>(),
-            services.GetRequiredService<WorkflowListenerDispatcher>(),
-            services.GetRequiredService<WorkflowFormStartService>(),
-            services.GetRequiredService<WorkflowTriggerInitiatorDirectory>(),
-            denied,
-            services.GetRequiredService<ICurrentUser>(),
-            TimeProvider.System,
+            new WorkflowStartContextLoader(services.GetRequiredService<IFlowDefinitionRepository>(),
+                new WorkflowDefinitionStartGuard(services.GetRequiredService<IFlowDefinitionRepository>()),
+                services.GetRequiredService<IFlowEngineRepository>(), denied,
+                services.GetRequiredService<ICurrentUser>()),
+            services.GetRequiredService<WorkflowStartInstanceWriter>(),
+            services.GetRequiredService<WorkflowAutoStartService>(),
             services.GetRequiredService<IUnitOfWork>());
         var definition = await services.GetRequiredService<IFlowDefinitionRepository>()
             .GetAsync(TriggerDefinitionId, CancellationToken.None);
@@ -140,19 +133,12 @@ public sealed partial class FlowEngineSqliteTests
         denied.EnsureCanStartAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ServiceException("人工发起范围拒绝")));
         var starter = new WorkflowInstanceStarter(
-            services.GetRequiredService<IFlowDefinitionRepository>(),
-            new WorkflowDefinitionStartGuard(services.GetRequiredService<IFlowDefinitionRepository>()),
-            services.GetRequiredService<IFlowEngineRepository>(),
-            services.GetRequiredService<WorkflowTaskWriter>(),
-            services.GetRequiredService<WorkflowNextTaskPlanner>(),
-            services.GetRequiredService<WorkflowAdvancementService>(),
-            services.GetRequiredService<WorkflowNotifier>(),
-            services.GetRequiredService<WorkflowListenerDispatcher>(),
-            services.GetRequiredService<WorkflowFormStartService>(),
-            services.GetRequiredService<WorkflowTriggerInitiatorDirectory>(),
-            denied,
-            services.GetRequiredService<ICurrentUser>(),
-            TimeProvider.System,
+            new WorkflowStartContextLoader(services.GetRequiredService<IFlowDefinitionRepository>(),
+                new WorkflowDefinitionStartGuard(services.GetRequiredService<IFlowDefinitionRepository>()),
+                services.GetRequiredService<IFlowEngineRepository>(), denied,
+                services.GetRequiredService<ICurrentUser>()),
+            services.GetRequiredService<WorkflowStartInstanceWriter>(),
+            services.GetRequiredService<WorkflowAutoStartService>(),
             services.GetRequiredService<IUnitOfWork>());
         var wait = new FlowEventWait
         {

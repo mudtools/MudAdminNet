@@ -2,10 +2,12 @@
   AiChatCompactionItem,
   AiChatId,
   AiContextUsage,
+  AiMyQuotaVo,
   AiPageResult,
   AiRuntimeInfo,
   AiSessionSummaryItem,
   AiSessionTurnsResult,
+  AiToolActionResult,
   AiUploadResult,
 } from '@mud/contracts/ai';
 
@@ -50,6 +52,8 @@ export enum AiApiPath {
   Config = '/ai/config',
   Consent = '/ai/consent',
   Preference = '/ai/preference',
+  /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
+  QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
   /** M4 提议 + 确认：工具动作确认/取消 */
   ToolAction = '/ai/tool/action',
@@ -68,14 +72,16 @@ export interface AiApi {
   grantConsent(): Promise<void>;
   /** 保存为文档（受控生成）：返回新文档 id，权限沿用 document:document:upload。 */
   generateDocument(payload: AiDocumentGeneratePayload): Promise<number>;
-  /** 确认文档提案（M4）：返回生成的文档 id；已处理/过期/越权会报可读错误。 */
-  confirmToolAction(actionId: AiChatId): Promise<number>;
+  /** 确认 AI 提案：返回执行结果（文档提案的 billCode 为文档 id）；已处理/过期/越权会报可读错误。 */
+  confirmToolAction(actionId: AiChatId): Promise<AiToolActionResult>;
   /** 取消文档提案（M4）：仅 Pending 可取消，已取消视为成功。 */
   cancelToolAction(actionId: AiChatId): Promise<boolean>;
   listSessions(
     pageNum?: number,
     pageSize?: number,
   ): Promise<AiPageResult<AiSessionSummaryItem>>;
+  /** 我的额度（权限 ai:chat:use；modelKey 为当前会话绑定模型） */
+  myQuota(modelKey: string): Promise<AiMyQuotaVo>;
   revokeConsent(): Promise<void>;
   rollbackTurn(sessionId: string): Promise<boolean>;
   savePreference(modelKey?: null | string): Promise<void>;
@@ -127,7 +133,7 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
     },
     generateDocument: async (payload) => await documentApi.generate(payload),
     confirmToolAction: async (actionId) =>
-      await http.post<number>(
+      await http.post<AiToolActionResult>(
         `${AiApiPath.ToolAction}/${encodeURIComponent(String(actionId))}/confirm`,
       ),
     cancelToolAction: async (actionId) =>
@@ -142,6 +148,10 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
         `${AiApiPath.Session}/list`,
         { params: { pageNum, pageSize } },
       ),
+    myQuota: async (modelKey) =>
+      await http.get<AiMyQuotaVo>(AiApiPath.QuotaMy, {
+        params: { modelKey },
+      }),
     sessionTurns: async (sessionId, beforeSeq, limit = 20) =>
       await http.get<AiSessionTurnsResult>(
         `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/turns`,

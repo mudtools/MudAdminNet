@@ -1,0 +1,19 @@
+using MudAdmin.Api.Contracts.Ai;
+
+namespace MudAdmin.Application.Ai;
+
+/// <summary>额度绑定分页（GET /ai/quota/page；支持主体 / 策略 / 模型 / 关键字过滤）</summary>
+public sealed record GetAiQuotaPageQuery(AiQuotaQueryFilter Query) : IQuery<PageResult<AiQuotaAssignmentVo>>;
+
+/// <summary>额度绑定详情（GET /ai/quota/{id}）</summary>
+public sealed record GetAiQuotaQuery(long Id) : IQuery<AiQuotaAssignmentVo?>;
+
+/// <summary>
+/// 当前用户的生效额度与今日已用量（GET /ai/quota/my）：角色与部门取登录态快照，
+/// 不查目录，保证与对话链路的解析结果完全一致。
+/// </summary>
+public sealed record GetMyAiQuotaQuery(
+    long UserId,
+    long? DeptId,
+    IReadOnlyCollection<long>? RoleIds,
+    string ModelKey) : IQuery<AiMyQuotaVo>;

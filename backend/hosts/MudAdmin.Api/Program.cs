@@ -21,11 +21,11 @@ using MudAdmin.Api.Serialization;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Api.Composition;
-using MudAdmin.Infrastructure.Configuration;
-using MudAdmin.Infrastructure.Hosting;
+using MudAdmin.Hosting.Configuration;
+using MudAdmin.Hosting;
 using MudAdmin.Install;
 using MudAdmin.Seeding;
-using MudAdmin.Infrastructure.Observability;
+using MudAdmin.Hosting.Observability;
 using MudAdmin.Platform.Scheduling.Broadcast;
 using MudAdmin.Platform.Scheduling.Composition;
 using MudAdmin.Platform.Scheduling.Execution;
@@ -45,6 +45,7 @@ using MudAdmin.Modules.OrgSync;
 using MudAdmin.Modules.OrgSync.Core;
 using MudAdmin.Modules.OrgSync.Jobs;
 using MudAdmin.Modules.Workflow;
+using MudAdmin.Modules.Workflow.Ai;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Options;
 
@@ -66,7 +67,7 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
     builder.Configuration.GetInstallConfigFileOverride());
 
 // 跨键一致性自检：把"要到运行期才爆炸"的组合配置提前到启动期（告警 + 拒绝启动两级）
-MudAdmin.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
+MudAdmin.Hosting.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
     builder.Configuration,
     builder.Environment.EnvironmentName,
     warning => Console.WriteLine($"[配置自检] {warning}"),
@@ -141,6 +142,7 @@ builder.Services.AddMudAdminDemoModule();
 builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
 builder.Services.AddOrgSyncCore(builder.Configuration);
 builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
+builder.Services.AddMudAdminWorkflowAiTools();
 
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
 
@@ -157,7 +159,9 @@ builder.Services.AddMudAdminInstall(builder.Configuration, builder.Environment.C
 builder.Services.AddMudAdminScheduling(builder.Configuration,
     typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
     AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
-    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly, OrgSyncJobsModule.Assembly);
+    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly, OrgSyncJobsModule.Assembly,
+    // 自动运行触发器：本端只用于创建/校验自定义任务时的执行器与 Schema 解析，不执行
+    typeof(MudAdmin.Ai.Automation.AiAgentRunExecutor).Assembly);
 
 // 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
 builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");
@@ -186,8 +190,9 @@ builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-api",
     tracing => tracing.AddAspNetCoreInstrumentation(),
     metrics => metrics.AddAspNetCoreInstrumentation());
 
-// 模型清单跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话）
+// 模型清单与额度配置的跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话/额度解析请求）
 builder.Services.AddMudAdminAiModelInvalidation();
+builder.Services.AddMudAdminAiQuotaInvalidation();
 builder.Services.AddMudAdminAiTools();
 builder.Services.AddSingleton<McpToolsetFactory>();
 builder.Services.AddSingleton<McpSessionStore>();
@@ -210,6 +215,13 @@ if (pushOptions.Enabled)
         sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
 }
+
+// 自动运行运行时：常驻轮询领取 Pending，执行引擎按任务策略驱动会话（宿主不限流，网关由 Ai:Automation 控制）
+builder.Services.AddScoped<MudAdmin.Application.System.SysMessageService>();
+builder.Services.AddScoped<MudAdmin.Api.Contracts.Push.IMessageService>(
+    sp => sp.GetRequiredService<MudAdmin.Application.System.SysMessageService>());
+builder.Services.AddScoped<MudAdmin.Api.Automation.AiAgentRunEngine>();
+builder.Services.AddHostedService<MudAdmin.Api.Automation.AiAgentRuntime>();
 
 // L2 动态解析当前 Redis 库号，避免热切换后持有旧 IDatabase
 

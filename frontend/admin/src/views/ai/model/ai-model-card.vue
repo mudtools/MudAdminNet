@@ -90,11 +90,14 @@ const apiKeyText = computed(() =>
     ? (props.record.apiKeyMasked ?? t('pages.ai.model.apiKeyConfigured'))
     : t('pages.ai.model.apiKeyMissing'),
 );
-const quotaText = computed(() =>
-  props.record.dailyQuota && props.record.dailyQuota > 0
-    ? t('pages.ai.model.dailyQuotaValue', { count: props.record.dailyQuota })
-    : t('pages.ai.model.unlimited'),
-);
+const quotaText = computed(() => {
+  const call = props.record.dailyCallLimit ?? 0;
+  const token = props.record.dailyTokenLimit ?? 0;
+  if (call <= 0 && token <= 0) {
+    return t('pages.ai.model.unlimited');
+  }
+  return t('pages.ai.model.dailyLimitValue', { call, token });
+});
 /**
  * 类型参数：只拼已配置的项（全空则不渲染该行，避免出现「温度 - · TopP -」这类噪声），
  * Embedding 展示维度，Rerank 无参数。

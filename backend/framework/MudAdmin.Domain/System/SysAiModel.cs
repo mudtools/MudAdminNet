@@ -37,8 +37,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>模型级上下文上限（0 表示只使用智能体编排预算）</summary>
     public const int MaxContextMessagesLimit = 200;
 
-    /// <summary>每用户每日调用上限的上限值（防止误填天文数字）</summary>
-    public const int MaxDailyQuota = 100_000;
+    /// <summary>每用户每日调用次数上限的取值上界（防止误填天文数字）</summary>
+    public const int MaxDailyCallLimit = 100_000;
+
+    /// <summary>每用户每日 token 上限的取值上界</summary>
+    public const int MaxDailyTokenLimit = 100_000_000;
 
     public const string ChatModelType = "Chat";
 
@@ -123,8 +126,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>有序降级链（JSON 字符串数组；空/null = 未配置）：主模型在“首字节前”失败时按顺序重试；每层合法性由用例层校验。</summary>
     public string? FallbackChainJson { get; set; }
 
-    /// <summary>每用户每日调用上限（0 = 不限；计数来自 sys_ai_usage 当日行数）</summary>
-    public int DailyQuota { get; set; }
+    /// <summary>模型级默认：每用户每日调用次数上限（0 = 不限；仅 Chat 生效）</summary>
+    public int DailyCallLimit { get; set; }
+
+    /// <summary>模型级默认：每用户每日 token 上限（0 = 不限；仅 Chat 生效）</summary>
+    public int DailyTokenLimit { get; set; }
 
     public string? Remark { get; set; }
 
@@ -147,7 +153,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     public static SysAiModel Create(string? modelKey, string? modelType, string? displayName, string? provider,
         string? baseUrl, string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages,
         string? systemPrompt, string? supportsTools, string? status, string? isDefault, string? remark,
-        IReadOnlyList<string>? fallbackChain = null, int? dailyQuota = null, string? supportsVision = null,
+        IReadOnlyList<string>? fallbackChain = null, int? dailyCallLimit = null, int? dailyTokenLimit = null,
+        string? supportsVision = null,
         double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null,
         string? reasoningEffort = null, string? reasoningOutput = null)
     {
@@ -191,7 +198,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             Status = NormalizeStatus(status),
             IsDefault = NormalizeFlag(isDefault, SystemConstants.No),
             FallbackChainJson = SerializeFallbackChain(fallbackChain, key),
-            DailyQuota = ClampQuota(dailyQuota),
+            DailyCallLimit = type == ChatModelType ? ClampCallLimit(dailyCallLimit) : 0,
+            DailyTokenLimit = type == ChatModelType ? ClampTokenLimit(dailyTokenLimit) : 0,
             Remark = TrimToNull(remark)
         };
     }
@@ -202,7 +210,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
-        string? supportsTools, string? remark, IReadOnlyList<string>? fallbackChain = null, int? dailyQuota = null,
+        string? supportsTools, string? remark, IReadOnlyList<string>? fallbackChain = null,
+        int? dailyCallLimit = null, int? dailyTokenLimit = null,
         string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
         int? maxOutputTokens = null, int? dimension = null, string? reasoningEffort = null,
         string? reasoningOutput = null)
@@ -272,10 +281,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         {
             SystemPrompt = TrimToNull(systemPrompt);
         }
-        if (dailyQuota.HasValue)
-        {
-            DailyQuota = ClampQuota(dailyQuota);
-        }
+        // 非 Chat 模型不参与对话配额，直接清零避免残留配置误导
+        DailyCallLimit = nextType == ChatModelType ? ClampCallLimit(dailyCallLimit ?? DailyCallLimit) : 0;
+        DailyTokenLimit = nextType == ChatModelType ? ClampTokenLimit(dailyTokenLimit ?? DailyTokenLimit) : 0;
         if (remark is not null)
         {
             Remark = TrimToNull(remark);
@@ -521,8 +529,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     private static int ClampContextMessages(int? maxContextMessages)
         => Math.Clamp(maxContextMessages ?? 0, 0, MaxContextMessagesLimit);
 
-    private static int ClampQuota(int? dailyQuota)
-        => Math.Clamp(dailyQuota ?? 0, 0, MaxDailyQuota);
+    private static int ClampCallLimit(int? value)
+        => Math.Clamp(value ?? 0, 0, MaxDailyCallLimit);
+
+    private static int ClampTokenLimit(int? value)
+        => Math.Clamp(value ?? 0, 0, MaxDailyTokenLimit);
 
     /// <summary>降级链序列化：去空白项、去重保序、限制层数并拒绝自环；空集合 / null → null，目标合法性与环由用例层校验。</summary>
     public static string? SerializeFallbackChain(IReadOnlyList<string>? fallbackChain, string selfKey)

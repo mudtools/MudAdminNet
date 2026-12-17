@@ -4,6 +4,7 @@ import type { JobLog } from '@/api/monitor/joblog/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   jobLogClean,
@@ -20,11 +21,16 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { confirmDeleteModal } from '@/utils/modal';
-import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
+import {
+  ClearOutlined,
+  DeleteOutlined,
+  RobotOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import { aiChatRoute, buildLogAskPrompt } from '../ask-ai';
 import { columns } from './job-log-columns';
 import JobLogDetailDrawer from './job-log-detail-drawer.vue';
 import JobLogSearchForm from './job-log-search.vue';
@@ -38,6 +44,7 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
+const router = useRouter();
 const searchFormRef = ref<InstanceType<typeof JobLogSearchForm>>();
 const tableLoading = ref(false);
 
@@ -122,6 +129,11 @@ watch(
 function handlePreview(record: JobLog) {
   drawerApi.setData({ record });
   drawerApi.open();
+}
+
+/** 深链到 AI 对话并预置日志上下文（不直接发送，由用户确认） */
+function askAi(record: JobLog) {
+  void router.push(aiChatRoute(buildLogAskPrompt(record)));
 }
 
 function handleClear() {
@@ -244,6 +256,13 @@ defineExpose({ reload });
                 @click.stop="handlePreview(row)"
               >
                 {{ $t('pages.common.preview') }}
+              </action-button>
+              <action-button
+                v-access:code="['ai:chat:use']"
+                :icon="h(RobotOutlined)"
+                @click.stop="askAi(row)"
+              >
+                {{ $t('pages.monitor.scheduler.log.askAi') }}
               </action-button>
             </template>
             <template #loading>

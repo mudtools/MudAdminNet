@@ -7,12 +7,16 @@ import type {
 } from 'vxe-table';
 
 import { computed, h, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
+  deleteCustomJob,
   jobExport,
   jobList,
+  pauseCustomJob,
   pauseJob,
   pauseJobs,
+  resumeCustomJob,
   resumeJob,
   resumeJobs,
 } from '@/api/monitor/job';
@@ -22,14 +26,19 @@ import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import {
   PauseCircleOutlined,
   PlayCircleOutlined,
+  PlusOutlined,
   ReloadOutlined,
+  RobotOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Popconfirm, Tag, Tooltip } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
+import { aiChatRoute, buildJobAskPrompt } from '../ask-ai';
+import { errorMessage } from '../shared';
 import JobDetailDrawer from './job-detail-drawer.vue';
+import JobFormModal from './job-form-modal.vue';
 import TriggerJobModal from './trigger-job-modal.vue';
 
 const emit = defineEmits<{
@@ -40,11 +49,18 @@ const emit = defineEmits<{
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
+const router = useRouter();
 
 const triggerTypeLabel: Record<JobInfo['triggerType'], string> = {
   cron: 'pages.monitor.scheduler.enum.cron',
   interval: 'pages.monitor.scheduler.enum.interval',
   manual: 'pages.monitor.scheduler.enum.manualOnly',
+};
+
+const syncStateLabel: Record<string, string> = {
+  executorMissing: 'pages.monitor.scheduler.enum.syncExecutorMissing',
+  pending: 'pages.monitor.scheduler.enum.syncPending',
+  synced: 'pages.monitor.scheduler.enum.syncSynced',
 };
 
 const columns: VxeGridProps['columns'] = [
@@ -54,8 +70,19 @@ const columns: VxeGridProps['columns'] = [
     width: 60,
     align: 'center',
   },
-  { field: 'name', title: 'pages.monitor.scheduler.job.name', minWidth: 180 },
+  {
+    field: 'name',
+    title: 'pages.monitor.scheduler.job.name',
+    minWidth: 180,
+    formatter: ({ row }) => displayNameOf(row),
+  },
   { field: 'group', title: 'pages.monitor.scheduler.job.group', width: 110 },
+  {
+    field: 'source',
+    title: 'pages.monitor.scheduler.job.source',
+    width: 170,
+    slots: { default: 'source' },
+  },
   {
     field: 'description',
     title: 'pages.monitor.scheduler.job.description',
@@ -152,6 +179,9 @@ const [JobDetailDrawerComp, jobDrawerApi] = useVbenDrawer({
 const [TriggerJobModalComp, triggerModalApi] = useVbenModal({
   connectedComponent: TriggerJobModal,
 });
+const [JobFormModalComp, jobFormApi] = useVbenModal({
+  connectedComponent: JobFormModal,
+});
 const groupOptions = ref<{ label: string; value: string }[]>([]);
 const selectedGroup = ref<string>();
 const manageable = ref(true);
@@ -160,6 +190,31 @@ const busy = ref(false);
 const manageHint = computed(() =>
   manageable.value ? '' : t('pages.monitor.scheduler.job.manageHint'),
 );
+
+/** 自定义任务展示名优先（执行端未同步时也有可读名称） */
+function displayNameOf(row: JobInfo): string {
+  return row.displayName ?? row.name;
+}
+
+function isCustom(row: JobInfo): boolean {
+  return row.source === 'custom' || !!row.jobId;
+}
+
+function customSyncState(row: JobInfo): null | string {
+  return isCustom(row) ? (row.syncState ?? 'pending') : null;
+}
+
+function syncStateMetaOf(
+  row: JobInfo,
+): null | { color: string; label: string } {
+  const state = customSyncState(row);
+  if (!state) {
+    return null;
+  }
+  const color =
+    state === 'synced' ? 'green' : state === 'pending' ? 'orange' : 'red';
+  return { color, label: t(syncStateLabel[state] ?? state) };
+}
 
 async function reload() {
   await tableRef.value?.commitProxy('query');
@@ -185,9 +240,78 @@ function openDetail(row: JobInfo) {
   jobDrawerApi.open();
 }
 
+/** 深链到 AI 对话并预置任务上下文（不直接发送，由用户确认） */
+function askAi(row: JobInfo) {
+  void router.push(aiChatRoute(buildJobAskPrompt(row)));
+}
+
 function openTrigger(row: JobInfo) {
   triggerModalApi.setData({ record: row });
   triggerModalApi.open();
+}
+
+function openAddJob() {
+  jobFormApi.setData({ record: null });
+  jobFormApi.open();
+}
+
+function openEditJob(row: JobInfo) {
+  jobFormApi.setData({ record: row });
+  jobFormApi.open();
+}
+
+function handleDeleteCustom(row: JobInfo) {
+  const jobId = row.jobId;
+  if (!jobId) {
+    window.message.error(t('pages.monitor.scheduler.job.customOnly'));
+    return;
+  }
+  window.modal.confirm({
+    title: t('pages.monitor.scheduler.job.deleteConfirm', {
+      name: displayNameOf(row),
+    }),
+    okType: 'danger',
+    onOk: async () => {
+      busy.value = true;
+      try {
+        await deleteCustomJob(jobId);
+        window.message.success(
+          t('pages.monitor.scheduler.job.deleteSuccess', {
+            name: displayNameOf(row),
+          }),
+        );
+        await reload();
+      } catch (caught) {
+        window.message.error(
+          errorMessage(caught, t('pages.monitor.scheduler.job.deleteFailed')),
+        );
+      } finally {
+        busy.value = false;
+      }
+    },
+  });
+}
+
+async function toggleCustomJob(row: JobInfo) {
+  const jobId = row.jobId;
+  if (!jobId) {
+    return;
+  }
+  busy.value = true;
+  try {
+    if (row.paused) {
+      await resumeCustomJob(jobId);
+    } else {
+      await pauseCustomJob(jobId);
+    }
+    await reload();
+  } catch (caught) {
+    window.message.error(
+      errorMessage(caught, t('pages.monitor.scheduler.job.actionFailed')),
+    );
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function handlePauseGroup() {
@@ -318,6 +442,13 @@ async function handleToggleJob(row: JobInfo) {
                 {{ $t('pages.monitor.scheduler.job.resumeGroup') }}
               </Button>
             </Popconfirm>
+            <Button
+              v-access:code="['monitor:job:add']"
+              :icon="h(PlusOutlined)"
+              @click="openAddJob"
+            >
+              {{ $t('pages.monitor.scheduler.job.add') }}
+            </Button>
             <ExportButton
               :api="jobExport"
               :file-name="$t('pages.monitor.scheduler.job.list')"
@@ -326,6 +457,25 @@ async function handleToggleJob(row: JobInfo) {
             <Button :icon="h(ReloadOutlined)" @click="reload">
               {{ $t('pages.common.refresh') }}
             </Button>
+          </div>
+        </template>
+        <template #source="{ row }">
+          <div class="flex flex-col items-start gap-1">
+            <Tag :color="isCustom(row) ? 'green' : 'default'">
+              {{
+                $t(
+                  isCustom(row)
+                    ? 'pages.monitor.scheduler.job.sourceCustom'
+                    : 'pages.monitor.scheduler.job.sourceSystem',
+                )
+              }}
+            </Tag>
+            <Tag
+              v-if="syncStateMetaOf(row)"
+              :color="syncStateMetaOf(row)?.color"
+            >
+              {{ syncStateMetaOf(row)?.label }}
+            </Tag>
           </div>
         </template>
         <template #triggerType="{ row }">
@@ -352,6 +502,20 @@ async function handleToggleJob(row: JobInfo) {
           <Tag v-else-if="!row.scheduled">
             {{ $t('pages.monitor.scheduler.enum.manualOnly') }}
           </Tag>
+          <Tooltip
+            v-else-if="row.triggerState === 'ERROR'"
+            :title="$t('pages.monitor.scheduler.enum.triggerErrorHint')"
+          >
+            <Tag color="red">
+              {{ $t('pages.monitor.scheduler.enum.triggerError') }}
+            </Tag>
+          </Tooltip>
+          <Tag v-else-if="row.triggerState === 'BLOCKED'" color="orange">
+            {{ $t('pages.monitor.scheduler.enum.triggerStateBlocked') }}
+          </Tag>
+          <Tag v-else-if="row.triggerState === 'COMPLETE'" color="default">
+            {{ $t('pages.monitor.scheduler.enum.triggerStateComplete') }}
+          </Tag>
           <Tag v-else :color="row.paused ? 'orange' : 'green'">
             {{
               $t(
@@ -373,6 +537,33 @@ async function handleToggleJob(row: JobInfo) {
         <template #action="{ row }">
           <div class="flex items-center gap-1">
             <action-button
+              v-if="isCustom(row)"
+              v-access:code="['monitor:job:edit']"
+              :disabled="busy"
+              @click="openEditJob(row)"
+            >
+              {{ $t('pages.monitor.scheduler.job.edit') }}
+            </action-button>
+            <action-button
+              v-if="isCustom(row)"
+              v-access:code="['monitor:job:remove']"
+              :disabled="busy"
+              @click="handleDeleteCustom(row)"
+            >
+              {{ $t('pages.monitor.scheduler.job.remove') }}
+            </action-button>
+            <Tooltip
+              v-if="isCustom(row) && customSyncState(row) !== 'synced'"
+              :title="$t('pages.monitor.scheduler.job.syncDisabledHint')"
+            >
+              <span>
+                <action-button v-access:code="['monitor:job:trigger']" disabled>
+                  {{ $t('pages.monitor.scheduler.job.trigger') }}
+                </action-button>
+              </span>
+            </Tooltip>
+            <action-button
+              v-else
               v-access:code="['monitor:job:trigger']"
               :disabled="!manageable || !row.registered"
               @click="openTrigger(row)"
@@ -384,9 +575,13 @@ async function handleToggleJob(row: JobInfo) {
               v-if="row.paused"
               v-access:code="['monitor:job:resume']"
               :disabled="
-                !manageable || busy || !row.scheduled || !row.registered
+                isCustom(row)
+                  ? busy
+                  : !manageable || busy || !row.scheduled || !row.registered
               "
-              @click="handleToggleJob(row)"
+              @click="
+                isCustom(row) ? toggleCustomJob(row) : handleToggleJob(row)
+              "
             >
               {{ $t('pages.monitor.scheduler.job.resume') }}
             </action-button>
@@ -394,14 +589,25 @@ async function handleToggleJob(row: JobInfo) {
               v-else
               v-access:code="['monitor:job:pause']"
               :disabled="
-                !manageable || busy || !row.scheduled || !row.registered
+                isCustom(row)
+                  ? busy
+                  : !manageable || busy || !row.scheduled || !row.registered
               "
-              @click="handleToggleJob(row)"
+              @click="
+                isCustom(row) ? toggleCustomJob(row) : handleToggleJob(row)
+              "
             >
               {{ $t('pages.monitor.scheduler.job.pause') }}
             </action-button>
             <action-button @click="openDetail(row)">
               {{ $t('pages.monitor.scheduler.job.detail') }}
+            </action-button>
+            <action-button
+              v-access:code="['ai:chat:use']"
+              :icon="h(RobotOutlined)"
+              @click="askAi(row)"
+            >
+              {{ $t('pages.monitor.scheduler.job.askAi') }}
             </action-button>
             <action-button
               v-access:code="['monitor:jobLog:list']"
@@ -415,5 +621,6 @@ async function handleToggleJob(row: JobInfo) {
     </div>
     <JobDetailDrawerComp />
     <TriggerJobModalComp />
+    <JobFormModalComp @reload="reload" />
   </div>
 </template>

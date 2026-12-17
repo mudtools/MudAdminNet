@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAgentPublish;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Install;
@@ -112,8 +113,17 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 
     private PublishSysAiAgentCommandHandler Publisher(ISysAiAgentRepository agents,
         ISysAiPromptRepository prompts, IAiAgentMcpStore mcp, IAiKnowledgeCatalog? knowledge = null)
-        => new(agents, _time, new AiAgentPublishValidator(agents, prompts, ModelCatalog(), mcp,
-            knowledge, Substitute.For<IAiKnowledgeBindingAuthorizer>()));
+        => new(agents, _time, new AiAgentPublishValidator(
+            new AiAgentPublishContextLoader(agents, [], []),
+            [
+                new PromptPublishRule(prompts),
+                new ModelPublishRule(ModelCatalog()),
+                new KnowledgePublishRule(knowledge is null ? [] : [knowledge],
+                    [Substitute.For<IAiKnowledgeBindingAuthorizer>()]),
+                new McpPublishRule(mcp, []),
+                new SubAgentPublishRule(agents, []),
+                new SkillPublishRule([], [], [])
+            ]));
 
     [Fact]
     public async Task 提示词Key唯一应包含逻辑删除墓碑()

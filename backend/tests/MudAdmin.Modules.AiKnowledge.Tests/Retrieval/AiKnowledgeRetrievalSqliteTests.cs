@@ -132,7 +132,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         // 两个分段各 3 token，预算 4：候选按分数降序，低分的第二段被裁掉。
-        var preview = await CreateRetriever(options: new AiRagOptions { CitationContextTokenBudget = 4 })
+        var preview = await CreatePreviewer(options: new AiRagOptions { CitationContextTokenBudget = 4 })
             .PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0));
 
         var item = Assert.Single(preview.Items);
@@ -160,7 +160,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         await _fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == DocumentId)
             .ExecuteAffrowsAsync();
 
-        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+        var preview = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: true));
 
         Assert.Empty(preview.Items);
         var retries = preview.Trace!.Stages.Where(stage => stage.Stage == "degraded_retry").ToArray();
@@ -174,7 +174,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         await SeedReadyDocumentAsync();
 
         // 「无命中问题」的查询向量余弦 0.7071：高于首轮 0.9、低于放宽后的 0.72，只有纯向量兜底能命中。
-        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0.9,
+        var preview = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0.9,
             query: "无命中问题"));
 
         var citation = Assert.Single(preview.Items);
@@ -230,7 +230,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             .Set(a => new AiKnowledgeRow { MetadataSchemaJson = """[{"key":"dept"}]""" })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
-        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateRetriever().PreviewAsync(
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreatePreviewer().PreviewAsync(
             PreviewRequest(includeTrace: false) with
             {
                 MetadataFilter = new AiMetadataFilter(
@@ -249,7 +249,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             .Set(a => new AiKnowledgeRow { MetadataSchemaJson = """[{"key":"dept","enum":["财务","研发"]}]""" })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
-        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreateRetriever().PreviewAsync(
+        var exception = await Assert.ThrowsAsync<ServiceException>(() => CreatePreviewer().PreviewAsync(
             PreviewRequest(includeTrace: false) with
             {
                 MetadataFilter = new AiMetadataFilter(
@@ -329,7 +329,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
         Assert.DoesNotContain(result.Citations, a => a.ChunkId == 301);
 
-        var preview = await CreateRetriever().PreviewAsync(new AiKnowledgePreviewBo
+        var preview = await CreatePreviewer().PreviewAsync(new AiKnowledgePreviewBo
         {
             KnowledgeIds = [KnowledgeId],
             Query = "第二段",
@@ -362,7 +362,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(new AiRerankResult([new AiRerankItem(1, 0.9), new AiRerankItem(0, 0.1)]));
 
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
@@ -373,7 +373,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Equal(1.0, result.Citations[0].Score, 6);
         Assert.Equal(300, result.Citations[1].ChunkId);
         await _rerank.Received(1).RerankAsync("rerank", "问题", Arg.Any<IReadOnlyList<string>>(),
-            Arg.Any<int>(), Arg.Any<CancellationToken>());
+            Arg.Any<int>(), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<AiRerankResult>(new ServiceException("重排服务不可用")));
 
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
@@ -397,12 +397,14 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         await CreateRetriever().RetrieveAsync(Request(threshold: 0));
         await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
 
         await CreateRetriever(options: new AiRagOptions { RerankEnabled = false })
             .RetrieveAsync(Request(threshold: 0, rerankModelKey: "rerank"));
         await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -419,7 +421,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         Assert.Equal(2, result.Citations.Count);
         await _rerank.DidNotReceive().RerankAsync(Arg.Any<string>(), Arg.Any<string>(),
-            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -427,19 +430,19 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(new AiRerankResult([new AiRerankItem(0, 0.9), new AiRerankItem(1, 0.1)]));
 
-        var unconfigured = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+        var unconfigured = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: true));
         Assert.Contains(unconfigured.Trace!.Stages,
             stage => stage.Stage == "rerank" && stage.Note == "未配置重排模型，按融合顺序截断");
 
-        var switchOff = await CreateRetriever(options: new AiRagOptions { RerankEnabled = false })
+        var switchOff = await CreatePreviewer(options: new AiRagOptions { RerankEnabled = false })
             .PreviewAsync(PreviewRequest(includeTrace: true, rerankModelKey: "rerank"));
         Assert.Contains(switchOff.Trace!.Stages,
             stage => stage.Stage == "rerank" && stage.Note == "重排总开关已关闭，按融合顺序截断");
 
-        var enabled = await CreateRetriever()
+        var enabled = await CreatePreviewer()
             .PreviewAsync(PreviewRequest(includeTrace: true, rerankModelKey: "rerank"));
         Assert.Contains(enabled.Trace!.Stages, stage => stage.Stage == "rerank" && stage.Note == null);
     }
@@ -627,7 +630,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
         _rerank.RerankAsync("rerank", Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<AiRerankResult>(new ServiceException("重排服务不可用")));
         var metrics = new MetricsRecorder();
         using (metrics)
@@ -733,7 +736,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
 
-        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: false));
+        var preview = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: false));
 
         Assert.Single(preview.Items);
         Assert.Null(preview.Trace);
@@ -744,10 +747,10 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
 
-        var plain = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: false));
+        var plain = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: false));
         Assert.All(plain.Items, item => Assert.Null(item.SimilarityBreakdown));
 
-        var traced = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+        var traced = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: true));
         var breakdown = Assert.IsType<AiKnowledgeSimilarityBreakdown>(
             Assert.Single(traced.Items).SimilarityBreakdown);
         Assert.InRange(breakdown.Term, 0d, 1d);
@@ -760,7 +763,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
 
-        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true));
+        var preview = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: true));
 
         var trace = Assert.IsType<AiKnowledgePreviewTrace>(preview.Trace);
         var vector = Assert.Single(trace.Channels,
@@ -783,7 +786,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
 
-        var preview = await CreateRetriever(options: PlainOptions()).PreviewAsync(PreviewRequest(includeTrace: true));
+        var preview = await CreatePreviewer(options: PlainOptions()).PreviewAsync(PreviewRequest(includeTrace: true));
 
         var keyword = Assert.Single(preview.Trace!.Channels, channel => channel.Channel == "keyword");
         Assert.Equal(0, keyword.HitCount);
@@ -795,7 +798,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     {
         await SeedReadyDocumentAsync();
 
-        var preview = await CreateRetriever().PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0.5));
+        var preview = await CreatePreviewer().PreviewAsync(PreviewRequest(includeTrace: true, threshold: 0.5));
 
         Assert.Contains(preview.Trace!.Stages,
             stage => stage.Stage == "postRetrieval" && stage.Note == "候选不足 2 条，跳过后处理");
@@ -825,7 +828,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var embeddings = embeddingClient ?? Substitute.For<IEmbeddingClient>();
         if (embeddingClient is null)
         {
-            embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
                 .Returns(call =>
                 {
                     ReadOnlyMemory<float> vector = call.ArgAt<IReadOnlyList<string>>(1)[0] == "无命中问题"
@@ -841,9 +845,43 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             NullLogger<AiKnowledgeRepository>.Instance);
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
-        return new AiKnowledgeRetriever(repository, catalog, models, embeddings, _rerank, resolver, accessGuard,
-            Options.Create(options ?? new AiRagOptions()), Substitute.For<ILogger<AiKnowledgeRetriever>>(),
-            currentUser, embeddingCache: embeddingCache);
+        return AiKnowledgeComposition.CreateRetriever(repository, catalog, models, embeddings, _rerank, resolver,
+            accessGuard, Options.Create(options ?? new AiRagOptions()), embeddingCache: embeddingCache);
+    }
+
+    private AiKnowledgePreviewer CreatePreviewer(long userId = 7, AiRagOptions? options = null,
+        IEmbeddingCache? embeddingCache = null, IEmbeddingClient? embeddingClient = null,
+        IAiKnowledgeQueryExpander? queryExpander = null)
+    {
+        var catalog = Substitute.For<IAiKnowledgeCatalog>();
+        catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
+        var models = Substitute.For<IAiModelCatalog>();
+        models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns([new AiModelCatalogItem(1, ModelKey, ModelKey, AiModelTypes.Embedding, false, true, 60, 2)]);
+        var embeddings = embeddingClient ?? Substitute.For<IEmbeddingClient>();
+        if (embeddingClient is null)
+        {
+            embeddings.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+                .Returns(call =>
+                {
+                    ReadOnlyMemory<float> vector = call.ArgAt<IReadOnlyList<string>>(1)[0] == "无命中问题"
+                        ? new float[] { 1, -1 }
+                        : new float[] { 1, 0 };
+                    return new AiEmbeddingResult(ModelKey, 2, [vector]);
+                });
+        }
+        var currentUser = new FixedAiUser(userId);
+        var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
+        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(options ?? new AiRagOptions()),
+            NullLogger<AiKnowledgeRepository>.Instance);
+        var resolver = Substitute.For<IAiVectorStoreResolver>();
+        resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
+        return AiKnowledgeComposition.CreatePreviewer(repository, catalog, models, embeddings, _rerank, resolver,
+            accessGuard, Options.Create(options ?? new AiRagOptions()), currentUser,
+            queryExpander: queryExpander, embeddingCache: embeddingCache);
     }
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,
@@ -892,7 +930,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         public List<IReadOnlyList<string>> Calls { get; } = [];
 
         public Task<AiEmbeddingResult> EmbedAsync(string modelKey, IReadOnlyList<string> inputs,
-            CancellationToken ct = default)
+            AiUsageContext? usage = null, CancellationToken ct = default)
         {
             Calls.Add(inputs.ToArray());
             var vectors = inputs

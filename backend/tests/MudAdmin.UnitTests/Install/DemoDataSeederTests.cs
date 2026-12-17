@@ -76,17 +76,20 @@ public sealed class DemoDataSeederTests : IDisposable
         var users = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
         await DemoDataSeeder.MarkAppliedAsync(_fsql, true, CancellationToken.None);
 
-        Assert.Equal(7, first.Depts);
+        Assert.Equal(8, first.Depts);
         Assert.Equal(3, first.Posts);
-        Assert.Equal(2, first.Roles);
+        Assert.Equal(3, first.Roles);
         Assert.Equal(1, first.BillRules);
-        Assert.Equal(2, users);
+        Assert.Equal(3, users.CreatedCount);
+        Assert.Single(users.Credentials);
+        Assert.Equal(InstallSeedData.DemoAccountUserName, users.Credentials[0].UserName);
 
         var second = await _seeder.SeedOrganizationAsync(_fsql, CancellationToken.None);
         var secondUsers = await _seeder.SeedUsersAsync(_fsql, CancellationToken.None);
 
         Assert.Equal(new DemoDataSeeder.DemoOrganizationResult(0, 0, 0, 0), second);
-        Assert.Equal(0, secondUsers);
+        Assert.Equal(0, secondUsers.CreatedCount);
+        Assert.Empty(secondUsers.Credentials);
 
         var flag = await _fsql.Select<SysConfig>()
             .Where(config => config.ConfigKey == InstallSeedData.DemoDataKey)
@@ -170,7 +173,9 @@ public sealed class DemoDataSeederTests : IDisposable
         Assert.Equal(1, second.Posts);
         Assert.Equal(1, second.Roles);
         Assert.Equal(1, second.BillRules);
-        Assert.Equal(1, secondUsers);
+        // 只删除了 test，恢复后只有 1 条新建记录；共享账号未删除故不再发放凭据
+        Assert.Equal(1, secondUsers.CreatedCount);
+        Assert.Empty(secondUsers.Credentials);
 
         Assert.Equal("0", (await _fsql.Select<SysDept>().Where(dept => dept.DeptId == deptId).FirstAsync())!.DelFlag);
         Assert.Equal("0", (await _fsql.Select<SysPost>().Where(post => post.PostId == postId).FirstAsync())!.DelFlag);
@@ -187,11 +192,15 @@ public sealed class DemoDataSeederTests : IDisposable
         var second = await _seeder.SeedAsync(_fsql, "demo", CancellationToken.None);
 
         Assert.False(first.AlreadyInstalled);
-        Assert.Equal(2, first.Users);
+        Assert.Equal(3, first.Users);
+        Assert.Contains(first.Messages,
+            message => message.Contains("共享账号", StringComparison.Ordinal)
+                       && message.Contains("仅本次展示", StringComparison.Ordinal));
         Assert.True(first.Menus > 0);
         Assert.True(second.AlreadyInstalled);
         Assert.Equal(0, second.Users);
-        Assert.Equal(2L, await _fsql.Select<SysUser>()
+        Assert.DoesNotContain(second.Messages, message => message.Contains("初始密码", StringComparison.Ordinal));
+        Assert.Equal(3L, await _fsql.Select<SysUser>()
             .Where(user => InstallSeedData.DemoUsers.Any(demo => demo.Id == user.UserId))
             .CountAsync());
     }
@@ -204,7 +213,7 @@ public sealed class DemoDataSeederTests : IDisposable
             _seeder.SeedAsync(_fsql, "demo", CancellationToken.None));
 
         Assert.Single(results, result => !result.AlreadyInstalled);
-        Assert.Equal(2, results.Single(result => !result.AlreadyInstalled).Users);
+        Assert.Equal(3, results.Single(result => !result.AlreadyInstalled).Users);
         Assert.Equal(0, results.Single(result => result.AlreadyInstalled).Users);
     }
 

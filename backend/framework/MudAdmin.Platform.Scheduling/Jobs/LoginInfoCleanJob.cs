@@ -16,7 +16,8 @@ namespace MudAdmin.Platform.Scheduling.Jobs;
 /// 登录日志只增不减，长期不清理会持续膨胀；与操作日志分开设置保留期，便于按审计要求独立调整。
 /// </para>
 /// </summary>
-[JobExecutor("loginInfoClean", Group = SchedulingConstants.DefaultGroup, Description = "清理超期登录日志")]
+[JobExecutor("loginInfoClean", Group = SchedulingConstants.DefaultGroup, Description = "清理超期登录日志", CustomSchedulable = true,
+    ParamsSchema = "{\"type\":\"object\",\"additionalProperties\":false}")]
 public sealed partial class LoginInfoCleanJob(
     ILogger<LoginInfoCleanJob> logger,
     IJobRetryPolicy retryPolicy,

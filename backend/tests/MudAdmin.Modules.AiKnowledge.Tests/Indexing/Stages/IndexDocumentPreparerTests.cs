@@ -1,0 +1,187 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Options;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
+
+public sealed class IndexDocumentPreparerTests
+{
+    private const long KnowledgeId = 100;
+    private const long DocumentId = 200;
+    private const string ModelKey = "embedding";
+    private static readonly DateTime Now = new(2026, 12, 16, 8, 0, 0, DateTimeKind.Utc);
+
+    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
+    private readonly IDocumentTextExtractor _extractor = Substitute.For<IDocumentTextExtractor>();
+
+    [Fact]
+    public async Task 文件缺失或空文件或超过大小上限应拒绝()
+    {
+        _fileReader.ReadAsync(300, Arg.Any<CancellationToken>()).Returns((StoredFileContent?)null);
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() =>
+            CreatePreparer().PrepareAsync(CreateContext(), CancellationToken.None));
+
+        _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent([], "text/plain", "文件.txt", 1));
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() =>
+            CreatePreparer().PrepareAsync(CreateContext(), CancellationToken.None));
+
+        _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent(new byte[101], "text/plain", "文件.txt", 1));
+        await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() =>
+            CreatePreparer(new AiRagOptions { MaxDocumentBytes = 100 })
+                .PrepareAsync(CreateContext(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 抽取失败应记录OCR分类并附带增强档指引()
+    {
+        SetupReadableFile();
+        _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(new DocumentTextResult("", false, "没有识别到文字")
+            {
+                OcrFailureKind = DocumentOcrFailureKind.NoTextFound
+            });
+        var context = CreateContext();
+
+        var exception = await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() =>
+            CreatePreparer().PrepareAsync(context, CancellationToken.None));
+
+        Assert.Contains("增强", exception.Message);
+        Assert.Equal(DocumentOcrFailureKind.NoTextFound, context.OcrFailureKind);
+    }
+
+    [Fact]
+    public async Task 抽取截断应明确失败()
+    {
+        SetupReadableFile();
+        _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("文本", truncated: true));
+
+        var exception = await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() =>
+            CreatePreparer().PrepareAsync(CreateContext(), CancellationToken.None));
+
+        Assert.Contains("字符上限", exception.Message);
+    }
+
+    [Fact]
+    public async Task 摘要一致且存在上一代可复用分段时应跳过抽取()
+    {
+        SetupReadableFile();
+        var context = CreateContext();
+        context.Document.IndexDigest = IndexDigest.ComputeIndexDigest(new byte[10],
+            context.Knowledge, context.Document.OcrMode, new AiRagOptions());
+        context.Document.IndexGeneration = 2;
+        _repository.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
+            [
+                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, 1, null, null, null, true, "", null, null,
+                    null, null, null)
+            ]));
+
+        var prepared = await CreatePreparer().PrepareAsync(context, CancellationToken.None);
+
+        Assert.NotNull(prepared.ReusableChunks);
+        Assert.Single(prepared.ReusableChunks!);
+        Assert.Null(prepared.Extracted);
+        await _extractor.DidNotReceive().ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 视觉转录关闭时应保留不可读页并写注记()
+    {
+        SetupReadableFile();
+        _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("正文") with { UnreadablePages = [2] });
+        var context = CreateContext(ocrMode: AiKnowledgeOcrMode.Vision);
+        var transcriber = Substitute.For<IAiKnowledgeVisionTranscriber>();
+        var renderer = Substitute.For<IDocumentPageRenderer>();
+
+        var prepared = await CreatePreparer(new AiRagOptions
+        {
+            VisionTranscriptionEnabled = false
+        }, transcriber: transcriber, renderer: renderer).PrepareAsync(context, CancellationToken.None);
+
+        Assert.Equal([2], prepared.Extracted!.UnreadablePages);
+        Assert.Contains("总开关已关闭", prepared.Extracted.Note);
+        await transcriber.DidNotReceive().TranscribeAsync(Arg.Any<long>(), Arg.Any<string?>(),
+            Arg.Any<string>(), Arg.Any<IReadOnlyList<DocumentPageImage>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 视觉转录成功应拼接正文并移除已覆盖不可读页()
+    {
+        SetupReadableFile();
+        _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("本地正文") with { UnreadablePages = [2] });
+        var context = CreateContext(ocrMode: AiKnowledgeOcrMode.Vision, fileName: "文件.pdf");
+        var transcriber = Substitute.For<IAiKnowledgeVisionTranscriber>();
+        transcriber.TranscribeAsync(Arg.Any<long>(), Arg.Any<string?>(), Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<DocumentPageImage>>(), Arg.Any<CancellationToken>())
+            .Returns(new AiVisionTranscriptionResult("视觉页文本", null));
+        var renderer = Substitute.For<IDocumentPageRenderer>();
+        renderer.RenderAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<IReadOnlyList<int>>(), Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<DocumentPageImage>>(
+            [
+                new DocumentPageImage(2, "image/png", [1, 2, 3])
+            ]));
+
+        var prepared = await CreatePreparer(new AiRagOptions
+        {
+            VisionTranscriptionEnabled = true,
+            VisionBudgetSeconds = 0
+        }, transcriber, renderer).PrepareAsync(context, CancellationToken.None);
+
+        Assert.Contains("本地正文\n视觉页文本", prepared.Extracted!.Text);
+        Assert.Empty(prepared.Extracted.UnreadablePages);
+        Assert.Contains(prepared.Extracted.Sections, section => section.Heading == "视觉转录");
+        Assert.Contains("第 2 页由视觉模型转录", prepared.Extracted.Note);
+    }
+
+    private void SetupReadableFile()
+    {
+        _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
+            .Returns(new StoredFileContent(new byte[10], "text/plain", "文件.txt", 1));
+        _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("正文"));
+    }
+
+    private IndexDocumentPreparer CreatePreparer(AiRagOptions? rag = null,
+        IAiKnowledgeVisionTranscriber? transcriber = null, IDocumentPageRenderer? renderer = null)
+        => new(_repository, _fileReader, _extractor,
+            transcriber is null ? [] : [transcriber], renderer is null ? [] : [renderer],
+            Options.Create(rag ?? new AiRagOptions()), NullLogger<IndexDocumentPreparer>.Instance);
+
+    private static AiKnowledgeIndexRunContext CreateContext(string? ocrMode = null, string fileName = "文件.txt")
+    {
+        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = KnowledgeId;
+        var document = AiKnowledgeDocument.Create(KnowledgeId, 300, fileName, "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}", ocrMode: ocrMode);
+        document.Id = DocumentId;
+        return new AiKnowledgeIndexRunContext(DocumentId, CancellationToken.None)
+        {
+            Document = document,
+            Knowledge = knowledge,
+            Lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, fileName, "text/plain", 10, 1, 1,
+                Now.AddMinutes(5))
+        };
+    }
+}

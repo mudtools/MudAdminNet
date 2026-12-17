@@ -74,8 +74,11 @@ public class SysAiModelVo
     /// <summary>有序降级链（≤3 层；空 = 未配置降级；替代原单层 FallbackModelKey）</summary>
     public IReadOnlyList<string>? FallbackChain { get; set; }
 
-    /// <summary>每用户每日调用上限（0 = 不限）</summary>
-    public int DailyQuota { get; set; }
+    /// <summary>模型级默认：每用户每日调用次数上限（0 = 不限；仅 Chat 生效）</summary>
+    public int DailyCallLimit { get; set; }
+
+    /// <summary>模型级默认：每用户每日 token 上限（0 = 不限；仅 Chat 生效）</summary>
+    public int DailyTokenLimit { get; set; }
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
@@ -165,8 +168,11 @@ public class SysAiModelBo
     /// <summary>有序降级链（≤3 层；null/空 = 清除降级；仅 Chat 可配）</summary>
     public IReadOnlyList<string>? FallbackChain { get; set; }
 
-    /// <summary>每用户每日调用上限（0/不传 = 不限）</summary>
-    public int? DailyQuota { get; set; }
+    /// <summary>模型级默认：每用户每日调用次数上限（0/不传 = 不限；仅 Chat 生效）</summary>
+    public int? DailyCallLimit { get; set; }
+
+    /// <summary>模型级默认：每用户每日 token 上限（0/不传 = 不限；仅 Chat 生效）</summary>
+    public int? DailyTokenLimit { get; set; }
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAgentPublish;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -86,10 +87,26 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         return catalog;
     }
 
+    private static AiAgentPublishValidator Validator(ISysAiAgentRepository agents, ISysAiPromptRepository prompts,
+        IAiModelCatalog models, IAiAgentMcpStore mcp, IAiKnowledgeCatalog? knowledge = null,
+        IAiKnowledgeBindingAuthorizer? authorizer = null, IAiMcpServerDirectory? directory = null,
+        IAiAgentSubAgentStore? subAgentStore = null)
+        => new(
+            new AiAgentPublishContextLoader(agents, subAgentStore is null ? [] : [subAgentStore], []),
+            [
+                new PromptPublishRule(prompts),
+                new ModelPublishRule(models),
+                new KnowledgePublishRule(knowledge is null ? [] : [knowledge],
+                    authorizer is null ? [] : [authorizer]),
+                new McpPublishRule(mcp, directory is null ? [] : [directory]),
+                new SubAgentPublishRule(agents, subAgentStore is null ? [] : [subAgentStore]),
+                new SkillPublishRule([], [], [])
+            ]);
+
     private PublishSysAiAgentCommandHandler Publisher(ISysAiAgentRepository agents, ISysAiPromptRepository prompts,
         IAiMcpServerDirectory? directory = null, IAiModelCatalog? models = null,
         IAiKnowledgeCatalog? knowledge = null, IAiAgentSubAgentStore? subAgentStore = null)
-        => new(agents, _time, new AiAgentPublishValidator(agents, prompts, models ?? Models(), _mcp,
+        => new(agents, _time, Validator(agents, prompts, models ?? Models(), _mcp,
             knowledge ?? Knowledge(), Substitute.For<IAiKnowledgeBindingAuthorizer>(), directory, subAgentStore));
 
     private static AiAgentDraftConfig Config() => new(
@@ -409,7 +426,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>(
                 ids.Select(id => new AiKnowledgeHealth(id, $"库{id}", true, true, true, 1024, 1, 1, 0, 0))
                     .ToArray()));
-        var validator = new AiAgentPublishValidator(agents, prompts, Models(), _mcp, catalog,
+        var validator = Validator(agents, prompts, Models(), _mcp, catalog,
             Substitute.For<IAiKnowledgeBindingAuthorizer>());
         return (await validator.ValidateAsync(agent, version, CancellationToken.None)).Check;
     }

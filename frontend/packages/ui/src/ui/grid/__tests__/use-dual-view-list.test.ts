@@ -182,6 +182,59 @@ describe('useDualViewList', () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
+  it('传入 persistKey 时记住视图模式，重新进入可恢复', async () => {
+    localStorage.clear();
+    const api = setup({
+      fetch: vi.fn().mockResolvedValue(page([], 0)),
+      persistKey: 'ai-model',
+    });
+    await flushPromises();
+
+    api.viewMode.value = 'table';
+    await flushPromises();
+    expect(localStorage.getItem('mud:view-mode:ai-model')).toBe('table');
+
+    // 新实例（如刷新页面）应读回上次保存的模式
+    const restored = setup({
+      fetch: vi.fn().mockResolvedValue(page([], 0)),
+      persistKey: 'ai-model',
+    });
+    expect(restored.viewMode.value).toBe('table');
+    localStorage.clear();
+  });
+
+  it('未提供 persistKey 时不读写本地存储', async () => {
+    localStorage.clear();
+    const api = setup({ fetch: vi.fn().mockResolvedValue(page([], 0)) });
+    await flushPromises();
+
+    api.viewMode.value = 'table';
+    await flushPromises();
+    expect(localStorage.getItem('mud:view-mode:ai-model')).toBeNull();
+  });
+
+  it('记住表格视图时首屏不预取卡片数据', async () => {
+    localStorage.setItem('mud:view-mode:table-first', 'table');
+    const fetch = vi.fn().mockResolvedValue(page([], 0));
+    const api = setup({ fetch, persistKey: 'table-first' });
+    await flushPromises();
+
+    expect(api.viewMode.value).toBe('table');
+    expect(fetch).not.toHaveBeenCalled();
+    localStorage.clear();
+  });
+
+  it('本地存储值非法时回落到卡片视图', () => {
+    localStorage.setItem('mud:view-mode:bad', 'grid');
+    const api = setup({
+      fetch: vi.fn().mockResolvedValue(page([], 0)),
+      persistKey: 'bad',
+    });
+
+    expect(api.viewMode.value).toBe('card');
+    localStorage.clear();
+  });
+
   it('权限不足等场景下 fetch 返回 undefined 视为空页', async () => {
     const api = setup({ fetch: () => undefined });
     await flushPromises();

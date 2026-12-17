@@ -4,10 +4,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Filters;
 using MudAdmin.Application.Ai;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
-using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Api.Controllers.Ai;
 
@@ -40,21 +40,21 @@ public sealed class AiToolController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>
-    /// 确认 AI 文档提案（POST /ai/tool/action/{id}/confirm）：
-    /// 只有提案归属者且具备文档上传权限才可能确认；实际写入复用文档中心生成命令。
+    /// 确认 AI 提案（POST /ai/tool/action/{id}/confirm）：
+    /// 权限按提案业务种类分流（文档上传 / 流程发起 / 待办办理），归属与状态校验在执行命令内完成。
     /// </summary>
     [HttpPost("action/{id:long}/confirm")]
     [ClientAccess("admin,biz", "pc,app")]
-    [OperLog("AI 工具", BusinessType.Insert, Action = "确认文档提案", Target = "AI 工具")]
-    [RequirePermission("document:document:upload")]
-    public async Task<R<long>> ConfirmAction(long id, CancellationToken ct)
+    [OperLog("AI 工具", BusinessType.Insert, Action = "确认AI提案", Target = "AI 工具")]
+    [RequireAiToolActionPermission]
+    public async Task<R<AiToolActionResult>> ConfirmAction(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new ConfirmAiToolActionCommand(id), ct));
 
-    /// <summary>取消 AI 文档提案（POST /ai/tool/action/{id}/cancel；仅 Pending 可取消）</summary>
+    /// <summary>取消 AI 提案（POST /ai/tool/action/{id}/cancel；仅 Pending 可取消）</summary>
     [HttpPost("action/{id:long}/cancel")]
     [ClientAccess("admin,biz", "pc,app")]
-    [OperLog("AI 工具", BusinessType.Update, Action = "取消文档提案", Target = "AI 工具")]
-    [RequirePermission("document:document:upload")]
+    [OperLog("AI 工具", BusinessType.Update, Action = "取消AI提案", Target = "AI 工具")]
+    [RequireAiToolActionPermission]
     public async Task<R<bool>> CancelAction(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new CancelAiToolActionCommand(id), ct));
 }

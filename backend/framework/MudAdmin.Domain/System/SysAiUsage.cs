@@ -15,6 +15,9 @@ public class SysAiUsage : AuditableEntity
     /// <summary>调用者（数据权限隔离与"每用户每日配额"判定依据）</summary>
     public long UserId { get; set; }
 
+    /// <summary>调用发生时的用户部门快照（后台任务为 null；看板按部门聚合基于快照，不随部门调动漂移）</summary>
+    public long? DeptId { get; set; }
+
     /// <summary>实际服务的模型标识</summary>
     public string ModelKey { get; set; } = string.Empty;
 
@@ -35,6 +38,9 @@ public class SysAiUsage : AuditableEntity
 
     /// <summary>降级来源模型标识（未降级为 null）</summary>
     public string? DegradedFrom { get; set; }
+
+    /// <summary>场景标识（对话/索引/检索/记忆）；历史行可为空，读侧按对话归并</summary>
+    public string? Scene { get; set; }
 
     /// <summary>输入 token（上游未返回用量时为 0）</summary>
     public int InputTokens { get; set; }

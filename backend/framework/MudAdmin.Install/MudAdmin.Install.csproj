@@ -13,7 +13,7 @@
     <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
     <ProjectReference Include="..\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
-    <ProjectReference Include="..\MudAdmin.Infrastructure.Hosting\MudAdmin.Infrastructure.Hosting.csproj" />
+    <ProjectReference Include="..\MudAdmin.Hosting\MudAdmin.Hosting.csproj" />
     <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
     <ProjectReference Include="..\MudAdmin.Caching.Redis\MudAdmin.Caching.Redis.csproj" />
     <ProjectReference Include="..\MudAdmin.Platform.Scheduling\MudAdmin.Platform.Scheduling.csproj" />
@@ -23,6 +23,7 @@
     <PackageReference Include="FreeSql" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
 
   <!-- 安装向导 internal 成员（InstallService 内部方法 / InstallConfigWriter / InstallSecretProvisioner）仅 UnitTests 直接使用 -->

@@ -39,6 +39,8 @@ public sealed class JobOverviewQueryTests : IDisposable
             .Build();
         _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<SysJobLog>();
+        // 失败 Top5 现左连 sys_job 回填自定义任务展示名（无匹配时回落 JobName）
+        _fsql.CodeFirst.SyncStructure<SysJob>();
         SnowflakeId.Initialize();
 
         _fsql.Insert(new List<SysJobLog>

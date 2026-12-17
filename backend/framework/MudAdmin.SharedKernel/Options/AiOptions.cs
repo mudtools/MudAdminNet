@@ -49,7 +49,7 @@ public sealed class AiOptions
     /// <summary>工具运行时护栏（内部调优，不落配置文件）</summary>
     public AiToolRuntimeOptions Tools { get; set; } = new();
 
-    /// <summary>文件型技能包（配置节 Ai:Skill；须登记 config.manifest.json）</summary>
+    /// <summary>文件型技能（配置节 Ai:Skill；须登记 config.manifest.json）</summary>
     public AiSkillOptions Skill { get; set; } = new();
 
     /// <summary>系统文档只读工具（部署键只保留 Ai:DocumentTools:Enabled）</summary>
@@ -57,6 +57,40 @@ public sealed class AiOptions
 
     /// <summary>平台槽位提示词（部署键只保留 Ai:PromptSlots:Enabled 熔断开关）</summary>
     public AiPromptSlotOptions PromptSlots { get; set; } = new();
+
+    /// <summary>自动任务运行时（Ai:Automation）：总开关默认关闭，开启后定时触发才落运行记录</summary>
+    public AiAutomationOptions Automation { get; set; } = new();
+}
+
+/// <summary>
+/// AI 自动任务运行时护栏（Ai:Automation）：仅"改文件 + 重启"才该变的部署级开关，
+/// 任务级策略（白名单/预算/身份模式）在 sys_job.job_params，不在此处。
+/// </summary>
+public sealed class AiAutomationOptions
+{
+    /// <summary>总开关；false 时执行器拒绝投递运行记录（默认关闭，开启需显式治理确认）</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>运行时并发上限（同时运行的实例数；超限任务留在 Pending 等下一轮）</summary>
+    public int MaxConcurrentRuns { get; set; } = 2;
+
+    /// <summary>失败后可重试次数上限（超过转 Failed）</summary>
+    public int MaxAttempts { get; set; } = 3;
+
+    /// <summary>任务未指定轮次预算时的默认值</summary>
+    public int MaxTurnsDefault { get; set; } = 10;
+
+    /// <summary>任务未指定墙钟超时的默认值（秒）</summary>
+    public int TimeoutSecondsDefault { get; set; } = 300;
+
+    /// <summary>运行租约与续期间隔（秒）；超时视为实例掉线，可被回收重领</summary>
+    public int LeaseSeconds { get; set; } = 30;
+
+    /// <summary>运行时轮询间隔（秒）；触发端与运行端跨进程，实时性由此保证</summary>
+    public int PollSeconds { get; set; } = 5;
+
+    /// <summary>Pending 拾取延迟（秒）：刚落库的记录延迟一个周期再被领取，避免同进程内自我唤醒</summary>
+    public int PickupDelaySeconds { get; set; } = 10;
 }
 
 /// <summary>
@@ -91,12 +125,12 @@ public sealed class AiToolRuntimeOptions
 }
 
 /// <summary>
-/// 文件型技能包护栏（Ai:Skill，须登记 config.manifest.json）：
+/// 文件型技能护栏（Ai:Skill，须登记 config.manifest.json）：
 /// 只允许"提示词指令包 + 只读资源注入"，不支持任意脚本执行。
 /// </summary>
 public sealed class AiSkillOptions
 {
-    /// <summary>技能包管理面写操作（上传/启停/删除）总开关；关闭后命令层统一拦截</summary>
+    /// <summary>技能管理面写操作（上传/启停/删除）总开关；关闭后命令层统一拦截</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>ZIP 包字节上限</summary>

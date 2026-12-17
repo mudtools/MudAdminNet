@@ -99,41 +99,22 @@ public class MetadataExtractorTests
     }
 
     [Fact]
-    public async Task 调用失败应归还预扣配额并只留注记()
+    public async Task 调用失败应只留注记且不抛出()
     {
-        var quota = Substitute.For<IAiQuotaReserver>();
-        quota.TryReserveAsync(Arg.Any<long>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(true);
-        var extractor = Create("{}", out _, quotaReserver: quota, dailyQuota: 100,
-            clientOverride: new ThrowingChatClient());
+        // 索引期内部调用不占对话配额：失败只落账，不再预扣/归还
+        var extractor = Create("{}", out _, clientOverride: new ThrowingChatClient());
 
         var result = await extractor.ExtractAsync(Request());
 
         Assert.Null(result.FieldsJson);
         Assert.Contains("抽取失败", result.Note);
-        await quota.Received(1).ReleaseAsync(7, "chat", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task 配额不足应跳过调用并留注记()
-    {
-        var quota = Substitute.For<IAiQuotaReserver>();
-        quota.TryReserveAsync(Arg.Any<long>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(false);
-        var extractor = Create("{}", out var client, quotaReserver: quota, dailyQuota: 100);
-
-        var result = await extractor.ExtractAsync(Request());
-
-        Assert.Null(result.FieldsJson);
-        Assert.Contains("配额不足", result.Note);
-        Assert.Equal(0, client.CallCount);
     }
 
     private static AiMetadataExtractionRequest Request()
         => new(Schema, "本制度规定了考勤与请假流程。", 7);
 
     private static MetadataExtractor Create(string reply, out ScriptedChatClient client,
-        IAiQuotaReserver? quotaReserver = null, int dailyQuota = 0, IChatClient? clientOverride = null)
+        IChatClient? clientOverride = null)
     {
         var repository = Substitute.For<ISysAiModelRepository>();
         repository.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>())
@@ -149,13 +130,12 @@ public class MetadataExtractorTests
                 MaxContextMessages = 20,
                 Temperature = 0,
                 TopP = 0.9,
-                MaxOutputTokens = 400,
-                DailyQuota = dailyQuota
+                MaxOutputTokens = 400
             });
         client = new ScriptedChatClient(reply);
         var provider = Substitute.For<IAiChatClientProvider>();
         provider.GetClient(Arg.Any<AiModelDescriptor>()).Returns(clientOverride ?? client);
-        return new MetadataExtractor(repository, provider, NullLogger<MetadataExtractor>.Instance, quotaReserver);
+        return new MetadataExtractor(repository, provider, NullLogger<MetadataExtractor>.Instance);
     }
 
     private sealed class ScriptedChatClient(string reply) : IChatClient

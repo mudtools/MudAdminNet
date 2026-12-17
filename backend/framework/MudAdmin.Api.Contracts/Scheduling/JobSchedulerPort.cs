@@ -16,6 +16,13 @@ public interface IJobScheduler
     /// <summary>触发某个已注册的执行器（按执行器名找到 JobKey 后 TriggerJob）</summary>
     Task TriggerAsync(string executorName, string? jobParams = null, string? wfContext = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// 按 JobKey + 分组触发任务（自定义定时任务寻址用；系统任务继续走 <see cref="TriggerAsync"/>）。
+    /// 只叠加本次显式提供的参数与上下文，未传的键沿用 JobDetail 持久值。
+    /// </summary>
+    Task TriggerByKeyAsync(string jobKey, string group, string? jobParams = null, string? wfContext = null,
+        CancellationToken ct = default);
+
     /// <summary>暂停指定分组（或全部）任务</summary>
     Task PauseAsync(string group = "mudadmin", CancellationToken ct = default);
 
@@ -35,6 +42,8 @@ public interface IJobScheduler
 /// <summary>
 /// 单个任务在调度器中的运行态描述（对应 Quartz JobDetail + Trigger 投影）。
 /// <paramref name="Name"/>/<paramref name="Group"/> 即 Quartz JobKey；<paramref name="ExecutorName"/> 取 JobDataMap。
+/// <paramref name="TriggerState"/> 为 Quartz TriggerState 名称（NORMAL/PAUSED/ERROR/COMPLETE/BLOCKED；无触发器为 null），
+/// 用于区分「人为暂停」与「触发器异常」。
 /// </summary>
 public sealed record JobScheduleItem(
     string Name,
@@ -48,7 +57,9 @@ public sealed record JobScheduleItem(
     bool Paused,
     string? JobParams = null,
     int MaxRetryTimes = JobRetryDefaults.MaxRetryTimes,
-    int RetryInterval = JobRetryDefaults.RetryInterval)
+    int RetryInterval = JobRetryDefaults.RetryInterval,
+    string? DisplayName = null,
+    string? TriggerState = null)
 {
     /// <summary>是否有触发器（false 表示只能手动触发）</summary>
     public bool Scheduled => !string.Equals(TriggerType, "manual", StringComparison.Ordinal);

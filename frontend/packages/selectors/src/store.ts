@@ -52,6 +52,7 @@ export function createSelectorStore(config: SelectorStoreConfig) {
   const groupId = ref<string>();
   const status = ref<string | undefined>(config.defaultStatus || undefined);
   const groups = shallowRef<SelectorGroup[]>();
+  const groupsError = ref('');
   const groupsLoading = ref(false);
   const selectedKeys = ref<string[]>([]);
   /** 已选/已查询对象；`reactive(Map)` 让“补到名字”能驱动已选面板刷新 */
@@ -121,6 +122,7 @@ export function createSelectorStore(config: SelectorStoreConfig) {
     total.value = 0;
     loading.value = false;
     error.value = '';
+    groupsError.value = '';
   }
 
   async function search() {
@@ -278,13 +280,16 @@ export function createSelectorStore(config: SelectorStoreConfig) {
       return;
     }
     groupsLoading.value = true;
+    groupsError.value = '';
     try {
       groups.value = await source.groups();
     } catch (caught) {
-      // 分组只是筛选辅助：失败时退化为不过滤，不阻塞选择
+      // 分组只是筛选辅助：失败时展示可重试提示，不阻塞候选列表查询
       groups.value = undefined;
       if (shouldDegrade(caught)) {
         degrade();
+      } else {
+        groupsError.value = messageOf(caught);
       }
     } finally {
       groupsLoading.value = false;
@@ -304,6 +309,7 @@ export function createSelectorStore(config: SelectorStoreConfig) {
     status.value = config.defaultStatus || undefined;
     loading.value = false;
     error.value = '';
+    groupsError.value = '';
     limitNotified = false;
   }
 
@@ -321,6 +327,7 @@ export function createSelectorStore(config: SelectorStoreConfig) {
     error,
     groupId,
     groups,
+    groupsError,
     groupsLoading,
     hasMore,
     /** 取已选/已缓存对象；未解析时返回 undefined，UI 用 key 占位 */

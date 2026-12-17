@@ -21,6 +21,8 @@ import {
 import {
   createUserSelectorSource,
   userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
 } from '@/components/selectors';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
@@ -215,9 +217,11 @@ async function handleClosed() {
       <FormItem :label="$t('pages.system.dept.leader')" name="leader">
         <SelectorField
           :columns="userSelectorColumns($t)"
+          :labels="userSelectorLabels($t)"
           :model-value="formData.leader"
           :placeholder="$t('pages.system.dept.leaderPlaceholderSelect')"
           :source="userSource"
+          :status-options="userStatusOptions($t)"
           :title="$t('pages.system.dept.leader')"
           @update:model-value="
             (value) =>
