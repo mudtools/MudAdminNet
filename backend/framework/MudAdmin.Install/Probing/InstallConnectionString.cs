@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 
 namespace MudAdmin.Install;
@@ -100,22 +97,4 @@ public static partial class InstallConnectionString
         builder.Append(",abortConnect=false");
         return builder.ToString();
     }
-
-    /// <summary>IPv6 端点回写为 [地址]，与连接串写法一致。</summary>
-    public static string FormatIpHost(IPEndPoint endpoint)
-        => endpoint.AddressFamily == AddressFamily.InterNetworkV6
-            ? $"[{endpoint.Address}]"
-            : endpoint.Address.ToString();
-
-    /// <summary>Redis 连接串中的 IPv6 端点解析（与运行期使用同一 ConfigurationOptions 解析器）。</summary>
-    internal static (string Host, int Port) ResolveRedisEndpoint(System.Net.EndPoint endpoint)
-        => endpoint switch
-        {
-            DnsEndPoint dns => (dns.Host, dns.Port),
-            IPEndPoint ip => (FormatIpHost(ip), ip.Port),
-            _ => throw new ServiceException("当前部署的缓存连接配置不完整，请联系运维检查部署环境")
-        };
-
-    internal static string ToInvariantString(object? value)
-        => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
 }

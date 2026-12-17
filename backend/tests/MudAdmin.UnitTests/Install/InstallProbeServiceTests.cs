@@ -1,11 +1,11 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
-using Microsoft.Extensions.Options;
 
 using MudAdmin.Caching.Redis;
 using MudAdmin.Install;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Install;
 
@@ -78,8 +78,82 @@ public sealed class InstallProbeServiceTests
         Assert.Equal("BuiltIn", result.Provider);
     }
 
-    private static InstallProbeService Create(IEnumerable<IDatabaseProbe> probes, IRedisProbe redis)
-        => new(Options.Create(new InstallOptions()), probes, redis, [],
+    [Fact]
+    public void 未提供任何数据库探针时应构造失败()
+    {
+        Assert.Throws<ServiceException>(() => new InstallProbeService([], Substitute.For<IRedisProbe>(),
+            [new FakeVectorProbe(AiVectorStoreOptions.PgVector)], NullLogger<InstallProbeService>.Instance));
+    }
+
+    [Fact]
+    public void 未提供任何向量探针时应构造失败()
+    {
+        Assert.Throws<ServiceException>(() => new InstallProbeService([new FakeDatabaseProbe("mysql")],
+            Substitute.For<IRedisProbe>(), [], NullLogger<InstallProbeService>.Instance));
+    }
+
+    [Fact]
+    public void 提供方重复时应构造失败()
+    {
+        Assert.Throws<ServiceException>(() => new InstallProbeService(
+            [new FakeDatabaseProbe("mysql"), new FakeDatabaseProbe("mysql")], Substitute.For<IRedisProbe>(),
+            [new FakeVectorProbe(AiVectorStoreOptions.PgVector)], NullLogger<InstallProbeService>.Instance));
+    }
+
+    [Fact]
+    public async Task 未知向量提供方应明确报错()
+    {
+        var service = Create([new FakeDatabaseProbe("mysql")], Substitute.For<IRedisProbe>());
+
+        await Assert.ThrowsAsync<ServiceException>(() => service.ProbeVectorStoreAsync(
+            new DbSpec("mysql", "127.0.0.1", 3306, "mud", "root", "pwd", false),
+            new VectorStoreSpec("milvus", string.Empty, string.Empty, null), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 向量探测应委托对应探针并回传其结论()
+    {
+        var qdrant = new FakeVectorProbe(AiVectorStoreOptions.Qdrant)
+        {
+            Result = new VectorStoreProbeResult(false, "无法连接 Qdrant 服务", "detail", "请检查网络。",
+                AiVectorStoreOptions.Qdrant, false, null)
+        };
+        var service = Create([new FakeDatabaseProbe("mysql")], Substitute.For<IRedisProbe>(), [qdrant]);
+
+        var result = await service.ProbeVectorStoreAsync(
+            new DbSpec("mysql", "127.0.0.1", 3306, "mud", "root", "pwd", false),
+            new VectorStoreSpec(AiVectorStoreOptions.Qdrant, string.Empty, "http://qdrant:6333", null),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("无法连接 Qdrant 服务", result.Message);
+        Assert.Equal("detail", result.Detail);
+    }
+
+    [Fact]
+    public async Task 内置向量存储在主库为PostgreSQL时应回报主库扩展徽标()
+    {
+        var pgvector = new FakeVectorProbe(AiVectorStoreOptions.PgVector)
+        {
+            DetectResult = new VectorExtensionInfo(true, "0.8.0", true, "0.8.0", 3)
+        };
+        var service = Create([new FakeDatabaseProbe("postgresql")], Substitute.For<IRedisProbe>(),
+            [pgvector, new FakeVectorProbe(AiVectorStoreOptions.BuiltIn)]);
+
+        var result = await service.ProbeVectorStoreAsync(
+            new DbSpec("postgresql", "127.0.0.1", 5432, "mud", "postgres", "pwd", false),
+            new VectorStoreSpec(AiVectorStoreOptions.BuiltIn, string.Empty, string.Empty, null),
+            CancellationToken.None);
+
+        Assert.True(result.ExtensionDetected);
+        Assert.Equal("0.8.0", result.ExtensionVersion);
+        Assert.Contains("内置存储不依赖该扩展", result.Detail, StringComparison.Ordinal);
+        Assert.Equal(1, pgvector.DetectCalls);
+    }
+
+    private static InstallProbeService Create(IEnumerable<IDatabaseProbe> probes, IRedisProbe redis,
+        IEnumerable<IVectorStoreProbe>? vectors = null)
+        => new(probes, redis, vectors ?? [new FakeVectorProbe(AiVectorStoreOptions.BuiltIn)],
             NullLogger<InstallProbeService>.Instance);
 
     private sealed class FakeDatabaseProbe(string provider) : IDatabaseProbe
@@ -105,5 +179,25 @@ public sealed class InstallProbeServiceTests
 
         public Task<bool> OnlyEmptyOwnTablesAsync(DbSpec database, CancellationToken cancellationToken)
             => Task.FromResult(true);
+    }
+
+    private sealed class FakeVectorProbe(string provider) : IVectorStoreProbe
+    {
+        public string Provider { get; } = provider;
+
+        public int DetectCalls { get; private set; }
+
+        public VectorExtensionInfo? DetectResult { get; set; } = new(false, null, false, null, 0);
+
+        public VectorStoreProbeResult? Result { get; set; }
+
+        public Task<VectorStoreProbeResult> ProbeAsync(VectorStoreSpec vectorStore, CancellationToken cancellationToken)
+            => Task.FromResult(Result ?? new VectorStoreProbeResult(true, "连接正常", null, null, Provider, false, null));
+
+        public Task<VectorExtensionInfo?> DetectExtensionAsync(DbSpec database, CancellationToken cancellationToken)
+        {
+            DetectCalls++;
+            return Task.FromResult(DetectResult);
+        }
     }
 }

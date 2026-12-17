@@ -364,8 +364,8 @@ dotnet run --project hosts/MudAdmin.JobWorker
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
 - 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2，整改定稿见 `../docs/PRD/配置治理专项整改方案.md` v2.0）：
   - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；
-    `configuration["Section:Key"]` 与 `configuration.GetValue("Section:Key")` 裸读仅限 5 个白名单文件
-    （`ConfigConsistencyValidator` / `ConfigFileExtensions` / `InstallService.Probes` / `InstallService.VectorStore` / `InstallService.Seeding`），
+    `configuration["Section:Key"]` 与 `configuration.GetValue("Section:Key")` 裸读仅限 4 个白名单文件
+    （`ConfigConsistencyValidator` / `ConfigFileExtensions` / `MudAdmin.Install/Probing/InstallSpecNormalizer.cs` / `MudAdmin.Install/Execution/InstallConfigPublisher.cs`），
     由 `ArchTests.ConfigConsumptionArchitectureTests` 守护。新增配置节必须同时新增 Options 类。
   - 跨宿主公共键只写 `backend/appsettings.Shared.json`（`Outbox`/`Observability`/`Mqtt` 连接参数/`Display`/`Retention`/`Outbound`/`Oss`/`Scheduling` 公共项/`SchedulingSlices` 任务清单），
     宿主文件只放差异键（`Observability:ServiceName`、`Mqtt:ClientId|Subscriptions`、`Scheduling:InstanceId|SchedulerName|TablePrefix|ManageOnly|InstanceRole`）。

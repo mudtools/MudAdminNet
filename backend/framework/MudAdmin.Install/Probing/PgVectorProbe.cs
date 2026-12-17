@@ -74,7 +74,7 @@ public sealed partial class PgVectorProbe(ILogger<PgVectorProbe> logger) : IVect
     }
 
     /// <summary>在给定连接串上检测 pgvector 扩展：是否已装、可装版本、已有 vector 列数量（全部只读）。</summary>
-    internal static async Task<VectorExtensionInfo?> DetectVectorExtensionOnAsync(string connectionString,
+    internal static async Task<VectorExtensionInfo> DetectVectorExtensionOnAsync(string connectionString,
         CancellationToken cancellationToken)
     {
         try
@@ -84,8 +84,8 @@ public sealed partial class PgVectorProbe(ILogger<PgVectorProbe> logger) : IVect
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // 探测失败不算致命：调用方按“未知”处理，PgVector 分支会用自身连接再判定一次
-            return null;
+            // 探测失败不算致命：按“未安装且实例未提供可用版本”回报，文案与旧实现保持一致
+            return new VectorExtensionInfo(false, null, false, null, 0);
         }
     }
 

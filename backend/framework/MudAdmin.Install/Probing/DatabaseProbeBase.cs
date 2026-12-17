@@ -35,11 +35,6 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
     protected static IFreeSql BuildProbeSql(string connectionString, string provider)
         => InstallDatabaseFactory.CreateProbe(provider, connectionString);
 
-    protected IFreeSql BuildInstallSql(DbSpec database)
-        => InstallDatabaseFactory.CreateInstall(database.Provider,
-            InstallConnectionString.BuildDatabaseConnectionString(database, includeDatabase: true),
-            _options.ModuleAssemblies);
-
     /// <inheritdoc />
     public async Task<bool> DatabaseExistsAsync(DbSpec database, CancellationToken cancellationToken)
     {

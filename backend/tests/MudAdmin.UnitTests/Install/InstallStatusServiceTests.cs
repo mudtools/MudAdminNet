@@ -114,7 +114,11 @@ public sealed class InstallStatusServiceTests
         var wrapped = Options.Create(options);
         var store = new InstallStateStore(options);
         var normalizer = new InstallSpecNormalizer(wrapped, configuration);
-        var probeService = new InstallProbeService(wrapped, [], Substitute.For<IRedisProbe>(), [],
+        var databaseProbe = Substitute.For<IDatabaseProbe>();
+        databaseProbe.Provider.Returns("sqlite");
+        var vectorProbe = Substitute.For<IVectorStoreProbe>();
+        vectorProbe.Provider.Returns("builtin");
+        var probeService = new InstallProbeService([databaseProbe], Substitute.For<IRedisProbe>(), [vectorProbe],
             NullLogger<InstallProbeService>.Instance);
         var reloader = Substitute.For<IRuntimeConfigurationReloader>();
         var clock = new FakeClock(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));

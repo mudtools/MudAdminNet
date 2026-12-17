@@ -130,7 +130,11 @@ public sealed class InstallServiceStateTests
         var wrapped = Options.Create(options);
         var store = new InstallStateStore(options);
         var normalizer = new InstallSpecNormalizer(wrapped, configuration);
-        var probeService = new InstallProbeService(wrapped, [], Substitute.For<IRedisProbe>(), [],
+        var databaseProbe = Substitute.For<IDatabaseProbe>();
+        databaseProbe.Provider.Returns("sqlite");
+        var vectorProbe = Substitute.For<IVectorStoreProbe>();
+        vectorProbe.Provider.Returns("builtin");
+        var probeService = new InstallProbeService([databaseProbe], Substitute.For<IRedisProbe>(), [vectorProbe],
             NullLogger<InstallProbeService>.Instance);
         var reloader = Substitute.For<IRuntimeConfigurationReloader>();
         var journal = new InstallJournal(store, wrapped, TimeProvider.System, NullLogger<InstallJournal>.Instance);
@@ -141,8 +145,7 @@ public sealed class InstallServiceStateTests
             NullLogger<InstallDatabaseProvisioner>.Instance);
         var catalog = new InstallStepCatalog(StubSteps());
         var runner = new InstallRunner(gate, catalog, journal, provisioner, NullLogger<InstallRunner>.Instance);
-        var service = new InstallService(gate, statusService, probeService, normalizer, runner, journal,
-            NullLogger<InstallService>.Instance);
+        var service = new InstallService(gate, statusService, probeService, normalizer, runner, journal);
         return (service, journal, store, gate, directory);
     }
 

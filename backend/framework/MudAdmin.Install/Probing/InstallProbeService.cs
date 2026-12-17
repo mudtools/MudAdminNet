@@ -11,12 +11,43 @@ namespace MudAdmin.Install;
 /// 安装探测总入口：按提供方选择探针、统一超时与异常收敛（原始驱动异常只写日志，对外仍是分类后的中文提示）。
 /// </summary>
 public sealed partial class InstallProbeService(
-    IOptions<InstallOptions> options,
     IEnumerable<IDatabaseProbe> databaseProbes,
     IRedisProbe redisProbe,
     IEnumerable<IVectorStoreProbe> vectorStoreProbes,
     ILogger<InstallProbeService> logger)
 {
+    private readonly IReadOnlyDictionary<string, IDatabaseProbe> _databaseProbes =
+        IndexProbes(databaseProbes, probe => probe.Provider, "数据库");
+
+    private readonly IReadOnlyDictionary<string, IVectorStoreProbe> _vectorStoreProbes =
+        IndexProbes(vectorStoreProbes, probe => probe.Provider, "向量存储");
+
+    /// <summary>提供方索引：装配期即拒绝空集/重复键，避免运行到探测时才暴露配置缺失。</summary>
+    private static Dictionary<string, T> IndexProbes<T>(IEnumerable<T> probes, Func<T, string> providerOf,
+        string kind)
+    {
+        var map = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+        foreach (var probe in probes)
+        {
+            var provider = providerOf(probe);
+            if (string.IsNullOrWhiteSpace(provider))
+            {
+                throw new ServiceException($"{kind}探测提供方未提供类型标识");
+            }
+            if (!map.TryAdd(provider, probe))
+            {
+                throw new ServiceException($"{kind}探测提供方重复：{provider}");
+            }
+        }
+
+        if (map.Count == 0)
+        {
+            throw new ServiceException($"未注册任何{kind}探测提供方");
+        }
+
+        return map;
+    }
+
     /// <summary>连接并回报版本、库是否存在、现有表数与安装标记。</summary>
     public async Task<DatabaseProbeResult> ProbeDatabaseAsync(DbSpec database, CancellationToken cancellationToken)
     {
@@ -129,15 +160,15 @@ public sealed partial class InstallProbeService(
     }
 
     private IDatabaseProbe ResolveDatabaseProbe(string provider)
-        => databaseProbes.FirstOrDefault(probe => string.Equals(probe.Provider, provider,
-                   StringComparison.OrdinalIgnoreCase))
-           ?? throw new ServiceException(
-               "暂不支持该数据库类型，请选择 MySQL / SQL Server / PostgreSQL / Oracle / SQLite");
+        => _databaseProbes.TryGetValue(provider, out var probe)
+            ? probe
+            : throw new ServiceException(
+                "暂不支持该数据库类型，请选择 MySQL / SQL Server / PostgreSQL / Oracle / SQLite");
 
     private IVectorStoreProbe ResolveVectorProbe(string provider)
-        => vectorStoreProbes.FirstOrDefault(probe => string.Equals(probe.Provider, provider,
-                   StringComparison.OrdinalIgnoreCase))
-           ?? throw new ServiceException("向量存储仅支持 BuiltIn、PgVector 或 Qdrant");
+        => _vectorStoreProbes.TryGetValue(provider, out var probe)
+            ? probe
+            : throw new ServiceException("向量存储仅支持 BuiltIn、PgVector 或 Qdrant");
 
     /// <summary>扩展状态摘要（与 PgVector 探针同一口径）。</summary>
     internal static string FormatExtension(VectorExtensionInfo extension)

@@ -55,9 +55,7 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
 
             if (!exists)
             {
-                await server.Ado.ExecuteNonQueryAsync(
-                    $"IF DB_ID(N'{database.Database}') IS NULL CREATE DATABASE [{database.Database}]",
-                    cancellationToken: cancellationToken);
+                await CreateDatabaseAsync(server, "sqlserver", database, cancellationToken);
             }
 
             return;
@@ -76,8 +74,7 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
 
             if (!exists)
             {
-                await postgres.Ado.ExecuteNonQueryAsync($"CREATE DATABASE \"{database.Database}\"",
-                    cancellationToken: cancellationToken);
+                await CreateDatabaseAsync(postgres, "postgresql", database, cancellationToken);
             }
 
             return;
@@ -94,9 +91,25 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
 
         if (!mysqlExists)
         {
-            await mysql.Ado.ExecuteNonQueryAsync(
-                $"CREATE DATABASE IF NOT EXISTS `{database.Database}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+            await CreateDatabaseAsync(mysql, "mysql", database, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// 执行建库：失败按驱动消息分类为中文原因与建议（权限/网络/重复库等），避免退化为笼统的 internal。
+    /// </summary>
+    private static async Task CreateDatabaseAsync(IFreeSql connection, string provider, DbSpec database,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await connection.Ado.ExecuteNonQueryAsync(InstallProbeSql.CreateDatabase(provider, database.Database),
                 cancellationToken: cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var (category, message, advice) = InstallProbeErrorDescriber.ClassifyDatabaseError(ex);
+            throw new InstallStepException(category, message, advice, ex);
         }
     }
 

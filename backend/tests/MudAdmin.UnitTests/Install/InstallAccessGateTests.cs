@@ -67,6 +67,81 @@ public sealed class InstallAccessGateTests
         => Assert.Equal(matched, InstallAccessGate.TokenMatches(input, expected));
 
     [Fact]
+    public async Task 并发互斥区不应重叠执行()
+    {
+        var (gate, _, _, _) = Create();
+        try
+        {
+            var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondEntered = false;
+
+            var first = gate.RunExclusiveAsync(async ct =>
+            {
+                firstStarted.TrySetResult();
+                await releaseFirst.Task;
+            }, CancellationToken.None);
+            await firstStarted.Task;
+
+            var second = gate.RunExclusiveAsync(async ct =>
+            {
+                secondEntered = true;
+            }, CancellationToken.None);
+
+            // 第一个临界区未释放时，第二个必须仍在等待
+            await Task.Delay(100);
+            Assert.False(secondEntered);
+
+            releaseFirst.TrySetResult();
+            await Task.WhenAll(first, second);
+            Assert.True(secondEntered);
+        }
+        finally
+        {
+            gate.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task 已安装状态应免令牌放行()
+    {
+        var (gate, store, _, _) = Create();
+        try
+        {
+            var state = await store.EnsureAsync(CancellationToken.None);
+            state.Status = InstallStatuses.Installed;
+
+            var verified = await gate.EnsureTokenAsync(state, "wrong-token", false, CancellationToken.None);
+
+            Assert.Same(state, verified);
+        }
+        finally
+        {
+            gate.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task 本机访问应按配置豁免令牌()
+    {
+        var (gate, store, _, _) = Create(allowLocalTokenBypass: true);
+        try
+        {
+            var state = await store.EnsureAsync(CancellationToken.None);
+            state.Token = "secret-token";
+
+            var verified = await gate.EnsureTokenAsync(state, null, localRequest: true, CancellationToken.None);
+
+            Assert.Same(state, verified);
+            Assert.Equal(0, verified.TokenFailures);
+        }
+        finally
+        {
+            gate.Dispose();
+        }
+    }
+
+    [Fact]
     public void 运行槽同一时刻只允许一个任务()
     {
         var (gate, _, _, _) = Create();
@@ -107,7 +182,7 @@ public sealed class InstallAccessGateTests
     }
 
     private static (InstallAccessGate Gate, InstallStateStore Store, InstallJournal Journal, FakeTimeProvider Clock)
-        Create()
+        Create(bool allowLocalTokenBypass = false)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"mudadmin-gate-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -116,7 +191,7 @@ public sealed class InstallAccessGateTests
             ContentRoot = directory,
             StateFile = Path.Combine(directory, "install-state.json"),
             LogFile = Path.Combine(directory, "install.log"),
-            AllowLocalTokenBypass = false
+            AllowLocalTokenBypass = allowLocalTokenBypass
         };
         var wrapped = Options.Create(options);
         var store = new InstallStateStore(options);

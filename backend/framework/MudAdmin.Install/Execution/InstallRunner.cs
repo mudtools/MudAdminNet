@@ -39,18 +39,20 @@ public sealed partial class InstallRunner(InstallAccessGate gate, InstallStepCat
 
             // 只有管理员、配置、启动同步与运行期自检全部通过后才写安装标记
             await provisioner.MarkInstallCompletedAsync(spec, cancellationToken);
-            await CompleteAsync(context, cancellationToken);
+            var completed = await CompleteAsync(context, cancellationToken);
+            // 报告与收尾日志不占用门禁锁，避免阻塞前端状态轮询
+            await journal.WriteReportAsync(completed, context.Mode, context.ConfigWritable, cancellationToken);
             await journal.AppendLogAsync("安装完成", cancellationToken);
             Log.LogInstalled(logger, spec.Admin.UserName);
         }
         catch (InstallStepException ex)
         {
-            await MarkFailedAsync(context.State, ex, cancellationToken);
+            await MarkFailedAsync(context, ex, cancellationToken);
         }
         catch (Exception ex)
         {
             Log.LogUnexpectedError(logger, ex);
-            await MarkFailedAsync(context.State,
+            await MarkFailedAsync(context,
                 new InstallStepException("internal", "安装过程中发生未预期错误", "请下载安装日志并联系技术支持。", ex),
                 cancellationToken);
         }
@@ -119,9 +121,10 @@ public sealed partial class InstallRunner(InstallAccessGate gate, InstallStepCat
             cancellationToken);
     }
 
-    private async Task CompleteAsync(InstallRunContext context, CancellationToken cancellationToken)
+    /// <summary>在短临界区内把状态收敛为已安装并返回最终快照（供锁外写报告）。</summary>
+    private async Task<InstallState> CompleteAsync(InstallRunContext context, CancellationToken cancellationToken)
     {
-        await gate.RunExclusiveAsync(async ct =>
+        return await gate.RunExclusiveAsync(async ct =>
         {
             var state = await journal.LoadStateAsync(ct) ?? context.State;
             state.Status = InstallStatuses.Installed;
@@ -137,24 +140,22 @@ public sealed partial class InstallRunner(InstallAccessGate gate, InstallStepCat
             state.RestartHint = InstallStateEvaluator.BuildRestartHint(context.UseCurrentConfig, context.ReloadOk,
                 context.VectorChanged, context.Spec.VectorStore.Provider);
             await journal.SaveStateAsync(state, ct);
-            await journal.WriteReportAsync(state, context.Mode, context.ConfigWritable, ct);
+            return state;
         }, cancellationToken);
     }
 
-    private async Task MarkFailedAsync(InstallState state, InstallStepException exception,
+    /// <summary>失败收敛：门禁锁内落 failed 字段，锁外追加失败日志并告警（与旧实现口径一致）。</summary>
+    private async Task MarkFailedAsync(InstallRunContext context, InstallStepException exception,
         CancellationToken cancellationToken)
     {
         await gate.RunExclusiveAsync(async ct =>
         {
-            var current = await journal.LoadStateAsync(ct) ?? state;
-            current.Status = InstallStatuses.Failed;
-            current.ErrorStepKey = exception.StepKey;
-            current.ErrorCategory = exception.Category;
-            current.ErrorMessage = exception.Message;
-            current.ErrorAdvice = exception.Advice;
-            current.CompletedAt = null;
-            await journal.SaveStateAsync(current, ct);
+            var current = await journal.LoadStateAsync(ct) ?? context.State;
+            await journal.WriteFailedAsync(current, exception, ct);
         }, cancellationToken);
+
+        await journal.AppendLogAsync($"安装失败：{exception.Message}；建议：{exception.Advice}", cancellationToken);
+        Log.LogInstallFailed(logger, exception.InnerException ?? exception, exception.Message);
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
@@ -165,6 +166,9 @@ public sealed partial class InstallRunner(InstallAccessGate gate, InstallStepCat
 
         [LoggerMessage(Level = LogLevel.Information, Message = "安装完成，超级管理员：{AdminUserName}")]
         public static partial void LogInstalled(ILogger logger, string adminUserName);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
+        public static partial void LogInstallFailed(ILogger logger, Exception exception, string? message);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "安装步骤执行失败：{StepKey}")]
         public static partial void LogStepFailed(ILogger logger, Exception exception, string stepKey);

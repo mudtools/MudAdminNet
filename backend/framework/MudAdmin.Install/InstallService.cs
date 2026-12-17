@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 using MudAdmin.Api.Contracts.Dtos.Install;
 using MudAdmin.Application.Install;
 using MudAdmin.SharedKernel.Exceptions;
@@ -16,8 +14,7 @@ public sealed partial class InstallService(
     InstallProbeService probeService,
     InstallSpecNormalizer normalizer,
     InstallRunner runner,
-    InstallJournal journal,
-    ILogger<InstallService> logger) : IInstallService
+    InstallJournal journal) : IInstallService
 {
     /// <summary>是否托管部署（环境变量/编排托管，向导不写配置）。</summary>
     public bool IsManagedMode => statusService.IsManagedMode;
@@ -65,7 +62,7 @@ public sealed partial class InstallService(
         await AuthorizedStateAsync(token, localRequest, cancellationToken);
         var spec = InstallRequestMapper.NormalizeDatabase(database);
         var probe = await probeService.ProbeDatabaseAsync(spec, cancellationToken);
-        await RecordProbeResultAsync("数据库", spec.Provider, $"{spec.Host}:{spec.Port}", probe.Success,
+        await journal.RecordProbeResultAsync("数据库", spec.Provider, $"{spec.Host}:{spec.Port}", probe.Success,
             probe.Message, probe.Advice, probe.Detail, cancellationToken);
         return new InstallTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice);
     }
@@ -77,7 +74,7 @@ public sealed partial class InstallService(
         await AuthorizedStateAsync(token, localRequest, cancellationToken);
         var spec = InstallRequestMapper.NormalizeRedis(redis);
         var probe = await probeService.ProbeRedisAsync(spec, cancellationToken);
-        await RecordProbeResultAsync("缓存", "redis", $"{spec.Host}:{spec.Port}", probe.Success,
+        await journal.RecordProbeResultAsync("缓存", "redis", $"{spec.Host}:{spec.Port}", probe.Success,
             probe.Message, probe.Advice, probe.Detail, cancellationToken);
         return new InstallTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice);
     }
@@ -102,7 +99,7 @@ public sealed partial class InstallService(
         }, cancellationToken);
 
         var probe = await probeService.ProbeVectorStoreAsync(database, vector, cancellationToken);
-        await RecordProbeResultAsync("向量存储", probe.Provider, vector.Provider, probe.Success,
+        await journal.RecordProbeResultAsync("向量存储", probe.Provider, vector.Provider, probe.Success,
             probe.Message, probe.Advice, probe.Detail, cancellationToken);
         return new InstallVectorTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice,
             probe.Provider, probe.ExtensionDetected, probe.ExtensionVersion);
@@ -152,34 +149,32 @@ public sealed partial class InstallService(
                 state.ConfigFingerprint = fingerprint;
             }
 
-            state.Status = InstallStatuses.Installing;
-            state.AdminUserName = spec.Admin.UserName;
-            state.DemoData = spec.DemoData;
-            state.StartedAt = DateTimeOffset.UtcNow;
-            state.CompletedAt = null;
-            state.ErrorStepKey = null;
-            state.ErrorCategory = null;
-            state.ErrorMessage = null;
-            state.ErrorAdvice = null;
-            state.RequiresRestart = false;
-            state.RestartHint = null;
-            state.LastConfig = InstallStateEvaluator.ToConnectionState(spec.Database, spec.Redis);
-            await journal.SaveStateAsync(state, ct);
-
-            // 在持锁期间占位运行槽，避免并发请求把刚开始的安装误判为"上次任务已中断"
+            // 先占位运行槽再改状态：占位失败说明已有任务在执行，此时不能把状态覆写成 installing，
+            // 否则会留下既非运行中又无法再次启动的僵尸 installing 状态。
             if (!gate.TryBeginRun())
             {
                 return;
             }
 
-            var target = spec.Database.IsSqlite
-                ? $"SQLite 文件 {spec.Database.Database}"
-                : $"{spec.Database.Provider} {spec.Database.Host}:{spec.Database.Port}/{spec.Database.Database}";
-            var source = useCurrentConfig ? "部署配置" : "向导填写";
-            await journal.AppendLogAsync(
-                $"开始安装：数据库 {target}，管理员 {spec.Admin.UserName}，连接配置来源：{source}", ct);
-            context = new InstallRunContext(spec, state, allowExistingTables, useCurrentConfig, statusService.Version,
-                Mode, IsConfigWritable);
+            // 已占位后写状态/写日志失败时立即释放运行槽，避免安装入口被永久占用
+            try
+            {
+                await WriteInstallingStateAsync(state, spec, ct);
+
+                var target = spec.Database.IsSqlite
+                    ? $"SQLite 文件 {spec.Database.Database}"
+                    : $"{spec.Database.Provider} {spec.Database.Host}:{spec.Database.Port}/{spec.Database.Database}";
+                var source = useCurrentConfig ? "部署配置" : "向导填写";
+                await journal.AppendLogAsync(
+                    $"开始安装：数据库 {target}，管理员 {spec.Admin.UserName}，连接配置来源：{source}", ct);
+                context = new InstallRunContext(spec, state, allowExistingTables, useCurrentConfig, statusService.Version,
+                    Mode, IsConfigWritable);
+            }
+            catch
+            {
+                gate.EndRun();
+                throw;
+            }
         }, cancellationToken);
 
         // 释放短锁后启动后台任务；异常全部由 Runner 收敛为 failed 状态
@@ -193,6 +188,24 @@ public sealed partial class InstallService(
             var current = await statusService.LoadOrDetectAsync(ct);
             return statusService.BuildStatus(current, token, localRequest);
         }, cancellationToken);
+    }
+
+    /// <summary>把状态改写为安装中并落盘（在运行槽已占位的临界区内调用）。</summary>
+    private async Task WriteInstallingStateAsync(InstallState state, InstallSpec spec, CancellationToken cancellationToken)
+    {
+        state.Status = InstallStatuses.Installing;
+        state.AdminUserName = spec.Admin.UserName;
+        state.DemoData = spec.DemoData;
+        state.StartedAt = DateTimeOffset.UtcNow;
+        state.CompletedAt = null;
+        state.ErrorStepKey = null;
+        state.ErrorCategory = null;
+        state.ErrorMessage = null;
+        state.ErrorAdvice = null;
+        state.RequiresRestart = false;
+        state.RestartHint = null;
+        state.LastConfig = InstallStateEvaluator.ToConnectionState(spec.Database, spec.Redis);
+        await journal.SaveStateAsync(state, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -224,29 +237,4 @@ public sealed partial class InstallService(
             return await gate.EnsureTokenAsync(state, token, localRequest, ct, allowInstalled);
         }, cancellationToken);
 
-    /// <summary>连接测试结果落服务端日志；失败额外写安装日志，便于排障。</summary>
-    private async Task RecordProbeResultAsync(string kind, string provider, string target, bool success,
-        string message, string? advice, string? detail, CancellationToken cancellationToken)
-    {
-        if (success)
-        {
-            Log.LogProbePassed(logger, kind, target, detail);
-            return;
-        }
-
-        Log.LogProbeFailed(logger, kind, target, message, advice);
-        await journal.AppendLogAsync($"{kind}连接测试失败：{target}（{provider}）；{message}；{advice}",
-            cancellationToken);
-    }
-
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}连接测试通过：{Target} {Detail}")]
-        public static partial void LogProbePassed(ILogger logger, string kind, string target, string? detail);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "{Kind}连接测试失败：{Target}；{Message}；{Advice}")]
-        public static partial void LogProbeFailed(ILogger logger, string kind, string target, string message,
-            string? advice);
-    }
 }

@@ -27,6 +27,19 @@ public sealed partial class InstallJournal(InstallStateStore store, IOptions<Ins
     public Task SaveStateAsync(InstallState state, CancellationToken cancellationToken)
         => store.WriteAsync(state, cancellationToken);
 
+    /// <summary>失败收敛：写入 failed 字段并落盘；失败日志与告警由调用方在锁外补齐。</summary>
+    public async Task WriteFailedAsync(InstallState state, InstallStepException exception,
+        CancellationToken cancellationToken)
+    {
+        state.Status = InstallStatuses.Failed;
+        state.ErrorStepKey = exception.StepKey;
+        state.ErrorCategory = exception.Category;
+        state.ErrorMessage = exception.Message;
+        state.ErrorAdvice = exception.Advice;
+        state.CompletedAt = null;
+        await SaveStateAsync(state, cancellationToken);
+    }
+
     /// <summary>追加一条带时间戳的安装日志；写入失败只记服务端日志。</summary>
     public async Task AppendLogAsync(string message, CancellationToken cancellationToken)
     {
@@ -41,6 +54,20 @@ public sealed partial class InstallJournal(InstallStateStore store, IOptions<Ins
         {
             Log.LogWriteFailed(logger, ex);
         }
+    }
+
+    /// <summary>连接测试结果落服务端日志；失败额外追加安装日志，便于排障。</summary>
+    public async Task RecordProbeResultAsync(string kind, string provider, string target, bool success,
+        string message, string? advice, string? detail, CancellationToken cancellationToken)
+    {
+        if (success)
+        {
+            Log.LogProbePassed(logger, kind, target, detail);
+            return;
+        }
+
+        Log.LogProbeFailed(logger, kind, target, message, advice);
+        await AppendLogAsync($"{kind}连接测试失败：{target}（{provider}）；{message}；{advice}", cancellationToken);
     }
 
     /// <summary>读取安装日志文本（文件不存在时返回占位提示）。</summary>
@@ -146,5 +173,12 @@ public sealed partial class InstallJournal(InstallStateStore store, IOptions<Ins
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "写入安装报告文件失败，安装状态不受影响")]
         public static partial void LogWriteReportFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "{Kind}连接测试通过：{Target} {Detail}")]
+        public static partial void LogProbePassed(ILogger logger, string kind, string target, string? detail);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Kind}连接测试失败：{Target}；{Message}；{Advice}")]
+        public static partial void LogProbeFailed(ILogger logger, string kind, string target, string message,
+            string? advice);
     }
 }

@@ -50,6 +50,35 @@ public sealed class InstallExtensionsTests
     }
 
     [Fact]
+    public void 装配后应能解析全部探针与安装协作类()
+    {
+        using var provider = BuildProvider(out _, out _);
+
+        // ValidateOnBuild/ValidateScopes 已在 BuildProvider 内启用，能解析即说明依赖闭包完整且未捕获 Scoped
+        Assert.Equal(5, provider.GetServices<IDatabaseProbe>().Count());
+        Assert.NotNull(provider.GetRequiredService<IRedisProbe>());
+        Assert.Equal(2, provider.GetServices<IVectorStoreProbe>().Count());
+
+        var collaborators = new[]
+        {
+            typeof(InstallSpecNormalizer),
+            typeof(InstallJournal),
+            typeof(InstallAccessGate),
+            typeof(InstallStatusService),
+            typeof(InstallDatabaseProvisioner),
+            typeof(InstallDataSeeder),
+            typeof(InstallConfigPublisher),
+            typeof(InstallVerifier),
+            typeof(InstallRuntimeScope),
+            typeof(InstallRunner)
+        };
+        foreach (var collaborator in collaborators)
+        {
+            Assert.NotNull(provider.GetRequiredService(collaborator));
+        }
+    }
+
+    [Fact]
     public void 状态读取器应与唯一状态存储同一实例()
     {
         using var provider = BuildProvider(out _, out _);
