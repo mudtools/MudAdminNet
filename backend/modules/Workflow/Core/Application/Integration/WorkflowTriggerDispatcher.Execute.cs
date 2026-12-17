@@ -102,13 +102,8 @@ public sealed partial class WorkflowTriggerDispatcher
         var trigger = await repository.GetTriggerAsync(record.TriggerId, ct);
         if (trigger is null || trigger.Enabled != 1)
         {
-            record.Status = FlowTriggerRecord.StatusIgnored;
-            record.Error = trigger is null ? "触发器已删除，停止重试" : "触发器已停用，停止重试";
-            record.NextRetryAt = null;
-            record.LockOwner = null;
-            record.LockUntil = null;
-            record.UpdateTime = timeProvider.GetUtcNow().UtcDateTime;
-            await repository.UpdateClaimedRecordAsync(record, lockOwner, ct);
+            await MarkIgnoredAsync(record,
+                trigger is null ? "触发器已删除，停止重试" : "触发器已停用，停止重试", lockOwner, ct);
             return true;
         }
 
@@ -116,13 +111,7 @@ public sealed partial class WorkflowTriggerDispatcher
                       ?? throw new DomainException("触发器执行记录缺少完整上下文");
         if (!WorkflowCondition.Evaluate(trigger.Filter, WorkflowInputMapping.BuildFilterVariables(context), beans))
         {
-            record.Status = FlowTriggerRecord.StatusIgnored;
-            record.Error = "未通过过滤条件";
-            record.NextRetryAt = null;
-            record.LockOwner = null;
-            record.LockUntil = null;
-            record.UpdateTime = timeProvider.GetUtcNow().UtcDateTime;
-            await repository.UpdateClaimedRecordAsync(record, lockOwner, ct);
+            await MarkIgnoredAsync(record, "未通过过滤条件", lockOwner, ct);
             return true;
         }
 
@@ -152,6 +141,21 @@ public sealed partial class WorkflowTriggerDispatcher
         WorkflowTelemetry.RecordTriggerFired(trigger.SourceType, true);
         Log.LogInformation4(logger, trigger.Code, sourceLabel, instanceId);
         return true;
+    }
+
+    /// <summary>
+    /// 把执行记录置为已忽略并清理抢占字段与重试计划（触发器停用/删除、过滤未命中都是终态，不再重试）。
+    /// </summary>
+    private async Task MarkIgnoredAsync(FlowTriggerRecord record, string reason, string lockOwner,
+        CancellationToken ct)
+    {
+        record.Status = FlowTriggerRecord.StatusIgnored;
+        record.Error = reason;
+        record.NextRetryAt = null;
+        record.LockOwner = null;
+        record.LockUntil = null;
+        record.UpdateTime = timeProvider.GetUtcNow().UtcDateTime;
+        await repository.UpdateClaimedRecordAsync(record, lockOwner, ct);
     }
 
     /// <summary>事务内完成一个定时触发器的 CAS 推进与补发记录写入。</summary>

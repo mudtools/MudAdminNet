@@ -94,10 +94,11 @@ public sealed class WorkflowAdvancementService(
                     branchKey, token?.Id, ct)
                 : null;
 
-            plan = await planner.CreateAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false,
-                variableMap, ct, branchKey,
-                splitNodeCode: joinNode is null && IsConcurrentSplit(nextNode) ? nextNode.NodeCode : null,
-                parentTokenId: scopeToken?.Id ?? token?.Id);
+            plan = await planner.CreateAsync(
+                new NextTaskContext(instance, definition, variableMap, branchKey,
+                    joinNode is null && IsConcurrentSplit(nextNode) ? nextNode.NodeCode : null,
+                    scopeToken?.Id ?? token?.Id),
+                betweenNodes, nodes, lastHis: null, reject: false, ct);
 
             instance.TransitionTo(WorkflowStatus.Waiting);
             instance.NodeType = betweenNodes[0].NodeType;

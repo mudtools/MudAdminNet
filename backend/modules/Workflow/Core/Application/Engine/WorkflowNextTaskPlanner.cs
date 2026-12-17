@@ -34,11 +34,14 @@ public sealed partial class WorkflowNextTaskPlanner(
     /// 生成下一节点待办：捕获事件节点只落等待行不派办理人；办理人解析失败先留空，留给分派监听器补齐；
     /// 顺签节点只把首位办理人落成待办权限，其余进 pending_handlers 队列依次放行。
     /// </summary>
-    internal async Task<NextTaskPlan> CreateAsync(FlowInstance instance, FlowDefinition definition,
-        List<FlowNode> betweenNodes, IReadOnlyList<FlowNode> allNodes, FlowHisTask? lastHis, bool reject,
-        IReadOnlyDictionary<string, object?>? variables, CancellationToken ct,
-        string? branchKey = null, string? splitNodeCode = null, long? parentTokenId = null)
+    internal async Task<NextTaskPlan> CreateAsync(NextTaskContext context, List<FlowNode> betweenNodes,
+        IReadOnlyList<FlowNode> allNodes, FlowHisTask? lastHis, bool reject, CancellationToken ct)
     {
+        var instance = context.Instance;
+        var definition = context.Definition;
+        var branchKey = context.BranchKey;
+        var splitNodeCode = context.SplitNodeCode;
+        var parentTokenId = context.ParentTokenId;
         var plan = new NextTaskPlan();
         for (var index = 0; index < betweenNodes.Count; index++)
         {
@@ -53,7 +56,7 @@ public sealed partial class WorkflowNextTaskPlanner(
                 var subToken = taskWriter.NewToken(instance, node, nodeBranchKey, parentTokenId,
                     WorkflowTokenStatus.WaitingSub);
                 await runtime.AddTokensAsync([subToken], ct);
-                await subProcesses.LaunchAsync(instance, node, subConfig, subToken, variables, ct);
+                await subProcesses.LaunchAsync(instance, node, subConfig, subToken, context.Variables, ct);
                 continue;
             }
 
@@ -81,11 +84,11 @@ public sealed partial class WorkflowNextTaskPlanner(
             IReadOnlyList<long> approvers;
             try
             {
-                approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, variables, ct);
+                approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, context.Variables, ct);
             }
             catch (DomainException) when (fallback.Mode == WorkflowFallbackMode.Static)
             {
-                approvers = await TryResolveStaticFallbackAsync(fallback.Flag!, instance, variables, ct);
+                approvers = await TryResolveStaticFallbackAsync(fallback.Flag!, instance, context.Variables, ct);
             }
             catch (DomainException)
             {

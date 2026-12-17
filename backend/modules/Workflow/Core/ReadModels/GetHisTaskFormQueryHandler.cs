@@ -48,7 +48,7 @@ public sealed class GetHisTaskFormQueryHandler(
             : null;
         var version = form is null
             ? null
-            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form,
+            : await WorkflowFormSubmissionService.ResolveInstanceVersionAsync(forms, formDataRepository, form,
                 hisTask.InstanceId, cancellationToken)
               ?? throw new ServiceException("表单版本不存在");
         return new FlowExecuteVo

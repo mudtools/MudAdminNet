@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.SharedKernel.Exceptions;
+using FormValidationContext = MudAdmin.Modules.Workflow.Application.WorkflowFormRuleValidator.FormValidationContext;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -122,7 +123,7 @@ public sealed class WorkflowFormDeclarativeControlTests
         Assert.Empty(result.Required);
         // disabled 条目未匹配：不回填历史值
         Assert.Equal("new", data["note"]);
-        WorkflowFormRuleValidator.ValidateData(Form, data, result.Hidden, result.Required);
+        WorkflowFormRuleValidator.ValidateData(Form, data, new FormValidationContext(result.Hidden, result.Required));
     }
 
     [Fact]
@@ -147,10 +148,10 @@ public sealed class WorkflowFormDeclarativeControlTests
         Assert.Contains("amount", result.Required);
         Assert.Equal("old", data["note"]);
         Assert.Throws<DomainException>(() =>
-            WorkflowFormRuleValidator.ValidateData(Form, data, result.Hidden, result.Required));
+            WorkflowFormRuleValidator.ValidateData(Form, data, new FormValidationContext(result.Hidden, result.Required)));
 
         data["amount"] = 1L;
-        WorkflowFormRuleValidator.ValidateData(Form, data, result.Hidden, result.Required);
+        WorkflowFormRuleValidator.ValidateData(Form, data, new FormValidationContext(result.Hidden, result.Required));
     }
 
     [Fact]
@@ -163,7 +164,7 @@ public sealed class WorkflowFormDeclarativeControlTests
         Assert.Contains("desc", result.Hidden);
         Assert.DoesNotContain("desc", result.Required);
         Assert.DoesNotContain("desc", data.Keys);
-        WorkflowFormRuleValidator.ValidateData(Form, data, result.Hidden, result.Required);
+        WorkflowFormRuleValidator.ValidateData(Form, data, new FormValidationContext(result.Hidden, result.Required));
     }
 
     [Fact]
@@ -261,10 +262,10 @@ public sealed class WorkflowFormDeclarativeControlTests
                                                    && rule.Hidden);
 
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(RowForm, data,
-            result.Hidden, result.Required, result.Rows));
+            new FormValidationContext(result.Hidden, result.Required, result.Rows)));
 
         Assert.IsType<Dictionary<string, object?>>(rows[1])["remark"] = "补填";
-        WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+        WorkflowFormRuleValidator.ValidateData(RowForm, data, new FormValidationContext(result.Hidden, result.Required, result.Rows));
     }
 
     [Fact]
@@ -288,7 +289,7 @@ public sealed class WorkflowFormDeclarativeControlTests
         Assert.Equal(10L, Assert.IsType<Dictionary<string, object?>>(rows[0])["amount"]);
         Assert.Equal(200L, Assert.IsType<Dictionary<string, object?>>(rows[1])["amount"]);
         Assert.Equal(30L, Assert.IsType<Dictionary<string, object?>>(rows[2])["amount"]);
-        WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+        WorkflowFormRuleValidator.ValidateData(RowForm, data, new FormValidationContext(result.Hidden, result.Required, result.Rows));
     }
 
     [Fact]
@@ -341,7 +342,7 @@ public sealed class WorkflowFormDeclarativeControlTests
         // 次行自带 kind=plain：行内值优先，memo 被剥离
         Assert.Null(Assert.IsType<Dictionary<string, object?>>(rows[1]).GetValueOrDefault("memo"));
         Assert.Contains(result.Rows!, rule => rule is { Path: "items.memo", RowPath: "1", Hidden: true });
-        WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+        WorkflowFormRuleValidator.ValidateData(RowForm, data, new FormValidationContext(result.Hidden, result.Required, result.Rows));
     }
 
     [Fact]
@@ -429,13 +430,14 @@ public sealed class WorkflowFormDeclarativeControlTests
         });
 
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(NestedRowForm, data,
-            result.Hidden, result.Required, rows));
+            new FormValidationContext(result.Hidden, result.Required, rows)));
 
         var outer = Assert.IsType<List<object?>>(data["items"]);
         var secondRow = Assert.IsType<Dictionary<string, object?>>(outer[0]);
         var children = Assert.IsType<List<object?>>(secondRow["children"]);
         Assert.IsType<Dictionary<string, object?>>(children[1])["innerNote"] = "补填";
-        WorkflowFormRuleValidator.ValidateData(NestedRowForm, data, result.Hidden, result.Required, rows);
+        WorkflowFormRuleValidator.ValidateData(NestedRowForm, data,
+            new FormValidationContext(result.Hidden, result.Required, rows));
     }
 
     private const string SingleSubForm =
@@ -451,21 +453,21 @@ public sealed class WorkflowFormDeclarativeControlTests
         var brief = Data(("meta", Data(("level", "brief"), ("detail", "有值"))));
         var briefResult = WorkflowFormRuleValidator.ApplyDeclarativeControls(SingleSubForm, brief, null);
         Assert.DoesNotContain(briefResult.Rows ?? [], rule => rule.Hidden);
-        WorkflowFormRuleValidator.ValidateData(SingleSubForm, brief, briefResult.Hidden, briefResult.Required,
-            briefResult.Rows);
+        WorkflowFormRuleValidator.ValidateData(SingleSubForm, brief,
+            new FormValidationContext(briefResult.Hidden, briefResult.Required, briefResult.Rows));
 
         // 条件不满足：detail 被剥离，静态必填跳过
         var full = Data(("meta", Data(("level", "full"))));
         var fullResult = WorkflowFormRuleValidator.ApplyDeclarativeControls(SingleSubForm, full, null);
         Assert.Contains(fullResult.Rows!, rule => rule is { Path: "meta.detail", RowPath: "", Hidden: true });
-        WorkflowFormRuleValidator.ValidateData(SingleSubForm, full, fullResult.Hidden, fullResult.Required,
-            fullResult.Rows);
+        WorkflowFormRuleValidator.ValidateData(SingleSubForm, full,
+            new FormValidationContext(fullResult.Hidden, fullResult.Required, fullResult.Rows));
 
         // 条件满足但缺值：必填拦截
         var missing = Data(("meta", Data(("level", "brief"))));
         var missingResult = WorkflowFormRuleValidator.ApplyDeclarativeControls(SingleSubForm, missing, null);
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(SingleSubForm, missing,
-            missingResult.Hidden, missingResult.Required, missingResult.Rows));
+            new FormValidationContext(missingResult.Hidden, missingResult.Required, missingResult.Rows)));
     }
 
     private static string Envelope(string rule) =>

@@ -14,13 +14,10 @@ public static class WorkflowFormDataValidator
 {
     /// <summary>
     /// 校验提交数据：未知字段拒绝、必填校验、基础类型匹配。
-    /// <paramref name="hiddenFields"/> 中的字段跳过表单自身必填（节点隐藏优先）；
-    /// <paramref name="requiredFields"/> 为节点追加的必填字段（四态权限 required），按路径取值；
-    /// <paramref name="rowControls"/> 为子表单行级联动约束（行内隐藏/必填）。
+    /// <paramref name="context"/> 汇总节点隐藏字段、追加必填字段与子表单行级联动约束（都可为空）。
     /// </summary>
     public static void ValidateData(string? json, IReadOnlyDictionary<string, object?>? data,
-        IReadOnlyCollection<string>? hiddenFields = null, IReadOnlyCollection<string>? requiredFields = null,
-        IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls = null)
+        WorkflowFormRuleValidator.FormValidationContext? context = null)
     {
         if (string.IsNullOrEmpty(json))
         {
@@ -39,27 +36,26 @@ public static class WorkflowFormDataValidator
         CollectFieldNodes(rule, level);
 
         var submitted = data ?? new Dictionary<string, object?>();
-        var hidden = new HashSet<string>(hiddenFields ?? [], StringComparer.OrdinalIgnoreCase);
-        var rows = rowControls is { Count: > 0 } ? rowControls : null;
-        ValidateLevel(level, submitted, null, hidden, rows);
+        var resolved = ResolveContext(context);
+        ValidateLevel(level, submitted, null, resolved);
 
-        foreach (var path in requiredFields ?? [])
+        foreach (var path in context?.RequiredFields ?? [])
         {
-            if (hidden.Contains(path))
+            if (resolved.Hidden.Contains(path))
             {
                 continue; // 同一节点既隐藏又必填时隐藏优先
             }
             // 子表单按行展开：行内联动隐藏的行跳过，其余任一行缺值即视为必填未满足
-            if (!IsPathPresent(submitted, path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0, null, rows,
+            if (!IsPathPresent(submitted, path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0, null, resolved,
                     string.Empty))
             {
                 throw new DomainException($"字段 {path} 为必填项");
             }
         }
 
-        foreach (var rowRule in rows ?? [])
+        foreach (var rowRule in resolved.Rows ?? [])
         {
-            if (!rowRule.Required || rowRule.Hidden || hidden.Contains(rowRule.Path))
+            if (!rowRule.Required || rowRule.Hidden || resolved.Hidden.Contains(rowRule.Path))
             {
                 continue;
             }
@@ -70,11 +66,15 @@ public static class WorkflowFormDataValidator
         }
     }
 
+    /// <summary>把公开上下文解析成递归共用的形态：隐藏字段集合 + 生效的行级联动约束</summary>
+    private static ResolvedValidationContext ResolveContext(WorkflowFormRuleValidator.FormValidationContext? context)
+        => new(new HashSet<string>(context?.HiddenFields ?? [], StringComparer.OrdinalIgnoreCase),
+            context?.RowControls is { Count: > 0 } ? context.RowControls : null);
+
     /// <summary>按声明层级校验一层数据（根层与子表单行共用；子表嵌套由节点 Children 递进）</summary>
     /// <param name="rowPath">当前行上下文（自上而下的 group 行号，形如 "0.2"；根层为空）</param>
     private static void ValidateLevel(IReadOnlyList<FieldNode> nodes, object? data, string? parentPath,
-        IReadOnlySet<string> hidden, IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls = null,
-        string rowPath = "")
+        ResolvedValidationContext context, string rowPath = "")
     {
         if (WorkflowFormValueRules.ToObjectValues(data) is not { } values)
         {
@@ -92,7 +92,7 @@ public static class WorkflowFormDataValidator
         foreach (var node in nodes)
         {
             var path = WorkflowFormFieldAccessor.JoinPath(parentPath, node.Name);
-            var hiddenHere = hidden.Contains(path) || IsRowHidden(rowControls, path, rowPath);
+            var hiddenHere = context.Hidden.Contains(path) || IsRowHidden(context.Rows, path, rowPath);
             var exists = values.TryGetValue(node.Name, out var value) && !WorkflowFormValueRules.IsEmpty(value);
             // 服务端托管字段（单据编号）由取号流程填充，缺值不按必填拦截，校验规则也不适用
             if (!exists && node.ServerOwned)
@@ -135,13 +135,13 @@ public static class WorkflowFormDataValidator
                     {
                         throw new DomainException($"字段 {path} 的每一行必须是对象");
                     }
-                    ValidateLevel(node.Children, rowValues, path, hidden, rowControls,
+                    ValidateLevel(node.Children, rowValues, path, context,
                         WorkflowFormFieldAccessor.AppendRowPath(rowPath, index));
                 }
             }
             else
             {
-                ValidateLevel(node.Children, value, path, hidden, rowControls, rowPath);
+                ValidateLevel(node.Children, value, path, context, rowPath);
             }
         }
     }
@@ -267,7 +267,7 @@ public static class WorkflowFormDataValidator
     /// <paramref name="rowPath"/> 为当前行上下文（与 <see cref="WorkflowFormRuleValidator.RowControlRule.RowPath"/> 同口径）。
     /// </summary>
     private static bool IsPathPresent(object? value, string[] segments, int index, string? parentPath,
-        IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? rowControls, string rowPath)
+        ResolvedValidationContext context, string rowPath)
     {
         if (index >= segments.Length)
         {
@@ -278,17 +278,17 @@ public static class WorkflowFormDataValidator
             case JsonElement element when element.ValueKind == JsonValueKind.Object:
                 var elementPath = WorkflowFormFieldAccessor.JoinPath(parentPath, segments[index]);
                 return element.TryGetProperty(segments[index], out var property)
-                       && IsPathPresent(property, segments, index + 1, elementPath, rowControls, rowPath);
+                       && IsPathPresent(property, segments, index + 1, elementPath, context, rowPath);
             case JsonElement element when element.ValueKind == JsonValueKind.Array:
                 var elementTarget = TargetPath(parentPath, segments, index);
                 for (var elementRow = 0; elementRow < element.GetArrayLength(); elementRow++)
                 {
-                    var context = WorkflowFormFieldAccessor.AppendRowPath(rowPath, elementRow);
-                    if (IsRowHidden(rowControls, elementTarget, context))
+                    var rowContext = WorkflowFormFieldAccessor.AppendRowPath(rowPath, elementRow);
+                    if (IsRowHidden(context.Rows, elementTarget, rowContext))
                     {
                         continue;
                     }
-                    if (!IsPathPresent(element[elementRow], segments, index, parentPath, rowControls, context))
+                    if (!IsPathPresent(element[elementRow], segments, index, parentPath, context, rowContext))
                     {
                         return false;
                     }
@@ -297,19 +297,19 @@ public static class WorkflowFormDataValidator
             case IReadOnlyDictionary<string, object?> map:
                 var mapPath = WorkflowFormFieldAccessor.JoinPath(parentPath, segments[index]);
                 return map.TryGetValue(segments[index], out var next)
-                       && IsPathPresent(next, segments, index + 1, mapPath, rowControls, rowPath);
+                       && IsPathPresent(next, segments, index + 1, mapPath, context, rowPath);
             case IDictionary<string, object?> dictionary:
                 var dictionaryPath = WorkflowFormFieldAccessor.JoinPath(parentPath, segments[index]);
                 return dictionary.TryGetValue(segments[index], out var nextValue)
-                       && IsPathPresent(nextValue, segments, index + 1, dictionaryPath, rowControls, rowPath);
+                       && IsPathPresent(nextValue, segments, index + 1, dictionaryPath, context, rowPath);
             case System.Collections.IEnumerable items when value is not string:
                 var enumerableTarget = TargetPath(parentPath, segments, index);
                 var itemRow = 0;
                 foreach (var item in items)
                 {
-                    var context = WorkflowFormFieldAccessor.AppendRowPath(rowPath, itemRow);
-                    if (!IsRowHidden(rowControls, enumerableTarget, context)
-                        && !IsPathPresent(item, segments, index, parentPath, rowControls, context))
+                    var rowContext = WorkflowFormFieldAccessor.AppendRowPath(rowPath, itemRow);
+                    if (!IsRowHidden(context.Rows, enumerableTarget, rowContext)
+                        && !IsPathPresent(item, segments, index, parentPath, context, rowContext))
                     {
                         return false;
                     }
@@ -536,6 +536,9 @@ public static class WorkflowFormDataValidator
     }
 
     private sealed record ValidationRule(string? Pattern, decimal? Min, decimal? Max, string? Message);
+
+    private sealed record ResolvedValidationContext(HashSet<string> Hidden,
+        IReadOnlyList<WorkflowFormRuleValidator.RowControlRule>? Rows);
 
     private sealed record FieldNode(string Name, string Type, bool Required, IReadOnlyList<ValidationRule> Rules,
         IReadOnlyList<FieldNode> Children, bool ServerOwned);
