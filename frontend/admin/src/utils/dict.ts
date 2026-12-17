@@ -1,6 +1,7 @@
+import type { DictOption } from '@mud/stores';
+
 import { dictDataInfo } from '@/api/system/dict/dict-data';
 import { useDictStore } from '@/stores/dict';
-import { UnauthorizedException } from '@mud/contracts/http';
 
 /**
  * 一般是Select, Radio, Checkbox等组件使用
@@ -12,42 +13,46 @@ import { UnauthorizedException } from '@mud/contracts/http';
  * @returns Options数组
  */
 export function getDictOptions(dictName: string, formatNumber = false) {
-  const { dictRequestCache, setDictInfo, getDictOptions } = useDictStore();
-  const dataList = getDictOptions(dictName);
+  return useDictStore().fetchDictOptions(dictName, dictDataInfo, formatNumber);
+}
 
-  // 检查请求状态缓存
-  if (dataList.length === 0 && !dictRequestCache.has(dictName)) {
-    dictRequestCache.set(
-      dictName,
-      dictDataInfo(dictName)
-        .then((resp) => {
-          // 缓存到store 这样就不用重复获取了
-          // 内部处理了push的逻辑 这里不用push
-          setDictInfo(dictName, resp, formatNumber);
-        })
-        .catch((error) => {
-          /**
-           * 需要判断是否为401抛出的特定异常 401清除缓存
-           * 其他error清除缓存会导致无限循环调用字典接口 则不做处理
-           */
-          if (error instanceof UnauthorizedException) {
-            // 401时 移除字典缓存 下次登录重新获取
-            dictRequestCache.delete(dictName);
-          }
-          // 其他不做处理
-        })
-        .finally(() => {
-          // 移除请求状态缓存
-          /**
-           * 这里主要判断字典item为空的情况(无奈兼容 不给字典item本来就是错误用法)
-           * 会导致if一直进入逻辑导致接口无限刷新
-           * 在这里dictList为空时 不删除缓存
-           */
-          if (dataList.length > 0) {
-            dictRequestCache.delete(dictName);
-          }
-        }),
-    );
+/**
+ * 当前字典类型是否正在取数（供 DictTag 区分加载态与空字典）。
+ * @param dictName 字典名称
+ */
+export function isDictLoading(dictName: string) {
+  return useDictStore().isDictLoading(dictName);
+}
+
+/**
+ * 按值匹配字典项：数字与字符串统一按字符串比较，避免 `'0' !== 0` 造成漏匹配。
+ * @param options 字典选项（getDictOptions 的结果）
+ * @param value 待匹配值
+ */
+export function findDictOption(
+  options: DictOption[],
+  value?: null | number | string,
+): DictOption | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
   }
-  return dataList;
+  const text = String(value);
+  return options.find(
+    (item) => String(item.value) === text || item.dictValue === text,
+  );
+}
+
+/**
+ * 取字典标签；未命中回退原始值，避免脏数据渲染成空白。
+ * @param options 字典选项（getDictOptions 的结果）
+ * @param value 待匹配值
+ */
+export function dictLabel(
+  options: DictOption[],
+  value?: null | number | string,
+): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  return findDictOption(options, value)?.label ?? String(value);
 }

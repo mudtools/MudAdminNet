@@ -21,7 +21,8 @@ import {
   flowFormVersions,
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
-import { formatDateTime } from '@mud/foundation';
+import { renderDict } from '@/utils/render';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { FormRender } from '@mud/workflow/views/start';
 import {
@@ -37,8 +38,6 @@ import {
   Tabs,
   Tag,
 } from 'antdv-next';
-
-import { formTypeOptions, publishOptions } from './data';
 
 const route = useRoute();
 const router = useRouter();
@@ -63,20 +62,6 @@ const isDraft = computed(
 );
 const isInternal = computed(() => (form.value?.formType ?? 0) === 0);
 
-function statusOption(isPublish = 0) {
-  return publishOptions.find((item) => item.value === isPublish);
-}
-
-function statusLabel(isPublish = 0) {
-  const key = statusOption(isPublish)?.label;
-  return key ? t(key) : '-';
-}
-
-function formTypeLabel(type?: number) {
-  const key = formTypeOptions.find((item) => item.value === type)?.label;
-  return key ? t(key) : '-';
-}
-
 const basicItems = computed<DescriptionsProps['items']>(() => [
   {
     key: 'formName',
@@ -96,7 +81,7 @@ const basicItems = computed<DescriptionsProps['items']>(() => [
   {
     key: 'formType',
     label: t('pages.workflow.form.type'),
-    content: formTypeLabel(form.value?.formType),
+    content: renderDict(form.value?.formType ?? '', DictEnum.WF_FORM_TYPE),
   },
   {
     key: 'category',
@@ -106,7 +91,10 @@ const basicItems = computed<DescriptionsProps['items']>(() => [
   {
     key: 'isPublish',
     label: t('pages.common.status'),
-    content: statusLabel(form.value?.isPublish),
+    content: renderDict(
+      form.value?.isPublish ?? '',
+      DictEnum.WF_FORM_PUBLISH_STATUS,
+    ),
   },
   {
     key: 'references',
@@ -300,12 +288,17 @@ onMounted(load);
             {{ form?.formName ?? $t('pages.workflow.form.detailTitle') }}
           </span>
           <Tag v-if="form">{{ form.version }}</Tag>
-          <Tag
-            v-if="form"
-            :color="statusOption(form.isPublish)?.color ?? 'default'"
-          >
-            {{ statusLabel(form.isPublish) }}
-          </Tag>
+          <component
+            :is="
+              renderDict(
+                form?.isPublish ?? '',
+                DictEnum.WF_FORM_PUBLISH_STATUS,
+                {
+                  fallback: String(form?.isPublish ?? ''),
+                },
+              )
+            "
+          />
         </Space>
         <Space>
           <Button
@@ -410,12 +403,19 @@ onMounted(load);
             size="small"
           >
             <template #bodyCell="{ column, record }">
-              <Tag
-                v-if="column.key === 'isPublish'"
-                :color="statusOption(record.isPublish)?.color ?? 'default'"
-              >
-                {{ statusLabel(record.isPublish) }}
-              </Tag>
+              <template v-if="column.key === 'isPublish'">
+                <component
+                  :is="
+                    renderDict(
+                      record.isPublish ?? '',
+                      DictEnum.WF_FORM_PUBLISH_STATUS,
+                      {
+                        fallback: String(record.isPublish ?? ''),
+                      },
+                    )
+                  "
+                />
+              </template>
               <span v-else-if="column.key === 'publishedAt'">
                 {{ formatDateTime(record.publishedAt) || '-' }}
               </span>

@@ -489,7 +489,6 @@ internal static class InstallSeedData
     public static IReadOnlyList<DictTypeSeed> DictTypes =>
     [
         new(1761600000000000001L, "系统开关", "sys_normal_disable"),
-        new(1761600000000000002L, "用户性别", "sys_user_sex"),
         new(1761600000000000003L, "菜单状态", "sys_show_hide"),
         new(1761600000000000004L, "系统是否", "sys_yes_no"),
         new(1761600000000000005L, "通知类型", "sys_notice_type"),
@@ -521,7 +520,6 @@ internal static class InstallSeedData
             }
 
             Add("sys_normal_disable", ("正常", "0", "primary"), ("停用", "1", "danger"));
-            Add("sys_user_sex", ("男", "0", null), ("女", "1", null), ("未知", "2", null));
             Add("sys_show_hide", ("显示", "0", "primary"), ("隐藏", "1", "danger"));
             Add("sys_yes_no", ("是", "Y", "primary"), ("否", "N", "danger"));
             Add("sys_notice_type", ("通知", "1", "warning"), ("公告", "2", "success"));

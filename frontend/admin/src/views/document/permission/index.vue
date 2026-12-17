@@ -12,11 +12,12 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { documentStatusTag, errorMessage } from '@/views/document/shared';
+import { renderDict } from '@/utils/render';
+import { errorMessage } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
-import { formatDateTime } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Button, message, Spin, Tag } from 'antdv-next';
+import { Button, message, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
@@ -78,17 +79,6 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
 
 const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
-
-const documentStatusKeys: Record<string, string> = {
-  Archived: 'pages.document.permission.statusArchived',
-  Draft: 'pages.document.permission.statusDraft',
-  Published: 'pages.document.permission.statusPublished',
-};
-
-function documentStatusLabel(status: string) {
-  const key = documentStatusKeys[status];
-  return key ? t(key) : documentStatusTag(status).label;
-}
 
 const [PermissionModal, permissionModalApi] = useVbenModal({
   connectedComponent: permissionModal,
@@ -156,9 +146,13 @@ onMounted(() => {
               {{ row.ownerName || row.ownerId }}
             </template>
             <template #status="{ row }">
-              <Tag :color="documentStatusTag(row.status).color">
-                {{ documentStatusLabel(row.status) }}
-              </Tag>
+              <component
+                :is="
+                  renderDict(row.status ?? '', DictEnum.DOCUMENT_STATUS, {
+                    fallback: row.status ?? '',
+                  })
+                "
+              />
             </template>
             <template #updateTime="{ row }">
               {{ formatTime(row.updateTime) }}

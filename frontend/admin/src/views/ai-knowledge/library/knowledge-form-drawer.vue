@@ -13,7 +13,8 @@ import { aiKnowledgeAdd, aiKnowledgeUpdate } from '@/api/ai/knowledge';
 import { useVbenDrawer } from '@/components';
 import { FormInputNumber } from '@/components/global/form';
 import { ModelSelect } from '@/components/model-select';
-import { formLabelCol } from '@mud/foundation';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum, formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
@@ -196,12 +197,10 @@ const rankFeatureModel = computed({
   },
 });
 
-/** 默认解析档位：留空沿用系统默认（Enhanced） */
-const ocrModeOptions = computed(() => [
-  { value: 'Basic', label: t('pages.ai.knowledge.ocrModeBasic') },
-  { value: 'Enhanced', label: t('pages.ai.knowledge.ocrModeEnhanced') },
-  { value: 'Vision', label: t('pages.ai.knowledge.ocrModeVision') },
-]);
+/** 默认解析档位：留空沿用系统默认（Enhanced）；选项取自字典 */
+const ocrModeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE),
+);
 
 const rules = computed<AntdFormRules<AiKnowledgePayload>>(() => ({
   name: [

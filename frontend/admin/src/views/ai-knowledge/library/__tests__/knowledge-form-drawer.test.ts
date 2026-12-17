@@ -27,6 +27,32 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/api/ai/knowledge', () => api);
 
+// 字典链路依赖运行时网络，表单测试只关心展示与提交参数，用带值回退的空替身
+vi.mock('@/utils/dict', () => {
+  function match(
+    options: Array<{ label: string; value: string }>,
+    value: unknown,
+  ) {
+    if (value === undefined || value === null) return undefined;
+    const text = String(value);
+    return options.find(
+      (item) => String(item.value) === text || item.label === text,
+    );
+  }
+  return {
+    dictLabel: (
+      options: Array<{ label: string; value: string }>,
+      value?: null | number | string,
+    ): string =>
+      value === undefined || value === null
+        ? ''
+        : (match(options, value)?.label ?? String(value)),
+    findDictOption: match,
+    getDictOptions: () => [],
+    isDictLoading: () => false,
+  };
+});
+
 vi.mock('@/components', async () => {
   const { h } = await import('vue');
   return {

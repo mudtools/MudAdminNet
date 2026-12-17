@@ -17,6 +17,7 @@ import {
 } from '@/types/injection';
 import { createAppEventBus } from '@/utils/event-bus';
 import KnowledgeView from '@/views/ai/KnowledgeView.vue';
+import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mobileUi = vi.hoisted(() => ({ showToast: vi.fn() }));
@@ -140,6 +141,7 @@ async function mountKnowledge(path = '/ai/knowledge') {
   const root = document.createElement('div');
   document.body.append(root);
   const app = createApp(KnowledgeView);
+  app.use(createPinia());
   app.use(router);
   app.provide(eventBusKey, events);
   app.provide(networkKey, network);
@@ -171,7 +173,22 @@ beforeEach(() => {
   permissions = ['ai:knowledge:apply', 'ai:knowledge:read'];
   mobileUi.showToast.mockReset();
   httpGet.mockReset();
-  httpGet.mockResolvedValue(new Blob(['x']));
+  // 字典接口走真实 store 链路：按类型返回标签，其余请求（下载等）回退二进制
+  httpGet.mockImplementation((url: unknown) => {
+    if (
+      typeof url === 'string' &&
+      url.includes('/system/dict/data/type/ai_knowledge_doc_status')
+    ) {
+      return Promise.resolve([
+        { dictLabel: '待处理', dictValue: 'Pending', listClass: 'info' },
+        { dictLabel: '处理中', dictValue: 'Processing', listClass: 'primary' },
+        { dictLabel: '已就绪', dictValue: 'Ready', listClass: 'success' },
+        { dictLabel: '失败', dictValue: 'Failed', listClass: 'danger' },
+        { dictLabel: '已取消', dictValue: 'Cancelled', listClass: 'default' },
+      ]);
+    }
+    return Promise.resolve(new Blob(['x']));
+  });
   knowledgeApi.list.mockReset();
   knowledgeApi.list.mockResolvedValue({ rows: [createItem()], total: 1 });
   knowledgeApi.detail.mockReset();
@@ -323,7 +340,7 @@ describe('移动端 AI 知识库', () => {
       '员工手册.pdf',
     );
     expect(root.querySelector('.knowledge-tag')?.textContent?.trim()).toBe(
-      '就绪',
+      '已就绪',
     );
     expect(root.querySelector('.knowledge-doc__meta')?.textContent).toContain(
       '12 段',
@@ -347,7 +364,11 @@ describe('移动端 AI 知识库', () => {
     click(download);
     await flush();
 
-    expect(httpGet).toHaveBeenCalledTimes(1);
+    // 挂载时会先拉一次字典，防重统计只看原文下载地址
+    const downloadCalls = httpGet.mock.calls.filter(
+      ([url]) => url === '/ai/knowledge/k1/documents/d1/content',
+    );
+    expect(downloadCalls).toHaveLength(1);
     expect(httpGet).toHaveBeenCalledWith(
       '/ai/knowledge/k1/documents/d1/content',
       {

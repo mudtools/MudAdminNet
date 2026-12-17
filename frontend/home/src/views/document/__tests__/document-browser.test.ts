@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 
 import { Button as AButton } from 'antdv-next';
+import { createPinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentBrowser from '../components/document-browser.vue';
@@ -56,7 +57,7 @@ describe('业务端文档浏览', () => {
       },
       global: {
         components: { AButton },
-        plugins: [i18n],
+        plugins: [createPinia(), i18n],
         stubs: {
           DocumentPreviewModal: true,
           DocumentShareModal: true,
@@ -113,7 +114,7 @@ describe('业务端文档浏览', () => {
       },
       global: {
         components: { AButton },
-        plugins: [i18n],
+        plugins: [createPinia(), i18n],
         stubs: {
           DocumentPreviewModal: true,
           DocumentShareModal: true,

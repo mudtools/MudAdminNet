@@ -15,11 +15,12 @@ import {
   aiKnowledgeRemoveDocument,
   aiKnowledgeReprocess,
 } from '@/api/ai/knowledge';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 import { isReprocessableStatus } from '../../utils/helpers';
-import { ocrModeOptions } from '../data';
 import {
   BatchOcrModeDefault,
   MaxBatchSize,
@@ -42,6 +43,9 @@ export interface DocumentQueueDeps {
 export function useDocumentQueue(deps: DocumentQueueDeps) {
   const { t } = useI18n() as unknown as { t: Translate };
   const { hasRemoveAccess, hasReprocessAccess, refreshSummary } = deps;
+
+  /** 批量重跑的档位候选取自解析档位字典 */
+  const ocrModeOptions = getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE);
 
   const loading = ref(false);
   const rows = ref<AiKnowledgeOpsDocument[]>([]);
@@ -80,7 +84,8 @@ export function useDocumentQueue(deps: DocumentQueueDeps) {
     },
     ...ocrModeOptions.map((option) => ({
       label: t(option.label),
-      value: option.value,
+      // 统一收敛成字符串，避免与只接受字符串值的下拉契约冲突
+      value: String(option.value),
     })),
   ]);
 

@@ -196,7 +196,7 @@ public sealed partial class WorkflowEventWaitService(
         }
 
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
-        var eventLabel = WorkflowEventNames.EventTypeName(wait.EventType);
+        var eventLabel = wait.EventType;
         var taskToken = await taskWriter.GetTokenAsync(task, ct);
         var interrupting = IsInterrupting(boundaryNode);
 
@@ -265,7 +265,7 @@ public sealed partial class WorkflowEventWaitService(
         if (wait.Status != WorkflowEventWaitStatus.Dead)
         {
             throw new DomainException(
-                $"只有已死(DEAD)的等待记录可以复活，当前状态为[{WorkflowEventNames.StatusName(wait.Status)}]");
+                        $"只有已死(DEAD)的等待记录可以复活，当前状态为[{wait.Status}]");
         }
 
         if (wait.EventType is WorkflowEventType.TimerCatch or WorkflowEventType.TimerBoundary)

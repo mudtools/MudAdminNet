@@ -32,6 +32,65 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/api/ai/knowledge', () => api);
 
+// 字典链路依赖运行时网络，队列页测试只关心展示与筛选调用点，用带标签的固定替身
+const dictFixtures = vi.hoisted(() => {
+  const rows = (items: Array<[string, string]>) =>
+    items.map(([value, label]) => ({ label, value }));
+  return {
+    ai_knowledge_doc_status: rows([
+      ['Pending', '待处理'],
+      ['Processing', '处理中'],
+      ['Ready', '已就绪'],
+      ['Failed', '失败'],
+      ['Cancelled', '已取消'],
+    ]),
+    ai_knowledge_ocr_failure_kind: rows([
+      ['EngineUnavailable', 'OCR 引擎不可用'],
+      ['BudgetExhausted', 'OCR 预算耗尽'],
+      ['NoTextFound', '未识别到文本'],
+      ['Unsupported', '文件格式不支持'],
+      ['Corrupted', '文件损坏'],
+      ['PageTimeout', '单页处理超时'],
+    ]),
+    ai_knowledge_ocr_mode: rows([
+      ['Basic', '基础'],
+      ['Enhanced', '增强'],
+      ['Vision', '视觉'],
+    ]),
+    ai_knowledge_vector_sync_status: rows([
+      ['Pending', '待同步'],
+      ['Syncing', '同步中'],
+      ['Synced', '已同步'],
+      ['Failed', '同步失败'],
+    ]),
+  } as Record<string, Array<{ label: string; value: string }>>;
+});
+
+vi.mock('@/utils/dict', () => {
+  function match(
+    options: Array<{ label: string; value: string }>,
+    value: unknown,
+  ) {
+    if (value === undefined || value === null) return undefined;
+    const text = String(value);
+    return options.find(
+      (item) => String(item.value) === text || item.label === text,
+    );
+  }
+  return {
+    dictLabel: (
+      options: Array<{ label: string; value: string }>,
+      value?: null | number | string,
+    ): string =>
+      value === undefined || value === null
+        ? ''
+        : (match(options, value)?.label ?? String(value)),
+    findDictOption: match,
+    getDictOptions: (name: string) => dictFixtures[name] ?? [],
+    isDictLoading: () => false,
+  };
+});
+
 // 页面骨架依赖的 Page 容器来自 @/components barrel，测试只关心文档队列页自身编排
 vi.mock('@/components', () => ({
   Page: {

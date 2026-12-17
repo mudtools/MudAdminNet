@@ -43,10 +43,10 @@ import {
   useDocumentUploadStore,
 } from '@/stores';
 import { downloadFileFromBlob } from '@/utils/download';
+import { renderDict } from '@/utils/render';
 import {
   documentDownloadName,
   documentFileTypeMeta,
-  documentStatusTag,
   errorMessage,
   formatFileSize,
 } from '@/views/document/shared';
@@ -60,7 +60,7 @@ import {
   SwapOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
@@ -334,17 +334,6 @@ const knowledgeStatusKeys: Record<string, string> = {
 function knowledgeStatusLabel(status: string) {
   const key = knowledgeStatusKeys[status];
   return key ? t(key) : status;
-}
-
-const documentStatusKeys: Record<string, string> = {
-  Archived: 'pages.document.list.statusArchived',
-  Draft: 'pages.document.list.statusDraft',
-  Published: 'pages.document.list.statusPublished',
-};
-
-function documentStatusLabel(status: string) {
-  const key = documentStatusKeys[status];
-  return key ? t(key) : documentStatusTag(status).label;
 }
 
 /** 表格与卡片共用同一份查询参数映射：空值不下发，避免生成空串条件 */
@@ -899,9 +888,13 @@ onMounted(async () => {
               </span>
             </template>
             <template #status="{ row }">
-              <Tag :color="documentStatusTag(row.status).color">
-                {{ documentStatusLabel(row.status) }}
-              </Tag>
+              <component
+                :is="
+                  renderDict(row.status ?? '', DictEnum.DOCUMENT_STATUS, {
+                    fallback: row.status ?? '',
+                  })
+                "
+              />
             </template>
             <template #fileSize="{ row }">
               {{ formatFileSize(row.fileSize) }}
@@ -1023,9 +1016,15 @@ onMounted(async () => {
                     <DocumentFileBadge :file-suffix="record.fileSuffix" />
                   </div>
                   <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                    <Tag :color="documentStatusTag(record.status).color">
-                      {{ documentStatusLabel(record.status) }}
-                    </Tag>
+                    <component
+                      :is="
+                        renderDict(
+                          record.status ?? '',
+                          DictEnum.DOCUMENT_STATUS,
+                          { fallback: record.status ?? '' },
+                        )
+                      "
+                    />
                     <Tag>
                       {{
                         record.categoryName ||

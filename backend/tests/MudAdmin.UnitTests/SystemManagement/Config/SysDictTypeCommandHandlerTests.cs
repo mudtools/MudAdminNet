@@ -134,9 +134,9 @@ public class SysDictTypeCommandHandlerTests
     {
         var repository = Substitute.For<ISysDictTypeRepository>();
         repository.GetByIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
-            .Returns([new SysDictType { DictId = 1, DictName = "性别", DictType = "sys_user_sex" }]);
+            .Returns([new SysDictType { DictId = 1, DictName = "性别", DictType = "sys_user_gender" }]);
         var dictDataRepository = Substitute.For<ISysDictDataRepository>();
-        dictDataRepository.ExistsByTypeAsync("sys_user_sex", Arg.Any<CancellationToken>()).Returns(true);
+        dictDataRepository.ExistsByTypeAsync("sys_user_gender", Arg.Any<CancellationToken>()).Returns(true);
         var cache = Substitute.For<ICacheStore>();
 
         var handler = new DeleteSysDictTypeCommandHandler(repository, dictDataRepository, cache);

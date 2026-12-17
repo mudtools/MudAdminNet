@@ -20,6 +20,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
+import { useDictStore } from '@/stores/dict';
 import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
@@ -28,6 +29,7 @@ import {
   PlusOutlined,
   SyncOutlined,
 } from '@antdv-next/icons';
+import { isRegisteredDictType } from '@mud/foundation';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -123,8 +125,21 @@ async function handleEdit(record: DictType) {
   modalApi.open();
 }
 
+/** 已登记类型为协议真值，禁止删除键值类型 */
+function isProtected(row: DictType) {
+  return isRegisteredDictType(row.dictType ?? '');
+}
+
 async function handleDelete(row: DictType) {
+  if (isProtected(row)) {
+    window.modal.warning({
+      title: $t('pages.common.tip'),
+      content: $t('pages.system.dict.type.deleteRegisteredTip'),
+    });
+    return;
+  }
   await dictTypeRemove([row.dictId]);
+  useDictStore().resetCache();
   // 取消该行选中状态，避免 reserve 记录残留
   tableRef.value?.setCheckboxRow(row, false);
   await query();
@@ -142,6 +157,7 @@ function handleMultiDelete() {
       // 清除所有选中状态，避免 reserve 记录残留
       tableRef.value?.clearCheckboxRow();
       tableRef.value?.clearCheckboxReserve();
+      useDictStore().resetCache();
       await query();
     },
   });
@@ -158,6 +174,7 @@ function handleSearchReset() {
 
 async function handleRefreshCache() {
   await refreshDictTypeCache();
+  useDictStore().resetCache();
   await query();
 }
 

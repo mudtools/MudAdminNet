@@ -16,10 +16,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     public int Order => 100;
 
     /// <summary>
-    /// 沿用源端 ry_workflow.sql 的既有段位（菜单 11500~12000、字典 2100~2200），
-    /// 便于存量 Java 库与 .NET 新装库对账；该段禁止其他模块复用。
+    /// 沿用源端 ry_workflow.sql 的既有段位（菜单 11500~12000、字典 2100~2300，
+    /// 字典段尾随 wf_event_type 追加项扩到 2300），便于存量 Java 库与 .NET 新装库对账；该段禁止其他模块复用。
     /// </summary>
-    public SeedIdRange? IdRange => new(1761400000000011500L, 1761400000000012000L, 2100L, 2200L);
+    public SeedIdRange? IdRange => new(1761400000000011500L, 1761400000000012000L, 2100L, 2300L);
 
     private const long WorkflowDirId = 1761400000000011616L;
     private const long TaskDirId = 1761400000000011618L;
@@ -218,7 +218,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2105, "触发器来源类型", "wf_trigger_source"),
         new(2106, "连接器凭据类型", "wf_connector_credential"),
         new(2107, "触发器执行状态", "wf_trigger_record_status"),
-        new(2108, "打印模板引擎", "wf_print_engine")
+        new(2108, "打印模板引擎", "wf_print_engine"),
+        new(2109, "事件等待状态", "wf_event_wait_status"),
+        new(2110, "事件类型", "wf_event_type")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -269,7 +271,24 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2182, "wf_trigger_record_status", "已忽略", "IGNORED", 3, "warning"),
         new(2183, "wf_trigger_record_status", "发起失败", "FAILED", 4, "danger"),
         new(2190, "wf_print_engine", "Word 模板", "WORD", 1, "primary", Default: true),
-        new(2191, "wf_print_engine", "HTML 模板", "HTML", 2, "info")
+        new(2191, "wf_print_engine", "HTML 模板", "HTML", 2, "info"),
+        new(2192, "wf_event_wait_status", "待触发", "WAITING", 1, "info", Default: true),
+        new(2193, "wf_event_wait_status", "重试中", "RETRY", 2, "warning"),
+        new(2194, "wf_event_wait_status", "执行中", "RUNNING", 3, "primary"),
+        new(2195, "wf_event_wait_status", "已取消", "CANCELLED", 4, "info"),
+        new(2196, "wf_event_wait_status", "已死", "DEAD", 5, "danger"),
+        new(2197, "wf_event_type", "消息启动", "MESSAGE_START", 1, "primary"),
+        new(2198, "wf_event_type", "定时启动", "TIMER_START", 2, "info"),
+        new(2199, "wf_event_type", "定时捕获", "TIMER_CATCH", 3, "info"),
+        new(2200, "wf_event_type", "消息捕获", "MESSAGE_CATCH", 4, "info"),
+        new(2201, "wf_event_type", "消息抛出", "MESSAGE_THROW", 5, "info"),
+        new(2202, "wf_event_type", "定时边界", "TIMER_BOUNDARY", 6, "info"),
+        new(2203, "wf_event_type", "任务超时", "TIMER_TASK", 7, "warning"),
+        new(2204, "wf_event_type", "消息边界", "MESSAGE_BOUNDARY", 8, "info"),
+        new(2205, "wf_event_type", "终止结束", "TERMINATE_END", 9, "danger"),
+        new(2206, "wf_event_type", "消息结束", "MESSAGE_END", 10, "success"),
+        new(2207, "wf_event_type", "错误捕获", "ERROR_CATCH", 11, "danger"),
+        new(2208, "wf_event_type", "错误边界", "ERROR_BOUNDARY", 12, "danger")
     ];
 
     public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)

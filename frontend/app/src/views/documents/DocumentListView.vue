@@ -14,10 +14,17 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import {
+  dictLabel,
+  dictStatusClass,
+  findDictOption,
+  useDictOptions,
+} from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork } from '@/utils/inject';
-import { documentStatusTag, formatFileSize } from '@mud/foundation/document';
+import { DictEnum } from '@mud/foundation';
+import { formatFileSize } from '@mud/foundation/document';
 
 /**
  * APP 文档中心列表。
@@ -48,6 +55,7 @@ const policy = ref<DocumentPolicy>();
 const categoryId = ref<string>();
 const keyword = ref('');
 const items = ref<DocumentItem[]>([]);
+const statusOptions = useDictOptions(DictEnum.DOCUMENT_STATUS);
 const pageNum = ref(1);
 const pageSize = 15;
 const total = ref(0);
@@ -179,10 +187,13 @@ function formatTime(value?: null | string) {
 }
 
 function statusClass(item: DocumentItem) {
-  const color = documentStatusTag(item.status).color;
-  if (color === 'green') return 'is-success';
-  if (color === 'gold') return 'is-warning';
-  return 'is-default';
+  return dictStatusClass(
+    findDictOption(statusOptions.value, item.status)?.listClass,
+  );
+}
+
+function statusLabel(item: DocumentItem) {
+  return dictLabel(statusOptions.value, item.status);
 }
 
 onMounted(async () => {
@@ -276,7 +287,7 @@ onBeforeUnmount(() => {
         >
           <template #meta>
             <span class="doc-status" :class="statusClass(item)">
-              {{ documentStatusTag(item.status).label }}
+              {{ statusLabel(item) }}
             </span>
           </template>
         </MudListItem>

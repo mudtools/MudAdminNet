@@ -5,15 +5,10 @@ import type { SearchField } from '@/components/table';
 import { computed } from 'vue';
 
 import { SearchForm } from '@/components/table';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Checkbox } from 'antdv-next';
-
-import {
-  ocrFailureKindOptions,
-  ocrModeOptions,
-  statusOptions,
-  vectorSyncOptions,
-} from '../data';
 
 const props = defineProps<{
   /** 知识库筛选候选（与页面共享同一份预览目标数据）。 */
@@ -34,7 +29,7 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
-/** 高级筛选字段：选项文案写 i18n 键，由 SearchForm 统一翻译。 */
+/** 高级筛选字段：结构化枚举选项一律取自字典，避免与后端契约各维护一份。 */
 const fields = computed<SearchField[]>(() => [
   {
     allowClear: true,
@@ -52,7 +47,7 @@ const fields = computed<SearchField[]>(() => [
     allowClear: true,
     label: 'pages.ai.knowledge.columnStage',
     name: 'status',
-    options: statusOptions,
+    options: getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS),
     placeholder: 'pages.ai.knowledge.filterStageAll',
     type: 'select',
   },
@@ -60,7 +55,7 @@ const fields = computed<SearchField[]>(() => [
     allowClear: true,
     label: 'pages.ai.knowledge.filterVectorStatus',
     name: 'vectorSyncStatus',
-    options: vectorSyncOptions,
+    options: getDictOptions(DictEnum.AI_KNOWLEDGE_VECTOR_SYNC_STATUS),
     placeholder: 'pages.ai.knowledge.filterVectorAll',
     type: 'select',
   },
@@ -68,14 +63,14 @@ const fields = computed<SearchField[]>(() => [
     allowClear: true,
     label: 'pages.ai.knowledge.filterOcrMode',
     name: 'ocrMode',
-    options: ocrModeOptions,
+    options: getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE),
     type: 'select',
   },
   {
     allowClear: true,
     label: 'pages.ai.knowledge.filterOcrFailureKind',
     name: 'ocrFailureKind',
-    options: ocrFailureKindOptions,
+    options: getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_FAILURE_KIND),
     type: 'select',
   },
 ]);

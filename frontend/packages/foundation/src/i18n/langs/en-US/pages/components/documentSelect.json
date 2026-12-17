@@ -7,8 +7,5 @@
   "columnStatus": "Status",
   "stateImported": "Already added",
   "stateNoEdit": "No edit permission",
-  "stateNoPermission": "No permission",
-  "statusArchived": "Archived",
-  "statusDraft": "Draft",
-  "statusPublished": "Published"
+  "stateNoPermission": "No permission"
 }

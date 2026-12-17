@@ -3,4 +3,4 @@ export {
   DictTag,
   tagSelectOptions,
   tagTypes,
-} from '@mud/ui/business';
+} from '@mud/ui/business/dict-tag';

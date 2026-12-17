@@ -6,7 +6,9 @@ import { computed, ref, useTemplateRef } from 'vue';
 
 import { documentTagList } from '@/api/document';
 import { SearchForm } from '@/components/table';
+import { getDictOptions } from '@/utils/dict';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
+import { DictEnum } from '@mud/foundation';
 import { Select } from 'antdv-next';
 
 const props = defineProps<{
@@ -55,7 +57,7 @@ async function handleTagSearch(keyword: string) {
   }
 }
 
-const fields: SearchField[] = [
+const fields = computed<SearchField[]>(() => [
   {
     label: 'pages.document.list.category',
     name: 'categoryId',
@@ -73,13 +75,9 @@ const fields: SearchField[] = [
     label: 'pages.common.status',
     name: 'status',
     type: 'select',
-    options: [
-      { label: 'pages.document.list.statusDraft', value: 'Draft' },
-      { label: 'pages.document.list.statusPublished', value: 'Published' },
-      { label: 'pages.document.list.statusArchived', value: 'Archived' },
-    ],
+    options: getDictOptions(DictEnum.DOCUMENT_STATUS),
   },
-];
+]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

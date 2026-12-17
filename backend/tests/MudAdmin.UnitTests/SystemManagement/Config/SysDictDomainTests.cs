@@ -57,13 +57,13 @@ public class SysDictDomainTests
     {
         var tooLong = new string('标', SysDictData.MaxDictLabelLength + 1);
         Assert.Throws<DomainException>(() =>
-            SysDictData.Create(1, tooLong, "0", "sys_user_sex", null, null, null, null));
+            SysDictData.Create(1, tooLong, "0", "sys_user_gender", null, null, null, null));
     }
 
     [Fact]
     public void 数据默认值应为N且支持局部更新()
     {
-        var entity = SysDictData.Create(1, "男", "0", "sys_user_sex", null, null, null, null);
+        var entity = SysDictData.Create(1, "男", "0", "sys_user_gender", null, null, null, null);
         Assert.Equal(SystemConstants.No, entity.IsDefault);
 
         entity.UpdateDetails(null, null, "1", null, "color-primary", null, SystemConstants.Yes, null);

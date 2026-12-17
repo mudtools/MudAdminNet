@@ -13,12 +13,14 @@ import {
 } from '@/api/workflow/eventWait';
 import { Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { getDictOptions } from '@/utils/dict';
 import { ReloadOutlined, ScanOutlined, SendOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Select, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import { columns, STATUS_META } from './data';
+import { columns } from './data';
 import EventWaitDetailModal from './event-wait-detail-modal.vue';
 import messageModal from './message-modal.vue';
 
@@ -46,61 +48,29 @@ function handleDetail(row: Recordable<any>) {
   detailModalApi.open();
 }
 
-const STAT_KEYS = computed(() => [
-  {
-    key: 'WAITING',
-    label: t('pages.workflow.eventWait.status.waiting'),
-    color: 'text-primary',
-  },
-  {
-    key: 'RUNNING',
-    label: t('pages.workflow.eventWait.status.running'),
-    color: 'text-primary',
-  },
-  {
-    key: 'RETRY',
-    label: t('pages.workflow.eventWait.status.retry'),
-    color: 'text-orange-500',
-  },
-  {
-    key: 'DEAD',
-    label: t('pages.workflow.eventWait.status.dead'),
-    color: 'text-red-500',
-  },
-]);
+/** 字典 listClass → 统计卡配色 */
+const STATUS_COLORS: Record<string, string> = {
+  danger: 'text-red-500',
+  info: 'text-primary',
+  primary: 'text-primary',
+  success: 'text-green-500',
+  warning: 'text-orange-500',
+};
 
-const EVENT_TYPE_OPTIONS = computed(() => [
-  {
-    label: t('pages.workflow.eventWait.eventTypeOption.timerStart'),
-    value: 'TIMER_START',
-  },
-  {
-    label: t('pages.workflow.eventWait.eventTypeOption.timerCatch'),
-    value: 'TIMER_CATCH',
-  },
-  {
-    label: t('pages.workflow.eventWait.eventTypeOption.timerBoundary'),
-    value: 'TIMER_BOUNDARY',
-  },
-  {
-    label: t('pages.workflow.eventWait.eventTypeOption.messageStart'),
-    value: 'MESSAGE_START',
-  },
-  {
-    label: t('pages.workflow.eventWait.eventTypeOption.messageCatch'),
-    value: 'MESSAGE_CATCH',
-  },
-  {
-    label: t('pages.workflow.eventWait.eventTypeOption.messageBoundary'),
-    value: 'MESSAGE_BOUNDARY',
-  },
-]);
+const STAT_KEYS = computed(() =>
+  getDictOptions(DictEnum.WF_EVENT_WAIT_STATUS).map((item) => ({
+    key: String(item.value),
+    label: item.label,
+    color: STATUS_COLORS[item.listClass ?? ''] ?? 'text-primary',
+  })),
+);
+
+const EVENT_TYPE_OPTIONS = computed(() =>
+  getDictOptions(DictEnum.WF_EVENT_TYPE),
+);
 
 const STATUS_OPTIONS = computed(() =>
-  Object.entries(STATUS_META).map(([value, meta]) => ({
-    label: t(meta.text),
-    value,
-  })),
+  getDictOptions(DictEnum.WF_EVENT_WAIT_STATUS),
 );
 
 const statusFilter = ref<string[]>([]);
@@ -163,7 +133,10 @@ function reload() {
 async function loadSummary() {
   const data = await eventWaitSummary(buildQuery());
   summary.value = Object.fromEntries(
-    Object.entries(data ?? {}).map(([key, value]) => [key, Number(value ?? 0)]),
+    Object.entries(data ?? {}).map(([key, value]) => [
+      key.toUpperCase(),
+      Number(value ?? 0),
+    ]),
   );
 }
 

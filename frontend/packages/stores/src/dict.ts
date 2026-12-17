@@ -2,6 +2,7 @@ import type { DictData } from '@mud/contracts';
 
 import { reactive } from 'vue';
 
+import { UnauthorizedException } from '@mud/contracts/http';
 import { defineStore } from 'pinia';
 
 /**
@@ -13,6 +14,20 @@ export interface DictOption extends DictData {
   label: string;
   value: number | string;
 }
+
+/** 单字典取数状态：未请求 / 请求中 / 已就绪（含空列表）/ 请求失败 */
+export type DictLoadState = 'error' | 'idle' | 'loading' | 'ready';
+
+/**
+ * 失败重试冷却。
+ *
+ * 字典类型漏种或接口异常时，`getDictOptions` 会在每次渲染被调用；
+ * 没有冷却会退化成“每帧打接口”。冷却期内的重复调用直接返回空，不触发请求。
+ */
+const RETRY_COOLDOWN_MS = 30_000;
+
+/** 按类型取字典数据的加载器（由应用注入自己的请求实现） */
+export type DictOptionsFetcher = (dictType: string) => Promise<DictData[]>;
 
 /**
  * 将字典数据转为Options
@@ -37,15 +52,15 @@ export const useDictStore = defineStore('app-dict', () => {
    */
   const dictOptionsMap = reactive(new Map<string, DictOption[]>());
   /**
-   * 添加一个字典请求状态的缓存
-   *
-   * 主要解决多次请求重复api的问题(不能用abortController 会导致除了第一个其他的获取的全为空)
-   * 比如在一个页面 index表单 modal drawer总共会请求三次 但是获取的都是一样的数据
-   * 相当于加锁 保证只有第一次请求的结果能拿到
+   * 进行中的请求占位：保证同一字典在同一时刻只有一个请求。
    */
   const dictRequestCache = reactive(
     new Map<string, Promise<DictData[] | void>>(),
   );
+  /** 每个字典类型的取数状态，供 DictTag 区分“加载中”与“空/失败” */
+  const dictStateMap = reactive(new Map<string, DictLoadState>());
+  /** 失败重试时间点（epoch ms），冷却期内不再重复请求 */
+  const dictRetryAtMap = reactive(new Map<string, number>());
 
   function getDictOptions(dictName: string): DictOption[] {
     if (!dictName) return [];
@@ -57,12 +72,26 @@ export const useDictStore = defineStore('app-dict', () => {
     return dictOptionsMap.get(dictName) ?? [];
   }
 
+  function isDictLoading(dictName: string): boolean {
+    return (dictStateMap.get(dictName) ?? 'idle') === 'loading';
+  }
+
   function resetCache() {
     dictRequestCache.clear();
     dictOptionsMap.clear();
-    /**
-     * 不需要清空dictRequestCache 每次请求成功/失败都清空key
-     */
+    dictStateMap.clear();
+    dictRetryAtMap.clear();
+  }
+
+  /**
+   * 失效单个字典（管理端新增/修改/删除字典后调用），下次读取重新拉取。
+   * @param dictName 字典类型
+   */
+  function invalidateDict(dictName: string) {
+    if (!dictName) return;
+    dictOptionsMap.delete(dictName);
+    dictStateMap.delete(dictName);
+    dictRetryAtMap.delete(dictName);
   }
 
   /**
@@ -91,6 +120,65 @@ export const useDictStore = defineStore('app-dict', () => {
     }
   }
 
+  /**
+   * 按类型取选项：缓存优先，未命中且可请求时经 fetcher 拉取并写回。
+   *
+   * 立即返回当前缓存（可能为空数组）；加载状态用 {@link isDictLoading} 观察，
+   * 空字典与失败都不会再次触发请求（失败受冷却期约束）。
+   * @param dictName 字典类型
+   * @param fetcher 应用的字典请求实现
+   * @param formatNumber 是否把 value 格式化为 number
+   */
+  function fetchDictOptions(
+    dictName: string,
+    fetcher: DictOptionsFetcher,
+    formatNumber = false,
+  ): DictOption[] {
+    if (!dictName) return [];
+
+    const cached = getDictOptions(dictName);
+    if (cached.length > 0) {
+      return cached;
+    }
+
+    const state = dictStateMap.get(dictName) ?? 'idle';
+    if (state === 'loading' || state === 'ready') {
+      return cached;
+    }
+    if (state === 'error') {
+      const retryAt = dictRetryAtMap.get(dictName) ?? 0;
+      if (Date.now() < retryAt) {
+        return cached;
+      }
+    }
+
+    dictStateMap.set(dictName, 'loading');
+    const request = Promise.resolve()
+      .then(() => fetcher(dictName))
+      .then((rows) => {
+        setDictInfo(dictName, rows, formatNumber);
+        dictStateMap.set(dictName, 'ready');
+        return rows;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof UnauthorizedException) {
+          // 会话失效：清掉该类型，登录后允许重新拉取
+          dictOptionsMap.delete(dictName);
+          dictStateMap.delete(dictName);
+          dictRetryAtMap.delete(dictName);
+          return;
+        }
+        dictStateMap.set(dictName, 'error');
+        dictRetryAtMap.set(dictName, Date.now() + RETRY_COOLDOWN_MS);
+      })
+      .finally(() => {
+        dictRequestCache.delete(dictName);
+      });
+    dictRequestCache.set(dictName, request);
+
+    return cached;
+  }
+
   function $reset() {
     /**
      * doNothing
@@ -101,7 +189,12 @@ export const useDictStore = defineStore('app-dict', () => {
     $reset,
     dictOptionsMap,
     dictRequestCache,
+    dictRetryAtMap,
+    dictStateMap,
+    fetchDictOptions,
     getDictOptions,
+    invalidateDict,
+    isDictLoading,
     resetCache,
     setDictInfo,
   };

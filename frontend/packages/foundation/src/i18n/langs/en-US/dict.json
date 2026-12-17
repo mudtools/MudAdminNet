@@ -3,11 +3,6 @@
     "0": "Enabled",
     "1": "Disabled"
   },
-  "sys_user_sex": {
-    "0": "Male",
-    "1": "Female",
-    "2": "Unknown"
-  },
   "sys_user_gender": {
     "0": "Male",
     "1": "Female",

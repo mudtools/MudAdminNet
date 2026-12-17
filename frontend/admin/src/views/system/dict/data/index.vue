@@ -27,6 +27,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
+import { useDictStore } from '@/stores/dict';
 import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
@@ -34,6 +35,7 @@ import {
   MoreOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
+import { isRegisteredDictType } from '@mud/foundation';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -126,8 +128,21 @@ async function handleEdit(record: DictData) {
   modalApi.open();
 }
 
+/** 已登记类型的字典值是协议真值，禁止删除 */
+function isProtected(row: DictData) {
+  return isRegisteredDictType(row.dictType ?? dictType.value);
+}
+
 async function handleDelete(row: DictData) {
+  if (isProtected(row)) {
+    window.modal.warning({
+      title: $t('pages.common.tip'),
+      content: $t('pages.system.dict.data.deleteRegisteredTip'),
+    });
+    return;
+  }
   await dictDataRemove([row.dictCode]);
+  useDictStore().invalidateDict(row.dictType ?? dictType.value);
   // 取消该行选中状态，避免 reserve 记录残留
   tableRef.value?.setCheckboxRow(row, false);
   await query();
@@ -145,6 +160,7 @@ function handleMultiDelete() {
       // 清除所有选中状态，避免 reserve 记录残留
       tableRef.value?.clearCheckboxRow();
       tableRef.value?.clearCheckboxReserve();
+      useDictStore().invalidateDict(dictType.value);
       await query();
     },
   });

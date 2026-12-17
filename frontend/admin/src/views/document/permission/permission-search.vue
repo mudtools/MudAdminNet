@@ -2,10 +2,12 @@
 import type { DocumentCategory } from '@/api/document/model';
 import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
+import { getDictOptions } from '@/utils/dict';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
+import { DictEnum } from '@mud/foundation';
 
 defineProps<{
   categories: DocumentCategory[];
@@ -16,7 +18,7 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
+const fields = computed<SearchField[]>(() => [
   {
     label: 'pages.document.permission.category',
     name: 'categoryId',
@@ -28,16 +30,9 @@ const fields: SearchField[] = [
     label: 'pages.common.status',
     name: 'status',
     type: 'select',
-    options: [
-      { label: 'pages.document.permission.statusDraft', value: 'Draft' },
-      {
-        label: 'pages.document.permission.statusPublished',
-        value: 'Published',
-      },
-      { label: 'pages.document.permission.statusArchived', value: 'Archived' },
-    ],
+    options: getDictOptions(DictEnum.DOCUMENT_STATUS),
   },
-];
+]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

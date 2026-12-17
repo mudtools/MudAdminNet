@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import {
   createDocumentSelectorSource,
@@ -13,6 +13,8 @@ import {
   userStatusOptions,
 } from '@/components/selectors';
 import { SearchForm } from '@/components/table';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 
@@ -33,7 +35,7 @@ const documentSource = createDocumentSelectorSource();
 /** 日志筛选需要能查到已停用账号，仅展示状态不置灰 */
 const userSource = createUserSelectorSource({ disableInactive: false });
 
-const fields: SearchField[] = [
+const fields = computed<SearchField[]>(() => [
   {
     alwaysVisible: true,
     label: 'pages.document.accessLog.document',
@@ -49,18 +51,7 @@ const fields: SearchField[] = [
   {
     label: 'pages.document.accessLog.action',
     name: 'action',
-    options: [
-      { label: 'pages.document.accessLog.actionPreview', value: 'Preview' },
-      { label: 'pages.document.accessLog.actionDownload', value: 'Download' },
-      {
-        label: 'pages.document.accessLog.actionSharePreview',
-        value: 'SharePreview',
-      },
-      {
-        label: 'pages.document.accessLog.actionShareDownload',
-        value: 'ShareDownload',
-      },
-    ],
+    options: getDictOptions(DictEnum.DOCUMENT_ACCESS_ACTION),
     type: 'select',
   },
   {
@@ -68,7 +59,7 @@ const fields: SearchField[] = [
     name: 'range',
     type: 'dateRange',
   },
-];
+]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 
@@ -97,7 +88,7 @@ defineExpose({ getValues, resetFields });
         :columns="documentSelectorColumns(t)"
         :placeholder="$t('pages.document.accessLog.exactMatch')"
         :source="documentSource"
-        :status-options="documentStatusOptions(t)"
+        :status-options="documentStatusOptions()"
         :title="$t('pages.document.accessLog.documentPickerTitle')"
       />
     </template>

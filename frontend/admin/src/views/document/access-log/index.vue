@@ -5,7 +5,7 @@ import type {
 } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, h, ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { documentAccessLogExport, documentAccessLogList } from '@/api/document';
 import { Page } from '@/components';
@@ -16,11 +16,12 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { downloadFileFromBlob } from '@/utils/download';
+import { renderDict } from '@/utils/render';
 import { errorMessage } from '@/views/document/shared';
 import { DownloadOutlined } from '@antdv-next/icons';
-import { formatDateTime, toDayRangeParam } from '@mud/foundation';
+import { DictEnum, formatDateTime, toDayRangeParam } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Empty, message, Spin, Tag } from 'antdv-next';
+import { Button, Empty, message, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AccessLogSearch from './access-log-search.vue';
@@ -93,20 +94,6 @@ function toQuery(
   };
 }
 
-const actionLabels = computed<Record<string, string>>(() => ({
-  Download: t('pages.document.accessLog.actionDownload'),
-  Preview: t('pages.document.accessLog.actionPreview'),
-  ShareDownload: t('pages.document.accessLog.actionShareDownload'),
-  SharePreview: t('pages.document.accessLog.actionSharePreview'),
-}));
-
-const actionColors: Record<string, string> = {
-  Download: 'green',
-  Preview: 'blue',
-  ShareDownload: 'cyan',
-  SharePreview: 'purple',
-};
-
 function handleSearchSubmit() {
   reload();
 }
@@ -175,9 +162,15 @@ async function exportLogs() {
                 </div>
               </template>
               <template #action="{ row }">
-                <Tag :color="actionColors[row.action]">
-                  {{ actionLabels[row.action] ?? row.action }}
-                </Tag>
+                <component
+                  :is="
+                    renderDict(
+                      row.action ?? '',
+                      DictEnum.DOCUMENT_ACCESS_ACTION,
+                      { fallback: row.action ?? '' },
+                    )
+                  "
+                />
               </template>
               <template #userName="{ row }">
                 {{ row.userName || `#${row.userId ?? '-'}` }}

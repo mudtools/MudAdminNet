@@ -114,7 +114,7 @@ describe('rule-schema 契约', () => {
           type: 'dictSelect',
           field: 'sex',
           title: '性别',
-          props: { dictType: 'sys_user_sex' },
+          props: { dictType: 'sys_user_gender' },
         },
         {
           type: 'remoteSelect',

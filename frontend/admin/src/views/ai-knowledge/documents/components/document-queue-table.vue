@@ -7,6 +7,7 @@ import type { MenuProps } from 'antdv-next';
 
 import { computed, h } from 'vue';
 
+import { dictLabel, getDictOptions } from '@/utils/dict';
 import {
   DeleteOutlined,
   ExportOutlined,
@@ -15,16 +16,11 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
 } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Empty, Table, Tag, Tooltip } from 'antdv-next';
 
-import {
-  documentStageOf,
-  isReprocessableStatus,
-  ocrModeLabelKey,
-} from '../../utils/helpers';
-import { ocrFailureKindOptions } from '../data';
+import { documentStageOf, isReprocessableStatus } from '../../utils/helpers';
 
 const props = defineProps<{
   hasRemoveAccess: boolean;
@@ -53,6 +49,12 @@ const emit = defineEmits<{
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
+
+/** 解析档位标签：缺省（Default / 未指定）按库级默认 Enhanced 展示，与单库工作台口径一致 */
+const ocrModeOptions = getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE);
+const ocrFailureKindOptions = getDictOptions(
+  DictEnum.AI_KNOWLEDGE_OCR_FAILURE_KIND,
+);
 
 const columns = computed(() => [
   {
@@ -106,9 +108,10 @@ function failureReason(row: AiKnowledgeOpsDocument): null | string {
   return row.lastError || row.vectorSyncError || null;
 }
 
-function ocrFailureKindLabelKey(kind: string): null | string {
-  const match = ocrFailureKindOptions.find((option) => option.value === kind);
-  return match ? match.label.split('.').pop()! : null;
+/** 解析档位展示名：缺省（Default / 未指定）回落到库级默认 Enhanced */
+function ocrModeLabel(mode?: null | string): string {
+  const value = !mode || mode === 'Default' ? 'Enhanced' : mode;
+  return dictLabel(ocrModeOptions, value);
 }
 
 function unreadablePages(row: AiKnowledgeOpsDocument): number {
@@ -263,9 +266,7 @@ function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
         </template>
         <template v-else-if="column.key === 'ocr'">
           <div class="flex flex-col gap-1">
-            <span>
-              {{ $t(`pages.ai.knowledge.${ocrModeLabelKey(record.ocrMode)}`) }}
-            </span>
+            <span>{{ ocrModeLabel(record.ocrMode) }}</span>
             <Tooltip v-if="unreadablePages(record) > 0">
               <template #title>{{ record.unreadablePages }}</template>
               <Tag color="orange">
@@ -281,11 +282,7 @@ function handleRowAction(key: string, row: AiKnowledgeOpsDocument) {
         <template v-else-if="column.key === 'failure'">
           <div v-if="record.ocrFailureKind" class="mb-1">
             <Tag color="red">
-              {{
-                $t(
-                  `pages.ai.knowledge.${ocrFailureKindLabelKey(record.ocrFailureKind)}`,
-                )
-              }}
+              {{ dictLabel(ocrFailureKindOptions, record.ocrFailureKind) }}
             </Tag>
           </div>
           <Tooltip v-if="failureReason(record)">

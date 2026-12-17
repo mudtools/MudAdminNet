@@ -21,10 +21,10 @@ public class SysDictDataCommandHandlerTests
     public async Task 新增应通过聚合工厂创建并回填type列表缓存()
     {
         var repository = Substitute.For<ISysDictDataRepository>();
-        repository.ExistsByValueAsync("sys_user_sex", "0", null, Arg.Any<CancellationToken>()).Returns(false);
+        repository.ExistsByValueAsync("sys_user_gender", "0", null, Arg.Any<CancellationToken>()).Returns(false);
         var reader = Substitute.For<ISysDictDataReader>();
-        reader.GetByTypeAsync("sys_user_sex", Arg.Any<CancellationToken>())
-            .Returns([new SysDictDataVo { DictCode = 1, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "sys_user_sex" }]);
+        reader.GetByTypeAsync("sys_user_gender", Arg.Any<CancellationToken>())
+            .Returns([new SysDictDataVo { DictCode = 1, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "sys_user_gender" }]);
         var cache = Substitute.For<ICacheStore>();
 
         var handler = new AddSysDictDataCommandHandler(repository, reader, cache);
@@ -33,13 +33,13 @@ public class SysDictDataCommandHandlerTests
             DictSort = 1,
             DictLabel = "男",
             DictValue = "0",
-            DictType = "sys_user_sex"
+            DictType = "sys_user_gender"
         }), CancellationToken.None);
 
         await repository.Received(1).AddAsync(Arg.Is<SysDictData>(e =>
-            e.DictType == "sys_user_sex" && e.DictLabel == "男" && e.DictValue == "0" && e.IsDefault == SystemConstants.No),
+            e.DictType == "sys_user_gender" && e.DictLabel == "男" && e.DictValue == "0" && e.IsDefault == SystemConstants.No),
             Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_sex",
+        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_gender",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 1 && list[0].DictLabel == "男"),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
@@ -48,7 +48,7 @@ public class SysDictDataCommandHandlerTests
     public async Task 新增键值已存在应报错且不触库()
     {
         var repository = Substitute.For<ISysDictDataRepository>();
-        repository.ExistsByValueAsync("sys_user_sex", "0", null, Arg.Any<CancellationToken>()).Returns(true);
+        repository.ExistsByValueAsync("sys_user_gender", "0", null, Arg.Any<CancellationToken>()).Returns(true);
         var cache = Substitute.For<ICacheStore>();
 
         var handler = new AddSysDictDataCommandHandler(repository, Substitute.For<ISysDictDataReader>(), cache);
@@ -57,7 +57,7 @@ public class SysDictDataCommandHandlerTests
             {
                 DictLabel = "男",
                 DictValue = "0",
-                DictType = "sys_user_sex"
+                DictType = "sys_user_gender"
             }), CancellationToken.None));
 
         Assert.Equal("新增字典数据'0'失败，字典键值已存在", ex.Message);
@@ -80,7 +80,7 @@ public class SysDictDataCommandHandlerTests
                 DictCode = 9,
                 DictLabel = "男",
                 DictValue = "0",
-                DictType = "sys_user_sex"
+                DictType = "sys_user_gender"
             }), CancellationToken.None));
 
         Assert.Equal("操作失败", ex.Message);
@@ -89,14 +89,14 @@ public class SysDictDataCommandHandlerTests
     [Fact]
     public async Task 修改应局部更新并回填缓存()
     {
-        var entity = new SysDictData { DictCode = 9, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "sys_user_sex" };
+        var entity = new SysDictData { DictCode = 9, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "sys_user_gender" };
         var repository = Substitute.For<ISysDictDataRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(entity);
-        repository.ExistsByValueAsync("sys_user_sex", "1", 9L, Arg.Any<CancellationToken>()).Returns(false);
+        repository.ExistsByValueAsync("sys_user_gender", "1", 9L, Arg.Any<CancellationToken>()).Returns(false);
         repository.UpdateAsync(entity, Arg.Any<CancellationToken>()).Returns(true);
         var reader = Substitute.For<ISysDictDataReader>();
-        reader.GetByTypeAsync("sys_user_sex", Arg.Any<CancellationToken>())
-            .Returns([new SysDictDataVo { DictCode = 9, DictSort = 1, DictLabel = "男", DictValue = "1", DictType = "sys_user_sex" }]);
+        reader.GetByTypeAsync("sys_user_gender", Arg.Any<CancellationToken>())
+            .Returns([new SysDictDataVo { DictCode = 9, DictSort = 1, DictLabel = "男", DictValue = "1", DictType = "sys_user_gender" }]);
         var cache = Substitute.For<ICacheStore>();
 
         var handler = new UpdateSysDictDataCommandHandler(repository, reader, cache);
@@ -104,13 +104,13 @@ public class SysDictDataCommandHandlerTests
         {
             DictCode = 9,
             DictValue = "1",
-            DictType = "sys_user_sex"
+            DictType = "sys_user_gender"
         }), CancellationToken.None);
 
         // 局部更新：null 字段不生效
         Assert.Equal("1", entity.DictValue);
         Assert.Equal("男", entity.DictLabel);
-        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_sex",
+        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_gender",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 1 && list[0].DictValue == "1"),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
