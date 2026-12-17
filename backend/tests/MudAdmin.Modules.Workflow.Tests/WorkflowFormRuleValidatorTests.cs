@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.SharedKernel.Exceptions;
+using FormValidationContext = MudAdmin.Modules.Workflow.Application.WorkflowFormRuleValidator.FormValidationContext;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -126,13 +127,16 @@ public sealed class WorkflowFormRuleValidatorTests
 
         // 同一字段 hidden 优先：跳过表单自身必填
         WorkflowFormRuleValidator.ValidateData(Wrapped,
-            new Dictionary<string, object?> { ["days"] = 2 }, ["reason"]);
+            new Dictionary<string, object?> { ["days"] = 2 },
+            new FormValidationContext(HiddenFields: ["reason"]));
 
         // 节点追加必填：days 未传时拒绝
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(Wrapped,
-            new Dictionary<string, object?> { ["reason"] = "事假" }, null, ["days"]));
+            new Dictionary<string, object?> { ["reason"] = "事假" },
+            new FormValidationContext(RequiredFields: ["days"])));
         WorkflowFormRuleValidator.ValidateData(Wrapped,
-            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }, null, ["days"]);
+            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 },
+            new FormValidationContext(RequiredFields: ["days"]));
     }
 
     [Fact]
@@ -295,9 +299,10 @@ public sealed class WorkflowFormRuleValidatorTests
             ["items"] = notes.Select(note => (object?)new Dictionary<string, object?> { ["note"] = note }).ToList()
         };
 
-        WorkflowFormRuleValidator.ValidateData(form, Rows("a", "b"), null, ["items.note"]);
+        WorkflowFormRuleValidator.ValidateData(form, Rows("a", "b"),
+            new FormValidationContext(RequiredFields: ["items.note"]));
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(form,
-            Rows("a", null), null, ["items.note"]));
+            Rows("a", null), new FormValidationContext(RequiredFields: ["items.note"])));
     }
 
     [Fact]
@@ -309,7 +314,8 @@ public sealed class WorkflowFormRuleValidatorTests
             "{\"type\":\"input\",\"field\":\"note\",\"validate\":[{\"required\":true}]}]}}]}";
         var data = new Dictionary<string, object?> { ["items"] = new List<object?>() };
 
-        WorkflowFormRuleValidator.ValidateData(form, data, null, ["items.note"]);
+        WorkflowFormRuleValidator.ValidateData(form, data,
+            new FormValidationContext(RequiredFields: ["items.note"]));
 
         const string requiredGroupForm =
             "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +

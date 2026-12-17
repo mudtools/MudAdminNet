@@ -79,8 +79,8 @@ public sealed class WorkflowFormStartService(
         WorkflowFormRuleValidator.ApplyCalculations(version.FormContent, formData, hiddenFields);
         formData = await WorkflowFormBillCodes.IssueAsync(version.FormContent, formData, hiddenFields,
             billCodes, ct) ?? formData;
-        WorkflowFormRuleValidator.ValidateData(version.FormContent, formData, hiddenFields, requiredFields,
-            controls.Rows);
+        WorkflowFormRuleValidator.ValidateData(version.FormContent, formData,
+            new WorkflowFormRuleValidator.FormValidationContext(hiddenFields, requiredFields, controls.Rows));
         if (attachmentUserId is { } userId)
         {
             await attachments.ValidateForUserAsync(version.FormContent, formData, null, userId,

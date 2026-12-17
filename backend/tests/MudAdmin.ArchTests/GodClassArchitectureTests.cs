@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Mediator;
 using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Middleware;
@@ -138,6 +139,12 @@ public sealed class GodClassArchitectureTests
 
     private const int FacadeMaxEffectiveLines = 120;
 
+    /// <summary>Mediator Handler 由源生成器按程序集扫描注册（不经组合根），必须单独设依赖上限</summary>
+    private const int HandlerMaxDependencies = 8;
+
+    /// <summary>引擎协作者命名空间：这些类型必须逐一登记显式依赖预算，未登记即红</summary>
+    private const string WorkflowEngineNamespace = "MudAdmin.Modules.Workflow.Application.Engine";
+
     /// <summary>拆分后协作类的依赖上限（工作流切片预算）</summary>
     private static readonly Dictionary<string, int> DependencyLimits = new(StringComparer.Ordinal)
     {
@@ -155,6 +162,23 @@ public sealed class GodClassArchitectureTests
         ["WorkflowConnectorRequestFactory"] = 0,
         ["WorkflowConnectorHttpSender"] = 3,
         ["WorkflowConnectorOutboundPolicy"] = 1,
+        // 引擎协作者（G-GOD-W5）：预算取当前实际依赖数，新增依赖即红
+        ["AutomationNodeHandler"] = 1,
+        ["CcNodeHandler"] = 7,
+        ["DecisionNodeHandler"] = 1,
+        ["NextTaskPlan"] = 0,
+        ["WorkflowAdvancementService"] = 8,
+        ["WorkflowEventWaitService"] = 10,
+        ["WorkflowInstanceLifecycleService"] = 10,
+        ["WorkflowInterventionService"] = 10,
+        ["WorkflowMigrationValidator"] = 3,
+        ["WorkflowMigrationApplier"] = 7,
+        ["WorkflowNextTaskPlanner"] = 10,
+        ["WorkflowNodeHandlerRegistry"] = 1,
+        ["WorkflowNotifier"] = 5,
+        ["WorkflowSubProcessService"] = 10,
+        ["WorkflowTaskWriter"] = 3,
+        ["WorkflowTimeoutPolicy"] = 7,
     };
 
     /// <summary>请求/任务态字段命名（防 Scoped 服务把单次请求状态存成实例字段）</summary>
@@ -680,6 +704,78 @@ public sealed class GodClassArchitectureTests
         Assert.Contains(fields, item => item.Contains("Request"));
     }
 
+    /// <summary>
+    /// G-GOD-W4：Command/Query Handler 由 Mediator 源生成器按程序集扫描注册，
+    /// 不经过组合根解析，故 G_GOD_W1 覆盖不到；此处补齐构造依赖上限与必选约束。
+    /// </summary>
+    [Fact]
+    public void G_GOD_W4_命令与查询处理器构造依赖不得超过预算且均为必选()
+    {
+        var assembly = FindWorkflowCoreAssembly();
+        if (assembly is null)
+        {
+            return;
+        }
+
+        var handlers = assembly.GetTypes().Where(IsMediatorHandler).ToList();
+        Assert.True(handlers.Count > 0, "未发现任何 Mediator Handler，判据失效");
+
+        var offenders = handlers.SelectMany(type => CheckConstructor(type, HandlerMaxDependencies)).ToList();
+        Assert.True(offenders.Count == 0,
+            "处理器构造约束违规：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void G_GOD_W4_金丝雀_处理器识别与预算判据应命中样本()
+    {
+        Assert.True(IsMediatorHandler(typeof(CanaryHandler)));
+        Assert.False(IsMediatorHandler(typeof(CanaryClean)));
+
+        var offenses = CheckConstructor(typeof(CanaryHandler), HandlerMaxDependencies);
+        Assert.Contains(offenses, item => item.Contains("超过上限", StringComparison.Ordinal));
+        Assert.Empty(CheckConstructor(typeof(CanaryHandler), null));
+    }
+
+    /// <summary>G-GOD-W5：Engine 协作者必须全部登记显式依赖预算，未登记或超支即红。</summary>
+    [Fact]
+    public void G_GOD_W5_引擎协作者必须登记依赖预算且不超支()
+    {
+        var assembly = FindWorkflowCoreAssembly();
+        if (assembly is null)
+        {
+            return;
+        }
+
+        var collaborators = assembly.GetTypes()
+            .Where(type => string.Equals(type.Namespace, WorkflowEngineNamespace, StringComparison.Ordinal))
+            .Where(type => type.IsClass && !type.IsAbstract && !IsRecord(type) && !IsCompilerGenerated(type))
+            .ToList();
+        Assert.True(collaborators.Count > 0, "未发现引擎协作者，判据失效");
+
+        var unregistered = collaborators
+            .Where(type => LimitOf(type.Name) is null)
+            .Select(type => type.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(unregistered.Count == 0,
+            "以下引擎协作者未登记依赖预算：" + Environment.NewLine + string.Join(Environment.NewLine, unregistered));
+
+        var offenders = collaborators
+            .SelectMany(type => CheckConstructor(type, LimitOf(type.Name)))
+            .ToList();
+        Assert.True(offenders.Count == 0,
+            "引擎协作者构造约束违规：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void G_GOD_W5_金丝雀_登记缺失判据应可判定()
+    {
+        Assert.Null(LimitOf("WorkflowNotRegisteredCollaborator"));
+        Assert.Equal(10, LimitOf("WorkflowNextTaskPlanner"));
+        Assert.Equal(0, LimitOf("NextTaskPlan"));
+        Assert.All(DependencyLimits.Values, budget => Assert.True(budget >= 0));
+    }
+
     // 条件表达式切片规则（重构项 H）
 
     private const string WorkflowCoreDir = @"modules\Workflow\Core";
@@ -772,6 +868,64 @@ public sealed class GodClassArchitectureTests
                 .Where(name => name != "WorkflowCondition")
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .ToArray(),
+            declared);
+    }
+
+    /// <summary>表单校验目录：六类职责边界清楚的纯函数校验器，新增类型必须登记预算。</summary>
+    private const string WorkflowFormValidationDir = @"modules\Workflow\Core\Application\Forms\Validation";
+
+    /// <summary>
+    /// 表单校验六类的有效代码行预算（同名 partial 合并统计）。
+    /// 预算取当前实测值的少量余量：超预算即说明职责在膨胀，需先拆协作者再放行。
+    /// </summary>
+    private static readonly Dictionary<string, int> WorkflowFormValidationBudgets = new(StringComparer.Ordinal)
+    {
+        ["WorkflowFormSchemaValidator"] = 560,
+        ["WorkflowFormControlRules"] = 540,
+        ["WorkflowFormDataValidator"] = 520,
+        ["WorkflowFormFieldAccessor"] = 390,
+        ["WorkflowFormValueRules"] = 290,
+        ["WorkflowFormCalculationEngine"] = 305,
+    };
+
+    [Fact]
+    public void 表单校验六类有效代码行不超过预算()
+    {
+        var files = SourceFilesOf(WorkflowCoreDir);
+        var offenders = WorkflowFormValidationBudgets
+            .Where(pair => EffectiveCodeLines(pair.Key, files) > pair.Value)
+            .Select(pair => $"{pair.Key}: 有效代码行 > {pair.Value}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "表单校验类型超预算：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>
+    /// 金丝雀自证：Validation 目录下新增的 WorkflowForm* 类型必须登记预算，
+    /// 防止"新增分片绕开预算登记"导致门禁静默失效。
+    /// </summary>
+    [Fact]
+    public void 表单校验新增类型必须登记预算()
+    {
+        var dir = Path.Combine(LocateBackendRoot(), WorkflowFormValidationDir);
+        if (!Directory.Exists(dir))
+        {
+            return;
+        }
+
+        var declared = Directory.EnumerateFiles(dir, "*.cs", SearchOption.TopDirectoryOnly)
+            .Where(file => !IsBuildOutput(file))
+            .Select(Path.GetFileNameWithoutExtension)
+            .Select(name => name.Split('.')[0])
+            .Where(name => name.StartsWith("WorkflowForm", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(declared);
+        Assert.Equal(
+            WorkflowFormValidationBudgets.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray(),
             declared);
     }
 
@@ -1838,6 +1992,19 @@ public sealed class GodClassArchitectureTests
     private static int? LimitOf(string typeName)
         => DependencyLimits.TryGetValue(typeName, out var limit) ? limit : null;
 
+    /// <summary>Mediator 命令/查询处理器识别：源生成器按接口实现扫描注册，独立于组合根</summary>
+    internal static bool IsMediatorHandler(Type type)
+        => type.IsClass
+           && !type.IsAbstract
+           && !IsCompilerGenerated(type)
+           && type.GetInterfaces().Any(item => item.Name.StartsWith("ICommandHandler", StringComparison.Ordinal)
+                                            || item.Name.StartsWith("IQueryHandler", StringComparison.Ordinal));
+
+    private static Assembly? FindWorkflowCoreAssembly()
+        => DependencyTests.ModuleAssemblies.FirstOrDefault(
+            candidate => string.Equals(candidate.GetName().Name, "MudAdmin.Modules." + ModuleName + ".Core",
+                StringComparison.Ordinal));
+
     private static Dictionary<string, Type> BuildTypeIndex()
     {
         var coreAssemblyName = "MudAdmin.Modules." + ModuleName + ".Core";
@@ -1905,6 +2072,17 @@ public sealed class GodClassArchitectureTests
     {
         private readonly object _currentRequest = new();
         private readonly object _taskWriter = new();
+    }
+
+    private sealed record CanaryHandlerRequest : ICommand<bool>;
+
+    private sealed class CanaryHandler(
+        ILogger one, ILogger two, ILogger three, ILogger four, ILogger five,
+        ILogger six, ILogger seven, ILogger eight, ILogger nine)
+        : ICommandHandler<CanaryHandlerRequest, bool>
+    {
+        public ValueTask<bool> Handle(CanaryHandlerRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult(true);
     }
 }
 

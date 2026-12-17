@@ -280,8 +280,8 @@ public class TestLeaveTests
             null!, null!);
         return new WorkflowEngine(
             assignments,
-            new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,
-                timeProvider, NullLogger<WorkflowInterventionService>.Instance),
+            new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, user,
+                null!, null!, NullLogger<WorkflowInterventionService>.Instance),
             new WorkflowEventWaitService(definitions, runtime, taskWriter, null!, null!, notifier, null!,
                 timeProvider, displayOptions, NullLogger<WorkflowEventWaitService>.Instance),
             new WorkflowInstanceLifecycleService(definitions, runtime, taskWriter, assignments, notifier, null!, null!,

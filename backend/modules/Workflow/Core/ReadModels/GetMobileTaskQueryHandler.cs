@@ -220,7 +220,7 @@ public sealed class GetMobileTaskQueryHandler(
         {
             return (null, form?.FormName, form is null);
         }
-        var version = await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository,
+        var version = await WorkflowFormSubmissionService.ResolveInstanceVersionAsync(forms, formDataRepository,
             form, instanceId, ct);
         return version is null ? (null, form.FormName, true) : (version.FormContent, form.FormName, false);
     }

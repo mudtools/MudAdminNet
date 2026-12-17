@@ -18,8 +18,32 @@ public static class FlowDefinitionRules
     {
         var flowName = definition.FlowName;
 
-        // 经典画布已移除：这里同时归一（空值 → MIMIC）与拒绝（其它值），
-        // 覆盖设计器保存、导入、发布、复制四条写入路径，避免落库一个前端无法打开的定义。
+        NormalizeDesignerModel(definition, flowName);
+        EnsureHeaderValid(definition, nodes);
+
+        var index = BuildNodeIndex(nodes, skips, flowName);
+        if (index.StartCount == 0)
+        {
+            throw new DomainException($"[{flowName}]{WorkflowMessages.LostStartNode}");
+        }
+
+        ValidateEventNodes(nodes, index.NodeCodes);
+        ValidateBetweenSkipConstraints(index);
+        BackfillSkipTargets(skips, index, flowName);
+
+        EnsureJoinTopology(nodes, skips);
+        EnsureDecisionConfigsValid(nodes, skips);
+        EnsureExpressionsValid(nodes, skips);
+        EnsureAssigneesValid(nodes);
+        WorkflowFormBinding.EnsureDefinitionOnlineForm(nodes, skips);
+    }
+
+    /// <summary>
+    /// 经典画布已移除：这里同时归一（空值 → MIMIC）与拒绝（其它值），
+    /// 覆盖设计器保存、导入、发布、复制四条写入路径，避免落库一个前端无法打开的定义。
+    /// </summary>
+    private static void NormalizeDesignerModel(FlowDefinition definition, string flowName)
+    {
         if (!string.IsNullOrWhiteSpace(definition.ModelValue)
             && !string.Equals(definition.ModelValue, WorkflowConstants.DesignerModelMimic,
                 StringComparison.OrdinalIgnoreCase))
@@ -28,16 +52,32 @@ public static class FlowDefinitionRules
         }
 
         definition.ModelValue = WorkflowConstants.DesignerModelMimic;
+    }
 
+    private static void EnsureHeaderValid(FlowDefinition definition, IReadOnlyList<FlowNode> nodes)
+    {
         if (string.IsNullOrWhiteSpace(definition.FlowCode))
         {
-            throw new DomainException($"【{flowName}】流程flowCode为空!");
+            throw new DomainException($"【{definition.FlowName}】流程flowCode为空!");
         }
         if (nodes.Count == 0)
         {
             throw new DomainException(WorkflowMessages.NotDrawFlow);
         }
+    }
 
+    /// <summary>结构登记结果：跳转分组与节点索引，供后续事件/流转/回填校验复用。</summary>
+    private readonly record struct FlowStructureIndex(
+        Dictionary<string, List<FlowSkip>> SkipByNow,
+        HashSet<string> NodeCodes,
+        Dictionary<string, FlowNode> NodeByCode,
+        Dictionary<string, int> NodeTypeByCode,
+        int StartCount);
+
+    /// <summary>逐节点登记：编码必填/唯一、非结束必须有出线、顺签只属审批节点、同节点出线唯一。</summary>
+    private static FlowStructureIndex BuildNodeIndex(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        string flowName)
+    {
         var skipByNow = skips.GroupBy(skip => skip.NowNodeCode)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var nodeCodes = new HashSet<string>(StringComparer.Ordinal);
@@ -115,13 +155,15 @@ public static class FlowDefinitionRules
             nodeTypeByCode[node.NodeCode] = node.NodeType;
         }
 
-        if (startCount == 0)
-        {
-            throw new DomainException($"[{flowName}]{WorkflowMessages.LostStartNode}");
-        }
+        return new FlowStructureIndex(skipByNow, nodeCodes, nodeByCode, nodeTypeByCode, startCount);
+    }
 
-        // 事件节点校验：消息类必须有事件名；边界事件必须挂载到本流程内的其它节点上
-        // （定时/消息节点不参与办理人校验，事件由扫描或消息投递唤醒）
+    /// <summary>
+    /// 事件节点校验：消息类必须有事件名；边界事件必须挂载到本流程内的其它节点上
+    /// （定时/消息节点不参与办理人校验，事件由扫描或消息投递唤醒）。
+    /// </summary>
+    private static void ValidateEventNodes(IReadOnlyList<FlowNode> nodes, HashSet<string> nodeCodes)
+    {
         foreach (var node in nodes)
         {
             if (string.IsNullOrWhiteSpace(node.EventType))
@@ -147,12 +189,17 @@ public static class FlowDefinitionRules
                 }
             }
         }
+    }
 
-        // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）；
-        // 规则集本身按规则路由，出线天然一对一映射到目标，不受该约束
-        foreach (var (nowNodeCode, group) in skipByNow)
+    /// <summary>
+    /// 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）；
+    /// 规则集本身按规则路由，出线天然一对一映射到目标，不受该约束。
+    /// </summary>
+    private static void ValidateBetweenSkipConstraints(FlowStructureIndex index)
+    {
+        foreach (var (nowNodeCode, group) in index.SkipByNow)
         {
-            if (!nodeByCode.TryGetValue(nowNodeCode, out var nowNode)
+            if (!index.NodeByCode.TryGetValue(nowNodeCode, out var nowNode)
                 || nowNode.NodeType != WorkflowNodeType.Between
                 || WorkflowNodeKind.IsDecision(nowNode.Ext))
             {
@@ -162,7 +209,7 @@ public static class FlowDefinitionRules
             var rejectCount = 0;
             foreach (var skip in group)
             {
-                if (!nodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType)
+                if (!index.NodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType)
                     || nextType != WorkflowNodeType.Between)
                 {
                     continue;
@@ -181,29 +228,25 @@ public static class FlowDefinitionRules
                 throw new DomainException(WorkflowMessages.MultiSkipBetween);
             }
         }
+    }
 
-        // 目标节点必须存在；回填下一节点类型
+    /// <summary>目标节点必须存在并回填下一节点类型；随后拒绝「当前节点不在节点集合中」的无用跳转。</summary>
+    private static void BackfillSkipTargets(IReadOnlyList<FlowSkip> skips, FlowStructureIndex index, string flowName)
+    {
         foreach (var skip in skips)
         {
-            if (!nodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType))
+            if (!index.NodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType))
             {
                 throw new DomainException($"【{skip.NextNodeCode}】{WorkflowMessages.NullNodeCode}");
             }
             skip.NextNodeType = nextType;
         }
 
-        // 无用跳转：跳转的当前节点不在节点集合中
-        var useless = skips.FirstOrDefault(skip => !nodeCodes.Contains(skip.NowNodeCode));
+        var useless = skips.FirstOrDefault(skip => !index.NodeCodes.Contains(skip.NowNodeCode));
         if (useless is not null)
         {
             throw new DomainException($"[{flowName}]{WorkflowMessages.UselessSkip}");
         }
-
-        EnsureJoinTopology(nodes, skips);
-        EnsureDecisionConfigsValid(nodes, skips);
-        EnsureExpressionsValid(nodes, skips);
-        EnsureAssigneesValid(nodes);
-        WorkflowFormBinding.EnsureDefinitionOnlineForm(nodes, skips);
     }
 
     /// <summary>

@@ -65,6 +65,7 @@ public static class WorkflowModule
         services.AddScoped<IFlowFormAttachmentOwnerLookup, FlowFormAttachmentOwnerLookup>();
         services.AddScoped<WorkflowFormAttachmentGuard>();
         services.AddScoped<WorkflowFormStartService>();
+        services.AddScoped<WorkflowFormSubmissionService>();
         services.AddScoped<WorkflowFormPublishService>();
         services.AddScoped<WorkflowDesignerFormService>();
         services.AddScoped<WorkflowDefinitionStartGuard>();
@@ -89,6 +90,8 @@ public static class WorkflowModule
         services.AddScoped<WorkflowTaskAssignmentService>();
         services.AddScoped<WorkflowNextTaskPlanner>();
         services.AddScoped<WorkflowInterventionService>();
+        services.AddScoped<WorkflowMigrationValidator>();
+        services.AddScoped<WorkflowMigrationApplier>();
         services.AddScoped<WorkflowAdvancementService>();
         services.AddScoped<WorkflowEventWaitService>();
         services.AddScoped<WorkflowInstanceLifecycleService>();
