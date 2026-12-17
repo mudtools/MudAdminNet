@@ -22,11 +22,6 @@ export const activityStatusOptions = [
   },
 ] as const;
 
-export const ActivityStatusEnum = {
-  Active: 1,
-  Suspended: 0,
-};
-
 export const publishStatusOptions = [
   {
     label: 'pages.workflow.processDefinition.published',
