@@ -423,7 +423,8 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         var guard = AllowGuard();
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(_fsql.Select<AiKnowledgeRow>()));
-        var handler = new GetAiKnowledgePageQueryHandler(_fsql, modelCatalog, knowledgeStore, guard, directory);
+        var handler = new GetAiKnowledgePageQueryHandler(guard,
+            new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard, directory));
         var page = await handler.Handle(
             new GetAiKnowledgePageQuery(new PageQuery(), null, null, null, ids),
             CancellationToken.None);

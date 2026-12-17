@@ -26,6 +26,7 @@ public sealed class GodClassArchitectureTests
     private const string KnowledgeIndexingDir = @"modules\AIKnowledge\Core\Application\Indexing";
     private const string KnowledgeRetrievalDir = @"modules\AIKnowledge\Core\Application\Retrieval";
     private const string KnowledgePersistenceDir = @"modules\AIKnowledge\Core\Persistence";
+    private const string KnowledgeChunkingDir = @"modules\AIKnowledge\Core\Application\Chunking";
     private const string PersistenceFreeSqlProjectDir = @"framework\MudAdmin.Persistence.FreeSql";
 
     private static readonly string[] KnowledgeTargetDirs = [KnowledgeIndexingDir, KnowledgeRetrievalDir];
@@ -852,10 +853,54 @@ public sealed class GodClassArchitectureTests
         ["AiKnowledgeVectorOutboxStore"] = 450,
         ["AiKnowledgeRetrievalReadStore"] = 450,
         ["AiKnowledgeKeywordSearchReader"] = 450,
-        ["PgVectorVectorStore"] = 500
+        ["PgVectorVectorStore"] = 500,
+        // 分块切片：门面只做编排，预设算法/区域语义/坐标回填各自受预算约束（新增类型必须登记）
+        ["KnowledgeChunker"] = 240,
+        ["ParentChildChunker"] = 200,
+        ["RegionSemanticApplier"] = 140,
+        ["TablePresetChunker"] = 110,
+        ["PresentationChunker"] = 110,
+        ["ChunkCoordinateFiller"] = 70,
+        ["QaChunkParser"] = 320,
+        ["TableRowGrouper"] = 220,
+        ["RecursiveChunkingStrategy"] = 200,
+        ["SemanticChunker"] = 180,
+        ["SemanticChunkingStrategy"] = 110,
+        ["HierarchicalMergerChunkingStrategy"] = 100,
+        ["NaiveChunkMerger"] = 90,
+        ["TokenWindowSplitter"] = 80,
+        ["TokenAwareChunkingStrategy"] = 80,
+        ["ChunkCoordinateContract"] = 70,
+        ["SectionRegions"] = 70,
+        ["TextSpan"] = 60,
+        ["TextChunk"] = 60,
+        ["ChunkingOptions"] = 60,
+        ["RuneBoundary"] = 60,
+        ["IChunkingStrategy"] = 60,
+        ["ChunkRequest"] = 60,
+        ["ChunkPolicy"] = 60,
+        ["ChunkSizingOverride"] = 60
     };
 
-    /// <summary>G-GOD-4：知识库切片（Indexing/Retrieval/Persistence）单类型有效代码行不超过预算。</summary>
+    /// <summary>
+    /// G-GOD-8：分块切片每个类型都必须显式登记行预算，新增协作者不得落回默认值而绕过门禁。
+    /// </summary>
+    [Fact]
+    public void 知识库分块切片类型必须显式登记预算()
+    {
+        var names = SourceFilesOf(KnowledgeChunkingDir)
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Select(name => name.Split('.')[0])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        var missing = names.Where(name => !KnowledgeTypeBudgets.ContainsKey(name)).ToList();
+        Assert.True(missing.Count == 0, "知识库分块切片新增类型须先登记行预算：\n  " + string.Join("\n  ", missing));
+        // 金丝雀：证明判据能命中未登记名，避免规则退化为空跑
+        Assert.False(KnowledgeTypeBudgets.ContainsKey("KnowledgeChunkingCanaryNotRegistered"));
+    }
+
+    /// <summary>G-GOD-4：知识库切片（Indexing/Retrieval/Persistence/Chunking）单类型有效代码行不超过预算。</summary>
     [Fact]
     public void 知识库单类型有效代码行不超过预算()
     {
@@ -1524,12 +1569,13 @@ public sealed class GodClassArchitectureTests
         return types;
     }
 
-    /// <summary>知识库切片预算扫描范围（Indexing/Retrieval/Persistence，排除 obj/bin）。
+    /// <summary>知识库切片预算扫描范围（Indexing/Retrieval/Persistence/Chunking，排除 obj/bin）。
     /// 与 <see cref="KnowledgeStageSourceFiles"/> 分开：服务定位门禁仍只覆盖阶段目录，避免把持久化装配误伤为违规。</summary>
     private static IReadOnlyList<string> KnowledgeSliceBudgetSourceFiles()
         => SourceFilesOf(KnowledgeIndexingDir)
             .Concat(SourceFilesOf(KnowledgeRetrievalDir))
             .Concat(SourceFilesOf(KnowledgePersistenceDir))
+            .Concat(SourceFilesOf(KnowledgeChunkingDir))
             .ToList();
 
     /// <summary>实体映射目录源码文件绝对路径（排除 obj/bin）。</summary>

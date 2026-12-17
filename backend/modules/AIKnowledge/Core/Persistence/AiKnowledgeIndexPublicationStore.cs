@@ -36,29 +36,11 @@ public sealed class AiKnowledgeIndexPublicationStore(
         var chunkCount = chunks.Count(chunk => chunk.IsVisible);
         document.Complete(target.Generation, target.TargetId, chunkCount, completedAtUtc, enhanceNote,
             metaFieldsJson, indexDigest, diagnostics);
-        var affected = await fsql.Update<AiKnowledgeDocument>()
-            .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
-            .Set(a => new AiKnowledgeDocument
-            {
-                VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced,
-                VectorSyncError = null,
-                PublishedTargetId = target.TargetId,
-                ChunkCount = chunkCount,
-                EnhanceNote = document.EnhanceNote,
-                MetaFieldsJson = document.MetaFieldsJson,
-                IndexDigest = document.IndexDigest,
-                OcrApplied = document.OcrApplied,
-                OcrPages = document.OcrPages,
-                UnreadablePages = document.UnreadablePages,
-                OcrFailureKind = document.OcrFailureKind,
-                OcrAverageConfidence = document.OcrAverageConfidence,
-                LowConfidenceLines = document.LowConfidenceLines,
-                LowConfidencePages = document.LowConfidencePages,
-                DegradedReasons = document.DegradedReasons,
-                IndexStage = AiKnowledgeIndexProgress.StageCompleted,
-                IndexProgress = 100,
-                CancelRequested = false
-            })
+        var affected = await BuildDocumentUpdateFromDiagnostics(
+                fsql.Update<AiKnowledgeDocument>().Set(a => a.Status, AiKnowledgeDocumentStatus.Ready),
+                document, AiKnowledgeVectorSyncStatus.Synced, chunkCount,
+                AiKnowledgeIndexProgress.StageCompleted, 100)
+            .Set(a => a.PublishedTargetId, target.TargetId)
             .Set(a => a.IndexedAt, completedAtUtc)
             .Set(a => a.LeaseUntil, null)
             .Set(a => a.LastError, null)
@@ -120,28 +102,10 @@ public sealed class AiKnowledgeIndexPublicationStore(
         var progressPlan = AiKnowledgeIndexProgress.CreatePlan(
             ragOptions.Value.IndexProgressParseWeight, ragOptions.Value.IndexProgressChunkWeight,
             ragOptions.Value.IndexProgressEmbedWeight, ragOptions.Value.IndexProgressSyncWeight);
-        var affected = await fsql.Update<AiKnowledgeDocument>()
-            .Set(a => a.Status, AiKnowledgeDocumentStatus.Ready)
-            .Set(a => new AiKnowledgeDocument
-            {
-                VectorSyncStatus = AiKnowledgeVectorSyncStatus.Syncing,
-                VectorSyncError = null,
-                ChunkCount = visibleChunkCount,
-                EnhanceNote = document.EnhanceNote,
-                MetaFieldsJson = document.MetaFieldsJson,
-                IndexDigest = document.IndexDigest,
-                OcrApplied = document.OcrApplied,
-                OcrPages = document.OcrPages,
-                UnreadablePages = document.UnreadablePages,
-                OcrFailureKind = document.OcrFailureKind,
-                OcrAverageConfidence = document.OcrAverageConfidence,
-                LowConfidenceLines = document.LowConfidenceLines,
-                LowConfidencePages = document.LowConfidencePages,
-                DegradedReasons = document.DegradedReasons,
-                IndexStage = AiKnowledgeIndexProgress.StageSyncing,
-                IndexProgress = progressPlan.SyncStart,
-                CancelRequested = false
-            })
+        var affected = await BuildDocumentUpdateFromDiagnostics(
+                fsql.Update<AiKnowledgeDocument>().Set(a => a.Status, AiKnowledgeDocumentStatus.Ready),
+                document, AiKnowledgeVectorSyncStatus.Syncing, visibleChunkCount,
+                AiKnowledgeIndexProgress.StageSyncing, progressPlan.SyncStart)
             .Set(a => a.IndexedAt, preparedAtUtc)
             .Set(a => a.LeaseUntil, null)
             .Set(a => a.LastError, null)
@@ -157,6 +121,34 @@ public sealed class AiKnowledgeIndexPublicationStore(
         }
         return target.TargetId;
     }
+
+    /// <summary>
+    /// 索引结果落库的唯一字段映射：本地完成与外部向量准备两条发布路径共用，
+    /// 新增诊断/摘要字段只改这里；<c>PublishedTargetId</c> 由调用方按目标快照单独写入。
+    /// </summary>
+    private static IUpdate<AiKnowledgeDocument> BuildDocumentUpdateFromDiagnostics(
+        IUpdate<AiKnowledgeDocument> update, AiKnowledgeDocument document,
+        string vectorSyncStatus, int chunkCount, int indexStage, int indexProgress)
+        => update.Set(a => new AiKnowledgeDocument
+        {
+            VectorSyncStatus = vectorSyncStatus,
+            VectorSyncError = null,
+            ChunkCount = chunkCount,
+            EnhanceNote = document.EnhanceNote,
+            MetaFieldsJson = document.MetaFieldsJson,
+            IndexDigest = document.IndexDigest,
+            OcrApplied = document.OcrApplied,
+            OcrPages = document.OcrPages,
+            UnreadablePages = document.UnreadablePages,
+            OcrFailureKind = document.OcrFailureKind,
+            OcrAverageConfidence = document.OcrAverageConfidence,
+            LowConfidenceLines = document.LowConfidenceLines,
+            LowConfidencePages = document.LowConfidencePages,
+            DegradedReasons = document.DegradedReasons,
+            IndexStage = indexStage,
+            IndexProgress = indexProgress,
+            CancelRequested = false
+        });
 
     private static void ValidateTarget(AiVectorTargetSnapshot target, AiKnowledgeDocument document)
     {

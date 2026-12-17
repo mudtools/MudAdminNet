@@ -97,6 +97,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
         services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();
         services.AddScoped<AiKnowledgeCatalogAgentDirectory>();
+        services.AddScoped<AiKnowledgeVoAssembler>();
         services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
         // 文档中心跨模块端口（只读适配器 + 导入授权器，见 AiKnowledgeDocumentIntegrationExtensions）
         services.AddMudAdminAiKnowledgeDocumentReaders();

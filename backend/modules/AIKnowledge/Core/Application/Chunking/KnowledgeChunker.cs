@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -11,48 +8,50 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
-/// <summary>分块门面：按 AiRagOptions 选择策略并切分文档正文。</summary>
+/// <summary>
+/// 分块门面：解析预设与调参、装配各协作者，并在出口统一做区域语义、坐标回填与坐标契约自检。
+/// <para>算法本体已下沉到 TablePresetChunker / ParentChildChunker / PresentationChunker /
+/// RegionSemanticApplier / ChunkCoordinateFiller，门面只做编排。</para>
+/// </summary>
 public sealed partial class KnowledgeChunker(
     IOptions<AiRagOptions> ragOptions,
     ILogger<KnowledgeChunker>? logger = null)
 {
     /// <summary>按当前配置切分纯文本（无结构化片段）；空文本抛出领域异常由索引器收口为失败。</summary>
     public IReadOnlyList<TextChunk> Chunk(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            throw new DomainException("文档未包含可索引文本");
-        }
+        => Chunk(new ChunkRequest([], text), new ChunkPolicy());
 
-        return EnsureContract(text, Resolve(null).Chunk(text, BuildOptions()));
-    }
+    /// <summary>按结构化片段切分；等价于 <see cref="Chunk(ChunkRequest, ChunkPolicy, ICollection{string}?)"/>（保留既有调用点语义）。</summary>
+    public IReadOnlyList<TextChunk> ChunkDocument(IReadOnlyList<DocumentSection> sections, string text)
+        => Chunk(new ChunkRequest(sections, text), new ChunkPolicy());
 
     /// <summary>
-    /// 索引入口：先按 ChunkingStrategy 选策略，再按 ParentChildEnabled（正交开关）决定是否做父子二次切分。
-    /// 可选覆盖缺省即沿用全局值（sizing/preset/overlapPercent 0–50/parentChild）；sentenceVectors 仅供语义策略，sections 与 text 同源。
-    /// tableRowsPerChunk 仅 table 预设且非父子模式生效（空/0=整表）；knowledgeId/documentId 参与父块键；notes 为注记出口，fileName 供 qa 判定。
+    /// 索引入口：先按 <see cref="ChunkPolicy.Preset"/> 决定整篇/问答/表格/演示等特例与策略，
+    /// 再按 <see cref="ChunkPolicy.ParentChild"/>（正交开关）决定是否做父子二次切分，最后统一收尾。
     /// </summary>
-    public IReadOnlyList<TextChunk> ChunkForIndex(IReadOnlyList<DocumentSection> sections, string text,
-        IReadOnlyList<SentenceVector>? sentenceVectors = null, ChunkSizingOverride? sizing = null,
-        string? preset = null, int? overlapPercent = null, ICollection<string>? notes = null,
-        string? fileName = null, bool? parentChild = null, long knowledgeId = 0, long documentId = 0,
-        int? tableRowsPerChunk = null)
+    public IReadOnlyList<TextChunk> Chunk(ChunkRequest request, ChunkPolicy? policy = null,
+        ICollection<string>? notes = null)
     {
+        policy ??= new ChunkPolicy();
+        var text = request.Text;
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new DomainException("文档未包含可索引文本");
         }
 
-        var options = BuildOptions(sizing, overlapPercent) with { SentenceVectors = sentenceVectors };
-        if (string.Equals(preset, AiKnowledgeChunkingPresets.One, StringComparison.OrdinalIgnoreCase))
+        var options = BuildOptions(policy.Sizing, policy.OverlapPercent) with
+        {
+            SentenceVectors = request.SentenceVectors
+        };
+        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.One))
         {
             // one：整文件一块（预发布阶段按预设语义直出，不再二次切分）。
-            return Finalize([WholeDocumentChunk(text)]);
+            return Finalize(request, [WholeDocumentChunk(text)]);
         }
-        if (string.Equals(preset, AiKnowledgeChunkingPresets.Qa, StringComparison.OrdinalIgnoreCase))
+        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Qa))
         {
             // qa：纯规则按问答对成块，必须在“短文档整篇成块”短路之前处理，否则一行 FAQ 会被整篇吞掉。
-            if (QaChunkParser.Supports(fileName))
+            if (QaChunkParser.Supports(request.FileName))
             {
                 var qa = QaChunkParser.Chunk(text);
                 if (qa.SkippedPairs > 0)
@@ -63,190 +62,46 @@ public sealed partial class KnowledgeChunker(
                     }
                     notes?.Add($"问答分块跳过 {qa.SkippedPairs} 行无效内容");
                 }
-                return Finalize(qa.Chunks);
+                return Finalize(request, qa.Chunks);
             }
 
             // 仅对 txt/csv/md 生效；其他类型回落递归分块（沿用全局策略）。
             if (logger is not null)
             {
-                Log.QaUnsupportedFile(logger, fileName ?? string.Empty);
+                Log.QaUnsupportedFile(logger, request.FileName ?? string.Empty);
             }
         }
         // B3 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
         if (text.Length <= options.TargetChars)
         {
-            return Finalize([WholeDocumentChunk(text)]);
+            return Finalize(request, [WholeDocumentChunk(text)]);
         }
 
-        var presentation = string.Equals(preset, AiKnowledgeChunkingPresets.Presentation,
-            StringComparison.OrdinalIgnoreCase);
-        var strategy = Resolve(preset);
+        var parentChildEnabled = policy.ParentChild ?? ragOptions.Value.ParentChildEnabled;
+        var strategy = Resolve(policy.Preset);
         // table 预设 + 库级行粒度：表格区域前置按数据行切片，表头进 PrefixText。
         // 仅在非父子模式下启用——父子会在区域内部再切一次，与行粒度叠加会破坏“一片 N 行”的语义。
-        if (string.Equals(preset, AiKnowledgeChunkingPresets.Table, StringComparison.OrdinalIgnoreCase)
-            && tableRowsPerChunk is > 0
-            && !(parentChild ?? ragOptions.Value.ParentChildEnabled))
+        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Table)
+            && policy.TableRowsPerChunk is > 0
+            && !parentChildEnabled)
         {
-            var tableChunks = ChunkTablePreset(sections, text, tableRowsPerChunk.Value, options, strategy);
+            var tableChunks = TablePresetChunker.TryChunk(request.Sections, text,
+                policy.TableRowsPerChunk.Value, options, strategy);
             if (tableChunks is not null)
             {
-                return Finalize(tableChunks);
+                return Finalize(request, tableChunks);
             }
         }
 
-        var chunks = presentation
-            ? ChunkPresentation(sections, text, options, notes)
-            : (parentChild ?? ragOptions.Value.ParentChildEnabled)
-                ? ChunkParentChild(sections, text, strategy, options, knowledgeId, documentId)
-                : strategy.ChunkSections(sections, text, options);
-        return Finalize(chunks);
-
-        // 页内坐标回填：仅当块起点恰好是某片段起点时落 Top/Left，其余留空。
-        IReadOnlyList<TextChunk> Finalize(IReadOnlyList<TextChunk> source)
-            => EnsureContract(text, ApplySectionCoordinates(ApplyRegionSemantics(source, text)));
-
-        IReadOnlyList<TextChunk> ApplySectionCoordinates(IReadOnlyList<TextChunk> source)
-        {
-            if (sections is not { Count: > 0 })
-            {
-                return source;
-            }
-            var regions = SectionRegions.Build(sections, text);
-            var result = new List<TextChunk>(source.Count);
-            foreach (var chunk in source)
-            {
-                var hit = false;
-                foreach (var region in regions)
-                {
-                    if (chunk.StartPosition == region.Start && chunk.StartPosition < region.End)
-                    {
-                        hit = true;
-                        result.Add(chunk with { Top = region.Top, Left = region.Left });
-                        break;
-                    }
-                }
-                if (!hit)
-                {
-                    result.Add(chunk);
-                }
-            }
-            return result;
-        }
-
-        // 区域语义：把视觉模型产出的区域描述送进关键词通道，
-        // 并为“空正文区域”补一块占位分段。缺这一步，纯图形/空表区域在索引里既无正文也无关键词，
-        // 图内信息永远召不回；而策略只看正文，天然会跳过空区域，所以必须在分块出口统一补齐。
-        IReadOnlyList<TextChunk> ApplyRegionSemantics(IReadOnlyList<TextChunk> source, string fullText)
-        {
-            if (sections is not { Count: > 0 })
-            {
-                return source;
-            }
-            var described = SectionRegions.Build(sections, fullText)
-                .Where(region => !string.IsNullOrWhiteSpace(region.SemanticDescription))
-                .ToArray();
-            if (described.Length == 0)
-            {
-                return source;
-            }
-
-            var placeholders = described.Where(region => region.Length == 0).ToArray();
-            var result = new List<TextChunk>(source.Count + placeholders.Length);
-            var pendingKeywords = new StringBuilder();
-            var placeholderIndex = 0;
-            var regionIndex = 0;
-            foreach (var chunk in source.OrderBy(item => item.StartPosition))
-            {
-                while (placeholderIndex < placeholders.Length
-                       && placeholders[placeholderIndex].Start < chunk.StartPosition)
-                {
-                    result.Add(CreatePlaceholder(placeholders[placeholderIndex]));
-                    placeholderIndex++;
-                }
-
-                // 区域两两不重叠且按坐标有序，因此可以双指针推进：完全落在当前块之前的直接跳过。
-                while (regionIndex < described.Length && described[regionIndex].End <= chunk.StartPosition)
-                {
-                    regionIndex++;
-                }
-                pendingKeywords.Clear();
-                for (var index = regionIndex;
-                     index < described.Length && described[index].Start < chunk.EndPosition;
-                     index++)
-                {
-                    AppendKeyword(pendingKeywords, described[index].SemanticDescription);
-                }
-
-                result.Add(pendingKeywords.Length == 0
-                    ? chunk
-                    : chunk with { Keywords = pendingKeywords.ToString() });
-            }
-
-            // 空区域位于文档末尾（其后没有正文块）时在此收尾，避免静默丢失。
-            while (placeholderIndex < placeholders.Length)
-            {
-                result.Add(CreatePlaceholder(placeholders[placeholderIndex]));
-                placeholderIndex++;
-            }
-
-            for (var index = 0; index < result.Count; index++)
-            {
-                result[index] = result[index] with { ChunkIndex = index };
-            }
-            return result;
-        }
-
-        static void AppendKeyword(StringBuilder builder, string? description)
-        {
-            if (string.IsNullOrWhiteSpace(description))
-            {
-                return;
-            }
-            if (builder.Length > 0)
-            {
-                builder.Append(',');
-            }
-            builder.Append(RegionKeywordText(description));
-        }
-
-        /// <summary>
-        /// 占位块：正文为空、坐标零长，靠 Keywords/SemanticDescription 才可检索。
-        /// 描述不写进 Text（Text 必须是原文精确子串），否则引用会把模型的话当原文回链。
-        /// </summary>
-        TextChunk CreatePlaceholder(SectionRegion region) => new()
-        {
-            Text = string.Empty,
-            PrefixText = string.Empty,
-            ChunkIndex = 0,
-            StartPosition = region.Start,
-            EndPosition = region.End,
-            Heading = region.Heading,
-            Page = region.Page,
-            Top = region.Top,
-            Left = region.Left,
-            IsVisible = true,
-            SemanticDescription = region.SemanticDescription,
-            RegionLabel = region.RegionLabel,
-            Keywords = RegionKeywordText(region.SemanticDescription)
-        };
-
-        /// <summary>
-        /// 描述转关键词列文本：只压平换行/空白，不做分词——关键词通道按子串命中打分，切碎会制造二元组噪声。
-        /// </summary>
-        static string? RegionKeywordText(string? description)
-        {
-            if (string.IsNullOrWhiteSpace(description))
-            {
-                return null;
-            }
-            return string.Join(' ', description
-                .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-        }
+        var chunks = IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Presentation)
+            ? PresentationChunker.Chunk(request.Sections, text, options, notes,
+                ragOptions.Value.PageChunkSoftLimit, logger)
+            : parentChildEnabled
+                ? ParentChildChunker.Chunk(request.Sections, text, strategy, options,
+                    request.KnowledgeId, request.DocumentId, ragOptions.Value.ParentChunkTargetChars)
+                : strategy.ChunkSections(request.Sections, text, options);
+        return Finalize(request, chunks);
     }
-
-    /// <summary>按结构化片段切分；等价于 <see cref="ChunkForIndex"/>（保留既有调用点语义）。</summary>
-    public IReadOnlyList<TextChunk> ChunkDocument(IReadOnlyList<DocumentSection> sections, string text)
-        => ChunkForIndex(sections, text);
 
     /// <summary>整篇成块（one 预设与全文短路共用）：不再额外物化父行，避免父子模型下父块与子块重合重复正文。</summary>
     private static TextChunk WholeDocumentChunk(string text)
@@ -273,301 +128,13 @@ public sealed partial class KnowledgeChunker(
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride? sizing = null)
         => SemanticChunker.SplitSentences(text, BuildOptions(sizing).TargetChars);
 
-    /// <summary>
-    /// 父子分块（隐藏父行模型）：父块按 section 边界切并物化为隐藏行，子块在父块内按当前策略再切，共享 ParentKey。
-    /// 父行 IsVisible=false，不参与召回与向量同步；位置仍为全文坐标，引用回链到命中子块。
-    /// </summary>
-    private List<TextChunk> ChunkParentChild(IReadOnlyList<DocumentSection> sections, string text,
-        IChunkingStrategy childStrategy, ChunkingOptions options, long knowledgeId, long documentId)
-    {
-        var rag = ragOptions.Value;
-        var parentStrategy = new RecursiveChunkingStrategy();
-        var parentOptions = options with
-        {
-            // 父块必须严格大于<b>生效</b>的子块目标（覆盖后全局 ChunkTargetChars 不再是唯一事实）：
-            // 否则知识库把目标字符数调大到超过 ParentChunkTargetChars 时，父块会小于子块，父子语义反转。
-            TargetChars = Math.Max(options.TargetChars + 1, rag.ParentChunkTargetChars),
-            OverlapChars = 0,
-            SentenceVectors = null
-        };
+    private IReadOnlyList<TextChunk> Finalize(ChunkRequest request, IReadOnlyList<TextChunk> source)
+        => EnsureContract(request.Text,
+            ChunkCoordinateFiller.Fill(request.Sections, request.Text,
+                RegionSemanticApplier.Apply(request.Sections, request.Text, source)));
 
-        var regions = sections is { Count: > 0 }
-            ? SectionRegions.Build(sections, text)
-            : new List<SectionRegion> { new(0, text.Length, null, null, null) };
-
-        var result = new List<TextChunk>();
-        var parentOrdinal = 0;
-        // 纯标题区域只入标题栈（R12）：标题行作为紧随其后的父/子块固定前缀，
-        // 既不产出"只有标题"的碎片块，也不把标题文字丢掉。
-        var pendingHeadings = new List<string>();
-        var pendingOnly = new List<SectionRegion>();
-        foreach (var region in regions)
-        {
-            if (region.IsHeadingOnly)
-            {
-                pendingHeadings.Add(HeadingLineOf(region, text));
-                pendingOnly.Add(region);
-                continue;
-            }
-
-            // 空正文区域不得进递归策略：否则整个文档会被一个空串拖崩。
-            if (string.IsNullOrEmpty(text[region.Start..region.End]))
-            {
-                continue;
-            }
-
-            var prefix = pendingHeadings.Count == 0
-                ? string.Empty
-                : string.Join(" > ", pendingHeadings) + "\n";
-            pendingHeadings.Clear();
-            pendingOnly.Clear();
-
-            var regionParents = parentStrategy.Chunk(text[region.Start..region.End], parentOptions);
-            foreach (var parent in regionParents)
-            {
-                var parentStart = region.Start + parent.StartPosition;
-                var parentEnd = region.Start + parent.EndPosition;
-                var parentBody = text[parentStart..parentEnd];
-                var parentKey = CreateParentKey(knowledgeId, documentId, parentOrdinal++, parentBody);
-                // 父行占用正常 chunk_no（唯一索引要求），IsVisible=false 使其默认不进候选。
-                result.Add(new TextChunk
-                {
-                    Text = prefix + parentBody,
-                    PrefixText = prefix,
-                    ChunkIndex = result.Count,
-                    StartPosition = parentStart,
-                    EndPosition = parentEnd,
-                    Heading = region.Heading,
-                    Page = region.Page,
-                    ParentKey = parentKey,
-                    IsVisible = false,
-                    SemanticDescription = region.SemanticDescription,
-                    RegionLabel = region.RegionLabel
-                });
-                var childOptions = options with
-                {
-                    SentenceVectors = SliceSentenceVectors(options.SentenceVectors, parentStart, parentEnd)
-                };
-                foreach (var child in childStrategy.Chunk(parentBody, childOptions))
-                {
-                    result.Add(child with
-                    {
-                        // 可见子块同样带面包屑前缀：父行不参与召回，前缀只加在父行等于白花成本。
-                        Text = prefix + child.Text,
-                        PrefixText = prefix + child.PrefixText,
-                        ChunkIndex = result.Count,
-                        StartPosition = parentStart + child.StartPosition,
-                        EndPosition = parentStart + child.EndPosition,
-                        Heading = region.Heading,
-                        Page = region.Page,
-                        ParentKey = parentKey,
-                        IsVisible = true,
-                        SemanticDescription = region.SemanticDescription ?? child.SemanticDescription,
-                        RegionLabel = region.RegionLabel ?? child.RegionLabel
-                    });
-                }
-            }
-        }
-
-        // 尾随标题（文档以标题结尾，或全篇只有标题）：各自成块，内容不丢
-        foreach (var region in pendingOnly)
-        {
-            result.Add(new TextChunk
-            {
-                Text = text[region.Start..region.End],
-                PrefixText = string.Empty,
-                ChunkIndex = result.Count,
-                StartPosition = region.Start,
-                EndPosition = region.End,
-                Heading = region.Heading,
-                Page = region.Page,
-                IsVisible = true
-            });
-        }
-
-        if (result.Count == 0)
-        {
-            throw new DomainException("文档未包含可索引文本");
-        }
-
-        return result;
-    }
-
-    /// <summary>标题区域的实际文字：优先用 <see cref="SectionRegion.Heading"/>，缺失时取区间原文首行。</summary>
-    private static string HeadingLineOf(SectionRegion region, string text)
-    {
-        if (!string.IsNullOrWhiteSpace(region.Heading))
-        {
-            return region.Heading!.Trim();
-        }
-        var raw = text[region.Start..region.End].Trim();
-        var newline = raw.IndexOf('\n');
-        return newline < 0 ? raw : raw[..newline].Trim();
-    }
-
-    /// <summary>
-    /// 父块键：SHA-256(knowledgeId\0documentId\0父块序号\0父块正文) 截断 16 位十六进制；序号参与哈希以避免同文档同正文父块被合并。
-    /// </summary>
-    internal static string CreateParentKey(long knowledgeId, long documentId, int parentOrdinal, string parentBody)
-    {
-        var raw = $"{knowledgeId}\0{documentId}\0{parentOrdinal}\0{parentBody}";
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
-        return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
-    }
-
-    /// <summary>把全文句向量裁到父块区间内并平移为父块局部坐标（父子 + 语义叠加时使用）。</summary>
-    private static SentenceVector[]? SliceSentenceVectors(IReadOnlyList<SentenceVector>? sentenceVectors,
-        int start, int end)
-    {
-        if (sentenceVectors is null || sentenceVectors.Count == 0)
-        {
-            return null;
-        }
-
-        var sliced = sentenceVectors
-            .Where(item => item.Span.Start >= start && item.Span.End <= end)
-            .Select(item => new SentenceVector(
-                new SentenceSpan(item.Span.Text, item.Span.Start - start, item.Span.End - start), item.Vector))
-            .ToArray();
-        return sliced.Length == 0 ? null : sliced;
-    }
-
-    /// <summary>
-    /// table 预设 + 库级行粒度：表格区域按「每 N 个数据行一片」切片，表头进 PrefixText（高亮只覆盖数据行）；其余区域走回退策略。
-    /// 无表格区域命中时返回 null，调用方沿用既有整篇路径，保证未配置该参数时行为逐位不变。
-    /// </summary>
-    private static List<TextChunk>? ChunkTablePreset(IReadOnlyList<DocumentSection> sections, string text,
-        int rowsPerChunk, ChunkingOptions options, IChunkingStrategy fallback)
-    {
-        if (sections is not { Count: > 0 })
-        {
-            return null;
-        }
-
-        var regions = SectionRegions.Build(sections, text);
-        if (regions.All(region => region.Kind != DocumentSectionKind.Table))
-        {
-            return null;
-        }
-
-        var result = new List<TextChunk>();
-        foreach (var region in regions)
-        {
-            // 空正文区域由 ApplyRegionSemantics 补占位块，此处跳过避免空串进策略。
-            if (region.Length == 0)
-            {
-                continue;
-            }
-
-            if (region.Kind == DocumentSectionKind.Table
-                && TableRowGrouper.TryGroupByRowCount(text, region.Start, region.End, rowsPerChunk,
-                    out var slices))
-            {
-                foreach (var slice in slices)
-                {
-                    result.Add(new TextChunk
-                    {
-                        // 坐标契约：Text == PrefixText + text[Start..End]，前缀只出现一次。
-                        Text = slice.Prefix + text[slice.Span.Start..slice.Span.End],
-                        PrefixText = slice.Prefix,
-                        ChunkIndex = result.Count,
-                        StartPosition = slice.Span.Start,
-                        EndPosition = slice.Span.End,
-                        Heading = region.Heading,
-                        Page = region.Page,
-                        Top = region.Top,
-                        Left = region.Left,
-                        SemanticDescription = region.SemanticDescription,
-                        RegionLabel = region.RegionLabel
-                    });
-                }
-
-                continue;
-            }
-
-            var body = text[region.Start..region.End];
-            foreach (var chunk in fallback.Chunk(body, options with { OverlapChars = 0 }))
-            {
-                result.Add(chunk with
-                {
-                    ChunkIndex = result.Count,
-                    StartPosition = region.Start + chunk.StartPosition,
-                    EndPosition = region.Start + chunk.EndPosition,
-                    Heading = region.Heading,
-                    Page = region.Page,
-                    Top = region.Top,
-                    Left = region.Left,
-                    SemanticDescription = region.SemanticDescription ?? chunk.SemanticDescription,
-                    RegionLabel = region.RegionLabel ?? chunk.RegionLabel
-                });
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// 演示/画册预设：每个片段（页）一块，超目标时递归护栏页内切分，位置保持全文坐标。
-    /// 单页超 PageChunkSoftLimit 记 Warning 并写文档级注记，仍照常索引。
-    /// </summary>
-    private List<TextChunk> ChunkPresentation(IReadOnlyList<DocumentSection> sections, string text,
-        ChunkingOptions options, ICollection<string>? notes)
-    {
-        var regions = sections is { Count: > 0 }
-            ? SectionRegions.Build(sections, text)
-            : [new SectionRegion(0, text.Length, null, null, null)];
-        var softLimit = ragOptions.Value.PageChunkSoftLimit;
-        var oversizedLabels = new List<string>();
-        var recursive = new RecursiveChunkingStrategy();
-        var result = new List<TextChunk>();
-        for (var index = 0; index < regions.Count; index++)
-        {
-            var region = regions[index];
-            var body = text[region.Start..region.End];
-            if (string.IsNullOrWhiteSpace(body))
-            {
-                continue;
-            }
-
-            if (softLimit > 0 && body.Length > softLimit)
-            {
-                var label = region.Page is { } page ? $"第 {page} 页" : $"第 {index + 1} 段";
-                oversizedLabels.Add(label);
-                if (logger is not null)
-                {
-                    Log.OversizedPage(logger, label, body.Length, softLimit);
-                }
-            }
-
-            var regionOptions = options with { OverlapChars = 0 };
-            foreach (var chunk in recursive.Chunk(body, regionOptions))
-            {
-                result.Add(chunk with
-                {
-                    ChunkIndex = result.Count,
-                    StartPosition = region.Start + chunk.StartPosition,
-                    EndPosition = region.Start + chunk.EndPosition,
-                    Heading = region.Heading,
-                    Page = region.Page,
-                    SemanticDescription = region.SemanticDescription,
-                    RegionLabel = region.RegionLabel
-                });
-            }
-        }
-
-        if (result.Count == 0)
-        {
-            throw new DomainException("文档未包含可索引文本");
-        }
-
-        if (oversizedLabels.Count > 0)
-        {
-            notes?.Add($"演示预设存在超大页（{string.Join("、", oversizedLabels)}内容超过单页软上限 " +
-                       $"{softLimit} 字符），已按分块目标拆分，建议检查版式或拆分页面");
-        }
-
-        return result;
-    }
+    private static bool IsPreset(string? preset, string expected)
+        => string.Equals(preset, expected, StringComparison.OrdinalIgnoreCase);
 
     private IChunkingStrategy Resolve(string? preset)
     {
@@ -621,10 +188,6 @@ public sealed partial class KnowledgeChunker(
 
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "演示预设单页内容过大：{PageLabel} {Chars} 字符，超过单页软上限 {SoftLimit}，已按分块目标拆分")]
-        public static partial void OversizedPage(ILogger logger, string pageLabel, int chars, int softLimit);
-
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "qa 预设仅支持 txt/csv/md，已回落递归分块：{FileName}")]
         public static partial void QaUnsupportedFile(ILogger logger, string fileName);

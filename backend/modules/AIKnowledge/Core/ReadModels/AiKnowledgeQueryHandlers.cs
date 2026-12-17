@@ -25,11 +25,8 @@ using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 
 public sealed class GetAiKnowledgePageQueryHandler(
-    IFreeSql fsql,
-    IAiModelCatalog modelCatalog,
-    IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
-    ISystemDirectory directory)
+    AiKnowledgeVoAssembler assembler)
     : IQueryHandler<GetAiKnowledgePageQuery, PageResult<AiKnowledgeVo>>
 {
     public async ValueTask<PageResult<AiKnowledgeVo>> Handle(GetAiKnowledgePageQuery query,
@@ -51,105 +48,13 @@ public sealed class GetAiKnowledgePageQueryHandler(
         }
         var rows = await select.OrderByDescending(a => a.UpdateTime).OrderBy(a => a.Id)
             .Page(page.PageNum, page.PageSize).ToListAsync(cancellationToken);
-        return PageResult.Build(await DecorateAsync(rows, modelCatalog, knowledgeStore, accessGuard, fsql, directory,
-            cancellationToken), total);
-    }
-
-    internal static async Task<List<AiKnowledgeVo>> DecorateAsync(IReadOnlyList<AiKnowledgeEntity> rows,
-        IAiModelCatalog modelCatalog, IAiAgentKnowledgeStore knowledgeStore, IAiKnowledgeAccessGuard accessGuard,
-        IFreeSql fsql, ISystemDirectory directory, CancellationToken cancellationToken)
-    {
-        if (rows.Count == 0)
-        {
-            return [];
-        }
-        var ids = rows.Select(a => a.Id).ToArray();
-        var documents = await fsql.Select<AiKnowledgeDocument>().Where(a => ids.Contains(a.KnowledgeId))
-            .ToListAsync(a => new { a.KnowledgeId, a.Status, a.VectorSyncStatus }, cancellationToken);
-        var models = await modelCatalog.ListAsync(rows.Select(a => a.EmbeddingModelKey).Distinct().ToArray(),
-            cancellationToken);
-        var modelMap = models.ToDictionary(a => a.ModelKey);
-        var summaries = await knowledgeStore.GetReferenceSummariesAsync(ids, cancellationToken);
-        var capabilities = await accessGuard.GetCapabilitiesAsync(ids, cancellationToken);
-        var ownerIds = rows.Select(a => a.OwnerId).Where(a => a > 0).Distinct().ToArray();
-        var ownerNames = ownerIds.Length == 0
-            ? new Dictionary<long, string>()
-            : await directory.GetUserNamesAsync(ownerIds, cancellationToken);
-        var ownerDeptIds = (await Task.WhenAll(ownerIds.Select(async id => (Id: id,
-                DeptId: await directory.GetUserDeptIdAsync(id, cancellationToken)))))
-            .Where(a => a.DeptId is > 0)
-            .ToDictionary(a => a.Id, a => a.DeptId!.Value);
-        var deptNames = ownerDeptIds.Count == 0
-            ? new Dictionary<long, string>()
-            : await directory.GetDeptNamesAsync(ownerDeptIds.Values.Distinct().ToArray(), cancellationToken);
-        return rows.Select(row =>
-        {
-            modelMap.TryGetValue(row.EmbeddingModelKey, out var model);
-            // 计数口径唯一来源：与工作台、业务端详情共用（见 AiKnowledgeDocumentCounts）。
-            var counts = AiKnowledgeDocumentCounts.FromRows(documents
-                .Where(a => a.KnowledgeId == row.Id)
-                .Select(a => (a.Status, (string?)a.VectorSyncStatus)));
-            summaries.TryGetValue(row.Id, out var references);
-            capabilities.TryGetValue(row.Id, out var capability);
-            ownerNames.TryGetValue(row.OwnerId, out var ownerName);
-            deptNames.TryGetValue(ownerDeptIds.GetValueOrDefault(row.OwnerId), out var deptName);
-            return new AiKnowledgeVo
-            {
-                Id = row.Id,
-                Code = row.Code,
-                Name = row.Name,
-                Description = row.Description,
-                EmbeddingModelKey = row.EmbeddingModelKey,
-                EmbeddingModelName = model?.DisplayName ?? "模型不存在",
-                EmbeddingDimension = model?.Dimension ?? 0,
-                RerankModelKey = row.RerankModelKey,
-                Status = row.Status,
-                OwnerId = row.OwnerId,
-                OwnerName = ownerName ?? "",
-                DeptName = deptName ?? "",
-                DocumentCount = counts.Total,
-                ReadyDocumentCount = counts.Ready,
-                FailedDocumentCount = counts.Failed,
-                SyncingDocumentCount = counts.Syncing,
-                DraftReferenceCount = references?.DraftCount ?? 0,
-                PublishedReferenceCount = references?.PublishedCount ?? 0,
-                ArchivedReferenceCount = references?.ArchivedCount ?? 0,
-                DraftReferences = references?.DraftReferences ?? [],
-                PublishedReferences = references?.PublishedReferences ?? [],
-                ArchivedReferences = references?.ArchivedReferences ?? [],
-                CanQuery = capability?.CanQuery ?? false,
-                CanRead = capability?.CanRead ?? false,
-                CanEditDocuments = capability?.CanEditDocuments ?? false,
-                CanManage = capability?.CanManage ?? false,
-                ChunkTargetChars = row.ChunkTargetChars,
-                ChunkOverlapChars = row.ChunkOverlapChars,
-                MetadataSchemaJson = row.MetadataSchemaJson,
-                ChunkingPreset = row.ChunkingPreset,
-                ChunkOverlapPercent = row.ChunkOverlapPercent,
-                AutoQuestions = row.AutoQuestions,
-                DefaultOcrMode = row.DefaultOcrMode,
-                VisualModelKey = row.VisualModelKey,
-                ParentChild = row.ParentChild,
-                VectorSimilarityWeight = row.VectorSimilarityWeight,
-                VectorOnly = row.VectorOnly,
-                RankFeatureEnabled = row.RankFeatureEnabled,
-                TableRowsPerChunk = row.TableRowsPerChunk,
-                QueryExpansionEnabled = row.QueryExpansionEnabled,
-                QueryExpansionModelKey = row.QueryExpansionModelKey,
-                Version = row.Version,
-                CreateTime = row.CreateTime,
-                UpdateTime = row.UpdateTime
-            };
-        }).ToList();
+        return PageResult.Build(await assembler.AssembleAsync(rows, cancellationToken), total);
     }
 }
 
 public sealed class GetAiKnowledgeQueryHandler(
-    IFreeSql fsql,
-    IAiModelCatalog modelCatalog,
-    IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
-    ISystemDirectory directory)
+    AiKnowledgeVoAssembler assembler)
     : IQueryHandler<GetAiKnowledgeQuery, AiKnowledgeVo?>
 {
     public async ValueTask<AiKnowledgeVo?> Handle(GetAiKnowledgeQuery query, CancellationToken cancellationToken)
@@ -162,8 +67,7 @@ public sealed class GetAiKnowledgeQueryHandler(
         {
             return null;
         }
-        var items = await GetAiKnowledgePageQueryHandler.DecorateAsync([entity], modelCatalog, knowledgeStore,
-            accessGuard, fsql, directory, cancellationToken);
+        var items = await assembler.AssembleAsync([entity], cancellationToken);
         return items[0];
     }
 }

@@ -83,7 +83,7 @@ public sealed class TableRowGrouperTests
         var text = string.Join("\n", sections.Select(section => section.Text));
 
         var chunker = CreateChunker(AiRagOptions.ChunkingStrategyHierarchical, parentChild: true);
-        var chunks = chunker.ChunkForIndex(sections, text);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text));
 
         Assert.NotEmpty(chunks);
         Assert.All(chunks, chunk =>

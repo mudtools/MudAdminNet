@@ -241,7 +241,7 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
             ParentChunkTargetChars = 120,
             ChunkCoordinateStrict = true
         }));
-        var textChunks = chunker.ChunkForIndex([], fullText);
+        var textChunks = chunker.Chunk(new ChunkRequest([], fullText));
         var chunks = textChunks.Select((chunk, index) =>
         {
             var entity = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, index + 1, chunk.Text, 3, Bytes(1, 0), 1,

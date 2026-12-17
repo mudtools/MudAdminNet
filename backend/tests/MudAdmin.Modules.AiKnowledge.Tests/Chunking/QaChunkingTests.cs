@@ -15,7 +15,8 @@ public sealed class QaChunkingTests
         var text = "如何退款\t联系在线客服\n如何开票\t在订单页申请";
         var chunker = CreateChunker();
 
-        var chunks = chunker.ChunkForIndex([], text, preset: AiKnowledgeChunkingPresets.Qa, fileName: "faq.txt");
+        var chunks = chunker.Chunk(new ChunkRequest([], text, FileName: "faq.txt"),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa });
 
         Assert.Equal(2, chunks.Count);
         Assert.Equal("问题：如何退款\t回答：", chunks[0].PrefixText);
@@ -31,7 +32,8 @@ public sealed class QaChunkingTests
         var text = "如何退款,联系客服\n如何开票,在订单页申请,附发票号";
         var chunker = CreateChunker();
 
-        var chunks = chunker.ChunkForIndex([], text, preset: AiKnowledgeChunkingPresets.Qa, fileName: "faq.csv");
+        var chunks = chunker.Chunk(new ChunkRequest([], text, FileName: "faq.csv"),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa });
 
         Assert.Equal(2, chunks.Count);
         Assert.Equal("问题：如何退款\t回答：联系客服", chunks[0].Text);
@@ -91,7 +93,8 @@ public sealed class QaChunkingTests
         var chunker = CreateChunker();
         var text = string.Concat(Enumerable.Repeat("合同正文。", 30));
 
-        var chunks = chunker.ChunkForIndex([], text, preset: AiKnowledgeChunkingPresets.Qa, fileName: "合同.pdf");
+        var chunks = chunker.Chunk(new ChunkRequest([], text, FileName: "合同.pdf"),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa });
 
         Assert.NotEmpty(chunks);
         Assert.All(chunks, chunk => Assert.DoesNotContain("问题：", chunk.Text, StringComparison.Ordinal));
@@ -103,8 +106,8 @@ public sealed class QaChunkingTests
         var chunker = CreateChunker();
 
         Assert.Throws<DomainException>(() =>
-            chunker.ChunkForIndex([], "全文没有任何分隔符也没有表格", preset: AiKnowledgeChunkingPresets.Qa,
-                fileName: "faq.txt"));
+            chunker.Chunk(new ChunkRequest([], "全文没有任何分隔符也没有表格", FileName: "faq.txt"),
+                new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa }));
         Assert.False(QaChunkParser.Supports("faq.docx"));
         Assert.True(QaChunkParser.Supports("faq.MD"));
     }

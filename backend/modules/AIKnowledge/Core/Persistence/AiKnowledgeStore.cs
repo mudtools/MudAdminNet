@@ -49,29 +49,33 @@ public sealed class AiKnowledgeStore(
             return false;
         }
         var currentVersion = entity.Version ?? 1;
+        // 可写列的唯一清单：新增库级字段只在这里（以及实体/DTO/命令）同步一次，避免散落的逐列 Set 漏改。
         var affected = await fsql.Update<AiKnowledgeRow>()
-            .Set(a => a.Name, entity.Name)
-            .Set(a => a.Description, entity.Description)
-            .Set(a => a.EmbeddingModelKey, entity.EmbeddingModelKey)
-            .Set(a => a.RerankModelKey, entity.RerankModelKey)
-            .Set(a => a.Status, entity.Status)
-            .Set(a => a.ChunkTargetChars, entity.ChunkTargetChars)
-            .Set(a => a.ChunkOverlapChars, entity.ChunkOverlapChars)
-            .Set(a => a.MetadataSchemaJson, entity.MetadataSchemaJson)
-            .Set(a => a.ChunkingPreset, entity.ChunkingPreset)
-            .Set(a => a.ChunkOverlapPercent, entity.ChunkOverlapPercent)
-            .Set(a => a.AutoQuestions, entity.AutoQuestions)
-            .Set(a => a.ParentChild, entity.ParentChild)
-            .Set(a => a.VectorSimilarityWeight, entity.VectorSimilarityWeight)
-            .Set(a => a.VectorOnly, entity.VectorOnly)
-            .Set(a => a.RankFeatureEnabled, entity.RankFeatureEnabled)
-            .Set(a => a.TableRowsPerChunk, entity.TableRowsPerChunk)
-            .Set(a => a.QueryExpansionEnabled, entity.QueryExpansionEnabled)
-            .Set(a => a.QueryExpansionModelKey, entity.QueryExpansionModelKey)
-            .Set(a => a.DefaultOcrMode, entity.DefaultOcrMode)
-            .Set(a => a.VisualModelKey, entity.VisualModelKey)
-            .Set(a => a.Version, currentVersion + 1)
-            .Set(a => a.UpdateTime, nowUtc)
+            .Set(a => new AiKnowledgeRow
+            {
+                Name = entity.Name,
+                Description = entity.Description,
+                EmbeddingModelKey = entity.EmbeddingModelKey,
+                RerankModelKey = entity.RerankModelKey,
+                Status = entity.Status,
+                ChunkTargetChars = entity.ChunkTargetChars,
+                ChunkOverlapChars = entity.ChunkOverlapChars,
+                MetadataSchemaJson = entity.MetadataSchemaJson,
+                ChunkingPreset = entity.ChunkingPreset,
+                ChunkOverlapPercent = entity.ChunkOverlapPercent,
+                AutoQuestions = entity.AutoQuestions,
+                ParentChild = entity.ParentChild,
+                VectorSimilarityWeight = entity.VectorSimilarityWeight,
+                VectorOnly = entity.VectorOnly,
+                RankFeatureEnabled = entity.RankFeatureEnabled,
+                TableRowsPerChunk = entity.TableRowsPerChunk,
+                QueryExpansionEnabled = entity.QueryExpansionEnabled,
+                QueryExpansionModelKey = entity.QueryExpansionModelKey,
+                DefaultOcrMode = entity.DefaultOcrMode,
+                VisualModelKey = entity.VisualModelKey,
+                Version = currentVersion + 1,
+                UpdateTime = nowUtc
+            })
             .Where(a => a.Id == entity.Id && a.Version == currentVersion)
             .ExecuteAffrowsAsync(ct);
         if (affected == 0)

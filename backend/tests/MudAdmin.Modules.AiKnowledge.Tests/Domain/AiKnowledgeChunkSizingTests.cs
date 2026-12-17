@@ -113,8 +113,9 @@ public sealed class AiKnowledgeChunkSizingTests
         var chunker = CreateChunker(new AiRagOptions { ChunkTargetChars = GlobalTarget, ChunkOverlapChars = 0 });
         var text = new string('a', 1000);
 
-        Assert.Equal(2, chunker.ChunkForIndex([], text).Count);
-        Assert.Equal(5, chunker.ChunkForIndex([], text, null, new ChunkSizingOverride(200, 0)).Count);
+        Assert.Equal(2, chunker.Chunk(new ChunkRequest([], text)).Count);
+        Assert.Equal(5, chunker.Chunk(new ChunkRequest([], text),
+            new ChunkPolicy { Sizing = new ChunkSizingOverride(200, 0) }).Count);
     }
 
     [Fact]
@@ -143,7 +144,8 @@ public sealed class AiKnowledgeChunkSizingTests
         });
         var text = new string('a', 2000);
 
-        var chunks = chunker.ChunkForIndex([], text, null, new ChunkSizingOverride(800, 0));
+        var chunks = chunker.Chunk(new ChunkRequest([], text),
+            new ChunkPolicy { Sizing = new ChunkSizingOverride(800, 0) });
 
         var hidden = chunks.Where(chunk => !chunk.IsVisible).ToArray();
         var visible = chunks.Where(chunk => chunk.IsVisible).ToArray();
@@ -163,7 +165,8 @@ public sealed class AiKnowledgeChunkSizingTests
         var chunker = CreateChunker(new AiRagOptions { ChunkTargetChars = GlobalTarget, ChunkOverlapChars = 0 });
 
         Assert.Throws<DomainException>(() =>
-            chunker.ChunkForIndex([], new string('a', 100), null, new ChunkSizingOverride(100, 100)));
+            chunker.Chunk(new ChunkRequest([], new string('a', 100)),
+                new ChunkPolicy { Sizing = new ChunkSizingOverride(100, 100) }));
     }
 
     private static KnowledgeChunker CreateChunker(AiRagOptions rag) => new(Options.Create(rag));

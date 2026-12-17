@@ -252,7 +252,7 @@ public sealed record AiKnowledgeCatalogDocumentVo(long Id, string Code, long Kno
     string? ContentType, long FileSize, string Status, string VectorSyncStatus, int ChunkCount, DateTime? IndexedAt,
     DateTime? CreateTime, bool CanDownloadOriginal);
 
-public sealed class AiKnowledgeBo
+public sealed class AiKnowledgeBo : IAiKnowledgeSettings
 {
     public string Name { get; set; } = "";
     public string? Description { get; set; }
@@ -307,7 +307,7 @@ public sealed class AiKnowledgeBo
     public string? QueryExpansionModelKey { get; set; }
 }
 
-public sealed class AiKnowledgeUpdateBo
+public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
 {
     public long Id { get; set; }
     public int Version { get; set; }

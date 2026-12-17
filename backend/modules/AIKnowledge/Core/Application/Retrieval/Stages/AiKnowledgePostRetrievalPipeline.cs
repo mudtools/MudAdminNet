@@ -15,13 +15,14 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
     IOptions<AiRagOptions> ragOptions,
     ILogger<AiKnowledgePostRetrievalPipeline> logger)
 {
-    public async Task<List<CitationCandidate>> ProcessAsync(RetrievalPlan plan, CitationCandidate[] candidates,
-        QueryEmbeddingResult embedding, RecallOutcome recall,
-        Dictionary<long, AiKnowledgeSimilarityBreakdown>? breakdowns, IRetrievalTraceSink trace,
-        CancellationToken timeoutToken, CancellationToken ct)
+    public async Task<List<CitationCandidate>> ProcessAsync(RetrievalRun run, CitationCandidate[] candidates,
+        Dictionary<long, AiKnowledgeSimilarityBreakdown>? breakdowns, CancellationToken ct)
     {
+        var plan = run.Plan;
         var request = plan.Request;
         var rag = plan.Rag;
+        var trace = run.Trace;
+        var timeoutToken = run.TimeoutToken;
         var rankFeatureKnowledgeIds = plan.VisibleKnowledgeIds
             .Where(id => plan.RetrievalSettings.GetValueOrDefault(id)?.RankFeatureEnabled == true)
             .ToArray();
@@ -68,7 +69,7 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
         var (_, rerankKey, rerankSkipNote) = RetrievalRerankPolicy.Resolve(rag, request.Config);
         var ordered = (string.IsNullOrEmpty(rerankKey)
             ? candidates.Take(plan.TopK)
-            : await RerankAsync(rerankKey, request.Question, candidates, plan.TopK, trace, timeoutToken, ct,
+            : await RerankAsync(run, rerankKey, candidates, ct,
                 new AiUsageContext(request.UserId, AiUsageScenes.Retrieval))).ToList();
         trace.AddStage("rerank", candidates.Length, ordered.Count, rerankSkipNote);
         if (breakdowns is not null)
@@ -76,25 +77,29 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
             foreach (var candidate in ordered)
             {
                 breakdowns[candidate.Row.ChunkId] = new AiKnowledgeSimilarityBreakdown(
-                    recall.TermDebugScores.GetValueOrDefault(candidate.Row.ChunkId),
-                    recall.VectorDebugScores.GetValueOrDefault(candidate.Row.ChunkId),
+                    run.Recall.TermDebugScores.GetValueOrDefault(candidate.Row.ChunkId),
+                    run.Recall.VectorDebugScores.GetValueOrDefault(candidate.Row.ChunkId),
                     candidate.Score);
             }
         }
 
         ReadOnlyMemory<float>? mmrQuery = null;
-        if (embedding.QueryVectors.Count == 1)
+        if (run.Embedding.QueryVectors.Count == 1)
         {
-            mmrQuery = embedding.QueryVectors.Values.First();
+            mmrQuery = run.Embedding.QueryVectors.Values.First();
         }
         ordered = await ApplyPostRetrievalAsync(ordered, mmrQuery, trace, timeoutToken);
         return ordered;
     }
 
-    private async Task<CitationCandidate[]> RerankAsync(string modelKey, string question,
-        CitationCandidate[] candidates, int topK, IRetrievalTraceSink trace,
-        CancellationToken timeoutToken, CancellationToken ct, AiUsageContext? usage = null)
+    private async Task<CitationCandidate[]> RerankAsync(RetrievalRun run, string rerankKey,
+        CitationCandidate[] candidates, CancellationToken ct, AiUsageContext? usage = null)
     {
+        var plan = run.Plan;
+        var question = plan.Request.Question;
+        var topK = plan.TopK;
+        var trace = run.Trace;
+        var timeoutToken = run.TimeoutToken;
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
@@ -115,7 +120,7 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
                 return candidates.Take(topK).ToArray();
             }
 
-            var result = await rerankClient.RerankAsync(modelKey, question, inputs.ToArray(),
+            var result = await rerankClient.RerankAsync(rerankKey, question, inputs.ToArray(),
                 Math.Min(topK, inputs.Count), usage, timeoutToken);
             AiKnowledgeMetrics.RerankDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
             var scores = new Dictionary<int, double>();
@@ -157,7 +162,7 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
         catch (Exception ex)
         {
             AiKnowledgeMetrics.RerankFallbackCount.Add(1);
-            Log.LogRerankFallback(logger, modelKey, ex);
+            Log.LogRerankFallback(logger, rerankKey, ex);
             return candidates.Take(topK).ToArray();
         }
     }

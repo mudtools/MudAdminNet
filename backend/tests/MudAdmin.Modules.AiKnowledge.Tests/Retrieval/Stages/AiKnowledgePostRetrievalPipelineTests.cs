@@ -30,8 +30,8 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
         var candidates = Candidates((900, 0.8), (901, 0.5));
         var trace = new RetrievalTraceCollector();
 
-        var ordered = await pipeline.ProcessAsync(plan, candidates, Embedding(), Recall(), null, trace,
-            CancellationToken.None, CancellationToken.None);
+        var ordered = await pipeline.ProcessAsync(Run(plan, Embedding(), trace), candidates, null,
+            CancellationToken.None);
 
         Assert.Equal([900L, 901L], ordered.Select(item => item.Row.ChunkId));
         Assert.Equal([0.8, 0.5], ordered.Select(item => item.Score));
@@ -58,8 +58,8 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
         };
         var trace = new RetrievalTraceCollector();
 
-        var ordered = await pipeline.ProcessAsync(plan, candidates, Embedding(), Recall(), null, trace,
-            CancellationToken.None, CancellationToken.None);
+        var ordered = await pipeline.ProcessAsync(Run(plan, Embedding(), trace), candidates, null,
+            CancellationToken.None);
 
         var kept = Assert.Single(ordered);
         Assert.Equal(900, kept.Row.ChunkId);
@@ -94,8 +94,9 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
             });
         var trace = new RetrievalTraceCollector();
 
-        var ordered = await pipeline.ProcessAsync(plan, Candidates((900, 0.8), (901, 0.5)), embedding, Recall(),
-            null, trace, CancellationToken.None, CancellationToken.None);
+        var ordered = await pipeline.ProcessAsync(
+            new RetrievalRun(plan, embedding, Recall(), trace, CancellationToken.None),
+            Candidates((900, 0.8), (901, 0.5)), null, CancellationToken.None);
 
         Assert.Equal(2, ordered.Count);
         Assert.Contains(trace.Build().Stages,
@@ -117,9 +118,8 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
         var second = Row(901);
         var trace = new RetrievalTraceCollector();
 
-        var ordered = await pipeline.ProcessAsync(plan,
-            [new CitationCandidate(first, 0.5), new CitationCandidate(second, 0.5)], Embedding(), Recall(), null,
-            trace, CancellationToken.None, CancellationToken.None);
+        var ordered = await pipeline.ProcessAsync(Run(plan, Embedding(), trace),
+            [new CitationCandidate(first, 0.5), new CitationCandidate(second, 0.5)], null, CancellationToken.None);
 
         Assert.Equal(900, ordered[0].Row.ChunkId);
         Assert.Equal(0.5 + rag.RankFeature.FirstPageWeight + rag.RankFeature.HeadingWeight, ordered[0].Score, 6);
@@ -157,6 +157,9 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
 
     private static RecallOutcome Recall()
         => new([], [], new Dictionary<long, double>(), new Dictionary<long, double>());
+
+    private static RetrievalRun Run(RetrievalPlan plan, QueryEmbeddingResult embedding, IRetrievalTraceSink trace)
+        => new(plan, embedding, Recall(), trace, CancellationToken.None);
 
     private static RetrievalPlan CreatePlan(AiRagOptions rag, string? rerankModelKey = null,
         bool rankFeatureEnabled = false, string? metadataSchemaJson = null)

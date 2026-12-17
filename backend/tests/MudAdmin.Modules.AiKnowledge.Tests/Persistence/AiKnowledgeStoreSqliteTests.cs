@@ -210,12 +210,12 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         files.ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
 
-        var page = await new GetAiKnowledgePageQueryHandler(_fsql, models, knowledgeStore,
-                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), Substitute.For<ISystemDirectory>())
+        var assembler = new AiKnowledgeVoAssembler(_fsql, models, knowledgeStore, guard,
+            Substitute.For<ISystemDirectory>());
+        var page = await new GetAiKnowledgePageQueryHandler(guard, assembler)
             .Handle(new GetAiKnowledgePageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
                 null, null, null), default);
-        var detail = await new GetAiKnowledgeQueryHandler(_fsql, models, knowledgeStore,
-                AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser), Substitute.For<ISystemDirectory>())
+        var detail = await new GetAiKnowledgeQueryHandler(guard, assembler)
             .Handle(new GetAiKnowledgeQuery(hidden.Id), default);
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store,
                 AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
