@@ -27,6 +27,24 @@ export const DictEnum = {
   AI_KNOWLEDGE_VECTOR_SYNC_STATUS: 'ai_knowledge_vector_sync_status', // AI 知识库向量同步状态
   AI_KNOWLEDGE_OCR_MODE: 'ai_knowledge_ocr_mode', // AI 知识库解析档位
   AI_KNOWLEDGE_OCR_FAILURE_KIND: 'ai_knowledge_ocr_failure_kind', // AI 知识库 OCR 失败分类
+  AI_AGENT_RUN_STATUS: 'ai_agent_run_status', // AI 自动运行状态
+  AI_AGENT_RUN_IDENTITY: 'ai_agent_run_identity', // AI 自动运行身份模式
+  AI_AGENT_RUN_DELIVERY: 'ai_agent_run_delivery', // AI 自动运行结果投递状态
+  AI_AGENT_VERSION_STATUS: 'ai_agent_version_status', // AI 智能体版本状态
+  AI_AGENT_CHAT_MODE: 'ai_agent_chat_mode', // AI 会话工作模式
+  AI_REASONING_EFFORT: 'ai_reasoning_effort', // AI 推理档位
+  AI_REASONING_OUTPUT: 'ai_reasoning_output', // AI 思考输出模式
+  AI_QUOTA_SUBJECT_TYPE: 'ai_quota_subject_type', // AI 配额主体类型
+  AI_QUOTA_CONFLICT_POLICY: 'ai_quota_conflict_policy', // AI 配额冲突策略
+  AI_USAGE_DIMENSION: 'ai_usage_dimension', // AI 用量聚合维度
+  AI_MEMORY_TYPE: 'ai_memory_type', // AI 记忆类型
+  AI_MCP_TRANSPORT_TYPE: 'ai_mcp_transport_type', // AI MCP 服务传输类型
+  SCHED_TRIGGER_TYPE: 'sched_trigger_type', // 调度触发类型
+  SCHED_JOB_SYNC_STATE: 'sched_job_sync_state', // 自定义任务同步状态
+  SCHED_INSTANCE_ROLE: 'sched_instance_role', // 调度实例角色
+  SYS_BUSINESS_APP_STATUS: 'sys_business_app_status', // 业务应用状态
+  MESSAGE_CATEGORY: 'message_category', // 站内消息分类
+  WF_TASK_SCOPE: 'wf_task_scope', // 工作流任务范围（待办/抄送/已办）
 } as const;
 
 export type DictEnumKey = keyof typeof DictEnum;

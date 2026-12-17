@@ -121,10 +121,11 @@ public sealed class WorkflowInstallSeedContributorTests
 
         Assert.Contains(data.Menus, menu => menu.Id == 1761400000000011616L);
         Assert.Contains(data.Menus, menu => menu.Perms == "workflow:task:edit");
-        Assert.Equal(11, data.DictTypes.Count);
+        Assert.Equal(12, data.DictTypes.Count);
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "leave_type");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_event_wait_status");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_event_type");
+        Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_task_scope");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_form_publish_status");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_trigger_source");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_connector_credential");

@@ -10,8 +10,9 @@ import { aiQuotaBatch, aiQuotaPolicyOptions } from '@/api/ai/quota';
 import { useVbenModal } from '@/components';
 import { FormSelect as Select } from '@/components/global/form';
 import { getPopupContainer } from '@/utils';
+import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { formLabelCol } from '@mud/foundation';
+import { DictEnum, formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem, RadioGroup } from 'antdv-next';
 
@@ -44,16 +45,16 @@ const formData = ref<FormData>({
 const policyOptions = ref<{ label: string; value: string }[]>([]);
 const modelOptions = ref<{ label: string; value: string }[]>([]);
 
-const subjectTypeOptions = computed(() => [
-  { label: t('pages.ai-quota.tabUser'), value: 'User' },
-  { label: t('pages.ai-quota.tabDept'), value: 'Dept' },
-  { label: t('pages.ai-quota.tabRole'), value: 'Role' },
-]);
+/** 批量只针对具体主体，Global 为聚合行不可选 */
+const subjectTypeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE).filter(
+    (option) => String(option.value) !== 'Global',
+  ),
+);
 
-const conflictOptions = computed(() => [
-  { label: t('pages.ai-quota.batchSkip'), value: 'skip' },
-  { label: t('pages.ai-quota.batchOverwrite'), value: 'overwrite' },
-]);
+const conflictOptions = computed(() =>
+  getDictOptions(DictEnum.AI_QUOTA_CONFLICT_POLICY),
+);
 
 const formRules = computed<AntdFormRules<FormData>>(() => ({
   policyId: [{ message: t('pages.ai-quota.policyRequired'), required: true }],

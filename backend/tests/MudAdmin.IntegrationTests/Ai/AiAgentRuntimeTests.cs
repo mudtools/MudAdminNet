@@ -11,6 +11,7 @@ using NSubstitute;
 using MudAdmin.Api.Automation;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Auth;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Automation;
@@ -103,6 +104,30 @@ public sealed class AiAgentRuntimeTests
         Assert.Equal(SysAiAgentRun.StatusPending, (await store.FindByIdAsync(1))!.Status);
     }
 
+    /// <summary>投递标题文案取自字典：用终态到中文标签的最小映射替身，保持既有标题断言口径。</summary>
+    private static IDictService CreateDictService()
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Pending"] = "待运行",
+            ["Running"] = "运行中",
+            ["Succeeded"] = "成功",
+            ["Failed"] = "失败",
+            ["Cancelled"] = "已取消",
+            ["Interrupted"] = "已中断",
+            ["NeedsAttention"] = "需人工处理"
+        };
+        var service = Substitute.For<IDictService>();
+        service.GetDictLabelAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var value = call.ArgAt<string?>(1);
+                return Task.FromResult<string?>(value is null ? null : labels.GetValueOrDefault(value, value));
+            });
+        return service;
+    }
+
     private static AiAutomationOptions AutomationOptions() => new()
     {
         Enabled = true,
@@ -179,7 +204,7 @@ public sealed class AiAgentRuntimeTests
         var recorder = new RecordingMessageService();
 
         var deliverer = new AiAgentRunDeliverer(NullLogger<AiAgentRunDeliverer>.Instance,
-            store, jobRepository, recorder);
+            store, jobRepository, recorder, CreateDictService());
         var toolCatalog = Substitute.For<IAiToolCatalog>();
         toolCatalog.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
         var engine = new AiAgentRunEngine(

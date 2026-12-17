@@ -137,6 +137,36 @@ vi.mock('@antdv-next/icons', () => ({
   SnippetsOutlined: {},
 }));
 
+// 字典链路依赖运行时网络；主体维度标签由后端字典下发，这里按种子文案替身
+const dictOptions = vi.hoisted(() => ({
+  ai_quota_subject_type: [
+    { label: '用户直配', value: 'User' },
+    { label: '部门额度', value: 'Dept' },
+    { label: '角色额度', value: 'Role' },
+    { label: '全局默认', value: 'Global' },
+  ],
+}));
+vi.mock('@/utils/dict', () => {
+  const find = (
+    options: { label: string; value: string }[],
+    value?: null | number | string,
+  ) =>
+    value === undefined || value === null
+      ? undefined
+      : options.find((item) => String(item.value) === String(value));
+  return {
+    getDictOptions: (name: string) =>
+      (dictOptions as Record<string, { label: string; value: string }[]>)[
+        name
+      ] ?? [],
+    findDictOption: find,
+    dictLabel: (
+      options: { label: string; value: string }[],
+      value?: null | number | string,
+    ) => find(options, value)?.label ?? String(value ?? ''),
+  };
+});
+
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const passthrough = (name: string) => ({

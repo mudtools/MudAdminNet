@@ -11,7 +11,9 @@ import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
 import { aiUsageOverview } from '@/api/ai/usage';
 import { Page } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { getDictOptions } from '@/utils/dict';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -32,13 +34,11 @@ const { t } = useI18n() as unknown as {
 
 type UsageRow = AiUsageItem & { rowKey: string };
 
-/** 聚合维度：模型 / 用户 / 部门，三种维度共用同一套口径与窗口 */
+/** 聚合维度：模型 / 用户 / 部门，三种维度共用同一套口径与窗口，取值取字典 */
 const dimension = ref<AiUsageDimension>('model');
-const dimensionOptions = computed(() => [
-  { label: t('pages.ai.usage.dimensionModel'), value: 'model' },
-  { label: t('pages.ai.usage.dimensionUser'), value: 'user' },
-  { label: t('pages.ai.usage.dimensionDept'), value: 'dept' },
-]);
+const dimensionOptions = computed(() =>
+  getDictOptions(DictEnum.AI_USAGE_DIMENSION),
+);
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);

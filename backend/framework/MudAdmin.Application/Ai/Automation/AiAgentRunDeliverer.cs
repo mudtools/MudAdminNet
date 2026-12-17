@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
@@ -21,7 +22,8 @@ public sealed partial class AiAgentRunDeliverer(
     ILogger<AiAgentRunDeliverer> logger,
     IAiAgentRunStore runStore,
     ISysJobRepository jobRepository,
-    IMessageService messageService)
+    IMessageService messageService,
+    IDictService dictService)
 {
     /// <summary>投递并回写状态，返回本次投递状态（Delivered / Failed / Skipped）</summary>
     public async Task<string> DeliverAsync(AiAgentRunSnapshot run, string status, string? errorCode,
@@ -34,7 +36,11 @@ public sealed partial class AiAgentRunDeliverer(
         }
 
         var succeeded = status == SysAiAgentRun.StatusSucceeded;
-        var title = succeeded ? "AI 自动任务完成" : $"AI 自动任务{StatusText(status)}";
+        // 终态文案取自 ai_agent_run_status 字典，缺项时回退状态码，避免通知标题空白
+        var statusText = await dictService
+            .GetDictLabelAsync("ai_agent_run_status", status, null, ct)
+            ?? status;
+        var title = succeeded ? "AI 自动任务完成" : $"AI 自动任务{statusText}";
         var payload = PushPayload.Of(PushType.Message, PushSource.Backend,
             $"{title}｜任务 {run.JobId}\n{summary ?? errorMessage ?? "无摘要"}"
             + (errorCode is null ? string.Empty : $"\n错误码：{errorCode}"),
@@ -93,14 +99,6 @@ public sealed partial class AiAgentRunDeliverer(
         await runStore.MarkDeliveryAsync(runId, status, ct);
         return status;
     }
-
-    private static string StatusText(string status) => status switch
-    {
-        SysAiAgentRun.StatusFailed => "失败",
-        SysAiAgentRun.StatusNeedsAttention => "需人工处理",
-        SysAiAgentRun.StatusCancelled => "已取消",
-        _ => "结束"
-    };
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成）。</summary>
     private static partial class Log

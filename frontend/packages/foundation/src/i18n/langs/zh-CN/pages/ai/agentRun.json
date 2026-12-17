@@ -14,25 +14,6 @@
   "filterJobIdPlaceholder": "请输入自定义任务 ID",
   "filterStatus": "状态",
   "filterDate": "触发日期",
-  "status": {
-    "Pending": "待运行",
-    "Running": "运行中",
-    "Succeeded": "成功",
-    "Failed": "失败",
-    "NeedsAttention": "需人工处理",
-    "Cancelled": "已取消",
-    "Interrupted": "已中断"
-  },
-  "identity": {
-    "creator": "创建者身份",
-    "system": "系统身份（只读）"
-  },
-  "delivery": {
-    "Pending": "待投递",
-    "Delivered": "已投递",
-    "Failed": "投递失败",
-    "Skipped": "无需投递"
-  },
   "unlimited": "不限",
   "retry": "重跑运行",
   "retryConfirm": "将按当前任务策略新落一条运行记录（独立运行标识），不影响原记录，确认继续？",

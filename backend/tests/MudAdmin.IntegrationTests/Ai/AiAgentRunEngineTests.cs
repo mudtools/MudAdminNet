@@ -12,6 +12,7 @@ using MudAdmin.Api.Automation;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.Ai;
@@ -446,7 +447,7 @@ public sealed class AiAgentRunEngineTests
         var messageService = messages ?? recorder;
 
         var deliverer = new AiAgentRunDeliverer(NullLogger<AiAgentRunDeliverer>.Instance,
-            store, jobRepository, messageService);
+            store, jobRepository, messageService, CreateDictService());
         var engine = new AiAgentRunEngine(
             NullLogger<AiAgentRunEngine>.Instance,
             chat,
@@ -462,6 +463,30 @@ public sealed class AiAgentRunEngineTests
             options);
 
         return (engine, store, chat, recorder);
+    }
+
+    /// <summary>投递标题文案取自字典：用终态到中文标签的最小映射替身，保持既有标题断言口径。</summary>
+    private static IDictService CreateDictService()
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Pending"] = "待运行",
+            ["Running"] = "运行中",
+            ["Succeeded"] = "成功",
+            ["Failed"] = "失败",
+            ["Cancelled"] = "已取消",
+            ["Interrupted"] = "已中断",
+            ["NeedsAttention"] = "需人工处理"
+        };
+        var service = Substitute.For<IDictService>();
+        service.GetDictLabelAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var value = call.ArgAt<string?>(1);
+                return Task.FromResult<string?>(value is null ? null : labels.GetValueOrDefault(value, value));
+            });
+        return service;
     }
 
     private static AiPublishedAgent BuildPublishedAgent() => new(

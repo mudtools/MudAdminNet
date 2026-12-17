@@ -31,6 +31,23 @@ function pageOf(items: MobileTaskSummary[]) {
 }
 
 const list = vi.fn();
+const dicts = vi.hoisted(() => ({
+  taskScope: [
+    { label: '待办', value: 'wait' },
+    { label: '抄送', value: 'copy' },
+    { label: '已办', value: 'done' },
+  ],
+}));
+
+vi.mock('@/utils/dict', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/dict')>();
+  const { computed } = await import('vue');
+  return {
+    ...actual,
+    useDictOptions: () => computed(() => dicts.taskScope),
+  };
+});
+
 const mounted: ReturnType<typeof createApp>[] = [];
 const events = createAppEventBus();
 let online = true;

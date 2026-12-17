@@ -220,7 +220,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2107, "触发器执行状态", "wf_trigger_record_status"),
         new(2108, "打印模板引擎", "wf_print_engine"),
         new(2109, "事件等待状态", "wf_event_wait_status"),
-        new(2110, "事件类型", "wf_event_type")
+        new(2110, "事件类型", "wf_event_type"),
+        // 移动端任务列表范围（待办/抄送/已办），取值与 FlowTaskController 的 kind 一致
+        new(2111, "任务列表范围", "wf_task_scope")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -288,7 +290,11 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2205, "wf_event_type", "终止结束", "TERMINATE_END", 9, "danger"),
         new(2206, "wf_event_type", "消息结束", "MESSAGE_END", 10, "success"),
         new(2207, "wf_event_type", "错误捕获", "ERROR_CATCH", 11, "danger"),
-        new(2208, "wf_event_type", "错误边界", "ERROR_BOUNDARY", 12, "danger")
+        new(2208, "wf_event_type", "错误边界", "ERROR_BOUNDARY", 12, "danger"),
+        // 任务列表范围：待办/抄送/已办与移动端路由 kind 一一对应，文案由字典统一维护
+        new(2210, "wf_task_scope", "待办", "wait", 1, "warning"),
+        new(2211, "wf_task_scope", "抄送", "copy", 2, "info"),
+        new(2212, "wf_task_scope", "已办", "done", 3, "success")
     ];
 
     public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)

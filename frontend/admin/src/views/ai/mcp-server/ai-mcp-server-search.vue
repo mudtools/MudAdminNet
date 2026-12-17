@@ -1,26 +1,27 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
-
-import { MCP_STATUS_OPTIONS } from './model';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
+/** 启停筛选复用 sys_normal_disable（0 正常 / 1 停用） */
+const fields = computed<SearchField[]>(() => [
   {
     alwaysVisible: true,
     label: 'pages.common.status',
     name: 'status',
-    options: MCP_STATUS_OPTIONS,
+    options: getDictOptions(DictEnum.SYS_NORMAL_DISABLE),
     type: 'select',
   },
-];
+]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

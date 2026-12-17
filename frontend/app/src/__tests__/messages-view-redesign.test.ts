@@ -47,6 +47,23 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+const dicts = vi.hoisted(() => ({
+  messageCategory: [
+    { label: '通知', value: 'notice' },
+    { label: '系统', value: 'system' },
+    { label: '工作流', value: 'workflow' },
+  ],
+}));
+
+vi.mock('@/utils/dict', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/dict')>();
+  const { computed } = await import('vue');
+  return {
+    ...actual,
+    useDictOptions: () => computed(() => dicts.messageCategory),
+  };
+});
+
 vi.mock('@/adapters/mobile-ui', async () => {
   const { defineComponent, h } = await import('vue');
   const Slot = defineComponent({

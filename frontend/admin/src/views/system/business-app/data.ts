@@ -38,12 +38,6 @@ function summarizeScopes(scopes: ScopeSummary[]) {
 
 export { summarizeScopes };
 
-export const statusOptions = [
-  { label: 'pages.system.businessApp.draft', value: 'draft' },
-  { label: 'pages.system.businessApp.published', value: 'published' },
-  { label: 'pages.system.businessApp.offline', value: 'offline' },
-];
-
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'checkbox',

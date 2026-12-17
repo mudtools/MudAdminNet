@@ -14,25 +14,6 @@
   "filterJobIdPlaceholder": "Enter custom task ID",
   "filterStatus": "Status",
   "filterDate": "Trigger Date",
-  "status": {
-    "Pending": "Pending",
-    "Running": "Running",
-    "Succeeded": "Succeeded",
-    "Failed": "Failed",
-    "NeedsAttention": "Needs Attention",
-    "Cancelled": "Cancelled",
-    "Interrupted": "Interrupted"
-  },
-  "identity": {
-    "creator": "Creator identity",
-    "system": "System identity (read-only)"
-  },
-  "delivery": {
-    "Pending": "Pending",
-    "Delivered": "Delivered",
-    "Failed": "Delivery Failed",
-    "Skipped": "Not Required"
-  },
   "unlimited": "Unlimited",
   "retry": "Rerun",
   "retryConfirm": "A new run record (with its own run key) will be created using the current task policy. The original record is kept. Continue?",
