@@ -5,6 +5,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  DICT_COLOR_PRESETS,
+  dictLabel,
+  dictToOptions,
+  findDictOption,
+  isDictPresetColor,
   startDictVersionSync,
   stopDictVersionSync,
   useDictStore,
@@ -246,6 +251,33 @@ describe('dict store 批量取数', () => {
 
     expect(store.getDictOptions('x')).toEqual([]);
     expect(store.isDictLoading('x')).toBe(false);
+  });
+});
+
+describe('dict 展示语义（共享层）', () => {
+  const options = dictToOptions(rows('0', '1'));
+
+  it('预设色判定：名单内为预设，自定义颜色与空值不是', () => {
+    for (const name of DICT_COLOR_PRESETS) {
+      expect(isDictPresetColor(name)).toBe(true);
+    }
+    expect(isDictPresetColor('#f50')).toBe(false);
+    expect(isDictPresetColor('')).toBe(false);
+    expect(isDictPresetColor(undefined)).toBe(false);
+  });
+
+  it('按值匹配：字符串与数字口径一致，未命中返回 undefined', () => {
+    const numeric = dictToOptions(rows('0', '1'), true);
+    expect(findDictOption(numeric, 1)?.label).toBe('标签1');
+    expect(findDictOption(options, '1')?.label).toBe('标签1');
+    expect(findDictOption(options, 'x')).toBeUndefined();
+    expect(findDictOption(options, null)).toBeUndefined();
+  });
+
+  it('标签回退：命中取标签，未命中回退原值，空值回退空串', () => {
+    expect(dictLabel(options, '1')).toBe('标签1');
+    expect(dictLabel(options, 'missing')).toBe('missing');
+    expect(dictLabel(options, null)).toBe('');
   });
 });
 

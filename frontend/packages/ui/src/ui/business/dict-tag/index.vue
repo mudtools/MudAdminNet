@@ -7,6 +7,7 @@ import type { DictFallback } from './type';
 
 import { computed, defineComponent, h, isVNode } from 'vue';
 
+import { isDictPresetColor } from '@mud/stores';
 import { useI18n } from '@mud/ui/locales';
 import { Spin, Tag } from 'antdv-next';
 import { isFunction, isString } from 'lodash-es';
@@ -72,11 +73,8 @@ export default defineComponent({
     const color = computed<string>(() => {
       const current = props.dicts.find((item) => item.dictValue == props.value);
       const listClass = current?.listClass ?? '';
-      // 是否为默认的颜色
-      const isDefault = Reflect.has(tagTypes, listClass);
-      // 判断是默认还是自定义颜色
-      if (isDefault) {
-        // 这里做了antd - element-plus的兼容
+      // 预设色走 antd 状态色映射（色板名单由 @mud/stores 统一维护），其余按自定义颜色直出
+      if (isDictPresetColor(listClass)) {
         return tagTypes[listClass]!.color;
       }
       return listClass;

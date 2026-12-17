@@ -11,7 +11,6 @@ import {
   dictDetailInfo,
 } from '@/api/system/dict/dict-data';
 import { useVbenModal } from '@/components';
-import { tagTypes } from '@/components/dict';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
@@ -22,6 +21,7 @@ import { useDictStore } from '@/stores/dict';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL, isRegisteredDictType } from '@mud/foundation';
+import { isDictPresetColor } from '@mud/stores';
 import { Form, FormItem } from 'antdv-next';
 
 import TagStylePicker from './tag-style-picker.vue';
@@ -85,7 +85,7 @@ const selectType = ref<SelectType>('default');
  */
 function setupSelectType(listClass: string) {
   // 判断是自定义还是预设
-  const isDefault = Reflect.has(tagTypes, listClass);
+  const isDefault = isDictPresetColor(listClass);
   selectType.value = isDefault ? 'default' : 'custom';
 }
 

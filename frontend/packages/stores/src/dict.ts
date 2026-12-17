@@ -19,6 +19,75 @@ export interface DictOption extends DictData {
 export type DictLoadState = 'error' | 'idle' | 'loading' | 'ready';
 
 /**
+ * 字典预设颜色名：与后端 `listClass` 的语义色板一致。
+ * 预设值由各端 UI 层映射到自己的组件色板；未列出的值视为自定义颜色原样透传。
+ */
+export const DICT_COLOR_PRESETS = [
+  'cyan',
+  'danger',
+  'default',
+  'green',
+  'info',
+  'orange',
+  'pink',
+  'primary',
+  'purple',
+  'red',
+  'success',
+  'warning',
+] as const;
+
+export type DictColorPreset = (typeof DICT_COLOR_PRESETS)[number];
+
+const DICT_COLOR_SET: ReadonlySet<string> = new Set(DICT_COLOR_PRESETS);
+
+/**
+ * `listClass` 是否为预置语义色。
+ * 预设色走各端组件色板映射，自定义颜色（如 `#f50`）直接交给组件渲染。
+ */
+export function isDictPresetColor(
+  listClass?: null | string,
+): listClass is DictColorPreset {
+  if (!listClass) {
+    return false;
+  }
+  return DICT_COLOR_SET.has(listClass);
+}
+
+/**
+ * 按值匹配字典项：数字与字符串统一按字符串比较，避免 `'0' !== 0` 造成漏匹配。
+ * @param options 字典选项（getDictOptions 的结果）
+ * @param value 待匹配值
+ */
+export function findDictOption(
+  options: DictOption[],
+  value?: null | number | string,
+): DictOption | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const text = String(value);
+  return options.find(
+    (item) => String(item.value) === text || item.dictValue === text,
+  );
+}
+
+/**
+ * 取字典标签；未命中回退原始值，避免脏数据渲染成空白。
+ * @param options 字典选项（getDictOptions 的结果）
+ * @param value 待匹配值
+ */
+export function dictLabel(
+  options: DictOption[],
+  value?: null | number | string,
+): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  return findDictOption(options, value)?.label ?? String(value);
+}
+
+/**
  * 失败重试冷却。
  *
  * 字典类型漏种或接口异常时，`getDictOptions` 会在每次渲染被调用；

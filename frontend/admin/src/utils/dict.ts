@@ -1,5 +1,3 @@
-import type { DictOption } from '@mud/stores';
-
 import { dictDataInfo, dictDataInfoBatch } from '@/api/system/dict/dict-data';
 import { useDictStore } from '@/stores/dict';
 
@@ -30,35 +28,5 @@ export function isDictLoading(dictName: string) {
   return useDictStore().isDictLoading(dictName);
 }
 
-/**
- * 按值匹配字典项：数字与字符串统一按字符串比较，避免 `'0' !== 0` 造成漏匹配。
- * @param options 字典选项（getDictOptions 的结果）
- * @param value 待匹配值
- */
-export function findDictOption(
-  options: DictOption[],
-  value?: null | number | string,
-): DictOption | undefined {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  const text = String(value);
-  return options.find(
-    (item) => String(item.value) === text || item.dictValue === text,
-  );
-}
-
-/**
- * 取字典标签；未命中回退原始值，避免脏数据渲染成空白。
- * @param options 字典选项（getDictOptions 的结果）
- * @param value 待匹配值
- */
-export function dictLabel(
-  options: DictOption[],
-  value?: null | number | string,
-): string {
-  if (value === undefined || value === null) {
-    return '';
-  }
-  return findDictOption(options, value)?.label ?? String(value);
-}
+// 匹配与标签回退逻辑收口在 @mud/stores，这里只转发，保持既有调用方不变
+export { dictLabel, findDictOption } from '@mud/stores';

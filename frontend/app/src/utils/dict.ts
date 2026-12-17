@@ -1,12 +1,11 @@
 import type { DictData } from '@mud/contracts';
 import type { ApplicationRuntime } from '@mud/core';
-import type { DictOption } from '@mud/stores';
 
 import { computed } from 'vue';
 
 import { useRuntime } from '@/utils/inject';
 import { UnauthorizedException } from '@mud/contracts/http';
-import { useDictStore } from '@mud/stores';
+import { isDictPresetColor, useDictStore } from '@mud/stores';
 
 /**
  * 移动端字典选项：复用共享取数状态机（单飞、失败退避），返回响应式只读列表。
@@ -49,29 +48,13 @@ export async function fetchDictVersion(
   }
 }
 
-/** 按值匹配字典项；未命中返回 undefined，由调用方决定兜底文案。 */
-export function findDictOption(
-  options: DictOption[],
-  value?: null | number | string,
-): DictOption | undefined {
-  if (value === undefined || value === null) return undefined;
-  const text = String(value);
-  return options.find(
-    (item) => String(item.value) === text || item.dictValue === text,
-  );
-}
-
-/** 字典标签；未命中回退原始值，避免脏数据渲染成空白。 */
-export function dictLabel(
-  options: DictOption[],
-  value?: null | number | string,
-): string {
-  if (value === undefined || value === null) return '';
-  return findDictOption(options, value)?.label ?? String(value);
-}
+// 匹配与标签回退与管理端/共享层同口径，这里只转发，保持既有调用方不变
+export { dictLabel, findDictOption } from '@mud/stores';
 
 /** 字典 listClass 到移动端状态样式的映射（UI 框架适配层，不承载业务语义）。 */
 export function dictStatusClass(listClass?: null | string): string {
+  // 非预设色（自定义颜色）在移动端没有对应状态样式，统一降级为默认样式
+  if (!isDictPresetColor(listClass)) return 'is-default';
   if (listClass === 'success') return 'is-success';
   if (listClass === 'danger') return 'is-danger';
   if (listClass === 'warning') return 'is-warning';
