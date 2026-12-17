@@ -301,14 +301,21 @@ ExecuteFlowFormCommandHandler(
 
 | 批次 | 落地内容 | 实测结果 |
 | --- | --- | --- |
-| A | 抽 `FormSubmissionPreparer`（保留 `taskGuard.EnsureAsync` 先于副作用）；Handler 依赖门禁 `G_GOD_W1/W5`（业务依赖 >8 红）；Engine 协作者全部登记 `DependencyLimits` | 构建 0 error；ArchTests 263 → 269 |
-| B | `MigrateAsync` 拆为 `WorkflowMigrationValidator` + `MigrationPlan` + `WorkflowMigrationApplier`；补 10 个纯单元测试 | 工作流 1040 → 1050 全绿 |
+| A | 抽 `WorkflowFormSubmissionService` 承载表单准备与办理后投影（保留 `taskGuard.EnsureAsync` 先于一切副作用）；Handler 构造依赖门禁 `G_GOD_W4`（参数 >8 红）+ 引擎协作者预算登记门禁 `G_GOD_W5` | 构建 0 error；ArchTests 263 → 269 |
+| B | `MigrateAsync` 拆为 `WorkflowMigrationValidator` + `WorkflowMigrationPlan` + `WorkflowMigrationApplier`；补 10 个纯单元测试 | 工作流 1040 → 1050 全绿 |
 | C | `FlowDefinitionRules.Structure` 拆六个命名子步骤；`ValidateNodes` 的 4 个 bool 开关收敛为不可变 `ValidationProfile` | 1050 全绿 |
 | D | `NextTaskContext` / `ConditionValidationSession` / `FormValidationContext`；表单结构校验器按 partial 拆为 `WorkflowFormSchemaValidator.cs` + `WorkflowFormSchemaValidator.Nodes.cs` | 1050 全绿 |
-| E | 查询侧 30 个 Handler 严格一 Handler 一文件；命令侧按用例组拆到 `Runtime/Forms/Definitions` 三簇 | 单文件 Handler 数最大 8 |
+| E | 聚合文件内 30 个查询 Handler 严格一 Handler 一文件（发起前预览 Handler 独立保留）；命令侧按用例组拆到 `Application/Runtime`（4 文件）、`Application/Forms`（3 文件）、`Application/Definitions`（2 文件） | 单文件 Handler 数最大 8 |
 | F | `WorkflowIntegrationRepository` 按聚合 partial 拆 4 文件；`MarkIgnoredAsync` 去重（实测样板 **2** 处，报告写 3 处，已修正口径） | 主文件 481 → 157 行 |
 | G | 新增三道门禁（均带金丝雀）：单文件 Handler 数 ≤8；单方法有效行 ≤120 + 白名单棘轮；`Forms/Validation` 六类有效行预算 + 新增类型登记金丝雀 | ArchTests 269 全绿 |
 
 **批次 G 存量债务登记（只减不增）**：单方法上限 120 触发 12 项存量登记（`MethodLengthWhitelist`），最大为 `Persistence/WorkflowEntityMappings.cs#Configure` 504 行、`ReadModels/WorkflowSimulationQueryHandlers.cs#Handle` 207 行；任何一项再增长即红，降到 120 行内必须摘牌。表单六类预算取当前实测值的少量余量：SchemaValidator 560 / ControlRules 540 / DataValidator 520 / FieldAccessor 390 / ValueRules 290 / CalculationEngine 305（当前有效 528 / 498 / 480 / 359 / 264 / 278）。
 
 **最终验证基线**：`./tools/gate.ps1`（Fast）全绿，退出码 0——构建 0 error；ArchTests 269、ContractTests 173、AiKnowledge 679（跳过 3）、Demo 28、DocumentLibrary 132、Workflow 1050、UnitTests 2540（跳过 2）、Integration 588（跳过 1）。其中 Workflow 1050 与 ArchTests 269 另在 net10.0 / net11.0 双框架各跑一遍均全绿。
+
+### 6.6 复核修正（交付前验证）
+
+- 恢复拆分时误删的 `ReadModels/GetStartablePreviewQueryHandler.cs`：`GetStartableFlowPreviewQuery` 在原提交中失去处理器，`GET /workflow/form/startable/{definitionId}/preview`（前端发起预览调用）会在运行期因无 Handler 失败；恢复为一 Handler 一文件并保持原有脱敏逻辑。
+- 去除迁移链路的重复日志：`WorkflowMigrationApplier` 不再注入 logger（仅由 `WorkflowInterventionService` 统一记录迁移完成），`DependencyLimits["WorkflowMigrationApplier"]` 同步 7 → 6。
+- 同步注释口径：`WorkflowFormSchemaValidator` 的 partial 文件名引用、`NextTaskContext` 的适用调用路径（推进 / 完成回写 / 干预）、`WorkflowFormSubmissionService` 的职责描述（单据编号缺失时仍会取号）。
+- 报告回写：批次 A/B/E 的类名、门禁编号（`G_GOD_W4/W5`）与实际落点对齐。

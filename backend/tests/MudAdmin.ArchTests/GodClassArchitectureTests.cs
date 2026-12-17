@@ -172,7 +172,7 @@ public sealed class GodClassArchitectureTests
         ["WorkflowInstanceLifecycleService"] = 10,
         ["WorkflowInterventionService"] = 10,
         ["WorkflowMigrationValidator"] = 3,
-        ["WorkflowMigrationApplier"] = 7,
+        ["WorkflowMigrationApplier"] = 6,
         ["WorkflowNextTaskPlanner"] = 10,
         ["WorkflowNodeHandlerRegistry"] = 1,
         ["WorkflowNotifier"] = 5,

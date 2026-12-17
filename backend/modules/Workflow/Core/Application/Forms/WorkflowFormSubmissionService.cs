@@ -17,7 +17,7 @@ public sealed record WorkflowFormSubmissionPreparation(
 
 /// <summary>
 /// 在线表单办理的表单应用服务：按实例固化版本加载表单，做字段权限、声明式联动、公式重算、
-/// 单据编号沿用、数据校验与附件校验；调用方负责授权守卫与引擎办理，本服务只做无副作用的准备与办理后投影。
+/// 单据编号沿用、数据校验与附件校验；调用方负责授权守卫与引擎办理，本服务只负责表单准备与办理后投影。
 /// </summary>
 public sealed partial class WorkflowFormSubmissionService(
     IFlowDefinitionRepository definitions,
@@ -28,7 +28,7 @@ public sealed partial class WorkflowFormSubmissionService(
     ILogger<WorkflowFormSubmissionService> logger)
 {
     /// <summary>
-    /// 办理前准备：只读加载定义/节点/表单版本并跑校验管线，不写库、不发通知。
+    /// 办理前准备：加载定义/节点/表单版本并跑校验管线，不写表单与实例数据、不发通知。
     /// 返回的 <see cref="WorkflowFormSubmissionPreparation.Variables"/> 即应写入实例的 formData 变量。
     /// </summary>
     public async Task<WorkflowFormSubmissionPreparation> PrepareAsync(FlowTask task, FlowInstance instance,

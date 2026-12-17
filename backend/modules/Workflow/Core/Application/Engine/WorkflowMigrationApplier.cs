@@ -1,7 +1,5 @@
 using System.Globalization;
 
-using Microsoft.Extensions.Logging;
-
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -14,14 +12,13 @@ namespace MudAdmin.Modules.Workflow.Application.Engine;
 /// 写入顺序与原实现一致：待办改写 → 实例定义版本 → 旧事件等待取消 → 重建边界/超时等待 →
 /// 令牌改写 → 实例节点 → 表单投影 → 历史留痕 → 业务状态通知。
 /// </summary>
-public sealed partial class WorkflowMigrationApplier(
+public sealed class WorkflowMigrationApplier(
     IFlowEngineRepository runtime,
     WorkflowNextTaskPlanner planner,
     WorkflowNotifier notifier,
     IFlowFormDataRepository formData,
     ICurrentUser currentUser,
-    TimeProvider timeProvider,
-    ILogger<WorkflowMigrationApplier> logger)
+    TimeProvider timeProvider)
 {
     public async Task ApplyAsync(WorkflowMigrationPlan plan, CancellationToken ct)
     {
@@ -117,15 +114,5 @@ public sealed partial class WorkflowMigrationApplier(
             UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }).ToList(), ct);
         await notifier.NotifyBusinessStatusAsync(instance, ct);
-
-        Log.LogApplied(logger, instance.Id, plan.Current.Version, target.Version, tasks.Count);
-    }
-
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成）。</summary>
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Information, Message = "流程实例版本迁移落库：instanceId={InstanceId} fromVersion={FromVersion} toVersion={ToVersion} taskCount={TaskCount}")]
-        public static partial void LogApplied(ILogger logger, long instanceId, string? fromVersion, string? toVersion,
-            int taskCount);
     }
 }

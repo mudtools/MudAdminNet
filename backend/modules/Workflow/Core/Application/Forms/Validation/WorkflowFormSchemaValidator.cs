@@ -8,7 +8,7 @@ namespace MudAdmin.Modules.Workflow.Application.Forms.Validation;
 
 /// <summary>
 /// 表单结构校验：包装结构、字段/控件白名单、体积/深度/节点数限制、单据编号与远程数据源约束。
-/// 节点遍历部分在同 partial 的 WorkflowFormSchemaNodes.cs。
+/// 节点遍历部分在同 partial 的 WorkflowFormSchemaValidator.Nodes.cs。
 /// </summary>
 public static partial class WorkflowFormSchemaValidator
 {
