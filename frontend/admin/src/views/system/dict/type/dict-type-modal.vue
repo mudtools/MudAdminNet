@@ -17,6 +17,7 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { $t } from '@/locales';
+import { useDictStore } from '@/stores/dict';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL } from '@mud/foundation';
@@ -105,6 +106,8 @@ async function handleConfirm() {
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? dictTypeUpdate(data) : dictTypeAdd(data));
+    // 类型可能被改名/新增，直接整体重置字典缓存
+    useDictStore().resetCache();
     resetInitialized();
     emit('reload');
     modalApi.close();

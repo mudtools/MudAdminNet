@@ -19,8 +19,9 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { dictLabel, getDictOptions } from '@/utils/dict';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
-import { dateCell, parseDate } from '@mud/foundation';
+import { dateCell, DictEnum, parseDate } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
@@ -45,7 +46,6 @@ import {
   formatExpireTime,
   isExpireTimeInFuture,
   memoryStatusMeta,
-  memoryTypeLabelKey,
 } from './helpers';
 import MemoryDetail from './memory-detail.vue';
 import MemorySearch from './memory-search.vue';
@@ -54,22 +54,9 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
-/** 记忆类型展示配置；labelKey 由模板/选择器统一翻译。 */
-const MEMORY_TYPES: {
-  labelKey: string;
-  value: AiMemoryType;
-}[] = [
-  { labelKey: 'pages.ai.memory.typePreference', value: 'preference' },
-  { labelKey: 'pages.ai.memory.typeFact', value: 'fact' },
-  { labelKey: 'pages.ai.memory.typeTask', value: 'task' },
-  { labelKey: 'pages.ai.memory.typeOther', value: 'other' },
-];
-
+/** 记忆类型选项取字典；文案与配色集中在 ai_memory_type，不再维护本地 i18n 映射 */
 const memoryTypeOptions = computed(() =>
-  MEMORY_TYPES.map((item) => ({
-    label: t(item.labelKey),
-    value: item.value,
-  })),
+  getDictOptions(DictEnum.AI_MEMORY_TYPE),
 );
 
 const searchFormRef = ref<InstanceType<typeof MemorySearch>>();
@@ -388,7 +375,7 @@ onMounted(loadQuota);
               </div>
             </template>
             <template #memoryType="{ row }">
-              <Tag>{{ $t(memoryTypeLabelKey(row.memoryType)) }}</Tag>
+              <Tag>{{ dictLabel(memoryTypeOptions, row.memoryType) }}</Tag>
             </template>
             <template #status="{ row }">
               <Tag :color="memoryStatusMeta(row).color">

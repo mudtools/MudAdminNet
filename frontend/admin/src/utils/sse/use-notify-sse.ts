@@ -5,7 +5,12 @@ import { watch } from 'vue';
 
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
-import { parseCloseReason, parsePushPayload } from '@mud/core/sse';
+import {
+  parseCloseReason,
+  parseDictChangedMessage,
+  parsePushPayload,
+  toDictVersionNumber,
+} from '@mud/core/sse';
 
 export interface NotifySseHandlers {
   /** 业务消息（已完成 JSON 校验与类型收窄） */
@@ -15,6 +20,8 @@ export interface NotifySseHandlers {
    * `reason` 取自控制帧负载（`kicked` / `too-many-connections`），调用方据此决定是否提示。
    */
   onKicked: (reason?: string) => void;
+  /** 字典变更（types 为空数组表示全量刷新；version 解析失败为 undefined） */
+  onDictChanged?: (types: string[], version?: number) => void;
   /** 会话撤销（强踢/登出/停用/改密/令牌过期）：真正失效，需要重新登录 */
   onRevoked: () => void;
   /** 断线重连成功（用于补拉断线期间的消息） */
@@ -64,6 +71,16 @@ export function useNotifySse(handlers: NotifySseHandlers): {
         }
         if (event.event === 'revoked') {
           handlers.onRevoked();
+          return;
+        }
+        if (event.event === 'dict-changed') {
+          const changed = parseDictChangedMessage(event.data);
+          if (changed) {
+            handlers.onDictChanged?.(
+              changed.types,
+              toDictVersionNumber(changed.version),
+            );
+          }
           return;
         }
         if (event.event !== 'message') {

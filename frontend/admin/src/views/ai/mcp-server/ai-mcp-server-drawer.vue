@@ -20,9 +20,10 @@ import {
   FormInputPassword,
   FormTextArea,
 } from '@/components/global/form';
+import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { ThunderboltOutlined } from '@antdv-next/icons';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -40,8 +41,6 @@ import {
   buildAiMcpServerPayload,
   createAiMcpServerFormValues,
   MAX_MCP_HEADERS,
-  MCP_STATUS_OPTIONS,
-  MCP_TRANSPORT_OPTIONS,
   normalizeAiMcpHeaderRows,
   toAiMcpServerFormValues,
   translateAiMcpError,
@@ -70,17 +69,12 @@ const title = computed(() =>
     ? t('pages.ai.mcpServer.editTitle')
     : t('pages.ai.mcpServer.addTitle'),
 );
+/** 启停复用 sys_normal_disable（0 正常 / 1 停用），传输类型取 ai_mcp_transport_type */
 const statusOptions = computed(() =>
-  MCP_STATUS_OPTIONS.map((option) => ({
-    ...option,
-    label: t(option.label),
-  })),
+  getDictOptions(DictEnum.SYS_NORMAL_DISABLE),
 );
 const transportOptions = computed(() =>
-  MCP_TRANSPORT_OPTIONS.map((option) => ({
-    ...option,
-    label: t(option.label),
-  })),
+  getDictOptions(DictEnum.AI_MCP_TRANSPORT_TYPE),
 );
 const isStdio = computed(() => formData.value.transportType === 'stdio');
 const headerEditorDisabled = computed(() => formData.value.clearHeaders);

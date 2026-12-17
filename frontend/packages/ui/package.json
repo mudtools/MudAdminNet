@@ -39,6 +39,10 @@
       "types": "./src/ui/business/data-table/index.ts",
       "default": "./src/ui/business/data-table/index.ts"
     },
+    "./business/dict-tag": {
+      "types": "./src/ui/business/dict-tag/index.ts",
+      "default": "./src/ui/business/dict-tag/index.ts"
+    },
     "./business/document-preview": {
       "types": "./src/ui/business/document-preview/index.ts",
       "default": "./src/ui/business/document-preview/index.ts"

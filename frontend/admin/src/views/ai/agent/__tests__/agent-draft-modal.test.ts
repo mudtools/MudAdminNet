@@ -62,6 +62,47 @@ vi.mock('@/views/ai/agent/agent-preview-dialog.vue', () => ({
 }));
 
 vi.mock('@/api/ai/agent', () => api);
+
+// 字典链路依赖运行时网络；推理档位/思考输出/会话模式选项由后端字典下发，这里按种子文案替身
+const dictOptions = vi.hoisted(() => ({
+  ai_reasoning_effort: [
+    { label: '关闭思考', value: 'none' },
+    { label: '低', value: 'low' },
+    { label: '中', value: 'medium' },
+    { label: '高', value: 'high' },
+    { label: '极高', value: 'extra_high' },
+  ],
+  ai_reasoning_output: [
+    { label: '不输出', value: 'none' },
+    { label: '摘要', value: 'summary' },
+    { label: '完整', value: 'full' },
+  ],
+  ai_agent_chat_mode: [
+    { label: '默认', value: 'default' },
+    { label: '先规划后执行', value: 'plan' },
+    { label: '仅答疑', value: 'ask' },
+  ],
+}));
+vi.mock('@/utils/dict', () => {
+  const find = (
+    options: { label: string; value: string }[],
+    value?: null | number | string,
+  ) =>
+    value === undefined || value === null
+      ? undefined
+      : options.find((item) => String(item.value) === String(value));
+  return {
+    getDictOptions: (name: string) =>
+      (dictOptions as Record<string, { label: string; value: string }[]>)[
+        name
+      ] ?? [],
+    findDictOption: find,
+    dictLabel: (
+      options: { label: string; value: string }[],
+      value?: null | number | string,
+    ) => find(options, value)?.label ?? String(value ?? ''),
+  };
+});
 vi.mock('@/api/ai/knowledge', () => ({
   aiKnowledgeList: api.aiKnowledgeList,
 }));

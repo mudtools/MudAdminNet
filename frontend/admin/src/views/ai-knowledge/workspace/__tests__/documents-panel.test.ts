@@ -54,7 +54,34 @@ vi.mock('@/stores', () => ({
 
 vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
 
-vi.mock('@mud/foundation', () => ({
+// 字典链路依赖运行时网络，面板测试只关心编排与提交参数，用带值回退的空替身
+vi.mock('@/utils/dict', () => {
+  function match(
+    options: Array<{ label: string; value: string }>,
+    value: unknown,
+  ) {
+    if (value === undefined || value === null) return undefined;
+    const text = String(value);
+    return options.find(
+      (item) => String(item.value) === text || item.label === text,
+    );
+  }
+  return {
+    dictLabel: (
+      options: Array<{ label: string; value: string }>,
+      value?: null | number | string,
+    ): string =>
+      value === undefined || value === null
+        ? ''
+        : (match(options, value)?.label ?? String(value)),
+    findDictOption: match,
+    getDictOptions: () => [],
+    isDictLoading: () => false,
+  };
+});
+
+vi.mock('@mud/foundation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mud/foundation')>()),
   formatDateTime: (value: string) => value,
 }));
 

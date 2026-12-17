@@ -86,9 +86,31 @@ public static class InstallSeedCatalog
         => assemblies
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => type is { IsAbstract: false, IsInterface: false }
-                           && typeof(IInstallSeedContributor).IsAssignableFrom(type)
-                           && type.GetConstructor(Type.EmptyTypes) is not null)
-            .OrderBy(type => type.FullName, StringComparer.Ordinal)
-            .Select(type => (IInstallSeedContributor)Activator.CreateInstance(type)!)
+                           && typeof(IInstallSeedContributor).IsAssignableFrom(type))
+            .Select(CreateContributor)
+            .Where(contributor => contributor is not null)
+            .OrderBy(contributor => contributor.GetType().FullName, StringComparer.Ordinal)
+            .Select(contributor => contributor!)
             .ToList();
+
+    /// <summary>
+    /// 激活贡献者：优先无参构造；仅有 <see cref="TimeProvider"/> 依赖时用系统时钟兜底，
+    /// 让声明式种子的对账工具不必启动宿主 DI（宿主内仍由 DI 选择带参构造）。
+    /// </summary>
+    private static IInstallSeedContributor? CreateContributor(Type type)
+    {
+        var parameterless = type.GetConstructor(Type.EmptyTypes);
+        if (parameterless is not null)
+        {
+            return (IInstallSeedContributor)parameterless.Invoke(null);
+        }
+
+        var timeProviderOnly = type.GetConstructor([typeof(TimeProvider)]);
+        if (timeProviderOnly is not null)
+        {
+            return (IInstallSeedContributor)timeProviderOnly.Invoke([TimeProvider.System]);
+        }
+
+        return null;
+    }
 }

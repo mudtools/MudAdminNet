@@ -26,10 +26,10 @@ internal sealed class BusinessToolSource(IAiBusinessToolService businessToolServ
                     .SearchUsersJsonAsync, AiToolCatalog.SearchUsersToolName,
                     "按昵称或账号搜索系统用户（最多 20 条），仅返回当前使用者数据权限范围内的用户，返回用户 id、账号与昵称")),
             new(AiToolDescriptors.Business(AiToolCatalog.DictItemsToolName,
-                "按字典类型查询系统字典项（如 sys_user_sex），返回键值与标签，用于解释枚举含义"),
+                "按字典类型查询系统字典项（如 sys_user_gender），返回键值与标签，用于解释枚举含义"),
                 AIFunctionFactory.Create((Func<string, CancellationToken, Task<string>>)businessToolService
                     .GetDictItemsJsonAsync, AiToolCatalog.DictItemsToolName,
-                    "按字典类型查询系统字典项（如 sys_user_sex），返回键值与标签，用于解释枚举含义")),
+                    "按字典类型查询系统字典项（如 sys_user_gender），返回键值与标签，用于解释枚举含义")),
         };
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
             .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))

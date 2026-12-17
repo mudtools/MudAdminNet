@@ -47,13 +47,6 @@ describe('文档展示纯函数', () => {
     expect(presenters.pageListText(null)).toBe('');
   });
 
-  it('OCR 档位缺省按 Enhanced 渲染', () => {
-    const presenters = createDocumentPresenters(t);
-    expect(presenters.ocrModeLabel(undefined)).toContain('ocrModeEnhanced');
-    expect(presenters.ocrModeLabel('Vision')).toContain('ocrModeVision');
-    expect(presenters.ocrModeLabel('Basic')).toContain('ocrModeBasic');
-  });
-
   it('时间缺失回退占位符，有值时拆成日期与时刻', () => {
     const presenters = createDocumentPresenters(t);
     expect(presenters.formatTime(null)).toBe('-');

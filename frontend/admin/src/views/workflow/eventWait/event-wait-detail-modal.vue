@@ -2,30 +2,16 @@
 import type { ID } from '@/api/common';
 import type { Recordable } from '@/types';
 
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
 import { eventWaitDetail } from '@/api/workflow/eventWait';
 import { useVbenModal } from '@/components';
 import { $t } from '@/locales';
-import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { renderDict } from '@/utils/render';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { Descriptions, DescriptionsItem } from 'antdv-next';
 
-import { STATUS_META } from './data';
-
-const { locale, t } = useI18n() as unknown as {
-  locale: { value: string };
-  t: (key: string) => string;
-};
-
 const detail = ref<Recordable<any>>({});
-
-const statusText = computed(() => {
-  // 读取 locale 建立响应式依赖：切换语言后状态标签同步更新
-  void locale.value;
-  const meta = STATUS_META[detail.value.status as string];
-  return meta ? t(meta.text) : detail.value.status;
-});
 
 const [BasicModal, modalApi] = useVbenModal({
   title: $t('pages.workflow.eventWait.detailTitle'),
@@ -54,10 +40,22 @@ const [BasicModal, modalApi] = useVbenModal({
         {{ detail.id }}
       </DescriptionsItem>
       <DescriptionsItem :label="$t('pages.common.status')">
-        {{ statusText }}
+        <component
+          :is="
+            renderDict(detail.status ?? '', DictEnum.WF_EVENT_WAIT_STATUS, {
+              fallback: detail.statusName ?? detail.status ?? '',
+            })
+          "
+        />
       </DescriptionsItem>
       <DescriptionsItem :label="$t('pages.workflow.eventWait.eventType')">
-        {{ detail.eventTypeName ?? detail.eventType }}
+        <component
+          :is="
+            renderDict(detail.eventType ?? '', DictEnum.WF_EVENT_TYPE, {
+              fallback: detail.eventTypeName ?? detail.eventType ?? '',
+            })
+          "
+        />
       </DescriptionsItem>
       <DescriptionsItem :label="$t('pages.workflow.eventWait.eventName')">
         {{ detail.eventName }}

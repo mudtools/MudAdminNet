@@ -11,7 +11,7 @@ import { cn } from '@mud/foundation';
 import { IconifyIcon, VbenIcon } from '@mud/ui/icons';
 import { Tag } from 'antdv-next';
 
-import { getDictOptions } from './dict';
+import { getDictOptions, isDictLoading } from './dict';
 
 /**
  * 渲染标签
@@ -151,6 +151,7 @@ export function renderDict(
       dicts={dictInfo}
       dictType={dictName}
       fallback={fallback}
+      loading={isDictLoading(dictName)}
       value={value}
     ></DictTag>
   );

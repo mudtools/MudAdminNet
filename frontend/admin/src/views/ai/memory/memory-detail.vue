@@ -3,14 +3,12 @@ import type { AiMemoryItem } from '@mud/contracts/ai';
 
 import { computed } from 'vue';
 
+import { dictLabel, getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Modal, Tag } from 'antdv-next';
 
-import {
-  formatDateTimeValue,
-  formatExpireTime,
-  memoryTypeLabelKey,
-} from './helpers';
+import { formatDateTimeValue, formatExpireTime } from './helpers';
 
 const props = defineProps<{
   open: boolean;
@@ -37,6 +35,11 @@ const expireText = computed(() =>
 const updateText = computed(() =>
   props.record ? formatDateTimeValue(props.record.updateTime) : '',
 );
+
+/** 记忆类型文案取字典 */
+const memoryTypeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_MEMORY_TYPE),
+);
 </script>
 
 <template>
@@ -49,7 +52,7 @@ const updateText = computed(() =>
     <div v-if="record" class="detail">
       <div class="detail-row">
         <span class="label">{{ $t('pages.ai.memory.typeLabel') }}</span>
-        <Tag>{{ $t(memoryTypeLabelKey(record.memoryType)) }}</Tag>
+        <Tag>{{ dictLabel(memoryTypeOptions, record.memoryType) }}</Tag>
       </div>
       <div class="detail-row">
         <span class="label">{{ $t('pages.ai.memory.contentLabel') }}</span>

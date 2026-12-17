@@ -83,13 +83,13 @@ describe('字段描述符', () => {
     const dict = deriveFieldDescriptor({
       field: 'sex',
       options: [{ label: '男', value: '1' }],
-      props: { dictType: 'sys_user_sex' },
+      props: { dictType: 'sys_user_gender' },
       title: '性别',
       type: 'dictSelect',
     });
     expect(dict.optionSource).toEqual({
       kind: 'dict',
-      dictType: 'sys_user_sex',
+      dictType: 'sys_user_gender',
     });
     expect(dict.options).toBeUndefined();
 

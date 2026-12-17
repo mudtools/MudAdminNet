@@ -134,6 +134,9 @@ public static class PersistenceServiceCollectionExtensions
         // 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
         services.AddScoped<IDictService, DictService>();
 
+        // 字典变更通知（版本自增 + 广播，供在线端刷新内存缓存）
+        services.AddScoped<IDictChangeNotifier, DictChangeNotifier>();
+
         // 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
 

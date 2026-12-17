@@ -6,7 +6,9 @@ import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { workflowMonitorOverview } from '@/api/workflow/monitor';
 import { Page } from '@/components';
+import { getDictOptions } from '@/utils/dict';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { brandTokens } from '@mud/styles/theme';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Card, Segmented, Spin } from 'antdv-next';
@@ -132,6 +134,12 @@ const statusOption = computed<EChartsOption>(() => {
   const items = (overview.value?.statusDistribution ?? []).filter(
     (item) => item.count > 0,
   );
+  const statusLabels = new Map(
+    getDictOptions(DictEnum.WF_BUSINESS_STATUS).map((item) => [
+      item.value,
+      item.label,
+    ]),
+  );
   return {
     color: brandTokens.statusPalette,
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
@@ -156,7 +164,10 @@ const statusOption = computed<EChartsOption>(() => {
           label: { show: true, fontSize: 16, fontWeight: 'bold' },
         },
         labelLine: { show: false },
-        data: items.map((item) => ({ name: item.label, value: item.count })),
+        data: items.map((item) => ({
+          name: statusLabels.get(item.status) ?? item.label,
+          value: item.count,
+        })),
       },
     ],
   };

@@ -164,6 +164,8 @@ pnpm format            # 自动修复
 pnpm typecheck         # 递归检查所有子包
 pnpm test:unit         # check + 门禁脚本测试 + 各包单元测试
 pnpm check:boundaries  # 仅共享包与 APP 依赖边界
+pnpm check:dict-hardcode  # views 下硬编码枚举（选项数组 / Keys 映射）扫描，未登记即失败
+pnpm check:dict-registry  # 种子字典类型与 DictEnum 双向一致性校验
 pnpm gate              # 完整交付门禁：check / typecheck / lint / 单测 / 三端构建 / 体积 / 产物
 ```
 

@@ -17,6 +17,8 @@ import type { TranslateFn } from '../types';
 
 import { documentCategoryTree, documentList } from '@/api/document';
 import { useAccess } from '@/components/access';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 
 import { documentImportState } from '../document-import-state';
 
@@ -25,18 +27,15 @@ const RESOLVE_PAGE_SIZE = 500;
 /** 分类未配置图标时统一用文件夹兜底，保证树节点左侧对齐 */
 const FALLBACK_CATEGORY_ICON = 'lucide:folder-open';
 
-export function documentStatusOptions(t: TranslateFn): SelectorStatusOption[] {
-  return [
-    {
-      label: t('pages.components.documentSelect.statusPublished'),
-      value: 'Published',
-    },
-    { label: t('pages.components.documentSelect.statusDraft'), value: 'Draft' },
-    {
-      label: t('pages.components.documentSelect.statusArchived'),
-      value: 'Archived',
-    },
-  ];
+/**
+ * 文档状态筛选选项：展示文案与颜色以字典为准，避免选择器再维护一套状态文案。
+ * 模板渲染期调用，字典到达后自动更新。
+ */
+export function documentStatusOptions(): SelectorStatusOption[] {
+  return getDictOptions(DictEnum.DOCUMENT_STATUS).map((item) => ({
+    label: item.label,
+    value: String(item.value),
+  }));
 }
 
 /**

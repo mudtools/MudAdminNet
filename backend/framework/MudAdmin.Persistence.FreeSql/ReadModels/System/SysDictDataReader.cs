@@ -33,6 +33,44 @@ public sealed class SysDictDataReader(IFreeSql fsql) : ISysDictDataReader
                 CreateTime = a.CreateTime
             }, ct);
 
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>> GetByTypesAsync(
+        IReadOnlyCollection<string> dictTypes, CancellationToken ct = default)
+    {
+        var types = dictTypes
+            .Where(static type => !string.IsNullOrWhiteSpace(type))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (types.Length == 0)
+        {
+            return new Dictionary<string, IReadOnlyList<SysDictDataVo>>(StringComparer.Ordinal);
+        }
+
+        var rows = await Select()
+            .Where(a => types.Contains(a.DictType))
+            .OrderBy(a => a.DictSort)
+            .OrderBy(a => a.DictCode)
+            .ToListAsync(a => new SysDictDataVo
+            {
+                DictCode = a.DictCode,
+                DictSort = a.DictSort,
+                DictLabel = a.DictLabel,
+                DictValue = a.DictValue,
+                DictType = a.DictType,
+                CssClass = a.CssClass,
+                ListClass = a.ListClass,
+                IsDefault = a.IsDefault,
+                Remark = a.Remark,
+                CreateTime = a.CreateTime
+            }, ct);
+
+        return rows
+            .GroupBy(a => a.DictType ?? string.Empty, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<SysDictDataVo>)group.ToList(),
+                StringComparer.Ordinal);
+    }
+
     private ISelect<SysDictData> Select()
         => fsql.Select<SysDictData>();
 }

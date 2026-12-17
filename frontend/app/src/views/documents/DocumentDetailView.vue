@@ -13,11 +13,18 @@ import MudPage from '@/components/MudPage.vue';
 import MudSectionTitle from '@/components/MudSectionTitle.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import { resolveShareBaseUrl } from '@/config';
+import {
+  dictLabel,
+  dictStatusClass,
+  findDictOption,
+  useDictOptions,
+} from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork } from '@/utils/inject';
 import { buildShareUrl } from '@mud/documents/share';
-import { documentStatusTag, formatFileSize } from '@mud/foundation/document';
+import { DictEnum } from '@mud/foundation';
+import { formatFileSize } from '@mud/foundation/document';
 
 import VantPreview from './components/vant-preview.vue';
 
@@ -38,6 +45,7 @@ const events = useAppEventBus();
 const online = ref(network.online);
 
 const item = ref<DocumentItem>();
+const statusOptions = useDictOptions(DictEnum.DOCUMENT_STATUS);
 const policy = ref<DocumentPolicy>();
 const loading = ref(false);
 const error = ref('');
@@ -51,9 +59,12 @@ const id = computed(() => String(route.params.id ?? ''));
 const actions = computed(() => item.value?.allowedActions ?? []);
 const can = (action: string) => actions.value.includes(action as never);
 
-const status = computed(() =>
-  item.value ? documentStatusTag(item.value.status) : undefined,
-);
+const status = computed(() => ({
+  class: dictStatusClass(
+    findDictOption(statusOptions.value, item.value?.status)?.listClass,
+  ),
+  label: dictLabel(statusOptions.value, item.value?.status),
+}));
 
 function formatTime(value?: null | string) {
   return value ? formatDateTime(value) : '-';
@@ -236,16 +247,8 @@ onBeforeUnmount(() => {
           <div class="doc-meta__row">
             <dt>状态</dt>
             <dd>
-              <span
-                class="doc-status"
-                :class="{
-                  'is-success': status?.color === 'green',
-                  'is-warning': status?.color === 'gold',
-                  'is-default':
-                    status?.color !== 'green' && status?.color !== 'gold',
-                }"
-              >
-                {{ status?.label }}
+              <span class="doc-status" :class="status.class">
+                {{ status.label }}
               </span>
             </dd>
           </div>

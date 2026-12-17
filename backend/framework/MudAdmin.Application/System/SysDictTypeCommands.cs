@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
@@ -22,7 +23,10 @@ public sealed record ResetDictCacheCommand : ICommand<object?>;
 /// <summary>
 /// 新增字典类型 Handler：唯一校验 → 聚合工厂（不变量在领域内）→ 持久化 → 回填空列表缓存。
 /// </summary>
-public sealed class AddSysDictTypeCommandHandler(ISysDictTypeRepository repository, ICacheStore cache)
+public sealed class AddSysDictTypeCommandHandler(
+    ISysDictTypeRepository repository,
+    ICacheStore cache,
+    IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<AddSysDictTypeCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysDictTypeCommand command, CancellationToken cancellationToken)
@@ -38,6 +42,7 @@ public sealed class AddSysDictTypeCommandHandler(ISysDictTypeRepository reposito
 
         // 新增 type 下暂无 data，回填空列表防止缓存穿透
         await cache.SetAsync(CacheConstants.SysDictKey + entity.DictType, new List<SysDictDataVo>(), null, cancellationToken);
+        await dictChangeNotifier.NotifyChangedAsync([entity.DictType], cancellationToken);
         return null;
     }
 }
@@ -51,7 +56,8 @@ public sealed class UpdateSysDictTypeCommandHandler(
     ISysDictTypeRepository repository,
     ISysDictDataRepository dictDataRepository,
     ISysDictDataReader dictDataReader,
-    ICacheStore cache)
+    ICacheStore cache,
+    IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<UpdateSysDictTypeCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysDictTypeCommand command, CancellationToken cancellationToken)
@@ -97,6 +103,9 @@ public sealed class UpdateSysDictTypeCommandHandler(
         await cache.RemoveAsync(CacheConstants.SysDictTypeKey + oldType, cancellationToken);
         var list = await dictDataReader.GetByTypeAsync(entity.DictType!, cancellationToken);
         await cache.SetAsync(CacheConstants.SysDictKey + entity.DictType!, list.ToList(), null, cancellationToken);
+
+        // 改名会同时影响旧/新两个类型键，二者都要通知在线端失效
+        await dictChangeNotifier.NotifyChangedAsync([oldType, entity.DictType!], cancellationToken);
         return null;
     }
 }
@@ -105,7 +114,11 @@ public sealed class UpdateSysDictTypeCommandHandler(
 /// 删除字典类型 Handler
 /// 逐项校验"已分配则不可删除"（任何一项被分配即中止，不做部分删除）→ 批量物理删除 → 逐项失效缓存。
 /// </summary>
-public sealed class DeleteSysDictTypeCommandHandler(ISysDictTypeRepository repository, ISysDictDataRepository dictDataRepository, ICacheStore cache)
+public sealed class DeleteSysDictTypeCommandHandler(
+    ISysDictTypeRepository repository,
+    ISysDictDataRepository dictDataRepository,
+    ICacheStore cache,
+    IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<DeleteSysDictTypeCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysDictTypeCommand command, CancellationToken cancellationToken)
@@ -130,18 +143,24 @@ public sealed class DeleteSysDictTypeCommandHandler(ISysDictTypeRepository repos
             await cache.RemoveAsync(CacheConstants.SysDictKey + entity.DictType, cancellationToken);
             await cache.RemoveAsync(CacheConstants.SysDictTypeKey + entity.DictType, cancellationToken);
         }
+
+        var changedTypes = list.Select(entity => entity.DictType).Where(t => t is not null).Distinct().ToArray();
+        await dictChangeNotifier.NotifyChangedAsync(changedTypes, cancellationToken);
         return null;
     }
 }
 
 /// <summary>刷新字典缓存 Handler</summary>
-public sealed class ResetDictCacheCommandHandler(ICacheStore cache)
+public sealed class ResetDictCacheCommandHandler(ICacheStore cache, IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<ResetDictCacheCommand, object?>
 {
     public async ValueTask<object?> Handle(ResetDictCacheCommand command, CancellationToken cancellationToken)
     {
         await cache.RemoveByPatternAsync(CacheConstants.SysDictKey + "*", cancellationToken);
         await cache.RemoveByPatternAsync(CacheConstants.SysDictTypeKey + "*", cancellationToken);
+
+        // 空类型数组表示全量刷新：在线端收到后清空各自内存缓存
+        await dictChangeNotifier.NotifyChangedAsync([], cancellationToken);
         return null;
     }
 }

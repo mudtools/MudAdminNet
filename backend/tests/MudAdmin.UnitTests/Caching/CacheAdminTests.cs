@@ -109,7 +109,7 @@ public class CacheAdminTests
     public async Task 键列表应使用目录前缀()
     {
         var admin = new FakeCacheAdmin();
-        admin.Values["sys_dict:sys_user_sex"] = "x";
+        admin.Values["sys_dict:sys_user_gender"] = "x";
         var handler = new GetCacheKeysQueryHandler(admin, User(superAdmin: false));
 
         var keys = await handler.Handle(new GetCacheKeysQuery("sys_dict"), default);

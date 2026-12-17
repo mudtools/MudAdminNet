@@ -9,7 +9,8 @@ import { computed, ref, watch } from 'vue';
 
 import { aiAgentRunTrail } from '@/api/ai/agent-run';
 import { useVbenModal } from '@/components';
-import { formatDateTime } from '@mud/foundation';
+import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Collapse,
@@ -20,21 +21,26 @@ import {
   Tag,
 } from 'antdv-next';
 
-import {
-  DELIVERY_TEXT_KEYS,
-  RUN_IDENTITY_TEXT_KEYS,
-  RUN_STATUS_TEXT_KEYS,
-  runStatusColor,
-} from './data';
+const detail = ref<AiAgentRunDetails>();
+const trail = ref<AiAgentRunTrailResult>();
+/** 文案与配色取字典，缺项回退状态码 */
+type DictOptions = ReturnType<typeof getDictOptions>;
+
+const statusOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_RUN_STATUS),
+);
+const identityOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_RUN_IDENTITY),
+);
+const deliveryOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_RUN_DELIVERY),
+);
+const trailLoading = ref(false);
+const trailError = ref('');
 
 const { t } = useI18n() as unknown as {
   t: (key: string) => string;
 };
-
-const detail = ref<AiAgentRunDetails>();
-const trail = ref<AiAgentRunTrailResult>();
-const trailLoading = ref(false);
-const trailError = ref('');
 
 watch(
   detail,
@@ -70,11 +76,15 @@ const [BasicModal, modalApi] = useVbenModal({
   },
 });
 
-function textOf(keys: Record<string, string>, value?: null | string) {
+function textOf(options: DictOptions, value?: null | string) {
   if (!value) {
     return '-';
   }
-  return t(keys[value] ?? value);
+  return dictLabel(options, value);
+}
+
+function statusColor(status?: null | string) {
+  return findDictOption(statusOptions.value, status)?.listClass ?? 'default';
 }
 
 /** 只读展示：Snowflake ID 统一按字符串渲染，避免前端精度丢失 */
@@ -103,14 +113,14 @@ const items = computed<DescriptionsProps['items']>(() => {
     {
       label: t('pages.ai.agentRun.columnStatus'),
       content: (
-        <Tag color={runStatusColor(data.status)}>
-          {textOf(RUN_STATUS_TEXT_KEYS, data.status)}
+        <Tag color={statusColor(data.status)}>
+          {textOf(statusOptions.value, data.status)}
         </Tag>
       ),
     },
     {
       label: t('pages.ai.agentRun.detailIdentity'),
-      content: textOf(RUN_IDENTITY_TEXT_KEYS, data.runIdentity),
+      content: textOf(identityOptions.value, data.runIdentity),
     },
     {
       label: t('pages.ai.agentRun.detailOwner'),
@@ -163,7 +173,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: t('pages.ai.agentRun.columnDelivery'),
-      content: textOf(DELIVERY_TEXT_KEYS, data.deliveryStatus),
+      content: textOf(deliveryOptions.value, data.deliveryStatus),
     },
     {
       label: t('pages.ai.agentRun.columnStartedAt'),

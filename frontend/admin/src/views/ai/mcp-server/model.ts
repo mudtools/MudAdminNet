@@ -34,24 +34,7 @@ export interface AiMcpServerFormValues {
   enabledTools: string[];
 }
 
-export const MCP_STATUS_OPTIONS: { label: string; value: AiMcpServerStatus }[] =
-  [
-    { label: 'pages.ai.mcpServer.enabled', value: '0' },
-    { label: 'pages.ai.mcpServer.disabled', value: '1' },
-  ];
-
 export const MAX_MCP_HEADERS = 30;
-
-/** 传输类型（与后端 SysAiMcpServer.Transport* 一致）。 */
-export const MCP_TRANSPORT_OPTIONS = [
-  { label: 'pages.ai.mcpServer.transportAuto', value: 'auto' },
-  {
-    label: 'pages.ai.mcpServer.transportStreamableHttp',
-    value: 'streamable_http',
-  },
-  { label: 'pages.ai.mcpServer.transportSse', value: 'sse' },
-  { label: 'pages.ai.mcpServer.transportStdio', value: 'stdio' },
-];
 
 /** 校验错误只携带 i18n 键与插值参数，由组件层统一翻译，避免纯 TS 模块依赖 i18n 运行时。 */
 export class AiMcpValidationError extends Error {

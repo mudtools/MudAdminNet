@@ -5,11 +5,13 @@ using System.Text.Json;
 
 using FreeSql;
 using Mediator;
+using NSubstitute;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application;
@@ -100,7 +102,47 @@ services.AddMudAdminStorage(configuration);
         });
         services.AddSingleton(currentUser);
         services.AddSingleton(listener);
+        // 事件等待查询经 IDictService 回填事件类型/状态标签，离线用例用固定字典替身避免依赖 Redis
+        services.AddSingleton(CreateDictService());
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// 事件等待查询的字典替身：仅提供 wf_event_type / wf_event_wait_status，未知类型返回空表。
+    /// </summary>
+    private static IDictService CreateDictService()
+    {
+        var labels = new Dictionary<string, IReadOnlyDictionary<string, string>>
+        {
+            ["wf_event_type"] = new Dictionary<string, string>
+            {
+                ["MESSAGE_START"] = "消息启动",
+                ["TIMER_START"] = "定时启动",
+                ["TIMER_CATCH"] = "定时捕获",
+                ["MESSAGE_CATCH"] = "消息捕获",
+                ["MESSAGE_THROW"] = "消息抛出",
+                ["TIMER_BOUNDARY"] = "定时边界",
+                ["TIMER_TASK"] = "任务超时",
+                ["MESSAGE_BOUNDARY"] = "消息边界",
+                ["TERMINATE_END"] = "终止结束",
+                ["MESSAGE_END"] = "消息结束",
+                ["ERROR_CATCH"] = "错误捕获",
+                ["ERROR_BOUNDARY"] = "错误边界"
+            },
+            ["wf_event_wait_status"] = new Dictionary<string, string>
+            {
+                ["WAITING"] = "待触发",
+                ["RETRY"] = "重试中",
+                ["RUNNING"] = "执行中",
+                ["CANCELLED"] = "已取消",
+                ["DEAD"] = "已死"
+            }
+        };
+        var service = Substitute.For<IDictService>();
+        service.GetAllDictAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(
+                labels.GetValueOrDefault(call.ArgAt<string>(0), new Dictionary<string, string>())));
+        return service;
     }
 
     private static string BuildSchemaTemplate()

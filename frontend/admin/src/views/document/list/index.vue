@@ -14,13 +14,11 @@ import { documentList, documentTagList } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import { useTableQuery } from '@/components/vxe-table';
-import {
-  documentStatusTag,
-  errorMessage,
-  formatFileSize,
-} from '@/views/document/shared';
+import { renderDict } from '@/utils/render';
+import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { MoreOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
@@ -48,7 +46,6 @@ import {
   isAllowed as isActionAllowed,
   KNOWLEDGE_STATUS_META,
   loadDocumentLookups,
-  documentStatusLabel as toDocumentStatusLabel,
   knowledgeStatusLabel as toKnowledgeStatusLabel,
 } from './document-list-model';
 import DocumentSearch from './document-search.vue';
@@ -211,8 +208,6 @@ function getRowActionItems(record: DocumentItem) {
 const knowledgeStatusMeta = KNOWLEDGE_STATUS_META;
 const knowledgeStatusLabel = (status: string) =>
   toKnowledgeStatusLabel(status, t);
-const documentStatusLabel = (status: string) =>
-  toDocumentStatusLabel(status, t);
 
 /** 上传弹窗默认值来自搜索表单；分类回退到第一个可选分类 */
 function getUploadDefaults() {
@@ -344,9 +339,13 @@ onMounted(() => {
               </span>
             </template>
             <template #status="{ row }">
-              <Tag :color="documentStatusTag(row.status).color">
-                {{ documentStatusLabel(row.status) }}
-              </Tag>
+              <component
+                :is="
+                  renderDict(row.status ?? '', DictEnum.DOCUMENT_STATUS, {
+                    fallback: row.status ?? '',
+                  })
+                "
+              />
             </template>
             <template #fileSize="{ row }">
               {{ formatFileSize(row.fileSize) }}

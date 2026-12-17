@@ -8,12 +8,15 @@ import type { VNode } from 'vue';
 import { createApp, nextTick } from 'vue';
 
 import { localeRuntime } from '@/locales';
+import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MessagesView from './index.vue';
 
 const mocks = vi.hoisted(() => ({
   batchMarkMessageRead: vi.fn(),
+  getDictData: vi.fn(),
+  getDictDataBatch: vi.fn(),
   getMessageBox: vi.fn(),
   markMessageRead: vi.fn(),
   messageError: vi.fn(),
@@ -24,6 +27,11 @@ vi.mock('@/api/system/message', () => ({
   batchMarkMessageRead: mocks.batchMarkMessageRead,
   getMessageBox: mocks.getMessageBox,
   markMessageRead: mocks.markMessageRead,
+}));
+
+vi.mock('@/api/core/dict', () => ({
+  getDictData: mocks.getDictData,
+  getDictDataBatch: mocks.getDictDataBatch,
 }));
 
 vi.mock('vue-router', () => ({
@@ -144,6 +152,7 @@ function mountView() {
   const root = document.createElement('div');
   document.body.append(root);
   const app = createApp(MessagesView);
+  app.use(createPinia());
   app.use(localeRuntime.i18n);
   app.mount(root);
   mounted.push(app);
@@ -165,6 +174,15 @@ async function flush() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.getDictData.mockResolvedValue([
+    { dictLabel: '通知', dictValue: 'notice', listClass: 'primary' },
+    { dictLabel: '系统', dictValue: 'system', listClass: 'default' },
+    { dictLabel: '工作流', dictValue: 'workflow', listClass: 'info' },
+  ]);
+  mocks.getDictDataBatch.mockImplementation(async (types: string[]) => {
+    const rows = await mocks.getDictData();
+    return Object.fromEntries(types.map((type) => [type, rows]));
+  });
 });
 
 afterEach(() => {
@@ -263,11 +281,15 @@ describe('业务端消息中心已读状态', () => {
     );
 
     button(root, '查看详情').click();
-    await nextTick();
+    // 分类文案来自字典接口，等 store 就绪后再断言
+    await vi.waitFor(() => {
+      const detail = root.querySelector('[data-descriptions-card="消息信息"]');
+      expect(detail?.textContent).toContain('通知');
+    });
 
     const details = root.querySelector('[data-descriptions-card="消息信息"]');
     expect(details?.textContent).toContain('分类');
-    expect(details?.textContent).toContain('公告');
+    expect(details?.textContent).toContain('通知');
     expect(details?.textContent).toContain('backend');
     expect(details?.textContent).toContain('2026-11-22 10:00');
     expect(details?.textContent).toContain('2026-11-22 10:01');

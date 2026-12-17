@@ -8,7 +8,6 @@ import {
   documentDownloadName,
   documentFileTypeMeta,
   documentPreviewHeaderInfo,
-  documentStatusTag,
   excludeCategorySubtree,
   flattenCategories,
   formatFileSize,
@@ -157,14 +156,6 @@ describe('展示辅助函数', () => {
   it('分享码脱敏只保留首尾四位', () => {
     expect(maskShareCode('abcdefghijklmnopqrstuv')).toBe('abcd****stuv');
     expect(maskShareCode('short')).toBe('****');
-  });
-
-  it('未知状态不抛异常', () => {
-    expect(documentStatusTag('Published')).toMatchObject({ label: '已发布' });
-    expect(documentStatusTag('Unknown')).toMatchObject({
-      color: 'default',
-      label: 'Unknown',
-    });
   });
 
   it('文件大小按 1024 进制并保留可读精度', () => {

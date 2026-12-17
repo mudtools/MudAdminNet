@@ -21,6 +21,10 @@ public class TranslationDictBatchTests
             return Task.FromResult<IReadOnlyList<SysDictDataVo>>(datas);
         }
 
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>> GetDictDataByTypesAsync(
+            IReadOnlyCollection<string> dictTypes, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<SysDictTypeVo?> GetDictTypeByTypeAsync(string dictType, CancellationToken ct = default)
             => throw new NotSupportedException();
 

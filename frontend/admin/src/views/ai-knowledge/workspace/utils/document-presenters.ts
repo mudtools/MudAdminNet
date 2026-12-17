@@ -47,16 +47,6 @@ export function createDocumentPresenters(t: Translate) {
     return (pages ?? '').split(',').filter(Boolean).join('、');
   }
 
-  /** 解析档位展示名：缺省按库级默认（Enhanced）渲染，避免旧数据留空时显示空白 */
-  function ocrModeLabel(mode?: null | string) {
-    if (mode === 'Vision') {
-      return t('pages.ai.knowledge.ocrModeVision');
-    }
-    return mode === 'Basic'
-      ? t('pages.ai.knowledge.ocrModeBasic')
-      : t('pages.ai.knowledge.ocrModeEnhanced');
-  }
-
   function formatTime(value?: null | string) {
     return formatDateTime(value ?? undefined) || '-';
   }
@@ -130,7 +120,6 @@ export function createDocumentPresenters(t: Translate) {
     documentError,
     fileNameTip,
     formatTime,
-    ocrModeLabel,
     pageListText,
     showStageProgress,
     stageLabel,

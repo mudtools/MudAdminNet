@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
 import { useDocumentCategories } from '@/views/document/use-document-categories';
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import documentKnowledgeModal from '../document-knowledge-modal.vue';
@@ -113,9 +114,18 @@ vi.mock('@/views/document/permission/permission-modal.vue', () => ({
   default: { name: 'PermissionModal', template: '<div />' },
 }));
 vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
-vi.mock('@mud/foundation', () => ({
-  formatDateTime: (value?: string) => value || '',
+// 字典链路依赖运行时网络，页面测试只关心调用点，统一用空选项替身
+vi.mock('@/utils/dict', () => ({
+  getDictOptions: () => [],
+  isDictLoading: () => false,
 }));
+vi.mock('@mud/foundation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/foundation')>();
+  return {
+    ...actual,
+    formatDateTime: (value?: string) => value || '',
+  };
+});
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const Button = {
@@ -285,6 +295,7 @@ const documentRow = {
 };
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   vi.clearAllMocks();
   useDocumentCategories().invalidate();
   modals.instances.length = 0;

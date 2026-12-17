@@ -14,6 +14,7 @@ import { MessageOutlined, UserOutlined } from '@antdv-next/icons';
 import { getBrandTexts, loadBrandSettings } from '@mud/core/branding';
 import { resolveStorageUrl } from '@mud/foundation';
 import { LockScreen, Notification, UserDropdown } from '@mud/shell/widgets';
+import { useDictStore } from '@mud/stores';
 import { Badge, message, notification } from 'antdv-next';
 import dayjs from 'dayjs';
 
@@ -77,6 +78,9 @@ function markAllNotificationsRead() {
 
 const pushSync = createPushSync({
   isOnline: () => navigator.onLine,
+  onDictChanged: (types, version) => {
+    useDictStore().applyDictChanged(types, version);
+  },
   onExpire: () => authStore.clearExpiredSession(),
   onKicked: () => {
     message.warning($t('pages.home.misc.connectionReplaced'));

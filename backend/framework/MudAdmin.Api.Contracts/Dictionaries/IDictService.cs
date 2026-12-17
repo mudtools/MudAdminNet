@@ -17,6 +17,14 @@ public interface IDictService
     Task<IReadOnlyList<SysDictDataVo>> GetDictDataByTypeAsync(string dictType, CancellationToken ct = default);
 
     /// <summary>
+    /// 按多个字典类型批量取数据：每个类型各自走"缓存优先 → 库兜底 → 回填"，
+    /// 未命中的类型合并为一个 IN 查询；结果按类型分组，请求过的空类型返回空列表。
+    /// 供页面一次拉取多个字典，减少并发请求次数。
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>> GetDictDataByTypesAsync(
+        IReadOnlyCollection<string> dictTypes, CancellationToken ct = default);
+
+    /// <summary>
     /// 按字典类型取字典类型信息。
     /// </summary>
     Task<SysDictTypeVo?> GetDictTypeByTypeAsync(string dictType, CancellationToken ct = default);

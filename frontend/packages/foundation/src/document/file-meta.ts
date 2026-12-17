@@ -1,24 +1,3 @@
-import type { DocumentStatus } from '@mud/contracts/document';
-
-/** 文档状态展示元数据；未知状态由 `documentStatusTag` 兜底。 */
-export const documentStatusMeta: Record<
-  DocumentStatus,
-  { color: string; label: string }
-> = {
-  Archived: { color: 'default', label: '已归档' },
-  Draft: { color: 'gold', label: '草稿' },
-  Published: { color: 'green', label: '已发布' },
-};
-
-/** 状态展示兜底：未知/脏数据不抛异常，原样展示。 */
-export function documentStatusTag(status: string): {
-  color: string;
-  label: string;
-} {
-  const meta = documentStatusMeta[status as DocumentStatus];
-  return meta ?? { color: 'default', label: status || '-' };
-}
-
 const documentFileTypeColors: Record<string, string> = {
   csv: 'green',
   doc: 'blue',

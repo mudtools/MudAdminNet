@@ -15,13 +15,6 @@ export interface MemoryFormModel {
   memoryType: AiMemoryType;
 }
 
-const TYPE_LABEL_KEYS: Record<AiMemoryType, string> = {
-  fact: 'pages.ai.memory.typeFact',
-  other: 'pages.ai.memory.typeOther',
-  preference: 'pages.ai.memory.typePreference',
-  task: 'pages.ai.memory.typeTask',
-};
-
 const STATUS_META: Record<MemoryStatus, { color: string; labelKey: string }> = {
   active: { color: 'green', labelKey: 'pages.ai.memory.statusActive' },
   disabled: { color: 'default', labelKey: 'pages.ai.memory.statusDisabled' },
@@ -29,11 +22,6 @@ const STATUS_META: Record<MemoryStatus, { color: string; labelKey: string }> = {
 };
 
 type StatusRow = Pick<AiMemoryItem, 'isEnabled' | 'isExpired' | 'status'>;
-
-/** 记忆类型 → i18n 键（未知类型回落"其他"）。 */
-export function memoryTypeLabelKey(type: AiMemoryType): string {
-  return TYPE_LABEL_KEYS[type] ?? 'pages.ai.memory.typeOther';
-}
 
 /**
  * 解析记忆三态：优先用后端派生字段；缺失时以 status（"0"=正常）兜底，

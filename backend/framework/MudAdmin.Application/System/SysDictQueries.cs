@@ -34,3 +34,10 @@ public sealed record GetSysDictDataQuery(long DictCode) : IQuery<SysDictDataVo?>
 /// 按字典类型取字典数据
 /// 缓存优先 sys_dict:{type}，未命中查询并回填；无数据返回空列表。
 public sealed record GetDictDataByTypeQuery(string DictType) : IQuery<IReadOnlyList<SysDictDataVo>>;
+
+/// <summary>
+/// 按多个字典类型批量取字典数据：每个类型缓存优先，未命中的合并为一个 IN 查询回源并回填；
+/// 结果按类型分组（请求过的空类型返回空列表）。供页面一次拉取多个字典，减少并发请求。
+/// </summary>
+public sealed record GetDictDataByTypesQuery(string[] DictTypes)
+    : IQuery<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>>;

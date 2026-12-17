@@ -6,6 +6,7 @@ import { computed, ref } from 'vue';
 
 import { flowTriggerRecords } from '@/api/workflow/trigger';
 import { useVbenModal } from '@/components';
+import { getDictOptions } from '@/utils/dict';
 import { renderDict } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
@@ -17,10 +18,7 @@ const { t } = useI18n() as unknown as {
 
 const statusOptions = computed(() => [
   { label: t('pages.workflow.trigger.statusAll'), value: '' },
-  { label: t('pages.workflow.trigger.statusPending'), value: 'PENDING' },
-  { label: t('pages.workflow.trigger.statusSuccess'), value: 'SUCCESS' },
-  { label: t('pages.workflow.trigger.statusIgnored'), value: 'IGNORED' },
-  { label: t('pages.workflow.trigger.statusFailed'), value: 'FAILED' },
+  ...getDictOptions(DictEnum.WF_TRIGGER_RECORD_STATUS),
 ]);
 
 const triggerId = ref<null | string>(null);

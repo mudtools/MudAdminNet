@@ -13,6 +13,7 @@ import type { TableColumnsType } from 'antdv-next';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { documentApi } from '@/api/document';
+import { getDictOptions } from '@/utils/dict';
 import {
   DeleteOutlined,
   DownloadOutlined,
@@ -24,13 +25,13 @@ import {
   StarOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import {
   DEFAULT_BATCH_OPERATION_MAX_COUNT,
-  documentStatusTag,
   flattenCategories,
   formatFileSize,
 } from '@mud/foundation/document';
-import { DataTable, Page, SearchForm } from '@mud/ui/business';
+import { DataTable, DictTag, Page, SearchForm } from '@mud/ui/business';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
@@ -86,20 +87,7 @@ const editName = ref('');
 
 const fileInput = ref<HTMLInputElement>();
 
-const statusOptions = computed(() => [
-  {
-    label: t('pages.home.document.browser.statusDraft'),
-    value: 'Draft',
-  },
-  {
-    label: t('pages.home.document.browser.statusPublished'),
-    value: 'Published',
-  },
-  {
-    label: t('pages.home.document.browser.statusArchived'),
-    value: 'Archived',
-  },
-]);
+const statusOptions = computed(() => getDictOptions(DictEnum.DOCUMENT_STATUS));
 
 const columns = computed<TableColumnsType<DocumentItem>>(() => [
   {
@@ -159,18 +147,6 @@ const fields = computed<SearchField[]>(() => [
     type: 'select',
   },
 ]);
-
-const statusLabelKeys: Record<string, string> = {
-  Archived: 'pages.home.document.browser.statusArchived',
-  Draft: 'pages.home.document.browser.statusDraft',
-  Published: 'pages.home.document.browser.statusPublished',
-};
-
-function statusTag(status: string) {
-  const meta = documentStatusTag(status);
-  const key = statusLabelKeys[status];
-  return { color: meta.color, label: key ? t(key) : meta.label };
-}
 
 function can(record: DocumentItem, action: AllowedDocumentAction) {
   return record.allowedActions?.includes(action) ?? false;
@@ -535,9 +511,11 @@ defineExpose({ batchLimit, load });
             </div>
           </template>
           <template v-else-if="column.key === 'status'">
-            <Tag :color="statusTag((record as DocumentItem).status).color">
-              {{ statusTag((record as DocumentItem).status).label }}
-            </Tag>
+            <DictTag
+              :dicts="statusOptions"
+              dict-type="document_status"
+              :value="(record as DocumentItem).status ?? ''"
+            />
           </template>
           <template v-else-if="column.key === 'fileSize'">
             {{ formatFileSize((record as DocumentItem).fileSize) }}

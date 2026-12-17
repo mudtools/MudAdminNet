@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Contracts.Scheduling;
@@ -44,6 +45,7 @@ internal static class ApplicationDiTestHost
         services.AddScoped(_ => Substitute.For<ISysAiSkillVersionRepository>());
         services.AddScoped(_ => Substitute.For<IAiSkillCatalog>());
         services.AddScoped(_ => Substitute.For<IAiAgentSkillStore>());
+        services.AddScoped(_ => Substitute.For<IDictService>());
         return services;
     }
 

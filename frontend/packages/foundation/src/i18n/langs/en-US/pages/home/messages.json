@@ -1,17 +1,11 @@
 {
   "title": "Message Center",
-  "description": "View announcements, system notifications and workflow messages from the last 30 days",
+  "description": "View notices, system messages and workflow messages from the last 30 days",
   "listAriaLabel": "Message list",
   "unreadBadge": "Unread messages",
   "selectAll": "Select all unread on this page",
   "batchRead": "Mark as Read",
   "batchReadWithCount": "Mark as Read ({count})",
-  "categories": {
-    "notice": "Announcement",
-    "system": "System Notification",
-    "workflow": "Workflow Message",
-    "unknown": "Uncategorized"
-  },
   "emptyByCategory": "No {category}",
   "errors": {
     "load": "Failed to load messages. Please try again later.",

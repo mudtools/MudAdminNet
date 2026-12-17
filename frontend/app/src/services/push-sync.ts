@@ -7,6 +7,7 @@ export interface PushSyncOptions {
   eventBus: AppEventBus;
   isOnline?: () => boolean;
   notify?: (notice: { message: string; type?: 'fail' | 'text' }) => void;
+  onDictChanged?: (types: string[], version?: number) => void;
   onExpire: () => void;
   onKicked?: () => void;
   reportPushToken?: (pushToken: string) => Promise<unknown>;
@@ -55,11 +56,12 @@ export function createPushSync(options: PushSyncOptions) {
     }
   }
 
-  // 连接与 revoked/kicked/message 分发由 @mud/core 统一实现；
+  // 连接与 revoked/kicked/message/dict-changed 分发由 @mud/core 统一实现；
   // 端侧只注入 eventBus 语义与「失效时丢弃待上报令牌」。
   const core = createPushSyncCore({
     // 离线时不得建连：SSE 会在断网后不断重试并拖垮电量，也让「已连接」变成假象。
     isOnline: options.isOnline,
+    onDictChanged: options.onDictChanged,
     onExpire: () => {
       latestPushToken = undefined;
       pendingPushToken = undefined;

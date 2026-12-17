@@ -1,6 +1,10 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
+
 import { FormInputNumber, FormSelect } from '@/components/global/form';
 import { ModelSelect } from '@/components/model-select';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { Col, Collapse, CollapsePanel, FormItem, Row } from 'antdv-next';
 
 import { useAgentDraftContext } from '../../composables/agent-draft-context';
@@ -12,20 +16,14 @@ const { formRules, numericRules, runtimeAdvancedOpen, resetPromptVersion } =
   draft;
 const { modelOptions, promptOptions, schemaLimit, topPMin } = options;
 
-/** 推理档位与思考输出：空值表示不配置（沿用模型默认）。 */
-const reasoningEffortOptions = [
-  { label: t('pages.ai.agent.reasoningEffortNone'), value: 'none' },
-  { label: t('pages.ai.agent.reasoningEffortLow'), value: 'low' },
-  { label: t('pages.ai.agent.reasoningEffortMedium'), value: 'medium' },
-  { label: t('pages.ai.agent.reasoningEffortHigh'), value: 'high' },
-  { label: t('pages.ai.agent.reasoningEffortExtraHigh'), value: 'extra_high' },
-];
+/** 推理档位与思考输出：空值表示不配置（沿用模型默认）；取值取字典。 */
+const reasoningEffortOptions = computed(() =>
+  getDictOptions(DictEnum.AI_REASONING_EFFORT),
+);
 
-const reasoningOutputOptions = [
-  { label: t('pages.ai.agent.reasoningOutputNone'), value: 'none' },
-  { label: t('pages.ai.agent.reasoningOutputSummary'), value: 'summary' },
-  { label: t('pages.ai.agent.reasoningOutputFull'), value: 'full' },
-];
+const reasoningOutputOptions = computed(() =>
+  getDictOptions(DictEnum.AI_REASONING_OUTPUT),
+);
 </script>
 
 <template>

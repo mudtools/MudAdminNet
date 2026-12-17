@@ -1,17 +1,11 @@
 {
   "title": "消息中心",
-  "description": "查看最近 30 天的公告、系统通知与工作流消息",
+  "description": "查看最近 30 天的通知、系统与工作流消息",
   "listAriaLabel": "消息列表",
   "unreadBadge": "未读消息",
   "selectAll": "全选本页未读",
   "batchRead": "批量已读",
   "batchReadWithCount": "批量已读（{count}）",
-  "categories": {
-    "notice": "公告",
-    "system": "系统通知",
-    "workflow": "工作流消息",
-    "unknown": "未分类"
-  },
   "emptyByCategory": "暂无{category}",
   "errors": {
     "load": "消息加载失败，请稍后重试。",

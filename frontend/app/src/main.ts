@@ -23,6 +23,7 @@ import { createMobileProjectionResolver } from '@/services/mobile-projection';
 import { createPushSync } from '@/services/push-sync';
 import { createRuntimeProjectionGateway } from '@/services/runtime-gateway';
 import { createSessionController } from '@/session/controller';
+import { fetchDictVersion } from '@/utils/dict';
 import { createAppErrorReporter, isChunkLoadError } from '@/utils/errors';
 import { createAppEventBus } from '@/utils/event-bus';
 import { resolveAppRedirect } from '@/utils/route';
@@ -30,6 +31,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 import { createPlatformErrorHandler } from '@mud/core';
+import { startDictVersionSync, useDictStore } from '@mud/stores';
 import { createPinia } from 'pinia';
 
 import '@mud/styles/tokens.css';
@@ -269,6 +271,9 @@ const pushSync = createPushSync({
   eventBus,
   isOnline: () => network.online,
   notify: notifyNativePush,
+  onDictChanged: (types, version) => {
+    useDictStore().applyDictChanged(types, version);
+  },
   onExpire: expireToSessionPage,
   onKicked: () => {
     showToast('当前连接已被其他设备替换，已停止本端实时推送；站内信仍可使用。');
@@ -279,6 +284,12 @@ const pushSync = createPushSync({
 
 const app = createApp(App);
 app.use(pinia);
+
+// 字典版本轻量校验：SSE 广播之外的兜底（断线窗口、广播丢失）
+startDictVersionSync({
+  fetcher: () => fetchDictVersion(runtime),
+  isEnabled: () => Boolean(runtime.session.accessToken),
+});
 app.use(router);
 setupI18n(app);
 // 全局渲染错误兜底：不再让一个组件异常把整页静默成白屏，统一走上报入口。

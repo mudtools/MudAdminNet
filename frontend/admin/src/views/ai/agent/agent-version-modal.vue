@@ -18,7 +18,8 @@ import {
   aiAgentVersions,
 } from '@/api/ai/agent';
 import { JsonPreview, useVbenModal } from '@/components';
-import { formatDateTime } from '@mud/foundation';
+import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
+import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Select, Spin, Table, Tag } from 'antdv-next';
 
@@ -97,11 +98,10 @@ const diffColumns = computed(() => [
   },
 ]);
 
-const STATUS_COLOR: Record<string, string> = {
-  Draft: 'blue',
-  Published: 'green',
-  Archived: 'default',
-};
+/** 版本状态文案与配色取字典，缺项回退状态码 */
+const statusOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_VERSION_STATUS),
+);
 
 const DIFF_COLOR: Record<AiAgentConfigDiff['type'], string> = {
   added: 'green',
@@ -112,12 +112,7 @@ const DIFF_COLOR: Record<AiAgentConfigDiff['type'], string> = {
 const versionOptions = ref<{ label: string; value: ID }[]>([]);
 
 function statusLabel(status: string) {
-  const labels: Record<string, string> = {
-    Draft: t('pages.ai.agent.statusDraft'),
-    Published: t('pages.ai.agent.statusPublished'),
-    Archived: t('pages.ai.agent.statusArchived'),
-  };
-  return labels[status] ?? status;
+  return dictLabel(statusOptions.value, status);
 }
 
 function diffLabel(type: AiAgentConfigDiff['type']) {
@@ -130,7 +125,7 @@ function diffLabel(type: AiAgentConfigDiff['type']) {
 }
 
 function statusColor(status: string) {
-  return STATUS_COLOR[status] ?? 'default';
+  return findDictOption(statusOptions.value, status)?.listClass ?? 'default';
 }
 
 function formatValue(value: unknown) {

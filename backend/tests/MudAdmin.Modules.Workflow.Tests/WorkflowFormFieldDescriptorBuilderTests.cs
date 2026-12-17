@@ -35,7 +35,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
             { "type": "userSelect", "field": "reviewer", "title": "复核人" },
             { "type": "userSelect", "field": "participants", "title": "参与人", "props": { "multiple": true } },
             { "type": "datePicker", "field": "range", "title": "请假日期", "props": { "type": "daterange", "valueFormat": "YYYY-MM-DD" } },
-            { "type": "dictSelect", "field": "sex", "title": "性别", "props": { "dictType": "sys_user_sex" } },
+            { "type": "dictSelect", "field": "sex", "title": "性别", "props": { "dictType": "sys_user_gender" } },
             { "type": "remoteSelect", "field": "sourceDept", "title": "来源部门", "props": { "sourceKey": "department-options" } },
             { "type": "subForm", "field": "details", "title": "明细" },
             { "type": "billCode", "field": "billCode", "title": "单据编号" }
@@ -235,7 +235,7 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
         Assert.Equal("字典选项不得复制静态选项",
             WorkflowFormFieldDescriptorBuilder.ValidateDescriptor(descriptor with
             {
-                OptionSource = new WorkflowFieldOptionSource("dict", DictType: "sys_user_sex")
+                OptionSource = new WorkflowFieldOptionSource("dict", DictType: "sys_user_gender")
             }));
         Assert.Equal("远程选项不得复制静态选项",
             WorkflowFormFieldDescriptorBuilder.ValidateDescriptor(descriptor with
@@ -267,14 +267,14 @@ public sealed class WorkflowFormFieldDescriptorBuilderTests
     public void 字典与远程来源不复制静态选项并Trim来源标识()
     {
         var fields = WorkflowFormFieldDescriptorBuilder.Build(Envelope(
-            Rule("dictSelect", "sex", props: "\"dictType\":\" sys_user_sex \"", options: OptionsFor("string")),
+            Rule("dictSelect", "sex", props: "\"dictType\":\" sys_user_gender \"", options: OptionsFor("string")),
             Rule("remoteSelect", "sourceDept", props: "\"sourceKey\":\" department-options \"",
                 options: OptionsFor("string")),
             Rule("remoteSelect", "invalidSource", props: "\"sourceKey\":\"https://example.com\""))).ToArray();
 
         Assert.Equal(WorkflowFieldValueTypes.Text, fields[0].ValueType);
         Assert.Null(fields[0].Options);
-        Assert.Equal("sys_user_sex", fields[0].OptionSource?.DictType);
+        Assert.Equal("sys_user_gender", fields[0].OptionSource?.DictType);
         Assert.Equal(WorkflowFieldValueTypes.Dept, fields[1].ValueType);
         Assert.Null(fields[1].Options);
         Assert.Equal("department-options", fields[1].OptionSource?.SourceKey);

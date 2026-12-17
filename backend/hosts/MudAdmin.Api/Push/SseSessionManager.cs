@@ -5,7 +5,9 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -254,6 +256,8 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
         // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
         await _bus.SubscribeAsync(TokenConstants.SessionRevokedTopic, OnSessionRevokedAsync, _shutdown.Token);
+        // 订阅字典变更主题：字典写操作后广播到全部节点，转发给在线端失效内存缓存
+        await _bus.SubscribeAsync(CacheConstants.SysDictChangedTopic, OnDictChangedAsync, _shutdown.Token);
         _busReady = true;
     }
 
@@ -324,6 +328,37 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         catch (Exception ex)
         {
             Log.LogWarning11(_logger, ex);
+        }
+    }
+
+    /// <summary>
+    /// 字典变更转发：把 dict:changed 负载原样推给本节点全部连接。
+    /// 校验版本号非空即视为合法帧，避免把控制帧/脏数据扩散到前端。
+    /// </summary>
+    private async Task OnDictChangedAsync(string payload, CancellationToken ct)
+    {
+        try
+        {
+            var changed = JsonSerializer.Deserialize<DictChangedEvent>(payload, _jsonOptions);
+            if (changed is null || string.IsNullOrEmpty(changed.Version) || changed.Types is null)
+            {
+                return;
+            }
+
+            foreach (var (userId, perUser) in _sessions)
+            {
+                foreach (var client in perUser.Values.ToArray())
+                {
+                    if (!await client.SendEventAsync(PushFrame.DictChangedEvent, payload))
+                    {
+                        TryRemove(userId, client.ConnectionId, client);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning15(_logger, ex);
         }
     }
 
@@ -534,6 +569,9 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
 
         [LoggerMessage(Level = LogLevel.Information, Message = "SSE 连接数超限，已关闭最早连接：userId={UserId} limit={Limit}")]
         public static partial void LogInformation14(ILogger logger, long userId, int limit);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "字典变更消息转发失败")]
+        public static partial void LogWarning15(ILogger logger, Exception exception);
 
     }
 }
