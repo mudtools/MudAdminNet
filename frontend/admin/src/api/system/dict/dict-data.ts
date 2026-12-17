@@ -9,6 +9,7 @@ enum Api {
   dictDataExport = '/system/dict/data/export',
   dictDataList = '/system/dict/data/list',
   root = '/system/dict/data',
+  types = '/system/dict/data/types',
 }
 
 /**
@@ -18,6 +19,17 @@ enum Api {
  */
 export function dictDataInfo(dictType: string) {
   return runtime.http.get<DictData[]>(`${Api.root}/type/${dictType}`);
+}
+
+/**
+ * 批量字典数据（页面一次拉取多个字典，减少并发请求）
+ * @param dictTypes 字典类型列表
+ * @returns 按类型分组的字典数据
+ */
+export function dictDataInfoBatch(dictTypes: string[]) {
+  return runtime.http.get<Record<string, DictData[]>>(Api.types, {
+    params: { dictTypes: dictTypes.join(',') },
+  });
 }
 
 /**

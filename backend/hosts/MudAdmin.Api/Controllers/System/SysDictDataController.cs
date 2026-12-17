@@ -28,6 +28,9 @@ namespace MudAdmin.Api.Controllers.System;
 [Authorize]
 public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
+    /// <summary>批量查询单次允许的最大字典类型数，防止超长 IN 查询与 URL</summary>
+    private const int MaxBatchDictTypes = 50;
+
     /// <summary>分页查询字典数据列表（GET /system/dict/data/list）</summary>
     [OperLog("字典数据", BusinessType.Query, Action = "查询字典数据列表", Target = "字典数据")]
     [HttpGet("list")]
@@ -71,6 +74,29 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<IReadOnlyList<SysDictDataVo>>> DictType(string dictType, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetDictDataByTypeQuery(dictType), ct));
+
+    /// <summary>
+    /// 按多个字典类型批量查询字典数据（GET /system/dict/data/types?dictTypes=a,b,c；
+    /// 与单类型同权限：登录可读的公共下拉数据；按类型分组返回，无数据的类型返回空列表）。
+    /// 用于页面一次拉取多个字典，减少并发请求次数。
+    /// </summary>
+    [OperLog("字典数据", BusinessType.Query, Action = "批量查询字典数据", Target = "字典数据")]
+    [HttpGet("types")]
+    // 与单类型端点保持一致：公共下拉数据，缺省策略会把业务端/APP 拒成 403
+    [ClientAccess("admin,biz", "pc,app")]
+    public async Task<R<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>>> DictTypes(
+        [FromQuery] string? dictTypes, CancellationToken ct)
+    {
+        var types = (dictTypes ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (types.Length > MaxBatchDictTypes)
+        {
+            return R.Fail<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>>(
+                "单次最多查询 " + MaxBatchDictTypes + " 个字典类型");
+        }
+
+        return R.Ok(await mediator.Send(new GetDictDataByTypesQuery(types), ct));
+    }
 
     /// <summary>新增字典数据（POST /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
     [HttpPost]

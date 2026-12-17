@@ -18,7 +18,13 @@ export function useDictOptions(dictType: string) {
       `/system/dict/data/type/${encodeURIComponent(type)}`,
       { errorMessageMode: 'none' },
     );
-  store.fetchDictOptions(dictType, fetcher);
+  // 批量加载器：同一事件循环内多个字典页签/筛选项合并为一次请求
+  const batchFetcher = (types: string[]) =>
+    runtime.http.get<Record<string, DictData[]>>('/system/dict/data/types', {
+      errorMessageMode: 'none',
+      params: { dictTypes: types.join(',') },
+    });
+  store.fetchDictOptions(dictType, fetcher, false, batchFetcher);
   return computed(() => store.getDictOptions(dictType));
 }
 

@@ -133,3 +133,114 @@ describe('dict store 取数状态机', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('dict store 批量取数', () => {
+  const RETRY_COOLDOWN_MS = 30_000;
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.restoreAllMocks();
+  });
+
+  it('同一事件循环内的多个类型合并为一次批量请求并分别回填', async () => {
+    const store = useDictStore();
+    const single = vi.fn().mockResolvedValue(rows('x'));
+    const batch = vi
+      .fn()
+      .mockResolvedValue({ a: rows('a1'), b: rows('b1'), c: rows('c1') });
+
+    store.fetchDictOptions('a', single, false, batch);
+    store.fetchDictOptions('b', single, false, batch);
+    store.fetchDictOptions('c', single, false, batch);
+    expect(store.isDictLoading('a')).toBe(true);
+    await flush();
+
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith(['a', 'b', 'c']);
+    // 单类型加载器不应被触发
+    expect(single).not.toHaveBeenCalled();
+    expect(store.getDictOptions('a').map((item) => item.value)).toEqual(['a1']);
+    expect(store.getDictOptions('b').map((item) => item.value)).toEqual(['b1']);
+    expect(store.getDictOptions('c').map((item) => item.value)).toEqual(['c1']);
+  });
+
+  it('已缓存的类型不进入批量请求', async () => {
+    const store = useDictStore();
+    const single = vi.fn().mockResolvedValue(rows('0'));
+    const first = vi.fn().mockResolvedValue({ a: rows('a0') });
+
+    store.fetchDictOptions('a', single, false, first);
+    await flush();
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const batch = vi.fn().mockResolvedValue({ b: rows('b1') });
+    store.fetchDictOptions('a', single, false, batch);
+    store.fetchDictOptions('b', single, false, batch);
+    await flush();
+
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith(['b']);
+    expect(store.getDictOptions('a').map((item) => item.value)).toEqual(['a0']);
+    expect(store.getDictOptions('b').map((item) => item.value)).toEqual(['b1']);
+  });
+
+  it('批量失败整批进入 error 冷却期', async () => {
+    const store = useDictStore();
+    const nowSpy = vi.spyOn(Date, 'now');
+    nowSpy.mockReturnValue(1_000);
+    const single = vi.fn();
+    const batch = vi.fn().mockRejectedValue(new Error('network'));
+
+    store.fetchDictOptions('a', single, false, batch);
+    store.fetchDictOptions('b', single, false, batch);
+    await flush();
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(store.isDictLoading('a')).toBe(false);
+
+    store.fetchDictOptions('a', single, false, batch);
+    await flush();
+    expect(batch).toHaveBeenCalledTimes(1);
+
+    nowSpy.mockReturnValue(1_000 + RETRY_COOLDOWN_MS + 1);
+    store.fetchDictOptions('a', single, false, batch);
+    await flush();
+    expect(batch).toHaveBeenCalledTimes(2);
+  });
+
+  it('批量 401 会话失效清掉本批状态，允许重新拉取', async () => {
+    const store = useDictStore();
+    const single = vi.fn();
+    const batch = vi
+      .fn()
+      .mockRejectedValue(new UnauthorizedException('session invalid'));
+
+    store.fetchDictOptions('a', single, false, batch);
+    await flush();
+    expect(store.isDictLoading('a')).toBe(false);
+
+    store.fetchDictOptions('a', single, false, batch);
+    await flush();
+    expect(batch).toHaveBeenCalledTimes(2);
+  });
+
+  it('批量结果返回前类型被 invalidate 时不写回缓存', async () => {
+    const store = useDictStore();
+    let resolve!: (value: Record<string, DictData[]>) => void;
+    const batch = vi.fn(
+      () =>
+        new Promise<Record<string, DictData[]>>((innerResolve) => {
+          resolve = innerResolve;
+        }),
+    );
+
+    store.fetchDictOptions('x', vi.fn(), false, batch);
+    // 等微任务窗口把批量请求发出去并挂起，再模拟管理端编辑导致的失效
+    await flush();
+    store.invalidateDict('x');
+    resolve({ x: rows('x1') });
+    await flush();
+
+    expect(store.getDictOptions('x')).toEqual([]);
+    expect(store.isDictLoading('x')).toBe(false);
+  });
+});

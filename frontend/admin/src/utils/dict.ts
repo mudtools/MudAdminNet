@@ -1,6 +1,6 @@
 import type { DictOption } from '@mud/stores';
 
-import { dictDataInfo } from '@/api/system/dict/dict-data';
+import { dictDataInfo, dictDataInfoBatch } from '@/api/system/dict/dict-data';
 import { useDictStore } from '@/stores/dict';
 
 /**
@@ -13,7 +13,13 @@ import { useDictStore } from '@/stores/dict';
  * @returns Options数组
  */
 export function getDictOptions(dictName: string, formatNumber = false) {
-  return useDictStore().fetchDictOptions(dictName, dictDataInfo, formatNumber);
+  // 传入批量加载器：同一事件循环内的多个字典合并为一次请求，减少页面并发次数
+  return useDictStore().fetchDictOptions(
+    dictName,
+    dictDataInfo,
+    formatNumber,
+    dictDataInfoBatch,
+  );
 }
 
 /**

@@ -174,21 +174,37 @@ beforeEach(() => {
   mobileUi.showToast.mockReset();
   httpGet.mockReset();
   // 字典接口走真实 store 链路：按类型返回标签，其余请求（下载等）回退二进制
-  httpGet.mockImplementation((url: unknown) => {
-    if (
-      typeof url === 'string' &&
-      url.includes('/system/dict/data/type/ai_knowledge_doc_status')
-    ) {
-      return Promise.resolve([
-        { dictLabel: '待处理', dictValue: 'Pending', listClass: 'info' },
-        { dictLabel: '处理中', dictValue: 'Processing', listClass: 'primary' },
-        { dictLabel: '已就绪', dictValue: 'Ready', listClass: 'success' },
-        { dictLabel: '失败', dictValue: 'Failed', listClass: 'danger' },
-        { dictLabel: '已取消', dictValue: 'Cancelled', listClass: 'default' },
-      ]);
-    }
-    return Promise.resolve(new Blob(['x']));
-  });
+  const knowledgeDocStatusRows = [
+    { dictLabel: '待处理', dictValue: 'Pending', listClass: 'info' },
+    { dictLabel: '处理中', dictValue: 'Processing', listClass: 'primary' },
+    { dictLabel: '已就绪', dictValue: 'Ready', listClass: 'success' },
+    { dictLabel: '失败', dictValue: 'Failed', listClass: 'danger' },
+    { dictLabel: '已取消', dictValue: 'Cancelled', listClass: 'default' },
+  ];
+  httpGet.mockImplementation(
+    (url: unknown, config?: { params?: { dictTypes?: string } }) => {
+      if (
+        typeof url === 'string' &&
+        url.includes('/system/dict/data/type/ai_knowledge_doc_status')
+      ) {
+        return Promise.resolve(knowledgeDocStatusRows);
+      }
+      if (url === '/system/dict/data/types') {
+        const types = String(config?.params?.dictTypes ?? '')
+          .split(',')
+          .filter(Boolean);
+        const rowsByType: Record<string, typeof knowledgeDocStatusRows> = {
+          ai_knowledge_doc_status: knowledgeDocStatusRows,
+        };
+        return Promise.resolve(
+          Object.fromEntries(
+            types.map((type) => [type, rowsByType[type] ?? []]),
+          ),
+        );
+      }
+      return Promise.resolve(new Blob(['x']));
+    },
+  );
   knowledgeApi.list.mockReset();
   knowledgeApi.list.mockResolvedValue({ rows: [createItem()], total: 1 });
   knowledgeApi.detail.mockReset();

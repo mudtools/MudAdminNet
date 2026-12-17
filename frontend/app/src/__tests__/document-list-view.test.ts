@@ -149,19 +149,35 @@ beforeEach(() => {
   online = true;
   // 字典接口走真实 store 链路：按类型返回标签，其余请求保持空响应
   httpGet.mockReset();
-  httpGet.mockImplementation((url: unknown) => {
-    if (
-      typeof url === 'string' &&
-      url.includes('/system/dict/data/type/document_status')
-    ) {
-      return Promise.resolve([
-        { dictLabel: '草稿', dictValue: 'Draft', listClass: 'default' },
-        { dictLabel: '已发布', dictValue: 'Published', listClass: 'success' },
-        { dictLabel: '已下架', dictValue: 'Archived', listClass: 'info' },
-      ]);
-    }
-    return Promise.resolve(null);
-  });
+  const docStatusRows = [
+    { dictLabel: '草稿', dictValue: 'Draft', listClass: 'default' },
+    { dictLabel: '已发布', dictValue: 'Published', listClass: 'success' },
+    { dictLabel: '已下架', dictValue: 'Archived', listClass: 'info' },
+  ];
+  httpGet.mockImplementation(
+    (url: unknown, config?: { params?: { dictTypes?: string } }) => {
+      if (
+        typeof url === 'string' &&
+        url.includes('/system/dict/data/type/document_status')
+      ) {
+        return Promise.resolve(docStatusRows);
+      }
+      if (url === '/system/dict/data/types') {
+        const types = String(config?.params?.dictTypes ?? '')
+          .split(',')
+          .filter(Boolean);
+        const rowsByType: Record<string, typeof docStatusRows> = {
+          document_status: docStatusRows,
+        };
+        return Promise.resolve(
+          Object.fromEntries(
+            types.map((type) => [type, rowsByType[type] ?? []]),
+          ),
+        );
+      }
+      return Promise.resolve(null);
+    },
+  );
   documentApi.documentPolicy.mockReset();
   documentApi.documentPolicy.mockResolvedValue(createPolicy());
   documentApi.documentCategoryTree.mockReset();

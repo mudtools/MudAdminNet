@@ -16,6 +16,7 @@ import MessagesView from './index.vue';
 const mocks = vi.hoisted(() => ({
   batchMarkMessageRead: vi.fn(),
   getDictData: vi.fn(),
+  getDictDataBatch: vi.fn(),
   getMessageBox: vi.fn(),
   markMessageRead: vi.fn(),
   messageError: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock('@/api/system/message', () => ({
 
 vi.mock('@/api/core/dict', () => ({
   getDictData: mocks.getDictData,
+  getDictDataBatch: mocks.getDictDataBatch,
 }));
 
 vi.mock('vue-router', () => ({
@@ -177,6 +179,10 @@ beforeEach(() => {
     { dictLabel: '系统', dictValue: 'system', listClass: 'default' },
     { dictLabel: '工作流', dictValue: 'workflow', listClass: 'info' },
   ]);
+  mocks.getDictDataBatch.mockImplementation(async (types: string[]) => {
+    const rows = await mocks.getDictData();
+    return Object.fromEntries(types.map((type) => [type, rows]));
+  });
 });
 
 afterEach(() => {

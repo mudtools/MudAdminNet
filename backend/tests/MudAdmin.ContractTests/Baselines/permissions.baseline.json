@@ -1422,6 +1422,9 @@
     "SysDictDataController.DictType": [
       "<authenticated>"
     ],
+    "SysDictDataController.DictTypes": [
+      "<authenticated>"
+    ],
     "SysDictDataController.Edit": [
       "system:dict:edit"
     ],

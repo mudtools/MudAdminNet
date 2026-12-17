@@ -33,6 +33,49 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
         return list;
     }
 
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>> GetDictDataByTypesAsync(
+        IReadOnlyCollection<string> dictTypes, CancellationToken ct = default)
+    {
+        var types = dictTypes
+            .Where(static type => !string.IsNullOrWhiteSpace(type))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var result = new Dictionary<string, IReadOnlyList<SysDictDataVo>>(StringComparer.Ordinal);
+        if (types.Length == 0)
+        {
+            return result;
+        }
+
+        // 先收缓存命中，只把未命中的类型交给读侧批量回源，避免逐类型查库
+        var missing = new List<string>(types.Length);
+        foreach (var type in types)
+        {
+            var cached = await cache.GetAsync<List<SysDictDataVo>>(CacheConstants.SysDictKey + type, ct);
+            if (cached is not null)
+            {
+                result[type] = cached;
+            }
+            else
+            {
+                missing.Add(type);
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            var loaded = await dictDataReader.GetByTypesAsync(missing, ct);
+            foreach (var type in missing)
+            {
+                // 无数据的类型同样回填空列表，防止缓存穿透（与单类型语义一致）
+                var rows = loaded.TryGetValue(type, out var hit) ? hit : [];
+                await cache.SetAsync(CacheConstants.SysDictKey + type, rows.ToList(), null, ct);
+                result[type] = rows;
+            }
+        }
+
+        return result;
+    }
+
     public async Task<SysDictTypeVo?> GetDictTypeByTypeAsync(string dictType, CancellationToken ct = default)
     {
         var cacheKey = CacheConstants.SysDictTypeKey + dictType;

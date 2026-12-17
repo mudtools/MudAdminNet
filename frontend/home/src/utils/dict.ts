@@ -1,6 +1,6 @@
 import type { DictOption } from '@mud/stores';
 
-import { getDictData } from '@/api/core/dict';
+import { getDictData, getDictDataBatch } from '@/api/core/dict';
 import { useDictStore } from '@mud/stores';
 
 /**
@@ -8,7 +8,13 @@ import { useDictStore } from '@mud/stores';
  * 共享业务组件（SearchForm 的字典字段）通过 bootstrap 注入的 resolver 调用。
  */
 export function getDictOptions(dictType: string): DictOption[] {
-  return useDictStore().fetchDictOptions(dictType, getDictData);
+  // 传入批量加载器：与管理端同口径，且同一页面的多个字典合并为一次请求
+  return useDictStore().fetchDictOptions(
+    dictType,
+    getDictData,
+    false,
+    getDictDataBatch,
+  );
 }
 
 /**

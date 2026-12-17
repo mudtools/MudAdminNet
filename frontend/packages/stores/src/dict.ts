@@ -29,6 +29,14 @@ const RETRY_COOLDOWN_MS = 30_000;
 /** 按类型取字典数据的加载器（由应用注入自己的请求实现） */
 export type DictOptionsFetcher = (dictType: string) => Promise<DictData[]>;
 
+/** 批量取数结果：字典类型 -> 该类型的字典数据（与后端批量端点的分组结构一致） */
+export type DictBatchResult = Record<string, DictData[]>;
+
+/** 批量取数加载器（由应用注入自己的请求实现）；返回缺失的类型键视为空列表 */
+export type DictBatchFetcher = (
+  dictTypes: string[],
+) => Promise<DictBatchResult>;
+
 /**
  * 将字典数据转为Options
  * @param data 字典数据
@@ -61,6 +69,9 @@ export const useDictStore = defineStore('app-dict', () => {
   const dictStateMap = reactive(new Map<string, DictLoadState>());
   /** 失败重试时间点（epoch ms），冷却期内不再重复请求 */
   const dictRetryAtMap = reactive(new Map<string, number>());
+  /** 批量取数待处理队列：类型 -> formatNumber；同一事件循环内累积，一次请求带回 */
+  const batchPendingTypes = new Map<string, boolean>();
+  let batchFlushScheduled = false;
 
   function getDictOptions(dictName: string): DictOption[] {
     if (!dictName) return [];
@@ -133,6 +144,7 @@ export const useDictStore = defineStore('app-dict', () => {
     dictName: string,
     fetcher: DictOptionsFetcher,
     formatNumber = false,
+    batchFetcher?: DictBatchFetcher,
   ): DictOption[] {
     if (!dictName) return [];
 
@@ -150,6 +162,14 @@ export const useDictStore = defineStore('app-dict', () => {
       if (Date.now() < retryAt) {
         return cached;
       }
+    }
+
+    if (batchFetcher) {
+      // 交给批量调度：同一事件循环内的多个类型合并为一次请求，减少页面并发次数
+      batchPendingTypes.set(dictName, formatNumber);
+      dictStateMap.set(dictName, 'loading');
+      scheduleBatchFlush(batchFetcher);
+      return cached;
     }
 
     dictStateMap.set(dictName, 'loading');
@@ -177,6 +197,57 @@ export const useDictStore = defineStore('app-dict', () => {
     dictRequestCache.set(dictName, request);
 
     return cached;
+  }
+
+  /** 调度一次批量取数：微任务窗口内累积的类型合并发出，避免逐类型并发请求。 */
+  function scheduleBatchFlush(batchFetcher: DictBatchFetcher) {
+    if (batchFlushScheduled) {
+      return;
+    }
+    batchFlushScheduled = true;
+    void Promise.resolve().then(() => {
+      batchFlushScheduled = false;
+      void flushDictBatch(batchFetcher);
+    });
+  }
+
+  async function flushDictBatch(batchFetcher: DictBatchFetcher) {
+    if (batchPendingTypes.size === 0) {
+      return;
+    }
+
+    const entries = [...batchPendingTypes.entries()];
+    batchPendingTypes.clear();
+    const types = entries.map(([type]) => type);
+
+    try {
+      const result = await batchFetcher(types);
+      for (const [type, formatNumber] of entries) {
+        // 期间被 invalidate/重置的类型不再写回，避免陈旧数据落回缓存
+        if (!dictStateMap.has(type)) {
+          continue;
+        }
+        setDictInfo(type, result[type] ?? [], formatNumber);
+        dictStateMap.set(type, 'ready');
+      }
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        // 会话失效：清掉本批全部类型，登录后允许重新拉取
+        for (const [type] of entries) {
+          dictOptionsMap.delete(type);
+          dictStateMap.delete(type);
+          dictRetryAtMap.delete(type);
+        }
+        return;
+      }
+      for (const [type] of entries) {
+        if (!dictStateMap.has(type)) {
+          continue;
+        }
+        dictStateMap.set(type, 'error');
+        dictRetryAtMap.set(type, Date.now() + RETRY_COOLDOWN_MS);
+      }
+    }
   }
 
   function $reset() {
