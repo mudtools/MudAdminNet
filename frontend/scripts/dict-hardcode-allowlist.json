@@ -55,7 +55,7 @@
       "reason": "i18n-key-map",
       "note": "模型用途到 i18n 键的短文案映射"
     },
-    "admin/src/views/document/list/index.vue:knowledgeStatusKeys": {
+    "admin/src/views/document/list/document-list-model.ts:knowledgeStatusKeys": {
       "reason": "i18n-key-map",
       "note": "知识库处理状态到 i18n 键映射；后续可迁字典渲染"
     },

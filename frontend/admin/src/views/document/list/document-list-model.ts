@@ -8,7 +8,6 @@ import type { MenuProps } from 'antdv-next';
 
 import type { Ref } from 'vue';
 
-import { documentStatusTag } from '@/views/document/shared';
 import { formatDateTime } from '@mud/foundation';
 
 export type DocumentTranslator = (
@@ -91,17 +90,6 @@ export function knowledgeStatusLabel(status: string, t: DocumentTranslator) {
 }
 
 export const KNOWLEDGE_STATUS_META = knowledgeStatusMeta;
-
-const documentStatusKeys: Record<string, string> = {
-  Archived: 'pages.document.list.statusArchived',
-  Draft: 'pages.document.list.statusDraft',
-  Published: 'pages.document.list.statusPublished',
-};
-
-export function documentStatusLabel(status: string, t: DocumentTranslator) {
-  const key = documentStatusKeys[status];
-  return key ? t(key) : documentStatusTag(status).label;
-}
 
 /** 表格与卡片共用同一份查询参数映射：空值不下发，避免生成空串条件 */
 export function buildDocumentQuery(

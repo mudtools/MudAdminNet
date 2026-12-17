@@ -14,12 +14,9 @@ import { documentList, documentTagList } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import { useTableQuery } from '@/components/vxe-table';
-import {
-  errorMessage,
-  formatFileSize,
-} from '@/views/document/shared';
-import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { renderDict } from '@/utils/render';
+import { errorMessage, formatFileSize } from '@/views/document/shared';
+import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { MoreOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';

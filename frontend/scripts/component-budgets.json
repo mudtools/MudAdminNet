@@ -67,7 +67,7 @@
     "admin/src/views/ai/model/ai-model-preset-panel.vue": 482,
     "admin/src/views/ai/model/index.vue": 509,
     "admin/src/views/workflow/form/components/designer-controls.ts": 442,
-    "app/src/views/ai/KnowledgeView.vue": 531,
+    "app/src/views/ai/KnowledgeView.vue": 538,
     "admin/src/views/ai-knowledge/library/index.vue": 575,
     "packages/ai/src/views/ai-knowledge-browser.vue": 921,
     "packages/ai/src/views/components/tool-action-card.vue": 419

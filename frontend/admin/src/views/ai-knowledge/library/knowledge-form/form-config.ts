@@ -9,10 +9,12 @@ import type { KnowledgeOption } from './types';
 
 import { computed } from 'vue';
 
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
+
 import {
   AUTO_QUESTIONS_OPTIONS,
   CHUNKING_PRESET_ITEMS,
-  OCR_MODE_ITEMS,
   PARENT_CHILD_OPTIONS,
   VECTOR_ONLY_OPTIONS,
 } from './fields';
@@ -46,11 +48,12 @@ export function createKnowledgeOptions(t: KnowledgeTranslator) {
       value: item.value,
     })),
   );
-  const ocrModeOptions = computed<KnowledgeOption<AiKnowledgeOcrMode>[]>(() =>
-    OCR_MODE_ITEMS.map((item) => ({
-      label: t(item.labelKey),
-      value: item.value as AiKnowledgeOcrMode,
-    })),
+  // 解析档位取值与后端 AiKnowledgeOcrMode 一致，选项统一取自字典，避免文案双源
+  const ocrModeOptions = computed<KnowledgeOption<AiKnowledgeOcrMode>[]>(
+    () =>
+      getDictOptions(
+        DictEnum.AI_KNOWLEDGE_OCR_MODE,
+      ) as KnowledgeOption<AiKnowledgeOcrMode>[],
   );
   return {
     autoQuestionsOptions,

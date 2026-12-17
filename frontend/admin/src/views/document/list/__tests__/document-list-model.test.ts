@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDocumentQuery,
   createDocumentPermissions,
-  documentStatusLabel,
   getRowActionItems,
   isAllowed,
   KNOWLEDGE_STATUS_META,
@@ -126,8 +125,5 @@ describe('文档列表模型', () => {
       'pages.document.list.knowledgeReady',
     );
     expect(knowledgeStatusLabel('Unknown', t)).toBe('Unknown');
-    expect(documentStatusLabel('Archived', t)).toBe(
-      'pages.document.list.statusArchived',
-    );
   });
 });

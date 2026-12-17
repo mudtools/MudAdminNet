@@ -5,11 +5,9 @@ import type { DocumentTranslator } from '../document-list-model';
 
 import { computed } from 'vue';
 
-import {
-  documentFileTypeMeta,
-  documentStatusTag,
-  formatFileSize,
-} from '@/views/document/shared';
+import { renderDict } from '@/utils/render';
+import { documentFileTypeMeta, formatFileSize } from '@/views/document/shared';
+import { DictEnum } from '@mud/foundation';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { useI18n } from '@mud/ui/locales';
 import { Card, Checkbox, Empty, Tag } from 'antdv-next';
@@ -20,7 +18,6 @@ import {
   createCardPermissions,
   formatDocumentTime,
   KNOWLEDGE_STATUS_META,
-  documentStatusLabel as toDocumentStatusLabel,
   knowledgeStatusLabel as toKnowledgeStatusLabel,
 } from '../document-list-model';
 
@@ -117,9 +114,13 @@ function isRowSelected(id: number | string) {
             <DocumentFileBadge :file-suffix="record.fileSuffix" />
           </div>
           <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <Tag :color="documentStatusTag(record.status).color">
-              {{ toDocumentStatusLabel(record.status, t) }}
-            </Tag>
+            <component
+              :is="
+                renderDict(record.status ?? '', DictEnum.DOCUMENT_STATUS, {
+                  fallback: record.status ?? '',
+                })
+              "
+            />
             <Tag>
               {{
                 record.categoryName || $t('pages.document.list.uncategorized')
