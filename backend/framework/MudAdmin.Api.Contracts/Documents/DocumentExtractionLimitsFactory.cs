@@ -94,37 +94,3 @@ public static class DocumentExtractionLimitsFactory
         return new DocumentLayoutProfile(layout.ScoreThreshold, layout.Concurrency, layout.MaxTablesPerPage);
     }
 }
-
-/// <summary>
-/// <see cref="OcrBackendKind"/> 解析的唯一入口：
-/// 非法值不在此吞掉（回退默认会让“配置写错”变成静默降级），由
-/// <c>ConfigConsistencyValidator</c> 在启动期拒绝；此处只做大小写无关匹配，无法识别即抛。
-/// </summary>
-public static class OcrBackendKindParser
-{
-    /// <summary>严格解析；<paramref name="value"/> 为空时取默认 <see cref="OcrBackendKind.Cpu"/>。</summary>
-    /// <exception cref="ArgumentOutOfRangeException">取值不在 Cpu/Auto/Vulkan/Metal 内。</exception>
-    public static OcrBackendKind Parse(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return OcrBackendKind.Cpu;
-        }
-        return Enum.TryParse<OcrBackendKind>(value.Trim(), ignoreCase: true, out var backend)
-               && Enum.IsDefined(backend)
-            ? backend
-            : throw new ArgumentOutOfRangeException(nameof(value), value,
-                "Ocr:Backend 只能是 Cpu / Auto / Vulkan / Metal");
-    }
-
-    /// <summary>宽松判定（配置校验用）：能否解析为合法后端。</summary>
-    public static bool IsValid(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return true;
-        }
-        return Enum.TryParse<OcrBackendKind>(value.Trim(), ignoreCase: true, out var backend)
-               && Enum.IsDefined(backend);
-    }
-}

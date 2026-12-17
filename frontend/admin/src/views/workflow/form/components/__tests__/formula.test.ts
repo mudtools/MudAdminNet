@@ -2,9 +2,9 @@ import {
   applyFormulaValues,
   evaluateFormula,
   extractFormulaReferences,
+  validateFormRule,
   validateFormulaExpression,
 } from '@mud/workflow/core';
-import { validateFormRule } from '@mud/workflow/views/start';
 import { describe, expect, it } from 'vitest';
 
 const schema = (rule: any[]) => ({

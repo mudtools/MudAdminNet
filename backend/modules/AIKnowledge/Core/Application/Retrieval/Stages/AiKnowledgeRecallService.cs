@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 public sealed partial class AiKnowledgeRecallService(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeKeywordSearch keywordSearch,
     IAiVectorStoreResolver vectorStoreResolver,
     IOptions<AiRagOptions> ragOptions,
     ILogger<AiKnowledgeRecallService> logger)
@@ -79,7 +79,7 @@ public sealed partial class AiKnowledgeRecallService(
             var rag = ragOptions.Value;
             var limit = Math.Clamp(limitOverride ?? rag.HybridSearchCandidateLimit, 1,
                 AiRagOptions.MaxRetrievalCandidates);
-            var candidates = await repository.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question,
+            var candidates = await keywordSearch.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question,
                 documentIds, timeoutToken);
             var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit, rag.KeywordChannelWeight);
             var channel = channelPrefix + RetrievalTraceCollector.KeywordChannel;

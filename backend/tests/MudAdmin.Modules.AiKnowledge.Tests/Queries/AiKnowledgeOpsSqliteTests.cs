@@ -303,12 +303,13 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             .Where(a => a.Id == 200)
             .ExecuteAffrowsAsync();
 
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System,
-            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(),
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
-            NullLogger<AiKnowledgeRepository>.Instance);
+        var documentStore = new AiKnowledgeDocumentStore(_fsql, TimeProvider.System,
+            new AiKnowledgeQueryScope(Substitute.For<ICurrentUser>(),
+                Substitute.For<IAiKnowledgeAccessGuard>()),
+            new AiKnowledgeVectorOutboxWriter(_fsql),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
 
-        Assert.True(await repository.ReprocessAsync(VisibleKnowledgeId, 200, AiKnowledgeOcrMode.Enhanced,
+        Assert.True(await documentStore.ReprocessAsync(VisibleKnowledgeId, 200, AiKnowledgeOcrMode.Enhanced,
             BaseTime.AddMinutes(5)));
         var reloaded = await _fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == 200).FirstAsync();
         Assert.NotNull(reloaded);

@@ -215,7 +215,7 @@ public sealed class GetAiKnowledgeVisionModelsQueryHandler(IAiModelCatalog model
 /// </summary>
 public sealed class GetAiKnowledgeDocumentsQueryHandler(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
     IDocumentDownloadAccessReader documentDownloadAccess)
     : IQueryHandler<GetAiKnowledgeDocumentsQuery, PageResult<AiKnowledgeDocumentVo>>
@@ -229,7 +229,7 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
     public async ValueTask<PageResult<AiKnowledgeDocumentVo>> Handle(GetAiKnowledgeDocumentsQuery query,
         CancellationToken cancellationToken)
     {
-        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
+        if (await store.GetAsync(query.KnowledgeId, cancellationToken) is null
             || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
                 cancellationToken))
         {
@@ -263,7 +263,7 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
 /// </summary>
 public sealed class GetAiKnowledgeDocumentExportQueryHandler(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeDocumentExportQuery, IReadOnlyList<AiKnowledgeDocumentVo>>
 {
@@ -272,7 +272,7 @@ public sealed class GetAiKnowledgeDocumentExportQueryHandler(
     public async ValueTask<IReadOnlyList<AiKnowledgeDocumentVo>> Handle(
         GetAiKnowledgeDocumentExportQuery query, CancellationToken cancellationToken)
     {
-        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
+        if (await store.GetAsync(query.KnowledgeId, cancellationToken) is null
             || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
                 cancellationToken))
         {
@@ -295,7 +295,7 @@ public sealed class GetAiKnowledgeDocumentExportQueryHandler(
 /// </summary>
 public sealed class GetAiKnowledgeWorkspaceQueryHandler(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
     IAiModelCatalog modelCatalog)
     : IQueryHandler<GetAiKnowledgeWorkspaceQuery, AiKnowledgeWorkspaceVo?>
@@ -306,7 +306,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
     public async ValueTask<AiKnowledgeWorkspaceVo?> Handle(GetAiKnowledgeWorkspaceQuery query,
         CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(query.KnowledgeId, cancellationToken);
+        var entity = await store.GetAsync(query.KnowledgeId, cancellationToken);
         if (entity is null)
         {
             return null;
@@ -530,7 +530,7 @@ public sealed class GetAiKnowledgeCatalogQueryHandler(
 
 public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
     AiKnowledgeCatalogAgentDirectory agentDirectory)
     : IQueryHandler<GetAiKnowledgeCatalogDetailQuery, AiKnowledgeCatalogDetailVo?>
@@ -538,7 +538,7 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
     public async ValueTask<AiKnowledgeCatalogDetailVo?> Handle(GetAiKnowledgeCatalogDetailQuery query,
         CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(query.Id, cancellationToken);
+        var entity = await store.GetAsync(query.Id, cancellationToken);
         if (entity is null
             || entity.Status != AiKnowledgeStatus.Enabled
             || !await accessGuard.CanAccessAsync(entity.Id, AiKnowledgeResourceAccess.QueryBit, cancellationToken))
@@ -561,7 +561,7 @@ public sealed class GetAiKnowledgeCatalogDetailQueryHandler(
 
 public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
     IDocumentDownloadAccessReader documentDownloadAccess)
     : IQueryHandler<GetAiKnowledgeCatalogDocumentsQuery, PageResult<AiKnowledgeCatalogDocumentVo>>
@@ -575,7 +575,7 @@ public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
     public async ValueTask<PageResult<AiKnowledgeCatalogDocumentVo>> Handle(
         GetAiKnowledgeCatalogDocumentsQuery query, CancellationToken cancellationToken)
     {
-        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is not { Status: AiKnowledgeStatus.Enabled }
+        if (await store.GetAsync(query.KnowledgeId, cancellationToken) is not { Status: AiKnowledgeStatus.Enabled }
             || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
                 cancellationToken))
         {
@@ -600,14 +600,14 @@ public sealed class GetAiKnowledgeCatalogDocumentsQueryHandler(
 
 public sealed class GetAiKnowledgeReferencesQueryHandler(
     IAiAgentKnowledgeStore knowledgeStore,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard)
     : IQueryHandler<GetAiKnowledgeReferencesQuery, IReadOnlyList<AiAgentVersionReference>>
 {
     public async ValueTask<IReadOnlyList<AiAgentVersionReference>> Handle(GetAiKnowledgeReferencesQuery query,
         CancellationToken cancellationToken)
     {
-        if (await repository.GetAsync(query.KnowledgeId, cancellationToken) is null
+        if (await store.GetAsync(query.KnowledgeId, cancellationToken) is null
             || !await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit,
                 cancellationToken))
         {
@@ -629,17 +629,17 @@ public sealed class GetAiKnowledgeReferencesQueryHandler(
 }
 
 public sealed class GetPendingAiKnowledgeDocumentIdsQueryHandler(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeDocumentStore documentStore,
     TimeProvider timeProvider) : IQueryHandler<GetPendingAiKnowledgeDocumentIdsQuery, IReadOnlyList<long>>
 {
     public async ValueTask<IReadOnlyList<long>> Handle(GetPendingAiKnowledgeDocumentIdsQuery query,
         CancellationToken cancellationToken)
-        => await repository.GetPendingDocumentIdsAsync(Math.Max(1, query.BatchSize), timeProvider.GetUtcNow().UtcDateTime,
-            cancellationToken);
+        => await documentStore.GetPendingDocumentIdsAsync(Math.Max(1, query.BatchSize),
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 }
 
 public sealed class GetAiKnowledgeGrantsQueryHandler(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
     IResourceGrantService grants) : IQueryHandler<GetAiKnowledgeGrantsQuery, ResourceGrantConfigVo>
 {
@@ -647,7 +647,7 @@ public sealed class GetAiKnowledgeGrantsQueryHandler(
         CancellationToken cancellationToken)
     {
         await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
-        var knowledge = await repository.GetAsync(query.KnowledgeId, cancellationToken)
+        var knowledge = await store.GetAsync(query.KnowledgeId, cancellationToken)
                         ?? throw new ServiceException("知识库不存在");
         var items = await grants.ListAsync(AiKnowledgeResourceAccess.ResourceType, query.KnowledgeId,
             cancellationToken);

@@ -38,7 +38,7 @@ internal sealed class WorkflowSeedDatabase : IDisposable
             .UseAutoSyncStructure(false)
             .Build();
         Fsql.ConfigureEntityMappings(
-            typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly,
+            typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlEntityMappings).Assembly,
             typeof(WorkflowInstallSeedContributor).Assembly);
         Fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", entity => entity.DelFlag == "0");
         EncryptFieldAop.Register(Fsql, new EncryptorManager(Options.Create(new EncryptionOptions

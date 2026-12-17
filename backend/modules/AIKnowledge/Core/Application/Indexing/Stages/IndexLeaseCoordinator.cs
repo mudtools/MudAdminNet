@@ -13,18 +13,19 @@ using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
 public sealed partial class IndexLeaseCoordinator(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeDocumentStore documentStore,
+    IAiKnowledgeStore store,
     IMediator mediator,
     ILogger<IndexLeaseCoordinator> logger)
 {
     public async Task<IndexClaimOutcome> LoadAndClaimAsync(long documentId, CancellationToken ct)
     {
-        var document = await repository.GetDocumentAsync(documentId, ct);
+        var document = await documentStore.GetDocumentAsync(documentId, ct);
         if (document is null)
         {
             return new IndexClaimOutcome(null, null, null, null);
         }
-        var knowledge = await repository.GetAsync(document.KnowledgeId, ct);
+        var knowledge = await store.GetAsync(document.KnowledgeId, ct);
         if (knowledge is null || knowledge.Status != AiKnowledgeStatus.Enabled)
         {
             return new IndexClaimOutcome(document, knowledge, null, null);
@@ -32,7 +33,7 @@ public sealed partial class IndexLeaseCoordinator(
         var lease = await mediator.Send(new ClaimAiKnowledgeDocumentCommand(documentId), ct);
         if (lease is null)
         {
-            var exhausted = await repository.GetDocumentAsync(documentId, ct);
+            var exhausted = await documentStore.GetDocumentAsync(documentId, ct);
             var notice = exhausted is { Status: AiKnowledgeDocumentStatus.Failed }
                 ? new IndexFailureNotice(exhausted, knowledge,
                     exhausted.LastError ?? "索引已达到最大重试次数")

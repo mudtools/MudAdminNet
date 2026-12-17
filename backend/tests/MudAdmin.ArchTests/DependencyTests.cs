@@ -1,9 +1,11 @@
 using System.Reflection;
+using FreeSql;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using NetArchTest.Rules;
+using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
@@ -405,6 +407,74 @@ public class DependencyTests
         }
     }
 
+    /// <summary>
+    /// 映射唯一性门禁金丝雀：同一 FreeSql 实例内重复映射同一实体或复用同一表名都必须装配期失败，
+    /// 防止 SysUserDevice 式“后一次静默覆盖前一次导致列长漂移”的缺陷重现。
+    /// </summary>
+    [Fact]
+    public void 重复映射实体或表名必须在装配期失败()
+    {
+        // 复用全局共享实例：新增的验证样本类型也必须在本实例可解析，避免污染其他用例的表元数据断言。
+        var fsql = MappedFreeSql.Value;
+
+        FreeSqlEntityMappings.Map<MappingCanaryEntity>(fsql, "mapping_canary", [], a =>
+            a.Property(entity => entity.Id).Name("id").IsPrimary(true).IsIdentity(false));
+
+        var typeDuplicate = Assert.Throws<InvalidOperationException>(() =>
+            FreeSqlEntityMappings.Map<MappingCanaryEntity>(fsql, "mapping_canary_type", [], a =>
+                a.Property(entity => entity.Id).Name("id").IsPrimary(true).IsIdentity(false)));
+        Assert.Contains("重复映射", typeDuplicate.Message);
+
+        var tableDuplicate = Assert.Throws<InvalidOperationException>(() =>
+            FreeSqlEntityMappings.Map<MappingCanaryOtherEntity>(fsql, "mapping_canary", [], a =>
+                a.Property(entity => entity.Id).Name("id").IsPrimary(true).IsIdentity(false)));
+        Assert.Contains("已被实体", tableDuplicate.Message);
+    }
+
+    /// <summary>
+    /// 系统映射按领域拆为 5 个贡献者；SysUserDevice 只保留一处定义，
+    /// 列长与设备推送校验口径一致（100/50/50/50/2000）。
+    /// </summary>
+    [Fact]
+    public void 系统映射贡献者拆分完整且设备列长唯一()
+    {
+        var contributors = typeof(FreeSqlEntityMappings).Assembly.GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false }
+                && typeof(FreeSqlEntityMappingsContributor).IsAssignableFrom(type)
+                && type.Name.StartsWith("System", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(5, contributors.Count);
+        Assert.DoesNotContain(contributors, type => type.Name == "SystemEntityMappings");
+
+        using var fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, "Data Source=:memory:")
+            .Build();
+        foreach (var contributor in contributors)
+        {
+            ((FreeSqlEntityMappingsContributor)Activator.CreateInstance(contributor)!).Configure(fsql);
+        }
+
+        Assert.Single(FreeSqlEntityMappings.ConfiguredTypes.Where(type => type == typeof(SysUserDevice)));
+        var device = fsql.CodeFirst.GetTableByEntity(typeof(SysUserDevice));
+        Assert.NotNull(device);
+        var columns = device!.Columns.Values.ToDictionary(column => column.CsName, StringComparer.Ordinal);
+        Assert.Equal(100, columns["DeviceName"].Attribute.StringLength);
+        Assert.Equal(50, columns["OsName"].Attribute.StringLength);
+        Assert.Equal(50, columns["OsVersion"].Attribute.StringLength);
+        Assert.Equal(50, columns["AppVersion"].Attribute.StringLength);
+        Assert.Equal(2000, columns["PushToken"].Attribute.StringLength);
+    }
+
+    private sealed class MappingCanaryEntity
+    {
+        public long Id { get; set; }
+    }
+
+    private sealed class MappingCanaryOtherEntity
+    {
+        public long Id { get; set; }
+    }
+
     /// <summary>映射自检：显式忽略的属性必须真实存在且不可写（防止忽略列表写错导致列缺失）</summary>
     [Fact]
     public void 映射忽略属性必须有效()
@@ -649,7 +719,7 @@ public class DependencyTests
                 "Server=127.0.0.1;Port=3306;Database=mudadmin;Uid=root;Pwd=root;")
             .UseAutoSyncStructure(false)
             .Build()
-            .ConfigureEntityMappings(typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, ModuleAssemblies);
+            .ConfigureEntityMappings(typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlEntityMappings).Assembly, ModuleAssemblies);
 
     /// <summary>解包 Task/ValueTask 后判断是否为 R&lt;T&gt; 或 FileResult（文件下载豁免）</summary>
     private static bool ReturnsROrFile(Type type)

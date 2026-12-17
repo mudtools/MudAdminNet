@@ -31,7 +31,9 @@ public sealed class IndexRunIsolationTests
     [Fact]
     public async Task 并发索引两次运行应各自独立不串文档与结果()
     {
-        var repository = Substitute.For<IAiKnowledgeRepository>();
+        var store = Substitute.For<IAiKnowledgeStore>();
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        var leaseStore = Substitute.For<IAiKnowledgeIndexLeaseStore>();
         IStoredFileReader fileReader = new YieldingFileReader();
         var extractor = Substitute.For<IDocumentTextExtractor>();
         var embedding = Substitute.For<IEmbeddingClient>();
@@ -50,8 +52,8 @@ public sealed class IndexRunIsolationTests
             return document;
         }
 
-        repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
-        repository.GetDocumentAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+        store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        documentStore.GetDocumentAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(call => NewDocument(call.Arg<long>()));
         catalog.FindAsync(ModelKey, Arg.Any<CancellationToken>())
             .Returns(new AiModelCatalogItem(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, 2));
@@ -93,8 +95,8 @@ public sealed class IndexRunIsolationTests
             IndexBatchSize = 1,
             FileNameEmbdWeight = 0
         });
-        var indexer = AiKnowledgeComposition.CreateIndexer(repository, fileReader, extractor, embedding, catalog,
-            mediator, ids, new KnowledgeChunker(ragOptions), ragOptions,
+        var indexer = AiKnowledgeComposition.CreateIndexer(store, documentStore, leaseStore, fileReader, extractor,
+            embedding, catalog, mediator, ids, new KnowledgeChunker(ragOptions), ragOptions,
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
 
         var results = await Task.WhenAll(indexer.IndexAsync(200), indexer.IndexAsync(201));

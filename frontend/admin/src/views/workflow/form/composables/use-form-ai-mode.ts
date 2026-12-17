@@ -1,10 +1,10 @@
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { ref } from 'vue';
 
 import { flowFormAiSchema } from '@/api/workflow/form';
 import { useI18n } from '@mud/ui/locales';
-import { stringifyFormRule } from '@mud/workflow/views/start';
+import { stringifyFormRule } from '@mud/workflow/core';
 import { message } from 'antdv-next';
 
 export interface FormAiModeDeps {

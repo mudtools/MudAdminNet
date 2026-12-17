@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { StartFormNode } from '@/services/start-form-schema';
+import type { StartFormNode } from '@/services/start-form';
 
 import { computed } from 'vue';
 

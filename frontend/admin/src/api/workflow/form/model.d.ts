@@ -1,6 +1,6 @@
 /**
  * 表单库契约：与后端 MudAdmin.Modules.Workflow/Dtos/FlowFormDtos.cs 1:1（camelCase）。
- * rule JSON 统一包装为 {schemaVersion, engine, engineVersion, rule, option}，由 rule-schema.ts 解析。
+ * rule JSON 统一包装为 {schemaVersion, engine, engineVersion, rule, option}，由 @mud/workflow/core 的 form-schema 解析。
  */
 
 import type { WorkflowFieldDescriptor } from '@mud/workflow/core';

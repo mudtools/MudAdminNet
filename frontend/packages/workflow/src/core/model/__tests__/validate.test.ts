@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { serializeConditionAst } from '../../condition-ast.js';
 import { deriveFieldDescriptor } from '../../form-field-descriptor.js';
 import { createBranchStep, createEmptyDocument } from '../types.js';
-import { validateDocument } from '../validate.js';
+import { validateDocument } from '../validation/index.js';
 
 const amountField = deriveFieldDescriptor({
   field: 'amount',

@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 public sealed partial class AiKnowledgePostRetrievalPipeline(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeRetrievalReadStore readStore,
     IRerankClient rerankClient,
     IOptions<AiRagOptions> ragOptions,
     ILogger<AiKnowledgePostRetrievalPipeline> logger)
@@ -44,7 +44,7 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
                 IReadOnlyDictionary<long, double> tagScores = importantFields.Count == 0
                     ? new Dictionary<long, double>()
                     : RankFeature.ComputeTagScores(request.Question, importantFields,
-                        await repository.ListDocumentMetadataAsync(rankFeatureKnowledgeIds,
+                        await readStore.ListDocumentMetadataAsync(rankFeatureKnowledgeIds,
                             candidates.Select(a => a.Row.DocumentId).Distinct().ToArray(), timeoutToken));
                 var before = candidates.Length;
                 candidates = RankFeature.Boost(candidates.Select(a => (a.Row, a.Score)).ToArray(),
@@ -188,7 +188,7 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
             IReadOnlyDictionary<long, ReadOnlyMemory<float>>? vectorMap = null;
             if (rag.EnableRedundancyFilter || rag.EnableMmr)
             {
-                vectorMap = await repository.ListChunkVectorsAsync(
+                vectorMap = await readStore.ListChunkVectorsAsync(
                     ordered.Select(a => a.Row.ChunkId).Distinct().ToArray(), ct);
             }
 

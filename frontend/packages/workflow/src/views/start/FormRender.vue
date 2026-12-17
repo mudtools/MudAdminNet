@@ -1,24 +1,24 @@
 <!--
-  通用在线表单渲染器：唯一渲染入口（白名单由 rule-schema.ts 保证）。
+  通用在线表单渲染器：唯一渲染入口（白名单由 @mud/workflow/core 表单 Schema 校验保证）。
   - 只在挂载后动态加载 @form-create/antdv-next，避免进入首屏
   - 不注册 html/raw/v-html 组件；不执行任何表达式或函数
   - 字段权限：hidden → 不渲染，readonly → 禁用（服务端仍会二次兜底）
 -->
 <script setup lang="ts">
-import type { FieldPermission } from './rule-schema';
+import type { FieldPermission } from '@mud/workflow/core';
 
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
-import { applyFormulaValues } from '@mud/workflow/core';
+import {
+  applyFieldPermissions,
+  applyFormulaValues,
+  parseFormRule,
+  stripHiddenFields,
+} from '@mud/workflow/core';
 import { Alert } from 'antdv-next';
 
 import { useWorkflowContext } from '../context.js';
 import { loadFormRuntime, waitForFormUploadTasks } from './form-runtime';
-import {
-  applyFieldPermissions,
-  parseFormRule,
-  stripHiddenFields,
-} from './rule-schema';
 
 const props = withDefaults(
   defineProps<{

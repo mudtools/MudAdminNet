@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FlowFormCategoryTreeVo } from '@/api/workflow/form/model';
 import type { WorkflowFormDesign } from '@mud/contracts/workflow';
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -14,7 +14,7 @@ import {
   parseFormRule,
   stringifyFormRule,
   validateFormRule,
-} from '@mud/workflow/views/start';
+} from '@mud/workflow/core';
 import { Alert, Button, Input, Spin, Tag, TreeSelect } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';

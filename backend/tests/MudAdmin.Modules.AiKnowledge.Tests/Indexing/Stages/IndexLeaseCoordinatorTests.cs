@@ -25,7 +25,8 @@ public sealed class IndexLeaseCoordinatorTests
     private const string ModelKey = "embedding";
     private static readonly DateTime Now = new(2026, 12, 16, 8, 0, 0, DateTimeKind.Utc);
 
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeStore _store = Substitute.For<IAiKnowledgeStore>();
+    private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly AiKnowledgeRow _knowledge;
     private readonly AiKnowledgeDocument _document;
@@ -40,8 +41,8 @@ public sealed class IndexLeaseCoordinatorTests
         _document.Id = DocumentId;
         _lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain", 10, 1, 1,
             Now.AddMinutes(5));
-        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
-        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
+        _store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
+        _documentStore.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
     }
 
     [Fact]
@@ -79,13 +80,13 @@ public sealed class IndexLeaseCoordinatorTests
     [Fact]
     public async Task 文档或知识库缺失或停用时不应发送抢占命令()
     {
-        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns((AiKnowledgeDocument?)null);
+        _documentStore.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns((AiKnowledgeDocument?)null);
 
         Assert.False((await CreateCoordinator().LoadAndClaimAsync(DocumentId, CancellationToken.None)).Claimed);
         await _mediator.DidNotReceive().Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
 
-        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
+        _documentStore.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
         _knowledge.Status = AiKnowledgeStatus.Disabled;
         Assert.False((await CreateCoordinator().LoadAndClaimAsync(DocumentId, CancellationToken.None)).Claimed);
         await _mediator.DidNotReceive().Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(),
@@ -174,7 +175,7 @@ public sealed class IndexLeaseCoordinatorTests
     }
 
     private IndexLeaseCoordinator CreateCoordinator()
-        => new(_repository, _mediator, NullLogger<IndexLeaseCoordinator>.Instance);
+        => new(_documentStore, _store, _mediator, NullLogger<IndexLeaseCoordinator>.Instance);
 
     private static AiKnowledgeIndexChunk[] SampleChunks() =>
         [new AiKnowledgeIndexChunk(1, "内容", 2, new ReadOnlyMemory<float>(new float[] { 1, 0 }))];

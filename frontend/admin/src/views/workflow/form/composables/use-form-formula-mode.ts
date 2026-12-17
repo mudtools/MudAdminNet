@@ -1,13 +1,13 @@
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { computed, ref } from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
 import {
   extractFormulaReferences,
+  validateFormRule,
   validateFormulaExpression,
 } from '@mud/workflow/core';
-import { validateFormRule } from '@mud/workflow/views/start';
 import { message } from 'antdv-next';
 
 export interface FormFormulaModeDeps {

@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 /// </para>
 /// </summary>
 public sealed class AiKnowledgeScopeResolver(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard) : IKnowledgeScopeResolver
 {
     public async Task<AiChatScope> ResolveAsync(long knowledgeBaseId, CancellationToken ct = default)
@@ -25,7 +25,7 @@ public sealed class AiKnowledgeScopeResolver(
             throw Unavailable();
         }
 
-        var knowledge = await repository.GetAsync(knowledgeBaseId, ct);
+        var knowledge = await store.GetAsync(knowledgeBaseId, ct);
         if (knowledge is null
             || !await accessGuard.CanAccessAsync(knowledgeBaseId, AiKnowledgeResourceAccess.ReadBit, ct))
         {

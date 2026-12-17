@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 public sealed partial class QueryEmbeddingService(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeRetrievalReadStore readStore,
     IAiModelCatalog modelCatalog,
     IEmbeddingClient embeddingClient,
     IEnumerable<IAiKnowledgeQueryExpander> queryExpanders,
@@ -22,7 +22,7 @@ public sealed partial class QueryEmbeddingService(
         {
             return null;
         }
-        var enabled = (await repository.ListQueryExpansionSettingsAsync(knowledgeIds, ct))
+        var enabled = (await readStore.ListQueryExpansionSettingsAsync(knowledgeIds, ct))
             .Where(static setting => setting.Enabled)
             .ToArray();
         if (enabled.Length == 0)

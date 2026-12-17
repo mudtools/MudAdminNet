@@ -33,7 +33,7 @@ try
         .UseConnectionString(options.DataType, options.ConnectionString)
         .UseAutoSyncStructure(false)
         .Build();
-    fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
+    fsql.ConfigureEntityMappings(typeof(FreeSqlEntityMappings).Assembly, options.Assemblies.ToArray());
     fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
 
     EnsureRoles(fsql);

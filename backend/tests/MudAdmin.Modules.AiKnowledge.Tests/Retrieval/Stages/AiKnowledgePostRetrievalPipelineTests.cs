@@ -79,10 +79,10 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
             EnableLostInMiddle = false
         };
         var plan = CreatePlan(rag);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, ReadOnlyMemory<float>>());
-        var pipeline = new AiKnowledgePostRetrievalPipeline(repository, Substitute.For<IRerankClient>(),
+        var pipeline = new AiKnowledgePostRetrievalPipeline(readStore, Substitute.For<IRerankClient>(),
             Options.Create(rag), NullLogger<AiKnowledgePostRetrievalPipeline>.Instance);
         var embedding = new QueryEmbeddingResult(
             new Dictionary<string, AiModelCatalogItem>(),
@@ -107,11 +107,11 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
     {
         var rag = new AiRagOptions { RerankEnabled = false };
         var plan = CreatePlan(rag, rankFeatureEnabled: true, metadataSchemaJson: """[{"key":"dept"}]""");
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListDocumentMetadataAsync(Arg.Any<IReadOnlyCollection<long>>(),
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListDocumentMetadataAsync(Arg.Any<IReadOnlyCollection<long>>(),
                 Arg.Any<IReadOnlyCollection<long>?>(), Arg.Any<CancellationToken>())
             .Returns([]);
-        var pipeline = new AiKnowledgePostRetrievalPipeline(repository, Substitute.For<IRerankClient>(),
+        var pipeline = new AiKnowledgePostRetrievalPipeline(readStore, Substitute.For<IRerankClient>(),
             Options.Create(rag), NullLogger<AiKnowledgePostRetrievalPipeline>.Instance);
         var first = Row(900, page: 1, heading: "第一章");
         var second = Row(901);
@@ -128,10 +128,10 @@ public sealed class AiKnowledgePostRetrievalPipelineTests
 
     private static AiKnowledgePostRetrievalPipeline CreatePipeline(AiRagOptions rag, IRerankClient? rerank = null)
     {
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, ReadOnlyMemory<float>>());
-        return new AiKnowledgePostRetrievalPipeline(repository, rerank ?? Substitute.For<IRerankClient>(),
+        return new AiKnowledgePostRetrievalPipeline(readStore, rerank ?? Substitute.For<IRerankClient>(),
             Options.Create(rag), NullLogger<AiKnowledgePostRetrievalPipeline>.Instance);
     }
 

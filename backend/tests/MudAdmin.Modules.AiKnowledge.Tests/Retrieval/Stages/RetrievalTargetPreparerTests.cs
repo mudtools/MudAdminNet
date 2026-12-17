@@ -46,17 +46,17 @@ public sealed class RetrievalTargetPreparerTests
     {
         using var db = new TestSqliteDatabase("target_preparer_meta");
         var guard = await CreateGuardAsync(db, ownerId: 7);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeRetrievalSetting(KnowledgeId, null, null, false, """[{"key":"dept"}]""")]);
-        repository.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([Target()]);
         var trace = new RetrievalTraceCollector();
         var request = Request() with
         {
             MetadataFilter = new AiMetadataFilter([new AiMetadataFilterCondition("dept", "=", "财务")])
         };
-        var preparer = CreatePreparer(guard, repository, HealthyCatalog(),
+        var preparer = CreatePreparer(guard, readStore, HealthyCatalog(),
             rag: new AiRagOptions { MetadataFilterEnabled = false });
 
         var plan = await preparer.PrepareAsync(request, trace, CancellationToken.None);
@@ -71,15 +71,15 @@ public sealed class RetrievalTargetPreparerTests
     {
         using var db = new TestSqliteDatabase("target_preparer_health");
         var guard = await CreateGuardAsync(db, ownerId: 7);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([]);
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeHealth(KnowledgeId, "停用库", false, false, true, 2, 0, 0, 0, 0)]);
 
         var exception = await Assert.ThrowsAsync<MudAdmin.SharedKernel.Exceptions.ServiceException>(() =>
-            CreatePreparer(guard, repository, catalog)
+            CreatePreparer(guard, readStore, catalog)
                 .PrepareAsync(Request(), NoTrace(), CancellationToken.None));
 
         Assert.Contains("停用库", exception.Message);
@@ -90,17 +90,17 @@ public sealed class RetrievalTargetPreparerTests
     {
         using var db = new TestSqliteDatabase("target_preparer_visible");
         var guard = await CreateGuardAsync(db, ownerId: 7);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([
                 new AiKnowledgeRetrievalSetting(KnowledgeId, 0.4, false),
                 new AiKnowledgeRetrievalSetting(999, 0.9, true)
             ]);
-        repository.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([Target()]);
         var request = Request(topK: AiRagOptions.MaxRetrievalCandidates + 10);
 
-        using var plan = await CreatePreparer(guard, repository, HealthyCatalog())
+        using var plan = await CreatePreparer(guard, readStore, HealthyCatalog())
             .PrepareAsync(request, NoTrace(), CancellationToken.None);
 
         Assert.NotNull(plan);
@@ -119,9 +119,9 @@ public sealed class RetrievalTargetPreparerTests
     }
 
     private static RetrievalTargetPreparer CreatePreparer(IAiKnowledgeAccessGuard guard,
-        IAiKnowledgeRepository? repository = null, IAiKnowledgeCatalog? catalog = null,
+        IAiKnowledgeRetrievalReadStore? readStore = null, IAiKnowledgeCatalog? catalog = null,
         AiRagOptions? rag = null)
-        => new(repository ?? Substitute.For<IAiKnowledgeRepository>(), catalog ?? HealthyCatalog(), guard,
+        => new(readStore ?? Substitute.For<IAiKnowledgeRetrievalReadStore>(), catalog ?? HealthyCatalog(), guard,
             Options.Create(rag ?? new AiRagOptions { HybridSearchEnabled = false }),
             NullLogger<RetrievalTargetPreparer>.Instance);
 

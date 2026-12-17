@@ -30,7 +30,7 @@ try
         .UseConnectionString(options.DataType, options.ConnectionString)
         .UseAutoSyncStructure(false)
         .Build();
-    fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
+    fsql.ConfigureEntityMappings(typeof(FreeSqlEntityMappings).Assembly, options.Assemblies.ToArray());
 
     var contributors = InstallSeedCatalog.LoadContributors(options.Assemblies);
     var bundles = InstallSeedCatalog.BuildBundles(contributors, options.Assemblies);

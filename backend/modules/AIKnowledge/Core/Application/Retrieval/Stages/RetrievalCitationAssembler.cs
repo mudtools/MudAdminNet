@@ -7,13 +7,13 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 public sealed class RetrievalCitationAssembler(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeRetrievalReadStore readStore,
     IOptions<AiRagOptions> ragOptions)
 {
     public async Task<CitationCandidate[]> ResolveCandidatesAsync(IReadOnlyList<AiVectorMatch> best,
         CancellationToken timeoutToken)
     {
-        var rows = await repository.ListReadyCitationRowsAsync(best.Select(a => a.ChunkId).ToArray(),
+        var rows = await readStore.ListReadyCitationRowsAsync(best.Select(a => a.ChunkId).ToArray(),
             timeoutToken);
         if (rows.Count == 0)
         {
@@ -46,7 +46,7 @@ public sealed class RetrievalCitationAssembler(
             IReadOnlyDictionary<(long DocumentId, string ParentKey), string> parents;
             try
             {
-                parents = await repository.ListParentContentsAsync(
+                parents = await readStore.ListParentContentsAsync(
                     groupedRows.Select(a => a.DocumentId).Distinct().ToArray(),
                     groupedRows.Select(a => a.ParentKey!).Distinct().ToArray(), timeoutToken);
             }

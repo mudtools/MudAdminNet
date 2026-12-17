@@ -30,14 +30,14 @@ public sealed class RetrievalRunIsolationTests
         await db.Fsql.Insert(row).ExecuteAffrowsAsync();
         var currentUser = new FixedAiUser(7);
         var guard = AiKnowledgeAccessGuardFactory.Create(db.Fsql, currentUser);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([]);
-        repository.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeRetrievalTarget(KnowledgeId, DocumentId, 1,
                 new AiVectorTargetSnapshot(400, KnowledgeId, DocumentId, 1, 1, AiVectorStoreOptions.BuiltIn,
                     Collection, 2, ModelKey))]);
-        repository.ListReadyCitationRowsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListReadyCitationRowsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var ids = call.ArgAt<IReadOnlyCollection<long>>(0);
@@ -46,7 +46,7 @@ public sealed class RetrievalRunIsolationTests
                     null, null, null)).ToArray();
                 return Task.FromResult<IReadOnlyList<AiKnowledgeCitationRow>>(rows);
             });
-        repository.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<long, ReadOnlyMemory<float>>>(
                 new Dictionary<long, ReadOnlyMemory<float>>()));
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
@@ -68,9 +68,10 @@ public sealed class RetrievalRunIsolationTests
             EnableLostInMiddle = false,
             MaxContextTokens = 0
         });
-        var pipeline = AiKnowledgeComposition.CreateRetrievalPipeline(repository, catalog, models, embedding,
+        var pipeline = AiKnowledgeComposition.CreateRetrievalPipeline(readStore,
+            Substitute.For<IAiKnowledgeKeywordSearch>(), catalog, models, embedding,
             Substitute.For<IRerankClient>(), resolver, guard, options);
-        var previewer = new AiKnowledgePreviewer(pipeline, new AiKnowledgePreviewMapper(repository), currentUser);
+        var previewer = new AiKnowledgePreviewer(pipeline, new AiKnowledgePreviewMapper(readStore), currentUser);
         var retriever = new AiKnowledgeRetriever(pipeline);
 
         var previewTask = previewer.PreviewAsync(new MudAdmin.Modules.AiKnowledge.Dtos.AiKnowledgePreviewBo

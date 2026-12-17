@@ -442,12 +442,12 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         return guard;
     }
 
-    private Application.Ports.IAiKnowledgeRepository Repository(long knowledgeId)
+    private Application.Ports.IAiKnowledgeStore Repository(long knowledgeId)
     {
-        var repository = Substitute.For<Application.Ports.IAiKnowledgeRepository>();
+        var store = Substitute.For<Application.Ports.IAiKnowledgeStore>();
         var knowledge = _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == knowledgeId).First();
-        repository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+        store.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<AiKnowledgeRow?>(knowledge));
-        return repository;
+        return store;
     }
 }

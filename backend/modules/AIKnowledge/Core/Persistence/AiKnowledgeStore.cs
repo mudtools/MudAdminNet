@@ -1,0 +1,169 @@
+using FreeSql;
+
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Options;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.Persistence;
+
+public sealed class AiKnowledgeStore(
+    IFreeSql fsql,
+    TimeProvider timeProvider,
+    AiKnowledgeQueryScope queryScope,
+    AiKnowledgeVectorOutboxWriter outboxWriter,
+    IOptions<AiRagOptions> ragOptions) : IAiKnowledgeStore
+{
+    public async Task<AiKnowledgeRow?> GetAsync(long id, CancellationToken ct = default)
+    {
+        var select = await queryScope.ApplyPermissionsAsync(fsql.Select<AiKnowledgeRow>().Where(a => a.Id == id), ct);
+        return await select.FirstAsync(ct);
+    }
+
+    public Task<bool> ExistsByNameAsync(string name, long? excludeId, CancellationToken ct = default)
+    {
+        var target = name.Trim();
+        var select = fsql.Select<AiKnowledgeRow>().Where(a => a.Name == target);
+        if (excludeId is { } id)
+        {
+            select = select.Where(a => a.Id != id);
+        }
+        return select.AnyAsync(ct);
+    }
+
+    public async Task AddAsync(AiKnowledgeRow entity, CancellationToken ct = default)
+    {
+        await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
+        AggregateEvents.MarkSaved(entity);
+    }
+
+    public async Task<bool> UpdateAsync(AiKnowledgeRow entity, bool requiresReindex, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        if (!await queryScope.IsVisibleAsync(fsql, entity.Id, ct))
+        {
+            return false;
+        }
+        var currentVersion = entity.Version ?? 1;
+        var affected = await fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.Name, entity.Name)
+            .Set(a => a.Description, entity.Description)
+            .Set(a => a.EmbeddingModelKey, entity.EmbeddingModelKey)
+            .Set(a => a.RerankModelKey, entity.RerankModelKey)
+            .Set(a => a.Status, entity.Status)
+            .Set(a => a.ChunkTargetChars, entity.ChunkTargetChars)
+            .Set(a => a.ChunkOverlapChars, entity.ChunkOverlapChars)
+            .Set(a => a.MetadataSchemaJson, entity.MetadataSchemaJson)
+            .Set(a => a.ChunkingPreset, entity.ChunkingPreset)
+            .Set(a => a.ChunkOverlapPercent, entity.ChunkOverlapPercent)
+            .Set(a => a.AutoQuestions, entity.AutoQuestions)
+            .Set(a => a.ParentChild, entity.ParentChild)
+            .Set(a => a.VectorSimilarityWeight, entity.VectorSimilarityWeight)
+            .Set(a => a.VectorOnly, entity.VectorOnly)
+            .Set(a => a.RankFeatureEnabled, entity.RankFeatureEnabled)
+            .Set(a => a.TableRowsPerChunk, entity.TableRowsPerChunk)
+            .Set(a => a.QueryExpansionEnabled, entity.QueryExpansionEnabled)
+            .Set(a => a.QueryExpansionModelKey, entity.QueryExpansionModelKey)
+            .Set(a => a.DefaultOcrMode, entity.DefaultOcrMode)
+            .Set(a => a.VisualModelKey, entity.VisualModelKey)
+            .Set(a => a.Version, currentVersion + 1)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == entity.Id && a.Version == currentVersion)
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            return false;
+        }
+        if (requiresReindex)
+        {
+            await fsql.Update<AiKnowledgeDocument>()
+                .Set(a => a.Status, AiKnowledgeDocumentStatus.Pending)
+                .Set(a => new AiKnowledgeDocument
+                {
+                    IndexGeneration = a.IndexGeneration + 1,
+                    Version = (a.Version ?? 1) + 1,
+                    VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
+                    VectorSyncError = null,
+                    IndexStage = AiKnowledgeIndexProgress.StageIdle,
+                    IndexProgress = 0,
+                    CancelRequested = false
+                })
+                .Set(a => a.Attempts, 0)
+                .Set(a => a.LeaseUntil, null)
+                .Set(a => a.LastError, null)
+                .Set(a => a.ChunkCount, 0)
+                .Set(a => a.IndexedAt, null)
+                .Set(a => a.UpdateTime, nowUtc)
+                .Where(a => a.KnowledgeId == entity.Id)
+                .ExecuteAffrowsAsync(ct);
+            await outboxWriter.CreateDeleteTombstonesAsync(entity.Id, null, nowUtc,
+                TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+            await outboxWriter.SupersedeOutboxesAsync(entity.Id, null, ct);
+        }
+        entity.Version = currentVersion + 1;
+        entity.UpdateTime = nowUtc;
+        AggregateEvents.MarkSaved(entity);
+        return true;
+    }
+
+    /// <summary>
+    /// 仅推进知识库并发版本（不改其它字段）：用于授权等"资源行未变但需串行化"的写路径，
+    /// 使并发基于同一期望版本的第二次保存触发 ConcurrencyConflictException，避免静默覆盖。
+    /// </summary>
+    public async Task<bool> TouchVersionAsync(long id, int expectedVersion, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.Version, expectedVersion + 1)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == id && a.Version == expectedVersion && a.DelFlag == "0")
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
+
+    public async Task<bool> DeleteAsync(AiKnowledgeRow entity, CancellationToken ct = default)
+    {
+        if (!await queryScope.IsVisibleAsync(fsql, entity.Id, ct))
+        {
+            return false;
+        }
+        var currentVersion = entity.Version ?? 1;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var affected = await fsql.Update<AiKnowledgeRow>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.Version, currentVersion + 1)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Id == entity.Id && a.Version == currentVersion)
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            return false;
+        }
+        await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
+            .Set(a => new AiKnowledgeDocument
+            {
+                Version = (a.Version ?? 1) + 1,
+                LeaseUntil = null,
+                UpdateTime = now
+            })
+            .Where(a => a.KnowledgeId == entity.Id)
+            .ExecuteAffrowsAsync(ct);
+        await outboxWriter.CreateDeleteTombstonesAsync(entity.Id, null, now,
+            TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+        await outboxWriter.SupersedeOutboxesAsync(entity.Id, null, ct);
+        // 连同逻辑删除的历史文档一并物理清理（DisableGlobalFilter），避免删库后残留孤行。
+        await fsql.Delete<AiKnowledgeChunk>().Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeDocument>().DisableGlobalFilter()
+            .Where(a => a.KnowledgeId == entity.Id).ExecuteAffrowsAsync(ct);
+        entity.DelFlag = "1";
+        entity.Version = currentVersion + 1;
+        entity.UpdateTime = now;
+        AggregateEvents.MarkSaved(entity);
+        return true;
+    }
+}

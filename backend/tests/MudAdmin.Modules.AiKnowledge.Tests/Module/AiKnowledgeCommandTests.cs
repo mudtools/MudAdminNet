@@ -44,12 +44,12 @@ public sealed class AiKnowledgeCommandTests
             .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
         models.FindAsync("rerank-bge", Arg.Any<CancellationToken>())
             .Returns(new AiModelCatalogItem(2, "rerank-bge", "重排模型", AiModelTypes.Rerank, false, true, 60, 0));
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ExistsByNameAsync("测试知识库", null, Arg.Any<CancellationToken>()).Returns(false);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.ExistsByNameAsync("测试知识库", null, Arg.Any<CancellationToken>()).Returns(false);
         AiKnowledgeRow? saved = null;
-        repository.AddAsync(Arg.Do<AiKnowledgeRow>(row => saved = row), Arg.Any<CancellationToken>())
+        store.AddAsync(Arg.Do<AiKnowledgeRow>(row => saved = row), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
-        var handler = new AddAiKnowledgeCommandHandler(repository, models, new StubUser(7),
+        var handler = new AddAiKnowledgeCommandHandler(store, models, new StubUser(7),
             CreateCodeGenerator(), Options.Create(new AiRagOptions()));
 
         await handler.Handle(new AddAiKnowledgeCommand(new AiKnowledgeBo
@@ -71,8 +71,8 @@ public sealed class AiKnowledgeCommandTests
             .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
         models.FindAsync("rerank-bge", Arg.Any<CancellationToken>())
             .Returns(new AiModelCatalogItem(2, "rerank-bge", "重排模型", AiModelTypes.Rerank, false, false, 60, 0));
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        var handler = new AddAiKnowledgeCommandHandler(repository, models, new StubUser(7),
+        var store = Substitute.For<IAiKnowledgeStore>();
+        var handler = new AddAiKnowledgeCommandHandler(store, models, new StubUser(7),
             CreateCodeGenerator(), Options.Create(new AiRagOptions()));
 
         // 未配置/停用模型
@@ -93,7 +93,7 @@ public sealed class AiKnowledgeCommandTests
                 Name = "类型不符库", EmbeddingModelKey = "embedding", RerankModelKey = "embedding"
             }), default));
 
-        await repository.DidNotReceive().AddAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
+        await store.DidNotReceive().AddAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -120,11 +120,11 @@ public sealed class AiKnowledgeCommandTests
         var document = AiKnowledgeDocument.Create(100, 7001, "直传.txt", "text/plain", 10, 1,
             $"T{Guid.NewGuid():N}");
         document.Id = 9001;
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
-        repository.DeleteDocumentAsync(100, 9001, Arg.Any<CancellationToken>()).Returns(true);
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        documentStore.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
+        documentStore.DeleteDocumentAsync(100, 9001, Arg.Any<CancellationToken>()).Returns(true);
         var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
-        var handler = new DeleteAiKnowledgeDocumentCommandHandler(repository,
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
 
@@ -138,11 +138,11 @@ public sealed class AiKnowledgeCommandTests
         var document = AiKnowledgeDocument.Create(100, 7002, "导入.txt", "text/plain", 10, 1,
             $"T{Guid.NewGuid():N}", 910);
         document.Id = 9002;
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
-        repository.DeleteDocumentAsync(100, 9002, Arg.Any<CancellationToken>()).Returns(true);
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        documentStore.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
+        documentStore.DeleteDocumentAsync(100, 9002, Arg.Any<CancellationToken>()).Returns(true);
         var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
-        var handler = new DeleteAiKnowledgeDocumentCommandHandler(repository,
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
 
@@ -155,9 +155,9 @@ public sealed class AiKnowledgeCommandTests
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, "old-model", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
-        repository.UpdateAsync(Arg.Any<AiKnowledgeRow>(), true, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.UpdateAsync(Arg.Any<AiKnowledgeRow>(), true, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(true);
         var models = Substitute.For<IAiModelCatalog>();
         models.FindAsync("new-model", Arg.Any<CancellationToken>())
@@ -168,7 +168,7 @@ public sealed class AiKnowledgeCommandTests
             {
                 [100] = new(100, 0, 1, 0, [], [], [])
             });
-        var handler = new UpdateAiKnowledgeCommandHandler(repository, models, references,
+        var handler = new UpdateAiKnowledgeCommandHandler(store, models, references,
             Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System, Options.Create(new AiRagOptions()));
         var command = new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
         {
@@ -179,7 +179,7 @@ public sealed class AiKnowledgeCommandTests
         });
 
         await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(command, default));
-        await repository.DidNotReceive().UpdateAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<bool>(),
+        await store.DidNotReceive().UpdateAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<bool>(),
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
 
         references.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -188,7 +188,7 @@ public sealed class AiKnowledgeCommandTests
                 [100] = new(100, 0, 0, 0, [], [], [])
             });
         Assert.Equal(100, await handler.Handle(command, default));
-        await repository.Received(1).UpdateAsync(Arg.Any<AiKnowledgeRow>(), true, Arg.Any<DateTime>(),
+        await store.Received(1).UpdateAsync(Arg.Any<AiKnowledgeRow>(), true, Arg.Any<DateTime>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -197,9 +197,9 @@ public sealed class AiKnowledgeCommandTests
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
-        repository.UpdateAsync(Arg.Any<AiKnowledgeRow>(), false, Arg.Any<DateTime>(),
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.UpdateAsync(Arg.Any<AiKnowledgeRow>(), false, Arg.Any<DateTime>(),
             Arg.Any<CancellationToken>()).Returns(true);
         var references = Substitute.For<IAiAgentKnowledgeStore>();
         references.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -207,7 +207,7 @@ public sealed class AiKnowledgeCommandTests
             {
                 [100] = new(100, 1, 0, 0, [], [], [])
             });
-        var handler = new SetAiKnowledgeStatusCommandHandler(repository,
+        var handler = new SetAiKnowledgeStatusCommandHandler(store,
             Substitute.For<IAiKnowledgeAccessGuard>(), references, TimeProvider.System);
 
         await Assert.ThrowsAsync<ServiceException>(async () =>
@@ -219,7 +219,7 @@ public sealed class AiKnowledgeCommandTests
                 [100] = new(100, 0, 0, 2, [], [], [])
             });
         Assert.Equal(100, await handler.Handle(new SetAiKnowledgeStatusCommand(100, 1, false), default));
-        await repository.Received(1).UpdateAsync(Arg.Any<AiKnowledgeRow>(), false, Arg.Any<DateTime>(),
+        await store.Received(1).UpdateAsync(Arg.Any<AiKnowledgeRow>(), false, Arg.Any<DateTime>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -228,10 +228,11 @@ public sealed class AiKnowledgeCommandTests
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
-        repository.DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>()).Returns(true);
-        repository.ListDirectDocumentOssIdsAsync(100, Arg.Any<CancellationToken>()).Returns([55L]);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>()).Returns(true);
+        documentStore.ListDirectDocumentOssIdsAsync(100, Arg.Any<CancellationToken>()).Returns([55L]);
         var references = Substitute.For<IAiAgentKnowledgeStore>();
         references.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>
@@ -240,12 +241,12 @@ public sealed class AiKnowledgeCommandTests
             });
         var grants = Substitute.For<IResourceGrantService>();
         var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
-        var handler = new DeleteAiKnowledgeCommandHandler(repository, references,
+        var handler = new DeleteAiKnowledgeCommandHandler(store, documentStore, references,
             Substitute.For<IAiKnowledgeAccessGuard>(), grants, fileStore,
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
 
         Assert.True(await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
-        await repository.Received(1).DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
+        await store.Received(1).DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
         await fileStore.Received(1).DeleteAsync(55, Arg.Any<CancellationToken>());
     }
 
@@ -254,22 +255,22 @@ public sealed class AiKnowledgeCommandTests
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = 100;
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
         var references = Substitute.For<IAiAgentKnowledgeStore>();
         references.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>
             {
                 [100] = new(100, 1, 0, 0, [], [], [])
             });
-        var handler = new DeleteAiKnowledgeCommandHandler(repository, references,
-            Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IResourceGrantService>(),
+        var handler = new DeleteAiKnowledgeCommandHandler(store, Substitute.For<IAiKnowledgeDocumentStore>(),
+            references, Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IResourceGrantService>(),
             Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>(),
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
 
         await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
-        await repository.DidNotReceive().DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
+        await store.DidNotReceive().DeleteAsync(Arg.Any<AiKnowledgeRow>(), Arg.Any<CancellationToken>());
     }
 
     private static IBillCodeGenerator CreateCodeGenerator()

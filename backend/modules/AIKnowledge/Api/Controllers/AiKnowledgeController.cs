@@ -33,7 +33,7 @@ public sealed class AiKnowledgeController(
     IDocumentTextExtractor textExtractor,
     IExcelExporter excelExporter,
     IExportNaming exportNaming,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeRetrievalReadStore readStore,
     IOptions<AiRagOptions> ragOptions) : ControllerBase
 {
     /// <summary>管理后台客户端标识；治理端原文下载不受"已被已发布智能体引用"约束。</summary>
@@ -333,7 +333,7 @@ public sealed class AiKnowledgeController(
         }
         // 查询增强是库级策略：前端隐藏选项不能成为绕过手段，服务端必须拒掉无库开启的请求。
         if (body.EnableQueryExpansion
-            && !(await repository.ListQueryExpansionSettingsAsync(knowledgeIds, ct)).Any(static setting => setting.Enabled))
+            && !(await readStore.ListQueryExpansionSettingsAsync(knowledgeIds, ct)).Any(static setting => setting.Enabled))
         {
             throw new ServiceException("所选知识库均未开启查询增强，请关闭该选项");
         }

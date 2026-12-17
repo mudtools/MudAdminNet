@@ -1,7 +1,7 @@
 <!-- 表单库薄壳：负责路由加载、权限、保存/发布与离开确认，编辑能力由受控组件承载 -->
 <script setup lang="ts">
 import type { FlowFormVo } from '@/api/workflow/form/model';
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
@@ -18,7 +18,7 @@ import {
   parseFormRule,
   stringifyFormRule,
   validateFormRule,
-} from '@mud/workflow/views/start';
+} from '@mud/workflow/core';
 import { Alert, Button, message, Space, Spin, Tag } from 'antdv-next';
 
 import WorkflowFormDesigner from './components/WorkflowFormDesigner.vue';

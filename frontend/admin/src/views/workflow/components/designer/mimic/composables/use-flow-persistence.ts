@@ -16,15 +16,13 @@ import { computed, nextTick, ref } from 'vue';
 
 import { saveDesignerJson } from '@/api/workflow/designer';
 import {
+  emptyFormRule,
   mergeNodeEvents,
+  parseFormRule,
   serializeDocument,
+  stringifyFormRule,
   toBusinessFormDescriptorInput,
 } from '@mud/workflow/core';
-import {
-  emptyFormRule,
-  parseFormRule,
-  stringifyFormRule,
-} from '@mud/workflow/views/start';
 
 /** 雪花 ID 保持字符串精度；非数字历史标识退回自然顺序。 */
 export function parseDesignSchema(value: WorkflowFormDesign['schema']) {

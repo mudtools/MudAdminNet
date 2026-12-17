@@ -10,7 +10,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 在线表单 rule JSON 校验器（唯一服务端入口）门面：公开签名与嵌套类型保持不变，
 /// 实现按职责拆分到 <c>Forms/Validation</c> 下的规则类（结构/数据/联动/公式/值/字段访问）。
 ///
-/// 契约与前端 <c>rule-schema.ts</c> 共用 <c>workflow-rule-fixture.json</c> 样例，两侧各自锁定。
+/// 契约与前端 <c>@mud/workflow/core</c> 的 form-schema 共用 <c>workflow-rule-fixture.json</c> 样例，两侧各自锁定。
 /// </summary>
 public static class WorkflowFormRuleValidator
 {

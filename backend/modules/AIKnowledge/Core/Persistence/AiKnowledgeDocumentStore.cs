@@ -1,0 +1,189 @@
+using FreeSql;
+
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
+
+namespace MudAdmin.Modules.AiKnowledge.Persistence;
+
+public sealed class AiKnowledgeDocumentStore(
+    IFreeSql fsql,
+    TimeProvider timeProvider,
+    AiKnowledgeQueryScope queryScope,
+    AiKnowledgeVectorOutboxWriter outboxWriter,
+    IDocumentKnowledgeImportGuard documentImportGuard,
+    IOptions<AiRagOptions> ragOptions) : IAiKnowledgeDocumentStore
+{
+    public async Task<AiKnowledgeDocument?> GetDocumentAsync(long id, CancellationToken ct = default)
+        => await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == id).FirstAsync(ct);
+
+    public async Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default)
+        => await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
+
+    public async Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
+        Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var knowledgeIds = request.KnowledgeIds.Distinct().ToArray();
+        if (knowledgeIds.Length == 0)
+        {
+            return 0;
+        }
+        if (!await documentImportGuard.LockAvailableAsync(request.DocumentId, ct))
+        {
+            return 0;
+        }
+        var enabledIds = await fsql.Select<AiKnowledgeRow>()
+            .Where(a => knowledgeIds.Contains(a.Id) && a.Status == AiKnowledgeStatus.Enabled)
+            .ToListAsync(a => a.Id, ct);
+        var imported = 0;
+        foreach (var knowledgeId in enabledIds)
+        {
+            // 忽略逻辑删除过滤器：软删的历史导入行仍占用 (source_document_id, knowledge_id) 唯一索引，
+            // 若无视它们会引发唯一索引冲突；检测到软删行即视为已导入，跳过即可。
+            var exists = await fsql.Select<AiKnowledgeDocument>()
+                .DisableGlobalFilter()
+                .Where(a => a.SourceDocumentId == request.DocumentId && a.KnowledgeId == knowledgeId)
+                .AnyAsync(ct);
+            if (exists)
+            {
+                continue;
+            }
+            var code = await allocateCode(ct);
+            var document = AiKnowledgeDocument.Create(knowledgeId, request.OssId, request.FileName,
+                request.ContentType, request.FileSize, request.OperatorId, code, request.DocumentId);
+            document.CreateBy = request.OperatorId;
+            document.CreateTime = nowUtc;
+            await fsql.Insert(document).ExecuteAffrowsAsync(ct);
+            imported++;
+        }
+        return imported;
+    }
+
+    public async Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default)
+    {
+        if (!await queryScope.IsVisibleAsync(fsql, knowledgeId, ct))
+        {
+            return false;
+        }
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        // 逻辑删除文档（保留行用于审计/后续恢复入口）：置 del_flag='1' 并经全局过滤器在所有查询中隐藏。
+        var softDeleted = await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
+            .Set(a => new AiKnowledgeDocument
+            {
+                Version = (a.Version ?? 1) + 1,
+                LeaseUntil = null,
+                UpdateTime = now
+            })
+            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId && a.DelFlag == "0")
+            .ExecuteAffrowsAsync(ct);
+        if (softDeleted == 0)
+        {
+            return false;
+        }
+        await outboxWriter.CreateDeleteTombstonesAsync(knowledgeId, documentId, now,
+            TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+        await outboxWriter.SupersedeOutboxesAsync(knowledgeId, documentId, ct);
+        // 分段物理删除：删除后检索（含手写全文/trigram SQL）不再命中，避免软删文档的旧分段泄漏。
+        await fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId,
+        CancellationToken ct = default)
+        // 含逻辑删除的直传文档：删除知识库时一并清理其 OSS，避免软删文档的对象存储成为孤儿。
+        => await fsql.Select<AiKnowledgeDocument>()
+            .DisableGlobalFilter()
+            .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == null)
+            .ToListAsync(a => a.OssId, ct);
+
+    public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        if (!await queryScope.IsVisibleAsync(fsql, knowledgeId, ct))
+        {
+            return false;
+        }
+        var document = await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId).FirstAsync(ct);
+        if (document is null)
+        {
+            return false;
+        }
+        document.Reprocess(nowUtc, ocrMode);
+        var affected = await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.Status, document.Status)
+            .Set(a => a.IndexGeneration, document.IndexGeneration)
+            .Set(a => a.Attempts, 0)
+            .Set(a => a.LeaseUntil, null)
+            .Set(a => a.LastError, null)
+            .Set(a => a.ChunkCount, 0)
+            .Set(a => a.IndexedAt, null)
+            .Set(a => new AiKnowledgeDocument
+            {
+                VectorSyncStatus = AiKnowledgeVectorSyncStatus.Pending,
+                VectorSyncError = null,
+                OcrMode = document.OcrMode,
+                OcrApplied = false,
+                OcrPages = null,
+                UnreadablePages = null,
+                OcrFailureKind = null,
+                IndexStage = AiKnowledgeIndexProgress.StageIdle,
+                IndexProgress = 0,
+                CancelRequested = false
+            })
+            .Set(a => a.Version, (document.Version ?? 1) + 1)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == document.Id && a.Version == document.Version)
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            throw new ConcurrencyConflictException();
+        }
+        document.Version = (document.Version ?? 1) + 1;
+        document.UpdateTime = nowUtc;
+        await outboxWriter.CreateUnpublishedDeleteTombstonesAsync(document.Id, document.PublishedTargetId, nowUtc,
+            TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
+        await outboxWriter.SupersedeOutboxesAsync(knowledgeId, documentId, ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
+        CancellationToken ct = default)
+        // 只扫描「启用且未软删」知识库：停用库不会被索引器 Claim（IndexAsync 直接返回），
+        // 若仍进入批次会按 UpdateTime 排序长期占满前 N 条，把启用库的新文档饿死。
+        => await fsql.Select<AiKnowledgeDocument, AiKnowledgeRow>()
+            .InnerJoin((document, knowledge) => document.KnowledgeId == knowledge.Id)
+            .Where((document, knowledge) => knowledge.Status == AiKnowledgeStatus.Enabled
+                                            && knowledge.DelFlag == "0"
+                                            && (document.Status == AiKnowledgeDocumentStatus.Pending
+                                                || (document.Status == AiKnowledgeDocumentStatus.Processing
+                                                    && document.LeaseUntil <= nowUtc)))
+            .OrderBy((document, knowledge) => document.UpdateTime)
+            .OrderBy((document, knowledge) => document.Id)
+            .Limit(batchSize)
+            .ToListAsync((document, knowledge) => document.Id, ct);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId,
+        int generation, CancellationToken ct = default)
+    {
+        if (documentId <= 0 || generation <= 0)
+        {
+            return [];
+        }
+        return await fsql.Select<AiKnowledgeChunk>()
+            .Where(a => a.DocumentId == documentId && a.IndexGeneration == generation)
+            .OrderBy(a => a.ChunkNo)
+            .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
+                a.StartPosition, a.EndPosition, a.Heading, a.Page, a.Top, a.Left, a.ParentKey, a.IsVisible,
+                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary), ct);
+    }
+}
