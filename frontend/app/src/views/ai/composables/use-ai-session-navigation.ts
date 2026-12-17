@@ -11,6 +11,8 @@ import { Dialog, showToast } from '@/adapters/mobile-ui';
 import { errorMessage } from '@/utils/errors';
 import { selectVisibleSessions } from '@mud/core/ai';
 
+import { ensureOnline } from './ensure-online';
+
 /** 消息区句柄：滚动能力由消息区组件自身持有 */
 export interface AiMessageAreaHandle {
   isNearBottom(): boolean;
@@ -66,15 +68,6 @@ export function useAiSessionNavigation(
       : '在对话页发送第一条消息后，会话会出现在这里。',
   );
 
-  /** 离线时所有会发请求的动作都先拦下，避免「转圈后失败」 */
-  function ensureOnline() {
-    if (deps.network.online) {
-      return true;
-    }
-    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
-    return false;
-  }
-
   function invalidateSessionLoad() {
     sessionLoadSeq += 1;
   }
@@ -129,7 +122,7 @@ export function useAiSessionNavigation(
       showToast('请先停止当前生成');
       return false;
     }
-    if (!ensureOnline()) {
+    if (!ensureOnline(deps.network)) {
       return false;
     }
     const seq = ++sessionLoadSeq;
@@ -164,7 +157,7 @@ export function useAiSessionNavigation(
   async function removeSession(
     sessionItem: AiSessionSummaryItem,
   ): Promise<boolean> {
-    if (!ensureOnline()) {
+    if (!ensureOnline(deps.network)) {
       return false;
     }
     try {

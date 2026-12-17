@@ -36,7 +36,6 @@ export {
   formatPendingValue,
   pendingCompleteDetails,
   pendingCompleteRows,
-  pendingStartDetails,
   pendingStartRows,
 } from './pending-actions.js';
 export type { SentAttachmentSource } from './sent-attachments.js';

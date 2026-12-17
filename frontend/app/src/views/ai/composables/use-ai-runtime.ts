@@ -4,8 +4,10 @@ import type { AiApi, useAiChat } from '@mud/core/ai';
 
 import { computed, ref, watch } from 'vue';
 
-import { Dialog, showToast } from '@/adapters/mobile-ui';
+import { Dialog } from '@/adapters/mobile-ui';
 import { errorMessage } from '@/utils/errors';
+
+import { ensureOnline } from './ensure-online';
 
 /** `@mud/core/ai` 对话状态机实例（组合式函数之间只传参与返回值） */
 export type AiChatRuntime = ReturnType<typeof useAiChat>;
@@ -186,7 +188,7 @@ export function useAiRuntime(
     if (modelKey === chat.modelKey.value) {
       return true;
     }
-    if (!ensureOnline()) {
+    if (!ensureOnline(deps.network)) {
       return false;
     }
     try {
@@ -199,15 +201,6 @@ export function useAiRuntime(
     }
     await chat.switchModel(modelKey);
     return true;
-  }
-
-  /** 离线时所有会发请求的动作都先拦下，避免「转圈后失败」 */
-  function ensureOnline() {
-    if (deps.network.online) {
-      return true;
-    }
-    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
-    return false;
   }
 
   function dismissDegraded() {

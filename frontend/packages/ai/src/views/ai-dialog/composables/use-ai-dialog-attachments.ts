@@ -184,7 +184,6 @@ export function useAiDialogAttachments(
     handleRevokeConsent,
     handleSend,
     pendingAttachments,
-    pendingSend,
     removeAttachment: attachments.remove,
     sentAttachmentUrls,
   };

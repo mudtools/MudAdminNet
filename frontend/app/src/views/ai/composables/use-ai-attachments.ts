@@ -10,6 +10,8 @@ import type { Ref } from 'vue';
 import { Dialog, showImagePreview, showToast } from '@/adapters/mobile-ui';
 import { errorMessage } from '@/utils/errors';
 
+import { ensureOnline } from './ensure-online';
+
 /** 允许选择的附件类型（服务端仍按扩展名/大小二次校验） */
 export const ACCEPT_TYPES =
   'image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.json,.log,.docx,.xlsx,.pdf';
@@ -56,15 +58,6 @@ export function useAiAttachments(
   const uploading = attachments.uploading;
   const ready = attachments.ready;
 
-  /** 离线时所有会发请求的动作都先拦下，避免「转圈后失败」 */
-  function ensureOnline() {
-    if (deps.network.online) {
-      return true;
-    }
-    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
-    return false;
-  }
-
   /**
    * 首次带附件发送前的合规同意：同意状态写服务端并与 PC/业务端共用，
    * 任一端确认后其它端不再重复询问。
@@ -101,7 +94,7 @@ export function useAiAttachments(
 
   /** 原生文件选择后的统一入口：视觉门控、数量限制与失败提示都保留原文案 */
   async function handleFilesPicked(files: File[]) {
-    if (!ensureOnline()) {
+    if (!ensureOnline(deps.network)) {
       return;
     }
     const supportsVision = deps.runtimeConfig?.supportsVision.value === true;

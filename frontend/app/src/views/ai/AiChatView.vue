@@ -5,7 +5,6 @@ import type { AiMessageAreaHandle } from './composables/use-ai-session-navigatio
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { showToast } from '@/adapters/mobile-ui';
 import MudPage from '@/components/MudPage.vue';
 import {
   useAppEventBus,
@@ -32,6 +31,7 @@ import AiChatPageState from './components/AiChatPageState.vue';
 import AiChatPendingActionCard from './components/AiChatPendingActionCard.vue';
 import AiChatSaveDocumentSheet from './components/AiChatSaveDocumentSheet.vue';
 import AiChatUsageSheet from './components/AiChatUsageSheet.vue';
+import { ensureOnline } from './composables/ensure-online';
 import { useAiAttachments } from './composables/use-ai-attachments';
 import { useAiChatUi } from './composables/use-ai-chat-ui';
 import { useAiDocumentSave } from './composables/use-ai-document-save';
@@ -90,19 +90,12 @@ const attachmentsFlow = useAiAttachments(
   },
 );
 
-/** 离线拦截：会发请求的动作统一先提示，避免「转圈后失败」 */
-function ensureOnline() {
-  if (network.online) {
-    return true;
-  }
-  showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
-  return false;
-}
+const offlineGuard = () => ensureOnline(network);
 
 const pendingActions = useAiPendingActions(chat, router, { network });
 const documentSave = useAiDocumentSave(api, session, {
   askOpenDocument: pendingActions.askOpenDocument,
-  ensureOnline,
+  ensureOnline: offlineGuard,
   network,
 });
 const ui = useAiChatUi(
@@ -115,7 +108,7 @@ const ui = useAiChatUi(
   navigation,
   {
     composerRef,
-    ensureOnline,
+    ensureOnline: offlineGuard,
     events,
     messageAreaRef,
     network,

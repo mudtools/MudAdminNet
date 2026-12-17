@@ -12,10 +12,10 @@ export interface AiPendingActionRow {
 }
 
 /**
- * 提案详情 JSON 解析：损坏时返回 null，由调用方按“无要素行”降级，
- * 不能把坏数据抛给渲染层。
+ * 发起流程详情解析：损坏时返回 null，由调用方按“无要素行”降级。
+ * 只服务 pendingStartRows，模块内部使用、不对外导出。
  */
-export function pendingStartDetails(
+function pendingStartDetails(
   action: AiPendingAction,
 ): AiWorkflowStartDetails | null {
   if (!action.detailsJson) {
