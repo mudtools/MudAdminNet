@@ -1,5 +1,5 @@
 import type { MobileApi } from '@/api/client';
-import type { StartFormNode } from '@/services/start-form-schema';
+import type { StartFormNode } from '@/services/start-form';
 
 import { createApp, nextTick } from 'vue';
 

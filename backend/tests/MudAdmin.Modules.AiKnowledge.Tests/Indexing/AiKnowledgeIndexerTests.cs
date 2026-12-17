@@ -27,7 +27,9 @@ public sealed class AiKnowledgeIndexerTests
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
     private static readonly int[] ExpectedChunkNumbers = [1, 2];
 
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeStore _store = Substitute.For<IAiKnowledgeStore>();
+    private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+    private readonly IAiKnowledgeIndexLeaseStore _leaseStore = Substitute.For<IAiKnowledgeIndexLeaseStore>();
     private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
     private readonly IDocumentTextExtractor _textExtractor = Substitute.For<IDocumentTextExtractor>();
     private readonly IEmbeddingClient _embeddingClient = Substitute.For<IEmbeddingClient>();
@@ -50,9 +52,9 @@ public sealed class AiKnowledgeIndexerTests
     public AiKnowledgeIndexerTests()
     {
         _idGenerator.NextId().Returns(900);
-        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
+        _store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
         _document.Id = DocumentId;
-        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
+        _documentStore.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
         _modelCatalog.FindAsync(ModelKey, Arg.Any<CancellationToken>()).Returns(
             new AiModelCatalogItem(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, 2));
         _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
@@ -195,7 +197,7 @@ public sealed class AiKnowledgeIndexerTests
     public async Task 观察到取消请求应在收口后退出且不发失败通知()
     {
         // 抢占后首个检查点即命中取消：不解析、不 embedding、不发布。
-        _repository.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
             .Returns(true);
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
@@ -218,7 +220,7 @@ public sealed class AiKnowledgeIndexerTests
     public async Task 取消请求在批次边界生效并丢弃已算向量()
     {
         // 抢占后、解析后、分段后三个检查点均未取消；首个 embedding 批次完成后命中取消。
-        _repository.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
             .Returns(false, false, false, true);
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
@@ -237,7 +239,7 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 取消收口写库失败应保留取消语义且不升级为索引失败()
     {
-        _repository.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
             .Returns(true);
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
@@ -850,8 +852,8 @@ public sealed class AiKnowledgeIndexerTests
             IndexBatchSize = 1
         };
         var options = Options.Create(rag);
-        return AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor,
-            _embeddingClient, _modelCatalog, _mediator, _idGenerator,
+        return AiKnowledgeComposition.CreateIndexer(_store, _documentStore, _leaseStore, _fileReader,
+            _textExtractor, _embeddingClient, _modelCatalog, _mediator, _idGenerator,
             new MudAdmin.Modules.AiKnowledge.Application.Chunking.KnowledgeChunker(options), options,
             Options.Create(new AiVectorStoreOptions { Provider = provider }),
             chunkEnhancer: enhancer, visionTranscriber: visionTranscriber, pageRenderer: pageRenderer);

@@ -217,28 +217,29 @@ public sealed class WorkflowConditionValidator(
         return issues;
     }
 
-    private static void ValidateLiteralComparison(WorkflowCondition.ExpressionComparison comparison,
+    private static void ValidateLiteralComparison(ExpressionComparison comparison,
         List<WorkflowValidationIssue> issues, string? stepId, string? branchId)
     {
-        if (comparison.Left.Kind == WorkflowCondition.ExpressionValueKind.String
-            && comparison.Right.Kind is not (WorkflowCondition.ExpressionValueKind.String or WorkflowCondition.ExpressionValueKind.Unknown)
-            || comparison.Right.Kind == WorkflowCondition.ExpressionValueKind.String
-            && comparison.Left.Kind is not (WorkflowCondition.ExpressionValueKind.String or WorkflowCondition.ExpressionValueKind.Unknown)
+        if (comparison.Left.Kind == ExpressionValueKind.String
+            && comparison.Right.Kind is not (ExpressionValueKind.String or ExpressionValueKind.Unknown)
+            || comparison.Right.Kind == ExpressionValueKind.String
+            && comparison.Left.Kind is not (ExpressionValueKind.String or ExpressionValueKind.Unknown)
             || comparison.Operator is "gt" or "ge" or "lt" or "le"
-            && (comparison.Left.Kind is not (WorkflowCondition.ExpressionValueKind.Number or WorkflowCondition.ExpressionValueKind.Unknown)
-                || comparison.Right.Kind is not (WorkflowCondition.ExpressionValueKind.Number or WorkflowCondition.ExpressionValueKind.Unknown)))
+            && (comparison.Left.Kind is not (ExpressionValueKind.Number or ExpressionValueKind.Unknown)
+                || comparison.Right.Kind is not (ExpressionValueKind.Number or ExpressionValueKind.Unknown)))
         {
             issues.Add(WorkflowValidationIssue.Error("条件表达式的比较值与运算符类型不匹配",
                 stepId, branchId, "condition"));
         }
     }
 
-    private static WorkflowConditionValue? ValueFromExpression(WorkflowCondition.ExpressionParser.Value operand) => operand.Kind switch
-    {
-        WorkflowCondition.ExpressionValueKind.Null => new(WorkflowConditionValueKind.Null, null),
-        WorkflowCondition.ExpressionValueKind.Boolean => new(WorkflowConditionValueKind.Boolean, operand.Raw is true),
-        WorkflowCondition.ExpressionValueKind.Number when TryDecimal(operand.Raw, out var number) => WorkflowConditionValue.Number(number),
-        WorkflowCondition.ExpressionValueKind.String => new(WorkflowConditionValueKind.Text, operand.Raw?.ToString() ?? string.Empty),
+    private static WorkflowConditionValue? ValueFromExpression(WorkflowConditionExpressionParser.Value operand)
+        => operand.Kind switch
+        {
+            ExpressionValueKind.Null => new(WorkflowConditionValueKind.Null, null),
+            ExpressionValueKind.Boolean => new(WorkflowConditionValueKind.Boolean, operand.Raw is true),
+            ExpressionValueKind.Number when TryDecimal(operand.Raw, out var number) => WorkflowConditionValue.Number(number),
+            ExpressionValueKind.String => new(WorkflowConditionValueKind.Text, operand.Raw?.ToString() ?? string.Empty),
         _ => null
     };
 

@@ -153,6 +153,37 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 队列总览应按状态与向量状态双维度计数且只统计可见库()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "就绪.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime.AddMinutes(3));
+        await SeedDocumentAsync(VisibleKnowledgeId, 201, "失败.txt", "C-201", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime.AddMinutes(2));
+        await SeedDocumentAsync(VisibleKnowledgeId, 204, "排队.txt", "C-204", AiKnowledgeDocumentStatus.Pending,
+            AiKnowledgeVectorSyncStatus.Pending, BaseTime.AddMinutes(1));
+        await SeedDocumentAsync(HiddenKnowledgeId, 202, "越权.txt", "C-202", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime);
+        await SeedVectorDeleteAsync(900, VisibleKnowledgeId, 200, BaseTime, BaseTime);
+        await SeedVectorDeleteAsync(902, HiddenKnowledgeId, 202, BaseTime, BaseTime);
+
+        var handler = new GetAiKnowledgeOpsSummaryQueryHandler(_fsql, Guard([VisibleKnowledgeId]));
+        var summary = await handler.Handle(new GetAiKnowledgeOpsSummaryQuery(), CancellationToken.None);
+
+        Assert.Equal(3, summary.Total);
+        Assert.Equal(1, summary.Ready);
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(1, summary.Pending);
+        Assert.Equal(0, summary.Processing);
+        Assert.Equal(0, summary.Cancelled);
+        Assert.Equal(1, summary.VectorSynced);
+        Assert.Equal(1, summary.VectorFailed);
+        Assert.Equal(1, summary.VectorPending);
+        Assert.Equal(1, summary.DeadLettered);
+    }
+
+    [Fact]
     public async Task 运行期诊断应反映配置快照风险水位与引擎可用性()
     {
         await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
@@ -303,12 +334,13 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             .Where(a => a.Id == 200)
             .ExecuteAffrowsAsync();
 
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System,
-            Substitute.For<ICurrentUser>(), Substitute.For<IAiKnowledgeAccessGuard>(),
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
-            NullLogger<AiKnowledgeRepository>.Instance);
+        var documentStore = new AiKnowledgeDocumentStore(_fsql, TimeProvider.System,
+            new AiKnowledgeQueryScope(Substitute.For<ICurrentUser>(),
+                Substitute.For<IAiKnowledgeAccessGuard>()),
+            new AiKnowledgeVectorOutboxWriter(_fsql),
+            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
 
-        Assert.True(await repository.ReprocessAsync(VisibleKnowledgeId, 200, AiKnowledgeOcrMode.Enhanced,
+        Assert.True(await documentStore.ReprocessAsync(VisibleKnowledgeId, 200, AiKnowledgeOcrMode.Enhanced,
             BaseTime.AddMinutes(5)));
         var reloaded = await _fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == 200).FirstAsync();
         Assert.NotNull(reloaded);

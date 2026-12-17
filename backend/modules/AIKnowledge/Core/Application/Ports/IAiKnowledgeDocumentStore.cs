@@ -1,0 +1,58 @@
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Domain;
+
+namespace MudAdmin.Modules.AiKnowledge.Application.Ports;
+
+/// <summary>知识文档的持久化端口：直传/导入落库、删除重跑、待索引扫描与可复用分段读取。</summary>
+public interface IAiKnowledgeDocumentStore
+{
+    Task<AiKnowledgeDocument?> GetDocumentAsync(long id, CancellationToken ct = default);
+    Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default);
+
+    /// <summary>
+    /// 文档中心导入：只在真正新增文档时调用 <paramref name="allocateCode"/> 取号，
+    /// 已导入/软删跳过不耗号（编号允许空洞，但不做无意义消耗）。
+    /// </summary>
+    Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
+        Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default);
+
+    Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
+
+    Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
+        CancellationToken ct = default);
+
+    /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
+    Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
+        CancellationToken ct = default);
+
+    /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
+    Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,
+        CancellationToken ct = default);
+}
+
+/// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
+/// <remarks>
+/// <see cref="IsVisible"/> 为 false 的行是隐藏父行：复用时不重新 embedding，
+/// 仍按行持久化以保留 <see cref="ParentKey"/> 提升关系。
+/// </remarks>
+public sealed record AiKnowledgeReusableChunk(
+    int ChunkNo,
+    string Content,
+    int TokenCount,
+    int StartPosition,
+    int EndPosition,
+    string? Heading,
+    int? Page,
+    double? Top,
+    double? Left,
+    string? ParentKey,
+    bool IsVisible,
+    string PrefixText,
+    string? Keywords,
+    string? Questions,
+    string? SemanticSource = null,
+    string? SemanticDescription = null,
+    /// <summary>块级摘要；复用时随分段一起保留并重新参与向量拼接。</summary>
+    string? Summary = null);

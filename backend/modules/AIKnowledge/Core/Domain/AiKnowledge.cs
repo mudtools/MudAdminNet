@@ -343,6 +343,30 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
+    /// <summary>
+    /// 一次性写入库级设置，返回是否需要整库重建索引：分段结构与向量目标变化必须重建，查询期策略不参与。
+    /// 新建与更新共用同一入口，变更清单不再由调用方逐项维护。
+    /// </summary>
+    public bool ApplySettings(IAiKnowledgeSettings settings)
+    {
+        var sizingChanged = ChangeChunkSizing(settings.ChunkTargetChars, settings.ChunkOverlapChars);
+        var schemaChanged = ChangeMetadataSchema(settings.MetadataSchemaJson);
+        var presetChanged = ChangeChunkingPreset(settings.ChunkingPreset);
+        var overlapChanged = ChangeChunkOverlapPercent(settings.ChunkOverlapPercent);
+        var questionsChanged = ChangeAutoQuestions(settings.AutoQuestions);
+        var parentChildChanged = ChangeParentChild(settings.ParentChild);
+        // 先定纯向量开关再写权重：开启纯向量时权重只能为 1 或空，反过来会误拒"关闭纯向量并同时设权重"。
+        ChangeVectorOnly(settings.VectorOnly);
+        ChangeVectorSimilarityWeight(settings.VectorSimilarityWeight);
+        ChangeRankFeature(settings.RankFeatureEnabled ?? false);
+        var tableRowsChanged = ChangeTableRowsPerChunk(settings.TableRowsPerChunk);
+        ChangeQueryExpansion(settings.QueryExpansionEnabled, settings.QueryExpansionModelKey);
+        ChangeDefaultOcrMode(settings.DefaultOcrMode);
+        ChangeVisualModel(settings.VisualModelKey);
+        return sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged
+               || parentChildChanged || tableRowsChanged;
+    }
+
     public void Disable() => Status = AiKnowledgeStatus.Disabled;
 
     public void Enable() => Status = AiKnowledgeStatus.Enabled;

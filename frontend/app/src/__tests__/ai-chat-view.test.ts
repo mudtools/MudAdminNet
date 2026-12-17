@@ -42,6 +42,8 @@ const mocked = vi.hoisted(() => ({ toRequestAttachments: vi.fn() }));
  * 用 `hoisted.current` 承载 ref，避免 vi.mock 工厂与顶层变量提升顺序冲突。
  */
 vi.mock('@mud/core/ai', async () => {
+  const actual =
+    await vi.importActual<typeof import('@mud/core/ai')>('@mud/core/ai');
   const { ref } = await import('vue');
   const chatState = {
     activeModelKey: ref('m1'),
@@ -120,6 +122,7 @@ vi.mock('@mud/core/ai', async () => {
   sessionStore.current = sessionsState;
   attachmentStore.current = attachmentsState;
   return {
+    ...actual,
     createAiApi: () => ({
       config: mocks.config,
       generateDocument: mocks.generateDocument,

@@ -26,7 +26,7 @@ public static class InstallDatabaseFactory
             .UseAutoSyncStructure(true)
             .Build();
         fsql.ConfigureEntityMappings(
-            typeof(Persistence.EntityMappings.SystemEntityMappings).Assembly,
+            typeof(Persistence.FreeSqlEntityMappings).Assembly,
             moduleAssemblies);
         return fsql;
     }

@@ -128,11 +128,8 @@ public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
 /// 避免出现第二套「就绪数/模型名」口径。
 /// </summary>
 public sealed class GetAiKnowledgePreviewTargetsQueryHandler(
-    IFreeSql fsql,
-    IAiModelCatalog modelCatalog,
-    IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
-    ISystemDirectory directory)
+    AiKnowledgeVoAssembler assembler)
     : IQueryHandler<GetAiKnowledgePreviewTargetsQuery, IReadOnlyList<AiKnowledgePreviewTargetVo>>
 {
     /// <summary>选择器最多列出的库数（与治理端列表页大小上限对齐）。</summary>
@@ -151,8 +148,7 @@ public sealed class GetAiKnowledgePreviewTargetsQueryHandler(
             return [];
         }
 
-        var decorated = await GetAiKnowledgePageQueryHandler.DecorateAsync(rows, modelCatalog, knowledgeStore,
-            accessGuard, fsql, directory, cancellationToken);
+        var decorated = await assembler.AssembleAsync(rows, cancellationToken);
         return decorated.Select(vo => new AiKnowledgePreviewTargetVo(
             vo.Id,
             vo.Name,
@@ -188,62 +184,28 @@ public sealed class GetAiKnowledgeOpsSummaryQueryHandler(IFreeSql fsql, IAiKnowl
                 Count = (int)g.Count()
             }, cancellationToken);
 
-        var total = 0;
-        var pending = 0;
-        var processing = 0;
-        var ready = 0;
-        var failed = 0;
-        var cancelled = 0;
-        var vectorPending = 0;
-        var vectorSyncing = 0;
-        var vectorSynced = 0;
-        var vectorFailed = 0;
+        var tally = new AiKnowledgeOpsTally();
         foreach (var group in groups)
         {
-            total += group.Count;
-            switch (group.Status)
-            {
-                case AiKnowledgeDocumentStatus.Pending:
-                    pending += group.Count;
-                    break;
-                case AiKnowledgeDocumentStatus.Processing:
-                    processing += group.Count;
-                    break;
-                case AiKnowledgeDocumentStatus.Ready:
-                    ready += group.Count;
-                    break;
-                case AiKnowledgeDocumentStatus.Failed:
-                    failed += group.Count;
-                    break;
-                case AiKnowledgeDocumentStatus.Cancelled:
-                    cancelled += group.Count;
-                    break;
-            }
-
-            switch (group.VectorSyncStatus)
-            {
-                case AiKnowledgeVectorSyncStatus.Pending:
-                    vectorPending += group.Count;
-                    break;
-                case AiKnowledgeVectorSyncStatus.Syncing:
-                    vectorSyncing += group.Count;
-                    break;
-                case AiKnowledgeVectorSyncStatus.Synced:
-                    vectorSynced += group.Count;
-                    break;
-                case AiKnowledgeVectorSyncStatus.Failed:
-                    vectorFailed += group.Count;
-                    break;
-            }
+            tally.Add(group.Status, group.VectorSyncStatus, group.Count);
         }
 
-        var deadLettered = (int)await fsql.Select<AiKnowledgeVectorDelete>()
+        tally.DeadLettered = (int)await fsql.Select<AiKnowledgeVectorDelete>()
             .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeVectorDelete>(fsql, visibility, delete => delete.KnowledgeId))
             .Where(delete => delete.DeadLetteredAt != null)
             .CountAsync(cancellationToken);
 
-        return new AiKnowledgeOpsSummaryVo(total, pending, processing, ready, failed, cancelled,
-            vectorPending, vectorSyncing, vectorSynced, vectorFailed, deadLettered);
+        return new AiKnowledgeOpsSummaryVo(tally.Total,
+            tally.DocumentCount(AiKnowledgeDocumentStatus.Pending),
+            tally.DocumentCount(AiKnowledgeDocumentStatus.Processing),
+            tally.DocumentCount(AiKnowledgeDocumentStatus.Ready),
+            tally.DocumentCount(AiKnowledgeDocumentStatus.Failed),
+            tally.DocumentCount(AiKnowledgeDocumentStatus.Cancelled),
+            tally.VectorCount(AiKnowledgeVectorSyncStatus.Pending),
+            tally.VectorCount(AiKnowledgeVectorSyncStatus.Syncing),
+            tally.VectorCount(AiKnowledgeVectorSyncStatus.Synced),
+            tally.VectorCount(AiKnowledgeVectorSyncStatus.Failed),
+            tally.DeadLettered);
     }
 }
 

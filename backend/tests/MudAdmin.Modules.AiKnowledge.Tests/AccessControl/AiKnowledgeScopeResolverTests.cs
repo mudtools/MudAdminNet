@@ -104,12 +104,12 @@ public sealed class AiKnowledgeScopeResolverTests
 
     private static AiKnowledgeScopeResolver Build(AiKnowledgeRow? knowledge, bool canRead)
     {
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
         guard.CanAccessAsync(KnowledgeId, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>())
             .Returns(canRead);
-        return new AiKnowledgeScopeResolver(repository, guard);
+        return new AiKnowledgeScopeResolver(store, guard);
     }
 
     private static AiKnowledgeRow Knowledge(long id, string status)

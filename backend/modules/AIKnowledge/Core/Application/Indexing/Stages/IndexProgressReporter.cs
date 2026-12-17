@@ -11,7 +11,7 @@ using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
 public sealed partial class IndexProgressReporter(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeIndexLeaseStore leaseStore,
     IEnumerable<IMessageService> messageServices,
     IOptions<AiRagOptions> ragOptions,
     ILogger<IndexProgressReporter> logger)
@@ -26,7 +26,7 @@ public sealed partial class IndexProgressReporter(
     {
         try
         {
-            await repository.ReportIndexProgressAsync(lease.DocumentId, lease.Generation, lease.LeaseUntil, stage,
+            await leaseStore.ReportIndexProgressAsync(lease.DocumentId, lease.Generation, lease.LeaseUntil, stage,
                 progress, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -52,7 +52,7 @@ public sealed partial class IndexProgressReporter(
 
     public async Task CheckCancelAsync(AiKnowledgeIndexLease lease, CancellationToken ct)
     {
-        if (await repository.IsCancelRequestedAsync(lease.DocumentId, lease.Generation, ct))
+        if (await leaseStore.IsCancelRequestedAsync(lease.DocumentId, lease.Generation, ct))
         {
             throw new IndexCanceledException();
         }

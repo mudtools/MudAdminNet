@@ -2,7 +2,7 @@
 import type {
   StartFormFieldPermission,
   StartFormNode,
-} from '@/services/start-form-schema';
+} from '@/services/start-form';
 import type { WorkflowOnlineStartResult } from '@mud/workflow/core';
 
 import {
@@ -22,7 +22,6 @@ import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudErrorState from '@/components/MudErrorState.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
-import { clearStartFormOptionCache } from '@/services/start-form-options';
 import {
   applyStartFormFormulas,
   buildStartFormNodes,
@@ -31,7 +30,8 @@ import {
   parseFieldPermissions,
   parseStartFormRule,
   validateStartForm,
-} from '@/services/start-form-schema';
+} from '@/services/start-form';
+import { clearStartFormOptionCache } from '@/services/start-form-options';
 import { errorMessage } from '@/utils/errors';
 import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
 import StartFormNodes from '@/views/start/components/StartFormNodes.vue';

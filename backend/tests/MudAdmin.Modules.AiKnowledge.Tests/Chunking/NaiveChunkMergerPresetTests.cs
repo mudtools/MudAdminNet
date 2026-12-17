@@ -56,7 +56,8 @@ public sealed class NaiveChunkMergerPresetTests
         var chunker = CreateChunker(new AiRagOptions { ChunkTargetChars = 20, ChunkOverlapChars = 0 });
         var text = string.Concat(Enumerable.Repeat("整文件内容。", 20));
 
-        var chunks = chunker.ChunkForIndex([], text, preset: AiKnowledgeChunkingPresets.One);
+        var chunks = chunker.Chunk(new ChunkRequest([], text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.One });
 
         Assert.Single(chunks);
         Assert.Equal(text, chunks[0].Text);
@@ -73,7 +74,8 @@ public sealed class NaiveChunkMergerPresetTests
             new("第二页内容", null, null, 2),
         ];
 
-        var chunks = chunker.ChunkForIndex(sections, text, preset: AiKnowledgeChunkingPresets.Presentation);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Presentation });
 
         Assert.Equal(2, chunks.Count);
         Assert.Equal(1, chunks[0].Page);
@@ -87,7 +89,8 @@ public sealed class NaiveChunkMergerPresetTests
     {
         var chunker = CreateChunker(new AiRagOptions { ChunkTargetChars = 100, ChunkOverlapChars = 0 });
 
-        var chunks = chunker.ChunkForIndex([], "很短的一段公告。", preset: AiKnowledgeChunkingPresets.Paper);
+        var chunks = chunker.Chunk(new ChunkRequest([], "很短的一段公告。"),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Paper });
 
         Assert.Single(chunks);
         Assert.Equal("很短的一段公告。", chunks[0].Text);
@@ -99,7 +102,7 @@ public sealed class NaiveChunkMergerPresetTests
         var chunker = CreateChunker(new AiRagOptions { ChunkTargetChars = 100, ChunkOverlapChars = 40 });
         var text = string.Concat(Enumerable.Repeat("甲乙丙丁戊己庚辛壬癸。", 30));
 
-        var chunks = chunker.ChunkForIndex([], text, overlapPercent: 50);
+        var chunks = chunker.Chunk(new ChunkRequest([], text), new ChunkPolicy { OverlapPercent = 50 });
 
         Assert.True(chunks.Count > 1);
         foreach (var chunk in chunks.Skip(1))
@@ -137,8 +140,8 @@ public sealed class NaiveChunkMergerPresetTests
         var text = string.Join("\n", sections.Select(section => section.Text));
         var notes = new List<string>();
 
-        var chunks = chunker.ChunkForIndex(sections, text,
-            preset: AiKnowledgeChunkingPresets.Presentation, notes: notes);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Presentation }, notes);
 
         Assert.True(chunks.Count > 2);
         var note = Assert.Single(notes);
@@ -159,8 +162,8 @@ public sealed class NaiveChunkMergerPresetTests
         DocumentSection[] sections = [new(new string('甲', 20), null, null, 1)];
         var notes = new List<string>();
 
-        chunker.ChunkForIndex(sections, sections[0].Text,
-            preset: AiKnowledgeChunkingPresets.Presentation, notes: notes);
+        chunker.Chunk(new ChunkRequest(sections, sections[0].Text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Presentation }, notes);
 
         Assert.Empty(notes);
     }
@@ -176,8 +179,8 @@ public sealed class NaiveChunkMergerPresetTests
         });
         var notes = new List<string>();
 
-        chunker.ChunkForIndex([], new string('甲', 60),
-            preset: AiKnowledgeChunkingPresets.Paper, notes: notes);
+        chunker.Chunk(new ChunkRequest([], new string('甲', 60)),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Paper }, notes);
 
         Assert.Empty(notes);
     }

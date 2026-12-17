@@ -1,4 +1,4 @@
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import type { ControlFieldItem, ControlValueType } from './form-control-utils';
 
@@ -9,7 +9,7 @@ import {
   CONTROL_CONDITIONS,
   CONTROL_METHODS,
   validateFormRule,
-} from '@mud/workflow/views/start';
+} from '@mud/workflow/core';
 import { message } from 'antdv-next';
 
 import {

@@ -28,9 +28,9 @@ public sealed class AiKnowledgeDocumentGuardTests
     [Fact]
     public async Task 导入到停用知识库应拒绝且文案含库名()
     {
-        var repository = RepositoryReturning(Knowledge("停用的库", AiKnowledgeStatus.Disabled));
+        var store = StoreReturning(Knowledge("停用的库", AiKnowledgeStatus.Disabled));
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
-        var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, repository);
+        var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, store);
 
         var error = await Assert.ThrowsAsync<ServiceException>(() =>
             authorizer.EnsureCanImportAsync([KnowledgeId]));
@@ -44,10 +44,10 @@ public sealed class AiKnowledgeDocumentGuardTests
     [Fact]
     public async Task 不可见知识库导入应返回不存在或无权且不泄露库名()
     {
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns((AiKnowledgeRow?)null);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns((AiKnowledgeRow?)null);
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
-        var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, repository);
+        var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, store);
 
         var error = await Assert.ThrowsAsync<ServiceException>(() =>
             authorizer.EnsureCanImportAsync([KnowledgeId]));
@@ -59,9 +59,9 @@ public sealed class AiKnowledgeDocumentGuardTests
     [Fact]
     public async Task 启用知识库导入应校验编辑权()
     {
-        var repository = RepositoryReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
+        var store = StoreReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
-        var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, repository);
+        var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, store);
 
         await authorizer.EnsureCanImportAsync([KnowledgeId, KnowledgeId]);
 
@@ -73,9 +73,10 @@ public sealed class AiKnowledgeDocumentGuardTests
     [Fact]
     public async Task 上传到停用知识库应拒绝且不写文件不建行()
     {
-        var repository = RepositoryReturning(Knowledge("停用的库", AiKnowledgeStatus.Disabled));
+        var store = StoreReturning(Knowledge("停用的库", AiKnowledgeStatus.Disabled));
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
-        var handler = UploadHandler(repository, fileWriter);
+        var handler = UploadHandler(store, documentStore, fileWriter);
 
         var error = await Assert.ThrowsAsync<ServiceException>(() =>
             handler.Handle(new UploadAiKnowledgeDocumentCommand(KnowledgeId, "测试.txt", "text/plain", 10,
@@ -84,37 +85,38 @@ public sealed class AiKnowledgeDocumentGuardTests
         Assert.Contains("已停用", error.Message, StringComparison.Ordinal);
         await fileWriter.DidNotReceive().WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(),
             Arg.Any<Stream>(), Arg.Any<CancellationToken>());
-        await repository.DidNotReceive().AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
+        await documentStore.DidNotReceive().AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
             Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task 上传到启用知识库应写入并建行()
     {
-        var repository = RepositoryReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
+        var store = StoreReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
         fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
                 Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(880, "测试.txt", "text/plain", 10));
-        var handler = UploadHandler(repository, fileWriter);
+        var handler = UploadHandler(store, documentStore, fileWriter);
 
         var vo = await handler.Handle(new UploadAiKnowledgeDocumentCommand(KnowledgeId, "测试.txt", "text/plain",
             10, new MemoryStream("内容"u8.ToArray())), CancellationToken.None);
 
         Assert.Equal(KnowledgeId, vo.KnowledgeId);
         Assert.Null(vo.SourceDocumentId);
-        await repository.Received(1).AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
+        await documentStore.Received(1).AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
             Arg.Any<CancellationToken>());
     }
 
-    private static UploadAiKnowledgeDocumentCommandHandler UploadHandler(IAiKnowledgeRepository repository,
-        IKnowledgeFileWriter fileWriter)
+    private static UploadAiKnowledgeDocumentCommandHandler UploadHandler(IAiKnowledgeStore store,
+        IAiKnowledgeDocumentStore documentStore, IKnowledgeFileWriter fileWriter)
     {
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
         var extractor = Substitute.For<IDocumentTextExtractor>();
         extractor.SupportedExtensions.Returns([".txt"]);
-        return new UploadAiKnowledgeDocumentCommandHandler(repository, fileWriter,
+        return new UploadAiKnowledgeDocumentCommandHandler(store, documentStore, fileWriter,
             Substitute.For<IKnowledgeFileStore>(), Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor,
             CodeGenerator(),
             Substitute.For<Microsoft.Extensions.Logging.ILogger<UploadAiKnowledgeDocumentCommandHandler>>(),
@@ -130,18 +132,19 @@ public sealed class AiKnowledgeDocumentGuardTests
         return generator;
     }
 
-    private static IAiKnowledgeRepository RepositoryReturning(AiKnowledgeRow knowledge)
+    private static IAiKnowledgeStore StoreReturning(AiKnowledgeRow knowledge)
     {
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
-        return repository;
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        return store;
     }
 
     [Fact]
     public async Task 上传落库失败应补偿删除已写OSS并重抛()
     {
-        var repository = RepositoryReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
-        repository.AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(), Arg.Any<CancellationToken>())
+        var store = StoreReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        documentStore.AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ServiceException("落库失败")));
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
         fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
@@ -152,7 +155,7 @@ public sealed class AiKnowledgeDocumentGuardTests
         currentUser.UserId.Returns(1L);
         var extractor = Substitute.For<IDocumentTextExtractor>();
         extractor.SupportedExtensions.Returns([".txt"]);
-        var handler = new UploadAiKnowledgeDocumentCommandHandler(repository, fileWriter, fileStore,
+        var handler = new UploadAiKnowledgeDocumentCommandHandler(store, documentStore, fileWriter, fileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), currentUser, extractor,
             CodeGenerator(),
             Substitute.For<Microsoft.Extensions.Logging.ILogger<UploadAiKnowledgeDocumentCommandHandler>>(),

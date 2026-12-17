@@ -17,7 +17,8 @@ public sealed class ConfigConsumptionArchitectureTests
     /// <summary>允许裸读配置原文的文件（启动期守卫/自检/安装探测/配置基础设施，其语义就是"看部署实际写了什么"）</summary>
     private static readonly string[] RawReadWhitelist =
     [
-        "/Configuration/ConfigConsistencyValidator.cs",
+        // 启动自检上下文：全仓唯一允许直接读原始配置字符串的位置（规则类一律经它访问）
+        "/Configuration/Consistency/ConfigCheckContext.cs",
         "/Configuration/ConfigFileExtensions.cs",
         // 安装探测必须比对部署文件里的现值（连接串/向量提供方）才能判定是否需要重启提示
         "/MudAdmin.Install/Probing/InstallSpecNormalizer.cs",

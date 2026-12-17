@@ -143,7 +143,7 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
         {
             // 映射尚未在当前进程配置（极端情形）：用内存库构建一次元数据
             using var meta = BuildProbeSql("Data Source=:memory:", "sqlite");
-            meta.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, _options.ModuleAssemblies);
+            meta.ConfigureEntityMappings(typeof(FreeSqlEntityMappings).Assembly, _options.ModuleAssemblies);
             names = FreeSqlEntityMappings.TableNames.Values.ToList();
         }
 

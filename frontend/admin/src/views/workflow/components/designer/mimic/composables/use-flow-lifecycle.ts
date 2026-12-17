@@ -7,9 +7,9 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { flowFormFields } from '@/api/workflow/form';
 import {
   clearStaleBusinessDescriptor,
+  extractFormFields,
   parseStoredBusinessDescriptor,
 } from '@mud/workflow/core';
-import { extractFormFields } from '@mud/workflow/views/start';
 
 import { writeDraft } from './use-flow-draft';
 import { parseDesignSchema } from './use-flow-persistence';

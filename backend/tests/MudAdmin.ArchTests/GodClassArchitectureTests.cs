@@ -8,6 +8,7 @@ using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Print;
+using MudAdmin.Hosting.Configuration;
 using MudAdmin.Install;
 using MudAdmin.Modules.AiKnowledge;
 
@@ -24,6 +25,9 @@ public sealed class GodClassArchitectureTests
     private const string KnowledgeTestsDir = @"tests\MudAdmin.Modules.AiKnowledge.Tests";
     private const string KnowledgeIndexingDir = @"modules\AIKnowledge\Core\Application\Indexing";
     private const string KnowledgeRetrievalDir = @"modules\AIKnowledge\Core\Application\Retrieval";
+    private const string KnowledgePersistenceDir = @"modules\AIKnowledge\Core\Persistence";
+    private const string KnowledgeChunkingDir = @"modules\AIKnowledge\Core\Application\Chunking";
+    private const string PersistenceFreeSqlProjectDir = @"framework\MudAdmin.Persistence.FreeSql";
 
     private static readonly string[] KnowledgeTargetDirs = [KnowledgeIndexingDir, KnowledgeRetrievalDir];
 
@@ -50,6 +54,9 @@ public sealed class GodClassArchitectureTests
     ];
 
     private const string DocumentsProjectDir = @"framework\MudAdmin.Documents";
+
+    private const string HostingProjectDir = @"framework\MudAdmin.Hosting";
+    private const string ConfigCheckRulesNamespace = "MudAdmin.Hosting.Configuration.Consistency.Rules";
 
     private const string DocumentsExtensionsFile = "DocumentsServiceCollectionExtensions.cs";
 
@@ -311,6 +318,74 @@ public sealed class GodClassArchitectureTests
     {
         var lines = EffectiveCodeLines(simpleName);
         Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
+    }
+
+    // 配置自检切片规则（重构项 B）
+
+    /// <summary>
+    /// 配置自检薄门面与规则类的有效代码行预算。新增规则类必须同时：
+    /// 1) 在本表登记预算，2) 实现 IConfigConsistencyRule 并登记进门面聚合数组（见金丝雀用例）。
+    /// </summary>
+    private static readonly Dictionary<string, int> ConfigCheckBudgets = new(StringComparer.Ordinal)
+    {
+        ["ConfigConsistencyValidator"] = 100,
+        ["AuthConfigRules"] = 350,
+        ["RuntimeConfigRules"] = 350,
+        ["SchedulingConfigRules"] = 350,
+        ["SecurityConfigRules"] = 350,
+        ["AiPlatformConfigRules"] = 350,
+        ["AiSkillConfigRules"] = 350,
+        ["AiKnowledgeConfigRules"] = 350,
+        ["AiKnowledgeOcrConfigRules"] = 350,
+        ["AiKnowledgeLayoutConfigRules"] = 350,
+        ["AiKnowledgeRetrievalConfigRules"] = 350,
+        ["DeploymentConfigRules"] = 350
+    };
+
+    [Fact]
+    public void 配置自检类型有效代码行不超过预算()
+    {
+        var files = HostingConfigurationSourceFiles();
+        var offenders = ConfigCheckBudgets
+            .Where(pair => EffectiveCodeLines(pair.Key, files) > pair.Value)
+            .Select(pair => $"{pair.Key}: 有效代码行 > {pair.Value}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "配置自检类型超预算：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>
+    /// 金丝雀自证：Consistency/Rules 下每个规则类都必须实现规则契约、无状态，并登记进门面聚合数组。
+    /// 防止“新增规则文件却忘记登记”导致的静默失效（规则永远不被执行），也防止新增文件绕开预算登记。
+    /// </summary>
+    [Fact]
+    public void 配置自检规则类必须实现契约并无遗漏登记()
+    {
+        var validatorType = typeof(ConfigConsistencyValidator);
+        var rulesField = validatorType.GetField("Rules",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        Assert.NotNull(rulesField);
+
+        var registered = ((System.Collections.IEnumerable)rulesField!.GetValue(null)!)
+            .Cast<object>()
+            .Select(rule => rule.GetType())
+            .ToList();
+        var registeredNames = registered.Select(type => type.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+        // 编译器为 iterator/async 生成的状态机类型也在同一命名空间，需排除
+        var ruleTypes = validatorType.Assembly.GetTypes()
+            .Where(type => type.Namespace == ConfigCheckRulesNamespace)
+            .Where(type => !type.IsNested && !type.IsDefined(typeof(CompilerGeneratedAttribute)))
+            .ToList();
+        var declaredNames = ruleTypes.Select(type => type.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+        Assert.NotEmpty(ruleTypes);
+        Assert.Equal(declaredNames, registeredNames);
+        Assert.All(declaredNames,
+            name => Assert.True(ConfigCheckBudgets.ContainsKey(name), $"规则类 {name} 未在 ConfigCheckBudgets 登记有效行预算"));
+        Assert.All(ruleTypes,
+            type => Assert.Contains("IConfigConsistencyRule", type.GetInterfaces().Select(item => item.Name)));
+        Assert.All(ruleTypes, type => Assert.True(type.IsSealed, $"{type.Name} 应为 sealed（无状态规则类不得被继承）"));
     }
 
     // 文档切片规则
@@ -605,6 +680,101 @@ public sealed class GodClassArchitectureTests
         Assert.Contains(fields, item => item.Contains("Request"));
     }
 
+    // 条件表达式切片规则（重构项 H）
+
+    private const string WorkflowCoreDir = @"modules\Workflow\Core";
+
+    /// <summary>旧静态大工具类的 partial 分片：逻辑已整段迁入 Domain/Conditions 协作者。</summary>
+    private static readonly string[] WorkflowConditionObsoleteFiles =
+    [
+        "Domain/WorkflowCondition.Expression.cs",
+        "Domain/WorkflowCondition.ExpressionLexer.cs",
+    ];
+
+    /// <summary>条件表达式门面与协作者的有效代码行预算（同名 partial 合并统计）。</summary>
+    private static readonly Dictionary<string, int> WorkflowConditionBudgets = new(StringComparer.Ordinal)
+    {
+        ["WorkflowCondition"] = FacadeMaxEffectiveLines,
+        ["WorkflowConditionDsl"] = 300,
+        ["WorkflowConditionExpressionLexer"] = 300,
+        ["WorkflowConditionExpressionParser"] = 300,
+        ["WorkflowConditionExpressionEvaluator"] = 300,
+        ["WorkflowConditionTemplate"] = 300,
+        ["WorkflowConditionSyntaxValidator"] = 300,
+        ["WorkflowConditionReferenceExtractor"] = 300,
+        ["WorkflowConditionValueConverter"] = 300,
+    };
+
+    [Fact]
+    public void 条件表达式旧partial分片应已删除且门面只委托()
+    {
+        var core = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core");
+        if (!Directory.Exists(core))
+        {
+            return;
+        }
+
+        foreach (var relative in WorkflowConditionObsoleteFiles)
+        {
+            Assert.False(File.Exists(Path.Combine(core, relative)), $"旧条件表达式分片仍存在：{relative}");
+        }
+
+        var facade = Path.Combine(core, "Domain", "WorkflowCondition.cs");
+        Assert.True(File.Exists(facade), "条件表达式门面文件缺失：Domain/WorkflowCondition.cs");
+
+        var lines = File.ReadAllLines(facade);
+        Assert.InRange(CountEffectiveLines(lines), 1, FacadeMaxEffectiveLines);
+        var flows = ControlFlowTokens
+            .Where(token => lines.Any(line => line.Contains(token, StringComparison.Ordinal)))
+            .ToList();
+        Assert.True(flows.Count == 0,
+            "条件表达式门面重新承载了流程控制：" + string.Join('、', flows));
+    }
+
+    [Fact]
+    public void 条件表达式门面与协作者有效代码行不超过预算()
+    {
+        var files = SourceFilesOf(WorkflowCoreDir);
+        var offenders = WorkflowConditionBudgets
+            .Where(pair => EffectiveCodeLines(pair.Key, files) > pair.Value)
+            .Select(pair => $"{pair.Key}: 有效代码行 > {pair.Value}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "条件表达式类型超预算：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>
+    /// 金丝雀自证：Domain/Conditions 下新增的 WorkflowCondition* 协作者必须登记预算，
+    /// 防止"新增文件绕开预算登记"导致门禁静默失效。既有 AST/路径/值对象与公共门面不在本表口径内。
+    /// </summary>
+    [Fact]
+    public void 条件表达式新增协作者必须登记预算()
+    {
+        var files = SourceFilesOf(WorkflowCoreDir)
+            .Where(file => file.Contains(
+                $"{Path.DirectorySeparatorChar}Domain{Path.DirectorySeparatorChar}Conditions{Path.DirectorySeparatorChar}",
+                StringComparison.Ordinal))
+            .ToList();
+
+        var declared = files
+            .Select(Path.GetFileNameWithoutExtension)
+            .Where(name => name.StartsWith("WorkflowCondition", StringComparison.Ordinal))
+            .Where(name => name is not ("WorkflowConditionAst" or "WorkflowConditionPath"
+                or "WorkflowConditionValue"))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(declared);
+        Assert.Equal(
+            WorkflowConditionBudgets.Keys
+                .Where(name => name != "WorkflowCondition")
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray(),
+            declared);
+    }
+
     // 切片共用判据实现
 
     internal static bool IsOldGodClassFile(string fileName)
@@ -667,23 +837,180 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "知识库拆分目录出现服务定位：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-4：知识库门面与各阶段类型有效代码行不超过预算。</summary>
+    /// <summary>
+    /// 知识库切片类型有效行预算（同名 partial 合并统计）。
+    /// 旧 AiKnowledgeRepository 已拆为下列端口实现与检索读者，全部按单类 ≤450 约束。
+    /// </summary>
+    private static readonly Dictionary<string, int> KnowledgeTypeBudgets = new(StringComparer.Ordinal)
+    {
+        ["AiKnowledgeIndexer"] = 80,
+        ["AiKnowledgeRetriever"] = 80,
+        ["AiKnowledgePreviewer"] = 180,
+        ["AiKnowledgeStore"] = 450,
+        ["AiKnowledgeDocumentStore"] = 450,
+        ["AiKnowledgeIndexLeaseStore"] = 450,
+        ["AiKnowledgeIndexPublicationStore"] = 450,
+        ["AiKnowledgeVectorOutboxStore"] = 450,
+        ["AiKnowledgeRetrievalReadStore"] = 450,
+        ["AiKnowledgeKeywordSearchReader"] = 450,
+        ["PgVectorVectorStore"] = 500,
+        // 分块切片：门面只做编排，预设算法/区域语义/坐标回填各自受预算约束（新增类型必须登记）
+        ["KnowledgeChunker"] = 240,
+        ["ParentChildChunker"] = 200,
+        ["RegionSemanticApplier"] = 140,
+        ["TablePresetChunker"] = 110,
+        ["PresentationChunker"] = 110,
+        ["ChunkCoordinateFiller"] = 70,
+        ["QaChunkParser"] = 320,
+        ["TableRowGrouper"] = 220,
+        ["RecursiveChunkingStrategy"] = 200,
+        ["SemanticChunker"] = 180,
+        ["SemanticChunkingStrategy"] = 110,
+        ["HierarchicalMergerChunkingStrategy"] = 100,
+        ["NaiveChunkMerger"] = 90,
+        ["TokenWindowSplitter"] = 80,
+        ["TokenAwareChunkingStrategy"] = 80,
+        ["ChunkCoordinateContract"] = 70,
+        ["SectionRegions"] = 70,
+        ["TextSpan"] = 60,
+        ["TextChunk"] = 60,
+        ["ChunkingOptions"] = 60,
+        ["RuneBoundary"] = 60,
+        ["IChunkingStrategy"] = 60,
+        ["ChunkRequest"] = 60,
+        ["ChunkPolicy"] = 60,
+        ["ChunkSizingOverride"] = 60
+    };
+
+    /// <summary>
+    /// G-GOD-8：分块切片每个类型都必须显式登记行预算，新增协作者不得落回默认值而绕过门禁。
+    /// </summary>
+    [Fact]
+    public void 知识库分块切片类型必须显式登记预算()
+    {
+        var names = SourceFilesOf(KnowledgeChunkingDir)
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Select(name => name.Split('.')[0])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        var missing = names.Where(name => !KnowledgeTypeBudgets.ContainsKey(name)).ToList();
+        Assert.True(missing.Count == 0, "知识库分块切片新增类型须先登记行预算：\n  " + string.Join("\n  ", missing));
+        // 金丝雀：证明判据能命中未登记名，避免规则退化为空跑
+        Assert.False(KnowledgeTypeBudgets.ContainsKey("KnowledgeChunkingCanaryNotRegistered"));
+    }
+
+    /// <summary>G-GOD-4：知识库切片（Indexing/Retrieval/Persistence/Chunking）单类型有效代码行不超过预算。</summary>
     [Fact]
     public void 知识库单类型有效代码行不超过预算()
     {
-        var files = KnowledgeStageSourceFiles();
-        var facadeBudgets = new Dictionary<string, int>(StringComparer.Ordinal)
+        var files = KnowledgeSliceBudgetSourceFiles();
+        var typeNames = files
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Select(name => name.Split('.')[0])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        foreach (var typeName in typeNames)
         {
-            ["AiKnowledgeIndexer"] = 80,
-            ["AiKnowledgeRetriever"] = 80,
-            ["AiKnowledgePreviewer"] = 180
-        };
-        foreach (var type in KnowledgeDiRegisteredTypes())
-        {
-            var limit = facadeBudgets.GetValueOrDefault(type.Name, 450);
-            var lines = EffectiveCodeLines(type.Name, files);
-            Assert.True(lines <= limit, $"类型 {type.Name} 有效代码行 {lines} 超过预算 {limit}");
+            var limit = KnowledgeTypeBudgets.GetValueOrDefault(typeName, 450);
+            var lines = EffectiveCodeLines(typeName, files);
+            Assert.True(lines <= limit, $"类型 {typeName} 有效代码行 {lines} 超过预算 {limit}");
         }
+    }
+
+    /// <summary>
+    /// G-GOD-7：端口实现只注入自身职责所需依赖；禁止注入其它端口（防止把上帝仓储包回一个门面）。
+    /// </summary>
+    [Fact]
+    public void 知识库端口实现不得注入其它端口且构造依赖不超预算()
+    {
+        var ports = KnowledgePortInterfaces();
+        var expected = new[]
+        {
+            "IAiKnowledgeStore", "IAiKnowledgeDocumentStore", "IAiKnowledgeIndexLeaseStore",
+            "IAiKnowledgeIndexPublicationStore", "IAiKnowledgeVectorOutboxStore",
+            "IAiKnowledgeRetrievalReadStore", "IAiKnowledgeKeywordSearch"
+        };
+        foreach (var name in expected)
+        {
+            Assert.Contains(ports, type => type.Name == name);
+        }
+
+        var offenders = new List<string>();
+        foreach (var port in ports)
+        {
+            var implementations = KnowledgePersistenceTypes()
+                .Where(type => port.IsAssignableFrom(type))
+                .ToList();
+            Assert.True(implementations.Count > 0, $"端口缺少实现：{port.Name}");
+
+            foreach (var implementation in implementations)
+            {
+                offenders.AddRange(ConstructorDependencyOffensesStrict(implementation, 6));
+                var injectedPorts = implementation
+                    .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                    .SelectMany(constructor => constructor.GetParameters())
+                    .Select(parameter => parameter.ParameterType)
+                    .Where(type => type != port && ports.Contains(type))
+                    .Select(type => type.Name);
+                offenders.AddRange(injectedPorts.Select(name => $"{implementation.Name}: 注入其它端口 {name}"));
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "知识库端口实现依赖违规：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>G-GOD-8：知识库端口接口方法数 ≤12，避免拆分后出现新的宽接口。</summary>
+    [Fact]
+    public void 知识库端口接口方法数不超过十二()
+    {
+        var ports = KnowledgePortInterfaces();
+        Assert.NotEmpty(ports);
+        foreach (var port in ports)
+        {
+            var methods = port.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            Assert.True(methods.Length > 0, $"端口没有方法：{port.Name}");
+            Assert.True(methods.Length <= 12, $"{port.Name} 方法数 {methods.Length} 超过预算 12");
+        }
+    }
+
+    /// <summary>G-GOD-9：旧上帝仓储文件必须删除，且不得用聚合门面把端口包回宽接口。</summary>
+    [Fact]
+    public void 知识库旧仓储文件与聚合门面不得存在()
+    {
+        var persistenceFiles = SourceFilesOf(KnowledgePersistenceDir).Select(Path.GetFileName).ToList();
+        Assert.DoesNotContain(persistenceFiles,
+            name => name!.StartsWith("AiKnowledgeRepository", StringComparison.Ordinal));
+
+        var portsDir = Path.Combine(LocateBackendRoot(), KnowledgeProjectDir, "Application", "Ports");
+        Assert.False(File.Exists(Path.Combine(portsDir, "IAiKnowledgeRepository.cs")),
+            "旧端口接口仍存在：IAiKnowledgeRepository.cs");
+
+        var facade = typeof(AiKnowledgeModule).Assembly.GetTypes().Any(type =>
+            type.Namespace is not null
+            && type.Namespace.StartsWith("MudAdmin.Modules.AiKnowledge", StringComparison.Ordinal)
+            && type.Name.Contains("Facade", StringComparison.Ordinal));
+        Assert.False(facade, "知识库模块出现聚合门面类型");
+    }
+
+    /// <summary>
+    /// G-GOD-4（持久化适配）：实体映射贡献者按文件计预算；
+    /// 新增贡献者若超预算必须在同一变更集里调低，不得先合入后再补测试。
+    /// </summary>
+    [Fact]
+    public void 实体映射贡献者有效代码行不超过预算()
+    {
+        var files = EntityMappingsSourceFiles();
+        Assert.NotEmpty(files);
+        var offenders = files
+            .Where(file => File.ReadAllText(file).Split('\n')
+                .Select(line => line.TrimEnd('\r'))
+                .Count(line => line.Length > 0 && !line.TrimStart().StartsWith("//", StringComparison.Ordinal)) > 350)
+            .Select(Path.GetFileName)
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "实体映射贡献者超预算：\n  " + string.Join("\n  ", offenders));
     }
 
     /// <summary>G-GOD-5：知识库 DI 拆分类型不得持有实例可变字段（请求态只能放运行上下文）。</summary>
@@ -993,6 +1320,13 @@ public sealed class GodClassArchitectureTests
     internal static IReadOnlyList<string> InstallSourceFiles()
         => SourceFilesOf(InstallProjectDir);
 
+    /// <summary>Hosting 配置自检源码文件绝对路径（排除 obj/bin）。</summary>
+    private static IReadOnlyList<string> HostingConfigurationSourceFiles()
+        => SourceFilesOf(HostingProjectDir)
+            .Where(file => file.Contains($"{Path.DirectorySeparatorChar}Configuration{Path.DirectorySeparatorChar}",
+                StringComparison.Ordinal))
+            .ToList();
+
     private static IReadOnlyList<string> SourceFilesOf(string projectDir)
     {
         var dir = Path.Combine(LocateBackendRoot(), projectDir);
@@ -1192,6 +1526,22 @@ public sealed class GodClassArchitectureTests
         => type.Namespace is "MudAdmin.Modules.AiKnowledge.Application.Indexing"
             or "MudAdmin.Modules.AiKnowledge.Application.Retrieval";
 
+    /// <summary>知识库端口接口：Application/Ports 下 IAiKnowledge* 接口。</summary>
+    private static Type[] KnowledgePortInterfaces()
+        => typeof(AiKnowledgeModule).Assembly.GetTypes()
+            .Where(type => type.IsInterface
+                && type.Namespace == "MudAdmin.Modules.AiKnowledge.Application.Ports"
+                && type.Name.StartsWith("IAiKnowledge", StringComparison.Ordinal))
+            .ToArray();
+
+    /// <summary>知识库持久化实现类型（含 Search 方言目录）。</summary>
+    private static Type[] KnowledgePersistenceTypes()
+        => typeof(AiKnowledgeModule).Assembly.GetTypes()
+            .Where(type => type.Namespace is "MudAdmin.Modules.AiKnowledge.Persistence"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.Search")
+            .Where(type => !type.IsInterface && !type.IsAbstract)
+            .ToArray();
+
     private static IReadOnlyList<Type> ResolveRegisteredTypes(string text, Assembly assembly)
     {
         var types = new List<Type>();
@@ -1218,6 +1568,22 @@ public sealed class GodClassArchitectureTests
         Assert.NotEmpty(types);
         return types;
     }
+
+    /// <summary>知识库切片预算扫描范围（Indexing/Retrieval/Persistence/Chunking，排除 obj/bin）。
+    /// 与 <see cref="KnowledgeStageSourceFiles"/> 分开：服务定位门禁仍只覆盖阶段目录，避免把持久化装配误伤为违规。</summary>
+    private static IReadOnlyList<string> KnowledgeSliceBudgetSourceFiles()
+        => SourceFilesOf(KnowledgeIndexingDir)
+            .Concat(SourceFilesOf(KnowledgeRetrievalDir))
+            .Concat(SourceFilesOf(KnowledgePersistenceDir))
+            .Concat(SourceFilesOf(KnowledgeChunkingDir))
+            .ToList();
+
+    /// <summary>实体映射目录源码文件绝对路径（排除 obj/bin）。</summary>
+    private static IReadOnlyList<string> EntityMappingsSourceFiles()
+        => SourceFilesOf(PersistenceFreeSqlProjectDir)
+            .Where(file => file.Contains($"{Path.DirectorySeparatorChar}EntityMappings{Path.DirectorySeparatorChar}",
+                StringComparison.Ordinal))
+            .ToList();
 
     /// <summary>知识库拆分目录（Indexing/Retrieval）源码文件绝对路径（排除 obj/bin）。</summary>
     private static IReadOnlyList<string> KnowledgeStageSourceFiles()

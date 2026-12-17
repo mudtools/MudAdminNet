@@ -1,0 +1,70 @@
+import type { DocumentItem } from '@/api/document/model';
+import type { VxeTableSearchFormInstance } from '@/components/vxe-table';
+
+import type { Ref } from 'vue';
+
+import { documentList } from '@/api/document';
+import {
+  resolveQueryFormValues,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
+
+import { columns } from './data';
+import { buildDocumentQuery } from './document-list-model';
+
+export interface DocumentListGridSource {
+  searchFormRef: Ref<undefined | VxeTableSearchFormInstance>;
+  /** 查询完成后回填跨页勾选（已包 nextTick） */
+  syncChecked: () => void;
+  tableLoading: Ref<boolean>;
+}
+
+/**
+ * vxe 表格配置：代理查询走与卡片同一套筛选映射，空值不下发，
+ * 查询成功后按共享选中态回填勾选行。
+ */
+export function createDocumentListGridOptions(source: DocumentListGridSource) {
+  const { searchFormRef, syncChecked, tableLoading } = source;
+  return withDefaultVxeGridOptions<DocumentItem>({
+    checkboxConfig: {
+      highlight: true,
+      reserve: true,
+    },
+    columns,
+    height: 'auto',
+    keepSource: true,
+    pagerConfig: {},
+    proxyConfig: {
+      showLoading: false,
+      ajax: {
+        query: async ({ page }, formValues) => {
+          const values = await resolveQueryFormValues(
+            searchFormRef,
+            formValues,
+          );
+          tableLoading.value = true;
+          try {
+            return await documentList(
+              buildDocumentQuery(values, {
+                pageNum: page.currentPage,
+                pageSize: page.pageSize,
+              }),
+            );
+          } finally {
+            tableLoading.value = false;
+          }
+        },
+        querySuccess: syncChecked,
+      },
+    },
+    rowConfig: {
+      keyField: 'id',
+    },
+    toolbarConfig: {
+      slots: {
+        buttons: 'toolbar-left',
+      },
+    },
+    id: 'document-list-index',
+  });
+}

@@ -23,6 +23,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.Persistence.Search;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -507,11 +508,9 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         await SeedReadyDocumentAsync();
         var currentUser = new FixedAiUser(7);
         var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()),
-            NullLogger<AiKnowledgeRepository>.Instance);
+        var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
 
-        var rows = await repository.ListReadyCitationRowsAsync([300L, 301L]);
+        var rows = await readStore.ListReadyCitationRowsAsync([300L, 301L]);
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row =>
         {
@@ -520,7 +519,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             Assert.Equal(0, row.EndPosition);
         });
 
-        var vectors = await repository.ListChunkVectorsAsync([300L, 301L]);
+        var vectors = await readStore.ListChunkVectorsAsync([300L, 301L]);
         Assert.Equal(2, vectors.Count);
         Assert.Equal(2, vectors[300].Length);
         Assert.Equal(2, vectors[301].Length);
@@ -840,12 +839,12 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         }
         var currentUser = new FixedAiUser(userId);
         var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(options ?? new AiRagOptions()),
-            NullLogger<AiKnowledgeRepository>.Instance);
+        var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
+        var keywordSearch = KeywordSearch(options ?? new AiRagOptions());
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
-        return AiKnowledgeComposition.CreateRetriever(repository, catalog, models, embeddings, _rerank, resolver,
+        return AiKnowledgeComposition.CreateRetriever(readStore, keywordSearch, catalog, models, embeddings,
+            _rerank, resolver,
             accessGuard, Options.Create(options ?? new AiRagOptions()), embeddingCache: embeddingCache);
     }
 
@@ -874,15 +873,19 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         }
         var currentUser = new FixedAiUser(userId);
         var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(options ?? new AiRagOptions()),
-            NullLogger<AiKnowledgeRepository>.Instance);
+        var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
+        var keywordSearch = KeywordSearch(options ?? new AiRagOptions());
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
-        return AiKnowledgeComposition.CreatePreviewer(repository, catalog, models, embeddings, _rerank, resolver,
+        return AiKnowledgeComposition.CreatePreviewer(readStore, keywordSearch, catalog, models, embeddings,
+            _rerank, resolver,
             accessGuard, Options.Create(options ?? new AiRagOptions()), currentUser,
             queryExpander: queryExpander, embeddingCache: embeddingCache);
     }
+
+    private AiKnowledgeKeywordSearchReader KeywordSearch(AiRagOptions options)
+        => new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
+            Options.Create(options), NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,
         string question = "问题", string? rerankModelKey = null)

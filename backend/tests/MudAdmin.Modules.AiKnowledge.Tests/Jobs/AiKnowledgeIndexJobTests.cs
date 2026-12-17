@@ -32,7 +32,9 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
     private const string ModelKey = "embedding";
     private static readonly DateTime Now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeStore _store = Substitute.For<IAiKnowledgeStore>();
+    private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+    private readonly IAiKnowledgeIndexLeaseStore _leaseStore = Substitute.For<IAiKnowledgeIndexLeaseStore>();
     private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
     private readonly IDocumentTextExtractor _textExtractor = Substitute.For<IDocumentTextExtractor>();
     private readonly IEmbeddingClient _embeddingClient = Substitute.For<IEmbeddingClient>();
@@ -47,8 +49,8 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
-        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
-        _repository.GetDocumentAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(call =>
+        _store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        _documentStore.GetDocumentAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             var documentId = call.Arg<long>();
             var document = AiKnowledgeDocument.Create(KnowledgeId, documentId + 100, $"文件{documentId}.txt",
@@ -163,8 +165,8 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
 
     private AiKnowledgeIndexJob CreateJob()
     {
-        var indexer = AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor,
-            _embeddingClient, _modelCatalog, _mediator, Substitute.For<IIdGenerator>(),
+        var indexer = AiKnowledgeComposition.CreateIndexer(_store, _documentStore, _leaseStore, _fileReader,
+            _textExtractor, _embeddingClient, _modelCatalog, _mediator, Substitute.For<IIdGenerator>(),
             new KnowledgeChunker(_options), _options,
             Options.Create(new AiVectorStoreOptions()));
         var services = new ServiceCollection();

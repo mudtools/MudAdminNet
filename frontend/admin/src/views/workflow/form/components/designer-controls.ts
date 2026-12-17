@@ -2,7 +2,7 @@
  * 设计器扩展：在线表单的自定义控件（人员/部门/字典/金额）。
  *
  * - 拖拽面板项与运行期组件类型名同源；类型白名单见 docs/contracts/workflow-form-controls.json，
- *   保存期由后端 WorkflowFormRuleValidator 复核，前端 rule-schema 同清单校验。
+ *   保存期由后端 WorkflowFormRuleValidator 复核，前端 @mud/workflow/core 的 form-schema 同清单校验。
  * - 画布使用轻量预览组件，不请求真实数据；预览表单（运行时）走 form-runtime 注册的运行期组件。
  */
 import type { Component } from 'vue';

@@ -44,8 +44,8 @@ public sealed class AiKnowledgeRecallOrchestratorTests
             EmptyRetryTopKFactor = 2
         };
         var plan = CreatePlan(options, threshold: 0.9, topK: 5);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
+        var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
+        keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
                 Arg.Any<CancellationToken>())
             .Returns([]);
@@ -53,7 +53,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         store.SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiVectorFilter>(),
                 Arg.Any<CancellationToken>())
             .Returns([new AiVectorMatch("300", KnowledgeId, DocumentId, 300, 0.1)]);
-        var orchestrator = CreateOrchestrator(options, repository, store);
+        var orchestrator = CreateOrchestrator(options, keywordSearch, store);
         var trace = new RetrievalTraceCollector();
 
         var outcome = await orchestrator.ExecuteAsync(plan, Embedding(), trace, CancellationToken.None);
@@ -78,8 +78,8 @@ public sealed class AiKnowledgeRecallOrchestratorTests
             EmptyRetryTopKFactor = 1
         };
         var plan = CreatePlan(options, threshold: 0, topK: AiRagOptions.MaxRetrievalCandidates);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
+        var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
+        keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
                 Arg.Any<CancellationToken>())
             .Returns([]);
@@ -87,7 +87,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         store.SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiVectorFilter>(),
                 Arg.Any<CancellationToken>())
             .Returns([]);
-        var orchestrator = CreateOrchestrator(options, repository, store);
+        var orchestrator = CreateOrchestrator(options, keywordSearch, store);
         var trace = new RetrievalTraceCollector();
 
         await orchestrator.ExecuteAsync(plan, Embedding(), trace, CancellationToken.None);
@@ -103,8 +103,8 @@ public sealed class AiKnowledgeRecallOrchestratorTests
     {
         var options = new AiRagOptions { HybridSearchEnabled = true };
         var plan = CreatePlan(options);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
+        var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
+        keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromException<IReadOnlyList<AiKnowledgeKeywordChunk>>(
@@ -113,7 +113,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         store.SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiVectorFilter>(),
                 Arg.Any<CancellationToken>())
             .Returns([]);
-        var orchestrator = CreateOrchestrator(options, repository, store);
+        var orchestrator = CreateOrchestrator(options, keywordSearch, store);
         var trace = new RetrievalTraceCollector();
 
         var outcome = await orchestrator.ExecuteAsync(plan, Embedding(), trace, CancellationToken.None);
@@ -124,13 +124,13 @@ public sealed class AiKnowledgeRecallOrchestratorTests
     }
 
     private static AiKnowledgeRecallOrchestrator CreateOrchestrator(AiRagOptions options,
-        IAiKnowledgeRepository? repository = null, IVectorStore? store = null)
+        IAiKnowledgeKeywordSearch? keywordSearch = null, IVectorStore? store = null)
     {
-        var repo = repository ?? Substitute.For<IAiKnowledgeRepository>();
+        var search = keywordSearch ?? Substitute.For<IAiKnowledgeKeywordSearch>();
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(store ?? Substitute.For<IVectorStore>());
-        var service = new AiKnowledgeRecallService(repo, resolver, Options.Create(options),
+        var service = new AiKnowledgeRecallService(search, resolver, Options.Create(options),
             NullLogger<AiKnowledgeRecallService>.Instance);
         return new AiKnowledgeRecallOrchestrator(service, Options.Create(options));
     }

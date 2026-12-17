@@ -95,23 +95,23 @@ public sealed class AiKnowledgePreviewerTests
         await db.Fsql.Insert(row).ExecuteAffrowsAsync();
         var currentUser = new FixedAiUser(userId);
         var guard = AiKnowledgeAccessGuardFactory.Create(db.Fsql, currentUser);
-        var repository = Substitute.For<IAiKnowledgeRepository>();
-        repository.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        var readStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
+        readStore.ListRetrievalSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([]);
-        repository.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeRetrievalTarget(KnowledgeId, DocumentId, 1,
                 new AiVectorTargetSnapshot(400, KnowledgeId, DocumentId, 1, 1, AiVectorStoreOptions.BuiltIn,
                     Collection, 2, ModelKey))]);
-        repository.ListQueryExpansionSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(),
+        readStore.ListQueryExpansionSettingsAsync(Arg.Any<IReadOnlyCollection<long>>(),
                 Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeQueryExpansionSetting(KnowledgeId, enableExpansion, "chat-model")]);
-        repository.ListReadyCitationRowsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListReadyCitationRowsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeCitationRow>>(
             [
                 new AiKnowledgeCitationRow(300, KnowledgeId, DocumentId, 1, "第一段", "文件.txt", "DOC-1",
                     "测试知识库", 3, 0, 3, null, null, null)
             ]));
-        repository.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        readStore.ListChunkVectorsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<long, ReadOnlyMemory<float>>>(
                 new Dictionary<long, ReadOnlyMemory<float>>()));
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
@@ -142,10 +142,11 @@ public sealed class AiKnowledgePreviewerTests
             EnableLostInMiddle = false,
             MaxContextTokens = 0
         });
-        var pipeline = AiKnowledgeComposition.CreateRetrievalPipeline(repository, catalog, models, embedding,
+        var pipeline = AiKnowledgeComposition.CreateRetrievalPipeline(readStore,
+            Substitute.For<IAiKnowledgeKeywordSearch>(), catalog, models, embedding,
             Substitute.For<IRerankClient>(), resolver, guard, options, expander);
         return new PreviewSetup(new AiKnowledgeRetriever(pipeline),
-            new AiKnowledgePreviewer(pipeline, new AiKnowledgePreviewMapper(repository), currentUser),
+            new AiKnowledgePreviewer(pipeline, new AiKnowledgePreviewMapper(readStore), currentUser),
             expander, embedding);
     }
 

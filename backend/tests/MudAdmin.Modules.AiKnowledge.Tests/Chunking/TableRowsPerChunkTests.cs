@@ -35,8 +35,8 @@ public sealed class TableRowsPerChunkTests
     {
         var (sections, text) = BuildTable(5);
 
-        var chunks = CreateChunker().ChunkForIndex(sections, text,
-            preset: "table", tableRowsPerChunk: 2);
+        var chunks = CreateChunker().Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = "table", TableRowsPerChunk = 2 });
 
         Assert.Equal(3, chunks.Count);
         Assert.All(chunks, chunk =>
@@ -56,8 +56,8 @@ public sealed class TableRowsPerChunkTests
     {
         var (sections, text) = BuildTable(7);
 
-        var chunks = CreateChunker().ChunkForIndex(sections, text,
-            preset: "table", tableRowsPerChunk: 3);
+        var chunks = CreateChunker().Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = "table", TableRowsPerChunk = 3 });
 
         Assert.Equal(3, chunks.Count);
         for (var index = 1; index < chunks.Count; index++)
@@ -75,11 +75,12 @@ public sealed class TableRowsPerChunkTests
     {
         var (sections, text) = BuildTable(5);
 
-        var disabledNull = CreateChunker().ChunkForIndex(sections, text, preset: "table");
-        var disabledZero = CreateChunker().ChunkForIndex(sections, text,
-            preset: "table", tableRowsPerChunk: 0);
-        var configured = CreateChunker().ChunkForIndex(sections, text,
-            preset: "table", tableRowsPerChunk: 2);
+        var disabledNull = CreateChunker().Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = "table" });
+        var disabledZero = CreateChunker().Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = "table", TableRowsPerChunk = 0 });
+        var configured = CreateChunker().Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = "table", TableRowsPerChunk = 2 });
 
         // null 与 0 同义（关闭），两者必须逐位一致；显式配置则产出固定行分组。
         Assert.Equal(disabledNull.Count, disabledZero.Count);

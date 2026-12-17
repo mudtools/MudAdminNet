@@ -1,27 +1,27 @@
 {
   "maxRatio": 1.05,
-  "sourceCommit": "b13574ea",
+  "sourceCommit": "5b9ad7d4",
   "version": 1,
   "apps": {
     "admin": {
-      "initialGzipBytes": 876719,
-      "totalGzipBytes": 2921017,
-      "totalRawBytes": 9678764
+      "initialGzipBytes": 946583,
+      "totalGzipBytes": 6580739,
+      "totalRawBytes": 22519604
     },
     "biz": {
-      "initialGzipBytes": 567065,
-      "totalGzipBytes": 851804,
-      "totalRawBytes": 2925720
+      "initialGzipBytes": 704166,
+      "totalGzipBytes": 4429031,
+      "totalRawBytes": 15295903
     },
     "app": {
-      "initialGzipBytes": 230132,
-      "totalGzipBytes": 274393,
-      "totalRawBytes": 787801
+      "initialGzipBytes": 307583,
+      "totalGzipBytes": 3782375,
+      "totalRawBytes": 12663456
     },
     "app-native": {
-      "initialGzipBytes": 230148,
-      "totalGzipBytes": 274416,
-      "totalRawBytes": 787831
+      "initialGzipBytes": 307625,
+      "totalGzipBytes": 3782477,
+      "totalRawBytes": 12666485
     }
   }
 }

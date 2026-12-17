@@ -7,10 +7,7 @@
 
 import type { FlowFormVo } from '@mud/contracts/workflow';
 
-import {
-  buildStartFormNodes,
-  parseStartFormRule,
-} from '@/services/start-form-schema';
+import { buildStartFormNodes, parseStartFormRule } from '@/services/start-form';
 import {
   buildStartPayload,
   buildSubmitFormData,
@@ -43,6 +40,17 @@ function content(rule: unknown[]) {
 function build(rule: unknown[], permissions?: Record<string, string>) {
   return buildStartFormNodes(parseStartFormRule(content(rule)), permissions);
 }
+
+describe('parseStartFormRule 空内容策略', () => {
+  it('空内容与空白内容抛中文提示，不回退空表单', () => {
+    expect(() => parseStartFormRule(undefined)).toThrow(
+      '该流程尚未配置可填写的表单内容。',
+    );
+    expect(() => parseStartFormRule('   ')).toThrow(
+      '该流程尚未配置可填写的表单内容。',
+    );
+  });
+});
 
 describe('在线表单 / 业务表单判定', () => {
   it('formType=0 才是端内可填写的在线表单', () => {

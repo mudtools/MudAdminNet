@@ -4,7 +4,7 @@ import type {
   StartFormOption,
   StartFormOptionSource,
   StartFormOptionValue,
-} from '@/services/start-form-schema';
+} from '@/services/start-form';
 import type { SelectorItem } from '@mud/selectors';
 
 import { computed, onMounted, ref, watch } from 'vue';

@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 public sealed partial class RetrievalTargetPreparer(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeRetrievalReadStore readStore,
     IAiKnowledgeCatalog knowledgeCatalog,
     IAiKnowledgeAccessGuard accessGuard,
     IOptions<AiRagOptions> ragOptions,
@@ -36,7 +36,7 @@ public sealed partial class RetrievalTargetPreparer(
             return null;
         }
         var rag = ragOptions.Value;
-        var retrievalSettings = (await repository.ListRetrievalSettingsAsync(visibleKnowledgeIds, ct))
+        var retrievalSettings = (await readStore.ListRetrievalSettingsAsync(visibleKnowledgeIds, ct))
             .ToDictionary(a => a.KnowledgeId);
         var weightByKnowledge = visibleKnowledgeIds.ToDictionary(
             id => id,
@@ -68,7 +68,7 @@ public sealed partial class RetrievalTargetPreparer(
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.RetrievalTimeoutSeconds, 1, 120)));
         try
         {
-            var targets = await repository.ListRetrievalTargetsAsync(visibleKnowledgeIds, timeout.Token);
+            var targets = await readStore.ListRetrievalTargetsAsync(visibleKnowledgeIds, timeout.Token);
             if (targets.Count == 0)
             {
                 timeout.Dispose();
@@ -88,7 +88,7 @@ public sealed partial class RetrievalTargetPreparer(
                     timeout.Dispose();
                     return null;
                 }
-                var metadataRows = await repository.ListDocumentMetadataAsync(visibleKnowledgeIds, null,
+                var metadataRows = await readStore.ListDocumentMetadataAsync(visibleKnowledgeIds, null,
                     timeout.Token);
                 var filterResult = MetadataFilterEvaluator.Evaluate(metadataRows, request.MetadataFilter,
                     request.MetadataKeys);

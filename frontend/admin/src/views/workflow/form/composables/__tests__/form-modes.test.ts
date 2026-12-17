@@ -1,9 +1,9 @@
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 
-import { normalizeFormRule, validateFormRule } from '@mud/workflow/views/start';
+import { normalizeFormRule, validateFormRule } from '@mud/workflow/core';
 import { message } from 'antdv-next';
 import { describe, expect, it, vi } from 'vitest';
 

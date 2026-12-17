@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 /// </summary>
 public sealed class AiKnowledgeContentReader(
     IFreeSql fsql,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
     IStoredFileReader storedFileReader,
@@ -40,7 +40,7 @@ public sealed class AiKnowledgeContentReader(
         {
             return null;
         }
-        var knowledge = await repository.GetAsync(knowledgeId, ct);
+        var knowledge = await store.GetAsync(knowledgeId, ct);
         if (knowledge is null || knowledge.Status != AiKnowledgeStatus.Enabled)
         {
             return null;
