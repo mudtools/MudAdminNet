@@ -1,9 +1,11 @@
 import type { DictData } from '@mud/contracts';
+import type { ApplicationRuntime } from '@mud/core';
 import type { DictOption } from '@mud/stores';
 
 import { computed } from 'vue';
 
 import { useRuntime } from '@/utils/inject';
+import { UnauthorizedException } from '@mud/contracts/http';
 import { useDictStore } from '@mud/stores';
 
 /**
@@ -26,6 +28,25 @@ export function useDictOptions(dictType: string) {
     });
   store.fetchDictOptions(dictType, fetcher, false, batchFetcher);
   return computed(() => store.getDictOptions(dictType));
+}
+
+/**
+ * 字典全局版本号（在线端轻量校验用）。
+ * 未登录返回 null，让轮询直接跳过本轮，不产生无意义的 401。
+ */
+export async function fetchDictVersion(
+  runtime: Pick<ApplicationRuntime, 'http'>,
+) {
+  try {
+    const version = await runtime.http.get<string>('/system/dict/data/version');
+    const parsed = Number(version);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch (error) {
+    if (error instanceof UnauthorizedException) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /** 按值匹配字典项；未命中返回 undefined，由调用方决定兜底文案。 */

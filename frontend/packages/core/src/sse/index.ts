@@ -6,7 +6,13 @@ export {
   mergeNotificationItems,
 } from './notification.js';
 export type { SseEvent } from './parse.js';
-export { parseCloseReason, parsePushPayload, parseSseFrames } from './parse.js';
+export {
+  parseCloseReason,
+  parseDictChangedMessage,
+  parsePushPayload,
+  parseSseFrames,
+  toDictVersionNumber,
+} from './parse.js';
 export type { PostSseStreamOptions } from './post-stream.js';
 export { postSseStream, SseStreamError } from './post-stream.js';
 export type { SseUrlInput } from './url.js';

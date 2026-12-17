@@ -4,7 +4,12 @@ import type { SseConnection } from '../sse/index.js';
 import type { ApplicationRuntime } from './runtime.js';
 import type { RuntimeSseConnectionOptions } from './sse.js';
 
-import { parseCloseReason, parsePushPayload } from '../sse/index.js';
+import {
+  parseCloseReason,
+  parseDictChangedMessage,
+  parsePushPayload,
+  toDictVersionNumber,
+} from '../sse/index.js';
 
 export interface PushSyncCoreOptions {
   /** 是否允许建连（网络恢复判断由端侧注入） */
@@ -15,6 +20,8 @@ export interface PushSyncCoreOptions {
   onKicked?: (reason?: string) => void;
   /** 收到业务消息（已按协议口径校验负载，非 JSON 直接丢弃） */
   onMessage?: (message: SSEMessage) => void;
+  /** 收到字典变更帧（types 为空数组表示全量刷新；version 解析失败为 undefined） */
+  onDictChanged?: (types: string[], version?: number) => void;
   runtime: Pick<ApplicationRuntime, 'session' | 'sse'>;
 }
 
@@ -31,7 +38,7 @@ export interface PushSyncCore {
  * push-sync 的连接与事件分发的唯一实现。
  *
  * 三端差异（是否上报 pushToken、是否走 eventBus、是否提示 toast、是否处理网络恢复）
- * 全部由端侧包装层注入，这里只保留「建连 → 分发 revoked / kicked / message」这条同构链路。
+ * 全部由端侧包装层注入，这里只保留「建连 → 分发 revoked / kicked / message / dict-changed」这条同构链路。
  */
 export function createPushSyncCore(options: PushSyncCoreOptions): PushSyncCore {
   let current: SseConnection | undefined;
@@ -70,6 +77,16 @@ export function createPushSyncCore(options: PushSyncCoreOptions): PushSyncCore {
           live = false;
           stop();
           options.onKicked?.(parseCloseReason(event.data));
+          return;
+        }
+        if (event.event === 'dict-changed') {
+          const changed = parseDictChangedMessage(event.data);
+          if (changed) {
+            options.onDictChanged?.(
+              changed.types,
+              toDictVersionNumber(changed.version),
+            );
+          }
           return;
         }
         if (event.event !== 'message') return;

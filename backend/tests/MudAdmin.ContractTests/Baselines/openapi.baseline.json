@@ -2318,6 +2318,13 @@
         "200"
       ]
     },
+    "GET /system/dict/data/version": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/dict/data/{dictCode}": {
       "parameters": [
         "path:dictCode"

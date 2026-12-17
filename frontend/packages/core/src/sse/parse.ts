@@ -1,4 +1,4 @@
-import type { SSEMessage } from '@mud/contracts/sse';
+import type { DictChangedMessage, SSEMessage } from '@mud/contracts/sse';
 
 /**
  * 一条已解析完成的 SSE 事件帧。
@@ -93,6 +93,44 @@ export function parseCloseReason(raw?: null | string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * 解析字典变更帧负载（`event: dict-changed`）：仅接受含字符串数组的对象，
+ * 非法帧返回 null 而不是抛异常。`version` 保留原始字符串，由调用方决定如何比较。
+ */
+export function parseDictChangedMessage(
+  raw?: null | string,
+): DictChangedMessage | null {
+  const text = raw?.trim();
+  if (!text || !text.startsWith('{')) {
+    return null;
+  }
+
+  try {
+    const value = JSON.parse(text) as { types?: unknown; version?: unknown };
+    if (!Array.isArray(value?.types)) {
+      return null;
+    }
+
+    return {
+      types: value.types.filter(
+        (item): item is string => typeof item === 'string',
+      ),
+      version: typeof value.version === 'string' ? value.version : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 字典版本号转换：空串或非数字一律视为缺失（undefined）。 */
+export function toDictVersionNumber(raw?: null | string): number | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 /**

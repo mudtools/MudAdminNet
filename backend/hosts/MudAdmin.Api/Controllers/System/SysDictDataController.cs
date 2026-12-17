@@ -1,6 +1,7 @@
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Filters;
@@ -26,7 +27,8 @@ namespace MudAdmin.Api.Controllers.System;
 [OperLog("字典数据")]
 [Route("system/dict/data")]
 [Authorize]
-public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
+public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming,
+    IDictChangeNotifier dictChangeNotifier) : ControllerBase
 {
     /// <summary>批量查询单次允许的最大字典类型数，防止超长 IN 查询与 URL</summary>
     private const int MaxBatchDictTypes = 50;
@@ -97,6 +99,16 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
 
         return R.Ok(await mediator.Send(new GetDictDataByTypesQuery(types), ct));
     }
+
+    /// <summary>
+    /// 查询字典全局版本（GET /system/dict/data/version；与单类型同权限：登录可读的公共数据）。
+    /// 在线端定期/重连时比对版本号，发现变更即失效本地内存缓存。
+    /// </summary>
+    [OperLog("字典数据", BusinessType.Query, Action = "查询字典版本", Target = "字典数据")]
+    [HttpGet("version")]
+    [ClientAccess("admin,biz", "pc,app")]
+    public async Task<R<string>> Version(CancellationToken ct)
+        => R.Ok((await dictChangeNotifier.GetVersionAsync(ct)).ToString());
 
     /// <summary>新增字典数据（POST /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
     [HttpPost]

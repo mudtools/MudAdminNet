@@ -6,18 +6,20 @@ import { createPushSyncCore } from '@mud/core';
 export interface PushSyncOptions {
   isOnline?: () => boolean;
   onExpire: () => Promise<void> | void;
+  onDictChanged?: (types: string[], version?: number) => void;
   onKicked?: (reason?: string) => void;
   onMessage?: (message: SSEMessage) => void;
   runtime: ApplicationRuntime;
 }
 
 /**
- * 业务端 SSE 生命周期：连接与 revoked/kicked/message 分发由 `@mud/core` 统一实现，
+ * 业务端 SSE 生命周期：连接与 revoked/kicked/message/dict-changed 分发由 `@mud/core` 统一实现，
  * 这里只保留端侧差异——网络/页面可见性监听与联网判断。
  */
 export function createPushSync(options: PushSyncOptions) {
   const core = createPushSyncCore({
     isOnline: options.isOnline,
+    onDictChanged: options.onDictChanged,
     onExpire: options.onExpire,
     onKicked: options.onKicked,
     onMessage: options.onMessage,

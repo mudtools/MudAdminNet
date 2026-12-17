@@ -1440,6 +1440,9 @@
     "SysDictDataController.Remove": [
       "system:dict:remove"
     ],
+    "SysDictDataController.Version": [
+      "<authenticated>"
+    ],
     "SysDictTypeController.Add": [
       "system:dict:add"
     ],

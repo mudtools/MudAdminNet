@@ -2,9 +2,13 @@ import type { DictData } from '@mud/contracts';
 
 import { UnauthorizedException } from '@mud/contracts/http';
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useDictStore } from '../dict.js';
+import {
+  startDictVersionSync,
+  stopDictVersionSync,
+  useDictStore,
+} from '../dict.js';
 
 const RETRY_COOLDOWN_MS = 30_000;
 
@@ -242,5 +246,102 @@ describe('dict store 批量取数', () => {
 
     expect(store.getDictOptions('x')).toEqual([]);
     expect(store.isDictLoading('x')).toBe(false);
+  });
+});
+
+describe('dict store 版本校验', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    stopDictVersionSync();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    stopDictVersionSync();
+  });
+
+  it('applyDictChanged 按类型失效并更新本地版本', () => {
+    const store = useDictStore();
+    store.setDictInfo('a', rows('a1'));
+    store.setDictInfo('b', rows('b1'));
+
+    store.applyDictChanged(['a'], 7);
+
+    expect(store.getDictOptions('a')).toEqual([]);
+    expect(store.getDictOptions('b').map((item) => item.value)).toEqual(['b1']);
+    expect(store.dictVersion).toBe(7);
+  });
+
+  it('applyDictChanged 空类型表示全量刷新', () => {
+    const store = useDictStore();
+    store.setDictInfo('a', rows('a1'));
+    store.setDictInfo('b', rows('b1'));
+
+    store.applyDictChanged([], 9);
+
+    expect(store.getDictOptions('a')).toEqual([]);
+    expect(store.getDictOptions('b')).toEqual([]);
+    expect(store.dictVersion).toBe(9);
+  });
+
+  it('syncDictVersion 版本一致不动缓存，不一致清空缓存', async () => {
+    const store = useDictStore();
+    // 本地版本未知（0）时先与服务端对齐，避免把首次同步误判为变更
+    await store.syncDictVersion(3);
+    store.setDictInfo('a', rows('a1'));
+
+    await store.syncDictVersion(3);
+    expect(store.dictVersion).toBe(3);
+    expect(store.getDictOptions('a').map((item) => item.value)).toEqual(['a1']);
+
+    await store.syncDictVersion(4);
+    expect(store.dictVersion).toBe(4);
+    expect(store.getDictOptions('a')).toEqual([]);
+  });
+
+  it('startDictVersionSync 启动即拉取，版本变化清空缓存', async () => {
+    const store = useDictStore();
+    store.setDictInfo('a', rows('a1'));
+    const fetcher = vi.fn().mockResolvedValue(5);
+
+    startDictVersionSync({ fetcher, intervalMs: 60_000 });
+    await flush();
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(store.dictVersion).toBe(5);
+    expect(store.getDictOptions('a')).toEqual([]);
+  });
+
+  it('重复启动不叠加轮询，未启用时跳过本轮', async () => {
+    const store = useDictStore();
+    store.setDictInfo('a', rows('a1'));
+    const fetcher = vi.fn().mockResolvedValue(2);
+    let enabled = false;
+
+    const firstStop = startDictVersionSync({
+      fetcher,
+      intervalMs: 60_000,
+      isEnabled: () => enabled,
+    });
+    const secondStop = startDictVersionSync({
+      fetcher,
+      intervalMs: 60_000,
+      isEnabled: () => enabled,
+    });
+    await flush();
+
+    // 第二次调用复用已有定时器，不会再触发一次立即拉取
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(secondStop).toBe(firstStop);
+
+    enabled = true;
+    secondStop();
+    startDictVersionSync({
+      fetcher,
+      intervalMs: 60_000,
+      isEnabled: () => enabled,
+    });
+    await flush();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

@@ -68,6 +68,7 @@ public sealed class PermissionCatalogTests
         "SysDictDataController.DictType",
         // 批量版字典下拉，与单类型端点同权限：登录可读公共字典数据
         "SysDictDataController.DictTypes",
+        "SysDictDataController.Version",
         "SysDictTypeController.Optionselect",
         "SysMenuController.GetRouters",
         "SysMessageController.BatchMarkRead",

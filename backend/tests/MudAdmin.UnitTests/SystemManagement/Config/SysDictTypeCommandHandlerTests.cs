@@ -1,5 +1,6 @@
 using NSubstitute;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
@@ -25,8 +26,9 @@ public class SysDictTypeCommandHandlerTests
         repository.ExistsByTypeAsync("sys_normal", null, Arg.Any<CancellationToken>()).Returns(false);
         var dictDataRepository = Substitute.For<ISysDictDataRepository>();
         var cache = Substitute.For<ICacheStore>();
+        var notifier = Substitute.For<IDictChangeNotifier>();
 
-        var handler = new AddSysDictTypeCommandHandler(repository, cache);
+        var handler = new AddSysDictTypeCommandHandler(repository, cache, notifier);
         await handler.Handle(new AddSysDictTypeCommand(new SysDictTypeBo
         {
             DictName = "系统正常",
@@ -39,6 +41,9 @@ public class SysDictTypeCommandHandlerTests
         await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_normal",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 0),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
+        await notifier.Received(1).NotifyChangedAsync(
+            Arg.Is<IReadOnlyCollection<string>>(types => types.SequenceEqual(new[] { "sys_normal" })),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -48,7 +53,8 @@ public class SysDictTypeCommandHandlerTests
         repository.ExistsByTypeAsync("sys_normal", null, Arg.Any<CancellationToken>()).Returns(true);
         var cache = Substitute.For<ICacheStore>();
 
-        var handler = new AddSysDictTypeCommandHandler(repository, cache);
+        var handler = new AddSysDictTypeCommandHandler(repository, cache,
+            Substitute.For<IDictChangeNotifier>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysDictTypeCommand(new SysDictTypeBo
             {
@@ -71,7 +77,7 @@ public class SysDictTypeCommandHandlerTests
         var cache = Substitute.For<ICacheStore>();
 
         var handler = new UpdateSysDictTypeCommandHandler(repository, dictDataRepository,
-            Substitute.For<ISysDictDataReader>(), cache);
+            Substitute.For<ISysDictDataReader>(), cache, Substitute.For<IDictChangeNotifier>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDictTypeCommand(new SysDictTypeBo
             {
@@ -105,7 +111,8 @@ public class SysDictTypeCommandHandlerTests
             .Returns([new SysDictDataVo { DictCode = 1, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "new_type" }]);
         var cache = Substitute.For<ICacheStore>();
 
-        var handler = new UpdateSysDictTypeCommandHandler(repository, dictDataRepository, reader, cache);
+        var handler = new UpdateSysDictTypeCommandHandler(repository, dictDataRepository, reader, cache,
+            Substitute.For<IDictChangeNotifier>());
         await handler.Handle(new UpdateSysDictTypeCommand(new SysDictTypeBo
         {
             DictId = 9,
@@ -139,7 +146,8 @@ public class SysDictTypeCommandHandlerTests
         dictDataRepository.ExistsByTypeAsync("sys_user_gender", Arg.Any<CancellationToken>()).Returns(true);
         var cache = Substitute.For<ICacheStore>();
 
-        var handler = new DeleteSysDictTypeCommandHandler(repository, dictDataRepository, cache);
+        var handler = new DeleteSysDictTypeCommandHandler(repository, dictDataRepository, cache,
+            Substitute.For<IDictChangeNotifier>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteSysDictTypeCommand([1]), CancellationToken.None));
 
@@ -161,13 +169,17 @@ public class SysDictTypeCommandHandlerTests
         repository.DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns(2);
         var cache = Substitute.For<ICacheStore>();
 
-        var handler = new DeleteSysDictTypeCommandHandler(repository, dictDataRepository, cache);
+        var notifier = Substitute.For<IDictChangeNotifier>();
+        var handler = new DeleteSysDictTypeCommandHandler(repository, dictDataRepository, cache, notifier);
         await handler.Handle(new DeleteSysDictTypeCommand([1, 2]), CancellationToken.None);
 
         await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "type_a", Arg.Any<CancellationToken>());
         await cache.Received(1).RemoveAsync(CacheConstants.SysDictTypeKey + "type_a", Arg.Any<CancellationToken>());
         await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "type_b", Arg.Any<CancellationToken>());
         await repository.Received(1).DeleteAsync(Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 2),
+            Arg.Any<CancellationToken>());
+        await notifier.Received(1).NotifyChangedAsync(
+            Arg.Is<IReadOnlyCollection<string>>(types => types.Contains("type_a") && types.Contains("type_b")),
             Arg.Any<CancellationToken>());
     }
 
@@ -177,11 +189,15 @@ public class SysDictTypeCommandHandlerTests
     public async Task 刷新字典缓存应按两个前缀模式清空()
     {
         var cache = Substitute.For<ICacheStore>();
-        var handler = new ResetDictCacheCommandHandler(cache);
+        var notifier = Substitute.For<IDictChangeNotifier>();
+        var handler = new ResetDictCacheCommandHandler(cache, notifier);
 
         await handler.Handle(new ResetDictCacheCommand(), CancellationToken.None);
 
         await cache.Received(1).RemoveByPatternAsync(CacheConstants.SysDictKey + "*", Arg.Any<CancellationToken>());
         await cache.Received(1).RemoveByPatternAsync(CacheConstants.SysDictTypeKey + "*", Arg.Any<CancellationToken>());
+        // 全量刷新以空类型数组表达
+        await notifier.Received(1).NotifyChangedAsync(
+            Arg.Is<IReadOnlyCollection<string>>(types => types.Count == 0), Arg.Any<CancellationToken>());
     }
 }

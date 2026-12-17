@@ -203,4 +203,7 @@ public static class PushFrame
 
     /// <summary>会话撤销事件名（强踢/登出/停用/改密/令牌过期）</summary>
     public const string RevokedEvent = "revoked";
+
+    /// <summary>字典变更事件名（data 为 DictChangedEvent 的 camelCase JSON，types 为空表示全量刷新）</summary>
+    public const string DictChangedEvent = "dict-changed";
 }

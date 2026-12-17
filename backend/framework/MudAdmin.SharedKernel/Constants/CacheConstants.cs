@@ -39,6 +39,12 @@ public static class CacheConstants
     /// <summary>字典数据缓存（key = sys_dict:{dictType}）</summary>
     public const string SysDictKey = "sys_dict:";
 
+    /// <summary>字典全局版本号（变更计数，用于在线端轻量校验）</summary>
+    public const string SysDictVersionKey = "sys_dict:version";
+
+    /// <summary>字典变更广播主题（dict:changed，负载为 DictChangedEvent 的 camelCase JSON）</summary>
+    public const string SysDictChangedTopic = "dict:changed";
+
     /// <summary>字典类型缓存（key = sys_dict_type:{dictType}）</summary>
     public const string SysDictTypeKey = "sys_dict_type:";
 

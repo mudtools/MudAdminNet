@@ -1,6 +1,6 @@
 import type { DictData } from '@mud/contracts';
 
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 
 import { UnauthorizedException } from '@mud/contracts/http';
 import { defineStore } from 'pinia';
@@ -72,6 +72,8 @@ export const useDictStore = defineStore('app-dict', () => {
   /** 批量取数待处理队列：类型 -> formatNumber；同一事件循环内累积，一次请求带回 */
   const batchPendingTypes = new Map<string, boolean>();
   let batchFlushScheduled = false;
+  /** 已知的服务端字典版本（变更计数）；与本地不一致时清空缓存重新拉取 */
+  const dictVersion = ref(0);
 
   function getDictOptions(dictName: string): DictOption[] {
     if (!dictName) return [];
@@ -92,6 +94,44 @@ export const useDictStore = defineStore('app-dict', () => {
     dictOptionsMap.clear();
     dictStateMap.clear();
     dictRetryAtMap.clear();
+    dictVersion.value = 0;
+  }
+
+  /**
+   * 处理服务端字典变更帧：types 为空表示全量刷新；同时更新本地已知版本。
+   * @param types 变更的字典类型
+   * @param version 服务端新版本（解析失败时为 undefined）
+   */
+  function applyDictChanged(types: string[], version?: number) {
+    const nextVersion =
+      typeof version === 'number' && Number.isFinite(version) ? version : null;
+
+    if (types.length === 0) {
+      resetCache();
+    } else {
+      for (const type of types) {
+        invalidateDict(type);
+      }
+    }
+
+    if (nextVersion !== null) {
+      dictVersion.value = nextVersion;
+    }
+  }
+
+  /**
+   * 轻量版本校验：与服务端版本不一致时清空内存缓存（页面下次读取自动重新拉取）。
+   * @param remote 服务端版本号
+   * @returns 当前已知版本
+   */
+  async function syncDictVersion(remote: number) {
+    if (!Number.isFinite(remote) || remote === dictVersion.value) {
+      return dictVersion.value;
+    }
+
+    resetCache();
+    dictVersion.value = remote;
+    return dictVersion.value;
   }
 
   /**
@@ -258,15 +298,79 @@ export const useDictStore = defineStore('app-dict', () => {
 
   return {
     $reset,
+    applyDictChanged,
     dictOptionsMap,
     dictRequestCache,
     dictRetryAtMap,
     dictStateMap,
+    dictVersion,
     fetchDictOptions,
     getDictOptions,
     invalidateDict,
     isDictLoading,
     resetCache,
     setDictInfo,
+    syncDictVersion,
   };
 });
+
+export interface DictVersionSyncOptions {
+  /** 返回服务端版本号（字符串/数字）；未登录或不可用时返回 null */
+  fetcher: () => Promise<null | number | string>;
+  /** 轮询间隔，默认 60 秒 */
+  intervalMs?: number;
+  /**
+   * 是否允许本轮拉取（端侧注入「已登录」之类的会话判断）。
+   * 登出后不应继续打版本接口，默认始终允许。
+   */
+  isEnabled?: () => boolean;
+}
+
+let dictVersionTimer: null | ReturnType<typeof setInterval> = null;
+
+/** 停止全局字典版本轮询（幂等）。 */
+export function stopDictVersionSync() {
+  if (dictVersionTimer === null) {
+    return;
+  }
+  clearInterval(dictVersionTimer);
+  dictVersionTimer = null;
+}
+
+/**
+ * 启动字典版本轻量校验：立即一次 + 周期轮询；版本变化即清空内存缓存。
+ *
+ * SSE 广播已提供实时失效，这里兜底覆盖断线窗口、广播丢失与无 SSE 的场景。
+ * 重复调用返回同一个停止句柄，不会叠加定时器。
+ * @returns 停止轮询的函数
+ */
+export function startDictVersionSync(
+  options: DictVersionSyncOptions,
+): () => void {
+  if (dictVersionTimer !== null) {
+    return stopDictVersionSync;
+  }
+
+  const { fetcher, intervalMs = 60_000, isEnabled } = options;
+
+  const tick = async () => {
+    if (isEnabled && !isEnabled()) {
+      return;
+    }
+    try {
+      const raw = await fetcher();
+      if (raw === null || raw === undefined) {
+        return;
+      }
+
+      await useDictStore().syncDictVersion(Number(raw));
+    } catch {
+      // 版本校验失败不影响主流程：网络抖动时下一拍重试
+    }
+  };
+
+  void tick();
+  dictVersionTimer = setInterval(() => void tick(), intervalMs);
+
+  return stopDictVersionSync;
+}

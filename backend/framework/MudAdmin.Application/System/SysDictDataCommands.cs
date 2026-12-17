@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
@@ -23,7 +24,8 @@ public sealed record DeleteSysDictDataCommand(long[] Ids) : ICommand<object?>, I
 public sealed class AddSysDictDataCommandHandler(
     ISysDictDataRepository repository,
     ISysDictDataReader reader,
-    ICacheStore cache)
+    ICacheStore cache,
+    IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<AddSysDictDataCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysDictDataCommand command, CancellationToken cancellationToken)
@@ -40,6 +42,7 @@ public sealed class AddSysDictDataCommandHandler(
         await repository.AddAsync(entity, cancellationToken);
 
         await RefillCacheAsync(reader, cache, entity.DictType!, cancellationToken);
+        await dictChangeNotifier.NotifyChangedAsync([entity.DictType!], cancellationToken);
         return null;
     }
 
@@ -64,7 +67,8 @@ public sealed class AddSysDictDataCommandHandler(
 public sealed class UpdateSysDictDataCommandHandler(
     ISysDictDataRepository repository,
     ISysDictDataReader reader,
-    ICacheStore cache)
+    ICacheStore cache,
+    IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<UpdateSysDictDataCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysDictDataCommand command, CancellationToken cancellationToken)
@@ -91,6 +95,7 @@ public sealed class UpdateSysDictDataCommandHandler(
         }
 
         await AddSysDictDataCommandHandler.RefillCacheAsync(reader, cache, entity.DictType!, cancellationToken);
+        await dictChangeNotifier.NotifyChangedAsync([entity.DictType!], cancellationToken);
         return null;
     }
 }
@@ -99,7 +104,10 @@ public sealed class UpdateSysDictDataCommandHandler(
 /// 删除字典数据 Handler
 /// 先查后删（物理删除），逐项按 data 的 dictType 失效缓存（同类型去重）。
 /// </summary>
-public sealed class DeleteSysDictDataCommandHandler(ISysDictDataRepository repository, ICacheStore cache)
+public sealed class DeleteSysDictDataCommandHandler(
+    ISysDictDataRepository repository,
+    ICacheStore cache,
+    IDictChangeNotifier dictChangeNotifier)
     : ICommandHandler<DeleteSysDictDataCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysDictDataCommand command, CancellationToken cancellationToken)
@@ -112,10 +120,13 @@ public sealed class DeleteSysDictDataCommandHandler(ISysDictDataRepository repos
         var list = await repository.GetByIdsAsync(command.Ids, cancellationToken);
         await repository.DeleteAsync(command.Ids, cancellationToken);
 
-        foreach (var type in list.Select(a => a.DictType).Where(t => t is not null).Distinct())
+        var changedTypes = list.Select(a => a.DictType).Where(t => t is not null).Distinct().ToArray();
+        foreach (var type in changedTypes)
         {
             await cache.RemoveAsync(CacheConstants.SysDictKey + type, cancellationToken);
         }
+
+        await dictChangeNotifier.NotifyChangedAsync(changedTypes, cancellationToken);
         return null;
     }
 }

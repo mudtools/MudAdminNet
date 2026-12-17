@@ -29,10 +29,12 @@ function createHarness(options: { accessToken?: null | string } = {}) {
     session,
     sse: { createConnection, enabled: true, registerStopHandler },
   } as unknown as ApplicationRuntime;
+  const onDictChanged = vi.fn();
   const onExpire = vi.fn();
   const onKicked = vi.fn();
   const onMessage = vi.fn();
   const core = createPushSyncCore({
+    onDictChanged,
     onExpire,
     onKicked,
     onMessage,
@@ -43,6 +45,7 @@ function createHarness(options: { accessToken?: null | string } = {}) {
     connections,
     core,
     createConnection,
+    onDictChanged,
     onExpire,
     onKicked,
     onMessage,
@@ -151,6 +154,29 @@ describe('createPushSyncCore', () => {
     expect(harness.onMessage).toHaveBeenCalledWith(
       expect.objectContaining({ message: '待办已更新', messageId: '1' }),
     );
+    harness.core.destroy();
+  });
+
+  it('字典变更帧解析后分发，非法负载丢弃', () => {
+    const harness = createHarness();
+    harness.core.start();
+    const options = harness.connections[0]?.options;
+
+    options?.onEvent({ data: 'not-json', event: 'dict-changed' });
+    options?.onEvent({ data: '{}', event: 'dict-changed' });
+    expect(harness.onDictChanged).not.toHaveBeenCalled();
+
+    options?.onEvent({
+      data: JSON.stringify({ types: ['sys_normal'], version: '7' }),
+      event: 'dict-changed',
+    });
+    expect(harness.onDictChanged).toHaveBeenCalledWith(['sys_normal'], 7);
+
+    options?.onEvent({
+      data: JSON.stringify({ types: [], version: '' }),
+      event: 'dict-changed',
+    });
+    expect(harness.onDictChanged).toHaveBeenLastCalledWith([], undefined);
     harness.core.destroy();
   });
 
