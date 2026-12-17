@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,13 +72,28 @@ function measure(app) {
   };
 }
 
+/**
+ * 读取当前提交短哈希，便于识别体积基线的来源版本
+ */
+function currentSourceCommit() {
+  try {
+    return execSync('git rev-parse --short HEAD', {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
 if (process.argv.includes('--update')) {
   const previous = existsSync(baselineFile)
     ? JSON.parse(readFileSync(baselineFile, 'utf8'))
     : {};
   const baseline = {
     maxRatio: previous.maxRatio ?? 1.05,
-    sourceCommit: previous.sourceCommit,
+    sourceCommit: currentSourceCommit() ?? previous.sourceCommit,
     version: 1,
     apps: { ...previous.apps },
   };

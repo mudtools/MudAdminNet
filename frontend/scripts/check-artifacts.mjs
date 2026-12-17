@@ -94,6 +94,23 @@ const appDefinitions = [
   },
 ];
 
+/**
+ * 不参与跨端内容/路径标记扫描的数据型分包前缀。
+ *
+ * i18n 语言包、菜单种子数据、共享内核与运行时配置会合法携带三端文案、路由常量与基址映射；
+ * 真正的页面/路由分包仍会被完整扫描，跨端 chunk 名仍由 forbiddenChunkMarkers 拦截。
+ */
+const markerScanSkipPatterns = [
+  /(?:^|[\\/])(?:config|install|locales|menu|vben-core)-[^/\\]+\.js$/,
+];
+
+/**
+ * 判断产物文件是否跳过跨端标记扫描
+ */
+function skipMarkerScan(relativeName) {
+  return markerScanSkipPatterns.some((pattern) => pattern.test(relativeName));
+}
+
 function walk(directory, excluded = []) {
   if (
     !existsSync(directory) ||
@@ -238,24 +255,26 @@ export function checkArtifacts(artifactRoot = root) {
       }
       if (extname(file) === '.js' || extname(file) === '.css') {
         const text = readFileSync(file, 'utf8');
-        for (const marker of app.forbiddenContentMarkers ?? []) {
-          if (text.includes(marker)) {
-            errors.push(`${name} 含跨端内容标记 ${marker}。`);
+        if (!skipMarkerScan(name)) {
+          for (const marker of app.forbiddenContentMarkers ?? []) {
+            if (text.includes(marker)) {
+              errors.push(`${name} 含跨端内容标记 ${marker}。`);
+            }
           }
-        }
-        const markers = findBundleMarkers(
-          file,
-          text,
-          app.forbidden,
-          app.allowedLiterals,
-        );
-        if (markers.includes('sourceMappingURL')) {
-          errors.push(`${name} 含 sourceMappingURL。`);
-        }
-        for (const marker of markers.filter(
-          (item) => item !== 'sourceMappingURL',
-        )) {
-          errors.push(`${name} 含跨端路径标记 ${marker}。`);
+          const markers = findBundleMarkers(
+            file,
+            text,
+            app.forbidden,
+            app.allowedLiterals,
+          );
+          if (markers.includes('sourceMappingURL')) {
+            errors.push(`${name} 含 sourceMappingURL。`);
+          }
+          for (const marker of markers.filter(
+            (item) => item !== 'sourceMappingURL',
+          )) {
+            errors.push(`${name} 含跨端路径标记 ${marker}。`);
+          }
         }
       }
     }
