@@ -70,27 +70,6 @@ export function isAllowed(
   return record.allowedActions?.includes(action) ?? true;
 }
 
-const knowledgeStatusMeta: Record<string, { color: string }> = {
-  Pending: { color: 'default' },
-  Processing: { color: 'processing' },
-  Ready: { color: 'success' },
-  Failed: { color: 'error' },
-};
-
-const knowledgeStatusKeys: Record<string, string> = {
-  Pending: 'pages.document.list.knowledgePending',
-  Processing: 'pages.document.list.knowledgeProcessing',
-  Ready: 'pages.document.list.knowledgeReady',
-  Failed: 'pages.document.list.knowledgeFailed',
-};
-
-export function knowledgeStatusLabel(status: string, t: DocumentTranslator) {
-  const key = knowledgeStatusKeys[status];
-  return key ? t(key) : status;
-}
-
-export const KNOWLEDGE_STATUS_META = knowledgeStatusMeta;
-
 /** 表格与卡片共用同一份查询参数映射：空值不下发，避免生成空串条件 */
 export function buildDocumentQuery(
   values: Record<string, any>,

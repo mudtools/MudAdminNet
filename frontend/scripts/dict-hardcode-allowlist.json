@@ -43,53 +43,37 @@
       "reason": "designer-config",
       "note": "流程设计器会签投票方式配置项，取值由 BPMN 扩展字段定义"
     },
-    "admin/src/views/workflow/processDefinition/constant.ts:publishStatusOptions": {
-      "reason": "i18n-key-map",
-      "note": "发布状态展示映射，值为 i18n 键；后续可迁字典渲染"
-    },
-    "admin/src/views/workflow/processDefinition/constant.ts:activityStatusOptions": {
-      "reason": "i18n-key-map",
-      "note": "流程实例活动状态展示映射，值为 i18n 键且带 OptionsTag 颜色标记；后续补字典类型后迁出"
-    },
     "admin/src/views/ai/model/ai-model-preset-panel.vue:purposeShortKeys": {
-      "reason": "i18n-key-map",
-      "note": "模型用途到 i18n 键的短文案映射"
-    },
-    "admin/src/views/document/list/document-list-model.ts:knowledgeStatusKeys": {
-      "reason": "i18n-key-map",
-      "note": "知识库处理状态到 i18n 键映射；后续可迁字典渲染"
-    },
-    "admin/src/views/document/share/index.vue:shareStatusKeys": {
-      "reason": "i18n-key-map",
-      "note": "分享状态到 i18n 键映射；后续可迁字典渲染"
+      "reason": "ui-preference",
+      "note": "模型用途短文案，取值与 AI_MODEL_TYPE_OPTIONS 同源，仅为面板紧凑展示"
     },
     "admin/src/views/monitor/scheduler/shared.ts:jobFormFieldLabelKeys": {
-      "reason": "i18n-key-map",
-      "note": "调度任务表单字段名校验文案映射"
+      "reason": "ui-preference",
+      "note": "调度任务表单字段名校验文案，键名与表单命名空间一致"
     },
     "admin/src/views/system/bill-rule/segment-editor.vue:labelKeys": {
-      "reason": "i18n-key-map",
-      "note": "分账规则分段重置/大小写策略到 i18n 键映射"
+      "reason": "protocol-constant",
+      "note": "分账规则分段重置/大小写策略，取值来自 docs/contracts/bill-code-segments.json"
     },
     "admin/src/views/system/bill-rule/segment-editor.vue:kindKeys": {
-      "reason": "i18n-key-map",
-      "note": "分账规则分段类型到 i18n 键映射"
+      "reason": "protocol-constant",
+      "note": "分账规则分段类型，取值来自 docs/contracts/bill-code-segments.json"
     },
     "home/src/views/profile/index.vue:sourceKeys": {
-      "reason": "i18n-key-map",
-      "note": "第三方登录来源到 i18n 键映射"
+      "reason": "protocol-constant",
+      "note": "第三方登录来源码，与后端社交登录 source 协议一致"
     },
     "admin/src/views/ai/usage/components/usage-detail-modal.vue:WINDOW_KEYS": {
-      "reason": "i18n-key-map",
-      "note": "用量统计时间窗到 i18n 键映射"
+      "reason": "ui-preference",
+      "note": "用量统计时间窗（7/30/90 天），纯端侧预设"
     },
     "admin/src/views/ai-knowledge/components/recall-workbench.vue:OPERATOR_LABEL_KEYS": {
-      "reason": "i18n-key-map",
-      "note": "召回元数据操作符到 i18n 键映射"
+      "reason": "protocol-constant",
+      "note": "召回元数据过滤操作符，取值由检索 DSL 定义"
     },
     "admin/src/views/_core/install/options.ts:VECTOR_PROVIDER_DESCRIPTION_KEYS": {
-      "reason": "i18n-key-map",
-      "note": "安装向导向量库说明到 i18n 键映射"
+      "reason": "ui-preference",
+      "note": "安装向导向量库配置说明，非业务状态枚举"
     }
   }
 }

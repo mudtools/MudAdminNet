@@ -9,8 +9,6 @@ import {
   createDocumentPermissions,
   getRowActionItems,
   isAllowed,
-  KNOWLEDGE_STATUS_META,
-  knowledgeStatusLabel,
 } from '../document-list-model';
 
 const t = (key: string) => key;
@@ -117,13 +115,5 @@ describe('文档列表模型', () => {
     expect(publishedWithoutArchive.map((item) => item?.key)).not.toContain(
       'status',
     );
-  });
-
-  it('知识库与文档状态标签映射', () => {
-    expect(KNOWLEDGE_STATUS_META.Ready?.color).toBe('success');
-    expect(knowledgeStatusLabel('Ready', t)).toBe(
-      'pages.document.list.knowledgeReady',
-    );
-    expect(knowledgeStatusLabel('Unknown', t)).toBe('Unknown');
   });
 });

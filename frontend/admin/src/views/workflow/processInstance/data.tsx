@@ -1,11 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { OptionsTag } from '@/components/table';
-import { $t } from '@/locales';
 import { renderDict } from '@/utils/render';
 import { DictEnum } from '@mud/foundation';
-
-import { activityStatusOptions } from '../processDefinition/constant';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
@@ -51,18 +47,8 @@ export const columns: VxeGridProps['columns'] = [
     title: 'pages.common.status',
     minWidth: 100,
     slots: {
-      default: ({ row }) => {
-        const cellValue = row.activityStatus;
-        return (
-          <OptionsTag
-            options={activityStatusOptions.map((item) => ({
-              ...item,
-              label: $t(item.label),
-            }))}
-            value={cellValue}
-          />
-        );
-      },
+      default: ({ row }) =>
+        renderDict(row.activityStatus, DictEnum.WF_ACTIVITY_STATUS),
     },
   },
   {

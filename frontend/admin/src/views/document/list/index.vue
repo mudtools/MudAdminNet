@@ -14,6 +14,7 @@ import { documentList, documentTagList } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import { useTableQuery } from '@/components/vxe-table';
+import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import { renderDict } from '@/utils/render';
 import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
@@ -44,9 +45,7 @@ import {
   createDocumentPermissions,
   formatDocumentTime,
   isAllowed as isActionAllowed,
-  KNOWLEDGE_STATUS_META,
   loadDocumentLookups,
-  knowledgeStatusLabel as toKnowledgeStatusLabel,
 } from './document-list-model';
 import DocumentSearch from './document-search.vue';
 import { useDocumentActions } from './use-document-actions';
@@ -205,9 +204,12 @@ function getRowActionItems(record: DocumentItem) {
   return buildRowActionItems(record, permissions, t);
 }
 
-const knowledgeStatusMeta = KNOWLEDGE_STATUS_META;
+// 知识库导入状态统一取 ai_knowledge_doc_status 字典，未命中回退原始状态值
+const knowledgeStatusColor = (status?: string) =>
+  findDictOption(getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS), status)
+    ?.listClass;
 const knowledgeStatusLabel = (status: string) =>
-  toKnowledgeStatusLabel(status, t);
+  dictLabel(getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS), status);
 
 /** 上传弹窗默认值来自搜索表单；分类回退到第一个可选分类 */
 function getUploadDefaults() {
@@ -325,7 +327,7 @@ onMounted(() => {
               <Tag
                 v-for="item in row.knowledgeImports || []"
                 :key="item.knowledgeId"
-                :color="knowledgeStatusMeta[item.status]?.color"
+                :color="knowledgeStatusColor(item.status)"
                 :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}${item.lastError ? `（${item.lastError}）` : ''}`"
               >
                 {{ item.knowledgeName }} ·

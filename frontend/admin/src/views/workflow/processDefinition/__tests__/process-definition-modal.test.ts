@@ -84,7 +84,29 @@ vi.mock('@/utils', () => ({
   addFullName: vi.fn(),
   getPopupContainer: () => document.body,
 }));
-vi.mock('@mud/foundation', () => ({ FORM_LABEL_COL: {} }));
+vi.mock('@mud/foundation', () => ({
+  DictEnum: { WF_FORM_PUBLISH_STATUS: 'wf_form_publish_status' },
+  FORM_LABEL_COL: {},
+}));
+// 字典链路依赖运行时网络，这里只提供发布状态固定选项
+vi.mock('@/utils/dict', () => {
+  const rows = [
+    { label: '未发布', value: 0 },
+    { label: '已发布', value: 1 },
+    { label: '已失效', value: 9 },
+  ];
+  return {
+    findDictOption: (
+      options: Array<{ label: string; value: number }>,
+      value: unknown,
+    ) =>
+      value === undefined || value === null
+        ? undefined
+        : options.find((item) => item.value === value),
+    getDictOptions: (name: string) =>
+      name === 'wf_form_publish_status' ? rows : [],
+  };
+});
 vi.mock('antdv-next', async () => {
   const { defineComponent } = await import('vue');
   const passthrough = (name: string, props: string[] = []) =>

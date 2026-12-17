@@ -222,7 +222,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2109, "事件等待状态", "wf_event_wait_status"),
         new(2110, "事件类型", "wf_event_type"),
         // 移动端任务列表范围（待办/抄送/已办），取值与 FlowTaskController 的 kind 一致
-        new(2111, "任务列表范围", "wf_task_scope")
+        new(2111, "任务列表范围", "wf_task_scope"),
+        // 流程定义/实例激活状态，取值与 WorkflowActivityStatus 对齐（1=激活 0=挂起）
+        new(2112, "流程激活状态", "wf_activity_status")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -294,7 +296,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         // 任务列表范围：待办/抄送/已办与移动端路由 kind 一一对应，文案由字典统一维护
         new(2210, "wf_task_scope", "待办", "wait", 1, "warning"),
         new(2211, "wf_task_scope", "抄送", "copy", 2, "info"),
-        new(2212, "wf_task_scope", "已办", "done", 3, "success")
+        new(2212, "wf_task_scope", "已办", "done", 3, "success"),
+        // 注意方向：1=激活、0=挂起，与系统内其他「0=正常」的状态列相反，取值勿改
+        new(2213, "wf_activity_status", "激活", "1", 1, "success", Default: true),
+        new(2214, "wf_activity_status", "挂起", "0", 2, "danger")
     ];
 
     public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)

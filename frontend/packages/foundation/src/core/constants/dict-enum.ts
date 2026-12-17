@@ -45,6 +45,7 @@ export const DictEnum = {
   SYS_BUSINESS_APP_STATUS: 'sys_business_app_status', // 业务应用状态
   MESSAGE_CATEGORY: 'message_category', // 站内消息分类
   WF_TASK_SCOPE: 'wf_task_scope', // 工作流任务范围（待办/抄送/已办）
+  WF_ACTIVITY_STATUS: 'wf_activity_status', // 流程定义/实例激活状态（1=激活 0=挂起）
 } as const;
 
 export type DictEnumKey = keyof typeof DictEnum;

@@ -1,6 +1,31 @@
+import type { ComputedDocumentShareStatus } from '@/api/document/model';
+
 import { buildShareUrl as build } from '@mud/documents/share';
 
 export * from '@mud/foundation/document';
+
+/** 分享状态取值：由列表布尔字段实时推导，展示文案统一走 i18n。 */
+export const SHARE_STATUSES = [
+  'Active',
+  'Cancelled',
+  'Expired',
+  'LimitReached',
+] as const;
+
+export function shareStatusLabel(state: ComputedDocumentShareStatus): string {
+  switch (state) {
+    case 'Active':
+      return 'pages.document.share.statusActive';
+    case 'Cancelled':
+      return 'pages.document.share.statusCancelled';
+    case 'Expired':
+      return 'pages.document.share.statusExpired';
+    case 'LimitReached':
+      return 'pages.document.share.statusLimitReached';
+    default:
+      return state;
+  }
+}
 
 /**
  * 分享落地页地址：部署基址由管理端构建环境提供。

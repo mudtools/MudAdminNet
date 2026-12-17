@@ -1,9 +1,9 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { OptionsTag } from '@/components/table';
-import { $t } from '@/locales';
+import { renderDict } from '@/utils/render';
+import { DictEnum } from '@mud/foundation';
 
-import { formatDefinitionVersion, publishStatusOptions } from './constant';
+import { formatDefinitionVersion } from './constant';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
@@ -42,18 +42,8 @@ export const columns: VxeGridProps['columns'] = [
     title: 'pages.workflow.processDefinition.publishStatus',
     minWidth: 100,
     slots: {
-      default: ({ row }) => {
-        const cellValue = row.isPublish;
-        return (
-          <OptionsTag
-            options={publishStatusOptions.map((item) => ({
-              ...item,
-              label: $t(item.label),
-            }))}
-            value={cellValue}
-          />
-        );
-      },
+      default: ({ row }) =>
+        renderDict(row.isPublish, DictEnum.WF_FORM_PUBLISH_STATUS),
     },
   },
   {

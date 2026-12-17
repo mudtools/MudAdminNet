@@ -31,11 +31,6 @@ vi.mock('@/api/system/user', () => ({
   userList: vi.fn(),
 }));
 vi.mock('@/api/ai/knowledge', () => ({ aiKnowledgeList: vi.fn() }));
-// 字典链路依赖运行时网络，页面测试只关心调用点，统一用空选项替身
-vi.mock('@/utils/dict', () => ({
-  getDictOptions: () => [],
-  isDictLoading: () => false,
-}));
 vi.mock('@/components/access', () => ({
   useAccess: () => ({ hasAccessByCodes: () => access.allowed }),
 }));

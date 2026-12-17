@@ -114,11 +114,42 @@ vi.mock('@/views/document/permission/permission-modal.vue', () => ({
   default: { name: 'PermissionModal', template: '<div />' },
 }));
 vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
-// 字典链路依赖运行时网络，页面测试只关心调用点，统一用空选项替身
-vi.mock('@/utils/dict', () => ({
-  getDictOptions: () => [],
-  isDictLoading: () => false,
-}));
+// 字典链路依赖运行时网络，页面测试只关心调用点，用固定选项替身
+vi.mock('@/utils/dict', () => {
+  const fixtures: Record<
+    string,
+    Array<{ label: string; listClass?: string; value: string }>
+  > = {
+    ai_knowledge_doc_status: [
+      { label: '待索引', listClass: 'default', value: 'Pending' },
+      { label: '索引中', listClass: 'primary', value: 'Processing' },
+      { label: '已索引', listClass: 'success', value: 'Ready' },
+      { label: '索引失败', listClass: 'danger', value: 'Failed' },
+    ],
+  };
+  const match = (
+    rows: Array<{ label: string; value: string }>,
+    value: unknown,
+  ) => {
+    if (value === undefined || value === null) {
+      return undefined;
+    }
+    const text = String(value);
+    return rows.find((item) => String(item.value) === text);
+  };
+  return {
+    dictLabel: (
+      rows: Array<{ label: string; value: string }>,
+      value?: null | number | string,
+    ): string =>
+      value === undefined || value === null
+        ? ''
+        : (match(rows, value)?.label ?? String(value)),
+    findDictOption: match,
+    getDictOptions: (name: string) => fixtures[name] ?? [],
+    isDictLoading: () => false,
+  };
+});
 vi.mock('@mud/foundation', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@mud/foundation')>();
   return {
