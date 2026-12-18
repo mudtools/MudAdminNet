@@ -39,9 +39,9 @@ internal static class AiAgentConfigNormalizer
         var knowledge = AiAgentKnowledgeNormalizer.Normalize(
             config.Knowledge ?? new AiAgentKnowledgeConfig(), references.KnowledgeIds);
         var skills = AiAgentSkillsNormalizer.Normalize(
-            config.Skills ?? new AiAgentSkillsConfig(), references.Origin, references.SkillVersionIds);
+            config.Skills ?? new AiAgentSkillsConfig(), references.SkillOrigin, references.SkillVersionIds);
         var orchestration = AiAgentOrchestrationNormalizer.Normalize(
-            config.Orchestration ?? new AiAgentOrchestrationConfig(), mode, references.Origin,
+            config.Orchestration ?? new AiAgentOrchestrationConfig(), mode, references.SubAgentOrigin,
             references.SubAgentIds);
 
         return new AiAgentDraftConfig(mode, modelKey, new AiAgentPromptReference(promptKey, config.Prompt.Version),

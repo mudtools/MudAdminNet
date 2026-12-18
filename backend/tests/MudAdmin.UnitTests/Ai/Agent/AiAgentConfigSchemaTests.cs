@@ -229,6 +229,25 @@ public sealed class AiAgentConfigSchemaTests
         Assert.Equal(["9001"], parsed.Skills!.McpServerIds);
     }
 
+    [Fact]
+    public void 只回填一类引用时另一类仍按草稿语义处理()
+    {
+        var config = ValidConfig() with
+        {
+            Mode = AiAgentModes.Hierarchical,
+            Orchestration = new AiAgentOrchestrationConfig(10, 12_000),
+            Skills = new AiAgentSkillsConfig(["search"], ["9001"])
+        };
+
+        var subAgentOnly = AiAgentConfigCodec.Parse(
+            new SysAiAgentDraftBo { Config = config }, subAgentIds: [3, 1]);
+        Assert.Equal([1, 3], subAgentOnly.Orchestration!.SubAgentIds);
+        Assert.Null(subAgentOnly.Skills!.SkillVersionIds);
+
+        Assert.Throws<ServiceException>(() => AiAgentConfigCodec.Parse(
+            new SysAiAgentDraftBo { Config = config }, skillVersionIds: [5]));
+    }
+
     private static void AssertValid(AiAgentDraftConfig config)
         => _ = AiAgentConfigCodec.SerializeDraft(config);
 

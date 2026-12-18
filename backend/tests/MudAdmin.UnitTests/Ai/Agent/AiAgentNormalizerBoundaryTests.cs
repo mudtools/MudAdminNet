@@ -11,8 +11,10 @@ namespace MudAdmin.UnitTests.Ai.Agent;
 /// </summary>
 public sealed class AiAgentNormalizerBoundaryTests
 {
-    private static readonly AiAgentReferenceInput Draft = new(AiAgentReferenceOrigin.Draft);
-    private static readonly AiAgentReferenceInput Snapshot = new(AiAgentReferenceOrigin.SnapshotBackfill);
+    private static readonly AiAgentReferenceInput Draft = new();
+    private static readonly AiAgentReferenceInput Snapshot = new(
+        SubAgentOrigin: AiAgentReferenceOrigin.SnapshotBackfill,
+        SkillOrigin: AiAgentReferenceOrigin.SnapshotBackfill);
 
     [Theory]
     [InlineData(0, true)]
@@ -182,7 +184,8 @@ public sealed class AiAgentNormalizerBoundaryTests
         Assert.Empty(empty.Orchestration.SubAgentIds!);
 
         var backfilled = AiAgentConfigNormalizer.Normalize(config,
-            new AiAgentReferenceInput(AiAgentReferenceOrigin.SnapshotBackfill, SubAgentIds: [3, 1]));
+            new AiAgentReferenceInput(SubAgentIds: [3, 1],
+                SubAgentOrigin: AiAgentReferenceOrigin.SnapshotBackfill));
         Assert.Equal([1, 3], backfilled.Orchestration.SubAgentIds!);
     }
 
@@ -200,7 +203,8 @@ public sealed class AiAgentNormalizerBoundaryTests
         Assert.Empty(snapshot.Skills.SkillVersionIds!);
 
         var snapshotEmpty = AiAgentConfigNormalizer.Normalize(config,
-            new AiAgentReferenceInput(AiAgentReferenceOrigin.SnapshotBackfill, SkillVersionIds: []));
+            new AiAgentReferenceInput(SkillVersionIds: [],
+                SkillOrigin: AiAgentReferenceOrigin.SnapshotBackfill));
         Assert.NotNull(snapshotEmpty.Skills!.SkillVersionIds);
         Assert.Empty(snapshotEmpty.Skills.SkillVersionIds!);
     }
