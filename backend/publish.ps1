@@ -28,6 +28,10 @@
 $ErrorActionPreference = 'Continue'
 $ScriptDir = $PSScriptRoot
 
+# dotnet / pnpm 的中文输出经管道转发时按 UTF-8 解码与显示，避免在 cmd 控制台变成乱码
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+
 # ── 参数解析（兼容 bat 的 /开关 与 PowerShell 的 -开关 两种写法）──
 $Clean = $false
 $SelfContained = $false
@@ -146,7 +150,7 @@ function Publish-Host {
     }
     $pubArgs += @('-o', $out, '--nologo')
 
-    & dotnet @pubArgs
+    & dotnet @pubArgs | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host ''
         Write-Host "[失败] $Name 发布失败，请检查上方错误输出。" -ForegroundColor Red
@@ -182,7 +186,7 @@ function Build-Frontend {
 
         if (-not (Test-Path 'node_modules')) {
             Write-Host '   [前端] 安装前端依赖'
-            & pnpm install
+            & pnpm install | Out-Host
             if ($LASTEXITCODE -ne 0) {
                 Write-Host '[错误] 前端依赖安装失败。' -ForegroundColor Red
                 return $false
@@ -190,7 +194,7 @@ function Build-Frontend {
         }
 
         Write-Host '   [前端] pnpm build'
-        & pnpm build
+        & pnpm build | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Host '[错误] 前端构建失败。' -ForegroundColor Red
             return $false
