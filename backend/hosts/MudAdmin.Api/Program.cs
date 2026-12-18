@@ -211,9 +211,7 @@ if (pushOptions.Enabled)
 }
 
 // 自动运行运行时：常驻轮询领取 Pending，执行引擎按任务策略驱动会话（宿主不限流，网关由 Ai:Automation 控制）
-builder.Services.AddScoped<MudAdmin.Application.System.SysMessageService>();
-builder.Services.AddScoped<MudAdmin.Api.Contracts.Push.IMessageService>(
-    sp => sp.GetRequiredService<MudAdmin.Application.System.SysMessageService>());
+// IMessageService 沿用基础设施注册的 NativePushMessageService（站内消息 + 原生推送旁路），不再二次覆盖
 builder.Services.AddScoped<MudAdmin.Api.Automation.AiAgentRunEngine>();
 builder.Services.AddHostedService<MudAdmin.Api.Automation.AiAgentRuntime>();
 

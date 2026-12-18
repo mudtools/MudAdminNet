@@ -10,12 +10,14 @@ using FluentValidation;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
+using MudAdmin.Modules.AiKnowledge.Install;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
@@ -99,6 +101,8 @@ public static class AiKnowledgeModule
         services.AddScoped<AiKnowledgeCatalogAgentDirectory>();
         services.AddScoped<AiKnowledgeVoAssembler>();
         services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
+        // 模块字典（文档状态、向量同步状态、解析档位、OCR 失败分类）由种子贡献者声明，须注册进 DI 才能被补种
+        services.AddSingleton<IInstallSeedContributor, AiKnowledgeInstallSeedContributor>();
         // 文档中心跨模块端口（只读适配器 + 导入授权器，见 AiKnowledgeDocumentIntegrationExtensions）
         services.AddMudAdminAiKnowledgeDocumentReaders();
         services.AddMudAdminAiKnowledgeDocumentAuthorizer();

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
@@ -12,6 +13,7 @@ using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Seeding;
@@ -163,6 +165,11 @@ public sealed partial class StartupDataSynchronizer(
                 success = false;
                 Log.LogWarning4(logger, string.Join("；", result.Errors));
             }
+
+            if (result.DictTypeInserted > 0 || result.DictDataInserted > 0)
+            {
+                await InvalidateDictCacheAsync(scope.ServiceProvider, ct);
+            }
         }
         else
         {
@@ -216,6 +223,26 @@ public sealed partial class StartupDataSynchronizer(
         return success;
     }
 
+    /// <summary>补种字典后清掉可能已缓存的空结果，避免前端继续读到旧字典。</summary>
+    private async Task InvalidateDictCacheAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var cache = services.GetService<ICacheStore>();
+        if (cache is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await cache.RemoveByPatternAsync(CacheConstants.SysDictKey + "*", ct);
+            await cache.RemoveByPatternAsync(CacheConstants.SysDictTypeKey + "*", ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning12(logger, ex);
+        }
+    }
+
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
@@ -251,5 +278,8 @@ public sealed partial class StartupDataSynchronizer(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "系统内置编号规则补齐失败，知识库/文档新增可能因规则缺失而拒绝")]
         public static partial void LogWarning11(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "字典补种后清理字典缓存失败，旧空结果可能残留")]
+        public static partial void LogWarning12(ILogger logger, Exception exception);
     }
 }
