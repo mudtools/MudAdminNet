@@ -280,16 +280,16 @@ public sealed class WorkflowStructureArchitectureTests
     private readonly record struct OversizedMethod(string Name, int EffectiveLines);
 
     private static int CountHandlerDeclarations(string source)
-        => HandlerDeclarationPattern.Matches(source).Count;
+        => HandlerDeclarationPattern.Count(source);
 
     /// <summary>
     /// 提取源码中有效代码行超过上限的方法：先剔除字符串/注释内容避免花括号误计，
     /// 再对每个花括号块回看签名判定是否为方法声明。
     /// </summary>
-    private static IReadOnlyList<OversizedMethod> FindOversizedMethods(string path)
+    private static List<OversizedMethod> FindOversizedMethods(string path)
         => FindOversizedMethodsInSource(File.ReadAllText(path));
 
-    private static IReadOnlyList<OversizedMethod> FindOversizedMethodsInSource(string source)
+    private static List<OversizedMethod> FindOversizedMethodsInSource(string source)
     {
         var lines = source.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
         var blanked = BlankCommentsAndStrings(source);

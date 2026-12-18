@@ -21,7 +21,7 @@ using MudAdmin.SharedKernel.Options;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using NSubstitute;
 
-namespace MudAdmin.Modules.AiKnowledge.Tests.Module;
+namespace MudAdmin.Modules.AiKnowledge.Tests.Modules;
 
 public sealed class AiKnowledgeModuleTests
 {

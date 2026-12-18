@@ -12,7 +12,7 @@ namespace MudAdmin.Platform.Storage;
 /// </summary>
 public sealed partial class LocalOssStorageProvider(
     IOptions<OssOptions> options,
-    ILogger<LocalOssStorageProvider>? logger = null) : IOssStorageProvider
+    ILogger<LocalOssStorageProvider> logger) : IOssStorageProvider
 {
     private readonly OssOptions _options = options.Value;
 
@@ -38,10 +38,7 @@ public sealed partial class LocalOssStorageProvider(
         var path = ResolvePath(key);
         if (!File.Exists(path))
         {
-            if (logger is not null)
-            {
-                Log.ObjectMissing(logger, key, _options.RootPath);
-            }
+            Log.ObjectMissing(logger, key, _options.RootPath);
             return new OssGetResult(null, null);
         }
 

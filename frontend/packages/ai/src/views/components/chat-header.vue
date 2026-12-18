@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { AiAgentOption, AiChatId, AiRuntimeInfo } from '@mud/contracts/ai';
+import type {
+  AiAgentModelParameters,
+  AiAgentOption,
+  AiChatId,
+  AiRuntimeInfo,
+  AiSamplingOverride,
+} from '@mud/contracts/ai';
 
 import { computed, h } from 'vue';
 
@@ -17,11 +23,15 @@ import {
 import { IconifyIcon } from '@mud/ui/icons';
 import { Button, Popover, Select, Tag } from 'antdv-next';
 
+import SamplingOverridePopover from './sampling-override-popover.vue';
+
 /**
  * 对话头部（PRD-08 §6.1 信息分层）：
  * - 单行：作用域图标 + 标题 + 状态标签（仅检索本库 / 已降级）+ 智能体与模型选择
  *   + 右侧低频入口（窄屏「历史」/「详情」/「更多」），窄屏自动换行；
- * - 次级：上下文条数、活跃窗口、工具数收进「详情」Popover，默认不可见；
+ * - 次级：上下文条数、活跃窗口、工具数、今日额度收进「详情」Popover，默认不可见；
+ *   头部同时常驻额度标签——受限橙色警示、不限中性展示，额度不可用时不出现；
+ * - 调试入口：参数调试仅在平台注入 debugSampling（管理端）时出现在右侧；
  * - 危险操作：清空对话收进「更多」菜单，二次确认由调用方负责。
  */
 const props = withDefaults(
@@ -33,13 +43,21 @@ const props = withDefaults(
     /** 是否有模型治理权限：工具数属运维信息，仅管理端可见 */
     canManageModels?: boolean;
     config?: AiRuntimeInfo;
+    /** 参数调试仅管理端注入（PRD-23 G3），默认不出现在头部 */
+    debugSampling?: boolean;
     degradedFrom: string;
+    /** 服务端回显的本轮生效采样参数，供参数调试面板核对覆盖是否被采纳 */
+    effectiveParameters?: AiAgentModelParameters | null;
     /** 是否提供窄屏历史入口（嵌入式面板无侧栏时不展示） */
     historyEnabled?: boolean;
     messageCount: number;
     /** 当前智能体已锁定模型：禁用模型切换（PRD DES-04） */
     modelLocked?: boolean;
     modelOptions: { disabled?: boolean; label: string; value: string }[];
+    /** 平台格式化后的今日额度文案；空串表示额度不可用（请求失败/平台未提供） */
+    quotaHint?: string;
+    /** 今日额度受限：橙色警示标签；false 时以中性标签展示（含「不限」） */
+    quotaLimited?: boolean;
     /** 库内问答锁定作用域时展示当前库名，并隐藏智能体下拉 */
     scopeName?: string;
     selectedAgentId: AiChatId | null;
@@ -50,8 +68,12 @@ const props = withDefaults(
   {
     agentModelKey: null,
     canManageModels: false,
+    debugSampling: false,
+    effectiveParameters: null,
     historyEnabled: false,
     modelLocked: false,
+    quotaHint: '',
+    quotaLimited: false,
     scopeName: '',
     showAgentSelect: true,
   },
@@ -62,6 +84,7 @@ const emit = defineEmits<{
   openHistory: [];
   restoreModel: [];
   revokeConsent: [];
+  samplingApply: [value: AiSamplingOverride | null];
   switchAgent: [id: AiChatId | null];
   switchModel: [key: string];
 }>();
@@ -200,6 +223,20 @@ const clearDisabled = computed(
       </Tag>
 
       <div class="ml-auto flex shrink-0 items-center gap-1">
+        <!-- 额度常驻显性化：受限橙色警示，不限中性标签；额度不可用（空文案）时不出现 -->
+        <Tag
+          v-if="quotaHint"
+          class="m-0"
+          :color="quotaLimited ? 'orange' : 'default'"
+        >
+          {{ quotaHint }}
+        </Tag>
+        <SamplingOverridePopover
+          v-if="debugSampling"
+          :disabled="streaming"
+          :effective-parameters="effectiveParameters"
+          @apply="(value) => emit('samplingApply', value)"
+        />
         <Button
           v-if="historyEnabled"
           class="lg:hidden"
@@ -247,6 +284,10 @@ const clearDisabled = computed(
                     selectedModel.supportsTools ? '可调用工具' : '不调用工具'
                   }}
                 </span>
+              </div>
+              <!-- 平台格式化的额度文案自带「今日额度」前缀，独立成行避免标签重复 -->
+              <div v-if="quotaHint" class="text-muted-foreground">
+                {{ quotaHint }}
               </div>
               <Button
                 v-if="

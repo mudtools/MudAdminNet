@@ -15,6 +15,9 @@ namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 public sealed class IndexEmbeddingServiceTests
 {
     private const string ModelKey = "embedding";
+    private static readonly string[] ExpectedFirstTexts = ["a", "b"];
+    private static readonly string[] ExpectedSecondTexts = ["c"];
+    private static readonly string[] ExpectedRemainingTexts = ["b"];
     private readonly IEmbeddingClient _client = Substitute.For<IEmbeddingClient>();
     private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
 
@@ -62,9 +65,9 @@ public sealed class IndexEmbeddingServiceTests
 
         Assert.Equal(3, vectors.Count);
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
-            texts.SequenceEqual(new[] { "a", "b" })), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+            texts.SequenceEqual(ExpectedFirstTexts)), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
-            texts.SequenceEqual(new[] { "c" })), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+            texts.SequenceEqual(ExpectedSecondTexts)), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
         Assert.Equal([(1, 2), (2, 2)], batches);
         await cache.Received(1).SetManyAsync(ModelKey, Arg.Is<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
             map => map.Count == 3), Arg.Any<CancellationToken>());
@@ -94,7 +97,7 @@ public sealed class IndexEmbeddingServiceTests
         Assert.Equal(new float[] { 1, 0 }, vectors[0].ToArray());
         Assert.Equal(new float[] { 0, 1 }, vectors[1].ToArray());
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
-            texts.SequenceEqual(new[] { "b" })), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+            texts.SequenceEqual(ExpectedRemainingTexts)), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

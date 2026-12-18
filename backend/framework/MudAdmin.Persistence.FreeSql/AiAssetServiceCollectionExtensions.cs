@@ -23,11 +23,13 @@ public static partial class AiAssetServiceCollectionExtensions
         services.TryAddScoped<IAiAgentKnowledgeStore, AiAgentKnowledgeStore>();
         services.TryAddScoped<ISysAiMcpServerRepository, SysAiMcpServerRepository>();
         services.TryAddScoped<IAiAgentMcpStore, AiAgentMcpStore>();
-        // AddScoped（而非 TryAdd）：Application 层可能已注册空实现，追加后单注入解析取本真实实现
+        // 覆盖应用层的 Null 占位：RemoveAll 保证单一有效描述符，不依赖注册顺序
+        services.RemoveAll<IAiAgentSubAgentStore>();
         services.AddScoped<IAiAgentSubAgentStore, AiAgentSubAgentStore>();
         // 技能：资产/版本仓储 + 引用关系 + 运行时目录（运行时按版本 ID 读取启用正文）
         services.TryAddScoped<ISysAiSkillRepository, SysAiSkillRepository>();
         services.TryAddScoped<ISysAiSkillVersionRepository, SysAiSkillVersionRepository>();
+        services.RemoveAll<IAiAgentSkillStore>();
         services.AddScoped<IAiAgentSkillStore, AiAgentSkillStore>();
         services.TryAddScoped<IAiSkillCatalog, AiSkillCatalog>();
         services.TryAddScoped<IAiMcpServerDirectory, AiMcpServerDirectory>();

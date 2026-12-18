@@ -248,3 +248,47 @@ describe('ChatHeader 信息分层', () => {
     ).toBe(false);
   });
 });
+
+describe('ChatHeader 额度与参数调试收纳', () => {
+  it('额度信息常驻头部：受限橙色警示，不限中性展示，额度不可用不出现', () => {
+    const unlimited = mountHeader({
+      quotaHint: '今日额度：不限',
+      quotaLimited: false,
+    });
+    expect(unlimited.text()).toContain('今日额度：不限');
+
+    const limited = mountHeader({ quotaHint: '剩余 3 次', quotaLimited: true });
+    expect(limited.text()).toContain('剩余 3 次');
+
+    const missing = mountHeader({ quotaHint: '' });
+    expect(missing.text()).not.toContain('今日额度');
+  });
+
+  it('今日额度收进详情弹层，额度不可用时不出现', async () => {
+    const wrapper = mountHeader({ quotaHint: '剩余 3 次', quotaLimited: true });
+    await clickButton(wrapper, '详情');
+    expect(wrapper.text()).toContain('剩余 3 次');
+
+    const missing = mountHeader({ quotaHint: '' });
+    await clickButton(missing, '详情');
+    expect(missing.text()).not.toContain('今日额度');
+  });
+
+  it('参数调试仅 debugSampling 注入时出现在头部，应用后透传 samplingApply', async () => {
+    const absent = mountHeader();
+    expect(absent.text()).not.toContain('参数调试');
+
+    const wrapper = mountHeader({ debugSampling: true });
+    await clickButton(wrapper, '参数调试');
+    // antdv Button 会对两字文案插入空格（「应用」→「应 用」），去空白后再匹配
+    const applyButton = wrapper
+      .findAll('button')
+      .find((item) => item.text().replace(/\s/g, '') === '应用');
+    if (!applyButton) {
+      throw new Error('未找到按钮：应用');
+    }
+    await applyButton.trigger('click');
+    expect(wrapper.emitted('samplingApply')).toHaveLength(1);
+    expect(wrapper.emitted('samplingApply')?.[0]).toStrictEqual([null]);
+  });
+});

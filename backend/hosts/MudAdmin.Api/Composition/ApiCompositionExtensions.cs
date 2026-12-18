@@ -1,0 +1,128 @@
+using System.Reflection;
+
+using Mediator;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+
+using MudAdmin.Ai;
+using MudAdmin.Ai.Automation;
+using MudAdmin.Api.Ai;
+using MudAdmin.Api.Automation;
+using MudAdmin.Api.Push;
+using MudAdmin.Application;
+using MudAdmin.Documents;
+using MudAdmin.Hosting.Observability;
+using MudAdmin.Install;
+using MudAdmin.Modules.AiKnowledge.Jobs;
+using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Demo.Jobs;
+using MudAdmin.Modules.DocumentLibrary;
+using MudAdmin.Modules.DocumentLibrary.Jobs;
+using MudAdmin.Modules.Workflow;
+using MudAdmin.Modules.Workflow.Ai;
+using MudAdmin.Modules.Workflow.Jobs;
+using MudAdmin.Platform.Scheduling.Broadcast;
+using MudAdmin.Platform.Scheduling.Composition;
+using MudAdmin.Platform.Scheduling.Execution;
+using MudAdmin.Platform.Scheduling.Hosting;
+using MudAdmin.Platform.Scheduling.Instances;
+using MudAdmin.Platform.Scheduling.Jobs;
+using MudAdmin.Platform.Scheduling.Management;
+using MudAdmin.Platform.Scheduling.Persistence;
+using MudAdmin.Platform.Storage;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Api.Composition;
+
+/// <summary>
+/// Api 宿主服务装配组合根：固定注册顺序并供宿主组合级 DI 测试复用，Program.cs 只保留表示层与 Build。
+/// </summary>
+public static class ApiCompositionExtensions
+{
+    public static IServiceCollection AddMudAdminApiComposition(this IServiceCollection services,
+        IConfiguration configuration, IHostEnvironment environment)
+    {
+        var moduleAssemblies = new[]
+        {
+            AiKnowledgeModule.Assembly,
+            DemoModule.Assembly,
+            DocumentLibraryModule.Assembly,
+            WorkflowModule.Assembly
+        };
+
+        services.AddMudAdminApplication();
+
+        // Mediator：Handler 生命周期 Scoped，与 FreeSql/用户上下文一致
+        services.AddMediator(options =>
+        {
+            options.ServiceLifetime = ServiceLifetime.Scoped;
+            options.GenerateTypesAsInternal = false;
+            // Inbox 幂等：通知按 message_id + handler 去重
+            options.NotificationPublisherType =
+                typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
+        });
+
+        services.AddMudAdminAiKnowledgeModule(configuration);
+        services.AddMudAdminDemoModule();
+        services.AddMudAdminDocumentLibraryModule(configuration);
+        services.AddMudAdminWorkflowModule(configuration);
+        services.AddMudAdminWorkflowAiTools();
+
+        services.AddMudAdminInfrastructure(configuration, moduleAssemblies);
+
+        services.AddMudAdminStorage(configuration);
+        services.AddMudAdminDocuments(configuration);
+        services.AddMudAdminAi(configuration);
+        services.AddMudAdminInstall(configuration, environment.ContentRootPath, moduleAssemblies);
+
+        // 管理端模式：只注册执行器元数据，执行交给 JobWorker
+        services.AddMudAdminScheduling(configuration,
+            typeof(SchedulingExtensions).Assembly, typeof(ApiCompositionExtensions).Assembly,
+            AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
+            DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly,
+            typeof(AiAgentRunExecutor).Assembly);
+
+        // 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
+        services.AddMudAdminSchedulingMirror(configuration, "mudadmin-ai", "QRTZ_AI_");
+
+        services.AddMudAdminObservability(configuration, "mudadmin-api",
+            tracing => tracing.AddAspNetCoreInstrumentation(),
+            metrics => metrics.AddAspNetCoreInstrumentation());
+
+        // 模型清单与额度配置的跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话/额度解析请求）
+        services.AddMudAdminAiModelInvalidation();
+        services.AddMudAdminAiQuotaInvalidation();
+        services.AddMudAdminAiTools();
+        services.AddSingleton<McpToolsetFactory>();
+        services.AddSingleton<McpSessionStore>();
+        services.Configure<ApiDecryptOptions>(configuration.GetSection("ApiDecrypt"));
+        services.AddHttpContextAccessor();
+        services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Context.IClientInfo,
+            MudAdmin.Api.Context.HttpClientInfoAccessor>());
+
+        // Message:Enabled=false 时不订阅 Redis、不跑心跳，IPushSessionManager 保持空实现
+        services.Configure<PushOptions>(configuration.GetSection("Message"));
+        services.AddSingleton<SseSessionManager>();
+        services.AddSingleton<LoginWelcomeNotifier>();
+        var pushOptions = configuration.GetSection("Message").Get<PushOptions>() ?? new PushOptions();
+        if (pushOptions.Enabled)
+        {
+            services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Push.IPushSessionManager>(
+                sp => sp.GetRequiredService<SseSessionManager>()));
+            services.AddSingleton<MudAdmin.Api.Contracts.Caching.IRedisReconnectHandler>(
+                sp => sp.GetRequiredService<SseSessionManager>());
+            services.AddHostedService(sp => sp.GetRequiredService<SseSessionManager>());
+        }
+
+        services.AddScoped<AiAgentRunEngine>();
+        services.AddHostedService<AiAgentRuntime>();
+
+        return services;
+    }
+}

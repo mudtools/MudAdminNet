@@ -20,6 +20,8 @@ public sealed class RetrievalRunIsolationTests
     private const long DocumentId = 200;
     private const string ModelKey = "embedding";
     private const string Collection = "collection";
+    private static readonly string[] QuestionOneTexts = ["问题一"];
+    private static readonly string[] QuestionTwoTexts = ["问题二"];
 
     [Fact]
     public async Task 并发检索与预览共用管线时摘要与结果不应串()
@@ -95,8 +97,8 @@ public sealed class RetrievalRunIsolationTests
         var citation = Assert.Single(retrieval.Citations);
         Assert.Equal(301, citation.ChunkId);
         Assert.Equal("答案-问题二", citation.Snippet);
-        Assert.Contains(embedding.Inputs, inputs => inputs.SequenceEqual(new[] { "问题一" }));
-        Assert.Contains(embedding.Inputs, inputs => inputs.SequenceEqual(new[] { "问题二" }));
+        Assert.Contains(embedding.Inputs, inputs => inputs.SequenceEqual(QuestionOneTexts));
+        Assert.Contains(embedding.Inputs, inputs => inputs.SequenceEqual(QuestionTwoTexts));
     }
 
     private sealed class ScriptedEmbeddingClient : IEmbeddingClient

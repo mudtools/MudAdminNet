@@ -32,6 +32,7 @@ public sealed partial class StartupDataSynchronizer(
     IServiceScopeFactory scopeFactory,
     IOptions<SeedsOptions> seedsOptions,
     IOptionsMonitor<FreeSqlOptions> freeSqlOptions,
+    AiAssetSeedBundle aiAssetSeeds,
     ILogger<StartupDataSynchronizer> logger) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -189,9 +190,8 @@ public sealed partial class StartupDataSynchronizer(
             await scope.ServiceProvider.GetRequiredService<IAiAgentKnowledgeStore>()
                 .EnsureSchemaAsync(ct);
 
-            var aiSeeds = scope.ServiceProvider.GetRequiredService<AiAssetSeedBundle>();
             await scope.ServiceProvider.GetRequiredService<AiAssetSeedService>()
-                .SyncAsync(aiSeeds, ct);
+                .SyncAsync(aiAssetSeeds, ct);
 
             fsql.CodeFirst.SyncStructure<SysAiMcpServer>();
             fsql.CodeFirst.SyncStructure<SysAiAgentMcpRef>();

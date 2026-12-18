@@ -326,19 +326,37 @@ public sealed class AiChatArchitectureTests
 
     private static string Root() => ArchScan.RepositoryRoot;
 
-    private sealed class CanaryDefaultCtor(string value = "x")
+    private sealed class CanaryDefaultCtor
     {
+        public CanaryDefaultCtor(string value = "x")
+        {
+            _ = value;
+        }
     }
 
-    private sealed class CanaryNullableCtor(string? value)
+    private sealed class CanaryNullableCtor
     {
+        public CanaryNullableCtor(string? value)
+        {
+            _ = value;
+        }
     }
 
-    private sealed class CanaryTooManyArgs(string a, string b)
+    private sealed class CanaryTooManyArgs
     {
+        public CanaryTooManyArgs(string a, string b)
+        {
+            _ = a;
+            _ = b;
+        }
     }
 
-    private sealed class CanaryCompliantCtor(string required, int count)
+    private sealed class CanaryCompliantCtor
     {
+        public CanaryCompliantCtor(string required, int count)
+        {
+            _ = required;
+            _ = count;
+        }
     }
 }

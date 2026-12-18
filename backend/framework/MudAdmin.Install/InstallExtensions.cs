@@ -49,8 +49,6 @@ public static class InstallExtensions
         // 种子引擎（同步/演示/启动补种）由 Seeding 统一装配
         services.AddMudAdminSeeding(moduleAssemblies);
 
-        // InstallStateStore 直接注入 InstallOptions（非 IOptions），需显式提供解析后的实例
-        services.AddSingleton<InstallOptions>(sp => sp.GetRequiredService<IOptions<InstallOptions>>().Value);
         services.AddSingleton<InstallStateStore>();
         services.AddSingleton<MudAdmin.Api.Contracts.Persistence.IInstallStateReader>(sp => sp.GetRequiredService<InstallStateStore>());
         // 运行期配置热加载：配置源 → 数据库连接 → 缓存连接

@@ -43,6 +43,7 @@ public static class SchedulingMirrorExtensions
         // 任务由执行端消费；这里不再注册 AddQuartzHostedService（见 AddMudAdminScheduling 的注释）。
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ManageOnlySchedulerLifecycle>());
 
+        // 多实例注册：消费方只能按 IEnumerable<SchedulerMirror> 读取，禁止单值解析
         services.AddSingleton(new SchedulerMirror(schedulerName, tablePrefix));
         // 聚合器依赖全部镜像描述；后注册覆盖先注册的单调度器实现
         services.Replace(ServiceDescriptor.Singleton<IJobScheduler, AggregatingJobScheduler>());

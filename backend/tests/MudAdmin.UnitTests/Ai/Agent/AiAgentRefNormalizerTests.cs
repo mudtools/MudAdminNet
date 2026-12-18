@@ -54,9 +54,9 @@ public sealed class AiAgentRefNormalizerTests
                 [5, 4], AiAgentReferenceOrigin.SnapshotBackfill));
 
         Assert.Equal([7, 8], normalized.Knowledge!.Ids!);
-        Assert.Equal(["9001", "9002"], normalized.Skills.McpServerIds!);
+        Assert.Equal(["9001", "9002"], normalized.Skills!.McpServerIds!);
         Assert.Equal([4, 5], normalized.Skills.SkillVersionIds!);
-        Assert.Equal([1, 3], normalized.Orchestration.SubAgentIds!);
+        Assert.Equal([1, 3], normalized.Orchestration!.SubAgentIds!);
 
         const string json = """{"modelKey":"chat-main"}""";
         var differences = AiAgentConfigComparer.CompareVersions(json, json,

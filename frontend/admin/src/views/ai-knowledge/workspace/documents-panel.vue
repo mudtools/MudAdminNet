@@ -6,6 +6,8 @@ import type {
 import type { ID } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
+import type { ComponentPublicInstance } from 'vue';
+
 import type { DocumentsPanelContext } from './composables/documents-panel-context';
 import type { DocumentSearchFormInstance } from './composables/use-document-query';
 
@@ -125,11 +127,11 @@ function openUploadModal() {
 
 let unsubscribeSettled: (() => void) | null = null;
 
-/** 批次结束且至少成功一个文件时刷新当前页并通知父级更新摘要 */
+/** 批次结束且至少成功一个文件时回第 1 页（新行按 CreateTime DESC 落在首位）并通知父级更新摘要 */
 function subscribeSettled() {
   unsubscribeSettled?.();
   unsubscribeSettled = uploadStore.onSettled(props.knowledgeId, () => {
-    query.refresh();
+    query.reload();
     handleChanged();
   });
 }
@@ -195,12 +197,21 @@ function openChunks(document: { fileName: string; id: ID }) {
 const permissionState = reactive({ ...permissions });
 const queryState = reactive({ ...query });
 
+/**
+ * 表格实例由分区组件经函数 ref 回填：上下文对象经 reactive 包裹，
+ * ref 属性读取时会解包，模板 `:ref` 直接绑定拿不到 Ref 本体，只能走回调写入。
+ */
+function bindTable(instance: ComponentPublicInstance | Element | null) {
+  tableRef.value = (instance as null | VxeGridInstance<AiKnowledgeDocument>) ?? null;
+}
+
 provide(
   DOCUMENTS_PANEL_KEY,
   reactive({
     ...permissionState,
     ...queryState,
     batch: batchActions,
+    bindTable,
     chunksDocumentId,
     chunksFileName,
     chunksOpen,
@@ -210,7 +221,6 @@ provide(
     pickerOpen,
     presenters,
     rowActions,
-    tableRef,
     uploadActiveCount,
     uploadDisabled,
     uploadDisabledReason,

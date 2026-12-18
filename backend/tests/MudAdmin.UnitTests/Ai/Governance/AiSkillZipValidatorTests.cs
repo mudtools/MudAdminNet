@@ -195,7 +195,7 @@ public sealed class AiSkillZipValidatorTests
         Assert.NotNull(model.ResourceManifestJson);
         using var manifest = JsonDocument.Parse(model.ResourceManifestJson!);
         var paths = manifest.RootElement.EnumerateArray()
-            .Select(entry => entry.GetProperty("path").GetString())
+            .Select(entry => entry.GetProperty("path").GetString()!)
             .ToArray();
         Assert.Equal(["assets/template.csv"], paths);
         Assert.Equal(zip, bytes);

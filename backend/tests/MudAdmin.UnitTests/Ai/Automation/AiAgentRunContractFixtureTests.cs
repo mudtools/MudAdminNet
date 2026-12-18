@@ -17,6 +17,8 @@ public sealed class AiAgentRunContractFixtureTests
 {
     private static readonly JsonDocument Fixture = LoadFixture();
 
+    private static readonly string[] ExpectedIdentities = ["creator", "system"];
+
     [Fact]
     public void 状态与身份常量应与夹具一致()
     {
@@ -29,7 +31,7 @@ public sealed class AiAgentRunContractFixtureTests
             .ToList();
 
         Assert.Equal(FixtureStatuses("statuses").OrderBy(value => value, StringComparer.Ordinal), statuses);
-        Assert.Equal(new[] { "creator", "system" },
+        Assert.Equal(ExpectedIdentities,
             new[] { SysAiAgentRun.IdentityCreator, SysAiAgentRun.IdentitySystem });
     }
 

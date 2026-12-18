@@ -3,7 +3,7 @@ import type { AiDialogMessageList } from './ai-dialog/composable-types';
 import type { AiDialogProps } from './ai-dialog/dialog-props';
 import type { AiViewContext } from './provider';
 
-import { onBeforeUnmount, onMounted, provide, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 
 import { useAiAttachments, useAiChat, useAiSessions } from '@mud/core/ai';
 import { Alert, Button, Drawer, Spin } from 'antdv-next';
@@ -25,7 +25,6 @@ import ChatReadiness from './components/chat-readiness.vue';
 import ChatStatusBar from './components/chat-status-bar.vue';
 import ConsentDialog from './components/consent-dialog.vue';
 import DocumentSaveDialog from './components/document-save-dialog.vue';
-import SamplingOverridePopover from './components/sampling-override-popover.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
 import { AI_VIEW_CONTEXT } from './provider';
@@ -109,10 +108,18 @@ const {
   modelLocked,
   modelOptions,
   picking,
+  quota,
   quotaHint,
   selectedAgentBasic,
   selectedModelKey,
 } = runtime;
+
+/** 今日额度受限：橙色警示标签的判定（0 = 不限的维度），不限时以中性标签常驻展示 */
+const quotaLimited = computed(
+  () =>
+    !!quota.value &&
+    (quota.value.callLimit > 0 || quota.value.tokenLimit > 0),
+);
 
 const {
   compactions,
@@ -200,11 +207,15 @@ onBeforeUnmount(chat.stop);
       :agent-options="agentOptions"
       :can-manage-models="canManageModels"
       :config="config"
+      :debug-sampling="platform.debugSampling === true"
       :degraded-from="degradedFrom"
+      :effective-parameters="effectiveParameters"
       :history-enabled="showSessionSidebar"
       :message-count="messages.length"
       :model-locked="modelLocked"
       :model-options="modelOptions"
+      :quota-hint="quotaHint"
+      :quota-limited="quotaLimited"
       :scope-name="isScoped ? scopeName : ''"
       :selected-agent-id="agentId"
       :selected-model-key="selectedModelKey"
@@ -214,6 +225,7 @@ onBeforeUnmount(chat.stop);
       @open-history="openHistoryDrawer"
       @restore-model="handleRestoreModel"
       @revoke-consent="handleRevokeConsent"
+      @sampling-apply="setSamplingOverride"
       @switch-agent="handleAgentChange"
       @switch-model="handleModelChange"
     />
@@ -271,22 +283,6 @@ onBeforeUnmount(chat.stop);
             @close-error="clearError"
             @close-notice="clearNotice"
           />
-          <div
-            v-if="quotaHint"
-            class="text-muted-foreground flex shrink-0 items-center justify-end gap-1 text-xs"
-          >
-            {{ quotaHint }}
-          </div>
-          <div
-            v-if="platform.debugSampling"
-            class="flex shrink-0 items-center justify-end gap-2 text-xs"
-          >
-            <SamplingOverridePopover
-              :disabled="streaming"
-              :effective-parameters="effectiveParameters"
-              @apply="setSamplingOverride"
-            />
-          </div>
           <ChatMessageList
             ref="messageListRef"
             :attachment-url="attachmentUrl"

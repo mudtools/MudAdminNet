@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using Microsoft.Extensions.Options;
@@ -90,7 +91,7 @@ public sealed class PrintDocumentRendererTests
     }
 
     private static string Stamp(FakeTimeProvider clock)
-        => clock.GetLocalNow().ToString("yyyyMMddHHmmss");
+        => clock.GetLocalNow().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
 
     private static PrintDocumentRenderer Build(TimeProvider clock)
     {

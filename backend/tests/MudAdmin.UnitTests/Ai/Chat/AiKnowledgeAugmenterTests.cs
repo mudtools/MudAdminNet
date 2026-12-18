@@ -52,10 +52,10 @@ public sealed class AiKnowledgeAugmenterTests
     {
         var agent = new AiPublishedAgent(1, 2, "a", "助手", null, 1, "hash",
             new AiAgentSnapshot(AiAgentModes.SingleAgent, "m1",
-                new AiAgentPromptSnapshot("k", 0, null), new AiAgentModelParameters(),
+                new AiAgentPromptSnapshot("k", 0, string.Empty), new AiAgentModelParameters(),
                 new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(),
                 new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()), [10]);
-        var input = new AiTurnPreparedInput("你好", [], null, false, "session-1", 1, null, null, null, null);
+        var input = new AiTurnPreparedInput("你好", [], string.Empty, false, "session-1", 1, null, null, null, null);
         return (agent, input);
     }
 

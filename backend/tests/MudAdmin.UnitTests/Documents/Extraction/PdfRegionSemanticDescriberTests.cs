@@ -112,7 +112,7 @@ public sealed class PdfRegionSemanticDescriberTests
 
         Assert.Single(result);
         Assert.Contains("region-describe-count-limit", tally.Reasons);
-        Assert.Equal(1, port.Models.Count);
+        Assert.Single(port.Models);
     }
 
     [Fact]

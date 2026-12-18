@@ -174,7 +174,7 @@ public sealed class InstallRunnerTests
             ReportFile = Path.Combine(directory, "install-report.json")
         };
         var wrapped = Options.Create(options);
-        var store = new InstallStateStore(options);
+        var store = new InstallStateStore(wrapped);
         var configuration = new ConfigurationBuilder().Build();
         var journal = new InstallJournal(store, wrapped, TimeProvider.System, NullLogger<InstallJournal>.Instance);
         var gate = new InstallAccessGate(store, wrapped, journal, TimeProvider.System);
@@ -241,32 +241,32 @@ public sealed class InstallRunnerTests
 
         public List<string> Executed => executed;
 
-        public IReadOnlyList<IInstallStep> Ordered => catalog;
+        public IInstallStep[] Ordered => catalog;
 
         public async Task PrepareSchema()
-            => await provisioner.SynchronizeSchemaAndQuartzAsync(context.Spec.Database, CancellationToken.None);
+            => await Provisioner.SynchronizeSchemaAndQuartzAsync(Context.Spec.Database, CancellationToken.None);
 
         public void FailOn(string key)
         {
-            var step = catalog.OfType<RecordingStep>().Single(item => item.Key == key);
+            var step = Ordered.OfType<RecordingStep>().Single(item => item.Key == key);
             step.ExceptionToThrow = new InstallStepException("validation", "演示用步骤失败", "请根据提示处理后重试。");
         }
 
         public void SetForceRun(string key, bool forceRun)
         {
-            var step = catalog.OfType<RecordingStep>().Single(item => item.Key == key);
+            var step = Ordered.OfType<RecordingStep>().Single(item => item.Key == key);
             step.ForceRunOnRetry = forceRun;
         }
 
         public void SetDelay(string key, TimeSpan delay)
         {
-            var step = catalog.OfType<RecordingStep>().Single(item => item.Key == key);
+            var step = Ordered.OfType<RecordingStep>().Single(item => item.Key == key);
             step.Delay = delay;
         }
 
         public void BlockOn(string key, TaskCompletionSource entered, TaskCompletionSource release)
         {
-            var step = catalog.OfType<RecordingStep>().Single(item => item.Key == key);
+            var step = Ordered.OfType<RecordingStep>().Single(item => item.Key == key);
             step.Entered = entered;
             step.Release = release;
         }
@@ -288,7 +288,7 @@ public sealed class InstallRunnerTests
 
         public async Task<string> ExecuteAsync(InstallRunContext context, CancellationToken cancellationToken)
         {
-            executed.Add(key);
+            executed.Add(Key);
             Entered?.TrySetResult();
             if (Release is not null)
             {
@@ -305,7 +305,7 @@ public sealed class InstallRunnerTests
                 throw ExceptionToThrow;
             }
 
-            return $"{key} 完成";
+            return $"{Key} 完成";
         }
     }
 }

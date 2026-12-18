@@ -255,7 +255,7 @@ public sealed class AiAgentRunCommandsTests
             => Task.FromResult(id == Source?.Id ? Source : null);
 
         public Task<AiAgentRunSnapshot?> FindByRunKeyAsync(string runKey, CancellationToken ct = default)
-            => Task.FromResult(Source is { } source && source.RunKey == runKey
+            => Task.FromResult<AiAgentRunSnapshot?>(Source is { } source && source.RunKey == runKey
                 ? Source with { Id = NewRunId, RunKey = runKey }
                 : new AiAgentRunSnapshot(NewRunId, runKey, 42, OwnerUserId,
                     SysAiAgentRun.IdentityCreator, OwnerUserId, runKey, 7, null,

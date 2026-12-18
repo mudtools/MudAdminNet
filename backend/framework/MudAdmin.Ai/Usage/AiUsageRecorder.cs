@@ -15,7 +15,7 @@ namespace MudAdmin.Ai.Usage;
 public sealed partial class AiUsageRecorder(
     IAiUsageStore usageStore,
     ILogger<AiUsageRecorder> logger,
-    ICurrentUser? currentUser = null) : IAiUsageRecorder
+    ICurrentUser currentUser) : IAiUsageRecorder
 {
     public async Task RecordAsync(long userId, string modelKey, string? modelName, string scene,
         long startedAtTimestamp, int inputTokens, int outputTokens, bool success,

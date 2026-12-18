@@ -209,7 +209,7 @@ public sealed class AiAgentReferenceReplacementTests
         // 快照 JSON 已剥离技能 ID，发布只能按关系表（回填值）冻结，且保持归一升序
         await fixture.SkillStore.Received(1).ReplaceRefsAsync(VersionId,
             Arg.Is<IEnumerable<long>>(ids => ids.SequenceEqual(ExpectedSkillVersionIds)), Arg.Any<CancellationToken>());
-        await fixture.SubAgentStore.DidNotReceiveWithAnyArgs().ReplaceRefsAsync(default, default, default);
+        await fixture.SubAgentStore.DidNotReceiveWithAnyArgs().ReplaceRefsAsync(default, Array.Empty<long>(), default);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class AiAgentReferenceReplacementTests
             Arg.Is<IEnumerable<long>>(ids => !ids.Any()), Arg.Any<CancellationToken>());
         await fixture.SkillStore.Received(1).ReplaceRefsAsync(VersionId,
             Arg.Is<IEnumerable<long>>(ids => !ids.Any()), Arg.Any<CancellationToken>());
-        await fixture.Repository.DidNotReceiveWithAnyArgs().ReplaceKnowledgeRefsAsync(default, default, default);
+        await fixture.Repository.DidNotReceiveWithAnyArgs().ReplaceKnowledgeRefsAsync(default, Array.Empty<long>(), default);
         await fixture.Repository.Received(1).DiscardDraftAsync(fixture.Agent, draft, Arg.Any<CancellationToken>());
     }
 }
