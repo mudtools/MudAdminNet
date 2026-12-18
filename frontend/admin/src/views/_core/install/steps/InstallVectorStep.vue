@@ -24,10 +24,12 @@ const vectorTest = probes.vectorTest;
 const testingVector = probes.testingVector;
 
 function runTest() {
-  // 复用部署配置时不重发半截连接信息，由服务端直接校验现网设置
+  // 复用部署配置时不重发半截连接信息，由服务端直接校验现网设置。
+  // 注意 vectorFieldsLocked 是 ComputedRef，脚本内必须取 .value，否则恒为真值导致始终漏发连接信息。
+  const locked = vectorFieldsLocked.value;
   probes.testVector({
-    database: vectorFieldsLocked ? undefined : wizard.buildDatabasePayload(),
-    vectorStore: vectorFieldsLocked ? undefined : wizard.buildVectorPayload(),
+    database: locked ? undefined : wizard.buildDatabasePayload(),
+    vectorStore: locked ? undefined : wizard.buildVectorPayload(),
   });
 }
 </script>

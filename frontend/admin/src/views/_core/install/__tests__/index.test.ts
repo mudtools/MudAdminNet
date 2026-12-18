@@ -182,6 +182,38 @@ describe('install/index.vue', () => {
     expect(wrapper.text()).toContain('pages.core.install.vector.title');
   });
 
+  it('向量步连通性测试必须携带第 1 步填写的数据库连接', async () => {
+    api.testInstallDatabaseApi.mockResolvedValue({
+      message: 'ok',
+      success: true,
+    });
+    api.testInstallVectorApi.mockResolvedValue({
+      extensionDetected: false,
+      message: 'ok',
+      provider: 'BuiltIn',
+      success: true,
+    });
+    const wrapper = await mountInstall();
+
+    // 完成数据库步：测试通过后进入向量步
+    await wrapper.find('.test-row .Button-btn').trigger('click');
+    await flushPromises();
+    await wrapper.find('.wizard-actions .Button-btn').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('pages.core.install.vector.title');
+
+    // 向量步点击连通性测试：手工模式下必须带上数据库与向量配置，而不是被漏成 undefined
+    await wrapper.find('.test-row .Button-btn').trigger('click');
+    await flushPromises();
+
+    expect(api.testInstallVectorApi).toHaveBeenCalledTimes(1);
+    const body = api.testInstallVectorApi.mock.calls[0]?.[0] as any;
+    expect(body.database).toBeDefined();
+    expect(body.database.provider).toBe('mysql');
+    expect(body.vectorStore).toBeDefined();
+  });
+
   it('令牌门优先于向导展示', async () => {
     api.getInstallStatusApi.mockResolvedValue(
       statusResponse({ tokenRequired: true }),
