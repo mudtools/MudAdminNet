@@ -105,7 +105,7 @@ public static class AiMetadataOperators
     public const string GreaterOrEqual = "≥";
     public const string LessOrEqual = "≤";
 
-    private static readonly IReadOnlyDictionary<string, string> Aliases =
+    private static readonly Dictionary<string, string> Aliases =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["contains"] = Contains,

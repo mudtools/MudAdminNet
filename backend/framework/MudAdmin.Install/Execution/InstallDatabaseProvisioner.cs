@@ -28,7 +28,7 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
             options.Value.ModuleAssemblies);
 
     /// <summary>目标库不存在时按方言创建；SQLite/Oracle 由 DBA 预先建好，只做连通性验证。</summary>
-    public async Task EnsureDatabaseAsync(DbSpec database, CancellationToken cancellationToken)
+    public static async Task EnsureDatabaseAsync(DbSpec database, CancellationToken cancellationToken)
     {
         if (database.IsSqlite)
         {
@@ -208,11 +208,11 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
         return $"；QRTZ 调度表已初始化（{provider}，{source}）";
     }
 
-    private IFreeSql BuildProbe(DbSpec database, string provider)
+    private static IFreeSql BuildProbe(DbSpec database, string provider)
         => InstallDatabaseFactory.CreateProbe(provider,
             InstallConnectionString.BuildDatabaseConnectionString(database, includeDatabase: false));
 
-    private async Task EnsureSqliteAsync(DbSpec database, CancellationToken cancellationToken)
+    private static async Task EnsureSqliteAsync(DbSpec database, CancellationToken cancellationToken)
     {
         if (!database.AutoCreate && !File.Exists(database.Database))
         {
@@ -239,7 +239,7 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
         }
     }
 
-    private async Task ProbeConnectionAsync(string provider, string sql, DbSpec database,
+    private static async Task ProbeConnectionAsync(string provider, string sql, DbSpec database,
         CancellationToken cancellationToken)
     {
         try

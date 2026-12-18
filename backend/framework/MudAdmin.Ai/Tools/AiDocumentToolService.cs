@@ -223,7 +223,7 @@ public sealed class AiDocumentToolService(
 
             if (!turnScope.Proposals.TryClaim(out var limitReason))
             {
-                return Error("proposal_limit_reached", limitReason);
+                return Error("proposal_limit_reached", limitReason ?? "本轮提案槽位不足");
             }
 
             var request = new DocumentDraftRequest(normalizedFormat, normalizedTitle, body,

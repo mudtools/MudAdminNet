@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 
 using FreeSql;
@@ -49,14 +50,14 @@ public sealed class GetAiUsageOverviewQueryHandler(
         return dimension switch
         {
             "user" => await AggregateAsync(days, dimension, ParentRows, TokenRows,
-                a => new { Key = a.UserId.ToString(), Scene = a.Scene == null || a.Scene == "" ? AiUsageScenes.Chat : a.Scene },
-                key => (key.Key, NormalizeScene(key.Scene)),
-                (item, identity) => item.UserId = long.Parse(identity),
+                a => new { Key = a.UserId, Scene = a.Scene == null || a.Scene == "" ? AiUsageScenes.Chat : a.Scene },
+                key => (key.Key.ToString(CultureInfo.InvariantCulture), NormalizeScene(key.Scene)),
+                (item, identity) => item.UserId = long.Parse(identity, CultureInfo.InvariantCulture),
                 cancellationToken),
             "dept" => await AggregateAsync(days, dimension, ParentRows, TokenRows,
-                a => new { Key = (a.DeptId ?? 0L).ToString(), Scene = a.Scene == null || a.Scene == "" ? AiUsageScenes.Chat : a.Scene },
-                key => (key.Key, NormalizeScene(key.Scene)),
-                (item, identity) => item.DeptId = identity == "0" ? null : long.Parse(identity),
+                a => new { Key = a.DeptId ?? 0L, Scene = a.Scene == null || a.Scene == "" ? AiUsageScenes.Chat : a.Scene },
+                key => (key.Key.ToString(CultureInfo.InvariantCulture), NormalizeScene(key.Scene)),
+                (item, identity) => item.DeptId = identity == "0" ? null : long.Parse(identity, CultureInfo.InvariantCulture),
                 cancellationToken),
             _ => await AggregateAsync(days, dimension, ParentRows, TokenRows,
                 a => new { Key = a.ModelKey ?? string.Empty, Scene = a.Scene == null || a.Scene == "" ? AiUsageScenes.Chat : a.Scene },
@@ -155,7 +156,8 @@ public sealed class GetAiUsageOverviewQueryHandler(
                 return mapped;
             })
             .OrderByDescending(item => item.Calls)
-            .ThenBy(item => item.ModelKey ?? item.UserId?.ToString() ?? item.DeptId?.ToString(), StringComparer.Ordinal)
+            .ThenBy(item => item.ModelKey ?? item.UserId?.ToString(CultureInfo.InvariantCulture)
+                ?? item.DeptId?.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal)
             .ThenBy(item => item.Scene, StringComparer.Ordinal)
             .ToList();
 

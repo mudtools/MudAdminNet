@@ -22,7 +22,7 @@ namespace MudAdmin.Install;
 public sealed class InstallSpecNormalizer(IOptions<InstallOptions> options, IConfiguration configuration)
 {
     /// <summary>规范化向导填写的完整安装配置。</summary>
-    public InstallSpec NormalizeSpec(InstallExecuteBo request)
+    public static InstallSpec NormalizeSpec(InstallExecuteBo request)
     {
         var database = InstallRequestMapper.NormalizeDatabase(request.Database);
         return new InstallSpec(database, NormalizeVectorStore(request.VectorStore, database),

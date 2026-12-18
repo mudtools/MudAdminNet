@@ -68,7 +68,7 @@ internal sealed partial class AiTurnPlanner(
             preparation.ChatMode, effectiveParameters, call.MaxReferenceDepth);
 
         return await BuildAttemptPlanAsync(preparation, new AiTurnPreparedInput(
-                preparation.UserContent, [], preparation.AttachmentsJson, preparation.Preview,
+                preparation.UserContent, [], preparation.AttachmentsJson ?? string.Empty, preparation.Preview,
                 preparation.SessionId, preparation.Agent.AgentId, null, null,
                 preparation.SamplingOverride, null, preparation.AutoRun),
             degraded, call, subAgentInvoker, ct);

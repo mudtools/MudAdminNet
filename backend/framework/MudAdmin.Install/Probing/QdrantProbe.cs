@@ -21,52 +21,52 @@ public sealed partial class QdrantProbe(IHttpClientFactory httpClientFactory, IL
         => Task.FromResult<VectorExtensionInfo?>(null);
 
     /// <inheritdoc />
-    public async Task<VectorStoreProbeResult> ProbeAsync(VectorStoreSpec vector,
+    public async Task<VectorStoreProbeResult> ProbeAsync(VectorStoreSpec vectorStore,
         CancellationToken cancellationToken)
     {
-        var url = vector.QdrantEndpoint.TrimEnd('/') + "/readyz";
+        var url = vectorStore.QdrantEndpoint.TrimEnd('/') + "/readyz";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(HttpTimeoutSeconds));
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            if (!string.IsNullOrEmpty(vector.QdrantApiKey))
+            if (!string.IsNullOrEmpty(vectorStore.QdrantApiKey))
             {
-                request.Headers.Add("api-key", vector.QdrantApiKey);
+                request.Headers.Add("api-key", vectorStore.QdrantApiKey);
             }
 
             using var response = await httpClientFactory.CreateClient().SendAsync(request, timeout.Token);
             if (response.IsSuccessStatusCode)
             {
                 return new VectorStoreProbeResult(true, "Qdrant 服务就绪",
-                    $"GET {url} 返回 HTTP {(int)response.StatusCode}", null, vector.Provider, false, null);
+                    $"GET {url} 返回 HTTP {(int)response.StatusCode}", null, vectorStore.Provider, false, null);
             }
 
             var body = await SafeReadBodyAsync(response, cancellationToken);
             return new VectorStoreProbeResult(false, $"Qdrant 服务未就绪（HTTP {(int)response.StatusCode}）",
                 PgVectorProbe.Truncate(body),
                 "请确认 Qdrant 已启动、服务地址正确；若使用 API Key，请核对密钥与访问策略。",
-                vector.Provider, false, null);
+                vectorStore.Provider, false, null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             Log.LogTimeout(logger, url);
             return new VectorStoreProbeResult(false, "连接 Qdrant 超时", null,
-                "请检查服务地址、网络与防火墙后重试。", vector.Provider, false, null);
+                "请检查服务地址、网络与防火墙后重试。", vectorStore.Provider, false, null);
         }
         catch (HttpRequestException ex)
         {
             Log.LogRequestFailed(logger, ex, url);
             return new VectorStoreProbeResult(false, "无法连接 Qdrant 服务", PgVectorProbe.Truncate(ex.Message),
                 "请确认服务地址是否为 http/https、端口是否放通，以及 Qdrant 是否已启动。",
-                vector.Provider, false, null);
+                vectorStore.Provider, false, null);
         }
         catch (Exception ex)
         {
             Log.LogUnexpectedFailed(logger, ex, url);
             return new VectorStoreProbeResult(false, "Qdrant 连通性测试失败", PgVectorProbe.Truncate(ex.Message),
                 "请检查服务地址与网络后重试；若仍失败，请下载日志并联系技术支持。",
-                vector.Provider, false, null);
+                vectorStore.Provider, false, null);
         }
     }
 

@@ -274,11 +274,11 @@ public sealed class ResourceGrantService(
     }
 
     /// <summary>批量校验主体存在且启用：任一 id 未命中即整体拒绝，避免部分生效</summary>
-    private static async Task EnsureEnabledAsync(IReadOnlyCollection<long> ids, string errorMessage,
+    private static async Task EnsureEnabledAsync(long[] ids, string errorMessage,
         Func<IReadOnlyCollection<long>, CancellationToken, Task<IReadOnlyList<long>>> fetch,
         CancellationToken ct)
     {
-        if (ids.Count == 0)
+        if (ids.Length == 0)
         {
             return;
         }

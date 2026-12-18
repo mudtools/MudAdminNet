@@ -97,7 +97,7 @@ public sealed partial class GetAiQuotaEffectiveQueryHandler(
         return contributors;
     }
 
-    private static IReadOnlyCollection<long> SubjectIds(IReadOnlyList<AiQuotaContributorVo> contributors,
+    private static long[] SubjectIds(IReadOnlyList<AiQuotaContributorVo> contributors,
         AiQuotaSubjectType subjectType)
         => contributors
             .Where(item => string.Equals(item.SubjectType, subjectType.ToString(), StringComparison.Ordinal))

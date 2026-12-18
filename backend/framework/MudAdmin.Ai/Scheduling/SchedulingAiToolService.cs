@@ -642,7 +642,7 @@ public sealed class SchedulingAiToolService(
     {
         if (!turnScope.Proposals.TryClaim(out var limitReason))
         {
-            return (0, Error("proposal_limit_reached", limitReason));
+            return (0, Error("proposal_limit_reached", limitReason ?? "本轮提案槽位不足"));
         }
 
         if (_actionStore is null)
@@ -676,7 +676,7 @@ public sealed class SchedulingAiToolService(
     }
 
     /// <summary>解析任务定义请求体：只接受 JSON object，字段缺失交给预检给出稳定错误码。</summary>
-    private bool TryParseBody(string? json, out CustomJobBo body, out string? error)
+    private static bool TryParseBody(string? json, out CustomJobBo body, out string? error)
     {
         body = null!;
         error = null;

@@ -72,7 +72,7 @@ public sealed class AiQuotaStore(IFreeSql fsql) : IAiQuotaStore
     }
 
     /// <summary>批量补齐策略字段（一次查询，避免逐行回查策略表）。</summary>
-    private async Task<List<AiQuotaEntry>> ToEntriesAsync(IReadOnlyCollection<SysAiQuotaAssignment> assignments,
+    private async Task<List<AiQuotaEntry>> ToEntriesAsync(List<SysAiQuotaAssignment> assignments,
         CancellationToken ct)
     {
         if (assignments.Count == 0)

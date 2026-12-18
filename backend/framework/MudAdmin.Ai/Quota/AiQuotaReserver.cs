@@ -76,9 +76,10 @@ public sealed partial class AiQuotaReserver(
         try
         {
             var code = await scripts.ExecuteAsync(ReserveScript, [Key(userId, modelKey), TokenKey(userId, modelKey)],
-                [(callLimit == 0 ? "0" : callLimit.ToString()),
-                    (tokenLimit == 0 ? "0" : tokenLimit.ToString()),
-                    Math.Max(0, inputTokens).ToString(), ((int)KeyTtl.TotalSeconds).ToString()], ct);
+                [(callLimit == 0 ? "0" : callLimit.ToString(CultureInfo.InvariantCulture)),
+                    (tokenLimit == 0 ? "0" : tokenLimit.ToString(CultureInfo.InvariantCulture)),
+                    Math.Max(0, inputTokens).ToString(CultureInfo.InvariantCulture),
+                    ((int)KeyTtl.TotalSeconds).ToString(CultureInfo.InvariantCulture)], ct);
 
             return code switch
             {
@@ -99,7 +100,7 @@ public sealed partial class AiQuotaReserver(
         try
         {
             await scripts.ExecuteAsync(ReleaseScript, [Key(userId, modelKey), TokenKey(userId, modelKey)],
-                [Math.Max(0, inputTokens).ToString()], ct: ct);
+                [Math.Max(0, inputTokens).ToString(CultureInfo.InvariantCulture)], ct: ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -118,7 +119,8 @@ public sealed partial class AiQuotaReserver(
         try
         {
             await scripts.ExecuteAsync(OutputScript, [TokenKey(userId, modelKey)],
-                [outputTokens.ToString(), ((int)KeyTtl.TotalSeconds).ToString()], ct: ct);
+                [outputTokens.ToString(CultureInfo.InvariantCulture),
+                    ((int)KeyTtl.TotalSeconds).ToString(CultureInfo.InvariantCulture)], ct: ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

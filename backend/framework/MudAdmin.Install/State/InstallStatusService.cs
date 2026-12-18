@@ -77,7 +77,7 @@ public sealed partial class InstallStatusService(
                 // （运维预先注入连接串/从旧部署带回了 install-state.json）时，以数据库事实为准。
                 // 前端安装门禁直接按本状态判定，状态一旦说谎就会把可正常使用的部署挡在初始化向导里。
                 var configured = normalizer.ReadConfiguredConnection();
-                if (configured is not null && await probeService.DetectInstalledDatabaseAsync(configured.Database,
+                if (configured is not null && await InstallProbeService.DetectInstalledDatabaseAsync(configured.Database,
                         cancellationToken))
                 {
                     state.Status = InstallStatuses.Installed;
@@ -98,7 +98,7 @@ public sealed partial class InstallStatusService(
         }
 
         var current = normalizer.ReadConfiguredConnection();
-        if (current is not null && await probeService.DetectInstalledDatabaseAsync(current.Database, cancellationToken))
+        if (current is not null && await InstallProbeService.DetectInstalledDatabaseAsync(current.Database, cancellationToken))
         {
             state = new InstallState
             {
@@ -241,7 +241,7 @@ public sealed partial class InstallStatusService(
             return false;
         }
 
-        if (!await probeService.DetectInstalledDatabaseAsync(configured.Database, cancellationToken))
+        if (!await InstallProbeService.DetectInstalledDatabaseAsync(configured.Database, cancellationToken))
         {
             return false;
         }

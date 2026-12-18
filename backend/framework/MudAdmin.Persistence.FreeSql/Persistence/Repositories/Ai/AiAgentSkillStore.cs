@@ -205,7 +205,7 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
             .ToList();
     }
 
-    private async Task EnsureDraftAndTargetsAsync(long versionId, IReadOnlyList<long> skillVersionIds,
+    private async Task EnsureDraftAndTargetsAsync(long versionId, long[] skillVersionIds,
         CancellationToken ct)
     {
         var isDraft = await fsql.Select<SysAiAgentVersion>()
@@ -216,7 +216,7 @@ public sealed class AiAgentSkillStore(IFreeSql fsql) : IAiAgentSkillStore
             throw new DomainException("只有草稿版本可以修改技能引用");
         }
 
-        if (skillVersionIds.Count == 0)
+        if (skillVersionIds.Length == 0)
         {
             return;
         }

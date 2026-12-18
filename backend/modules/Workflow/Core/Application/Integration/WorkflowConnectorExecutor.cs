@@ -13,7 +13,6 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 /// </summary>
 public sealed class WorkflowConnectorExecutor(
     WorkflowConnectorConfigValidator configValidator,
-    WorkflowConnectorRequestFactory requestFactory,
     WorkflowConnectorHttpSender httpSender)
 {
     /// <summary>连接器使用的命名 HttpClient（禁用自动重定向与 Cookie）。</summary>
@@ -42,7 +41,7 @@ public sealed class WorkflowConnectorExecutor(
             throw new DomainException($"连接器【{connector.Name}】配置不合法：{string.Join("；", errors)}");
         }
 
-        var uri = requestFactory.ComposeUri(connector, path, variables);
+        var uri = WorkflowConnectorRequestFactory.ComposeUri(connector, path, variables);
         WorkflowOutboundHttpPolicy.EnsureNoUserInfo(uri);
 
         var method = new HttpMethod((connector.Method ?? "POST").Trim().ToUpperInvariant());
@@ -51,6 +50,7 @@ public sealed class WorkflowConnectorExecutor(
                            || string.Equals(method.Method, "PUT", StringComparison.OrdinalIgnoreCase)
                            || WorkflowConnectorRequestFactory.HasIdempotencyKey(connector, variables, extraHeaders);
         return await httpSender.SendAsync(connector, uri,
-            () => requestFactory.CreateRequest(connector, uri, method, body, variables, extraHeaders), retryAllowed, ct);
+            () => WorkflowConnectorRequestFactory.CreateRequest(connector, uri, method, body, variables, extraHeaders),
+            retryAllowed, ct);
     }
 }

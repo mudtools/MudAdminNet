@@ -63,7 +63,6 @@ public sealed class WorkflowConnectorExecutorTests
         var outbound = new WorkflowConnectorOutboundPolicy(monitor);
         return new WorkflowConnectorExecutor(
             new WorkflowConnectorConfigValidator(outbound),
-            new WorkflowConnectorRequestFactory(),
             new WorkflowConnectorHttpSender(factory, outbound, NullLogger<WorkflowConnectorHttpSender>.Instance));
     }
 

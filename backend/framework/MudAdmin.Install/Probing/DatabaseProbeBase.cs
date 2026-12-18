@@ -105,14 +105,15 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
         }
     }
 
-    protected async Task<int> CountTablesAsync(IFreeSql fsql, DbSpec database, CancellationToken cancellationToken)
+    protected static async Task<int> CountTablesAsync(IFreeSql fsql, DbSpec database,
+        CancellationToken cancellationToken)
     {
         var value = await fsql.Ado.ExecuteScalarAsync(InstallProbeSql.CountTables(database.Provider, database.Database),
             cancellationToken: cancellationToken);
         return InstallProbeSql.ToInt32(value);
     }
 
-    protected async Task<List<string>> ListTablesAsync(IFreeSql fsql, DbSpec database,
+    protected static async Task<List<string>> ListTablesAsync(IFreeSql fsql, DbSpec database,
         CancellationToken cancellationToken)
     {
         var rows = await fsql.Ado.QueryAsync<string>(InstallProbeSql.ListTables(database.Provider, database.Database),
@@ -121,7 +122,8 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
     }
 
     /// <summary>检查安装标记；Oracle 的表/列名由 FreeSql 以小写引号创建，需保持大小写。</summary>
-    protected async Task<bool> HasInstallMarkerAsync(IFreeSql fsql, string provider, CancellationToken cancellationToken)
+    protected static async Task<bool> HasInstallMarkerAsync(IFreeSql fsql, string provider,
+        CancellationToken cancellationToken)
     {
         try
         {
