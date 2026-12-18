@@ -3,7 +3,7 @@ import type { DictType } from '@/api/system/dict/dict-type-model';
 import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, h, ref, useTemplateRef } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   dictTypeExport,
@@ -58,7 +58,10 @@ const gridOptions = withDefaultVxeGridOptions<DictType>({
   columns,
   height: 'auto',
   keepSource: true,
-  pagerConfig: {},
+  // 左栏较窄，分页精简为单行：总条数 + 每页条数 + 上下页 + 页码
+  pagerConfig: {
+    layouts: ['Total', 'Sizes', 'PrevPage', 'Number', 'NextPage'],
+  },
   proxyConfig: {
     showLoading: false,
     ajax: {
@@ -266,6 +269,18 @@ function getCheckedRows() {
 function syncCheckedRows() {
   checkedRows.value = getCheckedRows();
 }
+
+/** 右栏字典数据增删改后刷新当前页，保持类型行的数据条数及时更新 */
+function handleDataChanged() {
+  query();
+}
+
+onMounted(() => {
+  emitter.on('dataChanged', handleDataChanged);
+});
+onBeforeUnmount(() => {
+  emitter.off('dataChanged', handleDataChanged);
+});
 </script>
 
 <template>

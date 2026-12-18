@@ -48,6 +48,35 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
                 CreateTime = a.CreateTime
             }, cancellationToken);
 
+        // 仅统计当前页类型的数据条数，避免逐行查询与全表聚合
+        var dictTypes = rows
+            .Select(a => a.DictType)
+            .Where(static type => !string.IsNullOrWhiteSpace(type))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var dataCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (dictTypes.Length > 0)
+        {
+            var grouped = await fsql.Select<SysDictData>()
+                .Where(a => a.DictType != null && dictTypes.Contains(a.DictType))
+                .GroupBy(a => a.DictType)
+                .ToListAsync(g => new { DictType = g.Key, Count = g.Count() }, cancellationToken);
+            foreach (var item in grouped)
+            {
+                if (item.DictType is not null)
+                {
+                    dataCounts[item.DictType] = (int)item.Count;
+                }
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            row.DataCount = row.DictType is not null && dataCounts.TryGetValue(row.DictType, out var count)
+                ? count
+                : 0;
+        }
+
         return PageResult.Build(rows, total);
     }
 }
@@ -63,13 +92,20 @@ public sealed class GetSysDictTypeQueryHandler(IFreeSql fsql) : IQueryHandler<Ge
             return null;
         }
 
+        var dataCount = string.IsNullOrEmpty(entity.DictType)
+            ? 0
+            : (int)await fsql.Select<SysDictData>()
+                .Where(a => a.DictType == entity.DictType)
+                .CountAsync(cancellationToken);
+
         return new SysDictTypeVo
         {
             DictId = entity.DictId,
             DictName = entity.DictName,
             DictType = entity.DictType,
             Remark = entity.Remark,
-            CreateTime = entity.CreateTime
+            CreateTime = entity.CreateTime,
+            DataCount = dataCount
         };
     }
 }

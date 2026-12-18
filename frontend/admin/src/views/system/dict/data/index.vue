@@ -149,7 +149,13 @@ async function handleDelete(row: DictData) {
   useDictStore().invalidateDict(row.dictType ?? dictType.value);
   // 取消该行选中状态，避免 reserve 记录残留
   tableRef.value?.setCheckboxRow(row, false);
+  await refreshAfterMutation();
+}
+
+/** 右栏发生增删改后刷新明细，并通知左栏同步类型行的数据条数 */
+async function refreshAfterMutation() {
   await query();
+  emitter.emit('dataChanged');
 }
 
 function handleMultiDelete() {
@@ -173,7 +179,7 @@ function handleMultiDelete() {
       tableRef.value?.clearCheckboxRow();
       tableRef.value?.clearCheckboxReserve();
       useDictStore().invalidateDict(dictType.value);
-      await query();
+      await refreshAfterMutation();
     },
   });
 }
@@ -360,7 +366,7 @@ function syncCheckedRows() {
           </template>
         </VxeGrid>
       </div>
-      <DictDataModal @reload="() => query()" />
+      <DictDataModal @reload="refreshAfterMutation" />
     </div>
   </Spin>
 </template>

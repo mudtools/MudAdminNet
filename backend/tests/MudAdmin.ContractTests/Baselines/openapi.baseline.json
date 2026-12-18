@@ -11781,7 +11781,8 @@
       "dictName": "string?",
       "dictType": "string?",
       "remark": "string?",
-      "createTime": "any"
+      "createTime": "any",
+      "dataCount": "union(integer|string)?"
     },
     "SysJobLogVo": {
       "jobLogId": "any",

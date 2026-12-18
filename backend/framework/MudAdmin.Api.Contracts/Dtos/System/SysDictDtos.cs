@@ -19,6 +19,9 @@ public class SysDictTypeVo
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? CreateTime { get; set; }
+
+    /// <summary>字典数据条数（列表与详情回填；下拉选项不统计）</summary>
+    public int? DataCount { get; set; }
 }
 
 /// <summary>
