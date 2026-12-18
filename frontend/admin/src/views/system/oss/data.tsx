@@ -18,11 +18,12 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: 'pages.system.oss.originalName',
     field: 'originalName',
-    showOverflow: true,
+    showOverflow: true, 
   },
   {
     title: 'pages.system.oss.fileSuffix',
     field: 'fileSuffix',
+    width: 110,
   },
   {
     title: 'pages.system.oss.filePreview',
@@ -35,14 +36,17 @@ export const columns: VxeGridProps['columns'] = [
     field: 'createTime',
     sortable: true,
     formatter: dateCell,
+    width: 150,
   },
   {
     title: 'pages.system.oss.uploader',
     field: 'createByName',
+    width: 80,
   },
   {
     title: 'pages.system.oss.serviceProvider',
     field: 'service',
+    width: 110,
   },
   {
     field: 'action',
