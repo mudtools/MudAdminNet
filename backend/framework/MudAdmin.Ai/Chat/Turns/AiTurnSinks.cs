@@ -13,7 +13,9 @@ internal static class AiTurnChunkMapper
         AiSubAgentCallInfo? subAgent = null)
         => new(plan.Preparation.SessionId, delta, done, plan.Model.ModelKey,
             plan.DegradedFrom, phase, phaseText,
-            plan.Preparation.Citations.Count > 0 ? plan.Preparation.Citations : null,
+            // 引用只随 done 帧下发：绑定裁决发生在流结束之后（F5.1），
+            // 中间帧携带的只是「注入的检索片段」，并非最终被引用的集合。
+            done && plan.Preparation.Citations.Count > 0 ? plan.Preparation.Citations : null,
             plan.Preparation.Agent.AgentId, plan.Preparation.Agent.AgentVersionId,
             plan.Scope.Kind, plan.Scope.ScopeId, reasoningDelta, recommendations, pendingAction,
             plan.EffectiveParameters, subAgent);

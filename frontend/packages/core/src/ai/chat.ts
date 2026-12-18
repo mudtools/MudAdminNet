@@ -250,11 +250,14 @@ export function useAiChat(deps: AiChatDeps) {
             } else if (chunk.scopeKind === 'agent') {
               knowledgeBaseId.value = null;
             }
-            if (chunk.citations?.length) {
-              assistant.citations = dedupeAiChatCitations([
-                ...(assistant.citations ?? []),
-                ...chunk.citations,
-              ]);
+            // 引用只认 done 帧：绑定裁决发生在服务端流结束之后，done 帧携带
+            // 的才是最终被引用的集合（覆盖语义，空集清空）；中间帧即使带了
+            // citations 也只是「注入的检索片段」，直接忽略，避免未引用的
+            // 片段被挂进引用来源。
+            if (chunk.done) {
+              assistant.citations = chunk.citations?.length
+                ? dedupeAiChatCitations(chunk.citations)
+                : [];
             }
             // 文档生成提案：模型只提议，等待用户确认后才写入（M4）
             if (chunk.pendingAction) {

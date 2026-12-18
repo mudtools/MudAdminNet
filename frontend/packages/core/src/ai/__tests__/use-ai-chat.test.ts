@@ -683,13 +683,8 @@ describe('useAiChat', () => {
         done: false,
         modelKey: 'm1',
       });
-      emit(options, {
-        citations: [citation],
-        delta: '据[1]所述',
-        done: false,
-        phase: 'answer_final',
-      });
-      emit(options, { delta: '', done: true });
+      emit(options, { delta: '据[1]所述', done: false, phase: 'answer_final' });
+      emit(options, { citations: [citation], delta: '', done: true });
     });
 
     const chat = useAiChat(deps);
@@ -698,10 +693,45 @@ describe('useAiChat', () => {
     const assistant = [...chat.messages.value]
       .reverse()
       .find((item) => item.role === 'assistant');
-    // 追加会把流式增量重复一遍；同时引用应在终帧到达时去重合并，
+    // 追加会把流式增量重复一遍；引用以 done 帧为准（服务端绑定后的最终引用集），
     // 且随后的 done 帧不得把已重写的正文清空。
     expect(assistant?.content).toBe('据[1]所述');
     expect(assistant?.citations).toHaveLength(1);
     expect(chat.phases.value).toEqual([]);
+  });
+
+  it('中间帧的引用不算数：未引用回答 done 帧不带引用时清空', async () => {
+    const citation = {
+      chunkId: '300',
+      documentId: '200',
+      knowledgeId: '100',
+      knowledgeName: '知识库',
+      fileName: '文件.txt',
+      chunkNo: 1,
+      page: 2,
+      snippet: '相关知识',
+      score: 0.9,
+      startPosition: 10,
+      endPosition: 18,
+    };
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      // 检索注入的片段会随中间帧下发，但模型最终未引用：done 帧不带引用
+      emit(options, {
+        citations: [citation],
+        delta: '当前用户信息如下',
+        done: false,
+        modelKey: 'm1',
+      });
+      emit(options, { delta: '', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('告诉我当前用户信息');
+
+    const assistant = [...chat.messages.value]
+      .reverse()
+      .find((item) => item.role === 'assistant');
+    expect(assistant?.content).toBe('当前用户信息如下');
+    expect(assistant?.citations).toStrictEqual([]);
   });
 });
