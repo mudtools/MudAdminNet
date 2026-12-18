@@ -33,7 +33,7 @@ function ocrModeLabel(mode?: null | string): string {
 <template>
   <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
     <VxeGrid
-      :ref="ctx.tableRef"
+      :ref="ctx.bindTable"
       v-bind="ctx.gridOptions"
       class="pt-0 pb-2"
       @checkbox-all="ctx.handleSelectionChange"

@@ -1,8 +1,7 @@
 import type { AiKnowledgeDocument } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
-import type { VxeGridInstance } from 'vxe-table';
 
-import type { InjectionKey, Ref } from 'vue';
+import type { ComponentPublicInstance, InjectionKey } from 'vue';
 
 import type { DocumentPresenters } from '../utils/document-presenters';
 import type { DocumentBatchActions } from './use-document-batch-actions';
@@ -13,6 +12,8 @@ import { inject } from 'vue';
 
 /** 面板同树上下文：壳装配权限/查询/动作，表格分区只消费不重复实现 */
 export interface DocumentsPanelContext {
+  /** 表格实例回填：上下文经 reactive 包裹，ref 读取会被解包，模板 ref 只能走回调写入 */
+  bindTable: (instance: ComponentPublicInstance | Element | null) => void;
   batch: DocumentBatchActions;
   canExportDocuments: boolean;
   canImportFromCenter: boolean;
@@ -37,7 +38,6 @@ export interface DocumentsPanelContext {
   presenters: DocumentPresenters;
   rowActions: DocumentRowActions;
   selectedRows: AiKnowledgeDocument[];
-  tableRef: Ref<null | VxeGridInstance<AiKnowledgeDocument>>;
   uploadActiveCount: number;
   uploadDisabled: boolean;
   uploadDisabledReason: string;
