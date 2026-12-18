@@ -130,7 +130,6 @@ public static class WorkflowModule
         services.AddScoped<WorkflowTriggerDispatcher>();
         services.AddScoped<WorkflowConnectorOutboundPolicy>();
         services.AddScoped<WorkflowConnectorConfigValidator>();
-        services.AddScoped<WorkflowConnectorRequestFactory>();
         services.AddScoped<WorkflowConnectorHttpSender>();
         services.AddScoped<WorkflowConnectorExecutor>();
 

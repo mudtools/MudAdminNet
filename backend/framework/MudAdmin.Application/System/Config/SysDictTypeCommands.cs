@@ -32,17 +32,17 @@ public sealed class AddSysDictTypeCommandHandler(
     public async ValueTask<object?> Handle(AddSysDictTypeCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        if (body.DictType is null || await repository.ExistsByTypeAsync(body.DictType, null, cancellationToken))
+        if (body.DictType is not { } dictType || await repository.ExistsByTypeAsync(dictType, null, cancellationToken))
         {
             throw new ServiceException($"新增字典'{body.DictName}'失败，字典类型已存在");
         }
 
-        var entity = SysDictType.Create(body.DictName, body.DictType, body.Remark);
+        var entity = SysDictType.Create(body.DictName, dictType, body.Remark);
         await repository.AddAsync(entity, cancellationToken);
 
         // 新增 type 下暂无 data，回填空列表防止缓存穿透
-        await cache.SetAsync(CacheConstants.SysDictKey + entity.DictType, new List<SysDictDataVo>(), null, cancellationToken);
-        await dictChangeNotifier.NotifyChangedAsync([entity.DictType], cancellationToken);
+        await cache.SetAsync(CacheConstants.SysDictKey + dictType, new List<SysDictDataVo>(), null, cancellationToken);
+        await dictChangeNotifier.NotifyChangedAsync([dictType], cancellationToken);
         return null;
     }
 }
@@ -144,7 +144,7 @@ public sealed class DeleteSysDictTypeCommandHandler(
             await cache.RemoveAsync(CacheConstants.SysDictTypeKey + entity.DictType, cancellationToken);
         }
 
-        var changedTypes = list.Select(entity => entity.DictType).Where(t => t is not null).Distinct().ToArray();
+        var changedTypes = list.Select(entity => entity.DictType).OfType<string>().Distinct().ToArray();
         await dictChangeNotifier.NotifyChangedAsync(changedTypes, cancellationToken);
         return null;
     }

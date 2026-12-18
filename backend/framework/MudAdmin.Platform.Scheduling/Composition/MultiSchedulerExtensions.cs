@@ -100,7 +100,8 @@ public static class MultiSchedulerExtensions
                 });
             }
 
-            var scope = ScanExecutorNames(p.Runtime.ExecutorAssemblies);
+            // 显式按接口接收：下游 ProfileSchedulerBootstrap / CustomJobSyncService 的形参保持 IReadOnlyCollection
+            IReadOnlyCollection<string> scope = ScanExecutorNames(p.Runtime.ExecutorAssemblies);
             services.AddSingleton<IHostedService>(sp => new ProfileSchedulerBootstrap(
                 sp, p.Options, sp.GetRequiredService<IJobExecutorRegistry>(),
                 sp.GetRequiredService<IOptions<DisplayOptions>>().Value, scope,
@@ -196,7 +197,7 @@ public static class MultiSchedulerExtensions
     }
 
     /// <summary>扫描一组程序集内的执行器名（[JobExecutor]），用于切片的拓扑归属范围。</summary>
-    private static IReadOnlyCollection<string> ScanExecutorNames(IReadOnlyList<Assembly> assemblies)
+    private static HashSet<string> ScanExecutorNames(IReadOnlyList<Assembly> assemblies)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var assembly in assemblies)

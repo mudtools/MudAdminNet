@@ -149,7 +149,7 @@ public sealed partial class AiQuotaResolver(
     }
 
     /// <summary>试算候选列表：用户直配 / 部门 / 每个角色 / 全局默认 / 模型默认，逐维标注是否生效。</summary>
-    private static IReadOnlyList<AiQuotaContributorVo> BuildContributors(UserHit? userHit,
+    private static List<AiQuotaContributorVo> BuildContributors(UserHit? userHit,
         OrganizationLayer organization, EntryHit? globalHit, AiQuotaLimit limit, AiModelDescriptor? model,
         string modelKey)
     {

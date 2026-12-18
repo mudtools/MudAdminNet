@@ -120,7 +120,7 @@ public sealed class DeleteSysDictDataCommandHandler(
         var list = await repository.GetByIdsAsync(command.Ids, cancellationToken);
         await repository.DeleteAsync(command.Ids, cancellationToken);
 
-        var changedTypes = list.Select(a => a.DictType).Where(t => t is not null).Distinct().ToArray();
+        var changedTypes = list.Select(a => a.DictType).OfType<string>().Distinct().ToArray();
         foreach (var type in changedTypes)
         {
             await cache.RemoveAsync(CacheConstants.SysDictKey + type, cancellationToken);

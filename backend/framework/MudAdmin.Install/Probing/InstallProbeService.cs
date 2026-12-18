@@ -16,10 +16,10 @@ public sealed partial class InstallProbeService(
     IEnumerable<IVectorStoreProbe> vectorStoreProbes,
     ILogger<InstallProbeService> logger)
 {
-    private readonly IReadOnlyDictionary<string, IDatabaseProbe> _databaseProbes =
+    private readonly Dictionary<string, IDatabaseProbe> _databaseProbes =
         IndexProbes(databaseProbes, probe => probe.Provider, "数据库");
 
-    private readonly IReadOnlyDictionary<string, IVectorStoreProbe> _vectorStoreProbes =
+    private readonly Dictionary<string, IVectorStoreProbe> _vectorStoreProbes =
         IndexProbes(vectorStoreProbes, probe => probe.Provider, "向量存储");
 
     /// <summary>提供方索引：装配期即拒绝空集/重复键，避免运行到探测时才暴露配置缺失。</summary>
@@ -114,7 +114,7 @@ public sealed partial class InstallProbeService(
     }
 
     /// <summary>状态文件缺失/未安装时，通过当前配置的数据库识别是否已经完成安装。</summary>
-    public async Task<bool> DetectInstalledDatabaseAsync(DbSpec spec, CancellationToken cancellationToken)
+    public static async Task<bool> DetectInstalledDatabaseAsync(DbSpec spec, CancellationToken cancellationToken)
     {
         if (spec.IsSqlite && !File.Exists(spec.Database))
         {

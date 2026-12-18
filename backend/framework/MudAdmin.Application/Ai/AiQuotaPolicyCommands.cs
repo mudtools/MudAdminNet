@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Application.Ai.Ports;
@@ -92,7 +94,7 @@ public sealed class DeleteAiQuotaPolicyCommandHandler(
             }
 
             var policy = await repository.GetAsync(id, cancellationToken);
-            var name = policy?.Name ?? id.ToString();
+            var name = policy?.Name ?? id.ToString(CultureInfo.InvariantCulture);
             throw new ServiceException($"策略『{name}』已被 {bound} 个绑定引用，请先解绑");
         }
 

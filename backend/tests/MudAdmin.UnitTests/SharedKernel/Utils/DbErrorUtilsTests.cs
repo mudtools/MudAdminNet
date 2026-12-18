@@ -1,3 +1,5 @@
+using System.Data;
+
 using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.UnitTests.SharedKernel.Utils;
@@ -10,22 +12,22 @@ public sealed class DbErrorUtilsTests
     [InlineData("UNIQUE constraint failed: sys_user.user_name")]
     [InlineData("duplicate key value violates unique constraint")]
     public void 方言唯一冲突文案应识别为真(string message)
-        => Assert.True(DbErrorUtils.IsUniqueViolation(new Exception(message)));
+        => Assert.True(DbErrorUtils.IsUniqueViolation(new DataException(message)));
 
     [Fact]
     public void 内层异常中的唯一冲突应识别为真()
         => Assert.True(DbErrorUtils.IsUniqueViolation(
-            new Exception("包装异常", new Exception("UNIQUE constraint failed: sys_ai_agent_run.run_key"))));
+            new DataException("包装异常", new DataException("UNIQUE constraint failed: sys_ai_agent_run.run_key"))));
 
     [Fact]
     public void 非唯一冲突异常应识别为假()
-        => Assert.False(DbErrorUtils.IsUniqueViolation(new Exception("connection timeout")));
+        => Assert.False(DbErrorUtils.IsUniqueViolation(new DataException("connection timeout")));
 
     [Fact]
     public void 索引名_hint_命中应识别为真()
-        => Assert.True(DbErrorUtils.IsUniqueViolation(new Exception("violates index run_key"), "run_key"));
+        => Assert.True(DbErrorUtils.IsUniqueViolation(new DataException("violates index run_key"), "run_key"));
 
     [Fact]
     public void 索引名_hint_未命中且无通用特征应为假()
-        => Assert.False(DbErrorUtils.IsUniqueViolation(new Exception("violates index other_key"), "run_key"));
+        => Assert.False(DbErrorUtils.IsUniqueViolation(new DataException("violates index other_key"), "run_key"));
 }

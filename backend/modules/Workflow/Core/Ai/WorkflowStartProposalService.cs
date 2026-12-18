@@ -43,7 +43,7 @@ public sealed class WorkflowStartProposalService(
         var (binding, permissions) = await WorkflowAiDefinitionLookup.ResolveStartBindingAsync(
             fsql, definition.Id, ct);
         var businessId = GenerateBusinessId(request.SessionId, now);
-        var sources = NormalizeSources(request.VariableSources);
+        IReadOnlyDictionary<string, WorkflowVariableSource> sources = NormalizeSources(request.VariableSources);
         var provided = request.Variables ?? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         var title = string.IsNullOrWhiteSpace(request.BusinessTitle) ? definition.FlowName : request.BusinessTitle.Trim();
 
@@ -92,7 +92,7 @@ public sealed class WorkflowStartProposalService(
             payload.ExpectedRevision!, payload.BusinessCode, title, SponsorName(), payload);
     }
 
-    private static IReadOnlyDictionary<string, WorkflowVariableSource> NormalizeSources(
+    private static Dictionary<string, WorkflowVariableSource> NormalizeSources(
         IReadOnlyList<WorkflowVariableSource>? sources)
     {
         var result = new Dictionary<string, WorkflowVariableSource>(StringComparer.OrdinalIgnoreCase);

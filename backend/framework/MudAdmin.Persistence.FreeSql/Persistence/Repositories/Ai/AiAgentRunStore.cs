@@ -374,7 +374,7 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
     }
 
     /// <summary>解析轨迹 JSON；损坏数据按无轨迹处理（绝不因展示字段影响运行记录读取）</summary>
-    private static IReadOnlyList<AiToolCallTrace>? ParseToolCalls(string? json)
+    private static List<AiToolCallTrace>? ParseToolCalls(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {

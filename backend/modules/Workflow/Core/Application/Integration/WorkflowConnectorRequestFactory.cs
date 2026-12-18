@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 public sealed class WorkflowConnectorRequestFactory
 {
     /// <summary>拼装目标 URI：空路径用基础地址；绝对路径必须是 https 且不得携带用户信息。</summary>
-    internal Uri ComposeUri(FlowConnector connector, string? path, IReadOnlyDictionary<string, object?> variables)
+    internal static Uri ComposeUri(FlowConnector connector, string? path, IReadOnlyDictionary<string, object?> variables)
     {
         var baseUri = new Uri(connector.BaseUrl.Trim());
         if (string.IsNullOrWhiteSpace(path))
@@ -47,7 +47,7 @@ public sealed class WorkflowConnectorRequestFactory
     }
 
     /// <summary>构造请求：方法/体、自定义与额外 Header、内置凭据与 HMAC 签名头。</summary>
-    internal HttpRequestMessage CreateRequest(FlowConnector connector, Uri uri, HttpMethod method, string? body,
+    internal static HttpRequestMessage CreateRequest(FlowConnector connector, Uri uri, HttpMethod method, string? body,
         IReadOnlyDictionary<string, object?> variables, IReadOnlyDictionary<string, string>? extraHeaders)
     {
         var request = new HttpRequestMessage(method, uri);

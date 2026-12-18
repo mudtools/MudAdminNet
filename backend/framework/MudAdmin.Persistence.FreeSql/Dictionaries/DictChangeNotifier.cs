@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -33,7 +34,8 @@ public sealed partial class DictChangeNotifier(
         {
             var version = await cache.IncrementAsync(CacheConstants.SysDictVersionKey, null, ct);
             var payload = JsonSerializer.Serialize(
-                new DictChangedEvent(version.ToString(), DedupTypes(dictTypes)), JsonDefaults.Web);
+                new DictChangedEvent(version.ToString(CultureInfo.InvariantCulture), DedupTypes(dictTypes)),
+                JsonDefaults.Web);
             await bus.PublishAsync(CacheConstants.SysDictChangedTopic, payload, ct);
             return version;
         }
@@ -65,7 +67,7 @@ public sealed partial class DictChangeNotifier(
         }
     }
 
-    private static IReadOnlyList<string> DedupTypes(IReadOnlyCollection<string> dictTypes)
+    private static string[] DedupTypes(IReadOnlyCollection<string> dictTypes)
         => dictTypes.Where(static type => !string.IsNullOrWhiteSpace(type))
             .Distinct(StringComparer.Ordinal)
             .ToArray();

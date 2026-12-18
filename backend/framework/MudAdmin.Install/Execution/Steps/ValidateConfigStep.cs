@@ -1,7 +1,7 @@
 namespace MudAdmin.Install;
 
 /// <summary>校验配置：管理员账号合法性、数据库与缓存连通性、目标库冲突保护与空表判定。</summary>
-public sealed class ValidateConfigStep(InstallProbeService probeService, InstallSpecNormalizer normalizer) : IInstallStep
+public sealed class ValidateConfigStep(InstallProbeService probeService) : IInstallStep
 {
     public string Key => InstallSteps.Validate;
 
