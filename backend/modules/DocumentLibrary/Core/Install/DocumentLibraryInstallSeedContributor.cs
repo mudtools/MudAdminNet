@@ -13,12 +13,31 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
 
     /// <summary>
     /// 文档中心主键段：菜单/按钮占管理域 1761400000000020xxx 与业务域 1761400000000021xxx 两个 1000 块，
-    /// 字典段预留（当前无字典种子）。显式登记后安装向导不再告警"模块未在 ID 段分配表登记"。
+    /// 字典段含 document_status 与 document_access_action。显式登记后安装向导不再告警"模块未在 ID 段分配表登记"。
     /// </summary>
     public SeedIdRange? IdRange => new(1761400000000020000L, 1761400000000022000L,
         InstallSeedIdRanges.ModuleDictStart, InstallSeedIdRanges.ModuleDictStart + 1000L);
 
-    public ModuleSeedData GetSeedData() => new(BuildMenus(), [], [], [], []);
+    public ModuleSeedData GetSeedData() =>
+        new(BuildMenus(), BuildDictTypes(), BuildDictData(), [], []);
+
+    private static List<DictTypeSeed> BuildDictTypes() =>
+    [
+        new(1761602000000000000L, "文档状态", "document_status"),
+        new(1761602000000000001L, "文档访问动作", "document_access_action")
+    ];
+
+    private static List<DictDataSeed> BuildDictData() =>
+    [
+        new(1761602000000000100L, "document_status", "草稿", "Draft", 1, "info"),
+        new(1761602000000000101L, "document_status", "已发布", "Published", 2, "success"),
+        new(1761602000000000102L, "document_status", "已归档", "Archived", 3, "warning"),
+        new(1761602000000000110L, "document_access_action", "预览", "Preview", 1, "primary"),
+        new(1761602000000000111L, "document_access_action", "下载", "Download", 2, "success"),
+        new(1761602000000000112L, "document_access_action", "分享预览", "SharePreview", 3, "warning"),
+        new(1761602000000000113L, "document_access_action", "分享下载", "ShareDownload", 4, "danger"),
+        new(1761602000000000114L, "document_access_action", "AI 读取", "AiRead", 5, "info")
+    ];
 
     public async Task<string?> SeedAsync(ISeedDataAccess seed, CancellationToken cancellationToken)
     {

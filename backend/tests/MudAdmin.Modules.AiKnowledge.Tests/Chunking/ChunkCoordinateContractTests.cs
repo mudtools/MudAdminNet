@@ -62,7 +62,7 @@ public sealed class ChunkCoordinateContractTests
     {
         var chunker = CreateChunker(strategyName, parentChild: false);
 
-        var chunks = chunker.ChunkForIndex([], text);
+        var chunks = chunker.Chunk(new ChunkRequest([], text));
 
         AssertInvariants(text, chunks);
     }
@@ -73,7 +73,7 @@ public sealed class ChunkCoordinateContractTests
     {
         var chunker = CreateChunker(strategyName, parentChild: true);
 
-        var chunks = chunker.ChunkForIndex([], text);
+        var chunks = chunker.Chunk(new ChunkRequest([], text));
 
         AssertInvariants(text, chunks);
         // 短文档整篇成块时不再物化父行；其余情况父行隐藏并与子块共享 ParentKey。
@@ -101,7 +101,7 @@ public sealed class ChunkCoordinateContractTests
         var text = string.Join("\n", sections.Select(section => section.Text));
         var chunker = CreateChunker(AiRagOptions.ChunkingStrategyRecursive, parentChild: true);
 
-        var chunks = chunker.ChunkForIndex(sections, text);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text));
 
         AssertInvariants(text, chunks);
         Assert.Contains(chunks, chunk => chunk.Heading == "第一章" && chunk.Page == 1);
@@ -119,7 +119,7 @@ public sealed class ChunkCoordinateContractTests
         var text = string.Join("\n", sections.Select(section => section.Text));
         var chunker = CreateChunker(AiRagOptions.ChunkingStrategyRecursive, parentChild: false);
 
-        var chunks = chunker.ChunkForIndex(sections, text);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text));
 
         // 首个片段起点（全文 0）必被某块命中，坐标原样落块
         var first = chunks.First(chunk => chunk.StartPosition == 0);
@@ -137,7 +137,7 @@ public sealed class ChunkCoordinateContractTests
         var text = string.Concat(Enumerable.Repeat("无片段正文。", 20));
         var chunker = CreateChunker(AiRagOptions.ChunkingStrategyRecursive, parentChild: false);
 
-        var chunks = chunker.ChunkForIndex([], text);
+        var chunks = chunker.Chunk(new ChunkRequest([], text));
 
         Assert.NotEmpty(chunks);
         Assert.All(chunks, chunk =>
@@ -160,7 +160,7 @@ public sealed class ChunkCoordinateContractTests
         var chunker = new KnowledgeChunker(rag);
         var text = string.Concat(Enumerable.Repeat("契约开关。", 30));
 
-        var chunks = chunker.ChunkForIndex([], text);
+        var chunks = chunker.Chunk(new ChunkRequest([], text));
 
         Assert.NotEmpty(chunks);
     }

@@ -24,6 +24,13 @@ const mobileUi = vi.hoisted(() => ({ showToast: vi.fn() }));
 const foundation = vi.hoisted(() => ({
   resolveStorageUrl: vi.fn(),
 }));
+const dicts = vi.hoisted(() => ({
+  taskScope: [
+    { label: '待办', value: 'wait' },
+    { label: '抄送', value: 'copy' },
+    { label: '已办', value: 'done' },
+  ],
+}));
 
 vi.mock('@/adapters/mobile-ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/adapters/mobile-ui')>();
@@ -34,6 +41,15 @@ vi.mock('@mud/foundation', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@mud/foundation')>();
   foundation.resolveStorageUrl.mockImplementation(actual.resolveStorageUrl);
   return { ...actual, resolveStorageUrl: foundation.resolveStorageUrl };
+});
+
+vi.mock('@/utils/dict', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/dict')>();
+  const { computed } = await import('vue');
+  return {
+    ...actual,
+    useDictOptions: () => computed(() => dicts.taskScope),
+  };
 });
 
 const detail = vi.fn();
@@ -202,6 +218,8 @@ describe('移动端任务详情', () => {
     expect(root.querySelector('.task-detail')).not.toBeNull();
     expect(root.textContent).toContain('请假申请');
     expect(root.textContent).toContain('请假天数');
+    // 任务范围文案取自 wf_task_scope 字典，不再在视图里硬编码中文映射
+    expect(root.textContent).toContain('待办');
 
     detail.mockRejectedValueOnce(new Error('boom'));
     events.emit('app:resume', undefined);

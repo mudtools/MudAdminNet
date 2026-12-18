@@ -6,8 +6,6 @@
     "instances": "Instances"
   },
   "enum": {
-    "cron": "Cron",
-    "interval": "Fixed interval",
     "manualOnly": "Manual only",
     "unregistered": "Unregistered",
     "observeOnly": "Observe only",
@@ -21,9 +19,6 @@
     "logTypeMisfire": "Misfire compensation",
     "online": "Online",
     "offline": "Offline",
-    "syncSynced": "Synced",
-    "syncPending": "Pending",
-    "syncExecutorMissing": "Executor not open",
     "triggerStateNormal": "Normal",
     "triggerStatePaused": "Paused",
     "triggerStateError": "Trigger error",
@@ -162,10 +157,6 @@
     "role": "Role",
     "lastHeartbeat": "Last Heartbeat",
     "current": "Local",
-    "roleApi": "Admin (Api)",
-    "roleWorker": "Worker",
-    "roleAiWorker": "AI Worker (AiWorker)",
-    "roleUnknown": "Unknown",
     "empty": "No scheduler instance registered: running in single-node in-memory scheduling mode (Scheduling:InstanceRegistry=Single), only the local instance is registered."
   },
   "workerStatus": {

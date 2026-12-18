@@ -13,7 +13,7 @@ using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
 public sealed partial class IndexDocumentPreparer(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeDocumentStore documentStore,
     IStoredFileReader fileReader,
     IDocumentTextExtractor textExtractor,
     IEnumerable<IAiKnowledgeVisionTranscriber> visionTranscribers,
@@ -39,7 +39,7 @@ public sealed partial class IndexDocumentPreparer(
         if (string.Equals(document.IndexDigest, digest, StringComparison.Ordinal)
             && document.IndexGeneration > 1)
         {
-            var reusable = await repository.ListReusableChunksAsync(document.Id,
+            var reusable = await documentStore.ListReusableChunksAsync(document.Id,
                 document.IndexGeneration - 1, ct);
             if (reusable.Count > 0)
             {

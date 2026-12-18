@@ -23,6 +23,7 @@ import {
 import { ExportButton, useVbenDrawer, useVbenModal } from '@/components';
 import { FormSelect } from '@/components/global/form';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import {
   PauseCircleOutlined,
   PlayCircleOutlined,
@@ -30,6 +31,7 @@ import {
   ReloadOutlined,
   RobotOutlined,
 } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Popconfirm, Tag, Tooltip } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -51,17 +53,13 @@ const { t } = useI18n() as unknown as {
 };
 const router = useRouter();
 
-const triggerTypeLabel: Record<JobInfo['triggerType'], string> = {
-  cron: 'pages.monitor.scheduler.enum.cron',
-  interval: 'pages.monitor.scheduler.enum.interval',
-  manual: 'pages.monitor.scheduler.enum.manualOnly',
-};
-
-const syncStateLabel: Record<string, string> = {
-  executorMissing: 'pages.monitor.scheduler.enum.syncExecutorMissing',
-  pending: 'pages.monitor.scheduler.enum.syncPending',
-  synced: 'pages.monitor.scheduler.enum.syncSynced',
-};
+/** 触发类型与同步状态取值来自后端常量，展示文案/颜色集中在字典 */
+const triggerTypeOptions = computed(() =>
+  getDictOptions(DictEnum.SCHED_TRIGGER_TYPE),
+);
+const syncStateOptions = computed(() =>
+  getDictOptions(DictEnum.SCHED_JOB_SYNC_STATE),
+);
 
 const columns: VxeGridProps['columns'] = [
   {
@@ -211,9 +209,11 @@ function syncStateMetaOf(
   if (!state) {
     return null;
   }
-  const color =
-    state === 'synced' ? 'green' : state === 'pending' ? 'orange' : 'red';
-  return { color, label: t(syncStateLabel[state] ?? state) };
+  const option = findDictOption(syncStateOptions.value, state);
+  return {
+    color: option?.listClass ?? 'default',
+    label: option?.label ?? state,
+  };
 }
 
 async function reload() {
@@ -479,7 +479,7 @@ async function handleToggleJob(row: JobInfo) {
           </div>
         </template>
         <template #triggerType="{ row }">
-          {{ $t(triggerTypeLabel[row.triggerType as JobInfo['triggerType']]) }}
+          {{ dictLabel(triggerTypeOptions, row.triggerType) }}
         </template>
         <template #plan="{ row }">
           {{ formatPlan(row.cron, row.intervalSeconds) }}

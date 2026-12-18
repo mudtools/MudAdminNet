@@ -17,11 +17,13 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
-/// <summary>测试用真实阶段组合器：按生产依赖图拼装知识库索引/检索链路，不保留旧上帝类构造。</summary>
+/// <summary>测试用真实阶段组合器：按生产依赖图拼装知识库索引/检索链路。</summary>
 internal static class AiKnowledgeComposition
 {
     public static AiKnowledgeIndexer CreateIndexer(
-        IAiKnowledgeRepository repository,
+        IAiKnowledgeStore store,
+        IAiKnowledgeDocumentStore documentStore,
+        IAiKnowledgeIndexLeaseStore leaseStore,
         IStoredFileReader fileReader,
         IDocumentTextExtractor textExtractor,
         IEmbeddingClient embeddingClient,
@@ -38,11 +40,11 @@ internal static class AiKnowledgeComposition
         IAiKnowledgeVisionTranscriber? visionTranscriber = null,
         IDocumentPageRenderer? pageRenderer = null)
     {
-        var leaseCoordinator = new IndexLeaseCoordinator(repository, mediator,
+        var leaseCoordinator = new IndexLeaseCoordinator(documentStore, store, mediator,
             NullLogger<IndexLeaseCoordinator>.Instance);
-        var progressReporter = new IndexProgressReporter(repository,
+        var progressReporter = new IndexProgressReporter(leaseStore,
             messages is null ? [] : [messages], ragOptions, NullLogger<IndexProgressReporter>.Instance);
-        var documentPreparer = new IndexDocumentPreparer(repository, fileReader, textExtractor,
+        var documentPreparer = new IndexDocumentPreparer(documentStore, fileReader, textExtractor,
             visionTranscriber is null ? [] : [visionTranscriber],
             pageRenderer is null ? [] : [pageRenderer], ragOptions, NullLogger<IndexDocumentPreparer>.Instance);
         var chunkBuilder = new IndexChunkBuilder(chunker, ragOptions, vectorOptions,
@@ -61,7 +63,8 @@ internal static class AiKnowledgeComposition
     }
 
     public static AiKnowledgeRetrievalPipeline CreateRetrievalPipeline(
-        IAiKnowledgeRepository repository,
+        IAiKnowledgeRetrievalReadStore readStore,
+        IAiKnowledgeKeywordSearch keywordSearch,
         IAiKnowledgeCatalog knowledgeCatalog,
         IAiModelCatalog modelCatalog,
         IEmbeddingClient embeddingClient,
@@ -72,23 +75,24 @@ internal static class AiKnowledgeComposition
         IAiKnowledgeQueryExpander? queryExpander = null,
         IEmbeddingCache? embeddingCache = null)
     {
-        var targetPreparer = new RetrievalTargetPreparer(repository, knowledgeCatalog, accessGuard, ragOptions,
+        var targetPreparer = new RetrievalTargetPreparer(readStore, knowledgeCatalog, accessGuard, ragOptions,
             NullLogger<RetrievalTargetPreparer>.Instance);
-        var queryEmbeddingService = new QueryEmbeddingService(repository, modelCatalog, embeddingClient,
+        var queryEmbeddingService = new QueryEmbeddingService(readStore, modelCatalog, embeddingClient,
             queryExpander is null ? [] : [queryExpander],
             embeddingCache is null ? [] : [embeddingCache], NullLogger<QueryEmbeddingService>.Instance);
-        var recallService = new AiKnowledgeRecallService(repository, vectorStoreResolver, ragOptions,
+        var recallService = new AiKnowledgeRecallService(keywordSearch, vectorStoreResolver, ragOptions,
             NullLogger<AiKnowledgeRecallService>.Instance);
         var recallOrchestrator = new AiKnowledgeRecallOrchestrator(recallService, ragOptions);
-        var postRetrievalPipeline = new AiKnowledgePostRetrievalPipeline(repository, rerankClient, ragOptions,
+        var postRetrievalPipeline = new AiKnowledgePostRetrievalPipeline(readStore, rerankClient, ragOptions,
             NullLogger<AiKnowledgePostRetrievalPipeline>.Instance);
-        var citationAssembler = new RetrievalCitationAssembler(repository, ragOptions);
+        var citationAssembler = new RetrievalCitationAssembler(readStore, ragOptions);
         return new AiKnowledgeRetrievalPipeline(targetPreparer, queryEmbeddingService, recallOrchestrator,
             postRetrievalPipeline, citationAssembler);
     }
 
     public static AiKnowledgeRetriever CreateRetriever(
-        IAiKnowledgeRepository repository,
+        IAiKnowledgeRetrievalReadStore readStore,
+        IAiKnowledgeKeywordSearch keywordSearch,
         IAiKnowledgeCatalog knowledgeCatalog,
         IAiModelCatalog modelCatalog,
         IEmbeddingClient embeddingClient,
@@ -98,11 +102,12 @@ internal static class AiKnowledgeComposition
         IOptions<AiRagOptions> ragOptions,
         IAiKnowledgeQueryExpander? queryExpander = null,
         IEmbeddingCache? embeddingCache = null)
-        => new(CreateRetrievalPipeline(repository, knowledgeCatalog, modelCatalog, embeddingClient, rerankClient,
-            vectorStoreResolver, accessGuard, ragOptions, queryExpander, embeddingCache));
+        => new(CreateRetrievalPipeline(readStore, keywordSearch, knowledgeCatalog, modelCatalog, embeddingClient,
+            rerankClient, vectorStoreResolver, accessGuard, ragOptions, queryExpander, embeddingCache));
 
     public static AiKnowledgePreviewer CreatePreviewer(
-        IAiKnowledgeRepository repository,
+        IAiKnowledgeRetrievalReadStore readStore,
+        IAiKnowledgeKeywordSearch keywordSearch,
         IAiKnowledgeCatalog knowledgeCatalog,
         IAiModelCatalog modelCatalog,
         IEmbeddingClient embeddingClient,
@@ -113,7 +118,7 @@ internal static class AiKnowledgeComposition
         ICurrentUser currentUser,
         IAiKnowledgeQueryExpander? queryExpander = null,
         IEmbeddingCache? embeddingCache = null)
-        => new(CreateRetrievalPipeline(repository, knowledgeCatalog, modelCatalog, embeddingClient, rerankClient,
-                vectorStoreResolver, accessGuard, ragOptions, queryExpander, embeddingCache),
-            new AiKnowledgePreviewMapper(repository), currentUser);
+        => new(CreateRetrievalPipeline(readStore, keywordSearch, knowledgeCatalog, modelCatalog, embeddingClient,
+                rerankClient, vectorStoreResolver, accessGuard, ragOptions, queryExpander, embeddingCache),
+            new AiKnowledgePreviewMapper(readStore), currentUser);
 }

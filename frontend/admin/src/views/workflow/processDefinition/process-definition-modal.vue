@@ -21,15 +21,12 @@ import {
 } from '@/components/global/form';
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer } from '@/utils';
+import { findDictOption, getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { Form, FormItem, message } from 'antdv-next';
 
-import {
-  formatDefinitionVersion,
-  PublishStatusEnum,
-  publishStatusOptions,
-} from './constant';
+import { formatDefinitionVersion, PublishStatusEnum } from './constant';
 import { toSavePayload } from './definition-payload';
 
 const emit = defineEmits<{ reload: [type: 'add' | 'update', id?: string] }>();
@@ -49,12 +46,12 @@ const description = computed(() => {
   if (!isUpdate.value || !record) {
     return '';
   }
-  const status = publishStatusOptions.find(
-    (item) => item.value === record.isPublish,
+  // 发布状态展示统一取字典；字典未就绪时留空，避免把码值当文案展示
+  const status = findDictOption(
+    getDictOptions(DictEnum.WF_FORM_PUBLISH_STATUS, true),
+    record.isPublish,
   );
-  return `${formatDefinitionVersion(record.version)} · ${
-    status ? $t(status.label) : ''
-  }`;
+  return `${formatDefinitionVersion(record.version)} · ${status?.label ?? ''}`;
 });
 
 const formBindingSummary = computed(() => {

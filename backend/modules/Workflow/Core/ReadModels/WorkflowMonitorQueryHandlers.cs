@@ -1,5 +1,5 @@
 using System.Globalization;
-
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
@@ -11,18 +11,18 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 /// 流程监控概览 Handler：只做只读统计，近 30 天实例/历史任务在内存聚合（跨数据库安全），
 /// 待办数与到期事件等待走数据库计数。
 /// </summary>
-public sealed class GetWorkflowMonitorOverviewQueryHandler(IFreeSql fsql, TimeProvider timeProvider)
+public sealed class GetWorkflowMonitorOverviewQueryHandler(IFreeSql fsql, TimeProvider timeProvider, IDictService dictService)
     : IQueryHandler<GetWorkflowMonitorOverviewQuery, WorkflowMonitorOverviewVo>
 {
-    private static readonly (string Status, string Label)[] StatusOrder =
+    private static readonly string[] StatusOrder =
     [
-        (WorkflowStatus.Draft, "草稿"),
-        (WorkflowStatus.Waiting, "待审核"),
-        (WorkflowStatus.Back, "已退回"),
-        (WorkflowStatus.Cancel, "已撤销"),
-        (WorkflowStatus.Finish, "已完成"),
-        (WorkflowStatus.Invalid, "已作废"),
-        (WorkflowStatus.Termination, "已终止")
+        WorkflowStatus.Draft,
+        WorkflowStatus.Waiting,
+        WorkflowStatus.Back,
+        WorkflowStatus.Cancel,
+        WorkflowStatus.Finish,
+        WorkflowStatus.Invalid,
+        WorkflowStatus.Termination
     ];
 
     public async ValueTask<WorkflowMonitorOverviewVo> Handle(GetWorkflowMonitorOverviewQuery query,
@@ -67,11 +67,12 @@ public sealed class GetWorkflowMonitorOverviewQueryHandler(IFreeSql fsql, TimePr
             .Where(minutes => minutes >= 0)
             .ToList();
 
+        var statusLabels = await dictService.GetAllDictAsync(WorkflowConstants.BusinessStatusDict, cancellationToken);
         var distribution = StatusOrder.Select(item => new WorkflowMonitorStatusItemVo
         {
-            Status = item.Status,
-            Label = item.Label,
-            Count = instances.Count(row => string.Equals(row.FlowStatus, item.Status, StringComparison.Ordinal))
+            Status = item,
+            Label = statusLabels.GetValueOrDefault(item, item),
+            Count = instances.Count(row => string.Equals(row.FlowStatus, item, StringComparison.Ordinal))
         }).ToList();
 
         var trend = new List<WorkflowMonitorTrendItemVo>();

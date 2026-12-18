@@ -1,28 +1,19 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
-import type { AiAgentRunStatus } from '@mud/contracts/ai';
 
 import { computed, useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
-import { useI18n } from '@mud/ui/locales';
-
-import { RUN_STATUS_TEXT_KEYS } from './data';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string) => string;
-};
-
 const statusOptions = computed(() =>
-  (Object.keys(RUN_STATUS_TEXT_KEYS) as AiAgentRunStatus[]).map((status) => ({
-    label: t(RUN_STATUS_TEXT_KEYS[status] ?? status),
-    value: status,
-  })),
+  getDictOptions(DictEnum.AI_AGENT_RUN_STATUS),
 );
 
 const fields = computed<SearchField[]>(() => [

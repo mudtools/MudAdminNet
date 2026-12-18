@@ -27,7 +27,8 @@ import {
   errorMessage,
   getShareState,
   maskShareCode,
-  shareStatusMeta,
+  shareStatusColor,
+  shareStatusLabel,
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { PlusOutlined } from '@antdv-next/icons';
@@ -137,18 +138,6 @@ const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
 function shareState(record: DocumentShare) {
   return getShareState(record, now.value);
-}
-
-const shareStatusKeys: Record<string, string> = {
-  Active: 'pages.document.share.statusActive',
-  Cancelled: 'pages.document.share.statusCancelled',
-  Expired: 'pages.document.share.statusExpired',
-  LimitReached: 'pages.document.share.statusLimitReached',
-};
-
-function shareStatusLabel(state: ComputedDocumentShareStatus) {
-  const key = shareStatusKeys[state];
-  return key ? t(key) : shareStatusMeta[state].label;
 }
 
 async function loadCategories() {
@@ -347,8 +336,8 @@ onBeforeUnmount(() => {
               {{ formatTime(row.expireTime) }}
             </template>
             <template #status="{ row }">
-              <Tag :color="shareStatusMeta[shareState(row)].color">
-                {{ shareStatusLabel(shareState(row)) }}
+              <Tag :color="shareStatusColor[shareState(row)]">
+                {{ t(shareStatusLabel(shareState(row))) }}
               </Tag>
             </template>
             <template #action="{ row }">

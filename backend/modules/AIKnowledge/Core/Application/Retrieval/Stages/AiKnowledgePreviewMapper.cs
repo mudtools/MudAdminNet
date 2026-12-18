@@ -4,7 +4,7 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
-public sealed class AiKnowledgePreviewMapper(IAiKnowledgeRepository repository)
+public sealed class AiKnowledgePreviewMapper(IAiKnowledgeRetrievalReadStore readStore)
 {
     public async Task<IReadOnlyList<AiKnowledgePreviewItem>> MapAsync(AiKnowledgeRetrievalResult result,
         string query, IReadOnlyDictionary<long, AiKnowledgeSimilarityBreakdown>? breakdowns,
@@ -13,7 +13,7 @@ public sealed class AiKnowledgePreviewMapper(IAiKnowledgeRepository repository)
         var citationChunkIds = result.Citations.Select(citation => citation.ChunkId).Distinct().ToArray();
         IReadOnlyList<AiKnowledgeCitationRow> rows = citationChunkIds.Length == 0
             ? []
-            : await repository.ListReadyCitationRowsAsync(citationChunkIds, ct);
+            : await readStore.ListReadyCitationRowsAsync(citationChunkIds, ct);
         var rowMap = rows.ToDictionary(row => row.ChunkId);
         var queryTokens = AiKnowledgeKeywordSearch.Tokenize(query);
         return result.Citations

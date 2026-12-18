@@ -7,7 +7,7 @@ namespace MudAdmin.ArchTests;
 /// <summary>
 /// 基础设施拆分后的程序集/包边界门禁（docs/需求说明-01-系统基础设施.md）：
 /// 1) 模块只引用白名单程序集；2) 适配器按矩阵互相隔离（仅 Platform 允许依赖 Persistence.FreeSql）；
-/// 3) 核心程序集与模块不得反向引用适配器；4) 厂商包只出现在唯一宿主；5) 模块源码不得引用组合根命名空间。
+/// 3) 核心程序集与模块不得反向引用适配器；4) 厂商包只出现在唯一宿主且模块引用的包必须全部登记；5) 模块源码不得引用组合根命名空间。
 /// 程序集级用 GetReferencedAssemblies，包级读取 csproj，两者互补：前者防编译依赖，后者防"加了包没用上"的漂移。
 /// </summary>
 public sealed class InfrastructureBoundaryTests
@@ -92,6 +92,8 @@ public sealed class InfrastructureBoundaryTests
         ("DotNetCore.CAP", []),
         // token 计数唯一实现（模块与 AI 适配器共用），只允许落在抽象程序集
         ("Microsoft.ML.Tokenizers", [Abstractions]),
+        // PgVector 直连驱动属知识库向量切片（端口在 Api.Contracts，实现依赖模块实体与 AiVectorCodec）
+        ("Npgsql", ["MudAdmin.Modules.AiKnowledge.Core"]),
     ];
 
     /// <summary>：模块程序集只允许引用白名单（出现适配器或组合根即失败）</summary>
@@ -258,6 +260,33 @@ public sealed class InfrastructureBoundaryTests
 
         Assert.True(offenders.Count == 0, "厂商包唯一宿主校验失败：\n  " + string.Join("\n  ", offenders));
     }
+
+    /// <summary>：模块工程引用的每个包都必须登记于 PackageFamilies，未知前缀不得静默放过</summary>
+    [Fact]
+    public void 模块引用的包必须全部登记()
+    {
+        var offenders = new List<string>();
+        foreach (var csproj in ModuleProjectFiles())
+        {
+            var project = Path.GetFileNameWithoutExtension(csproj);
+            foreach (var package in PackageReferences(csproj))
+            {
+                if (!IsKnownPackageFamily(package))
+                {
+                    offenders.Add($"{project} → {package}");
+                }
+            }
+        }
+
+        Assert.NotEmpty(ModuleProjectFiles());
+        Assert.True(offenders.Count == 0, "模块引用的包必须登记到 PackageFamilies（新增包需先声明宿主）：\n  "
+                                          + string.Join("\n  ", offenders));
+        // 金丝雀：证明判据自身能命中未登记包，避免规则退化为空跑
+        Assert.False(IsKnownPackageFamily("MudAdmin.NotRegistered.Package"));
+    }
+
+    private static bool IsKnownPackageFamily(string package)
+        => PackageFamilies.Any(family => package.StartsWith(family.Prefix, StringComparison.Ordinal));
 
     /// <summary>：模块源码不得引用组合根命名空间（只允许 Infrastructure.Abstractions；Hosting 与 Seeding/Install 同属组合根）</summary>
     [Fact]

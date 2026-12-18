@@ -10,14 +10,14 @@ namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 /// 不满足时统一返回"知识库不存在或无权访问"，不泄露资源是否存在。
 /// </summary>
 public sealed class AiKnowledgeBindingAuthorizer(
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard) : IAiKnowledgeBindingAuthorizer
 {
     public async Task EnsureCanBindAsync(IReadOnlyCollection<long> knowledgeIds, CancellationToken ct = default)
     {
         foreach (var knowledgeId in knowledgeIds.Distinct())
         {
-            var entity = await repository.GetAsync(knowledgeId, ct);
+            var entity = await store.GetAsync(knowledgeId, ct);
             if (entity is null
                 || !string.Equals(entity.Status, AiKnowledgeStatus.Enabled, StringComparison.Ordinal)
                 || !await accessGuard.CanAccessAsync(knowledgeId, AiKnowledgeResourceAccess.ReadBit, ct))

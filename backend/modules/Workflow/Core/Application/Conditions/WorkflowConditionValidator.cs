@@ -30,84 +30,102 @@ public sealed class WorkflowConditionValidator(
         {
             return [];
         }
-        var cache = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        var session = new ValidationSession(fields, stepId, branchId, ct);
         try
         {
             if (WorkflowConditionAst.IsEnvelope(condition))
             {
-                var issues = new List<WorkflowValidationIssue>();
-                await WalkAsync(WorkflowConditionAst.Parse(condition), fields, stepId, branchId, issues, cache, ct);
-                return issues;
+                await WalkAsync(WorkflowConditionAst.Parse(condition), session);
+                return session.Issues;
             }
-            return await ValidateLegacyAsync(condition, fields, stepId, branchId, cache, ct);
+            return await ValidateLegacyAsync(condition, session);
         }
         catch (Exception ex) when (ex is DomainException or FormatException or OverflowException)
         {
             return [WorkflowValidationIssue.Error($"条件表达式无法解析或校验：{ex.Message}",
-                stepId, branchId, "condition")];
+                session.StepId, session.BranchId, "condition")];
         }
     }
 
-    private async Task WalkAsync(WorkflowConditionAst ast, IReadOnlyList<WorkflowFieldDescriptor> fields,
-        string? stepId, string? branchId, List<WorkflowValidationIssue> issues,
-        Dictionary<string, HashSet<string>> cache, CancellationToken ct)
+    /// <summary>
+    /// 条件校验会话：字段目录、步骤/分支定位、问题清单、字典缓存与取消令牌集中传递，
+    /// 替代递归树间原样向后传的长参数。
+    /// </summary>
+    private sealed class ValidationSession(
+        IReadOnlyList<WorkflowFieldDescriptor> fields,
+        string? stepId,
+        string? branchId,
+        CancellationToken ct)
+    {
+        public List<WorkflowValidationIssue> Issues { get; } = [];
+
+        public Dictionary<string, HashSet<string>> Cache { get; } = new(StringComparer.Ordinal);
+
+        public IReadOnlyList<WorkflowFieldDescriptor> Fields => fields;
+
+        public string? StepId => stepId;
+
+        public string? BranchId => branchId;
+
+        public CancellationToken CancellationToken => ct;
+    }
+
+    private async Task WalkAsync(WorkflowConditionAst ast, ValidationSession session)
     {
         if (ast is WorkflowConditionGroup group)
         {
             foreach (var child in group.Children)
             {
-                await WalkAsync(child, fields, stepId, branchId, issues, cache, ct);
+                await WalkAsync(child, session);
             }
             return;
         }
         if (ast is WorkflowConditionCompare compare)
         {
-            await ValidateCompareAsync(compare, fields, stepId, branchId, issues, cache, ct);
+            await ValidateCompareAsync(compare, session);
         }
     }
 
-    private async Task ValidateCompareAsync(WorkflowConditionCompare compare,
-        IReadOnlyList<WorkflowFieldDescriptor> fields, string? stepId, string? branchId,
-        List<WorkflowValidationIssue> issues, Dictionary<string, HashSet<string>> cache, CancellationToken ct)
+    private async Task ValidateCompareAsync(WorkflowConditionCompare compare, ValidationSession session)
     {
-        if (FindField(compare.Field, fields) is not { } descriptor)
+        if (FindField(compare.Field, session.Fields) is not { } descriptor)
         {
-            issues.Add(UnknownField(compare.Field, stepId, branchId));
+            session.Issues.Add(UnknownField(compare.Field, session));
             return;
         }
-        if (!CheckDescriptor(descriptor, compare.Field, stepId, branchId, issues))
+        if (!CheckDescriptor(descriptor, compare.Field, session))
         {
             return;
         }
         if (!descriptor.AllowedOperators.Contains(compare.Operator, StringComparer.Ordinal))
         {
-            issues.Add(UnsupportedOperator(descriptor, compare.Operator, compare.Field, stepId, branchId));
+            session.Issues.Add(UnsupportedOperator(descriptor, compare.Operator, compare.Field, session));
         }
         var expected = WorkflowConditionValue.FromJson(compare.Value);
         if (!TypeMatches(descriptor, compare.Operator, expected, out var error))
         {
-            issues.Add(WorkflowValidationIssue.Error($"条件字段 [{descriptor.Path}] {error}",
-                stepId, branchId, compare.Field));
+            session.Issues.Add(WorkflowValidationIssue.Error($"条件字段 [{descriptor.Path}] {error}",
+                session.StepId, session.BranchId, compare.Field));
             return;
         }
-        await ValidateOptionsAsync(descriptor, compare.Operator, expected, issues, cache, stepId, branchId, ct);
+        await ValidateOptionsAsync(descriptor, compare.Operator, expected, session);
     }
 
     private async Task<IReadOnlyList<WorkflowValidationIssue>> ValidateLegacyAsync(string condition,
-        IReadOnlyList<WorkflowFieldDescriptor> fields, string? stepId, string? branchId,
-        Dictionary<string, HashSet<string>> cache, CancellationToken ct)
+        ValidationSession session)
     {
         WorkflowCondition.Validate(condition);
         var separator = condition.IndexOf("@@", StringComparison.Ordinal);
         if (separator < 0)
         {
-            return await ValidateExpressionAsync(condition, fields, stepId, branchId, cache, ct);
+            return await ValidateExpressionAsync(condition, session);
         }
         var mode = condition[..separator].Trim().ToLowerInvariant();
         var body = condition[(separator + 2)..].Trim();
         if (mode is "spel" or "snel" or "default")
         {
-            return await ValidateExpressionAsync(body, fields, stepId, branchId, cache, ct);
+            return await ValidateExpressionAsync(body, session);
         }
         if (mode is not ("eq" or "ne" or "like" or "notlike" or "gt" or "ge" or "lt" or "le"))
         {
@@ -116,66 +134,66 @@ public sealed class WorkflowConditionValidator(
         var split = body.IndexOf('|');
         if (split < 0)
         {
-            return [WorkflowValidationIssue.Error("条件 DSL 必须使用 变量|值 格式", stepId, branchId, "condition")];
+            return [WorkflowValidationIssue.Error("条件 DSL 必须使用 变量|值 格式",
+                session.StepId, session.BranchId, "condition")];
         }
         var reference = body[..split].Trim().TrimStart('#', '$');
-        if (FindField(reference, fields) is not { } descriptor)
+        if (FindField(reference, session.Fields) is not { } descriptor)
         {
-            return [UnknownField(reference, stepId, branchId)];
+            return [UnknownField(reference, session)];
         }
-        var issues = new List<WorkflowValidationIssue>();
-        if (!CheckDescriptor(descriptor, reference, stepId, branchId, issues))
+        var issues = session.Issues;
+        if (!CheckDescriptor(descriptor, reference, session))
         {
             return issues;
         }
         var op = mode == "notlike" ? WorkflowConditionOperators.NotLike : mode;
         if (!descriptor.AllowedOperators.Contains(op, StringComparer.Ordinal))
         {
-            issues.Add(UnsupportedOperator(descriptor, op, reference, stepId, branchId));
+            issues.Add(UnsupportedOperator(descriptor, op, reference, session));
         }
         if (ParseLegacyExpected(descriptor, body[(split + 1)..].Trim()) is not { } expected)
         {
             issues.Add(WorkflowValidationIssue.Error($"条件字段 [{descriptor.Path}] 的右值类型不正确",
-                stepId, branchId, reference));
+                session.StepId, session.BranchId, reference));
             return issues;
         }
         if (!TypeMatches(descriptor, op, expected, out var error))
         {
             issues.Add(WorkflowValidationIssue.Error($"条件字段 [{descriptor.Path}] {error}",
-                stepId, branchId, reference));
+                session.StepId, session.BranchId, reference));
         }
-        await ValidateOptionsAsync(descriptor, op, expected, issues, cache, stepId, branchId, ct);
+        await ValidateOptionsAsync(descriptor, op, expected, session);
         return issues;
     }
 
     private async Task<IReadOnlyList<WorkflowValidationIssue>> ValidateExpressionAsync(string expression,
-        IReadOnlyList<WorkflowFieldDescriptor> fields, string? stepId, string? branchId,
-        Dictionary<string, HashSet<string>> cache, CancellationToken ct)
+        ValidationSession session)
     {
         var analysis = WorkflowCondition.AnalyzeExpression(expression);
-        var issues = new List<WorkflowValidationIssue>();
+        var issues = session.Issues;
         if (analysis.Operands.Any(operand => operand.Dynamic))
         {
             issues.Add(WorkflowValidationIssue.Error("条件表达式包含无法静态校验的动态 Bean 调用",
-                stepId, branchId, "condition"));
+                session.StepId, session.BranchId, "condition"));
         }
         var descriptors = new Dictionary<string, WorkflowFieldDescriptor>(StringComparer.Ordinal);
         foreach (var reference in analysis.References.Distinct(StringComparer.Ordinal))
         {
-            if (FindField(reference, fields) is not { } descriptor)
+            if (FindField(reference, session.Fields) is not { } descriptor)
             {
-                issues.Add(UnknownField(reference, stepId, branchId));
+                issues.Add(UnknownField(reference, session));
                 continue;
             }
             descriptors[reference] = descriptor;
-            _ = CheckDescriptor(descriptor, reference, stepId, branchId, issues);
+            _ = CheckDescriptor(descriptor, reference, session);
         }
         foreach (var comparison in analysis.Comparisons)
         {
             if (comparison.Left.Dynamic || comparison.Right.Dynamic)
             {
                 issues.Add(WorkflowValidationIssue.Error("条件表达式包含无法静态校验的动态 Bean 调用",
-                    stepId, branchId, "condition"));
+                    session.StepId, session.BranchId, "condition"));
                 continue;
             }
             var left = comparison.Left.Reference is { } leftRef ? descriptors.GetValueOrDefault(leftRef) : null;
@@ -183,20 +201,20 @@ public sealed class WorkflowConditionValidator(
             var descriptor = left ?? right;
             if (descriptor is null)
             {
-                ValidateLiteralComparison(comparison, issues, stepId, branchId);
+                ValidateLiteralComparison(comparison, session);
                 continue;
             }
             var reference = left?.Path ?? right!.Path;
             if (!descriptor.AllowedOperators.Contains(comparison.Operator, StringComparer.Ordinal))
             {
-                issues.Add(UnsupportedOperator(descriptor, comparison.Operator, reference, stepId, branchId));
+                issues.Add(UnsupportedOperator(descriptor, comparison.Operator, reference, session));
             }
             if (left is not null && right is not null)
             {
                 if (left.ValueType != right.ValueType)
                 {
                     issues.Add(WorkflowValidationIssue.Error("条件表达式两侧字段的值类型不同",
-                        stepId, branchId, reference));
+                        session.StepId, session.BranchId, reference));
                 }
                 continue;
             }
@@ -206,41 +224,40 @@ public sealed class WorkflowConditionValidator(
                 && !TypeMatches(descriptor, comparison.Operator, expected, out var error))
             {
                 issues.Add(WorkflowValidationIssue.Error($"条件字段 [{descriptor.Path}] {error}",
-                    stepId, branchId, reference));
+                    session.StepId, session.BranchId, reference));
             }
             if (expected is not null)
             {
-                await ValidateOptionsAsync(descriptor, comparison.Operator, expected, issues, cache,
-                    stepId, branchId, ct);
+                await ValidateOptionsAsync(descriptor, comparison.Operator, expected, session);
             }
         }
         return issues;
     }
 
-    private static void ValidateLiteralComparison(WorkflowCondition.ExpressionComparison comparison,
-        List<WorkflowValidationIssue> issues, string? stepId, string? branchId)
+    private static void ValidateLiteralComparison(ExpressionComparison comparison, ValidationSession session)
     {
-        if (comparison.Left.Kind == WorkflowCondition.ExpressionValueKind.String
-            && comparison.Right.Kind is not (WorkflowCondition.ExpressionValueKind.String or WorkflowCondition.ExpressionValueKind.Unknown)
-            || comparison.Right.Kind == WorkflowCondition.ExpressionValueKind.String
-            && comparison.Left.Kind is not (WorkflowCondition.ExpressionValueKind.String or WorkflowCondition.ExpressionValueKind.Unknown)
-            || comparison.Operator is "gt" or "ge" or "lt" or "le"
-            && (comparison.Left.Kind is not (WorkflowCondition.ExpressionValueKind.Number or WorkflowCondition.ExpressionValueKind.Unknown)
-                || comparison.Right.Kind is not (WorkflowCondition.ExpressionValueKind.Number or WorkflowCondition.ExpressionValueKind.Unknown)))
+        if (comparison.Left.Kind == ExpressionValueKind.String
+                && comparison.Right.Kind is not (ExpressionValueKind.String or ExpressionValueKind.Unknown)
+                || comparison.Right.Kind == ExpressionValueKind.String
+                && comparison.Left.Kind is not (ExpressionValueKind.String or ExpressionValueKind.Unknown)
+                || comparison.Operator is "gt" or "ge" or "lt" or "le"
+                && (comparison.Left.Kind is not (ExpressionValueKind.Number or ExpressionValueKind.Unknown)
+                    || comparison.Right.Kind is not (ExpressionValueKind.Number or ExpressionValueKind.Unknown)))
         {
-            issues.Add(WorkflowValidationIssue.Error("条件表达式的比较值与运算符类型不匹配",
-                stepId, branchId, "condition"));
+            session.Issues.Add(WorkflowValidationIssue.Error("条件表达式的比较值与运算符类型不匹配",
+                session.StepId, session.BranchId, "condition"));
         }
     }
 
-    private static WorkflowConditionValue? ValueFromExpression(WorkflowCondition.ExpressionParser.Value operand) => operand.Kind switch
-    {
-        WorkflowCondition.ExpressionValueKind.Null => new(WorkflowConditionValueKind.Null, null),
-        WorkflowCondition.ExpressionValueKind.Boolean => new(WorkflowConditionValueKind.Boolean, operand.Raw is true),
-        WorkflowCondition.ExpressionValueKind.Number when TryDecimal(operand.Raw, out var number) => WorkflowConditionValue.Number(number),
-        WorkflowCondition.ExpressionValueKind.String => new(WorkflowConditionValueKind.Text, operand.Raw?.ToString() ?? string.Empty),
-        _ => null
-    };
+    private static WorkflowConditionValue? ValueFromExpression(WorkflowConditionExpressionParser.Value operand)
+        => operand.Kind switch
+        {
+            ExpressionValueKind.Null => new(WorkflowConditionValueKind.Null, null),
+            ExpressionValueKind.Boolean => new(WorkflowConditionValueKind.Boolean, operand.Raw is true),
+            ExpressionValueKind.Number when TryDecimal(operand.Raw, out var number) => WorkflowConditionValue.Number(number),
+            ExpressionValueKind.String => new(WorkflowConditionValueKind.Text, operand.Raw?.ToString() ?? string.Empty),
+            _ => null
+        };
 
     private static bool TryDecimal(object? value, out decimal number)
     {
@@ -300,27 +317,28 @@ public sealed class WorkflowConditionValidator(
         ServerOwned = true
     };
 
-    private static bool CheckDescriptor(WorkflowFieldDescriptor descriptor, string reference, string? stepId,
-        string? branchId, List<WorkflowValidationIssue> issues)
+    private static bool CheckDescriptor(WorkflowFieldDescriptor descriptor, string reference,
+        ValidationSession session)
     {
         if (descriptor.Conditionable)
         {
             return true;
         }
-        issues.Add(WorkflowValidationIssue.Error(descriptor.UnsupportedReason ?? $"字段 [{descriptor.Path}] 不支持条件",
-            stepId, branchId, reference));
+        session.Issues.Add(WorkflowValidationIssue.Error(
+            descriptor.UnsupportedReason ?? $"字段 [{descriptor.Path}] 不支持条件",
+            session.StepId, session.BranchId, reference));
         return false;
     }
 
-    private static WorkflowValidationIssue UnknownField(string reference, string? stepId, string? branchId)
+    private static WorkflowValidationIssue UnknownField(string reference, ValidationSession session)
         => WorkflowValidationIssue.Error($"条件字段 [{reference}] 未在绑定表单或系统变量中声明",
-            stepId, branchId, reference);
+            session.StepId, session.BranchId, reference);
 
     private static WorkflowValidationIssue UnsupportedOperator(WorkflowFieldDescriptor descriptor, string op,
-        string reference, string? stepId, string? branchId)
+        string reference, ValidationSession session)
         => WorkflowValidationIssue.Error(
             $"字段 [{descriptor.Path}] 不支持运算符 [{op}]，仅支持 {string.Join('/', descriptor.AllowedOperators)}",
-            stepId, branchId, reference);
+            session.StepId, session.BranchId, reference);
 
     private static bool TypeMatches(WorkflowFieldDescriptor descriptor, string op,
         WorkflowConditionValue expected, out string error)
@@ -374,13 +392,13 @@ public sealed class WorkflowConditionValidator(
     }
 
     private async Task ValidateOptionsAsync(WorkflowFieldDescriptor descriptor, string op,
-        WorkflowConditionValue expected, List<WorkflowValidationIssue> issues,
-        Dictionary<string, HashSet<string>> cache, string? stepId, string? branchId, CancellationToken ct)
+        WorkflowConditionValue expected, ValidationSession session)
     {
         if (descriptor.OptionSource is not { } source || op is not ("eq" or "ne" or "in" or "notIn"))
         {
             return;
         }
+        var issues = session.Issues;
         var values = expected.Kind == WorkflowConditionValueKind.Array ? expected.Items : [expected];
         HashSet<string>? allowed = null;
         if (source.Kind == "static")
@@ -395,14 +413,14 @@ public sealed class WorkflowConditionValidator(
             if (string.IsNullOrWhiteSpace(source.DictType))
             {
                 issues.Add(WorkflowValidationIssue.Error($"字段 [{descriptor.Path}] 的字典选项缺少字典类型",
-                    stepId, branchId, descriptor.Path));
+                    session.StepId, session.BranchId, descriptor.Path));
                 return;
             }
-            if (!cache.TryGetValue(source.DictType, out allowed))
+            if (!session.Cache.TryGetValue(source.DictType, out allowed))
             {
-                var dict = await dictionaries.GetAllDictAsync(source.DictType, ct);
+                var dict = await dictionaries.GetAllDictAsync(source.DictType, session.CancellationToken);
                 allowed = dict.Keys.ToHashSet(StringComparer.Ordinal);
-                cache[source.DictType] = allowed;
+                session.Cache[source.DictType] = allowed;
             }
         }
         else if (source.Kind == "remote")
@@ -410,14 +428,14 @@ public sealed class WorkflowConditionValidator(
             if (string.IsNullOrWhiteSpace(source.SourceKey) || !_remoteSources.Any(remote => remote.IsRegistered(source.SourceKey)))
             {
                 issues.Add(WorkflowValidationIssue.Error($"远程数据源 [{source.SourceKey}] 未在服务端登记",
-                    stepId, branchId, descriptor.Path));
+                    session.StepId, session.BranchId, descriptor.Path));
             }
             return;
         }
         else
         {
             issues.Add(WorkflowValidationIssue.Error($"字段 [{descriptor.Path}] 的选项来源 [{source.Kind}] 不受支持",
-                stepId, branchId, descriptor.Path));
+                session.StepId, session.BranchId, descriptor.Path));
             return;
         }
         foreach (var value in values)
@@ -425,8 +443,8 @@ public sealed class WorkflowConditionValidator(
             if (!allowed.Contains(value.ScalarText))
             {
                 issues.Add(WorkflowValidationIssue.Error(
-                    $"字段 [{descriptor.Path}] 的条件值 [{value.ScalarText}] 不在允许选项中",
-                    stepId, branchId, descriptor.Path));
+                        $"字段 [{descriptor.Path}] 的条件值 [{value.ScalarText}] 不在允许选项中",
+                    session.StepId, session.BranchId, descriptor.Path));
             }
         }
     }

@@ -28,7 +28,7 @@ const sourceKeys: Record<string, string> = {
 
 function genderLabel(value?: string) {
   const gender = value && ['0', '1', '2'].includes(value) ? value : '2';
-  return t(`dict.sys_user_sex.${gender}`);
+  return t(`dict.sys_user_gender.${gender}`);
 }
 
 function sourceLabel(value?: string) {

@@ -20,7 +20,7 @@ public sealed class IndexDocumentPreparerTests
     private const string ModelKey = "embedding";
     private static readonly DateTime Now = new(2026, 12, 16, 8, 0, 0, DateTimeKind.Utc);
 
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
     private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
     private readonly IDocumentTextExtractor _extractor = Substitute.For<IDocumentTextExtractor>();
 
@@ -84,7 +84,7 @@ public sealed class IndexDocumentPreparerTests
         context.Document.IndexDigest = IndexDigest.ComputeIndexDigest(new byte[10],
             context.Knowledge, context.Document.OcrMode, new AiRagOptions());
         context.Document.IndexGeneration = 2;
-        _repository.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
+        _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
             [
                 new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, 1, null, null, null, true, "", null, null,
@@ -165,7 +165,7 @@ public sealed class IndexDocumentPreparerTests
 
     private IndexDocumentPreparer CreatePreparer(AiRagOptions? rag = null,
         IAiKnowledgeVisionTranscriber? transcriber = null, IDocumentPageRenderer? renderer = null)
-        => new(_repository, _fileReader, _extractor,
+        => new(_documentStore, _fileReader, _extractor,
             transcriber is null ? [] : [transcriber], renderer is null ? [] : [renderer],
             Options.Create(rag ?? new AiRagOptions()), NullLogger<IndexDocumentPreparer>.Instance);
 

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.DocumentLibrary.Application;
@@ -30,7 +31,8 @@ public sealed class DocumentController(
     IMediator mediator,
     IHttpContextAccessor contextAccessor,
     IExcelExporter excelExporter,
-    IExportNaming exportNaming) : ControllerBase
+    IExportNaming exportNaming,
+    IDictService dictService) : ControllerBase
 {
     [HttpGet("list")]
     [RequirePermission("document:list")]
@@ -46,9 +48,12 @@ public sealed class DocumentController(
         query.PageNum = 1;
         query.PageSize = 10000;
         var data = await mediator.Send(new GetDocumentPageQuery(query), ct);
+        var statusLabels = await dictService.GetAllDictAsync("document_status", ct);
         var rows = data.Rows.Select(a => new List<object?>
         {
-            a.Code, a.Name, a.CategoryName, a.FileSuffix, a.FileSize, a.Status, a.OwnerName, a.CreateTime,
+            a.Code, a.Name, a.CategoryName, a.FileSuffix, a.FileSize,
+            statusLabels.GetValueOrDefault(a.Status, a.Status),
+            a.OwnerName, a.CreateTime,
             a.UpdateTime
         }).ToList();
         var bytes = await excelExporter.ExportDynamicAsync(
@@ -400,9 +405,12 @@ public sealed class DocumentController(
         query.PageNum = 1;
         query.PageSize = 10000;
         var data = await mediator.Send(new GetDocumentAccessLogPageQuery(query), ct);
+        var actionLabels = await dictService.GetAllDictAsync("document_access_action", ct);
         var rows = data.Rows.Select(a => new List<object?>
         {
-            a.CreateTime, a.DocumentName, a.FileSuffix, ActionLabel(a.Action), a.UserId, a.UserName, a.Ip, a.UserAgent
+            a.CreateTime, a.DocumentName, a.FileSuffix,
+            actionLabels.GetValueOrDefault(a.Action, a.Action),
+            a.UserId, a.UserName, a.Ip, a.UserAgent
         }).ToList();
         var bytes = await excelExporter.ExportDynamicAsync(
             ["访问时间", "文档", "类型", "动作", "操作人ID", "操作人", "IP", "User-Agent"], rows,
@@ -432,16 +440,6 @@ public sealed class DocumentController(
     private FileContentResult ExcelFile(byte[] bytes, string baseName)
         => File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"{exportNaming.Timestamped(baseName)}.xlsx");
-
-    private static string ActionLabel(string action) => action switch
-    {
-        "Preview" => "预览",
-        "Download" => "下载",
-        "SharePreview" => "分享预览",
-        "ShareDownload" => "分享下载",
-        "AiRead" => "AI 读取",
-        _ => action
-    };
 
     private async Task<FileResult> ReadContentAsync(long id, bool download, bool includeDeleted,
         CancellationToken ct)

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 using FreeSql.DataAnnotations;
 
@@ -107,7 +108,7 @@ public static class FreeSqlEntityMappings
 
     /// <summary>只装配核心映射（System/Outbox/Inbox），不扫描业务模块。</summary>
     public static IFreeSql ConfigureCoreEntityMappings(this IFreeSql fsql)
-        => fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly);
+        => fsql.ConfigureEntityMappings(typeof(FreeSqlEntityMappings).Assembly);
 
     /// <summary>对单个模块映射贡献者执行配置（供宿主/测试在已构建的 FreeSql 实例上装配）。</summary>
     public static void Apply(this IEntityMappingContributor contributor, IFreeSql fsql)
@@ -117,9 +118,30 @@ public static class FreeSqlEntityMappings
     /// 配置单个实体并登记：表名 + 忽略属性 + 业务列。
     /// 模块贡献者同样经上下文转发至此，保证统一自检与 ConfiguredTypes 快照覆盖模块实体。
     /// </summary>
-    public static void Map<T>(IFreeSql fsql, string table, string[] ignored, Action<TableFluent<T>> configure)
+    public static void Map<T>(IFreeSql fsql, string table, string[] ignored, Action<TableFluent<T>> configure,
+        [CallerFilePath] string source = "")
         where T : class
     {
+        // 同一 FreeSql 实例的单次装配内，实体与表名都必须唯一：重复即列长/表结构漂移的根因，
+        // 启动期直接失败而不是静默覆盖。会话按实例隔离，不同测试/宿主实例互不干扰。
+        var session = MappingSessions.GetValue(fsql, _ => new MappingSession());
+        lock (session.Gate)
+        {
+            if (!session.Types.Add(typeof(T)))
+            {
+                throw new InvalidOperationException(
+                    $"实体 {typeof(T).Name} 在同一装配内被重复映射（表 {table}，来源 {source}）");
+            }
+
+            if (session.Tables.TryGetValue(table, out var owner))
+            {
+                throw new InvalidOperationException(
+                    $"表 {table} 已被实体 {owner.Name} 占用，{typeof(T).Name} 不得重复声明同一张表（来源 {source}）");
+            }
+
+            session.Tables[table] = typeof(T);
+        }
+
         fsql.CodeFirst.ConfigEntity<T>(fluent =>
         {
             fluent.Name(table);
@@ -146,6 +168,16 @@ public static class FreeSqlEntityMappings
             _ = fsql.CodeFirst.GetTableByEntity(typeof(T));
         }
     }
+
+    /// <summary>单个 FreeSql 实例的映射会话：记录本次装配已登记的实体与表名，用于重复映射门禁。</summary>
+    private sealed class MappingSession
+    {
+        public readonly object Gate = new();
+        public readonly HashSet<Type> Types = [];
+        public readonly Dictionary<string, Type> Tables = new(StringComparer.Ordinal);
+    }
+
+    private static readonly ConditionalWeakTable<IFreeSql, MappingSession> MappingSessions = new();
 
     /// <summary>
     /// 映射自检：表名/列名/主键必须齐全，列数必须与实体可写属性数一致。

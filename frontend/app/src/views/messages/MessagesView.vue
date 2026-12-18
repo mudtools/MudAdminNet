@@ -12,10 +12,12 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { useDictOptions } from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
 import { resolveAppDeepLink } from '@/utils/route';
+import { DictEnum } from '@mud/foundation';
 
 /** 服务端批量已读上限；超过时按批拆分，重复调用幂等 */
 const BATCH_LIMIT = 100;
@@ -28,11 +30,14 @@ const api = useMobileApi();
 const network = useNetwork();
 const events = useAppEventBus();
 
-const categories: { label: string; value: MessageCategory }[] = [
-  { label: '通知', value: 'notice' },
-  { label: '系统', value: 'system' },
-  { label: '流程', value: 'workflow' },
-];
+/** 分类取值 notice/system/workflow 由后端写入，展示文案集中在字典 */
+const categoryOptions = useDictOptions(DictEnum.MESSAGE_CATEGORY);
+const categories = computed(() =>
+  categoryOptions.value.map((item) => ({
+    label: item.label,
+    value: String(item.value) as MessageCategory,
+  })),
+);
 const category = ref<MessageCategory>('notice');
 const categoryModel = computed({
   get: () => category.value,

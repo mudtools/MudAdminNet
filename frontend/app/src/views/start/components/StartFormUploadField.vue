@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FormAttachment } from '@/api/client';
-import type { StartFormNode } from '@/services/start-form-schema';
+import type { StartFormNode } from '@/services/start-form';
 
 import { computed, ref } from 'vue';
 

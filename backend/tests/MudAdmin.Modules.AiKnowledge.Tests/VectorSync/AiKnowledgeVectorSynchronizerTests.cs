@@ -18,12 +18,12 @@ public sealed class AiKnowledgeVectorSynchronizerTests
 {
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly IAiVectorStoreResolver _resolver = Substitute.For<IAiVectorStoreResolver>();
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeStore _store = Substitute.For<IAiKnowledgeStore>();
     private readonly AiKnowledgeVectorSynchronizer _synchronizer;
 
     public AiKnowledgeVectorSynchronizerTests()
     {
-        _synchronizer = new AiKnowledgeVectorSynchronizer(_mediator, _resolver, _repository, null,
+        _synchronizer = new AiKnowledgeVectorSynchronizer(_mediator, _resolver, _store, null,
             Options.Create(new AiRagOptions { VectorSyncBatchSize = 1 }),
             NullLogger<AiKnowledgeVectorSynchronizer>.Instance);
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { StartFormNode } from '@/services/start-form-schema';
+import type { StartFormNode } from '@/services/start-form';
 
 import { computed } from 'vue';
 
@@ -9,7 +9,7 @@ import {
   createStartFormRow,
   evaluateLinkage,
   readPath,
-} from '@/services/start-form-schema';
+} from '@/services/start-form';
 import StartFormField from '@/views/start/components/StartFormField.vue';
 
 /**

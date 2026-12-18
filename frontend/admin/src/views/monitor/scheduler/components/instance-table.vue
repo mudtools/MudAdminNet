@@ -2,22 +2,21 @@
 import type { JobInstance } from '@/api/monitor/job/model';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { h, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, h, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 
 import { jobInstances } from '@/api/monitor/job';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { dictLabel, getDictOptions } from '@/utils/dict';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { Button, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
-const roleLabel: Record<string, string> = {
-  api: 'pages.monitor.scheduler.instance.roleApi',
-  worker: 'pages.monitor.scheduler.instance.roleWorker',
-  // AiWorker 心跳角色独立于 JobWorker（Scheduling:InstanceRole），便于运维区分两个执行端存活
-  'ai-worker': 'pages.monitor.scheduler.instance.roleAiWorker',
-  unknown: 'pages.monitor.scheduler.instance.roleUnknown',
-};
+/** 实例角色取值由心跳上报（api / worker / ai-worker），文案集中在字典 */
+const roleOptions = computed(() =>
+  getDictOptions(DictEnum.SCHED_INSTANCE_ROLE),
+);
 
 const columns: VxeGridProps['columns'] = [
   {
@@ -142,7 +141,7 @@ defineExpose({ load, refresh });
           </Button>
         </template>
         <template #role="{ row }">
-          {{ $t(roleLabel[row.role] ?? row.role) }}
+          {{ dictLabel(roleOptions, row.role) }}
         </template>
         <template #heartbeat="{ row }">
           {{ formatTime(row.lastHeartbeatAt) }}

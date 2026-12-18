@@ -80,10 +80,10 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         await SeedDocumentsAsync(knowledgeId, 60);
 
         var knowledge = await _fsql.Select<AiKnowledgeRow>().FirstAsync();
-        var repository = Substitute.For<Application.Ports.IAiKnowledgeRepository>();
-        repository.GetAsync(knowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var store = Substitute.For<Application.Ports.IAiKnowledgeStore>();
+        store.GetAsync(knowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         var handler = new GetAiKnowledgeCatalogDocumentsQueryHandler(_fsql,
-            repository, AiKnowledgeAccessGuardFactory.Create(_fsql, new FixedAiUser(OwnerId)),
+            store, AiKnowledgeAccessGuardFactory.Create(_fsql, new FixedAiUser(OwnerId)),
             Substitute.For<IDocumentDownloadAccessReader>());
         var page = await handler.Handle(new GetAiKnowledgeCatalogDocumentsQuery(knowledgeId, new PageQuery()),
             CancellationToken.None);

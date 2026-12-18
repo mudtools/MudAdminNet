@@ -17,6 +17,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.Persistence.Search;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Options;
 
@@ -78,13 +79,25 @@ public static class AiKnowledgeModule
         services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiCitationBinder, AiCitationBinder>();
-        services.AddScoped<IAiKnowledgeRepository, AiKnowledgeRepository>();
+        services.AddScoped<AiKnowledgeQueryScope>();
+        services.AddScoped<AiKnowledgeVectorOutboxWriter>();
+        services.AddScoped<IAiKnowledgeStore, AiKnowledgeStore>();
+        services.AddScoped<IAiKnowledgeDocumentStore, AiKnowledgeDocumentStore>();
+        services.AddScoped<IAiKnowledgeIndexLeaseStore, AiKnowledgeIndexLeaseStore>();
+        services.AddScoped<IAiKnowledgeIndexPublicationStore, AiKnowledgeIndexPublicationStore>();
+        services.AddScoped<IAiKnowledgeVectorOutboxStore, AiKnowledgeVectorOutboxStore>();
+        services.AddScoped<IAiKnowledgeRetrievalReadStore, AiKnowledgeRetrievalReadStore>();
+        services.AddScoped<IAiKnowledgeKeywordSearch, AiKnowledgeKeywordSearchReader>();
+        services.AddScoped<IAiKnowledgeKeywordSearchDialect, SqliteFtsKeywordSearchDialect>();
+        services.AddScoped<IAiKnowledgeKeywordSearchDialect, PostgresTrigramKeywordSearchDialect>();
+        services.AddScoped<IAiKnowledgeKeywordSearchDialect, LikeKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
         services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();
         services.AddScoped<AiKnowledgeCatalogAgentDirectory>();
+        services.AddScoped<AiKnowledgeVoAssembler>();
         services.AddSingleton(AiKnowledgeResourceAccess.Descriptor);
         // 文档中心跨模块端口（只读适配器 + 导入授权器，见 AiKnowledgeDocumentIntegrationExtensions）
         services.AddMudAdminAiKnowledgeDocumentReaders();

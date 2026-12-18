@@ -133,7 +133,7 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = "第一段正文。\n\n第二段正文。";
 
-        var chunks = chunker.ChunkForIndex([], text, preset: preset);
+        var chunks = chunker.Chunk(new ChunkRequest([], text), new ChunkPolicy { Preset = preset });
 
         var chunk = Assert.Single(chunks);
         Assert.Equal(text, chunk.Text);
@@ -153,7 +153,7 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = "第一段正文。\n\n第二段正文。";
 
-        var chunk = Assert.Single(chunker.ChunkForIndex([], text));
+        var chunk = Assert.Single(chunker.Chunk(new ChunkRequest([], text)));
 
         Assert.True(chunk.IsVisible);
         Assert.Null(chunk.ParentKey);
@@ -175,7 +175,7 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = string.Concat(Enumerable.Repeat("知识库检索增强。", 60));
 
-        var chunks = chunker.ChunkForIndex([], text, overlapPercent: percent);
+        var chunks = chunker.Chunk(new ChunkRequest([], text), new ChunkPolicy { OverlapPercent = percent });
 
         Assert.True(chunks.Count > 1);
         if (expectOverlap)
@@ -231,7 +231,7 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = new string('文', 900);
 
-        var chunks = chunker.ChunkForIndex([], text, knowledgeId: 1, documentId: 2);
+        var chunks = chunker.Chunk(new ChunkRequest([], text, KnowledgeId: 1, DocumentId: 2));
 
         var hidden = chunks.Where(chunk => !chunk.IsVisible).ToArray();
         var visible = chunks.Where(chunk => chunk.IsVisible).ToArray();
@@ -329,7 +329,7 @@ public sealed class ChunkingStrategyTests
         var text = string.Concat(Enumerable.Repeat("语义分块退化用例。", 20));
 
         Assert.True(chunker.RequiresSentenceEmbeddings);
-        var chunks = chunker.ChunkForIndex([], text);
+        var chunks = chunker.Chunk(new ChunkRequest([], text));
 
         Assert.NotEmpty(chunks);
         Assert.All(chunks, chunk =>
@@ -356,7 +356,7 @@ public sealed class ChunkingStrategyTests
         };
         var text = string.Join("\n", sections.Select(section => section.Text));
 
-        var chunks = chunker.ChunkForIndex(sections, text);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text));
 
         Assert.NotEmpty(chunks);
         Assert.All(chunks, chunk =>

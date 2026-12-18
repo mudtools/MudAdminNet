@@ -6,6 +6,8 @@ import {
   FormSelect,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { Col, FormItem, Row, Switch } from 'antdv-next';
 
 import { useAgentDraftContext } from '../../composables/agent-draft-context';
@@ -22,12 +24,10 @@ const backgroundPreview = computed(() => {
   return /^(https?:\/\/|\/)/i.test(value) ? value : '';
 });
 
-/** 会话工作模式：与后端 AiChatModes 对齐，ask 会硬过滤写类工具 */
-const chatModeOptions = [
-  { label: t('pages.ai.agent.chatModeDefault'), value: 'default' },
-  { label: t('pages.ai.agent.chatModePlan'), value: 'plan' },
-  { label: t('pages.ai.agent.chatModeAsk'), value: 'ask' },
-];
+/** 会话工作模式：与后端 AiChatModes 对齐，ask 会硬过滤写类工具；取值取字典 */
+const chatModeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_CHAT_MODE),
+);
 </script>
 
 <template>

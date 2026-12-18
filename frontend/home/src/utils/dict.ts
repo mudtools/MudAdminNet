@@ -1,34 +1,29 @@
-import { getDictData } from '@/api/core/dict';
-import { UnauthorizedException } from '@mud/contracts/http';
+import type { DictOption } from '@mud/stores';
+
+import { getDictData, getDictDataBatch } from '@/api/core/dict';
 import { useDictStore } from '@mud/stores';
 
 /**
- * 字典选项取数器（与管理端同口径）：先读 store 缓存，未命中再拉取并写回。
+ * 字典选项取数器（与管理端同口径）：先读 store 缓存，未命中经共享取数状态机拉取并写回。
  * 共享业务组件（SearchForm 的字典字段）通过 bootstrap 注入的 resolver 调用。
  */
-export function getDictOptions(dictType: string) {
-  const {
-    dictRequestCache,
-    getDictOptions: readCache,
-    setDictInfo,
-  } = useDictStore();
-  const cached = readCache(dictType);
+export function getDictOptions(
+  dictType: string,
+  formatNumber = false,
+): DictOption[] {
+  // 传入批量加载器：与管理端同口径（含 formatNumber），且同一页面的多个字典合并为一次请求
+  return useDictStore().fetchDictOptions(
+    dictType,
+    getDictData,
+    formatNumber,
+    getDictDataBatch,
+  );
+}
 
-  if (cached.length === 0 && !dictRequestCache.has(dictType)) {
-    dictRequestCache.set(
-      dictType,
-      getDictData(dictType)
-        .then((rows) => {
-          setDictInfo(dictType, rows);
-        })
-        .catch((error) => {
-          // 401 时清缓存，下次登录重新取；其他错误保留占位避免无限重试
-          if (error instanceof UnauthorizedException) {
-            dictRequestCache.delete(dictType);
-          }
-        }),
-    );
-  }
-
-  return cached;
+/**
+ * 当前字典类型是否正在取数（供 DictTag 区分加载态与空字典）。
+ * @param dictType 字典类型
+ */
+export function isDictLoading(dictType: string) {
+  return useDictStore().isDictLoading(dictType);
 }

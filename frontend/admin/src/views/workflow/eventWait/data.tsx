@@ -1,34 +1,19 @@
 import type { Recordable } from '@/types';
 import type { VxeGridProps } from 'vxe-table';
 
-import { h } from 'vue';
-
-import { $t } from '@/locales';
-import { dateCell } from '@mud/foundation';
-import { Tag } from 'antdv-next';
-
-/** 状态 → 展示名与色板（与后端 WorkflowEventNames.StatusName 口径一致） */
-export const STATUS_META: Record<string, { color: string; text: string }> = {
-  WAITING: {
-    color: 'processing',
-    text: 'pages.workflow.eventWait.status.waiting',
-  },
-  RUNNING: { color: 'blue', text: 'pages.workflow.eventWait.status.running' },
-  RETRY: { color: 'warning', text: 'pages.workflow.eventWait.status.retry' },
-  DEAD: { color: 'error', text: 'pages.workflow.eventWait.status.dead' },
-  CANCELLED: {
-    color: 'default',
-    text: 'pages.workflow.eventWait.status.cancelled',
-  },
-};
+import { renderDict } from '@/utils/render';
+import { dateCell, DictEnum } from '@mud/foundation';
 
 /** 「操作」依赖页面内的权限指令与确认逻辑，走模板插槽 */
 export const columns: VxeGridProps['columns'] = [
   {
-    field: 'eventTypeName',
+    field: 'eventType',
     minWidth: 120,
     slots: {
-      default: ({ row }) => row.eventTypeName ?? row.eventType,
+      default: ({ row }) =>
+        renderDict(row.eventType ?? '', DictEnum.WF_EVENT_TYPE, {
+          fallback: row.eventTypeName ?? row.eventType ?? '',
+        }),
     },
     title: 'pages.workflow.eventWait.eventType',
   },
@@ -41,12 +26,8 @@ export const columns: VxeGridProps['columns'] = [
     field: 'status',
     minWidth: 100,
     slots: {
-      default: ({ row }: Recordable<any>) => {
-        const meta = STATUS_META[row.status as string];
-        return meta
-          ? h(Tag, { color: meta.color }, () => $t(meta.text))
-          : (row.status as string);
-      },
+      default: ({ row }: Recordable<any>) =>
+        renderDict(row.status ?? '', DictEnum.WF_EVENT_WAIT_STATUS),
     },
     title: 'pages.common.status',
   },

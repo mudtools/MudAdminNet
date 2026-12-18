@@ -8,13 +8,13 @@ import {
   documentDownloadName,
   documentFileTypeMeta,
   documentPreviewHeaderInfo,
-  documentStatusTag,
   excludeCategorySubtree,
   flattenCategories,
   formatFileSize,
   getShareState,
   maskShareCode,
-  shareStatusMeta,
+  shareStatusColor,
+  shareStatusLabel,
 } from '../shared';
 
 function category(
@@ -141,14 +141,15 @@ describe('分享状态实时推导', () => {
     expect(getShareState(share(), now)).toBe('Active');
   });
 
-  it('状态元数据覆盖全部推导结果', () => {
+  it('状态配色与文案键覆盖全部推导结果', () => {
     for (const state of [
       'Active',
       'Cancelled',
       'Expired',
       'LimitReached',
     ] as const) {
-      expect(shareStatusMeta[state].label.length).toBeGreaterThan(0);
+      expect(shareStatusColor[state].length).toBeGreaterThan(0);
+      expect(shareStatusLabel(state)).toContain('pages.document.share.status');
     }
   });
 });
@@ -157,14 +158,6 @@ describe('展示辅助函数', () => {
   it('分享码脱敏只保留首尾四位', () => {
     expect(maskShareCode('abcdefghijklmnopqrstuv')).toBe('abcd****stuv');
     expect(maskShareCode('short')).toBe('****');
-  });
-
-  it('未知状态不抛异常', () => {
-    expect(documentStatusTag('Published')).toMatchObject({ label: '已发布' });
-    expect(documentStatusTag('Unknown')).toMatchObject({
-      color: 'default',
-      label: 'Unknown',
-    });
   });
 
   it('文件大小按 1024 进制并保留可读精度', () => {

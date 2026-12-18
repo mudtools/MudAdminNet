@@ -71,7 +71,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
         }
 
         var statement = Sql.BuildDeleteByIds(collection, ids);
-        await ExecuteAsync("删除 PgVector 向量失败", async connection =>
+        await PgVectorConnectionExecutor.ExecuteAsync("删除 PgVector 向量失败",
+            options.Value.PgVectorConnectionString, async connection =>
         {
             await using var command = CreateCommand(connection, statement);
             await command.ExecuteNonQueryAsync(ct);
@@ -84,7 +85,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
     {
         EnsureConfigured();
         var statement = Sql.BuildDeleteByFilter(collection, filter);
-        await ExecuteAsync("按归属删除 PgVector 向量失败", async connection =>
+        await PgVectorConnectionExecutor.ExecuteAsync("按归属删除 PgVector 向量失败",
+            options.Value.PgVectorConnectionString, async connection =>
         {
             await using var command = CreateCommand(connection, statement);
             await command.ExecuteNonQueryAsync(ct);
@@ -97,7 +99,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
     {
         EnsureConfigured();
         var statement = Sql.BuildSearch(collection, query, topK, filter);
-        return await ExecuteAsync<IReadOnlyList<AiVectorMatch>>("检索 PgVector 向量失败", async connection =>
+        return await PgVectorConnectionExecutor.ExecuteAsync("检索 PgVector 向量失败",
+            options.Value.PgVectorConnectionString, async connection =>
         {
             // 有 HNSW 索引且 pgvector ≥ 0.8 时开启 iterative_scan，避免过滤后候选被截断返回空；
             // SET 为会话级 GUC，连接池复用物理连接，故必须在同一连接内 RESET，防止污染其他请求。
@@ -136,7 +139,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
     public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
     {
         EnsureConfigured();
-        return await ExecuteAsync("PgVector 健康检查失败", async connection =>
+        return await PgVectorConnectionExecutor.ExecuteAsync("PgVector 健康检查失败",
+            options.Value.PgVectorConnectionString, async connection =>
         {
             await using var command = new NpgsqlCommand("SELECT 1", connection);
             var result = await command.ExecuteScalarAsync(ct);
@@ -234,7 +238,8 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
     private async Task ExecuteStatementsAsync(IReadOnlyList<PgVectorSqlStatement> statements,
         string errorMessage, CancellationToken ct)
     {
-        await ExecuteAsync(errorMessage, async connection =>
+        await PgVectorConnectionExecutor.ExecuteAsync(errorMessage, options.Value.PgVectorConnectionString,
+            async connection =>
         {
             await using var transaction = await connection.BeginTransactionAsync(ct);
             foreach (var statement in statements)
@@ -246,27 +251,6 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
             await transaction.CommitAsync(ct);
             return true;
         }, ct);
-    }
-
-    private async Task<TResult> ExecuteAsync<TResult>(string errorMessage,
-        Func<NpgsqlConnection, Task<TResult>> execute, CancellationToken ct)
-    {
-        try
-        {
-            // 连接串仅从部署选项读取；底层异常可能含主机或凭据，统一替换为中文业务异常。
-            await using var connection = new NpgsqlConnection(options.Value.PgVectorConnectionString);
-            await connection.OpenAsync(ct);
-            return await execute(connection);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // 保留内部异常：业务文案不泄漏主机/凭据，但瞬时失败的判定要靠 InnerException 链。
-            throw new InvalidOperationException(errorMessage, ex);
-        }
     }
 
     private static NpgsqlCommand CreateCommand(NpgsqlConnection connection,
@@ -369,7 +353,7 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
                 generations[i] = record.IndexGeneration;
                 uuids[i] = AiVectorCodec.ToStableUuid(record.Id);
                 embeddings[i] = AiVectorCodec.Encode(record.Vector, dimension);
-                vectors[i] = ToPgVectorText(record.Vector);
+                vectors[i] = PgVectorConnectionExecutor.ToPgVectorText(record.Vector);
             }
 
             return new($$"""
@@ -455,7 +439,7 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
                 """);
             var parameters = new List<PgVectorSqlParameter>
             {
-                new("@query_vector", ToPgVectorText(query), NpgsqlDbType.Text),
+                new("@query_vector", PgVectorConnectionExecutor.ToPgVectorText(query), NpgsqlDbType.Text),
                 new("@limit", topK, NpgsqlDbType.Integer)
             };
             AppendFilter(sql, parameters, filter);
@@ -512,12 +496,6 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
             }
         }
 
-        private static string ToPgVectorText(ReadOnlyMemory<float> vector)
-        {
-            var values = vector.Span.ToArray()
-                .Select(value => value.ToString("R", CultureInfo.InvariantCulture));
-            return $"[{string.Join(',', values)}]";
-        }
     }
 }
 

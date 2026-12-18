@@ -1,0 +1,79 @@
+{
+  "watchedRoots": [
+    "admin/src/views",
+    "home/src/views",
+    "app/src/views",
+    "packages/ai/src/views",
+    "packages/workflow/src/views"
+  ],
+  "entries": {
+    "admin/src/views/document/report/index.vue:rangeOptions": {
+      "reason": "ui-preference",
+      "note": "报表时间区间预设，取值前端私有，不参与业务协议"
+    },
+    "app/src/views/profile/ProfileView.vue:modeOptions": {
+      "reason": "ui-preference",
+      "note": "移动端主题模式（跟随系统/浅色/深色），纯端侧偏好"
+    },
+    "admin/src/views/system/client/client-modal.vue:domainOptions": {
+      "reason": "protocol-constant",
+      "note": "客户端域值与后端 ClientAccess 协议一致"
+    },
+    "admin/src/views/tool/gen/edit-steps/basic-setting.vue:tplCategoryOptions": {
+      "reason": "protocol-constant",
+      "note": "代码生成模板类别，与源端 gen_table 固定枚举一致"
+    },
+    "admin/src/views/tool/gen/edit-steps/basic-setting.vue:frontendTypeOptions": {
+      "reason": "protocol-constant",
+      "note": "代码生成前端类型，与源端固定枚举一致"
+    },
+    "admin/src/views/tool/gen/edit-steps/basic-setting.vue:popupComponentOptions": {
+      "reason": "protocol-constant",
+      "note": "代码生成弹窗组件形态，与源端固定枚举一致"
+    },
+    "admin/src/views/workflow/processInstance/instance-variable-modal.vue:valueTypeOptions": {
+      "reason": "protocol-constant",
+      "note": "流程实例变量类型，取值由后端变量模型定义"
+    },
+    "admin/src/views/workflow/components/designer/mimic/composables/use-approval-extension.ts:timeoutActionOptions": {
+      "reason": "designer-config",
+      "note": "流程设计器审批超时动作配置项，取值由 BPMN 扩展字段定义"
+    },
+    "admin/src/views/workflow/components/designer/mimic/composables/use-approval-step.ts:voteTypeOptions": {
+      "reason": "designer-config",
+      "note": "流程设计器会签投票方式配置项，取值由 BPMN 扩展字段定义"
+    },
+    "admin/src/views/ai/model/ai-model-preset-panel.vue:purposeShortKeys": {
+      "reason": "ui-preference",
+      "note": "模型用途短文案，取值与 AI_MODEL_TYPE_OPTIONS 同源，仅为面板紧凑展示"
+    },
+    "admin/src/views/monitor/scheduler/shared.ts:jobFormFieldLabelKeys": {
+      "reason": "ui-preference",
+      "note": "调度任务表单字段名校验文案，键名与表单命名空间一致"
+    },
+    "admin/src/views/system/bill-rule/segment-editor.vue:labelKeys": {
+      "reason": "protocol-constant",
+      "note": "分账规则分段重置/大小写策略，取值来自 docs/contracts/bill-code-segments.json"
+    },
+    "admin/src/views/system/bill-rule/segment-editor.vue:kindKeys": {
+      "reason": "protocol-constant",
+      "note": "分账规则分段类型，取值来自 docs/contracts/bill-code-segments.json"
+    },
+    "home/src/views/profile/index.vue:sourceKeys": {
+      "reason": "protocol-constant",
+      "note": "第三方登录来源码，与后端社交登录 source 协议一致"
+    },
+    "admin/src/views/ai/usage/components/usage-detail-modal.vue:WINDOW_KEYS": {
+      "reason": "ui-preference",
+      "note": "用量统计时间窗（7/30/90 天），纯端侧预设"
+    },
+    "admin/src/views/ai-knowledge/components/recall-workbench.vue:OPERATOR_LABEL_KEYS": {
+      "reason": "protocol-constant",
+      "note": "召回元数据过滤操作符，取值由检索 DSL 定义"
+    },
+    "admin/src/views/_core/install/options.ts:VECTOR_PROVIDER_DESCRIPTION_KEYS": {
+      "reason": "ui-preference",
+      "note": "安装向导向量库配置说明，非业务状态枚举"
+    }
+  }
+}

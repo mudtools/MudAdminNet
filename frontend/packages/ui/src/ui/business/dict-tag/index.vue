@@ -1,5 +1,4 @@
-<!-- eslint-disable eqeqeq -->
-<script lang="tsx">
+<script lang="ts">
 import type { DictData } from '@mud/contracts';
 
 import type { PropType } from 'vue';
@@ -8,16 +7,13 @@ import type { DictFallback } from './type';
 
 import { computed, defineComponent, h, isVNode } from 'vue';
 
+import { isDictPresetColor } from '@mud/stores';
 import { useI18n } from '@mud/ui/locales';
 import { Spin, Tag } from 'antdv-next';
 import { isFunction, isString } from 'lodash-es';
 
 import { tagTypes } from './data';
 
-/**
- * 使用tsx重构原来的template写法
- * 在大量if的情况 tsx比template的v-if好用得多
- */
 export default defineComponent({
   name: 'DictTag',
   props: {
@@ -45,6 +41,15 @@ export default defineComponent({
       default: 'unknown',
     },
     /**
+     * 是否正在取字典。由调用方从 dict store 观察 `isDictLoading` 传入；
+     * 为空字典且非加载态时按 fallback 降级显示原值，不再永久 loading
+     */
+    loading: {
+      required: false,
+      type: Boolean,
+      default: false,
+    },
+    /**
      * 字典类型：传入后按 `dict.<type>.<value>` 翻译，缺词条回退数据库中文标签
      */
     dictType: {
@@ -68,11 +73,8 @@ export default defineComponent({
     const color = computed<string>(() => {
       const current = props.dicts.find((item) => item.dictValue == props.value);
       const listClass = current?.listClass ?? '';
-      // 是否为默认的颜色
-      const isDefault = Reflect.has(tagTypes, listClass);
-      // 判断是默认还是自定义颜色
-      if (isDefault) {
-        // 这里做了antd - element-plus的兼容
+      // 预设色走 antd 状态色映射（色板名单由 @mud/stores 统一维护），其余按自定义颜色直出
+      if (isDictPresetColor(listClass)) {
         return tagTypes[listClass]!.color;
       }
       return listClass;
@@ -99,29 +101,25 @@ export default defineComponent({
         : current.dictLabel;
     });
 
-    const loading = computed(() => {
-      return props.dicts?.length === 0;
+    const showLoading = computed(() => {
+      // 只有显式告知“取数中”才显示 loading；空字典/失败一律降级为 fallback
+      return props.loading && (props.dicts?.length ?? 0) === 0;
     });
 
     return {
       color,
       cssClass,
       label,
-      loading,
+      showLoading,
     };
   },
   render() {
-    const { color, cssClass, label, loading, fallback, value, $slots } = this;
+    const { color, cssClass, label, showLoading, fallback, value, $slots } =
+      this;
 
-    /**
-     * 字典list为0 加载中
-     */
-    if (loading) {
-      return (
-        <div>
-          <Spin size="small" spinning />
-        </div>
-      );
+    // 取数中且尚无选项
+    if (showLoading) {
+      return h('div', null, [h(Spin, { size: 'small', spinning: true })]);
     }
 
     /**
@@ -139,32 +137,20 @@ export default defineComponent({
         if (isVNode(rValue)) {
           return h(rValue);
         }
-        return <div>{rValue}</div>;
+        return h('div', null, String(rValue));
       }
       // 默认显示 unknown 文案
       if (isString(fallback)) {
-        return <div>{fallback}</div>;
+        return h('div', null, fallback);
       }
     }
 
-    /**
-     * 有color 属性 渲染Tag
-     */
+    // 有color 属性 渲染Tag
     if (color) {
-      return (
-        <div>
-          <Tag class={cssClass} color={color}>
-            {label}
-          </Tag>
-        </div>
-      );
+      return h('div', null, [h(Tag, { class: cssClass, color }, () => label)]);
     }
 
-    return (
-      <div>
-        <div class={cssClass}>{label}</div>
-      </div>
-    );
+    return h('div', null, [h('div', { class: cssClass }, String(label))]);
   },
 });
 </script>

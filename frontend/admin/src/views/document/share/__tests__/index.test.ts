@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
 import { useDocumentCategories } from '@/views/document/use-document-categories';
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import documentShareModal from '../../list/document-share-modal.vue';
@@ -62,10 +63,14 @@ vi.mock('vxe-table', async () => {
   const { VxeGridStub } = await import('../../__tests__/vxe-grid-stub');
   return { VxeGrid: VxeGridStub };
 });
-vi.mock('@mud/foundation', () => ({
-  FORM_LABEL_COL: {},
-  formatDateTime: (value?: string) => value || '',
-}));
+vi.mock('@mud/foundation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mud/foundation')>();
+  return {
+    ...actual,
+    FORM_LABEL_COL: {},
+    formatDateTime: (value?: string) => value || '',
+  };
+});
 vi.mock('@/components', async () => {
   const { createVbenModalStub } =
     await import('../../__tests__/vben-modal-stub');
@@ -230,6 +235,7 @@ const activeShare = {
 };
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   vi.clearAllMocks();
   useDocumentCategories().invalidate();
   modals.instances.length = 0;

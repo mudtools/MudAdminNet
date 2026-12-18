@@ -19,6 +19,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.Persistence.Search;
 using MudAdmin.SharedKernel.Options;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
@@ -330,14 +331,16 @@ public sealed class RecallEvaluationTests : IDisposable
                 HashingEmbedding.Dimension)]);
         var currentUser = new FixedAiUser(OwnerId);
         var accessGuard = AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser);
-        var repository = new AiKnowledgeRepository(_fsql, TimeProvider.System, currentUser, accessGuard,
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(options),
-            NullLogger<AiKnowledgeRepository>.Instance);
+        var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
+        var keywordSearch = new AiKnowledgeKeywordSearchReader(_fsql,
+            [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
+            Options.Create(options), NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(new BuiltInVectorStore(_fsql,
                 Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn })));
-        return AiKnowledgeComposition.CreateRetriever(repository, catalog, models, new HashingEmbeddingClient(),
+        return AiKnowledgeComposition.CreateRetriever(readStore, keywordSearch, catalog, models,
+            new HashingEmbeddingClient(),
             rerank ?? Substitute.For<IRerankClient>(),
             resolver, accessGuard, Options.Create(options));
     }

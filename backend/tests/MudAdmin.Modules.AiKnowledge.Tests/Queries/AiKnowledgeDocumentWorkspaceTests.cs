@@ -423,7 +423,8 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         var guard = AllowGuard();
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(_fsql.Select<AiKnowledgeRow>()));
-        var handler = new GetAiKnowledgePageQueryHandler(_fsql, modelCatalog, knowledgeStore, guard, directory);
+        var handler = new GetAiKnowledgePageQueryHandler(guard,
+            new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard, directory));
         var page = await handler.Handle(
             new GetAiKnowledgePageQuery(new PageQuery(), null, null, null, ids),
             CancellationToken.None);
@@ -442,12 +443,12 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         return guard;
     }
 
-    private Application.Ports.IAiKnowledgeRepository Repository(long knowledgeId)
+    private Application.Ports.IAiKnowledgeStore Repository(long knowledgeId)
     {
-        var repository = Substitute.For<Application.Ports.IAiKnowledgeRepository>();
+        var store = Substitute.For<Application.Ports.IAiKnowledgeStore>();
         var knowledge = _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == knowledgeId).First();
-        repository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+        store.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<AiKnowledgeRow?>(knowledge));
-        return repository;
+        return store;
     }
 }

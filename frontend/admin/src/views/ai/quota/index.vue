@@ -14,6 +14,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { getDictOptions } from '@/utils/dict';
 import {
   AimOutlined,
   DeleteOutlined,
@@ -22,7 +23,7 @@ import {
   SettingOutlined,
   SnippetsOutlined,
 } from '@antdv-next/icons';
-import { dateCell } from '@mud/foundation';
+import { dateCell, DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Popconfirm, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -37,14 +38,11 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
-/** 额度按主体维度分 Tab：用户直配 / 部门 / 角色 / 全局默认 */
+/** 额度按主体维度分 Tab：用户直配 / 部门 / 角色 / 全局默认，取值统一取字典 */
 const activeTab = ref<AiQuotaSubjectType>('User');
-const tabOptions = computed(() => [
-  { label: t('pages.ai-quota.tabUser'), value: 'User' },
-  { label: t('pages.ai-quota.tabDept'), value: 'Dept' },
-  { label: t('pages.ai-quota.tabRole'), value: 'Role' },
-  { label: t('pages.ai-quota.tabGlobal'), value: 'Global' },
-]);
+const tabOptions = computed(() =>
+  getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE),
+);
 
 const searchFormRef = ref<InstanceType<typeof QuotaSearch>>();
 const tableRef =

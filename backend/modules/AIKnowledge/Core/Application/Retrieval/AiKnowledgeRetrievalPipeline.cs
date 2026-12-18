@@ -57,8 +57,8 @@ public sealed class AiKnowledgeRetrievalPipeline(
         {
             return RetrievalResultFactory.Empty();
         }
-        var ordered = await postRetrievalPipeline.ProcessAsync(plan, candidates, embedding, recall, breakdowns,
-            trace, timeoutToken, ct);
+        var run = new RetrievalRun(plan, embedding, recall, trace, timeoutToken);
+        var ordered = await postRetrievalPipeline.ProcessAsync(run, candidates, breakdowns, ct);
         if (ordered.Count == 0)
         {
             return RetrievalResultFactory.Empty();

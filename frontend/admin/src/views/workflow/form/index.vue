@@ -150,9 +150,7 @@ const rules: AntdFormRules<FlowFormBo> = {
     { max: 100, message: t('pages.workflow.form.pathMax'), trigger: 'blur' },
   ],
 };
-const formTypeSelectOptions = computed(() =>
-  formTypeOptions.map((item) => ({ ...item, label: t(item.label) })),
-);
+const formTypeSelectOptions = computed(() => formTypeOptions);
 const formModel = reactive<FlowFormBo>({
   formCode: '',
   formName: '',

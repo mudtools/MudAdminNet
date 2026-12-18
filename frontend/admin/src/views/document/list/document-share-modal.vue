@@ -281,7 +281,7 @@ async function handleConfirm() {
           :placeholder="$t('pages.document.share.documentsPlaceholder')"
           :source="documentSource"
           :status-labels="documentStateLabels(t)"
-          :status-options="documentStatusOptions(t)"
+          :status-options="documentStatusOptions()"
           :title="$t('pages.document.share.selectDocumentsTitle')"
           @update:model-value="setDocumentKeys"
         />

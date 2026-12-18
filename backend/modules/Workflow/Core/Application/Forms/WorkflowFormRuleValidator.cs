@@ -10,7 +10,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 在线表单 rule JSON 校验器（唯一服务端入口）门面：公开签名与嵌套类型保持不变，
 /// 实现按职责拆分到 <c>Forms/Validation</c> 下的规则类（结构/数据/联动/公式/值/字段访问）。
 ///
-/// 契约与前端 <c>rule-schema.ts</c> 共用 <c>workflow-rule-fixture.json</c> 样例，两侧各自锁定。
+/// 契约与前端 <c>@mud/workflow/core</c> 的 form-schema 共用 <c>workflow-rule-fixture.json</c> 样例，两侧各自锁定。
 /// </summary>
 public static class WorkflowFormRuleValidator
 {
@@ -81,6 +81,15 @@ public static class WorkflowFormRuleValidator
     /// </summary>
     public readonly record struct RowControlRule(string Path, string RowPath, bool Hidden, bool Required);
 
+    /// <summary>
+    /// 提交数据校验上下文：节点隐藏字段（隐藏优先于必填）、节点追加必填字段与子表单行级联动约束。
+    /// 三者都按字段路径生效，合成一个对象避免长参数逐层透传。
+    /// </summary>
+    public sealed record FormValidationContext(
+        IReadOnlyCollection<string>? HiddenFields = null,
+        IReadOnlyCollection<string>? RequiredFields = null,
+        IReadOnlyList<RowControlRule>? RowControls = null);
+
     /// <summary>提取已校验表单中的远程数据源键；损坏内容按空清单处理，不阻断发起中心。</summary>
     public static IReadOnlyCollection<string> ExtractRemoteSourceKeys(string? json)
         => Forms.Validation.WorkflowFormSchemaValidator.ExtractRemoteSourceKeys(json);
@@ -94,15 +103,11 @@ public static class WorkflowFormRuleValidator
 
     /// <summary>
     /// 校验提交数据：未知字段拒绝、必填校验、基础类型匹配。
-    /// <paramref name="hiddenFields"/> 中的字段跳过表单自身必填（节点隐藏优先）；
-    /// <paramref name="requiredFields"/> 为节点追加的必填字段（四态权限 required），按路径取值；
-    /// <paramref name="rowControls"/> 为子表单行级联动约束（行内隐藏/必填）。
+    /// <see cref="FormValidationContext"/> 汇总节点隐藏字段、追加必填字段与子表单行级联动约束。
     /// </summary>
     public static void ValidateData(string? json, IReadOnlyDictionary<string, object?>? data,
-        IReadOnlyCollection<string>? hiddenFields = null, IReadOnlyCollection<string>? requiredFields = null,
-        IReadOnlyList<RowControlRule>? rowControls = null)
-        => Forms.Validation.WorkflowFormDataValidator.ValidateData(json, data, hiddenFields, requiredFields,
-            rowControls);
+        FormValidationContext? context = null)
+        => Forms.Validation.WorkflowFormDataValidator.ValidateData(json, data, context);
 
     /// <summary>提取表单字段描述符；附件、条件与字段权限共用同一目录。</summary>
     public static IReadOnlyList<WorkflowFieldDescriptor> ExtractFields(string? json)

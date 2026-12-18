@@ -6,7 +6,8 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
 import { aiQuotaPolicyOptions } from '@/api/ai/quota';
 import { SearchForm } from '@/components/table';
-import { useI18n } from '@mud/ui/locales';
+import { dictLabel, getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 
 import QuotaSubjectField from './quota-subject-field.vue';
 
@@ -21,11 +22,10 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
-
 const policyOptions = ref<{ label: string; value: any }[]>([]);
+const subjectTypeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE),
+);
 
 /** 主体字段随 Tab 切换标签与控件；全局默认没有主体 ID，不渲染该字段；关键词由 SearchForm 的首行关键词框承担 */
 const fields = computed<SearchField[]>(() => [
@@ -34,7 +34,7 @@ const fields = computed<SearchField[]>(() => [
     : [
         {
           alwaysVisible: true,
-          label: t(`pages.ai-quota.subject${props.subjectType}Label`),
+          label: dictLabel(subjectTypeOptions.value, props.subjectType),
           name: 'subjectId',
           type: 'slot' as const,
         },

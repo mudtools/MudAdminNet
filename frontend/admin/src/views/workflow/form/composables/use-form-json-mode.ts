@@ -1,9 +1,9 @@
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { ref } from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
-import { normalizeFormRule, validateFormRule } from '@mud/workflow/views/start';
+import { normalizeFormRule, validateFormRule } from '@mud/workflow/core';
 import { message } from 'antdv-next';
 
 export interface FormJsonModeDeps {

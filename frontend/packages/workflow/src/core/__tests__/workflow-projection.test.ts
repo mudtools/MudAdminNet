@@ -54,7 +54,11 @@ describe('工作流只读投影', () => {
     expect(card.title).toBe('年假申请');
     expect(card.flowName).toBe('请假流程');
     expect(card.applicant).toBe('张三');
-    expect(card.status).toBe('审批中');
+    // 翻译缺失时回退“未知状态”，不在前端复刻业务状态中文映射（真值在 wf_business_status）
+    expect(card.status).toBe('未知状态');
+    expect(
+      projectWorkflowTaskCard({ ...item, flowStatusName: '待审核' }).status,
+    ).toBe('待审核');
     expect(card.unread).toBe(true);
   });
 

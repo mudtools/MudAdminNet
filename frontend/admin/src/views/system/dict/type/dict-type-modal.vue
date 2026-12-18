@@ -17,9 +17,10 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { $t } from '@/locales';
+import { useDictStore } from '@/stores/dict';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { FORM_LABEL_COL, isRegisteredDictType } from '@mud/foundation';
 import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -43,8 +44,15 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 
+/** 已登记类型的字典类型名是前后端协议真值，编辑时锁定，避免 DictEnum 映射失效 */
+const typeLocked = computed(
+  () => isUpdate.value && isRegisteredDictType(formData.value.dictType ?? ''),
+);
+
 const formTooltips = computed(() => ({
-  dictType: $t('pages.system.dict.type.tooltipDictType'),
+  dictType: typeLocked.value
+    ? $t('pages.system.dict.type.typeProtectedTooltip')
+    : $t('pages.system.dict.type.tooltipDictType'),
 }));
 
 const formRules = ref<AntdFormRules<FormData>>({
@@ -105,6 +113,8 @@ async function handleConfirm() {
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? dictTypeUpdate(data) : dictTypeAdd(data));
+    // 类型可能被改名/新增，直接整体重置字典缓存
+    useDictStore().resetCache();
     resetInitialized();
     emit('reload');
     modalApi.close();
@@ -138,7 +148,12 @@ async function handleClosed() {
         :rules="formRules.dictType"
         :tooltip="formTooltips.dictType"
       >
-        <Input allow-clear class="w-full" v-model:value="formData.dictType" />
+        <Input
+          allow-clear
+          class="w-full"
+          :disabled="typeLocked"
+          v-model:value="formData.dictType"
+        />
       </FormItem>
       <FormItem :label="$t('pages.system.dict.type.remark')" name="remark">
         <TextArea

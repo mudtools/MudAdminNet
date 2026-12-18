@@ -8,7 +8,9 @@
     "refreshCacheConfirm": "确认刷新字典缓存？",
     "exportFileName": "字典类型数据",
     "tooltipDictType": "使用英文/下划线命名, 如:sys_normal_disable",
-    "typePattern": "字典类型只能使用英文/下划线命名"
+    "typePattern": "字典类型只能使用英文/下划线命名",
+    "typeProtectedTooltip": "已登记为业务枚举的字典类型名是前后端协议真值，不可修改",
+    "deleteRegisteredTip": "该字典类型已登记为业务枚举，键值不可删除；如需调整请联系管理员改标签或颜色"
   },
   "data": {
     "list": "字典数据列表",
@@ -27,6 +29,8 @@
     "cssClass": "css类名",
     "cssClassTooltip": "标签的css样式, 可添加已经编译的css类名",
     "cssClassPlaceholder": "可使用tailwind类名 如bg-blue w-full h-full等",
-    "displaySort": "显示排序"
+    "displaySort": "显示排序",
+    "dictValueProtectedTooltip": "已登记为业务枚举的字典，键值是前后端协议真值，只允许修改标签、颜色、排序与默认项",
+    "deleteRegisteredTip": "已登记为业务枚举的字典值不可删除；如需调整请修改标签或颜色"
   }
 }

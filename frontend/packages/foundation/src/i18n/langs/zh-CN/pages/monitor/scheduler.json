@@ -6,8 +6,6 @@
     "instances": "实例"
   },
   "enum": {
-    "cron": "Cron",
-    "interval": "固定间隔",
     "manualOnly": "仅手动",
     "unregistered": "未注册",
     "observeOnly": "仅观察",
@@ -21,9 +19,6 @@
     "logTypeMisfire": "misfire 补偿",
     "online": "在线",
     "offline": "已失联",
-    "syncSynced": "已同步",
-    "syncPending": "待收敛",
-    "syncExecutorMissing": "执行器未开放",
     "triggerStateNormal": "正常",
     "triggerStatePaused": "已暂停",
     "triggerStateError": "触发器异常",
@@ -162,10 +157,6 @@
     "role": "角色",
     "lastHeartbeat": "最后心跳",
     "current": "本机",
-    "roleApi": "管理端（Api）",
-    "roleWorker": "执行端（Worker）",
-    "roleAiWorker": "AI 执行端（AiWorker）",
-    "roleUnknown": "未知",
     "empty": "暂无调度实例注册信息：当前为单机内存调度模式（Scheduling:InstanceRegistry=Single），仅注册本机实例"
   },
   "workerStatus": {

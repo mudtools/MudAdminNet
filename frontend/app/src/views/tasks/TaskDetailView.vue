@@ -10,6 +10,7 @@ import MudErrorState from '@/components/MudErrorState.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import TaskActionPanel from '@/components/TaskActionPanel.vue';
+import { dictLabel, useDictOptions } from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import {
   displayValue,
@@ -24,7 +25,7 @@ import {
   useProjection,
   useSession,
 } from '@/utils/inject';
-import { resolveStorageUrl } from '@mud/foundation';
+import { DictEnum, resolveStorageUrl } from '@mud/foundation';
 
 const route = useRoute();
 const router = useRouter();
@@ -41,8 +42,10 @@ const kind = computed(() => String(route.params.kind || 'wait'));
 const canSubmit = computed(
   () => kind.value === 'wait' && session.authenticated,
 );
-const kindLabel = computed(() =>
-  kind.value === 'wait' ? '待办' : kind.value === 'copy' ? '抄送' : '已办',
+/** 任务范围文案集中在 wf_task_scope 字典，与列表页签同口径 */
+const scopeOptions = useDictOptions(DictEnum.WF_TASK_SCOPE);
+const kindLabel = computed(
+  () => dictLabel(scopeOptions.value, kind.value) || kind.value,
 );
 let sequence = 0;
 

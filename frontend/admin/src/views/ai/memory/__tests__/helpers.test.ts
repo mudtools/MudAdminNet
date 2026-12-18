@@ -7,7 +7,6 @@ import {
   formatExpireTime,
   isExpireTimeInFuture,
   memoryStatusMeta,
-  memoryTypeLabelKey,
   resolveMemoryStatus,
 } from '../helpers';
 
@@ -86,12 +85,5 @@ describe('记忆治理 helpers', () => {
     expect('memoryType' in payload).toBe(false);
     expect(payload.keywords).toBeNull();
     expect(payload.expireTime).toBeNull();
-  });
-
-  it('类型键映射（未知回落 other）', () => {
-    expect(memoryTypeLabelKey('fact')).toBe('pages.ai.memory.typeFact');
-    expect(memoryTypeLabelKey('unknown' as never)).toBe(
-      'pages.ai.memory.typeOther',
-    );
   });
 });

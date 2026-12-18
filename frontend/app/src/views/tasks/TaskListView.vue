@@ -13,9 +13,11 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { useDictOptions } from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork, useProjection } from '@/utils/inject';
+import { DictEnum } from '@mud/foundation';
 
 const route = useRoute();
 const router = useRouter();
@@ -26,11 +28,14 @@ const kind = computed<TaskKind>(() => {
   const value = String(route.params.kind);
   return value === 'copy' || value === 'done' ? value : 'wait';
 });
-const tabs = [
-  { label: '待办', value: 'wait' },
-  { label: '抄送', value: 'copy' },
-  { label: '已办', value: 'done' },
-];
+/** 待办/抄送/已办取值即路由 kind，展示文案集中在字典 */
+const scopeOptions = useDictOptions(DictEnum.WF_TASK_SCOPE);
+const tabs = computed(() =>
+  scopeOptions.value.map((item) => ({
+    label: item.label,
+    value: String(item.value),
+  })),
+);
 const kindModel = computed({
   get: () => kind.value,
   set: (value: number | string) => {

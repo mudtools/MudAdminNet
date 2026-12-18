@@ -100,7 +100,7 @@
       "controlType": "dictSelect",
       "valueType": "string",
       "valueShape": "singleSelect",
-      "optionSource": { "kind": "dict", "dictType": "sys_user_sex" },
+      "optionSource": { "kind": "dict", "dictType": "sys_user_gender" },
       "allowedOperators": ["eq", "ne"],
       "conditionable": true,
       "permissionable": true,

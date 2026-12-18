@@ -25,7 +25,8 @@ public sealed class IndexVectorPublisherTests
     private const string ModelKey = "embedding";
     private static readonly DateTime Now = new(2026, 12, 16, 8, 0, 0, DateTimeKind.Utc);
 
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeStore _store = Substitute.For<IAiKnowledgeStore>();
+    private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
     private readonly AiKnowledgeIndexLease _lease;
@@ -107,7 +108,7 @@ public sealed class IndexVectorPublisherTests
             Provider = provider,
             CollectionPrefix = "prefix_"
         });
-        var coordinator = new IndexLeaseCoordinator(_repository, _mediator,
+        var coordinator = new IndexLeaseCoordinator(_documentStore, _store, _mediator,
             NullLogger<IndexLeaseCoordinator>.Instance);
         return new IndexVectorPublisher(coordinator, _idGenerator, vectorOptions,
             NullLogger<IndexVectorPublisher>.Instance);

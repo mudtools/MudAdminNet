@@ -2,10 +2,11 @@
 import type { DocumentCategory } from '@/api/document/model';
 import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
+import { SHARE_STATUSES, shareStatusLabel } from '@/views/document/shared';
 
 defineProps<{
   categories: DocumentCategory[];
@@ -16,7 +17,15 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
+// 分享状态筛选项与列表展示同源：取值由布尔字段推导，文案统一走 i18n
+const statusOptions = computed(() =>
+  SHARE_STATUSES.map((value) => ({
+    label: shareStatusLabel(value),
+    value,
+  })),
+);
+
+const fields = computed<SearchField[]>(() => [
   {
     label: 'pages.document.share.shareCode',
     name: 'shareCode',
@@ -34,17 +43,9 @@ const fields: SearchField[] = [
     label: 'pages.common.status',
     name: 'status',
     type: 'select',
-    options: [
-      { label: 'pages.document.share.statusActive', value: 'Active' },
-      { label: 'pages.document.share.statusCancelled', value: 'Cancelled' },
-      { label: 'pages.document.share.statusExpired', value: 'Expired' },
-      {
-        label: 'pages.document.share.statusLimitReached',
-        value: 'LimitReached',
-      },
-    ],
+    options: statusOptions.value,
   },
-];
+]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

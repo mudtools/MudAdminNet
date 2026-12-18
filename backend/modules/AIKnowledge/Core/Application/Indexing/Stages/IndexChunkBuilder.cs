@@ -37,9 +37,12 @@ public sealed partial class IndexChunkBuilder(
         ICollection<string> chunkNotes)
     {
         var parentChild = knowledge.ParentChild ?? ragOptions.Value.ParentChildEnabled;
-        return chunker.ChunkForIndex(extracted.Sections, extracted.Text, sentenceVectors, sizing,
-            knowledge.ChunkingPreset, knowledge.ChunkOverlapPercent, chunkNotes, lease.FileName,
-            parentChild, knowledge.Id, lease.DocumentId, knowledge.TableRowsPerChunk);
+        return chunker.Chunk(
+            new ChunkRequest(extracted.Sections, extracted.Text, sentenceVectors, lease.FileName,
+                knowledge.Id, lease.DocumentId),
+            new ChunkPolicy(knowledge.ChunkingPreset, sizing, knowledge.ChunkOverlapPercent,
+                parentChild, knowledge.TableRowsPerChunk),
+            chunkNotes);
     }
 
     public static TextChunk[] VisibleChunks(IReadOnlyList<TextChunk> textChunks)

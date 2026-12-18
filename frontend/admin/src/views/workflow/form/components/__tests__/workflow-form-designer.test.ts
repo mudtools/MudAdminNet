@@ -1,10 +1,10 @@
 /* eslint-disable vue/one-component-per-file -- 测试依赖多个内联模拟组件 */
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 
-import { toDesignerRule } from '@mud/workflow/views/start';
+import { toDesignerRule } from '@mud/workflow/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import WorkflowFormDesigner from '../WorkflowFormDesigner.vue';

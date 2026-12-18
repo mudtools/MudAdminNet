@@ -47,7 +47,7 @@ public sealed class WorkflowAutoStartService(
                 return null;
             }
             throw new DomainException(
-                $"等待记录状态为[{WorkflowEventNames.StatusName(wait.Status)}]，只有待触发的记录可以补发!");
+                $"等待记录状态为[{wait.Status}]，只有待触发的记录可以补发!");
         }
 
         FlowDefinition definition;

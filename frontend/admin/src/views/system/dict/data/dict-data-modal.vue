@@ -11,16 +11,17 @@ import {
   dictDetailInfo,
 } from '@/api/system/dict/dict-data';
 import { useVbenModal } from '@/components';
-import { tagTypes } from '@/components/dict';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { $t } from '@/locales';
+import { useDictStore } from '@/stores/dict';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { FORM_LABEL_COL, isRegisteredDictType } from '@mud/foundation';
+import { isDictPresetColor } from '@mud/stores';
 import { Form, FormItem } from 'antdv-next';
 
 import TagStylePicker from './tag-style-picker.vue';
@@ -57,7 +58,13 @@ const formInstance = ref<FormInstance>();
 
 const formTooltips = computed(() => ({
   cssClass: $t('pages.system.dict.data.cssClassTooltip'),
+  dictValue: $t('pages.system.dict.data.dictValueProtectedTooltip'),
 }));
+
+/** 已登记类型的字典值是协议真值，编辑时锁定键值 */
+const valueLocked = computed(
+  () => isUpdate.value && isRegisteredDictType(formData.value.dictType ?? ''),
+);
 
 const formRules = ref<AntdFormRules<FormData>>({
   dictLabel: [{ required: true, message: $t('ui.formRules.required') }],
@@ -78,7 +85,7 @@ const selectType = ref<SelectType>('default');
  */
 function setupSelectType(listClass: string) {
   // 判断是自定义还是预设
-  const isDefault = Reflect.has(tagTypes, listClass);
+  const isDefault = isDictPresetColor(listClass);
   selectType.value = isDefault ? 'default' : 'custom';
 }
 
@@ -134,6 +141,8 @@ async function handleConfirm() {
       data.listClass = '';
     }
     await (isUpdate.value ? dictDataUpdate(data) : dictDataAdd(data));
+    // 字典变更后清掉浏览器内存缓存，当前会话无需刷新即可看到最新文案/颜色
+    useDictStore().invalidateDict(data.dictType ?? '');
     resetInitialized();
     emit('reload');
     modalApi.close();
@@ -182,9 +191,15 @@ function handleDeSelect() {
       <FormItem
         :label="$t('pages.system.dict.data.dataValue')"
         name="dictValue"
+        :tooltip="valueLocked ? formTooltips.dictValue : undefined"
         :rules="formRules.dictValue"
       >
-        <Input allow-clear class="w-full" v-model:value="formData.dictValue" />
+        <Input
+          allow-clear
+          class="w-full"
+          :disabled="valueLocked"
+          v-model:value="formData.dictValue"
+        />
       </FormItem>
       <FormItem
         :label="$t('pages.system.dict.data.cssClass')"

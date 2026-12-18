@@ -15,10 +15,6 @@
   "operatorPickerTitle": "Select Operator",
   "ip": "IP",
   "userAgent": "User-Agent",
-  "actionPreview": "Preview",
-  "actionDownload": "Download",
-  "actionSharePreview": "Share Preview",
-  "actionShareDownload": "Share Download",
   "loadFailed": "Failed to load access logs",
   "exportFailed": "Failed to export access logs",
   "exportFileName": "document-access-logs.xlsx"

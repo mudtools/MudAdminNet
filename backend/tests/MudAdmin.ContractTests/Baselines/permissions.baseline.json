@@ -1458,6 +1458,9 @@
     "SysDictDataController.DictType": [
       "<authenticated>"
     ],
+    "SysDictDataController.DictTypes": [
+      "<authenticated>"
+    ],
     "SysDictDataController.Edit": [
       "system:dict:edit"
     ],
@@ -1472,6 +1475,9 @@
     ],
     "SysDictDataController.Remove": [
       "system:dict:remove"
+    ],
+    "SysDictDataController.Version": [
+      "<authenticated>"
     ],
     "SysDictTypeController.Add": [
       "system:dict:add"

@@ -1,6 +1,6 @@
 <!-- 受控在线表单设计器：FcDesigner 拖拽 + JSON/公式/联动/AI，父层持有 Schema 真源 -->
 <script setup lang="ts">
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import {
   computed,
@@ -11,10 +11,8 @@ import {
 } from 'vue';
 import { useRoute } from 'vue-router';
 
-import {
-  HIDDEN_DESIGNER_ITEMS,
-  loadFormRuntime,
-} from '@mud/workflow/views/start';
+import { HIDDEN_DESIGNER_ITEMS } from '@mud/workflow/core';
+import { loadFormRuntime } from '@mud/workflow/views/start';
 import { Button, Space } from 'antdv-next';
 
 import { useFormAiMode } from '../composables/use-form-ai-mode';

@@ -489,7 +489,6 @@ internal static class InstallSeedData
     public static IReadOnlyList<DictTypeSeed> DictTypes =>
     [
         new(1761600000000000001L, "系统开关", "sys_normal_disable"),
-        new(1761600000000000002L, "用户性别", "sys_user_sex"),
         new(1761600000000000003L, "菜单状态", "sys_show_hide"),
         new(1761600000000000004L, "系统是否", "sys_yes_no"),
         new(1761600000000000005L, "通知类型", "sys_notice_type"),
@@ -501,7 +500,28 @@ internal static class InstallSeedData
         new(1761600000000000010L, "设备类型", "sys_device_type"),
         new(1761600000000000011L, "授权类型", "sys_grant_type"),
         new(1761600000000000012L, "权限桶类型", "oss_access_policy"),
-        new(1761600000000000013L, "单据规则分类", "bill_rule_category")
+        new(1761600000000000013L, "单据规则分类", "bill_rule_category"),
+        // AI 平台域：取值与后端常量保持一致（SysAiAgentRun / SysAiAgentVersion /
+        // AiChatModes / AiMemoryTypes / SysAiMcpServer），标识与文案变更需同步两端
+        new(1761600000000000014L, "AI 自动运行状态", "ai_agent_run_status"),
+        new(1761600000000000015L, "AI 自动运行身份模式", "ai_agent_run_identity"),
+        new(1761600000000000016L, "AI 自动运行投递状态", "ai_agent_run_delivery"),
+        new(1761600000000000017L, "AI 智能体版本状态", "ai_agent_version_status"),
+        new(1761600000000000018L, "AI 会话工作模式", "ai_agent_chat_mode"),
+        new(1761600000000000019L, "AI 推理档位", "ai_reasoning_effort"),
+        new(1761600000000000020L, "AI 思考输出模式", "ai_reasoning_output"),
+        new(1761600000000000021L, "AI 配额主体类型", "ai_quota_subject_type"),
+        new(1761600000000000022L, "AI 配额冲突策略", "ai_quota_conflict_policy"),
+        new(1761600000000000023L, "AI 用量聚合维度", "ai_usage_dimension"),
+        new(1761600000000000024L, "AI 记忆类型", "ai_memory_type"),
+        new(1761600000000000025L, "AI MCP 传输类型", "ai_mcp_transport_type"),
+        // 调度中心：取值与 CustomJobTriggerTypes / CustomJobSyncStates / 实例心跳 role 一致
+        new(1761600000000000026L, "调度触发类型", "sched_trigger_type"),
+        new(1761600000000000027L, "自定义任务同步状态", "sched_job_sync_state"),
+        new(1761600000000000028L, "调度实例角色", "sched_instance_role"),
+        // 业务应用 / 站内消息：取值与 SysBusinessAppStatuses、PushMessageRules 一致
+        new(1761600000000000029L, "业务应用状态", "sys_business_app_status"),
+        new(1761600000000000030L, "消息分类", "message_category")
     ];
 
     public static IReadOnlyList<DictDataSeed> DictData
@@ -521,7 +541,6 @@ internal static class InstallSeedData
             }
 
             Add("sys_normal_disable", ("正常", "0", "primary"), ("停用", "1", "danger"));
-            Add("sys_user_sex", ("男", "0", null), ("女", "1", null), ("未知", "2", null));
             Add("sys_show_hide", ("显示", "0", "primary"), ("隐藏", "1", "danger"));
             Add("sys_yes_no", ("是", "Y", "primary"), ("否", "N", "danger"));
             Add("sys_notice_type", ("通知", "1", "warning"), ("公告", "2", "success"));
@@ -544,6 +563,95 @@ internal static class InstallSeedData
             // 单据规则分类：业务单据 / 表单 / 系统编码
             Add("bill_rule_category", ("业务单据", "business", "primary"), ("表单", "form", "success"),
                 ("系统编码", "system", "info"));
+
+            // AI 平台域：取值与后端常量一致，展示文案集中在字典，页面不再维护第二份标签表。
+            // 用显式 ID 追加在连续段之后，避免上面各组的主键顺序漂移。
+            var aiDictId = 1761601000000001001L;
+            void AddDictGroup(string type, params (string Label, string Value, string? ListClass)[] items)
+            {
+                var sort = 1;
+                foreach (var (label, value, listClass) in items)
+                {
+                    list.Add(new DictDataSeed(aiDictId++, type, label, value, sort++, listClass));
+                }
+            }
+
+            AddDictGroup("ai_agent_run_status",
+                ("待运行", "Pending", "info"), ("运行中", "Running", "primary"),
+                ("成功", "Succeeded", "success"), ("失败", "Failed", "danger"),
+                ("已取消", "Cancelled", "default"), ("已中断", "Interrupted", "default"),
+                ("需人工处理", "NeedsAttention", "warning"));
+            AddDictGroup("ai_agent_run_identity",
+                ("创建者", "creator", "primary"), ("系统归因", "system", "default"));
+            AddDictGroup("ai_agent_run_delivery",
+                ("待投递", "Pending", "info"), ("已投递", "Delivered", "success"),
+                ("投递失败", "Failed", "danger"), ("无需投递", "Skipped", "default"));
+            AddDictGroup("ai_agent_version_status",
+                ("草稿", "Draft", "info"), ("已发布", "Published", "success"),
+                ("已归档", "Archived", "default"));
+            AddDictGroup("ai_agent_chat_mode",
+                ("默认", "default", "primary"), ("规划", "plan", "info"),
+                ("询问", "ask", "warning"));
+            AddDictGroup("ai_reasoning_effort",
+                ("不配置", "none", "default"), ("低", "low", "info"),
+                ("中", "medium", "primary"), ("高", "high", "warning"),
+                ("超高", "extra_high", "danger"));
+            AddDictGroup("ai_reasoning_output",
+                ("不输出", "none", "default"), ("摘要", "summary", "primary"),
+                ("完整", "full", "success"));
+            AddDictGroup("ai_quota_subject_type",
+                ("用户", "User", "primary"), ("部门", "Dept", "info"),
+                ("角色", "Role", "warning"), ("全局", "Global", "default"));
+            AddDictGroup("ai_quota_conflict_policy",
+                ("跳过", "skip", "default"), ("覆盖", "overwrite", "warning"));
+            AddDictGroup("ai_usage_dimension",
+                ("模型", "model", "primary"), ("用户", "user", "info"),
+                ("部门", "dept", "warning"));
+            AddDictGroup("ai_memory_type",
+                ("偏好", "preference", "primary"), ("事实", "fact", "success"),
+                ("任务", "task", "warning"), ("其他", "other", "default"));
+            AddDictGroup("ai_mcp_transport_type",
+                ("自动", "auto", "primary"), ("Streamable HTTP", "streamable_http", "info"),
+                ("SSE", "sse", "warning"), ("STDIO", "stdio", "default"));
+
+            // 调度中心：触发类型、自定义任务同步状态、实例角色（取值与后端常量/心跳上报一致）
+            var schedDictId = 1761601000000001101L;
+            void AddSchedGroup(string type, params (string Label, string Value, string? ListClass)[] items)
+            {
+                var sort = 1;
+                foreach (var (label, value, listClass) in items)
+                {
+                    list.Add(new DictDataSeed(schedDictId++, type, label, value, sort++, listClass));
+                }
+            }
+
+            AddSchedGroup("sched_trigger_type",
+                ("Cron", "cron", "primary"), ("固定间隔", "interval", "info"),
+                ("仅手动", "manual", "default"));
+            AddSchedGroup("sched_job_sync_state",
+                ("已同步", "synced", "success"), ("待收敛", "pending", "warning"),
+                ("执行器未开放", "executorMissing", "danger"));
+            AddSchedGroup("sched_instance_role",
+                ("管理端（Api）", "api", "primary"), ("执行端（Worker）", "worker", "success"),
+                ("AI 执行端（AiWorker）", "ai-worker", "info"), ("未知", "unknown", "default"));
+
+            // 业务应用 / 站内消息（独立基线，避免与连续生成段互相挤占主键）
+            var bizDictId = 1761601000000001201L;
+            void AddBizGroup(string type, params (string Label, string Value, string? ListClass)[] items)
+            {
+                var sort = 1;
+                foreach (var (label, value, listClass) in items)
+                {
+                    list.Add(new DictDataSeed(bizDictId++, type, label, value, sort++, listClass));
+                }
+            }
+
+            AddBizGroup("sys_business_app_status",
+                ("草稿", "draft", "default"), ("已发布", "published", "success"),
+                ("已下架", "offline", "warning"));
+            AddBizGroup("message_category",
+                ("通知", "notice", "primary"), ("系统", "system", "default"),
+                ("工作流", "workflow", "info"));
 
             // sys_oper_type 的扩展项（业务类型 10=查询）：不能插在上面的 sys_oper_type 组内——
             // 该组的 ID 由 id++ 连续生成，中间插入会让其后所有字典项主键漂移、已安装库出现重复项。

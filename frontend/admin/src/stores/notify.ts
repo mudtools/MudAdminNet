@@ -15,6 +15,7 @@ import { mergeNotificationItems } from '@mud/core/sse';
 import { defineStore } from 'pinia';
 
 import { useAuthStore } from './auth';
+import { useDictStore } from './dict';
 import {
   sseMessageToNotificationItem,
   toNotificationItem,
@@ -163,6 +164,9 @@ export const useNotifyStore = defineStore('app-notify', () => {
             ? '打开的页面过多，本页消息推送已暂停，关闭多余页面后刷新即可恢复'
             : undefined,
         );
+      },
+      onDictChanged: (types, version) => {
+        useDictStore().applyDictChanged(types, version);
       },
       onMessage: handleSseMessage,
       onReconnected: () => {

@@ -34,7 +34,7 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
         // 与生产 FreeSqlConfigurator 一致：注册 del_flag 全局过滤器，避免测试掩盖回收站等逻辑删除场景的缺陷。
         Fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         new DocumentLibraryEntityMappings().Apply(Fsql);
-        new SystemEntityMappings().Configure(Fsql);
+        ApplySystemEntityMappings(Fsql);
         return Task.CompletedTask;
     }
 
@@ -50,6 +50,15 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
         return Task.CompletedTask;
     }
 
+    private static void ApplySystemEntityMappings(IFreeSql fsql)
+    {
+        new SystemIdentityEntityMappings().Configure(fsql);
+        new SystemBusinessEntityMappings().Configure(fsql);
+        new SystemAiEntityMappings().Configure(fsql);
+        new SystemAuditEntityMappings().Configure(fsql);
+        new SystemToolStorageEntityMappings().Configure(fsql);
+    }
+
     private static string CreateTemplateDatabase()
     {
         var path = Path.Combine(Path.GetTempPath(), $"mudadmin_document_template_{Guid.NewGuid():N}.db");
@@ -61,7 +70,7 @@ public sealed class DocumentTestDatabase : IAsyncLifetime
             .Build();
         template.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         new DocumentLibraryEntityMappings().Apply(template);
-        new SystemEntityMappings().Configure(template);
+        ApplySystemEntityMappings(template);
         template.CodeFirst.SyncStructure<Document>();
         template.CodeFirst.SyncStructure<DocumentCategory>();
         template.CodeFirst.SyncStructure<DocumentTag>();

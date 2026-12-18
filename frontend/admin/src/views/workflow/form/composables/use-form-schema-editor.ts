@@ -1,4 +1,4 @@
-import type { FormRuleSchema } from '@mud/workflow/views/start';
+import type { FormRuleSchema } from '@mud/workflow/core';
 
 import type { Ref } from 'vue';
 
@@ -9,7 +9,7 @@ import {
   stringifyFormRule,
   toDesignerRule,
   validateFormRule,
-} from '@mud/workflow/views/start';
+} from '@mud/workflow/core';
 
 /** 受控编辑器只依赖 form-create 设计器暴露的最小实例契约。 */
 export interface FormDesignerInstance {

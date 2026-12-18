@@ -42,7 +42,7 @@ public sealed class RegionSemanticsChunkingTests
             new DocumentSection(string.Empty, Kind: DocumentSectionKind.Figure, Page: 1,
                 RegionLabel: "image", SemanticDescription: FigureDescription));
 
-        var chunks = CreateChunker().ChunkForIndex(sections, text);
+        var chunks = CreateChunker().Chunk(new ChunkRequest(sections, text));
 
         var placeholder = Assert.Single(chunks, chunk => chunk.Text.Length == 0);
         Assert.True(placeholder.IsVisible);
@@ -62,7 +62,7 @@ public sealed class RegionSemanticsChunkingTests
             new DocumentSection(tableText, Kind: DocumentSectionKind.Table, Page: 2,
                 RegionLabel: "table", SemanticDescription: "报销标准表"));
 
-        var chunks = CreateChunker().ChunkForIndex(sections, text);
+        var chunks = CreateChunker().Chunk(new ChunkRequest(sections, text));
 
         var chunk = Assert.Single(chunks);
         Assert.Equal(tableText, chunk.Text);
@@ -78,7 +78,7 @@ public sealed class RegionSemanticsChunkingTests
             new DocumentSection("第一段正文。", Page: 1),
             new DocumentSection(string.Empty, Kind: DocumentSectionKind.Figure, Page: 1, RegionLabel: "image"));
 
-        var chunks = CreateChunker().ChunkForIndex(sections, text);
+        var chunks = CreateChunker().Chunk(new ChunkRequest(sections, text));
 
         Assert.DoesNotContain(chunks, chunk => chunk.Text.Length == 0);
     }
@@ -93,7 +93,7 @@ public sealed class RegionSemanticsChunkingTests
             new DocumentSection(string.Empty, Kind: DocumentSectionKind.Seal, Page: 2,
                 RegionLabel: "seal", SemanticDescription: "公章"));
 
-        var chunks = CreateChunker().ChunkForIndex(sections, text);
+        var chunks = CreateChunker().Chunk(new ChunkRequest(sections, text));
 
         var placeholders = chunks.Where(chunk => chunk.Text.Length == 0).ToArray();
         Assert.Equal(2, placeholders.Length);
@@ -110,7 +110,7 @@ public sealed class RegionSemanticsChunkingTests
                 RegionLabel: "image", SemanticDescription: FigureDescription));
 
         var chunks = CreateChunker(targetChars: 100, parentChild: true)
-            .ChunkForIndex(sections, text, knowledgeId: 1, documentId: 2);
+            .Chunk(new ChunkRequest(sections, text, KnowledgeId: 1, DocumentId: 2));
 
         var placeholder = Assert.Single(chunks, chunk => chunk.Text.Length == 0);
         Assert.True(placeholder.IsVisible);
@@ -129,7 +129,7 @@ public sealed class RegionSemanticsChunkingTests
             new DocumentSection("第二段正文。" + new string('乙', 20), Page: 2));
 
         // 默认 ChunkCoordinateStrict=true，任何不变量破坏都会在此抛领域异常。
-        var chunks = CreateChunker(targetChars: 20).ChunkForIndex(sections, text);
+        var chunks = CreateChunker(targetChars: 20).Chunk(new ChunkRequest(sections, text));
 
         Assert.Contains(chunks, chunk => chunk.Text.Length == 0);
         foreach (var chunk in chunks)

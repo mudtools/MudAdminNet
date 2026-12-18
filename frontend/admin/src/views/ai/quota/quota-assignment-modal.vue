@@ -16,8 +16,9 @@ import {
 import { useVbenModal } from '@/components';
 import { FormSelect as Select } from '@/components/global/form';
 import { getPopupContainer } from '@/utils';
+import { dictLabel, getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { formLabelCol } from '@mud/foundation';
+import { DictEnum, formLabelCol } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
@@ -51,6 +52,10 @@ const isUpdate = ref(false);
 const editingId = ref<ID>();
 const formInstance = ref<FormInstance>();
 const formData = ref<FormData>({ subjectType: 'User' });
+/** 主体类型只读文案取字典 */
+const subjectTypeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE),
+);
 const policyOptions = ref<{ label: string; value: string }[]>([]);
 const modelOptions = ref<{ label: string; value: string }[]>([]);
 
@@ -213,7 +218,7 @@ function handleClosed() {
     >
       <FormItem :label="t('pages.ai-quota.subjectTypeLabel')">
         <span class="text-muted-foreground">
-          {{ t(`pages.ai-quota.subjectType${formData.subjectType}`) }}
+          {{ dictLabel(subjectTypeOptions, formData.subjectType) }}
         </span>
       </FormItem>
       <FormItem

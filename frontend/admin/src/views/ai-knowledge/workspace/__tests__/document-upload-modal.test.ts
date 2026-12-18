@@ -22,6 +22,32 @@ vi.mock('@/api/ai/knowledge', () => ({
   aiKnowledgeLimits: state.limits,
 }));
 
+// 字典链路依赖运行时网络，弹窗测试只关心默认档位透传，用带值回退的空替身
+vi.mock('@/utils/dict', () => {
+  function match(
+    options: Array<{ label: string; value: string }>,
+    value: unknown,
+  ) {
+    if (value === undefined || value === null) return undefined;
+    const text = String(value);
+    return options.find(
+      (item) => String(item.value) === text || item.label === text,
+    );
+  }
+  return {
+    dictLabel: (
+      options: Array<{ label: string; value: string }>,
+      value?: null | number | string,
+    ): string =>
+      value === undefined || value === null
+        ? ''
+        : (match(options, value)?.label ?? String(value)),
+    findDictOption: match,
+    getDictOptions: () => [],
+    isDictLoading: () => false,
+  };
+});
+
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   state.tasks = reactive([]) as any[];

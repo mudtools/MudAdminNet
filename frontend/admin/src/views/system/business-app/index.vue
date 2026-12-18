@@ -17,7 +17,9 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { findDictOption, getDictOptions } from '@/utils/dict';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Popconfirm, Space, Spin, Tag, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -212,18 +214,17 @@ function getCheckedRows() {
   ] as BusinessApp[];
 }
 
-const statusMeta: Record<string, { color: string; text: string }> = {
-  draft: { color: 'default', text: 'pages.system.businessApp.draft' },
-  published: { color: 'success', text: 'pages.system.businessApp.published' },
-  offline: { color: 'warning', text: 'pages.system.businessApp.offline' },
-};
+/** 状态取值来自后端 SysBusinessAppStatuses，展示文案/颜色集中在字典 */
+const statusOptions = computed(() =>
+  getDictOptions(DictEnum.SYS_BUSINESS_APP_STATUS),
+);
 
 function statusOf(status?: string) {
-  const meta = statusMeta[status ?? 'draft'];
-  if (!meta) {
-    return { color: 'default', text: status ?? '-' };
-  }
-  return { color: meta.color, text: t(meta.text) };
+  const option = findDictOption(statusOptions.value, status);
+  return {
+    color: option?.listClass ?? 'default',
+    label: option?.label ?? (status || '-'),
+  };
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -289,7 +290,7 @@ function handleSearchReset() {
             </template>
             <template #status="{ row }">
               <Tag :color="statusOf(row.status).color">
-                {{ statusOf(row.status).text }}
+                {{ statusOf(row.status).label }}
               </Tag>
             </template>
             <template #menus="{ row }">

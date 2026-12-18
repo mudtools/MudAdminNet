@@ -38,6 +38,17 @@ public sealed record QueryEmbeddingResult(
     IReadOnlyDictionary<string, IReadOnlyList<ReadOnlyMemory<float>>> EmbeddedByModel,
     IReadOnlyDictionary<string, ReadOnlyMemory<float>> QueryVectors);
 
+/// <summary>
+/// 一次检索的跨阶段运行上下文：计划、查询向量、召回结果、追踪出口与超时令牌。
+/// 召回完成后的重排/后处理只依赖这五项，不再逐层透传散装参数。
+/// </summary>
+public sealed record RetrievalRun(
+    RetrievalPlan Plan,
+    QueryEmbeddingResult Embedding,
+    RecallOutcome Recall,
+    IRetrievalTraceSink Trace,
+    CancellationToken TimeoutToken);
+
 /// <summary>召回结果：每轮尝试追加到 rankings / keywordMatches，并记录调试用原始分。</summary>
 public sealed record RecallOutcome(
     IReadOnlyList<IReadOnlyList<AiVectorMatch>> Rankings,

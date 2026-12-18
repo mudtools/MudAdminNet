@@ -6,7 +6,7 @@
  */
 
 import type { MobileApi } from '@/api/client';
-import type { StartFormOption } from '@/services/start-form-schema';
+import type { StartFormOption } from '@/services/start-form';
 
 const dictCache = new Map<string, Promise<StartFormOption[]>>();
 const remoteCache = new Map<string, Promise<StartFormOption[]>>();

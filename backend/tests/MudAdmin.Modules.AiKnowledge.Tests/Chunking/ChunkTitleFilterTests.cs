@@ -23,7 +23,8 @@ public sealed class ChunkTitleFilterTests
         var sections = Build(out var text);
         var chunker = new KnowledgeChunker(Rag, null);
 
-        var chunks = chunker.ChunkForIndex(sections, text, preset: AiKnowledgeChunkingPresets.Paper);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Paper });
 
         Assert.NotEmpty(chunks);
         Assert.DoesNotContain(chunks, chunk => chunk.Text.Trim() is "第一章" or "1.1 小节" or "第二章");
@@ -41,7 +42,7 @@ public sealed class ChunkTitleFilterTests
         var sections = Build(out var text);
         var chunker = new KnowledgeChunker(Rag, null);
 
-        var chunks = chunker.ChunkForIndex(sections, text, parentChild: true);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text), new ChunkPolicy { ParentChild = true });
 
         var visible = chunks.Where(chunk => chunk.IsVisible).ToList();
         Assert.NotEmpty(visible);
@@ -61,7 +62,8 @@ public sealed class ChunkTitleFilterTests
         var text = string.Join("\n", sections.Select(section => section.Text));
         var chunker = new KnowledgeChunker(Rag, null);
 
-        var chunks = chunker.ChunkForIndex(sections, text, preset: AiKnowledgeChunkingPresets.Paper);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Paper });
 
         Assert.NotEmpty(chunks);
         Assert.Equal(text, string.Concat(chunks.Select(chunk => chunk.Text)));
@@ -80,7 +82,8 @@ public sealed class ChunkTitleFilterTests
         var text = string.Join("\n", sections.Select(section => section.Text));
         var chunker = new KnowledgeChunker(Rag, null);
 
-        var chunks = chunker.ChunkForIndex(sections, text, preset: AiKnowledgeChunkingPresets.Paper);
+        var chunks = chunker.Chunk(new ChunkRequest(sections, text),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Paper });
 
         Assert.Contains(chunks, chunk => chunk.Text.Contains("图 1 系统架构"));
     }

@@ -122,12 +122,13 @@ public sealed class WorkflowCompletionOutcomeWriter(
                 : null;
 
             // 并行/包容网关会一次生成多条待办（每个分支一条）
-            plan = await planner.CreateAsync(instance, definition, betweenNodes, nodes, completion.LastHis, reject,
-                variableMap, ct, branchKey,
-                splitNodeCode: joinNode is null && WorkflowAdvancementService.IsConcurrentSplit(completion.NextNode)
-                    ? completion.NextNode!.NodeCode
-                    : null,
-                parentTokenId: scopeToken?.Id ?? (reject ? null : token?.Id));
+            plan = await planner.CreateAsync(
+                new NextTaskContext(instance, definition, variableMap, branchKey,
+                    joinNode is null && WorkflowAdvancementService.IsConcurrentSplit(completion.NextNode)
+                        ? completion.NextNode!.NodeCode
+                        : null,
+                    scopeToken?.Id ?? (reject ? null : token?.Id)),
+                betweenNodes, nodes, completion.LastHis, reject, ct);
 
             instance.TransitionTo(reject ? WorkflowStatus.Back : WorkflowStatus.Waiting);
             instance.NodeType = betweenNodes[0].NodeType;

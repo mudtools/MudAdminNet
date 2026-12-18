@@ -91,8 +91,8 @@
 | F-5 | 提案契约 `AiPendingAction` 仅 4 字段（id/title/format/summary），`format` 现语义为 docx/xlsx；SSE 帧 `pendingAction` 已贯通到前端 | `Api.Contracts/Ai/AiDtos.cs:337-341,360` |
 | F-6 | 分层门禁：模块只可引用 SharedKernel / Api.Contracts / Infrastructure.Abstractions；Ai 适配器不能引用 `Modules.*`（`InfrastructureBoundaryTests`） | `backend/AGENTS.md` §分层 |
 | F-7 | 可发起流程解析已有底座：`WorkflowStartableFormResolver.GetAuthorizedAsync` 返回「已发布+激活+发起范围可见」的定义及表单绑定 | `ReadModels/WorkflowStartableFormResolver.cs` |
-| F-8 | 发起命令 `StartFlowCommand(FlowStartBo)` 携带 flowCode/ExpectedRevision/BusinessId/Variables，事务+授权完备 | `Application/Runtime/FlowEngineCommands.cs:17`、`Dtos/FlowEngineDtos.cs:4-25` |
-| F-9 | 办理命令 `CompleteFlowTaskCommand(FlowCompleteBo, ExpectedVersion, IdempotencyKey)` 自带幂等键与乐观锁 | `FlowEngineCommands.cs:20-21` |
+| F-8 | 发起命令 `StartFlowCommand(FlowStartBo)` 携带 flowCode/ExpectedRevision/BusinessId/Variables，事务+授权完备 | `Application/Runtime/FlowStartCommands.cs:14`、`Dtos/FlowEngineDtos.cs:4-25` |
+| F-9 | 办理命令 `CompleteFlowTaskCommand(FlowCompleteBo, ExpectedVersion, IdempotencyKey)` 自带幂等键与乐观锁 | `Application/Runtime/FlowTaskCommands.cs:14-16` |
 | F-10 | 表单结构存于 `FlowFormVersionRecord.FormContent`（form-create JSON），字段权限可由 `WorkflowFormFieldPermissionConfig.Parse(applyNode)` 得出 | `WorkflowStartableFormResolver.cs:75-79`、`Domain/WorkflowFormBinding.cs` |
 | F-11 | 智能体快照冻结工具声明（`ToolNames`/`McpServerIds`/`SkillPackageIds`），运行期只读快照；`chatMode=ask` 在装配期硬过滤写工具 | `AiToolCatalog.cs:259-268`、FR-4.4、FR-6.2 |
 | F-12 | APP 端已存在 AI 提案卡片（`AiChatView.vue` 内联 `.ai-pending`：标题 / 摘要 / 确认 / 取消），可承载确认卡片；`components/TaskActionPanel.vue` 是工作流待办办理面板，与 AI 提案无关 | `frontend/app/src/views/ai/AiChatView.vue`；PC 侧对应 `packages/ai/src/views/components/tool-action-card.vue` |

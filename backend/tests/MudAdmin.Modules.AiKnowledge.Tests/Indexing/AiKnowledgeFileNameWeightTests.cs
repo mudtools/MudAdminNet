@@ -29,7 +29,9 @@ public sealed class AiKnowledgeFileNameWeightTests
     private const string ModelKey = "embedding";
     private static readonly DateTime Now = new(2026, 12, 9, 8, 0, 0, DateTimeKind.Utc);
 
-    private readonly IAiKnowledgeRepository _repository = Substitute.For<IAiKnowledgeRepository>();
+    private readonly IAiKnowledgeStore _store = Substitute.For<IAiKnowledgeStore>();
+    private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+    private readonly IAiKnowledgeIndexLeaseStore _leaseStore = Substitute.For<IAiKnowledgeIndexLeaseStore>();
     private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
     private readonly IDocumentTextExtractor _textExtractor = Substitute.For<IDocumentTextExtractor>();
     private readonly IEmbeddingClient _embeddingClient = Substitute.For<IEmbeddingClient>();
@@ -48,8 +50,8 @@ public sealed class AiKnowledgeFileNameWeightTests
         _document.Id = DocumentId;
 
         _idGenerator.NextId().Returns(900);
-        _repository.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
-        _repository.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
+        _store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
+        _documentStore.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
         _modelCatalog.FindAsync(ModelKey, Arg.Any<CancellationToken>())
             .Returns(new AiModelCatalogItem(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, 2));
         _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
@@ -177,7 +179,8 @@ public sealed class AiKnowledgeFileNameWeightTests
     }
 
     private AiKnowledgeIndexer CreateIndexer(AiRagOptions rag, IEmbeddingCache? cache = null)
-        => AiKnowledgeComposition.CreateIndexer(_repository, _fileReader, _textExtractor, _embeddingClient,
+        => AiKnowledgeComposition.CreateIndexer(_store, _documentStore, _leaseStore, _fileReader, _textExtractor,
+            _embeddingClient,
             _modelCatalog, _mediator, _idGenerator, new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
             Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
             embeddingCache: cache);

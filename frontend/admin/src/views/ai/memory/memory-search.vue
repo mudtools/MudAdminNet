@@ -1,28 +1,25 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-/** 类型 + 状态筛选：label/option 均写 i18n 键，SearchForm 运行期统一翻译。 */
-const fields: SearchField[] = [
+/** 类型筛选取字典；状态三态为派生态，仍用 i18n 键由 SearchForm 翻译。 */
+const fields = computed<SearchField[]>(() => [
   {
     allowClear: true,
     alwaysVisible: true,
     label: 'pages.ai.memory.typeLabel',
     name: 'memoryType',
-    options: [
-      { label: 'pages.ai.memory.typePreference', value: 'preference' },
-      { label: 'pages.ai.memory.typeFact', value: 'fact' },
-      { label: 'pages.ai.memory.typeTask', value: 'task' },
-      { label: 'pages.ai.memory.typeOther', value: 'other' },
-    ],
+    options: getDictOptions(DictEnum.AI_MEMORY_TYPE),
     type: 'select',
   },
   {
@@ -37,7 +34,7 @@ const fields: SearchField[] = [
     ],
     type: 'select',
   },
-];
+]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

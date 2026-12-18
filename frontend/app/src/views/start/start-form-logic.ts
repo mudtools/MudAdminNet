@@ -7,14 +7,14 @@
  * 3. 组装提交载荷（`expectedRevision` 只认详情返回的 `startContext.designRevision`）；
  * 4. 提交前的数据整备（剥离隐藏字段 + 公式重算）与失败分类。
  *
- * 表单结构解析、节点构建、联动、校验全部复用 `@/services/start-form-schema`，
+ * 表单结构解析、节点构建、联动、校验全部复用 `@/services/start-form`，
  * 本文件不重复实现任何规则语义。
  */
 
 import type {
   StartFormFieldPermission,
   StartFormNode,
-} from '@/services/start-form-schema';
+} from '@/services/start-form';
 import type { FlowFormVo } from '@mud/contracts/workflow';
 import type {
   StartableDefinition,
@@ -26,7 +26,7 @@ import {
   evaluateLinkage,
   readPath,
   stripHiddenFields,
-} from '@/services/start-form-schema';
+} from '@/services/start-form';
 import { errorMessage } from '@/utils/errors';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import {

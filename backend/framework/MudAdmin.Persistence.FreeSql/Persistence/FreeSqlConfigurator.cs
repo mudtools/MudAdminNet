@@ -125,7 +125,7 @@ public static class FreeSqlConfigurator
             .Build();
 
         // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
-        fsql.ConfigureEntityMappings(typeof(MudAdmin.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, moduleAssemblies ?? []);
+        fsql.ConfigureEntityMappings(typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlEntityMappings).Assembly, moduleAssemblies ?? []);
 
         // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
         fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");

@@ -10,6 +10,8 @@ import { computed, ref, watch } from 'vue';
 import { aiKnowledgeDocuments, aiKnowledgeLimits } from '@/api/ai/knowledge';
 import { UploadQueueModal } from '@/components/upload-queue';
 import { useAiKnowledgeUploadStore } from '@/stores';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Modal, Select, Tooltip } from 'antdv-next';
 
@@ -54,11 +56,9 @@ watch(
   { immediate: true },
 );
 
-const ocrModeOptions = computed(() => [
-  { label: t('pages.ai.knowledge.ocrModeBasic'), value: 'Basic' },
-  { label: t('pages.ai.knowledge.ocrModeEnhanced'), value: 'Enhanced' },
-  { label: t('pages.ai.knowledge.ocrModeVision'), value: 'Vision' },
-]);
+const ocrModeOptions = computed(() =>
+  getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE),
+);
 
 const limits = ref<null | {
   allowedExtensions: string[];

@@ -16,6 +16,12 @@ import MudListItem from '@/components/MudListItem.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudSheet from '@/components/MudSheet.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import {
+  dictLabel,
+  dictStatusClass,
+  findDictOption,
+  useDictOptions,
+} from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import {
   useAppEventBus,
@@ -24,6 +30,7 @@ import {
   useSession,
 } from '@/utils/inject';
 import { aiKnowledgeContentPath, createAiKnowledgeApi } from '@mud/core/ai';
+import { DictEnum } from '@mud/foundation';
 
 /**
  * APP「AI 知识库」只读浏览。
@@ -197,16 +204,16 @@ function askAboutLibrary() {
   });
 }
 
+/** 文档处理状态展示：标签与颜色统一取自字典，缺项回退原值 */
+const statusOptions = useDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS);
+
 function statusText(status: string) {
-  if (status === 'Ready') return '就绪';
-  if (status === 'Failed') return '失败';
-  return '处理中';
+  return dictLabel(statusOptions.value, status);
 }
 
 function statusClass(status: string) {
-  if (status === 'Ready') return 'is-success';
-  if (status === 'Failed') return 'is-danger';
-  return 'is-warning';
+  const listClass = findDictOption(statusOptions.value, status)?.listClass;
+  return dictStatusClass(listClass);
 }
 
 /**

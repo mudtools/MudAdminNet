@@ -10,7 +10,9 @@ import {
   getMessageBox,
   markMessageRead as markMessageReadRequest,
 } from '@/api/system/message';
+import { getDictOptions } from '@/utils/dict';
 import { CheckOutlined, EyeOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { DescriptionsCard, Page } from '@mud/ui/business';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -36,16 +38,16 @@ const PAGE_SIZE = 20;
 const { t } = useI18n() as unknown as {
   t: (key: string, args?: Record<string, unknown>) => string;
 };
-const categoryLabels = computed<Record<MessageCategory, string>>(() => ({
-  notice: t('pages.home.messages.categories.notice'),
-  system: t('pages.home.messages.categories.system'),
-  workflow: t('pages.home.messages.categories.workflow'),
-}));
-const categoryTabs = computed<TabsProps['items']>(() => [
-  { key: 'notice', label: categoryLabels.value.notice },
-  { key: 'system', label: categoryLabels.value.system },
-  { key: 'workflow', label: categoryLabels.value.workflow },
-]);
+/** 消息分类取值 notice/system/workflow 由后端写入，展示文案集中在字典 */
+const categoryOptions = computed(() =>
+  getDictOptions(DictEnum.MESSAGE_CATEGORY),
+);
+const categoryTabs = computed<TabsProps['items']>(() =>
+  categoryOptions.value.map((item) => ({
+    key: String(item.value),
+    label: item.label,
+  })),
+);
 
 const router = useRouter();
 const activeCategory = ref<MessageCategory>('notice');
@@ -168,10 +170,13 @@ function formatTime(value?: Date | null | string) {
 }
 
 function categoryName(category: MessageCategory | null) {
-  return category
-    ? (categoryLabels.value[category] ??
-        t('pages.home.messages.categories.unknown'))
-    : t('pages.home.messages.categories.unknown');
+  if (!category) {
+    return '-';
+  }
+  return (
+    categoryOptions.value.find((item) => String(item.value) === category)
+      ?.label ?? category
+  );
 }
 
 function isPending(messageId: string) {
@@ -440,7 +445,7 @@ onMounted(loadMessages);
           <Empty
             :description="
               $t('pages.home.messages.emptyByCategory', {
-                category: categoryLabels[activeCategory],
+                category: categoryName(activeCategory),
               })
             "
             :image="Empty.PRESENTED_IMAGE_SIMPLE"

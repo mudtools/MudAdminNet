@@ -122,7 +122,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
         }).ExecuteAffrows();
         raw.Insert(new SysDictData
         {
-            DictCode = 3, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "sys_user_sex"
+            DictCode = 3, DictSort = 1, DictLabel = "男", DictValue = "0", DictType = "sys_user_gender"
         }).ExecuteAffrows();
 
         raw.Insert(new SysUser

@@ -7,7 +7,8 @@ import { computed, ref } from 'vue';
 
 import { addCustomJob, jobExecutors, updateCustomJob } from '@/api/monitor/job';
 import { useVbenModal } from '@/components';
-import { FORM_LABEL_COL } from '@mud/foundation';
+import { getDictOptions } from '@/utils/dict';
+import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Form,
@@ -50,20 +51,9 @@ const title = computed(() =>
     : t('pages.monitor.scheduler.job.form.titleAdd'),
 );
 
-const triggerTypeOptions = computed(() => [
-  {
-    label: t('pages.monitor.scheduler.enum.cron'),
-    value: 'cron',
-  },
-  {
-    label: t('pages.monitor.scheduler.enum.interval'),
-    value: 'interval',
-  },
-  {
-    label: t('pages.monitor.scheduler.enum.manualOnly'),
-    value: 'manual',
-  },
-]);
+const triggerTypeOptions = computed(() =>
+  getDictOptions(DictEnum.SCHED_TRIGGER_TYPE),
+);
 
 const triggerType = computed<JobTriggerType>({
   get: () => formData.value.triggerType,

@@ -2,7 +2,9 @@ using System.Globalization;
 
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using NSubstitute;
 
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
@@ -125,7 +127,11 @@ var today = _time.GetUtcNow().UtcDateTime.Date;
     [Fact]
     public async Task 概览_计数口径与趋势正确()
     {
-        var handler = new GetWorkflowMonitorOverviewQueryHandler(_fsql, _time);
+        var dictService = Substitute.For<IDictService>();
+        dictService.GetAllDictAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, string>>(
+                new Dictionary<string, string> { ["finish"] = "已完成" }));
+        var handler = new GetWorkflowMonitorOverviewQueryHandler(_fsql, _time, dictService);
         var overview = await handler.Handle(new GetWorkflowMonitorOverviewQuery(7), CancellationToken.None);
 
         Assert.Equal(2, overview.TotalInstances);

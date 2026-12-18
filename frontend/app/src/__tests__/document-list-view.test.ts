@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { eventBusKey, networkKey, runtimeKey } from '@/types/injection';
 import { createAppEventBus } from '@/utils/event-bus';
 import DocumentListView from '@/views/documents/DocumentListView.vue';
+import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const documentApi = vi.hoisted(() => ({
@@ -33,8 +34,9 @@ const network = {
   stop: async () => undefined,
 } satisfies NetworkMonitor;
 
+const httpGet = vi.fn().mockResolvedValue(null);
 const runtime = {
-  http: { get: vi.fn().mockResolvedValue(null) },
+  http: { get: httpGet },
   session: { namespace: 'document-list-test' },
 } as never;
 
@@ -100,6 +102,7 @@ async function mountList() {
   const root = document.createElement('div');
   document.body.append(root);
   const app = createApp(DocumentListView);
+  app.use(createPinia());
   app.use(router);
   app.provide(eventBusKey, events);
   app.provide(networkKey, network);
@@ -144,6 +147,37 @@ async function search(root: HTMLElement, keyword: string) {
 
 beforeEach(() => {
   online = true;
+  // 字典接口走真实 store 链路：按类型返回标签，其余请求保持空响应
+  httpGet.mockReset();
+  const docStatusRows = [
+    { dictLabel: '草稿', dictValue: 'Draft', listClass: 'default' },
+    { dictLabel: '已发布', dictValue: 'Published', listClass: 'success' },
+    { dictLabel: '已下架', dictValue: 'Archived', listClass: 'info' },
+  ];
+  httpGet.mockImplementation(
+    (url: unknown, config?: { params?: { dictTypes?: string } }) => {
+      if (
+        typeof url === 'string' &&
+        url.includes('/system/dict/data/type/document_status')
+      ) {
+        return Promise.resolve(docStatusRows);
+      }
+      if (url === '/system/dict/data/types') {
+        const types = String(config?.params?.dictTypes ?? '')
+          .split(',')
+          .filter(Boolean);
+        const rowsByType: Record<string, typeof docStatusRows> = {
+          document_status: docStatusRows,
+        };
+        return Promise.resolve(
+          Object.fromEntries(
+            types.map((type) => [type, rowsByType[type] ?? []]),
+          ),
+        );
+      }
+      return Promise.resolve(null);
+    },
+  );
   documentApi.documentPolicy.mockReset();
   documentApi.documentPolicy.mockResolvedValue(createPolicy());
   documentApi.documentCategoryTree.mockReset();

@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
@@ -89,7 +90,7 @@ internal static class FlowEventWaitReader
 
     /// <summary>批量回填流程名/业务主键（避免逐行查询）与展示文案</summary>
     public static async Task<IReadOnlyList<FlowEventWaitVo>> FillAsync(IFreeSql fsql, IReadOnlyList<FlowEventWaitVo> rows,
-        CancellationToken ct)
+        IDictService dictService, CancellationToken ct)
     {
         if (rows.Count == 0)
         {
@@ -118,19 +119,25 @@ internal static class FlowEventWaitReader
             businessIds = instances.ToDictionary(item => item.Id, item => item.BusinessId);
         }
 
+        var eventTypeLabels = await dictService.GetAllDictAsync("wf_event_type", ct);
+        var statusLabels = await dictService.GetAllDictAsync("wf_event_wait_status", ct);
         foreach (var row in rows)
         {
             row.FlowName = row.DefinitionId is { } definitionId ? flowNames.GetValueOrDefault(definitionId) : null;
             row.BusinessId = row.InstanceId is { } instanceId ? businessIds.GetValueOrDefault(instanceId) : null;
-            row.EventTypeName = WorkflowEventNames.EventTypeName(row.EventType);
-            row.StatusName = WorkflowEventNames.StatusName(row.Status);
+            row.EventTypeName = string.IsNullOrWhiteSpace(row.EventType)
+                ? string.Empty
+                : eventTypeLabels.GetValueOrDefault(row.EventType, row.EventType);
+            row.StatusName = string.IsNullOrWhiteSpace(row.Status)
+                ? string.Empty
+                : statusLabels.GetValueOrDefault(row.Status, row.Status);
         }
         return rows;
     }
 }
 
 /// <summary>事件等待分页 Handler</summary>
-public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
+public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql, IDictService dictService)
     : IQueryHandler<GetFlowEventWaitListQuery, PageResult<FlowEventWaitVo>>
 {
     public async ValueTask<PageResult<FlowEventWaitVo>> Handle(GetFlowEventWaitListQuery query, CancellationToken cancellationToken)
@@ -183,7 +190,7 @@ public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
                 UpdateTime = a.UpdateTime
             }, cancellationToken);
 
-        var filled = await FlowEventWaitReader.FillAsync(fsql, rows, cancellationToken);
+        var filled = await FlowEventWaitReader.FillAsync(fsql, rows, dictService, cancellationToken);
         return PageResult.Build(filled.ToList(), total);
     }
 }
@@ -217,7 +224,7 @@ public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>事件等待详情 Handler</summary>
-public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
+public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql, IDictService dictService)
     : IQueryHandler<GetFlowEventWaitDetailQuery, FlowEventWaitVo?>
 {
     public async ValueTask<FlowEventWaitVo?> Handle(GetFlowEventWaitDetailQuery query, CancellationToken cancellationToken)
@@ -254,7 +261,7 @@ public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
             CreateTime = wait.CreateTime,
             UpdateTime = wait.UpdateTime
         };
-        var filled = await FlowEventWaitReader.FillAsync(fsql, [vo], cancellationToken);
+        var filled = await FlowEventWaitReader.FillAsync(fsql, [vo], dictService, cancellationToken);
         return filled[0];
     }
 }

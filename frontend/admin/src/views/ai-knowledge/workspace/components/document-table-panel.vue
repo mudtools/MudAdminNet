@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { h } from 'vue';
 
+import { dictLabel, getDictOptions } from '@/utils/dict';
 import {
   ClearOutlined,
   EyeOutlined,
@@ -8,6 +9,7 @@ import {
   PlusOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { Button, Dropdown, Progress, Space, Tag, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -16,6 +18,16 @@ import { useDocumentsPanelContext } from '../composables/documents-panel-context
 
 // 仅渲染表格与单元格插槽：数据/权限/动作全部来自面板上下文
 const ctx = useDocumentsPanelContext();
+
+const ocrModeOptions = getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE);
+
+/** 解析档位展示名：缺省（Default / 未指定）回落到库级默认 Enhanced */
+function ocrModeLabel(mode?: null | string): string {
+  return dictLabel(
+    ocrModeOptions,
+    !mode || mode === 'Default' ? 'Enhanced' : mode,
+  );
+}
 </script>
 
 <template>
@@ -77,12 +89,12 @@ const ctx = useDocumentsPanelContext();
             <Tooltip
               :title="
                 $t('pages.ai.knowledge.ocrModeTip', {
-                  mode: ctx.presenters.ocrModeLabel(row.ocrMode),
+                  mode: ocrModeLabel(row.ocrMode),
                 })
               "
             >
               <span class="text-muted-foreground shrink-0 text-[11px]">
-                {{ ctx.presenters.ocrModeLabel(row.ocrMode) }}
+                {{ ocrModeLabel(row.ocrMode) }}
               </span>
             </Tooltip>
             <Tooltip

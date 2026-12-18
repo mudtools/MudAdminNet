@@ -5,6 +5,8 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
+import { dictLabel, getDictOptions } from '@/utils/dict';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -21,6 +23,15 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
 });
 
 const currentJob = shallowRef<JobInfo | null>(null);
+
+/** 触发类型与同步状态文案集中在字典，避免抽屉与列表各维护一份映射 */
+const triggerTypeOptions = computed(() =>
+  getDictOptions(DictEnum.SCHED_TRIGGER_TYPE),
+);
+const syncStateOptions = computed(() =>
+  getDictOptions(DictEnum.SCHED_JOB_SYNC_STATE),
+);
+
 function handleOpenChange(open: boolean) {
   if (!open) {
     return null;
@@ -79,15 +90,7 @@ const items = computed<DescriptionsProps['items']>(() => {
           {
             label: t('pages.monitor.scheduler.job.syncState'),
             content: job.syncState
-              ? t(
-                  `pages.monitor.scheduler.enum.${
-                    {
-                      executorMissing: 'syncExecutorMissing',
-                      pending: 'syncPending',
-                      synced: 'syncSynced',
-                    }[job.syncState] ?? 'syncPending'
-                  }`,
-                )
+              ? dictLabel(syncStateOptions.value, job.syncState)
               : '-',
           },
         ]
@@ -98,12 +101,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: t('pages.monitor.scheduler.job.triggerType'),
-      content:
-        {
-          cron: t('pages.monitor.scheduler.enum.cron'),
-          interval: t('pages.monitor.scheduler.enum.interval'),
-          manual: t('pages.monitor.scheduler.enum.manualOnly'),
-        }[job.triggerType] ?? job.triggerType,
+      content: dictLabel(triggerTypeOptions.value, job.triggerType),
     },
     {
       label: t('pages.monitor.scheduler.job.plan'),

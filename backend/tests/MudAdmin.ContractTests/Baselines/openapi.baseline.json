@@ -2318,6 +2318,22 @@
         "200"
       ]
     },
+    "GET /system/dict/data/types": {
+      "parameters": [
+        "query:dictTypes"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/dict/data/version": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/dict/data/{dictCode}": {
       "parameters": [
         "path:dictCode"
@@ -10293,6 +10309,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:HandlerSelectVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyDictionaryOfstringAndIReadOnlyListOfSysDictDataVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "object?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyDictionaryOfstringAndlong": {

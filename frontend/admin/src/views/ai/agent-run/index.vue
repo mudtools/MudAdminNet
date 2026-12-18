@@ -2,7 +2,7 @@
 import type { AiAgentRunListItem } from '@mud/contracts/ai';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   aiAgentRunCancel,
@@ -18,22 +18,17 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import { confirmDeleteModal } from '@/utils/modal';
 import { DeleteOutlined, ReloadOutlined } from '@antdv-next/icons';
-import { toDayRangeParam } from '@mud/foundation';
+import { DictEnum, toDayRangeParam } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AgentRunDetailModal from './agent-run-detail-modal.vue';
 import AgentRunSearch from './agent-run-search.vue';
-import {
-  columns,
-  DELIVERY_TEXT_KEYS,
-  RUN_IDENTITY_TEXT_KEYS,
-  RUN_STATUS_TEXT_KEYS,
-  runStatusColor,
-} from './data';
+import { columns } from './data';
 
 const { t } = useI18n() as unknown as {
   t: (key: string) => string;
@@ -97,16 +92,31 @@ const [DetailModal, detailModalApi] = useVbenModal({
   connectedComponent: AgentRunDetailModal,
 });
 
+/** 状态/身份/投递文案与配色统一取字典，缺项回退状态码，避免脏数据渲染成空白 */
+const statusOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_RUN_STATUS),
+);
+const identityOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_RUN_IDENTITY),
+);
+const deliveryOptions = computed(() =>
+  getDictOptions(DictEnum.AI_AGENT_RUN_DELIVERY),
+);
+
 function statusText(status: string) {
-  return t(RUN_STATUS_TEXT_KEYS[status] ?? status);
+  return dictLabel(statusOptions.value, status);
+}
+
+function statusColor(status: string) {
+  return findDictOption(statusOptions.value, status)?.listClass ?? 'default';
 }
 
 function identityText(identity: string) {
-  return t(RUN_IDENTITY_TEXT_KEYS[identity] ?? identity);
+  return dictLabel(identityOptions.value, identity);
 }
 
 function deliveryText(status: string) {
-  return t(DELIVERY_TEXT_KEYS[status] ?? status);
+  return dictLabel(deliveryOptions.value, status);
 }
 
 function canCancel(row: AiAgentRunListItem) {
@@ -207,7 +217,7 @@ function handleRemove(row: AiAgentRunListItem) {
               </div>
             </template>
             <template #status="{ row }">
-              <Tag :color="runStatusColor(row.status)">
+              <Tag :color="statusColor(row.status)">
                 {{ statusText(row.status) }}
               </Tag>
             </template>

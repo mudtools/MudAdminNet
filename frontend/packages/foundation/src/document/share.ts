@@ -36,14 +36,12 @@ export function getShareState(
   return 'Active';
 }
 
-export const shareStatusMeta: Record<
-  ComputedDocumentShareStatus,
-  { color: string; label: string }
-> = {
-  Active: { color: 'green', label: '有效' },
-  Cancelled: { color: 'default', label: '已取消' },
-  Expired: { color: 'orange', label: '已过期' },
-  LimitReached: { color: 'red', label: '已达上限' },
+/** 分享状态标签配色：仅展示层偏好，状态文案走 i18n，不进字典。 */
+export const shareStatusColor: Record<ComputedDocumentShareStatus, string> = {
+  Active: 'green',
+  Cancelled: 'default',
+  Expired: 'orange',
+  LimitReached: 'red',
 };
 
 /** 分享码脱敏：过短时全部隐藏，避免泄露。 */

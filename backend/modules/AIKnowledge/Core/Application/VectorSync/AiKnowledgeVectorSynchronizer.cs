@@ -16,7 +16,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 public sealed partial class AiKnowledgeVectorSynchronizer(
     IMediator mediator,
     IAiVectorStoreResolver resolver,
-    IAiKnowledgeRepository repository,
+    IAiKnowledgeStore store,
     IMessageService? messages,
     IOptions<AiRagOptions> options,
     ILogger<AiKnowledgeVectorSynchronizer> logger)
@@ -154,7 +154,7 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
 
         try
         {
-            var knowledge = await repository.GetAsync(work.Target.KnowledgeId, ct);
+            var knowledge = await store.GetAsync(work.Target.KnowledgeId, ct);
             if (knowledge is null || knowledge.OwnerId <= 0)
             {
                 return;

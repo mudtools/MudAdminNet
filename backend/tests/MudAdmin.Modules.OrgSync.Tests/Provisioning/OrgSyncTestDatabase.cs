@@ -34,7 +34,7 @@ public sealed class OrgSyncTestDatabase : IAsyncLifetime
         // 与生产一致：逻辑删除全局过滤器 + 雪花主键/审计列 AOP，避免测试走不到真实建号路径
         Fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         AuditAop.Register(Fsql, TimeProvider.System);
-        new SystemEntityMappings().Configure(Fsql);
+        ApplySystemEntityMappings(Fsql);
         new OrgSyncEntityMappings().Apply(Fsql);
         return Task.CompletedTask;
     }
@@ -62,7 +62,7 @@ public sealed class OrgSyncTestDatabase : IAsyncLifetime
             .Build();
         template.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
         AuditAop.Register(template, TimeProvider.System);
-        new SystemEntityMappings().Configure(template);
+        ApplySystemEntityMappings(template);
         new OrgSyncEntityMappings().Apply(template);
 
         template.CodeFirst.SyncStructure<SysDept>();
@@ -91,5 +91,14 @@ public sealed class OrgSyncTestDatabase : IAsyncLifetime
         {
             // 退出期清理失败无碍测试结果
         }
+    }
+
+    private static void ApplySystemEntityMappings(IFreeSql fsql)
+    {
+        new SystemIdentityEntityMappings().Configure(fsql);
+        new SystemBusinessEntityMappings().Configure(fsql);
+        new SystemAiEntityMappings().Configure(fsql);
+        new SystemAuditEntityMappings().Configure(fsql);
+        new SystemToolStorageEntityMappings().Configure(fsql);
     }
 }
