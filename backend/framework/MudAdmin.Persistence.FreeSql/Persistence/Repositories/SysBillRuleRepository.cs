@@ -17,7 +17,7 @@ public sealed class SysBillRuleRepository(IFreeSql fsql, TimeProvider timeProvid
     public async Task<IReadOnlyList<SysBillRule>> GetByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? ids.ToArray();
+        var idArray = ids.Normalize();
         if (idArray.Length == 0)
         {
             return [];
@@ -99,7 +99,7 @@ public sealed class SysBillRuleRepository(IFreeSql fsql, TimeProvider timeProvid
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? ids.ToArray();
+        var idArray = ids.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

@@ -395,11 +395,13 @@ public class AiTests
 
         public List<AiChatCompactionWrite> Compactions { get; } = [];
 
-        public Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
-            long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-            string scopeKind, long scopeId, int maxTokens = 0, AiCompactionPolicy? compaction = null,
-            CancellationToken ct = default)
+        public Task<AiChatSessionContext?> FindContextAsync(AiChatContextSpec spec, CancellationToken ct = default)
         {
+            var (userId, sessionId, modelKey, agentId, agentVersionId, nowUtc, idleWindow,
+                maxTurns, maxChars, scopeKind, scopeId, maxTokens, compaction) =
+                (spec.UserId, spec.SessionId, spec.ModelKey, spec.AgentId, spec.AgentVersionId,
+                    spec.NowUtc, spec.IdleWindow, spec.MaxTurns, spec.MaxChars, spec.ScopeKind,
+                    spec.ScopeId, spec.MaxTokens, spec.Compaction);
             CharacterBudgets.Add(maxChars);
             ContextBudgets.Add((maxTokens, compaction?.MinKeptTurns ?? 0, compaction?.TriggerRatio ?? 0));
             if (!Sessions.TryGetValue((userId, sessionId), out var session))

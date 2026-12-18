@@ -15,7 +15,7 @@ public sealed class SysDictDataRepository(IFreeSql fsql) : ISysDictDataRepositor
 
     public async Task<IReadOnlyList<SysDictData>> GetByIdsAsync(IReadOnlyCollection<long> dictCodes, CancellationToken ct = default)
     {
-        var codeArray = dictCodes as long[] ?? dictCodes.ToArray();
+        var codeArray = dictCodes.Normalize();
         if (codeArray.Length == 0)
         {
             return [];
@@ -74,7 +74,7 @@ public sealed class SysDictDataRepository(IFreeSql fsql) : ISysDictDataRepositor
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> dictCodes, CancellationToken ct = default)
     {
-        var codeArray = dictCodes as long[] ?? dictCodes.ToArray();
+        var codeArray = dictCodes.Normalize();
         if (codeArray.Length == 0)
         {
             return 0;

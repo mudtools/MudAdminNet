@@ -48,9 +48,9 @@ public sealed class EventInboxTests : IDisposable
         var uowm = new UnitOfWorkManager(_fsql);
         _uow = new FreeSqlUnitOfWork(uowm, new AggregateEventRegistry(),
             new DomainEventOutboxWriter(uowm.Orm),
-            new DomainEventOutboxDispatcher(uowm.Orm, Substitute.For<IPublisher>(),
+            new OutboxDispatcher(uowm.Orm, Substitute.For<IPublisher>(),
                 Options.Create(new DomainEventOutboxOptions()),
-                NullLogger<DomainEventOutboxDispatcher>.Instance),
+                NullLogger<OutboxDispatcher>.Instance),
             NullLogger<FreeSqlUnitOfWork>.Instance);
         _inbox = new EventInbox(uowm.Orm);
         var services = new ServiceCollection();

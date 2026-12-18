@@ -259,35 +259,34 @@ public sealed class ResourceGrantService(
     {
         var userIds = items.Where(a => a.SubjectType == ResourceGrantSubjects.User)
             .Select(a => a.SubjectId).Distinct().ToArray();
-        if (userIds.Length > 0)
-        {
-            var enabled = (await directory.GetEnabledUserIdsAsync(userIds, ct)).ToHashSet();
-            if (userIds.Any(id => !enabled.Contains(id)))
-            {
-                throw new DomainException("授权用户不存在或已停用");
-            }
-        }
+        await EnsureEnabledAsync(userIds, "授权用户不存在或已停用",
+            directory.GetEnabledUserIdsAsync, ct);
 
         var roleIds = items.Where(a => a.SubjectType == ResourceGrantSubjects.Role)
             .Select(a => a.SubjectId).Distinct().ToArray();
-        if (roleIds.Length > 0)
-        {
-            var enabled = (await directory.GetEnabledRoleIdsAsync(roleIds, ct)).ToHashSet();
-            if (roleIds.Any(id => !enabled.Contains(id)))
-            {
-                throw new DomainException("授权角色不存在或已停用");
-            }
-        }
+        await EnsureEnabledAsync(roleIds, "授权角色不存在或已停用",
+            directory.GetEnabledRoleIdsAsync, ct);
 
         var deptIds = items.Where(a => a.SubjectType == ResourceGrantSubjects.Dept)
             .Select(a => a.SubjectId).Distinct().ToArray();
-        if (deptIds.Length > 0)
+        await EnsureEnabledAsync(deptIds, "授权部门不存在或已停用",
+            directory.GetEnabledDeptIdsAsync, ct);
+    }
+
+    /// <summary>批量校验主体存在且启用：任一 id 未命中即整体拒绝，避免部分生效</summary>
+    private static async Task EnsureEnabledAsync(IReadOnlyCollection<long> ids, string errorMessage,
+        Func<IReadOnlyCollection<long>, CancellationToken, Task<IReadOnlyList<long>>> fetch,
+        CancellationToken ct)
+    {
+        if (ids.Count == 0)
         {
-            var enabled = (await directory.GetEnabledDeptIdsAsync(deptIds, ct)).ToHashSet();
-            if (deptIds.Any(id => !enabled.Contains(id)))
-            {
-                throw new DomainException("授权部门不存在或已停用");
-            }
+            return;
+        }
+
+        var enabled = (await fetch(ids, ct)).ToHashSet();
+        if (ids.Any(id => !enabled.Contains(id)))
+        {
+            throw new DomainException(errorMessage);
         }
     }
 }

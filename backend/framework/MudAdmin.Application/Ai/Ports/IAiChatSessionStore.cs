@@ -104,15 +104,10 @@ public interface IAiChatSessionStore
     /// <summary>
     /// 读取会话上下文：会话不存在返回 null；模型/智能体/发布版本变更或超活跃窗口时返回
     /// <see cref="AiChatSessionContext.ContextReset"/>=true 且消息为空；消息按时间正序，
-    /// 并按 <paramref name="maxTurns"/>/<paramref name="maxChars"/>/<paramref name="maxTokens"/> 三条预算裁剪（token 口径与调用方同源）。
+    /// 并按 <see cref="AiChatContextSpec"/> 的轮次 / 字符 / token 三条预算裁剪（token 口径与调用方同源）。
     /// </summary>
-    /// <param name="compaction">
-    /// 压缩策略：历史 token 达触发比时收紧到目标水位（<see cref="AiChatSessionContext.CompactionSource"/>=trigger），否则按满额预算被动裁剪（passive）；null 不区分来源。
-    /// </param>
-    Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
-        long? agentId, long? agentVersionId, DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars,
-        string scopeKind, long scopeId, int maxTokens = 0, AiCompactionPolicy? compaction = null,
-        CancellationToken ct = default);
+    /// <param name="spec">身份 + 预算规格；压缩策略见 <see cref="AiChatContextSpec.Compaction"/>。</param>
+    Task<AiChatSessionContext?> FindContextAsync(AiChatContextSpec spec, CancellationToken ct = default);
 
     /// <summary>重置上下文代际并绑定新模型/智能体版本/作用域；旧代际轮次保留但不再进入上下文与历史重放。</summary>
     Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,

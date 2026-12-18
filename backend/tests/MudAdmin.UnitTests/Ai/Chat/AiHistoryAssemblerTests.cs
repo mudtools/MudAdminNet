@@ -30,10 +30,7 @@ public sealed class AiHistoryAssemblerTests
         var monitor = Substitute.For<IOptionsMonitor<AiOptions>>();
         monitor.CurrentValue.Returns(new AiOptions { Enabled = true });
         var store = Substitute.For<IAiChatSessionStore>();
-        store.FindContextAsync(Arg.Any<long>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<long?>(),
-            Arg.Any<long?>(), Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), Arg.Any<int>(),
-            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<int>(), Arg.Any<AiCompactionPolicy?>(),
-            Arg.Any<CancellationToken>()).Returns(context);
+        store.FindContextAsync(Arg.Any<AiChatContextSpec>(), Arg.Any<CancellationToken>()).Returns(context);
         var recorderMediator = Substitute.For<IMediator>();
         var recorder = new AiChatTurnRecorder(recorderMediator, Substitute.For<ICurrentUser>(),
             new FakeTimeProvider(), monitor, NullLogger<AiChatTurnRecorder>.Instance);

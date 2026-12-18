@@ -25,7 +25,7 @@ public sealed class SysUserRepository(
     public async Task<IReadOnlyList<SysUser>> GetByIdsAsync(IReadOnlyCollection<long> userIds,
         CancellationToken ct = default)
     {
-        var idArray = userIds as long[] ?? userIds.ToArray();
+        var idArray = userIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];
@@ -45,7 +45,7 @@ public sealed class SysUserRepository(
 
     public async Task<long> CountVisibleAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default)
     {
-        var idArray = userIds as long[] ?? userIds.ToArray();
+        var idArray = userIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -88,6 +88,7 @@ public sealed class SysUserRepository(
         var nextVersion = currentVersion + 1;
         var affected = await Update()
             .Set(a => a.DeptId, entity.DeptId)
+            .Set(a => a.ManagerId, entity.ManagerId)
             .Set(a => a.UserName, entity.UserName)
             .Set(a => a.NickName, entity.NickName)
             .Set(a => a.UserType, entity.UserType)
@@ -116,7 +117,7 @@ public sealed class SysUserRepository(
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default)
     {
-        var idArray = userIds as long[] ?? userIds.ToArray();
+        var idArray = userIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -145,7 +146,7 @@ public sealed class SysUserRepository(
         var delete = fsql.Delete<SysUserPost>();
         await delete.Where(a => a.UserId == userId).ExecuteAffrowsAsync(ct);
 
-        var rows = (postIds as long[] ?? postIds.ToArray())
+        var rows = (postIds.Normalize())
             .Distinct()
             .Select(postId => new SysUserPost { UserId = userId, PostId = postId })
             .ToArray();
@@ -164,7 +165,7 @@ public sealed class SysUserRepository(
     public async Task<int> RemoveRolesAsync(IReadOnlyCollection<long> userIds, IReadOnlyCollection<long>? roleIds,
         CancellationToken ct = default)
     {
-        var userArray = userIds as long[] ?? userIds.ToArray();
+        var userArray = userIds.Normalize();
         if (userArray.Length == 0)
         {
             return 0;
@@ -175,7 +176,7 @@ public sealed class SysUserRepository(
         var query = delete.Where(a => userArray.Contains(a.UserId));
         if (roleIds is { Count: > 0 })
         {
-            var roleArray = roleIds as long[] ?? roleIds.ToArray();
+            var roleArray = roleIds.Normalize();
             query = query.Where(a => roleArray.Contains(a.RoleId));
         }
         return await query.ExecuteAffrowsAsync(ct);
@@ -183,7 +184,7 @@ public sealed class SysUserRepository(
 
     public async Task DeleteLinksAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default)
     {
-        var userArray = userIds as long[] ?? userIds.ToArray();
+        var userArray = userIds.Normalize();
         if (userArray.Length == 0)
         {
             return;
@@ -197,7 +198,7 @@ public sealed class SysUserRepository(
 
     private async Task InsertRolesAsync(long userId, IReadOnlyCollection<long> roleIds, CancellationToken ct)
     {
-        var rows = (roleIds as long[] ?? roleIds.ToArray())
+        var rows = (roleIds.Normalize())
             .Distinct()
             .Select(roleId => new SysUserRole { UserId = userId, RoleId = roleId })
             .ToArray();

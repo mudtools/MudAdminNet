@@ -86,6 +86,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
         // AI 会话（服务端历史唯一真相）：轮次/会话读写都在持久化侧，Ai 适配器只依赖端口
         services.AddScoped<IAiChatSessionStore, AiChatSessionStore>();
+        // 上下文裁剪算法（应用层纯算法，会话存储与用量快照共用同一口径）
+        services.AddScoped<IAiContextBudgetPlanner, MudAdmin.Application.Ai.AiContextBudgetPlanner>();
         // AI 工具授权：按角色读取白名单，默认拒绝
         services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
         // AI 工具动作（提议 + 确认两阶段写工具）：提案不写业务数据，确认后才执行
@@ -106,6 +108,10 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysSensitiveTermRuleRepository, SysSensitiveTermRuleRepository>();
 
         // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
+        services.AddScoped<RoleDirectory>();
+        services.AddScoped<PostDirectory>();
+        services.AddScoped<DeptDirectory>();
+        services.AddScoped<UserDirectory>();
         services.AddScoped<ISystemDirectory, SystemDirectory>();
         services.AddScoped<IClientPolicyReader, ClientPolicyReader>();
         services.AddScoped<IClientPolicyCacheInvalidator, ClientPolicyReader>();

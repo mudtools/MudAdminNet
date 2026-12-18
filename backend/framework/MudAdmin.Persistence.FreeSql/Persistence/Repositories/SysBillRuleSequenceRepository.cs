@@ -39,7 +39,7 @@ public sealed class SysBillRuleSequenceRepository(IFreeSql fsql, TimeProvider ti
 
     public async Task<int> DeleteByRuleIdsAsync(IReadOnlyCollection<long> ruleIds, CancellationToken ct = default)
     {
-        var idArray = ruleIds as long[] ?? ruleIds.ToArray();
+        var idArray = ruleIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

@@ -86,7 +86,8 @@ public static class FreeSqlConfigurator
         // 选项默认值在此注册，宿主可经 Outbox 配置节覆盖（InfrastructureExtensions）。
         services.AddOptions<DomainEventOutboxOptions>();
         services.AddScoped<DomainEventOutboxWriter>();
-        services.AddScoped<DomainEventOutboxDispatcher>();
+        services.AddScoped<OutboxDispatcher>();
+        services.AddScoped<OutboxCleaner>();
 
         // 跨进程集成事件传输（WP-E 方案 C：自研发件箱/收件箱不变，只补"出进程"这一维）：
         // 默认空实现即零行为变化；接入真实 RabbitMQ/HTTP 投递时先于本方法注册，或不注册后 services.Replace(...)。

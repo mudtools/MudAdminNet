@@ -25,7 +25,7 @@ public sealed class SysPostReader(
 
     public async Task<long> CountVisibleAsync(IReadOnlyCollection<long> postIds, CancellationToken ct = default)
     {
-        var idArray = postIds as long[] ?? postIds.ToArray();
+        var idArray = postIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

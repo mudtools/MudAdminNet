@@ -40,7 +40,7 @@ public sealed class SysNoticeRepository(IFreeSql fsql)
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> noticeIds, CancellationToken ct = default)
     {
-        var idArray = noticeIds as long[] ?? noticeIds.ToArray();
+        var idArray = noticeIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

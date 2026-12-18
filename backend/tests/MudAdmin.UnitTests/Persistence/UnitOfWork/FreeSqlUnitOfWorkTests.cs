@@ -46,8 +46,8 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         _uowm = new UnitOfWorkManager(_fsql);
         var options = Options.Create(new DomainEventOutboxOptions());
         var outbox = new DomainEventOutboxWriter(_uowm.Orm);
-        var dispatcher = new DomainEventOutboxDispatcher(_uowm.Orm, _publisher, options,
-            NullLogger<DomainEventOutboxDispatcher>.Instance);
+        var dispatcher = new OutboxDispatcher(_uowm.Orm, _publisher, options,
+            NullLogger<OutboxDispatcher>.Instance);
         _uow = new FreeSqlUnitOfWork(_uowm, _registry, outbox, dispatcher, NullLogger<FreeSqlUnitOfWork>.Instance);
     }
 
@@ -205,8 +205,8 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
             var badOptions = Options.Create(new DomainEventOutboxOptions());
             using var badUow = new FreeSqlUnitOfWork(badUowm, new AggregateEventRegistry(),
                 new DomainEventOutboxWriter(badUowm.Orm),
-                new DomainEventOutboxDispatcher(badUowm.Orm, _publisher, badOptions,
-                    NullLogger<DomainEventOutboxDispatcher>.Instance),
+                new OutboxDispatcher(badUowm.Orm, _publisher, badOptions,
+                    NullLogger<OutboxDispatcher>.Instance),
                 NullLogger<FreeSqlUnitOfWork>.Instance);
 
             await Assert.ThrowsAnyAsync<Exception>(() => badUow.BeginAsync());

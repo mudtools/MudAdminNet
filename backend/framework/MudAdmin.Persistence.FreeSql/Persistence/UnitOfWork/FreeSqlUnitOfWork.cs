@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Utils;
 
 using FreeSqlUow = FreeSql.IUnitOfWork;
 
@@ -19,7 +20,7 @@ public sealed partial class FreeSqlUnitOfWork(
     UnitOfWorkManager uowManager,
     AggregateEventRegistry registry,
     DomainEventOutboxWriter outbox,
-    DomainEventOutboxDispatcher dispatcher,
+    OutboxDispatcher dispatcher,
     ILogger<FreeSqlUnitOfWork> logger) : IUnitOfWork, IDisposable
 {
     private FreeSqlUow? _rootUow;
@@ -80,7 +81,7 @@ public sealed partial class FreeSqlUnitOfWork(
             outboxIds = outbox.Enqueue(events);
             uow.Commit();
         }
-        catch (Exception ex) when (IsUniqueConstraintViolation(ex))
+        catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
         {
             // 并发漏过应用层先查后插时，唯一索引兜底拦截——转友好业务错误
             RollbackAfterCommitFailure(uow);
@@ -101,20 +102,6 @@ public sealed partial class FreeSqlUnitOfWork(
 
         // 派发发生在业务提交之后：不得沿用请求 token，否则客户端断开会把正常投递误判为失败并留下过期租约
         return outboxIds.Length == 0 ? Task.CompletedTask : dispatcher.DispatchAsync(outboxIds, CancellationToken.None);
-    }
-
-    /// <summary>唯一索引冲突识别（MySQL "Duplicate entry" / SQLite "UNIQUE constraint failed"，沿异常链查找）</summary>
-    private static bool IsUniqueConstraintViolation(Exception ex)
-    {
-        for (var e = ex; e is not null; e = e.InnerException)
-        {
-            if (e.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
-                || e.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void RollbackAfterCommitFailure(FreeSqlUow uow)

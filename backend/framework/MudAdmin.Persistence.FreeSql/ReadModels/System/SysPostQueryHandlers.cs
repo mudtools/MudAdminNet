@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
@@ -7,6 +5,7 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
+using MudAdmin.Persistence.FreeSql.Directories;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -43,7 +42,7 @@ public sealed class GetSysPostPageQueryHandler(
         }
         else if (query.BelongDeptId.HasValue)
         {
-            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, query.BelongDeptId.Value, cancellationToken);
+            var deptIds = await DeptTreeHelper.GetSelfAndChildIdsAsync(fsql, query.BelongDeptId.Value, cancellationToken);
             select = select.Where(a => deptIds.Contains(a.DeptId));
         }
 
@@ -151,30 +150,5 @@ public sealed class GetSysPostOptionsQueryHandler(
         }
 
         return [];
-    }
-}
-
-/// <summary>
-/// 部门树查询辅助（源 selectDeptAndChildById）：取部门自身 + 全部后代 id（find_in_set 语义的精确实现）。
-/// 只给同层读模型复用，故为 internal。
-/// </summary>
-internal static class DeptTree
-{
-    public static async Task<long[]> GetSelfAndChildIdsAsync(IFreeSql fsql, long deptId, CancellationToken ct)
-    {
-        var token = deptId.ToString(CultureInfo.CurrentCulture);
-        var rows = await fsql.Select<SysDept>()
-            .Where(a => a.DeptId == deptId || a.Ancestors!.Contains(token))
-            .ToListAsync(a => new { a.DeptId, a.Ancestors }, ct);
-
-        var ids = new List<long> { deptId };
-        foreach (var row in rows)
-        {
-            if (row.DeptId != deptId && SysDept.ParseAncestors(row.Ancestors).Contains(deptId))
-            {
-                ids.Add(row.DeptId);
-            }
-        }
-        return ids.Distinct().ToArray();
     }
 }

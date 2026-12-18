@@ -51,8 +51,8 @@ public sealed class AggregateEventRegistryTests : IDisposable
         var options = Options.Create(new DomainEventOutboxOptions());
         return new FreeSqlUnitOfWork(uowm, registry,
             new DomainEventOutboxWriter(uowm.Orm),
-            new DomainEventOutboxDispatcher(uowm.Orm, _publisher, options,
-                NullLogger<DomainEventOutboxDispatcher>.Instance),
+            new OutboxDispatcher(uowm.Orm, _publisher, options,
+                NullLogger<OutboxDispatcher>.Instance),
             NullLogger<FreeSqlUnitOfWork>.Instance);
     }
 

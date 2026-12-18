@@ -161,7 +161,7 @@ services.AddMudAdminStorage(configuration);
             .Where(a => a.Id == entry.Id)
             .ExecuteAffrowsAsync();
 
-        var dispatcher = scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
         await dispatcher.DispatchAsync([entry.Id], CancellationToken.None);
 
         // Inbox 命中：消费者不再执行，日志与收件箱数量不变

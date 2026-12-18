@@ -27,7 +27,7 @@ public sealed class SysDeptRepository(
     public async Task<IReadOnlyList<SysDept>> GetByIdsAsync(IReadOnlyCollection<long> deptIds,
         CancellationToken ct = default)
     {
-        var idArray = deptIds as long[] ?? deptIds.ToArray();
+        var idArray = deptIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];

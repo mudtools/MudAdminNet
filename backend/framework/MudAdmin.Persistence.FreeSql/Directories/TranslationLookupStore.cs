@@ -15,7 +15,7 @@ public sealed class TranslationLookupStore(IFreeSql fsql, ISystemDirectory direc
     public async Task<IReadOnlyDictionary<long, string?>> GetUserAccountsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? [.. ids];
+        var idArray = ids.Normalize();
         var rows = await fsql.Select<SysUser>()
             .Where(a => idArray.Contains(a.UserId))
             .ToListAsync(a => new KeyValuePair<long, string?>(a.UserId, a.UserName), ct);
@@ -25,7 +25,7 @@ public sealed class TranslationLookupStore(IFreeSql fsql, ISystemDirectory direc
     public async Task<IReadOnlyDictionary<long, string?>> GetNickNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? [.. ids];
+        var idArray = ids.Normalize();
         var rows = await fsql.Select<SysUser>()
             .Where(a => idArray.Contains(a.UserId))
             .ToListAsync(a => new KeyValuePair<long, string?>(a.UserId, a.NickName), ct);
@@ -42,7 +42,7 @@ public sealed class TranslationLookupStore(IFreeSql fsql, ISystemDirectory direc
     public async Task<IReadOnlyDictionary<long, string?>> GetOssUrlsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? [.. ids];
+        var idArray = ids.Normalize();
         var rows = await fsql.Select<SysOss>()
             .Where(a => idArray.Contains(a.OssId))
             .ToListAsync(a => new KeyValuePair<long, string?>(a.OssId, a.Url), ct);

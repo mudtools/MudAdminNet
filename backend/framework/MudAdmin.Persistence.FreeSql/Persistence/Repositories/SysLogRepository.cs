@@ -12,7 +12,7 @@ public sealed class SysLogRepository(IFreeSql fsql) : ISysLogRepository
 {
     public async Task<int> DeleteOperLogsAsync(IReadOnlyCollection<long> operIds, CancellationToken ct = default)
     {
-        var idArray = operIds as long[] ?? operIds.ToArray();
+        var idArray = operIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -26,7 +26,7 @@ public sealed class SysLogRepository(IFreeSql fsql) : ISysLogRepository
 
     public async Task<int> DeleteLoginInfosAsync(IReadOnlyCollection<long> infoIds, CancellationToken ct = default)
     {
-        var idArray = infoIds as long[] ?? infoIds.ToArray();
+        var idArray = infoIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -40,7 +40,7 @@ public sealed class SysLogRepository(IFreeSql fsql) : ISysLogRepository
 
     public async Task<int> DeleteJobLogsAsync(IReadOnlyCollection<long> jobLogIds, CancellationToken ct = default)
     {
-        var idArray = jobLogIds as long[] ?? jobLogIds.ToArray();
+        var idArray = jobLogIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

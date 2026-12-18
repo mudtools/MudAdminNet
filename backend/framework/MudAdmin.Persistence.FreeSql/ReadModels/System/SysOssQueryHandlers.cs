@@ -5,8 +5,6 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.SharedKernel.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -50,20 +48,9 @@ public sealed class GetSysOssPageQueryHandler(
         }
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync(a => new SysOssVo
-            {
-                OssId = a.OssId,
-                FileName = a.FileName,
-                OriginalName = a.OriginalName,
-                FileSuffix = a.FileSuffix,
-                Url = a.Url,
-                Service = a.Service,
-                CreateBy = a.CreateBy,
-                CreateTime = a.CreateTime,
-                UpdateTime = a.UpdateTime
-            }, cancellationToken);
+            .ToListAsync(cancellationToken);
 
-        return PageResult.Build(rows, total);
+        return PageResult.Build(rows.Select(SysOssQueries.Map).ToList(), total);
     }
 
     /// <summary>读取预览列表范围开关：参数缺失视为"全部可见"（与源端默认一致）</summary>
@@ -86,174 +73,11 @@ public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
             return [];
         }
 
-        return await fsql.Select<SysOss>()
+        var rows = await fsql.Select<SysOss>()
             .Where(a => query.OssIds.Contains(a.OssId))
             .Where(a => !a.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix))
             .OrderBy(a => a.OssId)
-            .ToListAsync(a => new SysOssVo
-            {
-                OssId = a.OssId,
-                FileName = a.FileName,
-                OriginalName = a.OriginalName,
-                FileSuffix = a.FileSuffix,
-                Url = a.Url,
-                Service = a.Service,
-                CreateBy = a.CreateBy,
-                CreateTime = a.CreateTime,
-                UpdateTime = a.UpdateTime
-            }, cancellationToken);
-    }
-}
-
-/// <summary>对象存储配置分页 Handler（默认 oss_config_id 升序）</summary>
-public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
-    : IQueryHandler<GetSysOssConfigPageQuery, PageResult<SysOssConfigVo>>
-{
-    public async ValueTask<PageResult<SysOssConfigVo>> Handle(GetSysOssConfigPageQuery query, CancellationToken cancellationToken)
-    {
-        var select = fsql.Select<SysOssConfig>()
-            .WhereIf(!string.IsNullOrEmpty(query.ConfigKey), a => a.ConfigKey == query.ConfigKey)
-            .WhereIf(!string.IsNullOrEmpty(query.BucketName), a => a.BucketName!.Contains(query.BucketName!))
-            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                (a.ConfigKey != null && a.ConfigKey.Contains(query.Keyword!)) ||
-                a.BucketName!.Contains(query.Keyword!) ||
-                a.Domain!.Contains(query.Keyword!));
-
-        var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(cancellationToken);
-
-        var entities = await select.OrderBy(a => a.OssConfigId)
-            .Page(pageRequest.PageNum, pageRequest.PageSize)
             .ToListAsync(cancellationToken);
-
-        return PageResult.Build(entities.Select(Map).ToList(), total);
+        return rows.Select(SysOssQueries.Map).ToList();
     }
-
-    private static SysOssConfigVo Map(SysOssConfig a) => new()
-    {
-        OssConfigId = a.OssConfigId,
-        ConfigKey = a.ConfigKey,
-        AccessKey = a.AccessKey,
-        SecretKey = a.SecretKey,
-        BucketName = a.BucketName,
-        Prefix = a.Prefix,
-        Domain = a.Domain,
-        Endpoint = a.Endpoint,
-        IsHttps = a.IsHttps,
-        Region = a.Region,
-        Status = a.Status,
-        AccessPolicy = a.AccessPolicy,
-        Ext1 = a.Ext1,
-        Ext2 = a.Ext2,
-        Remark = a.Remark
-    };
-}
-
-/// <summary>对象存储配置详情 Handler</summary>
-public sealed class GetSysOssConfigQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysOssConfigQuery, SysOssConfigVo?>
-{
-    public async ValueTask<SysOssConfigVo?> Handle(GetSysOssConfigQuery query, CancellationToken cancellationToken)
-    {
-        var entity = await fsql.Select<SysOssConfig>()
-            .Where(a => a.OssConfigId == query.OssConfigId)
-            .FirstAsync(cancellationToken);
-
-        return entity is null
-            ? null
-            : new SysOssConfigVo
-            {
-                OssConfigId = entity.OssConfigId,
-                ConfigKey = entity.ConfigKey,
-                AccessKey = entity.AccessKey,
-                SecretKey = entity.SecretKey,
-                BucketName = entity.BucketName,
-                Prefix = entity.Prefix,
-                Domain = entity.Domain,
-                Endpoint = entity.Endpoint,
-                IsHttps = entity.IsHttps,
-                Region = entity.Region,
-                Status = entity.Status,
-                AccessPolicy = entity.AccessPolicy,
-                Ext1 = entity.Ext1,
-                Ext2 = entity.Ext2,
-                Remark = entity.Remark
-            };
-    }
-}
-
-/// <summary>下载 Handler（读侧含存储 IO）：读记录 → 按记录服务商读存储 → 组装文件名与内容类型</summary>
-public sealed class DownloadSysOssQueryHandler(IOssProviderResolver resolver, ISysOssRepository repository)
-    : IQueryHandler<DownloadSysOssQuery, SysOssDownloadVo>
-{
-    public async ValueTask<SysOssDownloadVo> Handle(DownloadSysOssQuery query, CancellationToken cancellationToken)
-    {
-        var entity = await repository.GetAsync(query.OssId, cancellationToken)
-                     ?? throw new ServiceException("文件不存在或已被删除");
-        if (entity.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new NotPermissionException("文档中心文件必须通过文档接口访问");
-        }
-
-        var provider = await resolver.ResolveAsync(entity.Service, cancellationToken);
-        var result = await provider.GetAsync(entity.FileName, cancellationToken);
-        if (result.Content is null)
-        {
-            throw new ServiceException("文件不存在或已被删除");
-        }
-
-        var contentType = result.ContentType ?? SysOssContentType.FromSuffix(entity.FileSuffix);
-        return new SysOssDownloadVo(result.Content, contentType,
-            string.IsNullOrEmpty(entity.OriginalName) ? entity.FileName : entity.OriginalName!);
-    }
-}
-
-/// <summary>
-/// 预签名地址 Handler（源 OssClient.getPrivateUrl）：按记录所属服务商生成临时直链。
-/// 过期时间默认 1 小时，上限 7 天（S3 签名有效期上限），避免前端传入超长有效期。
-/// </summary>
-public sealed class GetSysOssPresignedUrlQueryHandler(
-    IOssProviderResolver resolver,
-    ISysOssRepository repository)
-    : IQueryHandler<GetSysOssPresignedUrlQuery, string>
-{
-    private const int DefaultExpireSeconds = 3600;
-    private const int MaxExpireSeconds = 7 * 24 * 3600;
-
-    public async ValueTask<string> Handle(GetSysOssPresignedUrlQuery query, CancellationToken cancellationToken)
-    {
-        var entity = await repository.GetAsync(query.OssId, cancellationToken)
-                     ?? throw new ServiceException("文件不存在或已被删除");
-        if (entity.FileName.StartsWith(DocumentFileStore.PrivateObjectPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new NotPermissionException("文档中心文件必须通过文档接口访问");
-        }
-
-        var seconds = query.ExpireSeconds <= 0
-            ? DefaultExpireSeconds
-            : Math.Min(query.ExpireSeconds, MaxExpireSeconds);
-
-        var provider = await resolver.ResolveAsync(entity.Service, cancellationToken);
-        return await provider.GetPresignedUrlAsync(entity.FileName, TimeSpan.FromSeconds(seconds), cancellationToken);
-    }
-}
-
-/// <summary>后缀 → 常见 MIME（等价最小实现）</summary>
-internal static class SysOssContentType
-{
-    public static string FromSuffix(string? suffix) => suffix?.ToLowerInvariant() switch
-    {
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".png" => "image/png",
-        ".gif" => "image/gif",
-        ".webp" => "image/webp",
-        ".svg" => "image/svg+xml",
-        ".pdf" => "application/pdf",
-        ".txt" or ".log" => "text/plain",
-        ".json" => "application/json",
-        ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ".zip" => "application/zip",
-        _ => "application/octet-stream"
-    };
 }

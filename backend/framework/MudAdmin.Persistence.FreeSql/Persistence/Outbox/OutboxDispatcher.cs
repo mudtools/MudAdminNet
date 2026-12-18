@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Messaging;
-using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
@@ -21,12 +20,13 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 /// 多执行端拆分后（JobWorker/AiWorker 关闭中继、只登记部分模块的 Handler）：
 /// 本进程对该通知类型零消费者时**不抢占/释放租约并保留 Pending**，留给有消费者的实例处理，
 /// 避免"抢到行→无人处理→标记已派发"的事件永久丢失（见 docs/需求说明-01-系统基础设施.md/）。
+/// 过期行清理是独立的后台保留期路径，见 <see cref="OutboxCleaner"/>。
 /// </summary>
-public sealed partial class DomainEventOutboxDispatcher(
+public sealed partial class OutboxDispatcher(
     IFreeSql fsql,
     IPublisher publisher,
     IOptions<DomainEventOutboxOptions> options,
-    ILogger<DomainEventOutboxDispatcher> logger,
+    ILogger<OutboxDispatcher> logger,
     IIntegrationEventTransport? integrationTransport = null,
     IServiceProvider? services = null)
 {
@@ -144,88 +144,6 @@ public sealed partial class DomainEventOutboxDispatcher(
         {
             Log.LogInformation3(logger, rows.Count, pending);
         }
-    }
-
-    /// <summary>清理过期行：已发布按 RetentionDays、死信按 DeadRetentionDays（由中继按间隔调用）</summary>
-    public async Task CleanupAsync(CancellationToken ct = default)
-    {
-        var publishedBefore = DateTime.UtcNow.AddDays(-Math.Max(1, _options.RetentionDays));
-        var deadBefore = DateTime.UtcNow.AddDays(-Math.Max(1, _options.DeadRetentionDays));
-        // 收件箱必须覆盖死信可人工重放的窗口：至少比死信保留期多 7 天
-        var inboxRetention = Math.Max(_options.InboxRetentionDays,
-            Math.Max(_options.RetentionDays, _options.DeadRetentionDays) + 7);
-        var inboxBefore = DateTime.UtcNow.AddDays(-Math.Max(1, inboxRetention));
-
-        var published = await PurgeOutboxAsync(true, publishedBefore, ct);
-        var dead = await PurgeOutboxAsync(false, deadBefore, ct);
-        var inbox = await PurgeInboxAsync(inboxBefore, ct);
-
-        if (published + dead + inbox > 0)
-        {
-            Log.LogInformation4(logger, published, dead, inbox);
-        }
-    }
-
-    /// <summary>分批删除过期发件箱行，避免一次性大删除长时间持锁</summary>
-    private async Task<int> PurgeOutboxAsync(bool published, DateTime before, CancellationToken ct)
-    {
-        var batch = Math.Max(1, _options.CleanupBatchSize);
-        var total = 0;
-        while (true)
-        {
-            var ids = published
-                ? await fsql.Select<DomainEventOutboxEntry>()
-                    .Where(a => a.Status == DomainEventOutboxEntry.Published
-                                && a.PublishedAt != null && a.PublishedAt < before)
-                    .OrderBy(a => a.Id).Limit(batch)
-                    .ToListAsync(a => a.Id, ct)
-                : await fsql.Select<DomainEventOutboxEntry>()
-                    .Where(a => a.Status == DomainEventOutboxEntry.Dead && a.CreatedAt < before)
-                    .OrderBy(a => a.Id).Limit(batch)
-                    .ToListAsync(a => a.Id, ct);
-
-            if (ids.Count == 0)
-            {
-                break;
-            }
-            var deleted = await fsql.Delete<DomainEventOutboxEntry>()
-                .Where(a => ids.Contains(a.Id))
-                .ExecuteAffrowsAsync(ct);
-            total += deleted;
-            if (deleted == 0 || ids.Count < batch)
-            {
-                break;
-            }
-        }
-        return total;
-    }
-
-    /// <summary>分批删除过期收件箱行（按 message_id 集合删除，涵盖该消息的全部 Handler）</summary>
-    private async Task<int> PurgeInboxAsync(DateTime before, CancellationToken ct)
-    {
-        var batch = Math.Max(1, _options.CleanupBatchSize);
-        var total = 0;
-        while (true)
-        {
-            var messageIds = await fsql.Select<Inbox.EventInboxEntry>()
-                .Where(a => a.ProcessedAt < before)
-                .Limit(batch)
-                .ToListAsync(a => a.MessageId, ct);
-
-            if (messageIds.Count == 0)
-            {
-                break;
-            }
-            var deleted = await fsql.Delete<Inbox.EventInboxEntry>()
-                .Where(a => a.ProcessedAt < before && messageIds.Contains(a.MessageId))
-                .ExecuteAffrowsAsync(ct);
-            total += deleted;
-            if (deleted == 0 || messageIds.Count < batch)
-            {
-                break;
-            }
-        }
-        return total;
     }
 
     /// <summary>条件 UPDATE 抢占：仅当行仍待派发、已到期且无人持锁时成功（返回 1）</summary>
@@ -442,9 +360,6 @@ public sealed partial class DomainEventOutboxDispatcher(
         [LoggerMessage(Level = LogLevel.Information, Message = "发件箱中继本轮扫描 {Scanned} 条待派发事件（积压 {Pending} 条）")]
         public static partial void LogInformation3(ILogger logger, int scanned, long pending);
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条")]
-        public static partial void LogInformation4(ILogger logger, int published, int dead, int inbox);
-
         [LoggerMessage(Level = LogLevel.Information, Message = "发件箱行跳过（本进程无消费者，留待其他实例）：{EventName} #{Id}")]
         public static partial void LogInformation5(ILogger logger, string eventName, long id);
 
@@ -466,5 +381,5 @@ public sealed partial class DomainEventOutboxDispatcher(
         [LoggerMessage(Level = LogLevel.Error, Message = "更新发件箱失败状态时出错：{EventName} #{Id}")]
         public static partial void LogError2(ILogger logger, Exception exception, string? eventName, long id);
 
-}
+    }
 }

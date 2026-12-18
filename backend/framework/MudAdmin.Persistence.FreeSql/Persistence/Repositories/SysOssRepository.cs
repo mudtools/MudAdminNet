@@ -13,7 +13,7 @@ public sealed class SysOssRepository(IFreeSql fsql) : ISysOssRepository
     public async Task<IReadOnlyList<SysOss>> GetByIdsAsync(IReadOnlyCollection<long> ossIds,
         CancellationToken ct = default)
     {
-        var idArray = ossIds as long[] ?? ossIds.ToArray();
+        var idArray = ossIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];
@@ -29,7 +29,7 @@ public sealed class SysOssRepository(IFreeSql fsql) : ISysOssRepository
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ossIds, CancellationToken ct = default)
     {
-        var idArray = ossIds as long[] ?? ossIds.ToArray();
+        var idArray = ossIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
