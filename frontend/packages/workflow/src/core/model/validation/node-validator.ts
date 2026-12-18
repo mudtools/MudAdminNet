@@ -79,10 +79,11 @@ export function validateNodes(context: ValidationContext): void {
         field: 'name',
       });
     }
-    // 子流程节点不挂办理人/表单：配置项全部在 node.ext，独占一套规则
+    // 子流程节点不挂办理人/表单：配置项全部在 node.ext，独占一套规则。
+    // 它不产生待办、不能作为驳回目标（后端退回白名单同样只放行审批/办理节点），
+    // 因此不进入前置可选集合，避免设计期放行、运行期才拒绝。
     if (nodeKindOf(step) === 'subProcess') {
       validateSubProcess(step, context);
-      state.preceding.push(step.id);
       return;
     }
     validateBindingConsistency(

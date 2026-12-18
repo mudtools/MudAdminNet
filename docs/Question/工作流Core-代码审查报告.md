@@ -311,7 +311,7 @@ ExecuteFlowFormCommandHandler(
 
 **批次 G 存量债务登记（只减不增）**：单方法上限 120 触发 12 项存量登记（`MethodLengthWhitelist`），最大为 `Persistence/WorkflowEntityMappings.cs#Configure` 504 行、`ReadModels/WorkflowSimulationQueryHandlers.cs#Handle` 207 行；任何一项再增长即红，降到 120 行内必须摘牌。表单六类预算取当前实测值的少量余量：SchemaValidator 560 / ControlRules 540 / DataValidator 520 / FieldAccessor 390 / ValueRules 290 / CalculationEngine 305（当前有效 528 / 498 / 480 / 359 / 264 / 278）。
 
-**最终验证基线**：`./tools/gate.ps1`（Fast）全绿，退出码 0——构建 0 error；ArchTests 269、ContractTests 173、AiKnowledge 679（跳过 3）、Demo 28、DocumentLibrary 132、Workflow 1050、UnitTests 2540（跳过 2）、Integration 588（跳过 1）。其中 Workflow 1050 与 ArchTests 269 另在 net10.0 / net11.0 双框架各跑一遍均全绿。
+**最终验证基线**：`./tools/gate.ps1`（Fast）全绿，退出码 0——构建 0 error；ArchTests 269、ContractTests 175、AiKnowledge 679（跳过 3）、Demo 28、DocumentLibrary 132、Workflow 1051、UnitTests 2547（跳过 2）、Integration 588（跳过 1）。其中 Workflow 1051 与 ArchTests 269 另在 net10.0 / net11.0 双框架各跑一遍均全绿。
 
 ### 6.6 复核修正（交付前验证）
 
@@ -319,3 +319,21 @@ ExecuteFlowFormCommandHandler(
 - 去除迁移链路的重复日志：`WorkflowMigrationApplier` 不再注入 logger（仅由 `WorkflowInterventionService` 统一记录迁移完成），`DependencyLimits["WorkflowMigrationApplier"]` 同步 7 → 6。
 - 同步注释口径：`WorkflowFormSchemaValidator` 的 partial 文件名引用、`NextTaskContext` 的适用调用路径（推进 / 完成回写 / 干预）、`WorkflowFormSubmissionService` 的职责描述（单据编号缺失时仍会取号）。
 - 报告回写：批次 A/B/E 的类名、门禁编号（`G_GOD_W4/W5`）与实际落点对齐。
+
+### 6.7 验收复核（全链路，本轮）
+
+**复核方式**：逐项比对源码与 §6.1~§6.5 论断，重跑后端 `./tools/gate.ps1` 与前端工程门禁；工作区中曾被整节删除的 §六 按 HEAD 版本恢复后回填本节。
+
+**批次落地复核**：A~G 均真实落地，类名、文件落点、门禁编号与描述一致；§6.6 记录的 `ReadModels/GetStartablePreviewQueryHandler.cs` 缺失确已修复。未发现同一职责双实现、未生效逻辑或失效注释。
+
+**本轮发现的缺陷与修复**：
+
+| 缺陷 | 触发路径 | 修复 |
+| --- | --- | --- |
+| 退回目标为子流程节点时待办计划为空，`WorkflowCompletionOutcomeWriter` 访问 `plan.Tasks[0]` 抛 `IndexOutOfRange`（对外即 HTTP 500） | `CompletionTargetStep` 仅按「已办理 / 上游白名单」放行，而 `WorkflowNextTaskPlanner` 对子流程不产生待办 | 退回分支复用 `WorkflowNextTaskPlanner.EnsureApprovalTarget`；补 1 条 SQLite 回归用例 |
+| 退回到上游网关会把实例误置终态 | 同一白名单会放行网关祖先节点 | 由上一守卫一并覆盖，补 1 条回归断言 |
+| 设计期允许把子流程设为驳回目标，运行期才拒绝 | 前端 `node-validator.ts` 把子流程计入前置可选集合 | 子流程不再进入前置集合，与后端退回口径一致 |
+
+**文档同步**：`docs/PRD/配置治理专项整改方案.md` B-09 中已失效的 `FlowFormDataQueryHandlers.cs:279 / :256-285` 引用，更新为聚合拆分后的 `ReadModels/GetFlowFormDataExportQueryHandler.cs`。
+
+**基线变化**：Workflow 1050 → 1051（新增子流程退回回归用例）；其余套件计数见 §6.5。

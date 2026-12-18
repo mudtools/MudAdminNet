@@ -461,6 +461,44 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 子流程_退回到子流程节点应被拒绝()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var parentId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_sub_parent",
+            BusinessId = "8004",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 2, ["leaveType"] = "annual" }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, parentId, "apply");
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
+        }, default));
+
+        var child = Assert.Single(await ChildInstancesAsync(fsql, parentId));
+        var checkTask = await SingleTaskAsync(fsql, child.Id, "check");
+        _currentUser.LoginUser = User(SubChildApprover);
+        await InTransactionAsync(scope.ServiceProvider, () => engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = checkTask.Id, SkipType = WorkflowSkipType.Pass, Message = "子流程同意",
+            Variables = new Dictionary<string, object?> { ["result"] = "approved" }
+        }, default));
+
+        // 父流程恢复到 after；sub 是它的上游祖先（落点白名单放行），但子流程节点不产生待办
+        var afterTask = await SingleTaskAsync(fsql, parentId, "after");
+        _currentUser.LoginUser = User(SubApprover);
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            InTransactionAsync(scope.ServiceProvider,
+                () => engine.BackProcessAsync(afterTask.Id, "sub", "退回子流程节点", null, default)));
+        Assert.Contains("退回目标节点不是可产生待办", ex.Message);
+    }
+
+    [Fact]
     public async Task 子流程_保存期引用成环与超深链应被拒绝()
     {
         using var scope = _provider!.CreateScope();
