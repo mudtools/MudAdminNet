@@ -46,8 +46,8 @@ public sealed class GetSysUserProfileQueryHandler(IFreeSql fsql, ICurrentUser cu
                 Gender = user.Gender,
                 Avatar = user.Avatar,
                 LoginIp = user.LoginIp,
-                LoginDate = user.LoginDate,
-                DeptName = user.DeptName
+                LoginDate = user.LoginDate
+                // DeptName 由 [Translation] 按 DeptId 回填，此处不再做无效的中转赋值
             },
             RoleGroup = string.Join(',', roles.Select(r => r.RoleName)),
             PostGroup = string.Join(',', postNames)

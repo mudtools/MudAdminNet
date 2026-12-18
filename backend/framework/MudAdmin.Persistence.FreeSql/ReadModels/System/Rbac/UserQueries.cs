@@ -61,11 +61,11 @@ internal static class UserQueries
     }
 
     /// <summary>全部正常角色（源 selectRoleList(status=正常)；非超管目标剔除超管角色）</summary>
-    public static async Task<List<SysRoleVo>> LoadAllRolesAsync(IFreeSql fsql, ICurrentUser currentUser,
-        IDataScopeService dataScope, long targetUserId, CancellationToken cancellationToken)
+    public static async Task<List<SysRoleVo>> LoadAllRolesAsync(ReadScope scope, long targetUserId,
+        CancellationToken cancellationToken)
     {
-        var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
-        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+        var select = scope.Fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
+        select = await select.ApplyDataPermissionAsync(scope.CurrentUser, scope.DataScope,
             a => a.CreateDept, a => a.CreateBy, "system:role:list", cancellationToken);
 
         var entities = await select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime).ToListAsync(cancellationToken);
@@ -77,12 +77,12 @@ internal static class UserQueries
     }
 
     /// <summary>角色用户分页（已分配/未分配共用；限定模式由 <see cref="UserRestrictMode"/> 显式表达）</summary>
-    public static async Task<PageResult<SysUserVo>> PageAssignedAsync(ReadScope scope, PageQuery page,
-        UserPageCriteria criteria, CancellationToken cancellationToken)
+    public static async Task<PageResult<SysUserVo>> PageAssignedAsync(ReadScope scope, UserPageCriteria criteria,
+        CancellationToken cancellationToken)
     {
         var select = await SysUserFilterAssembler.ApplyAsync(scope, criteria, cancellationToken);
 
-        var pageRequest = PageRequest.Of(page);
+        var pageRequest = PageRequest.Of(criteria.Page ?? new PageQuery());
         var total = await select.CountAsync(cancellationToken);
 
         var rows = await select.OrderBy(a => a.UserId)

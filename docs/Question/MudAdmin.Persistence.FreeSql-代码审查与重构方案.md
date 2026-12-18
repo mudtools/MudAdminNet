@@ -262,12 +262,15 @@ public sealed record AiChatContextSpec(
 `IAiChatSessionStore.FindContextAsync(AiChatContextSpec spec, CancellationToken ct)` 单参 + CT。
 
 ```csharp
-// ReadModels/System：读侧上下文 + 分页条件
-internal readonly record struct ReadScope(IFreeSql Fsql, ICurrentUser CurrentUser, IDataScopeService DataScope);
+// ReadModels/System/Rbac：读侧上下文 + 分页条件（落地签名，按实际筛选需求扩充字段）
+public readonly record struct ReadScope(IFreeSql Fsql, ICurrentUser CurrentUser, IDataScopeService DataScope);
 
 public sealed record UserPageCriteria(
-    PageQuery Page, string? UserName, string? Status, string? PhoneNumber, string? Keyword,
-    IReadOnlyList<long> RestrictedUserIds, UserRestrictMode Mode); // All / Include / Exclude
+    PageQuery? Page = null, string? UserName = null, string? NickName = null, string? Status = null,
+    string? PhoneNumber = null, string? Keyword = null, long? UserId = null,
+    DateTime? BeginTime = null, DateTime? EndTime = null, long? DeptId = null, long? ExactDeptId = null,
+    IReadOnlyList<long>? UserIds = null, IReadOnlyList<long>? ExcludeUserIds = null,
+    IReadOnlyList<long>? RestrictedUserIds = null, UserRestrictMode Mode = UserRestrictMode.All);
 
 public enum UserRestrictMode { All, Include, Exclude }
 ```
@@ -292,7 +295,7 @@ Application/Ai/
 
 `IAiChatSessionStore` 新增/保留**原语**方法：`LoadRecentTurnsAsync(scopeKey, maxTurns)` 返回 `AiChatHistoryRow[]`（DTO），`SaveSummaryAsync(...)`。`FindContextAsync` 内部改为：读原语 → `IAiContextBudgetPlanner.Split(...)` → 组装 `AiChatSessionContext`。算法不再依赖 `SysAiChatTurn` 实体，可直接单测。
 
-**涉及文件**：`AiChatSessionStore.cs`（瘦身约 110 行）；新增 `Application/Ai/AiContextBudgetPlanner.cs`；`Ai/*` 装配处注册 planner。
+**涉及文件**：`AiChatSessionStore.cs`（瘦身约 110 行）；新增 `Application/Ai/AiContextBudgetPlanner.cs`；planner 由 `AddMudAdminApplication`（ApplicationExtensions）注册为 Scoped，Persistence 侧不注册也不自建回退实例。
 **迁移步骤**：① 新建 planner，把 `SplitByBudget/ResolveEffectiveBudget/CountTokens` 逻辑**原样平移**（改入参为 DTO）；② Store 改为调用 planner；③ 补 planner 单测（预算边界、证据链、悬空 assistant）；④ 全量回归。
 **验证**：现有会话上下文相关单测**不改断言全绿**（行为等价红线）；新增 planner 边界单测。
 
@@ -477,7 +480,7 @@ private async Task EnsureEnabledAsync<T>(
 
 - **前后端闭环**：本次改动不涉及 HTTP 契约（Controller/DTO/OpenAPI 分组不变），前端零改动；`ISystemDirectory` 保持签名即工作流模块与前端办理人选择无感 → `ContractTests` 黄金报文不受影响。
 - **分层兼容**：P0-2 让 Persistence 适配器经 DI 依赖 Application 的 `IAiContextBudgetPlanner`，方向与「适配器实现应用端口」一致（Persistence 已引用 Application），不触发 `InfrastructureBoundaryTests`；算法离开适配器后满足「适配器只做数据访问」。
-- **DI / 多宿主**：`AiChatSessionStore` 现由 `AddMudAdminPersistence` 注册为 Scoped；planner 需由 `AddMudAdminApplication`（或 Ai 装配）注册，三个宿主均可解析。`SystemDirectory` 拆协作者后，DI 只需注册门面 `ISystemDirectory`，协作者由门面构造注入（避免多注册歧义）。
+- **DI / 多宿主**：`AiChatSessionStore` 现由 `AddMudAdminPersistence` 注册为 Scoped；planner 已由 `AddMudAdminApplication` 注册为 Scoped（Persistence 不再自建回退实例），三个宿主均可解析。`SystemDirectory` 拆协作者后，DI 只需注册门面 `ISystemDirectory`，协作者由门面构造注入（避免多注册歧义）。
 - **契约稳定性**：`IAiChatSessionStore.FindContextAsync` 属 Application 端口签名变更，影响面 = 1 个生产调用方（`MudAdmin.Ai/Chat/Turns/AiHistoryAssembler.cs`）+ 4 处测试装配（`AiChatSessionStoreTests`、`AiTests` 的 Fake 存储、`AiHistoryAssemblerTests`），须同 PR 同步。`ISystemDirectory`/`IQueryHandler` 对外签名**不变**。
 - **风险点**：`AiChatSessionStore` 在单测中手工 `new`（`new AiChatSessionStore(_fsql)`），新增 planner 依赖会破坏装配；应在测试中显式提供 planner（token 计数退化），而不是给生产构造加默认值（会违反「构造依赖必选」的既有门禁风格）。
 
@@ -536,17 +539,32 @@ private async Task EnsureEnabledAsync<T>(
 | 任务 | 状态 | 要点 |
 | --- | --- | --- |
 | P0-1 参数对象化 | 已完成 | `AiChatContextSpec` / `UserPageCriteria` / `ReadScope` 落地，调用点与测试装配同步 |
-| P0-2 预算/压缩上移 | 已完成 | `AiContextBudgetPlanner` 位于 `Application/Ai`，三不变量原样平移；`AiChatSessionStoreTests` 断言未改全绿 |
-| P0-3 SystemDirectory + DeptTree | 已完成 | 门面一行委派；部门树统一到 `DeptTreeHelper`（迁移既有 `DeptTree` 并扩展祖先链口径） |
+| P0-2 预算/压缩上移 | 已完成 | `AiContextBudgetPlanner` 位于 `Application/Ai` 并由 `AddMudAdminApplication` 注册；三不变量原样平移；Store 构造不再自建 planner 回退实例；`AiChatSessionStoreTests` 显式注入 planner，断言未改全绿 |
+| P0-3 SystemDirectory + DeptTree | 已完成 | 门面一行委派；目录/用户/岗位/菜单读路径的部门树统一到 `DeptTreeHelper`（迁移既有 `DeptTree` 并扩展祖先链口径）。带数据权限的 `SysDeptRepository.GetDescendantsAsync`（走 `ScopedSelect`）、带缓存的 `DataScopeService.GetDeptAndChildAsync`、方向相反的祖先链回溯 `ResolveDeptChainAsync` 保留独立实现，属有意的语义/性能差异，未强行合并 |
 | P1-4 用户投影/筛选统一 | 已完成 | `SysUserProjection.ToVo` 单一实现，Page/Export 共用 `SysUserFilter`；新增 Page/Export/Options 一致性单测 |
-| P1-5 用量维度策略化 | 已完成 | 三维度共用 `AggregateAsync`；修复 FreeSql GroupBy 复用污染（按次新建查询）与 NULL 场景键归一；新增三维度口径单测（Sqlite + DisplayOptions，含子行只计 token、空场景降级） |
-| P1-6 仓储样板收敛 | 已完成 | 唯一冲突识别统一到 `DbErrorUtils`（扩展 `indexHint`）；CAS 守护 + 实体可写字段覆盖门禁（`CasUpdateFieldCoverageArchitectureTests`） |
+| P1-5 用量维度策略化 | 已完成 | 三维度共用 `AggregateAsync`；核对确认 GroupBy 始终按次新建查询（改造前后均无复用实例，原文「修复复用污染」表述不确，已修正）；NULL 场景键归一到 `AiUsageScenes.Chat`；新增三维度口径单测（Sqlite + DisplayOptions，含子行只计 token、空场景降级） |
+| P1-6 仓储样板收敛 | 已完成 | 唯一冲突识别统一到 `DbErrorUtils`（已有 `indexHint`，本次再补 SQL Server / Oracle 通用特征）；CAS 守护 + 实体可写字段覆盖门禁（`CasUpdateFieldCoverageArchitectureTests`）；Workflow 侧私有判重副本收口 |
 | P1-7 发件箱拆分 | 已完成 | `OutboxDispatcher` / `OutboxCleaner` 拆分并各自 DI 注册；原派发/清理断言保留 |
 | P2-8 大文件拆分 | 已完成 | ReadModels 全量扫描：无 >300 行或 >3 Handler 的文件；`SysUser`/`AiAsset`/`AiSkill`/`SysDict`/`SysExcelExport`/`AiQuota`/`AiSession`/`SysBillRule`/`SysDept`/`SysMenu`/`SysOss`/`SysRole`/`GenTable`/`JobDiagnosis` 均按职责拆分，命名空间与 Handler 全名不变；共享投影/查询抽 internal 共享件 |
 | P2-9 主体校验模式化 | 已完成 | `EnsureSubjectsEnabledAsync` 三段抽 `EnsureEnabledAsync(ids, errorMessage, fetch, ct)` |
 | P2-10 测试补强 | 已完成 | `AiContextBudgetPlanner`（边界/证据链/悬空 assistant）、`DeptTreeHelper`（祖先链/子树/环形脏数据）、`SysUserProjection` Page/Export 一致性、三维度用量聚合、CAS 三仓储与字段覆盖门禁、唯一约束识别均已纳入 `MudAdmin.UnitTests` |
 
-**收尾门禁（2026-12-18）：**
+**收尾门禁（2026-12-18 收尾复跑，Fast 档）：**
 
-- `./tools/gate.ps1`（Fast）：build + ArchTests(270) + ContractTests + 4 个模块测试 + UnitTests(2576×2 框架，2 例环境跳过) + IntegrationTests(Fast, 588) —— **全部门禁通过**。
+- `./tools/gate.ps1`：build 0 error + ArchTests(285) + ContractTests(176) + 模块测试（AiKnowledge 679/3 跳过、Demo 28、DocumentLibrary 132、Workflow 1051）+ UnitTests(2633×2 框架，2 例环境跳过) + IntegrationTests(Fast, 595/1 跳过)，合计约 262s —— **全部门禁通过**。
 - 说明：P2-8 的「≤300 行 / ≤3 Handler」当前仍为人工/脚本扫描口径，`GodClassArchitectureTests` 未新增 Persistence 切片预算登记（M5 保留）。
+
+**二轮复验修补（2026-12-18，验收执行时落地）：**
+
+| 发现 | 处理 |
+| --- | --- |
+| Store 构造残留 `planner ?? new AiContextBudgetPlanner(tokenCounter)` 回退，生产可能静默换算法 | 删除回退，构造只依赖必选端口；顺带补会话列表单页上限 100 |
+| planner 在 Persistence 装配处自注册 | 移到 `AddMudAdminApplication`，回归「应用端口由应用装配注册」的分层方向 |
+| `UserQueries.PageAssignedAsync` 仍传独立 `PageQuery`，调用点重复组装 | `PageQuery` 并入 `UserPageCriteria`，方法降为 3 参；`LoadAllRolesAsync` 散参收敛为 `ReadScope` |
+| `DbErrorUtils` 缺 SQL Server / Oracle 文案；Workflow 另有一份私有判重 | 补齐两个方言特征；`FlowTaskWriteCoordinator` 删私有副本改调共享工具 |
+| 个人中心 `DeptName = user.DeptName` 为无效中转（该列由 `[Translation]` 回填） | 删除赋值，保留回填路径 |
+| `GenDbTableListQueryHandler` 偏移 `(PageNum-1)*PageSize` 整型溢出，深页静默回首行 | 偏移按 long 计算并夹紧，页大小加上限（预存在缺陷，非本次重构引入） |
+| `JobDiagnosisQueryHandler` 对 `List` 返回值再调 `.ToList()` | 删除冗余调用（行为等价） |
+| `InstallRunnerTests.步骤耗时应落盘到步骤状态` 阈值与注入延迟同为 50ms，Windows 计时器偏差下随机翻红（复跑 3 次中 2 次失败） | 注入延迟提到 200ms、阈值降到 150ms，留出余量；连跑 5 轮稳定通过 |
+
+> 范围外同类提醒：`modules/DocumentLibrary/Core/ReadModels/DocumentQueryHandlers.cs` 的内存分页偏移有相同的溢出面，未纳入本次改动。

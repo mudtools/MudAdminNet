@@ -50,6 +50,9 @@ public static class ApplicationExtensions
         services.AddScoped<AiSkillReferenceGuard>();
         services.AddScoped<AiSkillVersionPublisher>();
 
+        // 上下文预算/压缩算法（纯函数）：AI 会话存储（持久化侧）经此端口复用同一口径，避免算法下沉到适配器
+        services.AddScoped<IAiContextBudgetPlanner, AiContextBudgetPlanner>();
+
         // 提案执行器：按 ToolKey 路由（文档提案先注册；工作流提案由 Workflow 模块注册各自实现）
         services.AddScoped<IAiToolActionExecutor, DocumentToolActionExecutor>();
         // 调度中心提案执行器：触发/暂停/恢复/新建/修改都复用管理端命令与调度端口，不另开写路径

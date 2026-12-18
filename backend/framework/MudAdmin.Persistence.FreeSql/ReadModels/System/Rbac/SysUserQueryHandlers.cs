@@ -73,7 +73,8 @@ public sealed class GetSysUserQueryHandler(
         user.Roles = await UserQueries.LoadRolesByUserAsync(fsql, query.UserId, cancellationToken);
         info.RoleIds = user.Roles.Select(r => r.RoleId).ToList();
         // 可授权角色列表（源 selectRoleList(status=正常)，带数据权限）
-        info.Roles = await UserQueries.LoadAllRolesAsync(fsql, currentUser, dataScope, query.UserId, cancellationToken);
+        info.Roles = await UserQueries.LoadAllRolesAsync(new ReadScope(fsql, currentUser, dataScope), query.UserId,
+            cancellationToken);
 
         if (user.DeptId is { } deptId)
         {

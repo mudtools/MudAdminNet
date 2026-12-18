@@ -1,6 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -38,7 +39,8 @@ public sealed class AiChatSessionStoreTests : IDisposable
         _fsql.CodeFirst.SyncStructure<SysAiChatCompaction>();
         SnowflakeId.Initialize();
         AuditAop.Register(_fsql, TimeProvider.System);
-        _store = new AiChatSessionStore(_fsql);
+        // 显式提供裁剪算法（无 token 计数器，token 口径退化为字符数，与生产未装配计数器时同口径）
+        _store = new AiChatSessionStore(_fsql, new AiContextBudgetPlanner());
     }
 
     public void Dispose()

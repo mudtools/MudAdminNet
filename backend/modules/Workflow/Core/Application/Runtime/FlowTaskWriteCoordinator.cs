@@ -10,6 +10,7 @@ using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -72,7 +73,7 @@ public sealed class FlowTaskWriteCoordinator(
             {
                 await receipts.AddAsync(receipt, ct);
             }
-            catch (Exception ex) when (IsUniqueViolation(ex))
+            catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
             {
                 throw AlreadyProcessed("相同请求正在办理，请稍后重试");
             }
@@ -165,21 +166,4 @@ public sealed class FlowTaskWriteCoordinator(
         JsonArray array => new JsonArray(array.Select(Canonicalize).ToArray()),
         _ => node?.DeepClone()!
     };
-
-    private static bool IsUniqueViolation(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            var message = current.Message;
-            if (message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("duplicate key value violates unique constraint", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("Violation of UNIQUE KEY constraint", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("ORA-00001", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 }

@@ -38,7 +38,7 @@ public sealed class GetJobDiagnosisQueryHandler(
         var failures = await ReadFailureSamplesAsync(name, query.Group, since, cancellationToken);
         var recentStatuses = await ReadRecentStatusesAsync(name, query.Group, since, cancellationToken);
 
-        var clusters = JobExceptionClustering.Cluster(failures).ToList();
+        var clusters = JobExceptionClustering.Cluster(failures);
         var timeline = failures.OrderBy(item => item.OccurredAt).TakeLast(TimelineItems).ToList();
         var hints = ResolveHints(executions, success, failed, recentStatuses, misfireCount);
 

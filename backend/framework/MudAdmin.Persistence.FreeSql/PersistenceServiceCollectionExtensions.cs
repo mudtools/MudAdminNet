@@ -85,9 +85,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiUsageStore, AiUsageStore>();
         services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
         // AI 会话（服务端历史唯一真相）：轮次/会话读写都在持久化侧，Ai 适配器只依赖端口
+        // 其依赖的上下文裁剪算法（IAiContextBudgetPlanner）是应用层纯算法，由 AddMudAdminApplication 注册
         services.AddScoped<IAiChatSessionStore, AiChatSessionStore>();
-        // 上下文裁剪算法（应用层纯算法，会话存储与用量快照共用同一口径）
-        services.AddScoped<IAiContextBudgetPlanner, MudAdmin.Application.Ai.AiContextBudgetPlanner>();
         // AI 工具授权：按角色读取白名单，默认拒绝
         services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
         // AI 工具动作（提议 + 确认两阶段写工具）：提案不写业务数据，确认后才执行

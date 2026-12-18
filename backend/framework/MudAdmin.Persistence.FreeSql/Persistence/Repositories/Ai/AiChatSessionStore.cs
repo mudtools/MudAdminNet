@@ -1,5 +1,4 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Domain;
@@ -15,12 +14,8 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 保证"user + assistant + 会话计数"原子生效。
 /// </para>
 /// </summary>
-public sealed class AiChatSessionStore(IFreeSql fsql, IAiTokenCounter? tokenCounter = null,
-    IAiContextBudgetPlanner? planner = null) : IAiChatSessionStore
+public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner contextPlanner) : IAiChatSessionStore
 {
-    /// <summary>上下文裁剪算法（保底轮次/附件证据链/悬空 assistant 三条不变量均在此处）</summary>
-    private readonly IAiContextBudgetPlanner contextPlanner = planner ?? new AiContextBudgetPlanner(tokenCounter);
-
     /// <summary>会话列表单页上限（防止前端一次拉全表）</summary>
     private const int MaxPageSize = 100;
 

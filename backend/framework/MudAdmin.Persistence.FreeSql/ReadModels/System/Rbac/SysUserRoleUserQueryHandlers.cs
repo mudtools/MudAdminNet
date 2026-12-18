@@ -26,7 +26,8 @@ public sealed class GetSysUserAuthRoleQueryHandler(
 
         var user = await UserQueries.LoadUserVoAsync(fsql, query.UserId, cancellationToken);
         var roleIds = (await UserQueries.LoadRoleIdsAsync(fsql, query.UserId, cancellationToken)).ToHashSet();
-        var roles = await UserQueries.LoadAllRolesAsync(fsql, currentUser, dataScope, query.UserId, cancellationToken);
+        var roles = await UserQueries.LoadAllRolesAsync(new ReadScope(fsql, currentUser, dataScope), query.UserId,
+            cancellationToken);
 
         foreach (var role in roles)
         {
@@ -50,9 +51,9 @@ public sealed class GetSysUserAllocatedPageQueryHandler(
         var userIds = query.RoleId.HasValue
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, cancellationToken)
             : [];
-        return await UserQueries.PageAssignedAsync(new ReadScope(fsql, currentUser, dataScope), query.Page,
-            new UserPageCriteria(UserName: query.UserName, Status: query.Status, PhoneNumber: query.PhoneNumber,
-                Keyword: query.Keyword, RestrictedUserIds: userIds,
+        return await UserQueries.PageAssignedAsync(new ReadScope(fsql, currentUser, dataScope),
+            new UserPageCriteria(Page: query.Page, UserName: query.UserName, Status: query.Status,
+                PhoneNumber: query.PhoneNumber, Keyword: query.Keyword, RestrictedUserIds: userIds,
                 Mode: query.RoleId.HasValue ? UserRestrictMode.Include : UserRestrictMode.All),
             cancellationToken);
     }
@@ -71,9 +72,9 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
         var assigned = query.RoleId.HasValue
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, cancellationToken)
             : [];
-        return await UserQueries.PageAssignedAsync(new ReadScope(fsql, currentUser, dataScope), query.Page,
-            new UserPageCriteria(UserName: query.UserName, Status: query.Status, PhoneNumber: query.PhoneNumber,
-                Keyword: query.Keyword, RestrictedUserIds: assigned,
+        return await UserQueries.PageAssignedAsync(new ReadScope(fsql, currentUser, dataScope),
+            new UserPageCriteria(Page: query.Page, UserName: query.UserName, Status: query.Status,
+                PhoneNumber: query.PhoneNumber, Keyword: query.Keyword, RestrictedUserIds: assigned,
                 Mode: query.RoleId.HasValue ? UserRestrictMode.Exclude : UserRestrictMode.All),
             cancellationToken);
     }

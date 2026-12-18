@@ -17,6 +17,9 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
     /// <summary>系统前缀表（源 GenTableServiceImpl.TABLE_IGNORE），代码生成场景默认不可见</summary>
     private static readonly string[] IgnoredPrefixes = ["sai_", "sj_", "flow_", "gen_"];
 
+    /// <summary>单页上限：表数量级为百级，避免前端传入超大 PageSize 拉全库</summary>
+    private const int MaxPageSize = 500;
+
     public async ValueTask<PageResult<GenTableDbVo>> Handle(GetGenDbTableListQuery query, CancellationToken cancellationToken)
     {
         // 已导入表清单（单数据源；避免重复导入入口仍可见）
@@ -36,9 +39,11 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
             .ToList();
 
         var pageRequest = PageRequest.Of(query.Page);
+        // 偏移按 long 计算并夹紧：PageNum/PageSize 极大时 (PageNum-1)*PageSize 会整型溢出为负，Skip(负数) 静默回到第 1 页
+        var offset = (int)Math.Min((long)(pageRequest.PageNum - 1) * pageRequest.PageSize, int.MaxValue);
         var rows = tables
-            .Skip((pageRequest.PageNum - 1) * pageRequest.PageSize)
-            .Take(pageRequest.PageSize)
+            .Skip(offset)
+            .Take(Math.Min(pageRequest.PageSize, MaxPageSize))
             .ToList();
 
         return PageResult.Build(rows, tables.Count);
