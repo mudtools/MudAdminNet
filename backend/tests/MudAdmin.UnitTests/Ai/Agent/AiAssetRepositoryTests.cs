@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Install;
@@ -114,16 +115,16 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
     private PublishSysAiAgentCommandHandler Publisher(ISysAiAgentRepository agents,
         ISysAiPromptRepository prompts, IAiAgentMcpStore mcp, IAiKnowledgeCatalog? knowledge = null)
         => new(agents, _time, new AiAgentPublishValidator(
-            new AiAgentPublishContextLoader(agents, [], []),
+            new AiAgentPublishContextLoader(agents, new NullAiAgentSubAgentStore(), new NullAiAgentSkillStore()),
             [
                 new PromptPublishRule(prompts),
                 new ModelPublishRule(ModelCatalog()),
                 new KnowledgePublishRule(knowledge is null ? [] : [knowledge],
-                    [Substitute.For<IAiKnowledgeBindingAuthorizer>()]),
+                    Substitute.For<IAiKnowledgeBindingAuthorizer>()),
                 new McpPublishRule(mcp, []),
-                new SubAgentPublishRule(agents, []),
+                new SubAgentPublishRule(agents, new NullAiAgentSubAgentStore()),
                 new SkillPublishRule([], [], [])
-            ]));
+            ]), new NullAiAgentSkillStore());
 
     [Fact]
     public async Task 提示词Key唯一应包含逻辑删除墓碑()
@@ -208,7 +209,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
 
         prompt.UpdateDetails("系统助手", "发布后的新正文", null);
         Assert.True(await prompts.UpdateAsync(prompt));
-        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm), new AiAgentSubAgentStore(uow.Orm));
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm), new AiAgentSubAgentStore(uow.Orm),
+            new NullAiAgentSkillStore());
         var published = await runtime.GetByKeyAsync("test-agent");
         Assert.NotNull(published);
         Assert.Equal("初始正文", published.Config.Prompt.Content);
@@ -248,7 +250,8 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
         var handler = Publisher(agents, prompts, McpStore(uow.Orm), KnowledgeCatalog());
         await handler.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, 1), CancellationToken.None);
 
-        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm), new AiAgentSubAgentStore(uow.Orm));
+        var runtime = new AiAgentRuntimeReader(uow.Orm, _knowledge, McpStore(uow.Orm), new AiAgentSubAgentStore(uow.Orm),
+            new NullAiAgentSkillStore());
         Assert.Empty(await runtime.ListPendingDraftAgentIdsAsync([agent.Id]));
 
         // 与已发布快照完全一致的草稿不算改动（不能因为"有草稿"就误报）

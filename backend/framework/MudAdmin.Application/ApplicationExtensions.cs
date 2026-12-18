@@ -38,7 +38,7 @@ public static class ApplicationExtensions
             services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.McpPublishRule>();
             services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SubAgentPublishRule>();
             services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SkillPublishRule>();
-            services.AddScoped(static provider => new System.AiAgentPublishValidator(
+            services.AddScoped(static provider => new System.AiAsset.AiAgentPublishValidator(
                 provider.GetRequiredService<System.AiAgentPublish.AiAgentPublishContextLoader>(),
                 provider.GetRequiredService<IEnumerable<System.AiAgentPublish.IAiAgentPublishRule>>()));
         }
@@ -64,6 +64,13 @@ public static class ApplicationExtensions
         services.TryAddScoped<IAiMemoryEmbeddingProvider, NullAiMemoryEmbeddingProvider>();
         services.TryAddScoped<IAiContextUsageProvider, NullAiContextUsageProvider>();
         services.TryAddScoped<IAiMemoryVectorSync, NullAiMemoryVectorSync>();
+
+        // AI 资产关系端口的空实现：未装配持久化的宿主（DI 冒烟）同样要能解析命令/查询 Handler；
+        // 真实实现由 AddMudAdminAiAssets 以 AddScoped 追加注册，单注入解析取后者。
+        services.TryAddScoped<System.Ports.IAiAgentSubAgentStore, System.AiAsset.NullAiAgentSubAgentStore>();
+        services.TryAddScoped<System.Ports.IAiAgentSkillStore, System.AiAsset.NullAiAgentSkillStore>();
+        services.TryAddScoped<MudAdmin.Api.Contracts.Ai.IAiKnowledgeBindingAuthorizer,
+            System.AiAsset.NullAiKnowledgeBindingAuthorizer>();
 
         // 自动运行结果投递：引擎终态路径与人工重投命令共用；各宿主经通用装配即可解析，避免漏注导致容器校验失败
         services.TryAddScoped<Ai.Automation.AiAgentRunDeliverer>();

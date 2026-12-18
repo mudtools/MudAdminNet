@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -19,7 +20,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 /// </para>
 /// </summary>
 public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
-    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore = null)
+    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore skillStore)
     : IAiAgentRuntimeReader
 {
     public Task<AiPublishedAgent?> GetAsync(long agentId, CancellationToken ct = default)
@@ -214,15 +215,10 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         return pending;
     }
 
-    /// <summary>技能引用批量读取（版本行 ID）；存储未装配时按无引用处理（兼容未启用 AI 资产的宿主）。</summary>
+    /// <summary>技能引用批量读取（版本行 ID）；未启用 AI 资产时由 Null 实现返回空集合。</summary>
     private async Task<IReadOnlyDictionary<long, IReadOnlyList<long>>> LoadSkillRefsAsync(
         long[] versionIds, CancellationToken ct)
     {
-        if (skillStore is null)
-        {
-            return new Dictionary<long, IReadOnlyList<long>>();
-        }
-
         var bindings = await skillStore.GetBindingsByVersionsAsync(versionIds, ct);
         return bindings.ToDictionary(pair => pair.Key,
             pair => (IReadOnlyList<long>)pair.Value.Select(binding => binding.SkillVersionId).ToArray());
@@ -247,10 +243,10 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         try
         {
             return AiAgentConfigComparer.CompareVersions(published.ConfigJson, draft.ConfigJson,
-                Ids(refs, published.Id), Ids(refs, draft.Id),
-                ServerIds(mcpRefs, published.Id), ServerIds(mcpRefs, draft.Id),
-                Ids(subAgentRefs, published.Id), Ids(subAgentRefs, draft.Id),
-                Ids(skillRefs, published.Id), Ids(skillRefs, draft.Id)).Count > 0;
+                new AiAgentVersionRefs(Ids(refs, published.Id), ServerIds(mcpRefs, published.Id),
+                    Ids(subAgentRefs, published.Id), Ids(skillRefs, published.Id)),
+                new AiAgentVersionRefs(Ids(refs, draft.Id), ServerIds(mcpRefs, draft.Id),
+                    Ids(subAgentRefs, draft.Id), Ids(skillRefs, draft.Id))).Count > 0;
         }
         catch (Exception ex) when (ex is ServiceException or JsonException)
         {

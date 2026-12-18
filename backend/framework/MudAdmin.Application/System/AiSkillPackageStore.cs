@@ -10,6 +10,9 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.System;
 
+/// <summary>技能 ZIP 包上传入参（字节与原始文件名）。</summary>
+public sealed record AiSkillPackageUpload(byte[] ZipBytes, string OriginalName);
+
 /// <summary>技能 ZIP 对象存储读写：上传登记补偿删除，读取还原源 ZIP 字节。</summary>
 public sealed partial class AiSkillPackageStore(
     IOssProviderResolver ossResolver,
@@ -32,12 +35,12 @@ public sealed partial class AiSkillPackageStore(
         return result.Content;
     }
 
-    public async Task<long> UploadAsync(byte[] zipBytes, string originalName, Action<Func<Task>> setCompensation,
+    public async Task<long> UploadAsync(AiSkillPackageUpload upload, Action<Func<Task>> setCompensation,
         CancellationToken ct)
     {
-        using var stream = new MemoryStream(zipBytes, writable: false);
+        using var stream = new MemoryStream(upload.ZipBytes, writable: false);
         var uploaded = await SysOssUploader.UploadAsync(ossResolver, ossRepository, currentUser, timeProvider,
-            ossOptions.Value, stream, zipBytes.LongLength, originalName, "application/zip", ct,
+            ossOptions.Value, stream, upload.ZipBytes.LongLength, upload.OriginalName, "application/zip", ct,
             objectKeyPrefix: "ai-skill", onCompensationFailure: (ex, _, _) => Log.CompensationFailed(logger, ex));
         setCompensation(async () =>
         {
