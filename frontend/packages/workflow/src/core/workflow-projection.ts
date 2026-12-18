@@ -72,16 +72,6 @@ export interface WorkflowTaskCardProjection {
   updateTime?: null | string;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  back: '已退回',
-  cancel: '已撤销',
-  draft: '草稿',
-  finish: '已完成',
-  invalid: '已失效',
-  termination: '已终止',
-  waiting: '审批中',
-};
-
 /** 列表卡片使用的纯投影，不依赖日期库、字典或应用渲染器。 */
 export function projectWorkflowTaskCard(
   item: WorkflowListItem,
@@ -97,10 +87,8 @@ export function projectWorkflowTaskCard(
     flowName,
     id: item.id,
     nodeName: item.nodeName,
-    status:
-      item.flowStatusName?.trim() ||
-      STATUS_LABELS[item.flowStatus ?? ''] ||
-      '未知状态',
+    // 展示真值在后端翻译（wf_business_status）；翻译缺失时不再本地复刻一份中文映射
+    status: item.flowStatusName?.trim() || '未知状态',
     title: item.businessTitle?.trim() || flowName,
     unread,
     updateTime: item.updateTime,

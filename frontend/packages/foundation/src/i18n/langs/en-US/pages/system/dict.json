@@ -9,6 +9,7 @@
     "exportFileName": "Dictionary Type Data",
     "tooltipDictType": "Use English/underscore naming, e.g. sys_normal_disable",
     "typePattern": "Dictionary type can only use English/underscore naming",
+    "typeProtectedTooltip": "This dictionary type is registered as a business enum; its name is the protocol truth and cannot be edited.",
     "deleteRegisteredTip": "This dictionary type is registered as a business enum; its values cannot be deleted. Adjust labels or colors instead."
   },
   "data": {

@@ -147,6 +147,14 @@ async function handleDelete(row: DictType) {
 
 function handleMultiDelete() {
   const rows = getCheckedRows();
+  // 与单删一致：选中项中只要包含已登记类型即整体中止，避免部分删除造成键值口径漂移
+  if (rows.some(isProtected)) {
+    window.modal.warning({
+      title: $t('pages.common.tip'),
+      content: $t('pages.system.dict.type.deleteRegisteredTip'),
+    });
+    return;
+  }
   const ids = rows.map((row: DictType) => row.dictId);
   window.modal.confirm({
     title: $t('pages.common.tip'),

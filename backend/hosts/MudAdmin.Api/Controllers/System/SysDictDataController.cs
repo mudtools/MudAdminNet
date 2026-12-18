@@ -12,6 +12,8 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 
+using System.Globalization;
+
 using MudAdmin.SharedKernel.Log;
 
 using MudAdmin.SharedKernel.Web;
@@ -108,7 +110,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     [HttpGet("version")]
     [ClientAccess("admin,biz", "pc,app")]
     public async Task<R<string>> Version(CancellationToken ct)
-        => R.Ok((await dictChangeNotifier.GetVersionAsync(ct)).ToString());
+        => R.Ok((await dictChangeNotifier.GetVersionAsync(ct)).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>新增字典数据（POST /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
     [HttpPost]

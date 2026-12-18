@@ -128,12 +128,6 @@ export const useDictStore = defineStore('app-dict', () => {
    * select radio checkbox等使用 只能为固定格式{label, value}
    */
   const dictOptionsMap = reactive(new Map<string, DictOption[]>());
-  /**
-   * 进行中的请求占位：保证同一字典在同一时刻只有一个请求。
-   */
-  const dictRequestCache = reactive(
-    new Map<string, Promise<DictData[] | void>>(),
-  );
   /** 每个字典类型的取数状态，供 DictTag 区分“加载中”与“空/失败” */
   const dictStateMap = reactive(new Map<string, DictLoadState>());
   /** 失败重试时间点（epoch ms），冷却期内不再重复请求 */
@@ -159,7 +153,6 @@ export const useDictStore = defineStore('app-dict', () => {
   }
 
   function resetCache() {
-    dictRequestCache.clear();
     dictOptionsMap.clear();
     dictStateMap.clear();
     dictRetryAtMap.clear();
@@ -282,12 +275,12 @@ export const useDictStore = defineStore('app-dict', () => {
     }
 
     dictStateMap.set(dictName, 'loading');
-    const request = Promise.resolve()
+    // 单飞由 dictStateMap 的 loading 态保证；请求结果只写缓存，不再额外维护进行中的 Promise
+    void Promise.resolve()
       .then(() => fetcher(dictName))
       .then((rows) => {
         setDictInfo(dictName, rows, formatNumber);
         dictStateMap.set(dictName, 'ready');
-        return rows;
       })
       .catch((error: unknown) => {
         if (error instanceof UnauthorizedException) {
@@ -299,11 +292,7 @@ export const useDictStore = defineStore('app-dict', () => {
         }
         dictStateMap.set(dictName, 'error');
         dictRetryAtMap.set(dictName, Date.now() + RETRY_COOLDOWN_MS);
-      })
-      .finally(() => {
-        dictRequestCache.delete(dictName);
       });
-    dictRequestCache.set(dictName, request);
 
     return cached;
   }
@@ -369,7 +358,6 @@ export const useDictStore = defineStore('app-dict', () => {
     $reset,
     applyDictChanged,
     dictOptionsMap,
-    dictRequestCache,
     dictRetryAtMap,
     dictStateMap,
     dictVersion,

@@ -150,6 +150,14 @@ async function handleDelete(row: DictData) {
 
 function handleMultiDelete() {
   const rows = getCheckedRows();
+  // 与单删一致：选中项中只要包含已登记类型的字典值即整体中止，保护协议真值
+  if (rows.some(isProtected)) {
+    window.modal.warning({
+      title: $t('pages.common.tip'),
+      content: $t('pages.system.dict.data.deleteRegisteredTip'),
+    });
+    return;
+  }
   const ids = rows.map((row: DictData) => row.dictCode);
   window.modal.confirm({
     title: $t('pages.common.tip'),

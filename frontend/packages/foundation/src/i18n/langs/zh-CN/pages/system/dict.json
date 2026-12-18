@@ -9,6 +9,7 @@
     "exportFileName": "字典类型数据",
     "tooltipDictType": "使用英文/下划线命名, 如:sys_normal_disable",
     "typePattern": "字典类型只能使用英文/下划线命名",
+    "typeProtectedTooltip": "已登记为业务枚举的字典类型名是前后端协议真值，不可修改",
     "deleteRegisteredTip": "该字典类型已登记为业务枚举，键值不可删除；如需调整请联系管理员改标签或颜色"
   },
   "data": {
