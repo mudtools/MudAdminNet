@@ -114,7 +114,7 @@ const {
   selectedModelKey,
 } = runtime;
 
-/** 今日额度受限显性化：任一维度配置了上限即视为受限（0 = 不限），「不限」不占头部空间 */
+/** 今日额度受限：橙色警示标签的判定（0 = 不限的维度），不限时以中性标签常驻展示 */
 const quotaLimited = computed(
   () =>
     !!quota.value &&

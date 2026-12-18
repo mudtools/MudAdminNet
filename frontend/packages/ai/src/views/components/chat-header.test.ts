@@ -250,15 +250,18 @@ describe('ChatHeader 信息分层', () => {
 });
 
 describe('ChatHeader 额度与参数调试收纳', () => {
-  it('额度不限时不占头部空间，受限才以标签显性化', () => {
+  it('额度信息常驻头部：受限橙色警示，不限中性展示，额度不可用不出现', () => {
     const unlimited = mountHeader({
       quotaHint: '今日额度：不限',
       quotaLimited: false,
     });
-    expect(unlimited.text()).not.toContain('今日额度');
+    expect(unlimited.text()).toContain('今日额度：不限');
 
     const limited = mountHeader({ quotaHint: '剩余 3 次', quotaLimited: true });
     expect(limited.text()).toContain('剩余 3 次');
+
+    const missing = mountHeader({ quotaHint: '' });
+    expect(missing.text()).not.toContain('今日额度');
   });
 
   it('今日额度收进详情弹层，额度不可用时不出现', async () => {

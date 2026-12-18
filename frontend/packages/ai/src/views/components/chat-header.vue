@@ -30,7 +30,7 @@ import SamplingOverridePopover from './sampling-override-popover.vue';
  * - 单行：作用域图标 + 标题 + 状态标签（仅检索本库 / 已降级）+ 智能体与模型选择
  *   + 右侧低频入口（窄屏「历史」/「详情」/「更多」），窄屏自动换行；
  * - 次级：上下文条数、活跃窗口、工具数、今日额度收进「详情」Popover，默认不可见；
- *   额度受限时额外以标签显性化，「不限」不占任何空间；
+ *   头部同时常驻额度标签——受限橙色警示、不限中性展示，额度不可用时不出现；
  * - 调试入口：参数调试仅在平台注入 debugSampling（管理端）时出现在右侧；
  * - 危险操作：清空对话收进「更多」菜单，二次确认由调用方负责。
  */
@@ -56,7 +56,7 @@ const props = withDefaults(
     modelOptions: { disabled?: boolean; label: string; value: string }[];
     /** 平台格式化后的今日额度文案；空串表示额度不可用（请求失败/平台未提供） */
     quotaHint?: string;
-    /** 今日额度受限显性化：任一维度配置上限即视为受限，「不限」不占头部空间 */
+    /** 今日额度受限：橙色警示标签；false 时以中性标签展示（含「不限」） */
     quotaLimited?: boolean;
     /** 库内问答锁定作用域时展示当前库名，并隐藏智能体下拉 */
     scopeName?: string;
@@ -223,8 +223,12 @@ const clearDisabled = computed(
       </Tag>
 
       <div class="ml-auto flex shrink-0 items-center gap-1">
-        <!-- 额度受限显性化：不限或额度不可用时标签与详情行都不出现 -->
-        <Tag v-if="quotaLimited && quotaHint" class="m-0" color="orange">
+        <!-- 额度常驻显性化：受限橙色警示，不限中性标签；额度不可用（空文案）时不出现 -->
+        <Tag
+          v-if="quotaHint"
+          class="m-0"
+          :color="quotaLimited ? 'orange' : 'default'"
+        >
           {{ quotaHint }}
         </Tag>
         <SamplingOverridePopover
