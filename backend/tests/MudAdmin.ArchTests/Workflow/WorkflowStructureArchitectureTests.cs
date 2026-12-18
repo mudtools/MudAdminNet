@@ -22,26 +22,18 @@ public sealed class WorkflowStructureArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> SizeWhitelist = [];
 
-    [Fact]
+    [SkippableFact]
     public void 工作流模块单文件不得超过行数上限且白名单只减不增()
     {
         var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", ModuleName);
-        if (!Directory.Exists(moduleRoot))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(moduleRoot), "Workflow 模块已被裁剪，文件行数门禁显式跳过");
 
         var offenders = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(moduleRoot, "*.cs", SearchOption.AllDirectories))
+        foreach (var source in ArchScan.Snapshots(moduleRoot))
         {
-            if (IsBuildOutput(file))
-            {
-                continue;
-            }
-
-            var relative = Path.GetRelativePath(moduleRoot, file).Replace('\\', '/');
-            var lines = File.ReadLines(file).Count();
+            var relative = Path.GetRelativePath(moduleRoot, source.Path).Replace('\\', '/');
+            var lines = source.Lines.Length;
             if (SizeWhitelist.TryGetValue(relative, out var registered))
             {
                 seen.Add(relative);
@@ -75,14 +67,11 @@ public sealed class WorkflowStructureArchitectureTests
     /// 流程引擎必须保持"纯门面"：只做委派，不承载流转逻辑。
     /// 一旦这里开始增长或重新出现分支/异常处理，说明逻辑又回流到门面——应立即抽到 <c>Application/Engine/</c>。
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public void 流程引擎必须保持纯门面()
     {
         var engineFile = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core", "Application", "WorkflowEngine.cs");
-        if (!File.Exists(engineFile))
-        {
-            return;
-        }
+        Skip.If(!File.Exists(engineFile), "Workflow 模块已被裁剪，流程引擎门面门禁显式跳过");
 
         var source = File.ReadAllText(engineFile);
         var lines = source.Split('\n').Length;
@@ -94,14 +83,11 @@ public sealed class WorkflowStructureArchitectureTests
             "WorkflowEngine 只能是委派门面，禁止出现流程控制结构：" + string.Join('、', hits));
     }
 
-    [Fact]
+    [SkippableFact]
     public void 表单用例不得注入流程引擎具体类型()
     {
         var assembly = WorkflowModuleAssembly();
-        if (assembly is null)
-        {
-            return;
-        }
+        Skip.If(assembly is null, "Workflow 模块已被裁剪，表单注入门禁显式跳过");
 
         var engine = assembly.GetType($"MudAdmin.Modules.{ModuleName}.Application.WorkflowEngine", throwOnError: false);
         var facade = assembly.GetType($"MudAdmin.Modules.{ModuleName}.Application.Ports.IWorkflowInstanceFacade", throwOnError: false);
@@ -130,14 +116,11 @@ public sealed class WorkflowStructureArchitectureTests
             + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
-    [Fact]
+    [SkippableFact]
     public void 表单用例应通过端口启动与办理()
     {
         var assembly = WorkflowModuleAssembly();
-        if (assembly is null)
-        {
-            return;
-        }
+        Skip.If(assembly is null, "Workflow 模块已被裁剪，端口调用门禁显式跳过");
 
         var facade = assembly.GetType($"MudAdmin.Modules.{ModuleName}.Application.Ports.IWorkflowInstanceFacade", throwOnError: false);
         Assert.NotNull(facade);
@@ -207,19 +190,15 @@ public sealed class WorkflowStructureArchitectureTests
         "class", "record", "struct", "interface", "enum",
     };
 
-    [Fact]
+    [SkippableFact]
     public void 工作流模块单文件Handler数不得超过上限()
     {
         var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", ModuleName);
-        if (!Directory.Exists(moduleRoot))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(moduleRoot), "Workflow 模块已被裁剪，Handler 数门禁显式跳过");
 
-        var offenders = Directory.EnumerateFiles(moduleRoot, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !IsBuildOutput(file))
-            .Select(file => (relative: Path.GetRelativePath(moduleRoot, file).Replace('\\', '/'),
-                count: CountHandlerDeclarations(File.ReadAllText(file))))
+        var offenders = ArchScan.Snapshots(moduleRoot)
+            .Select(source => (relative: Path.GetRelativePath(moduleRoot, source.Path).Replace('\\', '/'),
+                count: CountHandlerDeclarations(string.Join('\n', source.Lines))))
             .Where(item => item.count > MaxHandlersPerFile)
             .Select(item => $"{item.relative}: {item.count} 个 Handler（上限 {MaxHandlersPerFile}）")
             .ToList();
@@ -238,20 +217,17 @@ public sealed class WorkflowStructureArchitectureTests
         Assert.Equal(MaxHandlersPerFile + 1, CountHandlerDeclarations(sample));
     }
 
-    [Fact]
+    [SkippableFact]
     public void 工作流模块单方法有效行数不超过上限且白名单只减不增()
     {
         var coreDir = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core");
-        if (!Directory.Exists(coreDir))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(coreDir), "Workflow 模块已被裁剪，方法行数门禁显式跳过");
 
         var offenders = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(coreDir, "*.cs", SearchOption.AllDirectories))
+        foreach (var file in ArchScan.Files(coreDir))
         {
-            if (IsBuildOutput(file))
+            if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -558,14 +534,6 @@ public sealed class WorkflowStructureArchitectureTests
         => DependencyTests.ModuleAssemblies.FirstOrDefault(
             a => string.Equals(a.GetName().Name, "MudAdmin.Modules." + ModuleName + ".Core", StringComparison.Ordinal));
 
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-               || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位 backend/，目录深度变化不影响。</summary>
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 }

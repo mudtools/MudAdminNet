@@ -110,7 +110,7 @@ public sealed class InstallSeedingBoundaryTests
         foreach (var project in new[] { Seeding, Install })
         {
             var root = Path.Combine(BackendRoot(), "framework", project);
-            foreach (var file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories).Where(path => !IsBuildOutput(path)))
+            foreach (var file in ArchScan.Files(root).Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
             {
                 if (pattern.IsMatch(File.ReadAllText(file)))
                 {
@@ -145,8 +145,8 @@ public sealed class InstallSeedingBoundaryTests
 
             // 组合根内部不得再出现其它程序集的命名空间；下沉的字段加密实现保留原命名空间，明确豁免
             var encryptionDirectory = $"{Path.DirectorySeparatorChar}Serialization{Path.DirectorySeparatorChar}Encryption{Path.DirectorySeparatorChar}";
-            var offenders = Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories)
-                .Where(path => !IsBuildOutput(path))
+            var offenders = ArchScan.Files(directory)
+                .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
                 .Where(path => !path.Contains(encryptionDirectory, StringComparison.Ordinal))
                 .Select(path => (Path: path, Declaration: Regex.Match(File.ReadAllText(path), @"^\s*namespace\s+([\w.]+)\s*;", RegexOptions.Multiline)))
                 .Where(item => item.Declaration.Success)
@@ -166,7 +166,8 @@ public sealed class InstallSeedingBoundaryTests
         var seedTools = new HashSet<string>(StringComparer.Ordinal) { "SeedDiff", "SeedSmoke" };
         var seedAllowed = new HashSet<string>(StringComparer.Ordinal) { Seeding, "MudAdmin.Persistence.FreeSql" };
         var offenders = new List<string>();
-        foreach (var csproj in Directory.GetFiles(Path.Combine(BackendRoot(), "tools"), "*.csproj", SearchOption.AllDirectories))
+        foreach (var csproj in ArchScan.Files(Path.Combine(BackendRoot(), "tools"))
+                     .Where(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
         {
             var project = Path.GetFileNameWithoutExtension(csproj);
             foreach (var reference in ProjectReferences(csproj))
@@ -198,7 +199,8 @@ public sealed class InstallSeedingBoundaryTests
         var pattern = new Regex(@"IServiceCollection\s+AddMudAdminInfrastructure\s*\(", RegexOptions.Compiled);
         var offenders = new List<string>();
         var definitions = 0;
-        foreach (var file in Directory.GetFiles(BackendRoot(), "*.cs", SearchOption.AllDirectories).Where(path => !IsBuildOutput(path)))
+        foreach (var file in ArchScan.Files(BackendRoot())
+                     .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
         {
             var normalized = file.Replace('\\', '/');
             if (!normalized.Contains("/backend/", StringComparison.OrdinalIgnoreCase))
@@ -316,7 +318,8 @@ public sealed class InstallSeedingBoundaryTests
                 continue;
             }
 
-            foreach (var csproj in Directory.GetFiles(dir, "*.csproj", SearchOption.AllDirectories).Where(path => !IsBuildOutput(path)))
+            foreach (var csproj in ArchScan.Files(dir)
+                         .Where(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
             {
                 yield return csproj;
             }
@@ -329,23 +332,5 @@ public sealed class InstallSeedingBoundaryTests
             .Where(v => v is not null)
             .Select(v => v!);
 
-    private static bool IsBuildOutput(string path)
-        => path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-           || path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}");
-
-    private static string BackendRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return Path.Combine(directory.FullName, "backend");
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位 backend/MudAdmin.slnx");
-    }
+    private static string BackendRoot() => ArchScan.BackendRoot;
 }

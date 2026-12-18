@@ -46,11 +46,35 @@ public sealed class CasUpdateFieldCoverageArchitectureTests
     private static readonly Regex IgnoredIdentifier = new(@"""(\w+)""", RegexOptions.Compiled);
 
     [Fact]
+    public void 映射与更新判据应命中典型样本()
+    {
+        Assert.True(UpdateSignature.IsMatch("async Task<bool> UpdateAsync(SysAiAgent entity, CancellationToken ct)"));
+        Assert.True(SetField.IsMatch(".Set(a => a.AgentKey, entity.AgentKey)"));
+
+        const string mapping = """
+            Map<SysAiAgent>(fsql, "sys_ai_agent", ["CreateDept"], a =>
+            {
+                a.Property(p => p.Id).IsPrimary(true);
+                a.Property(p => p.AgentKey).UpdateProperty(true);
+            });
+            """;
+        var block = MapBlock.Match(mapping);
+        Assert.True(block.Success);
+        Assert.Equal("SysAiAgent", block.Groups["entity"].Value);
+        Assert.Contains("CreateDept", block.Groups["ignores"].Value, StringComparison.Ordinal);
+
+        var property = PropertyDecl.Match(mapping[block.Index..]);
+        Assert.Equal("Id", property.Groups[1].Value);
+        Assert.Contains("IsPrimary(true)", property.Groups["tail"].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 显式CAS更新的Set清单应覆盖实体全部业务字段()
     {
         var root = LocateBackendRoot();
         var repositoriesDir = Path.Combine(root, "framework", "MudAdmin.Persistence.FreeSql", "Persistence", "Repositories");
         var mappings = LoadMappings(root);
+        Assert.True(mappings.Count > 0, "实体映射目录未解析出任何映射声明，映射判据可能已失配");
 
         var files = Directory.EnumerateFiles(repositoriesDir, "*.cs", SearchOption.AllDirectories).ToList();
         Assert.True(files.Count > 0, $"仓储目录未扫描到任何 .cs 文件：{repositoriesDir}");
@@ -155,19 +179,5 @@ public sealed class CasUpdateFieldCoverageArchitectureTests
         return tail.Contains("});", StringComparison.Ordinal);
     }
 
-    private static string LocateBackendRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return Path.Combine(directory.FullName, "backend");
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位 backend/（MudAdmin.slnx）");
-    }
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 }

@@ -14,12 +14,12 @@ namespace MudAdmin.ArchTests;
 /// </summary>
 public sealed class ConfigConsumptionArchitectureTests
 {
-    /// <summary>允许裸读配置原文的文件（启动期守卫/自检/安装探测/配置基础设施，其语义就是"看部署实际写了什么"）</summary>
+    /// <summary>允许裸读配置原文的文件（启动期守卫/自检/安装探测/配置基础设施，其语义就是"看部署实际写了什么"；条目锚定到工程目录防同名文件误豁免）</summary>
     private static readonly string[] RawReadWhitelist =
     [
         // 启动自检上下文：全仓唯一允许直接读原始配置字符串的位置（规则类一律经它访问）
-        "/Configuration/Consistency/ConfigCheckContext.cs",
-        "/Configuration/ConfigFileExtensions.cs",
+        "/MudAdmin.Hosting/Configuration/Consistency/ConfigCheckContext.cs",
+        "/MudAdmin.Hosting/Configuration/ConfigFileExtensions.cs",
         // 安装探测必须比对部署文件里的现值（连接串/向量提供方）才能判定是否需要重启提示
         "/MudAdmin.Install/Probing/InstallSpecNormalizer.cs",
         // 安装期把开发/部署密钥写进 sys_config 快照，必须读原始值
@@ -51,11 +51,12 @@ public sealed class ConfigConsumptionArchitectureTests
     };
 
     /// <summary>
-    /// 匹配配置裸读（<c>configuration["Section:Key"]</c> 与 <c>configuration.GetValue[&lt;T&gt;]("Section:Key", …)</c>）：
+    /// 匹配配置裸读（<c>configuration["Section:Key"]</c> 与 <c>configuration.GetValue[&lt;T&gt;]("Section:Key", …)</c>，
+    /// 以及 <c>.GetSection("X")["Y"]</c> 的链式逃逸口）：
     /// 历史上只覆盖索引器形态，导致 <c>GetValue</c> 成为治理逃逸口（B-09）。
     /// </summary>
     private static readonly Regex RawReadPattern = new(
-        "\\b_?[Cc]onfiguration(\\[[\"']|\\.GetValue(<[^>]+>)?\\(\\s*[\"'])[A-Za-z][A-Za-z0-9]*:[A-Za-z]",
+        "\\b_?[Cc]onfiguration(\\[[\"']|\\.GetValue(<[^>]+>)?\\(\\s*[\"'])[A-Za-z][A-Za-z0-9]*:[A-Za-z]|\\.GetSection\\(\\s*[\"'][A-Za-z][^\"']*['\"]\\s*\\)\\s*\\[",
         RegexOptions.Compiled);
 
     /// <summary>金丝雀自证：判据本身必须在样本上命中，否则门禁会静默失效</summary>
@@ -67,6 +68,7 @@ public sealed class ConfigConsumptionArchitectureTests
         Assert.Matches(RawReadPattern, "builder.Configuration[\"Message:Enabled\"]");
         Assert.Matches(RawReadPattern, "var rows = configuration.GetValue(\"Workflow:FormData:ExportMaxRows\", 10000);");
         Assert.Matches(RawReadPattern, "var key = configuration.GetValue<string>(\"Jwt:IssuerSigningKey\");");
+        Assert.Matches(RawReadPattern, "var url = configuration.GetSection(\"Oss\")[\"RootPath\"];");
         // 允许的形态：Getting typed options / GetSection 绑定不参与判定
         Assert.DoesNotMatch(RawReadPattern, "services.Configure<JwtOptions>(configuration.GetSection(\"Jwt\"));");
         Assert.DoesNotMatch(RawReadPattern, "var value = configuration.GetSection(\"Oss\").Get<OssOptions>();");
@@ -75,46 +77,41 @@ public sealed class ConfigConsumptionArchitectureTests
     [Fact]
     public void 业务代码不得裸读配置节()
     {
-        var root = FindRepositoryRoot();
         // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 覆盖全部四个宿主（AppHost 是 Aspire 编排，不属于配置治理范围）
         string[] sourceDirectories =
         [
-            Path.Combine(root, "backend", "framework"),
-            Path.Combine(root, "backend", "modules"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.Api"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker"),
-            Path.Combine(root, "backend", "hosts", "MudAdmin.Worker")
+            Path.Combine(ArchScan.BackendRoot, "framework"),
+            Path.Combine(ArchScan.BackendRoot, "modules"),
+            Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.Api"),
+            Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.JobWorker"),
+            Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.AiWorker"),
+            Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.Worker")
         ];
         var offenders = new List<string>();
+        var scanned = 0;
 
         foreach (var sourceDirectory in sourceDirectories.Where(Directory.Exists))
         {
-            foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories))
+            foreach (var source in ArchScan.Snapshots(sourceDirectory))
             {
-                if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                    || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var normalized = file.Replace('\\', '/');
+                var normalized = source.Path.Replace('\\', '/');
                 if (RawReadWhitelist.Any(allowed => normalized.EndsWith(allowed, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
 
-                var lines = File.ReadAllLines(file);
-                for (var index = 0; index < lines.Length; index++)
+                scanned++;
+                for (var index = 0; index < source.Lines.Length; index++)
                 {
-                    if (RawReadPattern.IsMatch(lines[index]))
+                    if (RawReadPattern.IsMatch(source.Lines[index]))
                     {
-                        offenders.Add($"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{index + 1} {lines[index].Trim()}");
+                        offenders.Add($"{Path.GetRelativePath(ArchScan.RepositoryRoot, source.Path).Replace('\\', '/')}:{index + 1} {source.Lines[index].Trim()}");
                     }
                 }
             }
         }
 
+        Assert.True(scanned > 500, $"扫描文件数异常（{scanned}），禁止「扫不到文件 = 通过」。");
         Assert.True(offenders.Count == 0,
             "配置节必须经 IOptions 绑定读取（GetSection(...).Get<T>() 或注入 IOptions<T>），" +
             "禁止 configuration[\"Section:Key\"] / configuration.GetValue(\"Section:Key\") 裸读；" +
@@ -314,19 +311,5 @@ public sealed class ConfigConsumptionArchitectureTests
         AllowTrailingCommas = true
     };
 
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    private static string FindRepositoryRoot() => ArchScan.RepositoryRoot;
 }

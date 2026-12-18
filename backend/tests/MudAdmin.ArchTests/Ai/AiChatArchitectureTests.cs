@@ -307,11 +307,7 @@ public sealed class AiChatArchitectureTests
         => string.Equals(Path.GetFileName(file), name, StringComparison.Ordinal);
 
     private static IEnumerable<string> SourceFiles(string root)
-        => Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Where(static path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar,
-                           StringComparison.Ordinal)
-                       && !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar,
-                           StringComparison.Ordinal));
+        => ArchScan.EnumerateFiles(root, "*.cs");
 
     private static int CountOccurrences(string text, string token)
     {
@@ -326,23 +322,9 @@ public sealed class AiChatArchitectureTests
         return count;
     }
 
-    private static string AiRoot() => Path.Combine(Root(), "backend", "framework", "MudAdmin.Ai");
+    private static string AiRoot() => Path.Combine(ArchScan.BackendRoot, "framework", "MudAdmin.Ai");
 
-    private static string Root()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    private static string Root() => ArchScan.RepositoryRoot;
 
     private sealed class CanaryDefaultCtor(string value = "x")
     {

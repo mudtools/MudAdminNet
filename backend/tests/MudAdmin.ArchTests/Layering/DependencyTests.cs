@@ -309,17 +309,14 @@ public class DependencyTests
     }
 
     /// <summary>每个领域事件必须有消费者（避免"僵尸事件"与 MSG0005 告警）；事件与消费者均含模块</summary>
-    [Fact]
+    [SkippableFact]
     public void 每个领域事件必须有消费者()
     {
         var events = DomainEntitiesAndEvents()
             .Where(t => t is { IsClass: true, IsAbstract: false }
                         && typeof(MudAdmin.SharedKernel.Domain.IDomainEvent).IsAssignableFrom(t))
             .ToList();
-        if (events.Count == 0)
-        {
-            return;
-        }
+        Skip.If(events.Count == 0, "未发现任何领域事件（模块可能已裁剪），事件消费者门禁显式跳过");
 
         var handled = new[] { Infrastructure, Persistence, Platform, Api }.Concat(ModuleAssemblies)
             .SelectMany(assembly => assembly.GetTypes())

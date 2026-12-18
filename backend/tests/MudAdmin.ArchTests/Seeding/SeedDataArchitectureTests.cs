@@ -18,10 +18,7 @@ public sealed class SeedDataArchitectureTests
             $"db/seeds 目录已废弃：种子必须改为 C# 类实例声明（{seedDirectory}）");
 
         var dbDirectory = Path.Combine(root, "db");
-        if (!Directory.Exists(dbDirectory))
-        {
-            return;
-        }
+        Assert.True(Directory.Exists(dbDirectory), $"db 目录不存在，仓库根锚点断裂（{dbDirectory}）");
 
         var straySql = Directory.EnumerateFiles(dbDirectory, "*.sql", SearchOption.AllDirectories)
             .Select(path => path.Replace('\\', '/'))
@@ -34,20 +31,6 @@ public sealed class SeedDataArchitectureTests
             "db 目录下只允许 db/quartz 的结构 DDL；种子脚本必须迁入代码：\n  " + string.Join("\n  ", straySql));
     }
 
-    /// <summary>从测试输出目录向上查找仓库根（含 <c>backend/MudAdmin.slnx</c>）。</summary>
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位仓库根。</summary>
+    private static string FindRepositoryRoot() => ArchScan.RepositoryRoot;
 }

@@ -13,34 +13,28 @@ public class DateTimeArchitectureTests
         RegexOptions.Compiled);
 
     [Fact]
+    public void 本地时钟判据应命中违规样本且不误伤UTC原语()
+    {
+        Assert.Matches(LocalClock, "var t = DateTime.Now;");
+        Assert.Matches(LocalClock, "var d = DateTime.Today;");
+        Assert.Matches(LocalClock, "var o = DateTimeOffset.Now;");
+        Assert.DoesNotMatch(LocalClock, "var t = DateTime.UtcNow;");
+        Assert.DoesNotMatch(LocalClock, "var t = timeProvider.GetUtcNow();");
+    }
+
+    [Fact]
     public void 生产代码不得使用本地时钟原语()
     {
-        var root = LocateBackendRoot();
         var offenders = new List<string>();
+        var scanned = 0;
 
-        foreach (var projectRoot in new[]
-                 {
-                     "framework", "modules",
-                     Path.Combine("hosts", "MudAdmin.Api"),
-                     Path.Combine("hosts", "MudAdmin.JobWorker"),
-                     Path.Combine("hosts", "MudAdmin.AiWorker")
-                 })
+        foreach (var directory in SourceDirectories())
         {
-            var directory = Path.Combine(root, projectRoot);
-            if (!Directory.Exists(directory))
+            foreach (var file in ArchScan.Snapshots(directory))
             {
-                continue;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
-            {
-                if (IsBuildOutput(file))
-                {
-                    continue;
-                }
-
+                scanned++;
                 var lineNumber = 0;
-                foreach (var line in File.ReadLines(file))
+                foreach (var line in file.Lines)
                 {
                     lineNumber++;
                     if (IsComment(line))
@@ -50,22 +44,26 @@ public class DateTimeArchitectureTests
 
                     if (LocalClock.IsMatch(line))
                     {
-                        offenders.Add($"{Path.GetRelativePath(root, file)}:{lineNumber} → {line.Trim()}");
+                        offenders.Add($"{Path.GetRelativePath(ArchScan.BackendRoot, file.Path)}:{lineNumber} → {line.Trim()}");
                     }
                 }
             }
         }
 
+        Assert.True(scanned > 300, $"扫描文件数异常（{scanned}），禁止「扫不到文件 = 通过」。");
         Assert.True(offenders.Count == 0,
             "发现本地时钟原语，请改用 TimeProvider 或 DateTime.UtcNow：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
 
-    private static bool IsBuildOutput(string path)
+    private static IEnumerable<string> SourceDirectories()
     {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
+        yield return Path.Combine(ArchScan.BackendRoot, "framework");
+        yield return Path.Combine(ArchScan.BackendRoot, "modules");
+        foreach (var host in ArchScan.ExecutionHosts)
+        {
+            yield return ArchScan.HostRoot(host);
+        }
     }
 
     private static bool IsComment(string line)
@@ -75,8 +73,4 @@ public class DateTimeArchitectureTests
             || trimmed.StartsWith('*')
             || trimmed.StartsWith("/*", StringComparison.Ordinal);
     }
-
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 }

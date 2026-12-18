@@ -30,7 +30,7 @@ public sealed class CommentHygieneArchitectureTests
     public void 注释不得包含工单号或章节号()
     {
         var offenders = new List<string>();
-        foreach (var file in EnumerateSourceFiles())
+        foreach (var file in ScannedFiles.Value)
         {
             for (var index = 0; index < file.Lines.Length; index++)
             {
@@ -55,7 +55,7 @@ public sealed class CommentHygieneArchitectureTests
     public void 注释不得使用装饰线()
     {
         var offenders = new List<string>();
-        foreach (var file in EnumerateSourceFiles())
+        foreach (var file in ScannedFiles.Value)
         {
             for (var index = 0; index < file.Lines.Length; index++)
             {
@@ -75,7 +75,7 @@ public sealed class CommentHygieneArchitectureTests
     public void 连续注释块不得超过上限()
     {
         var offenders = new List<string>();
-        foreach (var file in EnumerateSourceFiles())
+        foreach (var file in ScannedFiles.Value)
         {
             var maxSlash = 0;
             var maxDoc = 0;
@@ -123,7 +123,7 @@ public sealed class CommentHygieneArchitectureTests
     public void 单文件文档指针不得超过两处()
     {
         var offenders = new List<string>();
-        foreach (var file in EnumerateSourceFiles())
+        foreach (var file in ScannedFiles.Value)
         {
             var refs = 0;
             for (var index = 0; index < file.Lines.Length; index++)
@@ -149,7 +149,7 @@ public sealed class CommentHygieneArchitectureTests
     public void 注释行不得超过140字符()
     {
         var offenders = new List<string>();
-        foreach (var file in EnumerateSourceFiles())
+        foreach (var file in ScannedFiles.Value)
         {
             for (var index = 0; index < file.Lines.Length; index++)
             {
@@ -168,7 +168,7 @@ public sealed class CommentHygieneArchitectureTests
     [Fact]
     public void 扫描必须命中真实源码树()
     {
-        var files = EnumerateSourceFiles().ToList();
+        var files = ScannedFiles.Value;
         Assert.True(files.Count > 1000, $"扫描文件数异常（{files.Count}），禁止「扫不到文件 = 通过」。");
     }
 
@@ -298,9 +298,12 @@ public sealed class CommentHygieneArchitectureTests
         return count;
     }
 
+    private static readonly Lazy<IReadOnlyList<SourceFile>> ScannedFiles =
+        new(() => EnumerateSourceFiles().ToList());
+
     private static IEnumerable<SourceFile> EnumerateSourceFiles()
     {
-        var root = LocateBackendRoot();
+        var root = ArchScan.BackendRoot;
         string[] directories =
         [
             "framework",
@@ -310,7 +313,6 @@ public sealed class CommentHygieneArchitectureTests
             "tools"
         ];
 
-        var files = new List<SourceFile>();
         foreach (var directory in directories)
         {
             var path = Path.Combine(root, directory);
@@ -319,53 +321,25 @@ public sealed class CommentHygieneArchitectureTests
                 continue;
             }
 
-            foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
+            foreach (var source in ArchScan.Snapshots(path))
             {
-                if (IsBuildOutput(file) || IsSelf(file))
+                if (IsSelf(source.Path))
                 {
                     continue;
                 }
 
-                files.Add(ReadFile(root, file));
+                var (isComment, isDoc) = ClassifyLines(source.Lines);
+                yield return new SourceFile(
+                    Path.GetRelativePath(root, source.Path).Replace('\\', '/'),
+                    source.Lines,
+                    isComment,
+                    isDoc);
             }
         }
-
-        return files;
-    }
-
-    private static SourceFile ReadFile(string root, string file)
-    {
-        var lines = File.ReadAllLines(file);
-        var (isComment, isDoc) = ClassifyLines(lines);
-        return new SourceFile(Path.GetRelativePath(root, file).Replace('\\', '/'), lines, isComment, isDoc);
-    }
-
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsSelf(string file)
         => string.Equals(Path.GetFileName(file), "CommentHygieneArchitectureTests.cs", StringComparison.Ordinal);
-
-    /// <summary>bin/Debug/net10.0/ 向上定位 backend/（与 DependencyTests / DateTimeArchitectureTests 一致）</summary>
-    private static string LocateBackendRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return Path.Combine(directory.FullName, "backend");
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位 backend/（MudAdmin.slnx）");
-    }
 
     private sealed record SourceFile(string RelativePath, string[] Lines, bool[] IsComment, bool[] IsDoc);
 }

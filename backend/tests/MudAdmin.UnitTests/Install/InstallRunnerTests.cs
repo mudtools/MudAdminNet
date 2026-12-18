@@ -113,13 +113,14 @@ public sealed class InstallRunnerTests
     public async Task 步骤耗时应落盘到步骤状态()
     {
         var harness = CreateHarness();
-        harness.SetDelay(InstallSteps.Schema, TimeSpan.FromMilliseconds(50));
+        // 起止时间戳经异步续体采样，高负载下测量值可低于设定延迟（曾测得 39/50ms），下界取一半容差防抖动假红
+        harness.SetDelay(InstallSteps.Schema, TimeSpan.FromMilliseconds(200));
 
         await harness.Runner.RunAsync(harness.Context, runSlotAcquired: false, CancellationToken.None);
 
         var persisted = await harness.Journal.LoadStateAsync(CancellationToken.None);
         var schema = persisted!.Steps.Single(step => step.Key == InstallSteps.Schema);
-        Assert.True(schema.ElapsedMs >= 50, $"实际耗时 {schema.ElapsedMs} ms");
+        Assert.True(schema.ElapsedMs >= 100, $"实际耗时 {schema.ElapsedMs} ms");
     }
 
     [Fact]
