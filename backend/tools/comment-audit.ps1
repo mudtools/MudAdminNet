@@ -6,7 +6,7 @@
     扫描 backend/{framework,modules,hosts,tests,tools} 下的 .cs（排除 bin/obj），统计：
       总量与按目录分解、/// 与 // 分解、连续注释块分布、Top 20 文件、docs/ 引用分布、
       禁用标记（工单号/里程碑号/章节号）、装饰线、超长行、入口层 Program.cs 密度。
-    只做度量，不做判定：规则权威在 tests/MudAdmin.ArchTests/CommentHygieneArchitectureTests.cs；
+    只做度量，不做判定：规则权威在 tests/MudAdmin.ArchTests/SourceHygiene/CommentHygieneArchitectureTests.cs；
     本脚本退出码永不因指标超阈值而非零（0 正常 / 2 参数错误）。
 
 .PARAMETER Format
