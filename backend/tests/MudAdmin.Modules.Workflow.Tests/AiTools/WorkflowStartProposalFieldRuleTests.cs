@@ -12,6 +12,10 @@ public sealed class WorkflowStartProposalFieldRuleTests
 {
     private static readonly DateTime Now = new(2026, 12, 14, 9, 30, 0, DateTimeKind.Unspecified);
 
+    private static readonly int[] AllowedTagValues = [0, 1];
+    private static readonly int[] DeniedTagValues = [0, 9];
+    private static readonly string[] ExpectedTagTexts = ["0", "1"];
+
     private const string Schema = """
         {
           "rule": [
@@ -82,13 +86,13 @@ public sealed class WorkflowStartProposalFieldRuleTests
         Assert.False(denied);
         Assert.Contains("级别", error, StringComparison.Ordinal);
 
-        Assert.True(WorkflowStartProposalFieldRule.TryNormalize(Field("tags"), new[] { 0, 1 }, Now,
+        Assert.True(WorkflowStartProposalFieldRule.TryNormalize(Field("tags"), AllowedTagValues, Now,
             out var tags, out _));
         var tagValues = (tags as IReadOnlyList<object?>)!.Select(item =>
             Convert.ToString(item, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        Assert.Equal(new[] { "0", "1" }, tagValues);
+        Assert.Equal(ExpectedTagTexts, tagValues);
 
-        Assert.False(WorkflowStartProposalFieldRule.TryNormalize(Field("tags"), new[] { 0, 9 }, Now,
+        Assert.False(WorkflowStartProposalFieldRule.TryNormalize(Field("tags"), DeniedTagValues, Now,
             out _, out var multiError));
         Assert.Contains("标签", multiError, StringComparison.Ordinal);
     }

@@ -13,6 +13,8 @@ namespace MudAdmin.UnitTests.Install;
 /// </summary>
 public sealed class InstallStatusServiceTests
 {
+    private static readonly string[] DeployModes = ["single", "managed"];
+
     [Fact]
     public void 配置声明托管模式时应进入托管形态且不写配置()
     {
@@ -33,7 +35,7 @@ public sealed class InstallStatusServiceTests
         var precheck = service.BuildPrecheckVo(localRequest: false);
 
         // 本机可写时为单机部署；容器环境下由 IsManagedMode 命中托管，二者必居其一
-        Assert.Contains(precheck.Mode, new[] { "single", "managed" });
+        Assert.Contains(precheck.Mode, DeployModes);
         Assert.Equal(service.Mode, precheck.Mode);
         Assert.True(precheck.TokenRequired);
         Assert.Equal(clock.GetUtcNow(), precheck.ServerTime);

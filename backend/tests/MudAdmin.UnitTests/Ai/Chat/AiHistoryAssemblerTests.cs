@@ -43,7 +43,7 @@ public sealed class AiHistoryAssemblerTests
 
     private static readonly AiPublishedAgent Agent = new(1, 2, "a", "助手", null, 1, "hash",
         new AiAgentSnapshot(AiAgentModes.SingleAgent, "m1",
-            new AiAgentPromptSnapshot("k", 0, null), new AiAgentModelParameters(),
+            new AiAgentPromptSnapshot("k", 0, string.Empty), new AiAgentModelParameters(),
             new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(),
             new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()), [10]);
 
@@ -54,7 +54,7 @@ public sealed class AiHistoryAssemblerTests
         new AiAgentKnowledgeConfig());
 
     private static AiTurnPreparedInput Input(bool preview = false)
-        => new("你好", [], null, preview, "session-1", 1, null, null, null, null);
+        => new("你好", [], string.Empty, preview, "session-1", 1, null, null, null, null);
 
     [Fact]
     public async Task 上下文代际重置时发起点重置命令()

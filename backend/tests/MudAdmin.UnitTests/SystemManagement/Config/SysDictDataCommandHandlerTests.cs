@@ -16,6 +16,8 @@ namespace MudAdmin.UnitTests.SystemManagement.Config;
 /// </summary>
 public class SysDictDataCommandHandlerTests
 {
+    private static readonly string[] ChangedTypes = ["sys_user_gender"];
+
     // 新增
 
     [Fact]
@@ -45,7 +47,7 @@ public class SysDictDataCommandHandlerTests
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 1 && list[0].DictLabel == "男"),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
         await notifier.Received(1).NotifyChangedAsync(
-            Arg.Is<IReadOnlyCollection<string>>(types => types.SequenceEqual(new[] { "sys_user_gender" })),
+            Arg.Is<IReadOnlyCollection<string>>(types => types.SequenceEqual(ChangedTypes)),
             Arg.Any<CancellationToken>());
     }
 

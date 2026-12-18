@@ -24,7 +24,7 @@ public sealed class AiMemoryAugmenterTests
             : new AiAgentBasicConfig(Memory: new AiAgentMemoryConfig(memoryEnabled.Value));
         return new AiPublishedAgent(1, 2, "a", "助手", null, 1, "hash",
             new AiAgentSnapshot(AiAgentModes.SingleAgent, "m1",
-                new AiAgentPromptSnapshot("k", 0, null), new AiAgentModelParameters(),
+                new AiAgentPromptSnapshot("k", 0, string.Empty), new AiAgentModelParameters(),
                 new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(),
                 new AiAgentOrchestrationConfig(), basic), [10]);
     }
@@ -56,7 +56,7 @@ public sealed class AiMemoryAugmenterTests
     }
 
     private static AiTurnPreparedInput Input(bool preview = false)
-        => new("你好", [], null, preview, "session-1", 1, null, null, null, null);
+        => new("你好", [], string.Empty, preview, "session-1", 1, null, null, null, null);
 
     [Fact]
     public async Task 预览模式不召回记忆()

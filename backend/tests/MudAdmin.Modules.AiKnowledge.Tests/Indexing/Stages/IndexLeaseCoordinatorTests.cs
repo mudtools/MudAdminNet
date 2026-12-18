@@ -137,7 +137,7 @@ public sealed class IndexLeaseCoordinatorTests
             });
 
         var completed = await CreateCoordinator().CompleteAsync(_lease, SampleChunks(), target, null, null,
-            "digest", null, CancellationToken.None);
+            "digest", null!, CancellationToken.None);
 
         Assert.True(completed);
         Assert.NotNull(captured);

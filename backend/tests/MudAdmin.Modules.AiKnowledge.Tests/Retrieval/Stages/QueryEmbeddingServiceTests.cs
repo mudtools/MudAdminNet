@@ -13,6 +13,8 @@ public sealed class QueryEmbeddingServiceTests
 {
     private const long KnowledgeId = 100;
     private const string ModelKey = "embedding";
+    private static readonly string[] QuestionAndVariantTexts = ["问题", "变体"];
+    private static readonly string[] VariantOnlyTexts = ["变体"];
 
     [Fact]
     public async Task 无扩展器时应直接返回空且不读取库设置()
@@ -105,14 +107,14 @@ public sealed class QueryEmbeddingServiceTests
             .Returns([new AiModelCatalogItem(1, ModelKey, ModelKey, AiModelTypes.Embedding, false, true, 60, 2)]);
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
-                texts.SequenceEqual(new[] { "问题", "变体" })), Arg.Any<CancellationToken>())
+                texts.SequenceEqual(QuestionAndVariantTexts)), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
                 new Dictionary<string, ReadOnlyMemory<float>>
                 {
                     ["问题"] = new ReadOnlyMemory<float>(new float[] { 1, 0 })
                 }));
         var client = Substitute.For<IEmbeddingClient>();
-        client.EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts => texts.SequenceEqual(new[] { "变体" })),
+        client.EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts => texts.SequenceEqual(VariantOnlyTexts)),
                 Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>())
             .Returns(new AiEmbeddingResult(ModelKey, 2, [new ReadOnlyMemory<float>(new float[] { 0, 1 })]));
         var service = CreateService(readStore, models: models, client: client, cache: cache);
@@ -148,7 +150,7 @@ public sealed class QueryEmbeddingServiceTests
         Assert.Contains("维度", exception.Message);
     }
 
-    private QueryEmbeddingService CreateService(IAiKnowledgeRetrievalReadStore readStore,
+    private static QueryEmbeddingService CreateService(IAiKnowledgeRetrievalReadStore readStore,
         IAiKnowledgeQueryExpander? expander = null, IAiModelCatalog? models = null,
         IEmbeddingClient? client = null, IEmbeddingCache? cache = null)
         => new(readStore, models ?? Substitute.For<IAiModelCatalog>(),

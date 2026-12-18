@@ -180,13 +180,13 @@ public sealed class AiAgentNormalizerBoundaryTests
         };
 
         var empty = AiAgentConfigNormalizer.Normalize(config, Snapshot);
-        Assert.NotNull(empty.Orchestration.SubAgentIds);
+        Assert.NotNull(empty.Orchestration!.SubAgentIds);
         Assert.Empty(empty.Orchestration.SubAgentIds!);
 
         var backfilled = AiAgentConfigNormalizer.Normalize(config,
             new AiAgentReferenceInput(SubAgentIds: [3, 1],
                 SubAgentOrigin: AiAgentReferenceOrigin.SnapshotBackfill));
-        Assert.Equal([1, 3], backfilled.Orchestration.SubAgentIds!);
+        Assert.Equal([1, 3], backfilled.Orchestration!.SubAgentIds!);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public sealed class AiAgentNormalizerBoundaryTests
 
         var normalized = AiAgentConfigNormalizer.Normalize(config, Draft);
 
-        Assert.Null(normalized.Orchestration.SubAgentIds);
+        Assert.Null(normalized.Orchestration!.SubAgentIds);
     }
 
     private static AiAgentDraftConfig MinimalConfig() => new(

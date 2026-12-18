@@ -454,7 +454,7 @@ public class DependencyTests
             ((FreeSqlEntityMappingsContributor)Activator.CreateInstance(contributor)!).Configure(fsql);
         }
 
-        Assert.Single(FreeSqlEntityMappings.ConfiguredTypes.Where(type => type == typeof(SysUserDevice)));
+        Assert.Single(FreeSqlEntityMappings.ConfiguredTypes, type => type == typeof(SysUserDevice));
         var device = fsql.CodeFirst.GetTableByEntity(typeof(SysUserDevice));
         Assert.NotNull(device);
         var columns = device!.Columns.Values.ToDictionary(column => column.CsName, StringComparer.Ordinal);

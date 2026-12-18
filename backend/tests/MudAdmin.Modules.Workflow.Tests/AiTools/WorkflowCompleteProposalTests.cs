@@ -7,6 +7,7 @@ using MudAdmin.Modules.Workflow.Ai;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.Modules.Workflow.Tests.Testing;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
@@ -23,8 +24,9 @@ public sealed class WorkflowCompleteProposalTests
     public async Task taskId精确命中时映射通过动作并产出载荷()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<FlowTaskVo?>(Task(TaskId)));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>(Task(TaskId)));
         var service = new WorkflowCompleteProposalService(mediator);
 
         var result = await service.PrepareAsync(new WorkflowCompleteProposalRequest(
@@ -43,11 +45,13 @@ public sealed class WorkflowCompleteProposalTests
     public async Task businessId唯一命中时复用候选任务的详情()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetWorkflowPendingTaskCandidatesQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<WorkflowTaskCandidateDto>>(
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetWorkflowPendingTaskCandidatesQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<IReadOnlyList<WorkflowTaskCandidateDto>>(
                 [new WorkflowTaskCandidateDto(TaskId, "请假流程", "部门主管", "张三的请假")]));
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<FlowTaskVo?>(Task(TaskId)));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>(Task(TaskId)));
         var service = new WorkflowCompleteProposalService(mediator);
 
         var result = await service.PrepareAsync(new WorkflowCompleteProposalRequest(
@@ -78,8 +82,9 @@ public sealed class WorkflowCompleteProposalTests
     public async Task 非法动作与任务不存在不生成载荷()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<FlowTaskVo?>(null));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>((FlowTaskVo?)null));
         var service = new WorkflowCompleteProposalService(mediator);
 
         var invalid = await service.PrepareAsync(new WorkflowCompleteProposalRequest(
@@ -97,8 +102,10 @@ public sealed class WorkflowCompleteProposalTests
     public async Task taskId越权或不存在时按task_not_found收口()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromException<FlowTaskVo?>(new DomainException("任务不存在！")));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>(
+                System.Threading.Tasks.Task.FromException<FlowTaskVo?>(new DomainException("任务不存在！"))));
         var service = new WorkflowCompleteProposalService(mediator);
 
         var result = await service.PrepareAsync(new WorkflowCompleteProposalRequest(
@@ -113,8 +120,9 @@ public sealed class WorkflowCompleteProposalTests
     public async Task businessId多命中返回全部候选且不猜任务()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetWorkflowPendingTaskCandidatesQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<WorkflowTaskCandidateDto>>(
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetWorkflowPendingTaskCandidatesQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<IReadOnlyList<WorkflowTaskCandidateDto>>(
             [
                 new WorkflowTaskCandidateDto(501, "请假流程", "部门主管", "张三的请假"),
                 new WorkflowTaskCandidateDto(502, "报销流程", "财务", "差旅报销")
@@ -137,8 +145,9 @@ public sealed class WorkflowCompleteProposalTests
     public async Task 退回缺意见时拒绝且不查下一节点()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<FlowTaskVo?>(Task(TaskId)));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>(Task(TaskId)));
         var service = new WorkflowCompleteProposalService(mediator);
 
         var result = await service.PrepareAsync(new WorkflowCompleteProposalRequest(
@@ -154,10 +163,12 @@ public sealed class WorkflowCompleteProposalTests
     public async Task 目标节点不在可选范围内时给出可读拒绝()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<FlowTaskVo?>(Task(TaskId)));
-        mediator.Send(Arg.Any<GetNextNodeListQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<WorkflowNodeVo>>(
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>(Task(TaskId)));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetNextNodeListQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<IReadOnlyList<WorkflowNodeVo>>(
                 [new WorkflowNodeVo { NodeCode = "node-boss", NodeName = "总经理" }]));
         var service = new WorkflowCompleteProposalService(mediator);
 
@@ -174,10 +185,12 @@ public sealed class WorkflowCompleteProposalTests
     public async Task 目标节点命中时忽略大小写并回填节点名称()
     {
         var mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<FlowTaskVo?>(Task(TaskId)));
-        mediator.Send(Arg.Any<GetNextNodeListQuery>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<IReadOnlyList<WorkflowNodeVo>>(
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetFlowTaskQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<FlowTaskVo?>(Task(TaskId)));
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<GetNextNodeListQuery>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<IReadOnlyList<WorkflowNodeVo>>(
                 [new WorkflowNodeVo { NodeCode = "node-dealer", NodeName = "部门主管" }]));
         var service = new WorkflowCompleteProposalService(mediator);
 
@@ -194,14 +207,13 @@ public sealed class WorkflowCompleteProposalTests
     {
         var mediator = Substitute.For<IMediator>();
         CompleteFlowTaskCommand? captured = null;
-#pragma warning disable CA2012
-        mediator.Send(Arg.Any<CompleteFlowTaskCommand>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<CompleteFlowTaskCommand>(), Arg.Any<CancellationToken>()),
+            callInfo =>
             {
                 captured = callInfo.Arg<CompleteFlowTaskCommand>();
-                return ValueTask.FromResult(true);
+                return new ValueTask<bool>(true);
             });
-#pragma warning restore CA2012
         var executor = new CompleteTaskActionExecutor(mediator);
 
         var result = await executor.ExecuteAsync(9001,
@@ -220,10 +232,9 @@ public sealed class WorkflowCompleteProposalTests
     public async Task 办理失败时返回可确认结果而非抛出()
     {
         var mediator = Substitute.For<IMediator>();
-#pragma warning disable CA2012
-        mediator.Send(Arg.Any<CompleteFlowTaskCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult(false));
-#pragma warning restore CA2012
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<CompleteFlowTaskCommand>(), Arg.Any<CancellationToken>()),
+            _ => new ValueTask<bool>(false));
         var executor = new CompleteTaskActionExecutor(mediator);
 
         var result = await executor.ExecuteAsync(9001,
