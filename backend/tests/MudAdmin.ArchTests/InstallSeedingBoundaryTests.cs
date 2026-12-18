@@ -265,7 +265,7 @@ public sealed class InstallSeedingBoundaryTests
         {
             Path.Combine(BackendRoot(), "tests", "MudAdmin.UnitTests", "WebHostTestComposition.cs"),
             Path.Combine(BackendRoot(), "tests", "MudAdmin.Modules.Demo.Tests", "WebHostTestComposition.cs"),
-            Path.Combine(BackendRoot(), "tests", "MudAdmin.Modules.Workflow.Tests", "WebHostTestComposition.cs"),
+            Path.Combine(BackendRoot(), "tests", "MudAdmin.Modules.Workflow.Tests", "Infrastructure", "WebHostTestComposition.cs"),
         };
         var offenders = new List<string>();
         foreach (var helper in helpers)
