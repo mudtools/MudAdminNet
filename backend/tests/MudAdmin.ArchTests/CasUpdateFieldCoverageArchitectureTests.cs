@@ -52,8 +52,11 @@ public sealed class CasUpdateFieldCoverageArchitectureTests
         var repositoriesDir = Path.Combine(root, "framework", "MudAdmin.Persistence.FreeSql", "Persistence", "Repositories");
         var mappings = LoadMappings(root);
 
+        var files = Directory.EnumerateFiles(repositoriesDir, "*.cs", SearchOption.AllDirectories).ToList();
+        Assert.True(files.Count > 0, $"仓储目录未扫描到任何 .cs 文件：{repositoriesDir}");
+
         var offenders = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(repositoriesDir, "*.cs"))
+        foreach (var file in files)
         {
             var text = File.ReadAllText(file);
             if (!text.Contains(".Set(a => a.Version", StringComparison.Ordinal))
