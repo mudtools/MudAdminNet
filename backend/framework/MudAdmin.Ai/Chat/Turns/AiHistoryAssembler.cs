@@ -50,12 +50,18 @@ internal sealed partial class AiHistoryAssembler(
         var compactionSettings = options.CurrentValue.Rag.Compaction;
         var capacityTokens = tokenCounter.CharsToTokens(historyChars);
         var userId = currentUser.UserId ?? 0;
-        var context = await sessionStore.FindContextAsync(userId, input.SessionId, model.ModelKey,
-            agent.AgentId, agent.AgentVersionId, timeProvider.GetUtcNow().UtcDateTime,
-            TimeSpan.FromMinutes(Math.Max(1, options.CurrentValue.SessionTtlMinutes)),
-            maxTurns, historyChars, scope.Kind, scope.ScopeId, capacityTokens,
-            new AiCompactionPolicy(compactionSettings.MinKeptTurns, compactionSettings.TriggerRatio,
-                compactionSettings.TargetRatio), ct);
+        var context = await sessionStore.FindContextAsync(new AiChatContextSpec(
+            userId, input.SessionId, model.ModelKey, agent.AgentId, agent.AgentVersionId,
+            scope.Kind, scope.ScopeId)
+        {
+            NowUtc = timeProvider.GetUtcNow().UtcDateTime,
+            IdleWindow = TimeSpan.FromMinutes(Math.Max(1, options.CurrentValue.SessionTtlMinutes)),
+            MaxTurns = maxTurns,
+            MaxChars = historyChars,
+            MaxTokens = capacityTokens,
+            Compaction = new AiCompactionPolicy(compactionSettings.MinKeptTurns,
+                compactionSettings.TriggerRatio, compactionSettings.TargetRatio)
+        }, ct);
 
         var contextReset = context is { ContextReset: true };
         if (!input.Preview && contextReset)

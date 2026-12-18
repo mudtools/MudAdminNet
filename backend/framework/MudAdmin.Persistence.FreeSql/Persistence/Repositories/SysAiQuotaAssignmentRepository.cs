@@ -29,7 +29,7 @@ public sealed class SysAiQuotaAssignmentRepository(IFreeSql fsql) : ISysAiQuotaA
     public async Task<IReadOnlyDictionary<long, SysAiQuotaAssignment>> FindExistingAsync(string subjectType,
         IReadOnlyCollection<long> subjectIds, string modelKey, CancellationToken ct = default)
     {
-        var idArray = subjectIds as long[] ?? [.. subjectIds];
+        var idArray = subjectIds.Normalize();
         if (idArray.Length == 0)
         {
             return new Dictionary<long, SysAiQuotaAssignment>();
@@ -79,7 +79,7 @@ public sealed class SysAiQuotaAssignmentRepository(IFreeSql fsql) : ISysAiQuotaA
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? [.. ids];
+        var idArray = ids.Normalize();
         return idArray.Length == 0
             ? 0
             : await fsql.Delete<SysAiQuotaAssignment>().Where(a => idArray.Contains(a.Id))
@@ -89,7 +89,7 @@ public sealed class SysAiQuotaAssignmentRepository(IFreeSql fsql) : ISysAiQuotaA
     public async Task<IReadOnlyDictionary<long, int>> CountByPolicyIdsAsync(IReadOnlyCollection<long> policyIds,
         CancellationToken ct = default)
     {
-        var idArray = policyIds as long[] ?? [.. policyIds];
+        var idArray = policyIds.Normalize();
         if (idArray.Length == 0)
         {
             return new Dictionary<long, int>();

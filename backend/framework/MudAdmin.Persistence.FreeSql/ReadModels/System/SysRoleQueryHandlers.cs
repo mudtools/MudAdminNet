@@ -8,7 +8,6 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -52,58 +51,11 @@ public sealed class GetSysRolePageQueryHandler(
         }
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync(a => new SysRoleVo
-            {
-                RoleId = a.RoleId,
-                RoleName = a.RoleName,
-                RoleKey = a.RoleKey,
-                RoleSort = a.RoleSort,
-                DataScope = a.DataScope,
-                MenuCheckStrictly = a.MenuCheckStrictly,
-                DeptCheckStrictly = a.DeptCheckStrictly,
-                Status = a.Status,
-                Remark = a.Remark,
-                CreateTime = a.CreateTime
-            }, cancellationToken);
+            .ToListAsync(cancellationToken);
 
-        await SysRoleDomainProjection.FillAsync(fsql, rows, cancellationToken);
-        return PageResult.Build(rows, total);
-    }
-}
-
-/// <summary>
-/// 角色"已授权端"投影（docs/需求说明-02-组织机构权限架构.md）：
-/// 单次聚合查询按 roleId 分组，避免逐行查询造成 N+1。域真相源为 sys_menu.domain。
-/// </summary>
-internal static class SysRoleDomainProjection
-{
-    public static async Task FillAsync(IFreeSql fsql, IReadOnlyList<SysRoleVo> rows, CancellationToken ct)
-    {
-        if (rows.Count == 0)
-        {
-            return;
-        }
-
-        var roleIds = rows.Select(row => row.RoleId).ToArray();
-        var links = await fsql.Select<SysRoleMenu, SysMenu>()
-            .Where((rm, m) => rm.MenuId == m.MenuId && roleIds.Contains(rm.RoleId))
-            .ToListAsync((rm, m) => new { rm.RoleId, m.Domain }, ct);
-        if (links.Count == 0)
-        {
-            return;
-        }
-
-        var byRole = links
-            .GroupBy(link => link.RoleId)
-            .ToDictionary(group => group.Key,
-                group => (IReadOnlyList<string>)group.Select(link => link.Domain).Distinct().Order().ToList());
-        foreach (var row in rows)
-        {
-            if (byRole.TryGetValue(row.RoleId, out var domains))
-            {
-                row.AuthorizedDomains = domains;
-            }
-        }
+        var vos = rows.Select(SysRoleQueries.Map).ToList();
+        await SysRoleDomainProjection.FillAsync(fsql, vos, cancellationToken);
+        return PageResult.Build(vos, total);
     }
 }
 
@@ -122,21 +74,9 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository, IFreeS
             return null;
         }
 
-        var vo = new SysRoleVo
-        {
-            RoleId = entity.RoleId,
-            RoleName = entity.RoleName,
-            RoleKey = entity.RoleKey,
-            RoleSort = entity.RoleSort,
-            DataScope = entity.DataScope,
-            MenuCheckStrictly = entity.MenuCheckStrictly,
-            DeptCheckStrictly = entity.DeptCheckStrictly,
-            Status = entity.Status,
-            Remark = entity.Remark,
-            CreateTime = entity.CreateTime,
-            // 编辑/权限表单回传做强 CAS 的期望版本
-            Version = entity.Version
-        };
+        var vo = SysRoleQueries.Map(entity);
+        // 编辑/权限表单回传做强 CAS 的期望版本
+        vo.Version = entity.Version;
         await SysRoleDomainProjection.FillAsync(fsql, [vo], cancellationToken);
         return vo;
     }
@@ -160,71 +100,10 @@ public sealed class GetSysRoleOptionsQueryHandler(
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.CreateDept, a => a.CreateBy, "system:role:list", cancellationToken);
 
-        return await select
+        var rows = await select
             .OrderBy(a => a.RoleSort)
             .OrderBy(a => a.CreateTime)
-            .ToListAsync(a => new SysRoleVo
-            {
-                RoleId = a.RoleId,
-                RoleName = a.RoleName,
-                RoleKey = a.RoleKey,
-                RoleSort = a.RoleSort,
-                DataScope = a.DataScope,
-                MenuCheckStrictly = a.MenuCheckStrictly,
-                DeptCheckStrictly = a.DeptCheckStrictly,
-                Status = a.Status,
-                Remark = a.Remark,
-                CreateTime = a.CreateTime
-            }, cancellationToken);
-    }
-}
-
-/// <summary>
-/// 角色部门树 Handler
-/// checkedKeys 取角色自定义数据权限部门（角色停用则视为空；deptCheckStrictly=true 时剔除作为父节点的中间部门），
-/// depts 取部门下拉树（含部门数据权限）。
-/// </summary>
-public sealed class GetSysRoleDeptTreeQueryHandler(
-    IFreeSql fsql,
-    ISysRoleRepository repository,
-    ICurrentUser currentUser,
-    IDataScopeService dataScope)
-    : IQueryHandler<GetSysRoleDeptTreeQuery, SysRoleDeptTreeVo>
-{
-    public async ValueTask<SysRoleDeptTreeVo> Handle(GetSysRoleDeptTreeQuery query, CancellationToken cancellationToken)
-    {
-        var role = await repository.GetAsync(query.RoleId, cancellationToken);
-
-        var checkedKeys = new List<long>();
-        if (role is { Status: SystemConstants.Normal })
-        {
-            var deptIds = await repository.GetDeptIdsAsync(query.RoleId, cancellationToken);
-            if (deptIds.Count > 0)
-            {
-                var rows = await fsql.Select<SysDept>()
-                    .Where(a => deptIds.Contains(a.DeptId))
-                    .OrderBy(a => a.ParentId)
-                    .OrderBy(a => a.OrderNum)
-                    .ToListAsync(a => new { a.DeptId, a.ParentId }, cancellationToken);
-
-                var parentIds = role.DeptCheckStrictly == true
-                    ? rows.Select(r => r.ParentId).ToHashSet()
-                    : [];
-
-                checkedKeys = rows
-                    .Select(r => r.DeptId)
-                    .Where(id => !parentIds.Contains(id))
-                    .ToList();
-            }
-        }
-
-        var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
-            null, null, null, cancellationToken);
-
-        return new SysRoleDeptTreeVo
-        {
-            CheckedKeys = checkedKeys,
-            Depts = SysDeptQueries.BuildTree(depts)
-        };
+            .ToListAsync(cancellationToken);
+        return rows.Select(SysRoleQueries.Map).ToList();
     }
 }

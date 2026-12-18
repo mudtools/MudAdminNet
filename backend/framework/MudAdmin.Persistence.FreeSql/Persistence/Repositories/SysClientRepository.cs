@@ -59,7 +59,7 @@ public sealed class SysClientRepository(IFreeSql fsql)
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? ids.ToArray();
+        var idArray = ids.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

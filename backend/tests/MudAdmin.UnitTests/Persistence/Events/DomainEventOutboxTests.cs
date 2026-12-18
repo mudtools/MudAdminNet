@@ -184,7 +184,7 @@ public sealed class DomainEventOutboxTests : IDisposable
         InsertRow(DomainEventOutboxEntry.Pending, now,
             nextAttemptMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
-        await CreateDispatcher().CleanupAsync();
+        await CreateCleaner().CleanupAsync();
 
         var rows = _fsql.Select<DomainEventOutboxEntry>().ToList();
         Assert.Equal(2, rows.Count);
@@ -202,7 +202,7 @@ public sealed class DomainEventOutboxTests : IDisposable
         _fsql.Insert(new EventInboxEntry { MessageId = 2, HandlerName = "h", ProcessedAt = now.AddDays(-40) })
             .ExecuteAffrows();
 
-        await CreateDispatcher().CleanupAsync();
+        await CreateCleaner().CleanupAsync();
 
         var rows = _fsql.Select<EventInboxEntry>().ToList();
         Assert.Single(rows);
@@ -218,7 +218,7 @@ public sealed class DomainEventOutboxTests : IDisposable
             InsertRow(DomainEventOutboxEntry.Published, now.AddDays(-9), now.AddDays(-9));
         }
 
-        await CreateDispatcher(new DomainEventOutboxOptions { CleanupBatchSize = 2 }).CleanupAsync();
+        await CreateCleaner(new DomainEventOutboxOptions { CleanupBatchSize = 2 }).CleanupAsync();
 
         Assert.Equal(0, _fsql.Select<DomainEventOutboxEntry>().Count());
     }
@@ -292,7 +292,7 @@ public sealed class DomainEventOutboxTests : IDisposable
             NextAttemptAtUnixMs = nextAttemptMs
         }).ExecuteAffrows();
 
-    private DomainEventOutboxDispatcher CreateDispatcher(
+    private OutboxDispatcher CreateDispatcher(
         DomainEventOutboxOptions? options = null, bool withConsumers = true, bool withObserver = true)
     {
         var services = new ServiceCollection();
@@ -306,8 +306,12 @@ public sealed class DomainEventOutboxTests : IDisposable
         }
 
         return new(_fsql, _publisher, Options.Create(options ?? new DomainEventOutboxOptions()),
-            NullLogger<DomainEventOutboxDispatcher>.Instance, services: services.BuildServiceProvider());
+            NullLogger<OutboxDispatcher>.Instance, services: services.BuildServiceProvider());
     }
+
+    private OutboxCleaner CreateCleaner(DomainEventOutboxOptions? options = null)
+        => new(_fsql, Options.Create(options ?? new DomainEventOutboxOptions()),
+            NullLogger<OutboxCleaner>.Instance);
 
     private DomainEventOutboxEntry SingleRow() => _fsql.Select<DomainEventOutboxEntry>().First()!;
 

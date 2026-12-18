@@ -11,7 +11,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱中继（docs/需求说明-01-系统基础设施.md Outbox 章）：
-/// 每轮创建独立 DI 作用域解析派发器，处理到期待派发行；异常只记日志，不退出宿主。
+/// 每轮创建独立 DI 作用域，分别解析派发器与清理器：派发是在线路径，清理是低频后台保留期路径。
 /// 多实例同时运行由派发器的行级租约抢占保证不重复处理。
 /// </summary>
 public sealed partial class DomainEventOutboxRelay(
@@ -48,7 +48,7 @@ public sealed partial class DomainEventOutboxRelay(
                         continue;
                     }
 
-                    var dispatcher = scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>();
+                    var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
 
                     // 先派发再清理：清理为低频批处理，不应阻塞本轮事件投递
                     await dispatcher.DispatchPendingAsync(stoppingToken);
@@ -59,7 +59,8 @@ public sealed partial class DomainEventOutboxRelay(
                         _nextCleanupMs = now + Math.Max(1, settings.CleanupIntervalMinutes) * 60_000L;
                         try
                         {
-                            await dispatcher.CleanupAsync(stoppingToken);
+                            var cleaner = scope.ServiceProvider.GetRequiredService<OutboxCleaner>();
+                            await cleaner.CleanupAsync(stoppingToken);
                         }
                         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                         {

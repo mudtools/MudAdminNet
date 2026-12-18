@@ -18,7 +18,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
     public async Task<long> CountInDomainAsync(string domain, IReadOnlyCollection<long> menuIds,
         CancellationToken ct = default)
     {
-        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        var idArray = menuIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -31,7 +31,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
     public async Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds,
         CancellationToken ct = default)
     {
-        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        var idArray = menuIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -126,7 +126,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
     public async Task<IReadOnlyList<string>> GetMenuPermsAsync(string domain,
         IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
     {
-        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        var idArray = menuIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];

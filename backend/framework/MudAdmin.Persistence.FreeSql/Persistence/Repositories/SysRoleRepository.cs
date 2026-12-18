@@ -29,7 +29,7 @@ public sealed class SysRoleRepository(
     public async Task<IReadOnlyList<SysRole>> GetByIdsAsync(IReadOnlyCollection<long> roleIds,
         CancellationToken ct = default)
     {
-        var idArray = roleIds as long[] ?? roleIds.ToArray();
+        var idArray = roleIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];
@@ -64,7 +64,7 @@ public sealed class SysRoleRepository(
 
     public async Task<long> CountVisibleAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
     {
-        var idArray = roleIds as long[] ?? roleIds.ToArray();
+        var idArray = roleIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -111,7 +111,7 @@ public sealed class SysRoleRepository(
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
     {
-        var idArray = roleIds as long[] ?? roleIds.ToArray();
+        var idArray = roleIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -141,7 +141,7 @@ public sealed class SysRoleRepository(
                 .ExecuteAffrowsAsync(ct);
         }
 
-        var rows = (menuIds as long[] ?? menuIds.ToArray())
+        var rows = (menuIds.Normalize())
             .Distinct()
             .Select(menuId => new SysRoleMenu { RoleId = roleId, MenuId = menuId })
             .ToArray();
@@ -162,7 +162,7 @@ public sealed class SysRoleRepository(
     {
         await DeleteDeptLinksAsync([roleId], ct);
 
-        var rows = (deptIds as long[] ?? deptIds.ToArray())
+        var rows = (deptIds.Normalize())
             .Distinct()
             .Select(deptId => new SysRoleDept { RoleId = roleId, DeptId = deptId })
             .ToArray();
@@ -186,7 +186,7 @@ public sealed class SysRoleRepository(
 
     private async Task DeleteMenuLinksAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct)
     {
-        var idArray = roleIds as long[] ?? roleIds.ToArray();
+        var idArray = roleIds.Normalize();
         if (idArray.Length == 0)
         {
             return;
@@ -198,7 +198,7 @@ public sealed class SysRoleRepository(
 
     private async Task DeleteDeptLinksAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct)
     {
-        var idArray = roleIds as long[] ?? roleIds.ToArray();
+        var idArray = roleIds.Normalize();
         if (idArray.Length == 0)
         {
             return;

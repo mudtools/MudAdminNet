@@ -17,7 +17,7 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
     public async Task<IReadOnlyList<SysMenu>> GetByIdsAsync(IReadOnlyCollection<long> menuIds,
         CancellationToken ct = default)
     {
-        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        var idArray = menuIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];
@@ -86,7 +86,7 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
     {
-        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        var idArray = menuIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;
@@ -97,7 +97,7 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
 
     public async Task<int> DeleteRoleLinksAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
     {
-        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        var idArray = menuIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

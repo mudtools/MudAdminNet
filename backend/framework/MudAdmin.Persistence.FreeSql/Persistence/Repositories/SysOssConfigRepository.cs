@@ -71,7 +71,7 @@ public sealed class SysOssConfigRepository(IFreeSql fsql) : ISysOssConfigReposit
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ossConfigIds, CancellationToken ct = default)
     {
-        var idArray = ossConfigIds as long[] ?? ossConfigIds.ToArray();
+        var idArray = ossConfigIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

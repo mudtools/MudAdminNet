@@ -320,9 +320,9 @@ public sealed class DemoDataSeederTests : IDisposable
         var unitOfWorkManager = new UnitOfWorkManager(_fsql);
         using var unitOfWork = new FreeSqlUnitOfWork(unitOfWorkManager, new AggregateEventRegistry(),
             new DomainEventOutboxWriter(unitOfWorkManager.Orm),
-            new DomainEventOutboxDispatcher(unitOfWorkManager.Orm, Substitute.For<IPublisher>(),
+            new OutboxDispatcher(unitOfWorkManager.Orm, Substitute.For<IPublisher>(),
                 Options.Create(new DomainEventOutboxOptions()),
-                NullLogger<DomainEventOutboxDispatcher>.Instance),
+                NullLogger<OutboxDispatcher>.Instance),
             NullLogger<FreeSqlUnitOfWork>.Instance);
         var service = new DemoDataService(seeder, unitOfWorkManager.Orm, unitOfWork);
 

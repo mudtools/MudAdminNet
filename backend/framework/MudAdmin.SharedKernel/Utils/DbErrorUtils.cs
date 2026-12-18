@@ -6,9 +6,14 @@ namespace MudAdmin.SharedKernel.Utils;
 /// </summary>
 public static class DbErrorUtils
 {
-    /// <summary>是否为唯一键 / 唯一索引冲突（MySQL 1062、SQLite UNIQUE、PostgreSQL 23505、SQL Server 2601/2627）。</summary>
-    public static bool IsUniqueViolation(Exception exception)
+    /// <summary>
+    /// 是否为唯一键 / 唯一索引冲突（MySQL 1062、SQLite UNIQUE、PostgreSQL 23505、SQL Server 2601/2627）。
+    /// <paramref name="indexHint"/> 用于补充"只认特定索引名"的场景（如运行记录 run_key），
+    /// 命中异常链上任一节点消息即视为冲突；为空时仅按方言通用特征判定。
+    /// </summary>
+    public static bool IsUniqueViolation(Exception exception, string? indexHint = null)
     {
+        var hasHint = !string.IsNullOrWhiteSpace(indexHint);
         for (var current = exception; current is not null; current = current.InnerException)
         {
             var message = current.Message;
@@ -17,7 +22,8 @@ public static class DbErrorUtils
                 || message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
                 || message.Contains("1062", StringComparison.Ordinal)
                 || message.Contains("2601", StringComparison.Ordinal)
-                || message.Contains("2627", StringComparison.Ordinal))
+                || message.Contains("2627", StringComparison.Ordinal)
+                || (hasHint && message.Contains(indexHint!, StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }

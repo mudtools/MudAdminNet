@@ -46,7 +46,7 @@ public sealed class SysAiQuotaPolicyRepository(IFreeSql fsql) : ISysAiQuotaPolic
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
     {
-        var idArray = ids as long[] ?? [.. ids];
+        var idArray = ids.Normalize();
         return idArray.Length == 0
             ? 0
             : await fsql.Delete<SysAiQuotaPolicy>().Where(a => idArray.Contains(a.Id)).ExecuteAffrowsAsync(ct);

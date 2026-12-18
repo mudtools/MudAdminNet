@@ -104,7 +104,7 @@ public sealed class GenTableRepository(IFreeSql fsql) : IGenTableRepository
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> tableIds, CancellationToken ct = default)
     {
-        var idArray = tableIds as long[] ?? tableIds.ToArray();
+        var idArray = tableIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

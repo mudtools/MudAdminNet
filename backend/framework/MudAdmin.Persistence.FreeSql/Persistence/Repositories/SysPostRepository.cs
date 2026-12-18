@@ -31,7 +31,7 @@ public sealed class SysPostRepository(
     public async Task<IReadOnlyList<SysPost>> GetByIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default)
     {
-        var idArray = postIds as long[] ?? postIds.ToArray();
+        var idArray = postIds.Normalize();
         if (idArray.Length == 0)
         {
             return [];
@@ -108,7 +108,7 @@ public sealed class SysPostRepository(
 
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> postIds, CancellationToken ct = default)
     {
-        var idArray = postIds as long[] ?? postIds.ToArray();
+        var idArray = postIds.Normalize();
         if (idArray.Length == 0)
         {
             return 0;

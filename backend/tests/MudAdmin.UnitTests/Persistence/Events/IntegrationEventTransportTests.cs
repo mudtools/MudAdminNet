@@ -137,10 +137,10 @@ public sealed class IntegrationEventTransportTests : IDisposable
         Assert.Equal(DomainEventOutboxEntry.Published, SingleRow().Status);
     }
 
-    private DomainEventOutboxDispatcher CreateDispatcher(DomainEventOutboxOptions? options = null,
+    private OutboxDispatcher CreateDispatcher(DomainEventOutboxOptions? options = null,
         IIntegrationEventTransport? transport = null)
         => new(_fsql, _publisher, Options.Create(options ?? new DomainEventOutboxOptions()),
-            NullLogger<DomainEventOutboxDispatcher>.Instance, transport);
+            NullLogger<OutboxDispatcher>.Instance, transport);
 
     private DomainEventOutboxEntry SingleRow() => _fsql.Select<DomainEventOutboxEntry>().First()!;
 

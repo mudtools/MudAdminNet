@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -126,81 +124,6 @@ public sealed class GetSysBillRuleOptionsQueryHandler(
                 Category = rule.Category,
                 Example = example,
                 Status = rule.Status
-            };
-        }).ToList();
-    }
-}
-
-/// <summary>计数器视图 Handler（无流水段的规则返回 null）</summary>
-public sealed class GetSysBillRuleSequenceQueryHandler(IFreeSql fsql)
-    : IQueryHandler<GetSysBillRuleSequenceQuery, SysBillRuleSequenceVo?>
-{
-    public async ValueTask<SysBillRuleSequenceVo?> Handle(GetSysBillRuleSequenceQuery query,
-        CancellationToken cancellationToken)
-    {
-        var rule = await fsql.Select<SysBillRule>().Where(a => a.Id == query.Id).FirstAsync(cancellationToken);
-        if (rule is null)
-        {
-            return null;
-        }
-
-        var template = rule.Template;
-        if (!template.HasSerial)
-        {
-            return null;
-        }
-
-        var sequence = await fsql.Select<SysBillRuleSequence>()
-            .Where(a => a.RuleId == rule.Id)
-            .FirstAsync(cancellationToken);
-        return new SysBillRuleSequenceVo
-        {
-            RuleId = rule.Id,
-            RuleCode = rule.RuleCode,
-            RuleName = rule.RuleName,
-            SerialWidth = template.SerialWidth,
-            Start = template.Start,
-            Step = template.Step,
-            CurrentValue = sequence?.CurrentValue ?? template.Start - template.Step,
-            CurrentPeriod = sequence?.CurrentPeriod,
-            MaxSerial = template.MaxSerial,
-            LastIssuedTime = sequence?.UpdateTime
-        };
-    }
-}
-
-/// <summary>规则导出 Handler（筛选与分页一致，不分页）</summary>
-public sealed class GetSysBillRuleExportQueryHandler(
-    IFreeSql fsql,
-    IOptions<DisplayOptions> displayOptions,
-    TimeProvider timeProvider)
-    : IQueryHandler<GetSysBillRuleExportQuery, IReadOnlyList<SysBillRuleExportVo>>
-{
-    public async ValueTask<IReadOnlyList<SysBillRuleExportVo>> Handle(GetSysBillRuleExportQuery query,
-        CancellationToken cancellationToken)
-    {
-        var rules = await GetSysBillRulePageQueryHandler
-            .BuildSelect(fsql, query.Keyword, query.Category, query.Status)
-            .OrderBy(a => a.Sort)
-            .OrderByDescending(a => a.CreateTime)
-            .ToListAsync(cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var display = displayOptions.Value;
-        return rules.Select(rule =>
-        {
-            var (_, example) = GetSysBillRulePageQueryHandler.Describe(rule, now, display);
-            return new SysBillRuleExportVo
-            {
-                RuleCode = rule.RuleCode,
-                RuleName = rule.RuleName,
-                Category = rule.Category,
-                Example = example,
-                UniqueFlag = rule.UniqueFlag,
-                TimeZone = rule.TimeZone,
-                Status = rule.Status,
-                Sort = rule.Sort,
-                Remark = rule.Remark,
-                CreateTime = rule.CreateTime
             };
         }).ToList();
     }

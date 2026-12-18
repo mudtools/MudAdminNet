@@ -5,6 +5,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
@@ -91,7 +92,7 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
             }).ExecuteAffrowsAsync(ct);
             return true;
         }
-        catch (Exception ex) when (IsUniqueConflict(ex))
+        catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex, "run_key"))
         {
             // 唯一约束冲突等价于「已有一行同键记录」：归并为重复投递
             return false;
@@ -388,16 +389,6 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
         {
             return null;
         }
-    }
-
-    /// <summary>唯一约束冲突识别：以索引名为主判据，兼容各方言的报错文案差异</summary>
-    private static bool IsUniqueConflict(Exception exception)
-    {
-        var message = exception.Message;
-        return message.Contains("uk_ai_agent_run_run_key", StringComparison.OrdinalIgnoreCase)
-               || message.Contains("run_key", StringComparison.OrdinalIgnoreCase)
-               || message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
-               || message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? Truncate(string? value, int maxLength)
