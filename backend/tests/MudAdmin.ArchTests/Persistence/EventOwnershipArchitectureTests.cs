@@ -177,19 +177,5 @@ public sealed class EventOwnershipArchitectureTests
                 || interfaceType.GetGenericTypeDefinition() == typeof(IRequest<>)));
     }
 
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    private static string FindRepositoryRoot() => ArchScan.RepositoryRoot;
 }

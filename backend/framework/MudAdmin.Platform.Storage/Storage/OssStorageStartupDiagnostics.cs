@@ -17,7 +17,7 @@ public sealed partial class OssStorageStartupDiagnostics(
     IOptions<OssOptions> options,
     IConfiguration configuration,
     ILogger<OssStorageStartupDiagnostics> logger,
-    IHostEnvironment? environment = null) : IHostedService
+    IHostEnvironment environment) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -27,9 +27,7 @@ public sealed partial class OssStorageStartupDiagnostics(
 
         if (configured && !Directory.Exists(rootPath))
         {
-            // 环境对象缺失只可能出现在纯容器测试的装配里；按开发态降级为信息，避免误报警告
-            var developmentLike = environment is null
-                || HostEnvironmentNames.IsDevelopmentLike(environment.EnvironmentName);
+            var developmentLike = HostEnvironmentNames.IsDevelopmentLike(environment.EnvironmentName);
             if (developmentLike)
             {
                 Log.RootMissingInDevelopment(logger, rootPath);

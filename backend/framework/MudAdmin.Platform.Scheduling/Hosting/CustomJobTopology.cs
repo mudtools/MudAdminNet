@@ -122,7 +122,7 @@ internal static partial class CustomJobTopology
     }
 
     /// <summary>清理本分组中不在期望集合的任务（定义已删除；连带触发器一并删除）</summary>
-    private static async Task RemoveOrphansAsync(IScheduler scheduler, IReadOnlySet<JobKey> expected,
+    private static async Task RemoveOrphansAsync(IScheduler scheduler, HashSet<JobKey> expected,
         ILogger logger, CancellationToken cancellationToken)
     {
         var actual = await scheduler.GetJobKeys(GroupMatcher<JobKey>.GroupEquals(SchedulingConstants.CustomGroup),

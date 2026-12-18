@@ -21,6 +21,7 @@ using MudAdmin.Api.Serialization;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Api.Composition;
+using MudAdmin.Hosting.Composition;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting;
 using MudAdmin.Install;
@@ -114,51 +115,8 @@ builder.Services.AddMudAdminOpenApiGroups();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-builder.Services.AddMudAdminApplication();
-
-// Mediator：Handler 生命周期 Scoped，与 FreeSql/用户上下文一致
-builder.Services.AddMediator(options =>
-{
-    options.ServiceLifetime = ServiceLifetime.Scoped;
-    options.GenerateTypesAsInternal = false;
-    // Inbox 幂等：通知按 message_id + handler 去重
-    options.NotificationPublisherType = typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
-});
-
-var moduleAssemblies = new[]
-{
-    AiKnowledgeModule.Assembly,
-    DemoModule.Assembly,
-    DocumentLibraryModule.Assembly,
-    WorkflowModule.Assembly
-};
-builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
-builder.Services.AddMudAdminDemoModule();
-builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
-builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
-builder.Services.AddMudAdminWorkflowAiTools();
-
-builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
-
-// 对象存储独立装配，各宿主显式调用
-builder.Services.AddMudAdminStorage(builder.Configuration);
-
-builder.Services.AddMudAdminDocuments(builder.Configuration);
-builder.Services.AddMudAdminAi(builder.Configuration);
-
-// 安装向导的状态与令牌不依赖数据库
-builder.Services.AddMudAdminInstall(builder.Configuration, builder.Environment.ContentRootPath, moduleAssemblies);
-
-// 管理端模式：只注册执行器元数据，执行交给 JobWorker
-builder.Services.AddMudAdminScheduling(builder.Configuration,
-    typeof(SchedulingExtensions).Assembly, typeof(Program).Assembly,
-    AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
-    DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly,
-    // 自动运行触发器：本端只用于创建/校验自定义任务时的执行器与 Schema 解析，不执行
-    typeof(MudAdmin.Ai.Automation.AiAgentRunExecutor).Assembly);
-
-// 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
-builder.Services.AddMudAdminSchedulingMirror(builder.Configuration, "mudadmin-ai", "QRTZ_AI_");
+// 服务装配组合根：模块 → 基础设施 → 能力适配器 → 宿主服务（顺序固定，组合级测试复用）
+builder.Services.AddMudAdminApiComposition(builder.Configuration, builder.Environment);
 
 builder.Services.AddMudAdminAuthentication(builder.Configuration);
 builder.Services.AddMudAdminJson();
@@ -180,43 +138,6 @@ if (uploadLimit > 0)
         options.MultipartBodyLengthLimit = multipartLimit);
 }
 
-builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-api",
-    tracing => tracing.AddAspNetCoreInstrumentation(),
-    metrics => metrics.AddAspNetCoreInstrumentation());
-
-// 模型清单与额度配置的跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话/额度解析请求）
-builder.Services.AddMudAdminAiModelInvalidation();
-builder.Services.AddMudAdminAiQuotaInvalidation();
-builder.Services.AddMudAdminAiTools();
-builder.Services.AddSingleton<McpToolsetFactory>();
-builder.Services.AddSingleton<McpSessionStore>();
-builder.Services.Configure<ApiDecryptOptions>(builder.Configuration.GetSection("ApiDecrypt"));
-builder.Services.AddHttpContextAccessor();
-builder.Services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Context.IClientInfo,
-    MudAdmin.Api.Context.HttpClientInfoAccessor>());
-
-// Message:Enabled=false 时不订阅 Redis、不跑心跳，IPushSessionManager 保持空实现
-builder.Services.Configure<MudAdmin.Api.Push.PushOptions>(builder.Configuration.GetSection("Message"));
-builder.Services.AddSingleton<MudAdmin.Api.Push.SseSessionManager>();
-builder.Services.AddSingleton<MudAdmin.Api.Push.LoginWelcomeNotifier>();
-var pushOptions = builder.Configuration.GetSection("Message").Get<MudAdmin.Api.Push.PushOptions>()
-                  ?? new MudAdmin.Api.Push.PushOptions();
-if (pushOptions.Enabled)
-{
-    builder.Services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Push.IPushSessionManager>(
-        sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>()));
-    builder.Services.AddSingleton<MudAdmin.Api.Contracts.Caching.IRedisReconnectHandler>(
-        sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
-    builder.Services.AddHostedService(sp => sp.GetRequiredService<MudAdmin.Api.Push.SseSessionManager>());
-}
-
-// 自动运行运行时：常驻轮询领取 Pending，执行引擎按任务策略驱动会话（宿主不限流，网关由 Ai:Automation 控制）
-// IMessageService 沿用基础设施注册的 NativePushMessageService（站内消息 + 原生推送旁路），不再二次覆盖
-builder.Services.AddScoped<MudAdmin.Api.Automation.AiAgentRunEngine>();
-builder.Services.AddHostedService<MudAdmin.Api.Automation.AiAgentRuntime>();
-
-// L2 动态解析当前 Redis 库号，避免热切换后持有旧 IDatabase
-
 // 启动自检：漏配 NotificationPublisherType 会静默失去 Inbox 去重（只查注册描述符，不实例化数据库依赖）
 if (!builder.Services.Any(d =>
         d.ServiceType == typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher)))
@@ -224,6 +145,9 @@ if (!builder.Services.Any(d =>
     throw new InvalidOperationException(
         "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");
 }
+
+// 生命周期不变量自检：发布器 Scoped、重连处理器 Singleton（违反即拒绝启动）
+builder.Services.ValidateDiInvariants();
 
 var app = builder.Build();
 

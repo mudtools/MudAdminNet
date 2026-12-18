@@ -48,16 +48,18 @@ public class TestSuiteManifestArchitectureTests
         var backend = LocateBackendRoot();
         // 模块目录已简化为 modules/{Module}；只纳入真实模块（含 csproj），排除历史残留的 MudAdmin.Modules.* 空壳。
         var modules = Directory.EnumerateDirectories(Path.Combine(backend, "modules"))
-            .Where(dir => Directory.EnumerateFiles(dir, "*.csproj", SearchOption.AllDirectories).Any())
+            .Where(dir => ArchScan.Files(dir).Any(file => file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
             .Select(Path.GetFileName)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .ToArray();
+        Assert.True(modules.Length > 0, "模块目录未发现任何含 csproj 的模块，模块枚举可能已失配");
 
         var suites = Directory.EnumerateFiles(Path.Combine(backend, "tests"), "*.csproj",
                 SearchOption.AllDirectories)
             .Where(path => !IsBuildOutput(path) && !IsTestKit(path))
             .Select(Path.GetFileNameWithoutExtension)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("MudAdmin.UnitTests", suites);
 
         // 测试工程仍以程序集名命名 tests/MudAdmin.Modules.{Module}.Tests（目录名简化为 {Module}）
         var lacking = modules.Where(module => !suites.Contains($"MudAdmin.Modules.{module}.Tests")).ToArray();
@@ -71,7 +73,9 @@ public class TestSuiteManifestArchitectureTests
     {
         var backend = LocateBackendRoot();
         var integrationDir = Path.Combine(backend, "tests", "MudAdmin.IntegrationTests");
+        Assert.True(Directory.Exists(integrationDir), $"集成测试工程目录缺失：{integrationDir}");
         var offenders = new List<string>();
+        var scanned = 0;
 
         foreach (var file in Directory.EnumerateFiles(integrationDir, "*.cs", SearchOption.AllDirectories))
         {
@@ -80,6 +84,7 @@ public class TestSuiteManifestArchitectureTests
                 continue;
             }
 
+            scanned++;
             var text = File.ReadAllText(file);
             if (!TestClassPattern.IsMatch(text))
             {
@@ -93,6 +98,7 @@ public class TestSuiteManifestArchitectureTests
             }
         }
 
+        Assert.True(scanned > 0, $"集成测试目录未扫描到任何 .cs 文件：{integrationDir}");
         Assert.True(offenders.Count == 0,
             "以下集成测试文件缺少 [Trait(\"Category\", ...)]，会被分层门禁静默漏跑：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
@@ -124,7 +130,6 @@ public class TestSuiteManifestArchitectureTests
             || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位 backend/，目录深度变化不影响。</summary>
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 }

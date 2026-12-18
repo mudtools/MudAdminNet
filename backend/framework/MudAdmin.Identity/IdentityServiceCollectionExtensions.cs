@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Auth;
@@ -19,6 +20,8 @@ public static class IdentityServiceCollectionExtensions
         // 此处不再注册，避免 Identity 反向依赖宿主装配。
 
         // 密码哈希端口（BCrypt，兼容 hutool 存量哈希；不引入 ASP.NET Core Identity 管线）
+        // 覆盖执行端组合根的 NullPasswordVerifier，RemoveAll 保证单一有效描述符
+        services.RemoveAll<IPasswordVerifier>();
         services.AddSingleton<IPasswordVerifier, BcryptPasswordService>();
 
         // JWT 令牌 + 会话

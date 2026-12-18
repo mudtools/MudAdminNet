@@ -65,10 +65,7 @@ public class BrandNamingArchitectureTests
         var frontendRoot = Path.Combine(repoRoot, "frontend", "admin");
         var offenders = new ConcurrentBag<string>();
 
-        if (!Directory.Exists(frontendRoot))
-        {
-            return;
-        }
+        Assert.True(Directory.Exists(frontendRoot), $"前端目录不存在，仓库根锚点断裂（{frontendRoot}）");
 
         foreach (var file in EnumerateSourceFiles(frontendRoot, FrontendScanIgnoreDirs))
         {
@@ -232,7 +229,6 @@ public class BrandNamingArchitectureTests
             || string.Equals(fileName, "install-report.json", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位 backend/，目录深度变化不影响。</summary>
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 }

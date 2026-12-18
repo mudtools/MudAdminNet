@@ -64,7 +64,6 @@ public class DirectoryLayoutArchitectureTests
             || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位 backend/，目录深度变化不影响。</summary>
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 }

@@ -128,7 +128,7 @@ public sealed partial class InstallService(
             var useCurrentConfig = Mode == "managed" || request.UseCurrentConfig;
             var spec = useCurrentConfig
                 ? normalizer.BuildConfiguredSpec(request.Admin, request.DemoData)
-                : normalizer.NormalizeSpec(request);
+                : InstallSpecNormalizer.NormalizeSpec(request);
             if (!InstallStateEvaluator.SameTarget(state.LastConfig, spec.Database))
             {
                 state.DemoDataSeedStarted = false;

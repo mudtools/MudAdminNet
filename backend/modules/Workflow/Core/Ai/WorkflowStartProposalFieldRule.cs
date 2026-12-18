@@ -311,11 +311,11 @@ internal static class WorkflowStartProposalFieldRule
         if (shifted is null)
         {
             var digits = new string(text.Where(char.IsDigit).ToArray());
-            var suffixIndex = text.IndexOf("天", StringComparison.Ordinal);
+            var suffixIndex = text.IndexOf('天', StringComparison.Ordinal);
             if (digits.Length > 0 && suffixIndex > 0)
             {
                 var amount = int.Parse(digits, CultureInfo.InvariantCulture);
-                shifted = text.Contains("前", StringComparison.Ordinal) ? day.AddDays(-amount) : day.AddDays(amount);
+                shifted = text.Contains('前', StringComparison.Ordinal) ? day.AddDays(-amount) : day.AddDays(amount);
             }
         }
 

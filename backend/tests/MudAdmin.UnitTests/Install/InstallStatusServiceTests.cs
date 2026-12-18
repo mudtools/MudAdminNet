@@ -114,7 +114,7 @@ public sealed class InstallStatusServiceTests
         options.LogFile = Path.Combine(directory, "install.log");
         options.ReportFile = Path.Combine(directory, "install-report.json");
         var wrapped = Options.Create(options);
-        var store = new InstallStateStore(options);
+        var store = new InstallStateStore(wrapped);
         var normalizer = new InstallSpecNormalizer(wrapped, configuration);
         var databaseProbe = Substitute.For<IDatabaseProbe>();
         databaseProbe.Provider.Returns("sqlite");

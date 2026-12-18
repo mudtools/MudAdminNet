@@ -2,6 +2,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -149,9 +151,9 @@ public sealed class InstallStateStore : IInstallStateReader, IDisposable
     private readonly InstallOptions _options;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    public InstallStateStore(InstallOptions options)
+    public InstallStateStore(IOptions<InstallOptions> options)
     {
-        _options = options;
+        _options = options.Value;
     }
 
     /// <summary>释放本实例创建的状态文件写入锁（重复释放安全）。</summary>

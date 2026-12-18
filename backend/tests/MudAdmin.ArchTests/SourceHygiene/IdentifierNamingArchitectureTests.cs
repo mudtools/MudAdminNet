@@ -26,91 +26,87 @@ public class IdentifierNamingArchitectureTests
         RegexOptions.Compiled);
 
     [Fact]
+    public void 常量判据应命中违规样本且放行合规写法()
+    {
+        Assert.Matches(ConstantDeclaration, "public const string MAX_RETRY_COUNT = 3;");
+        Assert.Matches(ConstantDeclaration, "public const string MaxRetryCount = 3;");
+        Assert.DoesNotMatch(ConstantDeclaration, "private int maxRetryCount = 3;");
+
+        Assert.True(IsConstantViolation("MAX_RETRY_COUNT"));
+        Assert.True(IsConstantViolation("CANCEL"));
+        Assert.False(IsConstantViolation("MaxRetryCount"));
+    }
+
+    [Fact]
+    public void 静态只读字段判据应区分私有驼峰与喊叫式()
+    {
+        Assert.True(IsStaticReadonlyViolation("HTTP_TIMEOUT"));
+        Assert.False(IsStaticReadonlyViolation("_maxRetryCount"));
+        Assert.False(IsStaticReadonlyViolation("DefaultTimeout"));
+    }
+
+    [Fact]
+    public void 枚举成员判据应命中喊叫式成员()
+    {
+        const string sample = """
+            public enum JobStatus
+            {
+                RUNNING = 1,
+                Pending,
+            }
+            """;
+        var (members, _) = ExtractEnumMembers(sample.Split('\n'));
+        Assert.Equal(["RUNNING"], members.Values.Where(IsMemberViolation).ToList());
+        Assert.Equal(["RUNNING", "Pending"], members.Values.ToList());
+    }
+
+    [Fact]
     public void 常量与枚举成员应使用PascalCase()
     {
-        var root = LocateBackendRoot();
         var offenders = new List<string>();
+        var scanned = 0;
 
-        foreach (var projectRoot in new[] { "framework", "modules", "hosts" })
+        foreach (var directory in SourceDirectories())
         {
-            var directory = Path.Combine(root, projectRoot);
-            if (!Directory.Exists(directory))
+            foreach (var source in ArchScan.Snapshots(directory))
             {
-                continue;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
-            {
-                if (IsBuildOutput(file))
-                {
-                    continue;
-                }
-
-                ScanFile(file, root, offenders);
+                scanned++;
+                ScanFile(source, offenders);
             }
         }
 
+        Assert.True(scanned > 300, $"扫描文件数异常（{scanned}），禁止「扫不到文件 = 通过」。");
         Assert.True(offenders.Count == 0,
             "常量与枚举成员必须使用 PascalCase（禁止 SCREAMING_SNAKE），违规清单：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
 
-    private static void ScanFile(string file, string root, List<string> offenders)
+    private static IEnumerable<string> SourceDirectories()
     {
-        var lines = File.ReadAllLines(file);
-        var relative = Path.GetRelativePath(root, file);
-        var enumDepth = 0;
-        var enumPending = false;
-
-        for (var index = 0; index < lines.Length; index++)
+        yield return Path.Combine(ArchScan.BackendRoot, "framework");
+        yield return Path.Combine(ArchScan.BackendRoot, "modules");
+        foreach (var host in ArchScan.ExecutionHosts)
         {
-            var line = lines[index];
+            yield return ArchScan.HostRoot(host);
+        }
+    }
+
+    private static void ScanFile(SourceText source, List<string> offenders)
+    {
+        var relative = Path.GetRelativePath(ArchScan.BackendRoot, source.Path);
+        var (enumMembers, enumRanges) = ExtractEnumMembers(source.Lines);
+        var memberLines = enumRanges.ToHashSet();
+
+        for (var index = 0; index < source.Lines.Length; index++)
+        {
+            var line = source.Lines[index];
             var trimmed = line.TrimStart();
 
-            if (enumDepth > 0)
+            if (memberLines.Contains(index))
             {
-                enumDepth += CountBraceDelta(line);
-                if (enumDepth <= 0)
+                if (enumMembers.TryGetValue(index, out var name) && IsMemberViolation(name))
                 {
-                    continue;
-                }
-
-                if (IsComment(trimmed) || trimmed.StartsWith('['))
-                {
-                    continue;
-                }
-
-                var member = EnumMember.Match(line);
-                if (member.Success && IsMemberViolation(member.Groups[1].Value))
-                {
-                    offenders.Add($"{relative}:{index + 1} → 枚举成员 {member.Groups[1].Value}");
-                }
-
-                continue;
-            }
-
-            if (enumPending)
-            {
-                var pendingDelta = CountBraceDelta(line);
-                if (pendingDelta > 0)
-                {
-                    enumPending = false;
-                    enumDepth = pendingDelta;
-                }
-
-                continue;
-            }
-
-            if (EnumStart.IsMatch(line))
-            {
-                var startDelta = CountBraceDelta(line);
-                if (startDelta > 0)
-                {
-                    enumDepth = startDelta;
-                }
-                else if (!line.Contains('{', StringComparison.Ordinal))
-                {
-                    enumPending = true;
+                    offenders.Add($"{relative}:{index + 1} → 枚举成员 {name}");
                 }
 
                 continue;
@@ -135,6 +131,74 @@ public class IdentifierNamingArchitectureTests
         }
     }
 
+    /// <summary>定位枚举体（enum 关键字到闭合花括号），返回成员名按行与成员行号集合；花括号计数只对非注释行生效。</summary>
+    private static (Dictionary<int, string> Members, HashSet<int> MemberLines) ExtractEnumMembers(string[] lines)
+    {
+        var members = new Dictionary<int, string>();
+        var memberLines = new HashSet<int>();
+        var depth = 0;
+        var pending = false;
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index];
+            var trimmed = line.TrimStart();
+
+            if (depth > 0)
+            {
+                depth += IsComment(trimmed) ? 0 : CountBraceDelta(line);
+                if (depth <= 0)
+                {
+                    depth = 0;
+                    continue;
+                }
+
+                if (IsComment(trimmed) || trimmed.StartsWith('['))
+                {
+                    continue;
+                }
+
+                var member = EnumMember.Match(line);
+                if (member.Success)
+                {
+                    members[index] = member.Groups[1].Value;
+                    memberLines.Add(index);
+                }
+
+                continue;
+            }
+
+            if (pending)
+            {
+                var pendingDelta = IsComment(trimmed) ? 0 : CountBraceDelta(line);
+                if (pendingDelta > 0)
+                {
+                    pending = false;
+                    depth = pendingDelta;
+                }
+
+                continue;
+            }
+
+            if (!EnumStart.IsMatch(line) || IsComment(trimmed))
+            {
+                continue;
+            }
+
+            var startDelta = CountBraceDelta(line);
+            if (startDelta > 0)
+            {
+                depth = startDelta;
+            }
+            else if (!line.Contains('{', StringComparison.Ordinal))
+            {
+                pending = true;
+            }
+        }
+
+        return (members, memberLines);
+    }
+
     private static int CountBraceDelta(string line)
         => line.Count(c => c == '{') - line.Count(c => c == '}');
 
@@ -155,19 +219,8 @@ public class IdentifierNamingArchitectureTests
     private static bool IsShouty(string name)
         => name.Length > 1 && name.All(c => char.IsUpper(c) || char.IsDigit(c));
 
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static bool IsComment(string trimmed)
         => trimmed is ['/', '/', ..]
             || trimmed.StartsWith('*')
             || trimmed.StartsWith("/*", StringComparison.Ordinal);
-
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 }

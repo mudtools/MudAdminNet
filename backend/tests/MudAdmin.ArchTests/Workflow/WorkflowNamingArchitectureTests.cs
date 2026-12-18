@@ -14,21 +14,15 @@ public sealed class WorkflowNamingArchitectureTests
     [Fact]
     public void 工作流生产代码不得残留上游自有标识()
     {
-        var root = LocateBackendRoot();
-        var moduleRoot = Path.Combine(root, "modules", "Workflow");
-        var hostRoot = Path.Combine(root, "hosts", "MudAdmin.Api", "OpenApi");
+        var moduleRoot = Path.Combine(ArchScan.BackendRoot, "modules", "Workflow");
+        var hostRoot = Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.Api", "OpenApi");
         var offenders = new List<string>();
 
         foreach (var directory in new[] { moduleRoot, hostRoot }.Where(Directory.Exists))
         {
-            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            foreach (var source in ArchScan.Snapshots(directory))
             {
-                if (IsBuildOutput(file))
-                {
-                    continue;
-                }
-
-                ScanFile(file, root, offenders, stripComments: true);
+                ScanFile(source, ArchScan.BackendRoot, offenders);
             }
         }
 
@@ -40,22 +34,19 @@ public sealed class WorkflowNamingArchitectureTests
     [Fact]
     public void 工作流前端源码不得残留旧路由或运行时框架值()
     {
-        var repoRoot = Path.GetFullPath(Path.Combine(LocateBackendRoot(), ".."));
-        var frontendRoot = Path.Combine(repoRoot, "frontend", "admin", "src");
+        var frontendRoot = Path.Combine(ArchScan.RepositoryRoot, "frontend", "admin", "src");
+        Assert.True(Directory.Exists(frontendRoot), $"前端源码目录不存在，仓库根锚点断裂（{frontendRoot}）");
         var offenders = new List<string>();
 
-        if (Directory.Exists(frontendRoot))
+        foreach (var source in ArchScan.Snapshots(frontendRoot))
         {
-            foreach (var file in Directory.EnumerateFiles(frontendRoot, "*", SearchOption.AllDirectories))
+            if (Path.GetExtension(source.Path) is not (".ts" or ".tsx" or ".vue"
+                or ".js" or ".jsx" or ".mts" or ".cts" or ".mjs" or ".cjs"))
             {
-                if (IsBuildOutput(file) || Path.GetExtension(file) is not (".ts" or ".tsx" or ".vue"
-                    or ".js" or ".jsx" or ".mts" or ".cts" or ".mjs" or ".cjs"))
-                {
-                    continue;
-                }
-
-                ScanFile(file, repoRoot, offenders, stripComments: true);
+                continue;
             }
+
+            ScanFile(source, ArchScan.RepositoryRoot, offenders);
         }
 
         Assert.True(offenders.Count == 0,
@@ -66,11 +57,10 @@ public sealed class WorkflowNamingArchitectureTests
     [Fact]
     public void 工作流模块文件名不得保留上游项目名()
     {
-        var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", "Workflow");
-        var offenders = Directory.EnumerateFiles(moduleRoot, "*", SearchOption.AllDirectories)
-            .Where(file => !IsBuildOutput(file)
-                           && Path.GetFileName(file).Contains("WarmFlow", StringComparison.OrdinalIgnoreCase))
-            .Select(file => Path.GetRelativePath(LocateBackendRoot(), file))
+        var moduleRoot = Path.Combine(ArchScan.BackendRoot, "modules", "Workflow");
+        var offenders = ArchScan.Files(moduleRoot)
+            .Where(file => Path.GetFileName(file).Contains("WarmFlow", StringComparison.OrdinalIgnoreCase))
+            .Select(file => Path.GetRelativePath(ArchScan.BackendRoot, file))
             .ToList();
 
         Assert.True(offenders.Count == 0,
@@ -91,16 +81,16 @@ public sealed class WorkflowNamingArchitectureTests
         Assert.DoesNotMatch(LegacyRoute, "warm-flow 上游");
     }
 
-    private static void ScanFile(string file, string root, List<string> offenders, bool stripComments)
+    private static void ScanFile(SourceText source, string root, List<string> offenders)
     {
         var lineNumber = 0;
-        foreach (var line in File.ReadLines(file))
+        foreach (var line in source.Lines)
         {
             lineNumber++;
-            var content = stripComments ? StripComments(line) : line;
+            var content = StripComments(line);
             if (LegacyIdentifier.IsMatch(content) || LegacyRoute.IsMatch(content))
             {
-                offenders.Add($"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{lineNumber} → {line.Trim()}");
+                offenders.Add($"{Path.GetRelativePath(root, source.Path).Replace('\\', '/')}:{lineNumber} → {line.Trim()}");
             }
         }
     }
@@ -110,15 +100,4 @@ public sealed class WorkflowNamingArchitectureTests
         var index = line.IndexOf("//", StringComparison.Ordinal);
         return index >= 0 ? line[..index] : line;
     }
-
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-               || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-               || normalized.Contains("/node_modules/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 }

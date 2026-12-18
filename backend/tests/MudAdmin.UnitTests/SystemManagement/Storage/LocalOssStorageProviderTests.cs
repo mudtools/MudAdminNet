@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using NSubstitute;
@@ -28,7 +29,8 @@ public sealed class LocalOssStorageProviderTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "mudadmin-oss-" + Guid.NewGuid().ToString("N"));
 
     private LocalOssStorageProvider Provider()
-        => new(Options.Create(new OssOptions { RootPath = _root, PublicBase = "/upload" }));
+        => new(Options.Create(new OssOptions { RootPath = _root, PublicBase = "/upload" }),
+            NullLogger<LocalOssStorageProvider>.Instance);
 
     [Fact]
     public async Task 上传后应可读取存在并删除()

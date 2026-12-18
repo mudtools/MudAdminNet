@@ -133,25 +133,7 @@ public sealed class AiAssetOptionalPortNullArchitectureTests
         }
     }
 
-    private static string LocateBackendRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-            directory = directory.Parent;
-        }
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位后端根（MudAdmin.slnx）");
-    }
-
-    private static bool IsProductionSource(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return !normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-               && !normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsProductionSource(string path) => ArchScan.IsBuildOutput(path) is false;
 }

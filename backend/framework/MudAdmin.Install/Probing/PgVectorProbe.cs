@@ -21,11 +21,11 @@ public sealed partial class PgVectorProbe(ILogger<PgVectorProbe> logger) : IVect
             InstallConnectionString.BuildDatabaseConnectionString(database, includeDatabase: true), cancellationToken);
 
     /// <inheritdoc />
-    public async Task<VectorStoreProbeResult> ProbeAsync(VectorStoreSpec vector,
+    public async Task<VectorStoreProbeResult> ProbeAsync(VectorStoreSpec vectorStore,
         CancellationToken cancellationToken)
     {
         VectorExtensionInfo extension;
-        using (var fsql = InstallDatabaseFactory.CreateProbe("postgresql", vector.PgVectorConnectionString))
+        using (var fsql = InstallDatabaseFactory.CreateProbe("postgresql", vectorStore.PgVectorConnectionString))
         {
             try
             {
@@ -36,7 +36,7 @@ public sealed partial class PgVectorProbe(ILogger<PgVectorProbe> logger) : IVect
                 // 连接串可能带口令，只记录异常（驱动消息不含连接串）
                 Log.LogConnectFailed(logger, ex);
                 var (_, message, advice) = InstallProbeErrorDescriber.ClassifyDatabaseError(ex);
-                return new VectorStoreProbeResult(false, message, null, advice, vector.Provider, false, null);
+                return new VectorStoreProbeResult(false, message, null, advice, vectorStore.Provider, false, null);
             }
 
             // 连接已可用，扩展检测单独兜底：系统目录查询失败属于"检测失败"，
@@ -50,7 +50,7 @@ public sealed partial class PgVectorProbe(ILogger<PgVectorProbe> logger) : IVect
                 Log.LogExtensionProbeFailed(logger, ex);
                 return new VectorStoreProbeResult(false, "vector 扩展检测失败", Truncate(ex.Message),
                     "数据库连接正常，但读取 pg_extension / pg_available_extensions 失败；" +
-                    "请确认该账号可读取系统目录，或下载日志联系技术支持。", vector.Provider, false, null);
+                    "请确认该账号可读取系统目录，或下载日志联系技术支持。", vectorStore.Provider, false, null);
             }
         }
 
@@ -63,14 +63,14 @@ public sealed partial class PgVectorProbe(ILogger<PgVectorProbe> logger) : IVect
                 InstallProbeService.FormatExtension(extension),
                 $"请在目标库手动执行：CREATE EXTENSION IF NOT EXISTS vector;（需超级用户，或 PostgreSQL 13+ 且扩展被标记 trusted 时由库属主执行）。" +
                 $"也可在 template1 中预装，使新建库自带。安装向导不会代为安装。{available}",
-                vector.Provider, false, null);
+                vectorStore.Provider, false, null);
         }
 
         // HNSW 迭代扫描（大结果集检索稳定性）需 pgvector ≥ 0.8，低版本只提示不阻断
         var lowVersion = IsBelowIterativeScanVersion(extension.Version);
         var detail = $"{InstallProbeService.FormatExtension(extension)}；{(lowVersion ? "版本低于 0.8，HNSW 迭代扫描不可用，大数据量检索可能退化" : "HNSW 迭代扫描可用")}";
         return new VectorStoreProbeResult(true, $"PgVector 连接正常，vector {extension.Version} 已就绪", detail, null,
-            vector.Provider, true, extension.Version);
+            vectorStore.Provider, true, extension.Version);
     }
 
     /// <summary>在给定连接串上检测 pgvector 扩展：是否已装、可装版本、已有 vector 列数量（全部只读）。</summary>

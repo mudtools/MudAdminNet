@@ -190,8 +190,8 @@ public sealed class InfrastructureBoundaryTests
     {
         var root = Path.Combine(RepositoryRoot(), "backend", "framework", Abstractions);
         var pattern = new Regex(@"\bIFreeSql\b|\bISelect<|\busing FreeSql\b", RegexOptions.Compiled);
-        var offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Where(path => !IsBuildOutput(path))
+        var offenders = ArchScan.Files(root)
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .Where(path => Path.GetFileName(path) != "DataPermissionExtensions.cs")
             .Where(path => pattern.IsMatch(File.ReadAllText(path)))
             .Select(path => path.Replace(RepositoryRoot(), string.Empty).TrimStart('\\', '/'))
@@ -207,8 +207,8 @@ public sealed class InfrastructureBoundaryTests
     {
         var root = Path.Combine(RepositoryRoot(), "backend", "hosts");
         var pattern = new Regex(@"\bIFreeSql\b|\bfsql\.", RegexOptions.Compiled);
-        var offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Where(path => !IsBuildOutput(path))
+        var offenders = ArchScan.Files(root)
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .Where(path => pattern.IsMatch(StripLineComments(File.ReadAllText(path))))
             .Select(path => path.Replace(RepositoryRoot(), string.Empty).TrimStart('\\', '/'))
             .ToList();
@@ -310,9 +310,7 @@ public sealed class InfrastructureBoundaryTests
     private static string StripLineComments(string text)
         => Regex.Replace(text, @"//.*$", string.Empty, RegexOptions.Multiline);
 
-    private static bool IsBuildOutput(string path)
-        => path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-           || path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}");
+    private static bool IsBuildOutput(string path) => ArchScan.IsBuildOutput(path);
 
     private static IEnumerable<string> MudAdminReferences(Assembly assembly)
         => assembly.GetReferencedAssemblies()
@@ -343,13 +341,12 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleProjectFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "*",
+        => Directory.GetDirectories(Path.Combine(ArchScan.BackendRoot, "modules"), "*",
                 SearchOption.TopDirectoryOnly)
             // 模块目录已简化为 modules/{Module}；排除历史残留的 MudAdmin.Modules.* 空壳
             .Where(dir => !Path.GetFileName(dir).StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
-            .SelectMany(dir => Directory.GetFiles(dir, "*.csproj", SearchOption.AllDirectories))
-            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+            .SelectMany(ArchScan.Files)
+            .Where(file => file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>取模块根名（去掉三拆后缀 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>）。</summary>
     private static string ModuleFamily(string projectName)
@@ -366,19 +363,16 @@ public sealed class InfrastructureBoundaryTests
     }
 
     private static IEnumerable<string> ModuleSourceFiles()
-        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "*",
+        => Directory.GetDirectories(Path.Combine(ArchScan.BackendRoot, "modules"), "*",
                 SearchOption.TopDirectoryOnly)
             .Where(dir => !Path.GetFileName(dir).StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
-            .SelectMany(dir => Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
-            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+            .SelectMany(ArchScan.Files)
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
 
     private static IEnumerable<string> ProductionProjectFiles()
-    {
-        var backend = Path.Combine(RepositoryRoot(), "backend");
-        return ProductionDirectories
-            .SelectMany(dir => Directory.GetFiles(Path.Combine(backend, dir), "*.csproj", SearchOption.AllDirectories));
-    }
+        => ProductionDirectories
+            .SelectMany(dir => ArchScan.Files(Path.Combine(ArchScan.BackendRoot, dir)))
+            .Where(file => file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase));
 
     private static IEnumerable<string> ProjectReferences(string csproj)
         => XDocument.Load(csproj).Descendants("ProjectReference")
@@ -392,19 +386,5 @@ public sealed class InfrastructureBoundaryTests
             .Where(value => value is not null)
             .Select(value => value!);
 
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    private static string RepositoryRoot() => ArchScan.RepositoryRoot;
 }

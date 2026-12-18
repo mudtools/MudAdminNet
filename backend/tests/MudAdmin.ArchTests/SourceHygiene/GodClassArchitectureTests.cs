@@ -517,14 +517,11 @@ public sealed class GodClassArchitectureTests
 
     // 工作流切片规则
 
-    [Fact]
+    [SkippableFact]
     public void G_GOD_W1_拆分后的服务构造应无默认值无可空参数且不超依赖上限()
     {
         var composition = ReadCompositionSource();
-        if (composition is null)
-        {
-            return;
-        }
+        Skip.If(composition is null, "Workflow 模块已被裁剪，服务构造门禁显式跳过");
 
         var index = BuildTypeIndex();
         var registered = ParseRegisteredImplementationNames(composition).ToList();
@@ -541,14 +538,11 @@ public sealed class GodClassArchitectureTests
             "工作流服务构造约束未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
-    [Fact]
+    [SkippableFact]
     public void G_GOD_W2_旧实现与表单规则partial应已删除()
     {
         var core = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core");
-        if (!Directory.Exists(core))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(core), "Workflow 模块已被裁剪，旧实现清理门禁显式跳过");
 
         foreach (var relative in ObsoleteFiles)
         {
@@ -568,24 +562,17 @@ public sealed class GodClassArchitectureTests
             "表单规则门面重新承载了规则实现（禁止流程控制结构）：" + string.Join('、', flows));
     }
 
-    [Fact]
+    [SkippableFact]
     public void G_GOD_W3_工作流源码不得出现服务定位与请求态实例字段()
     {
         var moduleRoot = Path.Combine(LocateBackendRoot(), "modules", ModuleName);
-        if (!Directory.Exists(moduleRoot))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(moduleRoot), "Workflow 模块已被裁剪，服务定位门禁显式跳过");
 
         var offenders = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(moduleRoot, "*.cs", SearchOption.AllDirectories))
+        foreach (var sourceText in ArchScan.Snapshots(moduleRoot))
         {
-            if (IsBuildOutput(file))
-            {
-                continue;
-            }
-            var source = File.ReadAllText(file);
-            offenders.AddRange(FindServiceLocatorHits(file, source));
+            var source = string.Join('\n', sourceText.Lines);
+            offenders.AddRange(FindServiceLocatorHits(sourceText.Path, source));
         }
 
         Assert.True(offenders.Count == 0,
@@ -593,10 +580,7 @@ public sealed class GodClassArchitectureTests
             + Environment.NewLine + string.Join(Environment.NewLine, offenders));
 
         var composition = ReadCompositionSource();
-        if (composition is null)
-        {
-            return;
-        }
+        Skip.If(composition is null, "Workflow 组合根缺失，请求态字段门禁显式跳过");
 
         // 只查被 DI 注册的服务类型：数据载体（上下文/记录）与静态 helper 本就不持有作用域状态
         var index = BuildTypeIndex();
@@ -713,14 +697,11 @@ public sealed class GodClassArchitectureTests
     /// G-GOD-W4：Command/Query Handler 由 Mediator 源生成器按程序集扫描注册，
     /// 不经过组合根解析，故 G_GOD_W1 覆盖不到；此处补齐构造依赖上限与必选约束。
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public void G_GOD_W4_命令与查询处理器构造依赖不得超过预算且均为必选()
     {
         var assembly = FindWorkflowCoreAssembly();
-        if (assembly is null)
-        {
-            return;
-        }
+        Skip.If(assembly is null, "Workflow 模块已被裁剪，处理器构造门禁显式跳过");
 
         var handlers = assembly.GetTypes().Where(IsMediatorHandler).ToList();
         Assert.True(handlers.Count > 0, "未发现任何 Mediator Handler，判据失效");
@@ -742,14 +723,11 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>G-GOD-W5：Engine 协作者必须全部登记显式依赖预算，未登记或超支即红。</summary>
-    [Fact]
+    [SkippableFact]
     public void G_GOD_W5_引擎协作者必须登记依赖预算且不超支()
     {
         var assembly = FindWorkflowCoreAssembly();
-        if (assembly is null)
-        {
-            return;
-        }
+        Skip.If(assembly is null, "Workflow 模块已被裁剪，引擎协作者门禁显式跳过");
 
         var collaborators = assembly.GetTypes()
             .Where(type => string.Equals(type.Namespace, WorkflowEngineNamespace, StringComparison.Ordinal))
@@ -806,14 +784,11 @@ public sealed class GodClassArchitectureTests
         ["WorkflowConditionValueConverter"] = 300,
     };
 
-    [Fact]
+    [SkippableFact]
     public void 条件表达式旧partial分片应已删除且门面只委托()
     {
         var core = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Core");
-        if (!Directory.Exists(core))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(core), "Workflow 模块已被裁剪，条件表达式门面门禁显式跳过");
 
         foreach (var relative in WorkflowConditionObsoleteFiles)
         {
@@ -910,14 +885,11 @@ public sealed class GodClassArchitectureTests
     /// 金丝雀自证：Validation 目录下新增的 WorkflowForm* 类型必须登记预算，
     /// 防止"新增分片绕开预算登记"导致门禁静默失效。
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public void 表单校验新增类型必须登记预算()
     {
         var dir = Path.Combine(LocateBackendRoot(), WorkflowFormValidationDir);
-        if (!Directory.Exists(dir))
-        {
-            return;
-        }
+        Skip.If(!Directory.Exists(dir), "Workflow 表单校验目录不存在，预算登记门禁显式跳过");
 
         var declared = Directory.EnumerateFiles(dir, "*.cs", SearchOption.TopDirectoryOnly)
             .Where(file => !IsBuildOutput(file))
@@ -1435,8 +1407,8 @@ public sealed class GodClassArchitectureTests
 
         var assetDirectory = Path.Combine(root, AiAssetConfigDir);
         Assert.True(Directory.Exists(assetDirectory), $"未找到智能体配置口径件目录：{assetDirectory}");
-        files.AddRange(Directory.EnumerateFiles(assetDirectory, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !IsBuildOutput(file)));
+        files.AddRange(ArchScan.Files(assetDirectory)
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)));
         return files;
     }
 
@@ -1445,8 +1417,9 @@ public sealed class GodClassArchitectureTests
         var root = LocateBackendRoot();
         var middlewareDirectory = Path.Combine(root, ApiMiddlewareDir);
         Assert.True(Directory.Exists(middlewareDirectory), $"未找到宿主中间件目录：{middlewareDirectory}");
-        var files = Directory.EnumerateFiles(middlewareDirectory, "SensitiveTerm*.cs")
-            .Where(file => !IsBuildOutput(file))
+        var files = ArchScan.Files(middlewareDirectory)
+            .Where(file => Path.GetFileName(file).StartsWith("SensitiveTerm", StringComparison.Ordinal)
+                           && file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .ToList();
         var selector = Path.Combine(root, ApiSensitiveTermsDir, "SensitiveTermMatcherSelector.cs");
         Assert.True(File.Exists(selector), $"未找到敏感词匹配器选择器：{selector}");
@@ -1496,10 +1469,7 @@ public sealed class GodClassArchitectureTests
     {
         var dir = Path.Combine(LocateBackendRoot(), projectDir);
         Assert.True(Directory.Exists(dir), $"未找到模块目录：{dir}");
-        return Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .ToList();
+        return ArchScan.Files(dir).ToList();
     }
 
     private static IEnumerable<string> FacadeImplementationOffenses(string fileName)
@@ -2038,27 +2008,10 @@ public sealed class GodClassArchitectureTests
         return File.Exists(path) ? File.ReadAllText(path) : null;
     }
 
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-               || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsBuildOutput(string path) => ArchScan.IsBuildOutput(path);
 
-    private static string LocateBackendRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位后端根（MudAdmin.slnx）");
-    }
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位 backend/，目录深度变化不影响。</summary>
+    private static string LocateBackendRoot() => ArchScan.BackendRoot;
 
     private sealed class CanaryDefaults
     {

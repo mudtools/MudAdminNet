@@ -160,7 +160,7 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
            ?? response.Text;
 
     /// <summary>提取本轮工具调用轨迹：按调用顺序配对 FunctionCall/FunctionResult；结果摘要截断防单行膨胀。</summary>
-    private static IReadOnlyList<AiToolCallTrace>? ExtractToolCallTraces(AgentResponse response)
+    private static List<AiToolCallTrace>? ExtractToolCallTraces(AgentResponse response)
     {
         var order = new List<string>();
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -241,8 +241,13 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         return (input, output);
     }
 
-    private static async ValueTask DisposeQuietlyAsync<T>(IAsyncEnumerator<T> enumerator)
+    private static async ValueTask DisposeQuietlyAsync<T>(IAsyncEnumerator<T>? enumerator)
     {
+        if (enumerator is null)
+        {
+            return;
+        }
+
         try
         {
             await enumerator.DisposeAsync();

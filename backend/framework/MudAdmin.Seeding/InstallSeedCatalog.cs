@@ -88,9 +88,8 @@ public static class InstallSeedCatalog
             .Where(type => type is { IsAbstract: false, IsInterface: false }
                            && typeof(IInstallSeedContributor).IsAssignableFrom(type))
             .Select(CreateContributor)
-            .Where(contributor => contributor is not null)
+            .OfType<IInstallSeedContributor>()
             .OrderBy(contributor => contributor.GetType().FullName, StringComparer.Ordinal)
-            .Select(contributor => contributor!)
             .ToList();
 
     /// <summary>

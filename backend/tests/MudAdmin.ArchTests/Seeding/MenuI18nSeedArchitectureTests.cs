@@ -113,20 +113,6 @@ public sealed class MenuI18nSeedArchitectureTests
         }
     }
 
-    /// <summary>从测试输出目录向上查找仓库根（含 <c>backend/MudAdmin.slnx</c>）。</summary>
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    /// <summary>统一以 ArchScan 的 slnx 锚点定位仓库根。</summary>
+    private static string FindRepositoryRoot() => ArchScan.RepositoryRoot;
 }

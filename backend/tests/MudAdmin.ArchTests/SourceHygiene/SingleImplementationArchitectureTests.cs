@@ -89,29 +89,28 @@ public class SingleImplementationArchitectureTests
 
     private static List<string> FindOffenders(string needle, string[] allowed)
     {
-        var backend = LocateBackendRoot();
         var allowedSet = allowed.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var offenders = new List<string>();
 
-        foreach (var file in Directory.EnumerateFiles(backend, "*.cs", SearchOption.AllDirectories))
+        foreach (var directory in new[] { "framework", "modules", "hosts", "tools" })
         {
-            if (IsBuildOutput(file))
+            var root = Path.Combine(ArchScan.BackendRoot, directory);
+            if (!Directory.Exists(root))
             {
                 continue;
             }
 
-            var relative = Path.GetRelativePath(backend, file).Replace('\\', '/');
-            if (relative.StartsWith("tests/", StringComparison.OrdinalIgnoreCase))
+            foreach (var source in ArchScan.Snapshots(root))
             {
-                continue;
-            }
-            if (allowedSet.Contains(relative))
-            {
-                continue;
-            }
-            if (CountOccurrences(File.ReadAllText(file), needle) > 0)
-            {
-                offenders.Add(relative);
+                var relative = Path.GetRelativePath(ArchScan.BackendRoot, source.Path).Replace('\\', '/');
+                if (allowedSet.Contains(relative))
+                {
+                    continue;
+                }
+                if (CountOccurrences(string.Concat(source.Lines), needle) > 0)
+                {
+                    offenders.Add(relative);
+                }
             }
         }
 
@@ -119,7 +118,7 @@ public class SingleImplementationArchitectureTests
     }
 
     private static string ReadSource(string relativePath)
-        => File.ReadAllText(Path.Combine(LocateBackendRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar)));
+        => File.ReadAllText(Path.Combine(ArchScan.BackendRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
 
     private static int CountOccurrences(string text, string needle)
     {
@@ -134,14 +133,4 @@ public class SingleImplementationArchitectureTests
         return count;
     }
 
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与其余 ArchTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 }

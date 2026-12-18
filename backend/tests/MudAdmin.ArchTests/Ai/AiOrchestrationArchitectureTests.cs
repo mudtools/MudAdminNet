@@ -21,51 +21,41 @@ public class AiOrchestrationArchitectureTests
     [Fact]
     public void 旧多智能体与专家路由符号不得回流()
     {
-        var root = LocateBackendRoot();
         var offenders = new List<string>();
+        var scanned = 0;
 
-        foreach (var projectRoot in new[] { "framework", "modules", "hosts", "tests" })
+        foreach (var directory in new[] { "framework", "modules", "hosts", "tests" })
         {
-            var directory = Path.Combine(root, projectRoot);
-            if (!Directory.Exists(directory))
+            var root = Path.Combine(ArchScan.BackendRoot, directory);
+            if (!Directory.Exists(root))
             {
                 continue;
             }
 
-            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            foreach (var source in ArchScan.Snapshots(root))
             {
-                if (IsBuildOutput(file) || string.Equals(Path.GetFileName(file), GuardFileName, StringComparison.Ordinal))
+                if (string.Equals(Path.GetFileName(source.Path), GuardFileName, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                var lines = File.ReadAllLines(file);
-                for (var index = 0; index < lines.Length; index++)
+                scanned++;
+                for (var index = 0; index < source.Lines.Length; index++)
                 {
                     foreach (var symbol in ForbiddenSymbols)
                     {
-                        if (lines[index].Contains(symbol, StringComparison.Ordinal))
+                        if (source.Lines[index].Contains(symbol, StringComparison.Ordinal))
                         {
-                            offenders.Add($"{Path.GetRelativePath(root, file)}:{index + 1} → {symbol}");
+                            offenders.Add($"{Path.GetRelativePath(ArchScan.BackendRoot, source.Path)}:{index + 1} → {symbol}");
                         }
                     }
                 }
             }
         }
 
+        Assert.True(scanned > 1000, $"扫描文件数异常（{scanned}），禁止「扫不到文件 = 通过」。");
         Assert.True(offenders.Count == 0,
             "编排策略只能来自智能体发布快照，旧多智能体/专家路由符号不得回流，违规清单：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
-
-    private static bool IsBuildOutput(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-               || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
-    private static string LocateBackendRoot()
-        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 }

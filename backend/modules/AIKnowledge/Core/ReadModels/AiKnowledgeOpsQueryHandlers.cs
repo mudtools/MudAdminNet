@@ -297,16 +297,18 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
     IServiceProvider services,
     IFreeSql fsql,
     IAiKnowledgeAccessGuard accessGuard,
-    IDocumentOcrEngine ocrEngine)
+    IDocumentOcrEngine ocrEngine,
+    IOptions<AiRagOptions> ragOptions,
+    IOptions<AiVectorStoreOptions> vectorStoreOptions)
     : IQueryHandler<GetAiKnowledgeOpsStatusQuery, AiKnowledgeOpsStatusVo>
 {
     public async ValueTask<AiKnowledgeOpsStatusVo> Handle(GetAiKnowledgeOpsStatusQuery query,
         CancellationToken cancellationToken)
     {
-        var rag = services.GetRequiredService<IOptions<AiRagOptions>>().Value;
-        var vectorOptions = services.GetRequiredService<IOptions<AiVectorStoreOptions>>().Value;
-
-        var store = services.GetRequiredKeyedService<IVectorStore>(vectorOptions.Provider);
+        var rag = ragOptions.Value;
+        // 键控 provider 选择是该作用域 Handler 的白名单服务定位
+        var store = services.GetRequiredKeyedService<IVectorStore>(vectorStoreOptions.Value.Provider);
+        var vectorOptions = vectorStoreOptions.Value;
         var healthy = await store.IsHealthyAsync(cancellationToken);
 
         // 风险水位：可见范围内单文档最大分段数 / 上限；0 表示不限制。

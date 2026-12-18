@@ -36,7 +36,7 @@ public sealed class InstallStepCatalog(IEnumerable<IInstallStep> steps)
     /// <summary>按固定顺序排列的步骤（构造期已校验齐全/无重复/顺序正确）。</summary>
     public IReadOnlyList<IInstallStep> Ordered { get; } = Validate(steps);
 
-    private static IReadOnlyList<IInstallStep> Validate(IEnumerable<IInstallStep> steps)
+    private static List<IInstallStep> Validate(IEnumerable<IInstallStep> steps)
     {
         var list = steps.ToList();
         if (list.Count != ExpectedKeys.Length)

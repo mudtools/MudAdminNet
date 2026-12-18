@@ -245,15 +245,25 @@ public sealed class SchedulingConfigArchitectureTests
     {
         var root = FindRepositoryRoot();
 
-        foreach (var host in new[] { "MudAdmin.AiWorker", "MudAdmin.Worker", "MudAdmin.Api" })
+        // 宿主服务装配已提取到 Composition 扩展，登记可能出现在 Program.cs 或组合根文件中
+        var hostFiles = new (string Host, string[] Files)[]
         {
-            var text = File.ReadAllText(Path.Combine(root, "backend", "hosts", host, "Program.cs"));
+            ("MudAdmin.AiWorker", ["Program.cs"]),
+            ("MudAdmin.Worker", ["Program.cs", "Composition/WorkerCompositionExtensions.cs"]),
+            ("MudAdmin.Api", ["Program.cs", "Composition/ApiCompositionExtensions.cs"])
+        };
+        foreach (var (host, files) in hostFiles)
+        {
+            var text = string.Concat(files.Select(
+                file => File.ReadAllText(Path.Combine(root, "backend", "hosts", host, file))));
             Assert.Contains("AiAgentRunExecutor", text, StringComparison.Ordinal);
         }
 
         // 运行时必须注册在常驻 Web 宿主（聊天栈与身份装配所在），否则运行记录无人消费
-        var api = File.ReadAllText(Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "Program.cs"));
-        Assert.Contains("AddHostedService<MudAdmin.Api.Automation.AiAgentRuntime>", api, StringComparison.Ordinal);
+        var apiFiles = new[] { "Program.cs", "Composition/ApiCompositionExtensions.cs" };
+        var api = string.Concat(apiFiles.Select(
+            file => File.ReadAllText(Path.Combine(root, "backend", "hosts", "MudAdmin.Api", file))));
+        Assert.Contains("AddHostedService<AiAgentRuntime>", api, StringComparison.Ordinal);
 
         var apiSettings = Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json");
         using var document = JsonDocument.Parse(File.ReadAllText(apiSettings), JsonOptions);
@@ -506,19 +516,5 @@ public sealed class SchedulingConfigArchitectureTests
         AllowTrailingCommas = true
     };
 
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
-    }
+    private static string FindRepositoryRoot() => ArchScan.RepositoryRoot;
 }

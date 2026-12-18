@@ -194,7 +194,7 @@ public sealed class InstallAccessGateTests
             AllowLocalTokenBypass = allowLocalTokenBypass
         };
         var wrapped = Options.Create(options);
-        var store = new InstallStateStore(options);
+        var store = new InstallStateStore(wrapped);
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var journal = new InstallJournal(store, wrapped, clock, NullLogger<InstallJournal>.Instance);
         var gate = new InstallAccessGate(store, wrapped, journal, clock);

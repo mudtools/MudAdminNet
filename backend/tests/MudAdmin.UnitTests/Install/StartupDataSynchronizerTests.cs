@@ -125,6 +125,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
             _services.GetRequiredService<IServiceScopeFactory>(),
             _services.GetRequiredService<IOptions<SeedsOptions>>(),
             freeSqlOptions,
+            AiAssetInstallSeeds.Assets,
             NullLogger<StartupDataSynchronizer>.Instance);
     }
 
@@ -240,6 +241,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         using var synchronizer = new StartupDataSynchronizer(scopeFactory,
             Options.Create(new SeedsOptions()),
             freeSqlOptions,
+            AiAssetSeedBundle.Empty,
             NullLogger<StartupDataSynchronizer>.Instance);
 
         var result = await synchronizer.SyncAsync("install", false, false, CancellationToken.None);

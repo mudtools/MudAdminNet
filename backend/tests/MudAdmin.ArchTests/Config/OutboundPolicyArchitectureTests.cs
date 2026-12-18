@@ -24,32 +24,31 @@ public sealed class OutboundPolicyArchitectureTests
     [Fact]
     public void 出站白名单成员只允许出现在声明与唯一判定点()
     {
-        var root = FindRepositoryRoot();
         var offenders = new List<string>();
+        var scanned = 0;
 
-        foreach (var sourceDirectory in SourceDirectories(root).Where(Directory.Exists))
+        foreach (var sourceDirectory in SourceDirectories().Where(Directory.Exists))
         {
-            foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories))
+            foreach (var file in ArchScan.Snapshots(sourceDirectory))
             {
-                var normalized = file.Replace('\\', '/');
-                if (normalized.Contains("/obj/", StringComparison.Ordinal)
-                    || normalized.Contains("/bin/", StringComparison.Ordinal)
-                    || AllowedFiles.Any(allowed => normalized.EndsWith(allowed, StringComparison.OrdinalIgnoreCase)))
+                var normalized = file.Path.Replace('\\', '/');
+                if (AllowedFiles.Any(allowed => normalized.EndsWith(allowed, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
 
-                var lines = File.ReadAllLines(file);
-                for (var index = 0; index < lines.Length; index++)
+                scanned++;
+                for (var index = 0; index < file.Lines.Length; index++)
                 {
-                    if (lines[index].Contains(Member, StringComparison.Ordinal))
+                    if (file.Lines[index].Contains(Member, StringComparison.Ordinal))
                     {
-                        offenders.Add($"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{index + 1} {lines[index].Trim()}");
+                        offenders.Add($"{Path.GetRelativePath(ArchScan.RepositoryRoot, file.Path).Replace('\\', '/')}:{index + 1} {file.Lines[index].Trim()}");
                     }
                 }
             }
         }
 
+        Assert.True(scanned > 300, $"扫描文件数异常（{scanned}），禁止「扫不到文件 = 通过」。");
         Assert.True(offenders.Count == 0,
             "出站白名单必须经 OutboundPolicyGuard 判定，禁止在业务代码里自建白名单读取：\n  " +
             string.Join("\n  ", offenders));
@@ -76,29 +75,13 @@ public sealed class OutboundPolicyArchitectureTests
     private static bool IsAllowedPath(string normalizedPath)
         => AllowedFiles.Any(allowed => normalizedPath.EndsWith(allowed, StringComparison.OrdinalIgnoreCase));
 
-    private static IEnumerable<string> SourceDirectories(string root)
+    private static IEnumerable<string> SourceDirectories()
     {
-        yield return Path.Combine(root, "backend", "framework");
-        yield return Path.Combine(root, "backend", "modules");
-        yield return Path.Combine(root, "backend", "hosts", "MudAdmin.Api");
-        yield return Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker");
-        yield return Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker");
-        yield return Path.Combine(root, "backend", "hosts", "MudAdmin.Worker");
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        yield return Path.Combine(ArchScan.BackendRoot, "framework");
+        yield return Path.Combine(ArchScan.BackendRoot, "modules");
+        foreach (var host in ArchScan.ExecutionHosts)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
+            yield return ArchScan.HostRoot(host);
         }
-
-        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
     }
 }

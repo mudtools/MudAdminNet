@@ -225,7 +225,7 @@ public sealed class WorkflowAiToolService(
 
             if (!turnScope.Proposals.TryClaim(out var limitReason))
             {
-                return Error("proposal_limit_reached", limitReason);
+                return Error("proposal_limit_reached", limitReason ?? "本轮提案槽位不足");
             }
             if (_actionStore is null)
             {
@@ -309,7 +309,7 @@ public sealed class WorkflowAiToolService(
 
             if (!turnScope.Proposals.TryClaim(out var limitReason))
             {
-                return Error("proposal_limit_reached", limitReason);
+                return Error("proposal_limit_reached", limitReason ?? "本轮提案槽位不足");
             }
             if (_actionStore is null)
             {
@@ -383,7 +383,7 @@ public sealed class WorkflowAiToolService(
     }
 
     /// <summary>解析变量对象：只接受 JSON object，值保持原始 JSON 类型交给字段规则归一。</summary>
-    private bool TryParseVariables(string? json, out Dictionary<string, object?>? variables, out string? error)
+    private static bool TryParseVariables(string? json, out Dictionary<string, object?>? variables, out string? error)
     {
         variables = null;
         error = null;

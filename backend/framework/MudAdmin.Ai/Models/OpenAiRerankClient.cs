@@ -32,7 +32,8 @@ public sealed partial class OpenAiRerankClient(
     IOptionsMonitor<AiOptions> options,
     IHttpClientFactory httpClientFactory,
     ILogger<OpenAiRerankClient> logger,
-    IServiceProvider services) : IRerankClient
+    IAiUsageRecorder usageRecorder,
+    ICurrentUser currentUser) : IRerankClient
 {
     public const string HttpClientName = "mudadmin-rerank";
 
@@ -57,9 +58,8 @@ public sealed partial class OpenAiRerankClient(
         }
 
         var descriptor = AiModelRegistry.ToDescriptor(model);
-        var usageRecorder = services.GetService<IAiUsageRecorder>();
         // 归因优先用量上下文；无上下文时回退当前登录用户（例如后台任务则为 0）
-        var userId = usage?.UserId ?? services.GetService<ICurrentUser>()?.UserId;
+        var userId = usage?.UserId ?? currentUser?.UserId;
 
         var startedAt = Stopwatch.GetTimestamp();
         try
