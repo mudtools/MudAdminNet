@@ -10,6 +10,12 @@ import { h } from 'vue';
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 40 },
   {
+    type: 'seq',
+    title: 'pages.common.serial',
+    width: 50,
+    align: 'center',
+  },
+  {
     title: 'pages.system.dict.type.name',
     field: 'dictName',
     minWidth: 160,

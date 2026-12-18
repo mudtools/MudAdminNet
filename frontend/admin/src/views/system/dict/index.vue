@@ -18,10 +18,10 @@ const typeCollapsed = ref(false);
     :auto-content-height="true"
     content-class="flex flex-col lg:flex-row gap-3"
   >
-    <!-- 左窄：类型导航，桌面端固定 360px，小屏占满整行 -->
+    <!-- 左窄：类型导航，桌面端固定 460px，小屏占满整行 -->
     <DictTypePanel
       class="min-h-0 w-full flex-1 overflow-hidden lg:flex-none lg:shrink-0"
-      :class="typeCollapsed ? 'lg:hidden' : 'lg:w-[360px]'"
+      :class="typeCollapsed ? 'lg:hidden' : 'lg:w-[460px]'"
       @toggle-collapse="typeCollapsed = true"
     />
 
