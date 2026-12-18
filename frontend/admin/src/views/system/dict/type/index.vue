@@ -25,6 +25,7 @@ import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
   DownloadOutlined,
+  MenuFoldOutlined,
   MoreOutlined,
   PlusOutlined,
   SyncOutlined,
@@ -36,6 +37,8 @@ import { VxeGrid } from 'vxe-table';
 import { emitter } from '../mitt';
 import { columns } from './data';
 import dictTypeModal from './dict-type-modal.vue';
+
+const emit = defineEmits<{ toggleCollapse: [] }>();
 
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
@@ -311,8 +314,18 @@ function syncCheckedRows() {
           v-on="gridEvents"
         >
           <template #toolbar-left>
-            <div class="text-[16px] font-medium">
-              {{ $t('pages.system.dict.type.list') }}
+            <div class="flex items-center gap-2">
+              <span class="text-[16px] font-medium">
+                {{ $t('pages.system.dict.type.list') }}
+              </span>
+              <a-button
+                class="hidden lg:inline-flex"
+                :icon="h(MenuFoldOutlined)"
+                :title="$t('pages.common.collapse')"
+                size="small"
+                type="text"
+                @click="emit('toggleCollapse')"
+              />
             </div>
           </template>
           <template #action="{ row }">

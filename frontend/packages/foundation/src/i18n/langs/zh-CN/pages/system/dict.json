@@ -31,6 +31,7 @@
     "cssClassPlaceholder": "可使用tailwind类名 如bg-blue w-full h-full等",
     "displaySort": "显示排序",
     "dictValueProtectedTooltip": "已登记为业务枚举的字典，键值是前后端协议真值，只允许修改标签、颜色、排序与默认项",
-    "deleteRegisteredTip": "已登记为业务枚举的字典值不可删除；如需调整请修改标签或颜色"
+    "deleteRegisteredTip": "已登记为业务枚举的字典值不可删除；如需调整请修改标签或颜色",
+    "selectTypeTip": "请先选择左侧字典类型"
   }
 }

@@ -64,10 +64,16 @@ const gridOptions = withDefaultVxeGridOptions<DictData>({
   height: 'auto',
   keepSource: true,
   pagerConfig: {},
+  // 长文本（如字典键值）溢出时以 tooltip 完整展示，避免被省略号截断
+  showOverflow: 'tooltip',
   proxyConfig: {
     showLoading: false,
     ajax: {
       query: async ({ page }, formValues) => {
+        // 未选择字典类型时不查全量，避免右侧展示混杂类型的数据
+        if (!dictType.value) {
+          return { rows: [], total: 0 };
+        }
         const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
@@ -75,10 +81,8 @@ const gridOptions = withDefaultVxeGridOptions<DictData>({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
+            dictType: dictType.value,
           };
-          if (dictType.value) {
-            params.dictType = dictType.value;
-          }
 
           return await dictDataList(params);
         } finally {
@@ -214,7 +218,8 @@ const moreMenuItems = computed<MenuProps['items']>(() => {
 onMounted(() => {
   emitter.on('rowClick', async (value) => {
     dictType.value = value;
-    await query();
+    // 切换类型回到第一页，避免停留在旧类型的页码上显示空数据
+    await reload();
   });
   emitter.on('reset', async () => {
     dictType.value = '';
@@ -314,6 +319,15 @@ function syncCheckedRows() {
           <template #toolbar-left>
             <div class="text-[16px] font-medium">
               {{ $t('pages.system.dict.data.list') }}
+            </div>
+          </template>
+          <template #empty>
+            <div class="text-muted-foreground py-10">
+              {{
+                dictType
+                  ? $t('common.noData')
+                  : $t('pages.system.dict.data.selectTypeTip')
+              }}
             </div>
           </template>
           <template #action="{ row }">

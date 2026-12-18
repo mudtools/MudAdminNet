@@ -31,6 +31,7 @@
     "cssClassPlaceholder": "Tailwind classes are supported, e.g. bg-blue w-full h-full",
     "displaySort": "Display Order",
     "dictValueProtectedTooltip": "Registered business-enum dictionaries treat values as the protocol truth; only label, color, order and default flag can be edited.",
-    "deleteRegisteredTip": "Values of a registered business-enum dictionary cannot be deleted; adjust the label or color instead."
+    "deleteRegisteredTip": "Values of a registered business-enum dictionary cannot be deleted; adjust the label or color instead.",
+    "selectTypeTip": "Please select a dictionary type on the left first"
   }
 }
