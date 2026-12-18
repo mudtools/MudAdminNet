@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai.Usage;
 
@@ -21,7 +22,8 @@ public sealed class AiUsageRecorderTests
     private readonly AiUsageRecorder _recorder;
 
     public AiUsageRecorderTests()
-        => _recorder = new AiUsageRecorder(_store, NullLogger<AiUsageRecorder>.Instance);
+        => _recorder = new AiUsageRecorder(_store, NullLogger<AiUsageRecorder>.Instance,
+    Substitute.For<ICurrentUser>());
 
     [Fact]
     public async Task 成功行应带场景落库()

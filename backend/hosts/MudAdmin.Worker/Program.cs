@@ -5,6 +5,7 @@ using MudAdmin.Ai;
 using MudAdmin.Ai.Automation;
 using MudAdmin.Application;
 using MudAdmin.Documents;
+using MudAdmin.Hosting.Composition;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
@@ -24,6 +25,7 @@ using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
+using MudAdmin.Worker.Composition;
 
 using Serilog;
 using Serilog.Events;
@@ -67,32 +69,6 @@ ConfigConsistencyValidator.ValidateOrThrow(
     warning => Console.WriteLine($"[配置自检] {warning}"),
     hostRole: "worker");
 
-// 执行端不扫描 Application 校验器；Assemblies 需编译期常量，故逐个列出模块程序集
-builder.Services.AddMudAdminApplication(registerValidators: false);
-builder.Services.AddMediator(options =>
-{
-    options.Assemblies = [typeof(WorkflowModule), typeof(DocumentLibraryModule), typeof(AiKnowledgeModule)];
-    options.ServiceLifetime = ServiceLifetime.Scoped;
-    options.GenerateTypesAsInternal = false;
-    // Inbox 幂等：提交后立即派发仍在本端执行
-    options.NotificationPublisherType = typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
-});
-
-var moduleAssemblies = new List<Assembly>
-{
-    DocumentLibraryModule.Assembly,
-    WorkflowModule.Assembly,
-    AiKnowledgeModule.Assembly
-};
-
-builder.Services.AddMudAdminDocumentLibraryModule(builder.Configuration);
-builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
-builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
-
-builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
-builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
-builder.Services.AddMudAdminDocuments(builder.Configuration);
-
 var executorRuntimes = new List<JobSchedulerRuntime>
 {
     new("Scheduling", "SchedulingSlices:Job",
@@ -104,17 +80,8 @@ var executorRuntimes = new List<JobSchedulerRuntime>
         [AiKnowledgeJobsModule.Assembly, typeof(AiAgentRunExecutor).Assembly])
 };
 
-// 执行端组合根；Outbox 中继关闭（Api 独占）
-builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies.ToArray());
-
-// AI 资产端口：回收任务/索引读模型依赖；执行端用空种子包
-builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
-
-builder.Services.AddMudAdminStorage(builder.Configuration);
-
-builder.Services.AddMudAdminObservability(builder.Configuration, "mudadmin-worker");
-
-builder.Services.AddMudAdminSchedulingMulti(builder.Configuration, executorRuntimes.ToArray());
+// 服务装配组合根：模块 → AI 检索/文档 → 基础设施 → 存储与调度（顺序固定）
+builder.Services.AddMudAdminWorkerComposition(builder.Configuration, executorRuntimes.ToArray());
 
 // 启动自检：防止派发丢失 Inbox 幂等（仅查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>
@@ -123,6 +90,9 @@ if (!builder.Services.Any(d =>
     throw new InvalidOperationException(
         "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");
 }
+
+// 生命周期不变量自检：发布器 Scoped、重连处理器 Singleton（违反即拒绝启动）
+builder.Services.ValidateDiInvariants();
 
 var host = builder.Build();
 

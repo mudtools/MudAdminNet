@@ -191,7 +191,8 @@ public sealed class DocumentOssSecurityTests : IAsyncLifetime
     {
         var configs = Substitute.For<ISysOssConfigRepository>();
         configs.GetByKeyAsync("docs-private", Arg.Any<CancellationToken>()).Returns(Config(accessPolicy));
-        var resolver = new OssProviderResolver(configs, new LocalOssStorageProvider(Options.Create(new OssOptions())));
+        var resolver = new OssProviderResolver(configs,
+    new LocalOssStorageProvider(Options.Create(new OssOptions()), NullLogger<LocalOssStorageProvider>.Instance));
 
         var error = await Assert.ThrowsAsync<ServiceException>(async () =>
             await resolver.ResolvePrivateAsync("docs-private"));
@@ -204,7 +205,8 @@ public sealed class DocumentOssSecurityTests : IAsyncLifetime
     {
         var configs = Substitute.For<ISysOssConfigRepository>();
         configs.GetByKeyAsync("docs-private", Arg.Any<CancellationToken>()).Returns(Config("0"));
-        var local = new LocalOssStorageProvider(Options.Create(new OssOptions()));
+        var local = new LocalOssStorageProvider(Options.Create(new OssOptions()),
+    NullLogger<LocalOssStorageProvider>.Instance);
         var resolver = new OssProviderResolver(configs, local);
 
         var provider = await resolver.ResolvePrivateAsync("docs-private");

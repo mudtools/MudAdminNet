@@ -152,7 +152,8 @@ public static class PersistenceServiceCollectionExtensions
         // 就绪探针：数据库可用性（解析包装见 LazyDatabaseHealthCheck——未配置连接时必须返回 503 而不是抛异常）
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             "database",
-            static provider => new LazyDatabaseHealthCheck(provider),
+            static provider => new LazyDatabaseHealthCheck(
+                provider.GetRequiredService<IServiceScopeFactory>()),
             HealthStatus.Unhealthy,
             tags: ["ready"]));
 

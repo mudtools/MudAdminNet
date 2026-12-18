@@ -191,18 +191,21 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
         await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
         await SeedDocumentAsync(VisibleKnowledgeId, 200, "大文档.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
             AiKnowledgeVectorSyncStatus.Synced, BaseTime, chunkCount: 80);
-        var services = Services(new AiRagOptions(), new AiVectorStoreOptions
+        var vectorOptions = new AiVectorStoreOptions
         {
             Provider = OpsVectorStore.ProviderName,
             CollectionPrefix = "mud",
             BuiltInMaxChunks = 200
-        });
+        };
+        var services = Services(new AiRagOptions(), vectorOptions);
         var engine = Substitute.For<IDocumentOcrEngine>();
         engine.IsAvailable.Returns(false);
         engine.UnavailableReason.Returns("模型文件缺失");
 
         var handler = new GetAiKnowledgeOpsStatusQueryHandler(services, _fsql,
-            Guard([VisibleKnowledgeId]), engine);
+            Guard([VisibleKnowledgeId]), engine,
+            services.GetRequiredService<IOptions<AiRagOptions>>(),
+            services.GetRequiredService<IOptions<AiVectorStoreOptions>>());
         var status = await handler.Handle(new GetAiKnowledgeOpsStatusQuery(), CancellationToken.None);
 
         Assert.Equal(OpsVectorStore.ProviderName, status.Provider);

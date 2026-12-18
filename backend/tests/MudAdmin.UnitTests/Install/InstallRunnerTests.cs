@@ -173,7 +173,7 @@ public sealed class InstallRunnerTests
             ReportFile = Path.Combine(directory, "install-report.json")
         };
         var wrapped = Options.Create(options);
-        var store = new InstallStateStore(options);
+        var store = new InstallStateStore(wrapped);
         var configuration = new ConfigurationBuilder().Build();
         var journal = new InstallJournal(store, wrapped, TimeProvider.System, NullLogger<InstallJournal>.Instance);
         var gate = new InstallAccessGate(store, wrapped, journal, TimeProvider.System);

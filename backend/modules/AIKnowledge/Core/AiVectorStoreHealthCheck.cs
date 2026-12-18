@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge;
 
 public sealed class AiVectorStoreHealthCheck(
-    IServiceProvider services,
+    IServiceScopeFactory scopeFactory,
     IOptions<AiVectorStoreOptions> options) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context,
@@ -24,7 +24,8 @@ public sealed class AiVectorStoreHealthCheck(
                 "QDRANT" => AiVectorStoreOptions.Qdrant,
                 _ => throw new InvalidOperationException("当前向量提供程序尚未装配")
             };
-            var store = services.GetRequiredKeyedService<IVectorStore>(provider);
+            using var scope = scopeFactory.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredKeyedService<IVectorStore>(provider);
             return await store.IsHealthyAsync(cancellationToken)
                 ? HealthCheckResult.Healthy()
                 : HealthCheckResult.Unhealthy("向量存储不可用");

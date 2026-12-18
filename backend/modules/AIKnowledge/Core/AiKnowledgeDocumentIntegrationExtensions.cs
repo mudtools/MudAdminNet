@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
@@ -17,8 +18,9 @@ public static class AiKnowledgeDocumentIntegrationExtensions
 {
     public static IServiceCollection AddMudAdminAiKnowledgeDocumentReaders(this IServiceCollection services)
     {
-        services.AddScoped<IDocumentKnowledgeImportReader, AiKnowledgeDocumentImportReader>();
-        services.AddScoped<IDocumentKnowledgeReferenceReader, AiKnowledgeDocumentReferenceReader>();
+        // TryAdd：宿主与模块可能都调用本方法，真实实现只能有一份（幂等装配）
+        services.TryAddScoped<IDocumentKnowledgeImportReader, AiKnowledgeDocumentImportReader>();
+        services.TryAddScoped<IDocumentKnowledgeReferenceReader, AiKnowledgeDocumentReferenceReader>();
         return services;
     }
 

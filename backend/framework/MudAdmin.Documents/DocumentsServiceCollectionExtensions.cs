@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -31,8 +32,11 @@ public static class DocumentsServiceCollectionExtensions
         // PDF 闸门与版面（PDFsharp 全量内存渲染，行数上限默认低于 Excel）
         services.Configure<PdfOptions>(configuration.GetSection(PdfOptions.SectionName));
 
-        // 导出依赖 IDictService（Scoped，需读租户/请求上下文），故同为 Scoped；导入无状态，Singleton 即可
+        // 真实实现覆盖执行端组合根的 Null 兜底：RemoveAll 保证只剩一个有效描述符，不依赖注册顺序
+        // 导出依赖 IDictService（Scoped，需读租户/请求上下文），禁止改为 Singleton
+        services.RemoveAll<IExcelExporter>();
         services.AddScoped<IExcelExporter, ExcelExporter>();
+        services.RemoveAll<IExcelImporter>();
         services.AddSingleton<IExcelImporter, ExcelImporter>();
         services.AddScoped<IPdfExporter, PdfExporter>();
         // 打印模板渲染（Word/HTML → PDF）：模块经 Contracts 端口调用，适配器不泄漏 NPOI/PDFsharp 类型
@@ -44,6 +48,7 @@ public static class DocumentsServiceCollectionExtensions
             provider.GetRequiredService<WordPrintRenderer>(),
             provider.GetRequiredService<HtmlPrintRenderer>(),
             provider.GetRequiredService<TimeProvider>()));
+        services.RemoveAll<IDocumentRenderer>();
         services.AddSingleton<IDocumentRenderer>(provider => provider.GetRequiredService<PrintDocumentRenderer>());
         // 导出文件名（展示时区时间戳）：模块控制器与宿主控制器共用
         services.AddScoped<IExportNaming, ExportNaming>();
@@ -77,10 +82,12 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton(provider => new DocumentTextExtractor(
             provider.GetRequiredService<DocumentExtractionDispatcher>(),
             provider.GetRequiredService<IOptions<AiOptions>>()));
+        services.RemoveAll<IDocumentTextExtractor>();
         services.AddSingleton<IDocumentTextExtractor>(provider =>
             new CachedDocumentTextExtractor(provider.GetRequiredService<DocumentTextExtractor>(),
                 provider.GetRequiredService<IOptions<AiOptions>>()));
         // docx 生成（AI 受控生成专用）；xlsx 复用 IExcelExporter.ExportSheetsAsync
+        services.RemoveAll<IDocumentDocxGenerator>();
         services.AddSingleton<IDocumentDocxGenerator, OfficeDocumentDocxGenerator>();
 
         return services;

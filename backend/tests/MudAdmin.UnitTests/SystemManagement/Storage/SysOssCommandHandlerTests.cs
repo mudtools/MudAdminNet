@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using NSubstitute;
@@ -33,7 +34,7 @@ public class SysOssCommandHandlerTests
         {
             RootPath = root,
             PublicBase = "/upload"
-        }));
+        }), NullLogger<LocalOssStorageProvider>.Instance);
 
         var repository = Substitute.For<ISysOssRepository>();
         repository.AddAsync(Arg.Any<SysOss>(), Arg.Any<CancellationToken>())
@@ -219,7 +220,8 @@ public class SysOssCommandHandlerTests
         var root = Path.Combine(Path.GetTempPath(), "mudadmin-oss-del-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var provider = new LocalOssStorageProvider(Options.Create(new OssOptions { RootPath = root }));
+            var provider = new LocalOssStorageProvider(Options.Create(new OssOptions { RootPath = root }),
+    NullLogger<LocalOssStorageProvider>.Instance);
             using (var stream = new MemoryStream(Encoding.UTF8.GetBytes("x")))
             {
                 await provider.PutAsync(stream, "k/file.txt", "text/plain");

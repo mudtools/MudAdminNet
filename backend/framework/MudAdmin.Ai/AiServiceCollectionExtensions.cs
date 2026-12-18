@@ -59,6 +59,8 @@ public static class AiServiceCollectionExtensions
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
+        // 覆盖 AI 资产装配的 UnavailableMcpServerProbe，RemoveAll 保证单一有效描述符
+        services.RemoveAll<IMcpServerProbe>();
         services.AddScoped<IMcpServerProbe, McpServerProbe>();
         // 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
         services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
@@ -69,15 +71,18 @@ public static class AiServiceCollectionExtensions
         // 上下文摘要器（内部调用：不走配额、不写用量）
         services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
         // 记忆：向量生成、召回与工具（部署开关见 Ai:Memory:Enabled；失败一律降级为空）
+        // 覆盖应用层的 Null 占位，RemoveAll 保证单一有效描述符
+        services.RemoveAll<IAiMemoryEmbeddingProvider>();
         services.AddScoped<IAiMemoryEmbeddingProvider, AiMemoryEmbeddingProvider>();
         services.AddScoped<IAiAgentMemoryRetriever, AiAgentMemoryRetriever>();
         services.AddScoped<AiMemoryToolService>();
         // 记忆向量双通道（Ai:Memory:VectorEnabled）：写库成功后异步同步到外部集合；
         // 后端 IAiMemoryVectorStore 由知识模块按 Provider 装配，未装配时同步器静默跳过。
-        // 必须用 Replace 而非 TryAdd：应用层先注册了 NullAiMemoryVectorSync 占位（宿主未装 AI 时兜底），
-        // TryAdd 会因「该服务类型已存在」直接返回，导致向量化同步永久走空实现（P0）。
+        // Scoped 占位 → Singleton 实现：同步器内部经 IServiceScopeFactory 访问作用域服务；
+        // 若给同步器加构造期作用域依赖，会在运行期而非启动期失败
         services.Replace(ServiceDescriptor.Singleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>());
         // 上下文用量（复用会话裁剪口径与 tokenizer）
+        services.RemoveAll<IAiContextUsageProvider>();
         services.AddScoped<IAiContextUsageProvider, AiContextUsageProvider>();
         // token 计数：触发判定与历史裁剪共用同一口径；供会话存储注入
         services.AddSingleton<IAiTokenCounter, AiTokenCounter>();
@@ -132,6 +137,7 @@ public static class AiServiceCollectionExtensions
         // 运行时信息（/ai/config）
         services.AddScoped<IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
         // 工作流表单结构生成（设计器「AI 生成」）：复用对话端口，只产出 JSON 文本
+        services.RemoveAll<IFormSchemaGenerator>();
         services.AddScoped<IFormSchemaGenerator, WorkflowFormSchemaGenerator>();
 
         return services;

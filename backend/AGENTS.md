@@ -139,6 +139,14 @@ MudAdmin.slnx
 - 根提交前先入队发件箱、再 Commit；提交后卸载环境并立即派发，失败行由 `DomainEventOutboxRelay` 指数退避重试（至少一次）。顶层消费者由 Inbox 自动去重（`sys_event_inbox`），`[SkipInbox]` 消费者自行保证幂等。发件箱/收件箱表由 CodeFirst 自动同步创建（`UseAutoSyncStructure(true)`），无需手工建表。
 - Dispose 兜底回滚；**禁止 `IAdo.Transaction(Action)` 包裹异步代码**（线程本地事务 async 续体丢失）。
 
+### 依赖注入治理
+
+- **单一有效描述符**：真实实现覆盖 Null 兜底必须 `RemoveAll<T>() + Add...`（或 `Replace` 且确认唯一旧描述符）；禁止追加第二个同服务类型描述符并依赖注册顺序。违反由宿主组合根 DI 契约测试红（`tests/MudAdmin.IntegrationTests/Workers/HostCompositionDiTests.cs`）。
+- **生命周期**：单例禁止解析作用域服务，后台/单例需要作用域能力一律注入 `IServiceScopeFactory`。`INotificationPublisher` 必须 Scoped、`IRedisReconnectHandler` 必须 Singleton，由两个宿主的 `HostCompositionGuard.ValidateDiInvariants()` 在启动期断言（`WorkerInfrastructure` 的 Null 兜底只服务未装配该能力的宿主，真实实现所在适配器负责移除，不得反向追加）。
+- **工厂盲区**：工厂闭包内的 `GetRequiredService` 不参与 `ValidateOnBuild`，每个关键工厂端口都要有解析冒烟断言；手工 `new` 工厂优先改为 `ActivatorUtilities`/类型注册。
+- **服务定位**：`IServiceProvider` 构造注入只允许动态键控解析、显式解环、托管/启动引导三类，新增必须在 `ServiceProviderInjectionArchitectureTests` 白名单登记理由，否则 ArchTests 红。
+- **组合根**：宿主服务装配固定在 `hosts/MudAdmin.Api/Composition/ApiCompositionExtensions.cs` 与 `hosts/MudAdmin.Worker/Composition/WorkerCompositionExtensions.cs`（顺序：模块 → 基础设施 → 能力适配器 → 宿主表示层），`Program.cs` 只保留配置加载、认证/管道与 `Build()`；组合级 DI 测试复用同一入口。
+
 ## 请求处理管道（MudAdmin.Api）
 
 中间件顺序的**唯一来源是 `Program.cs`**，完整列表见 [README §请求处理管道](README.md#请求处理管道)。四条不可调换的约束：

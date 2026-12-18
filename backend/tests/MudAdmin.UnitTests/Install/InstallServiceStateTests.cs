@@ -128,7 +128,7 @@ public sealed class InstallServiceStateTests
             AllowLocalTokenBypass = true
         };
         var wrapped = Options.Create(options);
-        var store = new InstallStateStore(options);
+        var store = new InstallStateStore(wrapped);
         var normalizer = new InstallSpecNormalizer(wrapped, configuration);
         var databaseProbe = Substitute.For<IDatabaseProbe>();
         databaseProbe.Provider.Returns("sqlite");

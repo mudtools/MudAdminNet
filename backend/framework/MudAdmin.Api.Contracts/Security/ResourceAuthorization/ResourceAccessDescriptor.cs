@@ -54,7 +54,7 @@ public sealed record ResourceActionDescriptor(
 
 /// <summary>
 /// 资源访问描述符：模块声明资源类型、动作位、可选主体、授权模式、部门匹配、所有者放行与继承能力。
-/// 内核只按描述符求值，不写死任何模块规则。
+/// 内核只按描述符求值，不写死任何模块规则。多实例注册，只能按集合消费。
 /// </summary>
 public sealed record ResourceAccessDescriptor(
     string ResourceType,

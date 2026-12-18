@@ -6,6 +6,7 @@ using Mediator;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 using NSubstitute;
 
@@ -56,6 +57,8 @@ public sealed class TransactionEventDispatchTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
+        // 存储启动诊断需要宿主环境名（生产由宿主提供），缺失时 ValidateOnBuild 会拒绝装配
+        services.AddSingleton(Substitute.For<IHostEnvironment>());
         services.AddSingleton<DomainEventObservedProbe>();
         services.AddMudAdminApplication();
         services.AddMediator(o =>

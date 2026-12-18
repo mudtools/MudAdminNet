@@ -72,7 +72,8 @@ public sealed class HealthCheckTests
             .AddSingleton<IFreeSql>(_ => throw new InvalidOperationException("尚未配置数据库连接（FreeSql:ConnectionString）"))
             .BuildServiceProvider();
 
-        var result = await new LazyDatabaseHealthCheck(provider).CheckHealthAsync(Context);
+        var result = await new LazyDatabaseHealthCheck(
+            provider.GetRequiredService<IServiceScopeFactory>()).CheckHealthAsync(Context);
 
         Assert.Equal(HealthStatus.Unhealthy, result.Status);
         Assert.Contains("数据库连接", result.Description);

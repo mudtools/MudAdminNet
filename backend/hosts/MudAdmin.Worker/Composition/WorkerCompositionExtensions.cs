@@ -1,0 +1,66 @@
+using Mediator;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using MudAdmin.Ai;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application;
+using MudAdmin.Documents;
+using MudAdmin.Hosting;
+using MudAdmin.Hosting.Observability;
+using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.Modules.DocumentLibrary;
+using MudAdmin.Modules.Workflow;
+using MudAdmin.Persistence.FreeSql;
+using MudAdmin.Platform.Scheduling.Composition;
+using MudAdmin.Platform.Storage;
+
+namespace MudAdmin.Worker.Composition;
+
+/// <summary>
+/// 合并执行端服务装配组合根：固定注册顺序并供宿主复用，Program.cs 只保留配置、自检与 Build。
+/// </summary>
+public static class WorkerCompositionExtensions
+{
+    public static IServiceCollection AddMudAdminWorkerComposition(this IServiceCollection services,
+        IConfiguration configuration, params JobSchedulerRuntime[] executorRuntimes)
+    {
+        var moduleAssemblies = new[]
+        {
+            DocumentLibraryModule.Assembly,
+            WorkflowModule.Assembly,
+            AiKnowledgeModule.Assembly
+        };
+
+        // 执行端不扫描 Application 校验器；Mediator 程序集需编译期常量，故逐个列出
+        services.AddMudAdminApplication(registerValidators: false);
+        services.AddMediator(options =>
+        {
+            options.Assemblies = [typeof(WorkflowModule), typeof(DocumentLibraryModule), typeof(AiKnowledgeModule)];
+            options.ServiceLifetime = ServiceLifetime.Scoped;
+            options.GenerateTypesAsInternal = false;
+            // Inbox 幂等：提交后立即派发仍在本端执行
+            options.NotificationPublisherType =
+                typeof(MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
+        });
+
+        services.AddMudAdminDocumentLibraryModule(configuration);
+        services.AddMudAdminWorkflowModule(configuration);
+        // 文档读者由模块内部装配（TryAddScoped 幂等），宿主不再重复注册
+        services.AddMudAdminAiKnowledgeModule(configuration);
+        services.AddMudAdminAiEmbedding(configuration);
+        services.AddMudAdminDocuments(configuration);
+
+        // 执行端组合根；Outbox 中继关闭（Api 独占）
+        services.AddMudAdminWorkerInfrastructure(configuration, moduleAssemblies);
+
+        // AI 资产端口：回收任务/索引读模型依赖；执行端用空种子包
+        services.AddMudAdminAiAssets(AiAssetSeedBundle.Empty);
+        services.AddMudAdminStorage(configuration);
+        services.AddMudAdminObservability(configuration, "mudadmin-worker");
+        services.AddMudAdminSchedulingMulti(configuration, executorRuntimes);
+
+        return services;
+    }
+}

@@ -74,6 +74,8 @@ public static class PlatformServiceCollectionExtensions
             sp.GetRequiredService<IOptionsMonitor<NativePushOptions>>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<ApnsPushSender>>()));
+        // 覆盖执行端组合根的 NullNativePushSender，RemoveAll 保证单一有效描述符
+        services.RemoveAll<INativePushSender>();
         services.AddSingleton<INativePushSender, NativePushSenderRouter>();
 
         // 序列化支撑：翻译服务（按类型键派发到各翻译实现，按请求注册以便复用请求级数据访问依赖）
