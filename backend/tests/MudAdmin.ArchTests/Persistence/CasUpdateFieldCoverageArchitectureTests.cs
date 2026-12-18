@@ -48,8 +48,8 @@ public sealed class CasUpdateFieldCoverageArchitectureTests
     [Fact]
     public void 映射与更新判据应命中典型样本()
     {
-        Assert.True(UpdateSignature.IsMatch("async Task<bool> UpdateAsync(SysAiAgent entity, CancellationToken ct)"));
-        Assert.True(SetField.IsMatch(".Set(a => a.AgentKey, entity.AgentKey)"));
+        Assert.Matches(UpdateSignature, "async Task<bool> UpdateAsync(SysAiAgent entity, CancellationToken ct)");
+        Assert.Matches(SetField, ".Set(a => a.AgentKey, entity.AgentKey)");
 
         const string mapping = """
             Map<SysAiAgent>(fsql, "sys_ai_agent", ["CreateDept"], a =>
