@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 
 namespace MudAdmin.Application.System.AiAgentPublish;

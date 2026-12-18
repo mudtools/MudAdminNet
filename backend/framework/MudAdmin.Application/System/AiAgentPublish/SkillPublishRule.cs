@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 
 namespace MudAdmin.Application.System.AiAgentPublish;
@@ -14,13 +15,13 @@ internal sealed class SkillPublishRule(
     IEnumerable<IAiToolGrantProvider> toolGrantProviders) : IAiAgentPublishRule
 {
     private readonly ISysAiSkillRepository? _skillRepository =
-        AiAgentPublishOptionalPorts.SingleOrNone(skillRepositories, "技能仓储");
+        AiCapabilityResolver.SingleOrNone(skillRepositories, "技能仓储");
 
     private readonly ISysAiSkillVersionRepository? _skillVersionRepository =
-        AiAgentPublishOptionalPorts.SingleOrNone(skillVersionRepositories, "技能版本仓储");
+        AiCapabilityResolver.SingleOrNone(skillVersionRepositories, "技能版本仓储");
 
     private readonly IAiToolGrantProvider? _toolGrantProvider =
-        AiAgentPublishOptionalPorts.SingleOrNone(toolGrantProviders, "工具有效授权");
+        AiCapabilityResolver.SingleOrNone(toolGrantProviders, "工具有效授权");
 
     public async Task<AiAgentPublishRuleResult> EvaluateAsync(AiAgentPublishContext context, CancellationToken ct)
     {
@@ -29,13 +30,6 @@ internal sealed class SkillPublishRule(
         {
             return AiAgentPublishRuleResult.Empty;
         }
-        if (!context.HasSkillStore)
-        {
-            issues.Add(AiAgentPublishIssues.Blocking("skill_store_missing",
-                "技能关系存储未装配，无法发布绑定了技能的智能体"));
-            return AiAgentPublishRuleResult.WithIssues(issues);
-        }
-
         var skillRepository = _skillRepository;
         var skillVersionRepository = _skillVersionRepository;
         if (skillRepository is null || skillVersionRepository is null)

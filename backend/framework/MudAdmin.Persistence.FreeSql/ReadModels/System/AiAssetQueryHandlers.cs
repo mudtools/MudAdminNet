@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -138,7 +139,7 @@ public sealed class GetSysAiAgentQueryHandler(IFreeSql fsql)
 
 /// <summary>版本列表/详情读模型；知识、MCP、子智能体与技能引用只从归一关系表批量回填。</summary>
 public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
-    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore = null)
+    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore skillStore)
     : IQueryHandler<GetSysAiAgentVersionsQuery, IReadOnlyList<SysAiAgentVersionVo>>
 {
     public async ValueTask<IReadOnlyList<SysAiAgentVersionVo>> Handle(GetSysAiAgentVersionsQuery query,
@@ -152,7 +153,7 @@ public sealed class GetSysAiAgentVersionsQueryHandler(IFreeSql fsql, IAiAgentKno
 }
 
 public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
-    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore = null)
+    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore skillStore)
     : IQueryHandler<GetSysAiAgentVersionQuery, SysAiAgentVersionVo?>
 {
     public async ValueTask<SysAiAgentVersionVo?> Handle(GetSysAiAgentVersionQuery query,
@@ -170,8 +171,8 @@ public sealed class GetSysAiAgentVersionQueryHandler(IFreeSql fsql, IAiAgentKnow
 }
 
 public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAgentKnowledgeStore knowledgeStore,
-    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore = null)
-: IQueryHandler<GetSysAiAgentVersionCompareQuery, SysAiAgentVersionCompareResult>
+    IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore skillStore)
+    : IQueryHandler<GetSysAiAgentVersionCompareQuery, SysAiAgentVersionCompareResult>
 {
     public async ValueTask<SysAiAgentVersionCompareResult> Handle(GetSysAiAgentVersionCompareQuery query,
         CancellationToken cancellationToken)
@@ -195,12 +196,8 @@ public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAg
         var targetMcpServerIds = await mcpStore.GetServerIdsAsync(targetVersion.Id, cancellationToken);
         var baseSubAgentIds = await subAgentStore.GetSubAgentIdsAsync(baseVersion.Id, cancellationToken);
         var targetSubAgentIds = await subAgentStore.GetSubAgentIdsAsync(targetVersion.Id, cancellationToken);
-        var baseSkillBindings = skillStore is null
-            ? []
-            : await skillStore.GetBindingsAsync(baseVersion.Id, cancellationToken);
-        var targetSkillBindings = skillStore is null
-            ? []
-            : await skillStore.GetBindingsAsync(targetVersion.Id, cancellationToken);
+        var baseSkillBindings = await skillStore.GetBindingsAsync(baseVersion.Id, cancellationToken);
+        var targetSkillBindings = await skillStore.GetBindingsAsync(targetVersion.Id, cancellationToken);
         return new SysAiAgentVersionCompareResult(
             baseVersion.Id,
             baseVersion.VersionNo,
@@ -209,12 +206,12 @@ public sealed class GetSysAiAgentVersionCompareQueryHandler(IFreeSql fsql, IAiAg
             targetVersion.VersionNo,
             targetVersion.ConfigHash,
             AiAgentConfigComparer.CompareVersions(baseVersion.ConfigJson, targetVersion.ConfigJson,
-                baseKnowledgeIds, targetKnowledgeIds,
-                baseMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
-                targetMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
-                baseSubAgentIds, targetSubAgentIds,
-                baseSkillBindings.Select(binding => binding.SkillVersionId).ToArray(),
-                targetSkillBindings.Select(binding => binding.SkillVersionId).ToArray()));
+                new AiAgentVersionRefs(baseKnowledgeIds,
+                    baseMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
+                    baseSubAgentIds, baseSkillBindings.Select(binding => binding.SkillVersionId).ToArray()),
+                new AiAgentVersionRefs(targetKnowledgeIds,
+                    targetMcpServerIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
+                    targetSubAgentIds, targetSkillBindings.Select(binding => binding.SkillVersionId).ToArray())));
     }
 }
 
@@ -278,7 +275,7 @@ internal static class SysAiAssetMapper
     }
 
     public static async Task<IReadOnlyList<SysAiAgentVersionVo>> ToVersionVosAsync(IAiAgentKnowledgeStore knowledgeStore,
-        IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore? skillStore,
+        IAiAgentMcpStore mcpStore, IAiAgentSubAgentStore subAgentStore, IAiAgentSkillStore skillStore,
         IReadOnlyList<SysAiAgentVersion> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0)
@@ -289,9 +286,7 @@ internal static class SysAiAssetMapper
         var refs = await knowledgeStore.GetIdsByVersionsAsync(versionIds, cancellationToken);
         var mcpRefs = await mcpStore.GetServerIdsByVersionsAsync(versionIds, cancellationToken);
         var subAgentRefs = await subAgentStore.GetSubAgentIdsByVersionsAsync(versionIds, cancellationToken);
-        var skillRefs = skillStore is null
-            ? new Dictionary<long, IReadOnlyList<AiAgentSkillBinding>>()
-            : await skillStore.GetBindingsByVersionsAsync(versionIds, cancellationToken);
+        var skillRefs = await skillStore.GetBindingsByVersionsAsync(versionIds, cancellationToken);
         return rows.Select(row => new SysAiAgentVersionVo
         {
             Id = row.Id,

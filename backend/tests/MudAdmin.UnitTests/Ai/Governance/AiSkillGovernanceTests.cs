@@ -242,10 +242,12 @@ public sealed class AiSkillGovernanceTests
             .Returns(Task.FromResult<SysAiSkillVersion?>(null));
         versionRepository.GetNextVersionNoAsync(3, Arg.Any<CancellationToken>()).Returns(3);
         versionRepository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
+            .Returns(_ => Task.FromException(new InvalidOperationException("落库失败")));
         var (handler, command, _, provider) = CreateUploadHandler(skillRepository, versionRepository);
 
-        await handler.Handle(command, default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(command, default).AsTask());
+        await provider.Received(1).PutAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>());
         await command.CompensateAsync();
 
         await provider.Received(1).DeleteAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -454,6 +456,24 @@ public sealed class AiSkillGovernanceTests
             handler.Handle(new RollbackAiSkillCommand(3, 10, 10, null), default).AsTask());
 
         Assert.Contains("无需回滚", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 在线编辑事务失败后补偿删除本次重建上传的存储对象()
+    {
+        var (baseVersion, _) = EditFixture();
+        var (skillRepository, versionRepository) = EditRepositories(baseVersion);
+        versionRepository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("落库失败")));
+        var (handler, _, provider) = CreateEditHandler(skillRepository, versionRepository, Zip(SkillMd));
+        var command = new CreateAiSkillVersionCommand(3, 10, "新描述", "新的正文内容", null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(command, default).AsTask());
+        await provider.Received(1).PutAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>());
+        await command.CompensateAsync();
+
+        await provider.Received(1).DeleteAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     // ---------------------------------------------------------------- 存储回收

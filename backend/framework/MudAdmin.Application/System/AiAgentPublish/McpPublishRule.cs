@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 
 namespace MudAdmin.Application.System.AiAgentPublish;
@@ -9,7 +10,7 @@ internal sealed class McpPublishRule(
     IEnumerable<IAiMcpServerDirectory> mcpServerDirectories) : IAiAgentPublishRule
 {
     private readonly IAiMcpServerDirectory? _mcpServerDirectory =
-        AiAgentPublishOptionalPorts.SingleOrNone(mcpServerDirectories, "MCP 服务目录");
+        AiCapabilityResolver.SingleOrNone(mcpServerDirectories, "MCP 服务目录");
 
     public async Task<AiAgentPublishRuleResult> EvaluateAsync(AiAgentPublishContext context, CancellationToken ct)
     {

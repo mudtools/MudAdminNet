@@ -17,6 +17,21 @@ public class TransactionPipelineBehaviorTests
 
     private sealed record SampleQuery(int Value) : IQuery<int>;
 
+    private sealed record CompensatingCommand(int Value) : ICommand<int>, ITransactionalCommand,
+        ICompensatingCommand
+    {
+        private Func<Task>? _compensation;
+
+        public void SetCompensation(Func<Task> compensation) => _compensation = compensation;
+
+        public Task CompensateAsync(CancellationToken ct = default)
+        {
+            var compensation = _compensation;
+            _compensation = null;
+            return compensation is null ? Task.CompletedTask : compensation();
+        }
+    }
+
     [Fact]
     public async Task 事务性命令应开启并提交()
     {
@@ -62,6 +77,28 @@ public class TransactionPipelineBehaviorTests
 
         Assert.Equal("boom", ex.Message);
         await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 事务命令回滚后应执行登记的补偿且不掩盖原始异常()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var behavior = new TransactionPipelineBehavior<CompensatingCommand, int>(unitOfWork);
+        var command = new CompensatingCommand(1);
+        var compensated = false;
+        command.SetCompensation(() =>
+        {
+            compensated = true;
+            return Task.CompletedTask;
+        });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            behavior.Handle(command, (_, _) => throw new InvalidOperationException("boom"),
+                CancellationToken.None).AsTask());
+
+        Assert.Equal("boom", exception.Message);
+        await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
+        Assert.True(compensated);
     }
 
     [Fact]

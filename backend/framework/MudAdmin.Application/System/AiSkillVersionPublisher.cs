@@ -9,6 +9,13 @@ using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Application.System;
 
+/// <summary>在线编辑入参：基于基准版本生成新版本。</summary>
+public sealed record AiSkillEditInput(string Description, string Content, string? Remark);
+
+/// <summary>回滚入参：把目标历史版本复制为当前最新版本之后的新版本。</summary>
+public sealed record AiSkillRollbackInput(long SkillId, long BaseVersionId, long TargetVersionId,
+    string? Remark);
+
 /// <summary>技能上传 / 编辑 / 回滚的共享编排：校验、ZIP 重建、OSS 上传补偿、版本 CAS 与目录失效。</summary>
 public sealed class AiSkillVersionPublisher(
     ISysAiSkillRepository skillRepository,
@@ -57,7 +64,8 @@ public sealed class AiSkillVersionPublisher(
         }
 
         var versionNo = await versionRepository.GetNextVersionNoAsync(skill.Id, ct);
-        var ossId = await packageStore.UploadAsync(zipBytes, $"{name}.zip", setCompensation, ct);
+        var ossId = await packageStore.UploadAsync(new AiSkillPackageUpload(zipBytes, $"{name}.zip"),
+            setCompensation, ct);
         var entity = SysAiSkillVersion.Create(skill.Id, versionNo, model.Description, model.SkillMd,
             model.ResourceManifestJson, ossId, sha256, zipBytes.LongLength, remark, AiSkillVersionSources.Upload);
         try
@@ -80,8 +88,7 @@ public sealed class AiSkillVersionPublisher(
     }
 
     public async Task<AiSkillVersionDetailVo> CreateVersionAsync(AiSkillOptions settings, long skillId,
-        long baseVersionId, string description, string content, string? remark,
-        Action<Func<Task>> setCompensation, CancellationToken ct)
+        long baseVersionId, AiSkillEditInput edit, Action<Func<Task>> setCompensation, CancellationToken ct)
     {
         var skill = await skillRepository.GetForUpdateAsync(skillId, ct)
                     ?? throw new ServiceException("技能不存在或已删除");
@@ -89,9 +96,9 @@ public sealed class AiSkillVersionPublisher(
         var baseVersion = await versionRepository.GetAsync(baseVersionId, ct)
                           ?? throw new ServiceException("基准版本不存在或已删除");
 
-        var normalizedDescription = AiSkillCommandRules.NormalizeDescription(description);
-        var normalizedContent = AiSkillCommandRules.NormalizeContent(content);
-        var normalizedRemark = AiSkillCommandRules.NormalizeRemark(remark);
+        var normalizedDescription = AiSkillCommandRules.NormalizeDescription(edit.Description);
+        var normalizedContent = AiSkillCommandRules.NormalizeContent(edit.Content);
+        var normalizedRemark = AiSkillCommandRules.NormalizeRemark(edit.Remark);
         if (string.Equals(normalizedDescription, baseVersion.Description, StringComparison.Ordinal)
             && string.Equals(normalizedContent, baseVersion.SkillMd, StringComparison.Ordinal))
         {
@@ -111,7 +118,8 @@ public sealed class AiSkillVersionPublisher(
         }
 
         var sha256 = Convert.ToHexString(SHA256.HashData(validatedBytes)).ToLowerInvariant();
-        var ossId = await packageStore.UploadAsync(validatedBytes, $"{skill.Name}.zip", setCompensation, ct);
+        var ossId = await packageStore.UploadAsync(
+            new AiSkillPackageUpload(validatedBytes, $"{skill.Name}.zip"), setCompensation, ct);
         var versionNo = await versionRepository.GetNextVersionNoAsync(skill.Id, ct);
         var entity = SysAiSkillVersion.Create(skill.Id, versionNo, normalizedDescription, normalizedContent,
             rebuilt.ResourceManifestJson, ossId, sha256, validatedBytes.LongLength, normalizedRemark,
@@ -134,14 +142,14 @@ public sealed class AiSkillVersionPublisher(
         return SysAiSkillHandlers.ToVersionDetail(skill, entity, isLatest: true, activeReferences);
     }
 
-    public async Task<AiSkillVersionDetailVo> RollbackAsync(AiSkillOptions settings, long skillId,
-        long baseVersionId, long targetVersionId, string? remark,
+    public async Task<AiSkillVersionDetailVo> RollbackAsync(AiSkillOptions settings, AiSkillRollbackInput input,
         Action<Func<Task>> setCompensation, CancellationToken ct)
     {
+        var skillId = input.SkillId;
         var skill = await skillRepository.GetForUpdateAsync(skillId, ct)
                     ?? throw new ServiceException("技能不存在或已删除");
-        await AiSkillCommandRules.EnsureCurrentBaseAsync(versionRepository, skill.Id, baseVersionId, ct);
-        var target = await versionRepository.GetAsync(targetVersionId, ct)
+        await AiSkillCommandRules.EnsureCurrentBaseAsync(versionRepository, skill.Id, input.BaseVersionId, ct);
+        var target = await versionRepository.GetAsync(input.TargetVersionId, ct)
                      ?? throw new ServiceException("目标版本不存在或已删除");
         if (target.SkillId != skill.Id)
         {
@@ -154,10 +162,10 @@ public sealed class AiSkillVersionPublisher(
         }
 
         var sourceZip = await packageStore.ReadZipAsync(target.ZipOssId, ct);
-        var normalizedRemark = AiSkillCommandRules.NormalizeRemark(remark) ?? $"回滚自 v{target.VersionNo}";
+        var normalizedRemark = AiSkillCommandRules.NormalizeRemark(input.Remark) ?? $"回滚自 v{target.VersionNo}";
         var sha256 = Convert.ToHexString(SHA256.HashData(sourceZip)).ToLowerInvariant();
-        var ossId = await packageStore.UploadAsync(sourceZip, $"{skill.Name}-v{target.VersionNo}.zip",
-            setCompensation, ct);
+        var ossId = await packageStore.UploadAsync(
+            new AiSkillPackageUpload(sourceZip, $"{skill.Name}-v{target.VersionNo}.zip"), setCompensation, ct);
         var versionNo = await versionRepository.GetNextVersionNoAsync(skill.Id, ct);
         var entity = SysAiSkillVersion.Create(skill.Id, versionNo, target.Description, target.SkillMd,
             target.ResourceManifestJson, ossId, sha256, sourceZip.LongLength, normalizedRemark,

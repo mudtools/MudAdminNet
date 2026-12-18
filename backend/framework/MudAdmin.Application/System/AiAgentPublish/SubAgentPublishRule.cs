@@ -10,11 +10,8 @@ namespace MudAdmin.Application.System.AiAgentPublish;
 /// </summary>
 internal sealed class SubAgentPublishRule(
     ISysAiAgentRepository repository,
-    IEnumerable<IAiAgentSubAgentStore> subAgentStores) : IAiAgentPublishRule
+    IAiAgentSubAgentStore subAgentStore) : IAiAgentPublishRule
 {
-    private readonly IAiAgentSubAgentStore? _subAgentStore =
-        AiAgentPublishOptionalPorts.SingleOrNone(subAgentStores, "子智能体关系存储");
-
     public async Task<AiAgentPublishRuleResult> EvaluateAsync(AiAgentPublishContext context, CancellationToken ct)
     {
         var issues = new List<AiAgentPublishIssue>();
@@ -22,14 +19,6 @@ internal sealed class SubAgentPublishRule(
         if (!hierarchical && context.SubAgentIds.Count == 0)
         {
             return AiAgentPublishRuleResult.Empty;
-        }
-
-        var subAgentStore = _subAgentStore;
-        if (!context.HasSubAgentStore || subAgentStore is null)
-        {
-            issues.Add(AiAgentPublishIssues.Blocking("subagent_store_missing",
-                "子智能体关系存储未装配，无法发布 hierarchical 智能体"));
-            return AiAgentPublishRuleResult.WithIssues(issues);
         }
 
         if (hierarchical && context.SubAgentIds.Count == 0)

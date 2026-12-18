@@ -11,9 +11,7 @@ internal sealed record AiAgentPublishContext(
     AiAgentDraftConfig Draft,
     IReadOnlyList<long> SubAgentIds,
     IReadOnlyList<AiAgentSkillBinding> SkillBindings,
-    IReadOnlyList<long> KnowledgeIds,
-    bool HasSubAgentStore,
-    bool HasSkillStore);
+    IReadOnlyList<long> KnowledgeIds);
 
 /// <summary>单条发布规则结果：问题列表 + 仅提示词/模型规则产出的快照。</summary>
 internal sealed record AiAgentPublishRuleResult(

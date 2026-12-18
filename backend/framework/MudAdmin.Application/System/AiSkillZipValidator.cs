@@ -35,7 +35,6 @@ public static class AiSkillZipValidator
     private const int MaxSummaryChars = 200;
 
     private static readonly Regex DrivePattern = new("^[A-Za-z]:", RegexOptions.Compiled);
-    private static readonly Regex FrontmatterDelimiter = new("^-{3,}\\s*$", RegexOptions.Compiled);
 
     private static readonly JsonSerializerOptions ManifestJsonOptions = JsonDefaults.Storage;
 
@@ -54,7 +53,7 @@ public static class AiSkillZipValidator
                 $"技能 ZIP 大小超过上限 {options.MaxPackageBytes / 1024d / 1024d:0.#}MB");
         }
 
-        var zipBytes = await ReadAllAsync(zipStream, length, options.MaxPackageBytes, ct);
+        var zipBytes = await AiSkillZipEntryReader.ReadAllAsync(zipStream, options.MaxPackageBytes, ct);
         using var archive = new ZipArchive(new MemoryStream(zipBytes, writable: false), ZipArchiveMode.Read);
         var entries = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToArray();
         if (entries.Length == 0)
@@ -96,7 +95,7 @@ public static class AiSkillZipValidator
                 throw new ServiceException($"技能 ZIP 包含不允许的文件类型：{path}");
             }
 
-            var bytes = await ReadEntryAsync(entry, options.MaxEntryBytes, ct);
+            var bytes = await AiSkillZipEntryReader.ReadEntryAsync(entry, options.MaxEntryBytes, ct);
             // 累积解压字节上限：逐条目 500KB × 50 会放过 ZIP 炸弹，累计口径按解压总量兜底
             totalUncompressed += bytes.LongLength;
             if (options.MaxTotalUncompressedBytes > 0 && totalUncompressed > options.MaxTotalUncompressedBytes)
@@ -104,7 +103,7 @@ public static class AiSkillZipValidator
                 throw new ServiceException(
                     $"技能解压后总大小超过上限 {options.MaxTotalUncompressedBytes / 1024d / 1024d:0.#}MB");
             }
-            var text = DecodeUtf8(bytes);
+            var text = AiSkillZipEntryReader.DecodeUtf8(bytes);
             if (string.Equals(path, SysAiSkillVersion.SkillFileName, StringComparison.OrdinalIgnoreCase))
             {
                 if (skillContent is not null)
@@ -183,7 +182,7 @@ public static class AiSkillZipValidator
             {
                 continue;
             }
-            resources.Add((path, ReadEntry(entries[i], options.MaxEntryBytes)));
+            resources.Add((path, AiSkillZipEntryReader.ReadEntry(entries[i], options.MaxEntryBytes)));
         }
 
         using var output = new MemoryStream();
@@ -235,8 +234,8 @@ public static class AiSkillZipValidator
             {
                 continue;
             }
-            var bytes = ReadEntry(entries[i], options.MaxEntryBytes);
-            var text = DecodeUtf8(bytes);
+            var bytes = AiSkillZipEntryReader.ReadEntry(entries[i], options.MaxEntryBytes);
+            var text = AiSkillZipEntryReader.DecodeUtf8(bytes);
             return new AiSkillResourceText(candidate, bytes.LongLength, text);
         }
         throw new ServiceException($"技能资源不存在：{normalized}");
@@ -304,154 +303,7 @@ public static class AiSkillZipValidator
 
     /// <summary>解析 SKILL.md：要求 frontmatter 含 name/description，返回去掉 frontmatter 的正文。</summary>
     public static (string Name, string Description, string Body) ParseSkillMd(string content)
-    {
-        var lines = content.Split('\n');
-        if (lines.Length == 0 || !FrontmatterDelimiter.IsMatch(lines[0].TrimEnd('\r')))
-        {
-            throw new ServiceException("SKILL.md 必须以 frontmatter（---）开头并声明 name 与 description");
-        }
-
-        var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var end = -1;
-        for (var i = 1; i < lines.Length; i++)
-        {
-            var line = lines[i].TrimEnd('\r');
-            if (FrontmatterDelimiter.IsMatch(line))
-            {
-                end = i;
-                break;
-            }
-            var separator = line.IndexOf(':');
-            if (separator <= 0)
-            {
-                continue;
-            }
-            var key = line[..separator].Trim();
-            var value = line[(separator + 1)..].Trim().Trim('"', '\'');
-            if (key.Length > 0 && value.Length > 0)
-            {
-                meta[key] = value;
-            }
-        }
-        if (end < 0)
-        {
-            throw new ServiceException("SKILL.md frontmatter 缺少结束分隔线（---）");
-        }
-        if (!meta.TryGetValue("name", out var name) || string.IsNullOrWhiteSpace(name))
-        {
-            throw new ServiceException("SKILL.md frontmatter 缺少 name");
-        }
-        if (!meta.TryGetValue("description", out var description) || string.IsNullOrWhiteSpace(description))
-        {
-            throw new ServiceException("SKILL.md frontmatter 缺少 description");
-        }
-
-        var body = string.Join('\n', lines[(end + 1)..]).TrimStart('\r', '\n');
-        if (body.Length == 0)
-        {
-            throw new ServiceException("SKILL.md 正文不能为空");
-        }
-
-        try
-        {
-            // 名称合法性与正文/描述上限由领域层单一裁决，这里提前失败给出可读诊断；
-            // 指纹 / 字节数为版本行创建参数，此处置占位值，不参与诊断结论。
-            _ = SysAiSkill.NormalizeName(name);
-            _ = SysAiSkillVersion.Create(1, 1, description, body, null, 1,
-                new string('0', SysAiSkillVersion.MaxSha256Length), 1, null, AiSkillVersionSources.Upload);
-        }
-        catch (DomainException ex)
-        {
-            throw new ServiceException(ex.Message);
-        }
-        return (name.Trim(), description.Trim(), body);
-    }
-
-    private static async Task<byte[]> ReadAllAsync(Stream stream, long length, int maxBytes,
-        CancellationToken ct)
-    {
-        using var buffer = new MemoryStream();
-        var quota = maxBytes > 0 ? maxBytes : int.MaxValue;
-        await stream.CopyToAsync(buffer, quota + 1, ct);
-        if (buffer.Length > quota)
-        {
-            throw new ServiceException("技能 ZIP 大小超过上限");
-        }
-        return buffer.ToArray();
-    }
-
-    private static async Task<byte[]> ReadEntryAsync(ZipArchiveEntry entry, int maxBytes, CancellationToken ct)
-    {
-        using var output = new MemoryStream();
-        await using var input = entry.Open();
-        if (maxBytes > 0)
-        {
-            var buffer = new byte[81920];
-            long total = 0;
-            while (true)
-            {
-                var read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
-                if (read == 0)
-                {
-                    break;
-                }
-                total += read;
-                if (total > maxBytes)
-                {
-                    throw new ServiceException($"技能文件「{entry.FullName}」超过单文件上限 {maxBytes / 1024}KB");
-                }
-                output.Write(buffer, 0, read);
-            }
-        }
-        else
-        {
-            await input.CopyToAsync(output, ct);
-        }
-        return output.ToArray();
-    }
-
-    private static byte[] ReadEntry(ZipArchiveEntry entry, int maxBytes)
-    {
-        using var output = new MemoryStream();
-        using var input = entry.Open();
-        if (maxBytes > 0)
-        {
-            var buffer = new byte[81920];
-            long total = 0;
-            while (true)
-            {
-                var read = input.Read(buffer, 0, buffer.Length);
-                if (read == 0)
-                {
-                    break;
-                }
-                total += read;
-                if (total > maxBytes)
-                {
-                    throw new ServiceException($"技能文件「{entry.FullName}」超过单文件上限 {maxBytes / 1024}KB");
-                }
-                output.Write(buffer, 0, read);
-            }
-        }
-        else
-        {
-            input.CopyTo(output);
-        }
-        return output.ToArray();
-    }
-
-    private static string DecodeUtf8(byte[] bytes)
-    {
-        try
-        {
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
-                .GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            throw new ServiceException("技能文件必须是 UTF-8 文本");
-        }
-    }
+        => SkillFrontmatterParser.Parse(content);
 
     private static string? Summarize(string text)
     {

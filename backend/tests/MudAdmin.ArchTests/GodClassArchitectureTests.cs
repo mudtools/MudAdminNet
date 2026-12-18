@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Print;
 using MudAdmin.Hosting.Configuration;
@@ -63,6 +64,7 @@ public sealed class GodClassArchitectureTests
 
     private const string SystemSliceDir = @"framework\MudAdmin.Application\System";
     private const string AiAgentPublishDir = @"framework\MudAdmin.Application\System\AiAgentPublish";
+    private const string AiAssetConfigDir = @"framework\MudAdmin.Application\System\AiAsset";
     private const string ApiMiddlewareDir = @"hosts\MudAdmin.Api\Middleware";
     private const string ApiSensitiveTermsDir = @"hosts\MudAdmin.Api\Serialization\SensitiveTerms";
     private const string ApplicationExtensionsFile = @"framework\MudAdmin.Application\ApplicationExtensions.cs";
@@ -70,8 +72,9 @@ public sealed class GodClassArchitectureTests
 
     private static readonly string[] SystemSliceTopLevelFiles =
     [
-        "AiAgentPublishValidator.cs", "SysAiSkillCommands.cs", "AiSkillCommandRules.cs", "AiSkillPackageStore.cs",
-        "AiSkillReferenceGuard.cs", "AiSkillVersionPublisher.cs"
+        "SysAiSkillCommands.cs", "SysAiSkillQueries.cs", "SysAiSkillHandlers.cs",
+        "AiSkillCommandRules.cs", "AiSkillPackageStore.cs", "AiSkillReferenceGuard.cs",
+        "AiSkillVersionPublisher.cs", "AiSkillZipEntryReader.cs", "SkillFrontmatterParser.cs"
     ];
 
     private static readonly string[] ValidatorLegacyTokens =
@@ -1234,7 +1237,7 @@ public sealed class GodClassArchitectureTests
                 $"ApplicationExtensions 未注册 {name}");
             Assert.Equal("Scoped", lifetime);
         }
-        Assert.Contains("new System.AiAgentPublishValidator(", applicationSource, StringComparison.Ordinal);
+        Assert.Contains("new System.AiAsset.AiAgentPublishValidator(", applicationSource, StringComparison.Ordinal);
 
         foreach (var name in SliceSensitiveTypeNames.Where(name => name != "SensitiveTermMiddleware"))
         {
@@ -1256,7 +1259,7 @@ public sealed class GodClassArchitectureTests
     [Fact]
     public void 系统应用与宿主切片不得保留旧实现()
     {
-        var validator = ReadSliceFile(@"framework\MudAdmin.Application\System\AiAgentPublishValidator.cs");
+        var validator = ReadSliceFile(@"framework\MudAdmin.Application\System\AiAsset\AiAgentPublishValidator.cs");
         var validatorOffenders = LegacyTokenHits(validator, ValidatorLegacyTokens);
         Assert.True(validatorOffenders.Count == 0, "发布校验门面残留旧实现：\n  "
             + string.Join("\n  ", validatorOffenders));
@@ -1426,6 +1429,11 @@ public sealed class GodClassArchitectureTests
             Assert.True(File.Exists(path), $"未找到系统应用切片文件：{path}");
             files.Add(path);
         }
+
+        var assetDirectory = Path.Combine(root, AiAssetConfigDir);
+        Assert.True(Directory.Exists(assetDirectory), $"未找到智能体配置口径件目录：{assetDirectory}");
+        files.AddRange(Directory.EnumerateFiles(assetDirectory, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !IsBuildOutput(file)));
         return files;
     }
 

@@ -170,8 +170,8 @@ public sealed class AiSkillCommandSplitTests
         var fixture = new Fixture();
         var zip = Zip();
 
-        var ossId = await fixture.PackageStore.UploadAsync(zip, "data-report.zip", fixture.Capture,
-            CancellationToken.None);
+        var ossId = await fixture.PackageStore.UploadAsync(
+            new AiSkillPackageUpload(zip, "data-report.zip"), fixture.Capture, CancellationToken.None);
 
         Assert.Equal(7001, ossId);
         var put = Assert.Single(fixture.Provider.Puts);
@@ -193,7 +193,8 @@ public sealed class AiSkillCommandSplitTests
     {
         var fixture = new Fixture();
         fixture.Provider.DeleteException = new IOException("存储不可用");
-        await fixture.PackageStore.UploadAsync(Zip(), "data-report.zip", fixture.Capture, CancellationToken.None);
+        await fixture.PackageStore.UploadAsync(new AiSkillPackageUpload(Zip(), "data-report.zip"),
+            fixture.Capture, CancellationToken.None);
 
         var compensation = Assert.Single(fixture.Compensations);
         await compensation();
@@ -209,7 +210,8 @@ public sealed class AiSkillCommandSplitTests
             .Returns(_ => Task.FromException(new InvalidOperationException("落库失败")));
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => fixture.PackageStore.UploadAsync(Zip(), "data-report.zip", _ => { }, CancellationToken.None));
+            () => fixture.PackageStore.UploadAsync(new AiSkillPackageUpload(Zip(), "data-report.zip"),
+                _ => { }, CancellationToken.None));
 
         Assert.Equal("落库失败", exception.Message);
         Assert.Single(fixture.Provider.Deletes);
@@ -401,8 +403,9 @@ public sealed class AiSkillCommandSplitTests
             });
         fixture.SkillStore.CountActiveReferencesAsync(33, Arg.Any<CancellationToken>()).Returns(2);
 
-        var result = await fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, " 新描述 ",
-            " 新正文 \n", " 调整指令 ", fixture.Capture, CancellationToken.None);
+        var result = await fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+            new AiSkillEditInput(" 新描述 ", " 新正文 \n", " 调整指令 "), fixture.Capture,
+            CancellationToken.None);
 
         Assert.NotNull(added);
         Assert.Equal(3, added!.VersionNo);
@@ -448,8 +451,8 @@ public sealed class AiSkillCommandSplitTests
             .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
 
         var exception = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, "\"带引号描述\"", "新正文", null,
-                _ => { }, CancellationToken.None));
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+                new AiSkillEditInput("\"带引号描述\"", "新正文", null), _ => { }, CancellationToken.None));
 
         Assert.Equal("技能 ZIP 重建校验失败，请刷新后重试", exception.Message);
         Assert.Empty(fixture.Provider.Puts);
@@ -469,22 +472,22 @@ public sealed class AiSkillCommandSplitTests
             .Returns(Task.FromResult<SysAiSkillVersion?>(Version(10, 3, 2)));
 
         var unchanged = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, "旧描述", "旧正文", null, _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+                new AiSkillEditInput("旧描述", "旧正文", null), _ => { }, CancellationToken.None));
         Assert.Equal("内容未发生变化，未生成新版本", unchanged.Message);
 
         fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(Version(12, 3, 3)));
         var stale = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, "新描述", "新正文", null, _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+                new AiSkillEditInput("新描述", "新正文", null), _ => { }, CancellationToken.None));
         Assert.Equal("技能已被更新，请刷新后重试", stale.Message);
 
         fixture.Skills.GetForUpdateAsync(4, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkill?>(null));
         var missing = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 4, 10, "新描述", "新正文", null, _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 4, 10,
+                new AiSkillEditInput("新描述", "新正文", null), _ => { }, CancellationToken.None));
         Assert.Equal("技能不存在或已删除", missing.Message);
         Assert.Empty(fixture.Provider.Puts);
     }
@@ -514,15 +517,15 @@ public sealed class AiSkillCommandSplitTests
                 "Duplicate entry '3-3' for key 'uk_sys_ai_skill_version_skill_no'")));
 
         var conflict = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, "新描述", "新正文", null, _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+                new AiSkillEditInput("新描述", "新正文", null), _ => { }, CancellationToken.None));
         Assert.Equal("技能已被更新，请刷新后重试", conflict.Message);
 
         fixture.Versions.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         await Assert.ThrowsAsync<ConcurrencyConflictException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10, "新描述", "新正文", null, _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+                new AiSkillEditInput("新描述", "新正文", null), _ => { }, CancellationToken.None));
     }
 
     [Fact]
@@ -556,8 +559,8 @@ public sealed class AiSkillCommandSplitTests
             });
         fixture.SkillStore.CountActiveReferencesAsync(33, Arg.Any<CancellationToken>()).Returns(1);
 
-        var result = await fixture.Publisher.RollbackAsync(SkillOptions(), 3, 10, 8, null, fixture.Capture,
-            CancellationToken.None);
+        var result = await fixture.Publisher.RollbackAsync(SkillOptions(),
+            new AiSkillRollbackInput(3, 10, 8, null), fixture.Capture, CancellationToken.None);
 
         Assert.NotNull(added);
         Assert.Equal(3, added!.VersionNo);
@@ -596,19 +599,22 @@ public sealed class AiSkillCommandSplitTests
         fixture.Versions.GetAsync(8, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(null));
         var missing = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.RollbackAsync(SkillOptions(), 3, 10, 8, null, _ => { }, CancellationToken.None));
+            () => fixture.Publisher.RollbackAsync(SkillOptions(),
+                new AiSkillRollbackInput(3, 10, 8, null), _ => { }, CancellationToken.None));
         Assert.Equal("目标版本不存在或已删除", missing.Message);
 
         fixture.Versions.GetAsync(8, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(Version(8, 99, 1)));
         var wrongSkill = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.RollbackAsync(SkillOptions(), 3, 10, 8, null, _ => { }, CancellationToken.None));
+            () => fixture.Publisher.RollbackAsync(SkillOptions(),
+                new AiSkillRollbackInput(3, 10, 8, null), _ => { }, CancellationToken.None));
         Assert.Equal("目标版本不属于该技能", wrongSkill.Message);
 
         fixture.Versions.GetAsync(10, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
         var latest = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.RollbackAsync(SkillOptions(), 3, 10, 10, null, _ => { }, CancellationToken.None));
+            () => fixture.Publisher.RollbackAsync(SkillOptions(),
+                new AiSkillRollbackInput(3, 10, 10, null), _ => { }, CancellationToken.None));
         Assert.Equal("目标版本已是当前最新版本，无需回滚", latest.Message);
 
         var targetZip = Zip();
@@ -626,16 +632,16 @@ public sealed class AiSkillCommandSplitTests
             .Returns(Task.FromException(new InvalidOperationException(
                 "Duplicate entry '3-3' for key 'uk_sys_ai_skill_version_skill_no'")));
         var conflict = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.RollbackAsync(SkillOptions(), 3, 10, 8, "自定义备注", _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.RollbackAsync(SkillOptions(),
+                new AiSkillRollbackInput(3, 10, 8, "自定义备注"), _ => { }, CancellationToken.None));
         Assert.Equal("技能已被更新，请刷新后重试", conflict.Message);
 
         fixture.Versions.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         fixture.Skills.UpdateAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()).Returns(false);
         await Assert.ThrowsAsync<ConcurrencyConflictException>(
-            () => fixture.Publisher.RollbackAsync(SkillOptions(), 3, 10, 8, "自定义备注", _ => { },
-                CancellationToken.None));
+            () => fixture.Publisher.RollbackAsync(SkillOptions(),
+                new AiSkillRollbackInput(3, 10, 8, "自定义备注"), _ => { }, CancellationToken.None));
     }
 
     [Fact]

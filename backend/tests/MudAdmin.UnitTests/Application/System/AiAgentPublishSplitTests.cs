@@ -8,6 +8,7 @@ using MudAdmin.Application;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
@@ -51,8 +52,6 @@ public sealed class AiAgentPublishSplitTests
         IReadOnlyList<long>? subAgentIds = null,
         IReadOnlyList<AiAgentSkillBinding>? skillBindings = null,
         IReadOnlyList<long>? knowledgeIds = null,
-        bool hasSubAgentStore = true,
-        bool hasSkillStore = true,
         SysAiAgent? agent = null,
         SysAiAgentVersion? version = null)
     {
@@ -64,9 +63,7 @@ public sealed class AiAgentPublishSplitTests
             draft ?? Draft(),
             subAgentIds ?? [],
             skillBindings ?? [],
-            knowledgeIds ?? [],
-            hasSubAgentStore,
-            hasSkillStore);
+            knowledgeIds ?? []);
     }
 
     private static AiModelCatalogItem ChatModel(string modelType = AiModelTypes.Chat, bool enabled = true)
@@ -188,7 +185,7 @@ public sealed class AiAgentPublishSplitTests
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         var authorizer = Substitute.For<IAiKnowledgeBindingAuthorizer>();
-        var rule = new KnowledgePublishRule(OneOrNone(catalog), OneOrNone(authorizer));
+        var rule = new KnowledgePublishRule(OneOrNone(catalog), authorizer);
 
         var result = await rule.EvaluateAsync(
             Context(knowledgeIds: []), CancellationToken.None);
@@ -198,15 +195,10 @@ public sealed class AiAgentPublishSplitTests
         await authorizer.DidNotReceiveWithAnyArgs().EnsureCanBindAsync(default!, default);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task 知识规则_端口缺失时阻断(bool withCatalog, bool withAuthorizer)
+    [Fact]
+    public async Task 知识规则_目录缺失时按模块缺席阻断()
     {
-        var rule = new KnowledgePublishRule(
-            OneOrNone(withCatalog ? Substitute.For<IAiKnowledgeCatalog>() : null),
-            OneOrNone(withAuthorizer ? Substitute.For<IAiKnowledgeBindingAuthorizer>() : null));
+        var rule = new KnowledgePublishRule([], Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         var result = await rule.EvaluateAsync(
             Context(knowledgeIds: [900]), CancellationToken.None);
@@ -217,13 +209,29 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
+    public async Task 知识规则_未装配授权端时Null实现转为禁止绑定阻断()
+    {
+        var catalog = Substitute.For<IAiKnowledgeCatalog>();
+        catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
+        var rule = new KnowledgePublishRule([catalog], new NullAiKnowledgeBindingAuthorizer());
+
+        var result = await rule.EvaluateAsync(
+            Context(knowledgeIds: [900]), CancellationToken.None);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("knowledge_forbidden", issue.Code);
+        Assert.Contains("知识库模块未启用", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 知识规则_单库不提示重排多库按条件提示()
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>([]));
         var authorizer = Substitute.For<IAiKnowledgeBindingAuthorizer>();
-        var rule = new KnowledgePublishRule([catalog], [authorizer]);
+        var rule = new KnowledgePublishRule([catalog], authorizer);
 
         var single = await rule.EvaluateAsync(Context(knowledgeIds: [900]), CancellationToken.None);
         var multiple = await rule.EvaluateAsync(
@@ -264,7 +272,7 @@ public sealed class AiAgentPublishSplitTests
         var authorizer = Substitute.For<IAiKnowledgeBindingAuthorizer>();
         authorizer.EnsureCanBindAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException(new ServiceException("无权绑定知识库 #900")));
-        var rule = new KnowledgePublishRule([catalog], [authorizer]);
+        var rule = new KnowledgePublishRule([catalog], authorizer);
 
         var result = await rule.EvaluateAsync(Context(knowledgeIds: [900]), CancellationToken.None);
 
@@ -287,7 +295,7 @@ public sealed class AiAgentPublishSplitTests
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeHealth>>(health));
-        var rule = new KnowledgePublishRule([catalog], [Substitute.For<IAiKnowledgeBindingAuthorizer>()]);
+        var rule = new KnowledgePublishRule([catalog], Substitute.For<IAiKnowledgeBindingAuthorizer>());
 
         var result = await rule.EvaluateAsync(
             Context(
@@ -359,23 +367,16 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
-    public async Task 子智能体规则_无引用跳过与存储缺失阻断()
+    public async Task 子智能体规则_无引用跳过且空实现按漏配诊断()
     {
         var repository = Substitute.For<ISysAiAgentRepository>();
-        var rule = new SubAgentPublishRule(repository, []);
+        var rule = new SubAgentPublishRule(repository, new NullAiAgentSubAgentStore());
 
-        var skipped = await rule.EvaluateAsync(
-            Context(subAgentIds: [], hasSubAgentStore: false), CancellationToken.None);
-        var missingStore = await rule.EvaluateAsync(
-            Context(Draft(mode: AiAgentModes.Hierarchical), subAgentIds: [2], hasSubAgentStore: false),
-            CancellationToken.None);
-        var storeRule = new SubAgentPublishRule(repository, [Substitute.For<IAiAgentSubAgentStore>()]);
-        var emptyHierarchical = await storeRule.EvaluateAsync(
-            Context(Draft(mode: AiAgentModes.Hierarchical), subAgentIds: [], hasSubAgentStore: true),
-            CancellationToken.None);
+        var skipped = await rule.EvaluateAsync(Context(subAgentIds: []), CancellationToken.None);
+        var emptyHierarchical = await rule.EvaluateAsync(
+            Context(Draft(mode: AiAgentModes.Hierarchical)), CancellationToken.None);
 
         Assert.Empty(skipped.Issues);
-        Assert.Equal("subagent_store_missing", Assert.Single(missingStore.Issues).Code);
         var emptyIssue = Assert.Single(emptyHierarchical.Issues);
         Assert.Equal(AiChatErrorCodes.SubAgentUnavailable, emptyIssue.Code);
         Assert.Equal("hierarchical 模式必须至少引用一个子智能体", emptyIssue.Message);
@@ -388,7 +389,7 @@ public sealed class AiAgentPublishSplitTests
         var store = Substitute.For<IAiAgentSubAgentStore>();
         store.GetSubAgentIdsAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<long>>([]));
-        var rule = new SubAgentPublishRule(repository, [store]);
+        var rule = new SubAgentPublishRule(repository, store);
         var agent = SysAiAgent.Create("root-agent", "根助手", null, null,
             visibleDomains: "admin,biz");
         agent.Id = 1;
@@ -446,7 +447,7 @@ public sealed class AiAgentPublishSplitTests
             .Returns(Task.FromResult<SysAiAgentVersion?>(published));
         store.GetSubAgentIdsAsync(200, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<long>>([1]));
-        var rule = new SubAgentPublishRule(repository, [store]);
+        var rule = new SubAgentPublishRule(repository, store);
         var root = SysAiAgent.Create("root-agent", "根助手", null, null);
         root.Id = 1;
 
@@ -468,7 +469,7 @@ public sealed class AiAgentPublishSplitTests
         var rule = new SkillPublishRule([skills], [versions], [grants]);
 
         var result = await rule.EvaluateAsync(
-            Context(skillBindings: [], hasSkillStore: false), CancellationToken.None);
+            Context(skillBindings: []), CancellationToken.None);
 
         Assert.Empty(result.Issues);
         await skills.DidNotReceiveWithAnyArgs().GetAsync(default, default);
@@ -477,16 +478,16 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
-    public async Task 技能规则_存储或模块缺失时阻断()
+    public async Task 技能规则_模块缺失时阻断()
     {
-        var ruleNoStore = new SkillPublishRule([], [], []);
-        var storeMissing = await ruleNoStore.EvaluateAsync(
-            Context(skillBindings: [new AiAgentSkillBinding(501)], hasSkillStore: false), CancellationToken.None);
-        var moduleMissing = await ruleNoStore.EvaluateAsync(
-            Context(skillBindings: [new AiAgentSkillBinding(501)], hasSkillStore: true), CancellationToken.None);
+        var rule = new SkillPublishRule([], [], []);
 
-        Assert.Equal("skill_store_missing", Assert.Single(storeMissing.Issues).Code);
-        Assert.Equal("skill_module_missing", Assert.Single(moduleMissing.Issues).Code);
+        var result = await rule.EvaluateAsync(
+            Context(skillBindings: [new AiAgentSkillBinding(501)]), CancellationToken.None);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("skill_module_missing", issue.Code);
+        Assert.Equal("技能模块未启用，无法发布绑定了技能的智能体", issue.Message);
     }
 
     [Fact]
@@ -578,7 +579,8 @@ public sealed class AiAgentPublishSplitTests
         var repository = Substitute.For<ISysAiAgentRepository>();
         repository.GetKnowledgeIdsAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<long>>([]));
-        var loader = new AiAgentPublishContextLoader(repository, [], []);
+        var loader = new AiAgentPublishContextLoader(repository, new NullAiAgentSubAgentStore(),
+            new NullAiAgentSkillStore());
         var order = new List<string>();
         var first = new FakeRule("first", order,
             new AiAgentPublishRuleResult([new AiAgentPublishIssue("first_issue", "warning", "一")]));
@@ -606,7 +608,8 @@ public sealed class AiAgentPublishSplitTests
     public void 门面未注册任何规则时快速失败()
     {
         var repository = Substitute.For<ISysAiAgentRepository>();
-        var loader = new AiAgentPublishContextLoader(repository, [], []);
+        var loader = new AiAgentPublishContextLoader(repository, new NullAiAgentSubAgentStore(),
+            new NullAiAgentSkillStore());
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => new AiAgentPublishValidator(loader, []));
@@ -615,23 +618,18 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
-    public void 可选端口解析_支持零个与一个并拒绝重复实现()
+    public void 能力解析_支持零个与一个并拒绝重复实现()
     {
         var first = Substitute.For<IAiAgentSubAgentStore>();
         var second = Substitute.For<IAiAgentSubAgentStore>();
 
-        Assert.Null(AiAgentPublishOptionalPorts.SingleOrNone(Array.Empty<IAiAgentSubAgentStore>(),
+        Assert.Null(AiCapabilityResolver.SingleOrNone(Array.Empty<IAiAgentSubAgentStore>(),
             "子智能体关系存储"));
-        Assert.Same(first, AiAgentPublishOptionalPorts.SingleOrNone([first], "子智能体关系存储"));
+        Assert.Same(first, AiCapabilityResolver.SingleOrNone([first], "子智能体关系存储"));
         var exception = Assert.Throws<InvalidOperationException>(
-            () => AiAgentPublishOptionalPorts.SingleOrNone([first, second], "子智能体关系存储"));
+            () => AiCapabilityResolver.SingleOrNone([first, second], "子智能体关系存储"));
         Assert.Contains("AI 发布校验端口配置重复", exception.Message, StringComparison.Ordinal);
         Assert.Contains("子智能体关系存储", exception.Message, StringComparison.Ordinal);
-
-        var repository = Substitute.For<ISysAiAgentRepository>();
-        var loaderException = Assert.Throws<InvalidOperationException>(
-            () => new AiAgentPublishContextLoader(repository, [first, second], []));
-        Assert.Contains("子智能体关系存储", loaderException.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -653,7 +651,7 @@ public sealed class AiAgentPublishSplitTests
             var validator = scope.ServiceProvider.GetRequiredService<AiAgentPublishValidator>();
             var result = await ValidateAsync(validator);
             Assert.Equal(
-                ["knowledge_module_missing", "mcp_module_missing", "subagent_store_missing"],
+                ["knowledge_module_missing", "mcp_module_missing", AiChatErrorCodes.SubAgentUnavailable],
                 result.Check.Issues.Select(issue => issue.Code));
         }
 

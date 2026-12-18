@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.System.AiAgentPublish;
@@ -6,13 +7,10 @@ namespace MudAdmin.Application.System.AiAgentPublish;
 /// <summary>绑定知识库时的发布校验：模块能力、授权、重排提示与各库健康告警。</summary>
 internal sealed class KnowledgePublishRule(
     IEnumerable<IAiKnowledgeCatalog> knowledgeCatalogs,
-    IEnumerable<IAiKnowledgeBindingAuthorizer> knowledgeBindingAuthorizers) : IAiAgentPublishRule
+    IAiKnowledgeBindingAuthorizer knowledgeBindingAuthorizer) : IAiAgentPublishRule
 {
     private readonly IAiKnowledgeCatalog? _knowledgeCatalog =
-        AiAgentPublishOptionalPorts.SingleOrNone(knowledgeCatalogs, "知识库目录");
-
-    private readonly IAiKnowledgeBindingAuthorizer? _knowledgeBindingAuthorizer =
-        AiAgentPublishOptionalPorts.SingleOrNone(knowledgeBindingAuthorizers, "知识库绑定授权");
+        AiCapabilityResolver.SingleOrNone(knowledgeCatalogs, "知识库目录");
 
     public async Task<AiAgentPublishRuleResult> EvaluateAsync(AiAgentPublishContext context, CancellationToken ct)
     {
@@ -24,8 +22,7 @@ internal sealed class KnowledgePublishRule(
         }
 
         var knowledgeCatalog = _knowledgeCatalog;
-        var knowledgeBindingAuthorizer = _knowledgeBindingAuthorizer;
-        if (knowledgeBindingAuthorizer is null || knowledgeCatalog is null)
+        if (knowledgeCatalog is null)
         {
             issues.Add(AiAgentPublishIssues.Blocking("knowledge_module_missing",
                 "知识库模块未启用，无法发布绑定了知识库的智能体"));

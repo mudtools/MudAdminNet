@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Application.System;
+namespace MudAdmin.Application.System.AiAsset;
 
 /// <summary>按稳定 JSON Path 比较智能体配置；对象属性无序，数组作为整体值。</summary>
 public static class AiAgentConfigComparer
@@ -27,10 +27,7 @@ public static class AiAgentConfigComparer
     }
 
     public static IReadOnlyList<SysAiAgentConfigDiff> CompareVersions(string baseJson, string targetJson,
-        IReadOnlyList<long> baseKnowledgeIds, IReadOnlyList<long> targetKnowledgeIds,
-        IReadOnlyList<string> baseMcpServerIds, IReadOnlyList<string> targetMcpServerIds,
-        IReadOnlyList<long>? baseSubAgentIds = null, IReadOnlyList<long>? targetSubAgentIds = null,
-        IReadOnlyList<long>? baseSkillVersionIds = null, IReadOnlyList<long>? targetSkillVersionIds = null)
+        AiAgentVersionRefs baseRefs, AiAgentVersionRefs targetRefs)
     {
         var baseNode = ParseObject(baseJson);
         var targetNode = ParseObject(targetJson);
@@ -44,17 +41,17 @@ public static class AiAgentConfigComparer
             targetPrompt?.Remove("content");
         }
 
-        SetKnowledgeIds(baseNode, baseKnowledgeIds);
-        SetKnowledgeIds(targetNode, targetKnowledgeIds);
-        SetMcpServerIds(baseNode, baseMcpServerIds);
-        SetMcpServerIds(targetNode, targetMcpServerIds);
+        SetKnowledgeIds(baseNode, baseRefs.KnowledgeIds);
+        SetKnowledgeIds(targetNode, targetRefs.KnowledgeIds);
+        SetMcpServerIds(baseNode, baseRefs.McpServerIds);
+        SetMcpServerIds(targetNode, targetRefs.McpServerIds);
         // 子智能体引用同为关系表唯一真相（快照 JSON 不写 ID）：必须显式回填后再比较，
         // 否则「增删子智能体」会被误判为无未发布改动。
-        SetSubAgentIds(baseNode, baseSubAgentIds);
-        SetSubAgentIds(targetNode, targetSubAgentIds);
+        SetSubAgentIds(baseNode, baseRefs.SubAgentIds);
+        SetSubAgentIds(targetNode, targetRefs.SubAgentIds);
         // 技能引用同为关系表唯一真相：显式回填后再比较，否则增删技能会被误判为无改动。
-        SetSkillVersionIds(baseNode, baseSkillVersionIds);
-        SetSkillVersionIds(targetNode, targetSkillVersionIds);
+        SetSkillVersionIds(baseNode, baseRefs.SkillVersionIds);
+        SetSkillVersionIds(targetNode, targetRefs.SkillVersionIds);
         var differences = new List<SysAiAgentConfigDiff>();
         CompareNode(baseNode, targetNode, "$", differences);
         return differences.OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();
@@ -66,23 +63,21 @@ public static class AiAgentConfigComparer
     private static void SetKnowledgeIds(JsonObject config, IReadOnlyList<long> knowledgeIds)
     {
         var knowledge = config["knowledge"] as JsonObject ?? new JsonObject();
-        knowledge["ids"] = new JsonArray(knowledgeIds.Distinct().Order()
-            .Select(id => JsonValue.Create(id.ToString(CultureInfo.InvariantCulture))).ToArray());
+        knowledge["ids"] = ToIdArray(AiAgentRefNormalizer.Ids(knowledgeIds));
         config["knowledge"] = knowledge;
     }
 
     private static void SetMcpServerIds(JsonObject config, IReadOnlyList<string> mcpServerIds)
     {
         var skills = config["skills"] as JsonObject ?? new JsonObject();
-        skills["mcpServerIds"] = new JsonArray(mcpServerIds.Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+        skills["mcpServerIds"] = new JsonArray(AiAgentRefNormalizer.McpServerIds(mcpServerIds)
             .Select(id => JsonValue.Create(id)).ToArray());
         config["skills"] = skills;
     }
 
     private static void SetSubAgentIds(JsonObject config, IReadOnlyList<long>? subAgentIds)
     {
-        var ids = (subAgentIds ?? []).Where(id => id > 0).Distinct().Order().ToArray();
+        var ids = AiAgentRefNormalizer.Ids(subAgentIds);
         var orchestration = config["orchestration"] as JsonObject ?? new JsonObject();
         if (ids.Length == 0)
         {
@@ -99,7 +94,7 @@ public static class AiAgentConfigComparer
 
     private static void SetSkillVersionIds(JsonObject config, IReadOnlyList<long>? skillVersionIds)
     {
-        var ids = (skillVersionIds ?? []).Where(id => id > 0).Distinct().Order().ToArray();
+        var ids = AiAgentRefNormalizer.Ids(skillVersionIds);
         var skills = config["skills"] as JsonObject ?? new JsonObject();
         if (ids.Length == 0)
         {
@@ -112,6 +107,9 @@ public static class AiAgentConfigComparer
         }
         config["skills"] = skills;
     }
+
+    private static JsonArray ToIdArray(IReadOnlyList<long> ids)
+        => new(ids.Select(id => JsonValue.Create(id.ToString(CultureInfo.InvariantCulture))).ToArray());
 
     private static JsonNode Parse(string json)
     {

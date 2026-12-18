@@ -8,6 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -58,7 +59,8 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1,"content":"正文"},"knowledge":{"recallEnabled":true}}""",
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"recallEnabled":true,"ids":[9]}}""",
-            [8, 7], [7, 8], [], []);
+            new AiAgentVersionRefs([8, 7], [], [], []),
+            new AiAgentVersionRefs([7, 8], [], [], []));
 
         Assert.Empty(differences);
     }
@@ -69,7 +71,8 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"ids":[7]}}""",
             """{"modelKey":"chat-main","prompt":{"promptKey":"system.assistant","version":1},"knowledge":{"ids":[7]}}""",
-            [7], [8], [], []);
+            new AiAgentVersionRefs([7], [], [], []),
+            new AiAgentVersionRefs([8], [], [], []));
 
         var difference = Assert.Single(differences);
         Assert.Equal("$.knowledge.ids", difference.Path);
@@ -82,7 +85,8 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"skills":{"toolNames":["search"]}}""",
             """{"skills":{"toolNames":["search"]}}""",
-            [], [], ["9001"], ["9002"]);
+            new AiAgentVersionRefs([], ["9001"], [], []),
+            new AiAgentVersionRefs([], ["9002"], [], []));
 
         var difference = Assert.Single(differences);
         Assert.Equal("$.skills.mcpServerIds", difference.Path);
@@ -95,7 +99,8 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"orchestration":{"maxMessages":10}}""",
             """{"orchestration":{"maxMessages":10}}""",
-            [], [], [], [], [1], [2]);
+            new AiAgentVersionRefs([], [], [1], []),
+            new AiAgentVersionRefs([], [], [2], []));
 
         var difference = Assert.Single(differences);
         Assert.Equal("$.orchestration.subAgentIds", difference.Path);
@@ -111,7 +116,8 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"orchestration":{}}""",
             """{"orchestration":{}}""",
-            [], [], [], [], [], [subAgentId]);
+            new AiAgentVersionRefs([], [], [], []),
+            new AiAgentVersionRefs([], [], [subAgentId], []));
 
         var difference = Assert.Single(differences);
         Assert.Equal("added", difference.Type);
@@ -126,10 +132,8 @@ public sealed class AiAgentConfigComparerTests
         var differences = AiAgentConfigComparer.CompareVersions(
             """{"knowledge":{}}""",
             """{"knowledge":{}}""",
-            [knowledgeId],
-            [knowledgeId + 1],
-            [],
-            []);
+            new AiAgentVersionRefs([knowledgeId], [], [], []),
+            new AiAgentVersionRefs([knowledgeId + 1], [], [], []));
 
         var difference = Assert.Single(differences);
         Assert.Equal("$.knowledge.ids", difference.Path);

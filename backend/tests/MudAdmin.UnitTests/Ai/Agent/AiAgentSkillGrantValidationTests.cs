@@ -2,6 +2,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 
@@ -81,13 +82,13 @@ public sealed class AiAgentSkillGrantValidationTests
 
         IEnumerable<IAiToolGrantProvider> grants = grantProvider is null ? [] : [grantProvider];
         var validator = new AiAgentPublishValidator(
-            new AiAgentPublishContextLoader(agents, [], [skillStore]),
+            new AiAgentPublishContextLoader(agents, new NullAiAgentSubAgentStore(), skillStore),
             [
                 new PromptPublishRule(prompts),
                 new ModelPublishRule(models),
-                new KnowledgePublishRule([], []),
+                new KnowledgePublishRule([], Substitute.For<IAiKnowledgeBindingAuthorizer>()),
                 new McpPublishRule(mcp, []),
-                new SubAgentPublishRule(agents, []),
+                new SubAgentPublishRule(agents, new NullAiAgentSubAgentStore()),
                 new SkillPublishRule([skillRepository], [versionRepository], grants)
             ]);
 
