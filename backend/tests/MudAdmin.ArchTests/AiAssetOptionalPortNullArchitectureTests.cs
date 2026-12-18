@@ -20,9 +20,10 @@ public sealed class AiAssetOptionalPortNullArchitectureTests
         @"\b(" + string.Join("|", OptionalPortTypes) + @")\s*\?",
         RegexOptions.Compiled);
 
-    private static readonly Regex NullBranchPattern = new(
-        @"if\s*\(\s*[\w.]*?(subAgentStore|skillStore|knowledgeBindingAuthorizer)\s+is\s+(not\s+)?null",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    /// <summary>识别端口类型的变量声明（字段 / 局部量 / 构造参数 / 属性），供空分支检测按名收窄。</summary>
+    private static readonly Regex PortDeclarationPattern = new(
+        @"\b(" + string.Join("|", OptionalPortTypes) + @")\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;=,){]",
+        RegexOptions.Compiled);
 
     [Theory]
     [InlineData("private IAiAgentSubAgentStore? store;", true)]
@@ -31,6 +32,15 @@ public sealed class AiAssetOptionalPortNullArchitectureTests
     [InlineData("private IAiAgentSubAgentStore store;", false)]
     public void 可空标记判据能命中违规样本(string source, bool expected)
         => Assert.Equal(expected, NullablePortPattern.IsMatch(source));
+
+    [Theory]
+    [InlineData("private IAiAgentSubAgentStore store;", "if (store is null) return;", true)]
+    [InlineData("private IAiAgentSkillStore renamed;", "if (renamed is not null) return;", true)]
+    [InlineData("private IAiKnowledgeBindingAuthorizer authorizer;", "if (this.authorizer is null) return;", true)]
+    [InlineData("private IAiAgentSubAgentStore store;", "if (other is null) return;", false)]
+    [InlineData("private string store;", "if (store is null) return;", false)]
+    public void 空分支判据按端口声明变量命中(string declaration, string branch, bool expected)
+        => Assert.Equal(expected, FindNullBranches(declaration + branch).Any());
 
     [Fact]
     public void 用例层不得把可选端口声明为可空()
@@ -58,8 +68,8 @@ public sealed class AiAssetOptionalPortNullArchitectureTests
                 SearchOption.AllDirectories)
             .Where(IsProductionSource)
             .Select(file => (file, source: File.ReadAllText(file)))
-            .SelectMany(pair => NullBranchPattern.Matches(pair.source)
-                .Select(match => $"{Path.GetFileName(pair.file)}: {match.Value}"))
+            .SelectMany(pair => FindNullBranches(pair.source)
+                .Select(match => $"{Path.GetFileName(pair.file)}: {match}"))
             .OrderBy(text => text, StringComparer.Ordinal)
             .ToArray();
 
@@ -101,6 +111,26 @@ public sealed class AiAssetOptionalPortNullArchitectureTests
 
         Assert.True(stale.Length == 0, "可选端口解析已收敛到 AiCapabilityResolver，旧文件应删除："
             + string.Join("; ", stale));
+    }
+
+    /// <summary>
+    /// 先按端口类型声明收集变量名，再逐一检测其空引用分支；变量改名或换成属性都不能绕过门禁。
+    /// </summary>
+    private static IEnumerable<string> FindNullBranches(string source)
+    {
+        var names = PortDeclarationPattern.Matches(source)
+            .Select(match => match.Groups[2].Value)
+            .Distinct(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var branch = new Regex(
+                $@"if\s*\(\s*[\w.]*\b{name}\b\s+is\s+(not\s+)?null",
+                RegexOptions.IgnoreCase);
+            foreach (Match match in branch.Matches(source))
+            {
+                yield return match.Value;
+            }
+        }
     }
 
     private static string LocateBackendRoot()

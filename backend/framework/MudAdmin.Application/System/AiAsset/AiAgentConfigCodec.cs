@@ -15,9 +15,10 @@ namespace MudAdmin.Application.System.AiAsset;
 public static class AiAgentConfigCodec
 {
     /// <summary>
-    /// 解析草稿/快照入参。<paramref name="subAgentIds"/> / <paramref name="skillVersionIds"/> 仅用于发布体检等
+    /// 解析草稿/快照入参。<paramref name="subAgentIds"/> / <paramref name="skillVersionIds"/> 用于发布体检等
     /// "从关系表回填"的读取场景：快照 JSON 已剥离这两类 ID，此时允许暂时为空，
     /// 缺失引用由 <c>AiAgentPublishValidator</c> 统一转为阻断诊断；草稿入参不传该参数，空引用仍按非法处理。
+    /// 两类引用相互独立，可只回填其中一类，未回填的一类仍按草稿入参语义处理。
     /// </summary>
     public static AiAgentDraftConfig Parse(SysAiAgentDraftBo body, IReadOnlyList<long>? subAgentIds = null,
         IReadOnlyList<long>? skillVersionIds = null)
@@ -34,11 +35,13 @@ public static class AiAgentConfigCodec
             throw new ServiceException($"智能体配置 JSON 不合法：{ex.Message}");
         }
 
-        var origin = subAgentIds is not null || skillVersionIds is not null
-            ? AiAgentReferenceOrigin.SnapshotBackfill
-            : AiAgentReferenceOrigin.Draft;
-        return AiAgentConfigNormalizer.Normalize(config,
-            new AiAgentReferenceInput(origin, body.KnowledgeIds, subAgentIds, skillVersionIds));
+        // 两类引用来源各自独立：快照回填可只覆盖其中一组，未回填的一组不得被推断成回填语义
+        return AiAgentConfigNormalizer.Normalize(config, new AiAgentReferenceInput(
+            body.KnowledgeIds,
+            subAgentIds,
+            subAgentIds is not null ? AiAgentReferenceOrigin.SnapshotBackfill : AiAgentReferenceOrigin.Draft,
+            skillVersionIds,
+            skillVersionIds is not null ? AiAgentReferenceOrigin.SnapshotBackfill : AiAgentReferenceOrigin.Draft));
     }
 
     public static (string Json, string Hash) SerializeDraft(AiAgentDraftConfig config)
@@ -142,5 +145,5 @@ public static class AiAgentConfigCodec
 
     /// <summary>序列化与冻结只处理配置自身声明，引用来源固定为草稿入参。</summary>
     private static AiAgentReferenceInput DraftReferences(IReadOnlyList<long>? knowledgeIds)
-        => new(AiAgentReferenceOrigin.Draft, knowledgeIds);
+        => new(KnowledgeIds: knowledgeIds);
 }

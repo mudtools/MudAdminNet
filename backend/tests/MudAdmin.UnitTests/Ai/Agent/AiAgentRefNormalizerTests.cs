@@ -50,7 +50,8 @@ public sealed class AiAgentRefNormalizerTests
             Skills: new AiAgentSkillsConfig(["search"], ["9002", " 9001 ", "9002"], [5, 4]));
 
         var normalized = AiAgentConfigNormalizer.Normalize(config,
-            new AiAgentReferenceInput(AiAgentReferenceOrigin.SnapshotBackfill, [8, 7], [3, 1, 3], [5, 4]));
+            new AiAgentReferenceInput([8, 7], [3, 1, 3], AiAgentReferenceOrigin.SnapshotBackfill,
+                [5, 4], AiAgentReferenceOrigin.SnapshotBackfill));
 
         Assert.Equal([7, 8], normalized.Knowledge!.Ids!);
         Assert.Equal(["9001", "9002"], normalized.Skills.McpServerIds!);

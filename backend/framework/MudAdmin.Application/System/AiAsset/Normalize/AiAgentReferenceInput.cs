@@ -13,7 +13,13 @@ internal enum AiAgentReferenceOrigin
     SnapshotBackfill
 }
 
-/// <summary>一次归一的引用输入：来源 + 知识库 / 子智能体 / 技能版本三组集合。</summary>
-internal sealed record AiAgentReferenceInput(AiAgentReferenceOrigin Origin,
-    IReadOnlyList<long>? KnowledgeIds = null, IReadOnlyList<long>? SubAgentIds = null,
-    IReadOnlyList<long>? SkillVersionIds = null);
+/// <summary>
+/// 一次归一的引用输入：知识库集合与子智能体/技能两组引用及其各自来源。
+/// 两组引用相互独立，快照回填允许只覆盖其中一类，来源必须逐类显式给出。
+/// </summary>
+internal sealed record AiAgentReferenceInput(
+    IReadOnlyList<long>? KnowledgeIds = null,
+    IReadOnlyList<long>? SubAgentIds = null,
+    AiAgentReferenceOrigin SubAgentOrigin = AiAgentReferenceOrigin.Draft,
+    IReadOnlyList<long>? SkillVersionIds = null,
+    AiAgentReferenceOrigin SkillOrigin = AiAgentReferenceOrigin.Draft);
