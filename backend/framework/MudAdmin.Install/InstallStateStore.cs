@@ -261,8 +261,24 @@ public sealed class InstallStateStore : IInstallStateReader, IDisposable
             await stream.FlushAsync(cancellationToken);
         }
 
-        File.Move(temp, path, overwrite: true);
+        // 目标文件可能被并发读取或杀毒实时扫描短暂占用，瞬时冲突重试后仍失败才抛出
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                break;
+            }
+            catch (Exception ex) when (attempt < ReplaceRetryCount && ex is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(ReplaceRetryDelay * attempt, cancellationToken);
+            }
+        }
     }
+
+    private const int ReplaceRetryCount = 5;
+
+    private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(50);
 
     /// <summary>生成一次性安装令牌（去掉易混淆字符）。</summary>
     public static string CreateToken()
