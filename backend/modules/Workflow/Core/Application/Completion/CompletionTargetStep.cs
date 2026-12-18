@@ -1,3 +1,4 @@
+using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
@@ -52,6 +53,13 @@ public sealed class CompletionTargetStep(
         if (context.Reject && string.Equals(nextNode.NodeCode, task.NodeCode, StringComparison.Ordinal))
         {
             throw new DomainException("退回落点不能是当前节点，请选择其它退回目标");
+        }
+
+        // 退回目标必须能产生待办：上游白名单会放行子流程/网关等不产生待办的祖先节点，
+        // 落到这些节点会把实例误置终态或在待办计划上越界
+        if (context.Reject)
+        {
+            WorkflowNextTaskPlanner.EnsureApprovalTarget(nextNode, "退回");
         }
 
         // 并行/包容汇聚网关：先登记到达，由引擎在最后一条分支到达后再展开下游，

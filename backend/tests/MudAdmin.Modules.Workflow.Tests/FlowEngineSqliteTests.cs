@@ -991,6 +991,11 @@ services.AddMudAdminStorage(configuration);
         await Assert.ThrowsAsync<DomainException>(() =>
             engine.BackProcessAsync(c2Task.Id, "c1", "越界退回", null, default));
 
+        // 上游网关在祖先白名单内，但不产生待办：退回到网关会把实例误置终态，必须拒绝
+        var gatewayEx = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.BackProcessAsync(c2Task.Id, "gw_c", "退回网关", null, default));
+        Assert.Contains("退回目标节点不是可产生待办", gatewayEx.Message);
+
         // 显式退到申请人节点（默认会退到 short），证明目标节点被尊重
         Assert.True(await engine.BackProcessAsync(c2Task.Id, "apply", "退到申请人", null, default));
         var instance = await InstanceAsync(fsql, instanceId);
