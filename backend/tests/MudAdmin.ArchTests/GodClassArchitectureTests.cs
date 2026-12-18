@@ -70,11 +70,11 @@ public sealed class GodClassArchitectureTests
     private const string ApplicationExtensionsFile = @"framework\MudAdmin.Application\ApplicationExtensions.cs";
     private const string WebPipelineExtensionsFile = @"hosts\MudAdmin.Api\Pipeline\WebPipelineExtensions.cs";
 
-    private static readonly string[] SystemSliceTopLevelFiles =
+    private static readonly string[] SystemSliceSkillFiles =
     [
-        "SysAiSkillCommands.cs", "SysAiSkillQueries.cs", "SysAiSkillHandlers.cs",
-        "AiSkillCommandRules.cs", "AiSkillPackageStore.cs", "AiSkillReferenceGuard.cs",
-        "AiSkillVersionPublisher.cs", "AiSkillZipEntryReader.cs", "SkillFrontmatterParser.cs"
+        @"AiSkills\SysAiSkillCommands.cs", @"AiSkills\SysAiSkillQueries.cs", @"AiSkills\SysAiSkillHandlers.cs",
+        @"AiSkills\AiSkillCommandRules.cs", @"AiSkills\AiSkillPackageStore.cs", @"AiSkills\AiSkillReferenceGuard.cs",
+        @"AiSkills\AiSkillVersionPublisher.cs", @"AiSkills\AiSkillZipEntryReader.cs", @"AiSkills\SkillFrontmatterParser.cs"
     ];
 
     private static readonly string[] ValidatorLegacyTokens =
@@ -1264,7 +1264,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(validatorOffenders.Count == 0, "发布校验门面残留旧实现：\n  "
             + string.Join("\n  ", validatorOffenders));
 
-        var commands = ReadSliceFile(@"framework\MudAdmin.Application\System\SysAiSkillCommands.cs");
+        var commands = ReadSliceFile(@"framework\MudAdmin.Application\System\AiSkills\SysAiSkillCommands.cs");
         var commandOffenders = SkillCommandLegacyHits(commands);
         Assert.True(commandOffenders.Count == 0, "技能命令文件残留已迁出实现：\n  "
             + string.Join("\n  ", commandOffenders));
@@ -1334,7 +1334,7 @@ public sealed class GodClassArchitectureTests
         var root = LocateBackendRoot();
         string[] preserved =
         [
-            Path.Combine(SystemSliceDir, "AiSkillZipValidator.cs"),
+            Path.Combine(SystemSliceDir, "AiSkills", "AiSkillZipValidator.cs"),
             Path.Combine(ApiSensitiveTermsDir, "SensitiveTermJsonRewriter.cs"),
             Path.Combine(ApiSensitiveTermsDir, "TermAliasMatcher.cs"),
             Path.Combine(ApiSensitiveTermsDir, "SensitiveTermRuleSet.cs")
@@ -1423,7 +1423,7 @@ public sealed class GodClassArchitectureTests
         var files = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
             .Where(file => !IsBuildOutput(file))
             .ToList();
-        foreach (var name in SystemSliceTopLevelFiles)
+        foreach (var name in SystemSliceSkillFiles)
         {
             var path = Path.Combine(root, SystemSliceDir, name);
             Assert.True(File.Exists(path), $"未找到系统应用切片文件：{path}");
