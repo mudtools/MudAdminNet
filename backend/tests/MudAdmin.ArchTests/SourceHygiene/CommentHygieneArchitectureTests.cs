@@ -298,7 +298,7 @@ public sealed class CommentHygieneArchitectureTests
         return count;
     }
 
-    private static IEnumerable<SourceFile> EnumerateSourceFiles()
+    private static List<SourceFile> EnumerateSourceFiles()
     {
         var root = LocateBackendRoot();
         string[] directories =

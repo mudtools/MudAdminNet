@@ -60,7 +60,7 @@ public sealed class AiAgentTurnResolverTests
 
     private static AiTurnPreparedInput Input(string? modelKey = null, long agentId = 1,
         AiSamplingOverride? overview = null)
-        => new("你好", [], null, false, "session-1", agentId, null, modelKey, overview, null);
+        => new("你好", [], string.Empty, false, "session-1", agentId, null, modelKey, overview, null);
 
     [Fact]
     public async Task 草稿预览取草稿快照()

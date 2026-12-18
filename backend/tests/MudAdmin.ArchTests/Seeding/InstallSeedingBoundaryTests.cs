@@ -18,6 +18,8 @@ public sealed class InstallSeedingBoundaryTests
     private static readonly Assembly SeedingAssembly = typeof(MudAdmin.Seeding.InstallSeedCatalog).Assembly;
     private static readonly Assembly InstallAssembly = typeof(MudAdmin.Install.InstallExtensions).Assembly;
 
+    private static readonly string[] InstallInternalsVisibleTo = ["MudAdmin.UnitTests"];
+
     /// <summary>G1：MudAdmin.Install 只允许被 hosts/MudAdmin.Api 与测试工程引用；执行端/其它宿主引用即失败。</summary>
     [Fact]
     public void G1_安装能力只允许Web宿主与测试引用()
@@ -235,7 +237,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.DoesNotContain("MudAdmin.Modules.Demo.Tests", seedingCfg);
 
         var installCfg = InternalsVisibleTo(Path.Combine(BackendRoot(), "framework", Install, Install + ".csproj"));
-        Assert.Equal(new[] { "MudAdmin.UnitTests" }, installCfg.Where(n => n is not null).ToArray()!);
+        Assert.Equal(InstallInternalsVisibleTo, installCfg.Where(n => n is not null).ToArray()!);
     }
 
     /// <summary>G10：Install 程序集（含传递）不得引用 MudAdmin.Identity 与主 MudAdmin.Platform。</summary>

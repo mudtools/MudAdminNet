@@ -33,7 +33,7 @@ public sealed class AiTurnToolsetBuilderTests
         => new("session-1", false, "你好", null, [],
             new AiPublishedAgent(1, 2, "a", "助手", null, 1, "hash",
                 new AiAgentSnapshot(AiAgentModes.SingleAgent, "m1",
-                    new AiAgentPromptSnapshot("k", 0, null), new AiAgentModelParameters(),
+                    new AiAgentPromptSnapshot("k", 0, string.Empty), new AiAgentModelParameters(),
                     new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(),
                     new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()), [10],
                 SubAgentIds: subAgentIds),
@@ -43,10 +43,10 @@ public sealed class AiTurnToolsetBuilderTests
     private static AiAgentTurnResolution Resolution()
         => new(Preparation().Agent, Preparation().Scope,
             new AiModelDescriptor(1, "m1", "模型", null, "https://example.com", "m1", null, 60, 20, null,
-                SupportsTools: supportsTools, IsDefault: true),
+                SupportsTools: SupportsTools, IsDefault: true),
             null, AiChatModes.Default, new AiAgentModelParameters(), 8);
 
-    private static readonly bool supportsTools = false;
+    private const bool SupportsTools = false;
 
     private static AiTurnCallContext Call() => AiTurnCallContext.Root(new FakeIdGenerator());
 

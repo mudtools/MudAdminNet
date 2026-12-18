@@ -23,7 +23,7 @@ public sealed class AiTurnEngineTests
 {
     private static readonly AiPublishedAgent Agent = new(1, 2, "agent", "助手", null, 1, "hash",
         new AiAgentSnapshot(AiAgentModes.SingleAgent, "m1",
-            new AiAgentPromptSnapshot("k", 0, null), new AiAgentModelParameters(),
+            new AiAgentPromptSnapshot("k", 0, string.Empty), new AiAgentModelParameters(),
             new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(),
             new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()), []);
 

@@ -77,9 +77,9 @@ public sealed class AiAgentRunTrailQueryTests
         await harness.Handler.Handle(new GetAiAgentRunTrailQuery(1, TurnLimit: 99999, ProposalLimit: 99999),
             default);
 
-        await harness.SessionStore.Received(1).GetTurnsAsync(Arg.Any<long>(), Arg.Any<string?>(), null,
+        await harness.SessionStore.Received(1).GetTurnsAsync(Arg.Any<long>(), Arg.Any<string>(), null,
             500, Arg.Any<CancellationToken>());
-        await harness.ActionStore.Received(1).ListBySessionAsync(Arg.Any<long>(), Arg.Any<string?>(), 500,
+        await harness.ActionStore.Received(1).ListBySessionAsync(Arg.Any<long>(), Arg.Any<string>(), 500,
             Arg.Any<CancellationToken>());
     }
 

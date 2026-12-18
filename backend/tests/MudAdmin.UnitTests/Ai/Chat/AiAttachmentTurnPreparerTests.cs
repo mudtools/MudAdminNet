@@ -43,7 +43,7 @@ public sealed class AiAttachmentTurnPreparerTests
     }
 
     private static AiTurnPreparedInput Input(params AiChatAttachment[] attachments)
-        => new("你好", attachments, null, false, "session-1", 1, null, null, null, null);
+        => new("你好", attachments, string.Empty, false, "session-1", 1, null, null, null, null);
 
     [Fact]
     public async Task 无附件时不触发装载()

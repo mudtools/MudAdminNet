@@ -17,6 +17,8 @@ namespace MudAdmin.UnitTests.SystemManagement.Config;
 /// </summary>
 public class SysDictTypeCommandHandlerTests
 {
+    private static readonly string[] ChangedTypes = ["sys_normal"];
+
     // 新增
 
     [Fact]
@@ -42,7 +44,7 @@ public class SysDictTypeCommandHandlerTests
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 0),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
         await notifier.Received(1).NotifyChangedAsync(
-            Arg.Is<IReadOnlyCollection<string>>(types => types.SequenceEqual(new[] { "sys_normal" })),
+            Arg.Is<IReadOnlyCollection<string>>(types => types.SequenceEqual(ChangedTypes)),
             Arg.Any<CancellationToken>());
     }
 

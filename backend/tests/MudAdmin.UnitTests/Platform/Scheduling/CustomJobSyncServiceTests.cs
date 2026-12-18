@@ -99,7 +99,7 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
         return (provider, scheduler);
     }
 
-    private static IJobExecutorRegistry Registry(bool openExecutor) => new FakeRegistry(new JobExecutorDescriptor(
+    private static FakeRegistry Registry(bool openExecutor) => new(new JobExecutorDescriptor(
         "unitCleanExecutor", typeof(UnitJob), "mudadmin", "单元测试执行器")
     {
         CustomSchedulable = openExecutor

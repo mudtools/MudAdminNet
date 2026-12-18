@@ -195,6 +195,8 @@ public sealed class GodClassArchitectureTests
 
     private static readonly string[] ControlFlowTokens = ["foreach (", "for (", "while (", "switch (", "catch ("];
 
+    private static readonly string[] DocumentFacadeFiles = ["DocumentTextExtractor.cs", "PrintDocumentRenderer.cs"];
+
     /// <summary>应已删除的旧实现（上帝类残骸）</summary>
     private static readonly string[] ObsoleteFiles =
     [
@@ -247,7 +249,7 @@ public sealed class GodClassArchitectureTests
     public void 服务定位违规命中金丝雀()
     {
         var hits = ServiceLocatorCalls("var connection = services.GetRequiredService<IFreeSql>();");
-        Assert.Equal(1, hits.Count());
+        Assert.Single(hits);
 
         Assert.Single(ServiceLocatorCalls("var probe = provider.GetService(typeof(IDatabaseProbe));"));
         Assert.Single(ServiceLocatorCalls("private readonly IServiceProvider _services;"));
@@ -301,13 +303,13 @@ public sealed class GodClassArchitectureTests
     public void 构造依赖违规命中金丝雀()
     {
         var offenses = ConstructorDependencyOffenses(typeof(GodClassCanary), 8);
-        Assert.Equal(2, offenses.Count());
-        Assert.True(offenses.Any(item => item.Contains("默认值", StringComparison.Ordinal)));
-        Assert.True(offenses.Any(item => item.Contains("可空引用", StringComparison.Ordinal)));
+        Assert.Equal(2, offenses.Count);
+        Assert.Contains(offenses, item => item.Contains("默认值", StringComparison.Ordinal));
+        Assert.Contains(offenses, item => item.Contains("可空引用", StringComparison.Ordinal));
 
         // 超限判定不能被基础设施豁免掩盖：7 个业务协作者必须被抓住
-        Assert.True(ConstructorDependencyOffenses(typeof(GodClassOverLimitCanary), 6)
-            .Any(item => item.Contains("依赖 7 > 6", StringComparison.Ordinal)));
+        Assert.Contains(ConstructorDependencyOffenses(typeof(GodClassOverLimitCanary), 6),
+            item => item.Contains("依赖 7 > 6", StringComparison.Ordinal));
     }
 
     /// <summary>G-GOD-4：按类别检查单类型有效代码行预算（合并同名 partial）。</summary>
@@ -421,7 +423,7 @@ public sealed class GodClassArchitectureTests
     [Fact]
     public void 文档模块门面不得夹带格式解析与排版实现()
     {
-        var offenders = new[] { "DocumentTextExtractor.cs", "PrintDocumentRenderer.cs" }
+        var offenders = DocumentFacadeFiles
             .SelectMany(FacadeImplementationOffenses)
             .ToList();
         Assert.True(offenders.Count == 0, "文档模块门面残留实现细节：\n  " + string.Join("\n  ", offenders));
@@ -858,7 +860,7 @@ public sealed class GodClassArchitectureTests
 
         var declared = files
             .Select(Path.GetFileNameWithoutExtension)
-            .Where(name => name.StartsWith("WorkflowCondition", StringComparison.Ordinal))
+            .Where(name => name is not null && name.StartsWith("WorkflowCondition", StringComparison.Ordinal))
             .Where(name => name is not ("WorkflowConditionAst" or "WorkflowConditionPath"
                 or "WorkflowConditionValue"))
             .Distinct(StringComparer.Ordinal)
@@ -920,6 +922,7 @@ public sealed class GodClassArchitectureTests
         var declared = Directory.EnumerateFiles(dir, "*.cs", SearchOption.TopDirectoryOnly)
             .Where(file => !IsBuildOutput(file))
             .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
             .Select(name => name.Split('.')[0])
             .Where(name => name.StartsWith("WorkflowForm", StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
@@ -934,7 +937,7 @@ public sealed class GodClassArchitectureTests
 
     // 切片共用判据实现
 
-    internal static bool IsOldGodClassFile(string fileName)
+    internal static bool IsOldGodClassFile(string? fileName)
         => fileName is "InstallService.Probes.cs" or "InstallService.Seeding.cs"
                or "InstallService.VectorStore.cs" or "InstallService.Quartz.cs";
 
@@ -1372,13 +1375,13 @@ public sealed class GodClassArchitectureTests
         Assert.True(constructor.IsAssembly);
     }
 
-    private static IReadOnlyList<Type> ApplicationSliceTypes()
+    private static Type[] ApplicationSliceTypes()
         => ResolveNamedTypes(typeof(MudAdmin.Application.ApplicationExtensions).Assembly, SliceApplicationTypeNames);
 
-    private static IReadOnlyList<Type> SensitiveSliceTypes()
+    private static Type[] SensitiveSliceTypes()
         => ResolveNamedTypes(typeof(SensitiveTermMiddleware).Assembly, SliceSensitiveTypeNames);
 
-    private static IReadOnlyList<Type> ResolveNamedTypes(Assembly assembly, IReadOnlyCollection<string> names)
+    private static Type[] ResolveNamedTypes(Assembly assembly, IReadOnlyCollection<string> names)
     {
         var all = assembly.GetTypes();
         var missing = names.Where(name => !all.Any(type => string.Equals(type.Name, name, StringComparison.Ordinal)))
@@ -1412,10 +1415,10 @@ public sealed class GodClassArchitectureTests
         return result;
     }
 
-    private static IReadOnlyList<string> SliceSourceFiles()
+    private static List<string> SliceSourceFiles()
         => ApplicationSliceSourceFiles().Concat(SensitiveSliceSourceFiles()).ToList();
 
-    private static IReadOnlyList<string> ApplicationSliceSourceFiles()
+    private static List<string> ApplicationSliceSourceFiles()
     {
         var root = LocateBackendRoot();
         var directory = Path.Combine(root, AiAgentPublishDir);
@@ -1437,7 +1440,7 @@ public sealed class GodClassArchitectureTests
         return files;
     }
 
-    private static IReadOnlyList<string> SensitiveSliceSourceFiles()
+    private static List<string> SensitiveSliceSourceFiles()
     {
         var root = LocateBackendRoot();
         var middlewareDirectory = Path.Combine(root, ApiMiddlewareDir);
@@ -1451,7 +1454,7 @@ public sealed class GodClassArchitectureTests
         return files;
     }
 
-    private static IReadOnlyList<string> SliceBudgetTypeNames()
+    private static string[] SliceBudgetTypeNames()
         => SliceSourceFiles()
             .Select(path => Path.GetFileNameWithoutExtension(path)!)
             .Distinct(StringComparer.Ordinal)
@@ -1465,10 +1468,10 @@ public sealed class GodClassArchitectureTests
         return File.ReadAllText(path);
     }
 
-    private static IReadOnlyList<string> LegacyTokenHits(string source, IReadOnlyCollection<string> tokens)
+    private static List<string> LegacyTokenHits(string source, IReadOnlyCollection<string> tokens)
         => tokens.Where(token => source.Contains(token, StringComparison.Ordinal)).ToList();
 
-    private static IReadOnlyList<string> SkillCommandLegacyHits(string source)
+    private static List<string> SkillCommandLegacyHits(string source)
     {
         var hits = LegacyTokenHits(source, SkillCommandLegacyTokens).ToList();
         if (Regex.IsMatch(source, @"\bstatic\s+async\s+Task\s+GuardActiveReferencesAsync\s*\("))
@@ -1483,13 +1486,13 @@ public sealed class GodClassArchitectureTests
         => SourceFilesOf(InstallProjectDir);
 
     /// <summary>Hosting 配置自检源码文件绝对路径（排除 obj/bin）。</summary>
-    private static IReadOnlyList<string> HostingConfigurationSourceFiles()
+    private static List<string> HostingConfigurationSourceFiles()
         => SourceFilesOf(HostingProjectDir)
             .Where(file => file.Contains($"{Path.DirectorySeparatorChar}Configuration{Path.DirectorySeparatorChar}",
                 StringComparison.Ordinal))
             .ToList();
 
-    private static IReadOnlyList<string> SourceFilesOf(string projectDir)
+    private static List<string> SourceFilesOf(string projectDir)
     {
         var dir = Path.Combine(LocateBackendRoot(), projectDir);
         Assert.True(Directory.Exists(dir), $"未找到模块目录：{dir}");
@@ -1511,7 +1514,7 @@ public sealed class GodClassArchitectureTests
         => FacadeImplementationMarkers.Where(marker => source.Contains(marker, StringComparison.Ordinal));
 
     /// <summary>从文档装配扩展提取 DI 注册类型（含工厂构造的门面与缓存装饰器）。</summary>
-    private static IReadOnlyList<Type> DocumentsDiRegisteredTypes()
+    private static List<Type> DocumentsDiRegisteredTypes()
     {
         var file = Path.Combine(LocateBackendRoot(), DocumentsProjectDir, DocumentsExtensionsFile);
         var text = File.ReadAllText(file);
@@ -1594,14 +1597,14 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>解析程序集内类型的构造签名，返回违规描述。</summary>
-    private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies)
+    private static List<string> ConstructorDependencyOffenses(Type type, int maxDependencies)
         => ConstructorDependencyOffenses(type, maxDependencies, IsCountedDependency);
 
     /// <summary>知识库切片严格口径：框架基础设施同样计入依赖数，不设类型豁免。</summary>
-    private static IEnumerable<string> ConstructorDependencyOffensesStrict(Type type, int maxDependencies)
+    private static List<string> ConstructorDependencyOffensesStrict(Type type, int maxDependencies)
         => ConstructorDependencyOffenses(type, maxDependencies, static _ => true);
 
-    private static IEnumerable<string> ConstructorDependencyOffenses(Type type, int maxDependencies,
+    private static List<string> ConstructorDependencyOffenses(Type type, int maxDependencies,
         Func<ParameterInfo, bool> countParameter)
     {
         var ctor = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -1646,7 +1649,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>DI 注册类型：从安装扩展源码提取注册的类型名并反射到实现程序集。</summary>
-    private static IReadOnlyList<Type> InstallDiRegisteredTypes()
+    private static List<Type> InstallDiRegisteredTypes()
     {
         var file = Path.Combine(LocateBackendRoot(), InstallProjectDir, "InstallExtensions.cs");
         var text = File.ReadAllText(file);
@@ -1655,7 +1658,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>知识库 DI 注册类型：仅保留拆分目录 Indexing/Retrieval 下的实现类型。</summary>
-    private static IReadOnlyList<Type> KnowledgeDiRegisteredTypes()
+    private static List<Type> KnowledgeDiRegisteredTypes()
     {
         var file = Path.Combine(LocateBackendRoot(), KnowledgeProjectDir, "AiKnowledgeModule.cs");
         var text = File.ReadAllText(file);
@@ -1704,7 +1707,7 @@ public sealed class GodClassArchitectureTests
             .Where(type => !type.IsInterface && !type.IsAbstract)
             .ToArray();
 
-    private static IReadOnlyList<Type> ResolveRegisteredTypes(string text, Assembly assembly)
+    private static List<Type> ResolveRegisteredTypes(string text, Assembly assembly)
     {
         var types = new List<Type>();
         foreach (Match match in RegistrationCallPattern.Matches(text))
@@ -1733,7 +1736,7 @@ public sealed class GodClassArchitectureTests
 
     /// <summary>知识库切片预算扫描范围（Indexing/Retrieval/Persistence/Chunking，排除 obj/bin）。
     /// 与 <see cref="KnowledgeStageSourceFiles"/> 分开：服务定位门禁仍只覆盖阶段目录，避免把持久化装配误伤为违规。</summary>
-    private static IReadOnlyList<string> KnowledgeSliceBudgetSourceFiles()
+    private static List<string> KnowledgeSliceBudgetSourceFiles()
         => SourceFilesOf(KnowledgeIndexingDir)
             .Concat(SourceFilesOf(KnowledgeRetrievalDir))
             .Concat(SourceFilesOf(KnowledgePersistenceDir))
@@ -1741,14 +1744,14 @@ public sealed class GodClassArchitectureTests
             .ToList();
 
     /// <summary>实体映射目录源码文件绝对路径（排除 obj/bin）。</summary>
-    private static IReadOnlyList<string> EntityMappingsSourceFiles()
+    private static List<string> EntityMappingsSourceFiles()
         => SourceFilesOf(PersistenceFreeSqlProjectDir)
             .Where(file => file.Contains($"{Path.DirectorySeparatorChar}EntityMappings{Path.DirectorySeparatorChar}",
                 StringComparison.Ordinal))
             .ToList();
 
     /// <summary>知识库拆分目录（Indexing/Retrieval）源码文件绝对路径（排除 obj/bin）。</summary>
-    private static IReadOnlyList<string> KnowledgeStageSourceFiles()
+    private static List<string> KnowledgeStageSourceFiles()
     {
         var root = LocateBackendRoot();
         var files = new List<string>();
@@ -2057,18 +2060,57 @@ public sealed class GodClassArchitectureTests
         throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位后端根（MudAdmin.slnx）");
     }
 
-    private sealed class CanaryDefaults(ILoggerFactory? logger = null);
-
-    private sealed class CanaryNullable(string? text);
-
-    private sealed class CanaryTooManyDependencies(
-        ILogger one, ILogger two, ILogger three, ILogger four, ILogger five,
-        ILogger six, ILogger seven, ILogger eight, ILogger nine);
-
-    private sealed class CanaryClean(ILogger logger, TimeProvider timeProvider);
-
-    private sealed class CanaryOptionalPort(ILogger logger, ICanaryBean? beans)
+    private sealed class CanaryDefaults
     {
+        public CanaryDefaults(ILoggerFactory? logger = null)
+        {
+            _ = logger;
+        }
+    }
+
+    private sealed class CanaryNullable
+    {
+        public CanaryNullable(string? text)
+        {
+            _ = text;
+        }
+    }
+
+    private sealed class CanaryTooManyDependencies
+    {
+        public CanaryTooManyDependencies(
+            ILogger one, ILogger two, ILogger three, ILogger four, ILogger five,
+            ILogger six, ILogger seven, ILogger eight, ILogger nine)
+        {
+            _ = one;
+            _ = two;
+            _ = three;
+            _ = four;
+            _ = five;
+            _ = six;
+            _ = seven;
+            _ = eight;
+            _ = nine;
+        }
+    }
+
+    private sealed class CanaryClean
+    {
+        public CanaryClean(ILogger logger, TimeProvider timeProvider)
+        {
+            _ = logger;
+            _ = timeProvider;
+        }
+    }
+
+    private sealed class CanaryOptionalPort
+    {
+        public CanaryOptionalPort(ILogger logger, ICanaryBean? beans)
+        {
+            _ = logger;
+            _ = beans;
+        }
+
         public CanaryOptionalPort(ILogger logger) : this(logger, null)
         {
         }
@@ -2084,37 +2126,69 @@ public sealed class GodClassArchitectureTests
 
     private sealed record CanaryHandlerRequest : ICommand<bool>;
 
-    private sealed class CanaryHandler(
-        ILogger one, ILogger two, ILogger three, ILogger four, ILogger five,
-        ILogger six, ILogger seven, ILogger eight, ILogger nine)
-        : ICommandHandler<CanaryHandlerRequest, bool>
+    private sealed class CanaryHandler : ICommandHandler<CanaryHandlerRequest, bool>
     {
+        public CanaryHandler(
+            ILogger one, ILogger two, ILogger three, ILogger four, ILogger five,
+            ILogger six, ILogger seven, ILogger eight, ILogger nine)
+        {
+            _ = one;
+            _ = two;
+            _ = three;
+            _ = four;
+            _ = five;
+            _ = six;
+            _ = seven;
+            _ = eight;
+            _ = nine;
+        }
+
         public ValueTask<bool> Handle(CanaryHandlerRequest request, CancellationToken cancellationToken)
             => ValueTask.FromResult(true);
     }
 }
 
 /// <summary>依赖超限判定的自证样本（不参与 DI，不进入生产程序集）。</summary>
-file sealed class GodClassOverLimitCanary(
-    InstallStateStore first,
-    InstallStateStore second,
-    InstallStateStore third,
-    InstallStateStore fourth,
-    InstallStateStore fifth,
-    InstallStateStore sixth,
-    InstallStateStore seventh)
+file sealed class GodClassOverLimitCanary
 {
+    public GodClassOverLimitCanary(
+        InstallStateStore first,
+        InstallStateStore second,
+        InstallStateStore third,
+        InstallStateStore fourth,
+        InstallStateStore fifth,
+        InstallStateStore sixth,
+        InstallStateStore seventh)
+    {
+        _ = first;
+        _ = second;
+        _ = third;
+        _ = fourth;
+        _ = fifth;
+        _ = sixth;
+        _ = seventh;
+    }
 }
 
-file sealed class GodClassFrameworkOnlyCanary(
-    Microsoft.Extensions.Options.IOptions<InstallOptions> first,
-    Microsoft.Extensions.Options.IOptions<InstallOptions> second,
-    Microsoft.Extensions.Options.IOptions<InstallOptions> third,
-    Microsoft.Extensions.Options.IOptions<InstallOptions> fourth,
-    Microsoft.Extensions.Options.IOptions<InstallOptions> fifth,
-    Microsoft.Extensions.Options.IOptions<InstallOptions> sixth,
-    Microsoft.Extensions.Options.IOptions<InstallOptions> seventh)
+file sealed class GodClassFrameworkOnlyCanary
 {
+    public GodClassFrameworkOnlyCanary(
+        Microsoft.Extensions.Options.IOptions<InstallOptions> first,
+        Microsoft.Extensions.Options.IOptions<InstallOptions> second,
+        Microsoft.Extensions.Options.IOptions<InstallOptions> third,
+        Microsoft.Extensions.Options.IOptions<InstallOptions> fourth,
+        Microsoft.Extensions.Options.IOptions<InstallOptions> fifth,
+        Microsoft.Extensions.Options.IOptions<InstallOptions> sixth,
+        Microsoft.Extensions.Options.IOptions<InstallOptions> seventh)
+    {
+        _ = first;
+        _ = second;
+        _ = third;
+        _ = fourth;
+        _ = fifth;
+        _ = sixth;
+        _ = seventh;
+    }
 }
 
 /// <summary>规则自证用合成类型（不参与 DI，不进入生产程序集）。</summary>

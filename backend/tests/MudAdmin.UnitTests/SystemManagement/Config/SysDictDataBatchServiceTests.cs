@@ -94,6 +94,6 @@ public sealed class SysDictDataBatchServiceTests
 
         var empty = await service.GetDictDataByTypesAsync([]);
         Assert.Empty(empty);
-        Assert.Equal(1, reader.Requested.Count); // 空请求不再触发回源
+        Assert.Single(reader.Requested); // 空请求不再触发回源
     }
 }

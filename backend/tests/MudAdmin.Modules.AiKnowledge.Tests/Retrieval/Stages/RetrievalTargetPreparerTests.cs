@@ -142,5 +142,5 @@ public sealed class RetrievalTargetPreparerTests
         => new(7, 100, 200, question, knowledgeIds ?? [KnowledgeId],
             new AiAgentKnowledgeConfig(Threshold: threshold, TopK: topK), 12_000);
 
-    private static IRetrievalTraceSink NoTrace() => NoOpRetrievalTraceSink.Instance;
+    private static NoOpRetrievalTraceSink NoTrace() => NoOpRetrievalTraceSink.Instance;
 }

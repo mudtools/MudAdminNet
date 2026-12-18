@@ -14,12 +14,18 @@ internal static class SqliteSchemaTemplate
     private static readonly ConcurrentDictionary<string, Lazy<Task<string>>> AsyncPaths =
         new(StringComparer.Ordinal);
 
-    public static string Get(string key, Action<IFreeSql> buildSchema)
-        => Paths.GetOrAdd(key, _ => Create(key, buildSchema));
+    public static string Get(string? key, Action<IFreeSql> buildSchema)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return Paths.GetOrAdd(key, _ => Create(key, buildSchema));
+    }
 
     /// <summary>异步版：建表动作含种子写入时使用；同一 key 的建表任务只执行一次。</summary>
-    public static Task<string> GetAsync(string key, Func<IFreeSql, Task> buildSchema)
-        => AsyncPaths.GetOrAdd(key, k => new Lazy<Task<string>>(() => CreateAsync(k, buildSchema))).Value;
+    public static Task<string> GetAsync(string? key, Func<IFreeSql, Task> buildSchema)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return AsyncPaths.GetOrAdd(key, k => new Lazy<Task<string>>(() => CreateAsync(k, buildSchema))).Value;
+    }
 
     private static string Create(string key, Action<IFreeSql> buildSchema)
     {

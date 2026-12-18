@@ -27,6 +27,8 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+
 namespace MudAdmin.Modules.AiKnowledge.Tests.Queries;
 
 /// <summary>
@@ -229,18 +231,17 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             AiKnowledgeVectorSyncStatus.Failed, BaseTime);
 
         var mediator = Substitute.For<IMediator>();
-#pragma warning disable CA2012 // NSubstitute 替身配置：返回的 ValueTask 由 Returns 直接消费，并非丢弃的异步结果
-        mediator.Send(Arg.Any<BatchReprocessAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<BatchReprocessAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>()),
+            call =>
             {
                 var command = call.Arg<BatchReprocessAiKnowledgeDocumentsCommand>();
                 var failures = command.DocumentIds.Where(id => id == 201)
                     .Select(id => new AiKnowledgeBatchFailure(id, "文档正在索引中"))
                     .ToArray();
-                return new ValueTask<AiKnowledgeBatchResultVo>(
-                    new AiKnowledgeBatchResultVo(command.DocumentIds.Count - failures.Length, failures));
+                return ValueTask.FromResult(new AiKnowledgeBatchResultVo(
+                    command.DocumentIds.Count - failures.Length, failures));
             });
-#pragma warning restore CA2012
 
         var handler = new CrossKnowledgeBatchReprocessCommandHandler(_fsql, mediator,
             Guard([VisibleKnowledgeId, SecondVisibleKnowledgeId]));
@@ -278,18 +279,17 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             AiKnowledgeVectorSyncStatus.Failed, BaseTime);
 
         var mediator = Substitute.For<IMediator>();
-#pragma warning disable CA2012 // NSubstitute 替身配置：ValueTask 由 Returns 直接消费
-        mediator.Send(Arg.Any<BatchRemoveAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<BatchRemoveAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>()),
+            call =>
             {
                 var command = call.Arg<BatchRemoveAiKnowledgeDocumentsCommand>();
                 var failures = command.DocumentIds.Where(id => id == 201)
                     .Select(id => new AiKnowledgeBatchFailure(id, "文档正在索引中"))
                     .ToArray();
-                return new ValueTask<AiKnowledgeBatchResultVo>(
-                    new AiKnowledgeBatchResultVo(command.DocumentIds.Count - failures.Length, failures));
+                return ValueTask.FromResult(new AiKnowledgeBatchResultVo(
+                    command.DocumentIds.Count - failures.Length, failures));
             });
-#pragma warning restore CA2012
 
         var handler = new CrossKnowledgeBatchRemoveCommandHandler(_fsql, mediator,
             Guard([VisibleKnowledgeId, SecondVisibleKnowledgeId]));
