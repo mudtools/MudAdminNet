@@ -485,7 +485,10 @@ public sealed class GodClassArchitectureTests
         ["ExcelFormatExtractor"] = 450,
         ["PowerPointFormatExtractor"] = 450,
         ["ImageFormatExtractor"] = 450,
-        ["PdfFormatExtractor"] = 450,
+        ["PdfFormatExtractor"] = 30,
+        ["PdfPagePipeline"] = 119,
+        ["PdfOutcomeMerger"] = 92,
+        ["PdfPipelineRun"] = 6,
         ["PrintRequestValidator"] = 300,
         ["PrintFieldValueResolver"] = 300,
         ["PrintFileNameBuilder"] = 300,
@@ -587,7 +590,6 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> DocumentsMethodLengthWhitelist = new(StringComparer.Ordinal)
     {
-        ["Extraction/Formats/PdfFormatExtractor.cs#FromPdfAsync"] = 174,
         ["Excel/ExcelImporter.cs#TryConvert"] = 131,
     };
 
