@@ -75,8 +75,7 @@ internal sealed class ImageFormatExtractor(
         tally.TextSource = "Ocr";
 
         var run = new PdfPageRun();
-        run.Merge(new PdfPageOutcome(1, tally.TextSource, sections, 0, 0, PdfPageTally.ConsolidateReason(tally),
-            false, false, tally));
+        run.Merge(PdfPageOutcome.Ocr(1, sections, 0, PdfPageTally.ConsolidateReason(tally), tally));
         var result = DocumentResultBuilder.BuildFromSections(sections, limits);
         return result.Success
             ? result with

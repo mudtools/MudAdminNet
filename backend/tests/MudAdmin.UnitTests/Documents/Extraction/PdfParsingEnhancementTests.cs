@@ -67,7 +67,7 @@ public sealed class PdfParsingEnhancementTests
         };
 
         var ok = TableOfficialRenderer.TryRender(table, spans,
-            pageWidthPt: 320, pageHeightPt: 280, pixelWidth: 320, pixelHeight: 280,
+            new PageGeometry(PageWidthPt: 320, PageHeightPt: 280, PixelWidth: 320, PixelHeight: 280),
             out var html, out var text);
 
         Assert.True(ok);

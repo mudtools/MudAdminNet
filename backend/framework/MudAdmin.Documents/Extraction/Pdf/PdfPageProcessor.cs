@@ -43,9 +43,9 @@ internal sealed class PdfPageProcessor(
                 tally.GarbledKept.Add(pageNumber);
                 tally.Reason("garbled-kept-original");
                 tally.TextSource = "TextLayer";
-                return new PdfPageOutcome(pageNumber, "TextLayer",
+                return PdfPageOutcome.TextLayer(pageNumber,
                     [new DocumentSection(originalText.Trim(), Page: pageNumber)],
-                    0, ElapsedMs(start), null, false, false, tally);
+                    ElapsedMs(start), null, tally);
             }
         }
 
@@ -60,16 +60,16 @@ internal sealed class PdfPageProcessor(
                 originalText, spans, layout, null, pageNumber, image, limits,
                 PdfSealRecognizer.EmptySeals, tally, descriptions));
             tally.TextSource = "TextLayer";
-            return new PdfPageOutcome(pageNumber, "TextLayer", pageSections, 0, ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), false, false, tally);
+            return PdfPageOutcome.TextLayer(pageNumber, pageSections, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
         }
 
         // OCR 页：先占页数预算；页数或时间任一耗尽则该页不再尝试
         if (!engineAvailable)
         {
             tally.Reason("ocr-unavailable");
-            return new PdfPageOutcome(pageNumber, "None", [], 0, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally),
-                false, false, tally);
+            return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
         }
         if (budget.IsExhausted || !budget.TryConsume(pageNumber))
         {
@@ -104,8 +104,9 @@ internal sealed class PdfPageProcessor(
             if (string.IsNullOrWhiteSpace(ocr.Text))
             {
                 tally.Reason(ocr.FailureKind == DocumentOcrFailureKind.NoTextFound ? "ocr-no-text" : "ocr-failed");
-                return new PdfPageOutcome(pageNumber, "None", [], 0, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally),
-                    false, ocr.FailureKind == DocumentOcrFailureKind.Corrupted, tally);
+                return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
+                    PdfPageTally.ConsolidateReason(tally), tally,
+                    corrupted: ocr.FailureKind == DocumentOcrFailureKind.Corrupted);
             }
             tally.OcrPages.Add(pageNumber);
             tally.AddConfidence(ocr.Lines, limits.Ocr.LowConfidenceThreshold);
@@ -144,8 +145,8 @@ internal sealed class PdfPageProcessor(
             await sealRecognizer.AppendWholePageSealAsync(ocrSections, ocr.Text, ocrLayout, sealTexts,
                 normalized.Page, pageNumber, tally, pageCt).ConfigureAwait(false);
             tally.TextSource = "Ocr";
-            return new PdfPageOutcome(pageNumber, "Ocr", ocrSections, 0, ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), false, false, tally);
+            return PdfPageOutcome.Ocr(pageNumber, ocrSections, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -167,35 +168,35 @@ internal sealed class PdfPageProcessor(
         {
             tally.Reason("render-failed");
             tally.TextSource = "TextLayer";
-            return new PdfPageOutcome(pageNumber, "TextLayer", [new DocumentSection(text.Trim(), Page: pageNumber)],
-                0, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally), false, false, tally);
+            return PdfPageOutcome.TextLayer(pageNumber, [new DocumentSection(text.Trim(), Page: pageNumber)],
+                ElapsedMs(start), PdfPageTally.ConsolidateReason(tally), tally);
         }
         if (!ocrLadder.IsAvailable)
         {
             tally.Reason("ocr-unavailable");
-            return new PdfPageOutcome(pageNumber, "None", [], 0, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally),
-                false, false, tally);
+            return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
         }
         if (budget.IsExhausted || !budget.TryConsume(pageNumber))
         {
             tally.BudgetSkipped = 1;
             tally.Reason("budget-exhausted");
-            return new PdfPageOutcome(pageNumber, "None", [], 1, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally),
-                false, false, tally);
+            return PdfPageOutcome.SkippedForBudget(pageNumber, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
         }
 
         var ocrText = await ocrLadder.RecognizeEmbeddedImagesAsync(page, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(ocrText))
         {
             tally.Reason("ocr-no-text");
-            return new PdfPageOutcome(pageNumber, "None", [], 0, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally),
-                false, false, tally);
+            return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
         }
         tally.OcrPages.Add(pageNumber);
         tally.TextSource = "EmbeddedImage";
         tally.Reason("structure-unavailable");
-        return new PdfPageOutcome(pageNumber, "EmbeddedImage", [new DocumentSection(ocrText.Trim(), Page: pageNumber)],
-            0, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally), false, false, tally);
+        return PdfPageOutcome.EmbeddedImage(pageNumber, [new DocumentSection(ocrText.Trim(), Page: pageNumber)],
+            ElapsedMs(start), PdfPageTally.ConsolidateReason(tally), tally);
     }
 
     /// <summary>预算耗尽时的降级：乱码页保留原文（内容不丢），其余页进入不可读。</summary>
@@ -209,12 +210,12 @@ internal sealed class PdfPageProcessor(
             tally.GarbledKept.Add(pageNumber);
             tally.Reason("garbled-kept-original");
             tally.TextSource = "TextLayer";
-            return new PdfPageOutcome(pageNumber, "TextLayer",
-                [new DocumentSection(originalText.Trim(), Page: pageNumber)], 1, ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), false, false, tally);
+            return PdfPageOutcome.TextLayer(pageNumber,
+                [new DocumentSection(originalText.Trim(), Page: pageNumber)], ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally, budgetSkipped: 1);
         }
-        return new PdfPageOutcome(pageNumber, "None", [], 1, ElapsedMs(start), PdfPageTally.ConsolidateReason(tally),
-            false, false, tally);
+        return PdfPageOutcome.SkippedForBudget(pageNumber, ElapsedMs(start),
+            PdfPageTally.ConsolidateReason(tally), tally);
     }
 
     /// <summary>页级超时后的降级：乱码页保留原文，其余页进入不可读。</summary>
@@ -226,12 +227,12 @@ internal sealed class PdfPageProcessor(
             tally.GarbledKept.Add(pageNumber);
             tally.Reason("garbled-kept-original");
             tally.TextSource = "TextLayer";
-            return new PdfPageOutcome(pageNumber, "TextLayer",
-                [new DocumentSection(originalText.Trim(), Page: pageNumber)], 0, ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), true, false, tally);
+            return PdfPageOutcome.TextLayer(pageNumber,
+                [new DocumentSection(originalText.Trim(), Page: pageNumber)], ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally, timeout: true);
         }
-        return new PdfPageOutcome(pageNumber, "None", [], 0, ElapsedMs(start),
-            PdfPageTally.ConsolidateReason(tally), true, false, tally);
+        return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
+            PdfPageTally.ConsolidateReason(tally), tally, timeout: true);
     }
 
     private int ElapsedMs(long start) => checked((int)timeProvider.GetElapsedTime(start).TotalMilliseconds);
