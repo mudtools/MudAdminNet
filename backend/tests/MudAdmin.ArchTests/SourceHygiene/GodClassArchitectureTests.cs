@@ -530,7 +530,7 @@ public sealed class GodClassArchitectureTests
         ["RegionOrderer"] = 47,
         ["TextSpan"] = 20,
         ["OcrImageSize"] = 20,
-        ["PaddleOcrEngine"] = 193,
+        ["PaddleOcrEngine"] = 176,
         ["LayoutModelRegistry"] = 73,
         ["OcrModelRegistry"] = 164,
         ["PdfRegionAssembler"] = 221,

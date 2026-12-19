@@ -112,35 +112,18 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
     private async Task<OcrRecognitionResult> RecognizeTextCoreAsync(PaddleOcrAll all, SKBitmap decoded,
         CancellationToken ct)
     {
-        SKBitmap? converted = null;
-        var target = decoded;
-        if (decoded.ColorType != SKColorType.Bgra8888)
+        using var target = BitmapOps.ToOpaqueBgra(decoded);
+        return await _gate.Run(() =>
         {
-            converted = new SKBitmap(decoded.Width, decoded.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-            using (var canvas = new SKCanvas(converted))
-            {
-                canvas.DrawBitmap(decoded, 0, 0);
-            }
-            target = converted;
-        }
-        try
-        {
-            return await _gate.Run(() =>
-            {
-                ct.ThrowIfCancellationRequested();
-                var result = all.Run(target.GetPixelSpan(), target.Width, target.Height,
-                    sourceStride: target.RowBytes, format: ImagePixelFormat.Bgra32);
-                ct.ThrowIfCancellationRequested();
-                var lines = ExtractLines(result, target.Width, target.Height);
-                return string.IsNullOrWhiteSpace(result.Text)
-                    ? new OcrRecognitionResult(null, DocumentOcrFailureKind.NoTextFound)
-                    : new OcrRecognitionResult(result.Text, DocumentOcrFailureKind.None, lines);
-            }, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            converted?.Dispose();
-        }
+            ct.ThrowIfCancellationRequested();
+            var result = all.Run(target.GetPixelSpan(), target.Width, target.Height,
+                sourceStride: target.RowBytes, format: ImagePixelFormat.Bgra32);
+            ct.ThrowIfCancellationRequested();
+            var lines = ExtractLines(result, target.Width, target.Height);
+            return string.IsNullOrWhiteSpace(result.Text)
+                ? new OcrRecognitionResult(null, DocumentOcrFailureKind.NoTextFound)
+                : new OcrRecognitionResult(result.Text, DocumentOcrFailureKind.None, lines);
+        }, ct).ConfigureAwait(false);
     }
 
     /// <summary>
