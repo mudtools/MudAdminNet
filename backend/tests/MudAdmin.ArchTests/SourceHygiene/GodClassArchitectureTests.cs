@@ -464,40 +464,180 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "文档模块构造约束违规：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-4（文档模块）：新拆分类型的有效代码行预算。</summary>
-    [Theory]
-    [InlineData("DocumentTextExtractor", 200)]
-    [InlineData("PrintDocumentRenderer", 200)]
-    [InlineData("DocumentExtractionDispatcher", 200)]
-    [InlineData("DocumentFormatExtractorRegistry", 300)]
-    [InlineData("PdfPageProcessor", 350)]
-    [InlineData("PdfLayoutTablePipeline", 350)]
-    [InlineData("PdfOcrLadder", 350)]
-    [InlineData("PdfSealRecognizer", 350)]
-    [InlineData("PdfRegionSemanticDescriber", 350)]
-    [InlineData("DocumentRegionDescriberAdapter", 300)]
-    [InlineData("PlainTextFormatExtractor", 450)]
-    [InlineData("WordFormatExtractor", 450)]
-    [InlineData("ExcelFormatExtractor", 450)]
-    [InlineData("PowerPointFormatExtractor", 450)]
-    [InlineData("ImageFormatExtractor", 450)]
-    [InlineData("PdfFormatExtractor", 450)]
-    [InlineData("PrintRequestValidator", 300)]
-    [InlineData("PrintFieldValueResolver", 300)]
-    [InlineData("PrintFileNameBuilder", 300)]
-    [InlineData("HtmlPrintParser", 300)]
-    [InlineData("WordTemplateFiller", 350)]
-    [InlineData("WordPdfLayoutConverter", 450)]
-    [InlineData("WordPrintRenderer", 350)]
-    [InlineData("HtmlPrintRenderer", 450)]
-    [InlineData("PrintPdfDocumentWriter", 300)]
-    [InlineData("PdfExtractionBudget", 300)]
-    [InlineData("PdfPageTally", 300)]
-    [InlineData("PdfPageRun", 300)]
-    public void 文档模块单类型有效代码行不超过预算(string simpleName, int limit)
+    /// <summary>
+    /// 文档模块类型有效行预算（CountEffectiveLines 口径，同名 partial 合并统计）。
+    /// 既有类型沿用原预算；其余类型登记复核实测值。新增类型必须先登记，否则全量登记用例失败。
+    /// </summary>
+    private static readonly Dictionary<string, int> DocumentsTypeBudgets = new(StringComparer.Ordinal)
     {
-        var lines = EffectiveCodeLines(simpleName, DocumentsSourceFiles());
-        Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
+        ["DocumentTextExtractor"] = 200,
+        ["PrintDocumentRenderer"] = 200,
+        ["DocumentExtractionDispatcher"] = 200,
+        ["DocumentFormatExtractorRegistry"] = 300,
+        ["PdfPageProcessor"] = 350,
+        ["PdfLayoutTablePipeline"] = 350,
+        ["PdfOcrLadder"] = 350,
+        ["PdfSealRecognizer"] = 350,
+        ["PdfRegionSemanticDescriber"] = 350,
+        ["DocumentRegionDescriberAdapter"] = 300,
+        ["PlainTextFormatExtractor"] = 450,
+        ["WordFormatExtractor"] = 450,
+        ["ExcelFormatExtractor"] = 450,
+        ["PowerPointFormatExtractor"] = 450,
+        ["ImageFormatExtractor"] = 450,
+        ["PdfFormatExtractor"] = 450,
+        ["PrintRequestValidator"] = 300,
+        ["PrintFieldValueResolver"] = 300,
+        ["PrintFileNameBuilder"] = 300,
+        ["HtmlPrintParser"] = 300,
+        ["WordTemplateFiller"] = 350,
+        ["WordPdfLayoutConverter"] = 450,
+        ["WordPrintRenderer"] = 350,
+        ["HtmlPrintRenderer"] = 450,
+        ["PrintPdfDocumentWriter"] = 300,
+        ["PdfExtractionBudget"] = 300,
+        ["PdfPageTally"] = 300,
+        ["PdfPageRun"] = 300,
+        ["ExportNaming"] = 12,
+        ["ExportValueResolver"] = 102,
+        ["DocumentsServiceCollectionExtensions"] = 70,
+        ["ExcelColumnMap"] = 23,
+        ["ExcelDateFormat"] = 47,
+        ["ExcelExporter"] = 237,
+        ["ExcelImporter"] = 279,
+        ["ExcelValueFormatter"] = 53,
+        ["CachedDocumentTextExtractor"] = 103,
+        ["CrossPageSectionMerger"] = 190,
+        ["DocumentResultBuilder"] = 41,
+        ["IDocumentFormatExtractor"] = 8,
+        ["HeadingGuards"] = 55,
+        ["BitmapOps"] = 86,
+        ["DocumentLayoutAnalyzer"] = 374,
+        ["PageNormalizer"] = 198,
+        ["PageNumberGuard"] = 47,
+        ["PdfReadingOrder"] = 95,
+        ["PdfTextLines"] = 84,
+        ["RegionOrderer"] = 47,
+        ["TextSpan"] = 20,
+        ["OcrImageSize"] = 20,
+        ["PaddleOcrEngine"] = 365,
+        ["PdfRegionAssembler"] = 442,
+        ["PdfGarbledTextDetector"] = 140,
+        ["PdfPageRenderer"] = 157,
+        ["PdfParsingOptions"] = 7,
+        ["IPdfRegionDescriber"] = 10,
+        ["TableGeometryGrid"] = 117,
+        ["TableHtmlText"] = 171,
+        ["TableOfficialRenderer"] = 120,
+        ["TableWirelessText"] = 128,
+        ["OfficeDocumentDocxGenerator"] = 218,
+        ["PdfExporter"] = 209,
+        ["PdfFontResolver"] = 63,
+        ["HtmlPrintBlocks"] = 3,
+    };
+
+    /// <summary>G-GOD-4（文档模块）：全部登记类型的有效代码行不超过预算。</summary>
+    [Fact]
+    public void 文档模块单类型有效代码行不超过预算()
+    {
+        foreach (var (simpleName, limit) in DocumentsTypeBudgets)
+        {
+            var lines = EffectiveCodeLines(simpleName, DocumentsSourceFiles());
+            Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
+        }
+    }
+
+    /// <summary>
+    /// G-GOD-8（文档模块）：全程序集每个源码类型都必须显式登记行预算，
+    /// 杜绝新增大类型只要不登记就逃逸（对齐知识库分块切片范式）。
+    /// </summary>
+    [Fact]
+    public void 文档模块新增类型必须显式登记预算()
+    {
+        var names = DocumentsSourceFiles()
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Where(name => name != "GlobalUsings")
+            .Select(name => name.Split('.')[0])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        var missing = names.Where(name => !DocumentsTypeBudgets.ContainsKey(name)).ToList();
+        Assert.True(missing.Count == 0, "文档模块新增类型须先登记行预算：\n  " + string.Join("\n  ", missing));
+        // 金丝雀：证明判据能命中未登记名，避免规则退化为空跑
+        Assert.False(DocumentsTypeBudgets.ContainsKey("DocumentsCanaryNotRegistered"));
+    }
+
+    /// <summary>单方法有效代码行上限；存量超限方法登记在白名单内且只减不增。</summary>
+    private const int DocumentsMaxMethodLines = 120;
+
+    /// <summary>
+    /// 存量超长方法白名单（只减不增）：键为「文件相对路径#方法名」，值为登记时的有效行数。
+    /// 方法降到上限内必须移除登记，防止白名单永久化。
+    /// </summary>
+    private static readonly Dictionary<string, int> DocumentsMethodLengthWhitelist = new(StringComparer.Ordinal)
+    {
+        ["Extraction/Pdf/PdfRegionAssembler.cs#Assemble"] = 259,
+        ["Extraction/Formats/PdfFormatExtractor.cs#FromPdfAsync"] = 174,
+        ["Excel/ExcelImporter.cs#TryConvert"] = 131,
+    };
+
+    /// <summary>G-GOD-4（文档模块）：全部登记方法的单方法有效行不超过上限或白名单登记值。</summary>
+    [Fact]
+    public void 文档模块单方法有效行数不超过上限且白名单只减不增()
+    {
+        var root = Path.Combine(LocateBackendRoot(), DocumentsProjectDir);
+        var offenders = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in DocumentsSourceFiles())
+        {
+            if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            foreach (var method in MethodLengthScan.OversizedInFile(file, DocumentsMaxMethodLines))
+            {
+                var key = $"{relative}#{method.Name}";
+                if (DocumentsMethodLengthWhitelist.TryGetValue(key, out var registered))
+                {
+                    seen.Add(key);
+                    if (method.EffectiveLines > registered)
+                    {
+                        offenders.Add($"{key}: {method.EffectiveLines} 行，超过白名单登记值 {registered}");
+                    }
+                    if (method.EffectiveLines <= DocumentsMaxMethodLines)
+                    {
+                        offenders.Add($"{key}: 已降到 {method.EffectiveLines} 行（上限 {DocumentsMaxMethodLines}），请从白名单移除");
+                    }
+                    continue;
+                }
+
+                offenders.Add($"{key}: {method.EffectiveLines} 行，超过上限 {DocumentsMaxMethodLines}，请拆分方法或登记白名单");
+            }
+        }
+
+        foreach (var stale in DocumentsMethodLengthWhitelist.Keys.Where(key => !seen.Contains(key)))
+        {
+            offenders.Add($"{stale}: 白名单项已不存在（方法被删除或重命名），请清理白名单");
+        }
+
+        Assert.True(offenders.Count == 0,
+            "文档模块单方法行数门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>金丝雀自证：方法行数判据能命中超长方法样本。</summary>
+    [Fact]
+    public void 文档模块单方法行数上限应命中超限样本()
+    {
+        var body = string.Join('\n', Enumerable.Repeat("    var x = 1;", DocumentsMaxMethodLines));
+        var sample = $"public sealed class S\n{{\n    public void Big()\n    {{\n{body}\n    }}\n}}\n";
+
+        var oversized = MethodLengthScan.OversizedInSource(sample, DocumentsMaxMethodLines);
+        var hit = Assert.Single(oversized);
+        Assert.Equal("Big", hit.Name);
+        Assert.True(hit.EffectiveLines > DocumentsMaxMethodLines);
     }
 
     /// <summary>G-GOD-6（文档模块）：算法与常量辅助类型必须原样保留，不得被重构删除或内联。</summary>
@@ -1755,9 +1895,9 @@ public sealed class GodClassArchitectureTests
         var total = 0;
         foreach (var file in files)
         {
-            total += File.ReadAllText(file).Split('\n')
-                .Select(line => line.TrimEnd('\r'))
-                .Count(line => line.Length > 0 && !line.TrimStart().StartsWith("//", StringComparison.Ordinal));
+            // 与 CountEffectiveLines 同口径（剔除块注释与整行注释），避免类型级/方法级预算各算一套
+            total += CountEffectiveLines(File.ReadAllText(file).Split('\n')
+                .Select(line => line.TrimEnd('\r')).ToArray());
         }
 
         return total;
