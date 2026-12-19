@@ -18,6 +18,7 @@
 | --- | --- | --- | --- |
 | v1.0 | 2026-12-19 | 架构审查（AI 辅助，资深架构师视角） | 首版：五维审查结论 + P0/P1/P2 分级治理方案 + 测试矩阵 + 风险回滚 + 验收清单；按 `GodClassArchitectureTests` 同口径给出精确有效行取证 |
 | v1.1 | 2026-12-19 | 四视角复核（产品 / 架构师 / 高级程序员 / 测试）+ 妙手实施 | 修正 6 处事实偏差（`IDocumentFormatExtractor` 归属、`PdfPageOutcome` 构造点 11→16、单测口径、印章方法参数、`BitmapOps.Crop` 现状、`MapLabel` 测试引用面）；新增 §0.0 复核结论；P0 对齐知识库 G-GOD-8 范式；P1-5 通用件降级收敛；P1-2/P1-6 补测试迁移步骤；测试矩阵补黄金样本 diff 与编译面风险 |
+| v1.1（实施完成） | 2026-12-19 | 妙手实施 | P0 门禁 + P1-1~P1-7 + P2-2/P2-3/P2-4 全部落地并逐批推送 gitee master；P2-1 经实测判定不实施；`ModelProvider<T>` 经净收益判定不引入；全部批次本地 `gate.ps1`（Fast）全绿，ArchTests 268 通过 |
 
 ---
 
@@ -488,12 +489,12 @@ Tables/
 - [x] **P1-6**（已实施）：五个具名工厂 + `Failed` 落地，16 处生产 + 3 处测试构造点全部改用工厂（`BudgetSkipped` 因与记录属性同名改为 `SkippedForBudget`）；`PageGeometry` 就位并成为 `TryRender` 首参；新增 `PdfPageOutcomeTests` 5 例，`Documents` 单测 341 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P1-7**（已实施）：`CellTypeConverter` 策略表落地（17 类型入表，bool/enum 特判保留）；`TryConvert` 降至 36 有效行（≤40），白名单项已摘除；`CellTypeConverterTests`（17 正例 + 11 反例 + 特判断言）双目标框架全绿，`ExcelImporterTests` 零 diff，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P2-3**（已实施）：`RecognizeTextCoreAsync` 手写 Canvas 转 Bgra8888 消除，统一走 `BitmapOps.ToOpaqueBgra`；`Decode`/`CropTable`/`Rectifier` 路径保持原样；`PaddleOcrEngine` 有效行 193→176，ArchTests 预算同步 176；`Documents` 单测双目标框架 370 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
-- [ ] **P2-1**（判定不实施）：`ProcessRenderedPageAsync` 115 有效行 ≤120、类型 200=预算 200，前置条件不成立；新增阶段致超门禁时再拆。
+- [x] **P2-1**（判定不实施，已关闭）：`ProcessRenderedPageAsync` 115 有效行 ≤120、类型 200=预算 200，前置条件不成立；新增阶段致超门禁时再拆。
 - [x] **P2-2**（已实施）：`ExcelHeaderDetector`（纯函数集 + `ExcelRow`/`ExcelMergedRange` 提升 internal）+ `ExtractionAccumulator` 落地，`AppendExcelSheet` 的 `ref totalChars/truncated` 消失；`ExcelFormatExtractor` 450→130 有效行，新增 `ExcelHeaderDetectorTests` 11 例；`Documents` 单测双目标框架 381 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P2-4**（已实施）：新增 `SealAppendContext`，`AppendWholePageSealAsync` 8→4 参；`DescribeAsync` 调用点改命名参数；`PdfSealRecognizer` 350→110、`PdfRegionSemanticDescriber` 350→99 预算收紧，`PdfPageProcessor`/`ImageFormatExtractor` 保持 200/86 不上升；ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
-- [ ] 每批 `dotnet build MudAdmin.slnx` 0 error；`./tools/gate.ps1`（Fast）全绿；`tests/MudAdmin.ContractTests` 零 diff。
-- [ ] 无对外契约/配置/DB/权限/i18n 变更（§5 复核）。
-- [ ] 无新增第三方包、无依赖面变化（`InfrastructureBoundaryTests` 绿）。
+- [x] 每批 `dotnet build MudAdmin.slnx` 0 warning/0 error；各批 `./tools/gate.ps1`（Fast）全绿（P1-7 198.1s / P2-3 196.9s / P2-2 223s / P2-4 315.1s）；`tests/MudAdmin.ContractTests` 在 gate 内全绿且本任务未改动 `MudAdmin.Api.Contracts`（零 diff）。
+- [x] 无对外契约/配置/DB/权限/i18n 变更（§5 复核）：提交仅涉及 `framework/MudAdmin.Documents/**`、`tests/MudAdmin.ArchTests/GodClassArchitectureTests.cs` 与本文档，未动 `Api.Contracts`/`appsettings.*`/`db/`/种子数据/前端。
+- [x] 无新增第三方包、无依赖面变化：未改任何 csproj / `Directory.Packages.props`；`InfrastructureBoundaryTests` 随 ArchTests 268 通过。
 
 ---
 
