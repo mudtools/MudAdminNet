@@ -7015,11 +7015,6 @@
       "versionNo": "union(integer|string)",
       "status": "string"
     },
-    "AiAutoRunContext": {
-      "runKey": "string",
-      "autoExecutableWriteTools": "array<string>?",
-      "maxTurns": "union(integer|string)?"
-    },
     "AiChatAttachment": {
       "kind": "string",
       "ossId": "any",
@@ -7084,8 +7079,7 @@
       "agentId": "any",
       "knowledgeBaseId": "any",
       "override": "oneOf($ref:AiSamplingOverride|null)",
-      "previewAgentVersionId": "any",
-      "autoRun": "oneOf($ref:AiAutoRunContext|null)"
+      "previewAgentVersionId": "any"
     },
     "AiContextUsage": {
       "usedTokens": "union(integer|string)",

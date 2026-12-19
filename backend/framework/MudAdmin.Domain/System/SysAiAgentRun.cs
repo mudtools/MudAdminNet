@@ -67,6 +67,9 @@ public class SysAiAgentRun : AuditableEntity, IAggregateRoot
     /// <summary>结果摘要最大长度（超出截断后投递与展示）</summary>
     public const int ResultSummaryMaxLength = 2_000;
 
+    /// <summary>租约超时回收转失败时的统一错误文案（存储层与运行时投递共用）</summary>
+    public const string InterruptedMessage = "运行实例掉线，租约超时被回收";
+
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
 

@@ -2,7 +2,8 @@
 import type { AiAgentRunListItem } from '@mud/contracts/ai';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, h, ref, useTemplateRef } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
+import { useRoute } from 'vue-router';
 
 import {
   aiAgentRunCancel,
@@ -23,7 +24,7 @@ import { confirmDeleteModal } from '@/utils/modal';
 import { DeleteOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DictEnum, toDayRangeParam } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Popconfirm, Space, Spin, Tag } from 'antdv-next';
+import { Button, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AgentRunDetailModal from './agent-run-detail-modal.vue';
@@ -137,6 +138,19 @@ async function handleDetail(row: AiAgentRunListItem) {
   detailModalApi.open();
 }
 
+const route = useRoute();
+
+/** 投递消息携带 ?id= 直达详情：进入列表页即按主键打开详情弹窗 */
+onMounted(async () => {
+  const id = route.query.id;
+  if (!id) {
+    return;
+  }
+  const details = await aiAgentRunInfo(String(id));
+  detailModalApi.setData(details);
+  detailModalApi.open();
+});
+
 function handleRetry(row: AiAgentRunListItem) {
   window.modal.confirm({
     title: t('pages.common.tip'),
@@ -245,59 +259,35 @@ function handleRemove(row: AiAgentRunListItem) {
                 >
                   {{ $t('pages.common.info') }}
                 </action-button>
-                <Popconfirm
+                <action-button
                   v-if="canRetry(row)"
-                  placement="left"
-                  :title="$t('pages.ai.agentRun.retryConfirm')"
-                  @confirm="handleRetry(row)"
+                  v-access:code="['ai:agent-run:retry']"
+                  @click.stop="handleRetry(row)"
                 >
-                  <action-button
-                    v-access:code="['ai:agent-run:retry']"
-                    @click.stop=""
-                  >
-                    {{ $t('pages.ai.agentRun.retry') }}
-                  </action-button>
-                </Popconfirm>
-                <Popconfirm
+                  {{ $t('pages.ai.agentRun.retry') }}
+                </action-button>
+                <action-button
                   v-if="canRedeliver(row)"
-                  placement="left"
-                  :title="$t('pages.ai.agentRun.redeliverConfirm')"
-                  @confirm="handleRedeliver(row)"
+                  v-access:code="['ai:agent-run:redeliver']"
+                  @click.stop="handleRedeliver(row)"
                 >
-                  <action-button
-                    v-access:code="['ai:agent-run:redeliver']"
-                    @click.stop=""
-                  >
-                    {{ $t('pages.ai.agentRun.redeliver') }}
-                  </action-button>
-                </Popconfirm>
-                <Popconfirm
+                  {{ $t('pages.ai.agentRun.redeliver') }}
+                </action-button>
+                <action-button
                   v-if="canCancel(row)"
-                  placement="left"
-                  :title="$t('pages.ai.agentRun.cancelConfirm')"
-                  @confirm="handleCancel(row)"
+                  v-access:code="['ai:agent-run:cancel']"
+                  @click.stop="handleCancel(row)"
                 >
-                  <action-button
-                    v-access:code="['ai:agent-run:cancel']"
-                    @click.stop=""
-                  >
-                    {{ $t('pages.ai.agentRun.cancel') }}
-                  </action-button>
-                </Popconfirm>
-                <Popconfirm
-                  placement="left"
-                  :title="$t('pages.common.deleteConfirm')"
-                  @confirm="handleRemove(row)"
+                  {{ $t('pages.ai.agentRun.cancel') }}
+                </action-button>
+                <action-button
+                  danger
+                  v-access:code="['ai:agent-run:remove']"
+                  :icon="h(DeleteOutlined)"
+                  @click.stop="handleRemove(row)"
                 >
-                  <action-button
-                    danger
-                    v-access:code="['ai:agent-run:remove']"
-                    :icon="h(DeleteOutlined)"
-                    @click.stop=""
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </action-button>
-                </Popconfirm>
+                  {{ $t('pages.common.delete') }}
+                </action-button>
               </Space>
             </template>
           </VxeGrid>

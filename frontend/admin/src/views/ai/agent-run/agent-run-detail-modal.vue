@@ -142,7 +142,9 @@ const items = computed<DescriptionsProps['items']>(() => {
       content:
         data.agentId === null || data.agentId === undefined
           ? '-'
-          : `#${idText(data.agentId)} / v${idText(data.agentVersionId)}`,
+          : data.agentVersionId === null || data.agentVersionId === undefined
+            ? `#${idText(data.agentId)}`
+            : `#${idText(data.agentId)} / v${idText(data.agentVersionId)}`,
     },
     {
       label: t('pages.ai.agentRun.detailAttempts'),

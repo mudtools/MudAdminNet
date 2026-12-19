@@ -31,6 +31,43 @@ public sealed class AiAgentRunCommandsTests
     private static readonly DateTimeOffset Now = new(2026, 12, 16, 9, 30, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task 重跑声明合法续跑来源应复用来源会话()
+    {
+        var harness = Build(jobParams: JsonSerializer.Serialize(
+            new AiAgentRunTaskOptions(7, "巡检", MaxTurns: 8, ResumeRunId: 9), JsonDefaults.Storage));
+        harness.Store.ExtraRuns[9] = harness.Store.Source! with { Id = 9, SessionId = "session-from-source" };
+
+        var id = await harness.Handler.Handle(new RetryAiAgentRunCommand(1), default);
+
+        Assert.Equal(2, id);
+        var create = Assert.Single(harness.Store.Inserts);
+        Assert.Equal("session-from-source", create.SessionId);
+        Assert.NotEqual(create.RunKey, create.SessionId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("cross-job")]
+    [InlineData("cross-owner")]
+    public async Task 重跑续跑来源非法应拒绝(string? kind)
+    {
+        var harness = Build(jobParams: JsonSerializer.Serialize(
+            new AiAgentRunTaskOptions(7, "巡检", MaxTurns: 8, ResumeRunId: 9), JsonDefaults.Storage));
+        if (kind == "cross-job")
+        {
+            harness.Store.ExtraRuns[9] = harness.Store.Source! with { Id = 9, JobId = 99 };
+        }
+        else if (kind == "cross-owner")
+        {
+            harness.Store.ExtraRuns[9] = harness.Store.Source! with { Id = 9, OwnerUserId = 99 };
+        }
+
+        await Assert.ThrowsAsync<ServiceException>(
+            () => harness.Handler.Handle(new RetryAiAgentRunCommand(1), default).AsTask());
+        Assert.Empty(harness.Store.Inserts);
+    }
+
+    [Fact]
     public async Task 重跑失败运行应新落独立待运行行()
     {
         var harness = Build();
@@ -243,6 +280,8 @@ public sealed class AiAgentRunCommandsTests
     {
         public AiAgentRunSnapshot? Source { get; set; }
 
+        public Dictionary<long, AiAgentRunSnapshot> ExtraRuns { get; } = [];
+
         public List<AiAgentRunCreate> Inserts { get; } = [];
 
         public Queue<bool> InsertResults { get; } = new();
@@ -252,7 +291,7 @@ public sealed class AiAgentRunCommandsTests
         public string? LastDelivery { get; private set; }
 
         public Task<AiAgentRunSnapshot?> FindByIdAsync(long id, CancellationToken ct = default)
-            => Task.FromResult(id == Source?.Id ? Source : null);
+            => Task.FromResult(id == Source?.Id ? Source : ExtraRuns.GetValueOrDefault(id));
 
         public Task<AiAgentRunSnapshot?> FindByRunKeyAsync(string runKey, CancellationToken ct = default)
             => Task.FromResult<AiAgentRunSnapshot?>(Source is { } source && source.RunKey == runKey
@@ -275,7 +314,7 @@ public sealed class AiAgentRunCommandsTests
             int pickupDelaySeconds, int leaseSeconds, int limit, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<bool> RenewLeaseAsync(long id, DateTime nowUtc, int leaseSeconds,
+        public Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
             CancellationToken ct = default)
             => throw new NotSupportedException();
 

@@ -102,6 +102,20 @@ public sealed class RetryAiAgentRunCommandHandler(
             throw new ServiceException("system 模式任务不允许声明写工具，无法重跑");
         }
 
+        // 续跑：与触发端同口径，按任务当前策略解析 resumeRunId 并复用来源会话；来源非法则拒绝重跑
+        string? resumeSessionId = null;
+        if (task.ResumeRunId is { } resumeRunId)
+        {
+            var resumeSource = await runStore.FindByIdAsync(resumeRunId, cancellationToken);
+            if (resumeSource is null || resumeSource.JobId != source.JobId
+                || resumeSource.OwnerUserId != source.OwnerUserId)
+            {
+                throw new ServiceException("续跑来源运行不存在、不属于本任务或已不可见，无法重跑");
+            }
+
+            resumeSessionId = resumeSource.SessionId;
+        }
+
         var now = timeProvider.GetUtcNow();
         var baseRunKey = SysAiAgentRun.BuildRunKey(source.JobId, now);
         for (var attempt = 1; attempt <= MaxRetrySuffixAttempts; attempt++)
@@ -119,7 +133,7 @@ public sealed class RetryAiAgentRunCommandHandler(
                 source.OwnerUserId,
                 identity,
                 identity == SysAiAgentRun.IdentitySystem ? 0 : source.OwnerUserId,
-                runKey,
+                resumeSessionId ?? runKey,
                 task.AgentId,
                 Math.Max(1, task.MaxTurns ?? options.Value.Automation.MaxTurnsDefault),
                 Math.Max(0, task.BudgetTokens ?? 0),

@@ -130,6 +130,26 @@ public sealed class AiAgentRunTaskValidatorTests
         Assert.Contains("接收人", error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void 白名单空白项被拒()
+    {
+        var task = Valid() with { WriteToolWhitelist = ["propose_document", " "] };
+
+        Assert.False(AiAgentRunTaskValidator.Validate(task, out var error));
+        Assert.Contains("白名单", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void 非法接收人被拒(long userId)
+    {
+        var task = Valid() with { RecipientUserIds = [userId] };
+
+        Assert.False(AiAgentRunTaskValidator.Validate(task, out var error));
+        Assert.Contains("接收人", error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

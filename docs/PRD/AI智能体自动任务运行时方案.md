@@ -2,15 +2,17 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | v1.1（四视角评审已修订） |
-| 状态 | 已评审，待实施 |
-| 适用代码 | `backend/framework/MudAdmin.Api.Contracts/Ai/**`、`backend/framework/MudAdmin.Application/Ai/**`、`backend/framework/MudAdmin.Ai/{Chat,Tools}/**`、`backend/framework/MudAdmin.Domain/System/**`、`backend/framework/MudAdmin.Persistence.FreeSql/Persistence/**`、`backend/hosts/MudAdmin.Api/{Ai,Controllers/Ai}/**`、`backend/modules/Workflow/Core/Ai/**`、`frontend/admin/src/views/ai/**`、`frontend/packages/contracts/src/ai/**` |
+| 文档版本 | v1.2（实施落地对齐） |
+| 状态 | 已实施（P1~P3 已落地，交付门禁全绿） |
+| 适用代码 | `backend/framework/MudAdmin.Api.Contracts/Ai/**`、`backend/framework/MudAdmin.Application/Ai/{Automation,Ports}/**`、`backend/framework/MudAdmin.Ai/{Automation,Chat/Turns,Tools}/**`、`backend/framework/MudAdmin.Domain/System/SysAiAgentRun.cs`、`backend/framework/MudAdmin.Persistence.FreeSql/Persistence/Repositories/Ai/AiAgentRunStore.cs`、`backend/framework/MudAdmin.Persistence.FreeSql/ReadModels/System/AiRuntime/AiAgentRunQueryHandlers.cs`、`backend/hosts/MudAdmin.Api/{Ai/Automation,Controllers/Ai}/**`、`frontend/admin/src/views/ai/agent-run/**`、`frontend/packages/contracts/src/ai/agent-run.ts` |
 | 依据 | `docs/需求说明-05-AI.md` FR-4 / FR-6；`docs/需求说明-01-系统基础设施.md`（调度中心 J1）；`docs/PRD/工作流AI工具与智能体改造方案.md`；`AGENTS.md` §4 §5 §7 |
 | 交付定义 | 后端 `./tools/gate.ps1` 全绿；前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 全绿（涉及契约夹具同步）；ArchTests / ContractTests 不回退；`config.manifest.json` 双向校验通过 |
 
 > 变更记录（v1.0）：首版。明确「能力与策略分离」——智能体只定义能力，「AI 自动任务」定义触发方式、运行身份、动作权限与预算；定时任务只负责投递运行记录，实际执行由独立运行时承载。
 >
 > 变更记录（v1.1）：四视角评审修订。核心修正——① 触发与执行分宿主：Api 为 `ManageOnly` 不执行 Quartz 作业，执行器必须落在实际执行端 AiWorker，运行时经 DB 轮询跨进程消费；② 会话隐藏改用 `IsAutomatedRun` 布尔标志而非前缀；③ `ParamsSchema` 规避校验器不受支持的 `minLength/maxLength/maxItems`（扩展后端+前端校验子集）；④ 补齐运行记录写权限码与取消语义；⑤ 精简过度抽象端口。详见 §9。
+>
+> 变更记录（v1.2）：实施落地对齐。补齐 HTTP 入口剥离 `AutoRun`（`JsonIgnore` + 控制器清空）；自动运行会话落库 `IsAutomatedRun=true`；租约续期与回收校验 attempts 与过期条件；回收转 Failed 必须投递告警；人工重跑遵循任务 `resumeRunId`；保存侧补齐任务策略校验；错误码统一为小写下划线；投递链接修正为 `/ai/agent-run?id={id}` 并由列表页按 query 自动打开详情。实际文件名/接口名与设计骨架差异见 §10 与附录 B。
 
 ---
 
@@ -605,108 +607,130 @@ IReadOnlySet<string>? autoExecutableWriteTools = null
 
 ---
 
+## 10. 实施落地口径（v1.2 对齐）
+
+- **落点与命名**：运行时与引擎在 `hosts/MudAdmin.Api/Ai/Automation/AiAgentRuntime.cs`、`AiAgentRunEngine.cs`；触发执行器在 `framework/MudAdmin.Ai/Automation/AiAgentRunExecutor.cs`；应用层在 `framework/MudAdmin.Application/Ai/Automation/`（`AiAgentRunCommands.cs`、`AiAgentRunQueries.cs`、`AiAgentRunTaskValidator.cs`、`AiAgentRunDeliverer.cs`）；读模型在 `Persistence.FreeSql/ReadModels/System/AiRuntime/AiAgentRunQueryHandlers.cs`；会话落库在 `MudAdmin.Ai/Chat/Turns/AiChatTurnRecorder.cs`。设计中出现的 `MafAiChatClient` / `AiDtos.cs` / `AiAgentRunJobParams` 实际分别对应 `AiTurnEngine`+`AiChatTurnRecorder` / `AiChatContracts.cs` / `AiAgentRunTaskOptions`。
+- **自动运行上下文**：`AiChatRequest.AutoRun` 带 `[JsonIgnore]`，且 `/ai/chat`、`/ai/chat/stream`、`/ai/agent/preview-chat/stream` 入口显式清空，仅允许服务端运行时构造；会话落库随 `AiTurnAppend.IsAutomatedRun` 透传至 `AiChatTurnWrite.IsAutomatedRun`。
+- **租约并发**：`RenewLeaseAsync(id, attempts, nowUtc, leaseSeconds)` 条件含 `Status=Running && Attempts=attempts && LeaseExpireAt > nowUtc`；`ReclaimExpiredLeaseAsync` 条件含 `LeaseExpireAt <= nowUtc`，回收转 `Failed` 时由运行时走同一投递器发送告警。
+- **保存侧校验**：`SysJobCommandRules.ValidateAiAgentRunTaskAsync` 在新增/修改自定义任务时校验策略解析、长度与条数、system 白名单拒绝、智能体已发布、白名单工具合法（排除记忆写入类）与接收人有效。
+- **人工重跑**：`RetryAiAgentRunCommandHandler` 解析当前任务策略中的 `resumeRunId`，来源运行必须属于同任务与同归属人，并复用其 `session_id`。
+- **权限口径**：运行记录与轨迹仅归属人（`owner_user_id`）与超管可读；轨迹按执行身份 `executed_user_id` 回溯轮次与提案。
+
+---
+
 ## 附录 A：状态与错误码
 
 **运行状态**：`Pending / Running / Succeeded / Failed / NeedsAttention / Cancelled / Interrupted`（`Interrupted` 为内部过渡态，不对外展示）。
 
-**错误码**（小写下划线，写入 `error_code`）：
+**错误码**（小写下划线，写入 `error_code`；常量定义见 `AiAgentRunErrorCodes`）：
 
-| 码 | 含义 |
-|---|---|
-| `automation_disabled` | 总开关关闭 |
-| `identity_unavailable` | 运行身份无效（创建者已停用 / 已删除） |
-| `agent_unavailable` | 智能体不存在 / 未发布 / 已停用 |
-| `model_unavailable` | 模型不可用且降级链耗尽 |
-| `quota_exceeded` | 配额预扣失败 |
-| `budget_turns_exceeded` | 超轮次上限 |
-| `budget_tokens_exceeded` | 超 token 上限 |
-| `run_timeout` | 超墙钟上限 |
-| `proposal_not_allowed` | 出现未授权提案（兜底） |
-| `execution_failed` | 工具执行失败且不可重试 |
-| `cancelled_by_user` | 用户取消 |
-| `lease_lost` | 租约丢失（并发保护） |
-| `interrupted_recovered` | 掉线后被回收重领 |
+| 码 | 常量 | 含义 |
+|---|---|---|
+| `automation_disabled` | `Disabled` | 总开关关闭 |
+| `identity_unavailable` | `OwnerInvalid` | 运行身份无效（创建者已停用 / 已删除） |
+| `task_missing` | `TaskMissing` | 关联自定义任务已被删除 |
+| `task_params_invalid` | `TaskParamsInvalid` | 任务参数无法解析为运行策略 |
+| `agent_missing` | `AgentMissing` | 任务未配置目标智能体 |
+| `agent_unavailable` | `AgentUnavailable` | 智能体不存在 / 未发布 / 已停用 |
+| `budget_turns_exceeded` | `MaxTurnsExceeded` | 超轮次上限 |
+| `budget_tokens_exceeded` | `BudgetExceeded` | 超 token 上限 |
+| `run_timeout` | `Timeout` | 超墙钟上限 |
+| `needs_input` | `NeedsInput` | 模型要求人工补充信息 |
+| `proposal_not_allowed` | `ProposalBlocked` | 存在未授权或无法自动闭环的提案 |
+| `invalid_write_tool_whitelist` | `InvalidWriteToolWhitelist` | 白名单含未注册 / 非写类 / 自动运行禁用工具 |
+| `lease_lost` | `Interrupted` | 租约丢失或掉线后租约超时回收失败 |
+| `model_unavailable` | `ModelFailed` | 上游模型调用失败且降级链耗尽 |
 
-## 附录 B：关键接口签名骨架
+> 契约夹具 `docs/contracts/ai-agent-run-records.json` 的 `errorCodes` 与上表保持逐项一致，由 `AiAgentRunContractFixtureTests` 守护。
+
+## 附录 B：关键接口签名（实际实现）
 
 ```csharp
 // Domain/System/SysAiAgentRun.cs
-public sealed class SysAiAgentRun : AuditableEntity
+public class SysAiAgentRun : AuditableEntity, IAggregateRoot
 {
+    public const string StatusPending = "Pending";
+    public const string StatusRunning = "Running";
+    public const string StatusSucceeded = "Succeeded";
+    public const string StatusFailed = "Failed";
+    public const string StatusNeedsAttention = "NeedsAttention";
+    public const string StatusCancelled = "Cancelled";
+    public const string StatusInterrupted = "Interrupted";
+    public const string IdentityCreator = "creator";
+    public const string IdentitySystem = "system";
+    public const string DeliveryPending = "Pending";
+    public const string DeliveryDelivered = "Delivered";
+    public const string DeliveryFailed = "Failed";
+    public const string DeliverySkipped = "Skipped";
+
     public long Id { get; set; }
-    public string RunKey { get; set; } = string.Empty;
+    public string RunKey { get; set; }
     public long JobId { get; set; }
     public long OwnerUserId { get; set; }
-    public string RunIdentity { get; set; } = AiAgentRunIdentities.Creator;
+    public string RunIdentity { get; set; }
     public long ExecutedUserId { get; set; }
-    public string SessionId { get; set; } = string.Empty;
-    public long AgentId { get; set; }
+    public string SessionId { get; set; }
+    public long? AgentId { get; set; }
     public long? AgentVersionId { get; set; }
-    public string Status { get; set; } = AiAgentRunStatuses.Pending;
+    public string Status { get; set; }
     public int Attempts { get; set; }
     public int MaxTurns { get; set; }
     public int UsedTurns { get; set; }
     public int BudgetTokens { get; set; }
     public int UsedTokens { get; set; }
-    public DateTimeOffset? LeaseExpireAt { get; set; }
-    public DateTimeOffset? StartedAt { get; set; }
-    public DateTimeOffset? FinishedAt { get; set; }
+    public DateTime? LeaseExpireAt { get; set; }
+    public DateTime? StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
     public string? ResultSummary { get; set; }
-    public string DeliveryStatus { get; set; } = AiAgentRunDeliveryStatuses.Pending;
+    public string? ToolCallsJson { get; set; }
+    public string DeliveryStatus { get; set; }
 
-    public static string BuildRunKey(long jobId, DateTimeOffset fireTimeUtc, string? suffix = null)
-        => suffix is null ? $"{jobId}:{fireTimeUtc:yyyyMMddHHmmss}"
-                          : $"{jobId}:{fireTimeUtc:yyyyMMddHHmmss}:{suffix}";
-
-    public bool IsTerminal() => AiAgentRunStatuses.Terminal.Contains(Status);
+    public static string BuildRunKey(long jobId, DateTimeOffset fireTimeUtc);
+    public static string BuildManualRunKey(string baseRunKey, int sequence);       // -m{n}
+    public static string BuildManualRetryRunKey(string baseRunKey, int sequence);  // -manual-{n}
 }
 
 // Application/Ai/Ports/IAiAgentRunStore.cs
 public interface IAiAgentRunStore
 {
-    Task<long> InsertPendingAsync(SysAiAgentRun run, CancellationToken ct = default);
-    Task<bool> TryAcquireAsync(long runId, DateTimeOffset leaseExpireAt, CancellationToken ct = default);
-    Task<bool> RenewLeaseAsync(long runId, DateTimeOffset leaseExpireAt, CancellationToken ct = default);
-    Task<int> RecoverExpiredLeasesAsync(DateTimeOffset now, CancellationToken ct = default);
-    Task FinishAsync(long runId, string status, string? resultCode, string? errorMessage,
-        string? resultSummary, DateTimeOffset finishedAt, CancellationToken ct = default);
-    Task<IReadOnlyList<SysAiAgentRun>> GetPendingAsync(int limit, DateTimeOffset now, CancellationToken ct = default);
-    Task<SysAiAgentRun?> FindByRunKeyAsync(string runKey, CancellationToken ct = default);
+    Task<AiAgentRunSnapshot?> FindByIdAsync(long id, CancellationToken ct = default);
+    Task<AiAgentRunSnapshot?> FindByRunKeyAsync(string runKey, CancellationToken ct = default);
+    Task<AiAgentRunDetails?> GetDetailsAsync(long id, CancellationToken ct = default);
+    Task<bool> TryInsertPendingAsync(AiAgentRunCreate create, CancellationToken ct = default);
+    Task<IReadOnlyList<AiAgentRunSnapshot>> TakePendingAsync(DateTime nowUtc, int pickupDelaySeconds,
+        int leaseSeconds, int limit, CancellationToken ct = default);
+    Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
+        CancellationToken ct = default);
+    Task<bool> ReclaimExpiredLeaseAsync(long id, bool retryOnFailure, int maxAttempts, DateTime nowUtc,
+        CancellationToken ct = default);
+    Task<bool> UpdateProgressAsync(long id, int usedTurns, int usedTokens, DateTime nowUtc,
+        long? agentVersionId = null, IReadOnlyList<AiToolCallTrace>? toolCalls = null,
+        CancellationToken ct = default);
+    Task<bool> SetFinishedAsync(long id, string status, string? errorCode, string? errorMessage,
+        string? resultSummary, DateTime finishedAt, CancellationToken ct = default);
+    Task<bool> MarkDeliveryAsync(long id, string deliveryStatus, CancellationToken ct = default);
+    Task<bool> CancelAsync(long id, DateTime nowUtc, CancellationToken ct = default);
+    Task<bool> DeleteAsync(long id, CancellationToken ct = default);
+    Task<int> PurgeExpiredTerminalAsync(DateTime cutoffUtc, int batchSize, CancellationToken ct = default);
+    Task<PageResult<AiAgentRunListItem>> ListAsync(AiAgentRunListFilter filter, CancellationToken ct = default);
 }
 
 // Api.Contracts/Ai/AiAgentRunContracts.cs（节选）
-public static class AiAgentRunIdentities
-{
-    public const string Creator = "creator";
-    public const string System = "system";
-}
-
-public static class AiAgentRunStatuses
-{
-    public const string Pending = "Pending";
-    public const string Running = "Running";
-    public const string Succeeded = "Succeeded";
-    public const string Failed = "Failed";
-    public const string NeedsAttention = "NeedsAttention";
-    public const string Cancelled = "Cancelled";
-    public const string Interrupted = "Interrupted";
-    public static readonly IReadOnlyList<string> Terminal =
-        [Succeeded, Failed, NeedsAttention, Cancelled];
-}
-
-public sealed record AiAgentRunJobParams(
+public sealed record AiAgentRunTaskOptions(
     long AgentId,
     string TaskPrompt,
-    string RunIdentity = "creator",
+    string? RunIdentity = null,
     int? MaxTurns = null,
     int? BudgetTokens = null,
     int? TimeoutSeconds = null,
     IReadOnlyList<string>? WriteToolWhitelist = null,
     IReadOnlyList<long>? RecipientUserIds = null,
-    bool RetryOnFailure = false);
-
+    bool? RetryOnFailure = null,
+    long? ResumeRunId = null);
 ```
 
 > v1.1：原设计的 `IAiAgentRunToolPolicy` 端口已取消（`IsAllowed` 为纯函数、白名单解析可由命令校验与目录过滤覆盖），能力并入应用层校验与 `AiToolCatalog` 过滤，避免过度抽象。

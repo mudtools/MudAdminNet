@@ -3,7 +3,7 @@ import type { ID } from '@/api/common';
 import type { VxeTableSearchFormInstance } from '@/components/vxe-table';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import type { Ref } from 'vue';
+import type { ComponentPublicInstance, Ref } from 'vue';
 
 import { ref } from 'vue';
 
@@ -107,6 +107,15 @@ export interface DocumentQueryDeps {
 export function useDocumentQuery(deps: DocumentQueryDeps) {
   const { knowledgeId, searchFormRef, tableRef } = deps;
 
+  /**
+   * 表格实例由分区组件经函数 ref 回填：上下文对象经 reactive 包裹，
+   * ref 属性读取时会解包，模板 `:ref` 直接绑定拿不到 Ref 本体，只能走回调写入。
+   */
+  function bindTable(instance: ComponentPublicInstance | Element | null) {
+    tableRef.value =
+      (instance as null | VxeGridInstance<AiKnowledgeDocument>) ?? null;
+  }
+
   /** 当前查询是否带筛选条件（决定空态展示「无匹配」还是「未上传」） */
   const filtersActive = ref(false);
   const selectedRows = ref<AiKnowledgeDocument[]>([]);
@@ -197,6 +206,7 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
   }
 
   return {
+    bindTable,
     currentFilters,
     filtersActive,
     gridOptions,

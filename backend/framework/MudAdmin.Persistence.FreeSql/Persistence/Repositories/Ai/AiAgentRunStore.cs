@@ -143,11 +143,12 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
     }
 
     /// <inheritdoc />
-    public async Task<bool> RenewLeaseAsync(long id, DateTime nowUtc, int leaseSeconds,
+    public async Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
         CancellationToken ct = default)
     {
         var rows = await fsql.Update<SysAiAgentRun>()
-            .Where(a => a.Id == id && a.Status == SysAiAgentRun.StatusRunning)
+            .Where(a => a.Id == id && a.Status == SysAiAgentRun.StatusRunning
+                        && a.Attempts == attempts && a.LeaseExpireAt != null && a.LeaseExpireAt > nowUtc)
             .Set(a => a.LeaseExpireAt, nowUtc.AddSeconds(Math.Max(1, leaseSeconds)))
             .Set(a => a.UpdateTime, nowUtc)
             .ExecuteAffrowsAsync(ct);
@@ -187,7 +188,8 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
         DateTime nowUtc, CancellationToken ct = default)
     {
         var current = await FindByIdAsync(id, ct);
-        if (current is null || current.Status != SysAiAgentRun.StatusRunning)
+        if (current is null || current.Status != SysAiAgentRun.StatusRunning
+            || current.LeaseExpireAt is null || current.LeaseExpireAt > nowUtc)
         {
             return false;
         }
@@ -195,12 +197,13 @@ public sealed class AiAgentRunStore(IFreeSql fsql) : IAiAgentRunStore
         var canRetry = retryOnFailure && current.Attempts < Math.Max(1, maxAttempts);
         var target = canRetry ? SysAiAgentRun.StatusPending : SysAiAgentRun.StatusFailed;
         var rows = await fsql.Update<SysAiAgentRun>()
-            .Where(a => a.Id == id && a.Status == SysAiAgentRun.StatusRunning)
+            .Where(a => a.Id == id && a.Status == SysAiAgentRun.StatusRunning
+                        && a.LeaseExpireAt != null && a.LeaseExpireAt <= nowUtc)
             .Set(a => a.Status, target)
             .Set(a => a.LeaseExpireAt, (DateTime?)null)
             .Set(a => a.FinishedAt, canRetry ? (DateTime?)null : nowUtc)
             .Set(a => a.ErrorCode, (string?)(canRetry ? null : AiAgentRunErrorCodes.Interrupted))
-            .Set(a => a.ErrorMessage, (string?)(canRetry ? null : "运行实例掉线，租约超时被回收"))
+            .Set(a => a.ErrorMessage, (string?)(canRetry ? null : SysAiAgentRun.InterruptedMessage))
             .Set(a => a.UpdateTime, nowUtc)
             .ExecuteAffrowsAsync(ct);
         return rows > 0;

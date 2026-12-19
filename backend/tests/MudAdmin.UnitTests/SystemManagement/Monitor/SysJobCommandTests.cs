@@ -1,13 +1,17 @@
 using System.Globalization;
+using System.Text.Json;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Serialization;
 
 using NSubstitute;
 
@@ -306,6 +310,113 @@ public sealed class SysJobCommandTests
         await repository.Received(2).UpdateAsync(entity, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 自动运行任务提示词超长与system白名单应在保存侧拒绝()
+    {
+        var repository = Substitute.For<ISysJobRepository>();
+        var descriptor = Descriptor(name: "aiAgentRun", paramsRequired: true, paramsSchema: AiAgentRunTaskSchema.Json);
+        var handler = new AddSysJobCommandHandler(repository, Registry(descriptor), Cron(), Ids());
+
+        var tooLong = TaskJson(new AiAgentRunTaskOptions(7,
+            new string('任', AiAgentRunTaskOptions.MaxTaskPromptChars + 1)));
+        var longError = await Assert.ThrowsAsync<DomainException>(() =>
+            handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: tooLong)),
+                CancellationToken.None).AsTask());
+        Assert.Contains("提示词", longError.Message, StringComparison.Ordinal);
+
+        var systemWrite = TaskJson(new AiAgentRunTaskOptions(7, "巡检",
+            RunIdentity: SysAiAgentRun.IdentitySystem, WriteToolWhitelist: ["business:propose_document"]));
+        var systemError = await Assert.ThrowsAsync<DomainException>(() =>
+            handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: systemWrite)),
+                CancellationToken.None).AsTask());
+        Assert.Contains("system 模式", systemError.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().AddAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 自动运行任务智能体白名单与接收人应在保存侧校验()
+    {
+        var repository = Substitute.For<ISysJobRepository>();
+        var descriptor = Descriptor(name: "aiAgentRun", paramsRequired: true, paramsSchema: AiAgentRunTaskSchema.Json);
+
+        var agentReader = Substitute.For<IAiAgentRuntimeReader>();
+        agentReader.GetAsync(Arg.Any<long>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns((AiPublishedAgent?)null);
+        var toolCatalog = Substitute.For<IAiToolCatalog>();
+        toolCatalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns([
+                new AiToolDescriptor("propose_document", "文档提案", "生成文档", "业务",
+                    "business:propose_document", RequiresGrant: true, WritesData: true),
+                new AiToolDescriptor(AiAgentRunReservedTools.SaveMemory, "保存记忆", "保存记忆", "内置",
+                    "builtin:save_memory", RequiresGrant: false, WritesData: true)
+            ]);
+        var userRepository = Substitute.For<ISysUserRepository>();
+        userRepository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns((SysUser?)null);
+
+        var handler = new AddSysJobCommandHandler(repository, Registry(descriptor), Cron(), Ids(),
+            agentReader, userRepository, toolCatalog);
+
+        var baseTask = TaskJson(new AiAgentRunTaskOptions(7, "巡检"));
+        var agentError = await Assert.ThrowsAsync<DomainException>(() =>
+            handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: baseTask)),
+                CancellationToken.None).AsTask());
+        Assert.Contains("智能体", agentError.Message, StringComparison.Ordinal);
+
+        agentReader.GetAsync(Arg.Any<long>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(PublishedAgent());
+
+        var invalidWhitelist = TaskJson(new AiAgentRunTaskOptions(7, "巡检",
+            WriteToolWhitelist: ["business:unknown"]));
+        var whitelistError = await Assert.ThrowsAsync<DomainException>(() =>
+            handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: invalidWhitelist)),
+                CancellationToken.None).AsTask());
+        Assert.Contains("白名单", whitelistError.Message, StringComparison.Ordinal);
+
+        var memoryWhitelist = TaskJson(new AiAgentRunTaskOptions(7, "巡检",
+            WriteToolWhitelist: ["builtin:save_memory"]));
+        var memoryError = await Assert.ThrowsAsync<DomainException>(() =>
+            handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: memoryWhitelist)),
+                CancellationToken.None).AsTask());
+        Assert.Contains("白名单", memoryError.Message, StringComparison.Ordinal);
+
+        var invalidRecipient = TaskJson(new AiAgentRunTaskOptions(7, "巡检",
+            RecipientUserIds: [5]));
+        var recipientError = await Assert.ThrowsAsync<DomainException>(() =>
+            handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: invalidRecipient)),
+                CancellationToken.None).AsTask());
+        Assert.Contains("接收人", recipientError.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().AddAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>());
+
+        var valid = TaskJson(new AiAgentRunTaskOptions(7, "巡检",
+            WriteToolWhitelist: ["business:propose_document"]));
+        await handler.Handle(new AddSysJobCommand(Body(executorName: "aiAgentRun", jobParams: valid)),
+            CancellationToken.None);
+        await repository.Received(1).AddAsync(Arg.Any<SysJob>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>按执行参数 Schema 的字段口径序列化（不写记录上的计算属性）</summary>
+    private static string TaskJson(AiAgentRunTaskOptions task) => JsonSerializer.Serialize(new
+    {
+        agentId = task.AgentId,
+        taskPrompt = task.TaskPrompt,
+        runIdentity = task.RunIdentity,
+        maxTurns = task.MaxTurns,
+        budgetTokens = task.BudgetTokens,
+        timeoutSeconds = task.TimeoutSeconds,
+        writeToolWhitelist = task.WriteToolWhitelist,
+        recipientUserIds = task.RecipientUserIds,
+        retryOnFailure = task.RetryOnFailure,
+        resumeRunId = task.ResumeRunId
+    }, JsonDefaults.Web);
+
+    private static AiPublishedAgent PublishedAgent() => new(
+        7, 70, "agent-7", "巡检助手", "负责巡检", 1, "hash",
+        new AiAgentSnapshot("single", "chat-main",
+            new AiAgentPromptSnapshot("system.assistant", 1, "正文"),
+            new AiAgentModelParameters(), new AiAgentKnowledgeConfig(),
+            new AiAgentSkillsConfig(), new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()),
+        []);
+
     private static SysJob CreateEntity(string triggerType = "cron", string? cron = "0 0 3 * * ?")
         => SysJob.Create(JobIdValue, "每日清理", OpenExecutor, triggerType, cron, null, null, null, null, null, false);
 
@@ -317,8 +428,8 @@ public sealed class SysJobCommandTests
             description, paused);
 
     private static JobExecutorDescriptor Descriptor(bool customSchedulable = true, bool paramsRequired = false,
-        string? paramsSchema = null)
-        => new(OpenExecutor, typeof(SysJobCommandTests), "mudadmin", "单元测试执行器")
+        string? paramsSchema = null, string name = OpenExecutor)
+        => new(name, typeof(SysJobCommandTests), "mudadmin", "单元测试执行器")
         {
             CustomSchedulable = customSchedulable,
             ParamsRequired = paramsRequired,

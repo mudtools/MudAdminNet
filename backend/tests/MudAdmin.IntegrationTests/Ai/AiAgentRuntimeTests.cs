@@ -78,7 +78,7 @@ public sealed class AiAgentRuntimeTests
     {
         var store = new InMemoryRunStore();
         store.ExpiredToReturn = [NewSnapshot()];
-        var (runtime, _, _, _) = Build(store, retryOnFailure: retryOnFailure);
+        var (runtime, _, _, messages) = Build(store, retryOnFailure: retryOnFailure);
 
         await runtime.TickAsync(AutomationOptions(), CancellationToken.None);
 
@@ -86,6 +86,18 @@ public sealed class AiAgentRuntimeTests
         Assert.Equal(1, reclaim.Id);
         Assert.Equal(retryOnFailure == true, reclaim.RetryOnFailure);
         Assert.Equal(3, reclaim.MaxAttempts);
+
+        // 回到 Pending 的重试不投递；转 Failed 的终态必须投递失败告警
+        if (retryOnFailure == true)
+        {
+            Assert.Null(messages.Recipients);
+        }
+        else
+        {
+            Assert.Equal(new long[] { OwnerUserId }, messages.Recipients);
+            Assert.Contains("AI 自动任务失败", messages.Payload!.Message, StringComparison.Ordinal);
+            Assert.Contains("lease_lost", messages.Payload.Message, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>总开关关闭时 ExecuteAsync 直接返回：不注册任何领取动作，既有 Pending 原样保留。</summary>
@@ -224,6 +236,7 @@ public sealed class AiAgentRuntimeTests
         var services = new ServiceCollection();
         services.AddSingleton<IAiAgentRunStore>(store);
         services.AddSingleton<ISysJobRepository>(jobRepository);
+        services.AddSingleton(deliverer);
         services.AddSingleton(engine);
         services.AddSingleton<TimeProvider>(
             new FixedTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 2, 3, TimeSpan.Zero)));
@@ -322,9 +335,9 @@ public sealed class AiAgentRuntimeTests
             return Task.FromResult<IReadOnlyList<AiAgentRunSnapshot>>(taken);
         }
 
-        public Task<bool> RenewLeaseAsync(long id, DateTime nowUtc, int leaseSeconds,
+        public Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
             CancellationToken ct = default)
-            => Task.FromResult(_rows.ContainsKey(id));
+            => Task.FromResult(_rows.TryGetValue(id, out var row) && row.Attempts == attempts);
 
         public Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
             CancellationToken ct = default)

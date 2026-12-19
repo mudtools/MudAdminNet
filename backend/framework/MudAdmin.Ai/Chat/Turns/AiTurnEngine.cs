@@ -257,6 +257,7 @@ internal sealed partial class AiTurnEngine(
 
         try
         {
+            BeginAutoRunBudget(request);
             (preparation, var firstPlan) = await planner.PrepareAsync(request, call, this, ct);
             plan = firstPlan;
             if (!preparation.Preview)
@@ -554,7 +555,8 @@ internal sealed partial class AiTurnEngine(
             plan.Scope.Kind,
             plan.Scope.ScopeId,
             reasoning,
-            plan.Call.IsSubAgentThread),
+            plan.Call.IsSubAgentThread,
+            plan.Preparation.AutoRun is not null),
             CancellationToken.None);
 
     private Task WriteUsageIfNeededAsync(AiTurnAttemptPlan plan, bool success, bool stream, long startedAt,

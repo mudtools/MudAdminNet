@@ -18,7 +18,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: 'pages.system.oss.originalName',
     field: 'originalName',
-    showOverflow: true, 
+    showOverflow: true,
   },
   {
     title: 'pages.system.oss.fileSuffix',

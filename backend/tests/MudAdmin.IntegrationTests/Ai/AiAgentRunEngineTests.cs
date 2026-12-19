@@ -55,7 +55,7 @@ public sealed class AiAgentRunEngineTests
         Assert.Equal(15, (await store.FindByIdAsync(1))!.UsedTokens);
         Assert.Equal(new long[] { OwnerUserId }, messages.Recipients);
         Assert.Contains("AI 自动任务完成", messages.Payload!.Message, StringComparison.Ordinal);
-        Assert.EndsWith("/ai/agent-run/index?id=1", messages.Payload.Path, StringComparison.Ordinal);
+        Assert.EndsWith("/ai/agent-run?id=1", messages.Payload.Path, StringComparison.Ordinal);
     }
 
     /// <summary>creator 模式必须在请求作用域内把身份交给聊天链路（角色/部门/数据权限由既有装配决定）。</summary>
@@ -78,6 +78,21 @@ public sealed class AiAgentRunEngineTests
         var prompt = Assert.Single(chat.LastRequest.Messages).Content;
         Assert.Contains("本次为无人值守自动运行", prompt, StringComparison.Ordinal);
         Assert.Contains("只能使用系统已授权的工具", prompt, StringComparison.Ordinal);
+    }
+
+    /// <summary>执行身份取 ExecutedUserId（实际以谁的身份跑），缺失时才回落任务归属人。</summary>
+    [Fact]
+    public async Task creator模式执行身份应优先使用ExecutedUserId()
+    {
+        LoginUser? seen = null;
+        var (engine, _, _, _) = Build(reply: Reply("ok"), onChat: _ => seen = CurrentUserAmbient.Current);
+
+        var outcome = await engine.ExecuteAsync(NewRun(ownerUserId: OwnerUserId, executedUserId: 99),
+            CancellationToken.None);
+
+        Assert.Equal(SysAiAgentRun.StatusSucceeded, outcome.Status);
+        Assert.NotNull(seen);
+        Assert.Equal(99, seen!.UserId);
     }
 
     /// <summary>system 模式：无归属、非超管，写工具白名单即使声明也必须为空（引擎侧兜底）。</summary>
@@ -321,6 +336,66 @@ public sealed class AiAgentRunEngineTests
         Assert.Null(chat.LastRequest);
     }
 
+    /// <summary>记忆写入类工具在目录装配期被恒剔，白名单声明它们会静默失效，运行前必须转需人工。</summary>
+    [Fact]
+    public async Task 白名单含记忆写入工具应转需人工且不调用模型()
+    {
+        const string memoryTool = AiToolCatalog.SaveMemoryToolName;
+        var memoryKey = AiToolKeys.Builtin(memoryTool);
+        var catalog = Substitute.For<IAiToolCatalog>();
+        catalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns([new AiToolDescriptor(memoryTool, memoryTool, "保存记忆", "内置", memoryKey,
+                RequiresGrant: false, WritesData: true)]);
+        var (engine, store, chat, _) = Build(
+            taskOptions: new AiAgentRunTaskOptions(7, "巡检", WriteToolWhitelist: [memoryKey]),
+            toolCatalog: catalog);
+
+        var outcome = await engine.ExecuteAsync(NewRun(), CancellationToken.None);
+
+        Assert.Equal(SysAiAgentRun.StatusNeedsAttention, outcome.Status);
+        Assert.Equal(AiAgentRunErrorCodes.InvalidWriteToolWhitelist, outcome.ErrorCode);
+        Assert.Equal(SysAiAgentRun.StatusNeedsAttention, (await store.FindByIdAsync(1))!.Status);
+        Assert.Null(chat.LastRequest);
+    }
+
+    /// <summary>预算已超限时不得再自动确认写提案：提案保持 Pending 留待人工，运行转需人工。</summary>
+    [Fact]
+    public async Task 预算越限不得自动确认提案()
+    {
+        var pending = new AiPendingAction(903, "发起流程", "markdown", "摘要",
+            ActionKind: "start_process",
+            ToolKey: AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName));
+        var mediator = Substitute.For<IMediator>();
+        var (engine, store, _, _) = Build(
+            taskOptions: new AiAgentRunTaskOptions(7, "发起流程",
+                WriteToolWhitelist: [AiToolKeys.Business(AiToolCatalog.StartProcessProposalToolName)]),
+            pendingAction: pending,
+            mediator: mediator,
+            reply: Reply("ok", toolCalls: 11, budgetExceeded: true));
+
+        var outcome = await engine.ExecuteAsync(NewRun(maxTurns: 10), CancellationToken.None);
+
+        Assert.Equal(SysAiAgentRun.StatusNeedsAttention, outcome.Status);
+        Assert.Equal(AiAgentRunErrorCodes.MaxTurnsExceeded, outcome.ErrorCode);
+        Assert.Equal(SysAiAgentRun.StatusNeedsAttention, (await store.FindByIdAsync(1))!.Status);
+        await mediator.DidNotReceive().Send(Arg.Any<ConfirmAiToolActionCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>终态写入被忽略（记录已被取消/回收）时不得投递与现状矛盾的结果消息。</summary>
+    [Fact]
+    public async Task 终态写入被忽略时不应投递()
+    {
+        var store = new InMemoryRunStore();
+        store.SetStatus(1, SysAiAgentRun.StatusCancelled);
+        var (engine, _, _, messages) = Build(store: store, reply: Reply("ok"));
+
+        var outcome = await engine.ExecuteAsync(NewRun(), CancellationToken.None);
+
+        Assert.Equal(SysAiAgentRun.DeliverySkipped, outcome.DeliveryStatus);
+        Assert.Null(messages.Recipients);
+        Assert.Equal(SysAiAgentRun.StatusCancelled, (await store.FindByIdAsync(1))!.Status);
+    }
+
     /// <summary>管理端取消运行后引擎必须中止，且不得用超时/中断覆盖已落库的 Cancelled 终态、不再投递。</summary>
     [Fact]
     public async Task 运行被取消后应中止且不覆盖终态()
@@ -402,18 +477,26 @@ public sealed class AiAgentRunEngineTests
 
         var loginUsers = Substitute.For<ILoginUserStore>();
         loginUsers.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(new LoginAccount(OwnerUserId, "owner", "任务归属人", 1, "0", "x", ownerStatus));
+            .Returns(call =>
+            {
+                var userId = call.ArgAt<long>(0);
+                return new LoginAccount(userId, "owner", "任务归属人", 1, "0", "x", ownerStatus);
+            });
 
         var loginUserBuilder = Substitute.For<ILoginUserBuilder>();
         loginUserBuilder.BuildAsync(Arg.Any<LoginAccount>(), Arg.Any<string?>(), Arg.Any<string?>(),
                 Arg.Any<CancellationToken>())
-            .Returns(new LoginUser
+            .Returns(call =>
             {
-                UserId = OwnerUserId,
-                Username = "owner",
-                Nickname = "任务归属人",
-                ClientId = "mud-admin-2026",
-                DeviceType = "pc"
+                var account = call.ArgAt<LoginAccount>(0);
+                return new LoginUser
+                {
+                    UserId = account.UserId,
+                    Username = "owner",
+                    Nickname = "任务归属人",
+                    ClientId = "mud-admin-2026",
+                    DeviceType = "pc"
+                };
             });
 
         var pendingToApply = pendingAction;
@@ -570,9 +653,9 @@ public sealed class AiAgentRunEngineTests
             int pickupDelaySeconds, int leaseSeconds, int limit, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiAgentRunSnapshot>>([]);
 
-        public Task<bool> RenewLeaseAsync(long id, DateTime nowUtc, int leaseSeconds,
+        public Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
             CancellationToken ct = default)
-            => Task.FromResult(RenewLeaseSucceeds && _runs.ContainsKey(id));
+            => Task.FromResult(RenewLeaseSucceeds && _runs.TryGetValue(id, out var run) && run.Attempts == attempts);
 
         public Task<IReadOnlyList<AiAgentRunSnapshot>> ListExpiredLeasesAsync(DateTime nowUtc, int limit,
             CancellationToken ct = default)

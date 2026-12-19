@@ -62,9 +62,21 @@ public static class AiAgentRunTaskValidator
             return false;
         }
 
+        if (task.WriteToolWhitelist is { } whitelist && whitelist.Any(static tool => string.IsNullOrWhiteSpace(tool)))
+        {
+            error = "写工具白名单不能包含空白工具键";
+            return false;
+        }
+
         if (task.RecipientUserIds is { Count: > AiAgentRunTaskOptions.MaxRecipientUserIds })
         {
             error = $"接收人最多 {AiAgentRunTaskOptions.MaxRecipientUserIds} 人";
+            return false;
+        }
+
+        if (task.RecipientUserIds is { } recipients && recipients.Any(static id => id <= 0))
+        {
+            error = "接收人主键必须为正数";
             return false;
         }
 

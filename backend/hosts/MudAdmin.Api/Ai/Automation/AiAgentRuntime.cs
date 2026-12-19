@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Automation;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
@@ -71,7 +72,9 @@ public sealed partial class AiAgentRuntime(
         {
             var runStore = reclaimScope.ServiceProvider.GetRequiredService<IAiAgentRunStore>();
             var jobRepository = reclaimScope.ServiceProvider.GetRequiredService<ISysJobRepository>();
+            var deliverer = reclaimScope.ServiceProvider.GetRequiredService<AiAgentRunDeliverer>();
             var expired = await runStore.ListExpiredLeasesAsync(now, MaxReclaimBatch, ct);
+            var maxAttempts = Math.Max(1, automation.MaxAttempts);
 
             var reclaimed = 0;
             foreach (var row in expired)
@@ -85,10 +88,16 @@ public sealed partial class AiAgentRuntime(
                 // 全局一刀切会让声明了重试的任务永远收敛不了，不声明的任务又被误重跑
                 var task = await ResolveTaskOptionsAsync(jobRepository, row.JobId, ct);
                 var retryOnFailure = task?.RetryOnFailure == true;
-                if (await runStore.ReclaimExpiredLeaseAsync(row.Id, retryOnFailure,
-                        Math.Max(1, automation.MaxAttempts), now, ct))
+                if (await runStore.ReclaimExpiredLeaseAsync(row.Id, retryOnFailure, maxAttempts, now, ct))
                 {
                     reclaimed++;
+                    // 回到 Pending 的记录会被重新领取执行；转 Failed 的终态必须按失败路径投递告警
+                    var canRetry = retryOnFailure && row.Attempts < maxAttempts;
+                    if (!canRetry)
+                    {
+                        await deliverer.DeliverAsync(row, SysAiAgentRun.StatusFailed,
+                            AiAgentRunErrorCodes.Interrupted, SysAiAgentRun.InterruptedMessage, null, ct);
+                    }
                 }
             }
 

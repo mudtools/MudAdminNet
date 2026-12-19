@@ -373,7 +373,7 @@ public sealed class AiAgentRunExecutorTests
             int pickupDelaySeconds, int leaseSeconds, int limit, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<bool> RenewLeaseAsync(long id, DateTime nowUtc, int leaseSeconds,
+        public Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
             CancellationToken ct = default)
             => throw new NotSupportedException();
 

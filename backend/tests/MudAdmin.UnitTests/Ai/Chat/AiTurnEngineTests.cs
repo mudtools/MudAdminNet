@@ -314,6 +314,22 @@ public sealed class AiTurnEngineTests
     }
 
     [Fact]
+    public async Task 自动运行请求落库应标记自动运行会话()
+    {
+        var runner = new FakeRunner();
+        runner.Invoke["m1"] = () => new AiModelRunResult("回答", null, 1, 1);
+        var recorder = new FakeRecorder();
+        var autoRun = new AiAutoRunContext("42:20261216010203");
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), recorder, new FakeUsageWriter(),
+            planFactory: _ => Plan(preparation: Preparation() with { AutoRun = autoRun }));
+        var request = new AiChatRequest("session-1", [new AiChatMessage("user", "你好")], AutoRun: autoRun);
+
+        await engine.RunAsync(request, new FakeSink());
+
+        Assert.True(recorder.Appends.Single().IsAutomatedRun);
+    }
+
+    [Fact]
     public async Task 并发嵌套轮次_作用域实例互不共享且答案不串()
     {
         var plans = new ConcurrentBag<AiTurnAttemptPlan>();

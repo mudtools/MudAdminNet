@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -9,7 +7,6 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Log;
-using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.Ai.Automation;
 
@@ -44,7 +41,7 @@ public sealed partial class AiAgentRunDeliverer(
         var payload = PushPayload.Of(PushType.Message, PushSource.Backend,
             $"{title}｜任务 {run.JobId}\n{summary ?? errorMessage ?? "无摘要"}"
             + (errorCode is null ? string.Empty : $"\n错误码：{errorCode}"),
-            null, $"/ai/agent-run/index?id={run.Id}");
+            null, $"/ai/agent-run?id={run.Id}");
         try
         {
             await messageService.PublishMessageAsync(recipients, payload, ct);
@@ -67,7 +64,7 @@ public sealed partial class AiAgentRunDeliverer(
         }
 
         var job = await jobRepository.GetAsync(run.JobId, ct);
-        var task = job is null ? null : ParseTaskOptions(job.JobParams);
+        var task = AiAgentRunTaskOptions.Parse(job?.JobParams);
         if (task?.RecipientUserIds is { Count: > 0 })
         {
             recipients.Clear();
@@ -75,23 +72,6 @@ public sealed partial class AiAgentRunDeliverer(
         }
 
         return recipients;
-    }
-
-    private static AiAgentRunTaskOptions? ParseTaskOptions(string? jobParams)
-    {
-        if (string.IsNullOrWhiteSpace(jobParams))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<AiAgentRunTaskOptions>(jobParams, JsonDefaults.Storage);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     private async Task<string> MarkDeliveryAsync(long runId, string status, CancellationToken ct)

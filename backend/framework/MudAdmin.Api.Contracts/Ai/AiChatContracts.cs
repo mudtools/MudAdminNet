@@ -141,7 +141,8 @@ long? AgentId = null,
 long? KnowledgeBaseId = null,
 AiSamplingOverride? Override = null,
 long? PreviewAgentVersionId = null,
-AiAutoRunContext? AutoRun = null);
+// 仅服务端运行时构造与传递：HTTP 反序列化与序列化都不暴露该字段，防止客户端伪造自动运行上下文
+[property: JsonIgnore] AiAutoRunContext? AutoRun = null);
 
 /// <summary>
 /// 自动运行上下文（docs/PRD/AI智能体自动任务运行时方案.md）：仅由服务端运行时填充，交互请求恒为 null，

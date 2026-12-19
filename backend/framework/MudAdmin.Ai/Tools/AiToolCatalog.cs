@@ -33,16 +33,16 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     public const string DictItemsToolName = "get_dict_items";
 
     /// <summary>工具名：保存记忆</summary>
-    public const string SaveMemoryToolName = "save_memory";
+    public const string SaveMemoryToolName = AiAgentRunReservedTools.SaveMemory;
 
     /// <summary>工具名：检索记忆</summary>
     public const string SearchMemoryToolName = "search_memory";
 
     /// <summary>工具名：更正记忆</summary>
-    public const string UpdateMemoryToolName = "update_memory";
+    public const string UpdateMemoryToolName = AiAgentRunReservedTools.UpdateMemory;
 
     /// <summary>工具名：遗忘记忆</summary>
-    public const string DeleteMemoryToolName = "delete_memory";
+    public const string DeleteMemoryToolName = AiAgentRunReservedTools.DeleteMemory;
 
     /// <summary>工具名：远程文件解析</summary>
     public const string ParseRemoteFileToolName = "parse_remote_file";
@@ -138,10 +138,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>
     /// 记忆写入类工具：自动运行恒剔——无人值守任务不应改写用户长期记忆（既无人工确认，也无归属语义）。
     /// </summary>
-    private static readonly HashSet<string> MemoryWriteToolNames = new(StringComparer.Ordinal)
-    {
-        SaveMemoryToolName, UpdateMemoryToolName, DeleteMemoryToolName
-    };
+    private static readonly IReadOnlySet<string> MemoryWriteToolNames = AiAgentRunReservedTools.MemoryWriteToolNames;
 
     private readonly IAiToolGrantProvider _grantProvider;
     private readonly IOptionsMonitor<AiOptions> _aiOptions;

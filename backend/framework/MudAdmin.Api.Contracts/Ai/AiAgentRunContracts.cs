@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
@@ -7,46 +9,65 @@ namespace MudAdmin.Api.Contracts.Ai;
 public static class AiAgentRunErrorCodes
 {
     /// <summary>总开关关闭</summary>
-    public const string Disabled = "AiAutomationDisabled";
+    public const string Disabled = "automation_disabled";
 
     /// <summary>任务创建者已失效（不存在 / 停用 / 删除）</summary>
-    public const string OwnerInvalid = "AiAgentRunOwnerInvalid";
+    public const string OwnerInvalid = "identity_unavailable";
 
     /// <summary>关联的自定义任务已被删除</summary>
-    public const string TaskMissing = "AiAgentRunTaskMissing";
+    public const string TaskMissing = "task_missing";
 
     /// <summary>任务参数无法解析为运行策略</summary>
-    public const string TaskParamsInvalid = "AiAgentRunTaskParamsInvalid";
+    public const string TaskParamsInvalid = "task_params_invalid";
 
     /// <summary>任务未配置智能体</summary>
-    public const string AgentMissing = "AiAgentRunAgentMissing";
+    public const string AgentMissing = "agent_missing";
 
     /// <summary>智能体未发布或已停用</summary>
-    public const string AgentUnavailable = "AiAgentRunAgentUnavailable";
+    public const string AgentUnavailable = "agent_unavailable";
 
     /// <summary>达到轮次上限仍未收敛</summary>
-    public const string MaxTurnsExceeded = "AiAgentRunMaxTurnsExceeded";
+    public const string MaxTurnsExceeded = "budget_turns_exceeded";
 
     /// <summary>达到 token 预算上限</summary>
-    public const string BudgetExceeded = "AiAgentRunBudgetExceeded";
+    public const string BudgetExceeded = "budget_tokens_exceeded";
 
     /// <summary>达到墙钟超时</summary>
-    public const string Timeout = "AiAgentRunTimeout";
+    public const string Timeout = "run_timeout";
 
     /// <summary>模型请求人工补充信息，自动模式无人可问</summary>
-    public const string NeedsInput = "AiAgentRunNeedsInput";
+    public const string NeedsInput = "needs_input";
 
     /// <summary>存在无法自动闭环的提案</summary>
-    public const string ProposalBlocked = "AiAgentRunProposalBlocked";
+    public const string ProposalBlocked = "proposal_not_allowed";
 
     /// <summary>任务级写工具白名单含未注册或非写类工具键，运行前拒绝执行</summary>
-    public const string InvalidWriteToolWhitelist = "AiAgentRunInvalidWriteToolWhitelist";
+    public const string InvalidWriteToolWhitelist = "invalid_write_tool_whitelist";
 
     /// <summary>实例掉线，租约被回收</summary>
-    public const string Interrupted = "AiAgentRunInterrupted";
+    public const string Interrupted = "lease_lost";
 
     /// <summary>上游模型调用失败</summary>
-    public const string ModelFailed = "AiAgentRunModelFailed";
+    public const string ModelFailed = "model_unavailable";
+}
+
+/// <summary>
+/// 自动运行恒禁用的记忆写入类工具键（工具目录与保存侧校验共用，避免两处各自维护名单漂移）。
+/// </summary>
+public static class AiAgentRunReservedTools
+{
+    /// <summary>保存长期记忆</summary>
+    public const string SaveMemory = "save_memory";
+
+    /// <summary>更正长期记忆</summary>
+    public const string UpdateMemory = "update_memory";
+
+    /// <summary>删除长期记忆</summary>
+    public const string DeleteMemory = "delete_memory";
+
+    /// <summary>自动运行恒剔除的记忆写入工具函数名集合</summary>
+    public static IReadOnlySet<string> MemoryWriteToolNames { get; } =
+        new HashSet<string>(StringComparer.Ordinal) { SaveMemory, UpdateMemory, DeleteMemory };
 }
 
 /// <summary>
@@ -119,7 +140,8 @@ public sealed record AiAgentRunTaskOptions(
         }
     }
 
-    /// <summary>是否声明了非空写工具白名单（system 模式据此拒绝落库 / 投递）</summary>
+    /// <summary>是否声明了非空写工具白名单（system 模式据此拒绝落库 / 投递；派生属性不进入 job_params）</summary>
+    [JsonIgnore]
     public bool HasWriteToolWhitelist
         => WriteToolWhitelist?.Any(static tool => !string.IsNullOrWhiteSpace(tool)) == true;
 }

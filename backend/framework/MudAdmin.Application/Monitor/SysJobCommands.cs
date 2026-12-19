@@ -2,10 +2,13 @@ using System.Globalization;
 
 using Mediator;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Application.Ai.Automation;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
@@ -36,7 +39,10 @@ public sealed class AddSysJobCommandHandler(
     ISysJobRepository repository,
     IJobExecutorRegistry executorRegistry,
     ICronScheduleValidator cronValidator,
-    IIdGenerator idGenerator) : ICommandHandler<AddSysJobCommand, CustomJobVo>
+    IIdGenerator idGenerator,
+    IAiAgentRuntimeReader? agentReader = null,
+    ISysUserRepository? userRepository = null,
+    IAiToolCatalog? toolCatalog = null) : ICommandHandler<AddSysJobCommand, CustomJobVo>
 {
     public async ValueTask<CustomJobVo> Handle(AddSysJobCommand command, CancellationToken cancellationToken)
     {
@@ -45,6 +51,8 @@ public sealed class AddSysJobCommandHandler(
         SysJobCommandRules.ValidateTrigger(body, cronValidator);
         SysJobCommandRules.ValidateRequiredParams(descriptor, body.JobParams);
         SysJobCommandRules.ValidateParameterSchema(descriptor, body.JobParams);
+        await SysJobCommandRules.ValidateAiAgentRunTaskAsync(descriptor, body.JobParams, agentReader,
+            userRepository, toolCatalog, cancellationToken);
 
         var normalizedName = (body.JobName ?? string.Empty).Trim();
         if (await repository.ExistsByNameAsync(normalizedName, null, cancellationToken))
@@ -64,7 +72,10 @@ public sealed class AddSysJobCommandHandler(
 public sealed class UpdateSysJobCommandHandler(
     ISysJobRepository repository,
     IJobExecutorRegistry executorRegistry,
-    ICronScheduleValidator cronValidator) : ICommandHandler<UpdateSysJobCommand, CustomJobVo>
+    ICronScheduleValidator cronValidator,
+    IAiAgentRuntimeReader? agentReader = null,
+    ISysUserRepository? userRepository = null,
+    IAiToolCatalog? toolCatalog = null) : ICommandHandler<UpdateSysJobCommand, CustomJobVo>
 {
     public async ValueTask<CustomJobVo> Handle(UpdateSysJobCommand command, CancellationToken cancellationToken)
     {
@@ -86,6 +97,8 @@ public sealed class UpdateSysJobCommandHandler(
         SysJobCommandRules.ValidateTrigger(body, cronValidator);
         SysJobCommandRules.ValidateRequiredParams(descriptor, body.JobParams);
         SysJobCommandRules.ValidateParameterSchema(descriptor, body.JobParams);
+        await SysJobCommandRules.ValidateAiAgentRunTaskAsync(descriptor, body.JobParams, agentReader,
+            userRepository, toolCatalog, cancellationToken);
 
         var normalizedName = (body.JobName ?? string.Empty).Trim();
         if (await repository.ExistsByNameAsync(normalizedName, jobId, cancellationToken))
@@ -238,6 +251,86 @@ internal static class SysJobCommandRules
         var detail = string.Join("；", issues.Select(issue => $"{issue.Path} {issue.Message}"));
         throw new DomainException($"执行参数不符合执行器参数契约：{detail}");
     }
+
+    /// <summary>
+    /// 自动运行任务策略的保存侧校验（Schema 只覆盖类型与数值区间）：
+    /// 提示词长度 / 条数上限、system 白名单拒绝、智能体存在且已发布、白名单工具合法、接收人有效。
+    /// 执行器名与 <c>MudAdmin.Ai.Automation.AiAgentRunExecutor.ExecutorName</c> 一致（应用层不引用 AI 实现程序集）。
+    /// </summary>
+    public static async Task ValidateAiAgentRunTaskAsync(JobExecutorDescriptor descriptor, string? jobParams,
+        IAiAgentRuntimeReader? agentReader, ISysUserRepository? userRepository, IAiToolCatalog? toolCatalog,
+        CancellationToken ct)
+    {
+        if (!string.Equals(descriptor.Name, AiAgentRunExecutorName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var task = AiAgentRunTaskOptions.Parse(jobParams)
+                   ?? throw new DomainException("执行参数无法解析为自动运行策略");
+        if (!AiAgentRunTaskValidator.Validate(task, out var error))
+        {
+            throw new DomainException($"执行参数非法：{error}");
+        }
+
+        if (string.Equals(task.RunIdentity, SysAiAgentRun.IdentitySystem, StringComparison.Ordinal)
+            && task.HasWriteToolWhitelist)
+        {
+            throw new DomainException("system 模式任务不允许声明写工具白名单");
+        }
+
+        if (agentReader is not null
+            && await agentReader.GetAsync(task.AgentId, AiAgentDomains.Admin, ct) is null)
+        {
+            throw new DomainException($"目标智能体不存在或未发布：{task.AgentId}");
+        }
+
+        var rawWhitelist = task.WriteToolWhitelist ?? [];
+        if (rawWhitelist.Any(static tool => string.IsNullOrWhiteSpace(tool)))
+        {
+            throw new DomainException("写工具白名单不能包含空白工具键");
+        }
+
+        var whitelist = rawWhitelist
+            .Select(static tool => tool.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (whitelist.Length > 0 && toolCatalog is not null)
+        {
+            var registered = await toolCatalog.ListAsync(ct);
+            var allowed = registered
+                .Where(static item => item.WritesData
+                                      && !AiAgentRunReservedTools.MemoryWriteToolNames.Contains(item.Name))
+                .Select(static item => item.ToolKey)
+                .ToHashSet(StringComparer.Ordinal);
+            var invalid = whitelist.Where(key => !allowed.Contains(key)).ToArray();
+            if (invalid.Length > 0)
+            {
+                throw new DomainException(
+                    $"写工具白名单含未注册、非写类或自动运行禁用工具：{string.Join("、", invalid)}");
+            }
+        }
+
+        if (userRepository is not null && task.RecipientUserIds is { Count: > 0 })
+        {
+            foreach (var userId in task.RecipientUserIds.Distinct())
+            {
+                if (userId <= 0)
+                {
+                    throw new DomainException("接收人主键必须为正数");
+                }
+
+                var user = await userRepository.GetAsync(userId, ct);
+                if (user is null || user.IsDisabled)
+                {
+                    throw new DomainException($"接收人不存在或已停用：{userId}");
+                }
+            }
+        }
+    }
+
+    /// <summary>自动运行执行器名（与 MudAdmin.Ai.Automation.AiAgentRunExecutor.ExecutorName 同值）</summary>
+    private const string AiAgentRunExecutorName = "aiAgentRun";
 }
 
 /// <summary>领域实体 → 视图对象（JobId 对外字符串，避免超 JS 安全整数丢精度；供应用层与读模型共用）</summary>

@@ -56,7 +56,8 @@ public sealed partial class AiChatController(
 [RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.Ip)]
 [RateLimit(Count = 200, Seconds = 60, Partition = RateLimitPartition.Cluster)]
     public async Task<R<AiChatReply>> Chat([FromBody] AiChatRequest body, CancellationToken ct)
-        => R.Ok(await chatClient.ChatAsync(body, ct));
+        // 自动运行上下文只能由服务端运行时构造：HTTP 入口显式清空（与 DTO 的 JsonIgnore 双重兜底）
+        => R.Ok(await chatClient.ChatAsync(body with { AutoRun = null }, ct));
 
     /// <summary>
     /// 对话附件上传（POST /ai/attachment；multipart，字段名 file）。
@@ -106,6 +107,8 @@ public sealed partial class AiChatController(
 [RateLimit(Count = 200, Seconds = 60, Partition = RateLimitPartition.Cluster)]
     public async Task ChatStream([FromBody] AiChatRequest body, CancellationToken ct)
     {
+        // 自动运行上下文只能由服务端运行时构造：HTTP 入口显式清空
+        body = body with { AutoRun = null };
         // 请求内短流：不登记推送会话，仅复用 SSE 帧写出（写失败不抛异常，转为结束本次流）
         await using var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
         var serializerOptions = jsonOptions.Value.JsonSerializerOptions;

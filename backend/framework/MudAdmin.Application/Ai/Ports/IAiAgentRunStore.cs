@@ -78,8 +78,12 @@ public interface IAiAgentRunStore
     Task<IReadOnlyList<AiAgentRunSnapshot>> TakePendingAsync(DateTime nowUtc, int pickupDelaySeconds,
         int leaseSeconds, int limit, CancellationToken ct = default);
 
-    /// <summary>续租：仅当仍为 Running 且租约属于本持有者时顺延；返回是否成功（失败即应停止后续工具调用）</summary>
-    Task<bool> RenewLeaseAsync(long id, DateTime nowUtc, int leaseSeconds, CancellationToken ct = default);
+    /// <summary>
+    /// 续租：仅当仍为 Running、<paramref name="attempts"/> 与本次领取时一致且租约尚未过期时顺延；
+    /// 返回是否成功（失败即应停止后续工具调用，避免旧实例在租约被回收后继续写入）。
+    /// </summary>
+    Task<bool> RenewLeaseAsync(long id, int attempts, DateTime nowUtc, int leaseSeconds,
+        CancellationToken ct = default);
 
     /// <summary>
     /// 列出已过期租约的运行行（<c>Running 且 LeaseExpireAt &lt;= nowUtc</c>），按主键升序，最多 <paramref name="limit"/> 条。
@@ -89,7 +93,8 @@ public interface IAiAgentRunStore
         CancellationToken ct = default);
 
     /// <summary>
-    /// 回收单条超时租约：按 retryOnFailure 回到 Pending（可重试且未超上限）或转 Failed，返回是否迁移成功。
+    /// 回收单条超时租约：仅当仍为 Running 且租约确已过期（<c>LeaseExpireAt &lt;= nowUtc</c>）时生效；
+    /// 按 retryOnFailure 回到 Pending（可重试且未超上限）或转 Failed，返回是否迁移成功。
     /// 进程重启后据此避免永久残留 Running。
     /// </summary>
     Task<bool> ReclaimExpiredLeaseAsync(long id, bool retryOnFailure, int maxAttempts, DateTime nowUtc,

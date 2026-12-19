@@ -174,8 +174,8 @@ public sealed partial class AiAgentController(
             throw new ServiceException("缺少草稿版本标识");
         }
 
-        // 预览固定智能体作用域：调用方无需也不得传 agentId/knowledgeBaseId/sessionId
-        body = body with { AgentId = null, KnowledgeBaseId = null, SessionId = null };
+        // 预览固定智能体作用域：调用方无需也不得传 agentId/knowledgeBaseId/sessionId；自动运行上下文只能服务端构造
+        body = body with { AgentId = null, KnowledgeBaseId = null, SessionId = null, AutoRun = null };
         await using var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
         var serializerOptions = jsonOptions.Value.JsonSerializerOptions;
 

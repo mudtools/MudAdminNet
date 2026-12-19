@@ -86,7 +86,7 @@ public sealed class AiAgentRunContractFixtureTests
     {
         var details = new AiAgentRunDetails(1L, "42:20261216093000", 42L, "每日巡检", "Failed",
             "creator", 7L, 7L, "42:20261216093000", 7L, 70L, 1, 2, 10, 15, 500,
-            "AiAgentRunModelFailed", "模型调用失败", null, null, null, "Failed", DateTime.UtcNow);
+            "model_unavailable", "模型调用失败", null, null, null, "Failed", DateTime.UtcNow);
 
         // 详情 = 列表项全集 + 补齐字段；声明顺序由记录定义决定，这里按集合同口径校验
         var expected = FixtureStatuses("listItemFields")
@@ -129,9 +129,20 @@ public sealed class AiAgentRunContractFixtureTests
     }
 
     [Fact]
+    public void 聊天请求应忽略客户端传入的自动运行上下文()
+    {
+        const string json = """{"messages":[{"role":"user","content":"你好"}],"autoRun":{"runKey":"x","maxTurns":50}}""";
+        var request = JsonSerializer.Deserialize<AiChatRequest>(json, JsonDefaults.Web)!;
+
+        Assert.Null(request.AutoRun);
+        Assert.DoesNotContain("\"autoRun\"", JsonSerializer.Serialize(request, JsonDefaults.Web),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 投递消息体序列化字段应与夹具一致()
     {
-        var payload = PushPayload.Of(PushType.Message, PushSource.Backend, "AI 自动任务完成", null, "/ai/agent-run/index?id=1");
+        var payload = PushPayload.Of(PushType.Message, PushSource.Backend, "AI 自动任务完成", null, "/ai/agent-run?id=1");
         Assert.Equal(FixtureStatuses("deliveryPayloadFields"), PropertyNames(payload));
     }
 

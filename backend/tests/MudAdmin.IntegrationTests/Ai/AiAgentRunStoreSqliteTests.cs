@@ -166,14 +166,39 @@ public sealed class AiAgentRunStoreSqliteTests : IAsyncLifetime
         var now = DateTime.UtcNow.AddSeconds(120);
         var run = Assert.Single(await _store.TakePendingAsync(now, 1, 60, 10));
 
-        Assert.True(await _store.RenewLeaseAsync(run.Id, now.AddSeconds(30), 60));
+        Assert.True(await _store.RenewLeaseAsync(run.Id, run.Attempts, now.AddSeconds(30), 60));
 
         var pending = await _store.FindByIdAsync(run.Id);
         Assert.True(pending!.LeaseExpireAt > now);
 
         // 非 Running（已取消）后不得再续租
         Assert.True(await _store.CancelAsync(run.Id, now.AddSeconds(40)));
-        Assert.False(await _store.RenewLeaseAsync(run.Id, now.AddSeconds(50), 60));
+        Assert.False(await _store.RenewLeaseAsync(run.Id, run.Attempts, now.AddSeconds(50), 60));
+    }
+
+    [Fact]
+    public async Task 续租与回收应校验持有轮次与租约过期()
+    {
+        await _store.TryInsertPendingAsync(NewCreate("100:20261216010219"));
+        var now = DateTime.UtcNow.AddSeconds(300);
+        var run = Assert.Single(await _store.TakePendingAsync(now, 1, 60, 10));
+
+        // 轮次不符（旧持有者）或租约未过期时不得回收
+        Assert.False(await _store.RenewLeaseAsync(run.Id, run.Attempts + 1, now.AddSeconds(10), 60));
+        Assert.False(await _store.ReclaimExpiredLeaseAsync(run.Id, retryOnFailure: false,
+            maxAttempts: 3, now.AddSeconds(30)));
+
+        // 租约未过期可续租；过期后不得续租，但可回收
+        Assert.True(await _store.RenewLeaseAsync(run.Id, run.Attempts, now.AddSeconds(30), 60));
+        Assert.False(await _store.RenewLeaseAsync(run.Id, run.Attempts, now.AddSeconds(120), 60));
+        Assert.True(await _store.ReclaimExpiredLeaseAsync(run.Id, retryOnFailure: true,
+            maxAttempts: 3, now.AddSeconds(120)));
+
+        // 回收回 Pending 并被重新领取后 attempts 递增，旧持有者续租必须失败
+        var retaken = Assert.Single(await _store.TakePendingAsync(now.AddSeconds(121), 1, 60, 10));
+        Assert.Equal(2, retaken.Attempts);
+        Assert.False(await _store.RenewLeaseAsync(run.Id, run.Attempts, now.AddSeconds(130), 60));
+        Assert.True(await _store.RenewLeaseAsync(run.Id, retaken.Attempts, now.AddSeconds(130), 60));
     }
 
     [Fact]

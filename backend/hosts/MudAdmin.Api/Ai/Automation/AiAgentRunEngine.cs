@@ -63,7 +63,6 @@ public sealed partial class AiAgentRunEngine(
     public async Task<AiAgentRunOutcome> ExecuteAsync(AiAgentRunSnapshot run, CancellationToken ct)
     {
         var automation = options.Value.Automation;
-        var now = timeProvider.GetUtcNow().UtcDateTime;
 
         var job = await jobRepository.GetAsync(run.JobId, ct);
         if (job is null)
@@ -120,7 +119,7 @@ public sealed partial class AiAgentRunEngine(
         using var leaseLostCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         // 租约续期与运行行状态监视同一循环：续租失败或运行行不再是 Running（被管理端取消等）都立即中止本次运行
-        var renewTask = MonitorRunStateAsync(run.Id, automation.LeaseSeconds, runCancellation,
+        var renewTask = MonitorRunStateAsync(run.Id, run.Attempts, automation.LeaseSeconds, runCancellation,
             leaseLostCancellation, renewCancellation.Token);
 
         var autoRun = new AiAutoRunContext(run.RunKey, whitelist, run.MaxTurns);
@@ -173,19 +172,12 @@ public sealed partial class AiAgentRunEngine(
             catch (OperationCanceledException) { /* 取消是预期的 */ }
         }
 
+        var progressAt = timeProvider.GetUtcNow().UtcDateTime;
         await runStore.UpdateProgressAsync(run.Id, reply.ToolCalls,
-            reply.InputTokens + reply.OutputTokens, now, published.AgentVersionId,
+            reply.InputTokens + reply.OutputTokens, progressAt, published.AgentVersionId,
             reply.ToolCallTraces, ct);
 
-        // 提案裁决：白名单内的写动作按策略自动确认；其余留待人工处理。
-        // 运行票据承载本轮最终尝试产出的提案，交互链路的 AutoRun 恒为空、行为不变。
-        var proposalOutcome = await CloseProposalAsync(run, task, whitelist, identity, autoRun.PendingAction, ct);
-        if (proposalOutcome is not null)
-        {
-            return await FinishAsync(run, SysAiAgentRun.StatusNeedsAttention,
-                proposalOutcome.Value.Code, proposalOutcome.Value.Message, ct, reply);
-        }
-
+        // 预算先于提案裁决：已超限时不得再自动确认写提案（提案保持 Pending 留待人工处理）
         var usedTokens = reply.InputTokens + reply.OutputTokens;
         if (reply.BudgetExceeded)
         {
@@ -199,6 +191,15 @@ public sealed partial class AiAgentRunEngine(
             return await FinishAsync(run, SysAiAgentRun.StatusNeedsAttention,
                 AiAgentRunErrorCodes.BudgetExceeded,
                 $"token 消耗 {usedTokens} 超过预算 {run.BudgetTokens}", ct, reply);
+        }
+
+        // 提案裁决：白名单内的写动作按策略自动确认；其余留待人工处理。
+        // 运行票据承载本轮最终尝试产出的提案，交互链路的 AutoRun 恒为空、行为不变。
+        var proposalOutcome = await CloseProposalAsync(run, task, whitelist, identity, autoRun.PendingAction, ct);
+        if (proposalOutcome is not null)
+        {
+            return await FinishAsync(run, SysAiAgentRun.StatusNeedsAttention,
+                proposalOutcome.Value.Code, proposalOutcome.Value.Message, ct, reply);
         }
 
         return await FinishAsync(run, SysAiAgentRun.StatusSucceeded, null, null, ct, reply,
@@ -238,13 +239,14 @@ public sealed partial class AiAgentRunEngine(
             };
         }
 
-        var ownerUserId = run.OwnerUserId > 0 ? run.OwnerUserId : run.ExecutedUserId;
-        if (ownerUserId <= 0)
+        // 实际执行身份优先：ExecutedUserId 为实际以谁的身份执行，缺失时回落任务归属人
+        var executedUserId = run.ExecutedUserId > 0 ? run.ExecutedUserId : run.OwnerUserId;
+        if (executedUserId <= 0)
         {
             return null;
         }
 
-        var account = await loginUsers.GetAsync(ownerUserId, ct);
+        var account = await loginUsers.GetAsync(executedUserId, ct);
         if (account is null || string.Equals(account.Status, SystemConstants.Disable, StringComparison.Ordinal))
         {
             return null;
@@ -272,7 +274,7 @@ public sealed partial class AiAgentRunEngine(
     /// 续租失败说明本实例已不是持有者；运行行被管理端取消后状态不再为 Running，两者都立即中止本次运行，
     /// 避免继续消耗模型调用或在取消后反向覆盖终态。读行失败只记日志不误杀（下一拍重试）。
     /// </summary>
-    private async Task MonitorRunStateAsync(long runId, int leaseSeconds,
+    private async Task MonitorRunStateAsync(long runId, int attempts, int leaseSeconds,
         CancellationTokenSource abort, CancellationTokenSource leaseLost, CancellationToken ct)
     {
         var interval = TimeSpan.FromSeconds(Math.Max(1, leaseSeconds / 2));
@@ -302,8 +304,8 @@ public sealed partial class AiAgentRunEngine(
                 Log.LogRunStateWatchFailed(logger, ex, runId);
             }
 
-            var renewed = await runStore.RenewLeaseAsync(runId, timeProvider.GetUtcNow().UtcDateTime,
-                leaseSeconds, CancellationToken.None);
+            var renewed = await runStore.RenewLeaseAsync(runId, attempts,
+                timeProvider.GetUtcNow().UtcDateTime, leaseSeconds, CancellationToken.None);
             if (!renewed)
             {
                 leaseLost.Cancel();
@@ -334,8 +336,10 @@ public sealed partial class AiAgentRunEngine(
     private async Task<bool> IsWhitelistExecutableAsync(IReadOnlySet<string> whitelist, CancellationToken ct)
     {
         var registered = await toolCatalog.ListAsync(ct);
+        // 记忆写入工具在目录装配期被恒剔，白名单声明它们会静默失效，故运行前同样判为不可执行
         var writableKeys = registered
-            .Where(descriptor => descriptor.WritesData)
+            .Where(descriptor => descriptor.WritesData
+                                 && !AiAgentRunReservedTools.MemoryWriteToolNames.Contains(descriptor.Name))
             .Select(static descriptor => descriptor.ToolKey)
             .ToHashSet(StringComparer.Ordinal);
         return whitelist.All(writableKeys.Contains);
@@ -392,13 +396,17 @@ public sealed partial class AiAgentRunEngine(
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var finished = await runStore.SetFinishedAsync(run.Id, status, errorCode, errorMessage, summary, now, ct);
+        string delivery;
         if (!finished)
         {
-            // 记录已被回收/取消：不再覆盖终态，仍按原计划投递
+            // 记录已被回收/取消：不得覆盖终态，也不得投递与当前终态矛盾的结果消息
             Log.LogFinishIgnored(logger, run.Id, status);
+            delivery = SysAiAgentRun.DeliverySkipped;
         }
-
-        var delivery = await deliverer.DeliverAsync(run, status, errorCode, errorMessage, summary, ct);
+        else
+        {
+            delivery = await deliverer.DeliverAsync(run, status, errorCode, errorMessage, summary, ct);
+        }
         var usedTurns = reply?.ToolCalls ?? 0;
         var usedTokens = reply is null ? 0 : reply.InputTokens + reply.OutputTokens;
         return new AiAgentRunOutcome(status, errorCode, delivery, usedTurns, usedTokens);

@@ -117,8 +117,7 @@ const {
 /** 今日额度受限：橙色警示标签的判定（0 = 不限的维度），不限时以中性标签常驻展示 */
 const quotaLimited = computed(
   () =>
-    !!quota.value &&
-    (quota.value.callLimit > 0 || quota.value.tokenLimit > 0),
+    !!quota.value && (quota.value.callLimit > 0 || quota.value.tokenLimit > 0),
 );
 
 const {
