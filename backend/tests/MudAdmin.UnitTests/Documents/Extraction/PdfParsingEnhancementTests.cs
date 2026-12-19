@@ -206,6 +206,50 @@ public sealed class PdfParsingEnhancementTests
         Assert.Contains("<tr><td>3</td><td>4</td></tr>", htmlRows);
     }
 
+    [Fact]
+    public void 跨页表格应连续续接三页()
+    {
+        var sections = new List<DocumentSection>
+        {
+            TableSection(1, "1\t2"),
+            TableSection(2, "3\t4"),
+            TableSection(3, "5\t6")
+        };
+
+        var merged = CrossPageSectionMerger.Merge(sections);
+
+        var section = Assert.Single(merged);
+        Assert.Equal(1, section.Page);
+        Assert.Contains("1\t2", section.Text);
+        Assert.Contains("3\t4", section.Text);
+        Assert.Contains("5\t6", section.Text);
+        // 三页表头只保留一次，三行数据全部保留（HTML 共 4 行 = 1 表头 + 3 数据行）
+        Assert.Equal(1, section.Text.Split('\n').Count(line => line == "A\tB"));
+        Assert.Equal(4, TableRowMatches(section.Html!).Count());
+    }
+
+    [Fact]
+    public void 表头不一致或页码不连续时不应跨页合并()
+    {
+        var mismatched = new List<DocumentSection>
+        {
+            TableSection(1, "1\t2"),
+            new("C\tD\n3\t4", Page: 2,
+                Html: "<html><body><table><tr><td>C</td><td>D</td></tr><tr><td>3</td><td>4</td></tr></table></body></html>",
+                Kind: DocumentSectionKind.Table)
+        };
+        Assert.Equal(2, CrossPageSectionMerger.Merge(mismatched).Count);
+
+        var nonAdjacent = new List<DocumentSection> { TableSection(1, "1\t2"), TableSection(3, "5\t6") };
+        Assert.Equal(2, CrossPageSectionMerger.Merge(nonAdjacent).Count);
+    }
+
+    private static DocumentSection TableSection(int page, string row)
+        => new($"A\tB\n{row}", Page: page,
+            Html: "<html><body><table><tr><td>A</td><td>B</td></tr><tr><td>"
+                  + row.Replace("\t", "</td><td>") + "</td></tr></table></body></html>",
+            Kind: DocumentSectionKind.Table);
+
     private static IEnumerable<string> TableRowMatches(string html)
         => System.Text.RegularExpressions.Regex.Matches(html, @"<tr\b[^>]*>.*?</tr>",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase

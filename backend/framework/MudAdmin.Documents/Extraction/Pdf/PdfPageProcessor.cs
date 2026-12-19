@@ -32,21 +32,9 @@ internal sealed class PdfPageProcessor(
         var engineAvailable = ocrLadder.IsAvailable;
 
         // 乱码页：本地 OCR 能表达就清空文字层走识别；不能表达则保留原文（内容优先，绝不因识别失败丢内容）
-        if (garbled)
+        if (garbled && !(engineAvailable && PdfGarbledTextDetector.CanOcrRepresent(originalText)))
         {
-            if (engineAvailable && PdfGarbledTextDetector.CanOcrRepresent(originalText))
-            {
-                tally.Reason("garbled-cleared");
-            }
-            else
-            {
-                tally.GarbledKept.Add(pageNumber);
-                tally.Reason("garbled-kept-original");
-                tally.TextSource = "TextLayer";
-                return PdfPageOutcome.TextLayer(pageNumber,
-                    [new DocumentSection(originalText.Trim(), Page: pageNumber)],
-                    ElapsedMs(start), null, tally);
-            }
+            return KeepGarbledTextLayer(originalText, pageNumber, start, tally);
         }
 
         // 文字层页：零 OCR、零归一化，只做版面结构（与改造前成本一致）
@@ -104,9 +92,19 @@ internal sealed class PdfPageProcessor(
             if (string.IsNullOrWhiteSpace(ocr.Text))
             {
                 tally.Reason(ocr.FailureKind == DocumentOcrFailureKind.NoTextFound ? "ocr-no-text" : "ocr-failed");
+                // 乱码页已清空文字层：OCR 无产出时不能丢内容，回退原文并注记
+                if (garbled && originalText.Length > 0)
+                {
+                    return KeepGarbledTextLayer(originalText, pageNumber, start, tally);
+                }
                 return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
                     PdfPageTally.ConsolidateReason(tally), tally,
                     corrupted: ocr.FailureKind == DocumentOcrFailureKind.Corrupted);
+            }
+            // 只有识别真正产出文本后才登记“已改用图像识别”，避免与保留原文的诊断矛盾
+            if (garbled)
+            {
+                tally.Reason("garbled-cleared");
             }
             tally.OcrPages.Add(pageNumber);
             tally.AddConfidence(ocr.Lines, limits.Ocr.LowConfidenceThreshold);
@@ -207,12 +205,7 @@ internal sealed class PdfPageProcessor(
         tally.Reason("budget-exhausted");
         if (garbled && originalText.Length > 0)
         {
-            tally.GarbledKept.Add(pageNumber);
-            tally.Reason("garbled-kept-original");
-            tally.TextSource = "TextLayer";
-            return PdfPageOutcome.TextLayer(pageNumber,
-                [new DocumentSection(originalText.Trim(), Page: pageNumber)], ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), tally, budgetSkipped: 1);
+            return KeepGarbledTextLayer(originalText, pageNumber, start, tally, budgetSkipped: 1);
         }
         return PdfPageOutcome.SkippedForBudget(pageNumber, ElapsedMs(start),
             PdfPageTally.ConsolidateReason(tally), tally);
@@ -224,15 +217,22 @@ internal sealed class PdfPageProcessor(
     {
         if (garbled && originalText.Length > 0)
         {
-            tally.GarbledKept.Add(pageNumber);
-            tally.Reason("garbled-kept-original");
-            tally.TextSource = "TextLayer";
-            return PdfPageOutcome.TextLayer(pageNumber,
-                [new DocumentSection(originalText.Trim(), Page: pageNumber)], ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), tally, timeout: true);
+            return KeepGarbledTextLayer(originalText, pageNumber, start, tally, timeout: true);
         }
         return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
             PdfPageTally.ConsolidateReason(tally), tally, timeout: true);
+    }
+
+    /// <summary>乱码页保底：保留原文字层并登记“已保留原文”，供预算跳过/超时/OCR 空产出复用。</summary>
+    private PdfPageOutcome KeepGarbledTextLayer(string originalText, int pageNumber, long start,
+        PdfPageTally tally, bool timeout = false, int budgetSkipped = 0)
+    {
+        tally.GarbledKept.Add(pageNumber);
+        tally.Reason("garbled-kept-original");
+        tally.TextSource = "TextLayer";
+        return PdfPageOutcome.TextLayer(pageNumber,
+            [new DocumentSection(originalText.Trim(), Page: pageNumber)], ElapsedMs(start),
+            PdfPageTally.ConsolidateReason(tally), tally, timeout: timeout, budgetSkipped: budgetSkipped);
     }
 
     private int ElapsedMs(long start) => checked((int)timeProvider.GetElapsedTime(start).TotalMilliseconds);

@@ -140,6 +140,71 @@ public sealed class CachedDocumentTextExtractorTests
         Assert.Equal(20, extractor.EstimatedSizeBytes);
     }
 
+    [Fact]
+    public async Task 并发同内容请求共享单次解析()
+    {
+        var calls = 0;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var inner = Substitute.For<IDocumentTextExtractor>();
+        inner.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                Interlocked.Increment(ref calls);
+                return WaitThenOk(gate.Task);
+            });
+        var extractor = Create(inner);
+
+        var first = extractor.ExtractAsync(Content, "a.docx", Limits(1000));
+        var second = extractor.ExtractAsync(Content, "a.docx", Limits(1000));
+        await WaitUntilAsync(() => Volatile.Read(ref calls) == 1);
+        Assert.Equal(1, Volatile.Read(ref calls));
+
+        gate.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal("正文", results[0].Text);
+        Assert.Equal("正文", results[1].Text);
+        Assert.Equal(1, Volatile.Read(ref calls));
+    }
+
+    [Fact]
+    public async Task 在途失败会移除占位以便后续重试()
+    {
+        var calls = 0;
+        var inner = Substitute.For<IDocumentTextExtractor>();
+        inner.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+                Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Interlocked.Increment(ref calls) == 1
+                ? Task.FromException<DocumentTextResult>(new InvalidDataException("boom"))
+                : Task.FromResult(DocumentTextResult.Ok("正文")));
+        var extractor = Create(inner);
+
+        var failed = extractor.ExtractAsync(Content, "a.docx", Limits(1000));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => failed);
+
+        // 失败后占位必须已移除：重试重新派发内层解析，而不是复用已失败的共享任务
+        var retry = await extractor.ExtractAsync(Content, "a.docx", Limits(1000));
+        Assert.True(retry.Success);
+        Assert.Equal(2, Volatile.Read(ref calls));
+    }
+
+    private static async Task<DocumentTextResult> WaitThenOk(Task gate)
+    {
+        await gate.ConfigureAwait(false);
+        return DocumentTextResult.Ok("正文");
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!condition())
+        {
+            await Task.Delay(5, timeout.Token).ConfigureAwait(false);
+        }
+    }
+
     private static IDocumentTextExtractor Inner(DocumentTextResult result)
     {
         var inner = Substitute.For<IDocumentTextExtractor>();

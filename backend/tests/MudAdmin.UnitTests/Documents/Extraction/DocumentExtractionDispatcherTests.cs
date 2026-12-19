@@ -49,15 +49,46 @@ public sealed class DocumentExtractionDispatcherTests
         Assert.Contains(expected, result.Error);
     }
 
-    [Fact]
-    public async Task 第三方解析异常收口为可读失败文本()
+    [Theory]
+    [InlineData("zip 已损坏", "文件已损坏或格式不受支持，请重新导出后再上传")]
+    [InlineData("file encrypted", "文件已加密或受密码保护，请先解除保护后再上传")]
+    [InlineData("password required", "文件已加密或受密码保护，请先解除保护后再上传")]
+    [InlineData("unexpected provider failure", "文件解析失败，请确认文件完整后重试或改用其他格式")]
+    public async Task 解析异常按类型与关键字映射为中文文案且不透传原文(string message, string expected)
     {
-        var dispatcher = Build(new ThrowingExtractor(new InvalidOperationException("zip 已损坏")));
+        var dispatcher = Build(new ThrowingExtractor(new InvalidOperationException(message)));
 
         var result = await dispatcher.ExtractAsync(new byte[] { 1 }, "a.docx", Limits, default);
 
         Assert.False(result.Success);
-        Assert.Equal("文件解析失败：zip 已损坏", result.Error);
+        Assert.Equal(expected, result.Error);
+        Assert.DoesNotContain(message, result.Error);
+    }
+
+    [Fact]
+    public async Task 加密类异常优先映射为解除保护提示()
+    {
+        var dispatcher = Build(new ThrowingExtractor(new System.Security.Cryptography.CryptographicException("bad padding")));
+
+        var result = await dispatcher.ExtractAsync(new byte[] { 1 }, "a.docx", Limits, default);
+
+        Assert.False(result.Success);
+        Assert.Equal("文件已加密或受密码保护，请先解除保护后再上传", result.Error);
+        Assert.DoesNotContain("bad padding", result.Error);
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(InvalidDataException))]
+    public async Task IO与数据异常映射为重导提示(Type exceptionType)
+    {
+        var error = (Exception)Activator.CreateInstance(exceptionType)!;
+        var dispatcher = Build(new ThrowingExtractor(error));
+
+        var result = await dispatcher.ExtractAsync(new byte[] { 1 }, "a.docx", Limits, default);
+
+        Assert.False(result.Success);
+        Assert.Equal("文件已损坏或格式不受支持，请重新导出后再上传", result.Error);
     }
 
     [Fact]

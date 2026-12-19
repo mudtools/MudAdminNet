@@ -142,6 +142,24 @@ public sealed class DocumentTextExtractorPipelineTests
     }
 
     [Fact]
+    public async Task 页数超上限应产出前N页并给出截断提示()
+    {
+        // 文字层 PDF：走 TextLayer 路径，不触发 OCR；页数上限截断不得被误判为字符截断
+        var engine = new FakeOcrEngine { IsAvailable = true };
+
+        var result = await Create(engine)
+            .ExtractAsync(BuildTextPdf(3), "三页.pdf", Limits with { MaxPdfPages = 2 });
+
+        Assert.True(result.Success, result.Error);
+        Assert.True(result.Truncated);
+        Assert.Contains("仅解析前 2 页", result.Note);
+        Assert.Contains("Page 1", result.Text);
+        Assert.Contains("Page 2", result.Text);
+        Assert.DoesNotContain("Page 3", result.Text);
+        Assert.Equal(0, engine.Calls);
+    }
+
+    [Fact]
     public async Task OCR行置信度应贯通到片段与诊断()
     {
         var engine = new FakeOcrEngine
@@ -274,6 +292,19 @@ public sealed class DocumentTextExtractorPipelineTests
         for (var index = 0; index < pages; index++)
         {
             builder.AddPage(PageSize.A4);
+        }
+        return builder.Build();
+    }
+
+    /// <summary>N 页文字层 PDF，每页正文带页号（验证页序与页数截断）。</summary>
+    private static byte[] BuildTextPdf(int pages)
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        for (var index = 1; index <= pages; index++)
+        {
+            builder.AddPage(PageSize.A4).AddText($"Page {index} body", 12,
+                new PdfPoint(25, 700), font);
         }
         return builder.Build();
     }

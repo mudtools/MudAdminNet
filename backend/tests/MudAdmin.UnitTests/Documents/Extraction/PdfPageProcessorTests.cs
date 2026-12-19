@@ -105,6 +105,49 @@ public sealed class PdfPageProcessorTests
     }
 
     [Fact]
+    public async Task 乱码页OCR无产出时保留原文字层且不登记已清空()
+    {
+        var engine = new FakeOcrEngine
+        {
+            IsAvailable = true,
+            Handler = _ => new OcrRecognitionResult(string.Empty, DocumentOcrFailureKind.NoTextFound),
+        };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(1, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(BuildPdf("(cid:123)"));
+        var page = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 100, 100, 100, 100);
+
+        var outcome = await processor.ProcessRenderedPageAsync(page, image, Limits, budget, default);
+
+        Assert.Equal("TextLayer", outcome.TextSource);
+        Assert.Contains("(cid:123)", outcome.Sections[0].Text);
+        Assert.Contains("garbled-kept-original", outcome.Reasons());
+        Assert.DoesNotContain("garbled-cleared", outcome.Reasons());
+        Assert.Contains(1, outcome.Tally.GarbledKept);
+    }
+
+    [Fact]
+    public async Task 乱码页预算耗尽时保留原文并标记预算跳过()
+    {
+        var engine = new FakeOcrEngine { IsAvailable = true };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(0, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(BuildPdf("(cid:123)"));
+        var page = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 100, 100, 100, 100);
+
+        var outcome = await processor.ProcessRenderedPageAsync(page, image, Limits, budget, default);
+
+        Assert.Equal(1, outcome.BudgetSkipped);
+        Assert.Equal("TextLayer", outcome.TextSource);
+        Assert.Contains("(cid:123)", outcome.Sections[0].Text);
+        Assert.Contains("budget-exhausted", outcome.Reasons());
+        Assert.Contains("garbled-kept-original", outcome.Reasons());
+        Assert.Equal(0, engine.Calls);
+    }
+
+    [Fact]
     public void 表格预算不足时逐表降级并记录一次原因()
     {
         var budget = new PdfExtractionBudget(1, 0, TimeProvider.System);

@@ -13,23 +13,31 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// </summary>
 internal static class BitmapOps
 {
-    /// <summary>解码图片；失败返回 null（调用方按该页不可读处理）。</summary>
-    public static SKBitmap? Decode(ReadOnlySpan<byte> bytes)
+    /// <summary>
+    /// 解码图片：先读头做像素守卫，超限时直接放弃（不分配全图，避免解压炸弹）；失败返回 null（调用方按该页不可读处理）。
+    /// <para>当前 SkiaSharp 编码链不支持缩放解码（<c>GetPixels</c> 对非原尺寸返回 InvalidScale），
+    /// “全图分配后再缩放”会重现炸弹风险，因此这里只放行上限内图片。</para>
+    /// </summary>
+    public static SKBitmap? Decode(ReadOnlySpan<byte> bytes, long maxPixels = OcrImageSize.MaxPixels)
     {
         if (bytes.IsEmpty)
         {
             return null;
         }
         using var data = SKData.CreateCopy(bytes.ToArray());
+        using var codec = SKCodec.Create(data);
+        if (codec is null || !OcrImageSize.IsWithinLimit(codec.Info.Width, codec.Info.Height, maxPixels))
+        {
+            return null;
+        }
         var bitmap = SKBitmap.Decode(data);
         return bitmap is { Width: > 0, Height: > 0 } ? bitmap : null;
     }
 
     /// <summary>
-    /// 按目标尺寸解码（codec 支持缩小解码时直接产出小图，避免先解码全图再缩放）。
-    /// <para>不支持缩小解码的编码器退回全图解码 + Canvas 缩放；像素规模超限时直接放弃，避免解压炸弹。</para>
+    /// 按目标尺寸解码；失败时若原图在上限内则退回全图解码 + Canvas 缩放，超限直接放弃（不分配全图）。
     /// </summary>
-    public static SKBitmap? Decode(SKCodec codec, int width, int height)
+    public static SKBitmap? Decode(SKCodec codec, int width, int height, long maxPixels = OcrImageSize.MaxPixels)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bitmap = new SKBitmap(info);
@@ -40,7 +48,7 @@ internal static class BitmapOps
         }
         bitmap.Dispose();
         // 个别编码器不支持按目标尺寸解码：仅在已确认像素规模安全时退回全图解码 + Canvas 缩放。
-        if (!OcrImageSize.IsWithinLimit(codec.Info.Width, codec.Info.Height))
+        if (!OcrImageSize.IsWithinLimit(codec.Info.Width, codec.Info.Height, maxPixels))
         {
             return null;
         }

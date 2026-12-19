@@ -45,6 +45,28 @@ public sealed class PaddleOcrEngineTests
     }
 
     [Theory]
+    [InlineData(200, 200, 100_000, true)]
+    [InlineData(400, 400, 100_000, false)]
+    public void 可选像素上限应生效(int width, int height, long maxPixels, bool withinLimit)
+        => Assert.Equal(withinLimit, OcrImageSize.IsWithinLimit(width, height, maxPixels));
+
+    [Fact]
+    public void 非正上限一律不放行并按无法缩放处理()
+    {
+        Assert.False(OcrImageSize.IsWithinLimit(10, 10, 0));
+        Assert.Equal((0, 0), OcrImageSize.Fit(10, 10, 0));
+    }
+
+    [Fact]
+    public void 可选上限下超限尺寸应缩小到该上限内()
+    {
+        var (width, height) = OcrImageSize.Fit(1000, 1000, 1000);
+
+        Assert.True(OcrImageSize.IsWithinLimit(width, height, 1000));
+        Assert.Equal((31, 31), (width, height));
+    }
+
+    [Theory]
     [InlineData(0, 1, false)]   // 未显式设置：保持组件默认，GPU 后端才有自动 16 行批处理
     [InlineData(1, 1, true)]
     [InlineData(16, 16, true)]

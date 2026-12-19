@@ -38,28 +38,22 @@ internal sealed class WordFormatExtractor : IDocumentFormatExtractor
             buffer.Clear();
         }
 
-        foreach (var paragraph in document.Paragraphs)
+        foreach (var element in document.BodyElements)
         {
-            var text = paragraph.Text ?? string.Empty;
-            var paragraphLevel = TryHeadingLevel(paragraph);
-            if (paragraphLevel is not null && !string.IsNullOrWhiteSpace(text)
-                && HeadingGuards.IsPlausibleHeading(text))
+            switch (element)
             {
-                Flush();
-                level = paragraphLevel;
-                heading = text.Trim();
-                buffer.Add(text);
-            }
-            else
-            {
-                buffer.Add(text);
-            }
-        }
-        foreach (var table in document.Tables)
-        {
-            foreach (var row in table.Rows)
-            {
-                buffer.Add(string.Join('\t', row.GetTableCells().Select(cell => cell.GetText())));
+                case XWPFParagraph paragraph:
+                    AppendParagraph(paragraph, buffer, ref heading, ref level, Flush);
+                    break;
+                case XWPFTable table:
+                    // 表格前后各 Flush 一次：段落与表格独立成段，且严格保持文档原位顺序
+                    Flush();
+                    foreach (var row in table.Rows)
+                    {
+                        buffer.Add(string.Join('\t', row.GetTableCells().Select(cell => cell.GetText())));
+                    }
+                    Flush();
+                    break;
             }
         }
         Flush();
@@ -67,6 +61,26 @@ internal sealed class WordFormatExtractor : IDocumentFormatExtractor
         return sections.Count == 0
             ? DocumentTextResult.Fail("文件未包含可提取的文本")
             : DocumentResultBuilder.BuildFromSections(sections, limits);
+    }
+
+    /// <summary>按既有样式规则把段落文本并入缓冲；命中标题时先切段并更新当前标题上下文。</summary>
+    private static void AppendParagraph(XWPFParagraph paragraph, List<string> buffer, ref string? heading,
+        ref int? level, Action flush)
+    {
+        var text = paragraph.Text ?? string.Empty;
+        var paragraphLevel = TryHeadingLevel(paragraph);
+        if (paragraphLevel is not null && !string.IsNullOrWhiteSpace(text)
+            && HeadingGuards.IsPlausibleHeading(text))
+        {
+            flush();
+            level = paragraphLevel;
+            heading = text.Trim();
+            buffer.Add(text);
+        }
+        else
+        {
+            buffer.Add(text);
+        }
     }
 
     /// <summary>按段落样式判定标题层级（Heading1/标题 1 等）；非标题返回 null。</summary>

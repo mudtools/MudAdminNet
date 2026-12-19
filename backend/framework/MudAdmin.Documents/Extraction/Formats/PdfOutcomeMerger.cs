@@ -17,7 +17,8 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
         var pageNumbers = Enumerable.Range(1, pipelineRun.Outcomes.Length).ToList();
         var run = new PdfPageRun();
         var sections = new List<DocumentSection>();
-        var truncated = pipelineRun.PageCountTruncated;
+        // 只承载字符截断止损；页数上限标记由最终结果表达式单独引用，不能短路归并
+        var truncated = false;
         var budgetSkipped = 0;
         var producedChars = 0;
 
@@ -89,11 +90,12 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
         var result = DocumentResultBuilder.BuildFromSections(sections, limits);
         return result with
         {
-            Truncated = truncated || result.Truncated,
+            Truncated = pipelineRun.PageCountTruncated || truncated || result.Truncated,
             OcrPages = distinctOcrPages,
             LayoutApplied = run.StructurePages > 0,
             UnreadablePages = unreadable,
-            Note = PdfOcrLadder.BuildNote(unreadable, budgetSkipped, run),
+            Note = PdfOcrLadder.BuildNote(unreadable, budgetSkipped, run,
+                pipelineRun.PageCountTruncated, limits.MaxPdfPages, truncated),
             Diagnostics = run.ToDiagnostics(limits),
         };
     }

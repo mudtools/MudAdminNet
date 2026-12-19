@@ -108,6 +108,60 @@ public sealed class FormatExtractorTests
         Assert.Equal("文件未包含可提取的文本", result.Error);
     }
 
+    [Fact]
+    public async Task Word按文档顺序保留段落与表格交错()
+    {
+        using var document = new XWPFDocument();
+        document.CreateParagraph().CreateRun().SetText("开头段落");
+        var table = document.CreateTable(1, 2);
+        table.GetRow(0).GetCell(0).SetText("姓名");
+        table.GetRow(0).GetCell(1).SetText("张三");
+        document.CreateParagraph().CreateRun().SetText("结尾段落");
+        using var stream = new MemoryStream();
+        document.Write(stream);
+
+        var result = await new WordFormatExtractor().ExtractAsync(stream.ToArray(), "a.docx", Limits, default);
+
+        Assert.True(result.Success);
+        Assert.Equal(3, result.Sections.Count);
+        Assert.Contains("开头段落", result.Sections[0].Text);
+        Assert.Contains("姓名", result.Sections[1].Text);
+        Assert.Contains("张三", result.Sections[1].Text);
+        Assert.Contains("结尾段落", result.Sections[2].Text);
+    }
+
+    [Fact]
+    public async Task Pptx超出页数上限应截断并给出提示()
+    {
+        var bytes = BuildPptx(
+            ("ppt/slides/slide1.xml", "第一页"),
+            ("ppt/slides/slide2.xml", "第二页"),
+            ("ppt/slides/slide3.xml", "第三页"));
+
+        var result = await new PowerPointFormatExtractor()
+            .ExtractAsync(bytes, "a.pptx", Limits with { MaxPdfPages = 2 }, default);
+
+        Assert.True(result.Success);
+        Assert.True(result.Truncated);
+        Assert.Equal(2, result.Sections.Count);
+        Assert.Contains("仅解析前 2 页", result.Note);
+    }
+
+    [Fact]
+    public async Task Pptx字符超上限时应截断并给出提示()
+    {
+        var bytes = BuildPptx(
+            ("ppt/slides/slide1.xml", "第一页正文"),
+            ("ppt/slides/slide2.xml", "第二页正文"));
+
+        var result = await new PowerPointFormatExtractor()
+            .ExtractAsync(bytes, "a.pptx", Limits with { MaxChars = 5 }, default);
+
+        Assert.True(result.Success);
+        Assert.True(result.Truncated);
+        Assert.Contains("字符上限", result.Note);
+    }
+
     private static byte[] BuildPptx(params (string Path, string Text)[] slides)
     {
         using var stream = new MemoryStream();

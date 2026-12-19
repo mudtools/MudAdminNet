@@ -65,16 +65,26 @@ internal sealed class PdfOcrLadder(IDocumentOcrEngine ocrEngine)
     }
 
     /// <summary>
-    /// 附加提示：不可读页 + 因预算未处理页数 + 乱码页处理结果，均无时返回 null；版面降级原因只进诊断与日志，不进用户文案。
+    /// 附加提示：截断（页数/字符）+ 不可读页 + 因预算未处理页数 + 乱码页处理结果，均无时返回 null；版面降级原因只进诊断与日志，不进用户文案。
     /// </summary>
-    public static string? BuildNote(List<int> unreadablePages, int budgetSkipped, PdfPageRun run)
+    public static string? BuildNote(List<int> unreadablePages, int budgetSkipped, PdfPageRun run,
+        bool pageCountTruncated = false, int pageCountLimit = 0, bool charTruncated = false)
     {
         const int maxListed = 10;
         string Join(List<int> pages) => pages.Count <= maxListed
             ? string.Join('、', pages)
             : string.Join('、', pages.Take(maxListed)) + " 等";
 
-        var parts = new List<string>(4);
+        var parts = new List<string>(6);
+        // 截断属高优先级信息，置于最前：用户必须先知道结果不完整，再看缺了哪些页
+        if (pageCountTruncated)
+        {
+            parts.Add($"文档页数超出上限，仅解析前 {pageCountLimit} 页");
+        }
+        if (charTruncated)
+        {
+            parts.Add("已超出字符上限，仅保留前段内容");
+        }
         if (unreadablePages.Count > 0)
         {
             var listed = Join(unreadablePages);

@@ -38,6 +38,24 @@ public sealed class PdfOutcomeMergerTests
         Assert.True(result.Success);
         Assert.True(result.Truncated);
         Assert.True(overflow.IsCancellationRequested);
+        Assert.Contains("字符上限", result.Note);
+    }
+
+    [Fact]
+    public void 页数截断仍应产出前N页并标记提示()
+    {
+        using var overflow = new CancellationTokenSource();
+        var run = new PdfPipelineRun([Outcome(1, "第一页内容"), Outcome(2, "第二页内容")], [1, 2], true);
+
+        var result = Merge(run, overflow, maxPdfPages: 2);
+
+        Assert.True(result.Success);
+        Assert.Contains("第一页内容", result.Text);
+        Assert.Contains("第二页内容", result.Text);
+        Assert.True(result.Truncated);
+        Assert.Contains("仅解析前 2 页", result.Note);
+        // 页数截断不得触发字符止损，否则流水线会被误取消
+        Assert.False(overflow.IsCancellationRequested);
     }
 
     [Fact]
@@ -66,12 +84,12 @@ public sealed class PdfOutcomeMergerTests
     }
 
     private static DocumentTextResult Merge(PdfPipelineRun run, CancellationTokenSource overflow,
-        int maxChars = 10_000, bool engineAvailable = true)
+        int maxChars = 10_000, bool engineAvailable = true, int maxPdfPages = 10)
     {
         var clock = TimeProvider.System;
         var merger = new PdfOutcomeMerger(clock, NullLogger.Instance);
-        return merger.Merge(run, Limits with { MaxChars = maxChars }, engineAvailable,
-            clock.GetTimestamp(), overflow);
+        return merger.Merge(run, Limits with { MaxChars = maxChars, MaxPdfPages = maxPdfPages },
+            engineAvailable, clock.GetTimestamp(), overflow);
     }
 
     private static PdfPageOutcome Outcome(int page, string text)

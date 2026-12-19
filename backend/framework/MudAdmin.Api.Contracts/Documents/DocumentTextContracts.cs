@@ -143,5 +143,14 @@ public static class DocumentExtractionPipeline
     public const int Version2 = 2;
 
     /// <summary>第 3 版：并发页面流水线 + 分级预算 + 置信度诊断；图形/表格/印章区域必产出。</summary>
-    public const int Version = 3;
+    public const int Version3 = 3;
+
+    /// <summary>
+    /// 第 4 版：截断口径统一（页数/字符分别提示）、跨页表格连续合并修正、
+    /// 超大图超限直接放弃该页、乱码页 OCR 空产出保留原文、Word 段落与表格按文档顺序产出。
+    /// </summary>
+    public const int Version4 = 4;
+
+    /// <summary>当前抽取流水线版本。</summary>
+    public const int Version = 4;
 }

@@ -35,14 +35,13 @@ internal sealed class PowerPointFormatExtractor : IDocumentFormatExtractor
         }
 
         var sections = new List<DocumentSection>();
-        var truncated = false;
-        foreach (var (name, order) in slides)
+        // 页数按幻灯片计（空页也占额度）；字符用累计量判截断，避免每页重算 O(n²)
+        var pageLimit = Math.Max(1, limits.MaxPdfPages);
+        var pageCountTruncated = slides.Count > pageLimit;
+        var charTruncated = false;
+        var totalChars = 0;
+        foreach (var (name, order) in slides.Take(pageLimit))
         {
-            if (sections.Count + 1 > limits.MaxPdfPages)
-            {
-                truncated = true;
-                break;
-            }
             var entry = archive.GetEntry(name);
             if (entry is null)
             {
@@ -59,9 +58,10 @@ internal sealed class PowerPointFormatExtractor : IDocumentFormatExtractor
                 continue;
             }
             sections.Add(new DocumentSection(body, Heading: $"第 {order} 页", HeadingLevel: 1, Page: order));
-            if (sections.Sum(section => section.Text.Length) > limits.MaxChars)
+            totalChars += body.Length;
+            if (totalChars > limits.MaxChars)
             {
-                truncated = true;
+                charTruncated = true;
                 break;
             }
         }
@@ -69,7 +69,26 @@ internal sealed class PowerPointFormatExtractor : IDocumentFormatExtractor
         var result = sections.Count == 0
             ? DocumentTextResult.Fail("文件未包含可提取的文本")
             : DocumentResultBuilder.BuildFromSections(sections, limits);
-        return truncated && result.Success ? result with { Truncated = true } : result;
+        if (!pageCountTruncated && !charTruncated)
+        {
+            return result;
+        }
+        return result.Success ? result with { Truncated = true, Note = BuildTruncationNote(pageLimit, pageCountTruncated, charTruncated) } : result;
+    }
+
+    /// <summary>截断提示与 PDF 口径一致：先页数、后字符，两者同时成立用分号连接。</summary>
+    private static string BuildTruncationNote(int pageLimit, bool pageCountTruncated, bool charTruncated)
+    {
+        var parts = new List<string>(2);
+        if (pageCountTruncated)
+        {
+            parts.Add($"文档页数超出上限，仅解析前 {pageLimit} 页");
+        }
+        if (charTruncated)
+        {
+            parts.Add("已超出字符上限，仅保留前段内容");
+        }
+        return string.Join('；', parts);
     }
 
     /// <summary>解析 <c>ppt/slides/slide{N}.xml</c> 的页序；非幻灯片条目返回 0。</summary>

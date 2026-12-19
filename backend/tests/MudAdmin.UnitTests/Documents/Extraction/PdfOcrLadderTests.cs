@@ -72,6 +72,25 @@ public sealed class PdfOcrLadderTests
     }
 
     [Fact]
+    public void 页数截断提示单独成句且指向实际页数上限()
+    {
+        var note = PdfOcrLadder.BuildNote([], 0, new PdfPageRun(), pageCountTruncated: true,
+            pageCountLimit: 2);
+
+        Assert.Equal("文档页数超出上限，仅解析前 2 页", note);
+    }
+
+    [Fact]
+    public void 字符截断与页数截断并存时截断提示置于最前()
+    {
+        var note = PdfOcrLadder.BuildNote([3], 0, new PdfPageRun(), pageCountTruncated: true,
+            pageCountLimit: 2, charTruncated: true);
+
+        Assert.StartsWith("文档页数超出上限，仅解析前 2 页；已超出字符上限，仅保留前段内容", note);
+        Assert.EndsWith("第 3 页未能识别文字，内容可能不完整", note);
+    }
+
+    [Fact]
     public void 乱码页提示区分已改用图像识别与保留原文字层()
     {
         var run = new PdfPageRun();

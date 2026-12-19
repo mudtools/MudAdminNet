@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction.Formats;
 
@@ -64,9 +66,40 @@ internal sealed partial class DocumentExtractionDispatcher(
         {
             // 第三方解析异常收口为可读文案（加密/损坏/不支持版本），不把原始堆栈透给用户
             Log.ExtractionFailed(logger, ex);
-            return DocumentTextResult.Fail($"文件解析失败：{ex.Message}");
+            return DocumentTextResult.Fail(BuildParseError(ex));
         }
     }
+
+    /// <summary>
+    /// 将第三方解析异常映射为稳定的中文用户文案。
+    /// 只按类型与消息关键字分类，绝不回传异常原文，避免把 NPOI/PdfPig 内部细节透给前端。
+    /// </summary>
+    private static string BuildParseError(Exception exception)
+    {
+        var type = exception.GetType();
+        if (typeof(CryptographicException).IsAssignableFrom(type))
+        {
+            return "文件已加密或受密码保护，请先解除保护后再上传";
+        }
+        if (typeof(IOException).IsAssignableFrom(type) || typeof(InvalidDataException).IsAssignableFrom(type))
+        {
+            return "文件已损坏或格式不受支持，请重新导出后再上传";
+        }
+
+        var message = exception.Message ?? string.Empty;
+        if (ContainsAny(message, "password", "encrypted", "加密", "密码"))
+        {
+            return "文件已加密或受密码保护，请先解除保护后再上传";
+        }
+        if (ContainsAny(message, "corrupt", "invalid", "损坏", "无法读取"))
+        {
+            return "文件已损坏或格式不受支持，请重新导出后再上传";
+        }
+        return "文件解析失败，请确认文件完整后重试或改用其他格式";
+    }
+
+    private static bool ContainsAny(string message, params string[] keywords)
+        => keywords.Any(keyword => message.Contains(keyword, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>抽取分派结构化日志（[LoggerMessage] 源生成，禁止手写 LogXxx）。</summary>
     private static partial class Log

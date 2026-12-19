@@ -25,6 +25,9 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
     private readonly IDocumentTextExtractor _inner;
     private readonly DocumentExtractionLimits _defaultLimits;
     private readonly ConcurrentDictionary<string, Entry> _cache = new(StringComparer.Ordinal);
+
+    // 同键在途任务：并发请求同一文档时只真正解析一次，其余等待方共享结果，避免扫描件 OCR 被并发触发多遍
+    private readonly ConcurrentDictionary<string, Lazy<Task<DocumentTextResult>>> _inFlight = new(StringComparer.Ordinal);
     private long _size;
 
     public CachedDocumentTextExtractor(IDocumentTextExtractor inner, IOptions<AiOptions> options)
@@ -54,9 +57,22 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
             return cached.Result;
         }
 
-        var result = await _inner.ExtractAsync(content, fileName, limits, ct).ConfigureAwait(false);
-        Store(key, result);
-        return result;
+        // 单飞：同键并发只派发一次内层解析。注意此处共享首位调用方的 CancellationToken——
+        // 若首个请求被取消，后续等待方会一并收到取消；失败（含取消）会在 finally 中移除占位，允许重试
+        var pending = _inFlight.GetOrAdd(key,
+            _ => new Lazy<Task<DocumentTextResult>>(
+                () => _inner.ExtractAsync(content, fileName, limits, ct),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+        try
+        {
+            var result = await pending.Value.ConfigureAwait(false);
+            Store(key, result);
+            return result;
+        }
+        finally
+        {
+            _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<DocumentTextResult>>>(key, pending));
+        }
     }
 
     private static string BuildKey(ReadOnlySpan<byte> content, string fileName, DocumentExtractionLimits limits)

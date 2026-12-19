@@ -57,9 +57,10 @@ internal static partial class CrossPageSectionMerger
         int index, ref DocumentSection current)
     {
         var guard = 0;
+        var cursorPage = current.Page;
         while (guard++ < sections.Count)
         {
-            var nextIndex = FindNextPageIndex(sections, removed, index, current.Page);
+            var nextIndex = FindNextPageIndex(sections, removed, index, cursorPage);
             if (nextIndex < 0 || !IsTable(sections[nextIndex]))
             {
                 return;
@@ -77,6 +78,8 @@ internal static partial class CrossPageSectionMerger
             };
             sections[index] = current;
             removed[nextIndex] = true;
+            // 已吸收到该页，下一次从该页继续找它的下一页，否则游标停留起始页导致多页断链
+            cursorPage = next.Page;
         }
     }
 
