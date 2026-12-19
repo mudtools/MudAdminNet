@@ -8,14 +8,14 @@ namespace MudAdmin.Domain.System;
 /// AI 提示词资产（sys_ai_prompt）。PromptKey 创建后稳定不变，正文与模型指令分离；
 /// 已发布智能体保存正文快照，因此后续修改或逻辑删除不影响历史版本。
 /// </summary>
-public sealed class SysAiPrompt : ConcurrencyEntity, IAggregateRoot
+public sealed partial class SysAiPrompt : ConcurrencyEntity, IAggregateRoot
 {
     public const int MaxPromptKeyLength = 100;
     public const int MaxNameLength = 100;
     public const int MaxContentLength = 100_000;
     public const int MaxRemarkLength = 500;
 
-    private static readonly Regex KeyPattern = new("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled);
+    private static readonly Regex KeyPattern = GetKeyPatternRegex();
 
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
@@ -108,4 +108,7 @@ public sealed class SysAiPrompt : ConcurrencyEntity, IAggregateRoot
         var value = remark.Trim();
         return value.Length > MaxRemarkLength ? value[..MaxRemarkLength] : value;
     }
+
+    [GeneratedRegex("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled)]
+    private static partial Regex GetKeyPatternRegex();
 }

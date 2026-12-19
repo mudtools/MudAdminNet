@@ -3,21 +3,43 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.DocumentLibrary.Domain;
 
+/// <summary>文档分类聚合：维护树形层级与内置分类不可变约束。</summary>
 public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
 {
+    /// <summary>分类树最大层级。</summary>
     public const int MaxDepth = 8;
 
+    /// <summary>分类主键。</summary>
     public long Id { get; set; }
+
+    /// <summary>父分类主键；0 表示根级分类。</summary>
     public long ParentId { get; set; }
+
+    /// <summary>分类名称。</summary>
     public string Name { get; set; } = "";
+
+    /// <summary>分类编码（大写）。</summary>
     public string Code { get; set; } = "";
+
+    /// <summary>分类展示色。</summary>
     public string? Color { get; set; }
+
+    /// <summary>分类图标标识。</summary>
     public string? Icon { get; set; }
+
+    /// <summary>同级排序值。</summary>
     public int Sort { get; set; }
+
+    /// <summary>分类描述。</summary>
     public string? Description { get; set; }
+
+    /// <summary>是否内置分类（1 为内置，禁止修改与删除）。</summary>
     public int IsSystem { get; set; }
+
+    /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
+    /// <summary>新建分类，编码统一为大写；层级有效性由调用方另行校验。</summary>
     public static DocumentCategory Create(long parentId, string name, string code, string? color, string? icon,
         int sort, string? description, DateTime nowUtc)
     {
@@ -36,6 +58,7 @@ public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
         };
     }
 
+    /// <summary>更新分类信息并校验目标父节点，防止环与超深层级。</summary>
     public void Update(string name, string code, string? color, string? icon, int sort, string? description,
         long newParentId, IReadOnlyCollection<DocumentCategory> allCategories)
     {
@@ -51,6 +74,7 @@ public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
         ParentId = newParentId;
     }
 
+    /// <summary>拒绝修改或删除内置分类。</summary>
     public void EnsureMutable()
     {
         if (IsSystem == 1)
@@ -59,6 +83,7 @@ public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
         }
     }
 
+    /// <summary>写入调用方期望的并发版本，供仓储 CAS 校验。</summary>
     public void MarkExpectedVersion(int? expectedVersion)
     {
         if (expectedVersion is not { } version || version < 1)
@@ -68,6 +93,7 @@ public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
         Version = version;
     }
 
+    /// <summary>校验移动后的父节点：禁止环，且整棵子树不得超出最大层级。</summary>
     public static void ValidatePlacement(long categoryId, long parentId,
         IReadOnlyCollection<DocumentCategory> allCategories)
     {
@@ -121,6 +147,7 @@ public sealed class DocumentCategory : AuditableEntity, IAggregateRoot
         }
     }
 
+    /// <summary>校验名称与编码非空且长度合规。</summary>
     private static void ValidateText(string name, string code)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 100)

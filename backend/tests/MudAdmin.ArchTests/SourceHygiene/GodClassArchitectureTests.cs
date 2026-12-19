@@ -477,12 +477,15 @@ public sealed class GodClassArchitectureTests
         ["PdfPageProcessor"] = 200,
         ["PdfLayoutTablePipeline"] = 350,
         ["PdfOcrLadder"] = 350,
-        ["PdfSealRecognizer"] = 350,
-        ["PdfRegionSemanticDescriber"] = 350,
+        ["PdfSealRecognizer"] = 110,
+        ["SealAppendContext"] = 15,
+        ["PdfRegionSemanticDescriber"] = 99,
         ["DocumentRegionDescriberAdapter"] = 300,
         ["PlainTextFormatExtractor"] = 450,
         ["WordFormatExtractor"] = 450,
-        ["ExcelFormatExtractor"] = 450,
+        ["ExcelFormatExtractor"] = 130,
+        ["ExcelHeaderDetector"] = 140,
+        ["ExtractionAccumulator"] = 22,
         ["PowerPointFormatExtractor"] = 450,
         ["ImageFormatExtractor"] = 86,
         ["PdfFormatExtractor"] = 30,
@@ -508,7 +511,8 @@ public sealed class GodClassArchitectureTests
         ["ExcelColumnMap"] = 23,
         ["ExcelDateFormat"] = 47,
         ["ExcelExporter"] = 237,
-        ["ExcelImporter"] = 279,
+        ["ExcelImporter"] = 211,
+        ["CellTypeConverter"] = 26,
         ["ExcelValueFormatter"] = 53,
         ["CachedDocumentTextExtractor"] = 103,
         ["CrossPageSectionMerger"] = 190,
@@ -529,7 +533,7 @@ public sealed class GodClassArchitectureTests
         ["RegionOrderer"] = 47,
         ["TextSpan"] = 20,
         ["OcrImageSize"] = 20,
-        ["PaddleOcrEngine"] = 193,
+        ["PaddleOcrEngine"] = 176,
         ["LayoutModelRegistry"] = 73,
         ["OcrModelRegistry"] = 164,
         ["PdfRegionAssembler"] = 221,
@@ -593,7 +597,7 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> DocumentsMethodLengthWhitelist = new(StringComparer.Ordinal)
     {
-        ["Excel/ExcelImporter.cs#TryConvert"] = 131,
+        // 存量超限方法已拆分降到上限内（Assemble/FromPdfAsync/TryConvert），当前无登记项
     };
 
     /// <summary>G-GOD-4（文档模块）：全部登记方法的单方法有效行不超过上限或白名单登记值。</summary>

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Reflection;
 
 using Microsoft.Extensions.Options;
@@ -208,135 +208,27 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
             return true;
         }
 
+        // bool（是/否、1/0）与 enum（名称/数值、忽略大小写）语义特殊，保留特判
+        if (type == typeof(bool))
+        {
+            return TryConvertBoolean(label, text, out value, out reason);
+        }
+
+        if (type.IsEnum)
+        {
+            return TryConvertEnum(type, label, text, out value, out reason);
+        }
+
+        if (!CellTypeConverter.Converters.TryGetValue(type, out var converter))
+        {
+            reason = $"该类型未支持导入转换：{type.Name}";
+            return false;
+        }
+
         try
         {
-            if (type == typeof(string))
-            {
-                value = label;
-                return true;
-            }
-
-            if (type.IsEnum)
-            {
-                if (Enum.TryParse(type, label, true, out var parsed))
-                {
-                    value = parsed;
-                    return true;
-                }
-
-                reason = $"不是有效的枚举值：{text}";
-                return false;
-            }
-
-            if (type == typeof(bool))
-            {
-                if (label is "1" or "0" || string.Equals(label, "true", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(label, "false", StringComparison.OrdinalIgnoreCase)
-                    || label is "是" or "否")
-                {
-                    value = label is "1" or "是" || string.Equals(label, "true", StringComparison.OrdinalIgnoreCase);
-                    return true;
-                }
-
-                reason = $"不是有效的布尔值（应为 是/否、true/false 或 1/0）：{text}";
-                return false;
-            }
-
-            if (type == typeof(DateTime))
-            {
-                value = DateTime.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(DateOnly))
-            {
-                value = DateOnly.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(TimeOnly))
-            {
-                value = TimeOnly.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(TimeSpan))
-            {
-                value = TimeSpan.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(Guid))
-            {
-                value = Guid.Parse(label);
-                return true;
-            }
-
-            if (type == typeof(int))
-            {
-                value = int.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(uint))
-            {
-                value = uint.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(long))
-            {
-                value = long.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(ulong))
-            {
-                value = ulong.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(short))
-            {
-                value = short.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(ushort))
-            {
-                value = ushort.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(byte))
-            {
-                value = byte.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(sbyte))
-            {
-                value = sbyte.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(decimal))
-            {
-                value = decimal.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(double))
-            {
-                value = double.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (type == typeof(float))
-            {
-                value = float.Parse(label, CultureInfo.InvariantCulture);
-                return true;
-            }
+            value = converter(label);
+            return true;
         }
         catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException
                                        or InvalidCastException)
@@ -344,8 +236,37 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
             reason = $"数据格式不正确：{text}";
             return false;
         }
+    }
 
-        reason = $"该类型未支持导入转换：{type.Name}";
+    /// <summary>布尔：仅接受 是/否、true/false、1/0（忽略大小写），失败文案保持用户可见口径。</summary>
+    private static bool TryConvertBoolean(string label, string? text, out object? value, out string reason)
+    {
+        if (label is "1" or "0" || string.Equals(label, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(label, "false", StringComparison.OrdinalIgnoreCase)
+            || label is "是" or "否")
+        {
+            value = label is "1" or "是" || string.Equals(label, "true", StringComparison.OrdinalIgnoreCase);
+            reason = string.Empty;
+            return true;
+        }
+
+        value = null;
+        reason = $"不是有效的布尔值（应为 是/否、true/false 或 1/0）：{text}";
+        return false;
+    }
+
+    /// <summary>枚举：名称或数值均可，忽略大小写；失败文案保持用户可见口径。</summary>
+    private static bool TryConvertEnum(Type type, string label, string? text, out object? value, out string reason)
+    {
+        if (Enum.TryParse(type, label, true, out var parsed))
+        {
+            value = parsed;
+            reason = string.Empty;
+            return true;
+        }
+
+        value = null;
+        reason = $"不是有效的枚举值：{text}";
         return false;
     }
 }

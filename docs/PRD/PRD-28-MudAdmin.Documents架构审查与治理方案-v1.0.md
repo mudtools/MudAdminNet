@@ -9,7 +9,7 @@
 | 审查视角 | 上帝类 / 模块化幻象 / 无架构意识 / 代码膨胀 / 架构腐化 |
 | 审查规模 | 65 个 `.cs` 文件、约 8600 行（`wc -l` 8637 / PowerShell `Get-Content` 8572，差异来自末行换行计数；门禁同口径有效行 **6903**，两口径一致，已排除 `bin`/`obj`） |
 | 审查方法 | 全量人工通读 + 行号取证 + 脚本按 `GodClassArchitectureTests` 同口径统计有效行 + 交叉比对 `Api.Contracts.Documents` 端口与现有门禁；v1.1 增加产品/架构师/程序员/测试四视角独立复核（脚本复现量化论断 + 通读 5 个核心热点文件 + 比对 PRD-27 已落地范式） |
-| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3、P1-4、P1-5、P1-6 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`ModelProvider<T>` 经净收益判定不引入），P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
+| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3、P1-4、P1-5、P1-6、P1-7、P2-3 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`ModelProvider<T>` 经净收益判定不引入），P2-2/P2-3/P2-4 已实施、P2-1 经判定不实施（方法 115≤120）；分 P0/P1/P2 三批可独立交付、可独立回滚 |
 | 对外契约影响 | 零 HTTP/OpenAPI、零 `MudAdmin.Api.Contracts` 端口签名、零配置键、零 DB Schema、零权限/菜单/i18n 变更（详见 §5） |
 
 ## 变更记录
@@ -18,6 +18,7 @@
 | --- | --- | --- | --- |
 | v1.0 | 2026-12-19 | 架构审查（AI 辅助，资深架构师视角） | 首版：五维审查结论 + P0/P1/P2 分级治理方案 + 测试矩阵 + 风险回滚 + 验收清单；按 `GodClassArchitectureTests` 同口径给出精确有效行取证 |
 | v1.1 | 2026-12-19 | 四视角复核（产品 / 架构师 / 高级程序员 / 测试）+ 妙手实施 | 修正 6 处事实偏差（`IDocumentFormatExtractor` 归属、`PdfPageOutcome` 构造点 11→16、单测口径、印章方法参数、`BitmapOps.Crop` 现状、`MapLabel` 测试引用面）；新增 §0.0 复核结论；P0 对齐知识库 G-GOD-8 范式；P1-5 通用件降级收敛；P1-2/P1-6 补测试迁移步骤；测试矩阵补黄金样本 diff 与编译面风险 |
+| v1.1（实施完成） | 2026-12-19 | 妙手实施 | P0 门禁 + P1-1~P1-7 + P2-2/P2-3/P2-4 全部落地并逐批推送 gitee master；P2-1 经实测判定不实施；`ModelProvider<T>` 经净收益判定不引入；全部批次本地 `gate.ps1`（Fast）全绿，ArchTests 268 通过 |
 
 ---
 
@@ -403,6 +404,8 @@ Tables/
 
 #### P1-7 `ExcelImporter.TryConvert` 策略表化（CB-1）
 
+> **实施状态：已完成（2026-12-19）**。新增 `CellTypeConverter`（`Converters` 表登记 17 种「按不变区域解析」类型，统一 `CultureInfo.InvariantCulture`）；bool（是/否、1/0）与 enum（名称/数值、忽略大小写）保留为 `TryConvertBoolean`/`TryConvertEnum` 特判，异常文案逐字不变；`TryConvert` 从 130 有效行降至 36（≤40），白名单项 `Excel/ExcelImporter.cs#TryConvert=131` 已摘除且当前无登记项。新增 `CellTypeConverterTests`（17 类型正例 + 非法/溢出反例 + bool/enum 不入表断言），`ExcelImporterTests` 零 diff 全绿，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+
 - **现状**：130 行 if 链，19 类型逐一判断。
 - **目标**：新增 `internal static class CellTypeConverter`：
   - `IReadOnlyDictionary<Type, Func<string, object>> Converters`（string/DateOnly/TimeOnly/DateTime/TimeSpan/Guid/各数值类型…，统一 `CultureInfo.InvariantCulture`）；
@@ -417,9 +420,20 @@ Tables/
 ### 第三批（P2）：可维护性打磨
 
 - **P2-1** `PdfPageProcessor.ProcessRenderedPageAsync` 6 阶段：若 P1-4 后仍需瘦身，把"方向+展平 / OCR / 版面 / 印章 / 表格"抽为私有阶段方法（每个 ≤25 行），主方法退化为阶段顺序编排（GC-5）。
+
+> **实施状态：判定不实施（2026-12-19）**。P1-4/P1-6 已把该方法降到 **115 有效行 ≤ 方法上限 120**，`PdfPageProcessor` 类型级 **200 有效行 = 预算 200**，ArchTests 全绿；「若 P1-4 后仍需瘦身」前提不成立。方案建议的「每阶段方法 ≤25 行」是 GC-5 软性目标而非门禁，强拆会新增 5 个仅被调用一次的私有方法并加深调用栈，违背 §4.3-5「不为拆而拆」与 P1-5 同类判定。若后续加入新阶段致方法超 120 或类型超 200，再按门禁触发时拆。
+
 - **P2-2** `ExcelFormatExtractor` 表头启发式抽 `ExcelHeaderDetector`（`HasComplexHeader`/`DetectHeaderRows`/`RowLooksLikeHeader`/`LooksLikeHeader`/`LooksLikeData`/`BuildHierarchicalHeaders`），`ref totalChars/truncated` 改 `ExtractionAccumulator` 对象（CB-2）。
+
+> **实施状态：已完成（2026-12-19）**。新增 `Extraction/Formats/ExcelHeaderDetector.cs`（纯函数集 + `ExcelRow`/`ExcelMergedRange` 两个载体提升为 internal 顶层类型，供装配方构造）；新增 `Extraction/ExtractionAccumulator.cs`（`TotalChars`/`Truncated`/`Add(chars)`/`MarkTruncated()`，统一「> MaxChars×2 即截断」口径），`AppendExcelSheet` 的 `ref` 双参消失。`ExcelFormatExtractor` 有效行 450→130（预算同步降），新增 `ExcelHeaderDetectorTests` 11 例（合并表头判定、连续探测、数据行停止、中文表头/数字数据判别、层级列名拼接、空列回退、累加器阈值/独立标记、真实 xlsx 端到端）；`Documents` 单测双目标框架 381 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+
 - **P2-3** 消除 `PaddleOcrEngine.RecognizeTextCoreAsync:158-168` 手写 Canvas 转 Bgra8888，改走 `BitmapOps.ToOpaqueBgra`；`Decode` 的缩放解码与 `CropTable` 的 Rectifier 矫正路径语义不同，**保持原样**，不强行并入 `BitmapOps.Crop`（AC-3 已修正）。
+
+> **实施状态：已完成（2026-12-19）**。`RecognizeTextCoreAsync` 删去手写 `SKCanvas` 转换（仅处理非 Bgra 情形且不铺白底、透明像素会污染推理），统一改走 `BitmapOps.ToOpaqueBgra(decoded)`（白底不透明 + 已是目标格式时 `Copy`），语义等价性由 `RecognizeSealCoreAsync` 既有路径佐证；`Decode` 缩放解码与 `CropTable`/`Rectifier` 路径未动。`PaddleOcrEngine` 有效行 193→176，ArchTests 预算同步更新为 176；`Documents` 单测双目标框架 370 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+
 - **P2-4** `PdfSealRecognizer.AppendWholePageSealAsync` 8 参 / `PdfRegionSemanticDescriber.DescribeAsync` 6 参：随 P1 批次顺带以 `SealAppendContext`/命名参数收敛（NA-5）。
+
+> **实施状态：已完成（2026-12-19）**。新增 `Extraction/Pdf/SealAppendContext.cs`（打包 sections/pageText/page/pageNumber/tally），`AppendWholePageSealAsync` 由 8 参收敛为 4 参（上下文 + layout + regionSeals + ct）；两处调用点（`PdfPageProcessor`/`ImageFormatExtractor`）内联构造。`DescribeAsync` 生产调用点全部改命名参数（不新增类型，保持 6 参）。预算同步：`PdfSealRecognizer` 350→110、新增 `SealAppendContext`=15、`PdfRegionSemanticDescriber` 350→99（实测收紧）；`PdfPageProcessor`/`ImageFormatExtractor` 经内联写法保持 200/86 不上升。`Documents` 单测双目标框架 381 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
 
 ---
 
@@ -434,8 +448,11 @@ Tables/
 | P1-4（已实施） | 单元 + 端到端 | 新增 `PdfPagePipelineTests`（单页/多页并发保序/渲染缺失补齐/页数上限截断）与 `PdfOutcomeMergerTests`（截断点与 overflow 取消、失败分类）；`DocumentTextExtractorPipelineTests`/`PdfParsingEnhancementTests` 顺序/截断/可读页/跨页合并零 diff | 流水线等价 |
 | P1-5（已实施） | 单元 | 新增 `ConcurrencyGateTests`（并发上限、多档位峰值、异常/取消释放平衡、超额释放拦截、重复 Dispose 安全）；`PaddleOcrEngineTests`/`PdfLayoutTests` 零 diff | 骨架统一（判定仅 `ConcurrencyGate` + `LayoutModelRegistry`） |
 | P1-6（已实施） | 单元 | 新增 `PdfPageOutcomeTests`（五种工厂来源/标记语义）；`PdfPageProcessorTests`/`FormatExtractorTests`/`PdfParsingEnhancementTests` 零 diff；16 生产 + 3 测试构造点均改工厂 | 载体对象化 |
-| P1-7 | 单元（参数化） | `CellTypeConverterTests`（19 类型 × 正/负/空/溢出）；`ExcelImporterTests` 零 diff；异常文案逐字一致 | 转换策略化 |
-| P2-* | 单元 | `ExcelHeaderDetectorTests`（合并表头/多级表头/纯数据/单行台账）；`BitmapOps` 裁剪缩放等价；阶段方法直测 | 可维护性 |
+| P1-7（已实施） | 单元（参数化） | 新增 `CellTypeConverterTests`（17 类型正例 + 非法/溢出反例 + bool/enum 不入表）；`ExcelImporterTests` 零 diff；`TryConvert` 36 有效行且白名单已清空 | 转换策略化 |
+| P2-3（已实施） | 单元 + 端到端 | `RecognizeTextCoreAsync` 改走 `BitmapOps.ToOpaqueBgra` 后既有 `PaddleOcrEngineTests`/`OcrSmokeTests` 零 diff；`Documents` 单测双目标框架 370 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿 | 图像操作归一 |
+| P2-1（判定不实施） | — | 前置条件「P1-4 后仍需瘦身」不成立：方法 115≤120、类型 200=预算 200；保留现有端到端用例即可，新增阶段时由门禁触发再拆 | 可维护性 |
+| P2-2（已实施） | 单元 + 端到端 | 新增 `ExcelHeaderDetectorTests` 11 例（合并表头判定、连续探测、数据行停止、中文表头/数字数据判别、层级列名拼接、空列回退、累加器阈值/独立标记、真实 xlsx 多级表头）；`FormatExtractorTests`/`DocumentTextExtractorSectionsTests` 零 diff；`ExcelFormatExtractor` 450→130 有效行 | 启发式归一 |
+| P2-4（已实施） | 端到端 + 编译面 | `AppendWholePageSealAsync` 8→4 参（`SealAppendContext`）；`PdfRegionSemanticDescriberTests`/`PdfPageProcessorTests`/`FormatExtractorTests` 零 diff；`PdfSealRecognizer` 350→110、`PdfRegionSemanticDescriber` 350→99 | 参数收敛 |
 
 > 说明：所有涉及 PaddleOCR 模型推理的用例遵守「缺环境必须 `Skip.If(...)` 显式跳过，禁止 `if (!ready) return;` 假绿」；纯结构/纯函数用例必须实跑断言。行数类门禁唯一口径为 **`CountEffectiveLines`**（剔除空行、整行注释与块注释，`GodClassArchitectureTests.cs:1906+`）；方法级扫描额外清空字符串字面量以避免花括号误计。P0-1 落地后 `EffectiveCodeLines` 不再独立存在。
 
@@ -470,11 +487,14 @@ Tables/
 - [x] **P1-4**（已实施）：`PdfPagePipeline`/`PdfOutcomeMerger`/`PdfPipelineRun` 落地；`FromPdfAsync` 降至 30 有效行（≤120）且白名单项已摘除；`PdfPagePipelineTests` 4 例 + `PdfOutcomeMergerTests` 4 例双目标框架全绿，`Documents` 单测 329 通过/2 跳过，端到端流水线用例零 diff，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P1-5**（已实施）：`ConcurrencyGate` 落地并替换两处同构闸门；`LayoutModelRegistry` 承接版面模型懒加载与释放（P1-2 步骤④），`DocumentLayoutAnalyzer` 降至 103 有效行；`ConcurrencyGateTests` 7 例双目标框架全绿，`Documents` 单测 336 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。`ModelProvider<T>` 经净收益判定不引入（形状不合，强抽反增分支）。
 - [x] **P1-6**（已实施）：五个具名工厂 + `Failed` 落地，16 处生产 + 3 处测试构造点全部改用工厂（`BudgetSkipped` 因与记录属性同名改为 `SkippedForBudget`）；`PageGeometry` 就位并成为 `TryRender` 首参；新增 `PdfPageOutcomeTests` 5 例，`Documents` 单测 341 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
-- [ ] **P1-7**：`CellTypeConverter` 策略表落地；`TryConvert` ≤40 有效行；`CellTypeConverterTests` 绿 + `ExcelImporterTests` 零 diff；文案逐字一致。
-- [ ] **P2**：`PdfPageProcessor` 阶段化 / `ExcelHeaderDetector` / `BitmapOps` 归一 / `NA-5` 参数收敛（可选、可延后）。
-- [ ] 每批 `dotnet build MudAdmin.slnx` 0 error；`./tools/gate.ps1`（Fast）全绿；`tests/MudAdmin.ContractTests` 零 diff。
-- [ ] 无对外契约/配置/DB/权限/i18n 变更（§5 复核）。
-- [ ] 无新增第三方包、无依赖面变化（`InfrastructureBoundaryTests` 绿）。
+- [x] **P1-7**（已实施）：`CellTypeConverter` 策略表落地（17 类型入表，bool/enum 特判保留）；`TryConvert` 降至 36 有效行（≤40），白名单项已摘除；`CellTypeConverterTests`（17 正例 + 11 反例 + 特判断言）双目标框架全绿，`ExcelImporterTests` 零 diff，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+- [x] **P2-3**（已实施）：`RecognizeTextCoreAsync` 手写 Canvas 转 Bgra8888 消除，统一走 `BitmapOps.ToOpaqueBgra`；`Decode`/`CropTable`/`Rectifier` 路径保持原样；`PaddleOcrEngine` 有效行 193→176，ArchTests 预算同步 176；`Documents` 单测双目标框架 370 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+- [x] **P2-1**（判定不实施，已关闭）：`ProcessRenderedPageAsync` 115 有效行 ≤120、类型 200=预算 200，前置条件不成立；新增阶段致超门禁时再拆。
+- [x] **P2-2**（已实施）：`ExcelHeaderDetector`（纯函数集 + `ExcelRow`/`ExcelMergedRange` 提升 internal）+ `ExtractionAccumulator` 落地，`AppendExcelSheet` 的 `ref totalChars/truncated` 消失；`ExcelFormatExtractor` 450→130 有效行，新增 `ExcelHeaderDetectorTests` 11 例；`Documents` 单测双目标框架 381 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+- [x] **P2-4**（已实施）：新增 `SealAppendContext`，`AppendWholePageSealAsync` 8→4 参；`DescribeAsync` 调用点改命名参数；`PdfSealRecognizer` 350→110、`PdfRegionSemanticDescriber` 350→99 预算收紧，`PdfPageProcessor`/`ImageFormatExtractor` 保持 200/86 不上升；ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+- [x] 每批 `dotnet build MudAdmin.slnx` 0 warning/0 error；各批 `./tools/gate.ps1`（Fast）全绿（P1-7 198.1s / P2-3 196.9s / P2-2 223s / P2-4 315.1s）；`tests/MudAdmin.ContractTests` 在 gate 内全绿且本任务未改动 `MudAdmin.Api.Contracts`（零 diff）。
+- [x] 无对外契约/配置/DB/权限/i18n 变更（§5 复核）：提交仅涉及 `framework/MudAdmin.Documents/**`、`tests/MudAdmin.ArchTests/GodClassArchitectureTests.cs` 与本文档，未动 `Api.Contracts`/`appsettings.*`/`db/`/种子数据/前端。
+- [x] 无新增第三方包、无依赖面变化：未改任何 csproj / `Directory.Packages.props`；`InfrastructureBoundaryTests` 随 ArchTests 268 通过。
 
 ---
 

@@ -16,7 +16,10 @@ namespace MudAdmin.Modules.AiKnowledge.Domain;
 /// </summary>
 public static class AiKnowledgeMetadataSchema
 {
+    /// <summary>schema JSON 最大长度。</summary>
     public const int MaxSchemaLength = 8_000;
+
+    /// <summary>文档元数据 JSON 最大长度。</summary>
     public const int MaxMetaFieldsLength = 8_000;
 
     private static readonly JsonSerializerOptions SerializerOptions =
@@ -144,11 +147,13 @@ public static class AiKnowledgeMetadataSchema
         }
     }
 
+    /// <summary>读取字符串属性并去空白；缺失或类型不符返回 <c>null</c>。</summary>
     private static string? GetString(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()?.Trim()
             : null;
 
+    /// <summary>读取布尔属性；缺失或类型不符返回 <c>false</c>。</summary>
     private static bool GetBool(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
            && value.GetBoolean();

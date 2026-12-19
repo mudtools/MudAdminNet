@@ -40,33 +40,33 @@ internal sealed class PdfSealRecognizer(IDocumentOcrEngine ocrEngine)
     /// <summary>
     /// 整页印章兜底：仅当该页拿不到版面结构且非文字层页时跑一次整页检测——结构可用时再检测是纯成本，文字层页无识别预算会白跑推理；印章文字若已被同页正文完整包含，则不产出 <c>Seal</c> 片段，避免 <c>Text</c> 重复。
     /// </summary>
-    public async Task AppendWholePageSealAsync(List<DocumentSection> sections, string pageText,
-        DocumentLayoutPage? layout, IReadOnlyDictionary<int, string> regionSeals, DocumentPageImage page,
-        int pageNumber, PdfPageTally tally, CancellationToken ct)
+    public async Task AppendWholePageSealAsync(SealAppendContext context, DocumentLayoutPage? layout,
+        IReadOnlyDictionary<int, string> regionSeals, CancellationToken ct)
     {
         if (layout is not null || regionSeals.Count > 0)
         {
             return;
         }
-        if (!ocrEngine.IsAvailable || !page.HasGeometry)
+        if (!ocrEngine.IsAvailable || !context.Page.HasGeometry)
         {
             return;
         }
         ct.ThrowIfCancellationRequested();
-        var outcome = await ocrEngine.RecognizeSealAsync(page.Bytes, ct).ConfigureAwait(false);
+        var outcome = await ocrEngine.RecognizeSealAsync(context.Page.Bytes, ct).ConfigureAwait(false);
         var sealText = outcome.Text?.Trim();
         if (string.IsNullOrEmpty(sealText))
         {
             return;
         }
-        if (ContainsAll(pageText, sealText))
+        if (ContainsAll(context.PageText, sealText))
         {
             // 整页识别已经把印章文字写进正文：以正文为准，不再重复产出
             return;
         }
-        sections.Add(new DocumentSection(sealText, Page: pageNumber, Kind: DocumentSectionKind.Seal));
-        tally.SealCount++;
-        tally.Reason("seal-whole-page");
+        context.Sections.Add(new DocumentSection(sealText, Page: context.PageNumber,
+            Kind: DocumentSectionKind.Seal));
+        context.Tally.SealCount++;
+        context.Tally.Reason("seal-whole-page");
     }
 
     /// <summary>印章区域识别：从页面光栅裁出印章框再识别；失败返回 null（由调用方降级为正文）。</summary>

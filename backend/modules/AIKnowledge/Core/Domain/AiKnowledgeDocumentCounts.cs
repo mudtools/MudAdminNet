@@ -12,6 +12,7 @@ namespace MudAdmin.Modules.AiKnowledge.Domain;
 /// </remarks>
 public readonly record struct AiKnowledgeDocumentCounts(int Total, int Ready, int Failed, int Syncing)
 {
+    /// <summary>全零计数。</summary>
     public static readonly AiKnowledgeDocumentCounts Empty = new(0, 0, 0, 0);
 
     /// <summary>按 SQL 分组结果汇总：<c>(status, vectorSyncStatus, count)</c>。</summary>
@@ -56,12 +57,15 @@ public readonly record struct AiKnowledgeDocumentCounts(int Total, int Ready, in
             .GroupBy(row => (row.Status, row.VectorSyncStatus))
             .Select(group => (group.Key.Status, group.Key.VectorSyncStatus, group.Count())));
 
+    /// <summary>是否计入本地就绪数。</summary>
     internal static bool IsReady(string status) => status == AiKnowledgeDocumentStatus.Ready;
 
+    /// <summary>是否计入失败数（索引或向量同步失败）。</summary>
     internal static bool IsFailed(string status, string? vectorSyncStatus)
         => status == AiKnowledgeDocumentStatus.Failed
            || vectorSyncStatus == AiKnowledgeVectorSyncStatus.Failed;
 
+    /// <summary>是否计入同步中数（已取消不计入）。</summary>
     internal static bool IsSyncing(string status, string? vectorSyncStatus)
         => status != AiKnowledgeDocumentStatus.Cancelled
            && (status is AiKnowledgeDocumentStatus.Pending or AiKnowledgeDocumentStatus.Processing
