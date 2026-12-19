@@ -739,9 +739,11 @@ internal static class InstallSeedData
         + "," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
 
     // APP 也消费 getRouters（deviceType=app 由服务端按 Mobile 标记剪枝）驱动首页入口目录，
-    // 并在启动时读品牌参数（sys.brand.*）；文档中心同样有移动端页面（列表/详情/回收站）
+    // 并在启动时读品牌参数（sys.brand.*）；文档中心同样有移动端页面（列表/详情/回收站）；
+    // 字典数据与版本号供表单/筛选项渲染，只放行读取端点，字典治理端点由 [ClientAccess] 拒绝
     private const string AppAccessPath =
         PersonalAccessPath + ",/system/menu/getRouters,/system/config/configKey/**,"
+        + "/system/dict/data/type/**,/system/dict/data/types,/system/dict/data/version,"
         + "/workflow/designer/user-options," + WorkflowTaskAccessPath + "," + DocumentAccessPath
         + "," + AiChatAccessPath + "," + AiKnowledgeAccessPath;
 

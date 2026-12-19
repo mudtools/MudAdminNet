@@ -369,6 +369,9 @@ public class ClientIdCheckMiddlewareTests
             "/ai/session/list", "/ai/session/demo/turns", "/ai/attachment",
             "/ai/quota/my", "/ai/tool/action/1/confirm", "/ai/tool/action/1/cancel"
         ];
+        // 字典数据读取（三端共用）：type/{dictType}、types、version 在 APP 端也会调用
+        sharedPaths = [.. sharedPaths,
+            "/system/dict/data/type/document_status", "/system/dict/data/types", "/system/dict/data/version"];
         string[] forbiddenPaths =
         [
             "/system/user/list", "/system/business-app/index", "/workflow/definition/list",
@@ -376,6 +379,12 @@ public class ClientIdCheckMiddlewareTests
             // AI 治理端点不得因放行对话路径而扩大
             "/ai/model/list", "/ai/agent/list", "/ai/knowledge/list", "/ai/mcp/server/list",
             "/ai/quota/page", "/ai/tool/list", "/ai/tool/grant"
+        ];
+        string[] appForbiddenPaths =
+        [
+            // 字典治理端点（类型/数据列表、增删改、缓存刷新）不得因放行字典读取而扩大
+            "/system/dict/type/list", "/system/dict/data/list", "/system/dict/type/optionselect",
+            "/system/dict/type/refreshCache"
         ];
 
         foreach (var key in new[] { "biz", "app" })
@@ -392,6 +401,9 @@ public class ClientIdCheckMiddlewareTests
         Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/workflow/leave/list"));
         // 治理接口不得因放行 getRouters 而扩大
         Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, "/system/menu/list"));
+        // 字典治理接口不得因放行字典读取而扩大
+        Assert.All(appForbiddenPaths,
+            path => Assert.False(ClientPolicyMatcher.MatchAnyPath(appRules, path), $"app: {path}"));
     }
 
     /// <summary>
@@ -407,6 +419,8 @@ public class ClientIdCheckMiddlewareTests
     [InlineData(typeof(DocumentController), nameof(DocumentController.List), "admin", "pc", true)]
     [InlineData(typeof(SysDictDataController), nameof(SysDictDataController.DictType), "biz", "pc", true)]
     [InlineData(typeof(SysDictDataController), nameof(SysDictDataController.DictType), "biz", "app", true)]
+    [InlineData(typeof(SysDictDataController), nameof(SysDictDataController.DictTypes), "biz", "app", true)]
+    [InlineData(typeof(SysDictDataController), nameof(SysDictDataController.Version), "biz", "app", true)]
     [InlineData(typeof(FlowDesignerController), nameof(FlowDesignerController.HandlerResult), "biz", "pc", true)]
     [InlineData(typeof(FlowDesignerController), nameof(FlowDesignerController.HandlerFeedback), "biz", "app", true)]
     // 品牌参数（sys.brand.*）三端启动即读

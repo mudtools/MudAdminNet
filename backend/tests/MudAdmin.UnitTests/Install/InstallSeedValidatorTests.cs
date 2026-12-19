@@ -106,6 +106,18 @@ public sealed class InstallSeedValidatorTests
     }
 
     [Fact]
+    public void 客户端种子_APP必须放行字典数据读取路径且不放行字典治理路径()
+    {
+        var app = InstallSeedData.Clients.Single(client => client.ClientKey == "app");
+        var paths = app.AccessPath.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        Assert.Contains("/system/dict/data/type/**", paths);
+        Assert.Contains("/system/dict/data/types", paths);
+        Assert.Contains("/system/dict/data/version", paths);
+        Assert.DoesNotContain("/system/dict/**", paths);
+    }
+
+    [Fact]
     public void 校验_重复菜单主键与缺失父级应报错()
     {
         var orphan = new MenuSeed(1, 99, "孤儿菜单", 1, "M", "a", null, null, "#");
