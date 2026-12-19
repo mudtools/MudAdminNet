@@ -4,9 +4,12 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Dtos.Monitor;
+using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Monitor;
+using MudAdmin.Domain.System;
 using MudAdmin.Platform.Scheduling.Ai;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
@@ -101,6 +104,90 @@ public sealed class SchedulingAiToolFacadeTests
         Assert.Equal(descriptor.ParamsSchema, executor.ParamsSchema);
         Assert.Equal(3, executor.MaxRetryTimes);
         Assert.Equal(5, executor.RetryInterval);
+    }
+
+    /// <summary>
+    /// 日志查询参数对象（NA-4）：分页兜底、页大小上限与筛选槽位（含 group=null）必须与契约一致，
+    /// 避免多参拼装时把执行器名/分组错位。
+    /// </summary>
+    [Fact]
+    public async Task 日志查询应兜底分页并收敛页大小()
+    {
+        var mediator = Substitute.For<IMediator>();
+#pragma warning disable CA2012
+        mediator.Send(Arg.Any<GetSysJobLogPageQuery>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult(PageResult.Build<SysJobLogVo>()));
+#pragma warning restore CA2012
+        var facade = CreateFacade(mediator, Substitute.For<IJobScheduler>(), Substitute.For<IJobExecutorRegistry>());
+
+        await facade.GetJobLogsAsync("任务A", "jobLogClean", null, null, null, null, null, 0, 999, CancellationToken.None);
+
+#pragma warning disable CA2012
+        await mediator.Received(1).Send(
+            Arg.Is<GetSysJobLogPageQuery>(query =>
+                query.Page.PageNum == PageQuery.DefaultPageNum
+                && query.Page.PageSize == 20
+                && query.JobName == "任务A"
+                && query.ExecutorName == "jobLogClean"
+                && query.JobGroup == null),
+            Arg.Any<CancellationToken>());
+#pragma warning restore CA2012
+    }
+
+    [Fact]
+    public async Task misfire查询应携带分组并固定日志类型与页大小()
+    {
+        var mediator = Substitute.For<IMediator>();
+#pragma warning disable CA2012
+        mediator.Send(Arg.Any<GetSysJobLogPageQuery>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult(PageResult.Build<SysJobLogVo>()));
+#pragma warning restore CA2012
+        var facade = CreateFacade(mediator, Substitute.For<IJobScheduler>(), Substitute.For<IJobExecutorRegistry>());
+
+        await facade.GetMisfireRecordsAsync("任务A", "mudadmin", null, null, 999, CancellationToken.None);
+
+#pragma warning disable CA2012
+        await mediator.Received(1).Send(
+            Arg.Is<GetSysJobLogPageQuery>(query =>
+                query.JobGroup == "mudadmin"
+                && query.LogType == JobLogTypes.Misfire
+                && query.Status == "1"
+                && query.Page.PageSize == 50),
+            Arg.Any<CancellationToken>());
+#pragma warning restore CA2012
+    }
+
+    [Fact]
+    public async Task 任务列表应按注册态与关键字筛选()
+    {
+        var mediator = Substitute.For<IMediator>();
+#pragma warning disable CA2012
+        mediator.Send(Arg.Any<GetCustomJobListQuery>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult<IReadOnlyList<CustomJobVo>>([]));
+#pragma warning restore CA2012
+        var scheduler = Substitute.For<IJobScheduler>();
+        scheduler.Manageable.Returns(true);
+        scheduler.GetJobsAsync(Arg.Any<CancellationToken>()).Returns(
+        [
+            new JobScheduleItem(Name: "alpha", Group: "mudadmin", ExecutorName: "alpha", Description: "已注册",
+                TriggerType: "manual", Cron: null, IntervalSeconds: null, NextFireTimeUtc: null,
+                Paused: false, TriggerState: "Normal"),
+            new JobScheduleItem(Name: "beta", Group: "mudadmin", ExecutorName: "beta", Description: "未注册",
+                TriggerType: "manual", Cron: null, IntervalSeconds: null, NextFireTimeUtc: null,
+                Paused: false, TriggerState: "Normal")
+        ]);
+        var registry = Substitute.For<IJobExecutorRegistry>();
+        registry.All.Returns(new Dictionary<string, JobExecutorDescriptor>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["alpha"] = new JobExecutorDescriptor("alpha", typeof(object), "mudadmin", "已注册")
+        });
+        var facade = CreateFacade(mediator, scheduler, registry);
+
+        var registeredOnly = await facade.GetJobListAsync(null, null, null, null, false, CancellationToken.None);
+        Assert.Equal(["alpha"], registeredOnly.Select(static job => job.Name));
+
+        var byKeyword = await facade.GetJobListAsync("beta", null, null, null, true, CancellationToken.None);
+        Assert.Equal(["beta"], byKeyword.Select(static job => job.Name));
     }
 
     private static SchedulingAiToolFacade CreateFacade(IMediator mediator, IJobScheduler scheduler,

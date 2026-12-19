@@ -19,7 +19,8 @@ public sealed partial class JobLogCleanJob(
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
     IMonitorCleanupStore cleanupStore,
-    IOptions<RetentionOptions> retention) : MudAdminJob(logger, retryPolicy, jobLogWriter)
+    IOptions<RetentionOptions> retention,
+    TimeProvider timeProvider) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
@@ -29,7 +30,7 @@ public sealed partial class JobLogCleanJob(
             return JobExecutionResult.Success("未配置日志保留期，跳过清理");
         }
 
-        var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+        var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
         var deleted = await cleanupStore.PurgeJobLogsAsync(cutoff, ct);
         Log.LogInformation1(Logger, deleted, retentionDays, cutoff);
         return JobExecutionResult.Success($"清理超期调度日志 {deleted} 条（保留 {retentionDays} 天）");

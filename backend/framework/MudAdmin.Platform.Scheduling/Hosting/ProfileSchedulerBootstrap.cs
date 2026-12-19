@@ -17,16 +17,15 @@ internal sealed partial class ProfileSchedulerBootstrap(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var factory = services.GetRequiredKeyedService<ISchedulerFactory>(scheduling.SchedulerName);
-        var scheduler = await factory.LookupScheduler(scheduling.SchedulerName, cancellationToken)
-            ?? throw new InvalidOperationException($"未找到调度器 {scheduling.SchedulerName}：合并执行端装配未注册该切片");
+        var scheduler = await JobSchedulerBootstrap.LookupSchedulerAsync(factory, scheduling.SchedulerName,
+            $"未找到调度器 {scheduling.SchedulerName}：合并执行端装配未注册该切片", cancellationToken);
 
-        // misfire 落痕监听（每调度器各自一份）
-        scheduler.ListenerManager.AddTriggerListener(
-            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
-            [Matchers.AllTriggers()]);
+        // misfire 落痕监听（每调度器各自一份，查找与挂载逻辑与单端引导共用）
+        JobSchedulerBootstrap.AttachMisfireAuditListener(scheduler, scopeFactory, loggerFactory);
 
-        await JobSchedulerBootstrap.ApplyTopologyAsync(scheduler, registry, scheduling,
-            manageOnly: scheduling.ManageOnly, display.Resolve(), logger, cancellationToken, scopeExecutorNames);
+        await JobSchedulerBootstrap.ApplyTopologyAsync(
+            new TopologyContext(scheduler, registry, scheduling, display.Resolve(), logger, scopeExecutorNames),
+            cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

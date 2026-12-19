@@ -26,13 +26,11 @@ public sealed partial class JobSchedulerBootstrap(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var scheduling = options.Value;
-        var scheduler = await schedulerFactory.LookupScheduler(scheduling.SchedulerName, cancellationToken)
-            ?? throw new InvalidOperationException($"未找到调度器 {scheduling.SchedulerName}：本端 Quartz 未注册或名称不匹配");
+        var scheduler = await LookupSchedulerAsync(schedulerFactory, scheduling.SchedulerName,
+            $"未找到调度器 {scheduling.SchedulerName}：本端 Quartz 未注册或名称不匹配", cancellationToken);
 
         // misfire 落痕监听：单例随调度器存活，落库经 scope 解析 Scoped IFreeSql
-        scheduler.ListenerManager.AddTriggerListener(
-            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
-            [Matchers.AllTriggers()]);
+        AttachMisfireAuditListener(scheduler, scopeFactory, loggerFactory);
 
         var manageOnly = scheduling.ManageOnly;
         // 拓扑写入权：共享 AdoJobStore 时只允许执行端写入（管理端并发 AddJob(Replace) 会覆盖执行端
@@ -51,8 +49,24 @@ public sealed partial class JobSchedulerBootstrap(
         }
 
         // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
-        await ApplyTopologyAsync(scheduler, registry, scheduling, manageOnly,
-            displayOptions.Value.Resolve(), logger, cancellationToken);
+        await ApplyTopologyAsync(
+            new TopologyContext(scheduler, registry, scheduling, displayOptions.Value.Resolve(), logger, null),
+            cancellationToken);
+    }
+
+    /// <summary>按名解析调度器；未注册时抛错，文案由调用方按宿主语义给出。</summary>
+    internal static async Task<IScheduler> LookupSchedulerAsync(ISchedulerFactory schedulerFactory, string schedulerName,
+        string notFoundMessage, CancellationToken cancellationToken)
+        => await schedulerFactory.LookupScheduler(schedulerName, cancellationToken)
+           ?? throw new InvalidOperationException(notFoundMessage);
+
+    /// <summary>挂 misfire 落痕监听器（每调度器各自一份）：单端与合并执行端共用，避免双份。</summary>
+    internal static void AttachMisfireAuditListener(IScheduler scheduler, IServiceScopeFactory scopeFactory,
+        ILoggerFactory loggerFactory)
+    {
+        scheduler.ListenerManager.AddTriggerListener(
+            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
+            [Matchers.AllTriggers()]);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -62,20 +76,23 @@ public sealed partial class JobSchedulerBootstrap(
     /// 执行器登记 durable job、并清理陈旧触发器。
     /// <para>
     /// 抽出为静态方法是为了让「合并执行端」（一个进程内多套具名调度器）复用同一份拓扑逻辑，避免分叉。
-    /// <paramref name="scopeExecutorNames"/> 限定 durable 与执行器归属范围：合并执行端的注册表是全局并集，
-    /// 必须按执行端切分，避免把 A 执行端的执行器误注册进 B 调度器；单调度器宿主传 null 表示全部归属本端。
+    /// </para>
+    /// <para>
+    /// 上下文经 <see cref="TopologyContext"/> 承载：调度器/注册表/配置/时区/日志/归属范围一处拼装，
+    /// 避免多处调用各自重复长参数列表。其中 <see cref="TopologyContext.ScopeExecutorNames"/> 限定 durable
+    /// 与执行器归属范围：合并执行端的注册表是全局并集，必须按执行端切分，避免把 A 执行端的执行器误注册进
+    /// B 调度器；单调度器宿主传 null 表示全部归属本端。
     /// </para>
     /// </summary>
-    internal static async Task ApplyTopologyAsync(
-        IScheduler scheduler,
-        IJobExecutorRegistry registry,
-        SchedulingOptions scheduling,
-        bool manageOnly,
-        TimeZoneInfo cronZone,
-        ILogger logger,
-        CancellationToken cancellationToken,
-        IReadOnlyCollection<string>? scopeExecutorNames = null)
+    internal static async Task ApplyTopologyAsync(TopologyContext context, CancellationToken cancellationToken)
     {
+        var scheduler = context.Scheduler;
+        var registry = context.Registry;
+        var scheduling = context.Scheduling;
+        var manageOnly = scheduling.ManageOnly;
+        var cronZone = context.CronZone;
+        var logger = context.Logger;
+        var scopeExecutorNames = context.ScopeExecutorNames;
         var configured = scheduling.Jobs;
 
         // 1) 配置的任务：注册 JobDetail +（非 ManageOnly 时）Trigger（存在同名执行器才注册）
@@ -90,10 +107,19 @@ public sealed partial class JobSchedulerBootstrap(
                 throw new InvalidOperationException($"任务清单中 {job.Name} 指向的执行器 {job.Type} 不存在，拒绝启动");
             }
 
-            var detail = JobTopology.CreateJobDetail(descriptor,
-                new JobKey(descriptor.Name, job.Group), job.Name, descriptor.Description ?? job.Name,
-                job.Params, job.MaxRetryTimes, job.RetryInterval,
-                await JobTopology.ReadPersistedWfContextAsync(scheduler, new JobKey(descriptor.Name, job.Group), cancellationToken));
+            var key = new JobKey(descriptor.Name, job.Group);
+            var spec = new JobDefinitionSpec
+            {
+                Descriptor = descriptor,
+                Key = key,
+                DisplayName = job.Name,
+                Description = descriptor.Description ?? job.Name,
+                JobParams = job.Params,
+                MaxRetryTimesOverride = job.MaxRetryTimes,
+                RetryIntervalOverride = job.RetryInterval,
+                PersistedWfContext = await JobTopology.ReadPersistedWfContextAsync(scheduler, key, cancellationToken)
+            };
+            var detail = JobTopology.CreateJobDetail(spec);
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
             Log.LogInformation2(logger, job.Name, job.Type);
 
@@ -126,9 +152,14 @@ public sealed partial class JobSchedulerBootstrap(
             }
 
             var key = new JobKey(descriptor.Name, descriptor.Group);
-            var detail = JobTopology.CreateJobDetail(descriptor, key, descriptor.Name, descriptor.Description,
-                null, null, null,
-                await JobTopology.ReadPersistedWfContextAsync(scheduler, key, cancellationToken));
+            var detail = JobTopology.CreateJobDetail(new JobDefinitionSpec
+            {
+                Descriptor = descriptor,
+                Key = key,
+                DisplayName = descriptor.Name,
+                Description = descriptor.Description,
+                PersistedWfContext = await JobTopology.ReadPersistedWfContextAsync(scheduler, key, cancellationToken)
+            });
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
             Log.LogInformation4(logger, descriptor.Name);
         }

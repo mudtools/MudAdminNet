@@ -3,13 +3,13 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | PRD-27 |
-| 文档版本 | v1.2 |
-| 审查日期 | 2026-12-18（v1.1 复核、v1.2 实施复核同日） |
+| 文档版本 | v1.4 |
+| 审查日期 | 2026-12-18（v1.1~v1.4 复核同日） |
 | 审查对象 | `backend/framework/MudAdmin.Platform.Scheduling`（Quartz 调度适配器） |
 | 审查视角 | 上帝类 / 模块化幻象 / 无架构意识 / 代码膨胀 / 架构腐化 |
 | 审查规模 | 45 个生产 `.cs` 文件、4340 行（`wc -l` 口径，排除 `bin`/`obj`） |
 | 审查方法 | 全量人工通读 + 行号取证 + 交叉比对契约 `MudAdmin.Api.Contracts.Scheduling` 与基类 `MudAdminJob` |
-| 产出性质 | **方案文档 + 实施记录**；v1.1 追加三方评审（§10）；v1.2 完成 P0 全批与 P1 最小集实施并复核落地一致性（§10.7） |
+| 产出性质 | **方案文档 + 实施记录**；v1.1 追加三方评审（§10）；v1.2 完成 P0 全批与 P1 最小集（§10.7）；v1.3 完成 P2 去重类条目（§10.8）；v1.4 收尾 P1-4 与 P2-1（§10.9） |
 | 对外契约影响 | 零 HTTP/OpenAPI 变更、零配置键变更、零 DB Schema 变更（详见 §5）；P0-2 仅对 `JobLogEntry` 增加可选字段（非破坏性） |
 
 ## 变更记录
@@ -19,6 +19,8 @@
 | v1.0 | 2026-12-18 | 架构审查（AI 辅助） | 首版：五维审查结论 + P0/P1/P2 分级治理方案 + 测试矩阵 + 验收清单 |
 | v1.1 | 2026-12-18 | PM / 架构师 / 高级程序员三方评审 | 逐条复核取证（修正 5 处数字偏差）；重新校准 MM-1/AC-4 严重性；将 P0-1 由「两装配同源含 AI 端口」修订为「共享核心 + 管理端专属端口分离」（R1）；明确 P0-2 的载体扩展路径（R2）；补全测试落点（R3） |
 | v1.2 | 2026-12-18 | 实施复核 | P0 全批 + P1-1/2/3/5 落地；P1-1 按 §10.2 门槛只抽 2 个协作者（不抽 `SchedulingQueryFacade`）；P1-4 降级未实施；同步修订 D2/D4/D5/D6、目标结构与验收清单；`. /tools/gate.ps1`（Fast）全绿（§10.7） |
+| v1.3 | 2026-12-18 | 实施复核 | P2-2/3/4/5/6 落地（新增 `SchedulerLocator`、`JobExecutorRegistry.ScanExecutorNames`、`TableInitializationAttempt`、Bootstrap 共享查找/挂载、`JobLogCleanJob` 时间源）；P2-1 按 §10.2 建议延后；白名单新增 `SchedulerLocator`；`. /tools/gate.ps1`（Fast）全绿（§10.8） |
+| v1.4 | 2026-12-18 | 实施复核 | P1-4（`JobDefinitionSpec`/`TopologyContext` + 门面内查询参数对象，`JobTriggerDescriptor` 判定不实施）与 P2-1（拆 `RabbitMqConnectionManager`）落地；门禁全绿（§10.9） |
 
 ---
 
@@ -43,7 +45,7 @@
 | D1 | **对外契约签名一律不变**（`ISchedulingAiToolFacade`、`IJobScheduler`、`IBroadcastRouter`、`IInstanceRegistry`、`IJobExecutorRegistry`） | 契约在 `Api.Contracts`，被 `MudAdmin.Ai` 的 `SchedulingAiToolService`、控制器、ContractTests 共享；改签名会放大爆炸半径。治理只改"实现内部"。 |
 | D2 | 门面治理采用**实现拆分 + 薄门面委派**，不拆接口 | 对齐 `backend/AGENTS.md`「工作流引擎是纯门面、编排协作者在 Application」的既有范式；`SchedulingAiToolFacade` 保留为 **17** 方法门面（契约实测 17，v1.0 误记 19）。v1.2 落地：只抽 `SchedulingMutationPrecheck` 与 `SchedulingChangeDiffer` 两个协作者；查询编排按 §10.2「可被独立单测覆盖才抽」的门槛**留在门面**（原列的 `SchedulingQueryFacade` 不实施）。 |
 | D3 | **日志唯一出口原则**：misfire 落痕改走 `IJobLogWriter`（必要时对其增加一个 misfire 语义重载或专用方法） | `MudAdminJob.WriteJobLogAsync` 与 `SysJobLogWriter` 已确立唯一路径，监听器直写 FreeSql 属结构外孤岛。 |
-| D4 | 引入**内部载体 record** 替代长参数：`JobDefinitionSpec`、`JobTriggerDescriptor`、`TriggerAggregate`、`ProviderDialect`；默认放适配器 `internal`，不进 `Api.Contracts` | 降低 7~10 参数方法的错位风险；仅在跨程序集需要时才提升到 Contracts（当前无需）。v1.2 落地：`TriggerAggregate`（internal）已建；`ProviderDialect` 按 §10.4 与 P1-5 合并为 `SchedulingDialects`；`JobDefinitionSpec`/`JobTriggerDescriptor` 随 P1-4 降级未实施。 |
+| D4 | 引入**内部载体 record** 替代长参数：`JobDefinitionSpec`、`JobTriggerDescriptor`、`TriggerAggregate`、`ProviderDialect`；默认放适配器 `internal`，不进 `Api.Contracts` | 降低 7~10 参数方法的错位风险；仅在跨程序集需要时才提升到 Contracts（当前无需）。v1.2 落地：`TriggerAggregate`（internal）已建；`ProviderDialect` 按 §10.4 与 P1-5 合并为 `SchedulingDialects`。v1.4 落地：`JobDefinitionSpec`、`TopologyContext`（均 internal）；`JobTriggerDescriptor` 经复核判定不实施（`BuildTrigger` 仅 6 参、生产调用点 3 处）。 |
 | D5 | 单/多切片装配收敛为**共享私有注册方法**，在 `SchedulingExtensions` 与 `MultiSchedulerExtensions` 间复用 | 消除双份维护与漏注册；`QuartzStoreConfigurator` 已示范"store 单一来源"，本决策把其余公共注册补齐。v1.2 落地：实际载体为 `Composition/SchedulingCoreRegistrations.cs`（`AddSemantics` + `AddBroadcast`）。 |
 | D6 | **provider → 方言映射单一来源**：新增/收敛到 `SchedulingDialects`，供 Scripts / SchemaInitializer / StoreConfigurator 共用 | 现有三处各自维护 mysql/postgres/oracle/sqlite/sqlserver 映射，新增方言需改三处。v1.2 已落地（P1-5）。 |
 | D7 | **不新增第三方包、不改变依赖面** | 维持 `InfrastructureBoundaryTests` 白名单；治理全部在现有依赖内完成。 |
@@ -205,7 +207,7 @@ Management/
   ├── TriggerAggregate              （新增）多触发器归并记录
   ├── TriggerJobDataFactory         （新增）触发 JobData 唯一构造（与 BroadcastJobData 对齐）
   ├── JobKeyLocator                 （新增）按执行器名解析 JobKey，未注册给出中文错误
-  └── SchedulerLocator              （未实施，P2-6）跨调度器/键控工厂统一探测
+  └── SchedulerLocator              （新增）跨具名调度器统一探测（聚合端口与广播订阅共用；P2-6）
 Execution/
   └── JobAuditTriggerListener       （已改）misfire 落痕走 IJobLogWriter，去掉 IFreeSql/Domain.System 依赖
 Ai/
@@ -234,7 +236,7 @@ Persistence/
 | --- | --- | --- |
 | HTTP / OpenAPI | **无** | 不新增/修改控制器动作；OpenAPI 分组覆盖不变，`ContractTests` 基线零 diff。 |
 | `Api.Contracts.Scheduling` 接口签名 | **无** | `ISchedulingAiToolFacade`（**17** 方法）、`IJobScheduler`、`IBroadcastRouter`、`IInstanceRegistry`、`IJobExecutorRegistry` 签名冻结。 |
-| 新增内部类型 | 有（默认 `internal`，不进契约） | 已落地：`TriggerAggregate`、`JobScheduleProjector`、`TriggerJobDataFactory`、`JobKeyLocator`、`SchedulingCoreRegistrations`；例外：`SchedulingMutationPrecheck`/`SchedulingChangeDiffer` 因被公共门面构造注入为 `public`。未实施：`JobDefinitionSpec`、`JobTriggerDescriptor`、`SchedulerLocator`（P1-4/P2）。 |
+| 新增内部类型 | 有（默认 `internal`，不进契约） | 已落地：`TriggerAggregate`、`JobScheduleProjector`、`TriggerJobDataFactory`、`JobKeyLocator`、`SchedulerLocator`、`SchedulingCoreRegistrations`、`JobDefinitionSpec`、`TopologyContext`；例外（`public`）：`SchedulingMutationPrecheck`/`SchedulingChangeDiffer`（被公共门面构造注入）、`RabbitMqConnectionManager`（被公共路由构造注入）。`JobTriggerDescriptor` 不实施（v1.4 复核：收益不足）。 |
 | `JobLogEntry` / `IMonitorLogStore` | **`JobLogEntry` 增加可选字段**（见 §10.6 R2） | misfire 行需承载 `LogType` / `MisfireReasonCode` / `MisfireCount` / `LastMisfireTime`，现行 `JobLogEntry` 不含；按位置参数末尾追加可选字段（默认值保持执行终态语义），`IMonitorLogStore.WriteJobLogAsync` 签名不变。 |
 | 配置键（`config.manifest.json`） | **无** | 不新增/删除配置键。 |
 | 数据库 Schema / 种子 | **无** | 不触碰 `db/quartz` 脚本内容（仅代码端方言归一），不触碰 `InstallSeedData`。 |
@@ -331,12 +333,13 @@ Persistence/
 
 #### P1-4 参数对象化（NA-1~NA-4）
 
-> v1.2：按 §10.2 最优性判断**降级未实施**（改动点分散、行为等价靠编译保证）；若后续进入 P2，再连同 `JobDefinitionSpec`/`JobTriggerDescriptor` 一并落地。
+> v1.4：已落地（含 NA-4 实现内参数对象）；`JobTriggerDescriptor` 经复核判定不实施。
 
 - **目标**：`JobDefinitionSpec`（承载 descriptor/key/displayName/description/jobParams/retry覆盖/wfContext）作为 `CreateJobDetail` 入参；`ApplyTopologyAsync`/`SyncOnceAsync` 的上下文对象（scheduler/registry/scheduling/cronZone/logger/scope）可合并为 `TopologyContext`。`GetJobLogsAsync` 等契约长参数**冻结不改**（D1），仅在实现内以私有参数对象聚合。
 - **涉及文件**：`Hosting/JobTopology.cs`、`Hosting/JobSchedulerBootstrap.cs`、`Hosting/CustomJobTopology.cs`、`Hosting/CustomJobSyncService.cs`。
 - **验收断言**：拓扑构建集成/单测（`ApplyTopology`、自定义任务收敛）全绿；编译无行为变化。
 - **风险**：低-中（改动点较多但机械）。
+- **落地记录（v1.4）**：新增 [JobDefinitionSpec.cs](D:/Repos/MudAdminNet/backend/framework/MudAdmin.Platform.Scheduling/Hosting/JobDefinitionSpec.cs)（internal record，展示名 `required` 不得漏传）与 [TopologyContext.cs](D:/Repos/MudAdminNet/backend/framework/MudAdmin.Platform.Scheduling/Hosting/TopologyContext.cs)（承载 scheduler/registry/scheduling/cronZone/logger/归属范围）；`CreateJobDetail`/`ApplyTopologyAsync`/`SyncOnceAsync` 改为规格/上下文入参，`manageOnly` 由 `Scheduling.ManageOnly` 派生；门面内新增私有 `JobLogQuerySpec`/`JobListFilter`（接口签名不动）。
 
 #### P1-5 方言映射单一来源（AC-5）
 
@@ -347,12 +350,14 @@ Persistence/
 
 ### 第三批（P2）
 
-- **P2-1** 拆 `RabbitMqBroadcastRouter`：连接/重连/健康移入 `RabbitMqConnectionManager`（GC-2）。
-- **P2-2** Bootstrap 去双份：`ProfileSchedulerBootstrap` 复用 `JobSchedulerBootstrap` 的"查找+挂监听器"私有方法（MM-3）。
-- **P2-3** `ScanExecutorNames` 复用 `JobExecutorRegistry` 已扫描结果（MM-4）。
-- **P2-4** `QuartzSchemaInitializer.EnsureTablesAsync` 抽重试尝试对象（CB-4）。
-- **P2-5** `JobLogCleanJob` 改注入 `TimeProvider`；`JobAuditTriggerListener` 时间同源（AC-3）。
-- **P2-6** 跨调度器探测收敛到 `SchedulerLocator`，`AggregatingJobScheduler` 与 `MultiBroadcastSubscriptionService` 复用（AC-6 / AC-7）。
+> v1.3：P2-2/3/4/5/6 已落地。v1.4：P2-1 已落地（`RabbitMqConnectionManager`），详见 §10.9。
+
+- **P2-1** 拆 `RabbitMqBroadcastRouter`：连接/重连/健康移入 `RabbitMqConnectionManager`（GC-2）。（v1.4 已落地：连接/通道/队列/重连/清理入管理器，路由只留消息语义、处理器派发与宿主生命周期，健康检查行为不变）
+- **P2-2** Bootstrap 去双份：`ProfileSchedulerBootstrap` 复用 `JobSchedulerBootstrap` 的"查找+挂监听器"私有方法（MM-3）。（v1.3 已落地：`LookupSchedulerAsync` + `AttachMisfireAuditListener` 两个 internal static 共享）
+- **P2-3** `ScanExecutorNames` 复用 `JobExecutorRegistry` 已扫描结果（MM-4）。（v1.3 已落地：判定统一到 `JobExecutorRegistry.EnumerateExecutorTypes`，切片圈定直接调 `ScanExecutorNames`）
+- **P2-4** `QuartzSchemaInitializer.EnsureTablesAsync` 抽重试尝试对象（CB-4）。（v1.3 已落地：`TableInitializationAttempt` 承载单次尝试，保留「未报错却缺表」的立即失败语义）
+- **P2-5** `JobLogCleanJob` 改注入 `TimeProvider`；`JobAuditTriggerListener` 时间同源（AC-3）。（v1.3 已落地：清理 Job 构造注入 `TimeProvider`；监听器已在 P0-2 改用 scope 内 `TimeProvider`）
+- **P2-6** 跨调度器探测收敛到 `SchedulerLocator`，`AggregatingJobScheduler` 与 `MultiBroadcastSubscriptionService` 复用（AC-6 / AC-7）。（v1.3 已落地；服务定位白名单新增 `SchedulerLocator` 条目）
 
 ---
 
@@ -366,9 +371,10 @@ Persistence/
 | P1-1 | 单元 + 集成 | 既有 `SchedulingAiToolServiceTests`/`SchedulingAiToolCatalogTests`/`SchedulingAiToolProposalTests` 零 diff 全绿；新增 `SchedulingChangeDifferTests`（新建/无变更/全字段/归一） | 门面拆分等价 |
 | P1-2 | 单元 | `JobScheduleProjectorTests`：无触发器/全暂停/ERROR/BLOCKED/COMPLETE/NORMAL 六态 | 投影等价 |
 | P1-3 | 单元（参数化） | `SchedulingConfigValidationTests`：节级/任务级非法字段逐条命中错误文案 | 校验等价 |
-| P1-4 | — | **降级未实施**（§10.2）；若进入 P2 再补 `ApplyTopology` / `SyncOnceAsync` 拓扑用例 | 拓扑等价 |
+| P1-4 | 单元 | `JobSchedulerTopologyTests`（配置任务+触发器与重试覆盖、durable 登记、ManageOnly 不建触发器、切片归属，真实 RAMJobStore）；`CustomJobSyncTests`/`JobTopologyReconcileTests` 沿用；`SchedulingAiToolFacadeTests` 新增日志/misfire 查询参数对象与列表筛选用例 | 拓扑与查询参数等价 |
 | P1-5 | 单元 | `SchedulingDialectsTests`：5 方言常量 + 别名归一（含 mssql/postgresql/pgsql）+ DataType 映射 | 方言单一来源 |
-| P2-* | 单元 + 冒烟 | RabbitMQ 连接/重连、misfire 时间源、跨调度器探测 | 可维护性 |
+| P2-* | 单元 + 冒烟 | `SchedulerLocatorTests`（严格/宽松解析、按 JobKey 找持有者、按执行器名路由）；`JobExecutorRegistryScanTests`（扫描与注册表键集一致）；misfire 时间源沿用 P0-2 用例 | 可维护性 |
+| P2-1 | 单元（离线）+ 集成（Docker） | `RabbitMqConnectionManagerTests`（未就绪拒绝发布、不可达代理建连失败、失败后停止/释放安全）；既有 `RabbitMqBroadcastTests`（fanout 双实例、容器重启重连；缺 Docker 显式 Skip） | 连接生命周期拆分等价 |
 
 > 说明：所有涉及外部依赖（MySQL/Redis/RabbitMQ）的用例遵守 AGENTS「缺环境必须 `Skip.If(...)` 显式跳过，禁止 `if (!ready) return;` 假绿」。
 
@@ -397,9 +403,10 @@ Persistence/
 - [x] P1-1：`SchedulingAiToolFacade` C 层方法体为纯委派；`SchedulingMutationPrecheck`/`SchedulingChangeDiffer` 就位（`SchedulingQueryFacade` 按 §10.2 不抽）；三套 AI 工具测试零 diff 绿 + `SchedulingChangeDifferTests` 绿。
 - [x] P1-2：`JobScheduleProjector` + `TriggerAggregate` 落地；六态单测绿；`ResolveTriggerState` 去嵌套三元。
 - [x] P1-3：`SchedulingOptionsValidator` 拆方法；参数化非法输入用例绿。
-- [ ] P1-4：`JobDefinitionSpec`/`TopologyContext` 落地；长参数方法消除；拓扑用例绿。（v1.2 降级未实施，见 §10.2）
+- [x] P1-4：`JobDefinitionSpec`/`TopologyContext` 落地；`CreateJobDetail`/`ApplyTopologyAsync`/`SyncOnceAsync` 长参数消除；门面内查询参数对象就位；拓扑用例绿（`JobSchedulerTopologyTests` + 既有 `CustomJobSyncTests`）。（v1.4）
 - [x] P1-5：`SchedulingDialects` 单一来源；别名归一 + DataType 映射测试绿。
-- [ ] P2：RabbitMQ 连接拆分、Bootstrap 去双份、时间源统一、探测收敛完成（按需进入）。
+- [x] P2-2/3/4/5/6：Bootstrap 共享查找与挂载、扫描同源、重试尝试对象、时间源统一、`SchedulerLocator` 收敛完成。
+- [x] P2-1：`RabbitMqConnectionManager` 承接连接/通道/队列/重连/清理；路由只留消息语义、处理器派发与宿主生命周期；离线冒烟 + 既有 Docker 用例守护。（v1.4）
 - [x] 每批 `dotnet build MudAdmin.slnx` 0 error；`./tools/gate.ps1`（Fast）全绿；触发契约面时 `tests/MudAdmin.ContractTests` 零 diff。
 - [x] 无对外契约/配置/DB/权限/i18n 变更（§5 复核）。
 - [x] 无新增第三方包、无依赖面变化（`InfrastructureBoundaryTests` 绿）。
@@ -507,13 +514,44 @@ Persistence/
 
 **测试与门禁**：新增/扩展单测——`SchedulingCompositionTests`、`JobAuditTriggerListenerTests`（misfire 结构化字段 + 端口异常不影响补偿）、`TriggerJobDataAndLocatorTests`、`JobScheduleProjectorTests`（六态）、`SchedulingConfigValidationTests`（参数化）、`SchedulingDialectsTests`、`SchedulingChangeDifferTests`；misfire 四列落库由 SQLite 集成用例守护。最终门禁：`dotnet build MudAdmin.slnx` **0 warning / 0 error**；`./tools/gate.ps1`（Fast）**全绿**（ArchTests 292、ContractTests 176、AiKnowledge 679(+3 skip)、Demo 28、DocumentLibrary 132、Workflow 1051、UnitTests 2684(+2 skip)、IntegrationTests(Fast) 595(+1 skip)）。
 
-**遗留**：P1-4（`JobDefinitionSpec`/`TopologyContext`）与 P2 全部条目未实施；`SchedulerLocator`（AC-6/AC-7）未引入，跨调度器探测仍是两份实现，若后续收敛需同步更新服务定位白名单（§10.3-3）。
+**遗留**：P1-4（`JobDefinitionSpec`/`TopologyContext`）未实施（§10.2 降级；已于 v1.4 完成，见 §10.9）；P2 去重类条目已于 v1.3 完成，详见 §10.8。
+
+### 10.8 P2 批次落地结论（v1.3）
+
+**范围**：P2-2/3/4/5/6 全部落地；P2-1 按 §10.2「风险/收益比最差」建议延后（`RabbitMqBroadcastRouter` 仍是单类多职责，若后续拆分需引入 `RabbitMqConnectionManager` 并补连接/重连冒烟）。P2-1 已于 v1.4 完成，见 §10.9。
+
+**落地要点**
+- **P2-2（MM-3）**：`JobSchedulerBootstrap` 新增 internal static `LookupSchedulerAsync` 与 `AttachMisfireAuditListener`，`ProfileSchedulerBootstrap` 的「查找 + 挂 misfire 监听」不再各写一遍（`ApplyTopologyAsync` 自 P1 前已共享）。
+- **P2-3（MM-4）**：反射判定统一到 `JobExecutorRegistry.EnumerateExecutorTypes`；新增 internal static `ScanExecutorNames`，切片圈定归属直接复用，注册表构造与扫描不再两份口径。
+- **P2-4（CB-4）**：`QuartzSchemaInitializer` 新增私有 `TableInitializationAttempt`，单次尝试的结果（表是否存在 / 本次错误）集中返回；重试循环只处理「成功 / 可重试错误 / 不可重试（脚本未报错却缺表）」三态，保留原有立即失败语义。
+- **P2-5（AC-3）**：`JobLogCleanJob` 构造注入 `TimeProvider`；监听器时间源已在 P0-2 同源化，同目录清理 Job 不再有 `DateTime.UtcNow`。
+- **P2-6（AC-6/AC-7）**：新增 [SchedulerLocator.cs](D:/Repos/MudAdminNet/backend/framework/MudAdmin.Platform.Scheduling/Management/SchedulerLocator.cs)，集中键控工厂解析与「按执行器名 / 按 JobKey」探测；`AggregatingJobScheduler` 与 `MultiBroadcastSubscriptionService` 改用同一实现，各自保留原有未找到时的报错/日志语义。服务定位白名单同步新增 `SchedulerLocator` 条目（ArchTests 绿）。
+
+**测试与门禁**：新增 `SchedulerLocatorTests`（严格/宽松解析、持有者、忽略大小写路由，真实 RAMJobStore 双切片）与 `JobExecutorRegistryScanTests`（扫描结果与注册表键集一致）；`JobLogQueryTests` 随构造签名更新。最终门禁：`dotnet build MudAdmin.slnx` **0 warning / 0 error**；`./tools/gate.ps1`（Fast）**全绿**（ArchTests 292、ContractTests 176、AiKnowledge 679(+3 skip)、Demo 28、DocumentLibrary 132、Workflow 1051、UnitTests 2690(+2 skip)、IntegrationTests(Fast) 595(+1 skip)）。
+
+**四视角复核**：PM——P2 不改变业务行为，无逻辑链变更；架构师——新增类型均在适配器内部，服务定位从两处收敛为一处且白名单留痕；高级程序员——重复扫描/查找/探测消除，无冗余新类；测试——每项去重均有对应用例守护，等价性由既有套件 + 新增用例共同保证。
+
+---
+
+### 10.9 收尾批次落地结论（v1.4）
+
+**范围**：P1-4（参数对象化，NA-1~NA-4）+ P2-1（拆 `RabbitMqBroadcastRouter`，GC-2）。两者均为此前降级/延后条目，本次一并收尾。
+
+**落地要点**
+- **P1-4 / NA-1~NA-3**：新增 [JobDefinitionSpec.cs](D:/Repos/MudAdminNet/backend/framework/MudAdmin.Platform.Scheduling/Hosting/JobDefinitionSpec.cs)（internal record，承载 descriptor/key/展示名/描述/参数/重试覆盖/持久化 wfContext，展示名 `required` 不得漏传）与 [TopologyContext.cs](D:/Repos/MudAdminNet/backend/framework/MudAdmin.Platform.Scheduling/Hosting/TopologyContext.cs)（承载 scheduler/registry/scheduling/cronZone/logger/归属范围）。`JobTopology.CreateJobDetail` 改收规格；`JobSchedulerBootstrap.ApplyTopologyAsync` 与 `CustomJobTopology.SyncOnceAsync` 改上下文入参，`manageOnly` 由 `Scheduling.ManageOnly` 派生（两处调用点原本即传该值）。`CustomJobSyncService` 构造新增本切片 `SchedulingOptions`（单/多切片装配均传入各自配置）。
+- **P1-4 / NA-4**：契约接口签名冻结（D1），实现内新增私有 `JobLogQuerySpec`（分页兜底与页大小上限收敛到 `ToQuery`，列表与 misfire 两入口共用，`group=null` 槽位固定）与 `JobListFilter`（五个筛选条件的纯判据）；`SchedulingAiToolFacade` 由 510 行降至 259 行。
+- **`JobTriggerDescriptor` 不实施**：`BuildTrigger` 仅 6 参、生产调用点 3 处，且 Cron/间隔二选一分支已显式；对象化收益不足以抵消新增类型与映射成本（高级程序员视角复核）。
+- **P2-1 / GC-2**：新增 [RabbitMqConnectionManager.cs](D:/Repos/MudAdminNet/backend/framework/MudAdmin.Platform.Scheduling/Broadcast/RabbitMqConnectionManager.cs)（public sealed：连接/双通道/fanout 独占队列声明/消费者/自研重连/清理的唯一所有者，经 `AttachMessageHandler` 暴露收到消息）；`RabbitMqBroadcastRouter` 只保留反序列化与串行派发、订阅生命周期、`IHostedService` 与 `IsConnected` 转发（321 → 73 行）。首次连接仍阻塞启动、停止仍清空订阅、未就绪发布仍抛同一异常文案；`RabbitMqHealthCheck` 依赖不变。装配改为先注册管理器单例再解析路由，直接构造路由的用例同步更新。
+
+**测试与门禁**：新增 `RabbitMqConnectionManagerTests`（离线：未连接拒绝发布、不可达代理建连失败、失败后停止/释放安全）、`JobSchedulerTopologyTests`（配置任务+触发器与重试覆盖、durable 登记、ManageOnly 不建触发器、切片归属），扩展 `SchedulingAiToolFacadeTests`（日志分页参数、misfire 槽位、列表筛选）；`CustomJobSyncTests`/`CustomJobSyncServiceTests` 随签名更新。最终门禁：`dotnet build MudAdmin.slnx` **0 warning / 0 error**；`./tools/gate.ps1`（Fast）**全绿**（ArchTests 292、ContractTests 176、AiKnowledge 679(+3 skip)、Demo 28、DocumentLibrary 132、Workflow 1051、UnitTests 2700(+2 skip)、IntegrationTests(Fast) 595(+1 skip)）。
+
+**四视角复核**：PM——两条均为结构治理，不改业务行为与业务链；架构师——连接生命周期与拓扑上下文各自单点化，新增类型除被公共类构造注入者外均 internal；高级程序员——无重复实现，`JobTriggerDescriptor` 显式不做以避免冗余类型；测试——离线冒烟覆盖无 Docker 环境，Docker 缺失时既有 RabbitMQ 用例显式 Skip（非假绿）。
 
 ---
 
 ## 附录 A：生产源文件规模清单（排除 bin/obj）
 
-> 本表为 v1.0 审查时点快照；v1.2 新增文件（`Management/TriggerAggregate.cs`、`Management/JobScheduleProjector.cs`、`Management/TriggerJobDataFactory.cs`、`Management/JobKeyLocator.cs`、`Composition/SchedulingCoreRegistrations.cs`、`Persistence/SchedulingDialects.cs`、`Ai/SchedulingMutationPrecheck.cs`、`Ai/SchedulingChangeDiffer.cs`）未列入。
+> 本表为 v1.0 审查时点快照；v1.2/v1.3 新增文件（`Management/TriggerAggregate.cs`、`Management/JobScheduleProjector.cs`、`Management/TriggerJobDataFactory.cs`、`Management/JobKeyLocator.cs`、`Management/SchedulerLocator.cs`、`Composition/SchedulingCoreRegistrations.cs`、`Persistence/SchedulingDialects.cs`、`Ai/SchedulingMutationPrecheck.cs`、`Ai/SchedulingChangeDiffer.cs`）与 v1.4 新增文件（`Hosting/JobDefinitionSpec.cs`、`Hosting/TopologyContext.cs`、`Broadcast/RabbitMqConnectionManager.cs`）未列入；v1.4 后的关键规模变化见 §10.9。
 
 | 文件 | 行数 | 关注 |
 | --- | ---: | --- |

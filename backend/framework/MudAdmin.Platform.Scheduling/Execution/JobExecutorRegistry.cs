@@ -19,26 +19,49 @@ public sealed class JobExecutorRegistry : IJobExecutorRegistry
     public JobExecutorRegistry(IEnumerable<Assembly> assemblies)
     {
         var executors = new ConcurrentDictionary<string, JobExecutorDescriptor>(StringComparer.OrdinalIgnoreCase);
+        foreach (var type in EnumerateExecutorTypes(assemblies))
+        {
+            var attribute = type.GetCustomAttribute<JobExecutorAttribute>()!;
+            var descriptor = CreateDescriptor(attribute, type);
+            JobParameterSchemaValidator.EnsureDeclared(descriptor);
+            if (!executors.TryAdd(attribute.Name, descriptor))
+            {
+                throw new InvalidOperationException(
+                    $"执行器名冲突：{type.FullName} 与现有 {executors[attribute.Name].JobType.FullName} 均声明为 [{attribute.Name}]");
+            }
+        }
+
+        _executors = executors;
+    }
+
+    /// <summary>
+    /// 扫描一组程序集内的执行器名（[JobExecutor]），用于切片的拓扑归属范围。
+    /// 与注册表构造共用同一套判定，避免两处反射口径漂移。
+    /// </summary>
+    internal static HashSet<string> ScanExecutorNames(IEnumerable<Assembly> assemblies)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var type in EnumerateExecutorTypes(assemblies))
+        {
+            names.Add(type.GetCustomAttribute<JobExecutorAttribute>()!.Name);
+        }
+
+        return names;
+    }
+
+    private static IEnumerable<Type> EnumerateExecutorTypes(IEnumerable<Assembly> assemblies)
+    {
         foreach (var assembly in assemblies)
         {
             foreach (var type in assembly.GetTypes())
             {
-                var attribute = type.GetCustomAttribute<JobExecutorAttribute>();
-                if (attribute is null || !typeof(IJob).IsAssignableFrom(type) || type.IsAbstract)
+                if (type.GetCustomAttribute<JobExecutorAttribute>() is not null
+                    && typeof(IJob).IsAssignableFrom(type) && !type.IsAbstract)
                 {
-                    continue;
-                }
-
-                var descriptor = CreateDescriptor(attribute, type);
-                JobParameterSchemaValidator.EnsureDeclared(descriptor);
-                if (!executors.TryAdd(attribute.Name, descriptor))
-                {
-                    throw new InvalidOperationException(
-                        $"执行器名冲突：{type.FullName} 与现有 {executors[attribute.Name].JobType.FullName} 均声明为 [{attribute.Name}]");
+                    yield return type;
                 }
             }
         }
-        _executors = executors;
     }
 
     /// <summary>特性元数据 → 注册表描述（-1 = 未声明，回退缺省值；0 是合法声明，不能被吞掉）</summary>

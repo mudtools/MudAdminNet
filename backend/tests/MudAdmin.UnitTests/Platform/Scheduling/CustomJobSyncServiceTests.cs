@@ -28,7 +28,7 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
     {
         var (provider, scheduler) = await BuildProviderWithSchedulerAsync(new ThrowingDefinitionSource());
         var service = new CustomJobSyncService(provider.GetRequiredService<IServiceScopeFactory>(),
-            SchedulerName, Registry(openExecutor: true), ["unitCleanExecutor"],
+            SchedulerName, new MudAdmin.SharedKernel.Options.SchedulingOptions(), Registry(openExecutor: true), ["unitCleanExecutor"],
             Options.Create(new DisplayOptions()), NullLogger<CustomJobSyncService>.Instance);
 
         var triggerKey = new TriggerKey("custom-1-trigger", SchedulingConstants.CustomGroup);
@@ -52,7 +52,7 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
         var provider = BuildProvider();
         var logger = new CapturingLogger();
         var service = new CustomJobSyncService(provider.GetRequiredService<IServiceScopeFactory>(),
-            SchedulerName, Registry(openExecutor: true), ["unitCleanExecutor"],
+            SchedulerName, new MudAdmin.SharedKernel.Options.SchedulingOptions(), Registry(openExecutor: true), ["unitCleanExecutor"],
             Options.Create(new DisplayOptions()), logger);
         var failure = new InvalidOperationException("定义源不可用");
 

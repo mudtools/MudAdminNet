@@ -19,15 +19,20 @@ internal static partial class CustomJobTopology
     /// 同步定义级暂停态，并在全部成功后清理本分组中已删除定义的孤儿任务。
     /// 调用方负责「读取失败保留现有拓扑」——本方法只处理已拿到的快照。
     /// <para>
-    /// <paramref name="scopeExecutorNames"/> 限定归属范围：合并执行端的注册表是全局并集，
+    /// 定义范围由 <see cref="TopologyContext.ScopeExecutorNames"/> 限定：合并执行端的注册表是全局并集，
     /// 必须按执行端切分，否则 A 执行端的定义会被 B 调度器一并物化并重复执行；
     /// 单调度器宿主传 null 表示全部归属本端。
     /// </para>
     /// </summary>
-    internal static async Task SyncOnceAsync(IScheduler scheduler, IJobExecutorRegistry registry,
-        IReadOnlyList<CustomJobDefinitionSnapshot> definitions, TimeZoneInfo cronZone, ILogger logger,
-        CancellationToken cancellationToken, IReadOnlyCollection<string>? scopeExecutorNames = null)
+    internal static async Task SyncOnceAsync(TopologyContext context,
+        IReadOnlyList<CustomJobDefinitionSnapshot> definitions, CancellationToken cancellationToken)
     {
+        var scheduler = context.Scheduler;
+        var registry = context.Registry;
+        var cronZone = context.CronZone;
+        var logger = context.Logger;
+        var scopeExecutorNames = context.ScopeExecutorNames;
+
         var expected = new HashSet<JobKey>();
         var applied = 0;
         var skipped = 0;
@@ -52,8 +57,16 @@ internal static partial class CustomJobTopology
             expected.Add(key);
 
             var persistedWfContext = await JobTopology.ReadPersistedWfContextAsync(scheduler, key, cancellationToken);
-            var detail = JobTopology.CreateJobDetail(descriptor, key, definition.JobName, null,
-                definition.JobParams, definition.MaxRetryTimes, definition.RetryInterval, persistedWfContext);
+            var detail = JobTopology.CreateJobDetail(new JobDefinitionSpec
+            {
+                Descriptor = descriptor,
+                Key = key,
+                DisplayName = definition.JobName,
+                JobParams = definition.JobParams,
+                MaxRetryTimesOverride = definition.MaxRetryTimes,
+                RetryIntervalOverride = definition.RetryInterval,
+                PersistedWfContext = persistedWfContext
+            });
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
 
             var triggerKey = new TriggerKey($"{definition.JobKey}-trigger", SchedulingConstants.CustomGroup);
