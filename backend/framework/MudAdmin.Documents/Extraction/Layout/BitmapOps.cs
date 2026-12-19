@@ -1,5 +1,7 @@
 using SkiaSharp;
 
+using MudAdmin.Documents.Extraction;
+
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
@@ -21,6 +23,41 @@ internal static class BitmapOps
         using var data = SKData.CreateCopy(bytes.ToArray());
         var bitmap = SKBitmap.Decode(data);
         return bitmap is { Width: > 0, Height: > 0 } ? bitmap : null;
+    }
+
+    /// <summary>
+    /// 按目标尺寸解码（codec 支持缩小解码时直接产出小图，避免先解码全图再缩放）。
+    /// <para>不支持缩小解码的编码器退回全图解码 + Canvas 缩放；像素规模超限时直接放弃，避免解压炸弹。</para>
+    /// </summary>
+    public static SKBitmap? Decode(SKCodec codec, int width, int height)
+    {
+        var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var bitmap = new SKBitmap(info);
+        var result = codec.GetPixels(info, bitmap.GetPixels());
+        if (result is SKCodecResult.Success or SKCodecResult.IncompleteInput)
+        {
+            return bitmap;
+        }
+        bitmap.Dispose();
+        // 个别编码器不支持按目标尺寸解码：仅在已确认像素规模安全时退回全图解码 + Canvas 缩放。
+        if (!OcrImageSize.IsWithinLimit(codec.Info.Width, codec.Info.Height))
+        {
+            return null;
+        }
+        using var full = SKBitmap.Decode(codec);
+        if (full is null)
+        {
+            return null;
+        }
+        var scaled = new SKBitmap(info);
+        using (var image = SKImage.FromBitmap(full))
+        using (var canvas = new SKCanvas(scaled))
+        {
+            canvas.DrawImage(image, new SKRect(0, 0, full.Width, full.Height),
+                new SKRect(0, 0, width, height),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        }
+        return scaled;
     }
 
     /// <summary>统一转成不透明 BGRA8888（白底）：透明/预乘 alpha 会污染推理像素。</summary>

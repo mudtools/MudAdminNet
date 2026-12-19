@@ -3,9 +3,14 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Extraction.Layout;
 using MudAdmin.SharedKernel.Options;
 
 using SkiaSharp;
+
+using Sdcb.SimdPaddleOCR;
+
+using System.Reflection;
 
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
@@ -38,6 +43,68 @@ public sealed class PaddleOcrEngineTests
         Assert.InRange(height, 6324, 6325);
         Assert.Equal((0, 0), OcrImageSize.Fit(0, 100));
     }
+
+    [Theory]
+    [InlineData(0, 1, false)]   // 未显式设置：保持组件默认，GPU 后端才有自动 16 行批处理
+    [InlineData(1, 1, true)]
+    [InlineData(16, 16, true)]
+    public void 批次行数档位应只在显式大于零时写入(int recBatchLines, int expected, bool explicitSet)
+    {
+        var options = OcrModelRegistry.BuildOptions(new OcrExecutionProfile(RecBatchLines: recBatchLines));
+
+        Assert.Equal(expected, options.RecBatchLines);
+        Assert.Equal(explicitSet, HasExplicitRecBatchLines(options));
+    }
+
+    [Fact]
+    public void 档位公共字段与后端应完整映射()
+    {
+        var profile = new OcrExecutionProfile(
+            ModelSize: DocumentOcrModelSize.Medium,
+            Backend: OcrBackendKind.Vulkan,
+            LineWorkerCount: 3,
+            DetIntraOpThreads: 2,
+            PreprocessWorkerCount: 4,
+            DetLimitSideLength: 720,
+            DetBoxThreshold: 0.3,
+            DetUnclipRatio: 1.5,
+            DetMaxCandidates: 1200,
+            SpaceGapRatio: 0.25);
+
+        var options = OcrModelRegistry.BuildOptions(profile);
+
+        Assert.Equal(3, options.LineWorkerCount);
+        Assert.Equal(2, options.DetIntraOpThreads);
+        Assert.Equal(4, options.PreprocessWorkerCount);
+        Assert.Equal(0.25f, options.SpaceGapRatio);
+        Assert.Equal(OcrBackend.Vulkan, options.Detector.Backend);
+        Assert.Equal(720, options.Detector.LimitSideLength);
+        Assert.Equal(0.3f, options.Detector.BoxThreshold);
+        Assert.Equal(1.5f, options.Detector.UnclipRatio);
+        Assert.Equal(1200, options.Detector.MaxCandidates);
+        Assert.Equal(OcrBackend.Vulkan, options.Classifier.Backend);
+        Assert.Equal(OcrBackend.Vulkan, options.Recognizer.Backend);
+    }
+
+    [Fact]
+    public void 按目标尺寸解码应收紧到指定宽高()
+    {
+        using var bitmap = new SKBitmap(600, 300, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var codec = SKCodec.Create(SKData.CreateCopy(data.ToArray()));
+
+        using var decoded = BitmapOps.Decode(codec, 120, 60);
+
+        Assert.NotNull(decoded);
+        Assert.Equal(120, decoded!.Width);
+        Assert.Equal(60, decoded.Height);
+    }
+
+    /// <summary>读取组件私有“显式设置”标记：只有它为假才是未赋值语义。</summary>
+    private static bool HasExplicitRecBatchLines(PaddleOcrOptions options)
+        => (bool)typeof(PaddleOcrOptions)
+            .GetField("_recBatchLinesSet", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(options)!;
 
     [Fact]
     public async Task 合成图片应识别出数字()
