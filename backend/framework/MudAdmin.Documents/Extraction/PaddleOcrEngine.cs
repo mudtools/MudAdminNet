@@ -127,7 +127,7 @@ public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
     }
 
     /// <summary>
-    /// 印章识别（调用方须持有 <see cref="_gate"/>）：只返回印章文字，不触碰整页文本；
+    /// 印章识别：经并发闸门执行，只返回印章文字，不触碰整页文本；
     /// 模型不可用/识别失败时返回空结果，绝不影响主识别。
     /// </summary>
     private async Task<OcrRecognitionResult> RecognizeSealCoreAsync(PaddleOcrAll all, SKBitmap decoded,

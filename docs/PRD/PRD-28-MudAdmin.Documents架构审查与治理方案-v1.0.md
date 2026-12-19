@@ -75,10 +75,10 @@
 | D1 | **契约冻结**：`MudAdmin.Api.Contracts` 下所有端口签名（`IDocumentLayoutAnalyzer`/`IDocumentTextExtractor`/`IDocumentDocxGenerator`/`IExcelImporter`/`IExcelExporter`/`IPdfExporter`/`IDocumentRenderer`）**一字不改**；注意 `IDocumentFormatExtractor` **不在 Contracts**（定义在适配器 `Extraction/Formats/` 内），属实现内部接口，同样不改但不受契约层约束 | 契约被 `MudAdmin.Ai`、控制器、ContractTests 共享，爆炸半径大。本次治理只改**实现内部**（`internal` 协作者 / `private` 方法 / `internal` record）。 |
 | D2 | **门禁对齐（P0）**：为 Documents 增加"单方法有效行"门禁（复用 `WorkflowStructureArchitectureTests.FindOversizedMethods` 判据），`MaxMethodLines` 先取 **120** 并登记存量超限方法白名单（只降不升）；同时把 G-GOD-4 类型行预算由"清单枚举 28 类型"改为"**扫描 Documents 全量类型 + 白名单登记存量**"，杜绝新增大类型逃逸 | 这是"先建基线、不逼停存量"的克制做法，与 PRD-27 `D9`「先建基线，不擅自改阈值」一致：不一次性把阈值压到让全仓变红，而是登记现值、只降不升。 |
 | D3 | **上帝方法拆分范式**：`Assemble` 按"区域语义（`SectionKind`）策略"拆；`FromPdfAsync` 按"生产-消费流水线编排 + 结果归并器"拆；遵循 `backend/AGENTS.md`「工作流引擎纯门面 + 协作者编排」与 PRD-27「薄门面 + 载体对象」经验 | 复用既有已验证的拆分范式，避免另创风格导致结构不连贯。 |
-| D4 | **参数对象化**：新增 `internal sealed record` 载体（`RegionAssemblyContext`、`TableDetectionContext`、`PageGeometry`），替代 7~10 参数；`PdfPageOutcome` 由位置参数构造改为**工厂方法**（`TextLayer`/`None`/`EmbeddedImage`/`BudgetSkipped`/`Failed`）保留不可变语义 | 降低 9 位置参数（含 `false, false` 裸 bool）错位风险；载体默认放适配器 `internal`，不进 Contracts。 |
+| D4 | **参数对象化**：新增 `internal sealed record` 载体（`RegionAssemblyContext`、`TableDetectionContext`、`PageGeometry`），替代 7~10 参数；`PdfPageOutcome` 由位置参数构造改为**工厂方法**（`TextLayer`/`None`/`EmbeddedImage`/`SkippedForBudget`/`Failed`）保留不可变语义 | 降低 9 位置参数（含 `false, false` 裸 bool）错位风险；载体默认放适配器 `internal`，不进 Contracts。 |
 | D5 | **去重同构骨架（收敛版）**：`ConcurrencyGate`（`SemaphoreSlim` 包装）必做，供 `PaddleOcrEngine` / `DocumentLayoutAnalyzer` 复用；`ModelProvider<T>` 仅限「懒加载 + 失败原因 + 幂等 Dispose」最小公共，允许 `DocumentLayoutAnalyzer` 的 `LayoutLoad` 这类聚合 load 自持组合（其三模型为部分失败语义，不强行并入整体失败模型）；图像手写 Bgra 转换统一到既有 `BitmapOps`（`CropTable` 的 Rectifier 路径保留，不并入 `BitmapOps.Crop`） | 三处 `Load*` 结构同构但失败语义不同，抽到最小公共即可覆盖未来新模型；不新增依赖（仅 BCL）。v1.0 的“统一抽象”会过度设计。 |
 | D6 | **类型转换策略化**：`ExcelImporter.TryConvert` 改 `IReadOnlyDictionary<Type, Func<string, object>>` 注册表 + enum 特判 + 统一异常收口 | 把 130 行 if 链压到 ~30 行 + 一张表；新增类型只加一行注册，不再改控制流。 |
-| D7 | **行为等价优先**：每批以现有 Documents 测试目录 **35 个测试类 / 221 个用例标注**（另含 2 处合规 `Skip.If`）+ 端到端 extractor 测试为等价护栏；**并补** `PdfRegionAssembler`、`ExcelImporter.TryConvert`、`ConcurrencyGate`/`ModelProvider` 的直接单测（当前最大类无直测）；拆分类若已被单测直接引用（如 `MapLabel`）须同步迁移测试引用 | 拆分最大的类若缺直测，等价性无法证明；补测是重构前置条件；测试编译面是拆分的硬约束。 |
+| D7 | **行为等价优先**：每批以现有 Documents 测试目录 **35 个测试类 / 221 个用例标注**（另含 2 处合规 `Skip.If`）+ 端到端 extractor 测试为等价护栏；**并补** `PdfRegionAssembler`、`ExcelImporter.TryConvert`、`ConcurrencyGate` 及流水线/工厂/表头拆分件的直接单测（当前最大类无直测）；拆分类若已被单测直接引用（如 `MapLabel`）须同步迁移测试引用 | 拆分最大的类若缺直测，等价性无法证明；补测是重构前置条件；测试编译面是拆分的硬约束。 |
 | D8 | **不新增第三方包、不改依赖面** | 维持 `InfrastructureBoundaryTests` 白名单（Documents 仅 SharedKernel + Api.Contracts；NPOI/PDFsharp 归 Documents）；全部治理在现有依赖内完成。 |
 | D9 | 三批（P0/P1/P2）独立提交、独立 PR；每批单独跑 `./tools/gate.ps1`（Fast）全绿后才进下一批 | 小步、可回滚、可审计。 |
 
@@ -155,7 +155,7 @@
 | 编号 | 证据（文件:行） | 判定 | 等级 |
 | --- | --- | --- | --- |
 | NA-1 | `PdfRegionAssembler.cs:18-21` `Assemble` 10 参（`pageText, spans, layout, normalized, pageNumber, pageImage, limits, sealTexts, tally, regionDescriptions`），调用点 `PdfPageProcessor.cs:59`、`:140`、`ImageFormatExtractor.cs:70` 各拼 10 实参 | 跨方法传递整页上下文，漏传/错位风险高；应封 `RegionAssemblyContext`。 | **P1** |
-| NA-2 | `PdfPageRun.cs:8-9` `PdfPageOutcome` 9 位置参数；`PdfPageProcessor.cs` **14** 处 + `ImageFormatExtractor.cs:77` + `PdfPageRun.cs:11-12` 共 **16 处**构造 | 两个尾部裸 `bool` 无语义；应改工厂方法（`TextLayer`/`None`/`EmbeddedImage`/`BudgetSkipped`/`Failed`）。 | **P1** |
+| NA-2 | `PdfPageRun.cs:8-9` `PdfPageOutcome` 9 位置参数；`PdfPageProcessor.cs` **14** 处 + `ImageFormatExtractor.cs:77` + `PdfPageRun.cs:11-12` 共 **16 处**构造 | 两个尾部裸 `bool` 无语义；应改工厂方法（`TextLayer`/`None`/`EmbeddedImage`/`SkippedForBudget`/`Failed`）。 | **P1** |
 | NA-3 | `DocumentLayoutAnalyzer.cs:134-137` `DetectTables(...)` 10 参（`load, pixels, bitmap, regions, rawRegions, ptPerPixel, deformation, pageNumber, notes, ct`） | 像素/位图/形变/备注等上下文与逻辑参数混杂；应封 `TableDetectionContext`。 | **P1** |
 | NA-4 | `Extraction/Tables/TableOfficialRenderer.cs:21-23` `TryRender(table, spans, pageWidthPt, pageHeightPt, pixelWidth, pixelHeight, out html, out text)` = 8 入参 + 2 `out` | 4 个页面几何参数（`pageWidthPt/pageHeightPt/pixelWidth/pixelHeight`）应封 `PageGeometry` 对象。 | **P1** |
 | NA-5 | `PdfSealRecognizer.cs:43-45` `AppendWholePageSealAsync(...)` **7 参**（v1.1 修正，非 8）；`PdfRegionSemanticDescriber.cs:18-20` `DescribeAsync` 6 参 | 调用点少、尚可读；可随批次顺带收敛。 | P2 |
@@ -198,8 +198,8 @@
 1. **门禁对齐（P0）**：Documents 拥有与工作流对等的"单方法有效行"门禁；类型行预算从"清单枚举"改为"全量扫描 + 白名单登记存量"，新增大类型不再逃逸。
 2. **上帝方法拆分**：`Assemble` 258 行 → 按 `SectionKind` 策略分派的薄装配器；`FromPdfAsync` 173 行 → 流水线编排 + 归并器；`DetectTables`/`TryConvert` 控制流化简。
 3. **参数对象化**：`Assemble` 10 参 → `RegionAssemblyContext`；`PdfPageOutcome` 9 参 → 工厂方法；`DetectTables` 10 参 → `TableDetectionContext`；`TryRender` 8 参 → `PageGeometry`。
-4. **去重同构骨架**：`ModelProvider<T>` + `ConcurrencyGate` 统一三处模型加载；`BuildOptions` 去重；图像操作归一 `BitmapOps`。
-5. **行为等价**：以现有 Documents 测试目录 **35 个测试类 / 221 个用例标注** + 端到端用例为护栏，并补 `PdfRegionAssembler` / `ExcelImporter.TryConvert` / `ConcurrencyGate` / `ModelProvider` 直测；拆分前对样例 PDF/Excel 录「黄金输出快照」，重构后逐字对比；**零对外契约变更**。
+4. **去重同构骨架**：`ConcurrencyGate` 统一同构闸门，`OcrModelRegistry` / `LayoutModelRegistry` 各自承接模型生命周期；`BuildOptions` 去重；图像操作归一 `BitmapOps`。（v1.1 实施判定：`ModelProvider<T>` 形状不合、强抽反增分支，**不引入**。）
+5. **行为等价**：以现有 Documents 测试目录 **35 个测试类 / 221 个用例标注** + 端到端用例为护栏，并补 `PdfRegionAssembler` / `ExcelImporter.TryConvert` / `ConcurrencyGate` / `PdfPagePipeline` / `PdfOutcomeMerger` / `PdfPageOutcome` / `ExcelHeaderDetector` 直测；拆分前对样例 PDF/Excel 录「黄金输出快照」，重构后逐字对比；**零对外契约变更**。
 
 ### 3.2 非目标
 
@@ -240,7 +240,7 @@ Extraction/Pdf/
   PdfFormatExtractor
     ├── PdfPagePipeline           （producer/worker Channel 编排）
     └── PdfOutcomeMerger          （有序归并 + 可读页统计 + 截断判定）
-  PdfPageOutcome                  （工厂方法：TextLayer/None/EmbeddedImage/BudgetSkipped/Failed）
+  PdfPageOutcome                  （工厂方法：TextLayer/None/EmbeddedImage/SkippedForBudget/Failed）
 Extraction/Layout/
   DocumentLayoutAnalyzer          （薄：编排 Detect；构造签名不变）
     ├── LayoutModelRegistry       （聚合 LayoutLoad：三模型部分失败语义自持）
@@ -250,7 +250,7 @@ Extraction/
   PaddleOcrEngine                 （薄：编排）
     └── （解码统一走 BitmapOps；RecognizeTextCoreAsync 手写 Bgra 转换消除）
   ConcurrencyGate                 （通用件：OCR/Layout 闸门复用）
-  ModelProvider<T>                （可选最小公共：懒加载 + 失败原因 + 幂等 Dispose）
+  ModelProvider<T>                （可选最小公共：懒加载 + 失败原因 + 幂等 Dispose；v1.1 判定不引入）
 Excel/
   ExcelImporter                   （编排）
     └── CellTypeConverter         （类型转换策略表，替代 TryConvert if 链）
@@ -260,7 +260,7 @@ Tables/
   TableOfficialRenderer.TryRender(PageGeometry, ...)   （几何对象化）
 ```
 
-> 可见性约定：被 `public` 类型（`PaddleOcrEngine`/`DocumentLayoutAnalyzer`）**构造注入**的协作者必须 `public`（`CS0051`，参考 PRD-27 P1-1）；仅在内部 `new` 或作为 `internal` 类型的协作者保持 `internal sealed`。`ConcurrencyGate`/`ModelProvider<T>` 优先以字段内部 `new` 方式使用，避免提升可见性。`LayoutLabelMapper` 为 `internal static`，需同步把 `PdfLayoutTests`/`RegionOrdererTests` 的引用改为新类型（AC-5）。
+> 可见性约定：被 `public` 类型（`PaddleOcrEngine`/`DocumentLayoutAnalyzer`）**构造注入**的协作者必须 `public`（`CS0051`，参考 PRD-27 P1-1）；仅在内部 `new` 或作为 `internal` 类型的协作者保持 `internal sealed`。`ConcurrencyGate` 以字段内部 `new` 方式使用，避免提升可见性。`LayoutLabelMapper` 为 `internal static`，需同步把 `PdfLayoutTests`/`RegionOrdererTests` 的引用改为新类型（AC-5）。
 
 ### 4.3 治理原则
 
@@ -278,13 +278,13 @@ Tables/
 | --- | --- | --- |
 | HTTP / OpenAPI | **无** | 不新增/修改控制器动作；OpenAPI 分组覆盖不变，`ContractTests` 基线零 diff。 |
 | `Api.Contracts.Documents` 端口签名 | **无** | 全部端口签名冻结（D1）。 |
-| 新增内部类型 | 有（默认 `internal`，不进契约） | `RegionAssemblyContext`、`TableDetectionContext`、`PageGeometry`、`PdfPagePipeline`、`PdfOutcomeMerger`、`TableSectionAssembler`/`SealSectionAssembler`/`FigureCaptionBinder`/`SectionOrderEmitter`、`LayoutModelRegistry`/`LayoutLabelMapper`/`TableDetector`、`OcrModelRegistry`、`ModelProvider<T>`/`ConcurrencyGate`、`CellTypeConverter`、`ExcelHeaderDetector`/`ExtractionAccumulator`。被公共类型构造注入者按 `CS0051` 提升为 `public sealed`。 |
+| 新增内部类型 | 有（默认 `internal`，不进契约） | `RegionAssemblyContext`、`TableDetectionContext`、`PageGeometry`、`PdfPagePipeline`、`PdfOutcomeMerger`、`TableSectionAssembler`/`SealSectionAssembler`/`FigureCaptionBinder`/`SectionOrderEmitter`、`LayoutModelRegistry`/`LayoutLabelMapper`/`TableDetector`、`OcrModelRegistry`、`ConcurrencyGate`、`CellTypeConverter`、`ExcelHeaderDetector`/`ExtractionAccumulator`。被公共类型构造注入者按 `CS0051` 提升为 `public sealed`。 |
 | `PdfPageOutcome`（`internal sealed record`） | **构造方式变更**（位置参数 → 工厂方法） | 属实现内部类型，非契约；不可变语义、字段集不变。 |
 | 配置键（`config.manifest.json`） | **无** | 不新增/删除配置键。 |
 | 数据库 Schema / 种子 | **无** | 不触碰。 |
 | 依赖面 / 包版本 | **无** | 不新增包；`Directory.Packages.props` 不动。 |
 | 权限码 / 菜单 / i18n | **无** | 纯后端内部治理。 |
-| 测试工程 | 有 | 新增 `PdfRegionAssemblerTests`、`CellTypeConverterTests`、`ModelProviderTests`、`PdfPagePipelineTests`、门禁金丝雀；扩展现有端到端抽取用例。 |
+| 测试工程 | 有 | 新增 `PdfRegionAssemblerTests`、`CellTypeConverterTests`、`ConcurrencyGateTests`、`PdfPagePipelineTests`、`PdfOutcomeMergerTests`、`PdfPageOutcomeTests`、`ExcelHeaderDetectorTests`、门禁金丝雀；扩展现有端到端抽取用例。 |
 
 > 结论：**本方案是"零对外契约变更"的内部架构治理**，可用现有测试套件 + 补齐的直测回归兜底，无需前端/契约夹具同步。
 
@@ -353,7 +353,7 @@ Tables/
 
 - **现状**：365 有效行；`BuildOptions` 两分支仅 `RecBatchLines` 差异却重复 ~14 行。
 - **目标**：
-  - `OcrModelRegistry`（并入 P1-5 `ModelProvider<T>`）：承接 `LoadEngine`/`LoadSeal`/`BuildSet`/`ReadAll` + `Dispose`。
+  - `OcrModelRegistry`（P1-5 判定不套 `ModelProvider<T>`，自持 `EngineLoad`/`SealLoad` 聚合）：承接 `LoadEngine`/`LoadSeal`/`BuildSet`/`ReadAll` + `Dispose`。
   - 解码统一走 `BitmapOps`（P2-3 一并处理 `Decode`）。
   - `BuildOptions`：先构造公共 `PaddleOcrOptions`（`LineWorkerCount`/`DetIntraOpThreads`/`PreprocessWorkerCount`/`SpaceGapRatio`/`Detector`/`Classifier`/`Recognizer`），仅当 `RecBatchLines > 0` 时再赋该字段；消除双份对象初始化。
 - **实施步骤**：先去重 `BuildOptions`（纯函数等价，最小风险）→ 抽 `OcrModelRegistry` → 解码迁 `BitmapOps`。
@@ -441,7 +441,7 @@ Tables/
 
 | 批次 | 用例层级 | 关键用例 | 守护目标 |
 | --- | --- | --- | --- |
-| P0-1 | 架构门禁 + 金丝雀 | ① 统一口径：`EffectiveCodeLines` 委托 `CountEffectiveLines`（已实施）；② 方法级：`DocumentsMaxMethodLines=120` + `DocumentsMethodLengthWhitelist`（实测登记 `Assemble=259`/`FromPdfAsync=174`/`TryConvert=131`，已实施）；③ 类型级：`DocumentsTypeBudgets`（64 类型全量登记，G-GOD-8 同构，未登记即红，已实施）；④ 超限样本命中、合规样本不误报（已实施） | 防回潮护栏 |
+| P0-1 | 架构门禁 + 金丝雀 | ① 统一口径：`EffectiveCodeLines` 委托 `CountEffectiveLines`（已实施）；② 方法级：`DocumentsMaxMethodLines=120` + `DocumentsMethodLengthWhitelist`（初版实测登记 `Assemble=259`/`FromPdfAsync=174`/`TryConvert=131`，随拆分均已摘除，当前白名单为空）；③ 类型级：`DocumentsTypeBudgets`（84 类型全量登记，G-GOD-8 同构，未登记即红，已实施）；④ 超限样本命中、合规样本不误报（已实施） | 防回潮护栏 |
 | P1-1（已实施） | 单元 + 端到端 | 新增 `PdfRegionAssemblerTests`（表格有线/无线/降级、印章去重、图注吸附、页眉页脚丢弃、页码守卫、孤儿兜底、Kind 映射、空表格诊断、页眉带页码）；`PdfLayoutTests`/`DocumentTextExtractorSectionsTests` 零 diff | 装配等价 |
 | P1-2（已实施） | 单元 + 端到端 | `MapLabel` 25 类映射、`RelabelFigureTitles` 表注改判、`TableDetector` 裁剪/分类/网格；**同步迁移** `PdfLayoutTests.cs:184,197`、`RegionOrdererTests.cs:89` 对 `internal static` 的引用（AC-5）；样例版面输出与重构前黄金快照逐字一致 | 版面拆分等价 |
 | P1-3（已实施） | 单元 | `PaddleOcrEngineTests`（档位→选项映射、三档 `RecBatchLines` 含“未显式设置”断言、按目标尺寸解码）；`OcrSmokeTests`/既有推理冒烟零 diff | OCR 拆分等价 |
@@ -465,7 +465,7 @@ Tables/
 | `Assemble` 无直测，拆分引入坐标/图注吸附行为漂移 | P1-1 | **先补 `PdfRegionAssemblerTests` 再拆**（D7）；以 `PdfLayoutTests` 端到端为黄金样本逐步等价 | 逐协作者独立提交，单独 revert |
 | 并发流水线保序/截断语义偏差 | P1-4 | `PdfPagePipelineTests` 锁死"按页号归并、`MaxChars` 截断点、`overflowCts`"；与串行结果对比 | 保留旧 `FromPdfAsync` 临时双跑对照 |
 | `BuildOptions` 去重改动 `RecBatchLines=0` 语义 | P1-3 | 保留"0 不赋值"分支；直测三档位行为 | revert 该文件 |
-| 非托管内存释放（`Marshal.Copy`）搬移后泄漏 | P1-2/P2-3 | 保持 `SKBitmap` `using` 所有权；`ModelProvider.Dispose` 幂等；内存测试观察 | revert 协作者 |
+| 非托管内存释放（`Marshal.Copy`）搬移后泄漏 | P1-2/P2-3 | 保持 `SKBitmap` `using` 所有权；`OcrModelRegistry`/`LayoutModelRegistry` 的 `Dispose` 幂等；内存测试观察 | revert 协作者 |
 | 门禁阈值误伤其他模块变红 | P0-1 | 只登记 Documents 存量、"只降不升"；阈值先取宽（120/350）；不一次性收紧 | 调整白名单/回退门禁提交 |
 | 可见性 `CS0051`（public 类型注入 internal 协作者） | P1-2/P1-3/P1-5 | 协作者优先内部 `new`；确需注入者提升 `public sealed`（PRD-27 P1-1 经验） | 编译期即拦截，定点修复 |
 | 异常文案（用户可见）漂移 | P1-7 | 逐字对齐现有 `ExcelRowError` 文案；直测断言 | revert `CellTypeConverter` |
@@ -480,7 +480,7 @@ Tables/
 
 ## §9 验收清单
 
-- [x] **P0-1**（已实施）：Documents 拥有方法级门禁（`DocumentsMaxMethodLines=120` + `DocumentsMethodLengthWhitelist`，只降不升）与类型级全量扫描（`DocumentsTypeBudgets` 64 类型，未登记即红）；`Assemble`/`FromPdfAsync`/`TryConvert` 及 8 大类型已登记实测值；金丝雀命中/不误报；`CountEffectiveLines` 为唯一口径；`dotnet test tests/MudAdmin.ArchTests` 绿（268 通过）。
+- [x] **P0-1**（已实施）：Documents 拥有方法级门禁（`DocumentsMaxMethodLines=120` + `DocumentsMethodLengthWhitelist`，只降不升）与类型级全量扫描（`DocumentsTypeBudgets` 84 类型，未登记即红）；`Assemble`/`FromPdfAsync`/`TryConvert` 初版登记实测值后随拆分摘除（当前白名单为空），8 大类型已纳入类型预算；金丝雀命中/不误报；`CountEffectiveLines` 为唯一口径；`dotnet test tests/MudAdmin.ArchTests` 绿（268 通过）。
 - [x] **P1-1**（已实施）：`RegionAssemblyContext` + 4 协作者（表格/印章/图注/主脊）落地，调用点 3 处改单参；`Assemble` 变薄编排且已摘除白名单项；`PdfRegionAssemblerTests` 30 例（含空表格诊断、页眉带页码）双目标框架全绿，`PdfLayoutTests`/`DocumentTextExtractorSectionsTests` 零 diff；新类型已登记预算，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P1-2**（已实施，`LayoutModelRegistry` 并入 P1-5）：`LayoutLabelMapper`/`TableDetector`/`TableDetectionContext`/`LayoutLoad` 落地；`DetectTables` 10 参消失，`DocumentLayoutAnalyzer` 降至 163 有效行；`PdfLayoutTests.cs:184,197`/`RegionOrdererTests.cs:89` 引用已迁到 `LayoutLabelMapper`；测试工程编译通过，`Documents` 单测双目标框架 313 通过、ArchTests 268 通过。
 - [x] **P1-3**（已实施）：`OcrModelRegistry` 落地并承接模型生命周期与加载日志；解码收口 `BitmapOps`；`PaddleOcrEngine` 降至 201 有效行；新增直测覆盖三档 `RecBatchLines`（含未显式设置语义）、公共字段/后端映射、按目标尺寸解码，`PaddleOcrEngineTests` 13 例全绿。`BuildOptions` 受 `RecBatchLines` init-only + 类型 `sealed` 限制，采用条件初始化器（公共值单点抽取），语义等价由直测保证。
