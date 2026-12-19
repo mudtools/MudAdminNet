@@ -86,5 +86,5 @@ public sealed class RegionOrdererTests
 
     private static DocumentLayoutRegion Region(string label, double left, double top, double right, double bottom,
         int? order = null)
-        => new(DocumentLayoutAnalyzer.MapLabel(label), label, 0.9, left, top, right, bottom, order);
+        => new(LayoutLabelMapper.MapLabel(label), label, 0.9, left, top, right, bottom, order);
 }
