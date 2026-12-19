@@ -53,7 +53,7 @@ internal static class InstallSeedData
 
     // 公网演示站点：共享账号 + 白名单最小权限角色（ID 落演示数据段）
 
-    /// <summary>演示部门 ID（共享账号所属；角色「本部门及以下」数据范围自动限定到该部门及其子级）。</summary>
+    /// <summary>演示组织树中的示例部门 ID（仅作演示组织的一个节点；共享账号所属见 <see cref="AdminDeptId"/>）。</summary>
     public const long DemoDeptId = 1761000000000000110L;
 
     /// <summary>演示管理员角色 ID（公网演示站点共享账号专属）。</summary>
@@ -109,7 +109,7 @@ internal static class InstallSeedData
     [
         new(DeptScopeRoleId, "本部门及以下", "test1", 3, "4", "演示角色：本部门及以下数据权限"),
         new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限"),
-        // 数据范围「本部门及以下」：共享账号只能看演示部门及其子级的数据，无需 sys_role_dept 授权行
+        // 数据范围「本部门及以下」：共享账号挂在演示数据归属部门（研发部门），DataScope=4 即覆盖演示业务数据，无需 sys_role_dept 授权行
         new(DemoViewerRoleId, "演示管理员", "demo_viewer", 5, "4", "公网演示站点共享账号：白名单最小权限")
     ];
 
@@ -141,8 +141,8 @@ internal static class InstallSeedData
     [
         new(1761100000000000003L, DeptScopeUserDeptId, "test", "本部门及以下 密码666666", DeptScopeRoleId, DemoUserPassword),
         new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword),
-        // 共享账号不注入固定密码：创建时随机生成并经导入消息返回一次
-        new(SystemConstants.DemoAccountUserId, DemoDeptId, DemoAccountUserName, "演示管理员", DemoViewerRoleId)
+        // 共享账号挂在演示数据归属部门（研发部门 AdminDeptId），配合 DataScope=4 才能看到示例流程/文档；不注入固定密码，创建时随机生成并经导入消息返回一次
+        new(SystemConstants.DemoAccountUserId, AdminDeptId, DemoAccountUserName, "演示管理员", DemoViewerRoleId)
     ];
 
     // 菜单主键（固定值保证重复安装幂等）

@@ -109,6 +109,21 @@ public sealed class DemoViewerSeedTests : IDisposable
         }
     }
 
+    /// <summary>共享账号必须挂在演示数据归属部门（研发部门），否则 DataScope=4 只覆盖「演示部门」空子树，示例流程/文档对演示号不可见。</summary>
+    [Fact]
+    public async Task 共享账号挂在演示数据归属部门()
+    {
+        var seeder = CreateSeeder();
+
+        await seeder.SeedUsersAsync(_fsql, CancellationToken.None);
+
+        var demo = await _fsql.Select<SysUser>()
+            .Where(item => item.UserId == SystemConstants.DemoAccountUserId)
+            .FirstAsync();
+        Assert.NotNull(demo);
+        Assert.Equal(InstallSeedData.AdminDeptId, demo!.DeptId);
+    }
+
     [Fact]
     public async Task 白名单授权缺则补多不删且重复执行幂等()
     {
