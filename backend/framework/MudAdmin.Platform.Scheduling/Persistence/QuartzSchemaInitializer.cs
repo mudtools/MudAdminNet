@@ -30,8 +30,8 @@ public sealed partial class QuartzSchemaInitializer(
             return;
         }
 
-        var provider = QuartzScripts.NormalizeProvider(adoProvider);
-        if (provider == "mysql"
+        var provider = SchedulingDialects.Normalize(adoProvider);
+        if (SchedulingDialects.IsMySql(adoProvider)
             && !connectionString.Replace(" ", string.Empty).Contains("AllowUserVariables", StringComparison.OrdinalIgnoreCase))
         {
             // db/quartz 脚本用 SET @var + PREPARE 实现可重复执行，MySqlConnector 默认不允许用户变量
@@ -39,7 +39,7 @@ public sealed partial class QuartzSchemaInitializer(
         }
 
         using var fsql = new FreeSqlBuilder()
-            .UseConnectionString(ToDataType(provider), connectionString)
+            .UseConnectionString(SchedulingDialects.ToDataType(provider), connectionString)
             .UseAutoSyncStructure(false)
             .Build();
 
@@ -138,15 +138,6 @@ public sealed partial class QuartzSchemaInitializer(
             return false;
         }
     }
-
-    private static DataType ToDataType(string provider) => provider switch
-    {
-        "sqlserver" => DataType.SqlServer,
-        "postgres" => DataType.PostgreSQL,
-        "oracle" => DataType.Oracle,
-        "sqlite" => DataType.Sqlite,
-        _ => DataType.MySql
-    };
 
     private static partial class Log
     {

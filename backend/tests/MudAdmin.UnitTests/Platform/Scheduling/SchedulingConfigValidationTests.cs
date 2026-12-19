@@ -109,6 +109,40 @@ public class SchedulingConfigValidationTests
     }
 
     [Fact]
+    public void 节级与任务级非法字段应逐条命中错误文案()
+    {
+        var cases = new (string Label, SchedulingOptions Options, string Expected)[]
+        {
+            ("InstanceId 缺失", new SchedulingOptions { InstanceId = "" }, "InstanceId"),
+            ("InstanceId 超长", new SchedulingOptions { InstanceId = new string('x', 129) }, "InstanceId"),
+            ("SchedulerName 缺失", new SchedulingOptions { SchedulerName = "" }, "SchedulerName"),
+            ("TablePrefix 非法", new SchedulingOptions { TablePrefix = "1abc" }, "TablePrefix"),
+            ("ThreadCount 越界", new SchedulingOptions { ThreadCount = 0 }, "ThreadCount=0"),
+            ("任务类型缺失", new SchedulingOptions { Jobs = [new JobScheduleOptions { Name = "n" }] }, ".Type"),
+            ("任务名缺失", new SchedulingOptions { Jobs = [new JobScheduleOptions { Type = "jobA" }] }, ".Name"),
+            ("名称超长",
+                new SchedulingOptions
+                {
+                    Jobs =
+                    [
+                        new JobScheduleOptions
+                        {
+                            Name = "n", Type = new string('t', 129), Group = new string('g', 65)
+                        }
+                    ]
+                },
+                "超长")
+        };
+
+        foreach (var (label, options, expected) in cases)
+        {
+            var result = _validator.Validate(null, options);
+            Assert.True(result.Failed, label);
+            Assert.Contains(expected, result.FailureMessage);
+        }
+    }
+
+    [Fact]
     public void 执行器特性重试声明应进入注册表且缺省回退()
     {
         var declared = JobExecutorRegistry.CreateDescriptor(

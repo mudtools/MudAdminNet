@@ -104,13 +104,19 @@ public sealed class SchedulingAiToolFacadeTests
     }
 
     private static SchedulingAiToolFacade CreateFacade(IMediator mediator, IJobScheduler scheduler,
-        IJobExecutorRegistry registry) => new(
-        mediator,
-        scheduler,
-        registry,
-        Substitute.For<ISchedulePlanExplainer>(),
-        Substitute.For<ICronScheduleValidator>(),
-        Options.Create(new SchedulingOptions()),
-        Options.Create(new DeploymentOptions()),
-        TimeProvider.System);
+        IJobExecutorRegistry registry)
+    {
+        var changeDiffer = new SchedulingChangeDiffer(
+            Substitute.For<ISchedulePlanExplainer>(), TimeProvider.System);
+        var precheck = new SchedulingMutationPrecheck(mediator, scheduler, registry,
+            Substitute.For<ICronScheduleValidator>(), changeDiffer);
+        return new SchedulingAiToolFacade(
+            mediator,
+            scheduler,
+            registry,
+            Substitute.For<ISchedulePlanExplainer>(),
+            precheck,
+            Options.Create(new SchedulingOptions()),
+            Options.Create(new DeploymentOptions()));
+    }
 }

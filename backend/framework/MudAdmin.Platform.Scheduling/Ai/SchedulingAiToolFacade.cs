@@ -10,7 +10,6 @@ using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Platform.Scheduling.Ai;
@@ -25,10 +24,9 @@ public sealed class SchedulingAiToolFacade(
     IJobScheduler scheduler,
     IJobExecutorRegistry registry,
     ISchedulePlanExplainer planExplainer,
-    ICronScheduleValidator cronValidator,
+    SchedulingMutationPrecheck mutationPrecheck,
     IOptions<SchedulingOptions> schedulingOptions,
-    IOptions<DeploymentOptions> deploymentOptions,
-    TimeProvider timeProvider) : ISchedulingAiToolFacade
+    IOptions<DeploymentOptions> deploymentOptions) : ISchedulingAiToolFacade
 {
     /// <summary>执行日志单页最大条数</summary>
     private const int MaxLogPageSize = 20;
@@ -229,261 +227,32 @@ public sealed class SchedulingAiToolFacade(
     }
 
     /// <inheritdoc />
-    public async Task<TriggerJobPrecheckVo> PrecheckTriggerAsync(string? executorName, string? jobKey, string? group,
+    public Task<TriggerJobPrecheckVo> PrecheckTriggerAsync(string? executorName, string? jobKey, string? group,
         string? jobParams, CancellationToken ct = default)
-    {
-        var issues = new List<JobActionIssue>();
-        if (!scheduler.Manageable)
-        {
-            issues.Add(new JobActionIssue("not_manageable", NotManageableMessage));
-        }
-
-        var runtime = await FindRuntimeAsync(executorName, jobKey, group, ct);
-        if (runtime is null)
-        {
-            issues.Add(new JobActionIssue("task_not_found", "调度器中找不到目标任务（执行端未启动或任务名/标识有误）"));
-            return new TriggerJobPrecheckVo(false, [.. issues], null, null);
-        }
-
-        issues.AddRange(ValidateParams(runtime.ExecutorName, jobParams));
-        return new TriggerJobPrecheckVo(issues.Count == 0, [.. issues], runtime.DisplayName, runtime.NextFireTimeUtc);
-    }
+        => mutationPrecheck.PrecheckTriggerAsync(executorName, jobKey, group, jobParams, ct);
 
     /// <inheritdoc />
     public Task<JobTargetPrecheckVo> PrecheckPauseAsync(string? executorName, string? jobKey, string? group,
         CancellationToken ct = default)
-        => PrecheckTargetAsync("pause", executorName, jobKey, group, ct);
+        => mutationPrecheck.PrecheckPauseAsync(executorName, jobKey, group, ct);
 
     /// <inheritdoc />
     public Task<JobTargetPrecheckVo> PrecheckResumeAsync(string? executorName, string? jobKey, string? group,
         CancellationToken ct = default)
-        => PrecheckTargetAsync("resume", executorName, jobKey, group, ct);
+        => mutationPrecheck.PrecheckResumeAsync(executorName, jobKey, group, ct);
 
     /// <inheritdoc />
-    public async Task<JobMutationPrecheckVo> PrecheckAddJobAsync(CustomJobBo body, CancellationToken ct = default)
-    {
-        var definitions = await mediator.Send(new GetCustomJobListQuery(), ct);
-        var issues = ValidateMutation(body, null, definitions);
-        var plan = issues.Count == 0 ? ExplainPlan(body) : null;
-        return new JobMutationPrecheckVo(issues.Count == 0, [.. issues], [.. PlanChangedFields(body, null)],
-            plan is { Valid: true } ? [.. plan.NextFireTimes] : []);
-    }
+    public Task<JobMutationPrecheckVo> PrecheckAddJobAsync(CustomJobBo body, CancellationToken ct = default)
+        => mutationPrecheck.PrecheckAddJobAsync(body, ct);
 
     /// <inheritdoc />
-    public async Task<JobMutationPrecheckVo> PrecheckUpdateJobAsync(long jobId, CustomJobBo body,
+    public Task<JobMutationPrecheckVo> PrecheckUpdateJobAsync(long jobId, CustomJobBo body,
         CancellationToken ct = default)
-    {
-        var definitions = await mediator.Send(new GetCustomJobListQuery(), ct);
-        var current = definitions.FirstOrDefault(item =>
-            item.JobId == jobId.ToString(CultureInfo.InvariantCulture));
-        if (current is null)
-        {
-            return new JobMutationPrecheckVo(false,
-                [new JobActionIssue("job_not_found", $"任务不存在或已被删除：{jobId}")], [], []);
-        }
-
-        var issues = new List<JobActionIssue>();
-        if (!string.Equals(body.ExecutorName, current.ExecutorName, StringComparison.OrdinalIgnoreCase))
-        {
-            issues.Add(new JobActionIssue("executor_immutable", "执行器创建后不可修改"));
-        }
-
-        issues.AddRange(ValidateMutation(body, current, definitions));
-        var plan = issues.Count == 0 ? ExplainPlan(body) : null;
-        return new JobMutationPrecheckVo(issues.Count == 0, [.. issues], [.. PlanChangedFields(body, current)],
-            plan is { Valid: true } ? [.. plan.NextFireTimes] : []);
-    }
+        => mutationPrecheck.PrecheckUpdateJobAsync(jobId, body, ct);
 
     /// <inheritdoc />
     public IReadOnlyList<JobParameterValidationIssue> ValidateJobParameters(string executorName, string? jobParams)
-    {
-        var descriptor = ResolveExecutor(executorName);
-        if (descriptor is null)
-        {
-            return [new JobParameterValidationIssue("$", $"执行器不存在或未开放自定义调度：{executorName}")];
-        }
-
-        return JobParameterSchemaValidator.Validate(descriptor.ParamsSchema, jobParams);
-    }
-
-    private async Task<JobTargetPrecheckVo> PrecheckTargetAsync(string action, string? executorName, string? jobKey,
-        string? group, CancellationToken ct)
-    {
-        var issues = new List<JobActionIssue>();
-        if (!scheduler.Manageable)
-        {
-            issues.Add(new JobActionIssue("not_manageable", NotManageableMessage));
-        }
-
-        var runtime = await FindRuntimeAsync(executorName, jobKey, group, ct);
-        if (runtime is null)
-        {
-            issues.Add(new JobActionIssue("task_not_found", "调度器中找不到目标任务（执行端未启动或任务名/标识有误）"));
-            return new JobTargetPrecheckVo(false, [.. issues], null, null, false);
-        }
-
-        if (action == "resume" && !runtime.Paused)
-        {
-            issues.Add(new JobActionIssue("already_running", "任务当前未暂停，无需恢复"));
-        }
-
-        if (action == "pause" && runtime.Paused)
-        {
-            issues.Add(new JobActionIssue("already_paused", "任务当前已暂停，无需重复暂停"));
-        }
-
-        return new JobTargetPrecheckVo(issues.Count == 0, [.. issues], runtime.DisplayName, runtime.TriggerState,
-            runtime.Scheduled);
-    }
-
-    /// <summary>按「执行器名」或「JobKey + 分组」定位运行态任务</summary>
-    private async Task<JobScheduleItem?> FindRuntimeAsync(string? executorName, string? jobKey, string? group,
-        CancellationToken ct)
-    {
-        var jobs = await scheduler.GetJobsAsync(ct);
-        if (!string.IsNullOrWhiteSpace(jobKey))
-        {
-            // 分组缺省与调度器既有操作口径一致（mudadmin）；自定义任务需显式给出 custom 分组
-            var effectiveGroup = string.IsNullOrWhiteSpace(group) ? SchedulingConstants.DefaultGroup : group;
-            return jobs.FirstOrDefault(job =>
-                       string.Equals(job.Name, jobKey, StringComparison.OrdinalIgnoreCase)
-                       && string.Equals(job.Group, effectiveGroup, StringComparison.OrdinalIgnoreCase));
-        }
-
-        return string.IsNullOrWhiteSpace(executorName)
-            ? null
-            : jobs.FirstOrDefault(job =>
-                string.Equals(job.ExecutorName, executorName, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private List<JobActionIssue> ValidateParams(string executorName, string? jobParams)
-        => ValidateJobParameters(executorName, jobParams)
-            .Select(item => new JobActionIssue("invalid_params", $"{item.Path}：{item.Message}"))
-            .ToList();
-
-    /// <summary>变更预检的共用规则：与落库同一判据（领域不变量 + 触发互斥 + 参数契约 + 名称唯一）</summary>
-    private List<JobActionIssue> ValidateMutation(CustomJobBo body, CustomJobVo? current,
-        IReadOnlyList<CustomJobVo> definitions)
-    {
-        var issues = new List<JobActionIssue>();
-        var triggerType = CustomJobTriggerTypes.Normalize(body.TriggerType);
-
-        var descriptor = ResolveExecutor(body.ExecutorName);
-        if (descriptor is null)
-        {
-            issues.Add(new JobActionIssue("executor_missing",
-                $"执行器不存在或未开放自定义调度：{body.ExecutorName}"));
-        }
-
-        var normalizedName = (body.JobName ?? string.Empty).Trim();
-        if (normalizedName.Length == 0)
-        {
-            issues.Add(new JobActionIssue("missing_name", "任务名称不能为空"));
-        }
-        else
-        {
-            var duplicated = definitions.Any(item =>
-                !string.Equals(item.JobId, current?.JobId ?? string.Empty, StringComparison.Ordinal)
-                && string.Equals(item.JobName, normalizedName, StringComparison.OrdinalIgnoreCase));
-            if (duplicated)
-            {
-                issues.Add(new JobActionIssue("duplicate_name", $"任务名称已存在：{normalizedName}"));
-            }
-        }
-
-        try
-        {
-            // 复用领域聚合的同一套不变量校验（数值区间/长度/字段互斥），避免预检与落库判据漂移
-            _ = SysJob.Create(0, normalizedName, body.ExecutorName ?? string.Empty,
-                triggerType, body.CronExpression, body.IntervalSeconds,
-                body.JobParams, body.MaxRetryTimes, body.RetryInterval, body.Description, body.Paused);
-        }
-        catch (DomainException ex)
-        {
-            issues.Add(new JobActionIssue("invalid_definition", ex.Message));
-        }
-
-        if (string.Equals(triggerType, CustomJobTriggerTypes.Cron, StringComparison.Ordinal)
-            && !cronValidator.IsValid(body.CronExpression))
-        {
-            issues.Add(new JobActionIssue("invalid_cron", $"Cron 表达式非法：{body.CronExpression}"));
-        }
-
-        if (descriptor is not null && descriptor.ParamsRequired && string.IsNullOrWhiteSpace(body.JobParams))
-        {
-            issues.Add(new JobActionIssue("missing_params", $"执行器 {descriptor.Name} 要求填写执行参数"));
-        }
-
-        if (descriptor is not null)
-        {
-            foreach (var issue in JobParameterSchemaValidator.Validate(descriptor.ParamsSchema, body.JobParams))
-            {
-                issues.Add(new JobActionIssue("invalid_params", $"{issue.Path}：{issue.Message}"));
-            }
-        }
-
-        return issues;
-    }
-
-    private SchedulePlanExplanationDto ExplainPlan(CustomJobBo body)
-        => planExplainer.Explain(CustomJobTriggerTypes.Normalize(body.TriggerType), body.CronExpression,
-            body.IntervalSeconds, 3, timeProvider.GetUtcNow().UtcDateTime);
-
-    /// <summary>相对当前定义的变更字段（供卡片标题与摘要使用）</summary>
-    private static List<string> PlanChangedFields(CustomJobBo body, CustomJobVo? current)
-    {
-        if (current is null)
-        {
-            return ["新增任务"];
-        }
-
-        var changed = new List<string>();
-        if (!string.Equals((body.JobName ?? string.Empty).Trim(), current.JobName, StringComparison.Ordinal))
-        {
-            changed.Add("任务名称");
-        }
-
-        if (!string.Equals(CustomJobTriggerTypes.Normalize(body.TriggerType ?? current.TriggerType),
-                current.TriggerType, StringComparison.Ordinal))
-        {
-            changed.Add("触发方式");
-        }
-
-        if (!string.Equals(body.CronExpression, current.CronExpression, StringComparison.Ordinal))
-        {
-            changed.Add("Cron 表达式");
-        }
-
-        if (body.IntervalSeconds != current.IntervalSeconds)
-        {
-            changed.Add("固定间隔");
-        }
-
-        if (!string.Equals(body.JobParams, current.JobParams, StringComparison.Ordinal))
-        {
-            changed.Add("执行参数");
-        }
-
-        if (body.MaxRetryTimes != current.MaxRetryTimes)
-        {
-            changed.Add("最大重试次数");
-        }
-
-        if (body.RetryInterval != current.RetryInterval)
-        {
-            changed.Add("重试间隔");
-        }
-
-        if (body.Paused != current.Paused)
-        {
-            changed.Add("启用状态");
-        }
-
-        return changed;
-    }
-
-    private JobExecutorDescriptor? ResolveExecutor(string? executorName)
-        => string.IsNullOrWhiteSpace(executorName) ? null : registry.Resolve(executorName);
+        => mutationPrecheck.ValidateJobParameters(executorName, jobParams);
 
     private async Task<IReadOnlyList<JobInfoVo>> BuildSnapshotAsync(CancellationToken ct)
         => JobListSnapshotBuilder.Build(scheduler.Manageable, await scheduler.GetJobsAsync(ct), registry.All,
@@ -503,8 +272,4 @@ public sealed class SchedulingAiToolFacade(
     }
 
     private static int Clamp(int value, int max) => value <= 0 ? max : Math.Min(value, max);
-
-    /// <summary>内存 JobStore 下管理面不可写（与控制器同文案，避免两处漂移）</summary>
-    private const string NotManageableMessage =
-        "当前为内存调度模式（Scheduling:UseAdoStore=false）：管理端与执行端不是同一个 JobStore，写操作不会生效";
 }

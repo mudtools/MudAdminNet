@@ -34,11 +34,9 @@ public static class SchedulingExtensions
         var registry = new JobExecutorRegistry(executorAssemblies.Distinct());
         services.AddSingleton<IJobExecutorRegistry>(registry);
 
-        // Job 类型注册进 DI，供 Quartz JobFactory 解析
-        foreach (var descriptor in registry.All.Values)
-        {
-            services.AddTransient(descriptor.JobType);
-        }
+        // 核心语义与执行器 Job 类型（单/多切片共用同一份注册）
+        SchedulingCoreRegistrations.AddSemantics(services,
+            registry.All.Values.Select(static descriptor => descriptor.JobType));
 
         // 实例注册表：Redis = 多实例心跳；Single = 单机固定自身
         // 管理端也注册：运维页需看到 Api 与 Worker 两侧存活与角色
@@ -55,30 +53,19 @@ public static class SchedulingExtensions
                 _ => new SingleInstanceRegistry(options.InstanceId, role,
                     options.ManageOnly ? null : options.InstanceRole));
         }
-        services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
-        services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
-        // Cron 语法校验端口：应用层命令处理器与同步器共用同一判据（不引用 Quartz）
-        services.AddSingleton<ICronScheduleValidator, CronScheduleValidator>();
+        // 以下为管理端专属端口：执行端（JobWorker/AiWorker）不得注册——其 Mediator 未登记
+        // Monitor 查询处理器，即使注册也无法真正工作，只会制造「看似可解析」的陷阱
         // 触发计划解释端口：AI 预检与表单提示共用同一判据（Cron 未来触发时刻）
         services.AddSingleton<ISchedulePlanExplainer, SchedulePlanExplainer>();
-        // 调度 AI 工具门面：只读编排 + 写类预检；执行端不会解析该服务，注册仅面向管理端
+        // 变更差异计算（字段差异 + 计划解释）：AI 预检与变更卡片共用同一判据
+        services.AddSingleton<SchedulingChangeDiffer>();
+        // C 层变更预检协作者：管理面可写 + 运行态寻址 + 领域不变量 + 参数契约收敛一处
+        services.AddScoped<SchedulingMutationPrecheck>();
+        // 调度 AI 工具门面：只读编排 + 写类预检；仅由 Api 宿主消费
         services.AddScoped<ISchedulingAiToolFacade, SchedulingAiToolFacade>();
 
-        services.AddScoped<IJobLogWriter, SysJobLogWriter>();
-
-        // RabbitMQ：单例同时兼 Router 与 HostedService，保证订阅端与宿主管同一实例；
-        // IHostedService 必须先于 BroadcastSubscriptionService 注册
-        if (options.Broadcast.UseRabbitMq)
-        {
-            services.AddSingleton<RabbitMqBroadcastRouter>();
-            services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
-            services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
-            services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
-        }
-        else
-        {
-            services.AddSingleton<IBroadcastRouter, InProcessBroadcastRouter>();
-        }
+        // 广播路由（共享装配）；IHostedService 必须先于 BroadcastSubscriptionService 注册
+        SchedulingCoreRegistrations.AddBroadcast(services, options.Broadcast.UseRabbitMq);
 
         // 具名调度器；store/线程池统一走 QuartzStoreConfigurator
         services.AddQuartz(options.SchedulerName, q =>

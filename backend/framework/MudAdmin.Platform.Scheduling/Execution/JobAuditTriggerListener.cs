@@ -1,13 +1,9 @@
 using System.Collections.Concurrent;
 
-using FreeSql;
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using Quartz;
-
-using MudAdmin.Domain.System;
 
 namespace MudAdmin.Platform.Scheduling.Execution;
 
@@ -16,7 +12,8 @@ namespace MudAdmin.Platform.Scheduling.Execution;
 /// sys_job_log（status=1），让错过触发有痕迹；同时写入结构化原因码、进程内累计次数与最近时间（GAP-3），
 /// 供 A7 直接读取，不再依赖自由文本匹配。
 /// 执行成功/失败日志由 MudAdminJob 承担，此处不重复记录（misfire 补跑会产生"标记 + 执行结果"两条，语义可区分）。
-/// 监听器随调度器单例存活，经 IServiceScopeFactory 创建 scope 解析 Scoped IFreeSql。
+/// 落痕统一走 <see cref="IJobLogWriter"/>（与执行终态日志同一出口），监听器随调度器单例存活，
+/// 仅在 misfire 时创建 scope 解析该端口与 <see cref="TimeProvider"/>（不引入 IFreeSql/Domain 依赖）。
 /// Quartz 4.x ITriggerListener 全成员带默认实现，此处只关心 misfire。
 /// </summary>
 public sealed partial class JobAuditTriggerListener(
@@ -41,23 +38,23 @@ public sealed partial class JobAuditTriggerListener(
         try
         {
             using var scope = scopeFactory.CreateScope();
-            var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-            var now = DateTime.UtcNow;
-            await fsql.Insert(new SysJobLog
-            {
-                JobName = trigger.JobKey.Name,
-                JobGroup = trigger.JobKey.Group,
-                ExecutorName = trigger.JobDataMap.GetString(MudAdminJob.ExecutorNameKey) ?? trigger.JobKey.Name,
-                Status = "1",
-                LogType = JobLogTypes.Misfire,
-                JobMessage = $"misfire 补偿（{reasonLabel}，本进程第 {count} 次）",
-                StartTime = now,
-                StopTime = now,
-                CostTime = 0,
-                MisfireReasonCode = reasonCode,
-                MisfireCount = checked((int)count),
-                LastMisfireTime = now
-            }).ExecuteAffrowsAsync(cancellationToken);
+            var writer = scope.ServiceProvider.GetRequiredService<IJobLogWriter>();
+            var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            await writer.WriteAsync(new JobLogEntry(
+                JobName: trigger.JobKey.Name,
+                JobGroup: trigger.JobKey.Group,
+                ExecutorName: trigger.JobDataMap.GetString(MudAdminJob.ExecutorNameKey) ?? trigger.JobKey.Name,
+                JobParams: null,
+                Status: "1",
+                Message: $"misfire 补偿（{reasonLabel}，本进程第 {count} 次）",
+                ExceptionInfo: null,
+                StartTimeUtc: now,
+                StopTimeUtc: now,
+                CostTimeMs: 0,
+                LogType: "misfire",
+                MisfireReasonCode: reasonCode,
+                MisfireCount: checked((int)count),
+                LastMisfireTime: now), cancellationToken);
         }
         catch (Exception ex)
         {

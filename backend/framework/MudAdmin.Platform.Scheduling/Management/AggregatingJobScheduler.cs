@@ -39,18 +39,10 @@ public sealed class AggregatingJobScheduler : IJobScheduler
         var descriptor = _registry.Resolve(executorName)
                           ?? throw new KeyNotFoundException($"执行器不存在：{executorName}");
         var (scheduler, _) = await ResolveForExecutorAsync(descriptor.Name, ct);
-        var jobKey = await ResolveJobKeyAsync(scheduler, descriptor, ct);
+        var jobKey = await JobKeyLocator.ResolveByExecutorNameAsync(scheduler, descriptor.Name, ct);
 
-        var data = new JobDataMap { [MudAdminJob.ExecutorNameKey] = descriptor.Name };
-        if (jobParams is not null)
-        {
-            data[MudAdminJob.JobParamsKey] = jobParams;
-        }
-
-        if (wfContext is not null)
-        {
-            data[MudAdminJob.WfContextKey] = wfContext;
-        }
+        // 只覆盖本次显式提供的键，未传的参数沿用 JobDetail 的持久默认值（MergedJobDataMap 语义）
+        var data = TriggerJobDataFactory.CreateForDescriptor(descriptor, jobParams, wfContext);
 
         await scheduler.TriggerJob(jobKey, data, ct);
     }
@@ -151,7 +143,7 @@ public sealed class AggregatingJobScheduler : IJobScheduler
         foreach (var (scheduler, name) in await ResolveAllAsync(ct))
         {
             var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-            if (keys.Any(key => string.Equals(key.Name, executorName, StringComparison.OrdinalIgnoreCase)))
+            if (keys.Any(key => JobKeyLocator.NameMatches(key, executorName)))
             {
                 return (scheduler, name);
             }
@@ -177,18 +169,4 @@ public sealed class AggregatingJobScheduler : IJobScheduler
             $"调度器中没有任务 {key.Name}（分组 {key.Group}），请确认对应执行端已启动并完成注册");
     }
 
-    /// <summary>按执行器名解析 JobKey（JobKey.Name 即执行器名；跨分组取唯一同名任务）</summary>
-    private static async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor,
-        CancellationToken ct)
-    {
-        var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-        var byName = keys.FirstOrDefault(k => string.Equals(k.Name, descriptor.Name, StringComparison.OrdinalIgnoreCase));
-        if (byName is not null)
-        {
-            return byName;
-        }
-
-        throw new KeyNotFoundException(
-            $"执行器 {descriptor.Name} 尚未注册到调度器，请确认对应执行端已启动并完成注册");
-    }
 }

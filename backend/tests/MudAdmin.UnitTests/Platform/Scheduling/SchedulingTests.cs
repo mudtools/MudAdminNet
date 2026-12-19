@@ -1,4 +1,5 @@
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using System.Reflection;
 using FreeSql;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Quartz;
 using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Platform.Scheduling.Broadcast;
@@ -386,8 +388,13 @@ public class SchedulingTests
         SnowflakeId.Initialize();
         AuditAop.Register(fsql, TimeProvider.System);
 
+        // 落痕链路已收敛到 IJobLogWriter（SysJobLogWriter -> MonitorLogStore），此处按真实实现装配验证端到端落库
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton<IFreeSql>(fsql);
+        services.AddSingleton<IMonitorLogStore>(new MonitorLogStore(fsql));
+        services.AddSingleton<IJobLogWriter, SysJobLogWriter>();
+        services.AddSingleton(TimeProvider.System);
         using var provider = services.BuildServiceProvider();
         var listener = new JobAuditTriggerListener(
             provider.GetRequiredService<IServiceScopeFactory>(),

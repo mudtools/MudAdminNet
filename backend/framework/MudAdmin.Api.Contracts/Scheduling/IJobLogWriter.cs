@@ -3,6 +3,10 @@ namespace MudAdmin.Api.Contracts.Scheduling;
 /// <summary>
 /// 调度日志终态载荷：由执行器基类在任务结束时产出，持久化实现负责列宽截断与落库。
 /// 时间统一为 UTC，耗时以毫秒计。
+/// <para>
+/// 末尾四个可选字段供 misfire 留痕使用（默认值保持执行终态语义）；常量值与
+/// <c>MudAdmin.Domain.System.JobLogTypes</c> 对齐（Contracts 不引用 Domain，故用字面量）。
+/// </para>
 /// </summary>
 public sealed record JobLogEntry(
     string JobName,
@@ -14,7 +18,11 @@ public sealed record JobLogEntry(
     string? ExceptionInfo,
     DateTime StartTimeUtc,
     DateTime StopTimeUtc,
-    long CostTimeMs);
+    long CostTimeMs,
+    string LogType = "execution",
+    string? MisfireReasonCode = null,
+    int? MisfireCount = null,
+    DateTime? LastMisfireTime = null);
 
 /// <summary>
 /// 调度日志写入端口：执行器基类只依赖本端口，不直接触达 ORM。

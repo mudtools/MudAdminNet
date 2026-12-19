@@ -47,17 +47,11 @@ public static class QuartzScripts
     private static readonly Regex SqlServerDatabasePlaceholder = new(@"(?im)^\s*USE\s+\[enter_db_name_here\]\s*;?\s*$", RegexOptions.Compiled);
     private static readonly Regex OracleBlockSeparator = new(@"(?im)^\s*/\s*$", RegexOptions.Compiled);
 
-    /// <summary>把文件后缀的方言名统一成 <c>db/quartz</c> 的脚本命名：mysql/sqlserver/postgres/oracle/sqlite。</summary>
-    public static string NormalizeProvider(string provider) => provider.Trim().ToLowerInvariant() switch
-    {
-        "mysql" => "mysql",
-        "sqlserver" or "mssql" => "sqlserver",
-        "postgres" or "postgresql" or "pgsql" => "postgres",
-        "oracle" => "oracle",
-        "sqlite" => "sqlite",
-        _ => throw new InvalidOperationException(
-            $"不支持的调度持久化数据库类型：{provider}。请将 Scheduling:AdoProvider 配置为 mysql/sqlserver/postgres/oracle/sqlite。")
-    };
+    /// <summary>
+    /// 把文件后缀的方言名统一成 <c>db/quartz</c> 的脚本命名：mysql/sqlserver/postgres/oracle/sqlite。
+    /// 归一规则唯一来源为 <see cref="SchedulingDialects.Normalize"/>。
+    /// </summary>
+    public static string NormalizeProvider(string provider) => SchedulingDialects.Normalize(provider);
 
     /// <summary>读取指定方言的建表脚本（嵌入资源缺失时立即失败，避免半初始化）。</summary>
     public static string Load(string provider)

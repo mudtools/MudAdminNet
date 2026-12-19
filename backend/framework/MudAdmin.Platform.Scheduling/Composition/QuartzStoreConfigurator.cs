@@ -20,25 +20,7 @@ internal static class QuartzStoreConfigurator
         {
             q.UsePersistentStore(store =>
             {
-                switch (adoProvider.ToLowerInvariant())
-                {
-                    case "sqlserver":
-                        store.UseSqlServer(connectionString ?? string.Empty);
-                        break;
-                    case "postgres":
-                    case "postgresql":
-                        store.UsePostgres(connectionString ?? string.Empty);
-                        break;
-                    case "oracle":
-                        store.UseOracle(connectionString ?? string.Empty);
-                        break;
-                    case "sqlite":
-                        store.UseSqlite(connectionString ?? string.Empty);
-                        break;
-                    default:
-                        store.UseMySqlConnector(connectionString ?? string.Empty);
-                        break;
-                }
+                SchedulingDialects.ConfigureStore(store, adoProvider, connectionString ?? string.Empty);
 
                 store.ConfigureStore(storeOptions =>
                 {

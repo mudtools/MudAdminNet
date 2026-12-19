@@ -75,12 +75,16 @@ public sealed class MonitorLogStore(IFreeSql fsql) : IMonitorLogStore
             ExecutorName = LogFieldTruncator.Truncate(entry.ExecutorName, 128),
             JobParams = LogFieldTruncator.Truncate(entry.JobParams, 2000),
             Status = entry.Status,
-            LogType = JobLogTypes.Execution,
+            LogType = entry.LogType,
             JobMessage = LogFieldTruncator.Truncate(entry.Message, 500),
             ExceptionInfo = LogFieldTruncator.Truncate(entry.ExceptionInfo, 2000),
             StartTime = entry.StartTimeUtc,
             StopTime = entry.StopTimeUtc,
-            CostTime = entry.CostTimeMs
+            CostTime = entry.CostTimeMs,
+            // misfire 留痕列：仅 misfire 行承载，执行终态行为保持原样
+            MisfireReasonCode = entry.MisfireReasonCode,
+            MisfireCount = entry.MisfireCount,
+            LastMisfireTime = entry.LastMisfireTime
         }).ExecuteAffrowsAsync(ct);
     }
 }

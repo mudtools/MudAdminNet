@@ -44,7 +44,7 @@ public static class MultiSchedulerExtensions
 
             var (connectionString, provider) = SchedulingAdoStore.Resolve(options, configuration);
             var useAdoStore = options.UseAdoStore && !string.IsNullOrWhiteSpace(connectionString);
-            var sqliteAdoStore = useAdoStore && string.Equals(provider, "sqlite", StringComparison.OrdinalIgnoreCase);
+            var sqliteAdoStore = useAdoStore && SchedulingDialects.IsSqlite(provider);
             parsed.Add(new ParsedRuntime(runtime, options, connectionString, provider, useAdoStore, sqliteAdoStore));
         }
 
@@ -52,16 +52,11 @@ public static class MultiSchedulerExtensions
         var allAssemblies = runtimes.SelectMany(static r => r.ExecutorAssemblies).Distinct().ToArray();
         var registry = new JobExecutorRegistry(allAssemblies);
         services.AddSingleton<IJobExecutorRegistry>(registry);
-        foreach (var descriptor in registry.All.Values)
-        {
-            services.AddTransient(descriptor.JobType);
-        }
 
-        // 进程级调度语义组件（与调度器数量无关，注册一次）
-        services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
-        services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
-        services.AddScoped<IJobLogWriter, SysJobLogWriter>();
-        services.AddSingleton<ICronScheduleValidator, CronScheduleValidator>();
+        // 核心语义与执行器 Job 类型（单/多切片共用同一份注册）；
+        // 管理端专属端口（ISchedulePlanExplainer/ISchedulingAiToolFacade）不得在此注册
+        SchedulingCoreRegistrations.AddSemantics(services,
+            registry.All.Values.Select(static descriptor => descriptor.JobType));
 
         // 主切片：默认 IOptions<SchedulingOptions> 指向它（供 SchemaInitializer 与非命名解析）
         var primary = parsed[0];
@@ -140,8 +135,8 @@ public static class MultiSchedulerExtensions
         services.AddSingleton<IJobScheduler>(sp => new AggregatingJobScheduler(
             sp, sp.GetRequiredService<IJobExecutorRegistry>(), schedulerNames, manageable));
 
-        // 广播路由：合并后仍只挂一个订阅端，按执行器名路由
-        RegisterBroadcastRouter(services, primary.Options);
+        // 广播路由（共享装配）：合并后仍只挂一个订阅端，按执行器名路由
+        SchedulingCoreRegistrations.AddBroadcast(services, primary.Options.Broadcast.UseRabbitMq);
         if (parsed.All(static p => !p.Options.ManageOnly))
         {
             services.AddHostedService(sp => new MultiBroadcastSubscriptionService(
@@ -154,22 +149,6 @@ public static class MultiSchedulerExtensions
         RegisterHeartbeat(services, primary.Options, parsed);
 
         return services;
-    }
-
-    /// <summary>广播路由装配（与 <c>AddMudAdminScheduling</c> 的分支一致）。</summary>
-    private static void RegisterBroadcastRouter(IServiceCollection services, SchedulingOptions primary)
-    {
-        if (primary.Broadcast.UseRabbitMq)
-        {
-            services.AddSingleton<RabbitMqBroadcastRouter>();
-            services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
-            services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
-            services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
-        }
-        else
-        {
-            services.AddSingleton<IBroadcastRouter, InProcessBroadcastRouter>();
-        }
     }
 
     /// <summary>心跳装配：Redis 注册表下每切片各注册一条（worker / ai-worker），Single 下固定本机主切片。</summary>
