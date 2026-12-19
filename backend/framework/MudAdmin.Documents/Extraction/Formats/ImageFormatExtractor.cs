@@ -67,8 +67,9 @@ internal sealed class ImageFormatExtractor(
             : PdfSealRecognizer.EmptySeals;
         var imageDescriptions = await regionDescriber
             .DescribeAsync(layout, spans, normalized.Page, limits, tally, ct).ConfigureAwait(false);
-        var sections = PdfRegionAssembler.Assemble(ocr.Text.Trim(), spans, layout, normalized, 1, normalized.Page,
-            limits, sealTexts, tally, imageDescriptions);
+        var sections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
+            ocr.Text.Trim(), spans, layout, normalized, 1, normalized.Page, limits,
+            sealTexts, tally, imageDescriptions));
         await sealRecognizer.AppendWholePageSealAsync(sections, ocr.Text, layout, sealTexts, normalized.Page, 1,
             tally, ct).ConfigureAwait(false);
         tally.TextSource = "Ocr";

@@ -6,6 +6,7 @@ namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// 区域 / 片段装配纯函数：按区域成段、表格与印章定位、图注吸附、阅读序输出、坐标逆映射；无状态。
+/// <para>装配四段（表格 → 印章 → 图注 → 主脊）已委托给独立协作者，本类型保留纯函数与共享判据。</para>
 /// </summary>
 internal static class PdfRegionAssembler
 {
@@ -15,293 +16,51 @@ internal static class PdfRegionAssembler
     /// <summary>
     /// 区域级装配：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；无版面时退化为整页单段，避免“模型缺失=内容消失”。
     /// </summary>
-    internal static List<DocumentSection> Assemble(string pageText, IReadOnlyList<TextSpan> spans,
-        DocumentLayoutPage? layout, DocumentNormalizedPage? normalized, int pageNumber, DocumentPageImage pageImage,
-        DocumentExtractionLimits limits, IReadOnlyDictionary<int, string> sealTexts, PdfPageTally tally,
-        Dictionary<DocumentLayoutRegion, string>? regionDescriptions)
+    internal static List<DocumentSection> Assemble(RegionAssemblyContext ctx)
     {
-        string? DescriptionOf(DocumentLayoutRegion? region)
-            => region is not null && regionDescriptions is not null
-               && regionDescriptions.TryGetValue(region, out var text)
-                ? text
-                : null;
-
-        if (layout is null || layout.Regions.Count == 0)
+        if (ctx.Layout is null || ctx.Layout.Regions.Count == 0)
         {
-            // 无结构：整页文本单段，坐标取首个片段（若有）
-            var first = spans.Count == 0 ? null : spans.OrderBy(span => span.Top).ThenBy(span => span.Left).First();
-            (double? Top, double? Left)? point = first is null ? null : ToOutput(first, normalized);
-            return pageText.Length == 0
-                ? []
-                : [WithConfidence(new DocumentSection(pageText, Page: pageNumber, Top: point?.Top, Left: point?.Left),
-                    spans)];
+            return AssembleWithoutLayout(ctx);
         }
 
-        var sections = new List<DocumentSection>();
-        var regions = layout.Regions;
-        var consumed = new bool[regions.Count];
-        var tableSections = new Dictionary<int, DocumentSection>();
+        var draft = new RegionAssemblyDraft(ctx.Layout.Regions.Count);
+        TableSectionAssembler.Build(ctx, draft);
 
-        // ① 表格：官方 Merge（结构可用）→ 无线表聚类回退 → 区域文本（内容不丢）
-        var tableBounds = new List<DocumentLayoutTable>();
-        foreach (var table in layout.Tables ?? [])
-        {
-            var regionIndex = FindTableRegion(regions, table);
-            if (regionIndex >= 0)
-            {
-                consumed[regionIndex] = true;
-            }
-            tableBounds.Add(table);
-
-            var tableText = string.Empty;
-            string? tableHtml = null;
-            var produced = false;
-            if (table.Structure is not null && table.RowCount > 1 && table.ColumnCount > 1
-                && TableOfficialRenderer.TryRender(table, spans, pageImage.PageWidth, pageImage.PageHeight,
-                    pageImage.PixelWidth, pageImage.PixelHeight, out var html, out var text))
-            {
-                tableText = text;
-                tableHtml = html;
-                produced = true;
-            }
-            else if (table.Kind == DocumentTableKind.Wireless)
-            {
-                var grid = TableWirelessText.Build(table, spans);
-                if (grid is not null)
-                {
-                    tableText = grid;
-                    produced = true;
-                }
-            }
-
-            if (!produced)
-            {
-                tally.Reason("table-degraded");
-                var regionText = regionIndex >= 0 ? JoinRegion(spans, regions[regionIndex]) : string.Empty;
-                if (regionText.Length > 0)
-                {
-                    var degraded = WithConfidence(new DocumentSection(regionText, Page: pageNumber,
-                        Top: regions[regionIndex].Top, Left: regions[regionIndex].Left,
-                        Kind: DocumentSectionKind.Table,
-                        RegionLabel: regions[regionIndex].RawLabel,
-                        SemanticDescription: DescriptionOf(regions[regionIndex])),
-                        regionIndex >= 0 ? SpansInRegion(spans, regions[regionIndex]) : null);
-                    if (regionIndex >= 0)
-                    {
-                        tableSections[regionIndex] = degraded;
-                    }
-                    else
-                    {
-                        sections.Add(degraded);
-                    }
-                }
-                continue;
-            }
-
-            var anchor = FirstSpanIn(spans, table.Left, table.Top, table.Right, table.Bottom);
-            var section = WithConfidence(
-                new DocumentSection(tableText, Page: pageNumber, Html: tableHtml,
-                    Top: anchor?.Top ?? table.Top, Left: anchor?.Left ?? table.Left,
-                    Kind: DocumentSectionKind.Table,
-                    RegionLabel: regionIndex >= 0 ? regions[regionIndex].RawLabel : null,
-                    SemanticDescription: regionIndex >= 0 ? DescriptionOf(regions[regionIndex]) : null),
-                regionIndex >= 0 ? SpansInRegion(spans, regions[regionIndex]) : null);
-            if (regionIndex >= 0)
-            {
-                tableSections[regionIndex] = section;
-            }
-            else
-            {
-                sections.Add(section);
-            }
-            tally.TableCount++;
-        }
-
-        // 表格与印章区域内文字不进正文（已被结构化片段吸收）
-        var bodySpans = spans
-            .Where(span => !tableBounds.Any(table => InBox(span.CenterX, span.CenterY,
+        // 表格区域内文字不进正文（已被结构化片段吸收）
+        draft.BodySpans = ctx.Spans
+            .Where(span => !draft.TableBounds.Any(table => InBox(span.CenterX, span.CenterY,
                 table.Left, table.Top, table.Right, table.Bottom)))
             .ToList();
 
-        // ② 印章：识别结果由调用方预先算好（异步），此处只做去重与定位
-        var sealSections = new Dictionary<int, DocumentSection>();
-        foreach (var (index, sealText) in sealTexts)
-        {
-            if (index < 0 || index >= regions.Count || string.IsNullOrWhiteSpace(sealText))
-            {
-                continue;
-            }
-            var region = regions[index];
-            // 印章文字已出现在整页 OCR 行里：以印章识别结果为准，不重复进正文
-            bodySpans.RemoveAll(span => InBox(span.CenterX, span.CenterY,
-                region.Left, region.Top, region.Right, region.Bottom));
-            sealSections[index] = new DocumentSection(sealText, Page: pageNumber,
-                Top: region.Top, Left: region.Left, Kind: DocumentSectionKind.Seal,
-                RegionLabel: region.RawLabel, SemanticDescription: DescriptionOf(region));
-            tally.SealCount++;
-            consumed[index] = true;
-        }
-
-        // ③ 图注吸附：图片在图注上方且阅读序相邻 → 合并为一段；否则各自成段
-        var figureMerges = new Dictionary<int, DocumentSection>();
-        var order = RegionOrderer.Order(regions);
-        var position = new int[regions.Count];
-        for (var i = 0; i < order.Count; i++)
-        {
-            position[order[i]] = i;
-        }
-        for (var index = 0; index < regions.Count; index++)
-        {
-            if (regions[index].Kind != DocumentRegionKind.FigureCaption || consumed[index])
-            {
-                continue;
-            }
-            var figureIndex = MatchFigure(regions, index, position);
-            if (figureIndex < 0)
-            {
-                continue;
-            }
-            var figureInside = SpansInRegion(bodySpans, regions[figureIndex]);
-            var captionInside = SpansInRegion(bodySpans, regions[index]);
-            var figureText = string.Join('\n', PdfTextLines.GroupLines(figureInside).Select(line => line.Text));
-            var captionText = string.Join('\n', PdfTextLines.GroupLines(captionInside).Select(line => line.Text));
-            if (figureText.Length == 0 && captionText.Length == 0)
-            {
-                continue;
-            }
-            var text = figureText.Length == 0 ? captionText
-                : captionText.Length == 0 ? figureText
-                : figureText + "\n" + captionText;
-            var heading = captionText.Length == 0 ? null : FirstLine(captionText);
-            figureMerges[figureIndex] = WithConfidence(new DocumentSection(text, heading, Page: pageNumber,
-                    Top: regions[figureIndex].Top, Left: regions[figureIndex].Left,
-                    Kind: DocumentSectionKind.Figure),
-                MergeSpans(figureInside, captionInside));
-            consumed[index] = true;
-            consumed[figureIndex] = true;
-            bodySpans.RemoveAll(span => InBox(span.CenterX, span.CenterY,
-                regions[index].Left, regions[index].Top, regions[index].Right, regions[index].Bottom));
-            bodySpans.RemoveAll(span => InBox(span.CenterX, span.CenterY,
-                regions[figureIndex].Left, regions[figureIndex].Top,
-                regions[figureIndex].Right, regions[figureIndex].Bottom));
-        }
-
-        // ④ 主脊顺序输出
-        foreach (var index in order)
-        {
-            var region = regions[index];
-            if (tableSections.TryGetValue(index, out var tableSection))
-            {
-                sections.Add(WithOutputPoint(tableSection, region, normalized));
-                continue;
-            }
-            if (sealSections.TryGetValue(index, out var sealSection))
-            {
-                sections.Add(WithOutputPoint(sealSection, region, normalized));
-                continue;
-            }
-            if (figureMerges.TryGetValue(index, out var merged))
-            {
-                sections.Add(WithOutputPoint(merged, region, normalized));
-                continue;
-            }
-            if (consumed[index])
-            {
-                continue;
-            }
-
-            var inside = SpansInRegion(bodySpans, region);
-            var text = string.Join('\n', PdfTextLines.GroupLines(inside).Select(line => line.Text));
-            switch (region.Kind)
-            {
-                case DocumentRegionKind.HeaderFooter:
-                    continue;
-                case DocumentRegionKind.PageNumber:
-                    // 页码需过形状守卫：表格里的短数字被误标时不能丢正文（R8/P2）
-                    if (text.Length == 0
-                        || PageNumberGuard.IsPageNumber(text, pageImage.PageHeight, region.Top, region.Bottom))
-                    {
-                        continue;
-                    }
-                    sections.Add(WithOutputPoint(WithConfidence(new DocumentSection(text, Page: pageNumber), inside),
-                        region, normalized));
-                    continue;
-                case DocumentRegionKind.Table:
-                    // 无结构网格的表格区域：按区域文本输出，语义仍是表格。
-                    // 无文字时也必产出（带 RegionLabel），避免整页表格静默消失。
-                    if (text.Length > 0)
-                    {
-                        tally.Reason("table-structure-unavailable");
-                    }
-                    sections.Add(WithOutputPoint(WithConfidence(new DocumentSection(text, Page: pageNumber,
-                        Kind: DocumentSectionKind.Table, RegionLabel: region.RawLabel,
-                        SemanticDescription: DescriptionOf(region)), inside), region, normalized));
-                    continue;
-                case DocumentRegionKind.Figure:
-                    // 图形内文字无条件保留（不依赖图注配对，R3）；无文字同样必产出
-                    tally.FigureCount++;
-                    sections.Add(WithOutputPoint(WithConfidence(new DocumentSection(text, Page: pageNumber,
-                        Kind: DocumentSectionKind.Figure, RegionLabel: region.RawLabel,
-                        SemanticDescription: DescriptionOf(region)), inside), region, normalized));
-                    continue;
-                case DocumentRegionKind.Seal:
-                    // 印章识别失败/关闭：按正文保留（不丢文字）；无文字时以区域标签占位
-                    sections.Add(WithOutputPoint(WithConfidence(new DocumentSection(text, Page: pageNumber,
-                        Kind: DocumentSectionKind.Seal, RegionLabel: region.RawLabel,
-                        SemanticDescription: DescriptionOf(region)), inside), region, normalized));
-                    continue;
-                case DocumentRegionKind.Title:
-                    if (text.Length == 0)
-                    {
-                        continue;
-                    }
-                    var heading = FirstLine(text);
-                    var level = HeadingGuards.TryInferLevel(heading)
-                                ?? DocumentLayoutAnalyzer.TitleLevel(region.RawLabel);
-                    sections.Add(WithOutputPoint(WithConfidence(new DocumentSection(text, heading, level, pageNumber,
-                        Kind: DocumentSectionKind.Title), inside), region, normalized));
-                    continue;
-                default:
-                    if (text.Length == 0)
-                    {
-                        continue;
-                    }
-                    sections.Add(WithOutputPoint(WithConfidence(new DocumentSection(text, Page: pageNumber,
-                        Kind: ToSectionKind(region.Kind)), inside), region, normalized));
-                    continue;
-            }
-        }
-
-        // ⑤ 未归属任何区域的片段：追加到页尾，绝不丢弃（版面漏检的正文比错序更严重）
-        var orphanSpans = bodySpans
-            .Where(span => !regions.Any(region => InBox(span.CenterX, span.CenterY,
-                region.Left, region.Top, region.Right, region.Bottom)))
-            .ToList();
-        if (orphanSpans.Count > 0)
-        {
-            var orphanText = string.Join('\n', PdfTextLines.GroupLines(orphanSpans).Select(line => line.Text));
-            if (orphanText.Length > 0)
-            {
-                var point = ToOutput(orphanSpans[0], normalized);
-                sections.Add(WithConfidence(new DocumentSection(orphanText, Page: pageNumber,
-                    Top: point.Top, Left: point.Left), orphanSpans));
-            }
-        }
-
-        //质量指标：空正文的图形/表格/印章区域若连语义描述也没有，就是真的“索引里不存在”了。
-        // 该计数只进诊断（DescribedRegionCount/SkippedRegionCount），用于解释“为什么图搜不到”。
-        foreach (var section in sections)
-        {
-            if (section.Kind is DocumentSectionKind.Figure or DocumentSectionKind.Table
-                or DocumentSectionKind.Seal
-                && section.Text.Length == 0 && string.IsNullOrEmpty(section.SemanticDescription))
-            {
-                tally.SkippedRegionCount++;
-            }
-        }
-
-        return sections;
+        SealSectionAssembler.Build(ctx, draft);
+        FigureCaptionBinder.Bind(ctx, draft);
+        SectionOrderEmitter.Emit(ctx, draft);
+        SectionOrderEmitter.ReportSkippedRegions(ctx, draft);
+        return draft.Sections;
     }
+
+    /// <summary>无结构整页：文本单段，坐标取首个片段（若有）。</summary>
+    private static List<DocumentSection> AssembleWithoutLayout(RegionAssemblyContext ctx)
+    {
+        if (ctx.PageText.Length == 0)
+        {
+            return [];
+        }
+        var first = ctx.Spans.Count == 0
+            ? null
+            : ctx.Spans.OrderBy(span => span.Top).ThenBy(span => span.Left).First();
+        (double? Top, double? Left)? point = first is null ? null : ToOutput(first, ctx.Normalized);
+        return [WithConfidence(
+            new DocumentSection(ctx.PageText, Page: ctx.PageNumber, Top: point?.Top, Left: point?.Left),
+            ctx.Spans)];
+    }
+
+    /// <summary>区域语义描述查询（调用方预生成，避免每段重复推断）。</summary>
+    internal static string? DescriptionOf(RegionAssemblyContext ctx, DocumentLayoutRegion? region)
+        => region is not null && ctx.RegionDescriptions is not null
+           && ctx.RegionDescriptions.TryGetValue(region, out var text)
+            ? text
+            : null;
 
     /// <summary>区域内的文字片段（按片段中心点落在区域内）</summary>
     internal static List<TextSpan> SpansInRegion(IReadOnlyList<TextSpan> spans, DocumentLayoutRegion region)

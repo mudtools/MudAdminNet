@@ -56,8 +56,9 @@ internal sealed class PdfPageProcessor(
             var layout = await layoutPipeline.AnalyzeAlwaysAsync(image, tally, ct).ConfigureAwait(false);
             var descriptions = await regionDescriber
                 .DescribeAsync(layout, spans, image, limits, tally, ct).ConfigureAwait(false);
-            var pageSections = PdfRegionAssembler.Assemble(originalText, spans, layout, null, pageNumber, image,
-                limits, PdfSealRecognizer.EmptySeals, tally, descriptions);
+            var pageSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
+                originalText, spans, layout, null, pageNumber, image, limits,
+                PdfSealRecognizer.EmptySeals, tally, descriptions));
             tally.TextSource = "TextLayer";
             return new PdfPageOutcome(pageNumber, "TextLayer", pageSections, 0, ElapsedMs(start),
                 PdfPageTally.ConsolidateReason(tally), false, false, tally);
@@ -137,8 +138,9 @@ internal sealed class PdfPageProcessor(
             var ocrSpans = PdfRegionAssembler.MapOcrLines(ocr.Lines, normalized);
             var ocrDescriptions = await regionDescriber
                 .DescribeAsync(ocrLayout, ocrSpans, normalized.Page, limits, tally, pageCt).ConfigureAwait(false);
-            var ocrSections = PdfRegionAssembler.Assemble(ocr.Text.Trim(), ocrSpans, ocrLayout, normalized, pageNumber,
-                normalized.Page, limits, sealTexts, tally, ocrDescriptions);
+            var ocrSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
+                ocr.Text.Trim(), ocrSpans, ocrLayout, normalized, pageNumber,
+                normalized.Page, limits, sealTexts, tally, ocrDescriptions));
             await sealRecognizer.AppendWholePageSealAsync(ocrSections, ocr.Text, ocrLayout, sealTexts,
                 normalized.Page, pageNumber, tally, pageCt).ConfigureAwait(false);
             tally.TextSource = "Ocr";
