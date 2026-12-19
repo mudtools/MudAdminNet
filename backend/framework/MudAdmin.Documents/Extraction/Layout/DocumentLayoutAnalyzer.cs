@@ -2,14 +2,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.SharedKernel.Options;
 
 using SkiaSharp;
 
 using Sdcb.SimdPaddleOCR;
 using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
-using Sdcb.SimdPaddleOCR.Models.TableClassification;
-using Sdcb.SimdPaddleOCR.Models.TableStructure;
 
 namespace MudAdmin.Documents.Extraction.Layout;
 
@@ -23,8 +20,8 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
 {
     private readonly AiRagOptions _rag;
     private readonly DocumentLayoutProfile _profile;
-    private readonly SemaphoreSlim _gate;
-    private readonly Lazy<LayoutLoad> _load;
+    private readonly ConcurrencyGate _gate;
+    private readonly LayoutModelRegistry _models;
     private readonly TableDetector _tableDetector;
     private readonly ILogger<DocumentLayoutAnalyzer> _logger;
 
@@ -35,17 +32,17 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
         _logger = logger;
         // 版面/表结构常驻约 0.65–0.9 GB 且 CPU 密集，必须独立于 OCR 页并发限流（docs/需求说明-06-AI知识库.md D3）
         var concurrency = Math.Clamp(_profile.Concurrency, 1, 4);
-        _gate = new SemaphoreSlim(concurrency, concurrency);
-        _load = new Lazy<LayoutLoad>(() => LoadModels(logger), LazyThreadSafetyMode.ExecutionAndPublication);
+        _gate = new ConcurrencyGate(concurrency);
+        _models = new LayoutModelRegistry(logger);
         _tableDetector = new TableDetector(logger);
     }
 
     /// <inheritdoc />
-    public bool IsAvailable => _rag.LayoutAnalysisEnabled && _load.Value.Layout is not null;
+    public bool IsAvailable => _rag.LayoutAnalysisEnabled && _models.IsAvailable;
 
     /// <inheritdoc />
     public string? UnavailableReason => _rag.LayoutAnalysisEnabled
-        ? _load.Value.Reason
+        ? _models.Reason
         : "版面分析已由部署关闭";
 
     /// <inheritdoc />
@@ -56,22 +53,14 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
         {
             return null;
         }
-        var load = _load.Value;
+        var load = _models.Load;
         if (load.Layout is null)
         {
             return null;
         }
 
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            // 同步推理（P/Invoke）占住线程池线程，但并发度由闸门限制，不随页面 worker 线性放大
-            return await Task.Run(() => Detect(page, load, ct), ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        // 同步推理（P/Invoke）占住线程池线程，但并发度由闸门限制，不随页面 worker 线性放大
+        return await _gate.RunAsync(() => Task.Run(() => Detect(page, load, ct), ct), ct).ConfigureAwait(false);
     }
 
     private DocumentLayoutPage? Detect(DocumentPageImage page, LayoutLoad load, CancellationToken ct)
@@ -131,70 +120,14 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
             region.X2 * ptPerPixel, region.Y2 * ptPerPixel,
             region.Order > 0 ? region.Order : null);
 
-    private static LayoutLoad LoadModels(ILogger logger)
-    {
-        PaddleOcrLayoutDetector? layout = null;
-        try
-        {
-            using var stream = DocLayoutV4Model.OpenRead();
-            layout = new PaddleOcrLayoutDetector(stream,
-                new PaddleOcrLayoutDetectorOptions { Labels = DocLayoutV4Model.Labels });
-        }
-        catch (Exception exception)
-        {
-            Log.LayoutLoadFailed(logger, exception);
-            return new LayoutLoad(null, null, null, $"版面模型加载失败：{exception.Message}");
-        }
-
-        PaddleOcrTableStructureRecognizer? table = null;
-        try
-        {
-            using var stream = TableStructureModel.OpenRead();
-            table = new PaddleOcrTableStructureRecognizer(stream, TableStructureModel.ReadDictionary());
-        }
-        catch (Exception exception)
-        {
-            Log.TableLoadFailed(logger, exception);
-        }
-
-        PaddleOcrTableClassifier? classifier = null;
-        try
-        {
-            using var stream = TableClassificationModel.OpenRead();
-            classifier = new PaddleOcrTableClassifier(stream, new PaddleOcrTableClassifierOptions());
-        }
-        catch (Exception exception)
-        {
-            // 分类器只用于诊断与退化判定：缺失不影响结构识别
-            Log.TableClassifierLoadFailed(logger, exception);
-        }
-        return new LayoutLoad(layout, table, classifier, null);
-    }
-
     public void Dispose()
     {
-        if (!_load.IsValueCreated)
-        {
-            return;
-        }
-        _load.Value.Layout?.Dispose();
-        _load.Value.Table?.Dispose();
-        _load.Value.Classifier?.Dispose();
+        _models.Dispose();
         _gate.Dispose();
     }
 
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "版面模型加载失败，版面分析整体降级为纯文本（不伪造结果）")]
-        public static partial void LayoutLoadFailed(ILogger logger, Exception exception);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "表格结构模型加载失败，表格区域保持纯文本行拼接")]
-        public static partial void TableLoadFailed(ILogger logger, Exception exception);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "表格有线/无线分类模型加载失败，表格类型记为 Unknown")]
-        public static partial void TableClassifierLoadFailed(ILogger logger, Exception exception);
-
         [LoggerMessage(Level = LogLevel.Warning, Message = "第 {Page} 页版面分析失败，该页按纯文本处理")]
         public static partial void PageFailed(ILogger logger, int page, Exception exception);
 

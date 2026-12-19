@@ -9,7 +9,7 @@
 | 审查视角 | 上帝类 / 模块化幻象 / 无架构意识 / 代码膨胀 / 架构腐化 |
 | 审查规模 | 65 个 `.cs` 文件、约 8600 行（`wc -l` 8637 / PowerShell `Get-Content` 8572，差异来自末行换行计数；门禁同口径有效行 **6903**，两口径一致，已排除 `bin`/`obj`） |
 | 审查方法 | 全量人工通读 + 行号取证 + 脚本按 `GodClassArchitectureTests` 同口径统计有效行 + 交叉比对 `Api.Contracts.Documents` 端口与现有门禁；v1.1 增加产品/架构师/程序员/测试四视角独立复核（脚本复现量化论断 + 通读 5 个核心热点文件 + 比对 PRD-27 已落地范式） |
-| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3、P1-4 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`LayoutModelRegistry` 按方案并入 P1-5），P1-5~P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
+| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3、P1-4、P1-5 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`ModelProvider<T>` 经净收益判定不引入），P1-6~P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
 | 对外契约影响 | 零 HTTP/OpenAPI、零 `MudAdmin.Api.Contracts` 端口签名、零配置键、零 DB Schema、零权限/菜单/i18n 变更（详见 §5） |
 
 ## 变更记录
@@ -376,6 +376,8 @@ Tables/
 
 #### P1-5 模型加载骨架统一 `ModelProvider<T>` + `ConcurrencyGate`（MM-1 / AC-2）
 
+> **实施状态：已完成（2026-12-19，判定为「仅 `ConcurrencyGate` + `LayoutModelRegistry`」）**。`ConcurrencyGate`（包装 `SemaphoreSlim`，提供 `WaitAsync`/`Release` 与同步 `Run`/异步 `RunAsync` 两族重载，异常/取消路径自动归还额度）落地，替换 `PaddleOcrEngine` 与 `DocumentLayoutAnalyzer` 两处同构闸门；`LayoutModelRegistry` 承接 `Lazy<LayoutLoad>` 与三个模型的释放（P1-2 步骤④），部分失败语义不变，`DocumentLayoutAnalyzer` 降至 103 有效行。新增 `ConcurrencyGateTests` 7 例（并发上限、多档位峰值、异常/取消释放平衡、超额释放拦截、重复 Dispose 安全）。`ModelProvider<T>` 经净收益判定**不引入**：现有 `OcrModelRegistry`（聚合 `EngineLoad` 多模型 + 可用性语义）与 `LayoutModelRegistry`（部分失败语义 + 逐模型释放）形状不同，通用化需为两者各加适配分支，反而增加复杂度（遵循 §4.3-5「不为拆而拆」）。
+
 - **现状**：三处各写 `Lazy<T>` 懒加载 + 失败原因 + `Dispose`；两处各写 `SemaphoreSlim` 闸门（`PaddleOcrEngine._gate:33` / `DocumentLayoutAnalyzer._gate:27`）。
 - **目标（v1.1 收敛）**：
   - `ConcurrencyGate`（必做）：`internal sealed class ConcurrencyGate : IDisposable` 包装 `SemaphoreSlim`，提供 `RunAsync`/`WaitAsync(ct)`/`Release`；两处闸门完全同构，抽一次到位。
@@ -428,7 +430,7 @@ Tables/
 | P1-2（已实施） | 单元 + 端到端 | `MapLabel` 25 类映射、`RelabelFigureTitles` 表注改判、`TableDetector` 裁剪/分类/网格；**同步迁移** `PdfLayoutTests.cs:184,197`、`RegionOrdererTests.cs:89` 对 `internal static` 的引用（AC-5）；样例版面输出与重构前黄金快照逐字一致 | 版面拆分等价 |
 | P1-3（已实施） | 单元 | `PaddleOcrEngineTests`（档位→选项映射、三档 `RecBatchLines` 含“未显式设置”断言、按目标尺寸解码）；`OcrSmokeTests`/既有推理冒烟零 diff | OCR 拆分等价 |
 | P1-4（已实施） | 单元 + 端到端 | 新增 `PdfPagePipelineTests`（单页/多页并发保序/渲染缺失补齐/页数上限截断）与 `PdfOutcomeMergerTests`（截断点与 overflow 取消、失败分类）；`DocumentTextExtractorPipelineTests`/`PdfParsingEnhancementTests` 顺序/截断/可读页/跨页合并零 diff | 流水线等价 |
-| P1-5 | 单元 | `ConcurrencyGateTests`（并发上限/释放平衡/重复 Dispose 安全）；`ModelProviderTests` 仅在引入时执行（一次加载/失败记原因/未创建不释放/幂等释放） | 骨架统一 |
+| P1-5（已实施） | 单元 | 新增 `ConcurrencyGateTests`（并发上限、多档位峰值、异常/取消释放平衡、超额释放拦截、重复 Dispose 安全）；`PaddleOcrEngineTests`/`PdfLayoutTests` 零 diff | 骨架统一（判定仅 `ConcurrencyGate` + `LayoutModelRegistry`） |
 | P1-6 | 单元 | `PdfPageProcessorTests`/`FormatExtractorTests` 零 diff；工厂方法编译期类型安全；**16 处生产构造点 + 3 处测试构造点**全部改用工厂 | 载体对象化 |
 | P1-7 | 单元（参数化） | `CellTypeConverterTests`（19 类型 × 正/负/空/溢出）；`ExcelImporterTests` 零 diff；异常文案逐字一致 | 转换策略化 |
 | P2-* | 单元 | `ExcelHeaderDetectorTests`（合并表头/多级表头/纯数据/单行台账）；`BitmapOps` 裁剪缩放等价；阶段方法直测 | 可维护性 |
@@ -464,7 +466,7 @@ Tables/
 - [x] **P1-2**（已实施，`LayoutModelRegistry` 并入 P1-5）：`LayoutLabelMapper`/`TableDetector`/`TableDetectionContext`/`LayoutLoad` 落地；`DetectTables` 10 参消失，`DocumentLayoutAnalyzer` 降至 163 有效行；`PdfLayoutTests.cs:184,197`/`RegionOrdererTests.cs:89` 引用已迁到 `LayoutLabelMapper`；测试工程编译通过，`Documents` 单测双目标框架 313 通过、ArchTests 268 通过。
 - [x] **P1-3**（已实施）：`OcrModelRegistry` 落地并承接模型生命周期与加载日志；解码收口 `BitmapOps`；`PaddleOcrEngine` 降至 201 有效行；新增直测覆盖三档 `RecBatchLines`（含未显式设置语义）、公共字段/后端映射、按目标尺寸解码，`PaddleOcrEngineTests` 13 例全绿。`BuildOptions` 受 `RecBatchLines` init-only + 类型 `sealed` 限制，采用条件初始化器（公共值单点抽取），语义等价由直测保证。
 - [x] **P1-4**（已实施）：`PdfPagePipeline`/`PdfOutcomeMerger`/`PdfPipelineRun` 落地；`FromPdfAsync` 降至 30 有效行（≤120）且白名单项已摘除；`PdfPagePipelineTests` 4 例 + `PdfOutcomeMergerTests` 4 例双目标框架全绿，`Documents` 单测 329 通过/2 跳过，端到端流水线用例零 diff，`./tools/gate.ps1`（Fast）全绿。
-- [ ] **P1-5**：`ConcurrencyGate` 落地并被 `PaddleOcrEngine`/`DocumentLayoutAnalyzer` 复用；`ConcurrencyGateTests` 绿；`ModelProvider<T>` 仅在净收益为正时引入（见 §6 P1-5 判定标准）。
+- [x] **P1-5**（已实施）：`ConcurrencyGate` 落地并替换两处同构闸门；`LayoutModelRegistry` 承接版面模型懒加载与释放（P1-2 步骤④），`DocumentLayoutAnalyzer` 降至 103 有效行；`ConcurrencyGateTests` 7 例双目标框架全绿，`Documents` 单测 336 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。`ModelProvider<T>` 经净收益判定不引入（形状不合，强抽反增分支）。
 - [ ] **P1-6**：`PdfPageOutcome` 工厂化（16 处生产 + 3 处测试构造点替换）+ `PageGeometry` 就位；`PdfPageProcessorTests` 零 diff。
 - [ ] **P1-7**：`CellTypeConverter` 策略表落地；`TryConvert` ≤40 有效行；`CellTypeConverterTests` 绿 + `ExcelImporterTests` 零 diff；文案逐字一致。
 - [ ] **P2**：`PdfPageProcessor` 阶段化 / `ExcelHeaderDetector` / `BitmapOps` 归一 / `NA-5` 参数收敛（可选、可延后）。
