@@ -55,7 +55,7 @@ internal sealed class PdfPageProcessor(
             var spans = PdfTextLines.ExtractWords(page);
             var layout = await layoutPipeline.AnalyzeAlwaysAsync(image, tally, ct).ConfigureAwait(false);
             var descriptions = await regionDescriber
-                .DescribeAsync(layout, spans, image, limits, tally, ct).ConfigureAwait(false);
+                .DescribeAsync(layout: layout, spans: spans, image: image, limits: limits, tally: tally, ct: ct).ConfigureAwait(false);
             var pageSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
                 originalText, spans, layout, null, pageNumber, image, limits,
                 PdfSealRecognizer.EmptySeals, tally, descriptions));
@@ -138,12 +138,12 @@ internal sealed class PdfPageProcessor(
 
             var ocrSpans = PdfRegionAssembler.MapOcrLines(ocr.Lines, normalized);
             var ocrDescriptions = await regionDescriber
-                .DescribeAsync(ocrLayout, ocrSpans, normalized.Page, limits, tally, pageCt).ConfigureAwait(false);
+                .DescribeAsync(layout: ocrLayout, spans: ocrSpans, image: normalized.Page, limits: limits, tally: tally, ct: pageCt).ConfigureAwait(false);
             var ocrSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
                 ocr.Text.Trim(), ocrSpans, ocrLayout, normalized, pageNumber,
                 normalized.Page, limits, sealTexts, tally, ocrDescriptions));
-            await sealRecognizer.AppendWholePageSealAsync(ocrSections, ocr.Text, ocrLayout, sealTexts,
-                normalized.Page, pageNumber, tally, pageCt).ConfigureAwait(false);
+            await sealRecognizer.AppendWholePageSealAsync(new SealAppendContext(ocrSections, ocr.Text,
+                normalized.Page, pageNumber, tally), ocrLayout, sealTexts, pageCt).ConfigureAwait(false);
             tally.TextSource = "Ocr";
             return PdfPageOutcome.Ocr(pageNumber, ocrSections, ElapsedMs(start),
                 PdfPageTally.ConsolidateReason(tally), tally);

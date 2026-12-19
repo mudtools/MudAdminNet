@@ -3,6 +3,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
+/// <summary>知识分段实体：承载喂养文本、向量及其在源文档中的位置与检索增强字段。</summary>
 public sealed class AiKnowledgeChunk : AuditableEntity
 {
     /// <summary>
@@ -36,11 +37,22 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>语义来源：区域视觉描述（纯图形/空表/印章区域的占位块）。</summary>
     public const string SemanticSourceRegionDescription = "region_description";
 
+    /// <summary>分段主键。</summary>
     public long Id { get; set; }
+
+    /// <summary>所属文档主键。</summary>
     public long DocumentId { get; set; }
+
+    /// <summary>所属知识库主键。</summary>
     public long KnowledgeId { get; set; }
+
+    /// <summary>分段序号（从 1 开始）。</summary>
     public int ChunkNo { get; set; }
+
+    /// <summary>索引代次。</summary>
     public int IndexGeneration { get; set; } = 1;
+
+    /// <summary>发布到的向量目标主键；未发布为 <c>null</c>。</summary>
     public long? VectorTargetId { get; set; }
 
     /// <summary>完整喂养文本（= <see cref="PrefixText"/> + 正文区间切片），embedding 与上下文都用它。</summary>
@@ -49,7 +61,10 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>前缀原文（标题面包屑 / 重叠片段）；为空表示 <see cref="Content"/> 就是正文本身。</summary>
     public string PrefixText { get; set; } = "";
 
+    /// <summary>喂养文本的令牌数。</summary>
     public int TokenCount { get; set; }
+
+    /// <summary>向量字节序列（按 float 切分）。</summary>
     public byte[] Vector { get; set; } = [];
 
     /// <summary>块在源文本中的起始字符偏移（含）；结构化分块同样回链全文坐标。</summary>
@@ -104,8 +119,10 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// </summary>
     public string? Summary { get; set; }
 
+    /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
+    /// <summary>新建分段并校验标识、正文、向量与位置区间，超长文本字段按列宽截断。</summary>
     public static AiKnowledgeChunk Create(long documentId, long knowledgeId, int chunkNo,
         string content, int tokenCount, byte[] vector, int indexGeneration = 1, long? vectorTargetId = null,
         int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null,
@@ -120,7 +137,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         }
         if (string.IsNullOrWhiteSpace(content))
         {
-            ///：纯图形/空表区域正文为空，语义只能靠关键词或摘要承载。
+            // 纯图形/空表区域正文为空，语义只能靠关键词或摘要承载。
             // 放宽条件必须要求二者至少一个非空，否则“空正文块”会成为无法解释、也无法被引用核查的脏数据。
             if (string.IsNullOrWhiteSpace(keywords) && string.IsNullOrWhiteSpace(summary))
             {
@@ -174,6 +191,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         };
     }
 
+    /// <summary>去掉首尾空白并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? Truncate(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
