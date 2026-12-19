@@ -128,7 +128,7 @@ internal static partial class WorkflowDemoSeed
     private static FlowInstance BuildLeaveInstance(DateTime now) => Instance(
         900101L, LeaveDefinitionId, DemoLeaveId.ToString(CultureInfo.InvariantCulture), "QJ-DEMO-0001",
         "事假 2 天（演示）",
-        SerializeJson(new { initiator = SeedCreateBy, leaveDays = 2, leaveType = "1" }),
+        SerializeJson(new { initiator = DemoInitiator, leaveDays = 2, leaveType = "1" }),
         WorkflowFormBinding.Business(LeaveFormRoute).ToStorageJson(), now.AddDays(-7), now.AddDays(-5));
 
     private static List<FlowHisTask> BuildLeaveHisTasks(DateTime now) =>
@@ -136,25 +136,25 @@ internal static partial class WorkflowDemoSeed
         HisTask(900201L, LeaveDefinitionId, 900101L, "apply", "请假申请", "manager", "部门主管审批",
             WorkflowSkipType.Pass, WorkflowTaskStatus.Pass, "申请事假 2 天，请审批",
             WorkflowFormBinding.Business(LeaveFormRoute).ToStorageJson(),
-            SerializeJson(new { initiator = SeedCreateBy, leaveDays = 2, leaveType = "1" }),
+            SerializeJson(new { initiator = DemoInitiator, leaveDays = 2, leaveType = "1" }),
             now.AddDays(-7).AddHours(1), now.AddDays(-7).AddHours(2)),
         HisTask(900202L, LeaveDefinitionId, 900101L, "manager", "部门主管审批", "end", "结束",
             WorkflowSkipType.Pass, WorkflowTaskStatus.Pass, "同意",
             WorkflowFormBinding.Business(LeaveFormRoute).ToStorageJson(),
-            SerializeJson(new { initiator = SeedCreateBy, leaveDays = 2, leaveType = "1" }),
+            SerializeJson(new { initiator = DemoInitiator, leaveDays = 2, leaveType = "1" }),
             now.AddDays(-6), now.AddDays(-5))
     ];
 
     private static FlowInstance BuildExpenseInstance(DateTime now) => Instance(
         900102L, ExpenseDefinitionId, ExpenseBusinessId, "BX-2026-0001", "客户现场支持差旅报销（演示）",
-            MergeFormDataVariable(SeedCreateBy, ExpenseFormDataJson(now)),
+            MergeFormDataVariable(DemoInitiator, ExpenseFormDataJson(now)),
             WorkflowFormBinding.Online(ExpenseFormId, ExpenseFormVersionId).ToStorageJson(),
             now.AddDays(-4), now.AddDays(-2));
 
     private static List<FlowHisTask> BuildExpenseHisTasks(DateTime now)
     {
         var formBinding = WorkflowFormBinding.Online(ExpenseFormId, ExpenseFormVersionId).ToStorageJson();
-        var variable = MergeFormDataVariable(SeedCreateBy, ExpenseFormDataJson(now));
+        var variable = MergeFormDataVariable(DemoInitiator, ExpenseFormDataJson(now));
         return
         [
             HisTask(900211L, ExpenseDefinitionId, 900102L, "apply", "提交报销", "finance", "财务审核",
@@ -179,7 +179,7 @@ internal static partial class WorkflowDemoSeed
         Id = 900401L,
         InstanceId = 900102L,
         HisTaskId = 900213L,
-        UserId = SeedCreateBy,
+        UserId = DemoInitiator,
         ReadStatus = WorkflowCcReadStatus.Unread,
         DelFlag = "0",
         CreateDept = SeedCreateDept,
@@ -189,14 +189,14 @@ internal static partial class WorkflowDemoSeed
 
     private static FlowInstance BuildPurchaseInstance(DateTime now) => Instance(
         900103L, PurchaseDefinitionId, PurchaseBusinessId, "CG-2026-0001", "办公耗材采购（演示）",
-            MergeFormDataVariable(SeedCreateBy, PurchaseFormDataJson(now)),
+            MergeFormDataVariable(DemoInitiator, PurchaseFormDataJson(now)),
             WorkflowFormBinding.Online(PurchaseFormId, PurchaseFormVersionId).ToStorageJson(),
             now.AddDays(-2), now.AddDays(-1));
 
     private static List<FlowHisTask> BuildPurchaseHisTasks(DateTime now)
     {
         var formBinding = WorkflowFormBinding.Online(PurchaseFormId, PurchaseFormVersionId).ToStorageJson();
-        var variable = MergeFormDataVariable(SeedCreateBy, PurchaseFormDataJson(now));
+        var variable = MergeFormDataVariable(DemoInitiator, PurchaseFormDataJson(now));
         return
         [
             HisTask(900221L, PurchaseDefinitionId, 900103L, "apply", "申请采购", "manager", "部门主管审批",
@@ -232,7 +232,7 @@ internal static partial class WorkflowDemoSeed
         FormBinding = formBinding,
         DelFlag = "0",
         CreateDept = SeedCreateDept,
-        CreateBy = SeedCreateBy,
+        CreateBy = DemoInitiator,
         CreateTime = createTime,
         UpdateTime = updateTime,
         Version = 1

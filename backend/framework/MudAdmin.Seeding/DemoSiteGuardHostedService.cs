@@ -1,9 +1,9 @@
 using FreeSql;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.SharedKernel.Options;
 
@@ -17,12 +17,12 @@ namespace MudAdmin.Seeding;
 /// </summary>
 public sealed partial class DemoSiteGuardHostedService(
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration,
+    IOptions<DeploymentOptions> deploymentOptions,
     ILogger<DemoSiteGuardHostedService> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        var profile = configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile");
+        var profile = deploymentOptions.Value.Profile;
         if (!string.Equals(profile, DeploymentOptions.DemoProfile, StringComparison.OrdinalIgnoreCase))
         {
             return Task.CompletedTask;

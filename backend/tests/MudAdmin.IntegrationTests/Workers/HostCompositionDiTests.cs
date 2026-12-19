@@ -1,6 +1,7 @@
 using Mediator;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -21,7 +22,8 @@ namespace MudAdmin.IntegrationTests.Workers;
 [Trait("Category", "Component")]
 public class HostCompositionDiTests
 {
-    private static WebApplication BuildHost(out IServiceCollection services)
+    private static WebApplication BuildHost(out IServiceCollection services,
+        Action<ConfigurationManager>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -42,9 +44,23 @@ public class HostCompositionDiTests
         builder.Configuration["Encryption:Enabled"] = "false";
         builder.Configuration["Message:Enabled"] = "false";
 
+        configure?.Invoke(builder.Configuration);
         services = builder.Services;
         builder.Services.AddMudAdminApiComposition(builder.Configuration, builder.Environment);
         return builder.Build();
+    }
+
+    /// <summary>
+    /// 部署画像必须真实绑定到 IOptions&lt;DeploymentOptions&gt;：否则 Cluster/ApiOnly/Demo 全部退化为默认 Single，
+    /// DemoSiteGuardHostedService 会因读到 Single 而静默跳过红线检查、调度快照也报错形态。
+    /// </summary>
+    [Fact]
+    public void 部署画像配置应绑定到DeploymentOptions()
+    {
+        var app = BuildHost(out _, configuration => configuration["Deployment:Profile"] = "Demo");
+
+        var options = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<MudAdmin.SharedKernel.Options.DeploymentOptions>>();
+        Assert.Equal(MudAdmin.SharedKernel.Options.DeploymentOptions.DemoProfile, options.Value.Profile);
     }
 
     [Fact]

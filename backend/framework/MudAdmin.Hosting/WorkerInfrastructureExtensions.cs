@@ -44,6 +44,10 @@ public static class WorkerInfrastructureExtensions
         // 系统时区（唯一来源）：Excel 单元格/导出文件名与 Cron 解释共用；接口 JSON 一律 ISO 8601
         services.Configure<DisplayOptions>(configuration.GetSection(DisplayOptions.SectionName));
 
+        // 部署形态画像（Demo 守卫 / 调度配置快照共用）：绑定点放在所有宿主必经的组合根，
+        // 否则 IOptions<DeploymentOptions> 只会拿到默认 Single，Cluster/ApiOnly/Demo 全部失真
+        services.Configure<DeploymentOptions>(configuration.GetSection(DeploymentOptions.SectionName));
+
         // 操作日志采集策略（容量上限 / 响应体开关 / 追加敏感字段）：配置节缺失时保持默认值
         services.Configure<OperLogOptions>(configuration.GetSection(OperLogOptions.SectionName));
 

@@ -34,8 +34,15 @@ internal readonly record struct WorkflowDemoTouch(int Inserted, int Revived)
 /// </summary>
 internal static partial class WorkflowDemoSeed
 {
-    /// <summary>演示数据统一归属：超管 + 研发部门，保证任何授权口径下都能看见。</summary>
+    /// <summary>演示数据默认归属操作人：超管（定义/表单/轨迹等治理数据的审计主体）。</summary>
     private const long SeedCreateBy = SystemConstants.SuperAdminUserId;
+
+    /// <summary>
+    /// 示例流程实例发起人：公网演示共享账号。演示号以 DataScope=4（本部门及以下）访问，
+    /// 参与人守卫非超管只放行"本人发起/办理/抄送"的实例，故实例 create_by 必须指向演示号才可见。
+    /// 定义/表单/历史轨迹等治理数据仍归超管。
+    /// </summary>
+    private const long DemoInitiator = SystemConstants.DemoAccountUserId;
 
     /// <summary>演示数据统一归属部门（与示例流程一致）。</summary>
     private const long SeedCreateDept = 1761000000000000103L;

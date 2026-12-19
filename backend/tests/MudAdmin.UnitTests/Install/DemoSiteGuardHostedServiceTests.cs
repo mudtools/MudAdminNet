@@ -1,13 +1,14 @@
 using FreeSql;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Seeding;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Install;
 
@@ -218,12 +219,7 @@ public sealed class DemoSiteGuardHostedServiceTests : IDisposable
 
         return new DemoSiteGuardHostedService(
             provider.GetRequiredService<IServiceScopeFactory>(),
-            new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Deployment:Profile"] = profile
-                })
-                .Build(),
+            Options.Create(new DeploymentOptions { Profile = profile }),
             NullLogger<DemoSiteGuardHostedService>.Instance);
     }
 
