@@ -1,0 +1,117 @@
+using Microsoft.Extensions.Logging;
+
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction.Pdf;
+
+namespace MudAdmin.Documents.Extraction.Formats;
+
+/// <summary>
+/// PDF 抽取结果归并器：按页号有序归并 → 字符截断判定 → 可读页统计 → 跨页合并 → 诊断与结果构建。
+/// <para>单线程消费 <see cref="PdfPipelineRun.Outcomes"/>，不接触并发状态。</para>
+/// </summary>
+internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogger logger)
+{
+    public DocumentTextResult Merge(PdfPipelineRun pipelineRun, DocumentExtractionLimits limits,
+        bool engineAvailable, long runStart, CancellationTokenSource overflowCts)
+    {
+        var pageNumbers = Enumerable.Range(1, pipelineRun.Outcomes.Length).ToList();
+        var run = new PdfPageRun();
+        var sections = new List<DocumentSection>();
+        var truncated = pipelineRun.PageCountTruncated;
+        var budgetSkipped = 0;
+        var producedChars = 0;
+
+        // 按页号有序归并（单线程，杜绝共享可变状态）
+        foreach (var outcome in pipelineRun.Outcomes)
+        {
+            if (outcome is null)
+            {
+                continue;
+            }
+            if (truncated)
+            {
+                // 已达字符上限：后续页不再计入（与串行 break 语义一致）
+                break;
+            }
+            run.Merge(outcome);
+            budgetSkipped += outcome.BudgetSkipped;
+            sections.AddRange(outcome.Sections);
+            producedChars += CharsOf(outcome.Sections);
+            if (producedChars > limits.MaxChars)
+            {
+                truncated = true;
+                overflowCts.Cancel();
+            }
+        }
+
+        // 不可读页 = 该页没有产出任何非空片段：引擎不可用、预算耗尽、
+        // 渲染/识别失败、没有文字层也没有可解内嵌位图，都归入此列，
+        // 由消费方决定是否补一次视觉模型转录（不能只统计“产出了空片段”的页，
+        // 否则预算跳过的页会静默消失，扫描件看起来像“只有 1 页不可读”）。
+        var readablePages = sections
+            .Where(section => !string.IsNullOrWhiteSpace(section.Text))
+            .Select(section => section.Page ?? 0)
+            .Where(page => page > 0)
+            .ToHashSet();
+        var unreadable = pageNumbers
+            .Where(page => !readablePages.Contains(page))
+            .ToList();
+        var distinctOcrPages = run.OcrPages.Order().ToList();
+
+        // 跨页元素合并：只让 Body 参与段落续接、Table 参与表头续接
+        if (sections.Count > 1)
+        {
+            sections = [.. CrossPageSectionMerger.Merge(sections)];
+        }
+
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            var ocrModelSize = limits.OcrModelSize.ToString();
+            var elapsedMs = ElapsedMs(runStart);
+            Log.ExtractionCompleted(logger, ocrModelSize, limits.Ocr.Concurrency,
+                limits.Ocr.DigestKey, pipelineRun.Outcomes.Length, distinctOcrPages.Count, run.StructurePages,
+                run.OcrAverageConfidence, elapsedMs);
+        }
+
+        if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
+        {
+            // 全篇无可读文本：按真实失败原因给可操作文案，不谎称“已尝试识别”（FR-OCR-4）。
+            var failureKind = PdfOcrLadder.ResolveNoTextFailureKind(engineAvailable, budgetSkipped,
+                distinctOcrPages, run);
+            return DocumentTextResult.Fail(PdfOcrLadder.BuildNoTextError(failureKind)) with
+            {
+                UnreadablePages = unreadable,
+                OcrFailureKind = failureKind,
+                Diagnostics = run.ToDiagnostics(limits),
+            };
+        }
+
+        var result = DocumentResultBuilder.BuildFromSections(sections, limits);
+        return result with
+        {
+            Truncated = truncated || result.Truncated,
+            OcrPages = distinctOcrPages,
+            LayoutApplied = run.StructurePages > 0,
+            UnreadablePages = unreadable,
+            Note = PdfOcrLadder.BuildNote(unreadable, budgetSkipped, run),
+            Diagnostics = run.ToDiagnostics(limits),
+        };
+    }
+
+    private static int CharsOf(IReadOnlyList<DocumentSection> sections)
+        => sections.Sum(section => section.Text.Length);
+
+    private int ElapsedMs(long start) => checked((int)timeProvider.GetElapsedTime(start).TotalMilliseconds);
+
+    /// <summary>PDF 抽取链路结构化日志（[LoggerMessage] 源生成，禁止手写 LogXxx）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 1003, Level = LogLevel.Information,
+            Message = "文档抽取完成：模型={OcrModelSize} 并发={Concurrency} 档位摘要={DigestKey} "
+                      + "总页数={PageCount} OCR 页数={OcrPages} 结构页={StructurePages} "
+                      + "平均置信度={AverageConfidence} 耗时={ElapsedMs}ms")]
+        public static partial void ExtractionCompleted(ILogger logger, string ocrModelSize, int concurrency,
+            string digestKey, int pageCount, int ocrPages, int structurePages, double? averageConfidence,
+            int elapsedMs);
+    }
+}
