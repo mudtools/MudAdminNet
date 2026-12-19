@@ -8,8 +8,33 @@ namespace MudAdmin.Documents.Extraction.Pdf;
 internal sealed record PdfPageOutcome(int Page, string TextSource, IReadOnlyList<DocumentSection> Sections,
     int BudgetSkipped, int ElapsedMs, string? Reason, bool Timeout, bool Corrupted, PdfPageTally Tally)
 {
+    /// <summary>文字层来源：正文取自 PDF 文字层（正常页 / 乱码保留 / 预算降级）。</summary>
+    public static PdfPageOutcome TextLayer(int page, IReadOnlyList<DocumentSection> sections,
+        int elapsedMs, string? reason, PdfPageTally tally, int budgetSkipped = 0, bool timeout = false)
+        => new(page, "TextLayer", sections, budgetSkipped, elapsedMs, reason, timeout, false, tally);
+
+    /// <summary>无正文来源：引擎不可用 / 无文本 / 识别失败 / 预算跳过。</summary>
+    public static PdfPageOutcome None(int page, int elapsedMs, string? reason, PdfPageTally tally,
+        int budgetSkipped = 0, bool timeout = false, bool corrupted = false)
+        => new(page, "None", [], budgetSkipped, elapsedMs, reason, timeout, corrupted, tally);
+
+    /// <summary>整页 OCR 来源。</summary>
+    public static PdfPageOutcome Ocr(int page, IReadOnlyList<DocumentSection> sections,
+        int elapsedMs, string? reason, PdfPageTally tally)
+        => new(page, "Ocr", sections, 0, elapsedMs, reason, false, false, tally);
+
+    /// <summary>内嵌位图 OCR 来源（无结构，纯文本）。</summary>
+    public static PdfPageOutcome EmbeddedImage(int page, IReadOnlyList<DocumentSection> sections,
+        int elapsedMs, string? reason, PdfPageTally tally)
+        => new(page, "EmbeddedImage", sections, 0, elapsedMs, reason, false, false, tally);
+
+    /// <summary>预算耗尽跳过：BudgetSkipped=1，无正文来源。</summary>
+    public static PdfPageOutcome SkippedForBudget(int page, int elapsedMs, string? reason, PdfPageTally tally)
+        => None(page, elapsedMs, reason, tally, budgetSkipped: 1);
+
+    /// <summary>渲染/处理失败：无正文，原因固定为 <c>page-failed</c>。</summary>
     public static PdfPageOutcome Failed(int page)
-        => new(page, "None", [], 0, 0, "page-failed", false, false, new PdfPageTally());
+        => None(page, 0, "page-failed", new PdfPageTally());
 }
 
 /// <summary>

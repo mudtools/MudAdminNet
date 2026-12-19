@@ -19,8 +19,7 @@ namespace MudAdmin.Documents.Extraction.Tables;
 internal static class TableOfficialRenderer
 {
     public static bool TryRender(DocumentLayoutTable table, IReadOnlyList<TextSpan> spans,
-        double pageWidthPt, double pageHeightPt, int pixelWidth, int pixelHeight,
-        out string html, out string text)
+        PageGeometry geometry, out string html, out string text)
     {
         html = string.Empty;
         text = string.Empty;
@@ -29,7 +28,8 @@ internal static class TableOfficialRenderer
         {
             return false;
         }
-        if (pageWidthPt <= 0 || pageHeightPt <= 0 || pixelWidth <= 0 || pixelHeight <= 0)
+        if (geometry.PageWidthPt <= 0 || geometry.PageHeightPt <= 0
+            || geometry.PixelWidth <= 0 || geometry.PixelHeight <= 0)
         {
             return false;
         }
@@ -37,9 +37,9 @@ internal static class TableOfficialRenderer
         try
         {
             var structure = RebuildStructure(snapshot);
-            var lines = ToTableTexts(spans, pageWidthPt, pageHeightPt, pixelWidth, pixelHeight);
+            var lines = ToTableTexts(spans, geometry);
             var merged = PaddleOcrTableRecognition.Merge(structure, lines,
-                snapshot.CropX, snapshot.CropY, pixelWidth, pixelHeight);
+                snapshot.CropX, snapshot.CropY, geometry.PixelWidth, geometry.PixelHeight);
             if (string.IsNullOrWhiteSpace(merged))
             {
                 return false;
@@ -106,11 +106,10 @@ internal static class TableOfficialRenderer
     }
 
     /// <summary>OCR/文字片段（页面 pt）→ 官方表格文本行（页面位图像素，左上原点）。</summary>
-    private static List<PaddleOcrTableText> ToTableTexts(IReadOnlyList<TextSpan> spans,
-        double pageWidthPt, double pageHeightPt, int pixelWidth, int pixelHeight)
+    private static List<PaddleOcrTableText> ToTableTexts(IReadOnlyList<TextSpan> spans, PageGeometry geometry)
     {
-        var scaleX = pixelWidth / pageWidthPt;
-        var scaleY = pixelHeight / pageHeightPt;
+        var scaleX = geometry.PixelWidth / geometry.PageWidthPt;
+        var scaleY = geometry.PixelHeight / geometry.PageHeightPt;
         var lines = new List<PaddleOcrTableText>(spans.Count);
         foreach (var span in spans)
         {
@@ -119,17 +118,17 @@ internal static class TableOfficialRenderer
             {
                 continue;
             }
-            var x1 = Clamp(span.Left * scaleX, 0, pixelWidth);
-            var y1 = Clamp(span.Top * scaleY, 0, pixelHeight);
-            var x2 = Clamp(span.Right * scaleX, 0, pixelWidth);
-            var y2 = Clamp(span.Bottom * scaleY, 0, pixelHeight);
+            var x1 = Clamp(span.Left * scaleX, 0, geometry.PixelWidth);
+            var y1 = Clamp(span.Top * scaleY, 0, geometry.PixelHeight);
+            var x2 = Clamp(span.Right * scaleX, 0, geometry.PixelWidth);
+            var y2 = Clamp(span.Bottom * scaleY, 0, geometry.PixelHeight);
             if (x2 <= x1)
             {
-                x2 = Math.Min(x1 + 1, pixelWidth);
+                x2 = Math.Min(x1 + 1, geometry.PixelWidth);
             }
             if (y2 <= y1)
             {
-                y2 = Math.Min(y1 + 1, pixelHeight);
+                y2 = Math.Min(y1 + 1, geometry.PixelHeight);
             }
             lines.Add(new PaddleOcrTableText(x1, y1, x2, y2, value));
         }

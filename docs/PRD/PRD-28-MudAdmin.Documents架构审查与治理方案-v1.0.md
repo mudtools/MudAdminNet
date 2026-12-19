@@ -9,7 +9,7 @@
 | 审查视角 | 上帝类 / 模块化幻象 / 无架构意识 / 代码膨胀 / 架构腐化 |
 | 审查规模 | 65 个 `.cs` 文件、约 8600 行（`wc -l` 8637 / PowerShell `Get-Content` 8572，差异来自末行换行计数；门禁同口径有效行 **6903**，两口径一致，已排除 `bin`/`obj`） |
 | 审查方法 | 全量人工通读 + 行号取证 + 脚本按 `GodClassArchitectureTests` 同口径统计有效行 + 交叉比对 `Api.Contracts.Documents` 端口与现有门禁；v1.1 增加产品/架构师/程序员/测试四视角独立复核（脚本复现量化论断 + 通读 5 个核心热点文件 + 比对 PRD-27 已落地范式） |
-| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3、P1-4、P1-5 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`ModelProvider<T>` 经净收益判定不引入），P1-6~P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
+| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3、P1-4、P1-5、P1-6 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`ModelProvider<T>` 经净收益判定不引入），P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
 | 对外契约影响 | 零 HTTP/OpenAPI、零 `MudAdmin.Api.Contracts` 端口签名、零配置键、零 DB Schema、零权限/菜单/i18n 变更（详见 §5） |
 
 ## 变更记录
@@ -390,6 +390,8 @@ Tables/
 
 #### P1-6 `PdfPageOutcome` 工厂化 + `TableOfficialRenderer.TryRender` 几何对象化（NA-2 / NA-4）
 
+> **实施状态：已完成（2026-12-19）**。`PdfPageOutcome` 新增五个具名工厂（`TextLayer`/`None`/`Ocr`/`EmbeddedImage`/`SkippedForBudget`）+ `Failed`，`timeout:`/`corrupted:`/`budgetSkipped:` 改具名可选参；**16 处生产构造点 + 3 处测试构造点全部改用工厂**。偏差：方案建议的 `BudgetSkipped(...)` 与记录位置属性 `BudgetSkipped` 同名冲突（CS0102），实际命名为 `SkippedForBudget`。新增 `PageGeometry`（页面 pt + 位图像素）作为 `TryRender` 首参，两个调用点同步改造。新增 `PdfPageOutcomeTests` 5 例覆盖五种来源语义；`Documents` 单测双目标框架 341 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
+
 - **现状**：`PdfPageOutcome` 9 位置参数 × **16 构造点**（`PdfPageProcessor` 14 + `ImageFormatExtractor` 1 + `PdfPageRun.Failed` 1，含裸 `false,false`；另有测试 `PdfOcrLadderTests` 3 处）；`TryRender` 8 入参 + 2 `out`。
 - **目标**：
   - `PdfPageOutcome` 增加静态工厂：`TextLayer(page, sections, tally, …)`、`None(page, tally, …)`、`EmbeddedImage(...)`、`BudgetSkipped(...)`、`Failed(page)`，把 `false/true` 具名化（`timeout:`/`corrupted:` 命名参数或专属工厂）。16 处生产构造点 + 3 处测试构造点一并改用工厂。
@@ -431,7 +433,7 @@ Tables/
 | P1-3（已实施） | 单元 | `PaddleOcrEngineTests`（档位→选项映射、三档 `RecBatchLines` 含“未显式设置”断言、按目标尺寸解码）；`OcrSmokeTests`/既有推理冒烟零 diff | OCR 拆分等价 |
 | P1-4（已实施） | 单元 + 端到端 | 新增 `PdfPagePipelineTests`（单页/多页并发保序/渲染缺失补齐/页数上限截断）与 `PdfOutcomeMergerTests`（截断点与 overflow 取消、失败分类）；`DocumentTextExtractorPipelineTests`/`PdfParsingEnhancementTests` 顺序/截断/可读页/跨页合并零 diff | 流水线等价 |
 | P1-5（已实施） | 单元 | 新增 `ConcurrencyGateTests`（并发上限、多档位峰值、异常/取消释放平衡、超额释放拦截、重复 Dispose 安全）；`PaddleOcrEngineTests`/`PdfLayoutTests` 零 diff | 骨架统一（判定仅 `ConcurrencyGate` + `LayoutModelRegistry`） |
-| P1-6 | 单元 | `PdfPageProcessorTests`/`FormatExtractorTests` 零 diff；工厂方法编译期类型安全；**16 处生产构造点 + 3 处测试构造点**全部改用工厂 | 载体对象化 |
+| P1-6（已实施） | 单元 | 新增 `PdfPageOutcomeTests`（五种工厂来源/标记语义）；`PdfPageProcessorTests`/`FormatExtractorTests`/`PdfParsingEnhancementTests` 零 diff；16 生产 + 3 测试构造点均改工厂 | 载体对象化 |
 | P1-7 | 单元（参数化） | `CellTypeConverterTests`（19 类型 × 正/负/空/溢出）；`ExcelImporterTests` 零 diff；异常文案逐字一致 | 转换策略化 |
 | P2-* | 单元 | `ExcelHeaderDetectorTests`（合并表头/多级表头/纯数据/单行台账）；`BitmapOps` 裁剪缩放等价；阶段方法直测 | 可维护性 |
 
@@ -467,7 +469,7 @@ Tables/
 - [x] **P1-3**（已实施）：`OcrModelRegistry` 落地并承接模型生命周期与加载日志；解码收口 `BitmapOps`；`PaddleOcrEngine` 降至 201 有效行；新增直测覆盖三档 `RecBatchLines`（含未显式设置语义）、公共字段/后端映射、按目标尺寸解码，`PaddleOcrEngineTests` 13 例全绿。`BuildOptions` 受 `RecBatchLines` init-only + 类型 `sealed` 限制，采用条件初始化器（公共值单点抽取），语义等价由直测保证。
 - [x] **P1-4**（已实施）：`PdfPagePipeline`/`PdfOutcomeMerger`/`PdfPipelineRun` 落地；`FromPdfAsync` 降至 30 有效行（≤120）且白名单项已摘除；`PdfPagePipelineTests` 4 例 + `PdfOutcomeMergerTests` 4 例双目标框架全绿，`Documents` 单测 329 通过/2 跳过，端到端流水线用例零 diff，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P1-5**（已实施）：`ConcurrencyGate` 落地并替换两处同构闸门；`LayoutModelRegistry` 承接版面模型懒加载与释放（P1-2 步骤④），`DocumentLayoutAnalyzer` 降至 103 有效行；`ConcurrencyGateTests` 7 例双目标框架全绿，`Documents` 单测 336 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。`ModelProvider<T>` 经净收益判定不引入（形状不合，强抽反增分支）。
-- [ ] **P1-6**：`PdfPageOutcome` 工厂化（16 处生产 + 3 处测试构造点替换）+ `PageGeometry` 就位；`PdfPageProcessorTests` 零 diff。
+- [x] **P1-6**（已实施）：五个具名工厂 + `Failed` 落地，16 处生产 + 3 处测试构造点全部改用工厂（`BudgetSkipped` 因与记录属性同名改为 `SkippedForBudget`）；`PageGeometry` 就位并成为 `TryRender` 首参；新增 `PdfPageOutcomeTests` 5 例，`Documents` 单测 341 通过/2 跳过，ArchTests 268 通过，`./tools/gate.ps1`（Fast）全绿。
 - [ ] **P1-7**：`CellTypeConverter` 策略表落地；`TryConvert` ≤40 有效行；`CellTypeConverterTests` 绿 + `ExcelImporterTests` 零 diff；文案逐字一致。
 - [ ] **P2**：`PdfPageProcessor` 阶段化 / `ExcelHeaderDetector` / `BitmapOps` 归一 / `NA-5` 参数收敛（可选、可延后）。
 - [ ] 每批 `dotnet build MudAdmin.slnx` 0 error；`./tools/gate.ps1`（Fast）全绿；`tests/MudAdmin.ContractTests` 零 diff。

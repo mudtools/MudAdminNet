@@ -17,7 +17,8 @@ public sealed class PdfOcrLadderTests
         Assert.Equal(DocumentOcrFailureKind.NoTextFound,
             PdfOcrLadder.ResolveNoTextFailureKind(true, 0, [], run));
 
-        run.Merge(new PdfPageOutcome(1, "None", [], 0, 10, "ocr-page-timeout", true, true, new PdfPageTally()));
+        run.Merge(PdfPageOutcome.None(1, 10, "ocr-page-timeout", new PdfPageTally(),
+            timeout: true, corrupted: true));
         Assert.Equal(DocumentOcrFailureKind.PageTimeout,
             PdfOcrLadder.ResolveNoTextFailureKind(true, 0, [], run));
     }
@@ -26,7 +27,7 @@ public sealed class PdfOcrLadderTests
     public void 损坏页在无超时页时归类为损坏()
     {
         var run = new PdfPageRun();
-        run.Merge(new PdfPageOutcome(1, "None", [], 0, 10, "ocr-failed", false, true, new PdfPageTally()));
+        run.Merge(PdfPageOutcome.None(1, 10, "ocr-failed", new PdfPageTally(), corrupted: true));
 
         Assert.Equal(DocumentOcrFailureKind.Corrupted,
             PdfOcrLadder.ResolveNoTextFailureKind(true, 0, [], run));
@@ -74,7 +75,7 @@ public sealed class PdfOcrLadderTests
     public void 乱码页提示区分已改用图像识别与保留原文字层()
     {
         var run = new PdfPageRun();
-        run.Merge(new PdfPageOutcome(1, "Ocr", [], 0, 10, null, false, false,
+        run.Merge(PdfPageOutcome.Ocr(1, [], 10, null,
             new PdfPageTally { GarbledCleared = { 1 }, GarbledKept = { 2 } }));
 
         var note = PdfOcrLadder.BuildNote([], 0, run);

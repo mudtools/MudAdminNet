@@ -43,8 +43,9 @@ internal static class TableSectionAssembler
         html = null;
         if (table.Structure is not null && table.RowCount > 1 && table.ColumnCount > 1
             && TableOfficialRenderer.TryRender(table, ctx.Spans,
-                ctx.PageImage.PageWidth, ctx.PageImage.PageHeight,
-                ctx.PageImage.PixelWidth, ctx.PageImage.PixelHeight, out var renderedHtml, out var renderedText))
+                new PageGeometry(ctx.PageImage.PageWidth, ctx.PageImage.PageHeight,
+                    ctx.PageImage.PixelWidth, ctx.PageImage.PixelHeight),
+                out var renderedHtml, out var renderedText))
         {
             text = renderedText;
             html = renderedHtml;
