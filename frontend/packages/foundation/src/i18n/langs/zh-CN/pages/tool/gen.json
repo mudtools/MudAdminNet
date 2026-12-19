@@ -8,7 +8,6 @@
   "dataSource": "数据源",
   "allDataSource": "全部",
   "importTable": "导入表",
-  "howToUse": "如何使用",
   "selectTablesToGenerate": "请选择需要生成代码的表",
   "loading": "加载中...",
   "batchFileName": "批量代码生成",
@@ -91,13 +90,5 @@
   "queryType": "条件",
   "required": "必填",
   "htmlType": "显示类型",
-  "dictType": "字典类型",
-  "howToUseTitle": "如何使用代码生成模板",
-  "howToUseIntro": "MudAdmin 代码生成模板专用（基于 RuoYi-Vue-Plus V6 BELL 模板改造），与以往版本不兼容",
-  "howToUseScriptPath": "脚本位于 /scripts/codegen-template，请自行复制",
-  "howToUseStep1": "1.复制模板文件",
-  "howToUseStep2": "2.替换java文件/自行比对修改代码",
-  "howToUseStep3": "3.重启后端",
-  "howToUseStep4": "4.预览/生成",
-  "exampleImage": "示例图片"
+  "dictType": "字典类型"
 }

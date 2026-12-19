@@ -8,7 +8,6 @@
   "dataSource": "Data Source",
   "allDataSource": "All",
   "importTable": "Import Tables",
-  "howToUse": "How to Use",
   "selectTablesToGenerate": "Please select tables to generate code",
   "loading": "Loading...",
   "batchFileName": "BatchCodeGeneration",
@@ -91,13 +90,5 @@
   "queryType": "Condition",
   "required": "Required",
   "htmlType": "Display Type",
-  "dictType": "Dictionary Type",
-  "howToUseTitle": "How to Use Code Generation Templates",
-  "howToUseIntro": "For MudAdmin code generation templates only (adapted from RuoYi-Vue-Plus V6 BELL templates); incompatible with previous versions",
-  "howToUseScriptPath": "Scripts are located at /scripts/codegen-template; copy them manually",
-  "howToUseStep1": "1. Copy template files",
-  "howToUseStep2": "2. Replace Java files / compare and modify the code yourself",
-  "howToUseStep3": "3. Restart the backend",
-  "howToUseStep4": "4. Preview / Generate",
-  "exampleImage": "Example image"
+  "dictType": "Dictionary Type"
 }

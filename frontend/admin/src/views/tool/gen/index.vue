@@ -23,7 +23,6 @@ import { downloadByData } from '@/utils/file/download';
 import {
   CodeOutlined,
   DeleteOutlined,
-  QuestionCircleOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -34,7 +33,6 @@ import { VxeGrid } from 'vxe-table';
 import codePreviewModal from './code-preview-modal.vue';
 import { columns } from './data';
 import GenSearchForm from './gen-search.vue';
-import howToUseModal from './md/how-to-use-modal.vue';
 import tableImportModal from './table-import-modal.vue';
 
 const searchFormRef = ref<InstanceType<typeof GenSearchForm>>();
@@ -217,10 +215,6 @@ function handleSearchReset() {
   reload();
 }
 
-const [HowToUseModal, howToUseModalApi] = useVbenModal({
-  connectedComponent: howToUseModal,
-});
-
 function getCheckedRows() {
   const table = tableRef.value;
   if (!table) {
@@ -254,13 +248,6 @@ function syncCheckedRows() {
         >
           <template #toolbar>
             <Space>
-              <a-button
-                :icon="h(QuestionCircleOutlined)"
-                type="link"
-                @click="howToUseModalApi.open()"
-              >
-                {{ $t('pages.tool.gen.howToUse') }}
-              </a-button>
               <a-button
                 :disabled="checkedRows.length === 0"
                 v-access:code="['tool:gen:code']"
@@ -372,6 +359,5 @@ function syncCheckedRows() {
     </Spin>
     <CodePreviewModal />
     <TableImportModal @reload="() => query()" />
-    <HowToUseModal />
   </Page>
 </template>
