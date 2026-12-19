@@ -112,6 +112,7 @@ public static class MultiSchedulerExtensions
                 services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
                     sp.GetRequiredService<IServiceScopeFactory>(),
                     p.Options.SchedulerName,
+                    p.Options,
                     sp.GetRequiredService<IJobExecutorRegistry>(),
                     syncScope,
                     sp.GetRequiredService<IOptions<DisplayOptions>>(),

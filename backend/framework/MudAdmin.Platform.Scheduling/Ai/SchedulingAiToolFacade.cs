@@ -46,15 +46,8 @@ public sealed class SchedulingAiToolFacade(
         bool? paused, bool includeUnregistered, CancellationToken ct = default)
     {
         var jobs = await BuildSnapshotAsync(ct);
-        return jobs
-            .Where(job => string.IsNullOrWhiteSpace(group)
-                          || string.Equals(job.Group, group, StringComparison.OrdinalIgnoreCase))
-            .Where(job => !paused.HasValue || job.Paused == paused.Value)
-            .Where(job => string.IsNullOrWhiteSpace(source)
-                          || string.Equals(job.Source, source, StringComparison.OrdinalIgnoreCase))
-            .Where(job => includeUnregistered || job.Registered)
-            .Where(job => MatchesKeyword(job, keyword))
-            .ToList();
+        var filter = new JobListFilter(keyword, group, source, paused, includeUnregistered);
+        return jobs.Where(filter.Matches).ToList();
     }
 
     /// <inheritdoc />
@@ -62,13 +55,9 @@ public sealed class SchedulingAiToolFacade(
         string? logType, DateTime? beginTime, DateTime? endTime, string? keyword, int page, int pageSize,
         CancellationToken ct = default)
     {
-        return await mediator.Send(new GetSysJobLogPageQuery(
-            new PageQuery
-            {
-                PageNum = page <= 0 ? PageQuery.DefaultPageNum : page,
-                PageSize = Clamp(pageSize, MaxLogPageSize)
-            },
-            jobName, null, executorName, status, logType, beginTime, endTime, keyword), ct);
+        var spec = new JobLogQuerySpec(jobName, null, executorName, status, logType,
+            beginTime, endTime, keyword, page, pageSize);
+        return await mediator.Send(spec.ToQuery(MaxLogPageSize), ct);
     }
 
     /// <inheritdoc />
@@ -156,9 +145,9 @@ public sealed class SchedulingAiToolFacade(
     public async Task<IReadOnlyList<SysJobLogVo>> GetMisfireRecordsAsync(string? jobName, string? group,
         DateTime? beginTime, DateTime? endTime, int pageSize, CancellationToken ct = default)
     {
-        var result = await mediator.Send(new GetSysJobLogPageQuery(
-            new PageQuery { PageNum = PageQuery.DefaultPageNum, PageSize = Clamp(pageSize, MaxMisfirePageSize) },
-            jobName, group, null, "1", JobLogTypes.Misfire, beginTime, endTime, null), ct);
+        var spec = new JobLogQuerySpec(jobName, group, null, "1", JobLogTypes.Misfire,
+            beginTime, endTime, null, PageQuery.DefaultPageNum, pageSize);
+        var result = await mediator.Send(spec.ToQuery(MaxMisfirePageSize), ct);
         return [.. result.Rows];
     }
 
@@ -258,17 +247,47 @@ public sealed class SchedulingAiToolFacade(
         => JobListSnapshotBuilder.Build(scheduler.Manageable, await scheduler.GetJobsAsync(ct), registry.All,
             await mediator.Send(new GetCustomJobListQuery(), ct));
 
-    private static bool MatchesKeyword(JobInfoVo job, string? keyword)
+    /// <summary>
+    /// 任务列表筛选条件对象：把五个散参数收敛为一个纯判据，避免调用点逐参拼装时错位。
+    /// </summary>
+    private sealed record JobListFilter(string? Keyword, string? Group, string? Source, bool? Paused, bool IncludeUnregistered)
     {
-        if (string.IsNullOrWhiteSpace(keyword))
-        {
-            return true;
-        }
+        public bool Matches(JobInfoVo job) =>
+            (string.IsNullOrWhiteSpace(Group) || string.Equals(job.Group, Group, StringComparison.OrdinalIgnoreCase))
+            && (!Paused.HasValue || job.Paused == Paused.Value)
+            && (string.IsNullOrWhiteSpace(Source) || string.Equals(job.Source, Source, StringComparison.OrdinalIgnoreCase))
+            && (IncludeUnregistered || job.Registered)
+            && MatchesKeyword(job, Keyword);
 
-        return (job.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-               || (job.Executor.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-               || (job.DisplayName?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)
-               || (job.Description?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false);
+        private static bool MatchesKeyword(JobInfoVo job, string? keyword)
+        {
+            if (string.IsNullOrWhiteSpace(keyword))
+            {
+                return true;
+            }
+
+            return (job.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                   || (job.Executor.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                   || (job.DisplayName?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)
+                   || (job.Description?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+    }
+
+    /// <summary>
+    /// 执行日志分页查询参数对象（契约接口签名冻结，仅聚合实现内部的拼装）：
+    /// 分页兜底与页大小收敛在 ToQuery 一处，两个入口（列表 / misfire）共用同一形状。
+    /// </summary>
+    private sealed record JobLogQuerySpec(string? JobName, string? Group, string? ExecutorName, string? Status,
+        string? LogType, DateTime? BeginTime, DateTime? EndTime, string? Keyword, int Page, int PageSize)
+    {
+        internal GetSysJobLogPageQuery ToQuery(int pageSizeMax)
+            => new(
+                new PageQuery
+                {
+                    PageNum = Page <= 0 ? PageQuery.DefaultPageNum : Page,
+                    PageSize = Clamp(PageSize, pageSizeMax)
+                },
+                JobName, Group, ExecutorName, Status, LogType, BeginTime, EndTime, Keyword);
     }
 
     private static int Clamp(int value, int max) => value <= 0 ? max : Math.Min(value, max);

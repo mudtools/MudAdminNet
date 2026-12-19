@@ -23,8 +23,9 @@ internal sealed partial class ProfileSchedulerBootstrap(
         // misfire 落痕监听（每调度器各自一份，查找与挂载逻辑与单端引导共用）
         JobSchedulerBootstrap.AttachMisfireAuditListener(scheduler, scopeFactory, loggerFactory);
 
-        await JobSchedulerBootstrap.ApplyTopologyAsync(scheduler, registry, scheduling,
-            manageOnly: scheduling.ManageOnly, display.Resolve(), logger, cancellationToken, scopeExecutorNames);
+        await JobSchedulerBootstrap.ApplyTopologyAsync(
+            new TopologyContext(scheduler, registry, scheduling, display.Resolve(), logger, scopeExecutorNames),
+            cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

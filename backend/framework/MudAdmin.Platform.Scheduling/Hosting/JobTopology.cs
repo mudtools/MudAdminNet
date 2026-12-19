@@ -20,22 +20,20 @@ internal static partial class JobTopology
     /// 构建 JobDetail：身份 = JobKey（系统任务为执行器名，自定义任务为 custom-{JobId}）。
     /// 重试策略单一来源：覆盖值 → 特性声明 → 缺省值；解析结果落在 JobDataMap，执行期直接读取。
     /// </summary>
-    internal static IJobDetail CreateJobDetail(JobExecutorDescriptor descriptor, JobKey key, string displayName,
-        string? description, string? jobParams, int? maxRetryTimesOverride, int? retryIntervalOverride,
-        string? persistedWfContext)
-        => JobBuilder.Create().OfType(descriptor.JobType)
-            .WithIdentity(key)
-            .WithDescription(description ?? displayName)
+    internal static IJobDetail CreateJobDetail(JobDefinitionSpec spec)
+        => JobBuilder.Create().OfType(spec.Descriptor.JobType)
+            .WithIdentity(spec.Key)
+            .WithDescription(spec.Description ?? spec.DisplayName)
             .StoreDurably()
-            .UsingJobData(MudAdminJob.ExecutorNameKey, descriptor.Name)
-            .UsingJobData(MudAdminJob.DisplayNameKey, displayName)
-            .UsingJobData(MudAdminJob.JobParamsKey, jobParams ?? string.Empty)
+            .UsingJobData(MudAdminJob.ExecutorNameKey, spec.Descriptor.Name)
+            .UsingJobData(MudAdminJob.DisplayNameKey, spec.DisplayName)
+            .UsingJobData(MudAdminJob.JobParamsKey, spec.JobParams ?? string.Empty)
             // 执行期由 DAG 任务回写的上下文不能因重启丢失（配置不承载 wfContext）
-            .UsingJobData(MudAdminJob.WfContextKey, persistedWfContext ?? string.Empty)
+            .UsingJobData(MudAdminJob.WfContextKey, spec.PersistedWfContext ?? string.Empty)
             .UsingJobData(MudAdminJob.MaxRetryTimesKey,
-                (maxRetryTimesOverride ?? descriptor.MaxRetryTimes).ToString(CultureInfo.InvariantCulture))
+                (spec.MaxRetryTimesOverride ?? spec.Descriptor.MaxRetryTimes).ToString(CultureInfo.InvariantCulture))
             .UsingJobData(MudAdminJob.RetryIntervalKey,
-                (retryIntervalOverride ?? descriptor.RetryInterval).ToString(CultureInfo.InvariantCulture))
+                (spec.RetryIntervalOverride ?? spec.Descriptor.RetryInterval).ToString(CultureInfo.InvariantCulture))
             .Build();
 
     /// <summary>读取已持久化的 DAG 上下文（JobDetail 不存在时返回 null）</summary>

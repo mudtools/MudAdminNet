@@ -115,6 +115,7 @@ public static class SchedulingExtensions
             services.AddSingleton<IHostedService>(sp => new CustomJobSyncService(
                 sp.GetRequiredService<IServiceScopeFactory>(),
                 options.SchedulerName,
+                options,
                 sp.GetRequiredService<IJobExecutorRegistry>(),
                 registry.All.Keys.ToList(),
                 sp.GetRequiredService<IOptions<DisplayOptions>>(),

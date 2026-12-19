@@ -28,8 +28,7 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
         var registry = Registry(openExecutor: true);
         var definition = Definition(1, triggerType: "cron", cron: "0 0 3 * * ?");
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry, [definition], UtcZone,
-            NullLogger.Instance, CancellationToken.None);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry), [definition], CancellationToken.None);
 
         var detail = await scheduler.GetJobDetail(new JobKey("custom-1", "custom"), CancellationToken.None);
         Assert.NotNull(detail);
@@ -44,9 +43,8 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
         var scheduler = await CreateSchedulerAsync();
         var registry = Registry(openExecutor: true);
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry,
-            [Definition(1, triggerType: "manual")], UtcZone, NullLogger.Instance,
-            CancellationToken.None);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry),
+            [Definition(1, triggerType: "manual")], CancellationToken.None);
 
         Assert.NotNull(await scheduler.GetJobDetail(new JobKey("custom-1", "custom"),
             CancellationToken.None));
@@ -61,9 +59,8 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
         var scheduler = await CreateSchedulerAsync();
         var registry = Registry(openExecutor: false);
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry,
-            [Definition(1, triggerType: "interval", intervalSeconds: 30)], UtcZone, NullLogger.Instance,
-            CancellationToken.None);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry),
+            [Definition(1, triggerType: "interval", intervalSeconds: 30)], CancellationToken.None);
 
         Assert.Null(await scheduler.GetJobDetail(new JobKey("custom-1", "custom"),
             CancellationToken.None));
@@ -78,8 +75,8 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
 
         // 合并执行端的注册表是全局并集：其它切片作用域内的定义不得被本调度器物化，
         // 否则同一业务任务会在两套调度器各执行一份
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry, [definition], UtcZone,
-            NullLogger.Instance, CancellationToken.None, ["otherExecutor"]);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry, ["otherExecutor"]),
+            [definition], CancellationToken.None);
 
         Assert.Null(await scheduler.GetJobDetail(new JobKey("custom-1", "custom"), CancellationToken.None));
         Assert.Empty(await scheduler.GetJobKeys(
@@ -92,15 +89,13 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
         var scheduler = await CreateSchedulerAsync();
         var registry = Registry(openExecutor: true);
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry,
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry),
             [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?"),
-             Definition(2, triggerType: "cron", cron: "0 0 4 * * ?")], UtcZone, NullLogger.Instance,
-            CancellationToken.None);
+             Definition(2, triggerType: "cron", cron: "0 0 4 * * ?")], CancellationToken.None);
         Assert.True(await scheduler.Exists(new JobKey("custom-2", "custom"), CancellationToken.None));
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry,
-            [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?")], UtcZone, NullLogger.Instance,
-            CancellationToken.None);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry),
+            [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?")], CancellationToken.None);
 
         Assert.False(await scheduler.Exists(new JobKey("custom-2", "custom"), CancellationToken.None));
     }
@@ -112,15 +107,13 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
         var registry = Registry(openExecutor: true);
         var triggerKey = new TriggerKey("custom-1-trigger", "custom");
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry,
-            [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?", paused: true)], UtcZone, NullLogger.Instance,
-            CancellationToken.None);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry),
+            [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?", paused: true)], CancellationToken.None);
         Assert.Equal(TriggerState.Paused,
             await scheduler.GetTriggerState(triggerKey, CancellationToken.None));
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry,
-            [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?", paused: false)], UtcZone, NullLogger.Instance,
-            CancellationToken.None);
+        await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry),
+            [Definition(1, triggerType: "cron", cron: "0 0 3 * * ?", paused: false)], CancellationToken.None);
         Assert.Equal(TriggerState.Normal,
             await scheduler.GetTriggerState(triggerKey, CancellationToken.None));
     }
@@ -164,8 +157,12 @@ public sealed class CustomJobSyncTests : IAsyncDisposable
 
     private static async Task SyncOnceAsync(IScheduler scheduler, IJobExecutorRegistry registry,
         params CustomJobDefinitionSnapshot[] definitions)
-        => await CustomJobTopology.SyncOnceAsync(scheduler, registry, definitions, UtcZone,
-            NullLogger.Instance, CancellationToken.None);
+        => await CustomJobTopology.SyncOnceAsync(Context(scheduler, registry), definitions, CancellationToken.None);
+
+    /// <summary>拓扑写入上下文：单测只关心调度器与注册表，配置/时区/日志取默认值。</summary>
+    private static TopologyContext Context(IScheduler scheduler, IJobExecutorRegistry registry,
+        IReadOnlyCollection<string>? scopeExecutorNames = null)
+        => new(scheduler, registry, new MudAdmin.SharedKernel.Options.SchedulingOptions(), UtcZone, NullLogger.Instance, scopeExecutorNames);
 
     /// <summary>
     /// 真实 RAMJobStore 调度器（与宿主同一条 AddQuartz + UseInMemoryStore 装配，

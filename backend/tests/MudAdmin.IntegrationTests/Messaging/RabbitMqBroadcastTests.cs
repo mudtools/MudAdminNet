@@ -209,7 +209,8 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
                 ReconnectIntervalSeconds = 1
             }
         });
-        return new RabbitMqBroadcastRouter(scheduling, NullLogger<RabbitMqBroadcastRouter>.Instance);
+        var connection = new RabbitMqConnectionManager(scheduling, NullLogger<RabbitMqConnectionManager>.Instance);
+        return new RabbitMqBroadcastRouter(connection, NullLogger<RabbitMqBroadcastRouter>.Instance);
     }
 
     private static async Task<T> WaitWithTimeoutAsync<T>(Task<T> task, TimeSpan timeout)

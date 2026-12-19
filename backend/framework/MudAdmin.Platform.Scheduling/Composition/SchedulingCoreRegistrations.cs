@@ -23,8 +23,8 @@ internal static class SchedulingCoreRegistrations
     }
 
     /// <summary>
-    /// 广播路由装配：RabbitMQ 下单例同时兼 Router 与 HostedService，保证订阅端与宿主管同一实例；
-    /// IHostedService 必须先于订阅端注册。
+    /// 广播路由装配：RabbitMQ 下连接管理器与路由各为单例，路由兼 HostedService，
+    /// 保证订阅端与宿主管同一实例；IHostedService 必须先于订阅端注册。
     /// </summary>
     public static void AddBroadcast(IServiceCollection services, bool useRabbitMq)
     {
@@ -34,6 +34,7 @@ internal static class SchedulingCoreRegistrations
             return;
         }
 
+        services.AddSingleton<RabbitMqConnectionManager>();
         services.AddSingleton<RabbitMqBroadcastRouter>();
         services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
         services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());

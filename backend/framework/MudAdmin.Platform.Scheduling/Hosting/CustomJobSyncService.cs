@@ -19,6 +19,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 public sealed partial class CustomJobSyncService(
     IServiceScopeFactory scopeFactory,
     string schedulerName,
+    SchedulingOptions scheduling,
     IJobExecutorRegistry registry,
     IReadOnlyCollection<string>? scopeExecutorNames,
     IOptions<DisplayOptions> displayOptions,
@@ -70,8 +71,9 @@ public sealed partial class CustomJobSyncService(
         var scheduler = await schedulerFactory.LookupScheduler(schedulerName, cancellationToken)
             ?? throw new InvalidOperationException($"未找到调度器 {schedulerName}：本端 Quartz 未注册或名称不匹配");
 
-        await CustomJobTopology.SyncOnceAsync(scheduler, registry, definitions,
-            displayOptions.Value.Resolve(), logger, cancellationToken, scopeExecutorNames);
+        await CustomJobTopology.SyncOnceAsync(
+            new TopologyContext(scheduler, registry, scheduling, displayOptions.Value.Resolve(), logger, scopeExecutorNames),
+            definitions, cancellationToken);
     }
 
     /// <summary>记录本轮失败：仅首次上报，避免 15 秒周期把同一故障刷成几十上百条</summary>
