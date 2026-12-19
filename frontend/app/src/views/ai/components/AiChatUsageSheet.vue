@@ -3,6 +3,7 @@ import type { AiContextUsage } from '@mud/contracts/ai';
 
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudSheet from '@/components/MudSheet.vue';
+import { $t as t } from '@/locales';
 
 defineProps<{
   modelValue: boolean;
@@ -17,31 +18,44 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 <template>
   <MudSheet
     :model-value="modelValue"
-    title="上下文用量"
+    :title="t('pages.app.ai.usage.title')"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="usage" class="ai-usage-detail">
       <p class="ai-usage-detail__row">
-        已用约 {{ usage.usedTokens }} tokens（估算）
+        {{ t('pages.app.ai.usage.used', { tokens: usage.usedTokens }) }}
       </p>
       <p class="ai-usage-detail__row">
-        预算占用 {{ percent }}%，剩余 {{ remainPercent }}%
+        {{
+          t('pages.app.ai.usage.budget', {
+            percent,
+            remain: remainPercent,
+          })
+        }}
       </p>
       <p class="ai-usage-detail__row">
-        预算上限 {{ usage.budgetTokens }} 字符（与历史裁剪同一口径）
+        {{
+          t('pages.app.ai.usage.budgetLimit', {
+            limit: usage.budgetTokens,
+          })
+        }}
       </p>
       <p v-if="usage.compacted" class="ai-usage-detail__hint">
-        历史已裁剪，摘要占用 {{ usage.summaryTokens }} tokens。
+        {{
+          t('pages.app.ai.usage.compacted', {
+            tokens: usage.summaryTokens,
+          })
+        }}
       </p>
       <p v-if="percent >= 95" class="ai-usage-detail__hint is-danger">
-        上下文接近上限，建议开启新会话。
+        {{ t('pages.app.ai.usage.nearLimit') }}
       </p>
     </div>
     <MudEmptyState
       v-else
-      description="发送第一条消息后可查看上下文用量。"
+      :description="t('pages.app.ai.usage.emptyDescription')"
       icon="chart-trending-o"
-      title="暂无用量数据"
+      :title="t('pages.app.ai.usage.emptyTitle')"
     />
   </MudSheet>
 </template>

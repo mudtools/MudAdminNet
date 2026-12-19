@@ -3,6 +3,8 @@ import type { StartFormNode } from '@/services/start-form';
 
 import { computed, ref, watch } from 'vue';
 
+import { $t as t } from '@/locales';
+
 /**
  * 日期 / 时间控件：Vant 的 Picker 未纳入端内适配出口，这里用原生 input，
  * 移动端浏览器会直接弹出系统级日期/时间面板，交互成本最低。
@@ -77,7 +79,9 @@ watch(
 <template>
   <div v-if="isRange" class="start-form-date is-range">
     <label class="start-form-date__item">
-      <span class="start-form-date__label">开始</span>
+      <span class="start-form-date__label">
+        {{ t('pages.app.start.form.rangeStart') }}
+      </span>
       <input
         class="start-form-date__input"
         :disabled="disabled || node.disabled"
@@ -91,7 +95,9 @@ watch(
       />
     </label>
     <label class="start-form-date__item">
-      <span class="start-form-date__label">结束</span>
+      <span class="start-form-date__label">
+        {{ t('pages.app.start.form.rangeEnd') }}
+      </span>
       <input
         class="start-form-date__input"
         :disabled="disabled || node.disabled"

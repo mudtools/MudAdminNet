@@ -15,7 +15,7 @@ describe('移动端无障碍样式', () => {
       'min-height: var(--mud-mobile-touch-target)',
     );
     expect(errorStateSource).not.toContain('min-height: 38px');
-    expect(loginSource).toContain('aria-label="刷新登录验证码"');
+    expect(loginSource).toContain("t('pages.app.auth.captchaRefreshAria')");
     expect(loginSource).toContain('min-height: var(--mud-mobile-touch-target)');
     expect(loginSource).not.toContain('height: 36px;\n  cursor: pointer');
   });

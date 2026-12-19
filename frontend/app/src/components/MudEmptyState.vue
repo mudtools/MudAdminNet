@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 withDefaults(
   defineProps<{ description?: string; icon?: string; title?: string }>(),
   {
     description: '',
     icon: 'description',
-    title: '暂无内容',
+    title: '',
   },
 );
 </script>
@@ -16,7 +17,9 @@ withDefaults(
     <span class="mud-empty-state__icon">
       <Icon :name="icon" size="30" />
     </span>
-    <h2 class="mud-empty-state__title">{{ title }}</h2>
+    <h2 class="mud-empty-state__title">
+      {{ title || t('pages.app.common.emptyContent') }}
+    </h2>
     <p v-if="description" class="mud-empty-state__description">
       {{ description }}
     </p>

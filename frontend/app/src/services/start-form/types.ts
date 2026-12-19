@@ -15,6 +15,7 @@ export interface StartFormOption {
 
 export type StartFormOptionSource =
   | { dictType: string; kind: 'dict' }
+  // i18n-ignore 后端办理人类型枚举值
   | { handlerType: '用户' | '部门'; kind: 'handler' }
   | { kind: 'remote'; sourceKey: string }
   | { kind: 'static' };

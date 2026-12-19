@@ -6,6 +6,7 @@ import { useDocumentApi } from '@/api/documents';
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudErrorState from '@/components/MudErrorState.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import { DocumentPreviewContent } from '@mud/documents/preview';
 import { documentPreviewHeaderInfo } from '@mud/foundation/document';
 
@@ -38,7 +39,7 @@ const statusMessage = computed(() => contentRef.value?.statusMessage ?? '');
 
 const header = computed(() =>
   documentPreviewHeaderInfo(
-    props.fileName || '文档预览',
+    props.fileName || t('pages.app.documents.preview.title'),
     props.fileSuffix,
     props.fileSize ?? undefined,
   ),
@@ -69,7 +70,7 @@ function retry() {
     safe-area-inset-bottom
     teleport="body"
     :style="{ height: '90dvh' }"
-    aria-label="文档预览"
+    :aria-label="t('pages.app.documents.preview.title')"
     role="dialog"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
@@ -81,7 +82,7 @@ function retry() {
         </div>
         <button
           class="preview-header__close"
-          aria-label="关闭预览"
+          :aria-label="t('pages.app.documents.preview.close')"
           type="button"
           @click="close"
         >
@@ -96,9 +97,11 @@ function retry() {
         <MudErrorState
           v-else-if="status === 'error'"
           class="preview-state"
-          :message="statusMessage || '文档内容加载失败'"
-          retry-text="重新加载"
-          title="预览加载失败"
+          :message="
+            statusMessage || t('pages.app.documents.preview.loadFailed')
+          "
+          :retry-text="t('pages.app.documents.preview.retry')"
+          :title="t('pages.app.documents.preview.errorTitle')"
           @retry="retry"
         />
         <MudEmptyState
@@ -106,7 +109,7 @@ function retry() {
           class="preview-state"
           :description="statusMessage"
           icon="description"
-          title="无法在线预览"
+          :title="t('pages.app.documents.preview.unavailableTitle')"
         />
         <div
           v-show="status === 'ready' || status === 'empty'"

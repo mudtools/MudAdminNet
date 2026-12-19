@@ -11,7 +11,7 @@ import {
   refreshTheme,
 } from '@/composables/use-theme';
 import { resolveAppConfig } from '@/config';
-import { setupI18n } from '@/locales';
+import { setupI18n, $t as t } from '@/locales';
 import { createPushTokenPayload, getDeviceDescriptor } from '@/native/device';
 import { installNativeLifecycle, openMobileDeepLink } from '@/native/lifecycle';
 import { registerNativePush } from '@/native/push';
@@ -57,6 +57,7 @@ const config = (() => {
       box.style.cssText =
         'padding:var(--mud-space-8) var(--mud-space-6);font-family:system-ui,sans-serif;line-height:var(--mud-line-height-relaxed);color:var(--mud-color-text);background:var(--mud-color-background)';
       const title = document.createElement('h1');
+      // i18n-ignore 启动期失败页，此时语言包尚未加载
       title.textContent = '应用启动失败';
       title.style.cssText =
         'font-size:var(--mud-font-size-xl);margin:0 0 var(--mud-space-3)';
@@ -197,7 +198,7 @@ function syncNativePush(enabled: boolean) {
     })
     .catch(() => {
       notifyNativePush({
-        message: '原生推送初始化失败，请在“我的”页面重试；站内信仍可使用。',
+        message: t('pages.app.runtime.push.initializationFailed'),
         type: 'fail',
       });
     });
@@ -276,7 +277,7 @@ const pushSync = createPushSync({
   },
   onExpire: expireToSessionPage,
   onKicked: () => {
-    showToast('当前连接已被其他设备替换，已停止本端实时推送；站内信仍可使用。');
+    showToast(t('pages.app.runtime.push.kicked'));
   },
   reportPushToken: reportDevicePushToken,
   runtime,
@@ -307,7 +308,7 @@ router.onError((error, to) => {
     void router.replace({
       name: 'app-error',
       query: {
-        message: '页面资源加载失败，请重新打开应用后重试。',
+        message: t('pages.app.errors.chunkLoadFailed'),
         redirect: resolveAppRedirect(to.fullPath, '/', router),
       },
     });
@@ -438,5 +439,5 @@ async function start() {
 
 void start().catch((error: unknown) => {
   reportAppError('app', error);
-  showToast('移动应用启动失败，请检查网络后重试。');
+  showToast(t('pages.app.errors.appStartFailed'));
 });

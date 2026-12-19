@@ -10,6 +10,7 @@ import type {
 import type { Router } from 'vue-router';
 
 import { mapUserInfo } from '@/api/client';
+import { $t as t } from '@/locales';
 import { clearAllTaskIdempotencyIntents } from '@/utils/idempotency';
 import { resolveAppRedirect } from '@/utils/route';
 import { UnauthorizedException } from '@mud/contracts/http';
@@ -142,6 +143,7 @@ export function createSessionController(
 
   const teardownOptions = {
     onError: (stage: SessionTeardownStage, error: unknown) => {
+      // i18n-ignore 诊断日志，不进入界面
       console.error(
         stage === 'redirect'
           ? '登录页跳转失败，请手动返回登录页。'
@@ -284,10 +286,10 @@ export function createSessionController(
         const version = requestVersion;
         const info = await options.api.getInfo();
         if (version !== requestVersion) {
-          throw new Error('登录状态已变化，请重新登录。');
+          throw new Error(t('pages.app.runtime.session.loginStateChanged'));
         }
         if (!info?.user) {
-          throw new Error('登录成功但未能读取用户信息，请重新登录。');
+          throw new Error(t('pages.app.runtime.session.loginUserInfoFailed'));
         }
         userStore.setUserInfo(mapUserInfo(info));
         state.bootstrapped = true;
@@ -311,8 +313,7 @@ export function createSessionController(
             await options.api.logout();
           } catch (revokeError) {
             if (!(revokeError instanceof UnauthorizedException)) {
-              revokeFailure =
-                '；服务端会话撤销失败，请重新登录后检查在线设备。';
+              revokeFailure = t('pages.app.runtime.session.revokeFailedSuffix');
             }
           } finally {
             clearSession('logout');
@@ -322,10 +323,10 @@ export function createSessionController(
         state.bootstrapped = false;
         state.ready = true;
         const message = expiredAfterToken
-          ? '登录状态已失效，请重新登录。'
+          ? t('pages.app.runtime.session.loginExpired')
           : error instanceof Error
             ? error.message
-            : '登录失败。';
+            : t('pages.app.runtime.session.loginFailed');
         throw new Error(`${message}${revokeFailure}`, { cause: error });
       } finally {
         state.loginLoading = false;
@@ -345,14 +346,16 @@ export function createSessionController(
         await options.api.logout();
       } catch (error) {
         if (!(error instanceof UnauthorizedException)) {
-          failureMessage = '服务端会话撤销失败，请重新登录后检查在线设备。';
+          failureMessage = t('pages.app.runtime.session.revokeFailed');
         }
       } finally {
         await createSessionTeardown({
           ...teardownOptions,
           onError: (stage, error) => {
             if (stage === 'redirect') {
-              failureMessage ||= '登录页跳转失败，请手动返回登录页。';
+              failureMessage ||= t(
+                'pages.app.runtime.session.loginRedirectFailed',
+              );
               return;
             }
             teardownOptions.onError(stage, error);
@@ -363,11 +366,15 @@ export function createSessionController(
         })();
       }
       if (pushCleanupFailed) {
-        failureMessage ||= '设备推送注销失败，请重新打开应用后检查通知权限。';
+        failureMessage ||= t('pages.app.runtime.session.pushUnregisterFailed');
       }
       if (failureMessage) {
         // 只展示可操作的中文提示，不把服务端错误或令牌写入用户可见消息。
-        throw new Error(`${failureMessage} 本端会话已清理。`);
+        throw new Error(
+          t('pages.app.runtime.session.sessionCleaned', {
+            message: failureMessage,
+          }),
+        );
       }
     },
   };

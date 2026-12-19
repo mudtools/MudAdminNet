@@ -1,0 +1,66 @@
+{
+  "list": {
+    "title": "Tasks",
+    "searchPlaceholder": "Search process, title or node",
+    "initiatorSuffix": " · Initiator {name}",
+    "loadFailed": "Failed to load, tap to retry",
+    "emptySearch": "Try another keyword",
+    "emptyDefault": "No tasks to handle right now",
+    "emptyTitle": "No tasks",
+    "noMore": "No more data"
+  },
+  "detail": {
+    "title": "Task Details",
+    "offline": "Network disconnected. Unable to load task details.",
+    "initiator": "Initiator",
+    "createTime": "Submitted At",
+    "formReadonlySubtitle": "Read-only on mobile",
+    "formTitle": "Form Content",
+    "noForm": "No form content",
+    "attachmentSubtitle": "{count} files",
+    "attachments": "Attachments",
+    "noAttachments": "No attachments",
+    "timelineSubtitle": "{count} records",
+    "timelineTitle": "Handling Records",
+    "noTimeline": "No handling records",
+    "readonlyFooter": "CC and completed tasks are view-only and cannot be handled on mobile."
+  },
+  "actionPanel": {
+    "notAllowed": "This action is not allowed for the current task",
+    "rejectOpinionRequired": "Please enter a rejection comment",
+    "targetUserRequired": "Please select target users",
+    "transferUserRequired": "Please select a transferee",
+    "offlineHandling": "Network disconnected. The handling was not submitted. Your comment and retry token are kept.",
+    "alreadyHandled": "This task has been handled by someone else. Refreshing details.",
+    "retrySuffix": " You can retry directly; the system will not handle it twice.",
+    "panelAria": "Task Handling",
+    "opinionLabel": "Handling Comment",
+    "opinionPlaceholder": "Enter handling comment (required for rejection)",
+    "chooseTarget": "Select {label}",
+    "targetHint": "Targets come from the server mobile projection; the client never guesses handling permissions.",
+    "selected": "Selected",
+    "select": "Select",
+    "noTargetDesc": "The server did not provide selectable targets.",
+    "noTargetTitle": "No selectable targets",
+    "confirmTarget": "Confirm {label}"
+  },
+  "actions": {
+    "addSignature": "Add Signer",
+    "approve": "Approve",
+    "claim": "Claim",
+    "reductionSignature": "Remove Signer",
+    "reject": "Reject",
+    "transfer": "Transfer"
+  },
+  "projection": {
+    "unnamedFlow": "Unnamed Process",
+    "defaultFlow": "Process Approval",
+    "invalidVersion": "The mobile handling projection lacks a valid version, so submission is blocked.",
+    "taskVersionInvalid": "Invalid task version. Please refresh details.",
+    "missingIdempotencyKey": "Missing idempotency key. Duplicate submission is blocked.",
+    "success": "Handled successfully",
+    "taskIdRequired": "Task ID cannot be empty.",
+    "selectTargetUsers": "Please select target users.",
+    "selectTransferUser": "Please select a transferee."
+  }
+}

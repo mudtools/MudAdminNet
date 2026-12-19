@@ -15,6 +15,7 @@ import type {
 } from '@/types/mobile';
 import type { PageQuery, PageResult } from '@mud/contracts';
 
+import { $t as t } from '@/locales';
 import { TaskStaleError } from '@/utils/errors';
 import {
   getWorkflowTaskErrorCode,
@@ -52,7 +53,7 @@ function titleOf(record: Omit<WorkflowTaskRecord, 'version'>) {
     record.businessTitle ||
     record.flowName ||
     record.businessCode ||
-    '未命名流程'
+    t('pages.app.tasks.projection.unnamedFlow')
   );
 }
 
@@ -63,27 +64,27 @@ export function projectTaskSummary(
     businessId: record.businessId,
     createByName: record.createByName,
     createTime: record.createTime,
-    flowName: record.flowName || '流程审批',
+    flowName: record.flowName || t('pages.app.tasks.projection.defaultFlow'),
     id: taskId(record),
     instanceId: String(record.instanceId ?? record.id),
-    nodeName: record.nodeName || '流程审批',
+    nodeName: record.nodeName || t('pages.app.tasks.projection.defaultFlow'),
     title: titleOf(record),
     unread: record.ccUnread === true,
   };
 }
 
-const ACTION_LABELS: Record<TaskActionType, string> = {
-  addSignature: '加签',
-  approve: '同意',
-  claim: '认领',
-  reductionSignature: '减签',
-  reject: '驳回',
-  transfer: '转办',
+const ACTION_LABEL_KEYS: Record<TaskActionType, string> = {
+  addSignature: 'pages.app.tasks.actions.addSignature',
+  approve: 'pages.app.tasks.actions.approve',
+  claim: 'pages.app.tasks.actions.claim',
+  reductionSignature: 'pages.app.tasks.actions.reductionSignature',
+  reject: 'pages.app.tasks.actions.reject',
+  transfer: 'pages.app.tasks.actions.transfer',
 };
 
 function actionType(action: MobileTaskAction): TaskActionType | undefined {
   const type = action.type as string;
-  if (Object.hasOwn(ACTION_LABELS, type)) {
+  if (Object.hasOwn(ACTION_LABEL_KEYS, type)) {
     return type as TaskActionType;
   }
   const code = action.code.toUpperCase();
@@ -108,7 +109,7 @@ export function projectActions(payload: MobileTaskDetailPayload) {
     actions.push({
       ...action,
       code: action.code || type,
-      label: action.label || ACTION_LABELS[type],
+      label: action.label || t(ACTION_LABEL_KEYS[type]),
       type,
     });
   }
@@ -118,7 +119,7 @@ export function projectActions(payload: MobileTaskDetailPayload) {
 function versionOf(payload: MobileTaskDetailPayload) {
   const version = Number(payload.version);
   if (!Number.isSafeInteger(version) || version < 0) {
-    throw new Error('移动办理投影缺少有效版本号，已禁止提交。');
+    throw new Error(t('pages.app.tasks.projection.invalidVersion'));
   }
   return version;
 }
@@ -158,13 +159,13 @@ export function projectTaskDetail(
 
 function validateVersion(version: number) {
   if (!Number.isSafeInteger(version) || version < 0) {
-    throw new Error('任务版本无效，请刷新详情。');
+    throw new Error(t('pages.app.tasks.projection.taskVersionInvalid'));
   }
 }
 
 function validateIdempotencyKey(key: string) {
   if (!key.trim()) {
-    throw new Error('缺少幂等键，已阻止重复提交。');
+    throw new Error(t('pages.app.tasks.projection.missingIdempotencyKey'));
   }
 }
 
@@ -173,7 +174,10 @@ async function resolveWrite(
 ): Promise<MobileTaskActionResult> {
   try {
     await write();
-    return { message: '办理成功', replayed: false };
+    return {
+      message: t('pages.app.tasks.projection.success'),
+      replayed: false,
+    };
   } catch (error) {
     const code = getWorkflowTaskErrorCode(error);
     if (code === WORKFLOW_TASK_STALE) {
@@ -198,7 +202,9 @@ export function createMobileProjectionResolver(
       return resolveWrite(() => gateway.complete(input));
     },
     async detail(taskId) {
-      if (!taskId.trim()) throw new Error('任务标识不能为空。');
+      if (!taskId.trim()) {
+        throw new Error(t('pages.app.tasks.projection.taskIdRequired'));
+      }
       return projectTaskDetail(await gateway.detail(taskId));
     },
     async list(kind, query) {
@@ -213,13 +219,17 @@ export function createMobileProjectionResolver(
     async signature(input) {
       validateVersion(input.expectedVersion);
       validateIdempotencyKey(input.idempotencyKey);
-      if (!input.targetUserIds.length) throw new Error('请选择目标用户。');
+      if (!input.targetUserIds.length) {
+        throw new Error(t('pages.app.tasks.projection.selectTargetUsers'));
+      }
       return resolveWrite(() => gateway.signature(input));
     },
     async transfer(input) {
       validateVersion(input.expectedVersion);
       validateIdempotencyKey(input.idempotencyKey);
-      if (!input.targetUserId.trim()) throw new Error('请选择转办人。');
+      if (!input.targetUserId.trim()) {
+        throw new Error(t('pages.app.tasks.projection.selectTransferUser'));
+      }
       return resolveWrite(() => gateway.transfer(input));
     },
   };

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { Button, Field, Form, Icon } from '@/adapters/mobile-ui';
 import MudCard from '@/components/MudCard.vue';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
 import { safeRedirect } from '@/utils/route';
@@ -53,7 +54,7 @@ async function loadCaptcha() {
   if (captchaState.value === 'loading') return;
   if (!network.online) {
     captchaState.value = 'failed';
-    captchaError.value = '网络已断开，无法加载验证码。';
+    captchaError.value = t('pages.app.auth.captchaOffline');
     return;
   }
   captchaState.value = 'loading';
@@ -71,7 +72,7 @@ async function loadCaptcha() {
     captchaState.value = 'ready';
   } catch (reason) {
     captchaState.value = 'failed';
-    captchaError.value = `${errorMessage(reason)}请点击“刷新验证码”重试。`;
+    captchaError.value = `${errorMessage(reason)}${t('pages.app.auth.captchaRetrySuffix')}`;
   }
 }
 
@@ -81,23 +82,23 @@ async function submit() {
   if (session.loginLoading) return;
   error.value = '';
   if (!form.username.trim()) {
-    error.value = '请输入用户名。';
+    error.value = t('pages.app.auth.usernameRequired');
     return;
   }
   if (!form.password) {
-    error.value = '请输入密码。';
+    error.value = t('pages.app.auth.passwordRequired');
     return;
   }
   if (!network.online) {
-    error.value = '网络已断开，请恢复连接后登录。';
+    error.value = t('pages.app.auth.loginOffline');
     return;
   }
   if (captchaState.value !== 'ready') {
-    error.value = '验证码尚未就绪，请先点击“刷新验证码”。';
+    error.value = t('pages.app.auth.captchaNotReady');
     return;
   }
   if (captchaRequired.value && (!form.code.trim() || !captchaUuid.value)) {
-    error.value = '请输入验证码。';
+    error.value = t('pages.app.auth.captchaRequired');
     return;
   }
   try {
@@ -135,7 +136,7 @@ function reload() {
         height="56"
       />
       <h1 class="login-brand__title">{{ MOBILE_APP_NAME }}</h1>
-      <p class="login-brand__subtitle">移动审批工作台</p>
+      <p class="login-brand__subtitle">{{ t('pages.app.auth.subtitle') }}</p>
     </header>
 
     <MudCard class="login-card" elevated :padded="false">
@@ -145,24 +146,28 @@ function reload() {
           :disabled="session.loginLoading"
           autocomplete="username"
           clearable
-          label="用户名"
+          :label="t('pages.app.auth.username')"
           left-icon="user-o"
-          placeholder="请输入用户名"
+          :placeholder="t('pages.app.auth.usernamePlaceholder')"
         />
         <Field
           v-model="form.password"
           :disabled="session.loginLoading"
           autocomplete="current-password"
-          label="密码"
+          :label="t('pages.app.auth.password')"
           left-icon="lock"
-          placeholder="请输入密码"
+          :placeholder="t('pages.app.auth.passwordPlaceholder')"
           :type="showPassword ? 'text' : 'password'"
         >
           <template #right-icon>
             <button
               class="login-form__toggle"
               type="button"
-              :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+              :aria-label="
+                showPassword
+                  ? t('pages.app.auth.hidePassword')
+                  : t('pages.app.auth.showPassword')
+              "
               :aria-pressed="showPassword"
               @click="showPassword = !showPassword"
             >
@@ -180,24 +185,26 @@ function reload() {
             v-model="form.code"
             :disabled="session.loginLoading"
             autocomplete="one-time-code"
-            label="验证码"
+            :label="t('pages.app.auth.captcha')"
             maxlength="6"
-            placeholder="请输入验证码"
+            :placeholder="t('pages.app.auth.captchaPlaceholder')"
           />
           <div class="captcha__row">
             <button
               v-if="captchaImage"
               class="captcha__image"
               type="button"
-              aria-label="刷新登录验证码"
+              :aria-label="t('pages.app.auth.captchaRefreshAria')"
               :disabled="captchaState === 'loading'"
               @click="loadCaptcha"
             >
-              <img :src="captchaImage" alt="登录验证码" />
+              <img :src="captchaImage" :alt="t('pages.app.auth.captchaAlt')" />
             </button>
             <span v-else class="captcha__placeholder">
               {{
-                captchaState === 'loading' ? '验证码加载中…' : '验证码未就绪'
+                captchaState === 'loading'
+                  ? t('pages.app.auth.captchaLoading')
+                  : t('pages.app.auth.captchaNotReadyPlaceholder')
               }}
             </span>
             <button
@@ -206,7 +213,11 @@ function reload() {
               :disabled="captchaState === 'loading'"
               @click="loadCaptcha"
             >
-              {{ captchaState === 'failed' ? '刷新验证码' : '换一张' }}
+              {{
+                captchaState === 'failed'
+                  ? t('pages.app.auth.refreshCaptcha')
+                  : t('pages.app.auth.changeCaptcha')
+              }}
             </button>
           </div>
           <p v-if="captchaError" class="form-error" role="alert">
@@ -220,7 +231,7 @@ function reload() {
         </p>
 
         <div v-if="isUpgradeNotice" class="upgrade">
-          <p class="upgrade__text">当前版本已停止服务，请升级后重新登录。</p>
+          <p class="upgrade__text">{{ t('pages.app.auth.upgradeText') }}</p>
           <a
             v-if="upgradeUrl"
             class="upgrade__action"
@@ -228,10 +239,10 @@ function reload() {
             rel="noopener noreferrer"
             target="_blank"
           >
-            获取新版本
+            {{ t('pages.app.auth.upgradeAction') }}
           </a>
           <p v-else class="upgrade__hint">
-            请前往应用商店或联系管理员获取最新版本。
+            {{ t('pages.app.auth.upgradeHint') }}
           </p>
         </div>
 
@@ -243,7 +254,7 @@ function reload() {
           native-type="submit"
           type="primary"
         >
-          登录
+          {{ t('pages.app.auth.submit') }}
         </Button>
       </Form>
     </MudCard>
@@ -255,10 +266,10 @@ function reload() {
         @click="loadCaptcha"
       >
         <Icon name="warning-o" size="16" />
-        当前离线，点击重试
+        {{ t('pages.app.auth.offlineRetry') }}
       </button>
       <button class="login-extra__reset" type="button" @click="reload">
-        清空并重新输入
+        {{ t('pages.app.auth.reset') }}
       </button>
     </div>
   </div>

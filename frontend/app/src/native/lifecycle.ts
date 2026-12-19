@@ -1,12 +1,11 @@
 import type { Router } from 'vue-router';
 
 import { showToast } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { resolveAppDeepLink } from '@/utils/route';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 
-/** 深链打不开时的统一提示：不顶掉当前页，用户仍停留在原页面 */
-const UNSUPPORTED_DEEP_LINK = '该链接在当前端不可打开，请从工作台进入。';
 /** 首页两次返回键的间隔窗口 */
 const BACK_EXIT_WINDOW = 2000;
 
@@ -16,12 +15,12 @@ export function openMobileDeepLink(
 ): void {
   const path = resolveAppDeepLink(input);
   if (!path) {
-    showToast(UNSUPPORTED_DEEP_LINK);
+    showToast(t('pages.app.runtime.deepLink.unsupported'));
     return;
   }
   const destination = router.resolve(path);
   if (!destination.matched.length) {
-    showToast(UNSUPPORTED_DEEP_LINK);
+    showToast(t('pages.app.runtime.deepLink.unsupported'));
     return;
   }
   void router.push(path);
@@ -45,7 +44,7 @@ export function installNativeLifecycle(router: Router) {
       return;
     }
     lastBackAt = Date.now();
-    showToast('再按一次退出应用');
+    showToast(t('pages.app.runtime.lifecycle.exitConfirm'));
   });
   void App.getLaunchUrl()
     .then((launch) => {

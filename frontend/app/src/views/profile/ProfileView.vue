@@ -14,6 +14,7 @@ import MudSheet from '@/components/MudSheet.vue';
 import { useAppLocale } from '@/composables/use-locale';
 import { useAppTheme } from '@/composables/use-theme';
 import { APP_CLIENT_ID, APP_VERSION } from '@/config';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { useAppEventBus, useNetwork, useSession } from '@/utils/inject';
 import { resolveStorageUrl } from '@mud/foundation';
@@ -27,11 +28,16 @@ const { locale: appLocale, options: localeOptions, setLocale } = useAppLocale();
 const loggingOut = ref(false);
 const aboutOpen = ref(false);
 
-const modeOptions = [
-  { label: '跟随系统', value: 'auto' },
-  { label: '浅色', value: 'light' },
-  { label: '深色', value: 'dark' },
-];
+const modeOptions = computed(() => [
+  { label: t('pages.app.profile.modeAuto'), value: 'auto' },
+  { label: t('pages.app.profile.modeLight'), value: 'light' },
+  { label: t('pages.app.profile.modeDark'), value: 'dark' },
+]);
+const currentPresetLabel = computed(() =>
+  currentPreset.value
+    ? t(currentPreset.value.nameKey)
+    : t('pages.app.profile.custom'),
+);
 
 /** 后端本地存储只返回 `/upload/...` 站点路径，原生包与 H5 都需补上 API 基址 */
 const avatarSrc = computed(() =>
@@ -60,8 +66,8 @@ async function logout() {
   loggingOut.value = true;
   try {
     await Dialog.confirm({
-      message: '确定退出当前移动端账号吗？',
-      title: '退出登录',
+      message: t('pages.app.profile.logoutConfirm'),
+      title: t('pages.app.profile.logoutTitle'),
     });
     await session.logout();
   } catch (reason) {
@@ -75,18 +81,18 @@ async function logout() {
 </script>
 
 <template>
-  <MudPage class="profile-page" title="我的">
+  <MudPage class="profile-page" :title="t('pages.app.profile.title')">
     <header class="profile-hero">
       <div class="profile-hero__avatar">
         <Icon v-if="!avatarSrc" name="user-o" size="34" />
-        <img v-else :src="avatarSrc" alt="用户头像" />
+        <img v-else :src="avatarSrc" :alt="t('pages.app.common.userAvatar')" />
       </div>
       <div class="profile-hero__identity">
         <h2 class="profile-hero__name">
           {{ session.userInfo?.realName || session.userInfo?.username }}
         </h2>
         <p class="profile-hero__dept">
-          {{ session.userInfo?.deptName || '未设置部门' }}
+          {{ session.userInfo?.deptName || t('pages.app.common.noDept') }}
         </p>
         <div class="profile-hero__tags">
           <Tag plain type="primary">{{
@@ -99,37 +105,47 @@ async function logout() {
       </div>
     </header>
 
-    <MudSectionTitle title="账号与安全" />
+    <MudSectionTitle :title="t('pages.app.profile.accountSecurity')" />
     <div class="profile-group">
       <MudListItem
         icon="phone-o"
-        title="手机号"
-        :meta="session.userInfo?.phoneNumber || '未绑定'"
+        :title="t('pages.app.profile.phone')"
+        :meta="session.userInfo?.phoneNumber || t('pages.app.profile.unbound')"
       />
       <MudListItem
         icon="envelope-o"
-        title="邮箱"
-        :meta="session.userInfo?.email || '未绑定'"
+        :title="t('pages.app.profile.email')"
+        :meta="session.userInfo?.email || t('pages.app.profile.unbound')"
       />
-      <MudListItem icon="desktop-o" title="登录设备" to="/devices" />
+      <MudListItem
+        icon="desktop-o"
+        :title="t('pages.app.profile.devices')"
+        to="/devices"
+      />
       <MudListItem
         icon="info-o"
-        title="关于"
+        :title="t('pages.app.profile.about')"
         :meta="APP_VERSION"
         @click="aboutOpen = true"
       />
     </div>
 
     <MudSectionTitle
-      title="外观"
-      subtitle="切换后立即生效，并随账号偏好保存在本机"
+      :title="t('pages.app.profile.appearance')"
+      :subtitle="t('pages.app.profile.appearanceSubtitle')"
     />
     <MudCard class="profile-appearance">
       <MudSegmented v-model="mode" :options="modeOptions" />
       <p class="profile-appearance__label">
-        主题色 · {{ currentPreset?.name ?? '自定义' }}
+        {{
+          t('pages.app.profile.themeColorValue', { name: currentPresetLabel })
+        }}
       </p>
-      <div class="swatches" role="radiogroup" aria-label="主题色">
+      <div
+        class="swatches"
+        role="radiogroup"
+        :aria-label="t('pages.app.profile.themeColor')"
+      >
         <button
           v-for="preset in presets"
           :key="preset.id"
@@ -138,7 +154,9 @@ async function logout() {
           type="button"
           role="radio"
           :aria-checked="currentPreset?.id === preset.id"
-          :aria-label="`主题色：${preset.name}`"
+          :aria-label="
+            t('pages.app.profile.themeColorAria', { name: t(preset.nameKey) })
+          "
           :style="{ backgroundColor: preset.color }"
           @click="selectPreset(preset.color)"
         >
@@ -151,31 +169,41 @@ async function logout() {
         </button>
       </div>
       <p class="profile-appearance__hint">
-        当前为{{
-          isDark ? '深色' : '浅色'
-        }}界面；跟随系统会随手机系统主题自动切换。
+        {{
+          isDark
+            ? t('pages.app.profile.themeHintDark')
+            : t('pages.app.profile.themeHintLight')
+        }}
       </p>
-      <p class="profile-appearance__label">{{ $t('preferences.language') }}</p>
+      <p class="profile-appearance__label">
+        {{ t('preferences.language') }}
+      </p>
       <MudSegmented v-model="locale" :options="localeOptions" />
     </MudCard>
 
-    <MudSheet v-model="aboutOpen" title="关于">
+    <MudSheet v-model="aboutOpen" :title="t('pages.app.profile.about')">
       <dl class="diagnostics__list">
         <div>
-          <dt>应用版本</dt>
+          <dt>{{ t('pages.app.profile.aboutVersion') }}</dt>
           <dd>{{ APP_VERSION }}</dd>
         </div>
         <div>
-          <dt>客户端标识</dt>
+          <dt>{{ t('pages.app.profile.aboutClientId') }}</dt>
           <dd>{{ APP_CLIENT_ID }}</dd>
         </div>
         <div>
-          <dt>消息通道</dt>
-          <dd>{{ network.source === 'native' ? '原生推送' : '消息中心' }}</dd>
+          <dt>{{ t('pages.app.profile.aboutChannel') }}</dt>
+          <dd>
+            {{
+              network.source === 'native'
+                ? t('pages.app.profile.aboutNativePush')
+                : t('pages.app.profile.aboutMessages')
+            }}
+          </dd>
         </div>
         <div>
-          <dt>会话策略</dt>
-          <dd>独立存储 / 服务端统一失效</dd>
+          <dt>{{ t('pages.app.profile.aboutSession') }}</dt>
+          <dd>{{ t('pages.app.profile.aboutSessionValue') }}</dd>
         </div>
       </dl>
       <Button
@@ -185,16 +213,16 @@ async function logout() {
         size="small"
         @click="events.emit('push:retry', undefined)"
       >
-        重新注册原生推送
+        {{ t('pages.app.profile.reregisterPush') }}
       </Button>
       <p class="diagnostics__hint">
-        推送注册失败或系统通知权限变更后可用，站内信始终可用。
+        {{ t('pages.app.profile.reregisterPushHint') }}
       </p>
     </MudSheet>
 
     <div class="profile-logout">
       <Button block :loading="loggingOut" plain type="danger" @click="logout">
-        退出登录
+        {{ t('pages.app.profile.logout') }}
       </Button>
     </div>
   </MudPage>

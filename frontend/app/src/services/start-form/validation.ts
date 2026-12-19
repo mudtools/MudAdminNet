@@ -2,6 +2,7 @@
 
 import type { StartFormLinkageState, StartFormNode } from './types.js';
 
+import { $t as t } from '@/locales';
 import { readPath } from '@mud/workflow/core';
 
 import { evaluateLinkage, isEmptyValue } from './linkage.js';
@@ -24,7 +25,7 @@ function validateLeaf(
   if (required && isEmptyValue(value)) {
     return (
       node.validate.find((item) => item.required && item.message)?.message ??
-      `请填写${node.title}`
+      t('pages.app.start.validation.required', { title: node.title })
     );
   }
   if (isEmptyValue(value)) return '';
@@ -36,15 +37,20 @@ function validateLeaf(
       } catch {
         // 非法正则在保存期已被拒绝，运行期不做二次拦截
       }
-      if (!matched) return rule.message ?? '格式不正确';
+      if (!matched)
+        return rule.message ?? t('pages.app.start.validation.format');
     }
     const measure = measureValue(value);
     if (measure === undefined) continue;
     if (rule.min !== undefined && measure < rule.min) {
-      return rule.message ?? `不能小于 ${rule.min}`;
+      return (
+        rule.message ?? t('pages.app.start.validation.min', { min: rule.min })
+      );
     }
     if (rule.max !== undefined && measure > rule.max) {
-      return rule.message ?? `不能大于 ${rule.max}`;
+      return (
+        rule.message ?? t('pages.app.start.validation.max', { max: rule.max })
+      );
     }
   }
   return '';
@@ -112,7 +118,13 @@ export function collectUnsupportedFields(nodes: StartFormNode[]): string[] {
     }
     if (node.hidden) continue;
     if (node.control === 'unsupported') {
-      result.push(`${node.title}（${node.unsupportedReason ?? '暂不支持'}）`);
+      result.push(
+        t('pages.app.start.unsupported.item', {
+          reason:
+            node.unsupportedReason ?? t('pages.app.start.unsupported.fallback'),
+          title: node.title,
+        }),
+      );
     }
   }
   return result;

@@ -1,0 +1,38 @@
+{
+  "session": {
+    "loginStateChanged": "登录状态已变化，请重新登录。",
+    "loginUserInfoFailed": "登录成功但未能读取用户信息，请重新登录。",
+    "revokeFailed": "服务端会话撤销失败，请重新登录后检查在线设备。",
+    "revokeFailedSuffix": "；服务端会话撤销失败，请重新登录后检查在线设备。",
+    "loginExpired": "登录状态已失效，请重新登录。",
+    "loginFailed": "登录失败。",
+    "loginRedirectFailed": "登录页跳转失败，请手动返回登录页。",
+    "pushUnregisterFailed": "设备推送注销失败，请重新打开应用后检查通知权限。",
+    "sessionCleaned": "{message} 本端会话已清理。"
+  },
+  "push": {
+    "initializationFailed": "原生推送初始化失败，请在“我的”页面重试；站内信仍可使用。",
+    "unavailable": "当前环境不支持原生推送，将仅使用站内信。",
+    "permissionDenied": "通知权限未开启，移动端将仅使用站内信。",
+    "registerFailed": "原生推送注册失败，请在“我的”页面重试；站内信仍可使用。",
+    "unregisterIncomplete": "原生推送注销未完成，请重新打开应用后检查通知权限。",
+    "tokenReportFailed": "设备推送令牌上报失败，已保留待重试；站内信仍可使用。",
+    "kicked": "当前连接已被其他设备替换，已停止本端实时推送；站内信仍可使用。"
+  },
+  "deepLink": {
+    "unsupported": "该链接在当前端不可打开，请从工作台进入。"
+  },
+  "lifecycle": {
+    "exitConfirm": "再按一次退出应用"
+  },
+  "device": {
+    "mobileBrowser": "移动浏览器",
+    "browserWithOs": "{os} 浏览器",
+    "mobileDevice": "移动设备"
+  },
+  "format": {
+    "arraySeparator": "、",
+    "objectPairSeparator": "：",
+    "objectEntrySeparator": "；"
+  }
+}

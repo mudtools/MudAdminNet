@@ -2,6 +2,7 @@
 import type { ID } from '@mud/contracts';
 
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 defineProps<{
   activeAgentId: ID | null;
@@ -32,21 +33,25 @@ defineEmits<{
   <div class="ai-toolbar">
     <button class="ai-toolbar__btn" type="button" @click="$emit('history')">
       <Icon name="bars" size="16" />
-      历史
+      {{ t('pages.app.ai.header.history') }}
     </button>
     <span class="ai-toolbar__title">{{
-      inKnowledgeScope ? scopeTitle : agentName || 'AI 对话'
+      inKnowledgeScope
+        ? scopeTitle
+        : agentName || t('pages.app.ai.header.fallbackTitle')
     }}</span>
     <div class="ai-toolbar__right">
       <button
         v-if="canSwitchModel"
         class="ai-toolbar__btn"
         type="button"
-        aria-label="切换模型"
+        :aria-label="t('pages.app.ai.header.switchModelAria')"
         @click="$emit('openModels')"
       >
         <Icon name="exchange" size="16" />
-        <span class="ai-toolbar__model">{{ currentModelName || '模型' }}</span>
+        <span class="ai-toolbar__model">{{
+          currentModelName || t('pages.app.ai.header.modelFallback')
+        }}</span>
       </button>
       <button
         class="ai-toolbar__btn"
@@ -54,7 +59,7 @@ defineEmits<{
         @click="$emit('newSession')"
       >
         <Icon name="plus" size="16" />
-        新会话
+        {{ t('pages.app.ai.header.newSession') }}
       </button>
     </div>
   </div>
@@ -83,14 +88,14 @@ defineEmits<{
       type="button"
       @click="$emit('openUsage')"
     >
-      上下文 {{ usagePercent }}%
+      {{ t('pages.app.ai.header.contextUsage', { percent: usagePercent }) }}
     </button>
     <p v-if="degradedVisible" class="ai-status__degraded">
-      模型调用失败，已降级到 {{ activeModelLabel }}
+      {{ t('pages.app.ai.header.degraded', { model: activeModelLabel }) }}
       <button
         class="ai-status__close"
         type="button"
-        aria-label="关闭降级提示"
+        :aria-label="t('pages.app.ai.header.dismissDegradedAria')"
         @click="$emit('dismissDegraded')"
       >
         ×

@@ -22,6 +22,7 @@ import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudErrorState from '@/components/MudErrorState.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import {
   applyStartFormFormulas,
   buildStartFormNodes,
@@ -84,7 +85,8 @@ let loadSequence = 0;
 let formulaTimer: ReturnType<typeof setTimeout> | undefined;
 
 const pageTitle = computed(
-  () => flowName.value || formName.value || '填写表单',
+  () =>
+    flowName.value || formName.value || t('pages.app.start.form.defaultTitle'),
 );
 const ready = computed(
   () => !loading.value && !loadError.value && !businessHint.value,
@@ -126,12 +128,12 @@ async function load() {
 
   if (!definitionId.value) {
     loading.value = false;
-    loadError.value = '缺少流程定义标识，请返回发起列表重新选择。';
+    loadError.value = t('pages.app.start.form.missingDefinition');
     return;
   }
   if (!network.online) {
     loading.value = false;
-    loadError.value = '网络已断开，请恢复连接后重试。';
+    loadError.value = t('pages.app.common.networkOffline');
     return;
   }
 
@@ -139,7 +141,7 @@ async function load() {
     const form = await api.startableForm(definitionId.value);
     if (sequence !== loadSequence) return;
     if (Number(form.formType) !== 0) {
-      businessHint.value = '该流程使用业务表单，请在电脑端发起。';
+      businessHint.value = t('pages.app.start.businessHint');
       return;
     }
     const schema = parseStartFormRule(form.formContent);
@@ -159,7 +161,7 @@ async function load() {
   } catch (reason) {
     if (sequence !== loadSequence) return;
     if (isBusinessFormRejection(reason)) {
-      businessHint.value = '该流程使用业务表单，请在电脑端发起。';
+      businessHint.value = t('pages.app.start.businessHint');
       return;
     }
     loadError.value = errorMessage(reason, network.online);
@@ -175,20 +177,24 @@ async function submit() {
   errors.value = validation;
   const firstError = firstFormError(validation);
   if (firstError) {
-    submitError.value = `请完善表单：${firstError}`;
+    submitError.value = t('pages.app.start.form.incomplete', {
+      error: firstError,
+    });
     return;
   }
   const blocking = collectUnsupportedRequiredFields(nodes.value, formData);
   if (blocking.length > 0) {
-    submitError.value = `表单包含移动端无法填写的必填字段：${blocking.join('、')}，请在电脑端发起。`;
+    submitError.value = t('pages.app.start.form.unsupportedRequired', {
+      fields: blocking.join(t('pages.app.start.form.separator')),
+    });
     return;
   }
   if (!revision.value) {
-    submitError.value = '流程信息已过期，请返回发起列表重新打开后再发起。';
+    submitError.value = t('pages.app.start.form.revisionExpired');
     return;
   }
   if (!network.online) {
-    submitError.value = '网络已断开，已填写内容已保留，恢复连接后可重试。';
+    submitError.value = t('pages.app.start.form.offlineSubmit');
     return;
   }
 
@@ -210,7 +216,7 @@ async function submit() {
     success.value = result;
     // 成功后换新意图：再次发起同一流程不能复用上一单的幂等键。
     attemptId = createStartAttemptId();
-    showToast('发起成功');
+    showToast(t('pages.app.start.form.submitSuccess'));
   } catch (reason) {
     submitError.value = startFailureMessage(reason);
   } finally {
@@ -264,16 +270,27 @@ onBeforeUnmount(() => {
       v-else-if="businessHint"
       :description="businessHint"
       icon="desktop-o"
-      title="需要在电脑端发起"
+      :title="t('pages.app.start.form.desktopOnlyTitle')"
     >
       <template #action>
-        <Button round type="primary" @click="goStart">返回发起列表</Button>
+        <Button round type="primary" @click="goStart">
+          {{ t('pages.app.start.form.backToList') }}
+        </Button>
       </template>
     </MudEmptyState>
 
     <div v-else-if="success" class="start-form">
-      <MudCard subtitle="流程已提交，可在待办中查看后续节点" title="发起成功">
-        <p class="start-form__instance">实例编号：{{ success.instanceId }}</p>
+      <MudCard
+        :subtitle="t('pages.app.start.form.successSubtitle')"
+        :title="t('pages.app.start.form.submitSuccess')"
+      >
+        <p class="start-form__instance">
+          {{
+            t('pages.app.start.form.instanceNo', {
+              id: success.instanceId,
+            })
+          }}
+        </p>
       </MudCard>
     </div>
 
@@ -281,27 +298,27 @@ onBeforeUnmount(() => {
       <MudCard
         v-if="unsupported.length"
         class="start-form__unsupported"
-        title="部分字段无法在移动端填写"
+        :title="t('pages.app.start.form.unsupportedTitle')"
       >
         <ul class="start-form__unsupported-list">
           <li v-for="item in unsupported" :key="item">{{ item }}</li>
         </ul>
         <p class="start-form__unsupported-tip">
-          这些字段不会随表单提交，请在电脑端填写后发起。
+          {{ t('pages.app.start.form.unsupportedTip') }}
         </p>
       </MudCard>
 
-      <MudCard title="流程标题">
+      <MudCard :title="t('pages.app.start.form.titleSection')">
         <Field
           v-model="title"
           :disabled="submitting"
-          label="标题"
+          :label="t('pages.app.start.form.titleLabel')"
           maxlength="100"
-          placeholder="请输入流程标题"
+          :placeholder="t('pages.app.start.form.titlePlaceholder')"
         />
       </MudCard>
 
-      <MudCard :title="formName || '表单内容'">
+      <MudCard :title="formName || t('pages.app.start.form.formContent')">
         <StartFormNodes
           base-path=""
           :disabled="submitting"
@@ -318,13 +335,22 @@ onBeforeUnmount(() => {
 
     <template #footer>
       <MudActionBar v-if="success">
-        <Button plain @click="goStart">返回发起列表</Button>
-        <Button type="primary" @click="goTasks">查看待办</Button>
+        <Button plain @click="goStart">
+          {{ t('pages.app.start.form.backToList') }}
+        </Button>
+        <Button type="primary" @click="goTasks">
+          {{ t('pages.app.start.form.goTasks') }}
+        </Button>
       </MudActionBar>
-      <MudActionBar v-else-if="ready" hint="提交后可在待办中查看进展">
-        <Button :disabled="submitting" plain @click="goStart">取消</Button>
+      <MudActionBar
+        v-else-if="ready"
+        :hint="t('pages.app.start.form.submitHint')"
+      >
+        <Button :disabled="submitting" plain @click="goStart">
+          {{ t('pages.app.common.cancel') }}
+        </Button>
         <Button :loading="submitting" type="primary" @click="submit">
-          提交发起
+          {{ t('pages.app.start.form.submit') }}
         </Button>
       </MudActionBar>
     </template>

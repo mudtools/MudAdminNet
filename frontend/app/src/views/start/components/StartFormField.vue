@@ -4,6 +4,7 @@ import type { StartFormNode } from '@/services/start-form';
 import { computed } from 'vue';
 
 import { Field, Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import StartFormDateField from '@/views/start/components/StartFormDateField.vue';
 import StartFormOptionField from '@/views/start/components/StartFormOptionField.vue';
 import StartFormUploadField from '@/views/start/components/StartFormUploadField.vue';
@@ -201,7 +202,12 @@ function pickRate(step: number) {
       <button
         v-for="step in rateSteps"
         :key="step"
-        :aria-label="`${node.title} ${step} 分`"
+        :aria-label="
+          t('pages.app.start.form.rateAria', {
+            step,
+            title: node.title,
+          })
+        "
         :aria-pressed="rateValue >= step"
         class="start-form-field__star"
         :class="{ 'is-on': rateValue >= step }"
@@ -220,10 +226,12 @@ function pickRate(step: number) {
       @update:model-value="emit('update:modelValue', $event)"
     />
     <p v-else-if="isBillCode" class="start-form-field__readonly">
-      单据编号由服务端在发起时自动生成
+      {{ t('pages.app.start.form.billCodeHint') }}
     </p>
     <p v-else-if="isUnsupported" class="start-form-field__unsupported">
-      {{ node.unsupportedReason ?? '该控件暂不支持在移动端填写' }}
+      {{
+        node.unsupportedReason ?? t('pages.app.start.unsupported.defaultReason')
+      }}
     </p>
 
     <p v-if="error" class="start-form-field__error" role="alert">{{ error }}</p>

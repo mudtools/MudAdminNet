@@ -1,5 +1,5 @@
 {
   "//": "未完成词条迁移的模块目录白名单；模块迁移清零后删除对应前缀，该模块立即转为强制门禁。",
   "strict": false,
-  "allowedPrefixes": ["app/src"]
+  "allowedPrefixes": []
 }

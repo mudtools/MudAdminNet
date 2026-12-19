@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import MudErrorState from '@/components/MudErrorState.vue';
+import { $t as t } from '@/locales';
 import { useSession } from '@/utils/inject';
 import { resolveAppRedirect } from '@/utils/route';
 
@@ -26,9 +27,9 @@ function login() {
 <template>
   <main class="center-page">
     <MudErrorState
-      message="为保护账号安全，移动端会话已失效。重新登录后将返回原页面。"
-      retry-text="重新登录"
-      title="登录状态已过期"
+      :message="t('pages.app.errors.sessionExpiredMessage')"
+      :retry-text="t('pages.app.errors.sessionExpiredRetry')"
+      :title="t('pages.app.errors.sessionExpiredTitle')"
       @retry="login"
     />
   </main>

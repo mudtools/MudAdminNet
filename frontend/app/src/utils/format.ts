@@ -1,17 +1,22 @@
+import { getCurrentLocale, $t as t } from '@/locales';
+
 export function formatDateTime(value?: null | number | string) {
   if (value === null || value === undefined || value === '') return '-';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleString('zh-CN', { hour12: false });
+    : date.toLocaleString(getCurrentLocale(), { hour12: false });
 }
 
 export function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '-';
-  if (typeof value === 'boolean') return value ? '是' : '否';
+  if (typeof value === 'boolean')
+    return value ? t('pages.app.common.yes') : t('pages.app.common.no');
   if (Array.isArray(value)) {
     return value.length
-      ? value.map((item) => displayValue(item)).join('、')
+      ? value
+          .map((item) => displayValue(item))
+          .join(t('pages.app.runtime.format.arraySeparator'))
       : '-';
   }
   if (typeof value === 'object') {
@@ -20,7 +25,12 @@ export function displayValue(value: unknown): string {
       ([, item]) => item !== null && item !== undefined && item !== '',
     );
     return entries.length
-      ? entries.map(([key, item]) => `${key}：${displayValue(item)}`).join('；')
+      ? entries
+          .map(
+            ([key, item]) =>
+              `${key}${t('pages.app.runtime.format.objectPairSeparator')}${displayValue(item)}`,
+          )
+          .join(t('pages.app.runtime.format.objectEntrySeparator'))
       : '-';
   }
   return String(value);

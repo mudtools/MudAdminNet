@@ -7,6 +7,7 @@
 
 import type { FlowFormVo } from '@mud/contracts/workflow';
 
+import { $t } from '@/locales';
 import { buildStartFormNodes, parseStartFormRule } from '@/services/start-form';
 import {
   buildStartPayload,
@@ -20,7 +21,6 @@ import {
   isBusinessFormRejection,
   isOnlineFormDefinition,
   resolveExpectedRevision,
-  START_FORM_BUSINESS_HINT,
   START_IDEMPOTENCY_PREFIX,
   startFailureMessage,
 } from '@/views/start/start-form-logic';
@@ -67,9 +67,9 @@ describe('在线表单 / 业务表单判定', () => {
       '「采购申请」使用业务表单，请在电脑端发起。',
     );
     expect(describeBusinessForm({ flowName: '  ' })).toBe(
-      START_FORM_BUSINESS_HINT,
+      $t('pages.app.start.businessHint'),
     );
-    expect(describeBusinessForm({})).toBe(START_FORM_BUSINESS_HINT);
+    expect(describeBusinessForm({})).toBe($t('pages.app.start.businessHint'));
   });
 
   it('后端多种业务表单拒绝文案都能被识别', () => {

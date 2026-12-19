@@ -92,7 +92,7 @@ export function createBrowserStorage(namespace: string): RuntimeStorage {
       try {
         window.localStorage.setItem(`${prefix}${key}`, value);
       } catch {
-        throw new Error('本地存储不可用，请检查浏览器存储权限后重试。');
+        throw new Error($t('pages.app.errors.storageUnavailable'));
       }
     },
   };

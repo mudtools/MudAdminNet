@@ -1,6 +1,7 @@
 import type { AppEventBus } from '@/utils/event-bus';
 import type { ApplicationRuntime } from '@mud/core';
 
+import { $t as t } from '@/locales';
 import { createPushSyncCore } from '@mud/core';
 
 export interface PushSyncOptions {
@@ -23,7 +24,7 @@ export function createPushSync(options: PushSyncOptions) {
   const notifyPushTokenFailure = () => {
     if (disposed) return;
     options.notify?.({
-      message: '设备推送令牌上报失败，已保留待重试；站内信仍可使用。',
+      message: t('pages.app.runtime.push.tokenReportFailed'),
       type: 'fail',
     });
   };

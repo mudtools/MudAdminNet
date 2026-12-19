@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router';
 import { Tabbar, TabbarItem } from '@/adapters/mobile-ui';
 import { useAppName } from '@/composables/use-app-name';
 import { useTabbarBadges } from '@/composables/use-tabbar-badges';
+import { $t as t } from '@/locales';
 import { useRuntime } from '@/utils/inject';
 import { loadBrandSettings } from '@mud/core/branding';
 let brandLoaded = false;
@@ -24,22 +25,32 @@ const cachedViews = ['HomeView', 'TaskListView', 'MessagesView', 'ProfileView'];
 const showTabbar = computed(() => !route.meta.hideTabbar);
 
 const items = computed(() => [
-  { icon: 'home-o', name: 'home', title: '首页', to: { name: 'home' } },
+  {
+    icon: 'home-o',
+    name: 'home',
+    title: t('pages.app.common.navHome'),
+    to: { name: 'home' },
+  },
   {
     badge: badges.pending > 0 ? badges.pending : undefined,
     icon: 'todo-list-o',
     name: 'tasks',
-    title: '任务',
+    title: t('pages.app.common.navTasks'),
     to: { name: 'tasks', params: { kind: 'wait' } },
   },
   {
     badge: badges.unread > 0 ? badges.unread : undefined,
     icon: 'chat-o',
     name: 'messages',
-    title: '消息',
+    title: t('pages.app.common.navMessages'),
     to: { name: 'messages' },
   },
-  { icon: 'user-o', name: 'profile', title: '我的', to: { name: 'profile' } },
+  {
+    icon: 'user-o',
+    name: 'profile',
+    title: t('pages.app.common.navProfile'),
+    to: { name: 'profile' },
+  },
 ]);
 
 // 登录后按系统参数覆盖品牌名（读取失败时保持构建期默认值）
@@ -54,12 +65,15 @@ onMounted(() => {
   });
 });
 
+const pageTitle = computed(() => {
+  const title = route.meta.title;
+  return title ? `${t(String(title))} - ${appName.value}` : appName.value;
+});
+
 watch(
-  [() => route.meta.title, appName],
-  ([title]) => {
-    document.title = title
-      ? `${String(title)} - ${appName.value}`
-      : appName.value;
+  pageTitle,
+  (title) => {
+    document.title = title;
   },
   { immediate: true },
 );

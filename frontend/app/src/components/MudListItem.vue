@@ -4,6 +4,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import { computed } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 const props = withDefaults(
   defineProps<{
@@ -51,7 +52,7 @@ const tag = computed(() => (props.to ? 'RouterLink' : 'button'));
           v-if="unread"
           class="mud-list-item__dot"
           role="img"
-          aria-label="未读"
+          :aria-label="t('pages.app.common.unread')"
         />
       </span>
       <span v-if="subtitle" class="mud-list-item__subtitle">{{

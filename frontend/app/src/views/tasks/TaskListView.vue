@@ -13,6 +13,7 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import { useDictOptions } from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
@@ -57,14 +58,16 @@ let requestSequence = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function subtitleOf(item: MobileTaskSummary) {
-  const initiator = item.createByName ? ` · 发起人 ${item.createByName}` : '';
+  const initiator = item.createByName
+    ? t('pages.app.tasks.list.initiatorSuffix', { name: item.createByName })
+    : '';
   return `${item.flowName} · ${item.nodeName}${initiator}`;
 }
 
 async function load(reset = false, preserve = false) {
   if (!reset && (loading.value || finished.value)) return;
   if (!network.online) {
-    loadError.value = '网络已断开，请恢复连接后重试。';
+    loadError.value = t('pages.app.common.networkOffline');
     loading.value = false;
     refreshing.value = false;
     return;
@@ -127,9 +130,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage title="任务">
+  <MudPage :title="t('pages.app.tasks.list.title')">
     <div class="task-toolbar">
-      <MudSearchBar v-model="keyword" placeholder="搜索流程、标题或节点" />
+      <MudSearchBar
+        v-model="keyword"
+        :placeholder="t('pages.app.tasks.list.searchPlaceholder')"
+      />
       <MudSegmented v-model="kindModel" :options="tabs" />
     </div>
 
@@ -141,7 +147,7 @@ onBeforeUnmount(() => {
       <List
         v-model:loading="loading"
         :error="!!loadError && items.length > 0"
-        :error-text="loadError || '加载失败，点击重试'"
+        :error-text="loadError || t('pages.app.tasks.list.loadFailed')"
         :finished="finished"
         :immediate-check="false"
         @load="load()"
@@ -172,13 +178,17 @@ onBeforeUnmount(() => {
         <MudEmptyState
           v-else-if="finished"
           :description="
-            appliedKeyword ? '换个关键词试试' : '当前没有需要处理的任务'
+            appliedKeyword
+              ? t('pages.app.tasks.list.emptySearch')
+              : t('pages.app.tasks.list.emptyDefault')
           "
           icon="todo-list-o"
-          title="暂无任务"
+          :title="t('pages.app.tasks.list.emptyTitle')"
         />
         <template #finished>
-          <span v-if="items.length" class="task-list__end">没有更多了</span>
+          <span v-if="items.length" class="task-list__end">
+            {{ t('pages.app.tasks.list.noMore') }}
+          </span>
         </template>
       </List>
     </MudPullRefresh>

@@ -2,6 +2,8 @@
 import type { AiPendingAction } from '@mud/contracts/ai';
 import type { AiPendingActionRow } from '@mud/core/ai';
 
+import { $t as t } from '@/locales';
+
 defineProps<{
   action: AiPendingAction;
   busy: boolean;
@@ -40,7 +42,7 @@ defineEmits<{ cancel: []; confirm: [] }>();
         type="button"
         @click="$emit('cancel')"
       >
-        取消
+        {{ t('pages.app.common.cancel') }}
       </button>
     </div>
   </div>

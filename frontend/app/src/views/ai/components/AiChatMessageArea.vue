@@ -5,6 +5,7 @@ import type { AiChatBubble } from '@mud/core/ai';
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 const props = defineProps<{
   attachmentUrl: (ossId: string) => string | undefined;
@@ -76,12 +77,18 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
     <div v-if="messages.length === 0" class="ai-welcome">
       <Icon name="chat-o" size="40" />
       <p class="ai-welcome__title">
-        {{ welcomeScript || '你好，有什么可以帮你？' }}
+        {{ welcomeScript || t('pages.app.ai.message.welcomeFallback') }}
       </p>
       <p v-if="inKnowledgeScope" class="ai-welcome__hint">
-        回答会优先引用{{
-          knowledgeScopeName ? `「${knowledgeScopeName}」` : '当前知识库'
-        }}的内容
+        {{
+          t('pages.app.ai.message.knowledgeScopeHint', {
+            scope: knowledgeScopeName
+              ? t('pages.app.ai.message.knowledgeScopeName', {
+                  name: knowledgeScopeName,
+                })
+              : t('pages.app.ai.message.currentKnowledge'),
+          })
+        }}
       </p>
       <div v-if="hasWelcomeQuestions" class="ai-quick">
         <button
@@ -113,7 +120,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
             :name="reasoningOpenFor(bubble) ? 'arrow-up' : 'arrow-down'"
             size="12"
           />
-          思考过程
+          {{ t('pages.app.ai.message.reasoning') }}
         </button>
         <p v-if="reasoningOpenFor(bubble)" class="ai-reasoning__text">
           {{ bubble.reasoning }}
@@ -135,13 +142,13 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
               @click="$emit('previewAttachment', file)"
             >
               <img
-                :alt="file.name || '图片附件'"
+                :alt="file.name || t('pages.app.ai.message.imageAttachment')"
                 :src="attachmentUrl(file.ossId)"
               />
             </button>
             <span v-else class="ai-bubble__file">
               <Icon name="description" size="12" />
-              {{ file.name || '附件' }}
+              {{ file.name || t('pages.app.ai.message.attachment') }}
             </span>
           </template>
         </div>
@@ -161,40 +168,46 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           >▍</span
         >
       </div>
-      <p v-if="bubble.stopped" class="ai-bubble__stopped">已停止生成</p>
+      <p v-if="bubble.stopped" class="ai-bubble__stopped">
+        {{ t('pages.app.ai.message.stopped') }}
+      </p>
       <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
       <div class="ai-bubble__actions">
         <button
           class="ai-bubble__btn"
-          :aria-label="bubble.role === 'user' ? '复制提问' : '复制回答'"
+          :aria-label="
+            bubble.role === 'user'
+              ? t('pages.app.ai.message.copyQuestionAria')
+              : t('pages.app.ai.message.copyAnswerAria')
+          "
           :disabled="!bubble.content"
           type="button"
           @click="$emit('copy', bubble)"
         >
           <Icon name="description" size="14" />
-          复制
+          {{ t('pages.app.ai.message.copy') }}
         </button>
         <button
           v-if="
             bubble.role === 'assistant' && canSaveDocument && bubble.content
           "
           class="ai-bubble__btn"
-          aria-label="保存为文档"
+          :aria-label="t('pages.app.ai.message.saveAsDocumentAria')"
           type="button"
           @click="$emit('saveDocument', bubble)"
         >
           <Icon name="notes-o" size="14" />
-          存为文档
+          {{ t('pages.app.ai.message.saveAsDocument') }}
         </button>
         <button
           v-if="isLastAssistant(bubble)"
           class="ai-bubble__btn"
-          aria-label="重新生成回答"
+          :aria-label="t('pages.app.ai.message.regenerateAria')"
           type="button"
           @click="$emit('regenerate')"
         >
           <Icon name="replay" size="14" />
-          重新生成
+          {{ t('pages.app.ai.message.regenerate') }}
         </button>
       </div>
       <div v-if="bubble.citations?.length" class="ai-citations">
@@ -205,7 +218,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           type="button"
           @click="$emit('openCitation', citation)"
         >
-          引用：{{ citation.fileName }}
+          {{ t('pages.app.ai.message.citation', { name: citation.fileName }) }}
         </button>
       </div>
     </div>

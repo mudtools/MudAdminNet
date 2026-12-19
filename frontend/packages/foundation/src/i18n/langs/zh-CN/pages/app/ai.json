@@ -1,0 +1,152 @@
+{
+  "title": "AI 对话",
+  "offlineNotice": "当前处于离线状态，恢复网络后可继续对话。",
+  "header": {
+    "history": "历史",
+    "fallbackTitle": "AI 对话",
+    "switchModelAria": "切换模型",
+    "modelFallback": "模型",
+    "newSession": "新会话",
+    "contextUsage": "上下文 {percent}%",
+    "degraded": "模型调用失败，已降级到 {model}",
+    "dismissDegradedAria": "关闭降级提示"
+  },
+  "message": {
+    "welcomeFallback": "你好，有什么可以帮你？",
+    "knowledgeScopeHint": "回答会优先引用{scope}的内容",
+    "knowledgeScopeName": "「{name}」",
+    "currentKnowledge": "当前知识库",
+    "reasoning": "思考过程",
+    "imageAttachment": "图片附件",
+    "attachment": "附件",
+    "stopped": "已停止生成",
+    "copyQuestionAria": "复制提问",
+    "copyAnswerAria": "复制回答",
+    "copy": "复制",
+    "saveAsDocumentAria": "保存为文档",
+    "saveAsDocument": "存为文档",
+    "regenerateAria": "重新生成回答",
+    "regenerate": "重新生成",
+    "citation": "引用：{name}"
+  },
+  "composer": {
+    "pickAttachmentAria": "选择附件",
+    "inputAria": "输入你的问题",
+    "placeholder": "输入你的问题…",
+    "stop": "停止",
+    "send": "发送"
+  },
+  "history": {
+    "title": "历史会话",
+    "emptyTitle": "还没有历史会话",
+    "newSessionTitle": "新会话",
+    "turnCount": "{count} 轮",
+    "deleteAria": "删除会话 {title}"
+  },
+  "model": {
+    "title": "选择模型",
+    "visionTag": "视觉"
+  },
+  "pageState": {
+    "description": "请联系管理员在「AI 模型配置」中添加并启用模型。",
+    "title": "AI 助手暂未就绪"
+  },
+  "pending": {
+    "confirmStart": "确认发起",
+    "confirmComplete": "确认办理",
+    "confirmExcel": "确认生成 Excel",
+    "confirmWord": "确认生成 Word",
+    "failed": "执行失败",
+    "completed": "已完成",
+    "cancelled": "已取消生成",
+    "stayInChat": "留在对话",
+    "viewDocument": "查看文档",
+    "openDocumentQuestion": "是否立即查看生成的文档？",
+    "documentGenerated": "文档已生成"
+  },
+  "save": {
+    "noTablesHint": "本条回答中没有表格，暂不支持导出 Excel。",
+    "tablesHint": "检测到 {count} 个表格，导出 Excel 时每个表格一个工作表。",
+    "title": "保存为文档",
+    "label": "标题",
+    "placeholder": "请输入文档标题",
+    "submit": "保存为草稿",
+    "saving": "保存中…",
+    "saved": "已保存为文档"
+  },
+  "usage": {
+    "title": "上下文用量",
+    "used": "已用约 {tokens} tokens（估算）",
+    "budget": "预算占用 {percent}%，剩余 {remain}%",
+    "budgetLimit": "预算上限 {limit} 字符（与历史裁剪同一口径）",
+    "compacted": "历史已裁剪，摘要占用 {tokens} tokens。",
+    "nearLimit": "上下文接近上限，建议开启新会话。",
+    "emptyDescription": "发送第一条消息后可查看上下文用量。",
+    "emptyTitle": "暂无用量数据"
+  },
+  "runtime": {
+    "quotaUnlimited": "今日额度：不限",
+    "quotaRemaining": "今日剩余 {calls} 次 / {tokens} token",
+    "fallbackModel": "备用模型",
+    "switchAgentTitle": "切换智能体",
+    "switchAgentConfirm": "切换智能体后将清空当前对话，是否继续？",
+    "switchModelTitle": "切换模型",
+    "switchModelConfirm": "切换模型将开始新会话，历史会话仍会保留。"
+  },
+  "attachments": {
+    "consentTitle": "发送附件前请确认",
+    "consentButton": "同意并继续",
+    "consentMessage": "你选择的附件内容会随本轮提问发送给第三方模型服务商，用于生成回答。\n请勿上传包含密钥、身份证号、客户隐私等敏感信息的文件。",
+    "visionUnsupported": "当前模型不支持图片输入，请改传文档",
+    "notAdded": "附件未添加",
+    "uploading": "上传中…",
+    "retryUploadAria": "重试上传 {name}",
+    "removeAria": "移除附件 {name}"
+  },
+  "navigation": {
+    "knowledgeTitle": "知识库 · {name}",
+    "knowledgeQaTitle": "知识库问答",
+    "emptyScoped": "当前作用域下没有历史会话，可切换智能体或开启新会话。",
+    "emptyDefault": "在对话页发送第一条消息后，会话会出现在这里。",
+    "askLibraryTitle": "就本库提问",
+    "askLibraryConfirm": "将开始与当前知识库的新对话，当前对话会保留在历史中。",
+    "stopGeneratingFirst": "请先停止当前生成",
+    "deleteTitle": "删除会话",
+    "deleteConfirm": "确认删除「{title}」？删除后不可恢复。",
+    "deleteFailed": "删除会话失败",
+    "switchSessionTitle": "切换会话",
+    "switchSessionConfirm": "打开历史会话会离开当前对话，是否继续？",
+    "scopeKnowledge": "知识库",
+    "scopeAgent": "智能体"
+  },
+  "citation": {
+    "title": "引用片段",
+    "meta": "{knowledge} · {file} · 第 {chunk} 段",
+    "openSource": "查看原文",
+    "copySnippet": "复制片段"
+  },
+  "knowledge": {
+    "title": "AI 知识库",
+    "noPermissionTitle": "无访问权限",
+    "noPermissionDescription": "当前账号没有「知识库浏览」权限（ai:knowledge:apply），无法浏览知识库。请联系管理员在角色权限中授予后重新进入。",
+    "recheck": "重新检查",
+    "stillNoPermission": "仍未获得 {permission} 权限",
+    "emptyTitle": "暂无可用知识库",
+    "emptyDescription": "管理员在后台创建并启用知识库后，这里会显示可浏览的目录。",
+    "readyCount": "{ready} / {total} 个文档就绪",
+    "knowledgeFallbackTitle": "知识库",
+    "noDescription": "暂无描述",
+    "askLibrary": "就本库提问",
+    "readAclDenied": "该知识库未授予原文读取权限，仅可浏览目录与文档列表。",
+    "readPermissionDenied": "当前账号没有「知识库原文读取」权限（ai:knowledge:read），仅可浏览目录与文档列表。",
+    "docsEmptyTitle": "还没有可用文档",
+    "docsEmptyDescription": "文档完成解析与向量化后会出现在这里。",
+    "chunkCount": "{count} 段",
+    "downloadAria": "下载 {name}",
+    "downloading": "下载中",
+    "download": "下载",
+    "downloadFileNameFallback": "知识文档",
+    "knowledgeNotFound": "未找到对应的知识库，可能已被删除或无访问权限",
+    "documentNotFound": "未找到对应的知识文档，可能已重建索引或权限变更"
+  }
+}

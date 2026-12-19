@@ -5,6 +5,7 @@ import type { MarkdownTable } from '@mud/markdown';
 import { computed, ref } from 'vue';
 
 import { showToast } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { deriveDocumentTitle } from '@mud/core/ai';
 
@@ -89,7 +90,7 @@ export function useAiDocumentSave(
         title,
       });
       saveOpen.value = false;
-      await deps.askOpenDocument(documentId, '已保存为文档');
+      await deps.askOpenDocument(documentId, t('pages.app.ai.save.saved'));
     } catch (caught) {
       showToast({
         message: errorMessage(caught, deps.network?.online ?? true),

@@ -8,15 +8,16 @@ import type {
   StartFormOptionSource,
 } from './types.js';
 
+import { $t as t } from '@/locales';
 import { REMOTE_SOURCE_KEY_PATTERN } from '@mud/workflow/core';
 
-export const UNSUPPORTED_REASONS: Record<string, string> = {
-  aTransfer: '穿梭框',
-  cascader: '级联选择',
-  fcEditor: '富文本',
-  signaturePad: '手写签名',
-  tableForm: '表格表单',
-  tree: '树形控件',
+const UNSUPPORTED_REASON_KEYS: Record<string, string> = {
+  aTransfer: 'pages.app.start.unsupportedReasons.aTransfer',
+  cascader: 'pages.app.start.unsupportedReasons.cascader',
+  fcEditor: 'pages.app.start.unsupportedReasons.fcEditor',
+  signaturePad: 'pages.app.start.unsupportedReasons.signaturePad',
+  tableForm: 'pages.app.start.unsupportedReasons.tableForm',
+  tree: 'pages.app.start.unsupportedReasons.tree',
 };
 
 export interface ControlResolution {
@@ -85,7 +86,7 @@ export function resolveControl(
   switch (type) {
     case 'aTreeSelect': {
       if (!isFlatOptions(node.options)) {
-        return unsupported('树形选择的层级数据暂不支持在移动端填写');
+        return unsupported(t('pages.app.start.unsupported.treeHierarchy'));
       }
       return {
         control: multiple ? 'multi' : 'single',
@@ -124,13 +125,14 @@ export function resolveControl(
       return {
         control: multiple ? 'multi' : 'single',
         multiple,
+        // i18n-ignore 后端办理人类型枚举值
         optionSource: { handlerType: '部门', kind: 'handler' },
         options: [],
       };
     case 'dictSelect': {
       const dictType = textOf(props.dictType);
       if (!dictType) {
-        return unsupported('字典选择缺少字典类型配置');
+        return unsupported(t('pages.app.start.unsupported.dictTypeMissing'));
       }
       return {
         control: multiple ? 'multi' : 'single',
@@ -171,7 +173,9 @@ export function resolveControl(
     case 'remoteSelect': {
       const sourceKey = textOf(props.sourceKey);
       if (!REMOTE_SOURCE_KEY_PATTERN.test(sourceKey)) {
-        return unsupported('远程选择缺少有效的数据源登记键');
+        return unsupported(
+          t('pages.app.start.unsupported.remoteSourceKeyMissing'),
+        );
       }
       return {
         control: multiple ? 'multi' : 'single',
@@ -189,7 +193,7 @@ export function resolveControl(
       };
     case 'slider':
       return boolOf(props.range)
-        ? unsupported('区间滑块暂不支持在移动端填写')
+        ? unsupported(t('pages.app.start.unsupported.rangeSlider'))
         : { control: 'slider', multiple: false, options: [] };
     case 'switch':
       return { control: 'switch', multiple: false, options: [] };
@@ -199,12 +203,17 @@ export function resolveControl(
       return {
         control: multiple ? 'multi' : 'single',
         multiple,
+        // i18n-ignore 后端办理人类型枚举值
         optionSource: { handlerType: '用户', kind: 'handler' },
         options: [],
       };
-    default:
+    default: {
+      const key = UNSUPPORTED_REASON_KEYS[type];
       return unsupported(
-        UNSUPPORTED_REASONS[type] ?? `${type} 控件暂不支持在移动端填写`,
+        key
+          ? t(key)
+          : t('pages.app.start.unsupported.unknownControl', { type }),
       );
+    }
   }
 }

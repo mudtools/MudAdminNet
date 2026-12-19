@@ -2,6 +2,7 @@ import type { InjectionKey } from 'vue';
 
 import { inject } from 'vue';
 
+import { $t as t } from '@/locales';
 import {
   eventBusKey,
   mobileApiKey,
@@ -14,7 +15,7 @@ import {
 function required<T>(key: InjectionKey<T>, name: string): T {
   const value = inject(key, null);
   if (!value) {
-    throw new Error(`缺少 APP 组合根依赖：${name}`);
+    throw new Error(t('pages.app.errors.missingInjection', { name }));
   }
   return value;
 }

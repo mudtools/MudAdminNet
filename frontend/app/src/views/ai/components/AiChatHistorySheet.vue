@@ -4,6 +4,7 @@ import type { AiSessionSummaryItem } from '@mud/contracts/ai';
 import { Icon } from '@/adapters/mobile-ui';
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudSheet from '@/components/MudSheet.vue';
+import { $t as t } from '@/locales';
 import { formatDate } from '@mud/foundation';
 
 const props = defineProps<{
@@ -29,7 +30,7 @@ const emit = defineEmits<{
 <template>
   <MudSheet
     :model-value="props.modelValue"
-    title="历史会话"
+    :title="t('pages.app.ai.history.title')"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="ai-history__list">
@@ -39,14 +40,14 @@ const emit = defineEmits<{
       >
         <p>{{ props.error }}</p>
         <button class="ai-history__retry" type="button" @click="emit('retry')">
-          重试
+          {{ t('pages.app.common.retry') }}
         </button>
       </div>
       <MudEmptyState
         v-else-if="!props.visibleSessions.length && !props.loading"
         :description="props.emptyDescription"
         icon="chat-o"
-        title="还没有历史会话"
+        :title="t('pages.app.ai.history.emptyTitle')"
       />
       <div
         v-for="item in props.visibleSessions"
@@ -58,10 +59,12 @@ const emit = defineEmits<{
           type="button"
           @click="emit('select', item)"
         >
-          <span class="ai-history__title">{{ item.title || '新会话' }}</span>
+          <span class="ai-history__title">{{
+            item.title || t('pages.app.ai.history.newSessionTitle')
+          }}</span>
           <span class="ai-history__meta">
             {{ formatDate(item.lastMessageAt, 'MM-DD HH:mm') }} ·
-            {{ item.turnCount }} 轮
+            {{ t('pages.app.ai.history.turnCount', { count: item.turnCount }) }}
             <span v-if="props.scopeLabel(item)" class="ai-history__scope">
               {{ props.scopeLabel(item) }}
             </span>
@@ -69,7 +72,11 @@ const emit = defineEmits<{
         </button>
         <button
           class="ai-history__del"
-          :aria-label="`删除会话 ${item.title || '新会话'}`"
+          :aria-label="
+            t('pages.app.ai.history.deleteAria', {
+              title: item.title || t('pages.app.ai.history.newSessionTitle'),
+            })
+          "
           type="button"
           @click="emit('remove', item)"
         >
@@ -78,7 +85,7 @@ const emit = defineEmits<{
       </div>
       <p v-if="props.loading" class="ai-history__loading">
         <Icon name="loading" size="14" />
-        加载中…
+        {{ t('pages.app.common.loading') }}
       </p>
       <button
         v-if="props.hasMore"
@@ -86,7 +93,7 @@ const emit = defineEmits<{
         type="button"
         @click="emit('loadMore')"
       >
-        加载更多
+        {{ t('pages.app.common.loadMore') }}
       </button>
     </div>
   </MudSheet>

@@ -2,6 +2,7 @@
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudErrorState from '@/components/MudErrorState.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 
 defineProps<{
   /** 配置加载成功但没有可用模型：空态 */
@@ -31,9 +32,9 @@ const emit = defineEmits<{
   />
   <div v-else-if="disabled" class="ai-state">
     <MudEmptyState
-      description="请联系管理员在「AI 模型配置」中添加并启用模型。"
+      :description="t('pages.app.ai.pageState.description')"
       icon="chat-o"
-      title="AI 助手暂未就绪"
+      :title="t('pages.app.ai.pageState.title')"
     />
   </div>
   <slot v-else />

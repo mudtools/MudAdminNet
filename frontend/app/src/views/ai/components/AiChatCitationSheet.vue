@@ -3,6 +3,7 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 
 import { Icon } from '@/adapters/mobile-ui';
 import MudSheet from '@/components/MudSheet.vue';
+import { $t as t } from '@/locales';
 
 defineProps<{
   canReadKnowledge: boolean;
@@ -20,13 +21,18 @@ const emit = defineEmits<{
 <template>
   <MudSheet
     :model-value="modelValue"
-    title="引用片段"
+    :title="t('pages.app.ai.citation.title')"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="citation" class="ai-citation-detail">
       <p class="ai-citation-detail__meta">
-        {{ citation.knowledgeName }} · {{ citation.fileName }} · 第
-        {{ citation.chunkNo }} 段
+        {{
+          t('pages.app.ai.citation.meta', {
+            chunk: citation.chunkNo,
+            file: citation.fileName,
+            knowledge: citation.knowledgeName,
+          })
+        }}
       </p>
       <p class="ai-citation-detail__snippet">{{ citation.snippet }}</p>
       <div class="ai-citation-detail__actions">
@@ -37,7 +43,7 @@ const emit = defineEmits<{
           @click="emit('openSource')"
         >
           <Icon name="link-o" size="16" />
-          查看原文
+          {{ t('pages.app.ai.citation.openSource') }}
         </button>
         <button
           class="ai-citation-detail__copy"
@@ -45,7 +51,7 @@ const emit = defineEmits<{
           @click="emit('copy')"
         >
           <Icon name="description" size="16" />
-          复制片段
+          {{ t('pages.app.ai.citation.copySnippet') }}
         </button>
       </div>
     </div>

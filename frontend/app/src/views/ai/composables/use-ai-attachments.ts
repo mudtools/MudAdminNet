@@ -8,6 +8,7 @@ import type {
 import type { Ref } from 'vue';
 
 import { Dialog, showImagePreview, showToast } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 
 import { ensureOnline } from './ensure-online';
@@ -69,10 +70,9 @@ export function useAiAttachments(
     }
     try {
       await Dialog.confirm({
-        confirmButtonText: '同意并继续',
-        message:
-          '你选择的附件内容会随本轮提问发送给第三方模型服务商，用于生成回答。\n请勿上传包含密钥、身份证号、客户隐私等敏感信息的文件。',
-        title: '发送附件前请确认',
+        confirmButtonText: t('pages.app.ai.attachments.consentButton'),
+        message: t('pages.app.ai.attachments.consentMessage'),
+        title: t('pages.app.ai.attachments.consentTitle'),
       });
     } catch {
       return false;
@@ -101,20 +101,22 @@ export function useAiAttachments(
     const maxFiles = deps.runtimeConfig?.maxFiles.value ?? 5;
     for (const file of files) {
       if (file.type.startsWith('image/') && !supportsVision) {
-        showToast('当前模型不支持图片输入，请改传文档');
+        showToast(t('pages.app.ai.attachments.visionUnsupported'));
         continue;
       }
       const added = await attachments.add(file, maxFiles);
       if (!added) {
         const failed = attachments.items.value.at(-1);
-        showToast(failed?.error ?? '附件未添加');
+        showToast(failed?.error ?? t('pages.app.ai.attachments.notAdded'));
       }
     }
   }
 
   function attachmentLabel(item: AiPendingAttachment) {
     if (item.status === 'uploading') {
-      return item.progress > 0 ? `${item.progress}%` : '上传中…';
+      return item.progress > 0
+        ? `${item.progress}%`
+        : t('pages.app.ai.attachments.uploading');
     }
     return item.name;
   }

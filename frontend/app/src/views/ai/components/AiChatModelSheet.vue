@@ -2,6 +2,7 @@
 import type { AiModelOption } from '@mud/contracts/ai';
 
 import MudSheet from '@/components/MudSheet.vue';
+import { $t as t } from '@/locales';
 
 defineProps<{
   activeModelKey?: null | string;
@@ -18,7 +19,7 @@ const emit = defineEmits<{
 <template>
   <MudSheet
     :model-value="modelValue"
-    title="选择模型"
+    :title="t('pages.app.ai.model.title')"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="ai-options">
@@ -31,7 +32,9 @@ const emit = defineEmits<{
         @click="emit('select', model.modelKey)"
       >
         <span class="ai-option__name">{{ model.displayName }}</span>
-        <span v-if="model.supportsVision" class="ai-option__tag">视觉</span>
+        <span v-if="model.supportsVision" class="ai-option__tag">{{
+          t('pages.app.ai.model.visionTag')
+        }}</span>
       </button>
     </div>
   </MudSheet>

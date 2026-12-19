@@ -3,6 +3,7 @@ import type { SessionController } from '@/session/controller';
 
 import type { Router } from 'vue-router';
 
+import { $t as t } from '@/locales';
 import { resolveAppRedirect, safeRedirect } from '@/utils/route';
 
 const publicNames = new Set([
@@ -51,7 +52,7 @@ export function installRouterGuards(
         return {
           name: network.online ? 'app-error' : 'offline',
           query: network.online
-            ? { message: '初始化失败，请重试。', redirect }
+            ? { message: t('pages.app.errors.initFailed'), redirect }
             : { redirect },
         };
       }

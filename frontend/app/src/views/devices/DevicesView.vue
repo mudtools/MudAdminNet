@@ -11,6 +11,7 @@ import MudPage from '@/components/MudPage.vue';
 import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import { APP_VERSION } from '@/config';
+import { $t as t } from '@/locales';
 import { getDeviceDescriptor } from '@/native/device';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
@@ -51,7 +52,7 @@ function deviceMeta(device: OnlineDevice) {
 async function load() {
   if (loading.value) return;
   if (!network.online) {
-    loadError.value = '网络已断开，无法加载设备列表。';
+    loadError.value = t('pages.app.devices.offlineLoadError');
     refreshing.value = false;
     return;
   }
@@ -78,14 +79,16 @@ async function revoke(device: OnlineDevice) {
   revoking.value = device.tokenId;
   try {
     await Dialog.confirm({
-      message: `确定移除“${device.userName}”的登录状态吗？`,
-      title: '移除设备',
+      message: t('pages.app.devices.revokeConfirm', {
+        name: device.userName,
+      }),
+      title: t('pages.app.devices.revokeTitle'),
     });
     await api.revokeDevice(device.tokenId);
     devices.value = devices.value.filter(
       (item) => item.tokenId !== device.tokenId,
     );
-    showToast('设备已移除');
+    showToast(t('pages.app.devices.revoked'));
   } catch (reason) {
     if (reason !== 'cancel' && reason !== 'close') {
       showToast(errorMessage(reason));
@@ -101,19 +104,16 @@ onBeforeUnmount(removeResume);
 </script>
 
 <template>
-  <MudPage back title="登录设备">
+  <MudPage back :title="t('pages.app.devices.title')">
     <div class="device-note">
       <Icon name="shield-o" />
-      <p>
-        按设备撤销其他登录状态，当前设备不可撤销。移动端设备 ID 与 PC
-        端完全隔离。
-      </p>
+      <p>{{ t('pages.app.devices.note') }}</p>
     </div>
 
     <div class="device-body">
-      <MudCard v-if="current" elevated title="本机">
+      <MudCard v-if="current" elevated :title="t('pages.app.devices.current')">
         <template #extra>
-          <Tag type="primary">当前设备</Tag>
+          <Tag type="primary">{{ t('pages.app.devices.currentDevice') }}</Tag>
         </template>
         <div class="current-device">
           <span class="current-device__icon">
@@ -143,14 +143,16 @@ onBeforeUnmount(removeResume);
         />
         <MudEmptyState
           v-else-if="!devices.length"
-          description="当前账号没有在线设备记录。"
+          :description="t('pages.app.devices.emptyDescription')"
           icon="desktop-o"
-          title="暂无设备记录"
+          :title="t('pages.app.devices.emptyTitle')"
         />
         <MudCard
           v-else
-          title="已登录设备"
-          :subtitle="`共 ${devices.length} 台`"
+          :title="t('pages.app.devices.listTitle')"
+          :subtitle="
+            t('pages.app.devices.listSubtitle', { count: devices.length })
+          "
         >
           <ul class="device-list">
             <li
@@ -161,11 +163,16 @@ onBeforeUnmount(removeResume);
               <div class="device-item__main">
                 <p class="device-item__title">
                   {{ device.userName }}
-                  <Tag v-if="isCurrentDevice(device)" type="primary">当前</Tag>
+                  <Tag v-if="isCurrentDevice(device)" type="primary">
+                    {{ t('pages.app.devices.currentTag') }}
+                  </Tag>
                 </p>
                 <p class="device-item__meta">{{ deviceMeta(device) }}</p>
                 <p class="device-item__time">
-                  登录时间：{{ formatDateTime(device.loginTime)
+                  {{
+                    t('pages.app.devices.loginTime', {
+                      time: formatDateTime(device.loginTime),
+                    })
                   }}<template v-if="device.loginLocation || device.ipaddr">
                     · {{ device.loginLocation || device.ipaddr }}
                   </template>
@@ -173,14 +180,16 @@ onBeforeUnmount(removeResume);
               </div>
               <Button
                 v-if="!isCurrentDevice(device)"
-                :aria-label="`移除 ${device.userName} 的登录状态`"
+                :aria-label="
+                  t('pages.app.devices.removeAria', { name: device.userName })
+                "
                 :loading="revoking === device.tokenId"
                 plain
                 size="small"
                 type="danger"
                 @click="revoke(device)"
               >
-                移除
+                {{ t('pages.app.devices.remove') }}
               </Button>
             </li>
           </ul>

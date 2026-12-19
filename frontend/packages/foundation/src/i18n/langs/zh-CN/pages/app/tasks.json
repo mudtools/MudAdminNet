@@ -1,0 +1,66 @@
+{
+  "list": {
+    "title": "任务",
+    "searchPlaceholder": "搜索流程、标题或节点",
+    "initiatorSuffix": " · 发起人 {name}",
+    "loadFailed": "加载失败，点击重试",
+    "emptySearch": "换个关键词试试",
+    "emptyDefault": "当前没有需要处理的任务",
+    "emptyTitle": "暂无任务",
+    "noMore": "没有更多了"
+  },
+  "detail": {
+    "title": "任务详情",
+    "offline": "网络已断开，无法加载任务详情。",
+    "initiator": "发起人",
+    "createTime": "发起时间",
+    "formReadonlySubtitle": "移动端只读",
+    "formTitle": "表单内容",
+    "noForm": "暂无表单内容",
+    "attachmentSubtitle": "{count} 个",
+    "attachments": "附件",
+    "noAttachments": "暂无附件",
+    "timelineSubtitle": "{count} 条",
+    "timelineTitle": "办理记录",
+    "noTimeline": "暂无办理记录",
+    "readonlyFooter": "抄送与已办任务仅供查看，不允许移动端办理。"
+  },
+  "actionPanel": {
+    "notAllowed": "当前任务不允许此操作",
+    "rejectOpinionRequired": "请填写驳回意见",
+    "targetUserRequired": "请选择目标用户",
+    "transferUserRequired": "请选择转办人",
+    "offlineHandling": "网络已断开，办理未提交。意见和重试标识已保留。",
+    "alreadyHandled": "该任务已被他人办理，正在刷新详情",
+    "retrySuffix": " 可直接重试，系统不会重复办理。",
+    "panelAria": "任务办理",
+    "opinionLabel": "办理意见",
+    "opinionPlaceholder": "请输入办理意见（驳回必填）",
+    "chooseTarget": "选择{label}人",
+    "targetHint": "目标由服务端移动投影提供，客户端不会猜测办理权限。",
+    "selected": "已选择",
+    "select": "选择",
+    "noTargetDesc": "服务端未提供可选目标。",
+    "noTargetTitle": "暂无可选目标",
+    "confirmTarget": "确认{label}"
+  },
+  "actions": {
+    "addSignature": "加签",
+    "approve": "同意",
+    "claim": "认领",
+    "reductionSignature": "减签",
+    "reject": "驳回",
+    "transfer": "转办"
+  },
+  "projection": {
+    "unnamedFlow": "未命名流程",
+    "defaultFlow": "流程审批",
+    "invalidVersion": "移动办理投影缺少有效版本号，已禁止提交。",
+    "taskVersionInvalid": "任务版本无效，请刷新详情。",
+    "missingIdempotencyKey": "缺少幂等键，已阻止重复提交。",
+    "success": "办理成功",
+    "taskIdRequired": "任务标识不能为空。",
+    "selectTargetUsers": "请选择目标用户。",
+    "selectTransferUser": "请选择转办人。"
+  }
+}

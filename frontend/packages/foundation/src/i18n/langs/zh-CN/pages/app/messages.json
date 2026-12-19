@@ -1,0 +1,30 @@
+{
+  "title": "消息中心",
+  "searchPlaceholder": "搜索已加载消息的标题或内容",
+  "groups": {
+    "unread": "未读",
+    "read": "已读"
+  },
+  "relative": {
+    "justNow": "刚刚",
+    "minutesAgo": "{count} 分钟前",
+    "hoursAgo": "{count} 小时前",
+    "yesterday": "昨天",
+    "daysAgo": "{count} 天前"
+  },
+  "offline": "网络已断开，请恢复连接后重试。",
+  "markReadFailed": "标记已读失败，请稍后重试",
+  "batchReadSuccess": "已标记 {count} 条为已读",
+  "batchReadFailed": "批量标记已读失败，请稍后重试",
+  "linkUnavailable": "该消息在当前端不可打开",
+  "unreadCount": "当前分类未读 {count} 条",
+  "markAllAria": "把已加载的未读消息全部标记为已读",
+  "markAll": "全部已读",
+  "markAllHint": "全部已读只覆盖已加载的消息，继续下滑加载后可再次标记。",
+  "noMatch": "已加载的消息里没有匹配「{keyword}」的内容",
+  "loadFailed": "加载失败，点击重试",
+  "emptyDesc": "当前分类下还没有消息。",
+  "emptyTitle": "暂无消息",
+  "loading": "加载中…",
+  "noMore": "没有更多了"
+}

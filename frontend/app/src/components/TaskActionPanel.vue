@@ -12,6 +12,7 @@ import { Button, Field, showToast } from '@/adapters/mobile-ui';
 import MudActionBar from '@/components/MudActionBar.vue';
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudSheet from '@/components/MudSheet.vue';
+import { $t as t } from '@/locales';
 import { createBrowserStorage } from '@/runtime';
 import {
   errorMessage,
@@ -263,11 +264,11 @@ async function submit(type: TaskActionType) {
     props.task.readOnly ||
     props.task.invalidReason
   ) {
-    showToast('当前任务不允许此操作');
+    showToast(t('pages.app.tasks.actionPanel.notAllowed'));
     return;
   }
   if (type === 'reject' && !opinion.value.trim()) {
-    showToast('请填写驳回意见');
+    showToast(t('pages.app.tasks.actionPanel.rejectOpinionRequired'));
     return;
   }
   const field = targetFieldOf(
@@ -275,7 +276,11 @@ async function submit(type: TaskActionType) {
   );
   const targets = field ? [...selectedTargets.value].sort() : [];
   if (field && !targets.length) {
-    showToast(field === 'userIds' ? '请选择目标用户' : '请选择转办人');
+    showToast(
+      field === 'userIds'
+        ? t('pages.app.tasks.actionPanel.targetUserRequired')
+        : t('pages.app.tasks.actionPanel.transferUserRequired'),
+    );
     return;
   }
   const idempotencyKey = resolveTaskIdempotencyKeyInBrowser(
@@ -285,7 +290,7 @@ async function submit(type: TaskActionType) {
     fingerprint(type, targets),
   );
   if (!network.online) {
-    error.value = '网络已断开，办理未提交。意见和重试标识已保留。';
+    error.value = t('pages.app.tasks.actionPanel.offlineHandling');
     return;
   }
   processing.value = true;
@@ -319,10 +324,10 @@ async function submit(type: TaskActionType) {
         runtime.session.namespace,
         props.task.id,
       );
-      showToast('该任务已被他人办理，正在刷新详情');
+      showToast(t('pages.app.tasks.actionPanel.alreadyHandled'));
       emit('stale');
     } else {
-      error.value = `${errorMessage(reason)}${isWriteRetrySafe(reason) ? ' 可直接重试，系统不会重复办理。' : ''}`;
+      error.value = `${errorMessage(reason)}${isWriteRetrySafe(reason) ? t('pages.app.tasks.actionPanel.retrySuffix') : ''}`;
     }
   } finally {
     processing.value = false;
@@ -340,16 +345,16 @@ function isWriteRetrySafe(reason: unknown) {
     v-if="!task.readOnly && !task.invalidReason && orderedActions.length"
     ref="actionPanelRef"
     class="action-panel"
-    aria-label="任务办理"
+    :aria-label="t('pages.app.tasks.actionPanel.panelAria')"
   >
     <div v-if="needsOpinion" class="action-panel__opinion">
       <Field
         v-model="opinion"
         :disabled="processing"
         autosize
-        label="办理意见"
+        :label="t('pages.app.tasks.actionPanel.opinionLabel')"
         maxlength="500"
-        placeholder="请输入办理意见（驳回必填）"
+        :placeholder="t('pages.app.tasks.actionPanel.opinionPlaceholder')"
         rows="2"
         show-word-limit
         type="textarea"
@@ -382,7 +387,11 @@ function isWriteRetrySafe(reason: unknown) {
     >
       <template #header>
         <h3 v-if="pending" :id="sheetTitleId" class="target-title">
-          选择{{ pending.label }}人
+          {{
+            t('pages.app.tasks.actionPanel.chooseTarget', {
+              label: pending.label,
+            })
+          }}
         </h3>
       </template>
       <div
@@ -392,7 +401,7 @@ function isWriteRetrySafe(reason: unknown) {
         tabindex="-1"
         @keydown="handleSheetKeydown"
       >
-        <p class="hint">目标由服务端移动投影提供，客户端不会猜测办理权限。</p>
+        <p class="hint">{{ t('pages.app.tasks.actionPanel.targetHint') }}</p>
         <button
           v-for="target in pendingTargets"
           :key="target.userId"
@@ -404,14 +413,18 @@ function isWriteRetrySafe(reason: unknown) {
         >
           {{ target.userName }}
           <span>
-            {{ selectedTargets.includes(target.userId) ? '已选择' : '选择' }}
+            {{
+              selectedTargets.includes(target.userId)
+                ? t('pages.app.tasks.actionPanel.selected')
+                : t('pages.app.tasks.actionPanel.select')
+            }}
           </span>
         </button>
         <MudEmptyState
           v-if="!pendingTargets.length"
-          description="服务端未提供可选目标。"
+          :description="t('pages.app.tasks.actionPanel.noTargetDesc')"
           icon="friends-o"
-          title="暂无可选目标"
+          :title="t('pages.app.tasks.actionPanel.noTargetTitle')"
         />
         <Button
           block
@@ -421,7 +434,11 @@ function isWriteRetrySafe(reason: unknown) {
           type="primary"
           @click="submit(pending.type)"
         >
-          确认{{ pending.label }}
+          {{
+            t('pages.app.tasks.actionPanel.confirmTarget', {
+              label: pending.label,
+            })
+          }}
         </Button>
       </div>
     </MudSheet>

@@ -13,6 +13,7 @@ import MudErrorState from '@/components/MudErrorState.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { useAppEventBus, useNetwork } from '@/utils/inject';
@@ -51,8 +52,10 @@ const retentionDays = computed(() => policy.value?.recycleRetentionDays ?? 0);
 
 const policyText = computed(() =>
   retentionDays.value > 0
-    ? `文档保留 ${retentionDays.value} 天，到期后自动清理。`
-    : '回收站保留策略未配置。',
+    ? t('pages.app.documents.recycle.policyWithDays', {
+        days: retentionDays.value,
+      })
+    : t('pages.app.documents.recycle.policyNotConfigured'),
 );
 
 const showSkeleton = computed(
@@ -65,7 +68,9 @@ function remainingDays(item: DocumentRecycleItem) {
   const elapsed = Number.isNaN(deletedAt)
     ? 0
     : Math.floor((Date.now() - deletedAt) / 86_400_000);
-  return `${Math.max(retentionDays.value - elapsed, 0)} 天`;
+  return t('pages.app.documents.recycle.days', {
+    days: Math.max(retentionDays.value - elapsed, 0),
+  });
 }
 
 function formatTime(value?: null | string) {
@@ -124,8 +129,10 @@ async function restore(item: DocumentRecycleItem) {
   try {
     try {
       await Dialog.confirm({
-        message: `确认恢复「${item.name}」？恢复后不会自动恢复分享链接。`,
-        title: '恢复文档',
+        message: t('pages.app.documents.recycle.restoreConfirm', {
+          name: item.name,
+        }),
+        title: t('pages.app.documents.recycle.restoreTitle'),
       });
     } catch (caught) {
       if (!isCancelled(caught)) {
@@ -137,7 +144,7 @@ async function restore(item: DocumentRecycleItem) {
       return;
     }
     await api.documentRecycleRestore([item.id]);
-    showToast({ message: '文档已恢复' });
+    showToast({ message: t('pages.app.documents.recycle.restoreSuccess') });
     await load(true);
   } catch (caught) {
     showToast({ message: errorMessage(caught, network.online), type: 'fail' });
@@ -153,8 +160,10 @@ async function purge(item: DocumentRecycleItem) {
     try {
       await Dialog.confirm({
         confirmButtonColor: 'var(--mud-color-danger)',
-        message: `彻底删除后不可恢复，确认删除「${item.name}」？`,
-        title: '彻底删除',
+        message: t('pages.app.documents.recycle.purgeConfirm', {
+          name: item.name,
+        }),
+        title: t('pages.app.documents.recycle.purgeTitle'),
       });
     } catch (caught) {
       if (!isCancelled(caught)) {
@@ -166,7 +175,7 @@ async function purge(item: DocumentRecycleItem) {
       return;
     }
     await api.documentRecyclePurge([item.id]);
-    showToast({ message: '文档已彻底删除' });
+    showToast({ message: t('pages.app.documents.recycle.purgeSuccess') });
     await load(true);
   } catch (caught) {
     showToast({ message: errorMessage(caught, network.online), type: 'fail' });
@@ -182,8 +191,8 @@ async function clearAll() {
     try {
       await Dialog.confirm({
         confirmButtonColor: 'var(--mud-color-danger)',
-        message: '确认清空回收站？该操作不可恢复。',
-        title: '清空回收站',
+        message: t('pages.app.documents.recycle.clearConfirm'),
+        title: t('pages.app.documents.recycle.clearTitle'),
       });
     } catch (caught) {
       if (!isCancelled(caught)) {
@@ -195,7 +204,7 @@ async function clearAll() {
       return;
     }
     const count = await api.documentRecycleClear();
-    showToast({ message: `已清空 ${count} 个文档` });
+    showToast({ message: t('pages.app.documents.recycle.cleared', { count }) });
     await load(true);
   } catch (caught) {
     showToast({ message: errorMessage(caught, network.online), type: 'fail' });
@@ -224,7 +233,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage back title="我的回收站">
+  <MudPage back :title="t('pages.app.documents.recycle.title')">
     <template #header-right>
       <button
         class="recycle-clear"
@@ -233,7 +242,9 @@ onBeforeUnmount(() => {
         @click="clearAll"
       >
         <Icon name="delete-o" size="20" />
-        <span class="recycle-clear__text">清空</span>
+        <span class="recycle-clear__text">
+          {{ t('pages.app.documents.recycle.clear') }}
+        </span>
       </button>
     </template>
 
@@ -259,11 +270,16 @@ onBeforeUnmount(() => {
           <div class="recycle-item__main">
             <p class="recycle-item__title">{{ item.name }}</p>
             <p class="recycle-item__meta">
-              {{ formatFileSize(item.fileSize) }} · 剩余
+              {{ formatFileSize(item.fileSize) }} ·
+              {{ t('pages.app.documents.recycle.remaining') }}
               {{ remainingDays(item) }}
             </p>
             <p class="recycle-item__meta">
-              删除于 {{ formatTime(item.deletedTime) }}
+              {{
+                t('pages.app.documents.recycle.deletedAt', {
+                  time: formatTime(item.deletedTime),
+                })
+              }}
               <template v-if="item.deletedByName">
                 · {{ item.deletedByName }}
               </template>
@@ -276,7 +292,7 @@ onBeforeUnmount(() => {
               type="button"
               @click="restore(item)"
             >
-              恢复
+              {{ t('pages.app.documents.recycle.restore') }}
             </button>
             <button
               class="recycle-btn is-danger"
@@ -284,25 +300,25 @@ onBeforeUnmount(() => {
               type="button"
               @click="purge(item)"
             >
-              删除
+              {{ t('pages.app.documents.recycle.delete') }}
             </button>
           </div>
         </article>
       </div>
       <MudEmptyState
         v-else-if="!loading"
-        description="删除的文档会先进入回收站，到期后自动清理。"
+        :description="t('pages.app.documents.recycle.emptyDescription')"
         icon="delete-o"
-        title="回收站为空"
+        :title="t('pages.app.documents.recycle.emptyTitle')"
       />
 
       <List
         :error="!!error && items.length > 0"
-        :error-text="error || '加载失败，点击重试'"
+        :error-text="error || t('pages.app.common.loadFailedRetry')"
         :finished="finished"
         :immediate-check="false"
         :loading="loading"
-        finished-text="没有更多文档"
+        :finished-text="t('pages.app.documents.recycle.noMore')"
         @load="load()"
       />
     </MudPullRefresh>

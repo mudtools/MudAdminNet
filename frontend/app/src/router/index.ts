@@ -19,33 +19,33 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/auth/LoginView.vue'),
-    meta: { title: '登录', public: true },
+    meta: { title: 'pages.app.router.login', public: true },
   },
   {
     path: '/session-expired',
     name: 'session-expired',
     component: () => import('@/views/errors/SessionExpiredView.vue'),
-    meta: { title: '会话已过期', public: true },
+    meta: { title: 'pages.app.router.sessionExpired', public: true },
   },
   {
     path: '/403',
     name: 'forbidden',
     component: () => import('@/views/errors/ErrorView.vue'),
     props: { code: '403' },
-    meta: { title: '无访问权限', public: true },
+    meta: { title: 'pages.app.router.forbidden', public: true },
   },
   {
     path: '/offline',
     name: 'offline',
     component: () => import('@/views/errors/OfflineView.vue'),
-    meta: { title: '网络已断开', public: true },
+    meta: { title: 'pages.app.router.offline', public: true },
   },
   {
     path: '/error',
     name: 'app-error',
     component: () => import('@/views/errors/ErrorView.vue'),
     props: { code: 'error' },
-    meta: { title: '页面加载失败', public: true },
+    meta: { title: 'pages.app.router.appError', public: true },
   },
   {
     path: '/',
@@ -55,7 +55,7 @@ const routes: RouteRecordRaw[] = [
         path: '',
         name: 'home',
         component: () => import('@/views/dashboard/HomeView.vue'),
-        meta: { title: '工作台' },
+        meta: { title: 'pages.app.router.home' },
       },
       {
         // 发起流程：菜单驱动，权限码对齐后端 workflow/start/index 菜单
@@ -65,7 +65,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'workflow:task:start',
-          title: '发起流程',
+          title: 'pages.app.router.start',
         },
       },
       {
@@ -76,20 +76,20 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'workflow:task:start',
-          title: '填写表单',
+          title: 'pages.app.router.startForm',
         },
       },
       {
         path: 'tasks/:kind(wait|copy|done)',
         name: 'tasks',
         component: () => import('@/views/tasks/TaskListView.vue'),
-        meta: { title: '任务' },
+        meta: { title: 'pages.app.router.tasks' },
       },
       {
         path: 'tasks/:kind(wait|copy|done)/:taskId',
         name: 'task-detail',
         component: () => import('@/views/tasks/TaskDetailView.vue'),
-        meta: { hideTabbar: true, title: '任务详情' },
+        meta: { hideTabbar: true, title: 'pages.app.router.taskDetail' },
       },
       {
         // 文档中心：静态页面（组件复用 @mud/documents），入口由后端 mobile 菜单驱动
@@ -99,7 +99,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'document:list',
-          title: '文档',
+          title: 'pages.app.router.documents',
         },
       },
       {
@@ -109,7 +109,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'document:recycle:list',
-          title: '我的回收站',
+          title: 'pages.app.router.documentsRecycle',
         },
       },
       {
@@ -119,7 +119,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'document:list',
-          title: '文档详情',
+          title: 'pages.app.router.documentDetail',
         },
       },
       {
@@ -129,7 +129,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'ai:chat:use',
-          title: 'AI 对话',
+          title: 'pages.app.router.ai',
         },
       },
       {
@@ -140,26 +140,26 @@ const routes: RouteRecordRaw[] = [
         meta: {
           hideTabbar: true,
           permission: 'ai:knowledge:apply',
-          title: 'AI 知识库',
+          title: 'pages.app.router.knowledge',
         },
       },
       {
         path: 'messages',
         name: 'messages',
         component: () => import('@/views/messages/MessagesView.vue'),
-        meta: { title: '消息' },
+        meta: { title: 'pages.app.router.messages' },
       },
       {
         path: 'profile',
         name: 'profile',
         component: () => import('@/views/profile/ProfileView.vue'),
-        meta: { title: '我的' },
+        meta: { title: 'pages.app.router.profile' },
       },
       {
         path: 'devices',
         name: 'devices',
         component: () => import('@/views/devices/DevicesView.vue'),
-        meta: { hideTabbar: true, title: '登录设备' },
+        meta: { hideTabbar: true, title: 'pages.app.router.devices' },
       },
     ],
   },
@@ -168,7 +168,7 @@ const routes: RouteRecordRaw[] = [
     name: 'not-found',
     component: () => import('@/views/errors/ErrorView.vue'),
     props: { code: '404' },
-    meta: { title: '页面不存在', public: true },
+    meta: { title: 'pages.app.router.notFound', public: true },
   },
 ];
 

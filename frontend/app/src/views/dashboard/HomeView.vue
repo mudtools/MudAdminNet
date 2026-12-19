@@ -23,6 +23,7 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSectionTitle from '@/components/MudSectionTitle.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import { useAppName } from '@/composables/use-app-name';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import {
@@ -82,54 +83,57 @@ let disposed = false;
 let activatedOnce = false;
 let unreadTimer: ReturnType<typeof setTimeout> | undefined;
 
-const statItems: StatItem[] = [
+const statItems = computed<StatItem[]>(() => [
   {
     key: 'pending',
-    label: '待办',
+    label: t('pages.app.home.stats.pending'),
     to: { name: 'tasks', params: { kind: 'wait' } },
   },
-  { key: 'unread', label: '未读', to: { name: 'messages' } },
+  {
+    key: 'unread',
+    label: t('pages.app.home.stats.unread'),
+    to: { name: 'messages' },
+  },
   {
     key: 'doneWeek',
-    label: '本周完成',
+    label: t('pages.app.home.stats.doneWeek'),
     to: { name: 'tasks', params: { kind: 'done' } },
   },
-];
+]);
 
 /** 平台级入口始终可用；业务入口由角色授权 + 菜单 mobile 标记驱动 */
-const platformShortcuts: WorkspaceEntry[] = [
+const shortcuts = computed<WorkspaceEntry[]>(() => [
+  ...entries.value,
   {
     color: 'var(--mud-color-warning)',
     icon: 'envelop-o',
-    title: '消息中心',
+    title: t('pages.app.home.shortcuts.messages'),
     to: { name: 'messages' },
   },
   {
     color: 'var(--mud-color-info)',
     icon: 'phone-o',
-    title: '登录设备',
+    title: t('pages.app.home.shortcuts.devices'),
     to: { name: 'devices' },
   },
-];
-
-const shortcuts = computed<WorkspaceEntry[]>(() => [
-  ...entries.value,
-  ...platformShortcuts,
 ]);
 
 const greeting = computed(() => {
   const hour = new Date().getHours();
   return hour < 6
-    ? '夜深了'
+    ? t('pages.app.home.greetings.night')
     : hour < 12
-      ? '早上好'
+      ? t('pages.app.home.greetings.morning')
       : hour < 18
-        ? '下午好'
-        : '晚上好';
+        ? t('pages.app.home.greetings.afternoon')
+        : t('pages.app.home.greetings.evening');
 });
 
 const displayName = computed(
-  () => session.userInfo?.realName || session.userInfo?.username || '未登录',
+  () =>
+    session.userInfo?.realName ||
+    session.userInfo?.username ||
+    t('pages.app.home.notLoggedIn'),
 );
 
 /** 后端本地存储只返回站点相对路径，H5 与原生包都要补上 API 基址后才能显示 */
@@ -156,7 +160,7 @@ const fatalMessage = computed(
     stats.unread.error ||
     entryError.value ||
     recentError.value ||
-    '工作台加载失败，请稍后重试。',
+    t('pages.app.home.fatalError'),
 );
 
 /**
@@ -292,7 +296,9 @@ function entryKey(item: WorkspaceEntry) {
 }
 
 function subtitleOf(item: MobileTaskSummary) {
-  const initiator = item.createByName ? ` · 发起人 ${item.createByName}` : '';
+  const initiator = item.createByName
+    ? t('pages.app.home.initiatorSuffix', { name: item.createByName })
+    : '';
   return `${item.flowName} · ${item.nodeName}${initiator}`;
 }
 
@@ -338,14 +344,18 @@ onUnmounted(() => {
       <div class="home">
         <section class="identity">
           <span class="identity__avatar">
-            <img v-if="avatarSrc" :src="avatarSrc" alt="用户头像" />
+            <img
+              v-if="avatarSrc"
+              :src="avatarSrc"
+              :alt="t('pages.app.common.userAvatar')"
+            />
             <Icon v-else name="user-o" size="26" />
           </span>
           <div class="identity__texts">
             <p class="identity__greeting">{{ greeting }}</p>
             <h2 class="identity__name">{{ displayName }}</h2>
             <p class="identity__dept">
-              {{ session.userInfo?.deptName || '未设置部门' }}
+              {{ session.userInfo?.deptName || t('pages.app.common.noDept') }}
             </p>
           </div>
         </section>
@@ -363,7 +373,7 @@ onUnmounted(() => {
         />
 
         <template v-else>
-          <section class="stats" aria-label="我的数据">
+          <section class="stats" :aria-label="t('pages.app.home.statsAria')">
             <ul class="stats__list">
               <li v-for="item in statItems" :key="item.key" class="stat">
                 <RouterLink class="stat__link" :to="item.to">
@@ -386,31 +396,33 @@ onUnmounted(() => {
                   v-if="stats[item.key].error"
                   class="stat__retry"
                   type="button"
-                  :aria-label="`重新加载${item.label}`"
+                  :aria-label="
+                    t('pages.app.home.retryAria', { label: item.label })
+                  "
                   @click="retryStat(item.key)"
                 >
-                  重试
+                  {{ t('pages.app.home.retry') }}
                 </button>
               </li>
             </ul>
           </section>
 
-          <MudSectionTitle title="快捷入口" />
+          <MudSectionTitle :title="t('pages.app.home.quickEntries')" />
           <p v-if="entryError" class="section-error" role="status">
             <span>{{ entryError }}</span>
             <button
               class="section-error__retry"
               type="button"
-              aria-label="重新加载快捷入口"
+              :aria-label="t('pages.app.home.reloadEntriesAria')"
               @click="loadEntries"
             >
-              重试
+              {{ t('pages.app.home.retry') }}
             </button>
           </p>
           <nav
             v-else-if="shortcuts.length"
             class="entries"
-            aria-label="快捷入口"
+            :aria-label="t('pages.app.home.quickEntriesAria')"
           >
             <RouterLink
               v-for="item in shortcuts"
@@ -429,14 +441,14 @@ onUnmounted(() => {
           </nav>
           <MudEmptyState
             v-else
-            description="当前账号还没有被授权的移动端菜单。"
+            :description="t('pages.app.home.noEntriesDesc')"
             icon="apps-o"
-            title="暂无可用入口"
+            :title="t('pages.app.home.noEntriesTitle')"
           />
 
           <MudSectionTitle
-            action="查看全部"
-            title="最近处理"
+            :action="t('pages.app.home.viewAll')"
+            :title="t('pages.app.home.recent')"
             @action="goDoneList"
           />
           <p
@@ -448,10 +460,10 @@ onUnmounted(() => {
             <button
               class="section-error__retry"
               type="button"
-              aria-label="重新加载最近处理"
+              :aria-label="t('pages.app.home.reloadRecentAria')"
               @click="loadRecent"
             >
-              重试
+              {{ t('pages.app.home.retry') }}
             </button>
           </p>
           <div v-else-if="recent.length" class="recent">
@@ -475,9 +487,9 @@ onUnmounted(() => {
           </div>
           <MudEmptyState
             v-else
-            description="你还没有办理过的流程。"
+            :description="t('pages.app.home.noRecentDesc')"
             icon="records-o"
-            title="暂无处理记录"
+            :title="t('pages.app.home.noRecentTitle')"
           />
         </template>
       </div>

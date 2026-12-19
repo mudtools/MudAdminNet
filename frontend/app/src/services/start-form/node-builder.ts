@@ -9,6 +9,7 @@ import type {
   StartFormValidateRule,
 } from './types.js';
 
+import { $t as t } from '@/locales';
 import {
   CONTROL_CONDITIONS,
   CONTROL_METHODS,
@@ -287,7 +288,9 @@ function buildNodes(rules: unknown[], context: BuildContext): StartFormNode[] {
       optionSource: resolution.optionSource,
       options: resolution.options,
       path,
-      placeholder: textOf(props.placeholder) || `请填写${title}`,
+      placeholder:
+        textOf(props.placeholder) ||
+        t('pages.app.start.validation.placeholderDefault', { title }),
       required,
       step: numberOf(props.step),
       title,

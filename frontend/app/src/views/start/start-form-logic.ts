@@ -21,6 +21,7 @@ import type {
   WorkflowOnlineStartRequest,
 } from '@mud/workflow/core';
 
+import { $t as t } from '@/locales';
 import {
   applyStartFormFormulas,
   evaluateLinkage,
@@ -33,9 +34,6 @@ import {
   getWorkflowTaskErrorCode,
   WORKFLOW_REVISION_CONFLICT,
 } from '@mud/workflow/core';
-
-/** 业务表单在移动端不可填写的统一提示。 */
-export const START_FORM_BUSINESS_HINT = '该流程使用业务表单，请在电脑端发起。';
 
 /** 发起幂等键前缀（与任务办理的 `mud-workflow:` 家族保持同一命名空间）。 */
 export const START_IDEMPOTENCY_PREFIX = 'mud-workflow:start';
@@ -59,8 +57,8 @@ export function describeBusinessForm(
 ): string {
   const name = (item.flowName ?? '').trim();
   return name
-    ? `「${name}」使用业务表单，请在电脑端发起。`
-    : START_FORM_BUSINESS_HINT;
+    ? t('pages.app.start.businessHintWithName', { name })
+    : t('pages.app.start.businessHint');
 }
 
 /**
@@ -72,6 +70,7 @@ export function describeBusinessForm(
  * - 发起：`该流程未绑定在线表单，请使用业务页面发起`
  * - 表单准备：`业务表单不支持在线发起`
  */
+// i18n-ignore 匹配后端业务表单拒绝文案的中文特征
 const BUSINESS_FORM_REJECTION_PATTERNS = [
   /业务表单/,
   /未绑定在线表单/,
@@ -108,11 +107,11 @@ export function createStartIdempotencyKey(
   const id = String(definitionId).trim();
   const attempt = attemptId.trim();
   if (!id || !attempt) {
-    throw new Error('流程定义与发起尝试标识均不能为空');
+    throw new Error(t('pages.app.start.errors.idempotencyRequired'));
   }
   const key = `${START_IDEMPOTENCY_PREFIX}:${id}:${attempt}`;
   if (key.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
-    throw new Error('发起幂等键不能超过 128 个字符');
+    throw new Error(t('pages.app.start.errors.idempotencyTooLong'));
   }
   return key;
 }
@@ -199,7 +198,13 @@ export function collectUnsupportedRequiredFields(
     if (node.hidden || linkage[node.field]?.hidden) continue;
     if (node.control !== 'unsupported') continue;
     if (node.required || linkage[node.field]?.required === true) {
-      result.push(`${node.title}（${node.unsupportedReason ?? '暂不支持'}）`);
+      result.push(
+        t('pages.app.start.unsupported.item', {
+          reason:
+            node.unsupportedReason ?? t('pages.app.start.unsupported.fallback'),
+          title: node.title,
+        }),
+      );
     }
   }
   return result;
@@ -234,16 +239,16 @@ export function startFailureMessage(
   kind: StartFailureKind = classifyStartFailure(error),
 ): string {
   if (kind === 'revision') {
-    return '流程已更新，请返回发起列表重新打开后再提交。';
+    return t('pages.app.start.failure.revision');
   }
   if (kind === 'access') {
-    return '该流程的发起权限已变更，请刷新后重试。';
+    return t('pages.app.start.failure.access');
   }
   if (
     error instanceof BusinessException ||
     error instanceof UnauthorizedException
   ) {
-    return error.message || '流程发起失败，请稍后重试。';
+    return error.message || t('pages.app.start.failure.default');
   }
   return errorMessage(error);
 }

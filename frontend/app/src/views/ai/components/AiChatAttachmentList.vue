@@ -2,6 +2,7 @@
 import type { AiPendingAttachment } from '@mud/core/ai';
 
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 const { items, labelOf } = defineProps<{
   items: AiPendingAttachment[];
@@ -31,15 +32,23 @@ const emit = defineEmits<{
       <button
         v-if="item.status === 'error'"
         class="ai-attachment__btn"
-        :aria-label="`重试上传 ${item.name}`"
+        :aria-label="
+          t('pages.app.ai.attachments.retryUploadAria', {
+            name: item.name,
+          })
+        "
         type="button"
         @click="emit('retry', item.uid)"
       >
-        重试
+        {{ t('pages.app.common.retry') }}
       </button>
       <button
         class="ai-attachment__btn"
-        :aria-label="`移除附件 ${item.name}`"
+        :aria-label="
+          t('pages.app.ai.attachments.removeAria', {
+            name: item.name,
+          })
+        "
         type="button"
         @click="emit('remove', item.uid)"
       >

@@ -39,6 +39,7 @@ import type {
 } from '@mud/workflow/core';
 
 import { APP_CLIENT_ID, APP_VERSION } from '@/config';
+import { $t as t } from '@/locales';
 import { BusinessException, ContentTypeEnum } from '@mud/contracts/http';
 
 export interface LoginParams {
@@ -152,7 +153,7 @@ export function mapMobileMessage(raw: RawMobileMessage): MobileMessage {
     message,
     messageId: String(raw.messageId),
     path: raw.path,
-    title: raw.title || message || '系统消息',
+    title: raw.title || message || t('pages.app.errors.systemMessage'),
     type: raw.type ?? 'notice',
   };
 }
@@ -209,10 +210,13 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         },
       );
       if (!result?.access_token) {
-        throw new Error('登录响应缺少访问令牌。');
+        throw new Error(t('pages.app.errors.missingAccessToken'));
       }
       if (result.client_id && result.client_id !== APP_CLIENT_ID) {
-        throw new BusinessException(403, '当前账号无权访问移动端。');
+        throw new BusinessException(
+          403,
+          t('pages.app.errors.mobileAccessForbidden'),
+        );
       }
       return result;
     },
@@ -341,7 +345,7 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         result?.processInstanceId === undefined ||
         result.processInstanceId === null
       ) {
-        throw new Error('发起流程响应缺少实例 ID。');
+        throw new Error(t('pages.app.errors.missingInstanceId'));
       }
       return {
         instanceId: String(result.processInstanceId),
@@ -429,7 +433,9 @@ export function createMobileApi(client: ApplicationRuntime['http']) {
         },
       );
       if (!result?.ossId) {
-        throw new Error(`附件「${file.name}」上传响应缺少文件 ID。`);
+        throw new Error(
+          t('pages.app.errors.missingUploadFileId', { name: file.name }),
+        );
       }
       return {
         name: result.fileName || file.name,

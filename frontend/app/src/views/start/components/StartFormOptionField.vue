@@ -13,6 +13,7 @@ import { Button, Icon, Loading } from '@/adapters/mobile-ui';
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudSheet from '@/components/MudSheet.vue';
 import SelectorSheet from '@/components/SelectorSheet.vue';
+import { $t as t } from '@/locales';
 import { createAppHandlerSelectorSource } from '@/services/handler-select-source';
 import {
   loadDictOptions,
@@ -45,7 +46,10 @@ const source = computed<StartFormOptionSource>(
 );
 const isHandler = computed(() => source.value.kind === 'handler');
 const handlerType = computed(() =>
-  source.value.kind === 'handler' ? source.value.handlerType : '用户',
+  source.value.kind === 'handler'
+    ? source.value.handlerType
+    : // i18n-ignore 后端办理人类型枚举值
+      ('用户' as const),
 );
 /** 办理人走通用选择器，交互与缓存均在 Sheet/内核内完成。 */
 const handlerSource = computed(() =>
@@ -92,7 +96,9 @@ function labelOf(value: StartFormOptionValue) {
 }
 
 const summary = computed(() =>
-  selectedValues.value.map((value) => labelOf(value)).join('、'),
+  selectedValues.value
+    .map((value) => labelOf(value))
+    .join(t('pages.app.start.form.separator')),
 );
 
 function toggle(value: StartFormOptionValue) {
@@ -214,11 +220,15 @@ onMounted(() => void loadOptions());
         :initial-keys="handlerInitialKeys"
         :mode="node.multiple ? 'multiple' : 'single'"
         :source="handlerSource"
-        :title="`选择${node.title}`"
+        :title="t('pages.app.start.form.chooseTitle', { title: node.title })"
         @finish="onHandlerFinish"
       />
 
-      <MudSheet v-else v-model="sheetOpen" :title="`选择${node.title}`">
+      <MudSheet
+        v-else
+        v-model="sheetOpen"
+        :title="t('pages.app.start.form.chooseTitle', { title: node.title })"
+      >
         <p v-if="loadError" class="start-form-options__error" role="alert">
           {{ loadError }}
           <button
@@ -226,7 +236,7 @@ onMounted(() => void loadOptions());
             type="button"
             @click="loadOptions()"
           >
-            重试
+            {{ t('pages.app.common.retry') }}
           </button>
         </p>
         <div v-else-if="loading" class="start-form-options__loading">
@@ -254,9 +264,9 @@ onMounted(() => void loadOptions());
         </div>
         <MudEmptyState
           v-else
-          description="服务端未返回可选项"
+          :description="t('pages.app.start.form.noOptionsDescription')"
           icon="search"
-          title="暂无可选项"
+          :title="t('pages.app.start.form.noOptionsTitle')"
         />
         <Button
           v-if="node.multiple"
@@ -265,7 +275,7 @@ onMounted(() => void loadOptions());
           type="primary"
           @click="sheetOpen = false"
         >
-          完成
+          {{ t('pages.app.common.done') }}
         </Button>
       </MudSheet>
     </template>

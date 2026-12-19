@@ -5,6 +5,7 @@ import { computed } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
 import MudCard from '@/components/MudCard.vue';
+import { $t as t } from '@/locales';
 import {
   createStartFormRow,
   evaluateLinkage,
@@ -114,9 +115,16 @@ function removeRow(node: StartFormNode, index: number) {
           class="start-form-nodes__row"
         >
           <header class="start-form-nodes__row-head">
-            <span>第 {{ index + 1 }} 行</span>
+            <span>
+              {{ t('pages.app.start.form.rowLabel', { index: index + 1 }) }}
+            </span>
             <button
-              :aria-label="`删除${node.title}第 ${index + 1} 行`"
+              :aria-label="
+                t('pages.app.start.form.removeRowAria', {
+                  index: index + 1,
+                  title: node.title,
+                })
+              "
               class="start-form-nodes__row-remove"
               :disabled="disabled"
               type="button"
@@ -140,7 +148,7 @@ function removeRow(node: StartFormNode, index: number) {
           @click="addRow(node)"
         >
           <Icon name="plus" size="14" />
-          添加一行
+          {{ t('pages.app.start.form.addRow') }}
         </button>
       </section>
 

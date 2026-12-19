@@ -10,19 +10,35 @@ import { brandTokens } from '@mud/styles/theme';
 export interface ThemePreset {
   color: string;
   id: string;
-  name: string;
+  nameKey: string;
 }
 
 /** 预置皮肤色：默认色取共享令牌，避免与 @mud/styles 出现两套真相。 */
 export const THEME_PRESETS: ThemePreset[] = [
-  { color: brandTokens.primary, id: 'default', name: '默认蓝' },
-  { color: '#4f46e5', id: 'indigo', name: '靛蓝' },
-  { color: '#7c3aed', id: 'violet', name: '紫' },
-  { color: '#0d9488', id: 'teal', name: '青' },
-  { color: '#16a34a', id: 'green', name: '绿' },
-  { color: '#f97316', id: 'orange', name: '橙' },
-  { color: '#e11d48', id: 'rose', name: '玫红' },
-  { color: '#334155', id: 'slate', name: '石墨' },
+  {
+    color: brandTokens.primary,
+    id: 'default',
+    nameKey: 'pages.app.profile.themes.default',
+  },
+  {
+    color: '#4f46e5',
+    id: 'indigo',
+    nameKey: 'pages.app.profile.themes.indigo',
+  },
+  {
+    color: '#7c3aed',
+    id: 'violet',
+    nameKey: 'pages.app.profile.themes.violet',
+  },
+  { color: '#0d9488', id: 'teal', nameKey: 'pages.app.profile.themes.teal' },
+  { color: '#16a34a', id: 'green', nameKey: 'pages.app.profile.themes.green' },
+  {
+    color: '#f97316',
+    id: 'orange',
+    nameKey: 'pages.app.profile.themes.orange',
+  },
+  { color: '#e11d48', id: 'rose', nameKey: 'pages.app.profile.themes.rose' },
+  { color: '#334155', id: 'slate', nameKey: 'pages.app.profile.themes.slate' },
 ];
 
 const state = reactive({

@@ -14,6 +14,7 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import {
   dictLabel,
   dictStatusClass,
@@ -36,11 +37,11 @@ import { formatFileSize } from '@mud/foundation/document';
  */
 type ScopeValue = 'favorite' | 'mine' | 'shared';
 
-const SCOPES: { label: string; value: ScopeValue }[] = [
-  { label: '我的', value: 'mine' },
-  { label: '共享给我', value: 'shared' },
-  { label: '我的收藏', value: 'favorite' },
-];
+const SCOPES = computed<{ label: string; value: ScopeValue }[]>(() => [
+  { label: t('pages.app.documents.list.scopeMine'), value: 'mine' },
+  { label: t('pages.app.documents.list.scopeShared'), value: 'shared' },
+  { label: t('pages.app.documents.list.scopeFavorite'), value: 'favorite' },
+]);
 
 const router = useRouter();
 const api = useDocumentApi();
@@ -150,17 +151,25 @@ async function handleFile(event: Event) {
   input.value = '';
   if (!file) return;
   if (!network.online) {
-    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    showToast({
+      message: t('pages.app.common.networkOfflineBanner'),
+      type: 'fail',
+    });
     return;
   }
   if (!categoryId.value) {
-    showToast({ message: '请先在管理端创建文档分类', type: 'fail' });
+    showToast({
+      message: t('pages.app.documents.list.categoryRequired'),
+      type: 'fail',
+    });
     return;
   }
   const maxBytes = Number(policy.value?.maxUploadBytes) || 100 * 1024 * 1024;
   if (file.size > maxBytes) {
     showToast({
-      message: `文件不能超过 ${formatFileSize(maxBytes)}`,
+      message: t('pages.app.documents.list.fileTooLarge', {
+        size: formatFileSize(maxBytes),
+      }),
       type: 'fail',
     });
     return;
@@ -173,7 +182,7 @@ async function handleFile(event: Event) {
       file,
       tagIds: [],
     });
-    showToast({ message: '上传成功' });
+    showToast({ message: t('pages.app.documents.list.uploadSuccess') });
     await load(true);
   } catch (error) {
     showToast({ message: errorMessage(error, network.online), type: 'fail' });
@@ -217,12 +226,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage back title="文档中心">
+  <MudPage back :title="t('pages.app.documents.list.title')">
     <template #header-right>
       <RouterLink
         class="doc-header-link"
         :to="{ name: 'documents-recycle' }"
-        aria-label="打开我的回收站"
+        :aria-label="t('pages.app.documents.list.recycleAria')"
       >
         <Icon name="delete-o" size="20" />
       </RouterLink>
@@ -233,12 +242,16 @@ onBeforeUnmount(() => {
         <MudSearchBar
           v-model="keyword"
           class="doc-search"
-          placeholder="搜索名称或编号"
+          :placeholder="t('pages.app.documents.list.searchPlaceholder')"
           @search="reset"
         />
         <button
           class="doc-upload"
-          :aria-label="uploading ? '正在上传' : '上传文档'"
+          :aria-label="
+            uploading
+              ? t('pages.app.documents.list.uploading')
+              : t('pages.app.documents.list.upload')
+          "
           :disabled="uploading"
           type="button"
           @click="triggerUpload"
@@ -294,21 +307,23 @@ onBeforeUnmount(() => {
       </div>
       <MudEmptyState
         v-else-if="!loading"
-        description="换个关键词或范围试试，也可以直接上传新文档。"
+        :description="t('pages.app.documents.list.emptyDescription')"
         icon="description"
-        title="暂无文档"
+        :title="t('pages.app.documents.list.emptyTitle')"
       />
 
       <List
         :error="!!loadError && items.length > 0"
-        :error-text="loadError || '加载失败，点击重试'"
+        :error-text="loadError || t('pages.app.common.loadFailedRetry')"
         :finished="finished"
         :immediate-check="false"
         :loading="loading"
-        finished-text="没有更多文档"
+        :finished-text="t('pages.app.documents.list.noMore')"
         @load="load()"
       />
-      <p v-if="total > 0" class="doc-footer">共 {{ total }} 个文档</p>
+      <p v-if="total > 0" class="doc-footer">
+        {{ t('pages.app.documents.list.total', { total }) }}
+      </p>
     </MudPullRefresh>
   </MudPage>
 </template>

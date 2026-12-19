@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import MudErrorState from '@/components/MudErrorState.vue';
+import { $t as t } from '@/locales';
 import { useNetwork } from '@/utils/inject';
 import { resolveAppRedirect } from '@/utils/route';
 
@@ -26,9 +27,9 @@ function retry() {
   <main class="offline-page">
     <MudErrorState
       offline
-      message="应用会持续监听网络状态，恢复连接后点击重试即可回到原页面。"
-      retry-text="重试"
-      title="网络连接已断开"
+      :message="t('pages.app.errors.offlineMessage')"
+      :retry-text="t('pages.app.errors.offlineRetry')"
+      :title="t('pages.app.errors.offlineTitle')"
       @retry="retry"
     />
   </main>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { useNetwork } from '@/utils/inject';
 
 const network = useNetwork();
@@ -13,7 +14,7 @@ const network = useNetwork();
     aria-live="polite"
   >
     <Icon name="warning-o" />
-    <span>网络已断开，请恢复连接后重试</span>
+    <span>{{ t('pages.app.common.networkOfflineBanner') }}</span>
   </div>
 </template>
 

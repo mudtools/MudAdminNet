@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 withDefaults(defineProps<{ modelValue: string; placeholder?: string }>(), {
-  placeholder: '搜索',
+  placeholder: '',
 });
 
 defineEmits<{
@@ -16,9 +17,9 @@ defineEmits<{
     <Icon class="mud-search-bar__icon" name="search" size="18" />
     <input
       class="mud-search-bar__input"
-      :aria-label="placeholder"
+      :aria-label="placeholder || t('pages.app.common.search')"
       enterkeyhint="search"
-      :placeholder="placeholder"
+      :placeholder="placeholder || t('pages.app.common.search')"
       type="search"
       :value="modelValue"
       @input="
@@ -29,7 +30,7 @@ defineEmits<{
     <button
       v-if="modelValue"
       class="mud-search-bar__clear"
-      aria-label="清空搜索"
+      :aria-label="t('pages.app.common.clearSearch')"
       type="button"
       @click="$emit('update:modelValue', '')"
     >

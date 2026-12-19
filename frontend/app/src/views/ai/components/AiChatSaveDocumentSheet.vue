@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 
 import MudSheet from '@/components/MudSheet.vue';
+import { $t as t } from '@/locales';
 
 const props = defineProps<{
   busy: boolean;
@@ -20,8 +21,8 @@ const emit = defineEmits<{
 
 const hint = computed(() =>
   props.tableCount === 0
-    ? '本条回答中没有表格，暂不支持导出 Excel。'
-    : `检测到 ${props.tableCount} 个表格，导出 Excel 时每个表格一个工作表。`,
+    ? t('pages.app.ai.save.noTablesHint')
+    : t('pages.app.ai.save.tablesHint', { count: props.tableCount }),
 );
 
 const canSubmit = computed(() => !props.busy && !!props.title.trim());
@@ -30,17 +31,17 @@ const canSubmit = computed(() => !props.busy && !!props.title.trim());
 <template>
   <MudSheet
     :model-value="props.modelValue"
-    title="保存为文档"
+    :title="t('pages.app.ai.save.title')"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="ai-save">
       <label class="ai-save__field">
-        <span class="ai-save__label">标题</span>
+        <span class="ai-save__label">{{ t('pages.app.ai.save.label') }}</span>
         <input
           :value="props.title"
           class="ai-save__input"
           maxlength="120"
-          placeholder="请输入文档标题"
+          :placeholder="t('pages.app.ai.save.placeholder')"
           @input="
             emit('update:title', ($event.target as HTMLInputElement).value)
           "
@@ -72,7 +73,11 @@ const canSubmit = computed(() => !props.busy && !!props.title.trim());
         type="button"
         @click="emit('submit')"
       >
-        {{ props.busy ? '保存中…' : '保存为草稿' }}
+        {{
+          props.busy
+            ? t('pages.app.ai.save.saving')
+            : t('pages.app.ai.save.submit')
+        }}
       </button>
     </div>
   </MudSheet>

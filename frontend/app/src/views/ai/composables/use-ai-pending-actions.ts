@@ -5,6 +5,7 @@ import type { AiPendingActionRow } from '@mud/core/ai';
 import type { AiChatRuntime } from './use-ai-runtime';
 
 import { Dialog, showToast } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { pendingCompleteRows, pendingStartRows } from '@mud/core/ai';
 
@@ -37,12 +38,14 @@ export function useAiPendingActions(
   function pendingConfirmLabel(action: AiPendingAction) {
     const kind = pendingActionKind(action);
     if (kind === 'workflow_start') {
-      return '确认发起';
+      return t('pages.app.ai.pending.confirmStart');
     }
     if (kind === 'workflow_complete') {
-      return '确认办理';
+      return t('pages.app.ai.pending.confirmComplete');
     }
-    return action.format === 'xlsx' ? '确认生成 Excel' : '确认生成 Word';
+    return action.format === 'xlsx'
+      ? t('pages.app.ai.pending.confirmExcel')
+      : t('pages.app.ai.pending.confirmWord');
   }
 
   /** AI 提案：模型只提议，用户确认后由服务端执行；按种类展示结果。 */
@@ -58,14 +61,23 @@ export function useAiPendingActions(
         return;
       }
       if (!result.success) {
-        showToast({ message: result.message || '执行失败', type: 'fail' });
+        showToast({
+          message: result.message || t('pages.app.ai.pending.failed'),
+          type: 'fail',
+        });
         return;
       }
       if (kind === 'document' && result.billCode) {
-        await askOpenDocument(result.billCode, '文档已生成');
+        await askOpenDocument(
+          result.billCode,
+          t('pages.app.ai.pending.documentGenerated'),
+        );
         return;
       }
-      showToast({ message: result.message || '已完成', type: 'success' });
+      showToast({
+        message: result.message || t('pages.app.ai.pending.completed'),
+        type: 'success',
+      });
     } catch (caught) {
       showToast({
         message: errorMessage(caught, deps.network?.online ?? true),
@@ -77,7 +89,7 @@ export function useAiPendingActions(
   async function cancelPending() {
     try {
       await chat.cancelPendingAction();
-      showToast({ message: '已取消生成' });
+      showToast({ message: t('pages.app.ai.pending.cancelled') });
     } catch (caught) {
       showToast({
         message: errorMessage(caught, deps.network?.online ?? true),
@@ -90,9 +102,9 @@ export function useAiPendingActions(
   async function askOpenDocument(documentId: ID, title: string) {
     try {
       await Dialog.confirm({
-        cancelButtonText: '留在对话',
-        confirmButtonText: '查看文档',
-        message: '是否立即查看生成的文档？',
+        cancelButtonText: t('pages.app.ai.pending.stayInChat'),
+        confirmButtonText: t('pages.app.ai.pending.viewDocument'),
+        message: t('pages.app.ai.pending.openDocumentQuestion'),
         title,
       });
     } catch {

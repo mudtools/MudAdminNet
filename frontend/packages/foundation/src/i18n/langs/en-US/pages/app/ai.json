@@ -1,0 +1,152 @@
+{
+  "title": "AI Chat",
+  "offlineNotice": "You are offline. Reconnect to continue the conversation.",
+  "header": {
+    "history": "History",
+    "fallbackTitle": "AI Chat",
+    "switchModelAria": "Switch model",
+    "modelFallback": "Model",
+    "newSession": "New Session",
+    "contextUsage": "Context {percent}%",
+    "degraded": "Model call failed. Fallen back to {model}",
+    "dismissDegradedAria": "Dismiss fallback notice"
+  },
+  "message": {
+    "welcomeFallback": "Hello, how can I help you?",
+    "knowledgeScopeHint": "Answers will prioritize content from {scope}",
+    "knowledgeScopeName": "\"{name}\"",
+    "currentKnowledge": "the current knowledge base",
+    "reasoning": "Thinking Process",
+    "imageAttachment": "Image attachment",
+    "attachment": "Attachment",
+    "stopped": "Generation stopped",
+    "copyQuestionAria": "Copy question",
+    "copyAnswerAria": "Copy answer",
+    "copy": "Copy",
+    "saveAsDocumentAria": "Save as document",
+    "saveAsDocument": "Save as Document",
+    "regenerateAria": "Regenerate answer",
+    "regenerate": "Regenerate",
+    "citation": "Citation: {name}"
+  },
+  "composer": {
+    "pickAttachmentAria": "Select attachment",
+    "inputAria": "Enter your question",
+    "placeholder": "Enter your question...",
+    "stop": "Stop",
+    "send": "Send"
+  },
+  "history": {
+    "title": "Chat History",
+    "emptyTitle": "No Chat History Yet",
+    "newSessionTitle": "New Session",
+    "turnCount": "{count} turns",
+    "deleteAria": "Delete session {title}"
+  },
+  "model": {
+    "title": "Select Model",
+    "visionTag": "Vision"
+  },
+  "pageState": {
+    "description": "Please contact the administrator to add and enable a model in \"AI Model Configuration\".",
+    "title": "AI Assistant Not Ready"
+  },
+  "pending": {
+    "confirmStart": "Confirm Start",
+    "confirmComplete": "Confirm Handling",
+    "confirmExcel": "Confirm Excel Generation",
+    "confirmWord": "Confirm Word Generation",
+    "failed": "Execution failed",
+    "completed": "Completed",
+    "cancelled": "Generation cancelled",
+    "stayInChat": "Stay in Chat",
+    "viewDocument": "View Document",
+    "openDocumentQuestion": "View the generated document now?",
+    "documentGenerated": "Document generated"
+  },
+  "save": {
+    "noTablesHint": "This answer contains no tables, so Excel export is not supported.",
+    "tablesHint": "Detected {count} tables. Each table becomes one worksheet when exporting to Excel.",
+    "title": "Save as Document",
+    "label": "Title",
+    "placeholder": "Enter document title",
+    "submit": "Save as Draft",
+    "saving": "Saving...",
+    "saved": "Saved as document"
+  },
+  "usage": {
+    "title": "Context Usage",
+    "used": "Used about {tokens} tokens (estimated)",
+    "budget": "Budget used {percent}%, remaining {remain}%",
+    "budgetLimit": "Budget limit {limit} characters (same basis as history trimming)",
+    "compacted": "History trimmed. Summary uses {tokens} tokens.",
+    "nearLimit": "Context is approaching the limit. Consider starting a new session.",
+    "emptyDescription": "Send your first message to view context usage.",
+    "emptyTitle": "No Usage Data"
+  },
+  "runtime": {
+    "quotaUnlimited": "Today's quota: Unlimited",
+    "quotaRemaining": "Remaining today: {calls} calls / {tokens} tokens",
+    "fallbackModel": "Fallback Model",
+    "switchAgentTitle": "Switch Agent",
+    "switchAgentConfirm": "Switching agents will clear the current conversation. Continue?",
+    "switchModelTitle": "Switch Model",
+    "switchModelConfirm": "Switching models will start a new session. Previous sessions are kept in history."
+  },
+  "attachments": {
+    "consentTitle": "Confirm Before Sending Attachments",
+    "consentButton": "Agree and Continue",
+    "consentMessage": "The selected attachments will be sent to the third-party model provider with this question to generate an answer.\nDo not upload files containing secrets, ID numbers, customer privacy or other sensitive information.",
+    "visionUnsupported": "The current model does not support image input. Please send documents instead.",
+    "notAdded": "Attachment not added",
+    "uploading": "Uploading...",
+    "retryUploadAria": "Retry upload {name}",
+    "removeAria": "Remove attachment {name}"
+  },
+  "navigation": {
+    "knowledgeTitle": "Knowledge Base · {name}",
+    "knowledgeQaTitle": "Knowledge Base Q&A",
+    "emptyScoped": "No chat history in the current scope. Switch agents or start a new session.",
+    "emptyDefault": "Sessions will appear here after you send the first message in a chat.",
+    "askLibraryTitle": "Ask This Library",
+    "askLibraryConfirm": "A new conversation with the current knowledge base will start. The current conversation is kept in history.",
+    "stopGeneratingFirst": "Please stop the current generation first",
+    "deleteTitle": "Delete Session",
+    "deleteConfirm": "Delete \"{title}\"? This cannot be undone.",
+    "deleteFailed": "Failed to delete session",
+    "switchSessionTitle": "Switch Session",
+    "switchSessionConfirm": "Opening a history session will leave the current conversation. Continue?",
+    "scopeKnowledge": "Knowledge Base",
+    "scopeAgent": "Agent"
+  },
+  "citation": {
+    "title": "Citation Snippet",
+    "meta": "{knowledge} · {file} · Chunk {chunk}",
+    "openSource": "View Original",
+    "copySnippet": "Copy Snippet"
+  },
+  "knowledge": {
+    "title": "AI Knowledge Base",
+    "noPermissionTitle": "No Access",
+    "noPermissionDescription": "This account does not have the \"Knowledge Base Browse\" permission (ai:knowledge:apply) and cannot browse knowledge bases. Please contact the administrator to grant it in role permissions, then re-enter.",
+    "recheck": "Recheck",
+    "stillNoPermission": "Still missing the {permission} permission",
+    "emptyTitle": "No Knowledge Bases Available",
+    "emptyDescription": "Once an administrator creates and enables a knowledge base in the console, browsable catalogs will appear here.",
+    "readyCount": "{ready} / {total} documents ready",
+    "knowledgeFallbackTitle": "Knowledge Base",
+    "noDescription": "No description",
+    "askLibrary": "Ask This Library",
+    "readAclDenied": "Original document reading is not granted for this knowledge base. Only the catalog and document list can be browsed.",
+    "readPermissionDenied": "This account does not have the \"Knowledge Base Read\" permission (ai:knowledge:read). Only the catalog and document list can be browsed.",
+    "docsEmptyTitle": "No Available Documents",
+    "docsEmptyDescription": "Documents will appear here after parsing and vectorization complete.",
+    "chunkCount": "{count} chunks",
+    "downloadAria": "Download {name}",
+    "downloading": "Downloading",
+    "download": "Download",
+    "downloadFileNameFallback": "knowledge-document",
+    "knowledgeNotFound": "Knowledge base not found. It may have been deleted or you lack access.",
+    "documentNotFound": "Knowledge document not found. It may have been reindexed or permissions changed."
+  }
+}

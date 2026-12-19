@@ -1,0 +1,18 @@
+{
+  "title": "登录设备",
+  "offlineLoadError": "网络已断开，无法加载设备列表。",
+  "revokeConfirm": "确定移除“{name}”的登录状态吗？",
+  "revokeTitle": "移除设备",
+  "revoked": "设备已移除",
+  "note": "按设备撤销其他登录状态，当前设备不可撤销。移动端设备 ID 与 PC 端完全隔离。",
+  "current": "本机",
+  "currentDevice": "当前设备",
+  "emptyDescription": "当前账号没有在线设备记录。",
+  "emptyTitle": "暂无设备记录",
+  "listTitle": "已登录设备",
+  "listSubtitle": "共 {count} 台",
+  "currentTag": "当前",
+  "loginTime": "登录时间：{time}",
+  "removeAria": "移除 {name} 的登录状态",
+  "remove": "移除"
+}

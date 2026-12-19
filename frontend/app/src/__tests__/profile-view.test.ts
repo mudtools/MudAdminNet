@@ -10,7 +10,7 @@ import {
   initAppTheme,
   THEME_PRESETS,
 } from '@/composables/use-theme';
-import { i18n } from '@/locales';
+import { i18n, $t as t } from '@/locales';
 import { eventBusKey, networkKey, sessionKey } from '@/types/injection';
 import { createAppEventBus } from '@/utils/event-bus';
 import ProfileView from '@/views/profile/ProfileView.vue';
@@ -175,7 +175,7 @@ describe('移动端我的页面', () => {
       true,
     );
     expect(items[0]?.getAttribute('aria-label')).toBe(
-      `主题色：${THEME_PRESETS[0]?.name}`,
+      `主题色：${t(THEME_PRESETS[0]?.nameKey ?? '')}`,
     );
     expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
       'true',
@@ -200,7 +200,9 @@ describe('移动端我的页面', () => {
     expect(items[0]?.getAttribute('aria-checked')).toBe('false');
     expect(items[3]?.getAttribute('aria-checked')).toBe('true');
     expect(items[3]?.classList.contains('is-active')).toBe(true);
-    expect(root.textContent).toContain(`主题色 · ${THEME_PRESETS[3]?.name}`);
+    expect(root.textContent).toContain(
+      `主题色 · ${t(THEME_PRESETS[3]?.nameKey ?? '')}`,
+    );
     expect(
       (preferences.current as { theme: { colorPrimary: string } }).theme
         .colorPrimary,

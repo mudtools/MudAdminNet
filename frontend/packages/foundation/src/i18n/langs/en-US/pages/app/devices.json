@@ -1,0 +1,18 @@
+{
+  "title": "Signed-in Devices",
+  "offlineLoadError": "Network disconnected. Unable to load devices.",
+  "revokeConfirm": "Revoke the sign-in state of \"{name}\"?",
+  "revokeTitle": "Remove Device",
+  "revoked": "Device removed",
+  "note": "Revoke other sign-in states by device. The current device cannot be revoked. The mobile device ID is fully isolated from the PC side.",
+  "current": "This Device",
+  "currentDevice": "Current Device",
+  "emptyDescription": "This account has no online device records.",
+  "emptyTitle": "No device records",
+  "listTitle": "Signed-in Devices",
+  "listSubtitle": "{count} devices",
+  "currentTag": "Current",
+  "loginTime": "Signed in at: {time}",
+  "removeAria": "Remove the sign-in state of {name}",
+  "remove": "Remove"
+}

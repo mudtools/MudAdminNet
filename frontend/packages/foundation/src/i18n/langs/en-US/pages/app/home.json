@@ -1,0 +1,33 @@
+{
+  "stats": {
+    "pending": "To Do",
+    "unread": "Unread",
+    "doneWeek": "Done This Week"
+  },
+  "shortcuts": {
+    "messages": "Message Center",
+    "devices": "Signed-in Devices"
+  },
+  "greetings": {
+    "night": "Good night",
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening"
+  },
+  "notLoggedIn": "Not signed in",
+  "fatalError": "Workspace failed to load. Please retry later.",
+  "initiatorSuffix": " · Initiator {name}",
+  "statsAria": "My Data",
+  "retryAria": "Reload {label}",
+  "retry": "Retry",
+  "quickEntries": "Quick Access",
+  "reloadEntriesAria": "Reload quick access",
+  "quickEntriesAria": "Quick Access",
+  "noEntriesDesc": "This account has no authorized mobile menus yet.",
+  "noEntriesTitle": "No available entries",
+  "viewAll": "View All",
+  "recent": "Recent",
+  "reloadRecentAria": "Reload recent items",
+  "noRecentDesc": "You have not handled any process yet.",
+  "noRecentTitle": "No records"
+}

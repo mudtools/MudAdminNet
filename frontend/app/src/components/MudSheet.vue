@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Icon, Popup } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 withDefaults(defineProps<{ modelValue: boolean; title?: string }>(), {
   title: '',
@@ -23,7 +24,7 @@ defineEmits<{ 'update:modelValue': [value: boolean] }>();
       </slot>
       <button
         class="mud-sheet__close"
-        aria-label="关闭"
+        :aria-label="t('pages.app.common.close')"
         type="button"
         @click="$emit('update:modelValue', false)"
       >

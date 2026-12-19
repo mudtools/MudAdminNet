@@ -18,6 +18,7 @@ import type {
 import type { WorkflowHandlerInfo } from '@mud/workflow/core';
 
 /** 运行期表单只支持用户/部门两种办理人，与后端 HandlerQueryBo 口径一致。 */
+// i18n-ignore 后端办理人类型枚举值
 export type AppHandlerSelectorType = '用户' | '部门';
 
 export type AppHandlerSelectorSource = SelectorSource & {

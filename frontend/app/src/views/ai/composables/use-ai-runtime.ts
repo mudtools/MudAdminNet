@@ -5,6 +5,7 @@ import type { AiApi, useAiChat } from '@mud/core/ai';
 import { computed, ref, watch } from 'vue';
 
 import { Dialog } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 
 import { ensureOnline } from './ensure-online';
@@ -86,9 +87,12 @@ export function useAiRuntime(
       return '';
     }
     if (item.callLimit === 0 && item.tokenLimit === 0) {
-      return '今日额度：不限';
+      return t('pages.app.ai.runtime.quotaUnlimited');
     }
-    return `今日剩余 ${item.remainingCalls.toLocaleString()} 次 / ${item.remainingTokens.toLocaleString()} token`;
+    return t('pages.app.ai.runtime.quotaRemaining', {
+      calls: item.remainingCalls.toLocaleString(),
+      tokens: item.remainingTokens.toLocaleString(),
+    });
   });
 
   /** 模型切换：仅在配置了多个模型时提供入口 */
@@ -103,7 +107,7 @@ export function useAiRuntime(
         (item) => item.modelKey === chat.activeModelKey.value,
       )?.displayName ||
       chat.activeModelKey.value ||
-      '备用模型',
+      t('pages.app.ai.runtime.fallbackModel'),
   );
   /** 降级提示：按原模型标识记住用户已关闭，同一模型不重复弹出 */
   const degradedDismissed = ref('');
@@ -135,7 +139,7 @@ export function useAiRuntime(
 
   async function loadConfig() {
     if (!deps.network.online) {
-      configError.value = '网络已断开，请恢复连接后重试。';
+      configError.value = t('pages.app.common.networkOffline');
       configLoading.value = false;
       return;
     }
@@ -171,8 +175,8 @@ export function useAiRuntime(
     }
     try {
       await Dialog.confirm({
-        message: '切换智能体后将清空当前对话，是否继续？',
-        title: '切换智能体',
+        message: t('pages.app.ai.runtime.switchAgentConfirm'),
+        title: t('pages.app.ai.runtime.switchAgentTitle'),
       });
     } catch {
       // 用户取消：保持当前智能体
@@ -193,8 +197,8 @@ export function useAiRuntime(
     }
     try {
       await Dialog.confirm({
-        message: '切换模型将开始新会话，历史会话仍会保留。',
-        title: '切换模型',
+        message: t('pages.app.ai.runtime.switchModelConfirm'),
+        title: t('pages.app.ai.runtime.switchModelTitle'),
       });
     } catch {
       return false;

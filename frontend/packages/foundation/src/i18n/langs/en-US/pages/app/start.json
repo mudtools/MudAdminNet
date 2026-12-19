@@ -1,0 +1,91 @@
+{
+  "businessHint": "This process uses a business form. Please start it on a desktop computer.",
+  "businessHintWithName": "\"{name}\" uses a business form. Please start it on a desktop computer.",
+  "errors": {
+    "idempotencyRequired": "Process definition ID and start attempt ID cannot be empty",
+    "idempotencyTooLong": "Start idempotency key cannot exceed 128 characters"
+  },
+  "emptyForm": "This process does not have a fillable form configured yet.",
+  "unsupported": {
+    "fallback": "Not supported yet",
+    "defaultReason": "This control is not supported on mobile yet",
+    "treeHierarchy": "Hierarchical data in tree select is not supported on mobile yet",
+    "dictTypeMissing": "Dictionary select is missing a dictionary type configuration",
+    "remoteSourceKeyMissing": "Remote select is missing a valid data source key",
+    "rangeSlider": "Range slider is not supported on mobile yet",
+    "unknownControl": "The {type} control is not supported on mobile yet",
+    "item": "{title} ({reason})"
+  },
+  "unsupportedReasons": {
+    "aTransfer": "Transfer",
+    "cascader": "Cascader",
+    "fcEditor": "Rich Text",
+    "signaturePad": "Signature Pad",
+    "tableForm": "Table Form",
+    "tree": "Tree Control"
+  },
+  "validation": {
+    "required": "Please enter {title}",
+    "format": "Invalid format",
+    "min": "Cannot be less than {min}",
+    "max": "Cannot be greater than {max}",
+    "placeholderDefault": "Please enter {title}"
+  },
+  "failure": {
+    "revision": "The process has been updated. Please return to the start list and reopen it before submitting.",
+    "access": "Your start permission for this process has changed. Please refresh and try again.",
+    "default": "Failed to start the process. Please try again later."
+  },
+  "list": {
+    "title": "Start Process",
+    "searchPlaceholder": "Search process name, code or category",
+    "sectionSubtitle": "{count} processes in total",
+    "unnamedFlow": "Unnamed Process",
+    "tagOnline": "Online Form",
+    "tagBusiness": "Business Form",
+    "usageCount": "Started {count} times in the last 90 days",
+    "noUsage": "No start history",
+    "fillForm": "Fill Out Form",
+    "desktopStart": "Start on Desktop",
+    "emptySearchDescription": "Try another keyword",
+    "emptyDefaultDescription": "No processes are available for this account",
+    "emptySearchTitle": "No Matching Processes",
+    "emptyDefaultTitle": "No Startable Processes"
+  },
+  "form": {
+    "defaultTitle": "Fill Out Form",
+    "missingDefinition": "Missing process definition ID. Please return to the start list and choose again.",
+    "incomplete": "Please complete the form: {error}",
+    "unsupportedRequired": "The form contains required fields that cannot be filled on mobile: {fields}. Please start it on a desktop computer.",
+    "separator": ", ",
+    "revisionExpired": "Process information has expired. Please return to the start list and reopen it before starting.",
+    "offlineSubmit": "Network disconnected. Your input is kept; you can retry after reconnecting.",
+    "submitSuccess": "Started successfully",
+    "desktopOnlyTitle": "Start on Desktop",
+    "backToList": "Back to Start List",
+    "successSubtitle": "The process has been submitted. You can view subsequent nodes in Tasks.",
+    "instanceNo": "Instance ID: {id}",
+    "unsupportedTitle": "Some Fields Cannot Be Filled on Mobile",
+    "unsupportedTip": "These fields will not be submitted with the form. Please fill them on a desktop computer.",
+    "titleSection": "Process Title",
+    "titleLabel": "Title",
+    "titlePlaceholder": "Enter process title",
+    "formContent": "Form Content",
+    "goTasks": "View Tasks",
+    "submitHint": "You can check progress in Tasks after submitting",
+    "submit": "Submit",
+    "rowLabel": "Row {index}",
+    "removeRowAria": "Delete row {index} of {title}",
+    "addRow": "Add Row",
+    "rateAria": "{title} {step} points",
+    "billCodeHint": "The document number is generated automatically by the server when starting",
+    "rangeStart": "Start",
+    "rangeEnd": "End",
+    "uploading": "Uploading…",
+    "upload": "Upload Attachment",
+    "removeAttachmentAria": "Remove attachment {name}",
+    "chooseTitle": "Select {title}",
+    "noOptionsDescription": "The server did not return any options",
+    "noOptionsTitle": "No Options"
+  }
+}

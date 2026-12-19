@@ -1,13 +1,14 @@
 import type { AppErrorReport } from '@/types/events';
 import type { AppEventBus } from '@/utils/event-bus';
 
+import { $t as t } from '@/locales';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import { WORKFLOW_TASK_STALE } from '@mud/workflow/core';
 
 export class TaskStaleError extends Error {
   readonly code = WORKFLOW_TASK_STALE;
 
-  constructor(message = '任务已被他人办理，请刷新后重试。') {
+  constructor(message = t('pages.app.errors.taskStale')) {
     super(message);
     this.name = 'TaskStaleError';
   }
@@ -50,8 +51,9 @@ export function isTimeoutError(error: unknown) {
 }
 
 export function errorMessage(error: unknown, online = true) {
-  if (!online || isOfflineError(error)) return '网络已断开，请恢复连接后重试。';
-  if (isTimeoutError(error)) return '请求超时，请重试。';
+  if (!online || isOfflineError(error))
+    return t('pages.app.common.networkOffline');
+  if (isTimeoutError(error)) return t('pages.app.common.requestTimeout');
   // 只透出服务端业务文案（中文）与自定义任务错误；原始异常 message 往往是
   // 英文技术信息（如 "Cannot read properties of undefined"），不应直接展示给用户。
   if (
@@ -59,9 +61,9 @@ export function errorMessage(error: unknown, online = true) {
     error instanceof UnauthorizedException ||
     error instanceof TaskStaleError
   ) {
-    return error.message || '操作失败，请稍后重试。';
+    return error.message || t('pages.app.common.actionFailed');
   }
-  return '操作失败，请稍后重试。';
+  return t('pages.app.common.actionFailed');
 }
 
 /** 动态导入（路由懒加载 chunk）失败：网络抖动或发版后旧 chunk 失效。 */
@@ -92,8 +94,13 @@ export function createAppErrorReporter(eventBus: AppEventBus) {
     const value = error as
       undefined | { message?: unknown; name?: unknown; stack?: unknown };
     const report: AppErrorReport = {
-      message: String(value?.message ?? error ?? '未知错误'),
-      name: String(value?.name ?? (error instanceof Error ? 'Error' : '未知')),
+      message: String(
+        value?.message ?? error ?? t('pages.app.common.unknownError'),
+      ),
+      name: String(
+        value?.name ??
+          (error instanceof Error ? 'Error' : t('pages.app.common.unknown')),
+      ),
       scope,
       timestamp: Date.now(),
       ...(path ? { path } : {}),

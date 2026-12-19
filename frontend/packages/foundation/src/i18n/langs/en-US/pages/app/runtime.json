@@ -1,0 +1,38 @@
+{
+  "session": {
+    "loginStateChanged": "The login state has changed. Please sign in again.",
+    "loginUserInfoFailed": "Signed in but failed to load user information. Please sign in again.",
+    "revokeFailed": "Failed to revoke the server session. Please sign in again and check your online devices.",
+    "revokeFailedSuffix": "; failed to revoke the server session. Please sign in again and check your online devices.",
+    "loginExpired": "The login state has expired. Please sign in again.",
+    "loginFailed": "Sign-in failed.",
+    "loginRedirectFailed": "Failed to redirect to the login page. Please return to it manually.",
+    "pushUnregisterFailed": "Failed to unregister device push. Please reopen the app and check notification permissions.",
+    "sessionCleaned": "{message} The local session has been cleared."
+  },
+  "push": {
+    "initializationFailed": "Native push initialization failed. Retry on the \"Me\" page; in-app messages are still available.",
+    "unavailable": "Native push is not supported in this environment. Only in-app messages will be used.",
+    "permissionDenied": "Notification permission is not granted. Only in-app messages will be used on mobile.",
+    "registerFailed": "Native push registration failed. Retry on the \"Me\" page; in-app messages are still available.",
+    "unregisterIncomplete": "Native push unregistration did not complete. Please reopen the app and check notification permissions.",
+    "tokenReportFailed": "Failed to report the device push token. It is kept for retry; in-app messages are still available.",
+    "kicked": "This connection was replaced by another device. Realtime push is stopped; in-app messages are still available."
+  },
+  "deepLink": {
+    "unsupported": "This link cannot be opened in this app. Please enter from the workspace."
+  },
+  "lifecycle": {
+    "exitConfirm": "Press back again to exit"
+  },
+  "device": {
+    "mobileBrowser": "Mobile Browser",
+    "browserWithOs": "{os} Browser",
+    "mobileDevice": "Mobile Device"
+  },
+  "format": {
+    "arraySeparator": ", ",
+    "objectPairSeparator": ": ",
+    "objectEntrySeparator": "; "
+  }
+}

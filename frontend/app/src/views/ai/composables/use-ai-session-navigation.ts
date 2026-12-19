@@ -8,6 +8,7 @@ import type { AiChatRuntime } from './use-ai-runtime';
 import { computed, ref } from 'vue';
 
 import { Dialog, showToast } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { selectVisibleSessions } from '@mud/core/ai';
 
@@ -46,8 +47,10 @@ export function useAiSessionNavigation(
   const inKnowledgeScope = computed(() => chat.knowledgeBaseId.value !== null);
   const knowledgeScopeTitle = computed(() =>
     knowledgeScopeName.value
-      ? `知识库 · ${knowledgeScopeName.value}`
-      : '知识库问答',
+      ? t('pages.app.ai.navigation.knowledgeTitle', {
+          name: knowledgeScopeName.value,
+        })
+      : t('pages.app.ai.navigation.knowledgeQaTitle'),
   );
 
   const historyOpen = ref(false);
@@ -64,8 +67,8 @@ export function useAiSessionNavigation(
   );
   const historyEmptyDescription = computed(() =>
     sessionList.value.length > 0
-      ? '当前作用域下没有历史会话，可切换智能体或开启新会话。'
-      : '在对话页发送第一条消息后，会话会出现在这里。',
+      ? t('pages.app.ai.navigation.emptyScoped')
+      : t('pages.app.ai.navigation.emptyDefault'),
   );
 
   function invalidateSessionLoad() {
@@ -89,8 +92,8 @@ export function useAiSessionNavigation(
     if (chat.messages.value.length > 0) {
       try {
         await Dialog.confirm({
-          message: '将开始与当前知识库的新对话，当前对话会保留在历史中。',
-          title: '就本库提问',
+          message: t('pages.app.ai.navigation.askLibraryConfirm'),
+          title: t('pages.app.ai.navigation.askLibraryTitle'),
         });
       } catch {
         // 用户取消：留在原对话
@@ -119,7 +122,7 @@ export function useAiSessionNavigation(
     sessionItem: AiSessionSummaryItem,
   ): Promise<boolean> {
     if (chat.streaming.value) {
-      showToast('请先停止当前生成');
+      showToast(t('pages.app.ai.navigation.stopGeneratingFirst'));
       return false;
     }
     if (!ensureOnline(deps.network)) {
@@ -162,8 +165,10 @@ export function useAiSessionNavigation(
     }
     try {
       await Dialog.confirm({
-        message: `确认删除「${sessionItem.title || '新会话'}」？删除后不可恢复。`,
-        title: '删除会话',
+        message: t('pages.app.ai.navigation.deleteConfirm', {
+          title: sessionItem.title || t('pages.app.ai.history.newSessionTitle'),
+        }),
+        title: t('pages.app.ai.navigation.deleteTitle'),
       });
     } catch {
       // 用户取消
@@ -171,7 +176,9 @@ export function useAiSessionNavigation(
     }
     const removed = await sessions.remove(sessionItem.sessionId);
     if (!removed) {
-      showToast(sessions.error.value || '删除会话失败');
+      showToast(
+        sessions.error.value || t('pages.app.ai.navigation.deleteFailed'),
+      );
       return false;
     }
     return true;
@@ -187,8 +194,8 @@ export function useAiSessionNavigation(
     ) {
       try {
         await Dialog.confirm({
-          message: '打开历史会话会离开当前对话，是否继续？',
-          title: '切换会话',
+          message: t('pages.app.ai.navigation.switchSessionConfirm'),
+          title: t('pages.app.ai.navigation.switchSessionTitle'),
         });
       } catch {
         // 用户取消
@@ -201,14 +208,14 @@ export function useAiSessionNavigation(
   /** 历史会话的作用域标签：普通对话不展示 */
   function sessionScopeLabel(sessionItem: AiSessionSummaryItem) {
     if (sessionItem.scopeKind === 'knowledge') {
-      return '知识库';
+      return t('pages.app.ai.navigation.scopeKnowledge');
     }
     if (
       sessionItem.agentId !== null &&
       sessionItem.agentId !== undefined &&
       String(sessionItem.agentId) !== ''
     ) {
-      return '智能体';
+      return t('pages.app.ai.navigation.scopeAgent');
     }
     return '';
   }

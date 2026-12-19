@@ -7,13 +7,14 @@
 
 import type { StartFormSchema } from './types.js';
 
+import { $t as t } from '@/locales';
 import { parseFormRule } from '@mud/workflow/core';
 
 /** 运行期解析：空内容视为「未配置可填写表单」，直接抛中文错误。 */
 export function parseStartFormRule(content?: null | string): StartFormSchema {
   return parseFormRule(content, {
     empty: 'throw',
-    emptyMessage: '该流程尚未配置可填写的表单内容。',
+    emptyMessage: t('pages.app.start.emptyForm'),
   });
 }
 

@@ -1,0 +1,30 @@
+{
+  "title": "Message Center",
+  "searchPlaceholder": "Search loaded messages by title or content",
+  "groups": {
+    "unread": "Unread",
+    "read": "Read"
+  },
+  "relative": {
+    "justNow": "Just now",
+    "minutesAgo": "{count} min ago",
+    "hoursAgo": "{count} hr ago",
+    "yesterday": "Yesterday",
+    "daysAgo": "{count} days ago"
+  },
+  "offline": "Network disconnected. Please reconnect and retry.",
+  "markReadFailed": "Failed to mark as read. Please retry later.",
+  "batchReadSuccess": "Marked {count} messages as read",
+  "batchReadFailed": "Failed to mark messages as read. Please retry later.",
+  "linkUnavailable": "This message cannot be opened in the current client",
+  "unreadCount": "Unread in this category: {count}",
+  "markAllAria": "Mark all loaded unread messages as read",
+  "markAll": "Mark All Read",
+  "markAllHint": "Mark-all-read only covers loaded messages. Scroll to load more and mark again.",
+  "noMatch": "No loaded message matches \"{keyword}\"",
+  "loadFailed": "Failed to load, tap to retry",
+  "emptyDesc": "No messages in this category yet.",
+  "emptyTitle": "No messages",
+  "loading": "Loading...",
+  "noMore": "No more data"
+}

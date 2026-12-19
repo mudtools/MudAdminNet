@@ -52,6 +52,7 @@ export async function loadLocaleMessages(lang: SupportedLanguagesType) {
     }
   } catch (error) {
     // 语言包加载失败不得让应用永不挂载：退化为「未命中即返回 key」。
+    // i18n-ignore 诊断日志，不进入界面
     console.error(`[i18n] 语言包 ${lang} 加载失败，文案将回退为键名`, error);
   }
   i18n.global.locale.value = lang;

@@ -1,0 +1,91 @@
+{
+  "businessHint": "该流程使用业务表单，请在电脑端发起。",
+  "businessHintWithName": "「{name}」使用业务表单，请在电脑端发起。",
+  "errors": {
+    "idempotencyRequired": "流程定义与发起尝试标识均不能为空",
+    "idempotencyTooLong": "发起幂等键不能超过 128 个字符"
+  },
+  "emptyForm": "该流程尚未配置可填写的表单内容。",
+  "unsupported": {
+    "fallback": "暂不支持",
+    "defaultReason": "该控件暂不支持在移动端填写",
+    "treeHierarchy": "树形选择的层级数据暂不支持在移动端填写",
+    "dictTypeMissing": "字典选择缺少字典类型配置",
+    "remoteSourceKeyMissing": "远程选择缺少有效的数据源登记键",
+    "rangeSlider": "区间滑块暂不支持在移动端填写",
+    "unknownControl": "{type} 控件暂不支持在移动端填写",
+    "item": "{title}（{reason}）"
+  },
+  "unsupportedReasons": {
+    "aTransfer": "穿梭框",
+    "cascader": "级联选择",
+    "fcEditor": "富文本",
+    "signaturePad": "手写签名",
+    "tableForm": "表格表单",
+    "tree": "树形控件"
+  },
+  "validation": {
+    "required": "请填写{title}",
+    "format": "格式不正确",
+    "min": "不能小于 {min}",
+    "max": "不能大于 {max}",
+    "placeholderDefault": "请填写{title}"
+  },
+  "failure": {
+    "revision": "流程已更新，请返回发起列表重新打开后再提交。",
+    "access": "该流程的发起权限已变更，请刷新后重试。",
+    "default": "流程发起失败，请稍后重试。"
+  },
+  "list": {
+    "title": "发起流程",
+    "searchPlaceholder": "搜索流程名称、编码或分类",
+    "sectionSubtitle": "共 {count} 个流程",
+    "unnamedFlow": "未命名流程",
+    "tagOnline": "在线表单",
+    "tagBusiness": "业务表单",
+    "usageCount": "近 90 天发起 {count} 次",
+    "noUsage": "暂无发起记录",
+    "fillForm": "填写表单",
+    "desktopStart": "电脑端发起",
+    "emptySearchDescription": "换个关键词试试",
+    "emptyDefaultDescription": "当前账号没有可发起的流程",
+    "emptySearchTitle": "没有匹配的流程",
+    "emptyDefaultTitle": "暂无可发起的流程"
+  },
+  "form": {
+    "defaultTitle": "填写表单",
+    "missingDefinition": "缺少流程定义标识，请返回发起列表重新选择。",
+    "incomplete": "请完善表单：{error}",
+    "unsupportedRequired": "表单包含移动端无法填写的必填字段：{fields}，请在电脑端发起。",
+    "separator": "、",
+    "revisionExpired": "流程信息已过期，请返回发起列表重新打开后再发起。",
+    "offlineSubmit": "网络已断开，已填写内容已保留，恢复连接后可重试。",
+    "submitSuccess": "发起成功",
+    "desktopOnlyTitle": "需要在电脑端发起",
+    "backToList": "返回发起列表",
+    "successSubtitle": "流程已提交，可在待办中查看后续节点",
+    "instanceNo": "实例编号：{id}",
+    "unsupportedTitle": "部分字段无法在移动端填写",
+    "unsupportedTip": "这些字段不会随表单提交，请在电脑端填写后发起。",
+    "titleSection": "流程标题",
+    "titleLabel": "标题",
+    "titlePlaceholder": "请输入流程标题",
+    "formContent": "表单内容",
+    "goTasks": "查看待办",
+    "submitHint": "提交后可在待办中查看进展",
+    "submit": "提交发起",
+    "rowLabel": "第 {index} 行",
+    "removeRowAria": "删除{title}第 {index} 行",
+    "addRow": "添加一行",
+    "rateAria": "{title} {step} 分",
+    "billCodeHint": "单据编号由服务端在发起时自动生成",
+    "rangeStart": "开始",
+    "rangeEnd": "结束",
+    "uploading": "上传中…",
+    "upload": "上传附件",
+    "removeAttachmentAria": "移除附件 {name}",
+    "chooseTitle": "选择{title}",
+    "noOptionsDescription": "服务端未返回可选项",
+    "noOptionsTitle": "暂无可选项"
+  }
+}

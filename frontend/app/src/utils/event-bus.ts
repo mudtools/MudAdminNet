@@ -12,6 +12,7 @@ export function createAppEventBus() {
         } catch (error) {
           // 单个监听器抛错不得中断其余监听器，否则一次页面级异常会连带静默掉角标、
           // 推送重试等关键链路；这里只记录，不把异常继续抛给 emit 调用方。
+          // i18n-ignore 诊断日志，不进入界面
           console.error(`[事件总线] ${String(name)} 监听器执行失败`, error);
         }
       }

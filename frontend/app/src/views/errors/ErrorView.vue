@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { Button } from '@/adapters/mobile-ui';
 import MudErrorState from '@/components/MudErrorState.vue';
+import { $t as t } from '@/locales';
 import { useNetwork, useSession } from '@/utils/inject';
 import { resolveAppRedirect } from '@/utils/route';
 
@@ -13,21 +14,23 @@ const router = useRouter();
 const network = useNetwork();
 const session = useSession();
 
-const title = computed(
-  () =>
-    ({ '403': '无访问权限', '404': '页面不存在', error: '页面加载失败' })[
-      props.code
-    ],
-);
-const message = computed(() =>
-  props.code === 'error'
-    ? String(route.query.message || '请求处理失败，请稍后重试。')
-    : props.code === '403'
-      ? '当前账号没有访问该页面或办理该任务的权限。'
-      : '页面地址可能已变更或已被移除。',
-);
+const title = computed(() => {
+  if (props.code === '403') return t('pages.app.errors.forbiddenTitle');
+  if (props.code === '404') return t('pages.app.errors.notFoundTitle');
+  return t('pages.app.errors.errorTitle');
+});
+const message = computed(() => {
+  if (props.code === 'error') {
+    return String(route.query.message || t('pages.app.errors.defaultMessage'));
+  }
+  return props.code === '403'
+    ? t('pages.app.errors.forbiddenMessage')
+    : t('pages.app.errors.notFoundMessage');
+});
 const retryText = computed(() =>
-  props.code === 'error' ? '重新加载' : '返回首页',
+  props.code === 'error'
+    ? t('pages.app.common.reload')
+    : t('pages.app.errors.backHome'),
 );
 
 /**
@@ -73,7 +76,7 @@ function retry() {
         type="primary"
         @click="router.replace({ name: 'login' })"
       >
-        重新登录
+        {{ t('pages.app.errors.relogin') }}
       </Button>
     </div>
   </main>

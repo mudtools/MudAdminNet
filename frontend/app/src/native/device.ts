@@ -1,5 +1,6 @@
 import type { DeviceDescriptor, PushTokenPayload } from '@/types/mobile';
 
+import { $t as t } from '@/locales';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Device } from '@capacitor/device';
@@ -21,7 +22,10 @@ export function browserDeviceDescriptor(
   return {
     appVersion,
     deviceId,
-    deviceName: osName === 'Browser' ? '移动浏览器' : `${osName} 浏览器`,
+    deviceName:
+      osName === 'Browser'
+        ? t('pages.app.runtime.device.mobileBrowser')
+        : t('pages.app.runtime.device.browserWithOs', { os: osName }),
     deviceType: 'app',
     osName,
     osVersion: 'unknown',
@@ -58,7 +62,10 @@ export async function getDeviceDescriptor(
   return {
     appVersion: app.version || appVersion,
     deviceId,
-    deviceName: device.model || device.manufacturer || '移动设备',
+    deviceName:
+      device.model ||
+      device.manufacturer ||
+      t('pages.app.runtime.device.mobileDevice'),
     deviceType: 'app',
     osName: device.operatingSystem,
     osVersion: device.osVersion,

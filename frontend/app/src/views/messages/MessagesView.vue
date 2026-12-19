@@ -12,6 +12,7 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSegmented from '@/components/MudSegmented.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import { useDictOptions } from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
@@ -88,12 +89,12 @@ const groups = computed(() =>
     {
       items: visibleItems.value.filter((item) => !item.isRead),
       key: 'unread',
-      label: '未读',
+      label: t('pages.app.messages.groups.unread'),
     },
     {
       items: visibleItems.value.filter((item) => item.isRead),
       key: 'read',
-      label: '已读',
+      label: t('pages.app.messages.groups.read'),
     },
   ].filter((group) => group.items.length > 0),
 );
@@ -116,13 +117,21 @@ function formatRelativeTime(value?: null | string) {
   const today = startOfDay(now);
   if (time >= today) {
     const diff = now.getTime() - time;
-    if (diff < MINUTE) return '刚刚';
-    if (diff < HOUR) return `${Math.floor(diff / MINUTE)} 分钟前`;
-    return `${Math.floor(diff / HOUR)} 小时前`;
+    if (diff < MINUTE) return t('pages.app.messages.relative.justNow');
+    if (diff < HOUR) {
+      return t('pages.app.messages.relative.minutesAgo', {
+        count: Math.floor(diff / MINUTE),
+      });
+    }
+    return t('pages.app.messages.relative.hoursAgo', {
+      count: Math.floor(diff / HOUR),
+    });
   }
   const dayDiff = Math.round((today - startOfDay(date)) / DAY);
-  if (dayDiff === 1) return '昨天';
-  if (dayDiff <= 7) return `${dayDiff} 天前`;
+  if (dayDiff === 1) return t('pages.app.messages.relative.yesterday');
+  if (dayDiff <= 7) {
+    return t('pages.app.messages.relative.daysAgo', { count: dayDiff });
+  }
   return formatDateTime(value);
 }
 
@@ -155,7 +164,7 @@ async function load(reset = false) {
     listError.value = false;
   }
   if (!network.online) {
-    loadError.value = '网络已断开，请恢复连接后重试。';
+    loadError.value = t('pages.app.messages.offline');
     // 在途请求可能已被本次 reset 作废，这里必须自己收口，否则触底加载会被永久拦住
     requesting = false;
     loading.value = false;
@@ -215,7 +224,7 @@ async function markRead(message: MobileMessage) {
     if (disposed) return;
     message.isRead = false;
     unreadCount.value += 1;
-    showToast('标记已读失败，请稍后重试');
+    showToast(t('pages.app.messages.markReadFailed'));
   } finally {
     marking.delete(id);
   }
@@ -238,14 +247,16 @@ async function markAllRead() {
     }
     if (disposed) return;
     notifyMessagesChanged();
-    showToast(`已标记 ${targets.length} 条为已读`);
+    showToast(
+      t('pages.app.messages.batchReadSuccess', { count: targets.length }),
+    );
   } catch {
     if (disposed) return;
     targets.forEach((item) => {
       item.isRead = false;
     });
     unreadCount.value = previousUnread;
-    showToast('批量标记已读失败，请稍后重试');
+    showToast(t('pages.app.messages.batchReadFailed'));
   } finally {
     markingAll.value = false;
   }
@@ -259,7 +270,7 @@ function open(message: MobileMessage) {
     return;
   }
   // 后端站内信落的是 PC 菜单路径，APP 未登记映射时不静默失败，给出可解释提示
-  if (message.path) showToast('该消息在当前端不可打开');
+  if (message.path) showToast(t('pages.app.messages.linkUnavailable'));
 }
 
 /** SSE / 原生推送会连发 message:received + messages:changed，合并成一次列表重拉 */
@@ -297,32 +308,32 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage title="消息中心">
+  <MudPage :title="t('pages.app.messages.title')">
     <div class="messages">
       <div class="messages__toolbar">
         <MudSearchBar
           v-model="keyword"
-          placeholder="搜索已加载消息的标题或内容"
+          :placeholder="t('pages.app.messages.searchPlaceholder')"
         />
         <MudSegmented v-model="categoryModel" :options="categories" />
       </div>
 
       <div class="messages__bar">
         <p class="messages__unread" role="status" aria-live="polite">
-          当前分类未读 {{ unreadCount }} 条
+          {{ t('pages.app.messages.unreadCount', { count: unreadCount }) }}
         </p>
         <button
           class="messages__read-all"
           type="button"
           :disabled="!loadedUnread || markingAll"
-          aria-label="把已加载的未读消息全部标记为已读"
+          :aria-label="t('pages.app.messages.markAllAria')"
           @click="markAllRead"
         >
-          全部已读
+          {{ t('pages.app.messages.markAll') }}
         </button>
       </div>
       <p v-if="unreadCount > loadedUnread" class="messages__hint">
-        全部已读只覆盖已加载的消息，继续下滑加载后可再次标记。
+        {{ t('pages.app.messages.markAllHint') }}
       </p>
 
       <MudPullRefresh
@@ -335,7 +346,7 @@ onBeforeUnmount(() => {
           v-model:error="listError"
           :finished="finished"
           :immediate-check="false"
-          :error-text="loadError || '加载失败，点击重试'"
+          :error-text="loadError || t('pages.app.messages.loadFailed')"
           @load="load()"
         >
           <div v-if="items.length" class="messages__groups">
@@ -344,7 +355,7 @@ onBeforeUnmount(() => {
               class="messages__no-match"
               role="status"
             >
-              已加载的消息里没有匹配「{{ keyword.trim() }}」的内容
+              {{ t('pages.app.messages.noMatch', { keyword: keyword.trim() }) }}
             </p>
             <section v-for="group in groups" :key="group.key" class="group">
               <h2 class="group__title">
@@ -385,7 +396,7 @@ onBeforeUnmount(() => {
                     v-if="!message.isRead"
                     class="message__dot"
                     role="img"
-                    aria-label="未读"
+                    :aria-label="t('pages.app.common.unread')"
                   />
                 </button>
               </div>
@@ -400,15 +411,19 @@ onBeforeUnmount(() => {
           />
           <MudEmptyState
             v-else-if="finished"
-            description="当前分类下还没有消息。"
+            :description="t('pages.app.messages.emptyDesc')"
             icon="envelop-o"
-            title="暂无消息"
+            :title="t('pages.app.messages.emptyTitle')"
           />
           <template #loading>
-            <span v-if="items.length" class="messages__end">加载中…</span>
+            <span v-if="items.length" class="messages__end">
+              {{ t('pages.app.messages.loading') }}
+            </span>
           </template>
           <template #finished>
-            <span v-if="items.length" class="messages__end">没有更多了</span>
+            <span v-if="items.length" class="messages__end">
+              {{ t('pages.app.messages.noMore') }}
+            </span>
           </template>
         </List>
       </MudPullRefresh>

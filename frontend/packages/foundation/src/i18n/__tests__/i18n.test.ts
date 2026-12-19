@@ -99,10 +99,10 @@ describe('共享语言包', () => {
 
   it('命名空间按段前缀匹配，不会误伤同前缀的其它命名空间', async () => {
     const bundle = await getLocaleMessages('zh-CN', {
-      namespaces: ['pages/common'],
+      namespaces: ['pages/ai-quota'],
     });
 
-    expect(bundle?.default.pages).toHaveProperty('common');
-    expect(bundle?.default.pages).not.toHaveProperty('common2');
+    expect(bundle?.default.pages).toHaveProperty('ai-quota');
+    expect(bundle?.default.pages).not.toHaveProperty('ai');
   });
 });

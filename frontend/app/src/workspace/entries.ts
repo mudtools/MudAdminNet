@@ -156,6 +156,7 @@ export function mapWorkspaceEntries(
     const key = menu.component ?? '';
     const definition = ENTRY_DEFINITIONS[key];
     if (!definition) {
+      // i18n-ignore 开发期诊断日志，仅输出到控制台
       warn(`APP 入口未映射组件：${key || menu.path}`);
       continue;
     }

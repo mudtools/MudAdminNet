@@ -13,6 +13,7 @@ import MudPage from '@/components/MudPage.vue';
 import MudSectionTitle from '@/components/MudSectionTitle.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import { resolveShareBaseUrl } from '@/config';
+import { $t as t } from '@/locales';
 import {
   dictLabel,
   dictStatusClass,
@@ -122,14 +123,17 @@ async function copyToClipboard(text: string) {
   const copied = document.execCommand('copy');
   area.remove();
   if (!copied) {
-    throw new Error('当前环境不支持复制，请手动长按链接复制');
+    throw new Error(t('pages.app.documents.detail.copyUnsupported'));
   }
 }
 
 async function download() {
   if (!item.value || busy.value) return;
   if (!network.online) {
-    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    showToast({
+      message: t('pages.app.common.networkOfflineBanner'),
+      type: 'fail',
+    });
     return;
   }
   busy.value = true;
@@ -155,7 +159,11 @@ async function toggleFavorite() {
       await api.documentFavoriteRemove(target.id);
     }
     target.favorite = next;
-    showToast({ message: next ? '已加入收藏' : '已取消收藏' });
+    showToast({
+      message: next
+        ? t('pages.app.documents.detail.favoriteAdded')
+        : t('pages.app.documents.detail.favoriteRemoved'),
+    });
   } catch (caught) {
     showToast({ message: errorMessage(caught, network.online), type: 'fail' });
   } finally {
@@ -166,16 +174,19 @@ async function toggleFavorite() {
 async function share() {
   if (!item.value || busy.value) return;
   if (!network.online) {
-    showToast({ message: '网络已断开，请恢复连接后重试', type: 'fail' });
+    showToast({
+      message: t('pages.app.common.networkOfflineBanner'),
+      type: 'fail',
+    });
     return;
   }
   const days = policy.value?.shareDefaultExpireDays ?? 7;
   // 先确认再生成分享：避免用户取消后已经产生一条不可撤销的分享记录
   try {
     await Dialog.confirm({
-      confirmButtonText: '生成并复制',
-      message: `将生成一个 ${days} 天内有效的分享链接，确认继续？`,
-      title: '分享文档',
+      confirmButtonText: t('pages.app.documents.detail.shareConfirmButton'),
+      message: t('pages.app.documents.detail.shareConfirm', { days }),
+      title: t('pages.app.documents.detail.shareTitle'),
     });
   } catch {
     // 用户取消：不产生任何分享记录
@@ -197,10 +208,13 @@ async function share() {
     const link = buildShareUrl(absoluteBase, created.shareCode);
     try {
       await copyToClipboard(link);
-      showToast({ message: '分享链接已复制' });
+      showToast({ message: t('pages.app.documents.detail.shareLinkCopied') });
     } catch {
       // 复制失败时至少把链接展示出来，用户可长按复制
-      await Dialog.alert({ message: link, title: '分享链接' });
+      await Dialog.alert({
+        message: link,
+        title: t('pages.app.documents.detail.shareLinkTitle'),
+      });
     }
   } catch (caught) {
     showToast({ message: errorMessage(caught, network.online), type: 'fail' });
@@ -227,7 +241,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage back title="文档详情">
+  <MudPage back :title="t('pages.app.documents.detail.title')">
     <MudErrorState
       v-if="error"
       :message="error"
@@ -238,14 +252,17 @@ onBeforeUnmount(() => {
       <MudSkeleton :rows="6" variant="detail" />
     </div>
     <div v-else-if="item" class="doc-detail">
-      <MudCard class="doc-card" title="基本信息">
+      <MudCard
+        class="doc-card"
+        :title="t('pages.app.documents.detail.basicInfo')"
+      >
         <dl class="doc-meta">
           <div class="doc-meta__row">
-            <dt>文档名称</dt>
+            <dt>{{ t('pages.app.documents.detail.name') }}</dt>
             <dd>{{ item.name }}</dd>
           </div>
           <div class="doc-meta__row">
-            <dt>状态</dt>
+            <dt>{{ t('pages.app.documents.detail.status') }}</dt>
             <dd>
               <span class="doc-status" :class="status.class">
                 {{ status.label }}
@@ -253,33 +270,48 @@ onBeforeUnmount(() => {
             </dd>
           </div>
           <div class="doc-meta__row">
-            <dt>大小</dt>
+            <dt>{{ t('pages.app.documents.detail.size') }}</dt>
             <dd>{{ formatFileSize(item.fileSize) }}</dd>
           </div>
           <div class="doc-meta__row">
-            <dt>类型</dt>
-            <dd>{{ item.fileSuffix?.toUpperCase() || '未知' }}</dd>
+            <dt>{{ t('pages.app.documents.detail.type') }}</dt>
+            <dd>
+              {{
+                item.fileSuffix?.toUpperCase() || t('pages.app.common.unknown')
+              }}
+            </dd>
           </div>
           <div class="doc-meta__row">
-            <dt>分类</dt>
-            <dd>{{ item.categoryName || '未分类' }}</dd>
+            <dt>{{ t('pages.app.documents.detail.category') }}</dt>
+            <dd>
+              {{
+                item.categoryName ||
+                t('pages.app.documents.detail.uncategorized')
+              }}
+            </dd>
           </div>
           <div class="doc-meta__row">
-            <dt>所有者</dt>
+            <dt>{{ t('pages.app.documents.detail.owner') }}</dt>
             <dd>{{ item.ownerName || '-' }}</dd>
           </div>
           <div class="doc-meta__row">
-            <dt>更新时间</dt>
+            <dt>{{ t('pages.app.documents.detail.updateTime') }}</dt>
             <dd>{{ formatTime(item.updateTime) }}</dd>
           </div>
           <div v-if="item.tags.length" class="doc-meta__row">
-            <dt>标签</dt>
-            <dd>{{ item.tags.map((tag) => tag.name).join('、') }}</dd>
+            <dt>{{ t('pages.app.documents.detail.tags') }}</dt>
+            <dd>
+              {{
+                item.tags
+                  .map((tag) => tag.name)
+                  .join(t('pages.app.documents.detail.tagSeparator'))
+              }}
+            </dd>
           </div>
         </dl>
       </MudCard>
 
-      <MudSectionTitle title="操作" />
+      <MudSectionTitle :title="t('pages.app.documents.detail.actions')" />
       <div class="doc-actions">
         <button
           v-if="can('view')"
@@ -288,7 +320,7 @@ onBeforeUnmount(() => {
           @click="openPreview"
         >
           <Icon name="eye-o" size="18" />
-          预览
+          {{ t('pages.app.documents.detail.preview') }}
         </button>
         <button
           v-if="can('download')"
@@ -298,7 +330,7 @@ onBeforeUnmount(() => {
           @click="download"
         >
           <Icon name="down" size="18" />
-          下载
+          {{ t('pages.app.documents.detail.download') }}
         </button>
         <button
           v-if="can('share')"
@@ -308,7 +340,7 @@ onBeforeUnmount(() => {
           @click="share"
         >
           <Icon name="share-o" size="18" />
-          分享
+          {{ t('pages.app.documents.detail.share') }}
         </button>
         <button
           class="doc-action"
@@ -317,12 +349,18 @@ onBeforeUnmount(() => {
           @click="toggleFavorite"
         >
           <Icon :name="item.favorite ? 'star' : 'star-o'" size="18" />
-          {{ item.favorite ? '取消收藏' : '加入收藏' }}
+          {{
+            item.favorite
+              ? t('pages.app.documents.detail.favoriteRemove')
+              : t('pages.app.documents.detail.favoriteAdd')
+          }}
         </button>
       </div>
 
       <template v-if="item.knowledgeImports.length">
-        <MudSectionTitle title="知识库索引" />
+        <MudSectionTitle
+          :title="t('pages.app.documents.detail.knowledgeTitle')"
+        />
         <MudCard class="doc-card" :padded="false">
           <ul class="doc-knowledge">
             <li
@@ -343,9 +381,9 @@ onBeforeUnmount(() => {
       </template>
       <MudEmptyState
         v-else
-        description="该文档还没有导入到任何知识库。"
+        :description="t('pages.app.documents.detail.knowledgeEmptyDescription')"
         icon="cluster-o"
-        title="暂无知识库索引"
+        :title="t('pages.app.documents.detail.knowledgeEmptyTitle')"
       />
     </div>
 

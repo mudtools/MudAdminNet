@@ -1,4 +1,5 @@
 import { showToast } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 /**
  * 复制到剪贴板：原生 WebView 常常没有 Clipboard API，降级到 execCommand。
@@ -18,7 +19,7 @@ async function writeClipboard(text: string): Promise<void> {
   const copied = document.execCommand('copy');
   area.remove();
   if (!copied) {
-    throw new Error('当前环境不支持复制，请手动长按选择文本');
+    throw new Error(t('pages.app.common.copyUnsupported'));
   }
 }
 
@@ -32,7 +33,10 @@ export async function copyWithFeedback(
     showToast({ message: successMessage });
   } catch (caught) {
     showToast({
-      message: caught instanceof Error ? caught.message : '复制失败',
+      message:
+        caught instanceof Error
+          ? caught.message
+          : t('pages.app.common.copyFailed'),
       type: 'fail',
     });
   }

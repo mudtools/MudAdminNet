@@ -6,6 +6,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import MudPage from '@/components/MudPage.vue';
+import { $t as t } from '@/locales';
 import {
   useAppEventBus,
   useNetwork,
@@ -209,7 +210,7 @@ const {
 </script>
 
 <template>
-  <MudPage back class="ai-page" title="AI 对话">
+  <MudPage back class="ai-page" :title="t('pages.app.ai.title')">
     <AiChatPageState
       :disabled="!enabled"
       :error="configError"
@@ -258,7 +259,7 @@ const {
         @toggle-reasoning="toggleReasoning"
       />
       <p v-if="!online" class="ai-notice ai-notice--warning">
-        当前处于离线状态，恢复网络后可继续对话。
+        {{ t('pages.app.ai.offlineNotice') }}
       </p>
       <p v-if="chat.notice.value" class="ai-notice">{{ chat.notice.value }}</p>
       <p v-if="chat.error.value" class="ai-notice ai-notice--error">

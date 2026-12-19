@@ -18,6 +18,8 @@ import {
   watch,
 } from 'vue';
 
+import { $t as t } from '@/locales';
+
 import { copyWithFeedback } from './ai-clipboard';
 
 export type { AiChatComposerHandle, AiChatUiDeps } from './chat-ui-deps';
@@ -114,7 +116,7 @@ export function useAiChatUi(
   /** 复制到剪贴板与提示语由 ai-clipboard 统一承担，避免与引用片段两处各写一份 */
   async function copyText(bubble: AiChatBubble) {
     if (!bubble.content) return;
-    await copyWithFeedback(bubble.content, '已复制');
+    await copyWithFeedback(bubble.content, t('pages.app.common.copied'));
   }
 
   /** 原生文件选择：移动浏览器直接唤起相机/相册，避免再引一套上传组件 */
@@ -233,7 +235,10 @@ export function useAiChatUi(
   async function copyCitationSnippet() {
     const citation = activeCitation.value;
     if (!citation) return;
-    await copyWithFeedback(citation.snippet, '已复制片段');
+    await copyWithFeedback(
+      citation.snippet,
+      t('pages.app.common.copiedSnippet'),
+    );
   }
 
   function openCitationSource(citation: AiChatCitation) {

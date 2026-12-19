@@ -1,0 +1,21 @@
+{
+  "login": "Sign In",
+  "sessionExpired": "Session Expired",
+  "forbidden": "Access Denied",
+  "offline": "Network Disconnected",
+  "appError": "Page Failed to Load",
+  "home": "Workspace",
+  "start": "Start Process",
+  "startForm": "Fill Form",
+  "tasks": "Tasks",
+  "taskDetail": "Task Details",
+  "documents": "Documents",
+  "documentsRecycle": "Recycle Bin",
+  "documentDetail": "Document Details",
+  "ai": "AI Chat",
+  "knowledge": "AI Knowledge Base",
+  "messages": "Messages",
+  "profile": "Me",
+  "devices": "Signed-in Devices",
+  "notFound": "Page Not Found"
+}

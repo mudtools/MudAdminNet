@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 
 import { Button, Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 const props = withDefaults(
   defineProps<{
@@ -11,9 +12,9 @@ const props = withDefaults(
     title?: string;
   }>(),
   {
-    message: '页面加载失败，请稍后重试。',
+    message: '',
     offline: false,
-    retryText: '重新加载',
+    retryText: '',
     title: '',
   },
 );
@@ -21,7 +22,17 @@ const props = withDefaults(
 defineEmits<{ retry: [] }>();
 
 const resolvedTitle = computed(() =>
-  props.title ? props.title : props.offline ? '网络连接已断开' : '加载失败',
+  props.title
+    ? props.title
+    : props.offline
+      ? t('pages.app.common.offlineTitle')
+      : t('pages.app.common.loadFailedTitle'),
+);
+const resolvedMessage = computed(
+  () => props.message || t('pages.app.common.pageLoadFailed'),
+);
+const resolvedRetryText = computed(
+  () => props.retryText || t('pages.app.common.reload'),
 );
 </script>
 
@@ -31,14 +42,14 @@ const resolvedTitle = computed(() =>
       <Icon :name="offline ? 'wifi-o' : 'warning-o'" size="30" />
     </span>
     <h2 class="mud-error-state__title">{{ resolvedTitle }}</h2>
-    <p class="mud-error-state__message">{{ message }}</p>
+    <p class="mud-error-state__message">{{ resolvedMessage }}</p>
     <Button
       class="mud-error-state__retry"
       round
       type="primary"
       @click="$emit('retry')"
     >
-      {{ retryText }}
+      {{ resolvedRetryText }}
     </Button>
   </div>
 </template>

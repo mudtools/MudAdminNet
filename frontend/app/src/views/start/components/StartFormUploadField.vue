@@ -5,6 +5,7 @@ import type { StartFormNode } from '@/services/start-form';
 import { computed, ref } from 'vue';
 
 import { Button, Icon, Loading } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { useMobileApi } from '@/utils/inject';
 
@@ -101,7 +102,11 @@ function remove(index: number) {
       type="primary"
       @click="pick"
     >
-      {{ uploading ? '上传中…' : '上传附件' }}
+      {{
+        uploading
+          ? t('pages.app.start.form.uploading')
+          : t('pages.app.start.form.upload')
+      }}
     </Button>
     <span v-if="maxCount" class="start-form-upload__count">
       {{ files.length }}/{{ maxCount }}
@@ -116,7 +121,11 @@ function remove(index: number) {
       <li v-for="(file, index) in files" :key="`${file.ossId}-${index}`">
         <span class="start-form-upload__name">{{ file.name }}</span>
         <button
-          :aria-label="`移除附件 ${file.name}`"
+          :aria-label="
+            t('pages.app.start.form.removeAttachmentAria', {
+              name: file.name,
+            })
+          "
           class="start-form-upload__remove"
           :disabled="disabled || node.disabled"
           type="button"

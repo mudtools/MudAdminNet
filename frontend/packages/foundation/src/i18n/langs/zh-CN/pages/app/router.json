@@ -1,0 +1,21 @@
+{
+  "login": "登录",
+  "sessionExpired": "会话已过期",
+  "forbidden": "无访问权限",
+  "offline": "网络已断开",
+  "appError": "页面加载失败",
+  "home": "工作台",
+  "start": "发起流程",
+  "startForm": "填写表单",
+  "tasks": "任务",
+  "taskDetail": "任务详情",
+  "documents": "文档",
+  "documentsRecycle": "我的回收站",
+  "documentDetail": "文档详情",
+  "ai": "AI 对话",
+  "knowledge": "AI 知识库",
+  "messages": "消息",
+  "profile": "我的",
+  "devices": "登录设备",
+  "notFound": "页面不存在"
+}

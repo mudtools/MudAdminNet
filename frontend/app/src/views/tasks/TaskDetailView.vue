@@ -10,6 +10,7 @@ import MudErrorState from '@/components/MudErrorState.vue';
 import MudPage from '@/components/MudPage.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
 import TaskActionPanel from '@/components/TaskActionPanel.vue';
+import { $t as t } from '@/locales';
 import { dictLabel, useDictOptions } from '@/utils/dict';
 import { errorMessage } from '@/utils/errors';
 import {
@@ -71,7 +72,7 @@ async function load(reset = false) {
     detail.value = null;
   }
   if (!network.online) {
-    loadError.value = '网络已断开，无法加载任务详情。';
+    loadError.value = t('pages.app.tasks.detail.offline');
     loading.value = false;
     return;
   }
@@ -128,7 +129,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage back title="任务详情">
+  <MudPage back :title="t('pages.app.tasks.detail.title')">
     <MudSkeleton v-if="loading && !detail" :rows="5" variant="detail" />
     <MudErrorState
       v-else-if="loadError && !detail"
@@ -146,11 +147,11 @@ onBeforeUnmount(() => {
         <p class="hero__flow">{{ detail.flowName }} · {{ detail.nodeName }}</p>
         <dl class="hero__meta">
           <div>
-            <dt>发起人</dt>
+            <dt>{{ t('pages.app.tasks.detail.initiator') }}</dt>
             <dd>{{ detail.createByName || '-' }}</dd>
           </div>
           <div>
-            <dt>发起时间</dt>
+            <dt>{{ t('pages.app.tasks.detail.createTime') }}</dt>
             <dd>{{ formatDateTime(detail.createTime) }}</dd>
           </div>
         </dl>
@@ -159,7 +160,11 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
-      <MudCard class="task-detail__card" subtitle="移动端只读" title="表单内容">
+      <MudCard
+        class="task-detail__card"
+        :subtitle="t('pages.app.tasks.detail.formReadonlySubtitle')"
+        :title="t('pages.app.tasks.detail.formTitle')"
+      >
         <template v-if="detail.formSections.length">
           <div
             v-for="(section, index) in detail.formSections"
@@ -181,13 +186,19 @@ onBeforeUnmount(() => {
             </dl>
           </div>
         </template>
-        <p v-else class="empty-text">暂无表单内容</p>
+        <p v-else class="empty-text">
+          {{ t('pages.app.tasks.detail.noForm') }}
+        </p>
       </MudCard>
 
       <MudCard
         class="task-detail__card"
-        :subtitle="`${attachments.length} 个`"
-        title="附件"
+        :subtitle="
+          t('pages.app.tasks.detail.attachmentSubtitle', {
+            count: attachments.length,
+          })
+        "
+        :title="t('pages.app.tasks.detail.attachments')"
       >
         <div v-if="attachments.length" class="attachments">
           <a
@@ -206,13 +217,19 @@ onBeforeUnmount(() => {
             <Icon class="attachment__arrow" name="arrow" />
           </a>
         </div>
-        <p v-else class="empty-text">暂无附件</p>
+        <p v-else class="empty-text">
+          {{ t('pages.app.tasks.detail.noAttachments') }}
+        </p>
       </MudCard>
 
       <MudCard
         class="task-detail__card"
-        :subtitle="`${detail.timeline.length} 条`"
-        title="办理记录"
+        :subtitle="
+          t('pages.app.tasks.detail.timelineSubtitle', {
+            count: detail.timeline.length,
+          })
+        "
+        :title="t('pages.app.tasks.detail.timelineTitle')"
       >
         <ol v-if="detail.timeline.length" class="timeline">
           <li
@@ -227,7 +244,9 @@ onBeforeUnmount(() => {
             </div>
           </li>
         </ol>
-        <p v-else class="empty-text">暂无办理记录</p>
+        <p v-else class="empty-text">
+          {{ t('pages.app.tasks.detail.noTimeline') }}
+        </p>
       </MudCard>
 
       <p v-if="loadError" class="refresh-error" role="alert">
@@ -242,7 +261,7 @@ onBeforeUnmount(() => {
         @success="succeeded"
       />
       <p v-else class="readonly-footer">
-        抄送与已办任务仅供查看，不允许移动端办理。
+        {{ t('pages.app.tasks.detail.readonlyFooter') }}
       </p>
     </div>
   </MudPage>

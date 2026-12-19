@@ -13,6 +13,7 @@ import MudPullRefresh from '@/components/MudPullRefresh.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSectionTitle from '@/components/MudSectionTitle.vue';
 import MudSkeleton from '@/components/MudSkeleton.vue';
+import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
 import {
@@ -44,7 +45,7 @@ const sections = computed(() => groupStartables(filtered.value));
 async function load() {
   if (loading.value) return;
   if (!network.online) {
-    loadError.value = '网络已断开，请恢复连接后重试。';
+    loadError.value = t('pages.app.common.networkOffline');
     loaded.value = true;
     refreshing.value = false;
     return;
@@ -107,9 +108,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MudPage back title="发起流程">
+  <MudPage back :title="t('pages.app.start.list.title')">
     <div class="start-toolbar">
-      <MudSearchBar v-model="keyword" placeholder="搜索流程名称、编码或分类" />
+      <MudSearchBar
+        v-model="keyword"
+        :placeholder="t('pages.app.start.list.searchPlaceholder')"
+      />
     </div>
 
     <MudPullRefresh
@@ -133,7 +137,11 @@ onBeforeUnmount(() => {
         <template v-else>
           <section v-for="section in sections" :key="section.key">
             <MudSectionTitle
-              :subtitle="`共 ${section.items.length} 个流程`"
+              :subtitle="
+                t('pages.app.start.list.sectionSubtitle', {
+                  count: section.items.length,
+                })
+              "
               :title="section.title"
             />
             <div class="start-cards">
@@ -142,21 +150,31 @@ onBeforeUnmount(() => {
                 :key="String(item.definitionId)"
                 class="start-card"
                 :subtitle="subtitleOf(item)"
-                :title="item.flowName || item.flowCode || '未命名流程'"
+                :title="
+                  item.flowName ||
+                  item.flowCode ||
+                  t('pages.app.start.list.unnamedFlow')
+                "
               >
                 <template #extra>
                   <Tag
                     :type="isOnlineFormDefinition(item) ? 'primary' : 'warning'"
                   >
-                    {{ isOnlineFormDefinition(item) ? '在线表单' : '业务表单' }}
+                    {{
+                      isOnlineFormDefinition(item)
+                        ? t('pages.app.start.list.tagOnline')
+                        : t('pages.app.start.list.tagBusiness')
+                    }}
                   </Tag>
                 </template>
                 <div class="start-card__footer">
                   <span class="start-card__usage">
                     {{
                       item.usageCount
-                        ? `近 90 天发起 ${item.usageCount} 次`
-                        : '暂无发起记录'
+                        ? t('pages.app.start.list.usageCount', {
+                            count: item.usageCount,
+                          })
+                        : t('pages.app.start.list.noUsage')
                     }}
                   </span>
                   <Button
@@ -166,7 +184,9 @@ onBeforeUnmount(() => {
                     @click="open(item)"
                   >
                     {{
-                      isOnlineFormDefinition(item) ? '填写表单' : '电脑端发起'
+                      isOnlineFormDefinition(item)
+                        ? t('pages.app.start.list.fillForm')
+                        : t('pages.app.start.list.desktopStart')
                     }}
                   </Button>
                 </div>
@@ -180,10 +200,16 @@ onBeforeUnmount(() => {
           >
             <MudEmptyState
               :description="
-                trimmedKeyword ? '换个关键词试试' : '当前账号没有可发起的流程'
+                trimmedKeyword
+                  ? t('pages.app.start.list.emptySearchDescription')
+                  : t('pages.app.start.list.emptyDefaultDescription')
               "
               icon="apps-o"
-              :title="trimmedKeyword ? '没有匹配的流程' : '暂无可发起的流程'"
+              :title="
+                trimmedKeyword
+                  ? t('pages.app.start.list.emptySearchTitle')
+                  : t('pages.app.start.list.emptyDefaultTitle')
+              "
             />
           </div>
         </template>

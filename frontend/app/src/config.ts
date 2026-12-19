@@ -26,6 +26,7 @@ export function resolveAppConfig(
 ): MobileAppConfig {
   const clientVersion = APP_VERSION;
   if (!clientVersion) {
+    // i18n-ignore 启动期配置校验，语言包尚未加载
     throw new Error(
       '缺少应用版本号：应由 vite.config.ts 从 package.json 注入 VITE_APP_VERSION。',
     );
@@ -34,12 +35,15 @@ export function resolveAppConfig(
   const apiBaseUrl = env.VITE_API_BASE_URL || '';
 
   if (!apiBaseUrl) {
+    // i18n-ignore 启动期配置校验，语言包尚未加载
     throw new Error('请配置 VITE_API_BASE_URL 后启动移动应用。');
   }
   if (mode === 'native' && !apiBaseUrl.startsWith('https://')) {
+    // i18n-ignore 启动期配置校验，语言包尚未加载
     throw new Error('原生构建必须使用完整 HTTPS API 地址。');
   }
   if (env.VITE_API_ENCRYPT === 'true' && !env.VITE_RSA_PUBLIC_KEY) {
+    // i18n-ignore 启动期配置校验，语言包尚未加载
     throw new Error('启用接口加密时必须配置 VITE_RSA_PUBLIC_KEY。');
   }
 
@@ -63,6 +67,7 @@ export function resolveAppConfig(
 function requireNamespaceBase(env: ImportMetaEnv) {
   const base = env.VITE_APP_NAMESPACE?.trim();
   if (!base) {
+    // i18n-ignore 启动期配置校验，语言包尚未加载
     throw new Error('缺少 VITE_APP_NAMESPACE：APP 端无法确定存储命名空间。');
   }
   return base;
@@ -79,6 +84,7 @@ export function resolveShareBaseUrl(env: ImportMetaEnv, mode: string): string {
   const configured = env.VITE_SHARE_BASE_URL?.trim();
   if (configured) {
     if (mode === 'native' && !/^https:\/\//i.test(configured)) {
+      // i18n-ignore 启动期配置校验，语言包尚未加载
       throw new Error(
         '原生构建的 VITE_SHARE_BASE_URL 必须是完整 HTTPS 地址（文档分享落地页）。',
       );

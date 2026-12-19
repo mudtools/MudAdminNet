@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
+import { $t as t } from '@/locales';
 
 defineProps<{
   acceptTypes: string;
@@ -44,7 +45,7 @@ defineExpose({ field, pickFile });
     <button
       v-if="attachmentEnabled"
       class="ai-composer__icon"
-      aria-label="选择附件"
+      :aria-label="t('pages.app.ai.composer.pickAttachmentAria')"
       :disabled="streaming || uploading"
       type="button"
       @click="pickFile"
@@ -62,11 +63,11 @@ defineExpose({ field, pickFile });
     <textarea
       ref="field"
       v-model="draft"
-      aria-label="输入你的问题"
+      :aria-label="t('pages.app.ai.composer.inputAria')"
       class="ai-composer__field"
       :disabled="streaming"
       maxlength="8000"
-      placeholder="输入你的问题…"
+      :placeholder="t('pages.app.ai.composer.placeholder')"
       rows="1"
       @keydown.enter.exact="emit('enter', $event)"
     />
@@ -76,7 +77,7 @@ defineExpose({ field, pickFile });
       type="button"
       @click="emit('stop')"
     >
-      停止
+      {{ t('pages.app.ai.composer.stop') }}
     </button>
     <button
       v-else
@@ -85,7 +86,7 @@ defineExpose({ field, pickFile });
       type="button"
       @click="emit('send')"
     >
-      发送
+      {{ t('pages.app.ai.composer.send') }}
     </button>
   </div>
 </template>

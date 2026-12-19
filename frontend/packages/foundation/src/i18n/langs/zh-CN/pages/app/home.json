@@ -1,0 +1,33 @@
+{
+  "stats": {
+    "pending": "待办",
+    "unread": "未读",
+    "doneWeek": "本周完成"
+  },
+  "shortcuts": {
+    "messages": "消息中心",
+    "devices": "登录设备"
+  },
+  "greetings": {
+    "night": "夜深了",
+    "morning": "早上好",
+    "afternoon": "下午好",
+    "evening": "晚上好"
+  },
+  "notLoggedIn": "未登录",
+  "fatalError": "工作台加载失败，请稍后重试。",
+  "initiatorSuffix": " · 发起人 {name}",
+  "statsAria": "我的数据",
+  "retryAria": "重新加载{label}",
+  "retry": "重试",
+  "quickEntries": "快捷入口",
+  "reloadEntriesAria": "重新加载快捷入口",
+  "quickEntriesAria": "快捷入口",
+  "noEntriesDesc": "当前账号还没有被授权的移动端菜单。",
+  "noEntriesTitle": "暂无可用入口",
+  "viewAll": "查看全部",
+  "recent": "最近处理",
+  "reloadRecentAria": "重新加载最近处理",
+  "noRecentDesc": "你还没有办理过的流程。",
+  "noRecentTitle": "暂无处理记录"
+}
