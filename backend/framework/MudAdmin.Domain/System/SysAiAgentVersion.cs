@@ -8,13 +8,13 @@ namespace MudAdmin.Domain.System;
 /// AI 智能体版本（sys_ai_agent_version）。草稿可修改；发布后配置与知识引用不可变；
 /// 再次发布由仓储在同一事务内 CAS 归档旧版并发布新版。
 /// </summary>
-public sealed class SysAiAgentVersion : ConcurrencyEntity, IAggregateRoot
+public sealed partial class SysAiAgentVersion : ConcurrencyEntity, IAggregateRoot
 {
     public const string Draft = "Draft";
     public const string Published = "Published";
     public const string Archived = "Archived";
 
-    private static readonly Regex HashPattern = new("^[0-9a-f]{64}$", RegexOptions.Compiled);
+    private static readonly Regex HashPattern = GetHashPatternRegex();
 
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
@@ -108,4 +108,7 @@ public sealed class SysAiAgentVersion : ConcurrencyEntity, IAggregateRoot
         }
         Status = Archived;
     }
+
+    [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.Compiled)]
+    private static partial Regex GetHashPatternRegex();
 }

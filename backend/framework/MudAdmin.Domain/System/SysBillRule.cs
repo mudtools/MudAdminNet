@@ -11,7 +11,7 @@ namespace MudAdmin.Domain.System;
 /// 不变量：编码创建后不可改；模板由 <see cref="BillCodeTemplate"/> 校验；唯一规则的模板必须有流水段且无随机段；
 /// 已发号后不得修改流水语义（重置周期/起始值/缩小位数/移除流水段）与唯一标志。
 /// </summary>
-public class SysBillRule : ConcurrencyEntity, IAggregateRoot
+public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>规则编码长度上限</summary>
     public const int MaxRuleCodeLength = 64;
@@ -28,7 +28,7 @@ public class SysBillRule : ConcurrencyEntity, IAggregateRoot
     /// <summary>备注长度上限</summary>
     public const int MaxRemarkLength = 500;
 
-    private static readonly Regex CodePattern = new("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled);
+    private static readonly Regex CodePattern = GetCodePatternRegex();
 
     /// <summary>规则主键</summary>
     public long Id { get; set; }
@@ -271,4 +271,7 @@ public class SysBillRule : ConcurrencyEntity, IAggregateRoot
         }
         return normalized;
     }
+
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled)]
+    private static partial Regex GetCodePatternRegex();
 }

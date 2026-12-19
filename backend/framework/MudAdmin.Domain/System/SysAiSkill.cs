@@ -9,13 +9,11 @@ namespace MudAdmin.Domain.System;
 /// AI 技能资产（<c>sys_ai_skill</c>）：名称全局唯一且永久保留（含逻辑删除墓碑），创建后不可改名；
 /// 唯一可变部分是启停状态与逻辑删除生命周期。版本快照见 <see cref="SysAiSkillVersion"/>。
 /// </summary>
-public sealed class SysAiSkill : LogicalDeleteEntity, IAggregateRoot
+public sealed partial class SysAiSkill : LogicalDeleteEntity, IAggregateRoot
 {
     public const int MaxNameLength = 100;
 
-    private static readonly Regex NamePattern = new(
-        "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex NamePattern = GetNamePatternRegex();
 
     public long Id { get; set; }
 
@@ -57,4 +55,7 @@ public sealed class SysAiSkill : LogicalDeleteEntity, IAggregateRoot
         DelFlag = "1";
         DeleteTime = utcNow;
     }
+
+    [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9._-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetNamePatternRegex();
 }
