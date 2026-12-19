@@ -26,13 +26,11 @@ public sealed partial class JobSchedulerBootstrap(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var scheduling = options.Value;
-        var scheduler = await schedulerFactory.LookupScheduler(scheduling.SchedulerName, cancellationToken)
-            ?? throw new InvalidOperationException($"未找到调度器 {scheduling.SchedulerName}：本端 Quartz 未注册或名称不匹配");
+        var scheduler = await LookupSchedulerAsync(schedulerFactory, scheduling.SchedulerName,
+            $"未找到调度器 {scheduling.SchedulerName}：本端 Quartz 未注册或名称不匹配", cancellationToken);
 
         // misfire 落痕监听：单例随调度器存活，落库经 scope 解析 Scoped IFreeSql
-        scheduler.ListenerManager.AddTriggerListener(
-            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
-            [Matchers.AllTriggers()]);
+        AttachMisfireAuditListener(scheduler, scopeFactory, loggerFactory);
 
         var manageOnly = scheduling.ManageOnly;
         // 拓扑写入权：共享 AdoJobStore 时只允许执行端写入（管理端并发 AddJob(Replace) 会覆盖执行端
@@ -53,6 +51,21 @@ public sealed partial class JobSchedulerBootstrap(
         // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
         await ApplyTopologyAsync(scheduler, registry, scheduling, manageOnly,
             displayOptions.Value.Resolve(), logger, cancellationToken);
+    }
+
+    /// <summary>按名解析调度器；未注册时抛错，文案由调用方按宿主语义给出。</summary>
+    internal static async Task<IScheduler> LookupSchedulerAsync(ISchedulerFactory schedulerFactory, string schedulerName,
+        string notFoundMessage, CancellationToken cancellationToken)
+        => await schedulerFactory.LookupScheduler(schedulerName, cancellationToken)
+           ?? throw new InvalidOperationException(notFoundMessage);
+
+    /// <summary>挂 misfire 落痕监听器（每调度器各自一份）：单端与合并执行端共用，避免双份。</summary>
+    internal static void AttachMisfireAuditListener(IScheduler scheduler, IServiceScopeFactory scopeFactory,
+        ILoggerFactory loggerFactory)
+    {
+        scheduler.ListenerManager.AddTriggerListener(
+            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
+            [Matchers.AllTriggers()]);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

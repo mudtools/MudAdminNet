@@ -6,10 +6,10 @@ namespace MudAdmin.Platform.Scheduling.Management;
 /// </summary>
 public sealed class AggregatingJobScheduler : IJobScheduler
 {
-    private readonly IServiceProvider _services;
     private readonly IJobExecutorRegistry _registry;
     private readonly IReadOnlyList<string> _schedulerNames;
     private readonly bool _manageable;
+    private readonly SchedulerLocator _locator;
 
     /// <summary>镜像调度器场景：主调度器（IOptions 默认名）+ 全部 SchedulerMirror。</summary>
     public AggregatingJobScheduler(IServiceProvider services, IJobExecutorRegistry registry,
@@ -24,10 +24,10 @@ public sealed class AggregatingJobScheduler : IJobScheduler
     public AggregatingJobScheduler(IServiceProvider services, IJobExecutorRegistry registry,
         IReadOnlyList<string> schedulerNames, bool manageable)
     {
-        _services = services;
         _registry = registry;
         _schedulerNames = schedulerNames;
         _manageable = manageable;
+        _locator = new SchedulerLocator(services, schedulerNames);
     }
 
     /// <summary>管理面可写：共享 AdoJobStore，或本宿主就是执行端（RAM 模式下单机自洽）</summary>
@@ -38,7 +38,10 @@ public sealed class AggregatingJobScheduler : IJobScheduler
     {
         var descriptor = _registry.Resolve(executorName)
                           ?? throw new KeyNotFoundException($"执行器不存在：{executorName}");
-        var (scheduler, _) = await ResolveForExecutorAsync(descriptor.Name, ct);
+        var target = await _locator.FindByExecutorNameAsync(descriptor.Name, ct)
+                     ?? throw new KeyNotFoundException(
+                         $"执行器 {executorName} 尚未注册到任何调度器，请确认对应执行端已启动并完成注册");
+        var scheduler = target.Scheduler;
         var jobKey = await JobKeyLocator.ResolveByExecutorNameAsync(scheduler, descriptor.Name, ct);
 
         // 只覆盖本次显式提供的键，未传的参数沿用 JobDetail 的持久默认值（MergedJobDataMap 语义）
@@ -55,14 +58,7 @@ public sealed class AggregatingJobScheduler : IJobScheduler
         string? wfContext = null, CancellationToken ct = default)
     {
         var key = new JobKey(jobKey, group);
-        var holders = new List<IScheduler>();
-        foreach (var (scheduler, _) in await ResolveAllAsync(ct))
-        {
-            if (await scheduler.Exists(key, ct))
-            {
-                holders.Add(scheduler);
-            }
-        }
+        var holders = (await _locator.FindHoldersAsync(key, ct)).Select(static holder => holder.Scheduler).ToList();
 
         if (holders.Count == 0)
         {
@@ -81,7 +77,7 @@ public sealed class AggregatingJobScheduler : IJobScheduler
 
     public async Task PauseAsync(string group = "mudadmin", CancellationToken ct = default)
     {
-        foreach (var (scheduler, _) in await ResolveAllAsync(ct))
+        foreach (var (scheduler, _) in await _locator.ResolveAllAsync(ct))
         {
             await scheduler.PauseJobGroups(GroupMatcher<JobKey>.GroupEquals(group), ct);
         }
@@ -89,7 +85,7 @@ public sealed class AggregatingJobScheduler : IJobScheduler
 
     public async Task ResumeAsync(string group = "mudadmin", CancellationToken ct = default)
     {
-        foreach (var (scheduler, _) in await ResolveAllAsync(ct))
+        foreach (var (scheduler, _) in await _locator.ResolveAllAsync(ct))
         {
             await scheduler.ResumeJobGroups(GroupMatcher<JobKey>.GroupEquals(group), ct);
         }
@@ -97,20 +93,20 @@ public sealed class AggregatingJobScheduler : IJobScheduler
 
     public async Task PauseJobAsync(string name, string group, CancellationToken ct = default)
     {
-        var (scheduler, _) = await ResolveForJobAsync(name, group, ct);
+        var scheduler = await ResolveForJobAsync(name, group, ct);
         await scheduler.PauseJob(new JobKey(name, group), ct);
     }
 
     public async Task ResumeJobAsync(string name, string group, CancellationToken ct = default)
     {
-        var (scheduler, _) = await ResolveForJobAsync(name, group, ct);
+        var scheduler = await ResolveForJobAsync(name, group, ct);
         await scheduler.ResumeJob(new JobKey(name, group), ct);
     }
 
     public async Task<IReadOnlyList<JobScheduleItem>> GetJobsAsync(CancellationToken ct = default)
     {
         var items = new List<JobScheduleItem>();
-        foreach (var (scheduler, _) in await ResolveAllAsync(ct))
+        foreach (var (scheduler, _) in await _locator.ResolveAllAsync(ct))
         {
             items.AddRange(await QuartzJobScheduler.ReadSchedulerAsync(scheduler, ct));
         }
@@ -122,51 +118,17 @@ public sealed class AggregatingJobScheduler : IJobScheduler
             .ToList();
     }
 
-    private async Task<IReadOnlyList<(IScheduler Scheduler, string Name)>> ResolveAllAsync(CancellationToken ct)
-    {
-        var result = new List<(IScheduler, string)>(_schedulerNames.Count);
-        foreach (var name in _schedulerNames)
-        {
-            var factory = _services.GetRequiredKeyedService<ISchedulerFactory>(name);
-            var scheduler = await factory.LookupScheduler(name, ct)
-                           ?? throw new InvalidOperationException($"未找到调度器 {name}：本端 Quartz 未注册或名称不匹配");
-            result.Add((scheduler, name));
-        }
-
-        return result;
-    }
-
-    /// <summary>按执行器名找到持有该 JobDetail 的调度器（跨两套调度器逐个探测）</summary>
-    private async Task<(IScheduler Scheduler, string Name)> ResolveForExecutorAsync(string executorName,
-        CancellationToken ct)
-    {
-        foreach (var (scheduler, name) in await ResolveAllAsync(ct))
-        {
-            var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-            if (keys.Any(key => JobKeyLocator.NameMatches(key, executorName)))
-            {
-                return (scheduler, name);
-            }
-        }
-
-        throw new KeyNotFoundException(
-            $"执行器 {executorName} 尚未注册到任何调度器，请确认对应执行端已启动并完成注册");
-    }
-
-    private async Task<(IScheduler Scheduler, string Name)> ResolveForJobAsync(string name, string group,
-        CancellationToken ct)
+    private async Task<IScheduler> ResolveForJobAsync(string name, string group, CancellationToken ct)
     {
         var key = new JobKey(name, group);
-        foreach (var (scheduler, schedulerName) in await ResolveAllAsync(ct))
+        var holders = await _locator.FindHoldersAsync(key, ct);
+        if (holders.Count == 0)
         {
-            if (await scheduler.Exists(key, ct))
-            {
-                return (scheduler, schedulerName);
-            }
+            throw new KeyNotFoundException(
+                $"调度器中没有任务 {key.Name}（分组 {key.Group}），请确认对应执行端已启动并完成注册");
         }
 
-        throw new KeyNotFoundException(
-            $"调度器中没有任务 {key.Name}（分组 {key.Group}），请确认对应执行端已启动并完成注册");
+        return holders[0].Scheduler;
     }
 
 }

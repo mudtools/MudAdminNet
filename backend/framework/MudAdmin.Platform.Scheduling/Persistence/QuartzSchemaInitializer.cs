@@ -79,42 +79,26 @@ public sealed partial class QuartzSchemaInitializer(
         Exception? lastError = null;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
-            try
-            {
-                foreach (var statement in statements)
-                {
-                    await fsql.Ado.ExecuteNonQueryAsync(statement, cancellationToken: cancellationToken);
-                }
-            }
-            catch (Exception ex)
-            {
-                lastError = ex;
-                // 多宿主同时启动时，另一方可能已建表成功（本端拿到"表已存在"）；复查通过即视为成功
-                if (await TableExistsAsync(fsql, prefix, cancellationToken))
-                {
-                    Log.LogCreated(logger, provider, prefix);
-                    return;
-                }
-
-                if (attempt < MaxAttempts)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-                }
-
-                continue;
-            }
-
-            // 脚本执行未报错但目标表仍不存在：前缀重写没作用到本方言脚本（如 PostgreSQL 的 DDL 写的是小写
-            // qrtz_）。不能只按"没抛异常"判定成功——否则会一路"已初始化"到调度器创建时才炸缺表异常。
-            if (await TableExistsAsync(fsql, prefix, cancellationToken))
+            var result = await TryInitializeTablesAsync(fsql, statements, prefix, cancellationToken);
+            if (result.TableExists)
             {
                 Log.LogCreated(logger, provider, prefix);
                 return;
             }
 
-            throw new InvalidOperationException(
-                $"调度持久化表初始化未生效（{provider}，前缀 {prefix}）：脚本执行后仍缺少 {prefix}JOB_DETAILS，" +
-                "请检查 QuartzScripts 的前缀重写规则与该方言脚本的表名大小写是否一致");
+            // 脚本执行未报错却始终缺表：属前缀重写/方言脚本问题，重试无益，按原口径立即失败
+            if (result.Error is null)
+            {
+                throw new InvalidOperationException(
+                    $"调度持久化表初始化未生效（{provider}，前缀 {prefix}）：脚本执行后仍缺少 {prefix}JOB_DETAILS，" +
+                    "请检查 QuartzScripts 的前缀重写规则与该方言脚本的表名大小写是否一致");
+            }
+
+            lastError = result.Error;
+            if (attempt < MaxAttempts)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            }
         }
 
         Log.LogFailed(logger, lastError!, provider, prefix);
@@ -124,6 +108,34 @@ public sealed partial class QuartzSchemaInitializer(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// 单次建表尝试：执行全部脚本语句后判定目标表是否存在。
+    /// 「脚本是否生效」与「他方并发建表兜底」统一由该结果承载，重试循环不再交织两套判定。
+    /// </summary>
+    private static async Task<TableInitializationAttempt> TryInitializeTablesAsync(IFreeSql fsql, List<string> statements,
+        string tablePrefix, CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var statement in statements)
+            {
+                await fsql.Ado.ExecuteNonQueryAsync(statement, cancellationToken: cancellationToken);
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // 多宿主同时启动时，另一方可能已建表成功（本端拿到"表已存在"）；复查通过即视为成功
+            return new TableInitializationAttempt(await TableExistsAsync(fsql, tablePrefix, cancellationToken), ex);
+        }
+
+        // 脚本执行未报错但目标表仍不存在：前缀重写没作用到本方言脚本（如 PostgreSQL 的 DDL 写的是小写
+        // qrtz_）。不能只按"没抛异常"判定成功——否则会一路"已初始化"到调度器创建时才炸缺表异常。
+        return new TableInitializationAttempt(await TableExistsAsync(fsql, tablePrefix, cancellationToken), null);
+    }
+
+    /// <summary>单次建表尝试的结果：表是否已存在（含并发建表方兜底复查）与本次错误。</summary>
+    private sealed record TableInitializationAttempt(bool TableExists, Exception? Error);
 
     private static async Task<bool> TableExistsAsync(IFreeSql fsql, string tablePrefix, CancellationToken cancellationToken)
     {

@@ -1,21 +1,32 @@
+using MudAdmin.Platform.Scheduling.Management;
+
 namespace MudAdmin.Platform.Scheduling.Broadcast;
 
 /// <summary>
 /// 合并执行端的广播接收端：订阅一次，按执行器名解析归属切片调度器后触发（避免把 A 切片执行器误触发到 B 调度器）。
 /// </summary>
-internal sealed partial class MultiBroadcastSubscriptionService(
-    IBroadcastRouter router,
-    IJobExecutorRegistry registry,
-    IServiceProvider services,
-    IReadOnlyList<string> schedulerNames,
-    ILogger<MultiBroadcastSubscriptionService> logger) : IHostedService
+internal sealed partial class MultiBroadcastSubscriptionService : IHostedService
 {
+    private readonly IBroadcastRouter _router;
+    private readonly IJobExecutorRegistry _registry;
+    private readonly SchedulerLocator _locator;
+    private readonly ILogger<MultiBroadcastSubscriptionService> _logger;
     private IDisposable? _subscription;
+
+    public MultiBroadcastSubscriptionService(IBroadcastRouter router, IJobExecutorRegistry registry,
+        IServiceProvider services, IReadOnlyList<string> schedulerNames,
+        ILogger<MultiBroadcastSubscriptionService> logger)
+    {
+        _router = router;
+        _registry = registry;
+        _logger = logger;
+        _locator = new SchedulerLocator(services, schedulerNames);
+    }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _subscription = router.Subscribe(HandleAsync);
-        Log.LogSubscribed(logger);
+        _subscription = _router.Subscribe(HandleAsync);
+        Log.LogSubscribed(_logger);
         return Task.CompletedTask;
     }
 
@@ -27,46 +38,24 @@ internal sealed partial class MultiBroadcastSubscriptionService(
 
     private async Task HandleAsync(BroadcastMessage message, CancellationToken ct)
     {
-        var descriptor = registry.Resolve(message.ExecutorName);
+        var descriptor = _registry.Resolve(message.ExecutorName);
         if (descriptor is null)
         {
-            Log.LogUnknownExecutor(logger, message.ExecutorName);
+            Log.LogUnknownExecutor(_logger, message.ExecutorName);
             return;
         }
 
-        var scheduler = await FindSchedulerAsync(descriptor.Name, ct);
-        if (scheduler is null)
+        var target = await _locator.FindByExecutorNameAsync(descriptor.Name, ct);
+        if (target is null)
         {
-            Log.LogUnknownExecutor(logger, message.ExecutorName);
+            Log.LogUnknownExecutor(_logger, message.ExecutorName);
             return;
         }
 
         var data = BroadcastJobData.Build(descriptor, message);
 
-        await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
-        Log.LogDelivered(logger, descriptor.Name);
-    }
-
-    /// <summary>按执行器名找到持有该 JobDetail 的切片调度器（跨全部切片调度器逐个探测）</summary>
-    private async Task<IScheduler?> FindSchedulerAsync(string executorName, CancellationToken ct)
-    {
-        foreach (var name in schedulerNames)
-        {
-            var factory = services.GetRequiredKeyedService<ISchedulerFactory>(name);
-            var scheduler = await factory.LookupScheduler(name, ct);
-            if (scheduler is null)
-            {
-                continue;
-            }
-
-            var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-            if (keys.Any(key => string.Equals(key.Name, executorName, StringComparison.OrdinalIgnoreCase)))
-            {
-                return scheduler;
-            }
-        }
-
-        return null;
+        await target.Value.Scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
+        Log.LogDelivered(_logger, descriptor.Name);
     }
 
     private static partial class Log

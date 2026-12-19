@@ -14,10 +14,11 @@ public sealed class ServiceProviderInjectionArchitectureTests
     [
         ("MudAdmin.Persistence.FreeSql.Persistence.FreeSqlHandle", "构建期委托只解析单例 EncryptorManager"),
         ("MudAdmin.Caching.Redis.RedisConnectionReloader", "运行期从根容器解析 IEnumerable<IRedisReconnectHandler>，处理器集合强制单例"),
-        ("MudAdmin.Platform.Scheduling.Management.AggregatingJobScheduler", "调用期按名称解析键控 ISchedulerFactory"),
+        ("MudAdmin.Platform.Scheduling.Management.AggregatingJobScheduler", "调用期经 SchedulerLocator 按名称解析键控 ISchedulerFactory"),
+        ("MudAdmin.Platform.Scheduling.Management.SchedulerLocator", "跨调度器定位唯一入口：按名称解析键控 ISchedulerFactory 并探测任务归属"),
         ("MudAdmin.Platform.Scheduling.Hosting.ProfileSchedulerBootstrap", "托管单例启动引导，解析键控 ISchedulerFactory"),
         ("MudAdmin.Platform.Scheduling.Hosting.ManageOnlySchedulerLifecycle", "托管单例生命周期钩子，解析键控 ISchedulerFactory"),
-        ("MudAdmin.Platform.Scheduling.Broadcast.MultiBroadcastSubscriptionService", "托管单例广播订阅，解析键控 ISchedulerFactory"),
+        ("MudAdmin.Platform.Scheduling.Broadcast.MultiBroadcastSubscriptionService", "托管单例广播订阅，构造期创建 SchedulerLocator 解析键控 ISchedulerFactory"),
         ("MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher", "延迟解析作用域的 EventInbox/IUnitOfWork；生命周期绑定 Mediator Scoped，由宿主启动自检守护"),
         ("MudAdmin.Modules.AiKnowledge.Persistence.AiVectorStoreResolver", "按配置动态选择键控 IVectorStore provider"),
         ("MudAdmin.Modules.Workflow.WorkflowModule+DeferredSubProcessLauncher", "解环：构造期持有作用域提供程序，调用期解析 WorkflowSubProcessService"),

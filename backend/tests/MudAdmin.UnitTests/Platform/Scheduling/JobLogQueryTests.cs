@@ -261,7 +261,8 @@ public sealed class JobLogQueryTests : IDisposable
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
             new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
             new MonitorCleanupStore(_fsql),
-            Options.Create(new RetentionOptions { JobLogDays = 30 }));
+            Options.Create(new RetentionOptions { JobLogDays = 30 }),
+            TimeProvider.System);
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "mudadmin").Build());
         context.MergedJobDataMap.Returns([]);
@@ -280,7 +281,8 @@ public sealed class JobLogQueryTests : IDisposable
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
             new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(new MonitorLogStore(_fsql), NullLogger<SysJobLogWriter>.Instance),
             new MonitorCleanupStore(_fsql),
-            Options.Create(new RetentionOptions { JobLogDays = 0 }));
+            Options.Create(new RetentionOptions { JobLogDays = 0 }),
+            TimeProvider.System);
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "mudadmin").Build());
         context.MergedJobDataMap.Returns([]);
