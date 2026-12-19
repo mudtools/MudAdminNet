@@ -9,7 +9,7 @@
 | 审查视角 | 上帝类 / 模块化幻象 / 无架构意识 / 代码膨胀 / 架构腐化 |
 | 审查规模 | 65 个 `.cs` 文件、约 8600 行（`wc -l` 8637 / PowerShell `Get-Content` 8572，差异来自末行换行计数；门禁同口径有效行 **6903**，两口径一致，已排除 `bin`/`obj`） |
 | 审查方法 | 全量人工通读 + 行号取证 + 脚本按 `GodClassArchitectureTests` 同口径统计有效行 + 交叉比对 `Api.Contracts.Documents` 端口与现有门禁；v1.1 增加产品/架构师/程序员/测试四视角独立复核（脚本复现量化论断 + 通读 5 个核心热点文件 + 比对 PRD-27 已落地范式） |
-| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`LayoutModelRegistry` 按方案并入 P1-5），P1-3~P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
+| 产出性质 | **方案文档**（v1.1 已复核修订）；**P0、P1-1、P1-2、P1-3 已实施并全绿**（`MudAdmin.ArchTests` 268 通过；`LayoutModelRegistry` 按方案并入 P1-5），P1-4~P1-7 / P2 待实施；分 P0/P1/P2 三批可独立交付、可独立回滚 |
 | 对外契约影响 | 零 HTTP/OpenAPI、零 `MudAdmin.Api.Contracts` 端口签名、零配置键、零 DB Schema、零权限/菜单/i18n 变更（详见 §5） |
 
 ## 变更记录
@@ -348,6 +348,8 @@ Tables/
 
 #### P1-3 `PaddleOcrEngine` 职责拆分 + `BuildOptions` 去重（GC-3 / CB-3）
 
+> **实施状态：已完成（2026-12-19）**。`OcrModelRegistry`（`LoadEngine`/`LoadSeal`/`BuildSet`/`ReadAll` + 双 `Lazy` + 幂等 `Dispose`，`EngineLoaded`/`EngineLoadFailed`/`SealLoadFailed` 日志随之迁入）落地；按目标尺寸解码收口到 `BitmapOps.Decode(SKCodec,int,int)`。`PaddleOcrEngine` 降至 201 有效行、`BitmapOps` 116。`BuildOptions` 因 `RecBatchLines` 是 init-only 且 `PaddleOcrOptions` 已 `sealed`，无法“先构造公共对象再补写”，条件只能落在初始化器；公共值已单点抽取，`RecBatchLines=0` 保持未显式设置语义由直测（组件私有显式标记 + 默认值）锁死。`PaddleOcrEngineTests` 13 例全绿，`Documents` 单测与 ArchTests 268 全绿，`./tools/gate.ps1`（Fast）全绿。
+
 - **现状**：365 有效行；`BuildOptions` 两分支仅 `RecBatchLines` 差异却重复 ~14 行。
 - **目标**：
   - `OcrModelRegistry`（并入 P1-5 `ModelProvider<T>`）：承接 `LoadEngine`/`LoadSeal`/`BuildSet`/`ReadAll` + `Dispose`。
@@ -422,7 +424,7 @@ Tables/
 | P0-1 | 架构门禁 + 金丝雀 | ① 统一口径：`EffectiveCodeLines` 委托 `CountEffectiveLines`（已实施）；② 方法级：`DocumentsMaxMethodLines=120` + `DocumentsMethodLengthWhitelist`（实测登记 `Assemble=259`/`FromPdfAsync=174`/`TryConvert=131`，已实施）；③ 类型级：`DocumentsTypeBudgets`（64 类型全量登记，G-GOD-8 同构，未登记即红，已实施）；④ 超限样本命中、合规样本不误报（已实施） | 防回潮护栏 |
 | P1-1（已实施） | 单元 + 端到端 | 新增 `PdfRegionAssemblerTests`（表格有线/无线/降级、印章去重、图注吸附、页眉页脚丢弃、页码守卫、孤儿兜底、Kind 映射、空表格诊断、页眉带页码）；`PdfLayoutTests`/`DocumentTextExtractorSectionsTests` 零 diff | 装配等价 |
 | P1-2（已实施） | 单元 + 端到端 | `MapLabel` 25 类映射、`RelabelFigureTitles` 表注改判、`TableDetector` 裁剪/分类/网格；**同步迁移** `PdfLayoutTests.cs:184,197`、`RegionOrdererTests.cs:89` 对 `internal static` 的引用（AC-5）；样例版面输出与重构前黄金快照逐字一致 | 版面拆分等价 |
-| P1-3 | 单元 | `PaddleOcrEngineTests`（档位→选项映射、三档 `RecBatchLines`、不可用降级、像素缩放） | OCR 拆分等价 |
+| P1-3（已实施） | 单元 | `PaddleOcrEngineTests`（档位→选项映射、三档 `RecBatchLines` 含“未显式设置”断言、按目标尺寸解码）；`OcrSmokeTests`/既有推理冒烟零 diff | OCR 拆分等价 |
 | P1-4 | 单元 + 端到端 | 新增 `PdfPagePipelineTests`（0/1/多页并发保序、渲染失败补齐）；`DocumentTextExtractorPipelineTests`/`PdfParsingEnhancementTests` 顺序/截断/可读页/跨页合并零 diff | 流水线等价 |
 | P1-5 | 单元 | `ConcurrencyGateTests`（并发上限/释放平衡/重复 Dispose 安全）；`ModelProviderTests` 仅在引入时执行（一次加载/失败记原因/未创建不释放/幂等释放） | 骨架统一 |
 | P1-6 | 单元 | `PdfPageProcessorTests`/`FormatExtractorTests` 零 diff；工厂方法编译期类型安全；**16 处生产构造点 + 3 处测试构造点**全部改用工厂 | 载体对象化 |
@@ -458,7 +460,7 @@ Tables/
 - [x] **P0-1**（已实施）：Documents 拥有方法级门禁（`DocumentsMaxMethodLines=120` + `DocumentsMethodLengthWhitelist`，只降不升）与类型级全量扫描（`DocumentsTypeBudgets` 64 类型，未登记即红）；`Assemble`/`FromPdfAsync`/`TryConvert` 及 8 大类型已登记实测值；金丝雀命中/不误报；`CountEffectiveLines` 为唯一口径；`dotnet test tests/MudAdmin.ArchTests` 绿（268 通过）。
 - [x] **P1-1**（已实施）：`RegionAssemblyContext` + 4 协作者（表格/印章/图注/主脊）落地，调用点 3 处改单参；`Assemble` 变薄编排且已摘除白名单项；`PdfRegionAssemblerTests` 30 例（含空表格诊断、页眉带页码）双目标框架全绿，`PdfLayoutTests`/`DocumentTextExtractorSectionsTests` 零 diff；新类型已登记预算，`./tools/gate.ps1`（Fast）全绿。
 - [x] **P1-2**（已实施，`LayoutModelRegistry` 并入 P1-5）：`LayoutLabelMapper`/`TableDetector`/`TableDetectionContext`/`LayoutLoad` 落地；`DetectTables` 10 参消失，`DocumentLayoutAnalyzer` 降至 163 有效行；`PdfLayoutTests.cs:184,197`/`RegionOrdererTests.cs:89` 引用已迁到 `LayoutLabelMapper`；测试工程编译通过，`Documents` 单测双目标框架 313 通过、ArchTests 268 通过。
-- [ ] **P1-3**：`OcrModelRegistry` 落地；`BuildOptions` 无重复对象初始化；`PaddleOcrEngineTests` 零 diff。
+- [x] **P1-3**（已实施）：`OcrModelRegistry` 落地并承接模型生命周期与加载日志；解码收口 `BitmapOps`；`PaddleOcrEngine` 降至 201 有效行；新增直测覆盖三档 `RecBatchLines`（含未显式设置语义）、公共字段/后端映射、按目标尺寸解码，`PaddleOcrEngineTests` 13 例全绿。`BuildOptions` 受 `RecBatchLines` init-only + 类型 `sealed` 限制，采用条件初始化器（公共值单点抽取），语义等价由直测保证。
 - [ ] **P1-4**：`PdfPagePipeline`/`PdfOutcomeMerger` 落地；`FromPdfAsync` ≤120 有效行；流水线端到端（顺序/截断/可读页/跨页）零 diff。
 - [ ] **P1-5**：`ConcurrencyGate` 落地并被 `PaddleOcrEngine`/`DocumentLayoutAnalyzer` 复用；`ConcurrencyGateTests` 绿；`ModelProvider<T>` 仅在净收益为正时引入（见 §6 P1-5 判定标准）。
 - [ ] **P1-6**：`PdfPageOutcome` 工厂化（16 处生产 + 3 处测试构造点替换）+ `PageGeometry` 就位；`PdfPageProcessorTests` 零 diff。
