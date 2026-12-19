@@ -6,48 +6,33 @@ namespace MudAdmin.Modules.AiKnowledge.Domain;
 /// </summary>
 public interface IAiKnowledgeSettings
 {
-    /// <summary>知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
     int? ChunkTargetChars { get; set; }
 
-    /// <summary>知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局值。</summary>
     int? ChunkOverlapChars { get; set; }
 
-    /// <summary>库级文档元数据 schema；<c>null</c> 表示未声明。</summary>
     string? MetadataSchemaJson { get; set; }
 
-    /// <summary>库级分块预设；<c>null</c> 表示沿用全局策略。</summary>
     string? ChunkingPreset { get; set; }
 
-    /// <summary>库级重叠百分比（0–50）；非空时优先于固定重叠字符数。</summary>
     int? ChunkOverlapPercent { get; set; }
 
-    /// <summary>库级问题生成开关；<c>null</c> 表示沿用全局开关。</summary>
     bool? AutoQuestions { get; set; }
 
-    /// <summary>库级默认解析档位；<c>null</c> 表示沿用全局值。</summary>
     string? DefaultOcrMode { get; set; }
 
-    /// <summary>库级视觉模型标识；<c>null</c> 表示取全局默认。</summary>
     string? VisualModelKey { get; set; }
 
-    /// <summary>库级父子分块开关；<c>null</c> 表示沿用全局值。</summary>
     bool? ParentChild { get; set; }
 
-    /// <summary>库级向量相似度权重（0~1）；<c>null</c> 表示沿用全局值。</summary>
     double? VectorSimilarityWeight { get; set; }
 
-    /// <summary>库级纯向量开关；<c>null</c> 表示沿用全局值。</summary>
     bool? VectorOnly { get; set; }
 
-    /// <summary>库级 rank feature 开关。</summary>
     bool? RankFeatureEnabled { get; set; }
 
-    /// <summary>库级表格行粒度；<c>null</c> 表示自动整表。</summary>
     int? TableRowsPerChunk { get; set; }
 
-    /// <summary>库级查询增强开关。</summary>
     bool QueryExpansionEnabled { get; set; }
 
-    /// <summary>库级查询扩展模型键；<c>null</c> 表示取全局默认文本模型。</summary>
     string? QueryExpansionModelKey { get; set; }
 }

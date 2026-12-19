@@ -5,16 +5,10 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
-/// <summary>知识库文档实体：记录文件来源、索引状态、向量同步状态与抽取诊断。</summary>
 public sealed class AiKnowledgeDocument : LogicalDeleteEntity
 {
-    /// <summary>文件名最大长度。</summary>
     public const int MaxFileNameLength = 255;
-
-    /// <summary>文件类型标识最大长度。</summary>
     public const int MaxContentTypeLength = 150;
-
-    /// <summary>错误信息最大长度。</summary>
     public const int MaxErrorLength = 2_000;
 
     /// <summary>业务编码列宽；与 <c>ai_knowledge_document.code</c> 对齐。</summary>
@@ -32,13 +26,11 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>降级原因汇总列宽：去重后按序截断（docs/需求说明-06-AI知识库.md）。</summary>
     public const int MaxDegradedReasonsLength = 500;
 
-    /// <summary>文档主键。</summary>
     public long Id { get; set; }
 
     /// <summary>业务编码（全局唯一，仅展示；由系统内置编号规则生成，创建后不可修改）。</summary>
     public string Code { get; set; } = "";
 
-    /// <summary>所属知识库主键。</summary>
     public long KnowledgeId { get; set; }
 
     /// <summary>
@@ -52,22 +44,11 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// </remarks>
     public long? SourceDocumentId { get; set; }
 
-    /// <summary>对象存储主键。</summary>
     public long OssId { get; set; }
-
-    /// <summary>文件名。</summary>
     public string FileName { get; set; } = "";
-
-    /// <summary>文件类型标识。</summary>
     public string? ContentType { get; set; }
-
-    /// <summary>文件字节数。</summary>
     public long FileSize { get; set; }
-
-    /// <summary>文档归属用户主键。</summary>
     public long OwnerId { get; set; }
-
-    /// <summary>索引状态（见 <see cref="AiKnowledgeDocumentStatus"/>）。</summary>
     public string Status { get; set; } = AiKnowledgeDocumentStatus.Pending;
 
     /// <summary>索引阶段（见 <see cref="AiKnowledgeIndexProgress"/>）；仅供前端展示进度，不参与状态判定。</summary>
@@ -79,16 +60,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>用户请求取消：索引器在批次边界协作式收口为 <see cref="AiKnowledgeDocumentStatus.Cancelled"/>。</summary>
     public bool CancelRequested { get; set; }
 
-    /// <summary>索引代次。</summary>
     public int IndexGeneration { get; set; } = 1;
-
-    /// <summary>索引尝试次数。</summary>
     public int Attempts { get; set; }
-
-    /// <summary>索引租约到期时间（UTC）。</summary>
     public DateTime? LeaseUntil { get; set; }
-
-    /// <summary>最近一次索引错误信息。</summary>
     public string? LastError { get; set; }
 
     /// <summary>抽取/增强注记（成功也可能有）；重新处理时清空。</summary>
@@ -135,25 +109,13 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
     /// <summary>解析档位：Basic / Enhanced / Vision（见 <see cref="AiKnowledgeOcrMode"/>）。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
-    /// <summary>已产出的分段数量。</summary>
     public int ChunkCount { get; set; }
-
-    /// <summary>最近一次索引完成时间（UTC）。</summary>
     public DateTime? IndexedAt { get; set; }
-
-    /// <summary>向量同步状态（见 <see cref="AiKnowledgeVectorSyncStatus"/>）。</summary>
     public string VectorSyncStatus { get; set; } = AiKnowledgeVectorSyncStatus.Pending;
-
-    /// <summary>最近一次向量同步错误信息。</summary>
     public string? VectorSyncError { get; set; }
-
-    /// <summary>已发布的向量目标主键。</summary>
     public long? PublishedTargetId { get; set; }
-
-    /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
-    /// <summary>新建知识库文档并校验标识、编码、文件与解析档位。</summary>
     public static AiKnowledgeDocument Create(long knowledgeId, long ossId, string fileName,
         string? contentType, long fileSize, long ownerId, string code, long? sourceDocumentId = null,
         string? ocrMode = null)
@@ -199,7 +161,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         };
     }
 
-    /// <summary>抢占待索引或索引失败的文档，置为 Processing 并重置进度与上次错误。</summary>
     public void Claim(int attempts, DateTime leaseUntilUtc)
     {
         // 已取消（Cancelled）是终态，只能经 Reprocess 回到 Pending 后才会被抢占，避免"取消了又被排队跑起来"。
@@ -216,7 +177,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         IndexProgress = 0;
     }
 
-    /// <summary>租约失效后重新抢占处理中的文档，仅续期租约并清空上次错误。</summary>
     public void Reclaim(DateTime nowUtc, DateTime leaseUntilUtc)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || LeaseUntil is null || LeaseUntil > nowUtc)
@@ -227,7 +187,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         LastError = null;
     }
 
-    /// <summary>完成本地索引并写入结果，置为 Ready 且向量同步完成。</summary>
     public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc,
         string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null)
@@ -254,7 +213,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         CancelRequested = false;
     }
 
-    /// <summary>外部索引已就绪，置为 Ready 且等待向量同步发布。</summary>
     public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc,
         string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null)
@@ -278,7 +236,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         CancelRequested = false;
     }
 
-    /// <summary>发布外部向量代次，置向量同步为已完成并更新目标与发布时间。</summary>
     public void PublishExternalIndex(long targetId, DateTime publishedAtUtc)
     {
         if (Status != AiKnowledgeDocumentStatus.Ready || targetId <= 0)
@@ -291,7 +248,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         IndexedAt = publishedAtUtc;
     }
 
-    /// <summary>标记向量同步失败并记录错误信息（按列宽截断）。</summary>
     public void MarkVectorSyncFailed(string errorMessage)
     {
         VectorSyncStatus = AiKnowledgeVectorSyncStatus.Failed;
@@ -300,7 +256,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
             : errorMessage;
     }
 
-    /// <summary>索引失败：置为 Failed 并记录错误，释放租约。</summary>
     public void Fail(int generation, string errorMessage)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration)
@@ -410,7 +365,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         DegradedReasons = null;
     }
 
-    /// <summary>把抽取诊断写入文档行的 OCR 相关字段。</summary>
     private void ApplyDiagnostics(AiKnowledgeExtractionDiagnostics? diagnostics)
     {
         OcrApplied = diagnostics?.OcrApplied == true;
@@ -425,7 +379,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         DegradedReasons = NormalizeDegradedReasons(diagnostics?.DegradedReasons);
     }
 
-    /// <summary>规范化页号清单并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? NormalizePageList(string? pages)
     {
         if (string.IsNullOrWhiteSpace(pages))
@@ -436,7 +389,6 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         return trimmed.Length <= MaxPageListLength ? trimmed : trimmed[..MaxPageListLength];
     }
 
-    /// <summary>规范化降级原因汇总并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? NormalizeDegradedReasons(string? reasons)
     {
         if (string.IsNullOrWhiteSpace(reasons))
@@ -447,15 +399,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         return trimmed.Length <= MaxDegradedReasonsLength ? trimmed : trimmed[..MaxDegradedReasonsLength];
     }
 
-    /// <summary>复用 schema 的规范化口径处理文档元数据。</summary>
     private static string? NormalizeMetaFields(string? metaFieldsJson)
         => AiKnowledgeMetadataSchema.NormalizeMetaFields(metaFieldsJson);
 
-    /// <summary>去掉摘要首尾空白；空白输入返回 <c>null</c>。</summary>
     private static string? NormalizeDigest(string? digest)
         => string.IsNullOrWhiteSpace(digest) ? null : digest.Trim();
 
-    /// <summary>去掉注记首尾空白并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? NormalizeNote(string? note)
     {
         if (string.IsNullOrWhiteSpace(note))
@@ -473,35 +422,20 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
 /// </summary>
 public static class AiKnowledgeIndexProgress
 {
-    /// <summary>空闲阶段。</summary>
     public const int StageIdle = 0;
-
-    /// <summary>解析阶段。</summary>
     public const int StageParsing = 1;
-
-    /// <summary>分块阶段。</summary>
     public const int StageChunking = 2;
-
-    /// <summary>向量化阶段。</summary>
     public const int StageEmbedding = 3;
-
-    /// <summary>向量同步阶段。</summary>
     public const int StageSyncing = 4;
-
-    /// <summary>完成阶段。</summary>
     public const int StageCompleted = 5;
-
-    /// <summary>失败阶段。</summary>
     public const int StageFailed = -1;
 
     /// <summary>各阶段结束时的百分比；<see cref="SyncStart"/> 即外部向量同步的起点。</summary>
     public readonly record struct Plan(int ParseEnd, int ChunkEnd, int EmbedEnd)
     {
-        /// <summary>外部向量同步的起始百分比。</summary>
         public int SyncStart => EmbedEnd;
     }
 
-    /// <summary>按权重折算各阶段结束百分比；权重全为 0 时回退默认分配。</summary>
     public static Plan CreatePlan(int parseWeight, int chunkWeight, int embedWeight, int syncWeight)
     {
         var weights = new[]
@@ -547,13 +481,11 @@ public static class AiKnowledgeOcrMode
     /// <summary>默认档位（库级默认与文档级缺省均取此值）。</summary>
     public const string Default = Enhanced;
 
-    /// <summary>判断是否为已知解析档位（大小写不敏感）。</summary>
     public static bool IsValid(string? mode)
         => string.Equals(mode, Basic, StringComparison.OrdinalIgnoreCase)
            || string.Equals(mode, Enhanced, StringComparison.OrdinalIgnoreCase)
            || string.Equals(mode, Vision, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>把档位归一到规范写法；未知值回退到默认档位。</summary>
     public static string Normalize(string? mode)
     {
         if (string.Equals(mode, Basic, StringComparison.OrdinalIgnoreCase))
@@ -571,14 +503,6 @@ public static class AiKnowledgeOcrMode
 /// 索引抽取诊断（FR-OCR-6）：把 OCR 覆盖页与不可读页随完成命令落到文档行，
 /// 治理端据此展示「OCR ×N」徽标与不可读页提示。
 /// </summary>
-/// <param name="OcrApplied">本次是否由 OCR 产出文本。</param>
-/// <param name="OcrPages">OCR 产出文本的页号清单。</param>
-/// <param name="UnreadablePages">未能识别文字的页号清单。</param>
-/// <param name="OcrFailureKind">最近一次 OCR/解析失败分类。</param>
-/// <param name="OcrAverageConfidence">OCR 平均置信度。</param>
-/// <param name="LowConfidenceLines">低于阈值的识别行数。</param>
-/// <param name="LowConfidencePages">低置信页码清单。</param>
-/// <param name="DegradedReasons">降级原因汇总。</param>
 [NonPersistentDomainType]
 public sealed record AiKnowledgeExtractionDiagnostics(
     bool OcrApplied,
@@ -590,7 +514,6 @@ public sealed record AiKnowledgeExtractionDiagnostics(
     string? LowConfidencePages = null,
     string? DegradedReasons = null)
 {
-    /// <summary>由 OCR 页号清单与流水线诊断构造抽取诊断。</summary>
     public static AiKnowledgeExtractionDiagnostics FromPages(IReadOnlyList<int> ocrPages,
         IReadOnlyList<int> unreadablePages, DocumentOcrFailureKind ocrFailureKind =
             DocumentOcrFailureKind.None, DocumentExtractionDiagnostics? pipeline = null)
@@ -599,18 +522,15 @@ public sealed record AiKnowledgeExtractionDiagnostics(
             Join(pipeline?.LowConfidencePages),
             pipeline?.DegradedReasons is { Count: > 0 } reasons ? string.Join(';', reasons) : null);
 
-    /// <summary>从已落库的文档行还原抽取诊断。</summary>
     public static AiKnowledgeExtractionDiagnostics FromDocument(AiKnowledgeDocument document)
         => new(document.OcrApplied, document.OcrPages, document.UnreadablePages,
             ParseFailureKind(document.OcrFailureKind), document.OcrAverageConfidence, document.LowConfidenceLines,
             document.LowConfidencePages, document.DegradedReasons);
 
-    /// <summary>解析失败分类字符串；非法值按 <c>None</c> 处理。</summary>
     private static DocumentOcrFailureKind ParseFailureKind(string? value)
         => value is not null && Enum.TryParse<DocumentOcrFailureKind>(value, out var parsed) ? parsed
             : DocumentOcrFailureKind.None;
 
-    /// <summary>页号去重升序后拼成逗号分隔清单；空清单返回 <c>null</c>。</summary>
     private static string? Join(IReadOnlyList<int>? pages)
         => pages is not { Count: > 0 } ? null : string.Join(',', pages.Distinct().Order());
 }

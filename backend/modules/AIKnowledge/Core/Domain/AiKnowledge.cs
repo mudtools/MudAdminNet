@@ -4,34 +4,20 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
-/// <summary>知识库聚合：持有一组文档及其检索/分块等库级策略。</summary>
 public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
 {
-    /// <summary>知识库名称最大长度。</summary>
     public const int MaxNameLength = 100;
-
-    /// <summary>知识库描述最大长度。</summary>
     public const int MaxDescriptionLength = 500;
-
-    /// <summary>模型标识最大长度。</summary>
     public const int MaxModelKeyLength = 100;
-
-    /// <summary>业务编码最大长度。</summary>
     public const int MaxCodeLength = 64;
 
-    /// <summary>知识库主键。</summary>
     public long Id { get; set; }
 
     /// <summary>业务编码（仅展示，由系统内置编号规则生成，创建后不可修改）。</summary>
     public string Code { get; set; } = "";
 
-    /// <summary>知识库名称。</summary>
     public string Name { get; set; } = "";
-
-    /// <summary>知识库描述。</summary>
     public string? Description { get; set; }
-
-    /// <summary>Embedding 模型标识。</summary>
     public string EmbeddingModelKey { get; set; } = "";
 
     /// <summary>
@@ -39,16 +25,13 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// </summary>
     public string? RerankModelKey { get; set; }
 
-    /// <summary>知识库状态（见 <see cref="AiKnowledgeStatus"/>）。</summary>
     public string Status { get; set; } = AiKnowledgeStatus.Enabled;
-
-    /// <summary>知识库归属用户主键。</summary>
     public long OwnerId { get; set; }
 
-    /// <summary>知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
+    /// 知识库级分块目标字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkTargetChars</c>。</summary>
     public int? ChunkTargetChars { get; set; }
 
-    /// <summary>知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
+    /// 知识库级分块重叠字符数覆盖；<c>null</c> 表示沿用全局 <c>Ai:Rag:ChunkOverlapChars</c>。</summary>
     public int? ChunkOverlapChars { get; set; }
 
     /// <summary>库级文档元数据 schema（JSON）；null=未声明，索引期不抽取。解析口径见 AiKnowledgeMetadataSchema。</summary>
@@ -90,7 +73,6 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级查询扩展模型键；null=取全局默认文本模型；不使用会话模型（预览链路无会话语义）。</summary>
     public string? QueryExpansionModelKey { get; set; }
 
-    /// <summary>新建知识库；校验名称、描述、模型标识与编码，初始版本为 1。</summary>
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)
     {
@@ -121,7 +103,6 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         };
     }
 
-    /// <summary>更新知识库名称与描述。</summary>
     public void UpdateDetails(string name, string? description)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > MaxNameLength)
@@ -136,7 +117,6 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         Description = description;
     }
 
-    /// <summary>更换 Embedding 模型；调用方需按新模型重建索引。</summary>
     public void ChangeEmbeddingModel(string embeddingModelKey)
     {
         if (string.IsNullOrWhiteSpace(embeddingModelKey) || embeddingModelKey.Trim().Length > MaxModelKeyLength)
@@ -387,9 +367,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
                || parentChildChanged || tableRowsChanged;
     }
 
-    /// <summary>停用知识库。</summary>
     public void Disable() => Status = AiKnowledgeStatus.Disabled;
 
-    /// <summary>启用知识库。</summary>
     public void Enable() => Status = AiKnowledgeStatus.Enabled;
 }
