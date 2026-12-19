@@ -181,7 +181,14 @@ public sealed class PdfLayoutTests
     [InlineData("number", DocumentRegionKind.PageNumber)]
     [InlineData("header", DocumentRegionKind.HeaderFooter)]
     public void 版面类别应映射为区域语义(string label, DocumentRegionKind expected)
-        => Assert.Equal(expected, DocumentLayoutAnalyzer.MapLabel(label));
+        => Assert.Equal(expected, LayoutLabelMapper.MapLabel(label));
+
+    [Theory]
+    [InlineData("doc_title", 1)]
+    [InlineData("paragraph_title", 2)]
+    [InlineData("text", 2)]
+    public void 标题层级应按原始标签推断(string label, int expected)
+        => Assert.Equal(expected, LayoutLabelMapper.TitleLevel(label));
 
     [Fact]
     public void 图注应改判为更近的表格标题()
@@ -194,7 +201,7 @@ public sealed class PdfLayoutTests
             Region(DocumentRegionKind.FigureCaption, "figure_title", 100, 670, 300, 685)
         };
 
-        DocumentLayoutAnalyzer.RelabelFigureTitles(regions);
+        LayoutLabelMapper.RelabelFigureTitles(regions);
 
         Assert.Equal(DocumentRegionKind.TableCaption, regions[2].Kind);
         Assert.Equal(DocumentRegionKind.FigureCaption, regions[3].Kind);

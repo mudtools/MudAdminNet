@@ -134,7 +134,7 @@ internal static class SectionOrderEmitter
         }
         var heading = PdfRegionAssembler.FirstLine(text);
         var level = HeadingGuards.TryInferLevel(heading)
-                    ?? DocumentLayoutAnalyzer.TitleLevel(region.RawLabel);
+                                ?? LayoutLabelMapper.TitleLevel(region.RawLabel);
         Append(ctx, draft, new DocumentSection(text, heading, level, ctx.PageNumber,
             Kind: DocumentSectionKind.Title), region, inside);
     }
