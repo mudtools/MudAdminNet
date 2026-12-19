@@ -521,7 +521,12 @@ public sealed class GodClassArchitectureTests
         ["TextSpan"] = 20,
         ["OcrImageSize"] = 20,
         ["PaddleOcrEngine"] = 365,
-        ["PdfRegionAssembler"] = 442,
+        ["PdfRegionAssembler"] = 221,
+        ["RegionAssemblyContext"] = 28,
+        ["TableSectionAssembler"] = 96,
+        ["SealSectionAssembler"] = 24,
+        ["FigureCaptionBinder"] = 67,
+        ["SectionOrderEmitter"] = 170,
         ["PdfGarbledTextDetector"] = 140,
         ["PdfPageRenderer"] = 157,
         ["PdfParsingOptions"] = 7,
@@ -577,7 +582,6 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> DocumentsMethodLengthWhitelist = new(StringComparer.Ordinal)
     {
-        ["Extraction/Pdf/PdfRegionAssembler.cs#Assemble"] = 259,
         ["Extraction/Formats/PdfFormatExtractor.cs#FromPdfAsync"] = 174,
         ["Excel/ExcelImporter.cs#TryConvert"] = 131,
     };

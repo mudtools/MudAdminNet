@@ -213,12 +213,38 @@ public sealed class PdfRegionAssemblerTests
         Assert.Equal("第一行", PdfRegionAssembler.FirstLine("\n   \n第一行\n第二行"));
     }
 
+    [Fact]
+    public void 空表格区域无文字时仍产出并计入跳过诊断()
+    {
+        var tally = new PdfPageTally();
+        var layout = Layout([Region(DocumentRegionKind.Table, "table", 0, 0, 60, 40)], tables: null);
+
+        var sections = Assemble(tally, string.Empty, [], layout);
+
+        var section = Assert.Single(sections);
+        Assert.Equal(DocumentSectionKind.Table, section.Kind);
+        Assert.Equal(string.Empty, section.Text);
+        Assert.Equal("table", section.RegionLabel);
+        Assert.Equal(1, tally.SkippedRegionCount);
+    }
+
+    [Fact]
+    public void 页眉带内的短数字应作为页码丢弃()
+    {
+        var layout = Layout([Region(DocumentRegionKind.PageNumber, "number", 0, 0, 20, 10)]);
+
+        var sections = Assemble(new PdfPageTally(), "8", [Span("8", 0, 0)], layout);
+
+        Assert.Empty(sections);
+    }
+
     private static List<DocumentSection> Assemble(PdfPageTally tally, string pageText,
         IReadOnlyList<TextSpan>? spans = null, DocumentLayoutPage? layout = null,
         IReadOnlyDictionary<int, string>? seals = null,
         Dictionary<DocumentLayoutRegion, string>? descriptions = null)
-        => PdfRegionAssembler.Assemble(pageText, spans ?? [], layout, null, 1, PageImage, Limits,
-            seals ?? new Dictionary<int, string>(), tally, descriptions);
+        => PdfRegionAssembler.Assemble(new RegionAssemblyContext(
+            pageText, spans ?? [], layout, null, 1, PageImage, Limits,
+            seals ?? new Dictionary<int, string>(), tally, descriptions));
 
     private static DocumentLayoutPage Layout(IReadOnlyList<DocumentLayoutRegion> regions,
         IReadOnlyList<DocumentLayoutTable>? tables = null)
