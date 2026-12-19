@@ -366,14 +366,16 @@ public class ClientIdCheckMiddlewareTests
             "/system/config/configKey/sys.brand.name",
             // AI 对话（业务端与 APP 共用同一组路径）
             "/ai/config", "/ai/chat", "/ai/chat/stream", "/ai/preference", "/ai/consent",
-            "/ai/session/list", "/ai/session/demo/turns", "/ai/attachment"
+            "/ai/session/list", "/ai/session/demo/turns", "/ai/attachment",
+            "/ai/quota/my", "/ai/tool/action/1/confirm", "/ai/tool/action/1/cancel"
         ];
         string[] forbiddenPaths =
         [
             "/system/user/list", "/system/business-app/index", "/workflow/definition/list",
             "/workflow/form/delete", "/monitor/online/list",
             // AI 治理端点不得因放行对话路径而扩大
-            "/ai/model/list", "/ai/agent/list", "/ai/knowledge/list", "/ai/mcp/server/list"
+            "/ai/model/list", "/ai/agent/list", "/ai/knowledge/list", "/ai/mcp/server/list",
+            "/ai/quota/page", "/ai/tool/list", "/ai/tool/grant"
         ];
 
         foreach (var key in new[] { "biz", "app" })
@@ -410,6 +412,13 @@ public class ClientIdCheckMiddlewareTests
     // 品牌参数（sys.brand.*）三端启动即读
     [InlineData(typeof(SysConfigController), nameof(SysConfigController.GetConfigKey), "biz", "app", true)]
     [InlineData(typeof(SysConfigController), nameof(SysConfigController.GetConfigKey), "biz", "pc", true)]
+    // AI 对话「我的额度」与工具提案确认/取消：业务端与 APP 对话页共用
+    [InlineData(typeof(AiQuotaController), nameof(AiQuotaController.My), "biz", "pc", true)]
+    [InlineData(typeof(AiQuotaController), nameof(AiQuotaController.My), "biz", "app", true)]
+    [InlineData(typeof(AiToolController), nameof(AiToolController.ConfirmAction), "biz", "pc", true)]
+    [InlineData(typeof(AiToolController), nameof(AiToolController.ConfirmAction), "biz", "app", true)]
+    [InlineData(typeof(AiToolController), nameof(AiToolController.CancelAction), "biz", "pc", true)]
+    [InlineData(typeof(AiToolController), nameof(AiToolController.CancelAction), "biz", "app", true)]
     public async Task 文档字典与办理人选择端点按真实客户端声明放行(
         Type controller, string action, string domain, string device, bool expected)
     {

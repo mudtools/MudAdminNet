@@ -97,8 +97,11 @@ public sealed class InstallSeedValidatorTests
             Assert.Contains("/ai/config", paths);
             Assert.Contains("/ai/session/**", paths);
             Assert.Contains("/ai/attachment", paths);
+            Assert.Contains("/ai/quota/my", paths);
+            Assert.Contains("/ai/tool/action/**", paths);
             // 治理端点在客户端路径层也不放行（纵深防御）
             Assert.DoesNotContain("/ai/**", paths);
+            Assert.DoesNotContain("/ai/quota/**", paths);
         }
     }
 

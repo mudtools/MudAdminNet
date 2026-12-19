@@ -28,6 +28,7 @@ public sealed class AiQuotaController(IMediator mediator, ICurrentUser currentUs
     /// <summary>我的额度（GET /ai/quota/my?modelKey=...）：当前会话角色与部门下的生效上限与今日已用量。</summary>
     [OperLog("AI 额度配置", BusinessType.Query, Action = "查询我的额度", Target = "AI 额度", IsSaveResponseData = false)]
     [HttpGet("my")]
+    [ClientAccess("admin,biz", "pc,app")]
     [RequirePermission("ai:chat:use")]
     public async Task<R<AiMyQuotaVo>> My([FromQuery] string modelKey, CancellationToken ct)
     {

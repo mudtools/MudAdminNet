@@ -724,7 +724,8 @@ internal static class InstallSeedData
 
     /// <summary>AI 对话使用者路径（业务端 / APP 共用）：不含 /ai/model、/ai/agent、/ai/knowledge 等治理端点，由 [ClientAccess] 拦截。</summary>
     private const string AiChatAccessPath =
-        "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment,/ai/memory/**";
+        "/ai/config,/ai/chat,/ai/chat/**,/ai/preference,/ai/consent,/ai/session/**,/ai/attachment,"
+        + "/ai/quota/my,/ai/tool/action/**,/ai/memory/**";
 
     /// <summary>知识库消费路径（业务端 / APP 共用）：只读目录与原文下载；增删改、授权与索引运维由 [ClientAccess] 拦截。</summary>
     private const string AiKnowledgeAccessPath =
