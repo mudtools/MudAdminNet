@@ -4,12 +4,37 @@ using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Install;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Modules.Workflow.Tests.Install;
 
 /// <summary>工作流模块声明的安装种子完整性。</summary>
 public sealed class WorkflowInstallSeedContributorTests
 {
+    /// <summary>
+    /// 演示流程实例必须由公网演示共享账号发起：参与人守卫非超管只放行本人发起/办理/抄送的实例，
+    /// 若实例 create_by 仍为超管，演示号在 DataScope=4 下打开「流程实例」列表会为空。
+    /// </summary>
+    [Fact]
+    public async Task 演示流程实例发起人应指向公网演示账号()
+    {
+        using var db = new WorkflowSeedDatabase();
+        var contributor = new WorkflowInstallSeedContributor();
+        await contributor.SeedDemoAsync(db.Seed, CancellationToken.None);
+
+        long[] instanceIds = [900101L, 900102L, 900103L];
+        var instances = await db.Fsql.Select<FlowInstance>()
+            .Where(instance => instanceIds.Contains(instance.Id))
+            .ToListAsync();
+
+        Assert.Equal(instanceIds.Length, instances.Count);
+        Assert.All(instances, instance =>
+        {
+            Assert.Equal(SystemConstants.DemoAccountUserId, instance.CreateBy);
+            Assert.Equal(1761000000000000103L, instance.CreateDept);
+        });
+    }
+
     [Fact]
     public void 请假示例菜单应已移除_接口权限与演示字典仍保留()
     {
