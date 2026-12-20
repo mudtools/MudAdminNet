@@ -253,6 +253,12 @@ function main() {
     }
   }
 
+  if (result.scanned === 0) {
+    console.error('[i18n] 未扫描到任何源码文件，检查范围配置可能失效。');
+    process.exitCode = 1;
+    return;
+  }
+
   if (result.errors.length > 0) {
     console.error(
       `[i18n] 发现 ${result.errors.length} 处中文硬编码（已迁移模块不得再写中文）：`,

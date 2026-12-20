@@ -22,6 +22,7 @@
     "test:unit": "pnpm check && pnpm test:gates && node scripts/test-unit.mjs",
     "gate": "pnpm check && pnpm typecheck && node scripts/lint.mjs && pnpm test:gates && node scripts/test-unit.mjs && pnpm build:admin && pnpm build:biz && pnpm build:app:h5 && pnpm build:app:native && pnpm check:size && pnpm check:artifacts",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:exports": "node scripts/check-boundaries.mjs --strict-exports",
     "check:dup": "node scripts/check-duplicates.mjs",
     "check:size": "node scripts/check-size.mjs",
     "check:artifacts": "node scripts/check-artifacts.mjs",
@@ -33,12 +34,14 @@
     "check:component-budgets": "node scripts/check-component-budgets.mjs",
     "check:dict-hardcode": "node scripts/check-dict-hardcode.mjs",
     "check:dict-registry": "node scripts/check-dict-registry.mjs",
-    "clean": "node scripts/clean.mjs"
+    "clean": "node scripts/clean.mjs",
+    "docker:build:local": "bash scripts/deploy/build-local-docker-image.sh"
   },
   "devDependencies": {
     "@vben/eslint-config": "workspace:*",
     "@vben/stylelint-config": "workspace:*",
     "@vben/tsconfig": "workspace:*",
+    "chalk": "catalog:",
     "cspell": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",

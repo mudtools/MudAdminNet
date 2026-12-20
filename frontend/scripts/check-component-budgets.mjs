@@ -141,6 +141,12 @@ function main() {
   }
 
   const { errors, rows } = checkBudgets();
+  if (rows.length === 0) {
+    console.error(
+      '结构预算检查失败：未扫描到任何受控文件，请检查 watchedRoots 配置。',
+    );
+    process.exit(1);
+  }
   if (errors.length > 0) {
     console.error(['结构预算检查失败：', ...errors].join('\n'));
     process.exit(1);
