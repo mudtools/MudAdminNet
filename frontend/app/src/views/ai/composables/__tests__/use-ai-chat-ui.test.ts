@@ -16,10 +16,14 @@ function must<T>(value: null | T | undefined): T {
 }
 
 const mocks = vi.hoisted(() => ({
+  confirm: vi.fn(),
   toast: vi.fn(),
 }));
 
-vi.mock('@/adapters/mobile-ui', () => ({ showToast: mocks.toast }));
+vi.mock('@/adapters/mobile-ui', () => ({
+  Dialog: { confirm: mocks.confirm },
+  showToast: mocks.toast,
+}));
 
 type UiFlow = ReturnType<typeof useAiChatUi>;
 
@@ -47,6 +51,10 @@ function makeStubs(): Stubs {
     pendingAction: ref(null),
     sessionId: ref(null),
     streaming: ref(false),
+    clear: vi.fn(async () => undefined),
+    editResend: vi.fn(
+      async (_messageId: string, _content: string) => undefined,
+    ),
     loadContextUsage: vi.fn(async () => undefined),
     regenerate: vi.fn(async () => undefined),
     send: vi.fn(async () => true),
@@ -75,6 +83,7 @@ function makeStubs(): Stubs {
   };
   const navigation = {
     applyKnowledgeScope: vi.fn(async () => undefined),
+    invalidateSessionLoad: vi.fn(),
     confirmSelectSession: vi.fn(async (_item: unknown) => false),
     historyOpen: ref(false),
     newSession: vi.fn(),
@@ -312,6 +321,32 @@ describe('useAiChatUi', () => {
     expect(stubs.chat.stop).toHaveBeenCalled();
     await get().handleRegenerate();
     expect(stubs.chat.regenerate).toHaveBeenCalled();
+    expect(stubs.sessions.refresh).toHaveBeenCalled();
+  });
+
+  it('编辑重发走状态机并刷新会话', async () => {
+    const stubs = makeStubs();
+    const { get } = mount(stubs);
+    await vi.waitFor(() => expect(stubs.runtime.loadConfig).toHaveBeenCalled());
+    await get().handleEditResend('u1', '改写后');
+    expect(stubs.chat.editResend).toHaveBeenCalledWith('u1', '改写后');
+    expect(stubs.sessions.refresh).toHaveBeenCalled();
+  });
+
+  it('清空对话：确认后清空并刷新，取消不动', async () => {
+    const stubs = makeStubs();
+    mocks.confirm.mockRejectedValueOnce(new Error('取消'));
+    const { get } = mount(stubs);
+    await vi.waitFor(() => expect(stubs.runtime.loadConfig).toHaveBeenCalled());
+    get().draft.value = '未发送草稿';
+    await get().handleClearConversation();
+    expect(stubs.chat.clear).not.toHaveBeenCalled();
+
+    mocks.confirm.mockResolvedValueOnce(undefined);
+    await get().handleClearConversation();
+    expect(stubs.navigation.invalidateSessionLoad).toHaveBeenCalled();
+    expect(stubs.chat.clear).toHaveBeenCalled();
+    expect(get().draft.value).toBe('');
     expect(stubs.sessions.refresh).toHaveBeenCalled();
   });
 

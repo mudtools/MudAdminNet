@@ -1,12 +1,17 @@
 import type { ID } from '@mud/contracts';
 import type { AiMyQuotaVo, AiRuntimeInfo } from '@mud/contracts/ai';
-import type { AiApi, useAiChat } from '@mud/core/ai';
+import type { AiApi, AiModelChoiceItem, useAiChat } from '@mud/core/ai';
 
 import { computed, ref, watch } from 'vue';
 
 import { Dialog } from '@/adapters/mobile-ui';
 import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
+import {
+  buildModelChoices,
+  findAgentBoundModelKey,
+  resolveEffectiveModelKey,
+} from '@mud/core/ai';
 
 import { ensureOnline } from './ensure-online';
 
@@ -41,11 +46,53 @@ export function useAiRuntime(
       (item) => String(item.agentId) === String(chat.agentId.value),
     ),
   );
+
+  /** 智能体绑定的模型；无智能体作用域时为 null（走默认模型链） */
+  const agentBoundModelKey = computed(
+    () => findAgentBoundModelKey(agents.value, chat.agentId.value) ?? null,
+  );
+  /** 知识库作用域不做智能体治理锁定（与 PC 端同口径） */
+  const inKnowledgeScope = computed(() => chat.knowledgeBaseId.value !== null);
+  const toolRequired = computed(() => (config.value?.tools?.length ?? 0) > 0);
+  /** 模型候选：来源标注与工具护栏由 @mud/core/ai 统一计算 */
+  const modelChoices = computed<AiModelChoiceItem[]>(() =>
+    buildModelChoices({
+      agentBoundModelKey: agentBoundModelKey.value,
+      models: config.value?.models ?? [],
+      toolRequired: toolRequired.value,
+      userDefaultModelKey: config.value?.userDefaultModelKey,
+    }),
+  );
+  /** 治理锁定：智能体发布快照禁止覆盖模型（快照缺失视为允许） */
+  const modelLocked = computed(
+    () =>
+      !inKnowledgeScope.value &&
+      currentAgent.value?.allowModelOverride === false,
+  );
+  /** 生效模型解析链：与 PC 端共用同一份口径 */
+  const effectiveModelKey = computed(() =>
+    resolveEffectiveModelKey({
+      agentBoundModelKey: agentBoundModelKey.value,
+      chatModelKey: chat.modelKey.value,
+      defaultModelKey: config.value?.defaultModelKey,
+      models: config.value?.models ?? [],
+      userDefaultModelKey: config.value?.userDefaultModelKey,
+    }),
+  );
+
+  /** 是否覆盖了智能体绑定模型（header「已切换模型 / 恢复默认」入口） */
+  const modelOverridden = computed(
+    () =>
+      agentBoundModelKey.value !== null &&
+      effectiveModelKey.value !== agentBoundModelKey.value,
+  );
+
   /** 当前模型是否支持图片：不支持时选图直接拦下，避免上传后才被服务端拒绝 */
   const supportsVision = computed(
     () =>
-      config.value?.models.find((item) => item.modelKey === chat.modelKey.value)
-        ?.supportsVision === true,
+      config.value?.models.find(
+        (item) => item.modelKey === effectiveModelKey.value,
+      )?.supportsVision === true,
   );
   const attachmentEnabled = computed(
     () => enabled.value && config.value?.attachmentEnabled === true,
@@ -95,11 +142,15 @@ export function useAiRuntime(
     });
   });
 
-  /** 模型切换：仅在配置了多个模型时提供入口 */
-  const modelOptions = computed(() => config.value?.models ?? []);
-  const canSwitchModel = computed(() => modelOptions.value.length > 1);
+  /** 模型切换入口：锁定时不提供；未锁定时至少两个候选才提供 */
+  const modelOptions = computed(() => modelChoices.value);
+  const canSwitchModel = computed(
+    () => !modelLocked.value && modelChoices.value.length > 1,
+  );
   const currentModel = computed(() =>
-    modelOptions.value.find((item) => item.modelKey === chat.modelKey.value),
+    modelChoices.value.find(
+      (item) => item.modelKey === effectiveModelKey.value,
+    ),
   );
   const activeModelLabel = computed(
     () =>
@@ -187,23 +238,57 @@ export function useAiRuntime(
     return true;
   }
 
-  /** 切换模型：开始新会话，旧会话仍保留在历史里可回看 */
+  /** 模型显示名（覆盖确认文案用） */
+  function modelDisplayName(key?: null | string) {
+    return (
+      config.value?.models.find((item) => item.modelKey === key)?.displayName ??
+      key ??
+      ''
+    );
+  }
+
+  /**
+   * 切换模型 = 开始新会话，旧会话仍保留在历史里可回看。
+   * 仅「覆盖智能体默认模型」需要二次确认；未绑定智能体或选回绑定模型时直接切换。
+   */
   async function selectModel(modelKey: string): Promise<boolean> {
-    if (modelKey === chat.modelKey.value) {
+    if (modelLocked.value) {
+      return false;
+    }
+    if (modelKey === effectiveModelKey.value) {
       return true;
     }
     if (!ensureOnline(deps.network)) {
       return false;
     }
-    try {
-      await Dialog.confirm({
-        message: t('pages.app.ai.runtime.switchModelConfirm'),
-        title: t('pages.app.ai.runtime.switchModelTitle'),
-      });
-    } catch {
+    const bound = agentBoundModelKey.value;
+    if (bound && modelKey !== bound) {
+      try {
+        await Dialog.confirm({
+          message: t('pages.app.ai.runtime.overrideModelConfirm', {
+            bound: modelDisplayName(bound),
+            model: modelDisplayName(modelKey),
+          }),
+          title: t('pages.app.ai.runtime.switchModelTitle'),
+        });
+      } catch {
+        // 用户取消：保持当前模型
+        return false;
+      }
+    }
+    deps.invalidateSessionLoad?.();
+    await chat.switchModel(modelKey);
+    return true;
+  }
+
+  /** 恢复智能体绑定模型：生成中不提供，避免打断在途流 */
+  async function restoreModel(): Promise<boolean> {
+    const bound = agentBoundModelKey.value;
+    if (!bound || chat.streaming.value) {
       return false;
     }
-    await chat.switchModel(modelKey);
+    deps.invalidateSessionLoad?.();
+    await chat.switchModel(bound);
     return true;
   }
 
@@ -218,6 +303,11 @@ export function useAiRuntime(
     enabled,
     agents,
     currentAgent,
+    agentBoundModelKey,
+    effectiveModelKey,
+    inKnowledgeScope,
+    modelLocked,
+    modelOverridden,
     supportsVision,
     attachmentEnabled,
     maxFiles,
@@ -238,5 +328,6 @@ export function useAiRuntime(
     loadConfig,
     selectAgent,
     selectModel,
+    restoreModel,
   };
 }

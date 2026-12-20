@@ -1,11 +1,10 @@
 <script setup lang="ts">
+import type { MarkdownTable } from '../markdown-tables';
 import type { AiDocumentSavePayload } from '../types';
 
 import { computed, ref, watch } from 'vue';
 
 import { Alert, Input, Modal, RadioGroup } from 'antdv-next';
-
-import { extractMarkdownTables } from '../markdown-tables';
 
 const props = defineProps<{
   defaultTitle: string;
@@ -22,7 +21,23 @@ const emit = defineEmits<{
 const title = ref('');
 const format = ref<'docx' | 'xlsx'>('docx');
 
-const tables = computed(() => extractMarkdownTables(props.markdown));
+/**
+ * 表格抽取走异步 chunk：markdown 解析器体积大，不应进入首包。
+ * 自增序号丢弃过期响应，避免快速切换回答时旧结果覆盖新结果。
+ */
+const tables = ref<MarkdownTable[]>([]);
+let tableSeq = 0;
+watch(
+  () => props.markdown,
+  async (markdown) => {
+    const seq = ++tableSeq;
+    const { extractMarkdownTables } = await import('../markdown-tables');
+    if (seq === tableSeq) {
+      tables.value = extractMarkdownTables(markdown);
+    }
+  },
+  { immediate: true },
+);
 const busy = computed(() => props.loading === true);
 
 const formatOptions = computed(() => [

@@ -105,10 +105,17 @@ const markerScanSkipPatterns = [
 ];
 
 /**
- * 判断产物文件是否跳过跨端标记扫描
+ * 判断产物文件是否跳过跨端标记扫描。
+ * i18n 语言包清单由 import.meta.glob 全量生成，会随构建切分落入任意 chunk，
+ * 因此除文件名白名单外，也按内容特征识别（同时包含两种语言的 langs 映射）。
  */
-function skipMarkerScan(relativeName) {
-  return markerScanSkipPatterns.some((pattern) => pattern.test(relativeName));
+function skipMarkerScan(relativeName, text) {
+  if (markerScanSkipPatterns.some((pattern) => pattern.test(relativeName))) {
+    return true;
+  }
+  return Boolean(
+    text?.includes('./langs/zh-CN/') && text?.includes('./langs/en-US/'),
+  );
 }
 
 function walk(directory, excluded = []) {
@@ -255,7 +262,7 @@ export function checkArtifacts(artifactRoot = root) {
       }
       if (extname(file) === '.js' || extname(file) === '.css') {
         const text = readFileSync(file, 'utf8');
-        if (!skipMarkerScan(name)) {
+        if (!skipMarkerScan(name, text)) {
           for (const marker of app.forbiddenContentMarkers ?? []) {
             if (text.includes(marker)) {
               errors.push(`${name} 含跨端内容标记 ${marker}。`);

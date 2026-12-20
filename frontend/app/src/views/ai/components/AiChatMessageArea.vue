@@ -20,8 +20,9 @@ const props = defineProps<{
   welcomeScript: string;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   copy: [bubble: AiChatBubble];
+  editResend: [messageId: string, content: string];
   openCitation: [citation: AiChatCitation];
   previewAttachment: [file: AiChatAttachment];
   quickSend: [question: string];
@@ -45,6 +46,34 @@ function isLastAssistant(bubble: AiChatBubble) {
   return (
     bubble.role === 'assistant' && isLastMessage(bubble) && !props.streaming
   );
+}
+
+/** 编辑重发：仅最后一条用户消息可改写，流式中不提供 */
+function isEditable(bubble: AiChatBubble) {
+  return bubble.role === 'user' && isLastMessage(bubble) && !props.streaming;
+}
+
+const editingId = ref('');
+const editDraft = ref('');
+
+function startEdit(bubble: AiChatBubble) {
+  editingId.value = bubble.id;
+  editDraft.value = bubble.content;
+}
+
+function cancelEdit() {
+  editingId.value = '';
+  editDraft.value = '';
+}
+
+/** 保存并交给上层重发：服务端回滚该轮后按新提问重新生成 */
+function saveEdit() {
+  const messageId = editingId.value;
+  const content = editDraft.value.trim();
+  if (!messageId || !content) return;
+  editingId.value = '';
+  editDraft.value = '';
+  emit('editResend', messageId, content);
 }
 
 function isNearBottom() {
@@ -109,6 +138,11 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
       class="ai-bubble"
       :class="`ai-bubble--${bubble.role}`"
     >
+      <span class="ai-bubble__role">{{
+        bubble.role === 'assistant'
+          ? t('pages.app.ai.message.roleAssistant')
+          : t('pages.app.ai.message.roleMe')
+      }}</span>
       <div v-if="bubble.reasoning" class="ai-reasoning">
         <button
           class="ai-reasoning__toggle"
@@ -153,7 +187,14 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           </template>
         </div>
         <template v-if="bubble.role === 'user'">
-          {{ bubble.content }}
+          <textarea
+            v-if="editingId === bubble.id"
+            v-model="editDraft"
+            class="ai-bubble__edit"
+            rows="3"
+            :aria-label="t('pages.app.ai.message.editAria')"
+          ></textarea>
+          <template v-else>{{ bubble.content }}</template>
         </template>
         <MarkdownContent
           v-else
@@ -172,7 +213,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
         {{ t('pages.app.ai.message.stopped') }}
       </p>
       <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
-      <div class="ai-bubble__actions">
+      <div v-if="isLastMessage(bubble)" class="ai-bubble__actions">
         <button
           class="ai-bubble__btn"
           :aria-label="
@@ -186,6 +227,16 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
         >
           <Icon name="description" size="14" />
           {{ t('pages.app.ai.message.copy') }}
+        </button>
+        <button
+          v-if="bubble.role === 'user' && isEditable(bubble)"
+          class="ai-bubble__btn"
+          type="button"
+          :aria-label="t('pages.app.ai.message.editAria')"
+          @click="startEdit(bubble)"
+        >
+          <Icon name="edit" size="14" />
+          {{ t('pages.app.ai.message.edit') }}
         </button>
         <button
           v-if="
@@ -209,6 +260,18 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           <Icon name="replay" size="14" />
           {{ t('pages.app.ai.message.regenerate') }}
         </button>
+        <template v-if="editingId === bubble.id">
+          <button
+            class="ai-bubble__btn ai-bubble__btn--primary"
+            type="button"
+            @click="saveEdit"
+          >
+            {{ t('pages.app.ai.message.editSave') }}
+          </button>
+          <button class="ai-bubble__btn" type="button" @click="cancelEdit">
+            {{ t('pages.app.ai.message.editCancel') }}
+          </button>
+        </template>
       </div>
       <div v-if="bubble.citations?.length" class="ai-citations">
         <button

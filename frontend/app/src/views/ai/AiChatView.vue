@@ -22,16 +22,13 @@ import {
 } from '@mud/core/ai';
 
 import AiChatAttachmentList from './components/AiChatAttachmentList.vue';
-import AiChatCitationSheet from './components/AiChatCitationSheet.vue';
 import AiChatComposer from './components/AiChatComposer.vue';
 import AiChatHeader from './components/AiChatHeader.vue';
-import AiChatHistorySheet from './components/AiChatHistorySheet.vue';
 import AiChatMessageArea from './components/AiChatMessageArea.vue';
-import AiChatModelSheet from './components/AiChatModelSheet.vue';
+import AiChatOverlays from './components/AiChatOverlays.vue';
 import AiChatPageState from './components/AiChatPageState.vue';
 import AiChatPendingActionCard from './components/AiChatPendingActionCard.vue';
-import AiChatSaveDocumentSheet from './components/AiChatSaveDocumentSheet.vue';
-import AiChatUsageSheet from './components/AiChatUsageSheet.vue';
+import AiChatUsageBar from './components/AiChatUsageBar.vue';
 import { ensureOnline } from './composables/ensure-online';
 import { useAiAttachments } from './composables/use-ai-attachments';
 import { useAiChatUi } from './composables/use-ai-chat-ui';
@@ -68,6 +65,7 @@ const sentAttachmentUrls = useSentAttachmentUrls();
 const online = ref(network.online);
 const messageAreaRef = ref<AiMessageAreaHandle>();
 const composerRef = ref<AiChatComposerHandle>();
+const agentOpen = ref(false);
 
 const navigation = useAiSessionNavigation(chat, sessions, route, {
   messageAreaRef,
@@ -132,22 +130,20 @@ const {
   degradedVisible,
   dismissDegraded,
   enabled,
-  modelOptions,
+  modelLocked,
+  modelOverridden,
+  restoreModel,
   quotaHint,
   usage,
   usagePercent,
-  usageRemainPercent,
   usageTone,
 } = runtimeFlow;
 const {
-  historyEmptyDescription,
   historyOpen,
   inKnowledgeScope,
   knowledgeScopeName,
   knowledgeScopeTitle,
   openHistory,
-  sessionScopeLabel,
-  visibleSessions,
 } = navigation;
 const {
   ACCEPT_TYPES,
@@ -160,17 +156,8 @@ const {
   retry: retryAttachment,
   uploading,
 } = attachmentsFlow;
-const {
-  error: sessionsError,
-  hasMore: sessionsHasMore,
-  loading: sessionsLoading,
-  refresh: refreshSessions,
-  sessions: sessionList,
-} = sessions;
 const { messages, streaming, recommendedQuestions } = chat;
 const {
-  activeCitation,
-  canReadKnowledge,
   canSaveDocument,
   canSend,
   citationOpen,
@@ -180,31 +167,22 @@ const {
   handleNewSession,
   handleQuickSend,
   handleRegenerate,
-  handleRemoveSession,
-  handleConfirmSelectSession,
+  handleClearConversation,
+  handleEditResend,
   isReasoningOpen,
   modelOpen,
   openCitation,
-  openCitationSource,
   openSaveDocument,
   openUsage,
   pendingAction,
   pendingConfirmLabel,
   pendingRows,
-  saveBusy,
-  saveFormat,
   saveOpen,
-  saveTables,
-  saveTitle,
-  selectAgent,
-  selectModel,
   stop,
-  submitSaveDocument,
   toggleReasoning,
   usageOpen,
   confirmPending,
   cancelPending,
-  copyCitationSnippet,
   handleSend,
 } = ui;
 </script>
@@ -219,24 +197,24 @@ const {
       @retry="runtimeFlow.loadConfig"
     >
       <AiChatHeader
-        :active-agent-id="chat.agentId.value"
         :active-model-label="activeModelLabel"
         :agent-name="currentAgent?.name ?? ''"
         :agents="agents"
         :can-switch-model="canSwitchModel"
         :current-model-name="currentModel?.displayName ?? ''"
+        :can-clear="!streaming && messages.length > 0"
         :degraded-visible="degradedVisible"
-        :has-usage="!!usage"
+        :model-locked="modelLocked"
+        :model-overridden="modelOverridden"
         :in-knowledge-scope="inKnowledgeScope"
         :scope-title="knowledgeScopeTitle"
-        :usage-percent="usagePercent"
-        :usage-tone="usageTone"
+        @clear="handleClearConversation"
         @dismiss-degraded="dismissDegraded"
         @history="openHistory"
         @new-session="handleNewSession"
+        @restore-model="restoreModel"
+        @open-agents="agentOpen = true"
         @open-models="modelOpen = true"
-        @open-usage="openUsage"
-        @select-agent="selectAgent"
       />
       <AiChatMessageArea
         ref="messageAreaRef"
@@ -251,6 +229,7 @@ const {
         :welcome-questions="currentAgent?.basic?.openQuestions ?? []"
         :welcome-script="currentAgent?.basic?.openScript ?? ''"
         @copy="copyText"
+        @edit-resend="handleEditResend"
         @open-citation="openCitation"
         @preview-attachment="previewAttachment"
         @quick-send="handleQuickSend"
@@ -280,6 +259,12 @@ const {
         @remove="removeAttachment"
         @retry="retryAttachment"
       />
+      <AiChatUsageBar
+        :percent="usagePercent"
+        :tone="usageTone"
+        :visible="!!usage"
+        @open="openUsage"
+      />
       <p v-if="quotaHint" class="ai-quota">{{ quotaHint }}</p>
       <AiChatComposer
         ref="composerRef"
@@ -294,48 +279,18 @@ const {
         @send="handleSend"
         @stop="stop"
       />
-      <AiChatHistorySheet
-        v-model="historyOpen"
-        :empty-description="historyEmptyDescription"
-        :error="sessionsError"
-        :has-more="sessionsHasMore"
-        :loading="sessionsLoading"
-        :scope-label="sessionScopeLabel"
-        :sessions="sessionList"
-        :visible-sessions="visibleSessions"
-        @load-more="sessions.loadMore"
-        @remove="handleRemoveSession"
-        @retry="refreshSessions"
-        @select="handleConfirmSelectSession"
-      />
-      <AiChatModelSheet
-        v-model="modelOpen"
-        :active-model-key="chat.modelKey.value"
-        :models="modelOptions"
-        @select="selectModel"
-      />
-      <AiChatUsageSheet
-        v-model="usageOpen"
-        :percent="usagePercent"
-        :remain-percent="usageRemainPercent"
-        :usage="usage"
-      />
-      <AiChatCitationSheet
-        v-model="citationOpen"
-        :can-read-knowledge="canReadKnowledge"
-        :citation="activeCitation"
-        @copy="copyCitationSnippet"
-        @open-source="openCitationSource(activeCitation!)"
-      />
-      <AiChatSaveDocumentSheet
-        v-model="saveOpen"
-        :busy="saveBusy"
-        :format="saveFormat"
-        :table-count="saveTables.length"
-        :title="saveTitle"
-        @submit="submitSaveDocument"
-        @update:format="saveFormat = $event"
-        @update:title="saveTitle = $event"
+      <AiChatOverlays
+        v-model:agent-open="agentOpen"
+        v-model:citation-open="citationOpen"
+        v-model:history-open="historyOpen"
+        v-model:model-open="modelOpen"
+        v-model:save-open="saveOpen"
+        v-model:usage-open="usageOpen"
+        :chat="chat"
+        :navigation="navigation"
+        :runtime="runtimeFlow"
+        :sessions="sessions"
+        :ui="ui"
       />
     </AiChatPageState>
   </MudPage>

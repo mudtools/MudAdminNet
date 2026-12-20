@@ -25,12 +25,36 @@ function makeChat() {
     agentId: ref<null | string>(null),
     contextUsage: ref<null | { percent: number }>(null),
     degradedFrom: ref(''),
+    knowledgeBaseId: ref<null | string>(null),
     messages: ref<unknown[]>([]),
     modelKey: ref('m1'),
+    streaming: ref(false),
     setAgent: vi.fn(),
     setModel: vi.fn(),
     switchAgent: mocks.switchAgent,
     switchModel: mocks.switchModel,
+  };
+}
+
+function configWith(overrides: Record<string, unknown> = {}) {
+  return {
+    agents: [],
+    enabled: true,
+    models: [
+      {
+        displayName: '一',
+        isDefault: false,
+        modelKey: 'm1',
+        supportsTools: true,
+      },
+      {
+        displayName: '二',
+        isDefault: false,
+        modelKey: 'm2',
+        supportsTools: true,
+      },
+    ],
+    ...overrides,
   };
 }
 
@@ -170,9 +194,42 @@ describe('useAiRuntime', () => {
     expect(mocks.switchModel).not.toHaveBeenCalled();
   });
 
-  it('切换模型取消不落地，确认后才切换', async () => {
-    mocks.confirm.mockRejectedValueOnce(new Error('取消'));
+  it('未绑定智能体时切换模型无需确认直接切换', async () => {
     const get = mount(() => undefined);
+    await expect(get().selectModel('m2')).resolves.toBe(true);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.switchModel).toHaveBeenCalledWith('m2');
+  });
+
+  it('覆盖智能体默认模型需二次确认，取消不落地', async () => {
+    const chat = makeChat();
+    chat.agentId.value = 'a1';
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          agents: [
+            {
+              agentId: 'a1',
+              allowModelOverride: true,
+              modelKey: 'm1',
+              name: '智能体',
+            },
+          ],
+          defaultAgentId: 'a1',
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().agentBoundModelKey.value).toBe('m1'));
+
+    mocks.confirm.mockRejectedValueOnce(new Error('取消'));
     await expect(get().selectModel('m2')).resolves.toBe(false);
     expect(mocks.switchModel).not.toHaveBeenCalled();
 
@@ -181,12 +238,171 @@ describe('useAiRuntime', () => {
     expect(mocks.switchModel).toHaveBeenCalledWith('m2');
   });
 
+  it('恢复默认调用 switchModel(bound)，生成中不提供', async () => {
+    const chat = makeChat();
+    chat.agentId.value = 'a1';
+    chat.modelKey.value = 'm2';
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          agents: [
+            {
+              agentId: 'a1',
+              allowModelOverride: true,
+              modelKey: 'm1',
+              name: '智能体',
+            },
+          ],
+          defaultAgentId: 'a1',
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().modelOverridden.value).toBe(true));
+
+    await expect(get().restoreModel()).resolves.toBe(true);
+    expect(mocks.switchModel).toHaveBeenCalledWith('m1');
+
+    chat.streaming.value = true;
+    await expect(get().restoreModel()).resolves.toBe(false);
+    expect(mocks.switchModel).toHaveBeenCalledTimes(1);
+  });
+
   it('切换到相同智能体直接返回', async () => {
     const chat = makeChat();
     chat.agentId.value = 'a1';
     const get = mount(() => undefined, chat);
     await expect(get().selectAgent('a1')).resolves.toBe(false);
     expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('智能体禁止覆盖模型时锁定入口且 selectModel 被短路', async () => {
+    const chat = makeChat();
+    chat.agentId.value = 'a1';
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          agents: [
+            {
+              agentId: 'a1',
+              allowModelOverride: false,
+              modelKey: 'm1',
+              name: '锁',
+            },
+          ],
+          defaultAgentId: 'a1',
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().modelLocked.value).toBe(true));
+    expect(get().canSwitchModel.value).toBe(false);
+    await expect(get().selectModel('m2')).resolves.toBe(false);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.switchModel).not.toHaveBeenCalled();
+  });
+
+  it('知识库作用域不做智能体模型锁定', async () => {
+    const chat = makeChat();
+    chat.agentId.value = 'a1';
+    chat.knowledgeBaseId.value = 'k1';
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          agents: [
+            {
+              agentId: 'a1',
+              allowModelOverride: false,
+              modelKey: 'm1',
+              name: '锁',
+            },
+          ],
+          defaultAgentId: 'a1',
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().inKnowledgeScope.value).toBe(true));
+    expect(get().modelLocked.value).toBe(false);
+    expect(get().canSwitchModel.value).toBe(true);
+  });
+
+  it('部署需要工具时禁用不支持工具的模型候选', async () => {
+    const chat = makeChat();
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          models: [
+            {
+              displayName: '一',
+              isDefault: false,
+              modelKey: 'm1',
+              supportsTools: true,
+            },
+            {
+              displayName: '纯文本',
+              isDefault: false,
+              modelKey: 'm3',
+              supportsTools: false,
+            },
+          ],
+          tools: ['search'],
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().config.value?.enabled).toBe(true));
+    expect(
+      get().modelOptions.value.find((item) => item.modelKey === 'm3')?.disabled,
+    ).toBe(true);
+  });
+
+  it('生效模型为默认模型时选同模型不弹确认不重置', async () => {
+    const chat = makeChat();
+    chat.modelKey.value = '';
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(configWith({ defaultModelKey: 'm1' })),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().effectiveModelKey.value).toBe('m1'));
+    await expect(get().selectModel('m1')).resolves.toBe(true);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.switchModel).not.toHaveBeenCalled();
   });
 
   it('上下文用量档位与降级可见性', async () => {

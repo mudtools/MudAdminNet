@@ -70,12 +70,6 @@ export function useKnowledgeView() {
   /** 引用回跳定位到的文档：进入页面后自动高亮 */
   const highlightDocumentId = ref('');
 
-  /** 引用回跳参数：/knowledge?knowledgeId=&documentId= */
-  const targetKnowledgeId = computed(() =>
-    String(route.query.knowledgeId ?? ''),
-  );
-  const targetDocumentId = computed(() => String(route.query.documentId ?? ''));
-
   /** 目录、详情与文档列表都只要求 `ai:knowledge:apply`：无权限时不发请求，直接给出说明 */
   const canBrowse = computed(() => session.hasPermission(BROWSE_PERMISSION));
   /** 原文下载额外要求 `ai:knowledge:read` */
@@ -222,10 +216,11 @@ export function useKnowledgeView() {
 
   /**
    * 引用回跳定位：按 query 打开对应知识库，并高亮命中的文档。
+   * 每次直读最新 query，重复调用也能拿到跳转后的目标。
    * 定位失败只提示不白屏（库可能已删除、文档可能重建索引或权限变更）。
    */
   async function locateFromQuery() {
-    const knowledgeId = targetKnowledgeId.value;
+    const knowledgeId = String(route.query.knowledgeId ?? '');
     if (!knowledgeId || !canBrowse.value) {
       return;
     }
@@ -241,7 +236,7 @@ export function useKnowledgeView() {
     if (detailError.value) {
       return;
     }
-    const documentId = targetDocumentId.value;
+    const documentId = String(route.query.documentId ?? '');
     if (!documentId) {
       return;
     }
@@ -301,6 +296,7 @@ export function useKnowledgeView() {
     open,
     download,
     askAboutLibrary,
+    bootstrap,
     statusText,
     statusClass,
   };

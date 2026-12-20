@@ -163,6 +163,15 @@ export function useAiSessionNavigation(
     if (!ensureOnline(deps.network)) {
       return false;
     }
+    // 当前会话正在生成时禁止删除：服务端删除后本轮落库会与唯一索引冲突
+    // （与 PC 端口径一致；非当前会话不受影响，流式中仍可删除）
+    if (
+      chat.streaming.value &&
+      chat.sessionId.value === sessionItem.sessionId
+    ) {
+      showToast(t('pages.app.ai.navigation.deleteStreamingBlocked'));
+      return false;
+    }
     try {
       await Dialog.confirm({
         message: t('pages.app.ai.navigation.deleteConfirm', {

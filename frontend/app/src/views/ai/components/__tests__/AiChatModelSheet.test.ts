@@ -1,4 +1,4 @@
-import type { AiModelOption } from '@mud/contracts/ai';
+import type { AiModelChoiceItem } from '@mud/core/ai';
 
 import { createApp, defineComponent, h } from 'vue';
 
@@ -26,9 +26,34 @@ vi.mock('@/adapters/mobile-ui', () => ({
 }));
 
 const models = [
-  { displayName: '快速模型', modelKey: 'm1', supportsVision: false },
-  { displayName: '视觉模型', modelKey: 'm2', supportsVision: true },
-] as unknown as AiModelOption[];
+  {
+    blockedReason: null,
+    disabled: false,
+    displayName: '快速模型',
+    modelKey: 'm1',
+    source: 'agent',
+    supportsTools: true,
+    supportsVision: false,
+  },
+  {
+    blockedReason: null,
+    disabled: false,
+    displayName: '视觉模型',
+    modelKey: 'm2',
+    source: null,
+    supportsTools: true,
+    supportsVision: true,
+  },
+  {
+    blockedReason: 'no-tools',
+    disabled: true,
+    displayName: '纯文本模型',
+    modelKey: 'm3',
+    source: 'user',
+    supportsTools: false,
+    supportsVision: false,
+  },
+] as unknown as AiModelChoiceItem[];
 
 let app: ReturnType<typeof createApp> | undefined;
 
@@ -56,22 +81,32 @@ afterEach(() => {
 });
 
 describe('AiChatModelSheet', () => {
-  it('按模型渲染选项，当前模型高亮并展示视觉标签', () => {
+  it('渲染来源与视觉标签，当前模型高亮', () => {
     const { root } = mount('m2');
     const options = [...root.querySelectorAll('.ai-option')];
     expect(options.map((item) => item.textContent?.trim())).toEqual([
-      '快速模型',
+      '快速模型智能体默认',
       '视觉模型视觉',
+      '纯文本模型我的默认不支持工具',
     ]);
     expect(must(options[1]).classList.contains('is-active')).toBe(true);
-    expect(root.querySelector('.ai-option__tag')?.textContent).toBe('视觉');
   });
 
-  it('点击选项抛出 modelKey', () => {
+  it('点击可用选项抛出 modelKey', () => {
     const { root, select } = mount();
     must(root.querySelectorAll('.ai-option')[1]).dispatchEvent(
       new Event('click'),
     );
     expect(select).toHaveBeenCalledWith('m2');
+  });
+
+  it('工具护栏禁用的模型展示原因且不可选择', () => {
+    const { root, select } = mount();
+    const blocked = must(root.querySelectorAll('.ai-option')[2]);
+    expect(blocked.classList.contains('is-disabled')).toBe(true);
+    expect((blocked as HTMLButtonElement).disabled).toBe(true);
+    expect(blocked.textContent).toContain('不支持工具');
+    blocked.dispatchEvent(new Event('click'));
+    expect(select).not.toHaveBeenCalledWith('m3');
   });
 });

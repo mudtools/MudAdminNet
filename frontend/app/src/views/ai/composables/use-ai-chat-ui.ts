@@ -21,6 +21,7 @@ import {
 import { $t as t } from '@/locales';
 
 import { copyWithFeedback } from './ai-clipboard';
+import { useAiChatActions } from './use-ai-chat-actions';
 
 export type { AiChatComposerHandle, AiChatUiDeps } from './chat-ui-deps';
 
@@ -125,10 +126,6 @@ export function useAiChatUi(
     deps.composerRef.value?.pickFile();
   }
 
-  async function handleFilesPicked(files: File[]) {
-    await attachmentsFlow.handleFilesPicked(files);
-  }
-
   async function handleSend() {
     if (chat.streaming.value || attachmentsFlow.uploading.value) return;
     if (!deps.ensureOnline()) return;
@@ -171,6 +168,14 @@ export function useAiChatUi(
   function stop() {
     chat.stop();
   }
+
+  const actions = useAiChatActions(chat, sessions, attachmentsFlow, {
+    draft,
+    ensureOnline: deps.ensureOnline,
+    invalidateSessionLoad: navigation.invalidateSessionLoad,
+    reasoningToggled,
+    scrollToBottom,
+  });
 
   async function selectAgent(agentId: ID) {
     const switched = await runtime.selectAgent(agentId);
@@ -305,9 +310,9 @@ export function useAiChatUi(
     handleSend,
     handleQuickSend,
     handleRegenerate,
+    ...actions,
     stop,
     pickFile,
-    handleFilesPicked,
     handleEnter,
     resizeComposer,
     scrollToBottom,

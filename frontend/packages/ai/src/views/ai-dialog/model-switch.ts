@@ -8,7 +8,7 @@ import type { AiDialogChat } from './composable-types';
 import type { OverrideConfirmController } from './override-confirm';
 import type { AiDialogSessionControls } from './session-controls';
 
-import { findAgentBoundModelKey } from './agent-model';
+import { findAgentBoundModelKey } from '@mud/core/ai';
 
 export interface ModelSwitchOptions {
   agentBoundModelKey: ComputedRef<null | string>;

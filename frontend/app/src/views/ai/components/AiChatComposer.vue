@@ -50,7 +50,7 @@ defineExpose({ field, pickFile });
       type="button"
       @click="pickFile"
     >
-      <Icon name="photograph" size="20" />
+      <Icon name="add-o" size="20" />
     </button>
     <input
       ref="fileInputRef"
