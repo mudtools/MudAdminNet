@@ -34,13 +34,13 @@ public static partial class SysAiSkillHandlers
     }
 
     public static AiSkillVersionDetailVo ToVersionDetail(SysAiSkill skill, SysAiSkillVersion version,
-        bool isLatest, int activeReferenceCount)
+        bool isLatest, int activeReferenceCount, AiSkillDependencyDiagnosticsDto? dependency = null)
         => new(version.Id, version.SkillId, skill.Name, version.VersionNo, version.Description, version.SkillMd,
             version.ZipSizeBytes, version.ZipSha256, version.Remark, version.Source,
             version.CreateTime ?? DateTime.MinValue, version.CreateBy, isLatest, activeReferenceCount,
             version.GetResources().Select(resource =>
                 new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
-            AiSkillMetadataMapper.ToDto(version.GetMetadata()));
+            AiSkillMetadataMapper.ToDto(version.GetMetadata()), dependency);
 
     public sealed class UploadHandler(
         IOptionsMonitor<AiOptions> aiOptions,
@@ -93,7 +93,8 @@ public static partial class SysAiSkillHandlers
         ISysAiSkillVersionRepository versionRepository,
         AiSkillReferenceGuard referenceGuard,
         IOptionsMonitor<AiOptions> aiOptions,
-        IAiSkillCatalog catalog) : ICommandHandler<SetAiSkillStatusCommand, object?>
+        IAiSkillCatalog catalog,
+        ILogger<SetStatusHandler> logger) : ICommandHandler<SetAiSkillStatusCommand, object?>
     {
         public async ValueTask<object?> Handle(SetAiSkillStatusCommand command, CancellationToken cancellationToken)
         {
@@ -104,6 +105,7 @@ public static partial class SysAiSkillHandlers
                 throw new ServiceException("技能状态只能是启用或停用");
             }
             var enable = status == SystemConstants.Normal;
+            var enabledNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var id in command.Ids.Distinct())
             {
                 var skill = await skillRepository.GetForUpdateAsync(id, cancellationToken)
@@ -119,9 +121,35 @@ public static partial class SysAiSkillHandlers
                 {
                     throw new ConcurrencyConflictException();
                 }
+                if (enable)
+                {
+                    enabledNames.Add(skill.Name);
+                }
                 await catalog.InvalidateAsync(cancellationToken);
             }
+
+            // 启用时提示用途重叠（只提示不阻断），避免同类技能同时挂载互相干扰
+            if (enable && enabledNames.Count > 0)
+            {
+                await LogEnableConflictsAsync(enabledNames, cancellationToken);
+            }
             return null;
+        }
+
+        /// <summary>启用后对本轮启用集合与全量启用目录做冲突检测，仅告警。</summary>
+        private async Task LogEnableConflictsAsync(HashSet<string> enabledNames,
+            CancellationToken cancellationToken)
+        {
+            var skills = await catalog.ListEnabledAsync(cancellationToken);
+            var names = skills.Select(skill => skill.Name).ToList();
+            var metadatas = skills.Select(skill => AiSkillMetadataMapper.ToDomain(skill.Metadata)).ToList();
+            foreach (var conflict in AiSkillConflictDetector.FindConflicts(metadatas, names))
+            {
+                if (enabledNames.Contains(conflict.LeftName) || enabledNames.Contains(conflict.RightName))
+                {
+                    Log.LogEnabledSkillConflict(logger, conflict.LeftName, conflict.RightName, conflict.Reason);
+                }
+            }
         }
     }
 
@@ -275,5 +303,10 @@ public static partial class SysAiSkillHandlers
             Message = "技能版本 #{Id} 的存储对象 {ObjectKey} 删除失败，保留记录待下一轮重试")]
         internal static partial void RecycleObjectDeleteFailed(ILogger logger, Exception exception, long id,
             string objectKey);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "启用技能「{LeftName}」与已启用的「{RightName}」用途重叠：{Reason}")]
+        internal static partial void LogEnabledSkillConflict(ILogger logger, string leftName, string rightName,
+            string reason);
     }
 }

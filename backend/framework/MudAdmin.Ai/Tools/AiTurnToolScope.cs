@@ -13,6 +13,12 @@ public sealed class AiTurnToolScope
     /// <summary>本轮提案槽位（单轮最多一个待确认提案），每 attempt 一个新实例。</summary>
     public required AiToolProposalState Proposals { get; init; }
 
+    /// <summary>
+    /// 预览轮标记（管理端调试预览）：事件落库时会话标识置空，
+    /// 避免合成会话 ID 计入「涉及会话数」。默认 false。
+    /// </summary>
+    public bool Preview { get; init; }
+
     /// <summary>本轮文档读取预算（与通用工具预算互不混算）。</summary>
     public required AiDocumentTurnBudget DocumentBudget { get; init; }
 

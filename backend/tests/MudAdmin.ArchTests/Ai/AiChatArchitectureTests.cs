@@ -188,6 +188,96 @@ public sealed class AiChatArchitectureTests
         Assert.DoesNotMatch("interface IAiSubAgentInvoker { }", subAgentPattern);
     }
 
+    [Fact]
+    public void G_AI_6_技能工具描述符必须显式要求授权()
+    {
+        var path = Path.Combine(AiRoot(), "Tools", "AiToolDescriptors.cs");
+        Assert.True(File.Exists(path), "找不到 AiToolDescriptors.cs");
+        var text = File.ReadAllText(path);
+
+        foreach (var signature in new[]
+                 {
+                     "public static AiToolDescriptor Skill(",
+                     "public static AiToolDescriptor SkillResource("
+                 })
+        {
+            var body = MethodSegment(text, signature);
+            Assert.Contains(signature, body, StringComparison.Ordinal);
+            Assert.Contains("requiresGrant: true", body, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>金丝雀：requiresGrant 判据必须能区分 true / false，避免空断言假绿。</summary>
+    [Fact]
+    public void G_AI_6_授权判据应区分真假()
+    {
+        const string granted = "public static AiToolDescriptor Skill(string a, string b, string c)\n"
+                               + "    => Create(b, \"技能\", key, c, requiresGrant: true);";
+        const string anonymous = "public static AiToolDescriptor Skill(string a, string b, string c)\n"
+                                 + "    => Create(b, \"技能\", key, c, requiresGrant: false);";
+
+        Assert.Contains("requiresGrant: true", MethodSegment(granted, "public static AiToolDescriptor Skill("));
+        Assert.DoesNotContain("requiresGrant: true",
+            MethodSegment(anonymous, "public static AiToolDescriptor Skill("));
+    }
+
+    [Fact]
+    public void G_AI_7_技能资源读取不得落盘()
+    {
+        var files = SourceFiles(Path.Combine(AiRoot(), "Tools", "Sources"))
+            .Where(file => IsNamed(file, "SkillResourceToolSource.cs"))
+            .ToList();
+        Assert.NotEmpty(files);
+
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(file);
+            var offenders = DiskIoTokens()
+                .Where(token => text.Contains(token, StringComparison.Ordinal))
+                .Select(token => $"{Path.GetFileName(file)} → {token}")
+                .ToList();
+            Assert.True(offenders.Count == 0,
+                "技能资源读取只应经 OSS 端口读字节进内存，不得落盘：\n  " +
+                string.Join("\n  ", offenders));
+            Assert.Contains("ReadZipAsync", text, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>金丝雀：落盘判据必须命中合成违规样本。</summary>
+    [Fact]
+    public void G_AI_7_落盘判据应命中合成样本()
+    {
+        var samples = new[]
+        {
+            "await File.WriteAllTextAsync(\"a.txt\", content);",
+            "using var writer = new StreamWriter(path);",
+            "Directory.CreateDirectory(\"cache\")"
+        };
+        Assert.All(samples, sample =>
+            Assert.Contains(DiskIoTokens(), token => sample.Contains(token, StringComparison.Ordinal)));
+    }
+
+    private static IEnumerable<string> DiskIoTokens()
+    {
+        yield return "File.Write";
+        yield return "File.Append";
+        yield return "File.ReadAll";
+        yield return "new FileStream";
+        yield return "new StreamWriter";
+        yield return "Directory.Create";
+        yield return "Directory.Delete";
+        yield return "WriteAllBytes";
+    }
+
+    /// <summary>提取方法签名起到下一个静态方法之前的片段（表达式体方法没有大括号可依赖）。</summary>
+    private static string MethodSegment(string text, string signature)
+    {
+        var start = text.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"找不到方法签名：{signature}");
+        var next = text.IndexOf("public static", start + signature.Length, StringComparison.Ordinal);
+        return next < 0 ? text[start..] : text[start..next];
+    }
+
     private static Dictionary<string, Type> RegisteredTurnsTypes()
     {
         var assembly = typeof(AiServiceCollectionExtensions).Assembly;

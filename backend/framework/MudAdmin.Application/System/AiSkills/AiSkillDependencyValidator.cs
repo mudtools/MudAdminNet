@@ -47,45 +47,73 @@ public sealed class AiSkillDependencyValidator(
             throw new ServiceException(ex.Message);
         }
 
+        var (missingTools, missingPermissions, unavailableMcp) =
+            await CollectMissingAsync(metadata, includeMcpCheck, ct);
+        if (missingTools.Length > 0)
+        {
+            throw new ServiceException($"技能声明的工具不存在：{string.Join("、", missingTools)}");
+        }
+        if (missingPermissions.Length > 0)
+        {
+            throw new ServiceException($"技能声明的权限不存在：{string.Join("、", missingPermissions)}");
+        }
+        if (unavailableMcp.Length > 0)
+        {
+            throw new ServiceException($"技能依赖的 MCP 服务不存在或未启用：{string.Join("、", unavailableMcp)}");
+        }
+    }
+
+    /// <summary>
+    /// 依赖诊断：与发布校验共用同一套存在性口径，但只收集不拒绝。
+    /// 用于版本详情提示「声明合法但当前不可用」的运行期风险；空元数据直接返回全空诊断。
+    /// </summary>
+    public async Task<AiSkillDependencyDiagnosticsDto> DiagnoseAsync(AiSkillMetadata metadata,
+        CancellationToken ct = default)
+    {
+        if (metadata.IsEmpty)
+        {
+            return new AiSkillDependencyDiagnosticsDto([], [], []);
+        }
+        var (missingTools, missingPermissions, unavailableMcp) =
+            await CollectMissingAsync(metadata, includeMcpCheck: true, ct);
+        return new AiSkillDependencyDiagnosticsDto(missingTools, missingPermissions, unavailableMcp);
+    }
+
+    private async Task<(string[] MissingTools, string[] MissingPermissions, string[] UnavailableMcp)> CollectMissingAsync(
+        AiSkillMetadata metadata, bool includeMcpCheck, CancellationToken ct)
+    {
+        string[] missingTools = [];
         if (_toolCatalog is not null && metadata.BoundTools.Count > 0)
         {
             var registered = (await _toolCatalog.ListAsync(ct))
                 .Select(descriptor => descriptor.ToolKey)
                 .ToHashSet(StringComparer.Ordinal);
-            var missing = metadata.BoundTools
+            missingTools = metadata.BoundTools
                 .Where(toolKey => !registered.Contains(toolKey))
                 .ToArray();
-            if (missing.Length > 0)
-            {
-                throw new ServiceException($"技能声明的工具不存在：{string.Join("、", missing)}");
-            }
         }
 
+        string[] missingPermissions = [];
         if (_menuRepository is not null && metadata.RequiredPermissions.Count > 0)
         {
             var permissions = await _menuRepository.ListPermissionsAsync(ct);
-            var missing = metadata.RequiredPermissions
+            missingPermissions = metadata.RequiredPermissions
                 .Where(permission => !permissions.Contains(permission))
                 .ToArray();
-            if (missing.Length > 0)
-            {
-                throw new ServiceException($"技能声明的权限不存在：{string.Join("、", missing)}");
-            }
         }
 
+        string[] unavailableMcp = [];
         if (includeMcpCheck && _mcpServerDirectory is not null && metadata.McpServerIds.Count > 0)
         {
             var enabled = (await _mcpServerDirectory.ListEnabledAsync(ct))
                 .Select(server => server.Id)
                 .ToHashSet();
-            var missing = metadata.McpServerIds
+            unavailableMcp = metadata.McpServerIds
                 .Where(id => !long.TryParse(id.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
                              || !enabled.Contains(value))
                 .ToArray();
-            if (missing.Length > 0)
-            {
-                throw new ServiceException($"技能依赖的 MCP 服务不存在或未启用：{string.Join("、", missing)}");
-            }
         }
+
+        return (missingTools, missingPermissions, unavailableMcp);
     }
 }

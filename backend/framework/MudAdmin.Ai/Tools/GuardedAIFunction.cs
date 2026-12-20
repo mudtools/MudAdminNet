@@ -54,13 +54,13 @@ internal sealed class GuardedAIFunction(
         if (autoRun is not null && !autoRun.TryBeginCall(out var autoRunError))
         {
             return await CompleteAsync(Error("agent_run_limit_exceeded", autoRunError!),
-                "budget_exhausted", 0).ConfigureAwait(false);
+                "budget_exhausted", 0, cancellationToken).ConfigureAwait(false);
         }
 
         if (!budget.TryBeginCall(out var budgetError))
         {
             return await CompleteAsync(Error("tool_budget_exhausted", budgetError!),
-                "budget_exhausted", 0).ConfigureAwait(false);
+                "budget_exhausted", 0, cancellationToken).ConfigureAwait(false);
         }
 
         var startedAt = Stopwatch.GetTimestamp();
@@ -73,13 +73,14 @@ internal sealed class GuardedAIFunction(
             var limit = Math.Max(1, Math.Min(maxResultChars, budget.RemainingChars));
             var clamped = Clamp(result, limit);
             return await CompleteAsync(clamped, SuccessOutcome,
-                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds).ConfigureAwait(false);
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return await CompleteAsync(
                 Error("tool_timeout", $"工具执行超时（{timeout.TotalSeconds:0} 秒）"),
-                "timeout", Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds).ConfigureAwait(false);
+                "timeout", Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -90,12 +91,14 @@ internal sealed class GuardedAIFunction(
                 ? (chatException.ErrorCode, chatException.Message)
                 : ("tool_failed", $"工具执行失败：{ex.Message}");
             return await CompleteAsync(Error(code, message), "failed",
-                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds).ConfigureAwait(false);
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 
     /// <summary>登记预算与指标；每分支只调用一次，避免重复计数。成功时顺带做技能引导归因。</summary>
-    private async ValueTask<object?> CompleteAsync(object? result, string outcome, double elapsedMs)
+    private async ValueTask<object?> CompleteAsync(object? result, string outcome, double elapsedMs,
+        CancellationToken cancellationToken)
     {
         var chars = AsString(result)?.Length ?? 0;
         budget.CompleteCall(chars);
@@ -110,7 +113,7 @@ internal sealed class GuardedAIFunction(
         // 引导归因只记「实际执行成功」的调用：超时/失败说明技能提示未能落地，不应计为引导效果
         if (outcome == SuccessOutcome && toolKey is not null && skillGuidance is not null)
         {
-            await skillGuidance.MarkSuccessAsync(toolKey).ConfigureAwait(false);
+            await skillGuidance.MarkSuccessAsync(toolKey, cancellationToken).ConfigureAwait(false);
         }
         return result;
     }

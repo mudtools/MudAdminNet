@@ -40,9 +40,11 @@ internal sealed partial class AiTurnToolsetBuilder(
         var tools = new List<AITool>();
 
         var userId = currentUser.UserId ?? 0;
-        // 引导归因器跨本轮多次尝试共享（降级重投不重复计数），由技能来源在装配时登记依赖工具
+        // 引导归因器跨本轮多次尝试共享（降级重投不重复计数），由技能来源在装配时登记依赖工具；
+        // 预览轮的事件一律不带会话标识，避免合成会话计入指标
         var guidance = preparation.SkillGuidance
-            ?? new AiSkillGuidanceTracker(skillEventRecorder, preparation.SessionId, userId);
+            ?? new AiSkillGuidanceTracker(skillEventRecorder,
+                preparation.Preview ? null : preparation.SessionId, userId);
         if (preparation.SkillGuidance is null)
         {
             preparation = preparation with { SkillGuidance = guidance };
@@ -52,6 +54,7 @@ internal sealed partial class AiTurnToolsetBuilder(
         {
             UserId = userId,
             SessionId = preparation.SessionId,
+            Preview = preparation.Preview,
             Proposals = new AiToolProposalState(),
             DocumentBudget = documentBudget,
             SkillResourceBudget = skillBudget,

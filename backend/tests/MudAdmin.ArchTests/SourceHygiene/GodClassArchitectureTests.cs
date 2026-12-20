@@ -1488,8 +1488,9 @@ public sealed class GodClassArchitectureTests
         Assert.NotNull(toVersion);
         Assert.Equal(typeof(AiSkillVersionDetailVo), toVersion!.ReturnType);
         Assert.Equal(
-            ["SysAiSkill", "SysAiSkillVersion", "Boolean", "Int32"],
+            ["SysAiSkill", "SysAiSkillVersion", "Boolean", "Int32", "AiSkillDependencyDiagnosticsDto"],
             toVersion.GetParameters().Select(item => item.ParameterType.Name));
+        Assert.True(toVersion.GetParameters()[4].HasDefaultValue);
 
         var validate = typeof(AiAgentPublishValidator).GetMethod("ValidateAsync",
             BindingFlags.Public | BindingFlags.Instance);

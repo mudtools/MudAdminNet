@@ -36,6 +36,16 @@ export interface AiSkillResourceContent {
   path: string;
 }
 
+/**
+ * 版本依赖诊断（声明合法但当前不可用，只提示不拒绝）。
+ * 与后端 AiSkillDependencyDiagnosticsDto 对齐。
+ */
+export interface AiSkillDependencyDiagnostics {
+  missingTools: string[];
+  missingPermissions: string[];
+  unavailableMcpServers: string[];
+}
+
 /** 技能资产视图（行 = 技能 + 最新版本摘要） */
 export interface AiSkill {
   activeReferenceCount: number;
@@ -122,6 +132,8 @@ export interface AiSkillVersionDetail {
   isLatest: boolean;
   remark?: null | string;
   metadata?: AiSkillMetadata | null;
+  /** 依赖可用性诊断；全空数组表示无缺失 */
+  dependency?: AiSkillDependencyDiagnostics | null;
   resourceDetails: AiSkillResourceSummary[];
   sha256: string;
   sizeBytes: number;

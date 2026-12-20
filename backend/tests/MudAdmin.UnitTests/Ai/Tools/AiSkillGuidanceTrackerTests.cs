@@ -68,6 +68,22 @@ public sealed class AiSkillGuidanceTrackerTests
     }
 
     [Fact]
+    public void 装载与裁剪按版本跨尝试去重()
+    {
+        var tracker = new AiSkillGuidanceTracker(null, "session-a", 7);
+
+        Assert.True(tracker.TryMarkLoad(101));
+        Assert.False(tracker.TryMarkLoad(101));
+        Assert.True(tracker.TryMarkLoad(202));
+
+        Assert.True(tracker.TryMarkTrim(101));
+        Assert.False(tracker.TryMarkTrim(101));
+        // 装载与裁剪互不干扰：同版本可同时出现在两类事件中
+        Assert.True(tracker.TryMarkTrim(202));
+        Assert.True(tracker.TryMarkLoad(101) is false);
+    }
+
+    [Fact]
     public async Task 未装配事件写入端口时静默跳过()
     {
         var tracker = new AiSkillGuidanceTracker(null, "session-a", 7);

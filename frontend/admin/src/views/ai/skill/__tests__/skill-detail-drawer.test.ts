@@ -491,6 +491,63 @@ describe('AI 技能详情抽屉', () => {
     expect(wrapper.text()).toContain('该版本未声明结构化元数据');
   });
 
+  it('依赖缺失时在概览与版本详情展示提示且不误报正常依赖', async () => {
+    const dependency = {
+      missingPermissions: ['document:removed'],
+      missingTools: ['business:offline-tool'],
+      unavailableMcpServers: [],
+    };
+    api.aiSkillVersionDetail.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === '702' ? { ...detailV2, metadata, dependency } : detailV1,
+      ),
+    );
+    const wrapper = await mountDrawer();
+
+    expect(wrapper.text()).toContain('依赖缺失，技能可能无法正常工作');
+    expect(wrapper.text()).toContain(
+      '工具未注册或已下线：business:offline-tool',
+    );
+    expect(wrapper.text()).toContain('权限码未登记：document:removed');
+    expect(wrapper.text()).not.toContain('MCP 服务不存在或未启用');
+
+    buttonByText(wrapper, '版本历史')?.click();
+    await flushPromises();
+    const rows = wrapper.findAll('.version-row');
+    buttonByText(
+      wrapper,
+      '查看正文',
+      need(rows[0], '最新版本行').element,
+    )?.click();
+    await flushPromises();
+
+    const detail = wrapper.find('.version-detail');
+    expect(detail.text()).toContain('依赖缺失，技能可能无法正常工作');
+    expect(detail.text()).toContain(
+      '工具未注册或已下线：business:offline-tool',
+    );
+  });
+
+  it('依赖全部可用时不展示缺失提示', async () => {
+    api.aiSkillVersionDetail.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === '702'
+          ? {
+              ...detailV2,
+              dependency: {
+                missingPermissions: [],
+                missingTools: [],
+                unavailableMcpServers: [],
+              },
+            }
+          : detailV1,
+      ),
+    );
+    const wrapper = await mountDrawer();
+
+    expect(wrapper.text()).not.toContain('依赖缺失，技能可能无法正常工作');
+  });
+
   it('引用影响面展示智能体状态、技能版本、归档提示并支持跳转', async () => {
     const wrapper = await mountDrawer();
     buttonByText(wrapper, '引用影响面')?.click();

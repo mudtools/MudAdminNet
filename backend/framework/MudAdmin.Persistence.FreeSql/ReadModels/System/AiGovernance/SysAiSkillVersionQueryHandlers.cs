@@ -46,11 +46,12 @@ public sealed class GetSysAiSkillVersionsQueryHandler(
     }
 }
 
-/// <summary>版本详情读模型（含正文、资源明细、最新标记与活动引用数）。</summary>
+/// <summary>版本详情读模型（含正文、资源明细、最新标记、活动引用数与依赖诊断）。</summary>
 public sealed class GetSysAiSkillVersionDetailQueryHandler(
     ISysAiSkillRepository skillRepository,
     ISysAiSkillVersionRepository versionRepository,
-    IAiAgentSkillStore skillStore)
+    IAiAgentSkillStore skillStore,
+    AiSkillDependencyValidator dependencyValidator)
     : IQueryHandler<GetAiSkillVersionDetailQuery, AiSkillVersionDetailVo>
 {
     public async ValueTask<AiSkillVersionDetailVo> Handle(GetAiSkillVersionDetailQuery query,
@@ -63,7 +64,8 @@ public sealed class GetSysAiSkillVersionDetailQueryHandler(
         var latest = await versionRepository.GetLatestAsync(skill.Id, cancellationToken);
         var activeRefs = (await skillStore.ListActiveReferencesBySkillVersionIdsAsync(
             [version.Id], cancellationToken)).Count;
+        var dependency = await dependencyValidator.DiagnoseAsync(version.GetMetadata(), cancellationToken);
         return SysAiSkillHandlers.ToVersionDetail(skill, version, latest is null || latest.Id == version.Id,
-            activeRefs);
+            activeRefs, dependency);
     }
 }

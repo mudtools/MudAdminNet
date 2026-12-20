@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -70,7 +71,8 @@ public sealed class SysAiSkillCommandTests
         ISysAiSkillVersionRepository versionRepository, IAiAgentSkillStore skillStore,
         IOptionsMonitor<AiOptions>? options = null)
         => new(skillRepository, versionRepository, new AiSkillReferenceGuard(skillStore),
-            options ?? EnabledOptions(), Substitute.For<IAiSkillCatalog>());
+            options ?? EnabledOptions(), Substitute.For<IAiSkillCatalog>(),
+            NullLogger<SysAiSkillHandlers.SetStatusHandler>.Instance);
 
     private static AiSkillVersionPublisher CreatePublisher()
     {
@@ -223,7 +225,8 @@ public sealed class SysAiSkillCommandTests
             .Returns(Task.FromResult<IReadOnlyList<SysAiSkillVersion>>(Versions(1, 11).ToList()));
         var catalog = Substitute.For<IAiSkillCatalog>();
         var handler = new SysAiSkillHandlers.SetStatusHandler(skillRepository, versionRepository,
-            new AiSkillReferenceGuard(NoActiveReferences()), EnabledOptions(), catalog);
+            new AiSkillReferenceGuard(NoActiveReferences()), EnabledOptions(), catalog,
+            NullLogger<SysAiSkillHandlers.SetStatusHandler>.Instance);
 
         await handler.Handle(new SetAiSkillStatusCommand([1], "1"), default);
 
@@ -250,6 +253,50 @@ public sealed class SysAiSkillCommandTests
         await skillRepository.Received(1).UpdateAsync(
             Arg.Is<SysAiSkill>(entity => entity.Id == 1 && entity.Status == "0"),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 启用技能时对本轮启用集合做冲突检测并告警()
+    {
+        var skillRepository = Substitute.For<ISysAiSkillRepository>();
+        skillRepository.GetForUpdateAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(CreateSkill(1, status: "1", name: "报表A")));
+        skillRepository.UpdateAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()).Returns(true);
+        var catalog = Substitute.For<IAiSkillCatalog>();
+        catalog.ListEnabledAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiPublishedSkill>>(new List<AiPublishedSkill>
+            {
+                new(201, 1, "报表A", 1, "描述A", "正文", [],
+                    Metadata: new AiSkillMetadataDto(null, ["报表", "数据"], ["生成报告"], 0,
+                        [], [], [], [])),
+                new(202, 2, "报表B", 1, "描述B", "正文", [],
+                    Metadata: new AiSkillMetadataDto(null, ["报表", "数据", "导出"], ["生成报告"], 0,
+                        [], [], [], []))
+            }));
+        var logger = new CapturingLogger();
+        var handler = new SysAiSkillHandlers.SetStatusHandler(skillRepository,
+            Substitute.For<ISysAiSkillVersionRepository>(), new AiSkillReferenceGuard(NoActiveReferences()),
+            EnabledOptions(), catalog, logger);
+
+        await handler.Handle(new SetAiSkillStatusCommand([1], "0"), default);
+
+        await catalog.Received(1).ListEnabledAsync(Arg.Any<CancellationToken>());
+        Assert.Contains(logger.Entries, entry =>
+            entry.Level == LogLevel.Warning && entry.Message.Contains("报表A", StringComparison.Ordinal));
+    }
+
+    /// <summary>捕获日志的最小实现：记录级别与消息，用于断言诊断口径。</summary>
+    private sealed class CapturingLogger : ILogger<SysAiSkillHandlers.SetStatusHandler>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception)));
     }
 
     [Fact]
