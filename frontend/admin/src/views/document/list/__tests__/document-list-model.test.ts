@@ -136,9 +136,11 @@ describe('文档列表模型', () => {
     };
 
     expect(
-      createDocumentActions(makeRecord({ status: 'Published' }), allFlags, t).map(
-        (item) => item.key,
-      ),
+      createDocumentActions(
+        makeRecord({ status: 'Published' }),
+        allFlags,
+        t,
+      ).map((item) => item.key),
     ).toEqual([
       'preview',
       'download',
@@ -172,12 +174,18 @@ describe('文档列表模型', () => {
     );
     const more = getRowActionItems(record, allFlags, t);
 
-    expect(primary.map((item) => item.key)).toEqual(['preview', 'download', 'edit']);
+    expect(primary.map((item) => item.key)).toEqual([
+      'preview',
+      'download',
+      'edit',
+    ]);
     expect(more.map((item) => item?.key)).toEqual(
-      full.filter(
-        (item) =>
-          !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
-      ).map((item) => item.key),
+      full
+        .filter(
+          (item) =>
+            !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
+        )
+        .map((item) => item.key),
     );
   });
 
@@ -207,10 +215,12 @@ describe('文档列表模型', () => {
 
   it('批量勾选资格：任一批量动作可用即可勾选，全不可用禁用', () => {
     expect(canBatchSelect(makeRecord())).toBe(true);
-    expect(canBatchSelect(makeRecord({ allowedActions: ['view'] }))).toBe(false);
-    expect(
-      canBatchSelect(makeRecord({ allowedActions: ['delete'] })),
-    ).toBe(true);
+    expect(canBatchSelect(makeRecord({ allowedActions: ['view'] }))).toBe(
+      false,
+    );
+    expect(canBatchSelect(makeRecord({ allowedActions: ['delete'] }))).toBe(
+      true,
+    );
     expect(BATCH_ROW_ACTION).toEqual({
       download: 'download',
       move: 'edit',
@@ -219,4 +229,3 @@ describe('文档列表模型', () => {
     });
   });
 });
-

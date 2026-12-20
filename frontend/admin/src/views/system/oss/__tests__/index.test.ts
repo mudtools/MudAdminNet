@@ -127,7 +127,6 @@ vi.mock('vxe-table', async () => {
         setCheckboxRow,
       });
 
-
       return () =>
         h('div', [
           h(
@@ -170,7 +169,8 @@ vi.mock('vxe-table', async () => {
 });
 vi.mock('@/components/vxe-table', () => ({
   addSortParams: () => {},
-  resolveQueryFormValues: async (_ref: unknown, values: unknown) => values ?? {},
+  resolveQueryFormValues: async (_ref: unknown, values: unknown) =>
+    values ?? {},
   useTableQuery: () => ({ query: vi.fn(), reload: vi.fn() }),
   withDefaultVxeGridOptions: (options: Record<string, unknown>) => options,
 }));
@@ -212,15 +212,17 @@ vi.mock('antdv-next', async () => {
     Switch: {
       props: ['checked'],
       emits: ['update:checked'],
-      setup: (props: any, { emit }: any) => () =>
-        render(
-          'button',
-          {
-            class: 'preview-switch',
-            onClick: () => emit('update:checked', !props.checked),
-          },
-          String(props.checked),
-        ),
+      setup:
+        (props: any, { emit }: any) =>
+        () =>
+          render(
+            'button',
+            {
+              class: 'preview-switch',
+              onClick: () => emit('update:checked', !props.checked),
+            },
+            String(props.checked),
+          ),
     },
     Tooltip: {
       setup:
@@ -232,25 +234,25 @@ vi.mock('antdv-next', async () => {
   const Button = {
     props: ['danger', 'disabled', 'loading', 'size', 'type'],
     emits: ['click'],
-    setup: (props: any, { emit, slots }: any) => () =>
-      render(
-        'button',
-        {
-          disabled: props.disabled,
-          onClick: () => emit('click'),
-        },
-        slots.default?.(),
-      ),
+    setup:
+      (props: any, { emit, slots }: any) =>
+      () =>
+        render(
+          'button',
+          {
+            disabled: props.disabled,
+            onClick: () => emit('click'),
+          },
+          slots.default?.(),
+        ),
   };
   const ActionButton = {
     props: ['danger'],
     emits: ['click'],
-    setup: (_props: any, { emit, slots }: any) => () =>
-      render(
-        'button',
-        { onClick: () => emit('click') },
-        slots.default?.(),
-      ),
+    setup:
+      (_props: any, { emit, slots }: any) =>
+      () =>
+        render('button', { onClick: () => emit('click') }, slots.default?.()),
   };
   stubHolder.stubs = {
     ...components,
@@ -361,7 +363,10 @@ describe('OSS 列表页下载', () => {
     await flushPromises();
 
     expect(api.ossDownload).toHaveBeenCalledWith(row.ossId);
-    expect(downloads.byData).toHaveBeenCalledWith(expect.any(Blob), row.originalName);
+    expect(downloads.byData).toHaveBeenCalledWith(
+      expect.any(Blob),
+      row.originalName,
+    );
   });
 
   it('blob 下载也失败时提示错误', async () => {
@@ -400,6 +405,37 @@ describe('OSS 列表页图片预览开关', () => {
     await flushPromises();
 
     expect(wrapper.find('.oss-image').exists()).toBe(false);
+  });
+});
+
+describe('OSS 列表页类型判断', () => {
+  it('依 fileSuffix 判定：PDF 后缀即便 URL 以 .png 结尾也走 PDF 预览', async () => {
+    api.ossList.mockResolvedValue({
+      rows: [
+        {
+          ...row,
+          fileSuffix: 'pdf',
+          url: 'http://localhost:5000/upload/uuid.png?sign=1',
+        },
+      ],
+      total: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('.oss-image').exists()).toBe(false);
+    expect(wrapper.find('span[class*="vscode-icons"]').exists()).toBe(true);
+  });
+
+  it('依 fileSuffix 判定：图片后缀即便 URL 无扩展名也渲染图片', async () => {
+    api.ossList.mockResolvedValue({
+      rows: [{ ...row, fileSuffix: 'png', url: '/upload/no-suffix' }],
+      total: 1,
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('.oss-image').exists()).toBe(true);
   });
 });
 
@@ -445,9 +481,7 @@ describe('OSS 列表页删除确认', () => {
     await flushPromises();
 
     expect(lastConfirm().title).toBe('pages.common.tip');
-    expect(lastConfirm().content).toBe(
-      'pages.common.deleteSelected',
-    );
+    expect(lastConfirm().content).toBe('pages.common.deleteSelected');
 
     await lastConfirm().onOk?.();
     await flushPromises();

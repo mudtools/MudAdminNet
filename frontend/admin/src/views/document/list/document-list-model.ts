@@ -262,7 +262,9 @@ export function getRowActionItems(
   t: DocumentTranslator,
 ): NonNullable<MenuProps['items']> {
   return createDocumentActions(record, flags, t)
-    .filter((item) => !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key))
+    .filter(
+      (item) => !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
+    )
     .map((item) => ({
       danger: item.danger,
       icon: h(item.icon),

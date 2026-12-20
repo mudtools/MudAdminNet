@@ -31,7 +31,8 @@ vi.mock('@/views/document/shared', () => ({
     error instanceof Error && error.message ? error.message : fallback,
 }));
 vi.mock('@/components/vxe-table', () => ({
-  resolveQueryFormValues: async (_ref: unknown, values: unknown) => values ?? {},
+  resolveQueryFormValues: async (_ref: unknown, values: unknown) =>
+    values ?? {},
   useTableQuery: (_searchRef: unknown, tableRef: unknown) => {
     tableRefs.push(tableRef);
     const reload = vi.fn();
@@ -55,9 +56,8 @@ vi.mock('../tag-search.vue', () => ({
   },
 }));
 vi.mock('@/components', async () => {
-  const { createVbenModalStub } = await import(
-    '../../__tests__/vben-modal-stub'
-  );
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
   return {
     Page: {
       setup:
@@ -74,12 +74,14 @@ vi.mock('antdv-next', async () => {
     Button: {
       props: ['danger', 'disabled', 'loading', 'size', 'type'],
       emits: ['click'],
-      setup: (props: any, { emit, slots }: any) => () =>
-        render(
-          'button',
-          { disabled: props.disabled, onClick: () => emit('click') },
-          slots.default?.(),
-        ),
+      setup:
+        (props: any, { emit, slots }: any) =>
+        () =>
+          render(
+            'button',
+            { disabled: props.disabled, onClick: () => emit('click') },
+            slots.default?.(),
+          ),
     },
     message: { error: vi.fn(), success: vi.fn() },
     Popconfirm: {
@@ -89,7 +91,11 @@ vi.mock('antdv-next', async () => {
         () =>
           render('div', [
             slots.default?.(),
-            render('button', { class: 'confirm', onClick: () => emit('confirm') }, 'confirm'),
+            render(
+              'button',
+              { class: 'confirm', onClick: () => emit('confirm') },
+              'confirm',
+            ),
           ]),
     },
     Space: {

@@ -35,7 +35,8 @@ vi.mock('@/views/document/use-document-categories', () => ({
   }),
 }));
 vi.mock('@/components/vxe-table', () => ({
-  resolveQueryFormValues: async (_ref: unknown, values: unknown) => values ?? {},
+  resolveQueryFormValues: async (_ref: unknown, values: unknown) =>
+    values ?? {},
   useTableQuery: () => ({ query: vi.fn(), reload: vi.fn() }),
   withDefaultVxeGridOptions: (options: any) => options,
 }));
@@ -47,9 +48,8 @@ vi.mock('../permission-search.vue', () => ({
   default: { name: 'PermissionSearch', template: '<div />' },
 }));
 vi.mock('@/components', async () => {
-  const { createVbenModalStub } = await import(
-    '../../__tests__/vben-modal-stub'
-  );
+  const { createVbenModalStub } =
+    await import('../../__tests__/vben-modal-stub');
   return {
     Page: {
       setup:
@@ -66,12 +66,14 @@ vi.mock('antdv-next', async () => {
     Button: {
       props: ['danger', 'disabled', 'loading', 'size', 'type'],
       emits: ['click'],
-      setup: (props: any, { emit, slots }: any) => () =>
-        render(
-          'button',
-          { disabled: props.disabled, onClick: () => emit('click') },
-          slots.default?.(),
-        ),
+      setup:
+        (props: any, { emit, slots }: any) =>
+        () =>
+          render(
+            'button',
+            { disabled: props.disabled, onClick: () => emit('click') },
+            slots.default?.(),
+          ),
     },
     message: { error: vi.fn(), success: vi.fn() },
     Spin: {

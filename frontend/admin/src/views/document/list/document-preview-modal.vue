@@ -40,7 +40,10 @@ const fallbackTitleKey = ref('pages.document.list.previewTitle');
 const header = computed(() =>
   current.value
     ? documentPreviewHeaderInfo(
-        documentDownloadName(current.value.name, current.value.fileSuffix ?? ''),
+        documentDownloadName(
+          current.value.name,
+          current.value.fileSuffix ?? '',
+        ),
         current.value.fileSuffix ?? '',
         current.value.fileSize ?? undefined,
       )

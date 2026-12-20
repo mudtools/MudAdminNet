@@ -234,4 +234,3 @@ describe('文档批量操作', () => {
     expect(openMove).toHaveBeenCalledWith(['1']);
   });
 });
-

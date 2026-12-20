@@ -288,6 +288,44 @@ describe('文档回收站页', () => {
     expect(messageMock.error).toHaveBeenCalled();
   });
 
+  it('预览弹窗携带回收站参数与下载权限位', async () => {
+    const wrapper = mount(RecyclePage);
+    await flushPromises();
+
+    await findButton(wrapper, (label) => label === '预览').trigger('click');
+    await flushPromises();
+
+    expect(modals.instances).toHaveLength(1);
+    expect(modals.instances.at(0)?.api.setData).toHaveBeenCalledWith({
+      canDownload: true,
+      document: recycleRow,
+      recycled: true,
+      titleKey: 'pages.document.recycle.previewTitle',
+    });
+  });
+
+  it('无下载权限时预览弹窗不带下载入口', async () => {
+    vi.doMock('@/components/access', () => ({
+      useAccess: () => ({
+        hasAccessByCodes: (codes: string[]) =>
+          !codes.includes('document:document:download'),
+      }),
+    }));
+    vi.resetModules();
+    const { default: PageWithoutDownload } = await import('../index.vue');
+    const wrapper = mount(PageWithoutDownload);
+    await flushPromises();
+
+    await findButton(wrapper, (label) => label === '预览').trigger('click');
+    await flushPromises();
+
+    expect(modals.instances.at(-1)?.api.setData).toHaveBeenCalledWith(
+      expect.objectContaining({ canDownload: false }),
+    );
+    wrapper.unmount();
+    vi.doUnmock('@/components/access');
+  });
+
   it('知识库引用阻断彻底删除时提供知识库深链', async () => {
     api.documentRecyclePurge.mockRejectedValueOnce(
       new Error('文档仍被知识库引用，请先移除引用'),

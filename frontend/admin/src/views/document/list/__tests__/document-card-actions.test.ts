@@ -56,12 +56,15 @@ vi.mock('antdv-next', async () => {
         () =>
           render('div', [
             slots.default?.(),
-            render('button', { class: 'confirm', onClick: () => emit('confirm') }, 'confirm'),
+            render(
+              'button',
+              { class: 'confirm', onClick: () => emit('confirm') },
+              'confirm',
+            ),
           ]),
     },
   };
 });
-
 
 function makeRecord(overrides: Partial<DocumentItem> = {}): DocumentItem {
   return {

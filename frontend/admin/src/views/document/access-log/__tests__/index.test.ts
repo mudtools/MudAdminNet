@@ -29,7 +29,8 @@ vi.mock('@/views/document/shared', () => ({
 }));
 vi.mock('@/components/vxe-table', () => ({
   // 直接透传表单值，让查询参数映射可被断言
-  resolveQueryFormValues: async (_ref: unknown, values: unknown) => values ?? {},
+  resolveQueryFormValues: async (_ref: unknown, values: unknown) =>
+    values ?? {},
   useTableQuery: (_searchRef: unknown, tableRef: unknown) => {
     tableRefs.push(tableRef);
     const reload = vi.fn();
@@ -46,11 +47,10 @@ vi.mock('../access-log-search.vue', () => ({
   default: {
     name: 'AccessLogSearch',
     emits: ['reset', 'submit'],
-    setup:
-      (_: unknown, { slots, expose }: any) => {
-        expose({ getValues: () => ({}) });
-        return () => h('div', slots.toolbar?.());
-      },
+    setup: (_: unknown, { slots, expose }: any) => {
+      expose({ getValues: () => ({}) });
+      return () => h('div', slots.toolbar?.());
+    },
   },
 }));
 vi.mock('@/components', () => ({
@@ -68,12 +68,14 @@ vi.mock('antdv-next', async () => {
     Button: {
       props: ['danger', 'disabled', 'loading', 'size', 'type'],
       emits: ['click'],
-      setup: (props: any, { emit, slots }: any) => () =>
-        render(
-          'button',
-          { disabled: props.disabled, onClick: () => emit('click') },
-          slots.default?.(),
-        ),
+      setup:
+        (props: any, { emit, slots }: any) =>
+        () =>
+          render(
+            'button',
+            { disabled: props.disabled, onClick: () => emit('click') },
+            slots.default?.(),
+          ),
     },
     Empty: {
       props: ['description'],
@@ -117,10 +119,7 @@ describe('访问日志页', () => {
     const payload = {
       action: 'Download',
       documentId: ' 9007199254740993 ',
-      range: [
-        new Date('2026-01-01T00:00:00'),
-        new Date('2026-01-03T00:00:00'),
-      ],
+      range: [new Date('2026-01-01T00:00:00'), new Date('2026-01-03T00:00:00')],
       userId: ' 42 ',
     };
     await wrapper

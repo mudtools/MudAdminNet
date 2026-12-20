@@ -84,7 +84,10 @@ vi.mock('antdv-next', async () => {
     Form: {
       name: 'AntForm',
       setup(_: unknown, { slots, expose }: any) {
-        expose({ resetFields: vi.fn(), validate: vi.fn(async () => undefined) });
+        expose({
+          resetFields: vi.fn(),
+          validate: vi.fn(async () => undefined),
+        });
         return () => render('form', slots.default?.());
       },
     },

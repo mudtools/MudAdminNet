@@ -184,6 +184,7 @@ function handleSearchReset() {
 
 function openPreview(record: DocumentRecycleItem) {
   documentPreviewModalApi.setData({
+    canDownload,
     document: record,
     recycled: true,
     titleKey: 'pages.document.recycle.previewTitle',
@@ -314,10 +315,7 @@ function remainingDays(deletedTime: string): null | number {
   }
   const expireAt =
     new Date(deletedTime).getTime() + retentionDays.value * 24 * 60 * 60 * 1000;
-  return Math.max(
-    0,
-    Math.ceil((expireAt - now.value) / (24 * 60 * 60 * 1000)),
-  );
+  return Math.max(0, Math.ceil((expireAt - now.value) / (24 * 60 * 60 * 1000)));
 }
 
 async function loadPolicy() {

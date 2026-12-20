@@ -1,1 +1,14 @@
-{"list": "文件列表", "configManage": "配置管理", "fileUpload": "文件上传", "imageUpload": "图片上传", "previewImage": "预览图片", "fileName": "文件名", "originalName": "文件原名", "fileSuffix": "文件拓展名", "filePreview": "文件预览", "uploader": "上传人", "serviceProvider": "服务商", "downloadFailed": "文件下载失败，请稍后重试"}
+{
+  "list": "文件列表",
+  "configManage": "配置管理",
+  "fileUpload": "文件上传",
+  "imageUpload": "图片上传",
+  "previewImage": "预览图片",
+  "fileName": "文件名",
+  "originalName": "文件原名",
+  "fileSuffix": "文件拓展名",
+  "filePreview": "文件预览",
+  "uploader": "上传人",
+  "serviceProvider": "服务商",
+  "downloadFailed": "文件下载失败，请稍后重试"
+}
