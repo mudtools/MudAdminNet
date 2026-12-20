@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 收敛器失败路径测试（docs/PRD/调度中心自定义定时任务方案.md）：
+/// 收敛器失败路径测试（docs/需求说明-01-系统基础设施.md）：
 /// 定义源读取抛异常时必须整体跳过本轮——异常上抛而不是当作空集合，
 /// 否则 RemoveOrphansAsync 会把全部自定义触发器删光。
 /// </summary>

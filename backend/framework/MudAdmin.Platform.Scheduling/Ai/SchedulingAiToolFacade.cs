@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Platform.Scheduling.Ai;
 
 /// <summary>
-/// 调度中心 AI 工具门面（docs/PRD/调度中心AI工具完善方案.md）：
+/// 调度中心 AI 工具门面（docs/需求说明-05-AI.md）：
 /// 只读部分编排应用层查询与调度器运行态；写类部分只做「预检」，
 /// 实际生效仍由管理端命令 / 执行器在用户确认后完成，避免模型直接改调度拓扑。
 /// </summary>

@@ -370,7 +370,7 @@ dotnet run --project hosts/MudAdmin.JobWorker
   （`backend/.editorconfig` 的 `[tests/**/*.cs]` 段已关闭该规则）。导入 Java 源端常量时**只改符号名，`const` 的值（缓存键、
   数据库状态值、字典类型）必须保持原样**。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
-- 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2，整改定稿见 `../docs/PRD/配置治理专项整改方案.md` v2.0）：
+- 配置治理（`../docs/需求说明-01-系统基础设施.md` §FR-2，整改定稿见 `../docs/需求说明-01-系统基础设施.md` v2.0）：
   - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；
     `configuration["Section:Key"]` 与 `configuration.GetValue("Section:Key")` 裸读仅限 4 个白名单文件
     （`ConfigConsistencyValidator` / `ConfigFileExtensions` / `MudAdmin.Install/Probing/InstallSpecNormalizer.cs` / `MudAdmin.Install/Execution/InstallConfigPublisher.cs`），

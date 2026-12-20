@@ -204,7 +204,7 @@ mudadmin/
 │   ├── internal/                       # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
 │   └── scripts/                        # 门禁脚本 + deploy/（Dockerfile / nginx.conf）
 ├── db/quartz/                          # Quartz 五方言建表脚本（mysql / oracle / postgres / sqlite / sqlserver）
-├── docs/                               # 需求说明 01~06（按能力域）+ PRD / blueprint / contracts
+├── docs/                               # 需求说明 01~06（按能力域，附录含原过程方案要点）+ blueprint / contracts
 ├── images/                             # README 截图
 └── .github/workflows/                  # backend-gate / frontend-gate / nightly / docker-images
 ```
@@ -407,7 +407,6 @@ pnpm check:artifacts   # 构建产物完整性
 | [docs/需求说明-06-AI知识库.md](docs/需求说明-06-AI知识库.md) | 知识库治理、索引与检索、引用、权限、智能体融合 |
 | [docs/字典消费方索引.md](docs/字典消费方索引.md) | 字典类型 → DictEnum 映射与全量引用方，改取值前先查 |
 | [docs/系统部署运维手册-v1.0.md](docs/系统部署运维手册-v1.0.md) | 部署拓扑、配置注入、升级与排障 |
-| [docs/PRD/](docs/PRD/) | 专项方案：配置治理整改、权限体系修复、安装与种子程序集拆分 |
 | [docs/blueprint/system-blueprint-prd.html](docs/blueprint/system-blueprint-prd.html) | 系统规划蓝图 PRD |
 | [docs/contracts/](docs/contracts/) | 前后端共享契约夹具（单测按该路径加载，**不得移动或删除**） |
 | [frontend/admin/README.md](frontend/admin/README.md) | 管理端说明与上游致谢 |

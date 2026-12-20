@@ -4,7 +4,7 @@ import type { JobLog } from '@/api/monitor/joblog/model';
 import { $t } from '@/locales';
 
 /**
- * 调度中心「问 AI」深链（docs/PRD/调度中心AI工具完善方案.md P2）：
+ * 调度中心「问 AI」深链（docs/需求说明-05-AI.md）：
  * 把当前任务/日志事实带进 AI 对话页，由 AI 用调度诊断工具继续分析。
  */
 

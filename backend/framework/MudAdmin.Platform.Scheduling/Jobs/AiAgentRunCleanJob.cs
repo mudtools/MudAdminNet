@@ -10,7 +10,7 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Platform.Scheduling.Jobs;
 
 /// <summary>
-/// AI 自动运行记录清理任务（docs/PRD/AI智能体自动任务运行时方案.md P3）：
+/// AI 自动运行记录清理任务（docs/需求说明-05-AI.md）：
 /// 按结束时刻分批物理删除超期的<b>已终态</b>运行行；保留期取 <c>Retention:AiAgentRunDays</c>（默认 90 天，≤0 不清理）。
 /// <para>
 /// 运行中记录永不进入清理范围；会话轮次与操作日志不受本任务影响（归档口径为「运行行到期删除」）。

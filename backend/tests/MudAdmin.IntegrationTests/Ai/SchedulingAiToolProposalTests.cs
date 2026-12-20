@@ -23,7 +23,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// 调度 C 层提案确认端到端（docs/PRD/调度中心AI工具完善方案.md）：
+/// 调度 C 层提案确认端到端（docs/需求说明-05-AI.md）：
 /// 新建/修改提案的预检拦截、服务端强制暂停态、载荷往返、轮级槽位占用与归还，
 /// 以及确认后执行器复用管理端命令的同一条路径。
 /// </summary>

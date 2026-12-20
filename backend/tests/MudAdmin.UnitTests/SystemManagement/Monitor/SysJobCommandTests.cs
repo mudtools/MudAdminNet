@@ -18,7 +18,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.SystemManagement.Monitor;
 
 /// <summary>
-/// 自定义定时任务命令与领域不变量测试（docs/PRD/调度中心自定义定时任务方案.md）：
+/// 自定义定时任务命令与领域不变量测试（docs/需求说明-01-系统基础设施.md）：
 /// 覆盖长度上限、必填、执行器开放与不可变、触发方式互斥、Cron 语法、间隔/重试范围、
 /// 重名校验、删除/暂停恢复状态，异常统一为中文 <see cref="DomainException"/>。
 /// </summary>

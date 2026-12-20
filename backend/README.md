@@ -195,7 +195,7 @@ Api、JobWorker、AiWorker 与 Worker 使用**完全一致**的加载顺序：
 | `Deployment` | `Profile=Single` | 启动自检按形态追加约束 |
 | `Seeds` | `AutoSync=true` | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单 |
 
-> 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥，且开发覆盖文件 `CopyToPublishDirectory=Never`（发布产物不含任何开发配置）。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2，整改定稿见 [../docs/PRD/配置治理专项整改方案.md](../docs/PRD/配置治理专项整改方案.md)。
+> 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥，且开发覆盖文件 `CopyToPublishDirectory=Never`（发布产物不含任何开发配置）。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2，整改定稿见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md)。
 
 ### 出站策略（Outbound）
 

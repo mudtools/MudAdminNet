@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// AI 自动运行记录存储（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 自动运行记录存储（docs/需求说明-05-AI.md）：
 /// 状态迁移一律走条件更新（CAS），保证多实例 single-flight 与终态不可逆。
 /// <para>
 /// 幂等入队依赖唯一索引 <c>uk_ai_agent_run_run_key</c>：并发触发只有一个实例能插入成功，

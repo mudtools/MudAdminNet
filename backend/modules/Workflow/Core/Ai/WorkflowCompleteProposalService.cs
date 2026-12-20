@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Ai;
 
 /// <summary>
-/// 审批提案预检（docs/PRD/工作流AI工具与智能体改造方案.md T7）：
+/// 审批提案预检（docs/需求说明-03-工作流.md）：
 /// 只校验「任务归属 / 动作合法 / 退回意见必填 / 目标节点在 nextNodes 内」并产出待确认载荷，绝不办理任务。
 /// 越权与不存在同语义返回 <c>task_not_found</code>；businessId 多命中不猜，返回候选摘要。
 /// </summary>

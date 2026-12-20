@@ -3,7 +3,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Domain.System;
 
 /// <summary>
-/// AI 智能体自动运行记录（sys_ai_agent_run；docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 智能体自动运行记录（sys_ai_agent_run；docs/需求说明-05-AI.md）：
 /// 定时触发由执行器落一行 Pending，常驻运行时轮询领取并驱动会话，终态不可逆。
 /// <para>
 /// 口径：<see cref="RunKey"/> 唯一且由「任务 + 触发时刻」推导，重复投递只产生一行；

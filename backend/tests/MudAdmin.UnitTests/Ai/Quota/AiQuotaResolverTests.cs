@@ -13,7 +13,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Quota;
 
 /// <summary>
-/// 额度解析矩阵（docs/PRD/Token额度按角色分配与策略化方案.md）：
+/// 额度解析矩阵（docs/需求说明-05-AI.md）：
 /// 用户直配 &gt; 组织/授权层取严（部门链就近 + 全部角色）&gt; 全局默认 &gt; 模型默认；
 /// 0 = 不限不参与取严，两维独立；角色来自会话，解析不查目录。
 /// </summary>

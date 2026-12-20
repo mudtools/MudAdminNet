@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Api.Controllers.Ai;
 
 /// <summary>
-/// AI 智能体自动运行记录（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 智能体自动运行记录（docs/需求说明-05-AI.md）：
 /// 列表 / 详情只读，取消与删除为写操作；任务定义的创建、编辑、暂停复用 monitor:job:*，不在此重复暴露。
 /// </summary>
 [ApiController]

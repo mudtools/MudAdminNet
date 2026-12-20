@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// AI 自动运行记录契约（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 自动运行记录契约（docs/需求说明-05-AI.md）：
 /// 管理端列表 / 详情展示与投递消息共用；状态取值见 <c>SysAiAgentRun</c> 状态常量。
 /// </summary>
 public static class AiAgentRunErrorCodes

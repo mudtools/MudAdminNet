@@ -28,7 +28,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// 自动运行运行时（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// 自动运行运行时（docs/需求说明-05-AI.md）：
 /// 用确定性假件验证「轮询回收 → 领取 → 作用域内执行引擎 → 终态与投递」的端到端接线，
 /// 以及总开关关闭时完全不启动轮询；不依赖真实大模型与外部调度。
 /// </summary>

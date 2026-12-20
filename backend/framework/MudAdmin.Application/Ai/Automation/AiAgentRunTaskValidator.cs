@@ -4,7 +4,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.Ai.Automation;
 
 /// <summary>
-/// 自动运行任务策略的应用层校验（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// 自动运行任务策略的应用层校验（docs/需求说明-05-AI.md）：
 /// Schema 不支持长度 / 条数约束，触发侧与任务保存侧统一走这里兜底，避免两处各写一套漂移。
 /// </summary>
 public static class AiAgentRunTaskValidator

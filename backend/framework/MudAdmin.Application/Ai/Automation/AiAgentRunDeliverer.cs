@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Log;
 namespace MudAdmin.Application.Ai.Automation;
 
 /// <summary>
-/// 自动运行结果投递（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// 自动运行结果投递（docs/需求说明-05-AI.md）：
 /// 接收人取任务声明、缺省回落任务归属人；投递失败只回写 delivery_status=Failed，不改运行终态。
 /// 引擎终态路径与人工重投命令共用本类，避免两处各写一套接收人/文案逻辑而漂移。
 /// </summary>

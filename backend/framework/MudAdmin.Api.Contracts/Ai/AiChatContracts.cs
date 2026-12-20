@@ -145,7 +145,7 @@ long? PreviewAgentVersionId = null,
 [property: JsonIgnore] AiAutoRunContext? AutoRun = null);
 
 /// <summary>
-/// 自动运行上下文（docs/PRD/AI智能体自动任务运行时方案.md）：仅由服务端运行时填充，交互请求恒为 null，
+/// 自动运行上下文（docs/需求说明-05-AI.md）：仅由服务端运行时填充，交互请求恒为 null，
 /// 聊天链路因此保持零行为变化。<paramref name="AutoExecutableWriteTools"/> 为任务级写工具白名单，
 /// 空集合表示本次运行只读；记忆写入类工具无论是否命中白名单都会被剔除。
 /// </summary>

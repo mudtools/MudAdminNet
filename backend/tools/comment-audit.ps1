@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    后端注释度量报告（只读，对应 docs/PRD/后端代码注释整改方案.md §6.4）。
+    后端注释度量报告（只读，对应 docs/需求说明-01-系统基础设施.md）。
 
 .DESCRIPTION
     扫描 backend/{framework,modules,hosts,tests,tools} 下的 .cs（排除 bin/obj），统计：

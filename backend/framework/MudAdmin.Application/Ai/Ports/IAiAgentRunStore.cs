@@ -48,7 +48,7 @@ public sealed record AiAgentRunSnapshot(
     DateTime CreateTime);
 
 /// <summary>
-/// AI 自动运行记录存储端口（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 自动运行记录存储端口（docs/需求说明-05-AI.md）：
 /// 全部状态迁移走条件更新（CAS），保证多实例 single-flight 与终态不可逆。
 /// <para>
 /// 读方法不叠加数据权限：运行记录按 <c>owner_user_id</c> 显式过滤，列表查询由用例注入可见范围。

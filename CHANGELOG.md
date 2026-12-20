@@ -91,7 +91,7 @@
 
 ### 文档
 
-- `docs/需求说明-01~06` 按能力域拆分；`docs/PRD/配置治理专项整改方案.md` v2.0 记录配置治理的验证结论与实施定稿；`docs/contracts/*.json` 为前后端共享契约夹具。
+- `docs/需求说明-01~06` 按能力域拆分；配置治理专项的验证结论与实施定稿见 `docs/需求说明-01-系统基础设施.md` 附录 F；`docs/contracts/*.json` 为前后端共享契约夹具。
 - `AGENTS.md` / `backend/AGENTS.md` / `frontend/README.md` 提供硬约束、命令与阅读路由。
 
 [未发布]: https://gitee.com/mudtools/MudAdminNet/compare/v1.0.2...HEAD

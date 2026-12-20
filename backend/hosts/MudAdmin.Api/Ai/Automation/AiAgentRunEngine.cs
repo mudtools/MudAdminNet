@@ -30,7 +30,7 @@ public sealed record AiAgentRunOutcome(
     int UsedTokens);
 
 /// <summary>
-/// AI 智能体自动运行引擎（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 智能体自动运行引擎（docs/需求说明-05-AI.md）：
 /// 加载任务策略与已发布快照 → 合成运行身份 → 驱动会话 → 裁决提案 → 预算记账 → 终态落库与结果投递。
 /// <para>
 /// 落点在 <c>MudAdmin.Api</c> 宿主：运行身份必须复用 Identity 的 <see cref="ILoginUserBuilder"/>，

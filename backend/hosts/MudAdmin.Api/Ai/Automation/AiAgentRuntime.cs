@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Api.Automation;
 
 /// <summary>
-/// AI 自动运行运行时（docs/PRD/AI智能体自动任务运行时方案.md）：常驻宿主服务，轮询领取 Pending、
+/// AI 自动运行运行时（docs/需求说明-05-AI.md）：常驻宿主服务，轮询领取 Pending、
 /// 回收超时租约、按并发上限调度执行引擎。触发端与运行端跨进程，故只经数据库表汇合，不用进程内 Channel。
 /// <para>
 /// 范式与 <c>CustomJobSyncService</c> 一致：<c>ExecuteAsync</c> + <c>while (!ct.IsCancellationRequested)</c> +

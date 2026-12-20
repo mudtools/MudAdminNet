@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 注释卫生门禁（docs/PRD/后端代码注释整改方案.md）：
+/// 注释卫生门禁（docs/需求说明-01-系统基础设施.md）：
 /// G-1 工单 / 里程碑 / 章节号；G-2 装饰线；G-3a 连续 // 超过 6 行；G-3b 连续 /// 超过 15 行；
 /// G-4 单文件 docs/ 引用超过 2 处；G-5 注释行超过 140 字符。
 /// 扫描 framework / modules / hosts / tests / tools，跳过 bin / obj 与本文件；

@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// T7 审批提案预检与执行（docs/PRD/工作流AI工具与智能体改造方案.md）：
+/// T7 审批提案预检与执行（docs/需求说明-03-工作流.md）：
 /// 任务归属、动作映射、退回意见、目标节点校验，以及提案主键作为办理幂等键。
 /// </summary>
 public sealed class WorkflowCompleteProposalTests

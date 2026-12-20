@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.Api.Contracts.Workflow;
 
 /// <summary>
-/// 工作流 AI 执行层端口（docs/PRD/工作流AI工具与智能体改造方案.md）：
+/// 工作流 AI 执行层端口（docs/需求说明-03-工作流.md）：
 /// 只读发现能力（可发起流程 / 表单字段 / 待办 / 待办详情 / 流程进度）经此端口暴露给 AI 适配器，
 /// 实现位于 Workflow 模块，内部复用既有授权端口与参与人守卫；提案写能力在后续阶段并入同一端口。
 /// </summary>
