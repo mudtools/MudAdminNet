@@ -47,7 +47,7 @@
 - `internal/vite-config`（`@vben/vite-config`）：PC 端（admin / home）共用的 Vite 构建配置与插件；移动端使用独立 Vite 配置。
 - `internal/lint-configs/eslint-config`、`stylelint-config`：ESLint / Stylelint 配置。
 - `scripts/`：workspace 级门禁与工具。
-  - `check-boundaries.mjs`：共享包与 APP 依赖边界。
+  - `check-boundaries.mjs`：共享包与 APP 依赖边界。共享包导出仅被单端引用的健康度告警默认不失败，用 `pnpm check:exports` 以严格模式运行。
   - `check-duplicates.mjs`：跨包重复代码检查。
   - `check-api-drift.mjs`：接口模块与契约漂移检查。
   - `check-secrets.mjs`：密钥与敏感配置扫描。

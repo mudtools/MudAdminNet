@@ -416,7 +416,10 @@ if (
 ) {
   const { barrelCount, errors, fileCount, nearDuplicateCount } =
     checkDuplicates();
-  if (errors.length > 0) {
+  if (fileCount === 0) {
+    console.error('重复检查失败：未扫描到任何源码文件。');
+    process.exitCode = 1;
+  } else if (errors.length > 0) {
     console.error(errors.join('\n'));
     process.exitCode = 1;
   } else {

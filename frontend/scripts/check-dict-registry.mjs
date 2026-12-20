@@ -2,42 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { extractBalancedBlock } from './check-dict-hardcode.mjs';
+
 const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(frontendRoot, '..');
 const dictEnumFile = resolve(
   frontendRoot,
   'packages/foundation/src/core/constants/dict-enum.ts',
 );
-
-/** 与 check-dict-hardcode.mjs 同口径的括号配对提取。 */
-function extractBalancedBlock(text, openIndex, openChar, closeChar) {
-  let depth = 0;
-  let quote = null;
-  for (let index = openIndex; index < text.length; index += 1) {
-    const char = text[index];
-    if (quote) {
-      if (char === '\\') {
-        index += 1;
-      } else if (char === quote) {
-        quote = null;
-      }
-      continue;
-    }
-    if (char === "'" || char === '"' || char === '`') {
-      quote = char;
-      continue;
-    }
-    if (char === openChar) {
-      depth += 1;
-    } else if (char === closeChar) {
-      depth -= 1;
-      if (depth === 0) {
-        return text.slice(openIndex, index + 1);
-      }
-    }
-  }
-  return text.slice(openIndex);
-}
 
 /**
  * 收集后端安装种子声明的字典类型（含 Demo 标记）。

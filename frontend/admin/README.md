@@ -302,7 +302,7 @@ workspace 级部署脚本位于 `../scripts/deploy/`：
 | --- | --- |
 | `Dockerfile` | 以 `frontend/` 为构建上下文，一条镜像构建三端 H5 |
 | `nginx.conf` | Nginx 静态托管与反向代理 |
-| `build-local-docker-image.sh` | 本地构建并推送镜像 |
+| `build-local-docker-image.sh` | 本地构建镜像（不推送），由 workspace 根 `pnpm docker:build:local` 调用 |
 
 在 workspace 根执行 `pnpm build:admin`，管理端产物位于 `admin/dist/`，生产基址为 `/admin/`；按 `VITE_GLOB_API_URL=/prod-api` 约定由网关/Nginx 转发到后端。Dockerfile 同时构建业务端 `home/dist`（`/biz/`）和移动 H5 `app/dist`（`/m/`）。移动原生包需另行注入 HTTPS API 地址并构建，不包含在该 H5 镜像流程中。
 

@@ -173,6 +173,13 @@ function main() {
     process.exit(1);
   }
 
+  if (collectFiles(loadConfig()).length === 0) {
+    console.error(
+      '硬编码枚举检查失败：未扫描到任何受控文件，请检查 watchedRoots 配置。',
+    );
+    process.exit(1);
+  }
+
   if (process.argv.includes('--report')) {
     const { candidates, exempted } = checkDictHardcode();
     const keys = new Set(exempted.map((item) => `${item.path}:${item.symbol}`));

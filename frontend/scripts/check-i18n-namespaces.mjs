@@ -227,6 +227,12 @@ export function checkI18nNamespaces(root = defaultRoot, options = {}) {
 function main() {
   const result = checkI18nNamespaces(defaultRoot);
 
+  if (result.scanned === 0) {
+    console.error('[i18n] 未扫描到任何源码文件，检查范围配置可能失效。');
+    process.exitCode = 1;
+    return;
+  }
+
   if (result.errors.length > 0) {
     console.error(`[i18n] 发现 ${result.errors.length} 处命名空间越界：`);
     for (const error of result.errors) {

@@ -1,6 +1,7 @@
 #!/bin/bash
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+FRONTEND_DIR=$( cd "${SCRIPT_DIR}/../.." && pwd )
 LOG_FILE=${SCRIPT_DIR}/build-local-docker-image.log
 ERROR=""
 IMAGE_NAME="vben-admin-local"
@@ -18,13 +19,13 @@ function remove_image() {
 
 function install_dependencies() {
     # Install all dependencies
-    cd ${SCRIPT_DIR}
+    cd "${FRONTEND_DIR}"
     pnpm install || ERROR="install_dependencies failed"
 }
 
 function build_image() {
     # build docker
-    docker build ../../ -f Dockerfile -t ${IMAGE_NAME} || ERROR="build_image failed"
+    docker build "${FRONTEND_DIR}" -f "${SCRIPT_DIR}/Dockerfile" -t ${IMAGE_NAME} || ERROR="build_image failed"
 }
 
 function log_message() {
@@ -34,7 +35,7 @@ function log_message() {
         >&2 echo "ERROR: ${ERROR}"
         exit 1
     else
-        echo "docker image with tag '${IMAGE_NAME}' built sussessfully. Use below sample command to run the container"
+        echo "docker image with tag '${IMAGE_NAME}' built successfully. Use below sample command to run the container"
         echo ""
         echo "docker run -d -p 8010:80 --name ${IMAGE_NAME} ${IMAGE_NAME}"
     fi

@@ -508,7 +508,12 @@ if (
     defaultRoot,
     { strictExports: process.argv.includes('--strict-exports') },
   );
-  if (errors.length > 0) {
+  if (fileCount === 0) {
+    console.error(
+      '边界检查失败：未扫描到任何源码文件，请检查 Owner 目录配置。',
+    );
+    process.exitCode = 1;
+  } else if (errors.length > 0) {
     console.error(errors.join('\n'));
     process.exitCode = 1;
   } else {
@@ -517,7 +522,7 @@ if (
     );
     if (warnings.length > 0) {
       console.warn(
-        `共享包健康度告警 ${warnings.length} 条（--strict-exports 才会失败）：\n${warnings.join('\n')}`,
+        `共享包健康度告警 ${warnings.length} 条（pnpm check:exports 才会失败）：\n${warnings.join('\n')}`,
       );
     }
   }

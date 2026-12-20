@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import chalk from 'chalk';
 
-const rootDir = process.cwd();
+const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKSPACE_FILE = join(rootDir, 'pnpm-workspace.yaml');
 
 // 并发请求数量，避免瞬间打爆 registry
