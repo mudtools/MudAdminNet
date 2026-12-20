@@ -1,12 +1,26 @@
 <script setup lang="ts">
-import type { AiSkill, AiSkillVersionDetail } from '@/api/ai/skill/model';
+import type {
+  AiSkill,
+  AiSkillMetadata,
+  AiSkillVersionDetail,
+} from '@/api/ai/skill/model';
 import type { ID } from '@/api/common';
+
+import type { SkillMetadataField, SkillMetadataForm } from './helpers';
 
 import { computed, ref, watch } from 'vue';
 
 import { aiSkillCreateVersion, aiSkillVersionDetail } from '@/api/ai/skill';
 import { useI18n } from '@mud/ui/locales';
-import { Alert, Input, Modal, Spin, Tag } from 'antdv-next';
+import { Alert, Input, InputNumber, Modal, Spin, Tag } from 'antdv-next';
+
+import {
+  fromMetadataForm,
+  SKILL_METADATA_LIMITS,
+  splitMetadataList,
+  toMetadataForm,
+  validateMetadataForm,
+} from './helpers';
 
 const props = defineProps<{
   open: boolean;
@@ -43,11 +57,65 @@ const loaded = ref<AiSkillVersionDetail | null>(null);
 const description = ref('');
 const content = ref('');
 const remark = ref('');
+const metaForm = ref<SkillMetadataForm>(toMetadataForm());
 
 const nextVersionNo = computed(() => baseVersionNo.value + 1);
 const descriptionCount = computed(() => description.value.length);
 const contentCount = computed(() => content.value.length);
 const remarkCount = computed(() => remark.value.length);
+
+const META_FIELD_LABEL_KEYS: Record<SkillMetadataField, string> = {
+  boundTools: 'pages.ai.skill.metaBoundTools',
+  intents: 'pages.ai.skill.metaIntents',
+  mcpServerIds: 'pages.ai.skill.metaMcpServerIds',
+  requiredPermissions: 'pages.ai.skill.metaRequiredPermissions',
+  tags: 'pages.ai.skill.metaTags',
+  variables: 'pages.ai.skill.metaVariables',
+};
+
+const META_FIELD_PLACEHOLDER_KEYS: Record<SkillMetadataField, string> = {
+  boundTools: 'pages.ai.skill.editMetaBoundToolsPlaceholder',
+  intents: 'pages.ai.skill.editMetaIntentsPlaceholder',
+  mcpServerIds: 'pages.ai.skill.editMetaMcpServerIdsPlaceholder',
+  requiredPermissions: 'pages.ai.skill.editMetaRequiredPermissionsPlaceholder',
+  tags: 'pages.ai.skill.editMetaTagsPlaceholder',
+  variables: 'pages.ai.skill.editMetaVariablesPlaceholder',
+};
+
+function metaFieldLabel(field: SkillMetadataField): string {
+  return t(META_FIELD_LABEL_KEYS[field]);
+}
+
+function normalizeMetadata(metadata?: AiSkillMetadata | null): AiSkillMetadata {
+  return fromMetadataForm(toMetadataForm(metadata));
+}
+
+const META_ISSUE_MESSAGE_KEYS = {
+  itemTooLong: 'ItemTooLong',
+  listTooMany: 'ListTooMany',
+  variableInvalid: 'VariableInvalid',
+  versionTooLong: 'VersionTooLong',
+} as const;
+
+function metadataIssueText(): string {
+  const issue = validateMetadataForm(metaForm.value)[0];
+  if (!issue) {
+    return '';
+  }
+  const messageKey = `pages.ai.skill.editMeta${
+    META_ISSUE_MESSAGE_KEYS[issue.key]
+  }`;
+  if (issue.key === 'variableInvalid') {
+    return t(messageKey, { name: issue.name });
+  }
+  if (issue.key === 'versionTooLong') {
+    return t(messageKey, { max: issue.max });
+  }
+  return t(messageKey, {
+    field: metaFieldLabel(issue.field as SkillMetadataField),
+    max: issue.max,
+  });
+}
 
 function normalizeContent(value: string) {
   return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
@@ -65,6 +133,7 @@ async function loadLatest(skill: AiSkill) {
     description.value = detail.description;
     content.value = detail.content;
     remark.value = '';
+    metaForm.value = toMetadataForm(detail.metadata);
   } catch (error) {
     loadFailed.value = true;
     errorText.value =
@@ -109,11 +178,18 @@ function validate(): string {
   if (remark.value.trim().length > MAX_REMARK) {
     return t('pages.ai.skill.editRemarkTooLong', { max: MAX_REMARK });
   }
+  const metaIssue = metadataIssueText();
+  if (metaIssue) {
+    return metaIssue;
+  }
+  const submittedMetadata = fromMetadataForm(metaForm.value);
   const base = loaded.value;
   if (
     base &&
     descriptionValue === base.description &&
-    contentValue === base.content
+    contentValue === base.content &&
+    JSON.stringify(submittedMetadata) ===
+      JSON.stringify(normalizeMetadata(base.metadata))
   ) {
     return t('pages.ai.skill.editUnchanged');
   }
@@ -138,6 +214,7 @@ async function submit() {
       baseVersionId: baseVersionId.value,
       content: content.value,
       description: description.value.trim(),
+      metadata: fromMetadataForm(metaForm.value),
       remark: remark.value.trim() || undefined,
     });
     window.message.success(
@@ -238,6 +315,80 @@ async function submit() {
             :placeholder="$t('pages.ai.skill.editContentPlaceholder')"
             :rows="16"
           />
+        </div>
+
+        <div class="flex flex-col gap-3 rounded border p-3">
+          <div class="flex items-start justify-between gap-3">
+            <span class="font-medium">
+              {{ $t('pages.ai.skill.editMetaTitle') }}
+            </span>
+            <span class="text-muted-foreground text-right text-xs">
+              {{ $t('pages.ai.skill.editMetaHint') }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs" for="skill-edit-meta-version">
+                {{ $t('pages.ai.skill.editMetaVersionLabel') }}
+              </label>
+              <Input
+                id="skill-edit-meta-version"
+                v-model:value="metaForm.version"
+                :disabled="loading || loadFailed"
+                :maxlength="SKILL_METADATA_LIMITS.versionChars"
+                :placeholder="$t('pages.ai.skill.editMetaVersionPlaceholder')"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs" for="skill-edit-meta-priority">
+                {{ $t('pages.ai.skill.editMetaPriorityLabel') }}
+              </label>
+              <InputNumber
+                id="skill-edit-meta-priority"
+                v-model:value="metaForm.priority"
+                class="w-full"
+                :disabled="loading || loadFailed"
+                :max="999999"
+                :min="0"
+              />
+            </div>
+          </div>
+
+          <div
+            v-for="field in [
+              'tags',
+              'intents',
+              'boundTools',
+              'requiredPermissions',
+              'mcpServerIds',
+              'variables',
+            ] as SkillMetadataField[]"
+            :key="field"
+            class="flex flex-col gap-1"
+          >
+            <div class="flex items-center justify-between">
+              <label class="text-xs" :for="`skill-edit-meta-${field}`">
+                {{ metaFieldLabel(field) }}
+              </label>
+              <span class="text-muted-foreground text-xs">
+                {{ splitMetadataList(metaForm[field]).length }} /
+                {{ SKILL_METADATA_LIMITS[field] }}
+              </span>
+            </div>
+            <Input
+              :id="`skill-edit-meta-${field}`"
+              v-model:value="metaForm[field]"
+              :disabled="loading || loadFailed"
+              :placeholder="$t(META_FIELD_PLACEHOLDER_KEYS[field])"
+            />
+            <span
+              v-if="field === 'mcpServerIds'"
+              class="text-muted-foreground text-xs"
+            >
+              {{ $t('pages.ai.skill.editMetaMcpHint') }}
+            </span>
+          </div>
         </div>
 
         <div class="flex flex-col gap-1">

@@ -39,7 +39,8 @@ public static partial class SysAiSkillHandlers
             version.ZipSizeBytes, version.ZipSha256, version.Remark, version.Source,
             version.CreateTime ?? DateTime.MinValue, version.CreateBy, isLatest, activeReferenceCount,
             version.GetResources().Select(resource =>
-                new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray());
+                new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
+            AiSkillMetadataMapper.ToDto(version.GetMetadata()));
 
     public sealed class UploadHandler(
         IOptionsMonitor<AiOptions> aiOptions,
@@ -65,7 +66,8 @@ public static partial class SysAiSkillHandlers
             var settings = aiOptions.CurrentValue.Skill;
             AiSkillCommandRules.EnsureFeatureEnabled(settings);
             return await publisher.CreateVersionAsync(settings, command.SkillId, command.BaseVersionId,
-                new AiSkillEditInput(command.Description, command.Content, command.Remark),
+                new AiSkillEditInput(command.Description, command.Content, command.Remark,
+                    AiSkillMetadataMapper.ToDomain(command.Metadata)),
                 command.SetCompensation, cancellationToken);
         }
     }

@@ -239,6 +239,42 @@ public sealed class AiSkillZipValidatorTests
     }
 
     [Fact]
+    public async Task 重建ZIP写入完整frontmatter元数据且空元数据只写名称描述()
+    {
+        var sourceZip = Zip(("SKILL.md", SkillMd), ("assets/template.csv", "日期,金额\n2026-01-01,1"));
+        var metadata = new AiSkillMetadata
+        {
+            Version = "1.0.0",
+            Tags = ["报表"],
+            Intents = ["生成报告"],
+            Priority = 5,
+            BoundTools = ["business:query_contract"],
+            RequiredPermissions = ["document:document:upload"],
+            McpServerIds = ["1"],
+            Variables = ["user_name"]
+        };
+
+        var rebuiltBytes = AiSkillZipValidator.RebuildZip(sourceZip, "data-report", "新描述", "新的正文内容",
+            Options(), metadata);
+        var (rebuilt, _) = await ValidateAsync(rebuiltBytes);
+
+        Assert.Equal("1.0.0", rebuilt.Metadata.Version);
+        Assert.Equal(["报表"], rebuilt.Metadata.Tags);
+        Assert.Equal(["生成报告"], rebuilt.Metadata.Intents);
+        Assert.Equal(5, rebuilt.Metadata.Priority);
+        Assert.Equal(["business:query_contract"], rebuilt.Metadata.BoundTools);
+        Assert.Equal(["document:document:upload"], rebuilt.Metadata.RequiredPermissions);
+        Assert.Equal(["1"], rebuilt.Metadata.McpServerIds);
+        Assert.Equal(["user_name"], rebuilt.Metadata.Variables);
+
+        var withoutMetadata = AiSkillZipValidator.RebuildZip(sourceZip, "data-report", "新描述", "新的正文内容",
+            Options());
+        var (plain, _) = await ValidateAsync(withoutMetadata);
+        Assert.True(plain.Metadata.IsEmpty);
+        Assert.DoesNotContain("version:", plain.SkillMd, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 读取单个文本资源支持包裹目录并拦截非法路径与不支持类型()
     {
         var zip = Zip(("pkg/SKILL.md", SkillMd), ("pkg/assets/template.csv", "a,b\n1,2"));

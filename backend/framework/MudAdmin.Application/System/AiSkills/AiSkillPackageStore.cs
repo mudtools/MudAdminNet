@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -20,7 +21,7 @@ public sealed partial class AiSkillPackageStore(
     ICurrentUser currentUser,
     IOptions<OssOptions> ossOptions,
     TimeProvider timeProvider,
-    ILogger<AiSkillPackageStore> logger)
+    ILogger<AiSkillPackageStore> logger) : IAiSkillPackageReader
 {
     public async Task<byte[]> ReadZipAsync(long zipOssId, CancellationToken ct)
     {

@@ -28,6 +28,9 @@ public sealed class SysAiSkillVersion : EntityBase
     public const int MaxResourceManifestChars = 8_000;
     public const int MaxRemarkLength = 500;
     public const int MaxSha256Length = 64;
+
+    /// <summary>技能元数据 JSON 上限（结构子项上限见 <see cref="AiSkillMetadata"/>）</summary>
+    public const int MaxMetadataChars = 8_000;
     public const string SkillFileName = "SKILL.md";
 
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
@@ -48,6 +51,9 @@ public sealed class SysAiSkillVersion : EntityBase
 
     /// <summary>资源清单 JSON（路径 + 字节数 + 摘要；不注入全文）</summary>
     public string? ResourceManifestJson { get; set; }
+
+    /// <summary>技能元数据 JSON（frontmatter 可选字段，随快照冻结；旧包为空）</summary>
+    public string? MetadataJson { get; set; }
 
     /// <summary>ZIP 对象存储 ID</summary>
     public long ZipOssId { get; set; }
@@ -96,10 +102,13 @@ public sealed class SysAiSkillVersion : EntityBase
         }
     }
 
-    /// <summary>创建版本快照：校验版本号、文本上限、指纹与来源。</summary>
+    /// <summary>解析技能元数据（空 / 损坏回落空元数据）。</summary>
+    public AiSkillMetadata GetMetadata() => AiSkillMetadata.Deserialize(MetadataJson);
+
+    /// <summary>创建版本快照：校验版本号、文本上限、指纹与来源；元数据非空时同步做结构校验。</summary>
     public static SysAiSkillVersion Create(long skillId, int versionNo, string description, string skillMd,
         string? resourceManifestJson, long zipOssId, string zipSha256, long zipSizeBytes, string? remark,
-        string source)
+        string source, string? metadataJson = null)
     {
         if (skillId <= 0)
         {
@@ -129,6 +138,14 @@ public sealed class SysAiSkillVersion : EntityBase
         {
             throw new DomainException($"资源清单不能超过 {MaxResourceManifestChars} 个字符");
         }
+        if (metadataJson is not null)
+        {
+            if (metadataJson.Length > MaxMetadataChars)
+            {
+                throw new DomainException($"技能元数据不能超过 {MaxMetadataChars} 个字符");
+            }
+            AiSkillMetadata.Deserialize(metadataJson).EnsureValid();
+        }
         if (zipSha256.Length != MaxSha256Length)
         {
             throw new DomainException("ZIP 内容指纹缺失或不合法");
@@ -153,6 +170,7 @@ public sealed class SysAiSkillVersion : EntityBase
             Description = description.Trim(),
             SkillMd = skillMd,
             ResourceManifestJson = string.IsNullOrWhiteSpace(resourceManifestJson) ? null : resourceManifestJson,
+            MetadataJson = string.IsNullOrWhiteSpace(metadataJson) ? null : metadataJson,
             ZipOssId = zipOssId,
             ZipSha256 = zipSha256,
             ZipSizeBytes = zipSizeBytes,

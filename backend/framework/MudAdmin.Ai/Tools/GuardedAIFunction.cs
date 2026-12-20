@@ -23,8 +23,13 @@ internal sealed class GuardedAIFunction(
     TimeSpan timeout,
     int maxResultChars,
     AiToolTurnBudget budget,
-    AiAutoRunBudget? autoRun = null) : AIFunction
+    AiAutoRunBudget? autoRun = null,
+    string? toolKey = null,
+    AiSkillGuidanceTracker? skillGuidance = null) : AIFunction
 {
+    /// <summary>护栏结果口径：成功执行（预算耗尽/超时/失败各自单列，不参与引导归因）。</summary>
+    private const string SuccessOutcome = "success";
+
     private static readonly JsonSerializerOptions ErrorSerializerOptions =
         JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 
@@ -48,12 +53,14 @@ internal sealed class GuardedAIFunction(
         // 自动运行轮次上限优先于单轮工具预算：越限即要求模型收口，避免「预算层层嵌套」导致失控
         if (autoRun is not null && !autoRun.TryBeginCall(out var autoRunError))
         {
-            return Complete(Error("agent_run_limit_exceeded", autoRunError!), "budget_exhausted", 0);
+            return await CompleteAsync(Error("agent_run_limit_exceeded", autoRunError!),
+                "budget_exhausted", 0).ConfigureAwait(false);
         }
 
         if (!budget.TryBeginCall(out var budgetError))
         {
-            return Complete(Error("tool_budget_exhausted", budgetError!), "budget_exhausted", 0);
+            return await CompleteAsync(Error("tool_budget_exhausted", budgetError!),
+                "budget_exhausted", 0).ConfigureAwait(false);
         }
 
         var startedAt = Stopwatch.GetTimestamp();
@@ -65,12 +72,14 @@ internal sealed class GuardedAIFunction(
             // 单条上限同时受“本轮剩余字符预算”约束，避免单条结果就把整轮预算吃光
             var limit = Math.Max(1, Math.Min(maxResultChars, budget.RemainingChars));
             var clamped = Clamp(result, limit);
-            return Complete(clamped, "success", Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+            return await CompleteAsync(clamped, SuccessOutcome,
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Complete(Error("tool_timeout", $"工具执行超时（{timeout.TotalSeconds:0} 秒）"), "timeout",
-                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+            return await CompleteAsync(
+                Error("tool_timeout", $"工具执行超时（{timeout.TotalSeconds:0} 秒）"),
+                "timeout", Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -80,13 +89,13 @@ internal sealed class GuardedAIFunction(
             var (code, message) = ex is AiChatException chatException
                 ? (chatException.ErrorCode, chatException.Message)
                 : ("tool_failed", $"工具执行失败：{ex.Message}");
-            return Complete(Error(code, message), "failed",
-                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+            return await CompleteAsync(Error(code, message), "failed",
+                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds).ConfigureAwait(false);
         }
     }
 
-    /// <summary>登记预算与指标；每分支只调用一次，避免重复计数。</summary>
-    private object? Complete(object? result, string outcome, double elapsedMs)
+    /// <summary>登记预算与指标；每分支只调用一次，避免重复计数。成功时顺带做技能引导归因。</summary>
+    private async ValueTask<object?> CompleteAsync(object? result, string outcome, double elapsedMs)
     {
         var chars = AsString(result)?.Length ?? 0;
         budget.CompleteCall(chars);
@@ -96,6 +105,12 @@ internal sealed class GuardedAIFunction(
         if (chars > 0)
         {
             AiToolMetrics.ResultChars.Record(chars, tags[0]);
+        }
+
+        // 引导归因只记「实际执行成功」的调用：超时/失败说明技能提示未能落地，不应计为引导效果
+        if (outcome == SuccessOutcome && toolKey is not null && skillGuidance is not null)
+        {
+            await skillGuidance.MarkSuccessAsync(toolKey).ConfigureAwait(false);
         }
         return result;
     }

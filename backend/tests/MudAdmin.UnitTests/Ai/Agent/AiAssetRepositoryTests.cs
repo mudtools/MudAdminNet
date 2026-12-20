@@ -123,7 +123,7 @@ public sealed class AiAssetRepositoryTests : IAsyncLifetime
                     Substitute.For<IAiKnowledgeBindingAuthorizer>()),
                 new McpPublishRule(mcp, []),
                 new SubAgentPublishRule(agents, new NullAiAgentSubAgentStore()),
-                new SkillPublishRule([], [], [])
+                new SkillPublishRule([], [], [], [])
             ]), new NullAiAgentSkillStore());
 
     [Fact]

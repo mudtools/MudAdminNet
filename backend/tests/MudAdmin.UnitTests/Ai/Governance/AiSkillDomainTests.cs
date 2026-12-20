@@ -109,4 +109,50 @@ public sealed class AiSkillDomainTests
         Assert.Empty(SysAiSkillVersion.Create(1, 1, "d", "m", null, 1,
             new string('a', SysAiSkillVersion.MaxSha256Length), 1, null, AiSkillVersionSources.Upload).GetResources());
     }
+
+    [Fact]
+    public void 版本元数据缺省不回归旧包且随快照冻结()
+    {
+        var sha = new string('a', SysAiSkillVersion.MaxSha256Length);
+        var legacy = SysAiSkillVersion.Create(1, 1, "d", "m", null, 1, sha, 1, null,
+            AiSkillVersionSources.Upload);
+        Assert.Null(legacy.MetadataJson);
+        Assert.True(legacy.GetMetadata().IsEmpty);
+
+        var metadata = new AiSkillMetadata
+        {
+            Version = "1.0.0",
+            Tags = ["报表"],
+            BoundTools = ["business:dept-tree"]
+        };
+        var json = metadata.Serialize();
+        var version = SysAiSkillVersion.Create(1, 1, "d", "m", null, 1, sha, 1, null,
+            AiSkillVersionSources.Upload, json);
+
+        Assert.Equal(json, version.MetadataJson);
+        Assert.Equal(metadata.BoundTools, version.GetMetadata().BoundTools);
+
+        // 空白入参按未声明处理，避免把空白字符串冻结进快照
+        var blank = SysAiSkillVersion.Create(1, 1, "d", "m", null, 1, sha, 1, null,
+            AiSkillVersionSources.Upload, "   ");
+        Assert.Null(blank.MetadataJson);
+    }
+
+    [Fact]
+    public void 版本元数据超长或结构非法拒绝创建()
+    {
+        var sha = new string('a', SysAiSkillVersion.MaxSha256Length);
+
+        Assert.Throws<DomainException>(() =>
+            SysAiSkillVersion.Create(1, 1, "d", "m", null, 1, sha, 1, null,
+                AiSkillVersionSources.Upload, new string('x', SysAiSkillVersion.MaxMetadataChars + 1)));
+
+        var invalidTags = new AiSkillMetadata
+        {
+            Tags = Enumerable.Repeat("标签", AiSkillMetadata.MaxTags + 1).ToArray()
+        };
+        Assert.Throws<DomainException>(() =>
+            SysAiSkillVersion.Create(1, 1, "d", "m", null, 1, sha, 1, null,
+                AiSkillVersionSources.Upload, invalidTags.Serialize()));
+    }
 }

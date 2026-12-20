@@ -374,6 +374,9 @@
     "AiSkillController.List": [
       "ai:skill:list"
     ],
+    "AiSkillController.Metrics": [
+      "ai:skill:list"
+    ],
     "AiSkillController.References": [
       "ai:skill:list"
     ],

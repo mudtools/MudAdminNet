@@ -466,7 +466,7 @@ public sealed class AiAgentPublishSplitTests
         var skills = Substitute.For<ISysAiSkillRepository>();
         var versions = Substitute.For<ISysAiSkillVersionRepository>();
         var grants = Substitute.For<IAiToolGrantProvider>();
-        var rule = new SkillPublishRule([skills], [versions], [grants]);
+        var rule = new SkillPublishRule([skills], [versions], [grants], []);
 
         var result = await rule.EvaluateAsync(
             Context(skillBindings: []), CancellationToken.None);
@@ -480,7 +480,7 @@ public sealed class AiAgentPublishSplitTests
     [Fact]
     public async Task 技能规则_模块缺失时阻断()
     {
-        var rule = new SkillPublishRule([], [], []);
+        var rule = new SkillPublishRule([], [], [], []);
 
         var result = await rule.EvaluateAsync(
             Context(skillBindings: [new AiAgentSkillBinding(501)]), CancellationToken.None);
@@ -496,7 +496,7 @@ public sealed class AiAgentPublishSplitTests
         var skills = Substitute.For<ISysAiSkillRepository>();
         var versions = Substitute.For<ISysAiSkillVersionRepository>();
         var grants = Substitute.For<IAiToolGrantProvider>();
-        var rule = new SkillPublishRule([skills], [versions], [grants]);
+        var rule = new SkillPublishRule([skills], [versions], [grants], []);
         var binding = new AiAgentSkillBinding(501);
 
         versions.GetAsync(501, Arg.Any<CancellationToken>()).Returns((SysAiSkillVersion?)null);
@@ -541,7 +541,7 @@ public sealed class AiAgentPublishSplitTests
             Context(skillBindings: [binding]), CancellationToken.None);
         Assert.Equal("技能已停用：#77 demo", Assert.Single(disabled.Issues).Message);
 
-        var noGrantsRule = new SkillPublishRule([skills], [versions], []);
+        var noGrantsRule = new SkillPublishRule([skills], [versions], [], []);
         skill.Enable();
         var noGrantProvider = await noGrantsRule.EvaluateAsync(
             Context(skillBindings: [binding]), CancellationToken.None);
@@ -563,7 +563,7 @@ public sealed class AiAgentPublishSplitTests
         versions.GetAsync(501, Arg.Any<CancellationToken>()).Returns(bound);
         versions.GetAsync(502, Arg.Any<CancellationToken>()).Returns((SysAiSkillVersion?)null);
         versions.GetLatestAsync(77, Arg.Any<CancellationToken>()).Returns(bound);
-        var rule = new SkillPublishRule([skills], [versions], [grants]);
+        var rule = new SkillPublishRule([skills], [versions], [grants], []);
 
         var result = await rule.EvaluateAsync(
             Context(skillBindings: [new AiAgentSkillBinding(501), new AiAgentSkillBinding(502)]),

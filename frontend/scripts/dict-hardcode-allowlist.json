@@ -74,6 +74,14 @@
     "admin/src/views/_core/install/options.ts:VECTOR_PROVIDER_DESCRIPTION_KEYS": {
       "reason": "ui-preference",
       "note": "安装向导向量库配置说明，非业务状态枚举"
+    },
+    "admin/src/views/ai/skill/skill-edit-modal.vue:META_FIELD_LABEL_KEYS": {
+      "reason": "ui-preference",
+      "note": "技能元数据表单字段的名称文案键映射，字段集合固定、非业务状态枚举"
+    },
+    "admin/src/views/ai/skill/skill-edit-modal.vue:META_FIELD_PLACEHOLDER_KEYS": {
+      "reason": "ui-preference",
+      "note": "技能元数据表单字段的占位提示键映射，字段集合固定、非业务状态枚举"
     }
   }
 }

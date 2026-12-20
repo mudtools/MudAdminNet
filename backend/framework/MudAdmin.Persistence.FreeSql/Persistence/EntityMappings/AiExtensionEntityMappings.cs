@@ -89,9 +89,33 @@ public sealed partial class AiExtensionEntityMappings : FreeSqlEntityMappingsCon
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
             a.Property(p => p.DeleteTime).Name("delete_time").IsNullable(true).Position(16);
             a.Property(p => p.RecycleTime).Name("recycle_time").IsNullable(true).Position(17);
+            a.Property(p => p.MetadataJson).Name("metadata_json").IsNullable(true)
+                .StringLength(-1).Position(18);
             a.Index("uk_sys_ai_skill_version_no", "skill_id,version_no", true);
             a.Index("idx_sys_ai_skill_version_skill", "skill_id");
             a.Index("idx_sys_ai_skill_version_recycle", "del_flag,delete_time");
+        });
+
+        // ── 技能运行事件（追加写入；装载/裁剪在装配期，引导工具归因在对话期）──
+        Map<SysAiSkillEvent>(fsql, "sys_ai_skill_event", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.SkillId).Name("skill_id").IsNullable(false).Position(2);
+            a.Property(p => p.SkillVersionId).Name("skill_version_id").IsNullable(false).Position(3);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(true)
+                .StringLength(SysAiSkillEvent.MaxSessionIdLength).Position(4);
+            a.Property(p => p.EventType).Name("event_type").IsNullable(false)
+                .StringLength(SysAiSkillEvent.MaxEventTypeLength).Position(5);
+            a.Property(p => p.ToolName).Name("tool_name").IsNullable(true)
+                .StringLength(SysAiSkillEvent.MaxToolNameLength).Position(6);
+            a.Property(p => p.Chars).Name("chars").IsNullable(true).Position(7);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(8);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(9);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
+            a.Index("idx_sys_ai_skill_event_skill_time", "skill_id,create_time");
+            a.Index("idx_sys_ai_skill_event_version", "skill_version_id");
         });
 
         // ── 模型模板预设（模型页快速填充的后端真源）──

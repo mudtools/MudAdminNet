@@ -100,7 +100,7 @@
         {
           "section": "Ai",
           "level": "decision",
-          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）",
+          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏，Skill:Max* 为技能资源读取与注入的轮级预算（部署可调，改后必须重启 Api）；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）",
           "keys": [
             "Enabled",
             "SystemPrompt",
@@ -122,6 +122,11 @@
             "Memory:VectorEnabled",
             "Skill:Enabled",
             "Skill:AllowedExtensions",
+            "Skill:MaxResourceReadsPerTurn",
+            "Skill:MaxResourceCharsPerTurn",
+            "Skill:MaxResourceCharsPerRead",
+            "Skill:MaxTotalInjectCharsPerTurn",
+            "Skill:MaxSkillsPerTurn",
             "Reasoning:Enabled",
             "Recommendation:Enabled",
             "DocumentTools:Enabled",

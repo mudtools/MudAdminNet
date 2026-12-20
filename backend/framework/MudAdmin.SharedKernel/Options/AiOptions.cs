@@ -151,6 +151,21 @@ public sealed class AiSkillOptions
 
     /// <summary>技能正文注入单次工具结果上限（字符；SKILL.md 自身 20k 上限由领域层校验）</summary>
     public int MaxInjectChars { get; set; } = 8_000;
+
+    /// <summary>单轮资源读取次数上限（与文档预算分账，互不占用）</summary>
+    public int MaxResourceReadsPerTurn { get; set; } = 10;
+
+    /// <summary>单轮资源读取总字符上限</summary>
+    public int MaxResourceCharsPerTurn { get; set; } = 20_000;
+
+    /// <summary>单次资源读取返回上限（路径/偏移/正文由工具按值裁剪）</summary>
+    public int MaxResourceCharsPerRead { get; set; } = 8_000;
+
+    /// <summary>本轮全部技能注入共享预算（元信息行 + 依赖行 + 正文）</summary>
+    public int MaxTotalInjectCharsPerTurn { get; set; } = 24_000;
+
+    /// <summary>本轮最多装载技能数（超出按装配顺序从尾部裁剪）</summary>
+    public int MaxSkillsPerTurn { get; set; } = 5;
 }
 
 /// <summary>

@@ -9,12 +9,14 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.UnitTests.Testing.TestDoubles;
 
 using NSubstitute;
 
@@ -58,8 +60,9 @@ public sealed class AiSkillCommandSplitTests
 
     private static AiSkillVersionPublisher CreatePublisher(ISysAiSkillRepository skills,
         ISysAiSkillVersionRepository versions, AiSkillPackageStore packageStore, IAiSkillCatalog catalog,
-        AiSkillReferenceGuard guard)
-        => new(skills, versions, packageStore, catalog, guard, TimeProvider.System);
+        AiSkillReferenceGuard guard, AiSkillDependencyValidator? validator = null)
+        => new(skills, versions, packageStore, catalog, guard,
+            validator ?? new AiSkillDependencyValidatorDouble().Validator, TimeProvider.System);
 
     private sealed class Fixture
     {
@@ -81,7 +84,8 @@ public sealed class AiSkillCommandSplitTests
             PackageStore = new AiSkillPackageStore(Resolver, OssRepository, Substitute.For<ICurrentUser>(),
                 Options.Create(new OssOptions()), TimeProvider.System, NullLogger<AiSkillPackageStore>.Instance);
             Guard = new AiSkillReferenceGuard(SkillStore);
-            Publisher = CreatePublisher(Skills, Versions, PackageStore, Catalog, Guard);
+            Dependencies = new AiSkillDependencyValidatorDouble();
+            Publisher = CreatePublisher(Skills, Versions, PackageStore, Catalog, Guard, Dependencies.Validator);
         }
 
         public ISysAiSkillRepository Skills { get; } = Substitute.For<ISysAiSkillRepository>();
@@ -92,6 +96,7 @@ public sealed class AiSkillCommandSplitTests
         public FakeOssStorageProvider Provider { get; }
         public IOssProviderResolver Resolver { get; } = Substitute.For<IOssProviderResolver>();
         public AiSkillPackageStore PackageStore { get; }
+        public AiSkillDependencyValidatorDouble Dependencies { get; }
         public AiSkillReferenceGuard Guard { get; }
         public AiSkillVersionPublisher Publisher { get; }
 
@@ -149,10 +154,11 @@ public sealed class AiSkillCommandSplitTests
     }
 
     private static SysAiSkillVersion Version(long id, long skillId, int versionNo, string description = "旧描述",
-        string content = "旧正文", long ossId = 50, string? source = null)
+        string content = "旧正文", long ossId = 50, string? source = null, string? metadataJson = null)
     {
         var version = SysAiSkillVersion.Create(skillId, versionNo, description, content, null, ossId,
-            new string('a', SysAiSkillVersion.MaxSha256Length), 1, null, source ?? AiSkillVersionSources.Upload);
+            new string('a', SysAiSkillVersion.MaxSha256Length), 1, null, source ?? AiSkillVersionSources.Upload,
+            metadataJson);
         version.Id = id;
         return version;
     }
@@ -803,5 +809,248 @@ public sealed class AiSkillCommandSplitTests
         Assert.Equal("data-report", detail.SkillName);
         Assert.True(detail.IsLatest);
         Assert.Equal(2, detail.ActiveReferenceCount);
+        Assert.NotNull(detail.Metadata);
+        Assert.Empty(detail.Metadata!.Tags);
+    }
+
+    private const string MetaSkillMd =
+        "---\nname: data-report\ndescription: 数据报表技能\nversion: 1.0.0\ntags: [报表, 数据]\n" +
+        "priority: 10\nbound_tools: [\"business:query_contract\"]\n---\n# 报表技能\n正文内容";
+
+    private static AiSkillMetadata Meta() => new()
+    {
+        Version = "1.0.0",
+        Tags = ["报表", "数据"],
+        Priority = 10,
+        BoundTools = ["business:query_contract"]
+    };
+
+    private static AiToolDescriptor Tool(string key)
+        => new(key, key, "测试工具", "test", key, true);
+
+    private static void EnableTool(AiSkillDependencyValidatorDouble dependencies, params string[] keys)
+        => dependencies.ToolCatalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiToolDescriptor>>(keys.Select(Tool).ToArray()));
+
+    [Fact]
+    public async Task 发布器_上传含元数据的技能随快照落库并在详情回显()
+    {
+        var fixture = new Fixture();
+        EnableTool(fixture.Dependencies, "business:query_contract");
+        fixture.Skills.GetByNameAsync("data-report", true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(null));
+        fixture.Skills.When(repository => repository.AddAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()))
+            .Do(call => call.Arg<SysAiSkill>().Id = 500);
+        fixture.Versions.GetNextVersionNoAsync(500, Arg.Any<CancellationToken>()).Returns(1);
+        SysAiSkillVersion? added = null;
+        fixture.Versions.When(repository => repository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>()))
+            .Do(call =>
+            {
+                added = call.Arg<SysAiSkillVersion>();
+                added.Id = 33;
+            });
+
+        var result = await fixture.Publisher.UploadAsync(SkillOptions(), Zip(MetaSkillMd), null,
+            fixture.Capture, CancellationToken.None);
+
+        Assert.True(result.Created);
+        Assert.Equal(33, result.VersionId);
+        Assert.NotNull(added);
+        var metadata = added!.GetMetadata();
+        Assert.Equal("1.0.0", metadata.Version);
+        Assert.Equal(["报表", "数据"], metadata.Tags);
+        Assert.Equal(10, metadata.Priority);
+        Assert.Equal(["business:query_contract"], metadata.BoundTools);
+    }
+
+    [Fact]
+    public async Task 发布器_上传声明不存在工具的技能被拒绝且不触达仓储与存储()
+    {
+        var fixture = new Fixture();
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(
+            () => fixture.Publisher.UploadAsync(SkillOptions(), Zip(MetaSkillMd), null,
+                fixture.Capture, CancellationToken.None));
+
+        Assert.Contains("技能声明的工具不存在：business:query_contract", exception.Message, StringComparison.Ordinal);
+        await fixture.Skills.DidNotReceiveWithAnyArgs().GetByNameAsync(default!, default, default);
+        Assert.Empty(fixture.Provider.Puts);
+    }
+
+    [Fact]
+    public async Task 发布器_在线编辑未传元数据时继承基准版本声明()
+    {
+        var fixture = new Fixture(Zip(MetaSkillMd), "source.zip");
+        EnableTool(fixture.Dependencies, "business:query_contract");
+        fixture.OssRepository.GetAsync(50, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysOss?>(new SysOss
+            {
+                OssId = 50, FileName = "source.zip", Service = "local"
+            }));
+        var metadataJson = Meta().Serialize();
+        var baseVersion = Version(10, 3, 2, "旧描述", "旧正文", 50, metadataJson: metadataJson);
+        fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Skills.UpdateAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()).Returns(true);
+        fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetNextVersionNoAsync(3, Arg.Any<CancellationToken>()).Returns(3);
+        SysAiSkillVersion? added = null;
+        fixture.Versions.When(repository => repository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>()))
+            .Do(call =>
+            {
+                added = call.Arg<SysAiSkillVersion>();
+                added.Id = 33;
+            });
+        fixture.SkillStore.CountActiveReferencesAsync(33, Arg.Any<CancellationToken>()).Returns(0);
+
+        var result = await fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+            new AiSkillEditInput("新描述", "新正文", null), fixture.Capture, CancellationToken.None);
+
+        Assert.NotNull(added);
+        Assert.Equal(metadataJson, added!.MetadataJson);
+        Assert.Equal(["business:query_contract"], added.GetMetadata().BoundTools);
+        Assert.Equal(["business:query_contract"], result.Metadata?.BoundTools);
+    }
+
+    [Fact]
+    public async Task 发布器_在线编辑以新入参元数据重建frontmatter()
+    {
+        var fixture = new Fixture(Zip(MetaSkillMd), "source.zip");
+        fixture.OssRepository.GetAsync(50, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysOss?>(new SysOss
+            {
+                OssId = 50, FileName = "source.zip", Service = "local"
+            }));
+        var baseVersion = Version(10, 3, 2, "旧描述", "旧正文", 50, metadataJson: Meta().Serialize());
+        fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Skills.UpdateAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()).Returns(true);
+        fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetNextVersionNoAsync(3, Arg.Any<CancellationToken>()).Returns(3);
+        SysAiSkillVersion? added = null;
+        fixture.Versions.When(repository => repository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>()))
+            .Do(call =>
+            {
+                added = call.Arg<SysAiSkillVersion>();
+                added.Id = 33;
+            });
+        fixture.SkillStore.CountActiveReferencesAsync(33, Arg.Any<CancellationToken>()).Returns(0);
+
+        var replacement = new AiSkillMetadata { Tags = ["新标签"], Priority = 3 };
+        var result = await fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+            new AiSkillEditInput("新描述", "新正文", null, replacement), fixture.Capture, CancellationToken.None);
+
+        Assert.NotNull(added);
+        Assert.Equal(["新标签"], added!.GetMetadata().Tags);
+        Assert.Equal(3, added.GetMetadata().Priority);
+        var rebuilt = await AiSkillZipValidator.ValidateAsync(
+            new MemoryStream(fixture.Provider.Puts.Single().Bytes, writable: false),
+            fixture.Provider.Puts.Single().Bytes.LongLength, SkillOptions());
+        Assert.Equal(["新标签"], rebuilt.Model.Metadata.Tags);
+        Assert.Equal(["新标签"], result.Metadata?.Tags);
+    }
+
+    [Fact]
+    public async Task 发布器_内容与元数据均未变化时拒绝生成新版本()
+    {
+        var fixture = new Fixture(Zip(MetaSkillMd), "source.zip");
+        var metadataJson = Meta().Serialize();
+        var baseVersion = Version(10, 3, 2, "旧描述", "旧正文", 50, metadataJson: metadataJson);
+        fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(
+            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+                new AiSkillEditInput("旧描述", "旧正文", null, Meta()), _ => { }, CancellationToken.None));
+
+        Assert.Equal("内容未发生变化，未生成新版本", exception.Message);
+        Assert.Empty(fixture.Provider.Puts);
+    }
+
+    [Fact]
+    public async Task 发布器_回滚复制目标版本元数据并复核依赖()
+    {
+        var targetZip = Zip(MetaSkillMd);
+        var fixture = new Fixture(targetZip, "target.zip");
+        EnableTool(fixture.Dependencies, "business:query_contract");
+        fixture.OssRepository.GetAsync(48, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysOss?>(new SysOss
+            {
+                OssId = 48, FileName = "target.zip", Service = "local"
+            }));
+        var metadataJson = Meta().Serialize();
+        var baseVersion = Version(10, 3, 2, "旧描述", "旧正文", 50);
+        var target = Version(8, 3, 1, "更早描述", "更早正文", 48, metadataJson: metadataJson);
+        fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Skills.UpdateAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()).Returns(true);
+        fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetAsync(8, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(target));
+        fixture.Versions.GetNextVersionNoAsync(3, Arg.Any<CancellationToken>()).Returns(3);
+        SysAiSkillVersion? added = null;
+        fixture.Versions.When(repository => repository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>()))
+            .Do(call =>
+            {
+                added = call.Arg<SysAiSkillVersion>();
+                added.Id = 33;
+            });
+        fixture.SkillStore.CountActiveReferencesAsync(33, Arg.Any<CancellationToken>()).Returns(0);
+
+        var result = await fixture.Publisher.RollbackAsync(SkillOptions(),
+            new AiSkillRollbackInput(3, 10, 8, null), fixture.Capture, CancellationToken.None);
+
+        Assert.NotNull(added);
+        Assert.Equal(metadataJson, added!.MetadataJson);
+        Assert.Equal(["business:query_contract"], result.Metadata?.BoundTools);
+    }
+
+    [Fact]
+    public async Task 发布器_回滚时工具依赖已失效则拒绝且不写存储()
+    {
+        var targetZip = Zip(MetaSkillMd);
+        var fixture = new Fixture(targetZip, "target.zip");
+        fixture.OssRepository.GetAsync(48, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysOss?>(new SysOss
+            {
+                OssId = 48, FileName = "target.zip", Service = "local"
+            }));
+        var baseVersion = Version(10, 3, 2, "旧描述", "旧正文", 50);
+        var target = Version(8, 3, 1, "更早描述", "更早正文", 48, metadataJson: Meta().Serialize());
+        fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetAsync(8, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiSkillVersion?>(target));
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(
+            () => fixture.Publisher.RollbackAsync(SkillOptions(),
+                new AiSkillRollbackInput(3, 10, 8, null), _ => { }, CancellationToken.None));
+
+        Assert.Contains("技能声明的工具不存在：business:query_contract", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(fixture.Provider.Puts);
+        await fixture.Versions.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 }

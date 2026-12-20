@@ -22,7 +22,8 @@ internal sealed partial class AiTurnToolsetBuilder(
     ICurrentClientDomain clientDomain,
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
-    AiAutoRunBudget autoRunBudget)
+    AiAutoRunBudget autoRunBudget,
+    IAiSkillEventRecorder skillEventRecorder)
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
     public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
@@ -35,15 +36,27 @@ internal sealed partial class AiTurnToolsetBuilder(
         // 供提案/文档读取类来源在闭包中捕获并显式传参
         var toolBudget = new AiToolTurnBudget(settings.Tools);
         var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);
+        var skillBudget = new AiSkillResourceTurnBudget(settings.Skill);
         var tools = new List<AITool>();
 
         var userId = currentUser.UserId ?? 0;
+        // 引导归因器跨本轮多次尝试共享（降级重投不重复计数），由技能来源在装配时登记依赖工具
+        var guidance = preparation.SkillGuidance
+            ?? new AiSkillGuidanceTracker(skillEventRecorder, preparation.SessionId, userId);
+        if (preparation.SkillGuidance is null)
+        {
+            preparation = preparation with { SkillGuidance = guidance };
+        }
+
         var toolScope = new AiTurnToolScope
         {
             UserId = userId,
             SessionId = preparation.SessionId,
             Proposals = new AiToolProposalState(),
-            DocumentBudget = documentBudget
+            DocumentBudget = documentBudget,
+            SkillResourceBudget = skillBudget,
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(StringComparer.Ordinal),
+            SkillGuidance = guidance
         };
         // 每次尝试都是全新提案槽位：旧尝试的待确认动作不得漏到本次或运行票据上
         if (preparation.AutoRun is { } autoRun)
@@ -72,14 +85,15 @@ internal sealed partial class AiTurnToolsetBuilder(
                 ExcludeWriteTools: string.Equals(preparation.ChatMode, AiChatModes.Ask, StringComparison.Ordinal),
                 preparation.Agent.SkillRefs, subAgents, subContext, subAgentInvoker, toolScope,
                 AutoExecutableWriteTools: preparation.AutoRun?.AutoExecutableWriteTools);
-            var visibleTools = await toolCatalog.BuildTurnFunctionsAsync(request, ct);
+            var visibleTools = await toolCatalog.BuildTurnEntriesAsync(request, ct);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
                 Math.Max(1, settings.Tools.MaxTotalResultChars));
-            tools.AddRange(visibleTools.Select(function =>
-                (AITool)new GuardedAIFunction(function, timeout, hardCap, toolBudget,
-                    autoRun: preparation.AutoRun is null ? null : autoRunBudget)));
+            tools.AddRange(visibleTools.Select(entry =>
+                (AITool)new GuardedAIFunction(entry.Function, timeout, hardCap, toolBudget,
+                    autoRun: preparation.AutoRun is null ? null : autoRunBudget,
+                    toolKey: entry.ToolKey, skillGuidance: guidance)));
         }
 
         return new AiToolsetBuild(tools, new AiTurnAttemptScope

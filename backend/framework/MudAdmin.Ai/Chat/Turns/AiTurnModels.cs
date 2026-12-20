@@ -44,7 +44,11 @@ internal sealed record AiTurnPreparation(
     IReadOnlyList<AiChatCitation> Citations,
     string? NoHitReply,
     AiSamplingOverride? SamplingOverride = null,
-    AiAutoRunContext? AutoRun = null);
+    AiAutoRunContext? AutoRun = null)
+{
+    /// <summary>技能引导归因器：装配阶段登记、对话阶段去重回写；跨本轮多次尝试共享。</summary>
+    public AiSkillGuidanceTracker? SkillGuidance { get; init; }
+}
 
 /// <summary>
 /// 单个模型尝试的执行计划：每次尝试（主模型 + 每次降级重投）一份，

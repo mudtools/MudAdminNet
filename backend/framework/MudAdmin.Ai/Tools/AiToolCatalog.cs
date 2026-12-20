@@ -170,8 +170,21 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     public async Task<IReadOnlyList<AIFunction>> BuildTurnFunctionsAsync(AiTurnToolsetRequest request,
         CancellationToken ct = default)
     {
-        var entries = await ResolveAsync(ToContext(request), ct);
+        var entries = await BuildTurnEntriesAsync(request, ct);
         return entries.Select(entry => entry.Function).ToList();
+    }
+
+    /// <summary>
+    /// 同 <see cref="BuildTurnFunctionsAsync"/>，但保留每个函数的 ToolKey：
+    /// 引导归因按元数据声明的工具键匹配，函数名经清洗后会丢失原始键信息。
+    /// </summary>
+    public async Task<IReadOnlyList<AiToolFunctionEntry>> BuildTurnEntriesAsync(AiTurnToolsetRequest request,
+        CancellationToken ct = default)
+    {
+        var entries = await ResolveAsync(ToContext(request), ct);
+        return entries
+            .Select(entry => new AiToolFunctionEntry(entry.Function, entry.Descriptor.ToolKey))
+            .ToList();
     }
 
     /// <summary>按同一请求列出可见工具描述符（运行时信息页等只需名称/元数据的场景复用授权与预算口径）。</summary>
@@ -265,6 +278,9 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     public static string AgentToolName(long agentId) => $"{AgentToolPrefix}{agentId}";
 
     private sealed record AiToolEntry(AiToolDescriptor Descriptor, AIFunction Function);
+
+    /// <summary>可见工具函数与其稳定工具键（护栏归因用）。</summary>
+    public sealed record AiToolFunctionEntry(AIFunction Function, string ToolKey);
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log

@@ -5,7 +5,13 @@ import {
   diffLines,
   displayTime,
   formatBytes,
+  fromMetadataForm,
+  isEmptyMetadata,
   shortSha256,
+  SKILL_METADATA_LIMITS,
+  splitMetadataList,
+  toMetadataForm,
+  validateMetadataForm,
 } from '../helpers';
 
 describe('AI 技能辅助函数', () => {
@@ -42,6 +48,80 @@ describe('AI 技能辅助函数', () => {
       { text: 'c', type: 'same' },
       { text: 'd', type: 'add' },
     ]);
+  });
+
+  it('元数据表单往返：中英文逗号拆分、空项清洗与空值回落', () => {
+    expect(splitMetadataList(' 周报 ， 汇报,, ')).toEqual(['周报', '汇报']);
+
+    const metadata = fromMetadataForm({
+      boundTools: 'business:query_contract',
+      intents: '合同审查',
+      mcpServerIds: '',
+      priority: 10,
+      requiredPermissions: '',
+      tags: '合同, 法务',
+      variables: 'user_name',
+      version: ' 1.2.0 ',
+    });
+    expect(metadata.version).toBe('1.2.0');
+    expect(toMetadataForm(metadata).tags).toBe('合同, 法务');
+    expect(toMetadataForm(null)).toMatchObject({ priority: 0, version: '' });
+    expect(isEmptyMetadata(metadata)).toBe(false);
+    expect(isEmptyMetadata(fromMetadataForm(toMetadataForm(undefined)))).toBe(
+      true,
+    );
+  });
+
+  it('元数据校验覆盖数量、长度、变量名与自述版本', () => {
+    const base = {
+      boundTools: '',
+      intents: '',
+      mcpServerIds: '',
+      priority: 0,
+      requiredPermissions: '',
+      tags: '',
+      variables: '',
+      version: '',
+    };
+
+    expect(validateMetadataForm(base)).toEqual([]);
+
+    expect(
+      validateMetadataForm({
+        ...base,
+        tags: Array.from({ length: 11 }, (_, index) => `标签${index}`).join(
+          ',',
+        ),
+      }),
+    ).toContainEqual({ field: 'tags', key: 'listTooMany', max: 10 });
+
+    expect(
+      validateMetadataForm({
+        ...base,
+        boundTools: 'x'.repeat(SKILL_METADATA_LIMITS.toolKeyChars + 1),
+      }),
+    ).toContainEqual({
+      field: 'boundTools',
+      key: 'itemTooLong',
+      max: SKILL_METADATA_LIMITS.toolKeyChars,
+    });
+
+    expect(
+      validateMetadataForm({
+        ...base,
+        variables: 'good_name,1bad',
+      }),
+    ).toContainEqual({ key: 'variableInvalid', name: '1bad' });
+
+    expect(
+      validateMetadataForm({
+        ...base,
+        version: 'v'.repeat(SKILL_METADATA_LIMITS.versionChars + 1),
+      }),
+    ).toContainEqual({
+      key: 'versionTooLong',
+      max: SKILL_METADATA_LIMITS.versionChars,
+    });
   });
 
   it('字节与摘要与时间展示口径统一', () => {

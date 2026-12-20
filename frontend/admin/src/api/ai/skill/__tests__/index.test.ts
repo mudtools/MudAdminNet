@@ -5,6 +5,7 @@ import {
   aiSkillCreateVersion,
   aiSkillInfo,
   aiSkillList,
+  aiSkillMetrics,
   aiSkillReferences,
   aiSkillRemove,
   aiSkillRemoveVersions,
@@ -69,6 +70,20 @@ describe('AI 技能接口', () => {
     expect(get).toHaveBeenNthCalledWith(2, '/ai/skill/versions/701/download');
     expect(get).toHaveBeenNthCalledWith(3, '/ai/skill/versions/701/resources', {
       params: { path: 'assets/template.csv' },
+    });
+  });
+
+  it('指标查询按半开区间透传 params 且缺省不下发', async () => {
+    await aiSkillMetrics('501');
+    await aiSkillMetrics('501', {
+      params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
+    });
+
+    expect(get).toHaveBeenNthCalledWith(1, '/ai/skill/501/metrics', {
+      params: undefined,
+    });
+    expect(get).toHaveBeenNthCalledWith(2, '/ai/skill/501/metrics', {
+      params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
     });
   });
 

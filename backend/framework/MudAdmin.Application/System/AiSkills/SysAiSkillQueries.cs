@@ -27,3 +27,7 @@ public sealed record GetAiSkillResourceContentQuery(long VersionId, string Path)
 
 /// <summary>按版本 ID 批量解析已绑定技能/最新版本/启停/删除状态。</summary>
 public sealed record GetAiSkillBindInfoQuery(long[] VersionIds) : IQuery<IReadOnlyList<AiSkillBindInfoVo>>;
+
+/// <summary>技能效果指标（半开区间 [begin, end)；两端可空表示不限）。</summary>
+public sealed record GetAiSkillMetricsQuery(long SkillId, DateTime? BeginTime, DateTime? EndTime)
+    : IQuery<AiSkillMetricsVo>;

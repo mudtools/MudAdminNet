@@ -32,6 +32,10 @@ public static partial class AiAssetServiceCollectionExtensions
         services.RemoveAll<IAiAgentSkillStore>();
         services.AddScoped<IAiAgentSkillStore, AiAgentSkillStore>();
         services.TryAddScoped<IAiSkillCatalog, AiSkillCatalog>();
+        // 参数化变量的登录态身份取值（昵称 / 部门名），未装配时技能占位符保留原样
+        services.TryAddScoped<IAiSkillUserDirectory, AiSkillUserDirectory>();
+        // 技能运行事件埋点（装载/裁剪/引导工具归因），写失败只告警
+        services.TryAddScoped<IAiSkillEventRecorder, AiSkillEventStore>();
         services.TryAddScoped<IAiMcpServerDirectory, AiMcpServerDirectory>();
         services.TryAddScoped<IMcpServerProbe, UnavailableMcpServerProbe>();
         // 模型模板预设目录（模型页快速填充的后端真源）

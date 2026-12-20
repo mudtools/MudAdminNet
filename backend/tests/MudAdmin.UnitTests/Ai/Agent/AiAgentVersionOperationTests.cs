@@ -102,7 +102,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
                     authorizer ?? Substitute.For<IAiKnowledgeBindingAuthorizer>()),
                 new McpPublishRule(mcp, directory is null ? [] : [directory]),
                 new SubAgentPublishRule(agents, subAgentStore ?? new NullAiAgentSubAgentStore()),
-                new SkillPublishRule([], [], [])
+                new SkillPublishRule([], [], [], [])
             ]);
 
     private PublishSysAiAgentCommandHandler Publisher(ISysAiAgentRepository agents, ISysAiPromptRepository prompts,
