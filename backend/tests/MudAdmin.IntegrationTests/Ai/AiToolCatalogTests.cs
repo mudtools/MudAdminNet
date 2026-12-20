@@ -696,7 +696,7 @@ public class AiToolCatalogTests
         sources.Add(new SubAgentToolSource(reader, clientDomain));
         if (skillCatalog is not null)
         {
-            sources.Add(new SkillToolSource([skillCatalog], AiToolTestBootstrap.OptionsMonitor(options),
+            sources.Add(new SkillToolSource([skillCatalog], [], AiToolTestBootstrap.OptionsMonitor(options),
                 AiToolTestBootstrap.NullLog<SkillToolSource>()));
         }
 

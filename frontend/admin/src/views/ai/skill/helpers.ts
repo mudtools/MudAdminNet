@@ -1,5 +1,6 @@
 import type {
   AiSkillListQuery,
+  AiSkillMetadata,
   AiSkillVersionSource,
 } from '@/api/ai/skill/model';
 
@@ -73,6 +74,175 @@ export function buildSkillListQuery(
     query.params = params;
   }
   return query;
+}
+
+/** 元数据上限：与后端领域常量 AiSkillMetadata 保持一致 */
+export const SKILL_METADATA_LIMITS = {
+  boundTools: 20,
+  intents: 10,
+  itemChars: 100,
+  mcpServerIds: 10,
+  requiredPermissions: 10,
+  tags: 10,
+  toolKeyChars: 200,
+  variableLength: 50,
+  variables: 20,
+  versionChars: 50,
+} as const;
+
+export type SkillMetadataField =
+  | 'boundTools'
+  | 'intents'
+  | 'mcpServerIds'
+  | 'requiredPermissions'
+  | 'tags'
+  | 'variables';
+
+const FIELD_LIMITS: Record<
+  SkillMetadataField,
+  { chars: number; count: number }
+> = {
+  boundTools: {
+    chars: SKILL_METADATA_LIMITS.toolKeyChars,
+    count: SKILL_METADATA_LIMITS.boundTools,
+  },
+  intents: {
+    chars: SKILL_METADATA_LIMITS.itemChars,
+    count: SKILL_METADATA_LIMITS.intents,
+  },
+  mcpServerIds: {
+    chars: SKILL_METADATA_LIMITS.itemChars,
+    count: SKILL_METADATA_LIMITS.mcpServerIds,
+  },
+  requiredPermissions: {
+    chars: SKILL_METADATA_LIMITS.itemChars,
+    count: SKILL_METADATA_LIMITS.requiredPermissions,
+  },
+  tags: {
+    chars: SKILL_METADATA_LIMITS.itemChars,
+    count: SKILL_METADATA_LIMITS.tags,
+  },
+  variables: {
+    chars: SKILL_METADATA_LIMITS.variableLength,
+    count: SKILL_METADATA_LIMITS.variables,
+  },
+};
+
+const VARIABLE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+/** 元数据表单：列表字段统一用逗号分隔文本编辑，提交前再拆分清洗 */
+export interface SkillMetadataForm {
+  boundTools: string;
+  intents: string;
+  mcpServerIds: string;
+  priority: null | number;
+  requiredPermissions: string;
+  tags: string;
+  variables: string;
+  version: string;
+}
+
+/** 拆分逗号分隔的清单输入（中英文逗号），去空白并丢弃空项 */
+export function splitMetadataList(raw: string): string[] {
+  const values = raw
+    .split(/[,，]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return [...new Set(values)];
+}
+
+function joinMetadataList(values?: null | string[]): string {
+  return values?.join(', ') ?? '';
+}
+
+/** 版本详情元数据 → 表单（旧包无元数据时全部留空） */
+export function toMetadataForm(
+  metadata?: AiSkillMetadata | null,
+): SkillMetadataForm {
+  return {
+    boundTools: joinMetadataList(metadata?.boundTools),
+    intents: joinMetadataList(metadata?.intents),
+    mcpServerIds: joinMetadataList(metadata?.mcpServerIds),
+    priority: metadata?.priority ?? 0,
+    requiredPermissions: joinMetadataList(metadata?.requiredPermissions),
+    tags: joinMetadataList(metadata?.tags),
+    variables: joinMetadataList(metadata?.variables),
+    version: metadata?.version ?? '',
+  };
+}
+
+/** 表单 → 提交用元数据（空值清洗后不下发空字符串） */
+export function fromMetadataForm(form: SkillMetadataForm): AiSkillMetadata {
+  return {
+    boundTools: splitMetadataList(form.boundTools),
+    intents: splitMetadataList(form.intents),
+    mcpServerIds: splitMetadataList(form.mcpServerIds),
+    priority: form.priority ?? 0,
+    requiredPermissions: splitMetadataList(form.requiredPermissions),
+    tags: splitMetadataList(form.tags),
+    variables: splitMetadataList(form.variables),
+    version: form.version.trim() || null,
+  };
+}
+
+/** 是否未声明任何元数据字段（用于详情页空态判断） */
+export function isEmptyMetadata(metadata?: AiSkillMetadata | null): boolean {
+  if (!metadata) {
+    return true;
+  }
+  return (
+    !metadata.version &&
+    metadata.priority === 0 &&
+    metadata.tags.length === 0 &&
+    metadata.intents.length === 0 &&
+    metadata.boundTools.length === 0 &&
+    metadata.requiredPermissions.length === 0 &&
+    metadata.mcpServerIds.length === 0 &&
+    metadata.variables.length === 0
+  );
+}
+
+export interface MetadataValidationIssue {
+  field?: SkillMetadataField;
+  key: 'itemTooLong' | 'listTooMany' | 'variableInvalid' | 'versionTooLong';
+  max?: number;
+  name?: string;
+}
+
+/** 元数据表单结构校验（不含工具键 / 权限码存在性，存在性由后端裁决） */
+export function validateMetadataForm(
+  form: SkillMetadataForm,
+): MetadataValidationIssue[] {
+  const issues: MetadataValidationIssue[] = [];
+  const version = form.version.trim();
+  if (version.length > SKILL_METADATA_LIMITS.versionChars) {
+    issues.push({
+      key: 'versionTooLong',
+      max: SKILL_METADATA_LIMITS.versionChars,
+    });
+  }
+
+  (Object.keys(FIELD_LIMITS) as SkillMetadataField[]).forEach((field) => {
+    const limit = FIELD_LIMITS[field];
+    const values = splitMetadataList(form[field]);
+    if (values.length > limit.count) {
+      issues.push({ field, key: 'listTooMany', max: limit.count });
+      return;
+    }
+    values.forEach((value) => {
+      if (value.length > limit.chars) {
+        issues.push({ field, key: 'itemTooLong', max: limit.chars });
+      }
+    });
+  });
+
+  splitMetadataList(form.variables).forEach((variable) => {
+    if (!VARIABLE_NAME_PATTERN.test(variable)) {
+      issues.push({ key: 'variableInvalid', name: variable });
+    }
+  });
+
+  return issues;
 }
 
 export interface DiffLine {

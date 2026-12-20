@@ -193,6 +193,17 @@ const detailV1 = {
   versionNo: 1,
 };
 
+const metadata = {
+  boundTools: ['business:query_contract'],
+  intents: ['合同审查'],
+  mcpServerIds: ['9001'],
+  priority: 10,
+  requiredPermissions: ['document:document:upload'],
+  tags: ['合同', '法务'],
+  variables: ['user_name', 'current_date'],
+  version: '1.2.0',
+};
+
 const references = [
   {
     agentId: '9',
@@ -455,6 +466,29 @@ describe('AI 技能详情抽屉', () => {
     expect(api.aiSkillRemoveVersions).toHaveBeenCalledWith(['701']);
     expect(message.success).toHaveBeenCalledWith('已删除历史版本 v1');
     expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('概览展示最新版本的元数据依赖与参数化变量', async () => {
+    api.aiSkillVersionDetail.mockImplementation((id: string) =>
+      Promise.resolve(id === '702' ? { ...detailV2, metadata } : detailV1),
+    );
+    const wrapper = await mountDrawer();
+
+    expect(wrapper.text()).toContain('元数据');
+    expect(wrapper.text()).toContain('1.2.0');
+    expect(wrapper.text()).toContain('合同');
+    expect(wrapper.text()).toContain('合同审查');
+    expect(wrapper.text()).toContain('business:query_contract');
+    expect(wrapper.text()).toContain('document:document:upload');
+    expect(wrapper.text()).toContain('9001');
+    expect(wrapper.text()).toContain('user_name、current_date');
+    expect(wrapper.text()).toContain('MCP 依赖仅作发布体检提示');
+  });
+
+  it('无元数据时展示空态提示', async () => {
+    const wrapper = await mountDrawer();
+
+    expect(wrapper.text()).toContain('该版本未声明结构化元数据');
   });
 
   it('引用影响面展示智能体状态、技能版本、归档提示并支持跳转', async () => {

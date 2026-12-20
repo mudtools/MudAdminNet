@@ -56,6 +56,7 @@
   "gotIt": "Got it",
   "publishTitle": "Publish Agent",
   "publishWarningsTip": "After publishing, the following issues may affect recall quality. Continue?",
+  "publishGrantTool": "Go to tool authorization",
   "publishConfirm": "Publish the current draft of {name} to the assistant side? It will appear in the assistant page dropdown immediately after publishing.",
   "tabBasic": "Basic Info",
   "tabRuntime": "Runtime",

@@ -4,16 +4,13 @@ import type { ID } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, onMounted, ref, useTemplateRef } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import {
   aiAgentInfo,
   aiAgentList,
-  aiAgentPublish,
-  aiAgentPublishCheck,
   aiAgentRemove,
   aiAgentUpdate,
-  aiAgentVersionInfo,
 } from '@/api/ai/agent';
 import { Page, useVbenModal } from '@/components';
 import {
@@ -34,6 +31,7 @@ import AgentSearchForm from './agent-search.vue';
 import AgentVersionModal from './agent-version-modal.vue';
 import AiAgentCard from './ai-agent-card.vue';
 import { columns, domainLabels } from './data';
+import { publishAgent } from './publish-action';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -112,6 +110,7 @@ const {
 });
 
 const route = useRoute();
+const router = useRouter();
 onMounted(() => {
   const agentId = route.query.agentId;
   if (!agentId) {
@@ -145,49 +144,9 @@ function handleVersions(row: AiAgent) {
   versionModalApi.open();
 }
 
-/** 发布：后端用草稿版本自身的乐观锁版本号，故必须先取草稿版本 */
+/** 发布：体检与确认流程见 publish-action（保持列表页脚本预算） */
 async function handlePublish(row: AiAgent) {
-  if (!row.draftVersionId) {
-    window.message.warning(t('pages.ai.agent.notPublishableDraft'));
-    return;
-  }
-  const draft = await aiAgentVersionInfo(row.draftVersionId);
-  if (!draft?.version) {
-    window.message.warning(t('pages.ai.agent.draftVersionMissing'));
-    return;
-  }
-  const check = await aiAgentPublishCheck(row.id, row.draftVersionId);
-  const blocking = check.issues.filter((item) => item.level === 'blocking');
-  if (blocking.length > 0) {
-    window.modal.error({
-      title: t('pages.ai.agent.publishCheckFailedTitle'),
-      content: h(
-        'div',
-        blocking.map((item) => h('div', item.message)),
-      ),
-      okText: t('pages.ai.agent.gotIt'),
-    });
-    return;
-  }
-  const warnings = check.issues.filter((item) => item.level === 'warning');
-  window.modal.confirm({
-    title: t('pages.ai.agent.publishTitle'),
-    content:
-      warnings.length > 0
-        ? h('div', [
-            h('div', t('pages.ai.agent.publishWarningsTip')),
-            ...warnings.map((item) => h('div', `· ${item.message}`)),
-          ])
-        : t('pages.ai.agent.publishConfirm', { name: row.name }),
-    okText: t('pages.ai.agent.publish'),
-    onOk: async () => {
-      await aiAgentPublish(row.id, {
-        agentVersionId: row.draftVersionId!,
-        version: draft.version!,
-      });
-      await refresh();
-    },
-  });
+  await publishAgent(row, { refresh, router, t });
 }
 
 /** 保存草稿后的发布引导：复用列表的发布体检与二次确认 */

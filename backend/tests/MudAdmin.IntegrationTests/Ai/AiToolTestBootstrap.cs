@@ -24,7 +24,9 @@ internal static class AiToolTestBootstrap
             UserId = userId,
             SessionId = sessionId,
             Proposals = state ?? new AiToolProposalState(),
-            DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions())
+            DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
+            SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>()
         };
 
     public static IOptionsMonitor<AiOptions> OptionsMonitor(AiOptions? options = null)

@@ -84,7 +84,7 @@ public sealed class AiSkillController(IMediator mediator) : ControllerBase
     public async Task<R<AiSkillVersionDetailVo>> CreateVersion(long skillId,
         [FromBody] AiSkillEditBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CreateAiSkillVersionCommand(skillId, body.BaseVersionId, body.Description,
-            body.Content, body.Remark), ct));
+            body.Content, body.Remark, body.Metadata), ct));
 
     /// <summary>回滚技能（POST /ai/skill/{skillId}/rollback）：把历史版本复制为新版本。</summary>
     [HttpPost("{skillId:long}/rollback")]
@@ -159,6 +159,16 @@ public sealed class AiSkillController(IMediator mediator) : ControllerBase
         }
         return R.Ok(await mediator.Send(new GetAiSkillResourceContentQuery(versionId, path), ct));
     }
+
+    /// <summary>技能效果指标（GET /ai/skill/{skillId}/metrics；区间半开 [beginTime, endTime)）。</summary>
+    [HttpGet("{skillId:long}/metrics")]
+    [OperLog("AI 技能", BusinessType.Query, Action = "查询技能指标", Target = "技能", TargetRouteKey = "skillId")]
+    [RequirePermission("ai:skill:list")]
+    public async Task<R<AiSkillMetricsVo>> Metrics(long skillId,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiSkillMetricsQuery(skillId,
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>技能全部版本引用影响面（GET /ai/skill/{skillId}/references）。</summary>
     [HttpGet("{skillId:long}/references")]

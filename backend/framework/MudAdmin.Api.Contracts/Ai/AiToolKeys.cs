@@ -17,4 +17,7 @@ public static class AiToolKeys
 
     /// <summary>技能工具键（skill_{name}）：需角色授权，不进入 MCP 暴露面。</summary>
     public static string Skill(string name) => $"skill:{name}";
+
+    /// <summary>技能资源读取工具键（skill:read-resource）：需角色授权，全端恒定登记。</summary>
+    public const string SkillResourceRead = "skill:read-resource";
 }

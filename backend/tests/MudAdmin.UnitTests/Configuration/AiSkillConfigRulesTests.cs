@@ -47,4 +47,27 @@ public sealed class AiSkillConfigRulesTests
         Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
                                          && issue.Message.Contains("HardResultCharsCap"));
     }
+
+    [Fact]
+    public void 资源单次读取上限大于工具硬上限时应告警声明值不生效()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Skill:MaxResourceCharsPerRead", "30000"),
+            ("Ai:Tools:HardResultCharsCap", "24000"),
+            ("Ai:Tools:MaxTotalResultChars", "48000")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning
+                                         && issue.Message.Contains("MaxResourceCharsPerRead"));
+    }
+
+    [Fact]
+    public void 资源读取上限不超过工具硬上限不应误伤()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Skill:MaxResourceCharsPerRead", "8000"),
+            ("Ai:Tools:HardResultCharsCap", "24000"),
+            ("Ai:Tools:MaxTotalResultChars", "48000")), "Production");
+
+        Assert.Empty(issues);
+    }
 }

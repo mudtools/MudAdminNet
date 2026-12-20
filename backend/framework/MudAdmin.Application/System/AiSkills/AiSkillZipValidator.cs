@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -10,11 +11,12 @@ using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.System;
 
-/// <summary>ZIP 校验通过后的技能模型（正文与资源清单，ZIP 字节另行交给 OSS）。</summary>
+/// <summary>ZIP 校验通过后的技能模型（正文、结构化元数据与资源清单，ZIP 字节另行交给 OSS）。</summary>
 public sealed record AiSkillUploadModel(
     string Name,
     string Description,
     string SkillMd,
+    AiSkillMetadata Metadata,
     string? ResourceManifestJson);
 
 /// <summary>技能 ZIP 内单个文本资源的读取结果。</summary>
@@ -126,7 +128,7 @@ public static class AiSkillZipValidator
             throw new ServiceException("技能 ZIP 包含多个 SKILL.md");
         }
 
-        var (name, description, body) = ParseSkillMd(skillContent);
+        var (name, description, metadata, body) = ParseSkillMd(skillContent);
         if (body.Length > SysAiSkillVersion.MaxSkillMdChars)
         {
             throw new ServiceException($"SKILL.md 正文不能超过 {SysAiSkillVersion.MaxSkillMdChars} 个字符");
@@ -150,15 +152,15 @@ public static class AiSkillZipValidator
             }
         }
 
-        return (new AiSkillUploadModel(name, description, body, manifest), zipBytes);
+        return (new AiSkillUploadModel(name, description, body, metadata, manifest), zipBytes);
     }
 
     /// <summary>
-    /// 按编辑后的描述与正文重建 ZIP：保留原 ZIP 内除 SKILL.md 外的全部资源条目字节与相对路径，
-    /// 写入规范化 SKILL.md（frontmatter 仅声明 name 与 description）。
+    /// 按编辑后的描述、正文与元数据重建 ZIP：保留原 ZIP 内除 SKILL.md 外的全部资源条目字节与相对路径，
+    /// 写入完整 frontmatter（name / description + 可选元数据；元数据为空时仅写 name 与 description）。
     /// </summary>
     public static byte[] RebuildZip(byte[] sourceZipBytes, string name, string description, string content,
-        AiSkillOptions options)
+        AiSkillOptions options, AiSkillMetadata? metadata = null)
     {
         if (string.IsNullOrWhiteSpace(description) || description.Contains('\n') || description.Contains('\r'))
         {
@@ -195,7 +197,7 @@ public static class AiSkillZipValidator
                 stream.Write(bytes, 0, bytes.Length);
             }
 
-            var skillMd = $"---\nname: {name.Trim()}\ndescription: {description.Trim()}\n---\n{content}";
+            var skillMd = BuildSkillMd(name.Trim(), description.Trim(), content, metadata);
             var skillEntry = archive.CreateEntry(SysAiSkillVersion.SkillFileName, CompressionLevel.Optimal);
             using var skillStream = skillEntry.Open();
             var skillBytes = Encoding.UTF8.GetBytes(skillMd);
@@ -301,9 +303,57 @@ public static class AiSkillZipValidator
         return string.Join('/', segments);
     }
 
-    /// <summary>解析 SKILL.md：要求 frontmatter 含 name/description，返回去掉 frontmatter 的正文。</summary>
-    public static (string Name, string Description, string Body) ParseSkillMd(string content)
+    /// <summary>解析 SKILL.md：要求 frontmatter 含 name/description，返回元数据与去掉 frontmatter 的正文。</summary>
+    public static (string Name, string Description, AiSkillMetadata Metadata, string Body) ParseSkillMd(
+        string content)
         => SkillFrontmatterParser.Parse(content);
+
+    /// <summary>构造完整 frontmatter 的 SKILL.md（元数据可选字段按声明顺序写出）。</summary>
+    private static string BuildSkillMd(string name, string description, string content, AiSkillMetadata? metadata)
+    {
+        var builder = new StringBuilder()
+            .AppendLine("---")
+            .Append(CultureInfo.InvariantCulture, $"name: {YamlScalar(name)}").AppendLine()
+            .Append(CultureInfo.InvariantCulture, $"description: {YamlScalar(description)}").AppendLine();
+        if (metadata is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(metadata.Version))
+            {
+                builder.Append(CultureInfo.InvariantCulture, $"version: {YamlScalar(metadata.Version)}").AppendLine();
+            }
+            AppendList(builder, "tags", metadata.Tags);
+            AppendList(builder, "intents", metadata.Intents);
+            if (metadata.Priority != 0)
+            {
+                builder.Append(CultureInfo.InvariantCulture,
+                    $"priority: {metadata.Priority.ToString(CultureInfo.InvariantCulture)}").AppendLine();
+            }
+            AppendList(builder, "bound_tools", metadata.BoundTools);
+            AppendList(builder, "required_permissions", metadata.RequiredPermissions);
+            AppendList(builder, "mcp_server_ids", metadata.McpServerIds);
+            AppendList(builder, "variables", metadata.Variables);
+        }
+        return builder.AppendLine("---").Append(content).ToString();
+    }
+
+    private static void AppendList(StringBuilder builder, string key, IReadOnlyList<string> values)
+    {
+        if (values.Count == 0)
+        {
+            return;
+        }
+        builder.Append(CultureInfo.InvariantCulture,
+            $"{key}: [{string.Join(", ", values.Select(YamlScalar))}]").AppendLine();
+    }
+
+    private static string YamlScalar(string value)
+    {
+        var needsQuote = value.Length == 0
+                        || value != value.Trim()
+                        || value.Any(character => character is '#' or ':' or ',' or '[' or ']' or '{' or '}'
+                            or '"' or '\'');
+        return needsQuote ? $"\"{value.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"" : value;
+    }
 
     private static string? Summarize(string text)
     {

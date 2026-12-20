@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
 
@@ -86,7 +87,9 @@ public sealed class AiSkillCatalog(ISysAiSkillVersionRepository versionRepositor
             .Select(version => new AiPublishedSkill(version.Id, version.SkillId,
                 skills[version.SkillId], version.VersionNo, version.Description, version.SkillMd,
                 version.GetResources().Select(resource =>
-                    new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray()))
+                    new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
+                version.ZipOssId,
+                AiSkillMetadataMapper.ToDto(version.GetMetadata())))
             .ToList();
     }
 

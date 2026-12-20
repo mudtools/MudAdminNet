@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { AiSkillVersionDetail } from '@/api/ai/skill/model';
+import type {
+  AiSkillMetadata,
+  AiSkillVersionDetail,
+} from '@/api/ai/skill/model';
 import type { ID } from '@/api/common';
 
 import { computed, defineAsyncComponent, h, ref, watch } from 'vue';
@@ -27,6 +30,7 @@ import {
   diffLines,
   displayTime,
   formatBytes,
+  isEmptyMetadata,
   shortSha256,
   versionSourceColor,
   versionSourceKey,
@@ -68,6 +72,7 @@ const loading = ref(false);
 const info = ref<Awaited<ReturnType<typeof aiSkillInfo>> | null>(null);
 const versions = ref<Awaited<ReturnType<typeof aiSkillVersions>>>([]);
 const versionsLoading = ref(false);
+const overviewMetadata = ref<AiSkillMetadata | null>(null);
 const references = ref<Awaited<ReturnType<typeof aiSkillReferences>>>([]);
 const referencesLoading = ref(false);
 const referencesLoaded = ref(false);
@@ -96,6 +101,14 @@ const latestNextVersionNo = computed(() =>
   info.value ? info.value.latestVersionNo + 1 : 1,
 );
 
+const hasOverviewMetadata = computed(
+  () => !isEmptyMetadata(overviewMetadata.value),
+);
+
+function formatMetadataValues(values?: null | string[]): string {
+  return values?.length ? values.join('、') : '-';
+}
+
 function errorMessage(error: unknown, fallbackKey: string) {
   return error instanceof Error && error.message
     ? error.message
@@ -115,6 +128,13 @@ async function loadBase() {
     ]);
     info.value = skill;
     versions.value = versionList ?? [];
+    // 元数据随版本快照冻结，概览取最新版本详情；失败不阻断主信息展示
+    try {
+      const latest = await aiSkillVersionDetail(skill.latestVersionId);
+      overviewMetadata.value = latest.metadata ?? null;
+    } catch {
+      overviewMetadata.value = null;
+    }
   } catch (error) {
     window.message.error(
       errorMessage(error, 'pages.ai.skill.detailsLoadFailed'),
@@ -166,6 +186,7 @@ watch(
     activeTab.value = 'overview';
     info.value = null;
     versions.value = [];
+    overviewMetadata.value = null;
     references.value = [];
     referencesLoaded.value = false;
     viewingVersion.value = null;
@@ -466,6 +487,98 @@ function jumpToAgent(reference: (typeof references.value)[number]) {
         <!-- 概览 -->
         <div v-if="activeTab === 'overview'" class="flex flex-col gap-3">
           <div class="text-muted-foreground">{{ info.description }}</div>
+
+          <div
+            v-if="hasOverviewMetadata && overviewMetadata"
+            class="flex flex-col gap-2 rounded border p-3"
+          >
+            <span class="font-medium">
+              {{ $t('pages.ai.skill.metaTitle') }}
+            </span>
+            <dl class="grid grid-cols-1 gap-x-4 gap-y-2 text-xs md:grid-cols-2">
+              <div v-if="overviewMetadata.version">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaVersion') }}
+                </dt>
+                <dd class="font-mono">{{ overviewMetadata.version }}</dd>
+              </div>
+              <div v-if="overviewMetadata.priority !== 0">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaPriority') }}
+                </dt>
+                <dd>{{ overviewMetadata.priority }}</dd>
+              </div>
+              <div v-if="overviewMetadata.tags.length">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaTags') }}
+                </dt>
+                <dd class="flex flex-wrap gap-1">
+                  <Tag
+                    v-for="tag in overviewMetadata.tags"
+                    :key="tag"
+                    color="cyan"
+                  >
+                    {{ tag }}
+                  </Tag>
+                </dd>
+              </div>
+              <div v-if="overviewMetadata.intents.length">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaIntents') }}
+                </dt>
+                <dd class="flex flex-wrap gap-1">
+                  <Tag
+                    v-for="intent in overviewMetadata.intents"
+                    :key="intent"
+                    color="geekblue"
+                  >
+                    {{ intent }}
+                  </Tag>
+                </dd>
+              </div>
+              <div v-if="overviewMetadata.boundTools.length">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaBoundTools') }}
+                </dt>
+                <dd class="font-mono">
+                  {{ formatMetadataValues(overviewMetadata.boundTools) }}
+                </dd>
+              </div>
+              <div v-if="overviewMetadata.requiredPermissions.length">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaRequiredPermissions') }}
+                </dt>
+                <dd class="font-mono">
+                  {{
+                    formatMetadataValues(overviewMetadata.requiredPermissions)
+                  }}
+                </dd>
+              </div>
+              <div v-if="overviewMetadata.mcpServerIds.length">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaMcpServerIds') }}
+                </dt>
+                <dd class="font-mono">
+                  {{ formatMetadataValues(overviewMetadata.mcpServerIds) }}
+                </dd>
+                <dd class="text-muted-foreground text-xs">
+                  {{ $t('pages.ai.skill.metaMcpHint') }}
+                </dd>
+              </div>
+              <div v-if="overviewMetadata.variables.length">
+                <dt class="text-muted-foreground">
+                  {{ $t('pages.ai.skill.metaVariables') }}
+                </dt>
+                <dd class="font-mono">
+                  {{ formatMetadataValues(overviewMetadata.variables) }}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div v-else class="text-muted-foreground text-xs">
+            {{ $t('pages.ai.skill.metaEmpty') }}
+          </div>
+
           <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs md:grid-cols-3">
             <div>
               <dt class="text-muted-foreground">

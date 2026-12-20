@@ -6,6 +6,22 @@ export type AiSkillStatus = '0' | '1';
 /** 技能版本来源：与后端 AiSkillVersionSources 一致 */
 export type AiSkillVersionSource = 'Edit' | 'Rollback' | 'Upload';
 
+/**
+ * 技能结构化元数据（frontmatter 可选字段，随版本快照冻结）。
+ * 与后端 AiSkillMetadataDto 对齐；空数组表示未声明。
+ */
+export interface AiSkillMetadata {
+  boundTools: string[];
+  intents: string[];
+  mcpServerIds: string[];
+  priority: number;
+  requiredPermissions: string[];
+  tags: string[];
+  variables: string[];
+  /** 技能自述版本（仅展示用，区别于平台 version_no） */
+  version?: null | string;
+}
+
 /** 资源清单条目（路径 + 字节数 + 摘要） */
 export interface AiSkillResourceSummary {
   bytes: number;
@@ -67,6 +83,8 @@ export interface AiSkillEditPayload {
   baseVersionId: ID;
   content: string;
   description: string;
+  /** 元数据为空对象时清空声明；缺省表示继承基准版本 */
+  metadata?: AiSkillMetadata;
   remark?: string;
 }
 
@@ -103,6 +121,7 @@ export interface AiSkillVersionDetail {
   id: ID;
   isLatest: boolean;
   remark?: null | string;
+  metadata?: AiSkillMetadata | null;
   resourceDetails: AiSkillResourceSummary[];
   sha256: string;
   sizeBytes: number;
@@ -110,6 +129,20 @@ export interface AiSkillVersionDetail {
   skillName: string;
   source: AiSkillVersionSource;
   versionNo: number;
+}
+
+/** 技能效果指标（区间 [begin, end)，会话按 ID 去重） */
+export interface AiSkillMetrics {
+  guidedToolCallCount: number;
+  loadCount: number;
+  sessionCount: number;
+  skillId: ID;
+  trimmedCount: number;
+}
+
+/** 技能指标查询（时间区间走 params，后端按半开 [begin, end) 解释） */
+export interface AiSkillMetricsQuery {
+  params?: { beginTime?: string; endTime?: string };
 }
 
 /** 引用影响面条目（含技能版本号与智能体版本状态） */

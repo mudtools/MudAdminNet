@@ -58,28 +58,72 @@ vi.mock('antdv-next', async () => {
             slots.default?.(),
           ),
     }),
-    Input: {
-      TextArea: defineComponent({
-        name: 'AntTextArea',
-        props: ['disabled', 'id', 'maxlength', 'placeholder', 'rows', 'value'],
+    Input: Object.assign(
+      defineComponent({
+        name: 'AntInput',
+        props: ['disabled', 'id', 'maxlength', 'placeholder', 'value'],
         emits: ['update:value'],
         setup(props: any, { emit }: any) {
           return () =>
-            h('textarea', {
+            h('input', {
               disabled: props.disabled,
               id: props.id,
               maxlength: props.maxlength,
               placeholder: props.placeholder,
               value: props.value,
               onInput: (event: Event) =>
-                emit(
-                  'update:value',
-                  (event.target as HTMLTextAreaElement).value,
-                ),
+                emit('update:value', (event.target as HTMLInputElement).value),
             });
         },
       }),
-    },
+      {
+        TextArea: defineComponent({
+          name: 'AntTextArea',
+          props: [
+            'disabled',
+            'id',
+            'maxlength',
+            'placeholder',
+            'rows',
+            'value',
+          ],
+          emits: ['update:value'],
+          setup(props: any, { emit }: any) {
+            return () =>
+              h('textarea', {
+                disabled: props.disabled,
+                id: props.id,
+                maxlength: props.maxlength,
+                placeholder: props.placeholder,
+                value: props.value,
+                onInput: (event: Event) =>
+                  emit(
+                    'update:value',
+                    (event.target as HTMLTextAreaElement).value,
+                  ),
+              });
+          },
+        }),
+      },
+    ),
+    InputNumber: defineComponent({
+      name: 'AntInputNumber',
+      props: ['disabled', 'max', 'min', 'value'],
+      emits: ['update:value'],
+      setup:
+        (props: any, { emit }: any) =>
+        () =>
+          h('input', {
+            disabled: props.disabled,
+            type: 'number',
+            value: props.value,
+            onInput: (event: Event) =>
+              emit(
+                'update:value',
+                Number((event.target as HTMLInputElement).value),
+              ),
+          }),
+    }),
     Modal: defineComponent({
       name: 'AntModal',
       props: ['confirmLoading', 'okText', 'open', 'title', 'width'],
@@ -111,12 +155,24 @@ const skill = {
   versionCount: 1,
 };
 
+const metadata = {
+  boundTools: ['business:query_contract'],
+  intents: ['进展总结'],
+  mcpServerIds: [] as string[],
+  priority: 10,
+  requiredPermissions: ['document:document:upload'],
+  tags: ['周报'],
+  variables: ['user_name'],
+  version: '1.0.0',
+};
+
 const detail = {
   activeReferenceCount: 0,
   content: '# 周报助手\n\n正文',
   description: '旧描述',
   id: '701',
   isLatest: true,
+  metadata,
   remark: null,
   resourceDetails: [],
   sha256: 'abcdef0123456789',
@@ -218,12 +274,20 @@ describe('AI 技能在线编辑弹窗', () => {
     );
   });
 
-  it('提交裁剪后的描述与可选变更说明，成功生成新版本并抛出 saved', async () => {
+  it('回显最新版本的元数据并随保存提交，成功生成新版本并抛出 saved', async () => {
     const wrapper = mountEdit();
     await flushPromises();
     await setTextarea(wrapper, '.edit-description', '  新描述  ');
     await setTextarea(wrapper, '.edit-content', '# 更新正文');
     await setTextarea(wrapper, '.edit-remark', ' 补充模板 ');
+
+    expect(
+      (wrapper.find('#skill-edit-meta-version').element as HTMLInputElement)
+        .value,
+    ).toBe('1.0.0');
+    expect(
+      (wrapper.find('#skill-edit-meta-tags').element as HTMLInputElement).value,
+    ).toBe('周报');
 
     await wrapper.find('.modal-ok').trigger('click');
     await flushPromises();
@@ -232,6 +296,7 @@ describe('AI 技能在线编辑弹窗', () => {
       baseVersionId: '701',
       content: '# 更新正文',
       description: '新描述',
+      metadata,
       remark: '补充模板',
     });
     expect(message.success).toHaveBeenCalledWith('已生成新版本 v2');
@@ -240,6 +305,50 @@ describe('AI 技能在线编辑弹窗', () => {
       versionNo: 2,
     });
     expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
+  });
+
+  it('仅修改元数据也应生成新版本，并清洗逗号分隔输入', async () => {
+    const wrapper = mountEdit();
+    await flushPromises();
+    await wrapper.find('#skill-edit-meta-tags').setValue(' 周报 , 汇报,汇报 ');
+
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillCreateVersion).toHaveBeenCalledWith(
+      '501',
+      expect.objectContaining({
+        metadata: {
+          ...metadata,
+          tags: ['周报', '汇报'],
+        },
+      }),
+    );
+  });
+
+  it('元数据超限与非法变量名在提交前拦截', async () => {
+    const wrapper = mountEdit();
+    await flushPromises();
+    await wrapper
+      .find('#skill-edit-meta-tags')
+      .setValue(
+        Array.from({ length: 11 }, (_, index) => `标签${index}`).join(','),
+      );
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillCreateVersion).not.toHaveBeenCalled();
+    expect(message.warning).toHaveBeenCalledWith('标签最多 10 项');
+
+    await wrapper.find('#skill-edit-meta-tags').setValue('周报');
+    await wrapper.find('#skill-edit-meta-variables').setValue('1bad');
+    await wrapper.find('.modal-ok').trigger('click');
+    await flushPromises();
+
+    expect(api.aiSkillCreateVersion).not.toHaveBeenCalled();
+    expect(message.warning).toHaveBeenCalledWith(
+      '参数化变量名只能包含小写字母、数字与下划线，且以字母开头：1bad',
+    );
   });
 
   it('未填写变更说明时不传 remark，失败时展示后端冲突原文', async () => {
@@ -281,10 +390,13 @@ describe('AI 技能上传引导弹窗', () => {
     const wrapper = mountUpload();
     await flushPromises();
 
-    expect(wrapper.findAll('li')).toHaveLength(8);
+    expect(wrapper.findAll('li')).toHaveLength(16);
     expect(wrapper.text()).toContain('ZIP 格式要求');
+    expect(wrapper.text()).toContain('可选元数据字段');
+    expect(wrapper.text()).toContain('bound_tools');
     expect(wrapper.text()).toContain('SKILL.md 示例');
     expect(wrapper.find('.upload-example').text()).toContain('report-helper');
+    expect(wrapper.find('.upload-example').text()).toContain('bound_tools');
 
     const copyButton = wrapper
       .findAll('button')

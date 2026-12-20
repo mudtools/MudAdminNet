@@ -5,6 +5,8 @@ import type {
   AiSkillBindInfo,
   AiSkillEditPayload,
   AiSkillListQuery,
+  AiSkillMetrics,
+  AiSkillMetricsQuery,
   AiSkillReference,
   AiSkillResourceContent,
   AiSkillRollbackPayload,
@@ -57,6 +59,13 @@ export function aiSkillResourceContent(versionId: ID, path: string) {
     `${Api.versions}/${versionId}/resources`,
     { params: { path } },
   );
+}
+
+/** 技能效果指标（默认全区间；时间区间走 params，后端按半开 [begin, end) 解释） */
+export function aiSkillMetrics(skillId: ID, query?: AiSkillMetricsQuery) {
+  return runtime.http.get<AiSkillMetrics>(`${Api.root}/${skillId}/metrics`, {
+    params: query?.params,
+  });
 }
 
 /** 技能全部版本引用影响面（含归档引用） */

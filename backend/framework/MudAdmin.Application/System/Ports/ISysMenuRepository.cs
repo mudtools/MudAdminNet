@@ -35,4 +35,7 @@ public interface ISysMenuRepository
 
     /// <summary>清理菜单的角色授权关联（源 roleMenuMapper.deleteByMenuIds）</summary>
     Task<int> DeleteRoleLinksAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
+
+    /// <summary>列出全部启用菜单的非空权限标识（去重；技能元数据依赖校验用）</summary>
+    Task<IReadOnlySet<string>> ListPermissionsAsync(CancellationToken ct = default);
 }

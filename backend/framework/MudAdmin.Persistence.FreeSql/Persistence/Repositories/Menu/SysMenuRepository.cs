@@ -2,6 +2,7 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
@@ -105,6 +106,17 @@ public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
 
         var delete = fsql.Delete<SysRoleMenu>();
         return await delete.Where(a => idArray.Contains(a.MenuId)).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<IReadOnlySet<string>> ListPermissionsAsync(CancellationToken ct = default)
+    {
+        var rows = await ScopedSelect()
+            .Where(a => a.Status == SystemConstants.Normal && a.Perms != null && a.Perms != "")
+            .ToListAsync(a => new { a.Perms }, ct);
+        return rows
+            .Select(row => row.Perms!)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     private IInsert<SysMenu> Insert(SysMenu entity)

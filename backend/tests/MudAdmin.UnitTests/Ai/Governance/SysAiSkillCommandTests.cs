@@ -11,6 +11,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.UnitTests.Testing.TestDoubles;
 
 using NSubstitute;
 
@@ -80,12 +81,14 @@ public sealed class SysAiSkillCommandTests
             Options.Create(new OssOptions()),
             TimeProvider.System,
             NullLogger<AiSkillPackageStore>.Instance);
+        var dependencies = new AiSkillDependencyValidatorDouble();
         return new AiSkillVersionPublisher(
             Substitute.For<ISysAiSkillRepository>(),
             Substitute.For<ISysAiSkillVersionRepository>(),
             packageStore,
             Substitute.For<IAiSkillCatalog>(),
             new AiSkillReferenceGuard(Substitute.For<IAiAgentSkillStore>()),
+            dependencies.Validator,
             TimeProvider.System);
     }
 

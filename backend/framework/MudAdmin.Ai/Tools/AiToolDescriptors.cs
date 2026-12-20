@@ -23,6 +23,10 @@ internal static class AiToolDescriptors
     public static AiToolDescriptor Skill(string skillName, string toolName, string description)
         => Create(toolName, "技能", AiToolKeys.Skill(skillName), description, requiresGrant: true);
 
+    /// <summary>技能资源读取工具：授权键全端恒定，与具体技能解耦，保证零启用技能时也可被授权。</summary>
+    public static AiToolDescriptor SkillResource(string toolName, string description)
+        => Create(toolName, "技能", AiToolKeys.SkillResourceRead, description, requiresGrant: true);
+
     public static AiToolDescriptor Mcp(string serverId, AIFunction function)
         => Create(function.Name, "MCP", AiToolKeys.Mcp(serverId, function.Name),
             function.Description ?? string.Empty, requiresGrant: true);

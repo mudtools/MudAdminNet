@@ -56,6 +56,7 @@
   "gotIt": "知道了",
   "publishTitle": "发布智能体",
   "publishWarningsTip": "发布后以下问题可能影响召回效果，是否继续？",
+  "publishGrantTool": "前往工具授权",
   "publishConfirm": "将「{name}」的当前草稿发布到助手端？发布后助手页下拉立即可见。",
   "tabBasic": "基础信息",
   "tabRuntime": "运行配置",

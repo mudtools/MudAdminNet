@@ -49,6 +49,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolSource, SchedulingToolSource>();
         services.AddScoped<IAiToolSource, SubAgentToolSource>();
         services.AddScoped<IAiToolSource, SkillToolSource>();
+        // 技能资源读取：恒定登记（不依赖是否存在启用技能），保证授权页可授权；
+        // 运行期按 skill:read-resource + 具体技能授权键双重校验
+        services.AddScoped<IAiToolSource, SkillResourceToolSource>();
         services.AddScoped<IAiToolSource, McpToolSource>();
         // 工具目录：唯一合并、授权过滤与预算裁剪点（对话编排/运行时信息/授权页共用）
         services.AddScoped<AiToolCatalog>();

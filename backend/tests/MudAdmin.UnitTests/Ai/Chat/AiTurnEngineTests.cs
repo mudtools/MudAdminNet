@@ -55,7 +55,9 @@ public sealed class AiTurnEngineTests
                     UserId = 7,
                     SessionId = prep.SessionId,
                     Proposals = new AiToolProposalState(),
-                    DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions())
+                    DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
+                    SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
+                    SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>()
                 },
                 ToolBudget = new AiToolTurnBudget(new AiToolRuntimeOptions()),
                 SubContext = subContext,

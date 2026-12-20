@@ -6,8 +6,9 @@ namespace MudAdmin.Application.System;
 /// <summary>技能启停入参（状态只在技能资产层）。</summary>
 public sealed record AiSkillStatusBo(long[] Ids, string Status);
 
-/// <summary>在线编辑 SKILL.md 入参（基于当前最新版本生成新版本）。</summary>
-public sealed record AiSkillEditBo(long BaseVersionId, string Description, string Content, string? Remark = null);
+/// <summary>在线编辑 SKILL.md 入参（基于当前最新版本生成新版本；元数据为空表示继承基准版本）。</summary>
+public sealed record AiSkillEditBo(long BaseVersionId, string Description, string Content, string? Remark = null,
+    AiSkillMetadataDto? Metadata = null);
 
 /// <summary>回滚技能入参（把目标历史版本复制为当前最新版本之后的新版本）。</summary>
 public sealed record AiSkillRollbackBo(long BaseVersionId, long TargetVersionId, string? Remark = null);
@@ -38,7 +39,8 @@ public sealed record UploadAiSkillCommand(string OriginalName, string? ContentTy
 
 /// <summary>在线编辑 SKILL.md：保留资源条目，重建 ZIP 并生成递增的新版本（来源 Edit）。</summary>
 public sealed record CreateAiSkillVersionCommand(long SkillId, long BaseVersionId, string Description,
-    string Content, string? Remark) : ICommand<AiSkillVersionDetailVo>, ITransactionalCommand, ICompensatingCommand
+    string Content, string? Remark = null, AiSkillMetadataDto? Metadata = null)
+    : ICommand<AiSkillVersionDetailVo>, ITransactionalCommand, ICompensatingCommand
 {
     private Func<Task>? _compensation;
 

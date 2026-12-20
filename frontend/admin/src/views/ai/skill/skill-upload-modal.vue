@@ -34,6 +34,17 @@ const RULE_KEYS = [
   'uploadRule8',
 ] as const;
 
+const METADATA_KEYS = [
+  'uploadMetaVersion',
+  'uploadMetaTags',
+  'uploadMetaIntents',
+  'uploadMetaPriority',
+  'uploadMetaBoundTools',
+  'uploadMetaRequiredPermissions',
+  'uploadMetaMcpServerIds',
+  'uploadMetaVariables',
+] as const;
+
 const visible = computed({
   get: () => props.open,
   set: (value: boolean) => emit('update:open', value),
@@ -235,6 +246,20 @@ async function submit() {
           :placeholder="$t('pages.ai.skill.changeNotePlaceholder')"
           :rows="2"
         />
+      </div>
+
+      <div class="flex flex-col gap-2 rounded border p-3">
+        <div class="font-medium">
+          {{ $t('pages.ai.skill.uploadMetaTitle') }}
+        </div>
+        <p class="text-muted-foreground text-xs">
+          {{ $t('pages.ai.skill.uploadMetaHint') }}
+        </p>
+        <ul class="text-muted-foreground list-disc space-y-1 pl-5 text-xs">
+          <li v-for="key in METADATA_KEYS" :key="key">
+            {{ $t(`pages.ai.skill.${key}`) }}
+          </li>
+        </ul>
       </div>
 
       <div class="flex flex-col gap-2 rounded border p-3">

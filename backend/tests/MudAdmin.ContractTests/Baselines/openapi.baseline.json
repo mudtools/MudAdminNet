@@ -1269,6 +1269,17 @@
         "200"
       ]
     },
+    "GET /ai/skill/{skillId}/metrics": {
+      "parameters": [
+        "path:skillId",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/skill/{skillId}/references": {
       "parameters": [
         "path:skillId"
@@ -7746,7 +7757,25 @@
       "baseVersionId": "any",
       "description": "string",
       "content": "string",
-      "remark": "string?"
+      "remark": "string?",
+      "metadata": "oneOf($ref:AiSkillMetadataDto|null)"
+    },
+    "AiSkillMetadataDto": {
+      "version": "string?",
+      "tags": "array<string>",
+      "intents": "array<string>",
+      "priority": "union(integer|string)",
+      "boundTools": "array<string>",
+      "requiredPermissions": "array<string>",
+      "mcpServerIds": "array<string>",
+      "variables": "array<string>"
+    },
+    "AiSkillMetricsVo": {
+      "skillId": "any",
+      "loadCount": "union(integer|string)",
+      "sessionCount": "union(integer|string)",
+      "guidedToolCallCount": "union(integer|string)",
+      "trimmedCount": "union(integer|string)"
     },
     "AiSkillReferenceVo": {
       "agentId": "any",
@@ -7800,7 +7829,8 @@
       "createBy": "any",
       "isLatest": "boolean",
       "activeReferenceCount": "union(integer|string)",
-      "resourceDetails": "array<$ref:AiSkillResourceSummary>"
+      "resourceDetails": "array<$ref:AiSkillResourceSummary>",
+      "metadata": "oneOf($ref:AiSkillMetadataDto|null)"
     },
     "AiSkillVersionVo": {
       "id": "any",
@@ -9811,6 +9841,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiSessionTurnsResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiSkillMetricsVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSkillMetricsVo|null)",
       "errorCode": "string?"
     },
     "ROfAiSkillResourceContentVo": {

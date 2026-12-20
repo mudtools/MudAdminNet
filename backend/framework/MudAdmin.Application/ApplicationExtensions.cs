@@ -47,7 +47,11 @@ public static class ApplicationExtensions
         services.AddScoped<IKnowledgeFileWriter, KnowledgeFileWriter>();
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
         services.AddScoped<AiSkillPackageStore>();
+        // AI 适配器只依赖端口，不直接依赖应用层具体类（DI 冒烟与授权页装配因此自洽）
+        services.AddScoped<Ai.Ports.IAiSkillPackageReader>(
+            provider => provider.GetRequiredService<AiSkillPackageStore>());
         services.AddScoped<AiSkillReferenceGuard>();
+        services.AddScoped<AiSkillDependencyValidator>();
         services.AddScoped<AiSkillVersionPublisher>();
 
         // 上下文预算/压缩算法（纯函数）：AI 会话存储（持久化侧）经此端口复用同一口径，避免算法下沉到适配器
