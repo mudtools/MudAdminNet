@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DocumentPreviewModal from '../list/document-preview-modal.vue';
 import SharePreviewModal from '../public-share/share-preview-modal.vue';
-import RecyclePreviewModal from '../recycle/recycle-preview-modal.vue';
 
 const modals = vi.hoisted(() => ({
   options: [] as Record<string, any>[],
@@ -52,7 +51,16 @@ const document = {
 
 const cases = [
   ['文档列表', DocumentPreviewModal, '文档预览', { document }],
-  ['回收站', RecyclePreviewModal, '回收站文档预览', { document }],
+  [
+    '回收站',
+    DocumentPreviewModal,
+    '回收站文档预览',
+    {
+      document,
+      recycled: true,
+      titleKey: 'pages.document.recycle.previewTitle',
+    },
+  ],
   [
     '公开分享',
     SharePreviewModal,
@@ -103,4 +111,36 @@ describe('文档预览弹窗标题栏', () => {
       wrapper.unmount();
     },
   );
+});
+
+describe('预览弹窗下载权限位', () => {
+  beforeEach(() => {
+    modals.options.length = 0;
+    modals.payload = {};
+  });
+
+  it('canDownload 为 false 时不渲染标题栏下载按钮', async () => {
+    modals.payload = { canDownload: false, document };
+    const wrapper = mount(DocumentPreviewModal);
+
+    const options = modals.options.at(-1);
+    options?.onOpenChange?.(true);
+    await nextTick();
+
+    expect(wrapper.find('.modal-header').text()).toContain('用户数据.xlsx');
+    expect(wrapper.find('button[aria-label="下载"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('canDownload 缺省或为 true 时保留下载入口', async () => {
+    modals.payload = { document };
+    const wrapper = mount(DocumentPreviewModal);
+
+    const options = modals.options.at(-1);
+    options?.onOpenChange?.(true);
+    await nextTick();
+
+    expect(wrapper.find('button[aria-label="下载"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
 });

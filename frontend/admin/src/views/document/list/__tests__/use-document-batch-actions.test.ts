@@ -175,4 +175,63 @@ describe('文档批量操作', () => {
     batch.handleBatchAction('move');
     expect(openMove).toHaveBeenCalledWith(['1', '2']);
   });
+  it('批量删除过滤缺少删除权限的行并提示跳过数量', async () => {
+    const restricted = makeRow('2');
+    restricted.allowedActions = ['view'];
+    const { batch } = createBatch({
+      getSelectedRows: vi.fn(() => [makeRow('1'), restricted]),
+    });
+
+    await batch.handleBatchRemove();
+
+    expect(message.warning).toHaveBeenCalledWith(
+      'pages.document.list.batchSkippedInoperable',
+    );
+    expect(api.documentRemove).toHaveBeenCalledWith(['1']);
+    expect(message.success).toHaveBeenCalledWith(
+      'pages.document.list.batchRemoveSuccess',
+    );
+  });
+
+  it('选中行全部不可删除时拦截请求', async () => {
+    const restricted = makeRow('1');
+    restricted.allowedActions = ['view'];
+    const other = makeRow('2');
+    other.allowedActions = ['download'];
+    const { batch, clearSelection } = createBatch({
+      getSelectedRows: vi.fn(() => [restricted, other]),
+    });
+
+    await batch.handleBatchRemove();
+
+    expect(message.warning).toHaveBeenCalled();
+    expect(api.documentRemove).not.toHaveBeenCalled();
+    expect(clearSelection).not.toHaveBeenCalled();
+  });
+
+  it('批量分享只透传可分享行', () => {
+    const restricted = makeRow('2');
+    restricted.allowedActions = ['view'];
+    const allowed = makeRow('1');
+    const { batch, openShare } = createBatch({
+      getSelectedRows: vi.fn(() => [allowed, restricted]),
+    });
+
+    batch.handleBatchAction('share');
+
+    expect(openShare).toHaveBeenCalledWith([allowed]);
+  });
+
+  it('批量转移只透传可编辑行', () => {
+    const restricted = makeRow('2');
+    restricted.allowedActions = ['view'];
+    const { batch, openMove } = createBatch({
+      getSelectedRows: vi.fn(() => [makeRow('1'), restricted]),
+    });
+
+    batch.handleBatchAction('move');
+
+    expect(openMove).toHaveBeenCalledWith(['1']);
+  });
 });
+

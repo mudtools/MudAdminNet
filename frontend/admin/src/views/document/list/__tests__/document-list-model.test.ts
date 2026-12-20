@@ -5,10 +5,14 @@ import type { DocumentPermissionFlags } from '../document-list-model';
 import { describe, expect, it } from 'vitest';
 
 import {
+  BATCH_ROW_ACTION,
   buildDocumentQuery,
+  canBatchSelect,
+  createDocumentActions,
   createDocumentPermissions,
   getRowActionItems,
   isAllowed,
+  PRIMARY_ACTION_KEYS,
 } from '../document-list-model';
 
 const t = (key: string) => key;
@@ -116,4 +120,103 @@ describe('文档列表模型', () => {
       'status',
     );
   });
+  it('动作模型：全权限已发布文档产出完整动作序列', () => {
+    const allFlags: DocumentPermissionFlags = {
+      canAddCategory: true,
+      canArchive: true,
+      canDownload: true,
+      canEdit: true,
+      canList: true,
+      canPreview: true,
+      canPublish: true,
+      canRemove: true,
+      canSetPermission: true,
+      canShare: true,
+      canUpload: true,
+    };
+
+    expect(
+      createDocumentActions(makeRecord({ status: 'Published' }), allFlags, t).map(
+        (item) => item.key,
+      ),
+    ).toEqual([
+      'preview',
+      'download',
+      'edit',
+      'status',
+      'share',
+      'permission',
+      'knowledge',
+      'remove',
+    ]);
+  });
+
+  it('动作模型：表格主操作与更多菜单拼回完整集合（单一来源）', () => {
+    const allFlags: DocumentPermissionFlags = {
+      canAddCategory: true,
+      canArchive: true,
+      canDownload: true,
+      canEdit: true,
+      canList: true,
+      canPreview: true,
+      canPublish: true,
+      canRemove: true,
+      canSetPermission: true,
+      canShare: true,
+      canUpload: true,
+    };
+    const record = makeRecord({ status: 'Draft' });
+    const full = createDocumentActions(record, allFlags, t);
+    const primary = full.filter((item) =>
+      (PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
+    );
+    const more = getRowActionItems(record, allFlags, t);
+
+    expect(primary.map((item) => item.key)).toEqual(['preview', 'download', 'edit']);
+    expect(more.map((item) => item?.key)).toEqual(
+      full.filter(
+        (item) =>
+          !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
+      ).map((item) => item.key),
+    );
+  });
+
+  it('动作模型：allowedActions 与功能权限同时缺失时不产出动作', () => {
+    const restrictedFlags: DocumentPermissionFlags = {
+      canAddCategory: false,
+      canArchive: false,
+      canDownload: false,
+      canEdit: false,
+      canList: true,
+      canPreview: false,
+      canPublish: false,
+      canRemove: false,
+      canSetPermission: false,
+      canShare: false,
+      canUpload: false,
+    };
+
+    expect(
+      createDocumentActions(
+        makeRecord({ allowedActions: ['view'] }),
+        restrictedFlags,
+        t,
+      ),
+    ).toEqual([]);
+  });
+
+  it('批量勾选资格：任一批量动作可用即可勾选，全不可用禁用', () => {
+    expect(canBatchSelect(makeRecord())).toBe(true);
+    expect(canBatchSelect(makeRecord({ allowedActions: ['view'] }))).toBe(false);
+    expect(
+      canBatchSelect(makeRecord({ allowedActions: ['delete'] })),
+    ).toBe(true);
+    expect(BATCH_ROW_ACTION).toEqual({
+      download: 'download',
+      move: 'edit',
+      remove: 'delete',
+      share: 'share',
+    });
+  });
 });
+

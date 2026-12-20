@@ -9,6 +9,7 @@ enum Api {
   ossDownload = '/resource/oss/download',
   ossInfo = '/resource/oss/listByIds',
   ossList = '/resource/oss/list',
+  ossPresignedUrl = '/resource/oss/presignedUrl',
   ossUpload = '/resource/oss/upload',
   root = '/resource/oss',
 }
@@ -59,16 +60,15 @@ export function ossDownload(ossId: ID) {
 }
 
 /**
- * 在使用浏览器原生下载前检测是否登录
- * 这里的方案为请求一次接口 如果登录超时会走到response的401逻辑
- * 如果没有listByIds的权限 也不会弹出无权限提示
- * 仅仅是为了检测token是否有效使用
- *
- * @returns void
+ * 获取预签名下载地址（短时直链，不含用户令牌；过期默认 1 小时，上限 7 天）
+ * 本地磁盘 provider 会退化为 /upload 静态直链；权限不足或直链不可用时由调用方回退 blob 下载。
+ * @param ossId ossId
+ * @param expireSeconds 过期秒数（可选）
+ * @returns 预签名 URL
  */
-export function checkLoginBeforeDownload() {
-  return runtime.http.get<OssFile[]>(`${Api.ossInfo}/1`, {
-    errorMessageMode: 'none',
+export function ossPresignedUrl(ossId: ID, expireSeconds?: number) {
+  return runtime.http.get<string>(`${Api.ossPresignedUrl}/${ossId}`, {
+    params: expireSeconds ? { expireSeconds } : undefined,
   });
 }
 

@@ -94,8 +94,8 @@ function toQuery(
   };
 }
 
-function handleSearchSubmit() {
-  reload();
+function handleSearchSubmit(data: Record<string, any>) {
+  reload(data);
 }
 
 function handleSearchReset() {

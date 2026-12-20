@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import type {
-  AllowedDocumentAction,
-  DocumentItem,
-  DocumentTag,
-} from '@/api/document/model';
+import type { DocumentItem, DocumentTag } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
 import type { DocumentTranslator } from './document-list-model';
@@ -42,10 +38,11 @@ import {
   buildDocumentQuery,
   getRowActionItems as buildRowActionItems,
   createCardPermissions,
+  createDocumentActions,
   createDocumentPermissions,
   formatDocumentTime,
-  isAllowed as isActionAllowed,
   loadDocumentLookups,
+  PRIMARY_ACTION_KEYS,
 } from './document-list-model';
 import DocumentSearch from './document-search.vue';
 import { useDocumentActions } from './use-document-actions';
@@ -189,19 +186,21 @@ const {
   canDownload,
   canEdit,
   canList,
-  canPreview,
   canRemove,
   canShare,
   canUpload,
 } = permissions;
 const { selectedKeys, setCardSelected } = selection;
 
-function isAllowed(record: DocumentItem, action: AllowedDocumentAction) {
-  return isActionAllowed(record, action);
-}
-
 function getRowActionItems(record: DocumentItem) {
   return buildRowActionItems(record, permissions, t);
+}
+
+/** 表格主操作列：与卡片共用动作模型，仅展示优先级最高的几个键 */
+function getRowPrimaryActions(record: DocumentItem) {
+  return createDocumentActions(record, permissions, t).filter((action) =>
+    (PRIMARY_ACTION_KEYS as readonly string[]).includes(action.key),
+  );
 }
 
 // 知识库导入状态统一取 ai_knowledge_doc_status 字典，未命中回退原始状态值
@@ -361,28 +360,13 @@ onMounted(() => {
             <template #action="{ row }">
               <Space size="small">
                 <Button
-                  v-if="canPreview && isAllowed(row, 'view')"
+                  v-for="action in getRowPrimaryActions(row)"
+                  :key="action.key"
                   size="small"
                   type="link"
-                  @click="openPreview(row)"
+                  @click="handleRowAction(action.key, row)"
                 >
-                  {{ $t('pages.common.preview') }}
-                </Button>
-                <Button
-                  v-if="canDownload && isAllowed(row, 'download')"
-                  size="small"
-                  type="link"
-                  @click="handleDownload(row)"
-                >
-                  {{ $t('pages.common.download') }}
-                </Button>
-                <Button
-                  v-if="canEdit && isAllowed(row, 'edit')"
-                  size="small"
-                  type="link"
-                  @click="openEdit(row)"
-                >
-                  {{ $t('pages.common.edit') }}
+                  {{ action.label }}
                 </Button>
                 <Dropdown
                   v-if="getRowActionItems(row).length"

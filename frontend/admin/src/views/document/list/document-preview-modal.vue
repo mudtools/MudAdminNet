@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { DocumentItem } from '@/api/document/model';
-
 import { computed, ref, shallowRef } from 'vue';
 
 import { documentApi } from '@/api/document';
@@ -15,21 +13,36 @@ import { DownloadOutlined } from '@antdv-next/icons';
 import { useDocumentDownload } from '@mud/documents/preview';
 import { Button, message, Tooltip } from 'antdv-next';
 
-interface DocumentPreviewPayload {
-  canDownload?: boolean;
-  document?: DocumentItem;
+/** 预览目标的最小结构：列表文档与回收站条目共用同一预览壳。 */
+export interface DocumentPreviewTarget {
+  fileSize?: null | number | string;
+  fileSuffix?: string;
+  id: string;
+  name: string;
 }
 
-const current = shallowRef<DocumentItem | null>(null);
+interface DocumentPreviewPayload {
+  canDownload?: boolean;
+  document?: DocumentPreviewTarget;
+  /** 回收站预览：下载走回收站端点 */
+  recycled?: boolean;
+  /** 标题 i18n 键，默认列表预览 */
+  titleKey?: string;
+}
+
+const current = shallowRef<DocumentPreviewTarget | null>(null);
 const canDownloadCurrent = ref(false);
+const recycledCurrent = ref(false);
+const titleKey = ref('pages.document.list.previewTitle');
+const fallbackTitleKey = ref('pages.document.list.previewTitle');
 
 /** 标题栏展示的文件名与「类型 · 体积」摘要 */
 const header = computed(() =>
   current.value
     ? documentPreviewHeaderInfo(
-        documentDownloadName(current.value.name, current.value.fileSuffix),
-        current.value.fileSuffix,
-        current.value.fileSize,
+        documentDownloadName(current.value.name, current.value.fileSuffix ?? ''),
+        current.value.fileSuffix ?? '',
+        current.value.fileSize ?? undefined,
       )
     : { fileName: '', meta: '' },
 );
@@ -40,6 +53,7 @@ const { download, downloading } = useDocumentDownload({
   fileName: () => header.value.fileName,
   fileSuffix: () => current.value?.fileSuffix,
   notifyError: (text) => message.error(text),
+  recycled: () => recycledCurrent.value,
   save: (blob, name) => downloadFileFromBlob({ fileName: name, source: blob }),
 });
 
@@ -55,26 +69,32 @@ const [BasicModal, modalApi] = useVbenModal({
     current.value = payload.document ?? null;
     // 未传权限位时保持旧行为（按已获预览权限展示下载），列表会显式传入计算结果。
     canDownloadCurrent.value = payload.canDownload ?? true;
+    recycledCurrent.value = payload.recycled ?? false;
+    titleKey.value = payload.titleKey ?? 'pages.document.list.previewTitle';
+    fallbackTitleKey.value = recycledCurrent.value
+      ? 'pages.document.recycle.previewFallback'
+      : 'pages.document.list.previewTitle';
     return null;
   },
   onClosed() {
     current.value = null;
+    recycledCurrent.value = false;
   },
 });
 </script>
 
 <template>
-  <BasicModal :title="$t('pages.document.list.previewTitle')">
+  <BasicModal :title="$t(titleKey)">
     <template #title>
       <span class="text-muted-foreground shrink-0 text-xs">
-        {{ $t('pages.document.list.previewTitle') }}
+        {{ $t(titleKey) }}
       </span>
       <span class="bg-border h-4 w-px shrink-0"></span>
       <span
         class="min-w-0 truncate text-sm font-medium"
         :title="header.fileName"
       >
-        {{ header.fileName || $t('pages.document.list.previewTitle') }}
+        {{ header.fileName || $t(fallbackTitleKey) }}
       </span>
       <span v-if="header.meta" class="text-muted-foreground shrink-0 text-xs">
         {{ header.meta }}
@@ -100,8 +120,9 @@ const [BasicModal, modalApi] = useVbenModal({
       v-if="current"
       :document-id="current.id"
       :file-name="header.fileName"
-      :file-size="current.fileSize"
+      :file-size="current.fileSize ?? undefined"
       :file-suffix="current.fileSuffix"
+      :recycled="recycledCurrent"
     />
   </BasicModal>
 </template>

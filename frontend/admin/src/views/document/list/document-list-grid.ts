@@ -10,7 +10,7 @@ import {
 } from '@/components/vxe-table';
 
 import { columns } from './data';
-import { buildDocumentQuery } from './document-list-model';
+import { buildDocumentQuery, canBatchSelect } from './document-list-model';
 
 export interface DocumentListGridSource {
   searchFormRef: Ref<undefined | VxeTableSearchFormInstance>;
@@ -27,6 +27,8 @@ export function createDocumentListGridOptions(source: DocumentListGridSource) {
   const { searchFormRef, syncChecked, tableLoading } = source;
   return withDefaultVxeGridOptions<DocumentItem>({
     checkboxConfig: {
+      // 完全不可参与批量操作的行禁止勾选，避免选中后整批失败
+      checkMethod: ({ row }) => canBatchSelect(row),
       highlight: true,
       reserve: true,
     },

@@ -2,7 +2,14 @@
 import type { DocumentRecycleItem } from '@/api/document/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -41,8 +48,8 @@ import {
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import documentPreviewModal from '../list/document-preview-modal.vue';
 import { columns } from './data';
-import recyclePreviewModal from './recycle-preview-modal.vue';
 import RecycleSearch from './recycle-search.vue';
 
 defineOptions({ name: 'DocumentRecycle' });
@@ -129,8 +136,9 @@ const { query, reload } = useTableQuery(
   syncSelectionFromGrid,
 );
 
-const [RecyclePreviewModal, recyclePreviewModalApi] = useVbenModal({
-  connectedComponent: recyclePreviewModal,
+// 回收站预览与列表共用同一预览壳，仅通过 recycled / 标题键区分
+const [DocumentPreviewModal, documentPreviewModalApi] = useVbenModal({
+  connectedComponent: documentPreviewModal,
 });
 
 function getGridSelectedRows() {
@@ -175,8 +183,12 @@ function handleSearchReset() {
 }
 
 function openPreview(record: DocumentRecycleItem) {
-  recyclePreviewModalApi.setData({ document: record });
-  recyclePreviewModalApi.open();
+  documentPreviewModalApi.setData({
+    document: record,
+    recycled: true,
+    titleKey: 'pages.document.recycle.previewTitle',
+  });
+  documentPreviewModalApi.open();
 }
 
 async function handleDownload(record: DocumentRecycleItem) {
@@ -291,6 +303,10 @@ async function handleClear() {
   }
 }
 
+/** 当前时间基准：60s 刷新一次，保证跨天/停留时剩余天数与分享页口径一致。 */
+const now = ref(Date.now());
+let timer: number | undefined;
+
 /** 剩余保留天数：0 表示已到期，等待后台清理。 */
 function remainingDays(deletedTime: string): null | number {
   if (retentionDays.value <= 0 || !deletedTime) {
@@ -300,7 +316,7 @@ function remainingDays(deletedTime: string): null | number {
     new Date(deletedTime).getTime() + retentionDays.value * 24 * 60 * 60 * 1000;
   return Math.max(
     0,
-    Math.ceil((expireAt - Date.now()) / (24 * 60 * 60 * 1000)),
+    Math.ceil((expireAt - now.value) / (24 * 60 * 60 * 1000)),
   );
 }
 
@@ -320,6 +336,13 @@ function formatTime(value?: null | string) {
 onMounted(() => {
   void loadCategories();
   void loadPolicy();
+  timer = window.setInterval(() => {
+    now.value = Date.now();
+  }, 60_000);
+});
+
+onBeforeUnmount(() => {
+  window.clearInterval(timer);
 });
 </script>
 
@@ -468,6 +491,6 @@ onMounted(() => {
         </div>
       </div>
     </Spin>
-    <RecyclePreviewModal />
+    <DocumentPreviewModal />
   </Page>
 </template>
