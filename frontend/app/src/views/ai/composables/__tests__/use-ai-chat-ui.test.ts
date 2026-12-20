@@ -416,24 +416,6 @@ describe('useAiChatUi', () => {
     expect(get().isReasoningOpen(must(bubbles[0]))).toBe(true);
   });
 
-  it('回车发送：组字期间放过，普通回车阻止默认行为', async () => {
-    const stubs = makeStubs();
-    const { get } = mount(stubs);
-    await vi.waitFor(() => expect(stubs.runtime.loadConfig).toHaveBeenCalled());
-    get().draft.value = '问题';
-    const composing = { isComposing: true, preventDefault: vi.fn() };
-    get().handleEnter(composing as unknown as KeyboardEvent);
-    expect(composing.preventDefault).not.toHaveBeenCalled();
-    expect(stubs.chat.send).not.toHaveBeenCalled();
-
-    const plain = { isComposing: false, preventDefault: vi.fn() };
-    await get().handleEnter(plain as unknown as KeyboardEvent);
-    expect(plain.preventDefault).toHaveBeenCalled();
-    await vi.waitFor(() =>
-      expect(stubs.chat.send).toHaveBeenCalledWith('问题', []),
-    );
-  });
-
   it('复制文本成功提示', async () => {
     vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce(undefined);
     const stubs = makeStubs();

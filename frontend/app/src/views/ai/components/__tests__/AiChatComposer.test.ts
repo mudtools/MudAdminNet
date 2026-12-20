@@ -136,14 +136,17 @@ describe('AiChatComposer', () => {
     expect(picked).toHaveBeenCalledTimes(2);
   });
 
-  it('回车抛 enter 事件，供外层决定是否发送', async () => {
-    const enter = vi.fn();
-    const { root } = await mount({}, { onEnter: enter });
-    const event = new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' });
-    (root.querySelector('textarea') as HTMLTextAreaElement).dispatchEvent(
-      event,
-    );
-    expect(enter).toHaveBeenCalledWith(event);
+  it('回车保留换行路径，发送仅走按钮', async () => {
+    const { root } = await mount();
+    const field = root.querySelector('textarea') as HTMLTextAreaElement;
+    const event = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Enter',
+    });
+    field.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(field.placeholder).toContain('点击发送');
   });
 
   it('暴露的 field 指向真实 textarea', async () => {

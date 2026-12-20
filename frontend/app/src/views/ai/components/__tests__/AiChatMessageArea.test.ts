@@ -148,9 +148,12 @@ describe('AiChatMessageArea', () => {
     expect(
       must(bubbles[0]).querySelector('.ai-bubble__role')?.textContent?.trim(),
     ).toBe('我');
-    expect(must(bubbles[0]).querySelectorAll('.ai-bubble__btn')).toHaveLength(
-      0,
-    );
+    // 最后一条用户消息仍保留复制与编辑入口（即使其后已有助手回复）
+    expect(
+      [...must(bubbles[0]).querySelectorAll('.ai-bubble__btn')].map((btn) =>
+        btn.getAttribute('aria-label'),
+      ),
+    ).toEqual(['复制提问', '编辑问题']);
     expect(
       must(bubbles[0]).querySelector('[aria-label="保存为文档"]'),
     ).toBeNull();
@@ -174,11 +177,15 @@ describe('AiChatMessageArea', () => {
     expect(handlers.onRegenerate).toHaveBeenCalled();
   });
 
-  it('仅最后一条用户消息可编辑，保存后抛 editResend', async () => {
+  it('仅最后一条用户消息可编辑（助手回复后仍可编辑），保存后抛 editResend', async () => {
     const user1 = { content: '第一问', id: 'u1', role: 'user' };
     const user2 = { content: '第二问', id: 'u2', role: 'user' };
+    const assistant = { content: '回答', id: 'a1', role: 'assistant' };
     const handlers = { onEditResend: vi.fn() };
-    const { root } = await mount({ messages: [user1, user2] }, handlers);
+    const { root } = await mount(
+      { messages: [user1, user2, assistant] },
+      handlers,
+    );
     const bubbles = [...root.querySelectorAll('.ai-bubble')];
     expect(
       must(bubbles[0]).querySelector('[aria-label="编辑问题"]'),

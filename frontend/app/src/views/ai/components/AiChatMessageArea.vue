@@ -48,9 +48,20 @@ function isLastAssistant(bubble: AiChatBubble) {
   );
 }
 
-/** 编辑重发：仅最后一条用户消息可改写，流式中不提供 */
+const lastUserId = computed(
+  () => [...props.messages].reverse().find((item) => item.role === 'user')?.id,
+);
+
+/** 编辑重发：仅最后一条用户消息可改写（即使后面已有助手回复），流式中不提供 */
 function isEditable(bubble: AiChatBubble) {
-  return bubble.role === 'user' && isLastMessage(bubble) && !props.streaming;
+  return (
+    bubble.role === 'user' && bubble.id === lastUserId.value && !props.streaming
+  );
+}
+
+/** 操作条：最后一条消息常显；最后一条用户消息也要常显（保证编辑入口可达） */
+function showActions(bubble: AiChatBubble) {
+  return isLastMessage(bubble) || bubble.id === lastUserId.value;
 }
 
 const editingId = ref('');
@@ -213,7 +224,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
         {{ t('pages.app.ai.message.stopped') }}
       </p>
       <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
-      <div v-if="isLastMessage(bubble)" class="ai-bubble__actions">
+      <div v-if="showActions(bubble)" class="ai-bubble__actions">
         <button
           class="ai-bubble__btn"
           :aria-label="

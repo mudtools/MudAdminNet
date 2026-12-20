@@ -13,7 +13,6 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  enter: [event: KeyboardEvent];
   picked: [files: File[]];
   send: [];
   stop: [];
@@ -69,7 +68,6 @@ defineExpose({ field, pickFile });
       maxlength="8000"
       :placeholder="t('pages.app.ai.composer.placeholder')"
       rows="1"
-      @keydown.enter.exact="emit('enter', $event)"
     />
     <button
       v-if="streaming"

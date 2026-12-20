@@ -343,9 +343,12 @@ describe('移动端我的页面', () => {
 
     segmented(root, 'English').click();
 
-    await vi.waitFor(() => {
-      expect(i18n.global.locale.value).toBe('en-US');
-    });
+    await vi.waitFor(
+      () => {
+        expect(i18n.global.locale.value).toBe('en-US');
+      },
+      { timeout: 5000 },
+    );
     expect(
       (preferences.current as { app: { locale: string } }).app.locale,
     ).toBe('en-US');

@@ -257,13 +257,6 @@ export function useAiChatUi(
     });
   }
 
-  /** 回车发送、Shift+回车换行；输入法组字期间的回车交给输入法 */
-  function handleEnter(event: KeyboardEvent) {
-    if (event.isComposing) return;
-    event.preventDefault();
-    void handleSend();
-  }
-
   onMounted(async () => {
     await runtime.loadConfig();
     if (runtime.enabled.value) {
@@ -313,7 +306,6 @@ export function useAiChatUi(
     ...actions,
     stop,
     pickFile,
-    handleEnter,
     resizeComposer,
     scrollToBottom,
     isNearBottom,

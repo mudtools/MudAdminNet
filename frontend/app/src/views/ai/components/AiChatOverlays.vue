@@ -66,10 +66,19 @@ const {
   saveFormat,
   saveTables,
   saveTitle,
-  selectAgent,
   selectModel,
   submitSaveDocument,
 } = props.ui;
+
+/** 选择智能体后关闭弹层：切换成功或点回当前智能体；取消确认时保持弹层 */
+async function handleSelectAgent(
+  agentId: Parameters<UiFlow['selectAgent']>[0],
+) {
+  await props.ui.selectAgent(agentId);
+  if (String(agentId) === String(props.chat.agentId.value)) {
+    agentOpen.value = false;
+  }
+}
 </script>
 
 <template>
@@ -91,7 +100,7 @@ const {
     v-model="agentOpen"
     :active-agent-id="chat.agentId.value"
     :agents="agents"
-    @select="selectAgent"
+    @select="handleSelectAgent"
   />
   <AiChatModelSheet
     v-model="modelOpen"

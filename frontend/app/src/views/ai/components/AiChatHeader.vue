@@ -62,7 +62,7 @@ defineEmits<{
     }}</span>
     <div class="ai-toolbar__right">
       <button
-        v-if="canSwitchModel"
+        v-if="modelLocked || canSwitchModel"
         class="ai-toolbar__btn"
         type="button"
         :aria-label="

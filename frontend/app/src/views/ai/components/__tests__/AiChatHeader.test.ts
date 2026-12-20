@@ -104,9 +104,9 @@ describe('AiChatHeader', () => {
     expect(events.openModels).toHaveBeenCalled();
   });
 
-  it('智能体锁定模型时按钮禁用并展示锁定文案', () => {
+  it('智能体锁定模型时按钮仍展示、禁用并给出锁定文案', () => {
     const { root } = mount({
-      canSwitchModel: true,
+      canSwitchModel: false,
       currentModelName: 'GPT',
       modelLocked: true,
     });

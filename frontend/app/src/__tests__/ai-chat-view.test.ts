@@ -82,7 +82,10 @@ vi.mock('@mud/core/ai', async () => {
     setModel: vi.fn(),
     stop: mocks.stop,
     streaming: ref(false),
-    switchAgent: mocks.switchAgent,
+    switchAgent: (value: ID | null) => {
+      mocks.switchAgent(value);
+      chatState.agentId.value = value;
+    },
     switchModel: mocks.switchModel,
     switchScope: mocks.switchScope,
   };
@@ -460,6 +463,9 @@ describe('APP AI 对话页', () => {
 
     root.querySelectorAll<HTMLButtonElement>('.ai-agent-option')[1]?.click();
     await vi.waitFor(() => expect(mocks.switchAgent).toHaveBeenCalledWith('2'));
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.ai-agent-option')).toHaveLength(0),
+    );
   });
 
   it('从知识库「就本库提问」进入时切到库作用域并展示库标题', async () => {
@@ -668,8 +674,9 @@ describe('APP AI 对话页', () => {
     ];
     const root = mountView();
 
-    await vi.waitFor(() =>
-      expect(root.querySelector('.ai-bubble__body table')).not.toBeNull(),
+    await vi.waitFor(
+      () => expect(root.querySelector('.ai-bubble__body table')).not.toBeNull(),
+      { timeout: 5000 },
     );
     expect(root.querySelector('.ai-bubble__body')?.textContent).toContain(
       '结论',

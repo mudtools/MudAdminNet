@@ -125,6 +125,169 @@ describe('useAiRuntime', () => {
     expect(chat.setAgent).toHaveBeenCalledWith('a9');
   });
 
+  it('默认智能体绑定模型优先于用户偏好作为初始模型', async () => {
+    const chat = makeChat();
+    chat.modelKey.value = '';
+    chat.setAgent.mockImplementation((value: null | string) => {
+      chat.agentId.value = value;
+    });
+    chat.setModel.mockImplementation((key: string) => {
+      chat.modelKey.value = key;
+    });
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          agents: [
+            {
+              agentId: 'a1',
+              allowModelOverride: true,
+              modelKey: 'm1',
+              name: '绑定智能体',
+            },
+          ],
+          defaultAgentId: 'a1',
+          defaultModelKey: 'm2',
+          userDefaultModelKey: 'm2',
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().agentBoundModelKey.value).toBe('m1'));
+    expect(chat.setModel).toHaveBeenCalledWith('m1');
+    expect(get().effectiveModelKey.value).toBe('m1');
+    expect(get().modelOverridden.value).toBe(false);
+  });
+
+  it('切换模型与恢复默认后同步「我的默认」标注', async () => {
+    const chat = makeChat();
+    chat.setModel.mockImplementation((key: string) => {
+      chat.modelKey.value = key;
+    });
+    mocks.switchModel.mockImplementation(async (key: string) => {
+      chat.modelKey.value = key;
+    });
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(configWith()),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().config.value?.enabled).toBe(true));
+    await expect(get().selectModel('m2')).resolves.toBe(true);
+    expect(get().config.value?.userDefaultModelKey).toBe('m2');
+    expect(
+      get().modelOptions.value.find((item) => item.modelKey === 'm2')?.source,
+    ).toBe('user');
+
+    chat.agentId.value = 'a1';
+    chat.modelKey.value = 'm2';
+    const loaded = get().config.value;
+    if (!loaded) throw new Error('缺少已加载的配置');
+    loaded.agents = [
+      {
+        agentId: 'a1',
+        allowModelOverride: true,
+        modelKey: 'm1',
+        name: '绑定智能体',
+      },
+    ] as never;
+    await expect(get().restoreModel()).resolves.toBe(true);
+    expect(get().config.value?.userDefaultModelKey).toBe('m1');
+  });
+
+  it('切换智能体后模型回落新智能体绑定模型', async () => {
+    const chat = makeChat();
+    chat.agentId.value = 'a1';
+    chat.modelKey.value = 'm1';
+    chat.setModel.mockImplementation((key: string) => {
+      chat.modelKey.value = key;
+    });
+    mocks.switchAgent.mockImplementation(async (agentId: string) => {
+      chat.agentId.value = agentId;
+    });
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          agents: [
+            {
+              agentId: 'a1',
+              allowModelOverride: true,
+              modelKey: 'm1',
+              name: '一号',
+            },
+            {
+              agentId: 'a2',
+              allowModelOverride: true,
+              modelKey: 'm2',
+              name: '二号',
+            },
+          ],
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().agents.value).toHaveLength(2));
+    mocks.confirm.mockResolvedValueOnce(undefined);
+    await expect(get().selectAgent('a2')).resolves.toBe(true);
+    expect(mocks.switchAgent).toHaveBeenCalledWith('a2');
+    expect(chat.setModel).toHaveBeenCalledWith('m2');
+  });
+
+  it('工具护栏禁用的模型不可选', async () => {
+    const chat = makeChat();
+    const apiImpl = {
+      config: vi.fn().mockResolvedValue(
+        configWith({
+          models: [
+            {
+              displayName: '一',
+              isDefault: false,
+              modelKey: 'm1',
+              supportsTools: true,
+            },
+            {
+              displayName: '纯文本',
+              isDefault: false,
+              modelKey: 'm3',
+              supportsTools: false,
+            },
+          ],
+          tools: ['search'],
+        }),
+      ),
+      myQuota: mocks.myQuota,
+    } as never;
+    const get = mount(
+      (rt) => {
+        void rt.loadConfig();
+      },
+      chat,
+      apiImpl,
+    );
+    await vi.waitFor(() => expect(get().config.value?.enabled).toBe(true));
+    await expect(get().selectModel('m3')).resolves.toBe(false);
+    expect(mocks.switchModel).not.toHaveBeenCalled();
+  });
+
   it('额度刷新用请求序号丢弃过期响应', async () => {
     mocks.myQuota.mockResolvedValue(null);
     const chat = makeChat();
@@ -269,6 +432,7 @@ describe('useAiRuntime', () => {
 
     await expect(get().restoreModel()).resolves.toBe(true);
     expect(mocks.switchModel).toHaveBeenCalledWith('m1');
+    expect(get().config.value?.userDefaultModelKey).toBe('m1');
 
     chat.streaming.value = true;
     await expect(get().restoreModel()).resolves.toBe(false);

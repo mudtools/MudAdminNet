@@ -163,7 +163,6 @@ const {
   citationOpen,
   copyText,
   draft,
-  handleEnter,
   handleNewSession,
   handleQuickSend,
   handleRegenerate,
@@ -274,7 +273,6 @@ const {
         :can-send="canSend"
         :streaming="streaming"
         :uploading="uploading"
-        @enter="handleEnter"
         @picked="handleFilesPicked"
         @send="handleSend"
         @stop="stop"

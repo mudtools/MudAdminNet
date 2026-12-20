@@ -44,7 +44,7 @@
   "composer": {
     "pickAttachmentAria": "Select image or document attachment",
     "inputAria": "Enter your question",
-    "placeholder": "Type your question, press Enter to send...",
+    "placeholder": "Type your question, then tap Send...",
     "stop": "Stop",
     "send": "Send"
   },

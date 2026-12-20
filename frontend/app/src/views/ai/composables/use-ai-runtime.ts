@@ -198,19 +198,19 @@ export function useAiRuntime(
     configError.value = '';
     try {
       config.value = await api.config();
+      const defaultAgent = agents.value.find(
+        (item) => String(item.agentId) === String(config.value?.defaultAgentId),
+      );
+      if (!chat.agentId.value) chat.setAgent(defaultAgent?.agentId ?? null);
       if (!chat.modelKey.value) {
+        // 初始选中：智能体绑定 > 用户偏好 > 系统默认 > 首个启用项（与 PC 端一致）
         chat.setModel(
-          config.value.userDefaultModelKey ??
+          findAgentBoundModelKey(agents.value, chat.agentId.value) ??
+            config.value.userDefaultModelKey ??
             config.value.defaultModelKey ??
             config.value.models[0]?.modelKey ??
             '',
         );
-      }
-      const defaultAgent = agents.value.find(
-        (item) => String(item.agentId) === String(config.value?.defaultAgentId),
-      );
-      if (!chat.agentId.value) {
-        chat.setAgent(defaultAgent?.agentId ?? null);
       }
     } catch (caught) {
       configError.value = errorMessage(caught, deps.network.online);
@@ -235,6 +235,13 @@ export function useAiRuntime(
     }
     deps.invalidateSessionLoad?.();
     await chat.switchAgent(agentId);
+    // 模型跟随智能体：进入新智能体即回落其绑定模型，旧模型不再隐式延续
+    const target =
+      findAgentBoundModelKey(agents.value, agentId) ??
+      config.value?.userDefaultModelKey ??
+      config.value?.defaultModelKey ??
+      config.value?.models[0]?.modelKey;
+    if (target && target !== chat.modelKey.value) chat.setModel(target);
     return true;
   }
 
@@ -258,6 +265,8 @@ export function useAiRuntime(
     if (modelKey === effectiveModelKey.value) {
       return true;
     }
+    const choice = modelChoices.value.find((m) => m.modelKey === modelKey);
+    if (choice?.disabled) return false;
     if (!ensureOnline(deps.network)) {
       return false;
     }
@@ -278,17 +287,19 @@ export function useAiRuntime(
     }
     deps.invalidateSessionLoad?.();
     await chat.switchModel(modelKey);
+    // 偏好已由 switchModel 落库：本地同步「我的默认」标注，避免等下次加载才更新
+    if (config.value) config.value.userDefaultModelKey = modelKey;
     return true;
   }
 
   /** 恢复智能体绑定模型：生成中不提供，避免打断在途流 */
   async function restoreModel(): Promise<boolean> {
     const bound = agentBoundModelKey.value;
-    if (!bound || chat.streaming.value) {
-      return false;
-    }
+    if (!bound || chat.streaming.value) return false;
+    if (effectiveModelKey.value === bound) return false;
     deps.invalidateSessionLoad?.();
     await chat.switchModel(bound);
+    if (config.value) config.value.userDefaultModelKey = bound;
     return true;
   }
 
