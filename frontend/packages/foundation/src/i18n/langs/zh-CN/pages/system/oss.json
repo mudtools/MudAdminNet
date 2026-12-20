@@ -1,5 +1,6 @@
 {
   "list": "文件列表",
+  "entryHint": "此处为系统级对象存储文件；业务文档请使用「文档中心」。",
   "configManage": "配置管理",
   "fileUpload": "文件上传",
   "imageUpload": "图片上传",

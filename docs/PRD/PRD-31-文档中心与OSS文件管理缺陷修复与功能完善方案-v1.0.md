@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | PRD-31（承接 PRD-28/29 的文档域治理，聚焦前端文件管理双模块的行为正确性、交互一致性与测试兜底） |
-| 文档版本 | v1.3（v1.1 四视角复核 + v1.2 实施回填 + v1.3 验证复核：修复门禁/权限位缺口并补测，见 §8.6） |
+| 文档版本 | v1.4（v1.1 四视角复核 + v1.2 实施回填 + v1.3 验证复核 + v1.4 ENH-2 文案落地，见 §8.6） |
 | 编写日期 | 2026-12-20 |
 | 编写视角 | 高级程序员 + 系统架构师（附产品 / 测试复核） |
 | 审查对象 | ①`frontend/admin/src/views/document`（业务文档中心，9 个子页面）②`frontend/admin/src/views/system/oss`（系统对象存储文件管理） |
@@ -19,6 +19,7 @@
 | v1.1 | 2026-12-20 | 产品经理 / 系统架构师 / 高级程序员 / 测试（联合复核） | 四视角逐条比对当前代码：问题全部属实；修正 3 处事实偏差（presignedUrl 权限码、本地存储预签名行为、批量动作→校验映射）；补充 product/架构/测试复核结论与实施注意（§8） |
 | v1.2 | 2026-12-20 | 实施回填 | 按 §5 完成四批实施与补测：新增 OSS API/视图、access-log/tag/permission 索引、card-actions、move/edit 弹窗、预览权限位等单测；补充实施差异说明（i18n 键、ENH-2 文案决策）与测试结果（§8.6） |
 | v1.3 | 2026-12-20 | 验证复核回填 | 对已实现代码逐项复验：修复「改动文件未过 Prettier 致 `pnpm lint` 失败」「回收站预览未传下载权限位」两处缺陷并补测；修正 ENH-2 落地结论与用例统计口径（§8.6） |
+| v1.4 | 2026-12-20 | ENH-2 文案落地 | 落地「OSS 与文档中心『文件管理』心智区分」的入口/引导文案：文档上传弹窗补充落对象存储说明、OSS 列表页标题下补充系统级文件说明，新增 2 个 i18n 键（zh/en 双份）；ENH-2 结论由「尚未落地」改为「已落地」（§8.6） |
 
 ---
 
@@ -201,6 +202,7 @@
 - [ ] 表格/卡片动作来源单一，同输入动作集合一致；回收站预览与列表预览共用同一能力。
 - [ ] OSS 上传图标区分、删除确认统一、无 `@click.stop=""` 残留、有标准空态、类型判断依 `fileSuffix`。
 - [ ] 回收站剩余天数定时刷新；`access-log` 提交取值口径统一。
+- [ ] ENH-2 心智区分文案落地：文档上传说明明确「文件实体落对象存储」，OSS 列表页标明系统级文件定位（zh/en 双份）。
 - [ ] 新增单测覆盖：OSS 视图/API、access-log、tag、permission 索引、card-actions、preview/move/edit 弹窗、动作模型、批量过滤；既有用例零 diff。
 - [ ] 门禁：`pnpm lint && pnpm typecheck && pnpm test:unit` 全绿；涉及共享包边界时 `pnpm check:boundaries` 全绿。
 
@@ -248,11 +250,11 @@
 
 - **实施范围**：批次一~四全部落地；`recycle-preview-modal.vue` 已删除，回收站与列表共用 `list/document-preview-modal.vue`（`recycled` + `titleKey` 参数化）。
 - **i18n 差异说明**：与 v1.0「零 i18n 变更」的表述对齐修正——为落地统一空态/失败提示/批量跳过提示/归档二次确认，新增 4 个键：`pages.common.noData`、`pages.system.oss.downloadFailed`、`pages.document.list.batchSkippedInoperable`、`pages.document.list.confirmArchive`（zh/en 双份）。均为纯文案键，无逻辑分支依赖。
-- **ENH-2 落地结论（v1.3 修正）**：状态动作文案区分（草稿→发布、归档→重新发布、已发布→归档）已在动作模型中实现，归档动作统一走 `Modal.confirm` 二次确认；但 ENH-2 原文所述「OSS 与文档中心『文件管理』心智重叠的入口/引导文案区分」（如文档上传说明中明确“文档文件实体落对象存储”）**尚未落地**，属 P3 产品文案项，留待产品确认，不阻塞本方案验收。
+- **ENH-2 落地结论（v1.4 修正）**：状态动作文案区分（草稿→发布、归档→重新发布、已发布→归档）已在动作模型中实现，归档动作统一走 `Modal.confirm` 二次确认；「OSS 与文档中心『文件管理』心智重叠」的入口/引导文案**已于 v1.4 落地**：① 文档上传弹窗 `#hint` 增说明「文件实体保存在对象存储（OSS）；系统级文件管理请前往『系统文件』」（`pages.document.list.uploadOssHint`）；② OSS 列表页标题下增次级说明「此处为系统级对象存储文件；业务文档请使用『文档中心』」（`pages.system.oss.entryHint`）。均为纯文案键、zh/en 双份，无逻辑分支依赖，不阻塞其余项。
 - **DOC-1 落点差异说明**：批量可操作行过滤落在 `use-document-batch-actions`（提交前过滤 + 数量提示 + 空集拦截），勾选层禁用落在 `document-list-grid.ts checkboxConfig.checkMethod` 与卡片 `Checkbox disabled`；`use-document-selection` 不感知行级动作，保持「选中集合」单一职责。
 - **测试结果（v1.3 复验口径）**：新增/扩展单测全部通过——OSS 视图 10、OSS API 4、批量过滤 +4、动作模型 +4、表格勾选配置 2、access-log 4、tag 5、permission 2、card-actions/溢出 4、move/edit 弹窗 5、预览权限位 +2、回收站预览参数化 +2；文档 + OSS 相关目录合计 26 个测试文件 / 160 用例全绿。
 - **验证轮次修复（v1.3）**：① 实施产物未跑 Prettier，`pnpm lint` 因 17 个文件代码风格不合规而失败，已格式化并复跑通过；② 回收站预览打开时未向共用预览组件传 `canDownload`，导致仅有预览权无下载权的用户也会看到下载按钮（后端 `recycle/{id}/download` 要求 `document:recycle:list` + `document:document:download`），已补齐并增加权限位用例。
-- **门禁（v1.3 复验）**：`pnpm lint` 0 error（276 warning 为既有基线）、`pnpm typecheck` 全 workspace 通过、`pnpm test:unit` 全 workspace 通过；`pnpm check:boundaries` 无违规（63 条「共享包导出仅被单端引用」为健康度告警，属既有基线，仅 `pnpm check:exports` 才判失败）。
+- **门禁（v1.3 复验 / v1.4 重跑）**：`pnpm lint` 0 error（276 warning 为既有基线）、`pnpm typecheck` 全 workspace 通过、`pnpm test:unit` 全 workspace 通过（三端 + 共享包共 205 个测试文件；其中 admin 163 文件 / 1061 用例）；`pnpm check:boundaries` 无违规（63 条「共享包导出仅被单端引用」为健康度告警，属既有基线，仅 `pnpm check:exports` 才判失败）。
 
 ---
 

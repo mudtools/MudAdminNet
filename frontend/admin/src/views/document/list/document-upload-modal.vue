@@ -202,6 +202,8 @@ function handleClear() {
       >
         <span v-if="limitsHint">{{ limitsHint }}</span>
         <span>{{ $t('pages.document.list.uploadMetaHint') }}</span>
+        <!-- 与系统 OSS 文件管理做心智区分：此处仅承载业务文档 -->
+        <span>{{ $t('pages.document.list.uploadOssHint') }}</span>
       </div>
     </template>
   </UploadQueueModal>

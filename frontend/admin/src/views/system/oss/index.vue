@@ -332,6 +332,9 @@ function syncCheckedRows() {
               <div class="text-[16px] font-medium">
                 {{ $t('pages.system.oss.list') }}
               </div>
+              <div class="text-muted-foreground text-xs">
+                {{ $t('pages.system.oss.entryHint') }}
+              </div>
             </template>
             <template #toolbar-right>
               <Space>
