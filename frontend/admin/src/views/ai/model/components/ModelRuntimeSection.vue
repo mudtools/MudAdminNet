@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+
 import { FormTextArea as TextArea } from '@/components/global/form';
 import { Divider, FormItem, InputNumber, RadioGroup, Select } from 'antdv-next';
 
@@ -6,6 +8,19 @@ import { useModelDrawerContext } from '../composables/model-drawer-context';
 
 // 仅渲染运行参数区字段：是否展示由 form.modelType 派生，恢复默认走上下文动作
 const ctx = useModelDrawerContext();
+
+/** 推理档位启用（非 none）时温度与 TopP 不生效 */
+const reasoningActive = computed(
+  () => !!ctx.form.reasoningEffort && ctx.form.reasoningEffort !== 'none',
+);
+
+/** 启用推理档位时清空温度/TopP，避免保存后卡片显示与实际生效不一致 */
+function handleReasoningEffortChange(value: null | string | undefined) {
+  if (value && value !== 'none') {
+    ctx.form.temperature = null;
+    ctx.form.topP = null;
+  }
+}
 </script>
 
 <template>
@@ -38,6 +53,7 @@ const ctx = useModelDrawerContext();
         <InputNumber
           v-model:value="ctx.form.temperature"
           class="w-full"
+          :disabled="reasoningActive"
           :max="2"
           :min="0"
           :precision="2"
@@ -53,6 +69,7 @@ const ctx = useModelDrawerContext();
         <InputNumber
           v-model:value="ctx.form.topP"
           class="w-full"
+          :disabled="reasoningActive"
           :max="1"
           :min="0.01"
           :precision="2"
@@ -99,6 +116,7 @@ const ctx = useModelDrawerContext();
             class="w-full"
             :options="ctx.reasoningEffortOptions"
             :placeholder="$t('pages.ai.model.reasoningEffortPlaceholder')"
+            @change="handleReasoningEffortChange"
           />
         </FormItem>
         <FormItem
@@ -115,6 +133,12 @@ const ctx = useModelDrawerContext();
           />
         </FormItem>
       </div>
+    </div>
+    <div
+      v-if="reasoningActive"
+      class="text-muted-foreground mb-4 pl-[110px] text-xs"
+    >
+      {{ $t('pages.ai.model.reasoningIgnoresSamplingHint') }}
     </div>
     <template v-if="ctx.isChat">
       <FormItem

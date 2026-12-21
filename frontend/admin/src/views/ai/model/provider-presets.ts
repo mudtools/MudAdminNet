@@ -65,6 +65,12 @@ interface ProviderMeta {
 
 const PROVIDER_META: readonly ProviderMeta[] = [
   {
+    key: 'openai',
+    labelKey: 'pages.ai.model.providers.openai.label',
+    icon: 'simple-icons:openai',
+    descriptionKey: 'pages.ai.model.providers.openai.description',
+  },
+  {
     key: 'deepseek',
     labelKey: 'pages.ai.model.providers.deepseek.label',
     icon: 'simple-icons:deepseek',

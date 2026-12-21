@@ -893,6 +893,12 @@ public static class AiAssetInstallSeeds
                 [
                     ("Chat", "qwen3:8b", null), ("Chat", "gpt-oss:20b", null), ("Chat", "gemma3:12b", null),
                     ("Embedding", "nomic-embed-text", 768), ("Embedding", "bge-m3", 1024)
+                ]),
+            ("openai", "https://api.openai.com/v1",
+                "https://platform.openai.com/docs/api-reference",
+                [
+                    ("Chat", "gpt-4o", null), ("Chat", "gpt-4o-mini", null),
+                    ("Embedding", "text-embedding-3-small", 1536), ("Embedding", "text-embedding-3-large", 3072)
                 ])
         };
 

@@ -17,6 +17,9 @@ internal sealed class AiAgentFactory(
     public AIAgent Create(AiModelDescriptor model, IReadOnlyList<AITool> tools, string? instructions)
     {
         var chatClient = clientProvider.GetClient(model);
+        // 推理档位启用时上游不接受温度与 TopP，构造参数阶段直接忽略，避免请求期被拒
+        var reasoning = AiReasoningOptionsMapper.Build(options.CurrentValue.Reasoning, model);
+        var useSampling = reasoning is null;
         return new ChatClientAgent(chatClient, new ChatClientAgentOptions
         {
             Name = "mudadmin-assistant",
@@ -25,10 +28,10 @@ internal sealed class AiAgentFactory(
             {
                 Instructions = string.IsNullOrWhiteSpace(instructions) ? null : instructions,
                 Tools = tools.ToList(),
-                Temperature = model.Temperature is null ? null : (float)model.Temperature.Value,
-                TopP = model.TopP is null ? null : (float)model.TopP.Value,
+                Temperature = useSampling && model.Temperature is { } temperature ? (float)temperature : null,
+                TopP = useSampling && model.TopP is { } topP ? (float)topP : null,
                 MaxOutputTokens = model.MaxOutputTokens,
-                Reasoning = AiReasoningOptionsMapper.Build(options.CurrentValue.Reasoning, model)
+                Reasoning = reasoning
             }
         }, loggerFactory);
     }

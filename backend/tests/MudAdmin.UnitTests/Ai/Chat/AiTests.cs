@@ -921,6 +921,52 @@ public class AiTests
         await condenser.DidNotReceive().CondenseAsync(Arg.Any<QueryCondenseRequest>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 推理档位启用时应忽略温度与TopP()
+    {
+        var monitor = new FakeOptionsMonitor<AiOptions>(new AiOptions
+        {
+            Enabled = true,
+            Reasoning = new AiReasoningOptions { Enabled = true }
+        });
+        var chat = new RecordingChatClient();
+        var factory = new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance);
+        var model = new AiModelDescriptor(1, "test", "测试模型", null, "https://example.com",
+            "test-model", null, 60, 20, null, false, true,
+            Temperature: 0.7, TopP: 0.9, ReasoningEffort: "high");
+
+        var agent = (ChatClientAgent)factory.Create(model, [], null);
+        await agent.RunAsync("你好");
+
+        var chatOptions = Assert.Single(chat.Options)!;
+        Assert.Null(chatOptions.Temperature);
+        Assert.Null(chatOptions.TopP);
+        Assert.NotNull(chatOptions.Reasoning);
+    }
+
+    [Fact]
+    public async Task 未启用推理档位时应保留温度与TopP()
+    {
+        var monitor = new FakeOptionsMonitor<AiOptions>(new AiOptions
+        {
+            Enabled = true,
+            Reasoning = new AiReasoningOptions { Enabled = true }
+        });
+        var chat = new RecordingChatClient();
+        var factory = new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance);
+        var model = new AiModelDescriptor(1, "test", "测试模型", null, "https://example.com",
+            "test-model", null, 60, 20, null, false, true,
+            Temperature: 0.7, TopP: 0.9);
+
+        var agent = (ChatClientAgent)factory.Create(model, [], null);
+        await agent.RunAsync("你好");
+
+        var chatOptions = Assert.Single(chat.Options)!;
+        Assert.Equal(0.7f, chatOptions.Temperature);
+        Assert.Equal(0.9f, chatOptions.TopP);
+        Assert.Null(chatOptions.Reasoning);
+    }
+
     internal sealed class StubQuotaResolver(AiQuotaLimit limit) : IAiQuotaResolver
     {
         public AiQuotaLimit Limit { get; } = limit;
