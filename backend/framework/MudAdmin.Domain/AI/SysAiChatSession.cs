@@ -37,7 +37,7 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// 会话检索作用域类型（<c>agent</c> / <c>knowledge</c>）；与 <see cref="ScopeId"/> 共同决定
     /// 本轮检索范围，变化即重置上下文。知识库作用域下 <see cref="ScopeId"/> 为知识库主键。
     /// </summary>
-    public string ScopeKind { get; set; } = "agent";
+    public string ScopeKind { get; set; } = AiChatScopeKinds.Agent;
 
     /// <summary>作用域主体标识（智能体 ID 或知识库 ID）</summary>
     public long ScopeId { get; set; }

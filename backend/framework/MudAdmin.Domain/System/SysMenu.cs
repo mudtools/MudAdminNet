@@ -399,10 +399,3 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         }
     }
 }
-
-/// <summary>菜单域常量。</summary>
-public static class SysMenuDomains
-{
-    public const string Admin = "admin";
-    public const string Biz = "biz";
-}

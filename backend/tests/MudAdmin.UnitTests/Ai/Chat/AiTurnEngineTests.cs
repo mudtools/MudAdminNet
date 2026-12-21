@@ -4,6 +4,7 @@ using NSubstitute;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Persistence;

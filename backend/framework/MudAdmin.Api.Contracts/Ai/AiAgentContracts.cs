@@ -183,14 +183,6 @@ public sealed record AiPublishedAgent(
     }
 }
 
-/// <summary>智能体适用端取值（与 <c>SysAiAgent.SupportedDomains</c> 保持一致）。</summary>
-public static class AiAgentDomains
-{
-    public const string Admin = "admin";
-    public const string Biz = "biz";
-    public const string App = "app";
-}
-
 /// <summary>已发布智能体与冻结快照的纯读端口。带 domain 的重载按适用端过滤（对话与运行时信息必须使用）；
 /// 不带 domain 的重载仅供治理侧全量读取（配置页、版本对比）。</summary>
 public interface IAiAgentRuntimeReader

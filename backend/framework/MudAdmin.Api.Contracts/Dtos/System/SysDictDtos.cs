@@ -1,3 +1,5 @@
+using MudAdmin.SharedKernel.Excel;
+
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>
@@ -6,18 +8,23 @@ namespace MudAdmin.Api.Contracts.Dtos.System;
 public class SysDictTypeVo
 {
     /// <summary>字典主键</summary>
+    [ExcelColumn("字典主键", Order = 1)]
     public long DictId { get; set; }
 
     /// <summary>字典名称</summary>
+    [ExcelColumn("字典名称", Order = 2)]
     public string? DictName { get; set; }
 
     /// <summary>字典类型</summary>
+    [ExcelColumn("字典类型", Order = 3)]
     public string? DictType { get; set; }
 
     /// <summary>备注</summary>
+    [ExcelColumn("备注", Order = 4)]
     public string? Remark { get; set; }
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
+    [ExcelColumn("创建时间", Order = 5)]
     public DateTime? CreateTime { get; set; }
 
     /// <summary>字典数据条数（列表与详情回填；下拉选项不统计）</summary>
@@ -49,18 +56,23 @@ public class SysDictTypeBo
 public class SysDictDataVo
 {
     /// <summary>字典编码</summary>
+    [ExcelColumn("字典编码", Order = 1)]
     public long DictCode { get; set; }
 
     /// <summary>字典排序</summary>
+    [ExcelColumn("字典排序", Order = 2)]
     public int DictSort { get; set; }
 
     /// <summary>字典标签</summary>
+    [ExcelColumn("字典标签", Order = 3)]
     public string? DictLabel { get; set; }
 
     /// <summary>字典键值</summary>
+    [ExcelColumn("字典键值", Order = 4)]
     public string? DictValue { get; set; }
 
     /// <summary>字典类型</summary>
+    [ExcelColumn("字典类型", Order = 5)]
     public string? DictType { get; set; }
 
     /// <summary>样式属性（其他样式扩展）</summary>
@@ -73,9 +85,11 @@ public class SysDictDataVo
     public string? IsDefault { get; set; }
 
     /// <summary>备注</summary>
+    [ExcelColumn("备注", Order = 6)]
     public string? Remark { get; set; }
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
+    [ExcelColumn("创建时间", Order = 7)]
     public DateTime? CreateTime { get; set; }
 }
 
@@ -106,42 +120,6 @@ public class SysDictDataBo
 
     /// <summary>表格回显样式</summary>
     public string? ListClass { get; set; }
-
-    /// <summary>是否默认（Y是 N否）</summary>
-    public string? IsDefault { get; set; }
-
-    /// <summary>备注</summary>
-    public string? Remark { get; set; }
-}
-
-/// <summary>
-/// 字典类型通用 DTO（供跨模块只读消费方使用）。
-/// </summary>
-public class DictTypeDto
-{
-    /// <summary>字典主键</summary>
-    public long DictId { get; set; }
-
-    /// <summary>字典名称</summary>
-    public string? DictName { get; set; }
-
-    /// <summary>字典类型</summary>
-    public string? DictType { get; set; }
-
-    /// <summary>备注</summary>
-    public string? Remark { get; set; }
-}
-
-/// <summary>
-/// 字典数据通用 DTO（供跨模块只读消费方使用）。
-/// </summary>
-public class DictDataDto
-{
-    /// <summary>字典标签</summary>
-    public string? DictLabel { get; set; }
-
-    /// <summary>字典键值</summary>
-    public string? DictValue { get; set; }
 
     /// <summary>是否默认（Y是 N否）</summary>
     public string? IsDefault { get; set; }

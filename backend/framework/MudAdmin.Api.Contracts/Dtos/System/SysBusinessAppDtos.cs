@@ -16,7 +16,7 @@ public class SysBusinessAppVo
     public long OwnerUserId { get; set; }
 
     /// <summary>状态：draft/published/offline</summary>
-    public string Status { get; set; } = "draft";
+    public string Status { get; set; } = SysBusinessAppStatuses.Draft;
 
     /// <summary>应用描述</summary>
     public string? Description { get; set; }
@@ -85,7 +85,7 @@ public class SysBusinessAppScopeVo
     public long BusinessAppId { get; set; }
 
     /// <summary>范围类型：All/Role/Dept/User</summary>
-    public string ScopeType { get; set; } = "All";
+    public string ScopeType { get; set; } = SysBusinessAppScopeTypes.All;
 
     /// <summary>角色、部门或用户ID；All 为 0</summary>
     public long ScopeId { get; set; }

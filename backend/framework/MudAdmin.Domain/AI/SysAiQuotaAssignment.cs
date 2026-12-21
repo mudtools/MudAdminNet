@@ -12,17 +12,17 @@ namespace MudAdmin.Domain.AI;
 /// </summary>
 public class SysAiQuotaAssignment : AuditableEntity, IAggregateRoot
 {
-    /// <summary>用户主体</summary>
-    public const string UserSubjectType = "User";
+    /// <summary>用户主体（取值统一走 SharedKernel AiQuotaSubjectTypes）</summary>
+    public const string UserSubjectType = AiQuotaSubjectTypes.User;
 
     /// <summary>部门主体</summary>
-    public const string DeptSubjectType = "Dept";
+    public const string DeptSubjectType = AiQuotaSubjectTypes.Dept;
 
     /// <summary>角色主体</summary>
-    public const string RoleSubjectType = "Role";
+    public const string RoleSubjectType = AiQuotaSubjectTypes.Role;
 
     /// <summary>全局默认主体</summary>
-    public const string GlobalSubjectType = "Global";
+    public const string GlobalSubjectType = AiQuotaSubjectTypes.Global;
 
     /// <summary>主体类型最大长度</summary>
     public const int MaxSubjectTypeLength = 16;

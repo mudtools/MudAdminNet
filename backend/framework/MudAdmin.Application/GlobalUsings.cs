@@ -8,3 +8,5 @@ global using MudAdmin.Api.Contracts.Models;
 global using MudAdmin.Domain.AI;
 global using MudAdmin.SharedKernel.Domain;
 global using MudAdmin.SharedKernel.Exceptions;
+
+global using MudAdmin.SharedKernel.Constants;

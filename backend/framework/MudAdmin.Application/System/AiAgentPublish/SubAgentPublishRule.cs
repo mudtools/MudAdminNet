@@ -30,7 +30,7 @@ internal sealed class SubAgentPublishRule(
 
         var agent = context.Agent;
         var parentDomains = string.IsNullOrWhiteSpace(agent.VisibleDomains)
-            ? [SysAiAgent.AdminDomain]
+            ? [AiAgentDomains.Admin]
             : agent.VisibleDomains.Split(SysAiAgent.VisibleDomainsSeparator, StringSplitOptions.TrimEntries);
         foreach (var subAgentId in context.SubAgentIds)
         {

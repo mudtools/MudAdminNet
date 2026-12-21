@@ -5,6 +5,7 @@ using FreeSql;
 
 using Microsoft.Extensions.Time.Testing;
 
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;

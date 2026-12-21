@@ -12,3 +12,5 @@ global using MudAdmin.Domain.AI;
 global using MudAdmin.SharedKernel.Attributes;
 global using MudAdmin.SharedKernel.Exceptions;
 global using MudAdmin.SharedKernel.Options;
+
+global using MudAdmin.SharedKernel.Constants;

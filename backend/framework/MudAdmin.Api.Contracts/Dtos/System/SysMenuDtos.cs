@@ -53,7 +53,7 @@ public class SysMenuVo
     public DateTime? CreateTime { get; set; }
 
     /// <summary>所属域（admin/biz）</summary>
-    public string Domain { get; set; } = "admin";
+    public string Domain { get; set; } = SysMenuDomains.Admin;
 
     /// <summary>业务应用ID；null 表示通用菜单</summary>
     public long? BusinessAppId { get; set; }
@@ -152,7 +152,7 @@ public class RouterVo
     public string? Ext { get; set; }
 
     /// <summary>所属域（admin/biz）</summary>
-    public string Domain { get; set; } = "admin";
+    public string Domain { get; set; } = SysMenuDomains.Admin;
 
     /// <summary>业务应用ID；null 表示跨应用通用菜单</summary>
     public long? BusinessAppId { get; set; }
@@ -214,7 +214,7 @@ public class SysMenuTreeVo
     public string? Status { get; set; }
 
     /// <summary>所属域（admin/biz）</summary>
-    public string Domain { get; set; } = "admin";
+    public string Domain { get; set; } = SysMenuDomains.Admin;
 
     /// <summary>业务应用ID；null 表示通用菜单</summary>
     public long? BusinessAppId { get; set; }

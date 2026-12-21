@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Application;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;

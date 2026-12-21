@@ -1,4 +1,5 @@
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Excel;
 
 namespace MudAdmin.Api.Contracts.Dtos.System;
 
@@ -9,18 +10,24 @@ namespace MudAdmin.Api.Contracts.Dtos.System;
 public class SysRoleVo
 {
     /// <summary>角色ID</summary>
+    [ExcelColumn("角色序号", Order = 1)]
     public long RoleId { get; set; }
 
     /// <summary>角色名称</summary>
+    [ExcelColumn("角色名称", Order = 2)]
     public string? RoleName { get; set; }
 
     /// <summary>角色权限字符串</summary>
+    [ExcelColumn("权限字符", Order = 3)]
     public string? RoleKey { get; set; }
 
     /// <summary>显示顺序</summary>
+    [ExcelColumn("角色排序", Order = 4)]
     public int RoleSort { get; set; }
 
     /// <summary>数据范围（1全部 2自定义 3本部门 4本部门及以下 5仅本人 6部门及以下或本人）</summary>
+    [ExcelColumn("数据范围", Order = 5, ReadConverterExp =
+        "1=全部数据权限,2=自定数据权限,3=本部门数据权限,4=本部门及以下数据权限,5=仅本人数据权限,6=部门及以下或本人数据权限")]
     public string? DataScope { get; set; }
 
     /// <summary>菜单树选择项是否关联显示</summary>
@@ -30,12 +37,14 @@ public class SysRoleVo
     public bool? DeptCheckStrictly { get; set; }
 
     /// <summary>角色状态（0正常 1停用）</summary>
+    [ExcelColumn("角色状态", Order = 6, DictType = "sys_normal_disable")]
     public string? Status { get; set; }
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
+    [ExcelColumn("创建时间", Order = 7)]
     public DateTime? CreateTime { get; set; }
 
     /// <summary>乐观锁版本号（详情回显，编辑提交回传做强 CAS）</summary>

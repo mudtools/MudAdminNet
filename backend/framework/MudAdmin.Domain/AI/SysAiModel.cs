@@ -43,11 +43,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>每用户每日 token 上限的取值上界</summary>
     public const int MaxDailyTokenLimit = 100_000_000;
 
-    public const string ChatModelType = "Chat";
+    public const string ChatModelType = AiModelTypes.Chat;
 
-    public const string EmbeddingModelType = "Embedding";
+    public const string EmbeddingModelType = AiModelTypes.Embedding;
 
-    public const string RerankModelType = "Rerank";
+    public const string RerankModelType = AiModelTypes.Rerank;
 
     public const int MaxModelTypeLength = 20;
 

@@ -1,6 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Application.Monitor;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;

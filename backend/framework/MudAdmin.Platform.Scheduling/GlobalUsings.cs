@@ -42,3 +42,5 @@ global using MudAdmin.SharedKernel.Options;
 global using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 // Quartz 亦定义 SchedulingOptions：统一把裸名指向本仓配置类型，避免各文件重复 alias
 global using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
+
+global using MudAdmin.SharedKernel.Constants;

@@ -27,21 +27,12 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
 
     private static readonly Regex KeyPattern = new("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled);
 
-    /// <summary>支持的端取值（新增端必须同步 SysMenuDomains 与客户端种子）</summary>
+    /// <summary>支持的端取值（取值见 SharedKernel AiAgentDomains；新增端必须同步 SysMenuDomains 与客户端种子）</summary>
     public static IReadOnlySet<string> SupportedDomains { get; } =
-        new HashSet<string>(StringComparer.Ordinal) { AdminDomain, BizDomain, AppDomain };
-
-    /// <summary>管理域（治理侧）</summary>
-    public const string AdminDomain = "admin";
-
-    /// <summary>业务端域</summary>
-    public const string BizDomain = "biz";
-
-    /// <summary>移动端域</summary>
-    public const string AppDomain = "app";
+        new HashSet<string>(StringComparer.Ordinal) { AiAgentDomains.Admin, AiAgentDomains.Biz, AiAgentDomains.App };
 
     /// <summary>默认可见端：未显式配置时只在治理侧可见，避免新智能体意外对外暴露</summary>
-    public const string DefaultVisibleDomains = AdminDomain;
+    public const string DefaultVisibleDomains = AiAgentDomains.Admin;
 
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
@@ -120,7 +111,7 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     /// <summary>当前端是否可用（<paramref name="domain"/> 为空按管理端处理）</summary>
     public bool AllowsDomain(string? domain)
     {
-        var target = string.IsNullOrWhiteSpace(domain) ? AdminDomain : domain.Trim().ToLowerInvariant();
+        var target = string.IsNullOrWhiteSpace(domain) ? AiAgentDomains.Admin : domain.Trim().ToLowerInvariant();
         return SplitDomains(VisibleDomains).Contains(target, StringComparer.Ordinal);
     }
 

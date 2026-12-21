@@ -71,7 +71,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
     /// <summary>空域名按管理端处理：绝不解释为"全部可见"。</summary>
     private static string NormalizeDomain(string? domain)
         => string.IsNullOrWhiteSpace(domain)
-            ? SysAiAgent.AdminDomain
+            ? AiAgentDomains.Admin
             : domain.Trim().ToLowerInvariant();
 
     public async Task<AiPublishedAgent?> GetDraftAsync(long agentVersionId, CancellationToken ct = default)
@@ -176,7 +176,7 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
 
     private static HashSet<string> SplitDomains(string? visibleDomains)
         => string.IsNullOrWhiteSpace(visibleDomains)
-            ? [with(StringComparer.Ordinal), SysAiAgent.AdminDomain]
+            ? [with(StringComparer.Ordinal), AiAgentDomains.Admin]
             : visibleDomains.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToHashSet(StringComparer.Ordinal);
 

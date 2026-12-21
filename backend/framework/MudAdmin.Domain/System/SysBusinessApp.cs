@@ -178,14 +178,6 @@ public class SysBusinessApp : ConcurrencyEntity, IAggregateRoot
     }
 }
 
-/// <summary>业务应用状态常量。</summary>
-public static class SysBusinessAppStatuses
-{
-    public const string Draft = "draft";
-    public const string Published = "published";
-    public const string Offline = "offline";
-}
-
 /// <summary>
 /// 业务应用可见范围（sys_business_app_scope，复合主键）。
 /// All 的 ScopeId 固定为 0；Dept 范围匹配部门及其全部后代。
@@ -231,13 +223,4 @@ public class SysBusinessAppScope
             ScopeId = scope.ScopeId
         };
     }
-}
-
-/// <summary>业务应用范围类型常量。</summary>
-public static class SysBusinessAppScopeTypes
-{
-    public const string All = "All";
-    public const string Role = "Role";
-    public const string Dept = "Dept";
-    public const string User = "User";
 }

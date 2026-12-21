@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
 
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.AI;
 using MudAdmin.AI.Retrieval;
 using MudAdmin.Api.Contracts.Ai;

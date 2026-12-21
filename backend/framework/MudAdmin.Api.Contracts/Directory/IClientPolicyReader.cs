@@ -14,7 +14,7 @@ public sealed record ClientPolicy(
     public string Name { get; init; } = string.Empty;
 
     /// <summary>管理域或业务域。</summary>
-    public string Domain { get; init; } = "admin";
+    public string Domain { get; init; } = SysMenuDomains.Admin;
 
     /// <summary>允许的授权类型。</summary>
     public IReadOnlyList<string> GrantTypes { get; init; } = ["password"];
