@@ -1,4 +1,9 @@
+using System.Net;
+using System.Net.Http;
+
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
@@ -13,6 +18,7 @@ using MudAdmin.Documents.Extraction.Layout;
 using MudAdmin.Documents.Extraction.Pdf;
 using MudAdmin.Documents.Extraction.Regions;
 using MudAdmin.Documents.Generation;
+using MudAdmin.Documents.Parsing.External;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
 using MudAdmin.SharedKernel.Options;
@@ -74,6 +80,9 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<IDocumentFormatExtractor, WordFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, ExcelFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, PowerPointFormatExtractor>();
+        // 邮件（.eml/.msg）与 EPUB 复用同一抽取门面：附件进 Attachments，由索引准备阶段消费
+        services.AddSingleton<IDocumentFormatExtractor, EmailFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, EpubFormatExtractor>();
         // Pdf 注册在图片之前：SupportedExtensions 顺序须与重构前一致（pdf 与办公文档相邻）
         services.AddSingleton<IDocumentFormatExtractor, PdfFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, ImageFormatExtractor>();
@@ -90,6 +99,37 @@ public static class DocumentsServiceCollectionExtensions
         services.RemoveAll<IDocumentDocxGenerator>();
         services.AddSingleton<IDocumentDocxGenerator, OfficeDocumentDocxGenerator>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// 外部文档解析器（MinerU/Docling）装配：仅 Web 宿主与 AiWorker 调用，
+    /// 其它执行端未装配即按本地档降级。URL/令牌来自 <c>Ai:Rag:ExternalParser:*</c> 部署注入，
+    /// 出站策略走 <c>Outbound:AiParser</c>（内网友好，不做公网地址校验）。
+    /// <para>
+    /// <paramref name="usageHandlerFactory"/> 用于注入成本归因转发（宿主把事件写入 <c>sys_ai_usage</c>）：
+    /// 适配器不依赖用量端口，组合根在解析期从容器取出真实记录器。
+    /// </para>
+    /// </summary>
+    public static IServiceCollection AddMudAdminExternalDocumentParsers(this IServiceCollection services,
+        Func<IServiceProvider, ExternalDocumentParseUsageHandler?>? usageHandlerFactory = null)
+    {
+        // 禁代理/重定向/Cookie：外部解析服务多为内网自建，避免企业代理改写请求或跟随到不可控地址
+        services.AddHttpClient(ExternalDocumentParser.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.All
+            });
+        services.RemoveAll<IExternalDocumentParser>();
+        services.AddSingleton<IExternalDocumentParser>(provider => new ExternalDocumentParser(
+            provider.GetRequiredService<IHttpClientFactory>(),
+            provider.GetRequiredService<IOptionsMonitor<AiOptions>>(),
+            provider.GetRequiredService<IOptionsMonitor<OutboundPolicyOptions>>(),
+            provider.GetRequiredService<ILogger<ExternalDocumentParser>>(),
+            usageHandlerFactory?.Invoke(provider)));
         return services;
     }
 }

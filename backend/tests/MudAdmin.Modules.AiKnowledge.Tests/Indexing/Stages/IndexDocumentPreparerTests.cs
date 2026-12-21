@@ -82,7 +82,9 @@ public sealed class IndexDocumentPreparerTests
         SetupReadableFile();
         var context = CreateContext();
         context.Document.IndexDigest = IndexDigest.ComputeIndexDigest(new byte[10],
-            context.Knowledge, context.Document.OcrMode, new AiRagOptions());
+            context.Knowledge, context.Document.OcrMode, new AiRagOptions(),
+            new IndexDigest.DocumentParseInputs(context.Document.ParseProfile,
+                context.Document.AttachIndexEnabled));
         context.Document.IndexGeneration = 2;
         _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
@@ -154,6 +156,72 @@ public sealed class IndexDocumentPreparerTests
         Assert.Contains("第 2 页由视觉模型转录", prepared.Extracted.Note);
     }
 
+    [Fact]
+    public async Task 请求外部档且解析成功应使用外部结果并保留生效档位()
+    {
+        SetupReadableFile();
+        var context = CreateContext();
+        context.Document.ParseProfile = AiKnowledgeParseProfile.MinerU;
+        var parser = Substitute.For<IExternalDocumentParser>();
+        parser.IsConfigured(AiKnowledgeParseProfile.MinerU).Returns(true);
+        parser.ParseAsync(Arg.Any<ExternalDocumentParseRequest>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("外部正文"));
+
+        var prepared = await CreatePreparer(externalParser: parser).PrepareAsync(context, CancellationToken.None);
+
+        Assert.Equal("外部正文", prepared.Extracted!.Text);
+        Assert.Equal(AiKnowledgeParseProfile.MinerU, context.Document.ParseProfile);
+        Assert.Contains("MinerU外部档解析成功", prepared.Extracted.Note);
+        Assert.Equal(IndexDigest.ComputeIndexDigest(new byte[10], context.Knowledge, context.Document.OcrMode,
+                new AiRagOptions(), new IndexDigest.DocumentParseInputs(AiKnowledgeParseProfile.MinerU,
+                    context.Document.AttachIndexEnabled)),
+            prepared.Digest);
+        await _extractor.DidNotReceive().ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 外部档调用失败应回落本地并把生效档位改写为本地()
+    {
+        SetupReadableFile();
+        var context = CreateContext();
+        context.Document.ParseProfile = AiKnowledgeParseProfile.MinerU;
+        var parser = Substitute.For<IExternalDocumentParser>();
+        parser.IsConfigured(AiKnowledgeParseProfile.MinerU).Returns(true);
+        parser.ParseAsync(Arg.Any<ExternalDocumentParseRequest>(), Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Fail("外部解析器返回 HTTP 500"));
+
+        var prepared = await CreatePreparer(externalParser: parser).PrepareAsync(context, CancellationToken.None);
+
+        Assert.Equal("正文", prepared.Extracted!.Text);
+        Assert.Equal(AiKnowledgeParseProfile.Local, context.Document.ParseProfile);
+        Assert.Contains("已回落本地引擎", prepared.Extracted.Note);
+        Assert.Contains("HTTP 500", prepared.Extracted.Note);
+        Assert.Equal(IndexDigest.ComputeIndexDigest(new byte[10], context.Knowledge, context.Document.OcrMode,
+                new AiRagOptions(), new IndexDigest.DocumentParseInputs(AiKnowledgeParseProfile.Local,
+                    context.Document.AttachIndexEnabled)),
+            prepared.Digest);
+    }
+
+    [Fact]
+    public async Task 未装配或未配置外部解析器应按本地档降级()
+    {
+        SetupReadableFile();
+        var context = CreateContext();
+        context.Document.ParseProfile = AiKnowledgeParseProfile.Docling;
+
+        var prepared = await CreatePreparer().PrepareAsync(context, CancellationToken.None);
+        Assert.Equal(AiKnowledgeParseProfile.Local, context.Document.ParseProfile);
+        Assert.Contains("未装配或地址未配置", prepared.Extracted!.Note);
+
+        var unconfigured = Substitute.For<IExternalDocumentParser>();
+        unconfigured.IsConfigured(AiKnowledgeParseProfile.Docling).Returns(false);
+        var degraded = await CreatePreparer(externalParser: unconfigured).PrepareAsync(
+            CreateContext(profile: AiKnowledgeParseProfile.Docling), CancellationToken.None);
+
+        Assert.Contains("Docling外部解析器未装配或地址未配置", degraded.Extracted!.Note);
+    }
+
     private void SetupReadableFile()
     {
         _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
@@ -164,17 +232,32 @@ public sealed class IndexDocumentPreparerTests
     }
 
     private IndexDocumentPreparer CreatePreparer(AiRagOptions? rag = null,
-        IAiKnowledgeVisionTranscriber? transcriber = null, IDocumentPageRenderer? renderer = null)
-        => new(_documentStore, _fileReader, _extractor,
+        IAiKnowledgeVisionTranscriber? transcriber = null, IDocumentPageRenderer? renderer = null,
+        IExternalDocumentParser? externalParser = null)
+    {
+        var attachmentProcessor = new IndexAttachmentProcessor(
+            Substitute.For<IKnowledgeFileWriter>(), _extractor,
+            NullLogger<IndexAttachmentProcessor>.Instance);
+        var visionStage = new AiVisionTranscriptionStage(
             transcriber is null ? [] : [transcriber], renderer is null ? [] : [renderer],
-            Options.Create(rag ?? new AiRagOptions()), NullLogger<IndexDocumentPreparer>.Instance);
+            NullLogger<AiVisionTranscriptionStage>.Instance);
+        return new(_documentStore, _fileReader, _extractor, visionStage,
+            attachmentProcessor, Options.Create(rag ?? new AiRagOptions()),
+            NullLogger<IndexDocumentPreparer>.Instance,
+            externalParser ?? new NullExternalDocumentParser());
+    }
 
-    private static AiKnowledgeIndexRunContext CreateContext(string? ocrMode = null, string fileName = "文件.txt")
+    private static AiKnowledgeIndexRunContext CreateContext(string? ocrMode = null, string fileName = "文件.txt",
+        string? profile = null)
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         var document = AiKnowledgeDocument.Create(KnowledgeId, 300, fileName, "text/plain", 10, 1,
             $"T{Guid.NewGuid():N}", ocrMode: ocrMode);
+        if (profile is not null)
+        {
+            document.ParseProfile = profile;
+        }
         document.Id = DocumentId;
         return new AiKnowledgeIndexRunContext(DocumentId, CancellationToken.None)
         {

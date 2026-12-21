@@ -108,8 +108,8 @@ public sealed class IndexLeaseCoordinatorTests
                 return ValueTask.FromResult(true);
             });
 
-        var completed = await CreateCoordinator().CompleteAsync(_lease, chunks, target, "注记", "{}", "digest",
-            diagnostics, CancellationToken.None);
+        var completed = await CreateCoordinator().CompleteAsync(_lease, chunks, target, "注记", "{}",
+            null, "digest", diagnostics, CancellationToken.None);
 
         Assert.True(completed);
         Assert.NotNull(captured);
@@ -137,7 +137,7 @@ public sealed class IndexLeaseCoordinatorTests
             });
 
         var completed = await CreateCoordinator().CompleteAsync(_lease, SampleChunks(), target, null, null,
-            "digest", null!, CancellationToken.None);
+            null, "digest", null!, CancellationToken.None);
 
         Assert.True(completed);
         Assert.NotNull(captured);

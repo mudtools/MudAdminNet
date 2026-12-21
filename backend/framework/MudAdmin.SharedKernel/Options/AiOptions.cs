@@ -335,6 +335,24 @@ public sealed class AiRagOptions
     /// <summary>单篇知识文档大小上限（默认 128MB，与 Kestrel 请求体闸门同步生效）</summary>
     public int MaxDocumentBytes { get; set; } = 128 * 1024 * 1024;
 
+    /// <summary>
+    /// 默认解析档位（文档未显式指定时生效）：local/mineru/docling；
+    /// 外部档依赖部署注入的 ExternalParser 连接信息，失败自动回落本地。
+    /// </summary>
+    public string ParseProfile { get; set; } = "local";
+
+    /// <summary>邮件/Epub 附件是否参与索引的全局默认；文档行可覆盖，单个附件失败只跳过该附件</summary>
+    public bool AttachIndexEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 多模态块总开关：开启后图片产出媒体引用（UTF-16 偏移锚点 + OSS 缩略图键），
+    /// 并经视觉模型生成描述进关键词通道；描述不作为可引用正文。默认关闭（额外视觉调用成本）。
+    /// </summary>
+    public bool MediaRefsEnabled { get; set; }
+
+    /// <summary>外部解析器连接参数（Ai:Rag:ExternalParser:*）；URL 与令牌只由部署注入，不落共享配置</summary>
+    public AiExternalParserOptions ExternalParser { get; set; } = new();
+
     /// <summary>单篇文档可索引字符上限；超出视为长度受限并失败，需拆分文档或调大上限</summary>
     public int MaxDocumentChars { get; set; } = 1_000_000;
 
@@ -534,6 +552,15 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>Claim 判定的独立超时（秒）</summary>
     public int ClaimTimeoutSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Agentic 检索总开关（FR-D.6，默认关闭）：开启后由对话链路执行多轮「检索→阅读命中块→追问子查询」循环，
+    /// 每轮复用同一可见性目标集合，候选与耗时计入预算并写入用量与 trace。
+    /// </summary>
+    public bool AgenticRetrievalEnabled { get; set; }
+
+    /// <summary>Agentic 检索最大轮数（1~10）；每轮都额外消耗检索与模型调用预算</summary>
+    public int AgenticMaxRounds { get; set; } = 3;
 
     /// <summary>单文档最多增强块数；超出部分留空并注记</summary>
     public int MaxEnhanceBlocksPerDocument { get; set; } = 400;
@@ -834,4 +861,23 @@ public sealed class AiAttachmentOptions
 
     /// <summary>是否要求用户先确认"内容将发送给第三方模型"（合规默认开启）</summary>
     public bool RequireConsent { get; set; } = true;
+}
+
+/// <summary>
+/// 外部文档解析器连接参数（Ai:Rag:ExternalParser:*）。
+/// URL 与令牌只由部署注入，不落共享配置文件；未装配对应服务时文档按本地档解析。
+/// </summary>
+public sealed class AiExternalParserOptions
+{
+    /// <summary>MinerU 服务地址；为空表示未启用该档位</summary>
+    public string MinerUUrl { get; set; } = "";
+
+    /// <summary>Docling 服务地址；为空表示未启用该档位</summary>
+    public string DoclingUrl { get; set; } = "";
+
+    /// <summary>调用令牌（仅部署注入 Ai__Rag__ExternalParser__ApiKey，不得进仓库）</summary>
+    public string? ApiKey { get; set; }
+
+    /// <summary>单次调用超时（秒）；超时按外部档失败回落本地引擎</summary>
+    public int TimeoutSeconds { get; set; } = 120;
 }

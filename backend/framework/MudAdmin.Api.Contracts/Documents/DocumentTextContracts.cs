@@ -93,6 +93,11 @@ public sealed record DocumentPageDiagnostic(
     int Page, string TextSource, int ElapsedMs, double? Confidence, string? Reason);
 
 /// <summary>
+/// 邮件/Epub 内嵌附件的原始引用：仅携带字节与元数据，落 OSS、指纹与是否参与索引由索引准备阶段决定。
+/// </summary>
+public sealed record DocumentAttachment(string FileName, long Size, string? ContentType, byte[] Content);
+
+/// <summary>
 /// 文本抽取结果：成功时 <see cref="Text"/> 为纯文本（可能已截断）；失败时 <see cref="Error"/> 为面向用户的中文原因。
 /// <see cref="Sections"/> 为结构化片段（不可结构化时含单个整体片段）；只要有一页产出文本即成功。
 /// 无文字层且本地识别均未产出文本的页码进 <see cref="UnreadablePages"/>。
@@ -122,6 +127,9 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
 
     /// <summary>面向用户的附加提示（如“第 3、5 页未能识别文字”）；无提示时为 null。</summary>
     public string? Note { get; init; }
+
+    /// <summary>邮件/Epub 内嵌附件（未超限部分）；非邮件类文档为空。</summary>
+    public IReadOnlyList<DocumentAttachment> Attachments { get; init; } = [];
 
     /// <summary>是否抽取成功</summary>
     public bool Success => Error is null;

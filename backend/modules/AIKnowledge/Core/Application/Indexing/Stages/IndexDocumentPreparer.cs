@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
@@ -16,10 +17,11 @@ public sealed partial class IndexDocumentPreparer(
     IAiKnowledgeDocumentStore documentStore,
     IStoredFileReader fileReader,
     IDocumentTextExtractor textExtractor,
-    IEnumerable<IAiKnowledgeVisionTranscriber> visionTranscribers,
-    IEnumerable<IDocumentPageRenderer> pageRenderers,
+    AiVisionTranscriptionStage visionTranscription,
+    IndexAttachmentProcessor attachmentProcessor,
     IOptions<AiRagOptions> ragOptions,
-    ILogger<IndexDocumentPreparer> logger)
+    ILogger<IndexDocumentPreparer> logger,
+    IExternalDocumentParser externalParser)
 {
     public async Task<PreparedDocument> PrepareAsync(AiKnowledgeIndexRunContext context, CancellationToken ct)
     {
@@ -34,10 +36,36 @@ public sealed partial class IndexDocumentPreparer(
         {
             throw new ServiceException("知识文档为空或超过索引大小上限");
         }
-        var digest = IndexDigest.ComputeIndexDigest(stored.Content, knowledge, document.OcrMode, limits);
+        var extractionLimits = IndexDigest.BuildExtractionLimits(limits, document.OcrMode);
+        var requested = AiKnowledgeParseProfile.Normalize(document.ParseProfile);
+        // 本地档解析是确定性的：摘要一致时直接复用上一代分段，不再重复读取与解析原文；
+        // 外部档必须实际调用（成功或回落）后才能按生效档判定
+        var reuseChecked = false;
+        if (requested == AiKnowledgeParseProfile.Local)
+        {
+            var knownDigest = IndexDigest.ComputeIndexDigest(stored.Content, knowledge, document.OcrMode,
+                limits, new IndexDigest.DocumentParseInputs(requested, document.AttachIndexEnabled));
+            if (MatchesPreviousGeneration(document, knownDigest))
+            {
+                var reusable = await documentStore.ListReusableChunksAsync(document.Id,
+                    document.IndexGeneration - 1, ct);
+                reuseChecked = true;
+                if (reusable.Count > 0)
+                {
+                    return new PreparedDocument(limits, knownDigest, null, reusable);
+                }
+            }
+        }
+
+        var (extracted, effectiveProfile) = await ResolveExtractionAsync(document, lease, stored,
+            extractionLimits, ct);
+        // digest 必须在「实际生效档位」确定后计算：外部档回落本地改变了输入，旧摘要不得复用
+        var digest = IndexDigest.ComputeIndexDigest(stored.Content, knowledge, document.OcrMode, limits,
+            new IndexDigest.DocumentParseInputs(effectiveProfile, document.AttachIndexEnabled));
         context.Digest = digest;
-        if (string.Equals(document.IndexDigest, digest, StringComparison.Ordinal)
-            && document.IndexGeneration > 1)
+        document.ParseProfile = effectiveProfile;
+        // 回落场景：上一代同为生效本地档且内容未变时可复用（通常首次请求没有旧分段，判定成本低）
+        if (!reuseChecked && MatchesPreviousGeneration(document, digest))
         {
             var reusable = await documentStore.ListReusableChunksAsync(document.Id,
                 document.IndexGeneration - 1, ct);
@@ -46,15 +74,14 @@ public sealed partial class IndexDocumentPreparer(
                 return new PreparedDocument(limits, digest, null, reusable);
             }
         }
-        var extracted = await textExtractor.ExtractAsync(stored.Content, lease.FileName,
-            IndexDigest.BuildExtractionLimits(limits, document.OcrMode), ct);
         if (!extracted.Success)
         {
             context.OcrFailureKind = extracted.OcrFailureKind;
             throw new ServiceException(AppendOcrGuidance(
                 extracted.Error ?? "知识文档无法抽取有效文本", extracted.OcrFailureKind));
         }
-        if (extracted.Truncated)
+        // 外部档成功路径不产出 Truncated，统一按字符上限再判一次，口径与本地截断一致
+        if (extracted.Truncated || extracted.Text.Length > limits.MaxDocumentChars)
         {
             throw new ServiceException(
                 $"文档超过知识库索引字符上限（{limits.MaxDocumentChars} 字符），请拆分文档后重新上传，" +
@@ -72,117 +99,75 @@ public sealed partial class IndexDocumentPreparer(
                     degradedReasons);
             }
         }
-        extracted = await ApplyVisionTranscriptionAsync(lease, document, knowledge, stored.Content, extracted,
+        extracted = await visionTranscription.ApplyAsync(lease, document, knowledge, stored.Content, extracted,
             limits, ct);
+        // 邮件/Epub 附件：开关关闭只登记引用；文本类附件正文按预算并入，注记进文档注记列
+        var attachments = await attachmentProcessor.ProcessAsync(document, extracted, extractionLimits, ct);
+        if (attachments.Note is not null)
+        {
+            extracted = extracted with { Note = IndexingText.CombineNotes(extracted.Note, attachments.Note) };
+            Log.AttachmentNote(logger, lease.DocumentId, attachments.Note);
+        }
         if (extracted.UnreadablePages.Count > 0)
         {
             Log.PagesUnreadable(logger, lease.DocumentId, extracted.UnreadablePages.Count, extracted.Note);
         }
-        return new PreparedDocument(limits, digest, extracted, null);
+        return new PreparedDocument(limits, digest, extracted, null, attachments.MediaMetaJson);
     }
 
-    private async Task<DocumentTextResult> ApplyVisionTranscriptionAsync(AiKnowledgeIndexLease lease,
-        AiKnowledgeDocument document, AiKnowledgeRow knowledge, ReadOnlyMemory<byte> content,
-        DocumentTextResult extracted, AiRagOptions limits, CancellationToken ct)
+    private static bool MatchesPreviousGeneration(AiKnowledgeDocument document, string digest)
+        => string.Equals(document.IndexDigest, digest, StringComparison.Ordinal) && document.IndexGeneration > 1;
+
+    /// <summary>
+    /// 解析档位决策：请求外部档时先确认已装配且已配置服务地址，再发起调用；
+    /// 未装配/未配置/调用失败一律回落本地引擎，并把实际生效档位与用户可读注记回传。
+    /// </summary>
+    private async Task<(DocumentTextResult Extracted, string EffectiveProfile)> ResolveExtractionAsync(
+        AiKnowledgeDocument document, AiKnowledgeIndexLease lease, StoredFileContent stored,
+        DocumentExtractionLimits limits, CancellationToken ct)
     {
-        if (!AiKnowledgeOcrMode.IsVision(document.OcrMode) || extracted.UnreadablePages.Count == 0)
+        var requested = AiKnowledgeParseProfile.Normalize(document.ParseProfile);
+        if (requested == AiKnowledgeParseProfile.Local)
         {
-            return extracted;
+            return (await textExtractor.ExtractAsync(stored.Content, lease.FileName, limits, ct), requested);
         }
-        if (!limits.VisionTranscriptionEnabled)
+        if (!externalParser.IsConfigured(requested))
         {
-            return AddVisionNote(extracted, "视觉转录总开关已关闭，不可读页按增强档保留");
-        }
-        var visionTranscriber = visionTranscribers.FirstOrDefault();
-        var pageRenderer = pageRenderers.FirstOrDefault();
-        if (visionTranscriber is null || pageRenderer is null)
-        {
-            Log.VisionUnavailable(logger, lease.DocumentId, pageRenderer is null ? "页面渲染" : "视觉转录");
-            return AddVisionNote(extracted, "执行端未装配视觉转录，已保留不可读页");
-        }
-        if (!lease.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-        {
-            return AddVisionNote(extracted, "仅 PDF 支持视觉转录，已保留不可读页");
-        }
-        var pageBudget = Math.Max(limits.VisionMaxPages, 0);
-        if (pageBudget == 0)
-        {
-            return AddVisionNote(extracted, "视觉转录页数上限为 0，已保留不可读页");
+            var displayName = AiKnowledgeParseProfile.DisplayName(requested);
+            Log.ExternalParserUnavailable(logger, lease.DocumentId, $"{displayName}未装配或地址未配置");
+            return (await ExtractLocalWithNoteAsync(lease, stored, limits,
+                $"{displayName}外部解析器未装配或地址未配置，已按本地档解析", ct),
+                AiKnowledgeParseProfile.Local);
         }
 
-        var pages = extracted.UnreadablePages.Take(pageBudget).ToArray();
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (limits.VisionBudgetSeconds > 0)
+        DocumentTextResult external;
+        using (var stream = new MemoryStream(stored.Content, writable: false))
         {
-            budget.CancelAfter(TimeSpan.FromSeconds(limits.VisionBudgetSeconds));
+            external = await externalParser.ParseAsync(new ExternalDocumentParseRequest(requested, document.OwnerId,
+                lease.FileName, stored.ContentType, stored.Content.LongLength, stream), ct);
+        }
+        if (external.Success)
+        {
+            Log.ExternalParsed(logger, lease.DocumentId, requested);
+            return (external with
+            {
+                Note = IndexingText.CombineNotes(external.Note,
+                    $"{AiKnowledgeParseProfile.DisplayName(requested)}外部档解析成功")
+            }, requested);
         }
 
-        IReadOnlyList<DocumentPageImage> images;
-        try
-        {
-            images = await pageRenderer.RenderAsync(content, pages, IndexDigest.VisionRenderDpi, budget.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            Log.VisionTimeout(logger, lease.DocumentId, "页面渲染");
-            return AddVisionNote(extracted, "视觉转录页面渲染超出时长预算，已保留不可读页");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.VisionRenderFailed(logger, lease.DocumentId, ex);
-            return AddVisionNote(extracted, "视觉转录页面渲染失败，已保留不可读页");
-        }
-        if (images.Count == 0)
-        {
-            Log.VisionRenderEmpty(logger, lease.DocumentId);
-            return AddVisionNote(extracted, "视觉转录未渲染出可用页面，已保留不可读页");
-        }
-
-        AiVisionTranscriptionResult result;
-        try
-        {
-            result = await visionTranscriber.TranscribeAsync(document.OwnerId, knowledge.VisualModelKey,
-                lease.FileName, images, budget.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            Log.VisionTimeout(logger, lease.DocumentId, "模型调用");
-            return AddVisionNote(extracted, "视觉转录超出时长预算，已按可用内容建索引");
-        }
-        if (!result.Succeeded)
-        {
-            Log.VisionFailed(logger, lease.DocumentId, result.FailureReason);
-            return AddVisionNote(extracted, result.FailureReason ?? "视觉转录未产出文本，已保留不可读页");
-        }
-
-        var transcript = result.Text!.Trim();
-        var mergedText = string.IsNullOrEmpty(extracted.Text)
-            ? transcript
-            : $"{extracted.Text}\n{transcript}";
-        if (mergedText.Length > limits.MaxDocumentChars)
-        {
-            Log.VisionOverflow(logger, lease.DocumentId, mergedText.Length, limits.MaxDocumentChars);
-            return AddVisionNote(extracted, "视觉转录结果超出索引字符上限，已跳过");
-        }
-
-        var coveredPages = images.Select(image => image.Page).ToHashSet();
-        var remaining = extracted.UnreadablePages.Where(page => !coveredPages.Contains(page)).ToArray();
-        var pageText = string.Join("、", images.Select(image => image.Page));
-        var note = remaining.Length == 0
-            ? $"第 {pageText} 页由视觉模型转录"
-            : $"第 {pageText} 页由视觉模型转录，第 {string.Join("、", remaining)} 页仍不可读";
-        Log.VisionTranscribed(logger, lease.DocumentId, images.Count);
-        return extracted with
-        {
-            Text = mergedText,
-            Sections = [.. extracted.Sections, new DocumentSection(transcript, "视觉转录", 1, images[0].Page)],
-            UnreadablePages = remaining,
-            Note = IndexingText.CombineNotes(extracted.Note, note)
-        };
+        Log.ExternalFailed(logger, lease.DocumentId, requested, external.Error);
+        return (await ExtractLocalWithNoteAsync(lease, stored, limits,
+            $"外部解析器（{AiKnowledgeParseProfile.DisplayName(requested)}）调用失败：{external.Error}，已回落本地引擎",
+            ct), AiKnowledgeParseProfile.Local);
     }
 
-    private static DocumentTextResult AddVisionNote(DocumentTextResult extracted, string note)
-        => extracted with { Note = IndexingText.CombineNotes(extracted.Note, note) };
+    private async Task<DocumentTextResult> ExtractLocalWithNoteAsync(AiKnowledgeIndexLease lease,
+        StoredFileContent stored, DocumentExtractionLimits limits, string note, CancellationToken ct)
+    {
+        var extracted = await textExtractor.ExtractAsync(stored.Content, lease.FileName, limits, ct);
+        return extracted with { Note = IndexingText.CombineNotes(extracted.Note, note) };
+    }
 
     private static string AppendOcrGuidance(string message, DocumentOcrFailureKind failureKind) => failureKind switch
     {
@@ -195,31 +180,13 @@ public sealed partial class IndexDocumentPreparer(
 
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "知识文档附件处理注记：documentId={DocumentId}，{Note}")]
+        public static partial void AttachmentNote(ILogger logger, long documentId, string note);
+
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "知识文档有 {Count} 页未能识别文字（documentId={DocumentId}，{Note}），已按可用内容建索引")]
         public static partial void PagesUnreadable(ILogger logger, long documentId, int count, string? note);
-
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "执行端未装配{Port}端口，Vision 档降级为增强档：documentId={DocumentId}")]
-        public static partial void VisionUnavailable(ILogger logger, long documentId, string port);
-
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "视觉转录{Phase}超出时长预算，已回退本地识别结果：documentId={DocumentId}")]
-        public static partial void VisionTimeout(ILogger logger, long documentId, string phase);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "视觉转录页面渲染失败，已回退本地识别结果：documentId={DocumentId}")]
-        public static partial void VisionRenderFailed(ILogger logger, long documentId, Exception exception);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "视觉转录未渲染出可用页面，已保留不可读页：documentId={DocumentId}")]
-        public static partial void VisionRenderEmpty(ILogger logger, long documentId);
-
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "视觉转录未产出文本，已保留不可读页：documentId={DocumentId}，{Reason}")]
-        public static partial void VisionFailed(ILogger logger, long documentId, string? reason);
-
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "视觉转录结果超出索引字符上限，已跳过：documentId={DocumentId}，{Length}/{MaxChars}")]
-        public static partial void VisionOverflow(ILogger logger, long documentId, int length, int maxChars);
 
         [LoggerMessage(Level = LogLevel.Information,
             Message = "抽取诊断：documentId={DocumentId} pipeline=v{PipelineVersion} model={OcrModel} " +
@@ -232,8 +199,16 @@ public sealed partial class IndexDocumentPreparer(
             int sealCount, int orientationPages, int unwarpPages, double? averageConfidence,
             int lowConfidenceLines, string degraded);
 
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识文档外部解析不可用（{Reason}），已按本地档降级：documentId={DocumentId}")]
+        public static partial void ExternalParserUnavailable(ILogger logger, long documentId, string reason);
+
         [LoggerMessage(Level = LogLevel.Information,
-            Message = "视觉转录完成：documentId={DocumentId}，{PageCount} 页已并入正文")]
-        public static partial void VisionTranscribed(ILogger logger, long documentId, int pageCount);
+            Message = "知识文档外部解析成功：documentId={DocumentId}，档位={Profile}")]
+        public static partial void ExternalParsed(ILogger logger, long documentId, string profile);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识文档外部解析失败，已回落本地引擎：documentId={DocumentId}，档位={Profile}，{Error}")]
+        public static partial void ExternalFailed(ILogger logger, long documentId, string profile, string? error);
     }
 }

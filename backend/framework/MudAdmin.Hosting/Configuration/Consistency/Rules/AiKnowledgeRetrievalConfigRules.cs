@@ -209,6 +209,18 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
                 "Ai:Rag:EnhanceMaxCharsPerChunk 必须在 200~100000 之间（单块送入增强提示词的字符上限）"));
         }
 
+        if (rag.GetValue("AgenticMaxRounds", ragDefaults.AgenticMaxRounds) is < 1 or > 10)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:AgenticMaxRounds 必须在 1~10 之间（每轮都会额外消耗检索与模型调用预算）"));
+        }
+        var claimThreshold = rag.GetValue("ClaimThreshold", ragDefaults.ClaimThreshold);
+        if (!double.IsFinite(claimThreshold) || claimThreshold is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimThreshold 必须在 0~1 之间（句子无证据支持的判定线）"));
+        }
+
         return issues;
     }
 }

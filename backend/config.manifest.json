@@ -43,14 +43,16 @@
         {
           "section": "Outbound",
           "level": "decision",
-          "consumer": "OutboundPolicyOptions → OutboundPolicyGuard（工作流连接器 / 表单远程数据源 / AI 远程文件解析共用）；Disabled=禁止出站，PublicOnly=仅公网地址校验，AllowList 必须登记 AllowedHosts；AiRemoteFile 同时是远程文件解析的总开关",
+          "consumer": "OutboundPolicyOptions → OutboundPolicyGuard（工作流连接器 / 表单远程数据源 / AI 远程文件解析 / 外部文档解析器共用）；Disabled=禁止出站，PublicOnly=仅公网地址校验，AllowList 必须登记 AllowedHosts；AiRemoteFile 同时是远程文件解析的总开关；AiParser 供 MinerU/Docling 外部档使用，内网部署用 AllowList 登记主机",
           "keys": [
             "Workflow:Mode",
             "Workflow:AllowedHosts",
             "FormOptions:Mode",
             "FormOptions:AllowedHosts",
             "AiRemoteFile:Mode",
-            "AiRemoteFile:AllowedHosts"
+            "AiRemoteFile:AllowedHosts",
+            "AiParser:Mode",
+            "AiParser:AllowedHosts"
           ]
         },
         {
@@ -90,19 +92,29 @@
         {
           "section": "Ai",
           "level": "decision",
-          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关与影响召回规模的护栏（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入；CoarseTopK 影响检索延迟与召回率故登记；SentenceCitationEnabled 为句级自动归因开关；ClaimFilterEnabled 为答案 Claim Filter 总开关，库级启用由知识库设置决定）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏，Skill:Max* 为技能资源读取与注入的轮级预算（部署可调，改后必须重启 Api）；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）",
+          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关与影响召回规模的护栏（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入；CoarseTopK/MaxRetrievalCandidates/MaxDocumentBytes 影响召回规模与请求闸门故登记；ParseProfile/AttachIndexEnabled/MediaRefsEnabled 控制解析与多模态成本；AgenticRetrievalEnabled/AgenticMaxRounds 为 Agentic 检索开关与轮数；EmbedBudget* 为嵌入阶段预算；SentenceCitationEnabled 为句级自动归因开关；ClaimFilterEnabled/ClaimThreshold 为答案 Claim Filter 总开关与判定阈值，库级启用由知识库设置决定）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏，Skill:Max* 为技能资源读取与注入的轮级预算（部署可调，改后必须重启 Api）；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）",
           "keys": [
             "Enabled",
             "SystemPrompt",
             "Attachment:Enabled",
             "Attachment:RequireConsent",
             "Rag:CoarseTopK",
+            "Rag:MaxRetrievalCandidates",
+            "Rag:MaxDocumentBytes",
+            "Rag:ParseProfile",
+            "Rag:AttachIndexEnabled",
+            "Rag:MediaRefsEnabled",
+            "Rag:AgenticRetrievalEnabled",
+            "Rag:AgenticMaxRounds",
             "Rag:AutoKeywords",
             "Rag:AutoQuestions",
             "Rag:AutoSummary",
             "Rag:EmptyRetryEnabled",
+            "Rag:EmbedBudgetBlocksPerDocument",
+            "Rag:EmbedBudgetTotalSeconds",
             "Rag:SentenceCitationEnabled",
             "Rag:ClaimFilterEnabled",
+            "Rag:ClaimThreshold",
             "Rag:MetadataFilterEnabled",
             "Rag:LayoutAnalysisEnabled",
             "Rag:OcrModelSize",
@@ -136,6 +148,18 @@
             "Automation:LeaseSeconds",
             "Automation:PollSeconds",
             "Automation:PickupDelaySeconds"
+          ]
+        },
+        {
+          "section": "Ai",
+          "level": "decision",
+          "consumer": "AiExternalParserOptions → MudAdmin.Documents 外部解析器适配（MinerU/Docling HTTP）：URL/令牌/超时为部署注入键，仓库内不得出现可用密钥；未配置的服务档位一律按本地引擎解析（共享配置文件不声明这些键，此处动态前缀保证部署注入时不被判为未登记）",
+          "dynamic": "Ai:Rag:ExternalParser",
+          "keys": [
+            "Rag:ExternalParser:MinerUUrl",
+            "Rag:ExternalParser:DoclingUrl",
+            "Rag:ExternalParser:ApiKey",
+            "Rag:ExternalParser:TimeoutSeconds"
           ]
         },
         {

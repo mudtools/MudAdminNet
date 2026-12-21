@@ -17,7 +17,7 @@ public sealed class AiKnowledgeIndexPublicationStore(
 {
     public async Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, string runId, DateTime completedAtUtc, string? enhanceNote = null,
-        string? metaFieldsJson = null, string? indexDigest = null,
+        string? metaFieldsJson = null, string? mediaMetaJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default)
     {
         if (document.Status != AiKnowledgeDocumentStatus.Processing)
@@ -35,7 +35,8 @@ public sealed class AiKnowledgeIndexPublicationStore(
         // 分段计数只算可见分段：隐藏父行是父子提升的内部结构，不计入用户可见分段数。
         var chunkCount = chunks.Count(chunk => chunk.IsVisible);
         document.Complete(target.Generation, target.TargetId, chunkCount, completedAtUtc, enhanceNote,
-            metaFieldsJson, indexDigest, diagnostics);
+            metaFieldsJson, indexDigest, diagnostics, parseProfile: document.ParseProfile,
+            mediaMetaJson: mediaMetaJson);
         var affected = await BuildDocumentUpdateFromDiagnostics(
                 fsql.Update<AiKnowledgeDocument>().Set(a => a.Status, AiKnowledgeDocumentStatus.Ready),
                 document, AiKnowledgeVectorSyncStatus.Synced, chunkCount,
@@ -65,7 +66,7 @@ public sealed class AiKnowledgeIndexPublicationStore(
 
     public async Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
-        string? metaFieldsJson = null, string? indexDigest = null,
+        string? metaFieldsJson = null, string? mediaMetaJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default)
     {
         var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == lease.DocumentId).FirstAsync(ct)
@@ -100,7 +101,8 @@ public sealed class AiKnowledgeIndexPublicationStore(
             Attempts = target.Attempts
         }).ExecuteAffrowsAsync(ct);
         document.PrepareExternalIndex(target.TargetId, visibleChunkCount, preparedAtUtc,
-            enhanceNote, metaFieldsJson, indexDigest, diagnostics);
+            enhanceNote, metaFieldsJson, indexDigest, diagnostics, parseProfile: document.ParseProfile,
+            mediaMetaJson: mediaMetaJson);
         var progressPlan = AiKnowledgeIndexProgress.CreatePlan(
             ragOptions.Value.IndexProgressParseWeight, ragOptions.Value.IndexProgressChunkWeight,
             ragOptions.Value.IndexProgressEmbedWeight, ragOptions.Value.IndexProgressSyncWeight);
@@ -139,7 +141,10 @@ public sealed class AiKnowledgeIndexPublicationStore(
             ChunkCount = chunkCount,
             EnhanceNote = document.EnhanceNote,
             MetaFieldsJson = document.MetaFieldsJson,
+            MediaMetaJson = document.MediaMetaJson,
             IndexDigest = document.IndexDigest,
+            // 外部档回落本地后实际生效档位随之改写，必须与摘要代次一同落库
+            ParseProfile = document.ParseProfile,
             OcrApplied = document.OcrApplied,
             OcrPages = document.OcrPages,
             UnreadablePages = document.UnreadablePages,

@@ -119,6 +119,28 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
         Assert.Null(saved.PublishedTargetId);
     }
 
+    [Fact]
+    public async Task 完成索引应把实际生效解析档位与摘要代次一同落库()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        document.ParseProfile = AiKnowledgeParseProfile.MinerU;
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.ParseProfile, AiKnowledgeParseProfile.MinerU)
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+        var lease = await _leaseStore.ClaimAsync(document.Id, _now, 10, 3, default);
+        var current = await _documentStore.GetDocumentAsync(document.Id);
+        var vector = MemoryMarshal.AsBytes(new float[] { 1, 0, 0 }.AsSpan()).ToArray();
+        var chunks = new[] { AiKnowledgeChunk.Create(document.Id, row.Id, 1, "第一段", 3, vector) };
+        chunks[0].Id = row.Id + 4000;
+
+        await _publicationStore.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(960,
+            row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
+            "collection", 3, "embedding"), lease!.RunId, _now.AddSeconds(1), default);
+
+        var saved = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeParseProfile.MinerU, saved!.ParseProfile);
+    }
+
     private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)
     {
         var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");

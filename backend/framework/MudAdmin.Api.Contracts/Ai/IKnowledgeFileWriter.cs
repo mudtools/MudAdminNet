@@ -6,8 +6,9 @@ public sealed record AiStoredFileRef(long OssId, string FileName, string? Conten
 /// <summary>知识模块文件写入端口；实现复用系统 OSS 唯一上传管道</summary>
 public interface IKnowledgeFileWriter
 {
+    /// <param name="objectKeyPrefix">对象键前缀（如附件目录）；为空走通用 yyyy/MM/dd 命名</param>
     Task<AiStoredFileRef> WriteAsync(string originalName, string? contentType, long length, Stream content,
-        CancellationToken ct = default);
+        CancellationToken ct = default, string? objectKeyPrefix = null);
 }
 
 /// <summary>

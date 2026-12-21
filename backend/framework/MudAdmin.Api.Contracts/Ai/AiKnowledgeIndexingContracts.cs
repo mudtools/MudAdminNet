@@ -23,7 +23,13 @@ public sealed record AiKnowledgeIndexChunk(
     /// <summary>区域视觉描述原文；供预览/排障展示，<b>不作为可引用正文</b>。</summary>
     string? SemanticDescription = null,
     /// <summary>块级摘要：进向量拼接与关键词通道，不作为可引用正文。</summary>
-    string? Summary = null);
+    string? Summary = null,
+    /// <summary>切块来源：auto/manual/dsl；内置切分为 auto。</summary>
+    string SourceKind = "auto",
+    /// <summary>产出本代分块的 DSL 管线版本；内置切分为 null。</summary>
+    long? PipelineVersionId = null,
+    /// <summary>多模态媒体引用 JSON（页码/字符锚点/OSS 缩略图键）；无媒体为 null。</summary>
+    string? MediaRefsJson = null);
 
 /// <summary>
 /// 索引期分块增强（关键词/问题抽取）端口：知识模块只依赖本契约，

@@ -169,6 +169,43 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
                 "Ai:Rag:ChunkingStrategy 仅支持 Recursive、TokenAware、Hierarchical、Semantic"));
         }
 
+        // 解析档决定索引链路与 digest：未知档会静默回落本地，但配置面必须显式可诊断。
+        var parseProfile = rag.GetValue("ParseProfile", ragDefaults.ParseProfile);
+        if (parseProfile is null || parseProfile.Length > 16)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ParseProfile 必须是长度不超过 16 的非空字符串"));
+        }
+        else if (!string.Equals(parseProfile, "local", StringComparison.OrdinalIgnoreCase)
+                 && !string.Equals(parseProfile, "mineru", StringComparison.OrdinalIgnoreCase)
+                 && !string.Equals(parseProfile, "docling", StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ParseProfile 仅支持 local、mineru、docling"));
+        }
+
+        var externalParser = rag.GetSection("ExternalParser");
+        var externalTimeout = externalParser.GetValue("TimeoutSeconds",
+            ragDefaults.ExternalParser.TimeoutSeconds);
+        if (externalTimeout <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ExternalParser:TimeoutSeconds 必须为正数（超时按外部档失败回落本地引擎）"));
+        }
+        foreach (var urlKey in new[] { "MinerUUrl", "DoclingUrl" })
+        {
+            var url = externalParser.GetValue(urlKey, "");
+            if (!string.IsNullOrWhiteSpace(url)
+                && (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)
+                    || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
+                    || !string.IsNullOrEmpty(parsed.UserInfo)
+                    || !string.IsNullOrEmpty(parsed.Query)))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Ai:Rag:ExternalParser:{urlKey} 必须是不含账户信息与查询串的 http/https 绝对地址"));
+            }
+        }
+
         return issues;
     }
 }

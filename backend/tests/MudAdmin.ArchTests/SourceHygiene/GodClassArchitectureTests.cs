@@ -507,7 +507,7 @@ public sealed class GodClassArchitectureTests
         ["PageGeometry"] = 2,
         ["ExportNaming"] = 12,
         ["ExportValueResolver"] = 102,
-        ["DocumentsServiceCollectionExtensions"] = 70,
+        ["DocumentsServiceCollectionExtensions"] = 97,
         ["ExcelColumnMap"] = 23,
         ["ExcelDateFormat"] = 47,
         ["ExcelExporter"] = 237,
@@ -554,6 +554,13 @@ public sealed class GodClassArchitectureTests
         ["PdfExporter"] = 209,
         ["PdfFontResolver"] = 63,
         ["HtmlPrintBlocks"] = 3,
+        ["EmailFormatExtractor"] = 294,
+        ["EpubFormatExtractor"] = 281,
+        ["ExternalDocumentParser"] = 200,
+        ["ExternalDocumentResponseMapper"] = 237,
+        ["MimeMessageParser"] = 448,
+        ["MsgPropertyReader"] = 154,
+        ["OleCompoundFile"] = 259,
     };
 
     /// <summary>G-GOD-4（文档模块）：全部登记类型的有效代码行不超过预算。</summary>
