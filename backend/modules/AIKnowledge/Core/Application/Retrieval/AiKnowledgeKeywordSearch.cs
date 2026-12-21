@@ -173,8 +173,9 @@ public static class AiKnowledgeKeywordSearch
             return [];
         }
         var maximum = scored.Max(a => a.Score);
+        // 上限由调用方按系统候选规模给出（精排上限可配到 MaxRetrievalCandidates），此处不再二次硬钳。
         return scored.OrderByDescending(a => a.Score).ThenBy(a => a.Chunk.ChunkId)
-            .Take(Math.Clamp(limit, 1, 100))
+            .Take(Math.Max(1, limit))
             .Select(a => new AiVectorMatch($"keyword:{a.Chunk.ChunkId}", a.Chunk.KnowledgeId,
                 a.Chunk.DocumentId, a.Chunk.ChunkId, a.Score / maximum, a.Source))
             .ToArray();

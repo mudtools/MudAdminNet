@@ -295,6 +295,14 @@ export function aiKnowledgeCrossBatchRemove(documentIds: ID[]) {
   );
 }
 
+/** 全量重建索引：可见范围内全部文档回到待索引（digest 升版/分块模型升级后的强制重建入口） */
+export function aiKnowledgeRebuildAllIndexes(ocrMode?: AiKnowledgeOcrMode) {
+  return runtime.http.postWithMsg<AiKnowledgeBatchResult>(
+    `${Api.root}/ops/rebuild-all-indexes`,
+    { ocrMode },
+  );
+}
+
 /** 向量删除死信分页（Tab 2）：可见性 ReadBit 下推、行级重置能力位 EditBit */
 export function aiKnowledgeOpsVectorDeletes(
   params?: PageQuery & {

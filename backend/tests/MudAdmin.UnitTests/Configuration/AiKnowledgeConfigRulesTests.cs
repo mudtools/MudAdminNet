@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 
 using MudAdmin.Hosting.Configuration;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Configuration;
 
@@ -9,6 +10,9 @@ namespace MudAdmin.UnitTests.Configuration;
 /// </summary>
 public sealed class AiKnowledgeConfigRulesTests
 {
+    // 系统上限由 AiRagOptions.MaxRetrievalCandidates 决定（可配），测试随默认值走，避免改默认值时用例失真。
+    private static readonly int MaxCandidates = new AiRagOptions().MaxRetrievalCandidates;
+
     private static IConfiguration Config(params (string Key, string Value)[] values)
         => new ConfigurationBuilder()
             .AddInMemoryCollection(values.ToDictionary(pair => pair.Key, pair => (string?)pair.Value))
@@ -29,7 +33,7 @@ public sealed class AiKnowledgeConfigRulesTests
     public void 检索候选上限超出系统常量应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
-            ("Ai:Rag:RerankCandidateLimit", "200")), "Production");
+            ("Ai:Rag:RerankCandidateLimit", $"{MaxCandidates + 1}")), "Production");
 
         Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
             && issue.Message.Contains("系统上限"));
@@ -39,7 +43,7 @@ public sealed class AiKnowledgeConfigRulesTests
     public void 关键词候选上限超出系统常量应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
-            ("Ai:Rag:HybridSearchCandidateLimit", "101")), "Production");
+            ($"Ai:Rag:HybridSearchCandidateLimit", $"{MaxCandidates + 1}")), "Production");
 
         Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
             && issue.Message.Contains("HybridSearchCandidateLimit"));
@@ -48,13 +52,57 @@ public sealed class AiKnowledgeConfigRulesTests
     [Fact]
     public void 检索候选上限取边界值应放行()
     {
-        // 100 = AiRagOptions.MaxRetrievalCandidates（测试里写字面量以避免区域设置告警）
         var issues = ConfigConsistencyValidator.FindIssues(Config(
-            ("Ai:Rag:RerankCandidateLimit", "100"),
-            ("Ai:Rag:HybridSearchCandidateLimit", "100")), "Production");
+            ($"Ai:Rag:RerankCandidateLimit", $"{MaxCandidates}"),
+            ($"Ai:Rag:HybridSearchCandidateLimit", $"{MaxCandidates}")), "Production");
 
         Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
             && issue.Message.Contains("检索候选上限"));
+    }
+
+    [Fact]
+    public void 粗排池小于候选上限应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ($"Ai:Rag:CoarseTopK", $"{MaxCandidates - 1}")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("CoarseTopK"));
+    }
+
+    [Theory]
+    [InlineData("63")]
+    [InlineData("2001")]
+    public void 粗排池越界应拒绝启动(string coarseTopK)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ($"Ai:Rag:CoarseTopK", coarseTopK)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("CoarseTopK"));
+    }
+
+    [Fact]
+    public void 粗排池合法且覆盖候选上限应放行()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ($"Ai:Rag:CoarseTopK", $"{MaxCandidates * 2}")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("CoarseTopK"));
+    }
+
+    [Theory]
+    [InlineData("WeightedSum")]
+    [InlineData("Rrf")]
+    [InlineData("Knn")]
+    public void 融合模式合法值应放行(string fusionMode)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ($"Ai:Rag:FusionMode", fusionMode)), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("FusionMode"));
     }
 
     [Theory]
@@ -155,6 +203,71 @@ public sealed class AiKnowledgeConfigRulesTests
 
         Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
                                          && issue.Message.Contains(key.Split(':')[^1]));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("51")]
+    public void 分块重叠百分比越界应拒绝启动(string percent)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:ChunkOverlappedPercent", percent)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("ChunkOverlappedPercent"));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("50")]
+    public void 分块重叠百分比边界值应放行(string percent)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:ChunkOverlappedPercent", percent)), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("ChunkOverlappedPercent"));
+    }
+
+    [Theory]
+    [InlineData("Ai:Rag:TableContextSize", "-1")]
+    [InlineData("Ai:Rag:ImageContextSize", "-1")]
+    public void 表格图片上下文长度不得为负(string key, string value)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config((key, value)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && (issue.Message.Contains("TableContextSize") || issue.Message.Contains("ImageContextSize")));
+    }
+
+    [Theory]
+    [InlineData("Ai:Rag:ChunkDelimiters")]
+    [InlineData("Ai:Rag:ChunkChildrenDelimiters")]
+    public void 分隔符表包含空项应拒绝启动(string section)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ($"{section}:0", ""),
+            ($"{section}:1", "##")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains(section.Split(':')[^1]));
+    }
+
+    [Fact]
+    public void 分块参数模型合法显式值不应误伤()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:ChunkOverlappedPercent", "25"),
+            ("Ai:Rag:TableContextSize", "32"),
+            ("Ai:Rag:ImageContextSize", "32"),
+            ("Ai:Rag:ChunkDelimiters:0", "##"),
+            ("Ai:Rag:ChunkDelimiters:1", "\n\n")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && (issue.Message.Contains("ChunkOverlappedPercent")
+                || issue.Message.Contains("TableContextSize")
+                || issue.Message.Contains("ImageContextSize")
+                || issue.Message.Contains("Delimiter")));
     }
 
     [Fact]

@@ -326,8 +326,11 @@ public sealed class AiCompactionOptions
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>
 public sealed class AiRagOptions
 {
-    /// <summary>检索候选规模硬上限；启动期 ConfigConsistencyValidator 拒绝超出它的配置</summary>
-    public const int MaxRetrievalCandidates = 100;
+    /// <summary>检索候选规模硬上限（默认 200）；启动期 ConfigConsistencyValidator 拒绝超出它的通道配置</summary>
+    public int MaxRetrievalCandidates { get; set; } = 200;
+
+    /// <summary>向量粗排池大小（进入融合前的 KNN 取数），须不小于用户 TopK 上限</summary>
+    public int CoarseTopK { get; set; } = 512;
 
     public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
 
@@ -379,6 +382,21 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>TokenAware 模式的重叠 token 数；必须小于 <see cref="ChunkTargetTokens"/></summary>
     public int ChunkOverlapTokens { get; set; } = 60;
+
+    /// <summary>递归回退分隔符表（覆盖内置默认表）；null/空表示用默认</summary>
+    public string[]? ChunkDelimiters { get; set; }
+
+    /// <summary>父子模式子块分隔符表；null 表示沿用 <see cref="ChunkDelimiters"/></summary>
+    public string[]? ChunkChildrenDelimiters { get; set; }
+
+    /// <summary>库级重叠百分比全局默认（0~50，按目标上限换算，优先于固定重叠值）</summary>
+    public int? ChunkOverlappedPercent { get; set; }
+
+    /// <summary>表格块携带的前置上下文字符数（0 不携带）</summary>
+    public int TableContextSize { get; set; }
+
+    /// <summary>图片页块携带的相邻上下文字符数（0 不携带）</summary>
+    public int ImageContextSize { get; set; }
 
     /// <summary>分块与上下文预算使用的 tokenizer 模型名（默认 gpt-4 → cl100k_base）</summary>
     public string ChunkTokenizerModel { get; set; } = "gpt-4";
@@ -440,6 +458,15 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public bool EmbeddingCacheEnabled { get; set; } = true;
 
     public int EmbeddingCacheTtlSeconds { get; set; } = 3600;
+
+    /// <summary>单次 embedding 请求的最大输入条数（供应商普遍限制批量 16）</summary>
+    public int EmbeddingBatchSize { get; set; } = 16;
+
+    /// <summary>单文档嵌入阶段最多处理块数；超出部分字段留空 + 注记，不整体失败</summary>
+    public int EmbedBudgetBlocksPerDocument { get; set; } = 400;
+
+    /// <summary>单文档嵌入阶段总时长预算（秒）；耗尽后停止派发，已完成结果保留</summary>
+    public int EmbedBudgetTotalSeconds { get; set; } = 600;
 
     /// <summary>向量写入瞬时错误的最大尝试次数（0 表示不重试）</summary>
     public int VectorSyncMaxRetries { get; set; } = 3;
@@ -557,17 +584,20 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
                     ? HybridSearchModePostgresTrigram
                     : HybridSearchModeAuto;
 
-    /// <summary>跨通道融合算法：WeightedSum（默认，归一化分加权求和）/ Rrf（名次融合）</summary>
+    /// <summary>跨通道融合算法：WeightedSum（默认，归一化分加权求和）/ Rrf（名次融合）/ Knn（两段式精确余弦融合）</summary>
     public string FusionMode { get; set; } = FusionModeWeightedSum;
 
     public const string FusionModeWeightedSum = "WeightedSum";
     public const string FusionModeRrf = "Rrf";
+    public const string FusionModeKnn = "Knn";
 
-    /// <summary>把配置值归一化为两种融合算法之一；未知值按 WeightedSum 处理</summary>
+    /// <summary>把配置值归一化为三种融合算法之一；未知值按 WeightedSum 处理</summary>
     public static string NormalizeFusionMode(string? mode)
         => string.Equals(mode, FusionModeRrf, StringComparison.OrdinalIgnoreCase)
             ? FusionModeRrf
-            : FusionModeWeightedSum;
+            : string.Equals(mode, FusionModeKnn, StringComparison.OrdinalIgnoreCase)
+                ? FusionModeKnn
+                : FusionModeWeightedSum;
 
     /// <summary>加权融合向量相似度权重 vw（0~1）：sim=(1-vw)·关键词分+vw·向量分</summary>
     public double VectorSimilarityWeight { get; set; } = 0.3;

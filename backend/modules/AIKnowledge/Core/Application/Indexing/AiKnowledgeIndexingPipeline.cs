@@ -46,10 +46,22 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
             var prepared = await documentPreparer.PrepareAsync(context, ct);
             var limits = prepared.Rag;
-            var batchSize = Math.Clamp(limits.IndexBatchSize, 1, 100);
+            var batchSize = Math.Clamp(limits.EmbeddingBatchSize, 1, 100);
+            var embeddingBudget = new EmbeddingBudget(
+                Math.Clamp(limits.EmbedBudgetBlocksPerDocument, 0, int.MaxValue),
+                TimeSpan.FromSeconds(Math.Max(0, limits.EmbedBudgetTotalSeconds)));
+            var embeddingNotes = new List<string>();
+            void CollectEmbeddingNote(string note)
+            {
+                if (!string.IsNullOrWhiteSpace(note))
+                {
+                    embeddingNotes.Add(note);
+                }
+            }
             if (prepared.ReusableChunks is { } reusable)
             {
-                return await ReuseChunksAsync(context, model, reusable, batchSize, ct);
+                return await ReuseChunksAsync(context, model, reusable, batchSize, embeddingBudget,
+                    embeddingNotes, ct);
             }
             var extracted = prepared.Extracted!;
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
@@ -57,7 +69,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.CheckCancelAsync(lease, ct);
             var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
             IReadOnlyList<SentenceVector>? sentenceVectors = null;
-            if (chunkBuilder.RequiresSentenceEmbeddings)
+            if (chunkBuilder.RequiresSentenceEmbeddings(knowledge.ChunkingPreset))
             {
                 var sentences = chunkBuilder.SplitSentences(extracted.Text, sizing);
                 var sentenceEmbeddings = await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
@@ -86,13 +98,16 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 lease.FileName,
                 await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
                     (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done,
-                        total, token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index)),
+                        total, token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+                    embeddingBudget, CollectEmbeddingNote),
                 batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
             var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors);
             var enhanceNote = IndexingText.CombineNotes(extracted.Note,
                 IndexingText.CombineNotes(oversizeNote, IndexingText.CombineNotes(
                     chunkNotes.Count == 0 ? null : string.Join("；", chunkNotes),
-                    IndexingText.CombineNotes(enhancement?.Note, metadata?.Note))));
+                    IndexingText.CombineNotes(enhancement?.Note,
+                        IndexingText.CombineNotes(metadata?.Note,
+                            embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes))))));
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
                 extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
             await progressReporter.CheckCancelAsync(lease, ct);
@@ -130,7 +145,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
     }
 
     private async Task<bool> ReuseChunksAsync(AiKnowledgeIndexRunContext context, AiModelCatalogItem model,
-        IReadOnlyList<AiKnowledgeReusableChunk> reusable, int batchSize, CancellationToken ct)
+        IReadOnlyList<AiKnowledgeReusableChunk> reusable, int batchSize, EmbeddingBudget embeddingBudget,
+        List<string> embeddingNotes, CancellationToken ct)
     {
         var lease = context.Lease;
         var document = context.Document;
@@ -147,7 +163,14 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                     .Select(chunk => AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary))
                     .ToArray(), batchSize,
                 (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done, total,
-                    token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index)),
+                    token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+                embeddingBudget, note =>
+                {
+                    if (!string.IsNullOrWhiteSpace(note))
+                    {
+                        embeddingNotes.Add(note);
+                    }
+                }),
             batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
         var chunks = new AiKnowledgeIndexChunk[reusable.Count];
         var visibleIndex = 0;
@@ -161,7 +184,9 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary);
         }
         await progressReporter.CheckCancelAsync(lease, ct);
-        return await vectorPublisher.PublishAsync(context, chunks, dimension, document.EnhanceNote,
+        var degradedNote = embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes);
+        return await vectorPublisher.PublishAsync(context, chunks, dimension,
+            IndexingText.CombineNotes(document.EnhanceNote, degradedNote),
             document.MetaFieldsJson, context.Digest, AiKnowledgeExtractionDiagnostics.FromDocument(document),
             reused: true, ct);
     }

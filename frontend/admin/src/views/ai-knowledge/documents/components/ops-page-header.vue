@@ -6,17 +6,22 @@ import { h } from 'vue';
 import { DashboardOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { Alert, Button } from 'antdv-next';
 
-defineProps<{
+withDefaults(defineProps<{
+  canRebuild?: boolean;
   refreshing: boolean;
+  rebuildLoading?: boolean;
   status: AiKnowledgeOpsStatus | null;
   statusGroups: {
     fields: { labelKey: string; value: string }[];
     groupKey: string;
   }[];
   statusOpen: boolean;
-}>();
+}>(), {
+  canRebuild: false,
+  rebuildLoading: false,
+});
 
-const emit = defineEmits<{ refresh: []; toggleStatus: [] }>();
+const emit = defineEmits<{ rebuild: []; refresh: []; toggleStatus: [] }>();
 </script>
 
 <template>
@@ -45,6 +50,14 @@ const emit = defineEmits<{ refresh: []; toggleStatus: [] }>();
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <Button
+          v-if="canRebuild"
+          :loading="rebuildLoading"
+          size="small"
+          @click="emit('rebuild')"
+        >
+          {{ $t('pages.ai.knowledge.opsRebuildAll') }}
+        </Button>
         <Button
           :icon="h(DashboardOutlined)"
           size="small"

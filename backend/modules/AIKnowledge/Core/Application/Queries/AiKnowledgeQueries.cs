@@ -44,7 +44,12 @@ public sealed record GetAiKnowledgeWorkspaceQuery(long KnowledgeId) : IQuery<AiK
 public sealed record GetAiKnowledgeDocumentChunksQuery(long KnowledgeId, long DocumentId, PageQuery Page,
     string? Keyword, long? ChunkId = null) : IQuery<PageResult<AiKnowledgeChunkVo>>;
 public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiAgentVersionReference>>;
-public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize) : IQuery<IReadOnlyList<long>>;
+/// <summary>
+/// 待索引文档扫描：兜底任务使用。<paramref name="MinPendingAgeSeconds"/> 非空时只拾取滞留超过该秒数的
+/// Pending 文档，给事件驱动的即时派发留出窗口；过期租约的 Processing 文档不受该阈值限制。
+/// </summary>
+public sealed record GetPendingAiKnowledgeDocumentIdsQuery(int BatchSize, int? MinPendingAgeSeconds = null)
+    : IQuery<IReadOnlyList<long>>;
 public sealed record GetAiKnowledgeEmbeddingModelsQuery : IQuery<IReadOnlyList<AiKnowledgeEmbeddingModelOption>>;
 
 /// <summary>库内问答 / 召回测试可选的重排模型列表（按 Rerank 类型过滤）。</summary>

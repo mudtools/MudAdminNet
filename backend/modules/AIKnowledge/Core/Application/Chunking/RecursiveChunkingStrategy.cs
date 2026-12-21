@@ -13,7 +13,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// </summary>
 public sealed class RecursiveChunkingStrategy : IChunkingStrategy
 {
-    private static readonly string[] Separators = ["\n\n", "\n", "。", "！", "？", "；", ". ", " "];
+    /// <summary>内置默认分隔符表（段落→换行→中文句末→句号→空格），仅作为未配置时的回落。</summary>
+    private static readonly string[] DefaultSeparators = ["\n\n", "\n", "。", "！", "？", "；", ". ", " "];
 
     /// <summary>一个切片：正文区间 + 固定前缀（表格片为表头原文，普通片为空串）。</summary>
     private readonly record struct ChunkSlice(TextSpan Span, string FixedPrefix);
@@ -28,12 +29,13 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
         }
 
         var maxSize = Math.Max(1, options.TargetChars);
-        var overlap = Math.Clamp(options.OverlapChars, 0, maxSize - 1);
+        var overlap = options.ResolveOverlapChars();
+        var separators = options.ResolveDelimiters(DefaultSeparators);
 
         var chunks = new List<TextChunk>();
         var previousStart = -1;
         var previousEnd = -1;
-        foreach (var slice in SplitRecursively(text, 0, text.Length, maxSize, overlap, 0))
+        foreach (var slice in SplitRecursively(text, 0, text.Length, maxSize, overlap, separators, 0))
         {
             var span = slice.Span;
             if (span.IsEmpty)
@@ -87,7 +89,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
     }
 
     private static IEnumerable<ChunkSlice> SplitRecursively(string source, int start, int end, int maxSize,
-        int overlapChars, int separatorIndex)
+        int overlapChars, IReadOnlyList<string> separators, int separatorIndex)
     {
         if (end - start <= maxSize)
         {
@@ -111,7 +113,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
             yield break;
         }
 
-        if (separatorIndex >= Separators.Length)
+        if (separatorIndex >= separators.Count)
         {
             foreach (var span in TableRowGrouper.HardSplit(source, start, end, maxSize))
             {
@@ -121,11 +123,11 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
             yield break;
         }
 
-        var parts = SplitBySeparator(source, start, end, Separators[separatorIndex]);
+        var parts = SplitBySeparator(source, start, end, separators[separatorIndex]);
         if (parts.Count <= 1)
         {
             foreach (var span in SplitRecursively(source, start, end, maxSize, overlapChars,
-                         separatorIndex + 1))
+                         separators, separatorIndex + 1))
             {
                 yield return span;
             }
@@ -133,7 +135,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
             yield break;
         }
 
-        foreach (var span in SplitParts(source, parts, maxSize, overlapChars, separatorIndex))
+        foreach (var span in SplitParts(source, parts, maxSize, overlapChars, separators, separatorIndex))
         {
             yield return span;
         }
@@ -164,7 +166,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
     /// 分组判定统一收敛到 <see cref="NaiveChunkMerger"/>；超长片段仍回退既有递归护栏。
     /// </summary>
     private static IEnumerable<ChunkSlice> SplitParts(string source, List<TextSpan> parts, int maxSize,
-        int overlapChars, int separatorIndex)
+        int overlapChars, IReadOnlyList<string> separators, int separatorIndex)
     {
         foreach (var group in NaiveChunkMerger.Group(parts, maxSize, overlapChars))
         {
@@ -178,7 +180,7 @@ public sealed class RecursiveChunkingStrategy : IChunkingStrategy
             }
 
             foreach (var sub in SplitRecursively(source, group.Span.Start, group.Span.End, maxSize,
-                         overlapChars, separatorIndex + 1))
+                         overlapChars, separators, separatorIndex + 1))
             {
                 yield return sub;
             }

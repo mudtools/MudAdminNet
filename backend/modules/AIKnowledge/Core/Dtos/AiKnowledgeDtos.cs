@@ -138,9 +138,15 @@ public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> 
     AiKnowledgePreviewTrace? Trace = null);
 
 /// <summary>召回调试：只含各通道/各阶段进出数量，不含明细；仅 IncludeTrace=true 时产生。</summary>
+/// <param name="CoarseTopK">粗排池大小（向量 KNN 首次取数上限）；未进入粗排链路时为 null。</param>
+/// <param name="KnnSecondPassIds">两段融合第二段的候选 ID 数；非 Knn 模式为 null。</param>
+/// <param name="TermSimilarities">两段融合第二段的词项相似度明细（键为分段 ID 字符串）；非 Knn 模式为 null。</param>
 public sealed record AiKnowledgePreviewTrace(
     IReadOnlyList<AiKnowledgePreviewChannel> Channels,
-    IReadOnlyList<AiKnowledgePreviewStage> Stages);
+    IReadOnlyList<AiKnowledgePreviewStage> Stages,
+    int? CoarseTopK = null,
+    int? KnnSecondPassIds = null,
+    IReadOnlyDictionary<string, double>? TermSimilarities = null);
 
 /// <summary>单条召回通道的命中数；<paramref name="FallbackReason"/> 非空表示该通道降级/未启用。</summary>
 public sealed record AiKnowledgePreviewChannel(string Channel, int HitCount, string? FallbackReason = null);
@@ -228,6 +234,12 @@ public sealed class AiKnowledgeReprocessBo
 public sealed class AiKnowledgeBatchReprocessBo
 {
     public IReadOnlyList<long> DocumentIds { get; set; } = [];
+    public string? OcrMode { get; set; }
+}
+
+/// <summary>全量重建索引：<c>ocrMode</c> 指定本次解析档位；留空表示取各库默认档位。</summary>
+public sealed class AiKnowledgeRebuildAllIndexesBo
+{
     public string? OcrMode { get; set; }
 }
 

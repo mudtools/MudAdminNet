@@ -1,12 +1,13 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
 /// <summary>知识库文档实体：记录文件来源、索引状态、向量同步状态与抽取诊断。</summary>
-public sealed class AiKnowledgeDocument : LogicalDeleteEntity
+public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>文件名最大长度。</summary>
     public const int MaxFileNameLength = 255;
@@ -16,6 +17,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
 
     /// <summary>错误信息最大长度。</summary>
     public const int MaxErrorLength = 2_000;
+
+    /// <summary>运行标识长度上限（当前为 32 位无连字符 GUID，留冗余防止手工写入超长值）。</summary>
+    public const int MaxRunIdLength = 64;
 
     /// <summary>业务编码列宽；与 <c>ai_knowledge_document.code</c> 对齐。</summary>
     public const int MaxCodeLength = 64;
@@ -87,6 +91,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
 
     /// <summary>索引租约到期时间（UTC）。</summary>
     public DateTime? LeaseUntil { get; set; }
+
+    /// <summary>
+    /// 最近一次索引尝试的运行标识（不可变）；进度、失败与取消都按它关联，
+    /// 旧尝试的迟到写入由代次 + 租约 + 运行标识三重 fencing 拦住。
+    /// </summary>
+    public string? LastRunId { get; set; }
 
     /// <summary>最近一次索引错误信息。</summary>
     public string? LastError { get; set; }
@@ -198,6 +208,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
             Version = 1
         };
     }
+
+    /// <summary>
+    /// 登记索引请求事件：在插入/重跑落库前调用，由聚合根随事务提交写入发件箱，
+    /// 使上传、导入与重跑即时进入调度；重复登记无害，Claim 租约天然幂等。
+    /// </summary>
+    public void MarkIndexRequested() => RaiseDomainEvent(new AiKnowledgeIndexRequestedEvent(Id));
 
     /// <summary>抢占待索引或索引失败的文档，置为 Processing 并重置进度与上次错误。</summary>
     public void Claim(int attempts, DateTime leaseUntilUtc)
@@ -390,6 +406,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity
         IndexGeneration++;
         Attempts = 0;
         LeaseUntil = null;
+        LastRunId = null;
         LastError = null;
         OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode);
         // EnhanceNote 必须保留：digest 命中时分段与关键词/问题一并复用，注记仍是这批字段的准确描述；

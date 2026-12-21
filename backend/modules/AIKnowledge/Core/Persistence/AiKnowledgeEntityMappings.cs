@@ -114,6 +114,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(40);
             a.Property(p => p.DegradedReasons).Name("degraded_reasons").IsNullable(true)
                 .StringLength(AiKnowledgeDocument.MaxDegradedReasonsLength).Position(41);
+            // 运行标识：每次索引尝试分配，进度/失败/取消按它关联并作为租约外的第三重 fencing。
+            a.Property(p => p.LastRunId).Name("last_run_id").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxRunIdLength).Position(42);
             // 解析档位（Basic/Enhanced）：随文档持久化，索引期据此解析页数/DPI/时长预算。
             a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
             // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。

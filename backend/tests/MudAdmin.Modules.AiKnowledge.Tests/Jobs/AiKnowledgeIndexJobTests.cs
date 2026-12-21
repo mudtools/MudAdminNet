@@ -73,7 +73,7 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
             {
                 var documentId = call.Arg<ClaimAiKnowledgeDocumentCommand>().DocumentId;
                 var lease = new AiKnowledgeIndexLease(documentId, KnowledgeId, documentId + 100,
-                    $"文件{documentId}.txt", "text/plain", 10, 1, 1, Now.AddMinutes(5));
+                    $"文件{documentId}.txt", "text/plain", 10, 1, 1, Now.AddMinutes(5), $"run-{documentId}");
                 return ValueTask.FromResult<AiKnowledgeIndexLease?>(lease);
             });
         ValueTaskStub.ReturnsFor(
@@ -173,8 +173,9 @@ public sealed class AiKnowledgeIndexJobTests : IDisposable
         services.AddSingleton(_mediator);
         services.AddSingleton(indexer);
         _provider = services.BuildServiceProvider();
+        var scopeFactory = new TestScopeFactory(_provider);
         return new AiKnowledgeIndexJob(NullLogger<AiKnowledgeIndexJob>.Instance, _retryPolicy,
-            _jobLogWriter, new TestScopeFactory(_provider), _options);
+            _jobLogWriter, scopeFactory, new AiKnowledgeIndexRunner(scopeFactory), _options);
     }
 
     public void Dispose() => _provider?.Dispose();

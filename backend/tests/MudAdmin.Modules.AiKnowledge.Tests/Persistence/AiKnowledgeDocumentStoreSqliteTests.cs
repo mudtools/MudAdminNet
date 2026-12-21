@@ -15,6 +15,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Domain;
@@ -264,6 +265,101 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         Assert.Null(loadedPlain.Left);
     }
 
+    [Fact]
+    public async Task 直传落库应登记索引请求集成事件()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var document = AiKnowledgeDocument.Create(knowledge.Id, knowledge.Id + 5000, "事件.txt", "text/plain", 10,
+            1, $"T{Guid.NewGuid():N}");
+        document.Id = knowledge.Id + 6000;
+
+        var events = await CaptureDomainEventsAsync(() => _documentStore.AddDocumentAsync(document));
+
+        var requested = Assert.IsType<AiKnowledgeIndexRequestedEvent>(Assert.Single(events));
+        Assert.Equal(document.Id, requested.DocumentId);
+        Assert.IsAssignableFrom<IIntegrationEvent>(requested);
+    }
+
+    [Fact]
+    public async Task 重跑应登记索引请求集成事件()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(knowledge.Id);
+
+        var events = await CaptureDomainEventsAsync(() =>
+            _documentStore.ReprocessAsync(knowledge.Id, document.Id, AiKnowledgeOcrMode.Default, _now));
+
+        var requested = Assert.IsType<AiKnowledgeIndexRequestedEvent>(Assert.Single(events));
+        Assert.Equal(document.Id, requested.DocumentId);
+    }
+
+    [Fact]
+    public async Task 导入应为每篇新文档登记索引请求集成事件()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
+        guard.LockAvailableAsync(920, Arg.Any<CancellationToken>()).Returns(true);
+        var documentStore = CreateDocumentStore(guard);
+        var request = new DocumentImportToKnowledgeRequestedEvent(920, 7920, "导入.txt", "text/plain", 10,
+            [knowledge.Id], 1);
+
+        var events = await CaptureDomainEventsAsync(() =>
+            documentStore.ImportDocumentAsync(request, TestCodeAsync, _now));
+
+        var row = await _fsql.Select<AiKnowledgeDocument>().Where(a => a.SourceDocumentId == 920).FirstAsync();
+        var requested = Assert.IsType<AiKnowledgeIndexRequestedEvent>(Assert.Single(events));
+        Assert.Equal(row.Id, requested.DocumentId);
+    }
+
+    [Fact]
+    public async Task 兜底扫描应按最小滞留时长过滤新文档()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var fresh = AiKnowledgeDocument.Create(knowledge.Id, knowledge.Id + 8001, "新文档.txt", "text/plain", 10,
+            1, $"T{Guid.NewGuid():N}");
+        fresh.Id = knowledge.Id + 8002;
+        await _documentStore.AddDocumentAsync(fresh);
+        var stale = AiKnowledgeDocument.Create(knowledge.Id, knowledge.Id + 8003, "滞留文档.txt", "text/plain", 10,
+            1, $"T{Guid.NewGuid():N}");
+        stale.Id = knowledge.Id + 8004;
+        await _documentStore.AddDocumentAsync(stale);
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.UpdateTime, _now.AddSeconds(-120))
+            .Where(a => a.Id == stale.Id).ExecuteAffrowsAsync();
+
+        // 不带滞留阈值：两者都在扫描范围。
+        var all = await _documentStore.GetPendingDocumentIdsAsync(100, _now);
+        Assert.Contains(fresh.Id, all);
+        Assert.Contains(stale.Id, all);
+
+        // 兜底阈值 60s：刚落库的 fresh 已由事件驱动即时派发，不应被兜底轮询抢走。
+        var fallback = await _documentStore.GetPendingDocumentIdsAsync(100, _now, 60);
+        Assert.DoesNotContain(fresh.Id, fallback);
+        Assert.Contains(stale.Id, fallback);
+    }
+
+    [Fact]
+    public async Task 兜底扫描应在滞留过滤下仍回收过期处理中文档()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var leased = AiKnowledgeDocument.Create(knowledge.Id, 1999, "租约中.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        leased.Id = knowledge.Id + 7000;
+        leased.Status = AiKnowledgeDocumentStatus.Processing;
+        leased.LeaseUntil = _now.AddMinutes(5);
+        await _documentStore.AddDocumentAsync(leased);
+        var expired = AiKnowledgeDocument.Create(knowledge.Id, 1998, "已过期.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        expired.Id = knowledge.Id + 7001;
+        expired.Status = AiKnowledgeDocumentStatus.Processing;
+        expired.LeaseUntil = _now.AddMinutes(-5);
+        await _documentStore.AddDocumentAsync(expired);
+
+        var fallback = await _documentStore.GetPendingDocumentIdsAsync(100, _now, 60);
+
+        Assert.DoesNotContain(leased.Id, fallback);
+        Assert.Contains(expired.Id, fallback);
+    }
+
     private AiKnowledgeDocumentStore CreateDocumentStore(IDocumentKnowledgeImportGuard? guard = null)
         => new(_fsql, new FixedTimeProvider(_now),
             new AiKnowledgeQueryScope(Substitute.For<ICurrentUser>(),
@@ -298,6 +394,21 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         document.Id = knowledgeId + 2000;
         await _documentStore.AddDocumentAsync(document);
         return document;
+    }
+
+    private static async Task<IReadOnlyList<IDomainEvent>> CaptureDomainEventsAsync(Func<Task> action)
+    {
+        var registry = new AggregateEventRegistry();
+        var previous = AggregateEventRegistry.Install(registry);
+        try
+        {
+            await action();
+            return registry.TakeDomainEvents();
+        }
+        finally
+        {
+            AggregateEventRegistry.Restore(previous);
+        }
     }
 
     private static Task<string> TestCodeAsync(CancellationToken _)

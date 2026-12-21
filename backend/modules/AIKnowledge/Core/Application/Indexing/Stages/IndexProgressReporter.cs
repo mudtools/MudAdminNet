@@ -26,8 +26,8 @@ public sealed partial class IndexProgressReporter(
     {
         try
         {
-            await leaseStore.ReportIndexProgressAsync(lease.DocumentId, lease.Generation, lease.LeaseUntil, stage,
-                progress, ct);
+            await leaseStore.ReportIndexProgressAsync(lease.DocumentId, lease.Generation, lease.LeaseUntil,
+                lease.RunId, stage, progress, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -52,7 +52,7 @@ public sealed partial class IndexProgressReporter(
 
     public async Task CheckCancelAsync(AiKnowledgeIndexLease lease, CancellationToken ct)
     {
-        if (await leaseStore.IsCancelRequestedAsync(lease.DocumentId, lease.Generation, ct))
+        if (await leaseStore.IsCancelRequestedAsync(lease.DocumentId, lease.Generation, lease.RunId, ct))
         {
             throw new IndexCanceledException();
         }

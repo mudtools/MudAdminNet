@@ -539,7 +539,7 @@ public sealed class GetPendingAiKnowledgeDocumentIdsQueryHandler(
     public async ValueTask<IReadOnlyList<long>> Handle(GetPendingAiKnowledgeDocumentIdsQuery query,
         CancellationToken cancellationToken)
         => await documentStore.GetPendingDocumentIdsAsync(Math.Max(1, query.BatchSize),
-            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+            timeProvider.GetUtcNow().UtcDateTime, query.MinPendingAgeSeconds, cancellationToken);
 }
 
 public sealed class GetAiKnowledgeGrantsQueryHandler(

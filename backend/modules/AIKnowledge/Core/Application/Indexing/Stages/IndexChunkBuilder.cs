@@ -18,7 +18,7 @@ public sealed partial class IndexChunkBuilder(
     IOptions<AiVectorStoreOptions> vectorOptions,
     ILogger<IndexChunkBuilder> logger)
 {
-    public bool RequiresSentenceEmbeddings => chunker.RequiresSentenceEmbeddings;
+    public bool RequiresSentenceEmbeddings(string? preset) => chunker.RequiresSentenceEmbeddings(preset);
 
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride sizing)
         => chunker.SplitSentences(text, sizing);

@@ -40,7 +40,7 @@ public sealed class AiKnowledgeIndexerTests
     private readonly AiKnowledgeDocument _document =
         AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1, $"T{Guid.NewGuid():N}");
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
-        "text/plain", 150, 1, 1, Now.AddMinutes(5));
+        "text/plain", 150, 1, 1, Now.AddMinutes(5), "run-1");
 
     private static AiKnowledgeRow CreateKnowledge()
     {
@@ -197,7 +197,7 @@ public sealed class AiKnowledgeIndexerTests
     public async Task 观察到取消请求应在收口后退出且不发失败通知()
     {
         // 抢占后首个检查点即命中取消：不解析、不 embedding、不发布。
-        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, _lease.RunId, Arg.Any<CancellationToken>())
             .Returns(true);
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
@@ -220,7 +220,7 @@ public sealed class AiKnowledgeIndexerTests
     public async Task 取消请求在批次边界生效并丢弃已算向量()
     {
         // 抢占后、解析后、分段后三个检查点均未取消；首个 embedding 批次完成后命中取消。
-        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, _lease.RunId, Arg.Any<CancellationToken>())
             .Returns(false, false, false, true);
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
@@ -239,7 +239,7 @@ public sealed class AiKnowledgeIndexerTests
     [Fact]
     public async Task 取消收口写库失败应保留取消语义且不升级为索引失败()
     {
-        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, Arg.Any<CancellationToken>())
+        _leaseStore.IsCancelRequestedAsync(DocumentId, _lease.Generation, _lease.RunId, Arg.Any<CancellationToken>())
             .Returns(true);
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CancelAiKnowledgeIndexCommand>(), Arg.Any<CancellationToken>()),
@@ -265,7 +265,7 @@ public sealed class AiKnowledgeIndexerTests
             MaxDocumentChars = 1234,
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 1
+            EmbeddingBatchSize = 1
         }).IndexAsync(DocumentId));
 
         await _mediator.Received(1).Send(Arg.Is<FailAiKnowledgeDocumentCommand>(command =>
@@ -380,7 +380,7 @@ public sealed class AiKnowledgeIndexerTests
             ChunkTargetChars = 100,
             ChunkOverlapChars = 0,
             ParentChunkTargetChars = 300,
-            IndexBatchSize = 1
+            EmbeddingBatchSize = 1
         };
 
         Assert.True(await CreateIndexer(rag: rag).IndexAsync(DocumentId));
@@ -432,7 +432,7 @@ public sealed class AiKnowledgeIndexerTests
             ChunkTargetChars = 100,
             ChunkOverlapChars = 0,
             ParentChunkTargetChars = 300,
-            IndexBatchSize = 1
+            EmbeddingBatchSize = 1
         };
 
         Assert.True(await CreateIndexer(rag: rag).IndexAsync(DocumentId));
@@ -567,7 +567,7 @@ public sealed class AiKnowledgeIndexerTests
             PdfOcrBudgetSeconds = 20,
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 1
+            EmbeddingBatchSize = 1
         }).IndexAsync(DocumentId));
 
         Assert.NotNull(captured);
@@ -594,7 +594,7 @@ public sealed class AiKnowledgeIndexerTests
             MaxPdfPages = 50,
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 1
+            EmbeddingBatchSize = 1
         }).IndexAsync(DocumentId));
 
         Assert.Equal(50, captured!.MaxOcrPages);
@@ -778,7 +778,7 @@ public sealed class AiKnowledgeIndexerTests
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 0,
-            IndexBatchSize = 1,
+            EmbeddingBatchSize = 1,
             PageChunkSoftLimit = 50
         };
 
@@ -825,7 +825,7 @@ public sealed class AiKnowledgeIndexerTests
     private AiKnowledgeIndexLease UseVisionLease()
     {
         var lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.pdf",
-            "application/pdf", 150, 1, 1, Now.AddMinutes(5));
+            "application/pdf", 150, 1, 1, Now.AddMinutes(5), "run-1");
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
             _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(lease));
@@ -836,7 +836,7 @@ public sealed class AiKnowledgeIndexerTests
     {
         ChunkTargetChars = 100,
         ChunkOverlapChars = 20,
-        IndexBatchSize = 1,
+        EmbeddingBatchSize = 1,
         VisionTranscriptionEnabled = enabled,
         VisionBudgetSeconds = 0
     };
@@ -849,7 +849,7 @@ public sealed class AiKnowledgeIndexerTests
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 1
+            EmbeddingBatchSize = 1
         };
         var options = Options.Create(rag);
         return AiKnowledgeComposition.CreateIndexer(_store, _documentStore, _leaseStore, _fileReader,

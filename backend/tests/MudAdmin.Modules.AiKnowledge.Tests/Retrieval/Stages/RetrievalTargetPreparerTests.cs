@@ -98,7 +98,7 @@ public sealed class RetrievalTargetPreparerTests
             ]);
         readStore.ListRetrievalTargetsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([Target()]);
-        var request = Request(topK: AiRagOptions.MaxRetrievalCandidates + 10);
+        var request = Request(topK: new AiRagOptions().MaxRetrievalCandidates + 10);
 
         using var plan = await CreatePreparer(guard, readStore, HealthyCatalog())
             .PrepareAsync(request, NoTrace(), CancellationToken.None);
@@ -106,7 +106,7 @@ public sealed class RetrievalTargetPreparerTests
         Assert.NotNull(plan);
         Assert.Equal([KnowledgeId], plan!.VisibleKnowledgeIds);
         Assert.Equal(0.4, plan.WeightByKnowledge[KnowledgeId], 6);
-        Assert.Equal(AiRagOptions.MaxRetrievalCandidates, plan.TopK);
+        Assert.Equal(new AiRagOptions().MaxRetrievalCandidates, plan.TopK);
         Assert.Equal(KnowledgeId, Assert.Single(plan.KeywordKnowledgeIds));
     }
 

@@ -59,7 +59,7 @@ public sealed partial class RetrievalTargetPreparer(
         {
             throw new ServiceException($"知识库不可用：{string.Join("、", unavailable.Select(item => item.Name))}");
         }
-        var topK = Math.Clamp(request.Config.TopK, 1, AiRagOptions.MaxRetrievalCandidates);
+        var topK = Math.Clamp(request.Config.TopK, 1, rag.MaxRetrievalCandidates);
         if (request.Config.TopK > topK)
         {
             Log.RetrievalCandidateCap(logger, "TopK", request.Config.TopK, topK);

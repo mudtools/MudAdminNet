@@ -23,6 +23,12 @@ internal static class IndexDigest
     internal const int ChunkKernelVersion = 3;
     internal const int HiddenParentModelVersion = 1;
 
+    /// <summary>
+    /// digest schema 版本锚点：字段序列整体升代。本期为分块参数模型与解析档字段位留出显式枚举边界，
+    /// 同时让仍在复用旧代的存量分段全部失配，必须经全量重建入口重算。
+    /// </summary>
+    internal const int DigestSchemaVersion = 3;
+
     internal static DocumentExtractionLimits BuildExtractionLimits(AiRagOptions limits, string? ocrMode)
     {
         if (!string.Equals(ocrMode, AiKnowledgeOcrMode.Enhanced, StringComparison.OrdinalIgnoreCase)
@@ -40,8 +46,10 @@ internal static class IndexDigest
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,
             knowledge.ChunkOverlapChars, rag.ChunkTargetChars, rag.ChunkOverlapChars);
+        // 字段序列是显式枚举：新增输入必须在此登记并递增 DigestSchemaVersion，禁止整体序列化 Options。
         var config = JsonSerializer.Serialize(new
         {
+            DigestSchemaVersion,
             ChunkKernelVersion,
             HiddenParentModelVersion,
             PipelineVersion = DocumentExtractionPipeline.Version,
@@ -50,6 +58,11 @@ internal static class IndexDigest
             OverlapChars = overlapChars,
             knowledge.ChunkingPreset,
             knowledge.ChunkOverlapPercent,
+            rag.ChunkOverlappedPercent,
+            rag.ChunkDelimiters,
+            rag.ChunkChildrenDelimiters,
+            rag.TableContextSize,
+            rag.ImageContextSize,
             rag.ChunkingStrategy,
             ParentChildEnabled = knowledge.ParentChild ?? rag.ParentChildEnabled,
             rag.ParentChunkTargetChars,

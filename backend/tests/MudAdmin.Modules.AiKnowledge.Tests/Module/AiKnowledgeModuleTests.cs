@@ -67,8 +67,8 @@ public sealed class AiKnowledgeModuleTests
                      typeof(IndexEnrichmentPipeline), typeof(IndexEmbeddingService), typeof(IndexVectorPublisher),
                      typeof(IndexProgressReporter), typeof(RetrievalTargetPreparer), typeof(QueryEmbeddingService),
                      typeof(AiKnowledgeRecallService), typeof(AiKnowledgeRecallOrchestrator),
-                     typeof(AiKnowledgePostRetrievalPipeline), typeof(RetrievalCitationAssembler),
-                     typeof(AiKnowledgePreviewMapper)
+                     typeof(AiKnowledgePostRetrievalPipeline), typeof(AiKnowledgeKnnRefiner),
+                     typeof(RetrievalCitationAssembler), typeof(AiKnowledgePreviewMapper)
                  })
         {
             Assert.NotNull(sp.GetRequiredService(stage));

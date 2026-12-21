@@ -40,7 +40,7 @@ public sealed class IndexVectorPublisherTests
             $"T{Guid.NewGuid():N}");
         document.Id = DocumentId;
         _lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain", 10, 1, 1,
-            Now.AddMinutes(5));
+            Now.AddMinutes(5), "run-1");
         _context = new AiKnowledgeIndexRunContext(DocumentId, CancellationToken.None)
         {
             Document = document,

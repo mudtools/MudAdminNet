@@ -94,6 +94,8 @@ public sealed class InfrastructureBoundaryTests
         ("Microsoft.ML.Tokenizers", [Abstractions]),
         // PgVector 直连驱动属知识库向量切片（端口在 Api.Contracts，实现依赖模块实体与 AiVectorCodec）
         ("Npgsql", ["MudAdmin.Modules.AiKnowledge.Core"]),
+        // 索引请求派发服务继承 BackgroundService；Jobs 只需宿主抽象，不引入 Hosting 组合根
+        ("Microsoft.Extensions.Hosting.Abstractions", ["MudAdmin.Modules.AiKnowledge.Jobs", "MudAdmin.Platform.Storage"]),
     ];
 
     /// <summary>：模块程序集只允许引用白名单（出现适配器或组合根即失败）</summary>

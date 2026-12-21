@@ -237,9 +237,10 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                          ?? throw new ServiceException("知识文档不存在");
         if (document.IndexGeneration != command.Lease.Generation
             || document.LeaseUntil != command.Lease.LeaseUntil
+            || document.LastRunId != command.Lease.RunId
             || document.Status != AiKnowledgeDocumentStatus.Processing)
         {
-            throw new ConcurrencyConflictException("文档索引租约或代次已变化");
+            throw new ConcurrencyConflictException("文档索引租约、代次或运行标识已变化");
         }
         var now = timeProvider.GetUtcNow().UtcDateTime;
         // 取消请求与收尾并发：完成命令让位，直接收口为 Cancelled，避免取消后仍发布分段。
@@ -255,7 +256,7 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary)).ToArray(),
-            command.Target, now, command.EnhanceNote,
+            command.Target, command.Lease.RunId, now, command.EnhanceNote,
             command.MetaFieldsJson, command.IndexDigest, command.Diagnostics, cancellationToken);
         return true;
     }

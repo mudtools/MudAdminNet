@@ -35,13 +35,16 @@ internal static class TablePresetChunker
                 && TableRowGrouper.TryGroupByRowCount(text, region.Start, region.End, rowsPerChunk,
                     out var slices))
             {
+                // 表格上下文：把表格前的相邻正文作为固定前缀携带，默认 0 不改变既有表头前缀行为。
+                var contextPrefix = PrecedingText.Resolve(text, region.Start, options.TableContextSize);
                 foreach (var slice in slices)
                 {
+                    var prefix = contextPrefix + slice.Prefix;
                     result.Add(new TextChunk
                     {
                         // 坐标契约：Text == PrefixText + text[Start..End]，前缀只出现一次。
-                        Text = slice.Prefix + text[slice.Span.Start..slice.Span.End],
-                        PrefixText = slice.Prefix,
+                        Text = prefix + text[slice.Span.Start..slice.Span.End],
+                        PrefixText = prefix,
                         ChunkIndex = result.Count,
                         StartPosition = slice.Span.Start,
                         EndPosition = slice.Span.End,
@@ -58,7 +61,8 @@ internal static class TablePresetChunker
             }
 
             var body = text[region.Start..region.End];
-            foreach (var chunk in fallback.Chunk(body, options with { OverlapChars = 0 }))
+            foreach (var chunk in fallback.Chunk(body,
+                         options with { OverlapChars = 0, OverlappedPercent = null }))
             {
                 result.Add(chunk with
                 {
@@ -77,4 +81,5 @@ internal static class TablePresetChunker
 
         return result;
     }
+
 }

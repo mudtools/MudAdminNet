@@ -21,6 +21,8 @@ public sealed partial class AiKnowledgeIndexLeaseStore(
         int maxAttempts, CancellationToken ct = default)
     {
         var leaseUntil = AiKnowledgeVectorOutboxWriter.TruncateSeconds(nowUtc.AddMinutes(leaseMinutes));
+        // 每次尝试分配不可变运行标识；进度、失败、取消都按它关联，旧尝试的写入由三重 fencing 拦住。
+        var runId = Guid.NewGuid().ToString("N");
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, AiKnowledgeDocumentStatus.Processing)
             .Set(a => new AiKnowledgeDocument
@@ -32,6 +34,7 @@ public sealed partial class AiKnowledgeIndexLeaseStore(
                 IndexProgress = 0
             })
             .Set(a => a.LeaseUntil, leaseUntil)
+            .Set(a => a.LastRunId, runId)
             .Set(a => a.LastError, null)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == documentId && a.Attempts < maxAttempts
@@ -68,7 +71,7 @@ public sealed partial class AiKnowledgeIndexLeaseStore(
         leaseUntil = document?.LeaseUntil ?? leaseUntil;
         return document is null ? null : new AiKnowledgeIndexLease(document.Id, document.KnowledgeId, document.OssId,
             document.FileName, document.ContentType, document.FileSize, document.IndexGeneration, document.Attempts,
-            leaseUntil);
+            leaseUntil, document.LastRunId!);
     }
 
     public async Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage,
@@ -95,7 +98,8 @@ public sealed partial class AiKnowledgeIndexLeaseStore(
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == lease.DocumentId
                         && a.Status == AiKnowledgeDocumentStatus.Processing
-                        && a.IndexGeneration == lease.Generation && a.LeaseUntil == lease.LeaseUntil)
+                        && a.IndexGeneration == lease.Generation && a.LeaseUntil == lease.LeaseUntil
+                        && a.LastRunId == lease.RunId)
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
     }
@@ -103,8 +107,8 @@ public sealed partial class AiKnowledgeIndexLeaseStore(
     /// <summary>
     /// 写阶段/进度：只接受当前租约持有者；不推进 Version、不改租约，避免与完成命令的 CAS 互相踩踏。
     /// </summary>
-    public async Task ReportIndexProgressAsync(long documentId, int generation, DateTime leaseUntil, int stage,
-        int progress, CancellationToken ct = default)
+    public async Task ReportIndexProgressAsync(long documentId, int generation, DateTime leaseUntil, string runId,
+        int stage, int progress, CancellationToken ct = default)
     {
         var clamped = Math.Clamp(progress, 0, 100);
         await fsql.Update<AiKnowledgeDocument>()
@@ -116,15 +120,18 @@ public sealed partial class AiKnowledgeIndexLeaseStore(
             .Where(a => a.Id == documentId
                         && a.Status == AiKnowledgeDocumentStatus.Processing
                         && a.IndexGeneration == generation
-                        && a.LeaseUntil == leaseUntil)
+                        && a.LeaseUntil == leaseUntil
+                        && a.LastRunId == runId)
             .ExecuteAffrowsAsync(ct);
     }
 
-    /// <summary>索引器批次边界检查取消标志；代次已变化（旧任务）时返回 false，由后续 CAS 自然收口。</summary>
-    public async Task<bool> IsCancelRequestedAsync(long documentId, int generation, CancellationToken ct = default)
+    /// <summary>索引器批次边界检查取消标志；代次或运行标识已变化（旧任务）时返回 false，由后续 CAS 自然收口。</summary>
+    public async Task<bool> IsCancelRequestedAsync(long documentId, int generation, string runId,
+        CancellationToken ct = default)
         => await fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.Id == documentId
                         && a.IndexGeneration == generation
+                        && a.LastRunId == runId
                         && a.Status == AiKnowledgeDocumentStatus.Processing
                         && a.CancelRequested)
             .AnyAsync(ct);

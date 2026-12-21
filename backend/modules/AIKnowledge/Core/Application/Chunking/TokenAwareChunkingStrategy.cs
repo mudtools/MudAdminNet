@@ -26,7 +26,7 @@ public sealed class TokenAwareChunkingStrategy : IChunkingStrategy
         }
 
         var window = Math.Max(1, options.TargetTokens);
-        var overlap = Math.Clamp(options.OverlapTokens, 0, window - 1);
+        var overlap = options.ResolveOverlapTokens();
 
         var windows = TokenWindowSplitter.Split(offsets, text.Length, window, overlap);
         var chunks = new List<TextChunk>(windows.Count);

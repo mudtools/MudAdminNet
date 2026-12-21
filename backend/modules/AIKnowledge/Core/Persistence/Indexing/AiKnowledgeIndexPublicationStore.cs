@@ -16,7 +16,7 @@ public sealed class AiKnowledgeIndexPublicationStore(
     IOptions<AiRagOptions> ragOptions) : IAiKnowledgeIndexPublicationStore
 {
     public async Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime completedAtUtc, string? enhanceNote = null,
+        AiVectorTargetSnapshot target, string runId, DateTime completedAtUtc, string? enhanceNote = null,
         string? metaFieldsJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default)
     {
@@ -49,11 +49,12 @@ public sealed class AiKnowledgeIndexPublicationStore(
             .Where(a => a.Id == document.Id && a.Version == currentVersion
                         && a.Status == AiKnowledgeDocumentStatus.Processing
                         && a.IndexGeneration == target.Generation
-                        && a.LeaseUntil == currentLeaseUntil)
+                        && a.LeaseUntil == currentLeaseUntil
+                        && a.LastRunId == runId)
             .ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
-            throw new ConcurrencyConflictException("文档索引租约或版本已变化，请重新索引");
+            throw new ConcurrencyConflictException("文档索引租约、运行标识或版本已变化，请重新索引");
         }
         await fsql.Delete<AiKnowledgeChunk>()
             .Where(a => a.DocumentId == document.Id && a.VectorTargetId != target.TargetId)
@@ -71,9 +72,10 @@ public sealed class AiKnowledgeIndexPublicationStore(
             ?? throw new ConcurrencyConflictException("知识文档不存在");
         ValidateTarget(target, document);
         if (document.Status != AiKnowledgeDocumentStatus.Processing
-            || document.IndexGeneration != lease.Generation || document.LeaseUntil != lease.LeaseUntil)
+            || document.IndexGeneration != lease.Generation || document.LeaseUntil != lease.LeaseUntil
+            || document.LastRunId != lease.RunId)
         {
-            throw new ConcurrencyConflictException("文档索引租约或代次已变化");
+            throw new ConcurrencyConflictException("文档索引租约、代次或运行标识已变化");
         }
         // 取消请求与收尾并发：立即收口为 Cancelled 并释放租约，不把结果发布出去。
         if (document.CancelRequested)
@@ -113,7 +115,8 @@ public sealed class AiKnowledgeIndexPublicationStore(
             .Set(a => a.UpdateTime, preparedAtUtc)
             .Where(a => a.Id == document.Id && a.Version == document.Version
                         && a.Status == AiKnowledgeDocumentStatus.Processing
-                        && a.IndexGeneration == lease.Generation && a.LeaseUntil == lease.LeaseUntil)
+                        && a.IndexGeneration == lease.Generation && a.LeaseUntil == lease.LeaseUntil
+                        && a.LastRunId == lease.RunId)
             .ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {

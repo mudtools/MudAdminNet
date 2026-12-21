@@ -2,6 +2,7 @@ using System.Diagnostics;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Dtos;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
@@ -10,6 +11,7 @@ public sealed class AiKnowledgeRetrievalPipeline(
     QueryEmbeddingService queryEmbeddingService,
     AiKnowledgeRecallOrchestrator recallOrchestrator,
     AiKnowledgePostRetrievalPipeline postRetrievalPipeline,
+    AiKnowledgeKnnRefiner knnRefiner,
     RetrievalCitationAssembler citationAssembler)
 {
     public async Task<AiKnowledgeRetrievalResult> RetrieveAsync(AiKnowledgeRetrievalRequest request,
@@ -58,6 +60,10 @@ public sealed class AiKnowledgeRetrievalPipeline(
             return RetrievalResultFactory.Empty();
         }
         var run = new RetrievalRun(plan, embedding, recall, trace, timeoutToken);
+        if (AiRagOptions.NormalizeFusionMode(plan.Rag.FusionMode) == AiRagOptions.FusionModeKnn)
+        {
+            candidates = await knnRefiner.RefineAsync(run, candidates, timeoutToken);
+        }
         var ordered = await postRetrievalPipeline.ProcessAsync(run, candidates, breakdowns, ct);
         if (ordered.Count == 0)
         {

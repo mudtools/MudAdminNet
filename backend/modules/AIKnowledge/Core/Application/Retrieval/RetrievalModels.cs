@@ -83,5 +83,5 @@ internal static class RetrievalRerankPolicy
     public static int CandidateLimit(int topK, string? rerankKey, AiRagOptions rag)
         => string.IsNullOrEmpty(rerankKey)
             ? topK
-            : Math.Clamp(Math.Max(topK, rag.RerankCandidateLimit), 1, AiRagOptions.MaxRetrievalCandidates);
+            : Math.Clamp(Math.Max(topK, rag.RerankCandidateLimit), 1, rag.MaxRetrievalCandidates);
 }

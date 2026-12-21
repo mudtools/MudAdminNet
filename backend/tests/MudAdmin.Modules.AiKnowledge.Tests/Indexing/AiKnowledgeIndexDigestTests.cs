@@ -132,6 +132,24 @@ public sealed class AiKnowledgeIndexDigestTests
         Assert.NotEqual(baseline, changed);
     }
 
+    [Fact]
+    public void 分块参数模型变化应改变摘要()
+    {
+        var knowledge = Knowledge();
+        var baseline = Digest(Content, knowledge, new AiRagOptions());
+
+        var changed = new[]
+        {
+            new AiRagOptions { ChunkOverlappedPercent = 20 },
+            new AiRagOptions { ChunkDelimiters = ["#"] },
+            new AiRagOptions { ChunkChildrenDelimiters = ["#"] },
+            new AiRagOptions { TableContextSize = 16 },
+            new AiRagOptions { ImageContextSize = 16 }
+        };
+
+        Assert.All(changed, options => Assert.NotEqual(baseline, Digest(Content, knowledge, options)));
+    }
+
     private static string Digest(ReadOnlySpan<byte> content, KnowledgeRow knowledge, AiRagOptions rag,
         string? ocrMode = null)
         => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag);

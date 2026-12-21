@@ -80,7 +80,7 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
 
         await _publicationStore.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(900,
             row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
-            "collection", 3, "embedding"), _now.AddSeconds(1), default);
+            "collection", 3, "embedding"), lease!.RunId, _now.AddSeconds(1), default);
         var saved = await _documentStore.GetDocumentAsync(document.Id);
         Assert.Equal(AiKnowledgeDocumentStatus.Ready, saved!.Status);
         Assert.Equal(1, saved.ChunkCount);
@@ -89,9 +89,34 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
         await Assert.ThrowsAnyAsync<DomainException>(
             () => _publicationStore.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(901,
                 row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
-                "collection", 3, "embedding"), _now.AddSeconds(2), default));
+                "collection", 3, "embedding"), "stale-run", _now.AddSeconds(2), default));
         Assert.Single(await _fsql.Select<AiKnowledgeChunk>().ToListAsync());
         Assert.NotNull(lease);
+    }
+
+    [Fact]
+    public async Task 完成发布应拒绝已被取代的运行标识()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _leaseStore.ClaimAsync(document.Id, _now, 10, 3, default);
+        Assert.NotNull(lease);
+        var current = await _documentStore.GetDocumentAsync(document.Id);
+        // 模拟抢占者已接管：库内运行标识易主，旧尝试仍持有内存中的 Processing 快照。
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.LastRunId, "newer-run")
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+        var vector = MemoryMarshal.AsBytes(new float[] { 1, 0, 0 }.AsSpan()).ToArray();
+        var chunks = new[] { AiKnowledgeChunk.Create(document.Id, row.Id, 1, "第一段", 3, vector) };
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(
+            () => _publicationStore.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(950,
+                row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
+                "collection", 3, "embedding"), lease!.RunId, _now.AddSeconds(1)));
+
+        var saved = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Processing, saved!.Status);
+        Assert.Equal(0, saved.ChunkCount);
+        Assert.Null(saved.PublishedTargetId);
     }
 
     private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)

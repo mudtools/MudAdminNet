@@ -104,6 +104,16 @@ public sealed class AiVectorWeightedFusionTests
     }
 
     [Fact]
+    public void 候选上限不再被内部硬钳到一百()
+    {
+        var keyword = Enumerable.Range(1, 150).Select(index => Match(index, 0.5)).ToArray();
+
+        var fused = AiVectorWeightedFusion.Fuse(keyword, [], Weights(0), 150);
+
+        Assert.Equal(150, fused.Count);
+    }
+
+    [Fact]
     public void 越界权重与分数应被截断到合法区间()
     {
         var keyword = new[] { Match(1, 1.5) };
