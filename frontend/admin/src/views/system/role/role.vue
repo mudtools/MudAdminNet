@@ -27,6 +27,7 @@ import {
   DownloadOutlined,
   MoreOutlined,
   PlusOutlined,
+  UsergroupAddOutlined,
 } from '@antdv-next/icons';
 import {
   EnableStatus,
@@ -42,6 +43,8 @@ import { emitter } from './mitt';
 import roleAuthModal from './role-auth-modal.vue';
 import roleModal from './role-modal.vue';
 import RoleSearchForm from './role-search.vue';
+
+const emit = defineEmits<{ openAuthUser: [] }>();
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
@@ -298,6 +301,13 @@ function syncCheckedRows() {
             @click="handleAdd"
           >
             {{ $t('pages.common.add') }}
+          </a-button>
+          <a-button
+            class="xl:hidden"
+            :icon="h(UsergroupAddOutlined)"
+            @click="emit('openAuthUser')"
+          >
+            {{ $t('pages.system.roleAssign.authorizeUsers') }}
           </a-button>
           <Dropdown
             v-if="moreMenuItems?.length"

@@ -19,11 +19,13 @@
   "phoneInvalid": "Enter a valid phone number",
   "orgAndPermission": "Organization & Permissions",
   "deptPlaceholder": "Select a department",
+  "deptDisabledTip": "The user's current department is disabled. Select another department.",
   "selectDeptFirst": "Select a department first",
   "post": "Post",
   "postPlaceholder": "Select a post",
   "noPost": "No posts in this department",
   "role": "Role",
+  "roleEmptyTip": "Users without a role have no menu permissions",
   "selectPlaceholder": "Please select",
   "managerTip": "Workflow \"direct manager / level-by-level approval\" resolves along this reporting line; if left blank, it falls back to the department leader",
   "managerPlaceholder": "Select a manager",
@@ -47,5 +49,11 @@
   "passwordLength": "Password must be 5 to 20 characters",
   "newPasswordPlaceholder": "Enter a new password with 5 to 20 characters",
   "deptList": "Department List",
-  "noDeptData": "No department data"
+  "noDeptData": "No department data",
+  "authRoleTitle": "Assign Roles",
+  "authRoleSave": "Save",
+  "authRoleSuccess": "Roles assigned successfully",
+  "authRoleEmpty": "No roles available to assign",
+  "authRoleLoadFailed": "Failed to load user roles",
+  "authRoleKeywordPlaceholder": "Filter by role name or permission key"
 }

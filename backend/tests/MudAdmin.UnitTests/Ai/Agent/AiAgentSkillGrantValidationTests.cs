@@ -8,6 +8,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 
+using MudAdmin.SharedKernel.Domain;
 using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Agent;

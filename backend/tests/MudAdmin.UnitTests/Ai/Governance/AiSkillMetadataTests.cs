@@ -1,5 +1,6 @@
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.UnitTests.Ai.Governance;
 

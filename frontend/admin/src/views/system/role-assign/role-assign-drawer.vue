@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { User } from '@/api/system/user/model';
+import type { SearchField } from '@/components/table';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { ref, useTemplateRef } from 'vue';
@@ -8,6 +9,7 @@ import { roleSelectAll, roleUnallocatedList } from '@/api/system/role';
 import { useVbenDrawer } from '@/components';
 import { SearchForm } from '@/components/table';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { DictEnum } from '@mud/foundation';
 import { Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -22,6 +24,16 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
 });
 
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
+
+/** 抽屉内检索：关键词 + 状态，字段含义与已分配列表一致 */
+const fields: SearchField[] = [
+  {
+    label: 'pages.system.user.status',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_NORMAL_DISABLE,
+  },
+];
 const searchParams = ref<Record<string, any>>({});
 const tableLoading = ref(false);
 const gridOptions = withDefaultVxeGridOptions<User>({
@@ -120,7 +132,8 @@ async function reload(params: Record<string, any> = {}) {
     <div class="flex h-full flex-col gap-3">
       <SearchForm
         ref="searchFormRef"
-        :fields="[]"
+        :fields="fields"
+        :keyword="{ placeholder: 'pages.system.roleAssign.keywordPlaceholder' }"
         @submit="handleSearch"
         @reset="handleSearchReset"
       />

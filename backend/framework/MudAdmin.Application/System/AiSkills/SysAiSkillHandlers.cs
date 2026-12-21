@@ -6,6 +6,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -40,8 +41,8 @@ public static partial class SysAiSkillHandlers
             version.ZipSizeBytes, version.ZipSha256, version.Remark, version.Source,
             version.CreateTime ?? DateTime.MinValue, version.CreateBy, isLatest, activeReferenceCount,
             version.GetResources().Select(resource =>
-                new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
-            AiSkillMetadataMapper.ToDto(version.GetMetadata()), dependency);
+                new AiSkillResourceEntry(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
+            version.GetMetadata(), dependency);
 
     public sealed class UploadHandler(
         IOptionsMonitor<AiOptions> aiOptions,
@@ -68,7 +69,7 @@ public static partial class SysAiSkillHandlers
             AiSkillCommandRules.EnsureFeatureEnabled(settings);
             return await publisher.CreateVersionAsync(settings, command.SkillId, command.BaseVersionId,
                 new AiSkillEditInput(command.Description, command.Content, command.Remark,
-                    AiSkillMetadataMapper.ToDomain(command.Metadata)),
+                    command.Metadata ?? AiSkillMetadata.Empty),
                 command.SetCompensation, cancellationToken);
         }
     }
@@ -143,7 +144,7 @@ public static partial class SysAiSkillHandlers
         {
             var skills = await catalog.ListEnabledAsync(cancellationToken);
             var names = skills.Select(skill => skill.Name).ToList();
-            var metadatas = skills.Select(skill => AiSkillMetadataMapper.ToDomain(skill.Metadata)).ToList();
+            var metadatas = skills.Select(skill => skill.Metadata ?? AiSkillMetadata.Empty).ToList();
             foreach (var conflict in AiSkillConflictDetector.FindConflicts(metadatas, names))
             {
                 if (enabledNames.Contains(conflict.LeftName) || enabledNames.Contains(conflict.RightName))

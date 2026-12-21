@@ -12,6 +12,7 @@
   "leaderPlaceholderUpdate": "Manager can only be selected when updating",
   "leaderPlaceholderEmpty": "No user in this department",
   "leaderPlaceholderSelect": "Select the department manager",
+  "parentDeptPlaceholder": "Leave blank to make it a top-level department",
   "emailInvalid": "Enter a valid email address",
   "phoneInvalid": "Enter a valid mobile number"
 }

@@ -5,6 +5,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.UnitTests.Testing.TestDoubles;
 
+using MudAdmin.SharedKernel.Domain;
 using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Governance;

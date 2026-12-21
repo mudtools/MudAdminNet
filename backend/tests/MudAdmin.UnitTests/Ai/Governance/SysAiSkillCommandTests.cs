@@ -15,6 +15,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.UnitTests.Testing.TestDoubles;
 
+using MudAdmin.SharedKernel.Domain;
 using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Governance;
@@ -268,11 +269,9 @@ public sealed class SysAiSkillCommandTests
             .Returns(Task.FromResult<IReadOnlyList<AiPublishedSkill>>(new List<AiPublishedSkill>
             {
                 new(201, 1, "报表A", 1, "描述A", "正文", [],
-                    Metadata: new AiSkillMetadataDto(null, ["报表", "数据"], ["生成报告"], 0,
-                        [], [], [], [])),
+                    Metadata: new AiSkillMetadata { Tags = ["报表", "数据"], Intents = ["生成报告"] }),
                 new(202, 2, "报表B", 1, "描述B", "正文", [],
-                    Metadata: new AiSkillMetadataDto(null, ["报表", "数据", "导出"], ["生成报告"], 0,
-                        [], [], [], []))
+                    Metadata: new AiSkillMetadata { Tags = ["报表", "数据", "导出"], Intents = ["生成报告"] })
             }));
         var logger = new CapturingLogger();
         var handler = new SysAiSkillHandlers.SetStatusHandler(skillRepository,

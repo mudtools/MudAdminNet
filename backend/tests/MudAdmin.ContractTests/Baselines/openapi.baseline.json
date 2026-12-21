@@ -7753,14 +7753,19 @@
       "skillStatus": "string",
       "deleted": "boolean"
     },
+    "AiSkillDependencyDiagnosticsDto": {
+      "missingTools": "array<string>",
+      "missingPermissions": "array<string>",
+      "unavailableMcpServers": "array<string>"
+    },
     "AiSkillEditBo": {
       "baseVersionId": "any",
       "description": "string",
       "content": "string",
       "remark": "string?",
-      "metadata": "oneOf($ref:AiSkillMetadataDto|null)"
+      "metadata": "oneOf($ref:AiSkillMetadata|null)"
     },
-    "AiSkillMetadataDto": {
+    "AiSkillMetadata": {
       "version": "string?",
       "tags": "array<string>",
       "intents": "array<string>",
@@ -7792,7 +7797,7 @@
       "bytes": "any",
       "content": "string"
     },
-    "AiSkillResourceSummary": {
+    "AiSkillResourceEntry": {
       "path": "string",
       "bytes": "any",
       "summary": "string?"
@@ -7829,8 +7834,9 @@
       "createBy": "any",
       "isLatest": "boolean",
       "activeReferenceCount": "union(integer|string)",
-      "resourceDetails": "array<$ref:AiSkillResourceSummary>",
-      "metadata": "oneOf($ref:AiSkillMetadataDto|null)"
+      "resourceDetails": "array<$ref:AiSkillResourceEntry>",
+      "metadata": "oneOf($ref:AiSkillMetadata|null)",
+      "dependency": "oneOf($ref:AiSkillDependencyDiagnosticsDto|null)"
     },
     "AiSkillVersionVo": {
       "id": "any",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ID, IDS } from '@/api/common';
-import type { User } from '@/api/system/user/model';
+import type { DeptTree, User } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
 
@@ -14,7 +14,6 @@ import {
   findUserInfo,
   getDeptTree,
   userAdd,
-  userList,
   userStatusChange,
   userUpdate,
 } from '@/api/system/user';
@@ -26,6 +25,12 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import {
+  createUserSelectorSource,
+  userSelectorColumns,
+  userSelectorLabels,
+  userStatusOptions,
+} from '@/components/selectors';
 import { preferences } from '@/core/preferences';
 import {
   buildUUID,
@@ -36,9 +41,22 @@ import {
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
-import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import {
+  CHINESE_MOBILE_PATTERN,
+  DictEnum,
+  FORM_LABEL_COL,
+} from '@mud/foundation';
+import { SelectorField } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
-import { Divider, Form, FormItem, RadioGroup, Switch, Tag } from 'antdv-next';
+import {
+  Alert,
+  Divider,
+  Form,
+  FormItem,
+  RadioGroup,
+  Switch,
+  Tag,
+} from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -110,10 +128,12 @@ async function handleAvatarUpload({
 
 const formInstance = ref<FormInstance>();
 const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
+/** 正常部门 id 集合：编辑归属停用部门的存量用户时给出提示 */
+const usableDeptKeys = ref<Set<string>>(new Set());
 const postOptions = ref<SelectOptions>([]);
 const roleOptions = ref<SelectOptions>([]);
-const managerOptions = ref<SelectOptions>([]);
-const managerLoading = ref(false);
+/** 直属上级候选：走选择器数据源，服务端分页搜索，不再一次性截断拉取 */
+const managerSource = createUserSelectorSource({ disableInactive: true });
 const postPlaceholder = ref(t('pages.system.user.selectDeptFirst'));
 const formRules = computed<AntdFormRules<FormData>>(() => ({
   deptId: [{ required: true, message: t('ui.formRules.selectRequired') }],
@@ -127,13 +147,9 @@ const formRules = computed<AntdFormRules<FormData>>(() => ({
     },
   ],
   phoneNumber: [
-    { message: t('pages.system.user.phoneInvalid'), pattern: /^1[3-9]\d{9}$/ },
-  ],
-  roleIds: [
     {
-      required: true,
-      message: t('ui.formRules.selectRequired'),
-      type: 'array',
+      message: t('pages.system.user.phoneInvalid'),
+      pattern: CHINESE_MOBILE_PATTERN,
     },
   ],
   userName: [{ required: true, message: t('ui.formRules.required') }],
@@ -147,6 +163,31 @@ function getRoleScopeTag(value: string) {
     (item) => item.value === roleScopeMap.get(value),
   );
 }
+
+/** 拉取全部正常部门 id，用于判定当前归属是否已失效（候选里没有即不可选） */
+async function loadUsableDeptKeys() {
+  const tree = await getDeptTree({ status: '0' });
+  const keys = new Set<string>();
+  const walk = (nodes: DeptTree[] = []) => {
+    for (const node of nodes) {
+      keys.add(String(node.id));
+      if (node.children?.length) {
+        walk(node.children);
+      }
+    }
+  };
+  walk(tree ?? []);
+  usableDeptKeys.value = keys;
+}
+
+const showDeptDisabledTip = computed(() => {
+  const deptId = formData.value.deptId;
+  return (
+    usableDeptKeys.value.size > 0 &&
+    deptId !== undefined &&
+    !usableDeptKeys.value.has(String(deptId))
+  );
+});
 
 /**
  * 岗位的加载
@@ -168,26 +209,6 @@ async function handleDeptSelect(deptId: ID) {
   await setupPostOptions(deptId);
   /** 变化后需要重新选择岗位 */
   formData.value.postIds = [];
-}
-
-/** 直属上级候选：正常状态用户，排除当前编辑用户本人 */
-async function setupManagerOptions() {
-  managerLoading.value = true;
-  try {
-    const page = await userList({ pageNum: 1, pageSize: 1000 });
-    managerOptions.value = page.rows
-      .filter(
-        (item) =>
-          item.status === '0' &&
-          (!formData.value.userId || item.userId !== formData.value.userId),
-      )
-      .map((item) => ({
-        label: `${item.nickName}（${item.userName}）`,
-        value: item.userId,
-      }));
-  } finally {
-    managerLoading.value = false;
-  }
 }
 
 const defaultPassword = ref('');
@@ -277,8 +298,8 @@ const [BasicModal, modalApi] = useVbenModal({
       };
       // 更新时不会触发onSelect 需要手动调用
       promises.push(setupPostOptions(user.deptId));
+      promises.push(loadUsableDeptKeys());
     }
-    promises.push(setupManagerOptions());
     // 并行处理 重构后会带来10-50ms的优化
     await Promise.all(promises);
     await markInitialized();
@@ -328,11 +349,11 @@ async function handleConfirm() {
 function handleClosed() {
   formData.value = getDefaultValues();
   currentAvatarUrl.value = '';
+  usableDeptKeys.value = new Set();
   formInstance.value?.resetFields();
   postOptions.value = [];
   roleOptions.value = [];
   roleScopeMap.clear();
-  managerOptions.value = [];
   postPlaceholder.value = t('pages.system.user.selectDeptFirst');
   resetInitialized();
 }
@@ -357,6 +378,13 @@ function handleClosed() {
       </div>
     </template>
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
+      <Alert
+        v-if="showDeptDisabledTip"
+        class="mb-4"
+        :message="$t('pages.system.user.deptDisabledTip')"
+        show-icon
+        type="warning"
+      />
       <FormItem name="userId" hidden>
         <Input v-model:value="formData.userId" />
       </FormItem>
@@ -446,7 +474,7 @@ function handleClosed() {
         >
           <DeptTreeSelect
             ref="deptTreeSelectRef"
-            :api="getDeptTree"
+            :api="() => getDeptTree({ status: '0' })"
             :placeholder="$t('pages.system.user.deptPlaceholder')"
             v-model:value="formData.deptId"
             @select="handleDeptSelect"
@@ -468,9 +496,9 @@ function handleClosed() {
         </FormItem>
       </div>
       <FormItem
+        :extra="$t('pages.system.user.roleEmptyTip')"
         :label="$t('pages.system.user.role')"
         name="roleIds"
-        :rules="formRules.roleIds"
       >
         <Select
           allow-clear
@@ -501,17 +529,21 @@ function handleClosed() {
         :label="$t('pages.system.user.manager')"
         name="managerId"
       >
-        <Select
-          allow-clear
-          class="w-full"
-          :get-popup-container="getBodyPopupContainer"
-          :loading="managerLoading"
-          option-filter-prop="label"
-          option-label-prop="label"
-          :options="managerOptions"
+        <SelectorField
+          :columns="userSelectorColumns(t)"
+          :exclude-keys="formData.userId ? [String(formData.userId)] : []"
+          :labels="userSelectorLabels(t)"
+          :model-value="
+            formData.managerId ? String(formData.managerId) : undefined
+          "
           :placeholder="$t('pages.system.user.managerPlaceholder')"
-          show-search
-          v-model:value="formData.managerId"
+          :source="managerSource"
+          :status-options="userStatusOptions(t)"
+          :title="$t('pages.system.user.manager')"
+          @update:model-value="
+            (value) =>
+              (formData.managerId = Array.isArray(value) ? value[0] : value)
+          "
         />
       </FormItem>
 

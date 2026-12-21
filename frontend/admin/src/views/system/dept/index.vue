@@ -219,6 +219,7 @@ function handleSearchReset() {
                 <action-button
                   variant="link"
                   color="green"
+                  :disabled="row.status !== '0'"
                   v-access:code="['system:dept:add']"
                   @click="handleSubAdd(row)"
                 >

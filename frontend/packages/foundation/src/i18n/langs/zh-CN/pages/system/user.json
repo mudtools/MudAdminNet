@@ -19,11 +19,13 @@
   "phoneInvalid": "请输入正确的手机号码",
   "orgAndPermission": "组织与权限",
   "deptPlaceholder": "请选择部门",
+  "deptDisabledTip": "原所属部门已停用，请重新选择",
   "selectDeptFirst": "请先选择部门",
   "post": "所属岗位",
   "postPlaceholder": "请选择岗位",
   "noPost": "该部门下暂无岗位",
   "role": "所属角色",
+  "roleEmptyTip": "不选择角色的用户无任何菜单权限",
   "selectPlaceholder": "请选择",
   "managerTip": "工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人",
   "managerPlaceholder": "请选择直属上级",
@@ -47,5 +49,11 @@
   "passwordLength": "密码长度为5 - 20",
   "newPasswordPlaceholder": "请输入新的密码, 密码长度为5 - 20",
   "deptList": "部门列表",
-  "noDeptData": "无部门数据"
+  "noDeptData": "无部门数据",
+  "authRoleTitle": "分配角色",
+  "authRoleSave": "保存",
+  "authRoleSuccess": "角色分配成功",
+  "authRoleEmpty": "暂无可分配角色",
+  "authRoleLoadFailed": "加载用户角色失败",
+  "authRoleKeywordPlaceholder": "按角色名称 / 权限标识过滤"
 }

@@ -7,6 +7,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -30,7 +31,8 @@ public sealed class GetSysDeptListQueryHandler(
 
 /// <summary>
 /// 排除节点 Handler
-/// 取全量列表后剔除该节点自身及其所有后代（祖级列表包含该 id 即视为后代）。
+/// 取正常状态列表后剔除该节点自身及其所有后代（祖级列表包含该 id 即视为后代）。
+/// 固定只返回未停用部门：上级候选不应出现提交必被拒的选项。
 /// </summary>
 public sealed class GetSysDeptExcludeChildQueryHandler(
     IFreeSql fsql,
@@ -40,8 +42,8 @@ public sealed class GetSysDeptExcludeChildQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptExcludeChildQuery query, CancellationToken cancellationToken)
     {
-        var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
-            null, null, null, cancellationToken);
+        var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null,
+            SystemConstants.Normal, null, null, null, null, cancellationToken);
 
         return depts
             .Where(d => d.DeptId != query.DeptId

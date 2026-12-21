@@ -1,3 +1,5 @@
+using MudAdmin.SharedKernel.Domain;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
@@ -76,14 +78,11 @@ public sealed record AiPublishedSkill(
     int Version,
     string Description,
     string Content,
-    IReadOnlyList<AiSkillResourceSummary> Resources,
+    IReadOnlyList<AiSkillResourceEntry> Resources,
     /// <summary>源 ZIP 的 OSS 对象 ID（资源按需读取用；0 表示无源文件）。</summary>
     long ZipOssId = 0,
     /// <summary>frontmatter 结构化元数据（旧包为空对象）。</summary>
-    AiSkillMetadataDto? Metadata = null);
-
-/// <summary>技能资源清单条目（运行期只读；不注入全文）。</summary>
-public sealed record AiSkillResourceSummary(string Path, long Bytes, string? Summary = null);
+    AiSkillMetadata? Metadata = null);
 
 /// <summary>文本资源预览（仅白名单文本扩展名、单文件受上限约束）。</summary>
 public sealed record AiSkillResourceContentVo(string Path, long Bytes, string Content);
@@ -128,8 +127,8 @@ public sealed record AiSkillVersionDetailVo(
     long? CreateBy,
     bool IsLatest,
     int ActiveReferenceCount,
-    IReadOnlyList<AiSkillResourceSummary> ResourceDetails,
-    AiSkillMetadataDto? Metadata = null,
+    IReadOnlyList<AiSkillResourceEntry> ResourceDetails,
+    AiSkillMetadata? Metadata = null,
     AiSkillDependencyDiagnosticsDto? Dependency = null);
 
 /// <summary>引用影响面条目（含智能体版本状态与绑定的技能版本号）。</summary>

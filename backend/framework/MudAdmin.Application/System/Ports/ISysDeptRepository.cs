@@ -30,6 +30,12 @@ public interface ISysDeptRepository
     /// <summary>目标部门在当前用户数据范围内是否可见</summary>
     Task<bool> IsVisibleAsync(long deptId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 目标部门是否可用：数据范围可见且未停用。
+    /// 用于「归属 / 上级」类写场景，一次查询同时判定可见性与状态。
+    /// </summary>
+    Task<bool> IsUsableAsync(long deptId, CancellationToken ct = default);
+
     /// <summary>新增部门</summary>
     Task AddAsync(SysDept entity, CancellationToken ct = default);
 

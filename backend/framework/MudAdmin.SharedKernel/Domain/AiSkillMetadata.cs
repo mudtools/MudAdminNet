@@ -1,11 +1,11 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Domain.AI;
+namespace MudAdmin.SharedKernel.Domain;
 
 /// <summary>
 /// 技能结构化元数据（frontmatter 可选字段，随版本快照冻结）：
@@ -31,34 +31,66 @@ public sealed record AiSkillMetadata
 
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
+    private IReadOnlyList<string>? _tags;
+    private IReadOnlyList<string>? _intents;
+    private IReadOnlyList<string>? _boundTools;
+    private IReadOnlyList<string>? _requiredPermissions;
+    private IReadOnlyList<string>? _mcpServerIds;
+    private IReadOnlyList<string>? _variables;
+
     /// <summary>技能自述版本（仅展示用，区别于平台 version_no）</summary>
     public string? Version { get; init; }
 
-    /// <summary>标签（路由与冲突检测用）</summary>
-    public IReadOnlyList<string> Tags { get; init; } = [];
+    /// <summary>标签（路由与冲突检测用）；反序列化可能带 null，统一收敛为空集合</summary>
+    public IReadOnlyList<string> Tags
+    {
+        get => _tags ?? [];
+        init => _tags = value ?? [];
+    }
 
     /// <summary>意图（路由与冲突检测用）</summary>
-    public IReadOnlyList<string> Intents { get; init; } = [];
+    public IReadOnlyList<string> Intents
+    {
+        get => _intents ?? [];
+        init => _intents = value ?? [];
+    }
 
     /// <summary>优先级：预算裁剪时的排序依据，默认 0，越大越优先</summary>
     public int Priority { get; init; }
 
     /// <summary>声明的工具依赖（必须是已注册工具键）</summary>
-    public IReadOnlyList<string> BoundTools { get; init; } = [];
+    public IReadOnlyList<string> BoundTools
+    {
+        get => _boundTools ?? [];
+        init => _boundTools = value ?? [];
+    }
 
     /// <summary>声明的权限依赖（必须是已登记权限码）</summary>
-    public IReadOnlyList<string> RequiredPermissions { get; init; } = [];
+    public IReadOnlyList<string> RequiredPermissions
+    {
+        get => _requiredPermissions ?? [];
+        init => _requiredPermissions = value ?? [];
+    }
 
     /// <summary>MCP 服务依赖提示（本期只体检提示，不驱动装配）</summary>
-    public IReadOnlyList<string> McpServerIds { get; init; } = [];
+    public IReadOnlyList<string> McpServerIds
+    {
+        get => _mcpServerIds ?? [];
+        init => _mcpServerIds = value ?? [];
+    }
 
     /// <summary>参数化变量白名单（仅用于 {{var}} 替换）</summary>
-    public IReadOnlyList<string> Variables { get; init; } = [];
+    public IReadOnlyList<string> Variables
+    {
+        get => _variables ?? [];
+        init => _variables = value ?? [];
+    }
 
     /// <summary>空元数据（旧包兼容口径）。</summary>
     public static AiSkillMetadata Empty { get; } = new();
 
-    /// <summary>是否未声明任何字段。</summary>
+    /// <summary>是否未声明任何字段；仅运行期判定用，不对外序列化（保持 API 响应与原契约一致）。</summary>
+    [JsonIgnore]
     public bool IsEmpty
     {
         get

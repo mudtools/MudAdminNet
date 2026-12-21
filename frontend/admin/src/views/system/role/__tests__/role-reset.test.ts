@@ -62,6 +62,7 @@ vi.mock('@antdv-next/icons', async () => {
     DownloadOutlined: Icon,
     MoreOutlined: Icon,
     PlusOutlined: Icon,
+    UsergroupAddOutlined: Icon,
   };
 });
 
