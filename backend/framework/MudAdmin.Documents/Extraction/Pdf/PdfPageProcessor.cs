@@ -46,7 +46,7 @@ internal sealed class PdfPageProcessor(
                 .DescribeAsync(layout: layout, spans: spans, image: image, limits: limits, tally: tally, ct: ct).ConfigureAwait(false);
             var pageSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
                 originalText, spans, layout, null, pageNumber, image, limits,
-                PdfSealRecognizer.EmptySeals, tally, descriptions));
+                PdfSealRecognizer.EmptySeals, tally, descriptions.Descriptions, descriptions.Media));
             tally.TextSource = "TextLayer";
             return PdfPageOutcome.TextLayer(pageNumber, pageSections, ElapsedMs(start),
                 PdfPageTally.ConsolidateReason(tally), tally);
@@ -139,7 +139,8 @@ internal sealed class PdfPageProcessor(
                 .DescribeAsync(layout: ocrLayout, spans: ocrSpans, image: normalized.Page, limits: limits, tally: tally, ct: pageCt).ConfigureAwait(false);
             var ocrSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
                 ocr.Text.Trim(), ocrSpans, ocrLayout, normalized, pageNumber,
-                normalized.Page, limits, sealTexts, tally, ocrDescriptions));
+                normalized.Page, limits, sealTexts, tally, ocrDescriptions.Descriptions,
+                ocrDescriptions.Media));
             await sealRecognizer.AppendWholePageSealAsync(new SealAppendContext(ocrSections, ocr.Text,
                 normalized.Page, pageNumber, tally), ocrLayout, sealTexts, pageCt).ConfigureAwait(false);
             tally.TextSource = "Ocr";

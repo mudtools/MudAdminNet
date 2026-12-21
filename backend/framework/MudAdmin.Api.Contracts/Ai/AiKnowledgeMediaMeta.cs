@@ -19,20 +19,25 @@ public sealed record AiKnowledgeAttachmentMeta(
 
 /// <summary>
 /// 文档级媒体元数据（<see cref="AiKnowledgeDocument.MediaMetaJson"/> 列）：
-/// 邮件/Epub 等容器的附件清单。结构版本化，旧版 JSON 缺字段时按缺省值反序列化。
+/// 邮件/Epub 等容器的附件清单与多模态缩略图对象清单。结构版本化，旧版 JSON 缺字段时按缺省值反序列化。
 /// </summary>
-public sealed record AiKnowledgeMediaMeta(int SchemaVersion, IReadOnlyList<AiKnowledgeAttachmentMeta> Attachments)
+public sealed record AiKnowledgeMediaMeta(int SchemaVersion, IReadOnlyList<AiKnowledgeAttachmentMeta> Attachments,
+    IReadOnlyList<long>? Thumbnails = null)
 {
-    /// <summary>当前结构版本。</summary>
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>当前结构版本：2 增加缩略图对象清单（供删除级联清理）。</summary>
+    public const int CurrentSchemaVersion = 2;
 
-    /// <summary>空清单（无附件）。</summary>
+    /// <summary>空清单（无附件与缩略图）。</summary>
     public static AiKnowledgeMediaMeta Empty() => new(CurrentSchemaVersion, []);
+
+    /// <summary>合并缩略图对象主键（去重、保序）。</summary>
+    public AiKnowledgeMediaMeta WithThumbnails(IEnumerable<long> ossIds)
+        => this with { Thumbnails = [.. (Thumbnails ?? []).Concat(ossIds).Distinct()] };
 
     /// <summary>列宽受控的 JSON 文本；空清单返回 null（列保持 NULL 便于治理端判别）。</summary>
     public string? ToJson()
     {
-        if (Attachments.Count == 0)
+        if (Attachments.Count == 0 && (Thumbnails is null || Thumbnails.Count == 0))
         {
             return null;
         }

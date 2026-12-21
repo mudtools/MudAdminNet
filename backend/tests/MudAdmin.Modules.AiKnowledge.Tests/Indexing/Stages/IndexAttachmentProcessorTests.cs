@@ -139,8 +139,58 @@ public sealed class IndexAttachmentProcessorTests
         Assert.NotNull(result.MediaMetaJson);
     }
 
-    private IndexAttachmentProcessor CreateProcessor()
-        => new(_writer, _extractor, NullLogger<IndexAttachmentProcessor>.Instance);
+    [Fact]
+    public async Task 开启多模态引用时应抽取并登记缩略图主键与注记()
+    {
+        var document = CreateDocument();
+        var extracted = new DocumentTextResult("图形说明", false, null)
+        {
+            Sections = [new DocumentSection("图形说明", Page: 1, Kind: DocumentSectionKind.Figure)],
+        };
+        var mediaRefExtractor = Substitute.For<IMediaRefExtractor>();
+        DocumentMediaRefRequest? captured = null;
+        mediaRefExtractor.ExtractAsync(Arg.Any<DocumentMediaRefRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Args()[0] as DocumentMediaRefRequest;
+                return new DocumentMediaRefResult(
+                    [new DocumentMediaRef(300, 1, 0, 4, "图形说明", 900)], "1 个图形区域没有可锚定文字");
+            });
+
+        var result = await CreateProcessor(mediaRefExtractor).ProcessAsync(document, extracted,
+            Limits with { MediaRefsEnabled = true }, CancellationToken.None);
+
+        var reference = Assert.Single(result.MediaRefs);
+        Assert.Equal(900, reference.ThumbnailOssId);
+        Assert.Equal("1 个图形区域没有可锚定文字", result.Note);
+        Assert.NotNull(captured);
+        Assert.Equal(IndexAttachmentProcessor.MaxMediaRefs, captured!.MaxRefs);
+        Assert.Equal(IndexAttachmentProcessor.ThumbnailMaxEdge, captured.ThumbnailMaxEdge);
+        Assert.Equal(DocumentId, captured.DocumentId);
+        var thumbnails = AiKnowledgeMediaMeta.FromJson(result.MediaMetaJson)!.Thumbnails;
+        Assert.Contains(900L, thumbnails!);
+    }
+
+    [Fact]
+    public async Task 关闭多模态引用时不应调用端口且结果为空()
+    {
+        var document = CreateDocument();
+        var extracted = new DocumentTextResult("原文", false, null);
+        var mediaRefExtractor = Substitute.For<IMediaRefExtractor>();
+
+        var result = await CreateProcessor(mediaRefExtractor).ProcessAsync(document, extracted, Limits,
+            CancellationToken.None);
+
+        await mediaRefExtractor.DidNotReceive().ExtractAsync(Arg.Any<DocumentMediaRefRequest>(),
+            Arg.Any<CancellationToken>());
+        Assert.Empty(result.MediaRefs);
+        Assert.Null(result.MediaMetaJson);
+        Assert.Null(result.Note);
+    }
+
+    private IndexAttachmentProcessor CreateProcessor(IMediaRefExtractor? mediaRefExtractor = null)
+        => new(_writer, _extractor, mediaRefExtractor ?? new NullMediaRefExtractor(),
+            NullLogger<IndexAttachmentProcessor>.Instance);
 
     private static AiKnowledgeDocument CreateDocument(bool attachIndexEnabled = true)
     {

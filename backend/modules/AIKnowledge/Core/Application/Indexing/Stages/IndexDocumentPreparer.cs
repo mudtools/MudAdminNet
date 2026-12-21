@@ -112,7 +112,8 @@ public sealed partial class IndexDocumentPreparer(
         {
             Log.PagesUnreadable(logger, lease.DocumentId, extracted.UnreadablePages.Count, extracted.Note);
         }
-        return new PreparedDocument(limits, digest, extracted, null, attachments.MediaMetaJson);
+        return new PreparedDocument(limits, digest, extracted, null, attachments.MediaMetaJson,
+            attachments.MediaRefs);
     }
 
     private static bool MatchesPreviousGeneration(AiKnowledgeDocument document, string digest)

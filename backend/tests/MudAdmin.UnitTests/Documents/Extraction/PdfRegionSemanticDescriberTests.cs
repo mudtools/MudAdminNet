@@ -28,7 +28,8 @@ public sealed class PdfRegionSemanticDescriberTests
         var result = await describer.DescribeAsync(Layout(), [], Page(), Enabled with { RegionDescriptionEnabled = false },
             new PdfPageTally(), default);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Descriptions);
+        Assert.Empty(result.Media);
         Assert.Equal(0, port.OpenSessionCalls);
     }
 
@@ -41,7 +42,8 @@ public sealed class PdfRegionSemanticDescriberTests
 
         var result = await describer.DescribeAsync(Layout(), [], Page(), Enabled, tally, default);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Descriptions);
+        Assert.Empty(result.Media);
         Assert.Equal(1, port.OpenSessionCalls);
         Assert.Empty(tally.Reasons);
     }
@@ -56,7 +58,8 @@ public sealed class PdfRegionSemanticDescriberTests
 
         var result = await describer.DescribeAsync(Layout(), [], image, Enabled, tally, default);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Descriptions);
+        Assert.Empty(result.Media);
         Assert.Equal(0, port.OpenSessionCalls);
         Assert.Empty(tally.Reasons);
     }
@@ -71,7 +74,7 @@ public sealed class PdfRegionSemanticDescriberTests
 
         var result = await describer.DescribeAsync(Layout(), [], Page(), Enabled, tally, default);
 
-        Assert.Equal("一张流程图", result[region]);
+        Assert.Equal("一张流程图", result.Descriptions[region]);
         Assert.Equal(1, tally.DescribedRegionCount);
         Assert.Equal(1, port.SessionDisposeCalls);
         Assert.Equal(["vision"], port.Models);
@@ -90,7 +93,9 @@ public sealed class PdfRegionSemanticDescriberTests
 
         var result = await describer.DescribeAsync(Layout(), [], Page(), Enabled, tally, default);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Descriptions);
+        // 图形区域裁剪图在调用描述端口之前已落库，描述失败不影响媒体引用
+        Assert.Single(result.Media);
         Assert.Contains("region-describe-failed", tally.Reasons);
         Assert.Equal(0, tally.DescribedRegionCount);
     }
@@ -110,7 +115,7 @@ public sealed class PdfRegionSemanticDescriberTests
         var result = await describer.DescribeAsync(layout, [], Page(), Enabled with { RegionDescribeMaxCount = 1 },
             tally, default);
 
-        Assert.Single(result);
+        Assert.Single(result.Descriptions);
         Assert.Contains("region-describe-count-limit", tally.Reasons);
         Assert.Single(port.Models);
     }
@@ -125,7 +130,8 @@ public sealed class PdfRegionSemanticDescriberTests
 
         var result = await describer.DescribeAsync(Layout(), [], image, Enabled, tally, default);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Descriptions);
+        Assert.Empty(result.Media);
         Assert.Contains("region-describe-decode-failed", tally.Reasons);
         Assert.Empty(port.Models);
     }

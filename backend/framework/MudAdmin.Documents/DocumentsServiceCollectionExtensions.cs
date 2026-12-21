@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Documents.Pdf;
@@ -19,6 +20,7 @@ using MudAdmin.Documents.Extraction.Pdf;
 using MudAdmin.Documents.Extraction.Regions;
 using MudAdmin.Documents.Generation;
 using MudAdmin.Documents.Parsing.External;
+using MudAdmin.Documents.Parsing.Media;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
 using MudAdmin.SharedKernel.Options;
@@ -130,6 +132,19 @@ public static class DocumentsServiceCollectionExtensions
             provider.GetRequiredService<IOptionsMonitor<OutboundPolicyOptions>>(),
             provider.GetRequiredService<ILogger<ExternalDocumentParser>>(),
             usageHandlerFactory?.Invoke(provider)));
+        return services;
+    }
+
+    /// <summary>
+    /// 多模态引用抽取装配：仅宿主已注册 <c>IKnowledgeFileWriter</c> 时可用，
+    /// 未装配的执行端保留模块内 Null 兜底（不生成媒体引用，索引不受影响）。
+    /// </summary>
+    public static IServiceCollection AddMudAdminMediaRefs(this IServiceCollection services)
+    {
+        services.RemoveAll<IMediaRefExtractor>();
+        services.AddSingleton<IMediaRefExtractor>(provider => new MediaRefExtractor(
+            provider.GetRequiredService<IKnowledgeFileWriter>(),
+            provider.GetRequiredService<ILogger<MediaRefExtractor>>()));
         return services;
     }
 }

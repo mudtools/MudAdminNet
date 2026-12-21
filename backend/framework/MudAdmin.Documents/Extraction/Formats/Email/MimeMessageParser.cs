@@ -264,7 +264,13 @@ internal static partial class MimeMessageParser
         while (index < raw.Length)
         {
             var lineEnd = IndexOfLineEnd(raw, index);
-            var lineBytes = lineEnd < 0 ? raw[index..] : raw[index..lineEnd];
+            var stop = lineEnd < 0 ? raw.Length : lineEnd;
+            // CRLF 行尾的 CR 不属于头值，否则空行会被当成坏头行、正文偏移整体错位
+            if (stop > index && raw[stop - 1] == (byte)'\r')
+            {
+                stop--;
+            }
+            var lineBytes = raw[index..stop];
             var next = lineEnd < 0 ? raw.Length : SkipLineEnd(raw, lineEnd);
             if (lineBytes.Length == 0)
             {

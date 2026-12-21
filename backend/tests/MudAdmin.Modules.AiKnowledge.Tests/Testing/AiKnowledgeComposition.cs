@@ -42,6 +42,7 @@ internal static class AiKnowledgeComposition
         IAiKnowledgeVisionTranscriber? visionTranscriber = null,
         IDocumentPageRenderer? pageRenderer = null,
         IKnowledgeFileWriter? fileWriter = null,
+        IMediaRefExtractor? mediaRefExtractor = null,
         IExternalDocumentParser? externalParser = null)
     {
         var leaseCoordinator = new IndexLeaseCoordinator(documentStore, store, mediator,
@@ -50,6 +51,7 @@ internal static class AiKnowledgeComposition
             messages is null ? [] : [messages], ragOptions, NullLogger<IndexProgressReporter>.Instance);
         var attachmentProcessor = new IndexAttachmentProcessor(
             fileWriter ?? Substitute.For<IKnowledgeFileWriter>(), textExtractor,
+            mediaRefExtractor ?? new NullMediaRefExtractor(),
             NullLogger<IndexAttachmentProcessor>.Instance);
         var visionStage = new AiVisionTranscriptionStage(
             visionTranscriber is null ? [] : [visionTranscriber],

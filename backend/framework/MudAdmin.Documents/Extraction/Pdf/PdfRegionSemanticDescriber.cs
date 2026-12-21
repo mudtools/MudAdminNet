@@ -15,21 +15,27 @@ internal sealed partial class PdfRegionSemanticDescriber(
     IPdfRegionDescriber describer,
     ILogger<PdfRegionSemanticDescriber> logger)
 {
-    public async Task<Dictionary<DocumentLayoutRegion, string>> DescribeAsync(
+    /// <summary>区域语义产出：描述文本（进关键词通道）+ 图形裁剪图（进多模态引用）。</summary>
+    internal sealed record Result(
+        Dictionary<DocumentLayoutRegion, string> Descriptions,
+        Dictionary<DocumentLayoutRegion, DocumentSectionMedia> Media);
+
+    public async Task<Result> DescribeAsync(
         DocumentLayoutPage? layout, IReadOnlyList<TextSpan> spans, DocumentPageImage image,
         DocumentExtractionLimits limits, PdfPageTally tally, CancellationToken ct)
     {
         var descriptions = new Dictionary<DocumentLayoutRegion, string>();
+        var media = new Dictionary<DocumentLayoutRegion, DocumentSectionMedia>();
         if (!limits.RegionDescriptionEnabled
             || layout is null || limits.RegionDescribeMaxCount <= 0 || !image.HasGeometry)
         {
-            return descriptions;
+            return new Result(descriptions, media);
         }
 
         using var session = describer.OpenSession();
         if (session is null)
         {
-            return descriptions;
+            return new Result(descriptions, media);
         }
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -43,14 +49,14 @@ internal sealed partial class PdfRegionSemanticDescriber(
         if (scaleX <= 0 || scaleY <= 0)
         {
             tally.Reason("region-describe-no-geometry");
-            return descriptions;
+            return new Result(descriptions, media);
         }
 
         using var bitmap = BitmapOps.Decode(image.Bytes);
         if (bitmap is null)
         {
             tally.Reason("region-describe-decode-failed");
-            return descriptions;
+            return new Result(descriptions, media);
         }
 
         // 先描述没有文字的区域：这是的核心场景；有文字的区域随后用剩余预算补。
@@ -78,11 +84,20 @@ internal sealed partial class PdfRegionSemanticDescriber(
 
             using (crop)
             {
+                var png = BitmapOps.EncodePng(crop);
+                if (png is null)
+                {
+                    continue;
+                }
+                if (region.Kind == DocumentRegionKind.Figure)
+                {
+                    media[region] = new DocumentSectionMedia(crop.Width, crop.Height, png);
+                }
                 string? description;
                 try
                 {
                     description = await session
-                        .DescribeAsync(BitmapOps.EncodePng(crop), limits.RegionDescribeModel,
+                        .DescribeAsync(png, limits.RegionDescribeModel,
                             region.RawLabel, budget.Token)
                         .ConfigureAwait(false);
                 }
@@ -109,7 +124,7 @@ internal sealed partial class PdfRegionSemanticDescriber(
             }
         }
 
-        return descriptions;
+        return new Result(descriptions, media);
     }
 
     private static partial class Log

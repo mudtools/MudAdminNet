@@ -62,7 +62,9 @@ public sealed record DocumentSection(
     /// <summary>版面区域原始标签（如 <c>image</c>/<c>table</c>/<c>seal</c>）；空正文区域靠它存活到索引侧。</summary>
     string? RegionLabel = null,
     /// <summary>区域语义描述；未产出时为 null。</summary>
-    string? SemanticDescription = null);
+    string? SemanticDescription = null,
+    /// <summary>区域裁剪图（PNG）：仅图形区域且抽取期已渲染时携带，供索引侧生成缩略图媒体引用。</summary>
+    DocumentSectionMedia? Media = null);
 
 /// <summary>
 /// 抽取诊断：只进日志与索引注记；回答做了多少结构、表格/图形/印章数量、方向校正与降级原因。

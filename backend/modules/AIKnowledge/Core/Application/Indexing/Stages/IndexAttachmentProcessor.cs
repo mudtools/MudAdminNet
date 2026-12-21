@@ -16,6 +16,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 public sealed partial class IndexAttachmentProcessor(
     IKnowledgeFileWriter fileWriter,
     IDocumentTextExtractor textExtractor,
+    IMediaRefExtractor mediaRefExtractor,
     ILogger<IndexAttachmentProcessor> logger)
 {
     /// <summary>单篇文档最多并入正文的文本附件数（防 embedding 预算被附件吃光）。</summary>
@@ -27,16 +28,23 @@ public sealed partial class IndexAttachmentProcessor(
     /// <summary>附件对象键前缀目录。</summary>
     internal const string ObjectKeyPrefixDirectory = "ai-knowledge-attachment";
 
-    /// <summary>附件处理结果：合并后的抽取结果 + 媒体元数据 JSON + 用户可读注记。</summary>
-    public sealed record AttachmentProcessResult(DocumentTextResult Extracted, string? MediaMetaJson, string? Note);
+    /// <summary>单篇文档最多生成的多模态引用数（与抽取端口默认值对齐）。</summary>
+    internal const int MaxMediaRefs = 50;
+
+    /// <summary>缩略图最长边像素上限（等比缩小，控制 OSS 体积）。</summary>
+    internal const int ThumbnailMaxEdge = 1_024;
+
+    /// <summary>附件处理结果：合并后的抽取结果 + 媒体元数据 JSON + 媒体引用 + 用户可读注记。</summary>
+    public sealed record AttachmentProcessResult(DocumentTextResult Extracted, string? MediaMetaJson,
+        IReadOnlyList<DocumentMediaRef> MediaRefs, string? Note);
 
     public async Task<AttachmentProcessResult> ProcessAsync(AiKnowledgeDocument document,
         DocumentTextResult extracted, DocumentExtractionLimits limits, CancellationToken ct)
     {
         var attachments = extracted.Attachments;
-        if (attachments.Count == 0)
+        if (attachments.Count == 0 && !limits.MediaRefsEnabled)
         {
-            return new AttachmentProcessResult(extracted, null, null);
+            return new AttachmentProcessResult(extracted, null, [], null);
         }
 
         var meta = new List<AiKnowledgeAttachmentMeta>(attachments.Count);
@@ -85,9 +93,32 @@ public sealed partial class IndexAttachmentProcessor(
         }
 
         var merged = MergeExtracted(extracted, extraSections, extraTexts, limits);
+        var notes = new List<string>();
         var note = BuildNote(uploadFailed, parseSkipped, attachments.Count - meta.Count);
-        var mediaMeta = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion, meta).ToJson();
-        return new AttachmentProcessResult(merged, mediaMeta, note);
+        if (note is not null)
+        {
+            notes.Add(note);
+        }
+
+        // 多模态引用：锚点必须在附件正文并入后计算，否则全文偏移整体错位
+        IReadOnlyList<DocumentMediaRef> refs = [];
+        if (limits.MediaRefsEnabled)
+        {
+            var mediaResult = await mediaRefExtractor.ExtractAsync(new DocumentMediaRefRequest(document.KnowledgeId,
+                document.Id, document.OssId, document.FileName, merged, MaxMediaRefs,
+                ThumbnailMaxEdge), ct);
+            refs = mediaResult.Refs;
+            if (mediaResult.Note is not null)
+            {
+                notes.Add(mediaResult.Note);
+            }
+        }
+
+        var mediaMeta = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion, meta)
+            .WithThumbnails(refs.Select(ref_ => ref_.ThumbnailOssId).Where(id => id.HasValue).Select(id => id!.Value))
+            .ToJson();
+        return new AttachmentProcessResult(merged, mediaMeta, refs,
+            notes.Count == 0 ? null : string.Join("；", notes));
     }
 
     /// <summary>附件对象键：ai-knowledge-attachment/{知识库}/{文档}/ 下按通用规则命名。</summary>

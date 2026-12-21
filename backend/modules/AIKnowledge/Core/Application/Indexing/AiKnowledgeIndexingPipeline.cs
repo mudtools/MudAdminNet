@@ -82,6 +82,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
             var textChunks = chunkBuilder.ChunkForIndex(knowledge, lease, extracted, sizing, sentenceVectors,
                 chunkNotes);
+            // 多模态引用：锚点坐标与分段同口径，绑定在可见分块上（隐藏父行不携带）
+            textChunks = AiKnowledgeMediaRefBinder.Apply(prepared.MediaRefs, textChunks);
             var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
             var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
             chunkBuilder.EnsureBuiltInCapacity(textChunks.Count);

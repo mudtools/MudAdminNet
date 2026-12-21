@@ -184,19 +184,21 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
                 Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, document.OssId);
             }
         }
-        // 邮件/Epub 附件：按媒体元数据中的 ossId 级联清理（单个失败不影响其余）
+        // 媒体对象：附件与多模态缩略图按媒体元数据中的 ossId 级联清理（单个失败不影响其余）
         if (deleted)
         {
-            foreach (var attachment in AiKnowledgeMediaMeta.FromJson(document.MediaMetaJson)?.Attachments
-                         ?? [])
+            var media = AiKnowledgeMediaMeta.FromJson(document.MediaMetaJson);
+            var mediaOssIds = (media?.Attachments ?? []).Select(attachment => attachment.OssId)
+                .Concat(media?.Thumbnails ?? []);
+            foreach (var ossId in mediaOssIds)
             {
                 try
                 {
-                    await fileStore.DeleteAsync(attachment.OssId, cancellationToken);
+                    await fileStore.DeleteAsync(ossId, cancellationToken);
                 }
                 catch (Exception ex)
                 {
-                    Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, attachment.OssId);
+                    Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, ossId);
                 }
             }
         }

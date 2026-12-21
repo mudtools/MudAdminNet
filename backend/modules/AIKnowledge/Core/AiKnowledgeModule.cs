@@ -65,6 +65,8 @@ public static class AiKnowledgeModule
         services.AddScoped<AiVisionTranscriptionStage>();
         // 外部解析器兜底：执行端未装配 MinerU/Docling 适配器时始终按本地档降级
         services.TryAddSingleton<IExternalDocumentParser, NullExternalDocumentParser>();
+        // 多模态引用兜底：执行端未装配文档适配器时返回空引用
+        services.TryAddSingleton<IMediaRefExtractor, NullMediaRefExtractor>();
         services.AddScoped<IndexDocumentPreparer>();
         services.AddScoped<IndexChunkBuilder>();
         services.AddScoped<IndexEnrichmentPipeline>();
