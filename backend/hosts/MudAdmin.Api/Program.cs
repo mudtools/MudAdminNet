@@ -119,6 +119,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMudAdminApiComposition(builder.Configuration, builder.Environment);
 
 builder.Services.AddMudAdminAuthentication(builder.Configuration);
+builder.Services.AddMudAdminAuthorization();
 builder.Services.AddMudAdminJson();
 
 builder.Services.AddMudAdminWebPipeline(builder.Configuration);

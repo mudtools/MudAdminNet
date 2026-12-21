@@ -2,7 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
 using MudAdmin.SharedKernel.Options;
@@ -11,13 +11,13 @@ namespace MudAdmin.Api.Authentication;
 
 /// <summary>
 /// JWT 认证 + 会话双重校验装配
-/// 1) token 读取顺序 Query → Header → Cookie（SSE EventSource 依赖 Query 传 token，源端同语义）；
-/// 2) JwtBearer 校验签名/过期 → OnTokenValidated 二次校验会话（不存在即 401，实现踢人/顶线/登出即时失效）；
-/// 3) clientid Header 与 token 内 clientid claim 一致性（源 SecurityConfig 拦截器）；
-/// 4) 校验通过后把 LoginUser 写入请求上下文（ICurrentUser 实现，数据权限/审计消费）。
+/// 1) token 读取顺序 Header → Cookie（Query 一律忽略，令牌不进 URL）；
+/// 2) JwtBearer 校验签名/过期 → OnTokenValidated 经 IRequestUserResolver 二次校验会话（不存在即 401，实现踢人/顶线/登出即时失效）；
+/// 3) 校验通过后把 LoginUser 交接请求上下文（ICurrentUser 实现，数据权限/审计消费）。
+/// 请求级 clientid 必传/一致性由 ClientIdCheckMiddleware 负责（认证之后、授权之前）。
 /// 属表示层集成：JwtBearer 事件绑定 HTTP 管道，故位于 Api 而非 Infrastructure。
 /// </summary>
-public static partial class AuthenticationExtensions
+public static class AuthenticationExtensions
 {
     /// <summary>安装向导路由前缀：安装期缓存/数据库未就绪，跳过 JWT 会话校验（端点自带一次性令牌）。</summary>
     private const string InstallPathPrefix = "/install";
@@ -61,7 +61,7 @@ public static partial class AuthenticationExtensions
                     ClockSkew = TimeSpan.FromMinutes(1)
                 };
 
-                // token 多来源读取（源 sa-token：Header/Cookie/Query）
+                // token 多来源读取（源 sa-token：Header/Cookie）
                 options.Events = new JwtBearerEvents
                 {
                     OnMessageReceived = context =>
@@ -93,54 +93,30 @@ public static partial class AuthenticationExtensions
                             return;
                         }
 
-                        var tokenService = http.RequestServices.GetRequiredService<ITokenService>();
-                        LoginUser? loginUser;
-                        try
-                        {
-                            loginUser = await tokenService.LoadSessionAsync(rawToken, http.RequestAborted);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            // 缓存不可用（未安装/连接中断/超时）：按认证失败处理，避免 500 与堆栈外泄
-                            Log.SessionCacheUnavailable(
-                                http.RequestServices.GetRequiredService<ILoggerFactory>()
-                                    .CreateLogger(typeof(AuthenticationExtensions)),
-                                ex);
-                            context.Fail("会话校验暂时不可用，请稍后重试");
-                            return;
-                        }
-                        if (loginUser is null)
-                        {
-                            // 会话已失效（登出/被踢/过期）→ 401
-                            context.Fail("会话已失效");
-                            return;
-                        }
-
-                        // clientid 一致性（源端：请求头 clientid 必须与 token 内一致）
-                        var headerClientId = http.Request.Headers[TokenConstants.ClientId].ToString();
-                        if (string.IsNullOrEmpty(headerClientId))
-                        {
-                            headerClientId = http.Request.Query[TokenConstants.ClientId].ToString();
-                        }
                         // 从 Principal 读 claim：.NET 10 JwtBearer 默认 JsonWebTokenHandler，
                         // SecurityToken 是 JsonWebToken 而非 JwtSecurityToken，直接强转会丢 claim
                         var tokenClientId = context.Principal?.FindFirst(TokenConstants.ClientIdClaim)?.Value
                             ?? (context.SecurityToken as JwtSecurityToken)?.Claims
                                 .FirstOrDefault(c => c.Type == TokenConstants.ClientIdClaim)?.Value;
-                        if (string.IsNullOrWhiteSpace(tokenClientId)
-                            || (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId))
+
+                        // 会话加载/失败分流在 IRequestUserResolver（Identity），此处只做编排与结果映射
+                        var resolver = http.RequestServices.GetRequiredService<IRequestUserResolver>();
+                        var result = await resolver.ResolveAsync(new(rawToken, tokenClientId), http.RequestAborted);
+                        if (result.User is not null)
                         {
-                            context.Fail("非法请求，客户端id无效");
+                            // 会话加载成功 → LoginUser 交接给 CurrentUserScopeMiddleware 写入环境值。
+                            // 不在本事件内写 AsyncLocal：异步方法内的 AsyncLocal 写入不会上溯到调用方，
+                            // 认证事件里写入下游管道读不到；Items 交接 + 中间件起点写入才可靠。
+                            http.Items[TokenConstants.LoginUserKey] = result.User;
                             return;
                         }
-                        // 已验签 claim 是客户端域的唯一真相源，覆盖会话旧快照并同步 ClientKey 重建约定。
-                        loginUser.ClientId = tokenClientId;
-                        loginUser.ClientKey = tokenClientId;
 
-                        // 会话加载成功 → LoginUser 交接给 CurrentUserScopeMiddleware 写入环境值。
-                        // 不在本事件内写 AsyncLocal：异步方法内的 AsyncLocal 写入不会上溯到调用方，
-                        // 认证事件里写入下游管道读不到；Items 交接 + 中间件起点写入才可靠。
-                        http.Items[TokenConstants.LoginUserKey] = loginUser;
+                        context.Fail(result.Failure switch
+                        {
+                            RequestUserFailureReason.SessionUnavailable => "会话校验暂时不可用，请稍后重试",
+                            RequestUserFailureReason.SessionMissing => "会话已失效",
+                            _ => "非法请求，客户端id无效",
+                        });
                     },
 
                     OnChallenge = async context =>
@@ -161,10 +137,14 @@ public static partial class AuthenticationExtensions
                 };
             });
 
-        // 默认要求认证：漏标 [Authorize] 的端点不再静默匿名开放，匿名端点必须显式 [AllowAnonymous]
+        return services;
+    }
+
+    /// <summary>授权装配：默认要求认证，漏标 [Authorize] 的端点不再静默匿名开放，匿名端点必须显式 [AllowAnonymous]。</summary>
+    public static IServiceCollection AddMudAdminAuthorization(this IServiceCollection services)
+    {
         services.AddAuthorization(options =>
-            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
-                .RequireAuthenticatedUser().Build());
+            options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         return services;
     }
 
@@ -197,11 +177,4 @@ public static partial class AuthenticationExtensions
 
     /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>
     public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAmbient.Current;
-
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Warning, Message = "会话校验失败（缓存不可用），本次请求按未登录处理")]
-        public static partial void SessionCacheUnavailable(ILogger logger, Exception exception);
-    }
 }

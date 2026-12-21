@@ -22,45 +22,22 @@ namespace MudAdmin.IntegrationTests.Auth;
 
 /// <summary>
 /// 认证事件链回归（离线，直接驱动 JwtBearerEvents 委托）：
-/// 核心不变量——JWT 校验与会话校验必须作用于同一凭证；
-/// 提取顺序 Query → Header → Cookie，Cookie 通道可用。
+/// 核心不变量——会话校验作用于提取到的同一凭证；token 只走 Header/Cookie；
+/// 失败原因到提示文案的映射与 LoginUser 经 Items 交接。
 /// </summary>
 [Trait("Category", "Component")]
 public class AuthenticationExtensionsTests
 {
-    private sealed class FakeTokenService : ITokenService
+    private sealed class FakeRequestUserResolver : IRequestUserResolver
     {
-        public Dictionary<string, LoginUser> Sessions { get; } = new();
-        public string? LastLoadedToken { get; private set; }
+        public RequestUserResult Result { get; set; } = new(new LoginUser(), null);
+        public RequestUserQuery? LastQuery { get; private set; }
 
-        public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
+        public Task<RequestUserResult> ResolveAsync(RequestUserQuery query, CancellationToken ct = default)
         {
-            LastLoadedToken = token;
-            return Task.FromResult(Sessions.GetValueOrDefault(token));
+            LastQuery = query;
+            return Task.FromResult(Result);
         }
-
-        public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public string CreateRefreshToken() => throw new NotSupportedException();
-        public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task RemoveSessionAsync(string token, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task RevokeAsync(string accessToken, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task<bool> IsDeviceRevokedAsync(long userId, string? deviceId, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }
 
     private static readonly AuthenticationScheme Scheme =
@@ -75,13 +52,13 @@ public class AuthenticationExtensionsTests
             })
             .Build();
 
-    private static (JwtBearerOptions Options, FakeTokenService Tokens, DefaultHttpContext Http) CreatePipeline()
+    private static (JwtBearerOptions Options, FakeRequestUserResolver Resolver, DefaultHttpContext Http) CreatePipeline()
     {
         var configuration = Configuration();
         var services = new ServiceCollection();
         services.AddLogging();
-        var tokens = new FakeTokenService();
-        services.AddSingleton<ITokenService>(tokens);
+        var resolver = new FakeRequestUserResolver();
+        services.AddSingleton<IRequestUserResolver>(resolver);
         services.AddMudAdminAuthentication(configuration);
         var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
@@ -89,56 +66,19 @@ public class AuthenticationExtensionsTests
 
         var http = new DefaultHttpContext { RequestServices = provider };
         http.Response.Body = new MemoryStream();
-        return (options, tokens, http);
+        return (options, resolver, http);
+    }
+
+    private static (JwtBearerOptions Options, FakeRequestUserResolver Resolver, DefaultHttpContext Http) CreatePipelineWith(
+        RequestUserResult result)
+    {
+        var (options, resolver, http) = CreatePipeline();
+        resolver.Result = result;
+        return (options, resolver, http);
     }
 
     private static JwtSecurityToken JwtWithClient(string clientId)
         => new(claims: [new Claim(TokenConstants.ClientIdClaim, clientId)]);
-
-    /// <summary>会话读取必然失败（模拟安装期 Redis:Configuration 未配置）。</summary>
-    private sealed class UnavailableCacheTokenService : ITokenService
-    {
-        public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
-            => throw new InvalidOperationException("尚未配置缓存连接（Redis:Configuration）");
-
-        public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public string CreateRefreshToken() => throw new NotSupportedException();
-        public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task RemoveSessionAsync(string token, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task RevokeAsync(string accessToken, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task<IReadOnlyList<string>> RevokeByDeviceAsync(long userId, string deviceId, TimeSpan revokedMarkerTtl, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task<bool> IsDeviceRevokedAsync(long userId, string? deviceId, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public Task ClearDeviceRevocationAsync(long userId, string deviceId, CancellationToken ct = default)
-            => throw new NotSupportedException();
-        public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
-    }
-
-    private static (JwtBearerOptions Options, DefaultHttpContext Http) CreatePipelineWith(ITokenService tokenService)
-    {
-        var configuration = Configuration();
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddSingleton(tokenService);
-        services.AddMudAdminAuthentication(configuration);
-        var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
-            .Get(JwtBearerDefaults.AuthenticationScheme);
-        var http = new DefaultHttpContext { RequestServices = provider };
-        http.Response.Body = new MemoryStream();
-        return (options, http);
-    }
 
     /// <summary>.NET 10 JwtBearer 默认 JsonWebTokenHandler：SecurityToken 为 JsonWebToken 而非 JwtSecurityToken</summary>
     private static JsonWebToken JsonWebTokenWithClient(string clientId)
@@ -178,10 +118,10 @@ public class AuthenticationExtensionsTests
     }
 
     [Fact]
-    public async Task Cookie令牌_会话校验应使用同一凭证且登录成功()
+    public async Task Cookie令牌_认证事件应使用同一凭证并交接登录用户()
     {
-        var (options, tokens, http) = CreatePipeline();
-        tokens.Sessions["cookie-token"] = User(7);
+        var (options, resolver, http) = CreatePipeline();
+        resolver.Result = new(User(7), null);
         http.Request.Headers.Cookie = $"{TokenConstants.Authentication}=cookie-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
@@ -196,17 +136,16 @@ public class AuthenticationExtensionsTests
         await options.Events.OnTokenValidated(validated);
 
         Assert.Null(validated.Result?.Failure);
-        Assert.Equal("cookie-token", tokens.LastLoadedToken);
+        Assert.Equal("cookie-token", resolver.LastQuery?.RawToken);
         // LoginUser 经 Items 交接给 CurrentUserScopeMiddleware（AsyncLocal 写入不在认证事件内）
         Assert.Equal(7, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Fact]
-    public async Task Query与Header携带不同令牌_会话校验应忽略Query跟随Header()
+    public async Task Query与Header携带不同令牌_认证事件应忽略Query跟随Header()
     {
-        var (options, tokens, http) = CreatePipeline();
-        tokens.Sessions["query-token"] = User(1);
-        tokens.Sessions["header-token"] = User(2);
+        var (options, resolver, http) = CreatePipeline();
+        resolver.Result = new(User(2), null);
         http.Request.QueryString = new QueryString($"?{TokenConstants.Authentication}=query-token");
         http.Request.Headers[TokenConstants.Authentication] = "Bearer header-token";
 
@@ -221,7 +160,7 @@ public class AuthenticationExtensionsTests
         await options.Events.OnTokenValidated(validated);
 
         // 令牌不进 URL：Query 来源一律忽略，会话校验只作用于 Authorization 头凭证
-        Assert.Equal("header-token", tokens.LastLoadedToken);
+        Assert.Equal("header-token", resolver.LastQuery?.RawToken);
         Assert.Equal(2, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
@@ -246,7 +185,8 @@ public class AuthenticationExtensionsTests
     [Fact]
     public async Task 会话校验缓存不可用时应Fail而非抛异常()
     {
-        var (options, http) = CreatePipelineWith(new UnavailableCacheTokenService());
+        var (options, _, http) = CreatePipelineWith(
+            new(null, RequestUserFailureReason.SessionUnavailable));
         http.Request.Headers[TokenConstants.Authentication] = "Bearer any-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
@@ -268,7 +208,7 @@ public class AuthenticationExtensionsTests
     [Fact]
     public async Task 会话缺失时应Fail()
     {
-        var (options, _, http) = CreatePipeline();
+        var (options, _, http) = CreatePipelineWith(new(null, RequestUserFailureReason.SessionMissing));
         http.Request.Headers[TokenConstants.Authentication] = "Bearer revoked-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
@@ -285,30 +225,10 @@ public class AuthenticationExtensionsTests
     }
 
     [Fact]
-    public async Task clientid头与令牌claim不一致时应Fail()
-    {
-        var (options, tokens, http) = CreatePipeline();
-        tokens.Sessions["t1"] = User(1);
-        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
-        http.Request.Headers[TokenConstants.ClientId] = "other-client";
-
-        var received = new MessageReceivedContext(http, Scheme, options);
-        await options.Events.OnMessageReceived(received);
-        var validated = new TokenValidatedContext(http, Scheme, options)
-        {
-            SecurityToken = JwtWithClient("c1"),
-            Principal = new ClaimsPrincipal(new ClaimsIdentity())
-        };
-        await options.Events.OnTokenValidated(validated);
-
-        Assert.NotNull(validated.Result?.Failure);
-    }
-
-    [Fact]
     public async Task JsonWebToken形态_clientid一致应通过并交接LoginUser()
     {
-        var (options, tokens, http) = CreatePipeline();
-        tokens.Sessions["t1"] = User(1);
+        var (options, resolver, http) = CreatePipeline();
+        resolver.Result = new(User(1), null);
         http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
         http.Request.Headers[TokenConstants.ClientId] = "c1";
 
@@ -322,42 +242,18 @@ public class AuthenticationExtensionsTests
         await options.Events.OnTokenValidated(validated);
 
         Assert.Null(validated.Result?.Failure);
-        var loginUser = Assert.IsType<LoginUser>(http.Items[TokenConstants.LoginUserKey]);
-        Assert.Equal(1, loginUser.UserId);
-        Assert.Equal("c1", loginUser.ClientId);
-        Assert.Equal("c1", loginUser.ClientKey);
+        Assert.Equal("c1", resolver.LastQuery?.TokenClientId);
+        Assert.Equal(1, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Fact]
-    public async Task JsonWebToken形态_clientid不一致应Fail()
+    public async Task Header缺失_认证层不拒绝并由中间件裁决()
     {
-        var (options, tokens, http) = CreatePipeline();
-        tokens.Sessions["t1"] = User(1);
+        // 方案约定：请求级 clientid 必传/一致性归 ClientIdCheckMiddleware（403）；
+        // 认证层只判令牌声明，Header 缺失不再导致认证失败（避免误触 401 续期链路）
+        var (options, resolver, http) = CreatePipeline();
+        resolver.Result = new(User(1), null);
         http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
-        http.Request.Headers[TokenConstants.ClientId] = "other-client";
-
-        var received = new MessageReceivedContext(http, Scheme, options);
-        await options.Events.OnMessageReceived(received);
-        var validated = new TokenValidatedContext(http, Scheme, options)
-        {
-            SecurityToken = JsonWebTokenWithClient("c1"),
-            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.ClientIdClaim, "c1")]))
-        };
-        await options.Events.OnTokenValidated(validated);
-
-        Assert.NotNull(validated.Result?.Failure);
-    }
-
-    [Fact]
-    public async Task 已验签clientid应覆盖会话旧快照()
-    {
-        var (options, tokens, http) = CreatePipeline();
-        var stale = User(1);
-        stale.ClientId = "old-client";
-        stale.ClientKey = "old-client";
-        tokens.Sessions["t1"] = stale;
-        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
-        http.Request.Headers[TokenConstants.ClientId] = "c1";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
@@ -366,20 +262,17 @@ public class AuthenticationExtensionsTests
             SecurityToken = JwtWithClient("c1"),
             Principal = new ClaimsPrincipal(new ClaimsIdentity())
         };
-
         await options.Events.OnTokenValidated(validated);
 
         Assert.Null(validated.Result?.Failure);
-        var loginUser = Assert.IsType<LoginUser>(http.Items[TokenConstants.LoginUserKey]);
-        Assert.Equal("c1", loginUser.ClientId);
-        Assert.Equal("c1", loginUser.ClientKey);
+        Assert.Equal(1, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Fact]
     public async Task 令牌缺少clientid声明时应Fail()
     {
-        var (options, tokens, http) = CreatePipeline();
-        tokens.Sessions["t1"] = User(1);
+        var (options, resolver, http) = CreatePipelineWith(
+            new(null, RequestUserFailureReason.ClientIdInvalid));
         http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
 
         var received = new MessageReceivedContext(http, Scheme, options);
@@ -394,6 +287,7 @@ public class AuthenticationExtensionsTests
 
         Assert.NotNull(validated.Result?.Failure);
         Assert.Equal("非法请求，客户端id无效", validated.Result!.Failure!.Message);
+        Assert.Null(resolver.LastQuery?.TokenClientId);
         Assert.False(http.Items.ContainsKey(TokenConstants.LoginUserKey));
     }
 
@@ -455,7 +349,7 @@ public class AuthenticationExtensionsTests
 
     private static async Task<string> InvokeChallengeAsync(
         JwtBearerOptions options,
-        HttpContext http,
+        DefaultHttpContext http,
         Exception? failure,
         string? errorDescription = null)
     {
