@@ -163,7 +163,7 @@
   "reasoningOutputNone": "None (none)",
   "reasoningOutputSummary": "Summary (summary)",
   "reasoningOutputFull": "Full (full)",
-  "reasoningIgnoresSamplingHint": "Temperature and TopP are ignored while a reasoning effort is enabled",
+  "reasoningIgnoresSamplingHint": "Temperature and TopP are ignored while reasoning is enabled",
   "providers": {
     "openai": {
       "label": "OpenAI",

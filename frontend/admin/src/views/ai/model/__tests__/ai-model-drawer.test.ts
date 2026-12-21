@@ -1,5 +1,7 @@
 import type { AiModel } from '@/api/ai/model/model';
 
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
+
 import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
@@ -320,4 +322,69 @@ describe('AI 模型抽屉', () => {
     await state.drawerOptions.onClosed();
     expect(wrapper.find('.forminput').attributes('value')).toBe('');
   });
+
+  it('启用推理档位后清空并禁用温度与TopP', async () => {
+    const wrapper = await open();
+    const [timeoutSeconds, temperature, topP] = samplingInputs(wrapper);
+    await temperature.setValue('0.7');
+    await topP.setValue('0.9');
+    expect(temperature.attributes('value')).toBe('0.7');
+
+    await selectByOption(wrapper, 'extra_high').setValue('high');
+    await flushPromises();
+
+    expect(temperature.attributes('value')).toBe('');
+    expect(topP.attributes('value')).toBe('');
+    expect(temperature.attributes('disabled')).toBeDefined();
+    expect(topP.attributes('disabled')).toBeDefined();
+    // 超时不受推理护栏影响
+    expect(timeoutSeconds.attributes('disabled')).toBeUndefined();
+  });
+
+  it('仅配置思考输出也按启用推理处理', async () => {
+    const wrapper = await open();
+    const [, temperature] = samplingInputs(wrapper);
+    await temperature.setValue('0.5');
+
+    await selectByOption(wrapper, 'full').setValue('summary');
+    await flushPromises();
+
+    expect(temperature.attributes('value')).toBe('');
+    expect(temperature.attributes('disabled')).toBeDefined();
+  });
+
+  it('未启用推理时保留采样参数且不禁用', async () => {
+    const wrapper = await open();
+    const [, temperature] = samplingInputs(wrapper);
+    await temperature.setValue('0.5');
+    await flushPromises();
+
+    expect(temperature.attributes('value')).toBe('0.5');
+    expect(temperature.attributes('disabled')).toBeUndefined();
+  });
 });
+
+/** 运行参数区的数字输入：超时、温度、TopP（模板内固定顺序） */
+function samplingInputs(
+  wrapper: VueWrapper,
+): [DOMWrapper<Element>, DOMWrapper<Element>, DOMWrapper<Element>] {
+  const inputs = [...wrapper.findAll('input.input-number')];
+  const [timeoutSeconds, temperature, topP] = inputs;
+  if (!timeoutSeconds || !temperature || !topP) {
+    throw new Error(`运行参数区数字输入不足 3 个（实际 ${inputs.length}）`);
+  }
+  return [timeoutSeconds, temperature, topP];
+}
+
+/** 按选项值定位下拉（模板里多个 Select 共用同一 mock） */
+function selectByOption(wrapper: VueWrapper, marker: string) {
+  const target = [...wrapper.findAll('select.select')].find((item) =>
+    item
+      .findAll('option')
+      .some((option) => option.attributes('value') === marker),
+  );
+  if (!target) {
+    throw new Error(`未找到含选项 ${marker} 的下拉`);
+  }
+  return target;
+}

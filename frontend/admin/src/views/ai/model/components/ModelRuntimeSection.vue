@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 import { FormTextArea as TextArea } from '@/components/global/form';
 import { Divider, FormItem, InputNumber, RadioGroup, Select } from 'antdv-next';
@@ -9,18 +9,23 @@ import { useModelDrawerContext } from '../composables/model-drawer-context';
 // 仅渲染运行参数区字段：是否展示由 form.modelType 派生，恢复默认走上下文动作
 const ctx = useModelDrawerContext();
 
-/** 推理档位启用（非 none）时温度与 TopP 不生效 */
-const reasoningActive = computed(
-  () => !!ctx.form.reasoningEffort && ctx.form.reasoningEffort !== 'none',
-);
+/**
+ * 推理启用（档位非 none，或思考输出非 none）时温度与 TopP 不生效，
+ * 与后端 AiReasoningOptionsMapper.Build 的返回口径一致。
+ */
+const reasoningActive = computed(() => {
+  const effort = ctx.form.reasoningEffort;
+  const output = ctx.form.reasoningOutput;
+  return (!!effort && effort !== 'none') || (!!output && output !== 'none');
+});
 
-/** 启用推理档位时清空温度/TopP，避免保存后卡片显示与实际生效不一致 */
-function handleReasoningEffortChange(value: null | string | undefined) {
-  if (value && value !== 'none') {
+/** 启用推理时清空温度/TopP，避免保存后卡片显示与实际生效不一致 */
+watch(reasoningActive, (active) => {
+  if (active) {
     ctx.form.temperature = null;
     ctx.form.topP = null;
   }
-}
+});
 </script>
 
 <template>
@@ -116,7 +121,6 @@ function handleReasoningEffortChange(value: null | string | undefined) {
             class="w-full"
             :options="ctx.reasoningEffortOptions"
             :placeholder="$t('pages.ai.model.reasoningEffortPlaceholder')"
-            @change="handleReasoningEffortChange"
           />
         </FormItem>
         <FormItem

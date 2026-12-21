@@ -163,7 +163,7 @@
   "reasoningOutputNone": "不输出（none）",
   "reasoningOutputSummary": "摘要（summary）",
   "reasoningOutputFull": "完整（full）",
-  "reasoningIgnoresSamplingHint": "推理档位启用时温度与 TopP 不生效（运行时会自动忽略）",
+  "reasoningIgnoresSamplingHint": "推理启用时温度与 TopP 不生效（运行时会自动忽略）",
   "providers": {
     "openai": {
       "label": "OpenAI",
