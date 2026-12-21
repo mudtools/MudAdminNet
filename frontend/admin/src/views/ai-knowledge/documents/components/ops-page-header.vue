@@ -6,20 +6,23 @@ import { h } from 'vue';
 import { DashboardOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { Alert, Button } from 'antdv-next';
 
-withDefaults(defineProps<{
-  canRebuild?: boolean;
-  refreshing: boolean;
-  rebuildLoading?: boolean;
-  status: AiKnowledgeOpsStatus | null;
-  statusGroups: {
-    fields: { labelKey: string; value: string }[];
-    groupKey: string;
-  }[];
-  statusOpen: boolean;
-}>(), {
-  canRebuild: false,
-  rebuildLoading: false,
-});
+withDefaults(
+  defineProps<{
+    canRebuild?: boolean;
+    rebuildLoading?: boolean;
+    refreshing: boolean;
+    status: AiKnowledgeOpsStatus | null;
+    statusGroups: {
+      fields: { labelKey: string; value: string }[];
+      groupKey: string;
+    }[];
+    statusOpen: boolean;
+  }>(),
+  {
+    canRebuild: false,
+    rebuildLoading: false,
+  },
+);
 
 const emit = defineEmits<{ rebuild: []; refresh: []; toggleStatus: [] }>();
 </script>

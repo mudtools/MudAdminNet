@@ -44,6 +44,11 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
             throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
         }
         var extension = Path.GetExtension(command.FileName);
+        // 音视频先特判：白名单校验前给出专用文案，避免笼统的「不支持的文档类型」。
+        if (DocumentMediaFormats.IsAudioVideo(extension))
+        {
+            throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
+        }
         if (string.IsNullOrEmpty(extension)
             || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {

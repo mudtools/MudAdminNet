@@ -83,6 +83,8 @@ public static class AiKnowledgeModule
         services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiCitationBinder, AiCitationBinder>();
+        services.AddScoped<IAiSentenceCitationAnnotator, AiSentenceCitationAnnotator>();
+services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<AiKnowledgeQueryScope>();
         // 索引请求通道为单例：通知处理器入队、派发服务消费，跨作用域共享同一进程内通道。
         services.AddSingleton<AiKnowledgeIndexRequestChannel>();

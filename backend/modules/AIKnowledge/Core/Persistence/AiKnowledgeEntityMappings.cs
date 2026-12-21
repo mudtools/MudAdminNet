@@ -54,6 +54,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.QueryExpansionEnabled).Name("query_expansion_enabled").IsNullable(false).Position(29);
             a.Property(p => p.QueryExpansionModelKey).Name("query_expansion_model_key").IsNullable(true)
                 .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(30);
+            // 库级 Claim Filter 开关；NULL = 沿用全局默认，纯问答期策略。
+            a.Property(p => p.ClaimFilterEnabled).Name("claim_filter_enabled").IsNullable(true).Position(31);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
             a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);

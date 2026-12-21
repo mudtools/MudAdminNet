@@ -33,6 +33,7 @@ function makeRecord(overrides: Partial<AiKnowledge> = {}): AiKnowledge {
     name: '原知识库',
     parentChild: null,
     rankFeatureEnabled: false,
+    claimFilterEnabled: null,
     rerankModelKey: null,
     vectorOnly: null,
     vectorSimilarityWeight: null,
@@ -54,7 +55,7 @@ describe('知识库字段描述表', () => {
     expect(aligned).toBe(true);
 
     const keys = knowledgeFieldKeys();
-    expect(keys).toHaveLength(16);
+    expect(keys).toHaveLength(17);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
@@ -65,6 +66,7 @@ describe('知识库字段描述表', () => {
       chunkOverlapPercent: null,
       chunkTargetChars: null,
       chunkingPreset: null,
+      claimFilterEnabled: null,
       defaultOcrMode: null,
       description: null,
       embeddingModelKey: '',
@@ -101,6 +103,7 @@ describe('知识库字段描述表', () => {
       metadataSchemaJson: '  []  ',
       name: '  测试  ',
       parentChild: true,
+      claimFilterEnabled: false,
       rerankModelKey: '',
       vectorOnly: false,
       vectorSimilarityWeight: 0.5,
@@ -119,6 +122,7 @@ describe('知识库字段描述表', () => {
       metadataSchemaJson: '[]',
       name: '测试',
       parentChild: true,
+      claimFilterEnabled: false,
       rankFeatureEnabled: false,
       rerankModelKey: null,
       vectorOnly: false,

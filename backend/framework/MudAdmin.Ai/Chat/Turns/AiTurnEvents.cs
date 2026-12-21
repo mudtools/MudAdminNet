@@ -23,6 +23,13 @@ internal interface IAiTurnEventSink
     /// <summary>引用绑定改写答案后的整体重写帧（流式专用；非流式以最终答案返回）。</summary>
     ValueTask OnAnswerFinalAsync(AiTurnAttemptPlan plan, string answer, CancellationToken ct);
 
+    /// <summary>
+    /// 引用集合补帧（流式专用）：正文与重写帧之后下发，携带本轮最终引用，
+    /// 供前端在流结束前刷新引用面板；非流式由回复对象直接携带。
+    /// </summary>
+    ValueTask OnCitationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<AiChatCitation> citations,
+        CancellationToken ct);
+
     ValueTask OnRecommendationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<string> items, CancellationToken ct);
 
     ValueTask OnCompletedAsync(AiTurnAttemptPlan plan, AiChatReply reply, CancellationToken ct);

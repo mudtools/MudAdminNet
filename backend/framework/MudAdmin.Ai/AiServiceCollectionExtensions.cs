@@ -109,6 +109,8 @@ public static class AiServiceCollectionExtensions
         // 知识模块专用查询增强端口：与上一行共用指令与解析实现，不复制 prompt。
         // 仅 Web 端需要（预览走 Web 宿主）；执行端无预览入口，不注册。
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
+        // 答案 Claim Filter（默认关闭；库级门禁由知识模块注册 IAiKnowledgeClaimFilterScope）
+        services.AddScoped<IAiClaimFilter, AiClaimFilter>();
         // 对话编排阶段：依赖方向单向（引擎 → 计划器 → 准备阶段），全部 Scoped
         services.AddScoped<AiTurnRequestGuard>();
         services.AddScoped<AiAgentTurnResolver>();

@@ -185,7 +185,9 @@ public sealed partial class AiAgentController(
         {
             await foreach (var chunk in streamClient.ChatStreamAsync(body, ct))
             {
-                await sse.SendEventAsync("message", JsonSerializer.Serialize(chunk, serializerOptions));
+                // 与 /ai/chat/stream 同口径：引用补帧走 citations 事件名
+                var eventName = chunk.Phase == "citations" ? "citations" : "message";
+                await sse.SendEventAsync(eventName, JsonSerializer.Serialize(chunk, serializerOptions));
             }
 
             await sse.SendEventAsync("done", "[DONE]");

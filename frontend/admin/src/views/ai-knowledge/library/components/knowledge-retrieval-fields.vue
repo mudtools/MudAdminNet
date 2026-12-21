@@ -5,6 +5,7 @@ import { FormInputNumber } from '@/components/global/form';
 import { Button, FormItem, Select, Switch } from 'antdv-next';
 
 defineProps<{
+  claimFilterOptions: KnowledgeOption<string>[];
   /** 分组内已自定义条数，为 0 时禁用「恢复沿用全局」 */
   customized: number;
   vectorOnlyOptions: KnowledgeOption<string>[];
@@ -17,6 +18,8 @@ const vectorSimilarityWeight = defineModel<null | number>(
 );
 /** 纯向量三态：inherit/on/off */
 const vectorOnly = defineModel<string>('vectorOnly');
+/** Claim Filter 三态：inherit/on/off（null=沿用全局总开关） */
+const claimFilterEnabled = defineModel<string>('claimFilterEnabled');
 const rankFeatureEnabled = defineModel<boolean>('rankFeatureEnabled');
 </script>
 
@@ -64,6 +67,16 @@ const rankFeatureEnabled = defineModel<boolean>('rankFeatureEnabled');
       :tooltip="$t('pages.ai.knowledge.rankFeatureExtra')"
     >
       <Switch v-model:checked="rankFeatureEnabled" />
+    </FormItem>
+    <FormItem
+      :label="$t('pages.ai.knowledge.claimFilterLabel')"
+      name="claimFilterEnabled"
+      :tooltip="$t('pages.ai.knowledge.claimFilterExtra')"
+    >
+      <Select
+        v-model:value="claimFilterEnabled"
+        :options="claimFilterOptions"
+      />
     </FormItem>
   </div>
 </template>

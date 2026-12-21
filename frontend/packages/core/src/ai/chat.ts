@@ -3,6 +3,7 @@ import type {
   AiAgentQuestionRecommend,
   AiChatAttachment,
   AiChatCitation,
+  AiChatCitationsFrame,
   AiChatId,
   AiChatStreamChunk,
   AiContextUsage,
@@ -318,6 +319,14 @@ export function useAiChat(deps: AiChatDeps) {
             } else {
               assistant.content += chunk.delta ?? '';
             }
+          } else if (event.event === 'citations') {
+            // 引用补帧（FR-E.1）：正文与重写帧之后下发，仅刷新引用面板；
+            // delta 恒为空，不参与正文拼接。仍按 chunkId 去重，兼容重复补帧。
+            const frame = JSON.parse(event.data) as AiChatCitationsFrame;
+            if (frame.sessionId) {
+              sessionId.value = frame.sessionId;
+            }
+            assistant.citations = dedupeAiChatCitations(frame.citations);
           } else if (event.event === 'error') {
             const payload = JSON.parse(event.data) as {
               code?: string;

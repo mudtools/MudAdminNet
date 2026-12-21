@@ -39,7 +39,8 @@ export interface UseKnowledgeFormOptions {
   validateForm: () => Promise<unknown>;
 }
 
-type TriStateKey = 'autoQuestions' | 'parentChild' | 'vectorOnly';
+type TriStateKey =
+  'autoQuestions' | 'claimFilterEnabled' | 'parentChild' | 'vectorOnly';
 
 /**
  * 知识库表单状态与提交编排：默认值/回填/载荷/变更分类来自字段描述表，
@@ -82,11 +83,13 @@ export function useKnowledgeForm(options: UseKnowledgeFormOptions) {
   }
 
   const autoQuestionsModel = triStateModel('autoQuestions');
+  const claimFilterModel = triStateModel('claimFilterEnabled');
   const parentChildModel = triStateModel('parentChild');
   const vectorOnlyModel = triStateModel('vectorOnly');
 
   const {
     autoQuestionsOptions,
+    claimFilterOptions,
     ocrModeOptions,
     parentChildOptions,
     presetOptions,
@@ -293,6 +296,8 @@ export function useKnowledgeForm(options: UseKnowledgeFormOptions) {
     activeGroups,
     autoQuestionsModel,
     autoQuestionsOptions,
+    claimFilterModel,
+    claimFilterOptions,
     chunkingCustomized,
     chunkingTitle,
     currentRecord,

@@ -332,7 +332,8 @@ public sealed class AiRagOptions
     /// <summary>向量粗排池大小（进入融合前的 KNN 取数），须不小于用户 TopK 上限</summary>
     public int CoarseTopK { get; set; } = 512;
 
-    public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
+    /// <summary>单篇知识文档大小上限（默认 128MB，与 Kestrel 请求体闸门同步生效）</summary>
+    public int MaxDocumentBytes { get; set; } = 128 * 1024 * 1024;
 
     /// <summary>单篇文档可索引字符上限；超出视为长度受限并失败，需拆分文档或调大上限</summary>
     public int MaxDocumentChars { get; set; } = 1_000_000;
@@ -494,6 +495,45 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>关键词/问题字段在关键词通道的权重（正文恒为 1，0~1）</summary>
     public double KeywordChannelWeight { get; set; } = 0.8;
+
+    /// <summary>句级引用归因总开关（ALG-5 / FR-E.1）：默认关闭；开启后答案按句与注入片段做向量比对并补候选 marker</summary>
+    public bool SentenceCitationEnabled { get; set; }
+
+    /// <summary>句级归因仅对长度不超过该字符数的答案启用（默认 8000）</summary>
+    public int SentenceCitationMaxAnswerChars { get; set; } = 8_000;
+
+    /// <summary>短于该字符数的句子不参与归因，避免给语气词/标题碎片挂引用</summary>
+    public int SentenceCitationMinSentenceChars { get; set; } = 8;
+
+    /// <summary>单句最多挂接的引用条数（1~8）</summary>
+    public int SentenceCitationMaxPerSentence { get; set; } = 4;
+
+    /// <summary>句级归因起始相似度阈值（0~1），每轮按衰减系数下探直到下限</summary>
+    public double SentenceCitationThreshold { get; set; } = 0.63;
+
+    /// <summary>阈值逐轮衰减系数（0~1）</summary>
+    public double SentenceCitationThresholdFactor { get; set; } = 0.8;
+
+    /// <summary>阈值下限（0~1），下探到该值后停止放宽</summary>
+    public double SentenceCitationMinThreshold { get; set; } = 0.3;
+
+    /// <summary>Claim Filter 总开关（FR-E.3 / ALG-9）：默认关闭；仅在智能体模式或库级开关开启时生效</summary>
+    public bool ClaimFilterEnabled { get; set; }
+
+    /// <summary>句子被判定「无证据支持」的 prob 阈值（0~1），默认 0.5</summary>
+    public double ClaimThreshold { get; set; } = 0.5;
+
+    /// <summary>阈值逐轮回落系数（0~1）：首轮删除比例过高时放宽判定，避免大面积误删</summary>
+    public double ClaimThresholdRelaxFactor { get; set; } = 0.8;
+
+    /// <summary>阈值回落下限（0~1）；仍超过删除比例护栏时整答案回退</summary>
+    public double ClaimThresholdFloor { get; set; } = 0.2;
+
+    /// <summary>删除比例护栏（0~1）：超过即整答案回退为「根据资料无法确认」</summary>
+    public double ClaimMaxRemovalRatio { get; set; } = 0.3;
+
+    /// <summary>Claim 判定的独立超时（秒）</summary>
+    public int ClaimTimeoutSeconds { get; set; } = 5;
 
     /// <summary>单文档最多增强块数；超出部分留空并注记</summary>
     public int MaxEnhanceBlocksPerDocument { get; set; } = 400;

@@ -197,6 +197,8 @@ public sealed class AiTurnEngineTests
         await engine.RunStreamAsync(Request(), sink);
 
         Assert.Equal("【1】答案", Assert.Single(sink.AnswerFinals));
+        var citationFrame = Assert.Single(sink.CitationFrames);
+        Assert.Single(citationFrame);
         Assert.Single(sink.Completed!.Citations!);
     }
 
@@ -689,6 +691,8 @@ public sealed class AiTurnEngineTests
 
         public List<string> AnswerFinals { get; } = [];
 
+        public List<IReadOnlyList<AiChatCitation>> CitationFrames { get; } = [];
+
         /// <summary>按到达顺序记录全部输出事件（帧序列 golden 基线用）</summary>
         public List<string> Events { get; } = [];
 
@@ -746,6 +750,14 @@ public sealed class AiTurnEngineTests
         {
             AnswerFinals.Add(answer);
             Events.Add($"answer_final:{answer}");
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask OnCitationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<AiChatCitation> citations,
+            CancellationToken ct)
+        {
+            CitationFrames.Add(citations);
+            Events.Add($"citations:{citations.Count}");
             return ValueTask.CompletedTask;
         }
 

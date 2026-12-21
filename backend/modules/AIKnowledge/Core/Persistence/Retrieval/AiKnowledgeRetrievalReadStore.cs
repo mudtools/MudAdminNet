@@ -162,7 +162,7 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
         return await fsql.Select<AiKnowledgeRow>()
             .Where(a => ids.Contains(a.Id))
             .ToListAsync(a => new AiKnowledgeRetrievalSetting(a.Id, a.VectorSimilarityWeight, a.VectorOnly,
-                a.RankFeatureEnabled, a.MetadataSchemaJson), ct);
+                a.RankFeatureEnabled, a.MetadataSchemaJson, a.ClaimFilterEnabled), ct);
     }
 
     public async Task<IReadOnlyList<AiKnowledgeQueryExpansionSetting>> ListQueryExpansionSettingsAsync(

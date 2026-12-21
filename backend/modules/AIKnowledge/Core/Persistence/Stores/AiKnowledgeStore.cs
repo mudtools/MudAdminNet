@@ -71,6 +71,7 @@ public sealed class AiKnowledgeStore(
                 TableRowsPerChunk = entity.TableRowsPerChunk,
                 QueryExpansionEnabled = entity.QueryExpansionEnabled,
                 QueryExpansionModelKey = entity.QueryExpansionModelKey,
+                ClaimFilterEnabled = entity.ClaimFilterEnabled,
                 DefaultOcrMode = entity.DefaultOcrMode,
                 VisualModelKey = entity.VisualModelKey,
                 Version = currentVersion + 1,

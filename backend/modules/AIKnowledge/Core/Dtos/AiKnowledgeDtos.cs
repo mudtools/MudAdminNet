@@ -94,6 +94,9 @@ public sealed class AiKnowledgeVo
 
     public string? QueryExpansionModelKey { get; set; }
 
+    /// <summary>库级 Claim Filter 开关；null=沿用全局默认。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
@@ -317,6 +320,9 @@ public sealed class AiKnowledgeBo : IAiKnowledgeSettings
 
     /// <summary>库级查询扩展模型键；留空表示取全局默认文本模型。</summary>
     public string? QueryExpansionModelKey { get; set; }
+
+    /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
@@ -374,6 +380,9 @@ public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
 
     /// <summary>库级查询扩展模型键；留空表示取全局默认文本模型。</summary>
     public string? QueryExpansionModelKey { get; set; }
+
+    /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo
