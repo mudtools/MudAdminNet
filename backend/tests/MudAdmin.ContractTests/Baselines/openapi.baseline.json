@@ -1516,6 +1516,20 @@
         "200"
       ]
     },
+    "GET /document/category/import/template": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /document/category/import/tree-template": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /document/category/tree": {
       "parameters": [],
       "requestBodies": [],
@@ -2246,6 +2260,20 @@
         "200"
       ]
     },
+    "GET /system/dept/import/template": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/dept/import/tree-template": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/dept/list": {
       "parameters": [
         "query:BelongDeptId",
@@ -2931,6 +2959,20 @@
         "query:OrderNum",
         "query:ParentId"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/category/import/template": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/category/import/tree-template": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -4488,6 +4530,46 @@
         "200"
       ]
     },
+    "POST /document/category/import": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/category/import/parse": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/category/import/parse-text": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /document/category/import/text": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /document/generate": {
       "parameters": [],
       "requestBodies": [
@@ -5028,6 +5110,46 @@
         "200"
       ]
     },
+    "POST /system/dept/import": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/dept/import/parse": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/dept/import/parse-text": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/dept/import/text": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/dict/data": {
       "parameters": [],
       "requestBodies": [
@@ -5395,6 +5517,46 @@
         "query:keyword"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/category/import": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/category/import/parse": {
+      "parameters": [],
+      "requestBodies": [
+        "multipart/form-data"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/category/import/parse-text": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/category/import/text": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -11118,6 +11280,18 @@
       "data": "oneOf($ref:TestLeaveVo|null)",
       "errorCode": "string?"
     },
+    "ROfTreeImportPreviewVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:TreeImportPreviewVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfTreeImportResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:TreeImportResultVo|null)",
+      "errorCode": "string?"
+    },
     "ROfUserInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -12311,6 +12485,37 @@
       "status": "string?",
       "flowCode": "string?",
       "createTime": "any"
+    },
+    "TreeImportErrorVo": {
+      "rowNumber": "union(integer|string)",
+      "code": "string",
+      "message": "string"
+    },
+    "TreeImportPreviewVo": {
+      "totalRows": "union(integer|string)",
+      "validRows": "union(integer|string)",
+      "errorCount": "union(integer|string)",
+      "nodes": "array<$ref:TreeNodeDraftVo>",
+      "errors": "array<$ref:TreeImportErrorVo>"
+    },
+    "TreeImportResultVo": {
+      "totalRows": "union(integer|string)",
+      "successRows": "union(integer|string)",
+      "errorCount": "union(integer|string)",
+      "success": "boolean",
+      "errors": "array<$ref:TreeImportErrorVo>"
+    },
+    "TreeImportTextBo": {
+      "text": "string"
+    },
+    "TreeNodeDraftVo": {
+      "rowNumber": "union(integer|string)",
+      "path": "string",
+      "name": "string",
+      "depth": "union(integer|string)",
+      "order": "union(integer|string)",
+      "isSupplement": "boolean",
+      "code": "string?"
     },
     "TreeVo": {
       "id": "string?",

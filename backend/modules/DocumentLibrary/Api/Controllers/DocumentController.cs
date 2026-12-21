@@ -3,15 +3,20 @@ using System.IO.Compression;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Api.Contracts.TreeImport;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Dtos;
+using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
+using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.TreeImport;
 using MudAdmin.SharedKernel.Utils;
 using MudAdmin.SharedKernel.Web;
 
@@ -32,8 +37,27 @@ public sealed class DocumentController(
     IHttpContextAccessor contextAccessor,
     IExcelExporter excelExporter,
     IExportNaming exportNaming,
+    IOptions<ExcelOptions> excelOptions,
     IDictService dictService) : ControllerBase
 {
+    /// <summary>分类导入模板表头与填写说明</summary>
+    private static readonly IReadOnlyList<string> CategoryImportHeaders =
+        ["节点路径", "分类编码", "排序", "颜色", "图标", "描述"];
+
+    private static readonly IReadOnlyList<string> CategoryInstructionHeaders = ["项目", "说明"];
+
+    private static readonly IReadOnlyList<IReadOnlyList<object?>> CategoryTemplateInstructions =
+    [
+        ["填写说明", ""],
+        ["节点路径", "必填，用 / 分隔层级；根级只写名称"],
+        ["自动补齐", "中间层未填写时按名称自动创建"],
+        ["【补】标记", "段名以【补】开头表示该节点已存在，仅作为路径锚点，不重复创建"],
+        ["分类编码", "选填，留空自动生成（预览中回显）；全局唯一且忽略大小写"],
+        ["排序", "选填，整数，同父下升序；留空按填写顺序自动编号"],
+        ["颜色/图标/描述", "选填，长度上限 32 / 100 / 500"],
+        ["约束", "单文件最多 1000 行；层级深度最多 8 层；同父同名不允许重复"]
+    ];
+
     [HttpGet("list")]
     [RequirePermission("document:list")]
     [OperLog("查询文档列表", BusinessType.Query, Action = "查询", Target = "文档")]
@@ -206,6 +230,113 @@ public sealed class DocumentController(
     [OperLog("删除文档分类", BusinessType.Delete, Action = "删除", Target = "文档分类")]
     public async Task<R<bool>> DeleteCategory(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteDocumentCategoryCommand(id), ct));
+
+    /// <summary>下载文档分类树导入模板（GET /document/category/import/template）</summary>
+    [HttpGet("category/import/template")]
+    [RequirePermission("document:category:add")]
+    [OperLog("导出文档分类导入模板", BusinessType.Export, Action = "导出", Target = "文档分类",
+        IsSaveResponseData = false)]
+    public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
+    {
+        var content = await excelExporter.ExportSheetsAsync(
+            [("填写说明", CategoryInstructionHeaders, CategoryTemplateInstructions),
+             ("分类数据", CategoryImportHeaders, Array.Empty<IReadOnlyList<object?>>())],
+            "文档分类导入模板", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("文档分类导入模板"));
+        return File(file.Content, global::MudAdmin.Api.Contracts.Documents.Excel.ExcelFile.ContentType,
+            file.FileName);
+    }
+
+    /// <summary>导出当前分类树为导入底稿（GET /document/category/import/tree-template；可直接改后回传）</summary>
+    [HttpGet("category/import/tree-template")]
+    [RequirePermission("document:category:add")]
+    [OperLog("导出文档分类树底稿", BusinessType.Export, Action = "导出", Target = "文档分类",
+        IsSaveResponseData = false)]
+    public async Task<FileContentResult> TreeTemplate(CancellationToken ct)
+    {
+        var tree = await mediator.Send(new GetCategoryTreeQuery(), ct);
+        var rows = new List<IReadOnlyList<object?>>();
+        foreach (var root in tree)
+        {
+            AppendCategoryRows(root, [], rows);
+        }
+
+        var content = await excelExporter.ExportSheetsAsync(
+            [("填写说明", CategoryInstructionHeaders, CategoryTemplateInstructions),
+             ("分类数据", CategoryImportHeaders, rows)],
+            "文档分类树底稿", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("文档分类树底稿"));
+        return File(file.Content, global::MudAdmin.Api.Contracts.Documents.Excel.ExcelFile.ContentType,
+            file.FileName);
+    }
+
+    private static void AppendCategoryRows(DocumentCategoryVo node, IReadOnlyList<string> parentPath,
+        List<IReadOnlyList<object?>> rows)
+    {
+        var path = parentPath.Append(node.Name).ToList();
+        rows.Add([string.Join(TreeImportParser.Separator, path), node.Code, node.Sort, node.Color, node.Icon,
+            node.Description]);
+
+        foreach (var child in node.Children)
+        {
+            AppendCategoryRows(child, path, rows);
+        }
+    }
+
+    /// <summary>解析文档分类导入文件（POST /document/category/import/parse；只预览不落库）</summary>
+    [HttpPost("category/import/parse")]
+    [RequirePermission("document:category:add")]
+    [OperLog("解析文档分类导入文件", BusinessType.Import, Action = "解析", Target = "文档分类")]
+    public async Task<R<TreeImportPreviewVo>> Parse(IFormFile? file, CancellationToken ct)
+    {
+        var content = await ReadImportFileAsync(file, ct);
+        return R.Ok(await mediator.Send(new PreviewDocumentCategoryImportCommand(content), ct));
+    }
+
+    /// <summary>解析文本粘贴的分类路径（POST /document/category/import/parse-text）</summary>
+    [HttpPost("category/import/parse-text")]
+    [RequirePermission("document:category:add")]
+    [OperLog("解析文档分类路径文本", BusinessType.Import, Action = "解析", Target = "文档分类")]
+    public async Task<R<TreeImportPreviewVo>> ParseText([FromBody] TreeImportTextBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new PreviewDocumentCategoryImportTextCommand(body.Text), ct));
+
+    /// <summary>导入文档分类树（POST /document/category/import；整批事务，任一行不合法则全部回滚）</summary>
+    [HttpPost("category/import")]
+    [RequirePermission("document:category:add")]
+    [RepeatSubmit]
+    [OperLog("批量导入文档分类", BusinessType.Import, Action = "导入", Target = "文档分类")]
+    public async Task<R<TreeImportResultVo>> Import(IFormFile? file, CancellationToken ct)
+    {
+        var content = await ReadImportFileAsync(file, ct);
+        return R.Ok(await mediator.Send(new ImportDocumentCategoryTreeCommand(content), ct));
+    }
+
+    /// <summary>导入文本粘贴的分类路径（POST /document/category/import/text）</summary>
+    [HttpPost("category/import/text")]
+    [RequirePermission("document:category:add")]
+    [RepeatSubmit]
+    [OperLog("批量导入文档分类文本", BusinessType.Import, Action = "导入", Target = "文档分类")]
+    public async Task<R<TreeImportResultVo>> ImportText([FromBody] TreeImportTextBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ImportDocumentCategoryTreeTextCommand(body.Text), ct));
+
+    /// <summary>读取上传文件到内存（体积闸门在拷贝前，解析器内还有第二层）</summary>
+    private async Task<byte[]> ReadImportFileAsync(IFormFile? file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new ServiceException("请选择要导入的文件");
+        }
+
+        var limits = excelOptions.Value;
+        if (file.Length > limits.MaxImportBytes)
+        {
+            throw new ServiceException($"导入文件不能超过 {limits.MaxImportBytesText}");
+        }
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        return buffer.ToArray();
+    }
 
     [HttpGet("tag")]
     [RequirePermission("document:tag:list")]

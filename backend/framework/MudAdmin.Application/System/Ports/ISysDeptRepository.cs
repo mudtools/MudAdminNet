@@ -16,6 +16,9 @@ public interface ISysDeptRepository
     /// <summary>按主键批量加载（不叠加数据权限）</summary>
     Task<IReadOnlyList<SysDept>> GetByIdsAsync(IReadOnlyCollection<long> deptIds, CancellationToken ct = default);
 
+    /// <summary>全量加载（不叠加数据权限；批量导入解析与数据范围判定的基础数据）</summary>
+    Task<IReadOnlyList<SysDept>> ListAsync(CancellationToken ct = default);
+
     /// <summary>按祖先链批量加载后代部门（祖先列表包含 deptId 的所有层级）</summary>
     Task<IReadOnlyList<SysDept>> GetDescendantsAsync(long deptId, CancellationToken ct = default);
 

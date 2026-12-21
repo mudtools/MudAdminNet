@@ -591,6 +591,15 @@
     "DocumentController.Grants": [
       "document:permission:set"
     ],
+    "DocumentController.Import": [
+      "document:category:add"
+    ],
+    "DocumentController.ImportTemplate": [
+      "document:category:add"
+    ],
+    "DocumentController.ImportText": [
+      "document:category:add"
+    ],
     "DocumentController.List": [
       "document:list"
     ],
@@ -599,6 +608,12 @@
     ],
     "DocumentController.Overview": [
       "document:report:view"
+    ],
+    "DocumentController.Parse": [
+      "document:category:add"
+    ],
+    "DocumentController.ParseText": [
+      "document:category:add"
     ],
     "DocumentController.PermissionList": [
       "document:permission:list"
@@ -647,6 +662,9 @@
     "DocumentController.Tags": [
       "document:tag:list"
     ],
+    "DocumentController.TreeTemplate": [
+      "document:category:add"
+    ],
     "DocumentController.Trend": [
       "document:report:view"
     ],
@@ -686,14 +704,32 @@
     "FlowCategoryController.GetInfo": [
       "workflow:category:query"
     ],
+    "FlowCategoryController.Import": [
+      "workflow:category:add"
+    ],
+    "FlowCategoryController.ImportTemplate": [
+      "workflow:category:add"
+    ],
+    "FlowCategoryController.ImportText": [
+      "workflow:category:add"
+    ],
     "FlowCategoryController.List": [
       "workflow:category:list"
+    ],
+    "FlowCategoryController.Parse": [
+      "workflow:category:add"
+    ],
+    "FlowCategoryController.ParseText": [
+      "workflow:category:add"
     ],
     "FlowCategoryController.Remove": [
       "workflow:category:remove"
     ],
     "FlowCategoryController.SaveGrants": [
       "workflow:definition:scope"
+    ],
+    "FlowCategoryController.TreeTemplate": [
+      "workflow:category:add"
     ],
     "FlowConnectorController.Add": [
       "workflow:connector:add"
@@ -1413,14 +1449,32 @@
     "SysDeptController.GetInfo": [
       "system:dept:query"
     ],
+    "SysDeptController.Import": [
+      "system:dept:add"
+    ],
+    "SysDeptController.ImportTemplate": [
+      "system:dept:add"
+    ],
+    "SysDeptController.ImportText": [
+      "system:dept:add"
+    ],
     "SysDeptController.List": [
       "system:dept:list"
     ],
     "SysDeptController.Optionselect": [
       "system:dept:query"
     ],
+    "SysDeptController.Parse": [
+      "system:dept:add"
+    ],
+    "SysDeptController.ParseText": [
+      "system:dept:add"
+    ],
     "SysDeptController.Remove": [
       "system:dept:remove"
+    ],
+    "SysDeptController.TreeTemplate": [
+      "system:dept:add"
     ],
     "SysDictDataController.Add": [
       "system:dict:add"

@@ -36,6 +36,9 @@ public sealed class SysDeptRepository(
         return await ScopedSelect().Where(a => idArray.Contains(a.DeptId)).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<SysDept>> ListAsync(CancellationToken ct = default)
+        => await ScopedSelect().OrderBy(a => a.ParentId).OrderBy(a => a.OrderNum).ToListAsync(ct);
+
     public async Task<IReadOnlyList<SysDept>> GetDescendantsAsync(long deptId, CancellationToken ct = default)
     {
         // 源端 find_in_set(deptId, ancestors)：先按 LIKE 粗筛，再按祖级列表精确匹配（避免 id=1 命中 10/21）

@@ -437,6 +437,7 @@ public sealed class CreateDocumentCategoryCommandHandler(
     {
         var all = await repository.ListAsync(cancellationToken);
         DocumentCategory.ValidatePlacement(0, command.Body.ParentId, all);
+        DocumentCommandGuard.EnsureUniqueCategoryName(all, 0, command.Body.ParentId, command.Body.Name);
         DocumentCommandGuard.EnsureUniqueCategoryCode(all, 0, command.Body.Code);
         var category = DocumentCategory.Create(command.Body.ParentId, command.Body.Name, command.Body.Code,
             command.Body.Color, command.Body.Icon, command.Body.Sort, command.Body.Description,
@@ -457,6 +458,8 @@ public sealed class UpdateDocumentCategoryCommandHandler(
         category.MarkExpectedVersion(command.Body.Version);
         var all = await repository.ListAsync(cancellationToken);
         DocumentCommandGuard.EnsureUniqueCategoryCode(all, category.Id, command.Body.Code);
+        DocumentCommandGuard.EnsureUniqueCategoryName(all, category.Id, command.Body.ParentId,
+            command.Body.Name);
         category.Update(command.Body.Name, command.Body.Code, command.Body.Color, command.Body.Icon,
             command.Body.Sort, command.Body.Description, command.Body.ParentId, all);
         if (!await repository.UpdateAsync(category, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
@@ -1004,6 +1007,18 @@ internal static class DocumentCommandGuard
         if (all.Any(a => a.Id != selfId && string.Equals(a.Code, normalized, StringComparison.OrdinalIgnoreCase)))
         {
             throw new ServiceException("分类编码已存在");
+        }
+    }
+
+    /// <summary>同父同名唯一（忽略大小写）：单节点新增/修改与批量导入同一口径，避免双标。</summary>
+    public static void EnsureUniqueCategoryName(IReadOnlyList<DocumentCategory> all, long selfId, long parentId,
+        string name)
+    {
+        var normalized = name.Trim();
+        if (all.Any(a => a.Id != selfId && a.ParentId == parentId
+                     && string.Equals(a.Name, normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ServiceException("同级下已存在同名分类");
         }
     }
 }

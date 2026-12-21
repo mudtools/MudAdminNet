@@ -1,0 +1,463 @@
+<script setup lang="ts">
+import type { TreeImportAdapter } from '@/api/tree-import';
+import type {
+  TreeImportErrorVo,
+  TreeImportPreviewVo,
+  TreeNodeDraftVo,
+} from '@mud/contracts';
+
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+
+import { $t } from '@/locales';
+import { downloadByData } from '@/utils/file/download';
+import { useBlobExport } from '@/utils/file/export';
+import { useVbenModal } from '@mud/ui/popup';
+import {
+  Alert,
+  Button,
+  Empty,
+  message,
+  Spin,
+  Table,
+  TabPane,
+  Tabs,
+  Tag,
+} from 'antdv-next';
+
+const props = withDefaults(
+  defineProps<{
+    /** 导入通道集合：模板下载 + 两条解析 + 两条入库 */
+    api: TreeImportAdapter;
+    /** 结构名，用于默认文件名 */
+    name?: string;
+    title: string;
+  }>(),
+  { name: '' },
+);
+
+const emit = defineEmits<{ reload: [] }>();
+
+type TabKey = 'excel' | 'text';
+
+const activeTab = ref<TabKey>('excel');
+const file = ref<File | null>(null);
+const fileName = ref('');
+const text = ref('');
+/** 预览结果；入库失败时用服务端返回的错误清单覆盖，便于继续修正 */
+const preview = ref<null | TreeImportPreviewVo>(null);
+const parsing = ref(false);
+const importing = ref(false);
+const fileInput = ref<HTMLInputElement>();
+
+let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+let textRequestId = 0;
+
+const { exportBlob: exportTemplate, exportLoading: templateLoading } =
+  useBlobExport(() => props.api.downloadTemplate());
+const { exportBlob: exportTreeDraft, exportLoading: treeDraftLoading } =
+  useBlobExport(() =>
+    props.api.downloadTreeTemplate
+      ? props.api.downloadTreeTemplate()
+      : Promise.reject(new Error('tree template unsupported')),
+  );
+
+const hasTreeDraft = computed(() => !!props.api.downloadTreeTemplate);
+const structureName = computed(() => props.name || props.title);
+const errorFileName = computed(() =>
+  $t('pages.common.treeImport.errorFileName', { name: structureName.value }),
+);
+
+const previewNodes = computed<TreeNodeDraftVo[]>(() => {
+  // 按路径排序：父级必然排在子级之前，配合左侧缩进形成预览树
+  return [...(preview.value?.nodes ?? [])].sort((a, b) =>
+    a.path === b.path ? a.order - b.order : a.path.localeCompare(b.path),
+  );
+});
+
+const canConfirm = computed(
+  () =>
+    !importing.value &&
+    !!preview.value &&
+    preview.value.errorCount === 0 &&
+    preview.value.nodes.length > 0,
+);
+
+const errorColumns = computed(() => {
+  const columns = [
+    {
+      dataIndex: 'rowNumber',
+      key: 'rowNumber',
+      title: $t('pages.common.treeImport.errorRow'),
+      width: 80,
+    },
+    {
+      dataIndex: 'code',
+      key: 'code',
+      title: $t('pages.common.treeImport.errorCode'),
+      width: 180,
+    },
+    {
+      dataIndex: 'message',
+      key: 'message',
+      title: $t('pages.common.treeImport.errorReason'),
+    },
+  ];
+  if (activeTab.value === 'text') {
+    columns.push({
+      dataIndex: 'rowNumber',
+      key: 'raw',
+      title: $t('pages.common.treeImport.rawRow'),
+    });
+  }
+  return columns;
+});
+
+const [BasicModal, modalApi] = useVbenModal({
+  showCancelButton: false,
+  showConfirmButton: false,
+  onClosed: resetState,
+});
+
+function resetState() {
+  activeTab.value = 'excel';
+  file.value = null;
+  fileName.value = '';
+  text.value = '';
+  preview.value = null;
+  textRequestId += 1;
+  if (debounceTimer !== undefined) {
+    clearTimeout(debounceTimer);
+    debounceTimer = undefined;
+  }
+}
+
+function handleFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const selected = input.files?.[0] ?? null;
+  file.value = selected;
+  fileName.value = selected?.name ?? '';
+  preview.value = null;
+  // 允许重新选择同一个文件
+  input.value = '';
+}
+
+async function parseExcel() {
+  if (!file.value) {
+    message.warning($t('pages.common.treeImport.chooseFileFirst'));
+    return;
+  }
+  await runParse(() => props.api.parseExcel(file.value as File));
+}
+
+// 文本通道要求边输入边出预览（防抖后调用），空文本直接清空
+watch(text, () => {
+  if (debounceTimer !== undefined) {
+    clearTimeout(debounceTimer);
+  }
+  if (!text.value.trim()) {
+    textRequestId += 1;
+    preview.value = null;
+    return;
+  }
+  const requestId = ++textRequestId;
+  debounceTimer = setTimeout(() => {
+    debounceTimer = undefined;
+    void runParse(() => props.api.parseText(text.value), requestId);
+  }, 400);
+});
+
+// 切换通道后旧预览不再对应当前输入，直接清空
+watch(activeTab, () => {
+  preview.value = null;
+});
+
+async function runParse(
+  task: () => Promise<TreeImportPreviewVo>,
+  requestId = 0,
+) {
+  parsing.value = true;
+  try {
+    const result = await task();
+    if (requestId && requestId !== textRequestId) {
+      return;
+    }
+    preview.value = result;
+  } catch (error) {
+    console.error(error);
+  } finally {
+    parsing.value = false;
+  }
+}
+
+async function handleConfirm() {
+  if (!canConfirm.value) {
+    return;
+  }
+  importing.value = true;
+  try {
+    const result =
+      activeTab.value === 'excel'
+        ? await props.api.importExcel(file.value as File)
+        : await props.api.importText(text.value);
+    if (result.success) {
+      message.success(
+        $t('pages.common.treeImport.importSuccess', {
+          count: result.successRows,
+        }),
+      );
+      emit('reload');
+      await modalApi.close();
+      return;
+    }
+    // 入库期二次校验失败：零落库，用服务端错误清单替换预览供继续修正
+    preview.value = {
+      errorCount: result.errorCount,
+      errors: result.errors,
+      nodes: [],
+      totalRows: result.totalRows,
+      validRows: 0,
+    };
+    message.error(
+      $t('pages.common.treeImport.importFailed', {
+        count: result.errorCount,
+      }),
+    );
+  } catch (error) {
+    console.error(error);
+  } finally {
+    importing.value = false;
+  }
+}
+
+/** CSV 单元格转义：含分隔符/引号/换行时用双引号包裹并翻倍内部引号 */
+function escapeCsvCell(value: string) {
+  return /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+function rawLineOf(rowNumber: number) {
+  return text.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')[
+    rowNumber - 1
+  ];
+}
+
+function buildErrorCsv() {
+  const errors: TreeImportErrorVo[] = preview.value?.errors ?? [];
+  const withRaw = activeTab.value === 'text';
+  const header = [
+    $t('pages.common.treeImport.errorRow'),
+    $t('pages.common.treeImport.errorCode'),
+    $t('pages.common.treeImport.errorReason'),
+  ];
+  if (withRaw) {
+    header.push($t('pages.common.treeImport.rawRow'));
+  }
+  const lines = errors.map((error) => {
+    const cells = [String(error.rowNumber), error.code, error.message];
+    if (withRaw) {
+      cells.push(rawLineOf(error.rowNumber) ?? '');
+    }
+    return cells.map(escapeCsvCell).join(',');
+  });
+  return `\uFEFF${[header.join(','), ...lines].join('\n')}`;
+}
+
+function handleDownloadErrors() {
+  downloadByData(
+    buildErrorCsv(),
+    `${errorFileName.value}.csv`,
+    'text/csv;charset=utf-8',
+  );
+}
+
+onBeforeUnmount(() => {
+  if (debounceTimer !== undefined) {
+    clearTimeout(debounceTimer);
+  }
+});
+</script>
+
+<template>
+  <BasicModal :title="title" :width="960">
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          :loading="templateLoading"
+          @click="exportTemplate({ fileName: structureName })"
+        >
+          {{ $t('pages.common.treeImport.downloadTemplate') }}
+        </Button>
+        <Button
+          v-if="hasTreeDraft"
+          :loading="treeDraftLoading"
+          @click="exportTreeDraft({ fileName: structureName })"
+        >
+          {{ $t('pages.common.treeImport.downloadTreeTemplate') }}
+        </Button>
+        <span class="text-muted-foreground text-xs">
+          {{ $t('pages.common.treeImport.fileHint') }}
+        </span>
+      </div>
+
+      <Tabs v-model:active-key="activeTab">
+        <TabPane key="excel" :tab="$t('pages.common.treeImport.excelTab')">
+          <div class="flex flex-col gap-2 pt-1">
+            <input
+              ref="fileInput"
+              accept=".xlsx,.xls"
+              class="hidden"
+              type="file"
+              @change="handleFileChange"
+            />
+            <div class="flex items-center gap-2">
+              <Button :disabled="parsing" @click="fileInput?.click()">
+                {{ $t('pages.common.treeImport.selectFile') }}
+              </Button>
+              <span v-if="fileName" class="truncate text-sm">
+                {{ fileName }}
+              </span>
+              <Button
+                :disabled="parsing || !file"
+                type="primary"
+                @click="parseExcel"
+              >
+                {{
+                  preview
+                    ? $t('pages.common.treeImport.reparse')
+                    : $t('pages.common.treeImport.parse')
+                }}
+              </Button>
+            </div>
+          </div>
+        </TabPane>
+        <TabPane key="text" :tab="$t('pages.common.treeImport.textTab')">
+          <div class="flex flex-col gap-2 pt-1">
+            <textarea
+              v-model="text"
+              class="border-border focus:border-primary h-36 w-full rounded-md border p-2 text-sm outline-none"
+              :placeholder="$t('pages.common.treeImport.textPlaceholder')"
+            ></textarea>
+            <span class="text-muted-foreground text-xs">
+              {{ $t('pages.common.treeImport.textHint') }}
+            </span>
+          </div>
+        </TabPane>
+      </Tabs>
+
+      <Spin :spinning="parsing">
+        <div v-if="preview" class="flex flex-col gap-3">
+          <div
+            class="bg-muted/20 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-sm"
+          >
+            <span class="font-medium">
+              {{ $t('pages.common.treeImport.previewTitle') }}
+            </span>
+            <span class="text-muted-foreground">
+              {{
+                $t('pages.common.treeImport.stats', {
+                  total: preview.totalRows,
+                  valid: preview.validRows,
+                  error: preview.errorCount,
+                })
+              }}
+            </span>
+          </div>
+
+          <Alert
+            v-if="preview.errorCount > 0"
+            :message="$t('pages.common.treeImport.fixErrorsHint')"
+            class="mb-0"
+            type="warning"
+          />
+
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div
+              class="border-border max-h-72 overflow-auto rounded-lg border p-2"
+            >
+              <div
+                v-for="node in previewNodes"
+                :key="`${node.rowNumber}-${node.path}`"
+                class="flex items-center gap-2 py-0.5 text-sm"
+                :style="{ paddingLeft: `${(node.depth - 1) * 18}px` }"
+              >
+                <span class="truncate" :title="node.path">{{ node.name }}</span>
+                <Tag v-if="node.isSupplement" color="orange">
+                  {{ $t('pages.common.treeImport.supplementNode') }}
+                </Tag>
+                <Tag v-else color="blue">
+                  {{ $t('pages.common.treeImport.newNode') }}
+                </Tag>
+                <span
+                  v-if="node.code"
+                  class="text-muted-foreground truncate text-xs"
+                >
+                  {{ node.code }}
+                </span>
+                <span class="text-muted-foreground shrink-0 text-xs">
+                  #{{ node.order }}
+                </span>
+              </div>
+              <Empty
+                v-if="previewNodes.length === 0"
+                :description="$t('pages.common.treeImport.emptyNodes')"
+                class="py-6"
+              />
+            </div>
+
+            <div
+              class="border-border max-h-72 overflow-auto rounded-lg border p-2"
+            >
+              <Table
+                :columns="errorColumns"
+                :data-source="preview.errors"
+                :pagination="false"
+                :scroll="{ y: 240 }"
+                size="small"
+              >
+                <template #bodyCell="{ column, record }">
+                  <template v-if="column.key === 'raw'">
+                    {{ rawLineOf(record.rowNumber) }}
+                  </template>
+                </template>
+              </Table>
+              <Empty
+                v-if="preview.errors.length === 0"
+                :description="$t('pages.common.noData')"
+                class="py-6"
+              />
+            </div>
+          </div>
+        </div>
+      </Spin>
+    </div>
+
+    <template #footer>
+      <div class="flex w-full items-center justify-between gap-3">
+        <Button
+          v-if="preview && preview.errorCount > 0"
+          size="small"
+          @click="handleDownloadErrors"
+        >
+          {{ $t('pages.common.treeImport.downloadErrors') }}
+        </Button>
+        <span v-else></span>
+        <div class="flex shrink-0 gap-2">
+          <Button @click="modalApi.close()">
+            {{ $t('pages.common.cancel') }}
+          </Button>
+          <Button
+            :disabled="!canConfirm"
+            :loading="importing"
+            type="primary"
+            @click="handleConfirm"
+          >
+            {{
+              importing
+                ? $t('pages.common.treeImport.importing')
+                : $t('pages.common.treeImport.confirmImport')
+            }}
+          </Button>
+        </div>
+      </div>
+    </template>
+  </BasicModal>
+</template>

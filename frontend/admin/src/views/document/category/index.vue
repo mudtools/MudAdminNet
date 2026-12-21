@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import type { DocumentCategory } from '@/api/document/model';
+import type { TreeImportAdapter } from '@/api/tree-import';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, nextTick, ref, useTemplateRef } from 'vue';
 
-import { documentCategoryRemove, documentCategoryTree } from '@/api/document';
+import {
+  documentCategoryImportExcel,
+  documentCategoryImportParse,
+  documentCategoryImportParseText,
+  documentCategoryImportTemplate,
+  documentCategoryImportText,
+  documentCategoryImportTreeTemplate,
+  documentCategoryRemove,
+  documentCategoryTree,
+} from '@/api/document';
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
+import { TreeImportModal } from '@/components/tree-import';
 import {
   useTableQuery,
   withDefaultVxeGridOptions,
@@ -14,6 +25,7 @@ import {
 import { buildCategoryTree, errorMessage } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import {
+  ImportOutlined,
   NodeCollapseOutlined,
   NodeExpandOutlined,
   PlusOutlined,
@@ -98,6 +110,22 @@ const [CategoryModal, categoryModalApi] = useVbenModal({
   connectedComponent: categoryModal,
 });
 
+const [CategoryImportModal, categoryImportModalApi] = useVbenModal({
+  connectedComponent: TreeImportModal,
+});
+
+/** 批量导入通道：仅在打开入口时创建 */
+function createCategoryImportAdapter(): TreeImportAdapter {
+  return {
+    downloadTemplate: () => documentCategoryImportTemplate(),
+    downloadTreeTemplate: () => documentCategoryImportTreeTemplate(),
+    importExcel: (selected) => documentCategoryImportExcel(selected),
+    importText: (value) => documentCategoryImportText(value),
+    parseExcel: (selected) => documentCategoryImportParse(selected),
+    parseText: (value) => documentCategoryImportParseText(value),
+  };
+}
+
 function handleAdd(parent?: DocumentCategory) {
   categoryModalApi.setData({
     categories: rows.value,
@@ -125,6 +153,15 @@ async function handleRemove(record: DocumentCategory) {
       errorMessage(caught, t('pages.document.category.deleteFailed')),
     );
   }
+}
+
+function handleImport() {
+  categoryImportModalApi.setData({
+    api: createCategoryImportAdapter(),
+    name: t('pages.document.category.title'),
+    title: t('pages.common.treeImport.title'),
+  });
+  categoryImportModalApi.open();
 }
 
 function expandAll() {
@@ -165,6 +202,13 @@ function formatTime(value?: null | string) {
               </Button>
               <Button :icon="h(NodeExpandOutlined)" @click="expandAll">
                 {{ $t('pages.document.category.expandAll') }}
+              </Button>
+              <Button
+                v-if="canAdd"
+                :icon="h(ImportOutlined)"
+                @click="handleImport"
+              >
+                {{ $t('pages.common.import') }}
               </Button>
               <Button
                 v-if="canAdd"
@@ -247,5 +291,6 @@ function formatTime(value?: null | string) {
       </div>
     </Spin>
     <CategoryModal @reload="query" />
+    <CategoryImportModal @reload="query" />
   </Page>
 </template>

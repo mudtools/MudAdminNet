@@ -11,6 +11,12 @@ export type {
   UserInfoRole,
 } from './system.js';
 export type {
+  TreeImportErrorVo,
+  TreeImportPreviewVo,
+  TreeImportResultVo,
+  TreeNodeDraftVo,
+} from './tree-import.js';
+export type {
   DefJson,
   FlowFieldChange,
   FlowFormVo,

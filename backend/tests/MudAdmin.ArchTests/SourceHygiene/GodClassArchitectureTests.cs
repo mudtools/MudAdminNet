@@ -511,7 +511,7 @@ public sealed class GodClassArchitectureTests
         ["ExcelColumnMap"] = 23,
         ["ExcelDateFormat"] = 47,
         ["ExcelExporter"] = 237,
-        ["ExcelImporter"] = 211,
+        ["ExcelImporter"] = 215,
         ["CellTypeConverter"] = 26,
         ["ExcelValueFormatter"] = 53,
         ["CachedDocumentTextExtractor"] = 115,

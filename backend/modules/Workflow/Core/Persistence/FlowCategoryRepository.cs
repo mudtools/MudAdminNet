@@ -88,5 +88,17 @@ public sealed class FlowCategoryRepository(IFreeSql fsql) : IFlowCategoryReposit
             .Where(a => a.CategoryId == categoryId)
             .ExecuteAffrowsAsync(ct);
 
+    public async Task<IReadOnlyList<FlowCategory>> ListAsync(CancellationToken ct = default)
+        => await ScopedSelect()
+            .OrderBy(a => a.ParentId)
+            .OrderBy(a => a.OrderNum)
+            .OrderBy(a => a.CategoryId)
+            .ToListAsync(ct);
+
+    public async Task<int> PurgeDeletedAsync(long parentId, string categoryName, CancellationToken ct = default)
+        => await fsql.Delete<FlowCategory>().DisableGlobalFilter()
+            .Where(a => a.ParentId == parentId && a.CategoryName == categoryName && a.DelFlag == "1")
+            .ExecuteAffrowsAsync(ct);
+
     private ISelect<FlowCategory> ScopedSelect() => fsql.Select<FlowCategory>();
 }

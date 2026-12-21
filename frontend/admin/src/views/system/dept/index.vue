@@ -1,18 +1,31 @@
 <script setup lang="ts">
 import type { Dept } from '@/api/system/dept/model';
+import type { TreeImportAdapter } from '@/api/tree-import';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, nextTick, ref, useTemplateRef } from 'vue';
 
-import { deptList, deptRemove } from '@/api/system/dept';
+import {
+  deptImportExcel,
+  deptImportParse,
+  deptImportParseText,
+  deptImportTemplate,
+  deptImportText,
+  deptImportTreeTemplate,
+  deptList,
+  deptRemove,
+} from '@/api/system/dept';
 import { Page, useVbenModal } from '@/components';
+import { TreeImportModal } from '@/components/tree-import';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import { eachTree } from '@/utils';
 import {
+  ImportOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PlusOutlined,
@@ -113,9 +126,34 @@ const [DeptModal, modalApi] = useVbenModal({
   connectedComponent: deptModal,
 });
 
+const [DeptImportModal, deptImportModalApi] = useVbenModal({
+  connectedComponent: TreeImportModal,
+});
+
+/** 批量导入通道：仅在打开入口时创建，避免页面初始化即触达全部导入接口 */
+function createDeptImportAdapter(): TreeImportAdapter {
+  return {
+    downloadTemplate: () => deptImportTemplate(),
+    downloadTreeTemplate: () => deptImportTreeTemplate(),
+    importExcel: (selected) => deptImportExcel(selected),
+    importText: (value) => deptImportText(value),
+    parseExcel: (selected) => deptImportParse(selected),
+    parseText: (value) => deptImportParseText(value),
+  };
+}
+
 function handleAdd() {
   modalApi.setData({ update: false });
   modalApi.open();
+}
+
+function handleImport() {
+  deptImportModalApi.setData({
+    api: createDeptImportAdapter(),
+    name: $t('pages.system.dept.list'),
+    title: $t('pages.common.treeImport.title'),
+  });
+  deptImportModalApi.open();
 }
 
 function handleSubAdd(row: Dept) {
@@ -168,6 +206,13 @@ function handleSearchReset() {
         >
           <template #toolbar>
             <Space>
+              <a-button
+                :icon="h(ImportOutlined)"
+                v-access:code="['system:dept:add']"
+                @click="handleImport"
+              >
+                {{ $t('pages.common.import') }}
+              </a-button>
               <a-button
                 :icon="h(PlusOutlined)"
                 type="primary"
@@ -248,5 +293,6 @@ function handleSearchReset() {
       </div>
     </Spin>
     <DeptModal @reload="() => query()" />
+    <DeptImportModal @reload="reload" />
   </Page>
 </template>
