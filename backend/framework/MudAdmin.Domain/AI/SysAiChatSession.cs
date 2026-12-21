@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 会话（sys_ai_chat_session；docs/需求说明-05-AI.md）：服务端历史是唯一真相，Redis 不再保存会话快照。

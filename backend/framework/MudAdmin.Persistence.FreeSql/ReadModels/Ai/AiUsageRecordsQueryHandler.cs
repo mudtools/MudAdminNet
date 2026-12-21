@@ -2,7 +2,7 @@ using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Utils;

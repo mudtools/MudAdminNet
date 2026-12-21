@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 智能体自动运行记录（sys_ai_agent_run；docs/PRD/AI智能体自动任务运行时方案.md）：

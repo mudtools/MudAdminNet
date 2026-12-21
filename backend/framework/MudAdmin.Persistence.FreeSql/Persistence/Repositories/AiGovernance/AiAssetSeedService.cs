@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;

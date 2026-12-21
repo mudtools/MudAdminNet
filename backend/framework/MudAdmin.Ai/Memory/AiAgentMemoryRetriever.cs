@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 

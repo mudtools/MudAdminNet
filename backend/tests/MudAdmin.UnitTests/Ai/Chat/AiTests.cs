@@ -21,11 +21,11 @@ using MudAdmin.Ai;
 using MudAdmin.Ai.Chat;
 using MudAdmin.Ai.Chat.Turns;
 using MudAdmin.Ai.Tools;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
 

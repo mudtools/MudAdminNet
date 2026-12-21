@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Automation;

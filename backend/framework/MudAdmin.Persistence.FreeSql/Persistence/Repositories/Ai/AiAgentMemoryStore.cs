@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;

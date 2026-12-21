@@ -1,5 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.Application.Ai.Automation;
 

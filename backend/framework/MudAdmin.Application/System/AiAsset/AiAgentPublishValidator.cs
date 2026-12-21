@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.System.AiAsset;

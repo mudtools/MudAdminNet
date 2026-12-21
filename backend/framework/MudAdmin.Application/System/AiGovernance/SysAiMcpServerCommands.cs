@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.System;

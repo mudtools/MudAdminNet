@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 using MudAdmin.SharedKernel.Options;

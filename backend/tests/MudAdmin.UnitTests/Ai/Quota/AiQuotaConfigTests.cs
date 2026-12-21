@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 
 using NSubstitute;

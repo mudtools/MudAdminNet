@@ -4,13 +4,13 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Usage;
 
 /// <summary>

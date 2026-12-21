@@ -26,6 +26,7 @@ using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.IntegrationTests.Ai;
 

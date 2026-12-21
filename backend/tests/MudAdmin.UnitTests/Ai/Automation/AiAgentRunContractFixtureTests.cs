@@ -3,7 +3,7 @@ using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Push;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.UnitTests.Ai.Automation;

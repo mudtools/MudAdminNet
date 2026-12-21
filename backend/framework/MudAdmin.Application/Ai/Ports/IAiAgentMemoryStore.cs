@@ -1,5 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Application.Ai.Ports;

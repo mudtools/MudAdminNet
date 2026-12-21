@@ -1,4 +1,4 @@
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 用户 AI 偏好（sys_ai_user_pref；docs/需求说明-05-AI.md）：

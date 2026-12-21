@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql;

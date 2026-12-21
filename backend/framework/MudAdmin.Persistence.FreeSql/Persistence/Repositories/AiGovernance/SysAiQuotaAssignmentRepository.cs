@@ -1,5 +1,5 @@
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;

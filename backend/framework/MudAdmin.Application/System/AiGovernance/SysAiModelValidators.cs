@@ -2,7 +2,7 @@ using FluentValidation;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Application.System;

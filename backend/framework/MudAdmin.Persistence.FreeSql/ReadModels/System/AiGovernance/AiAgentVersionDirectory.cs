@@ -1,6 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 

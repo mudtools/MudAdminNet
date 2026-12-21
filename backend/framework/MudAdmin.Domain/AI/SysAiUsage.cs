@@ -1,4 +1,4 @@
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 用量记录（sys_ai_usage；docs/需求说明-05-AI.md）：追加型日志，一次用户请求一行（非逐 token），用于成本归因、失败率与配额判定。

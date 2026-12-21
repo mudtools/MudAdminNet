@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Utils;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>AI 模型聚合（sys_ai_model）：运营层可热更的模型清单。不变量：model_key 合法唯一、端点须绝对 http(s)、仅启用项可设默认、每类型最多一个默认；api_key 列加密，DTO 不得回传。</summary>
 public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot

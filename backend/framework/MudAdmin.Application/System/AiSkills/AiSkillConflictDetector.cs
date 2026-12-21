@@ -1,4 +1,4 @@
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.Application.System;
 

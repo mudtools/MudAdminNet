@@ -2,6 +2,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
@@ -72,8 +73,7 @@ public sealed class AiSkillCatalog(ISysAiSkillVersionRepository versionRepositor
     public Task InvalidateAsync(CancellationToken ct = default)
         => cache.RemoveByPatternAsync(CacheConstants.AiSkillCatalogKey + "*", ct);
 
-    private async Task<IReadOnlyList<AiPublishedSkill>> ToPublishedAsync(
-        IReadOnlyList<Domain.System.SysAiSkillVersion> versions, CancellationToken ct)
+    private async Task<IReadOnlyList<AiPublishedSkill>> ToPublishedAsync(IReadOnlyList<SysAiSkillVersion> versions, CancellationToken ct)
     {
         if (versions.Count == 0)
         {

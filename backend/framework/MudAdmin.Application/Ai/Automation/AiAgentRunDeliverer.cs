@@ -5,7 +5,7 @@ using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Log;
 
 namespace MudAdmin.Application.Ai.Automation;

@@ -1,7 +1,7 @@
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 提示词版本历史（sys_ai_prompt_version，docs/需求说明-05-AI.md）：追加写入，只读不改。

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 
 using MudAdmin.Application.System;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 

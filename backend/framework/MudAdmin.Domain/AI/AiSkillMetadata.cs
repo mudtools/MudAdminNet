@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 技能结构化元数据（frontmatter 可选字段，随版本快照冻结）：

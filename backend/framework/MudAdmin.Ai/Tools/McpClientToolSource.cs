@@ -9,7 +9,7 @@ using ModelContextProtocol.Protocol;
 
 using MudAdmin.Ai.Runtime;
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;

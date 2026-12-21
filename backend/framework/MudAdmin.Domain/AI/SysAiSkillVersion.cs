@@ -3,7 +3,7 @@ using System.Text.Json;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>技能版本来源。</summary>
 public static class AiSkillVersionSources

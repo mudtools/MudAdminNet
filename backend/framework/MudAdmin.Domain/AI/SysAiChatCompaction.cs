@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 会话压缩审计：

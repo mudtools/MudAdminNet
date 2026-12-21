@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Serialization;

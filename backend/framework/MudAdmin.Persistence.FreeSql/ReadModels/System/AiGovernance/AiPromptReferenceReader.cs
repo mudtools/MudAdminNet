@@ -1,6 +1,7 @@
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;

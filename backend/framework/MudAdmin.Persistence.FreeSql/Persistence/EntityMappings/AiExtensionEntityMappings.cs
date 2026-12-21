@@ -1,3 +1,4 @@
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 

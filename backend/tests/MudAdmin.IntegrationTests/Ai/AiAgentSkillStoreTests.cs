@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Composition;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;

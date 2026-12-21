@@ -1,4 +1,4 @@
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 工具授权（sys_ai_tool_authorization；docs/需求说明-05-AI.md）：

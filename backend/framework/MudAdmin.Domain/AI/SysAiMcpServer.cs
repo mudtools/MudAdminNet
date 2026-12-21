@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Utils;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>MCP 服务聚合；端点与加密请求头可热更新，名称唯一且状态仅支持启用/停用。</summary>
 public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot

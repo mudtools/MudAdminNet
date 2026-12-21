@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 
 using FluentValidation;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -12,12 +13,12 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
 using MudAdmin.Ai;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.UnitTests.Ai.Models;
 

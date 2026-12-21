@@ -2,7 +2,6 @@ using FreeSql;
 
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -11,6 +10,7 @@ using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Models;
 
 /// <summary>

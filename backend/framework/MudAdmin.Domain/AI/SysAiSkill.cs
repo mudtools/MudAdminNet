@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 

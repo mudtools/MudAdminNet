@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;

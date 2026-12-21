@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>智能体版本与 MCP 服务的归一关系；版本与服务组合唯一。</summary>
 public sealed class SysAiAgentMcpRef : AuditableEntity

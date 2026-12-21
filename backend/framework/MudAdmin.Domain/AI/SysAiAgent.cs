@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 智能体资产（sys_ai_agent）。Key 稳定且全局唯一；内置助手只允许停用和编辑，不可删除。

@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.Ai;
 

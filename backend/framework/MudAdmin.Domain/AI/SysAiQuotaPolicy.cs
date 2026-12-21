@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 额度策略（sys_ai_quota_policy）：可被多个「主体 × 模型」绑定共享的纯数值模板。

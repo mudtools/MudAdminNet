@@ -1,6 +1,4 @@
-using MudAdmin.SharedKernel.Domain;
-
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 智能体版本与技能版本的归一关系（复合主键承担唯一性约束）。

@@ -1,7 +1,4 @@
-using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Domain;
-
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 智能体长期记忆（sys_ai_agent_memory；docs/需求说明-05-AI.md FR-1）：
@@ -217,22 +214,4 @@ public sealed class SysAiAgentMemory : ConcurrencyEntity, IAggregateRoot
         => importance is { } value
             ? Math.Clamp(value, 0, MaxImportance)
             : DefaultImportance;
-}
-
-/// <summary>记忆类型稳定码（与 <c>MudAdmin.Api.Contracts.Ai.AiMemoryTypes</c> 保持一致；Domain 不引用 Contracts，故在此重复定义）。</summary>
-public static class AiMemoryTypes
-{
-    public const string Preference = "preference";
-    public const string Fact = "fact";
-    public const string Task = "task";
-    public const string Other = "other";
-
-    /// <summary>短期记忆（一次性事实；写入必须带过期时间，1 小时–7 天）</summary>
-    public const string ShortTerm = "short_term";
-
-    /// <summary>用户指正（可被 delete_memory 优先清理）</summary>
-    public const string Feedback = "feedback";
-
-    public static bool IsValid(string? value)
-        => value is Preference or Fact or Task or Other or ShortTerm or Feedback;
 }

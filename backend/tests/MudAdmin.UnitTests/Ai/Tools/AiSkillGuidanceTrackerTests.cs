@@ -1,6 +1,6 @@
 using MudAdmin.Ai.Tools;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 
 using NSubstitute;
 

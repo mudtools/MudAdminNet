@@ -15,8 +15,8 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Ai;
 using MudAdmin.Ai.Tools;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.UnitTests.Ai.Tools;
 

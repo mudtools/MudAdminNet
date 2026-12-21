@@ -1,5 +1,5 @@
 using MudAdmin.Application.System;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.UnitTests.Ai.Governance;
 

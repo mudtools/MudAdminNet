@@ -1,7 +1,7 @@
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 

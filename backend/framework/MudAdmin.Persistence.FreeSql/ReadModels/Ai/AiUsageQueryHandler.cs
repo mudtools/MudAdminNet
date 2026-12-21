@@ -5,7 +5,7 @@ using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Ai;

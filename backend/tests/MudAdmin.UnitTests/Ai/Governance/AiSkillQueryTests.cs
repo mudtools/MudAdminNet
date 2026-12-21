@@ -1,6 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;

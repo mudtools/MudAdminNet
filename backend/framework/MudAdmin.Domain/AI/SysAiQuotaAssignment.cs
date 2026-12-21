@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// AI 额度绑定（sys_ai_quota_assignment）：「主体 × 模型 → 策略」的对应关系。

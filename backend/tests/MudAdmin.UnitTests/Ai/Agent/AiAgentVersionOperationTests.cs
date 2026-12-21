@@ -22,6 +22,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using NSubstitute;
 
 using MudAdmin.UnitTests.Testing.TestDoubles;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Agent;
 
 public sealed class AiAgentVersionOperationTests : IAsyncLifetime

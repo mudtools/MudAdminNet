@@ -26,6 +26,7 @@ using NSubstitute;
 
 using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Agent;
 
 /// <summary>AI 资产 SQLite 实库测试：唯一索引、墓碑、CAS、发布冻结与运行时读取。</summary>

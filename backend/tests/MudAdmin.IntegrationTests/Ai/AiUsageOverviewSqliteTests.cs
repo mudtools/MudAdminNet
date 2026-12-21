@@ -9,12 +9,12 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Composition;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai;
-using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 using MudAdmin.SharedKernel.Options;
 
 using Xunit.Abstractions;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.IntegrationTests.Ai;
 

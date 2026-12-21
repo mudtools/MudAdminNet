@@ -1,6 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;

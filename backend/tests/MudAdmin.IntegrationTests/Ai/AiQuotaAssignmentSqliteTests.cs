@@ -6,12 +6,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Composition;
-using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.Persistence.FreeSql.ReadModels.Ai;
 
 using Xunit.Abstractions;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.IntegrationTests.Ai;
 

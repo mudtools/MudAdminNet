@@ -12,6 +12,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
 using Xunit.Abstractions;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.IntegrationTests.Ai;
 

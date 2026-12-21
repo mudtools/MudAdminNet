@@ -5,8 +5,8 @@ using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.Ai.Automation;
 
 /// <summary>

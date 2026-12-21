@@ -11,8 +11,8 @@ using MudAdmin.Ai.Retrieval;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 

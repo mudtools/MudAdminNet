@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Domain.System;
+namespace MudAdmin.Domain.AI;
 
 /// <summary>
 /// 技能运行事件：装配期装载/裁剪与对话期「技能引导工具」归因，追加写入、不改写。

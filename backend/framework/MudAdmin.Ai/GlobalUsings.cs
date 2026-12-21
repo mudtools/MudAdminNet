@@ -6,9 +6,7 @@ global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
 
+global using MudAdmin.Domain.AI;
 global using MudAdmin.SharedKernel.Attributes;
-global using MudAdmin.SharedKernel.Domain;
 global using MudAdmin.SharedKernel.Exceptions;
 global using MudAdmin.SharedKernel.Options;
-
-global using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;

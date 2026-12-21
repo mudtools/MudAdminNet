@@ -26,6 +26,7 @@ using NSubstitute;
 
 using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
 /// <summary>

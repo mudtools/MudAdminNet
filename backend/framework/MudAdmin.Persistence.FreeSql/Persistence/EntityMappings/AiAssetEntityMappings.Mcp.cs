@@ -1,4 +1,4 @@
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;

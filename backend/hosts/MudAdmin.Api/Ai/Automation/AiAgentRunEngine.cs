@@ -12,10 +12,10 @@ using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Ai.Tools;
-using MudAdmin.Domain.System;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.Api.Automation;
 

@@ -6,7 +6,7 @@ using ModelContextProtocol.Client;
 
 using MudAdmin.Ai;
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Domain.System;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;

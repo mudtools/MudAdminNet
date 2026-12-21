@@ -18,6 +18,7 @@ using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.Domain.AI;
 
 namespace MudAdmin.UnitTests.Ai.Automation;
 

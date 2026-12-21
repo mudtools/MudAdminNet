@@ -6,8 +6,6 @@ using Quartz;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Directories;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Platform.Scheduling.Broadcast;
@@ -22,6 +20,7 @@ using MudAdmin.Platform.Scheduling.Persistence;
 using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
 
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>
