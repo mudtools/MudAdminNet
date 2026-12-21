@@ -174,7 +174,4 @@ public static class AuthenticationExtensions
             AggregateException aggregate => aggregate.InnerExceptions.Any(IsTokenExpired),
             _ => IsTokenExpired(exception.InnerException)
         };
-
-    /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>
-    public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAmbient.Current;
 }
