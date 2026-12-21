@@ -189,6 +189,12 @@ public sealed class FlowCategoryTreeImportHandler(
             await repository.PurgeDeletedAsync(parentId, node.Name, ct);
 
             var entity = FlowCategory.Create(parentId, parentAncestors, node.Name, node.Order);
+            if (node.Depth == 1)
+            {
+                // 顶层节点祖先链固定为根前缀，与种子约定一致
+                entity.Ancestors = FlowCategory.RootAncestors;
+            }
+
             await repository.AddAsync(entity, ct);
 
             idByPath[node.PathKey] = entity.CategoryId;

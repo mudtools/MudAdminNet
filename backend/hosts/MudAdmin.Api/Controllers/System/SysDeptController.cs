@@ -129,8 +129,8 @@ public sealed class SysDeptController(
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportSheetsAsync(
-            [("填写说明", TemplateInstructionsHeaders(), TemplateInstructions),
-             ("部门数据", ImportHeaders, Array.Empty<IReadOnlyList<object?>>())],
+            [("部门数据", ImportHeaders, Array.Empty<IReadOnlyList<object?>>()),
+             ("填写说明", TemplateInstructionsHeaders(), TemplateInstructions)],
             "部门导入模板", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("部门导入模板"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
@@ -153,8 +153,8 @@ public sealed class SysDeptController(
             .ToList();
 
         var content = await excelExporter.ExportSheetsAsync(
-            [("填写说明", TemplateInstructionsHeaders(), TemplateInstructions),
-             ("部门数据", ImportHeaders, rows)],
+            [("部门数据", ImportHeaders, rows),
+             ("填写说明", TemplateInstructionsHeaders(), TemplateInstructions)],
             "部门树底稿", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("部门树底稿"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

@@ -288,6 +288,12 @@ public sealed class SysDeptTreeImportHandler(
                 : null;
             var entity = SysDept.Create(parentId, node.Name, row?.DeptCategory, node.Order, null,
                 row?.Phone, row?.Email, null, parentAncestors);
+            if (node.Depth == 1)
+            {
+                // 顶层节点祖先链固定为根前缀，与种子约定一致
+                entity.Ancestors = SystemConstants.RootDeptAncestors;
+            }
+
             await repository.AddAsync(entity, ct);
 
             idByPath[node.PathKey] = entity.DeptId;

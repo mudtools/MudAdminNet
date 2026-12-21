@@ -239,8 +239,8 @@ public sealed class DocumentController(
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportSheetsAsync(
-            [("填写说明", CategoryInstructionHeaders, CategoryTemplateInstructions),
-             ("分类数据", CategoryImportHeaders, Array.Empty<IReadOnlyList<object?>>())],
+            [("分类数据", CategoryImportHeaders, Array.Empty<IReadOnlyList<object?>>()),
+             ("填写说明", CategoryInstructionHeaders, CategoryTemplateInstructions)],
             "文档分类导入模板", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("文档分类导入模板"));
         return File(file.Content, global::MudAdmin.Api.Contracts.Documents.Excel.ExcelFile.ContentType,
@@ -262,8 +262,8 @@ public sealed class DocumentController(
         }
 
         var content = await excelExporter.ExportSheetsAsync(
-            [("填写说明", CategoryInstructionHeaders, CategoryTemplateInstructions),
-             ("分类数据", CategoryImportHeaders, rows)],
+            [("分类数据", CategoryImportHeaders, rows),
+             ("填写说明", CategoryInstructionHeaders, CategoryTemplateInstructions)],
             "文档分类树底稿", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("文档分类树底稿"));
         return File(file.Content, global::MudAdmin.Api.Contracts.Documents.Excel.ExcelFile.ContentType,

@@ -146,8 +146,8 @@ public sealed class FlowCategoryController(
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportSheetsAsync(
-            [("填写说明", InstructionHeaders, TemplateInstructions),
-             ("分类数据", ImportHeaders, Array.Empty<IReadOnlyList<object?>>())],
+            [("分类数据", ImportHeaders, Array.Empty<IReadOnlyList<object?>>()),
+             ("填写说明", InstructionHeaders, TemplateInstructions)],
             "流程分类导入模板", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("流程分类导入模板"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
@@ -170,8 +170,8 @@ public sealed class FlowCategoryController(
             .ToList();
 
         var content = await excelExporter.ExportSheetsAsync(
-            [("填写说明", InstructionHeaders, TemplateInstructions),
-             ("分类数据", ImportHeaders, rows)],
+            [("分类数据", ImportHeaders, rows),
+             ("填写说明", InstructionHeaders, TemplateInstructions)],
             "流程分类树底稿", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("流程分类树底稿"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
