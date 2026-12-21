@@ -5,7 +5,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 附件装配：按 ossId 读原文件、校验上传者归属与体积，图片保留字节，

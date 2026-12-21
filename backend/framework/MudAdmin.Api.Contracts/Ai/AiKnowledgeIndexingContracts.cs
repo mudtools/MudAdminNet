@@ -27,7 +27,7 @@ public sealed record AiKnowledgeIndexChunk(
 
 /// <summary>
 /// 索引期分块增强（关键词/问题抽取）端口：知识模块只依赖本契约，
-/// 实现由 <c>MudAdmin.Ai</c> 提供并注册到执行端最小装配，保证 JobWorker 也能解析。
+/// 实现由 <c>MudAdmin.AI</c> 提供并注册到执行端最小装配，保证 JobWorker 也能解析。
 /// </summary>
 public interface IAiKnowledgeChunkEnhancer
 {

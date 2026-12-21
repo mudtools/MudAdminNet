@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>引擎与阶段类之间的内部端口：便于单元测试替换，不改变依赖方向。</summary>
 internal interface IAiTurnPlanner

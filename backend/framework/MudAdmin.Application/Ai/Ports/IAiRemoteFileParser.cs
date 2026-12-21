@@ -18,7 +18,7 @@ public sealed record AiRemoteFileParseResult(
 }
 
 /// <summary>
-/// 远程文件解析端口（实现见 MudAdmin.Ai）：
+/// 远程文件解析端口（实现见 MudAdmin.AI）：
 /// 仅支持文本类文档，复用 Contracts 的 <c>IDocumentTextExtractor</c>；
 /// 受域名白名单、HTTPS、体积/字符/页数与独立超时约束，失败返回友好中文原因。
 /// </summary>

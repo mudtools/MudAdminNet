@@ -1,6 +1,7 @@
 using System.Reflection;
 
 using Mediator;
+
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -9,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Automation;
+using MudAdmin.AI;
+using MudAdmin.AI.Automation;
 using MudAdmin.Api.Ai;
 using MudAdmin.Api.Automation;
 using MudAdmin.Api.Push;

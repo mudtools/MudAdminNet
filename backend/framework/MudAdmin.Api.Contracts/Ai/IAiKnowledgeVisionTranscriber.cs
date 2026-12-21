@@ -17,7 +17,7 @@ public sealed record AiVisionTranscriptionResult(string? Text, string? FailureRe
 /// 索引期 PDF 页面视觉转录端口（docs/需求说明-06-AI知识库.md）：
 /// 把本地 OCR 仍无文本的页图交给视觉模型转录，产出按页拼接进索引正文。
 /// <para>
-/// 实现（<c>MudAdmin.Ai.KnowledgeVisionTranscriber</c>）负责模型解析、视觉能力校验与配额预留，
+/// 实现（<c>MudAdmin.AI.KnowledgeVisionTranscriber</c>）负责模型解析、视觉能力校验与配额预留，
 /// 页面转录本身复用 <c>IPdfPageVisionTranscriber</c>；模型未配置/调用失败一律返回失败结果而不抛异常，
 /// 由索引器保留 <c>UnreadablePages</c> 并记 Warning。仅当用户取消时上抛 <see cref="OperationCanceledException"/>。
 /// </para>

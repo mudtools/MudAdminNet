@@ -1,6 +1,6 @@
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 内容掩码直通实现（默认）：业务敏感词的规则快照与豁免口径由 Web 宿主持有，

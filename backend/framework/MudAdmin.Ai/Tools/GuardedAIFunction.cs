@@ -5,11 +5,11 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 工具运行时护栏装饰器（docs/需求说明-05-AI.md）：工具级超时、异常转结构化错误信封、结果硬上限、

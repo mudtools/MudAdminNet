@@ -11,7 +11,7 @@ internal static class ArchScan
     /// <summary>执行宿主清单（Config 组曾因漏扫合并执行端 MudAdmin.Worker 漂移，宿主变化只改这里）</summary>
     public static readonly string[] ExecutionHosts =
     [
-        "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Worker"
+        "MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AIWorker", "MudAdmin.Worker"
     ];
 
     /// <summary>遍历时整树剪枝的目录名（不进入即不计 IO，先于文件枚举生效）</summary>

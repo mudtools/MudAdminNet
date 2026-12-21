@@ -10,9 +10,9 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 系统文档工具（docs/需求说明-05-AI.md /）：

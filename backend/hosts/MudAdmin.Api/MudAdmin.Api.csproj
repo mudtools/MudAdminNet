@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
-    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.AI\MudAdmin.AI.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Install\MudAdmin.Install.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />

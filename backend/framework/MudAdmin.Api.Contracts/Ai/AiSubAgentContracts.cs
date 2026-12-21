@@ -42,7 +42,7 @@ public sealed record AiSubAgentCallContext(long ParentTurnId, int Depth, string 
 /// 子智能体调用端口：输入子智能体发布快照 + 用户输入 + 独立 threadId，
 /// 以 <c>ChatClientAgent</c> 独立会话运行（不复用父会话历史），输出文本结果与用量。
 /// <para>
-/// 端口定义在 Api.Contracts，实现位于 <c>MudAdmin.Ai</c>（Microsoft Agent Framework 只允许存在于该适配器）。
+/// 端口定义在 Api.Contracts，实现位于 <c>MudAdmin.AI</c>（Microsoft Agent Framework 只允许存在于该适配器）。
 /// 实现侧负责：深度超限抛 <see cref="AiChatErrorCodes.AgentDepthExceeded"/>、
 /// 子智能体不可用抛 <see cref="AiChatErrorCodes.SubAgentUnavailable"/>、失败降级返回可读文本而非堆栈。
 /// </para>

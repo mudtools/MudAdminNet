@@ -26,13 +26,13 @@
 4. **代码膨胀**：`else-if` 链几乎不存在（全层单文件峰值仅 2 处），但**"大方法 + 多分支大段复制 + 投影重复 + 样板重复"**突出——`AiUsageQueryHandler.Handle` 200 行、Model/User/Dept 三支逐行复制；`SysUserVo` 投影重复 5 次；44 个 Repository/Store 反复手写同样的空检查与 CAS 模板。
 5. **架构腐化**：`AiChatSessionStore` 把"上下文窗口预算与摘要压缩"这一**业务算法下沉进持久化适配器**，越过"适配器只做数据访问"的边界；仓储 `UpdateAsync` 手写全字段 `.Set(...)` 清单，与实体字段强耦合、易漏改。
 
-| 维度 | 风险等级 | 概况 |
-| --- | --- | --- |
-| 上帝类 | 🟠 中高 | `SystemDirectory`（477 行/27 方法/6 表，"上帝接口"实现）；`AiChatSessionStore`（563 行，访问+算法混装）；`SysUserQueryHandlers`（566 行/8 Handler+工具类）；`DomainEventOutboxDispatcher`（470 行，派发+清理）。`AiAgentRunStore`（411 行，状态机单一职责）、`ResourceGrantService`（293 行，单表内聚）**不判为上帝类** |
-| 模块化幻象 | 🟡 中 | 用户读取三处分写（Handler/Reader/Directory）；读模型一文件 3~9 个 Handler 与"一 Handler 一文件"惯例冲突；字典读取三层（缓存/直读/管理端）边界未文档化 |
-| 无架构意识 | 🟠 中高 | `FindContextAsync` 13 参、`PageAssignedAsync` 12 参；`UserQueries` 三件套长参数穿梭；`SystemDirectory` 多数方法长参数 |
-| 代码膨胀 | 🟠 中高 | `AiUsageQueryHandler` 200 行三支复制；`SysUserVo` 投影 ×5；Page/Export 筛选链逐行重复；44 仓储空检查/`as array`/CAS 样板重复；唯一约束识别两处 |
-| 架构腐化 | 🟡 中 | 预算/压缩算法下沉持久化层（越界）；仓储全字段 `.Set` 清单强耦合；横切样板未收敛。**依赖方向本身干净，无跨适配器引用** |
+| 维度       | 风险等级 | 概况                                                                                                                                                                                                                                                                                                                    |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 上帝类     | 🟠 中高  | `SystemDirectory`（477 行/27 方法/6 表，"上帝接口"实现）；`AiChatSessionStore`（563 行，访问+算法混装）；`SysUserQueryHandlers`（566 行/8 Handler+工具类）；`DomainEventOutboxDispatcher`（470 行，派发+清理）。`AiAgentRunStore`（411 行，状态机单一职责）、`ResourceGrantService`（293 行，单表内聚）**不判为上帝类** |
+| 模块化幻象 | 🟡 中    | 用户读取三处分写（Handler/Reader/Directory）；读模型一文件 3~9 个 Handler 与"一 Handler 一文件"惯例冲突；字典读取三层（缓存/直读/管理端）边界未文档化                                                                                                                                                                   |
+| 无架构意识 | 🟠 中高  | `FindContextAsync` 13 参、`PageAssignedAsync` 12 参；`UserQueries` 三件套长参数穿梭；`SystemDirectory` 多数方法长参数                                                                                                                                                                                                   |
+| 代码膨胀   | 🟠 中高  | `AiUsageQueryHandler` 200 行三支复制；`SysUserVo` 投影 ×5；Page/Export 筛选链逐行重复；44 仓储空检查/`as array`/CAS 样板重复；唯一约束识别两处                                                                                                                                                                          |
+| 架构腐化   | 🟡 中    | 预算/压缩算法下沉持久化层（越界）；仓储全字段 `.Set` 清单强耦合；横切样板未收敛。**依赖方向本身干净，无跨适配器引用**                                                                                                                                                                                                   |
 
 > **量化澄清**：本层的问题**不是**"if/else 链膨胀"（`else if` 全层峰值仅 2，`switch` 除 `FreeSqlConfigurator` 的方言映射 8 处外几乎为 0）。膨胀形态是"单方法超长 + 多分支大段复制 + 投影/样板重复"。因此治理手段应是**抽方法、参数对象化、策略化、抽共享件**，而**不是**引入状态机/多态去消灭 else-if。
 
@@ -70,14 +70,14 @@
 
 `ReadModels/System/SysUserQueryHandlers.cs` 一个文件里放了 **8 个**独立的 `IQueryHandler` 类（分页/详情/下拉/按部门/授权回显/已分配/未分配/个人中心/导出）再加一个 `internal static class UserQueries`（418-566，140 行共享查询）。同类"多 Handler 大文件"普遍存在：
 
-| 文件 | 内含 Handler 类数 | 行数 |
-| --- | --- | --- |
-| `ReadModels/System/SysUserQueryHandlers.cs` | 9 | 566 |
-| `ReadModels/System/SysExcelExportQueryHandlers.cs` | 9 | 234 |
-| `ReadModels/System/AiAssetQueryHandlers.cs` | 9 | 362 |
-| `ReadModels/System/AiSkillQueryHandlers.cs` | 8 | 298 |
-| `ReadModels/System/SysDictQueryHandlers.cs` | 7 | 188 |
-| `ReadModels/Ai/AiQuotaQueryHandlers.cs` | 6 | 353 |
+| 文件                                               | 内含 Handler 类数 | 行数 |
+| -------------------------------------------------- | ----------------- | ---- |
+| `ReadModels/System/SysUserQueryHandlers.cs`        | 9                 | 566  |
+| `ReadModels/System/SysExcelExportQueryHandlers.cs` | 9                 | 234  |
+| `ReadModels/System/AiAssetQueryHandlers.cs`        | 9                 | 362  |
+| `ReadModels/System/AiSkillQueryHandlers.cs`        | 8                 | 298  |
+| `ReadModels/System/SysDictQueryHandlers.cs`        | 7                 | 188  |
+| `ReadModels/Ai/AiQuotaQueryHandlers.cs`            | 6                 | 353  |
 
 本仓库对**工作流模块**的明文惯例是"查询处理器一个 Handler 一文件"（`backend/AGENTS.md` §扩展模块范式），但系统模块读模型普遍采用"一个实体一个文件、多 Handler 平铺"，两种粒度并存使"该按什么拆"无统一答案（详见 2.2）。
 
@@ -278,7 +278,7 @@ public enum UserRestrictMode { All, Include, Exclude }
 `PageAssignedAsync(ReadScope scope, UserPageCriteria criteria, CancellationToken ct)`——两个裸 `bool` 合并为显式 `UserRestrictMode`，"只含/排除/全部"语义自明。
 
 **涉及文件**：`Persistence/Repositories/AiChatSessionStore.cs`、`ReadModels/System/SysUserQueryHandlers.cs`；新增 `AiChatContextSpec`（**`Application/Ai/Ports`**，与 `AiCompactionPolicy`/`IAiTokenCounter` 同处，契约层不承载策略）、`UserPageCriteria`/`ReadScope`（ReadModels）。
-**迁移步骤**：① 新增记录类型；② 改被调用方法签名与内部取值（`spec.UserId`…）；③ 批量改调用点（生产仅 `MudAdmin.Ai/Chat/Turns/AiHistoryAssembler.cs` 1 处 + 8 个 User Handler）；④ 同步 4 处测试装配（`AiChatSessionStoreTests`、`AiTests` 的 Fake 存储、`AiHistoryAssemblerTests`、`AiChatSessionStoreTests` 调用点）；⑤ 编译 + 单测。
+**迁移步骤**：① 新增记录类型；② 改被调用方法签名与内部取值（`spec.UserId`…）；③ 批量改调用点（生产仅 `MudAdmin.AI/Chat/Turns/AiHistoryAssembler.cs` 1 处 + 8 个 User Handler）；④ 同步 4 处测试装配（`AiChatSessionStoreTests`、`AiTests` 的 Fake 存储、`AiHistoryAssemblerTests`、`AiChatSessionStoreTests` 调用点）；⑤ 编译 + 单测。
 **验证**：会话上下文读写、用户分页/已分配/未分配相关单测全绿。
 
 #### P0-2 上下文预算/压缩算法上移 Application/Ai
@@ -384,7 +384,7 @@ internal static class IdCollectionExtensions
 **设计**：`OutboxDispatcher`（派发状态机：Claim/Dispatch/Mark/Release）+ `OutboxCleaner`（`CleanupAsync`/`PurgeOutboxAsync`/`PurgeInboxAsync`）。中继 `DomainEventOutboxRelay` 分别调用二者。行状态常量（Pending/Published/Dead）抽 `DomainEventOutboxEntry` 已有常量复用，两类共享。
 
 **涉及文件**：`Persistence/Outbox/DomainEventOutboxDispatcher.cs`、`DomainEventOutboxRelay.cs`、DI 注册。
-**迁移步骤**：① 抽 `OutboxDispatcher`（Claim/Dispatch/Mark/Release/Backoff）与 `OutboxCleaner`（Cleanup/Purge*）；② `DomainEventOutboxRelay` 分别注入二者；③ DI 注册两个 Scoped 类型；④ 把 `DomainEventOutboxTests` 中 `dispatcher.CleanupAsync()` 改为 `OutboxCleaner.CleanupAsync()`、派发断言留在 `OutboxDispatcher`（断言不动）。
+**迁移步骤**：① 抽 `OutboxDispatcher`（Claim/Dispatch/Mark/Release/Backoff）与 `OutboxCleaner`（Cleanup/Purge\*）；② `DomainEventOutboxRelay` 分别注入二者；③ DI 注册两个 Scoped 类型；④ 把 `DomainEventOutboxTests` 中 `dispatcher.CleanupAsync()` 改为 `OutboxCleaner.CleanupAsync()`、派发断言留在 `OutboxDispatcher`（断言不动）。
 **验证**：派发（成功/失败/死信/无消费者跳过）与清理（保留期/分批）单测分别覆盖。
 
 ### P2 · 低优先（文件瘦身 / 明细收敛 / 测试补强）
@@ -413,14 +413,14 @@ private async Task EnsureEnabledAsync<T>(
 
 ## 四、落地路线图
 
-| 阶段 | 内容 | 建议 PR 粒度 | 关键验证 |
-| --- | --- | --- | --- |
-| 第 1 步 | P0-1 参数对象（`AiChatContextSpec`/`UserPageCriteria`/`ReadScope`） | 1~2 PR | build + 会话/用户单测 |
-| 第 2 步 | P0-2 预算/压缩算法上移 Application/Ai | 1 PR（行为等价） | build + 会话上下文单测「零差异」+ planner 新测 |
-| 第 3 步 | P0-3 拆 `SystemDirectory` + `DeptTreeHelper` | 1 PR（接口不变） | build + ArchTests + 目录调用单测 |
-| 第 4 步 | P1-4 用户投影/筛选统一 + P1-6 仓储样板收敛 | 1~2 PR | build + 用户/仓储单测 |
-| 第 5 步 | P1-5 用量维度策略化 + P1-7 发件箱拆派发/清理 | 1~2 PR | build + 用量/发件箱单测 |
-| 第 6 步 | P2-8/9/10 文件拆分 + 模式化 + 测试 | 视情况合并多 PR | build + UnitTests + gate |
+| 阶段    | 内容                                                                | 建议 PR 粒度     | 关键验证                                       |
+| ------- | ------------------------------------------------------------------- | ---------------- | ---------------------------------------------- |
+| 第 1 步 | P0-1 参数对象（`AiChatContextSpec`/`UserPageCriteria`/`ReadScope`） | 1~2 PR           | build + 会话/用户单测                          |
+| 第 2 步 | P0-2 预算/压缩算法上移 Application/Ai                               | 1 PR（行为等价） | build + 会话上下文单测「零差异」+ planner 新测 |
+| 第 3 步 | P0-3 拆 `SystemDirectory` + `DeptTreeHelper`                        | 1 PR（接口不变） | build + ArchTests + 目录调用单测               |
+| 第 4 步 | P1-4 用户投影/筛选统一 + P1-6 仓储样板收敛                          | 1~2 PR           | build + 用户/仓储单测                          |
+| 第 5 步 | P1-5 用量维度策略化 + P1-7 发件箱拆派发/清理                        | 1~2 PR           | build + 用量/发件箱单测                        |
+| 第 6 步 | P2-8/9/10 文件拆分 + 模式化 + 测试                                  | 视情况合并多 PR  | build + UnitTests + gate                       |
 
 **门禁要求**：每步收尾执行 `./tools/gate.ps1`（Fast）全绿；涉及适配器内部结构调整再跑 `dotnet test tests/MudAdmin.ArchTests`（分层/映射/时间/JSON/日志门禁）。行为等价重构（P0-2、P0-3）以"现有单测不改断言、全绿"为红线。
 
@@ -481,20 +481,20 @@ private async Task EnsureEnabledAsync<T>(
 - **前后端闭环**：本次改动不涉及 HTTP 契约（Controller/DTO/OpenAPI 分组不变），前端零改动；`ISystemDirectory` 保持签名即工作流模块与前端办理人选择无感 → `ContractTests` 黄金报文不受影响。
 - **分层兼容**：P0-2 让 Persistence 适配器经 DI 依赖 Application 的 `IAiContextBudgetPlanner`，方向与「适配器实现应用端口」一致（Persistence 已引用 Application），不触发 `InfrastructureBoundaryTests`；算法离开适配器后满足「适配器只做数据访问」。
 - **DI / 多宿主**：`AiChatSessionStore` 现由 `AddMudAdminPersistence` 注册为 Scoped；planner 已由 `AddMudAdminApplication` 注册为 Scoped（Persistence 不再自建回退实例），三个宿主均可解析。`SystemDirectory` 拆协作者后，DI 只需注册门面 `ISystemDirectory`，协作者由门面构造注入（避免多注册歧义）。
-- **契约稳定性**：`IAiChatSessionStore.FindContextAsync` 属 Application 端口签名变更，影响面 = 1 个生产调用方（`MudAdmin.Ai/Chat/Turns/AiHistoryAssembler.cs`）+ 4 处测试装配（`AiChatSessionStoreTests`、`AiTests` 的 Fake 存储、`AiHistoryAssemblerTests`），须同 PR 同步。`ISystemDirectory`/`IQueryHandler` 对外签名**不变**。
+- **契约稳定性**：`IAiChatSessionStore.FindContextAsync` 属 Application 端口签名变更，影响面 = 1 个生产调用方（`MudAdmin.AI/Chat/Turns/AiHistoryAssembler.cs`）+ 4 处测试装配（`AiChatSessionStoreTests`、`AiTests` 的 Fake 存储、`AiHistoryAssemblerTests`），须同 PR 同步。`ISystemDirectory`/`IQueryHandler` 对外签名**不变**。
 - **风险点**：`AiChatSessionStore` 在单测中手工 `new`（`new AiChatSessionStore(_fsql)`），新增 planner 依赖会破坏装配；应在测试中显式提供 planner（token 计数退化），而不是给生产构造加默认值（会违反「构造依赖必选」的既有门禁风格）。
 
 ### 7.3 质量保障视角（可落地测试）
 
 **现有回归网盘点：**
 
-| 改动 | 现有测试 | 影响 |
-| --- | --- | --- |
-| P0-1/P0-2 会话 | `AiChatSessionStoreTests`（Sqlite，562 行，覆盖重置/裁剪/压缩/审计） | 调用点机械适配，断言不动即回归网 |
-| P0-1 用户 | 无 `SysUserQueryHandlers` 直接单测（由接口/E2E 间接覆盖） | 需补 Page/Export 一致性单测 |
-| P0-3 目录 | `DeptTree` 无独立单测；`ISystemDirectory` 由 Workflow 测试间接覆盖 | 需补 `DeptTreeHelper` 单测 |
-| P1-5 用量 | 无 Handler 直接单测（仅 Store/Records） | 需补三维度口径等价单测（Sqlite + DisplayOptions） |
-| P1-7 发件箱 | `DomainEventOutboxTests` 直接构造 dispatcher 并调 `CleanupAsync` | 拆分后改为 `OutboxCleaner`，原断言保留 |
+| 改动           | 现有测试                                                             | 影响                                              |
+| -------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
+| P0-1/P0-2 会话 | `AiChatSessionStoreTests`（Sqlite，562 行，覆盖重置/裁剪/压缩/审计） | 调用点机械适配，断言不动即回归网                  |
+| P0-1 用户      | 无 `SysUserQueryHandlers` 直接单测（由接口/E2E 间接覆盖）            | 需补 Page/Export 一致性单测                       |
+| P0-3 目录      | `DeptTree` 无独立单测；`ISystemDirectory` 由 Workflow 测试间接覆盖   | 需补 `DeptTreeHelper` 单测                        |
+| P1-5 用量      | 无 Handler 直接单测（仅 Store/Records）                              | 需补三维度口径等价单测（Sqlite + DisplayOptions） |
+| P1-7 发件箱    | `DomainEventOutboxTests` 直接构造 dispatcher 并调 `CleanupAsync`     | 拆分后改为 `OutboxCleaner`，原断言保留            |
 
 **门禁缺口**：`GodClassArchitectureTests` 的单类型有效行预算只登记了 Install/Documents/Hosting/AIKnowledge 等切片，**本程序集没有行数预算条目**，因此 P2-8 的「≤300 行 / ≤3 Handler」公约当前无门禁守护（人工检查）。若要闭环，可在 `GodClassArchitectureTests` 增加 Persistence 切片预算登记（新增类型同步登记，符合该测试既有约定）。
 
@@ -502,31 +502,31 @@ private async Task EnsureEnabledAsync<T>(
 
 ### 7.4 对原方案的修正清单（已回填至第三节）
 
-| 编号 | 原方案 | 修正 |
-| --- | --- | --- |
-| M1 | P1-6 新建 `UniqueConstraint` | 复用 `SharedKernel/Utils/DbErrorUtils`（扩展 `indexHint`），避免第三份副本 |
-| M2 | P0-3 新建 `DeptTreeHelper` | 迁移并扩展既有 `ReadModels/System/SysPostQueryHandlers.cs` 的 `DeptTree`，统一口径 |
-| M3 | `AiChatContextSpec` 放 `Contracts/Ai` | 放 `Application/Ai/Ports`，与 `AiCompactionPolicy`/`IAiTokenCounter` 同处，契约层不承载策略 |
-| M4 | 未评估测试装配影响 | 补充 P0-1/P0-2/P1-7 的测试装配清单（见 7.3） |
-| M5 | P2-8 公约无门禁 | 明确标注「人工检查」或补 `GodClassArchitectureTests` 预算登记 |
+| 编号 | 原方案                                | 修正                                                                                        |
+| ---- | ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| M1   | P1-6 新建 `UniqueConstraint`          | 复用 `SharedKernel/Utils/DbErrorUtils`（扩展 `indexHint`），避免第三份副本                  |
+| M2   | P0-3 新建 `DeptTreeHelper`            | 迁移并扩展既有 `ReadModels/System/SysPostQueryHandlers.cs` 的 `DeptTree`，统一口径          |
+| M3   | `AiChatContextSpec` 放 `Contracts/Ai` | 放 `Application/Ai/Ports`，与 `AiCompactionPolicy`/`IAiTokenCounter` 同处，契约层不承载策略 |
+| M4   | 未评估测试装配影响                    | 补充 P0-1/P0-2/P1-7 的测试装配清单（见 7.3）                                                |
+| M5   | P2-8 公约无门禁                       | 明确标注「人工检查」或补 `GodClassArchitectureTests` 预算登记                               |
 
 ---
 
 ## 附录：量化数据（本层快照）
 
-| 指标 | 数值 |
-| --- | --- |
-| `.cs` 文件数（排除 bin/obj） | 154 |
-| 总行数 | 19,490 |
-| `Persistence/Repositories` 文件数（仓储 + Store） | 44 |
-| `ReadModels` 文件数 | 59 |
-| `if` 密度峰值（单文件） | 22（`AiChatSessionStore` / `DomainEventOutboxDispatcher` / `SystemDirectory` 并列） |
-| `switch/case` 峰值（单文件） | 8（`FreeSqlConfigurator` 方言映射，合理） |
-| `else if` 峰值（单文件） | 2（说明非 else-if 链膨胀） |
-| 单文件最大行数 | 566（`SysUserQueryHandlers.cs`） |
-| 单文件最多 Handler 类数 | 9（`SysUserQueryHandlers` / `SysExcelExportQueryHandlers` / `AiAssetQueryHandlers`） |
-| 跨适配器引用 | 0（`using MudAdmin.Caching/Identity/Platform/Documents/Ai` 均无命中） |
-| 时间/JSON/日志违规 | 0（日志走 `[LoggerMessage]`，时钟走注入 `TimeProvider`） |
+| 指标                                              | 数值                                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `.cs` 文件数（排除 bin/obj）                      | 154                                                                                  |
+| 总行数                                            | 19,490                                                                               |
+| `Persistence/Repositories` 文件数（仓储 + Store） | 44                                                                                   |
+| `ReadModels` 文件数                               | 59                                                                                   |
+| `if` 密度峰值（单文件）                           | 22（`AiChatSessionStore` / `DomainEventOutboxDispatcher` / `SystemDirectory` 并列）  |
+| `switch/case` 峰值（单文件）                      | 8（`FreeSqlConfigurator` 方言映射，合理）                                            |
+| `else if` 峰值（单文件）                          | 2（说明非 else-if 链膨胀）                                                           |
+| 单文件最大行数                                    | 566（`SysUserQueryHandlers.cs`）                                                     |
+| 单文件最多 Handler 类数                           | 9（`SysUserQueryHandlers` / `SysExcelExportQueryHandlers` / `AiAssetQueryHandlers`） |
+| 跨适配器引用                                      | 0（`using MudAdmin.Caching/Identity/Platform/Documents/Ai` 均无命中）                |
+| 时间/JSON/日志违规                                | 0（日志走 `[LoggerMessage]`，时钟走注入 `TimeProvider`）                             |
 
 > 本报告为审查与方案文档，**未改动任何源码**；方案落地请按第四节路线图分 PR 执行。
 
@@ -536,18 +536,18 @@ private async Task EnsureEnabledAsync<T>(
 
 按第四节路线图分步实施完毕，行为等价类改动均以「现有单测不改断言」为回归网。逐项状态：
 
-| 任务 | 状态 | 要点 |
-| --- | --- | --- |
-| P0-1 参数对象化 | 已完成 | `AiChatContextSpec` / `UserPageCriteria` / `ReadScope` 落地，调用点与测试装配同步 |
-| P0-2 预算/压缩上移 | 已完成 | `AiContextBudgetPlanner` 位于 `Application/Ai` 并由 `AddMudAdminApplication` 注册；三不变量原样平移；Store 构造不再自建 planner 回退实例；`AiChatSessionStoreTests` 显式注入 planner，断言未改全绿 |
+| 任务                            | 状态   | 要点                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-1 参数对象化                 | 已完成 | `AiChatContextSpec` / `UserPageCriteria` / `ReadScope` 落地，调用点与测试装配同步                                                                                                                                                                                                                                                         |
+| P0-2 预算/压缩上移              | 已完成 | `AiContextBudgetPlanner` 位于 `Application/Ai` 并由 `AddMudAdminApplication` 注册；三不变量原样平移；Store 构造不再自建 planner 回退实例；`AiChatSessionStoreTests` 显式注入 planner，断言未改全绿                                                                                                                                        |
 | P0-3 SystemDirectory + DeptTree | 已完成 | 门面一行委派；目录/用户/岗位/菜单读路径的部门树统一到 `DeptTreeHelper`（迁移既有 `DeptTree` 并扩展祖先链口径）。带数据权限的 `SysDeptRepository.GetDescendantsAsync`（走 `ScopedSelect`）、带缓存的 `DataScopeService.GetDeptAndChildAsync`、方向相反的祖先链回溯 `ResolveDeptChainAsync` 保留独立实现，属有意的语义/性能差异，未强行合并 |
-| P1-4 用户投影/筛选统一 | 已完成 | `SysUserProjection.ToVo` 单一实现，Page/Export 共用 `SysUserFilter`；新增 Page/Export/Options 一致性单测 |
-| P1-5 用量维度策略化 | 已完成 | 三维度共用 `AggregateAsync`；核对确认 GroupBy 始终按次新建查询（改造前后均无复用实例，原文「修复复用污染」表述不确，已修正）；NULL 场景键归一到 `AiUsageScenes.Chat`；新增三维度口径单测（Sqlite + DisplayOptions，含子行只计 token、空场景降级） |
-| P1-6 仓储样板收敛 | 已完成 | 唯一冲突识别统一到 `DbErrorUtils`（已有 `indexHint`，本次再补 SQL Server / Oracle 通用特征）；CAS 守护 + 实体可写字段覆盖门禁（`CasUpdateFieldCoverageArchitectureTests`）；Workflow 侧私有判重副本收口 |
-| P1-7 发件箱拆分 | 已完成 | `OutboxDispatcher` / `OutboxCleaner` 拆分并各自 DI 注册；原派发/清理断言保留 |
-| P2-8 大文件拆分 | 已完成 | ReadModels 全量扫描：无 >300 行或 >3 Handler 的文件；`SysUser`/`AiAsset`/`AiSkill`/`SysDict`/`SysExcelExport`/`AiQuota`/`AiSession`/`SysBillRule`/`SysDept`/`SysMenu`/`SysOss`/`SysRole`/`GenTable`/`JobDiagnosis` 均按职责拆分，命名空间与 Handler 全名不变；共享投影/查询抽 internal 共享件 |
-| P2-9 主体校验模式化 | 已完成 | `EnsureSubjectsEnabledAsync` 三段抽 `EnsureEnabledAsync(ids, errorMessage, fetch, ct)` |
-| P2-10 测试补强 | 已完成 | `AiContextBudgetPlanner`（边界/证据链/悬空 assistant）、`DeptTreeHelper`（祖先链/子树/环形脏数据）、`SysUserProjection` Page/Export 一致性、三维度用量聚合、CAS 三仓储与字段覆盖门禁、唯一约束识别均已纳入 `MudAdmin.UnitTests` |
+| P1-4 用户投影/筛选统一          | 已完成 | `SysUserProjection.ToVo` 单一实现，Page/Export 共用 `SysUserFilter`；新增 Page/Export/Options 一致性单测                                                                                                                                                                                                                                  |
+| P1-5 用量维度策略化             | 已完成 | 三维度共用 `AggregateAsync`；核对确认 GroupBy 始终按次新建查询（改造前后均无复用实例，原文「修复复用污染」表述不确，已修正）；NULL 场景键归一到 `AiUsageScenes.Chat`；新增三维度口径单测（Sqlite + DisplayOptions，含子行只计 token、空场景降级）                                                                                         |
+| P1-6 仓储样板收敛               | 已完成 | 唯一冲突识别统一到 `DbErrorUtils`（已有 `indexHint`，本次再补 SQL Server / Oracle 通用特征）；CAS 守护 + 实体可写字段覆盖门禁（`CasUpdateFieldCoverageArchitectureTests`）；Workflow 侧私有判重副本收口                                                                                                                                   |
+| P1-7 发件箱拆分                 | 已完成 | `OutboxDispatcher` / `OutboxCleaner` 拆分并各自 DI 注册；原派发/清理断言保留                                                                                                                                                                                                                                                              |
+| P2-8 大文件拆分                 | 已完成 | ReadModels 全量扫描：无 >300 行或 >3 Handler 的文件；`SysUser`/`AiAsset`/`AiSkill`/`SysDict`/`SysExcelExport`/`AiQuota`/`AiSession`/`SysBillRule`/`SysDept`/`SysMenu`/`SysOss`/`SysRole`/`GenTable`/`JobDiagnosis` 均按职责拆分，命名空间与 Handler 全名不变；共享投影/查询抽 internal 共享件                                             |
+| P2-9 主体校验模式化             | 已完成 | `EnsureSubjectsEnabledAsync` 三段抽 `EnsureEnabledAsync(ids, errorMessage, fetch, ct)`                                                                                                                                                                                                                                                    |
+| P2-10 测试补强                  | 已完成 | `AiContextBudgetPlanner`（边界/证据链/悬空 assistant）、`DeptTreeHelper`（祖先链/子树/环形脏数据）、`SysUserProjection` Page/Export 一致性、三维度用量聚合、CAS 三仓储与字段覆盖门禁、唯一约束识别均已纳入 `MudAdmin.UnitTests`                                                                                                           |
 
 **收尾门禁（2026-12-18 收尾复跑，Fast 档）：**
 
@@ -556,15 +556,15 @@ private async Task EnsureEnabledAsync<T>(
 
 **二轮复验修补（2026-12-18，验收执行时落地）：**
 
-| 发现 | 处理 |
-| --- | --- |
-| Store 构造残留 `planner ?? new AiContextBudgetPlanner(tokenCounter)` 回退，生产可能静默换算法 | 删除回退，构造只依赖必选端口；顺带补会话列表单页上限 100 |
-| planner 在 Persistence 装配处自注册 | 移到 `AddMudAdminApplication`，回归「应用端口由应用装配注册」的分层方向 |
-| `UserQueries.PageAssignedAsync` 仍传独立 `PageQuery`，调用点重复组装 | `PageQuery` 并入 `UserPageCriteria`，方法降为 3 参；`LoadAllRolesAsync` 散参收敛为 `ReadScope` |
-| `DbErrorUtils` 缺 SQL Server / Oracle 文案；Workflow 另有一份私有判重 | 补齐两个方言特征；`FlowTaskWriteCoordinator` 删私有副本改调共享工具 |
-| 个人中心 `DeptName = user.DeptName` 为无效中转（该列由 `[Translation]` 回填） | 删除赋值，保留回填路径 |
-| `GenDbTableListQueryHandler` 偏移 `(PageNum-1)*PageSize` 整型溢出，深页静默回首行 | 偏移按 long 计算并夹紧，页大小加上限（预存在缺陷，非本次重构引入） |
-| `JobDiagnosisQueryHandler` 对 `List` 返回值再调 `.ToList()` | 删除冗余调用（行为等价） |
-| `InstallRunnerTests.步骤耗时应落盘到步骤状态` 阈值与注入延迟同为 50ms，Windows 计时器偏差下随机翻红（复跑 3 次中 2 次失败） | 注入延迟提到 200ms、阈值降到 150ms，留出余量；连跑 5 轮稳定通过 |
+| 发现                                                                                                                        | 处理                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Store 构造残留 `planner ?? new AiContextBudgetPlanner(tokenCounter)` 回退，生产可能静默换算法                               | 删除回退，构造只依赖必选端口；顺带补会话列表单页上限 100                                       |
+| planner 在 Persistence 装配处自注册                                                                                         | 移到 `AddMudAdminApplication`，回归「应用端口由应用装配注册」的分层方向                        |
+| `UserQueries.PageAssignedAsync` 仍传独立 `PageQuery`，调用点重复组装                                                        | `PageQuery` 并入 `UserPageCriteria`，方法降为 3 参；`LoadAllRolesAsync` 散参收敛为 `ReadScope` |
+| `DbErrorUtils` 缺 SQL Server / Oracle 文案；Workflow 另有一份私有判重                                                       | 补齐两个方言特征；`FlowTaskWriteCoordinator` 删私有副本改调共享工具                            |
+| 个人中心 `DeptName = user.DeptName` 为无效中转（该列由 `[Translation]` 回填）                                               | 删除赋值，保留回填路径                                                                         |
+| `GenDbTableListQueryHandler` 偏移 `(PageNum-1)*PageSize` 整型溢出，深页静默回首行                                           | 偏移按 long 计算并夹紧，页大小加上限（预存在缺陷，非本次重构引入）                             |
+| `JobDiagnosisQueryHandler` 对 `List` 返回值再调 `.ToList()`                                                                 | 删除冗余调用（行为等价）                                                                       |
+| `InstallRunnerTests.步骤耗时应落盘到步骤状态` 阈值与注入延迟同为 50ms，Windows 计时器偏差下随机翻红（复跑 3 次中 2 次失败） | 注入延迟提到 200ms、阈值降到 150ms，留出余量；连跑 5 轮稳定通过                                |
 
 > 范围外同类提醒：`modules/DocumentLibrary/Core/ReadModels/DocumentQueryHandlers.cs` 的内存分页偏移有相同的溢出面，未纳入本次改动。

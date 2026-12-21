@@ -23,7 +23,7 @@ public sealed class ExecutionEndReferenceArchitectureTests
         [
             "MudAdmin.Identity",
             "MudAdmin.Documents",
-            "MudAdmin.Ai",
+            "MudAdmin.AI",
             "MudAdmin.Infrastructure",
             "MudAdmin.Install",
             "MudAdmin.Seeding",
@@ -32,7 +32,7 @@ public sealed class ExecutionEndReferenceArchitectureTests
             "MudAdmin.Persistence.FreeSql",
             "MudAdmin.Platform"
         ]),
-        ("MudAdmin.AiWorker",
+        ("MudAdmin.AIWorker",
         [
             "MudAdmin.Identity",
             "MudAdmin.Infrastructure",
@@ -115,7 +115,7 @@ public sealed class ExecutionEndReferenceArchitectureTests
     {
         Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Identity"));
         Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Documents"));
-        Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Ai"));
+        Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.AI"));
         // 适配器必须由 Hosting 传递引入，执行端直接引用即违规（含真实程序集名的全称匹配）
         Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Persistence.FreeSql"));
         Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Caching.Redis"));
@@ -124,14 +124,14 @@ public sealed class ExecutionEndReferenceArchitectureTests
         Assert.False(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Platform.Storage"));
         Assert.False(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Modules.Workflow.Core"));
         // AiWorker 允许 Ai/Documents，禁止 Platform 与其他模块
-        Assert.False(IsForbidden("MudAdmin.AiWorker", "MudAdmin.Ai"));
-        Assert.False(IsForbidden("MudAdmin.AiWorker", "MudAdmin.Documents"));
-        Assert.False(IsForbidden("MudAdmin.AiWorker", "MudAdmin.Modules.AiKnowledge.Jobs"));
-        Assert.True(IsForbidden("MudAdmin.AiWorker", "MudAdmin.Platform"));
-        Assert.True(IsForbidden("MudAdmin.AiWorker", "MudAdmin.Modules.Workflow.Core"));
+        Assert.False(IsForbidden("MudAdmin.AIWorker", "MudAdmin.AI"));
+        Assert.False(IsForbidden("MudAdmin.AIWorker", "MudAdmin.Documents"));
+        Assert.False(IsForbidden("MudAdmin.AIWorker", "MudAdmin.Modules.AiKnowledge.Jobs"));
+        Assert.True(IsForbidden("MudAdmin.AIWorker", "MudAdmin.Platform"));
+        Assert.True(IsForbidden("MudAdmin.AIWorker", "MudAdmin.Modules.Workflow.Core"));
         // 模块 Api 程序集对两个执行端一律禁止
         Assert.True(IsForbidden("MudAdmin.JobWorker", "MudAdmin.Modules.Demo.Api"));
-        Assert.True(IsForbidden("MudAdmin.AiWorker", "MudAdmin.Modules.AiKnowledge.Api"));
+        Assert.True(IsForbidden("MudAdmin.AIWorker", "MudAdmin.Modules.AiKnowledge.Api"));
     }
 
     private static bool IsForbidden(string host, string assemblyName)

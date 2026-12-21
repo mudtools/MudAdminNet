@@ -1,26 +1,22 @@
-using Microsoft.Extensions.DependencyInjection.Extensions;
-
-using MudAdmin.Ai;
-using MudAdmin.Ai.Caching;
-using MudAdmin.Ai.Chat;
-using MudAdmin.Ai.Chat.Turns;
-using MudAdmin.Ai.Governance;
-using MudAdmin.Ai.Memory;
-using MudAdmin.Ai.Recommendation;
-using MudAdmin.Ai.Retrieval;
-using MudAdmin.Ai.Scheduling;
-using MudAdmin.Ai.Tools;
-using MudAdmin.Ai.Usage;
-using MudAdmin.Ai.Workflow;
+using MudAdmin.AI.Caching;
+using MudAdmin.AI.Chat;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Governance;
+using MudAdmin.AI.Memory;
+using MudAdmin.AI.Recommendation;
+using MudAdmin.AI.Retrieval;
+using MudAdmin.AI.Scheduling;
+using MudAdmin.AI.Tools;
+using MudAdmin.AI.Usage;
+using MudAdmin.AI.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// AI 适配器装配：模型清单/运行时、MCP 工具、Agent 会话与两个聊天端口。

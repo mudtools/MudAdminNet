@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 技能工具（<c>skill_{name}</c>）运行期装配的唯一口径：

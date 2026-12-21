@@ -5,7 +5,7 @@ using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 流打开结果：<see cref="Enumerator"/> 为空表示没有任何增量（空回复）；

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
@@ -171,7 +171,8 @@ public class AiAttachmentContentLoaderTests
         var extractor = Substitute.For<IDocumentTextExtractor>();
         extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Ok("本地正文", [new DocumentSection("本地正文", Page: 1)])
-                with { UnreadablePages = [2] });
+                with
+            { UnreadablePages = [2] });
 
         var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
             renderer: new StubPageRenderer(), transcriber: new FixedTranscriber("第 2 页 扫描正文"));
@@ -192,7 +193,8 @@ public class AiAttachmentContentLoaderTests
         var extractor = Substitute.For<IDocumentTextExtractor>();
         extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件）")
-                with { UnreadablePages = [1] });
+                with
+            { UnreadablePages = [1] });
 
         var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
             renderer: new StubPageRenderer(), transcriber: new FixedTranscriber("第 1 页 识别正文"));
@@ -211,7 +213,8 @@ public class AiAttachmentContentLoaderTests
         var extractor = Substitute.For<IDocumentTextExtractor>();
         extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(DocumentTextResult.Fail("该 PDF 未包含可提取的文本（可能是扫描件）")
-                with { UnreadablePages = [1] });
+                with
+            { UnreadablePages = [1] });
 
         var loader = Create(Reader(UserId, contentType: "application/pdf", fileName: "扫描.pdf"), extractor,
             renderer: new StubPageRenderer(), transcriber: new FixedTranscriber("不应用到"));

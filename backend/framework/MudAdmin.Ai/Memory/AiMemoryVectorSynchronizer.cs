@@ -9,7 +9,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Memory;
+namespace MudAdmin.AI.Memory;
 
 /// <summary>
 /// 记忆向量同步器（<see cref="IAiMemoryVectorSync"/>）：

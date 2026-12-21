@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 模型清单广播订阅（docs/需求说明-05-AI.md）：

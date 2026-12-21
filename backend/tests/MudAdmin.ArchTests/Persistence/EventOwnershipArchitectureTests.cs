@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 
 using Mediator;
+
 using MudAdmin.Modules.Demo.Domain;
 using MudAdmin.Modules.Demo.Notifications;
 using MudAdmin.SharedKernel.Domain;
@@ -18,7 +19,7 @@ namespace MudAdmin.ArchTests;
 public sealed class EventOwnershipArchitectureTests
 {
     /// <summary>执行端宿主目录（批次 4 落地 AiWorker 后自动纳入；缺失时不误报）</summary>
-    private static readonly string[] ExecutionEndHosts = ["MudAdmin.JobWorker", "MudAdmin.AiWorker"];
+    private static readonly string[] ExecutionEndHosts = ["MudAdmin.JobWorker", "MudAdmin.AIWorker"];
 
     private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
     private static readonly Assembly Infrastructure = typeof(MudAdmin.Install.InstallExtensions).Assembly;

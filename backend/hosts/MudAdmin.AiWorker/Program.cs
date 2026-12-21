@@ -1,7 +1,7 @@
 using System.Globalization;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Automation;
+using MudAdmin.AI;
+using MudAdmin.AI.Automation;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Hosting.Configuration;

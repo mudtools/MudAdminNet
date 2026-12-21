@@ -2,7 +2,7 @@ using System.Threading.Channels;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>流式帧构造：字段口径与重构前的 <c>CreateStreamChunk</c> 完全一致。</summary>
 internal static class AiTurnChunkMapper

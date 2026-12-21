@@ -15,7 +15,7 @@ public interface IAiMemoryVectorSync
 }
 
 /// <summary>
-/// 未装配 MudAdmin.Ai 的宿主（JobWorker、模块 DI 冒烟）的空实现：
+/// 未装配 MudAdmin.AI 的宿主（JobWorker、模块 DI 冒烟）的空实现：
 /// 这类宿主不对外提供记忆向量双通道，写操作照常落库即可。
 /// </summary>
 public sealed class NullAiMemoryVectorSync : IAiMemoryVectorSync

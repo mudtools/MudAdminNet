@@ -11,7 +11,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Automation;
+using MudAdmin.AI.Automation;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Domain;

@@ -1,6 +1,6 @@
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 工具显示名（文档时间线/阶段帧用）：未登记的工具回退为工具名本身，

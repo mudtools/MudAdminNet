@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Retrieval;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// Multi-Query 查询扩展：一次 LLM 调用产出 N 个不同视角的检索查询。

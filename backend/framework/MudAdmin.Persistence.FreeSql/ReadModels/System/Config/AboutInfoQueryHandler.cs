@@ -26,7 +26,7 @@ public sealed class AboutInfoQueryHandler(TimeProvider timeProvider)
         ("MudAdmin.Documents", "MudAdmin.Documents", "文档处理：Excel(NPOI) + Word + PDF(MigraDoc/PdfSharp)"),
         ("MudAdmin.Platform", "MudAdmin.Platform", "平台适配：对象存储(本地/S3/MinIO) + 邮件短信 + MQTT + IP 归属地 + 推送"),
         ("MudAdmin.Caching.Redis", "MudAdmin.Caching.Redis", "缓存与消息：Redis + HybridCache + Pub/Sub 广播"),
-        ("MudAdmin.Ai", "MudAdmin.Ai", "AI 能力：Agent Framework + Microsoft.Extensions.AI + MCP 客户端"),
+        ("MudAdmin.AI", "MudAdmin.AI", "AI 能力：Agent Framework + Microsoft.Extensions.AI + MCP 客户端"),
         ("MudAdmin.Persistence.FreeSql", "MudAdmin.Persistence.FreeSql", "持久化：仓储 + 读模型 + 发件箱/收件箱"),
         ("FreeSql", "FreeSql", "ORM：多方言持久化 + CodeFirst 结构同步"),
         ("Mediator", "Mediator", "CQRS：命令/查询/事件中介者"),

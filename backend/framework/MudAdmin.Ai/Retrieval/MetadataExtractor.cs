@@ -5,15 +5,15 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-using MudAdmin.Ai.Serialization;
-using MudAdmin.Ai.Usage;
+using MudAdmin.AI.Serialization;
+using MudAdmin.AI.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Retrieval;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// 索引期文档元数据抽取（<c>autoMetadataPrompt</c> 对译）。

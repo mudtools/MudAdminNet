@@ -5,7 +5,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Domain.System;
 
 using NSubstitute;

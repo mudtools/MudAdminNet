@@ -2,13 +2,13 @@
   <Folder Name="/hosts/">
     <Project Path="hosts/MudAdmin.Api/MudAdmin.Api.csproj" />
     <Project Path="hosts/MudAdmin.AppHost/MudAdmin.AppHost.csproj" />
-    <Project Path="hosts/MudAdmin.AiWorker/MudAdmin.AiWorker.csproj" />
+    <Project Path="hosts/MudAdmin.AIWorker/MudAdmin.AIWorker.csproj" />
     <Project Path="hosts/MudAdmin.JobWorker/MudAdmin.JobWorker.csproj" />
     <Project Path="hosts/MudAdmin.Worker/MudAdmin.Worker.csproj" />
   </Folder>
   <Folder Name="/modules/" />
   <Folder Name="/framework/">
-    <Project Path="framework/MudAdmin.Ai/MudAdmin.Ai.csproj" />
+    <Project Path="framework/MudAdmin.AI/MudAdmin.AI.csproj" />
     <Project Path="framework/MudAdmin.Api.Contracts/MudAdmin.Api.Contracts.csproj" />
     <Project Path="framework/MudAdmin.Application/MudAdmin.Application.csproj" />
     <Project Path="framework/MudAdmin.Caching.Redis/MudAdmin.Caching.Redis.csproj" />

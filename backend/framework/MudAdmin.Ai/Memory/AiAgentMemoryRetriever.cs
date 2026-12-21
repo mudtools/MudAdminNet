@@ -9,7 +9,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Memory;
+namespace MudAdmin.AI.Memory;
 
 /// <summary>
 /// 记忆召回：按"用户 + 智能体（含全局记忆）"加载活跃记忆，用默认 Embedding 模型算查询向量后打分排序取 TopN。

@@ -4,8 +4,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
@@ -66,16 +66,16 @@ public sealed class SkillToolSourceTests
 
     private static AiTurnToolScope Scope(long userId = 7, AiSkillGuidanceTracker? guidance = null,
         bool preview = false) => new()
-    {
-        UserId = userId,
-        SessionId = "session",
-        Preview = preview,
-        Proposals = new AiToolProposalState(),
-        DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
-        SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
-        SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
-        SkillGuidance = guidance
-    };
+        {
+            UserId = userId,
+            SessionId = "session",
+            Preview = preview,
+            Proposals = new AiToolProposalState(),
+            DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
+            SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+            SkillGuidance = guidance
+        };
 
     private static async Task<string> InvokeAsync(AiToolFunction tool) =>
         (await tool.Function.InvokeAsync())?.ToString() ?? string.Empty;

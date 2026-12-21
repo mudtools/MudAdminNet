@@ -35,7 +35,7 @@ public sealed record FormSchemaGenerationRequest(
 public sealed record FormSchemaGenerationResult(bool Success, string? Schema, string? Message, string? ModelKey);
 
 /// <summary>
-/// 表单结构生成端口：实现放在 AI 适配器（<c>MudAdmin.Ai</c>），
+/// 表单结构生成端口：实现放在 AI 适配器（<c>MudAdmin.AI</c>），
 /// 模块只依赖本端口；非 Web 宿主未加载 AI 时由基础设施层注册空实现。
 /// </summary>
 public interface IFormSchemaGenerator

@@ -10,13 +10,13 @@ using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Scheduling;
+namespace MudAdmin.AI.Scheduling;
 
 /// <summary>
 /// 调度中心 AI 工具（A 只读诊断 / B 定位与计划 / C 受控动作）：

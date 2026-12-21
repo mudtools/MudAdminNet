@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;

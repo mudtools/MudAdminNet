@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// 记忆向量生成端口（实现见 MudAdmin.Ai）：
+/// 记忆向量生成端口（实现见 MudAdmin.AI）：
 /// 复用 <c>IEmbeddingClient</c> 与默认 Embedding 模型，返回 JSON 浮点数组；
 /// 无可用向量模型或调用失败时返回 null（记忆仍可保存，召回退化为关键词匹配）。
 /// </summary>

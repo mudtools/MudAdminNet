@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 业务只读工具实现（docs/需求说明-05-AI.md）：

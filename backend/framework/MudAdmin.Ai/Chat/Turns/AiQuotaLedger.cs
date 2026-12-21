@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 配额账本：次数 + 输入 token 双维度原子预扣；每跳失败按同口径归还，

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-namespace MudAdmin.Ai.Usage;
+namespace MudAdmin.AI.Usage;
 
 /// <summary>从聊天响应读取 token 用量；上游未回传时为 0（不估算）。</summary>
 internal static class AiResponseUsage

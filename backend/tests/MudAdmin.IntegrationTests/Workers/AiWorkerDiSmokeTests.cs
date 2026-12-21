@@ -25,8 +25,8 @@ public class AiWorkerDiSmokeTests
         var tfm = AppContext.BaseDirectory
             .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(static segment => segment.StartsWith("net", StringComparison.Ordinal)) ?? "net10.0";
-        var workerDll = Path.Combine(backendRoot, "hosts", "MudAdmin.AiWorker", "bin", "Debug", tfm,
-            "MudAdmin.AiWorker.dll");
+        var workerDll = Path.Combine(backendRoot, "hosts", "MudAdmin.AIWorker", "bin", "Debug", tfm,
+            "MudAdmin.AIWorker.dll");
         Skip.If(!File.Exists(workerDll), $"未找到 AiWorker 产物 {workerDll}（门禁波次需先构建全解决方案）");
 
         var workingDirectory = Path.GetDirectoryName(workerDll);

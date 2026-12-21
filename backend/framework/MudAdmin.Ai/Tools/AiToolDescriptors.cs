@@ -3,9 +3,9 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>工具描述符构造唯一入口：显示名解析与稳定授权键口径集中于此，来源不各自拼装。</summary>
 internal static class AiToolDescriptors

@@ -11,8 +11,8 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Chat.Turns;
-using MudAdmin.Ai;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
@@ -47,8 +47,8 @@ public sealed class AiHistoryAssemblerTests
             new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(),
             new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()), [10]);
 
-        private static readonly AiModelDescriptor Model = new(1, "m1", "模型", null, "https://example.com",
-        "m1", null, 60, 20, null, SupportsTools: false, IsDefault: true);
+    private static readonly AiModelDescriptor Model = new(1, "m1", "模型", null, "https://example.com",
+    "m1", null, 60, 20, null, SupportsTools: false, IsDefault: true);
 
     private static readonly AiChatScope Scope = new(AiChatScopeKinds.Agent, 1, [10],
         new AiAgentKnowledgeConfig());

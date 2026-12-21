@@ -349,9 +349,9 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         await SeedReadyDocumentAsync();
 
         var result = await CreateRetriever(options: new AiRagOptions
-            {
-                HybridSearchMode = AiRagOptions.HybridSearchModeLike
-            })
+        {
+            HybridSearchMode = AiRagOptions.HybridSearchModeLike
+        })
             .RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
 
         Assert.Contains(result.Citations, a => a.ChunkId == 301);
@@ -943,7 +943,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         }
     }
 
-    /// <summary>订阅 <c>MudAdmin.AiKnowledge</c> Meter 的记录器；断言只看本测试期间产生的量。</summary>
+    /// <summary>订阅 <c>MudAdmin.AIKnowledge</c> Meter 的记录器；断言只看本测试期间产生的量。</summary>
     private sealed class MetricsRecorder : IDisposable
     {
         private readonly MeterListener _listener = new();

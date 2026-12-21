@@ -4,7 +4,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// MCP 工具来源：按智能体快照声明的服务 ID 过滤；跨服务同名工具以运行期名隔离，

@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Chat.Turns;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Tools;
 
 using NSubstitute;
 

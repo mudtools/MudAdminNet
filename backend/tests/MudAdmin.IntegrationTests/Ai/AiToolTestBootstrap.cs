@@ -7,8 +7,8 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.IntegrationTests.Ai;

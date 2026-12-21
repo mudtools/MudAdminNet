@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 额度解析器：把「用户 + 会话角色/部门 × 模型」解析为当日生效的 {次数上限, token 上限}。

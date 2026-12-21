@@ -1,4 +1,4 @@
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 每次模型尝试的轮级工具绑定：提案槽位与文档读取预算按尝试新建，

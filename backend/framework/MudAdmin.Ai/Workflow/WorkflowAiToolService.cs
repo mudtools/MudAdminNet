@@ -7,13 +7,13 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Workflow;
+namespace MudAdmin.AI.Workflow;
 
 /// <summary>
 /// 工作流 AI 工具（T1-T5 只读 + T6 发起提案 + T7 审批提案）：只做参数收敛、JSON 包装、错误翻译与提案暂存，

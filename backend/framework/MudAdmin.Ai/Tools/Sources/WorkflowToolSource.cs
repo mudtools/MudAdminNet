@@ -1,8 +1,8 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai.Workflow;
+using MudAdmin.AI.Workflow;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 工作流工具来源：T1-T5 只读发现/查询 + T6 发起提案 + T7 审批提案。

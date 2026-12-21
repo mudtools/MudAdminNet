@@ -2,8 +2,8 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Tools;

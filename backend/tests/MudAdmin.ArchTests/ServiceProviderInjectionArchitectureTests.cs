@@ -31,7 +31,7 @@ public sealed class ServiceProviderInjectionArchitectureTests
         typeof(MudAdmin.Caching.Redis.RedisConnectionReloader).Assembly,
         typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlHandle).Assembly,
         typeof(MudAdmin.Platform.Scheduling.Management.AggregatingJobScheduler).Assembly,
-        typeof(MudAdmin.Ai.AiModelRegistry).Assembly,
+        typeof(MudAdmin.AI.AiModelRegistry).Assembly,
         typeof(MudAdmin.Application.ApplicationExtensions).Assembly,
         typeof(MudAdmin.Documents.DocumentsServiceCollectionExtensions).Assembly,
         typeof(MudAdmin.Identity.IdentityServiceCollectionExtensions).Assembly,

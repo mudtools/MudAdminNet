@@ -5,14 +5,14 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Ai.Usage;
+using MudAdmin.AI.Usage;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Retrieval;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// 索引期分块关键词/问题增强（<c>keyword_prompt.md</c> / <c>question_prompt.md</c> 对译）。

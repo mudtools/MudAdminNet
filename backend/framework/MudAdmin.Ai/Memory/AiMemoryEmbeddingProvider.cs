@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Memory;
+namespace MudAdmin.AI.Memory;
 
 /// <summary>
 /// 记忆向量生成：复用 <see cref="IEmbeddingClient"/> 与默认 Embedding 模型

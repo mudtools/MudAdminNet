@@ -8,9 +8,9 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Chat.Turns;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
@@ -632,7 +632,8 @@ public sealed class AiTurnEngineTests
         private readonly object _gate = new();
 
         public List<(bool Success, bool Stream, long StartedAt, int Input, int Output, string? DegradedFrom,
-            AiTurnAttemptPlan Plan)> Writes { get; } = [];
+            AiTurnAttemptPlan Plan)> Writes
+        { get; } = [];
 
         public Task WriteAsync(AiTurnAttemptPlan plan, bool success, bool stream, long startedAt, int inputTokens,
             int outputTokens, string? degradedFrom, CancellationToken ct)

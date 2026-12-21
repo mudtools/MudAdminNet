@@ -1,4 +1,4 @@
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 单次自动运行的工具调用预算（请求级作用域实例）：由运行时引擎在会话前初始化，客户端装配工具时注入护栏，

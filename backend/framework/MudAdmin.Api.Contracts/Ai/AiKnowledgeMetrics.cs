@@ -13,7 +13,7 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// </summary>
 public static class AiKnowledgeMetrics
 {
-    public const string MeterName = "MudAdmin.AiKnowledge";
+    public const string MeterName = "MudAdmin.AIKnowledge";
 
     private static readonly Meter Meter = new(MeterName);
 

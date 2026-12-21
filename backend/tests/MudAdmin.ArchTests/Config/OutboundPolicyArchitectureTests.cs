@@ -67,7 +67,7 @@ public sealed class OutboundPolicyArchitectureTests
         Assert.True(IsAllowedPath("/MudAdmin.Hosting/Configuration/OutboundPolicyOptionsValidator.cs"));
 
         // 整改前各自实现白名单的三个调用点：必须被判为违规
-        Assert.False(IsAllowedPath("/MudAdmin.Ai/Tools/AiRemoteFileParser.cs"));
+        Assert.False(IsAllowedPath("/MudAdmin.AI/Tools/AiRemoteFileParser.cs"));
         Assert.False(IsAllowedPath("/MudAdmin.Platform/Integration/RemoteOptions/HttpRemoteOptionSource.cs"));
         Assert.False(IsAllowedPath("/MudAdmin.Modules.Workflow.Core/Application/Integration/WorkflowConnectorExecutor.cs"));
     }

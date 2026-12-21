@@ -1,4 +1,4 @@
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 

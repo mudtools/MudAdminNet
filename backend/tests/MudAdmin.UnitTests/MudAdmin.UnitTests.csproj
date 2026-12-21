@@ -34,7 +34,7 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Platform.Storage\MudAdmin.Platform.Storage.csproj" />
     <!-- 组合根不再引用 Ai/Documents；单测直接验证这两个适配器，显式引用 -->
-    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.AI\MudAdmin.AI.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
   </ItemGroup>
 

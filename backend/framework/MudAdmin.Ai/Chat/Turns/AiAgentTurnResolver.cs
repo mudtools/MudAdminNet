@@ -7,7 +7,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.AiAsset;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 智能体与模型解析阶段：草稿/已发布/兜底智能体解析、受众过滤、作用域解析、模型解析与治理锁定、

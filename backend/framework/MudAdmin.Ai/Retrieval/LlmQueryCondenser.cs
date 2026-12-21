@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Retrieval;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// 多轮查询改写：用智能体当前对话模型把追问改写为独立检索查询。

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
   <PropertyGroup>
-    <RootNamespace>MudAdmin.AiWorker</RootNamespace>
+    <RootNamespace>MudAdmin.AIWorker</RootNamespace>
     <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
     <!-- AI 工具消息（SaveAiToolGrantCommand/GetAiToolListQuery）的 Handler 在 Web 宿主，执行端不注册，MSG0005 属预期误报 -->
     <NoWarn>$(NoWarn);MSG0005</NoWarn>
@@ -10,7 +10,7 @@
   <!-- AI 索引执行端引用面：应用层 + 本端会用到的 AiKnowledge 模块与 AI/文档重能力 + 平台调度/存储。
        不引用 Identity / Platform / Workflow / DocumentLibrary / Demo；持久化与缓存由 Hosting 传递引入。 -->
   <ItemGroup>
-    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.Ai.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.AI\MudAdmin.AI.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Hosting\MudAdmin.Hosting.csproj" />

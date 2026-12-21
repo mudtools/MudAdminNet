@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 降级目标解析：沿发布快照有序链取第一个存在、启用且同为 Chat 的模型；

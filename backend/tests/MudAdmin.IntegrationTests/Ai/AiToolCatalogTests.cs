@@ -13,9 +13,9 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Tools;
-using MudAdmin.Ai.Workflow;
+using MudAdmin.AI;
+using MudAdmin.AI.Tools;
+using MudAdmin.AI.Workflow;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 

@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 轮级提案槽位（FR-6.5「单轮最多 1 个提案」）：文档、工作流与调度写工具共享同一实例，

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>内置只读工具来源：直接透传宿主注册的 <see cref="AIFunction"/>，不参与角色授权。</summary>
 internal sealed class BuiltinToolSource(IEnumerable<AIFunction> functions) : IAiToolSource

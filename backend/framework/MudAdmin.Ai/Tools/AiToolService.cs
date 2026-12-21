@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 内置工具实现（Agent 的 AIFunction 与 MCP 的 McpServerTool 共用）：

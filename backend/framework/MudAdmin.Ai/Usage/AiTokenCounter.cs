@@ -6,7 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Usage;
+namespace MudAdmin.AI.Usage;
 
 /// <summary>
 /// token 计数实现：与知识分块、上下文用量共用 <see cref="TokenCounter"/>，

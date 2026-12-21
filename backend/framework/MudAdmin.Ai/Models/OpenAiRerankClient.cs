@@ -15,7 +15,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// Rerank 适配器：兼容 Cohere / Jina / TEI 等 <c>POST {baseUrl}/rerank</c> 协议。

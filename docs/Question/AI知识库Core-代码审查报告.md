@@ -17,13 +17,13 @@
 2. **厂商依赖越界**：模块 `Core.csproj` 直接依赖 `Npgsql` 并 `new NpgsqlConnection`，而 `Npgsql` **未登记进 `InfrastructureBoundaryTests.PackageFamilies`**，属于门禁漏网。
 3. **同一职责双套实现**：知识库向量后端（`IVectorStore`）与记忆向量后端（`IAiMemoryVectorStore`）在 `Persistence/` 下存在三对高度重复的厂商实现（PgVector/Qdrant/BuiltIn），职责碎片化。
 
-| 维度 | 风险等级 | 概况 |
-| --- | --- | --- |
-| 上帝类 | 🟠 中高 | `KnowledgeChunker` 职责过载且门禁不可见；`AiKnowledgeCommands`/`QueryHandlers` 为文件级上帝 |
-| 模块化幻象 | 🟠 中高 | 向量存储两套并行实现；Chunking 目录"看似拆分实则门面臃肿"；Command 文件聚合偏离"一 Handler 一文件"惯例 |
-| 无架构意识 | 🟡 中 | 长参数（`ChunkForIndex` 12 参、`ProcessAsync` 8 参）；长 `Set(...)` 字段耦合 |
-| 代码膨胀 | 🟡 中 | `Update` 命令 20+ 连续 `ChangeXxx`；汇总查询 10 个 `case` 的 switch；分块方法分支密集 |
-| 架构腐化 | 🟠 中高 | Npgsql 未登记白名单；基础设施实现塞进模块 Core；反射组装表达式树强耦合 FreeSql 内部 API |
+| 维度       | 风险等级 | 概况                                                                                                   |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| 上帝类     | 🟠 中高  | `KnowledgeChunker` 职责过载且门禁不可见；`AiKnowledgeCommands`/`QueryHandlers` 为文件级上帝            |
+| 模块化幻象 | 🟠 中高  | 向量存储两套并行实现；Chunking 目录"看似拆分实则门面臃肿"；Command 文件聚合偏离"一 Handler 一文件"惯例 |
+| 无架构意识 | 🟡 中    | 长参数（`ChunkForIndex` 12 参、`ProcessAsync` 8 参）；长 `Set(...)` 字段耦合                           |
+| 代码膨胀   | 🟡 中    | `Update` 命令 20+ 连续 `ChangeXxx`；汇总查询 10 个 `case` 的 switch；分块方法分支密集                  |
+| 架构腐化   | 🟠 中高  | Npgsql 未登记白名单；基础设施实现塞进模块 Core；反射组装表达式树强耦合 FreeSql 内部 API                |
 
 ---
 
@@ -36,6 +36,7 @@
 `backend/modules/AIKnowledge/Core/Application/Chunking/KnowledgeChunker.cs`（680 行，单类型约 620 有效行）
 
 单个类同时承担**至少 8 类职责**：
+
 - 预设/策略选择：`Resolve`（572-584）
 - QA 分块与注记（52-74）
 - 全文短路整块（75-79）
@@ -53,7 +54,7 @@
 
 #### 1.2 【中】`AiKnowledgeCommands.cs` / `AiKnowledgeQueryHandlers.cs` —— 文件级上帝
 
-- `Application/Commands/AiKnowledgeCommands.cs`：735 行，内含 **30+** 个 `sealed record` Command 与其 Handler（Add/Update/SetStatus/Delete/Upload/Reprocess/Cancel/Complete/PrepareExternal/Claim*/Mark*/Publish*/Fail*/Reset* 等）。
+- `Application/Commands/AiKnowledgeCommands.cs`：735 行，内含 **30+** 个 `sealed record` Command 与其 Handler（Add/Update/SetStatus/Delete/Upload/Reprocess/Cancel/Complete/PrepareExternal/Claim*/Mark*/Publish*/Fail*/Reset\* 等）。
 - `ReadModels/AiKnowledgeQueryHandlers.cs`：689 行，内含 15+ 个 Query Handler + `DecorateAsync` + `AiKnowledgeCatalogAgentDirectory` + `AiKnowledgeDownloadCapability`。
 
 每个 Handler 本身职责单一（这点是好的），但**文件级别已沦为"命令/查询大杂烩"**，且工作流模块的既有惯例是"查询处理器一个 Handler 一文件"（见 `backend/AGENTS.md` §扩展模块范式·工作流），此处与之不一致（见 §3.3 架构腐化）。
@@ -84,11 +85,11 @@
 
 同一 `Persistence/` 目录下并行维护两条几乎同构的向量链路：
 
-| 知识库向量（`IVectorStore`） | 记忆向量（`IAiMemoryVectorStore`） | 重复内容 |
-| --- | --- | --- |
-| `PgVectorVectorStore.cs`(528) | `AiMemoryVectorStore.cs` 内嵌 `PgVectorMemoryStore`(279-492) | `new NpgsqlConnection`、`ExecuteAsync` 样板、`ToPgVectorText`、`UNNEST` 批量写入、向量校验 |
-| `QdrantVectorStore.cs`(248) | 内嵌 `QdrantMemoryStore`(126-276) | `CollectionUri`、`CreateClient`（api-key）、`EnsureSuccess`、`PostAsJson /points/search` 解析 |
-| `BuiltInVectorStore.cs`(227) | 内嵌 `BuiltInMemoryStore`(55-123) | 余弦相似度计算、进程内字典存储 |
+| 知识库向量（`IVectorStore`）  | 记忆向量（`IAiMemoryVectorStore`）                           | 重复内容                                                                                      |
+| ----------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `PgVectorVectorStore.cs`(528) | `AiMemoryVectorStore.cs` 内嵌 `PgVectorMemoryStore`(279-492) | `new NpgsqlConnection`、`ExecuteAsync` 样板、`ToPgVectorText`、`UNNEST` 批量写入、向量校验    |
+| `QdrantVectorStore.cs`(248)   | 内嵌 `QdrantMemoryStore`(126-276)                            | `CollectionUri`、`CreateClient`（api-key）、`EnsureSuccess`、`PostAsJson /points/search` 解析 |
+| `BuiltInVectorStore.cs`(227)  | 内嵌 `BuiltInMemoryStore`(55-123)                            | 余弦相似度计算、进程内字典存储                                                                |
 
 `AiMemoryVectorStore` 一个文件里还塞了 1 个门面 + 3 个实现类（492 行），注释虽解释"两条链路 payload 维度不同、不能混用"——**区分业务语义是对的，但实现不应对同一厂商 API 重复写三遍**。
 
@@ -109,10 +110,12 @@
 #### 3.1 【高】`KnowledgeChunker.ChunkForIndex` 12 个参数
 
 `KnowledgeChunker.cs:35-39`：
+
 ```
 ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
               notes, fileName, parentChild, knowledgeId, documentId, tableRowsPerChunk)
 ```
+
 12 个参数混合了"文档内容(sections/text/fileName)"、"库级配置(preset/overlapPercent/parentChild/tableRowsPerChunk)"、"索引上下文(knowledgeId/documentId)"、"运行输出(notes)"四类语义。调用方（`AiKnowledgeIndexingPipeline`）需要逐项拼装，极易错位。
 
 **建议**：封装 `ChunkRequest`（sections/text/sentenceVectors/knowledgeId/documentId）+ `ChunkPolicy`（preset/sizing/overlapPercent/parentChild/tableRowsPerChunk）+ `ChunkOptions notes`，签名收敛为 `Chunk(ChunkRequest, ChunkPolicy, ICollection<string> notes)`。
@@ -165,7 +168,7 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
 
 这与 `backend/AGENTS.md` §后端硬约束"模块只可引用 SharedKernel / Api.Contracts / Infrastructure.Abstractions；禁止引用适配器、不得自行 new Redis/Excel/MQTT 客户端"直接冲突——向量库驱动同属此类厂商客户端。
 
-**建议**：将向量存储的**厂商实现下沉到适配器**（如 `MudAdmin.Platform.Storage` 或新建 `MudAdmin.Ai.VectorStore` 适配器），模块只保留 `IVectorStore` 端口与集合/目标编排；若确需暂留模块内，则必须把 `Npgsql` 登记进 `PackageFamilies` 且 owner 收敛到明确程序集，堵住"任意模块可引任意包"的口子。
+**建议**：将向量存储的**厂商实现下沉到适配器**（如 `MudAdmin.Platform.Storage` 或新建 `MudAdmin.AI.VectorStore` 适配器），模块只保留 `IVectorStore` 端口与集合/目标编排；若确需暂留模块内，则必须把 `Npgsql` 登记进 `PackageFamilies` 且 owner 收敛到明确程序集，堵住"任意模块可引任意包"的口子。
 
 #### 5.2 【高】基础设施实现内嵌在纵向切片模块，分层不一致
 
@@ -205,15 +208,15 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
 
 ## 四、整改优先级建议
 
-| 优先级 | 事项 | 涉及位置 | 预期收益 |
-| --- | --- | --- | --- |
-| P0 | `Npgsql` 登记白名单 or 向量实现下沉适配器 | `Core.csproj:22`、`InfrastructureBoundaryTests.cs:59-95`、`Persistence/*VectorStore.cs` | 堵住模块引用厂商驱动的架构缺口 |
-| P0 | 将 `Chunking` 目录纳入 `GodClass` 行预算扫描，拆分 `KnowledgeChunker` | `GodClassArchitectureTests.cs:1428`、`KnowledgeChunker.cs` | 消除最大的上帝门面与门禁盲区 |
-| P1 | 抽取向量厂商低层客户端，消除 Qdrant/PgVector 双份实现 | `Persistence/*VectorStore.cs`、`AiMemoryVectorStore.cs` | 降重复、提内聚 |
-| P1 | `ChunkForIndex` / `ProcessAsync` 长参数收敛为请求/上下文对象 | 见 §3.1、§3.2 | 提可读性与可维护性 |
-| P2 | 拆分 `AiKnowledgeCommands.cs` / `AiKnowledgeQueryHandlers.cs` 为"一 Handler 一文件" | 见 §1.2 | 对齐工作流范式、降文件级上帝 |
-| P2 | `Update` 命令 `ChangeXxx` 序列 / `requiresReindex` 布尔串收敛到实体方法 | `AiKnowledgeCommands.cs:108-174` | 降长方法、减少新增字段同步点 |
-| P3 | 汇总查询 switch → 计数映射；Publication Store Ocr 字段拷贝去重 | 见 §4.1、§5.4 | 降分支/去重 |
+| 优先级 | 事项                                                                                | 涉及位置                                                                                | 预期收益                       |
+| ------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------ |
+| P0     | `Npgsql` 登记白名单 or 向量实现下沉适配器                                           | `Core.csproj:22`、`InfrastructureBoundaryTests.cs:59-95`、`Persistence/*VectorStore.cs` | 堵住模块引用厂商驱动的架构缺口 |
+| P0     | 将 `Chunking` 目录纳入 `GodClass` 行预算扫描，拆分 `KnowledgeChunker`               | `GodClassArchitectureTests.cs:1428`、`KnowledgeChunker.cs`                              | 消除最大的上帝门面与门禁盲区   |
+| P1     | 抽取向量厂商低层客户端，消除 Qdrant/PgVector 双份实现                               | `Persistence/*VectorStore.cs`、`AiMemoryVectorStore.cs`                                 | 降重复、提内聚                 |
+| P1     | `ChunkForIndex` / `ProcessAsync` 长参数收敛为请求/上下文对象                        | 见 §3.1、§3.2                                                                           | 提可读性与可维护性             |
+| P2     | 拆分 `AiKnowledgeCommands.cs` / `AiKnowledgeQueryHandlers.cs` 为"一 Handler 一文件" | 见 §1.2                                                                                 | 对齐工作流范式、降文件级上帝   |
+| P2     | `Update` 命令 `ChangeXxx` 序列 / `requiresReindex` 布尔串收敛到实体方法             | `AiKnowledgeCommands.cs:108-174`                                                        | 降长方法、减少新增字段同步点   |
+| P3     | 汇总查询 switch → 计数映射；Publication Store Ocr 字段拷贝去重                      | 见 §4.1、§5.4                                                                           | 降分支/去重                    |
 
 ---
 
@@ -240,29 +243,30 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
 
 ### 6.1 高级程序员视角（真实性 / 必要性 / 业务完整性 / 重复冗余 / 最优解）
 
-| 报告条目 | 判定 | 复核证据与意见 |
-| --- | --- | --- |
-| 1.1 KnowledgeChunker 上帝门面 | **成立** | 实测 680 行；`GodClassArchitectureTests.KnowledgeSliceBudgetSourceFiles()`（`:1529-1533`）确实只拼 Indexing/Retrieval/Persistence，`Application/Chunking` 完全在预算外。局部函数是有意内聚且有注释，但「预设选择 + 三种预设算法 + 区域语义 + 坐标回填 + 契约校验」同处一类，拆分收益真实。 |
-| 1.2 Commands/QueryHandlers 文件级上帝 | **部分成立** | 行数属实（735 / 689）。但「偏离一 Handler 一文件惯例」不准确：工作流自身即多 Handler 同文件（`FlowDefinitionCommands.cs` 8 个 / 452 行、`FlowFormCommands.cs` 9 个 / 520 行）。真问题是**Commands / ReadModels / Domain / Dtos 没有任何行预算门禁覆盖**，属门禁空白，不是组织范式违规。结论：纳管预算即可，不强制一 Handler 一文件。 |
-| 1.3 Update Handle 长方法 + 特性嫉妒 | **成立** | `AiKnowledgeCommands.cs:116-173`，20 个 `ChangeXxx` + 8 个 bool 串联（`:165-168`）。 |
-| 1.4 DecorateAsync 巨型装配 | **成立** | `AiKnowledgeQueryHandlers.cs:58-144`，单方法 7 次批量查询 + 40 余字段手工装配，且被 3 个 Handler 复用。 |
-| 1.5 ChangeXxx 泛滥 | **部分成立** | 20 个 `ChangeXxx` 属 DDD 行为内聚，本身不是坏味道；真实成本在其调用方（见 1.3）。单独「治理」ChangeXxx 没有收益。 |
-| 2.1 向量双套实现重复 | **成立** | PgVector/Qdrant/BuiltIn 与 Memory 三对实现重复 `new NpgsqlConnection`、`ExecuteAsync` 样板、`ToPgVectorText`、UNNEST 批量写、余弦计算，属实。 |
-| 2.2 Chunking 模块化幻象 | **成立** | 策略接口是真拆分；门面仍承载大半算法，且目录无门禁守护。 |
-| 3.1 ChunkForIndex 12 参 | **成立** | 四类语义混装，调用方易错位。 |
-| 3.2 检索流水线长签名 | **部分成立** | `ProcessAsync` 8 参中含 `timeoutToken` 与 `ct` 两个取消令牌，语义重叠确实存在；但均为内部 single-caller 方法，收敛优先级低于 3.1。 |
-| 3.3 Command/Query 组织偏离惯例 | **不成立** | 见 1.2：工作流同样多 Handler 同文件，无此硬惯例。 |
-| 4.1 OpsSummary 双 switch | **成立** | `AiKnowledgeOpsQueryHandlers.cs:201-238`，10 分支双 switch。 |
-| 4.3 requiresReindex 布尔串 | **成立** | 8 个 `\|\|` 串联，新增字段易漏。 |
-| 5.1 Npgsql 未登记白名单 | **成立（但建议方案需修正）** | `PackageFamilies`（`InfrastructureBoundaryTests.cs:59-95`）确无 Npgsql；`:243-246` 对未登记前缀直接 `continue`，导致漏网。但报告首选的「下沉适配器」**不可行**：`BuiltInVectorStore` 依赖 `IFreeSql` 与模块实体 `AiKnowledgeChunk/Document/VectorTarget`，而适配器不得引用模块。见 6.2。 |
-| 5.2 基础设施实现内嵌模块 | **部分成立** | 分层原则正确，但向量端口与 BuiltIn 实现天然属于知识库切片（payload 与模块实体强耦合）。应作为**显式架构例外**登记，而非搬迁。 |
-| 5.3 反射表达式树 | **成立（已有缓解）** | `AiKnowledgeVisibilityPushdown` 单点封装，`backend/AGENTS.md` 已记录 FreeSql 别名 bug，`AiKnowledgeOpsSqliteTests` 已守护。缺的只是「升级必回归」的显式说明。 |
-| 5.4 PublicationStore Ocr 字段重复拷贝 | **成立** | `:39-71` 与 `:123-153` 两段 10 余字段逐字段重复。 |
-| 5.5 Store 21 个 `.Set(...)` | **成立** | `AiKnowledgeStore.cs:52-76`。 |
+| 报告条目                              | 判定                         | 复核证据与意见                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1.1 KnowledgeChunker 上帝门面         | **成立**                     | 实测 680 行；`GodClassArchitectureTests.KnowledgeSliceBudgetSourceFiles()`（`:1529-1533`）确实只拼 Indexing/Retrieval/Persistence，`Application/Chunking` 完全在预算外。局部函数是有意内聚且有注释，但「预设选择 + 三种预设算法 + 区域语义 + 坐标回填 + 契约校验」同处一类，拆分收益真实。                                           |
+| 1.2 Commands/QueryHandlers 文件级上帝 | **部分成立**                 | 行数属实（735 / 689）。但「偏离一 Handler 一文件惯例」不准确：工作流自身即多 Handler 同文件（`FlowDefinitionCommands.cs` 8 个 / 452 行、`FlowFormCommands.cs` 9 个 / 520 行）。真问题是**Commands / ReadModels / Domain / Dtos 没有任何行预算门禁覆盖**，属门禁空白，不是组织范式违规。结论：纳管预算即可，不强制一 Handler 一文件。 |
+| 1.3 Update Handle 长方法 + 特性嫉妒   | **成立**                     | `AiKnowledgeCommands.cs:116-173`，20 个 `ChangeXxx` + 8 个 bool 串联（`:165-168`）。                                                                                                                                                                                                                                                 |
+| 1.4 DecorateAsync 巨型装配            | **成立**                     | `AiKnowledgeQueryHandlers.cs:58-144`，单方法 7 次批量查询 + 40 余字段手工装配，且被 3 个 Handler 复用。                                                                                                                                                                                                                              |
+| 1.5 ChangeXxx 泛滥                    | **部分成立**                 | 20 个 `ChangeXxx` 属 DDD 行为内聚，本身不是坏味道；真实成本在其调用方（见 1.3）。单独「治理」ChangeXxx 没有收益。                                                                                                                                                                                                                    |
+| 2.1 向量双套实现重复                  | **成立**                     | PgVector/Qdrant/BuiltIn 与 Memory 三对实现重复 `new NpgsqlConnection`、`ExecuteAsync` 样板、`ToPgVectorText`、UNNEST 批量写、余弦计算，属实。                                                                                                                                                                                        |
+| 2.2 Chunking 模块化幻象               | **成立**                     | 策略接口是真拆分；门面仍承载大半算法，且目录无门禁守护。                                                                                                                                                                                                                                                                             |
+| 3.1 ChunkForIndex 12 参               | **成立**                     | 四类语义混装，调用方易错位。                                                                                                                                                                                                                                                                                                         |
+| 3.2 检索流水线长签名                  | **部分成立**                 | `ProcessAsync` 8 参中含 `timeoutToken` 与 `ct` 两个取消令牌，语义重叠确实存在；但均为内部 single-caller 方法，收敛优先级低于 3.1。                                                                                                                                                                                                   |
+| 3.3 Command/Query 组织偏离惯例        | **不成立**                   | 见 1.2：工作流同样多 Handler 同文件，无此硬惯例。                                                                                                                                                                                                                                                                                    |
+| 4.1 OpsSummary 双 switch              | **成立**                     | `AiKnowledgeOpsQueryHandlers.cs:201-238`，10 分支双 switch。                                                                                                                                                                                                                                                                         |
+| 4.3 requiresReindex 布尔串            | **成立**                     | 8 个 `\|\|` 串联，新增字段易漏。                                                                                                                                                                                                                                                                                                     |
+| 5.1 Npgsql 未登记白名单               | **成立（但建议方案需修正）** | `PackageFamilies`（`InfrastructureBoundaryTests.cs:59-95`）确无 Npgsql；`:243-246` 对未登记前缀直接 `continue`，导致漏网。但报告首选的「下沉适配器」**不可行**：`BuiltInVectorStore` 依赖 `IFreeSql` 与模块实体 `AiKnowledgeChunk/Document/VectorTarget`，而适配器不得引用模块。见 6.2。                                             |
+| 5.2 基础设施实现内嵌模块              | **部分成立**                 | 分层原则正确，但向量端口与 BuiltIn 实现天然属于知识库切片（payload 与模块实体强耦合）。应作为**显式架构例外**登记，而非搬迁。                                                                                                                                                                                                        |
+| 5.3 反射表达式树                      | **成立（已有缓解）**         | `AiKnowledgeVisibilityPushdown` 单点封装，`backend/AGENTS.md` 已记录 FreeSql 别名 bug，`AiKnowledgeOpsSqliteTests` 已守护。缺的只是「升级必回归」的显式说明。                                                                                                                                                                        |
+| 5.4 PublicationStore Ocr 字段重复拷贝 | **成立**                     | `:39-71` 与 `:123-153` 两段 10 余字段逐字段重复。                                                                                                                                                                                                                                                                                    |
+| 5.5 Store 21 个 `.Set(...)`           | **成立**                     | `AiKnowledgeStore.cs:52-76`。                                                                                                                                                                                                                                                                                                        |
 
 **功能重复与冗余结论**：真正需要消除的重复只有三处 —— 向量厂商低层样板（2.1）、PublicationStore 诊断字段拷贝（5.4）、DecorateAsync 的批量加载与行映射（1.4）。其余多为「大而无当」而非重复。
 
 **最优解判断**：
+
 - 5.1 的最优解不是搬迁，而是**登记 Npgsql 所有者 + 堵住「未登记前缀直接放过」的门禁漏洞**：对模块工程要求每个 `PackageReference` 都必须命中 `PackageFamilies`，使「任意模块引任意包」在门禁层不可能再发生。
 - 1.1 的最优解是「薄门面 + 协作者 + 预算纳管」，而非仅加预算数字。
 
@@ -278,6 +282,7 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
 已有回归网较完整：`Chunking/`（7 个测试类）、`Retrieval/`（12 个）、`Persistence/*SqliteTests`（6 个）、`VectorStores/`（6 个）、`Module/`（2 个）。重构具备安全网。
 
 尚缺、需随本次补齐：
+
 1. `Application/Chunking` 纳入预算后的新增协作者**金丝雀登记**（防止新增文件绕开预算）。
 2. 「模块工程包必须登记」规则的**金丝雀用例**（先证明判据能命中未登记包）。
 3. 拆分后各协作者的**定向单测**（ TablePreset / ParentChild / Presentation / RegionSemantic ）——现有测试已间接覆盖，补直接用例用于锁定行为。
@@ -290,10 +295,12 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
 > 与 §四 相比的修订点：5.1/5.2 由「下沉适配器」改为「登记例外 + 门禁堵洞」；1.2 由「一 Handler 一文件」改为「按子域拆文件 + 预算纳管」；新增阶段零（文档）。
 
 ### 阶段零：评审定稿
+
 - [x] 逐条复核并写入 §六。
 - [x] 修订 §四 优先级为下方阶段计划。
 
 ### 阶段一（P0）：门禁堵洞 + 上帝门面拆分
+
 1. `InfrastructureBoundaryTests`：
    - `PackageFamilies` 登记 `("Npgsql", ["MudAdmin.Modules.AiKnowledge.Core"])`；
    - 新增「模块工程的 PackageReference 必须全部登记」用例（含金丝雀），废除模块侧「未登记前缀 `continue`」的漏网路径。
@@ -305,15 +312,18 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
    - `ChunkForIndex` 长参数收敛为 `Chunk(ChunkRequest, ChunkPolicy, ICollection<string>? notes)`，门面只保留策略解析、选项构建与出口收口。
 
 ### 阶段二（P1）：去重与长参数收敛
+
 1. 向量低层客户端：抽 `PgVectorConnectionExecutor` / `QdrantVectorHttpClient`，供知识库与记忆两条链路复用；`AiMemoryVectorStore.cs` 按实现拆文件。
 2. 检索运行上下文：`ProcessAsync` / `RerankAsync` 的 `(plan, embedding, recall, trace, timeoutToken, ct)` 收敛为 `RetrievalRun`。
 
 ### 阶段三（P2）：文件级上帝拆分与写命令收敛
+
 1. `AiKnowledgeCommands.cs` 按子域拆为 `AiKnowledgeBasicCommands.cs` / `AiKnowledgeDocumentCommands.cs` / `AiKnowledgeVectorOutboxCommands.cs`。
 2. `AiKnowledgeQueryHandlers.cs` 拆出 `AiKnowledgeVoAssembler`（批量上下文加载与行→VO 映射分离）。
 3. `UpdateAiKnowledgeCommandHandler` 的变更位收敛为实体侧 `ApplySettings` 返回变更集。
 
 ### 阶段四（P3）：分支与拷贝去重
+
 1. `GetAiKnowledgeOpsSummaryQueryHandler` 双 switch → 计数映射 / `AiKnowledgeOpsTally`。
 2. `AiKnowledgeIndexPublicationStore` 两处诊断字段拷贝 → `BuildDocumentUpdateFromDiagnostics`。
 3. `AiKnowledgeStore.UpdateAsync` 21 个 `.Set(...)` → 列白名单集中映射。
@@ -323,37 +333,48 @@ ChunkForIndex(sections, text, sentenceVectors, sizing, preset, overlapPercent,
 ## 八、实施记录
 
 ### 阶段零：评审定稿
+
 - §六 逐条复核完成；§七 按修订结论重排阶段零～四（5.1/5.2 改「登记例外 + 门禁堵洞」，1.2 改「按子域拆文件 + 预算纳管」）。
 
 ### 阶段一：门禁堵洞 + 上帝门面拆分
+
 1. `InfrastructureBoundaryTests`：`PackageFamilies` 登记 `("Npgsql", ["MudAdmin.Modules.AiKnowledge.Core"])`；新增「模块工程的 PackageReference 必须全部登记」用例并带金丝雀（先证明判据能命中未登记包），废除模块侧「未登记前缀直接放过」的漏网路径。
 2. `GodClassArchitectureTests`：新增 `KnowledgeChunkingDir` 并纳入 `KnowledgeSliceBudgetSourceFiles()`；登记 `KnowledgeChunker` 及拆分后协作者的行预算，新增「新出现源文件必须登记预算」金丝雀。
 3. `Application/Chunking` 拆分：新增 `ChunkRequest` / `ChunkPolicy` / `ChunkCoordinateFiller` / `TablePresetChunker` / `ParentChildChunker` / `PresentationChunker` / `RegionSemanticApplier`；`ChunkForIndex` 的 12 参收敛为 `Chunk(ChunkRequest, ChunkPolicy, ICollection<string>? notes)`，门面只保留策略解析、选项构建与出口收口。
+
 - 验证：`MudAdmin.ArchTests` 全绿；`Chunking/` 测试类随重构同步通过。
 
 ### 阶段二：去重与长参数收敛
+
 1. 新增 `Core/Persistence/PgVectorConnectionExecutor.cs`（连接执行 + `ToPgVectorText`）与 `QdrantVectorHttpClient.cs`（客户端、集合 URI、状态校验）；`PgVectorVectorStore` / `QdrantVectorStore` / `AiMemoryVectorStore` 共用，删除各自的私有样板。`AiMemoryVectorStore.cs` 拆为 `BuiltInMemoryStore.cs` / `QdrantMemoryStore.cs` / `PgVectorMemoryStore.cs`。
 2. 新增 `RetrievalRun`；`AiKnowledgePostRetrievalPipeline.ProcessAsync` / `RerankAsync` 的 `(plan, embedding, recall, trace, timeoutToken, ct)` 收敛为该上下文 + `ct`。
+
 - 验证：Core 构建 0 警告 0 错误；VectorStores 64 通过 / 1 跳过，Retrieval 199 通过 / 2 跳过（均 net10 + net11）。
 
 ### 阶段三：文件级拆分与写命令收敛
+
 1. `AiKnowledgeCommands.cs` 删除，按子域拆为 `AiKnowledgeBasicCommands.cs` / `AiKnowledgeDocumentCommands.cs` / `AiKnowledgeVectorOutboxCommands.cs`。
 2. 新增 `ReadModels/AiKnowledgeVoAssembler.cs`（批量加载模型/文档计数/引用摘要/能力位/所有者部门 + 行→VO 映射）；`GetAiKnowledgePageQueryHandler` / `GetAiKnowledgeQueryHandler` / `GetAiKnowledgePreviewTargetsQueryHandler` 统一注入，删除原 `DecorateAsync`；`AiKnowledgeModule` 补 `AiKnowledgeVoAssembler` 的 Scoped 注册。
 3. 新增 `Domain/IAiKnowledgeSettings.cs`，`AiKnowledgeBo` / `AiKnowledgeUpdateBo` 隐式实现；实体新增 `ApplySettings` 返回「是否需重建」变更位；Add/Update 处理器改为调用 `ApplySettings`（Update 再以 `modelChanged || rebuildRequired` 决定重建）。
+
 - 验证：Core 构建 0 警告 0 错误；模块测试 674 通过 / 3 跳过（双 TFM）；ArchTests 全绿。
 
 ### 阶段四：分支与拷贝去重
+
 1. 新增 `ReadModels/AiKnowledgeOpsTally.cs`（读模型聚合器，不放 Domain 命名空间以免被「领域实体必须显式映射」门禁误报）；`GetAiKnowledgeOpsSummaryQueryHandler` 的双 switch 改为 `tally.Add(...)` + `DocumentCount/VectorCount` 读取。
 2. `AiKnowledgeIndexPublicationStore` 新增唯一字段映射 `BuildDocumentUpdateFromDiagnostics`，`ReplaceChunksAsync` 与 `PrepareExternalAsync` 共用（`PublishedTargetId` 因两路径语义不同仍由调用方单独写入）。
 3. `AiKnowledgeStore.UpdateAsync` 的 21 个逐列 `.Set(...)` 收敛为单个 `Set(a => new AiKnowledgeRow { ... })` 列映射块，可写列清单集中一处。
+
 - 新增测试：`Domain/AiKnowledgeOpsTallyTests.cs`（双维度累计 / 未知状态 / 非正计数 / 空向量状态 4 例）；`AiKnowledgeOpsSqliteTests` 增「队列总览应按状态与向量状态双维度计数且只统计可见库」。
 - 验证：模块测试 679 通过 / 3 跳过（双 TFM）；ArchTests 259 全绿（双 TFM）；ContractTests 173 全绿（net10）。
 
 ### 最终门禁
+
 - `./tools/gate.ps1`（Fast / net10.0）：**EXIT=0**。汇总：ArchTests 259 通过；ContractTests 173 通过；AiKnowledge 679 通过 / 3 跳过；Demo 28；DocumentLibrary 132；Workflow 1040；UnitTests 2540 通过 / 2 跳过；IntegrationTests（Category=Component）588 通过 / 1 跳过。
 - 补充复跑：ArchTests、AiKnowledge 模块测试在 net10.0 与 net11.0 均全绿。
 
 ### 实施期修正记录
+
 - `QdrantVectorHttpClient.EnsureSuccess` 初版误写成 `async Task` + `await Task.Yield()`（无意义异步），改为同步方法。
 - `ApplySettings` 初版误置于命令处理器内，与方案「实体侧变更位」不符，已重构为接口 + 实体方法。
 - 阶段四暴露两个门禁/装配缺口并修复：① `AiKnowledgeVoAssembler` 未在 `AiKnowledgeModule` 注册（契约测试宿主启动失败）；② tally 原放 Domain 命名空间触发「领域实体必须显式配置映射」，移至 ReadModels。

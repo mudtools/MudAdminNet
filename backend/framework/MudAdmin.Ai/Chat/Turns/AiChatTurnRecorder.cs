@@ -11,7 +11,7 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>一轮可见输出的落库请求：会话/模型/正文/用量/归因/作用域与子轮标记。</summary>
 internal sealed record AiTurnAppend(

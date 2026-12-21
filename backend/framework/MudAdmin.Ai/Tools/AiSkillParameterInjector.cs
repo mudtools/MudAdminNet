@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 技能正文参数化占位符替换（纯函数，可测）：语法仅 <c>{{var}}</c>，

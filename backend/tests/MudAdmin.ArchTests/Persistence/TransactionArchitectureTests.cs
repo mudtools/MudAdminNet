@@ -33,7 +33,7 @@ public class TransactionArchitectureTests
         typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly,
         typeof(MudAdmin.Api.Controllers.AuthController).Assembly,
         Assembly.Load("MudAdmin.JobWorker"),
-        Assembly.Load("MudAdmin.AiWorker"),
+        Assembly.Load("MudAdmin.AIWorker"),
         .. DependencyTests.ModuleAssemblies
     ];
 

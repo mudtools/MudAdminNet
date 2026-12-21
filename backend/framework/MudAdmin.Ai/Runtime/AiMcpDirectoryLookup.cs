@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Runtime;
+namespace MudAdmin.AI.Runtime;
 
 /// <summary>
 /// MCP 客户端缓存为单例，而数据库服务目录端口是 Scoped：刷新外部工具清单时显式开作用域读取一次。

@@ -6,8 +6,8 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Retrieval;
+using MudAdmin.AI;
+using MudAdmin.AI.Retrieval;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;

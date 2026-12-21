@@ -12,7 +12,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Recommendation;
+namespace MudAdmin.AI.Recommendation;
 
 /// <summary>
 /// 推荐问题生成（docs/需求说明-05-AI.md FR-4）：

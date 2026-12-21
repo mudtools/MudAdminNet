@@ -6,7 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Governance;
+namespace MudAdmin.AI.Governance;
 
 /// <summary>
 /// 平台槽位提示词解析（docs/需求说明-05-AI.md）：读提示词资产 → 缓存 60 秒 → 异常/缺失返回 null。

@@ -1,7 +1,7 @@
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai.Chat.Turns;
+using MudAdmin.AI.Chat.Turns;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
 

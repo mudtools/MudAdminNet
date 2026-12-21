@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 对话准备与尝试规划：编排请求校验 → 智能体/模型解析 → 附件 →（知识 ∥ 记忆）→ 逐尝试

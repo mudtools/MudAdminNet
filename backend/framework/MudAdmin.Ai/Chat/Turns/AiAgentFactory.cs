@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 智能体构造（MAF 围栏）：指令、工具与采样参数一律取自发布快照与本轮生效值。

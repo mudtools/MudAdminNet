@@ -9,7 +9,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>知识增强结果：上下文块、引用与「严格无命中短路」回复（三者同批产出）。</summary>
 internal sealed record AiKnowledgeAugmentation(

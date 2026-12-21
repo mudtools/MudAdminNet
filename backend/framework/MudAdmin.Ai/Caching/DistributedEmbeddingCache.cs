@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Caching;
+namespace MudAdmin.AI.Caching;
 
 /// <summary>
 /// 分布式 Embedding 缓存：键 <c>ai:emb:{modelKey}:{SHA256(text)}</c>，TTL 由

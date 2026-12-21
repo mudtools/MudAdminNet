@@ -50,36 +50,36 @@
 
 ### 0.4 对原方案的修订决定汇总
 
-| 原方案条目 | 评审结论 | 处置 |
-| --- | --- | --- |
-| P0-1 统一 `IMessageService` | 审查前已落地 | 转为契约测试断言（单一描述符 + 集合计数 1） |
-| P0-3 RemoveAll+Add 清单 | 漏 2 组 | 增补 `IAiAgentSubAgentStore` / `IAiAgentSkillStore` |
-| P1-1 `GetAiKnowledgeOpsStatusQueryHandler` 去掉服务定位 | 强行改 resolver 需伪造成 `AiVectorTargetSnapshot` | 保留 `IServiceProvider`（作用域 Handler 按配置选键控 provider），登记白名单并写明理由 |
-| P1-5.1 「Api 与 Worker 分别装配测试」 | Worker 程序集不可直接引用（Mediator 生成类型冲突） | Api 直测 + Worker 真实进程冒烟 + 启动自检 |
-| P1-5.2 修正 `DiSmokeTests` 开关 | 裁剪组合无法开启全量校验 | 保留裁剪用例（注释说明）+ 新增全量 `HostCompositionDiTests` |
-| P1-5.3 服务定位白名单 | 建议纳入 ArchTests | 实现为反射扫描 + 失效检测 |
-| P2-3 释放幂等清单 | `PrintDocumentRenderer` / `LocalOssStorageProvider` 未实现 `IDisposable` | 仅对真实多别名可释放单例补测试 |
-| P2-4 Mediator 生命周期 | 与 P0-5 重叠 | 合并为 `HostCompositionGuard` 一条自检 + 契约测试 |
+| 原方案条目                                              | 评审结论                                                                 | 处置                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| P0-1 统一 `IMessageService`                             | 审查前已落地                                                             | 转为契约测试断言（单一描述符 + 集合计数 1）                                           |
+| P0-3 RemoveAll+Add 清单                                 | 漏 2 组                                                                  | 增补 `IAiAgentSubAgentStore` / `IAiAgentSkillStore`                                   |
+| P1-1 `GetAiKnowledgeOpsStatusQueryHandler` 去掉服务定位 | 强行改 resolver 需伪造成 `AiVectorTargetSnapshot`                        | 保留 `IServiceProvider`（作用域 Handler 按配置选键控 provider），登记白名单并写明理由 |
+| P1-5.1 「Api 与 Worker 分别装配测试」                   | Worker 程序集不可直接引用（Mediator 生成类型冲突）                       | Api 直测 + Worker 真实进程冒烟 + 启动自检                                             |
+| P1-5.2 修正 `DiSmokeTests` 开关                         | 裁剪组合无法开启全量校验                                                 | 保留裁剪用例（注释说明）+ 新增全量 `HostCompositionDiTests`                           |
+| P1-5.3 服务定位白名单                                   | 建议纳入 ArchTests                                                       | 实现为反射扫描 + 失效检测                                                             |
+| P2-3 释放幂等清单                                       | `PrintDocumentRenderer` / `LocalOssStorageProvider` 未实现 `IDisposable` | 仅对真实多别名可释放单例补测试                                                        |
+| P2-4 Mediator 生命周期                                  | 与 P0-5 重叠                                                             | 合并为 `HostCompositionGuard` 一条自检 + 契约测试                                     |
 
 ### 0.5 实施状态回填
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| P0-1 消息服务去重 | ✅ 已落地（审查前完成），已加契约测试 | `WorkerInfrastructureExtensions.cs:114-115`、`HostCompositionDiTests.关键端口应只有单一注册描述符` |
-| P0-2 Worker 读者去重 | ✅ | `AiKnowledgeDocumentIntegrationExtensions.cs` 改 `TryAddScoped`；Worker 组合根删除重复调用 |
-| P0-3 RemoveAll+Add | ✅ 含增补 2 组 | Documents / Identity / Platform / Ai / Persistence.FreeSql(AiAssets) 五个适配器 |
-| P0-4 健康检查显式作用域 | ✅ | `LazyDatabaseHealthCheck.cs`、`AiVectorStoreHealthCheck.cs` 改注入 `IServiceScopeFactory` |
-| P0-5 启动自检两条不变量 | ✅ | `Hosting/HostCompositionGuard.cs`，两宿主 `Program.cs` 各调一次 |
-| P1-1 `IServiceProvider` 收敛 | ✅ | `OpenAiRerankClient.cs` 直接注入；Handler 保留白名单定位 |
-| P1-2 可空依赖必选 | ✅ | `LocalOssStorageProvider.cs`、`OssStorageStartupDiagnostics.cs`、`AiUsageRecorder.cs` |
-| P1-3 手工工厂可校验化 | ✅（以解析冒烟兜底） | `HostCompositionDiTests.工厂注册端口应可真实解析` |
-| P1-4 值对象契约固化 | ✅ | `InstallStateStore` 改注入 `IOptions<InstallOptions>`；`StartupDataSynchronizer` 改构造注入 `AiAssetSeedBundle`；`SchedulerMirror` / `ResourceAccessDescriptor` 补注释 |
-| P1-5 扩展门禁测试 | ✅（Worker 用真实进程方案替代直测） | `HostCompositionDiTests`、`ServiceProviderInjectionArchitectureTests`、`MultiAliasDisposeTests` |
-| P2-1 组合根收敛 | ✅ | `Api/Composition/ApiCompositionExtensions.cs`、`Worker/Composition/WorkerCompositionExtensions.cs` |
-| P2-2 AGENTS.md 硬约束 | ✅ | `backend/AGENTS.md` §依赖注入治理 |
-| P2-3 释放幂等 | ✅（范围修正） | `MultiAliasDisposeTests` |
-| P2-4 Mediator 生命周期固定 | ✅ | 同 P0-5（`INotificationPublisher` Scoped 断言） |
-| P2-5 IServiceProvider 审计 | ✅ | `ServiceProviderInjectionArchitectureTests` 白名单（11 条，含 `OutboxDispatcher` 这一原方案遗漏项） |
+| 项                           | 状态                                  | 落点                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-1 消息服务去重            | ✅ 已落地（审查前完成），已加契约测试 | `WorkerInfrastructureExtensions.cs:114-115`、`HostCompositionDiTests.关键端口应只有单一注册描述符`                                                                     |
+| P0-2 Worker 读者去重         | ✅                                    | `AiKnowledgeDocumentIntegrationExtensions.cs` 改 `TryAddScoped`；Worker 组合根删除重复调用                                                                             |
+| P0-3 RemoveAll+Add           | ✅ 含增补 2 组                        | Documents / Identity / Platform / Ai / Persistence.FreeSql(AiAssets) 五个适配器                                                                                        |
+| P0-4 健康检查显式作用域      | ✅                                    | `LazyDatabaseHealthCheck.cs`、`AiVectorStoreHealthCheck.cs` 改注入 `IServiceScopeFactory`                                                                              |
+| P0-5 启动自检两条不变量      | ✅                                    | `Hosting/HostCompositionGuard.cs`，两宿主 `Program.cs` 各调一次                                                                                                        |
+| P1-1 `IServiceProvider` 收敛 | ✅                                    | `OpenAiRerankClient.cs` 直接注入；Handler 保留白名单定位                                                                                                               |
+| P1-2 可空依赖必选            | ✅                                    | `LocalOssStorageProvider.cs`、`OssStorageStartupDiagnostics.cs`、`AiUsageRecorder.cs`                                                                                  |
+| P1-3 手工工厂可校验化        | ✅（以解析冒烟兜底）                  | `HostCompositionDiTests.工厂注册端口应可真实解析`                                                                                                                      |
+| P1-4 值对象契约固化          | ✅                                    | `InstallStateStore` 改注入 `IOptions<InstallOptions>`；`StartupDataSynchronizer` 改构造注入 `AiAssetSeedBundle`；`SchedulerMirror` / `ResourceAccessDescriptor` 补注释 |
+| P1-5 扩展门禁测试            | ✅（Worker 用真实进程方案替代直测）   | `HostCompositionDiTests`、`ServiceProviderInjectionArchitectureTests`、`MultiAliasDisposeTests`                                                                        |
+| P2-1 组合根收敛              | ✅                                    | `Api/Composition/ApiCompositionExtensions.cs`、`Worker/Composition/WorkerCompositionExtensions.cs`                                                                     |
+| P2-2 AGENTS.md 硬约束        | ✅                                    | `backend/AGENTS.md` §依赖注入治理                                                                                                                                      |
+| P2-3 释放幂等                | ✅（范围修正）                        | `MultiAliasDisposeTests`                                                                                                                                               |
+| P2-4 Mediator 生命周期固定   | ✅                                    | 同 P0-5（`INotificationPublisher` Scoped 断言）                                                                                                                        |
+| P2-5 IServiceProvider 审计   | ✅                                    | `ServiceProviderInjectionArchitectureTests` 白名单（11 条，含 `OutboxDispatcher` 这一原方案遗漏项）                                                                    |
 
 ---
 
@@ -95,15 +95,15 @@
 - **IServiceProvider 注入：共 8 个单例、7 个作用域类持有提供程序**。单例侧多数只解析单例/键控单例，但 `RedisConnectionReloader` 运行期从根容器解析 `IEnumerable<IRedisReconnectHandler>`；两个健康检查依赖 `HealthCheckService` 为每次检查创建作用域这一框架行为。
 - **根容器解析：启动期仅解析 `IOptions<OssOptions>`、`IHostApplicationLifetime`、`ILogger<Program>` 等单例，安全**；生产代码无 `BuildServiceProvider()`。真正的薄弱点是 CI 的 `tests/MudAdmin.IntegrationTests/Workers/DiSmokeTests.cs:37-38,198-199` 显式关闭了 `ValidateOnBuild/ValidateScopes`，宿主级组合根缺少带门禁的容器测试。
 
-| 维度 | 结论 | 风险等级 | 关键证据 |
-| --- | --- | --- | --- |
-| 生命周期匹配 | 无现存俘获；存在跨生命周期重复描述符与生命周期切换 | 🟡 中 | `WorkerInfrastructureExtensions.cs:101` vs `DocumentsServiceCollectionExtensions.cs:35`；`ApplicationExtensions.cs:66` vs `AiServiceCollectionExtensions.cs:79` |
-| 重复注册 | Api 12 组、Worker 3 组非预期重复；多组为"Null + 真实"并存 | 🟠 中高 | `Program.cs:214-216` vs `WorkerInfrastructureExtensions.cs:114-115`；`Worker/Program.cs:90` vs `AiKnowledgeModule.cs:103` |
-| 原始类型注入 | 未发现原始类型注册；存在具体值对象实例与可选依赖 | 🟢 低 | `FreeSqlConfigurator.cs:52`；`SchedulerMirror.cs:46`；`LocalOssStorageProvider.cs:13-15` |
-| 循环依赖 | 无构造环；环规避依赖两处服务定位闭包 | 🟢 低 | `FreeSqlConfigurator.cs:66-72`；`WorkflowModule.cs:107-108,179-192` |
-| 工厂包装 | 模式统一但存在校验盲区与重复释放追踪 | 🟡 中 | `Program.cs:200,206-210`；`CachingServiceCollectionExtensions.cs:25-35`；`DocumentsServiceCollectionExtensions.cs:43-47,77-82` |
-| IServiceProvider 注入 | 单例持有根提供程序 8 处、作用域 7 处；个别解析越界/依赖框架行为 | 🟡 中 | `RedisConnectionReloader.cs:192-209`；`LazyDatabaseHealthCheck.cs:10-25`；`AiVectorStoreHealthCheck.cs:11-13` |
-| 根容器解析 | 启动期安全；测试门禁缺失 | 🟡 中 | `Api/Program.cs:314`；`Worker/Program.cs:130-131`；`DiSmokeTests.cs:37-38,198-199` |
+| 维度                  | 结论                                                            | 风险等级 | 关键证据                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 生命周期匹配          | 无现存俘获；存在跨生命周期重复描述符与生命周期切换              | 🟡 中    | `WorkerInfrastructureExtensions.cs:101` vs `DocumentsServiceCollectionExtensions.cs:35`；`ApplicationExtensions.cs:66` vs `AiServiceCollectionExtensions.cs:79` |
+| 重复注册              | Api 12 组、Worker 3 组非预期重复；多组为"Null + 真实"并存       | 🟠 中高  | `Program.cs:214-216` vs `WorkerInfrastructureExtensions.cs:114-115`；`Worker/Program.cs:90` vs `AiKnowledgeModule.cs:103`                                       |
+| 原始类型注入          | 未发现原始类型注册；存在具体值对象实例与可选依赖                | 🟢 低    | `FreeSqlConfigurator.cs:52`；`SchedulerMirror.cs:46`；`LocalOssStorageProvider.cs:13-15`                                                                        |
+| 循环依赖              | 无构造环；环规避依赖两处服务定位闭包                            | 🟢 低    | `FreeSqlConfigurator.cs:66-72`；`WorkflowModule.cs:107-108,179-192`                                                                                             |
+| 工厂包装              | 模式统一但存在校验盲区与重复释放追踪                            | 🟡 中    | `Program.cs:200,206-210`；`CachingServiceCollectionExtensions.cs:25-35`；`DocumentsServiceCollectionExtensions.cs:43-47,77-82`                                  |
+| IServiceProvider 注入 | 单例持有根提供程序 8 处、作用域 7 处；个别解析越界/依赖框架行为 | 🟡 中    | `RedisConnectionReloader.cs:192-209`；`LazyDatabaseHealthCheck.cs:10-25`；`AiVectorStoreHealthCheck.cs:11-13`                                                   |
+| 根容器解析            | 启动期安全；测试门禁缺失                                        | 🟡 中    | `Api/Program.cs:314`；`Worker/Program.cs:130-131`；`DiSmokeTests.cs:37-38,198-199`                                                                              |
 
 ---
 
@@ -111,39 +111,39 @@
 
 ### 2.1 Api 宿主（`backend/hosts/MudAdmin.Api/Program.cs`）
 
-| 顺序 | 行号 | 调用 | 作用 |
-| --- | --- | --- | --- |
-| 1 | 74-79 | `UseDefaultServiceProvider` | `ValidateScopes=true`、`ValidateOnBuild=true` |
-| 2 | 117 | `AddMudAdminApplication()` | FluentValidation 扫描、管道 Behaviors、AI 可选端口 Null 兜底 |
-| 3 | 120-125 | `AddMediator(...)` | Scoped；`NotificationPublisherType=IdempotentNotificationPublisher` |
-| 4 | 135-139 | 四个模块 + `AddMudAdminWorkflowAiTools()` | 模块私有服务先于基础设施注册 |
-| 5 | 141 | `AddMudAdminInfrastructure(...)` | → `WorkerInfrastructure`（Persistence/Redis/权限/加密/Null 兜底）→ AiAssets → Identity → Platform |
-| 6 | 144 | `AddMudAdminStorage` | OSS/文件存储/翻译缓存失效 |
-| 7 | 146 | `AddMudAdminDocuments` | Excel/PDF/文本抽取/打印 |
-| 8 | 147 | `AddMudAdminAi` | Embedding/模型/工具/对话编排 |
-| 9 | 150 | `AddMudAdminInstall` | 安装向导 + `AddMudAdminSeeding` |
-| 10 | 153-160 | `AddMudAdminScheduling`（`ManageOnly=true`） | 主调度器元数据/Quartz 配置/表自愈 |
-| 11 | 161 | `AddMudAdminSchedulingMirror` | 镜像 AiWorker 调度器 + 聚合 `IJobScheduler` |
-| 12 | 163-168 | Auth / Json / WebPipeline / SensitiveTerms / Captcha | 表示层横切 |
-| 13 | 183-190 | Observability / AI 失效订阅 / `AddMudAdminAiTools` | 可观测与 AI 工具 |
-| 14 | 191-210 | MCP 单例、HttpContextAccessor、`IClientInfo` 覆盖、推送单例与条件替换 | 宿主表示层服务 |
-| 15 | 214-218 | `SysMessageService` / `IMessageService` / `AiAgentRunEngine` / `AiAgentRuntime` | 消息与自动运行 |
+| 顺序 | 行号    | 调用                                                                            | 作用                                                                                              |
+| ---- | ------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1    | 74-79   | `UseDefaultServiceProvider`                                                     | `ValidateScopes=true`、`ValidateOnBuild=true`                                                     |
+| 2    | 117     | `AddMudAdminApplication()`                                                      | FluentValidation 扫描、管道 Behaviors、AI 可选端口 Null 兜底                                      |
+| 3    | 120-125 | `AddMediator(...)`                                                              | Scoped；`NotificationPublisherType=IdempotentNotificationPublisher`                               |
+| 4    | 135-139 | 四个模块 + `AddMudAdminWorkflowAiTools()`                                       | 模块私有服务先于基础设施注册                                                                      |
+| 5    | 141     | `AddMudAdminInfrastructure(...)`                                                | → `WorkerInfrastructure`（Persistence/Redis/权限/加密/Null 兜底）→ AiAssets → Identity → Platform |
+| 6    | 144     | `AddMudAdminStorage`                                                            | OSS/文件存储/翻译缓存失效                                                                         |
+| 7    | 146     | `AddMudAdminDocuments`                                                          | Excel/PDF/文本抽取/打印                                                                           |
+| 8    | 147     | `AddMudAdminAi`                                                                 | Embedding/模型/工具/对话编排                                                                      |
+| 9    | 150     | `AddMudAdminInstall`                                                            | 安装向导 + `AddMudAdminSeeding`                                                                   |
+| 10   | 153-160 | `AddMudAdminScheduling`（`ManageOnly=true`）                                    | 主调度器元数据/Quartz 配置/表自愈                                                                 |
+| 11   | 161     | `AddMudAdminSchedulingMirror`                                                   | 镜像 AiWorker 调度器 + 聚合 `IJobScheduler`                                                       |
+| 12   | 163-168 | Auth / Json / WebPipeline / SensitiveTerms / Captcha                            | 表示层横切                                                                                        |
+| 13   | 183-190 | Observability / AI 失效订阅 / `AddMudAdminAiTools`                              | 可观测与 AI 工具                                                                                  |
+| 14   | 191-210 | MCP 单例、HttpContextAccessor、`IClientInfo` 覆盖、推送单例与条件替换           | 宿主表示层服务                                                                                    |
+| 15   | 214-218 | `SysMessageService` / `IMessageService` / `AiAgentRunEngine` / `AiAgentRuntime` | 消息与自动运行                                                                                    |
 
 ### 2.2 Worker 宿主（`backend/hosts/MudAdmin.Worker/Program.cs`）
 
-| 顺序 | 行号 | 调用 | 作用 |
-| --- | --- | --- | --- |
-| 1 | 57-62 | `ConfigureContainer(DefaultServiceProviderFactory)` | `ValidateScopes=true`、`ValidateOnBuild=true` |
-| 2 | 71 | `AddMudAdminApplication(registerValidators: false)` | 不扫描 Application 校验器 |
-| 3 | 72-80 | `AddMediator(...)` | 白名单程序集；Scoped；Inbox 发布器 |
-| 4 | 88-89 | DocumentLibrary / Workflow 模块 | 模块先于基础设施 |
-| 5 | 90 | `AddMudAdminAiKnowledgeDocumentReaders()` | 与第 92 行模块内部调用重复 |
-| 6 | 92 | `AddMudAdminAiKnowledgeModule` | 内部再次调用 readers 与 authorizer |
-| 7 | 93 | `AddMudAdminAiEmbedding` | 最小 AI 检索装配 |
-| 8 | 94 | `AddMudAdminDocuments` | 先于 WorkerInfrastructure |
-| 9 | 108 | `AddMudAdminWorkerInfrastructure` | Persistence/Redis/权限/加密/Null 兜底 |
-| 10 | 111 | `AddMudAdminAiAssets(Empty)` | AI 资产端口 |
-| 11 | 113-117 | Storage / Observability / `AddMudAdminSchedulingMulti` | 执行端组合 |
+| 顺序 | 行号    | 调用                                                   | 作用                                          |
+| ---- | ------- | ------------------------------------------------------ | --------------------------------------------- |
+| 1    | 57-62   | `ConfigureContainer(DefaultServiceProviderFactory)`    | `ValidateScopes=true`、`ValidateOnBuild=true` |
+| 2    | 71      | `AddMudAdminApplication(registerValidators: false)`    | 不扫描 Application 校验器                     |
+| 3    | 72-80   | `AddMediator(...)`                                     | 白名单程序集；Scoped；Inbox 发布器            |
+| 4    | 88-89   | DocumentLibrary / Workflow 模块                        | 模块先于基础设施                              |
+| 5    | 90      | `AddMudAdminAiKnowledgeDocumentReaders()`              | 与第 92 行模块内部调用重复                    |
+| 6    | 92      | `AddMudAdminAiKnowledgeModule`                         | 内部再次调用 readers 与 authorizer            |
+| 7    | 93      | `AddMudAdminAiEmbedding`                               | 最小 AI 检索装配                              |
+| 8    | 94      | `AddMudAdminDocuments`                                 | 先于 WorkerInfrastructure                     |
+| 9    | 108     | `AddMudAdminWorkerInfrastructure`                      | Persistence/Redis/权限/加密/Null 兜底         |
+| 10   | 111     | `AddMudAdminAiAssets(Empty)`                           | AI 资产端口                                   |
+| 11   | 113-117 | Storage / Observability / `AddMudAdminSchedulingMulti` | 执行端组合                                    |
 
 **关键差异**：Api 是"模块 → Infra → Documents/Ai/Platform/Identity"，Worker 是"模块 → AiEmbedding/Documents → Infra"。因此同样的 `TryAdd*` 兜底在两个宿主中生效结果不同（见第三节 3.2）。
 
@@ -165,7 +165,7 @@
 2. **需要作用域能力的单例都正确使用 `IServiceScopeFactory`**（抽查全部命中）：
    - `DocumentRegionDescriberAdapter`（`backend/framework/MudAdmin.Documents/Extraction/Regions/DocumentRegionDescriberAdapter.cs:9-24`）
    - `SensitiveTermRuleCache`（`backend/hosts/MudAdmin.Api/Serialization/SensitiveTerms/SensitiveTermRuleCache.cs:10-13`）
-   - `AiModelRegistry` / `AiQuotaResolver` / `AiMemoryVectorSynchronizer`（`backend/framework/MudAdmin.Ai/Models/AiModelRegistry.cs:20-24`、`Quota/AiQuotaResolver.cs:19-23`、`Memory/AiMemoryVectorSynchronizer.cs:23-26`）
+   - `AiModelRegistry` / `AiQuotaResolver` / `AiMemoryVectorSynchronizer`（`backend/framework/MudAdmin.AI/Models/AiModelRegistry.cs:20-24`、`Quota/AiQuotaResolver.cs:19-23`、`Memory/AiMemoryVectorSynchronizer.cs:23-26`）
    - `SseSessionManager` / `McpSessionStore` / `AiAgentRuntime`（`backend/hosts/MudAdmin.Api/Push/SseSessionManager.cs:51-62`、`Ai/McpSessionStore.cs:15-19`、`Ai/Automation/AiAgentRuntime.cs:22-26`）
    - `StartupDataSynchronizer` / `DemoSiteGuardHostedService` / `DomainEventOutboxRelay` / `AiAgentRunEngine` 调用链均按需 `CreateScope`。
 3. **发现的问题**：
@@ -180,23 +180,23 @@
 
 #### 3.2.1 非预期重复清单（按 Api / Worker 分别统计）
 
-| 服务类型 | Api 描述符来源（生效者为最后一个） | Worker 描述符来源（生效者为最后一个） | 风险 |
-| --- | --- | --- | --- |
-| `SysMessageService` | `WorkerInfrastructureExtensions.cs:114` + `Api/Program.cs:214`（同类型两次） | 仅 `WorkerInfrastructureExtensions.cs:114` | 重复实例描述符，`IEnumerable<SysMessageService>` 会出现两份 |
-| `IMessageService` | `WorkerInfrastructureExtensions.cs:115`（`NativePushMessageService`）+ `Api/Program.cs:215-216`（`SysMessageService`） | 仅 `NativePushMessageService` | **行为分裂**：单值解析拿 `SysMessageService`，`IndexProgressReporter` 注入 `IEnumerable<IMessageService>` 并取 `FirstOrDefault()`（`IndexProgressReporter.cs:15,54`）拿 `NativePushMessageService`；Api 与 Worker 语义也不一致 |
-| `IMcpServerProbe` | `AiAssetServiceCollectionExtensions.cs:33`（Unavailable）+ `AiServiceCollectionExtensions.cs:62`（`McpServerProbe`） | 仅 Unavailable | 重复描述符；顺序依赖 |
-| `IPasswordVerifier` | `WorkerInfrastructureExtensions.cs:100`（Null）+ `IdentityServiceCollectionExtensions.cs:22`（Bcrypt） | 仅 Null | 重复描述符；顺序依赖 |
-| `INativePushSender` | `WorkerInfrastructureExtensions.cs:103`（Null）+ `PlatformServiceCollectionExtensions.cs:77`（Router） | 仅 Null | 重复描述符；顺序依赖 |
-| `IExcelImporter` | `WorkerInfrastructureExtensions.cs:97`（Null）+ `DocumentsServiceCollectionExtensions.cs:36` | 仅 `ExcelImporter` | 重复描述符 |
-| `IExcelExporter` | `WorkerInfrastructureExtensions.cs:101`（Singleton Null）+ `DocumentsServiceCollectionExtensions.cs:35`（Scoped 真实） | 仅 Scoped 真实 | **跨生命周期重复**（见 3.1） |
-| `IDocumentDocxGenerator` | `WorkerInfrastructureExtensions.cs:102` + `DocumentsServiceCollectionExtensions.cs:84` | 仅真实 | 重复描述符 |
-| `IDocumentTextExtractor` | `WorkerInfrastructureExtensions.cs:107` + `DocumentsServiceCollectionExtensions.cs:80-82` | 仅真实 | 重复描述符 |
-| `IDocumentRenderer` | `WorkerInfrastructureExtensions.cs:98` + `DocumentsServiceCollectionExtensions.cs:47` | 仅真实 | 重复描述符 |
-| `IFormSchemaGenerator` | `WorkerInfrastructureExtensions.cs:99`（Null Scoped）+ `AiServiceCollectionExtensions.cs:135`（真实 Scoped） | 仅 Null | 重复描述符 |
-| `IAiMemoryEmbeddingProvider` | `ApplicationExtensions.cs:64`（Null）+ `AiServiceCollectionExtensions.cs:72`（真实） | 同 Api（`Worker/Program.cs:93` 调 `AddMudAdminAiEmbedding`） | 重复描述符 |
-| `IAiContextUsageProvider` | `ApplicationExtensions.cs:65`（Null）+ `AiServiceCollectionExtensions.cs:81`（真实） | 同 Api | 重复描述符 |
-| `IDocumentKnowledgeImportReader` | 仅 `AiKnowledgeModule.cs:103` → `AiKnowledgeDocumentIntegrationExtensions.cs:20` | `Worker/Program.cs:90` + `AiKnowledgeModule.cs:103` → **两份** | Worker 重复实例化读者适配器 |
-| `IDocumentKnowledgeReferenceReader` | 仅模块调用 | `Worker/Program.cs:90` + `AiKnowledgeModule.cs:103` → **两份** | 同上 |
+| 服务类型                            | Api 描述符来源（生效者为最后一个）                                                                                     | Worker 描述符来源（生效者为最后一个）                          | 风险                                                                                                                                                                                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SysMessageService`                 | `WorkerInfrastructureExtensions.cs:114` + `Api/Program.cs:214`（同类型两次）                                           | 仅 `WorkerInfrastructureExtensions.cs:114`                     | 重复实例描述符，`IEnumerable<SysMessageService>` 会出现两份                                                                                                                                                                    |
+| `IMessageService`                   | `WorkerInfrastructureExtensions.cs:115`（`NativePushMessageService`）+ `Api/Program.cs:215-216`（`SysMessageService`） | 仅 `NativePushMessageService`                                  | **行为分裂**：单值解析拿 `SysMessageService`，`IndexProgressReporter` 注入 `IEnumerable<IMessageService>` 并取 `FirstOrDefault()`（`IndexProgressReporter.cs:15,54`）拿 `NativePushMessageService`；Api 与 Worker 语义也不一致 |
+| `IMcpServerProbe`                   | `AiAssetServiceCollectionExtensions.cs:33`（Unavailable）+ `AiServiceCollectionExtensions.cs:62`（`McpServerProbe`）   | 仅 Unavailable                                                 | 重复描述符；顺序依赖                                                                                                                                                                                                           |
+| `IPasswordVerifier`                 | `WorkerInfrastructureExtensions.cs:100`（Null）+ `IdentityServiceCollectionExtensions.cs:22`（Bcrypt）                 | 仅 Null                                                        | 重复描述符；顺序依赖                                                                                                                                                                                                           |
+| `INativePushSender`                 | `WorkerInfrastructureExtensions.cs:103`（Null）+ `PlatformServiceCollectionExtensions.cs:77`（Router）                 | 仅 Null                                                        | 重复描述符；顺序依赖                                                                                                                                                                                                           |
+| `IExcelImporter`                    | `WorkerInfrastructureExtensions.cs:97`（Null）+ `DocumentsServiceCollectionExtensions.cs:36`                           | 仅 `ExcelImporter`                                             | 重复描述符                                                                                                                                                                                                                     |
+| `IExcelExporter`                    | `WorkerInfrastructureExtensions.cs:101`（Singleton Null）+ `DocumentsServiceCollectionExtensions.cs:35`（Scoped 真实） | 仅 Scoped 真实                                                 | **跨生命周期重复**（见 3.1）                                                                                                                                                                                                   |
+| `IDocumentDocxGenerator`            | `WorkerInfrastructureExtensions.cs:102` + `DocumentsServiceCollectionExtensions.cs:84`                                 | 仅真实                                                         | 重复描述符                                                                                                                                                                                                                     |
+| `IDocumentTextExtractor`            | `WorkerInfrastructureExtensions.cs:107` + `DocumentsServiceCollectionExtensions.cs:80-82`                              | 仅真实                                                         | 重复描述符                                                                                                                                                                                                                     |
+| `IDocumentRenderer`                 | `WorkerInfrastructureExtensions.cs:98` + `DocumentsServiceCollectionExtensions.cs:47`                                  | 仅真实                                                         | 重复描述符                                                                                                                                                                                                                     |
+| `IFormSchemaGenerator`              | `WorkerInfrastructureExtensions.cs:99`（Null Scoped）+ `AiServiceCollectionExtensions.cs:135`（真实 Scoped）           | 仅 Null                                                        | 重复描述符                                                                                                                                                                                                                     |
+| `IAiMemoryEmbeddingProvider`        | `ApplicationExtensions.cs:64`（Null）+ `AiServiceCollectionExtensions.cs:72`（真实）                                   | 同 Api（`Worker/Program.cs:93` 调 `AddMudAdminAiEmbedding`）   | 重复描述符                                                                                                                                                                                                                     |
+| `IAiContextUsageProvider`           | `ApplicationExtensions.cs:65`（Null）+ `AiServiceCollectionExtensions.cs:81`（真实）                                   | 同 Api                                                         | 重复描述符                                                                                                                                                                                                                     |
+| `IDocumentKnowledgeImportReader`    | 仅 `AiKnowledgeModule.cs:103` → `AiKnowledgeDocumentIntegrationExtensions.cs:20`                                       | `Worker/Program.cs:90` + `AiKnowledgeModule.cs:103` → **两份** | Worker 重复实例化读者适配器                                                                                                                                                                                                    |
+| `IDocumentKnowledgeReferenceReader` | 仅模块调用                                                                                                             | `Worker/Program.cs:90` + `AiKnowledgeModule.cs:103` → **两份** | 同上                                                                                                                                                                                                                           |
 
 > 说明：`IDocumentKnowledgeImportAuthorizer`、`IDocumentKnowledgeImportGuard`、`IDocumentDownloadAccessReader` 因"模块先于基础设施"注册，`TryAddScoped` 兜底在 Api/Worker 都被跳过，目前各 1 份；但如果未来有宿主调整调用顺序，就会退化为 2 份并依赖顺序。JobWorker 仅显式调用 readers（不调模块），所以保持 1 份。
 
@@ -258,17 +258,17 @@
 
 #### 3.5.1 单实例多接口别名（`sp => sp.GetRequiredService<Concrete>()`）
 
-| 位置 | 别名 |
-| --- | --- |
-| `CachingServiceCollectionExtensions.cs:25-35` | `IConnectionMultiplexer` / `IRedisConnectionReloader` → `RedisConnectionReloader`；`ICacheStore` / `IDistributedLock` / `IAtomicScript` → `RedisService`；`IPubSubBus` / `IRedisReconnectHandler` → `RedisPubSub` |
-| `StorageServiceCollectionExtensions.cs:43` | `IOssStorageProvider` → `LocalOssStorageProvider` |
-| `DocumentsServiceCollectionExtensions.cs:47,80-82` | `IDocumentRenderer` → `PrintDocumentRenderer`；`IDocumentTextExtractor` → `CachedDocumentTextExtractor` |
-| `PlatformServiceCollectionExtensions.cs:46` | `IMqttPublisher` → `MqttConnection` |
-| `PlatformServiceCollectionExtensions.cs:67-77` | `FcmPushSender` / `ApnsPushSender` 工厂 + `INativePushSender` 类型注册 |
-| `SchedulingExtensions.cs:74,98-103,128-134` | `IBroadcastRouter`、`IHostedService`（QuartzSchemaInitializer / CustomJobSyncService）、`IJobScheduler` |
-| `InstallExtensions.cs:53-55,96` | `InstallOptions`、`IInstallStateReader`、`IInstallService` |
-| `AiServiceCollectionExtensions.cs:156-166,198,210` | `IAiModelRegistry`、`IAiQuotaResolver`、`IRedisReconnectHandler` |
-| `Api/Program.cs:195-196,206-210,215-216` | `IClientInfo`、`IPushSessionManager`、`IRedisReconnectHandler`、`IHostedService`、`IMessageService` |
+| 位置                                               | 别名                                                                                                                                                                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CachingServiceCollectionExtensions.cs:25-35`      | `IConnectionMultiplexer` / `IRedisConnectionReloader` → `RedisConnectionReloader`；`ICacheStore` / `IDistributedLock` / `IAtomicScript` → `RedisService`；`IPubSubBus` / `IRedisReconnectHandler` → `RedisPubSub` |
+| `StorageServiceCollectionExtensions.cs:43`         | `IOssStorageProvider` → `LocalOssStorageProvider`                                                                                                                                                                 |
+| `DocumentsServiceCollectionExtensions.cs:47,80-82` | `IDocumentRenderer` → `PrintDocumentRenderer`；`IDocumentTextExtractor` → `CachedDocumentTextExtractor`                                                                                                           |
+| `PlatformServiceCollectionExtensions.cs:46`        | `IMqttPublisher` → `MqttConnection`                                                                                                                                                                               |
+| `PlatformServiceCollectionExtensions.cs:67-77`     | `FcmPushSender` / `ApnsPushSender` 工厂 + `INativePushSender` 类型注册                                                                                                                                            |
+| `SchedulingExtensions.cs:74,98-103,128-134`        | `IBroadcastRouter`、`IHostedService`（QuartzSchemaInitializer / CustomJobSyncService）、`IJobScheduler`                                                                                                           |
+| `InstallExtensions.cs:53-55,96`                    | `InstallOptions`、`IInstallStateReader`、`IInstallService`                                                                                                                                                        |
+| `AiServiceCollectionExtensions.cs:156-166,198,210` | `IAiModelRegistry`、`IAiQuotaResolver`、`IRedisReconnectHandler`                                                                                                                                                  |
+| `Api/Program.cs:195-196,206-210,215-216`           | `IClientInfo`、`IPushSessionManager`、`IRedisReconnectHandler`、`IHostedService`、`IMessageService`                                                                                                               |
 
 **风险**：
 
@@ -289,28 +289,28 @@
 
 #### 3.6.1 单例持有提供程序（根容器语义）
 
-| 类型 | 位置 | 运行期解析对象 | 评估 |
-| --- | --- | --- | --- |
-| `FreeSqlHandle` | `FreeSqlHandle.cs:31,42-49` | `TimeProvider`、`EncryptorManager`（经 `postBuild`） | 均为单例；安全 |
-| `RedisConnectionReloader` | `RedisConnectionReloader.cs:32,46-60` | `IEnumerable<IRedisReconnectHandler>`（`NotifyHandlersAsync`，195 行） | **隐式约束**：必须全部为单例；若有作用域处理器会根解析失败或俘获。当前 4 个处理器均为单例 |
-| `AggregatingJobScheduler` | `AggregatingJobScheduler.cs:9,15-31` | 键控 `ISchedulerFactory` | 单例；安全 |
-| `LazyDatabaseHealthCheck` | `LazyDatabaseHealthCheck.cs:10-25` | `IFreeSql`（Scoped） | 依赖 `HealthCheckService` 为每次检查创建作用域并把作用域提供程序传给工厂；若直接从根调用会违反 `ValidateScopes` |
-| `AiVectorStoreHealthCheck` | `AiVectorStoreHealthCheck.cs:11-13` | 键控 `IVectorStore`（Scoped） | 同上 |
-| `ProfileSchedulerBootstrap` | `ProfileSchedulerBootstrap.cs:7-15` | 键控 `ISchedulerFactory` | 托管单例；安全 |
-| `ManageOnlySchedulerLifecycle` | `ManageOnlySchedulerLifecycle.cs:11-17` | 键控 `ISchedulerFactory` | 托管单例；安全 |
-| `MultiBroadcastSubscriptionService` | `MultiBroadcastSubscriptionService.cs:6-10` | 键控 `ISchedulerFactory` | 托管单例；安全 |
+| 类型                                | 位置                                        | 运行期解析对象                                                         | 评估                                                                                                            |
+| ----------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `FreeSqlHandle`                     | `FreeSqlHandle.cs:31,42-49`                 | `TimeProvider`、`EncryptorManager`（经 `postBuild`）                   | 均为单例；安全                                                                                                  |
+| `RedisConnectionReloader`           | `RedisConnectionReloader.cs:32,46-60`       | `IEnumerable<IRedisReconnectHandler>`（`NotifyHandlersAsync`，195 行） | **隐式约束**：必须全部为单例；若有作用域处理器会根解析失败或俘获。当前 4 个处理器均为单例                       |
+| `AggregatingJobScheduler`           | `AggregatingJobScheduler.cs:9,15-31`        | 键控 `ISchedulerFactory`                                               | 单例；安全                                                                                                      |
+| `LazyDatabaseHealthCheck`           | `LazyDatabaseHealthCheck.cs:10-25`          | `IFreeSql`（Scoped）                                                   | 依赖 `HealthCheckService` 为每次检查创建作用域并把作用域提供程序传给工厂；若直接从根调用会违反 `ValidateScopes` |
+| `AiVectorStoreHealthCheck`          | `AiVectorStoreHealthCheck.cs:11-13`         | 键控 `IVectorStore`（Scoped）                                          | 同上                                                                                                            |
+| `ProfileSchedulerBootstrap`         | `ProfileSchedulerBootstrap.cs:7-15`         | 键控 `ISchedulerFactory`                                               | 托管单例；安全                                                                                                  |
+| `ManageOnlySchedulerLifecycle`      | `ManageOnlySchedulerLifecycle.cs:11-17`     | 键控 `ISchedulerFactory`                                               | 托管单例；安全                                                                                                  |
+| `MultiBroadcastSubscriptionService` | `MultiBroadcastSubscriptionService.cs:6-10` | 键控 `ISchedulerFactory`                                               | 托管单例；安全                                                                                                  |
 
 #### 3.6.2 作用域持有提供程序
 
-| 类型 | 位置 | 解析对象 | 评估 |
-| --- | --- | --- | --- |
-| `IdempotentNotificationPublisher` | `IdempotentNotificationPublisher.cs:22-34` | `EventInbox`、`IUnitOfWork`（Scoped） | 当前发布器为 Scoped，安全；依赖 Mediator `ServiceLifetime=Scoped` |
-| `OpenAiRerankClient` | `OpenAiRerankClient.cs:30-35,62-64` | `IAiUsageRecorder`、`ICurrentUser`（可选） | 可改为直接构造注入；当前安全 |
-| `AiVectorStoreResolver` | `AiVectorStoreResolver.cs:9-27` | 键控 `IVectorStore`（Scoped） | 按配置动态选 provider，服务定位有合理理由 |
-| `GetAiKnowledgeOpsStatusQueryHandler` | `AiKnowledgeOpsQueryHandlers.cs:296-310` | `IOptions<AiRagOptions>`、`IOptions<AiVectorStoreOptions>`、键控 `IVectorStore` | 作用域 Handler；可把两个 `IOptions` 改为直接注入，键控解析保留或复用 `IAiVectorStoreResolver` |
-| `DeferredSubProcessLauncher` | `WorkflowModule.cs:179-192` | `WorkflowSubProcessService`（Scoped） | 解环必需；闭包捕获作用域提供程序，需防跨作用域使用 |
-| `Lazy<IResourceGrantInheritanceResolver>` | `WorkflowModule.cs:146-148` | `WorkflowStartScopeInheritanceResolver`（Scoped） | 同作用域内消费（`ResourceGrantService`），安全 |
-| `AiAgentPublishValidator` 工厂 | `ApplicationExtensions.cs:41-43` | 作用域规则集合 | Scoped 工厂，安全 |
+| 类型                                      | 位置                                       | 解析对象                                                                        | 评估                                                                                          |
+| ----------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `IdempotentNotificationPublisher`         | `IdempotentNotificationPublisher.cs:22-34` | `EventInbox`、`IUnitOfWork`（Scoped）                                           | 当前发布器为 Scoped，安全；依赖 Mediator `ServiceLifetime=Scoped`                             |
+| `OpenAiRerankClient`                      | `OpenAiRerankClient.cs:30-35,62-64`        | `IAiUsageRecorder`、`ICurrentUser`（可选）                                      | 可改为直接构造注入；当前安全                                                                  |
+| `AiVectorStoreResolver`                   | `AiVectorStoreResolver.cs:9-27`            | 键控 `IVectorStore`（Scoped）                                                   | 按配置动态选 provider，服务定位有合理理由                                                     |
+| `GetAiKnowledgeOpsStatusQueryHandler`     | `AiKnowledgeOpsQueryHandlers.cs:296-310`   | `IOptions<AiRagOptions>`、`IOptions<AiVectorStoreOptions>`、键控 `IVectorStore` | 作用域 Handler；可把两个 `IOptions` 改为直接注入，键控解析保留或复用 `IAiVectorStoreResolver` |
+| `DeferredSubProcessLauncher`              | `WorkflowModule.cs:179-192`                | `WorkflowSubProcessService`（Scoped）                                           | 解环必需；闭包捕获作用域提供程序，需防跨作用域使用                                            |
+| `Lazy<IResourceGrantInheritanceResolver>` | `WorkflowModule.cs:146-148`                | `WorkflowStartScopeInheritanceResolver`（Scoped）                               | 同作用域内消费（`ResourceGrantService`），安全                                                |
+| `AiAgentPublishValidator` 工厂            | `ApplicationExtensions.cs:41-43`           | 作用域规则集合                                                                  | Scoped 工厂，安全                                                                             |
 
 > 其余后台/宿主服务（`SensitiveTermRuleCache`、`AiModelRegistry`、`AiQuotaResolver`、`AiMemoryVectorSynchronizer`、`SseSessionManager`、`McpSessionStore`、`AiAgentRuntime`、`DocumentRegionDescriberAdapter`、`StartupDataSynchronizer`、`DemoSiteGuardHostedService`、`DomainEventOutboxRelay` 等）都注入 `IServiceScopeFactory`，是更安全的写法。
 
@@ -368,14 +368,15 @@
 
 对以下注册点改为"先 `services.RemoveAll<T>()` 再 `Add...`"（或封装为各适配器内部的私有 `ReplaceRegistration` 帮助方法，避免新增跨层依赖）：
 
-| 适配器 | 服务类型 | 当前行 |
-| --- | --- | --- |
+| 适配器    | 服务类型                                                                                                    | 当前行                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Documents | `IExcelExporter`、`IExcelImporter`、`IDocumentTextExtractor`、`IDocumentRenderer`、`IDocumentDocxGenerator` | `DocumentsServiceCollectionExtensions.cs:35-36,43-47,77-84` |
-| Identity | `IPasswordVerifier` | `IdentityServiceCollectionExtensions.cs:22` |
-| Platform | `INativePushSender` | `PlatformServiceCollectionExtensions.cs:77` |
-| Ai | `IMcpServerProbe`、`IFormSchemaGenerator`、`IAiMemoryEmbeddingProvider`、`IAiContextUsageProvider` | `AiServiceCollectionExtensions.cs:62,72,81,135` |
+| Identity  | `IPasswordVerifier`                                                                                         | `IdentityServiceCollectionExtensions.cs:22`                 |
+| Platform  | `INativePushSender`                                                                                         | `PlatformServiceCollectionExtensions.cs:77`                 |
+| Ai        | `IMcpServerProbe`、`IFormSchemaGenerator`、`IAiMemoryEmbeddingProvider`、`IAiContextUsageProvider`          | `AiServiceCollectionExtensions.cs:62,72,81,135`             |
 
 说明：
+
 - `RemoveAll<T>()` 位于 `Microsoft.Extensions.DependencyInjection.Extensions`，各适配器已引用 DI 抽象包，无需新依赖。
 - 对 `IExcelExporter` 同时解决"Singleton Null + Scoped 真实"的跨生命周期问题：覆盖后只剩 Scoped 真实实现；请在注册处注释"依赖 Scoped `IDictService`，禁止改为 Singleton"。
 - `IAiMemoryVectorSync` 的 `Replace` 保持（已使用 `Replace`），但补注释明确"Scoped 占位 → Singleton 实现，内部经 `IServiceScopeFactory` 访问作用域服务"。
@@ -455,11 +456,11 @@
 
 ### 5.1 建议批次
 
-| 批次 | 内容 | 涉及文件 |
-| --- | --- | --- |
+| 批次          | 内容                                                                                                                                                      | 涉及文件                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 第 1 批（P0） | P0-1 消息服务去重与统一；P0-2 Worker 读者去重 + `TryAddScoped`；P0-3 真实实现覆盖改用 `RemoveAll + Add`；P0-4 健康检查显式作用域；P0-5 启动自检两条不变量 | `Api/Program.cs`、`Worker/Program.cs`、`WorkerInfrastructureExtensions.cs`、`DocumentsServiceCollectionExtensions.cs`、`IdentityServiceCollectionExtensions.cs`、`PlatformServiceCollectionExtensions.cs`、`AiServiceCollectionExtensions.cs`、`AiKnowledgeDocumentIntegrationExtensions.cs`、`LazyDatabaseHealthCheck.cs`、`AiVectorStoreHealthCheck.cs`、`PersistenceServiceCollectionExtensions.cs`、`AiKnowledgeModule.cs` |
-| 第 2 批（P1） | `IServiceProvider` 收敛；可空依赖必选化；手工工厂测试；值对象契约注释/`InstallOptions` 收敛；新增宿主组合根 DI 契约测试并修正 `DiSmokeTests` 校验开关 | `OpenAiRerankClient.cs`、`AiKnowledgeOpsQueryHandlers.cs`、`LocalOssStorageProvider.cs`、`OssStorageStartupDiagnostics.cs`、`AiUsageRecorder.cs`、`InstallExtensions.cs`、`InstallStateStore.cs`、`tests/MudAdmin.IntegrationTests/Workers/*` |
-| 第 3 批（P2） | 组合根提取；`backend/AGENTS.md` 增补 DI 硬约束；ArchTests 服务定位白名单扩展；释放幂等测试 | `backend/AGENTS.md`、宿主 Composition 扩展、`tests/MudAdmin.ArchTests` |
+| 第 2 批（P1） | `IServiceProvider` 收敛；可空依赖必选化；手工工厂测试；值对象契约注释/`InstallOptions` 收敛；新增宿主组合根 DI 契约测试并修正 `DiSmokeTests` 校验开关     | `OpenAiRerankClient.cs`、`AiKnowledgeOpsQueryHandlers.cs`、`LocalOssStorageProvider.cs`、`OssStorageStartupDiagnostics.cs`、`AiUsageRecorder.cs`、`InstallExtensions.cs`、`InstallStateStore.cs`、`tests/MudAdmin.IntegrationTests/Workers/*`                                                                                                                                                                                  |
+| 第 3 批（P2） | 组合根提取；`backend/AGENTS.md` 增补 DI 硬约束；ArchTests 服务定位白名单扩展；释放幂等测试                                                                | `backend/AGENTS.md`、宿主 Composition 扩展、`tests/MudAdmin.ArchTests`                                                                                                                                                                                                                                                                                                                                                         |
 
 ### 5.2 验收命令（与仓库门禁一致）
 
@@ -488,35 +489,35 @@ dotnet test tests/MudAdmin.ArchTests
 
 ## 六、附：关键证据索引
 
-| 主题 | 位置 |
-| --- | --- |
-| Api 容器校验 | `backend/hosts/MudAdmin.Api/Program.cs:74-79` |
-| Worker 容器校验 | `backend/hosts/MudAdmin.Worker/Program.cs:57-62` |
-| Web 基础设施组合 | `backend/hosts/MudAdmin.Api/Composition/WebInfrastructureExtensions.cs:23-40` |
-| 执行端组合根与 Null 兜底 | `backend/framework/MudAdmin.Hosting/WorkerInfrastructureExtensions.cs:38-119` |
-| Application 装配与可选端口 | `backend/framework/MudAdmin.Application/ApplicationExtensions.cs:27-75` |
-| Ai 装配与 Replace | `backend/framework/MudAdmin.Ai/AiServiceCollectionExtensions.cs:30-212` |
-| Documents 装配 | `backend/framework/MudAdmin.Documents/DocumentsServiceCollectionExtensions.cs:27-87` |
-| Identity 装配 | `backend/framework/MudAdmin.Identity/IdentityServiceCollectionExtensions.cs:16-50` |
-| Platform 装配 | `backend/framework/MudAdmin.Platform/PlatformServiceCollectionExtensions.cs:33-106` |
-| Storage 装配 | `backend/framework/MudAdmin.Platform.Storage/StorageServiceCollectionExtensions.cs:19-52` |
-| Redis 装配 | `backend/framework/MudAdmin.Caching.Redis/CachingServiceCollectionExtensions.cs:19-49` |
-| FreeSql 装配与解环 | `backend/framework/MudAdmin.Persistence.FreeSql/Persistence/FreeSqlConfigurator.cs:41-100` |
-| 调度单/多切片装配 | `backend/framework/MudAdmin.Platform.Scheduling/Composition/SchedulingExtensions.cs:9-140`、`MultiSchedulerExtensions.cs:9-156` |
-| 镜像调度器与聚合 | `backend/framework/MudAdmin.Platform.Scheduling/Management/SchedulerMirror.cs:16-50`、`AggregatingJobScheduler.cs:7-194` |
-| 安装与种子装配 | `backend/framework/MudAdmin.Install/InstallExtensions.cs:21-98`、`backend/framework/MudAdmin.Seeding/SeedingServiceCollectionExtensions.cs:13-27` |
-| 模块装配 | `backend/modules/AIKnowledge/Core/AiKnowledgeModule.cs:30-106`、`DocumentLibraryModule.cs:24-46`、`WorkflowModule.cs:40-173`、`DemoModule.cs:19-23` |
-| 重复的文档读者 | `backend/hosts/MudAdmin.Worker/Program.cs:90,92`、`backend/modules/AIKnowledge/Core/AiKnowledgeDocumentIntegrationExtensions.cs:18-24` |
-| 消息服务重复与行为分裂 | `backend/framework/MudAdmin.Hosting/WorkerInfrastructureExtensions.cs:114-115`、`backend/hosts/MudAdmin.Api/Program.cs:214-216`、`backend/modules/AIKnowledge/Core/Application/Indexing/Stages/IndexProgressReporter.cs:15,54` |
-| 健康检查根/作用域解析 | `backend/framework/MudAdmin.Persistence.FreeSql/Health/LazyDatabaseHealthCheck.cs:10-25`、`backend/modules/AIKnowledge/Core/AiVectorStoreHealthCheck.cs:11-13` |
-| 幂等通知发布器 | `backend/framework/MudAdmin.Persistence.FreeSql/Persistence/Inbox/IdempotentNotificationPublisher.cs:22-34` |
-| Redis 重连处理器根解析 | `backend/framework/MudAdmin.Caching.Redis/RedisConnectionReloader.cs:192-209` |
-| 服务定位 | `backend/framework/MudAdmin.Ai/Models/OpenAiRerankClient.cs:30-35`、`backend/modules/AIKnowledge/Core/Persistence/AiVectorStoreResolver.cs:9-27`、`backend/modules/AIKnowledge/Core/ReadModels/AiKnowledgeOpsQueryHandlers.cs:296-310`、`backend/modules/Workflow/Core/WorkflowModule.cs:107-108,146-148,179-192` |
-| 根容器解析与启动自检 | `backend/hosts/MudAdmin.Api/Program.cs:222-230,314`、`backend/hosts/MudAdmin.Worker/Program.cs:120-131` |
-| 现有冒烟测试缺口 | `backend/tests/MudAdmin.IntegrationTests/Workers/DiSmokeTests.cs:37-38,198-199`、`backend/tests/MudAdmin.IntegrationTests/Workers/MergedWorkerDiSmokeTests.cs:19-31` |
-| 宿主组合根（实施后） | `backend/hosts/MudAdmin.Api/Composition/ApiCompositionExtensions.cs`、`backend/hosts/MudAdmin.Worker/Composition/WorkerCompositionExtensions.cs` |
-| 启动期不变量自检 | `backend/framework/MudAdmin.Hosting/Hosting/HostCompositionGuard.cs`、两宿主 `Program.cs` 的 `ValidateDiInvariants()` 调用 |
-| 组合级 DI 契约测试 | `backend/tests/MudAdmin.IntegrationTests/Workers/HostCompositionDiTests.cs` |
-| 多别名释放幂等测试 | `backend/tests/MudAdmin.IntegrationTests/Dispose/MultiAliasDisposeTests.cs` |
-| 服务定位白名单门禁 | `backend/tests/MudAdmin.ArchTests/ServiceProviderInjectionArchitectureTests.cs` |
-| DI 硬约束条目 | `backend/AGENTS.md` §依赖注入治理 |
+| 主题                       | 位置                                                                                                                                                                                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Api 容器校验               | `backend/hosts/MudAdmin.Api/Program.cs:74-79`                                                                                                                                                                                                                                                                     |
+| Worker 容器校验            | `backend/hosts/MudAdmin.Worker/Program.cs:57-62`                                                                                                                                                                                                                                                                  |
+| Web 基础设施组合           | `backend/hosts/MudAdmin.Api/Composition/WebInfrastructureExtensions.cs:23-40`                                                                                                                                                                                                                                     |
+| 执行端组合根与 Null 兜底   | `backend/framework/MudAdmin.Hosting/WorkerInfrastructureExtensions.cs:38-119`                                                                                                                                                                                                                                     |
+| Application 装配与可选端口 | `backend/framework/MudAdmin.Application/ApplicationExtensions.cs:27-75`                                                                                                                                                                                                                                           |
+| Ai 装配与 Replace          | `backend/framework/MudAdmin.AI/AiServiceCollectionExtensions.cs:30-212`                                                                                                                                                                                                                                           |
+| Documents 装配             | `backend/framework/MudAdmin.Documents/DocumentsServiceCollectionExtensions.cs:27-87`                                                                                                                                                                                                                              |
+| Identity 装配              | `backend/framework/MudAdmin.Identity/IdentityServiceCollectionExtensions.cs:16-50`                                                                                                                                                                                                                                |
+| Platform 装配              | `backend/framework/MudAdmin.Platform/PlatformServiceCollectionExtensions.cs:33-106`                                                                                                                                                                                                                               |
+| Storage 装配               | `backend/framework/MudAdmin.Platform.Storage/StorageServiceCollectionExtensions.cs:19-52`                                                                                                                                                                                                                         |
+| Redis 装配                 | `backend/framework/MudAdmin.Caching.Redis/CachingServiceCollectionExtensions.cs:19-49`                                                                                                                                                                                                                            |
+| FreeSql 装配与解环         | `backend/framework/MudAdmin.Persistence.FreeSql/Persistence/FreeSqlConfigurator.cs:41-100`                                                                                                                                                                                                                        |
+| 调度单/多切片装配          | `backend/framework/MudAdmin.Platform.Scheduling/Composition/SchedulingExtensions.cs:9-140`、`MultiSchedulerExtensions.cs:9-156`                                                                                                                                                                                   |
+| 镜像调度器与聚合           | `backend/framework/MudAdmin.Platform.Scheduling/Management/SchedulerMirror.cs:16-50`、`AggregatingJobScheduler.cs:7-194`                                                                                                                                                                                          |
+| 安装与种子装配             | `backend/framework/MudAdmin.Install/InstallExtensions.cs:21-98`、`backend/framework/MudAdmin.Seeding/SeedingServiceCollectionExtensions.cs:13-27`                                                                                                                                                                 |
+| 模块装配                   | `backend/modules/AIKnowledge/Core/AiKnowledgeModule.cs:30-106`、`DocumentLibraryModule.cs:24-46`、`WorkflowModule.cs:40-173`、`DemoModule.cs:19-23`                                                                                                                                                               |
+| 重复的文档读者             | `backend/hosts/MudAdmin.Worker/Program.cs:90,92`、`backend/modules/AIKnowledge/Core/AiKnowledgeDocumentIntegrationExtensions.cs:18-24`                                                                                                                                                                            |
+| 消息服务重复与行为分裂     | `backend/framework/MudAdmin.Hosting/WorkerInfrastructureExtensions.cs:114-115`、`backend/hosts/MudAdmin.Api/Program.cs:214-216`、`backend/modules/AIKnowledge/Core/Application/Indexing/Stages/IndexProgressReporter.cs:15,54`                                                                                    |
+| 健康检查根/作用域解析      | `backend/framework/MudAdmin.Persistence.FreeSql/Health/LazyDatabaseHealthCheck.cs:10-25`、`backend/modules/AIKnowledge/Core/AiVectorStoreHealthCheck.cs:11-13`                                                                                                                                                    |
+| 幂等通知发布器             | `backend/framework/MudAdmin.Persistence.FreeSql/Persistence/Inbox/IdempotentNotificationPublisher.cs:22-34`                                                                                                                                                                                                       |
+| Redis 重连处理器根解析     | `backend/framework/MudAdmin.Caching.Redis/RedisConnectionReloader.cs:192-209`                                                                                                                                                                                                                                     |
+| 服务定位                   | `backend/framework/MudAdmin.AI/Models/OpenAiRerankClient.cs:30-35`、`backend/modules/AIKnowledge/Core/Persistence/AiVectorStoreResolver.cs:9-27`、`backend/modules/AIKnowledge/Core/ReadModels/AiKnowledgeOpsQueryHandlers.cs:296-310`、`backend/modules/Workflow/Core/WorkflowModule.cs:107-108,146-148,179-192` |
+| 根容器解析与启动自检       | `backend/hosts/MudAdmin.Api/Program.cs:222-230,314`、`backend/hosts/MudAdmin.Worker/Program.cs:120-131`                                                                                                                                                                                                           |
+| 现有冒烟测试缺口           | `backend/tests/MudAdmin.IntegrationTests/Workers/DiSmokeTests.cs:37-38,198-199`、`backend/tests/MudAdmin.IntegrationTests/Workers/MergedWorkerDiSmokeTests.cs:19-31`                                                                                                                                              |
+| 宿主组合根（实施后）       | `backend/hosts/MudAdmin.Api/Composition/ApiCompositionExtensions.cs`、`backend/hosts/MudAdmin.Worker/Composition/WorkerCompositionExtensions.cs`                                                                                                                                                                  |
+| 启动期不变量自检           | `backend/framework/MudAdmin.Hosting/Hosting/HostCompositionGuard.cs`、两宿主 `Program.cs` 的 `ValidateDiInvariants()` 调用                                                                                                                                                                                        |
+| 组合级 DI 契约测试         | `backend/tests/MudAdmin.IntegrationTests/Workers/HostCompositionDiTests.cs`                                                                                                                                                                                                                                       |
+| 多别名释放幂等测试         | `backend/tests/MudAdmin.IntegrationTests/Dispose/MultiAliasDisposeTests.cs`                                                                                                                                                                                                                                       |
+| 服务定位白名单门禁         | `backend/tests/MudAdmin.ArchTests/ServiceProviderInjectionArchitectureTests.cs`                                                                                                                                                                                                                                   |
+| DI 硬约束条目              | `backend/AGENTS.md` §依赖注入治理                                                                                                                                                                                                                                                                                 |

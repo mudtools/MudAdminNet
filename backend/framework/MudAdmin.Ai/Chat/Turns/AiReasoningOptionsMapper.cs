@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 推理档位映射（纯函数）：模型推理配置 → <see cref="ReasoningOptions"/>。

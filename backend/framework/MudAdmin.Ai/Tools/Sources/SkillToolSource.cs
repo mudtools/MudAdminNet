@@ -1,16 +1,12 @@
 using System.Globalization;
 
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
-using MudAdmin.Domain.AI;
-using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 技能工具来源：按发布快照冻结的版本 ID 精确读取启用行；

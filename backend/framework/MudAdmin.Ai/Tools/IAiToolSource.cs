@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 工具来源：只负责产出某一类工具条目（描述符 + 运行期函数），不参与授权与预算裁决；

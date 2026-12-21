@@ -1,13 +1,12 @@
-using Quartz;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
-using MudAdmin.Domain.AI;
-namespace MudAdmin.Ai.Automation;
+
+using Quartz;
+namespace MudAdmin.AI.Automation;
 
 /// <summary>
 /// AI 智能体自动运行触发器（docs/需求说明-05-AI.md）：
@@ -17,7 +16,7 @@ namespace MudAdmin.Ai.Automation;
 /// 因此本执行器不得登记进系统任务切片清单（否则会退化为全局周期空跑）。
 /// </para>
 /// </summary>
-[JobExecutor(AiAgentRunExecutor.ExecutorName, Group = "mudadmin", Description = "触发 AI 智能体自动运行",
+[JobExecutor(ExecutorName, Group = "mudadmin", Description = "触发 AI 智能体自动运行",
     CustomSchedulable = true, ParamsRequired = true, ParamsHint = "目标智能体 + 任务提示词 + 运行约束",
     ParamsSchema = AiAgentRunTaskSchema.Json)]
 public sealed partial class AiAgentRunExecutor(

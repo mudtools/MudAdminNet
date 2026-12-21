@@ -5,13 +5,13 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Ai.Serialization;
+using MudAdmin.AI.Serialization;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Workflow;
+namespace MudAdmin.AI.Workflow;
 
 /// <summary>
 /// 表单结构 AI 生成（表单设计器「AI 生成」入口）：

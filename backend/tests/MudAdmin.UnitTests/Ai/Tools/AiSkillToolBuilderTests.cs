@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.UnitTests.Ai.Tools;

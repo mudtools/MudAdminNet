@@ -6,7 +6,7 @@ namespace MudAdmin.Application.Ai.Ports;
 /// AI 额度解析端口：对某「用户 + 部门 + 角色集合」× 某模型，按
 /// 「用户直配 → 组织/授权层取严（部门链就近 + 全部角色）→ 全局默认 → 模型默认」解析生效上限。
 /// <para>
-/// 实现位于 <c>MudAdmin.Ai</c>（进程内短 TTL 缓存 + 变更广播失效）；角色来自会话快照，解析不查目录。
+/// 实现位于 <c>MudAdmin.AI</c>（进程内短 TTL 缓存 + 变更广播失效）；角色来自会话快照，解析不查目录。
 /// </para>
 /// </summary>
 public interface IAiQuotaResolver

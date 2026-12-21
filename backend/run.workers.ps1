@@ -2,7 +2,7 @@
 #
 # Usage: run.workers.ps1 - choose one worker deployment shape:
 #   [1] Merged:  mergedworker\MudAdmin.Worker.exe (Job + AI combined executor)
-#   [2] Split:   jobworker\MudAdmin.JobWorker.exe + aiworker\MudAdmin.AiWorker.exe
+#   [2] Split:   jobworker\MudAdmin.JobWorker.exe + aiworker\MudAdmin.AIWorker.exe
 # Both shapes share the same scheduling semantics; run only ONE of them,
 # running both would trigger every job twice.
 #
@@ -31,7 +31,7 @@ $env:Jwt__IssuerSigningKey = 'dev-only-jwt-signing-key-do-not-use-in-production-
 $targets = @(
     @{ Name = 'mergedworker\MudAdmin.Worker.exe';     Exe = (Join-Path $MergedDir 'MudAdmin.Worker.exe') },
     @{ Name = 'jobworker\MudAdmin.JobWorker.exe';     Exe = (Join-Path $JobDir    'MudAdmin.JobWorker.exe') },
-    @{ Name = 'aiworker\MudAdmin.AiWorker.exe';       Exe = (Join-Path $AiDir     'MudAdmin.AiWorker.exe') }
+    @{ Name = 'aiworker\MudAdmin.AIWorker.exe';       Exe = (Join-Path $AiDir     'MudAdmin.AIWorker.exe') }
 )
 $missing = @($targets | Where-Object { -not (Test-Path $_.Exe) })
 if ($missing.Count -gt 0) {
@@ -44,7 +44,7 @@ if ($missing.Count -gt 0) {
 Write-Host ''
 Write-Host 'Select worker deployment shape:'
 Write-Host '  [1] Merged  MudAdmin.Worker.exe            (mergedworker, Job + AI combined)'
-Write-Host '  [2] Split   MudAdmin.JobWorker.exe + MudAdmin.AiWorker.exe  (two windows)'
+Write-Host '  [2] Split   MudAdmin.JobWorker.exe + MudAdmin.AIWorker.exe  (two windows)'
 do {
     $shape = Read-Host 'Enter 1 or 2'
 } until ($shape -in '1', '2')
@@ -71,7 +71,7 @@ else {
     Write-Host 'Install config copied. Starting JobWorker and AiWorker in separate windows ...'
     Start-Process -FilePath (Join-Path $JobDir 'MudAdmin.JobWorker.exe') `
         -ArgumentList '--environment', 'Local' -WorkingDirectory $JobDir
-    Start-Process -FilePath (Join-Path $AiDir 'MudAdmin.AiWorker.exe') `
+    Start-Process -FilePath (Join-Path $AiDir 'MudAdmin.AIWorker.exe') `
         -ArgumentList '--environment', 'Local' -WorkingDirectory $AiDir
     Write-Host 'Both workers started in their own windows; closing a window stops that process.'
 }

@@ -11,7 +11,7 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -34,7 +34,7 @@ public sealed record AiAgentRunOutcome(
 /// 加载任务策略与已发布快照 → 合成运行身份 → 驱动会话 → 裁决提案 → 预算记账 → 终态落库与结果投递。
 /// <para>
 /// 落点在 <c>MudAdmin.Api</c> 宿主：运行身份必须复用 Identity 的 <see cref="ILoginUserBuilder"/>，
-/// 而适配器矩阵不允许 <c>MudAdmin.Ai</c> 引用 Identity；Application 层同理不得引用适配器。
+/// 而适配器矩阵不允许 <c>MudAdmin.AI</c> 引用 Identity；Application 层同理不得引用适配器。
 /// </para>
 /// </summary>
 public sealed partial class AiAgentRunEngine(

@@ -4,8 +4,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Recommendation;
+using MudAdmin.AI;
+using MudAdmin.AI.Recommendation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 

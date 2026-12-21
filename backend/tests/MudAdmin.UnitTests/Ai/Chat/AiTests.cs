@@ -17,10 +17,10 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Chat;
-using MudAdmin.Ai.Chat.Turns;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Chat;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
@@ -980,13 +980,13 @@ public class AiTests
         }
     }
 
-/// <summary>摘要器桩：默认永不产出（走规则拼接回退）</summary>
-private sealed class NeverSummarizer : IAiContextSummarizer
-{
-public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-int? maxChars = null, CancellationToken ct = default)
-=> Task.FromResult<string?>(null);
-}
+    /// <summary>摘要器桩：默认永不产出（走规则拼接回退）</summary>
+    private sealed class NeverSummarizer : IAiContextSummarizer
+    {
+        public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
+        int? maxChars = null, CancellationToken ct = default)
+        => Task.FromResult<string?>(null);
+    }
 
     private static AiChatRequest Request(string? sessionId = null, params string[] contents)
         => new(sessionId, contents.Select(text => new AiChatMessage("user", text)).ToList(), null);
@@ -2356,21 +2356,21 @@ int? maxChars = null, CancellationToken ct = default)
 
     // ── 上下文摘要压缩 ────────────────────────────────────
 
-private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
-{
-public int Calls { get; private set; }
+    private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
+    {
+        public int Calls { get; private set; }
 
-/// <summary>每次调用的摘要硬上限（null = 未传）</summary>
-public List<int?> MaxChars { get; } = [];
+        /// <summary>每次调用的摘要硬上限（null = 未传）</summary>
+        public List<int?> MaxChars { get; } = [];
 
-public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-int? maxChars = null, CancellationToken ct = default)
-{
-Calls++;
-MaxChars.Add(maxChars);
-return Task.FromResult(result);
-}
-}
+        public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
+        int? maxChars = null, CancellationToken ct = default)
+        {
+            Calls++;
+            MaxChars.Add(maxChars);
+            return Task.FromResult(result);
+        }
+    }
 
     [Fact]
     public async Task E5_存在被裁剪历史时应生成摘要并落库缓存()
@@ -2775,45 +2775,45 @@ return Task.FromResult(result);
 
     // ── 记忆召回包装槽位─────────────
 
-[Fact]
-public async Task W4_记忆召回包装应走平台槽位并在缺失时回退内置()
-{
-    var chat = new RecordingChatClient();
-    var provider = new StubPromptSlotProvider { Result = "自定义记忆包装措辞" };
-    var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
-    memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
-        .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
+    [Fact]
+    public async Task W4_记忆召回包装应走平台槽位并在缺失时回退内置()
+    {
+        var chat = new RecordingChatClient();
+        var provider = new StubPromptSlotProvider { Result = "自定义记忆包装措辞" };
+        var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
+        memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+            .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
 
-    await Client(chat, promptSlotProvider: provider, memoryRetriever: memoryRetriever,
-            memory: new AiMemoryOptions { Enabled = true })
-        .ChatAsync(Request(null, "这个问题怎么回答"));
+        await Client(chat, promptSlotProvider: provider, memoryRetriever: memoryRetriever,
+                memory: new AiMemoryOptions { Enabled = true })
+            .ChatAsync(Request(null, "这个问题怎么回答"));
 
-    Assert.Contains(AiPromptSlots.MemoryRecall, provider.ResolvedKeys);
-    Assert.Contains(chat.Calls[0], message =>
-        message.Role == ChatRole.System
-        && message.Text.StartsWith("自定义记忆包装措辞", StringComparison.Ordinal)
-        && message.Text.Contains("[fact] 回答先给结论"));
-}
+        Assert.Contains(AiPromptSlots.MemoryRecall, provider.ResolvedKeys);
+        Assert.Contains(chat.Calls[0], message =>
+            message.Role == ChatRole.System
+            && message.Text.StartsWith("自定义记忆包装措辞", StringComparison.Ordinal)
+            && message.Text.Contains("[fact] 回答先给结论"));
+    }
 
-[Fact]
-public async Task W4_槽位不可用时记忆包装应回退内置正文()
-{
-    var chat = new RecordingChatClient();
-    var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
-    memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
-        .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
+    [Fact]
+    public async Task W4_槽位不可用时记忆包装应回退内置正文()
+    {
+        var chat = new RecordingChatClient();
+        var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
+        memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+            .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
 
-    await Client(chat, promptSlotProvider: new StubPromptSlotProvider(), memoryRetriever: memoryRetriever,
-            memory: new AiMemoryOptions { Enabled = true })
-        .ChatAsync(Request(null, "这个问题怎么回答"));
+        await Client(chat, promptSlotProvider: new StubPromptSlotProvider(), memoryRetriever: memoryRetriever,
+                memory: new AiMemoryOptions { Enabled = true })
+            .ChatAsync(Request(null, "这个问题怎么回答"));
 
-    Assert.Contains(chat.Calls[0], message =>
-        message.Role == ChatRole.System
-        && message.Text.StartsWith(AiPromptSlots.BuiltIn(AiPromptSlots.MemoryRecall),
-            StringComparison.Ordinal));
-}
+        Assert.Contains(chat.Calls[0], message =>
+            message.Role == ChatRole.System
+            && message.Text.StartsWith(AiPromptSlots.BuiltIn(AiPromptSlots.MemoryRecall),
+                StringComparison.Ordinal));
+    }
 
-// ── 多模态附件与显式同意 ─────────────
+    // ── 多模态附件与显式同意 ─────────────
 
     /// <summary>固定返回一组已解析附件（验证装配与落库口径，不触达真实 OSS）</summary>
     private sealed class FixedAttachmentLoader(IReadOnlyList<AiResolvedAttachment> result) : IAiAttachmentContentLoader

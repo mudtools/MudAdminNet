@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Usage;
+namespace MudAdmin.AI.Usage;
 
 /// <summary>
 /// 非对话模型调用的用量记录：尽力而为，写失败只告警，绝不影响索引/检索结果。

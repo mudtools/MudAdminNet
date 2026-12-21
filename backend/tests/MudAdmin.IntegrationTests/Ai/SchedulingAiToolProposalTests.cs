@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Mediator;
+
 using Microsoft.Extensions.Options;
 
 using NSubstitute;
@@ -15,9 +16,9 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Scheduling;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Scheduling;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.IntegrationTests.Ai;

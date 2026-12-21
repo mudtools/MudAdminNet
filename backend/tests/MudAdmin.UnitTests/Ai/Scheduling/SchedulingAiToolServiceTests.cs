@@ -6,9 +6,9 @@ using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
-using MudAdmin.Ai;
-using MudAdmin.Ai.Scheduling;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Scheduling;
+using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.Monitor;

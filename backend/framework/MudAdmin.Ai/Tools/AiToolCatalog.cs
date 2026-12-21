@@ -3,12 +3,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Ai.Scheduling;
-using MudAdmin.Ai.Workflow;
+using MudAdmin.AI.Scheduling;
+using MudAdmin.AI.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// AI 工具目录：工具来源的唯一合并、可见性与授权裁决点。

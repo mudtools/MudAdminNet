@@ -84,7 +84,7 @@ public sealed class ConfigConsumptionArchitectureTests
             Path.Combine(ArchScan.BackendRoot, "modules"),
             Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.Api"),
             Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.JobWorker"),
-            Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.AiWorker"),
+            Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.AIWorker"),
             Path.Combine(ArchScan.BackendRoot, "hosts", "MudAdmin.Worker")
         ];
         var offenders = new List<string>();
@@ -243,7 +243,7 @@ public sealed class ConfigConsumptionArchitectureTests
     {
         yield return Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json");
         yield return Path.Combine(root, "backend", "hosts", "MudAdmin.JobWorker", "appsettings.json");
-        yield return Path.Combine(root, "backend", "hosts", "MudAdmin.AiWorker", "appsettings.json");
+        yield return Path.Combine(root, "backend", "hosts", "MudAdmin.AIWorker", "appsettings.json");
         yield return Path.Combine(root, "backend", "hosts", "MudAdmin.Worker", "appsettings.json");
     }
 

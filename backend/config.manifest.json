@@ -9,25 +9,19 @@
           "section": "Outbox",
           "level": "decision",
           "consumer": "DomainEventOutboxOptions → Outbox 中继开关（false=中继停跑，事件仅靠提交后立即派发，进程崩溃即丢）；其余派发/重试/清理参数为可靠性机制内部调优，默认值见类定义",
-          "keys": [
-            "RelayEnabled"
-          ]
+          "keys": ["RelayEnabled"]
         },
         {
           "section": "Encryption",
           "level": "decision",
           "consumer": "EncryptionOptions → EncryptorManager（Api 与执行端必须同构；Enabled=true 且缺 Password 时拒绝启动；默认算法 AES+BASE64 为类默认，运维无需调整）",
-          "keys": [
-            "Enabled"
-          ]
+          "keys": ["Enabled"]
         },
         {
           "section": "Display",
           "level": "decision",
           "consumer": "DisplayOptions → 时间/时区管线（Excel 单元格与文件名、Cron 解释、工作流定时等待共用）；写错会整体偏移",
-          "keys": [
-            "TimeZone"
-          ]
+          "keys": ["TimeZone"]
         },
         {
           "section": "Retention",
@@ -63,9 +57,7 @@
           "section": "Workflow",
           "level": "decision",
           "consumer": "RemoteOptionSourceOptions → HttpRemoteOptionSource（表单远程数据源登记表：键=sourceKey，设计器与运行时只引用 sourceKey）；WorkflowStartScopeOptions → WorkflowStartAuthorizer（未配置发起范围时的默认策略）",
-          "keys": [
-            "StartScope:UnconfiguredPolicy"
-          ],
+          "keys": ["StartScope:UnconfiguredPolicy"],
           "dynamic": "Form:OptionSources"
         },
         {
@@ -83,9 +75,7 @@
           "section": "Observability",
           "level": "decision",
           "consumer": "ObservabilityOptions → OTel 装配（只采集不导出为默认；OTLP 端点只由 OTEL_EXPORTER_OTLP_ENDPOINT 注入，不落文件）",
-          "keys": [
-            "Enabled"
-          ]
+          "keys": ["Enabled"]
         },
         {
           "section": "Logs",
@@ -149,46 +139,31 @@
           "section": "Scheduling",
           "level": "decision",
           "consumer": "SchedulingOptions → ConfigConsistencyValidator 与 JobSchedulerBootstrap：InstanceRegistry=Redis 才参与多实例心跳分片；Broadcast:Transport=RabbitMQ 才能跨实例广播（Profile=Cluster 时由启动自检强制三键齐备）",
-          "keys": [
-            "InstanceRegistry",
-            "Broadcast:Transport"
-          ]
+          "keys": ["InstanceRegistry", "Broadcast:Transport"]
         },
         {
           "section": "Scheduling",
           "level": "wiring",
           "consumer": "SchedulingOptions → Quartz 装配；UseAdoStore 决定是否落 AdoJobStore，禁止修改（三宿主必须同值，改错会让管理端与执行端看到两套任务表、管理面降级为只读）",
-          "keys": [
-            "UseAdoStore"
-          ]
+          "keys": ["UseAdoStore"]
         },
         {
           "section": "SchedulingSlices",
           "level": "wiring",
           "consumer": "SchedulingOptions.Jobs → JobSchedulerBootstrap / SchedulingOptionsValidator；任务清单唯一来源，宿主只声明用哪个切片（禁止修改：删项会让对应任务停摆，改 Type 会因找不到执行器拒绝启动，改 Cron 会改变清理时间窗）",
-          "keys": [
-            "Job:Jobs",
-            "Ai:Jobs"
-          ]
+          "keys": ["Job:Jobs", "Ai:Jobs"]
         },
         {
           "section": "Oss",
           "level": "wiring",
           "consumer": "OssOptions → LocalOssStorageProvider / StoredFileReader；禁止修改（PublicBase 必须与静态文件映射一致，RootPath 必须让 Api 与执行端解析到同一物理目录，改错会导致上传成功但下载 404 或知识索引读不到原文件）",
-          "keys": [
-            "RootPath",
-            "PublicBase"
-          ]
+          "keys": ["RootPath", "PublicBase"]
         },
         {
           "section": "Mqtt",
           "level": "decision",
           "consumer": "MqttOptions → MqttConnection（Enabled=true 时 Host 必填，空值拒绝启动；ClientId/Subscriptions 由各宿主声明）",
-          "keys": [
-            "Enabled",
-            "Host",
-            "Port"
-          ]
+          "keys": ["Enabled", "Host", "Port"]
         }
       ]
     },
@@ -200,33 +175,25 @@
           "section": "Jwt",
           "level": "decision",
           "consumer": "JwtOptions → JwtTokenService / JwtBearer 校验（仅开发：生产由 Jwt__IssuerSigningKey 注入，仓库内密钥不得进发布产物）",
-          "keys": [
-            "IssuerSigningKey"
-          ]
+          "keys": ["IssuerSigningKey"]
         },
         {
           "section": "Encryption",
           "level": "decision",
           "consumer": "EncryptionOptions → EncryptorManager（仅开发口令；生产由 Encryption__Password 注入）",
-          "keys": [
-            "Password"
-          ]
+          "keys": ["Password"]
         },
         {
           "section": "Scheduling",
           "level": "wiring",
           "consumer": "SchedulingOptions → Quartz 装配（仅开发：落 AdoJobStore 以便本地调试持久化调度；生产由部署注入，禁止修改：改错会与宿主基线重复声明）",
-          "keys": [
-            "UseAdoStore"
-          ]
+          "keys": ["UseAdoStore"]
         },
         {
           "section": "Oss",
           "level": "wiring",
           "consumer": "OssOptions → LocalOssStorageProvider（仅开发：三宿主内容根相同，相对路径统一解析到 backend/data/upload；分目录部署必须注入相同绝对路径，禁止修改：改错会让三宿主落盘目录错位）",
-          "keys": [
-            "RootPath"
-          ]
+          "keys": ["RootPath"]
         }
       ]
     },
@@ -238,10 +205,7 @@
           "section": "Web",
           "level": "decision",
           "consumer": "WebOptions → Api/Program.cs（HttpsRedirection 由反向代理终止时置 false；KnownProxies 为空则忽略 XFF，网关部署必须登记）",
-          "keys": [
-            "HttpsRedirection",
-            "KnownProxies"
-          ]
+          "keys": ["HttpsRedirection", "KnownProxies"]
         },
         {
           "section": "Cors",
@@ -261,148 +225,103 @@
           "section": "Xss",
           "level": "decision",
           "consumer": "XssOptions → XssMiddleware（MaxBodyBytes=4MB 为有意放宽，超出部分不清洗；SSE 端点由 [SkipXss] 豁免）",
-          "keys": [
-            "Enabled",
-            "ExcludePaths",
-            "MaxBodyBytes"
-          ]
+          "keys": ["Enabled", "ExcludePaths", "MaxBodyBytes"]
         },
         {
           "section": "Sms",
           "level": "decision",
           "consumer": "SmsOptions → SmsSenderRouter（Enabled=true 且无可用账号时拒绝启动；账号/模板只由部署注入 Sms__Configs__*）",
-          "keys": [
-            "Enabled"
-          ]
+          "keys": ["Enabled"]
         },
         {
           "section": "Localization",
           "level": "decision",
           "consumer": "LocalizationOptions → 多语言资源解析（DefaultCulture 必须是 SupportedCultures 之一）",
-          "keys": [
-            "Enabled",
-            "DefaultCulture",
-            "SupportedCultures"
-          ]
+          "keys": ["Enabled", "DefaultCulture", "SupportedCultures"]
         },
         {
           "section": "FreeSql",
           "level": "decision",
           "consumer": "FreeSqlOptions → FreeSqlConfigurator（读写分离开关；从库连接串只由 FreeSql__SlaveConnectionString 注入，开关打开但串为空时告警）",
-          "keys": [
-            "SlaveEnabled"
-          ]
+          "keys": ["SlaveEnabled"]
         },
         {
           "section": "Deployment",
           "level": "decision",
           "consumer": "DeploymentOptions → ConfigConsistencyValidator（Single/ApiOnly/Cluster/Demo；Cluster 需 AdoStore+Redis 注册+RabbitMQ 广播三键齐备；Demo 强制 Auth:CaptchaEnabled=true 与 RateLimit:Enabled=true，并由 DemoSiteGuardHostedService 断言共享账号授权未越界）",
-          "keys": [
-            "Profile"
-          ]
+          "keys": ["Profile"]
         },
         {
           "section": "Auth",
           "level": "decision",
           "consumer": "AuthOptions → TokenService / PasswordAuthStrategy（验证码唯一开关；渲染参数见 Captcha 节）",
-          "keys": [
-            "CaptchaEnabled"
-          ]
+          "keys": ["CaptchaEnabled"]
         },
         {
           "section": "ClientCheck",
           "level": "decision",
           "consumer": "ClientCheckOptions → ClientCheckMiddleware（FailOpen=true 表示策略读取失败时放行，仅应急用）",
-          "keys": [
-            "FailOpen"
-          ]
+          "keys": ["FailOpen"]
         },
         {
           "section": "Captcha",
           "level": "decision",
           "consumer": "CaptchaOptions → CaptchaGenerator（Type=char 时 CharLength≥4；Type=math 时 NumberLength≥2，1 位算式候选空间可枚举）",
-          "keys": [
-            "Type",
-            "CharLength",
-            "NumberLength"
-          ]
+          "keys": ["Type", "CharLength", "NumberLength"]
         },
         {
           "section": "ApiDecrypt",
           "level": "decision",
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware（Enabled 为开关，PrivateKey 只由部署注入）",
-          "keys": [
-            "Enabled"
-          ]
+          "keys": ["Enabled"]
         },
         {
           "section": "ApiDecrypt",
           "level": "wiring",
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware；HeaderFlag 是前后端硬契约，禁止修改（改错会让所有加密请求解不开）",
-          "keys": [
-            "HeaderFlag"
-          ]
+          "keys": ["HeaderFlag"]
         },
         {
           "section": "Scheduling",
           "level": "wiring",
           "consumer": "SchedulingOptions → JobSchedulerBootstrap / AggregatingJobScheduler；禁止修改（ManageOnly=true 是本端不建触发器/不执行的唯一依据；SchedulerName/TablePrefix 必须与执行端一致才能读到同一套任务；InstanceId 是实例寻址键）",
-          "keys": [
-            "InstanceId",
-            "SchedulerName",
-            "TablePrefix",
-            "ManageOnly"
-          ]
+          "keys": ["InstanceId", "SchedulerName", "TablePrefix", "ManageOnly"]
         },
         {
           "section": "Message",
           "level": "decision",
           "consumer": "PushOptions → PushDispatcher（SSE；关闭后不订阅 Redis、不跑心跳，消息仍落库）",
-          "keys": [
-            "Enabled"
-          ]
+          "keys": ["Enabled"]
         },
         {
           "section": "Observability",
           "level": "wiring",
           "consumer": "ObservabilityOptions → OTel 装配；ServiceName 是资源标识，禁止修改（改错会让运维页/追踪按服务名聚合时对不上）",
-          "keys": [
-            "ServiceName"
-          ]
+          "keys": ["ServiceName"]
         },
         {
           "section": "Ip2Region",
           "level": "decision",
           "consumer": "IpLocationOptions → IP 归属地解析（xdb 缺失只降级为未知，不阻断启动）",
-          "keys": [
-            "Enabled",
-            "XdbPath",
-            "CachePolicy"
-          ]
+          "keys": ["Enabled", "XdbPath", "CachePolicy"]
         },
         {
           "section": "Mqtt",
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 是 broker 侧会话标识，禁止修改（重复会导致连接互踢）",
-          "keys": [
-            "ClientId"
-          ]
+          "keys": ["ClientId"]
         },
         {
           "section": "Mqtt",
           "level": "decision",
           "consumer": "MqttOptions → MQTT 订阅（设备注册主题是产品行为；Mqtt:Enabled=false 时只告警不阻断）",
-          "keys": [
-            "Subscriptions"
-          ]
+          "keys": ["Subscriptions"]
         },
         {
           "section": "NativePush",
           "level": "decision",
           "consumer": "NativePushOptions → FcmPushSender / ApnsPushSender（开启但未声明供应商拒绝启动；凭证仅由部署注入）",
-          "keys": [
-            "Enabled"
-          ]
+          "keys": ["Enabled"]
         },
         {
           "section": "NativePush",
@@ -420,19 +339,13 @@
           "section": "RateLimit",
           "level": "decision",
           "consumer": "RateLimitOptions → RateLimitMiddleware（ScalePercent 为压测/应急旋钮，100=原样，越界拒绝启动）",
-          "keys": [
-            "Enabled",
-            "ScalePercent"
-          ]
+          "keys": ["Enabled", "ScalePercent"]
         },
         {
           "section": "Seeds",
           "level": "decision",
           "consumer": "SeedsOptions → ModuleSeedSynchronizer（AutoSync=false 时新增菜单/字典不落库）",
-          "keys": [
-            "AutoSync",
-            "DisableOrphanedMenus"
-          ]
+          "keys": ["AutoSync", "DisableOrphanedMenus"]
         }
       ]
     },
@@ -444,19 +357,13 @@
           "section": "Cors",
           "level": "decision",
           "consumer": "CorsOptions → WebPipelineExtensions.AddCors（仅开发：本机直连前端；发布产物不携带本文件）",
-          "keys": [
-            "AllowAnyOrigin",
-            "AllowCredentials"
-          ]
+          "keys": ["AllowAnyOrigin", "AllowCredentials"]
         },
         {
           "section": "ApiDecrypt",
           "level": "decision",
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware（仅开发私钥，与前端 .env.development 配对；生产由 ApiDecrypt__PrivateKey 注入）",
-          "keys": [
-            "Enabled",
-            "PrivateKey"
-          ]
+          "keys": ["Enabled", "PrivateKey"]
         }
       ]
     },
@@ -468,34 +375,24 @@
           "section": "Scheduling",
           "level": "wiring",
           "consumer": "SchedulingOptions → AddMudAdminSchedulingMulti（Job 切片：mudadmin/QRTZ_）；禁止修改（与 AiWorker 的 mudadmin-ai/QRTZ_AI_ 必须互不相同，改错会让两个执行端抢同一批触发器；任务清单不在此声明，来自 SchedulingSlices:Job）",
-          "keys": [
-            "InstanceId",
-            "SchedulerName",
-            "TablePrefix",
-            "ManageOnly"
-          ]
+          "keys": ["InstanceId", "SchedulerName", "TablePrefix", "ManageOnly"]
         },
         {
           "section": "Observability",
           "level": "wiring",
           "consumer": "ObservabilityOptions → OTel 装配；ServiceName 为资源标识，禁止修改",
-          "keys": [
-            "ServiceName"
-          ]
+          "keys": ["ServiceName"]
         },
         {
           "section": "Mqtt",
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 为 broker 侧会话标识，禁止修改",
-          "keys": [
-            "ClientId",
-            "Subscriptions"
-          ]
+          "keys": ["ClientId", "Subscriptions"]
         }
       ]
     },
     {
-      "path": "hosts/MudAdmin.AiWorker/appsettings.json",
+      "path": "hosts/MudAdmin.AIWorker/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -514,18 +411,13 @@
           "section": "Observability",
           "level": "wiring",
           "consumer": "ObservabilityOptions → OTel 装配；ServiceName 为资源标识，禁止修改",
-          "keys": [
-            "ServiceName"
-          ]
+          "keys": ["ServiceName"]
         },
         {
           "section": "Mqtt",
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 为 broker 侧会话标识，禁止修改",
-          "keys": [
-            "ClientId",
-            "Subscriptions"
-          ]
+          "keys": ["ClientId", "Subscriptions"]
         }
       ]
     },
@@ -537,12 +429,7 @@
           "section": "Scheduling",
           "level": "wiring",
           "consumer": "SchedulingOptions → AddMudAdminSchedulingMulti（合并执行端 Job 切片：mudadmin/QRTZ_，与 JobWorker 同义）；禁止修改（必须与 SchedulingAi 切片的 SchedulerName/TablePrefix 互不相同）",
-          "keys": [
-            "InstanceId",
-            "SchedulerName",
-            "TablePrefix",
-            "ManageOnly"
-          ]
+          "keys": ["InstanceId", "SchedulerName", "TablePrefix", "ManageOnly"]
         },
         {
           "section": "SchedulingAi",
@@ -560,18 +447,13 @@
           "section": "Observability",
           "level": "wiring",
           "consumer": "ObservabilityOptions → OTel 装配；ServiceName 为资源标识，禁止修改",
-          "keys": [
-            "ServiceName"
-          ]
+          "keys": ["ServiceName"]
         },
         {
           "section": "Mqtt",
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 为 broker 侧会话标识，禁止修改",
-          "keys": [
-            "ClientId",
-            "Subscriptions"
-          ]
+          "keys": ["ClientId", "Subscriptions"]
         }
       ]
     }

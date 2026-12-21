@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 技能工具的技能集解析唯一口径：授权页/全量列举、发布快照显式引用、未声明时回落配置的技能版本 ID。

@@ -9,9 +9,9 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Scheduling;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Scheduling;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.IntegrationTests.Ai;

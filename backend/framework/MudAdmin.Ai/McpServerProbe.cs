@@ -10,7 +10,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 public sealed partial class McpServerProbe(
     IHttpClientFactory httpClientFactory,

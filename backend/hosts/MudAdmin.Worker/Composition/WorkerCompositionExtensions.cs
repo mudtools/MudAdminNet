@@ -3,7 +3,7 @@ using Mediator;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application;
 using MudAdmin.Documents;

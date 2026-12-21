@@ -4,8 +4,8 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using MudAdmin.Ai.Tools;
-using MudAdmin.Ai.Workflow;
+using MudAdmin.AI.Tools;
+using MudAdmin.AI.Workflow;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;

@@ -5,7 +5,7 @@ using System.Globalization;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Api;
 using MudAdmin.Api.Ai;
 using MudAdmin.Api.Authentication;

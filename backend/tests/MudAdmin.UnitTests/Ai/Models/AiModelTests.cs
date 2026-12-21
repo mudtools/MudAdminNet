@@ -13,7 +13,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;

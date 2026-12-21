@@ -1,8 +1,8 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai.Scheduling;
+using MudAdmin.AI.Scheduling;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 调度中心工具来源（A 只读诊断 / B 定位与计划 / C 受控动作）：

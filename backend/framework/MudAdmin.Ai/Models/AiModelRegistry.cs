@@ -6,7 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// AI 模型运行时注册表（docs/需求说明-05-AI.md）：

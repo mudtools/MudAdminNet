@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 
 namespace MudAdmin.ArchTests;
 
@@ -11,7 +11,7 @@ namespace MudAdmin.ArchTests;
 /// </summary>
 public sealed class AiChatArchitectureTests
 {
-    private const string TurnsNamespace = "MudAdmin.Ai.Chat.Turns";
+    private const string TurnsNamespace = "MudAdmin.AI.Chat.Turns";
 
     [Fact]
     public void G_AI_1_编排类构造必须显式且参数受限()
@@ -24,7 +24,7 @@ public sealed class AiChatArchitectureTests
 
         var offenders = registered
             .SelectMany(pair => InspectConstructor(pair.Key, pair.Value,
-                pair.Value.Namespace == "MudAdmin.Ai.Chat" ? 4 : 10))
+                pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 10))
             .ToList();
 
         Assert.True(offenders.Count == 0,
@@ -412,7 +412,7 @@ public sealed class AiChatArchitectureTests
         return count;
     }
 
-    private static string AiRoot() => Path.Combine(ArchScan.BackendRoot, "framework", "MudAdmin.Ai");
+    private static string AiRoot() => Path.Combine(ArchScan.BackendRoot, "framework", "MudAdmin.AI");
 
     private static string Root() => ArchScan.RepositoryRoot;
 

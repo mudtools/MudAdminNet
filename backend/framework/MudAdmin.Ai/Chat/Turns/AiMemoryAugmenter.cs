@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 记忆召回阶段（旁路增强）：部署/智能体开关任一关闭即跳过，失败或超时按无记忆继续；

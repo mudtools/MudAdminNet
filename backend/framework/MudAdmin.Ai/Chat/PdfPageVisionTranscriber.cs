@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// PDF 页面视觉转录（docs/需求说明-06-AI知识库.md）：本地四级识别仍无文本的页，渲染成图后

@@ -19,7 +19,7 @@ using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Modules.Workflow.Jobs;
-using MudAdmin.Ai.Automation;
+using MudAdmin.AI.Automation;
 using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.ArchTests;
@@ -248,7 +248,7 @@ public sealed class SchedulingConfigArchitectureTests
         // 宿主服务装配已提取到 Composition 扩展，登记可能出现在 Program.cs 或组合根文件中
         var hostFiles = new (string Host, string[] Files)[]
         {
-            ("MudAdmin.AiWorker", ["Program.cs"]),
+            ("MudAdmin.AIWorker", ["Program.cs"]),
             ("MudAdmin.Worker", ["Program.cs", "Composition/WorkerCompositionExtensions.cs"]),
             ("MudAdmin.Api", ["Program.cs", "Composition/ApiCompositionExtensions.cs"])
         };
@@ -338,7 +338,7 @@ public sealed class SchedulingConfigArchitectureTests
     [Fact]
     public void 调度AI工具必须全部需授权且只在内部业务清单登记()
     {
-        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools",
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.AI", "Tools",
             "Sources", "SchedulingToolSource.cs");
         var text = File.ReadAllText(path);
         var block = text;
@@ -403,7 +403,7 @@ public sealed class SchedulingConfigArchitectureTests
     [Fact]
     public void 授权过滤必须先于单轮工具数预算()
     {
-        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.Ai", "Tools", "AiToolCatalog.cs");
+        var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.AI", "Tools", "AiToolCatalog.cs");
         var text = File.ReadAllText(path);
 
         var grantFilter = text.IndexOf("entry.Descriptor.RequiresGrant || granted.Contains(entry.Descriptor.ToolKey)",

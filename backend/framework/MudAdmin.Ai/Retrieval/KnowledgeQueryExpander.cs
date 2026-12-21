@@ -9,7 +9,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Retrieval;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// 知识模块查询增强（docs/需求说明-06-AI知识库.md）：供召回测试等无会话链路生成检索变体。

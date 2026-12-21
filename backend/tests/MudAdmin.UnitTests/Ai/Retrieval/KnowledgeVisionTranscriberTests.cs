@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
 
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;

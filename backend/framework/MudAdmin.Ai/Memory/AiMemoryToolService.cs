@@ -7,7 +7,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Ai.Memory;
+namespace MudAdmin.AI.Memory;
 
 /// <summary>
 /// 记忆工具服务（save/search/update/delete_memory）：

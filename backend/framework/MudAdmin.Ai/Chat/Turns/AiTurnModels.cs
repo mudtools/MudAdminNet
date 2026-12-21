@@ -3,9 +3,9 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 一轮对话（或子智能体子轮）的调用上下文：父子轮归因、引用深度上限与预览语义。

@@ -66,7 +66,7 @@ public static class ApplicationExtensions
         services.AddScoped<IAiToolActionExecutor, SchedulingAddJobActionExecutor>();
         services.AddScoped<IAiToolActionExecutor, SchedulingUpdateJobActionExecutor>();
 
-        // 可选 AI 增强端口的空实现：未装配 MudAdmin.Ai 的宿主（JobWorker、模块 DI 冒烟）
+        // 可选 AI 增强端口的空实现：未装配 MudAdmin.AI 的宿主（JobWorker、模块 DI 冒烟）
         // 也需要能解析引用这些端口的 Handler；真实实现由 AddMudAdminAi 覆盖。
         services.TryAddScoped<IAiMemoryEmbeddingProvider, NullAiMemoryEmbeddingProvider>();
         services.TryAddScoped<IAiContextUsageProvider, NullAiContextUsageProvider>();

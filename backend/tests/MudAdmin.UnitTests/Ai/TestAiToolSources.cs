@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 
 namespace MudAdmin.UnitTests.Ai;
 

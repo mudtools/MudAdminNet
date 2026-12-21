@@ -256,7 +256,7 @@ internal static class SysJobCommandRules
     /// <summary>
     /// 自动运行任务策略的保存侧校验（Schema 只覆盖类型与数值区间）：
     /// 提示词长度 / 条数上限、system 白名单拒绝、智能体存在且已发布、白名单工具合法、接收人有效。
-    /// 执行器名与 <c>MudAdmin.Ai.Automation.AiAgentRunExecutor.ExecutorName</c> 一致（应用层不引用 AI 实现程序集）。
+    /// 执行器名与 <c>MudAdmin.AI.Automation.AiAgentRunExecutor.ExecutorName</c> 一致（应用层不引用 AI 实现程序集）。
     /// </summary>
     public static async Task ValidateAiAgentRunTaskAsync(JobExecutorDescriptor descriptor, string? jobParams,
         IAiAgentRuntimeReader? agentReader, ISysUserRepository? userRepository, IAiToolCatalog? toolCatalog,
@@ -330,7 +330,7 @@ internal static class SysJobCommandRules
         }
     }
 
-    /// <summary>自动运行执行器名（与 MudAdmin.Ai.Automation.AiAgentRunExecutor.ExecutorName 同值）</summary>
+    /// <summary>自动运行执行器名（与 MudAdmin.AI.Automation.AiAgentRunExecutor.ExecutorName 同值）</summary>
     private const string AiAgentRunExecutorName = "aiAgentRun";
 }
 

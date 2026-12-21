@@ -25,13 +25,13 @@
 3. **无架构意识**：`SaveVersionAsync`（11 参）、`CompareVersions`（10 参）等把 4 类引用集合塞进位置参数，跨职责数据靠长参数传递而非参数对象；`Action<Func<Task>> setCompensation` 跨层传回调。
 4. **架构腐化（结构连贯性）**：AI 资产子域分裂在 `System/` 与 `Ai/` 两处、命名 `SysAi*` 与 `Ai*` 混用；用 `nullable 可选构造参数` 表达"模块是否装配"，与项目既有的 Null 兜底端口方向相反，且使 Handler 内出现隐式 `if (dep is null)` 分支。
 
-| 维度 | 风险等级 | 概况 |
-| --- | --- | --- |
-| 上帝类 | 🟠 中高 | `AiAgentConfigCodec` 450 行 17 方法多职责；`System/` 目录 AI 资产 20+ 混杂；`SysAiSkillCommands` 341 行 27 类型；`AiSkillZipValidator` 466 行偏大。`SysUserCommands`/`SysRoleCommands` 长但为多小 Handler 聚合 + Guard，非上帝类（需澄清） |
-| 模块化幻象 | 🟡 中 | 引用集合归一口径双写（Codec vs Comparer）；可选端口装配两套风格（`IEnumerable+SingleOrNone` vs `nullable 参数`）；AI 资产与业务命令同目录平铺 |
-| 无架构意识 | 🟠 中高 | `SaveVersionAsync` 11 参、`CompareVersions` 10 参、`CreateVersionAsync` 8 参；`Action<Func<Task>>` 跨层回调；可选语义靠注释约定 |
-| 代码膨胀 | 🟡 低-中 | 整体 else-if 极稀、switch 使用到位；仅 `NormalizeOrchestration` 三层来源判定、`SaveVersionAsync` 多处 `is not null` 可收敛 |
-| 架构腐化 | 🟡 中 | 无依赖/时间/JSON/日志违规（依赖面本身干净）；但 AI 资产跨目录分散、可选端口 nullable 风格与既有 Null 兜底冲突 |
+| 维度       | 风险等级 | 概况                                                                                                                                                                                                                                       |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 上帝类     | 🟠 中高  | `AiAgentConfigCodec` 450 行 17 方法多职责；`System/` 目录 AI 资产 20+ 混杂；`SysAiSkillCommands` 341 行 27 类型；`AiSkillZipValidator` 466 行偏大。`SysUserCommands`/`SysRoleCommands` 长但为多小 Handler 聚合 + Guard，非上帝类（需澄清） |
+| 模块化幻象 | 🟡 中    | 引用集合归一口径双写（Codec vs Comparer）；可选端口装配两套风格（`IEnumerable+SingleOrNone` vs `nullable 参数`）；AI 资产与业务命令同目录平铺                                                                                              |
+| 无架构意识 | 🟠 中高  | `SaveVersionAsync` 11 参、`CompareVersions` 10 参、`CreateVersionAsync` 8 参；`Action<Func<Task>>` 跨层回调；可选语义靠注释约定                                                                                                            |
+| 代码膨胀   | 🟡 低-中 | 整体 else-if 极稀、switch 使用到位；仅 `NormalizeOrchestration` 三层来源判定、`SaveVersionAsync` 多处 `is not null` 可收敛                                                                                                                 |
+| 架构腐化   | 🟡 中    | 无依赖/时间/JSON/日志违规（依赖面本身干净）；但 AI 资产跨目录分散、可选端口 nullable 风格与既有 Null 兜底冲突                                                                                                                              |
 
 ---
 
@@ -53,7 +53,7 @@
 
 **建议**：见解决方案 P0-2，拆为「序列化编解码器（JsonCodec）」+「分域归一整器（Normalizer，多 partial/多类）」+「对外门面（Codec 保持 Parse/Serialize/Freeze 签名不变）」。
 
-> 复核补充（见 §7.1）：`NormalizeParameters` 是该类的 **public 跨程序集 API**（`MudAdmin.Ai/Chat/Turns/AiAgentTurnResolver.cs:194` 调用），P0-2 的"签名不变"清单必须包含它；另 `TryGetPromptReference` 被 `Persistence.FreeSql/ReadModels/System/AiPromptReferenceReader.cs:99` 调用，同属不可变契约。
+> 复核补充（见 §7.1）：`NormalizeParameters` 是该类的 **public 跨程序集 API**（`MudAdmin.AI/Chat/Turns/AiAgentTurnResolver.cs:194` 调用），P0-2 的"签名不变"清单必须包含它；另 `TryGetPromptReference` 被 `Persistence.FreeSql/ReadModels/System/AiPromptReferenceReader.cs:99` 调用，同属不可变契约。
 
 #### 1.2 【高·目录级】`System/` 目录成为"上帝目录"：AI 资产与系统域平铺
 
@@ -323,14 +323,14 @@ public static class AiAgentRefNormalizer
 
 ## 四、落地路线图
 
-| 阶段 | 内容 | 建议 PR 粒度 | 关键验证 |
-| --- | --- | --- | --- |
-| 第 1 步 | P0-1 `AiAgentVersionRefs` 参数对象 | 1 PR | build + 草稿单测 |
-| 第 2 步 | P0-2 拆 `AiAgentConfigCodec` | 1 PR（保持行为等价） | build + Codec 全量单测「零差异」 |
-| 第 3 步 | P0-3 补偿端口 + P1-3 引用归一口径 | 1 PR | build + publisher 单测 |
-| 第 4 步 | P1-4 可选端口 Null 兜底 | 1~2 PR | build + DI 冒烟 |
-| 第 5 步 | P1-5 AI 子域目录化 + ArchTest | 分域小步多 PR | build + ArchTests |
-| 第 6 步 | P2-6/7/8 文件瘦身 + 策略化 + 测试 | 视情况合并 | build + UnitTests + gate |
+| 阶段    | 内容                               | 建议 PR 粒度         | 关键验证                         |
+| ------- | ---------------------------------- | -------------------- | -------------------------------- |
+| 第 1 步 | P0-1 `AiAgentVersionRefs` 参数对象 | 1 PR                 | build + 草稿单测                 |
+| 第 2 步 | P0-2 拆 `AiAgentConfigCodec`       | 1 PR（保持行为等价） | build + Codec 全量单测「零差异」 |
+| 第 3 步 | P0-3 补偿端口 + P1-3 引用归一口径  | 1 PR                 | build + publisher 单测           |
+| 第 4 步 | P1-4 可选端口 Null 兜底            | 1~2 PR               | build + DI 冒烟                  |
+| 第 5 步 | P1-5 AI 子域目录化 + ArchTest      | 分域小步多 PR        | build + ArchTests                |
+| 第 6 步 | P2-6/7/8 文件瘦身 + 策略化 + 测试  | 视情况合并           | build + UnitTests + gate         |
 
 **门禁要求**：每步收尾执行 `./tools/gate.ps1`（Fast）全绿；涉及模块边界再跑 `dotnet test tests/MudAdmin.ArchTests`；行为等价重构（P0-2）以"现有单测不改、全绿"为红线。
 
@@ -360,14 +360,14 @@ public static class AiAgentRefNormalizer
 
 **事实核查**（原书 → 复核 → 处置）：
 
-| 项 | 原书 | 复核结果 | 处置 |
-| --- | --- | --- | --- |
-| `AiAgentConfigCodec` | 450 行 / 17 方法 | 450 行 / **18** 方法；`NormalizeParameters` 为 **public**，被 `MudAdmin.Ai/Chat/Turns/AiAgentTurnResolver.cs:194` 跨程序集调用 | 标题订正；补入 P0-2 不可变契约清单 |
-| `SysAiSkillCommands` | 341 行 | **386** 行（27 类型声明属实，其中 `SysAiSkillHandlers` 已独立成 `partial class`） | 标题订正 |
-| `ApplicationExtensions` Null 兜底行号 | 88-91 | **64-66**（旧版行号） | 原处订正 |
-| `System/` 76 文件、`SysUserCommands` 516、`SysRoleCommands` 509、`AiSkillZipValidator` 466 | — | 全部一致；`Ai/` 顶层 18 个 `.cs`（含子目录共 50，与原文"50 个文件"相符） | 无需改动 |
-| `SaveVersionAsync` 11 参 / `CompareVersions` 10 参 / publisher 5·8·7 参 | — | 签名逐字一致；`CompareVersions` 实际调用点仅 **2 处**（`AiAssetQueryHandlers.cs:211`、`AiAgentRuntimeReader.cs:249`） | 参数对象化影响面比预想更小 |
-| 可选端口实现数 | 未说明 | 每端口恰 **1 个**实现（`IAiAgentMcpStore`/`IAiAgentSubAgentStore`/`IAiAgentSkillStore` 在 Persistence.FreeSql；`IAiKnowledgeBindingAuthorizer` 在 AIKnowledge 模块） | Null 兜底方案成立 |
+| 项                                                                                         | 原书             | 复核结果                                                                                                                                                             | 处置                               |
+| ------------------------------------------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `AiAgentConfigCodec`                                                                       | 450 行 / 17 方法 | 450 行 / **18** 方法；`NormalizeParameters` 为 **public**，被 `MudAdmin.AI/Chat/Turns/AiAgentTurnResolver.cs:194` 跨程序集调用                                       | 标题订正；补入 P0-2 不可变契约清单 |
+| `SysAiSkillCommands`                                                                       | 341 行           | **386** 行（27 类型声明属实，其中 `SysAiSkillHandlers` 已独立成 `partial class`）                                                                                    | 标题订正                           |
+| `ApplicationExtensions` Null 兜底行号                                                      | 88-91            | **64-66**（旧版行号）                                                                                                                                                | 原处订正                           |
+| `System/` 76 文件、`SysUserCommands` 516、`SysRoleCommands` 509、`AiSkillZipValidator` 466 | —                | 全部一致；`Ai/` 顶层 18 个 `.cs`（含子目录共 50，与原文"50 个文件"相符）                                                                                             | 无需改动                           |
+| `SaveVersionAsync` 11 参 / `CompareVersions` 10 参 / publisher 5·8·7 参                    | —                | 签名逐字一致；`CompareVersions` 实际调用点仅 **2 处**（`AiAssetQueryHandlers.cs:211`、`AiAgentRuntimeReader.cs:249`）                                                | 参数对象化影响面比预想更小         |
+| 可选端口实现数                                                                             | 未说明           | 每端口恰 **1 个**实现（`IAiAgentMcpStore`/`IAiAgentSubAgentStore`/`IAiAgentSkillStore` 在 Persistence.FreeSql；`IAiKnowledgeBindingAuthorizer` 在 AIKnowledge 模块） | Null 兜底方案成立                  |
 
 **问题真实性**：上帝类、长签名、引用归一双写、可选端口两套风格均属实，证据可复现，未发现虚构问题。
 
@@ -382,7 +382,7 @@ public static class AiAgentRefNormalizer
 
 ### 7.2 系统架构师视角（前后端闭环 / 架构兼容性）
 
-- **分层与依赖方向**：Codec / Comparer 位于 `Application/System`，消费方为 `Persistence.FreeSql/ReadModels`（`AiPromptReferenceReader`、`AiAssetQueryHandlers`、`AiAgentRuntimeReader`）与 `MudAdmin.Ai` 适配器，方向合法（Application 不引用适配器）。全部重构封闭在 Application 内部，不触碰 `InfrastructureBoundaryTests` 白名单。
+- **分层与依赖方向**：Codec / Comparer 位于 `Application/System`，消费方为 `Persistence.FreeSql/ReadModels`（`AiPromptReferenceReader`、`AiAssetQueryHandlers`、`AiAgentRuntimeReader`）与 `MudAdmin.AI` 适配器，方向合法（Application 不引用适配器）。全部重构封闭在 Application 内部，不触碰 `InfrastructureBoundaryTests` 白名单。
 - **前后端闭环**：管理端 `frontend/admin/src/views/ai/agent/**` + `src/api/ai/agent/**` 已完整存在（草稿、版本对比、发布、子智能体）。本次重构**零契约变更**：不改 Command/Query record 成员、不改 DTO、不改 Controller 依赖，故 `ContractTests` 的 OpenAPI 基线、黄金报文与权限目录不受影响。
 - **与既有结构的兼容性**：
   - `AiAgentConfigJson` / `AiAgentDraftConfig` / `AiAgentSnapshot` 均定义在 `Api.Contracts/Ai/AiAgentContracts.cs`。Codec 中"纯 JSON"能力（`Serialize`/`ComputeHash`/`Deserialize<T>`）已存在，拆出的内部 JsonCodec 只承载 Application 私有的 `DeserializeDraft`（冻结正文剥离特判）与 `WithoutReferences`，**不得下沉到 Contracts**，以免契约层承载校验策略。
@@ -405,15 +405,15 @@ public static class AiAgentRefNormalizer
 
 ### 7.4 方案修正汇总
 
-| 编号 | 原方案 | 定稿修正 |
-| --- | --- | --- |
-| P0-1 | `AiAgentVersionRefs` 收敛 `SaveVersionAsync` | 维持；并把 `CompareVersions` 的 4 组 before/after 一并收敛为 refs 对（10 → 4 参） |
-| P0-2 | 拆 Codec 为门面 / JsonCodec / Normalizer | 维持；**不可变契约补充 `NormalizeParameters`（public）与 `TryGetPromptReference`**；新文件必须登记进 `GodClassArchitectureTests` 切片清单并给出行预算 |
-| P0-3 | 引入 `IAiSkillCompensationScope` 消除裸委托 | **改为仅做参数对象打包**；补偿沿用 `ICompensatingCommand`，不新增第二套机制 |
-| P1-3 | 抽 `AiAgentRefNormalizer` | 维持；明确"集合归一"与"空集合是否省略属性"是两个层次，后者由调用方控制 |
-| P1-4 | 统一 Null 兜底 | 维持；删除 `AiAgentPublishOptionalPorts.SingleOrNone` 与全部 `if (dep is null)` 分支；新增 ArchTest 断言 Null 实现在必须失败场景抛 `ServiceException` |
-| P1-5 | 迁入 `System/Ai/` | 改为 **`System/AiAsset/`**；**必须同步修改 `GodClassArchitectureTests`** 的硬编码路径与保留项；只迁口径件，命令文件保持原位 |
-| P2-6/7/8 | 拆文件 / 策略化 / 补测 | 维持，并入最后阶段；补测项按 §7.3 清单执行 |
+| 编号     | 原方案                                       | 定稿修正                                                                                                                                              |
+| -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-1     | `AiAgentVersionRefs` 收敛 `SaveVersionAsync` | 维持；并把 `CompareVersions` 的 4 组 before/after 一并收敛为 refs 对（10 → 4 参）                                                                     |
+| P0-2     | 拆 Codec 为门面 / JsonCodec / Normalizer     | 维持；**不可变契约补充 `NormalizeParameters`（public）与 `TryGetPromptReference`**；新文件必须登记进 `GodClassArchitectureTests` 切片清单并给出行预算 |
+| P0-3     | 引入 `IAiSkillCompensationScope` 消除裸委托  | **改为仅做参数对象打包**；补偿沿用 `ICompensatingCommand`，不新增第二套机制                                                                           |
+| P1-3     | 抽 `AiAgentRefNormalizer`                    | 维持；明确"集合归一"与"空集合是否省略属性"是两个层次，后者由调用方控制                                                                                |
+| P1-4     | 统一 Null 兜底                               | 维持；删除 `AiAgentPublishOptionalPorts.SingleOrNone` 与全部 `if (dep is null)` 分支；新增 ArchTest 断言 Null 实现在必须失败场景抛 `ServiceException` |
+| P1-5     | 迁入 `System/Ai/`                            | 改为 **`System/AiAsset/`**；**必须同步修改 `GodClassArchitectureTests`** 的硬编码路径与保留项；只迁口径件，命令文件保持原位                           |
+| P2-6/7/8 | 拆文件 / 策略化 / 补测                       | 维持，并入最后阶段；补测项按 §7.3 清单执行                                                                                                            |
 
 ---
 
@@ -421,14 +421,14 @@ public static class AiAgentRefNormalizer
 
 **总约束**：项目未发布，无存量数据与兼容负担，不设过渡期、不留双写；对外 Command/Query/DTO/Controller 契约零变化；每阶段独立可编译、可单独回滚；全部注释遵循 G-1~G-5（中文、无工单号/章节号/装饰线、`[LoggerMessage]`）。
 
-| 阶段 | 内容 | 涉及文件 | 验证 |
-| --- | --- | --- | --- |
-| 1 | 引入 `AiAgentVersionRefs`，收敛 `SaveVersionAsync`（11→6 参）与 `CompareVersions`（10→4 参） | `System/SysAiAgentCommands.cs`、`System/AiAgentConfigComparer.cs`、`System/AiAgentVersionRefs.cs`（新增）、`AiAssetQueryHandlers.cs:211`、`AiAgentRuntimeReader.cs:249` | build + `AiAgentConfigComparerTests` + `AiAgentVersionOperationTests` |
-| 2 | 拆 `AiAgentConfigCodec` 为「门面 + 分域 Normalizer + 内部 JsonCodec」，行为等价 | `System/AiAgentConfigCodec.cs`、`System/AiAsset/Normalize/*.cs`（新增）、`System/AiAsset/AiAgentConfigJsonCodec.cs`（新增，仅私有口径）；`GodClassArchitectureTests` 登记新文件预算 | build + Codec/Schema 全量单测**逐条通过且断言不改**（等价红线） |
-| 3 | 抽 `AiAgentRefNormalizer`，Codec 与 Comparer 共用归一口径 | `System/AiAsset/AiAgentRefNormalizer.cs`（新增）及阶段 2 各 Normalizer、Comparer | build + 新增等价性用例（§7.3-1） |
-| 4 | 可选端口 Null 兜底，删除 Handler 内 null 分支 | `System/Ports/*` 新增 `Null*` 实现、`SysAiAgentCommands.cs`、`System/AiAgentPublish/AiAgentPublishContextLoader.cs`、`SubAgentPublishRule.cs`、`AiAgentPublishOptionalPorts.cs`（删除）、`ApplicationExtensions.cs`；新增 ArchTest | build + ArchTests + `DiSmokeTests`（四宿主容器可解析） |
-| 5 | publisher 参数打包降参 + 技能/ZIP 文件瘦身 | `System/AiSkillVersionPublisher.cs`、`System/AiSkillPackageStore.cs`、`System/SysAiSkillCommands.cs`、`System/AiSkillZipValidator.cs` | build + `AiSkillGovernanceTests`、`SysAiSkillCommandTests`、补偿链路用例（§7.3-3） |
-| 6 | 口径件归位 `System/AiAsset/` + 同步门禁 + `NormalizeOrchestration` 来源显式化 + 补测 | `System/AiAgentConfigCodec.cs`（迁移）、`AiAgentConfigComparer.cs`、`AiAgentVersionRefs.cs`、`AiAgentPublishValidator.cs` 等；`GodClassArchitectureTests` 同步 | build + 全量 UnitTests + `./tools/gate.ps1` 全绿 |
+| 阶段 | 内容                                                                                         | 涉及文件                                                                                                                                                                                                                           | 验证                                                                               |
+| ---- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1    | 引入 `AiAgentVersionRefs`，收敛 `SaveVersionAsync`（11→6 参）与 `CompareVersions`（10→4 参） | `System/SysAiAgentCommands.cs`、`System/AiAgentConfigComparer.cs`、`System/AiAgentVersionRefs.cs`（新增）、`AiAssetQueryHandlers.cs:211`、`AiAgentRuntimeReader.cs:249`                                                            | build + `AiAgentConfigComparerTests` + `AiAgentVersionOperationTests`              |
+| 2    | 拆 `AiAgentConfigCodec` 为「门面 + 分域 Normalizer + 内部 JsonCodec」，行为等价              | `System/AiAgentConfigCodec.cs`、`System/AiAsset/Normalize/*.cs`（新增）、`System/AiAsset/AiAgentConfigJsonCodec.cs`（新增，仅私有口径）；`GodClassArchitectureTests` 登记新文件预算                                                | build + Codec/Schema 全量单测**逐条通过且断言不改**（等价红线）                    |
+| 3    | 抽 `AiAgentRefNormalizer`，Codec 与 Comparer 共用归一口径                                    | `System/AiAsset/AiAgentRefNormalizer.cs`（新增）及阶段 2 各 Normalizer、Comparer                                                                                                                                                   | build + 新增等价性用例（§7.3-1）                                                   |
+| 4    | 可选端口 Null 兜底，删除 Handler 内 null 分支                                                | `System/Ports/*` 新增 `Null*` 实现、`SysAiAgentCommands.cs`、`System/AiAgentPublish/AiAgentPublishContextLoader.cs`、`SubAgentPublishRule.cs`、`AiAgentPublishOptionalPorts.cs`（删除）、`ApplicationExtensions.cs`；新增 ArchTest | build + ArchTests + `DiSmokeTests`（四宿主容器可解析）                             |
+| 5    | publisher 参数打包降参 + 技能/ZIP 文件瘦身                                                   | `System/AiSkillVersionPublisher.cs`、`System/AiSkillPackageStore.cs`、`System/SysAiSkillCommands.cs`、`System/AiSkillZipValidator.cs`                                                                                              | build + `AiSkillGovernanceTests`、`SysAiSkillCommandTests`、补偿链路用例（§7.3-3） |
+| 6    | 口径件归位 `System/AiAsset/` + 同步门禁 + `NormalizeOrchestration` 来源显式化 + 补测         | `System/AiAgentConfigCodec.cs`（迁移）、`AiAgentConfigComparer.cs`、`AiAgentVersionRefs.cs`、`AiAgentPublishValidator.cs` 等；`GodClassArchitectureTests` 同步                                                                     | build + 全量 UnitTests + `./tools/gate.ps1` 全绿                                   |
 
 **每阶段收尾**：`dotnet build MudAdmin.slnx` 零 error；涉及分层/装配的阶段跑 `dotnet test tests/MudAdmin.ArchTests`；最终阶段跑 `./tools/gate.ps1`（Fast）全绿作为交付门禁。
 
@@ -445,15 +445,15 @@ public static class AiAgentRefNormalizer
 
 ## 附录：量化数据（本层快照）
 
-| 指标 | 数值 |
-| --- | --- |
-| `.cs` 文件数（排除 bin/obj） | 212 |
-| 总行数 | 15,567 |
-| `System/` 目录文件数 | 76（其中 AI/Knowledge/Document/Push/Bill 相关约 26） |
-| `Ai/` 目录文件数 | 50 |
-| Command/Query Handler 数 | 155 |
-| `else if` 单文件峰值 | 2（多数为 0~1） |
-| 时间/JSON/日志违规 | 0 |
-| `ISelect<>` 出现 | 仅 `Tool/Templates/GenTemplates.cs`（模板字符串，豁免） |
+| 指标                         | 数值                                                    |
+| ---------------------------- | ------------------------------------------------------- |
+| `.cs` 文件数（排除 bin/obj） | 212                                                     |
+| 总行数                       | 15,567                                                  |
+| `System/` 目录文件数         | 76（其中 AI/Knowledge/Document/Push/Bill 相关约 26）    |
+| `Ai/` 目录文件数             | 50                                                      |
+| Command/Query Handler 数     | 155                                                     |
+| `else if` 单文件峰值         | 2（多数为 0~1）                                         |
+| 时间/JSON/日志违规           | 0                                                       |
+| `ISelect<>` 出现             | 仅 `Tool/Templates/GenTemplates.cs`（模板字符串，豁免） |
 
 > 本报告为审查与方案文档，**未改动任何源码**；方案落地请按第四节路线图分 PR 执行。

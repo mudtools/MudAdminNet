@@ -34,7 +34,7 @@ internal sealed class NullAiModelRegistry : IAiModelRegistry
 }
 
 /// <summary>
-/// 非 Web 宿主的 AI 额度解析兜底（真实实现在 MudAdmin.Ai）：未装配 AI 适配器的宿主
+/// 非 Web 宿主的 AI 额度解析兜底（真实实现在 MudAdmin.AI）：未装配 AI 适配器的宿主
 /// 只为容器构建期校验提供可解析依赖，真正调用时抛出"当前宿主未启用"。
 /// </summary>
 internal sealed class NullAiQuotaResolver : IAiQuotaResolver

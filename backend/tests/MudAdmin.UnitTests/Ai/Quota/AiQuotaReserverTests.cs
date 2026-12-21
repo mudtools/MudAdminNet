@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
+using MudAdmin.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Quota;

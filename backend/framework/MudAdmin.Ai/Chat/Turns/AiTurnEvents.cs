@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 状态机的输出端：流式与非流式共用同一套语义事件，仅由实现决定「聚合返回」还是「逐帧下发」。

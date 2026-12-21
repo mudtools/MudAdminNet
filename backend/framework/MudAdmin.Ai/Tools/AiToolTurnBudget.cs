@@ -1,6 +1,6 @@
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 单轮工具预算：由执行引擎在每次模型尝试时随尝试作用域新建，<b>不是</b> Scoped 单例——

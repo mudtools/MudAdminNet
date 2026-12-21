@@ -7,19 +7,19 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 
 **版本号不写在这里**：唯一来源是 `Directory.Packages.props`（CPM），本文只记选型与不可替换的约束。需要版本时读该文件，不要从文档抄。
 
-| 领域        | 选型                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------- |
-| 语言/运行时 | C# / .NET 10（多目标 `net10.0;net11.0`；file-scoped namespace、`sealed record`、主构造函数）          |
-| ORM         | FreeSql（显式实体映射，禁止隐式建表/命名转换）                                                      |
-| CQRS/事件   | Mediator（源生成器自动发现 Handler）                                                                |
-| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存（仅数据权限部门子树；翻译/字典走 `ICacheStore`） |
-| 认证        | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）                                            |
-| 调度        | Quartz.NET（Api 管理端 + JobWorker / AiWorker 双执行端，物理隔离的两套具名调度器）              |
-| 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                   |
-| 集成        | MQTTnet（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                 |
-| 校验        | FluentValidation（用例级管道）                                                                      |
+| 领域        | 选型                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 语言/运行时 | C# / .NET 10（多目标 `net10.0;net11.0`；file-scoped namespace、`sealed record`、主构造函数）                           |
+| ORM         | FreeSql（显式实体映射，禁止隐式建表/命名转换）                                                                         |
+| CQRS/事件   | Mediator（源生成器自动发现 Handler）                                                                                   |
+| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存（仅数据权限部门子树；翻译/字典走 `ICacheStore`）                  |
+| 认证        | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）                                                               |
+| 调度        | Quartz.NET（Api 管理端 + JobWorker / AiWorker 双执行端，物理隔离的两套具名调度器）                                     |
+| 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                                      |
+| 集成        | MQTTnet（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                                    |
+| 校验        | FluentValidation（用例级管道）                                                                                         |
 | AI          | Microsoft Agent Framework（Agent + Workflows）+ Microsoft.Extensions.AI + MCP C# SDK（服务端/客户端）+ OpenAI 兼容端点 |
-| 日志        | Serilog                                                                                             |
+| 日志        | Serilog                                                                                                                |
 
 ## 解决方案结构
 
@@ -35,7 +35,7 @@ MudAdmin.slnx
 │   ├── MudAdmin.Caching.Redis/    # 适配器：Redis + HybridCache + ICacheStore
 │   ├── MudAdmin.Documents/        # 适配器：文档统一入口（Excel/Word/PDF，NPOI 只在 Excel/ 子目录）
 │   ├── MudAdmin.Identity/         # 适配器：JWT/BCrypt/社交登录/安全治理/登录用户构建
-│   ├── MudAdmin.Ai/               # 适配器：Agent Framework / M.E.AI / MCP（用量/偏好/看板归 Persistence，Ai 不依赖 FreeSql）
+│   ├── MudAdmin.AI/               # 适配器：Agent Framework / M.E.AI / MCP（用量/偏好/看板归 Persistence，Ai 不依赖 FreeSql）
 │   ├── MudAdmin.Platform/         # 适配器（仅 Web）：通知/MQTT/IP 定位/邮件短信/翻译/推送/健康检查
 │   ├── MudAdmin.Platform.Scheduling/ # 适配器：Quartz 具名调度/执行器注册表/自研语义/系统清理 Job（Api + 两执行端）
 │   ├── MudAdmin.Platform.Storage/ # 适配器：OSS provider/文件存储/存储启动诊断（Api + 两执行端）
@@ -48,13 +48,13 @@ MudAdmin.slnx
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 │   ├── MudAdmin.AppHost/          # Aspire 开发编排
 │   ├── MudAdmin.JobWorker/        # Quartz 执行宿主（mudadmin / QRTZ_，与 Api 共用装配）
-│   └── MudAdmin.AiWorker/         # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_，只跑知识库任务）
+│   └── MudAdmin.AIWorker/         # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_，只跑知识库任务）
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（已落地，见 `../docs/需求说明-01-系统基础设施.md`；程序集边界以本文「分层」节为准）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（ORM 无关的映射/种子契约、排序/数据权限、`MudAdminJob`、翻译基类）+ **8 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Platform.Scheduling / Platform.Storage）+ **宿主共享内核** `MudAdmin.Hosting`（配置/可观测/权限/加密/执行端组合根）+ **种子引擎** `MudAdmin.Seeding` + **安装向导** `MudAdmin.Install`（Web 装配回归 `MudAdmin.Api`，不新增独立组合程序集）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；Web 宿主 `MudAdmin.Api` 的 `AddMudAdminInfrastructure` 只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 默认由 Web 宿主显式装配；JobWorker 不加载这两者，AiWorker 显式加载（执行端缺失端口用 Hosting 的 Null 兜底）。
+**基础设施拆分（已落地，见 `../docs/需求说明-01-系统基础设施.md`；程序集边界以本文「分层」节为准）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（ORM 无关的映射/种子契约、排序/数据权限、`MudAdminJob`、翻译基类）+ **8 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Platform.Scheduling / Platform.Storage）+ **宿主共享内核** `MudAdmin.Hosting`（配置/可观测/权限/加密/执行端组合根）+ **种子引擎** `MudAdmin.Seeding` + **安装向导** `MudAdmin.Install`（Web 装配回归 `MudAdmin.Api`，不新增独立组合程序集）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.AI` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；Web 宿主 `MudAdmin.Api` 的 `AddMudAdminInfrastructure` 只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 默认由 Web 宿主显式装配；JobWorker 不加载这两者，AiWorker 显式加载（执行端缺失端口用 Hosting 的 Null 兜底）。
 
-三个宿主（`MudAdmin.Api`、`MudAdmin.JobWorker`、`MudAdmin.AiWorker`）是组合根：注册 Mediator，调用 `AddMudAdminApplication / AddMudAdminScheduling`，并**直接引用**各扩展模块完成装配。Web 宿主调 `AddMudAdminInfrastructure`（= `AddMudAdminWorkerInfrastructure` 超集 + Identity/Platform/Install）；执行端调 `AddMudAdminWorkerInfrastructure` + `AddMudAdminStorage`，**不加载** Identity/Platform（JobWorker 只用 Workflow/DocumentLibrary；AiWorker 额外加载 Ai/Documents/AiKnowledge），其余缺失端口由 Hosting 集中 Null 兜底（调用即抛「当前宿主未启用」）。
+三个宿主（`MudAdmin.Api`、`MudAdmin.JobWorker`、`MudAdmin.AIWorker`）是组合根：注册 Mediator，调用 `AddMudAdminApplication / AddMudAdminScheduling`，并**直接引用**各扩展模块完成装配。Web 宿主调 `AddMudAdminInfrastructure`（= `AddMudAdminWorkerInfrastructure` 超集 + Identity/Platform/Install）；执行端调 `AddMudAdminWorkerInfrastructure` + `AddMudAdminStorage`，**不加载** Identity/Platform（JobWorker 只用 Workflow/DocumentLibrary；AiWorker 额外加载 Ai/Documents/AiKnowledge），其余缺失端口由 Hosting 集中 Null 兜底（调用即抛「当前宿主未启用」）。
 
 ## 分层与依赖方向（ArchTests 强制，违规即测试红）
 
@@ -76,18 +76,18 @@ MudAdmin.slnx
    MudAdmin.Api / JobWorker / AiWorker（宿主）  +  MudAdmin.Modules.*（纵向切片，宿主直接引用）
 ```
 
-| 程序集           | 定位                                                | 禁止                                             |
-| ---------------- | --------------------------------------------------- | ------------------------------------------------ |
-| SharedKernel     | 领域原语、标记特性、异常、Options                   | 任何 MudAdmin.\* 业务引用、ASP.NET Core、ORM        |
-| Api.Contracts    | 端口与 DTO 的契约层                                 | ORM/Redis/ASP.NET Core、MudAdmin.Domain             |
-| Domain           | 系统聚合，持有业务不变量                            | 上层、Contracts、端口、ORM、`System.Data`        |
-| Application      | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure         |
-| Infrastructure.Abstractions | 模块/适配器共用的抽象与最小基础库（映射 SPI、`MudAdminJob`、翻译基类、安装契约、`TokenCounter`） | 任何具体适配器、组合根、Web 框架 |
-| 适配器（8 个）   | Contracts/Application 端口的适配实现                | 其它适配器、组合根、MVC/Builder、`MudAdmin.Api`     |
-| MudAdmin.Hosting | 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/`CurrentUserAccessor`/非 Web 端口兜底/执行端组合根 | Identity/Platform/Documents/Ai 适配器、MVC/Builder、`MudAdmin.Api` |
-| Seeding          | 种子引擎：声明/校验/幂等落库/启动补种/演示数据 | 适配器（Persistence.FreeSql 除外）、组合根 |
-| Install          | 安装向导：向导/探针/配置写/状态/热加载         | 适配器（Seeding/Hosting/Caching/Scheduling 除外）、组合根 |
-| MudAdmin.Modules.\* | 完整纵向切片模块                                    | MudAdmin.Domain/Application、宿主命名空间、其他模块、适配器 |
+| 程序集                      | 定位                                                                                                     | 禁止                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| SharedKernel                | 领域原语、标记特性、异常、Options                                                                        | 任何 MudAdmin.\* 业务引用、ASP.NET Core、ORM                       |
+| Api.Contracts               | 端口与 DTO 的契约层                                                                                      | ORM/Redis/ASP.NET Core、MudAdmin.Domain                            |
+| Domain                      | 系统聚合，持有业务不变量                                                                                 | 上层、Contracts、端口、ORM、`System.Data`                          |
+| Application                 | 用例（Command/Query/Handler/Validators）+ Behaviors                                                      | ORM、Redis、ASP.NET Core、Infrastructure                           |
+| Infrastructure.Abstractions | 模块/适配器共用的抽象与最小基础库（映射 SPI、`MudAdminJob`、翻译基类、安装契约、`TokenCounter`）         | 任何具体适配器、组合根、Web 框架                                   |
+| 适配器（8 个）              | Contracts/Application 端口的适配实现                                                                     | 其它适配器、组合根、MVC/Builder、`MudAdmin.Api`                    |
+| MudAdmin.Hosting            | 宿主共享内核：配置加载与自检/可观测/权限内核/字段加密/`CurrentUserAccessor`/非 Web 端口兜底/执行端组合根 | Identity/Platform/Documents/Ai 适配器、MVC/Builder、`MudAdmin.Api` |
+| Seeding                     | 种子引擎：声明/校验/幂等落库/启动补种/演示数据                                                           | 适配器（Persistence.FreeSql 除外）、组合根                         |
+| Install                     | 安装向导：向导/探针/配置写/状态/热加载                                                                   | 适配器（Seeding/Hosting/Caching/Scheduling 除外）、组合根          |
+| MudAdmin.Modules.\*         | 完整纵向切片模块                                                                                         | MudAdmin.Domain/Application、宿主命名空间、其他模块、适配器        |
 
 要点：
 
@@ -95,7 +95,7 @@ MudAdmin.slnx
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
 - 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `MudAdmin.Api` 前缀误命中 Contracts。
 - **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`MudAdmin.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 1 个抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见上），禁止引用任何适配器、`MudAdmin.Hosting` 或 `MudAdmin.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类全部走该抽象程序集。
-- **抽象程序集允许的基础库是白名单，不是"零厂商包"**：`FreeSql`（读模型/映射 SPI 签名）、`Quartz`（Job 基类）、`Mediator.Abstractions`、`Microsoft.ML.Tokenizers`（`TokenCounter` 唯一实现）。新增基础库必须在 `InfrastructureBoundaryTests.PackageFamilies` 登记所有者，否则任何程序集都能悄悄加包。`MudAdmin.Ai` 是唯一允许引用该抽象程序集的适配器（共用 token 计数口径，见 `AdapterReferences[Ai]`）。
+- **抽象程序集允许的基础库是白名单，不是"零厂商包"**：`FreeSql`（读模型/映射 SPI 签名）、`Quartz`（Job 基类）、`Mediator.Abstractions`、`Microsoft.ML.Tokenizers`（`TokenCounter` 唯一实现）。新增基础库必须在 `InfrastructureBoundaryTests.PackageFamilies` 登记所有者，否则任何程序集都能悄悄加包。`MudAdmin.AI` 是唯一允许引用该抽象程序集的适配器（共用 token 计数口径，见 `AdapterReferences[Ai]`）。
 
 ## 核心架构模式
 
@@ -384,8 +384,8 @@ dotnet run --project hosts/MudAdmin.JobWorker
     安装期文件**始终注册**（`optional: true` + `reloadOnChange`），且"写"与"读"共用 `ResolveInstallConfigPath`（内容根下绝对路径）；
     安装向导写入后显式 `TryReload` 才生效（文件事后创建不保证触达文件监听），FreeSql 实例由 `FreeSqlHandle` 懒构建并读 `IOptionsMonitor` 当前值。
   - 启动自检：`ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）
-    + `SchedulingOptionsValidator` / `RetentionOptionsValidator` / `OutboundPolicyOptionsValidator`（单节自洽，`ValidateOnStart` 拒绝启动）。
-    新增"配了必炸"的组合一律加到这两处，不要散落成各处 `LogWarning`。
+    - `SchedulingOptionsValidator` / `RetentionOptionsValidator` / `OutboundPolicyOptionsValidator`（单节自洽，`ValidateOnStart` 拒绝启动）。
+      新增"配了必炸"的组合一律加到这两处，不要散落成各处 `LogWarning`。
   - 出站策略唯一执行点 `SharedKernel.Security.OutboundPolicyGuard`：`Disabled`（禁止）/`PublicOnly`（仅公网校验）/`AllowList`（白名单 + 公网校验）；
     白名单匹配统一为"`*.example.com` 只匹配子域、裸域精确匹配"，业务代码不得自建白名单读取（`OutboundPolicyArchitectureTests` 守护）。
   - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey`（请求解密私钥，前端只持配对公钥）；

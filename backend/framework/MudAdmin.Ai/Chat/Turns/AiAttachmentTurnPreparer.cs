@@ -6,7 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 附件准备阶段：总开关 → 显式同意 → 视觉能力门槛（仅图片硬拒）→ 归属/体积/抽取（由装载端口校验）。

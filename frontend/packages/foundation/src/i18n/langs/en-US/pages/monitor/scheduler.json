@@ -168,7 +168,7 @@
     "devCommand": "dotnet run --project hosts/MudAdmin.JobWorker",
     "appHostLabel": "Or one-shot orchestration (Api + JobWorker + AiWorker + MySQL/Redis/RabbitMQ):",
     "appHostCommand": "dotnet run --project hosts/MudAdmin.AppHost",
-    "productionHint": "Production: start the published artifacts jobworker/MudAdmin.JobWorker.dll and aiworker/MudAdmin.AiWorker.dll",
+    "productionHint": "Production: start the published artifacts jobworker/MudAdmin.JobWorker.dll and aiworker/MudAdmin.AIWorker.dll",
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Copy failed",

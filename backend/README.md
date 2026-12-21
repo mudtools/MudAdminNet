@@ -16,10 +16,10 @@
 | 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁              | `Controllers/System`                                                             |
 | 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，资源侧只需声明 schema                             | `IResourceGrantService`、`Controllers/System/ResourceAccessCatalogController.cs` |
 | 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   | `Controllers/Monitor`                                                            |
-| 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce                                              | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`、`hosts/MudAdmin.AiWorker`      |
-| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Hosting/Push`                 |
+| 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce               | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`、`hosts/MudAdmin.AIWorker`     |
+| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Hosting/Push`                  |
 | 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow`                                                               |
-| AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.Ai`                   |
+| AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.AI`                   |
 | AI 知识库    | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                             | `modules/AIKnowledge`                                                            |
 | 文档中心     | 文档列表与卡片 / 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权                                                              | `modules/DocumentLibrary`                                                        |
 | 业务应用     | 业务应用目录与授权、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                  | `Controllers/System/SysBusinessAppController.cs`、`sys_menu.domain`              |
@@ -30,7 +30,7 @@
 | 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）；跨进程集成事件经 `IIntegrationEventTransport` 扩展                                     | `Persistence.FreeSql/Persistence/Outbox`、`Persistence/Inbox`                    |
 | 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 请求解密                                                                                                  | `Middleware/ApiCryptoMiddleware.cs`、`Platform/Serialization/Encryption`         |
 | 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）+ 短信（阿里云）/ 邮件验证码                                                                 | `Platform/Integration`、`Platform/Notifications`、`Identity/`                    |
-| 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                     | `Hosting/Observability`、`/health`、`/health/ready`                             |
+| 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                     | `Hosting/Observability`、`/health`、`/health/ready`                              |
 | 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）                                                                     | 配置节 `Deployment:Profile`                                                      |
 
 ---
@@ -64,7 +64,7 @@ backend/
 │   ├── MudAdmin.Caching.Redis/           # Redis 缓存、会话与消息总线
 │   ├── MudAdmin.Identity/                # 登录、令牌、密钥治理、社交登录
 │   ├── MudAdmin.Platform/                # 平台集成：调度 / 通知 / MQTT / OSS / 加密 / 推送 / 健康检查
-│   ├── MudAdmin.Ai/                      # Microsoft Agent Framework + M.E.AI + MCP + 重排
+│   ├── MudAdmin.AI/                      # Microsoft Agent Framework + M.E.AI + MCP + 重排
 │   ├── MudAdmin.Seeding/                  # 种子引擎：声明/校验/落库/补种/演示数据
 │   └── MudAdmin.Install/                  # 安装向导：向导/探针/配置写/状态/热加载
 ├── modules/                           # 纵向切片模块
@@ -76,7 +76,7 @@ backend/
 │   ├── MudAdmin.Api/                     # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
 │   ├── MudAdmin.AppHost/                 # Aspire 开发编排（MySQL/Redis/RabbitMQ + Api + 双执行端）
 │   ├── MudAdmin.JobWorker/               # Quartz 执行宿主（mudadmin / QRTZ_）
-│   └── MudAdmin.AiWorker/                # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_）
+│   └── MudAdmin.AIWorker/                # AI 索引执行宿主（mudadmin-ai / QRTZ_AI_）
 ├── tests/                             # 8 个测试项目
 │   ├── MudAdmin.ArchTests/               # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
 │   ├── MudAdmin.ContractTests/           # OpenAPI schema diff + 黄金报文 + 权限目录基线
@@ -124,9 +124,9 @@ backend/
 | `MudAdmin.Documents`           | `Common/`、`Excel/`、`Pdf/`、`Print/`、`Extraction/`（PdfPig + PaddleOCR）                                                                                                                                      |
 | `MudAdmin.Identity`            | `Security/`（密钥治理）、`Social/`                                                                                                                                                                              |
 | `MudAdmin.Platform`            | `Health/`、`Integration/`（MQTT / IP2Region）、`Messaging/`、`Notifications/`、`Scheduling/`、`Serialization/`、`Storage/`                                                                                      |
-| `MudAdmin.Ai`                  | `Caching/`、`Chat/`、`Models/`、`Quota/`、`Reranking/`、`Retrieval/`、`Runtime/`、`Tools/`、`Workflow/`                                                                                                         |
-| `MudAdmin.Seeding`             | `Install/`（种子声明/校验/落库/补种/演示数据），依赖 Persistence.FreeSql                                                                                                                          |
-| `MudAdmin.Install`             | `Install/`（五步向导/探针/配置写/状态/热加载），依赖 Seeding/Hosting/Caching/Scheduling                                                                                                            |
+| `MudAdmin.AI`                  | `Caching/`、`Chat/`、`Models/`、`Quota/`、`Reranking/`、`Retrieval/`、`Runtime/`、`Tools/`、`Workflow/`                                                                                                         |
+| `MudAdmin.Seeding`             | `Install/`（种子声明/校验/落库/补种/演示数据），依赖 Persistence.FreeSql                                                                                                                                        |
+| `MudAdmin.Install`             | `Install/`（五步向导/探针/配置写/状态/热加载），依赖 Seeding/Hosting/Caching/Scheduling                                                                                                                         |
 
 ---
 
@@ -154,7 +154,7 @@ dotnet build MudAdmin.slnx
 
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
 dotnet run --project hosts/MudAdmin.JobWorker # Quartz 执行端（系统/业务任务）
-dotnet run --project hosts/MudAdmin.AiWorker  # AI 知识库索引执行端
+dotnet run --project hosts/MudAdmin.AIWorker  # AI 知识库索引执行端
 ```
 
 ### 一键拉起依赖（需 Docker）
@@ -183,17 +183,17 @@ Api、JobWorker、AiWorker 与 Worker 使用**完全一致**的加载顺序：
 
 开发期跨宿主共用的键只写在 `appsettings.Shared.Development.json`（一份文件改一处，不再有 `appsettings.Local.json`）：
 
-| 配置节 | 本地默认 | 来源 / 说明 |
-| ------ | -------- | ----------- |
-| `Jwt:IssuerSigningKey` | 开发专用签名密钥 | `appsettings.Shared.Development.json`；生产必须由 `Jwt__IssuerSigningKey` 注入（≥32 字节） |
-| `Encryption:Password` | 开发口令 | 同上；三宿主都必须有，缺失被 `ConfigConsistencyValidator` 拒绝启动 |
-| `Scheduling:UseAdoStore` | `true` | 同上；生产单机可保持 `RAMJobStore`，集群必须 `true` |
-| `Oss:RootPath` | `../../data/upload` | 同上；相对各宿主内容根解析到 `backend/data/upload`，分目录部署必须注入绝对路径 |
-| `Cors` | `AllowAnyOrigin=true` | `hosts/MudAdmin.Api/appsettings.Development.json`，仅本地直连前端时放开 |
-| `ApiDecrypt` | `Enabled=true` + 开发私钥 | 同上，与前端 `.env.development` 配对（2048 位） |
-| `FreeSql` | 连接留空 | `provider` / `connectionString` 由向导或 `FreeSql__*` 注入 |
-| `Deployment` | `Profile=Single` | 启动自检按形态追加约束 |
-| `Seeds` | `AutoSync=true` | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单 |
+| 配置节                   | 本地默认                  | 来源 / 说明                                                                                |
+| ------------------------ | ------------------------- | ------------------------------------------------------------------------------------------ |
+| `Jwt:IssuerSigningKey`   | 开发专用签名密钥          | `appsettings.Shared.Development.json`；生产必须由 `Jwt__IssuerSigningKey` 注入（≥32 字节） |
+| `Encryption:Password`    | 开发口令                  | 同上；三宿主都必须有，缺失被 `ConfigConsistencyValidator` 拒绝启动                         |
+| `Scheduling:UseAdoStore` | `true`                    | 同上；生产单机可保持 `RAMJobStore`，集群必须 `true`                                        |
+| `Oss:RootPath`           | `../../data/upload`       | 同上；相对各宿主内容根解析到 `backend/data/upload`，分目录部署必须注入绝对路径             |
+| `Cors`                   | `AllowAnyOrigin=true`     | `hosts/MudAdmin.Api/appsettings.Development.json`，仅本地直连前端时放开                    |
+| `ApiDecrypt`             | `Enabled=true` + 开发私钥 | 同上，与前端 `.env.development` 配对（2048 位）                                            |
+| `FreeSql`                | 连接留空                  | `provider` / `connectionString` 由向导或 `FreeSql__*` 注入                                 |
+| `Deployment`             | `Profile=Single`          | 启动自检按形态追加约束                                                                     |
+| `Seeds`                  | `AutoSync=true`           | 启动后自动缺补；`DisableOrphanedMenus=true` 停用被裁剪模块的菜单                           |
 
 > 字段加密、JWT、接口解密私钥的生产值一律由部署注入；仓库仅保留本地开发示例密钥，且开发覆盖文件 `CopyToPublishDirectory=Never`（发布产物不含任何开发配置）。配置治理见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md) §FR-2，整改定稿见 [../docs/需求说明-01-系统基础设施.md](../docs/需求说明-01-系统基础设施.md)。
 
@@ -201,11 +201,11 @@ Api、JobWorker、AiWorker 与 Worker 使用**完全一致**的加载顺序：
 
 三处"向外部 URL 发请求"的能力共用一套判定（`SharedKernel.Security.OutboundPolicyGuard`），配置节 `Outbound`：
 
-| 目标 | 默认 | 说明 |
-| ---- | ---- | ---- |
-| `Outbound:Workflow` | `PublicOnly` | 工作流自动化连接器 |
-| `Outbound:FormOptions` | `PublicOnly` | 工作流表单远程数据源 |
-| `Outbound:AiRemoteFile` | `Disabled` | AI 远程文件解析（`Disabled` 即能力关闭，不再有单独的 `Enabled` 开关） |
+| 目标                    | 默认         | 说明                                                                  |
+| ----------------------- | ------------ | --------------------------------------------------------------------- |
+| `Outbound:Workflow`     | `PublicOnly` | 工作流自动化连接器                                                    |
+| `Outbound:FormOptions`  | `PublicOnly` | 工作流表单远程数据源                                                  |
+| `Outbound:AiRemoteFile` | `Disabled`   | AI 远程文件解析（`Disabled` 即能力关闭，不再有单独的 `Enabled` 开关） |
 
 `Mode` 三态：`Disabled`（禁止出站）/ `PublicOnly`（仅公网地址校验，防 SSRF）/ `AllowList`（白名单 + 公网校验）。
 `AllowList` 必须登记 `AllowedHosts`（支持 `*.example.com`，只匹配子域；裸域精确匹配），`Disabled` / `PublicOnly` 必须留空——两者不匹配时启动即失败。
@@ -214,11 +214,11 @@ Api、JobWorker、AiWorker 与 Worker 使用**完全一致**的加载顺序：
 
 JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创建安装状态。连接参数由 Api 安装向导产出，按部署形态选择分发方式：
 
-| 形态 | 连接配置来源 | 执行端侧要求 |
-| ---- | ------------ | ---------------- |
-| 本地发布调试 | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照 | 用仓库自带的 `appsettings.Shared.Development.json` 提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Development`（或等价的 `Local`）启动；`appsettings.Local.json` 已移除，需要额外覆盖时用环境变量 |
-| Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给三个宿主注入连接环境变量，无需复制文件 | 无额外文件；环境变量优先级高于配置文件 |
-| 生产 / 集群 | 容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`（必要时含 `Scheduling__ConnectionString`） | 禁止跨进程文件共享，也不得配置 `Install:ConfigFile` 指向 Api 目录 |
+| 形态            | 连接配置来源                                                                                                           | 执行端侧要求                                                                                                                                                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 本地发布调试    | 把 Api 目录下的 `appsettings.Install.json` 复制到各执行端目录，每个宿主各持一份快照                                    | 用仓库自带的 `appsettings.Shared.Development.json` 提供开发加密口令与 `Scheduling:UseAdoStore=true`，以 `DOTNET_ENVIRONMENT=Development`（或等价的 `Local`）启动；`appsettings.Local.json` 已移除，需要额外覆盖时用环境变量 |
+| Aspire 开发编排 | AppHost 的 `WithReference(mysql/redis/rabbitmq)` 同时给三个宿主注入连接环境变量，无需复制文件                          | 无额外文件；环境变量优先级高于配置文件                                                                                                                                                                                      |
+| 生产 / 集群     | 容器编排或密钥管理注入 `FreeSql__ConnectionString` / `Redis__Configuration`（必要时含 `Scheduling__ConnectionString`） | 禁止跨进程文件共享，也不得配置 `Install:ConfigFile` 指向 Api 目录                                                                                                                                                           |
 
 其他约束：
 
@@ -319,12 +319,12 @@ ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCom
 ### AI 对话
 
 - 控制器：`Controllers/Ai/`（`ai`、`ai/model`、`ai/agent`、`ai/prompt`、`ai/tool`、`ai/mcp-server`、`ai/session`、`ai/usage`）。
-- 适配器：`framework/MudAdmin.Ai`，基于 Microsoft Agent Framework + Microsoft.Extensions.AI。
+- 适配器：`framework/MudAdmin.AI`，基于 Microsoft Agent Framework + Microsoft.Extensions.AI。
 - 模型注册：`sys_ai_model` 每行绑定 `IChatClient`；`Ai:Enabled=false` 或没有启用模型时，聊天链路抛出业务异常并提示在「AI 模型配置」中启用模型，`/ai/config` 降级为未启用态。
 - 智能体：版本、发布、回滚、工具授权、提示词模板与变量；多模态附件先登记元数据，用户确认后才上传。
 - MCP：服务端 `/mcp` 暴露工具；客户端接入外部 MCP Server，不可达时降级为空工具集，不影响对话主链路。
 - 会话：历史落库、多端隔离、SSE 流式回复、附件与引用回溯、用量与配额统计。
-- 平台级工程约束：模型注册、额度、流式对话与 MCP 工具统一在 `framework/MudAdmin.Ai`（`Chat` / `Models` / `Quota` / `Tools` / `Runtime`），不向业务模块回流。
+- 平台级工程约束：模型注册、额度、流式对话与 MCP 工具统一在 `framework/MudAdmin.AI`（`Chat` / `Models` / `Quota` / `Tools` / `Runtime`），不向业务模块回流。
 
 详见 [../docs/需求说明-05-AI.md](../docs/需求说明-05-AI.md)。
 

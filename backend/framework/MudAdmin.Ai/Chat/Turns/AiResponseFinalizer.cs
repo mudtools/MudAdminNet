@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 回答后处理：正文掩码、引用绑定（失败保留原答案）、推荐问题（失败静默）、思考落库副本口径。

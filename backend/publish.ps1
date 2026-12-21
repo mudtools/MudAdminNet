@@ -15,7 +15,7 @@
 # 不同目标框架与运行时平台的产物互不覆盖。
 # 只需发布单个目标框架时：先 $env:PUBLISH_TFM = 'net10.0' 或 'net11.0' 再执行。
 #
-# 发布内容：api（MudAdmin.Api）、jobworker（MudAdmin.JobWorker）、aiworker（MudAdmin.AiWorker）、
+# 发布内容：api（MudAdmin.Api）、jobworker（MudAdmin.JobWorker）、aiworker（MudAdmin.AIWorker）、
 # mergedworker（MudAdmin.Worker，合并执行端）。
 # 执行端二选一部署：mergedworker 与 jobworker + aiworker 是同一套调度语义的两种形态，
 # 同时运行会重复触发任务，部署时只能选其中一种。
@@ -243,7 +243,7 @@ foreach ($tfm in $tfmList) {
     $hostProjects = @(
         @{ Name = 'api';          Project = 'hosts\MudAdmin.Api\MudAdmin.Api.csproj' },
         @{ Name = 'jobworker';    Project = 'hosts\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj' },
-        @{ Name = 'aiworker';     Project = 'hosts\MudAdmin.AiWorker\MudAdmin.AiWorker.csproj' },
+        @{ Name = 'aiworker';     Project = 'hosts\MudAdmin.AIWorker\MudAdmin.AIWorker.csproj' },
         @{ Name = 'mergedworker'; Project = 'hosts\MudAdmin.Worker\MudAdmin.Worker.csproj' }
     )
     foreach ($h in $hostProjects) {
@@ -265,7 +265,7 @@ foreach ($tfm in $publishedTfms) {
     Write-Host " [$tfm]"
     Write-Host "   接口服务 : $outBase\$tfm\api\MudAdmin.Api.dll"
     Write-Host "   任务执行 : $outBase\$tfm\jobworker\MudAdmin.JobWorker.dll"
-    Write-Host "   AI  执行 : $outBase\$tfm\aiworker\MudAdmin.AiWorker.dll"
+    Write-Host "   AI  执行 : $outBase\$tfm\aiworker\MudAdmin.AIWorker.dll"
     Write-Host "   合并执行 : $outBase\$tfm\mergedworker\MudAdmin.Worker.dll"
     if ($Frontend) { Write-Host "   后台前端 : $outBase\$tfm\web (部署 Nginx 静态站点等服务)" }
 }

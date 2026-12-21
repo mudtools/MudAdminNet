@@ -1,8 +1,8 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Ai.Memory;
+using MudAdmin.AI.Memory;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>记忆工具来源：仅在部署开启记忆时登记读写四项，默认需角色授权。</summary>
 internal sealed class MemoryToolSource(IEnumerable<AiMemoryToolService> memoryToolServices) : IAiToolSource

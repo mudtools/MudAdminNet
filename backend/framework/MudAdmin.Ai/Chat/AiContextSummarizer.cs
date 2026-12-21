@@ -10,7 +10,7 @@ using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 超预算历史的上下文摘要器（docs/需求说明-05-AI.md）：裁剪历史经 LLM 压成要点，作一条 user

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai.Chat.Turns;
+using MudAdmin.AI.Chat.Turns;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
 

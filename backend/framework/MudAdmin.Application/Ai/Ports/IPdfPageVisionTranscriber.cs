@@ -27,7 +27,7 @@ public sealed record AiAttachmentVisionContext(bool Enabled, AiModelDescriptor? 
 /// <summary>
 /// PDF 页面视觉转录端口（对话附件兜底）：把已渲染的页图交给会话模型逐页转成文本。
 /// <para>
-/// 实现见 <c>MudAdmin.Ai.PdfPageVisionTranscriber</c>；只取模型最终文本，不落思考过程，
+/// 实现见 <c>MudAdmin.AI.PdfPageVisionTranscriber</c>；只取模型最终文本，不落思考过程，
 /// 失败一律返回 null（<see cref="OperationCanceledException"/> 除外），由调用方保留原有文案。
 /// </para>
 /// </summary>

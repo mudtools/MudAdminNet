@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace MudAdmin.Ai.Serialization;
+namespace MudAdmin.AI.Serialization;
 
 /// <summary>
 /// AI 回复 JSON 对象提取（唯一实现）：去掉代码围栏后，从第一个 <c>{</c> 起按括号配对（跳过字符串与转义）

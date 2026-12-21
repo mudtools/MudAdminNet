@@ -5,7 +5,7 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// 变成知识模块可直接调用的显式能力，供召回测试（preview）等无会话链路使用。
 /// <para>
 /// 与 Application 层的 <c>IQueryExpander</c> 分工：本端口只接收模型键字符串与用户标识，
-/// 定义在 Contracts 以免知识模块反向依赖 Application；实现（<c>MudAdmin.Ai</c>）必须复用
+/// 定义在 Contracts 以免知识模块反向依赖 Application；实现（<c>MudAdmin.AI</c>）必须复用
 /// <c>LlmQueryExpander</c> 的指令解析与结果解析，不得复制第二套 prompt。
 /// </para>
 /// <para><b>失败语义</b>：模型未配置 / 不支持 / 调用失败一律返回空列表（不抛业务异常），

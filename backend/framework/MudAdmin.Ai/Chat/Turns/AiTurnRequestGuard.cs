@@ -5,7 +5,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 请求护栏（一次请求一次）：总开关、入参角色/条数/长度校验、作用域互斥、会话标识合法性、

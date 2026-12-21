@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>历史装配结果：本轮可见历史、摘要前缀与「上下文代际已重置」标记。</summary>
 internal sealed record AiHistoryAssembly(

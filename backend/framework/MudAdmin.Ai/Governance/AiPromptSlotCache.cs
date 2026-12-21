@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace MudAdmin.Ai.Governance;
+namespace MudAdmin.AI.Governance;
 
 /// <summary>
 /// 槽位正文的进程内短缓存（docs/需求说明-05-AI.md）：

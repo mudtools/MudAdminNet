@@ -8,7 +8,7 @@ using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai.Usage;
+namespace MudAdmin.AI.Usage;
 
 /// <summary>
 /// 上下文用量（docs/需求说明-05-AI.md FR-2）：

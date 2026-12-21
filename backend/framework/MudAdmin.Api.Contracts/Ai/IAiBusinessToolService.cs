@@ -3,7 +3,7 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// <summary>
 /// 业务只读工具（docs/需求说明-05-AI.md）：
 /// 只查询系统目录/字典等只读端口，结果统一为 JSON 文本供模型消费；
-/// <b>写操作永不挂载为工具</b>。实现见 <c>MudAdmin.Ai.AiBusinessToolService</c>。
+/// <b>写操作永不挂载为工具</b>。实现见 <c>MudAdmin.AI.AiBusinessToolService</c>。
 /// <para>
 /// 组织类查询（部门树/用户搜索）<b>必须按当前登录用户数据范围裁剪</b>
 /// （docs/需求说明-05-AI.md）：对话入口面向全体使用者，

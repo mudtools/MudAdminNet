@@ -8,7 +8,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// AI 每日额度原子预留：Redis 预扣 + 归还（Lua 钳负），次数与 token 双维度独立判定。

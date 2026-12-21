@@ -13,8 +13,8 @@ using NSubstitute.ExceptionExtensions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Ai;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI;
+using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Domain.AI;
 

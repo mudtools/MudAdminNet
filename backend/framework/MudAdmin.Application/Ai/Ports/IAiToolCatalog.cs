@@ -14,7 +14,7 @@ public sealed record AiToolDescriptor(string Name, string DisplayName, string De
 
 /// <summary>
 /// 工具目录（元数据侧）：把内置 AIFunction、业务只读工具与外部 MCP 工具归一为同一份清单，
-/// 供管理端列表与运行时过滤共用（唯一口径）。实现见 <c>MudAdmin.Ai.AiToolCatalog</c>。
+/// 供管理端列表与运行时过滤共用（唯一口径）。实现见 <c>MudAdmin.AI.AiToolCatalog</c>。
 /// </summary>
 public interface IAiToolCatalog
 {

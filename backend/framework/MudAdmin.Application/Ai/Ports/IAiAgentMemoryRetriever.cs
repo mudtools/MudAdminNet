@@ -16,7 +16,7 @@ public sealed record AiMemoryRecall(
     double Score);
 
 /// <summary>
-/// 记忆召回端口（实现见 MudAdmin.Ai）：
+/// 记忆召回端口（实现见 MudAdmin.AI）：
 /// 失败/超时/未启用一律返回空集合，由对话链路按"无记忆"继续，不击穿主回答。
 /// </summary>
 public interface IAiAgentMemoryRetriever

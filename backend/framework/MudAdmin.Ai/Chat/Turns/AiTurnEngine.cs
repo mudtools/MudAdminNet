@@ -6,10 +6,10 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>本轮模型调用 token 用量（未回传 UsageContent 时为 0，不影响主流程）。</summary>
 internal readonly record struct TokenUsage(int Input, int Output)

@@ -1,4 +1,4 @@
-using MudAdmin.Ai.Tools;
+using MudAdmin.AI.Tools;
 
 namespace MudAdmin.UnitTests.Ai.Automation;
 

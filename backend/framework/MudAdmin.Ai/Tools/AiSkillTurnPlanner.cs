@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>被轮级预算裁掉的技能及原因（数量 / 字符），供轮次诊断日志留痕。</summary>
 public sealed record AiSkillTrimmed(string Name, int Version, string Reason);

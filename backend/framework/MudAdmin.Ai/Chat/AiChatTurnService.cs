@@ -3,9 +3,9 @@ using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Ai.Chat.Turns;
+using MudAdmin.AI.Chat.Turns;
 
-namespace MudAdmin.Ai.Chat;
+namespace MudAdmin.AI.Chat;
 
 /// <summary>
 /// 对话入口：只做端口适配，非流式与流式共用同一状态机，仅替换输出端。

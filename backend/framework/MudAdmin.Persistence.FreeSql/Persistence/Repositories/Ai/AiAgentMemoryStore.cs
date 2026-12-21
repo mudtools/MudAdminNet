@@ -10,7 +10,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// <summary>
 /// 用户记忆存储（sys_ai_agent_memory；docs/需求说明-05-AI.md FR-1）：
 /// 所有读写以 <c>user_id</c> 为前置条件，越权与不存在同语义。
-/// 向量以 JSON 浮点数组随行保存，召回由 MudAdmin.Ai 在进程内计算余弦（不依赖模块向量库）。
+/// 向量以 JSON 浮点数组随行保存，召回由 MudAdmin.AI 在进程内计算余弦（不依赖模块向量库）。
 /// <para>
 /// 治理列表（<see cref="ListAsync"/>）不裁剪失效项：新增派生字段 <c>IsEnabled</c>/<c>IsExpired</c> 供前端辨状态，
 /// 有效项优先排序、失效项沉底，保留可治理性。派生字段由注入的 <see cref="TimeProvider"/> 计算，不落库。

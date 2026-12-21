@@ -11,7 +11,7 @@ public sealed record AiQuestionRecommendRequest(
     string? Prompt = null);
 
 /// <summary>
-/// 推荐问题端口（实现见 MudAdmin.Ai）：
+/// 推荐问题端口（实现见 MudAdmin.AI）：
 /// 独立超时、失败静默；<b>不写用量、不占配额</b>，不参与对话上下文。
 /// </summary>
 public interface IAiQuestionRecommender

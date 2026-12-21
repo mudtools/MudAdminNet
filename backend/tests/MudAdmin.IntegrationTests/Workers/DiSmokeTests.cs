@@ -1,9 +1,11 @@
 using FreeSql;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using MudAdmin.Ai;
+
+using MudAdmin.AI;
 using MudAdmin.Api.Serialization;
 using MudAdmin.Application;
 using MudAdmin.Domain.System;

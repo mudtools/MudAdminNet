@@ -1,10 +1,15 @@
 using System.Reflection;
+
 using FreeSql;
+
 using Mediator;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+
 using NetArchTest.Rules;
+
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -27,7 +32,7 @@ public class DependencyTests
     private static readonly Assembly SharedKernel = typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly;
     private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
     private static readonly Assembly JobWorker = Assembly.Load("MudAdmin.JobWorker");
-    private static readonly Assembly AiWorker = Assembly.Load("MudAdmin.AiWorker");
+    private static readonly Assembly AiWorker = Assembly.Load("MudAdmin.AIWorker");
 
     /// <summary>
     /// 模块程序集运行时发现（而非编译期引用）：裁剪契约（docs/需求说明-01-系统基础设施.md）要求
@@ -75,7 +80,7 @@ public class DependencyTests
     /// <summary>取模块根名（去掉三拆后缀 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>）。</summary>
     internal static string ModuleFamily(string assemblyName)
     {
-        foreach (var suffix in new[] {".Core", ".Api", ".Jobs"})
+        foreach (var suffix in new[] { ".Core", ".Api", ".Jobs" })
         {
             if (assemblyName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
@@ -340,7 +345,7 @@ public class DependencyTests
         {
             "MudAdmin.Identity",
             "MudAdmin.Platform",
-            "MudAdmin.Ai",
+            "MudAdmin.AI",
             "MudAdmin.Documents",
             "MudAdmin.Caching.Redis",
             "MudAdmin.Infrastructure",
@@ -669,7 +674,7 @@ public class DependencyTests
             typeof(MudAdmin.Caching.Redis.RedisService).Assembly,
             typeof(MudAdmin.Documents.Excel.ExcelExporter).Assembly,
             typeof(MudAdmin.Identity.TokenService).Assembly,
-            typeof(MudAdmin.Ai.AiModelRegistry).Assembly,
+            typeof(MudAdmin.AI.AiModelRegistry).Assembly,
             platform,
         };
         var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker, AiWorker }

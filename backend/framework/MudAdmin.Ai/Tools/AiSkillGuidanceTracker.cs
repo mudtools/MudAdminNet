@@ -1,7 +1,7 @@
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
 
-namespace MudAdmin.Ai.Tools;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 本轮技能运行状态与引导归因：登记技能声明的依赖工具（bound_tools）并在工具成功调用时按

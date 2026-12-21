@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.Ai.Chat.Turns;
+namespace MudAdmin.AI.Chat.Turns;
 
 /// <summary>
 /// 本轮消息拼装（纯函数）：知识上下文 + 记忆 + 摘要前缀 + 服务端历史 + 本轮 user/附件。

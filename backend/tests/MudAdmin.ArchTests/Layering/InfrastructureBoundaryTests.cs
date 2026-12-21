@@ -17,7 +17,7 @@ public sealed class InfrastructureBoundaryTests
     private const string Caching = "MudAdmin.Caching.Redis";
     private const string Documents = "MudAdmin.Documents";
     private const string Identity = "MudAdmin.Identity";
-    private const string Ai = "MudAdmin.Ai";
+    private const string Ai = "MudAdmin.AI";
     private const string Platform = "MudAdmin.Platform";
     private const string Seeding = "MudAdmin.Seeding";
     private const string Install = "MudAdmin.Install";
@@ -51,7 +51,7 @@ public sealed class InfrastructureBoundaryTests
         typeof(MudAdmin.Caching.Redis.RedisService).Assembly,
         typeof(MudAdmin.Documents.Excel.ExcelExporter).Assembly,
         typeof(MudAdmin.Identity.TokenService).Assembly,
-        typeof(MudAdmin.Ai.AiModelRegistry).Assembly,
+        typeof(MudAdmin.AI.AiModelRegistry).Assembly,
         typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly,
     ];
 
@@ -73,7 +73,7 @@ public sealed class InfrastructureBoundaryTests
         ("OpenAI", [Ai]),
         ("ModelContextProtocol", [Ai, "MudAdmin.Api"]),
         // Quartz / AdoJobStore 方言驱动 / MQ 广播已下沉 Platform.Scheduling
-        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Worker"]),
+        ("Quartz", ["MudAdmin.Platform.Scheduling", Abstractions, "MudAdmin.JobWorker", "MudAdmin.AIWorker", "MudAdmin.Worker"]),
         ("Microsoft.Data.Sqlite", ["MudAdmin.Platform.Scheduling"]),
         ("RabbitMQ.Client", ["MudAdmin.Platform.Scheduling"]),
         ("MQTTnet", [Platform]),
@@ -85,8 +85,8 @@ public sealed class InfrastructureBoundaryTests
         ("Microsoft.Extensions.Http", [Identity, Platform, Ai, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core", Install]),
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
-        ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Hosting"]),
-        ("Serilog", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AiWorker", "MudAdmin.Hosting", "MudAdmin.Worker"]),
+        ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AIWorker", "MudAdmin.Hosting"]),
+        ("Serilog", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AIWorker", "MudAdmin.Hosting", "MudAdmin.Worker"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
@@ -351,7 +351,7 @@ public sealed class InfrastructureBoundaryTests
     /// <summary>取模块根名（去掉三拆后缀 <c>.Core</c> / <c>.Api</c> / <c>.Jobs</c>）。</summary>
     private static string ModuleFamily(string projectName)
     {
-        foreach (var suffix in new[] {".Core", ".Api", ".Jobs"})
+        foreach (var suffix in new[] { ".Core", ".Api", ".Jobs" })
         {
             if (projectName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {

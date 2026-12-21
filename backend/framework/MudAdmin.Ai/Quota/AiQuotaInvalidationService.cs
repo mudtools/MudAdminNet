@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 /// <summary>
 /// 额度配置广播订阅：收到其它节点的 <see cref="AiQuotaResolver.ChangedChannel"/> 消息后只清本地快照。

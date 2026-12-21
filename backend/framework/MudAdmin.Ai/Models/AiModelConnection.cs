@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
 
-namespace MudAdmin.Ai;
+namespace MudAdmin.AI;
 
 internal static class AiModelConnection
 {
