@@ -74,8 +74,7 @@ public static partial class AuthenticationExtensions
                         }
 
                         var accessToken = ExtractToken(context.Request);
-                        // 单一事实来源：会话校验/clientid 校验必须复用同一凭证，
-                        // 否则 Query/Header 携带不同 token 时两道校验错位（身份混淆）
+                        // 单一事实来源：会话校验/clientid 校验必须复用同一凭证，否则两道校验错位（身份混淆）
                         context.HttpContext.Items[TokenConstants.Authentication] = accessToken;
                         if (!string.IsNullOrEmpty(accessToken))
                         {
@@ -169,14 +168,10 @@ public static partial class AuthenticationExtensions
         return services;
     }
 
-    /// <summary>按 Query → Header → Cookie 顺序提取 token（去掉 Bearer 前缀）</summary>
+    /// <summary>按 Authorization 头 → Cookie 顺序提取 token（去掉 Bearer 前缀）；令牌不进 URL，Query 来源一律不接受</summary>
     public static string? ExtractToken(HttpRequest request)
     {
-        var token = request.Query[TokenConstants.Authentication].ToString();
-        if (string.IsNullOrEmpty(token))
-        {
-            token = request.Headers[TokenConstants.Authentication].ToString();
-        }
+        var token = request.Headers[TokenConstants.Authentication].ToString();
         if (string.IsNullOrEmpty(token))
         {
             token = request.Cookies[TokenConstants.Authentication];

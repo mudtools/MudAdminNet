@@ -152,17 +152,21 @@ public class AuthenticationExtensionsTests
     private static LoginUser User(long id) => new() { UserId = id, Username = $"user{id}" };
 
     [Fact]
-    public void ExtractToken应Query优先于Header并去Bearer前缀()
+    public void ExtractToken应忽略Query且Header优先()
     {
         var http = new DefaultHttpContext();
         http.Request.QueryString = new QueryString($"?{TokenConstants.Authentication}=query-token");
         http.Request.Headers[TokenConstants.Authentication] = "Bearer header-token";
 
-        Assert.Equal("query-token", AuthenticationExtensions.ExtractToken(http.Request));
+        Assert.Equal("header-token", AuthenticationExtensions.ExtractToken(http.Request));
+
+        var queryOnly = new DefaultHttpContext();
+        queryOnly.Request.QueryString = new QueryString($"?{TokenConstants.Authentication}=query-token");
+        Assert.Null(AuthenticationExtensions.ExtractToken(queryOnly.Request));
     }
 
     [Fact]
-    public void ExtractToken应Header次之Cookie兜底()
+    public void ExtractToken应Header优先Cookie兜底()
     {
         var http = new DefaultHttpContext();
         http.Request.Headers[TokenConstants.Authentication] = "Bearer header-token";
@@ -198,7 +202,7 @@ public class AuthenticationExtensionsTests
     }
 
     [Fact]
-    public async Task Query与Header携带不同令牌_会话校验应跟随Query凭证()
+    public async Task Query与Header携带不同令牌_会话校验应忽略Query跟随Header()
     {
         var (options, tokens, http) = CreatePipeline();
         tokens.Sessions["query-token"] = User(1);
@@ -216,9 +220,9 @@ public class AuthenticationExtensionsTests
         };
         await options.Events.OnTokenValidated(validated);
 
-        // 会话校验必须作用于 JWT 校验的同一凭证（Query 优先），不得错位到 Header
-        Assert.Equal("query-token", tokens.LastLoadedToken);
-        Assert.Equal(1, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
+        // 令牌不进 URL：Query 来源一律忽略，会话校验只作用于 Authorization 头凭证
+        Assert.Equal("header-token", tokens.LastLoadedToken);
+        Assert.Equal(2, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Theory]

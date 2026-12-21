@@ -31,8 +31,8 @@ public sealed class ApiCryptoMiddleware
     private const int IvByteLength = 16;
 
     /// <summary>
-    /// 旧版 ECB 客户端提示：请求加密已由 ECB 升级为 CBC + 随机 IV（docs/需求说明-01-系统基础设施.md），
-    /// 密文格式不向前兼容，前后端必须同批升级；该提示只用于把排障指向"客户端版本"而不是"密文损坏"。
+    /// 排障文案：请求加密由 ECB 升级为 CBC + 随机 IV 后格式不再兼容，该文案把「旧客户端密文」与「密文损坏」区分开并引导同批升级；
+    /// 仅供诊断，永不参与解密路径。
     /// </summary>
     private const string LegacyEcbMessage =
         "接口解密失败：客户端仍在使用旧版 ECB 请求加密（当前为 CBC + 随机 IV），请将前端/移动端与后端同批升级（浏览器需强制刷新以丢弃旧构建）";

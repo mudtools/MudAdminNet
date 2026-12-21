@@ -6557,10 +6557,7 @@
       ]
     },
     "PUT /system/user/profile/updatePwd": {
-      "parameters": [
-        "query:newPassword",
-        "query:oldPassword"
-      ],
+      "parameters": [],
       "requestBodies": [
         "application/*+json",
         "application/json",
