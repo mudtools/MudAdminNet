@@ -122,6 +122,9 @@ const ctx = useModelDrawerContext();
     >
       {{ $t('pages.ai.model.endpointHint') }}
     </div>
+    <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+      {{ $t('pages.ai.model.endpointProtocolHint') }}
+    </div>
     <div
       v-if="ctx.rerankEndpointHint"
       class="text-muted-foreground mb-4 pl-[110px] text-xs"

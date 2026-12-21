@@ -80,6 +80,7 @@
   "endpointLabel": "Endpoint",
   "endpointPlaceholder": "https://api.deepseek.com/v1",
   "endpointHint": "Endpoints usually need a version segment (e.g. /v1, /v4); ignore this hint for custom gateway paths",
+  "endpointProtocolHint": "The platform connects via the OpenAI-compatible protocol only (chat/completions, embeddings, POST /rerank); non-compatible protocols such as Claude/Gemini require a conversion gateway",
   "modelNameLabel": "Upstream Model Name",
   "modelNamePlaceholder": "deepseek-v4-pro",
   "apiKeyLabel": "API Key",
@@ -162,7 +163,18 @@
   "reasoningOutputNone": "None (none)",
   "reasoningOutputSummary": "Summary (summary)",
   "reasoningOutputFull": "Full (full)",
+  "reasoningIgnoresSamplingHint": "Temperature and TopP are ignored while a reasoning effort is enabled",
   "providers": {
+    "openai": {
+      "label": "OpenAI",
+      "description": "Evaluate network reachability and data compliance for your deployment region; official models cover Chat and Embedding only (no Rerank); Azure OpenAI has a different request path shape, connect through a compatible gateway",
+      "models": {
+        "gpt4o": "GPT-4o (general flagship)",
+        "gpt4oMini": "GPT-4o mini (cost first)",
+        "textEmbedding3Small": "Text Embedding 3 Small (1536 dims)",
+        "textEmbedding3Large": "Text Embedding 3 Large (3072 dims)"
+      }
+    },
     "deepseek": {
       "label": "DeepSeek",
       "description": "deepseek-chat / deepseek-reasoner were retired on 2026-07-24; use the v4 series model names instead",

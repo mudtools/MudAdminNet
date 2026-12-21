@@ -80,6 +80,7 @@
   "endpointLabel": "端点",
   "endpointPlaceholder": "https://api.deepseek.com/v1",
   "endpointHint": "端点通常需要带版本段（如 /v1、/v4）；自建网关若自定义路径可忽略此提示",
+  "endpointProtocolHint": "平台统一以 OpenAI 兼容协议接入（chat/completions、embeddings、POST /rerank）；Claude、Gemini 等非兼容协议需经转换网关",
   "modelNameLabel": "上游模型名",
   "modelNamePlaceholder": "deepseek-v4-pro",
   "apiKeyLabel": "密钥",
@@ -162,7 +163,18 @@
   "reasoningOutputNone": "不输出（none）",
   "reasoningOutputSummary": "摘要（summary）",
   "reasoningOutputFull": "完整（full）",
+  "reasoningIgnoresSamplingHint": "推理档位启用时温度与 TopP 不生效（运行时会自动忽略）",
   "providers": {
+    "openai": {
+      "label": "OpenAI",
+      "description": "官方端点需自行评估部署区域的网络可达性与数据合规；官方仅提供对话与向量模型（无 Rerank）；Azure OpenAI 请求路径形态不同，请经兼容网关接入",
+      "models": {
+        "gpt4o": "GPT-4o（通用旗舰）",
+        "gpt4oMini": "GPT-4o mini（成本优先）",
+        "textEmbedding3Small": "Text Embedding 3 Small（1536 维）",
+        "textEmbedding3Large": "Text Embedding 3 Large（3072 维）"
+      }
+    },
     "deepseek": {
       "label": "DeepSeek",
       "description": "deepseek-chat / deepseek-reasoner 已于 2026-07-24 停用，改用 v4 系列模型名",
