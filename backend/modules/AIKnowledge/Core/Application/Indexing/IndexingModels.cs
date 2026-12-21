@@ -41,12 +41,13 @@ public sealed record IndexClaimOutcome(
 /// <summary>重试耗尽后的失败通知载荷（仅已确定 Failed 时产生）。</summary>
 public sealed record IndexFailureNotice(AiKnowledgeDocument Document, AiKnowledgeRow Knowledge, string Reason);
 
-/// <summary>文档准备结果：复用命中时 <see cref="Extracted"/> 为空且携带上一代分段。</summary>
+/// <summary>文档准备结果：复用命中时 <see cref="Extracted"/> 为空且携带上一代分段；<see cref="MediaMetaJson"/> 为本代附件元数据（复用时为 null）。</summary>
 public sealed record PreparedDocument(
     AiRagOptions Rag,
     string Digest,
     DocumentTextResult? Extracted,
-    IReadOnlyList<AiKnowledgeReusableChunk>? ReusableChunks);
+    IReadOnlyList<AiKnowledgeReusableChunk>? ReusableChunks,
+    string? MediaMetaJson = null);
 
 /// <summary>索引期文本注记合并：空串视为缺省，非空以分号连接。</summary>
 public static class IndexingText

@@ -42,6 +42,12 @@ public sealed class OutboundPolicyOptions
 
     /// <summary>AI 远程文件解析出站（同时是该能力的总开关：Disabled 即不启用）</summary>
     public OutboundTargetOptions AiRemoteFile { get; set; } = new() { Mode = OutboundMode.Disabled };
+
+    /// <summary>
+    /// 外部文档解析器出站（MinerU/Docling）：默认 Disabled；
+    /// 解析器多为内网部署，开放时用 AllowList 登记主机即可，不走公网地址校验。
+    /// </summary>
+    public OutboundTargetOptions AiParser { get; set; } = new() { Mode = OutboundMode.Disabled };
 }
 
 /// <summary>单个出站目标的策略</summary>

@@ -227,10 +227,13 @@ public sealed class AiKnowledgeBatchBo
     public IReadOnlyList<long> DocumentIds { get; set; } = [];
 }
 
-/// <summary>单文档重跑：<c>ocrMode</c> 指定本次解析档位；留空表示取库级默认档位。</summary>
+/// <summary>单文档重跑：<c>ocrMode</c> / <c>parseProfile</c> 指定本次档位；留空表示保持文档当前值。</summary>
 public sealed class AiKnowledgeReprocessBo
 {
     public string? OcrMode { get; set; }
+
+    /// <summary>外部解析档（local/mineru/docling）；留空表示不改动。</summary>
+    public string? ParseProfile { get; set; }
 }
 
 /// <summary>批量重跑：文档集 + 本次解析档位（留空取库级默认）。</summary>
@@ -441,6 +444,12 @@ public sealed class AiKnowledgeDocumentVo
 
     /// <summary>解析档位：Basic / Enhanced。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
+
+    /// <summary>实际生效的外部解析档：local / mineru / docling（回落本地时为 local）。</summary>
+    public string ParseProfile { get; set; } = "local";
+
+    /// <summary>邮件/Epub 附件是否参与索引。</summary>
+    public bool AttachIndexEnabled { get; set; } = true;
 
     /// <summary>索引进度阶段；与 <see cref="IndexProgress"/> 配合展示（0 空闲 / 1 解析 / 2 分段 / 3 向量化 / 4 同步 / 5 完成 / -1 失败）。</summary>
     public int IndexStage { get; set; }

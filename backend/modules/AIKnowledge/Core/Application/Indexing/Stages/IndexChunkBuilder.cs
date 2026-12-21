@@ -125,7 +125,7 @@ public sealed partial class IndexChunkBuilder(
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText,
                 MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
                 chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,
-                enriched?.Summary);
+                enriched?.Summary, MediaRefsJson: chunk.MediaRefsJson);
         }
         return chunks;
     }

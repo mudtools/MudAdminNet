@@ -36,6 +36,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>降级原因汇总列宽：去重后按序截断（docs/需求说明-06-AI知识库.md）。</summary>
     public const int MaxDegradedReasonsLength = 500;
 
+    /// <summary>解析档位列宽（local/mineru/docling）；与 <c>ai_knowledge_document.parse_profile</c> 对齐。</summary>
+    public const int MaxParseProfileLength = 16;
+
+    /// <summary>媒体元数据 JSON 列宽（附件 SHA256 清单等）；与 <c>media_meta_json</c> 对齐。</summary>
+    public const int MaxMediaMetaLength = 8_000;
+
     /// <summary>文档主键。</summary>
     public long Id { get; set; }
 
@@ -145,6 +151,23 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>解析档位：Basic / Enhanced / Vision（见 <see cref="AiKnowledgeOcrMode"/>）。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
+    /// <summary>
+    /// 实际生效的解析档位（<see cref="AiKnowledgeParseProfile"/>）：默认本地引擎；
+    /// 请求外部档但调用失败回落时写 <see cref="AiKnowledgeParseProfile.Local"/>。
+    /// </summary>
+    public string ParseProfile { get; set; } = AiKnowledgeParseProfile.Local;
+
+    /// <summary>
+    /// 邮件/Epub 附件是否参与索引（默认参与）；关闭时只登记引用不解析，失败跳过也不影响正文。
+    /// </summary>
+    public bool AttachIndexEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 媒体元数据 JSON（附件 OSS 键、字节数、SHA256 指纹等，供去重与 digest v2 归因）；
+    /// 无附件或未启用时为 <c>null</c>。
+    /// </summary>
+    public string? MediaMetaJson { get; set; }
+
     /// <summary>已产出的分段数量。</summary>
     public int ChunkCount { get; set; }
 
@@ -166,7 +189,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>新建知识库文档并校验标识、编码、文件与解析档位。</summary>
     public static AiKnowledgeDocument Create(long knowledgeId, long ossId, string fileName,
         string? contentType, long fileSize, long ownerId, string code, long? sourceDocumentId = null,
-        string? ocrMode = null)
+        string? ocrMode = null, string? parseProfile = null, bool attachIndexEnabled = true)
     {
         if (knowledgeId <= 0 || ossId <= 0 || sourceDocumentId is <= 0)
         {
@@ -188,6 +211,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException($"未知的解析档位：{ocrMode}");
         }
+        if (parseProfile is not null && !AiKnowledgeParseProfile.IsValid(parseProfile))
+        {
+            throw new DomainException($"未知的外部解析档位：{parseProfile}");
+        }
         return new AiKnowledgeDocument
         {
             Code = code.Trim(),
@@ -205,6 +232,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
             Attempts = 0,
             ChunkCount = 0,
             OcrMode = ocrMode is null ? AiKnowledgeOcrMode.Default : AiKnowledgeOcrMode.Normalize(ocrMode),
+            ParseProfile = parseProfile is null
+                ? AiKnowledgeParseProfile.Default
+                : AiKnowledgeParseProfile.Normalize(parseProfile),
+            AttachIndexEnabled = attachIndexEnabled,
             Version = 1
         };
     }
@@ -246,7 +277,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>完成本地索引并写入结果，置为 Ready 且向量同步完成。</summary>
     public void Complete(int generation, long publishedTargetId, int chunkCount, DateTime indexedAtUtc,
         string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null,
-        AiKnowledgeExtractionDiagnostics? diagnostics = null)
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, string? parseProfile = null,
+        string? mediaMetaJson = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || generation != IndexGeneration
             || publishedTargetId <= 0)
@@ -264,6 +296,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         EnhanceNote = NormalizeNote(enhanceNote);
         MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
         IndexDigest = NormalizeDigest(indexDigest);
+        ParseProfile = AiKnowledgeParseProfile.Normalize(parseProfile);
+        MediaMetaJson = NormalizeMediaMeta(mediaMetaJson);
         ApplyDiagnostics(diagnostics);
         IndexStage = AiKnowledgeIndexProgress.StageCompleted;
         IndexProgress = 100;
@@ -273,7 +307,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>外部索引已就绪，置为 Ready 且等待向量同步发布。</summary>
     public void PrepareExternalIndex(long targetId, int chunkCount, DateTime indexedAtUtc,
         string? enhanceNote = null, string? metaFieldsJson = null, string? indexDigest = null,
-        AiKnowledgeExtractionDiagnostics? diagnostics = null)
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, string? parseProfile = null,
+        string? mediaMetaJson = null)
     {
         if (Status != AiKnowledgeDocumentStatus.Processing || targetId <= 0)
         {
@@ -289,6 +324,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         EnhanceNote = NormalizeNote(enhanceNote);
         MetaFieldsJson = NormalizeMetaFields(metaFieldsJson);
         IndexDigest = NormalizeDigest(indexDigest);
+        ParseProfile = AiKnowledgeParseProfile.Normalize(parseProfile);
+        MediaMetaJson = NormalizeMediaMeta(mediaMetaJson);
         ApplyDiagnostics(diagnostics);
         IndexStage = AiKnowledgeIndexProgress.StageSyncing;
         CancelRequested = false;
@@ -390,7 +427,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <paramref name="ocrMode"/> 为本次解析档位，模式随文档持久化，digest 也包含该模式，
     /// 避免复用旧档位的解析结果。
     /// </summary>
-    public void Reprocess(DateTime nowUtc, string ocrMode)
+    public void Reprocess(DateTime nowUtc, string ocrMode, string? parseProfile = null)
     {
         if (Status == AiKnowledgeDocumentStatus.Processing && LeaseUntil > nowUtc)
         {
@@ -409,6 +446,16 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         LastRunId = null;
         LastError = null;
         OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode);
+        if (parseProfile is not null)
+        {
+            if (!AiKnowledgeParseProfile.IsValid(parseProfile))
+            {
+                throw new DomainException($"未知的解析档位：{parseProfile}");
+            }
+            ParseProfile = AiKnowledgeParseProfile.Normalize(parseProfile);
+        }
+        // 媒体元数据属于上一代解析产物，必须清空，避免旧附件指纹误导去重与 digest 归因。
+        MediaMetaJson = null;
         // EnhanceNote 必须保留：digest 命中时分段与关键词/问题一并复用，注记仍是这批字段的准确描述；
         // digest 未命中走完整重索引，Complete/PrepareExternal 会用本次结果覆盖它。
         ChunkCount = 0;
@@ -471,6 +518,17 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>去掉摘要首尾空白；空白输入返回 <c>null</c>。</summary>
     private static string? NormalizeDigest(string? digest)
         => string.IsNullOrWhiteSpace(digest) ? null : digest.Trim();
+
+    /// <summary>规范化媒体元数据 JSON 并按列宽截断；空白输入返回 <c>null</c>。</summary>
+    private static string? NormalizeMediaMeta(string? mediaMetaJson)
+    {
+        if (string.IsNullOrWhiteSpace(mediaMetaJson))
+        {
+            return null;
+        }
+        var trimmed = mediaMetaJson.Trim();
+        return trimmed.Length <= MaxMediaMetaLength ? trimmed : trimmed[..MaxMediaMetaLength];
+    }
 
     /// <summary>去掉注记首尾空白并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? NormalizeNote(string? note)

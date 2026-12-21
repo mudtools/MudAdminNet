@@ -113,7 +113,7 @@ public sealed class AiKnowledgeDocumentStore(
             .ToListAsync(a => a.OssId, ct);
 
     public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
-        CancellationToken ct = default)
+        string? parseProfile = null, CancellationToken ct = default)
     {
         if (!await queryScope.IsVisibleAsync(fsql, knowledgeId, ct))
         {
@@ -125,7 +125,7 @@ public sealed class AiKnowledgeDocumentStore(
         {
             return false;
         }
-        document.Reprocess(nowUtc, ocrMode);
+        document.Reprocess(nowUtc, ocrMode, parseProfile);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, document.Status)
             .Set(a => a.IndexGeneration, document.IndexGeneration)
@@ -135,6 +135,9 @@ public sealed class AiKnowledgeDocumentStore(
             .Set(a => a.LastRunId, null)
             .Set(a => a.LastError, null)
             .Set(a => a.ChunkCount, 0)
+            // 重跑按请求档位更新解析档；上一代媒体元数据（附件指纹等）随代次失效必须清空。
+            .Set(a => a.ParseProfile, document.ParseProfile)
+            .Set(a => a.MediaMetaJson, (string?)null)
             .Set(a => a.IndexedAt, null)
             .Set(a => new AiKnowledgeDocument
             {
@@ -213,6 +216,7 @@ public sealed class AiKnowledgeDocumentStore(
             .OrderBy(a => a.ChunkNo)
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
                 a.StartPosition, a.EndPosition, a.Heading, a.Page, a.Top, a.Left, a.ParentKey, a.IsVisible,
-                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary), ct);
+                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary,
+                a.SourceKind, a.PipelineVersionId, a.MediaRefsJson), ct);
     }
 }

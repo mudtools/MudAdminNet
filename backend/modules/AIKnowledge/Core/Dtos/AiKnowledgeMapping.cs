@@ -35,6 +35,8 @@ internal static class AiKnowledgeMapping
         UnreadablePages = entity.UnreadablePages,
         OcrFailureKind = entity.OcrFailureKind,
         OcrMode = entity.OcrMode,
+        ParseProfile = entity.ParseProfile,
+        AttachIndexEnabled = entity.AttachIndexEnabled,
         IndexStage = entity.IndexStage,
         IndexProgress = entity.IndexProgress,
         CancelRequested = entity.CancelRequested,

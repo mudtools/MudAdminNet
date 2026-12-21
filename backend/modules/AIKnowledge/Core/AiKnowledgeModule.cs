@@ -2,6 +2,7 @@ using System.Reflection;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using Microsoft.Extensions.Options;
@@ -60,6 +61,10 @@ public static class AiKnowledgeModule
         services.AddScoped<KnowledgeChunker>();
         services.AddScoped<IndexLeaseCoordinator>();
         services.AddScoped<IndexProgressReporter>();
+        services.AddScoped<IndexAttachmentProcessor>();
+        services.AddScoped<AiVisionTranscriptionStage>();
+        // 外部解析器兜底：执行端未装配 MinerU/Docling 适配器时始终按本地档降级
+        services.TryAddSingleton<IExternalDocumentParser, NullExternalDocumentParser>();
         services.AddScoped<IndexDocumentPreparer>();
         services.AddScoped<IndexChunkBuilder>();
         services.AddScoped<IndexEnrichmentPipeline>();

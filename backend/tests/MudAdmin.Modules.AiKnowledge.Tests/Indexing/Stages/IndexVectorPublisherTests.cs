@@ -66,7 +66,7 @@ public sealed class IndexVectorPublisherTests
 
         var published = await publisher.PublishAsync(_context,
             [new AiKnowledgeIndexChunk(1, "正文", 2, new ReadOnlyMemory<float>(new float[] { 1, 0 }))],
-            2, "注记", "{}", "digest-1", null!, reused: false, CancellationToken.None);
+            2, "注记", "{}", null, "digest-1", null!, reused: false, CancellationToken.None);
 
         Assert.True(published);
         Assert.NotNull(captured);
@@ -92,8 +92,8 @@ public sealed class IndexVectorPublisherTests
             });
         var publisher = CreatePublisher(AiVectorStoreOptions.Qdrant);
 
-        var published = await publisher.PublishAsync(_context, [], 2, "旧注记", "{}", "digest-1", null!,
-            reused: true, CancellationToken.None);
+        var published = await publisher.PublishAsync(_context, [], 2, "旧注记", "{}", null, "digest-1",
+            null!, reused: true, CancellationToken.None);
 
         Assert.True(published);
         Assert.NotNull(captured);

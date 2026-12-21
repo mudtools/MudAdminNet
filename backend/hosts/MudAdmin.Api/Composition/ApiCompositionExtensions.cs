@@ -79,6 +79,9 @@ public static class ApiCompositionExtensions
 
         services.AddMudAdminStorage(configuration);
         services.AddMudAdminDocuments(configuration);
+        // 外部解析器（MinerU/Docling）：仅 Web 宿主与 AiWorker 装配，其他执行端按本地档降级；
+        // 每次调用按 scene=index 转发到 sys_ai_usage，未装配记录器时自动跳过
+        services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.FromServices);
         services.AddMudAdminAi(configuration);
         services.AddMudAdminInstall(configuration, environment.ContentRootPath, moduleAssemblies);
 

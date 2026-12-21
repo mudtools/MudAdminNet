@@ -1,6 +1,8 @@
 using Mediator;
 
 using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -38,15 +40,25 @@ internal static class AiKnowledgeComposition
         IAiMetadataExtractor? metadataExtractor = null,
         IMessageService? messages = null,
         IAiKnowledgeVisionTranscriber? visionTranscriber = null,
-        IDocumentPageRenderer? pageRenderer = null)
+        IDocumentPageRenderer? pageRenderer = null,
+        IKnowledgeFileWriter? fileWriter = null,
+        IExternalDocumentParser? externalParser = null)
     {
         var leaseCoordinator = new IndexLeaseCoordinator(documentStore, store, mediator,
             NullLogger<IndexLeaseCoordinator>.Instance);
         var progressReporter = new IndexProgressReporter(leaseStore,
             messages is null ? [] : [messages], ragOptions, NullLogger<IndexProgressReporter>.Instance);
-        var documentPreparer = new IndexDocumentPreparer(documentStore, fileReader, textExtractor,
+        var attachmentProcessor = new IndexAttachmentProcessor(
+            fileWriter ?? Substitute.For<IKnowledgeFileWriter>(), textExtractor,
+            NullLogger<IndexAttachmentProcessor>.Instance);
+        var visionStage = new AiVisionTranscriptionStage(
             visionTranscriber is null ? [] : [visionTranscriber],
-            pageRenderer is null ? [] : [pageRenderer], ragOptions, NullLogger<IndexDocumentPreparer>.Instance);
+            pageRenderer is null ? [] : [pageRenderer],
+            NullLogger<AiVisionTranscriptionStage>.Instance);
+        var documentPreparer = new IndexDocumentPreparer(documentStore, fileReader, textExtractor,
+            visionStage, attachmentProcessor, ragOptions,
+            NullLogger<IndexDocumentPreparer>.Instance,
+            externalParser ?? new NullExternalDocumentParser());
         var chunkBuilder = new IndexChunkBuilder(chunker, ragOptions, vectorOptions,
             NullLogger<IndexChunkBuilder>.Instance);
         var enrichmentPipeline = new IndexEnrichmentPipeline(

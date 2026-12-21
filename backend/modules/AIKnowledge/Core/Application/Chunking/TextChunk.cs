@@ -75,4 +75,10 @@ public sealed record TextChunk
     /// 分块阶段自身不产出（区域描述是另一个语义来源），未启用时为 null。
     /// </summary>
     public string? Summary { get; init; }
+
+    /// <summary>
+    /// 多模态媒体引用 JSON（页码/字符锚点/OSS 缩略图键）；无媒体为 null。
+    /// 仅随分段落库供召回侧展示与鉴权读取，不作为可引用正文、不参与坐标契约。
+    /// </summary>
+    public string? MediaRefsJson { get; init; }
 }

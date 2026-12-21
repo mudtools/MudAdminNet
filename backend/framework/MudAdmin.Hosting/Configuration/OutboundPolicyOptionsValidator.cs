@@ -21,6 +21,7 @@ public sealed class OutboundPolicyOptionsValidator : IValidateOptions<OutboundPo
         Check(errors, nameof(options.Workflow), options.Workflow);
         Check(errors, nameof(options.FormOptions), options.FormOptions);
         Check(errors, nameof(options.AiRemoteFile), options.AiRemoteFile);
+        Check(errors, nameof(options.AiParser), options.AiParser);
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }

@@ -148,11 +148,20 @@ public sealed class AiKnowledgeIndexDigestTests
         };
 
         Assert.All(changed, options => Assert.NotEqual(baseline, Digest(Content, knowledge, options)));
+
+        // 解析档、附件索引开关与多模态引用开关都是 digest 输入：任一变化必须令旧摘要失配。
+        Assert.NotEqual(baseline, Digest(Content, knowledge, new AiRagOptions(),
+            parseInputs: new IndexDigest.DocumentParseInputs("mineru", true)));
+        Assert.NotEqual(baseline, Digest(Content, knowledge, new AiRagOptions(),
+            parseInputs: new IndexDigest.DocumentParseInputs("local", false)));
+        Assert.NotEqual(baseline, Digest(Content, knowledge,
+            new AiRagOptions { MediaRefsEnabled = true }));
     }
 
     private static string Digest(ReadOnlySpan<byte> content, KnowledgeRow knowledge, AiRagOptions rag,
-        string? ocrMode = null)
-        => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag);
+        string? ocrMode = null, IndexDigest.DocumentParseInputs? parseInputs = null)
+        => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag,
+            parseInputs ?? new IndexDigest.DocumentParseInputs("local", true));
 
     private static KnowledgeRow Knowledge()
         => KnowledgeRow.Create("测试库", null, "embedding-model", 1, "KB0001");

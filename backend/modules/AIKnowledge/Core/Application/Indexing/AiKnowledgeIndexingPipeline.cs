@@ -112,7 +112,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
             await progressReporter.CheckCancelAsync(lease, ct);
             return await vectorPublisher.PublishAsync(context, chunks, model.Dimension!.Value, enhanceNote,
-                metadata?.FieldsJson, prepared.Digest, diagnostics, reused: false, ct);
+                metadata?.FieldsJson, prepared.MediaMetaJson, prepared.Digest, diagnostics, reused: false, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -181,14 +181,15 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount, vector,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
-                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary);
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, chunk.SourceKind,
+                chunk.PipelineVersionId, chunk.MediaRefsJson);
         }
         await progressReporter.CheckCancelAsync(lease, ct);
         var degradedNote = embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes);
         return await vectorPublisher.PublishAsync(context, chunks, dimension,
             IndexingText.CombineNotes(document.EnhanceNote, degradedNote),
-            document.MetaFieldsJson, context.Digest, AiKnowledgeExtractionDiagnostics.FromDocument(document),
-            reused: true, ct);
+            document.MetaFieldsJson, document.MediaMetaJson, context.Digest,
+            AiKnowledgeExtractionDiagnostics.FromDocument(document), reused: true, ct);
     }
 
     private static partial class Log
