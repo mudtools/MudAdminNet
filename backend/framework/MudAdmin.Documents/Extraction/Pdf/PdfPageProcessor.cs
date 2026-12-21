@@ -28,7 +28,10 @@ internal sealed class PdfPageProcessor(
         var start = timeProvider.GetTimestamp();
         var originalText = page.Text ?? string.Empty;
         var hasTextLayer = !string.IsNullOrWhiteSpace(originalText);
+        var textSpans = hasTextLayer ? PdfTextLines.ExtractWords(page) : [];
         var garbled = hasTextLayer && PdfOcrLadder.IsGarbledPage(page, originalText);
+        // 混合页：整页未判乱码，但存在可信与乱码并存的文字行（含字体编码损坏），需要整页识别补足乱码块
+        var mixed = !garbled && PdfMixedPageText.IsMixed(page, textSpans);
         var engineAvailable = ocrLadder.IsAvailable;
 
         // 乱码页：本地 OCR 能表达就清空文字层走识别；不能表达则保留原文（内容优先，绝不因识别失败丢内容）
@@ -37,22 +40,18 @@ internal sealed class PdfPageProcessor(
             return KeepGarbledTextLayer(originalText, pageNumber, start, tally);
         }
 
-        // 文字层页：零 OCR、零归一化，只做版面结构（与改造前成本一致）
-        if (!garbled && hasTextLayer)
+        // 文字层页（含识别不可用的混合页）：零 OCR、零归一化，只做版面结构（与改造前成本一致）
+        if (!garbled && hasTextLayer && !(mixed && engineAvailable))
         {
-            var spans = PdfTextLines.ExtractWords(page);
-            var layout = await layoutPipeline.AnalyzeAlwaysAsync(image, tally, ct).ConfigureAwait(false);
-            var descriptions = await regionDescriber
-                .DescribeAsync(layout: layout, spans: spans, image: image, limits: limits, tally: tally, ct: ct).ConfigureAwait(false);
-            var pageSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
-                originalText, spans, layout, null, pageNumber, image, limits,
-                PdfSealRecognizer.EmptySeals, tally, descriptions.Descriptions, descriptions.Media));
-            tally.TextSource = "TextLayer";
-            return PdfPageOutcome.TextLayer(pageNumber, pageSections, ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), tally);
+            if (mixed)
+            {
+                return KeepOriginalText(originalText, pageNumber, start, tally, "mixed-kept-original");
+            }
+            return await BuildTextLayerOutcomeAsync(image, textSpans, originalText, pageNumber, start,
+                limits, tally, ct).ConfigureAwait(false);
         }
 
-        // OCR 页：先占页数预算；页数或时间任一耗尽则该页不再尝试
+        // OCR 页：引擎不可用或预算耗尽时该页不再尝试
         if (!engineAvailable)
         {
             tally.Reason("ocr-unavailable");
@@ -61,7 +60,7 @@ internal sealed class PdfPageProcessor(
         }
         if (budget.IsExhausted || !budget.TryConsume(pageNumber))
         {
-            return SkipForBudget(originalText, garbled, pageNumber, start, tally);
+            return SkipForBudget(originalText, garbled, mixed, pageNumber, start, tally);
         }
 
         using var pageCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -85,22 +84,14 @@ internal sealed class PdfPageProcessor(
             // 3 整页 OCR（必须）：执行顺序在版面之前，文字先拿到、结构再补
             if (budget.Level == PdfBudgetLevel.Exhausted)
             {
-                return SkipForBudget(originalText, garbled, pageNumber, start, tally);
+                return SkipForBudget(originalText, garbled, mixed, pageNumber, start, tally);
             }
-
             var ocr = await ocrLadder.RecognizePageAsync(normalized.Page, pageCt).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(ocr.Text))
             {
-                tally.Reason(ocr.FailureKind == DocumentOcrFailureKind.NoTextFound ? "ocr-no-text" : "ocr-failed");
-                // 乱码页已清空文字层：OCR 无产出时不能丢内容，回退原文并注记
-                if (garbled && originalText.Length > 0)
-                {
-                    return KeepGarbledTextLayer(originalText, pageNumber, start, tally);
-                }
-                return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
-                    PdfPageTally.ConsolidateReason(tally), tally,
-                    corrupted: ocr.FailureKind == DocumentOcrFailureKind.Corrupted);
+                return OcrNoTextFallback(originalText, garbled, mixed, ocr.FailureKind, pageNumber, start, tally);
             }
+
             // 只有识别真正产出文本后才登记“已改用图像识别”，避免与保留原文的诊断矛盾
             if (garbled)
             {
@@ -108,50 +99,14 @@ internal sealed class PdfPageProcessor(
             }
             tally.OcrPages.Add(pageNumber);
             tally.AddConfidence(ocr.Lines, limits.Ocr.LowConfidenceThreshold);
-
-            // 4 版面：剩余预算不足时整页按纯文本输出（正文已到手，结构是增强）
-            var ocrLayout = await layoutPipeline
-                .AnalyzeForOcrAsync(normalized.Page, limits, budget, tally, pageCt).ConfigureAwait(false);
-
-            // 5 印章：剩余预算不足时印章区域按正文保留（不丢文字）
-            IReadOnlyDictionary<int, string> sealTexts;
-            if (!limits.SealRecognitionEnabled)
-            {
-                sealTexts = PdfSealRecognizer.EmptySeals;
-            }
-            else if (budget.Remaining <= PdfExtractionBudget.SealReserve)
-            {
-                tally.Reason("seal-skipped-budget");
-                sealTexts = PdfSealRecognizer.EmptySeals;
-            }
-            else
-            {
-                sealTexts = ocrLayout is not null
-                    ? await sealRecognizer.RecognizeSealsAsync(ocrLayout, normalized.Page, pageCt).ConfigureAwait(false)
-                    : PdfSealRecognizer.EmptySeals;
-            }
-
-            // 6 表格结构：逐表预留，超限/超预算的表交回区域文本路径（内容不丢）
-            ocrLayout = PdfLayoutTablePipeline.ApplyTableBudget(ocrLayout, budget, tally);
-
-            var ocrSpans = PdfRegionAssembler.MapOcrLines(ocr.Lines, normalized);
-            var ocrDescriptions = await regionDescriber
-                .DescribeAsync(layout: ocrLayout, spans: ocrSpans, image: normalized.Page, limits: limits, tally: tally, ct: pageCt).ConfigureAwait(false);
-            var ocrSections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
-                ocr.Text.Trim(), ocrSpans, ocrLayout, normalized, pageNumber,
-                normalized.Page, limits, sealTexts, tally, ocrDescriptions.Descriptions,
-                ocrDescriptions.Media));
-            await sealRecognizer.AppendWholePageSealAsync(new SealAppendContext(ocrSections, ocr.Text,
-                normalized.Page, pageNumber, tally), ocrLayout, sealTexts, pageCt).ConfigureAwait(false);
-            tally.TextSource = "Ocr";
-            return PdfPageOutcome.Ocr(pageNumber, ocrSections, ElapsedMs(start),
-                PdfPageTally.ConsolidateReason(tally), tally);
+            return await BuildOcrOutcomeAsync(page, normalized, ocr, textSpans, mixed, pageNumber, start,
+                limits, budget, tally, pageCt).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // 页级超时（协作式）：该页按“识别超时”降级，其余页不受影响
             tally.Reason("ocr-page-timeout");
-            return TimeoutFallback(originalText, garbled, pageNumber, start, tally);
+            return TimeoutFallback(originalText, garbled, mixed, pageNumber, start, tally);
         }
     }
 
@@ -198,8 +153,94 @@ internal sealed class PdfPageProcessor(
             ElapsedMs(start), PdfPageTally.ConsolidateReason(tally), tally);
     }
 
-    /// <summary>预算耗尽时的降级：乱码页保留原文（内容不丢），其余页进入不可读。</summary>
-    private PdfPageOutcome SkipForBudget(string originalText, bool garbled, int pageNumber,
+    /// <summary>文字层页结果：版面 + 区域描述 + 阅读序装配，不做任何识别。</summary>
+    private async Task<PdfPageOutcome> BuildTextLayerOutcomeAsync(DocumentPageImage image,
+        IReadOnlyList<TextSpan> spans, string originalText, int pageNumber, long start,
+        DocumentExtractionLimits limits, PdfPageTally tally, CancellationToken ct)
+    {
+        var layout = await layoutPipeline.AnalyzeAlwaysAsync(image, tally, ct).ConfigureAwait(false);
+        var descriptions = await regionDescriber
+            .DescribeAsync(layout: layout, spans: spans, image: image, limits: limits, tally: tally, ct: ct)
+            .ConfigureAwait(false);
+        var sections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
+            originalText, spans, layout, null, pageNumber, image, limits,
+            PdfSealRecognizer.EmptySeals, tally, descriptions.Descriptions, descriptions.Media));
+        tally.TextSource = "TextLayer";
+        return PdfPageOutcome.TextLayer(pageNumber, sections, ElapsedMs(start),
+            PdfPageTally.ConsolidateReason(tally), tally);
+    }
+
+    /// <summary>OCR 页结果：版面 → 印章 → 表格结构 → 区域描述 → 阅读序装配，混合页在此合并可信文字。</summary>
+    private async Task<PdfPageOutcome> BuildOcrOutcomeAsync(Page page, DocumentNormalizedPage normalized,
+        OcrRecognitionResult ocr, IReadOnlyList<TextSpan> textSpans, bool mixed, int pageNumber, long start,
+        DocumentExtractionLimits limits, PdfExtractionBudget budget, PdfPageTally tally, CancellationToken ct)
+    {
+        // 4 版面：剩余预算不足时整页按纯文本输出（正文已到手，结构是增强）
+        var ocrLayout = await layoutPipeline
+            .AnalyzeForOcrAsync(normalized.Page, limits, budget, tally, ct).ConfigureAwait(false);
+
+        // 5 印章：剩余预算不足时印章区域按正文保留（不丢文字）
+        IReadOnlyDictionary<int, string> sealTexts;
+        if (!limits.SealRecognitionEnabled)
+        {
+            sealTexts = PdfSealRecognizer.EmptySeals;
+        }
+        else if (budget.Remaining <= PdfExtractionBudget.SealReserve)
+        {
+            tally.Reason("seal-skipped-budget");
+            sealTexts = PdfSealRecognizer.EmptySeals;
+        }
+        else
+        {
+            sealTexts = ocrLayout is not null
+                ? await sealRecognizer.RecognizeSealsAsync(ocrLayout, normalized.Page, ct).ConfigureAwait(false)
+                : PdfSealRecognizer.EmptySeals;
+        }
+
+        // 6 表格结构：逐表预留，超限/超预算的表交回区域文本路径（内容不丢）
+        ocrLayout = PdfLayoutTablePipeline.ApplyTableBudget(ocrLayout, budget, tally);
+
+        var ocrSpans = PdfRegionAssembler.MapOcrLines(ocr.Lines, normalized);
+        if (mixed)
+        {
+            tally.Reason("mixed-page");
+        }
+        var pageSpans = mixed ? PdfMixedPageText.Merge(page, textSpans, ocrSpans) : ocrSpans;
+        var pageText = mixed ? PdfMixedPageText.BuildPageText(pageSpans) : ocr.Text.Trim();
+        var descriptions = await regionDescriber
+            .DescribeAsync(layout: ocrLayout, spans: pageSpans, image: normalized.Page, limits: limits,
+                tally: tally, ct: ct).ConfigureAwait(false);
+        var sections = PdfRegionAssembler.Assemble(new RegionAssemblyContext(
+            pageText, pageSpans, ocrLayout, normalized, pageNumber, normalized.Page, limits, sealTexts,
+            tally, descriptions.Descriptions, descriptions.Media));
+        await sealRecognizer.AppendWholePageSealAsync(new SealAppendContext(sections, pageText,
+            normalized.Page, pageNumber, tally), ocrLayout, sealTexts, ct).ConfigureAwait(false);
+        tally.TextSource = mixed ? "Mixed" : "Ocr";
+        return mixed
+            ? PdfPageOutcome.Mixed(pageNumber, sections, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally)
+            : PdfPageOutcome.Ocr(pageNumber, sections, ElapsedMs(start),
+                PdfPageTally.ConsolidateReason(tally), tally);
+    }
+
+    /// <summary>OCR 无产出时的降级：乱码/混合页依赖识别补足，回退原文；其余页进入不可读。</summary>
+    private PdfPageOutcome OcrNoTextFallback(string originalText, bool garbled, bool mixed,
+        DocumentOcrFailureKind failureKind, int pageNumber, long start, PdfPageTally tally)
+    {
+        tally.Reason(failureKind == DocumentOcrFailureKind.NoTextFound ? "ocr-no-text" : "ocr-failed");
+        if ((garbled || mixed) && originalText.Length > 0)
+        {
+            return mixed
+                ? KeepOriginalText(originalText, pageNumber, start, tally, "mixed-kept-original")
+                : KeepGarbledTextLayer(originalText, pageNumber, start, tally);
+        }
+        return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
+            PdfPageTally.ConsolidateReason(tally), tally,
+            corrupted: failureKind == DocumentOcrFailureKind.Corrupted);
+    }
+
+    /// <summary>预算耗尽时的降级：乱码页保留原文（内容不丢），混合页退回可信文字层，其余页进入不可读。</summary>
+    private PdfPageOutcome SkipForBudget(string originalText, bool garbled, bool mixed, int pageNumber,
         long start, PdfPageTally tally)
     {
         tally.BudgetSkipped = 1;
@@ -208,17 +249,25 @@ internal sealed class PdfPageProcessor(
         {
             return KeepGarbledTextLayer(originalText, pageNumber, start, tally, budgetSkipped: 1);
         }
+        if (mixed && originalText.Length > 0)
+        {
+            return KeepOriginalText(originalText, pageNumber, start, tally, "mixed-kept-original", budgetSkipped: 1);
+        }
         return PdfPageOutcome.SkippedForBudget(pageNumber, ElapsedMs(start),
             PdfPageTally.ConsolidateReason(tally), tally);
     }
 
-    /// <summary>页级超时后的降级：乱码页保留原文，其余页进入不可读。</summary>
-    private PdfPageOutcome TimeoutFallback(string originalText, bool garbled, int pageNumber, long start,
+    /// <summary>页级超时后的降级：乱码页保留原文，混合页退回可信文字层，其余页进入不可读。</summary>
+    private PdfPageOutcome TimeoutFallback(string originalText, bool garbled, bool mixed, int pageNumber, long start,
         PdfPageTally tally)
     {
         if (garbled && originalText.Length > 0)
         {
             return KeepGarbledTextLayer(originalText, pageNumber, start, tally, timeout: true);
+        }
+        if (mixed && originalText.Length > 0)
+        {
+            return KeepOriginalText(originalText, pageNumber, start, tally, "mixed-kept-original", timeout: true);
         }
         return PdfPageOutcome.None(pageNumber, ElapsedMs(start),
             PdfPageTally.ConsolidateReason(tally), tally, timeout: true);
@@ -229,7 +278,15 @@ internal sealed class PdfPageProcessor(
         PdfPageTally tally, bool timeout = false, int budgetSkipped = 0)
     {
         tally.GarbledKept.Add(pageNumber);
-        tally.Reason("garbled-kept-original");
+        return KeepOriginalText(originalText, pageNumber, start, tally, "garbled-kept-original",
+            timeout, budgetSkipped);
+    }
+
+    /// <summary>保留原文字层的通用兜底（乱码页/混合页共用，仅原因串不同）。</summary>
+    private PdfPageOutcome KeepOriginalText(string originalText, int pageNumber, long start,
+        PdfPageTally tally, string reason, bool timeout = false, int budgetSkipped = 0)
+    {
+        tally.Reason(reason);
         tally.TextSource = "TextLayer";
         return PdfPageOutcome.TextLayer(pageNumber,
             [new DocumentSection(originalText.Trim(), Page: pageNumber)], ElapsedMs(start),

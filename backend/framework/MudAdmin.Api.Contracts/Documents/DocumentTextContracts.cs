@@ -89,7 +89,7 @@ public sealed record DocumentExtractionDiagnostics(
     int SkippedRegionCount = 0);
 
 /// <summary>
-/// 单页异常诊断：只登记异常页。<see cref="TextSource"/> 取 TextLayer/Ocr/EmbeddedImage/None；<see cref="Reason"/> 无异常时 null。
+/// 单页异常诊断：只登记异常页。<see cref="TextSource"/> 取 TextLayer/Ocr/Mixed/EmbeddedImage/None；<see cref="Reason"/> 无异常时 null。
 /// </summary>
 public sealed record DocumentPageDiagnostic(
     int Page, string TextSource, int ElapsedMs, double? Confidence, string? Reason);
