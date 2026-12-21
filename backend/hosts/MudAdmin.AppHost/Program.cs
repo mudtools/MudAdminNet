@@ -60,7 +60,7 @@ else
         .WaitFor(redis);
 
     // AiWorker 无 HTTP 端点故不加就绪探针；等待依赖就绪避免首帧建连失败
-    var aiworker = builder.AddProject<Projects.MudAdmin_AiWorker>("aiworker")
+    var aiworker = builder.AddProject<Projects.MudAdmin_AIWorker>("aiworker")
         .WithReference(mysql)
         .WithReference(redis)
         .WithReference(rabbitmq)

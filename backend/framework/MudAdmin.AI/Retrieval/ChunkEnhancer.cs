@@ -2,15 +2,10 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using MudAdmin.AI.Usage;
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.AI;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Retrieval;
 
