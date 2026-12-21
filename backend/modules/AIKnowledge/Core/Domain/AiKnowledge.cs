@@ -93,6 +93,9 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级 Claim Filter 开关；null=沿用全局默认（关闭）；纯问答期策略，不进 digest、不触发重建。</summary>
     public bool? ClaimFilterEnabled { get; set; }
 
+    /// <summary>上次全量重建索引时间（UTC）；仅由全量重建命令写入，用于运维诊断，不进 digest。</summary>
+    public DateTime? LastFullRebuildAt { get; set; }
+
     /// <summary>新建知识库；校验名称、描述、模型标识与编码，初始版本为 1。</summary>
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)

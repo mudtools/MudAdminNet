@@ -79,6 +79,21 @@ public sealed class EmailEpubFormatExtractorTests
     }
 
     [Fact]
+    public async Task eml换行风格不应影响正文抽取()
+    {
+        const string template = "From: a@example.com\nSubject: 换行\nMIME-Version: 1.0\nContent-Type: text/plain; charset=\"utf-8\"\n\n正文行";
+        var lf = await new EmailFormatExtractor()
+            .ExtractAsync(Encoding.UTF8.GetBytes(template), "a.eml", Limits, default);
+        var crlf = await new EmailFormatExtractor()
+            .ExtractAsync(Encoding.UTF8.GetBytes(template.Replace("\n", "\r\n")), "a.eml", Limits, default);
+
+        Assert.True(lf.Success);
+        Assert.True(crlf.Success);
+        Assert.Contains("正文行", lf.Text);
+        Assert.Contains("正文行", crlf.Text);
+    }
+
+    [Fact]
     public async Task eml无正文但有头部时仍产出摘要片段()
     {
         var raw = "From: a@example.com\r\nSubject: 空\r\nMIME-Version: 1.0\r\n\r\n";

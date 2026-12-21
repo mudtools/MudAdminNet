@@ -53,6 +53,7 @@ public sealed partial class IndexAttachmentProcessor(
         var indexedCount = 0;
         var uploadFailed = 0;
         var parseSkipped = 0;
+        var budgetSkipped = 0;
         foreach (var attachment in attachments)
         {
             ct.ThrowIfCancellationRequested();
@@ -70,8 +71,8 @@ public sealed partial class IndexAttachmentProcessor(
             }
             var sha256 = Convert.ToHexString(SHA256.HashData(attachment.Content)).ToLowerInvariant();
             var isIndexed = false;
-            if (document.AttachIndexEnabled && indexedCount < MaxIndexedAttachments
-                && IsTextLike(attachment.FileName))
+            var textLike = document.AttachIndexEnabled && IsTextLike(attachment.FileName);
+            if (textLike && indexedCount < MaxIndexedAttachments)
             {
                 var sub = await TryExtractAttachmentAsync(attachment, limits, ct);
                 if (sub is { Success: true, Truncated: false, Text.Length: > 0 and <= MaxAttachmentChars })
@@ -87,6 +88,11 @@ public sealed partial class IndexAttachmentProcessor(
                     parseSkipped++;
                 }
             }
+            else if (textLike)
+            {
+                // 已上传登记但未并入正文：数量预算耗尽，需注记避免用户以为已全部索引。
+                budgetSkipped++;
+            }
             meta.Add(new AiKnowledgeAttachmentMeta(attachment.FileName, attachment.Size, sha256,
                 long.Parse(fileName, System.Globalization.CultureInfo.InvariantCulture),
                 attachment.ContentType, isIndexed));
@@ -94,7 +100,7 @@ public sealed partial class IndexAttachmentProcessor(
 
         var merged = MergeExtracted(extracted, extraSections, extraTexts, limits);
         var notes = new List<string>();
-        var note = BuildNote(uploadFailed, parseSkipped, attachments.Count - meta.Count);
+        var note = BuildNote(uploadFailed, parseSkipped, budgetSkipped, attachments.Count - meta.Count);
         if (note is not null)
         {
             notes.Add(note);
@@ -172,9 +178,9 @@ public sealed partial class IndexAttachmentProcessor(
                && textExtractorExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 
-    private static string? BuildNote(int uploadFailed, int parseSkipped, int skippedCount)
+    private static string? BuildNote(int uploadFailed, int parseSkipped, int budgetSkipped, int skippedCount)
     {
-        var parts = new List<string>(3);
+        var parts = new List<string>(4);
         if (skippedCount > 0)
         {
             parts.Add($"{skippedCount} 个附件未能入库（体积或数量超限），仅保留正文");
@@ -186,6 +192,10 @@ public sealed partial class IndexAttachmentProcessor(
         if (parseSkipped > 0)
         {
             parts.Add($"{parseSkipped} 个文本附件未通过内容校验，未并入索引");
+        }
+        if (budgetSkipped > 0)
+        {
+            parts.Add($"{budgetSkipped} 个文本附件超出单篇并入上限（{MaxIndexedAttachments} 个），仅保留引用");
         }
         return parts.Count == 0 ? null : string.Join("；", parts);
     }

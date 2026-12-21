@@ -885,6 +885,8 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
     IDocumentAccessChecker accessChecker,
     IDocumentKnowledgeImportAuthorizer knowledgeImportAuthorizer,
     IDocumentKnowledgeImportReader importReader,
+    IDocumentTextExtractor textExtractor,
+    IOptions<AiRagOptions> ragOptions,
     ICurrentUser currentUser)
     : ICommandHandler<ImportDocumentsToKnowledgeCommand, DocumentBatchKnowledgeImportVo>
 {
@@ -930,6 +932,7 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
             var document = await repository.GetForUpdateAsync(documentId, ct: cancellationToken)
                            ?? throw new ServiceException("文档不存在");
             await accessChecker.CheckAsync(user, documentId, DocumentActions.Edit, ct: cancellationToken);
+            EnsureImportableToKnowledge(document, textExtractor, ragOptions.Value);
             document.RequestKnowledgeImport(missing, user.UserId!.Value);
             AggregateEvents.MarkSaved(document);
             submitted.Add(documentId);
@@ -940,6 +943,31 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
             SubmittedDocumentIds = submitted,
             DuplicatedDocumentIds = duplicated
         };
+    }
+
+    /// <summary>
+    /// 导入前复用知识库上传侧的格式与大小校验：文档中心白名单更宽（含音视频等），
+    /// 不拦截会把永不解析成功的行送进索引队列。
+    /// </summary>
+    private static void EnsureImportableToKnowledge(Document document, IDocumentTextExtractor textExtractor,
+        AiRagOptions limits)
+    {
+        var extension = Path.GetExtension(document.GetDownloadFileName());
+        if (document.FileSize <= 0 || document.FileSize > limits.MaxDocumentBytes)
+        {
+            throw new ServiceException(
+                $"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
+        }
+        if (DocumentMediaFormats.IsAudioVideo(extension))
+        {
+            throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
+        }
+        if (string.IsNullOrEmpty(extension)
+            || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ServiceException(
+                $"不支持的文档类型：{extension}，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
+        }
     }
 }
 

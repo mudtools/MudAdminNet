@@ -16,7 +16,7 @@ namespace MudAdmin.Modules.AiKnowledge.Jobs;
 /// <summary>
 /// 知识库文档向量索引兜底任务：上传/导入/重跑已由索引请求事件即时派发，
 /// 本任务只拾取滞留超过一个扫描周期的待索引文档与过期租约残留。
-/// 分离部署未装配消息传输时事件不可跨进程投递，即时性退化为本任务周期（见 docs/PRD-RAG-01）。
+/// 分离部署未装配消息传输时事件不可跨进程投递，即时性退化为本任务周期（见 docs/PRD/RAG能力完善方案.md）。
 /// </summary>
 [JobExecutor("aiKnowledgeIndex", Group = "mudadmin", Description = "知识库文档向量索引")]
 public sealed partial class AiKnowledgeIndexJob(

@@ -188,6 +188,30 @@ public sealed class IndexAttachmentProcessorTests
         Assert.Null(result.Note);
     }
 
+    [Fact]
+    public async Task 文本附件超出单篇并入上限应登记并注记()
+    {
+        var attachments = Enumerable.Range(1, IndexAttachmentProcessor.MaxIndexedAttachments + 1)
+            .Select(index => new DocumentAttachment($"附件{index}.txt", 5, "text/plain", "内容"u8.ToArray()))
+            .ToArray();
+        var document = CreateDocument();
+        var extracted = ExtractedWith(attachments);
+        var ossId = 900;
+        _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
+                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+            .Returns(call => new AiStoredFileRef(++ossId, (string)call.Args()[0]!, "text/plain", 5));
+        _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<DocumentExtractionLimits>(),
+                Arg.Any<CancellationToken>())
+            .Returns(DocumentTextResult.Ok("附件正文"));
+
+        var result = await CreateProcessor().ProcessAsync(document, extracted, Limits, CancellationToken.None);
+
+        Assert.Contains("1 个文本附件超出单篇并入上限", result.Note);
+        var media = AiKnowledgeMediaMeta.FromJson(result.MediaMetaJson);
+        Assert.Equal(IndexAttachmentProcessor.MaxIndexedAttachments + 1, media!.Attachments.Count);
+        Assert.Equal(1, media.Attachments.Count(entry => !entry.Indexed));
+    }
+
     private IndexAttachmentProcessor CreateProcessor(IMediaRefExtractor? mediaRefExtractor = null)
         => new(_writer, _extractor, mediaRefExtractor ?? new NullMediaRefExtractor(),
             NullLogger<IndexAttachmentProcessor>.Instance);

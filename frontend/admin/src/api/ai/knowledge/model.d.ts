@@ -360,6 +360,26 @@ export interface AiKnowledgeOpsStatus {
   enhanceConcurrency: number;
   vectorSyncMaxRetries: number;
   retrievalTimeoutSeconds: number;
+  /** 默认解析档位：local/mineru/docling */
+  parseProfile: string;
+  /** MinerU 外部档是否已配置可用 */
+  minerUAvailable: boolean;
+  /** Docling 外部档是否已配置可用 */
+  doclingAvailable: boolean;
+  /** 向量粗排池大小 */
+  coarseTopK: number;
+  /** 精排候选规模上限 */
+  maxRetrievalCandidates: number;
+  /** 单次向量检索允许返回的最大条数 */
+  maxSearchResults: number;
+  /** Agentic 多轮检索总开关 */
+  agenticRetrievalEnabled: boolean;
+  /** Agentic 检索最大轮数 */
+  agenticMaxRounds: number;
+  /** Claim Filter 全局默认开关 */
+  claimFilterEnabled: boolean;
+  /** 可见范围内最近一次全量重建时间（UTC）；从未重建过为 null */
+  lastFullRebuildAt?: null | string;
   restartRequired: boolean;
 }
 

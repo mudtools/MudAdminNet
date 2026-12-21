@@ -179,7 +179,7 @@ public sealed record AiKnowledgeChunkVo(
     string? SemanticDescription = null);
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
-    int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
+    IReadOnlyList<string> RejectedExtensions, int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
 
 /// <summary>文档工作台首屏与 5 秒轮询摘要：只含库信息、四类计数与能力位，不含重字段。</summary>
 public sealed class AiKnowledgeWorkspaceVo

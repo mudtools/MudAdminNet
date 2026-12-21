@@ -9,12 +9,14 @@ public static class DocumentMediaFormats
     /// <summary>用户可见的专用拒绝文案。</summary>
     public const string RejectedMessage = "不支持音/视频格式";
 
-    private static readonly HashSet<string> AudioVideoExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".wma", ".mid", ".midi",
-        ".mp4", ".avi", ".mov", ".mkv", ".wmv", ".flv", ".webm", ".m4v", ".mpeg", ".mpg",
-        ".3gp", ".ts",
-    };
+    /// <summary>音视频扩展名清单（含前导点）；由 limits 端点下发，避免前端硬编码。</summary>
+    public static readonly IReadOnlyList<string> All =
+        [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".wma", ".mid", ".midi",
+            ".mp4", ".avi", ".mov", ".mkv", ".wmv", ".flv", ".webm", ".m4v", ".mpeg", ".mpg",
+            ".3gp", ".ts"];
+
+    private static readonly HashSet<string> AudioVideoExtensions =
+        new(All, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>是否为明确不支持的音视频扩展名（含前导点，大小写不敏感）。</summary>
     public static bool IsAudioVideo(string? extension)

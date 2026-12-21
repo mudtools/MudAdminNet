@@ -4066,6 +4066,17 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/ops/rebuild-all-indexes": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/preview": {
       "parameters": [],
       "requestBodies": [
@@ -4091,7 +4102,9 @@
     "POST /ai/knowledge/{id}/documents": {
       "parameters": [
         "path:id",
-        "query:ocrMode"
+        "query:attachIndexEnabled",
+        "query:ocrMode",
+        "query:parseProfile"
       ],
       "requestBodies": [
         "multipart/form-data"
@@ -7298,7 +7311,8 @@
       "rankFeatureEnabled": "boolean?",
       "tableRowsPerChunk": "union(integer|string)?",
       "queryExpansionEnabled": "boolean",
-      "queryExpansionModelKey": "string?"
+      "queryExpansionModelKey": "string?",
+      "claimFilterEnabled": "boolean?"
     },
     "AiKnowledgeCatalogAgentVo": {
       "agentId": "any",
@@ -7388,6 +7402,8 @@
       "unreadablePages": "string?",
       "ocrFailureKind": "string?",
       "ocrMode": "string",
+      "parseProfile": "string",
+      "attachIndexEnabled": "boolean",
       "indexStage": "union(integer|string)",
       "indexProgress": "union(integer|string)",
       "cancelRequested": "boolean",
@@ -7411,6 +7427,7 @@
     "AiKnowledgeLimitsVo": {
       "maxDocumentBytes": "union(integer|string)",
       "allowedExtensions": "array<string>",
+      "rejectedExtensions": "array<string>",
       "defaultTopK": "union(integer|string)",
       "defaultThreshold": "union(number|string)",
       "maxPreviewTargets": "union(integer|string)"
@@ -7463,6 +7480,16 @@
       "enhanceConcurrency": "union(integer|string)",
       "vectorSyncMaxRetries": "union(integer|string)",
       "retrievalTimeoutSeconds": "union(integer|string)",
+      "parseProfile": "string",
+      "minerUAvailable": "boolean",
+      "doclingAvailable": "boolean",
+      "coarseTopK": "union(integer|string)",
+      "maxRetrievalCandidates": "union(integer|string)",
+      "maxSearchResults": "union(integer|string)",
+      "agenticRetrievalEnabled": "boolean",
+      "agenticMaxRounds": "union(integer|string)",
+      "claimFilterEnabled": "boolean",
+      "lastFullRebuildAt": "any",
       "restartRequired": "boolean"
     },
     "AiKnowledgeOpsSummaryVo": {
@@ -7532,15 +7559,22 @@
     },
     "AiKnowledgePreviewTrace": {
       "channels": "array<$ref:AiKnowledgePreviewChannel>",
-      "stages": "array<$ref:AiKnowledgePreviewStage>"
+      "stages": "array<$ref:AiKnowledgePreviewStage>",
+      "coarseTopK": "union(integer|string)?",
+      "knnSecondPassIds": "union(integer|string)?",
+      "termSimilarities": "object?"
     },
     "AiKnowledgePreviewVo": {
       "items": "array<$ref:AiKnowledgePreviewItem>",
       "elapsedMilliseconds": "any",
       "trace": "oneOf($ref:AiKnowledgePreviewTrace|null)"
     },
-    "AiKnowledgeReprocessBo": {
+    "AiKnowledgeRebuildAllIndexesBo": {
       "ocrMode": "string?"
+    },
+    "AiKnowledgeReprocessBo": {
+      "ocrMode": "string?",
+      "parseProfile": "string?"
     },
     "AiKnowledgeRerankModelOption": {
       "modelKey": "string",
@@ -7577,7 +7611,8 @@
       "rankFeatureEnabled": "boolean?",
       "tableRowsPerChunk": "union(integer|string)?",
       "queryExpansionEnabled": "boolean",
-      "queryExpansionModelKey": "string?"
+      "queryExpansionModelKey": "string?",
+      "claimFilterEnabled": "boolean?"
     },
     "AiKnowledgeVectorDeleteVo": {
       "id": "any",
@@ -7638,6 +7673,7 @@
       "tableRowsPerChunk": "union(integer|string)?",
       "queryExpansionEnabled": "boolean",
       "queryExpansionModelKey": "string?",
+      "claimFilterEnabled": "boolean?",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"

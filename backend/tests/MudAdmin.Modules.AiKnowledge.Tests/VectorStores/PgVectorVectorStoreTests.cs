@@ -262,11 +262,23 @@ public sealed class PgVectorVectorStoreTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(101)]
-    public void 检索数量必须限制在一到一百(int topK)
+    [InlineData(2001)]
+    public void 检索数量必须受适配器默认上限约束(int topK)
     {
         Assert.Throws<InvalidOperationException>(() => PgVectorVectorStore.Sql.BuildSearch(
-            Collection, QueryVector.AsMemory(), topK, new AiVectorFilter([10])));
+            Collection, QueryVector.AsMemory(), topK, new AiVectorFilter([10]), 2000));
+    }
+
+    [Fact]
+    public void 检索数量上限应可由部署配置收窄并允许粗排池放大()
+    {
+        const int maxResults = 512;
+        var statement = PgVectorVectorStore.Sql.BuildSearch(
+            Collection, QueryVector.AsMemory(), maxResults, new AiVectorFilter([10]), maxResults);
+        Assert.Equal(maxResults, Parameter(statement, "@limit").Value);
+
+        Assert.Throws<InvalidOperationException>(() => PgVectorVectorStore.Sql.BuildSearch(
+            Collection, QueryVector.AsMemory(), maxResults + 1, new AiVectorFilter([10]), maxResults));
     }
 
     [Fact]

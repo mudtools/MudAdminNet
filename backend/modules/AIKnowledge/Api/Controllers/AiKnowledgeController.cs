@@ -45,6 +45,7 @@ public sealed class AiKnowledgeController(
     public R<AiKnowledgeLimitsVo> Limits()
         => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
             textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray(),
+            DocumentMediaFormats.All,
             AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold,
             AiKnowledgePreviewDefaults.MaxPreviewTargets));
 

@@ -22,7 +22,7 @@ export type AiChatId = number | string;
 export type AiChatRole = 'assistant' | 'user';
 
 /**
- * 会话工作模式（PRD-23 §3.3，与后端 AiChatModes 对齐）：
+ * 会话工作模式（与后端 AiChatModes 对齐）：
  * - `default`：默认行为；
  * - `plan`：先给计划再执行，计划变更要说明（仅提示词层约束，无额外调用）；
  * - `ask`：只依据资料回答，工具装配期硬过滤写类工具。
@@ -48,7 +48,7 @@ export interface AiChatCitation {
   snippet: string;
   /** 检索原始分数，不强制映射为百分比。 */
   score: number;
-  /** 绝对字符区间起点（PRD-20 F5.1/F5.2）；旧数据可能缺失按 0 处理 */
+  /** 绝对字符区间起点；旧数据可能缺失按 0 处理 */
   startPosition?: number;
   /** 绝对字符区间终点（不含）；旧数据可能缺失按 0 处理 */
   endPosition?: number;
@@ -151,7 +151,7 @@ export interface AiAgentModelParameters {
 }
 
 /**
- * 本轮临时采样覆盖（PRD-23 G3）：仅作用于当轮、不落库，缺省字段沿用快照值。
+ * 本轮临时采样覆盖：仅作用于当轮、不落库，缺省字段沿用快照值。
  * 不受模型治理开关约束，属调试能力。
  */
 export interface AiSamplingOverride {
@@ -917,6 +917,8 @@ export interface AiKnowledgePreviewResult {
 export interface AiKnowledgeLimits {
   maxDocumentBytes: number;
   allowedExtensions: string[];
+  /** 明确不支持的音视频扩展名（后端下发，命中时给出专用文案） */
+  rejectedExtensions: string[];
   /** 召回测试默认召回条数（后端单一来源下发，避免前端硬编码漂移） */
   defaultTopK: number;
   /** 召回测试默认相似度阈值 */

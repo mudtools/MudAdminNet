@@ -273,7 +273,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
             .Returns(call => call.Arg<long>() == 150 ? first : second);
         var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
         var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
-            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), _currentUser);
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), TextExtractor(), RagOptions(),
+            _currentUser);
 
         var result = await handler.Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
         {
@@ -307,7 +308,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         knowledgeAuthorizer.EnsureCanImportAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new NotPermissionException("无权导入目标知识库")));
         var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
-            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), _currentUser);
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), TextExtractor(), RagOptions(),
+            _currentUser);
 
         await Assert.ThrowsAsync<NotPermissionException>(() => handler
             .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
@@ -335,7 +337,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new NotPermissionException("无权编辑该文档")));
         var handler = new ImportDocumentsToKnowledgeCommandHandler(repository, accessChecker,
-            Substitute.For<IDocumentKnowledgeImportAuthorizer>(), Reader([]), _currentUser);
+            Substitute.For<IDocumentKnowledgeImportAuthorizer>(), Reader([]), TextExtractor(), RagOptions(),
+            _currentUser);
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var behavior = new TransactionPipelineBehavior<ImportDocumentsToKnowledgeCommand,
             DocumentBatchKnowledgeImportVo>(unitOfWork);
@@ -358,7 +361,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var repository = Substitute.For<IDocumentRepository>();
         var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
             Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
-            Reader([new DocumentKnowledgeImportStatus(150, 7, "库", "Ready")]), _currentUser);
+            Reader([new DocumentKnowledgeImportStatus(150, 7, "库", "Ready")]), TextExtractor(), RagOptions(),
+            _currentUser);
 
         var result = await handler.Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
         {
@@ -380,7 +384,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(document);
         var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
             Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
-            Reader([new DocumentKnowledgeImportStatus(150, 7, "已导入的库", "Ready")]), _currentUser);
+            Reader([new DocumentKnowledgeImportStatus(150, 7, "已导入的库", "Ready")]), TextExtractor(), RagOptions(),
+            _currentUser);
 
         var result = await handler.Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
         {
@@ -401,7 +406,8 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var repository = Substitute.For<IDocumentRepository>();
         var knowledgeAuthorizer = Substitute.For<IDocumentKnowledgeImportAuthorizer>();
         var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
-            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), _currentUser);
+            Substitute.For<IDocumentAccessChecker>(), knowledgeAuthorizer, Reader([]), TextExtractor(), RagOptions(),
+            _currentUser);
 
         var error = await Assert.ThrowsAsync<ServiceException>(() => handler
             .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
@@ -421,7 +427,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
     {
         var handler = new ImportDocumentsToKnowledgeCommandHandler(Substitute.For<IDocumentRepository>(),
             Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
-            Reader([]), _currentUser);
+            Reader([]), TextExtractor(), RagOptions(), _currentUser);
 
         await Assert.ThrowsAsync<ServiceException>(() => handler
             .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
@@ -429,6 +435,28 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
                 DocumentIds = [],
                 KnowledgeIds = [7]
             }), CancellationToken.None).AsTask());
+    }
+
+    [Fact]
+    public async Task 导入音视频或不支持的格式应拒绝且不发布事件()
+    {
+        var audio = Document.Create("录音", "DOC_150", 1, 1150, ".mp4", "video/mp4", 10, 1, 5, Now);
+        audio.Id = 150;
+        var repository = Substitute.For<IDocumentRepository>();
+        repository.GetForUpdateAsync(150, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(audio);
+        var handler = new ImportDocumentsToKnowledgeCommandHandler(repository,
+            Substitute.For<IDocumentAccessChecker>(), Substitute.For<IDocumentKnowledgeImportAuthorizer>(),
+            Reader([]), TextExtractor(), RagOptions(), _currentUser);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() => handler
+            .Handle(new ImportDocumentsToKnowledgeCommand(new DocumentBatchKnowledgeImportBo
+            {
+                DocumentIds = [150],
+                KnowledgeIds = [7]
+            }), CancellationToken.None).AsTask());
+
+        Assert.Contains(DocumentMediaFormats.RejectedMessage, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(audio.DomainEvents, item => item is DocumentImportToKnowledgeRequestedEvent);
     }
 
     [Fact]
@@ -816,6 +844,17 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         document.Id = id;
         return document;
     }
+
+    private static readonly string[] ImportableExtensions = [".txt", ".pdf", ".docx"];
+
+    private static IDocumentTextExtractor TextExtractor()
+    {
+        var extractor = Substitute.For<IDocumentTextExtractor>();
+        extractor.SupportedExtensions.Returns(ImportableExtensions);
+        return extractor;
+    }
+
+    private static IOptions<AiRagOptions> RagOptions() => Options.Create(new AiRagOptions());
 
     private static IDocumentKnowledgeImportReader Reader(IReadOnlyList<DocumentKnowledgeImportStatus> rows)
     {

@@ -77,18 +77,17 @@ public sealed partial class ExternalDocumentParser(
                 client.Timeout = Timeout.InfiniteTimeSpan;
                 using var form = BuildMultipart(request, endpoint.FieldName);
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.Target) { Content = form };
+                // 令牌只由部署注入（Ai__Rag__ExternalParser__ApiKey）；缺失时按无鉴权调用，失败再回落本地。
+                if (!string.IsNullOrWhiteSpace(rag.ExternalParser.ApiKey))
+                {
+                    httpRequest.Headers.Authorization = new("Bearer", rag.ExternalParser.ApiKey);
+                }
                 using var response = await client.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead,
                     timeout.Token);
 
                 var status = (int)response.StatusCode;
-                if (status is >= 300 and < 400)
-                {
-                    return DocumentTextResult.Fail("外部解析器发生重定向，请改用最终服务地址");
-                }
-                if (!response.IsSuccessStatusCode)
-                {
-                    return DocumentTextResult.Fail($"外部解析器返回 HTTP {status}");
-                }
+                if (status is >= 300 and < 400) return DocumentTextResult.Fail("外部解析器发生重定向，请改用最终服务地址");
+                if (!response.IsSuccessStatusCode) return DocumentTextResult.Fail($"外部解析器返回 HTTP {status}");
 
                 var (body, error) = await ReadBodyAsync(response, maxBytes, timeout.Token);
                 if (error is not null)

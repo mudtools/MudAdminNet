@@ -272,7 +272,8 @@ internal static partial class MimeMessageParser
             }
             var lineBytes = raw[index..stop];
             var next = lineEnd < 0 ? raw.Length : SkipLineEnd(raw, lineEnd);
-            if (lineBytes.Length == 0)
+            // 空行是头部/正文分隔；CRLF 下该行只剩一个 '\r'，不能当作头部行吞掉正文。
+            if (lineBytes.Length == 0 || (lineBytes.Length == 1 && lineBytes[0] == (byte)'\r'))
             {
                 FlushHeader(headers, lastName, value);
                 return (headers, next);

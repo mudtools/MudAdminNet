@@ -147,7 +147,7 @@ public sealed class QdrantVectorStore(
             {
                 vector = query.ToArray(),
                 filter = BuildFilter(filter),
-                limit = Math.Clamp(topK, 1, 100),
+                limit = Math.Clamp(topK, 1, options.Value.MaxSearchResults),
                 with_payload = true
             }, ct);
         QdrantVectorHttpClient.EnsureSuccess(response, "检索 Qdrant 向量失败");
